@@ -57075,7 +57075,7 @@ run_push_effective_dest_selftests() {
     # `is_protected` e o mutante do HEAD sobrevivia). Quem quer o ponteiro o grava no preparo (`ponta`).
     _pdg -C "${_d}" symbolic-ref --delete refs/remotes/origin/HEAD 2>/dev/null || true
     if _pdg -C "${_d}" symbolic-ref -q refs/remotes/origin/HEAD >/dev/null; then
-      record_fail "push-dest" "fixture com refs/remotes/origin/HEAD gravado em ${_d##*/}: a bancada depende do git do host"; return
+      record_fail "push-dest" "fixture com refs/remotes/origin/HEAD gravado em ${_d##*/}: a bancada depende do git do host"; rm -rf "${sb}"; return
     fi
   done
   _pdg -C "${casa}" checkout -q -b feat
