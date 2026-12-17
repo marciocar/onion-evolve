@@ -2,7 +2,8 @@
 branch: feat/sac-577-cycle-leftovers
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f30e6212602e194691bb12789b83c34e0ea140e96f7afc6d210b80623abf952e
+reviewed_code_sha256: 925b97693093ff2715a8309fc9fb33a0dd31a8ac68b41430e8f6c23ad919ba66
 reviewed_head: 12a20aa1b
 findings_total: 4
 findings_real: 4
