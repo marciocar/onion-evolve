@@ -80,3 +80,6 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 - O freio só vê o `tm.sh`: card aberto pela interface do Linear não passa por ele (o pulso mostra o saldo mesmo assim).
 - Subtarefa (`hierarchy.subtask_create`) não passa pelo portão: a mãe é a relação, e a origem é implícita.
 - O saldo conta todos os cards do workspace, de todas as equipes e sessões.
+- A origem é declaração de quem abre: `pedido` não se confere (nada prova que o maestro pediu), e a prova é a linha
+  «Origem» no corpo, auditável. `subtarefa` exige `--parent`.
+- Provider sem `completedAt` (o kg local) conta o fechamento pela última atualização do card fechado.
