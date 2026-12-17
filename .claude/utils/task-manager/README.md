@@ -214,20 +214,27 @@ cria o nó junto com o card, sem passo a mais.
 | `status.transition` | fecha, cancela ou reabre o nó |
 | card gravado local por cota | o grafo do `KG-<n>` recebe as arestas; o `tm.sh sync` as leva ao id remoto |
 
-- **Onde:** `~/.local/state/onion/card-nodes/<repo>-<hash>/` (0700), um grafo por card. Fica fora do repo porque ele é
+- **Onde:** `~/.local/state/onion/card-nodes/<repo>-<hash>/store/<card>/card.kg.yaml` (pasta 0700, arquivo 0600), um
+  armazém por card: num armazém só, cada gravação conferia todos os outros grafos e o custo crescia com o acervo (+0,43 s
+  com ~280 nós); hoje fica entre 30 e 60 ms com 1 ou 560 nós (medido em 2026-12-17). Fica fora do repo porque ele é
   público e o título de um card pode trazer nome de cliente. `TM_CARD_NODES_ROOT` troca o caminho.
-- **Medir:** `python3 -I -B .claude/utils/task-manager/card-node.py measure [--json]`. O pulso da batuta mostra a mesma linha, uma vez por hora. «Com nó»
-  soma o nó próprio e o id citado em grafo do repo; a aresta para fora só se mede no nó próprio. Leitura que falha diz
-  NÃO MEDI.
+- **Medir:** `python3 -I -B .claude/utils/task-manager/card-node.py measure [--json]`. O pulso da batuta mostra a mesma linha, uma vez por hora. «Aberto» é
+  o card do provider em `triage`, `backlog`, `unstarted` ou `started`, mais o card local à espera do sync. «Com nó» soma
+  o nó próprio (o card local já é um grafo) e o id citado em `.kg.yaml` rastreado do repo, fora de fixture, vendor da
+  kg-ssot e material didático (`kg-fixture-paths.sh --filter-knowledge`); a aresta para fora só se mede no nó próprio.
+  Leitura que falha diz NÃO MEDI, e o provider se lê onde o `tm.sh` lê (numa worktree, o arquivo de ambiente da árvore
+  principal).
 - **Catraca:** o número de abertos sem nó só pode cair. Subiu, a linha diz «CATRACA SUBIU»; nada bloqueia.
 - **Card fechado pelo merge do PR** não passa pelo `tm.sh`: o medidor o conta como divergente, e
   `card-node.py reconcile --apply` alinha.
 - **Cards antigos:** `card-node.py import-triage <tsv>` mostra o plano sem gravar; só `--apply` grava. Título e motivo da
   triagem nunca saem na tela.
+- **Busca antes de abrir:** o `create-search-gate.py` lê também os nós de card, pelo título e pelo vizinho.
 - **Limites:** os nós ficam só nesta máquina, sem backup e fora do `kg-corpus-grep`; o id de card do `--related` não é
   conferido no provider; título mudado depois não chega ao nó; `item.create` sem `--title` nem chega ao nó.
 - **Bancada:** `.claude/validation/task-manager-card-node-bench.py` (família `run_task_manager_card_node_selftests`),
-  com provider falso.
+  com provider falso. Toda bancada que passa pelo `tm.sh` aponta `TM_CARD_NODES_ROOT` (ou `XDG_STATE_HOME`) para pasta
+  própria, e o caso `real` reprova a que gravar na pasta de verdade.
 
 ## Referências internas
 

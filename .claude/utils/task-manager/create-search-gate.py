@@ -11,7 +11,7 @@ comando) e de todo provedor com executável. Um hook PreToolUse só veria o Bash
 
 Contrato (o tm.sh chama `create-search-gate.py <provider> <py|sh> <executável> <args do item.create>`):
   · sem --related e sem --no-match: busca com os termos do título no task manager (o `search.query` do próprio
-    executável, um termo por chamada, com placar) e nos grafos (`kg-corpus-grep.sh --json`). Grava o RECIBO da busca
+    executável, um termo por chamada, com placar), nos grafos (`kg-corpus-grep.sh --json`) e nos nós de card (card-node.py). Grava o RECIBO da busca
     e sai rc 1 SEMPRE: com candidatos, lista id, estado e título; sem candidatos, pede o --no-match com os termos;
   · --no-match "<termos>": sem recibo fresco deste título, busca agora e, se achar candidato, sai rc 1 (você ainda
     não o viu). Com recibo (a busca já foi mostrada), cria e grava no corpo «Busca antes de abrir: <termos>» e os
@@ -246,6 +246,22 @@ def _grep_graphs(terms):
     return sorted(out, key=lambda n: -n["hits"])
 
 
+def search_card_nodes(provider, terms, known, gaps):
+    """Os nós de card (SAC-1244), que o kg-corpus-grep não lê: moram fora do repo. Trazem o card que o provedor já não
+    devolve e o vizinho que o título não diz. O card que a busca do provedor já achou não se repete."""
+    if provider == "kg":
+        return []      # o card local é o próprio grafo, e o search.query dele já o leu
+    cn = card_node()
+    try:
+        hits = cn.search(lambda text: score(text, terms), need_hits(len(terms)))
+    except cn.NoVendor as exc:
+        gaps.append(f"nós de card: {exc}; não foram buscados")
+        return []
+    except cn.Fail as exc:
+        raise RuntimeError(str(exc))
+    return [h for h in hits if h["id"] not in known]
+
+
 def corpus_scope():
     """O corpus de grafos que a busca leu: entra na chave do recibo, para o recibo de um repo não liberar o
     --no-match em outro (o estado mora em ~/.local/state, que todas as sessões da máquina dividem)."""
@@ -302,7 +318,7 @@ def search(provider, kind, exe, title):
     gaps = []
     try:
         tm = search_local(provider, kind, exe, terms) + search_tm(kind, exe, terms, gaps)
-        kg = search_graphs(terms, gaps)
+        kg = search_card_nodes(provider, terms, {c["id"] for c in tm}, gaps) + search_graphs(terms, gaps)
     except (RuntimeError, OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
         die(f"LACUNA: a busca falhou ({e}). Isto NÃO é «nenhum candidato»: nada foi criado (falha fechada). "
             "Repita quando a busca voltar.", 2)

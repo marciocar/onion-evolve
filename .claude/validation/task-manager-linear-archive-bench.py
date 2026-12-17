@@ -29,6 +29,8 @@ import threading
 ROOT = (sys.argv[1] if len(sys.argv) > 1 else
         subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or os.getcwd())
 TM_DIR = os.path.join(ROOT, ".claude/utils/task-manager")
+NODES_TMP = tempfile.TemporaryDirectory(prefix="tm-archive-nodes-")     # os nós de card da bancada, nunca os de verdade
+NODES = NODES_TMP.name
 KEY = "lin_fake_bench"
 SERVER_PAGE = 2
 OLD = "2020-01-01T00:00:00.000Z"
@@ -182,7 +184,7 @@ class Fake:
 
 def run(tm_dir, fake, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_"))}
-    env.update({"TASK_MANAGER_PROVIDER": "linear", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
+    env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "linear", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
                 "LINEAR_API_KEY": KEY, "LC_ALL": "C.UTF-8",
                 "TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{fake.port}/graphql" if fake else "http://127.0.0.1:1/graphql"})
     try:
