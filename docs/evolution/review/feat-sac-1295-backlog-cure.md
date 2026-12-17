@@ -2,19 +2,18 @@
 branch: feat/sac-1295-backlog-cure
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: 4b442571b40fb1c5fb39698269c3769918bc2eb485d8f6fea962ecfbdcb17a7c
-reviewed_code_sha256: ce7088b7b554261d08645b5b4e6d372e675a2bd5d969d4865b38f7c1a1714552
-reviewed_head: 4de684e8c0921f406f5f5821baa005672f3ede7a
-findings_total: 10
-findings_real: 10
+reviewed_diff_sha256: pendente
+reviewed_head: ebb2f94ad55104ccb4a43b72efd4d499549de610
+findings_total: 11
+findings_real: 11
 findings_blocking: 1
-tokens: 317915
-duration_min: 18
+tokens: 398112
+duration_min: 19
 findings_fixed: 3
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (subagente general-purpose, cópia git archive em mktemp, só leitura, veredito padrão REPROVADO, régua review-triage colada) em três passadas: f29ccf1f0 reprovou com 1 bloqueio, a1def440b aprovou, 4de684e8c (labels do grafo encurtados) aprovou"
+reviewer: "refutador isolado (subagente general-purpose, cópia git archive em mktemp, só leitura, veredito padrão REPROVADO, régua review-triage colada) em três passadas: f29ccf1f0 reprovou com 1 bloqueio, a1def440b aprovou, 4de684e8c (labels do grafo encurtados) aprovou, ebb2f94ad (citação da KB a docs/analysis/ que não viaja, apontada pelo act-trace do CI) aprovou"
 nota: "Antes da passada, o branch-code-reviewer do pre-pr achou 7 pontos; os de subtarefa sem mãe, fechamento sem completedAt (kg), data torta, JSON inválido, teto do gh e --now sem fuso foram curados no d14297338."
 ---
 
@@ -50,6 +49,10 @@ Triagem verificada do backlog (488 abertos reais, nada fechado, 69 propostas com
 
 O kg-contract-check rodou na worktree (rc 0, conforme); na cópia isolada sem .git ficou NÃO MEDIDO.
 
+4ª passada (ebb2f94ad, só a linha da KB que citava o relatório em docs/analysis/), APROVADO, blocking=0 non_blocking=1:
+
+11. (non-blocking) a KB não nomeia mais o script nem o relatório → limite abaixo.
+
 ## Mutantes
 
 Bancada create-search: 31/31 casos, 38/38 mutantes (2 novos: «relógio por ambiente» e «--now ao vivo aceito»).
@@ -63,3 +66,4 @@ Linear-archive: 30/30 casos, 30/30 mutantes. Backlog-triage: 5/5 casos, 9/9 muta
 - A bancada prova a seção do pulso isolada, não que o pulso a chama.
 - A saída por substituição é a flag `--replaces <id>` do item.create.
 - O freio só alcança card sem mãe e em estado Backlog; executável sem item.list declara LACUNA e não freia.
+- No core, o caminho do relatório está no `trace` do nó `D_BACKLOG_INFLOW_BRAKE_1217`.
