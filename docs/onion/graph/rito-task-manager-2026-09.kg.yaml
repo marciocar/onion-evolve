@@ -495,7 +495,7 @@ nodes:
     status: open
     plane: DEV
     verified_at: "2026-12-16"
-    verified_against: "task-manager-card-node-bench.py em 2026-12-17: 21/21 casos, 36/36 mutantes, cópia limpa verde, com provider falso"
+    verified_against: "task-manager-card-node-bench.py em 2026-12-17: 21/21 casos, 35/35 mutantes, cópia limpa verde, com provider falso"
     label: "Todo card tem nó (SAC-1244): o tm.sh cria, junto com o card, um grafo por card FORA do repo, e o --node liga esse nó ao nó do repo que o gerou; medidor e catraca no pulso, sem bloquear."
     narrative: |-
       Palavra do maestro em 2026-12-14: «temos que rumar para isso, todo card tem que ter grafo». Fora do repo porque ele é público e título de card pode trazer nome de cliente (REGRA 36, Superfície VENDORIZADA sem nome comercial de cliente), e porque um arquivo por criação sujaria a árvore e daria conflito entre sessões. Descartada: um grafo de cards no repo com rótulo neutro, que não serve à busca e conflita do mesmo jeito. O card local KG-n já é um grafo e só recebe as arestas. Perde-se: os nós ficam numa máquina só, sem backup, fora do kg-corpus-grep. Falha antes de criar sai rc 1; depois de criado sai rc 0 com aviso, porque repetir duplicaria o card. Instalação sem a kg-ssot cria o card com a lacuna declarada. Mercado (pesquisa ticket-to-graph-linkage-2026-12 da curadoria): ninguém gera nó a partir do card nem mede card órfão; o vínculo por convenção de id se transfere. Aberto: os 210 sem nó (medição de 2026-12-17), pelo import-triage --apply depois da amostra do maestro. Fecha no merge do PR do SAC-1244.
