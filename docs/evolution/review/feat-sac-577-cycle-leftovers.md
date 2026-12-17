@@ -3,17 +3,18 @@ branch: feat/sac-577-cycle-leftovers
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "passada isolada PENDENTE (é do core); os campos do revisor ficam até ela. Os três defeitos abaixo foram achados pela bancada e pelo gate do pre-pr, não pela passada."
+reviewed_head: 24c40a791
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 0
+duration_min: 0
+findings_fixed: 2
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "Passada isolada aberta pelo core sobre o head 24c40a791, só leitura, com mandato de refutar: APPROVED, sem bloqueante. 4 achados: o mutante sem GITHUB_SHA no pr_head sobrevivia (curado com o caso y15b), a docstring do lint_pr dizia que só o adotante passa --event-body (corrigida), e os limites L2 e L3."
+nota: "tokens e duration_min 0 = não medido nesta sessão (a passada é do core). Depois da revisão entraram só o caso y15b e a docstring, sem lógica de produção, conferidos pelo core por leitura."
 ---
 
 # Passada adversarial: `feat/sac-577-cycle-leftovers`
@@ -51,6 +52,10 @@ Achados da bancada e do gate do pre-pr, antes da passada isolada, cada um curado
 
 ## Limites declarados
 
-- A passada isolada não rodou: ela é do core, sobre o head com pré-voo verde.
+- **L2.** Adotante sem `.onion-version` (ou source sem `decoupled_from`) cai no papel errado, e a REGRA 125 o barra
+  em HARD em vez de avisar. Quem protege é a REGRA 40 (Adotante: .onion-version DEVE estar trackeado no git).
+- **L3.** Os números da bancada desta branch foram medidos sobre c91877f33. Depois do rebase em 96d3a7ecc rodaram o
+  pré-voo (545) e o engineer_cycle de novo, mas não todas as famílias do lote.
+- O caminho do fork (PR vindo de fork, com evento e permissões de outro dono) não foi medido.
 - Editar só o corpo do PR não dispara o workflow: o aviso some na próxima rodada do lint (declarado no molde).
 - Fora do Actions não há arquivo de evento, e a regra cala fora da fonte.
