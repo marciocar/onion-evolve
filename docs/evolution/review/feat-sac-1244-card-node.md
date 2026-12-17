@@ -2,7 +2,8 @@
 branch: feat/sac-1244-card-node
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: adc818e3977e5ff384abb285b74b50f04096c1abcecd083d6c30338205e3937a
+reviewed_code_sha256: ed78fee5f92fecc67cceb92d113ea6c5b062c5341469e40049886f058b99f596
 reviewed_head: 75d2e5efa
 findings_total: 7
 findings_real: 7
