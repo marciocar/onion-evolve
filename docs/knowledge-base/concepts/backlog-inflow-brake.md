@@ -17,7 +17,7 @@
 | **Origem** | Pedido do maestro em 2026-12-17 (SAC-1295), citado abaixo |
 | **Grafo** | `docs/onion/graph/rito-task-manager-2026-09.kg.yaml` (decisão `D_BACKLOG_INFLOW_BRAKE_1217`) |
 | **Mecanismo** | `.claude/utils/task-manager/backlog-balance.py` (o saldo) · `create-search-gate.py` (origem e freio) · `adapters/linear.py` (guarda do arquivamento) · `baton-pulse.sh` (a linha no pulso) |
-| **Triagem** | o script de triagem da fonte (só no repo do core) · relatório `docs/analysis/backlog-triage-2026-12-17.md` |
+| **Triagem** | o script de triagem e o relatório de 17/12 ficam só no repo do core (não viajam) |
 
 ---
 
