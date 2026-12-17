@@ -75,9 +75,10 @@ fm_array() {
 worktree_for_branch() {
   local br="$1"
   [[ -n "$REPO" ]] || return 0
-  git -C "$REPO" worktree list --porcelain 2>/dev/null | awk -v br="refs/heads/$1" '
+  local wl; wl="$(git -C "$REPO" worktree list --porcelain 2>/dev/null)" || return
+  awk -v br="refs/heads/$1" '
     /^worktree /{wt=substr($0,10)}
-    /^branch /{ if ($2==br) { print wt; exit } }'
+    /^branch /{ if ($2==br) { print wt; exit } }' <<< "${wl}"
 }
 presence_of() {
   local br="$1" wt bf ref age

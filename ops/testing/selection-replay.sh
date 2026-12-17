@@ -86,7 +86,7 @@ while IFS=$'\t' read -r pr base head; do
   else
     _ro="$(bash "${SUT}" --dry-run --affected "${_rest[@]}" 2>&1)"
     _rl="$(printf '%s\n' "${_ro}" | sed -n 's/^dry-run: famílias=\([^ ]*\) jobs=.*/\1/p' | head -1)"
-    if [ "${_rl}" = "<todas>" ]; then nr="${TOTAL}"; why_r="$(printf '%s\n' "${_ro}" | grep -m1 '^  failsafe:' | sed 's/^  failsafe: //' | cut -c1-90)"
+    if [ "${_rl}" = "<todas>" ]; then nr="${TOTAL}"; why_r="$(grep -m1 '^  failsafe:' <<< "${_ro}" | sed 's/^  failsafe: //' | cut -c1-90)"
     elif [ -n "${_rl}" ]; then nr="$(printf '%s' "${_rl}" | tr ',' '\n' | grep -c . || true)"; why_r="mapa"
     else nr="-"; why_r="sem resposta"; fi
   fi

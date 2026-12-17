@@ -384,7 +384,7 @@ done
 sorted_rows="$(printf '%s' "${rows}" | sort -t'	' -k2,2nr -k1,1)"
 
 if [ "${FMT}" = "--check-verdict" ]; then
-  line="$(printf '%s\n' "${sorted_rows}" | awk -F'\t' -v t="${CHECK_TOOL}" '$1 == t { print; exit }')"
+  line="$(awk -F'\t' -v t="${CHECK_TOOL}" '$1 == t { print; exit }' <<< "${sorted_rows}")"
   [ -n "${line}" ] || { echo "dissect-census: ferramenta '${CHECK_TOOL}' não declarada (x_dissect_tool:) em nenhum grafo rastreado" >&2; exit 3; }
   # TAB aqui é seguro (medido, 2026-10-16): toda coluna de `rows` nasce não-vazia (padrão `-`/`onion`/`0`,
   # ferramenta e grafo exigidos), então não há tabs seguidos a colapsar. Coluna nova que possa sair

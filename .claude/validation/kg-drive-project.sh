@@ -94,7 +94,7 @@ _radar_gate() {
   case "$rc" in 0) return 0 ;; 1) return 1 ;; *) RADAR_OUT="radar saiu rc=$rc: $(printf '%s\n' "$RADAR_OUT" | tail -3 | tr '\n' ' ')"; return 2 ;; esac
 }
 _radar_why() {   # as linhas ✗ da reprova, ou o fim da saída
-  printf '%s\n' "$RADAR_OUT" | grep -m5 '✗' >&2 || printf '%s\n' "$RADAR_OUT" | tail -5 >&2
+  grep -m5 '✗' <<< "$RADAR_OUT" >&2 || tail -5 <<< "$RADAR_OUT" >&2
 }
 
 # ── O CHECKPOINT (P0.5/P5) é lido e escrito por YAML de verdade ──────────────────────────────

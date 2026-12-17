@@ -31,7 +31,8 @@
 # =============================================================================
 set -uo pipefail
 
-wt="$(git worktree list --porcelain 2>/dev/null | awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/main$/{print w; exit}')"
+wtl="$(git worktree list --porcelain 2>/dev/null)" || wtl=""   # na variável: a lista passa do buffer do pipe (SAC-1434)
+wt="$(awk '/^worktree /{w=substr($0,10)} /^branch refs\/heads\/main$/{print w; exit}' <<< "${wtl}")"
 if [ -z "${wt}" ]; then echo "sync-main: nenhuma worktree com main em uso — nada a sincronizar"; exit 0; fi
 git -C "${wt}" fetch -q origin main 2>/dev/null || { echo "sync-main: ⚠️ fetch de origin/main falhou em ${wt} — não sincronizei"; exit 0; }
 before="$(git -C "${wt}" rev-parse --short HEAD 2>/dev/null)"

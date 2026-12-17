@@ -530,7 +530,7 @@ NÃO foi mergeado por automação, e não deve ser: o merge é pelo caminho veri
       if _url="$(gh pr create --repo "${REPO}" --base main --head "${BRANCH}" --title "revert: ${_subj} (main quebrado em ${SHA12})" --body "${_body}" 2>&1)"; then
         REVERT="PR de revert aberto: ${_url##*$'\n'}"
       else
-        REVERT="branch \`${BRANCH}\` empurrada, mas o PR NÃO abriu ($(printf '%s' "${_url}" | head -n1 | head -c 160)). Abra: \`gh pr create --base main --head ${BRANCH} --fill\`"
+        REVERT="branch \`${BRANCH}\` empurrada, mas o PR NÃO abriu ($(head -n1 <<< "${_url}" | head -c 160)). Abra: \`gh pr create --base main --head ${BRANCH} --fill\`"
       fi
       # PR/push feito por GITHUB_TOKEN não dispara workflow; workflow_dispatch dispara (exceção documentada)
       for _wf in onion-selftest.yml onion-validate.yml; do

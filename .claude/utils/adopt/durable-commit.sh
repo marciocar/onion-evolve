@@ -153,7 +153,7 @@ if [ -n "${ONION_REQUIRED_LIST:-}" ]; then
     _absent="$(while IFS= read -r -d '' _f; do [ -e "${DEST}/${_f}" ] || printf '%s\n' "${_f}"; done < "${_rq}")"
     if [ -n "${_absent}" ]; then
       echo "ERRO: $(grep -c . <<< "${_absent}") arquivo(s) EXIGIDO(S) ausentes da árvore — nada foi forçado:" >&2
-      printf '%s\n' "${_absent}" | head -20 | sed 's/^/    /' >&2
+      head -20 <<< "${_absent}" | sed 's/^/    /' >&2
       exit 3
     fi
     # `--literal-pathspecs`: `x[1].md` é o arquivo `x[1].md`, nunca o glob que forçaria `x1.md` ignorado.
@@ -163,7 +163,7 @@ if [ -n "${ONION_REQUIRED_LIST:-}" ]; then
              | LC_ALL=C comm -z -13 - "${_rq}" | tr '\0' '\n')"
     if [ -n "${_miss}" ]; then
       echo "ERRO: $(grep -c . <<< "${_miss}") arquivo(s) EXIGIDO(S) presentes na árvore mas RECUSADOS pelo git add:" >&2
-      printf '%s\n' "${_miss}" | head -20 | sed 's/^/    /' >&2
+      head -20 <<< "${_miss}" | sed 's/^/    /' >&2
       exit 3
     fi
   fi

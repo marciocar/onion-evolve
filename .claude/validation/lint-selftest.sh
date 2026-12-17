@@ -2526,11 +2526,9 @@ PYEOF
 # para `head` e `grep` só printf, echo e _emit (`cat`/`grep` escrevem em bloco: 0 em 1500 com 1430 bytes; acima do
 # buffer deles a corrida existe e esta guarda NÃO a vê). Saída: <forma><TAB><função><TAB><linha>.
 # ---------------------------------------------------------------------------
-_early_close_scan() { # $1=arquivo
-  python3 - "$1" <<'PY'
+_early_close_scan() { # $1=arquivo · ou --tree <arquivo>…: um processo só, com o arquivo na 1ª coluna (SAC-1434)
+  python3 - "$@" <<'PY'
 import re, sys
-src = open(sys.argv[1], encoding='utf-8').read()
-txt = re.sub(r'(?m)^[ \t]*#.*$', lambda m: ' ' * len(m.group(0)), src)
 BUILTIN = r'''(?:\bprintf\s+(?:'[^'\n]*'|"[^"\n]*")(?:\s+(?:"[^"\n]*"|\$\w+))*|\b(?:echo|_emit)\s+(?:"[^"\n]*"|\$\w+))(?:\s*2>/dev/null)?\s*'''
 PIPE = r'(?<!\|)\|(?!\|)\s*(?:\\\n\s*)?(?:\w+=\S+\s+)*'
 FORMS = (
@@ -2578,14 +2576,19 @@ def armed(pos, end):
         return False
     m = ASSIGN.search(head)
     return bool(m) and not inside_quotes(head[:m.start()])
-fns = [(m.start(), m.group(1)) for m in re.finditer(r'(?m)^(\w+)\(\)', txt)]
-for form, rx in FORMS:
-    for m in re.finditer(rx, txt):
-        if form == 'awk-exit' and not leaves_early(m.group('prog')):
-            continue
-        if armed(m.start(), m.end()):
-            fn = next((n for s, n in reversed(fns) if s <= m.start()), '-')
-            print('%s\t%s\t%d' % (form, fn, txt.count('\n', 0, m.start()) + 1))
+args = sys.argv[1:]
+tree = bool(args) and args[0] == '--tree'
+for path in (args[1:] if tree else args[:1]):
+    src = open(path, encoding='utf-8', errors='replace').read()
+    txt = re.sub(r'(?m)^[ \t]*#.*$', lambda m: ' ' * len(m.group(0)), src)
+    fns = [(m.start(), m.group(1)) for m in re.finditer(r'(?m)^(\w+)\(\)', txt)]
+    for form, rx in FORMS:
+        for m in re.finditer(rx, txt):
+            if form == 'awk-exit' and not leaves_early(m.group('prog')):
+                continue
+            if armed(m.start(), m.end()):
+                fn = next((n for s, n in reversed(fns) if s <= m.start()), '-')
+                print('%s%s\t%s\t%d' % (path + '\t' if tree else '', form, fn, txt.count('\n', 0, m.start()) + 1))
 PY
 }
 
@@ -2618,6 +2621,53 @@ _early_close_judge() { # $1=arquivo · rc 0 = igual à linha de base; 1 = sítio
       for (k in tol) if (n[k] + 0 < tol[k]) { split(k, p, "\t"); print "FROUXA " p[1] " em " p[2] " (" n[k] + 0 " < " tol[k] ")"; bad = 1 }
       exit bad
     }' <(_early_close_baseline) <(printf '%s\n' "${_sites}")
+}
+
+# A MESMA varredura sobre os scripts rastreados de .claude/ e ops/, fora a bancada (SAC-1434, 2026-12-17). Medido: 64
+# sítios armados em 38 arquivos; 41 curados por here-string (o produtor externo vai antes para uma variável). O passivo
+# abaixo é por arquivo e forma, com o motivo. SÓ ENCOLHE: curou, baixe o número ou tire a linha; sítio novo se cura.
+_early_close_tree_baseline() {
+  cat <<'BASE'
+# arquivo forma sítios motivo (o cabeçalho fica mesmo com a lista vazia)
+.claude/utils/adopt/regen-baselines.sh awk-exit 1 role: é a última linha do onion-version.sh (82 bytes): nada a escrever depois do exit
+.claude/utils/adopt/vendor-branch.sh awk-exit 1 role: é a última linha do onion-version.sh (82 bytes): nada a escrever depois do exit
+.claude/utils/federation-transport/a2a-accept.sh grep-q 2 um valor de uma linha (carimbo ISO, sha256): uma escrita só, lida inteira antes do veredito
+.claude/utils/orchestration/maestro-ask.sh grep-q 2 um valor de uma linha (chave, id de sessão): uma escrita só, lida inteira antes do veredito
+.claude/validation/onion-regen-lib.sh grep-q 2 um valor de uma linha (sha): uma escrita só, lida inteira antes do veredito
+.claude/validation/pipe-verdict-check.sh grep-q 2 falso positivo: o pipe é texto da fixture que o printf grava em arquivo
+ops/docker-engine-migrate.sh awk-exit 1 gpg escreve em bloco a saída de uma chave só (menos de 1 KB)
+ops/door-published-stamp.sh awk-exit 1 ls-remote --symref HEAD: duas linhas, uma escrita
+ops/egress-uid-fence.sh awk-exit 1 iptables escreve em bloco uma cadeia curta; roda com sudo e não se prova aqui
+ops/pr-merge-verified.sh awk-exit 5 catraca: PR separado
+ops/pr-merge-verified.sh head 5 catraca: PR separado
+BASE
+}
+
+_early_close_tree_files() { # $1=raiz · os scripts rastreados de .claude/ e ops/, menos a bancada (que tem a linha de base dela)
+  local _l
+  _l="$(git -C "$1" ls-files -- '.claude/*.sh' 'ops/*.sh')" || return 2
+  grep -vx '.claude/validation/lint-selftest.sh' <<< "${_l}" || true
+}
+
+_early_close_tree_judge() { # $1=raiz [arquivo…, relativos a ela; padrão: _early_close_tree_files] · rc 0 igual · 1 NOVO/FROUXA · 2 não mediu
+  # Com a lista explícita, a linha de base só vale para os arquivos dela (o caso e o mutante medem um arquivo só).
+  local _root="$1" _sites _files _only=""; shift
+  [ "$#" -eq 0 ] || _only="$(printf '%s\n' "$@")"
+  if [ "$#" -eq 0 ]; then
+    _files="$(_early_close_tree_files "${_root}")" || { echo "a lista de arquivos não saiu de ${_root}"; return 2; }
+    [ -n "${_files}" ] || { echo "nenhum script rastreado em ${_root}"; return 2; }
+    mapfile -t _fl <<< "${_files}"; set -- "${_fl[@]}"
+  fi
+  _sites="$(cd "${_root}" && _early_close_scan --tree "$@")" || { echo "a varredura não rodou sobre ${_root}"; return 2; }
+  awk -F'\t' '
+    FILENAME == ARGV[1] { if ($0 != "") { only[$0] = 1; no++ }; next }
+    FILENAME == ARGV[2] { if (/^#/) next; split($0, b, " "); if (b[1] != "" && (!no || (b[1] in only))) tol[b[1] "\t" b[2]] = b[3]; next }
+    $1 != "" { k = $1 "\t" $2; n[k]++; at[k] = at[k] " l." $4 }
+    END {
+      for (k in n)   if (n[k] > tol[k] + 0) { split(k, p, "\t"); print "NOVO " p[2] " em " p[1] " (" n[k] " > " tol[k] + 0 "):" at[k]; bad = 1 }
+      for (k in tol) if (n[k] + 0 < tol[k]) { split(k, p, "\t"); print "FROUXA " p[2] " em " p[1] " (" n[k] + 0 " < " tol[k] ")"; bad = 1 }
+      exit bad
+    }' <(printf '%s\n' "${_only}") <(_early_close_tree_baseline) <(printf '%s\n' "${_sites}")
 }
 
 run_shell_pipefail_robustness_selftests() {
@@ -2736,6 +2786,56 @@ GOOD
   if ( _early_close_baseline() { echo '# vazia'; }; _early_close_judge "${_ecd}/back.sh" > /dev/null 2>&1 ); then
     record_fail "shell-pipefail: linha de base vazia" "aprovou a bancada com sítios: a lista zerada virou passe livre"
   else record_pass "shell-pipefail: com a linha de base vazia, todo sítio é acusado"; fi
+
+  # ── a mesma classe nos scripts de .claude/ e ops/ fora da bancada (SAC-1434)
+  local _et _etr=0
+  _et="$(_early_close_tree_judge "${REPO_ROOT}" 2>&1)" || _etr=$?
+  if [ "${_etr}" -eq 0 ]; then
+    record_pass "shell-pipefail: leitor que fecha cedo nos scripts de .claude/ e ops/ — nenhum sítio novo, linha de base justa"
+  else
+    record_fail "shell-pipefail: leitor que fecha cedo nos scripts de .claude/ e ops/ (SAC-1434)" \
+      "sítio NOVO: troque o pipe por here-string (leitor … <<< \"\${var}\"; produtor externo vai antes para uma variável); FROUXA: baixe a linha em _early_close_tree_baseline. $(tr '\n' ';' <<< "${_et}")"
+  fi
+  # caso: um sítio novo num script fora da bancada reprova; o mesmo arquivo com here-string passa
+  mkdir -p "${_ecd}/t/ops"
+  printf 'set -euo pipefail\nf() {\n  x="$(_emit "$y" %s grep -m1 z)"\n}\n' "${_ecp}" > "${_ecd}/t/ops/novo.sh"
+  local _et_c=0 _et_g=0 _et_out
+  _et_out="$(_early_close_tree_judge "${_ecd}/t" ops/novo.sh 2>&1)" || _et_c=$?
+  printf 'set -euo pipefail\nf() {\n  x="$(grep -m1 z <<< "$y")"\n}\n' > "${_ecd}/t/ops/novo.sh"
+  _early_close_tree_judge "${_ecd}/t" ops/novo.sh > /dev/null 2>&1 || _et_g=$?
+  if [ "${_et_c}" -eq 1 ] && grep -q '^NOVO grep-m em ops/novo.sh' <<< "${_et_out}" && [ "${_et_g}" -eq 0 ]; then
+    record_pass "shell-pipefail: fora da bancada, o sítio novo reprova (NOVO grep-m) e a cura com here-string passa"
+  else
+    record_fail "shell-pipefail: caso do sítio novo fora da bancada" "rc do sítio=${_et_c} (espera 1) · rc da cura=${_et_g} (espera 0) · saída: $(tr '\n' ';' <<< "${_et_out}")"
+  fi
+  # mutante 1 (detecção afrouxada): a varredura que esquece o grep -m deixa o caso passar, e o caso morre por isso
+  local _et_i=0 _et_m=0
+  printf 'set -euo pipefail\nf() {\n  x="$(_emit "$y" %s grep -m1 z)"\n}\n' "${_ecp}" > "${_ecd}/t/ops/novo.sh"
+  _early_close_tree_judge "${_ecd}/t" ops/novo.sh > /dev/null 2>&1 || _et_i=$?
+  declare -f _early_close_scan > "${_ecd}/scan.ok"
+  sed "s/('grep-m', BUILTIN + PIPE + r'grep/('grep-m', BUILTIN + PIPE + r'NOgrep/" "${_ecd}/scan.ok" > "${_ecd}/scan.mut"
+  ( eval "$(cat "${_ecd}/scan.mut")"; _early_close_tree_judge "${_ecd}/t" ops/novo.sh > /dev/null 2>&1 ) || _et_m=$?
+  # o caso é «o juiz reprova»: no intacto rc 1 vira 0 (caso satisfeito); no mutante rc 0 vira 1 (caso falha)
+  _prove_mutation "shell-pipefail: (MUT) a varredura da árvore que esquece uma forma é acusada" "${_ecd}/scan.ok" "${_ecd}/scan.mut" \
+    "$([ "${_et_i}" -eq 1 ] && echo 0 || echo 1)" "$([ "${_et_m}" -eq 1 ] && echo 0 || echo 1)"
+  # mutante 1b (lista afrouxada): a lista que perde ops/ é acusada sobre a árvore REAL (o passivo de ops/ sai FROUXA)
+  if ( _early_close_tree_files() { local _l; _l="$(git -C "$1" ls-files -- '.claude/*.sh')" || return 2; grep -vx '.claude/validation/lint-selftest.sh' <<< "${_l}" || true; }
+       _early_close_tree_judge "${REPO_ROOT}" > /dev/null 2>&1 ); then
+    record_fail "shell-pipefail: (MUT) lista sem ops/" "aprovou: a guarda não sente a perda de ops/ (o passivo de lá ficou sem juiz)"
+  else record_pass "shell-pipefail: (MUT) a lista que perde ops/ é acusada"; fi
+  # mutante 2 (linha de base frouxa): um sítio da linha de base curado sem baixar o número é acusado (FROUXA)
+  mkdir -p "${_ecd}/t/.claude/validation"
+  cp "${REPO_ROOT}/.claude/validation/pipe-verdict-check.sh" "${_ecd}/t/.claude/validation/pipe-verdict-check.sh"
+  sed 's/^  printf .# if printf .*comentado.sh"$/  : # curado/' "${_ecd}/t/.claude/validation/pipe-verdict-check.sh" > "${_ecd}/t/pvc.mut"
+  local _et_l=0 _et_lm=0 _et_lo
+  _et_lo="$(_early_close_tree_judge "${_ecd}/t" .claude/validation/pipe-verdict-check.sh 2>&1)" || _et_l=$?
+  cp "${_ecd}/t/pvc.mut" "${_ecd}/t/.claude/validation/pipe-verdict-check.sh"
+  local _et_lmo; _et_lmo="$(_early_close_tree_judge "${_ecd}/t" .claude/validation/pipe-verdict-check.sh 2>&1)" || _et_lm=$?
+  # caso: o arquivo do passivo não é acusado de FROUXA
+  _prove_mutation "shell-pipefail: (MUT) sítio do passivo curado com a linha de base frouxa é acusado" \
+    "${REPO_ROOT}/.claude/validation/pipe-verdict-check.sh" "${_ecd}/t/pvc.mut" \
+    "$(grep -q '^FROUXA grep-q em .claude/validation/pipe-verdict-check.sh' <<< "${_et_lo}" && echo 1 || echo 0)" \
+    "$(grep -q '^FROUXA grep-q em .claude/validation/pipe-verdict-check.sh' <<< "${_et_lmo}" && echo 1 || echo 0)"
   rm -rf "${_ecd}"
 
   # ── 2ª CLASSE, MEDIDA em 2026-09-04 (o `/meta:drive` abriu o nó Q_KG_BACKLOG_E_INTERMITENTE_EM_PARALELO):

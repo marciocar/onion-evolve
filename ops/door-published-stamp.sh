@@ -35,7 +35,7 @@ _url_of() {
 }
 
 # Lê um campo do carimbo de porta (`write-stamp.sh --kind door`), com o dialeto antigo como fallback.
-_stamp_field() { printf '%s\n' "$1" | grep -m1 "^$2:" | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//"; }
+_stamp_field() { grep -m1 "^$2:" <<< "$1" | sed "s/^$2:[[:space:]]*//; s/[[:space:]]*#.*\$//; s/[[:space:]]*\$//"; }
 _stamp_pin() {
   local p; p="$(_stamp_field "$1" source_commit)"
   [ -n "${p}" ] || p="$(_stamp_field "$1" onion_version)"

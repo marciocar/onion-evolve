@@ -153,8 +153,8 @@ main() {
       OPEN) ;;
       *) die "PR #${_p} está ${_st} — não mergeio PR fechado; tire-o da lista" ;;
     esac
-    _wt="$(git worktree list --porcelain 2>/dev/null \
-           | awk -v b="branch refs/heads/${_br}" '/^worktree /{w=substr($0,10)} $0==b{print w; exit}')"
+    _wtl="$(git worktree list --porcelain 2>/dev/null)" || _wtl=""   # na variável: a lista passa do buffer do pipe (SAC-1434)
+    _wt="$(awk -v b="branch refs/heads/${_br}" '/^worktree /{w=substr($0,10)} $0==b{print w; exit}' <<< "${_wtl}")"
     [ -n "${_wt}" ] || die "PR #${_p} (branch '${_br}', mergeable=${_mg}) não tem worktree local — é nela que o auto-rebase roda. A série NÃO começa: nenhum PR seguinte passa à frente deste. Crie a worktree (git worktree add <dir> ${_br}) ou tire o PR da lista."
     WT[${_p}]="${_wt}"
   done

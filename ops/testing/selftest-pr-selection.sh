@@ -86,7 +86,7 @@ if [ "${_rc}" -ne 0 ] || [ -z "${_fams}" ]; then
   _decide completo ALL "o seletor não respondeu no formato esperado (rc=${_rc}) — recusa no incerto"
 fi
 if [ "${_fams}" = "<todas>" ]; then
-  _why="$(printf '%s\n' "${_out}" | grep -m1 '^  failsafe:' | sed 's/^  failsafe: //')"
+  _why="$(grep -m1 '^  failsafe:' <<< "${_out}" | sed 's/^  failsafe: //')"
   _decide completo ALL "failsafe do mapa: ${_why:-motivo não impresso}"
 fi
 case "${_fams}" in *[!a-z0-9_,]*) _decide completo ALL "seleção com nome de família fora do alfabeto: ${_fams:0:80}" ;; esac
