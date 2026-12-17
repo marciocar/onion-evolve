@@ -57070,6 +57070,13 @@ run_push_effective_dest_selftests() {
     _pdg -C "${_d}" commit -q --allow-empty -m base
     _pdg clone -q --bare "${_d}" "${_d}.git" 2>/dev/null
     _pdg -C "${_d}" remote add origin "${_d}.git"; _pdg -C "${_d}" fetch -q origin 2>/dev/null
+    # O git ≥ 2.48 (`remote.<n>.followRemoteHEAD`, default create) grava refs/remotes/origin/HEAD nesse fetch; o 2.43 não.
+    # A fixture é SEM ponteiro em qualquer git (medido 17/12: no ubuntu-26.04 do CI o ponteiro fazia o b3k1 vetar pelo
+    # `is_protected` e o mutante do HEAD sobrevivia). Quem quer o ponteiro o grava no preparo (`ponta`).
+    _pdg -C "${_d}" symbolic-ref --delete refs/remotes/origin/HEAD 2>/dev/null || true
+    if _pdg -C "${_d}" symbolic-ref -q refs/remotes/origin/HEAD >/dev/null; then
+      record_fail "push-dest" "fixture com refs/remotes/origin/HEAD gravado em ${_d##*/}: a bancada depende do git do host"; return
+    fi
   done
   _pdg -C "${casa}" checkout -q -b feat
   mkdir -p "${casa}/.claude" "${casa}/sub"
