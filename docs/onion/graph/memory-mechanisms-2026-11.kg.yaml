@@ -490,12 +490,23 @@ nodes:
   - id: "Q_MECH_BATON_PULLS_BY_PRIORITY"
     x_memory_count: 1
     node_type: "question"
-    plane: "DEV"
-    status: "open"
     impact: 4
     confidence: 0.5
     label: "Tática tirada do núcleo pela curadoria: com vaga de carga, a batuta puxa o próximo card por prioridade e encadeamento. O despachante foi mergeado no SAC-584 (A_STOP_BATON_DISPATCH_GUARD, confirmed)."
-    provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "2026-11-29"}
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "KG-60"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «O core desenha»"
+    narrative: |-
+      proveniência anterior: method «testimony: relato da auditoria das memórias do core» · source «auditoria das memórias do SAC-597» · locator «2026-11-29»
+      Selado por /meta:decide em 2026-12-17: escolhida «O core desenha»; descartadas: «Fechar como cobertas» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Lições só lembradas: o core mapeia para a guarda que as cobre e abre card para as que faltam?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: "Q_MECH_MAESTRO_FLOOR"
     node_type: "question"
     plane: "DEV"
@@ -1593,39 +1604,83 @@ nodes:
   - id: "Q_MECH_BENCH_HARNESS_LESSONS"
     x_memory_count: 20
     node_type: "question"
-    plane: "DEV"
-    status: "open"
     impact: 3
     confidence: 0.7
     label: "Lições de bancada e harness (runner espelhado, locale, fixture, mutante, pipefail, ugrep, contagem): qual lint ou família as cobra, em vez da memória?"
-    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "KG-60"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «O core desenha»"
+    narrative: |-
+      proveniência anterior: method «derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)» · source «memory-mechanism-check.sh --memory-classes» · locator «2026-12-14»
+      Selado por /meta:decide em 2026-12-17: escolhida «O core desenha»; descartadas: «Fechar como cobertas» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Lições só lembradas: o core mapeia para a guarda que as cobre e abre card para as que faltam?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: "Q_MECH_GIT_PR_MECHANICS"
     x_memory_count: 10
     node_type: "question"
-    plane: "DEV"
-    status: "open"
     impact: 3
     confidence: 0.7
     label: "Lições de mecânica de git e PR (empilhado, rebase, sync, worktree, smoke, fila): qual guarda ou motor as faz valer sozinho?"
-    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "KG-60"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «O core desenha»"
+    narrative: |-
+      proveniência anterior: method «derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)» · source «memory-mechanism-check.sh --memory-classes» · locator «2026-12-14»
+      Selado por /meta:decide em 2026-12-17: escolhida «O core desenha»; descartadas: «Fechar como cobertas» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Lições só lembradas: o core mapeia para a guarda que as cobre e abre card para as que faltam?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: "Q_MECH_AGENT_OPERATION"
     x_memory_count: 10
     node_type: "question"
-    plane: "DEV"
-    status: "open"
     impact: 3
     confidence: 0.7
     label: "Operação de agentes, do tmux e da carga da VPS (scratchpad, painéis, fechar quem terminou, reinício, copiar e colar, órfão pesado): qual mecanismo as faz valer?"
-    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "KG-60"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «O core desenha»"
+    narrative: |-
+      proveniência anterior: method «derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)» · source «memory-mechanism-check.sh --memory-classes» · locator «2026-12-14»
+      Selado por /meta:decide em 2026-12-17: escolhida «O core desenha»; descartadas: «Fechar como cobertas» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Lições só lembradas: o core mapeia para a guarda que as cobre e abre card para as que faltam?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: "Q_MECH_TM_HYGIENE"
     x_memory_count: 12
     node_type: "question"
-    plane: "DEV"
-    status: "open"
     impact: 3
     confidence: 0.7
     label: "Higiene do task manager e do mapa (card no Linear, buscar antes, teto de abertos, nó por card, prazo, decisão mapeada): qual mecanismo as cobra?"
-    provenance: {method: "derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)", source: "memory-mechanism-check.sh --memory-classes", locator: "2026-12-14"}
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "KG-60"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «O core desenha»"
+    narrative: |-
+      proveniência anterior: method «derived: triagem das memórias de feedback pelo frontmatter (SAC-1235)» · source «memory-mechanism-check.sh --memory-classes» · locator «2026-12-14»
+      Selado por /meta:decide em 2026-12-17: escolhida «O core desenha»; descartadas: «Fechar como cobertas» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Lições só lembradas: o core mapeia para a guarda que as cobre e abre card para as que faltam?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: "C_MEMORIES_SUPERSEDED"
     x_memory_count: 3
     node_type: "claim"

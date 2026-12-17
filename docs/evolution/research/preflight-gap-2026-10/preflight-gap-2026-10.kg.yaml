@@ -117,13 +117,25 @@ nodes:
   - id: D_PULO_PELO_CARIMBO_NO_CACHE_1183
     node_type: decision
     layer: audit
-    plane: DEV
-    status: open
     impact: 3
     confidence: 0.8
     label: "A chave exata do cache do pré-voo que falha pergunta ao _stamp_scan: árvore verde que difere desta só por carimbo (onion_is_stamp), com as mesmas famílias ou a completa, pula sem gravar; a completa pedida nunca pula."
-    narrative: "SAC-1183 (épico SAC-1127). Mora no preflight-run.sh, não no pr-finalize: os dois chamadores ganham, e a bancada machine-slots (g) segue vendo o pulo da chave exata. Fail-closed: lib ausente, árvore ilegível, diff vazio, família nova ou código no delta rodam a bancada. Mais estrito que o --stamped, que não compara famílias (o carimbo que puxa fixtures roda). Bancada (st-k) a (st-r) com seis mutantes (st-k, st-l, st-m, st-n, st-o e st-p, cada um com o seu -MUT). LIMITES declarados: (1) projeção gerada é carimbo pela régua, então a projeção editada à mão ou de gerador não determinístico deixa de puxar a família que a confere no pré-voo; antes isso só valia sob ONION_FINALIZE_SKIP_PREFLIGHT=1, agora vale sempre, e a cobertura fica com o lint do commit (projeção fresca) e com o CI; (2) no pre-push, worktree destacada sem branch, o resíduo da branch conta como código (lado seguro). Fica done no merge."
     trace: "ops/testing/preflight-run.sh"
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "SAC-1183"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «Registrar as 4»"
+    narrative: |-
+      SAC-1183 (épico SAC-1127). Mora no preflight-run.sh, não no pr-finalize: os dois chamadores ganham, e a bancada machine-slots (g) segue vendo o pulo da chave exata. Fail-closed: lib ausente, árvore ilegível, diff vazio, família nova ou código no delta rodam a bancada. Mais estrito que o --stamped, que não compara famílias (o carimbo que puxa fixtures roda). Bancada (st-k) a (st-r) com seis mutantes (st-k, st-l, st-m, st-n, st-o e st-p, cada um com o seu -MUT). LIMITES declarados: (1) projeção gerada é carimbo pela régua, então a projeção editada à mão ou de gerador não determinístico deixa de puxar a família que a confere no pré-voo; antes isso só valia sob ONION_FINALIZE_SKIP_PREFLIGHT=1, agora vale sempre, e a cobertura fica com o lint do commit (projeção fresca) e com o CI; (2) no pre-push, worktree destacada sem branch, o resíduo da branch conta como código (lado seguro). Fica done no merge.
+
+      Selado por /meta:decide em 2026-12-17: escolhida «Registrar as 4»; descartadas: «Uma por uma» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Registrar como decididas as quatro decisões já entregues na main?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
 
 edges:
   - from: Q_FAMILIAS_BARATAS_DO_MAPA_NO_PRE_VOO

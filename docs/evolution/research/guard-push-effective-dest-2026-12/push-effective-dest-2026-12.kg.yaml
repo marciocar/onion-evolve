@@ -31,20 +31,27 @@ nodes:
 
   - id: D_DESTINO_EFETIVO_PELA_CONFIG
     node_type: decision
-    plane: DEV
     impact: 5
     confidence: 0.85
-    status: open
-    verified_at: "2026-12-16"
     label: "O destino do push sai da config real do repo, na lib partilhada; a gravação de config e o fetch caem pelo EFEITO (levar à produção, reescrever origin/<produção>), não pela frase. O critério é a PROVA: o que não se resolve por inteiro recusa, com a causa e o caminho certo."
-    narrative: "Uma leitura de git config --list por repo resolve remote.*.push, push.default, branch.*.merge, pushRemote, pushDefault e alias gravado, somada ao que a própria string muda (-c, GIT_CONFIG_*, git config, switch). A leitura tem três estados (leu, vazia, falhou), e a que falhou recusa push e fetch. Config gravada na mesma string do push recusa, qualquer que seja a chave ou o arquivo. O fetch só passa para origin/X quando traz refs/heads/X do próprio origin. Consertar a config (--unset) e mapear para a própria branch passam. O fetch só se julga no checkout da casa, e no core pelo juiz do adotante: refazer origin/main num clone descartável é rotina de revisão, e a 1ª redação o vetava (5 casos reais do corpus). 2ª passada isolada (16/12), REPROVADO por duas classes: o cd que se supunha certo (regressão: forma com força que a base barrava passava) e o falso veto por pasta só conhecida em runtime. Cura: o push se julga em CADA pasta onde pode rodar, e o sucesso do cd só se prova pelo que o liga ao push; em pasta de runtime, o destino por extenso passa, o que depende da branch de lá recusa, e a config que vale é a da casa. No fetch, destino por extenso só importa quando é a produção ou ponteiro para ela. 3ª passada isolada (17/12), REPROVADO por 1 bloqueante: duas das provas de que o cd deu certo supunham que o script se encerra quando ele falha, e isso nem sempre acontece. Cura: só o && e a condição do if/while provam; a guarda encolheu, e a recusa ensina cd <pasta> && git push … ou git -C <pasta absoluta> push …."
     trace: ".claude/hooks/lib/invocation-lines.sh"
-    verified_against: "bancada push_effective_dest verde, com as duas polaridades e mutantes; tabela forma × (base, 1ª cura, agora, git real 2.43) por ONION_PUSH_DEST_TABLE=<refs>; 1.930 comandos reais de 14 dias repetidos no código da 2ª cura contra a base 0682e887f (merge-gate e protect-main): 0 vetos a menos e 46 a mais, dos quais 18 seguem com a worktree já removida reposta no disco (a frase anterior, «sem veto a menos», valia só para o corpus: fora dele a 2ª passada achou um a menos); latência por comando (mediana de merge-gate, protect-main e destructive-git-guard, base 0682e887f contra esta versão, 9 rodadas alternadas por comando, carga 13 a 17): sem push 194 → 231 ms (+38), com push 279 → 314 ms (+35)"
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "SAC-1210"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «Registrar as 4»"
+    narrative: |-
+      Uma leitura de git config --list por repo resolve remote.*.push, push.default, branch.*.merge, pushRemote, pushDefault e alias gravado, somada ao que a própria string muda (-c, GIT_CONFIG_*, git config, switch). A leitura tem três estados (leu, vazia, falhou), e a que falhou recusa push e fetch. Config gravada na mesma string do push recusa, qualquer que seja a chave ou o arquivo. O fetch só passa para origin/X quando traz refs/heads/X do próprio origin. Consertar a config (--unset) e mapear para a própria branch passam. O fetch só se julga no checkout da casa, e no core pelo juiz do adotante: refazer origin/main num clone descartável é rotina de revisão, e a 1ª redação o vetava (5 casos reais do corpus). 2ª passada isolada (16/12), REPROVADO por duas classes: o cd que se supunha certo (regressão: forma com força que a base barrava passava) e o falso veto por pasta só conhecida em runtime. Cura: o push se julga em CADA pasta onde pode rodar, e o sucesso do cd só se prova pelo que o liga ao push; em pasta de runtime, o destino por extenso passa, o que depende da branch de lá recusa, e a config que vale é a da casa. No fetch, destino por extenso só importa quando é a produção ou ponteiro para ela. 3ª passada isolada (17/12), REPROVADO por 1 bloqueante: duas das provas de que o cd deu certo supunham que o script se encerra quando ele falha, e isso nem sempre acontece. Cura: só o && e a condição do if/while provam; a guarda encolheu, e a recusa ensina cd <pasta> && git push … ou git -C <pasta absoluta> push ….
+
+      verified_against anterior: «bancada push_effective_dest verde, com as duas polaridades e mutantes; tabela forma × (base, 1ª cura, agora, git real 2.43) por ONION_PUSH_DEST_TABLE=<refs>; 1.930 comandos reais de 14 dias repetidos no código da 2ª cura contra a base 0682e887f (merge-gate e protect-main): 0 vetos a menos e 46 a mais, dos quais 18 seguem com a worktree já removida reposta no disco (a frase anterior, «sem veto a menos», valia só para o corpus: fora dele a 2ª passada achou um a menos); latência por comando (mediana de merge-gate, protect-main e destructive-git-guard, base 0682e887f contra esta versão, 9 rodadas alternadas por comando, carga 13 a 17): sem push 194 → 231 ms (+38), com push 279 → 314 ms (+35)»
+      proveniência anterior: source «.claude/hooks/lib/invocation-lines.sh» · locator «class PushCfg, mapped_dsts, config_write_refusal, fetch_forgery» · method «measurement: bancada, mutantes e cronometragem antes e depois» · locality «repo»
+      Selado por /meta:decide em 2026-12-17: escolhida «Registrar as 4»; descartadas: «Uma por uma» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
     provenance:
-      source: ".claude/hooks/lib/invocation-lines.sh"
-      locator: "class PushCfg, mapped_dsts, config_write_refusal, fetch_forgery"
-      method: "measurement: bancada, mutantes e cronometragem antes e depois"
-      locality: "repo"
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Registrar como decididas as quatro decisões já entregues na main?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
 
   - id: C_TETO_DO_DESTINO_EFETIVO
     node_type: claim

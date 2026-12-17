@@ -748,15 +748,25 @@ nodes:
   - id: D_VERSAO_DO_ADOTANTE_DERIVADA_PELO_CORE
     node_type: decision
     layer: audit
-    plane: DEV
     impact: 4
     confidence: 0.85
-    status: open
-    verified_at: "2026-12-15"
-    verified_against: "ops/onion-describe.sh, write-stamp.sh --derive-version e ops/adopter-versions.sh na branch feat/sac-1285-adopter-version; selo no merge do PR"
     label: "a versão do adotante é a derivada do pin dele, estilo git describe --long (onion-vX.Y.Z-N-g<sha12>, N=0 no pin da release): o core a calcula lendo as releases nas portas e o adopt a grava pronta em version: do carimbo; sem release ancestral, lacuna"
-    narrative: "Pedido do maestro em 2026-12-15: «precisamos versionar o Onion para saber a versao que o adotante esta usando». Medido no mesmo dia: o carimbo dos adotantes só trazia source_commit e datas, e a release da família só existia nas tags das portas. A forma já estava selada em D_VERSIONAR_AS_PORTAS_POR_RELEASE (pin que não é release tem a versão derivada no estilo git describe). Faltava o mecanismo, e o desenho tem três escolhas. (1) Quem calcula: o core, pelo ops/onion-describe.sh, porque o adotante não tem ops/ nem lê as portas. O adopt chama o write-stamp.sh --derive-version com a fonte; ele roda o derivador da fonte, valida a forma e confere que o hex do sufixo e o pin são o mesmo commit. (2) A âncora é a release de MAIOR versão cujo pin é ancestral do source_commit. É cunhagem nossa: o git describe ancora na tag mais próxima e lê tags locais, e aqui o número da família é único e crescente. (3) Sem release ancestral sai lacuna, não onion-v0.0.0, porque um número sem release afirmaria uma release que nunca existiu; o git describe sem --always também falha em vez de inventar. Porta ilegível dá NÃO MEDIDO, nunca lacuna. O version: é projeção gravada pelo mesmo escritor do pin, e nenhuma guarda o lê (C_VERSAO_NUNCA_E_GUARDA). A decisão proibia guardar a versão no members.yaml, e ela segue fora dele. Mercado: SemVer 2.0.0 (o núcleo X.Y.Z; o sufixo -N-g<sha> cai na gramática de pré-release do SemVer, mas o sentido é o do git describe, um build depois da release, e a precedência SemVer não vale para ele). O /meta:census é censo de backlog e não recebeu o medidor, que fica avulso e declarado."
     trace: "ops/onion-describe.sh · ops/adopter-versions.sh · .claude/utils/adopt/write-stamp.sh · .claude/commands/meta/adopt.md · .claude/commands/common/prompts/publish-doctrine.md · docs/meta-specs/architecture.md"
+    status: done
+    plane: DEV
+    x_destination: design
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «Aprovar o desenho»"
+    narrative: |-
+      Pedido do maestro em 2026-12-15: «precisamos versionar o Onion para saber a versao que o adotante esta usando». Medido no mesmo dia: o carimbo dos adotantes só trazia source_commit e datas, e a release da família só existia nas tags das portas. A forma já estava selada em D_VERSIONAR_AS_PORTAS_POR_RELEASE (pin que não é release tem a versão derivada no estilo git describe). Faltava o mecanismo, e o desenho tem três escolhas. (1) Quem calcula: o core, pelo ops/onion-describe.sh, porque o adotante não tem ops/ nem lê as portas. O adopt chama o write-stamp.sh --derive-version com a fonte; ele roda o derivador da fonte, valida a forma e confere que o hex do sufixo e o pin são o mesmo commit. (2) A âncora é a release de MAIOR versão cujo pin é ancestral do source_commit. É cunhagem nossa: o git describe ancora na tag mais próxima e lê tags locais, e aqui o número da família é único e crescente. (3) Sem release ancestral sai lacuna, não onion-v0.0.0, porque um número sem release afirmaria uma release que nunca existiu; o git describe sem --always também falha em vez de inventar. Porta ilegível dá NÃO MEDIDO, nunca lacuna. O version: é projeção gravada pelo mesmo escritor do pin, e nenhuma guarda o lê (C_VERSAO_NUNCA_E_GUARDA). A decisão proibia guardar a versão no members.yaml, e ela segue fora dele. Mercado: SemVer 2.0.0 (o núcleo X.Y.Z; o sufixo -N-g<sha> cai na gramática de pré-release do SemVer, mas o sentido é o do git describe, um build depois da release, e a precedência SemVer não vale para ele). O /meta:census é censo de backlog e não recebeu o medidor, que fica avulso e declarado.
+
+      verified_against anterior: «ops/onion-describe.sh, write-stamp.sh --derive-version e ops/adopter-versions.sh na branch feat/sac-1285-adopter-version; selo no merge do PR»
+      Selado por /meta:decide em 2026-12-17: escolhida «Aprovar o desenho»; descartadas: «Tag mais próxima» · «Pesquisar antes». Destino: desenho (fica como texto, sem guarda a cobrar).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Versão do adotante pelo commit, ancorada na release de maior versão ancestral, gravada pelo adopt?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
 
   - id: E_VERSAO_DOS_ADOTANTES_MEDIDA_1215
     node_type: evidence
