@@ -543,8 +543,9 @@ nodes:
     verified_at: "2026-12-17"
     verified_against: "backlog-balance.py measure sobre tm.sh item.list --include-archived (1239 cards, truncated false), 2026-12-17T16:30Z"
     trace: docs/analysis/backlog-triage-2026-12-17.md
-    label: "Linha de base do backlog em 17/12: 488 abertos reais (229 visíveis + 259 arquivados ainda abertos), saldo da semana +39 (275 criados, 236 fechados) e +118, +74, +43, +55 nas quatro anteriores. A triagem lida dos 253 candidatos propõe fechar 69 (48 entregues, 3 duplicados, 18 obsoletos)."
+    label: "Linha de base do backlog em 17/12: 488 abertos reais (229 visíveis, 259 arquivados abertos), saldo da semana +39; a triagem lida dos 253 candidatos propõe fechar 69 (48 entregues, 3 duplicados, 18 obsoletos)."
     narrative: |-
+      Saldo semanal: +39 (275 criados, 236 fechados), e +118, +74, +43 e +55 nas quatro semanas anteriores.
       O contador visível escondia mais da metade: o teto do plano gratuito do Linear conta só os não arquivados, e em 03/12 193 abertos foram arquivados no estouro. Em 17/12 o teto voltou (as subtarefas do SAC-1295 caíram no kg local por cota). Triagem: o classificador determinístico (ops/backlog-triage.py) acertou 20 de 139 «entregue» candidatos; 113 eram vivos citados por PR que só menciona o card. Refutador separado numa amostra de 20: 14 confirmam, entregue 7/8 e vivo 4/4, duplicado 1/3 e obsoleto 2/5 (classes fracas). Achado lateral: ao menos 10 cards com cura pronta em branch sem PR. Relatório: docs/analysis/backlog-triage-2026-12-17.md.
     provenance:
       source: "sessão de execução do SAC-1295"
@@ -562,8 +563,10 @@ nodes:
     x_guard: "SAC-1295"
     verified_at: "2026-12-17"
     verified_against: "task-manager-create-search-bench.py 31/31 casos e 33/33 mutantes; task-manager-linear-archive-bench.py 30/30 e 30/30, 2026-12-17"
-    label: "Freio de entrada do backlog (SAC-1295): o saldo semanal e os abertos reais se medem (backlog-balance.py, no pulso), todo item.create leva --origin, com saldo de 7 d positivo card [core] de achado/ideia em prioridade baixa só abre com --replaces ou P1/P2, e arquivar card aberto exige --allow-open. Critério: saldo ≤ 0 por 2 semanas e < 250 abertos reais até 2026-12-31."
+    label: "Freio de entrada: saldo semanal e abertos reais medidos, todo item.create declara a origem, e com saldo de 7 dias positivo card [core] de achado ou ideia de baixa prioridade só abre substituindo outro. Critério: saldo ≤ 0 por 2 semanas e < 250 abertos reais até 2026-12-31."
     narrative: |-
+      Peças (SAC-1295): backlog-balance.py mede o saldo e o pulso o mostra; o portão do item.create exige --origin e
+      freia; a prioridade urgente ou alta passa; arquivar card aberto exige --allow-open "<motivo>".
       Pedido do maestro em 17/12: «estamos abrindo mais cards que fechando» e «quais são os caminhos e ações efetivas, pensadas, medidas e não só imaginadas sem critério»; aceitou a proposta e pediu execução pelo cycle. Padrão de mercado: lei de Little e limite de WIP do Kanban (com chegada acima da saída o sistema sai de regime e o WIP cresce); a cunhagem nossa é o freio na PORTA do backlog, condicional ao saldo medido, porque quem abre card é agente e o conselho falhou. Descartado: teto fixo de abertos (pune pedido do maestro e subtarefa) e fechamento automático por idade (a triagem mostrou que idade não prova obsolescência). Re-medição: backlog-balance.py measure em 2026-12-24 e 2026-12-31, número carimbado aqui. Refutador: saldo positivo com o freio ligado = a entrada vem de pedido ou subtarefa (a origem diz qual) e o freio precisa de outro alvo. Fecha quando o critério cumprir ou falhar em 31/12, com o número.
     provenance:
       source: "sessão de execução do SAC-1295"
