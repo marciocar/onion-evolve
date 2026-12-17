@@ -2,7 +2,7 @@
 branch: fix/kg-39-bench-idle-waits
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: c5a2cb64293284488109b9919b4288160b0e9a23d28a9eb9d8f9a2b5f3b5cf4c
+reviewed_diff_sha256: 8befea4d8317f714b2aa64ce8827787a5daf85ba9a4d498d0e46e1c15e4dea8f
 reviewed_code_sha256: ac389f8dfe90b21d9eb8c2bfe78c89c185f1ba56b79db7251c309b23ab8cb1c0
 reviewed_head: 72ea4ab6d
 findings_total: 4
