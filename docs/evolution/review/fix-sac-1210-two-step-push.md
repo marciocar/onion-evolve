@@ -2,20 +2,20 @@
 branch: fix/sac-1210-two-step-push
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: 011ab7d0978e102b94aabd712732a42f06162d082783a8ec041241418f664d7c
-reviewed_code_sha256: fd877b72d4df9402555e2e25628dfd0f6145d1c2cca15efc340be88e1e9c2501
-reviewed_head: 55b675f60
-findings_total: 15
-findings_real: 15
+reviewed_diff_sha256: 6c0563b87cea28fba074ffcf6d1f43d4ffce8b6e0d04d1a317358711e94355c5
+reviewed_code_sha256: 76f7bc25ea88696a782db3b5f218c67deba3ff6b8996e5290b2ff3e084b60032
+reviewed_head: dcfdcd67f
+findings_total: 17
+findings_real: 17
 findings_blocking: 6
 tokens: 0
 duration_min: 27
-findings_fixed: 8
+findings_fixed: 9
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a, 3ª em 0537c8040, 4ª em 55b675f60)"
-nota: "Totais somados das 4 passadas. A 4ª leu o head final e aprovou: 0 bloqueante do delta; os 4 achados dela são limites (SAC-1425 e Limites declarados). tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
+reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a, 3ª em 0537c8040, 4ª em 55b675f60, 5ª em 43740dee1 e dcfdcd67f)"
+nota: "Totais somados das 5 passadas. A 5ª leu só a cura de bancada (fixture sem origin/HEAD), aprovou e deu 2 não bloqueantes: a pasta temporária no caminho de falha (curada) e a mesma classe em outras famílias (limite). A 4ª leu o head final e aprovou: 0 bloqueante do delta; os 4 achados dela são limites (SAC-1425 e Limites declarados). tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
 ---
 
 # Passada adversarial: `fix/sac-1210-two-step-push`
@@ -100,3 +100,5 @@ em ponteiro.
 Da 4ª passada: não vê o `cd` redefinido como função na mesma linha, que já passava na base, e faltam casos de `until`/`while`
 com o `cd` na condição (os dois no SAC-1425); não vê o `cd` literal para pasta que existe e falha por permissão (a guarda o
 toma por certo). Recusa a mais: `cd --`, `pushd` e `-C` relativo.
+
+Cura de bancada depois da 4ª passada (17/12): o fetch da fixture grava `refs/remotes/origin/HEAD` no git ≥ 2.48 do CI (ubuntu-26.04) e o b3k1 perdia o mutante; a fixture agora apaga o ponteiro e falha se ele ficar, sem tocar o hook. A 5ª passada aprovou; outras famílias com `remote add origin` e fetch não foram varridas, e a sentinela só dispara no git novo.
