@@ -1280,7 +1280,7 @@
 | 13.6 | `D_SESSION_HYGIENE_TMUX_WORKTREE_1114` | forge-baton-2026-11 | Higiene das sessões na VPS: toda sessão claude longa roda em tmux nomeado; a 2ª sessão interativa no mesmo checkout abre com c |
 | 13.6 | `Q_CORE_AGENT_CARD_A2A_1_0_1118` | outside-in-primaries-2026-11 | O Agent Card do core declara o protocolo A2A atual e só os esquemas que respondem? |
 | 12.5 | `Q_PF_IDENTITY_ROLE_1123` | persona-fases-2-3-2026-11 | A resolução de identidade e papel: o usuário do chat vira pessoa pelo provedor de identidade da família, e a pessoa vira papel |
-| 11.2 | `D_BACKLOG_INFLOW_BRAKE_1217` | rito-task-manager-2026-09 | Freio de entrada do backlog (SAC-1295): o saldo semanal e os abertos reais se medem (backlog-balance.py, no pulso), todo item.crea |
+| 11.2 | `D_BACKLOG_INFLOW_BRAKE_1217` | rito-task-manager-2026-09 | Freio de entrada: saldo semanal e abertos reais medidos, todo item.create declara a origem, e com saldo de 7 dias positivo card [c |
 | 10.0 | `Q_PF_CHAT_SESSION_BRIDGE_1124` | persona-fases-2-3-2026-11 | A ponte entre o serviço do chat e a sessão do adotante: contrato versionado e daemon na mensageria, com a instância rodando com |
 | 9.6 | `C_CARD_NODE_CRITERION_V1` | rito-task-manager-2026-09 | Critério pré-registrado do SAC-1244 (v1): abertos com nó, nós com aresta para fora, duplicados, divergência, custo por card e |
 | 9.6 | `Q_BATON_PHASE2_MATCH_AND_MEASURE_1112` | forge-baton-2026-11 | fase 2: casar a sessão ociosa com a fila dela (oferta, nunca ordem) e medir por um dia as horas ociosas com fila, antes e depois  |
