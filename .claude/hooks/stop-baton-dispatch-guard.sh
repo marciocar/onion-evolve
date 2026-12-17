@@ -43,8 +43,10 @@
 #             vivas (filhos do processo do Claude Code cujo cmdline é o shell-snapshot do Bash, medidos agora) · motivo
 #           «-» = não medido. O MOTIVO é a classe do marcador `⏸ espera: <classe>` na última resposta (maestro, ci, carga,
 #           agente, tarefa, revisao, cota, fim, nada); classe fora da lista vira «?», sem marcador vira «-». Falha ao gravar
-#           (permissão, disco cheio, trava ocupada) NÃO muda o rc: diz a lacuna no stderr, e o medidor (idle-meter.sh) conta
-#           o buraco como lacuna, não como parada. Leitor: .claude/validation/idle-meter.sh.
+#           (permissão, disco cheio, trava ocupada) NÃO muda o rc: diz a lacuna no stderr. O medidor (idle-meter.sh) conta o
+#           turno sem linha como lacuna SÓ quando a sessão rodou o pulso nele; sem pulso, o turno sem linha some no vazio em
+#           volta. O INÍCIO do turno é o 1º prompt depois da última marca de fim de turno (stop_hook_summary/turn_duration),
+#           não o último prompt: mensagem no meio do turno não o recomeça. Leitor: .claude/validation/idle-meter.sh.
 #
 # USO     : registrado em .claude/settings.json → hooks.Stop. Bancada: lint-selftest.sh
 #           (run_baton_stop_guard_selftests), com caso e mutante para cada barra.
@@ -176,11 +178,23 @@ if not tp or not os.path.isfile(tp):
     write_turn_line(None, [])
     sys.exit(0)
 
+def is_turn_mark(r):
+    """A marca de FIM de turno que o harness grava DEPOIS dos hooks Stop: no Stop de agora, a última é a do turno anterior."""
+    return r.get('type') == 'system' and r.get('subtype') in ('stop_hook_summary', 'turn_duration')
+
 try:
     import importlib.util
     spec = importlib.util.spec_from_file_location('transcript_tail', lib)
     tt = importlib.util.module_from_spec(spec); spec.loader.exec_module(tt)
-    rows = tt.tail_until(tp, is_prompt)
+    # UMA leitura no caso comum: da última marca de fim de turno (do turno ANTERIOR) até o fim. O julgamento segue com as
+    # linhas desde o ÚLTIMO prompt, idênticas às do tail_until(is_prompt); sem prompt depois da marca (o re-turno de um Stop
+    # barrado), cai na leitura de antes
+    wide = tt.tail_until(tp, is_turn_mark)
+    _pi = [i for i, r in enumerate(wide) if is_prompt(r)]
+    if _pi:
+        rows, turn_first = wide[_pi[-1]:], wide[_pi[0]]
+    else:
+        rows, turn_first = tt.tail_until(tp, is_prompt), None
 except Exception:
     rows = []
     try:
@@ -190,6 +204,9 @@ except Exception:
     except OSError:
         write_turn_line(None, [])
         sys.exit(0)
+    _mk = max([i for i, r in enumerate(rows) if is_turn_mark(r)], default=0)
+    _pi = [i for i, r in enumerate(rows) if i >= _mk and is_prompt(r)]
+    turn_first = rows[_pi[0]] if _pi else None
     idx = max([i for i, r in enumerate(rows) if is_prompt(r)], default=0)
     rows = rows[idx:]
 if not rows or not is_prompt(rows[0]):
@@ -198,7 +215,9 @@ if not rows or not is_prompt(rows[0]):
 start = rows[0]
 prompt = text_of(start)
 t0 = ts_epoch(start)
-write_turn_line(t0, rows)
+# a linha grava o INÍCIO do turno: o 1º prompt depois da última marca de fim de turno, não o último prompt (uma mensagem do
+# maestro no meio do turno não o recomeça; a 2ª passada isolada de 17/12 mediu 2,5% dos prompts chegando depois de um tool_use)
+write_turn_line(ts_epoch(turn_first) if turn_first is not None else t0, rows)
 
 tools, failed = [], set()   # (nome, comando-ou-destinatário, id) · ids cujo resultado veio com is_error
 for r in rows[1:]:

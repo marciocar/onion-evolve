@@ -40,7 +40,7 @@ indevidas do core em 7 dias (5,0 h) e 23 vazios (16,7 h) sem prova, porque nada 
 Latência do hook (mediana de 30, transcrito sintético de 550 KB, intercalado, carga ~4): antes 56,2 e 56,6 ms; depois 61,0 e
 60,9 ms (+~4,5 ms; teto do card 50 ms). Nada de rede nem tm.sh no hook.
 
-Bancada pela fila em P2, uma família por vez: baton_stop_guard 88/0, idle_meter 17/0, baton_pulse 396/0.
+Bancada pela fila em P2, uma família por vez (rodada 3): baton_stop_guard 96/0, idle_meter 37/0, baton_pulse 396/0.
 
 Rodada 2 (depois da passada isolada que reprovou o 2a50ae638, três bloqueantes do idle-meter.sh):
 - B1: turno sem linha dentro do vazio (a sessão bateu o pulso ali: batida dela no histórico, ou a hora do pulso do próximo
@@ -51,6 +51,17 @@ Rodada 2 (depois da passada isolada que reprovou o 2a50ae638, três bloqueantes 
 - Mutantes que sobreviveram, agora mortos: o último marcador de motivo (t2b), o `continue` do filho que sumiu (t5b) e o
   limite inferior da janela do histórico (i3b). Casos com mutante para cada bloqueante: b1, b2, b3a, b3b.
 - `.claude/commands/meta/baton.md` e o cabeçalho do baton-pulse.sh diziam «4 colunas, as últimas 200»: corrigidos.
+
+Rodada 3 (depois da 2ª passada isolada, que reprovou o cdbfee20f com um bloqueante):
+- B: o hook gravava como início do turno o ÚLTIMO prompt; uma mensagem do maestro no meio do turno virava o começo dele, e
+  com a B1 o pulso de antes da interjeição caía «dentro do vazio» (parada real virava LACUNA). Agora o início é o 1º prompt
+  depois da última marca de fim de turno (`stop_hook_summary`/`turn_duration`, que o harness grava depois dos hooks Stop).
+  O julgamento segue com as linhas desde o último prompt. Casos t7 (mensagem no meio do turno) e t7b (a marca delimita).
+- Bordas presas pelo comportamento, num 3º estado: b1n (pulso do PRÓXIMO turno dentro do vazio = LACUNA), e2h (carimbo de
+  exatamente 2 h prova), e2h1 (2 h + 1 s não prova), et0 e et0b (batida exatamente no fim do turno não é lacuna e prova).
+- Os cabeçalhos do idle-meter.sh e do hook dizem agora que o turno sem linha só vira LACUNA com pulso nele.
+- Latência (mediana de 30, carga ~9, ruidosa): antes do card 63,6 e 71,1 ms; rodada 2 75,1 e 71,8 ms; rodada 3 81,5 e
+  75,0 ms. Custo a mais na faixa de +4 a +18 ms, abaixo do teto de 50 ms.
 
 ## Achados
 
@@ -63,14 +74,22 @@ Passada isolada pendente (do core).
   sem a trava.
 - baton_pulse: (dh1b) retenção por contagem, (dh1d) linha de 4 colunas recusada, (dh1e) batida sem as 6 colunas, (dh3)
   carimbo sem `measure`, (dh4) poda desligada.
-- idle_meter: (i1)-(i8), um por classe/regra, e (i9) sem fonte ⇒ rc 2.
+- idle_meter: (i1)-(i8), um por classe/regra, e (i9) sem fonte ⇒ rc 2; rodada 2: b1, b2, b3a, b3b, i3b; rodada 3: b1n, e2h,
+  e2h1, et0, et0b.
+- baton_stop_guard, rodadas 2 e 3: (t2b) último marcador, (t5b) filho sem cmdline, (t7) início = 1º prompt depois da marca,
+  (t7b) a marca de fim de turno delimita.
 
 ## Limites declarados
 
 - Colegas de time e subagentes vêm do último pulso da sessão (a idade vai na linha), não do instante do fim do turno: a
   varredura do /proc custava ~19 ms com carga 16 e ficou no pulso.
-- Com `ONION_BATON_STOP_GUARD=off` ou sem python3 o hook não roda e não há linha; o medidor vê o buraco como vazio sem prova
-  só se houver linhas em volta.
+- Com `ONION_BATON_STOP_GUARD=off`, sem python3 ou com a gravação falhando, o turno fica sem linha. O medidor só o vê como
+  LACUNA quando a sessão rodou o pulso nele; turno sem linha E sem pulso some no vazio em volta, que pode sair como parada.
+- Claude Code instalado pelo npm (processo pai `node`, não `claude`) não é achado pela subida de ancestria: a coluna de
+  fundo sai sempre «-» e todo vazio desse adotante sai SEM_PROVA (o medidor não mente, mas não mede ali).
+- Linha com sessão «-» (hook sem `session_id`) entra numa pseudo-sessão «-», que encadeia vazios entre sessões diferentes.
+- O `continue` do `k in mine` (processos do próprio hook) não tem caso: a ancestria real não é forjável sem /proc falso no
+  pid do pai.
 - O alvo (`D_UNDUE_IDLE_TARGET_1217`) entrou no MESMO commit do código: vale como registrado antes do merge e antes de
   ligar, não como pré-registro anterior ao código no tempo.
 - O vazio entra no dia em que começa; vazio depois do último turno de cada sessão fica aberto e não conta.
