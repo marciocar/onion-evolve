@@ -221,7 +221,7 @@ if [ -n "${_leak}" ]; then
   echo "✗ ABORTADO: ${_n_leak} ponteiro(s) para DOCUMENTO PRIVADO NOMEADO no bundle." >&2
   echo "  A porta é PÚBLICA: quem a ler não pode abrir nenhum destes. Cite pelo NOME sem caminho," >&2
   echo "  marcado \`(core-only)\`, como a classe C já curada em 2026-09-16." >&2
-  printf '%s\n' "${_leak}" | head -20 | sed 's/^/      /' >&2
+  head -20 <<< "${_leak}" | sed 's/^/      /' >&2
   exit 1
 fi
 echo "  (4) varredura independente: nenhum ponteiro a documento privado nomeado"

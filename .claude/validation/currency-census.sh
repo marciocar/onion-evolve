@@ -214,7 +214,7 @@ _origin() {
 _origin_branch() {  # <branch> → "branch sha" da ref no origin; nada (rc 0) quando ela não existe lá
   local out sha
   out="$(GIT_TERMINAL_PROMPT=0 timeout "${T}" "${GIT}" -C "${REPO}" ls-remote origin "refs/heads/$1")" || return 1
-  sha="$(printf '%s\n' "${out}" | awk -v r="refs/heads/$1" '$2==r && $1 ~ /^[0-9a-f]+$/ && length($1)==40 {print $1; exit}')"
+  sha="$(awk -v r="refs/heads/$1" '$2==r && $1 ~ /^[0-9a-f]+$/ && length($1)==40 {print $1; exit}' <<< "${out}")"
   [ -n "${sha}" ] && printf '%s %s\n' "$1" "${sha}"
   return 0
 }

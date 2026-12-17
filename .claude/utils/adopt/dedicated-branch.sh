@@ -87,7 +87,8 @@ fi
 # sai; a retomada (shell novo, WORK não persiste) ia pelo caminho "sem farol", tentava `checkout` da
 # branch no alvo e o git recusava (a branch está em uso pela worktree) — --update irretomável, rc=2.
 git -C "${TOP}" worktree prune 2>/dev/null || true   # worktree com diretório apagado não é retomada
-_existing="$(git -C "${TOP}" worktree list --porcelain | awk -v b="refs/heads/${BR}" '/^worktree /{w=substr($0,10)} $0=="branch " b {print w; exit}')"
+_wtl="$(git -C "${TOP}" worktree list --porcelain)"   # na variável: a lista passa do buffer do pipe com muitas worktrees (SAC-1434)
+_existing="$(awk -v b="refs/heads/${BR}" '/^worktree /{w=substr($0,10)} $0=="branch " b {print w; exit}' <<< "${_wtl}")"
 if [ -n "${_existing}" ]; then
   [ "${_existing}" != "${TOP}" ] && echo "  retomada: '${BR}' já está aberta na worktree ${_existing} — trabalho lá." >&2
   [ "${_existing}" != "${TOP}" ] && _wt_ready "${_existing}"

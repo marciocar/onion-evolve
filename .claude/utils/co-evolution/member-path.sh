@@ -74,8 +74,9 @@ onion_member_path() {
     "~/"*) [ -n "${HOME:-}" ] && { printf '%s\n' "${HOME}/${decl#"~/"}"; return 0; } ;;
     /*)    printf '%s\n' "${decl%/}"; return 0 ;;
   esac
-  local p
-  p="$(_onion_member_paths_list | awk -F'\t' -v id="${id}" '$1 == id { print $2; exit }')"
+  local p _l
+  _l="$(_onion_member_paths_list)"
+  p="$(awk -F'\t' -v id="${id}" '$1 == id { print $2; exit }' <<< "${_l}")"
   [ -n "${p}" ] || return 1
   printf '%s\n' "${p}"
 }

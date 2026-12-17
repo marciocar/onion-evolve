@@ -67,7 +67,7 @@ _check_file() {
 
   # (b) todo campo indispensável está no bloco required raiz
   local req_block
-  req_block="$(printf '%s\n' "${schema}" | awk '/^  required:/{f=1} f{print} f&&/\],?$/{exit}')"
+  req_block="$(awk '/^  required:/{f=1} f{print} f&&/\],?$/{exit}' <<< "${schema}")"
   local field
   for field in "${REQUIRED_FIELDS[@]}"; do
     grep -q "\"${field}\"" <<< "${req_block}" \

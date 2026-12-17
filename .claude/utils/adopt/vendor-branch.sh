@@ -127,7 +127,7 @@ _vendor_is_framework_pure() {  # <TARGET> <SOURCE_ROOT> <INTEGRATION_BRANCH> →
   gen_out="$(bash "${HERE}/regen-ssot-projections.sh" --list-outputs 2>/dev/null)" || gen_out=""
   [ -n "$gen_out" ] && keep="$(printf '%s\n' "$keep" | grep -vxF -f <(printf '%s\n' "$gen_out") || true)"
   [ -z "$keep" ] && return 0
-  printf '%s\n' "$keep" | head -8
+  head -8 <<< "$keep"
   return 1
 }
 
@@ -672,7 +672,7 @@ _update() {  # <TARGET> <SOURCE_ROOT> <PIN> <INTEGRATION_BRANCH>
   rm -f "$req" "$req.err"
   if [ -n "$_lost" ]; then
     echo "ERRO: $(grep -c . <<< "$_lost") arquivo(s) do core@${sha:0:12} ausentes do $VENDOR depois do commit — NADA foi mergeado:" >&2
-    printf '%s\n' "$_lost" | head -20 | sed 's/^/    /' >&2
+    head -20 <<< "$_lost" | sed 's/^/    /' >&2
     return 12
   fi
 

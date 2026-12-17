@@ -242,7 +242,7 @@ case "${MODE}" in
                else
                  body="$(printf 'header = "Authorization: Zoho-oauthtoken %s"\n' "${tok}" | curl -s -K - "https://projects.zoho.${tld}/api/v3/portals")"
                  pid="$(v ZOHO_PORTAL_ID)"
-                 printf '%s' "${body}" | grep -Eq "\"id\":\"?${pid:-x}\"?[,}]" && code=200 || code="portal-fora"
+                 grep -Eq "\"id\":\"?${pid:-x}\"?[,}]" <<< "${body}" && code=200 || code="portal-fora"
                fi ;;
     esac
     case "${code}" in

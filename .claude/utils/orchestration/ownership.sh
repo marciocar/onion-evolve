@@ -252,7 +252,8 @@ case "${CMD}" in
     [ -n "${ARG}" ] || _own_die "uso: ownership.sh row <dono/repo>"
     _own_registry
     want="$(_own_slug_norm "${ARG}")"
-    _own_members_tsv <<< "${OWN_REG}" | awk -F'\t' -v w="${want}" 'BEGIN{OFS="\t"} $4 == w { print $2, $3; exit }'
+    _rows="$(_own_members_tsv <<< "${OWN_REG}")"
+    awk -F'\t' -v w="${want}" 'BEGIN{OFS="\t"} $4 == w { print $2, $3; exit }' <<< "${_rows}"
     ;;
   *) _own_die "uso: ownership.sh who|merge-alone <nome|caminho> | list | row <dono/repo> [--members f] [--private f] [--home d]" ;;
 esac

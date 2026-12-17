@@ -475,7 +475,7 @@ open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a 
         local ap at; at=""
         for ap in ${o2}; do at="$(attach_target "${ap}")" && break; done
         if [ -n "${at}" ]; then
-          local arow afull alv; arow="$(peers_tsv | awk -F'\t' -v x="${at}" '$8 == x || $1 == x { print $1 "\t" $7; exit }')"
+          local arow afull alv _pt; _pt="$(peers_tsv)"; arow="$(awk -F'\t' -v x="${at}" '$8 == x || $1 == x { print $1 "\t" $7; exit }' <<< "${_pt}")"
           afull="${arow%%$'\t'*}"; alv="${arow#*$'\t'}"
           # a janela pode sobrar depois de um `claude stop`: se a lista não dá a sessão como VIVA, a receita do fundo
           # viraria laço (stop → abridor → a mesma recusa). Aí o que sobra é fechar a janela.

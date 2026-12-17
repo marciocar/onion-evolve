@@ -220,7 +220,7 @@ out=$(ONION_CWD="$hcwd" ONION_SESSION_ID="${hsid:-}" ONION_MOAT_JUDGE="${here}/l
       ONION_MOAT_MEMBERS="$members" onion_invocation_lines "$cmd")
 grep -qx '__ONION_MOAT_OK__' <<< "$out" || closed "a análise não chegou ao fim"
 if [ "$derived" = 1 ]; then   # no derivado só o relógio, a publicação e o inanalisável (que só o relógio torna relevante)
-  line=$(printf '%s\n' "$out" | grep -m1 -E $'^__ONION_MOAT__\t(relogio|publicacao|inanalisavel)\t' || true)
+  line=$(grep -m1 -E $'^__ONION_MOAT__\t(relogio|publicacao|inanalisavel)\t' <<< "$out" || true)
 else
   line=$(printf '%s\n' "$out" | grep -m1 '^__ONION_MOAT__' || true)
 fi

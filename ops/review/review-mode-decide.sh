@@ -251,9 +251,9 @@ _guard_err=""
 if [ -n "${RANGE}" ]; then
   _grc=0; _gout="$(bash "${GUARD_HELPER}" --range "${RANGE}" --git-dir "${REPO}" "${TARGETS_ARG[@]}" 2>&1)" || _grc=$?
   case "${_grc}" in
-    0) GUARD=true; GUARD_PATHS="$(printf '%s\n' "${_gout}" | head -5 | paste -sd' ' -)" ;;
+    0) GUARD=true; GUARD_PATHS="$(head -5 <<< "${_gout}" | paste -sd' ' -)" ;;
     1) GUARD=false ;;
-    *) GUARD=unknown; _guard_err="$(printf '%s' "${_gout}" | head -c 160)" ;;
+    *) GUARD=unknown; _guard_err="$(head -c 160 <<< "${_gout}")" ;;
   esac
 fi
 

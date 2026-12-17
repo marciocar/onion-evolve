@@ -124,7 +124,8 @@ _rr="$( die() { printf '%s' "$*"; exit 1; }; _isolated_residue_ok "${OWNER_REPO}
   && ok "resíduo: elenxo e elenxo_isolado true, verdict aceito, diff carimbado" \
   || missing "${_rr#resíduo; }" "corrija o resíduo docs/evolution/review/${HEAD_REF//\//-}.md e rode ONION_LOAD_PRIORITY=P1 bash ops/pr-finalize.sh --push"
 # 7. o carimbo casa com o código de agora (só com a worktree da branch nesta máquina)
-_wt="$(git -C "${ROOT}" worktree list --porcelain | awk -v b="refs/heads/${HEAD_REF}" '/^worktree /{w=substr($0,10)} $0=="branch " b{print w; exit}')"
+_wtl="$(git -C "${ROOT}" worktree list --porcelain)"   # na variável: a lista passa do buffer do pipe (SAC-1434)
+_wt="$(awk -v b="refs/heads/${HEAD_REF}" '/^worktree /{w=substr($0,10)} $0=="branch " b{print w; exit}' <<< "${_wtl}")"
 if [ -n "${_wt}" ] && [ -r "${_wt}/.claude/validation/onion-regen-lib.sh" ]; then
   _rel="docs/evolution/review/${HEAD_REF//\//-}.md"
   _rc="$(sed -n 's/^reviewed_code_sha256:[[:space:]]*//p' "${_wt}/${_rel}" 2>/dev/null | head -1 | tr -d '"')"

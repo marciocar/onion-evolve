@@ -523,7 +523,7 @@ _contract() {  # COUT/CRC do contrato sobre o grafo; CRC=99 quando não há leit
 CRC=0; [ "${LINK_ORPHAN_TOLERATED}" -eq 1 ] || _contract
 if [ "${CRC}" -eq 1 ]; then
   echo "kg-decide-seal: ${GRAPH} JÁ piora o contrato antes do selo (dívida pré-existente, não do selo) — conserte antes; nada escrito:" >&2
-  printf '%s\n' "${COUT}" | head -6 >&2
+  head -6 <<< "${COUT}" >&2
   exit 2
 fi
 
@@ -870,7 +870,7 @@ if [ -n "${NEW}" ] && grep -qE '^[[:space:]]*#[[:space:]]*kg-backlog-guard:[[:sp
   if [ "${BRC}" -ge 2 ]; then
     echo "kg-decide-seal: o leitor do teto saiu rc ${BRC} (erro de execução, não veredito) — nada escrito: $(printf '%s' "${BOUT}" | head -1)" >&2; exit 2
   fi
-  BTETO="$(printf '%s\n' "${BOUT}" | awk -F'\t' '$1 == "HARD" && ($2 == "TETO" || $2 == "SEM-TETO") { print $2 "\t" $4; exit }')"
+  BTETO="$(awk -F'\t' '$1 == "HARD" && ($2 == "TETO" || $2 == "SEM-TETO") { print $2 "\t" $4; exit }' <<< "${BOUT}")"
   if [ -n "${BTETO}" ]; then
     echo "kg-decide-seal: --new ${NEW} não cabe no TETO do meta: de ${GRAPH} [${BTETO%%$'\t'*}] — ${BTETO#*$'\t'}. Nada escrito. Suba o TETO no meta: com o motivo (+1 justificado, como as linhas dele), ou reconcilie antes (colha ou funda um nó), e sele de novo." >&2
     exit 2
@@ -888,7 +888,7 @@ _undo() {
 if ! ROUT="$(bash "${RADAR}" "${GRAPH}" --integrity --schema 2>&1)"; then
   _undo
   echo "kg-decide-seal: o radar REPROVOU o grafo selado — escrita DESFEITA (byte a byte):" >&2
-  printf '%s\n' "${ROUT}" | grep -m5 '✗' >&2 || printf '%s\n' "${ROUT}" | tail -5 >&2
+  grep -m5 '✗' <<< "${ROUT}" >&2 || tail -5 <<< "${ROUT}" >&2
   exit 3
 fi
 _contract
@@ -896,7 +896,7 @@ if [ "${CRC}" -ne 99 ]; then
   if [ "${CRC}" -eq 1 ]; then
     _undo
     echo "kg-decide-seal: o contrato REPROVOU o grafo selado — escrita DESFEITA:" >&2
-    printf '%s\n' "${COUT}" | head -6 >&2
+    head -6 <<< "${COUT}" >&2
     exit 3
   elif [ "${CRC}" -ne 0 ]; then
     echo "kg-decide-seal: ⚠️ contrato NÃO JULGADO (rc ${CRC}) — o radar passou, o contrato não foi verificado: $(printf '%s' "${COUT}" | head -1)" >&2
@@ -943,7 +943,7 @@ VPY
     if [ "${_drc}" -eq 1 ]; then
       _undo
       echo "kg-decide-seal: o lint de nomes REPROVOU o que o selo escreveu — escrita DESFEITA:" >&2
-      printf '%s\n' "${VDELTA}" | head -6 | sed 's/^/  ✗ /' >&2
+      head -6 <<< "${VDELTA}" | sed 's/^/  ✗ /' >&2
       echo "  O selo copia o texto anterior (verified_against, proveniência) e as opções para a narrative, que o lint lê. Glose o código na origem (esquema:código, ou um x_term com a notation) e sele de novo." >&2
       exit 3
     elif [ "${_drc}" -ne 0 ]; then VOCAB_WHY="o JSON do lint veio com forma inesperada (não julgou)"

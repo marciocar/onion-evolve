@@ -160,7 +160,7 @@ if [ "${SHA}" = "${HEAD_SHA}" ]; then
   if [ -n "${_dirty}" ]; then
     if [ "${MODE}" = head ]; then
       echo "RECUSADO: o manifesto está SUJO em ${CORE} — o transporte sairia de HEAD e os helpers da árvore suja:" >&2
-      printf '%s\n' "${_dirty}" | head -5 | sed 's/^/    /' >&2
+      head -5 <<< "${_dirty}" | sed 's/^/    /' >&2
       echo "  Próximo passo: commite/guarde as mudanças, ou --source origin (fonte numa worktree limpa)." >&2
       exit 4
     fi

@@ -119,7 +119,7 @@ AGAINST_ROOTS="${AGAINST_ROOTS}${SELF_REGUA}	.
 # forge-census do REPO DO ALVO (régua != onion), medido uma vez por alvo e guardado em arquivo.
 _fc_cache="$(mktemp -d)"; trap 'rm -rf "${_fc_cache}"' EXIT
 _fc_of() {  # $1=régua → imprime o tsv do alvo; rc 4 = sem raiz, rc 5 = o censo não mediu
-  local root key; root="$(printf '%s' "${AGAINST_ROOTS}" | awk -F'\t' -v a="$1" '$1==a {print $2; exit}')"
+  local root key; root="$(awk -F'\t' -v a="$1" '$1==a {print $2; exit}' <<< "${AGAINST_ROOTS}")"
   [ -n "${root}" ] || return 4
   key="$(printf '%s' "$1" | tr -c 'A-Za-z0-9_.-' '_')"
   if [ ! -f "${_fc_cache}/${key}.tsv" ]; then
@@ -132,7 +132,7 @@ _fc_of() {  # $1=régua → imprime o tsv do alvo; rc 4 = sem raiz, rc 5 = o cen
 _root_of() {  # $1=régua → imprime a raiz absoluta do repo da régua (onion = este repo); rc 4 = sem raiz
   local root
   if [ "$1" = "onion" ]; then printf '%s' "${REPO}"; return 0; fi
-  root="$(printf '%s' "${AGAINST_ROOTS}" | awk -F'\t' -v a="$1" '$1==a {print $2; exit}')"
+  root="$(awk -F'\t' -v a="$1" '$1==a {print $2; exit}' <<< "${AGAINST_ROOTS}")"
   [ -n "${root}" ] || return 4
   case "${root}" in /*) ;; *) root="${REPO}/${root}" ;; esac
   printf '%s' "${root}"

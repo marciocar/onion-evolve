@@ -86,8 +86,8 @@ _owner_repo() {
 }
 _stamp_pin() {  # stdin = carimbo; source_commit vence onion_version (dialeto novo do write-stamp.sh)
   local s; s="$(cat)"; local v
-  v="$(printf '%s\n' "${s}" | grep -m1 -E '^source_commit:' | sed -E 's/^source_commit:[[:space:]]*//; s/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
-  [ -n "${v}" ] || v="$(printf '%s\n' "${s}" | grep -m1 -E '^onion_version:' | sed -E 's/^onion_version:[[:space:]]*//; s/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
+  v="$(grep -m1 -E '^source_commit:' <<< "${s}" | sed -E 's/^source_commit:[[:space:]]*//; s/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
+  [ -n "${v}" ] || v="$(grep -m1 -E '^onion_version:' <<< "${s}" | sed -E 's/^onion_version:[[:space:]]*//; s/[[:space:]]*#.*$//; s/[[:space:]]*$//')"
   printf '%s' "${v}"
 }
 _same_pin() {  # prefixo comum de no mínimo 7 hex
@@ -134,8 +134,8 @@ while IFS=$'\x1f' read -r mid kind remote lpath regpin ibranch regrole superby; 
   if [ -z "${branch}" ] && [ -n "${orep}" ] && [ "${NOREMOTE}" -eq 0 ]; then
     rdef="$(gh api "repos/${orep}" --jq '.default_branch' 2>/dev/null || true)"
     if [ -n "${rdef}" ]; then
-      branch="$(gh api "repos/${orep}/contents/.claude/.onion-version?ref=${rdef}" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null \
-                | awk '/^integration_branch:/{gsub(/\r/,"",$2); print $2; exit}')"
+      branch="$(awk '/^integration_branch:/{gsub(/\r/,"",$2); print $2; exit}' \
+                <<< "$(gh api "repos/${orep}/contents/.claude/.onion-version?ref=${rdef}" --jq '.content' 2>/dev/null | base64 -d 2>/dev/null)")"
       if [ -n "${branch}" ]; then bsrc="(2)carimbo@${rdef}"; else branch="${rdef}"; bsrc="(3)default"; fi
     fi
   fi
@@ -180,7 +180,7 @@ while IFS=$'\x1f' read -r mid kind remote lpath regpin ibranch regrole superby; 
   # apontam o MESMO remoto, e o carimbo da develop (role hub, adopted_at 2026-10-01) é a adoção do
   # outro membro (um hub) — a 1ª versão carimbou esse pin no membro standalone. Carimbo de outra adoção não é pin
   # deste membro: acusa e não carimba, nem quando o pin bate.
-  stamp_role="$(printf '%s\n' "${_st}" | awk '/^role:/{sub(/^role:[[:space:]]*/,""); sub(/[[:space:]]*#.*$/,""); gsub(/[[:space:]"\047]/,""); print; exit}')"
+  stamp_role="$(awk '/^role:/{sub(/^role:[[:space:]]*/,""); sub(/[[:space:]]*#.*$/,""); gsub(/[[:space:]"\047]/,""); print; exit}' <<< "${_st}")"
   # CARIMBO SEM `role:` (achado da passada adversarial de 2026-10-20): a 1ª forma só comparava quando os
   # DOIS lados tinham papel, e o carimbo mudo pulava a conferência — o pin de outra adoção no mesmo remoto
   # seria carimbado. O registro sempre tem `role:` (o members-validate.sh exige); o carimbo vivo também

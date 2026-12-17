@@ -120,7 +120,7 @@ deny() { [ "$ADVISE" = 1 ] && advise "$1"; [ "$ADOPTER" = 1 ] && deny_adopter "$
 # (0) INANALISÁVEL que tem a forma de merge, ou de push que pode tocar a main → FECHADO. A lib só emite
 #     isto quando não consegue PROVAR o que o shell vai executar; supor que era inofensivo é exatamente
 #     o que deixou 15 formas passarem (radar E3, 2026-10-05).
-un=$(printf '%s\n' "$inv" | grep -m1 -E '^__ONION_UNANALYZABLE__ (merge=1|merge=0 main=1)' || true)
+un=$(grep -m1 -E '^__ONION_UNANALYZABLE__ (merge=1|merge=0 main=1)' <<< "$inv" || true)
 [ -n "$un" ] && deny "comando que cita merge/push e NÃO pode ser analisado com certeza (${un#*:: }) — reescreva sem eval, nome de comando em variável, xargs, shell lendo stdin ou brace expansion"
 # (a) gh pr merge
 grep -qE '^gh[[:space:]]+pr[[:space:]]+merge([[:space:]]|$)' <<< "$inv" && deny "'gh pr merge' direto negado"
