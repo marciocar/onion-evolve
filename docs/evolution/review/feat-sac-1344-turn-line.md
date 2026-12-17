@@ -63,6 +63,15 @@ Rodada 3 (depois da 2ª passada isolada, que reprovou o cdbfee20f com um bloquea
 - Latência (mediana de 30, carga ~9, ruidosa): antes do card 63,6 e 71,1 ms; rodada 2 75,1 e 71,8 ms; rodada 3 81,5 e
   75,0 ms. Custo a mais na faixa de +4 a +18 ms, abaixo do teto de 50 ms.
 
+Rodada 4 (a 3ª passada aprovou o 723cc87fa com limites; curas pequenas antes do merge):
+- Um `!` (bash-input/stdout/stderr) ou um comando local (`<command-name>` seguido de `<local-command-stdout>`) entre turnos
+  contava como prompt e roubava o início (2,4% dos Stops, mediana 6 s, máximo 20 min): saem dos candidatos (t8, t8b).
+- Transcrito sem marca nenhuma (1º Stop de toda sessão, ou subtype renomeado pelo harness) dava como início o 1º prompt do
+  arquivo; agora trecho que não começa numa marca usa a leitura antiga, o último prompt (t9).
+- Teto de 8 MiB na leitura para trás (`ONION_TURN_MARK_MAX_BYTES`; o lib ganhou `full_on_cap=False`, padrão inalterado):
+  marca além do teto deixa o início «-», lacuna declarada na linha (t10).
+- O caminho except (lib que falha) ganhou caso: o mutante `turn_first = None` agora morre (t11).
+
 ## Achados
 
 Passada isolada pendente (do core).
@@ -77,7 +86,8 @@ Passada isolada pendente (do core).
 - idle_meter: (i1)-(i8), um por classe/regra, e (i9) sem fonte ⇒ rc 2; rodada 2: b1, b2, b3a, b3b, i3b; rodada 3: b1n, e2h,
   e2h1, et0, et0b.
 - baton_stop_guard, rodadas 2 e 3: (t2b) último marcador, (t5b) filho sem cmdline, (t7) início = 1º prompt depois da marca,
-  (t7b) a marca de fim de turno delimita.
+  (t7b) a marca de fim de turno delimita; rodada 4: (t8) `!` entre turnos, (t8b) comando local, (t9) sem marca, (t10)
+  teto de 8 MiB, (t11) caminho except.
 
 ## Limites declarados
 
@@ -87,6 +97,8 @@ Passada isolada pendente (do core).
   LACUNA quando a sessão rodou o pulso nele; turno sem linha E sem pulso some no vazio em volta, que pode sair como parada.
 - Claude Code instalado pelo npm (processo pai `node`, não `claude`) não é achado pela subida de ancestria: a coluna de
   fundo sai sempre «-» e todo vazio desse adotante sai SEM_PROVA (o medidor não mente, mas não mede ali).
+- Com Esc (turno interrompido), o início pode recuar até o prompt interrompido (4 de 8 casos medidos pela 3ª passada).
+- Sem marca no trecho vale o último prompt: uma mensagem no meio do 1º turno de cada sessão ainda o recomeça.
 - Linha com sessão «-» (hook sem `session_id`) entra numa pseudo-sessão «-», que encadeia vazios entre sessões diferentes.
 - O `continue` do `k in mine` (processos do próprio hook) não tem caso: a ancestria real não é forjável sem /proc falso no
   pid do pai.
