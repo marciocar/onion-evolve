@@ -13,6 +13,7 @@ duration_min: 2
 findings_fixed: 0
 verdict: APPROVED
 elenxo: true
+elenxo_isolado: true
 reviewer: refutador isolado (general-purpose, cópia mktemp só leitura, padrão REPROVADO)
 nota: "passada isolada sobre e4f6d3d97 (pré-voo verde na mesma árvore): 0 bloqueios, 4 limites declarados"
 ---
