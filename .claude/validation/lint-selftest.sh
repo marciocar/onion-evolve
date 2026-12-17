@@ -18692,7 +18692,7 @@ run_member_path_selftests() {
   else record_fail "member-path: selftest" "$(printf '%s\n' "${_out}" | grep '✗' | head -3 | tr '\n' ' ')"; fi
   # (2) MUTANTE: o resolvedor que ignora o mapa (a forma de antes da cura) TEM de reprovar o selftest
   local tmp; tmp="$(mktemp -d)" || { record_fail "member-path" "mktemp falhou"; return; }
-  sed 's/^  p="$(_onion_member_paths_list | awk/  p="$(: | awk/' "${helper}" > "${tmp}/mutant.sh"
+  sed 's/^  _l="$(_onion_member_paths_list)"$/  _l=""/' "${helper}" > "${tmp}/mutant.sh"
   if cmp -s "${helper}" "${tmp}/mutant.sh"; then record_fail "member-path: mutante" "a linha-âncora do mutante não casou (o sed não mudou nada)"
   else
     _rc=0; bash "${tmp}/mutant.sh" --selftest >/dev/null 2>&1 || _rc=$?
