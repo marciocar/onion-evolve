@@ -3,17 +3,17 @@ branch: feat/sac-1295-backlog-cure
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: a1def440b10c98ecee71a59af11221f3605a529a
-findings_total: 8
-findings_real: 8
+reviewed_head: 4de684e8c0921f406f5f5821baa005672f3ede7a
+findings_total: 10
+findings_real: 10
 findings_blocking: 1
-tokens: 234122
-duration_min: 17
+tokens: 317915
+duration_min: 18
 findings_fixed: 3
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (subagente general-purpose, cópia git archive em mktemp, só leitura, veredito padrão REPROVADO, régua review-triage colada) em duas passadas: f29ccf1f0 reprovou com 1 bloqueio, a1def440b aprovou"
+reviewer: "refutador isolado (subagente general-purpose, cópia git archive em mktemp, só leitura, veredito padrão REPROVADO, régua review-triage colada) em três passadas: f29ccf1f0 reprovou com 1 bloqueio, a1def440b aprovou, 4de684e8c (labels do grafo encurtados) aprovou"
 nota: "Antes da passada, o branch-code-reviewer do pre-pr achou 7 pontos; os de subtarefa sem mãe, fechamento sem completedAt (kg), data torta, JSON inválido, teto do gh e --now sem fuso foram curados no d14297338."
 ---
 
@@ -42,6 +42,13 @@ Triagem verificada do backlog (488 abertos reais, nada fechado, 69 propostas com
 
 8. (non-blocking) uma medida manual com `--exe` falso alimenta o cache que o freio lê por até 1 h (já existia antes da cura).
 
+3ª passada (4de684e8c, só os dois labels encurtados para o contrato KG-SSOT), APROVADO, blocking=0 non_blocking=2:
+
+9. (non-blocking) o label do nó de decisão diz «substituindo outro» sem o nome da flag → limite abaixo.
+10. (non-blocking) o label não diz que o freio só alcança card sem mãe e em Backlog (o anterior também não) → limite abaixo.
+
+O kg-contract-check rodou na worktree (rc 0, conforme); na cópia isolada sem .git ficou NÃO MEDIDO.
+
 ## Mutantes
 
 Bancada create-search: 31/31 casos, 38/38 mutantes (2 novos: «relógio por ambiente» e «--now ao vivo aceito»).
@@ -53,3 +60,5 @@ Linear-archive: 30/30 casos, 30/30 mutantes. Backlog-triage: 5/5 casos, 9/9 muta
 - Card com `--parent` ou com `--state` fora de Backlog não passa pelo freio, qualquer que seja a origem.
 - O cache de 1 h não distingue o provider nem guarda a fonte da medida: uma medida manual com `--exe` também alimenta o freio até vencer.
 - A bancada prova a seção do pulso isolada, não que o pulso a chama.
+- A saída por substituição é a flag `--replaces <id>` do item.create.
+- O freio só alcança card sem mãe e em estado Backlog; executável sem item.list declara LACUNA e não freia.
