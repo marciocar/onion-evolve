@@ -2,8 +2,7 @@
 branch: feat/sac-1344-turn-line
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: 748d18f6a5a4383dcae9f5d34759073a9e0eff28009e41ee6caebd52c7a7ebed
-reviewed_code_sha256: 034c47e92f4e68c0f625a98b181776e0c402451c195adeeecc36cbfcc74fd78e
+reviewed_diff_sha256: pendente
 reviewed_head: 718a7fab0
 findings_total: 11
 findings_real: 11
