@@ -2,8 +2,9 @@
 branch: feat/sac-1344-turn-line
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
-reviewed_head: 2505f3d8e
+reviewed_diff_sha256: 748d18f6a5a4383dcae9f5d34759073a9e0eff28009e41ee6caebd52c7a7ebed
+reviewed_code_sha256: 034c47e92f4e68c0f625a98b181776e0c402451c195adeeecc36cbfcc74fd78e
+reviewed_head: 718a7fab0
 findings_total: 11
 findings_real: 11
 findings_blocking: 2
@@ -13,7 +14,7 @@ findings_fixed: 9
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "Agente revisor separado (code-reviewer), só leitura, mandato de refutar, cópia em mktemp, sobre a rodada 4. 1ª passada (cfc390b31): REJECTED, 5 achados (1 motivo, 1 menor herdado, 3 nits). 2ª: REJECTED, 4 (o bloqueante A: o caminho except chutava o início na linha do shell). 3ª: APPROVED, 2 (mutante vivo no re-turno pelo except, cabeçalho longo). Curados 9; declarados o 4 (marca perdida por 1 byte) e o C (message não-objeto conta como prompt). Confirmação final sobre o 2505f3d8e."
+reviewer: "Agente revisor separado (code-reviewer), só leitura, mandato de refutar, cópia em mktemp, sobre a rodada 4. 1ª passada (cfc390b31): REJECTED, 5 achados (1 motivo, 1 menor herdado, 3 nits). 2ª: REJECTED, 4 (o bloqueante A: o caminho except chutava o início na linha do shell). 3ª: APPROVED, 2 (mutante vivo no re-turno pelo except, cabeçalho longo). Curados 9; declarados o 4 (marca perdida por 1 byte) e o C (message não-objeto conta como prompt). Confirmação final sobre o 2505f3d8e e, depois do rebase e dos labels do grafo encurtados para o contrato KG-SSOT, sobre o 718a7fab0 (APPROVED; kg-gate-ci rc 0)."
 nota: "As três passadas anteriores, do core, reprovaram o 2a50ae638 e o cdbfee20f e aprovaram o 723cc87fa com limites; os números acima são só os da rodada 4. tokens = soma dos três turnos do revisor; duration_min estimado (o relógio do revisor não bate)."
 ---
 
@@ -96,6 +97,11 @@ foi para depois do último prompt (t12b). C (nit): `message` não-objeto numa li
 
 3ª passada: APPROVED, 2 achados. O `any(...)` do except não tinha mutante: t14c (re-turno de Stop barrado sem a lib, o
 início fica no prompt). A linha do «Esc» de 142 caracteres: quebrada. Confirmação final sobre o 2505f3d8e.
+
+Depois do rebase, o contrato KG-SSOT do pr-finalize reprovou dois labels acima de 280 caracteres e o `method` com classe
+fora da lista: labels encurtados e `reasoning:` virou `derived:`. Confirmação do revisor sobre o 718a7fab0: APPROVED, o
+critério de refutação do alvo ficou inteiro; saíram do label nuances que seguem na narrativa e no cabeçalho do hook
+(«7 dias completos», «só com medidas»).
 
 ## Mutantes
 
