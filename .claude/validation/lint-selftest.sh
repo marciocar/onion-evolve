@@ -74315,6 +74315,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   #     falha ao gravar diz a lacuna e não muda o rc.
   SG_LAST=$'pronto por agora.\n⏸ espera: maestro' _sgtx tl_maestro "segue o trabalho" '[["Bash","ls"]]'
   SG_LAST=$'pronto.\n⏸ espera: almoço' _sgtx tl_other "segue o trabalho" '[["Bash","ls"]]'
+  SG_LAST=$'⏸ espera: ci\nmudou o quadro.\n⏸ espera: maestro' _sgtx tl_two "segue o trabalho" '[["Bash","ls"]]'
   _sgmeas() { printf 'pulse\t%s\tabc\nmeasure\t3\t5\t180\t1\t2\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; }
   _sgtl() { tail -1 "${d}/st/turn-lines.tsv" 2>/dev/null; }
   # (t1) uma linha por fim de turno: 13 colunas, 0600, a sessão, as medidas do carimbo e o motivo declarado
@@ -74331,6 +74332,11 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgt2() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local a b c; a="$(_sgrun "$1" tl_other)"; b="$(_sgtl | cut -f13)"; c="$(_sgrun "$1" plain; _sgtl | cut -f13)"
     SG_WHY="fora da lista: ${b} · sem marcador: $(tail -1 <<< "${c}")"; [ "${b}" = '?' ] && [ "$(tail -1 <<< "${c}")" = '-' ]; }
   _sgcase "(t2) motivo fora da lista vira «?»" "return c if c in REASONS else '?'" "return c" _sgt2
+  # (t2b) com dois marcadores vale o ÚLTIMO (o motivo de quando o turno acabou)
+  _sgt2b() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local rc; rc="$(_sgrun "$1" tl_two)"; SG_WHY="rc=${rc} · motivo: $(_sgtl | cut -f13)"; [ "$(_sgtl | cut -f13)" = maestro ]; }
+  _sgcase "(t2b) dois marcadores: vale o último" \
+    "        for m in re.finditer(r'(?im)^[ \\t>*_-]*⏸\\uFE0F?[ \\t]*espera[ \\t]*:[ \\t]*([A-Za-zçãéá-]+)', t): pass" \
+    "        m = re.search(r'(?im)^[ \\t>*_-]*⏸\\uFE0F?[ \\t]*espera[ \\t]*:[ \\t]*([A-Za-zçãéá-]+)', t)" _sgt2b
   # (t3) falha ao gravar (estado só leitura) não barra o turno: rc 0 e a lacuna dita
   _sgt3() { mkdir -p "${d}/ro3"; chmod 500 "${d}/ro3"; local rc=0
     printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":false}' "${d}/plain.jsonl" | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/ro3/x" bash "$1" >"${d}/out" 2>&1 || rc=$?
@@ -74341,12 +74347,16 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DESPACHAR (SAC-901)' "${d}/out" && grep -q 'linha de fim de turno NÃO gravada' "${d}/out"; }
   _sgcase "(t4) a falha da linha não muda o julgamento" "        print(f'🥁 stop-baton-dispatch-guard: linha de fim de turno NÃO gravada" "        sys.exit(0); print(f'🥁 stop-baton-dispatch-guard: linha de fim de turno NÃO gravada" _sgt4
   # (t5) tarefas de fundo: filhos do processo do Claude Code com o shell-snapshot do Bash (outro filho, como o MCP, não conta)
-  local fp="${d}/proc"; mkdir -p "${fp}/4242/task/4242" "${fp}/100" "${fp}/101" "${fp}/102"; printf '100 101 102' > "${fp}/4242/task/4242/children"
+  local fp="${d}/proc"; mkdir -p "${fp}/4242/task/4242" "${fp}/100" "${fp}/101" "${fp}/102"; printf '100 103 101 102' > "${fp}/4242/task/4242/children"
   printf '/bin/bash\0-c\0source /home/u/.claude/shell-snapshots/snapshot-bash-1.sh && sleep 99\0' > "${fp}/100/cmdline"; cp "${fp}/100/cmdline" "${fp}/101/cmdline"
   printf 'bun\0server.ts\0' > "${fp}/102/cmdline"
   _sgt5() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local rc; rc="$(BATON_PROC="${fp}" ONION_TURN_LINE_CLAUDE_PID=4242 _sgrun "$1" plain)"
     SG_WHY="rc=${rc} · fundo: $(_sgtl | cut -f12)"; [ "${rc}" = 0 ] && [ "$(_sgtl | cut -f12)" = 2 ]; }
   _sgcase "(t5) só o shell-snapshot do Bash conta como tarefa de fundo" "        if b'/shell-snapshots/snapshot-' in cl: n += 1" "        n += 1" _sgt5
+  _sgcase "(t5b) filho que sumiu (sem cmdline) não herda o cmdline do anterior" \
+    "        try: cl = open(f'{proc}/{k}/cmdline', 'rb').read()
+        except OSError: continue" "        try: cl = open(f'{proc}/{k}/cmdline', 'rb').read()
+        except OSError: pass" _sgt5
   # (t6) trava ocupada (a batida podando): a linha NÃO entra no arquivo de outro escritor, e a lacuna é dita
   _sgt6() { _sgmeas; : > "${d}/st/turn-lines.tsv"; local rc hp
     python3 -c 'import fcntl, os, sys, time; fd = os.open(sys.argv[1], os.O_RDWR); fcntl.flock(fd, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(3)' "${d}/st/turn-lines.tsv" "${d}/locked" & hp=$!
@@ -74354,7 +74364,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     rc="$(_sgrun "$1" plain)"; kill "${hp}" 2>&1; wait "${hp}" 2>/dev/null; rm -f "${d}/locked"
     SG_WHY="rc=${rc} · linhas $(wc -l < "${d}/st/turn-lines.tsv")"; [ "${rc}" = 0 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 0 ] && grep -q 'trava ocupada' "${d}/out"; }
   _sgcase "(t6) trava ocupada ⇒ sem linha e lacuna dita" "                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "                try: break" _sgt6
-  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt3 _sgt4 _sgt5 _sgt6
+  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt3 _sgt4 _sgt5 _sgt6
   unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
   rm -rf "${d}"
 }
@@ -74389,23 +74399,23 @@ run_idle_meter_selftests() {
 reason	2026-12-17	ci	1	33
 reason	2026-12-17	maestro	1	17
 gaps	torta	1'
-  _imcase() {  # <nome> <OLD> <NEW>: o caso é a saída --tsv inteira; o mutante tem de mudá-la
-    local name="$1" ri=1 rm_=1 out
+  _imcase() {  # <nome> <OLD> <NEW> [estado] [saída esperada]: o caso é a saída --tsv inteira; o mutante tem de mudá-la
+    local name="$1" ri=1 rm_=1 out ist="${4:-${d}/st}" iwant="${5:-${want}}"
     cp "${sut}" "${d}/c.sh"; cp "${sut}" "${d}/m.sh"
     OLD="$2" NEW="$3" python3 -c '
 import os, sys
 p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
 if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
 ' "${d}/m.sh"
-    out="$(bash "${d}/c.sh" --state "${d}/st" --now "${N}" --tsv 2>&1)" && [ "${out}" = "${want}" ] && ri=0
-    [ "$(bash "${d}/m.sh" --state "${d}/st" --now "${N}" --tsv 2>&1)" = "${want}" ] && rm_=0
+    out="$(bash "${d}/c.sh" --state "${ist}" --now "${N}" --tsv 2>&1)" && [ "${out}" = "${iwant}" ] && ri=0
+    [ "$(bash "${d}/m.sh" --state "${ist}" --now "${N}" --tsv 2>&1)" = "${iwant}" ] && rm_=0
     if [ "${ri}" = 0 ]; then record_pass "idle-meter: ${name}"; else record_fail "idle-meter: ${name}" "$(tr '\t\n' ' |' <<< "${out}")"; fi
     _prove_mutation "idle-meter: ${name} (MUT)" "${d}/c.sh" "${d}/m.sh" "${ri}" "${rm_}"
   }
   _imcase "(i1) parada indevida = vaga, card pronto, carga baixa e nada rodando" "    if slots == 0 or backlog == 0: return 'SEM_TRABALHO'" "    pass"
   _imcase "(i2) carga ≥ 12 numa batida dentro do vazio tira o vazio da parada" "    if any(l >= load_max for l in loads): return 'CARGA_ALTA'" "    pass"
-  _imcase "(i3) sem carimbo, a batida da sessão nas 2 h antes do vazio dá a prova" "        if prev: slots, backlog = prev[-1][1], prev[-1][2]" "        pass"
-  _imcase "(i4) tarefa de fundo viva no fim do turno = OCUPADO" "    if any((x or 0) > 0 for x in (cur[5], cur[6], cur[7])): return 'OCUPADO'" "    pass"
+  _imcase "(i3) sem carimbo, a batida da sessão nas 2 h antes do vazio dá a prova" "        meas = prev[-1][1:] if prev else (None,) * 4" "        meas = (None,) * 4"
+  _imcase "(i4) tarefa de fundo viva no fim do turno = OCUPADO" "    if agents > 0 or mates > 0 or cur[7] > 0: return 'OCUPADO'" "    pass"
   _imcase "(i5) próximo turno sem início = LACUNA, nunca parada" "    if t1 is None: return 'LACUNA'" "    if t1 is None: t1 = nxt[1]"
   _imcase "(i6) vazio abaixo de 5 min não conta" "        if dur < gap_min * 60 or" "        if dur < 0 or"
   _imcase "(i7) o motivo declarado sai como quebra das paradas" "        if cls == 'PARADA_INDEVIDA': R[(day, cur[8])][0] += 1" "        if False: R[(day, cur[8])][0] += 1"
@@ -74416,6 +74426,39 @@ HL" "    except ValueError:
         pass
 
 HL"
+  # (b1)-(b3) os bloqueantes da passada isolada de 17/12 (o medidor dava número errado de forma previsível), num 2º estado:
+  #   s2: turno SEM LINHA dentro do vazio (a sessão bateu o pulso ali) → LACUNA, nunca parada (b1); carimbo de 3 dias com
+  #   vagas e cards → SEM_PROVA (b2); agentes «-» no carimbo → SEM_PROVA (b3a); sem carimbo, batida da sessão com agentes 3 e
+  #   colegas 2 → OCUPADO (b3b); s3: a única batida da sessão tem 3 h → SEM_PROVA (a janela de 2 h tem limite inferior)
+  mkdir -p "${d}/st2"
+  { printf 'v1\t%s\t%s\ts2\t3\t%s\t2\t5\t100\t0\t0\t0\t-\n' $((N-21000)) $((N-20000)) $((N-20100))          # → b1 LACUNA 100 min
+    printf 'v1\t%s\t%s\ts2\t3\t%s\t2\t5\t100\t0\t0\t0\t-\n' $((N-14000)) $((N-12000)) $((N-12000-259200))  # → b2 SEM_PROVA
+    printf 'v1\t%s\t%s\ts2\t3\t%s\t2\t5\t100\t-\t0\t0\t-\n' $((N-11000)) $((N-10000)) $((N-10100))           # → b3a SEM_PROVA
+    printf 'v1\t%s\t%s\ts2\t3\t-\t-\t-\t-\t-\t-\t0\t-\n' $((N-9000)) $((N-8000))                          # → b3b OCUPADO
+    printf 'v1\t%s\t%s\ts2\t3\t-\t-\t-\t-\t-\t-\t0\t-\n' $((N-7000)) $((N-6500))                          # → aberto
+    printf 'v1\t%s\t%s\ts3\t3\t-\t-\t-\t-\t-\t-\t0\t-\n' $((N-6000)) $((N-5000))                          # → i3b SEM_PROVA
+    printf 'v1\t%s\t%s\ts3\t3\t-\t-\t-\t-\t-\t-\t0\t-\n' $((N-4000)) $((N-3000)); } > "${d}/st2/turn-lines.tsv"
+  { printf '%s\t2\t-\t-\ts2\t-\t-\t-\t-\t-\n' $((N-17000))        # a batida da sessão DENTRO do 1º vazio (turno sem linha)
+    printf '%s\t2\t-\t-\ts2\t3\t5\t50\t3\t2\n' $((N-8500))        # agentes 3 e colegas 2, dentro do turno b3b
+    printf '%s\t2\t-\t-\ts3\t3\t5\t50\t0\t0\n' $((N-5000-10800)); } > "${d}/st2/load-history.tsv"   # 3 h antes do vazio de s3
+  local want2='2026-12-17	SEM_PROVA	3	50
+2026-12-17	LACUNA	1	100
+2026-12-17	OCUPADO	1	17
+gaps	torta	0'
+  _imcase "(b1) turno sem linha dentro do vazio (batida da sessão ali) é LACUNA, não parada" \
+    "    if any(t0 < h[0] < t1 for h in HS.get(sid, [])) or" "    if False or" "${d}/st2" "${want2}"
+  _imcase "(b2) carimbo com mais de 2 h não prova vaga nem card" \
+    "    if cur[9] is None or not (t0 - win <= cur[9] <= t0) or None in meas:" "    if cur[9] is None or None in meas:" "${d}/st2" "${want2}"
+  _imcase "(b3a) agente «-» no carimbo é não medido, nunca zero" \
+    "    if None in meas or cur[7] is None: return 'SEM_PROVA'" \
+    "    slots, backlog, agents, mates = (x or 0 for x in meas)
+    if False: return 'SEM_PROVA'" "${d}/st2" "${want2}"
+  _imcase "(b3b) agentes e colegas da batida no histórico contam como OCUPADO" \
+    "            if f[4] != '-': HS[f[4]].append((int(f[0]), num(f[5]), num(f[7]), num(f[8]), num(f[9])))" \
+    "            if f[4] != '-': HS[f[4]].append((int(f[0]), num(f[5]), num(f[7]), 0, 0))" "${d}/st2" "${want2}"
+  _imcase "(i3b) a janela do histórico tem limite inferior: batida de 3 h não prova" \
+    "        prev = [h for h in HS.get(sid, []) if t0 - win <= h[0] <= t0 and None not in h[1:]]" \
+    "        prev = [h for h in HS.get(sid, []) if h[0] <= t0 and None not in h[1:]]" "${d}/st2" "${want2}"
   # (i9) sem linhas de fim de turno o medidor NÃO mede (rc 2), nunca «zero paradas»
   local rc=0; bash "${sut}" --state "${d}/vazio" --now "${N}" >"${d}/out" 2>&1 || rc=$?
   if [ "${rc}" = 2 ] && grep -q 'NÃO medi' "${d}/out"; then record_pass "idle-meter: (i9) sem fonte ⇒ rc 2"; else record_fail "idle-meter: (i9) sem fonte ⇒ rc 2" "rc=${rc} · $(head -c 200 "${d}/out")"; fi

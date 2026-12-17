@@ -11,11 +11,16 @@
 #
 # COMO    : por sessão, o VAZIO é o tempo entre o fim de um turno e o início do próximo turno da mesma sessão. Vazio de
 #           --gap-min minutos ou mais (padrão 5) recebe UMA classe, nesta ordem:
-#             LACUNA           o próximo turno não diz quando começou (linha com «-» no início)
+#             LACUNA           o próximo turno não diz quando começou (linha com «-» no início), OU houve turno SEM LINHA
+#                              dentro do vazio: a sessão rodou o pulso ali (batida dela no histórico, ou a hora do pulso
+#                              do próximo turno cai dentro do vazio). Turno sem linha (gravação que falhou, guarda
+#                              desligada, hook sem python3) nunca vira parada; o turno sem linha E sem pulso fica invisível
 #             CARGA_ALTA       alguma batida do histórico dentro do vazio, ou a carga da própria linha, ≥ --load-max (12)
-#             SEM_PROVA        vagas ou cards prontos não medidos: a linha não traz o carimbo do pulso, e nenhuma batida da
-#                              sessão nas --pulse-max-h horas (2) antes do vazio traz as medidas
-#             OCUPADO          havia tarefa de fundo, agente ou colega vivo no fim do turno
+#             SEM_PROVA        alguma das medidas não foi medida: vagas, cards, agentes e colegas vêm do carimbo da linha
+#                              se ele tem até --pulse-max-h horas (2) no fim do turno; senão, da última batida da sessão
+#                              no histórico nessas 2 h com as quatro medidas; tarefas de fundo vêm só da linha. «-» é
+#                              não medido, nunca zero
+#             OCUPADO          havia tarefa de fundo, agente ou colega vivo
 #             SEM_TRABALHO     zero vagas livres ou zero cards prontos
 #             PARADA_INDEVIDA  o resto: vaga, card pronto, carga baixa e nada rodando
 #           O vazio entra no dia (UTC) em que começa. O vazio depois do último turno de cada sessão está ABERTO e não conta.
@@ -57,7 +62,7 @@ st = opt['--state']
 num = lambda x: None if x == '-' else int(x)
 
 bad = 0
-TL = collections.defaultdict(list)   # sid → [(início|None, fim, load, slots, backlog, agentes, colegas, fundo, motivo)]
+TL = collections.defaultdict(list)   # sid → [(início|None, fim, load, slots, backlog, agentes, colegas, fundo, motivo, pulso|None)]
 tl_p = os.path.join(st, 'turn-lines.tsv')
 try:
     with open(tl_p, encoding='utf-8', errors='replace') as fh: lines = fh.read().splitlines()
@@ -71,11 +76,11 @@ for ln in lines:
         if len(f) != 13 or f[0] != 'v1' or not f[2].isdigit() or not re.fullmatch(r'[A-Za-z0-9_-]{1,128}|-', f[3]): raise ValueError
         if not (f[1] == '-' or f[1].isdigit()) or not all(x == '-' or x.isdigit() for x in f[5:12]): raise ValueError
         load = None if f[4] == '-' else float(f[4])
-        TL[f[3]].append((num(f[1]), int(f[2]), load, num(f[6]), num(f[8]), num(f[9]), num(f[10]), num(f[11]), f[12] or '-'))
+        TL[f[3]].append((num(f[1]), int(f[2]), load, num(f[6]), num(f[8]), num(f[9]), num(f[10]), num(f[11]), f[12] or '-', num(f[5])))
     except ValueError:
         bad += 1
 
-HL, HS = [], collections.defaultdict(list)   # carga: [(epoch, load)] · medidas por sessão: sid → [(epoch, slots, backlog)]
+HL, HS = [], collections.defaultdict(list)   # carga: [(epoch, load)] · batidas por sessão: sid → [(epoch, slots, backlog, agentes, colegas)]
 hl_p = os.path.join(st, 'load-history.tsv')
 try:
     with open(hl_p, encoding='utf-8', errors='replace') as fh: hlines = fh.read().splitlines()
@@ -88,7 +93,9 @@ for ln in hlines:
     try:
         if len(f) not in (4, 10) or not f[0].isdigit(): raise ValueError
         HL.append((int(f[0]), float(f[1])))
-        if len(f) == 10 and f[4] != '-' and f[5] != '-' and f[7] != '-': HS[f[4]].append((int(f[0]), int(f[5]), int(f[7])))
+        if len(f) == 10:
+            if not all(x == '-' or x.isdigit() for x in f[5:]): raise ValueError
+            if f[4] != '-': HS[f[4]].append((int(f[0]), num(f[5]), num(f[7]), num(f[8]), num(f[9])))
     except ValueError:
         bad += 1
 HL.sort()
@@ -96,14 +103,19 @@ HL.sort()
 def classify(cur, nxt, sid):
     t0, t1 = cur[1], nxt[0]
     if t1 is None: return 'LACUNA'
+    # turno sem linha dentro do vazio: a sessão bateu o pulso ali (ela estava num turno), então o vazio não é vazio
+    if any(t0 < h[0] < t1 for h in HS.get(sid, [])) or (nxt[9] is not None and t0 < nxt[9] < t1): return 'LACUNA'
     loads = [l for e, l in HL if t0 <= e <= t1] + ([cur[2]] if cur[2] is not None else [])
     if any(l >= load_max for l in loads): return 'CARGA_ALTA'
-    slots, backlog = cur[3], cur[4]
-    if slots is None or backlog is None:
-        prev = [h for h in HS.get(sid, []) if t0 - pulse_max * 3600 <= h[0] <= t0]
-        if prev: slots, backlog = prev[-1][1], prev[-1][2]
-    if slots is None or backlog is None: return 'SEM_PROVA'
-    if any((x or 0) > 0 for x in (cur[5], cur[6], cur[7])): return 'OCUPADO'
+    win = pulse_max * 3600
+    meas = (cur[3], cur[4], cur[5], cur[6])
+    # o carimbo só prova se é recente: a hora do pulso (coluna 6) a até 2 h do fim do turno
+    if cur[9] is None or not (t0 - win <= cur[9] <= t0) or None in meas:
+        prev = [h for h in HS.get(sid, []) if t0 - win <= h[0] <= t0 and None not in h[1:]]
+        meas = prev[-1][1:] if prev else (None,) * 4
+    slots, backlog, agents, mates = meas
+    if None in meas or cur[7] is None: return 'SEM_PROVA'
+    if agents > 0 or mates > 0 or cur[7] > 0: return 'OCUPADO'
     if slots == 0 or backlog == 0: return 'SEM_TRABALHO'
     return 'PARADA_INDEVIDA'
 

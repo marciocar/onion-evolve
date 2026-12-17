@@ -229,8 +229,11 @@ Em `~/.local/state/onion/baton/` (ou `BATON_STATE_DIR`), fora do repo, por usuá
 
 Gravados pelo próprio pulso, para o DRENAR (SAC-1293), no mesmo diretório e em 0600:
 
-- `load-history.tsv` — `epoch<TAB>load1<TAB>cpu_total<TAB>cpu_steal`, uma linha por batida, as últimas 200. Linha torta
-  vira lacuna. Duas sessões gravando ao mesmo tempo podem perder uma linha (a última regravação vence).
+- `load-history.tsv` — `epoch<TAB>load1<TAB>cpu_total<TAB>cpu_steal<TAB>sessão<TAB>vagas<TAB>teto<TAB>cards<TAB>agentes<TAB>colegas`,
+  uma linha por batida, 14 dias (`BATON_HISTORY_DAYS`; SAC-1344). A linha antiga, de 4 colunas, segue legível; «-» = não
+  medido. Linha torta vira lacuna. Duas sessões gravando ao mesmo tempo podem perder uma linha (a última regravação vence).
+- `turn-lines.tsv` — uma linha por fim de turno, escrita pelo hook Stop da batuta (`stop-baton-dispatch-guard.sh`), só
+  medidas, 0600, append sob trava; a batida a poda para 14 dias. Leitor: `.claude/validation/idle-meter.sh` (SAC-1344).
 - `pr-head.*.tsv` — o cache da cabeça da fila (`ops/pr-queue.sh head` + `ops/pr-ready.sh`) (core-only), por
   `BATON_PR_QUEUE_TTL` (600 s). Só a medida com rc 0 ou 1 do pr-ready vai ao cache.
 
