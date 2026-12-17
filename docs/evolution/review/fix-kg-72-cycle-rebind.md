@@ -2,7 +2,7 @@
 branch: fix/kg-72-cycle-rebind
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: 702cf51a7aba8f4d87c1aef125ce5d6ec920cd5d55e7e9a9b94a5a1686d0de81
+reviewed_diff_sha256: b2d3bcb36263381693af675446dc08db2322749bf8fe6835cf9981d62bdfab12
 reviewed_code_sha256: 94f3bddff5650010675a6cf275c7592ce4096f016c477a7d83226d5a386aaa45
 reviewed_head: 4778295b854574fc6c141ea5641229f811ec96ed
 findings_total: 6
