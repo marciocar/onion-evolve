@@ -48,8 +48,10 @@
 #           volta. O INÍCIO do turno é o 1º prompt depois da última marca de fim de turno (stop_hook_summary/turn_duration),
 #           não o último prompt: mensagem no meio do turno não o recomeça. Um `!` (bash-input/stdout) e um comando local
 #           (`<command-name>` com `<local-command-stdout>`) não abrem turno. Sem marca no trecho (1º Stop da sessão,
-#           subtype renomeado) vale o último prompt; marca além de 8 MiB (ONION_TURN_MARK_MAX_BYTES) deixa o início «-»
-#           (lacuna). Limite: com Esc, o início pode recuar até o prompt interrompido (4 de 8 casos medidos).
+#           subtype renomeado) vale o último prompt SÓ com o arquivo até 8 MiB
+#           (ONION_TURN_MARK_MAX_BYTES): sem marca nos últimos 8 MiB, ausente ou distante, o início sai «-»
+#           (lacuna declarada, sem a leitura inteira). Limite: com Esc, o início pode recuar até o prompt
+#           interrompido (4 de 8 casos medidos).
 #           Leitor: .claude/validation/idle-meter.sh.
 #
 # USO     : registrado em .claude/settings.json → hooks.Stop. Bancada: lint-selftest.sh
@@ -74,16 +76,20 @@ tp = d.get('transcript_path') or ''
 sid = str(d.get('session_id') or '')
 active = bool(d.get('stop_hook_active'))
 
+def _msg(r):
+    m = r.get('message') if isinstance(r, dict) else None
+    return m if isinstance(m, dict) else {}
+
 def text_of(r):
-    c = (r.get('message') or {}).get('content')
+    c = _msg(r).get('content')
     if isinstance(c, str): return c
     if isinstance(c, list):
         return '\n'.join(x.get('text', '') for x in c if isinstance(x, dict) and x.get('type') == 'text')
     return ''
 
 def is_prompt(r):
-    if r.get('type') != 'user' or r.get('isMeta'): return False
-    c = (r.get('message') or {}).get('content')
+    if not isinstance(r, dict) or r.get('type') != 'user' or r.get('isMeta'): return False
+    c = _msg(r).get('content')
     if isinstance(c, list) and any(isinstance(x, dict) and x.get('type') == 'tool_result' for x in c): return False
     return not text_of(r).lstrip().startswith('Stop hook feedback')
 
@@ -184,7 +190,7 @@ if not tp or not os.path.isfile(tp):
 
 def is_turn_mark(r):
     """A marca de FIM de turno que o harness grava DEPOIS dos hooks Stop: no Stop de agora, a última é a do turno anterior."""
-    return r.get('type') == 'system' and r.get('subtype') in ('stop_hook_summary', 'turn_duration')
+    return isinstance(r, dict) and r.get('type') == 'system' and r.get('subtype') in ('stop_hook_summary', 'turn_duration')
 
 _SHELL_FORMS = ('<bash-input>', '<bash-stdout>', '<bash-stderr>', '<local-command-stdout>', '<local-command-stderr>')
 
@@ -201,8 +207,9 @@ def turn_first_of(rows_):
         return r
     return None
 
-try: MARK_CAP = max(0, int(os.environ.get('ONION_TURN_MARK_MAX_BYTES', '')))
-except ValueError: MARK_CAP = 8 * 1024 * 1024
+try: MARK_CAP = int(os.environ.get('ONION_TURN_MARK_MAX_BYTES', ''))
+except ValueError: MARK_CAP = -1
+if MARK_CAP < 0: MARK_CAP = 8 * 1024 * 1024   # negativo vale o padrão, como o max_bytes() da lib
 turn_gap = False   # a marca não apareceu no teto: o início do turno fica «-» (lacuna declarada), nunca chutado
 
 try:
@@ -215,11 +222,13 @@ try:
     # Teto duro de MARK_CAP bytes. Trecho que não começa numa marca (transcrito sem marca nenhuma: o 1º Stop da sessão, ou
     # o harness renomeou o subtype; ou a marca além do teto) cai na leitura antiga; além do teto, o início vira lacuna
     wide = tt.tail_until(tp, is_turn_mark, cap=MARK_CAP, full_on_cap=False)
+    wide = [r for r in wide if isinstance(r, dict)]   # linha que não é objeto JSON não derruba o hook
     _pi = [i for i, r in enumerate(wide) if is_prompt(r)]
     if _pi and is_turn_mark(wide[0]):
         rows, turn_first = wide[_pi[-1]:], turn_first_of(wide)
+        turn_gap = turn_first is None   # depois da marca só `!`/comando local: o início não é chutado na linha do shell
     else:
-        rows, turn_first = tt.tail_until(tp, is_prompt), None
+        rows, turn_first = [r for r in tt.tail_until(tp, is_prompt) if isinstance(r, dict)], None
         turn_gap = not (wide and is_turn_mark(wide[0])) and os.path.getsize(tp) > MARK_CAP
 except Exception:
     rows = []
@@ -227,11 +236,13 @@ except Exception:
         for line in open(tp, encoding='utf-8', errors='replace'):
             try: rows.append(json.loads(line))
             except Exception: continue
+            if not isinstance(rows[-1], dict): rows.pop()
     except OSError:
         write_turn_line(None, [])
         sys.exit(0)
     _mk = max([i for i, r in enumerate(rows) if is_turn_mark(r)], default=-1)
     turn_first = turn_first_of(rows[_mk:]) if _mk >= 0 else None
+    turn_gap = _mk >= 0 and turn_first is None and any(is_prompt(r) for r in rows[_mk:])   # o t14 também aqui
     idx = max([i for i, r in enumerate(rows) if is_prompt(r)], default=0)
     rows = rows[idx:]
 if not rows or not is_prompt(rows[0]):
@@ -247,11 +258,11 @@ write_turn_line(None if turn_gap else ts_epoch(turn_first) if turn_first is not 
 tools, failed = [], set()   # (nome, comando-ou-destinatário, id) · ids cujo resultado veio com is_error
 for r in rows[1:]:
     if r.get('type') == 'user':
-        for c in (r.get('message') or {}).get('content') or []:
+        for c in _msg(r).get('content') or []:
             if isinstance(c, dict) and c.get('type') == 'tool_result' and c.get('is_error'): failed.add(c.get('tool_use_id'))
         continue
     if r.get('type') != 'assistant': continue
-    for c in (r.get('message') or {}).get('content') or []:
+    for c in _msg(r).get('content') or []:
         if isinstance(c, dict) and c.get('type') == 'tool_use':
             inp_ = c.get('input') or {}
             # Bash → o comando; SendMessage → o destinatário (o repasse da escada de escalada se cumpre por ele)

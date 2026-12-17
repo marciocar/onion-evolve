@@ -74188,7 +74188,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (s7) «Stop hook feedback» não abre turno novo: o re-turno segue sendo o turno do /loop e segue barrado
   _sg7() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_fb true)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
   _sgcase "(s7) linha isMeta (feedback do Stop, skill expandida) não abre turno: re-turno sem medidor segue barrado" \
-    "if r.get('type') != 'user' or r.get('isMeta'): return False" "if r.get('type') != 'user': return False" _sg7
+    "if not isinstance(r, dict) or r.get('type') != 'user' or r.get('isMeta'): return False" "if not isinstance(r, dict) or r.get('type') != 'user': return False" _sg7
   _sg7b() { _sgstamp none; local rc; rc="$(_sgrun "$1" loop_fb2 true)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'NÃO rodou o medidor' "${d}/out"; }
   _sgcase "(s7b) feedback do Stop sem isMeta também não abre turno (pelo prefixo)" \
     "return not text_of(r).lstrip().startswith('Stop hook feedback')" "return True" _sg7b
@@ -74340,7 +74340,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (t7) o INÍCIO do turno é o 1º prompt depois da última marca de fim de turno, não o último prompt (2ª passada isolada de
   #      17/12: uma mensagem do maestro no meio do turno virava o começo dele, e o vazio anterior engolia o trabalho)
   # variantes: inter (mensagem no meio), bang (`!` entre turnos), local (comando local entre turnos), nomark (sem marca)
-  local _v; for _v in inter bang local nomark; do python3 - "${d}/tl_${_v}.jsonl" "${d}/tl_${_v}.t1" "${_v}" <<'SG_T7'
+  local _v; for _v in inter bang local nomark junk bangonly returned; do python3 - "${d}/tl_${_v}.jsonl" "${d}/tl_${_v}.t1" "${_v}" <<'SG_T7'
 import datetime, json, sys
 now = datetime.datetime.now(datetime.timezone.utc)
 iso = lambda dt: dt.strftime('%Y-%m-%dT%H:%M:%S.000Z')
@@ -74359,6 +74359,18 @@ if v == 'bang':
     R[3:3] = [U('<bash-input>ls</bash-input>', 30), U('<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>', 29)]
 elif v == 'local':
     R[3:3] = [U('<command-name>/status</command-name>', 30), U('<local-command-stdout>ok</local-command-stdout>', 29)]
+elif v == 'junk':     # linhas que não são objeto de mensagem não derrubam o hook
+    R[3:3] = ['string-row', {'type': 'user', 'timestamp': iso(t1), 'message': 'texto'}]
+    _k = next(i for i, r in enumerate(R) if isinstance(r, dict) and r.get('uuid') == 'p2') + 1
+    R[_k:_k] = [[1, 2], 'x']   # lixo depois do prompt também: prende o filtro das linhas não-objeto
+elif v == 'bangonly': # depois da marca só `!`, sem prompt real: o início é lacuna, nunca a linha do shell
+    R[3:] = [U('<bash-input>ls</bash-input>', 30), U('<bash-stdout>a</bash-stdout>', 29),
+             {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim'}]}}]
+elif v == 'returned': # re-turno de um Stop barrado: marca DEPOIS do prompt, só o feedback depois dela; vale o prompt
+    R[3:] = [R[3], {'type': 'assistant', 'message': {'stop_reason': 'end_turn', 'content': [{'type': 'text', 'text': 'feito'}]}},
+             {'type': 'system', 'subtype': 'stop_hook_summary', 'timestamp': iso(t1)},
+             {'type': 'user', 'timestamp': iso(t1), 'message': {'role': 'user', 'content': 'Stop hook feedback: falta X'}},
+             {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim'}]}}]
 elif v == 'nomark':   # sem marca nenhuma: vale a leitura antiga (o último prompt), nunca o 1º prompt do arquivo
     del R[2]; t1 = now - datetime.timedelta(seconds=60)
 open(sys.argv[1], 'w', encoding='utf-8').write(''.join(json.dumps(r) + '\n' for r in R))
@@ -74372,11 +74384,17 @@ SG_T7
   _sgt8b() { SG_V=local _sgt7 "$1"; }
   _sgt9() { SG_V=nomark _sgt7 "$1"; }
   _sgt10() { ONION_TURN_MARK_MAX_BYTES=200 SG_WANT=- _sgt7 "$1"; }   # marca além do teto: início «-», lacuna declarada
+  _sgt9b() { ONION_TURN_MARK_MAX_BYTES=200 SG_V=nomark SG_WANT=- _sgt7 "$1"; }   # sem marca e arquivo além do teto: lacuna
+  _sgt12() { SG_V=junk _sgt7 "$1"; }
+  _sgt13() { ONION_TURN_MARK_MAX_BYTES=-5 _sgt7 "$1"; }   # teto negativo vale o padrão
+  _sgt14() { SG_V=bangonly SG_WANT=- _sgt7 "$1"; }
+  _sgt14c() { mkdir -p "${d}/nolib"; cp "$1" "${d}/nolib/x.sh"; SG_V=returned _sgt7 "${d}/nolib/x.sh"; }
+  _sgt14b() { mkdir -p "${d}/nolib"; cp "$1" "${d}/nolib/x.sh"; SG_V=bangonly SG_WANT=- _sgt7 "${d}/nolib/x.sh"; }
   _sgt11() { mkdir -p "${d}/nolib"; cp "$1" "${d}/nolib/x.sh"; _sgt7 "${d}/nolib/x.sh"; }   # sem a lib: o caminho except
   _sgcase "(t7) mensagem no meio do turno não o recomeça: o início é o 1º prompt depois da marca" \
     "        rows, turn_first = wide[_pi[-1]:], turn_first_of(wide)" "        rows, turn_first = wide[_pi[-1]:], wide[_pi[-1]]" _sgt7
   _sgcase "(t7b) a marca de fim de turno (stop_hook_summary) delimita o turno" \
-    "    return r.get('type') == 'system' and r.get('subtype') in ('stop_hook_summary', 'turn_duration')" "    return False" _sgt7
+    "    return isinstance(r, dict) and r.get('type') == 'system' and r.get('subtype') in ('stop_hook_summary', 'turn_duration')" "    return False" _sgt7
   _sgcase "(t8) um \`!\` entre turnos não abre o turno" \
     "_SHELL_FORMS = ('<bash-input>', '<bash-stdout>', '<bash-stderr>', '<local-command-stdout>', '<local-command-stderr>')" "_SHELL_FORMS = ('<local-command-stdout>',)" _sgt8
   _sgcase "(t8b) um comando local entre turnos não abre o turno" \
@@ -74385,6 +74403,21 @@ SG_T7
     "    if _pi and is_turn_mark(wide[0]):" "    if _pi:" _sgt9
   _sgcase "(t10) marca além do teto: o início sai «-» (lacuna), nunca chutado" \
     "        turn_gap = not (wide and is_turn_mark(wide[0])) and os.path.getsize(tp) > MARK_CAP" "        turn_gap = False" _sgt10
+  _sgcase "(t9b) sem marca e com o arquivo além do teto: o início sai «-», declarado" \
+    "        turn_gap = not (wide and is_turn_mark(wide[0])) and os.path.getsize(tp) > MARK_CAP" \
+    "        turn_gap = not (wide and is_turn_mark(wide[0])) and os.path.getsize(tp) > MARK_CAP * 10**9" _sgt9b
+  _sgcase "(t12) linha que não é objeto de mensagem não derruba o hook" \
+    "    return m if isinstance(m, dict) else {}" "    return m or {}" _sgt12
+  _sgcase "(t13) teto negativo vale o padrão de 8 MiB" \
+    "if MARK_CAP < 0: MARK_CAP = 8 * 1024 * 1024" "if MARK_CAP < 0: MARK_CAP = 0" _sgt13
+  _sgcase "(t14) depois da marca só \`!\`: o início é lacuna, nunca a linha do shell" \
+    "        turn_gap = turn_first is None " "        turn_gap = False " _sgt14
+  _sgcase "(t14b) sem a lib (caminho except), depois da marca só \`!\`: também lacuna" \
+    "    turn_gap = _mk >= 0 and turn_first is None and any(is_prompt(r) for r in rows[_mk:])" "    turn_gap = False" _sgt14b
+  _sgcase "(t14c) sem a lib, o re-turno de Stop barrado mantém o início no prompt (não vira lacuna)" \
+    "    turn_gap = _mk >= 0 and turn_first is None and any(is_prompt(r) for r in rows[_mk:])" "    turn_gap = _mk >= 0 and turn_first is None" _sgt14c
+  _sgcase "(t12b) lixo depois do prompt sai da leitura (o filtro)" \
+    "    wide = [r for r in wide if isinstance(r, dict)]" "    wide = wide" _sgt12
   _sgcase "(t11) sem a lib (caminho except) o início também é o 1º prompt depois da marca" \
     "    turn_first = turn_first_of(rows[_mk:]) if _mk >= 0 else None" "    turn_first = None" _sgt11
   # (t3) falha ao gravar (estado só leitura) não barra o turno: rc 0 e a lacuna dita
@@ -74414,7 +74447,7 @@ SG_T7
     rc="$(_sgrun "$1" plain)"; kill "${hp}" 2>&1; wait "${hp}" 2>/dev/null; rm -f "${d}/locked"
     SG_WHY="rc=${rc} · linhas $(wc -l < "${d}/st/turn-lines.tsv")"; [ "${rc}" = 0 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 0 ] && grep -q 'trava ocupada' "${d}/out"; }
   _sgcase "(t6) trava ocupada ⇒ sem linha e lacuna dita" "                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "                try: break" _sgt6
-  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt7 _sgt8 _sgt8b _sgt9 _sgt10 _sgt11 _sgt3 _sgt4 _sgt5 _sgt6
+  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt7 _sgt8 _sgt8b _sgt9 _sgt10 _sgt11 _sgt9b _sgt12 _sgt13 _sgt14 _sgt14b _sgt14c _sgt3 _sgt4 _sgt5 _sgt6
   unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
   rm -rf "${d}"
 }
