@@ -3,17 +3,18 @@ branch: chore/kgssot-vendor-478
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: ""
+reviewed_head: 646bc1d81
+findings_total: 2
+findings_real: 2
+findings_blocking: 0
+tokens: 0
+duration_min: 0
+findings_fixed: 0
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "passada isolada conduzida pelo core, só leitura, com mandato de refutar e reprovar na dúvida"
+nota: "tokens = 0 e duration_min = 0: não medidos nesta worktree; o relatório do revisor fica com o core. Os dois achados são LIMITE, declarados abaixo."
 ---
 
 # Passada adversarial: `chore/kgssot-vendor-478`
@@ -71,7 +72,16 @@ Card SAC-1379.
 
 ## Achados
 
-A preencher pela passada isolada.
+A passada isolada aprovou o head `646bc1d81`, sem bloqueante. A proveniência bate byte a byte com a tag
+`kg-ssot-v4.79.0`, e o diff fora do vendor são só o resíduo e o carimbo do ciclo. Dois achados reais, ambos LIMITE:
+
+1. **A medição é de outro head.** O lint completo e as famílias foram medidos no `8b388e42a`; o revisor reproduziu só 3
+   famílias no head revisado. Os commits depois dele tocam só o resíduo e o carimbo do ciclo, e o pré-voo (115
+   famílias, rc 0) rodou no `646bc1d81`.
+2. **Conformidade do vendor e efeito fora do core não medidos.** A suíte de conformidade da kg-ssot não rodou aqui, e o
+   efeito nos adotantes e nas portas não foi medido. Um adotante com grafo seu em `fixtures/` ou `vendor/` servido pelo
+   `kg_mcp.py` deixa de vê-lo a partir da 4.79.0, a não ser que suba o servidor com `--no-default-excludes` (no MCP
+   Bundle, a opção «Include vendor and fixtures»).
 
 ## Mutantes
 
@@ -81,5 +91,5 @@ Não se aplica: a subida não muda código do core. A conferência é o hash con
 
 - A prova prévia é da 4.78.0 e do core 0682e887f; a branch parte da 96d3a7ecc e traz a 4.79.0.
 - A suíte de conformidade do vendor não foi rodada aqui.
-- O efeito nos adotantes e nas portas não foi medido.
+- O efeito nos adotantes e nas portas não foi medido (achado 2).
 - A bancada completa não rodou aqui; o pré-voo roda sobre o head do pre-pr.
