@@ -693,8 +693,8 @@ def lint_pr(argv):
     julgou (2: uso errado ou exceção da casa, 3: não leu o repo ou a branch).
     Fail-closed: branch que não se lê (HEAD destacado sem GITHUB_HEAD_REF, git falhando) é rc 3, que a REGRA 125 mostra
     como SOFT [ciclo/NAO-JULGOU], nunca rc 0 «fora de escopo» (achado 6 do refutador). Só main/master ficam fora.
-    --event-body (SAC-592): o corpo do PR entra na classificação, e o `Trivial: <motivo>` dele rebaixa. Só o adotante o
-    passa, onde a regra é aviso; no core ele afrouxaria um HARD por uma linha de texto."""
+    --event-body (SAC-592): o corpo do PR entra na classificação, e o `Trivial: <motivo>` dele rebaixa. Fora da fonte
+    (adotante, hub e standalone) ele é passado, porque lá a regra é aviso; no core ele afrouxaria um HARD por uma linha de texto."""
     if '--repo' in argv and (argv.index('--repo') + 1 >= len(argv) or not argv[argv.index('--repo') + 1]
                              or argv[argv.index('--repo') + 1].startswith('-')):
         raise Unmeasured('lint-pr --repo exige o diretório do repositório')
