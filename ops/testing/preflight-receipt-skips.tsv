@@ -1,0 +1,6 @@
+# Pulados que o recibo do pré-voo aceita (KG-36, 2026-12-16). Lido pelo preflight-receipt.sh import, do checkout de quem importa.
+# Formato: começo exato do texto do SKIP no report.tsv<TAB>por que não medir aqui não esconde nada. Curta de propósito:
+# pulado fora daqui recusa o recibo. Medidos no notebook em 2026-12-16, na completa --jobs 12 da main d95df5f40.
+session-beacon: sonda rejeita	o cenário depende de o processo órfão ir para o init; na VPS e no CI ele monta
+image-bridge: pwsh ausente	só a sintaxe do .ps1; sem PowerShell no Linux ela fica declarada como lacuna em toda máquina
+scene: (r2) sem navegador headless	a guarda estática (r) cobre; o navegador só existe onde foi instalado

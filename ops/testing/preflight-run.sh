@@ -24,6 +24,11 @@
 #        diff que toca vendor/kg-ssot/ → as alteradas MAIS as famílias da kg-ssot, em faixas; a completa é do CI
 #        (SAC-1130, 2026-12-13, supera o SAC-647); diff do vendor com rc≠0 ou conjunto que não deriva → a completa
 #        aqui. Sem merge-base o pré-voo já recusa antes (rc 2, «não descobri as famílias»), nunca roda menos.
+#        --artifacts <dir ABS> (KG-36, 2026-12-16) → grava ali o log, o TSV do --report e o meta.tsv da rodada, para o
+#        preflight-receipt.sh emitir o recibo. Sempre RODA (nem o cache nem o carimbo pulam: pulo não deixa log). O
+#        diretório fica fora do repo e tem de estar vazio. Sem a opção, nada muda.
+#        --record-green <árvore> <0|1> <famílias> → acrescenta a linha ao cache. Uso do preflight-receipt.sh import:
+#        um escritor só, sob trava, para os dois caminhos.
 # EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não descobri as famílias (não chuta)
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
@@ -85,6 +90,35 @@ if [ "${1:-}" = --stamped ]; then
   else want="$(git rev-parse --verify -q "${rev}^{tree}" 2>/dev/null)" || { echo "pré-voo --stamped: '${rev}' não é commit — NÃO MEDI" >&2; exit 2; }; fi
   _stamp_scan "pré-voo --stamped: ${rev}" "${want}"; exit $?
 fi
+# _mark_append <marcador> <chave> — a ÚNICA escrita no cache (KG-36). Sob trava: dois pré-voos que terminam juntos liam o
+#   mesmo arquivo e o segundo `mv` apagava a linha do primeiro. O temporário leva o PID; o `mv` é atômico. Guarda as 50
+#   últimas (é cache, não histórico). rc 1 = não gravou, e quem chama DIZ.
+_mark_append() {
+  command -v flock >/dev/null 2>&1 || return 1
+  (
+    flock -w 30 9 || exit 1
+    { if [ -f "$1" ]; then tail -n 49 "$1" || exit 1; fi; printf '%s\n' "$2"; } > "$1.tmp.$$" 2>/dev/null && mv -f "$1.tmp.$$" "$1" && exit 0
+    rm -f "$1.tmp.$$"; exit 1
+  ) 9>> "$1.lock"
+}
+if [ "${1:-}" = --record-green ]; then
+  if [ "$#" != 4 ] || ! [[ "$2" =~ ^[0-9a-f]{40}$ && "$3" =~ ^[01]$ && "$4" =~ ^[a-z0-9_,]+$ ]]; then
+    echo "preflight-run: --record-green quer <árvore de 40 hex> <0|1> <famílias>" >&2; exit 2
+  fi
+  mark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
+  _mark_append "${mark}" "$2 $3 $4" || { echo "preflight-run: não gravei ${mark}" >&2; exit 2; }
+  exit 0
+fi
+ART=""
+if [ "${1:-}" = --artifacts ]; then
+  ART="${2:-}"
+  case "${ART}" in /*) ;; *) echo "preflight-run: --artifacts quer um diretório ABSOLUTO" >&2; exit 2 ;; esac
+  [ -z "${ONION_IN_PREFLIGHT:-}" ] || { echo "preflight-run: --artifacts dentro de outro pré-voo: ele seria pulado e não haveria log" >&2; exit 2; }
+  mkdir -p "${ART}" && ART="$(cd "${ART}" && pwd -P)" || { echo "preflight-run: não criei ${ART}" >&2; exit 2; }
+  case "${ART}/" in "$(git rev-parse --show-toplevel 2>/dev/null)"/*) echo "preflight-run: --artifacts tem de ficar fora do repo (sujaria a árvore julgada)" >&2; exit 2 ;; esac
+  [ -z "$(ls -A "${ART}")" ] || { echo "preflight-run: ${ART} não está vazio — não misturo rodadas" >&2; exit 2; }
+  shift 2
+fi
 # PRÉ-VOO ANINHADO NÃO RODA (2026-10-18): a bancada exercita o pre-push e o pr-finalize, e os dois chamam este
 # pré-voo; quando o diff do PR muda uma dessas famílias, o pré-voo a rodava, ela chamava o pré-voo de novo, e
 # assim SEM FIM (medido: a faixa 2 do CI calada 14 min até o timeout, 24 processos aninhados na VPS). O pré-voo
@@ -128,6 +162,7 @@ fi
 tree="$(git write-tree 2>/dev/null)" || tree=""
 mark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
 key="${tree} ${full} ${fams}"
+mark_out="${mark}"; [ -z "${ART}" ] || mark=""   # --artifacts não lê o cache: pulo não deixa log; o verde dele ainda entra
 if [ -n "${tree}" ] && [ -f "${mark}" ] && grep -qxF -- "${key}" "${mark}" 2>/dev/null; then
   echo "pré-voo: PULADO pelo cache — a árvore ${tree:0:12} já passou com estas famílias (${fams})"
   exit 0
@@ -175,6 +210,24 @@ elif [ "${full}" = 1 ]; then
 else
   echo "pré-voo no ambiente do runner — famílias: ${fams} (a completa é do CI; ONION_SELFTEST_FULL=1 a pede aqui)"
 fi
+# O disco é o índice? A telemetria que os hooks reescrevem o tempo todo fica fora da conta (ver o fim do arquivo).
+_disk_is_index() {
+  git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null
+}
+_art_state() {  # limpo | sujo | não-rastreado — o que o emit exige «limpo» nas duas pontas
+  _disk_is_index || { echo sujo; return; }
+  [ -z "$(git ls-files -o --exclude-standard -- . ':(exclude).claude/sessions' 2>/dev/null)" ] || { echo não-rastreado; return; }
+  echo limpo
+}
+_art_version() { local v; v="$("$@" 2>&1 | head -1)"; printf '%s' "${v:-ausente}" | tr '\t' ' ' | cut -c1-120; }
+art_sampler=""
+if [ -n "${ART}" ]; then
+  sel+=(--report "${ART}/report.tsv"); art_start="$(date -u +%FT%TZ)"; art_state="$(_art_state)"; art_head="$(git rev-parse HEAD 2>/dev/null)"
+  art_jobs=1; case " ${sel[*]} " in *" --jobs auto "*) art_jobs="$(nproc 2>/dev/null || echo auto)" ;; esac
+  # carga máxima: amostra a cada 5 s; morre com este processo
+  ( m=0; while kill -0 "$$" 2>/dev/null; do l="$(cut -d' ' -f1 /proc/loadavg 2>/dev/null)"; m="$(awk -v a="${m}" -v b="${l:-0}" 'BEGIN{print (b>a)?b:a}')"; printf '%s\n' "${m}" > "${ART}/load"; sleep 5; done ) >/dev/null 2>&1 &
+  art_sampler=$!
+fi
 home="$(mktemp -d)"; printf '[user]\n\tuseConfigOnly = true\n' > "${home}/.gitconfig"
 # ONION_LOAD_LEASE_HELD ATRAVESSA o `env -i` (a batuta, 2026-11-10): a bancada chamada sem ele passa pela porta de
 # admissão e disputa uma vaga de passo pesado, e o pr-finalize que dispara este pré-voo JÁ segura uma. Apagada aqui, a
@@ -184,6 +237,18 @@ out="$(env -i PATH="${PATH}" HOME="${home}" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=
   ${ONION_LOAD_LEASE_HELD:+ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD}"} \
   bash .claude/validation/lint-selftest.sh ${sel[@]+"${sel[@]}"} 2>&1)"; rc=$?
 rm -rf "${home}"
+if [ -n "${ART}" ]; then
+  kill "${art_sampler}" 2>/dev/null; wait "${art_sampler}" 2>/dev/null
+  printf '%s\n' "${out}" > "${ART}/bench.log"
+  {
+    printf 'schema\tonion-preflight-run/1\nhead\t%s\ntree\t%s\nfull\t%s\nselected\t%s\nenv\tenv-i\n' "${art_head}" "${tree}" "${full}" "${fams}"
+    printf 'start\t%s\nend\t%s\nrc\t%s\njobs\t%s\nload_max\t%s\n' "${art_start}" "$(date -u +%FT%TZ)" "${rc}" "${art_jobs}" "$(cat "${ART}/load" 2>/dev/null)"
+    printf 'state_start\t%s\nstate_end\t%s\n' "${art_state}" "$(_art_state)"
+    printf 'version.python\t%s\nversion.pyyaml\t%s\nversion.node\t%s\nversion.git\t%s\nversion.bash\t%s\n' "$(_art_version python3 -V)" \
+      "$(_art_version python3 -I -c 'import yaml; print(yaml.__version__)')" "$(_art_version node --version)" "$(_art_version git --version)" "${BASH_VERSION}"
+  } > "${ART}/meta.tsv" || { echo "preflight-run: não gravei o meta.tsv em ${ART}" >&2; exit 2; }
+  rm -f "${ART}/load"; echo "pré-voo: log, report.tsv e meta.tsv em ${ART}"
+fi
 if [ "${rc}" != 0 ] || grep -q 'ABORTOU' <<< "${out}"; then
   grep -E '  ✗ |ABORTOU' <<< "${out}" | head -12 >&2
   echo "pré-voo reprovou no ambiente do runner (rc=${rc}) — o CI quebraria igual" >&2
@@ -202,6 +267,6 @@ if [ -n "${tree}" ] && ! git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' 
      ':(exclude).claude/sessions' 2>/dev/null; then
   echo "pré-voo: o disco difere do índice em arquivo rastreado — verde desta rodada NÃO entra no cache (a chave é a árvore do índice)"
 elif [ -n "${tree}" ]; then
-  { [ -f "${mark}" ] && tail -n 49 "${mark}"; printf '%s\n' "${key}"; } > "${mark}.tmp" 2>/dev/null && mv -f "${mark}.tmp" "${mark}"
+  _mark_append "${mark_out}" "${key}" || echo "pré-voo: não gravei o cache (${mark_out}) — o verde vale só para esta rodada"
 fi
 exit 0
