@@ -268,7 +268,7 @@ class Fake:
 
 def env_for(fake, provider="linear", extra=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "ZOHO_", "JIRA_", "ASANA_", "TASK_MANAGER"))}  # chaves de linear, clickup, zoho, jira e asana fora
-    env.update({"TASK_MANAGER_PROVIDER": provider, "TM_ENV_FILE": "/nao-existe.env", "LINEAR_API_KEY": "lin_fake_bench", "LC_ALL": "C.UTF-8",
+    env.update({"TM_CARD_NODES_ROOT": "/nao-existe/card-nodes", "TASK_MANAGER_PROVIDER": provider, "TM_ENV_FILE": "/nao-existe.env", "LINEAR_API_KEY": "lin_fake_bench", "LC_ALL": "C.UTF-8",
                 "TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{fake.port}/graphql", "TM_LINEAR_NO_PAUSE": "1"})
     env.update(extra or {})
     return env

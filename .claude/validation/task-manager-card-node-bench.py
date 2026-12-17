@@ -81,6 +81,7 @@ def build_tree(dst, vendor=True):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     shutil.copy2(os.path.join(TM_DIR, "adapters", "kg.py"), os.path.join(tm, "adapters", "kg.py"))
     shutil.copy2(os.path.join(ROOT, ".claude", "validation", "baton-pulse.sh"), os.path.join(tm, PULSE))
+    shutil.copy2(os.path.join(ROOT, ".claude", "validation", "task-manager-clickup-bench.py"), os.path.join(tm, "../clickup-bench.py"))
     with open(os.path.join(tm, "adapters", "linear.py"), "w", encoding="utf-8") as fh:
         fh.write(FAKE)
     if vendor:
@@ -122,13 +123,15 @@ class World:
         with open(self.db, "w", encoding="utf-8") as fh:
             json.dump(db, fh)
 
-    def exec(self, cmd):
+    def exec(self, cmd, cwd=None, drop=()):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_"))}
         env.update({"TASK_MANAGER_PROVIDER": self.provider, "TM_ENV_FILE": os.path.join(self.base, "nao-existe.env"),
                     "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": os.path.join(self.base, "state"), "FAKE_DB": self.db,
                     "TM_CARD_NODES_ROOT": self.nodes, "KG_TASKS_ROOT": os.path.join(self.base, "kgstore"),
                     "TM_LOCAL_ROOT": os.path.join(self.base, "local")})
-        p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120, cwd=self.repo)
+        for k in drop:
+            env.pop(k, None)
+        p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120, cwd=cwd or self.repo)
         try:
             out = json.loads(p.stdout)
         except ValueError:
@@ -144,8 +147,11 @@ class World:
     def new(self, title="Zebra xilofone", *extra):
         return self.run("item.create", "--title", title, "--related", "SAC-900", *extra)
 
+    def file(self, key):
+        return os.path.join(self.nodes, "store", key.lower(), "card.kg.yaml")
+
     def graph(self, key, root=None):
-        path = os.path.join(root or os.path.join(self.nodes, "store"), "cards", key.lower() + ".kg.yaml")
+        path = os.path.join(root, "cards", key.lower() + ".kg.yaml") if root else self.file(key)
         if not os.path.exists(path):
             return None
         with open(path, encoding="utf-8") as fh:
@@ -174,8 +180,10 @@ def c_node_flag(tm=None):
     if f"Nó no grafo: {TEMA}" not in w.data()["cards"]["SAC-1"]["description"] or out["node"]["edges"] != 2:
         return f"o corpo não cita o nó, ou a saída não o conta: {out}"
     dirty = subprocess.run(["git", "-C", w.repo, "status", "--porcelain"], capture_output=True).stdout
-    if os.stat(w.nodes).st_mode & 0o77 or dirty:
-        return "a pasta dos nós não é 0700, ou a criação sujou o repo"
+    w.cn("measure", "--record")
+    loose = [p for d, ds, fs in os.walk(w.nodes) for p in [d, *(os.path.join(d, f) for f in fs)] if os.stat(p).st_mode & 0o77]
+    if loose or dirty:
+        return f"pasta tem de ser 700 e arquivo 600 ({loose[:3]}), ou a criação sujou o repo ({dirty})"
     return ""
 
 
@@ -211,9 +219,7 @@ def c_store_closed(tm=None):
 def c_node_fails_after(tm=None):
     w = World(tm)
     w.new()
-    cards = os.path.join(w.nodes, "store", "cards")
-    shutil.rmtree(cards)
-    with open(cards, "w", encoding="utf-8") as fh:
+    with open(os.path.join(w.nodes, "store", "sac-2"), "w", encoding="utf-8") as fh:
         fh.write("x")
     rc, out, err = w.new("Outra coisa")
     if rc != 0 or out.get("identifier") != "SAC-2" or "error" not in out["node"] or "FOI criado" not in err \
@@ -299,12 +305,34 @@ def c_measure(tm=None):
     w = World(tm)
     seed(w)
     rc, m, err = w.cn("measure", "--json")
-    want = {"open": 3, "with_node": 2, "own_node": 1, "cited_only": 1, "without_node": 1, "own_with_outward_edge": 1,
+    want = {"open": 3, "with_node": 2, "own_node": 1, "cited": 1, "without_node": 1, "own_with_outward_edge": 1,
             "diverged": 1}
     got = {k: m[k] for k in want} if rc == 0 else None
     if got != want or m["without_cards"] != ["SAC-3"] or m["diverged_cards"][0]["card"] != "SAC-4":
         return f"rc {rc}, {got} ({err[:200]})"
     return "" if not os.path.exists(os.path.join(w.nodes, "ratchet.json")) else "sem --record a medição gravou a catraca"
+
+
+def c_worktree(tm=None):
+    """Numa worktree sem o arquivo de ambiente, o medidor acha o provider onde o tm.sh acha (a árvore principal) e conta
+    o card local; antes, o provider vinha «worktree-sem-env» e o card local sumia da conta, calado."""
+    w = World(tm)
+    w.new("Um")
+    w.mode("quota")
+    w.new("Local")
+    w.mode("")
+    wt, envf = os.path.join(w.base, "wt"), os.path.join(w.repo, ".env")
+    subprocess.run(["git", "-C", w.repo, "worktree", "add", "-q", "--detach", wt], capture_output=True, check=True)
+    with open(envf, "w", encoding="utf-8") as fh:
+        fh.write("TASK_MANAGER_PROVIDER=linear\n")
+    cmd = ["python3", "-I", "-B", os.path.join(w.tm, "card-node.py"), "measure", "--json"]
+    rc, m, err = w.exec(cmd, cwd=wt, drop=("TASK_MANAGER_PROVIDER", "TM_ENV_FILE"))
+    got = {k: m.get(k) for k in ("open", "own_node")} if isinstance(m, dict) else m
+    if rc != 0 or got != {"open": 2, "own_node": 2}:
+        return f"a worktree contou sem o card local: rc {rc}, {got} ({err[:200]})"
+    os.remove(envf)
+    rc, out, err = w.exec(cmd, cwd=wt, drop=("TASK_MANAGER_PROVIDER", "TM_ENV_FILE"))
+    return "" if rc == 2 and "NÃO MEDI" in err else f"sem provider a medição saiu rc {rc}: {str(out)[:120]} ({err[:200]})"
 
 
 def c_not_measured(tm=None):
@@ -316,10 +344,15 @@ def c_not_measured(tm=None):
         if rc != 2 or "NÃO MEDI" not in err or out:
             return f"{m}: rc {rc}, saída {out!r} ({err[:200]})"
     w.mode("")
-    with open(os.path.join(w.nodes, "store", "cards", "sac-1.kg.yaml"), "w", encoding="utf-8") as fh:
+    with open(w.file("SAC-1"), "w", encoding="utf-8") as fh:
         fh.write("nodes: [")
     rc, out, err = w.cn("measure")
-    return "" if rc == 2 and "NÃO MEDI" in err else f"grafo ilegível: rc {rc}, {out!r} ({err[:200]})"
+    if rc != 2 or "NÃO MEDI" not in err:
+        return f"grafo ilegível: rc {rc}, {out!r} ({err[:200]})"
+    with open(w.file("SAC-1"), "w", encoding="utf-8") as fh:
+        fh.write("nodes: [ # zebra")
+    rc, _, err = w.run("item.create", "--title", "Zebra")
+    return "" if rc == 2 and "LACUNA" in err else f"a busca calou o nó ilegível: rc {rc} ({err[:200]})"
 
 
 def c_ratchet(tm=None):
@@ -387,6 +420,54 @@ def c_import(tm=None):
     return ""
 
 
+def c_search(tm=None):
+    """O provider falso nunca acha nada: o candidato só pode vir dos nós de card."""
+    w = World(tm)
+    w.new("Zebra xilofone")
+    w.new("Outro assunto", "--node", TEMA)
+    rc, out, err = w.run("item.create", "--title", "Zebra xilofone")
+    got = [c["id"] for c in out["candidates"]["graphs"]] if rc == 1 else None
+    if got != ["SAC-1"] or len(w.data()["cards"]) != 2:
+        return f"a busca não mostrou o nó do card parecido: rc {rc}, {got} ({err[:200]})"
+    rc, out, _ = w.run("item.create", "--title", "Q_TEMA_ABERTO")
+    got = [c["id"] for c in out["candidates"]["graphs"]]
+    return "" if "SAC-2" in got else f"a busca não achou o card pelo vizinho dele: {got}"
+
+
+def c_real_store(tm=None):
+    """Nenhuma bancada que passa pelo tm.sh grava na pasta de verdade: com um HOME isca, a isca fica vazia."""
+    import importlib.util
+    path = os.path.join(ROOT, ".claude", "validation", "task-manager-clickup-bench.py")
+    if tm and os.path.exists(os.path.join(os.path.dirname(tm), "clickup-bench.py")):
+        path = os.path.join(os.path.dirname(tm), "clickup-bench.py")
+    bait = tempfile.mkdtemp(dir=SCRATCH)
+    spec = importlib.util.spec_from_file_location("clickup_bench", path)
+    bench = importlib.util.module_from_spec(spec)
+    argv, sys.argv = sys.argv, [path, ROOT]
+    old = {k: os.environ.pop(k, None) for k in ("HOME", "XDG_STATE_HOME")}
+    os.environ["HOME"] = bait
+    try:
+        spec.loader.exec_module(bench)
+        with bench.Fake() as fake:
+            rc, out, err = bench.run(TM_DIR, fake, "item.create", "--title", "Nova", "--list", "L1")
+    finally:
+        sys.argv = argv
+        os.environ.pop("HOME")
+        os.environ.update({k: v for k, v in old.items() if v is not None})
+    if rc != 0 or "graph" not in (out or {}).get("node", {}):
+        return f"a criação da bancada do clickup não gravou nó nenhum: rc {rc}, {out} ({err[:200]})"
+    if os.path.exists(os.path.join(bait, ".local")):
+        return "a bancada do clickup gravou na pasta de estado do usuário"
+    loose, here = [], os.path.join(ROOT, ".claude", "validation")
+    for n in sorted(os.listdir(here)):
+        if n.startswith("task-manager-") and n.endswith("-bench.py"):
+            with open(os.path.join(here, n), encoding="utf-8") as fh:
+                src = fh.read()
+            if "tm.sh" in src and "TM_CARD_NODES_ROOT" not in src and '"XDG_STATE_HOME":' not in src:
+                loose.append(n)
+    return f"bancada do tm.sh sem pasta própria para os nós: {loose}" if loose else ""
+
+
 def c_pulse(tm=None):
     """A linha do pulso, pela função de verdade extraída do baton-pulse.sh, com um medidor falso."""
     w = World(tm)
@@ -442,6 +523,9 @@ CASES = [
     ("reconcile", "reconcile: dry-run não grava; --apply alinha o card fechado por fora", c_reconcile),
     ("ensure", "ensure cria o nó de card antigo e soma arestas sem repetir", c_ensure),
     ("import", "importador: dry-run não grava, nada da triagem vaza, --apply é idempotente", c_import),
+    ("search", "a busca de antes de abrir lê os nós de card, pelo título e pelo vizinho", c_search),
+    ("real", "nenhuma bancada do tm.sh grava na pasta de verdade dos nós", c_real_store),
+    ("worktree", "numa worktree, o medidor lê o provider onde o tm.sh lê e conta o card local", c_worktree),
     ("pulse", "linha do pulso: fala, cala no --quiet, acusa a subida e o NÃO MEDIDO, usa o cache", c_pulse),
 ]
 
@@ -451,6 +535,13 @@ PLAN = "        plan = cn.preflight(provider, refs, related, parent)\n"
 MUTANTS = [
     ("card sem nó", CN, '    if gap:\n        data["node"]', '    if True:\n        data["node"]', "node"),
     ("corpo sem o nó", GATE, "        if refs:\n", "        if False:\n", "node"),
+    ("arquivo aberto", CN, "    old = os.umask(0o077)", "    old = os.umask(0o022)", "node"),
+    ("busca sem os nós", GATE, 'kg = search_card_nodes(provider, terms, {c["id"] for c in tm}, gaps) + ', "kg = ", "search"),
+    ("busca sem o vizinho", CN, 'score(" ".join([node["label"], *refs]))', 'score(node["label"])', "search"),
+    ("nó ilegível calado na busca", CN, '            raise Fail(f"o nó de card', '            continue\n            raise Fail(f"o nó de card', "notmeasured"),
+    ("bancada na pasta de verdade", "../clickup-bench.py", 'env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir', 'env.update({"TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir', "real"),
+    ("provider só da worktree", CN, '"--env", env_file(), "--provider"', '"--provider"', "worktree"),
+    ("provider ilegível vale", CN, "    if r.returncode != 0 or name not in PROVIDERS:", "    if False:", "worktree"),
     ("pasta aberta", CN, "os.chmod(root, 0o700)", "os.chmod(root, 0o755)", "node"),
     ("só caminho inteiro", CN, ' or os.path.basename(p) in (name, f"{name}.kg.yaml")', "", "short"),
     ("nó não conferido", CN, "    if nid not in graph_ids(root / hits[0]):", "    if False:", "missing"),

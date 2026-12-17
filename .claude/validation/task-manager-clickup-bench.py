@@ -37,6 +37,8 @@ import urllib.parse
 ROOT = (sys.argv[1] if len(sys.argv) > 1 else
         subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True).stdout.strip() or os.getcwd())
 TM_DIR = os.path.join(ROOT, ".claude/utils/task-manager")
+NODES_TMP = tempfile.TemporaryDirectory(prefix="tm-clickup-nodes-")     # os nós de card da bancada, nunca os de verdade
+NODES = NODES_TMP.name
 TOKEN = "pk_fake_bench"
 COMMENT_PAGE = 2
 SEARCH_PAGE = 2
@@ -266,7 +268,7 @@ def run(tm_dir, fake, *args, token=TOKEN, stdin=None, extra_env=None):
     if args[:1] == ("item.create",) and "--related" not in args and "--no-match" not in args:
         args = (*args, "--related", "BENCH-0")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLICKUP_", "TM_", "LINEAR_"))}
-    env.update({"TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
+    env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
                 "TM_CLICKUP_COMMENT_PAGE": str(COMMENT_PAGE), "LC_ALL": "C.UTF-8"})
     if token is not None:
         env["CLICKUP_API_TOKEN"] = token
@@ -292,7 +294,7 @@ def reqs(fake, method=None, prefix=""):
 def c_capabilities(d, scratch):
     p = subprocess.run(["python3", "-I", "-B", os.path.join(d, "adapters/clickup.py"), "--capabilities"], capture_output=True, text=True)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLICKUP_", "TM_"))}
-    env.update({"TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(d, "nao-existe.env")})
+    env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(d, "nao-existe.env")})
     q = subprocess.run(["bash", os.path.join(d, "tm.sh"), "--capabilities"], capture_output=True, text=True, env=env)
     want = {"item.read", "search.query", "comment.add", "item.create", "status.transition"}
     if q.returncode != 0 or q.stdout != p.stdout or not want <= set(q.stdout.split()):

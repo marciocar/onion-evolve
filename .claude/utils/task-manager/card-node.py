@@ -28,6 +28,7 @@ Uso (o tm.sh e o create-search-gate.py chamam o `run`; o resto é de operação)
 Exit: 0 ok · 1 recusado · 2 uso ou NÃO MEDI (leitura que falhou nunca vira zero).
 Instalação sem a kg-ssot vendorizada (porta, adotante): a criação segue com a lacuna declarada, sem nó.
 """
+import contextlib
 import datetime
 import importlib.util
 import json
@@ -108,16 +109,72 @@ def nodes_root():
     return state_dir("card-nodes", "TM_CARD_NODES_ROOT")
 
 
-def open_store(root, init=True):
-    mod = kg()
+class CardStores:
+    """Um armazém do kg_store por card, em <root>/store/<card>/card.kg.yaml. O kg_store julga cada gravação contra todos
+    os grafos do armazém: num só, criar um card custava mais a cada nó guardado. Tudo nasce 700/600 (título de card)."""
+
+    def __init__(self, root):
+        self.root = root / "store"
+
+    def path(self, key):
+        return self.root / key.lower() / "card.kg.yaml"
+
+    def keys(self):
+        return sorted(e.name for e in os.scandir(self.root) if e.is_dir()) if self.root.is_dir() else []
+
+    def _of(self, key, init=False):
+        return kg().kg_store.VersionedStore(str(self.root / key.lower()), init=init)
+
+    def read(self, key):
+        if not (self.root / key.lower()).is_dir():
+            raise kg().kg_store.NotFound(key)
+        return self._of(key).read("card.kg.yaml")
+
+    def write(self, key, text, **kw):
+        with private():
+            return self._of(key, init=True).write("card.kg.yaml", text, **kw)
+
+
+class LocalCards:
+    """Os cards KG-<n>, no armazém único do adapters/kg.py, com a mesma forma de chamada."""
+
+    def __init__(self, root):
+        self.store = kg().kg_store.VersionedStore(str(root))
+        self.root = pathlib.Path(root)
+
+    def path(self, key):
+        return self.root / self.name(key)
+
+    @staticmethod
+    def name(key):
+        return f"cards/{key.lower()}.kg.yaml"
+
+    def read(self, key):
+        return self.store.read(self.name(key))
+
+    def write(self, key, text, **kw):
+        return self.store.write(self.name(key), text, **kw)
+
+
+@contextlib.contextmanager
+def private():
+    old = os.umask(0o077)
     try:
-        if init:
-            root.mkdir(parents=True, exist_ok=True)
+        yield
+    finally:
+        os.umask(old)
+
+
+def open_store(root):
+    try:
+        with private():
+            (root / "store").mkdir(parents=True, exist_ok=True)
             os.chmod(root, 0o700)
-            with tempfile.TemporaryFile(dir=root):
+            with tempfile.TemporaryFile(dir=root / "store"):
                 pass
-        return mod.kg_store.VersionedStore(str(root / "store"), init=init)
-    except (OSError, mod.kg_store.StoreError) as exc:
+        kg()
+        return CardStores(root)
+    except OSError as exc:
         raise Fail(f"não abri o armazém dos nós em {root}: {exc}. Cura: dê escrita à pasta, ou aponte "
                    "TM_CARD_NODES_ROOT (absoluto, fora de worktree git)")
 
@@ -127,7 +184,7 @@ def local_store(provider):
     mod = kg()
     try:
         root = mod.root_path() if provider == "kg" else state_dir() / "store"
-        return mod.kg_store.VersionedStore(str(root))
+        return LocalCards(root)
     except (mod.TmError, mod.kg_store.StoreError) as exc:
         raise Fail(f"não abri o armazém dos cards locais: {exc}")
 
@@ -137,15 +194,11 @@ def node_id(key):
     return nid if nid[0].isalpha() else f"CARD_{nid}"
 
 
-def file_of(key):
-    return f"cards/{key.lower()}.kg.yaml"
-
-
 def read(store, key):
     """(doc, sha) ou (None, None) quando o card não tem grafo. Grafo ilegível é Fail, nunca «sem nó»."""
     mod = kg()
     try:
-        text = store.read(file_of(key))
+        text = store.read(key)
     except mod.kg_store.NotFound:
         return None, None
     except mod.kg_store.StoreError as exc:
@@ -208,7 +261,7 @@ def save(store, key, change, birth=None):
         if not change(doc) and not born:
             return doc
         try:
-            res = store.write(file_of(key), mod.dump(doc), message=f"card-node {key}", expected_sha256=sha)
+            res = store.write(key, mod.dump(doc), message=f"card-node {key}", expected_sha256=sha)
         except mod.kg_store.StoreError as exc:
             raise Fail(f"o armazém recusou o nó de {key}: {exc}")
         if res["written"]:
@@ -376,7 +429,7 @@ def create(provider, kind, exe, verb, args, plan):
             store = open_store(nodes_root())
             doc = save(store, key, lambda d: add_edges(d, key, links),
                        birth=lambda: new_doc(key, title, CLOSED.get(state, "open"), url, provider))
-        data["node"] = {"id": node_id(key), "graph": str(pathlib.Path(store.root) / file_of(key)), "edges": len(outward(doc, key))}
+        data["node"] = {"id": node_id(key), "graph": str(store.path(key)), "edges": len(outward(doc, key))}
     except (Fail, NoVendor, OSError) as exc:
         cure = f"card-node.py ensure {key}"
         data["node"] = {"error": str(exc), "cure": cure}
@@ -430,10 +483,33 @@ def tm(*args):
         raise Fail(f"NÃO MEDI: tm.sh {args[0]} não devolveu JSON", 2)
 
 
+PROVIDERS = ("jira", "clickup", "asana", "linear", "zoho", "kg", "none")
+
+
+def env_file():
+    """O .env que o tm.sh usa (o resolve_env_file de lá): o da worktree, senão o da árvore principal. Sem isto, o
+    env-check de uma worktree responde «worktree-sem-env» e os cards locais saíam da conta, calados."""
+    if os.environ.get("TM_ENV_FILE"):
+        return os.environ["TM_ENV_FILE"]
+
+    def git(*a):
+        r = subprocess.run(["git", *a], capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+    top = pathlib.Path(git("rev-parse", "--show-toplevel") or os.getcwd())
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir")
+    for cand in (top / ".env", *([pathlib.Path(common).parent / ".env"] if common else [])):
+        if cand.is_file():
+            return str(cand)
+    return str(top / ".env")
+
+
 def provider_name():
-    r = subprocess.run(["bash", str(HERE / "env-check.sh"), *(["--env", os.environ["TM_ENV_FILE"]] if os.environ.get("TM_ENV_FILE") else []),
-                        "--provider"], capture_output=True, text=True)
-    return r.stdout.strip()
+    """O provider ativo. Resposta fora da lista (worktree sem .env, ilegível) é NÃO MEDI, nunca um provider a menos."""
+    r = subprocess.run(["bash", str(HERE / "env-check.sh"), "--env", env_file(), "--provider"], capture_output=True, text=True)
+    name = r.stdout.strip()
+    if r.returncode != 0 or name not in PROVIDERS:
+        raise Fail(f"NÃO MEDI: o provider não foi lido (env-check rc {r.returncode}: {name or r.stderr.strip()[:120]})", 2)
+    return name
 
 
 def open_cards(provider):
@@ -478,12 +554,38 @@ def outward(doc, key):
 def stored_nodes(store):
     """Os nós de card do armazém. Um grafo ilegível para a medição inteira: pular seria contar a menos, calado."""
     mod = kg()
-    for name in store.list():
+    for key in store.keys():
         try:
-            doc = mod.yaml.load(store.read(name), Loader=mod.LOADER)
+            doc = mod.yaml.load(store.read(key), Loader=mod.LOADER)
             yield next(n for n in doc["nodes"] if "x_card" in n)
+        except mod.kg_store.NotFound:
+            continue      # a criação ao lado abriu a pasta e ainda não gravou
         except (mod.yaml.YAMLError, mod.kg_store.StoreError, StopIteration, TypeError, KeyError):
-            raise Fail(f"NÃO MEDI: o grafo {name} está ilegível em {store.root}", 2)
+            raise Fail(f"NÃO MEDI: o grafo {key} está ilegível em {store.root}", 2)
+
+
+def search(score, need):
+    """[{id, state, title, hits}] dos nós de card cujo título, id ou vizinho casa os termos: a busca de antes de abrir.
+    O YAML só se carrega no grafo cujo texto cru já casa; grafo ilegível é Fail, nunca «zero»."""
+    mod, root, out = kg(), nodes_root(), []
+    store = CardStores(root)
+    for key in store.keys():
+        try:
+            text = store.path(key).read_text(encoding="utf-8")
+            if score(text) < need:
+                continue
+            doc = mod.yaml.load(text, Loader=mod.LOADER)
+            node = next(n for n in doc["nodes"] if "x_card" in n)
+            refs = [n["x_ref"] for n in doc["nodes"] if n.get("x_ref") and not n.get("x_unresolved")]
+            hits = score(" ".join([node["label"], *refs]))
+            if hits >= need:
+                out.append({"id": node["x_card"]["key"], "state": node["status"], "hits": hits,
+                            "title": node["label"][:140] + (f" → {', '.join(refs[:4])}" if refs else "")})
+        except FileNotFoundError:
+            continue
+        except (OSError, UnicodeDecodeError, mod.yaml.YAMLError, StopIteration, TypeError, KeyError) as exc:
+            raise Fail(f"o nó de card {store.path(key)} está ilegível ({type(exc).__name__})")
+    return sorted(out, key=lambda n: -n["hits"])
 
 
 def measure():
@@ -495,7 +597,7 @@ def measure():
     cards = open_cards(provider)
     cited = cited_in_repo(cards)
     root = nodes_root()
-    remote = open_store(root, init=False) if (root / "store").is_dir() else None
+    remote = CardStores(root) if (root / "store").is_dir() else None
     local = local_store(provider) if any(LOCAL_RE.match(k) for k in cards) else None
     own, edged, diverged = set(), set(), []
     for key in cards:
@@ -517,7 +619,7 @@ def measure():
             diverged.append({"card": node["x_card"]["key"], "card_state": "not_open", "node_status": node["status"]})
     without = [k for k in cards if k not in own and k not in cited]
     return {"at": now(), "open": len(cards), "with_node": len(own | cited), "own_node": len(own),
-            "cited_only": len(cited - own), "without_node": len(without), "own_with_outward_edge": len(edged),
+            "cited": len(cited), "without_node": len(without), "own_with_outward_edge": len(edged),
             "diverged": len(diverged), "diverged_cards": diverged, "without_cards": without}
 
 
@@ -534,16 +636,17 @@ def ratchet(m, record):
     if not record:
         return
     open_store(path.parent)
-    cols = ("at", "open", "with_node", "own_node", "cited_only", "without_node", "own_with_outward_edge", "diverged")
+    cols = ("at", "open", "with_node", "own_node", "cited", "without_node", "own_with_outward_edge", "diverged")
     hist = path.with_name("history.tsv")
-    with open(hist, "a", encoding="utf-8") as fh:
-        if fh.tell() == 0:
-            fh.write("\t".join(cols) + "\n")
-        fh.write("\t".join(str(m[c]) for c in cols) + "\n")
-    if floor is None or m["without_node"] < floor:
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"min_without": m["without_node"], "at": m["at"]}), encoding="utf-8")
-        os.replace(tmp, path)
+    with private():
+        with open(hist, "a", encoding="utf-8") as fh:
+            if fh.tell() == 0:
+                fh.write("\t".join(cols) + "\n")
+            fh.write("\t".join(str(m[c]) for c in cols) + "\n")
+        if floor is None or m["without_node"] < floor:
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"min_without": m["without_node"], "at": m["at"]}), encoding="utf-8")
+            os.replace(tmp, path)
 
 
 def v_measure(argv):
@@ -556,8 +659,8 @@ def v_measure(argv):
         return 0
     tail = {"first": "catraca: 1ª medição", "ok": f"catraca ok (piso {m['floor']})",
             "up": f"CATRACA SUBIU: {m['without_node']} sem nó, piso {m['floor']}"}[m["ratchet"]]
-    print(f"cards com nó: {m['with_node']} de {m['open']} abertos ({m['own_node']} próprios, {m['cited_only']} só citados em "
-          f"grafo do repo); {m['without_node']} sem nó; {m['own_with_outward_edge']} dos próprios com aresta para fora; "
+    print(f"{m['open']} cards abertos: {m['own_node']} com nó próprio; {m['cited']} citados em grafo do repo; "
+          f"{m['own_with_outward_edge']} com aresta para fora do card; {m['without_node']} sem nó (nem próprio, nem citado); "
           f"{m['diverged']} com estado divergente; {tail}")
     return 0
 

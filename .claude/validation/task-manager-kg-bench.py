@@ -79,7 +79,7 @@ def reap(p):
 
 def _env(root, hold=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS"))}
-    env.update({"TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
+    env.update({"TM_CARD_NODES_ROOT": os.path.join(SCRATCH, "card-nodes"), "TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
     if root is not None:
         env["KG_TASKS_ROOT"] = root
     if hold is not None:
@@ -89,7 +89,7 @@ def _env(root, hold=None):
 
 def run(tm_dir, root, *args):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS"))}
-    env.update({"TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
+    env.update({"TM_CARD_NODES_ROOT": os.path.join(SCRATCH, "card-nodes"), "TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
     if root is not None:
         env["KG_TASKS_ROOT"] = root
     try:
