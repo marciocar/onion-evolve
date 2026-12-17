@@ -2,20 +2,19 @@
 branch: feat/kg-36-preflight-receipt
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: d457d47dbb33d5098f5193aad010740c7273d5e59a6761cf70a01b4c9fefc95a
-reviewed_code_sha256: e2faf53e8ba39eaa90198130b763058c7215039118794d1af4e75cc71fcae9c6
-reviewed_head: 9b52a92fc923bf5e38781e0e2b5e99da5c496955
-findings_total: 9
-findings_real: 9
-findings_blocking: 2
-tokens: 163881
-duration_min: 9
-findings_fixed: 6
+reviewed_diff_sha256: pendente
+reviewed_head: f49e296b0bd9831e6c9cd4065b894cadd6ba732d
+findings_total: 10
+findings_real: 10
+findings_blocking: 3
+tokens: 169379
+duration_min: 10
+findings_fixed: 7
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: refutador isolado (general-purpose, clone mktemp só leitura, padrão REPROVADO), 1 passada e 2 re-revisões
-nota: "1ª passada sobre 439f794e0 REPROVADO (1 bloqueio); re-revisão sobre 9628d71f6 REPROVADO (1 bloqueio novo da cura); 2ª re-revisão sobre 9b52a92fc APROVADO (0 bloqueio)"
+nota: "1ª passada sobre 439f794e0 REPROVADO (1 bloqueio); re-revisão sobre 9628d71f6 REPROVADO (1 bloqueio novo da cura); 2ª re-revisão sobre 9b52a92fc APROVADO; o CI achou o load_max vazio, curado em f49e296b0, 3ª re-revisão APROVADO (0 achado)"
 ---
 
 # Passada adversarial: `feat/kg-36-preflight-receipt`
@@ -44,13 +43,17 @@ e, com rc 0, grava a linha no `onion-preflight-ok`.
 7. (non-blocking) Datas: limite declarado abaixo.
 8. (non-blocking) Sem referência e sem TSV do CI a perda passa calada (declarado no cabeçalho); limite abaixo.
 9. (non-blocking) Custo da fronteira de ancestrais; limite abaixo.
+10. (blocking, achado pelo CI do #1932, curado em f49e296b0) O caso `(artefatos)` exige `load_max` numérico, e o
+    amostrador de carga em segundo plano só gravava depois da 1ª volta: a bancada rápida do runner terminava antes e o
+    campo saía vazio. Agora há uma amostra síncrona no começo e outra no fim, com escrita atômica; mutante no
+    `_art_load`. A 3ª re-revisão (isolada) aprovou a cura sem achado.
 
 Sem achado: escrita no `onion-preflight-ok` (uma só via `--record-green`, flock e mv atômico; rc 1/2 nunca grava) e
 conta de famílias contra o `--list` do commit (medido com `git archive`: 400 famílias, idênticas).
 
 ## Mutantes
 
-38 mutantes, um por guarda, todos reprovando o caso dela (`preflight-receipt-selftest.sh --mutants`); 44 casos verdes.
+39 mutantes, um por guarda, todos reprovando o caso dela (`preflight-receipt-selftest.sh --mutants`); 44 casos verdes.
 Os 4 mutantes novos desta passada: `referencia-irma`, `referencia-merge`, `lista-prefixo-vazio`, `commit-curto`.
 
 ## Limites declarados
