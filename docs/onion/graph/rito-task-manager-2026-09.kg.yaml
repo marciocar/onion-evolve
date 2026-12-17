@@ -436,17 +436,23 @@ nodes:
     confidence: 0.8
     owner: core
     label: "Teto do provider não para o trabalho (SAC-1294): recusa por COTA grava no kg local pelo quota-fallback.py (rc 0, id KG-n) e o tm.sh sync sobe depois, sem duplicar; outro erro falha como antes."
-    status: open
+    status: done
     plane: DEV
-    verified_at: "2026-12-16"
-    verified_against: "task-manager-quota-fallback-bench.py em 2026-12-16: 21/21 casos, 39/39 mutantes, cópia limpa verde, contra um Linear falso com teto"
+    x_destination: mechanism
+    x_guard: "SAC-1294"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «Registrar as 4»"
     narrative: |-
       Palavra do maestro em 2026-12-15: «ele faz localmente o tm, ou seja, não ter espaço não é desculpa». Quem classifica a cota é o adapter (JSON reason quota), nunca a prosa. Um armazém por repositório, para o sync não subir ao workspace de outro. A idempotência vem do uuid escolhido pelo cliente (IssueCreateInput.id e CommentCreateInput.id no schema público do Linear, lido em 2026-12-16), gravado antes do envio. Lacuna: a recusa do id repetido pelo Linear real e a queda contra a recusa real não foram medidas ao vivo (em 2026-12-16 o Linear aceitou criar SAC-1330 e SAC-1331). Nada agenda o sync. Fecha no merge do PR do SAC-1294.
+
+      verified_against anterior: «task-manager-quota-fallback-bench.py em 2026-12-16: 21/21 casos, 39/39 mutantes, cópia limpa verde, contra um Linear falso com teto»
+      proveniência anterior: source «medição da sessão de execução do SAC-1294» · locator «linear.app/sacola/issue/SAC-1294 · .claude/utils/task-manager/quota-fallback.py» · method «measurement: bancada local contra Linear falso» · locality «repo»
+      Selado por /meta:decide em 2026-12-17: escolhida «Registrar as 4»; descartadas: «Uma por uma» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
     provenance:
-      source: "medição da sessão de execução do SAC-1294"
-      locator: "linear.app/sacola/issue/SAC-1294 · .claude/utils/task-manager/quota-fallback.py"
-      method: "measurement: bancada local contra Linear falso"
-      locality: "repo"
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Registrar como decididas as quatro decisões já entregues na main?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: C_CARD_NODE_CRITERION_V1
     node_type: claim
     layer: audit
@@ -492,18 +498,24 @@ nodes:
     impact: 4
     confidence: 0.7
     owner: core
-    status: open
-    plane: DEV
-    verified_at: "2026-12-16"
-    verified_against: "task-manager-card-node-bench.py em 2026-12-17: 21/21 casos, 35/35 mutantes, cópia limpa verde, com provider falso"
     label: "Todo card tem nó (SAC-1244): o tm.sh cria, junto com o card, um grafo por card FORA do repo, e o --node liga esse nó ao nó do repo que o gerou; medidor e catraca no pulso, sem bloquear."
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "SAC-1244"
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «Registrar as 4»"
     narrative: |-
       Palavra do maestro em 2026-12-14: «temos que rumar para isso, todo card tem que ter grafo». Fora do repo porque ele é público e título de card pode trazer nome de cliente (REGRA 36, Superfície VENDORIZADA sem nome comercial de cliente), e porque um arquivo por criação sujaria a árvore e daria conflito entre sessões. Descartada: um grafo de cards no repo com rótulo neutro, que não serve à busca e conflita do mesmo jeito. O card local KG-n já é um grafo e só recebe as arestas. Perde-se: os nós ficam numa máquina só, sem backup, fora do kg-corpus-grep. Falha antes de criar sai rc 1; depois de criado sai rc 0 com aviso, porque repetir duplicaria o card. Instalação sem a kg-ssot cria o card com a lacuna declarada. Mercado (pesquisa ticket-to-graph-linkage-2026-12 da curadoria): ninguém gera nó a partir do card nem mede card órfão; o vínculo por convenção de id se transfere. Aberto: os 210 sem nó (medição de 2026-12-17), pelo import-triage --apply depois da amostra do maestro. Fecha no merge do PR do SAC-1244.
+
+      verified_against anterior: «task-manager-card-node-bench.py em 2026-12-17: 21/21 casos, 35/35 mutantes, cópia limpa verde, com provider falso»
+      proveniência anterior: source «sessão de execução do SAC-1244» · locator «linear.app/sacola/issue/SAC-1244 · .claude/utils/task-manager/card-node.py» · method «measurement: bancada local com provider falso e medição real só de leitura» · locality «repo»
+      Selado por /meta:decide em 2026-12-17: escolhida «Registrar as 4»; descartadas: «Uma por uma» · «Depois». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
     provenance:
-      source: "sessão de execução do SAC-1244"
-      locator: "linear.app/sacola/issue/SAC-1244 · .claude/utils/task-manager/card-node.py"
-      method: "measurement: bancada local com provider falso e medição real só de leitura"
-      locality: "repo"
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Registrar como decididas as quatro decisões já entregues na main?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: E_CARD_NODE_REMEASURED_1217
     node_type: evidence
     layer: audit

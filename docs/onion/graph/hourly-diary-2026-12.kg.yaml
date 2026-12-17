@@ -6,18 +6,25 @@ nodes:
   - id: Q_HOURLY_DIARY_1214
     node_type: question
     layer: audit
-    plane: DEV
-    status: open
     owner: core
     impact: 4
     confidence: 0.6
     label: A batida da batuta consegue manter um diário de hora em hora, medido e sem vazamento, que sirva de material de treino depois?
-    narrative: 'Pedido do maestro em 2026-12-14 (SAC-1261): «quero manter um diario atualizado de hora em hora para usar de treinamento depois». A fatia 1 é só a gravação; o export de treino é a fatia 2, projeção por adapter, depois da rodada dirigida da curadoria.'
+    status: done
+    plane: DEV
+    x_destination: design
+    verified_at: "2026-12-17"
+    verified_against: "decisão do maestro em 2026-12-17, por pergunta com opções (/meta:decide): escolhida «Sim, fecha e abre card para a parte 2»"
+    narrative: |-
+      Pedido do maestro em 2026-12-14 (SAC-1261): «quero manter um diario atualizado de hora em hora para usar de treinamento depois». A fatia 1 é só a gravação; o export de treino é a fatia 2, projeção por adapter, depois da rodada dirigida da curadoria.
+
+      proveniência anterior: source «card SAC-1261 no Linear» · locator «linear.app/sacola/issue/SAC-1261» · method «testimony: pedido do maestro registrado no card» · locality «web»
+      Selado por /meta:decide em 2026-12-17: escolhida «Sim, fecha e abre card para a parte 2»; descartadas: «Mantém aberta» · «Parar o diário». Destino: desenho (fica como texto, sem guarda a cobrar).
     provenance:
-      source: card SAC-1261 no Linear
-      locator: linear.app/sacola/issue/SAC-1261
-      method: 'testimony: pedido do maestro registrado no card'
-      locality: web
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-17: «Diário horário: a parte 1 responde a pergunta e a parte 2 vira card?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
+      locality: "pessoa"
   - id: E_DIARY_BASELINE_1214
     node_type: evidence
     layer: audit
