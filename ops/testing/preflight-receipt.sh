@@ -24,8 +24,8 @@
 #   pulado fora de preflight-receipt-skips.tsv; recibo com mais de 24 h ou do futuro; sem quem pediu e quem leu.
 #   NÃO MEDIU (rc 2): não tenho o commit; o --list falhou; a lista de pulados tem prefixo vazio; família que o diff não
 #   tocou perdeu casos contra a referência.
-#   Referência = o recibo aceito do ANCESTRAL mais próximo do commit (irmã não vale: o mapa mede o diff desde o ponto de
-#   fork e não veria o que mudou do lado dela); na falta, o TSV do CI que o chamador der; sem nenhum,
+#   Referência = os recibos aceitos da fronteira de ANCESTRAIS do commit (irmã não vale: o mapa mede o diff desde o ponto
+#   de fork e não veria o que mudou do lado dela; os dois pais de um merge valem os dois); na falta, o TSV do CI que o chamador der; sem nenhum,
 #   diz «sem referência» e segue. Família TOCADA que perde casos sai como aviso: cortar caso pode ser o próprio diff.
 #   Versão de ferramenta diferente da daqui é aviso.
 #   rc 0: acrescenta a linha ao onion-preflight-ok e guarda o recibo, modo 600, fora do repo.
@@ -215,13 +215,16 @@ def store_dir():
 
 
 def previous(commit):
-    """O recibo aceito do ancestral mais próximo do commit (KG-36, achado 1 da passada isolada): com qualquer commit, a
-    régua mudava com a ordem de import, e uma irmã mais nova escondia a queda que o ancestral mostrava."""
-    best = None
+    """Os recibos aceitos da FRONTEIRA de ancestrais do commit: os ancestrais guardados que não são ancestrais de outro
+    guardado (KG-36, passada isolada). Irmã não entra (achado 1: uma irmã mais nova escondia a queda do ancestral), e
+    entre ancestrais paralelos, como os dois pais de um merge, nenhum desempate por data (re-revisão: o pai mais novo
+    escondia a queda que a resolução do merge fez no lado do outro): todos valem, e a queda contra qualquer um conta.
+    Do mesmo commit guardado duas vezes, vale o recibo que terminou por último."""
+    by = {}
     try:
         names = sorted(os.listdir(store_dir()))
     except FileNotFoundError:
-        return None
+        return []
     for n in names:
         if not n.endswith(".json"):
             continue
@@ -234,10 +237,10 @@ def previous(commit):
             continue
         if key[1] == commit or git("merge-base", "--is-ancestor", key[1], commit).returncode != 0:
             continue
-        if best is None or (best[1] != key[1] and git("merge-base", "--is-ancestor", best[1], key[1]).returncode == 0) \
-                or (git("merge-base", "--is-ancestor", key[1], best[1]).returncode != 0 and key[0] > best[0]):
-            best = key
-    return best and ("recibo aceito", best[1], best[2])
+        if key[1] not in by or key[0] > by[key[1]][0]:
+            by[key[1]] = key
+    front = [k for c, k in by.items() if not any(o != c and git("merge-base", "--is-ancestor", c, o).returncode == 0 for o in by)]
+    return [("recibo aceito", k[1], k[2]) for k in sorted(front, key=lambda k: k[1])]
 
 
 def touched(old, new, fams):
@@ -305,20 +308,22 @@ def imports(a):
     if extra:
         raise Refused(f"pulado fora da lista aceita: {'; '.join(extra)[:300]}")
     # referência
-    ref = previous(rec["commit"])
-    if ref is None and a.reference_tsv:
+    refs = previous(rec["commit"])
+    if not refs and a.reference_tsv:
         if not a.reference_commit or not HEX40.fullmatch(a.reference_commit):
             raise Unmeasured("--reference-tsv pede --reference-commit com o sha inteiro")
         tree_of(a.reference_commit)
-        ref = ("CI da main", a.reference_commit, parse_report(read(a.reference_tsv))[0])
+        refs = [("CI da main", a.reference_commit, parse_report(read(a.reference_tsv))[0])]
     warn, label = [], "sem referência: nenhum recibo aceito antes, e nenhum TSV do CI dado"
-    if ref:
-        label = f"{ref[0]} {ref[1][:12]}"
+    if refs:
+        label = " + ".join(f"{r[0]} {r[1][:12]}" for r in refs)
+    for ref in refs:
+        one = f"{ref[0]} {ref[1][:12]}"
         drops = {f: (sum(v), sum(fams[f])) for f, v in ref[2].items() if f in fams and sum(fams[f]) < sum(v)}
         hit = touched(ref[1], rec["commit"], drops) if drops else set()
         cold = [f"{f} {o}→{n}" for f, (o, n) in sorted(drops.items()) if f not in hit]
         if cold:
-            raise Unmeasured(f"família perdeu casos, e o mapa não diz que o diff desde {label} a toca: {', '.join(cold[:6])}")
+            raise Unmeasured(f"família perdeu casos, e o mapa não diz que o diff desde {one} a toca: {', '.join(cold[:6])}")
         warn += [f"família tocada pelo diff perdeu casos: {f} {drops[f][0]}→{drops[f][1]}" for f in sorted(hit)]
     here = {"python": ("python3", "-V"), "pyyaml": ("python3", "-I", "-c", "import yaml; print(yaml.__version__)"), "node": ("node", "--version"), "git": ("git", "--version")}
     for k, cmd in here.items():
