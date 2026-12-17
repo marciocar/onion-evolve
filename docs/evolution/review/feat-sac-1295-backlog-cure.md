@@ -2,7 +2,8 @@
 branch: feat/sac-1295-backlog-cure
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 515a7db78bb37741185f27d2ee4194dd0b27dc8f8bf36c0ba3b9614f86aeb3df
+reviewed_code_sha256: fab06457ae630f91303c78adbb991d42fee0a7c9a7069b22552c2a79138a3de4
 reviewed_head: ebb2f94ad55104ccb4a43b72efd4d499549de610
 findings_total: 11
 findings_real: 11
