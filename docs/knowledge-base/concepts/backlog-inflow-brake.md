@@ -17,7 +17,7 @@
 | **Origem** | Pedido do maestro em 2026-12-17 (SAC-1295), citado abaixo |
 | **Grafo** | `docs/onion/graph/rito-task-manager-2026-09.kg.yaml` (decisão `D_BACKLOG_INFLOW_BRAKE_1217`) |
 | **Mecanismo** | `.claude/utils/task-manager/backlog-balance.py` (o saldo) · `create-search-gate.py` (origem e freio) · `adapters/linear.py` (guarda do arquivamento) · `baton-pulse.sh` (a linha no pulso) |
-| **Triagem** | `ops/backlog-triage.py` (core-only) · relatório `docs/analysis/backlog-triage-2026-12-17.md` |
+| **Triagem** | o script de triagem da fonte (só no repo do core) · relatório `docs/analysis/backlog-triage-2026-12-17.md` |
 
 ---
 
@@ -62,7 +62,7 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
    (ausente, 0, 3, 4) é recusado, salvo `--replaces <id>` (o card que este fecha ou junta, gravado no corpo) ou
    prioridade 1/2. Pedido do maestro e subtarefa nunca são freados.
 5. **Não esconder aberto** — `tm.sh item.archive` recusa card aberto salvo `--allow-open "<motivo>"`.
-6. **Triar com leitura** — `ops/backlog-triage.py` propõe candidatos; a classe final é de quem leu o card inteiro, e
+6. **Triar com leitura** — um classificador determinístico (na fonte do Onion) propõe candidatos; a classe final é de quem leu o card inteiro, e
    um refutador separado confere uma amostra. Fechar é selo do maestro.
 
 ## Critério e re-medição

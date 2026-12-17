@@ -910,6 +910,7 @@ docs/analysis/backlog-real-2026-09-01-r1.md	E_CENSUS_RODADA1	docs/evolution/rese
 docs/analysis/backlog-real-2026-09-01-r2.md	E_CENSUS_RODADA2	docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
 docs/analysis/backlog-real-2026-09.md	E_REVISAO_TOTAL_BACKLOG_0901	docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
 docs/analysis/backlog-real-2026-09.md	W8_REAIS_EXECUTAVEIS	docs/onion/graph/fios-abertos.kg.yaml
+docs/analysis/backlog-triage-2026-12-17.md	E_BACKLOG_BASELINE_1217	docs/onion/graph/rito-task-manager-2026-09.kg.yaml
 docs/analysis/bancada-faixas-e-mapa-2026-09.md	D_BANCADA_FAIXAS_E_MAPA	docs/onion/graph/fios-abertos.kg.yaml
 docs/analysis/bancada-faixas-e-mapa-2026-09.md	E_BANCADA_FAIXAS_MEDIDA	docs/onion/graph/fios-abertos.kg.yaml
 docs/analysis/bridge-posicionamento-2026-08.md	D_G1_POSICAO_E_CORTE_SELADOS	docs/evolution/research/bridge-produto-2026-08/bridge-produto-2026-08.kg.yaml

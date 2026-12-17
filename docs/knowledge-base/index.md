@@ -8,8 +8,8 @@
 
 ## 📊 Estatísticas
 
-- **125 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
-- **68** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
+- **126 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
+- **69** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ```
 docs/knowledge-base/
-├── concepts/            # 68 — Conceitos fundamentais
+├── concepts/            # 69 — Conceitos fundamentais
 ├── frameworks/          # 9  — Frameworks e metodologias
 ├── tools/               # 7  — Ferramentas e recursos
 ├── platforms/           # 5  — Plataformas e tecnologias
@@ -34,13 +34,14 @@ docs/knowledge-base/
 
 ---
 
-## 🧠 Conceitos Fundamentais (68)
+## 🧠 Conceitos Fundamentais (69)
 
 - [Abstraction Patterns Catalog](concepts/abstraction-patterns-catalog.md) — catálogo de padrões de abstração
 - [Onboarding do adotante](concepts/adopter-onboarding.md) — a fonte canônica da orientação de adoção (vendorizada); guias por adotante apontam para cá, não duplicam
 - [Agent Orchestration](concepts/agent-orchestration.md) — orquestração de subagentes: 6 padrões canônicos sobre as primitivas nativas (Workflow/Agent)
 - [AI Agent Design Patterns](concepts/ai-agent-design-patterns.md) — padrões de design para agentes IA
 - [Camadas de Liberação (intake × execução)](concepts/authorization-layers-intake-vs-execution.md) — a linha entre intake (autônomo) e execução (gated); consolida a2a-verify/I3 — pai de onion-guardrails
+- [Freio de entrada do backlog](concepts/backlog-inflow-brake.md) — saldo semanal medido, abertos reais (com os arquivados), origem obrigatória e freio do card de baixa prioridade com saldo positivo (lei de Little, WIP)
 - [Behavior Sensor — Three Gates](concepts/behavior-sensor-three-gates.md) — **CANDIDATO** — os três gates de um sensor de comportamento: mapear consentido × vigiar (determinístico + gated + estrutural)
 - [Branding e Posicionamento](concepts/branding-posicionamento-marca.md) — estratégias de marca
 - [Configuration Management](concepts/configuration-management.md) — gestão de configurações e secrets
