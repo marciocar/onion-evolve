@@ -76306,6 +76306,35 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; rm -f "${sb}/tg/docs/evolution/cycle/SAC-9.json"
     [ "${rc}" = 0 ] && grep -q 'antes do push em staging' <<< "${o}" && ! grep -q 'pr-finalize\|REGRA 125' <<< "${o}"; }
   _eccase "a mensagem do carimbo no push não fala de pr-finalize nem da REGRA 125 (A3)" "    if rel and push(st):" "    if False:" _ec_a3
+  # ── KG-72: begin --worktree num ciclo aberto troca a worktree antes do pre-pr, recusa depois e recusa DIR inválido ──
+  local rti; rti="$(realpath "${sb}/ti")"
+  _ec_k1() { local o rc; _ec_state full "${sb}/td" collect,refine
+    o="$(_ec "$1" begin SAC-9 --worktree "${sb}/ti" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o} | $(cat "${sb}/st/SAC-9.json")"
+    [ "${rc}" = 0 ] && grep -qF "worktree trocada: ${sb}/td → ${rti}" <<< "${o}" && grep -qF "\"worktree\": \"${rti}\"" "${sb}/st/SAC-9.json" \
+      && grep -q '^comment.add SAC-9 -- .*worktree trocada' "${sb}/log" && grep -q '"refine"' "${sb}/st/SAC-9.json"; }
+  _eccase "begin --worktree troca a worktree antes do pre-pr (KG-72)" \
+    "        if st and '--worktree' in opts: rebind_worktree(st, opts['--worktree'])" "        pass" _ec_k1
+  _ec_k2() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check,pre-pr "${tdh}"
+    o="$(_ec "$1" begin SAC-9 --worktree "${sb}/ti" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'rewind SAC-9 pre-pr' <<< "${o}" && grep -qF "\"worktree\": \"${sb}/td\"" "${sb}/st/SAC-9.json" \
+      && ! grep -q 'worktree trocada' "${sb}/log"; }
+  _eccase "begin --worktree recusa depois do pre-pr com a cura rewind (KG-72)" "    if 'pre-pr' in st['stages']:
+        raise Refuse(f'{card} já passou do pre-pr, que mediu" "    if False:
+        raise Refuse(f'{card} já passou do pre-pr, que mediu" _ec_k2
+  _ec_k3() { local d o rc all=""; for d in "${sb}/nao-existe" "${sb}/td/docs" "${sb}/o"; do
+      _ec_state full "${sb}/td" collect,refine
+      o="$(_ec "$1" begin SAC-9 --worktree "${d}" 2>&1)"; rc=$?; all="${all} [${d}] rc=${rc} ${o}"
+      [ "${rc}" = 1 ] && grep -qF "\"worktree\": \"${sb}/td\"" "${sb}/st/SAC-9.json" && ! grep -q 'worktree trocada' "${sb}/log" \
+        || { EC_WHY="${all}"; return 1; }
+    done; EC_WHY="${all}"; return 0; }
+  _eccase "begin --worktree recusa DIR inexistente, fora da raiz ou de outro repo (KG-72)" "    if common_dir(new) != ref:" "    if False:" _ec_k3
+  _eccase "begin --worktree recusa DIR que não é a raiz da worktree (KG-72)" \
+    "    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != new:" "    if top.returncode != 0:" _ec_k3
+  _ec_k4() { local o rc; _ec_state full "${sb}/td" collect,refine
+    o="$(TMFAILC=1 _ec "$1" begin SAC-9 --worktree "${sb}/ti" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -qF "\"worktree\": \"${sb}/td\"" "${sb}/st/SAC-9.json"; }
+  _eccase "begin --worktree com o comentário falhando não troca nada (KG-72)" \
+    "    if r.returncode != 0: raise Refuse(f'o comentário da troca de worktree falhou" "    if False: raise Refuse(f'o comentário da troca de worktree falhou" _ec_k4
   # (i) --status lista o card e a etapa devida
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }

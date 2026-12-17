@@ -56,7 +56,8 @@
 # Uso:
 #   engineer-cycle.sh begin   <CARD> [--trivial "<motivo>" | --full] [--worktree DIR] [--delivery pr|push --target <branch>]
 #                    --delivery push (SAC-774): entrega por push direto em fast-forward na branch de destino, sem PR; o
-#                    begin num ciclo que ainda não passou do pre-pr troca a entrega dele
+#                    begin num ciclo que ainda não passou do pre-pr troca a entrega dele, e com --worktree DIR (worktree
+#                    do mesmo repo) troca a worktree gravada; depois do pre-pr recusa as duas trocas (rewind antes) (KG-72)
 #   engineer-cycle.sh next    <CARD>                 → a etapa devida e o comando dela
 #   engineer-cycle.sh check   <CARD> [<etapa>]       → mede sem gravar (padrão: a etapa devida)
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
@@ -263,6 +264,38 @@ def ts(s):
 def required(st): return st.get('receipt_policy') == 'required'
 
 def push(st): return (st or {}).get('delivery') == 'push'
+
+def common_dir(d):
+    """O git-common-dir absoluto de `d` (o repo por trás da worktree), ou None se `d` não é git."""
+    r = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], d)
+    return os.path.realpath(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+
+def rebind_worktree(st, raw):
+    """`begin <CARD> --worktree DIR` num ciclo aberto (KG-72): antes do pre-pr regrava a worktree, como a entrega; depois
+    dele recusa, porque o HEAD que o pre-pr mediu é da worktree gravada. DIR tem de existir, ser a raiz de uma worktree
+    git e do MESMO repo (git-common-dir igual ao da gravada; sumida ela, ao do cwd). Comenta no card ANTES de gravar:
+    falhou o tm.sh, nada muda. Devolve True se trocou."""
+    card, old = st['card'], st.get('worktree') or ''
+    new = os.path.realpath(raw)
+    if old and new == os.path.realpath(old): return False
+    if 'pre-pr' in st['stages']:
+        raise Refuse(f'{card} já passou do pre-pr, que mediu o HEAD de {old}: a worktree não muda depois dele '
+                     f'(«engineer-cycle.sh rewind {card} pre-pr» e então «engineer-cycle.sh begin {card} --worktree {raw}»)')
+    if not os.path.isdir(new): raise Refuse(f'--worktree {raw}: o diretório não existe (worktree mantida: {old})')
+    top = git(['rev-parse', '--show-toplevel'], new)
+    if top.returncode != 0 or os.path.realpath(top.stdout.strip()) != new:
+        raise Refuse(f'--worktree {raw}: não é a raiz de uma worktree git (worktree mantida: {old})')
+    ref = common_dir(old) if old and os.path.isdir(old) else None
+    ref = ref or common_dir(os.getcwd())
+    if ref is None: raise Refuse(f'--worktree {raw}: sem a worktree gravada nem um repo no cwd, não medi se é o mesmo repo')
+    if common_dir(new) != ref:
+        raise Refuse(f'--worktree {raw}: é de outro repositório ({common_dir(new)}, não {ref}); worktree mantida: {old}')
+    r = tm(['comment.add', card, '--', f'🔀 **Ciclo /engineer:cycle — worktree trocada**: {old} → {new}. As etapas aceitas '
+            f'ficam; as seguintes medem a worktree nova. ({now()})'], new)
+    if r.returncode != 0: raise Refuse(f'o comentário da troca de worktree falhou: {r.stderr.strip()[:200]} (nada trocado)')
+    st['worktree'] = new; save(st)
+    print(f'{card}: worktree trocada: {old} → {new}')
+    return True
 
 def base_ref(st=None):
     """A base do pre-pr (SAC-774), nesta ordem: CYCLE_BASE (override explícito) → origin/<target> da entrega por push →
@@ -1201,6 +1234,8 @@ def main(argv):
                                 or git(['check-ref-format', '--branch', tgt], os.getcwd()).returncode != 0):
             raise Unmeasured(f'--target {tgt!r} não é nome de branch')
         st = load(card)
+        # a worktree segue a regra da entrega: troca antes do pre-pr, recusa depois (KG-72)
+        if st and '--worktree' in opts: rebind_worktree(st, opts['--worktree'])
         # a retomada com a mesma entrega não re-julga o destino: depois do push ele já contém o HEAD (revisor do pre-pr, 3)
         if tgt is not None and not (st and (st.get('delivery'), st.get('target')) == (dlv, tgt)):
             check_target((st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
