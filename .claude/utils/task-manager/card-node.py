@@ -7,7 +7,7 @@ Por que existe: palavra do maestro em 2026-12-14, «temos que rumar para isso, t
 Onde mora o nó (D_CARD_NODE_LIVES_OUTSIDE_REPO_1216): FORA do repo, porque o repo é público e título de card pode trazer
 nome de cliente, e porque um arquivo por criação sujaria a árvore e daria conflito entre sessões.
   ${XDG_STATE_HOME:-~/.local/state}/onion/card-nodes/<repo>-<hash do git common dir>/   (0700; TM_CARD_NODES_ROOT troca)
-    store/cards/sac-<n>.kg.yaml  um grafo por card, no kg_store da kg-ssot (contrato v4, histórico, trava)
+    store/<card>/card.kg.yaml    um armazém do kg_store por card (contrato v4, histórico, trava): custo plano por card
     ratchet.json · history.tsv   o menor número de abertos sem nó já medido, e cada medição gravada
 O card local KG-<n> já É um grafo: as arestas entram nele, sem segundo nó. O `tm.sh sync` as leva ao nó do id remoto.
 

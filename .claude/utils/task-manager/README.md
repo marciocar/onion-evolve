@@ -217,7 +217,9 @@ cria o nó junto com o card, sem passo a mais.
 - **Onde:** `~/.local/state/onion/card-nodes/<repo>-<hash>/store/<card>/card.kg.yaml` (pasta 0700, arquivo 0600), um
   armazém por card: num armazém só, cada gravação conferia todos os outros grafos e o custo crescia com o acervo (+0,43 s
   com ~280 nós); hoje fica entre 30 e 60 ms com 1 ou 560 nós (medido em 2026-12-17). Fica fora do repo porque ele é
-  público e o título de um card pode trazer nome de cliente. `TM_CARD_NODES_ROOT` troca o caminho.
+  público e o título de um card pode trazer nome de cliente. `TM_CARD_NODES_ROOT` troca o caminho. Ressalva: onde a
+  pasta de estado tem ACL padrão, ela vence o umask e `store/` nasce 0755; a barreira é a raiz `<repo>-<hash>/`, que o
+  código força a 0700.
 - **Medir:** `python3 -I -B .claude/utils/task-manager/card-node.py measure [--json]`. O pulso da batuta mostra a mesma linha, uma vez por hora. «Aberto» é
   o card do provider em `triage`, `backlog`, `unstarted` ou `started`, mais o card local à espera do sync. «Com nó» soma
   o nó próprio (o card local já é um grafo) e o id citado em `.kg.yaml` rastreado do repo, fora de fixture, vendor da
