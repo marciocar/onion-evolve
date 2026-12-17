@@ -2,7 +2,8 @@
 branch: feat/kg-36-preflight-receipt
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d457d47dbb33d5098f5193aad010740c7273d5e59a6761cf70a01b4c9fefc95a
+reviewed_code_sha256: e2faf53e8ba39eaa90198130b763058c7215039118794d1af4e75cc71fcae9c6
 reviewed_head: 9b52a92fc923bf5e38781e0e2b5e99da5c496955
 findings_total: 9
 findings_real: 9
