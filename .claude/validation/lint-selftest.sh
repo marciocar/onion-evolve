@@ -73757,16 +73757,41 @@ BP_DR
     for x in ${h}; do IFS=: read -r d l t s <<< "${x}"; printf '%s\t%s\t%s\t%s\n' "$(( NOW + d ))" "${l}" "${t:--}" "${s:--}" >> "${st}/load-history.tsv"; done
     [ -z "${BP_ROUTE:-}" ] || printf '# rótulo\tendereço\n%s\n' "${BP_ROUTE}" > "${st}/offload-routes.tsv"
     BP_STATE="${st}" BP_TM="${bl}/tm.sh" BP_ISSUES="${BP_DRISS:-${dr}/issues-core.json}" BP_DC="${BP_DC-${dr}/dc-calm}" _bpr "${w}" "$@"; }
-  # (dh1) o histórico nasce 0600, guarda as últimas 200 batidas, e a linha torta vira UMA lacuna com o pulso rc 0
+  # (dh1) o histórico nasce 0600, guarda 14 dias (SAC-1344; antes, as últimas 200 batidas), a linha antiga de 4 colunas
+  #       segue legível, a batida nova sai com as 6 colunas do pulso, e a linha torta vira UMA lacuna com o pulso rc 0
   _bp_dh1() { local st="${sb}/st-dh1-$(date +%N)" a rc n; mkdir -p "${st}"
-    seq 250 | awk -v n="${NOW}" '{ printf "%d\t1\t-\t-\n", n - (251 - $1) * 600 }' > "${st}/load-history.tsv"; printf 'lixo torto\n' >> "${st}/load-history.tsv"
+    printf '%s\t1\t-\t-\n' "$(( NOW - 15 * 86400 ))" > "${st}/load-history.tsv"
+    seq 250 | awk -v n="${NOW}" '{ printf "%d\t1\t-\t-\n", n - (251 - $1) * 600 }' >> "${st}/load-history.tsv"; printf 'lixo torto\n' >> "${st}/load-history.tsv"
     a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" _bpdr "$1" "" --tsv --self sid-beta)"; rc=$?; n="$(wc -l < "${st}/load-history.tsv")"
-    BP_WHY="rc=${rc} · modo $(stat -c %a "${st}/load-history.tsv") · ${n} linha(s) · última: $(tail -1 "${st}/load-history.tsv" | tr '\t' ' ') · $(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
-    [ "${rc}" = 0 ] && [ "$(stat -c %a "${st}/load-history.tsv")" = 600 ] && [ "${n}" = 200 ] && [ "$(tail -1 "${st}/load-history.tsv")" = "${NOW}${T}20${T}-${T}-" ] \
+    BP_WHY="rc=${rc} · modo $(stat -c %a "${st}/load-history.tsv") · ${n} linha(s) · 1ª: $(head -1 "${st}/load-history.tsv" | tr '\t' ' ') · última: $(tail -1 "${st}/load-history.tsv" | tr '\t' ' ') · $(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
+    [ "${rc}" = 0 ] && [ "$(stat -c %a "${st}/load-history.tsv")" = 600 ] && [ "${n}" = 251 ] \
+      && [ "$(head -1 "${st}/load-history.tsv")" = "$(( NOW - 250 * 600 ))${T}1${T}-${T}-" ] \
+      && tail -1 "${st}/load-history.tsv" | awk -F'\t' -v n="${NOW}" 'NF == 10 && $1 == n && $2 == 20 && $5 == "sid-beta" { ok = 1 } END { exit !ok }' \
       && grep -q "^gap${T}.*histórico de carga: 1 linha(s) ilegível(is)" <<< "${a}"; }
   _bpcase "(dh1) histórico de carga em 0600" "_HIST_MODE = 0o600" "_HIST_MODE = 0o644" _bp_dh1
-  _bpcase "(dh1b) histórico guarda só as últimas 200 batidas" "    HIST = HIST[-200:]" "    HIST = HIST[-300:]" _bp_dh1
+  _bpcase "(dh1b) histórico guarda 14 dias, nem mais (a batida de 15 dias sai)" \
+    "    HIST = [h for h in HIST if h[0] >= now - _hist_days * 86400][-50000:]" "    HIST = HIST[-50000:]" _bp_dh1
   _bpcase "(dh1c) linha torta do histórico vira lacuna dita" "if hist_bad: gaps.append(" "if False: gaps.append(" _bp_dh1
+  _bpcase "(dh1d) a linha antiga de 4 colunas segue legível" "        if len(_f) not in (4, 10) or" "        if len(_f) != 10 or" _bp_dh1
+  _bpcase "(dh1e) a batida nova leva as 6 colunas do pulso (sessão, vagas, teto, cards, agentes, colegas)" \
+    "                              + ('' if _x is _HIST_EXTRA_NONE else '\\t' + '\\t'.join(_x)) + '\\n')" "                              + '\\n')" _bp_dh1
+  # (dh3) o carimbo do pulso leva a linha `measure` (5 campos, número ou «-»), que o hook de fim de turno lê (SAC-1344)
+  _bp_dh3() { local st="${sb}/st-dh3-$(date +%N)" a rc; mkdir -p "${st}"
+    a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" _bpdr "$1" "" --tsv --self sid-beta)"; rc=$?
+    BP_WHY="rc=${rc} · carimbo: $(tr '\t\n' ' |' < "${st}/last-pulse-sid-beta.tsv" 2>&1)"
+    [ "${rc}" = 0 ] && grep -qE "^measure(${T}([0-9]+|-)){5}\$" "${st}/last-pulse-sid-beta.tsv"; }
+  _bpcase "(dh3) carimbo do pulso traz a linha measure" "            fh.write('measure\\t' + '\\t'.join(_pulse_measure()) + '\\n')" "            pass" _bp_dh3
+  # (dh4) a batida poda turn-lines.tsv para 14 dias, no lugar (o modo fica), e não apaga a linha que não entende
+  _bp_dh4() { local st="${sb}/st-dh4-$(date +%N)" a rc; mkdir -p "${st}"
+    { printf 'v1\t%s\t%s\tS1\t1\t-\t-\t-\t-\t-\t-\t0\t-\n' "$(( NOW - 15 * 86400 ))" "$(( NOW - 15 * 86400 + 60 ))"
+      printf 'v1\t%s\t%s\tS1\t1\t-\t-\t-\t-\t-\t-\t0\t-\n' "$(( NOW - 86400 ))" "$(( NOW - 86400 + 60 ))"; printf 'torta\n'; } > "${st}/turn-lines.tsv"
+    chmod 600 "${st}/turn-lines.tsv"
+    a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" _bpdr "$1" "" --tsv)"; rc=$?
+    BP_WHY="rc=${rc} · modo $(stat -c %a "${st}/turn-lines.tsv") · $(tr '\t\n' ' |' < "${st}/turn-lines.tsv")"
+    [ "${rc}" = 0 ] && [ "$(wc -l < "${st}/turn-lines.tsv")" = 2 ] && [ "$(stat -c %a "${st}/turn-lines.tsv")" = 600 ] \
+      && grep -q "^v1${T}$(( NOW - 86400 ))${T}" "${st}/turn-lines.tsv" && grep -qx 'torta' "${st}/turn-lines.tsv"; }
+  _bpcase "(dh4) a batida poda as linhas de fim de turno para 14 dias" \
+    "            if len(f) > 2 and f[2].isdigit() and int(f[2]) < cut: dropped += 1" "            if False: dropped += 1" _bp_dh4
   # (dt1) o limiar: 15 dispara (duas batidas), 14.9 não
   _bp_dt1() { local a b; a="$(BP_LOAD="${dr}/load-15" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:15" --tsv)"; b="$(BP_LOAD="${dr}/load-14.9" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:14.9" --tsv)"
     BP_WHY="15: $(grep '^drain' <<< "${a}" | tr '\t' ' ') · 14.9: $(grep '^drain' <<< "${b}" | tr '\t' ' ')"
@@ -73796,7 +73821,8 @@ BP_DR
     printf '%s\t1\t-\t-\n%s\xff\t1\t-\t-\n%s\tinf\t-\t-\n' "$((NOW - 1200))" "$((NOW - 900))" "$((NOW - 600))" > "${st}/load-history.tsv"
     a="$(BP_DRST="${st}" BP_LOAD="${dr}/load-20" _bpdr "$1" "" --tsv)"; rc=$?
     BP_WHY="rc=${rc} · $(tr '\t\n' ' |' 2>/dev/null < "${st}/load-history.tsv") · $(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
-    [ "${rc}" = 0 ] && [ "$(wc -l < "${st}/load-history.tsv")" = 2 ] && [ "$(tail -1 "${st}/load-history.tsv")" = "${NOW}${T}20${T}-${T}-" ] \
+    [ "${rc}" = 0 ] && [ "$(wc -l < "${st}/load-history.tsv")" = 2 ] \
+      && tail -1 "${st}/load-history.tsv" | awk -F'\t' -v n="${NOW}" 'NF == 10 && $1 == n && $2 == 20 { ok = 1 } END { exit !ok }' \
       && grep -q "^gap${T}.*histórico de carga: 2 linha(s) ilegível(is)" <<< "${a}"; }
   _bpcase "(dh2) byte inválido no histórico não desliga a regravação" "open(hist_p, encoding='utf-8', errors='replace')" "open(hist_p, encoding='utf-8')" _bp_dh2
   _bpcase "(dh2b) load não finito (inf) no histórico é linha ilegível" "        if not math.isfinite(float(_f[1])): raise ValueError" "        pass" _bp_dh2
@@ -74087,7 +74113,7 @@ run_baton_stop_guard_selftests() {
   local idsrc="${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py"; cp "${idsrc}" "${d}/utils/task-manager/"
   # _sgtx <nome> <prompt> <ferramentas JSON> [feedback] → transcript com um turno antigo e o turno de agora (60 s atrás)
   _sgtx() { python3 - "${d}/$1.jsonl" "$2" "$3" "${4:-}" <<'SG_PY'
-import json, sys, datetime
+import json, os, sys, datetime
 p, prompt, tools, fb = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4]
 ts = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
 with open(p, 'w', encoding='utf-8') as f:
@@ -74104,7 +74130,7 @@ with open(p, 'w', encoding='utf-8') as f:
         fail = n in ('BashFail', 'SendMessageFail'); n = n[:-4] if fail else n   # <nome>Fail = a ferramenta cujo resultado veio com is_error
         w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': f't{i}', 'name': n, 'input': ({'to': c} if n == 'SendMessage' else {'command': c})}]}})
         w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': f't{i}', 'content': 'Exit code 2' if fail else 'ok', 'is_error': fail}]}})
-    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim do turno'}]}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': os.environ.get('SG_LAST') or 'fim do turno'}]}})
 SG_PY
   }
   _sgstamp() { if [ "$1" = none ]; then rm -f "${d}/st/last-pulse-S1.tsv"; else printf 'pulse\t%s\tabc\ndispatch\tSAC-901\t[beta] pronto\n' "$1" > "${d}/st/last-pulse-S1.tsv"; fi; }
@@ -74284,10 +74310,120 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ "${ri}" = 0 ]; then record_pass "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json"
   else record_fail "baton-stop-guard: (s9) registrado em hooks.Stop do settings.json" "o hook não está em hooks.Stop"; fi
   _prove_mutation "baton-stop-guard: (s9) registro (MUT: nome trocado)" "${d}/s.json" "${d}/sm.json" "${ri}" "${rm_}"
+  # (t1)-(t6) a LINHA DE FIM DE TURNO (SAC-1344, 17/12): em 16/12, 23 vazios (16,7 h) ficaram sem prova porque nada gravava
+  #     o estado no fim do turno. O hook grava, antes de julgar, uma linha só de medidas em <estado>/turn-lines.tsv (0600);
+  #     falha ao gravar diz a lacuna e não muda o rc.
+  SG_LAST=$'pronto por agora.\n⏸ espera: maestro' _sgtx tl_maestro "segue o trabalho" '[["Bash","ls"]]'
+  SG_LAST=$'pronto.\n⏸ espera: almoço' _sgtx tl_other "segue o trabalho" '[["Bash","ls"]]'
+  _sgmeas() { printf 'pulse\t%s\tabc\nmeasure\t3\t5\t180\t1\t2\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; }
+  _sgtl() { tail -1 "${d}/st/turn-lines.tsv" 2>/dev/null; }
+  # (t1) uma linha por fim de turno: 13 colunas, 0600, a sessão, as medidas do carimbo e o motivo declarado
+  _sgt1() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local rc l; rc="$(_sgrun "$1" tl_maestro)"; l="$(_sgtl)"
+    SG_WHY="rc=${rc} · modo $(stat -c %a "${d}/st/turn-lines.tsv" 2>&1) · linha: $(tr '\t' ' ' <<< "${l}")"
+    [ "${rc}" = 0 ] && [ "$(stat -c %a "${d}/st/turn-lines.tsv")" = 600 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 1 ] \
+      && awk -F'\t' -v n="${NOW}" 'NF == 13 && $1 == "v1" && $2 ~ /^[0-9]+$/ && $3 >= $2 && $4 == "S1" && $6 == n && $7 == 3 && $8 == 5 && $9 == 180 && $10 == 1 && $11 == 2 && $13 == "maestro" { ok = 1 } END { exit !ok }' <<< "${l}"; }
+  _sgcase "(t1) fim de turno grava uma linha só de medidas" "write_turn_line(t0, rows)
+" "pass
+" _sgt1
+  _sgcase "(t1b) a linha nasce 0600 (a ACL do diretório não vence)" "os.fchmod(fd, 0o600)   # a ACL" "os.fchmod(fd, 0o644)   # a ACL" _sgt1
+  _sgcase "(t1c) as medidas vêm do carimbo «measure» do pulso" "elif f[0] == 'measure' and len(f) == 6" "elif f[0] == 'medida' and len(f) == 6" _sgt1
+  # (t2) motivo fora da lista vira «?», nunca o texto (só medidas na linha); sem marcador, «-»
+  _sgt2() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local a b c; a="$(_sgrun "$1" tl_other)"; b="$(_sgtl | cut -f13)"; c="$(_sgrun "$1" plain; _sgtl | cut -f13)"
+    SG_WHY="fora da lista: ${b} · sem marcador: $(tail -1 <<< "${c}")"; [ "${b}" = '?' ] && [ "$(tail -1 <<< "${c}")" = '-' ]; }
+  _sgcase "(t2) motivo fora da lista vira «?»" "return c if c in REASONS else '?'" "return c" _sgt2
+  # (t3) falha ao gravar (estado só leitura) não barra o turno: rc 0 e a lacuna dita
+  _sgt3() { mkdir -p "${d}/ro3"; chmod 500 "${d}/ro3"; local rc=0
+    printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":false}' "${d}/plain.jsonl" | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/ro3/x" bash "$1" >"${d}/out" 2>&1 || rc=$?
+    chmod 700 "${d}/ro3"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ] && grep -q 'linha de fim de turno NÃO gravada' "${d}/out"; }
+  _sgcase "(t3) estado só leitura: rc 0 e lacuna dita" "    except Exception as e:   # NUNCA barra o turno" "    except ZeroDivisionError as e:   # NUNCA barra o turno" _sgt3
+  # (t4) falha ao gravar não CALA o julgamento: com turn-lines.tsv impossível (um diretório) e DESPACHAR no carimbo, barra
+  _sgt4() { _sgstamp "${NOW}"; rm -f "${d}/st/turn-lines.tsv"; mkdir -p "${d}/st/turn-lines.tsv"; local rc; rc="$(_sgrun "$1" plain)"; rmdir "${d}/st/turn-lines.tsv"
+    SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DESPACHAR (SAC-901)' "${d}/out" && grep -q 'linha de fim de turno NÃO gravada' "${d}/out"; }
+  _sgcase "(t4) a falha da linha não muda o julgamento" "        print(f'🥁 stop-baton-dispatch-guard: linha de fim de turno NÃO gravada" "        sys.exit(0); print(f'🥁 stop-baton-dispatch-guard: linha de fim de turno NÃO gravada" _sgt4
+  # (t5) tarefas de fundo: filhos do processo do Claude Code com o shell-snapshot do Bash (outro filho, como o MCP, não conta)
+  local fp="${d}/proc"; mkdir -p "${fp}/4242/task/4242" "${fp}/100" "${fp}/101" "${fp}/102"; printf '100 101 102' > "${fp}/4242/task/4242/children"
+  printf '/bin/bash\0-c\0source /home/u/.claude/shell-snapshots/snapshot-bash-1.sh && sleep 99\0' > "${fp}/100/cmdline"; cp "${fp}/100/cmdline" "${fp}/101/cmdline"
+  printf 'bun\0server.ts\0' > "${fp}/102/cmdline"
+  _sgt5() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local rc; rc="$(BATON_PROC="${fp}" ONION_TURN_LINE_CLAUDE_PID=4242 _sgrun "$1" plain)"
+    SG_WHY="rc=${rc} · fundo: $(_sgtl | cut -f12)"; [ "${rc}" = 0 ] && [ "$(_sgtl | cut -f12)" = 2 ]; }
+  _sgcase "(t5) só o shell-snapshot do Bash conta como tarefa de fundo" "        if b'/shell-snapshots/snapshot-' in cl: n += 1" "        n += 1" _sgt5
+  # (t6) trava ocupada (a batida podando): a linha NÃO entra no arquivo de outro escritor, e a lacuna é dita
+  _sgt6() { _sgmeas; : > "${d}/st/turn-lines.tsv"; local rc hp
+    python3 -c 'import fcntl, os, sys, time; fd = os.open(sys.argv[1], os.O_RDWR); fcntl.flock(fd, fcntl.LOCK_EX); open(sys.argv[2], "w").close(); time.sleep(3)' "${d}/st/turn-lines.tsv" "${d}/locked" & hp=$!
+    for _ in 1 2 3 4 5 6 7 8 9 10; do [ -f "${d}/locked" ] && break; sleep 0.1; done
+    rc="$(_sgrun "$1" plain)"; kill "${hp}" 2>&1; wait "${hp}" 2>/dev/null; rm -f "${d}/locked"
+    SG_WHY="rc=${rc} · linhas $(wc -l < "${d}/st/turn-lines.tsv")"; [ "${rc}" = 0 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 0 ] && grep -q 'trava ocupada' "${d}/out"; }
+  _sgcase "(t6) trava ocupada ⇒ sem linha e lacuna dita" "                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "                try: break" _sgt6
+  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt3 _sgt4 _sgt5 _sgt6
   unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests
+
+run_idle_meter_selftests() {
+  echo ""
+  echo "▸ idle-meter — paradas por dia a partir das linhas de fim de turno e do histórico da batida (SAC-1344)"
+  local sut="${REPO_ROOT}/.claude/validation/idle-meter.sh"
+  [ -f "${sut}" ] || { record_fail "idle-meter: SUT ausente" "${sut}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "idle-meter: python3 ausente (SUT não exercido)"; return; }
+  local d N=1797500000; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/st"
+  # um dia de uma sessão: cada par de linhas (fim de um turno → início do próximo) é um vazio com UMA classe esperada
+  { printf 'v1\t%s\t%s\ts1\t3\t%s\t2\t5\t100\t0\t0\t0\tmaestro\n' $((N-20000)) $((N-19000)) $((N-19500))   # → PARADA_INDEVIDA 17 min
+    printf 'v1\t%s\t%s\ts1\t3\t-\t-\t-\t-\t-\t-\t0\t-\n' $((N-18000)) $((N-17000))                        # → SEM_PROVA (sem carimbo)
+    printf 'v1\t%s\t%s\ts1\t3\t%s\t2\t5\t100\t0\t0\t1\t-\n' $((N-16000)) $((N-15000)) $((N-15500))         # → OCUPADO (fundo 1)
+    printf 'v1\t%s\t%s\ts1\t3\t%s\t0\t5\t100\t0\t0\t0\t-\n' $((N-14000)) $((N-13000)) $((N-13500))         # → SEM_TRABALHO (0 vagas)
+    printf 'v1\t%s\t%s\ts1\t3\t%s\t2\t5\t100\t0\t0\t0\t-\n' $((N-12000)) $((N-11000)) $((N-11500))         # → LACUNA (próximo sem início)
+    printf 'v1\t-\t%s\ts1\t3\t-\t-\t-\t-\t-\t-\t-\t-\n' $((N-9000))                                       # → SEM_PROVA
+    printf 'v1\t%s\t%s\ts1\t3\t%s\t2\t5\t100\t0\t0\t0\t-\n' $((N-8000)) $((N-7000)) $((N-7500))            # → CARGA_ALTA (batida de 20)
+    printf 'v1\t%s\t%s\ts1\t3\t-\t-\t-\t-\t-\t-\t0\tci\n' $((N-6000)) $((N-5000))                         # → PARADA_INDEVIDA pelo histórico
+    printf 'v1\t%s\t%s\ts1\t3\t%s\t2\t5\t100\t0\t0\t0\t-\n' $((N-3000)) $((N-2900)) $((N-2950))            # → vazio de 100 s: fora
+    printf 'v1\t%s\t%s\ts1\t3\t-\t-\t-\t-\t-\t-\t0\t-\n' $((N-2800)) $((N-2000))                         # → aberto
+    printf 'torta\n'; } > "${d}/st/turn-lines.tsv"
+  printf '%s\t20\t-\t-\n%s\t2\t-\t-\ts1\t3\t5\t50\t0\t0\n' $((N-6500)) $((N-5500)) > "${d}/st/load-history.tsv"
+  local want='2026-12-17	PARADA_INDEVIDA	2	50
+2026-12-17	SEM_PROVA	2	33
+2026-12-17	LACUNA	1	33
+2026-12-17	CARGA_ALTA	1	17
+2026-12-17	OCUPADO	1	17
+2026-12-17	SEM_TRABALHO	1	17
+reason	2026-12-17	ci	1	33
+reason	2026-12-17	maestro	1	17
+gaps	torta	1'
+  _imcase() {  # <nome> <OLD> <NEW>: o caso é a saída --tsv inteira; o mutante tem de mudá-la
+    local name="$1" ri=1 rm_=1 out
+    cp "${sut}" "${d}/c.sh"; cp "${sut}" "${d}/m.sh"
+    OLD="$2" NEW="$3" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${d}/m.sh"
+    out="$(bash "${d}/c.sh" --state "${d}/st" --now "${N}" --tsv 2>&1)" && [ "${out}" = "${want}" ] && ri=0
+    [ "$(bash "${d}/m.sh" --state "${d}/st" --now "${N}" --tsv 2>&1)" = "${want}" ] && rm_=0
+    if [ "${ri}" = 0 ]; then record_pass "idle-meter: ${name}"; else record_fail "idle-meter: ${name}" "$(tr '\t\n' ' |' <<< "${out}")"; fi
+    _prove_mutation "idle-meter: ${name} (MUT)" "${d}/c.sh" "${d}/m.sh" "${ri}" "${rm_}"
+  }
+  _imcase "(i1) parada indevida = vaga, card pronto, carga baixa e nada rodando" "    if slots == 0 or backlog == 0: return 'SEM_TRABALHO'" "    pass"
+  _imcase "(i2) carga ≥ 12 numa batida dentro do vazio tira o vazio da parada" "    if any(l >= load_max for l in loads): return 'CARGA_ALTA'" "    pass"
+  _imcase "(i3) sem carimbo, a batida da sessão nas 2 h antes do vazio dá a prova" "        if prev: slots, backlog = prev[-1][1], prev[-1][2]" "        pass"
+  _imcase "(i4) tarefa de fundo viva no fim do turno = OCUPADO" "    if any((x or 0) > 0 for x in (cur[5], cur[6], cur[7])): return 'OCUPADO'" "    pass"
+  _imcase "(i5) próximo turno sem início = LACUNA, nunca parada" "    if t1 is None: return 'LACUNA'" "    if t1 is None: t1 = nxt[1]"
+  _imcase "(i6) vazio abaixo de 5 min não conta" "        if dur < gap_min * 60 or" "        if dur < 0 or"
+  _imcase "(i7) o motivo declarado sai como quebra das paradas" "        if cls == 'PARADA_INDEVIDA': R[(day, cur[8])][0] += 1" "        if False: R[(day, cur[8])][0] += 1"
+  _imcase "(i8) linha torta é contada, não engolida" "    except ValueError:
+        bad += 1
+
+HL" "    except ValueError:
+        pass
+
+HL"
+  # (i9) sem linhas de fim de turno o medidor NÃO mede (rc 2), nunca «zero paradas»
+  local rc=0; bash "${sut}" --state "${d}/vazio" --now "${N}" >"${d}/out" 2>&1 || rc=$?
+  if [ "${rc}" = 2 ] && grep -q 'NÃO medi' "${d}/out"; then record_pass "idle-meter: (i9) sem fonte ⇒ rc 2"; else record_fail "idle-meter: (i9) sem fonte ⇒ rc 2" "rc=${rc} · $(head -c 200 "${d}/out")"; fi
+  unset -f _imcase
+  rm -rf "${d}"
+}
+_family run_idle_meter_selftests
+
 
 # ── HOOK DE FIM DE TURNO DA SUPERAÇÃO (.claude/hooks/stop-superacao-guard.sh, SAC-760, 2026-12-03) ─────────────────
 # POR QUE EXISTE: em 03/12 a sessão do core disse ao maestro «O ponto fraco é o que acabei de gerar: cada nó tem só o
