@@ -3,17 +3,17 @@ branch: fix/kg-57-backup-hup-race
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: 0
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "passada isolada PENDENTE: tokens 0 = não medido; os demais campos do revisor ficam PREENCHA até ela rodar sobre o head com pré-voo verde"
+reviewed_head: e4f6d3d9784671978147fc9468596c2f222228ed
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 95583
+duration_min: 2
+findings_fixed: 0
+verdict: APPROVED
+elenxo: true
+reviewer: refutador isolado (general-purpose, cópia mktemp só leitura, padrão REPROVADO)
+nota: "passada isolada sobre e4f6d3d97 (pré-voo verde na mesma árvore): 0 bloqueios, 4 limites declarados"
 ---
 
 # Passada adversarial: `fix/kg-57-backup-hup-race`
@@ -31,9 +31,17 @@ entrou no meio e também toca o lint-selftest; rebase sem conflito, diff idênti
 
 ## Achados
 
-Pendente: a passada isolada ainda não rodou.
+Passada isolada em 17/12 sobre e4f6d3d97, cópia mktemp só leitura, veredito padrão REPROVADO: **APROVADO**,
+blocking=0 non_blocking=4. O refutador rodou a família num diretório próprio: com a cura, 21 OK em primeiro plano e
+21 OK sob nohup; com o mutante sem `--default-signal=HUP`, o v2 reprova em primeiro plano (`rc=0 sobrou-no-destino`) e
+v e v2 reprovam sob nohup. Conferiu também: rc.v2 ausente reprova (`[ "" -eq 129 ]` vira `why`), a ordem das flags do
+`env` não muda o efeito, a lista `cases` tem 21 nomes e os mutantes (m) seguem com caso que os mata.
+Os 4 achados reais são LIMITE e estão abaixo.
 
 ## Mutantes
+
+- Re-medido na passada isolada (VPS, 17/12): o mutante sem `--default-signal=HUP` reprova o v2 em primeiro plano e v e v2
+  sob nohup.
 
 - Medido no notebook (fonte: brief do core, não re-medido na VPS): o mutante sem `--default-signal=HUP` morre nos dois
   modos, 11 ✗ em primeiro plano (pelo v2) e 12 ✗ sob nohup.
@@ -46,3 +54,8 @@ Pendente: a passada isolada ainda não rodou.
   (rc ≠ 0 em todos os casos), não passar calado.
 - O v2 cobre o HUP ignorado; INT ignorado não é exercido nesta família (a varredura do notebook nas outras 5 famílias que
   mandam sinal sob `trap "" HUP INT` não achou a mesma dependência).
+- (non-blocking) o cabeçalho da família ainda não cita o caso (v2), hup-herdado-ignorado-ainda-sai-129.
+- (non-blocking) o (v2) confere rc 129, destino vazio e temporário vazio; a trituração do claro fica provada só pelo (v).
+- (non-blocking) o rc 129 sai tanto do trap de HUP quanto da morte por sinal; nenhum caso distingue os dois (mutante
+  equivalente sem o `trap 'exit 129' HUP`, anterior a esta mudança).
+- (non-blocking) HUP bloqueado na máscara (em vez de ignorado) não é tratado pelo `--default-signal`.
