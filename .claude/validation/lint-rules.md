@@ -244,5 +244,5 @@ legítima de objeto não é aviso. Toda lista contém `source`, então no core t
 | 119 | O diff não acrescenta nome de repo ou de clone de adotante não federado | source |
 | 121 | Grafo novo ou tocado não cita repositório não conferível por terceiro | source |
 | 124 | Projeção gerada não viaja no PR quando o escritor pós-merge está ligado | source |
-| 125 | PR de maquinaria traz o carimbo do ciclo com recibos | source |
+| 125 | PR de maquinaria traz o carimbo do ciclo com recibos | source, adopted, hub, standalone |
 | 126 | Mapa vivo do ciclo em sincronia com as fontes da máquina | source |
