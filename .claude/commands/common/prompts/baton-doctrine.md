@@ -156,6 +156,16 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
     espera declarada. Enquanto houver sessão ociosa com item adiantável, a batida não cala. A forma da data continua a
     da [doutrina da data no compromisso](commitment-date-doctrine.md).
 
+12. **A parada se mede, não se estima (SAC-1344, 2026-12-17).** Em 16/12 a medição achou 12 paradas indevidas do core
+    em 7 dias (5,0 h) e outros 23 vazios (16,7 h) sem prova, porque nada gravava o estado no fim do turno. Agora o hook
+    Stop da batuta (`stop-baton-dispatch-guard.sh`) grava, antes de julgar, uma linha só de medidas em
+    `<estado>/turn-lines.tsv` (hora, carga, as vagas e os cards prontos do último pulso, agentes, colegas e tarefas de
+    fundo vivos, motivo), e a batida guarda as medidas dela no `load-history.tsv` por 14 dias. O leitor é o
+    `idle-meter.sh`, que diz por dia as paradas indevidas e os vazios sem prova. **Quem para declara o motivo**: a
+    última linha da resposta traz `⏸ espera: <classe>` (maestro, ci, carga, agente, tarefa, revisao, cota, fim, nada), e
+    só a classe vai à linha. Esperar o maestro ou o CI com vaga e card pronto segue contando como parada; o motivo diz
+    qual. O alvo está pré-registrado em `D_UNDUE_IDLE_TARGET_1217` (`docs/onion/graph/memory-mechanisms-2026-11.kg.yaml`).
+
 ## O que ela NÃO promete (fronteira declarada)
 
 - **O pulso não vê o que o harness e o git não veem.** Sem a lista de peers, a classe sai só pela idade do farol, e uma

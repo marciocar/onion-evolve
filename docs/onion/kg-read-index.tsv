@@ -599,6 +599,7 @@
 .claude/validation/harness-inventory.sh	E_A_GUARDA_GRITAVA_CINCO_VEZES_E_NAO_PARAVA	docs/onion/graph/testes-evidencia-2026-09.kg.yaml
 .claude/validation/harness-inventory.sh	E_SSOT_DO_HARNESS_COM_CATRACA	docs/onion/graph/testes-evidencia-2026-09.kg.yaml
 .claude/validation/house-codes.tsv	C_TETO_O_GLOSSARIO_E_A_LISTA	docs/evolution/research/guard-house-code-gloss-2026-10/house-code-gloss-2026-10.kg.yaml
+.claude/validation/idle-meter.sh	M_UNDUE_IDLE_HOURS	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
 .claude/validation/injected-cut-check.sh	C_DOCUMENTACAO_INDISTINGUIVEL_DE_INVOCACAO_VIVA	docs/evolution/research/forge-evolve-2026-10/forge-evolve-2026-10.kg.yaml
 .claude/validation/injected-cut-check.sh	E_DEFEITO_DATADO_TRES_SITIOS	docs/evolution/research/guard-injected-cut-2026-10/injected-cut-2026-10.kg.yaml
 .claude/validation/injected-cut-check.sh	E_O_DOGFOOD_ACHOU_TRES_DEFEITOS_QUE_LEITURA_NAO_ACHA	docs/evolution/research/guard-injected-cut-2026-10/injected-cut-2026-10.kg.yaml

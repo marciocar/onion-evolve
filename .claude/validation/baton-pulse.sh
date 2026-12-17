@@ -1735,11 +1735,13 @@ for s in sess_sorted:
             if nid in offered_cards: continue
             offered_cards.add(nid); OFFERS.append((stag(s), '/'.join(s['labels']), nid, NODE_LABEL.get(nid, ''), 'IDLE_WITH_QUEUE', s['sid'], ADV[nid]))
 slots, slots_note = None, ''
+_pulse_busy_ag, _pulse_mates = None, None   # SAC-1344: as medidas vão ao histórico e ao carimbo («-» = não medido)
 self_s = S.get(self_sid) if self_sid else None
 if not self_sid: slots_note = 'vagas de agente NÃO MEDIDAS: sem --self (nem CLAUDE_CODE_SESSION_ID), não sei de que sessão contar'
 elif not agents_measured: slots_note = 'vagas de agente NÃO MEDIDAS: transcripts de subagente ilegíveis'
 else:
     busy_ag = sum(1 for a in AG if a['sid'] == self_sid and a['cls'] in ('AGENT_RUNNING',))
+    _pulse_busy_ag = busy_ag
     # COLEGAS DE TIME (SAC-584, medido em 29/11): o Agent com nome roda como PROCESSO próprio, num painel, e não deixa
     # transcript em subagents/. O pulso dizia «5 de 5 livres» com 3 colegas rodando, e o DESPACHAR mandaria abrir acima
     # do teto. Conta cada processo vivo com `--agent-id <nome>@session-<prefixo do sid>` em <proc> (BATON_PROC), por nome
@@ -1756,7 +1758,7 @@ else:
     if not mates_ok:
         slots_note = f'vagas de agente NÃO MEDIDAS: colegas de time não lidos ({proc_root} ilegível)'
     else:
-        slots = max(0, int(agent_cap) - busy_ag - len(mates))
+        slots = max(0, int(agent_cap) - busy_ag - len(mates)); _pulse_mates = len(mates)
         slots_note = (f'vagas de agente desta sessão: {slots} de {agent_cap} ({busy_ag} ocupada(s) por AGENT_RUNNING, {len(mates)} por colega(s) de time vivo(s)'
                       + (f': {", ".join(sorted(mates))}' if mates else '') + '; teto AGENT_CAP_DEFAULT)')
     if slots is not None and slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
@@ -1866,8 +1868,12 @@ def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {
 # ── DRENAR e OFFLOAD (SAC-1293, 2026-12-15) ───────────────────────────────────────────────────────────────
 # Medido em 15/12: das ~11Z às ~14:20Z a carga ficou entre 20 e 31, a fila de PRs do core parou (a cabeça ficou horas com
 # «FALTA carga») e o /loop rodou o pulso sem sair linha de ação. Molde: o DESPACHAR. Três medidas, todas daqui:
-#   HISTÓRICO  <estado>/load-history.tsv, uma linha por batida (epoch, load1, cpu_total, cpu_steal), as últimas 200, escrita
-#              atômica em 0600. Linha torta é ignorada e vira UMA lacuna; arquivo ilegível vira lacuna e não é regravado.
+#   HISTÓRICO  <estado>/load-history.tsv, uma linha por batida (epoch, load1, cpu_total, cpu_steal), escrita atômica em 0600.
+#              Linha torta é ignorada e vira UMA lacuna; arquivo ilegível vira lacuna e não é regravado.
+#              O PULSO INTEIRO (SAC-1344, 17/12): a linha ganha seis colunas, as medidas da batida (sessão, vagas livres, teto,
+#              cards prontos, agentes rodando, colegas vivos; «-» = não medido), e a retenção passa de 200 linhas a 14 dias
+#              (BATON_HISTORY_DAYS). Medido em 16/12: só 11 de 41 batidas deixaram a linha de vagas no transcrito, e o medidor
+#              de paradas (idle-meter.sh) não tinha de onde ler. A linha antiga, de 4 colunas, segue legível.
 #   CARGA ALTA a sequência contínua ≥ BATON_DRAIN_LOAD (15) terminando na atual (buraco ≤ BATON_DRAIN_GAP_S) cobre
 #              ≥ BATON_DRAIN_MIN_S (300 s). A duração da sequência é o «há M min» da linha.
 #   FILA PARADA (a) PR aberto do censo com CI verde parado há ≥ 20 min; (b) a cabeça da fila de merge com pr-ready rc 1 e
@@ -1887,8 +1893,14 @@ except ValueError: drain_gap = 1200
 try: drain_min_s = max(0, int(os.environ.get('BATON_DRAIN_MIN_S') or 300))
 except ValueError: drain_min_s = 300
 _HIST_MODE = 0o600
+def _pulse_measure():
+    """SAC-1344: (vagas livres, teto, cards prontos, agentes rodando, colegas vivos) desta batida, «-» = não medido."""
+    def _m(v): return '-' if v is None else str(int(v))
+    return (_m(slots), _m(agent_cap) if slots is not None else '-',
+            _m(sum(len(v) for v in BACKLOG.values()) if backlog_ok else None), _m(_pulse_busy_ag), _m(_pulse_mates))
 hist_p = os.path.join(state_dir, 'load-history.tsv')
-HIST, hist_bad, hist_ok = [], 0, True   # (epoch, load1, cpu_total|None, cpu_steal|None)
+HIST, hist_bad, hist_ok = [], 0, True   # (epoch, load1, cpu_total|None, cpu_steal|None, extra) · extra = as 6 colunas do pulso
+_HIST_EXTRA_NONE = ('-',) * 6
 try:
     # errors='replace': um byte torto vira linha ilegível (lacuna), nunca o arquivo inteiro (que não seria regravado)
     with open(hist_p, encoding='utf-8', errors='replace') as _fh: _hl = _fh.read().splitlines()
@@ -1899,27 +1911,65 @@ for _ln in _hl:
     if not _ln.strip(): continue
     _f = _ln.split('\t')
     try:
-        if len(_f) != 4 or not _f[0].isdigit() or not all(x == '-' or x.isdigit() for x in _f[2:]): raise ValueError
+        if len(_f) not in (4, 10) or not _f[0].isdigit() or not all(x == '-' or x.isdigit() for x in _f[2:4]): raise ValueError
+        if len(_f) == 10 and (not re.fullmatch(r'[A-Za-z0-9_-]{1,128}|-', _f[4]) or not all(x == '-' or x.isdigit() for x in _f[5:])): raise ValueError
         if not math.isfinite(float(_f[1])): raise ValueError   # inf/nan não é carga medida
-        HIST.append((int(_f[0]), float(_f[1]), None if _f[2] == '-' else int(_f[2]), None if _f[3] == '-' else int(_f[3])))
+        HIST.append((int(_f[0]), float(_f[1]), None if _f[2] == '-' else int(_f[2]), None if _f[3] == '-' else int(_f[3]),
+                     tuple(_f[4:]) if len(_f) == 10 else _HIST_EXTRA_NONE))
     except ValueError:
         hist_bad += 1
 if hist_bad: gaps.append(f'histórico de carga: {hist_bad} linha(s) ilegível(is) em {tilde(hist_p)} (ignoradas; a regravação as tira)')
 if _l1 is not None:   # load não medido: nenhuma linha nova
-    HIST.append((now, _l1, int(cpu_total) if cpu_total else None, int(cpu_steal) if cpu_steal else None))
-    HIST = HIST[-200:]
+    _extra = (self_sid if self_sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid) else '-',) + _pulse_measure()
+    HIST.append((now, _l1, int(cpu_total) if cpu_total else None, int(cpu_steal) if cpu_steal else None, _extra))
+    # retenção por TEMPO (SAC-1344): 14 dias; o teto de linhas só protege de um relógio torto ou de um laço
+    try: _hist_days = max(1, int(os.environ.get('BATON_HISTORY_DAYS') or 14))
+    except ValueError: _hist_days = 14
+    HIST = [h for h in HIST if h[0] >= now - _hist_days * 86400][-50000:]
     if hist_ok:
         _tmp = f'{hist_p}.tmp.{os.getpid()}'
         try:
             os.makedirs(state_dir, exist_ok=True)
             _fd = os.open(_tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, _HIST_MODE); os.fchmod(_fd, _HIST_MODE)
             with os.fdopen(_fd, 'w', encoding='utf-8') as _fh:
-                for _e, _l, _t, _s in HIST: _fh.write(f'{_e}\t{_l:g}\t{"-" if _t is None else _t}\t{"-" if _s is None else _s}\n')
+                for _e, _l, _t, _s, _x in HIST:
+                    _fh.write(f'{_e}\t{_l:g}\t{"-" if _t is None else _t}\t{"-" if _s is None else _s}'
+                              + ('' if _x is _HIST_EXTRA_NONE else '\t' + '\t'.join(_x)) + '\n')
             os.replace(_tmp, hist_p)
         except OSError as e:
             gaps.append(f'histórico de carga NÃO gravado ({tilde(hist_p)}): {e}')
             try: os.unlink(_tmp)
             except OSError: pass
+# PODA DAS LINHAS DE FIM DE TURNO (SAC-1344): o hook Stop da batuta só acrescenta (append sob flock) em
+# <estado>/turn-lines.tsv; quem poda para 14 dias é a batida, para o hook seguir O(1). Poda NO LUGAR (truncate sob o mesmo
+# flock), nunca por rename: um hook que esperava a trava escreveria no arquivo velho, já desligado, e a linha sumiria.
+# Linha cuja 3ª coluna (fim do turno) não é número fica (a poda não apaga o que não entende); falha vira lacuna dita.
+def _prune_turn_lines():
+    import fcntl
+    tl_p = os.path.join(state_dir, 'turn-lines.tsv')
+    try: days = max(1, int(os.environ.get('BATON_HISTORY_DAYS') or 14))
+    except ValueError: days = 14
+    cut = now - days * 86400
+    try: fd = os.open(tl_p, os.O_RDWR)
+    except FileNotFoundError: return
+    except OSError as e: gaps.append(f'linhas de fim de turno NÃO podadas ({tilde(tl_p)}): {e}'); return
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with os.fdopen(os.dup(fd), 'rb') as fh: raw = fh.read()
+        keep, dropped = [], 0
+        for ln in raw.splitlines(keepends=True):
+            f = ln.split(b'\t')
+            if len(f) > 2 and f[2].isdigit() and int(f[2]) < cut: dropped += 1
+            else: keep.append(ln)
+        if dropped:
+            os.lseek(fd, 0, os.SEEK_SET); data = b''.join(keep)
+            while data: data = data[os.write(fd, data):]
+            os.ftruncate(fd, os.lseek(fd, 0, os.SEEK_CUR))
+    except OSError as e:
+        gaps.append(f'linhas de fim de turno NÃO podadas ({tilde(tl_p)}): {e}')
+    finally:
+        os.close(fd)
+_prune_turn_lines()
 drain_high, drain_min = False, 0
 if _l1 is not None and _l1 >= drain_thr:
     def _near(j): return HIST[j][0] - HIST[j - 1][0] <= drain_gap   # a batida j-1 é recente o bastante para j
@@ -2035,6 +2085,8 @@ def stamp_pulse(sha_v):
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(fd, 0o600)
         with os.fdopen(fd, 'w', encoding='utf-8') as fh:
             fh.write(f'pulse\t{int(time.time())}\t{sha_v}\n')
+            # SAC-1344: as medidas da batida, para a linha de fim de turno do hook (vagas, teto, cards prontos, agentes, colegas)
+            fh.write('measure\t' + '\t'.join(_pulse_measure()) + '\n')
             for o in DISPATCH: fh.write(f'dispatch\t{o[2]}\t{str(o[3]).replace(chr(9), " ").replace(chr(10), " ")}\n')
             for x in LADDER_ACT: fh.write(f'escalate\t{x[0]}\t{x[1]}\t{x[4]}\n')
             if DRAIN: fh.write(f'drain\t{DRAIN[0]}\t{DRAIN[1]}\n')   # SAC-1293: o hook cobra o DRENAR e o OFFLOAD

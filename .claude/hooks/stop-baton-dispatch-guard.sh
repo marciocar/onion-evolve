@@ -34,6 +34,18 @@
 #           FALHA ABERTA e dita: sem python3, transcript ilegível ou entrada torta, sai 0 (um Stop que falha
 #           fechado prende a sessão). ONION_BATON_STOP_GUARD=off desliga (escape declarado).
 #
+# LINHA DE FIM DE TURNO (SAC-1344, 17/12): antes de julgar, e fora do julgamento, o hook acrescenta UMA linha TSV em
+#           <estado>/turn-lines.tsv (0600, append sob flock; a poda de 14 dias é da batida, no baton-pulse.sh). Medido em
+#           16/12: 12 paradas indevidas do core em 7 dias (5,0 h) e outros 23 vazios (16,7 h) sem prova, porque nada gravava
+#           o estado no fim do turno. Só medidas, nunca texto de mensagem. Colunas:
+#             v1 · início do turno · fim do turno · sessão · load1 · hora do último pulso da sessão · vagas livres · teto ·
+#             cards prontos · agentes rodando · colegas vivos (estes cinco do carimbo `measure` do pulso) · tarefas de fundo
+#             vivas (filhos do processo do Claude Code cujo cmdline é o shell-snapshot do Bash, medidos agora) · motivo
+#           «-» = não medido. O MOTIVO é a classe do marcador `⏸ espera: <classe>` na última resposta (maestro, ci, carga,
+#           agente, tarefa, revisao, cota, fim, nada); classe fora da lista vira «?», sem marcador vira «-». Falha ao gravar
+#           (permissão, disco cheio, trava ocupada) NÃO muda o rc: diz a lacuna no stderr, e o medidor (idle-meter.sh) conta
+#           o buraco como lacuna, não como parada. Leitor: .claude/validation/idle-meter.sh.
+#
 # USO     : registrado em .claude/settings.json → hooks.Stop. Bancada: lint-selftest.sh
 #           (run_baton_stop_guard_selftests), com caso e mutante para cada barra.
 # =============================================================================
@@ -55,8 +67,6 @@ except Exception:
 tp = d.get('transcript_path') or ''
 sid = str(d.get('session_id') or '')
 active = bool(d.get('stop_hook_active'))
-if not tp or not os.path.isfile(tp):
-    sys.exit(0)
 
 def text_of(r):
     c = (r.get('message') or {}).get('content')
@@ -71,6 +81,101 @@ def is_prompt(r):
     if isinstance(c, list) and any(isinstance(x, dict) and x.get('type') == 'tool_result' for x in c): return False
     return not text_of(r).lstrip().startswith('Stop hook feedback')
 
+def ts_epoch(r):
+    t = r.get('timestamp')
+    if not t: return None
+    try: return datetime.datetime.fromisoformat(str(t).replace('Z', '+00:00')).timestamp()
+    except ValueError: return None
+
+state = os.environ.get('BATON_STATE_DIR') or os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'onion/baton')
+SID_OK = bool(sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid))
+REASONS = ('maestro', 'ci', 'carga', 'agente', 'tarefa', 'revisao', 'cota', 'fim', 'nada')
+
+def _bg_tasks():
+    """Tarefas de fundo vivas: filhos do processo do Claude Code cujo cmdline é o shell-snapshot do Bash. None = não medi."""
+    proc = os.environ.get('BATON_PROC') or '/proc'
+    pid = os.environ.get('ONION_TURN_LINE_CLAUDE_PID') or ''
+    mine = set()
+    if not pid:   # sobe a árvore a partir do hook até o binário do Claude Code (no máximo 8 níveis)
+        cur = os.getppid()
+        for _ in range(8):
+            mine.add(str(cur))
+            try: argv0 = open(f'{proc}/{cur}/cmdline', 'rb').read().split(b'\0')[0]
+            except OSError: return None
+            if os.path.basename(argv0) == b'claude' or b'/claude/versions/' in argv0: pid = str(cur); break
+            try: cur = int(open(f'{proc}/{cur}/stat', 'rb').read().rsplit(b')', 1)[1].split()[1])
+            except (OSError, IndexError, ValueError): return None
+            if cur <= 1: return None
+        else:
+            return None
+    kids = []
+    try:
+        for t in os.listdir(f'{proc}/{pid}/task'):
+            try: kids += open(f'{proc}/{pid}/task/{t}/children', 'rb').read().split()
+            except OSError: continue
+    except OSError:
+        return None
+    n = 0
+    for k in kids:
+        k = k.decode()
+        if k in mine: continue
+        try: cl = open(f'{proc}/{k}/cmdline', 'rb').read()
+        except OSError: continue
+        if b'/shell-snapshots/snapshot-' in cl: n += 1
+    return n
+
+def _reason(rows_):
+    for r in reversed(rows_):
+        if r.get('type') != 'assistant': continue
+        t = text_of(r)
+        if not t.strip(): continue
+        m = None
+        for m in re.finditer(r'(?im)^[ \t>*_-]*⏸\uFE0F?[ \t]*espera[ \t]*:[ \t]*([A-Za-zçãéá-]+)', t): pass
+        if not m: return '-'
+        c = m.group(1).lower().replace('ç', 'c').replace('ã', 'a').replace('é', 'e').replace('á', 'a')
+        return c if c in REASONS else '?'
+    return '-'
+
+def write_turn_line(t0_, rows_):
+    """SAC-1344: uma linha por fim de turno, só medidas. Nunca muda o rc; a falha é dita no stderr."""
+    try:
+        import fcntl
+        def _m(v): return '-' if v is None else str(v)
+        try: load1 = open(os.environ.get('BATON_LOADAVG') or '/proc/loadavg').read().split()[0]; float(load1)
+        except (OSError, IndexError, ValueError): load1 = '-'
+        pe, meas = '-', ('-',) * 5
+        if SID_OK:
+            try:
+                for l in open(os.path.join(state, f'last-pulse-{sid}.tsv'), encoding='utf-8').read().splitlines():
+                    f = l.split('\t')
+                    if f[0] == 'pulse' and len(f) >= 2 and f[1].isdigit(): pe = f[1]
+                    elif f[0] == 'measure' and len(f) == 6 and all(x == '-' or x.isdigit() for x in f[1:]): meas = tuple(f[1:])
+            except OSError:
+                pass
+        reason = _reason(rows_) if rows_ else '-'
+        line = '\t'.join(['v1', _m(None if t0_ is None else int(t0_)), str(int(time.time())), sid if SID_OK else '-', load1, pe,
+                          *meas, _m(_bg_tasks()), reason]) + '\n'
+        os.makedirs(state, exist_ok=True)
+        fd = os.open(os.path.join(state, 'turn-lines.tsv'), os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        try:
+            os.fchmod(fd, 0o600)   # a ACL padrão do diretório vence o modo do open (medido no cache do backlog)
+            for _i in range(40):   # a batida segura a trava só na poda (milissegundos); ocupada por 0,2 s = lacuna dita
+                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+                except BlockingIOError: time.sleep(0.005)
+            else:
+                raise OSError('trava ocupada por 0,2 s')
+            data = line.encode('utf-8')
+            if os.write(fd, data) != len(data): raise OSError('escrita parcial')
+        finally:
+            os.close(fd)
+    except Exception as e:   # NUNCA barra o turno: a lacuna fica dita
+        print(f'🥁 stop-baton-dispatch-guard: linha de fim de turno NÃO gravada ({type(e).__name__}: {e}); lacuna no medidor de paradas',
+              file=sys.stderr)
+
+if not tp or not os.path.isfile(tp):
+    write_turn_line(None, [])
+    sys.exit(0)
+
 try:
     import importlib.util
     spec = importlib.util.spec_from_file_location('transcript_tail', lib)
@@ -83,20 +188,17 @@ except Exception:
             try: rows.append(json.loads(line))
             except Exception: continue
     except OSError:
+        write_turn_line(None, [])
         sys.exit(0)
     idx = max([i for i, r in enumerate(rows) if is_prompt(r)], default=0)
     rows = rows[idx:]
 if not rows or not is_prompt(rows[0]):
+    write_turn_line(None, rows)
     sys.exit(0)
 start = rows[0]
 prompt = text_of(start)
-
-def ts_epoch(r):
-    t = r.get('timestamp')
-    if not t: return None
-    try: return datetime.datetime.fromisoformat(str(t).replace('Z', '+00:00')).timestamp()
-    except ValueError: return None
 t0 = ts_epoch(start)
+write_turn_line(t0, rows)
 
 tools, failed = [], set()   # (nome, comando-ou-destinatário, id) · ids cujo resultado veio com is_error
 for r in rows[1:]:
@@ -118,7 +220,6 @@ reasons = []
 # then bash …`, `sudo bash …` e `source …`. O carimbo é dado de máquina, escrito por quem rodou. Vale qualquer caminho
 # que rodou o pulso nesta sessão neste turno: o Bash, a injeção `!` da página e um subagente da sessão (que herda o id).
 # Carimbo que não grava (lacuna dita pelo pulso) deixa o /loop barrado até o teto anti-laço.
-state = os.environ.get('BATON_STATE_DIR') or os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.expanduser('~/.local/state'), 'onion/baton')
 cards, esc, stamp_in_turn, drain, offload = [], [], False, None, None
 if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
     sp = os.path.join(state, f'last-pulse-{sid}.tsv')

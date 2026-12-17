@@ -399,7 +399,7 @@ nodes:
     status: "confirmed"
     impact: 4
     confidence: 0.8
-    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está mergeado e ligado em hooks.Stop do settings.json. Desde o SAC-1293 tem cinco barras: (1) o /loop sem o medidor, (2) o DESPACHAR, (3) a escada de escalada, (4) o DRENAR e (5) o OFFLOAD."
+    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está mergeado e ligado em hooks.Stop do settings.json. Desde o SAC-1293 tem cinco barras: (1) o /loop sem o medidor, (2) o DESPACHAR, (3) a escada de escalada, (4) o DRENAR e (5) o OFFLOAD. Desde o SAC-1344 grava, antes de julgar, uma linha de fim de turno só com medidas (turn-lines.tsv), lida pelo idle-meter.sh."
     trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
     valid_from: "2026-11-29"
     provenance: {method: "reading: o hook e o registro em hooks.Stop do .claude/settings.json", source: ".claude/hooks/stop-baton-dispatch-guard.sh", locator: "cabeçalho, barras (1) a (5)"}
@@ -1731,6 +1731,39 @@ nodes:
     valid_from: "2026-12-14"
     verified_at: "2026-12-14"
     provenance: {method: "measurement: extrator local dos transcritos (mensagens digitadas, sem as de par nem os resumos de compactação) e classificação manual dos candidatos", source: "transcritos do projeto, fora do repo; o texto das mensagens não entra aqui", locator: "de 2026-11-30 a 2026-12-14T14:30Z"}
+  - id: "M_UNDUE_IDLE_HOURS"
+    node_type: "entity"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.7
+    label: "Horas de parada indevida do core em 7 dias: vazio de 5 min ou mais entre turnos da mesma sessão, com vaga, card pronto, carga abaixo de 12 e nada rodando. Desde o SAC-1344 a fonte é gravada (linha de fim de turno e histórico da batida) e lida pelo idle-meter.sh."
+    trace: ".claude/validation/idle-meter.sh"
+    reverify_every: "P7D"
+    verified_at: "2026-12-16"
+    provenance: {method: "measurement: idle-meter.sh sobre <estado da batuta>/turn-lines.tsv e load-history.tsv (antes do SAC-1344: detector sobre os transcritos, sar e as linhas do pulso)", source: ".claude/validation/idle-meter.sh", locator: "janela de 7 dias"}
+  - id: "E_UNDUE_IDLE_HOURS_1216"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 4
+    confidence: 0.6
+    label: "Linha de base de 2026-12-16: 12 paradas indevidas do core em 7 dias, 5,0 h, piso do que a fonte deixa afirmar. Outros 23 vazios (16,7 h) ficaram sem prova de vaga e card, e 7 (3,5 h) caíram fora pela carga. Sem prova = 77% das horas de vazio com carga baixa."
+    valid_from: "2026-12-16"
+    verified_at: "2026-12-16"
+    provenance: {method: "measurement: detector local sobre os transcritos das duas sessões do core, sar -q e as linhas do baton-pulse.sh no transcrito", source: "mechanism-effect-2026-12-16.md no estado local do core (fora do repo)", locator: "§2, de 2026-12-09T07:00Z a 2026-12-16T07:00Z"}
+  - id: "D_UNDUE_IDLE_TARGET_1217"
+    node_type: "decision"
+    plane: "DEV"
+    status: "open"
+    impact: 4
+    confidence: 0.6
+    label: "Alvo PRÉ-REGISTRADO antes de ligar a linha de fim de turno (SAC-1344), para os 7 dias completos depois do merge: (a) cobertura, as horas SEM_PROVA mais LACUNA ficam em 20% ou menos das horas de vazio com carga baixa (linha de base 77%); (b) a parada indevida medida fica em 5,0 h ou menos (linha de base, piso). Refuta (a) passar de 20%; (b) passar de 5,0 h com (a) cumprido."
+    valid_from: "2026-12-17"
+    verified_at: "2026-12-17"
+    x_card: "SAC-1344"
+    narrative: "Por quê: o card é instrumento, não cura. O alvo principal é a cobertura: sem ela a parada indevida segue um piso. A parada pode SUBIR só porque a fonte passa a ver os vazios que antes ficavam sem prova; por isso (b) só refuta com (a) cumprido, e uma alta com cobertura nova vira evidência para a cura (a batida e o DESPACHAR), não contra este instrumento. Ler com `bash .claude/validation/idle-meter.sh --days 7`."
+    provenance: {method: "reasoning: pré-registro do agente do SAC-1344 sobre a linha de base de 16/12", source: "card SAC-1344 (aceite: linha de base 5,0 h em 7 dias, alvo pré-registrado antes de ligar)", locator: "2026-12-17"}
 edges:
   - from: A_BATON_PULSE
     to: P_MEASURE_NOT_RECALL
@@ -2224,3 +2257,12 @@ edges:
   - from: E_MAESTRO_REMINDERS_PER_DAY_1214
     to: E_MAESTRO_REMINDERS_PER_DAY_1129
     edge_type: SUPERSEDES
+  - from: E_UNDUE_IDLE_HOURS_1216
+    to: M_UNDUE_IDLE_HOURS
+    edge_type: TRACES_TO
+  - from: D_UNDUE_IDLE_TARGET_1217
+    to: M_UNDUE_IDLE_HOURS
+    edge_type: TRACES_TO
+  - from: A_STOP_BATON_DISPATCH_GUARD
+    to: M_UNDUE_IDLE_HOURS
+    edge_type: TRACES_TO
