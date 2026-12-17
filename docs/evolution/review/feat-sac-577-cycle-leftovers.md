@@ -3,7 +3,7 @@ branch: feat/sac-577-cycle-leftovers
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: 24c40a791
+reviewed_head: 12a20aa1b
 findings_total: 4
 findings_real: 4
 findings_blocking: 0
@@ -14,7 +14,7 @@ verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Passada isolada aberta pelo core sobre o head 24c40a791, só leitura, com mandato de refutar: APPROVED, sem bloqueante. 4 achados: o mutante sem GITHUB_SHA no pr_head sobrevivia (curado com o caso y15b), a docstring do lint_pr dizia que só o adotante passa --event-body (corrigida), e os limites L2 e L3."
-nota: "tokens e duration_min 0 = não medido nesta sessão (a passada é do core). Depois da revisão entraram só o caso y15b e a docstring, sem lógica de produção, conferidos pelo core por leitura."
+nota: "tokens e duration_min 0 = não medido nesta sessão (a passada é do core). A passada isolada leu 24c40a791; o delta 24c40a791..12a20aa1b (docstring e caso y15b, sem lógica de produção) foi conferido pelo core por leitura."
 ---
 
 # Passada adversarial: `feat/sac-577-cycle-leftovers`
