@@ -58918,13 +58918,33 @@ run_task_manager_create_search_selftests() {
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-create-search-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 21 ] && [ "${n_mut}" -ge 21 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 31 ] && [ "${n_mut}" -ge 33 ]; then
     record_pass "task-manager-create-search: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-create-search: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
   fi
 }
 _family run_task_manager_create_search_selftests
+
+# ops/backlog-triage.py + seção «Saldo do backlog» do baton-pulse.sh (2026-12-17, SAC-1295) — LOCAL, core-only.
+# A bancada é ops/testing/backlog-triage-bench.py: fixtures de cards, PRs e commits em arquivo (sem rede) para as quatro
+# classes candidatas, a fusão dos vereditos lidos e o NÃO MEDI; a função do pulso extraída e rodada com um medidor falso.
+# Cópia limpa verde e um mutante por cura. Sem ops/ (adotante), pula.
+run_backlog_triage_selftests() {
+  local bench="${REPO_ROOT}/ops/testing/backlog-triage-bench.py"
+  [ -f "${REPO_ROOT}/ops/backlog-triage.py" ] || { record_skip "backlog-triage: ops/ ausente (adotante) → pulado"; return; }
+  [ -f "${bench}" ] || { record_fail "backlog-triage" "bancada ausente"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "backlog-triage: python3 ausente"; return; }
+  local out rc n_ok n_cases n_kill n_mut
+  if out="$(cd "${REPO_ROOT}" && timeout 300 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
+  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^backlog-triage-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 5 ] && [ "${n_mut}" -ge 9 ]; then
+    record_pass "backlog-triage: ${n_ok}/${n_cases} casos verdes, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
+  else
+    record_fail "backlog-triage: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
+  fi
+}
+_family run_backlog_triage_selftests
 
 # tm.sh + quota-fallback.py (2026-12-16, SAC-1294) — OFFLINE: o Linear é um GraphQL falso em loopback com teto de issues. A
 # bancada é .claude/validation/task-manager-quota-fallback-bench.py: a recusa por cota grava no kg local, outro erro não, o

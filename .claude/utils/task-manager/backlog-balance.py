@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""backlog-balance.py — o SALDO do backlog: quantos cards entram e quantos saem, e quantos estão abertos DE VERDADE
+(SAC-1295, 2026-12-17).
+
+Por que existe: o maestro em 17/12, «estamos abrindo mais cards que fechando». Medido no mesmo dia: 870 cards criados
+em 30 dias, saldo de +39 por semana, e 488 abertos reais, dos quais 259 ARQUIVADOS ainda abertos (193 arquivados em
+03/12 no estouro do teto do Linear). O contador que todos olhavam (abertos visíveis, 230) escondia mais da metade.
+Nenhuma peça media a entrada contra a saída. Esta mede, e é a régua que o freio do item.create (create-search-gate.py)
+e o pulso da batuta (baton-pulse.sh) leem.
+
+O que mede, de `item.list --include-archived` (uma leitura, paginada pelo executável do provider):
+  · open_real       cards com estado fora de completed/canceled, arquivados OU não;
+  · open_archived   desses, os arquivados (o contador visível não os vê);
+  · weeks[k]        criados e fechados na semana k (k=0: os últimos 7 dias até agora), fechado = completedAt ou
+                    canceledAt; saldo = criados − fechados;
+  · balance_7d      o saldo da semana 0 (é o que o freio lê).
+Lista truncada ou sem os arquivados = NÃO MEDI (rc 2), nunca um número menor.
+
+Cache: o resultado vai para ${XDG_STATE_HOME:-~/.local/state}/onion/backlog-balance/<repo>.json (0600, escrita
+atômica) com o instante da medida; `--max-age S` aceita o cache mais novo que S segundos (o freio usa 3600). Falha
+nunca entra no cache.
+
+Uso:
+  backlog-balance.py measure [--json|--pulse] [--max-age S] [--weeks N] [--issues F] [--now ISO] [--exe-kind py|sh --exe P]
+    sem --exe, lê pelo tm.sh ao lado (que resolve o provider); --issues lê um arquivo (bancada, rodada reprodutível).
+Saída: texto curto (com --pulse, a linha do pulso da batuta, que marca «SALDO POSITIVO») ou JSON; rc 0 medido · 2 NÃO MEDI (com o motivo em stderr) · 3 uso.
+Como módulo: `measure(kind, exe, max_age)` devolve o dict ou levanta Unmeasured.
+"""
+import datetime as dt
+import hashlib
+import json
+import os
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+CLOSED = {"completed", "canceled"}
+LIST_TIMEOUT_S = 120
+LIST_LIMIT = "20000"
+
+
+class Unmeasured(Exception):
+    pass
+
+
+def _now(now=None):
+    if now:
+        return dt.datetime.fromisoformat(now.replace("Z", "+00:00"))
+    env = os.environ.get("BACKLOG_BALANCE_NOW")
+    return dt.datetime.fromisoformat(env.replace("Z", "+00:00")) if env else dt.datetime.now(dt.timezone.utc)
+
+
+def _ts(s):
+    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+def cache_path():
+    try:
+        common = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"], capture_output=True,
+                                text=True, timeout=10).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        common = ""
+    key = hashlib.sha256((common or os.getcwd()).encode()).hexdigest()[:12]
+    base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    return os.path.join(base, "onion", "backlog-balance", f"{key}.json")
+
+
+def _list(kind, exe):
+    if exe:
+        cmd = (["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe])
+    else:
+        cmd = ["bash", os.path.join(HERE, "tm.sh")]
+    cmd += ["item.list", "--include-archived", "--limit", LIST_LIMIT]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=LIST_TIMEOUT_S)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise Unmeasured(f"item.list --include-archived não terminou: {e}")
+    if r.returncode != 0:
+        raise Unmeasured(f"item.list --include-archived saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
+    try:
+        return json.loads(r.stdout)
+    except ValueError as e:
+        raise Unmeasured(f"item.list devolveu JSON inválido: {e}")
+
+
+def compute(data, now, weeks=4):
+    if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
+        raise Unmeasured("a lista não tem «issues»")
+    if data.get("truncated"):
+        raise Unmeasured(f"a lista veio truncada ({data.get('count')} cards): o saldo sairia errado")
+    if data.get("include_archived") is not True:
+        raise Unmeasured("a lista veio sem os arquivados: os abertos arquivados ficariam fora")
+    iss = data["issues"]
+    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]
+    rows = []
+    for k in range(weeks):
+        hi, lo = now - dt.timedelta(days=7 * k), now - dt.timedelta(days=7 * (k + 1))
+        created = sum(1 for i in iss if (t := _ts(i.get("createdAt"))) and lo < t <= hi)
+        closed = sum(1 for i in iss if (t := _ts(i.get("completedAt") or i.get("canceledAt"))) and lo < t <= hi)
+        rows.append({"week": k, "created": created, "closed": closed, "balance": created - closed})
+    return {
+        "measured_at": now.isoformat(timespec="seconds"), "cards": len(iss), "open_real": len(opened),
+        "open_archived": sum(1 for i in opened if i.get("archivedAt")),
+        "open_visible": sum(1 for i in opened if not i.get("archivedAt")),
+        "balance_7d": rows[0]["balance"] if rows else 0, "weeks": rows,
+    }
+
+
+def _write_cache(path, res):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = f"{path}.tmp.{os.getpid()}"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(res, fh, ensure_ascii=False)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+
+
+def measure(kind=None, exe=None, max_age=0, weeks=4, issues_file=None, now=None):
+    now_dt = _now(now)
+    path = cache_path()
+    if max_age > 0 and not issues_file:
+        try:
+            with open(path, encoding="utf-8") as fh:
+                c = json.load(fh)
+            age = (now_dt - _ts(c["measured_at"])).total_seconds()
+            if 0 <= age < max_age and len(c.get("weeks") or []) >= min(weeks, 1):
+                return dict(c, source=f"cache de {int(age)} s (teto {max_age} s)")
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    if issues_file:
+        try:
+            with open(issues_file, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError) as e:
+            raise Unmeasured(f"--issues ilegível: {e}")
+    else:
+        data = _list(kind, exe)
+    res = compute(data, now_dt, weeks)
+    if not issues_file:
+        try:
+            _write_cache(path, res)
+        except OSError as e:
+            print(f"backlog-balance: medido, mas o cache não gravou ({e})", file=sys.stderr)
+    return dict(res, source="leitura nova")
+
+
+def text(res, pulse=False):
+    w = " · ".join(f"s-{r['week']}: +{r['created']}/−{r['closed']} ({r['balance']:+d})" for r in res["weeks"])
+    flag = ""
+    if pulse:
+        flag = (" (SALDO POSITIVO: entra mais do que sai; o freio do item.create segura card [core] de achado/ideia em "
+                "prioridade baixa)" if res["balance_7d"] > 0 else " (saldo ≤ 0)")
+    return (f"abertos reais {res['open_real']} ({res['open_visible']} visíveis + {res['open_archived']} arquivados ainda "
+            f"abertos) · saldo 7 d {res['balance_7d']:+d}{flag} · {w} [{res.get('source', '')}]")
+
+
+def main(argv):
+    if not argv or argv[0] != "measure":
+        print("uso: backlog-balance.py measure [--json] [--max-age S] [--weeks N] [--issues F] [--now ISO] "
+              "[--exe-kind py|sh --exe P]", file=sys.stderr)
+        return 3
+    opts, flags, i = {}, set(), 1
+    while i < len(argv):
+        a = argv[i]
+        if a in ("--json", "--pulse"):
+            flags.add(a); i += 1
+        elif a in ("--max-age", "--weeks", "--issues", "--now", "--exe-kind", "--exe") and i + 1 < len(argv):
+            opts[a] = argv[i + 1]; i += 2
+        else:
+            print(f"backlog-balance: opção desconhecida ou sem valor: {a}", file=sys.stderr)
+            return 3
+    try:
+        max_age = int(opts.get("--max-age", "0")); weeks = int(opts.get("--weeks", "4"))
+        assert max_age >= 0 and 1 <= weeks <= 52
+    except (ValueError, AssertionError):
+        print("backlog-balance: --max-age ≥ 0 e --weeks entre 1 e 52, inteiros", file=sys.stderr)
+        return 3
+    try:
+        res = measure(opts.get("--exe-kind"), opts.get("--exe"), max_age, weeks, opts.get("--issues"), opts.get("--now"))
+    except Unmeasured as e:
+        print(f"backlog-balance: NÃO MEDI — {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(res, ensure_ascii=False, indent=2) if "--json" in flags else text(res, "--pulse" in flags))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

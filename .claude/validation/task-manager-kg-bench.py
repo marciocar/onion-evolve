@@ -41,13 +41,15 @@ SCRATCH = tempfile.mkdtemp(prefix="tm-kg-bench-")
 # Buscar antes de abrir card (SAC-1233): o tm.sh recusa o item.create sem --related ou --no-match. Esta bancada mede o
 # adapter, não o portão (a bancada dele é a task-manager-create-search-bench.py): declara a relação com um id fixo e
 # confere a linha que o portão grava no corpo.
-GATE_FOOTER = "Relacionados (busca antes de abrir): BENCH-0"
+GATE_FOOTER = "Relacionados (busca antes de abrir): BENCH-0\n\nOrigem: pedido"
 
 
 def gated(args):
     args = list(args)
     if args[:1] == ["item.create"] and "--related" not in args and "--no-match" not in args:
         args += ["--related", "BENCH-0"]
+    if args[:1] == ["item.create"] and "--origin" not in args:
+        args += ["--origin", "pedido"]   # a origem é obrigatória (SAC-1295); esta bancada mede outra coisa e declara «pedido»
     return args
 
 

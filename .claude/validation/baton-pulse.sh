@@ -208,6 +208,7 @@
 #   BATON_TM=<tm.sh> (bancada: um task manager falso)  BATON_BACKLOG_TTL_S=<seg> (cache do backlog, padrão 300)
 #   BATON_CYCLE=<cycle-classify.sh> (bancada: o critério mutado)  BATON_CYCLE_AGE_DAYS=<dias> (janela do aviso do ciclo, padrão 7)
 #   BATON_CONFIG_DIRS=<dir[:dir]> (pastas de config extras; fonte de produção, não override: sai na linha «pastas de config»)
+#   BATON_BACKLOG_BALANCE=<backlog-balance.py> (bancada: o medidor do saldo) BATON_BACKLOG_BALANCE_TTL_S=<seg> (padrão 3600)
 #   BATON_LINEAR_ARCHIVE=<linear-archive.sh> (bancada: o arquivador falso)  BATON_LINEAR_ARCHIVE_TTL_S=<seg> (cache, padrão 600)
 #   BATON_CARD_NODE=<card-node.py> (bancada: o medidor falso)  BATON_CARD_NODE_TTL_S=<seg> (cache da linha, padrão 3600)
 #   BATON_CYCLE_JOBS=<n> (workers da varredura da trava do ciclo, padrão 4)  BATON_AGENT_CACHE=0 (desliga o cache do parse dos
@@ -677,7 +678,7 @@ else
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -727,6 +728,25 @@ _card_node_section() {
   printf '\n## Cards com nó no grafo (card-node.py, informativo)\n'
   if [ "${_cnrc}" = 0 ]; then printf -- '- %s%s\n' "$(tail -1 <<< "${_cno}")" "${_cnnote}"
   else printf -- '- NÃO MEDIDO (rc %s): %s\n' "${_cnrc}" "$(tail -1 <<< "${_cno}" | head -c 400)"; fi
+}
+
+# O SALDO DO BACKLOG (SAC-1295): uma linha do backlog-balance.py measure — abertos REAIS (visíveis + arquivados ainda
+# abertos, que o contador visível não vê) e criados/fechados por semana. Só informa: o rc do pulso não muda. A leitura
+# fica em cache de 1 h (o mesmo que o freio do item.create lê). No --quiet do /loop, só fala com saldo de 7 d positivo.
+# Com BATON_TM (bancada), a seção só roda se o medidor também vier dela (BATON_BACKLOG_BALANCE).
+_backlog_balance_section() {
+  _bb="${BATON_BACKLOG_BALANCE:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/.claude/utils/task-manager/backlog-balance.py}"
+  { [ "${FMT}" = "--markdown" ] && [ -f "${_bb}" ] && [ "${BACKLOG}" != 0 ]; } || return 0
+  [ -z "${BATON_TM:-}" ] || [ -n "${BATON_BACKLOG_BALANCE:-}" ] || return 0
+  _bbo="$(cd "${REPO}" && timeout 180 python3 -I -B "${_bb}" measure --pulse --max-age "${BATON_BACKLOG_BALANCE_TTL_S:-3600}" 2>&1)"; _bbrc=$?
+  _bbh='## Saldo do backlog (backlog-balance.py, informativo)'
+  if [ "${_bbrc}" != 0 ]; then
+    printf '\n%s\n' "${_bbh}"; printf -- '- NÃO MEDIDO (rc %s): %s\n' "${_bbrc}" "$(tail -1 <<< "${_bbo}" | head -c 400)"
+    return 0
+  fi
+  # no --quiet do /loop, só o saldo positivo fala
+  if [ "${QUIET}" = 1 ] && ! grep -q 'SALDO POSITIVO' <<< "${_bbo}"; then return 0; fi
+  printf '\n%s\n' "${_bbh}"; printf -- '- %s\n' "$(tail -1 <<< "${_bbo}")"
 }
 
 # O DIÁRIO DE HORA EM HORA (SAC-1261): com --diary, o Python grava as linhas do --tsv DESTE pulso em BATON_TSV_OUT e o
@@ -2507,4 +2527,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _diary_section; _card_node_section; _linear_archive_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
+_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _diary_section; _card_node_section; _backlog_balance_section; _linear_archive_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda

@@ -335,6 +335,42 @@ def c_archive_reread_fails(d):
     return ""
 
 
+def c_archive_open_refused(d):
+    # SAC-1295: card aberto (SAC-4 In Progress, SAC-5 Backlog) não se arquiva sem --allow-open; nada vai à mutação
+    with Fake() as f:
+        for ident in ("SAC-4", "SAC-5"):
+            for extra in ([], ["--dry-run"]):
+                rc, out, err = run(d, f, "item.archive", ident, *extra)
+                if rc != 1 or out is not None or "aberto" not in err or "--allow-open" not in err:
+                    return f"{ident} {extra}: rc={rc} {out} {err[:160]}"
+        if f.mutations():
+            return f"mutação chamada em card aberto: {f.mutations()}"
+    return ""
+
+
+def c_archive_open_allowed(d):
+    with Fake() as f:
+        rc, out, err = run(d, f, "item.archive", "SAC-5", "--allow-open", "lote de 03/12 revisto")
+        if rc != 0 or not out or out.get("archived") is not True or out.get("allow_open") != "lote de 03/12 revisto":
+            return f"rc={rc} {out} {err[:160]}"
+        if len(f.mutations()) != 1:
+            return f"mutação esperada 1×: {f.mutations()}"
+    return ""
+
+
+def c_archive_open_usage(d):
+    with Fake() as f:
+        for args in (["item.archive", "SAC-5", "--allow-open"], ["item.archive", "SAC-5", "--allow-open", "  "],
+                     ["item.archive", "SAC-5", "--allow-open", "--dry-run"],
+                     ["item.archive", "SAC-5", "--allow-open", "a", "--allow-open", "b"]):
+            rc, out, err = run(d, f, *args)
+            if rc != 2 or out is not None:
+                return f"{args}: rc={rc} {out} {err[:120]}"
+        if f.store["log"]:
+            return "erro de uso foi à rede"
+    return ""
+
+
 def c_list_default(d):
     with Fake() as f:
         rc, out, err = run(d, f, "item.list")
@@ -466,6 +502,9 @@ CASES = [
     ("a-false", "success=false: rc 1", c_archive_success_false),
     ("a-noop", "success=true sem archivedAt na releitura: rc 1", c_archive_noop),
     ("a-reread", "releitura falha depois do success: rc 0, verified=false e aviso", c_archive_reread_fails),
+    ("a-open", "card aberto: arquivar recusa rc 1 sem mutação, também no --dry-run (SAC-1295)", c_archive_open_refused),
+    ("a-open-ok", "card aberto com --allow-open \"<motivo>\": arquiva e devolve o motivo", c_archive_open_allowed),
+    ("a-open-usage", "--allow-open sem motivo, vazio ou repetido: rc 2 antes da rede", c_archive_open_usage),
     ("l-default", "item.list esconde arquivadas por padrão", c_list_default),
     ("l-pages", "item.list segue o cursor por todas as páginas", c_list_paginates),
     ("l-limit", "--limit corta e declara truncated", c_list_limit),
@@ -493,8 +532,13 @@ MUTANTS = [
     ('    if dry_run:\n        return {**base, "archived": False, "already_archived": False, "would_archive"', '    if False:\n        return {**base, "archived": False, "already_archived": False, "would_archive"', "a-dry"),
     ('    if not (ID_RE.match(pos[0]) or UUID_RE.match(pos[0])):\n        raise TmError(f"id de issue inválido: \'{pos[0]}\' (forma ABC-123 ou UUID)", 2)\n    iss = _archive_view(pos[0])\n    base = {"id": iss["id"], "identifier": iss["identifier"], "title": iss["title"], "state": iss.get("state")}\n    # Idempotente',
      '    iss = _archive_view(pos[0])\n    base = {"id": iss["id"], "identifier": iss["identifier"], "title": iss["title"], "state": iss.get("state")}\n    # Idempotente', "a-badid"),
-    ('    usage = "item.archive <ID> [--dry-run]"\n    dry_run = "--dry-run" in args\n    pos = [a for a in args if a != "--dry-run"]\n    if any(a.startswith("--") for a in pos) or len(pos) != 1:\n        raise TmError(f"uso: tm.sh {usage}", 2)\n    if not (ID_RE',
-     '    usage = "item.archive <ID> [--dry-run]"\n    dry_run = "--dry-run" in args\n    pos = [a for a in args if a != "--dry-run"]\n    if not (ID_RE', "a-usage"),
+    ('    pos = rest\n    if any(a.startswith("--") for a in pos) or len(pos) != 1:\n        raise TmError(f"uso: tm.sh {usage}", 2)\n    if not (ID_RE',
+     '    pos = rest\n    if not (ID_RE', "a-usage"),
+    # SAC-1295: sem a guarda, o card aberto é arquivado (some do contador sem fechar)
+    ('    if stype not in ("completed", "canceled") and allow_open is None:', '    if False:', "a-open"),
+    ('    if allow_open is not None:\n        base["allow_open"] = allow_open\n', '', "a-open-ok"),
+    ("        if i + 1 >= len(rest) or not rest[i + 1].strip() or rest[i + 1].startswith(\"--\") or rest.count(\"--allow-open\") > 1:",
+     "        if i + 1 >= len(rest):", "a-open-usage"),
     ('    if payload.get("errors"):', '    if False:', "a-err"),
     ('    if not (data.get("issueArchive") or {}).get("success"):', '    if False:', "a-false"),
     ('    if not after.get("archivedAt"):', '    if False:', "a-noop"),

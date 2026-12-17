@@ -44,6 +44,10 @@ Quando o usuário apresentar uma nova task para coletar, você irá:
   sem flag. O portão busca com os termos do título nos cards e nos grafos e sai rc 1 com os candidatos (id, estado,
   título). É o mesmo card → não abra, comente nele. Relacionado → repita com `--related <id,id>`. Nenhum serve →
   repita com `--no-match "<termos>"`. Busca que falha sai rc 2 e nada é criado (lacuna, nunca «zero»).
+- **Origem e freio de entrada** (SAC-1295): todo `item.create` leva `--origin pedido|achado|ideia|subtarefa` (sem ela,
+  rc 1 e nada criado). Com o saldo de 7 dias positivo (entra mais card do que sai), card `[core]` de `achado` ou
+  `ideia` em prioridade baixa só abre com `--replaces <id>` (o card que este fecha ou junta) ou prioridade 1/2. Antes
+  de abrir, pergunte se cabe como comentário num card aberto. Doutrina: `docs/knowledge-base/concepts/backlog-inflow-brake.md`.
 
 Salvar a task no gerenciador de tarefas configurado (via Task Manager abstraction), com o `--related` ou o
 `--no-match` da busca: a linha que ele grava no corpo é a prova de que a busca aconteceu.

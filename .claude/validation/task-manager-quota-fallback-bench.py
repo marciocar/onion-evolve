@@ -175,6 +175,8 @@ class World:
         self.port = self.srv.server_address[1]
 
     def run(self, *args, stdin=None, port=None, cwd=None):
+        if args[:1] == ("item.create",) and "--origin" not in args:
+            args = (*args, "--origin", "pedido")   # a origem é obrigatória (SAC-1295); esta bancada mede outra coisa e declara «pedido»
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_KG"))}
         env.update({"TASK_MANAGER_PROVIDER": "linear", "TM_ENV_FILE": os.path.join(self.repo, "nao-existe.env"),
                     "LINEAR_API_KEY": "lin_fake_bench", "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": self.state,

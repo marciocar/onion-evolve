@@ -193,7 +193,9 @@ Sequência (idêntica em todos os provedores, variando só o adapter):
 0. **Buscar antes de abrir** (SAC-1233): `tm.sh item.create --title "<nome>"` sem flag busca nos cards e nos grafos e
    sai rc 1 com os candidatos. Mesmo card → não crie, comente nele; relacionado → `--related <ids>`; nenhum →
    `--no-match "<termos>"`. Sem uma das duas o `tm.sh` recusa; busca que falha sai rc 2 (nada criado). As
-   subtasks ficam fora do portão: a mãe é a relação.
+   subtasks ficam fora do portão: a mãe é a relação. Todo `item.create` leva `--origin pedido|achado|ideia|subtarefa`
+   (SAC-1295); com saldo de 7 dias positivo, card `[core]` de achado/ideia em prioridade baixa só abre com
+   `--replaces <id>` ou prioridade 1/2 (freio de entrada, `gate: create-brake`).
 1. **Criar task principal** → extrair `id`/`gid` e `url`.
 2. **Criar cada subtask** com `parent` = id da task principal.
 3. **Adicionar comentário inicial** com o resumo de estimativas (template abaixo).

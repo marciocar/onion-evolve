@@ -49,7 +49,26 @@ if a == ["--capabilities"]:
     if mode == "capfail":
         print("tm (stub): capabilities quebrado", file=sys.stderr)
         sys.exit(1)
-    print("item.create" if mode == "nosearch" else "item.create\nsearch.query")
+    caps = "item.create" if mode == "nosearch" else "item.create\nsearch.query"
+    if os.environ.get("STUB_LIST"):
+        caps += "\nitem.list"
+    print(caps)
+    sys.exit(0)
+if a[:1] == ["item.list"]:   # o saldo do freio (SAC-1295): STUB_LIST=pos|neg|fail|trunc
+    import datetime as dt
+    lm = os.environ.get("STUB_LIST")
+    if lm == "fail":
+        print("tm (stub): item.list fora", file=sys.stderr)
+        sys.exit(1)
+    now = dt.datetime.now(dt.timezone.utc)
+    iso = lambda d: (now - dt.timedelta(days=d)).isoformat().replace("+00:00", "Z")
+    rows = [{"identifier": f"S-{n}", "createdAt": iso(1), "completedAt": None, "canceledAt": None, "archivedAt": None,
+             "state": {"name": "Backlog", "type": "backlog"}} for n in range(3)]
+    closed = 1 if lm in ("pos", "trunc") else 5
+    rows += [{"identifier": f"C-{n}", "createdAt": iso(30), "completedAt": iso(2), "canceledAt": None,
+              "archivedAt": iso(1), "state": {"name": "Done", "type": "completed"}} for n in range(closed)]
+    print(json.dumps({"count": len(rows), "truncated": lm == "trunc", "include_archived": "--include-archived" in a,
+                      "issues": rows}))
     sys.exit(0)
 if a[:1] == ["search.query"]:
     if mode == "fail":
@@ -78,7 +97,7 @@ def build_tree(dst, stub=False):
     """Árvore mínima com o layout do repo. Devolve o caminho do task-manager copiado."""
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py", "backlog-balance.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     if stub:
         with open(os.path.join(tm, "adapters", "kg.py"), "w", encoding="utf-8") as fh:
@@ -115,7 +134,7 @@ class World:
         for a in (["init", "-q"], ["add", "."], ["commit", "-qm", "grafo"]):
             subprocess.run(git + a, capture_output=True, check=True)
 
-    def run(self, *args, direct=False, sub=""):
+    def run(self, *args, direct=False, sub="", origin=True):
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_KG_CORPUS", "STUB_"))}
         env.update({"TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(self.base, "nao-existe.env"),
@@ -124,6 +143,8 @@ class World:
         if self.stub:
             env["STUB_MODE"] = self.stub
         env.update(self.extra_env)
+        if origin and not direct and args[:1] == ("item.create",) and "--origin" not in args:
+            args = (*args, "--origin", "pedido")   # a origem é obrigatória (SAC-1295); os casos dela passam origin=False
         try:
             # direct=True semeia pelo executável, sem o portão: a semente não é o objeto sob teste, e assim o
             # mutante «sem a busca» morde pela asserção do caso, não por a semente quebrar
@@ -163,6 +184,129 @@ def desc_of(w, title):
 
 
 # ── casos ────────────────────────────────────────────────────────────────────
+def c_origin_missing(tm=None):
+    w = World(tm, stub="ok")
+    rc, out, err = w.run("item.create", "--title", "Zebra xilofone quântico", "--no-match", "zebra", origin=False)
+    if rc != 1 or (out or {}).get("gate") != "create-origin" or "--origin" not in err:
+        return f"sem --origin tem de sair rc 1 com gate create-origin: rc {rc}, {out} ({err[:120]})"
+    if w.stub_creates():
+        return f"sem --origin o card foi criado: {w.stub_creates()}"
+    return ""
+
+
+def c_origin_bad(tm=None):
+    w = World(tm, stub="ok")
+    for extra in (["--origin", "palpite"], ["--origin", "pedido", "--origin", "achado"],
+                  ["--origin", "achado", "--replaces", "x;y"]):
+        rc, out, err = w.run("item.create", "--title", "Zebra", "--no-match", "zebra", *extra, origin=False)
+        if rc != 2:
+            return f"{extra}: rc {rc}, esperado 2 ({err[:120]})"
+    if w.stub_creates():
+        return "origem inválida criou card"
+    return ""
+
+
+def c_origin_writes(tm=None):
+    w = World(tm)
+    t = "Zebra xilofone quântico"
+    w.run("item.create", "--title", t, "--origin", "achado")
+    rc, out, err = w.run("item.create", "--title", t, "--description", "corpo", "--no-match", "zebra", "--origin", "achado")
+    d = desc_of(w, t)
+    if rc != 0 or d is None or "Origem: achado" not in d:
+        return f"a origem não foi gravada no corpo: rc {rc}, corpo {d!r} ({err[:120]})"
+    return ""
+
+
+BRAKE_T = "[core] Zebra xilofone quântico"
+
+
+def c_brake(tm=None):
+    w = World(tm, stub="ok", env={"STUB_LIST": "pos"})
+    for origin in ("achado", "ideia"):
+        for extra in ([], ["--priority", "3"], ["--priority", "low"], ["--state", "Backlog"]):
+            rc, out, err = w.run("item.create", "--title", BRAKE_T, "--origin", origin, *extra)
+            if rc != 1 or (out or {}).get("gate") != "create-brake" or (out or {}).get("balance_7d") != 2:
+                return f"{origin} {extra}: saldo +2 tem de frear (rc 1, gate create-brake): rc {rc}, {out} ({err[:140]})"
+    if w.stub_creates():
+        return f"o freio recusou e o card foi criado: {w.stub_creates()}"
+    return ""
+
+
+def c_brake_scope(tm=None):
+    # fora do alcance do freio: a busca roda (rc 1 do portão de busca, não do freio) e o --no-match cria
+    w = World(tm, stub="ok", env={"STUB_LIST": "pos"})
+    cases = [(BRAKE_T, ["--origin", "pedido"]), (BRAKE_T, ["--origin", "subtarefa"]),
+             (BRAKE_T, ["--origin", "achado", "--priority", "2"]), (BRAKE_T, ["--origin", "ideia", "--priority", "urgent"]),
+             (BRAKE_T, ["--origin", "achado", "--replaces", "SAC-1"]), ("[brain] Zebra xilofone quântico", ["--origin", "achado"]),
+             (BRAKE_T, ["--origin", "achado", "--state", "Todo"]), (BRAKE_T, ["--origin", "achado", "--parent", "KG-9"])]
+    for t, extra in cases:
+        rc, out, err = w.run("item.create", "--title", t, *extra)
+        if (out or {}).get("gate") == "create-brake":
+            return f"{t} {extra}: fora do alcance e o freio atuou"
+    rc, out, err = w.run("item.create", "--title", BRAKE_T, "--origin", "achado", "--replaces", "SAC-1", "--no-match", "zebra")
+    made = json.dumps(w.stub_creates(), ensure_ascii=False)
+    if rc != 0 or "Substitui: SAC-1" not in made or "Origem: achado" not in made:
+        return f"--replaces tem de criar e gravar «Substitui»: rc {rc}, {made[:200]} ({err[:120]})"
+    return ""
+
+
+def c_brake_balance_ok(tm=None):
+    w = World(tm, stub="ok", env={"STUB_LIST": "neg"})
+    rc, out, err = w.run("item.create", "--title", BRAKE_T, "--origin", "achado")
+    if (out or {}).get("gate") == "create-brake" or rc != 1 or "nenhum candidato" not in err:
+        return f"saldo ≤ 0 não freia (segue para a busca): rc {rc}, {out} ({err[:140]})"
+    return ""
+
+
+def c_brake_unmeasured(tm=None):
+    for lm in ("fail", "trunc"):
+        w = World(tm, stub="ok", env={"STUB_LIST": lm})
+        rc, out, err = w.run("item.create", "--title", BRAKE_T, "--origin", "achado", "--no-match", "zebra")
+        if rc != 2 or "LACUNA" not in err or w.stub_creates():
+            return f"saldo não medido ({lm}) tem de ser LACUNA rc 2 sem criar: rc {rc} ({err[:140]})"
+    return ""
+
+
+def c_brake_nolist(tm=None):
+    w = World(tm, stub="ok")
+    rc, out, err = w.run("item.create", "--title", BRAKE_T, "--origin", "achado")
+    if (out or {}).get("gate") == "create-brake" or "item.list" not in err:
+        return f"executável sem item.list: lacuna declarada e sem freio: rc {rc}, {out} ({err[:140]})"
+    return ""
+
+
+def c_balance(tm=None):
+    """O medidor do saldo (backlog-balance.py) direto sobre um arquivo: arquivados abertos contam, lista truncada ou sem
+    arquivados é NÃO MEDI."""
+    bb = os.path.join(tm or TM_DIR, "backlog-balance.py")
+    base = tempfile.mkdtemp(dir=SCRATCH)
+    def issue(n, created, stype="backlog", closed=None, archived=None):
+        return {"identifier": f"B-{n}", "createdAt": created, "completedAt": closed if stype == "completed" else None,
+                "canceledAt": closed if stype == "canceled" else None, "archivedAt": archived, "state": {"type": stype}}
+    rows = [issue(1, "2026-12-16T00:00:00Z"), issue(2, "2026-12-15T00:00:00Z", archived="2026-12-15T01:00:00Z"),
+            issue(3, "2026-11-01T00:00:00Z", "completed", "2026-12-14T00:00:00Z"),
+            issue(4, "2026-12-01T00:00:00Z", "canceled", "2026-12-05T00:00:00Z", archived="2026-12-06T00:00:00Z"),
+            issue(5, "2026-12-12T00:00:00Z", "started")]
+    def run(data):
+        f = os.path.join(base, "i.json")
+        with open(f, "w", encoding="utf-8") as fh:
+            json.dump(data, fh)
+        p = subprocess.run(["python3", "-I", "-B", bb, "measure", "--json", "--issues", f, "--now", "2026-12-17T00:00:00Z"],
+                           capture_output=True, text=True, timeout=30)
+        return p.returncode, (json.loads(p.stdout) if p.returncode == 0 else None), p.stderr
+    rc, res, err = run({"issues": rows, "truncated": False, "include_archived": True})
+    want = {"open_real": 3, "open_archived": 1, "open_visible": 2, "balance_7d": 2}
+    got = {k: (res or {}).get(k) for k in want}
+    if rc != 0 or got != want or [(w["created"], w["closed"]) for w in res["weeks"][:2]] != [(3, 1), (0, 1)]:
+        return f"saldo errado: rc {rc}, {got} {res and res['weeks'][:2]} ({err[:120]})"
+    for bad in ({"issues": rows, "truncated": True, "include_archived": True}, {"issues": rows, "truncated": False}):
+        rc, _, err = run(bad)
+        if rc != 2 or "NÃO MEDI" not in err:
+            return f"lista truncada ou sem arquivados tem de ser NÃO MEDI rc 2: rc {rc} ({err[:120]})"
+    return ""
+
+
+
 def c_candidate(tm=None):
     w = World(tm)
     w.seed()
@@ -269,7 +413,7 @@ def c_related(tm=None):
     t = "Catálogo de cartões com portão novo"
     rc, out, err = w.run("item.create", "--title", t, "--related", "KG-1,grafo#NO_X")
     d = desc_of(w, t)
-    if rc != 0 or d != "Relacionados (busca antes de abrir): KG-1, grafo#NO_X":
+    if rc != 0 or d != "Relacionados (busca antes de abrir): KG-1, grafo#NO_X\n\nOrigem: pedido":
         return f"--related não gravou a relação: rc {rc}, corpo {d!r} ({err[:120]})"
     rc, _, _ = w.run("item.create", "--title", "Outro", "--related", "KG-1;rm -rf")
     if rc != 2:
@@ -449,6 +593,15 @@ CASES = [
     ("limitcut", "termo comum que enche o --limit é lacuna declarada e o --no-match cria", c_limit_cut),
     ("fixtureonly", "repo só com grafo de fixture: lacuna que não bloqueia, o --no-match cria", c_fixture_only),
     ("nextstep", "card criado: stderr aponta o /engineer:start dele, stdout segue JSON; recusa não aponta", c_next_step),
+    ("origin", "sem --origin: rc 1, gate create-origin, nada criado (SAC-1295)", c_origin_missing),
+    ("originbad", "--origin fora da lista, repetida ou --replaces inválido: rc 2", c_origin_bad),
+    ("originwrites", "a origem vai no corpo como «Origem: <x>»", c_origin_writes),
+    ("brake", "saldo 7 d positivo: card [core] de achado/ideia em prioridade baixa no Backlog é recusado (gate create-brake)", c_brake),
+    ("brakescope", "fora do alcance (pedido, subtarefa, P1/P2, --replaces, outro dono, outro estado, --parent) o freio não atua; --replaces grava «Substitui»", c_brake_scope),
+    ("brakeok", "saldo ≤ 0: o freio solta e a busca segue", c_brake_balance_ok),
+    ("brakefail", "saldo que não se mede (falha ou lista truncada): LACUNA rc 2, nada criado", c_brake_unmeasured),
+    ("brakenolist", "executável sem item.list: lacuna declarada, sem freio", c_brake_nolist),
+    ("balance", "backlog-balance.py: arquivado aberto conta, semanas e saldo certos; truncada ou sem arquivados = NÃO MEDI", c_balance),
 ]
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
@@ -487,6 +640,20 @@ MUTANTS = [
      "        if False:", "expired"),
     ("próximo passo no stdout", "tm.sh", '/engineer:start ${id}" >&2', '/engineer:start ${id}"', "nextstep"),
     ("sem o próximo passo", "tm.sh", '  [ -z "${id}" ] || echo', '  true || echo', "nextstep"),
+    ("origem opcional", "create-search-gate.py", '    if not origin:\n        print(json.dumps({"gate": "create-origin"',
+     '    if False:\n        print(json.dumps({"gate": "create-origin"', "origin"),
+    ("origem fora da lista aceita", "create-search-gate.py", "    if origin[0] not in ORIGINS:", "    if False:", "originbad"),
+    ("origem não grava", "create-search-gate.py", "        if ORIGIN_FOOTER:\n            args = with_footer(args, ORIGIN_FOOTER)\n", "", "originwrites"),
+    ("sem freio", "create-search-gate.py", '    if res["balance_7d"] <= 0:', '    if True:', "brake"),
+    ("freio ignora a prioridade", "create-search-gate.py", "and _prio(prio) not in (1, 2) and", "and", "brakescope"),
+    ("--replaces não solta", "create-search-gate.py", "    if not in_scope or replaces:", "    if not in_scope:", "brakescope"),
+    ("freio falha aberta", "create-search-gate.py", '        die(f"LACUNA: o saldo do backlog não se mediu',
+     '        return\n        die(f"LACUNA: o saldo do backlog não se mediu', "brakefail"),
+    ("truncada vira saldo", "backlog-balance.py", '    if data.get("truncated"):', '    if False:', "brakefail"),
+    ("sem item.list derruba", "create-search-gate.py", '    if "item.list" not in caps:', '    if False:', "brakenolist"),
+    ("arquivado aberto some", "backlog-balance.py",
+     '    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]',
+     '    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED and not i.get("archivedAt")]', "balance"),
 ]
 
 
@@ -505,7 +672,8 @@ def main():
     by_key = {k: fn for k, _, fn in CASES}
     clean = build_tree(os.path.join(SCRATCH, "clean"))
     targets = sorted({m[4] for m in MUTANTS})
-    stub_cases = {"fails", "nosearch", "truncated", "capfail", "limitcut"}
+    stub_cases = {"fails", "nosearch", "truncated", "capfail", "limitcut", "origin", "originbad", "brake", "brakescope",
+                  "brakeok", "brakefail", "brakenolist"}
     clean_bad = []
     for k in targets:
         try:

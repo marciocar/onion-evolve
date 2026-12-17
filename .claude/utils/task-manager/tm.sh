@@ -13,10 +13,12 @@
 #   tm.sh activity.list SAC-65  ·  tm.sh hierarchy.context SAC-65  ·  tm.sh inline.refs SAC-65
 #   tm.sh comment.add SAC-65 "texto em markdown"   (ou --body-file <arquivo>)
 #   tm.sh status.transition SAC-65 <nomeDoEstado|stateId>
-#   tm.sh item.create --title T [--description D] [--project P] [--parent ID] (--related <ids> | --no-match "<termos>") [--node <arquivo.kg.yaml#ID>]
+#   tm.sh item.create --title T --origin pedido|achado|ideia|subtarefa [--description D] [--project P] [--parent ID] (--related <ids> | --no-match "<termos>") [--replaces <ID>] [--node <arquivo.kg.yaml#ID>]
 #     → busca antes de abrir: sem uma das duas flags, busca nos cards e nos grafos e sai rc 1 (create-search-gate.py)
+#     → a origem é obrigatória, e com saldo de 7 d positivo o card [core] de achado/ideia em P3/P4 só abre com --replaces
+#       ou prioridade 1/2 (freio de entrada, SAC-1295; o saldo é o backlog-balance.py)
 #     → o card nasce com nó no grafo (card-node.py, SAC-1244); --node liga ao nó que o gerou e vale no subtask_create
-#   tm.sh item.archive SAC-65 [--dry-run]   (idempotente: já arquivada não chama a mutação)
+#   tm.sh item.archive SAC-65 [--dry-run] [--allow-open "<motivo>"]   (idempotente; card aberto recusa sem --allow-open, SAC-1295)
 #   tm.sh item.unarchive SAC-65 [--dry-run] (desfaz o arquivamento; idempotente)
 #   tm.sh item.list [--state N] [--state-type completed,canceled] [--older-than-days N] [--team KEY] [--project P] [--include-archived] [--with-description] [--limit N]
 #   tm.sh estimate.points SAC-65 5|--clear   ·   tm.sh estimate.points_read SAC-65   ·   tm.sh due_date.set SAC-65 2026-11-30|--clear --set-by "quem" [--note "texto"]

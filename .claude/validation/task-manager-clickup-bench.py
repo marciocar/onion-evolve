@@ -259,7 +259,7 @@ class Fake:
 
 
 # ── rodar o tm.sh como a sessão roda ─────────────────────────────────────────
-GATE_FOOTER = "\n\nRelacionados (busca antes de abrir): BENCH-0"
+GATE_FOOTER = "\n\nRelacionados (busca antes de abrir): BENCH-0\n\nOrigem: pedido"
 
 
 def run(tm_dir, fake, *args, token=TOKEN, stdin=None, extra_env=None):
@@ -267,6 +267,8 @@ def run(tm_dir, fake, *args, token=TOKEN, stdin=None, extra_env=None):
     # relação com um id fixo (o portão tem a bancada própria, task-manager-create-search-bench.py).
     if args[:1] == ("item.create",) and "--related" not in args and "--no-match" not in args:
         args = (*args, "--related", "BENCH-0")
+    if args[:1] == ("item.create",) and "--origin" not in args:
+        args = (*args, "--origin", "pedido")   # a origem é obrigatória (SAC-1295); esta bancada mede outra coisa e declara «pedido»
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLICKUP_", "TM_", "LINEAR_"))}
     env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
                 "TM_CLICKUP_COMMENT_PAGE": str(COMMENT_PAGE), "LC_ALL": "C.UTF-8"})
