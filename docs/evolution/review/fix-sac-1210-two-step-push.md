@@ -2,7 +2,8 @@
 branch: fix/sac-1210-two-step-push
 pr: pendente
 date: 2026-12-16
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 011ab7d0978e102b94aabd712732a42f06162d082783a8ec041241418f664d7c
+reviewed_code_sha256: fd877b72d4df9402555e2e25628dfd0f6145d1c2cca15efc340be88e1e9c2501
 reviewed_head: 55b675f60
 findings_total: 15
 findings_real: 15
