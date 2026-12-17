@@ -83,3 +83,7 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 - A origem é declaração de quem abre: `pedido` não se confere (nada prova que o maestro pediu), e a prova é a linha
   «Origem» no corpo, auditável. `subtarefa` exige `--parent`.
 - Provider sem `completedAt` (o kg local) conta o fechamento pela última atualização do card fechado.
+- O `--replaces <id>` não se confere: o id não é lido nem fechado, e a prova é a linha «Substitui» no corpo.
+- Card com `--parent` ou com `--state` fora de Backlog não passa pelo freio, qualquer que seja a origem.
+- O cache de 1 h não distingue o provider: trocar de provider serve o saldo antigo até o cache vencer.
+- A bancada prova a seção do pulso isolada, não que o pulso a chama.

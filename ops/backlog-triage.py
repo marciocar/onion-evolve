@@ -2,7 +2,7 @@
 """backlog-triage.py — a planilha de triagem dos cards ABERTOS REAIS do task manager (SAC-1295, 2026-12-17). Core-only.
 
 Por que existe: o maestro em 17/12, «estamos abrindo mais cards que fechando», e sobre a primeira proposta «ações
-efetivas, pensadas, medidas e não só imaginadas sem critério». Medido no mesmo dia: 488 abertos reais (230 visíveis e
+efetivas, pensadas, medidas e não só imaginadas sem critério». Medido no mesmo dia: 488 abertos reais (229 visíveis e
 259 ARQUIVADOS ainda abertos, 193 deles arquivados em 03/12 no estouro do teto do Linear) e saldo de +39 cards/semana.
 O arquivamento escondia abertos do contador; este script conta o que está aberto de verdade e propõe um destino a cada um.
 

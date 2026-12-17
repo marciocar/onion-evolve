@@ -308,6 +308,19 @@ def c_balance(tm=None):
         rc, _, err = run(bad)
         if rc != 2 or "NÃO MEDI" not in err:
             return f"lista truncada ou sem arquivados tem de ser NÃO MEDI rc 2: rc {rc} ({err[:120]})"
+    # o relógio não se move por ambiente, e --now sem --issues recusa (a medida ao vivo usa a hora real)
+    f = os.path.join(base, "i.json")
+    with open(f, "w", encoding="utf-8") as fh:
+        json.dump({"issues": rows, "truncated": False, "include_archived": True}, fh)
+    env = dict(os.environ, BACKLOG_BALANCE_NOW="2100-01-01T00:00:00Z")
+    p = subprocess.run(["python3", "-I", "-B", bb, "measure", "--json", "--issues", f], capture_output=True, text=True,
+                       timeout=30, env=env)
+    if p.returncode != 0 or json.loads(p.stdout).get("measured_at", "").startswith("2100"):
+        return f"BACKLOG_BALANCE_NOW moveu o relógio da medida: rc {p.returncode} {p.stdout[:120]}"
+    p = subprocess.run(["python3", "-I", "-B", bb, "measure", "--json", "--now", "2026-12-17T00:00:00Z", "--exe-kind",
+                        "py", "--exe", "/nonexistent"], capture_output=True, text=True, timeout=30)
+    if p.returncode != 2 or "--now só vale com --issues" not in p.stderr:
+        return f"--now sem --issues tem de recusar rc 2: rc {p.returncode} ({p.stderr[:120]})"
     return ""
 
 
@@ -662,6 +675,11 @@ MUTANTS = [
      "balance"),
     ("data torta derruba", "backlog-balance.py", "    except (ValueError, TypeError, AttributeError) as e:\n        raise Unmeasured",
      "    except ImportError as e:\n        raise Unmeasured", "balance"),
+    ("relógio por ambiente", "backlog-balance.py", "    return dt.datetime.now(dt.timezone.utc)",
+     '    e = os.environ.get("BACKLOG_BALANCE_NOW")\n    return dt.datetime.fromisoformat(e.replace("Z", "+00:00")) if e else dt.datetime.now(dt.timezone.utc)',
+     "balance"),
+    ("--now ao vivo aceito", "backlog-balance.py", '        if opts.get("--now") and not opts.get("--issues"):',
+     "        if False:", "balance"),
     ("sem item.list derruba", "create-search-gate.py", '    if "item.list" not in caps:', '    if False:', "brakenolist"),
     ("arquivado aberto some", "backlog-balance.py",
      '    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]',

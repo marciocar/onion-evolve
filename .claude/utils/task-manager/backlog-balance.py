@@ -2,9 +2,9 @@
 """backlog-balance.py — o SALDO do backlog: quantos cards entram e quantos saem, e quantos estão abertos DE VERDADE
 (SAC-1295, 2026-12-17).
 
-Por que existe: o maestro em 17/12, «estamos abrindo mais cards que fechando». Medido no mesmo dia: 870 cards criados
-em 30 dias, saldo de +39 por semana, e 488 abertos reais, dos quais 259 ARQUIVADOS ainda abertos (193 arquivados em
-03/12 no estouro do teto do Linear). O contador que todos olhavam (abertos visíveis, 230) escondia mais da metade.
+Por que existe: o maestro em 17/12, «estamos abrindo mais cards que fechando». Medido no mesmo dia: 821 cards criados
+em 28 dias, saldo de +39 na última semana, e 488 abertos reais, dos quais 259 ARQUIVADOS ainda abertos (193 arquivados em
+03/12 no estouro do teto do Linear). O contador que todos olhavam (abertos visíveis, 229) escondia mais da metade.
 Nenhuma peça media a entrada contra a saída. Esta mede, e é a régua que o freio do item.create (create-search-gate.py)
 e o pulso da batuta (baton-pulse.sh) leem.
 
@@ -44,10 +44,11 @@ class Unmeasured(Exception):
 
 
 def _now(now=None):
+    # o relógio só se fixa por --now, e só junto com --issues (arquivo de bancada); nenhuma variável de ambiente o
+    # move: um BACKLOG_BALANCE_NOW no futuro esvaziava a semana 0 e soltava o freio sem rastro (passada isolada)
     if now:
         return dt.datetime.fromisoformat(now.replace("Z", "+00:00"))
-    env = os.environ.get("BACKLOG_BALANCE_NOW")
-    return dt.datetime.fromisoformat(env.replace("Z", "+00:00")) if env else dt.datetime.now(dt.timezone.utc)
+    return dt.datetime.now(dt.timezone.utc)
 
 
 def _ts(s):
@@ -190,6 +191,10 @@ def main(argv):
         print("backlog-balance: --max-age ≥ 0 e --weeks entre 1 e 52, inteiros", file=sys.stderr)
         return 3
     try:
+        if opts.get("--now") and not opts.get("--issues"):
+            print("backlog-balance: --now só vale com --issues (relógio fixo é de bancada, nunca da medida ao vivo)",
+                  file=sys.stderr)
+            return 2
         res = measure(opts.get("--exe-kind"), opts.get("--exe"), max_age, weeks, opts.get("--issues"), opts.get("--now"))
     except Unmeasured as e:
         print(f"backlog-balance: NÃO MEDI — {e}", file=sys.stderr)
