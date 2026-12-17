@@ -3,18 +3,18 @@ branch: fix/sac-1210-two-step-push
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: 0537c8040
-findings_total: 11
-findings_real: 11
+reviewed_head: 55b675f60
+findings_total: 15
+findings_real: 15
 findings_blocking: 6
 tokens: 0
 duration_min: 27
 findings_fixed: 8
-verdict: REJECTED_AND_FIXED
+verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a, 3ª em 0537c8040)"
-nota: "A cura da 3ª passada foi escrita depois dela e ainda NÃO foi relida: reviewed_head aponta o que o refutador leu, e o carimbo recusa até o revisor final trocar o head, os totais e o verdict. tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
+reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a, 3ª em 0537c8040, 4ª em 55b675f60)"
+nota: "Totais somados das 4 passadas. A 4ª leu o head final e aprovou: 0 bloqueante do delta; os 4 achados dela são limites (SAC-1425 e Limites declarados). tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
 ---
 
 # Passada adversarial: `fix/sac-1210-two-step-push`
@@ -61,8 +61,10 @@ causa e a forma que passa.
 4. **Head `0537c8040`, REPROVADO** (3ª passada, 1 bloqueante, curado e ainda não relido): duas das três provas de que o `cd`
    deu certo supunham que o script se encerra quando ele falha, e isso nem sempre acontece. A cura retira as duas provas, em
    vez de listar exceções.
-5. **Revisor final: PENDENTE.** Campos a preencher: `reviewed_head`, `findings_total`, `findings_real`, `findings_blocking`,
-   `findings_fixed`, `tokens`, `duration_min`, `verdict`.
+5. **Head `55b675f60`, APROVADO** (4ª passada, 4 achados, 0 bloqueante do delta): a classe da 3ª fechou. Os quatro achados
+   ficam como limites: um que já existe na base e não é do delta (o `cd` redefinido como função na mesma linha passa) e a
+   falta de casos de `until`/`while` com o `cd` na condição, ambos no card SAC-1425; uma recusa a mais e o `cd` que falha por
+   permissão, declarados em Limites.
 
 ## Medições da 2ª cura
 
@@ -93,3 +95,7 @@ liga ao push por `&&` e a pasta atual está na produção, inclusive com `|| exi
 
 Também não vê (3ª passada): o `cd` para pasta que a própria linha apaga; e o fetch para uma ref que a mesma linha transformou
 em ponteiro.
+
+Da 4ª passada: não vê o `cd` redefinido como função na mesma linha, que já passava na base, e faltam casos de `until`/`while`
+com o `cd` na condição (os dois no SAC-1425); não vê o `cd` literal para pasta que existe e falha por permissão (a guarda o
+toma por certo). Recusa a mais: `cd --`, `pushd` e `-C` relativo.
