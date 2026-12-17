@@ -3,17 +3,18 @@ branch: feat/sac-1344-turn-line
 pr: pendente
 date: 2026-12-17
 reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "passada isolada PENDENTE: os campos do revisor seguem PREENCHA até o core rodar o refutador"
+reviewed_head: 2505f3d8e
+findings_total: 11
+findings_real: 11
+findings_blocking: 2
+tokens: 282720
+duration_min: 12
+findings_fixed: 9
+verdict: FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "Agente revisor separado (code-reviewer), só leitura, mandato de refutar, cópia em mktemp, sobre a rodada 4. 1ª passada (cfc390b31): REJECTED, 5 achados (1 motivo, 1 menor herdado, 3 nits). 2ª: REJECTED, 4 (o bloqueante A: o caminho except chutava o início na linha do shell). 3ª: APPROVED, 2 (mutante vivo no re-turno pelo except, cabeçalho longo). Curados 9; declarados o 4 (marca perdida por 1 byte) e o C (message não-objeto conta como prompt). Confirmação final sobre o 2505f3d8e."
+nota: "As três passadas anteriores, do core, reprovaram o 2a50ae638 e o cdbfee20f e aprovaram o 723cc87fa com limites; os números acima são só os da rodada 4. tokens = soma dos três turnos do revisor; duration_min estimado (o relógio do revisor não bate)."
 ---
 
 # Passada adversarial: `feat/sac-1344-turn-line`
@@ -74,7 +75,27 @@ Rodada 4 (a 3ª passada aprovou o 723cc87fa com limites; curas pequenas antes do
 
 ## Achados
 
-Passada isolada pendente (do core).
+Passadas isoladas do core: a 1ª reprovou o 2a50ae638 (B1-B3 e 3 mutantes vivos), a 2ª o cdbfee20f (início do turno), a
+3ª aprovou o 723cc87fa com limites (as curas da rodada 4).
+
+Passada isolada da rodada 4 (agente revisor separado, só leitura, cópia em mktemp, 16 transcritos sintéticos e 260 reais
+lidos só na forma das linhas) sobre o cfc390b31: REJECTED, 5 achados reais, os 5 pedidos da rodada passam por execução e o
+caminho comum não regrediu (latência antes/depois 86/83, 120/117, 110/114 ms):
+1. (menor, motivo da reprovação) sem marca e com o arquivo além de 8 MiB o início sai «-», e o cabeçalho prometia o último
+   prompt: o cabeçalho agora diz a lacuna, e o t9b prende o comportamento.
+2. (menor, já existia) linha que não é objeto JSON, ou `message` que não é objeto, derrubava o hook com rc 1 e sem linha:
+   as linhas não-objeto saem da leitura e `_msg` protege o acesso (t12).
+3. (nit) teto negativo virava 0 e toda linha saía «-»: negativo vale o padrão, como o `max_bytes()` da lib (t13).
+4. (nit) o teto perde a marca por 1 byte: conservador (sai lacuna, nunca chute), declarado, sem cura.
+5. (nit) depois da marca só `!`: o início caía na linha do shell; agora é lacuna (t14).
+
+2ª passada (árvore com as curas): REJECTED, 4 achados. A (bloqueante): o caminho except não aplicava a lacuna do t14 e
+gravava a linha do shell: curado (t14b). B: o filtro das linhas não-objeto não tinha mutante que o matasse: o lixo do t12
+foi para depois do último prompt (t12b). C (nit): `message` não-objeto numa linha de usuário conta como prompt: declarado
+(não aparece em transcrito real). D: cabeçalho com linha de mais de 200 caracteres: quebrada.
+
+3ª passada: APPROVED, 2 achados. O `any(...)` do except não tinha mutante: t14c (re-turno de Stop barrado sem a lib, o
+início fica no prompt). A linha do «Esc» de 142 caracteres: quebrada. Confirmação final sobre o 2505f3d8e.
 
 ## Mutantes
 
@@ -87,7 +108,7 @@ Passada isolada pendente (do core).
   e2h1, et0, et0b.
 - baton_stop_guard, rodadas 2 e 3: (t2b) último marcador, (t5b) filho sem cmdline, (t7) início = 1º prompt depois da marca,
   (t7b) a marca de fim de turno delimita; rodada 4: (t8) `!` entre turnos, (t8b) comando local, (t9) sem marca, (t10)
-  teto de 8 MiB, (t11) caminho except.
+  teto de 8 MiB, (t11) caminho except; da passada da rodada 4: (t9b), (t12), (t13), (t14).
 
 ## Limites declarados
 
