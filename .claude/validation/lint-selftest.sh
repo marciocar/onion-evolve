@@ -57399,7 +57399,7 @@ PY2
 
   # ── 2ª PASSADA ISOLADA (16/12): o `cd` que se supunha certo, a pasta só conhecida em runtime, e o fetch de destino literal ──
   # T — sentada na produção, com commit local, a feat já existente e a worktree w2 na branch `outra`. Se o `cd` pode falhar ou não
-  # rodar, o push se julga também da pasta atual. O que liga o `cd` ao push (`&&`, `|| exit`, `set -e`, condição do `if`) passa.
+  # rodar, o push se julga também da pasta atual. Só `&&` e a condição do `if`/`while` ligam o `cd` ao push (3ª passada).
   local TORN='after if sure else either(after, PLACE[1] or before)]' TORN0='after]'
   local ADDF='git worktree add -b feat ../w1' ADDN='git worktree add -b nova ../w1'
   _pdb "(t1) worktree add; cd; push com lease → VETO" 2 "${M}" sentada "${ADDF}; cd ../w1; git push --force-with-lease origin HEAD" "${L}" "${TORN}" "${TORN0}"
@@ -57412,15 +57412,44 @@ PY2
   _pdb "(t4) cd dentro de pipe && push → VETO" 2 "${M}" sentada 'cd ../w2 | cat && git push origin HEAD' "${L}" 'or after in ("|", "|&", "&"):' ':'
   _pdb "(t5) cd dentro de if que não roda; push → VETO" 2 "${M}" sentada 'if [ -d nada ]; then cd ../w2; fi; git push origin HEAD' "${L}" 'PLACE[:] = [end if kind == "{" else either(end, skipped), either(end, skipped)]' 'PLACE[:] = [end, end]'
   _pdb "(t6) o mesmo por alias de shell gravado → VETO" 2 "${M}" sentada '[ -d nada ] && cd ../w2; git up' "${L}" '                    ALIAS_SEEN.discard(text) ' '                    pass '
-  _pdb "(t7) set -e não cobre o cd sob condição → VETO" 2 "${M}" sentada 'set -e; [ -d nada ] && cd ../w2; git push origin HEAD' "${L}" 'self.errexit and self.alone and' 'self.errexit and'
+  _pdb "(t7) set -e não cobre o cd sob condição → VETO" 2 "${M}" sentada 'set -e; [ -d nada ] && cd ../w2; git push origin HEAD' "${L}" 'PLACE[1] = either(PLACE[1] or places(), self.torn)' 'pass'
   _pdb "(t7a) ! cd && push: só segue quando o cd falha → VETO" 2 "${M}" sentada "${ADDF}; ! cd ../w1 && git push origin HEAD" "${L}" 'if "!" in seg[:2]:' 'if False:'
-  _pdb "(t8) worktree nova, tudo com && → passa" 0 "${M}" sentada "${ADDN} && cd ../w1 && git push -u origin HEAD" "${L}" '        if op != "&&" and not (' '        if not ('
+  _pdb "(t8) worktree nova, tudo com && → passa" 0 "${M}" sentada "${ADDN} && cd ../w1 && git push -u origin HEAD" "${L}" '        if op != "&&":' '        if True:'
   _pdb "(t8a) o mesmo, com && no fim da linha → passa" 0 "${M}" sentada "${ADDN} &&"$'\ncd ../w1 &&\ngit push -u origin HEAD' "${L}" 'or ch.strip("\n") == "" and fresh and chain.op != ";":' 'or False:'
   _pdb "(t8b) o mesmo, com o push num grupo → passa" 0 "${M}" sentada "${ADDN} && cd ../w1 && { git status; git push -u origin HEAD; }" "${L}" $'                if w == "{":\n                    self.both(places())' $'                if False:\n                    pass'
-  _pdb "(t9) cd || exit 1; push → passa" 0 "${M}" sentada "${ADDN}; cd ../w1 || exit 1; git push -u origin HEAD" "${L}" '            if self.left and self.op == "||" and self.won is not None:' '            if False:'
-  _pdb "(t9a) cd || { aviso; exit 1; }; push → passa" 0 "${M}" sentada "${ADDN}; cd ../w1 || { echo erro; exit 1; }; git push -u origin HEAD" "${L}" '                elif won is not None and self.left:' '                elif False:'
-  _pdb "(t9b) cd || echo; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || echo erro; git push -u origin HEAD" "${L}" 'self.left = ws[0] in ("exit", "return")' 'self.left = True'
-  _pdb "(t10) set -e, um comando por linha → passa" 0 "${M}" sentada $'set -euo pipefail\n'"${ADDN}"$'\ncd ../w1\ngit push -u origin HEAD' "${L}" 'self.errexit = a[0] == "-"' 'self.errexit = False'
+  _pdb "(t9) cd || exit 1; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || exit 1; git push -u origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t9a) cd || { aviso; exit 1; }; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || { echo erro; exit 1; }; git push -u origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t9b) cd || echo; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || echo erro; git push -u origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t9c) cd || return 1 no topo; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || return 1; git push -u origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t9d) cd || (exit 1): só encerra o subshell; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || (exit 1); git push -u origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t9e) cd || { teste && exit 1; }: o exit pode não rodar; push → VETO" 2 "${M}" sentada "${ADDN}; cd ../w1 || { [ -n \"\$X\" ] && exit 1; }; git push -u origin HEAD" "${L}" "${TORN}" "${TORN0}"
+  _pdb "(t10) set -e, um comando por linha → VETO" 2 "${M}" sentada $'set -euo pipefail\n'"${ADDN}"$'\ncd ../w1\ngit push -u origin HEAD' "${L}" "${TORN}" "${TORN0}"
+  # a recusa ensina a saída certa e não mostra marcador interno (__ONION_…); o mutante devolve a mensagem antiga
+  _pdmsg() {  # <nome> <preparo> <comando> <texto esperado na recusa> <arquivo rel. a hooks/> <ANTIGO> <NOVO>
+    [ -z "${ONION_PUSH_DEST_TABLE:-}${_refs}" ] || return 0
+    local mh ra=1 rb=1
+    _pdok() { /usr/bin/grep -qF -- "$1" "${sb}/err" && ! /usr/bin/grep -qF '__ONION_' "${sb}/err"; }
+    _pdreset "$2"; _pdrc "${H}" "${M}" "$3" >/dev/null
+    if _pdok "$4"; then record_pass "push-dest: $1"
+    else record_fail "push-dest: $1" "$(head -c 300 "${sb}/err")"; fi
+    mh="$(mktemp -d "${sb}/mut.XXXXXX")"; cp -r "${H}/." "${mh}/"
+    _pdrc "${mh}" "${M}" "$3" >/dev/null; _pdok "$4" && ra=0
+    OLD="$6" NEW="$7" python3 -I - "${mh}/$5" <<'PY'
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if s.count(o) == 1:
+    open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"]))
+PY
+    _pdrc "${mh}" "${M}" "$3" >/dev/null; _pdok "$4" && rb=0
+    _prove_mutation "push-dest: $1 (MUT)" "${H}/$5" "${mh}/$5" "${ra}" "${rb}"
+    rm -rf "${mh}"
+  }
+  _pdmsg "(t9f) a recusa do cd || exit ensina && e git -C" sentada "${ADDN}; cd ../w1 || exit 1; git push -u origin HEAD" 'git -C <pasta absoluta> push' \
+    "${L}" 'ligue os dois por && (cd <pasta> && git push …) ou use git -C <pasta absoluta> push …' 'ligue o `cd` ao push só com &&'
+  _pdmsg "(t9g) pasta de runtime: a recusa diz «pasta que não consegui determinar»" sentada 'cd "$X"; git push origin HEAD:main' 'pasta que não consegui determinar' \
+    "${L}" '("pasta que não consegui determinar" if spot == UNKNOWN else spot)' 'spot'
+  _pdmsg "(t9h) \$C:refs/heads/x: a recusa culpa a origem dinâmica" '' 'C=$(git rev-parse HEAD); git push origin $C:refs/heads/x' 'a origem do refspec' \
+    "${L}" '"a origem do refspec %s só se conhece em runtime; escreva-a por extenso" if all(' '"o refspec %s só se conhece em runtime; escreva a branch por extenso" if all('
   _pdb "(t11) if cd; then push; fi → passa" 0 "${M}" sentada "${ADDN}; if cd ../w1; then git push -u origin HEAD; fi" "${L}" 'self.both(self.pre if self.frames[-1][0] in ("if", "while") else places())' 'pass'
   _pdb "(t13) cd no corpo de função que ninguém chama → VETO" 2 "${M}" sentada 'f(){ cd ../w2; }; git push --force-with-lease origin HEAD' "${L}" '                if kind == "function":' '                if False:'
   _pdb "(t13a) o mesmo, com a palavra function → VETO" 2 "${M}" sentada 'function f { cd ../w2; }; git push origin HEAD' "${L}" '"case", "{", "function"):' '"case", "{"):'

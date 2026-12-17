@@ -3,18 +3,18 @@ branch: fix/sac-1210-two-step-push
 pr: pendente
 date: 2026-12-16
 reviewed_diff_sha256: pendente
-reviewed_head: 665845f7a32d
-findings_total: 10
-findings_real: 10
-findings_blocking: 5
+reviewed_head: 0537c8040
+findings_total: 11
+findings_real: 11
+findings_blocking: 6
 tokens: 0
 duration_min: 27
-findings_fixed: 7
+findings_fixed: 8
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a)"
-nota: "A cura da 2ª passada foi escrita depois dela e ainda NÃO foi relida: reviewed_head aponta o que o refutador leu, e o carimbo recusa até o revisor final trocar o head, os totais e o verdict. tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
+reviewer: "subagente separado, só leitura, que não escreveu o diff (1ª passada em 70caa104057a, 2ª em 665845f7a, 3ª em 0537c8040)"
+nota: "A cura da 3ª passada foi escrita depois dela e ainda NÃO foi relida: reviewed_head aponta o que o refutador leu, e o carimbo recusa até o revisor final trocar o head, os totais e o verdict. tokens não foi medido (0); duration_min é só o da 2ª passada. Os detalhes das formas ficam no card, porque este repo é público."
 ---
 
 # Passada adversarial: `fix/sac-1210-two-step-push`
@@ -35,8 +35,9 @@ causa e a forma que passa.
 3. **A config que não se lê não é config vazia**: falha de leitura recusa push e fetch; byte fora do UTF-8 na config
    se lê normalmente.
 4. **O `cd` que pode falhar ou não rodar vale pelas duas pastas** (2ª passada): o push se julga na pasta nova e na atual, e
-   recusa se uma delas estiver na produção. Passa quando o `cd` está ligado ao push por `&&`, por `|| exit`, por `set -e`
-   ou pela condição do `if`. A recusa ensina a ligar por `&&`, ou a dizer o destino.
+   recusa se uma delas estiver na produção. Passa quando o `cd` está ligado ao push por `&&` ou pela
+   condição do `if`/`while`; `|| exit`, `|| return` e `set -e` não contam como prova (3ª passada). A recusa ensina a
+   ligar por `&&`, a usar `git -C <pasta absoluta>`, ou a dizer o destino.
 5. **Pasta só conhecida em runtime** (2ª passada): branch por extenso passa; o que depende da branch atual de lá recusa,
    com essa causa; a config consultada é a da casa.
 
@@ -57,7 +58,10 @@ causa e a forma que passa.
    - a frase «sem veto a menos» do grafo: corrigida e remedida.
 3. **Achado do autor durante a cura** (não é de revisor): o `cd` dentro de corpo de função, de lista mandada para o fundo e
    de grupo em pipe tinha o mesmo defeito, e um deles também era regressão contra a base. Curado, com caso e mutante.
-4. **Revisor final: PENDENTE.** Campos a preencher: `reviewed_head`, `findings_total`, `findings_real`, `findings_blocking`,
+4. **Head `0537c8040`, REPROVADO** (3ª passada, 1 bloqueante, curado e ainda não relido): duas das três provas de que o `cd`
+   deu certo supunham que o script se encerra quando ele falha, e isso nem sempre acontece. A cura retira as duas provas, em
+   vez de listar exceções.
+5. **Revisor final: PENDENTE.** Campos a preencher: `reviewed_head`, `findings_total`, `findings_real`, `findings_blocking`,
    `findings_fixed`, `tokens`, `duration_min`, `verdict`.
 
 ## Medições da 2ª cura
@@ -85,4 +89,7 @@ por outra via (SAC-1336); branch de integração que não é a produção (SAC-1
 
 Recusa a mais: origem do refspec só conhecida em runtime, ainda que o destino seja literal; remoto-espelho e config
 ilegível, que recusam também a forma com o destino por extenso; e o `cd` para pasta que a própria linha cria, quando nada o
-liga ao push e a pasta atual está na produção.
+liga ao push por `&&` e a pasta atual está na produção, inclusive com `|| exit` ou `set -e`, que antes passavam.
+
+Também não vê (3ª passada): o `cd` para pasta que a própria linha apaga; e o fetch para uma ref que a mesma linha transformou
+em ponteiro.

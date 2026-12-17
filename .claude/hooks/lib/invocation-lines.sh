@@ -73,12 +73,14 @@
 # config real do repo (bloco «O DESTINO EFETIVO»). O critério é a PROVA: config que não se lê (git ausente, erro, teto de tempo),
 # remoto, refspec ou opção que o juiz não resolve, e config gravada na mesma string recusam, com a causa; no fetch, só passa para
 # `origin/<produção>` o `refs/heads/<produção>` do próprio origin (outro destino por extenso passa). O `cd` que pode falhar ou não
-# rodar vale pelas DUAS pastas: o push se julga na nova e na atual (bloco «ONDE O GIT PODE RODAR»). Pasta só conhecida em runtime:
+# rodar vale pelas DUAS pastas: o push se julga na nova e na atual (bloco «ONDE O GIT PODE RODAR»); só o `&&` e a condição do
+# `if`/`while` provam que ele rodou (`|| exit` e `set -e` não: 3ª passada). Pasta só conhecida em runtime:
 # o destino por extenso passa, o que depende da branch de lá recusa, e a config que vale é a da casa.
 # Limites, por classe. Não vê: o que um comando ANTERIOR já mudou na identidade do origin ou no transporte; a config de OUTRO repo
 # cuja pasta só se conhece em runtime; o que só se conhece em runtime sem nada literal que o denuncie; a escrita de ref que não é
 # push nem fetch. Recusa a mais: origem do refspec só conhecida em runtime, ainda que o destino seja literal; e remoto-espelho ou
-# config ilegível, que recusam também a forma com o destino por extenso. O inventário fica nos cards do SAC-1210.
+# config ilegível, que recusam também a forma com o destino por extenso; e o `cd` ligado ao push por `|| exit` ou `set -e`.
+# O inventário fica nos cards do SAC-1210.
 # RAMO DE PRODUÇÃO (2026-10-12): `main` sempre, mais `gitflow.branch.master` OU a branch padrão LOCAL dos
 # remotos (`refs/remotes/*/HEAD`), ou `master` sem fonte nenhuma. Não vê: `origin/HEAD` defasado do host
 # (`git remote set-head origin -a` o atualiza), produção com outro nome sem nenhuma das fontes, e o padrão
@@ -909,9 +911,10 @@ def move_place(lit):
 
 
 class Chain:
-    """A cadeia de comandos de um texto: diz se o `cd` que passou vale, e até quando o sucesso dele segue provado."""
+    """A cadeia de comandos de um texto: diz se o `cd` que passou vale, e até quando o sucesso dele segue provado. Só `&&` e a
+    condição do `if`/`while` provam; `exit`, `return` e `set -e` não (3ª passada: nem sempre encerram o script)."""
     def __init__(self):
-        self.op, self.won, self.alone, self.errexit, self.frames, self.left = ";", None, True, False, [], False
+        self.op, self.frames = ";", []
         self.pre = self.base = self.now = self.torn = places()
 
     def both(self, dirs):
@@ -921,9 +924,8 @@ class Chain:
         self.now, self.torn = places(), PLACE[1] or places()
         for w in seg:
             if w in ("if", "while", "until", "for", "case", "{", "function"):
-                # quadro: [palavra, pastas se o bloco não rodar, pastas no fim de cada ramo, o que vale se o `||` não rodar, pastas na entrada]
-                self.frames.append(["function" if isinstance(w, FnBrace) else w, [] if w == "{" and self.op not in ("&&", "||") else self.torn, [],
-                                    self.won if self.op == "||" else None, self.torn])
+                # quadro: [palavra, pastas se o bloco não rodar, pastas no fim de cada ramo, pastas na entrada]
+                self.frames.append(["function" if isinstance(w, FnBrace) else w, [] if w == "{" and self.op not in ("&&", "||") else self.torn, [], self.torn])
                 if w == "{":
                     self.both(places())
                 if w == "function":
@@ -937,13 +939,11 @@ class Chain:
                 if w == "else":
                     self.frames[-1][1] = []
             elif w in ("}", "fi", "done", "esac") and self.frames:
-                kind, skipped, ends, won, entry = self.frames.pop()
+                kind, skipped, ends, entry = self.frames.pop()
                 end = either(places(), ends)
                 PLACE[:] = [end if kind == "{" else either(end, skipped), either(end, skipped)]
                 if kind == "function":
                     self.both(entry)
-                elif won is not None and self.left:
-                    self.both(won)                         # `cd x || { …; exit 1; }`: quem segue passou pelo `cd`
                 self.now = self.torn = entry
                 continue
             elif w != "!":
@@ -952,7 +952,6 @@ class Chain:
 
     def end(self, seg, after):
         """`after` é o operador que vem depois. Um comando que mudou de pasta (o `cd`, ou a função que o traz) só vale se rodou."""
-        ws = [w for w in seg if w not in KEYWORDS]
         if places() != self.now:
             if self.op.startswith("|") or after in ("|", "|&", "&"):
                 self.both(either(places(), PLACE[1] or [], self.now, self.torn))   # `a || cd x` pode não rodar; no pipe e no fundo não vale fora
@@ -960,27 +959,16 @@ class Chain:
                 PLACE[1] = either(PLACE[1] or places(), self.torn)
         if "!" in seg[:2]:
             PLACE[0] = PLACE[1]                            # `! cd x && …` segue quando o `cd` FALHOU
-        if ws:
-            self.left = ws[0] in ("exit", "return")
-            if self.left and self.op == "||" and self.won is not None:
-                self.both(self.won)
-            if ws[0] == "set" and not self.frames and self.op == ";":
-                for a in ws[1:]:
-                    if re.match(r"^[-+][a-z]*e", a):
-                        self.errexit = a[0] == "-"
 
-    def sep(self, op, nested):
+    def sep(self, op):
         self.pre = places()
-        if op == "||":
-            self.won = places()
-        # com `set -e`, o comando sozinho na linha que falha encerra o script: quem segue passou por ele
-        if op != "&&" and not (op == ";" and self.errexit and self.alone and not nested and not self.frames):
+        if op != "&&":
             PLACE[0] = PLACE[1]
         if op == "&":
             self.both(either(places(), self.base))         # a lista inteira foi para o fundo: o `cd` dela não vale aqui
         if op in (";", "&"):
             self.base = places()
-        self.alone, self.op = op == ";", op
+        self.op = op
 
 
 def git_target(words, env):
@@ -1808,7 +1796,10 @@ def canonical_git(words, where, env=None, shaky=False, torn=""):
         opaque_cfg and "a linha traz config de outra fonte (include, chave dinâmica ou --config-env), que não se lê aqui",
         same,
         any(DYNAMIC.search(r) or re.search(r"[*?\[]", r) for r in rnames) and "o remoto %s só se conhece em runtime; escreva o nome dele" % "/".join(rnames),
-        any(DYNAMIC.search(x) for x in specs) and "o refspec %s só se conhece em runtime; escreva a branch por extenso" % " ".join(x for x in specs if DYNAMIC.search(x)),
+        # `$C:refs/heads/x`: o destino já está por extenso, e a causa é a origem dinâmica (3ª passada)
+        any(DYNAMIC.search(x) for x in specs) and ("a origem do refspec %s só se conhece em runtime; escreva-a por extenso" if all(
+            ":" in x and not DYNAMIC.search(x.split(":", 1)[1]) for x in specs if DYNAMIC.search(x)) else
+            "o refspec %s só se conhece em runtime; escreva a branch por extenso") % " ".join(x for x in specs if DYNAMIC.search(x)),
         odd and "a opção %s não é conhecida; escreva-a por extenso" % odd,
         any(not pc.all("remote.%s.url" % r) and legacy_remote(r, where) for r in rnames) and "o remoto mora num arquivo de formato antigo, que não se lê aqui",
     ]
@@ -2249,7 +2240,7 @@ def run_tokens(tokens, depth, stdin_from=None):
                 elif ch == ")" or ch.strip("\n") == "" and fresh and chain.op != ";":
                     continue                               # padrão do `case`; quebra depois de `&&` continua a linha
                 else:
-                    chain.sep(";" if ch[0] in ";\n" else ch, opened)
+                    chain.sep(";" if ch[0] in ";\n" else ch)
                 fresh = True
         else:
             seg.append(t)
@@ -2305,7 +2296,7 @@ def git_at(words, env, spot, first, torn, blind):
     if GITDIRS and first:
         OUT.append("__ONION_GITDIR__ %s :: %s" % (shlex.quote(known or UNKNOWN), shlex.join(words)))
     line, remote, is_push = canonical_git(words, where, env, known == UNKNOWN,
-                                          torn and "o `cd` da linha pode falhar ou não rodar, e aí o push sai de outra pasta (%s); ligue o `cd` ao push só com &&" % spot)
+                                          torn and "o `cd` da linha pode falhar ou não rodar, e aí o push sai de outra pasta (%s); ligue os dois por && (cd <pasta> && git push …) ou use git -C <pasta absoluta> push …" % ("pasta que não consegui determinar" if spot == UNKNOWN else spot))
     _v = git_globals(words)[0]
     _v = words[_v].lower() if _v < len(words) else ""
     # refazer origin/<produção> num clone descartável, de pasta só conhecida em runtime, é rotina de revisão: ali o fetch só se
