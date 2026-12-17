@@ -74824,7 +74824,7 @@ MV
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="antes do movimento: ${ra} ${a} | depois: rc=${rc} ${o}"
     [ "${ra}" = 0 ] && grep -q '(código medido por delta)' <<< "${a}" && [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" \
       && grep -qF 'mudou o que não é carimbo: .claude/settings.json, .claude/validation/x.sh' <<< "${o}"; }
-  _eccase "linha movida depois do pre-pr reprova (o delta decide, não o code_id)" "    if have and git(['merge-base', '--is-ancestor', pre, 'HEAD'], repo).returncode == 0:" "    if False:" _ec_y9
+  _eccase "linha movida depois do pre-pr reprova (o delta decide, não o code_id)" "    if have and git(['merge-base', '--is-ancestor', pre, hd], repo).returncode == 0:" "    if False:" _ec_y9
   # (y1) o pre-pr escreve o carimbo; commitado, o juiz o aceita; código novo depois do pre-pr o invalida
   _ec_y1() { local o rc a ra b rb
     local w; w="${sb}/lw$(date +%N)"; _ec_wt "${w}" "feat/w${w##*lw}" 2026-12-06T10:00:00Z .claude/validation/x.sh
@@ -74979,7 +74979,7 @@ p = sys.argv[1]; d = json.load(open(p)); exec(os.environ["PYX"]); json.dump(d, o
   _ec_wt "${sb}/lf" feat/f 2026-12-01T10:00:00Z .claude/validation/x.sh 2026-12-06T10:00:00Z
   _ec_y5b() { local o rc; o="$(_ec_lint "$1" "${sb}/lf" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" && ! grep -q '^SOFT' <<< "${o}"; }
-  _eccase "a data de autor forjada não compra o SOFT" "'--format=%ct', f'{base}..HEAD'" "'--format=%at', f'{base}..HEAD'" _ec_y5b
+  _eccase "a data de autor forjada não compra o SOFT" "'--format=%ct', f'{base}..{hd}'" "'--format=%at', f'{base}..{hd}'" _ec_y5b
   # (y7) fail-closed: HEAD destacado sem GITHUB_HEAD_REF não é «fora de escopo» (rc 0), é NÃO MEDI (rc 3) (achado 6)
   "${G[@]}" -C "${sb}/lr" worktree add -q --detach "${sb}/ld" origin/main; printf 'm\n' >> "${sb}/ld/.claude/validation/x.sh"
   "${G[@]}" -C "${sb}/ld" commit -qam "feat: SAC-9"
