@@ -281,6 +281,7 @@ roles:
         .claude/hooks/worklog-precompact-breadcrumb.sh: "idem: hook opcional de migalha antes da compactacao; o mini nao leva hook"
         docs/knowledge-base/concepts/specification-driven-ai-abstraction-layer.md: "a doutrina SDAAL que os adapters de task manager e forge citam como fundamento; o adapter funciona sem ela"
         docs/knowledge-base/concepts/task-manager-abstraction.md: "a KB da abstracao de task manager; o README do task manager no mini cobre o uso"
+        docs/knowledge-base/concepts/backlog-inflow-brake.md: "o collect e o README do task manager a citam como doutrina do freio de entrada; o mini leva o gate (origem e freio) sem a KB"
         docs/sdaal/sdaal.md: "a especificacao SDAAL citada pelo adapter de operacao do ClickUp; e da versao completa"
         docs/knowledge-base/platforms/zoho-projects-api.md: "a referencia da API do Zoho citada pelo adapter; o adapter traz o necessario"
         docs/knowledge-base/concepts/knowledge-graph-sdaal.md: "warm-up, catch-up e engineer:work so a usam SE houver um .kg.yaml; o mini nao tem grafo"
