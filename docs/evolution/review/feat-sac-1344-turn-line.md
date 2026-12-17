@@ -42,6 +42,16 @@ Latência do hook (mediana de 30, transcrito sintético de 550 KB, intercalado, 
 
 Bancada pela fila em P2, uma família por vez: baton_stop_guard 88/0, idle_meter 17/0, baton_pulse 396/0.
 
+Rodada 2 (depois da passada isolada que reprovou o 2a50ae638, três bloqueantes do idle-meter.sh):
+- B1: turno sem linha dentro do vazio (a sessão bateu o pulso ali: batida dela no histórico, ou a hora do pulso do próximo
+  turno dentro do vazio) agora é LACUNA, nunca PARADA_INDEVIDA. Turno sem linha E sem pulso segue invisível (limite).
+- B2: o carimbo só prova vaga e card se a hora do pulso (coluna 6) está a até 2 h do fim do turno; senão vale a batida da
+  sessão nas 2 h, e sem ela SEM_PROVA.
+- B3: «-» em agentes, colegas ou fundo é SEM_PROVA, nunca zero; o caminho pelo histórico lê agentes e colegas.
+- Mutantes que sobreviveram, agora mortos: o último marcador de motivo (t2b), o `continue` do filho que sumiu (t5b) e o
+  limite inferior da janela do histórico (i3b). Casos com mutante para cada bloqueante: b1, b2, b3a, b3b.
+- `.claude/commands/meta/baton.md` e o cabeçalho do baton-pulse.sh diziam «4 colunas, as últimas 200»: corrigidos.
+
 ## Achados
 
 Passada isolada pendente (do core).
@@ -61,6 +71,8 @@ Passada isolada pendente (do core).
   varredura do /proc custava ~19 ms com carga 16 e ficou no pulso.
 - Com `ONION_BATON_STOP_GUARD=off` ou sem python3 o hook não roda e não há linha; o medidor vê o buraco como vazio sem prova
   só se houver linhas em volta.
+- O alvo (`D_UNDUE_IDLE_TARGET_1217`) entrou no MESMO commit do código: vale como registrado antes do merge e antes de
+  ligar, não como pré-registro anterior ao código no tempo.
 - O vazio entra no dia em que começa; vazio depois do último turno de cada sessão fica aberto e não conta.
 - O commit do código saiu com `--no-verify` como checkpoint declarado: o pre-commit local (181 famílias) passou de 30 min
   sob carga e foi morto pelo teto do comando; o pré-voo do head roda pela fila em P1.
