@@ -1,0 +1,56 @@
+---
+branch: feat/sac-577-cycle-leftovers
+pr: pendente
+date: 2026-12-17
+reviewed_diff_sha256: pendente
+reviewed_head: PREENCHA
+findings_total: PREENCHA
+findings_real: PREENCHA
+findings_blocking: PREENCHA
+tokens: PREENCHA
+duration_min: PREENCHA
+findings_fixed: PREENCHA
+verdict: PREENCHA
+elenxo: PREENCHA
+reviewer: PREENCHA
+nota: "passada isolada PENDENTE (é do core); os campos do revisor ficam até ela. Os três defeitos abaixo foram achados pela bancada e pelo gate do pre-pr, não pela passada."
+---
+
+# Passada adversarial: `feat/sac-577-cycle-leftovers`
+
+## O que muda
+
+- **SAC-592** (a trava do ciclo no CI do adotante): a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com
+  recibos) passa a valer em source, adopted, hub e standalone. Fora da fonte, todo achado sai SOFT, com a dica do
+  `Trivial: <motivo>`. O juiz (`engineer-cycle.sh lint-pr --event-body`) lê o corpo do PR do `GITHUB_EVENT_PATH`.
+  No merge-ref do Actions ele mede a cabeça do PR (`HEAD^2`), acha o carimbo de card nativo do ClickUp, e a base do
+  aviso é a branch de integração da casa. No core, o HARD não muda e o `Trivial:` do corpo não tem efeito. O molde
+  `ci-workflow-onion.tpl` declara a regra e a origem do corpo, sem passá-lo por expressão do Actions (injeção).
+- **SAC-590** (a linha do próximo passo): `tm.sh item.create` e `kg-decide-seal.sh` imprimem
+  `▶ Próximo: /engineer:start <card>` em stderr. O JSON do stdout e o rc saem como vieram.
+
+## Achados
+
+Achados da bancada e do gate do pre-pr, antes da passada isolada, cada um curado num commit próprio:
+
+1. **Âncoras de mutante sem efeito** (0f57d14f6). O y15 trocou `'HEAD'` por `hd` no juiz, e as âncoras dos mutantes
+   y9 («linha movida depois do pre-pr reprova») e y5b («a data de autor forjada não compra o SOFT») deixaram de casar:
+   o sed não mudava nada, e a guarda-da-guarda reprovou os dois na família engineer_cycle.
+2. **Registro das REGRAS defasado** (47c798d99). O `aplica-se` da REGRA 125 mudou e o `lint-rules.md` não foi
+   regenerado. A família rules_registry reprovou os casos (a) e (f).
+3. **Inventário do harness defasado** (98e672fe5). Os casos novos mudaram a contagem. A REGRA 80 (Números do
+   harness saem de SSOT gerada, nunca de comentário) barrou, como HARD, o 1º gate do pre-pr.
+
+## Mutantes
+
+- task-manager-create-search-bench direto: 22/22 casos e 23/23 mutantes (medido pelo agente anterior).
+- Famílias tocadas, rodadas sobre o código rebaseado em c91877f33: engineer_cycle 244/244, cycle_classify 30,
+  cycle_receipt 52, cycle_map 12, task_manager_dispatcher 40, env_exposure 66, private_repo_cite 59,
+  remeasure_contract 27, secret_gitignore 6, decide 57, adopter_shape 37, rules_registry 9,
+  task_manager_create_search rc 0.
+
+## Limites declarados
+
+- A passada isolada não rodou: ela é do core, sobre o head com pré-voo verde.
+- Editar só o corpo do PR não dispara o workflow: o aviso some na próxima rodada do lint (declarado no molde).
+- Fora do Actions não há arquivo de evento, e a regra cala fora da fonte.
