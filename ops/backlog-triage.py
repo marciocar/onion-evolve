@@ -46,6 +46,7 @@ TM = os.path.join(ROOT, ".claude", "utils", "task-manager", "tm.sh")
 STATE = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "onion", "backlog-triage")
 CLOSED = {"completed", "canceled"}
 DUP_JACCARD = 0.4
+PR_LIMIT = "5000"   # o gh corta calado no --limit: lista do tamanho do teto é NÃO MEDI
 STALE_DAYS = 21
 LOW_PRIO = {0, 3, 4}
 STOP = set("""
@@ -70,7 +71,10 @@ def terms(title):
 
 
 def ts(s):
-    return dt.datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+    if not s:
+        return None
+    t = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)   # --now sem fuso vale como UTC
 
 
 def load_json(path, what):
@@ -79,6 +83,13 @@ def load_json(path, what):
             return json.load(fh)
     except (OSError, ValueError) as e:
         die(f"NÃO MEDI — {what} ilegível em {path}: {e}", 2)
+
+
+def parse_json(text, what):
+    try:
+        return json.loads(text)
+    except ValueError as e:
+        die(f"NÃO MEDI — {what} devolveu JSON inválido: {e}", 2)
 
 
 def run(cmd, what, timeout=180):
@@ -92,8 +103,9 @@ def run(cmd, what, timeout=180):
 
 
 def read_issues(path):
-    d = load_json(path, "a lista de cards") if path else json.loads(
-        run(["bash", TM, "item.list", "--include-archived", "--limit", "5000"], "tm.sh item.list --include-archived"))
+    d = load_json(path, "a lista de cards") if path else parse_json(
+        run(["bash", TM, "item.list", "--include-archived", "--limit", "5000"], "tm.sh item.list --include-archived"),
+        "tm.sh item.list")
     if not isinstance(d, dict) or not isinstance(d.get("issues"), list):
         die("NÃO MEDI — a lista de cards não tem «issues»", 2)
     if d.get("truncated"):
@@ -104,11 +116,13 @@ def read_issues(path):
 
 
 def read_prs(path):
-    d = load_json(path, "os PRs mergeados") if path else json.loads(run(
-        ["gh", "pr", "list", "--state", "merged", "--limit", "5000", "--json", "number,title,body,headRefName,mergedAt"],
-        "gh pr list --state merged"))
+    d = load_json(path, "os PRs mergeados") if path else parse_json(run(
+        ["gh", "pr", "list", "--state", "merged", "--limit", PR_LIMIT, "--json", "number,title,body,headRefName,mergedAt"],
+        "gh pr list --state merged"), "gh pr list")
     if not isinstance(d, list):
         die("NÃO MEDI — os PRs mergeados não são uma lista", 2)
+    if not path and len(d) >= int(PR_LIMIT):
+        die(f"NÃO MEDI — gh devolveu {len(d)} PRs, o teto pedido: a lista pode ter cortado", 2)
     return d
 
 
@@ -224,7 +238,10 @@ def main():
         sys.exit(0 if e.code == 0 else 3)
     now = ts(a.now) if a.now else dt.datetime.now(dt.timezone.utc)
     issues = read_issues(a.issues)
-    rows = classify(issues, read_prs(a.prs), read_commits(a.commits), now)
+    try:
+        rows = classify(issues, read_prs(a.prs), read_commits(a.commits), now)
+    except (ValueError, TypeError, AttributeError, KeyError) as e:
+        die(f"NÃO MEDI — card com campo ilegível: {type(e).__name__}: {e}", 2)
     if a.candidates_only:
         print("\n".join(r["id"] for r in rows if r["candidate"] != "vivo"))
         return 0

@@ -92,11 +92,24 @@ def compute(data, now, weeks=4):
         raise Unmeasured("a lista veio sem os arquivados: os abertos arquivados ficariam fora")
     iss = data["issues"]
     opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]
+
+    def closed_at(i):
+        # o provider que não dá completedAt/canceledAt (o kg local) fecha pela última atualização do card fechado:
+        # sem isto todo card fechado nele ficava fora da saída e o saldo só subia (revisão da branch, achado 1)
+        if ((i.get("state") or {}).get("type")) not in CLOSED:
+            return None
+        return _ts(i.get("completedAt") or i.get("canceledAt") or i.get("updatedAt"))
+
     rows = []
+    try:
+        created_ts = [_ts(i.get("createdAt")) for i in iss]
+        closed_ts = [closed_at(i) for i in iss]
+    except (ValueError, TypeError, AttributeError) as e:
+        raise Unmeasured(f"data ilegível num card: {e}")
     for k in range(weeks):
         hi, lo = now - dt.timedelta(days=7 * k), now - dt.timedelta(days=7 * (k + 1))
-        created = sum(1 for i in iss if (t := _ts(i.get("createdAt"))) and lo < t <= hi)
-        closed = sum(1 for i in iss if (t := _ts(i.get("completedAt") or i.get("canceledAt"))) and lo < t <= hi)
+        created = sum(1 for t in created_ts if t and lo < t <= hi)
+        closed = sum(1 for t in closed_ts if t and lo < t <= hi)
         rows.append({"week": k, "created": created, "closed": closed, "balance": created - closed})
     return {
         "measured_at": now.isoformat(timespec="seconds"), "cards": len(iss), "open_real": len(opened),

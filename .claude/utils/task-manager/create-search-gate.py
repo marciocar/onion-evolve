@@ -426,7 +426,7 @@ def main():
     if not title.strip() or title.startswith("--"):
         die(f"--title sem valor (veio «{title}»): o título é o que a busca usa", 2)
     global ORIGIN_FOOTER
-    ORIGIN_FOOTER = check_origin(origin, replaces)
+    ORIGIN_FOOTER = check_origin(origin, replaces, parent)
     brake(provider, kind, exe, title, origin[0], replaces, args, parent)
     if related:
         ids = [x for v in related for x in re.split(r"[,\s]+", v) if x]
@@ -463,7 +463,7 @@ def main():
            f'repita com --no-match "{terms}" (grava a busca no corpo)')
 
 
-def check_origin(origin, replaces):
+def check_origin(origin, replaces, parent):
     """A origem do card é obrigatória (SAC-1295): sem ela não se mede de onde vem a entrada."""
     if len(origin) > 1:
         die("--origin repetida: passe uma só", 2)
@@ -475,6 +475,9 @@ def check_origin(origin, replaces):
         sys.exit(1)
     if origin[0] not in ORIGINS:
         die(f"--origin «{origin[0]}» fora da lista ({'|'.join(ORIGINS)})", 2)
+    if origin[0] == "subtarefa" and parent is None:
+        # subtarefa sem mãe seria a porta de fuga do freio (revisão da branch, achado 2)
+        die("--origin subtarefa exige --parent <ID> (a mãe); card solto escolhe pedido, achado ou ideia", 2)
     if len(replaces) > 1:
         die("--replaces repetida: passe um id só (o card que este fecha ou junta)", 2)
     if replaces and not ID_OK.match(replaces[0]):

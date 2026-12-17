@@ -964,7 +964,7 @@ echo "kg-decide-seal: ✅ selado — radar --integrity --schema exit 0${_csuf}${
 # o selo com destino mecanismo aponta o próximo passo (SAC-590), só em stderr. Guarda que é pergunta (Q_*) ainda não tem card
 if [ "${DESTINATION}" = mechanism ]; then
   case "${GUARD}" in
-    Q_*) echo "▶ Próximo: /engineer:start <card> — a guarda ${GUARD} ainda não tem card; abra-o com tm.sh item.create" >&2 ;;
+    Q_*) echo "▶ Próximo: /engineer:start <card> — a guarda ${GUARD} ainda não tem card; abra-o com tm.sh item.create --origin achado" >&2 ;;
     *) echo "▶ Próximo: /engineer:start ${GUARD}" >&2 ;;
   esac
 fi

@@ -197,7 +197,7 @@ def c_origin_missing(tm=None):
 def c_origin_bad(tm=None):
     w = World(tm, stub="ok")
     for extra in (["--origin", "palpite"], ["--origin", "pedido", "--origin", "achado"],
-                  ["--origin", "achado", "--replaces", "x;y"]):
+                  ["--origin", "achado", "--replaces", "x;y"], ["--origin", "subtarefa"]):
         rc, out, err = w.run("item.create", "--title", "Zebra", "--no-match", "zebra", *extra, origin=False)
         if rc != 2:
             return f"{extra}: rc {rc}, esperado 2 ({err[:120]})"
@@ -235,7 +235,7 @@ def c_brake(tm=None):
 def c_brake_scope(tm=None):
     # fora do alcance do freio: a busca roda (rc 1 do portão de busca, não do freio) e o --no-match cria
     w = World(tm, stub="ok", env={"STUB_LIST": "pos"})
-    cases = [(BRAKE_T, ["--origin", "pedido"]), (BRAKE_T, ["--origin", "subtarefa"]),
+    cases = [(BRAKE_T, ["--origin", "pedido"]), (BRAKE_T, ["--origin", "subtarefa", "--parent", "KG-9"]),
              (BRAKE_T, ["--origin", "achado", "--priority", "2"]), (BRAKE_T, ["--origin", "ideia", "--priority", "urgent"]),
              (BRAKE_T, ["--origin", "achado", "--replaces", "SAC-1"]), ("[brain] Zebra xilofone quântico", ["--origin", "achado"]),
              (BRAKE_T, ["--origin", "achado", "--state", "Todo"]), (BRAKE_T, ["--origin", "achado", "--parent", "KG-9"])]
@@ -286,7 +286,10 @@ def c_balance(tm=None):
     rows = [issue(1, "2026-12-16T00:00:00Z"), issue(2, "2026-12-15T00:00:00Z", archived="2026-12-15T01:00:00Z"),
             issue(3, "2026-11-01T00:00:00Z", "completed", "2026-12-14T00:00:00Z"),
             issue(4, "2026-12-01T00:00:00Z", "canceled", "2026-12-05T00:00:00Z", archived="2026-12-06T00:00:00Z"),
-            issue(5, "2026-12-12T00:00:00Z", "started")]
+            issue(5, "2026-12-12T00:00:00Z", "started"),
+            # provider sem completedAt (o kg local): fecha pela última atualização do card fechado
+            {"identifier": "B-6", "createdAt": "2026-11-01T00:00:00Z", "updatedAt": "2026-12-16T00:00:00Z",
+             "state": {"type": "completed"}}]
     def run(data):
         f = os.path.join(base, "i.json")
         with open(f, "w", encoding="utf-8") as fh:
@@ -295,11 +298,13 @@ def c_balance(tm=None):
                            capture_output=True, text=True, timeout=30)
         return p.returncode, (json.loads(p.stdout) if p.returncode == 0 else None), p.stderr
     rc, res, err = run({"issues": rows, "truncated": False, "include_archived": True})
-    want = {"open_real": 3, "open_archived": 1, "open_visible": 2, "balance_7d": 2}
+    want = {"open_real": 3, "open_archived": 1, "open_visible": 2, "balance_7d": 1}
     got = {k: (res or {}).get(k) for k in want}
-    if rc != 0 or got != want or [(w["created"], w["closed"]) for w in res["weeks"][:2]] != [(3, 1), (0, 1)]:
+    if rc != 0 or got != want or [(w["created"], w["closed"]) for w in res["weeks"][:2]] != [(3, 2), (0, 1)]:
         return f"saldo errado: rc {rc}, {got} {res and res['weeks'][:2]} ({err[:120]})"
-    for bad in ({"issues": rows, "truncated": True, "include_archived": True}, {"issues": rows, "truncated": False}):
+    for bad in ({"issues": rows, "truncated": True, "include_archived": True}, {"issues": rows, "truncated": False},
+                {"issues": rows + [{"identifier": "B-9", "createdAt": "ontem", "state": {"type": "backlog"}}],
+                 "truncated": False, "include_archived": True}):
         rc, _, err = run(bad)
         if rc != 2 or "NÃO MEDI" not in err:
             return f"lista truncada ou sem arquivados tem de ser NÃO MEDI rc 2: rc {rc} ({err[:120]})"
@@ -650,6 +655,13 @@ MUTANTS = [
     ("freio falha aberta", "create-search-gate.py", '        die(f"LACUNA: o saldo do backlog não se mediu',
      '        return\n        die(f"LACUNA: o saldo do backlog não se mediu', "brakefail"),
     ("truncada vira saldo", "backlog-balance.py", '    if data.get("truncated"):', '    if False:', "brakefail"),
+    ("subtarefa solta aceita", "create-search-gate.py", '    if origin[0] == "subtarefa" and parent is None:',
+     "    if False:", "originbad"),
+    ("fechado sem completedAt some", "backlog-balance.py",
+     'i.get("completedAt") or i.get("canceledAt") or i.get("updatedAt")', 'i.get("completedAt") or i.get("canceledAt")',
+     "balance"),
+    ("data torta derruba", "backlog-balance.py", "    except (ValueError, TypeError, AttributeError) as e:\n        raise Unmeasured",
+     "    except ImportError as e:\n        raise Unmeasured", "balance"),
     ("sem item.list derruba", "create-search-gate.py", '    if "item.list" not in caps:', '    if False:', "brakenolist"),
     ("arquivado aberto some", "backlog-balance.py",
      '    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]',

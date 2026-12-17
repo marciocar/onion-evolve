@@ -161,7 +161,7 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
   (medido: o SAC-767 para o título do SAC-1231). O mercado (Linear, GitHub) sugere por embeddings e não bloqueia;
   o bloqueio com escape declarado é escolha nossa, porque o chamador é agente e o conselho falhou.
 - **Bancada:** `.claude/validation/task-manager-create-search-bench.py` (família `run_task_manager_create_search_selftests`):
-  31 casos e 33 mutantes (os da origem, do freio e do saldo inclusos), cada mutante revertendo uma cura. Sem caso: a falha com rc diferente de zero do
+  31 casos e 36 mutantes (os da origem, do freio e do saldo inclusos), cada mutante revertendo uma cura. Sem caso: a falha com rc diferente de zero do
   `kg-corpus-grep` (a bancada prova o «zero grafos lidos»); fora de git, o recibo vale só para o mesmo diretório.
 
 ## Teto do provider: grava local e sincroniza depois (`tm.sh sync`)
