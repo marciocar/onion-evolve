@@ -13,6 +13,7 @@ duration_min: 5
 findings_fixed: 1
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: refutador isolado (agente separado, sonnet, só leitura em cópia mktemp)
 nota: "O refutador conferiu os onze selos por parse YAML contra a origin/main, o radar em cada grafo e a projeção do backlog byte a byte; o contrato por grafo não imprimiu saída e fica NÃO MEDIDO."
 ---
