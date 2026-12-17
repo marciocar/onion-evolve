@@ -75,7 +75,7 @@ def _full(path, pred):
     return rows[start:]
 
 
-def tail_until(path, pred, cap=None):
+def tail_until(path, pred, cap=None, full_on_cap=True):
     cap = max_bytes() if cap is None else cap
     size = os.path.getsize(path)
     got = []                 # linhas parseadas, do FIM para o começo
@@ -85,6 +85,10 @@ def tail_until(path, pred, cap=None):
     with open(path, "rb") as fh:
         while pos > 0:
             if read >= cap:
+                if not full_on_cap:      # quem pede o teto duro recebe o que leu, sem a linha pedida no início
+                    _trace("cap", read)
+                    got.reverse()
+                    return got
                 _trace("full", size)
                 return _full(path, pred)
             n = min(BLOCK, pos, cap - read)   # o teto é em bytes, não em blocos

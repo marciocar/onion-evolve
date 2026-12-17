@@ -74323,7 +74323,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     SG_WHY="rc=${rc} · modo $(stat -c %a "${d}/st/turn-lines.tsv" 2>&1) · linha: $(tr '\t' ' ' <<< "${l}")"
     [ "${rc}" = 0 ] && [ "$(stat -c %a "${d}/st/turn-lines.tsv")" = 600 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 1 ] \
       && awk -F'\t' -v n="${NOW}" 'NF == 13 && $1 == "v1" && $2 ~ /^[0-9]+$/ && $3 >= $2 && $4 == "S1" && $6 == n && $7 == 3 && $8 == 5 && $9 == 180 && $10 == 1 && $11 == 2 && $13 == "maestro" { ok = 1 } END { exit !ok }' <<< "${l}"; }
-  _sgcase "(t1) fim de turno grava uma linha só de medidas" "write_turn_line(ts_epoch(turn_first) if turn_first is not None else t0, rows)
+  _sgcase "(t1) fim de turno grava uma linha só de medidas" "write_turn_line(None if turn_gap else ts_epoch(turn_first) if turn_first is not None else t0, rows)
 " "pass
 " _sgt1
   _sgcase "(t1b) a linha nasce 0600 (a ACL do diretório não vence)" "os.fchmod(fd, 0o600)   # a ACL" "os.fchmod(fd, 0o644)   # a ACL" _sgt1
@@ -74339,7 +74339,8 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "        m = re.search(r'(?im)^[ \\t>*_-]*⏸\\uFE0F?[ \\t]*espera[ \\t]*:[ \\t]*([A-Za-zçãéá-]+)', t)" _sgt2b
   # (t7) o INÍCIO do turno é o 1º prompt depois da última marca de fim de turno, não o último prompt (2ª passada isolada de
   #      17/12: uma mensagem do maestro no meio do turno virava o começo dele, e o vazio anterior engolia o trabalho)
-  python3 - "${d}/tl_inter.jsonl" "${d}/tl_inter.t1" <<'SG_T7'
+  # variantes: inter (mensagem no meio), bang (`!` entre turnos), local (comando local entre turnos), nomark (sem marca)
+  local _v; for _v in inter bang local nomark; do python3 - "${d}/tl_${_v}.jsonl" "${d}/tl_${_v}.t1" "${_v}" <<'SG_T7'
 import datetime, json, sys
 now = datetime.datetime.now(datetime.timezone.utc)
 iso = lambda dt: dt.strftime('%Y-%m-%dT%H:%M:%S.000Z')
@@ -74352,15 +74353,40 @@ R = [{'type': 'user', 'uuid': 'old', 'timestamp': '2020-01-01T00:00:00Z', 'messa
      {'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 'a', 'content': 'ok'}]}},
      {'type': 'user', 'uuid': 'p2', 'timestamp': iso(now - datetime.timedelta(seconds=60)), 'message': {'role': 'user', 'content': 'mensagem no meio do turno'}},
      {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'fim do turno'}]}}]
+v = sys.argv[3]
+U = lambda txt, sec: {'type': 'user', 'timestamp': iso(t1 - datetime.timedelta(seconds=sec)), 'message': {'role': 'user', 'content': txt}}
+if v == 'bang':
+    R[3:3] = [U('<bash-input>ls</bash-input>', 30), U('<bash-stdout>a</bash-stdout><bash-stderr></bash-stderr>', 29)]
+elif v == 'local':
+    R[3:3] = [U('<command-name>/status</command-name>', 30), U('<local-command-stdout>ok</local-command-stdout>', 29)]
+elif v == 'nomark':   # sem marca nenhuma: vale a leitura antiga (o último prompt), nunca o 1º prompt do arquivo
+    del R[2]; t1 = now - datetime.timedelta(seconds=60)
 open(sys.argv[1], 'w', encoding='utf-8').write(''.join(json.dumps(r) + '\n' for r in R))
 open(sys.argv[2], 'w').write(str(int(t1.timestamp())))
 SG_T7
-  _sgt7() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local rc; rc="$(_sgrun "$1" tl_inter)"
-    SG_WHY="rc=${rc} · início gravado $(_sgtl | cut -f2) · esperado $(cat "${d}/tl_inter.t1")"; [ "${rc}" = 0 ] && [ "$(_sgtl | cut -f2)" = "$(cat "${d}/tl_inter.t1")" ]; }
+  done
+  _sgt7() { _sgmeas; rm -f "${d}/st/turn-lines.tsv"; local rc v="${SG_V:-inter}" want; want="${SG_WANT:-$(cat "${d}/tl_${SG_V:-inter}.t1")}"
+    rc="$(_sgrun "$1" "tl_${v}")"
+    SG_WHY="rc=${rc} · início gravado $(_sgtl | cut -f2) · esperado ${want}"; [ "${rc}" = 0 ] && [ "$(_sgtl | cut -f2)" = "${want}" ]; }
+  _sgt8() { SG_V=bang _sgt7 "$1"; }
+  _sgt8b() { SG_V=local _sgt7 "$1"; }
+  _sgt9() { SG_V=nomark _sgt7 "$1"; }
+  _sgt10() { ONION_TURN_MARK_MAX_BYTES=200 SG_WANT=- _sgt7 "$1"; }   # marca além do teto: início «-», lacuna declarada
+  _sgt11() { mkdir -p "${d}/nolib"; cp "$1" "${d}/nolib/x.sh"; _sgt7 "${d}/nolib/x.sh"; }   # sem a lib: o caminho except
   _sgcase "(t7) mensagem no meio do turno não o recomeça: o início é o 1º prompt depois da marca" \
-    "        rows, turn_first = wide[_pi[-1]:], wide[_pi[0]]" "        rows, turn_first = wide[_pi[-1]:], wide[_pi[-1]]" _sgt7
+    "        rows, turn_first = wide[_pi[-1]:], turn_first_of(wide)" "        rows, turn_first = wide[_pi[-1]:], wide[_pi[-1]]" _sgt7
   _sgcase "(t7b) a marca de fim de turno (stop_hook_summary) delimita o turno" \
     "    return r.get('type') == 'system' and r.get('subtype') in ('stop_hook_summary', 'turn_duration')" "    return False" _sgt7
+  _sgcase "(t8) um \`!\` entre turnos não abre o turno" \
+    "_SHELL_FORMS = ('<bash-input>', '<bash-stdout>', '<bash-stderr>', '<local-command-stdout>', '<local-command-stderr>')" "_SHELL_FORMS = ('<local-command-stdout>',)" _sgt8
+  _sgcase "(t8b) um comando local entre turnos não abre o turno" \
+    "text_of(nx).lstrip().startswith('<local-command-std'): continue" "text_of(nx).lstrip().startswith('<local-command-std'): pass" _sgt8b
+  _sgcase "(t9) transcrito sem marca: vale o último prompt, nunca o 1º do arquivo" \
+    "    if _pi and is_turn_mark(wide[0]):" "    if _pi:" _sgt9
+  _sgcase "(t10) marca além do teto: o início sai «-» (lacuna), nunca chutado" \
+    "        turn_gap = not (wide and is_turn_mark(wide[0])) and os.path.getsize(tp) > MARK_CAP" "        turn_gap = False" _sgt10
+  _sgcase "(t11) sem a lib (caminho except) o início também é o 1º prompt depois da marca" \
+    "    turn_first = turn_first_of(rows[_mk:]) if _mk >= 0 else None" "    turn_first = None" _sgt11
   # (t3) falha ao gravar (estado só leitura) não barra o turno: rc 0 e a lacuna dita
   _sgt3() { mkdir -p "${d}/ro3"; chmod 500 "${d}/ro3"; local rc=0
     printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":false}' "${d}/plain.jsonl" | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/ro3/x" bash "$1" >"${d}/out" 2>&1 || rc=$?
@@ -74388,7 +74414,7 @@ SG_T7
     rc="$(_sgrun "$1" plain)"; kill "${hp}" 2>&1; wait "${hp}" 2>/dev/null; rm -f "${d}/locked"
     SG_WHY="rc=${rc} · linhas $(wc -l < "${d}/st/turn-lines.tsv")"; [ "${rc}" = 0 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 0 ] && grep -q 'trava ocupada' "${d}/out"; }
   _sgcase "(t6) trava ocupada ⇒ sem linha e lacuna dita" "                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "                try: break" _sgt6
-  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt7 _sgt3 _sgt4 _sgt5 _sgt6
+  unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt7 _sgt8 _sgt8b _sgt9 _sgt10 _sgt11 _sgt3 _sgt4 _sgt5 _sgt6
   unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
   rm -rf "${d}"
 }
