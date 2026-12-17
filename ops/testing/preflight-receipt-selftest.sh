@@ -85,6 +85,7 @@ rec	        if h != blob_sha(a.commit, p):	        if False:	emit-script
 rec	        if not v.strip():	        if False:	emit-sem-quem
 rec	    text = re.sub(r"/(home|Users)/[^/\s]+", "~", text)	    text = str(text)	emit-privacidade
 run	mark_out="${mark}"; [ -z "${ART}" ] || mark=""	mark_out="${mark}"; true	artefatos-sem-cache
+run	  _art_load() { local l m;	  _art_load() { return 0; local l m;	artefatos
 run	  sel+=(--report "${ART}/report.tsv");	  sel+=(--timing);	preparo
 run	    flock -w 30 9 || exit 1	    true	dois-escritores
 run	  [ -z "$(ls -A "${ART}")" ] || {	  true || {	artefatos-recusas
