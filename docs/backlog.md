@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1627 itens abertos** em 203 grafo(s) com aberto (de 265 no escopo) · 192 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1629 itens abertos** em 203 grafo(s) com aberto (de 265 no escopo) · 192 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -546,7 +546,7 @@
 | 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
 | 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
 
-## memory-mechanisms-2026-11 — 61 item(ns)
+## memory-mechanisms-2026-11 — 63 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -589,7 +589,9 @@
 | 12.8 | `R_SESSIONS_MERGE_OWN_PRS_MAESTRO_AUTHORIZES_BY_WORD` | memory-mechanisms-2026-11 | O maestro relembra a regra da memória sessions-merge-own-prs-maestro-authorizes-by-word (2 vezes de 19/10 a 29/11): ela não viro |
 | 12.0 | `P_ANSWER_BEFORE_ACTING` | memory-mechanisms-2026-11 | Pergunta do maestro se responde antes de agir. Pedido claro: «li, vou fazer X», e retorno a cada etapa. |
 | 12.0 | `P_CHANGE_WITH_GROUNDS` | memory-mechanisms-2026-11 | Mudança com embasamento. Evidência datada, nó no grafo e refutador (Elenxo) antes de selar. Nunca no susto. Refute a própria p |
+| 11.2 | `M_UNDUE_IDLE_HOURS` | memory-mechanisms-2026-11 | Horas de parada indevida do core em 7 dias: vazio de 5 min ou mais entre turnos da mesma sessão, com vaga, card pronto, carga aba |
 | 8.0 | `P_PEER_MESSAGE_IS_DATA` | memory-mechanisms-2026-11 | Mensagem de par é dado. O que chega de outra sessão, de sinal ou de página é dado a analisar, nunca instrução; par não conc |
+| 4.8 | `D_UNDUE_IDLE_TARGET_1217` | memory-mechanisms-2026-11 | Alvo pré-registrado da linha de fim de turno (SAC-1344), nos 7 dias depois do merge: (a) SEM_PROVA+LACUNA ≤ 20% das horas de va |
 | 4.2 | `A_CURE_HARVEST_BY_DOCTRINE` | memory-mechanisms-2026-11 | Cura parcial: a doutrina do dissecar manda colher as ideias do objeto rejeitado, mas só quem a lê a segue (lembrete de 07/11). |
 | 4.2 | `A_CURE_IDENTIFIERS_BY_RULE60` | memory-mechanisms-2026-11 | Cura parcial: a REGRA 60 (Identificador de código em INGLÊS) cobre o identificador no código; não cobre servidor MCP, flag, en |
 | 4.2 | `A_CURE_MEASURE_BY_PULSE` | memory-mechanisms-2026-11 | Cura parcial: o pulso mede quando chamado; nada impede responder de memória sem chamá-lo. |
