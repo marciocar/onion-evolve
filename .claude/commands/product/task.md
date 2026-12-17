@@ -190,7 +190,7 @@ estão nos adapters — NÃO duplicar aqui:**
   l.67 já usava, diz o mesmo sem criar passivo novo a cada provider que entra)
 
 Sequência (idêntica em todos os provedores, variando só o adapter):
-0. **Buscar antes de abrir** (SAC-1233): `tm.sh item.create --title "<nome>"` sem flag busca nos cards e nos grafos e
+0. **Buscar antes de abrir** (SAC-1233): `tm.sh item.create --title "<nome>" --origin <origem>` sem `--related`/`--no-match` busca nos cards e nos grafos e
    sai rc 1 com os candidatos. Mesmo card → não crie, comente nele; relacionado → `--related <ids>`; nenhum →
    `--no-match "<termos>"`. Sem uma das duas o `tm.sh` recusa; busca que falha sai rc 2 (nada criado). As
    subtasks ficam fora do portão: a mãe é a relação. Todo `item.create` leva `--origin pedido|achado|ideia|subtarefa`

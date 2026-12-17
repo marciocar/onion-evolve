@@ -40,8 +40,8 @@ Quando o usuário apresentar uma nova task para coletar, você irá:
 
 - Certificar-se de que entende a task claramente e perguntar esclarecimentos se não entender
 - Rascunhar um título e descrição rápidos e apresentar ao usuário para aprovação. Fazer quaisquer alterações necessárias.
-- **Buscar antes de abrir** (SAC-1233): rode `bash .claude/utils/task-manager/tm.sh item.create --title "<título>"`
-  sem flag. O portão busca com os termos do título nos cards e nos grafos e sai rc 1 com os candidatos (id, estado,
+- **Buscar antes de abrir** (SAC-1233): rode `bash .claude/utils/task-manager/tm.sh item.create --title "<título>"
+  --origin <origem>` sem `--related` nem `--no-match` (sem `--origin` o portão recusa antes de buscar). O portão busca com os termos do título nos cards e nos grafos e sai rc 1 com os candidatos (id, estado,
   título). É o mesmo card → não abra, comente nele. Relacionado → repita com `--related <id,id>`. Nenhum serve →
   repita com `--no-match "<termos>"`. Busca que falha sai rc 2 e nada é criado (lacuna, nunca «zero»).
 - **Origem e freio de entrada** (SAC-1295): todo `item.create` leva `--origin pedido|achado|ideia|subtarefa` (sem ela,
