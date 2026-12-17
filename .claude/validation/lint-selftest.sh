@@ -2528,7 +2528,7 @@ PYEOF
 # ---------------------------------------------------------------------------
 _early_close_scan() { # $1=arquivo · ou --tree <arquivo>…: um processo só, com o arquivo na 1ª coluna (SAC-1434)
   python3 - "$@" <<'PY'
-import re, sys
+import os, re, sys
 BUILTIN = r'''(?:\bprintf\s+(?:'[^'\n]*'|"[^"\n]*")(?:\s+(?:"[^"\n]*"|\$\w+))*|\b(?:echo|_emit)\s+(?:"[^"\n]*"|\$\w+))(?:\s*2>/dev/null)?\s*'''
 PIPE = r'(?<!\|)\|(?!\|)\s*(?:\\\n\s*)?(?:\w+=\S+\s+)*'
 FORMS = (
@@ -2579,6 +2579,8 @@ def armed(pos, end):
 args = sys.argv[1:]
 tree = bool(args) and args[0] == '--tree'
 for path in (args[1:] if tree else args[:1]):
+    if tree and not os.path.exists(path):  # rastreado e apagado na árvore (remoção ainda sem commit): não há o que ler
+        continue
     src = open(path, encoding='utf-8', errors='replace').read()
     txt = re.sub(r'(?m)^[ \t]*#.*$', lambda m: ' ' * len(m.group(0)), src)
     fns = [(m.start(), m.group(1)) for m in re.finditer(r'(?m)^(\w+)\(\)', txt)]
@@ -2651,7 +2653,7 @@ _early_close_tree_files() { # $1=raiz · os scripts rastreados de .claude/ e ops
 
 _early_close_tree_judge() { # $1=raiz [arquivo…, relativos a ela; padrão: _early_close_tree_files] · rc 0 igual · 1 NOVO/FROUXA · 2 não mediu
   # Com a lista explícita, a linha de base só vale para os arquivos dela (o caso e o mutante medem um arquivo só).
-  local _root="$1" _sites _files _only=""; shift
+  local _root="$1" _sites _files _only="" _fl; shift
   [ "$#" -eq 0 ] || _only="$(printf '%s\n' "$@")"
   if [ "$#" -eq 0 ]; then
     _files="$(_early_close_tree_files "${_root}")" || { echo "a lista de arquivos não saiu de ${_root}"; return 2; }
@@ -2815,14 +2817,21 @@ GOOD
   declare -f _early_close_scan > "${_ecd}/scan.ok"
   sed "s/('grep-m', BUILTIN + PIPE + r'grep/('grep-m', BUILTIN + PIPE + r'NOgrep/" "${_ecd}/scan.ok" > "${_ecd}/scan.mut"
   ( eval "$(cat "${_ecd}/scan.mut")"; _early_close_tree_judge "${_ecd}/t" ops/novo.sh > /dev/null 2>&1 ) || _et_m=$?
-  # o caso é «o juiz reprova»: no intacto rc 1 vira 0 (caso satisfeito); no mutante rc 0 vira 1 (caso falha)
-  _prove_mutation "shell-pipefail: (MUT) a varredura da árvore que esquece uma forma é acusada" "${_ecd}/scan.ok" "${_ecd}/scan.mut" \
-    "$([ "${_et_i}" -eq 1 ] && echo 0 || echo 1)" "$([ "${_et_m}" -eq 1 ] && echo 0 || echo 1)"
+  # o caso é «o juiz reprova»: no intacto rc 1 vira 0 (caso satisfeito); no mutante só rc 0 (aprovou o sítio) o mata.
+  # rc 2 é o arranjo que não mediu (eval ou python do mutante quebrado): falha do caso, nunca mutante morto.
+  if [ "${_et_m}" -eq 2 ]; then
+    record_fail "shell-pipefail: (MUT) a varredura da árvore que esquece uma forma" "o mutante não mediu (rc 2): o arranjo quebrou, nada foi provado"
+  else
+    _prove_mutation "shell-pipefail: (MUT) a varredura da árvore que esquece uma forma é acusada" "${_ecd}/scan.ok" "${_ecd}/scan.mut" \
+      "$([ "${_et_i}" -eq 1 ] && echo 0 || echo 1)" "$([ "${_et_m}" -eq 1 ] && echo 0 || echo 1)"
+  fi
   # mutante 1b (lista afrouxada): a lista que perde ops/ é acusada sobre a árvore REAL (o passivo de ops/ sai FROUXA)
-  if ( _early_close_tree_files() { local _l; _l="$(git -C "$1" ls-files -- '.claude/*.sh')" || return 2; grep -vx '.claude/validation/lint-selftest.sh' <<< "${_l}" || true; }
-       _early_close_tree_judge "${REPO_ROOT}" > /dev/null 2>&1 ); then
-    record_fail "shell-pipefail: (MUT) lista sem ops/" "aprovou: a guarda não sente a perda de ops/ (o passivo de lá ficou sem juiz)"
-  else record_pass "shell-pipefail: (MUT) a lista que perde ops/ é acusada"; fi
+  # (depende de haver passivo em ops/: hoje o do pr-merge-verified.sh; zerado, este mutante muda de âncora)
+  local _et_b=0 _et_bo
+  _et_bo="$( _early_close_tree_files() { local _l; _l="$(git -C "$1" ls-files -- '.claude/*.sh')" || return 2; grep -vx '.claude/validation/lint-selftest.sh' <<< "${_l}" || true; }
+       _early_close_tree_judge "${REPO_ROOT}" 2>&1 )" || _et_b=$?
+  if [ "${_et_b}" -eq 1 ] && grep -q '^FROUXA .* em ops/' <<< "${_et_bo}"; then record_pass "shell-pipefail: (MUT) a lista que perde ops/ é acusada (FROUXA em ops/)"
+  else record_fail "shell-pipefail: (MUT) lista sem ops/" "rc=${_et_b} (espera 1, com FROUXA em ops/): $(tr '\n' ';' <<< "${_et_bo}")"; fi
   # mutante 2 (linha de base frouxa): um sítio da linha de base curado sem baixar o número é acusado (FROUXA)
   mkdir -p "${_ecd}/t/.claude/validation"
   cp "${REPO_ROOT}/.claude/validation/pipe-verdict-check.sh" "${_ecd}/t/.claude/validation/pipe-verdict-check.sh"
