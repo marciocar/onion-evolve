@@ -2,18 +2,20 @@
 branch: fix/kg-39-bench-idle-waits
 pr: pendente
 date: 2026-12-17
-reviewed_diff_sha256: pendente
-reviewed_head: PREENCHA
-findings_total: PREENCHA
-findings_real: PREENCHA
-findings_blocking: PREENCHA
-tokens: PREENCHA
-duration_min: PREENCHA
-findings_fixed: PREENCHA
-verdict: PREENCHA
-elenxo: PREENCHA
-reviewer: PREENCHA
-nota: "passada isolada PENDENTE: os campos do revisor seguem PREENCHA até o core rodar o refutador"
+reviewed_diff_sha256: c5a2cb64293284488109b9919b4288160b0e9a23d28a9eb9d8f9a2b5f3b5cf4c
+reviewed_code_sha256: ac389f8dfe90b21d9eb8c2bfe78c89c185f1ba56b79db7251c309b23ab8cb1c0
+reviewed_head: 72ea4ab6d
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 0
+duration_min: 0
+findings_fixed: 0
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "Passada isolada aberta pelo core (sessão dona) sobre o head 72ea4ab6d, só leitura, com mandato de refutar: APPROVED, 4 achados, todos limite, nenhum bloqueante."
+nota: "tokens e duration_min 0 = não medido nesta sessão (a passada é do core)."
 ---
 
 # Passada adversarial: `fix/kg-39-bench-idle-waits`
@@ -43,12 +45,17 @@ Medido na VPS em 17/12, pela fila em P2, uma vez cada, só a execução (sem a e
 
 ## Achados
 
+Quatro, todos LIMITE (nenhum bloqueia); vão em «Limites declarados» como L1 a L4.
+
 ## Mutantes
 
 ## Limites declarados
 
-- Uma medição por condição, com a carga da VPS variando entre 8 e 16: os números são ordem de grandeza, não média.
-- Na VPS a porta 1 já recusa, então o ganho da cota (437 → 417 s) é quase todo do WSL2; o resto é trabalho real (39 mutantes).
-- Ficam com a porta 1 os caminhos sem servidor da clickup e da linear-archive (`fake=None`): verbos que não chegam à rede.
-- O pré-voo (`preflight-families.sh`) escolhe família pelo corpo alterado no `lint-selftest.sh`: mudar só a bancada `.py`
-  externa não põe a família dela no pré-voo. As 5 famílias foram rodadas à mão, pela fila.
+- **L1.** Nada trava a regressão de tempo: só os timeouts (60/120 s do subprocess, `REQUEST_TIMEOUT` do adapter) seguram uma
+  espera que volte; a bancada não mede a própria duração. Na mesma linha, o SAC-1428: o pré-voo (`preflight-families.sh`)
+  escolhe família pelo corpo alterado no `lint-selftest.sh` e não escolhe a família de uma bancada `.py` externa (aqui o
+  pré-voo P1 rodou só a shell_pipefail_robustness; as 5 famílias rodaram à mão, pela fila).
+- **L2.** O ganho da cota só existe no WSL2 (a porta 1 cala lá; na VPS recusa, 437 → 417 s) e não foi medido pelo revisor.
+- **L3.** A porta 1 segue nos caminhos `fake=None` da clickup e da linear-archive (verbos que não chegam à rede).
+- **L4.** O servidor do `World` da cota fica no poll padrão: ele não tem `shutdown()`, então o giro de 0,5 s não pesa ali.
+- Uma medição por condição, com a carga da VPS entre 8 e 16: os números são ordem de grandeza, não média.
