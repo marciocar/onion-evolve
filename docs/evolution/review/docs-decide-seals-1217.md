@@ -4,17 +4,17 @@ pr: 1927
 date: 2026-12-17
 reviewed_diff_sha256: b857632c4590d52142a2e4b905b50d00c6bfafcfddcaf9cc25dd90a26c1108d1
 reviewed_code_sha256: 77fd76956712a735a0e045cdcc6d995781689875259dc4b281bbcbc4c788cb35
-reviewed_head: 7a65649f0
-findings_total: 0
-findings_real: 0
+reviewed_head: b8e33536b
+findings_total: 3
+findings_real: 1
 findings_blocking: 0
-tokens: 0
+tokens: 105238
 duration_min: 5
-findings_fixed: 0
-verdict: NO_FINDINGS
-elenxo: false
-reviewer: passada própria da sessão do core sobre o diff, sem revisor independente
-nota: "tokens 0 = não medido. O diff são onze selos gravados pelo kg-decide-seal.sh a partir das respostas do maestro no /meta:decide de 2026-12-17; sem código."
+findings_fixed: 1
+verdict: FIXED
+elenxo: true
+reviewer: refutador isolado (agente separado, sonnet, só leitura em cópia mktemp)
+nota: "O refutador conferiu os onze selos por parse YAML contra a origin/main, o radar em cada grafo e a projeção do backlog byte a byte; o contrato por grafo não imprimiu saída e fica NÃO MEDIDO."
 ---
 
 # Passada adversarial: `docs/decide-seals-1217`
@@ -25,7 +25,10 @@ Onze selos de 2026-12-17: quatro decisões já entregues na main registradas com
 
 ## Achados
 
-Nenhum. Cada selo passou pelo selador, que só sai 0 com radar e contrato verdes, e cada opção escolhida é a resposta do maestro na rodada.
+Três, nenhum bloqueante:
+1. `reviewed_head` defasado (7a65649f0 contra o head b8e33536b): real, curado neste resíduo.
+2. A `provenance` anterior vai para a narrativa no selo: comportamento documentado do selador, não defeito.
+3. D_PULO_PELO_CARIMBO_NO_CACHE_1183 sem «verified_against anterior»: correto, não havia valor.
 
 ## Mutantes
 
@@ -33,4 +36,4 @@ Não se aplica: sem código.
 
 ## Limites declarados
 
-Sem revisor independente, por ser diff só de selos gerados pela máquina.
+O contrato KG-SSOT por grafo não imprimiu saída na cópia do refutador; o pr-finalize o mediu verde no head.
