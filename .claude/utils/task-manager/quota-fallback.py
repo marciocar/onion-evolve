@@ -353,8 +353,12 @@ def comment_body(args):
 
 def comment(local, remote, args):
     ident, body, rargs, stdin = comment_body(args)
+    if ident and KEY_RE.match(ident) and local.canon(ident) != ident:   # alias KG-<origem>-<n> do card antigo (KG-62)
+        rargs = [local.canon(ident) if a == ident else a for a in rargs]
+        ident = local.canon(ident)
     entry = local.entry(ident) if ident and KEY_RE.match(ident) else None
     if entry and entry.get("remote"):
+        say(f"{ident} já subiu como {entry['remote']}: cite {entry['remote']} daqui em diante (o {ident} é só alias local)")
         rargs = [entry["remote"] if a == ident else a for a in rargs]
         ident, entry = entry["remote"], None
     refused = None

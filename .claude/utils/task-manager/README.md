@@ -191,7 +191,7 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 - **A origem no id (KG-62, 2026-12-18):** cada máquina tem o próprio armazém, e um `KG-1` da VPS e um `KG-1` do
   notebook eram cards diferentes com o mesmo nome. O card local nasce `KG-<origem>-<n>` (`KG-vps-3`, `KG-nb-3`). A
   origem é um rótulo curto (2 a 8 letras minúsculas), nunca endereço nem hostname, lido de `TM_LOCAL_ORIGIN` ou do
-  arquivo `~/.local/state/onion/tm-local/origin`, gravado uma vez por quem opera a máquina (passo de rollout:
+  arquivo `${XDG_STATE_HOME:-~/.local/state}/onion/tm-local/origin` (com `TM_LOCAL_ROOT` definido, o `origin` da pasta-mãe dele), gravado uma vez por quem opera a máquina (passo de rollout:
   `printf 'vps\n'` na VPS, `printf 'nb\n'` no notebook). Sem rótulo, ou com rótulo inválido, o card nasce `KG-<n>`
   como antes, com aviso: o fallback nunca perde card por configuração. O card antigo `KG-<n>` segue lido por `KG-<n>`
   e também por `KG-<origem>-<n>` (alias na leitura; nada é renomeado no disco), e o `sync` troca as duas formas pelo id
