@@ -3,12 +3,12 @@ branch: feat/kg-93-rerank-service
 pr: pendente
 date: 2026-12-18
 reviewed_diff_sha256: pendente
-reviewed_head: 92e351304
+reviewed_head: 209f92344
 findings_total: 5
 findings_real: 5
 findings_blocking: 2
-tokens: 210553
-duration_min: 9
+tokens: 294296
+duration_min: 11
 findings_fixed: 2
 verdict: REJECTED_AND_FIXED
 elenxo: true
@@ -53,3 +53,12 @@ do trabalhador foi provada à mão (exceção injetada em `_work`).
 - O smoke barra o CE constante e o CE que devolve a ordem do RRF, mas não um CE que ignora a pergunta e mesmo assim reordena, já que o RRF põe o `D_RERANK` em 1º com este embedder.
 - A morte do trabalhador (rc 70) e `ready=false` foram provados à mão, não pela bancada.
 - A revisão do pre-pr deixou no KG-103: casos do índice e da recarga, percentil do p95, install do wrapper em `--test`, o `rerank-p95` que acusa homem-morto no pulso do merge até o deploy, o cron do alarme e o grupo de leitura do log (ato do maestro). O índice de vetores é o KG-99; a cópia do wrapper no juiz do MOAT, o KG-100.
+
+## Rodada 4 (só o delta do rebase, 2026-12-18)
+
+O rebase sobre a main (que recebeu o PR #1937, KG-78) deu conflito na linha `SELFTEST_CORE_ONLY_FAMILIES` de
+`.claude/validation/lint-selftest.sh`. A resolução manteve as duas famílias novas (`gokapi_upload` e `rerank_service`).
+Refutador isolado novo (sonnet, só leitura) conferiu o delta entre `92e351304` e `209f92344`: o código fora de docs vem
+inteiro da main (o `ops/gokapi-upload.sh` é idêntico à main, e as linhas do `lint-selftest.sh` contra a main são as que o
+KG-93 já trazia); a lista tem 46 famílias, sem perder nenhuma da main nem do PR; `bash -n` rc 0. Veredito APPROVED, sem
+achados. Custo: ~84 mil tokens de subagente e 2 min.
