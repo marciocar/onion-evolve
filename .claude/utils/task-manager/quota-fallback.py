@@ -27,6 +27,14 @@ marcar deixa "sending": o sync seguinte procura aquele uuid no remoto e, se acha
 feita desde o envio, campo a campo (catch_up). Se a procura errar, o provider recusa o id repetido.
 Uma trava por armazém serializa a gravação local e cada passo do sync.
 Só quem chama dispara o sync: nada aqui agenda.
+
+Origem no id (KG-62, 2026-12-18): cada máquina tem o próprio armazém, e um KG-1 da VPS e um KG-1 do notebook eram
+cards diferentes com o mesmo nome. O card local passa a nascer KG-<origem>-<n> (KG-vps-3, KG-nb-3). A origem é um rótulo
+curto (2 a 8 letras minúsculas), nunca endereço nem hostname, lido de TM_LOCAL_ORIGIN ou do arquivo `origin` na pasta
+tm-local da máquina (${XDG_STATE_HOME:-~/.local/state}/onion/tm-local/origin), gravado uma vez por quem opera a máquina.
+Sem rótulo, o card nasce KG-<n> como antes, com aviso: o fallback existe para nunca perder card, e recusar aqui faria o
+card sumir na hora em que o provider está fora. O card antigo KG-<n> segue lido por KG-<n> e também por KG-<origem>-<n>
+(alias na leitura; nada é renomeado no disco). Card que já subiu opera no provider, e o aviso manda citar o id remoto.
 """
 import contextlib
 import fcntl
@@ -41,8 +49,9 @@ import uuid
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KG = os.path.join(HERE, "adapters", "kg.py")
-KEY_RE = re.compile(r"^KG-[1-9][0-9]{0,8}$")
-REF_RE = re.compile(r"(?<![\w-])KG-[1-9][0-9]{0,8}(?![\w-])")
+KEY_RE = re.compile(r"^KG-(?:([a-z]{2,8})-)?([1-9][0-9]{0,8})$")
+REF_RE = re.compile(r"(?<![\w-])KG-(?:[a-z]{2,8}-)?[1-9][0-9]{0,8}(?![\w-])")
+ORIGIN_RE = re.compile(r"^[a-z]{2,8}$")
 MIRROR = "tm-mirror"
 KG_STATES = {"backlog", "todo", "in progress", "in review", "done", "canceled"}
 PRIORITY = {"none": "0", "urgent": "1", "high": "2", "normal": "3", "medium": "3", "low": "4"}
@@ -80,10 +89,48 @@ def root_dir(kind="tm-local", env="TM_LOCAL_ROOT"):
     return os.path.join(base, "onion", kind, f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}")
 
 
+def key_num(key):
+    return int(KEY_RE.fullmatch(key).group(2))
+
+
+def read_origin(root):
+    """(rótulo, de onde veio). O rótulo vem de TM_LOCAL_ORIGIN, senão do arquivo `origin` na pasta tm-local (ao lado dos
+    armazéns). Sem rótulo, ou com rótulo ilegível ou inválido, devolve '' com aviso: o card nasce KG-<n> como antes e nunca
+    se perde por configuração (o fallback existe para não perder card), e o id nunca sai de um rótulo adivinhado."""
+    tag, where = os.environ.get("TM_LOCAL_ORIGIN", "").strip(), "TM_LOCAL_ORIGIN"
+    if not tag:
+        where = os.path.join(os.path.dirname(root), "origin")
+        try:
+            with open(where, encoding="utf-8") as fh:
+                tag = fh.read().strip()
+        except FileNotFoundError:
+            return "", where
+        except (OSError, UnicodeDecodeError) as e:
+            say(f"o rótulo de origem em {where} não se lê ({type(e).__name__}): o card nasce sem origem; conserte o arquivo")
+            return "", where
+    if not ORIGIN_RE.fullmatch(tag):
+        say(f"rótulo de origem inválido em {where}: '{tag[:40]}' (2 a 8 letras minúsculas, como vps ou nb); "
+            "o card nasce sem origem")
+        return "", where
+    return tag, where
+
+
 class Local:
     def __init__(self):
         self.root = root_dir()
         self.delivery = os.path.join(self.root, "delivery")
+        self.origin, self.origin_from = read_origin(self.root)
+
+    def canon(self, key):
+        """O alias da leitura: KG-<origem desta máquina>-<n> lê o card antigo KG-<n> quando só ele existe."""
+        m = KEY_RE.fullmatch(key or "")
+        if not m or not m.group(1) or m.group(1) != self.origin:
+            return key
+        cards = os.path.join(self.root, "store", "cards")
+        if os.path.isfile(os.path.join(cards, f"{key.lower()}.kg.yaml")):
+            return key
+        legacy = f"KG-{m.group(2)}"
+        return legacy if os.path.isfile(os.path.join(cards, f"{legacy.lower()}.kg.yaml")) else key
 
     def exists(self):
         return os.path.isdir(os.path.join(self.root, "store"))
@@ -105,7 +152,7 @@ class Local:
             yield
 
     def kg(self, *args, stdin=None):
-        env = {**os.environ, "KG_TASKS_ROOT": os.path.join(self.root, "store")}
+        env = {**os.environ, "KG_TASKS_ROOT": os.path.join(self.root, "store"), "KG_KEY_ORIGIN": self.origin}
         r = subprocess.run(["python3", "-I", "-B", KG, *args], capture_output=True, text=True, env=env, input=stdin)
         if r.returncode != 0:
             raise Fail(f"o adapter kg local recusou {args[0]} (rc {r.returncode}): {r.stderr.strip()[:400]}", r.returncode)
@@ -143,7 +190,7 @@ class Local:
             return {}
         rows = self.kg("item.list", "--with-description", "--limit", "1000000")["issues"]
         return {c["identifier"]: (c, self.entry(c["identifier"], c))
-                for c in sorted(rows, key=lambda c: int(c["identifier"][3:]))}
+                for c in sorted(rows, key=lambda c: key_num(c["identifier"]))}
 
     def by_remote(self, remote):
         return next((k for k, (_, e) in self.cards().items() if e.get("remote") == remote), None)
@@ -208,6 +255,9 @@ def create(local, remote, verb, args):
     is_sub = verb == "hierarchy.subtask_create"
     parent = (pos[0] if pos else None) if is_sub else o.get("parent")
     refused = None
+    if parent and KEY_RE.match(parent) and local.canon(parent) != parent:   # mãe citada pelo alias KG-<origem>-<n>
+        args = [local.canon(parent) if a == parent else a for a in args]
+        parent = local.canon(parent)
     parent_entry = local.entry(parent) if parent and KEY_RE.match(parent) else None
     if parent_entry and parent_entry.get("remote"):   # a mãe já subiu: vale o id remoto
         args = [parent_entry["remote"] if a == parent else a for a in args]
@@ -250,6 +300,9 @@ def create(local, remote, verb, args):
             f"o sync o sobe{' sem o ' + ' e sem o '.join(lost) if lost else ' como foi pedido'}")
     why = f"o {remote.provider} recusou por cota" if refused else f"a mãe {parent} ainda não subiu"
     say(f"{why}; {card['identifier']} {NOTICE} (tm.sh sync)")
+    if not local.origin:
+        say(f"o id {card['identifier']} não diz de que máquina veio: grave o rótulo curto da máquina (vps, nb) em "
+            f"{local.origin_from} para os próximos nascerem KG-<origem>-<n> (KG-62)")
     emit({**card, "local": True, "pending_sync": True, "provider": remote.provider})
     return 0
 
@@ -364,6 +417,8 @@ def on_local_card(local, remote, verb, args):
             out = local.kg(verb, *args)
             emit({**out, "local": True, "pending_sync": True} if isinstance(out, dict) else out)
             return 0
+    # já subiu: a regra é citar o id remoto daqui em diante, e o local vira só o caminho de volta
+    say(f"{key} já subiu como {entry['remote']}: cite {entry['remote']} daqui em diante (o {key} é só alias local)")
     remote.become([verb, entry["remote"], *args[1:]])
 
 
@@ -383,7 +438,7 @@ def push(remote, verb, *args, stdin=None):
 
 def swap_refs(local, text):
     def one(m):
-        e = local.entry(m.group(0))
+        e = local.entry(local.canon(m.group(0)))
         return (e or {}).get("remote") or m.group(0)
     return REF_RE.sub(one, text or "")
 
@@ -583,6 +638,8 @@ def main(argv):
         return 0
     if verb in ("item.read", "hierarchy.subtask_list") or (args and KEY_RE.match(args[0])):
         local = Local()
+        if args and KEY_RE.match(args[0]):
+            args = [local.canon(args[0]), *args[1:]]
         if args and KEY_RE.match(args[0]) and local.entry(args[0]):
             return on_local_card(local, remote, verb, args)
         if verb in ("item.read", "hierarchy.subtask_list") and local.exists():
