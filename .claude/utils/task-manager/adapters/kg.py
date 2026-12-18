@@ -68,8 +68,11 @@ STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Pro
           "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 NUM_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
-KEY_RE = re.compile(r"^KG-([1-9][0-9]{0,8})$")
-NAME_RE = re.compile(r"^cards/kg-([1-9][0-9]{0,8})\.kg\.yaml$")
+# KG-<n>, ou KG-<origem>-<n> no armazém do fallback de cota (KG-62): a origem é um rótulo curto da máquina (vps, nb),
+# nunca endereço nem hostname, e entra só pelo KG_KEY_ORIGIN que o quota-fallback.py passa. O provider kg puro segue KG-<n>.
+ORIGIN_RE = re.compile(r"^[a-z]{2,8}$")
+KEY_RE = re.compile(r"^KG-(?:([a-z]{2,8})-)?([1-9][0-9]{0,8})$")
+NAME_RE = re.compile(r"^cards/kg-(?:([a-z]{2,8})-)?([1-9][0-9]{0,8})\.kg\.yaml$")
 
 
 class TmError(Exception):
@@ -112,8 +115,26 @@ def name_of(key):
 
 def check_key(key):
     if not isinstance(key, str) or not KEY_RE.fullmatch(key):
-        raise TmError(f"id de card inválido: '{key}' (forma KG-<n>)", 2)
+        raise TmError(f"id de card inválido: '{key}' (forma KG-<n> ou KG-<origem>-<n>)", 2)
     return key
+
+
+def key_num(key):
+    """O número do card, nas duas formas: a ordem de nascimento é uma só por armazém."""
+    return int(KEY_RE.fullmatch(key).group(2))
+
+
+def node_id(key):
+    """KG-3 → KG_3; KG-nb-3 → KG_NB_3 (id de nó em maiúsculas)."""
+    return key.upper().replace("-", "_")
+
+
+def origin():
+    """O rótulo de origem pedido pelo quota-fallback (KG_KEY_ORIGIN), ou '' sem ele."""
+    o = os.environ.get("KG_KEY_ORIGIN", "").strip()
+    if o and not ORIGIN_RE.fullmatch(o):
+        raise TmError(f"KG_KEY_ORIGIN inválido: '{o}' (2 a 8 letras minúsculas, como vps ou nb)", 2)
+    return o
 
 
 def hold():
@@ -145,7 +166,7 @@ def load(st, key):
 
 
 def card_node(doc, key):
-    nid = key.replace("-", "_")
+    nid = node_id(key)
     nodes = doc.get("nodes") if isinstance(doc, dict) else None
     if not isinstance(nodes, list):  # vazio, texto solto, lista na raiz: YAML válido com a forma errada
         raise TmError(f"o grafo de {key} está ilegível no armazém: sem a lista nodes")
@@ -167,7 +188,7 @@ def all_cards(st):
         m = NAME_RE.match(name)
         if not m:
             continue
-        key = f"KG-{m.group(1)}"
+        key = f"KG-{m.group(1)}-{m.group(2)}" if m.group(1) else f"KG-{m.group(2)}"
         try:
             doc = yaml.load(st.read(name), Loader=LOADER)
             out.append((key, card_node(doc, key)))
@@ -213,7 +234,7 @@ def view(key, node, full=False, with_description=True):
         out["activity"] = [{"createdAt": h.get("at"), "actor": h.get("by"),
                             "changes": [{"field": "state", "from": h.get("from"), "to": h.get("to")}]}
                            for h in xt.get("history", []) if h.get("from") is not None]
-        out["source"] = {"provider": "kg", "graph": name_of(key), "node": key.replace("-", "_")}
+        out["source"] = {"provider": "kg", "graph": name_of(key), "node": node_id(key)}
     return out
 
 
@@ -287,9 +308,10 @@ def create(o):
         check_key(parent)
         load(st, parent)  # a mãe precisa existir
     for attempt in range(1, retries() + 1):
-        nums = [int(m.group(1)) for n in st.list() if (m := NAME_RE.match(n))]
-        key = f"KG-{max(nums, default=0) + 1}"
-        nid, ts = key.replace("-", "_"), now()
+        nums = [int(m.group(2)) for n in st.list() if (m := NAME_RE.match(n))]
+        tag = origin()
+        key = f"KG-{tag}-{max(nums, default=0) + 1}" if tag else f"KG-{max(nums, default=0) + 1}"
+        nid, ts = node_id(key), now()
         node = {"id": nid, "node_type": "artifact", "plane": "DEV", "status": STATES[state][1], "impact": 3,
                 "confidence": 0.5, "label": title}
         if o.get("description"):
@@ -345,7 +367,7 @@ def v_item_read(args):
         subs = [(k, n) for k, n in all_cards(st) if n["x_task"].get("parent") == key]
         out["hierarchy"] = {"parent": node["x_task"].get("parent"), "subtasks": [
             {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state"))}
-            for k, n in sorted(subs, key=lambda kn: int(kn[0][3:]))]}
+            for k, n in sorted(subs, key=lambda kn: key_num(kn[0]))]}
     return out
 
 
@@ -478,7 +500,7 @@ def v_item_list(args):
         before = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(days=days)).strftime(
             "%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
     rows = []
-    for key, node in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:])):
+    for key, node in sorted(all_cards(store()), key=lambda kn: -key_num(kn[0])):
         v = view(key, node, with_description=bool(o.get("with_description")))
         if o.get("state") and (v["state"] or {}).get("name", "").lower() != o["state"].lower():
             continue
@@ -501,7 +523,7 @@ def v_subtask_list(args):
     key = check_key(pos[0])
     st = store()
     load(st, key)
-    kids = [view(k, n, with_description=False) for k, n in sorted(all_cards(st), key=lambda kn: int(kn[0][3:]))
+    kids = [view(k, n, with_description=False) for k, n in sorted(all_cards(st), key=lambda kn: key_num(kn[0]))
             if n["x_task"].get("parent") == key]
     return {"parent": key, "count": len(kids), "subtasks": kids}
 
@@ -516,7 +538,7 @@ def v_search_query(args):
         raise TmError("--limit precisa ser inteiro", 2)
     if limit < 1:
         raise TmError("--limit precisa ser ≥ 1", 2)
-    hits = [view(k, n, with_description=False) for k, n in sorted(all_cards(store()), key=lambda kn: -int(kn[0][3:]))
+    hits = [view(k, n, with_description=False) for k, n in sorted(all_cards(store()), key=lambda kn: -key_num(kn[0]))
             if q in (n.get("label", "") + "\n" + n.get("narrative", "")).lower()]
     return {"query": pos[0], "count": len(hits[:limit]), "issues": hits[:limit]}
 

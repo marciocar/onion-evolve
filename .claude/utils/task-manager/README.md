@@ -175,7 +175,7 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 | qualquer outro erro (rede, chave, uso, limite de requisições) | falha como antes; nada se grava local |
 | o local também não grava (sem a kg-ssot vendorizada, sem PyYAML, pasta sem escrita) | rc da recusa e «NÃO foi gravado em lugar nenhum»; se o card entrou e só o registro de entrega falhou, rc 0, o id `KG-<n>` e «não repita a criação» |
 | registro de entrega ilegível | os comandos que o leem falham e dizem o arquivo a consertar |
-| id `KG-<n>` num verbo | pendente: opera no card local; já enviado: vira o id remoto |
+| id `KG-<n>` ou `KG-<origem>-<n>` num verbo | pendente: opera no card local; já enviado: vira o id remoto, e o stderr manda **citar o id remoto** daqui em diante |
 | `item.read` e `hierarchy.subtask_list` da mãe remota | as subtarefas locais pendentes entram na lista, marcadas `"local": true` |
 | `tm.sh sync --dry-run` | lista os pendentes, com o título |
 | `tm.sh sync` | sobe na ordem em que nasceram, com a mãe e os relacionados já no id remoto; rc 0 tudo subiu, **rc 1** algum item falhou e segue pendente, **rc 3** segue sem espaço |
@@ -188,6 +188,18 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 - **Mesmo campo editado nos dois lados:** vence o local. Antes, o valor do Linear é guardado num arquivo 0600 em
   `overwritten/`, e o stderr e o `conflicts` do JSON dizem o campo, o id e o caminho. Sem conseguir guardar, não
   sobrescreve: o card segue pendente, rc 1.
+- **A origem no id (KG-62, 2026-12-18):** cada máquina tem o próprio armazém, e um `KG-1` da VPS e um `KG-1` do
+  notebook eram cards diferentes com o mesmo nome. O card local nasce `KG-<origem>-<n>` (`KG-vps-3`, `KG-nb-3`). A
+  origem é um rótulo curto (2 a 8 letras minúsculas), nunca endereço nem hostname, lido de `TM_LOCAL_ORIGIN` ou do
+  arquivo `~/.local/state/onion/tm-local/origin`, gravado uma vez por quem opera a máquina (passo de rollout:
+  `printf 'vps\n'` na VPS, `printf 'nb\n'` no notebook). Sem rótulo, ou com rótulo inválido, o card nasce `KG-<n>`
+  como antes, com aviso: o fallback nunca perde card por configuração. O card antigo `KG-<n>` segue lido por `KG-<n>`
+  e também por `KG-<origem>-<n>` (alias na leitura; nada é renomeado no disco), e o `sync` troca as duas formas pelo id
+  remoto. O provider `kg` puro segue `KG-<n>`.
+- **Depois do sync, cite o id remoto:** o id local passa a ser só caminho de volta; em commit, PR, card e mensagem a
+  outra sessão vale o `SAC-<n>`.
+- **Limite nomeado (próxima fatia):** o card local de uma máquina não é legível pela outra; a cura provável é subir ao
+  provider antes de despachar, ou ler o armazém da outra pelo bridge.
 - **Nada agenda o `sync`:** a sessão ou a batida da batuta o chama, depois de arquivar cards fechados.
 - **Limites:** só o Linear (o único com a recusa medida); `item.list` e `search.query` não mostram os pendentes; o
   comentário sobe com a hora do `sync`; o comentário pendente num card remoto não aparece no `item.read` dele; todo
