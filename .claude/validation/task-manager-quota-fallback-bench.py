@@ -46,7 +46,7 @@ class Linear:
         self.hold_s = 0      # segura o próximo issueCreate antes de criar: sobrepõe dois syncs de forma determinística
         self.quota_msg, self.rate_msg = "usage limit exceeded", "Rate limit exceeded"
         self.normalize = False      # o provider reescreve o markdown que recebe num issueUpdate: «* x» volta «- x»
-        self.issues, self.comments = [], []
+        self.issues, self.comments, self.relations = [], [], []
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
 
     def create(self, uid, inp):
@@ -69,7 +69,9 @@ class Linear:
         return {**row, "parent": par and {k: par[k] for k in ("id", "identifier", "title")},
                 "children": {"nodes": [r for r in self.issues if r["parent_id"] == row["id"]], **conn},
                 "comments": {"nodes": [c for c in self.comments if c["issueId"] == row["id"]], **conn},
-                "history": {"nodes": [], **conn}, "attachments": {"nodes": [], **conn}}
+                "history": {"nodes": [], **conn}, "attachments": {"nodes": [], **conn},
+                "relations": {"nodes": [{"type": x["type"], "relatedIssue": {k: self.find(x["relatedIssueId"])[k] for k in ("id", "identifier")}}
+                                        for x in self.relations if x["issueId"] == row["id"]], **conn}}
 
 
 # «Sem rede» dos casos: porta presa por bind() sem listen(), que recusa na hora. A porta 1 nem sempre recusa: no WSL2 em rede
@@ -124,6 +126,12 @@ def make_handler(lin):
                     self.close_connection = True      # criou lá, e a resposta nunca chega
                     return None
                 return self.out({"data": data})
+            if "issueRelationCreate(" in q:
+                inp = v["in"]
+                if not (lin.find(inp["issueId"]) and lin.find(inp["relatedIssueId"])):
+                    return self.err("Entity not found: Issue")
+                lin.relations.append({"id": f"rel-{len(lin.relations) + 1}", **inp})
+                return self.out({"data": {"issueRelationCreate": {"success": True, "issueRelation": {"id": f"rel-{len(lin.relations)}", "type": inp["type"]}}}})
             if "issueUpdate(" in q:
                 row = lin.find(v["id"])
                 if row is None or lin.mode == "noupdate" or (lin.mode == "nostate" and "stateId" in v["in"]):
@@ -670,6 +678,106 @@ def c_kg_pure(tm=None):
     need(out.get("identifier") == "KG-1", f"o provider kg puro mudou de forma: rc {p.returncode} {out} {p.stderr[:200]}")
 
 
+# ── KG-63: relação estruturada no card ────────────────────────────────────────
+def rels(w):
+    """As relações do Linear falso como (origem, tipo, destino) em identifiers."""
+    return [(w.lin.find(x["issueId"])["identifier"], x["type"], w.lin.find(x["relatedIssueId"])["identifier"]) for x in w.lin.relations]
+
+
+def c_link_local(tm=None):
+    w = World(tm)
+    _, a, _ = w.new("Bloqueia o outro")
+    _, b, _ = w.new("Bloqueado pelo outro")
+    rc, out, err = w.run("link.create", a["identifier"], b["identifier"], "--type", "blocks")
+    need(rc == 0 and out.get("pending_sync") and out.get("created"), f"a relação local não gravou: rc {rc} {out} {err[:200]}")
+    rc, ra, _ = w.run("item.read", a["identifier"])
+    rc2, rb, _ = w.run("item.read", b["identifier"])
+    need({"type": "blocks", "identifier": b["identifier"]} in (ra.get("relations") or []),
+         f"o item.read da origem não traz a relação: {ra.get('relations')}")
+    need({"type": "blocked_by", "identifier": a["identifier"]} in (rb.get("inverseRelations") or []),
+         f"o item.read do destino não traz o inverso: {rb.get('inverseRelations')}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    by = {r["title"]: r["identifier"] for r in w.lin.issues}
+    want = (by["Bloqueia o outro"], "blocks", by["Bloqueado pelo outro"])
+    need(rc == 0 and want in rels(w) and out.get("links_sent", 0) >= 1, f"o sync não levou a relação: rc {rc} {rels(w)} {out} {err[:200]}")
+    n = len(w.lin.relations)
+    rc, out, _ = w.run("sync")
+    need(rc == 0 and len(w.lin.relations) == n, f"o 2º sync duplicou relação: {rels(w)}")
+
+
+def c_related_structured(tm=None):
+    w = World(tm)
+    rc, a, err = w.new("Nasce relacionado")
+    need(rc == 0 and {"type": "relates", "identifier": "SAC-1"} in (a.get("relations") or []),
+         f"o --related não virou relação estruturada no card local: {a.get('relations')} {err[:200]}")
+    rc, ra, _ = w.run("item.read", a["identifier"])
+    need({"type": "relates", "identifier": "SAC-1"} in (ra.get("relations") or []), f"o item.read não traz a relação do --related: {ra.get('relations')}")
+    w.lin.cap = 9
+    w.run("sync")
+    made = w.lin.issues[-1]["identifier"]
+    need((made, "related", "SAC-1") in rels(w), f"o sync não levou o --related ao Linear: {rels(w)}")
+    rc, b, _ = w.new("Nasce no remoto relacionado")
+    need(rc == 0 and (b.get("identifier"), "related", "SAC-1") in rels(w), f"o card remoto nasceu sem a relação: {b.get('identifier')} {rels(w)}")
+
+
+def c_link_remote(tm=None):
+    w = World(tm, cap=9)
+    _, a, _ = w.new("Remoto A")
+    _, b, _ = w.new("Remoto B")
+    before = len(w.lin.relations)
+    for _ in range(2):
+        rc, out, err = w.run("link.create", a["identifier"], b["identifier"], "--type", "duplicates")
+        need(rc == 0, f"link.create remoto: rc {rc} {err[:200]}")
+    need(len(w.lin.relations) == before + 1 and (a["identifier"], "duplicate", b["identifier"]) in rels(w),
+         f"o link.create remoto duplicou ou não traduziu o tipo: {rels(w)}")
+    rc, out, err = w.run("link.create", b["identifier"], a["identifier"], "--type", "blocked_by")
+    need(rc == 0 and (a["identifier"], "blocks", b["identifier"]) in rels(w), f"blocked_by não virou blocks invertido: {rels(w)} {err[:200]}")
+    rc, _, err = w.run("link.create", a["identifier"], b["identifier"], "--type", "parent")
+    need(rc == 2, f"tipo sem equivalente não saiu rc 2: rc {rc}")
+
+
+def c_origin_node(tm=None):
+    """O card local com origem ganha as arestas no PRÓPRIO card (o card-node o reconhece como local) e sobe com o nó."""
+    w = World(tm)
+    origin_file(w, "nb\n")
+    rc, a, err = w.new("Com origem e relacionado")
+    node = a.get("node") or {}
+    need(rc == 0 and a.get("identifier") == "KG-nb-1" and not node.get("error") and "tm-local" in str(node.get("graph")),
+         f"o card-node não tratou KG-nb-1 como card local: {node} {err[:300]}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    need(rc == 0 and "subiu sem nó" not in err, f"o card com origem subiu sem nó: rc {rc} {err[:300]}")
+
+
+def c_link_refused(tm=None):
+    """Relação que o provider recusa (destino inexistente) não prende o card: aviso, links_failed, sync rc 0."""
+    w = World(tm)
+    rc, a, err = w.run("item.create", "--title", "Relacionado a um id errado", "--related", "SAC-900")
+    need(rc == 0 and a.get("pending_sync"), f"o card não nasceu local: rc {rc} {err[:200]}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    need(rc == 0 and out.get("pending") == [] and "não subiu" in err and "tm.sh link.create" in err,
+         f"a relação recusada prendeu o card ou calou: rc {rc} {out} {err[:300]}")
+    rc, out, err = w.run("sync")
+    need(rc == 0 and "não subiu" not in err, f"o 2º sync repetiu a relação recusada: rc {rc} {err[:200]}")
+
+
+def c_link_kg_provider(tm=None):
+    tm = tm or TM_DIR
+    root = tempfile.mkdtemp(dir=SCRATCH)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("KG_", "TM_", "LINEAR_"))}
+    env.update({"KG_TASKS_ROOT": os.path.join(root, "store"), "LC_ALL": "C.UTF-8"})
+    kg = ["python3", "-I", "-B", os.path.join(tm, "adapters", "kg.py")]
+    for t in ("Um", "Dois"):
+        subprocess.run([*kg, "item.create", "--title", t], capture_output=True, text=True, env=env, timeout=60)
+    p = subprocess.run([*kg, "link.create", "KG-1", "KG-2", "--type", "relates"], capture_output=True, text=True, env=env, timeout=60)
+    r = subprocess.run([*kg, "item.list"], capture_output=True, text=True, env=env, timeout=60)
+    rows = {i["identifier"]: i for i in json.loads(r.stdout)["issues"]} if r.returncode == 0 else {}
+    need(p.returncode == 0 and rows.get("KG-1", {}).get("relations") == [{"type": "relates", "identifier": "KG-2"}],
+         f"o provider kg puro não grava ou não lista a relação: rc {p.returncode} {p.stderr[:200]} {rows.get('KG-1')}")
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -697,6 +805,12 @@ CASES = [
     ("alias", "o KG-<n> antigo se lê e se move por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
     ("cite", "depois do sync o id local manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
+    ("linklocal", "relação entre cards locais: grava, lê dos dois lados, sobe no sync sem duplicar (KG-63)", c_link_local),
+    ("related", "o --related vira relação estruturada no card local e no remoto, e o sync a leva (KG-63)", c_related_structured),
+    ("linkremote", "link.create no Linear: não duplica, traduz duplicates e blocked_by, recusa tipo sem equivalente (KG-63)", c_link_remote),
+    ("linkkg", "o provider kg puro grava e lista a relação (KG-63)", c_link_kg_provider),
+    ("linkrefused", "relação recusada pelo provider vira aviso e não prende o card no sync (KG-63)", c_link_refused),
+    ("originnode", "o card local com origem ganha o nó no próprio card e sobe com ele (KG-62, curado no KG-63)", c_origin_node),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
@@ -750,6 +864,15 @@ MUTANTS = [
     ("alias desligado", QF, "        return legacy if os.path.isfile(", "        return key if os.path.isfile(", "alias"),
     ("referência pelo alias não trocada", QF, "        e = local.entry(local.canon(m.group(0)))", "        e = local.entry(m.group(0))", "alias"),
     ("sem aviso de citar o remoto", QF, '    say(f"{key} já subiu como', '    str(f"{key} já subiu como', "cite"),
+    ("relação fora do item.read", "adapters/kg.py", '"relations": [{"type": r.get("type"), "identifier": r.get("to")}', '"relations": [] and [{"type": r.get("type"), "identifier": r.get("to")}', "linklocal"),
+    ("inverso esquecido", "adapters/kg.py", 'if isinstance(r, dict) and r.get("to") == key]', 'if False]', "linklocal"),
+    ("relação recusada prende o card", QF, "        except Fail as exc:\n            failed.append(", "        except ZeroDivisionError as exc:\n            failed.append(", "linkrefused"),
+    ("sync sem as relações", QF, '        push(remote, "link.create", e["remote"], to, "--type", kind)\n', "", "linklocal"),
+    ("card-node sem a origem", "card-node.py", 'LOCAL_RE = re.compile(r"^KG-(?:[a-z]{2,8}-)?[1-9][0-9]{0,8}$")', 'LOCAL_RE = re.compile(r"^KG-[1-9][0-9]{0,8}$")', "originnode"),
+    ("nó local com outro nome", "card-node.py", '        return key.upper().replace("-", "_")   # o mesmo id', '        return key.replace("-", "_")   # o mesmo id', "originnode"),
+    ("--related só texto", "card-node.py", "    relate(provider, kind, exe, key, links, data)   # o --related", "    pass   # o --related", "related"),
+    ("Linear duplica a relação", LI, "    if any(n.get(\"type\") == ltype", "    if False and any(n.get(\"type\") == ltype", "linkremote"),
+    ("blocked_by sem inverter", LI, '(pos[1], pos[0]) if kind == "blocked_by" else ', '', "linkremote"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]
 

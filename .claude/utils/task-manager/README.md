@@ -196,6 +196,15 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   como antes, com aviso: o fallback nunca perde card por configuração. O card antigo `KG-<n>` segue lido por `KG-<n>`
   e também por `KG-<origem>-<n>` (alias na leitura; nada é renomeado no disco), e o `sync` troca as duas formas pelo id
   remoto. O provider `kg` puro segue `KG-<n>`.
+- **Relações (KG-63, 2026-12-18):** `tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]`. No
+  `kg`, a relação fica em `x_task.relations` do card de origem; o `item.read` devolve `relations` e `inverseRelations`, e
+  o `item.list` devolve `relations`. O `--related` do `item.create` grava a relação `relates` além do texto no corpo
+  (nos providers com o verbo: `kg` e `linear`). Com card local de um dos lados, a relação fica no armazém local e o
+  `sync` a leva depois dos cards, mesmo quando a cota parou os cards (relação não conta na cota de issues), sem
+  duplicar. Relação que o provider recusa (verbo ausente, issue de destino inexistente, como um `--related`
+  com id errado) não prende o card: fica em `links_failed` no registro de entrega, com aviso e a cura à mão
+  (`tm.sh link.create`), e o sync segue. No Linear, o `link.create` usa `issueRelationCreate` e relê as relações antes de criar; o caminho real
+  ainda NÃO foi medido com a chave (só contra o GraphQL falso da bancada).
 - **Depois do sync, cite o id remoto:** o id local passa a ser só caminho de volta; em commit, PR, card e mensagem a
   outra sessão vale o `SAC-<n>`.
 - **Limite nomeado (próxima fatia):** o card local de uma máquina não é legível pela outra; a cura provável é subir ao

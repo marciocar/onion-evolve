@@ -476,6 +476,19 @@ class LinearAdapter implements ITaskManager {
   }
 
   // ═══════════════════════════════════════════════════════════════════════════
+  // VÍNCULO (KG-63): executável em linear.py link.create; caminho real NÃO MEDIDO
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  async createLink(fromTaskId: string, toTaskId: string, type: LinkType): Promise<boolean> {
+    // relates → related · blocks → blocks · blocked_by → blocks com os lados trocados · duplicates → duplicate
+    // relê issue.relations antes de criar: a mesma relação já existente não é criada de novo
+    const kind = { relates: 'related', blocks: 'blocks', blocked_by: 'blocks', duplicates: 'duplicate' }[type];
+    const [a, b] = type === 'blocked_by' ? [toTaskId, fromTaskId] : [fromTaskId, toTaskId];
+    const r = await this.client.issueRelationCreate({ issueId: a, relatedIssueId: b, type: kind });
+    return r.success;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
   // BUSCA
   // ═══════════════════════════════════════════════════════════════════════════
 
@@ -813,6 +826,7 @@ Filtros: `--state <nome>`, `--state-type <tipo,...>` (`triage`, `backlog`, `unst
 
 Medir antes de arquivar: `tm.sh item.list --state-type completed,canceled --older-than-days 30`, depois `item.archive` em cada id.
 
+- NÃO MEDIDO AO VIVO link.create (KG-63, 2026-12-18): o adapter cria a relação por `issueRelationCreate` (relates→related, blocks, blocked_by = blocks com os lados trocados, duplicates→duplicate; `similar` não é criável) e lê antes as relações da issue, para repetir sem duplicar. Medido só contra o GraphQL falso da bancada do fallback de cota; a medida real com a chave do Linear fica com o core.
 - MEDIDO AO VIVO 2026-11-08 item.list: `--state-type completed,canceled --include-archived --older-than-days 1 --limit 5` devolveu rc 0, 5 issues concluídas (SAC-297, SAC-296, SAC-295, SAC-294, SAC-291) com `archivedAt` preenchido e `truncated: true`. Só leitura, uma chamada. O `archivedAt` das 5 (2026-11-07 20:52) é posterior ao `updatedAt` delas: nessas 5, arquivar não atualizou o `updatedAt`. A 2ª página não foi exercitada ao vivo.
 - MEDIDO AO VIVO 2026-11-08 estimate.points: issue de teste SAC-368, time em Fibonacci estendida: `5` e `21` gravaram e voltaram no próprio retorno; `4` recusado rc 2 pela escala, antes da mutação; `abc` rc 2; `--clear` zerou (estimate null). Só a escala `fibonacci` foi medida ao vivo; `tShirt`, `exponential` e `linear` vêm da documentação do produto.
 - MEDIDO AO VIVO 2026-11-08 estimate.points_read: SAC-297 e SAC-368 devolveram `estimate` e a escala do time (`fibonacci`, `extended: true`, `allow_zero: false`, valores 1,2,3,5,8,13,21). O campo `estimate` também vem em `item.read` e `item.list`, com `startedAt`, `completedAt`, `canceledAt` e `dueDate` (e `labels`, `parent`, `priority`, só no list).
