@@ -109,6 +109,8 @@ def main(argv=None):
     ap.add_argument("--models-emb", required=True, help="kg_vector model base (<base>/<name>/<revision>/)")
     ap.add_argument("--kg-ask", help="the kg_ask.py of kg-ssot (client end to end)")
     ap.add_argument("--kg-root", help="--root for kg_ask")
+    ap.add_argument("--kg-question", default="qual o teto da fila de PRs do core?",
+                    help="a question the BM25F of --kg-root answers (an abstention never calls the service)")
     ap.add_argument("--n", type=int, default=20)
     a = ap.parse_args(argv)
     import numpy as np
@@ -151,7 +153,11 @@ def main(argv=None):
             load_s = time.monotonic() - t0
             check(f"READY=1 com o modelo real e o índice ({load_s:.1f} s)", ready.startswith("READY=1")
                   and "index" in ready and "none" not in ready, ready or p.stderr.read()[-500:])
-            cands = [{"id": i, "graph": "docs/smoke.kg.yaml", "text": t} for i, t in NODES if i != "D_RERANK"]
+            # The client sends only the six D_ nodes (BM25F-like short list), the relevant one LAST; the fillers and
+            # D_SEGREDO live only in the index. With every node in both lists, RRF (k 60) puts any index-only item
+            # below all client items and the last client item past --ce-depth 10, so the fixture would test RRF, not
+            # the cross-encoder.
+            cands = [{"id": i, "graph": "docs/smoke.kg.yaml", "text": t} for i, t in NODES[1:6]]
             cands.append({"id": "D_RERANK", "graph": "docs/smoke.kg.yaml", "text": NODES[0][1]})  # relevant one LAST
             m = ask(sock, "qual foi a decisão sobre o serviço de reordenação do kg_ask?", cands, "s1")
             check("o nó relevante sobe para 1º (o cliente o mandou por último)",
@@ -179,16 +185,20 @@ def main(argv=None):
             check("pico de RSS ≤ 1740 MB", rss <= 1740, rss)
             if a.kg_ask:
                 env = dict(os.environ, KG_ASK_RERANK_SOCKET=str(sock))
-                r = subprocess.run([sys.executable, "-I", "-B", a.kg_ask, "--root", a.kg_root or ".", "--format", "json", "--", "qual a decisão sobre o reordenador do kg_ask?"],
+                r = subprocess.run([sys.executable, "-I", "-B", a.kg_ask, "--root", a.kg_root or ".", "--format", "json",
+                                    "--", a.kg_question],
                                    env=env, capture_output=True, text=True, timeout=300)
                 try:
                     j = json.loads(r.stdout)
                 except ValueError:
                     j = {}
                 st = (j.get("rerank") or {}).get("status")
-                check(f"kg_ask real pelo socket: retrieval {j.get('retrieval')}, status {st}",
-                      (j.get("retrieval") == "rerank" and st == "ok") or st == "skipped",
-                      (r.returncode, r.stderr[-300:], j.get("rerank")))
+                if st == "skipped":  # BM25F abstained (rc 1): the service was never called, so nothing was measured
+                    print(f"NÃO MEDIDO kg_ask pelo socket: o BM25F se absteve (rc {r.returncode}); troque --kg-question")
+                    FAILS.append("kg_ask skipped")
+                else:
+                    check(f"kg_ask real pelo socket: retrieval {j.get('retrieval')}, status {st}",
+                          j.get("retrieval") == "rerank" and st == "ok", (r.returncode, r.stderr[-300:], j.get("rerank")))
             lines = [json.loads(x) for f in logd.glob("*.jsonl") for x in f.read_text().splitlines()]
             check("log do smoke só com as seis chaves", lines and all(set(x) == {"ts", "id", "outcome", "n_cand", "queue_ms",
                                                                                  "total_ms"} for x in lines))
