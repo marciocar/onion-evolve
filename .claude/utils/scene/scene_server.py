@@ -165,6 +165,8 @@ def main(argv):
                 tsv = next(it)
             elif a == "--port":
                 port = int(next(it))
+                if not 0 <= port <= 65535:  # fora da faixa: uso errado (rc 2), nunca o OverflowError do bind
+                    raise ValueError(port)
             elif a == "--demo":
                 demo = True
             else:

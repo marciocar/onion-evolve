@@ -80658,6 +80658,31 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
     if [ "${j}" = "degraded" ]; then record_pass "scene: (v4m) mutante em que só o medido envelhece deixa o degradado velho «degraded» para sempre: o (v4) depende disso"
     else record_fail "scene: (v4m) mutante" "sobreviveu: status=${j}"; fi
   else record_fail "scene: (v4m)" "mutação não aplicada: a condição do stale não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v10) a fonte é achada pelo adapter, não pelo nome: na cena com a fonte renomeada (o lint aceita), o retrato velho
+  #       sai «stale»; o MUTANTE que volta à chave fixa «baton-pulse» perde o stale_after e dá o retrato de 2020 como medido
+  #       (bloqueio da passada isolada do KG-76)
+  sed -e 's/^  baton-pulse:$/  pulse:/' -e 's/source: baton-pulse$/source: pulse/' "${sc}/demo/scene.demo.yaml" > "${sb}/renamed.yaml"
+  cp "${demo_tsv}" "${sb}/oldren.tsv"; printf 'at=2020-01-01T00:00:00Z\nrc=0\n' > "${sb}/oldren.meta"
+  if out="$(python3 -I "${sc}/scene_lint.py" "${sb}/renamed.yaml" 2>&1)"; then lrc=0; else lrc=$?; fi
+  if out="$(python3 -I "${ad}" "${sb}/renamed.yaml" --tsv "${sb}/oldren.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+  j="$(_sc_j 'd["status"]+"|"+str(d["stale_after"])')"
+  if [ "${lrc}" = "0" ] && [ "${rc}" = "0" ] && [ "${j}" = "stale|1200" ]; then record_pass "scene: (v10) fonte renomeada (o lint aceita): o retrato velho sai «stale» com o stale_after da fonte do adapter"
+  else record_fail "scene: (v10)" "lint rc=${lrc} adaptador rc=${rc} lido=${j}"; fi
+  rm -rf "${sb}/mutsrc"; mkdir -p "${sb}/mutsrc"; cp "${sc}/scene_lint.py" "${sb}/mutsrc/"; cp -r "${sc}/schema" "${sb}/mutsrc/"
+  if _scene3d_mutate "${ad}" "${sb}/mutsrc/adapter_baton_pulse.py" '    src = next((v for v in srcs.values() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"), {})' '    src = srcs.get("baton-pulse") or {}'; then
+    if out="$(python3 -I "${sb}/mutsrc/adapter_baton_pulse.py" "${sb}/renamed.yaml" --tsv "${sb}/oldren.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+    j="$(_sc_j 'd["status"]')"
+    if [ "${j}" = "measured" ]; then record_pass "scene: (v10m) mutante com a chave fixa dá o retrato de 2020 da fonte renomeada como medido: o (v10) depende da busca pelo adapter"
+    else record_fail "scene: (v10m) mutante" "sobreviveu: status=${j}"; fi
+  else record_fail "scene: (v10m)" "mutação não aplicada: a busca da fonte pelo adapter não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v11) porta fora de 0–65535: uso errado, rc 2 sem traceback; o MUTANTE sem a conferência da faixa cai no OverflowError
+  if out="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port 70000 2>&1)"; then rc=0; else rc=$?; fi
+  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
+  if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutrange/scene_server.py" '                if not 0 <= port <= 65535:' '                if False:'; then
+    if mout="$(timeout 10 python3 -I "${sb}/mutrange/scene_server.py" --demo --port 70000 2>&1)"; then mrc=0; else mrc=$?; fi
+    if [ "${rc}" = "2" ] && ! grep -q Traceback <<< "${out}" && grep -q Traceback <<< "${mout}"; then record_pass "scene: (v11) porta 70000 sai rc 2 sem traceback; o mutante sem a conferência da faixa cai com traceback"
+    else record_fail "scene: (v11)" "real rc=${rc} $(_emit "${out}" | head -c 200) · mutante rc=${mrc}"; fi
+  else record_fail "scene: (v11)" "mutação não aplicada: a conferência da faixa da porta não casou 1 vez no scene_server.py"; fi
   # (v5) chave YAML repetida e id com \n: o arquivo tem defeito (rc 1), nunca «ok»; e o merge (<<) da demo segue válido (caso a)
   _sc_lint "${sc}/scene_lint.py" "${sb}/id-newline.yaml"
   if [ "${rc}" = "1" ] && grep -q 'scene-lint: shape \$.actors\[0\].id' <<< "${out}"; then record_pass "scene: (v5) id com \\n final reprova pela forma (o \$ do pattern é o do JSON Schema)"
