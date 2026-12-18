@@ -2,7 +2,7 @@
 branch: fix/kg-78-gokapi-upload-type
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: 892147b72be7b93351aa3d7cd0e27f2bc2c69a0d95db16d47cf315bbdcc3309f
+reviewed_diff_sha256: 9ee6965008322399fe882630e195c2c817322bfb5fd8a459a431062ffc44bb6f
 reviewed_code_sha256: 15e857ed361e39b769726df07bbf3b8a6aaf0a82625dac048db34346e4f32581
 reviewed_head: 08341ddd62347bda1a254746cf1765f7584d7783
 findings_total: 5
