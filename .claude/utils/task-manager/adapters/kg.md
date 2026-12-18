@@ -67,6 +67,7 @@ searchTasks(query)           → tm.sh search.query "<texto>" [--limit N]
 getProjectList()             → tm.sh project.list
 getProject(name)             → tm.sh project.read <nome>
 validateTaskId(id)           → tm.sh id.validate <id>
+createLink(from, to, type)   → tm.sh link.create KG-n <KG-n|ID de fora> [--type relates|blocks|blocked_by|duplicates]  (KG-63)
 ```
 
 Estados: `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled` (o nome casa sem diferenciar caixa).
@@ -107,3 +108,4 @@ SAC-853 (kg-ssot 4.66.1). A bancada `.claude/validation/task-manager-kg-bench.py
 - MEDIDO AO VIVO 2026-12-07 search.query: `tm.sh search.query sub` achou os 2 cards com «sub» no título.
 - MEDIDO AO VIVO 2026-12-07 project.list: `tm.sh project.list` devolveu o projeto Core, o único com card.
 - MEDIDO AO VIVO 2026-12-07 project.read: `tm.sh project.read Core` devolveu 1 card, contado por estado.
+- MEDIDO AO VIVO 2026-12-18 link.create: `kg.py link.create KG-1 KG-2 --type blocks` gravou a relação em x_task.relations (created true); repetir devolveu created false sem segunda entrada; `item.read KG-2` trouxe inverseRelations blocked_by KG-1; destino de fora (SAC-9) aceito; auto-relação e tipo sem equivalente (parent) saem rc 2 (KG-63).
