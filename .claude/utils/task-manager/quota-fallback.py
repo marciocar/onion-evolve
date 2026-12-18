@@ -580,6 +580,70 @@ def send_comments(local, remote, key, e):
     return sent
 
 
+def send_links(local, remote, key, e):
+    """As relações do card (KG-63) sobem depois dele e do destino: destino local ainda não enviado espera o próximo sync.
+    O que subiu fica em links_sent; o link.create do Linear relê as relações antes e também não duplica.
+    Relação que o provider recusa (verbo ausente, issue de destino inexistente) NÃO prende o card: fica em links_failed,
+    com aviso e a cura à mão, e o sync segue. A recusa por cota para o sync como antes."""
+    sent, left = 0, 0
+    done = e.setdefault("links_sent", [])
+    failed = e.setdefault("links_failed", [])
+    for r in local.kg("item.read", key, "--lean").get("relations") or []:
+        to, kind = r.get("identifier"), r.get("type")
+        if to and KEY_RE.fullmatch(to):
+            te = local.entry(local.canon(to))
+            if not te or not te.get("remote"):
+                left += 1
+                continue
+            to = te["remote"]
+        sig = f"{kind}|{to}"
+        if sig in done or any(f.get("rel") == sig for f in failed):
+            continue
+        try:
+            push(remote, "link.create", e["remote"], to, "--type", kind)
+        except Fail as exc:
+            failed.append({"rel": sig, "error": str(exc)[:300]})
+            local.save(key, e)
+            say(f"a relação {e['remote']} {kind} {to} não subiu ({str(exc)[:160]}); o card segue enviado. "
+                f"Cura à mão: tm.sh link.create {e['remote']} {to} --type {kind}")
+            continue
+        done.append(sig)
+        local.save(key, e)
+        sent += 1
+    e["links"] = left > 0
+    local.save(key, e)
+    return sent
+
+
+def link(local, remote, args):
+    """link.create com card local de um dos lados (KG-63): grava no armazém local e sobe no sync. Os dois lados já
+    no provider: vai direto a ele."""
+    o, pos = parse_opts(args)
+    if len(pos) != 2:
+        raise Fail("uso: tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]", 2)
+    src, dst = (local.canon(x) if KEY_RE.match(x) else x for x in pos)
+    se = local.entry(src) if KEY_RE.match(src) else None
+    de = local.entry(dst) if KEY_RE.match(dst) else None
+    if KEY_RE.match(src) and se is None:
+        raise Fail(f"{src} não está no armazém local", 1)
+    if KEY_RE.match(dst) and de is None:
+        raise Fail(f"{dst} não está no armazém local", 1)
+    remote_src = se.get("remote") if se else src
+    remote_dst = de.get("remote") if de else dst
+    kind = ["--type", o["type"]] if o.get("type") else []
+    if remote_src and remote_dst:
+        remote.become(["link.create", remote_src, remote_dst, *kind])
+    with local.lock():
+        holder = src if se is not None else local.mirror(src)     # card remoto apontando para um local: o espelho guarda
+        out = local.kg("link.create", holder, dst, *kind)
+        e = local.entry(holder)
+        e["links"] = True
+        local.save(holder, e)
+    say(f"relação {src} {out['type']} {dst} {NOTICE} (tm.sh sync)")
+    emit({**out, "from": src, "local": True, "pending_sync": True})
+    return 0
+
+
 def adopt_node(ident, key):
     """O card subiu: o id remoto ganha o nó, com as arestas do grafo local (SAC-1244). Falha do nó não desfaz o envio."""
     r = subprocess.run(["python3", "-I", "-B", os.path.join(HERE, "card-node.py"), "adopt", ident, "--from", key],
@@ -589,7 +653,7 @@ def adopt_node(ident, key):
 
 
 def waiting(e):
-    return not e.get("remote") or bool(e.get("dirty"))
+    return not e.get("remote") or bool(e.get("dirty")) or bool(e.get("links"))
 
 
 def sync(local, remote, args):
@@ -597,7 +661,7 @@ def sync(local, remote, args):
         raise Fail("uso: tm.sh sync [--dry-run]", 2)
     cards = local.cards()
     queue = [k for k, (_, e) in cards.items() if waiting(e)]
-    out = {"synced": [], "comments_sent": 0, "failed": [], "conflicts": [], "pending": queue, "stopped": None}
+    out = {"synced": [], "comments_sent": 0, "links_sent": 0, "failed": [], "conflicts": [], "pending": queue, "stopped": None}
     if args:
         out["cards"] = [{"local": k, "title": cards[k][0]["title"]} for k in queue]
     if args or not queue:
@@ -612,6 +676,20 @@ def sync(local, remote, args):
                     adopt_node(e["remote"], key)
                 if e.get("dirty"):
                     out["comments_sent"] += send_comments(local, remote, key, e)
+        except Quota:
+            out["stopped"] = "quota"
+            break
+        except (Fail, OSError) as exc:
+            out["failed"].append({"local": key, "error": str(exc)})
+    # as relações depois de todos os cards: o destino que nasceu depois da origem já tem id remoto nesta mesma passada.
+    # Roda também quando a cota parou os cards: relação não conta na cota de issues, e o card que já subiu não fica
+    # pendente só por ela
+    for key, (_, e) in local.cards().items():
+        if not (e.get("remote") and e.get("links")):
+            continue
+        try:
+            with local.lock():
+                out["links_sent"] += send_links(local, remote, key, local.cards()[key][1])
         except Quota:
             out["stopped"] = "quota"
             break
@@ -635,6 +713,8 @@ def main(argv):
         return create(Local(), remote, verb, args)
     if verb == "comment.add":
         return comment(Local(), remote, args)
+    if verb == "link.create" and any(KEY_RE.match(a) for a in args[:2]):
+        return link(Local(), remote, args)
     if verb == "sync":
         return sync(Local(), remote, args)
     if verb == "local.pending":

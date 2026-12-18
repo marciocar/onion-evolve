@@ -73,6 +73,7 @@ CAPABILITIES = [
     "search.query",
     "project.list",
     "project.read",
+    "link.create",
     "id.validate",
 ]
 
@@ -1120,6 +1121,38 @@ def v_comment_add(args):
     return r["comment"]
 
 
+# o vocabulário do interface.md (LinkType) → o IssueRelationType do Linear; blocked_by é o blocks com os lados trocados
+LINK_TO_LINEAR = {"relates": "related", "blocks": "blocks", "blocked_by": "blocks", "duplicates": "duplicate"}
+
+
+def v_link_create(args):
+    """link.create <de> <para> [--type relates|blocks|blocked_by|duplicates] (KG-63). Lê as relações da issue antes:
+    a mesma relação já existente sai created false, sem segunda (o tm.sh sync repete sem duplicar)."""
+    usage = "link.create <ID> <ID> [--type relates|blocks|blocked_by|duplicates]"
+    o, pos = _opts(args, ["type"])
+    _need(pos, 2, usage)
+    if len(pos) != 2:
+        raise TmError(f"uso: tm.sh {usage}", 2)
+    kind = o.get("type", "relates")
+    if kind not in LINK_TO_LINEAR:
+        raise TmError(f"--type '{kind}' sem equivalente: use {', '.join(LINK_TO_LINEAR)} (tipo sem equivalente é erro, não aproximação)", 2)
+    a, b = (pos[1], pos[0]) if kind == "blocked_by" else (pos[0], pos[1])
+    if a == b:
+        raise TmError(f"{a} não se relaciona consigo mesmo", 2)
+    src, dst, ltype = _issue(a), _issue(b), LINK_TO_LINEAR[kind]
+    seen = gql("query($id:String!){ issue(id:$id){ relations(first:250){ nodes { type relatedIssue { id identifier } } } } }",
+               {"id": src["id"]})
+    nodes = (((seen.get("issue") or {}).get("relations") or {}).get("nodes")) or []
+    if any(n.get("type") == ltype and (n.get("relatedIssue") or {}).get("id") == dst["id"] for n in nodes):
+        return {"from": pos[0], "to": pos[1], "type": kind, "created": False}
+    data = gql("mutation($in:IssueRelationCreateInput!){ issueRelationCreate(input:$in){ success issueRelation { id type } } }",
+               {"in": {"issueId": src["id"], "relatedIssueId": dst["id"], "type": ltype}})
+    r = data.get("issueRelationCreate") or {}
+    if not r.get("success"):
+        raise TmError("issueRelationCreate não confirmou sucesso")
+    return {"from": pos[0], "to": pos[1], "type": kind, "created": True, "id": (r.get("issueRelation") or {}).get("id")}
+
+
 def v_comment_list(args):
     _need(args, 1, "comment.list <ID>")
     iss = _issue(args[0])
@@ -1194,6 +1227,7 @@ VERBS = {
     "project.list": v_project_list,
     "project.read": v_project_read,
     "id.validate": v_id_validate,
+    "link.create": v_link_create,
 }
 assert sorted(VERBS) == sorted(CAPABILITIES), "CAPABILITIES e VERBS divergem"
 LOCAL_FALLBACK_VERBS = ("item.create", "hierarchy.subtask_create", "comment.add")  # os que o quota-fallback.py grava local
