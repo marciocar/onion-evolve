@@ -49,6 +49,8 @@ QUESTION_MAX = 8192
 CAND_MAX = 100
 DEADLINE_MAX_MS = 10000
 LOG_KEEP_DAYS = 14
+# a request dropped by deadline enters the log ABOVE the alarm threshold (p95 > 3000), so it always weighs on the p95
+DEADLINE_LOG_MS = 3001
 CE_FILE = "onnx/model_qint8_avx512_vnni.onnx"
 CE_TOKENIZER = "tokenizer.json"
 CE_MAX_TOKENS = 256
@@ -457,7 +459,7 @@ class Server:
             try:
                 if queue_ms >= req["deadline_ms"]:
                     total = (time.monotonic() - t0) * 1000
-                    self.log(rid, "deadline", n, queue_ms, max(total, 3000))
+                    self.log(rid, "deadline", n, queue_ms, max(total, DEADLINE_LOG_MS))
                     self.send(conn, {"v": PROTOCOL, "id": rid, "ok": False, "error": "deadline"})
                     continue
                 try:
