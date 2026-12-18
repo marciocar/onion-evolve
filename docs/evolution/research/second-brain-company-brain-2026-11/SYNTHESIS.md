@@ -9,16 +9,125 @@ duration_min: 23.9
 genre: decision
 mode: decision
 budget: { maxFetch: 15, maxVerify: 25 }
-review_after: 2027-02-23
+review_after: 2027-01-16
+kg79_rounds:
+  - { run_id: wf_7d0797d8-725, mode: primaries, tokens: 2972803, agents: 42, duration_min: 25.3, sources: 18 }
+  - { run_id: wf_652506da-34d, mode: primaries, tokens: 1122457, agents: 15, duration_min: 13.9, sources: 6 }
+kg79_ceiling: "1,5M no despacho do core; o maestro autorizou ~3-4M sem cortes em 2026-12-17; medido 4.094.260 (≈0,1M acima, declarado)"
 ---
 
 # Second Brain pessoal × Company Brain — decisão aberta
 
-> **Projeção** do grafo `second-brain-company-brain-2026-11.kg.yaml` (72 nós; radar `--integrity --schema` exit 0; contrato exit 0).
+> **Projeção** do grafo `second-brain-company-brain-2026-11.kg.yaml` (234 nós desde a rodada KG-79 de 2026-12-17, eram 74; radar `--integrity --schema` exit 0; contrato exit 0).
 > Se esta prosa divergir do grafo, vale o grafo. Nó de decisão: **`D_SECOND_BRAIN_VERTICAL_2026_11`**, **selada pelo maestro em 2026-11-25** (ver «Selos de 25/11» abaixo). O run em si não selou nada: nasceu `open`.
-> Retorno íntegro do run em `data/wf_4dcf9417-edc-return.json`.
+> Retorno íntegro do run em `data/wf_4dcf9417-edc-return.json`; os das duas rodadas KG-79 em `data/wf_7d0797d8-725-return.json` e `data/wf_652506da-34d-return.json`.
 
-## Custo declarado
+## Rodada KG-79 (2026-12-17): a empresa com Company Brain, cada pessoa com o seu Second Brain
+
+Pedido do maestro, despachado pelo core como o card local KG-79. A pergunta nova é
+**`Q_KG79_COMPANY_BRAIN_PERSONAL_SECOND_BRAIN_EXIT_MAP_1217`**: quem é dono da memória pessoal de IA numa conta da
+empresa, o que acontece com ela quando a pessoa sai, se a pessoa a leva, o que a lei brasileira diz e o que um
+contrato de saída do pessoal para a empresa precisa ter. Foram duas rodadas em modo primaries, com leitura integral,
+ancoragem por um verificador separado e Elenxo. Nenhuma decisão nova: a **`D_SECOND_BRAIN_VERTICAL_2026_11`** segue
+selada como estava. A `Q_SECOND_BRAIN_COMPANY_BRAIN_2026_11` passou a `done`, porque a decisão de 25/11 a responde.
+
+### O mapa medido: a memória pessoal numa conta da empresa
+
+| Fornecedor | Quem liga a memória | O admin vê o conteúdo? | Na saída da pessoa | A pessoa leva? |
+|---|---|---|---|---|
+| Anthropic (Claude Team/Enterprise) | o dono, para a organização inteira (`E_KG79_ANTHROPIC_ORG_MEMORY_SWITCH`) | não (`E_KG79_ANTHROPIC_OWNER_CANNOT_VIEW_MEMORY`) | remover não apaga conta nem dados; a retenção personalizada não cobre a memória de quem saiu; a exclusão é pedida ao Suporte (`E_KG79_ANTHROPIC_EXIT_RETENTION_NOT_COVERING_MEMORY`) | só enquanto membro, e só se o dono ligou «Allow members to export their own data» (`E_KG79C_ANTHROPIC_MEMBER_MEMORY_EXPORT_NEEDS_OWNER_SWITCH`); depois da saída, nenhum artigo diz (`E_KG79C_ANTHROPIC_LEAVING_ORG_ONLY_ARTIFACT_LINKS`) |
+| OpenAI (ChatGPT Business) | o admin; desligar no workspace APAGA as memórias dos membros (`E_KG79_OPENAI_WORKSPACE_OFF_DELETES_MEMORIES`) | não medido | conversas do removido não vão ao dono e ficam retidas sem prazo no Business (`E_KG79_OPENAI_REMOVED_MEMBER_CHATS_NOT_TRANSFERRED`, `E_KG79_OPENAI_BUSINESS_RETAINS_INDEFINITELY`); o artigo não fala de memória | não medido |
+| Microsoft (365 Copilot) | a memória mora numa pasta oculta da caixa Exchange do usuário (`E_KG79_MS_COPILOT_MEMORY_IN_EXCHANGE_MAILBOX`) | sim: pesquisa, exporta e apaga via eDiscovery, sem trilha de auditoria no Purview (`E_KG79_MS_ADMIN_EDISCOVERY_EXPORT_DELETE_MEMORY`, `E_KG79_MS_MEMORY_NO_AUDIT_NO_RESTRICTION`) | **contraditório**: a página de 2026-12-08 diz que a retenção do Purview não se aplica à memória; a MC1478965, lida num espelho, diz que o DLM passa a reter (`E_KG79C_MS_PURVIEW_RETENTION_NOT_FOR_MEMORY_PAGE_1208` × `E_KG79C_MS_MC1478965_MIRROR_DLM_RETAINS_MEMORY`) | não medido |
+| Google (Gemini no Workspace) | o admin decide se o histórico é salvo e por quanto tempo (`E_KG79_GOOGLE_ADMIN_SETS_CONVERSATION_RETENTION`) | os dados são da empresa como cliente (`E_KG79_GOOGLE_WORKSPACE_DATA_IS_CUSTOMER_DATA`) | o que não é transferido é apagado, recuperável por 20 dias (`E_KG79_GOOGLE_UNTRANSFERRED_DATA_DELETED`) | Takeout só se o admin habilitar e antes da exclusão; a cobertura do Gemini não foi verificada (`E_KG79_GOOGLE_TAKEOUT_BEFORE_DELETION_IF_ENABLED`). As fontes tratam do HISTÓRICO, não da memória |
+| Glean (Assistant) | memória privada por usuário | não (`E_KG79_GLEAN_MEMORY_PRIVATE_ADMIN_CANNOT_VIEW`) | apagada junto com o usuário (`E_KG79_GLEAN_USER_DELETED_MEMORY_DELETED`) | nenhuma página fala de exportação |
+| Notion (Agent) | memórias privadas; o dono desliga para o workspace (`E_KG79_NOTION_AGENT_MEMORIES_PRIVATE_OWNER_SWITCH`) | não medido | páginas privadas ficam ocultas; só o dono Enterprise as transfere, em até 30 dias, a outro usuário atual (`E_KG79C_NOTION_ONLY_ENTERPRISE_OWNER_TRANSFERS_DEPROVISIONED`, `E_KG79C_NOTION_TRANSFER_WINDOW_UNDER_30_DAYS`) | nenhuma página diz; o «owned» do Notion é papel de produto, não titularidade (`E_KG79C_NOTION_LEAVER_MAY_LEAVE_OWNED_PAGES`) |
+
+**Leitura do mapa:** em nenhum dos seis a pessoa leva a memória por direito do produto. Quando há saída, ela
+passa pela chave do dono (Anthropic), por um pedido da empresa (Google) ou não existe (Glean). O controle é sempre
+da organização. A diferença está em ver ou não o conteúdo: a Microsoft vê e apaga sem trilha, enquanto Anthropic,
+Glean e Notion declaram que o admin não vê.
+
+### A lei no Brasil (texto, não interpretação)
+
+- **LGPD:** finalidade, necessidade, transparência e prestação de contas no art. 6º, I, III, VI e X
+  (`E_KG79_LGPD_ART6_*`); portabilidade no art. 18, V, que depende de regulamento da ANPD não ancorado
+  (`E_KG79C_LGPD_ART18_V_PORTABILITY`); eliminação no art. 18, VI, que vale só para o que foi tratado com
+  consentimento (`E_KG79C_LGPD_ART18_VI_ERASURE_CONSENT`); registro das operações no art. 37
+  (`E_KG79C_LGPD_ART37_RECORD_OF_PROCESSING`). A exceção do uso pessoal (art. 4º, I) foi rejeitada na ancoragem
+  e segue aberta.
+- **Lei 9.609, art. 4º:** o programa feito no contrato é do empregador. É do empregado só com as DUAS condições
+  do §2º (`E_KG79_LEI9609_ART4_P2_EMPLOYEE_TWO_CONDITIONS`), o que completa a `E_OBJECAO_04`. Isso cobre programa de
+  computador, não memória nem texto, que caem na Lei 9.610, não lida.
+- **Lei 9.279, arts. 88, 90 e 91:** invenção do empregador, do empregado ou comum, e a presunção de um ano depois
+  da saída (`E_KG79_LEI9279_ART88_P2_ONE_YEAR_PRESUMPTION`). Para a memória, é analogia.
+- **CLT, arts. 611-A e 611-B:** o rol do 611-A é exemplificativo e o do 611-B é taxativo. Que a IA no trabalho seja
+  tema negociável pelo inciso X é inferência, declarada como tal (`E_KG79_CLT_611A_X_TIMEKEEPING_NEGOTIABLE`).
+- **ANPD:** há nós sobre IA e direitos do titular (`E_KG79_ANPD_*`), mas **nenhuma posição sobre o trabalho**. O
+  documento da 1ª rodada saiu sem id nem URL, e a fonte da rodada complementar não foi alcançada. As
+  `E_OBJECAO_06`, `E_OBJECAO_35`, `E_OBJECAO_54` e `E_OBJECAO_55` seguem abertas.
+
+### O contrato de saída do pessoal para a empresa: elementos com base ancorada
+
+1. **Finalidade nomeada** de cada fluxo do Second Brain para o Company Brain (LGPD art. 6º, I).
+2. **Mínimo necessário:** só o recorte que a finalidade pede, nunca o cérebro inteiro (art. 6º, III).
+3. **Transparência:** a pessoa sabe o que sai, para onde e por quanto tempo (art. 6º, VI).
+4. **Trilha:** registro de cada operação (art. 37) e demonstração de medidas (art. 6º, X). Isso é o que a
+   Microsoft hoje NÃO dá à memória (`E_KG79_MS_MEMORY_NO_AUDIT_NO_RESTRICTION`).
+5. **Titularidade separada do produto:** o que é programa ou invenção segue as Leis 9.609 e 9.279; o resto do
+   cérebro pessoal fica sem regra ancorada aqui.
+
+É a opção C já selada em `D_INDIVIDUAL_ORGANIZATION_SHARING_CRITERION` (fluxo assimétrico por finalidade), agora
+com o texto legal citado. Desenho, não parecer jurídico.
+
+### Retenção quando o produto acaba
+
+- **Mem:** somente-leitura desde 18/12/2026 e fim em 15/01/2027, com exportação em ZIP pelo computador
+  (`E_KG79_MEM_HELP_TIMELINE_READ_ONLY_SHUTDOWN`, `E_KG79_MEM_HELP_EXPORT_ZIP_FROM_DESKTOP`). Isso supera em tier a
+  `E_F15`. A política de privacidade não promete eliminação depois do fim: a regra geral é eliminar ou anonimizar
+  sem prazo, e os backups ficam isolados sem prazo (`E_KG79C_MEM_POLICY_*`). O destino dos dados é
+  **indeterminado, com transferência possível em venda de ativos** (trecho visto, não ancorado). A rota acionável é
+  o titular pedir o encerramento da conta antes de 15/01/2027.
+- **Ollie:** fim em 06/11/2026 (`E_KG79_OLLIE_SUNSET_NOV_6_2026`), o que supera a data da `E_F10` sem confirmar a
+  causa que ela atribui. A carta não diz o destino dos dados (`E_KG79_OLLIE_LETTER_SILENT_ON_DATA_FATE`).
+
+### O que as comunidades dizem (vozes, não maioria)
+
+Cada nó é **um comentário ou um usuário**, nunca «a comunidade». No HN, um comentário guarda as notas de longo prazo
+em Markdown e SQLite locais, e outro pergunta se os dados do Mem viram ativo vendido. Um diz que indivíduos acham a
+memória do Claude ou do GPT suficiente, e outro que Markdown local serve a uma pessoa e não a um time. No Obsidian,
+um usuário extrai lições gerais do cofre de trabalho para o pessoal sem levar o cofre, e outro avisa que o OneDrive
+do empregador é mau lugar para o que se quer manter. No Latent Space, a tese registrada é que a memória é a camada
+de valor e que a memória gerenciada tranca no fornecedor. O Reddit não foi alcançado daqui (403), e o «Show HN:
+Pluto» não foi lido.
+
+### NÃO-VERIFICADOS da rodada KG-79 (declarado)
+
+- **Objeções que bloqueiam e seguem de pé:**
+  - o destino da memória do Copilot na saída (`E_OBJECAO_41`), pela contradição entre a página e o espelho da MC1478965;
+  - a posição da ANPD no trabalho (`E_OBJECAO_54`, `E_OBJECAO_55`);
+  - a exportação depois da saída na Anthropic.
+- **Não medidos:**
+  - ChatGPT: a memória do membro removido;
+  - Gemini: a memória («Saved info») no Workspace;
+  - Notion e Glean: a titularidade contratual;
+  - Lei 9.610;
+  - LGPD art. 4º, I.
+- **Contas:** 1ª rodada com 18 fontes, 70 ancoradas e 24 rejeitadas (18 exageradas, 4 não encontradas e 2 afirmadas
+  sem citação); complementar com 6 fontes, 5 lidas, 23 ancoradas e 6 rejeitadas. A contabilidade está em
+  `E_LACUNAS_KG79_2026_12` e `E_LACUNAS_KG79C_2026_12`.
+- **Nós antigos tocados:** o verificador do motor tratou o grafo como novo e exigiu `trace` com caminho ou URL. O
+  escritor trocou o `trace` de 43 nós antigos e guardou o texto original em `x_trace_note`. Cada URL nova já estava
+  no arquivo antigo (conferido pela sessão). A `E_F15` passou a `superseded`. Nenhum nó antigo saiu.
+
+### valeu-a-pena (KG-79)
+
+São **4.094.260 tokens** nas duas rodadas, para **160 nós novos**: ≈ 25,6k por nó, contra ≈ 42k da rodada de primárias
+de referência (`wf_1865aba9-e20`) e ≈ 291k da varredura. O teto do despacho era de 1,5M. O maestro escolheu «sem
+cortar (~3-4M)» antes do run, e o medido ficou ≈ 0,1M acima desse teto, declarado aqui. Valeu no lado empresa
+(cinco dos seis fornecedores com primária) e na lei (texto ancorado). Não fechou o que mais importava ao maestro,
+se a pessoa leva a memória, porque as próprias fontes dos fornecedores não dizem.
+
+## Custo declarado (run de 25/11)
 
 | Item | Valor |
 |---|---|
