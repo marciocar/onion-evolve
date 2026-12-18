@@ -200,6 +200,11 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   chamam; a guarda `shared-describe` barra quem derive a fila por conta própria. No 3D o botão também foca o ator.
 - **Visto no navegador:** no Chromium headless a demo mostra «Sua vez 2» e «Seu próximo passo: Despachar o card da fila»
   no 2D e no 3D (WebGL por SwiftShader, captura conferida). A bancada mede o mesmo DOM em `/` e `/3d` sem WebGL.
+- **Limites declarados (passada isolada):** a guarda `shared-describe` lê só filtros de seta com expressão simples
+  (`.filter(a => a.attention…`); filtro com função, bloco ou outro formato passa. O painel (linha «Próxima ação» do
+  `factsOf`) e a ocultação do botão com contagem 0 não têm mutante dedicado: o (k7) cobre a contagem e o texto do
+  botão e é pulado sem navegador headless. `describe().c` (you, live, idle) é contrato testado no (k4) e ainda não
+  pinta nada no visor. Com retrato velho o botão segue visível em âmbar, como a cápsula.
 - **Fora desta fatia:** agrupar «hoje» por tipo de ação (gravar, revisar, agendar) e a próxima ação por estação
   independente do estado.
 

@@ -1,0 +1,49 @@
+---
+branch: feat/kg-114-scene-needs-you
+pr: pendente
+date: 2026-12-18
+reviewed_diff_sha256: pendente
+reviewed_head: 91a34c11b60f0bed7b6bb4ffec120e45710bbe84
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 124601
+duration_min: 2
+findings_fixed: 4
+verdict: APPROVED
+elenxo: true
+elenxo_isolado: true
+reviewer: "refutador isolado (subagente sonnet novo, sem o contexto do autor, só leitura numa cópia em mktemp, default REPROVADO, triagem da review-triage.md), uma rodada sobre o diff inteiro"
+nota: "Fatia 4 da fábrica 3D do Onion (KG-114). Uma rodada, APROVADO com 0 bloqueantes e 4 limites; os 4 viraram frase declarada na KB (seção «O que espera você»), código intacto depois do head revisado."
+---
+
+# Passada adversarial: `feat/kg-114-scene-needs-you`
+
+## O que muda
+
+KG-114, fatia 4 da cena scene.v1: `states[].next` {who, kind, label} no contrato e no lint (`attention-without-next` e
+`needs-you-without-attention`); o adaptador deriva `needs_you` de `next.who == you`; `viewer/scene-core.js` é a função única
+(describe, yourMove, factsOf, renderYourMove) do 2D e do 3D, com o botão «Seu próximo passo»; guarda `shared-describe`;
+servidor serve `/scene-core.js`; casos (k1) a (k7) na bancada com 5 mutantes; KB 1.4.0; nó E_NEEDS_YOU_IN_BROWSER.
+
+## Achados
+
+R1 (PR inteiro, cabeça 91a34c11b):
+1. (non-blocking) a guarda `shared-describe` só lê filtros de seta simples; `.filter(function(a){return a.attention})` passa (medido pelo refutador, rc 0). Limite declarado na KB.
+2. (non-blocking) o painel (`factsOf`, linha «Próxima ação») e a ocultação do botão com contagem 0 não têm mutante dedicado. Limite declarado na KB.
+3. (non-blocking) `describe().c` é testado no (k4) e ainda não pinta nada no visor. Limite declarado na KB.
+4. (non-blocking) com retrato velho o botão segue visível em âmbar, como a cápsula. Limite declarado na KB.
+
+## Mutantes
+
+Da bancada: k3 (needs_you tirado de attention), k4 (filtro por frase em vez de needs_you), k5 (filtro próprio no 3D; HTML sem o
+scene-core.js), k7 (contagem fixa em 0) reprovam a cura revertida. Do refutador, na cópia: filtro de função/bloco no scene.js
+sobrevive (achado 1). Família scene na cabeça revisada: 124 passam, 0 falham, 0 pulam (medido pelo refutador e pelo pré-voo: 135 com a
+família shell_pipefail_robustness).
+
+## Limites declarados
+
+- A guarda `shared-describe` lê só filtros de seta com expressão simples; filtro com função, bloco ou outro formato passa.
+- O painel (linha «Próxima ação») e a ocultação do botão com contagem 0 não têm mutante dedicado; o (k7) é pulado sem navegador headless.
+- `describe().c` (you, live, idle) é contrato testado no (k4) e ainda não pinta nada no visor.
+- Com retrato velho o botão «Seu próximo passo» segue visível em âmbar, como a cápsula.
