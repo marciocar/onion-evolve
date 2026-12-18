@@ -2,7 +2,8 @@
 branch: docs/radar-e3-cc-2.1.352
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: af5eeeadbe09e8f4cf30c781e1e293fc452eb7f7e309a39e43410f9a8c183300
+reviewed_code_sha256: c7f4a99abd1993673169e254f4404392c387c14e9d52911b5da91bf19cfee24c
 reviewed_head: 7848bcc08
 findings_total: 26
 findings_real: 26
