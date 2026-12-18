@@ -95,7 +95,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218 e E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218; tm.sh item.read SAC-432 → Canceled (a subida para 0.3.334 e v1.0.292, cancelada em 16/12 sem card sucessor); grep version no package.json do claude-agent-sdk do onion-brain-hub-app → 0.3.323"
     label: "o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.352 e o pin do revisor do CI para a action v1.0.298, conferindo depois o Bash somente leitura com $ do admin do bridge (2.1.347)"
-    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, CU2): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. Card: CARD_SDK."
+    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, CU2): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. Card KG-107 (tm.sh item.create; o Linear recusou por cota e ele caiu no kg local)."
   - id: E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218
     node_type: evidence
     layer: audit
@@ -122,7 +122,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218"
     label: "a troca automática por salvaguarda emite PreModelSwitch, com que source, e a guarda de modelo deve deixar passar a Fable 5.1 vinda dela (como já deixa o piso por fallback)?"
-    narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card: CARD_MODELO."
+    narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card KG-108 (kg local, Linear sem cota)."
   - id: E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218
     node_type: evidence
     layer: audit
@@ -149,7 +149,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218; tm.sh item.read SAC-987 → In Progress ([core] Curar os Stop hooks que julgam o turno anterior quando o turno não tem texto (2 de 5)); git ls-remote origin fix/stop-hooks-textless-turn → 58f039e1d, sem PR"
     label: "a cura dos dois Stop hooks (SAC-987, branch fix/stop-hooks-textless-turn empurrada e sem PR) chega à main com mutante na bancada que prova o turno sem texto?"
-    narrative: "Reprovado pelo juiz (CU2) e corrigido: a rodada dizia que a pergunta da r31 ficou sem card; o card existe (SAC-987) e a cura está na branch. Sem card novo; o ato pendente é o PR dessa branch, que é PR de guarda e depende da palavra do maestro."
+    narrative: "Reprovado pelo juiz (CU2) e corrigido: a rodada dizia que a pergunta da r31 ficou sem card; o card existe (SAC-987) e a cura está na branch. Sem card novo (comentário na SAC-987, feito); o ato pendente é o PR dessa branch, que é PR de guarda e depende da palavra do maestro."
   - id: E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218
     node_type: evidence
     layer: audit
@@ -176,7 +176,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 → cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (TETO e a lista _cd_bytecode_ok), ausentes na main; cited-directive-check.sh l.51 (a sonda da 2.1.345 foi por claude -p); data/2.1.348.txt l.77"
     label: "a sonda de comportamento do parser roda na 2.1.352 em sessão interativa (no claude -p a 2.1.348 deixa linhas ! com argumento para o Claude), e a casa decide se colhe da r31 o oráculo de 151 diretivas e a catraca por sha256 ou fica com a sonda manual do SAC-1076"
-    narrative: "Reescrita pelo juiz (EXAGERA, CU7): a sonda precisa fixar o modo. Colher a catraca é PR de guarda: palavra do maestro. Card: CARD_SONDA."
+    narrative: "Reescrita pelo juiz (EXAGERA, CU7): a sonda precisa fixar o modo. Colher a catraca é PR de guarda: palavra do maestro. Card KG-109 (kg local, Linear sem cota), relacionado a SAC-963."
   - id: E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218
     node_type: evidence
     layer: audit
@@ -219,7 +219,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218"
     label: "quais memórias de feedback do core ainda são só memória (sem hook, lint, comando nem linha em CLAUDE.md ou .claude/rules), quais autorizações lembradas a 2.1.345 volta a executar sem perguntar, e o índice volta a caber no teto de carga?"
-    narrative: "Card: CARD_MEMORIA."
+    narrative: "Card KG-110 (kg local, Linear sem cota)."
   - id: E_SUBAGENTE_DE_FUNDO_CURAS_NOVAS_E_O_RETESTE_SAC_810_1218
     node_type: evidence
     layer: audit
@@ -230,7 +230,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "data/2.1.348.txt l.18 (Claude esperava para sempre quando mandado continuar só depois de um subagente de fundo terminar); data/2.1.352.txt l.41 (subagentes de fundo no claude -p e no SDK não retomavam depois do fim do comando ou Monitor até o primeiro turno principal acabar); tm.sh item.read SAC-810 → Backlog ([core] Retestar na 2.1.337 se o fim de Bash de fundo e de Monitor acorda subagente); .claude/hooks/pretooluse-subagent-background-wait.sh l.1-11 (veta run_in_background vindo de subagente)"
     label: "a 2.1.348 e a 2.1.352 curam duas formas de espera por subagente de fundo; a guarda que veta run_in_background em subagente segue, e o reteste SAC-810 passa a valer na 2.1.352"
-    narrative: "A nota da 2.1.352 fala de claude -p, SDK, desktop e VS Code, não do terminal; o reteste é o que decide. Superação do juiz: a 2.1.341 l.22 (subagente terminado não recebia mensagem depois de a sessão ir ao fundo) é a forma da memória teammate-in-native-bg-misses-mail e entra no mesmo reteste. A pergunta da r30 (Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205) segue aberta com alvo velho: comentário na SAC-810 com o alvo 2.1.352, sem card novo."
+    narrative: "A nota da 2.1.352 fala de claude -p, SDK, desktop e VS Code, não do terminal; o reteste é o que decide. Superação do juiz: a 2.1.341 l.22 (subagente terminado não recebia mensagem depois de a sessão ir ao fundo) é a forma da memória teammate-in-native-bg-misses-mail e entra no mesmo reteste. A pergunta da r30 (Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205) segue aberta com alvo velho: comentário na SAC-810 com o alvo 2.1.352 (feito), sem card novo."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/2.1.348.txt l.18; data/2.1.352.txt l.41; .claude/hooks/pretooluse-subagent-background-wait.sh"
@@ -326,7 +326,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_PGREP_F_NAO_SE_ACHA_MAIS_NO_BASH_DE_TOPO_1218"
     label: "o aviso PGREP-QUE-SE-ENCONTRA da bash-empty-result-guard.sh passa a disparar só quando o padrão está num shell aninhado (bash -c, script, ssh) e não no comando de topo, com mutante na bancada; e a SAC-1437 revisa a premissa"
-    narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card: CARD_PGREP."
+    narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card KG-111 (kg local, Linear sem cota), relacionado a SAC-1437."
   - id: C_SUPERACAO_20261218_GUARDA_DE_VAZIO_SO_NO_RAMO_DE_DESCOBERTA
     node_type: claim
     layer: audit
