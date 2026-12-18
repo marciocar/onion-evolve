@@ -387,7 +387,7 @@ class Server:
                 return self.send(conn, {"v": PROTOCOL, "id": req, "ok": False, "error": err})
             rid = req["id"]
             if req["op"] == "ping":
-                return self.send(conn, {"v": PROTOCOL, "id": rid, "ok": True, "ready": True, "server": SELF_SHA[:12],
+                return self.send(conn, {"v": PROTOCOL, "id": rid, "ok": True, "ready": self._worker_alive(), "server": SELF_SHA[:12],
                                         "model": self.model_label, "index": self.index.sha12 if self.index else None})
             n_cand = len(req["candidates"])
             with self.cv:
@@ -447,7 +447,21 @@ class Server:
         return [{"id": picked[i][0][1], "graph": picked[i][0][0], "ce": round(scores[i], 4), "from": picked[i][2]}
                 for i in order], t
 
+    def _worker_alive(self):
+        t = getattr(self, "worker_thread", None)
+        return t is None or t.is_alive()
+
     def worker(self):
+        """The only worker. Anything that escapes a request (a reload thread that does not start, an error in the
+        log or in the queue) ends the PROCESS, so Restart=on-failure acts: a dead worker behind a live accept loop
+        would queue two requests forever and answer busy to the rest while ping said ready."""
+        try:
+            self._work()
+        except BaseException as e:  # noqa: BLE001
+            print(f"rerank: worker died: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+            os._exit(70)
+
+    def _work(self):
         while True:
             with self.cv:
                 while not self.queue:
@@ -483,7 +497,8 @@ class Server:
                 self.maybe_reload()
 
     def serve(self, lsock):
-        threading.Thread(target=self.worker, daemon=True).start()
+        self.worker_thread = threading.Thread(target=self.worker, daemon=True)
+        self.worker_thread.start()
         while True:
             conn, _ = lsock.accept()
             t0 = time.monotonic()
