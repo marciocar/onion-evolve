@@ -1,0 +1,26 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-18T11:59:29.602Z",
+ "card": "KG-105",
+ "code_id": "d410a1e227ee61a9994b629dbf9deeb80165487f50a296ff6e88f8fadab195c5",
+ "delivery": "pr",
+ "path": "trivial",
+ "pre_pr_head": "e588a4b1ee1b13a6043717592db944e0e40001e8",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-18T11:59:30.782Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-18T14:08:40.470Z",
+   "receipt": {
+    "at": "2026-12-18T12:39:05.130959Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
