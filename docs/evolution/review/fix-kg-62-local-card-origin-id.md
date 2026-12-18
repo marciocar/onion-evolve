@@ -2,7 +2,8 @@
 branch: fix/kg-62-local-card-origin-id
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a8487a2308f42a37240c1d09760f38c4be27641e55583d0c7662cf35aaf73d01
+reviewed_code_sha256: 787e97a966d25dd20d7e9a70bf52ef3a758f3f1d84d8fbaae71cdaeefd4bad13
 reviewed_head: 042049795
 findings_total: 13
 findings_real: 13
