@@ -3,18 +3,18 @@ branch: feat/kg-114-scene-needs-you
 pr: pendente
 date: 2026-12-18
 reviewed_diff_sha256: pendente
-reviewed_head: 91a34c11b60f0bed7b6bb4ffec120e45710bbe84
-findings_total: 4
-findings_real: 4
+reviewed_head: 8f30e77ec1be5bf6ec5da7d26d2da27f6fa820b5
+findings_total: 5
+findings_real: 5
 findings_blocking: 0
-tokens: 124601
-duration_min: 2
+tokens: 224654
+duration_min: 3
 findings_fixed: 4
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado (subagente sonnet novo, sem o contexto do autor, só leitura numa cópia em mktemp, default REPROVADO, triagem da review-triage.md), uma rodada sobre o diff inteiro"
-nota: "Fatia 4 da fábrica 3D do Onion (KG-114). Uma rodada, APROVADO com 0 bloqueantes e 4 limites; os 4 viraram frase declarada na KB (seção «O que espera você»), código intacto depois do head revisado."
+reviewer: "refutador isolado (subagente sonnet novo, sem o contexto do autor, só leitura numa cópia em mktemp, default REPROVADO, triagem da review-triage.md), R1 sobre o diff inteiro e R2 de delta sobre o texto dos limites da KB"
+nota: "Fatia 4 da fábrica 3D do Onion (KG-114). Uma rodada, APROVADO com 0 bloqueantes e 4 limites; os 4 viraram frase declarada na KB (seção «O que espera você»), código intacto depois da R1; a R2 (delta só de KB, head acima) APROVOU com 0 bloqueantes e 1 limite novo (omissão, achado 5)."
 ---
 
 # Passada adversarial: `feat/kg-114-scene-needs-you`
@@ -34,6 +34,9 @@ R1 (PR inteiro, cabeça 91a34c11b):
 3. (non-blocking) `describe().c` é testado no (k4) e ainda não pinta nada no visor. Limite declarado na KB.
 4. (non-blocking) com retrato velho o botão segue visível em âmbar, como a cápsula. Limite declarado na KB.
 
+R2 (delta da KB, cabeça 8f30e77ec):
+5. (non-blocking) o texto da KB não diz que a regex SHARED_OWN também barra qualquer `needs_you` solto nos dois visores (omissão, não afirmação falsa). Limite declarado abaixo.
+
 ## Mutantes
 
 Da bancada: k3 (needs_you tirado de attention), k4 (filtro por frase em vez de needs_you), k5 (filtro próprio no 3D; HTML sem o
@@ -47,3 +50,4 @@ família shell_pipefail_robustness).
 - O painel (linha «Próxima ação») e a ocultação do botão com contagem 0 não têm mutante dedicado; o (k7) é pulado sem navegador headless.
 - `describe().c` (you, live, idle) é contrato testado no (k4) e ainda não pinta nada no visor.
 - Com retrato velho o botão «Seu próximo passo» segue visível em âmbar, como a cápsula.
+- A guarda `shared-describe` também barra qualquer ocorrência de `needs_you` em scene.js e scene3d.js (inclusive em comentário de código), e não só um filtro.
