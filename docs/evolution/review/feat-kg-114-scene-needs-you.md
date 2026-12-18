@@ -2,7 +2,8 @@
 branch: feat/kg-114-scene-needs-you
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 2f6246db0867a2af5f8d17f7dce134fb1f5d8cf260606ca8c6aab02f43d242ad
+reviewed_code_sha256: 96dfd3ca5ac42c7f5a30bd20b72ef0eeb8b0fbbd3439fcf671bdacff86d3ab18
 reviewed_head: 8f30e77ec1be5bf6ec5da7d26d2da27f6fa820b5
 findings_total: 5
 findings_real: 5
