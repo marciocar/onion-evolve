@@ -246,7 +246,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,gokapi_upload,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,gokapi_upload,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions,rerank_service"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -16511,6 +16511,68 @@ EOF_SMUT
   unset -f _st_hfjson _st_reset _st_env _st_install_rendered _st_stage_all _stcase _st_post_ok _p_none _p_live _p_free _p_pyver _p_hfbad \
     _p_pypibad _p_oom _p_ghbad _p_hfdiarbad _st_ghjson _st_tarform _p_portother _p_wide _p_smokefail _p_smokecut _p_mem _p_sha _p_drift _p_apply _p_prefail _st_env_capture _p_dropin _p_allow _p_swap _p_halfdeny _p_reload _st_ast
   rm -rf "${d}"
+}
+
+# rerank-service (2026-12-18, KG-93, D_KG_ASK_RERANK_SERVICE_1217): o reordenador residente do kg_ask, SEM modelo.
+#   (a) ops/rerank/selftest.py (só stdlib): o server.py com --fake-model num socket temporário (READY=1, 0660, ping, o
+#       protocolo v1 e cada erro dele, injeção pelo id, uma troca por conexão, cliente lento, fila 1+2 com busy,
+#       deadline na fila sem rodar o modelo, log com as seis chaves e sem a pergunta), o fail-closed dos hashes (rc 2
+#       sem READY), o p95-alarm.py (p95, down, log, dia sem tráfego, arquivos 600) e o wrapper em modo de teste (as
+#       units renderizadas com cada limite do desenho, o uso inválido, o revert que só imprime). CONTAGEM travada.
+#   (m) um mutante por defesa, numa CÓPIA (RERANK_ST_*), pelo ops/mutate-and-restore.sh; e um mutante IDÊNTICO, que
+#       tem de sobreviver (o controle). O smoke com o modelo real (ops/rerank/smoke.py) fica FORA da bancada: roda
+#       sob o ops/load-lease.sh e se declara no PR.
+run_rerank_service_selftests() {
+  local -; set +e
+  local st="${REPO_ROOT}/ops/rerank" wr="${REPO_ROOT}/ops/rerank-service.sh" helper="${REPO_ROOT}/ops/mutate-and-restore.sh"
+  if [ ! -f "${wr}" ] || [ ! -f "${st}/selftest.py" ]; then record_skip "rerank-service: sem ops/rerank-service.sh (core-only) — nada a testar"; return; fi
+  command -v python3 >/dev/null 2>&1 || { record_skip "rerank-service: python3 ausente → pulado"; return; }
+  [ "$(id -u)" = 0 ] && { record_skip "rerank-service: rodando como root (o servidor e o wrapper recusam root) → pulado"; return; }
+  [ -f "${helper}" ] || { record_fail "rerank-service" "ops/mutate-and-restore.sh ausente: mutante não exercido"; return; }
+  local d o rc want_ok=49
+  d="$(mktemp -d)"
+  if o="$(LC_ALL=C python3 -I -B "${st}/selftest.py" 2>&1)"; then rc=0; else rc=$?; fi
+  if [ "${rc}" -eq 0 ] && grep -qx 'n_fail=0' <<< "${o}" && [ "$(grep -c '^OK ' <<< "${o}")" = "${want_ok}" ]; then
+    record_pass "rerank-service: (a) ${want_ok} casos sem modelo (protocolo, fila, deadline, log sem a pergunta, fail-closed, alarme, units)"
+  else record_fail "rerank-service: (a) harness" "rc=${rc}, OK=$(grep -c '^OK ' <<< "${o}") (esperado ${want_ok}): $(grep -E '^(FALHA|n_fail)' <<< "${o}" | head -4 | tr '\n' '|')"; fi
+  # as cópias: server, alarme e o wrapper (com ops/rerank e vendor/ apontando para os vivos)
+  mkdir -p "${d}/ops"
+  cp "${st}/server.py" "${d}/server.py"; cp "${st}/p95-alarm.py" "${d}/p95-alarm.py"; cp "${wr}" "${d}/ops/rerank-service.sh"
+  ln -s "${st}" "${d}/ops/rerank"; ln -s "${REPO_ROOT}/vendor" "${d}/vendor"
+  local tgt old new grp want mo mrc
+  while IFS=$'\x1f' read -r tgt old new grp want; do
+    [ -n "${tgt}" ] || continue
+    if mo="$(RERANK_ST_SERVER="${d}/server.py" RERANK_ST_ALARM="${d}/p95-alarm.py" RERANK_ST_WRAPPER="${d}/ops/rerank-service.sh" \
+             LC_ALL=C bash "${helper}" "${d}/${tgt}" "${old}|||${new}" python3 -I -B "${st}/selftest.py" "${grp}" 2>&1)"; then mrc=0; else mrc=$?; fi
+    if [ "${want}" = "@sobrevive" ]; then
+      if [ "${mrc}" -eq 0 ]; then record_pass "rerank-service: (m) o mutante idêntico sobrevive (controle: a bancada não mata tudo)"
+      else record_fail "rerank-service: (m) controle" "o mutante IDÊNTICO morreu (rc ${mrc}): a bancada reprova sem defeito"; fi
+    elif [ "${mrc}" -eq 1 ] && grep -qF "FALHA ${want}" <<< "${mo}"; then record_pass "rerank-service: (m) mutante reprova «${want}»"
+    elif [ "${mrc}" -ge 3 ] && [ "${mrc}" -le 6 ]; then record_fail "rerank-service: (m) ${want}" "o mutante NÃO foi plantado (rc ${mrc} do helper): $(grep '^mutate:' <<< "${mo}" | head -2 | tr '\n' '|')"
+    else record_fail "rerank-service: (m) ${want}" "o mutante SOBREVIVEU (rc=${mrc}): $(grep -E '^(FALHA|n_fail)' <<< "${mo}" | head -3 | tr '\n' '|')"; fi
+  done <<EOF_MUT
+server.py$(printf '\x1f')PROTOCOL = 1$(printf '\x1f')PROTOCOL = 1  # ONION_MUTANTE$(printf '\x1f')protocol$(printf '\x1f')@sobrevive
+server.py$(printf '\x1f')    if got != want:$(printf '\x1f')    if False:  # ONION_MUTANTE$(printf '\x1f')fail_closed$(printf '\x1f')hash errado do cross-encoder
+server.py$(printf '\x1f')        check_pin(ce_dir / CE_TOKENIZER, a.ce_tokenizer_sha256, "cross-encoder tokenizer")$(printf '\x1f')        pass  # ONION_MUTANTE$(printf '\x1f')fail_closed$(printf '\x1f')hash errado do tokenizer
+server.py$(printf '\x1f')    os.chmod(p, 0o660)$(printf '\x1f')    os.chmod(p, 0o666)  # ONION_MUTANTE$(printf '\x1f')protocol$(printf '\x1f')socket: modo 0660
+server.py$(printf '\x1f')        rid = msg.get("id") if isinstance(msg.get("id"), str) and ID_RE.match(msg.get("id")) else None$(printf '\x1f')        rid = msg.get("id")  # ONION_MUTANTE$(printf '\x1f')protocol$(printf '\x1f')injeção: id inválido não ecoa
+server.py$(printf '\x1f')                if end > limit:$(printf '\x1f')                if False:  # ONION_MUTANTE$(printf '\x1f')protocol$(printf '\x1f')too_large
+server.py$(printf '\x1f')        if type(top) is not int or not 1 <= top <= self.a.ce_depth:$(printf '\x1f')        if type(top) is not int:  # ONION_MUTANTE$(printf '\x1f')protocol$(printf '\x1f')top acima do ce-depth
+server.py$(printf '\x1f')                if len(self.queue) + (1 if self.running else 0) >= 1 + self.a.queue_max:$(printf '\x1f')                if False:  # ONION_MUTANTE$(printf '\x1f')queue$(printf '\x1f')fila
+server.py$(printf '\x1f')                if queue_ms >= req["deadline_ms"]:$(printf '\x1f')                if False:  # ONION_MUTANTE$(printf '\x1f')queue$(printf '\x1f')deadline: vence na fila
+server.py$(printf '\x1f')                    self.log(rid, "deadline", n, queue_ms, max(total, 3000))$(printf '\x1f')                    self.log(rid, "deadline", n, queue_ms, total)  # ONION_MUTANTE$(printf '\x1f')queue$(printf '\x1f')deadline: entra no log
+p95-alarm.py$(printf '\x1f')        elif vals and p95(vals) > LIMIT_MS:$(printf '\x1f')        elif False:  # ONION_MUTANTE$(printf '\x1f')alarm$(printf '\x1f')alarme: p95 > 3000
+p95-alarm.py$(printf '\x1f')                if not isinstance(row, dict) or set(row) != KEYS or row.get("outcome") not in OUTCOMES \\$(printf '\x1f')                if not isinstance(row, dict) or (0 * len("ONION_MUTANTE")) or row.get("outcome") not in OUTCOMES \\$(printf '\x1f')alarm$(printf '\x1f')alarme: linha com a pergunta
+p95-alarm.py$(printf '\x1f')        os.listdir(path.parent)  # an unreadable log dir must not read as "a day without traffic"$(printf '\x1f')        pass  # ONION_MUTANTE$(printf '\x1f')alarm$(printf '\x1f')alarme: pasta do log ilegível
+server.py$(printf '\x1f')            conn.settimeout(left)$(printf '\x1f')            conn.settimeout(self.a.read_timeout); end_at = time.monotonic() + 9  # ONION_MUTANTE$(printf '\x1f')protocol$(printf '\x1f')cliente gota a gota
+p95-alarm.py$(printf '\x1f')    if state != "active":$(printf '\x1f')    if False:  # ONION_MUTANTE$(printf '\x1f')alarm$(printf '\x1f')alarme: serviço fora
+p95-alarm.py$(printf '\x1f')        os.fchmod(fd, 0o600)$(printf '\x1f')        os.fchmod(fd, 0o644)  # ONION_MUTANTE$(printf '\x1f')alarm$(printf '\x1f')alarme: arquivos 600
+ops/rerank-service.sh$(printf '\x1f')  "PrivateNetwork=yes" "ProtectKernelTunables=yes"$(printf '\x1f')  "PrivateNetwork=no" "ProtectKernelTunables=yes"  # ONION_MUTANTE$(printf '\x1f')wrapper$(printf '\x1f')wrapper show: a .service
+ops/rerank-service.sh$(printf '\x1f')SocketMode=0660$(printf '\x1f')SocketMode=0666 # ONION_MUTANTE$(printf '\x1f')wrapper$(printf '\x1f')wrapper show: o .socket
+ops/rerank-service.sh$(printf '\x1f')SVC_USER=onion-rerank$(printf '\x1f')SVC_USER=root  # ONION_MUTANTE$(printf '\x1f')wrapper$(printf '\x1f')wrapper show: nunca root
+ops/rerank-service.sh$(printf '\x1f')  if compgen -e | grep -E '^ONION_RERANK_SERVICE_' >/dev/null; then$(printf '\x1f')  if false; then  # ONION_MUTANTE$(printf '\x1f')wrapper$(printf '\x1f')wrapper: ONION_RERANK_SERVICE_*
+EOF_MUT
+  rm -rf -- "${d}"
 }
 
 # ---------------------------------------------------------------------------
@@ -52570,6 +52632,7 @@ _family run_bridge_a2a_inbox_selftests
 _family run_chat_runner_selftests
 _family run_migrate_python_service_selftests
 _family run_stt_service_selftests
+_family run_rerank_service_selftests
 _family run_gokapi_oidc_selftests
 _family run_slack_persona_selftests
 _family run_update_persona_hub_selftests

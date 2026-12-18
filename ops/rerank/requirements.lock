@@ -1,0 +1,14 @@
+# ops/rerank/requirements.lock — o ambiente do onion-rerank, FECHADO por hash (pip --require-hashes --only-binary :all: --no-deps).
+# GERADO em 2026-12-18 por `pip install --dry-run --ignore-installed --only-binary :all: --report` para CPython 3.12
+# manylinux x86_64 (o python3 da VPS, o mesmo do onion-stt) sobre o topo medido pelo desenho (venv kg-vector):
+# onnxruntime 1.31.0, tokenizers 0.23.3, numpy 2.5.4. As dependências de runtime do onnxruntime entram pela mesma
+# resolução. FICA DE FORA, por decisão: o huggingface_hub que o tokenizers declara (e a pilha de rede dele: httpx2,
+# hf-xet, fsspec…): o serviço só usa Tokenizer.from_file, e o modelo chega pelo ops/rerank-service.sh, nunca pelo
+# processo. Por isso o wrapper não roda `pip check`; ele prova o import dos três. Para subir versão: refaça a
+# resolução, troque as linhas, rode a bancada, o smoke real e o ensaio do wrapper.
+flatbuffers==26.12.11 --hash=sha256:d66fbef33012bcb895eed8254f91ced8c3d5ef4ed6019ae3fe96195edd53e6b3
+numpy==2.5.4 --hash=sha256:fbde6962867ee75b48b0ee29b2b9372ec5d617799dbaf38e82dc0596f2f7738a
+onnxruntime==1.31.0 --hash=sha256:5e129d6c56abd53e659cb70f00a108d6824086470ff99c2e47a82e5786563db3
+packaging==26.4 --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+protobuf==7.37.0 --hash=sha256:b711b8fea9ed92527a2239b1fc22b6f70a05ef1d58ff602d4698e35f10b271c7
+tokenizers==0.23.3 --hash=sha256:376851d22bcf9d650a5c3090bb83e6cf9e895fbf0595369fa4cd43c1f69b5f87
