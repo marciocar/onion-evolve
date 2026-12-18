@@ -107,9 +107,15 @@ def resolve(scene, tsv_path, now=None):
     states = scene.get("states") or {}
     # a fonte é achada pelo adapter, não pelo nome: o lint aceita qualquer nome de fonte, e buscar pela chave fixa
     # deixava o stale_after de fora numa fonte renomeada (o retrato velho saía «measured»; passada isolada do KG-76)
+    # Com mais de uma fonte baton-pulse vale o MENOR stale_after entre as que algum ator usa (o retrato é um só, e
+    # o status também): a primeira da ordem do YAML, ou uma isca sem ator, deixava o retrato velho «measured»
+    # (rodada 2 da passada isolada do KG-76). Sem ator ligado a nenhuma, vale o menor entre todas.
     srcs = scene.get("sources") or {}
-    src = next((v for v in srcs.values() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"), {})
-    stale_after = src.get("stale_after")
+    pulse = {k: v for k, v in srcs.items() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"}
+    used = {((a or {}).get("binding") or {}).get("source") for a in (scene.get("actors") or []) if isinstance(a, dict)}
+    pool = [v.get("stale_after") for k, v in pulse.items() if k in used] or [v.get("stale_after") for v in pulse.values()]
+    pool = [x for x in pool if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    stale_after = min(pool) if pool else None
     result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "measured", "rev": None, "at": None,
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "actors": []}
 
