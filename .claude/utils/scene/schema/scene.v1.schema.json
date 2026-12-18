@@ -32,6 +32,16 @@
         "properties": {
           "sentence": {"type": "string"},
           "attention": {"type": "boolean"},
+          "next": {
+            "type": "object",
+            "required": ["who", "kind", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "who": {"type": "string", "enum": ["you", "agent", "system"]},
+              "kind": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+              "label": {"type": "string", "minLength": 1}
+            }
+          },
           "visual": {
             "type": "object",
             "required": ["pose", "color"],

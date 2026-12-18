@@ -252,10 +252,8 @@
   // ── o mesmo cabeçalho do 2D: «Sua vez» primeiro, o ponto ao vivo nomeia a fonte atrasada ──
   const fmtTime = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—'; };
   function renderHeader() {
-    const mine = ((state && state.actors) || []).filter(a => a.attention);
-    $('yourmove').classList.toggle('has', mine.length > 0); $('yourmove-n').textContent = String(mine.length);
-    const ul = $('movelist'); ul.replaceChildren();
-    for (const a of mine) { const li = document.createElement('li'), b = document.createElement('button'); b.type = 'button'; b.textContent = `${a.title}: ${a.sentence}`; b.addEventListener('click', () => openPanel(a.id)); li.appendChild(b); ul.appendChild(li); }
+    // a mesma função do 2D (scene-core.js): contagem, lista e primeiro item; o 3D ainda foca o ator no palco
+    window.SceneCore.renderYourMove((state && state.actors) || [], id => { openPanel(id); const b = document.querySelector(`.actor3d[data-actor="${CSS.escape(id)}"]`); if (b) b.focus(); });
     renderLive();
   }
   // o veredito da fonte, um só para o ponto, os rótulos e o canvas: «late» quando o servidor calou por mais de 1 min
@@ -271,20 +269,16 @@
     else text = `Não medido: ${state ? state.reason : 'sem resposta'}`;
     $('live').className = `live ${cls}`; $('live-text').textContent = text;
     $('yourmove').classList.toggle('old', cls !== 'measured');
+    $('nextstep').classList.toggle('old', cls !== 'measured');
     $('labels').classList.toggle('old', cls !== 'measured');
   }
 
-  function factsOf(a) {
-    const f = [['Estado', a.sentence], ['Classe medida', a.class || '—'], ['Linhas casadas', String(a.matches ?? 0)]];
-    if (a.row) for (const [k, v] of Object.entries(a.row)) if (v) f.push([k, v]);
-    return f;
-  }
   function openPanel(id) {
     const a = ((state && state.actors) || []).find(x => x.id === id); if (!a) return;
     const p = $('panel'); p.hidden = false; p.dataset.actor = id;
-    $('panel-title').textContent = a.title; $('panel-sentence').textContent = a.sentence;
+    $('panel-title').textContent = a.title; $('panel-sentence').textContent = window.SceneCore.describe(a).t;
     const dl = $('panel-facts'); dl.replaceChildren();
-    for (const [k, v] of factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of window.SceneCore.factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
   }
   function closePanel() { const p = $('panel'); p.hidden = true; delete p.dataset.actor; }
   function showTip(e, id) {

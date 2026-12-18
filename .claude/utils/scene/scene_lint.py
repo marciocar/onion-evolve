@@ -27,6 +27,8 @@ Três camadas:
        unknown-kind                 o binding pede um kind que o retrato da fonte nunca emite (nunca casaria)
        empty-match                  o binding tem match vazio (casaria a 1ª linha do kind, de qualquer repo)
        unknown-class                uma chave do map não é classe da linha session do retrato (nunca seria usada)
+       attention-without-next       um estado com attention não declara next.who=you (a cápsula conta o que espera o dono; KG-114)
+       needs-you-without-attention  um estado com next.who=you não tem attention (o sinal verde e a cápsula divergiriam; KG-114)
 Os defeitos de unknown-source a duplicate-id são os selados em D_CODETAVERN_VERDICT
 (docs/evolution/dissect/codetavern-factory-2026-12/); os quatro últimos e o duplicate-key vêm do achado 3 do SAC-1154,
 curado no KG-76. A lista de kinds e de classes é a do adaptador (adapter_baton_pulse.SNAPSHOT_KINDS e
@@ -73,6 +75,8 @@ def shape_errors(value, schema, path="$"):
         errs.append(("shape", path, f"value {value!r} not in {schema['enum']}"))
     if "pattern" in schema and isinstance(value, str) and not re.search(_ecma_pattern(schema["pattern"]), value):
         errs.append(("shape", path, f"value {value!r} does not match {schema['pattern']}"))
+    if "minLength" in schema and isinstance(value, str) and not value.strip() and schema["minLength"] > 0:
+        errs.append(("shape", path, "value is empty"))
     if "minimum" in schema and isinstance(value, int) and value < schema["minimum"]:
         errs.append(("shape", path, f"value {value} below minimum {schema['minimum']}"))
     if isinstance(value, dict):
@@ -111,6 +115,14 @@ def rule_errors(scene):
             continue
         if not str(st.get("sentence") or "").strip():
             errs.append(("state-without-sentence", f"$.states.{st_id}", "declare a short human sentence"))
+        nxt = st.get("next")
+        you = isinstance(nxt, dict) and nxt.get("who") == "you"
+        if st.get("attention") and not you:
+            errs.append(("attention-without-next", f"$.states.{st_id}",
+                         "an attention state must declare next.who=you (the capsule counts what waits for the owner)"))
+        if you and not st.get("attention"):
+            errs.append(("needs-you-without-attention", f"$.states.{st_id}",
+                         "next.who=you needs attention: true (the green cue and the capsule must agree)"))
         color = str(((st.get("visual") or {}).get("color")) or "").lower()
         if color:
             if color in state_colors:

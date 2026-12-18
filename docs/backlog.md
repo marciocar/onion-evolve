@@ -1427,6 +1427,39 @@
 | 2.0 | `I_REGISTRY_ASSIGNED_TRUST_TIER` | taco-2026-11 | Tier de confiança atribuído pelo registro por verificação de terceiro, separado das certificações auto-declaradas no card. |
 | 1.2 | `I_WIRE_DIALECT_PARITY` | taco-2026-11 | Bancada que roda o mesmo cenário nos dois dialetos do A2A (0.3 e 1.0), escritos à mão, para provar que o servidor fala os dois. |
 
+## codetavern-factory-2026-12 — 28 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 21.6 | `P_MOLD_SCENE_V1_VISUAL` | codetavern-factory-2026-12 | scene.v1 ganha o bloco visual: states{id → class, sentence, attention, visual{pose, color, badge}}, sources{id → stale_after}, |
+| 16.8 | `P_MOLD_MINIMAL` | codetavern-factory-2026-12 | Superação proposta: molde mínimo do core = contrato de cena YAML versionado (salas, estações, atores, ligação ator→fonte) |
+| 14.0 | `C_N3_PROJECTION_LOOP_TRANSFERS` | codetavern-factory-2026-12 | dissect:N3 igual→transfere (conceito): retrato único + revisão + polling condicional é o mesmo laço que o baton-pulse --snap |
+| 8.4 | `C_N3_SCENE_IN_CODE_DIFFERENT` | codetavern-factory-2026-12 | dissect:N3 diferente→desenha: a cena da fábrica é código de domínio (362 KB, 18 estações fixas de vídeo); o molde precisa |
+| 8.4 | `I_V_DEGRADATION_RULES` | codetavern-factory-2026-12 | Degradação: lê prefers-reduced-motion e repassa ao 3D (sem pulso, rolagem seca); aba oculta ou cena fora da tela param o desenh |
+| 8.4 | `I_V_LIVE_DOT_NAMES_LATE_FEED` | codetavern-factory-2026-12 | Ponto «Live» com a hora no canto: fica âmbar e NOMEIA a fonte atrasada quando passa do limite (2 min na página, 60 s no kit);  |
+| 8.4 | `I_V_ONE_STATUS_TWO_RENDERS` | codetavern-factory-2026-12 | Uma só função descreve cada item (classe de estado + frase curta) e alimenta a cena 3D e o quadro 2D; se o WebGL falha, a tela  |
+| 8.4 | `I_V_STATE_BODY_LANGUAGE` | codetavern-factory-2026-12 | Cada estado tem linguagem corporal própria do ator: trabalhando (vai à bancada, gesto pelo passo), precisa de você (vai à grad |
+| 6.6 | `C_OBJ_3D_IS_AESTHETIC` | codetavern-factory-2026-12 | Objeção (refutador): o 3D não soma verbo ao retrato; um HTML 2D (como o cycle-map ou o Pixel Agents) dá a mesma leitura com 1/ |
+| 5.6 | `I_V_YOUR_MOVE_FIRST` | codetavern-factory-2026-12 | Os 5 segundos: a cápsula «Your move» com contagem abre a lista do que espera o dono, o botão de câmera «Your next step» vai |
+| 5.4 | `I_FROZEN_SNAPSHOT_TOUR` | codetavern-factory-2026-12 | Tour público roda de um retrato congelado e higienizado: um shim de fetch responde todo GET pelo retrato e devolve ok falso a tod |
+| 5.4 | `I_REVISION_CONDITIONAL_POLL` | codetavern-factory-2026-12 | Polling condicional por revisão: o cliente manda ?sig=<revisão> e o servidor responde {same:true} sem corpo quando nada mudou; 4 |
+| 5.4 | `I_STATIONS_AS_DATA` | codetavern-factory-2026-12 | Estações do pipeline e a próxima ação de cada uma (quem, tipo, rótulo) declaradas como dado separado do render. |
+| 4.8 | `E_HUB_PULSE_ABSENT` | codetavern-factory-2026-12 | Insumo do hub (testemunho repassado pelo core, não medido por mim): o Onion do hub (f75412b, 03/12) não tem o --snapshot, nada a |
+| 4.2 | `I_V_CAMERA_PRESETS_AND_KEYS` | codetavern-factory-2026-12 | Navegação de mapa 3D: botão esquerdo desliza o chão, direito gira, roda aproxima no ponteiro; teclas 1–9 voam à estação,  |
+| 4.2 | `I_V_HOVER_TIP_CLICK_PANEL` | codetavern-factory-2026-12 | Passar o ponteiro mostra um rótulo de duas linhas (título + frase); clicar no ator voa a câmera até ele e abre o painel latera |
+| 4.2 | `I_V_MINIMAP_AS_2D` | codetavern-factory-2026-12 | Minimapa 2D no canto com as células coloridas pelo estado (verde você, vermelho gravando, azul trabalhando), clicável, com role |
+| 4.2 | `S_STAGE0` | codetavern-factory-2026-12 | Etapa 0 registrada para a fábrica 3D da codetavern: família ferramenta, destino core, alvo dissect:N3; escrita DEPOIS da leitura |
+| 3.6 | `I_LOOPBACK_HOST_ORIGIN_GUARD` | codetavern-factory-2026-12 | Servidor local preso a 127.0.0.1 com checagem de Host (anti-DNS-rebinding), Origin nas escritas, teto de corpo e estático preso  |
+| 3.3 | `I_NEEDS_YOU_QUEUE` | codetavern-factory-2026-12 | Cada item deriva needsYou da próxima ação (who=you) e o retrato agrupa «hoje» por ação humana (gravar, revisar, agendar). |
+| 3.3 | `I_STALE_AMBER_LIGHT` | codetavern-factory-2026-12 | Sem resposta do servidor, a luz da sala fica âmbar depois de um minuto, em vez de a cena congelar como se estivesse viva. |
+| 2.6 | `I_V_STATION_COLOR_RAMP` | codetavern-factory-2026-12 | Sala escura e neutra; cada estação tem cor própria numa rampa de 9 tons (laranja → verde), com número e nome grandes no chã |
+| 2.6 | `I_V_TRANSITION_CUES` | codetavern-factory-2026-12 | Mudança de estado vira sinal: a cada retrato o cliente compara com o anterior; o cartão que mudou ganha a classe moved, a estaç |
+| 2.4 | `I_ASSET_CREDITS_LEDGER` | codetavern-factory-2026-12 | Tabela de créditos por arquivo de asset (original, autor, licença) junto do kit. |
+| 1.2 | `I_ATOMIC_STATE_WRITE` | codetavern-factory-2026-12 | Escritas de estado serializadas numa fila e gravadas em arquivo temporário 0600 com rename atômico. |
+| 1.2 | `I_V_PROPS_AND_TOUR` | codetavern-factory-2026-12 | Objetos de cena que dizem o ofício de cada estação (estante de ideias, câmera com ON AIR) e um tour guiado de ~3 min com legen |
+| 1.0 | `I_ROBOT_THREAD_PER_STATION` | codetavern-factory-2026-12 | Conversa por estação: cada robô tem um fio de mensagens (form:station) com o agente que opera aquela etapa. |
+| 1.0 | `I_SYNTH_AUDIO_NO_FILES` | codetavern-factory-2026-12 | Efeitos sonoros sintetizados em memória pelo servidor (WAV gerado por hash do nome), sem arquivo de áudio no pacote. |
+
 ## dissect-families — 11 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1495,39 +1528,6 @@
 | 4.5 | `Q_READONLY_CLAUSE_E_DEFEITO_DE_ESPEC` | fable-5-1-superacao-2026-09 | NAO E CASO DE MODELO: a clausula READ-ONLY do kg-freshness confunde POST com MUTACAO (pedir token por client_credentials e leitura |
 | 4.0 | `Q_EXP_LEITURA_KG_1M` | fable-5-1-superacao-2026-09 | EXPERIMENTO (pre-condicao: definir a metrica, que hoje NAO existe): numa sessao 5.1, contar quantas decisoes da sessao citam no do |
 | 3.3 | `Q_EXP_ELENXO_3_VS_6_LENTES` | fable-5-1-superacao-2026-09 | EXPERIMENTO: refutador Elenxo opus/high → fable permite 3 lentes independentes em vez de 4-6 sem perder cobertura adversarial? M |
-
-## codetavern-factory-2026-12 — 28 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 19.2 | `P_MOLD_SCENE_V1_VISUAL` | codetavern-factory-2026-12 | scene.v1 ganha o bloco visual: states{id → class, sentence, attention, visual{pose, color, badge}}, sources{id → stale_after}, |
-| 16.8 | `P_MOLD_MINIMAL` | codetavern-factory-2026-12 | Superação proposta: molde mínimo do core = contrato de cena YAML versionado (salas, estações, atores, ligação ator→fonte) |
-| 14.0 | `C_N3_PROJECTION_LOOP_TRANSFERS` | codetavern-factory-2026-12 | dissect:N3 igual→transfere (conceito): retrato único + revisão + polling condicional é o mesmo laço que o baton-pulse --snap |
-| 8.4 | `C_N3_SCENE_IN_CODE_DIFFERENT` | codetavern-factory-2026-12 | dissect:N3 diferente→desenha: a cena da fábrica é código de domínio (362 KB, 18 estações fixas de vídeo); o molde precisa |
-| 8.4 | `I_V_DEGRADATION_RULES` | codetavern-factory-2026-12 | Degradação: lê prefers-reduced-motion e repassa ao 3D (sem pulso, rolagem seca); aba oculta ou cena fora da tela param o desenh |
-| 8.4 | `I_V_LIVE_DOT_NAMES_LATE_FEED` | codetavern-factory-2026-12 | Ponto «Live» com a hora no canto: fica âmbar e NOMEIA a fonte atrasada quando passa do limite (2 min na página, 60 s no kit);  |
-| 8.4 | `I_V_ONE_STATUS_TWO_RENDERS` | codetavern-factory-2026-12 | Uma só função descreve cada item (classe de estado + frase curta) e alimenta a cena 3D e o quadro 2D; se o WebGL falha, a tela  |
-| 8.4 | `I_V_STATE_BODY_LANGUAGE` | codetavern-factory-2026-12 | Cada estado tem linguagem corporal própria do ator: trabalhando (vai à bancada, gesto pelo passo), precisa de você (vai à grad |
-| 6.6 | `C_OBJ_3D_IS_AESTHETIC` | codetavern-factory-2026-12 | Objeção (refutador): o 3D não soma verbo ao retrato; um HTML 2D (como o cycle-map ou o Pixel Agents) dá a mesma leitura com 1/ |
-| 5.6 | `I_V_YOUR_MOVE_FIRST` | codetavern-factory-2026-12 | Os 5 segundos: a cápsula «Your move» com contagem abre a lista do que espera o dono, o botão de câmera «Your next step» vai |
-| 5.4 | `I_FROZEN_SNAPSHOT_TOUR` | codetavern-factory-2026-12 | Tour público roda de um retrato congelado e higienizado: um shim de fetch responde todo GET pelo retrato e devolve ok falso a tod |
-| 5.4 | `I_REVISION_CONDITIONAL_POLL` | codetavern-factory-2026-12 | Polling condicional por revisão: o cliente manda ?sig=<revisão> e o servidor responde {same:true} sem corpo quando nada mudou; 4 |
-| 5.4 | `I_STATIONS_AS_DATA` | codetavern-factory-2026-12 | Estações do pipeline e a próxima ação de cada uma (quem, tipo, rótulo) declaradas como dado separado do render. |
-| 4.8 | `E_HUB_PULSE_ABSENT` | codetavern-factory-2026-12 | Insumo do hub (testemunho repassado pelo core, não medido por mim): o Onion do hub (f75412b, 03/12) não tem o --snapshot, nada a |
-| 4.2 | `I_V_CAMERA_PRESETS_AND_KEYS` | codetavern-factory-2026-12 | Navegação de mapa 3D: botão esquerdo desliza o chão, direito gira, roda aproxima no ponteiro; teclas 1–9 voam à estação,  |
-| 4.2 | `I_V_HOVER_TIP_CLICK_PANEL` | codetavern-factory-2026-12 | Passar o ponteiro mostra um rótulo de duas linhas (título + frase); clicar no ator voa a câmera até ele e abre o painel latera |
-| 4.2 | `I_V_MINIMAP_AS_2D` | codetavern-factory-2026-12 | Minimapa 2D no canto com as células coloridas pelo estado (verde você, vermelho gravando, azul trabalhando), clicável, com role |
-| 4.2 | `S_STAGE0` | codetavern-factory-2026-12 | Etapa 0 registrada para a fábrica 3D da codetavern: família ferramenta, destino core, alvo dissect:N3; escrita DEPOIS da leitura |
-| 3.6 | `I_LOOPBACK_HOST_ORIGIN_GUARD` | codetavern-factory-2026-12 | Servidor local preso a 127.0.0.1 com checagem de Host (anti-DNS-rebinding), Origin nas escritas, teto de corpo e estático preso  |
-| 3.3 | `I_NEEDS_YOU_QUEUE` | codetavern-factory-2026-12 | Cada item deriva needsYou da próxima ação (who=you) e o retrato agrupa «hoje» por ação humana (gravar, revisar, agendar). |
-| 3.3 | `I_STALE_AMBER_LIGHT` | codetavern-factory-2026-12 | Sem resposta do servidor, a luz da sala fica âmbar depois de um minuto, em vez de a cena congelar como se estivesse viva. |
-| 2.6 | `I_V_STATION_COLOR_RAMP` | codetavern-factory-2026-12 | Sala escura e neutra; cada estação tem cor própria numa rampa de 9 tons (laranja → verde), com número e nome grandes no chã |
-| 2.6 | `I_V_TRANSITION_CUES` | codetavern-factory-2026-12 | Mudança de estado vira sinal: a cada retrato o cliente compara com o anterior; o cartão que mudou ganha a classe moved, a estaç |
-| 2.4 | `I_ASSET_CREDITS_LEDGER` | codetavern-factory-2026-12 | Tabela de créditos por arquivo de asset (original, autor, licença) junto do kit. |
-| 1.2 | `I_ATOMIC_STATE_WRITE` | codetavern-factory-2026-12 | Escritas de estado serializadas numa fila e gravadas em arquivo temporário 0600 com rename atômico. |
-| 1.2 | `I_V_PROPS_AND_TOUR` | codetavern-factory-2026-12 | Objetos de cena que dizem o ofício de cada estação (estante de ideias, câmera com ON AIR) e um tour guiado de ~3 min com legen |
-| 1.0 | `I_ROBOT_THREAD_PER_STATION` | codetavern-factory-2026-12 | Conversa por estação: cada robô tem um fio de mensagens (form:station) com o agente que opera aquela etapa. |
-| 1.0 | `I_SYNTH_AUDIO_NO_FILES` | codetavern-factory-2026-12 | Efeitos sonoros sintetizados em memória pelo servidor (WAV gerado por hash do nome), sem arquivo de áudio no pacote. |
 
 ## d5-pricing-2026-07 — 5 item(ns)
 
