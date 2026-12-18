@@ -43,7 +43,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 VENDOR = HERE.parents[2] / "vendor" / "kg-ssot"
 FIXTURES = HERE.parent.parent / "validation" / "kg-fixture-paths.sh"
 CREATE = ("item.create", "hierarchy.subtask_create")
-LOCAL_RE = re.compile(r"^KG-[1-9][0-9]{0,8}$")
+LOCAL_RE = re.compile(r"^KG-(?:[a-z]{2,8}-)?[1-9][0-9]{0,8}$")   # KG-<n> ou KG-<origem>-<n> (KG-62)
 CARD_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,60}$")
 REF_RE = re.compile(r"^([A-Za-z0-9_./-]+)#([A-Za-z][A-Za-z0-9_]*)$")
 NODE_TYPES = {"entity", "claim", "decision", "question", "evidence", "artifact", "state", "event", "rule", "invariant", "policy"}
@@ -190,6 +190,8 @@ def local_store(provider):
 
 
 def node_id(key):
+    if LOCAL_RE.match(key):
+        return key.upper().replace("-", "_")   # o mesmo id do adapters/kg.py: KG-nb-3 → KG_NB_3 (KG-62)
     nid = re.sub(r"[^A-Za-z0-9]", "_", key)
     return nid if nid[0].isalpha() else f"CARD_{nid}"
 
@@ -413,6 +415,7 @@ def create(provider, kind, exe, verb, args, plan):
         sys.stdout.write(raw)
         return rc if rc >= 0 else 1
     key, title, state, url = facts(data)
+    relate(provider, kind, exe, key, links, data)   # o --related vira relação estruturada, com ou sem o nó (KG-63)
     if gap:
         data["node"] = {"error": gap}
         emit(data)
@@ -436,6 +439,25 @@ def create(provider, kind, exe, verb, args, plan):
         say(f"o card {key} FOI criado, mas o nó não: {exc}. Não repita a criação; cura: {cure}")
     emit(data)
     return 0
+
+
+LINKING = ("kg", "linear")   # os providers com link.create no executável (KG-63)
+
+
+def relate(provider, kind, exe, key, links, data):
+    """O --related vira relação estruturada no card, além do texto no corpo e da aresta do nó (KG-63). Falha aqui não
+    desfaz o card: avisa, com a cura."""
+    refs = [ref for ref, _, label, _ in links if label == "relacionado" and "#" not in ref and ref != key]
+    if provider not in LINKING or not refs or not key:
+        return
+    made = []
+    for ref in refs:
+        rc, _, out = call(child(provider, kind, exe, ["link.create", key, ref, "--type", "relates"]))
+        if rc == 0 and out:
+            made.append({"type": "relates", "identifier": ref})
+        else:
+            say(f"o card {key} nasceu sem a relação com {ref} (rc {rc}); cura: tm.sh link.create {key} {ref} --type relates")
+    data["relations"] = made
 
 
 def transition(provider, kind, exe, args):

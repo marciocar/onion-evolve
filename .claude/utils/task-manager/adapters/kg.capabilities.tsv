@@ -28,7 +28,7 @@ attachment.read	optional	not_implemented	kg-contract v4	-	fora da fatia mínima 
 inline.refs	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 label.set	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 iteration.assign	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
-link.create	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+link.create	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-18 link.create:	KG-63: relates, blocks, blocked_by, duplicates em x_task.relations; idempotente; item.read devolve relations e inverseRelations
 search.query	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 search.query:	
 search.paginate	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 bulk.create	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
