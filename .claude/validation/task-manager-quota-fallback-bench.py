@@ -636,6 +636,8 @@ def c_alias(tm=None):
     need(rc == 0, f"o alias não transiciona: {err[:200]}")
     rc, r, _ = w.run("item.read", "KG-1")
     need(rc == 0 and r.get("state", {}).get("name") == "Done", f"a transição pelo alias não chegou ao KG-1: {r.get('state')}")
+    rc, c, err = w.run("comment.add", "KG-nb-1", "nota pelo alias")
+    need(rc == 0 and c.get("local_issue") == "KG-1", f"o comment.add pelo alias não chegou ao KG-1: rc {rc} {c} {err[:200]}")
     _, new, _ = w.new("Depois do rótulo", "--description", "ver KG-nb-1")
     need(new.get("identifier") == "KG-nb-2", f"a numeração não seguiu depois do antigo: {new}")
     w.lin.cap = 9
@@ -657,6 +659,9 @@ def c_cite_remote(tm=None):
     rc, r, err = w.run("item.read", a["identifier"])
     need(rc == 0 and r.get("identifier") == remote and f"cite {remote}" in err,
          f"depois do sync o id local não manda citar o remoto: rc {rc} {r.get('identifier')} {err[:200]}")
+    rc, c, err = w.run("comment.add", a["identifier"], "nota depois do sync")
+    need(rc == 0 and c.get("issueId") == w.lin.issues[-1]["id"] and f"cite {remote}" in err,
+         f"o comment.add pelo id local depois do sync não vai ao remoto ou não manda citar: rc {rc} {c} {err[:200]}")
 
 
 def c_kg_pure(tm=None):
@@ -694,8 +699,8 @@ CASES = [
     ("scope", "o sync de um repo não sobe o pendente de outro", c_repo_scope),
     ("origin", "o card local nasce KG-<origem>-<n> pelo arquivo origin ou pelo TM_LOCAL_ORIGIN (KG-62)", c_origin),
     ("noorigin", "sem rótulo ou com rótulo inválido o card nasce KG-<n> com aviso, nunca se perde (KG-62)", c_no_origin),
-    ("alias", "o KG-<n> antigo se lê e se move por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
-    ("cite", "depois do sync o id local manda citar o id remoto (KG-62)", c_cite_remote),
+    ("alias", "o KG-<n> antigo se lê, se move e se comenta por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
+    ("cite", "depois do sync o id local (leitura e comentário) manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
@@ -749,6 +754,8 @@ MUTANTS = [
     ("sem aviso sem rótulo", QF, "    if not local.origin:", "    if False:", "noorigin"),
     ("alias desligado", QF, "        return legacy if os.path.isfile(", "        return key if os.path.isfile(", "alias"),
     ("referência pelo alias não trocada", QF, "        e = local.entry(local.canon(m.group(0)))", "        e = local.entry(m.group(0))", "alias"),
+    ("comentário sem alias", QF, "        ident = local.canon(ident)\n", "", "alias"),
+    ("comentário sem aviso de citar o remoto", QF, '        say(f"{ident} já subiu como', '        str(f"{ident} já subiu como', "cite"),
     ("sem aviso de citar o remoto", QF, '    say(f"{key} já subiu como', '    str(f"{key} já subiu como', "cite"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]
