@@ -246,7 +246,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,gokapi_upload,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -79087,6 +79087,111 @@ ${MUT_CARRY}" _mh_q
 _family run_sessions_statusline_selftests
 
 # ---------------------------------------------------------------------------
+# gokapi_upload — ops/gokapi-upload.sh (core-only, KG-78, 2026-12-18): o upload ao Gokapi manda SEMPRE o tipo da parte
+# do arquivo. Medido com o curl 8.5: ele deduz o tipo de .png, mas manda a parte de .md e de arquivo sem extensão SEM
+# Content-Type, e o Gokapi recusa com HTTP 400. Dublês: servidor FALSO em loopback (python3 -I, porta livre) que, como o
+# Gokapi, recusa a parte sem Content-Type e devolve no link o tipo que recebeu; `pass` de mentira que lê a chave de um
+# arquivo da bancada. Nenhum Gokapi, pass ou chave real é tocado.
+run_gokapi_upload_selftests() {
+  echo ""
+  echo "▸ gokapi-upload — o tipo da parte do arquivo pela extensão, --type, padrão octet-stream (KG-78)"
+  # selftest-covers: ops/gokapi-upload.sh
+  local sut="${REPO_ROOT}/ops/gokapi-upload.sh"
+  [ -f "${sut}" ] || { record_fail "gokapi-upload: SUT ausente" "${sut} (core-only)"; return; }
+  command -v python3 >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 && command -v jq >/dev/null 2>&1 \
+    || { record_skip "gokapi-upload: python3, curl ou jq ausente (SUT não exercido)"; return; }
+  local sb; sb="$(TMPDIR=/tmp mktemp -d)" || { record_skip "gokapi-upload: mktemp falhou"; return; }
+  mkdir -p "${sb}/bin" "${sb}/home" "${sb}/in"
+  printf 'chave-da-bancada\n' > "${sb}/key"
+  printf '#!/usr/bin/env bash\n[ "$1" = show ] || exit 1\ncat "${GU_KEYFILE}"\n' > "${sb}/bin/pass"
+  chmod +x "${sb}/bin/pass"
+  cat > "${sb}/srv.py" <<'GU_SRV'
+import http.server, sys, json, email, email.policy, urllib.parse
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(b)))
+        self.end_headers(); self.wfile.write(b)
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        if self.headers.get("apikey") != "chave-da-bancada":
+            return self.send(401, {"Result": "error", "ErrorMessage": "Unauthorized"})
+        if self.path != "/api/files/add":
+            return self.send(404, {"Result": "error", "ErrorMessage": "not found"})
+        m = email.message_from_bytes(b"Content-Type: " + self.headers.get("Content-Type", "").encode() + b"\r\n\r\n" + body,
+                                     policy=email.policy.HTTP)
+        part = next((p for p in m.iter_parts() if p.get_param("name", header="content-disposition") == "file"), None)
+        ctype = part.get("Content-Type") if part is not None else None
+        open(sys.argv[2], "a").write("%s\n" % (ctype or "<vazio>"))
+        # como o Gokapi: a parte do arquivo sem Content-Type é recusada (HTTP 400, medido pelo core no KG-78)
+        if part is None or not ctype or not str(ctype).strip():
+            return self.send(400, {"Result": "error", "ErrorMessage": "file part has no content type"})
+        return self.send(200, {"Result": "OK", "FileInfo": {"UrlDownload": "https://transfer.example/d?id=x&t=" + urllib.parse.quote(str(ctype), safe="")}})
+s = http.server.HTTPServer(("127.0.0.1", 0), H)
+open(sys.argv[1], "w").write(str(s.server_address[1]))
+s.serve_forever()
+GU_SRV
+  : > "${sb}/types"
+  python3 -I "${sb}/srv.py" "${sb}/port" "${sb}/types" >/dev/null 2>&1 &
+  local spid=$! i=0
+  while [ ! -s "${sb}/port" ] && [ "${i}" -lt 50 ]; do sleep 0.1; i=$((i + 1)); done
+  [ -s "${sb}/port" ] || { kill "${spid}" 2>/dev/null; rm -rf "${sb}"; record_skip "gokapi-upload: o servidor falso não subiu"; return; }
+  local base; base="http://127.0.0.1:$(cat "${sb}/port")"
+  printf '# nota\n' > "${sb}/in/nota.md"; printf 'x\n' > "${sb}/in/relatorio"; printf '\x89PNG\r\n' > "${sb}/in/FOTO.PNG"
+  _gu_run() {  # $1 = SUT, resto = args → «rc|stdout»; GU_BASE troca o endereço
+    local w="$1" o rc; shift
+    if o="$(env -i PATH="${sb}/bin:/usr/bin:/bin" HOME="${sb}/home" LC_ALL=C.UTF-8 GOKAPI_URL="${GU_BASE:-${base}}" \
+            GU_KEYFILE="${sb}/key" bash "${w}" "$@" 2>"${sb}/err")"; then rc=0; else rc=$?; fi
+    printf '%s|%s' "${rc}" "${o}"
+  }
+  _gu_mutate() { cp "$1" "$2" && python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' "$2" "$3" "$4"; }
+  local got
+  # (a) .md, que o curl não conhece: o tipo vai text/markdown e o upload sai rc 0 com o link
+  got="$(_gu_run "${sut}" "${sb}/in/nota.md")"
+  if [ "${got}" = "0|https://transfer.example/d?id=x&t=text%2Fmarkdown" ]; then record_pass "gokapi-upload: (a) .md sobe com o tipo text/markdown (o curl sozinho mandaria a parte sem tipo)"
+  else record_fail "gokapi-upload: (a)" "lido «${got}» · $(tr '\n' ' ' < "${sb}/err" | head -c 200)"; fi
+  # (b) sem extensão: o padrão application/octet-stream
+  got="$(_gu_run "${sut}" "${sb}/in/relatorio")"
+  if [ "${got}" = "0|https://transfer.example/d?id=x&t=application%2Foctet-stream" ]; then record_pass "gokapi-upload: (b) arquivo sem extensão sobe como application/octet-stream"
+  else record_fail "gokapi-upload: (b)" "lido «${got}» · $(tr '\n' ' ' < "${sb}/err" | head -c 200)"; fi
+  # (c) extensão em maiúsculas vale; (c2) --type sobrescreve a extensão
+  got="$(_gu_run "${sut}" "${sb}/in/FOTO.PNG")"
+  local got2; got2="$(_gu_run "${sut}" --type text/plain "${sb}/in/FOTO.PNG")"
+  if [ "${got}" = "0|https://transfer.example/d?id=x&t=image%2Fpng" ] && [ "${got2}" = "0|https://transfer.example/d?id=x&t=text%2Fplain" ]; then
+    record_pass "gokapi-upload: (c) .PNG sobe como image/png, e --type text/plain sobrescreve a extensão"
+  else record_fail "gokapi-upload: (c)" "maiúsculas «${got}» · --type «${got2}»"; fi
+  # (d) --type com parâmetro ou aspa é uso errado (rc 2) e nada chega ao servidor: viraria diretiva do -F do curl
+  local before after; before="$(wc -l < "${sb}/types")"
+  got="$(_gu_run "${sut}" --type 'text/plain;filename=outro' "${sb}/in/nota.md")"; got2="$(_gu_run "${sut}" --type 'text/"x' "${sb}/in/nota.md")"
+  after="$(wc -l < "${sb}/types")"
+  if [ "${got%%|*}" = 2 ] && [ "${got2%%|*}" = 2 ] && [ "${before}" = "${after}" ]; then record_pass "gokapi-upload: (d) --type com ; ou aspa sai rc 2 e não chega ao servidor"
+  else record_fail "gokapi-upload: (d)" "rc «${got%%|*}» e «${got2%%|*}», requisições ${before}→${after}"; fi
+  # (e) http fora do loopback continua recusado (rc 2): a chave não vai em claro pela rede
+  got="$(GU_BASE="http://transfer.example" _gu_run "${sut}" "${sb}/in/nota.md")"
+  if [ "${got%%|*}" = 2 ]; then record_pass "gokapi-upload: (e) http fora do loopback sai rc 2 (só https pela rede)"
+  else record_fail "gokapi-upload: (e)" "lido «${got}»"; fi
+  # (m1) MUTANTE: sem o ;type= o .md volta a subir sem tipo, o servidor recusa com 400 e o script sai rc 4
+  if _gu_mutate "${sut}" "${sb}/m1.sh" ';type=${TYPE}"' '"'; then
+    got="$(_gu_run "${sb}/m1.sh" "${sb}/in/nota.md")"
+    if [ "${got%%|*}" = 4 ] && [ "$(tail -1 "${sb}/types")" = "<vazio>" ]; then record_pass "gokapi-upload: (m1) mutante sem o ;type= manda a parte sem tipo e leva o 400 (rc 4): o (a) depende dele"
+    else record_fail "gokapi-upload: (m1) mutante" "sobreviveu: «${got}»"; fi
+  else record_fail "gokapi-upload: (m1)" "mutação não aplicada: ;type=\${TYPE} não casou 1 vez"; fi
+  # (m2) MUTANTE: sem o padrão octet-stream o arquivo sem extensão não sobe
+  if _gu_mutate "${sut}" "${sb}/m2.sh" '*) TYPE=application/octet-stream ;;' '*) TYPE="" ;;'; then
+    got="$(_gu_run "${sb}/m2.sh" "${sb}/in/relatorio")"
+    if [ "${got%%|*}" != 0 ]; then record_pass "gokapi-upload: (m2) mutante sem o padrão octet-stream não sobe o arquivo sem extensão (rc ${got%%|*}): o (b) depende dele"
+    else record_fail "gokapi-upload: (m2) mutante" "sobreviveu: «${got}»"; fi
+  else record_fail "gokapi-upload: (m2)" "mutação não aplicada: o padrão octet-stream não casou 1 vez"; fi
+  # (m3) MUTANTE: sem a conferência do --type, o ; chega ao curl
+  if _gu_mutate "${sut}" "${sb}/m3.sh" '[[ "$TYPE" =~ ^[A-Za-z0-9][A-Za-z0-9.+-]*/[A-Za-z0-9][A-Za-z0-9.+-]*$ ]]' '[[ -n "$TYPE" ]]'; then
+    got="$(_gu_run "${sb}/m3.sh" --type 'text/plain;filename=outro' "${sb}/in/nota.md")"
+    if [ "${got%%|*}" != 2 ]; then record_pass "gokapi-upload: (m3) mutante sem a conferência do --type deixa o ; chegar ao curl (rc ${got%%|*}): o (d) depende dela"
+    else record_fail "gokapi-upload: (m3) mutante" "sobreviveu: ainda rc 2"; fi
+  else record_fail "gokapi-upload: (m3)" "mutação não aplicada: a conferência do --type não casou 1 vez"; fi
+  kill "${spid}" 2>/dev/null || true; wait "${spid}" 2>/dev/null || true
+  rm -rf "${sb}"
+}
 # image_bridge — ops/gokapi-fetch.sh (core-only, 2026-11-25): a PONTE DE IMAGEM do lado da VPS. Baixa pela API do Gokapi
 # (GET /api/files/download/{id}, chave de DOWNLOAD lida do pass só por dentro) para a pasta privada de imagens recebidas
 # (0700, arquivo 0600, nome data+id+extensão pelos bytes), confere o tipo pelos bytes mágicos e imprime só o caminho.
@@ -79376,6 +79481,7 @@ inbox_make'
   rm -rf "${sb}"
 }
 _family run_image_bridge_selftests
+_family run_gokapi_upload_selftests
 
 # ecosystem-naming — o padrão de nomes do ecossistema (2026-11-27, D_ECOSYSTEM_NAMING_PATTERN_1127, SAC-567). O membro
 # antigo fora do padrão ganha `aliases:` + `rename_trigger:` em vez de rename, e o alias é nome registrado: o
