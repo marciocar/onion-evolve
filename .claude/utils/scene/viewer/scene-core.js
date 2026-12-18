@@ -63,6 +63,9 @@
   function trackMoved(prev, actors) {
     const next = new Map(), moved = [], stations = new Set();
     for (const a of actors || []) {
+      // «unmeasured» é a fonte sem retrato, não uma mudança na fábrica: não move ninguém e guarda o último estado medido,
+      // para que a volta da medição só mova quem mudou de fato
+      if (a.state === 'unmeasured' && prev && prev.has(a.id)) { next.set(a.id, prev.get(a.id)); continue; }
       next.set(a.id, a.state);
       if (prev && prev.size && prev.has(a.id) && prev.get(a.id) !== a.state) { moved.push(a.id); if (a.station) stations.add(a.station); }
     }

@@ -80855,7 +80855,8 @@ PY
     else record_fail "scene: (k7)" "âncora da contagem não casou 1 vez no scene-core.js"; fi
   fi
   # ── KG-115 (fatia 5): teclas, o que mudou e o minimapa, UMA só função nos dois visores (scene-core.js) ──
-  # (x1) SceneCore.keyAction: 1–9 só até a contagem de estações, 0 mostra o chão, WASD anda (maiúscula vale), o resto é nulo.
+  # (x1) SceneCore.keyAction: 1–9 só até a contagem de estações, 0 mostra o chão, WASD anda (maiúscula vale), o resto é nulo;
+  #      trackMoved não move ninguém com a fonte sem retrato («unmeasured») nem na volta dela, só quem mudou de fato.
   #      MUTANTE: sem o teto da contagem o dígito 5 numa cena de 4 estações viraria estação.
   if ! command -v node >/dev/null 2>&1; then record_skip "scene: (x1..x3) sem node nesta máquina: as funções de navegação do SceneCore não foram testadas fora do navegador"
   else
@@ -80864,17 +80865,18 @@ PY
         const keys = [k("1"), k("4"), k("5"), k("0"), k("W"), k("d"), k("x"), k("1", 0)].join(",");
         const A = [{id:"a",station:"s/1",state:"work"},{id:"b",station:"s/2",state:"idle"}], B = [{id:"a",station:"s/1",state:"work"},{id:"b",station:"s/2",state:"done"},{id:"n",station:"s/3",state:"work"}];
         const first = C.trackMoved(new Map(), A), same = C.trackMoved(first.next, A), diff = C.trackMoved(first.next, B);
-        const moved = [first.moved.length, same.moved.length, diff.moved.join("+"), diff.stations.join("+"), diff.next.size].join(",");
+        const U = A.map(a => Object.assign({}, a, {state:"unmeasured"})), gap = C.trackMoved(first.next, U), back = C.trackMoved(gap.next, A), back2 = C.trackMoved(gap.next, B);
+        const moved = [first.moved.length, same.moved.length, diff.moved.join("+"), diff.stations.join("+"), diff.next.size, gap.moved.length, back.moved.length, back2.moved.join("+")].join(",");
         const S = [{key:"s/1",num:1,si:0,ri:0,color:"#111",title:"U"},{key:"s/2",num:2,si:1,ri:0,color:"#222",title:"D"},{key:"s/3",num:3,si:0,ri:1,color:"#333",title:"T"},{key:"s/4",num:4,si:1,ri:1,color:"#444",title:"Q"}];
         const act = [{station:"s/1",needs_you:true,next:{who:"you",kind:"r",label:"x"}},{station:"s/1",needs_you:false,next:{who:"agent",kind:"w",label:"y"}},{station:"s/2",needs_you:false,next:{who:"agent",kind:"w",label:"y"}},{station:"s/3",needs_you:false,next:null}];
         const mm = C.miniMap(S, act).map(c => [c.num, c.col, c.row, c.c].join(":")).join(",");
         console.log([keys, moved, mm].join("|"));' "$1" 2>&1
     }
-    nav_want="station:1::,station:4::,-,all:::,walk::0:-1,walk::1:0,-,-|0,0,b,s/2,3|1:0:0:you,2:1:0:live,3:0:1:idle,4:1:1:idle"
+    nav_want="station:1::,station:4::,-,all:::,walk::0:-1,walk::1:0,-,-|0,0,b,s/2,3,0,0,b|1:0:0:you,2:1:0:live,3:0:1:idle,4:1:1:idle"
     j="$(_sc_nav_test "${sc}/viewer/scene-core.js")"
     if [ "${j}" = "${nav_want}" ]; then record_pass "scene: (x1) SceneCore: 1–9 até a contagem, 0 mostra o chão, WASD anda, o 1º retrato não move ninguém, a mudança move o ator e a estação, o minimapa classifica you > live > idle"
     else record_fail "scene: (x1)" "lido=«${j}»"; fi
-    for mut in "x1~<= (count || 0)~<= 99~o teto da contagem" "x2~prev.get(a.id) !== a.state~prev.get(a.id) === a.state~a comparação com o retrato anterior" "x3~rank[c] > rank[cur] ? c : cur~rank[c] < rank[cur] ? c : cur~a precedência you > live > idle"; do
+    for mut in "x1~<= (count || 0)~<= 99~o teto da contagem" "x1b~if (a.state === 'unmeasured' && prev && prev.has(a.id))~if (false)~a guarda da fonte sem retrato" "x2~prev.get(a.id) !== a.state~prev.get(a.id) === a.state~a comparação com o retrato anterior" "x3~rank[c] > rank[cur] ? c : cur~rank[c] < rank[cur] ? c : cur~a precedência you > live > idle"; do
       IFS='~' read -r mid anc sub why <<< "${mut}"
       _scene3d_viewer_copy "mutnav${mid}"
       if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutnav${mid}/scene-core.js" "${anc}" "${sub}"; then
@@ -80905,7 +80907,7 @@ PY
     if [ "${rc}" = "1" ] && grep -q 'viewer-check: shared-nav scene3d.js' <<< "${out}"; then record_pass "scene: (x4f) mutante com a tabela de dígitos escrita no 3D reprova com shared-nav (rc 1)"
     else record_fail "scene: (x4f)" "esperado rc 1 shared-nav, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
   else record_fail "scene: (x4f)" "âncora não casou 1 vez no scene3d.js"; fi
-  # (x5) o servidor entrega o /3d com o minimapa (role=img, aria-label) e o 2D com a mesma tabela de teclas no cabeçalho
+  # (x5) o servidor entrega o /3d com o minimapa (role=img, aria-label) e a dica de WASD no cabeçalho
   if command -v curl >/dev/null 2>&1; then
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
     j="$({ curl -s "${u}/3d" | grep -c '<svg id="minimap" class="minimap" role="img" aria-label="Minimapa da fábrica"'; printf '|'; curl -s "${u}/3d" | grep -c 'WASD anda'; } 2>/dev/null | tr -d '\n')"; _sc_srv_down

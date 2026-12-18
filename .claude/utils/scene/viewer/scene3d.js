@@ -341,7 +341,7 @@
     for (const d of document.querySelectorAll('.station3d')) d.classList.toggle('focused', num > 0 && d.dataset.num === String(num));
     const s = num ? document.querySelector(`.station3d[data-num="${num}"]`) : null;
     const first = s ? document.querySelector(`.actor3d[data-station="${CSS.escape(s.dataset.key)}"]`) : null;
-    if (first) first.focus();
+    if (first) first.focus({ preventScroll: true });
   }
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;

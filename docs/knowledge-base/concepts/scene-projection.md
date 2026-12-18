@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 11 registros da fatia 5, de (x1) a (x5), com 9 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 12 registros da fatia 5, de (x1) a (x5), com 10 mutantes) |
 
 ---
 
@@ -166,7 +166,7 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   (cabeça baixa), `blocked` (barreira amarela à frente), `pass` (visto verde), `fail` («!» vermelho piscando) e
   `away` (translúcido). A lâmpada sob o ator tem a cor do estado, e o anel verde marca a «sua vez».
 - **Rótulos em HTML sobre o canvas** (o padrão do CSS2DRenderer, sem ele): focáveis, lidos pelo leitor de tela,
-  abrem o mesmo painel do 2D. As teclas 1–9, 0 e Esc fazem o mesmo que no 2D.
+  abrem o mesmo painel do 2D. As teclas 1–9, 0 e Esc valem nos dois visores; desde a fatia 5 o 3D voa a câmera e anda com WASD (só no 3D).
 - **O mesmo cabeçalho:** «Sua vez» no topo e o ponto ao vivo que nomeia a fonte atrasada.
 - **Degradação (medida no Chromium, salvo o que se diz lido no código):** com reduced-motion não há quadro animado (0 quadros em 2 s, contra 69 sem
   ele); com a aba oculta o polling vai a 30 s; sem WebGL (`--disable-3d-apis`) o `/3d` cai em `/?3d=no-webgl`, e
@@ -229,10 +229,19 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   clique na célula 2 voa à 2; com um 2º retrato onde o `core` muda de estado, o `core` ganha `moved` e a estação pisca
   (2D e 3D); com reduced-motion o `moved` aparece e o pisca não. Medido por um script CDP avulso (nada no repo o guarda):
   a bancada mede as funções no node e a guarda estática, não o navegador.
-- **Bancada:** casos (x1) a (x5) com 3 mutantes no `scene-core.js` e 6 na guarda `shared-nav` (o visor sem chamar a
+- **Bancada:** casos (x1) a (x5) com 4 mutantes no `scene-core.js` e 6 na guarda `shared-nav` (o visor sem chamar a
   função compartilhada, com tabela de dígitos própria, sem o desligar do pisca em reduced-motion, sem o `aria-label`).
+- **`unmeasured` não é mudança.** Quando a fonte some, o adaptador põe todo ator em `unmeasured`; `trackMoved` ignora esse
+  estado e guarda o último medido, então a perda e a volta da medição não acendem `moved` nem piscam a fábrica inteira
+  (achado da revisão isolada, curado e coberto no caso (x1)).
+- **Limites declarados (revisão isolada):** a bancada mede `trackMoved` no node e a presença das chamadas; a classe `moved`
+  e o pisca desligado em reduced-motion no JS foram vistos no navegador e não têm caso no repo. A guarda `shared-nav` barra a
+  tabela de dígitos escrita como `/^[0-9]$/` (`/^[1-9]$/` ou `includes` não são vistos) e o diff `prevState.get(...) !== …state`;
+  o `flash` por transição do 2D compara estado por conta própria e a guarda não o vê. A guarda de reduced-motion confere que o
+  bloco cita `.station.pulse` e algum `animation: none`, não que são a mesma regra. Se reduced-motion ligar no meio de um voo,
+  ele para até o próximo redesenho; no 2D, dois retratos em menos de 1,3 s deixam o `pulse` do segundo sair cedo.
 - **Fora desta fatia:** som (`I_SYNTH_AUDIO_NO_FILES`, parqueado para o maestro), presets de câmera nomeados além de
-  estação/chão, painel aberto desligando WASD (no código-fonte as teclas só valem sem painel), clique duplo no 3D e o
+  estação/chão, painel aberto desligando as teclas (hoje o W anda a câmera com o painel aberto), clique duplo no 3D e o
   `cue` por transição como campo da cena.
 
 ## 🔗 Relacionados
