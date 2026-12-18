@@ -2,9 +2,8 @@
 branch: docs/radar-e3-cc-2.1.352
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: 8be972a76b93ceb73135545db3bdcee5dfac7bf24a2c38a88c29169ac9a1b269
-reviewed_code_sha256: dc4dabc0bd328b8f3b9daa215de05e424d09e53de96afb3c093ab0edbbf3b8f2
-reviewed_head: 6a767f816
+reviewed_diff_sha256: pendente
+reviewed_head: 7848bcc08
 findings_total: 26
 findings_real: 26
 findings_blocking: 2
@@ -15,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Dois refutadores separados, subagentes general-purpose opus não-fork, só leitura e sem ter escrito a mudança, com mandato de REFUTAR: o juiz da rodada (critérios CU1 a CU7 pré-registrados, sobre o grafo antes do 1º commit) e o Elenxo do PR (sobre o HEAD 6eaba0b84)."
-nota: "tokens = juiz 283611 + Elenxo 167526 (contador do harness); duração = 15 + 8 min de parede. O reviewed_head foi movido de 6eaba0b84 (o head que o Elenxo leu) para 8a120d371: o delta entre os dois é só a aplicação dos achados dele no grafo, na SYNTHESIS e na baseline (documento), mais o rebase sobre a origin/main a39c5b9ae, que não toca nenhum arquivo do PR; e depois para 6a767f816, cujo delta é só a reescrita dos hex de commit da action no judge-verdicts.json para dono/repo@sha (REGRA 121). Achados: 6 vereditos negativos e 12 omissões do juiz, 8 do Elenxo. Os 9 NÃO-VERIFICADOS da SYNTHESIS são as omissões do juiz que ficaram declaradas, não corrigidas."
+nota: "tokens = juiz 283611 + Elenxo 167526 (contador do harness); duração = 15 + 8 min de parede. O reviewed_head foi movido de 6eaba0b84 (o head que o Elenxo leu) para 8a120d371: o delta entre os dois é só a aplicação dos achados dele no grafo, na SYNTHESIS e na baseline (documento), mais o rebase sobre a origin/main a39c5b9ae, que não toca nenhum arquivo do PR; e depois para 6a767f816, cujo delta é só a reescrita dos hex de commit da action no judge-verdicts.json para dono/repo@sha (REGRA 121), e por fim para 7848bcc08, cujo delta é só a troca de códigos soltos (rodada N, ids de critério) por termo na prosa do grafo, pedida pelo contrato KG-SSOT. Achados: 6 vereditos negativos e 12 omissões do juiz, 8 do Elenxo. Os 9 NÃO-VERIFICADOS da SYNTHESIS são as omissões do juiz que ficaram declaradas, não corrigidas."
 ---
 
 # Passada adversarial: `docs/radar-e3-cc-2.1.352`
