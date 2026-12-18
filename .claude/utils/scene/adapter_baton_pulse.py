@@ -105,7 +105,10 @@ def human_age(seconds):
 def resolve(scene, tsv_path, now=None):
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     states = scene.get("states") or {}
-    src = (scene.get("sources") or {}).get("baton-pulse") or {}
+    # a fonte é achada pelo adapter, não pelo nome: o lint aceita qualquer nome de fonte, e buscar pela chave fixa
+    # deixava o stale_after de fora numa fonte renomeada (o retrato velho saía «measured»; passada isolada do KG-76)
+    srcs = scene.get("sources") or {}
+    src = next((v for v in srcs.values() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"), {})
     stale_after = src.get("stale_after")
     result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "measured", "rev": None, "at": None,
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "actors": []}

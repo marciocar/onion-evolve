@@ -89,11 +89,20 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 
 - **Só leitura:** nenhuma peça escreve, chama rede externa ou roda o pulso. Isso inclui o `__pycache__`: o
   servidor, o adaptador e o lint ligam o `sys.dont_write_bytecode` antes de importar o vizinho, e o caso (v8) mede
-  numa cópia limpa (até o KG-76, o import criava a pasta, e o caso (j) da própria bancada a criava no repo).
+  o lint, o adaptador e a guarda numa cópia limpa (o do servidor não tem mutante: LIMITE) (até o KG-76, o import criava a pasta, e o caso (j) da própria bancada a criava no repo).
 - **O retrato ruim nunca derruba o visor (KG-76):** o `.meta` fora de UTF-8 levantava `UnicodeDecodeError` no
   adaptador, e o `/api/state` fechava a conexão sem resposta. Hoje o `.meta` é lido em bytes; fora de UTF-8, é
   ignorado e a lacuna sai no motivo (v1), e qualquer outra falha do adaptador vira «não medido» com o nome da exceção,
   em 200 (v2). Os dois têm mutante.
+- **A fonte é achada pelo adapter, não pelo nome (KG-76, v10):** o lint aceita qualquer nome de fonte, e o adaptador
+  busca o `stale_after` na fonte cujo `adapter` é `baton-pulse`; antes buscava pela chave fixa, e numa fonte renomeada
+  o retrato velho saía «measured». Porta fora de 0–65535 é uso errado, rc 2 (v11).
+- **LIMITE do `empty-match`:** confere só o `match` vazio; `match` com chave que não é coluna do contrato, ou que não
+  identifica a linha (só `kind`, só `class`), não é conferido.
+- **LIMITE da rede do `/api/state`:** quando o adaptador falha, a resposta sai «não medido» sem atores: o visor não
+  marca cada ator como não medido (o 2D mantém as últimas poses esmaecidas, o 3D fica sem figuras), e a falha não vai
+  ao stderr do servidor (só o nome da exceção vai no motivo).
+- **LIMITE do truncado:** o retrato truncado é detectado pela falta da linha `sha`; um corte dentro dela não é.
 - **LIMITE das classes conferidas:** o `unknown-class` confere só o `map` de um binding `kind: session`, cujas classes
   são a tupla `CLASSES` do `baton-pulse.sh`. As classes dos outros kinds são abertas (o `pr` sai `CI_<estado do CI>`,
   o `agent` e o `piece` trazem a classe da fonte deles), e uma lista fixa aqui mentiria na primeira classe nova. O
