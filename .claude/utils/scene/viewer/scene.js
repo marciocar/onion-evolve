@@ -9,7 +9,8 @@
   const STW = 170, STH = 172, GAP = 14, ROOMH = 222, PAD = 20;
   const LATE_MS = 60000;            // o servidor não respondeu por um minuto: o ponto fica âmbar
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, focused = null;
-  const prevState = new Map();
+  let prevState = new Map();   // id -> estado do retrato anterior (SceneCore.trackMoved compara)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
   const el = (tag, attrs = {}, parent) => {
     const n = document.createElementNS(NS, tag);
@@ -125,7 +126,16 @@
       if (was && was !== a.state && (scene.transitions || []).some(t => t.from === was && t.to === a.state && t.cue !== 'none')) {
         ag.classList.add('flash'); setTimeout(() => ag.classList.remove('flash'), 1300);
       }
-      prevState.set(a.id, a.state);
+    }
+    // KG-115: o item que mudou desde o retrato anterior ganha `moved` (fica até o próximo retrato) e a estação dele
+    // pisca na cor dela; com movimento reduzido a estação não pisca, o `moved` estático segue dizendo o que mudou
+    const tr = window.SceneCore.trackMoved(prevState, state.actors || []);
+    prevState = tr.next;
+    for (const g of document.querySelectorAll('.station')) g.classList.remove('pulse');
+    for (const ag of document.querySelectorAll('.actor')) ag.classList.toggle('moved', tr.moved.includes(ag.dataset.actor));
+    if (!reduced.matches) for (const key of tr.stations) {
+      const g = document.querySelector(`.station[data-key="${CSS.escape(key)}"]`);
+      if (g) { g.classList.add('pulse'); setTimeout(() => g.classList.remove('pulse'), 1300); }
     }
     // «Sua vez»: a mesma função do 3D (scene-core.js) conta o que espera o dono e leva ao primeiro item
     window.SceneCore.renderYourMove(state.actors || [], openPanel);
@@ -182,7 +192,9 @@
 
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
-    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); focusStation(Number(e.key)); }
+    const act = window.SceneCore.keyAction(e.key, document.querySelectorAll('.station').length);   // a mesma tabela de teclas do 3D
+    if (act && act.kind === 'station') { e.preventDefault(); focusStation(act.n); }
+    else if (act && act.kind === 'all') { e.preventDefault(); focusStation(0); }
     else if (e.key === 'Escape') { closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);

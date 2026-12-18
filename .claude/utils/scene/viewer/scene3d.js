@@ -11,6 +11,10 @@
   const LATE_MS = 60000;                       // o servidor não respondeu por um minuto: o ponto fica âmbar
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, raf = 0, layout = null;
+  // KG-115: a câmera é (tx, tz, k): alvo no chão e fração da distância do chão inteiro; voa entre presets, anda com WASD
+  const PULSE_MS = 1200, FLY_MS = 700, WALK_STEP = 1.5, ZOOM_STATION = 0.4;
+  let cam = { tx: 0, tz: 0, k: 1 }, flight = null, curStation = 0, prevState = new Map();
+  const pulses = new Map();   // chave da estação -> instante (ms) em que piscou; some depois de PULSE_MS
 
   function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }
 
@@ -133,7 +137,7 @@
     rooms.forEach((room, ri) => (room.stations || []).forEach((st, si) => {
       n += 1;
       const s = { key: `${room.id}/${st.id}`, num: n, title: st.title, color: st.color || RAMP[(n - 1) % RAMP.length],
-        x: (si - (cols - 1) / 2) * STX, z: ri * ROOMZ, room, ri };
+        x: (si - (cols - 1) / 2) * STX, z: ri * ROOMZ, room, ri, si };
       stations.push(s); byKey.set(s.key, s);
     }));
     const actors = [], here = new Map();
@@ -142,7 +146,8 @@
       const s = byKey.get(key); if (!s) continue;
       list.forEach((a, i) => actors.push({ id: a.id, title: a.title, station: s, x: s.x + (i + 1 - (list.length + 1) / 2) * (PLATE / (list.length + 1)), z: s.z + 0.2 }));
     }
-    return { rooms, cols, stations, actors, depth: Math.max(1, rooms.length) };
+    const depth = Math.max(1, rooms.length);
+    return { rooms, cols, stations, actors, depth, home: { tx: 0, tz: ((depth - 1) * ROOMZ) / 2, k: 1 } };
   }
 
   // ── a figura por pose, lida do visual do ator: work (bancada, ferramenta batendo), wave (braço acenando),
@@ -184,6 +189,7 @@
 
   function animated() {
     if (reduced.matches || document.hidden || !state) return false;
+    if (flight || pulses.size) return true;
     return (state.actors || []).some(a => a.attention || ['work', 'wave', 'fail'].includes((a.visual || {}).pose));
   }
 
@@ -194,14 +200,23 @@
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clearColor(0.11, 0.11, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const width = layout.cols * STX, depth = (layout.depth - 1) * ROOMZ, cz = depth / 2;
+    const width = layout.cols * STX, depth = (layout.depth - 1) * ROOMZ;
     const aspect = w / Math.max(1, h), fit = Math.max(width / aspect, depth + 3) * 0.95 + 4;
-    VP = mul(perspective(0.62, aspect, 0.1, 200), lookAt([0, fit * 0.78, cz + fit * 0.92], [0, 0.4, cz + 0.4], [0, 1, 0]));
-    const t = (now || 0) / 1000, old = liveClass() !== 'measured';
+    if (flight) {
+      const u = Math.min(1, ((now || performance.now()) - flight.t0) / FLY_MS), e = u * u * (3 - 2 * u);
+      cam = { tx: flight.from.tx + (flight.to.tx - flight.from.tx) * e, tz: flight.from.tz + (flight.to.tz - flight.from.tz) * e, k: flight.from.k + (flight.to.k - flight.from.k) * e };
+      if (u >= 1) { cam = flight.to; flight = null; }
+    }
+    const d = fit * cam.k;
+    VP = mul(perspective(0.62, aspect, 0.1, 200), lookAt([cam.tx, d * 0.78, cam.tz + d * 0.92], [cam.tx, 0.4, cam.tz + 0.4], [0, 1, 0]));
+    const nowMs = now || performance.now(), t = nowMs / 1000, old = liveClass() !== 'measured';
+    for (const [k, born] of pulses) if (nowMs - born > PULSE_MS) pulses.delete(k);
+    $('stage').dataset.pulses = String(pulses.size);   // o pisca em curso, lido pela bancada e pelo navegador
     layout.rooms.forEach((room, ri) => draw(M.cube, chain(T(0, -0.06, ri * ROOMZ), S(width + 0.4, 0.1, ROOMZ - 0.5)), [0.17, 0.17, 0.19, 1]));
     for (const s of layout.stations) {
       const c = rgb(s.color);
-      draw(M.cube, chain(T(s.x, 0.05, s.z), S(PLATE, 0.1, PLATE)), [...mix([0.17, 0.17, 0.19], c, 0.22), 1]);   // piso do nicho: tinta de identidade
+      const born = pulses.get(s.key), glow = born === undefined ? 0 : Math.max(0, 1 - (nowMs - born) / PULSE_MS);   // o pisca da estação, na cor dela
+      draw(M.cube, chain(T(s.x, 0.05, s.z), S(PLATE, 0.1, PLATE)), [...mix(mix([0.17, 0.17, 0.19], c, 0.22), c, glow), 1]);   // piso do nicho: tinta de identidade
       draw(M.cube, chain(T(s.x, 0.4, s.z - PLATE / 2 + 0.05), S(PLATE, 0.7, 0.1)), [...mix([0.2, 0.2, 0.22], c, 0.75), 1]);  // parede do fundo
       draw(M.cube, chain(T(s.x - PLATE / 2 + 0.05, 0.25, s.z), S(0.1, 0.4, PLATE)), [...mix([0.2, 0.2, 0.22], c, 0.5), 1]);  // mureta lateral
     }
@@ -287,6 +302,41 @@
     tip.hidden = false; tip.style.left = `${Math.min(e.clientX + 14, innerWidth - 300)}px`; tip.style.top = `${Math.max(8, e.clientY - 10)}px`;
   }
   function hideTip() { $('tip').hidden = true; }
+  // voa a câmera até um preset (a estação N ou o chão inteiro); com movimento reduzido ela salta, sem voo
+  function flyTo(to) {
+    flight = null;
+    if (reduced.matches) cam = to; else flight = { from: cam, to, t0: performance.now() };
+    redraw();
+  }
+  function stationCam(num) {
+    const s = layout.stations.find(q => q.num === num);
+    return s ? { tx: s.x, tz: s.z, k: ZOOM_STATION } : null;
+  }
+  function goStation(num) {
+    const to = num ? stationCam(num) : layout.home;
+    if (!to) return;
+    curStation = num; focusStation(num); flyTo(to); renderMini();
+  }
+  function walk(dx, dz) {
+    const lim = (layout.cols * STX) / 2, far = (layout.depth - 1) * ROOMZ;
+    flight = null; curStation = 0; focusStation(0);
+    cam = { tx: Math.max(-lim, Math.min(lim, cam.tx + dx * WALK_STEP * Math.max(cam.k, 0.5))), tz: Math.max(-2, Math.min(far + 2, cam.tz + dz * WALK_STEP * Math.max(cam.k, 0.5))), k: cam.k };
+    renderMini(); redraw();
+  }
+  // KG-115: o minimapa 2D no canto: as células e o aria-label saem do mesmo SceneCore que o 2D usa; clicar voa à estação
+  function renderMini() {
+    if (!layout) return;
+    const cells = window.SceneCore.miniMap(layout.stations.map(s => ({ key: s.key, num: s.num, si: s.si, ri: s.ri, color: s.color, title: s.title })), (state && state.actors) || []);
+    window.SceneCore.renderMiniMap($('minimap'), cells, goStation, 'Minimapa da fábrica');
+    const cur = $('minimap').querySelector(`[data-num="${curStation}"]`); if (cur) cur.classList.add('cur');
+  }
+  // KG-115: a cada retrato, o que mudou desde o anterior ganha `moved` e a estação dele pisca; sem pisca em movimento reduzido
+  function markMoved() {
+    const tr = window.SceneCore.trackMoved(prevState, (state && state.actors) || []);
+    prevState = tr.next;
+    for (const b of document.querySelectorAll('.actor3d')) b.classList.toggle('moved', tr.moved.includes(b.dataset.actor));
+    if (!reduced.matches) for (const key of tr.stations) pulses.set(key, performance.now());
+  }
   function focusStation(num) {
     for (const d of document.querySelectorAll('.station3d')) d.classList.toggle('focused', num > 0 && d.dataset.num === String(num));
     const s = num ? document.querySelector(`.station3d[data-num="${num}"]`) : null;
@@ -295,7 +345,10 @@
   }
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
-    if (/^[0-9]$/.test(e.key)) { e.preventDefault(); focusStation(Number(e.key)); }
+    const act = layout ? window.SceneCore.keyAction(e.key, layout.stations.length) : null;   // a mesma tabela de teclas do 2D
+    if (act && act.kind === 'station') { e.preventDefault(); goStation(act.n); }
+    else if (act && act.kind === 'all') { e.preventDefault(); goStation(0); }
+    else if (act && act.kind === 'walk') { e.preventDefault(); walk(act.dx, act.dz); }
     else if (e.key === 'Escape') { closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
@@ -307,7 +360,7 @@
     try {
       const d = await getJSON('/api/state' + (rev ? `?rev=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
-      if (!d.same) { state = d; rev = d.rev; renderHeader(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
+      if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved(); renderMini(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
       else { if (state) state.age_s = d.age_s; renderLive(); }
     } catch (err) { renderLive(); redraw(); }
     schedule();
@@ -322,7 +375,7 @@
       scene = await getJSON('/api/scene');
       $('title').textContent = scene.title || 'Cena';
       document.title = `${scene.title || 'Cena'} · Onion 3D`;
-      layout = buildLayout(); buildLabels();
+      layout = buildLayout(); cam = layout.home; buildLabels(); renderMini();
     } catch (err) {
       $('live-text').textContent = `Não medido: a cena não carregou (${err.message}); tento de novo`;
       setTimeout(start, document.hidden ? 30000 : 4000); return;

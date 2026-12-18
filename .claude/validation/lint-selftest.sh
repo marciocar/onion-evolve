@@ -79953,7 +79953,7 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114)"
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115)"
   # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
@@ -80854,6 +80854,64 @@ PY
       else record_fail "scene: (k7)" "2D=$(grep -c 'class="count">2<' <<< "${dom2}") 3D=$(grep -c 'class="count">2<' <<< "${dom3}") mutante=$(grep -c 'class="count">2<' <<< "${domm}")"; fi
     else record_fail "scene: (k7)" "âncora da contagem não casou 1 vez no scene-core.js"; fi
   fi
+  # ── KG-115 (fatia 5): teclas, o que mudou e o minimapa, UMA só função nos dois visores (scene-core.js) ──
+  # (x1) SceneCore.keyAction: 1–9 só até a contagem de estações, 0 mostra o chão, WASD anda (maiúscula vale), o resto é nulo.
+  #      MUTANTE: sem o teto da contagem o dígito 5 numa cena de 4 estações viraria estação.
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene: (x1..x3) sem node nesta máquina: as funções de navegação do SceneCore não foram testadas fora do navegador"
+  else
+    _sc_nav_test() {  # $1 = scene-core.js · imprime teclas|moved|minimapa
+      node -e 'global.window = {}; require(process.argv[1]); const C = window.SceneCore, k = (x, n = 4) => { const r = C.keyAction(x, n); return r ? [r.kind, r.n ?? "", r.dx ?? "", r.dz ?? ""].join(":") : "-"; };
+        const keys = [k("1"), k("4"), k("5"), k("0"), k("W"), k("d"), k("x"), k("1", 0)].join(",");
+        const A = [{id:"a",station:"s/1",state:"work"},{id:"b",station:"s/2",state:"idle"}], B = [{id:"a",station:"s/1",state:"work"},{id:"b",station:"s/2",state:"done"},{id:"n",station:"s/3",state:"work"}];
+        const first = C.trackMoved(new Map(), A), same = C.trackMoved(first.next, A), diff = C.trackMoved(first.next, B);
+        const moved = [first.moved.length, same.moved.length, diff.moved.join("+"), diff.stations.join("+"), diff.next.size].join(",");
+        const S = [{key:"s/1",num:1,si:0,ri:0,color:"#111",title:"U"},{key:"s/2",num:2,si:1,ri:0,color:"#222",title:"D"},{key:"s/3",num:3,si:0,ri:1,color:"#333",title:"T"},{key:"s/4",num:4,si:1,ri:1,color:"#444",title:"Q"}];
+        const act = [{station:"s/1",needs_you:true,next:{who:"you",kind:"r",label:"x"}},{station:"s/1",needs_you:false,next:{who:"agent",kind:"w",label:"y"}},{station:"s/2",needs_you:false,next:{who:"agent",kind:"w",label:"y"}},{station:"s/3",needs_you:false,next:null}];
+        const mm = C.miniMap(S, act).map(c => [c.num, c.col, c.row, c.c].join(":")).join(",");
+        console.log([keys, moved, mm].join("|"));' "$1" 2>&1
+    }
+    nav_want="station:1::,station:4::,-,all:::,walk::0:-1,walk::1:0,-,-|0,0,b,s/2,3|1:0:0:you,2:1:0:live,3:0:1:idle,4:1:1:idle"
+    j="$(_sc_nav_test "${sc}/viewer/scene-core.js")"
+    if [ "${j}" = "${nav_want}" ]; then record_pass "scene: (x1) SceneCore: 1–9 até a contagem, 0 mostra o chão, WASD anda, o 1º retrato não move ninguém, a mudança move o ator e a estação, o minimapa classifica you > live > idle"
+    else record_fail "scene: (x1)" "lido=«${j}»"; fi
+    for mut in "x1~<= (count || 0)~<= 99~o teto da contagem" "x2~prev.get(a.id) !== a.state~prev.get(a.id) === a.state~a comparação com o retrato anterior" "x3~rank[c] > rank[cur] ? c : cur~rank[c] < rank[cur] ? c : cur~a precedência you > live > idle"; do
+      IFS='~' read -r mid anc sub why <<< "${mut}"
+      _scene3d_viewer_copy "mutnav${mid}"
+      if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutnav${mid}/scene-core.js" "${anc}" "${sub}"; then
+        j="$(_sc_nav_test "${sb}/mutnav${mid}/scene-core.js")"
+        if [ "${j}" != "${nav_want}" ]; then record_pass "scene: (${mid}) mutante sem ${why} muda o resultado: o caso (x1) o pega"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu: «${j}»"; fi
+      else record_fail "scene: (${mid})" "âncora «${anc}» não casou 1 vez no scene-core.js"; fi
+    done
+  fi
+  # (x4) guarda shared-nav: o viewer real passa (caso p); cada mutante reprova com o código. Tirar a chamada, escrever a
+  #      tabela de dígitos no visor, esvaziar o pisca do reduced-motion e perder o aria-label do minimapa.
+  for mut in "x4a~scene3d.js~window.SceneCore.keyAction(e.key, layout.stations.length)~(e.key ? null : null)~o 3D sem chamar keyAction" \
+             "x4b~scene.js~window.SceneCore.trackMoved(prevState, state.actors || [])~{ moved: [], stations: [], next: new Map() }~o 2D sem chamar trackMoved" \
+             "x4c~scene3d.js~window.SceneCore.renderMiniMap(\$('minimap')~renderMiniMapX(\$('minimap')~o 3D sem chamar renderMiniMap" \
+             "x4d~scene.css~.station.pulse .station-rect { animation: none; }~.x { animation: none; }~o pisca da estação sem o desligar em reduced-motion" \
+             "x4e~index3d.html~role=\"img\" aria-label=\"Minimapa da fábrica\"~role=\"img\"~o minimapa sem aria-label"; do
+    IFS='~' read -r mid file anc sub why <<< "${mut}"
+    _scene3d_viewer_copy "mut${mid}"
+    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
+      _scene3d_vc "${sb}/mut${mid}"
+      if [ "${rc}" = "1" ] && grep -q "viewer-check: shared-nav ${file}" <<< "${out}"; then record_pass "scene: (${mid}) mutante com ${why} reprova com shared-nav (rc 1)"
+      else record_fail "scene: (${mid})" "esperado rc 1 shared-nav ${file}, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+    else record_fail "scene: (${mid})" "âncora não casou 1 vez no ${file}"; fi
+  done
+  _scene3d_viewer_copy mutx4f
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mutx4f/scene3d.js" "const act = layout ?" "const act = (/^[0-9]\$/.test(e.key) && layout) ?"; then
+    _scene3d_vc "${sb}/mutx4f"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: shared-nav scene3d.js' <<< "${out}"; then record_pass "scene: (x4f) mutante com a tabela de dígitos escrita no 3D reprova com shared-nav (rc 1)"
+    else record_fail "scene: (x4f)" "esperado rc 1 shared-nav, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (x4f)" "âncora não casou 1 vez no scene3d.js"; fi
+  # (x5) o servidor entrega o /3d com o minimapa (role=img, aria-label) e o 2D com a mesma tabela de teclas no cabeçalho
+  if command -v curl >/dev/null 2>&1; then
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    j="$({ curl -s "${u}/3d" | grep -c '<svg id="minimap" class="minimap" role="img" aria-label="Minimapa da fábrica"'; printf '|'; curl -s "${u}/3d" | grep -c 'WASD anda'; } 2>/dev/null | tr -d '\n')"; _sc_srv_down
+    if [ "${j}" = "1|1" ]; then record_pass "scene: (x5) o /3d servido traz o minimapa com role=img e aria-label e a dica de WASD"
+    else record_fail "scene: (x5)" "lido=«${j}»"; fi
+  else record_skip "scene: (x5) sem curl: o /3d servido não foi medido"; fi
   # (s) o servidor escuta SÓ em 127.0.0.1, medido no socket (/proc/net/tcp: 0100007F); o MUTANTE escuta em 127.0.0.2
   #     (0200007F) e o caso o vê. O mutante fica no loopback de propósito: um mutante em 0.0.0.0 que sobrevive a uma
   #     suíte interrompida expõe a máquina (medido: três órfãos assim na 1ª versão deste caso). Sem /proc/net/tcp: skip.

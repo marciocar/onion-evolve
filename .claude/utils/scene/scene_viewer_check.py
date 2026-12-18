@@ -39,6 +39,13 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    scene-core.js existe, os dois HTML o carregam, scene.js e scene3d.js chamam window.SceneCore.renderYourMove
                    uma vez cada e nenhum dos dois lê `needs_you` nem filtra `attention` por conta (a cápsula divergiria).
                    LIMITE: a guarda lê texto (comentários saem); um filtro escrito por outro caminho não é visto.
+  shared-nav       o 2D e o 3D leem as teclas, o que mudou e o minimapa da MESMA função (KG-115, I_V_CAMERA_PRESETS_AND_KEYS,
+                   I_V_MINIMAP_AS_2D, I_V_TRANSITION_CUES): scene.js e scene3d.js chamam window.SceneCore.keyAction e
+                   window.SceneCore.trackMoved uma vez cada, o scene3d.js chama window.SceneCore.renderMiniMap e o index3d.html
+                   traz o `<svg id="minimap"` com role=img e aria-label; nenhum dos dois tem a sua tabela de dígitos
+                   (`/^[0-9]$/`) nem compara estado com o retrato anterior por conta; e o scene.css desliga o pisca da
+                   estação sob prefers-reduced-motion (`.station.pulse` no bloco reduce). LIMITE: a guarda lê texto; uma
+                   comparação escrita por outro caminho (não `prevState.get(...) !== …state`) não é vista.
   3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL e para /?3d=shader quando
                    o shader não compila ou não liga, e o 2D (scene.js) lê esses mesmos parâmetros para avisar, cada um com
                    o seu texto (falha de shader não é «sem WebGL»); o mesmo para o contexto perdido (/?3d=context-lost).
@@ -89,6 +96,9 @@ FELL_TEXT_USE = "note.textContent = FELL_TEXT[fell];"   # cada motivo tem o seu 
 SHARED_CALL = "window.SceneCore.renderYourMove("   # a cápsula, a lista e o botão saem do scene-core.js nos dois visores
 SHARED_OWN = re.compile(r"\bneeds_you\b|\.filter\(\s*\w+\s*=>\s*\w+\.attention\b")   # derivar a fila do dono por conta própria
 SHARED_SCRIPT = '<script defer src="/scene-core.js"></script>'
+NAV_CALLS = ("window.SceneCore.keyAction(", "window.SceneCore.trackMoved(")
+NAV_OWN = re.compile(r"/\^\[0-9\]\$/|\bprev\w*\.get\([^)]*\)\s*!==\s*\w+\.state\b")   # tabela de dígitos ou diff de estado por conta própria
+MINIMAP_SVG = '<svg id="minimap"'
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 
 
@@ -268,6 +278,28 @@ def check(viewer):
             defects.append(("shared-describe", js_name, f"does not call {SHARED_CALL!r} exactly once"))
         for m in SHARED_OWN.finditer(code):
             defects.append(("shared-describe", js_name, f"{m.group(0)!r}: derives the owner's queue itself instead of reading scene-core.js"))
+    for js_name, code in (("scene.js", js2d), ("scene3d.js", code3d)):
+        for call in NAV_CALLS:
+            if code.count(call) != 1:
+                defects.append(("shared-nav", js_name, f"does not call {call!r} exactly once"))
+        for m in NAV_OWN.finditer(code):
+            defects.append(("shared-nav", js_name, f"{m.group(0)!r}: keys or the moved diff written here instead of in scene-core.js"))
+    if code3d.count("window.SceneCore.renderMiniMap(") != 1:
+        defects.append(("shared-nav", "scene3d.js", "does not call 'window.SceneCore.renderMiniMap(' exactly once"))
+    h3 = os.path.join(viewer, "index3d.html")
+    if os.path.isfile(h3):
+        with open(h3, encoding="utf-8") as fh:
+            h3txt = fh.read()
+        m = re.search(r'<svg id="minimap"[^>]*>', h3txt)
+        if not m or 'role="img"' not in m.group(0) or "aria-label=" not in m.group(0):
+            defects.append(("shared-nav", "index3d.html", f"needs {MINIMAP_SVG!r} with role=img and aria-label"))
+    css = os.path.join(viewer, "scene.css")
+    if os.path.isfile(css):
+        with open(css, encoding="utf-8") as fh:
+            ctext = fh.read()
+        reduce_block = re.search(r"@media \(prefers-reduced-motion: reduce\)\s*\{(.*?)\n\}", ctext, re.S)
+        if not reduce_block or ".station.pulse" not in reduce_block.group(1) or "animation: none" not in reduce_block.group(1):
+            defects.append(("shared-nav", "scene.css", "the reduced-motion block does not turn off the station pulse (.station.pulse)"))
     return defects
 
 
