@@ -573,6 +573,24 @@ nodes:
       locator: ".claude/utils/task-manager/create-search-gate.py (check_origin, brake) · backlog-balance.py · adapters/linear.py (v_item_archive) · docs/knowledge-base/concepts/backlog-inflow-brake.md"
       method: "measurement: bancadas locais com provider falso e linha de base real só de leitura"
       locality: "repo"
+  - id: D_BACKLOG_WIP_OPTION_DRAWER_1218
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-18"
+    verified_against: "decisão do maestro em 2026-12-18, por pergunta com opções (/meta:decide): escolhida «Medir e limitar; Arquivado com nó; Opção + expiração»"
+    label: "Backlog por limite e puxada: medir e limitar (WIP por pessoa, puxar só com vaga), descartar só o descartável por desenho, gaveta = arquivado aberto com nó e data de revisão, opção × compromisso com expiração da opção em duas fases (60 + 7 dias)"
+    narrative: "Selado por /meta:decide em 2026-12-18: escolhida «Medir e limitar; Arquivado com nó; Opção + expiração»; descartadas: «Descartar como no Shape Up» · «Só medir» · «Lista por peça» · «Sem gaveta» · «Só opção e compromisso» · «Só a expiração». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "KG-98"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-18: «Sobre a pesquisa KG-77 (onion-curation#D_BACKLOG_COMPLEMENTAR_20261218): conciliar medir-limitar × descartar, gaveta segura e rótulo de duas fases»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-18"
+      locality: "pessoa"
 edges:
   # o diagnóstico sustenta as decisões
   - from: E_RITO_COMPLETO_CHAVE_QUEBRADA
@@ -672,4 +690,7 @@ edges:
     edge_type: DEPENDS_ON
   - from: D_BACKLOG_INFLOW_BRAKE_1217
     to: D_UMA_TASK_POR_FIO
+    edge_type: TRACES_TO
+  - from: D_BACKLOG_WIP_OPTION_DRAWER_1218
+    to: D_BACKLOG_INFLOW_BRAKE_1217
     edge_type: TRACES_TO
