@@ -1,0 +1,104 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-18T02:58:37.609Z",
+ "card": "KG-93",
+ "code_id": "97d1ddc57b1971e9b86be9f486776069fee86f1f5ada869b00013a8e0c54c19d",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "67c75f61c48f00101c407f0e97622984afec80d0",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-18T02:58:39.097Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-18T05:28:39.158Z",
+   "receipt": {
+    "at": "2026-12-18T04:41:25.862034Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-18T02:59:19.890Z",
+   "receipt": {
+    "at": "2026-12-18T02:58:42.458752Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-18T02:59:47.082Z",
+   "receipt": {
+    "at": "2026-12-18T02:59:22.399777Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-18T03:00:24.707Z",
+   "receipt": {
+    "at": "2026-12-18T02:59:49.154781Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-18T04:41:22.805Z",
+   "receipt": {
+    "at": "2026-12-18T04:41:03.662674Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-18T03:00:38.747Z",
+   "receipt": {
+    "at": "2026-12-18T03:00:28.144088Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-18T04:41:00.820Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-18T04:38:45.354035Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "KG-94"
+    },
+    {
+     "at": "2026-12-18T04:40:33.899993Z",
+     "command": "engineer:work",
+     "phase": 2,
+     "source": "skill",
+     "subtask": "KG-95"
+    },
+    {
+     "at": "2026-12-18T04:40:42.591433Z",
+     "command": "engineer:work",
+     "phase": 3,
+     "source": "skill",
+     "subtask": "KG-96"
+    },
+    {
+     "at": "2026-12-18T04:40:51.016471Z",
+     "command": "engineer:work",
+     "phase": 4,
+     "source": "skill",
+     "subtask": "KG-97"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-18T04:40:51.016471Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
