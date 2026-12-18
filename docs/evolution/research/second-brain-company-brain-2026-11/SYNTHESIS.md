@@ -13,7 +13,7 @@ review_after: 2027-01-16
 kg79_rounds:
   - { run_id: wf_7d0797d8-725, mode: primaries, tokens: 2972803, agents: 42, duration_min: 25.3, sources: 18 }
   - { run_id: wf_652506da-34d, mode: primaries, tokens: 1122457, agents: 15, duration_min: 13.9, sources: 6 }
-kg79_ceiling: "1,5M no despacho do core; o maestro autorizou ~3-4M sem cortes em 2026-12-17; medido 4.094.260 (≈0,1M acima, declarado)"
+kg79_ceiling: "1,5M no despacho do core; o maestro autorizou ~3-4M sem cortes em 2026-12-17; medido 4.095.260 (≈0,1M acima, declarado)"
 ---
 
 # Second Brain pessoal × Company Brain — decisão aberta
@@ -116,12 +116,14 @@ Pluto» não foi lido.
   sem citação); complementar com 6 fontes, 5 lidas, 23 ancoradas e 6 rejeitadas. A contabilidade está em
   `E_LACUNAS_KG79_2026_12` e `E_LACUNAS_KG79C_2026_12`.
 - **Nós antigos tocados:** o verificador do motor tratou o grafo como novo e exigiu `trace` com caminho ou URL. O
-  escritor trocou o `trace` de 43 nós antigos e guardou o texto original em `x_trace_note`. Cada URL nova já estava
-  no arquivo antigo (conferido pela sessão). A `E_F15` passou a `superseded`. Nenhum nó antigo saiu.
+  escritor trocou o `trace` de 49 nós antigos e guardou o texto original em `x_trace_note` (os 49 conferem, medido
+  na passada isolada). Só 9 dos traces novos são URL, todas já presentes no arquivo antigo; os outros 40 são caminho
+  de arquivo, 24 deles para esta SYNTHESIS (projeção do grafo), e o modo de re-medir original vive só em
+  `x_trace_note`. A `E_F15` passou a `superseded`. Nenhum nó antigo saiu.
 
 ### valeu-a-pena (KG-79)
 
-São **4.094.260 tokens** nas duas rodadas, para **160 nós novos**: ≈ 25,6k por nó, contra ≈ 42k da rodada de primárias
+São **4.095.260 tokens** nas duas rodadas, para **160 nós novos**: ≈ 25,6k por nó, contra ≈ 42k da rodada de primárias
 de referência (`wf_1865aba9-e20`) e ≈ 291k da varredura. O teto do despacho era de 1,5M. O maestro escolheu «sem
 cortar (~3-4M)» antes do run, e o medido ficou ≈ 0,1M acima desse teto, declarado aqui. Valeu no lado empresa
 (cinco dos seis fornecedores com primária) e na lei (texto ancorado). Não fechou o que mais importava ao maestro,
