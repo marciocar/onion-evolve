@@ -2,9 +2,8 @@
 branch: docs/radar-e3-cc-2.1.352
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: af5eeeadbe09e8f4cf30c781e1e293fc452eb7f7e309a39e43410f9a8c183300
-reviewed_code_sha256: c7f4a99abd1993673169e254f4404392c387c14e9d52911b5da91bf19cfee24c
-reviewed_head: 7848bcc08
+reviewed_diff_sha256: pendente
+reviewed_head: 5df536aef
 findings_total: 26
 findings_real: 26
 findings_blocking: 2
@@ -15,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "Dois refutadores separados, subagentes general-purpose opus não-fork, só leitura e sem ter escrito a mudança, com mandato de REFUTAR: o juiz da rodada (critérios CU1 a CU7 pré-registrados, sobre o grafo antes do 1º commit) e o Elenxo do PR (sobre o HEAD 6eaba0b84)."
-nota: "tokens = juiz 283611 + Elenxo 167526 (contador do harness); duração = 15 + 8 min de parede. O reviewed_head foi movido de 6eaba0b84 (o head que o Elenxo leu) para 8a120d371: o delta entre os dois é só a aplicação dos achados dele no grafo, na SYNTHESIS e na baseline (documento), mais o rebase sobre a origin/main a39c5b9ae, que não toca nenhum arquivo do PR; e depois para 6a767f816, cujo delta é só a reescrita dos hex de commit da action no judge-verdicts.json para dono/repo@sha (REGRA 121), e por fim para 7848bcc08, cujo delta é só a troca de códigos soltos (rodada N, ids de critério) por termo na prosa do grafo, pedida pelo contrato KG-SSOT. Achados: 6 vereditos negativos e 12 omissões do juiz, 8 do Elenxo. Os 9 NÃO-VERIFICADOS da SYNTHESIS são as omissões do juiz que ficaram declaradas, não corrigidas."
+nota: "tokens = juiz 283611 + Elenxo 167526 (contador do harness); duração = 15 + 8 min de parede. O reviewed_head foi movido de 6eaba0b84 (o head que o Elenxo leu) para 8a120d371: o delta entre os dois é só a aplicação dos achados dele no grafo, na SYNTHESIS e na baseline (documento), mais o rebase sobre a origin/main a39c5b9ae, que não toca nenhum arquivo do PR; e depois para 6a767f816, cujo delta é só a reescrita dos hex de commit da action no judge-verdicts.json para dono/repo@sha (REGRA 121), e por fim para 7848bcc08, cujo delta é só a troca de códigos soltos (rodada N, ids de critério) por termo na prosa do grafo, pedida pelo contrato KG-SSOT, e para 5df536aef, que troca um último hex local da r31 por descrição no judge-verdicts.json (REGRA 121). Achados: 6 vereditos negativos e 12 omissões do juiz, 8 do Elenxo. Os 9 NÃO-VERIFICADOS da SYNTHESIS são as omissões do juiz que ficaram declaradas, não corrigidas."
 ---
 
 # Passada adversarial: `docs/radar-e3-cc-2.1.352`
