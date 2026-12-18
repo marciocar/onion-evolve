@@ -2,7 +2,7 @@
 branch: research/kg-79-second-company-brain
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: b96d771b7487cb6197f46727b61164fca523050de90d5658156844721d912dcb
+reviewed_diff_sha256: fcb6a26c8420bfd033373ca39e6a2bcef2fded7cdc1e1dfb42adbbdec21001c5
 reviewed_code_sha256: 258e04200ac10cc0068eeffb2571486162b424b62190b1005dae5b567b4456c1
 reviewed_head: f501a341b697a3d5b307f97f78dced210d0888c8
 findings_total: 7
