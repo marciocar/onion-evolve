@@ -2,7 +2,7 @@
 branch: fix/kg-76-scene-slice3
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: d2c594bc836b8f300dd7cd18eb5314b4780611be2c406fadecf8de249efa2524
+reviewed_diff_sha256: b0c8b17cba7c4aee677a8dbfe03d554c56a22e8ff5fe138a98600eb583ca3507
 reviewed_code_sha256: 3a414a46b6a7ff8df16903b5b91b6ef8ee63c592b257279de5e6d57913e52399
 reviewed_head: a41c817c196854301a8c30ca41f2e5651338279a
 findings_total: 12
