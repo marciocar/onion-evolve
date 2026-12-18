@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1635 itens abertos** em 204 grafo(s) com aberto (de 266 no escopo) · 193 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1665 itens abertos** em 204 grafo(s) com aberto (de 266 no escopo) · 193 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -57,6 +57,53 @@
 | 3.0 | `C_SUPERACAO_20261108_SLSA_DISTRIBUTE_PROVENANCE_TO_CONSUMERS` | outside-in-primaries-2026-11 | A seção Producer do SLSA com o MUST de distribuir a procedência aos consumidores e o MAY de delegar ao ecossistema de pacotes,  |
 | 3.0 | `C_SUPERACAO_20261108_SLSA_L2_MUSTS_AND_SHOULD` | outside-in-primaries-2026-11 | SLSA nível 2 pelos graus certos da linha 'Provenance is Authentic': MUST validar autenticidade, MUST gerar no plano de controle,  |
 | 3.0 | `C_SUPERACAO_20261108_SW_RETRY_IS_RECOMMENDATION` | outside-in-primaries-2026-11 | O reenvio do Standard Webhooks como recomendação (sw.md l.252-254): backoff exponencial por vários dias, até sucesso ou até c |
+
+## second-brain-company-brain-2026-11 — 42 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 220.0 | `Q_KG79_COMPANY_BRAIN_PERSONAL_SECOND_BRAIN_EXIT_MAP_1217` | second-brain-company-brain-2026-11 | KG-79: com a empresa num Company Brain e cada pessoa no seu Second Brain, quem é dono da memória pessoal de IA na conta da empre |
+| 40.0 | `E_LACUNAS_KG79_2026_12` | second-brain-company-brain-2026-11 | Contabilidade KG-79 (2026-12-17): 18 fontes lidas, 0 inalcançáveis; 70 claims ancoradas × 24 rejeitadas na ancoragem; 23 objeç |
+| 20.4 | `C_OPCAO_B_SISTER_VERTICAL_FEDERATED` | second-brain-company-brain-2026-11 | OPÇÃO B) Second Brain como vertical irmã do Company Brain, com interconexão federada (A2A, kg-ssot) entre os dois. |
+| 20.0 | `C_OPCAO_C_DECISION_CENTER_FIRST` | second-brain-company-brain-2026-11 | OPÇÃO C) Começar pela central de decisão do company-brain (PR #29 / SAC-554), com o indivíduo como usuário dentro do Company |
+| 13.2 | `C_OPCAO_A_RESUME_ADR003_ONDEVICE` | second-brain-company-brain-2026-11 | OPÇÃO A) Retomar o ADR-003 do Onion Pessoal: KG cifrado no celular, só contexto de-identificado à nuvem. |
+| 12.8 | `E_LACUNAS_SECOND_BRAIN_2026_11` | second-brain-company-brain-2026-11 | Contabilidade: 37 objeções sobreviventes do Elenxo, 37 modeladas (0 não modeladas), 0 recusadas pelo motor; 6 claims refutadas, |
+| 9.6 | `E_LACUNAS_KG79C_2026_12` | second-brain-company-brain-2026-11 | Contabilidade KG-79 complementar (2026-12-17): 6 fontes, 5 lidas e 1 inalcançável (ANPD no trabalho); 23 claims ancoradas × 6 r |
+| 4.5 | `C_SUPERACAO_20261217_ANTHROPIC_MEMORY_EXPORT_FOR_MIGRATION` | second-brain-company-brain-2026-11 | A formulação corrigida da claim 4 da Anthropic: o art. 11817273 diz que o usuário exporta a própria memória para backup ou mi |
+| 4.5 | `C_SUPERACAO_20261217_LGPD_ART37_REANCHOR` | second-brain-company-brain-2026-11 | Reancorar a LGPD art. 37: 'O controlador e o operador devem manter registro das operações de tratamento de dados pessoais que re |
+| 4.5 | `C_SUPERACAO_20261217_MS_MEMORY_MAILBOX_SECURITY_NOT_PURVIEW_RETENTION` | second-brain-company-brain-2026-11 | Microsoft 365 Copilot, formulação corrigida da claim rejeitada 1: a memória fica numa pasta oculta da caixa e segue as polític |
+| 3.2 | `C_OPCAO_D_COMPLEMENTARY_ROUND` | second-brain-company-brain-2026-11 | OPÇÃO D) Rodada complementar antes de decidir: mercados/falhas (GPT Store, Bloomberg, snyk ToxicSkills, Zep wallet fallacy) e ei |
+| 3.0 | `C_SUPERACAO_20261125_C2B_PAYS_PER_USE_OR_OFF_PLATFORM` | second-brain-company-brain-2026-11 | Marketplaces corporativos de IA funcionam como canal de compra (AgentExchange, 04/03/2025, 200+ parceiros); lojas de chatbot não  |
+| 3.0 | `C_SUPERACAO_20261125_CLAUDE_MARKETPLACE_PREVIEW_MARCH` | second-brain-company-brain-2026-11 | O Claude Marketplace abriu em prévia limitada em mar/2026 (seis parceiros, compra pelo gasto comprometido, sem comissão) e virou |
+| 3.0 | `C_SUPERACAO_20261125_GOVERNANCE_NOT_NAMESPACE_SCOPE` | second-brain-company-brain-2026-11 | Memória pessoal e da empresa podem dividir o substrato de armazenamento e recuperação, mas o company brain precisa de governan |
+| 3.0 | `C_SUPERACAO_20261125_MEMORY_LOCKIN_LOSSY_BRIDGES` | second-brain-company-brain-2026-11 | Memória de agente é lock-in: desde mar/2026 só migra por pontes pontuais e com perda (Claude importa de ChatGPT, Gemini, Copilo |
+| 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
+| 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
+| 3.0 | `C_SUPERACAO_20261217_ANPD_GENAI_REQUEST_FROM_CNPD` | second-brain-company-brain-2026-11 | ANPD, formulação corrigida: regras para o ciclo de vida da IA, direito à explicação e IA generativa foram pedidas pelo CNPD ( |
+| 3.0 | `C_SUPERACAO_20261217_ANPD_LABOR_CONTEXT_FROM_CNPD` | second-brain-company-brain-2026-11 | ANPD, formulação corrigida (itens 5.2.2.1, 5.2.2.3 e 5.2.2.8 da Nota Técnica nº 20/2026): o pedido de regras para o contexto l |
+| 3.0 | `C_SUPERACAO_20261217_ANTHROPIC_AUDIT_THREE_SENTENCES` | second-brain-company-brain-2026-11 | A formulação corrigida da claim 6 da Anthropic, pelas três frases da seção Audit logging and data exports (só Enterprise): o |
+| 3.0 | `C_SUPERACAO_20261217_ANTHROPIC_EXPORT_REANCHOR` | second-brain-company-brain-2026-11 | Reancorar, com recorte de plano, os trechos do art. 11817273: 'This feature lets you import memories from other AI assistants or e |
+| 3.0 | `C_SUPERACAO_20261217_CLT_611A_VI_VIII_AI_AS_INTERPRETATION` | second-brain-company-brain-2026-11 | CLT, formulação corrigida: os incisos VI (regulamento empresarial) e VIII (teletrabalho, sobreaviso e trabalho intermitente) do  |
+| 3.0 | `C_SUPERACAO_20261217_CLT_NO_DATA_TERMS_EXEMPLARY_LIST` | second-brain-company-brain-2026-11 | CLT, formulação corrigida: nenhum inciso dos arts. 611-A e 611-B menciona dados pessoais ou inteligência artificial, mas o rol  |
+| 3.0 | `C_SUPERACAO_20261217_GLEAN_SAVED_MEMORIES_USER_CONTROLLED` | second-brain-company-brain-2026-11 | Glean, frases reais das duas páginas: 'You can't turn saved memories off.' (admin) e 'You control saved memories. An admin can't  |
+| 3.0 | `C_SUPERACAO_20261217_GLEAN_SAVED_PERSIST_UNTIL_DELETED` | second-brain-company-brain-2026-11 | Glean, frase real da página do usuário: 'Glean persists saved memories until you delete them.', que entrega a retenção prometi |
+| 3.0 | `C_SUPERACAO_20261217_HN_CC_MEMORY_MARKDOWN_GREP_MECHANISM` | second-brain-company-brain-2026-11 | Post do HN sobre camadas de memória, formulação corrigida: a auto-memória do Claude Code usa Markdown local e grep, sem banco  |
+| 3.0 | `C_SUPERACAO_20261217_HN_IMPORT_EXPORT_FRICTION_NOT_EXEMPTION` | second-brain-company-brain-2026-11 | Fio do HN sobre o fim do Mem, formulação sustentada pelo mesmo comentário: 'And import/export is friction, not an exemption.' ( |
+| 3.0 | `C_SUPERACAO_20261217_HN_PORTABILITY_PLUS_GLUE_ARGUMENT` | second-brain-company-brain-2026-11 | Fio do HN sobre camadas de memória, quinto comentário: a portabilidade é o argumento usual, aceito em parte, e há um segundo,  |
+| 3.0 | `C_SUPERACAO_20261217_HN_TWO_OF_FIVE_MULTIUSER_MARKET` | second-brain-company-brain-2026-11 | Fio do HN sobre camadas de memória, formulação corrigida: dois de cinco comentários de nível 1 (o 3º e o 4º, este anedótic |
+| 3.0 | `C_SUPERACAO_20261217_LGPD_ART18_IV_QUALIFIED_ERASURE` | second-brain-company-brain-2026-11 | LGPD, formulação corrigida da claim rejeitada sobre o caput do art. 18: o inciso IV dá anonimização, bloqueio ou eliminação |
+| 3.0 | `C_SUPERACAO_20261217_LGPD_ART37_WITH_ART16_ART18_LIMITS` | second-brain-company-brain-2026-11 | LGPD, formulação corrigida: o art. 37 manda manter registro das operações (sustenta a trilha); o art. 16 autoriza conservaçã |
+| 3.0 | `C_SUPERACAO_20261217_LGPD_ART7_BASES_TEXT_ONLY` | second-brain-company-brain-2026-11 | LGPD, formulação corrigida: o art. 7º, I, V e IX traz consentimento, execução de contrato a pedido do titular e legítimo int |
+| 3.0 | `C_SUPERACAO_20261217_LS_CHATGPT_WORK_PRODUCT_MAINTAINS_PROFILE` | second-brain-company-brain-2026-11 | Latent Space, análise do ChatGPT Work, versão estreita: o produto mantém de forma assíncrona um perfil sintetizado e o entrega |
+| 3.0 | `C_SUPERACAO_20261217_LS_CHATGPT_WORK_THREE_REASONS` | second-brain-company-brain-2026-11 | Latent Space, trecho 'Why the split?': o autor conjectura TRÊS motivos para a memória ficar fora do computador do agente (reapro |
+| 3.0 | `C_SUPERACAO_20261217_MEM_DOWNLOAD_ZIP_DELETION_GAP` | second-brain-company-brain-2026-11 | Mem, formulação corrigida: o guia manda baixar o ZIP e guardá-lo ('keep it somewhere you can find again') e o blog diz 'Please  |
+| 3.0 | `C_SUPERACAO_20261217_MEM_POLICY_SECTION8_BACKUP_ARCHIVES` | second-brain-company-brain-2026-11 | Mem, formulação corrigida da claim rejeitada: a seção 8 da política admite que dados em backups podem não ser eliminados de  |
+| 3.0 | `C_SUPERACAO_20261217_MS_ADMIN_ALSO_DELETES_SAVED_MEMORY` | second-brain-company-brain-2026-11 | Microsoft 365 Copilot, formulação corrigida: as memórias salvas duram até o usuário apagá-las, apagar o chat não as apaga e |
+| 3.0 | `C_SUPERACAO_20261217_NOTION_REMOVAL_HIDDEN_NO_TIME_LIMIT` | second-brain-company-brain-2026-11 | Notion, formulação sustentada pela página: o removido perde o acesso na hora, as páginas da seção Private ficam ocultas e re |
+| 3.0 | `C_SUPERACAO_20261217_OBSIDIAN_ONE_USER_DESTROYS_WORK_VAULT` | second-brain-company-brain-2026-11 | Fórum do Obsidian, post #13: testemunho de UM usuário que mantém o cofre de trabalho só nas máquinas da empresa, extrai de fo |
+| 3.0 | `C_SUPERACAO_20261217_OBSIDIAN_THREE_VAULT_RUBRIC` | second-brain-company-brain-2026-11 | Fórum do Obsidian, post #4 do tópico 'Overlap between personal and work?': rubrica de três cofres (Work específico do empregad |
+| 3.0 | `C_SUPERACAO_20261217_OLLIE_EXPORT_REANCHOR` | second-brain-company-brain-2026-11 | Reancorar a exportação da Ollie pelo trecho verbatim do 4º parágrafo de ollie.ai/farewell, 'Ollie will text you an export of y |
+| 3.0 | `C_SUPERACAO_20261217_OLLIE_TEXTS_EXPORT_NO_SMS` | second-brain-company-brain-2026-11 | Ollie, formulação corrigida da carta: 'Ollie will text you an export of your data', para o usuário repassar a outro assistente, |
 
 ## market-peek-machinery-2026-11 — 12 item(ns)
 
@@ -528,23 +575,6 @@
 | 4.5 | `C_OPCAO_E_NOT_NOW` | maestro-persona-2026-11 | E. Não fazer agora |
 | 3.6 | `C_SUPERACAO_20261105_FT500_TIES_NOT_BEATS` | maestro-persona-2026-11 | Llama-3.1-8B com 500 exemplos MAIS memória hierárquica EMPATOU com Claude-3.5-Sonnet com ICL e memória (25,43±4,48 contra 25,0 |
 | 2.2 | `C_OPCAO_C_EMERGENT_PERSONALITY_SYNC_FOR_MAESTRO` | maestro-persona-2026-11 | C. Personalidade emergente por /meta:personality-sync estendida ao maestro |
-
-## second-brain-company-brain-2026-11 — 12 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 57.5 | `Q_SECOND_BRAIN_COMPANY_BRAIN_2026_11` | second-brain-company-brain-2026-11 | Second Brain pessoal × Company Brain interconectáveis como vertical do Onion: o que o mercado faz em nov/2026, que mercados isso |
-| 20.4 | `C_OPCAO_B_SISTER_VERTICAL_FEDERATED` | second-brain-company-brain-2026-11 | OPÇÃO B) Second Brain como vertical irmã do Company Brain, com interconexão federada (A2A, kg-ssot) entre os dois. |
-| 18.0 | `C_OPCAO_C_DECISION_CENTER_FIRST` | second-brain-company-brain-2026-11 | OPÇÃO C) Começar pela central de decisão do company-brain (PR #29 / SAC-554), com o indivíduo como usuário dentro do Company |
-| 13.2 | `C_OPCAO_A_RESUME_ADR003_ONDEVICE` | second-brain-company-brain-2026-11 | OPÇÃO A) Retomar o ADR-003 do Onion Pessoal: KG cifrado no celular, só contexto de-identificado à nuvem. |
-| 12.8 | `E_LACUNAS_SECOND_BRAIN_2026_11` | second-brain-company-brain-2026-11 | Contabilidade: 37 objeções sobreviventes do Elenxo, 37 modeladas (0 não modeladas), 0 recusadas pelo motor; 6 claims refutadas, |
-| 3.2 | `C_OPCAO_D_COMPLEMENTARY_ROUND` | second-brain-company-brain-2026-11 | OPÇÃO D) Rodada complementar antes de decidir: mercados/falhas (GPT Store, Bloomberg, snyk ToxicSkills, Zep wallet fallacy) e ei |
-| 3.0 | `C_SUPERACAO_20261125_C2B_PAYS_PER_USE_OR_OFF_PLATFORM` | second-brain-company-brain-2026-11 | Marketplaces corporativos de IA funcionam como canal de compra (AgentExchange, 04/03/2025, 200+ parceiros); lojas de chatbot não  |
-| 3.0 | `C_SUPERACAO_20261125_CLAUDE_MARKETPLACE_PREVIEW_MARCH` | second-brain-company-brain-2026-11 | O Claude Marketplace abriu em prévia limitada em mar/2026 (seis parceiros, compra pelo gasto comprometido, sem comissão) e virou |
-| 3.0 | `C_SUPERACAO_20261125_GOVERNANCE_NOT_NAMESPACE_SCOPE` | second-brain-company-brain-2026-11 | Memória pessoal e da empresa podem dividir o substrato de armazenamento e recuperação, mas o company brain precisa de governan |
-| 3.0 | `C_SUPERACAO_20261125_MEMORY_LOCKIN_LOSSY_BRIDGES` | second-brain-company-brain-2026-11 | Memória de agente é lock-in: desde mar/2026 só migra por pontes pontuais e com perda (Claude importa de ChatGPT, Gemini, Copilo |
-| 3.0 | `C_SUPERACAO_20261125_RELAY_SHUTDOWN_NOTION_MAIL_AGENTS` | second-brain-company-brain-2026-11 | O Relay.app encerrou (free 15/08/2026, pagas 14/09/2026; equipe foi ao Chrome do Google). O Notion Mail não foi absorção: a Not |
-| 3.0 | `C_SUPERACAO_20261125_STANFORD_HCP_USER_GOVERNED_NOT_EMPLOYER` | second-brain-company-brain-2026-11 | Stanford DEL (03/2026): contexto pessoal é camada governada pelo usuário, compartilhável por papel, consentimento e finalidade; |
 
 ## memory-mechanisms-2026-11 — 63 item(ns)
 
