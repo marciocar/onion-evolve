@@ -2,9 +2,9 @@
 branch: research/kg-79-second-company-brain
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: fcb6a26c8420bfd033373ca39e6a2bcef2fded7cdc1e1dfb42adbbdec21001c5
+reviewed_diff_sha256: b96d771b7487cb6197f46727b61164fca523050de90d5658156844721d912dcb
 reviewed_code_sha256: 258e04200ac10cc0068eeffb2571486162b424b62190b1005dae5b567b4456c1
-reviewed_head: f501a341b697a3d5b307f97f78dced210d0888c8
+reviewed_head: 370db6b91c50cde1e633ffcecc2afb203877ad6b
 findings_total: 7
 findings_real: 7
 findings_blocking: 0
@@ -14,8 +14,8 @@ findings_fixed: 3
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador general-purpose novo, só leitura em mktemp, default REPROVADO; 2 rodadas (a 2ª só o delta)"
-nota: "1ª rodada leu 4d0a71446 inteiro (APROVADO, blocking=0 non_blocking=7); 3 achados curados no commit seguinte e a 2ª rodada, só o delta, aprovou (blocking=0 non_blocking=0). Os outros 4 são limite declarado abaixo."
+reviewer: "refutador general-purpose novo, só leitura em mktemp, default REPROVADO; 3 rodadas (a 2ª e a 3ª só o delta)"
+nota: "1ª rodada leu 4d0a71446 inteiro (APROVADO, blocking=0 non_blocking=7); 3 achados curados no commit seguinte e a 2ª rodada, só o delta, aprovou (blocking=0 non_blocking=0). Os outros 4 são limite declarado abaixo. 3ª rodada, só o delta de uma palavra (M365 → Microsoft 365, exigido pelo contrato KG-SSOT, commit 370db6b91): APROVADO, blocking=0."
 ---
 
 # Passada adversarial: `research/kg-79-second-company-brain`
