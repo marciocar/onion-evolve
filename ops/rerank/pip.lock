@@ -1,0 +1,3 @@
+# ops/rerank/pip.lock — o pip do venv do onion-rerank, subido ANTES do requirements.lock (o ensurepip do python3.12 do
+# Ubuntu traz o 24.0; o atual em 2026-12-18 é o 26.2.2). Mesmo regime: --require-hashes --only-binary :all: --no-deps.
+pip==26.2.2 --hash=sha256:fd7f4dfa8190e014013b9f08f3e973f4e4c26ffd179a204895533a7254813a70

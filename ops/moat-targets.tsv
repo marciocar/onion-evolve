@@ -75,6 +75,10 @@
 #     /opt/onion-stt (modelo e VAD por revisão fixada e sha256, venv por lock com hash, código), gera o token em
 #     /etc/onion-stt (0600, nunca em argv), prova o sandbox numa unit transitória ANTES de trocar a unit onion-vps-stt,
 #     guarda a anterior em /var/backups/onion-stt e prova o serviço vivo. Uma linha por caminho que só ele escreve.
+#   · o reordenador do kg_ask (2026-12-18, KG-93, D_KG_ASK_RERANK_SERVICE_1217) tem wrapper próprio: rerank-service.sh
+#     monta /opt/onion-rerank (modelos por revisão e sha256, venv por lock com hash, código), gera o .socket e a .service
+#     onion-vps-rerank e o log /var/log/onion-vps-rerank; install --apply e revert --apply são o ato. O índice
+#     (/var/lib/onion-rerank-index) é do job do índice, não do wrapper: fora da lista até o job existir.
 #   · o INTÉRPRETE dos serviços Python (2026-10-27, D_PY315_EXECUCAO_POR_OPS_E_OPT_1027) se troca só por
 #     migrate-python-service.sh: o CPython de patch fixo em /opt/onion-python (dono root), os venvs dedicados em
 #     /opt/onion-venvs e o drop-in 50-python.conf das duas units MCP de grafo. O restart dessas units segue com o
@@ -106,6 +110,8 @@ deploy	unit	onion-adopt-*	-
 deploy	unit	onion-chat.socket	ops/chat-runner.sh
 deploy	unit	onion-chat@*	ops/chat-runner.sh
 deploy	unit	onion-vps-stt	ops/stt-service.sh
+deploy	unit	onion-vps-rerank	ops/rerank-service.sh
+deploy	unit	onion-vps-rerank.socket	ops/rerank-service.sh
 deploy	unit	onion-slack-persona	ops/slack-persona.sh
 deploy	unit	onion-brain-hub	ops/update-persona-hub.sh
 deploy	path	/var/www/onion-landing	ops/deploy-site.sh
@@ -133,6 +139,11 @@ deploy	path	/etc/systemd/system/onion-vps-mcp-kg-writer.service.d/50-python.conf
 deploy	path	/etc/systemd/system/onion-vps-mcp-kg-granaai.service.d/50-python.conf	ops/migrate-python-service.sh
 deploy	path	/etc/onion-stt	ops/stt-service.sh
 deploy	path	/var/backups/onion-stt	ops/stt-service.sh
+deploy	path	/etc/systemd/system/onion-vps-rerank.service	ops/rerank-service.sh
+deploy	path	/etc/systemd/system/onion-vps-rerank.socket	ops/rerank-service.sh
+deploy	path	/opt/onion-rerank	ops/rerank-service.sh
+deploy	path	/var/backups/onion-rerank	ops/rerank-service.sh
+deploy	path	/var/log/onion-vps-rerank	ops/rerank-service.sh
 deploy	path	/etc/systemd/system/onion-vps-egress-fence.service	ops/egress-uid-fence.sh
 deploy	path	/usr/local/sbin/onion-vps-egress-fence.sh	ops/egress-uid-fence.sh
 deploy	path	/var/backups/onion-egress-fence	ops/egress-uid-fence.sh
@@ -196,6 +207,7 @@ ato	script	ops/bridge-hardening.sh	--apply
 ato	script	ops/bridge-a2a-inbox.sh	--apply
 ato	script	ops/chat-runner.sh	--apply
 ato	script	ops/stt-service.sh	--apply
+ato	script	ops/rerank-service.sh	--apply
 ato	script	ops/slack-persona.sh	--apply,creds,start
 ato	script	ops/update-persona-hub.sh	--apply
 ato	script	ops/publish-door.sh	--push
