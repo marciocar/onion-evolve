@@ -2,7 +2,8 @@
 branch: docs/seal-backlog-wip-1218
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 07f4c722d227dd986677de41842bd636df4a3658adab2e847ff1bbfc8be6aa81
+reviewed_code_sha256: dccf89019b09fcfb5d50cc440da6079cbf4f8a7d7bc4897784e95966c053cc29
 reviewed_head: 07b6b0f11
 findings_total: 3
 findings_real: 2
