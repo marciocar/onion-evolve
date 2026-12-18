@@ -95,14 +95,16 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
   ignorado e a lacuna sai no motivo (v1), e qualquer outra falha do adaptador vira «não medido» com o nome da exceção,
   em 200 (v2). Os dois têm mutante.
 - **A fonte é achada pelo adapter, não pelo nome (KG-76, v10):** o lint aceita qualquer nome de fonte, e o adaptador
-  busca o `stale_after` na fonte cujo `adapter` é `baton-pulse`; antes buscava pela chave fixa, e numa fonte renomeada
-  o retrato velho saía «measured». Porta fora de 0–65535 é uso errado, rc 2 (v11).
+  busca o `stale_after` nas fontes cujo `adapter` é `baton-pulse`; antes buscava pela chave fixa, e numa fonte renomeada
+  o retrato velho saía «measured». Com mais de uma, vale o menor `stale_after` entre as que algum ator usa (sem ator
+  ligado, o menor entre todas), porque o retrato e o status são um só (v12). Porta fora de 0–65535 é uso errado, rc 2 (v11).
 - **LIMITE do `empty-match`:** confere só o `match` vazio; `match` com chave que não é coluna do contrato, ou que não
   identifica a linha (só `kind`, só `class`), não é conferido.
 - **LIMITE da rede do `/api/state`:** quando o adaptador falha, a resposta sai «não medido» sem atores: o visor não
   marca cada ator como não medido (o 2D mantém as últimas poses esmaecidas, o 3D fica sem figuras), e a falha não vai
   ao stderr do servidor (só o nome da exceção vai no motivo).
-- **LIMITE do truncado:** o retrato truncado é detectado pela falta da linha `sha`; um corte dentro dela não é.
+- **LIMITE do truncado:** o retrato truncado é detectado pela falta da linha `sha`; um corte dentro do hash dessa linha
+  não é (o `.meta` então é ignorado pela troca de `state_sha`).
 - **LIMITE das classes conferidas:** o `unknown-class` confere só o `map` de um binding `kind: session`, cujas classes
   são a tupla `CLASSES` do `baton-pulse.sh`. As classes dos outros kinds são abertas (o `pr` sai `CI_<estado do CI>`,
   o `agent` e o `piece` trazem a classe da fonte deles), e uma lista fixa aqui mentiria na primeira classe nova. O

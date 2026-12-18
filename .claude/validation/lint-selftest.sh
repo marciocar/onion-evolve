@@ -80669,12 +80669,36 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   if [ "${lrc}" = "0" ] && [ "${rc}" = "0" ] && [ "${j}" = "stale|1200" ]; then record_pass "scene: (v10) fonte renomeada (o lint aceita): o retrato velho sai «stale» com o stale_after da fonte do adapter"
   else record_fail "scene: (v10)" "lint rc=${lrc} adaptador rc=${rc} lido=${j}"; fi
   rm -rf "${sb}/mutsrc"; mkdir -p "${sb}/mutsrc"; cp "${sc}/scene_lint.py" "${sb}/mutsrc/"; cp -r "${sc}/schema" "${sb}/mutsrc/"
-  if _scene3d_mutate "${ad}" "${sb}/mutsrc/adapter_baton_pulse.py" '    src = next((v for v in srcs.values() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"), {})' '    src = srcs.get("baton-pulse") or {}'; then
+  if _scene3d_mutate "${ad}" "${sb}/mutsrc/adapter_baton_pulse.py" '    pulse = {k: v for k, v in srcs.items() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"}' '    pulse = {k: v for k, v in srcs.items() if k == "baton-pulse"}'; then
     if out="$(python3 -I "${sb}/mutsrc/adapter_baton_pulse.py" "${sb}/renamed.yaml" --tsv "${sb}/oldren.tsv" 2>&1)"; then rc=0; else rc=$?; fi
     j="$(_sc_j 'd["status"]')"
     if [ "${j}" = "measured" ]; then record_pass "scene: (v10m) mutante com a chave fixa dá o retrato de 2020 da fonte renomeada como medido: o (v10) depende da busca pelo adapter"
     else record_fail "scene: (v10m) mutante" "sobreviveu: status=${j}"; fi
   else record_fail "scene: (v10m)" "mutação não aplicada: a busca da fonte pelo adapter não casou 1 vez no adapter_baton_pulse.py"; fi
+  # (v12) duas fontes baton-pulse: vale o menor stale_after entre as que algum ator usa; a isca sem ator (999999999)
+  #       e a lenta posta antes (86400, ligada só ao hub) não deixam o retrato de 2 h «measured»; o MUTANTE que pega a
+  #       primeira da ordem do YAML dá «measured» (rodada 2 da passada isolada do KG-76)
+  python3 -I - "${sb}/renamed.yaml" "${sb}/two.yaml" <<'TWOEOF'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+s = s.replace("sources:\n  pulse:", "sources:\n  decoy:\n    adapter: baton-pulse\n    title: Isca\n    stale_after: 999999999\n  slow:\n    adapter: baton-pulse\n    title: Lenta\n    stale_after: 86400\n  pulse:", 1)
+open(sys.argv[2], "w", encoding="utf-8").write(s)
+TWOEOF
+  sed -i 's/^    binding: {<<: \*baton, match: {repo: demo-hub}}$/    binding: {<<: *baton, source: slow, match: {repo: demo-hub}}/' "${sb}/two.yaml"
+  cp "${demo_tsv}" "${sb}/two.tsv"; printf 'at=%s\nrc=0\n' "$(date -u -d '-2 hours' +%Y-%m-%dT%H:%M:%SZ)" > "${sb}/two.meta"
+  if out="$(python3 -I "${sc}/scene_lint.py" "${sb}/two.yaml" 2>&1)"; then lrc=0; else lrc=$?; fi
+  lout="${out}"
+  if out="$(python3 -I "${ad}" "${sb}/two.yaml" --tsv "${sb}/two.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+  j="$(_sc_j 'd["status"]+"|"+str(d["stale_after"])')"
+  if [ "${lrc}" = "0" ] && [ "${rc}" = "0" ] && [ "${j}" = "stale|1200" ]; then record_pass "scene: (v12) duas fontes baton-pulse e uma isca: vale o menor stale_after entre as usadas, e o retrato de 2 h sai «stale»"
+  else record_fail "scene: (v12)" "lint rc=${lrc} $(_emit "${lout}" | head -c 200) · adaptador rc=${rc} lido=${j}"; fi
+  rm -rf "${sb}/mutfirst"; mkdir -p "${sb}/mutfirst"; cp "${sc}/scene_lint.py" "${sb}/mutfirst/"; cp -r "${sc}/schema" "${sb}/mutfirst/"
+  if _scene3d_mutate "${ad}" "${sb}/mutfirst/adapter_baton_pulse.py" '    stale_after = min(pool) if pool else None' '    stale_after = next((v.get("stale_after") for v in pulse.values()), None)'; then
+    if out="$(python3 -I "${sb}/mutfirst/adapter_baton_pulse.py" "${sb}/two.yaml" --tsv "${sb}/two.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+    j="$(_sc_j 'd["status"]')"
+    if [ "${j}" = "measured" ]; then record_pass "scene: (v12m) mutante que pega a primeira fonte da ordem do YAML dá o retrato de 2 h como medido: o (v12) depende do menor entre as usadas"
+    else record_fail "scene: (v12m) mutante" "sobreviveu: status=${j}"; fi
+  else record_fail "scene: (v12m)" "mutação não aplicada: o min do stale_after não casou 1 vez no adapter_baton_pulse.py"; fi
   # (v11) porta fora de 0–65535: uso errado, rc 2 sem traceback; o MUTANTE sem a conferência da faixa cai no OverflowError
   if out="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port 70000 2>&1)"; then rc=0; else rc=$?; fi
   rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
