@@ -95,7 +95,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218 e E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218; tm.sh item.read SAC-432 → Canceled (a subida para 0.3.334 e v1.0.292, cancelada em 16/12); tm.sh item.read SAC-628 → Backlog ([core] Subir o @anthropic-ai/claude-agent-sdk da ponte de 0.3.323 para 0.3.333), o card vivo da subida do bridge, que a search.query «SDK» não acha; grep version no package.json do claude-agent-sdk do onion-brain-hub-app → 0.3.323"
     label: "o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.352 e o pin do revisor do CI para a action v1.0.298, conferindo depois o Bash somente leitura com $ do admin do bridge (2.1.347)"
-    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, CU2): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. O Elenxo do PR achou a SAC-628 (subida do SDK do bridge, aberta): o bridge fica nela, com o alvo novo (o comentário pelo tm.sh falhou com «Entity not found: Issue», NÃO FEITO), e o KG-107 (kg local, Linear sem cota) ficou só com o pin do revisor e o hub."
+    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, medição que não reproduz): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. O Elenxo do PR achou a SAC-628 (subida do SDK do bridge, aberta): o bridge fica nela, com o alvo novo (o comentário pelo tm.sh falhou com «Entity not found: Issue», NÃO FEITO), e o KG-107 (kg local, Linear sem cota) ficou só com o pin do revisor e o hub."
   - id: E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218
     node_type: evidence
     layer: audit
@@ -133,7 +133,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "data/2.1.339.txt l.36 (Stop hooks recebiam a resposta de um turno anterior em last_assistant_message quando o turno terminava sem texto); grep -c em .claude/hooks na origin/main 09cf0203c: rule-title-in-prose.sh is_turn_start 0 e tail_until 1, stop-superacao-guard.sh is_turn_start 0 e tail_until 1, house-code-gloss.sh is_turn_start 3; last_assistant_message 0 nos 5 Stop hooks; insumo: a r31 (worktree cc-r31, não mergeada) mediu com transcrito sintético e o leitor real transcript-tail.py que esses dois julgam o turno anterior"
     label: "a classe que a 2.1.339 curou no campo nativo segue nos hooks da casa: rule-title-in-prose.sh e stop-superacao-guard.sh buscam o último texto sem parar no começo do turno, e nenhum dos 5 Stop hooks lê last_assistant_message"
-    narrative: "O achado é da r31, que nunca chegou à main; esta rodada re-mediu por grep na main de hoje e não repetiu o transcrito sintético."
+    narrative: "O achado é da rodada 31, que nunca chegou à main; esta rodada re-mediu por grep na main de hoje e não repetiu o transcrito sintético."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/2.1.339.txt l.36; .claude/hooks/rule-title-in-prose.sh; .claude/hooks/stop-superacao-guard.sh"
@@ -149,7 +149,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218; tm.sh item.read SAC-987 → In Progress ([core] Curar os Stop hooks que julgam o turno anterior quando o turno não tem texto (2 de 5)); git ls-remote origin fix/stop-hooks-textless-turn → 58f039e1d, sem PR"
     label: "a cura dos dois Stop hooks (SAC-987, branch fix/stop-hooks-textless-turn empurrada e sem PR) chega à main com mutante na bancada que prova o turno sem texto?"
-    narrative: "Reprovado pelo juiz (CU2) e corrigido: a rodada dizia que a pergunta da r31 ficou sem card; o card existe (SAC-987) e a cura está na branch. Sem card novo (comentário na SAC-987, feito); o ato pendente é o PR dessa branch, que é PR de guarda e depende da palavra do maestro."
+    narrative: "Reprovado pelo juiz (medição que não reproduz) e corrigido: a rodada dizia que a pergunta da rodada 31 ficou sem card; o card existe (SAC-987) e a cura está na branch. Sem card novo (comentário na SAC-987, feito); o ato pendente é o PR dessa branch, que é PR de guarda e depende da palavra do maestro."
   - id: E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218
     node_type: evidence
     layer: audit
@@ -160,7 +160,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "LC_ALL=C bash .claude/validation/lint-selftest.sh --families cited_directive → 9 passaram, 0 falharam, caso (f): binário 2.1.352 só-bytecode, as 3 regex no pool como substring, máscara, laço, flags e extensão NÃO medidos; --families channel_session → 89 passaram, 0 falharam; data/2.1.339.txt l.53 (binários compilados antes da execução); .claude/validation/cited-directive-check.sh l.45-53: só-bytecode desde a 2.1.339 (SAC-1076) e a paridade de comportamento medida uma vez por sonda na 2.1.345"
     label: "as duas guardas de deriva de binário passam na 2.1.352, mas o caso (f) do cited-directive só confere as 3 regex como substring: o comportamento do parser de diretivas não foi medido em nenhuma versão depois da 2.1.345"
-    narrative: "A cura da r31 para a mesma deriva (oráculo de 151 diretivas e lista de sha256 que reprova binário novo até o oráculo rodar) não está na main: a main curou pelo SAC-1076 com outro desenho, sem a catraca por binário."
+    narrative: "A cura da rodada 31 para a mesma deriva (oráculo de 151 diretivas e lista de sha256 que reprova binário novo até o oráculo rodar) não está na main: a main curou pelo SAC-1076 com outro desenho, sem a catraca por binário."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "lint-selftest.sh famílias cited_directive e channel_session; .claude/validation/cited-directive-check.sh"
@@ -175,8 +175,8 @@ nodes:
     confidence: 0.65
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 → cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (TETO e a lista _cd_bytecode_ok), ausentes na main; cited-directive-check.sh l.51 (a sonda da 2.1.345 foi por claude -p); data/2.1.348.txt l.77"
-    label: "a sonda de comportamento do parser roda na 2.1.352 em sessão interativa (no claude -p a 2.1.348 deixa linhas ! com argumento para o Claude), e a casa decide se colhe da r31 o oráculo de 151 diretivas e a catraca por sha256 ou fica com a sonda manual do SAC-1076"
-    narrative: "Reescrita pelo juiz (EXAGERA, CU7): a sonda precisa fixar o modo. Colher a catraca é PR de guarda: palavra do maestro. Card KG-109 (kg local, Linear sem cota), relacionado a SAC-963."
+    label: "a sonda de comportamento do parser roda na 2.1.352 em sessão interativa (no claude -p a 2.1.348 deixa linhas ! com argumento para o Claude), e a casa decide se colhe da rodada 31 o oráculo de 151 diretivas e a catraca por sha256 ou fica com a sonda manual do SAC-1076"
+    narrative: "Reescrita pelo juiz (EXAGERA, alcance declarado errado): a sonda precisa fixar o modo. Colher a catraca é PR de guarda: palavra do maestro. Card KG-109 (kg local, Linear sem cota), relacionado a SAC-963."
   - id: E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218
     node_type: evidence
     layer: audit
@@ -187,7 +187,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "data/2.1.349.txt l.58-59 e data/2.1.352.txt l.83-84; .claude/hooks/bash-empty-result-guard.sh l.37 lê tool_response.stdout, e a única leitura de vazio é o ramo (4), l.382-386, que só julga ls, find ou git ls-files no comando; 12 processos claude da conta sem DISABLE_TELEMETRY, DO_NOT_TRACK nem CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY"
     label: "desde a 2.1.349 um comando com sleep longo vai ao fundo e o PostToolUse recebe saída vazia; a guarda de resultado vazio só confunde isso no caso estreito de sleep longo e descoberta (ls, find, git ls-files) no mesmo comando. A variante da 2.1.352 não pega a casa"
-    narrative: "Reescrito pelo juiz (EXAGERA, CU3): a l.318 citada antes é o detector de laço sem teto, não a leitura de vazio. Caso estreito, impacto 1, sem ação (a pergunta que a rodada abria saiu do grafo)."
+    narrative: "Reescrito pelo juiz (EXAGERA, ligação sem a superfície certa): a l.318 citada antes é o detector de laço sem teto, não a leitura de vazio. Caso estreito, impacto 1, sem ação (a pergunta que a rodada abria saiu do grafo)."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/2.1.349.txt l.58-59; data/2.1.352.txt l.83-84; .claude/hooks/bash-empty-result-guard.sh"
@@ -230,7 +230,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "data/2.1.348.txt l.18 (Claude esperava para sempre quando mandado continuar só depois de um subagente de fundo terminar); data/2.1.352.txt l.41 (subagentes de fundo no claude -p e no SDK não retomavam depois do fim do comando ou Monitor até o primeiro turno principal acabar); tm.sh item.read SAC-810 → Backlog ([core] Retestar na 2.1.337 se o fim de Bash de fundo e de Monitor acorda subagente); .claude/hooks/pretooluse-subagent-background-wait.sh l.1-11 (veta run_in_background vindo de subagente)"
     label: "a 2.1.348 e a 2.1.352 curam duas formas de espera por subagente de fundo; a guarda que veta run_in_background em subagente segue, e o reteste SAC-810 passa a mirar a 2.1.352; as notas não descrevem a forma exata que a guarda cobre (subagente no terminal esperando Bash de fundo)"
-    narrative: "A nota da 2.1.352 fala de claude -p, SDK, desktop e VS Code, não do terminal; o reteste é o que decide. Superação do juiz: a 2.1.341 l.22 (subagente terminado não recebia mensagem depois de a sessão ir ao fundo) é a forma da memória teammate-in-native-bg-misses-mail e entra no mesmo reteste. A pergunta da r30 (Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205) segue aberta com alvo velho: comentário na SAC-810 com o alvo 2.1.352 (feito), sem card novo."
+    narrative: "A nota da 2.1.352 fala de claude -p, SDK, desktop e VS Code, não do terminal; o reteste é o que decide. Superação do juiz: a 2.1.341 l.22 (subagente terminado não recebia mensagem depois de a sessão ir ao fundo) é a forma da memória teammate-in-native-bg-misses-mail e entra no mesmo reteste. A pergunta da rodada 30 (Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205) segue aberta com alvo velho: comentário na SAC-810 com o alvo 2.1.352 (feito), sem card novo."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/2.1.348.txt l.18; data/2.1.352.txt l.41; .claude/hooks/pretooluse-subagent-background-wait.sh"
@@ -262,7 +262,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "data/2.1.339.txt l.56 (o Remote Control pergunta no terminal antes de ligar pelo padrão; admin liga por MDM ou managed-settings); data/2.1.340.txt l.13 e l.38 (mensagem digitada na partida virava resposta; mensagens perdidas no restart); data/2.1.347.txt l.69 (/remote-control <mensagem>); ⟨settings do usuário da conta do core⟩ → remoteControlAtStartup true; grep -rn '/remote-control' em .claude, ops e docs/knowledge-base → 0"
     label: "a VPS liga o Remote Control pelo settings do usuário (remoteControlAtStartup true), e a casa não usa o /remote-control que a 2.1.347 mudou; se a pergunta da 2.1.339 aparece mesmo assim não foi medido"
-    narrative: "A nota da 2.1.339 cita só MDM e managed-settings; a r31 leu na doc oficial que o settings do usuário também liga sem perguntar. Esta rodada não reabriu a doc."
+    narrative: "A nota da 2.1.339 cita só MDM e managed-settings; a rodada 31 leu na doc oficial que o settings do usuário também liga sem perguntar. Esta rodada não reabriu a doc."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/2.1.339.txt l.56; data/2.1.340.txt l.13, l.38; data/2.1.347.txt l.69; ⟨settings do usuário da conta do core⟩"
@@ -278,7 +278,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "frontmatter de 198 comandos, skills e agentes → maior 1844 bytes (teto novo 64 KB, data/2.1.340.txt l.51); grep de cifrão seguido de dois dígitos ou de dígito depois de maiúscula em .claude/commands e .claude/skills → 0 (data/2.1.347.txt l.30 e l.71); CLAUDE_ENV_FILE em .claude e ops → 0 (data/2.1.347.txt l.33); CLAUDE_CONFIG_DIR posto no baton-pulse.sh l.601 (claude agents --json), lido na pretooluse-memory-write-guard.sh e usado pelo hub com settingSources vazio, e não há CLAUDE.md nem rules no diretório de config do usuário a perder (data/2.1.347.txt l.64, data/2.1.352.txt l.11); texto de dica de teclado lido de painel → 0 (data/2.1.341.txt l.60); vm.overcommit_memory 0, ulimit -s 8192, ulimit -d unlimited (data/2.1.339.txt l.54); claude-haiku-4-5 no delta só em data/2.1.348.txt l.46 (Foundry) e na casa só como exemplo e fixture (lint-artifacts.sh l.2724, lint-selftest.sh l.10515 e l.44380); git status, diff e log na allow do .claude/settings.json e defaultMode bypassPermissions no settings do usuário (data/2.1.349.txt l.67); skills context: fork 0 (data/2.1.346.txt l.23)"
     label: "parte do delta não toca a casa por falta de uso ou de forma: frontmatter de 64 KB, $N de um dígito, CLAUDE_ENV_FILE, CLAUDE_CONFIG_DIR, dica de teclado, partida no Linux, claude-haiku-4-5 (Foundry), git status que pergunta e context: fork"
-    narrative: "O sinal do medidor (claude-haiku-4-5 fora da allowlist do E6) é fato de vocabulário: o id aparece numa correção do Foundry, e a casa não usa Foundry. Reescrito pelo juiz (EXAGERA, CU2): os dois «só» não reproduziam; a razão forte para a l.64 da 2.1.347 não tocar é não haver instrução do usuário a perder."
+    narrative: "O sinal do medidor (claude-haiku-4-5 fora da allowlist do E6) é fato de vocabulário: o id aparece numa correção do Foundry, e a casa não usa Foundry. Reescrito pelo juiz (EXAGERA, medição que não reproduz): os dois «só» não reproduziam; a razão forte para a l.64 da 2.1.347 não tocar é não haver instrução do usuário a perder."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/*.txt das linhas citadas; .claude/settings.json; ⟨settings do usuário da conta do core⟩"
@@ -293,8 +293,8 @@ nodes:
     confidence: 0.85
     verified_at: "2026-12-18"
     verified_against: "git ls-remote origin docs/radar-e3-r31-cc-2.1.339 → c95d0668e (2 commits); git rev-list --count origin/docs/radar-e3-r31-cc-2.1.339..docs/radar-e3-r31-cc-2.1.339 → 36 commits locais sem push; gh pr list --head docs/radar-e3-r31-cc-2.1.339 --state all → nenhum; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 → cited-directive-check.sh +10/−1, lint-selftest.sh +69/−3, grafo de 16 nós, SYNTHESIS e oráculo; grep -n 'SAC-1076' .claude/validation/cited-directive-check.sh na main → l.45"
-    label: "a r31 (2026-12-07, só a 2.1.339, SAC-963) ficou com 2 commits no origin e 36 locais sem push, sem PR; esta rodada a leu como insumo, re-mediu na main o que ela achou e cobre o delta inteiro de 2.1.339 a 2.1.352"
-    narrative: "Reescrito pelo juiz (EXAGERA, CU2): a rodada dizia sem upstream e contava +11/+72. O nome r32 evita dois r31 no repo. A cura de guarda da r31 não viaja neste PR (Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218). Os NÃO-VERIFICADOS da r31 seguem não verificados aqui."
+    label: "a rodada 31 (2026-12-07, só a 2.1.339, SAC-963) ficou com 2 commits no origin e 36 locais sem push, sem PR; esta rodada a leu como insumo, re-mediu na main o que ela achou e cobre o delta inteiro de 2.1.339 a 2.1.352"
+    narrative: "Reescrito pelo juiz (EXAGERA, medição que não reproduz): a rodada dizia sem upstream e contava +11/+72. O nome rodada 32 evita dois rodada 31 no repo. A cura de guarda da rodada 31 não viaja neste PR (Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218). Os NÃO-VERIFICADOS da rodada 31 seguem não verificados aqui."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "⟨worktree cc-r31 do core, só leitura⟩; .claude/validation/cited-directive-check.sh"
@@ -310,7 +310,7 @@ nodes:
     verified_at: "2026-12-18"
     verified_against: "data/2.1.348.txt l.61 (Linux: pkill -f não encerra mais o Bash que o rodou, pgrep -f não acha mais o shell do próprio comando) e data/2.1.349.txt l.50; na sessão 2.1.352: o shell de topo da ferramenta Bash tem a linha de comando bash -c eval do texto guardado em variável de ambiente (sem o texto do comando), pgrep -fc de um marcador escrito só no comando → 0; dentro de bash -c com o pgrep antes de outro comando → 1, e com o pgrep como último comando → 0 (o bash se troca pelo pgrep, medido pelo Elenxo do PR); .claude/hooks/bash-empty-result-guard.sh l.273 (aviso PGREP-QUE-SE-ENCONTRA) disparou nos dois casos"
     label: "desde a 2.1.348 o pgrep -f do comando de topo não acha mais o próprio shell no Linux, e o aviso PGREP-QUE-SE-ENCONTRA da guarda de vazio virou falso positivo nesse caso; ele segue certo num shell aninhado ou script em que o pgrep não é o último comando"
-    narrative: "Omissão de maior impacto achada pelo juiz (CU5) e re-medida pela rodada, que separou o topo do aninhado. A SAC-1437 (vetar pkill -f e killall com padrão largo, Backlog) parte em parte da premissa que a plataforma curou no topo."
+    narrative: "Omissão de maior impacto achada pelo juiz (omissão do delta) e re-medida pela rodada, que separou o topo do aninhado. A SAC-1437 (vetar pkill -f e killall com padrão largo, Backlog) parte em parte da premissa que a plataforma curou no topo."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
       locator: "data/2.1.348.txt l.61; data/2.1.349.txt l.50; .claude/hooks/bash-empty-result-guard.sh l.273"
@@ -366,7 +366,7 @@ nodes:
     confidence: 0.8
     verified_at: "2026-12-18"
     verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; re-medido pela rodada: git ls-remote → c95d0668e, rev-list → 36 locais, gh pr list → nenhum, numstat +10/−1 e +69/−3"
-    label: "superação do juiz: o estado da r31 é branch com 2 commits no origin, 36 locais sem push e sem PR, e a cura dela soma +10/−1 no cited-directive-check.sh e +69/−3 na bancada"
+    label: "superação do juiz: o estado da rodada 31 é branch com 2 commits no origin, 36 locais sem push e sem PR, e a cura dela soma +10/−1 no cited-directive-check.sh e +69/−3 na bancada"
     provenance:
       source: "docs/evolution/research/radar-E3-2026-12-18-r32/data/judge-verdicts.json"
       locator: "data/judge-verdicts.json (verdicts, alvo E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218)"
