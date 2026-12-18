@@ -592,6 +592,84 @@ def c_kg_killed(tm=None):
             need(("nota remota" in fh.read()) == after, "o arquivo do espelho não distingue os dois desfechos")
 
 
+# ── KG-62: a origem da máquina no id local ────────────────────────────────────
+def origin_file(w, text):
+    base = os.path.join(w.state, "onion", "tm-local")
+    os.makedirs(base, exist_ok=True)
+    with open(os.path.join(base, "origin"), "w", encoding="utf-8") as fh:
+        fh.write(text)
+
+
+def c_origin(tm=None):
+    w = World(tm)
+    origin_file(w, "nb\n")
+    rc, a, err = w.new("Card do notebook")
+    rc2, b, _ = w.new("Outro do notebook")
+    need(rc == 0 and rc2 == 0 and a.get("identifier") == "KG-nb-1" and b.get("identifier") == "KG-nb-2",
+         f"o id não leva a origem do arquivo: {a.get('identifier')} {b.get('identifier')} {err[:200]}")
+    w.extra = {"TM_LOCAL_ORIGIN": "vps"}
+    rc, c, err = w.new("Card com a origem do ambiente")
+    need(rc == 0 and c.get("identifier") == "KG-vps-3", f"TM_LOCAL_ORIGIN não vence o arquivo, ou a numeração não é do armazém: {c} {err[:200]}")
+    rc, r, err = w.run("item.read", "KG-nb-1")
+    need(rc == 0 and r.get("title") == "Card do notebook" and r.get("pending_sync"), f"o card com origem não se lê: rc {rc} {err[:200]}")
+
+
+def c_no_origin(tm=None):
+    w = World(tm)
+    rc, a, err = w.new("Sem rótulo")
+    need(rc == 0 and a.get("identifier") == "KG-1" and "grave o rótulo curto da máquina" in err,
+         f"sem rótulo o card não nasceu KG-1 com o aviso: rc {rc} {a} {err[:300]}")
+    origin_file(w, "srv.1812\n")
+    rc, b, err = w.new("Rótulo inválido")
+    need(rc == 0 and b.get("identifier") == "KG-2" and "rótulo de origem inválido" in err,
+         f"rótulo inválido perdeu o card ou não avisou: rc {rc} {b} {err[:300]}")
+
+
+def c_alias(tm=None):
+    w = World(tm)
+    _, old, _ = w.new("Card de antes do rótulo")
+    need(old.get("identifier") == "KG-1", f"o card antigo não nasceu KG-1: {old}")
+    origin_file(w, "nb\n")
+    rc, r, err = w.run("item.read", "KG-nb-1")
+    need(rc == 0 and r.get("title") == "Card de antes do rótulo", f"o alias KG-nb-1 não lê o KG-1 antigo: rc {rc} {err[:200]}")
+    rc, _, err = w.run("status.transition", "KG-nb-1", "Done")
+    need(rc == 0, f"o alias não transiciona: {err[:200]}")
+    rc, r, _ = w.run("item.read", "KG-1")
+    need(rc == 0 and r.get("state", {}).get("name") == "Done", f"a transição pelo alias não chegou ao KG-1: {r.get('state')}")
+    _, new, _ = w.new("Depois do rótulo", "--description", "ver KG-nb-1")
+    need(new.get("identifier") == "KG-nb-2", f"a numeração não seguiu depois do antigo: {new}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    need(rc == 0 and len(out.get("synced", [])) == 2, f"o sync não subiu os dois: rc {rc} {out} {err[:200]}")
+    by = {r["title"]: r for r in w.lin.issues}
+    desc = by["Depois do rótulo"]["description"]
+    need(by["Card de antes do rótulo"]["identifier"] in desc and "KG-nb-1" not in desc,
+         f"a referência pelo alias não virou o id remoto: {desc!r}")
+
+
+def c_cite_remote(tm=None):
+    w = World(tm)
+    origin_file(w, "nb\n")
+    _, a, _ = w.new("Vai subir")
+    w.lin.cap = 9
+    w.run("sync")
+    remote = w.lin.issues[-1]["identifier"]
+    rc, r, err = w.run("item.read", a["identifier"])
+    need(rc == 0 and r.get("identifier") == remote and f"cite {remote}" in err,
+         f"depois do sync o id local não manda citar o remoto: rc {rc} {r.get('identifier')} {err[:200]}")
+
+
+def c_kg_pure(tm=None):
+    tm = tm or TM_DIR
+    root = tempfile.mkdtemp(dir=SCRATCH)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("KG_", "TM_"))}
+    env.update({"KG_TASKS_ROOT": os.path.join(root, "store"), "LC_ALL": "C.UTF-8"})
+    p = subprocess.run(["python3", "-I", "-B", os.path.join(tm, "adapters", "kg.py"), "item.create", "--title", "Puro"],
+                       capture_output=True, text=True, env=env, timeout=60)
+    out = json.loads(p.stdout) if p.returncode == 0 else {}
+    need(out.get("identifier") == "KG-1", f"o provider kg puro mudou de forma: rc {p.returncode} {out} {p.stderr[:200]}")
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -614,6 +692,11 @@ CASES = [
     ("resume", "item.update passa e a troca de estado falha: o próximo sync não confunde o próprio envio", c_resume),
     ("kgkilled", "adapter kg morto no meio: onde a mensagem manda conferir distingue os dois desfechos", c_kg_killed),
     ("scope", "o sync de um repo não sobe o pendente de outro", c_repo_scope),
+    ("origin", "o card local nasce KG-<origem>-<n> pelo arquivo origin ou pelo TM_LOCAL_ORIGIN (KG-62)", c_origin),
+    ("noorigin", "sem rótulo ou com rótulo inválido o card nasce KG-<n> com aviso, nunca se perde (KG-62)", c_no_origin),
+    ("alias", "o KG-<n> antigo se lê e se move por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
+    ("cite", "depois do sync o id local manda citar o id remoto (KG-62)", c_cite_remote),
+    ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
@@ -661,6 +744,13 @@ MUTANTS = [
     ("rc 0 sem registro", QF, '    return max(getattr(exc, "rc", 1), 1) if refused is None else refused.returncode', "    return 0", "unrecorded"),
     ("armazém único da máquina", QF, 'f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}"', '"todos"', "scope"),
     ("mãe não mostra a filha local", QF, "    if not kids:", "    if True:", "subtask"),
+    ("origem não passada ao kg", QF, '"KG_KEY_ORIGIN": self.origin}', '"KG_KEY_ORIGIN": ""}', "origin"),
+    ("rótulo inválido derruba o card", QF, "    if not ORIGIN_RE.fullmatch(tag):", "    if False:", "noorigin"),
+    ("sem aviso sem rótulo", QF, "    if not local.origin:", "    if False:", "noorigin"),
+    ("alias desligado", QF, "        return legacy if os.path.isfile(", "        return key if os.path.isfile(", "alias"),
+    ("referência pelo alias não trocada", QF, "        e = local.entry(local.canon(m.group(0)))", "        e = local.entry(m.group(0))", "alias"),
+    ("sem aviso de citar o remoto", QF, '    say(f"{key} já subiu como', '    str(f"{key} já subiu como', "cite"),
+    ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]
 
 
