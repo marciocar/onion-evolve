@@ -3,9 +3,9 @@ title: Radar E3 r32 — o delta do Claude Code de 2.1.339 a 2.1.352 contra o Oni
 date: 2026-12-18
 kg: docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml
 run_id: "nenhum (sem Workflow: rodada conduzida por um agente de execução do core no KG-105, juiz subagente opus não-fork)"
-tokens: 283611   # só o juiz (contador do subagente); o contexto do agente que conduziu não tem contador
-agents: 1
-duration_min: 35   # do esqueleto (11:59Z) ao selo; o juiz levou 15
+tokens: 451137   # juiz 283611 + Elenxo do PR 167526 (contador dos subagentes); o contexto do agente que conduziu não tem contador
+agents: 2
+duration_min: 50   # do esqueleto (11:59Z) ao 3º commit, antes do push e do PR; o juiz levou 15 e o Elenxo do PR 8
 review_after: 2027-01-17
 type: research
 mode: cc-update
@@ -19,7 +19,7 @@ Esta é a rodada 32 do radar do Claude Code, o eixo E3 do radar de mundo. Ela me
 
 **Versões.** A baseline estava na 2.1.337, a da rodada 30 do radar do Claude Code (r30). O disco e o processo da sessão estão na 2.1.352. O delta tem 11 versões (2.1.339, .340, .341, .345 a .352) e 890 itens, copiados byte a byte em `data/`. O juiz conferiu as 11 cópias contra o CHANGELOG oficial, e o diff é vazio.
 
-**Quem serve.** O host está na 2.1.352. O bridge e o `onion-brain-hub-app` estão no Agent SDK 0.3.323 (CLI 2.1.323), 24 versões publicadas atrás. O revisor do CI usa a action v1.0.290 (CLI 2.1.332), e a atual é a v1.0.298 (CLI 2.1.345). Isso é **lacuna de produção**: nada deste delta chega a quem serve pelo SDK. A subida é de outro repo e ato à parte (KG-107). A SAC-432 (a tarefa da subida do SDK do bridge e do pin do revisor), que cuidava dela, foi cancelada em 16/12 sem card sucessor.
+**Quem serve.** O host está na 2.1.352. O bridge e o `onion-brain-hub-app` estão no Agent SDK 0.3.323 (CLI 2.1.323), 24 versões publicadas atrás. O revisor do CI usa a action v1.0.290 (CLI 2.1.332), e a atual é a v1.0.298 (CLI 2.1.345). Isso é **lacuna de produção**: nada deste delta chega a quem serve pelo SDK. A subida é de outro repo e ato à parte. A do bridge segue na SAC-628 (a tarefa da subida do SDK da ponte, aberta, alvo antigo 0.3.333); a do hub e o pin do revisor estão no KG-107. A SAC-432 (a subida antiga do SDK e do pin) foi cancelada em 16/12. O comentário com o alvo novo na SAC-628 falhou no tm.sh com «Entity not found: Issue», embora o item.read dela funcione: NÃO FEITO, erro de ferramenta declarado.
 
 **Nome da rodada.** O medidor propôs `r31`. Já existe uma r31 (`radar-E3-2026-12-07-r31`, só a 2.1.339, conduzida pela SAC-963, a tarefa da rodada 31), numa branch com 2 commits no origin e 36 locais sem push, sem PR. O medidor aceitou o `--write` em `r32`, e esta rodada usa esse nome para não haver dois r31. A r31 foi lida como insumo, e o que ela achou foi re-medido na main.
 
@@ -36,10 +36,10 @@ O grafo tem 24 nós (teto 25).
 - **Dois Stop hooks seguem julgando o turno anterior** quando o turno termina sem texto (a classe que a 2.1.339 l.36 curou no campo nativo). `rule-title-in-prose.sh` e `stop-superacao-guard.sh` não têm `is_turn_start`. A cura já existe: SAC-987, na branch `fix/stop-hooks-textless-turn`, sem PR. O PR é de guarda e espera a palavra do maestro. A SAC-987 foi comentada.
 - **O parser de diretivas não é medido por comportamento desde a 2.1.345.** A main curou o binário só-bytecode pelo SAC-1076: confere as regex como substring e faz uma sonda manual. A r31 trazia um oráculo de 151 diretivas e uma catraca por sha256 que reprova binário novo até o oráculo rodar. Isso não está na main e não viaja neste PR. A sonda deve rodar em sessão interativa, porque na 2.1.348 (l.77) o `claude -p` deixa as linhas `!` com argumento para o Claude. Ação: KG-109, relacionado a SAC-963.
 - **O MEMORY.md deixou de ser instrução** (2.1.348 l.73). A 2.1.345 (l.62), por outro lado, volta a deixar o Claude agir sobre uma autorização lembrada. O índice do core tem 222 linhas e o harness já corta as 22 últimas. Isso confirma a doutrina «a memória é ponte, não destino». Ação: KG-110, para subir as memórias de regra a mecanismo e o índice voltar ao teto.
-- **O `pgrep -f` do comando de topo não acha mais o próprio shell** (2.1.348 l.61; omissão do juiz, re-medida). Na 2.1.352, um marcador escrito só no comando dá 0 no topo e 1 dentro de `bash -c` com dois comandos. O aviso `PGREP-QUE-SE-ENCONTRA` da guarda de vazio virou falso positivo no topo: disparou duas vezes nesta rodada. No shell aninhado ele segue certo. Ação: KG-111, relacionado a SAC-1437 (a tarefa de vetar `pkill -f` e `killall` de padrão largo).
+- **O `pgrep -f` do comando de topo não acha mais o próprio shell** (2.1.348 l.61; omissão do juiz, re-medida). Na 2.1.352, um marcador escrito só no comando dá 0 no topo, 1 dentro de `bash -c` com o `pgrep` antes de outro comando e 0 com o `pgrep` como último comando (o bash se troca por ele). O aviso `PGREP-QUE-SE-ENCONTRA` da guarda de vazio virou falso positivo no topo: disparou duas vezes nesta rodada. No shell aninhado que segue vivo depois do `pgrep` ele segue certo. Ação: KG-111, relacionado a SAC-1437 (a tarefa de vetar `pkill -f` e `killall` de padrão largo).
 - **A 2.1.347 quebra o Bash somente leitura com `$` ou colchetes nos apps do Agent SDK** (l.67). No bridge, o convidado não tem Bash. O admin roda em `bypassPermissions`, lido pelo `/health` público. A conferência entra como condição da subida (KG-107).
 - **Subagente de fundo:** a 2.1.341 (l.22), a 2.1.348 (l.18) e a 2.1.352 (l.41) curam formas de espera e de mensagem perdida. O reteste SAC-810 (a tarefa de retestar se o fim de Bash de fundo e de Monitor acorda o subagente) passa a mirar a 2.1.352. A SAC-810 foi comentada.
-- **Worktree e commit lento:** as curas da 2.1.339 à 2.1.352 acertam o jeito da casa, que tem 57 worktrees e um pre-commit que roda o lint inteiro. Não há ação.
+- **Worktree e commit lento:** as curas da 2.1.339 à 2.1.352 acertam o jeito da casa, que tem dezenas de worktrees (57 na medição) e um pre-commit que roda o lint inteiro. Não há ação.
 - **Comando movido ao fundo** (2.1.349 l.58-59): o PostToolUse recebe saída vazia. A guarda de vazio só se confunde quando há `sleep` longo e descoberta (`ls`, `find`, `git ls-files`) no mesmo comando. Impacto 1, sem ação.
 - **Sem toque:** o frontmatter de 64 KB (o maior da casa tem 1844 bytes), o `$N` de um dígito, `CLAUDE_ENV_FILE`, `CLAUDE_CONFIG_DIR` (não há instrução do usuário a perder), a dica de teclado em minúscula, os requisitos de partida no Linux, o `git status` que pergunta (bypass e allow), `context: fork`, e o id `claude-haiku-4-5`. Esse id é o sinal do medidor e aparece só numa correção do Foundry; a casa só o usa como exemplo e fixture.
 
@@ -55,6 +55,8 @@ Juiz subagente opus, não-fork, effort high, com mandato de refutar. Os 7 crité
   - Itens sem toque: dois «só» não reproduziam.
   - r31: o nó dizia que a branch não tinha upstream e contava o diff errado.
 - **Transversal:** as perguntas diziam «Card criado» antes de o passo 8 acontecer. Agora citam os ids reais.
+
+**Elenxo do PR** (refutador isolado, opus, sobre o HEAD 6eaba0b84): 8 achados reais, 1 bloqueava. O KG-107 duplicava a SAC-628, a subida viva do SDK do bridge, que a busca por «SDK» não acha. Corrigido: o bridge fica na SAC-628 e o KG-107 com o pin e o hub. Os outros 7 foram corrigidos no grafo e aqui: posição do `pgrep`, contagem das omissões, citação de linha deslocada pelo próprio PR, número de worktrees, custo escrito antes do fim, duas ressalvas do juiz e o rebase.
 
 **Aufhebung:** três SUPERSEDES sobre a r30.
 

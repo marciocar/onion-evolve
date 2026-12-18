@@ -20,6 +20,8 @@ axes:
                             # na 2.1.352. Nome r32: a r31 (só a 2.1.339, SAC-963) ficou numa branch sem PR e foi lida como
                             # insumo. Bridge e hub no SDK 0.3.323 (24 atrás), revisor na v1.0.290 (CLI 2.1.332). As duas
                             # guardas de deriva de binário verdes (cited_directive 9/9, channel_session 89/89).
+                            # Ações: KG-107 a KG-111 (kg local, Linear sem cota); SAC-810 e SAC-987 comentadas; a subida
+                            # do SDK do bridge segue na SAC-628. Três SUPERSEDES sobre a r30.
     kg: docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml
   - id: E4-capital
     last_run: 2026-08-31

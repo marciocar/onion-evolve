@@ -50,7 +50,7 @@ nodes:
     impact: 3
     confidence: 0.5
     verified_at: "2026-12-18"
-    verified_against: "fechada em 2026-12-18 pela rodada 32 do radar do Claude Code: 11 versões, 890 itens; os candidatos foram medidos no vivo (versões, hooks, guardas, settings, bridge, worktrees, memória), o juiz refutou em data/judge-verdicts.json (14 SUSTENTA, 5 EXAGERA, 1 REPROVA, 3 superações em negativos), a omissão de maior impacto dele virou nó (pgrep -f), e as outras 11 estão em NÃO-VERIFICADOS na SYNTHESIS"
+    verified_against: "fechada em 2026-12-18 pela rodada 32 do radar do Claude Code: 11 versões, 890 itens; os candidatos foram medidos no vivo (versões, hooks, guardas, settings, bridge, worktrees, memória), o juiz refutou em data/judge-verdicts.json (14 SUSTENTA, 5 EXAGERA, 1 REPROVA, 3 superações em negativos), a omissão de maior impacto dele virou nó (pgrep -f), 2 foram absorvidas nas narrativas de E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218 e E_SUBAGENTE_DE_FUNDO_CURAS_NOVAS_E_O_RETESTE_SAC_810_1218, e as outras 9 estão em NÃO-VERIFICADOS na SYNTHESIS"
     trace: "docs/evolution/research/radar-E3-2026-12-18-r32/SYNTHESIS.md"
     label: "quais itens de 2.1.339 a 2.1.352 tocam o Onion de verdade, medidos no vivo e julgados pelo juiz"
   - id: E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218
@@ -93,9 +93,9 @@ nodes:
     impact: 3
     confidence: 0.75
     verified_at: "2026-12-18"
-    verified_against: "aberta em 2026-12-18 a partir de E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218 e E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218; tm.sh item.read SAC-432 → Canceled (a subida para 0.3.334 e v1.0.292, cancelada em 16/12 sem card sucessor); grep version no package.json do claude-agent-sdk do onion-brain-hub-app → 0.3.323"
+    verified_against: "aberta em 2026-12-18 a partir de E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218 e E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218; tm.sh item.read SAC-432 → Canceled (a subida para 0.3.334 e v1.0.292, cancelada em 16/12); tm.sh item.read SAC-628 → Backlog ([core] Subir o @anthropic-ai/claude-agent-sdk da ponte de 0.3.323 para 0.3.333), o card vivo da subida do bridge, que a search.query «SDK» não acha; grep version no package.json do claude-agent-sdk do onion-brain-hub-app → 0.3.323"
     label: "o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.352 e o pin do revisor do CI para a action v1.0.298, conferindo depois o Bash somente leitura com $ do admin do bridge (2.1.347)"
-    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, CU2): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. Card KG-107 (tm.sh item.create; o Linear recusou por cota e ele caiu no kg local)."
+    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, CU2): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. O Elenxo do PR achou a SAC-628 (subida do SDK do bridge, aberta): o bridge fica nela, com o alvo novo (o comentário pelo tm.sh falhou com «Entity not found: Issue», NÃO FEITO), e o KG-107 (kg local, Linear sem cota) ficou só com o pin do revisor e o hub."
   - id: E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218
     node_type: evidence
     layer: audit
@@ -104,7 +104,7 @@ nodes:
     impact: 3
     confidence: 0.7
     verified_at: "2026-12-18"
-    verified_against: "data/2.1.345.txt l.6 (troca automática por salvaguarda de criptoanálise: Fable 5.2 para Fable 5.1, Opus 5.5 para Opus 5); .claude/hooks/premodelswitch-guard.sh l.68-91: só o piso olha o source, e to_model fora de session_models sai exit 2 em qualquer source; docs/onion/radar-baselines.yaml l.50-59: session_models fable-5-2, opus-5-5, opus-5 e session_floor sonnet-5-5 (sem fable-5-1); .claude/sessions/model-switch.jsonl do core: sources picker 6, resume 37, sdk 4, auto 1, nenhum de salvaguarda"
+    verified_against: "data/2.1.345.txt l.6 (troca automática por salvaguarda de criptoanálise: Fable 5.2 para Fable 5.1, Opus 5.5 para Opus 5); .claude/hooks/premodelswitch-guard.sh l.68-91: só o piso olha o source, e to_model fora de session_models sai exit 2 em qualquer source; docs/onion/radar-baselines.yaml, eixo E6: session_models fable-5-2, opus-5-5, opus-5 e session_floor sonnet-5-5 (sem fable-5-1); .claude/sessions/model-switch.jsonl do core: sources picker 6, resume 37, sdk 4, auto 1, nenhum de salvaguarda"
     label: "a troca automática da 2.1.345 por salvaguarda de criptoanálise leva Fable 5.2 a Fable 5.1, que não está na escada do E6: se ela passar pelo PreModelSwitch, a guarda de modelo a veta; a de Opus 5.5 para Opus 5 passa"
     narrative: "O juiz exerceu o hook real com payload PreModelSwitch: fable-5-2 para fable-5-1 sai 2 com source auto e com source safeguard; opus-5-5 para opus-5 sai 0. O log do core está mudo desde 17/11, antes da 2.1.345: a ausência de troca de salvaguarda nele não é evidência. Não medido: se a troca da salvaguarda emite PreModelSwitch; a 2.1.345 l.10 (model na entrada dos hooks) dá outro caminho de medir."
     provenance:
@@ -202,7 +202,7 @@ nodes:
     confidence: 0.75
     verified_at: "2026-12-18"
     verified_against: "data/2.1.348.txt l.73 (MEMORY.md deixa de ser apresentado como instrução a seguir à risca; regra estrita vai ao CLAUDE.md); data/2.1.347.txt l.25 (Claude sobrescrevia memória não lida ou linhas que outra sessão pôs no MEMORY.md); wc no MEMORY.md da conta para este projeto → 222 linhas, 29527 bytes, 297 arquivos na pasta; .claude/rules/ → 8 arquivos, core-principles.md entre eles; .claude/hooks/pretooluse-memory-write-guard.sh existe"
-    label: "a 2.1.348 tira do MEMORY.md o peso de instrução: o que a casa guarda como regra só na memória (222 linhas de índice) deixa de valer à risca, e só o que subiu a CLAUDE.md ou .claude/rules segue como instrução"
+    label: "a 2.1.348 tira do MEMORY.md o peso de instrução: o que a casa guarda como regra só na memória (222 linhas de índice) deixa de valer à risca, e só o que subiu ao CLAUDE.md ou ao core-principles.md (a única regra sem paths:, que carrega sempre) segue como instrução sempre"
     narrative: "Confirma a doutrina «a memória é ponte, não destino» (core-principles.md item 3). Superação do juiz: o índice já passa do teto de carga (o harness avisa que 22 das 222 linhas ficam fora, da l.201 em diante), e a 2.1.345 l.62 faz o Claude agir de novo sobre autorização lembrada, o que pega as memórias de batuta e de merge autorizado. Não medido: quantas memórias de feedback ainda não têm mecanismo nem linha nas regras."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
@@ -229,7 +229,7 @@ nodes:
     confidence: 0.65
     verified_at: "2026-12-18"
     verified_against: "data/2.1.348.txt l.18 (Claude esperava para sempre quando mandado continuar só depois de um subagente de fundo terminar); data/2.1.352.txt l.41 (subagentes de fundo no claude -p e no SDK não retomavam depois do fim do comando ou Monitor até o primeiro turno principal acabar); tm.sh item.read SAC-810 → Backlog ([core] Retestar na 2.1.337 se o fim de Bash de fundo e de Monitor acorda subagente); .claude/hooks/pretooluse-subagent-background-wait.sh l.1-11 (veta run_in_background vindo de subagente)"
-    label: "a 2.1.348 e a 2.1.352 curam duas formas de espera por subagente de fundo; a guarda que veta run_in_background em subagente segue, e o reteste SAC-810 passa a valer na 2.1.352"
+    label: "a 2.1.348 e a 2.1.352 curam duas formas de espera por subagente de fundo; a guarda que veta run_in_background em subagente segue, e o reteste SAC-810 passa a mirar a 2.1.352; as notas não descrevem a forma exata que a guarda cobre (subagente no terminal esperando Bash de fundo)"
     narrative: "A nota da 2.1.352 fala de claude -p, SDK, desktop e VS Code, não do terminal; o reteste é o que decide. Superação do juiz: a 2.1.341 l.22 (subagente terminado não recebia mensagem depois de a sessão ir ao fundo) é a forma da memória teammate-in-native-bg-misses-mail e entra no mesmo reteste. A pergunta da r30 (Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205) segue aberta com alvo velho: comentário na SAC-810 com o alvo 2.1.352 (feito), sem card novo."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
@@ -244,8 +244,8 @@ nodes:
     impact: 2
     confidence: 0.7
     verified_at: "2026-12-18"
-    verified_against: "data/2.1.339.txt l.12, data/2.1.345.txt l.31, data/2.1.346.txt l.11 e data/2.1.352.txt l.23 (worktree removida com trabalho, travada depois do fundo, apagada por outra sessão, montagem apagada); data/2.1.348.txt l.20 (commit lento movido ao fundo quando um subagente reportava, e o hook de commit que falhava podia apagar as edições seguintes); git worktree list na kg105 → 57 entradas; git config core.hooksPath → .githooks, com pre-commit que roda o lint-artifacts.sh (l.93)"
-    label: "as curas de worktree da 2.1.339 a 2.1.352 e a do commit lento movido ao fundo (2.1.348) acertam o jeito da casa: 57 worktrees no core e um pre-commit que roda o lint inteiro"
+    verified_against: "data/2.1.339.txt l.12, data/2.1.345.txt l.31, data/2.1.346.txt l.11 e data/2.1.352.txt l.23 (worktree removida com trabalho, travada depois do fundo, apagada por outra sessão, montagem apagada); data/2.1.348.txt l.20 (commit lento movido ao fundo quando um subagente reportava, e o hook de commit que falhava podia apagar as edições seguintes); git worktree list na kg105 → 57 entradas na hora da medição (55 a 56 depois); git config core.hooksPath → .githooks, com pre-commit que roda o lint-artifacts.sh (l.93)"
+    label: "as curas de worktree da 2.1.339 a 2.1.352 e a do commit lento movido ao fundo (2.1.348) acertam o jeito da casa: dezenas de worktrees no core (57 na medição) e um pre-commit que roda o lint inteiro"
     narrative: "Sem ação: são curas do Claude Code, e a casa não precisa mudar. Não medido: incidente da casa com essas formas depois da 2.1.348."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
@@ -308,8 +308,8 @@ nodes:
     impact: 3
     confidence: 0.8
     verified_at: "2026-12-18"
-    verified_against: "data/2.1.348.txt l.61 (Linux: pkill -f não encerra mais o Bash que o rodou, pgrep -f não acha mais o shell do próprio comando) e data/2.1.349.txt l.50; na sessão 2.1.352: o shell de topo da ferramenta Bash tem a linha de comando bash -c eval do texto guardado em variável de ambiente (sem o texto do comando), pgrep -fc de um marcador escrito só no comando → 0, e dentro de bash -c com dois comandos → 1; .claude/hooks/bash-empty-result-guard.sh l.273 (aviso PGREP-QUE-SE-ENCONTRA) disparou nos dois casos"
-    label: "desde a 2.1.348 o pgrep -f do comando de topo não acha mais o próprio shell no Linux, e o aviso PGREP-QUE-SE-ENCONTRA da guarda de vazio virou falso positivo nesse caso; ele segue certo quando o padrão está num shell aninhado ou num script"
+    verified_against: "data/2.1.348.txt l.61 (Linux: pkill -f não encerra mais o Bash que o rodou, pgrep -f não acha mais o shell do próprio comando) e data/2.1.349.txt l.50; na sessão 2.1.352: o shell de topo da ferramenta Bash tem a linha de comando bash -c eval do texto guardado em variável de ambiente (sem o texto do comando), pgrep -fc de um marcador escrito só no comando → 0; dentro de bash -c com o pgrep antes de outro comando → 1, e com o pgrep como último comando → 0 (o bash se troca pelo pgrep, medido pelo Elenxo do PR); .claude/hooks/bash-empty-result-guard.sh l.273 (aviso PGREP-QUE-SE-ENCONTRA) disparou nos dois casos"
+    label: "desde a 2.1.348 o pgrep -f do comando de topo não acha mais o próprio shell no Linux, e o aviso PGREP-QUE-SE-ENCONTRA da guarda de vazio virou falso positivo nesse caso; ele segue certo num shell aninhado ou script em que o pgrep não é o último comando"
     narrative: "Omissão de maior impacto achada pelo juiz (CU5) e re-medida pela rodada, que separou o topo do aninhado. A SAC-1437 (vetar pkill -f e killall com padrão largo, Backlog) parte em parte da premissa que a plataforma curou no topo."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
@@ -325,7 +325,7 @@ nodes:
     confidence: 0.65
     verified_at: "2026-12-18"
     verified_against: "aberta em 2026-12-18 a partir de E_PGREP_F_NAO_SE_ACHA_MAIS_NO_BASH_DE_TOPO_1218"
-    label: "o aviso PGREP-QUE-SE-ENCONTRA da bash-empty-result-guard.sh passa a disparar só quando o padrão está num shell aninhado (bash -c, script, ssh) e não no comando de topo, com mutante na bancada; e a SAC-1437 revisa a premissa"
+    label: "o aviso PGREP-QUE-SE-ENCONTRA da bash-empty-result-guard.sh passa a disparar só quando o padrão está num shell aninhado que segue vivo depois do pgrep, nunca no topo, com mutantes para topo, aninhado e pgrep como último comando; e a SAC-1437 revisa a premissa"
     narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card KG-111 (kg local, Linear sem cota), relacionado a SAC-1437."
   - id: C_SUPERACAO_20261218_GUARDA_DE_VAZIO_SO_NO_RAMO_DE_DESCOBERTA
     node_type: claim
