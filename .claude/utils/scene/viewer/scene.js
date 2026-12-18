@@ -127,16 +127,8 @@
       }
       prevState.set(a.id, a.state);
     }
-    // «Sua vez»: a contagem e a lista dos atores cujo estado pede atenção
-    const mine = (state.actors || []).filter(a => a.attention);
-    $('yourmove').classList.toggle('has', mine.length > 0);
-    $('yourmove-n').textContent = String(mine.length);
-    const ul = $('movelist'); ul.replaceChildren();
-    for (const a of mine) {
-      const li = document.createElement('li'), b = document.createElement('button');
-      b.type = 'button'; b.textContent = `${a.title}: ${a.sentence}`; b.addEventListener('click', () => openPanel(a.id));
-      li.appendChild(b); ul.appendChild(li);
-    }
+    // «Sua vez»: a mesma função do 3D (scene-core.js) conta o que espera o dono e leva ao primeiro item
+    window.SceneCore.renderYourMove(state.actors || [], openPanel);
     renderLive();
     if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor);
   }
@@ -158,20 +150,16 @@
     $('floor').classList.toggle('old', cls !== 'measured');
     // a contagem da «Sua vez» também está velha: segue legível, mas deixa de parecer um chamado verde e fresco (visto no navegador, SAC-1211)
     $('yourmove').classList.toggle('old', cls !== 'measured');
+    $('nextstep').classList.toggle('old', cls !== 'measured');
     t.textContent = text;
   }
 
-  function factsOf(a) {
-    const f = [['Estado', a.sentence], ['Classe medida', a.class || '—'], ['Linhas casadas', String(a.matches ?? 0)]];
-    if (a.row) for (const [k, v] of Object.entries(a.row)) if (v) f.push([k, v]);
-    return f;
-  }
   function openPanel(id) {
     const a = ((state && state.actors) || []).find(x => x.id === id); if (!a) return;
     const p = $('panel'); p.hidden = false; p.dataset.actor = id;
-    $('panel-title').textContent = a.title; $('panel-sentence').textContent = a.sentence;
+    $('panel-title').textContent = a.title; $('panel-sentence').textContent = window.SceneCore.describe(a).t;
     const dl = $('panel-facts'); dl.replaceChildren();
-    for (const [k, v] of factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of window.SceneCore.factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
   }
   function closePanel() { const p = $('panel'); p.hidden = true; delete p.dataset.actor; }
 

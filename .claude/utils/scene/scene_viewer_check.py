@@ -35,6 +35,10 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    scene.states, binding, stale_after ou nomes de classe medida, e a pose vem do visual do ator.
                    LIMITE: a guarda não vê pose derivada de a.class; ela confere que o trecho da pose lida do visual
                    aparece uma vez.
+  shared-describe  o 2D e o 3D descrevem o que espera o dono pela MESMA função (KG-114, I_V_ONE_STATUS_TWO_RENDERS): o
+                   scene-core.js existe, os dois HTML o carregam, scene.js e scene3d.js chamam window.SceneCore.renderYourMove
+                   uma vez cada e nenhum dos dois lê `needs_you` nem filtra `attention` por conta (a cápsula divergiria).
+                   LIMITE: a guarda lê texto (comentários saem); um filtro escrito por outro caminho não é visto.
   3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL e para /?3d=shader quando
                    o shader não compila ou não liga, e o 2D (scene.js) lê esses mesmos parâmetros para avisar, cada um com
                    o seu texto (falha de shader não é «sem WebGL»); o mesmo para o contexto perdido (/?3d=context-lost).
@@ -82,6 +86,9 @@ FALLBACK_CONTEXT = "fallback2D('context-lost')"   # contexto perdido sem restaur
 CONTEXT_ANNOUNCE = "fell === 'context-lost'"
 FELL_GATE = "if (fell === 'no-webgl' || fell === 'shader' || fell === 'context-lost') {"   # o aviso abre para os três motivos
 FELL_TEXT_USE = "note.textContent = FELL_TEXT[fell];"   # cada motivo tem o seu texto, e o aviso usa o do motivo
+SHARED_CALL = "window.SceneCore.renderYourMove("   # a cápsula, a lista e o botão saem do scene-core.js nos dois visores
+SHARED_OWN = re.compile(r"\bneeds_you\b|\.filter\(\s*\w+\s*=>\s*\w+\.attention\b")   # derivar a fila do dono por conta própria
+SHARED_SCRIPT = '<script defer src="/scene-core.js"></script>'
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 
 
@@ -247,6 +254,20 @@ def check(viewer):
     missing = [k for k in FELL_TEXT_KEYS if k not in js2d]
     if FELL_TEXT_USE not in js2d or missing:
         defects.append(("3d-no-fallback", "scene.js", f"each fallback reason needs its own text ({FELL_TEXT_USE!r}; missing keys: {missing})"))
+    core = os.path.join(viewer, "scene-core.js")
+    if not os.path.isfile(core):
+        defects.append(("shared-describe", "scene-core.js", "missing: the 2D and the 3D need one shared describe function"))
+    for html_name in ("index.html", "index3d.html"):
+        hp = os.path.join(viewer, html_name)
+        if os.path.isfile(hp):
+            with open(hp, encoding="utf-8") as fh:
+                if SHARED_SCRIPT not in fh.read():
+                    defects.append(("shared-describe", html_name, f"does not load {SHARED_SCRIPT!r}"))
+    for js_name, code in (("scene.js", js2d), ("scene3d.js", code3d)):
+        if code.count(SHARED_CALL) != 1:
+            defects.append(("shared-describe", js_name, f"does not call {SHARED_CALL!r} exactly once"))
+        for m in SHARED_OWN.finditer(code):
+            defects.append(("shared-describe", js_name, f"{m.group(0)!r}: derives the owner's queue itself instead of reading scene-core.js"))
     return defects
 
 

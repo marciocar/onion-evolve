@@ -11,8 +11,8 @@ O `.meta` ao lado (pulse-latest.meta) é lido quando existe.
 Saída: um objeto JSON no stdout:
   {"scene": id, "source": "baton-pulse", "status": "measured" | "degraded" | "unmeasured" | "stale",
    "rev": sha256 do TSV ou null, "at": hora ISO do retrato ou null, "age_s": int ou null,
-   "reason": texto quando não está medido, "attention": n,
-   "actors": [{"id", "title", "station", "state", "class", "sentence", "attention", "visual", "matches", "row"}]}
+   "reason": texto quando não está medido, "attention": n, "needs_you": n (KG-114),
+   "actors": [{"id", "title", "station", "state", "class", "sentence", "attention", "next", "needs_you", "visual", "matches", "row"}]}
 
 Quando sai «degraded» (KG-76 e achados 2 e 5 do SAC-1154):
   - o retrato está truncado: a última linha não é a `sha` com que o baton-pulse.sh fecha todo retrato;
@@ -117,7 +117,7 @@ def resolve(scene, tsv_path, now=None):
     pool = [x for x in pool if isinstance(x, (int, float)) and not isinstance(x, bool)]
     stale_after = min(pool) if pool else None
     result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "measured", "rev": None, "at": None,
-              "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "actors": []}
+              "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "needs_you": 0, "actors": []}
 
     rows, raw = None, None
     try:
@@ -202,9 +202,12 @@ def resolve(scene, tsv_path, now=None):
                 st_id = "absent"
             st = states.get(st_id) or {"sentence": "Sem linha no retrato para este ator",
                                        "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}}
+        nxt = st.get("next") if isinstance(st.get("next"), dict) else None
+        # needsYou nasce do dado (next.who == you), nunca do visor: 2D e 3D só leem este campo (KG-114)
         entry.update({"state": st_id, "sentence": st.get("sentence", ""), "attention": bool(st.get("attention")),
-                      "visual": st.get("visual") or {}})
+                      "next": nxt, "needs_you": bool(nxt and nxt.get("who") == "you"), "visual": st.get("visual") or {}})
         result["attention"] += 1 if entry["attention"] else 0
+        result["needs_you"] += 1 if entry["needs_you"] else 0
         result["actors"].append(entry)
     return result, None
 

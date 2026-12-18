@@ -79953,8 +79953,8 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76)"
-  # selftest-covers: .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114)"
+  # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
@@ -80734,6 +80734,125 @@ PY
         record_pass "scene: (r2) sem WebGL o /3d cai no 2D com o aviso (navegador ${br##*/}); o mutante sem a queda não chega lá"
       else record_fail "scene: (r2)" "real com aviso=$(grep -c 'id="mode-note"' <<< "${dom_real}") mutante com aviso=$(grep -c 'id="mode-note"' <<< "${dom_mut}")"; fi
     else record_fail "scene: (r2)" "mutação não aplicada: a âncora do fallback não casou 1 vez no scene3d.js"; fi
+  fi
+  # ── KG-114: o que espera você (states[].next, needs_you derivado, a cápsula e o botão pela MESMA função) ──
+  # (k1) lint: attention e next.who=you andam juntos; next malformado sai pela forma. Cada fixture é a demo com UM defeito.
+  python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY'
+import sys, copy, yaml
+base = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); out = sys.argv[2]
+def w(name, s): yaml.safe_dump(s, open(f"{out}/{name}.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+s = copy.deepcopy(base); del s["states"]["waiting"]["next"]; w("attention-without-next", s)
+s = copy.deepcopy(base); del s["states"]["waiting"]["attention"]; w("needs-you-without-attention", s)
+s = copy.deepcopy(base); s["states"]["waiting"]["next"]["who"] = "maestro"; w("next-bad-who", s)
+s = copy.deepcopy(base); s["states"]["waiting"]["next"]["label"] = "  "; w("next-empty-label", s)
+# o 1º estado que pede o dono passa a ser trabalho do agente: sem attention, sem needs_you (hub deixa de contar)
+s = copy.deepcopy(base); del s["states"]["waiting"]["attention"]; s["states"]["waiting"]["next"]["who"] = "agent"; w("waiting-agent", s)
+PY
+  for code in attention-without-next needs-you-without-attention; do
+    _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
+    if [ "${rc}" = "1" ] && grep -q "scene-lint: ${code} " <<< "${out}"; then record_pass "scene: (k1) ${code} reprova com o próprio código (rc 1)"
+    else record_fail "scene: (k1) ${code}" "esperado rc 1 com o código, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  done
+  for code in next-bad-who next-empty-label; do
+    _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
+    if [ "${rc}" = "1" ] && grep -q 'scene-lint: shape ' <<< "${out}"; then record_pass "scene: (k1) ${code} reprova pela forma (rc 1)"
+    else record_fail "scene: (k1) ${code}" "esperado rc 1 shape, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  done
+  _sc_lint "${sc}/scene_lint.py" "${sb}/waiting-agent.yaml"
+  if [ "${rc}" = "0" ]; then record_pass "scene: (k1) a cena em que o estado pertence ao agente (sem attention) é válida (a fixture do caso k2)"
+  else record_fail "scene: (k1) waiting-agent" "fixture válida reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
+  # (k2) o adaptador deriva needs_you do dado (next.who == you): a demo conta 2 (hub, ops), o agente e o ocioso não contam
+  _sc_ad "${ad}" "${demo_tsv}"
+  j="$(_sc_j 'str(d["needs_you"])+"|"+",".join(a["id"]+"="+str(a["needs_you"])+":"+(a["next"]["who"] if a["next"] else "-") for a in d["actors"])')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "2|core=False:agent,hub=True:you,curation=False:-,ops=True:you" ]; then record_pass "scene: (k2) o adaptador deriva needs_you de next.who=you: conta 2 (hub e ops), o agente e o ocioso não contam"
+  else record_fail "scene: (k2)" "rc=${rc} lido=${j}"; fi
+  if out="$(python3 -I "${ad}" "${sb}/waiting-agent.yaml" --tsv "${demo_tsv}" 2>&1)"; then rc=0; else rc=$?; fi
+  j="$(_sc_j 'str(d["needs_you"])+"|"+str(d["attention"])')"
+  if [ "${rc}" = "0" ] && [ "${j}" = "1|1" ]; then record_pass "scene: (k2) com o estado do hub passado ao agente a contagem cai de 2 para 1 (needs_you vem do dado)"
+  else record_fail "scene: (k2) agente" "rc=${rc} lido=${j} (esperado 1|1: o ops segue pedindo o dono)"; fi
+  # (k3) needs_you vem de next.who, não de attention: o resolve() direto (sem o lint, que barra a divergência) numa cena
+  #      com attention num estado do agente dá needs_you 0; o MUTANTE (needs_you tirado de attention) dá 1.
+  _sc_res() {  # $1 = adaptador · imprime o needs_you do ator hub numa cena com attention + next.who=agent
+    python3 -I - "$1" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" <<'PY' 2>&1
+import sys, yaml, os
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(sys.argv[1]))
+import adapter_baton_pulse as a
+scene = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
+scene["states"]["waiting"]["next"]["who"] = "agent"   # attention segue true: o lint recusaria, o resolve() não
+res, _ = a.resolve(scene, sys.argv[3])
+print([x["needs_you"] for x in res["actors"] if x["id"] == "hub"][0], res["needs_you"])
+PY
+  }
+  j="$(_sc_res "${ad}")"
+  if [ "${j}" = "False 1" ]; then record_pass "scene: (k3) com attention num estado do agente o hub NÃO precisa do dono (needs_you vem de next.who, não de attention)"
+  else record_fail "scene: (k3)" "lido=«${j}» (esperado «False 1»: só o ops pede o dono)"; fi
+  if _scene3d_mutate "${ad}" "${sb}/mut/adapter_baton_pulse.py" 'bool(nxt and nxt.get("who") == "you")' 'bool(st.get("attention"))'; then
+    cp "${sc}/scene_lint.py" "${sb}/mut/scene_lint.py"
+    j="$(_sc_res "${sb}/mut/adapter_baton_pulse.py")"
+    if [ "${j}" = "True 2" ]; then record_pass "scene: (k3) mutante com needs_you tirado de attention dá «True 2» onde o dado diz «False 1»: o caso o pega"
+    else record_fail "scene: (k3) mutante" "sobreviveu: «${j}»"; fi
+  else record_fail "scene: (k3)" "âncora do needs_you não casou 1 vez no adaptador"; fi
+  # (k4) a função única, testada no node (sem DOM): classe, contagem, lista na ordem da cena e o primeiro item
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene: (k4) sem node nesta máquina: a função SceneCore não foi testada fora do navegador"
+  else
+    _sc_core_test() {  # $1 = scene-core.js · imprime count|first|classes
+      node -e 'global.window = {}; require(process.argv[1]); const C = window.SceneCore;
+        const A = [{id:"a",title:"A",sentence:"s1",needs_you:false,next:{who:"agent",kind:"work",label:"esperar"}},
+                   {id:"b",title:"B",sentence:"s2",needs_you:true,next:{who:"you",kind:"review",label:"revisar"}},
+                   {id:"c",title:"C",sentence:"s3",needs_you:false,next:null},
+                   {id:"d",title:"D",sentence:"s4",needs_you:true,next:{who:"you",kind:"record",label:"gravar"}}];
+        const m = C.yourMove(A), e = C.yourMove([]);
+        console.log([m.count, m.first.id, m.items.map(i => i.id + ":" + i.n).join(","), A.map(a => C.describe(a).c).join(","), e.count, e.first].join("|"));' "$1" 2>&1
+    }
+    j="$(_sc_core_test "${sc}/viewer/scene-core.js")"
+    if [ "${j}" = "2|b|b:revisar,d:gravar|live,you,idle,you|0|" ]; then record_pass "scene: (k4) SceneCore: conta 2, o primeiro é o b, a lista segue a ordem da cena e a classe é you/live/idle"
+    else record_fail "scene: (k4)" "lido=«${j}»"; fi
+    _scene3d_viewer_copy mutc1
+    if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutc1/scene-core.js" 'filter(a => a.needs_you)' 'filter(a => a.sentence)'; then
+      j="$(_sc_core_test "${sb}/mutc1/scene-core.js")"
+      if [ "${j}" != "2|b|b:revisar,d:gravar|live,you,idle,you|0|" ]; then record_pass "scene: (k4) mutante que conta todo ator com frase (não só needs_you) muda o resultado: o caso o pega"
+      else record_fail "scene: (k4) mutante" "sobreviveu: «${j}»"; fi
+    else record_fail "scene: (k4) mutante" "âncora do filtro não casou 1 vez no scene-core.js"; fi
+  fi
+  # (k5) guarda shared-describe: o viewer real passa (caso p); o 3D com filtro próprio e o HTML sem o scene-core.js reprovam
+  _scene3d_viewer_copy mutc2
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mutc2/scene3d.js" 'window.SceneCore.renderYourMove((state && state.actors) || []' '((state && state.actors) || []).filter(a => a.attention); window.SceneCore.renderYourMove((state && state.actors) || []'; then
+    _scene3d_vc "${sb}/mutc2"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: shared-describe scene3d.js' <<< "${out}"; then record_pass "scene: (k5) mutante com filtro próprio de attention no 3D reprova com shared-describe"
+    else record_fail "scene: (k5) mutante" "esperado rc 1 shared-describe, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (k5)" "âncora da chamada não casou 1 vez no scene3d.js"; fi
+  _scene3d_viewer_copy mutc3
+  if _scene3d_mutate "${sc}/viewer/index.html" "${sb}/mutc3/index.html" '  <script defer src="/scene-core.js"></script>
+' ''; then
+    _scene3d_vc "${sb}/mutc3"
+    if [ "${rc}" = "1" ] && grep -q 'viewer-check: shared-describe index.html' <<< "${out}"; then record_pass "scene: (k5) mutante com o 2D sem carregar o scene-core.js reprova com shared-describe"
+    else record_fail "scene: (k5) html" "esperado rc 1 shared-describe, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+  else record_fail "scene: (k5) html" "âncora do script não casou 1 vez no index.html"; fi
+  # (k6) o servidor entrega o scene-core.js e o /api/scene leva o next dos estados
+  if command -v curl >/dev/null 2>&1; then
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    j="$({ curl -s -o /dev/null -w '%{http_code}:%{content_type}' "${u}/scene-core.js"; printf '|'; curl -s "${u}/api/scene" | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(d["states"]["waiting"]["next"]["who"])'; } 2>/dev/null)"; _sc_srv_down
+    if [ "${j}" = "200:text/javascript; charset=utf-8|you" ]; then record_pass "scene: (k6) o servidor entrega o /scene-core.js (200, text/javascript) e o /api/scene leva next.who dos estados"
+    else record_fail "scene: (k6)" "lido=«${j}»"; fi
+  else record_skip "scene: (k6) sem curl: a rota /scene-core.js não foi medida"; fi
+  # (k7) NO NAVEGADOR: a cápsula mostra 2 e o botão leva ao 1º item, no 2D e no /3d (sem WebGL aqui o /3d cai no 2D, e a
+  #      cápsula é a mesma função). O MUTANTE (contagem fixa em 0 no scene-core.js servido) não chega a 2.
+  if [ -z "${br}" ] || ! command -v curl >/dev/null 2>&1; then record_skip "scene: (k7) sem navegador headless (ou curl): a cápsula não foi medida no navegador, só pelos casos k4 e k5"
+  else
+    local dom2 dom3 domm
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    dom2="$(_scene3d_dom "${u}/")"; dom3="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
+    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
+    if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutk7/viewer/scene-core.js" "String(m.count)" "'0'"; then
+      _sc_srv_up "${sb}/mutk7/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_scene3d_dom "${u}/")"; _sc_srv_down
+      if [ -z "${dom2}" ]; then record_skip "scene: (k7) o navegador (${br##*/}) não devolveu DOM: a cápsula não foi medida"
+      elif grep -q 'id="yourmove-n" class="count">2<' <<< "${dom2}" && grep -q 'Seu próximo passo: Despachar o card da fila' <<< "${dom2}" \
+        && grep -q 'id="yourmove-n" class="count">2<' <<< "${dom3}" && grep -q 'Seu próximo passo: Despachar o card da fila' <<< "${dom3}" \
+        && ! grep -q 'id="yourmove-n" class="count">2<' <<< "${domm}"; then
+        record_pass "scene: (k7) no navegador (${br##*/}) a cápsula conta 2 e o botão diz o 1º item, no 2D e no /3d; o mutante com a contagem em 0 não chega a 2"
+      else record_fail "scene: (k7)" "2D=$(grep -c 'class="count">2<' <<< "${dom2}") 3D=$(grep -c 'class="count">2<' <<< "${dom3}") mutante=$(grep -c 'class="count">2<' <<< "${domm}")"; fi
+    else record_fail "scene: (k7)" "âncora da contagem não casou 1 vez no scene-core.js"; fi
   fi
   # (s) o servidor escuta SÓ em 127.0.0.1, medido no socket (/proc/net/tcp: 0100007F); o MUTANTE escuta em 127.0.0.2
   #     (0200007F) e o caso o vê. O mutante fica no loopback de propósito: um mutante em 0.0.0.0 que sobrevive a uma

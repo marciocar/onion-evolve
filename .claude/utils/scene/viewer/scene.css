@@ -75,3 +75,7 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .actor3d:focus-visible, .actor3d:hover { border-color: var(--text); outline: none; }
 .labels.old .actor3d { opacity: .8; }
 .mode-note { color: var(--amber); }
+/* KG-114: «Seu próximo passo», o botão que leva ao primeiro item que espera o dono */
+.nextstep { border-color: var(--go); }
+.nextstep[hidden] { display: none; }
+.nextstep.old { border-color: var(--amber); }

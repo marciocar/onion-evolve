@@ -6,6 +6,7 @@
   <meta name="color-scheme" content="dark">
   <title>Cena do Onion em 3D</title>
   <link rel="stylesheet" href="/scene.css">
+  <script defer src="/scene-core.js"></script>
   <script defer src="/scene3d.js"></script>
 </head>
 <body class="three">
@@ -14,6 +15,7 @@
     <button type="button" id="yourmove" class="capsule" aria-expanded="false" aria-controls="movelist">
       Sua vez <span id="yourmove-n" class="count">0</span>
     </button>
+    <button type="button" id="nextstep" class="capsule nextstep" hidden>Seu próximo passo</button>
     <div id="live" class="live unmeasured" role="status" aria-live="polite">
       <span class="dot" aria-hidden="true"></span><span id="live-text">Carregando</span>
     </div>

@@ -897,6 +897,29 @@ nodes:
       method: "measurement: navegador headless e bancada; decisão pelo critério declarado no card"
       locality: "repo"
 
+  - id: E_NEEDS_YOU_IN_BROWSER
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    x_dissect_level: 3
+    label: "A fatia 4 do scene.v1 (KG-114, 2026-12-18): states[].next vira dado, needs_you é derivado de next.who=you e o 2D e o 3D mostram a cápsula «Sua vez 2» e o botão «Seu próximo passo» pela MESMA função (viewer/scene-core.js), visto no Chromium headless."
+    narrative: >-
+      Cura as ideias I_STATIONS_AS_DATA, I_NEEDS_YOU_QUEUE, I_V_YOUR_MOVE_FIRST e I_V_ONE_STATUS_TWO_RENDERS no que cabe
+      numa fatia: a próxima ação vem do estado, não da estação; o agrupamento «hoje» por tipo de ação fica fora. Medido: a
+      demo dá needs_you 2 (hub e ops), o agente e o ocioso não contam; o lint amarra attention a next.who=you (dois
+      códigos); a guarda shared-describe barra o visor que derive a fila por conta própria. Visto: no 2D e no 3D (WebGL
+      por SwiftShader, captura conferida) a cápsula diz 2 e o botão diz «Despachar o card da fila».
+    trace: docs/knowledge-base/concepts/scene-projection.md
+    verified_at: "2026-12-18"
+    verified_against: "chrome-headless-shell 1243 contra scene_server.py --demo em 127.0.0.1; run_scene_selftests (--families scene) 124 passam, 0 falham"
+    provenance:
+      source: "sessão de execução do core no KG-114, sob a batuta dourada do maestro"
+      locator: "card KG-114, fases 1 a 3 (KG-117, KG-118, KG-119)"
+      method: "measurement: navegador headless e bancada"
+      locality: "repo"
+
 edges:
   - from: E_N0_IDENTITY
     to: D_CODETAVERN_VERDICT
@@ -1032,6 +1055,9 @@ edges:
     edge_type: SUPPORTS
   - from: E_2D_SEEN_IN_BROWSER
     to: D_SCENE_3D_PRIMITIVES
+    edge_type: SUPPORTS
+  - from: E_NEEDS_YOU_IN_BROWSER
+    to: P_MOLD_SCENE_V1_VISUAL
     edge_type: SUPPORTS
   - from: D_SCENE_3D_PRIMITIVES
     to: D_CODETAVERN_VERDICT

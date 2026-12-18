@@ -18,7 +18,7 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     (414, 431) respondem um JSON curto;
   - porta ocupada sai rc 2 com uma linha «NOT MEASURED», sem traceback (KG-76).
 
-Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /scene.js, /scene3d.js,
+Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
 """
 import hashlib
@@ -40,6 +40,7 @@ STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/index.html": ("index.html", "text/html; charset=utf-8"),
     "/scene.js": ("scene.js", "text/javascript; charset=utf-8"),
+    "/scene-core.js": ("scene-core.js", "text/javascript; charset=utf-8"),
     "/scene.css": ("scene.css", "text/css; charset=utf-8"),
     "/3d": ("index3d.html", "text/html; charset=utf-8"),
     "/scene3d.js": ("scene3d.js", "text/javascript; charset=utf-8"),
@@ -52,7 +53,7 @@ def public_scene(scene):
     return {
         "id": scene.get("id"), "title": scene.get("title"),
         "rooms": scene.get("rooms") or [],
-        "states": {k: {"sentence": v.get("sentence", ""), "attention": bool(v.get("attention")), "visual": v.get("visual", {})}
+        "states": {k: {"sentence": v.get("sentence", ""), "attention": bool(v.get("attention")), "next": v.get("next"), "visual": v.get("visual", {})}
                    for k, v in (scene.get("states") or {}).items()},
         "actors": [{"id": a.get("id"), "title": a.get("title"), "station": a.get("station")} for a in scene.get("actors") or []],
         "transitions": scene.get("transitions") or [],
