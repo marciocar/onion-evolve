@@ -70,10 +70,10 @@
   {
    "alvo": "E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218",
    "veredito": "SUSTENTA",
-   "nota": "Reproduz: claude --version → 2.1.352; cc-delta-census → disco e processo 2.1.352, bridge 2.1.323 (SDK 0.3.323), 24 versões atrás (contei 24 seções de 2.1.324 a 2.1.352 no CHANGELOG); currency-census rc 0 → agent-sdk:bridge 0.3.323 contra 0.3.352 e action 1.0.290 contra 1.0.298; os pins em onion-review.yml l.349 e l.534. Conferi na fonte: src/entrypoints/run.ts no commit 4411a9e9 tem claudeCodeVersion = \"2.1.332\" e no bbf0250c (tag v1.0.298, anotada e64b670f) tem \"2.1.345\"; package.json do bridge pede ^0.3.323 e o node_modules tem 0.3.323.",
+   "nota": "Reproduz: claude --version → 2.1.352; cc-delta-census → disco e processo 2.1.352, bridge 2.1.323 (SDK 0.3.323), 24 versões atrás (contei 24 seções de 2.1.324 a 2.1.352 no CHANGELOG); currency-census rc 0 → agent-sdk:bridge 0.3.323 contra 0.3.352 e action 1.0.290 contra 1.0.298; os pins em onion-review.yml l.349 e l.534. Conferi na fonte: src/entrypoints/run.ts no commit anthropics/claude-code-action@4411a9e9 tem claudeCodeVersion = \"2.1.332\" e no anthropics/claude-code-action@bbf0250c (tag v1.0.298, anotada anthropics/claude-code-action@e64b670f) tem \"2.1.345\"; package.json do bridge pede ^0.3.323 e o node_modules tem 0.3.323.",
    "criterio": {
     "id": "CU2_MEDICAO_NAO_REPRODUZ",
-    "comando": "claude --version; bash .claude/validation/cc-delta-census.sh . --markdown; bash .claude/validation/currency-census.sh; curl -s https://raw.githubusercontent.com/anthropics/claude-code-action/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/entrypoints/run.ts | grep -n claudeCodeVersion"
+    "comando": "claude --version; bash .claude/validation/cc-delta-census.sh . --markdown; bash .claude/validation/currency-census.sh; curl -s https://raw.githubusercontent.com/anthropics/claude-code-action/v1.0.298/src/entrypoints/run.ts | grep -n claudeCodeVersion"
    },
    "superacao": {
     "classe": "entrega",
@@ -325,7 +325,7 @@
   {
    "alvo": "E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218",
    "veredito": "EXAGERA",
-   "nota": "Duas afirmações não reproduzem. 'sem upstream' e 'ficou numa worktree sem push': a branch docs/radar-e3-r31-cc-2.1.339 rastreia origin/docs/radar-e3-r31-cc-2.1.339, que existe no remoto em c95d0668e (os 2 commits da rodada e do juiz), com a cabeça local ba8014978 36 à frente e 2 atrás, e nenhum PR. A SAC-963 segue In Progress. Os números do diff são de linhas mudadas, não de inserções: cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (o nó diz +11 e +72); 17 arquivos e 1093 inserções conferem; SAC-1076 em l.45 confere.",
+   "nota": "Duas afirmações não reproduzem. 'sem upstream' e 'ficou numa worktree sem push': a branch docs/radar-e3-r31-cc-2.1.339 rastreia origin/docs/radar-e3-r31-cc-2.1.339, que existe no remoto em ⟨cabeça da branch da r31 no origin⟩ (os 2 commits da rodada e do juiz), com a cabeça local ba8014978 36 à frente e 2 atrás, e nenhum PR. A SAC-963 segue In Progress. Os números do diff são de linhas mudadas, não de inserções: cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (o nó diz +11 e +72); 17 arquivos e 1093 inserções conferem; SAC-1076 em l.45 confere.",
    "criterio": {
     "id": "CU2_MEDICAO_NAO_REPRODUZ",
     "comando": "git -C ⟨worktree cc-r31⟩ rev-parse --abbrev-ref @{u}; git ls-remote origin 'refs/heads/docs/radar-e3-r31*'; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 -- .claude/validation/cited-directive-check.sh .claude/validation/lint-selftest.sh"
@@ -333,8 +333,8 @@
    "superacao": {
     "classe": "entrega",
     "achada": true,
-    "o_que": "o estado medido da r31 para o nó e para o comentário do meta: branch com upstream (c95d0668e no origin, 2 commits), 36 commits locais sem push, sem PR, SAC-963 In Progress; diff +10/−1 e +69/−3",
-    "medida": "git branch -vv → [origin/docs/radar-e3-r31-cc-2.1.339: ahead 36, behind 2]; git ls-remote → c95d0668e; gh pr list --head docs/radar-e3-r31-cc-2.1.339 → []; tm.sh item.read SAC-963 → In Progress"
+    "o_que": "o estado medido da r31 para o nó e para o comentário do meta: branch com upstream (⟨cabeça da branch da r31 no origin⟩ no origin, 2 commits), 36 commits locais sem push, sem PR, SAC-963 In Progress; diff +10/−1 e +69/−3",
+    "medida": "git branch -vv → [origin/docs/radar-e3-r31-cc-2.1.339: ahead 36, behind 2]; git ls-remote → ⟨cabeça da branch da r31 no origin⟩; gh pr list --head docs/radar-e3-r31-cc-2.1.339 → []; tm.sh item.read SAC-963 → In Progress"
    }
   }
  ],
@@ -400,5 +400,5 @@
    "medida": "tmux -V → 3.4 (a l.56 da 2.1.352 é do tmux 3.7, não pega); a l.44 vale para qualquer tmux"
   }
  ],
- "cu4_superacao": "As duas SUPERSEDES têm alvo existente na r30 (l.54 E_HOST_NA_2_1_337_... e l.70 Q_SUBIR_SDK_DO_BRIDGE_0_3_337_..._1205) e o estado dos dois caiu pela medição de hoje: host e processo 2.1.337/2.1.334 → 2.1.352/2.1.352; alvos 0.3.337 e v1.0.295 → 0.3.352 e v1.0.298 (CLI 2.1.345, lido no run.ts do commit bbf0250c). Contrato rc 0 e radar --integrity --schema rc 0 (20 nós, 21 arestas). A Aufhebung está INCOMPLETA em dois pontos: (1) E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205 (r30, confirmed) caiu e não foi superado — desde a 2.1.339 o binário é só-bytecode e o molde de renomeação não roda mais no binário do host (cited-directive-check.sh l.45-48, caso (f) de hoje); E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218 deve SUPERSEDES ele. (2) Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205 (r30, open) segue aberta com alvo 2.1.337; a rodada levou o reteste para a 2.1.352 por comentário, sem SUPERSEDES nem x_ que diga por que a pergunta antiga fica. Defeito anterior achado no alvo: o Q superado da r30 tem verified_against de outra decisão («Oferecer à onion-messaging depois da rule.retention») e status done, e o label diz que a SAC-432 segue In Progress; hoje a SAC-432 está Canceled (2026-12-16)."
+ "cu4_superacao": "As duas SUPERSEDES têm alvo existente na r30 (l.54 E_HOST_NA_2_1_337_... e l.70 Q_SUBIR_SDK_DO_BRIDGE_0_3_337_..._1205) e o estado dos dois caiu pela medição de hoje: host e processo 2.1.337/2.1.334 → 2.1.352/2.1.352; alvos 0.3.337 e v1.0.295 → 0.3.352 e v1.0.298 (CLI 2.1.345, lido no run.ts do commit anthropics/claude-code-action@bbf0250c). Contrato rc 0 e radar --integrity --schema rc 0 (20 nós, 21 arestas). A Aufhebung está INCOMPLETA em dois pontos: (1) E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205 (r30, confirmed) caiu e não foi superado — desde a 2.1.339 o binário é só-bytecode e o molde de renomeação não roda mais no binário do host (cited-directive-check.sh l.45-48, caso (f) de hoje); E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218 deve SUPERSEDES ele. (2) Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205 (r30, open) segue aberta com alvo 2.1.337; a rodada levou o reteste para a 2.1.352 por comentário, sem SUPERSEDES nem x_ que diga por que a pergunta antiga fica. Defeito anterior achado no alvo: o Q superado da r30 tem verified_against de outra decisão («Oferecer à onion-messaging depois da rule.retention») e status done, e o label diz que a SAC-432 segue In Progress; hoje a SAC-432 está Canceled (2026-12-16)."
 }
