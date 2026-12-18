@@ -1,0 +1,747 @@
+{
+ "summary": "Pesquisa Onion: corpus primeiro, eixos fixos (Claude Code atual, mercado/capital, trajetória, analistas, comunidade) + ângulos do tema, tier de fonte, verificação adversarial 3/2, write(KG) bi-temporal com radar",
+ "agentCount": 15,
+ "logs": [
+  "Corpus: fornecido em formato NÃO-CANÔNICO (700 chars, 0 linhas grafo<TAB>ID) — a skill manda o bloco do kg-corpus-grep.sh VERBATIM; entra como prosa no Scope, na síntese, no Elenxo e no write(KG)",
+  "Modo PRIMÁRIAS: 6 fonte(s) NOMEADA(S), leitura integral — sem Scope/Search/Fetch/Verify. Medido 2026-09-13 na mesma pergunta: varredura 291k tokens/nó (19 de 25 claims refutadas, a maioria por fonte fraca) × primárias 42k tokens/nó.",
+  "Leitura: 5/6 fontes alcançadas · inalcançáveis: anpd-relacoes-trabalho",
+  "Ancoragem: 23 claim(s) ANCORADA(S) · 6 rejeitada(s) (exagerada ou não encontrada) · 0 reprovação(ões) RECUSADA(S) pelo motor sem critério/superação",
+  "Elenxo: 25 objeções (13 sobrevivem, 6 bloqueiam) · 0 RECUSADA(S) pelo motor sem critério/superação · lacunas fechadas: 3 · abertas: 6",
+  "Superação: 3 achada(s) → nó obrigatório (C_SUPERACAO_20261217_…)",
+  "write(KG): docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml — +40 nós / +96 arestas, total 234, radar exit 0 (pelo motor, 1 tentativa(s))"
+ ],
+ "result": {
+  "mode": "primaries",
+  "question": "KG-79, rodada complementar: fechar as 5 objeções que BLOQUEIAM da 1ª rodada de primárias (run wf_7d0797d8-725, mesmo dia) no grafo second-brain-company-brain-2026-11, mais os direitos e o registro da LGPD. (1) exportação da memória do Claude pelo membro numa conta Team/Enterprise; (2) o destino da memória do Microsoft 365 Copilot (pasta CopilotMemory) quando a conta é desligada; (3) quem é dono do conteúdo e o que acontece com ele quando um membro do Notion é desprovisionado; (4) uma posição da ANPD, com id e URL do documento, sobre IA ou dados pessoais nas relações de trabalho; (5) a eliminação dos dados do Mem depois do encerramento; (6) LGPD arts. 18 e 37 e o art. 4º, I. NENHUM dado pessoal. O grafo é APENDADO: não reescreva nenhum nó existente; os nós novos ligam aos nós E_KG79_* e E_OBJECAO_* que completam ou superam (por exemplo E_OBJECAO_54_ANPD_DOCUMENT_ID_UNDECLARED, E_OBJECAO_55_ANPD_NO_WORKPLACE_POSITION, E_OBJECAO_06, E_OBJECAO_35, E_OBJECAO_22). Superar uma objeção só com claim ANCORADA que a responda diretamente. O repositório desta rodada é a worktree ⟨home⟩/onion-work/kg-79: escreva e verifique SÓ nela, pelo caminho absoluto do kgPath.",
+  "today": "2026-12-17",
+  "kgPath": "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml",
+  "radarExit": 0,
+  "writeAttempts": [
+   {
+    "attempt": 1,
+    "declaredRadarExit": 0,
+    "radarExit": 0,
+    "contractExit": 0,
+    "overcomingNodes": 28
+   }
+  ],
+  "summary": "Rodada complementar do KG-79 apendada sem reescrever nenhum nó: 23 evidências ancoradas E_KG79C_*, 13 objeções sobreviventes E_OBJECAO_61..73 (6 bloqueiam), 3 C_SUPERACAO_20261217_* e o E_LACUNAS_KG79C_2026_12 com a contabilidade (5 fontes lidas e 1 inalcançável, a da ANPD; 23 ancoradas × 6 rejeitadas; 6 lacunas abertas). Só a E_OBJECAO_53 passou a superseded, pelo art. 37 da LGPD ancorado. As objeções 38, 45 e 59 avançaram só em parte, e a 41, a 55, a 54, a 06 e a 35 seguem abertas. O TETO foi para 234. Radar com exit 0, contract-check com rc 0 e catraca de caminho de máquina com rc 0.",
+  "unreachable": [
+   "anpd-relacoes-trabalho"
+  ],
+  "anchored": [
+   {
+    "source": "anthropic-memory-export",
+    "gap": "(a) o membro de Team/Enterprise consegue exportar a memória do Claude?",
+    "claim": "Em Team/Enterprise o membro vê a opção de exportar a memória só se a organização ativou 'Allow members to export their own data'; sem a chave do dono, nada. O dono (owner) não vê a opção.",
+    "verdict": "ANCORADA",
+    "why": "grep -F acha a citação (1 ocorrência) no artigo 12123587. A frase continua: 'is on for their organization, and owners don't see it.' O texto sustenta as duas metades do claim: o membro só vê a opção com a chave ligada, e os owners não a veem. A parte 'sem a chave, nada' é a leitura de 'only if', que o texto sustenta para a opção de exportar em Configurações. O artigo traz ainda um caminho à parte, pedir ao Claude no chat que escreva as memórias, e esse caminho não depende da chave.",
+    "corrected": "",
+    "quote": "On Team and Enterprise plans, users see it only if Allow members to export their own data is on for their organization",
+    "locator": "Artigo 12123587, seção de exportação ('To download your memory as a .zip of Markdown files…')",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "anthropic-memory-export",
+    "gap": "(a) o membro de Team/Enterprise consegue exportar a memória do Claude?",
+    "claim": "A opção some se a memória estiver desligada ou se a exportação de dados estiver bloqueada.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literal no artigo 12123587, logo antes da frase sobre Team/Enterprise. O claim a reproduz sem acrescentar nada.",
+    "corrected": "",
+    "quote": "This option doesn't appear if memory is off or data export is blocked.",
+    "locator": "Artigo 12123587, seção de exportação",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "anthropic-memory-export",
+    "gap": "(a) o membro de Team/Enterprise consegue exportar a memória do Claude?",
+    "claim": "A exportação geral de dados do membro em Team/Enterprise depende de o dono ativar a chave. O escopo declarado é chats e links de artefatos, sem citar memória.",
+    "verdict": "ANCORADA",
+    "why": "O artigo 9450526 traz a citação literal (com aspas curvas), no trecho 'you can export your own chats by following the steps above once an owner turns on the “Allow members to export their own data” setting for your organization'. O mesmo parágrafo diz 'The export includes your own chats and links to artifacts you own. It doesn't include the contents of files you uploaded.' grep -i memory no artigo 9450526 não devolveu nenhuma linha, então a ausência de menção a memória se confirma.",
+    "corrected": "",
+    "quote": "once an owner turns on the “Allow members to export their own data” setting for your organization.",
+    "locator": "Artigo 9450526 (Export your Claude data), seção 'Export your data on a Team or Enterprise plan'",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "anthropic-memory-export",
+    "gap": "(a) o membro de Team/Enterprise consegue exportar a memória do Claude?",
+    "claim": "Sobre sair da organização, o artigo de exportação só diz que links de artefatos podem deixar de abrir. Nenhum artigo lido diz se o ex-membro ainda exporta a memória.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literal (1 ocorrência) no artigo 9450526, no mesmo parágrafo da seção Team/Enterprise. O artigo 12123587 não menciona sair da organização (grep -i leave devolveu 0 linhas) e o 9450526 não trata memória. A afirmação de ausência bate com os dois textos lidos.",
+    "corrected": "",
+    "quote": "If you leave the organization, you may not be able to open those links.",
+    "locator": "Artigo 9450526, seção Team and Enterprise, após a descrição do conteúdo da exportação",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "copilot-memory-on-exit",
+    "gap": "(a) o destino da memória do Microsoft 365 Copilot quando a conta é desligada",
+    "claim": "2. A pasta é nomeada como CopilotMemory e a memória é achada pela classe IPM.Contact.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente na nota, com os mesmos backticks e colchetes angulares. O texto diz que os contatos do usuário também têm a classe IPM.Contact e que a memória está na pasta CopilotMemory dentro dessa exportação. Ele pede ainda para buscar a classe IPM.Contact em eDiscovery e Graph Explorer. O claim diz o mesmo.",
+    "corrected": "",
+    "quote": "If you export all items in this item class `<IPM.Contact>` for a user, their Copilot memory is located in the `<'CopilotMemory'>` folder.",
+    "locator": "learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory, nota em 'How can tenant admins respond to Data Subject Requests related to Copilot memory?'",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08"
+   },
+   {
+    "source": "copilot-memory-on-exit",
+    "gap": "(a) o destino da memória do Microsoft 365 Copilot quando a conta é desligada",
+    "claim": "3. Na página de memória do Copilot (atualizada 2026-12-08) as políticas de retenção do Purview não se aplicam à memória e não há controle de admin para retenção específica; a doc não diz o que acontece com a memória quando a conta é excluída.",
+    "verdict": "ANCORADA",
+    "why": "A citação existe literalmente. A frase seguinte da seção diz: 'There are no admin controls to enforce retention rules specifically for Copilot memory.' O cabeçalho da página traz updated_at 2026-12-08. Li a página inteira e não achei menção a exclusão de conta, mailbox inativa ou destino da memória no desligamento. A parte negativa do claim (a doc não diz) é fiel ao texto. Ela só vale para esta página: o espelho do MC1478965 (claim 6) diz que o Purview Data Lifecycle Management passou a reter itens de memória, e isso tensiona esta frase.",
+    "corrected": "",
+    "quote": "Retention policies and retention labels configured in Purview by organization admins don't apply to Copilot memory.",
+    "locator": "learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory, seção 'Retention policies for memories'",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08"
+   },
+   {
+    "source": "copilot-memory-on-exit",
+    "gap": "(a) o destino da memória do Microsoft 365 Copilot quando a conta é desligada",
+    "claim": "5. Com hold aplicado antes da exclusão da conta, a caixa vira inativa e é retida (inferência: a pasta oculta acompanha a caixa; a doc não afirma isso para a memória).",
+    "verdict": "ANCORADA",
+    "why": "A citação existe literalmente. O claim reproduz a regra do hold e rotula como inferência (e diz que a doc não afirma) a extensão à pasta oculta da memória, sem a atribuir à doc. A página confirma ainda que a caixa inativa fica retida enquanto o hold existir. O que a doc sustenta é só a caixa. A inferência sobre a memória não está sustentada pelo texto e deve continuar rotulada assim.",
+    "corrected": "",
+    "quote": "But if a hold is applied to the mailbox prior to deleting the Microsoft 365 account, the mailbox will be converted into an inactive mailbox.",
+    "locator": "learn.microsoft.com/en-us/purview/inactive-mailboxes-in-office-365, seção 'What are inactive mailboxes?'",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08"
+   },
+   {
+    "source": "copilot-memory-on-exit",
+    "gap": "(a) o destino da memória do Microsoft 365 Copilot quando a conta é desligada",
+    "claim": "6. MC1478965 (via espelho mc.merill.net) diz que o Purview Data Lifecycle Management passa a reter itens de memória do Copilot; versões inativas ficam na caixa e são acessíveis via eDiscovery. O espelho não cita 'inactive mailbox'.",
+    "verdict": "ANCORADA",
+    "why": "O fetch do espelho confirma a frase no Summary (ela termina com ponto no original; a citação do claim é um prefixo exato). O Summary diz também que as versões inativas retidas ficam nas caixas Exchange dos usuários e são acessíveis via eDiscovery, e que o rollout terminou em outubro de 2026. A página não usa a expressão 'inactive mailbox'. O claim já declara que a fonte é espelho, não o Message center oficial. Contudo o espelho dá a versão do Purview DLM que contradiz a frase da página de memória do Learn (claim 3): a retenção do Purview 'não se aplica' lá, e aqui passa a se aplicar. A página do Learn pode estar defasada ou falar de outro escopo, e não resolvi qual. Os dois trechos devem entrar no grafo lado a lado, sem harmonizar.",
+    "corrected": "",
+    "quote": "Microsoft Purview Data Lifecycle Management now supports retention of Microsoft 365 Copilot memory items",
+    "locator": "mc.merill.net/message/MC1478965, Summary"
+   },
+   {
+    "source": "notion-deprovisioned-transfer",
+    "gap": "(a) dono e destino do conteúdo de um membro desprovisionado no Notion",
+    "claim": "Apenas o dono (owner) de um workspace Enterprise pode transferir o conteúdo de um usuário desprovisionado, para outro usuário atual do workspace.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente, com 1 ocorrência no artigo, na seção 'When can a workspace owner transfer content?'. A frase continua com 'to another, current user so the work isn't lost'. O texto só nomeia o workspace owner como quem pode reatribuir, tanto na interface ('A workspace owner is able to reassign...') quanto na API ('Enterprise plan workspace owners can use...'). A palavra 'apenas' é inferência da ausência de outro papel, mas nenhum outro papel aparece no artigo.",
+    "corrected": "",
+    "quote": "This feature allows a workspace owner of an Enterprise Plan workspace to transfer this content",
+    "locator": "Notion Help, 'Transfer content from a deprovisioned user', parágrafo de introdução"
+   },
+   {
+    "source": "notion-deprovisioned-transfer",
+    "gap": "(a) dono e destino do conteúdo de um membro desprovisionado no Notion",
+    "claim": "Condições de elegibilidade: o usuário não está mais no workspace, saiu há menos de 30 dias e o workspace é Enterprise.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente. A lista do artigo tem cinco itens: usuário fora do workspace, usuário tinha páginas, páginas ainda não reatribuídas, menos de 30 dias e plano Enterprise. As três condições do claim estão na lista e são fiéis. O claim não traz os itens 'tinha páginas' e 'não reatribuídas', mas não afirma que sejam as únicas. Fica uma omissão, não uma extrapolação.",
+    "corrected": "",
+    "quote": "The user was part of the workspace fewer than 30 days ago.",
+    "locator": "Notion Help, 'Transfer content from a deprovisioned user', lista de elegibilidade",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-deprovisioned-transfer",
+    "gap": "(a) dono e destino do conteúdo de um membro desprovisionado no Notion",
+    "claim": "Só as páginas visíveis apenas ao usuário que saiu vão ao destinatário. As já compartilhadas ficam onde estão.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente. O artigo diz também: 'Pages they owned but had already shared with other people stay where they are. The recipient gets full access to each one, and a link to it is added to that same \"Transferred pages of {name}\" page.' Mover só as privadas e deixar as compartilhadas no lugar é exato. O claim não menciona que o destinatário ganha acesso total às compartilhadas e um link nelas, o que é uma omissão sem distorção. Não são transferidas as páginas que herdam acesso de página-mãe ou teamspace, as da lixeira e as com acesso total ao workspace.",
+    "corrected": "",
+    "quote": "Pages only that person could see are moved to the recipient.",
+    "locator": "Notion Help, 'Transfer content from a deprovisioned user', seção sobre quais páginas são movidas",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-deprovisioned-transfer",
+    "gap": "(a) dono e destino do conteúdo de um membro desprovisionado no Notion",
+    "claim": "Existe a Content Transfer API para a mesma transferência, também restrita a donos de workspace Enterprise.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente, na seção 'Reassign content using the Content Transfer API'. O texto diz que a API exige os mesmos critérios de elegibilidade e que a validação falha se 'the workspace is not on the Enterprise Plan'. Ela exige uma integração interna com a capacidade 'Transfer content', POST em /v1/users/transfer com from_user_id e to_user_id.",
+    "corrected": "",
+    "quote": "Enterprise plan workspace owners can use the Content Transfer API to transfer pages",
+    "locator": "Notion Help, 'Transfer content from a deprovisioned user', seção Content Transfer API",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-deprovisioned-transfer",
+    "gap": "(a) dono e destino do conteúdo de um membro desprovisionado no Notion",
+    "claim": "Na remoção de um membro, as páginas privadas são ocultadas, não apagadas, e voltam ao readicionar a mesma conta, sem limite de tempo. A restauração do restante (compartilhadas, grupos, teamspaces) exige o retorno em até 30 dias.",
+    "verdict": "ANCORADA",
+    "why": "A citação existe no artigo 'Manage members & guests'. O título do locator está um pouco diferente, e a URL é add-members-admins-guests-and-groups. A palavra 'Private' vem em <code> no HTML, e daí os crases da citação, então o grep -F com crases dá 0, mas sem eles dá 1 ocorrência. A mesma página diz: 'When you add that member back using the same account, their private pages are unhidden automatically. There is no time limit for this. If the person rejoins within 30 days, a workspace owner can also restore the pages that were shared with them, their group membership, and their teamspace membership.' O artigo de transferência repete isso: 'The 30-day window applies only to restoring extra access.' 'Não apagadas' decorre de 'hidden' e 'unhidden', e o texto não usa 'deleted' para esse caso.",
+    "corrected": "",
+    "quote": "pages from the `Private` section of their left sidebar will be hidden from view.",
+    "locator": "Notion Help, 'Manage members, admins & guests in Notion', seção de remoção de usuário",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-deprovisioned-transfer",
+    "gap": "(a) dono e destino do conteúdo de um membro desprovisionado no Notion",
+    "claim": "Notion define como pode restar conteúdo quando um usuário é excluído, desprovisionado ou sai: páginas que ele possuía.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente, com 1 ocorrência, no primeiro parágrafo da seção 'When can a workspace owner transfer content?'. O claim a parafraseia sem esticar: o que resta são as páginas que o usuário possuía.",
+    "corrected": "",
+    "quote": "When a user is deleted, deprovisioned, or leaves a workspace, they may leave behind pages they owned.",
+    "locator": "Notion Help, 'Transfer content from a deprovisioned user', primeiro parágrafo do corpo",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "mem-privacy-deletion",
+    "gap": "(e) a eliminação dos dados do Mem depois do encerramento",
+    "claim": "A página oficial de ajuda do Mem fixa o calendário do encerramento (somente leitura em 18/12/2026; encerramento em 15/01/2027), mas não diz nada sobre eliminação ou retenção dos dados depois disso.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece literal na página inicial, junto de 'Notes become read-only on December 18, 2026.' O migration.md repete as datas (usa 'until Mem shuts down on January 15', sem o ano). Reabri index.md, migration.md, save-a-copy, check-your-move e other-apps e busquei delet/retain/retention/remov/erase/purge: nenhum fala de eliminação ou retenção após o encerramento. O único 'delete' é sobre migração de conta, não sobre o encerramento.",
+    "corrected": "",
+    "quote": "You can still read and export them until Mem shuts down on January 15, 2027.",
+    "locator": "help.mem.ai (página inicial), aviso de encerramento; help.mem.ai/migration.md",
+    "sourceTier": 9,
+    "validFrom": "2026-12-18"
+   },
+   {
+    "source": "mem-privacy-deletion",
+    "gap": "(e) a eliminação dos dados do Mem depois do encerramento",
+    "claim": "A política de privacidade não trata do encerramento do produto. A regra geral de retenção é eliminar ou anonimizar os dados quando não houver mais necessidade legítima, sem prazo numérico.",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal na seção 8. Busquei shut/wind/discontinu/sunset/cease no texto todo: não há menção a encerramento do serviço; o único 'discontinue' é 'discontinue use of our Services' na introdução. Não há prazo numérico na seção 8. Ela ainda diz que nenhuma finalidade exige reter os dados além do período em que o usuário tem conta, mas isso não estica o claim.",
+    "corrected": "",
+    "quote": "When we have no ongoing legitimate business need to process your personal information, we will either delete or anonymize such information",
+    "locator": "Privacy Policy, seção 8 (How long do we keep your information?)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "mem-privacy-deletion",
+    "gap": "(e) a eliminação dos dados do Mem depois do encerramento",
+    "claim": "Quando a eliminação não é possível, por exemplo por causa de backups, os dados são armazenados com segurança e isolados do tratamento, sem prazo para a eliminação definitiva.",
+    "verdict": "ANCORADA",
+    "why": "Trecho literal da seção 8: '...(for example, because your personal information has been stored in backup archives), then we will securely store your personal information and isolate it from any further processing until deletion is possible.' O limite é 'until deletion is possible', sem prazo, o que sustenta 'sem prazo'.",
+    "corrected": "",
+    "quote": "then we will securely store your personal information and isolate it from any further processing",
+    "locator": "Privacy Policy, seção 8, continuação do trecho (backup archives)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "mem-privacy-deletion",
+    "gap": "(e) a eliminação dos dados do Mem depois do encerramento",
+    "claim": "No encerramento da conta a pedido do titular, o Mem desativa ou elimina a conta e as informações dos bancos de dados ativos, e pode reter parte delas por fraude, investigação ou exigência legal.",
+    "verdict": "ANCORADA",
+    "why": "Literal na seção 11, subtítulo 'Account Information': '...from our active databases. However, we may retain some information in our files to prevent fraud, troubleshoot problems, assist with any investigations, enforce our Terms of Use and/or comply with applicable legal requirements.' O claim reproduz isso sem esticar, e já delimita o gatilho ao pedido do titular.",
+    "corrected": "",
+    "quote": "Upon your request to terminate your account, we will deactivate or delete your account and information",
+    "locator": "Privacy Policy, seção 11 (What are your privacy rights?)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "mem-privacy-deletion",
+    "gap": "(e) a eliminação dos dados do Mem depois do encerramento",
+    "claim": "O direito de acesso e de eliminação tem resposta em até 30 dias, mas a política não liga esse prazo ao encerramento do produto.",
+    "verdict": "ANCORADA",
+    "why": "Literal na seção 16: 'you may have the right to request access to the personal information we collect from you, change that information, or delete it in some circumstances... please email us at support@mem.ai. We will respond to your request within 30 days.' O prazo é para a resposta ao pedido, não para a eliminação em si, e o claim diz 'resposta'. Nenhuma menção ao encerramento do produto na seção ou na política.",
+    "corrected": "",
+    "quote": "We will respond to your request within 30 days.",
+    "locator": "Privacy Policy, seção 16 (How can you review, update, or delete that data we collect from you?)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-art18-art37-art4",
+    "gap": "(c) e (d) LGPD: direitos do titular (art. 18), registro das operações (art. 37) e a exceção do uso pessoal (art. 4º, I)",
+    "claim": "Portabilidade a outro fornecedor, mediante requisição expressa, conforme regulamentação da ANPD e observados segredos comercial e industrial.",
+    "verdict": "ANCORADA",
+    "why": "O art. 18, V traz literalmente 'portabilidade dos dados a outro fornecedor de serviço ou produto, mediante requisição expressa, de acordo com a regulamentação da autoridade nacional, observados os segredos comercial e industrial;'. O claim a parafraseia sem esticar (autoridade nacional = ANPD, definida na própria lei). Verificado via WebFetch; a página traz várias redações sucessivas do inciso V, e a citada segue a redação da Lei 13.853/2019.",
+    "corrected": "",
+    "quote": "V - portabilidade dos dados a outro fornecedor de serviço ou produto, mediante requisição expressa, de acordo com a regulamentação da autoridade nacional, observados os segredos comercial e industrial;",
+    "locator": "Lei 13.709/2018, art. 18, V",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-art18-art37-art4",
+    "gap": "(c) e (d) LGPD: direitos do titular (art. 18), registro das operações (art. 37) e a exceção do uso pessoal (art. 4º, I)",
+    "claim": "Eliminação dos dados tratados com consentimento, ressalvadas as hipóteses do art. 16.",
+    "verdict": "ANCORADA",
+    "why": "O art. 18, VI diz literalmente 'eliminação dos dados pessoais tratados com o consentimento do titular, exceto nas hipóteses previstas no art. 16 desta Lei;'. O claim é paráfrase fiel, sem acrescentar nada.",
+    "corrected": "",
+    "quote": "VI - eliminação dos dados pessoais tratados com o consentimento do titular, exceto nas hipóteses previstas no art. 16 desta Lei;",
+    "locator": "Lei 13.709/2018, art. 18, VI",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-art18-art37-art4",
+    "gap": "(c) e (d) LGPD: direitos do titular (art. 18), registro das operações (art. 37) e a exceção do uso pessoal (art. 4º, I)",
+    "claim": "A portabilidade não inclui dados já anonimizados pelo controlador.",
+    "verdict": "ANCORADA",
+    "why": "O art. 18, § 7º diz literalmente 'A portabilidade dos dados pessoais a que se refere o inciso V do caput deste artigo não inclui dados que já tenham sido anonimizados pelo controlador.' O claim reproduz o sentido exato.",
+    "corrected": "",
+    "quote": "A portabilidade dos dados pessoais a que se refere o inciso V do caput deste artigo não inclui dados que já tenham sido anonimizados pelo controlador.",
+    "locator": "Lei 13.709/2018, art. 18, § 7º",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-art18-art37-art4",
+    "gap": "(c) e (d) LGPD: direitos do titular (art. 18), registro das operações (art. 37) e a exceção do uso pessoal (art. 4º, I)",
+    "claim": "Controlador e operador devem manter registro das operações de tratamento, especialmente quando baseado no legítimo interesse.",
+    "verdict": "ANCORADA",
+    "why": "O art. 37 diz literalmente 'O controlador e o operador devem manter registro das operações de tratamento de dados pessoais que realizarem, especialmente quando baseado no legítimo interesse.' O claim é paráfrase fiel.",
+    "corrected": "",
+    "quote": "O controlador e o operador devem manter registro das operações de tratamento de dados pessoais que realizarem, especialmente quando baseado no legítimo interesse.",
+    "locator": "Lei 13.709/2018, art. 37",
+    "sourceTier": 10,
+    "validFrom": ""
+   }
+  ],
+  "rejected": [
+   {
+    "source": "anthropic-memory-export",
+    "gap": "(a) o membro de Team/Enterprise consegue exportar a memória do Claude?",
+    "claim": "Exclusão por plano: Enterprise com a experiência de memória legada não tem exportação.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe (1 ocorrência), mas 'They' se refere a 'Memory imports' (importações), não a exportações. A frase é: 'Memory imports are available for Free, Pro, Max, Ultra, Team, and Enterprise plans… They aren't currently available for Enterprise organizations that use the legacy memory experience.' A seção legada repete: 'Memory imports aren't currently available for Enterprise plans on the legacy memory experience.' O texto não diz que a exportação seja indisponível para Enterprise legado. A seção legada ainda ensina 'Export memory from Claude' sem exclusão por plano. A palavra do claim que o trecho não sustenta é 'exportação'.",
+    "corrected": "Enterprise com a experiência de memória legada não tem IMPORTAÇÃO de memória (Memory imports). O artigo 12123587 não declara exclusão de EXPORTAÇÃO para esse caso. A exportação em Team/Enterprise fica condicionada à chave 'Allow members to export their own data' e à memória ligada.",
+    "quote": "They aren't currently available for Enterprise organizations that use the legacy memory experience.",
+    "locator": "Artigo 12123587, nota de disponibilidade por plano",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "nenhuma",
+     "achada": false,
+     "o_que": "Nenhum trecho do mesmo artigo ou do 9450526 diz que a exportação de memória é indisponível para Enterprise com memória legada. A formulação corrigida (exclusão só de importação) é parte do próprio veredito e não entrega o valor que o claim prometia, que era uma exclusão de exportação.",
+     "medida": "Li o texto completo do artigo 12123587 (baixado com curl) e usei grep -n -i 'export|enterprise|legacy' nele e no 9450526. As únicas exclusões Enterprise-legado achadas são sobre importação (duas ocorrências). A seção legada descreve 'Export memory from Claude' sem restrição de plano."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL -A 'Mozilla/5.0' https://support.claude.com/en/articles/12123587-import-and-export-your-memory-from-claude | grep -F -B1 \"They aren't currently available for Enterprise organizations that use the legacy memory experience.\"  # a frase anterior diz 'Memory imports are available…': o sujeito é importação, não exportação"
+    }
+   },
+   {
+    "source": "copilot-memory-on-exit",
+    "gap": "(a) o destino da memória do Microsoft 365 Copilot quando a conta é desligada",
+    "claim": "1. A memória do Copilot fica numa pasta oculta da caixa Exchange e segue as políticas da caixa; a doc nomeia a pasta CopilotMemory (IPM.Contact).",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe palavra por palavra e sustenta 'pasta oculta da caixa Exchange'. O claim, porém, diz que a memória 'segue as políticas da caixa'. O texto seguinte diz que as memórias seguem 'the same security and compliance policies as other mailbox data, such as Customer Lockbox and encryption at rest'. A mesma página diz, na seção 'Retention policies for memories', que as políticas e os rótulos de retenção do Purview 'don't apply to Copilot memory'. Logo, a política que mais importa para a eliminação não é seguida. Além disso, o nome CopilotMemory não está nesta citação. Ele aparece na nota da seção de Data Subject Requests, que é o claim 2.",
+    "corrected": "A memória do Copilot (salvas, inferidas do histórico, instruções) fica numa pasta oculta da caixa Exchange do usuário e segue as mesmas políticas de segurança e conformidade de outros dados da caixa, como Customer Lockbox e criptografia em repouso. As políticas e os rótulos de retenção do Purview não se aplicam à memória. A pasta é nomeada CopilotMemory na nota da seção de Data Subject Requests (claim 2).",
+    "quote": "Memories, which include saved memories, details inferred from chat history and custom instructions, are stored in the user's Exchange mailbox in a hidden folder.",
+    "locator": "learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory, parágrafo de abertura; seção 'How can tenant admins respond to Data Subject Requests'",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "O parágrafo de abertura e a seção 'Retention policies for memories' da mesma página sustentam a formulação corrigida: segurança e conformidade como a caixa (Customer Lockbox, criptografia), sem retenção do Purview.",
+     "medida": "WebFetch da página em 2026-12-17; os dois trechos conferidos literalmente no texto retornado."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory e comparar o parágrafo de abertura ('follow the same security and compliance policies as other mailbox data, such as Customer Lockbox and encryption at rest') com a seção 'Retention policies for memories' ('Retention policies and retention labels configured in Purview ... don't apply to Copilot memory')"
+    }
+   },
+   {
+    "source": "copilot-memory-on-exit",
+    "gap": "(a) o destino da memória do Microsoft 365 Copilot quando a conta é desligada",
+    "claim": "4. Quando a conta é removida, os dados da caixa ficam 30 dias recuperáveis e depois são removidos em definitivo, salvo hold prévio (aí a caixa vira inativa). Isso rege a pasta oculta, pois a memória mora na caixa; a doc não cita Copilot memory nesse ponto.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe literalmente e a regra dos 30 dias para a caixa está correta. A frase 'Isso rege a pasta oculta' é inferência, não texto da doc. A página de inactive mailboxes não menciona Copilot memory. Ela cita só 'Teams chats and Copilot interactions' como local de retenção, que é outro objeto. A página de memória diz que a retenção do Purview não se aplica à memória, e nenhuma das duas liga a pasta CopilotMemory ao ciclo de 30 dias. O claim admite que a doc não cita a memória, mas afirma 'rege' sem rotular como inferência (o claim 5 rotula).",
+    "corrected": "A doc de inactive mailboxes diz que os dados da caixa são retidos por 30 dias após a remoção da conta e depois removidos em definitivo. Se houver hold antes, a caixa vira inativa. A doc não afirma que isso alcança a pasta oculta CopilotMemory. Que alcança é inferência, pois a memória mora na caixa, e nenhuma doc lida confirma.",
+    "quote": "The employee's mailbox data is retained for 30 days after the account is removed. During this period, you can still recover the mailbox data by undeleting the account. After 30 days, the data is permanently removed.",
+    "locator": "learn.microsoft.com/en-us/purview/inactive-mailboxes-in-office-365, seção 'What are inactive mailboxes?'",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08",
+    "superacao": {
+     "classe": "nenhuma",
+     "achada": false,
+     "o_que": "Não achei trecho oficial que ligue a pasta CopilotMemory ao ciclo de 30 dias ou à caixa inativa.",
+     "medida": "Li a página de memória do Copilot, a de inactive mailboxes e o espelho MC1478965, procurando exclusão de conta, mailbox inativa e pasta oculta no contexto de memória. Só o espelho liga memória a versões inativas na caixa, e sem citar exclusão de conta."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://learn.microsoft.com/en-us/purview/inactive-mailboxes-in-office-365 e procurar 'Copilot memory', 'CopilotMemory' e 'hidden folder': 0 ocorrências. A única menção é 'Teams chats and Copilot interactions' na lista de locais de retenção."
+    }
+   },
+   {
+    "source": "mem-privacy-deletion",
+    "gap": "(e) a eliminação dos dados do Mem depois do encerramento",
+    "claim": "A política admite que a eliminação pode não alcançar todos os sistemas, backups incluídos.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe, mas só na seção 13 (California residents), e não na 8. Lá o contexto é restrito: 'If you are under 18 years of age, reside in California, and have a registered account... you have the right to request removal of unwanted data that you publicly post on the Services... We will make sure the data is not publicly displayed on the Services, but please be aware that the data may not be completely or comprehensively removed from all our systems (e.g. backups, etc.)'. O claim a generaliza para a eliminação em geral (A2). A seção 8 admite backups em outras palavras ('stored in backup archives'... 'until deletion is possible'), mas essa não é a frase citada.",
+    "corrected": "A seção 13 (direitos de residentes da Califórnia menores de 18 anos) avisa que, no pedido de remoção de dados publicados publicamente, os dados podem não ser removidos por completo de todos os sistemas (ex.: backups). Para a eliminação em geral, a admissão vem da seção 8: dados em backup ficam armazenados e isolados do tratamento 'until deletion is possible'.",
+    "quote": "the data may not be completely or comprehensively removed from all our systems (e.g. backups, etc.)",
+    "locator": "Privacy Policy, seções 8 e 13",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A seção 8 da mesma política: 'if this is not possible (for example, because your personal information has been stored in backup archives), then we will securely store your personal information and isolate it from any further processing until deletion is possible.' Ela entrega o valor prometido pelo claim, que é a admissão de que backups podem reter dados após a eliminação.",
+     "medida": "grep -oF 'then we will securely store your personal information and isolate it from any further processing until deletion is possible' no texto de get.mem.ai/privacy-policy: 1 ocorrência, na seção 8."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL https://get.mem.ai/privacy-policy | sed 's/<[^>]*>/ /g' | tr -s ' \\n' ' ' | grep -oE '.{450}comprehensively removed from all our systems.{30}'  # o trecho está sob a seção 13 e se aplica a menores residentes na Califórnia que pedem remoção de dados publicados; não é regra geral"
+    }
+   },
+   {
+    "source": "lgpd-art18-art37-art4",
+    "gap": "(c) e (d) LGPD: direitos do titular (art. 18), registro das operações (art. 37) e a exceção do uso pessoal (art. 4º, I)",
+    "claim": "A LGPD não se aplica ao tratamento por pessoa natural para fins exclusivamente particulares e não econômicos; uso profissional/corporativo de memória de IA fica fora dessa exceção.",
+    "verdict": "EXAGERADA",
+    "why": "A quote existe no art. 4º, I (o inciso diz 'realizado por pessoa natural para fins exclusivamente particulares e não econômicos;'). A primeira metade do claim é fiel. A segunda ('uso profissional/corporativo de memória de IA fica fora dessa exceção') não está no texto: o artigo não menciona uso profissional, corporativo nem IA. É inferência interpretativa (uso econômico não é 'não econômico'), apresentada como se fosse conteúdo do dispositivo. Verificação feita via WebFetch (extração por modelo, em trechos); o download direto por curl expirou, então não rodei grep -F local.",
+    "corrected": "A LGPD não se aplica ao tratamento realizado por pessoa natural para fins exclusivamente particulares e não econômicos (art. 4º, I). O dispositivo não menciona uso profissional/corporativo nem IA; que esse uso fique fora da exceção é interpretação (o fim deixa de ser exclusivamente particular e não econômico), a rotular como leitura nossa.",
+    "quote": "I - realizado por pessoa natural para fins exclusivamente particulares e não econômicos;",
+    "locator": "Lei 13.709/2018, art. 4º, I",
+    "superacao": {
+     "classe": "nenhuma",
+     "achada": false,
+     "o_que": "Nenhum trecho da lei sustenta a extensão ao uso profissional/corporativo de memória de IA.",
+     "medida": "WebFetch com prompt de transcrição literal do art. 4º, I, art. 18 e art. 37 sobre os primeiros 100000 de 125310 caracteres da página; nenhuma menção a uso profissional, corporativo ou IA nesses dispositivos. Os últimos 25310 caracteres (provavelmente disposições finais) não foram lidos."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch http://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm e ler o art. 4º, I: o trecho cobre só 'pessoa natural... fins exclusivamente particulares e não econômicos'; a parte do claim 'uso profissional/corporativo de memória de IA' não tem sustentação textual"
+    }
+   },
+   {
+    "source": "lgpd-art18-art37-art4",
+    "gap": "(c) e (d) LGPD: direitos do titular (art. 18), registro das operações (art. 37) e a exceção do uso pessoal (art. 4º, I)",
+    "claim": "O titular tem direito, a qualquer momento e mediante requisição, a confirmação, acesso, correção, anonimização/bloqueio/eliminação de dados.",
+    "verdict": "EXAGERADA",
+    "why": "A quote do caput do art. 18 existe ('O titular dos dados pessoais tem direito a obter do controlador, em relação aos dados do titular por ele tratados, a qualquer momento e mediante requisição:'). Os incisos I (confirmação), II (acesso) e III (correção de dados incompletos, inexatos ou desatualizados) conferem. O inciso IV, porém, limita a anonimização, bloqueio ou eliminação a 'dados desnecessários, excessivos ou tratados em desconformidade com o disposto nesta Lei'. O claim diz 'eliminação de dados' sem esse qualificador, o que sugere um direito geral de apagar quaisquer dados. A eliminação ampla só existe, para dados tratados com consentimento, no inciso VI. O art. 18, § 3º também exige requerimento expresso do titular ou representante, e o claim cita só o caput. Verificação via WebFetch (extração por modelo); curl direto expirou.",
+    "corrected": "O titular tem direito a obter do controlador, a qualquer momento e mediante requisição: confirmação da existência de tratamento (I); acesso aos dados (II); correção de dados incompletos, inexatos ou desatualizados (III); e anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade com a Lei (IV). A eliminação dos dados tratados com consentimento está no inciso VI, com ressalva do art. 16.",
+    "quote": "O titular dos dados pessoais tem direito a obter do controlador, em relação aos dados do titular por ele tratados, a qualquer momento e mediante requisição:",
+    "locator": "Lei 13.709/2018, art. 18, caput e incisos I-IV",
+    "sourceTier": 10,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "Art. 18, IV do mesmo documento: 'anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade com o disposto nesta Lei;', mais o inciso VI para eliminação de dados tratados com consentimento. Entrega o valor que o claim prometia (direitos de correção/eliminação do titular), com o alcance correto.",
+     "medida": "Transcrição literal dos incisos I-IX do art. 18 obtida do documento planalto.gov.br via WebFetch (caracteres 0 a 100000); inciso IV com o qualificador conferido contra o texto do claim."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch http://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm e ler o art. 18, IV: 'anonimização, bloqueio ou eliminação de dados desnecessários, excessivos ou tratados em desconformidade com o disposto nesta Lei'; a palavra do claim que o trecho não sustenta é 'eliminação de dados' sem o qualificador"
+    }
+   }
+  ],
+  "elenxo": {
+   "objections": [
+    {
+     "target": "claim 1 [anthropic-memory-export]: em Team/Enterprise o membro exporta a memória só se a organização ligou 'Allow members to export their own data'; o owner não vê a opção",
+     "survives": true,
+     "evidence": "A citação ancorada ('On Team and Enterprise plans, users see it only if Allow members to export their own data is on for their organization', art. 12123587) responde à lacuna: o membro exporta, mas só com a chave do dono. A segunda frase do claim, 'O dono (owner) não vê a opção', NÃO está no QUOTE nem no LOCATOR. É afirmação sem âncora colada a uma claim ancorada. Ela não muda a célula 'o membro exporta?', por isso fica como limite.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -cF 'Allow members to export' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # 0 antes desta rodada; e conferir que o QUOTE da claim 1 não contém 'owner'"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "um trecho verbatim do art. 12123587 sobre a visibilidade da opção para o owner",
+      "medida": "procurado no QUOTE e no LOCATOR da claim 1 desta rodada: o trecho cita só 'users'; a página não foi reaberta para achar a frase do owner"
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "claim 2 [anthropic-memory-export]: a opção some se a memória estiver desligada ou se a exportação estiver bloqueada",
+     "survives": false,
+     "evidence": "O QUOTE verbatim ('This option doesn't appear if memory is off or data export is blocked.', art. 12123587) sustenta exatamente o que o claim diz. Ele completa a claim 1 com as duas condições que anulam a exportação. Não prova menos do que afirma."
+    },
+    {
+     "target": "claim 3 [anthropic-memory-export]: a exportação geral do membro depende do owner, e o escopo declarado é chats e links de artefatos",
+     "survives": false,
+     "evidence": "O QUOTE do art. 9450526 sustenta a dependência da chave do owner. O claim declara com honestidade que esse escopo não cita memória e não infere que a memória vá junto. Ele é coerente com as claims 1 e 2: a memória tem rota própria, pelo art. 12123587."
+    },
+    {
+     "target": "claim 4 [anthropic-memory-export]: sobre sair da organização, só se diz que os links de artefatos podem deixar de abrir; nada sobre o ex-membro exportar a memória",
+     "survives": true,
+     "evidence": "A claim é uma ausência declarada, e ela mantém aberta a subpergunta que a E_OBJECAO_38_ANTHROPIC_MEMBER_EXPORT_UNANCHORED levantava: a pessoa LEVA a memória ao sair? As claims 1 a 3 provam a exportação ENQUANTO membro e só com a chave do owner. Nenhuma claim diz se o ex-membro ainda exporta, nem se a memória dele é retida ou apagada (E_KG79_ANTHROPIC_EXIT_RETENTION_NOT_COVERING_MEMORY segue de pé). Como a claim declara a própria lacuna, a objeção é restrição declarada: a célula do Claude deve dizer 'exporta só antes da remoção e se o owner ligar a chave; após a saída, não documentado'.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "releia as claims ancoradas 1 a 4 do prompt: nenhuma tem answersGap sobre a exportação ou o destino da memória do ex-membro depois da remoção"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "um artigo da Anthropic sobre remover membros (SCIM ou admin) que diga o destino da memória do removido",
+      "medida": "procurado nos artigos 12123587, 9450526 e 11817273 (trace da E_OBJECAO_38), as únicas fontes Anthropic desta rodada e da anterior: nenhum trata da memória após a remoção"
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "claim 5 [copilot-memory-on-exit]: a memória fica na pasta 'CopilotMemory' e é achada pela classe IPM.Contact",
+     "survives": true,
+     "evidence": "O QUOTE (copilot-personalization-memory, nota de DSR) prova só a LOCALIZAÇÃO da memória numa exportação para atender a um pedido de titular. Não diz nada do destino quando a conta é desligada, que é a lacuna. Ele identifica o objeto, mas não fecha a E_OBJECAO_41_MS_MEMORY_ON_EXIT_AND_WORK_IQ_UNREAD.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -n 'CopilotMemory' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # só o nó E_OBJECAO_41 e afins; nenhuma claim liga a pasta ao desligamento da conta"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "uma doc da Microsoft que diga o que acontece com a pasta CopilotMemory quando a conta é excluída",
+      "medida": "procurado nas claims 5 a 8 e nas rejeitadas 1 e 4 desta rodada: nenhuma doc lida liga a pasta ao ciclo de exclusão da conta"
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "claim 6 [copilot-memory-on-exit]: as políticas de retenção do Purview não se aplicam à memória (página atualizada em 2026-12-08), e a doc não diz o destino quando a conta é excluída",
+     "survives": true,
+     "evidence": "Há evidência contrária DENTRO desta rodada. A claim 6 cita 'Retention policies and retention labels configured in Purview by organization admins don't apply to Copilot memory.' A claim 8 (MC1478965) cita 'Microsoft Purview Data Lifecycle Management now supports retention of Microsoft 365 Copilot memory items'. CENÁRIO: um tenant com política de retenção do Purview que cobre a memória do Copilot tem um usuário excluído. Pela claim 6, a memória NÃO é retida pela política e segue o ciclo da caixa. Pela claim 8, ela É retida e fica acessível por eDiscovery. A célula 'a memória sobrevive ao desligamento?' sai 'não' ou 'sim' conforme a fonte que quem escreve escolher. Pode ser defasagem entre a doc e o rollout, mas nenhuma claim mede a data de GA nem qual texto vale hoje.",
+     "criterio": {
+      "id": "E1_EVIDENCIA_CONTRARIA",
+      "comando": "compare os QUOTEs: claim 6 (learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory, 'Retention policies for memories') x claim 8 (mc.merill.net/message/MC1478965, Summary)"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "a página primária do Purview sobre retenção do Copilot (learn.microsoft.com/en-us/purview/retention-policies-copilot, trace da E_OBJECAO_41) com a memória listada como local e a data de GA",
+      "medida": "procurado nas claims ancoradas desta rodada: nenhuma cita essa página nem a data de rollout da MC1478965"
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "claim 7 [copilot-memory-on-exit]: com hold antes da exclusão a caixa vira inativa e é retida (inferência: a pasta oculta acompanha a caixa)",
+     "survives": true,
+     "evidence": "O QUOTE (inactive-mailboxes-in-office-365) prova a regra da CAIXA. Que a pasta CopilotMemory a acompanhe é inferência, rotulada pelo próprio claim, e o verificador rejeitou a claim irmã 4 justamente por afirmar 'isso rege a pasta oculta' sem fonte. CENÁRIO: o mapa escreve 'com hold, a memória do Copilot do ex-funcionário fica numa caixa inativa'. Se a memória ficar fora do hold, como a claim 6 sugere para a retenção do Purview, a empresa conclui que preserva o que não preserva, ou o contrário. É a única ponte para a lacuna, e ela não tem âncora.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -cF 'inactive mailbox' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # 1, e o QUOTE da claim 7 não menciona Copilot memory"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "uma doc que diga que o hold ou a caixa inativa preservam a pasta CopilotMemory",
+      "medida": "procurado nas claims 5 a 8 e nas duas rejeitadas da Microsoft: a página de caixas inativas cita só 'Teams chats and Copilot interactions', outro objeto (nota do verificador)"
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "claim 8 [copilot-memory-on-exit]: MC1478965 (via espelho mc.merill.net) diz que o Purview DLM passa a reter itens de memória do Copilot",
+     "survives": true,
+     "evidence": "A fonte é um ESPELHO comunitário da mensagem do Message Center, não o centro de administração da Microsoft nem a Learn. O texto não cita conta excluída nem caixa inativa (o próprio claim admite), e 'versões inativas' são versões de ITEM, não caixa inativa. Também não traz status (preview ou GA) nem data. CENÁRIO: o mapa grava 'a memória do Copilot é retida após o desligamento via Purview' citando o espelho. Se o recurso for preview ou não estiver no tenant, o mapa promete uma retenção que o tenant não tem. Com a claim 6, o veredito vira ao arbítrio de quem escolhe a fonte.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -n 'MC1478965' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # só a E_OBJECAO_40/41 (MC não lida); o LOCATOR da claim 8 é mc.merill.net, não microsoft.com"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "a MC1478965 na fonte primária (admin.microsoft.com Message Center ou o roadmap do M365) com status e data, mais a doc do Purview que liste a memória do Copilot como local de retenção",
+      "medida": "procurado no LOCATOR das claims 5 a 8: só o espelho foi lido; nenhuma URL microsoft.com sustenta a MC"
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "claim 9 [notion-deprovisioned-transfer]: só o owner de um workspace Enterprise transfere o conteúdo do desprovisionado a outro usuário atual",
+     "survives": false,
+     "evidence": "O QUOTE verbatim do artigo 'Transfer content from a deprovisioned user' ('This feature allows a workspace owner of an Enterprise Plan workspace to transfer this content') é a fonte que a E_OBJECAO_45_NOTION_DEPROVISIONED_TRANSFER_UNREAD dizia não lida. Ele responde diretamente quem decide o destino e em que plano."
+    },
+    {
+     "target": "claim 10 [notion-deprovisioned-transfer]: elegível se o usuário saiu há menos de 30 dias e o workspace é Enterprise",
+     "survives": false,
+     "evidence": "O QUOTE ('The user was part of the workspace fewer than 30 days ago.') sustenta a janela. Junto com a claim 9, delimita o destino no tempo e no plano."
+    },
+    {
+     "target": "claim 11 [notion-deprovisioned-transfer]: só as páginas visíveis apenas ao que saiu vão ao destinatário; as compartilhadas ficam",
+     "survives": false,
+     "evidence": "O QUOTE ('Pages only that person could see are moved to the recipient.') sustenta o recorte. O 'ficam onde estão' das compartilhadas é corolário direto, sem salto."
+    },
+    {
+     "target": "claim 12 [notion-deprovisioned-transfer]: há a Content Transfer API, também restrita a owners Enterprise",
+     "survives": false,
+     "evidence": "O QUOTE ('Enterprise plan workspace owners can use the Content Transfer API to transfer pages') sustenta o claim como escrito."
+    },
+    {
+     "target": "claim 13 [notion-deprovisioned-transfer]: na remoção, as páginas privadas são ocultadas e não apagadas, voltam ao readicionar sem limite de tempo, e o restante exige retorno em até 30 dias",
+     "survives": true,
+     "evidence": "O QUOTE ('pages from the `Private` section of their left sidebar will be hidden from view.') sustenta só o 'ocultadas'. 'Não apagadas', 'sem limite de tempo' e 'o restante exige retorno em até 30 dias' não estão no trecho citado. Também repete o nó já existente E_KG79_NOTION_REMOVED_PRIVATE_PAGES_HIDDEN. O núcleo ancorado não muda a célula 'destino', por isso é limite: os prazos ficam como não ancorados.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "confira o QUOTE da claim 13: não contém 'days', 'time limit' nem 'deleted'"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "o trecho verbatim de 'Manage members, admins & guests in Notion' com a janela de 30 dias e a ausência de limite para as privadas",
+      "medida": "procurado no QUOTE e no LOCATOR da claim 13: só a frase 'hidden from view' foi conferida pelo verificador"
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "claim 14 [notion-deprovisioned-transfer]: quando o usuário sai, pode deixar páginas 'que ele possuía'",
+     "survives": true,
+     "evidence": "O 'owned' do QUOTE ('they may leave behind pages they owned') é o papel de produto (dono ou criador da página no workspace), não a titularidade contratual do conteúdo. A lacuna pede 'quem é dono'. CENÁRIO: a célula 'dono do conteúdo no Notion' é preenchida com 'o membro (pages they owned)', e daí se conclui que a pessoa tem direito de levar as notas. Mas a claim 9 mostra que quem decide o destino é o owner do workspace, e os Termos do Notion, que nenhuma claim leu, atribuem o conteúdo ao cliente ou ao workspace. A célula sai no sentido oposto conforme a leitura de 'owned'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -cF 'Customer Data' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # 0: nenhum nó ancora a titularidade contratual no Notion"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "os Termos ou o Master Subscription Agreement do Notion (cláusula de Customer Data/Content) que digam de quem é o conteúdo do workspace",
+      "medida": "procurado nas claims 9 a 14 desta rodada e por grep no grafo: 0 nós com 'Customer Data'; os Termos do Notion não foram lidos"
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "claim 15 [mem-privacy-deletion]: a ajuda do Mem fixa o calendário (somente leitura em 18/12/2026, encerramento em 15/01/2027) e cala sobre a eliminação",
+     "survives": false,
+     "evidence": "O QUOTE ('You can still read and export them until Mem shuts down on January 15, 2027.') sustenta o calendário, e o silêncio sobre a eliminação vem declarado, não inventado. É ausência honesta, e completa E_KG79_MEM_HELP_SIGN_IN_EXPORT_UNTIL_JAN15."
+    },
+    {
+     "target": "claim 16 [mem-privacy-deletion]: a política não trata do encerramento; a regra geral é eliminar ou anonimizar sem prazo",
+     "survives": true,
+     "evidence": "Há evidência contrária na MESMA política, não ancorada na rodada. Medido hoje (2026-12-17) por WebFetch em get.mem.ai/privacy-policy (atualizada em 13/08/2026), seção 3: 'We may share or transfer your information in connection with, or during negotiations of, any merger, sale of company assets, financing, or acquisition of all or a portion of our business to another company.' CENÁRIO: o Mem encerra em 15/01/2027 e vende os ativos (base de usuários inclusa). O mapa, lendo só a seção 8, diria 'os dados são eliminados ou anonimizados quando cessa a necessidade', mas a política autoriza a TRANSFERÊNCIA a um comprador. O destino sai oposto. Ressalva: a extração foi por modelo, sem grep -F local.",
+     "criterio": {
+      "id": "E1_EVIDENCIA_CONTRARIA",
+      "comando": "WebFetch https://get.mem.ai/privacy-policy, seção 3 ('Will your information be shared with anyone?'), trecho 'sale of company assets'; e grep -cF 'merger' no kg.yaml do grafo = 0"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "uma declaração do Mem sobre o destino dos dados (eliminação, prazo, ou transferência) depois de 15/01/2027",
+      "medida": "WebFetch da política hoje: 'no section on bankruptcy or on what happens to user data if the service is discontinued'; a help.mem.ai (claim 15) também cala"
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "claim 17 [mem-privacy-deletion]: quando a eliminação não é possível (backups), os dados são armazenados com segurança e isolados, sem prazo",
+     "survives": false,
+     "evidence": "O QUOTE da seção 8 ('then we will securely store your personal information and isolate it from any further processing') sustenta o claim. A versão rejeitada (a da seção 13, Califórnia) não foi reaproveitada aqui."
+    },
+    {
+     "target": "claim 18 [mem-privacy-deletion]: a pedido do titular, o Mem desativa ou elimina a conta e as informações, e pode reter parte",
+     "survives": false,
+     "evidence": "O QUOTE da seção 11 ('Upon your request to terminate your account, we will deactivate or delete your account and information') sustenta o claim, inclusive o 'desativa OU elimina', que não garante eliminação. Ele dá uma rota acionável antes de 15/01/2027."
+    },
+    {
+     "target": "claim 19 [mem-privacy-deletion]: resposta ao pedido de acesso ou eliminação em até 30 dias, sem ligação com o encerramento",
+     "survives": false,
+     "evidence": "O QUOTE da seção 16 ('We will respond to your request within 30 days.') sustenta o claim, que declara a falta de ligação com o encerramento. Não prova menos do que diz."
+    },
+    {
+     "target": "claim 20 [lgpd-art18-art37-art4]: art. 18, V, portabilidade conforme a regulamentação da ANPD, observados os segredos comercial e industrial",
+     "survives": true,
+     "evidence": "O texto legal está ancorado verbatim. Para a rodada, porém, a portabilidade depende de 'regulamentação da autoridade nacional', e nenhum nó ancora essa regulamentação. Os 'segredos comercial e industrial' alcançam justamente a memória de trabalho com conhecimento da empresa. O direito existe no papel, mas a rodada não prova que se aplica à memória de IA corporativa. Como o próprio QUOTE carrega as duas ressalvas, é restrição declarada.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -cF 'segredos comercial' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # 0 antes desta rodada; nenhum nó ancora regulamento de portabilidade da ANPD"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "uma resolução da ANPD que regulamente a portabilidade do art. 18, V",
+      "medida": "procurado nas claims ancoradas desta rodada e no grafo: nenhuma resolução de portabilidade citada; a fonte ANPD desta rodada ficou inalcançável"
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "claim 21 [lgpd-art18-art37-art4]: art. 18, VI, eliminação dos dados tratados com consentimento, salvo o art. 16",
+     "survives": true,
+     "evidence": "O texto está ancorado verbatim, mas o alcance é estreito. Só cobre dados tratados COM CONSENTIMENTO, e na relação de trabalho a base costuma ser contrato, obrigação legal ou legítimo interesse. A outra via de eliminação, o inciso IV ('desnecessários, excessivos ou em desconformidade'), foi REJEITADA na ancoragem por generalização. A rodada não sustenta um 'direito de apagar a memória de trabalho'. Como o claim está escrito com a ressalva, é limite.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "releia as claims rejeitadas: a do caput do art. 18 caiu por omitir o qualificador do inciso IV; nenhuma claim ancorada fixa a base legal do tratamento da memória no trabalho"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "uma claim ancorada sobre a base legal (art. 7º) da memória de IA no trabalho, ou o inciso IV reancorado com o qualificador",
+      "medida": "procurado nas 23 claims ancoradas: nenhuma trata do art. 7º nem reancora o inciso IV"
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "claim 22 [lgpd-art18-art37-art4]: art. 18, § 7º, a portabilidade não inclui dados anonimizados",
+     "survives": false,
+     "evidence": "O QUOTE verbatim sustenta o claim como escrito, sem extrapolação."
+    },
+    {
+     "target": "claim 23 [lgpd-art18-art37-art4]: art. 37, registro das operações de tratamento, especialmente no legítimo interesse",
+     "survives": false,
+     "evidence": "O QUOTE verbatim do art. 37 ancora o trecho que a 1ª rodada mediu e não ancorou (E_OBJECAO_53_LGPD_ART37_ART18_UNANCHORED), e responde diretamente à parte 'registro' da lacuna."
+    },
+    {
+     "target": "lacuna [anpd-relacoes-trabalho]: posição da ANPD, com id e URL, sobre IA ou dados pessoais nas relações de trabalho (E_OBJECAO_55, E_OBJECAO_54, E_OBJECAO_06, E_OBJECAO_35)",
+     "survives": true,
+     "evidence": "A fonte foi INALCANÇÁVEL nesta rodada, e nenhuma claim ancorada tem answersGap=anpd-relacoes-trabalho. Busca de hoje (WebSearch 'ANPD relações de trabalho dados pessoais guia orientativo empregador'): nenhum documento oficial da ANPD dedicado ao trabalho; só o guia de legítimo interesse (fev/2024), genérico. CENÁRIO: anexar as claims 47 a 49 da 1ª rodada, ou esta rodada, como superação da E_OBJECAO_55_ANPD_NO_WORKPLACE_POSITION faria o mapa dizer 'a ANPD já se posicionou sobre IA no trabalho', e a Nota Técnica nº 20/2026 (TS-04-2026) não traz essa posição: a única menção laboral era sugestão do CNPD, rejeitada.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "liste as claims ancoradas do prompt com answersGap [anpd-relacoes-trabalho]: 0; 'Fontes inalcançáveis: anpd-relacoes-trabalho'"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "o Guia Orientativo da ANPD sobre Agentes de Tratamento (trata o empregado subordinado como não operador) ou o Guia de Legítimo Interesse (2024), lidos na fonte com id e URL",
+      "medida": "WebSearch de hoje sem documento oficial dedicado ao trabalho; grep -cF 'Agentes de Tratamento' no kg.yaml do grafo = 0: os guias candidatos não foram lidos nem ancorados"
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "lacuna [lgpd-art18-art37-art4], parte do art. 4º, I (exceção do uso pessoal; E_OBJECAO_52)",
+     "survives": true,
+     "evidence": "A única claim do art. 4º, I foi REJEITADA como EXAGERADA. A 1ª metade era fiel ('realizado por pessoa natural para fins exclusivamente particulares e não econômicos'), mas a conclusão 'uso profissional fica fora da exceção' é inferência. Nenhuma claim ancorada fecha essa parte, e ela decide se o segundo cérebro pessoal que carrega notas de trabalho cai na LGPD (E_OBJECAO_52_LGPD_PERSONAL_BRAIN_INCIDENCE_UNREAD). O texto literal existe, e a inferência é a leitura natural de 'não econômicos'. Falta posição de autoridade, por isso fica como restrição declarada.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -cF 'exclusivamente particulares' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # 1 nó, e nenhuma claim ancorada desta rodada sobre o art. 4º, I"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "o art. 4º, I reancorado só com o texto literal, mais uma fonte da ANPD ou de doutrina que aplique a exceção ao uso misto (pessoal e trabalho)",
+      "medida": "procurado nas 23 claims ancoradas (nenhuma é o art. 4º, I) e na rejeitada, que caiu pela inferência"
+     },
+     "triage": "limite"
+    }
+   ],
+   "gapsClosed": [
+    "anthropic-memory-export: o membro exporta a memória ENQUANTO membro e só se o owner ligou 'Allow members to export their own data' (claims 1 a 3). Supera em parte a E_OBJECAO_38; o caso de quem saiu segue aberto (claim 4).",
+    "notion-deprovisioned-transfer, parte DESTINO: o owner de workspace Enterprise transfere as páginas só-privadas do desprovisionado a um usuário atual, em até 30 dias, pela UI ou pela Content Transfer API; as compartilhadas ficam (claims 9 a 12). Supera a E_OBJECAO_45 na leitura da fonte.",
+    "lgpd-art18-art37-art4, partes art. 18 (V, VI, § 7º) e art. 37: texto verbatim ancorado (claims 20 a 23). Supera a E_OBJECAO_53 no que ela dizia não ancorado."
+   ],
+   "gapsOpen": [
+    "copilot-memory-on-exit: as claims 6 e 8 se contradizem (o Purview não se aplica à memória x a MC1478965 diz que o DLM passa a reter). A ponte 'a pasta CopilotMemory segue a caixa inativa' é inferência (claim 7), e a MC só foi lida num espelho de terceiro. A E_OBJECAO_41 NÃO foi superada.",
+    "notion-deprovisioned-transfer, parte DONO: o 'owned' do Notion é papel de produto; a titularidade contratual (Termos ou MSA, Customer Data) não foi lida (claim 14).",
+    "mem-privacy-deletion: a política foi lida (a E_OBJECAO_59 superada só na leitura) e não promete eliminação depois do encerramento. A seção 3 autoriza transferir os dados em venda de ativos ou aquisição, e esse trecho não foi ancorado: o destino depois de 15/01/2027 é indeterminado.",
+    "anpd-relacoes-trabalho: fonte inalcançável, zero claims. E_OBJECAO_54, E_OBJECAO_55, E_OBJECAO_06 e E_OBJECAO_35 NÃO foram superadas.",
+    "lgpd-art18-art37-art4, parte art. 4º, I: a única claim foi rejeitada por inferência; o art. 18, IV também caiu por generalização.",
+    "anthropic-memory-export, subparte DEPOIS DA SAÍDA: nenhum artigo diz se o ex-membro exporta ou se a memória dele é retida ou apagada (claim 4; E_KG79_ANTHROPIC_EXIT_RETENTION_NOT_COVERING_MEMORY)."
+   ],
+   "recommendation": "O QUE A RODADA SUSTENTA (pode virar nó novo apendado):\n\n(a) Claude Team/Enterprise: a exportação da memória pelo membro depende da chave do owner e some com a memória desligada ou a exportação bloqueada (claims 1 a 3). Ligar à E_OBJECAO_38 como superação PARCIAL, nunca total: a claim 4 mantém aberto o caso de quem saiu. A frase 'o owner não vê a opção' fica fora do nó, porque não está no QUOTE.\n\n(b) Notion: o destino do conteúdo do desprovisionado está ancorado (claims 9 a 12): só o owner Enterprise, em até 30 dias, só as páginas privadas, pela UI ou pela API. Ligar à E_OBJECAO_45 como superação e à E_KG79_NOTION_REMOVAL_SOURCE_SILENT_ON_OWNERSHIP como complemento. A claim 13 entra só com 'ocultadas', sem os prazos. A claim 14 NÃO pode preencher a célula 'dono do conteúdo': 'owned' é papel de produto.\n\n(c) LGPD: os arts. 18 (V, VI, § 7º) e 37 estão verbatim (claims 20 a 23). Ligar à E_OBJECAO_53 como superação, declarando que a portabilidade depende de regulamento da ANPD não ancorado e que a eliminação do VI vale só para o que foi tratado com consentimento.\n\n(d) Mem: a política foi lida. Ligar à E_OBJECAO_59 como superação da LEITURA, não da pergunta: a política não promete eliminação após o encerramento (claims 15 a 19).\n\nO QUE A RODADA NÃO SUSTENTA (as objeções seguem de pé e bloqueiam):\n\n(1) O destino da memória do Copilot no desligamento: a claim 6 contradiz a claim 8, a 7 é inferência e a 8 vem de um espelho comunitário. Não anexar nada à E_OBJECAO_41 como superação. Próxima leitura: a MC1478965 na fonte da Microsoft e learn.microsoft.com/en-us/purview/retention-policies-copilot.\n\n(2) A posição da ANPD sobre o trabalho: a fonte ficou inalcançável. E_OBJECAO_54, E_OBJECAO_55, E_OBJECAO_06 e E_OBJECAO_35 continuam abertas. Candidatos a ler na fonte, com id e URL: o Guia Orientativo de Agentes de Tratamento e o de Legítimo Interesse (2024). Hoje (WebSearch de 2026-12-17) não há documento da ANPD dedicado às relações de trabalho, e 'a ANPD não tem posição específica' também precisaria ser ancorado, não suposto.\n\n(3) A eliminação no Mem: a seção 3 da política (WebFetch de hoje, atualizada em 13/08/2026) autoriza a transferência em 'sale of company assets', ainda não ancorada. Gravar 'eliminação' como destino seria errado; o certo é 'indeterminado, com transferência possível'. A rota acionável é o titular pedir o encerramento da conta antes de 15/01/2027 (claim 18).\n\n(4) O art. 4º, I: rejeitado na ancoragem. Reancorar só o texto literal e deixar a aplicação ao uso misto como inferência rotulada. A E_OBJECAO_52 segue aberta.\n\n(5) A titularidade contratual no Notion: ler os Termos ou o MSA (Customer Data).\n\nNenhum desses itens foi descartado por orçamento: os cinco ficam como objeções sobreviventes com superação não achada e medida."
+  },
+  "stats": {
+   "sources": 6,
+   "reached": 5,
+   "anchored": 23,
+   "rejected": 6,
+   "nodesAdded": 40,
+   "edgesAdded": 96,
+   "nodesTotal": 234
+  },
+  "overcoming": {
+   "found": 3,
+   "nodesCounted": 28,
+   "edgesCounted": 28,
+   "base": {
+    "nodes": 25,
+    "edges": 25,
+    "measured": true
+   },
+   "recusedAnchor": 0,
+   "recusedElenxo": 0,
+   "recused": []
+  }
+ },
+ "totalTokens": 1122457,
+ "totalToolCalls": 118
+}

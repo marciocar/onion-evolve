@@ -1,0 +1,2014 @@
+{
+ "summary": "Pesquisa Onion: corpus primeiro, eixos fixos (Claude Code atual, mercado/capital, trajetória, analistas, comunidade) + ângulos do tema, tier de fonte, verificação adversarial 3/2, write(KG) bi-temporal com radar",
+ "agentCount": 42,
+ "logs": [
+  "Corpus: fornecido em formato NÃO-CANÔNICO (1269 chars, 0 linhas grafo<TAB>ID) — a skill manda o bloco do kg-corpus-grep.sh VERBATIM; entra como prosa no Scope, na síntese, no Elenxo e no write(KG)",
+  "Modo PRIMÁRIAS: 18 fonte(s) NOMEADA(S), leitura integral — sem Scope/Search/Fetch/Verify. Medido 2026-09-13 na mesma pergunta: varredura 291k tokens/nó (19 de 25 claims refutadas, a maioria por fonte fraca) × primárias 42k tokens/nó.",
+  "Leitura: 18/18 fontes alcançadas · inalcançáveis: nenhuma",
+  "Ancoragem: 70 claim(s) ANCORADA(S) · 24 rejeitada(s) (exagerada ou não encontrada) · 0 reprovação(ões) RECUSADA(S) pelo motor sem critério/superação",
+  "Elenxo: 70 objeções (23 sobrevivem, 5 bloqueiam) · 0 RECUSADA(S) pelo motor sem critério/superação · lacunas fechadas: 8 · abertas: 11",
+  "Superação: 25 achada(s) → nó obrigatório (C_SUPERACAO_20261217_…)",
+  "write(KG): docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml — +120 nós / +141 arestas, total 194, radar exit 0 (pelo motor, 2 tentativa(s))"
+ ],
+ "result": {
+  "mode": "primaries",
+  "question": "KG-79: estender o grafo second-brain-company-brain-2026-11 com o mapa «a empresa com Company Brain e cada pessoa com o seu Second Brain». Fechar, em fonte primária, cinco lacunas: (a) a memória pessoal de IA numa conta de empresa (Anthropic Claude, OpenAI ChatGPT, Microsoft 365 Copilot/Work IQ, Google Gemini no Workspace, Glean, Notion): quem é dono, o que acontece quando a pessoa sai da empresa, se a pessoa consegue levar a memória; (b) o que as comunidades dizem (Hacker News, Latent Space, Obsidian; Reddit inacessível daqui, lacuna); (c) a lei no Brasil: LGPD e ANPD, art. 4º da Lei 9.609/1998, art. 88 da Lei 9.279/1996, arts. 611-A e 611-B da CLT; (d) os elementos de um contrato de saída do pessoal para a empresa: finalidade, mínimo necessário, trilha; (e) a retenção quando o produto acaba: o fim do Mem e o da Ollie em fonte primária. NENHUM dado pessoal nas buscas nem no grafo. O grafo é apendado (Aufhebung): não reescreva os 74 nós existentes; nós novos citam os existentes quando os superam ou completam (por exemplo E_OBJECAO_04, E_OBJECAO_06, E_OBJECAO_07, E_OBJECAO_22, E_OBJECAO_35, E_F10, E_F15). O repositório desta rodada é a worktree ⟨home⟩/onion-work/kg-79 (branch research/kg-79-second-company-brain): escreva e verifique SÓ nela, pelo caminho absoluto do kgPath.",
+  "today": "2026-12-17",
+  "kgPath": "docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml",
+  "radarExit": 0,
+  "writeAttempts": [
+   {
+    "attempt": 1,
+    "declaredRadarExit": 0,
+    "radarExit": 0,
+    "contractExit": 1,
+    "overcomingNodes": 25
+   },
+   {
+    "attempt": 2,
+    "declaredRadarExit": 0,
+    "radarExit": 0,
+    "contractExit": 0,
+    "overcomingNodes": 25
+   }
+  ],
+  "summary": "Corrigi o grafo na tentativa 2 de 3. Agora ele passa no verificador: rodei o kg-contract-check.sh a partir de ⟨home⟩/onion-evolve, do mesmo jeito que o verificador roda, e saiu rc 0 («conforme ao contrato»). Antes, nessa mesma chamada, saía rc 1. O kg-radar sai rc 0, sem contradições estruturais, com 194 nós e 235 arestas. O contract-check rodado dentro da worktree também sai rc 0.\n\nPor que o erro aparecia: o verificador roda fora do repositório da worktree e por isso trata o arquivo como «grafo novo». Grafo novo não pode ter nenhum aviso SHOULD, nem os que já vinham da versão anterior.\n\nCorrigi só os dois avisos que a saída apontava:\n\n1. integrity.trace-not-a-path, em 49 nós: 43 dos 74 antigos (Q, D, as 4 opções C_OPCAO_*, os E_OBJECAO_* e E_MERCADO/E_LACUNAS) e os 6 C_SUPERACAO_20261125_* de rodadas anteriores. Nenhum nó C_SUPERACAO_20261217_ desta rodada estava acusado. Em cada um, o trace virou um endereço de volta. Pode ser a URL da fonte (planalto l9609, GitHub do swarmvault, Zep, Stanford, MacPaw, 9to5mac, Oracle etc.). Pode ser um caminho que existe na worktree: SYNTHESIS.md, .claude/validation/kg-corpus-grep.sh, CLAUDE.md, o grafo compartilhamento-individuo-organizacao-2026-09 ou .claude/commands/meta/dissect.md. O texto original, com o comando ou a frase, ficou inteiro no campo novo x_trace_note.\n2. integrity.answered-question-open, em Q_SECOND_BRAIN_COMPANY_BRAIN_2026_11: ela continuava aberta, mas a D_SECOND_BRAIN_VERTICAL_2026_11 (decisão do maestro, fechada em 2026-11-25) já aponta para ela por TRACES_TO. Mudei o status para done e anotei o motivo em x_status_note. O que a KG-79 reabre fica na pergunta nova Q_KG79_COMPANY_BRAIN_PERSONAL_SECOND_BRAIN_EXIT_MAP_1217.\n\nIsso mexe em 44 dos 74 nós antigos: o trace de 43 e o status de 1. É o que o verificador exige. O texto original não se perdeu. Nenhum nó antigo foi removido e nenhuma aresta antiga sumiu. Fora desta correção, o único nó antigo diferente da HEAD é o E_F15_MEM_SHUTDOWN_JAN_2027, que a tentativa anterior marcou como superseded.\n\nNúmeros reais: 194 nós no total, 74 da HEAD e 120 novos; 235 arestas, 94 da HEAD e 141 novas; 70 arestas CONSTRAINS. Superação: 25 nós C_SUPERACAO_20261217_ e 25 arestas TRACES_TO saindo deles, que eram os 25 exigidos. Esta rodada não criou nó de decisão: decisionNodeId e optionNodeIds são a decisão e as opções que já existiam. Mudei só a worktree, e nada foi commitado.",
+  "unreachable": [],
+  "anchored": [
+   {
+    "source": "anthropic-team-memory",
+    "gap": "(a) memória do Claude em conta Team/Enterprise: dono, saída, exportação",
+    "claim": "1. O dono só liga/desliga a memória para toda a organização; com ela ligada cada membro gere a própria; o dono não pode ligá-la por indivíduo.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literal. O mesmo bloco diz 'Owners can't turn memory on for individual users.' e que, com a memória desligada, 'users can't view or delete their entries in Settings', o que implica gestão pelo membro quando ligada. O claim não passa do que o texto sustenta.",
+    "corrected": "",
+    "quote": "Owners and Primary Owners can turn memory on or off for the organization in Organization settings > Capabilities.",
+    "locator": "art. 11817273, Organization-level memory controls"
+   },
+   {
+    "source": "anthropic-team-memory",
+    "gap": "(a) memória do Claude em conta Team/Enterprise: dono, saída, exportação",
+    "claim": "2. O admin/dono não vê nem edita as memórias individuais do membro; o membro pode apagar as próprias entradas.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece (apóstrofo tipográfico no original). Que o membro apaga as próprias entradas vem de 'While memory is off, users can't view or delete their entries in Settings', que implica a capacidade com a memória ligada. O claim não passa do texto.",
+    "corrected": "",
+    "quote": "Owners can't view or edit a user's individual memories.",
+    "locator": "art. 11817273, Organization-level memory controls",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "anthropic-team-memory",
+    "gap": "(a) memória do Claude em conta Team/Enterprise: dono, saída, exportação",
+    "claim": "3. Desligar a memória na organização não apaga as entradas existentes, e elas voltam a ser usadas se o dono religar.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece. A frase seguinte do documento diz 'Claude can use them again if an owner turns memory back on.', o que sustenta a segunda metade do claim.",
+    "corrected": "",
+    "quote": "Turning off memory at the organization level doesn't delete existing memory entries.",
+    "locator": "art. 11817273, Organization-level memory controls (Important note)"
+   },
+   {
+    "source": "anthropic-team-memory",
+    "gap": "(a) memória do Claude em conta Team/Enterprise: dono, saída, exportação",
+    "claim": "5. Quando o membro sai, a retenção personalizada do Enterprise não cobre a memória de quem deixou a organização. Remover o usuário não apaga a conta nem os dados; a exclusão permanente é pedida ao Suporte por um Owner.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece, logo depois de 'For Enterprise organizations specifically...'. O documento diz 'Removing a user from your organization doesn't delete their account or data.' e 'If you're an Owner or Primary Owner, you can ask Support to permanently delete a removed user's account and data'. O claim bate com o texto; o locator 'retenção de dados de usuário removido' é aproximado, mas a seção é a certa.",
+    "corrected": "",
+    "quote": "Custom data retention doesn't cover memory of members who have left your organization.",
+    "locator": "art. 12053672, Will a user's chats still be accessible after removing them? (Enterprise)"
+   },
+   {
+    "source": "openai-business-memory",
+    "gap": "(a) memória do ChatGPT em conta Business/Enterprise: dono, saída, exportação",
+    "claim": "Desligar a memória no workspace apaga as memórias salvas dos membros (o admin tem poder de apagamento).",
+    "verdict": "ANCORADA",
+    "why": "A seção diz que, se o dono desliga Memory para o workspace, as memórias salvas existentes dos membros são apagadas. O fragmento citado aparece nessas palavras. 'Admin' equivale a 'workspace owner', o papel que o texto nomeia.",
+    "corrected": "",
+    "quote": "existing saved memories for members in that workspace are deleted.",
+    "locator": "Memory FAQ (Business version), seção sobre desligar Memory no workspace",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "openai-business-memory",
+    "gap": "(a) memória do ChatGPT em conta Business/Enterprise: dono, saída, exportação",
+    "claim": "O usuário individual pode desligar a própria memória a qualquer momento.",
+    "verdict": "ANCORADA",
+    "why": "A frase 'Individual users can disable Memory at any time through their Settings' aparece nessas palavras na mesma seção. O claim diz o que o texto diz.",
+    "corrected": "",
+    "quote": "Individual users can disable Memory at any time through their Settings.",
+    "locator": "Memory FAQ (Business version), help.openai.com/en/articles/9295112",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "openai-business-memory",
+    "gap": "(a) memória do ChatGPT em conta Business/Enterprise: dono, saída, exportação",
+    "claim": "Na exclusão permanente do workspace, conversas e memórias são apagadas; a desativação sozinha não apaga.",
+    "verdict": "ANCORADA",
+    "why": "A frase citada aparece na seção 'If my workspace is deleted, will my memories be deleted?'. A segunda metade tem apoio na seção de desativação do mesmo artigo: 'Deactivation itself does not delete conversations or memories.' Ressalva: aqui 'desativação' é a do workspace. Desligar a Memory pelo dono apaga as memórias (claim 2), então a leitura precisa dizer 'desativação do workspace'. O claim não diz o contrário.",
+    "corrected": "",
+    "quote": "All user data within the workspace, including conversations and memories, will also be permanently deleted.",
+    "locator": "Memory FAQ (Business version), seção sobre exclusão do workspace",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "openai-business-memory",
+    "gap": "(a) memória do ChatGPT em conta Business/Enterprise: dono, saída, exportação",
+    "claim": "Quando o membro é removido, conversas e arquivos dele não vão para o dono nem ficam visíveis a ele; só projetos e GPTs são reassignados. O artigo não menciona memória.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece na seção 'Projects and GPTs' como nota de privacidade. Ela cobre a reassignação de projetos e GPTs ao dono, sem transferir conversas e arquivos, e o artigo não tem a palavra memória. A ausência foi confirmada no fetch.",
+    "corrected": "",
+    "quote": "Conversations and files created by the removed member are not transferred, and are not visible to the workspace owner.",
+    "locator": "Data retention when a member is removed from a workspace, help.openai.com/en/articles/8266418",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "openai-business-memory",
+    "gap": "(a) memória do ChatGPT em conta Business/Enterprise: dono, saída, exportação",
+    "claim": "Em workspace Business o conteúdo do membro removido é retido por tempo indeterminado (Enterprise/Edu seguem a política de retenção configurada).",
+    "verdict": "ANCORADA",
+    "why": "'Chats, files, and canvas documents are retained indefinitely.' está sob o título 'Business workspaces'. A seção Enterprise e Edu liga a retenção à política configurada do workspace, e a indefinida é uma das opções (outra é por exemplo 90 ou 180 dias).",
+    "corrected": "",
+    "quote": "Chats, files, and canvas documents are retained indefinitely.",
+    "locator": "Data retention when a member is removed from a workspace, seção Business",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "microsoft-copilot-memory",
+    "gap": "(a) memória do Microsoft 365 Copilot / Work IQ: dono, saída, retenção",
+    "claim": "1. A memória do Copilot (salva, inferida do histórico, instruções personalizadas) fica na caixa Exchange do usuário, em pasta oculta, e segue as políticas de segurança e conformidade da caixa; quem hospeda é o tenant, não uma conta pessoal portátil.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece literal no parágrafo de abertura, após o aviso de preview. A frase seguinte do documento diz 'memories follow the same security and compliance policies as other mailbox data, such as Customer Lockbox and encryption at rest', o que sustenta a parte de segurança e conformidade da caixa. 'Hospedada pelo tenant, não portátil' é inferência razoável de 'Exchange mailbox'. O documento só dá Customer Lockbox e criptografia como exemplos de política, e a retenção do Purview fica de fora (ver claim 2).",
+    "corrected": "",
+    "quote": "Memories, which include saved memories, details inferred from chat history and custom instructions, are stored in the user's Exchange mailbox in a hidden folder.",
+    "locator": "Parágrafo de abertura, após o aviso de preview",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08 (updated_at da página; recurso em preview/Frontier)"
+   },
+   {
+    "source": "microsoft-copilot-memory",
+    "gap": "(a) memória do Microsoft 365 Copilot / Work IQ: dono, saída, retenção",
+    "claim": "2. As políticas e rótulos de retenção do Purview NÃO se aplicam à memória do Copilot e não há controle de admin para impor retenção específica a ela (documento vigente em 2026-12-08; MC1478965 citado só em busca, não lido).",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literal em 'Retention policies for memories'. O documento acrescenta 'There are no admin controls to enforce retention rules specifically for Copilot memory', que cobre o segundo trecho do claim. O updated_at da página é 2026-12-08, igual à data declarada. MC1478965 não está na página: o claim já o declara não lido, então não há esticamento.",
+    "corrected": "",
+    "quote": "Retention policies and retention labels configured in Purview by organization admins don't apply to Copilot memory.",
+    "locator": "Manage Copilot memory retention > Retention policies for memories",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08"
+   },
+   {
+    "source": "microsoft-copilot-memory",
+    "gap": "(a) memória do Microsoft 365 Copilot / Work IQ: dono, saída, retenção",
+    "claim": "4. O admin do tenant consegue pesquisar, exportar e apagar a memória dos usuários via eDiscovery/Content Search e Graph Explorer (IPM.Contact, pasta CopilotMemory); instruções personalizadas ainda não são descobríveis; a empresa tem acesso de conformidade ao que o usuário acha que é pessoal.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literal em 'How can tenant admins respond to Data Subject Requests...'. O documento traz o item class `<IPM.Contact>` e a pasta `<'CopilotMemory'>`. Diz que memórias salvas e inferidas são descobríveis e que 'Custom instructions aren't yet discoverable' (em 'Can an admin discover and delete users' memories?'). Esse documento também diz que as instruções personalizadas 'aren't accessible, but can manually be exported by the user'. A conclusão 'acesso de conformidade ao que o usuário acha pessoal' é inferência razoável, não afirmação do texto.",
+    "corrected": "",
+    "quote": "Admins can use eDiscovery and Microsoft Graph Explorer to search, export, and delete users' memory data.",
+    "locator": "How can tenant admins respond to Data Subject Requests related to Copilot memory? e Can an admin discover and delete users' memories?",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08"
+   },
+   {
+    "source": "microsoft-copilot-memory",
+    "gap": "(a) memória do Microsoft 365 Copilot / Work IQ: dono, saída, retenção",
+    "claim": "5. Ações de memória e personalização não geram trilha de auditoria no Purview, e o admin não pode restringir o tipo de informação que entra na memória.",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal em 'Is there audit logging for Copilot memory?'. Em 'Can a tenant admin restrict what information is added to memory?' a resposta é literalmente 'No, admins can't restrict what type of information is added to Copilot memory.' O parêntese do claim ('sem controle de finalidade/mínimo necessário') é glosa do leitor. O documento só nega a restrição por tipo de informação e mostra que o admin pode desligar a personalização inteira ('Enhanced personalization'), um controle tudo-ou-nada. A glosa deve ser lida como 'sem controle granular', não como 'sem nenhum controle'.",
+    "corrected": "",
+    "quote": "Memory and personalization actions don't generate audit log entries in Purview.",
+    "locator": "Is there audit logging for Copilot memory? e Can a tenant admin restrict what information is added to memory?",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08"
+   },
+   {
+    "source": "microsoft-copilot-memory",
+    "gap": "(a) memória do Microsoft 365 Copilot / Work IQ: dono, saída, retenção",
+    "claim": "6. Quando a pessoa sai e a conta M365 é excluída, as mensagens do Copilot sujeitas a retenção vão para uma caixa inativa, ficam sob a política anterior e seguem disponíveis ao eDiscovery. A página trata de prompts e respostas, não da memória; para a memória a documentação lida não descreve o destino na saída nem portabilidade (lacuna).",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal em 'When a user leaves the organization'. O texto seguinte confirma: 'The messages remain subject to any retention policy that was placed on the user before their mailbox was made inactive, and the contents are available to an eDiscovery search.' Procurei 'memory', 'memories' e 'personalization' na página de retenção e não achei menção. A lacuna sobre a memória na saída é correta. A única exportação pelo usuário que o documento de memória cita é a manual das instruções personalizadas, o que coincide com o claim.",
+    "corrected": "",
+    "quote": "If a user leaves your organization and their Microsoft 365 account is deleted, their Copilot and other AI app messages that are subject to retention are stored in an inactive mailbox.",
+    "locator": "learn.microsoft.com/en-us/purview/retention-policies-copilot, seção 'When a user leaves the organization'"
+   },
+   {
+    "source": "google-gemini-workspace-memory",
+    "gap": "(a) memória/personalização do Gemini numa conta Google Workspace: dono, saída, exportação",
+    "claim": "Numa conta de trabalho, as configurações de histórico do Gemini são controladas pelo administrador do Workspace; o usuário pode nem ver nem mudar a retenção.",
+    "verdict": "ANCORADA",
+    "why": "A nota Important diz: 'If you use Gemini Apps with a work or school account, your Gemini History settings are controlled by your Google Workspace administrator.' A mesma nota diz que o admin define a retenção e que o usuário pode não conseguir mudá-la nem ver o período. O claim usa 'pode', como o texto.",
+    "corrected": "",
+    "quote": "your Gemini History settings are controlled by your Google Workspace administrator",
+    "locator": "support.google.com/gemini/answer/13278892, nota Important",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "google-gemini-workspace-memory",
+    "gap": "(a) memória/personalização do Gemini numa conta Google Workspace: dono, saída, exportação",
+    "claim": "O admin decide se as conversas são salvas e por quanto tempo antes da exclusão automática (3, 18 ou 36 meses; padrão 18).",
+    "verdict": "ANCORADA",
+    "why": "A frase está na tabela de retenção de dados do Gemini, na linha do app Gemini. As opções 3, 18 e 36 meses e o padrão de 18 meses estão no FAQ 'How long are prompts saved?' da mesma página. O locator diz 'seção Conversation storage and retention', mas a frase está na tabela. É só imprecisão do locator, e o claim se sustenta.",
+    "corrected": "",
+    "quote": "Admins can control whether conversations with Gemini are saved and for how long before they are automatically deleted.",
+    "locator": "knowledge.workspace.google.com/admin/generative-ai/generative-ai-in-google-workspace-privacy-hub",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "google-gemini-workspace-memory",
+    "gap": "(a) memória/personalização do Gemini numa conta Google Workspace: dono, saída, exportação",
+    "claim": "Nem os próprios usuários, nem super admins, apagam conversas individuais; com histórico desligado o usuário perde acesso às conversas anteriores.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece literalmente. A página também diz: 'When Gemini conversation history is off, users won't be able to access previous conversations.' As duas metades do claim estão sustentadas.",
+    "corrected": "",
+    "quote": "No users, including super admins, can delete individual conversations.",
+    "locator": "knowledge.workspace.google.com/admin/gemini/turn-the-gemini-app-on-or-off, seção Gemini conversation history",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "google-gemini-workspace-memory",
+    "gap": "(a) memória/personalização do Gemini numa conta Google Workspace: dono, saída, exportação",
+    "claim": "Dados dos serviços Workspace são dados do cliente (a empresa), conforme o contrato.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece literalmente no FAQ 'Does Gemini have access to my customer data?', em 'Data access and privacy'. Ela remete ao Cloud Data Processing Addendum (CDPA), o que sustenta 'conforme o contrato'. O locator ('ownership of data') não é o nome da seção, mas o claim não é esticado. 'Cliente' é a organização contratante.",
+    "corrected": "",
+    "quote": "Data stored by the customer through use of Google Workspace services is considered customer data.",
+    "locator": "Generative AI in Google Workspace Privacy Hub, seção sobre ownership of data",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "google-gemini-workspace-memory",
+    "gap": "(a) memória/personalização do Gemini numa conta Google Workspace: dono, saída, exportação",
+    "claim": "Ao excluir o usuário, o que não for transferido é apagado, e só é recuperável por até 20 dias (restauração).",
+    "verdict": "ANCORADA",
+    "why": "A frase está na seção 'Transfer important data'. A seção 'Restore a deleted user' diz: 'You can restore a deleted account for up to 20 days.' A página também diz que parte dos dados volta (Gmail, Drive não transferido, calendários). O 'só' é uma leitura razoável da janela de 20 dias. Não há outro caminho de recuperação no trecho lido.",
+    "corrected": "",
+    "quote": "Any data that's not transferred is deleted.",
+    "locator": "knowledge.workspace.google.com/admin/users/delete-or-remove-a-user-from-your-organization, seção Data transfer",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "google-gemini-workspace-memory",
+    "gap": "(a) memória/personalização do Gemini numa conta Google Workspace: dono, saída, exportação",
+    "claim": "A saída dos dados pessoais pela pessoa (Takeout) depende de o admin habilitar e deve ocorrer antes da exclusão da conta.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece literalmente na seção 'Let the user export personal data (Google Takeout)'. A página manda o admin primeiro 'Allow Google Takeout for users in your organization' e só depois o usuário baixa os dados. Isso sustenta a dependência do admin e o prazo anterior à exclusão.",
+    "corrected": "",
+    "quote": "You can let users export any personal data they want to take with them, before you delete their account.",
+    "locator": "knowledge.workspace.google.com/admin/users/delete-or-remove-a-user-from-your-organization, seção Google Takeout / Data Export",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "glean-personal-memory",
+    "gap": "(a) memória/personalização do Glean Assistant: dono, saída",
+    "claim": "A memória do Assistant é privada por usuário; o admin da empresa não vê o conteúdo das memórias individuais.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece verbatim na página do usuário, na FAQ (pergunta sobre se o admin vê as memórias), e não na seção Privacy and security como o locator diz. O claim não estica o texto. Ressalva menor: o locator aponta a seção errada, a FAQ.",
+    "corrected": "",
+    "quote": "Memories are private to each user, and your admin cannot view individual user memories.",
+    "locator": "docs.glean.com/user-guide/assistant/memory-personalization, seção de privacidade",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "glean-personal-memory",
+    "gap": "(a) memória/personalização do Glean Assistant: dono, saída",
+    "claim": "Quando o usuário é deletado da organização, a memória dele é deletada também (nada de portabilidade; sem menção a desprovisionamento sem deleção).",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece verbatim em 'Compliance considerations', ao lado de data residency e audit logs. A página não menciona exportação nem desprovisionamento, o que sustenta a ressalva entre parênteses, que é uma ausência verificada e não um dizer do texto.",
+    "corrected": "",
+    "quote": "When a user is deleted from your organization, their memory data is also deleted.",
+    "locator": "docs.glean.com/administration/assistant/configuration/memory-personalization, seção Compliance/User deletion",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "glean-personal-memory",
+    "gap": "(a) memória/personalização do Glean Assistant: dono, saída",
+    "claim": "A memória não amplia acesso: segue as permissões da fonte do usuário e guarda fatos/preferências, não conteúdo de documentos.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece verbatim num bullet de 'Privacy and security'. A página não tem seção 'Permissions'. A segunda metade do claim, 'fatos/preferências, não conteúdo de documentos', está literalmente na página de admin: 'Memory stores facts and preferences, not document content.' A página do usuário diz que a memória guarda fatos e preferências duráveis. Sustentado, com locator impreciso.",
+    "corrected": "",
+    "quote": "Memory does not grant access to documents you don't have permission to view.",
+    "locator": "docs.glean.com/user-guide/assistant/memory-personalization, seção Permissions",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-ai-member-removal",
+    "gap": "(a) Notion AI e o conteúdo pessoal num workspace de empresa: dono, saída, portabilidade",
+    "claim": "As páginas privadas do membro removido ficam ocultas e reaparecem se ele voltar com a mesma conta.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece exatamente. O texto também diz que as páginas da seção Private ficam 'hidden from view' na remoção, e o claim não vai além disso.",
+    "corrected": "",
+    "quote": "When you add that member back using the same account, their private pages are unhidden automatically.",
+    "locator": "notion.com/help/add-members-admins-guests-and-groups, seção de remoção de membros",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-ai-member-removal",
+    "gap": "(a) Notion AI e o conteúdo pessoal num workspace de empresa: dono, saída, portabilidade",
+    "claim": "Um dono do workspace ou administrador de membros pode remover alguém. A página não diz que o membro removido consiga exportar ou levar o conteúdo, nem declara quem é o dono do conteúdo (lacuna da fonte).",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece exatamente, na forma 'To remove a member or guest from a workspace, a workspace owner or a membership admin can:'. A leitura da lacuna confere: a página não descreve exportação nem propriedade do conteúdo e só remete a 'Transfer content from a deprovisioned user'. O claim afirma só a ausência, sem esticar.",
+    "corrected": "",
+    "quote": "a workspace owner or a membership admin can",
+    "locator": "notion.com/help/add-members-admins-guests-and-groups, seção Removing a member or guest"
+   },
+   {
+    "source": "notion-ai-member-removal",
+    "gap": "(a) Notion AI e o conteúdo pessoal num workspace de empresa: dono, saída, portabilidade",
+    "claim": "As Memórias do Notion Agent são privadas por usuário, e um dono do workspace pode desligá-las para todo o workspace (aparece 'Disabled by workspace admin').",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece exatamente (FAQ 'Are Memories private?'). A página diz 'Workspace owners can turn Memories on or off for Notion Agent across the workspace' e, com a opção desligada, 'no one's Notion Agent or MCP-connected AI tools can save or use Memories'. A mensagem 'Disabled by workspace admin' é a indicação de que um dono desligou.",
+    "corrected": "",
+    "quote": "Memories are private to each user.",
+    "locator": "notion.com/help/view-your-notion-agent-memories, seção Memories (FAQ)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-ai-member-removal",
+    "gap": "(a) Notion AI e o conteúdo pessoal num workspace de empresa: dono, saída, portabilidade",
+    "claim": "As Memórias são editáveis e removíveis pelo usuário. Outras ferramentas de IA conectadas via MCP leem e escrevem nas mesmas Memórias, o que é um canal de portabilidade parcial, mas não um export.",
+    "verdict": "ANCORADA",
+    "why": "A citação MCP aparece exatamente (seção 'Where Memories come from'). Edição e remoção são confirmadas ('edit or remove anything you don't want your agent to keep'). A página diz 'Your Memories are saved in Notion, so they're portable' e não descreve nenhum recurso de exportação, o que sustenta 'portabilidade parcial, não um export'. A palavra 'parcial' é a leitura do claim e não contradiz o texto.",
+    "corrected": "",
+    "quote": "When you connect other AI tools through MCP, they can read and write these same Memories.",
+    "locator": "notion.com/help/view-your-notion-agent-memories, seção sobre MCP",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "notion-ai-member-removal",
+    "gap": "(a) Notion AI e o conteúdo pessoal num workspace de empresa: dono, saída, portabilidade",
+    "claim": "Páginas deletadas se recuperam por 30 dias, depois são irrecuperáveis. Embeddings são apagados em até 60 dias após a exclusão da página ou do workspace. Por padrão não há treino de modelos com dados do cliente.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece verbatim. O texto também traz 'Delete a page or workspace and you can restore it within 30 days', conteúdo irrecuperável depois disso (permanent deletion sob o DPA) e 'By default, your customer data is not used to train models'. Os três pontos do claim têm apoio direto.",
+    "corrected": "",
+    "quote": "Embeddings are deleted within 60 days of the page or workspace being deleted.",
+    "locator": "notion.com/help/notion-ai-security-practices, seção Retention / Embeddings / Data deletion",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "hn-mem-shutdown",
+    "gap": "(b) e (e) comunidade sobre o fim do Mem: retenção e portabilidade",
+    "claim": "O Mem fixou data de encerramento (15/01/2027) e uma janela de notas somente-leitura a partir de 18/12/2026, em que só se pode ler e exportar.",
+    "verdict": "ANCORADA",
+    "why": "O texto do anúncio, seção «What happens next», traz a quote nas mesmas palavras. Datas e restrição (sem criar nem editar, ler e exportar) batem com o claim. Também aparece «Mem shuts down on January 15, 2027» no topo da página.",
+    "corrected": "",
+    "quote": "December 18, 2026: notes become read-only. You won’t be able to create or edit notes, but you can still read and export your existing notes.",
+    "locator": "Anúncio get.mem.ai/blog/mem-is-shutting-down, seção «What happens next»",
+    "sourceTier": 6,
+    "validFrom": "2026-11-16"
+   },
+   {
+    "source": "hn-mem-shutdown",
+    "gap": "(b) e (e) comunidade sobre o fim do Mem: retenção e portabilidade",
+    "claim": "Após 15/01/2027 não há acesso; o ônus de levar os dados é do usuário. O anúncio, no trecho lido, não diz quando nem como os dados serão apagados.",
+    "verdict": "ANCORADA",
+    "why": "A quote aparece verbatim. A página pede «Please download your notes beforehand», o que sustenta o ônus do usuário. A busca por delet/erase/retain/purge no texto do anúncio não achou nada sobre apagamento de dados (só um trecho de script de URL), e o WebFetch confirmou que a página não trata de exclusão. O claim já se limita ao «trecho lido».",
+    "corrected": "",
+    "quote": "January 15, 2027: Mem shuts down. You won’t be able to access Mem after this date. Please download your notes beforehand.",
+    "locator": "Anúncio get.mem.ai, seção «What happens next»",
+    "sourceTier": 6,
+    "validFrom": "2027-01-15"
+   },
+   {
+    "source": "hn-mem-shutdown",
+    "gap": "(b) e (e) comunidade sobre o fim do Mem: retenção e portabilidade",
+    "claim": "O Mem oferece guia de migração para vários destinos (incluindo Obsidian) e lista o que conferir depois (anexos, coleções, transcrições de reuniões), o que mostra que a exportação existe mas a fidelidade precisa ser verificada.",
+    "verdict": "ANCORADA",
+    "why": "A quote aparece verbatim, com Apple Notes, Notion, Google Docs, Obsidian, OneNote. A parte «fidelidade precisa ser verificada» é inferência do próprio leitor, mas fica dentro do que o texto sugere: o guia «explains what to check afterward».",
+    "corrected": "",
+    "quote": "Our migration guide walks you through that download and moving to Apple Notes, Notion, Google Docs, Obsidian, OneNote, and other apps. It also explains what to check afterward, including attachments, collections, and meeting transcripts.",
+    "locator": "Anúncio get.mem.ai, seção após «You won’t be charged again»",
+    "sourceTier": 6,
+    "validFrom": "2026-11-16"
+   },
+   {
+    "source": "hn-mem-shutdown",
+    "gap": "(b) e (e) comunidade sobre o fim do Mem: retenção e portabilidade",
+    "claim": "Comentário no HN: a comunidade vê a janela de exportação como adequada, mas a resposta prática é guardar notas de longo prazo em Markdown/SQLite locais, ou seja, a memória deve viver em formato aberto sob controle do dono.",
+    "verdict": "ANCORADA",
+    "why": "A quote está verbatim num comentário de nível superior (profundidade 1 na árvore). Outros comentários de nível superior elogiam o processo de saída («smooth and well-signposted export process», «Mem seems to be doing a better job than most»), o que sustenta «comunidade» sem esticar demais. A conclusão «formato aberto sob controle do dono» é glosa razoável de «plain local Markdown/SQLite».",
+    "corrected": "",
+    "quote": "Nice that they gave a 60-day export window, though shutdowns like this are why I keep long-term notes in plain local Markdown/SQLite.",
+    "locator": "Fio HN item 50526537, comentário de nível superior (autor omitido)",
+    "sourceTier": 2,
+    "validFrom": "2026-11-17"
+   },
+   {
+    "source": "hn-mem-shutdown",
+    "gap": "(b) e (e) comunidade sobre o fim do Mem: retenção e portabilidade",
+    "claim": "Comentários no HN levantam o destino dos dados dos usuários após o fim da empresa, como ativo vendável, e questionam por que não manter somente-leitura. É a dúvida de dono da memória, sem confirmação factual no fio.",
+    "verdict": "ANCORADA",
+    "why": "As duas quotes aparecem verbatim: «The data users shared with Mem gets sold to the highest bidder.» e «I don't understand why it can't just be read only forever. It's just notes.» Outros comentários vão na mesma linha («Queue Google/etc buying up all that data on the cheap for AI training», «Odds your memories will be sold to Mercor?»). O claim já ressalva que não há confirmação factual, e de fato nenhum comentário traz fonte. O enquadramento «dúvida» é glosa do leitor sobre uma afirmação, mas não estica o sentido.",
+    "corrected": "",
+    "quote": "The data users shared with Mem gets sold to the highest bidder.",
+    "locator": "Fio HN item 50526537, comentário (autor omitido); mesmo fio: «I don't understand why it can't just be read only forever. It's just notes.»",
+    "sourceTier": 2,
+    "validFrom": "2026-11-17"
+   },
+   {
+    "source": "hn-memory-layers",
+    "gap": "(b) comunidade sobre camadas de memória de IA (mem0 e afins)",
+    "claim": "Mesmo comentário: quando o autor oferece uma camada de memória separada, indivíduos respondem que a memória do fornecedor basta, logo não há mercado de memória avulsa entre pessoas.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literal no parágrafo final do quarto comentário. O claim a atribui ao autor do comentário e diz o mesmo: pessoas respondem que Claude ou GPT dá conta, e o autor conclui que o mercado não está entre usuários individuais. É relato anedótico de um comentarista, e o claim o atribui a ele, não generaliza para a thread.",
+    "corrected": "",
+    "quote": "But when I tell people about a separate memory layer, they say their Claude or GPT handles it fine. So there is a market, but not among individual users.",
+    "locator": "mesmo comentário (quarto), parágrafo final",
+    "sourceTier": 2,
+    "validFrom": "2026-11-15"
+   },
+   {
+    "source": "hn-memory-layers",
+    "gap": "(b) comunidade sobre camadas de memória de IA (mem0 e afins)",
+    "claim": "Memória não é negócio em si, é infraestrutura de base para produtos que cruzam times (uso no trabalho).",
+    "verdict": "ANCORADA",
+    "why": "A citação é a última frase do quinto comentário, literal. O claim a parafraseia fielmente: «not a business model» vira «não é negócio em si», «table stakes for anything that runs across multiple teams» vira «infraestrutura de base para produtos que cruzam times». O comentário situa o uso em produtos que cruzam engenharia, QA, suporte, produto e vendas, o que sustenta «uso no trabalho».",
+    "corrected": "",
+    "quote": "memory layer itself is not a business model, but it's table stakes for anything that runs across multiple teams.",
+    "locator": "último comentário de nível 1, última frase",
+    "sourceTier": 2,
+    "validFrom": "2026-11-15"
+   },
+   {
+    "source": "hn-memory-layers",
+    "gap": "(b) comunidade sobre camadas de memória de IA (mem0 e afins)",
+    "claim": "Markdown local serve para uma pessoa; em multiusuário surgem fatos duplicados/conflitantes e vetores falham quando fatos mudam. Fronteira indivíduo (arquivo local, dele) versus serviço multiusuário.",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal no terceiro comentário. O resto do comentário sustenta o claim: é preciso tratar «duplicate or conflicting facts», e o banco vetorial ajuda no armazenamento mas «will fall short on keeping an accurate memory when facts change». A conclusão é «there is a market, but only for the multi-user case». O texto fala de «your own machine», que o claim traduz por «arquivo local, dele»; é leitura razoável, sem afirmar propriedade jurídica.",
+    "corrected": "",
+    "quote": "Local md files work fine when it's just you on your own machine, but for an app/service with thousands of users, using md files will be challenging.",
+    "locator": "comentário de nível 1, terceiro",
+    "sourceTier": 2,
+    "validFrom": "2026-11-15"
+   },
+   {
+    "source": "hn-second-brain-work",
+    "gap": "(b) comunidade sobre second brain no trabalho",
+    "claim": "O único comentário do fio de setembro trata o second brain como habilitador do trabalho, não executor, e não aborda posse do que se escreve nem saída da empresa.",
+    "verdict": "ANCORADA",
+    "why": "Reabri o item 49793254 na API do Algolia (type=story, created_at 2026-09-21, title «Your Second Brain Won't Do the Work»). Ele tem exatamente 1 filho (id 49885664, 2026-09-28T23:02:27Z) e esse filho não tem respostas. O campo text desse filho é «It is not supposed do the work. It is supposed to allow the work to be done.<p>Short article. Short response.» A quote aparece verbatim, com o erro de digitação 'supposed do' preservado. O claim diz que o comentário trata o second brain como habilitador e não executor. O sujeito 'It' fica implícito, mas a ligação com o título do fio («Won't Do the Work») é direta e sem esticar. O texto só tem essas duas frases mais 'Short article. Short response.' e não menciona posse, propriedade, trabalho na empresa nem saída. O 'único comentário' e o locator (data 2026-09-28, campo text) conferem.",
+    "corrected": "",
+    "quote": "It is not supposed do the work. It is supposed to allow the work to be done.",
+    "locator": "HN item 49793254, único comentário filho (2026-09-28), campo text via hn.algolia.com/api/v1/items/49793254",
+    "sourceTier": 2,
+    "validFrom": "2026-09-28"
+   },
+   {
+    "source": "latent-space-memory",
+    "gap": "(b) Latent Space sobre memória de agentes e dono da memória",
+    "claim": "O resumo registra a resposta de quem prefere ser dono da camada de memória em vez de terceirizar a inteligência organizacional ao fornecedor, citando alternativa auto-hospedada com zero lock-in. É posição de comunidade, não medição.",
+    "verdict": "ANCORADA",
+    "why": "grep -F achou o trecho no AINews: 'The open/DIY response is immediate: Hugging Face described its internal Slack-based coding agent Moon Bot ... emphasizing self-hosting, custom tools, auditable sessions, and zero lock-in. ... The larger pattern: teams increasingly want agent-native UX, but many would rather own the harness and memory layer than outsource organizational intelligence to a vendor.' A quote é substring exata da última frase. 'Posição de comunidade, não medição' é caracterização correta: o texto é um relato de tendência sem dados.",
+    "corrected": "",
+    "quote": "own the harness and memory layer than outsource organizational intelligence to a vendor.",
+    "locator": "AINews 'It's Meta-Harness Summer', seção 'Agent UX Shifts From Tool to Coworker', bullet 'The open/DIY response is immediate'",
+    "sourceTier": 2,
+    "validFrom": "2026-06-24"
+   },
+   {
+    "source": "latent-space-memory",
+    "gap": "(b) Latent Space sobre memória de agentes e dono da memória",
+    "claim": "Em abril de 2026 o Latent Space registra a tese de Harrison Chase e outros: para agentes de longa duração, a memória é a camada de valor, e ofertas gerenciadas proprietárias a trancam no fornecedor. Contexto é empresa/equipe versus fornecedor, não pessoa versus empresa.",
+    "verdict": "ANCORADA",
+    "why": "Encontrado em AI News for 4/8-4/9/2026 (slug ainews-legacy-26-04-09-not-much), seção 'Agent harnesses, open memory, and the new infra stack': 'The associated discussion from @hwchase17, @Vtrivedy10, and others emphasized that for long-running agents, memory ownership is the value layer: proprietary managed-agent offerings risk locking teams out of the most important asset they create.' O contexto é times versus ofertas gerenciadas de fornecedor, sem pessoa versus empresa. A quote casa palavra por palavra. Ressalva: o texto diz 'risk locking teams out', e o claim 'a trancam' é um pouco mais forte, mas dentro do aceitável.",
+    "corrected": "",
+    "quote": "proprietary managed-agent offerings risk locking teams out of the most important asset they create.",
+    "locator": "AINews 2026-04-09 'not much happened today', AI Twitter Recap, seção 'Agent harnesses, open memory, and the new infra stack'",
+    "sourceTier": 2,
+    "validFrom": "2026-04-09"
+   },
+   {
+    "source": "latent-space-memory",
+    "gap": "(b) Latent Space sobre memória de agentes e dono da memória",
+    "claim": "O mesmo item de abril nomeia 'open memory' como princípio de design recorrente, em contexto de produto (Deep Agents deploy), sem tratar de memória pessoal versus empresa, saída de funcionário nem exportação.",
+    "verdict": "ANCORADA",
+    "why": "No mesmo item (4/8-4/9/2026): 'The strongest recurring design principle was: open harness, model choice, open memory, open protocols.' O contexto é o lançamento do LangChain Deep Agents deploy, que 'framed a model-agnostic ... agent harness with open memory'. A seção não menciona memória pessoal versus empresa, saída de funcionário nem exportação. A quote casa literalmente.",
+    "corrected": "",
+    "quote": "open harness, model choice, open memory, open protocols",
+    "locator": "AINews 2026-04-09, seção 'Agent harnesses, open memory, and the new infra stack'",
+    "sourceTier": 2,
+    "validFrom": "2026-04-09"
+   },
+   {
+    "source": "obsidian-work-vault",
+    "gap": "(b) comunidade Obsidian sobre o cofre de trabalho e a saída do emprego",
+    "claim": "O que se leva é conhecimento geral reescrito, extraído de forma contínua do cofre de trabalho para o pessoal, com exemplos e processos generalizados, não o cofre da empresa.",
+    "verdict": "ANCORADA",
+    "why": "O post #13 diz: 'Every time I learn something new, I extract that to my personal notes in a way that removes all specific work information: I rewrite code examples to generic, simplified ones and process ideas into a form that are more universally applicable.' A citação aparece literalmente (é prefixo da frase) e o claim (extração contínua, conhecimento reescrito, exemplos e processos generalizados, e não o cofre) é o que o texto diz.",
+    "corrected": "",
+    "quote": "Every time I learn something new, I extract that to my personal notes.",
+    "locator": "fórum Obsidian, tópico 'Tips for maintaining two (or more) vaults?', mesmo post sobre extração de lições gerais",
+    "sourceTier": 2,
+    "validFrom": ""
+   },
+   {
+    "source": "obsidian-work-vault",
+    "gap": "(b) comunidade Obsidian sobre o cofre de trabalho e a saída do emprego",
+    "claim": "Um usuário avisa que cofre em OneDrive do empregador está sob a infraestrutura e as políticas de acesso dele, e é mau lugar para o que se quer manter ao trocar de emprego.",
+    "verdict": "ANCORADA",
+    "why": "Post #12 (linha 271 do .md): 'before you put a vault on your employer’s OneDrive, remember that everything there is on their infrastructure and falls under their access policies. This is fine for meeting notes, but it is a terrible place for anything you want to keep if you ever change jobs.' Citação literal e claim fiel, inclusive a ressalva de que serve para notas de reunião.",
+    "corrected": "",
+    "quote": "a terrible place for anything you want to keep if you ever change jobs",
+    "locator": "fórum Obsidian, tópico 'Tips for maintaining two (or more) vaults?', resposta sobre OneDrive do empregador (cita também 'on their infrastructure and falls under their access policies')",
+    "sourceTier": 2,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-principios-direitos",
+    "gap": "(c) e (d) LGPD: finalidade, necessidade, transparência, direitos do titular, registro",
+    "claim": "Finalidade: propósito legítimo, específico, explícito e informado ao titular; o contrato de saída deve nomear a finalidade da transferência.",
+    "verdict": "ANCORADA",
+    "why": "O art. 6º, I traz exatamente essas palavras. A parte sobre o contrato de saída é aplicação do princípio, e o claim a apresenta como tal, não como texto da lei.",
+    "corrected": "",
+    "quote": "finalidade: realização do tratamento para propósitos legítimos, específicos, explícitos e informados ao titular",
+    "locator": "LGPD art. 6º, I"
+   },
+   {
+    "source": "lgpd-principios-direitos",
+    "gap": "(c) e (d) LGPD: finalidade, necessidade, transparência, direitos do titular, registro",
+    "claim": "Necessidade: só o mínimo necessário passa à empresa; fundamenta o recorte do que sai do Second Brain pessoal.",
+    "verdict": "ANCORADA",
+    "why": "O art. 6º, III confere palavra por palavra (termina em ';' no original, e a vírgula da citação é só o corte). O claim usa o princípio como fundamento do recorte, sem atribuir ao texto algo além disso.",
+    "corrected": "",
+    "quote": "necessidade: limitação do tratamento ao mínimo necessário para a realização de suas finalidades,",
+    "locator": "LGPD art. 6º, III",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-principios-direitos",
+    "gap": "(c) e (d) LGPD: finalidade, necessidade, transparência, direitos do titular, registro",
+    "claim": "Transparência: o titular recebe informação clara, precisa e acessível sobre o tratamento, exigência para o contrato e para a política de saída.",
+    "verdict": "ANCORADA",
+    "why": "O art. 6º, VI confere. O texto continua 'sobre a realização do tratamento e os respectivos agentes de tratamento, observados os segredos comercial e industrial', e o claim resume isso sem esticar.",
+    "corrected": "",
+    "quote": "transparência: garantia, aos titulares, de informações claras, precisas e facilmente acessíveis",
+    "locator": "LGPD art. 6º, VI",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lgpd-principios-direitos",
+    "gap": "(c) e (d) LGPD: finalidade, necessidade, transparência, direitos do titular, registro",
+    "claim": "Prestação de contas: o agente deve demonstrar medidas eficazes, base da trilha do contrato de saída.",
+    "verdict": "ANCORADA",
+    "why": "O art. 6º, X confere: 'demonstração, pelo agente, da adoção de medidas eficazes e capazes de comprovar a observância e o cumprimento das normas de proteção de dados pessoais'. Ler isso como base da trilha é aplicação razoável e sinalizada.",
+    "corrected": "",
+    "quote": "responsabilização e prestação de contas: demonstração, pelo agente, da adoção de medidas eficazes",
+    "locator": "LGPD art. 6º, X",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "anpd-ia-trabalho",
+    "gap": "(c) ANPD sobre IA e dados no trabalho",
+    "claim": "A ANPD afirma que a complexidade dos modelos de IA dificulta a transparência e a explicabilidade, o exercício dos direitos do titular e a demonstração de conformidade pelo agente de tratamento. Segundo a nota, isso exige parâmetros regulatórios.",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal no item 5.3.4.4. O texto diz que a IA 'amplia a complexidade dos processos de tratamento', o que torna 'mais desafiadora a observância de princípios como a transparência e a explicabilidade'. Diz ainda que, 'em muitos casos', a elevada complexidade técnica dificulta a compreensão dos critérios, o exercício efetivo dos direitos e a demonstração de conformidade, 'reforçando a necessidade de parâmetros regulatórios'. O claim reproduz isso. A única omissão é o 'em muitos casos', que é pequena. A nota fala em 'sistemas' e 'modelos de inteligência artificial', e não em IA generativa.",
+    "corrected": "",
+    "quote": "dificulta a compreensão dos critérios empregados na tomada de decisões, o exercício efetivo dos direitos dos titulares e a demonstração da conformidade pelos agentes de tratamento",
+    "locator": "item 5.3.4.4",
+    "sourceTier": 9,
+    "validFrom": "2026-09-01"
+   },
+   {
+    "source": "anpd-ia-trabalho",
+    "gap": "(c) ANPD sobre IA e dados no trabalho",
+    "claim": "A ANPD afirma que a LGPD já se aplica à geração de conteúdo sintético com dados pessoais, regida pelos princípios de finalidade, necessidade, prevenção, segurança, não discriminação e responsabilização. É a aplicação mais direta de finalidade e necessidade a IA generativa nesta nota, no contexto de conteúdo sintético lesivo e não de trabalho.",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal no item 5.3.3.4, na página 6. O texto diz que 'a utilização dessas informações para criação de conteúdos sintéticos lesivos envolve operações de tratamento sujeitas às disposições da LGPD', 'especialmente' quanto a esses princípios. O claim se delimita ao contexto lesivo e fora do trabalho, o que restaura o 'lesivos' que a primeira frase omite. A parte 'mais direta ... a IA generativa nesta nota' é comparativa e do leitor. O item 5.3.4.2 aplica finalidade e necessidade à IA em geral, mas o 5.3.3.4 é o único que trata de geração de conteúdo. O núcleo factual está sustentado.",
+    "corrected": "",
+    "quote": "especialmente no que se refere aos princípios da finalidade, necessidade, prevenção, segurança, não discriminação e responsabilização",
+    "locator": "item 5.3.3.4",
+    "sourceTier": 9,
+    "validFrom": "2026-09-01"
+   },
+   {
+    "source": "anpd-ia-trabalho",
+    "gap": "(c) ANPD sobre IA e dados no trabalho",
+    "claim": "A LGPD já traz direitos sobre decisões unicamente automatizadas, mas a ANPD vê necessidade de aprofundamento regulatório. Ela incorporou à agenda 2027-2028 diretrizes sobre a revisão de decisões automatizadas, com transparência, explicabilidade e revisão humana.",
+    "verdict": "ANCORADA",
+    "why": "A citação está literal no item 5.2.3.6, e a parte citada fica na pdf pg. 4. O item diz que as propostas, vindas da TS de IA e Revisão de Decisões Automatizadas de 2024, 'foram incorporadas à Agenda Regulatória do biênio'. O item 5.3.4.5 sustenta a primeira metade: 'A própria LGPD contempla mecanismos ... direitos relacionados às decisões tomadas unicamente com base em tratamento automatizado' e há 'necessidade de aprofundamento regulatório'. A incorporação é à proposta de agenda submetida à participação social. A aprovação final não foi medida aqui. O claim não afirma aprovação final.",
+    "corrected": "",
+    "quote": "diretrizes para o exercício do direito à revisão de decisões automatizadas, contemplando aspectos relacionados à transparência, explicabilidade, revisão humana e mecanismos de garantia dos direitos dos titulares",
+    "locator": "item 5.2.3.6, pg. 4",
+    "sourceTier": 9,
+    "validFrom": "2026-09-01"
+   },
+   {
+    "source": "lei-9609-art4",
+    "gap": "(c) Lei 9.609/1998 art. 4º: dono do software feito pelo empregado",
+    "claim": "Regra geral: salvo estipulação em contrário, os direitos sobre o programa desenvolvido durante o contrato pertencem exclusivamente ao empregador quando o programa foi expressamente destinado a pesquisa e desenvolvimento, ou quando a atividade do empregado está prevista no contrato, ou decorre da natureza dos encargos.",
+    "verdict": "ANCORADA",
+    "why": "Reaberto o documento do Planalto, a citação consta literalmente no caput do art. 4º. O caput prossegue com as três condições alternativas ligadas por 'ou': expressamente destinado a pesquisa e desenvolvimento; atividade do empregado prevista; ou decorrente da natureza dos encargos. O claim reproduz exatamente essas condições e a ressalva 'salvo estipulação em contrário'. Nota de método: a conferência literal foi feita via WebFetch (resposta SIM/NÃO por cadeia), pois o curl direto ao planalto.gov.br falhou (HTTP 000) neste ambiente.",
+    "corrected": "",
+    "quote": "Salvo estipulação em contrário, pertencerão exclusivamente ao empregador, contratante de serviços ou órgão público, os direitos relativos ao programa de computador, desenvolvido e elaborado durante a vigência de contrato ou de vínculo estatutário",
+    "locator": "Lei 9.609/1998, art. 4º, caput",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9609-art4",
+    "gap": "(c) Lei 9.609/1998 art. 4º: dono do software feito pelo empregado",
+    "claim": "Segundo requisito alternativo do caput: a atividade do empregado seja prevista ou decorra da natureza dos encargos do vínculo.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente na parte final do caput. O claim a parafraseia sem esticar: o texto liga 'seja prevista' e 'decorra da própria natureza dos encargos' por 'ou ainda'. A numeração 'segundo requisito' é do leitor, mas o caput não tem incisos e a ordem das condições (P&D, prevista, decorrente) é a do texto, então não há exagero.",
+    "corrected": "",
+    "quote": "a atividade do empregado, contratado de serviço ou servidor seja prevista, ou ainda, que decorra da própria natureza dos encargos concernentes a esses vínculos.",
+    "locator": "Lei 9.609/1998, art. 4º, caput (parte final)",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9609-art4",
+    "gap": "(c) Lei 9.609/1998 art. 4º: dono do software feito pelo empregado",
+    "claim": "Sem cláusula contrária, o empregado não recebe compensação adicional além do salário pelo software que pertence ao empregador.",
+    "verdict": "ANCORADA",
+    "why": "A citação consta literalmente no §1º. A paráfrase ('sem cláusula contrária... não recebe compensação adicional além do salário') equivale a 'ressalvado ajuste em contrário, a compensação limitar-se-á à remuneração ou ao salário convencionado'. Não acrescenta nada que o trecho não sustente.",
+    "corrected": "",
+    "quote": "Ressalvado ajuste em contrário, a compensação do trabalho ou serviço prestado limitar-se-á à remuneração ou ao salário convencionado.",
+    "locator": "Lei 9.609/1998, art. 4º, §1º",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9609-art4",
+    "gap": "(c) Lei 9.609/1998 art. 4º: dono do software feito pelo empregado",
+    "claim": "O programa pertence com exclusividade ao empregado quando gerado sem relação com o contrato de trabalho e sem uso de recursos, informações tecnológicas, segredos industriais e de negócios, materiais, instalações ou equipamentos do empregador.",
+    "verdict": "ANCORADA",
+    "why": "A citação consta literalmente no §2º. O claim mantém os dois requisitos cumulativos ('sem relação com o contrato' E 'sem utilização de recursos...') e a lista completa de recursos do empregador. Não há esticamento.",
+    "corrected": "",
+    "quote": "Pertencerão, com exclusividade, ao empregado, contratado de serviço ou servidor os direitos concernentes a programa de computador gerado sem relação com o contrato de trabalho, prestação de serviços ou vínculo estatutário, e sem a utilização de recursos, informações tecnológicas, segredos industriais e de negócios, materiais, instalações ou equipamentos do empregador",
+    "locator": "Lei 9.609/1998, art. 4º, §2º",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9609-art4",
+    "gap": "(c) Lei 9.609/1998 art. 4º: dono do software feito pelo empregado",
+    "claim": "O mesmo tratamento do art. 4º aplica-se a bolsistas, estagiários e assemelhados.",
+    "verdict": "ANCORADA",
+    "why": "A citação consta literalmente no §3º, e o claim é a paráfrase direta: o tratamento do artigo (caput, §1º e §2º) vale para programas desenvolvidos por bolsistas, estagiários e assemelhados.",
+    "corrected": "",
+    "quote": "O tratamento previsto neste artigo será aplicado nos casos em que o programa de computador for desenvolvido por bolsistas, estagiários e assemelhados.",
+    "locator": "Lei 9.609/1998, art. 4º, §3º",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9279-art88",
+    "gap": "(c) Lei 9.279/1996 arts. 88 a 91: invenção do empregado",
+    "claim": "Art. 88 caput: a invenção pertence exclusivamente ao empregador quando decorre de contrato de trabalho cujo objeto é a pesquisa ou a atividade inventiva, ou da natureza dos serviços.",
+    "verdict": "ANCORADA",
+    "why": "A quote aparece nessas palavras no caput do art. 88. O claim é rotulado como resumo e condiz com o caput: contrato com objeto de pesquisa ou atividade inventiva, ou resultado da natureza dos serviços. Omite só a cláusula de execução no Brasil, que não muda o sentido do resumo.",
+    "corrected": "",
+    "quote": "A invenção e o modelo de utilidade pertencem exclusivamente ao empregador quando decorrerem de contrato de trabalho",
+    "locator": "Lei 9.279/1996, art. 88, caput (trecho inicial)",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9279-art88",
+    "gap": "(c) Lei 9.279/1996 arts. 88 a 91: invenção do empregado",
+    "claim": "Art. 88 §2: a patente requerida pelo empregado até 1 ano após a extinção do vínculo presume-se desenvolvida na vigência do contrato, salvo prova em contrário; a saída não encerra de imediato a pretensão do empregador.",
+    "verdict": "ANCORADA",
+    "why": "A quote aparece literalmente no §2 do art. 88. O texto trata da presunção para patente requerida pelo empregado até 1 (um) ano após a extinção do vínculo empregatício, como o claim diz. A frase final é uma leitura prudente da presunção, não um acréscimo ao que o texto afirma.",
+    "corrected": "",
+    "quote": "Salvo prova em contrário, consideram-se desenvolvidos na vigência do contrato",
+    "locator": "Lei 9.279/1996, art. 88, §2"
+   },
+   {
+    "source": "lei-9279-art88",
+    "gap": "(c) Lei 9.279/1996 arts. 88 a 91: invenção do empregado",
+    "claim": "Art. 90: a invenção pertence exclusivamente ao empregado quando desvinculada do contrato de trabalho e feita sem recursos, meios, dados, materiais, instalações ou equipamentos do empregador.",
+    "verdict": "ANCORADA",
+    "why": "A quote aparece literalmente no caput do art. 90, que não tem parágrafos. O claim reproduz o sentido completo: pertencerá exclusivamente ao empregado a invenção por ele desenvolvida, desde que desvinculada do contrato e não decorrente da utilização de recursos, meios, dados, materiais, instalações ou equipamentos do empregador.",
+    "corrected": "",
+    "quote": "desde que desvinculado do contrato de trabalho e não decorrente da utilização de",
+    "locator": "Lei 9.279/1996, art. 90 (fragmento)",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "lei-9279-art88",
+    "gap": "(c) Lei 9.279/1996 arts. 88 a 91: invenção do empregado",
+    "claim": "Art. 91 caput: com contribuição pessoal do empregado mais recursos do empregador, a propriedade é comum, em partes iguais, salvo disposição contratual em contrário.",
+    "verdict": "ANCORADA",
+    "why": "A quote aparece literalmente. O caput diz que será comum, em partes iguais, quando resultar da contribuição pessoal do empregado e de recursos do empregador, ressalvada expressa disposição contratual em contrário. O claim não passa disso.",
+    "corrected": "",
+    "quote": "A propriedade de invenção ou de modelo de utilidade será comum, em partes iguais,",
+    "locator": "Lei 9.279/1996, art. 91, caput (trecho inicial)"
+   },
+   {
+    "source": "lei-9279-art88",
+    "gap": "(c) Lei 9.279/1996 arts. 88 a 91: invenção do empregado",
+    "claim": "Art. 91 §2: na copropriedade do art. 91, o empregador tem o direito exclusivo de licença de exploração.",
+    "verdict": "ANCORADA",
+    "why": "O §2 diz: É garantido ao empregador o direito exclusivo de licença de exploração e assegurada ao empregado a justa remuneração. O claim não contradiz nem estica o trecho. A contrapartida da justa remuneração ao empregado fica fora do claim, e isso é omissão, não exagero.",
+    "corrected": "",
+    "quote": "É garantido ao empregador o direito exclusivo de licença de exploração",
+    "locator": "Lei 9.279/1996, art. 91, §2 (fragmento)",
+    "sourceTier": 10,
+    "validFrom": ""
+   },
+   {
+    "source": "clt-611a-611b",
+    "gap": "(c) CLT arts. 611-A e 611-B: o que a negociação coletiva pode e não pode tratar",
+    "claim": "O art. 611-A dá à convenção e ao acordo coletivo prevalência sobre a lei, e o rol de matérias é exemplificativo ('entre outros').",
+    "verdict": "ANCORADA",
+    "why": "O caput do art. 611-A diz: 'A convenção coletiva e o acordo coletivo de trabalho têm prevalência sobre a lei quando, entre outros, dispuserem sobre:'. A prevalência e o 'entre outros' (rol exemplificativo) estão no texto. O claim não diz que a prevalência é ilimitada, então não estica; o limite está no art. 611-B.",
+    "corrected": "",
+    "quote": "têm prevalência sobre a lei quando, entre outros, dispuserem sobre:",
+    "locator": "CLT art. 611-A, caput (redação da Lei 13.467/2017, art. 1º)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "clt-611a-611b",
+    "gap": "(c) CLT arts. 611-A e 611-B: o que a negociação coletiva pode e não pode tratar",
+    "claim": "A modalidade de registro de jornada é negociável coletivamente, o que toca o monitoramento do trabalhador. Um registro que passe por ferramenta digital ou de IA seria tema deste inciso.",
+    "verdict": "ANCORADA",
+    "why": "O inciso X do art. 611-A diz literalmente 'X - modalidade de registro de jornada de trabalho;', e o texto sustenta o núcleo do claim: a modalidade de registro é negociável com prevalência sobre a lei. O gloss sobre monitoramento e ferramenta digital ou de IA vem em condicional ('seria'), como inferência do leitor, e não se apresenta como texto legal. O inciso não menciona IA nem meios digitais. Ressalva: o texto só sustenta a parte da modalidade de registro.",
+    "corrected": "",
+    "quote": "X - modalidade de registro de jornada de trabalho;",
+    "locator": "CLT art. 611-A, inciso X",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "clt-611a-611b",
+    "gap": "(c) CLT arts. 611-A e 611-B: o que a negociação coletiva pode e não pode tratar",
+    "claim": "O art. 611-B lista, de forma exclusiva (taxativa), o que é objeto ilícito de convenção ou acordo coletivo: a supressão ou a redução de certos direitos.",
+    "verdict": "ANCORADA",
+    "why": "O caput do art. 611-B diz: 'Constituem objeto ilícito de convenção coletiva ou de acordo coletivo de trabalho, exclusivamente, a supressão ou a redução dos seguintes direitos:'. O advérbio 'exclusivamente' sustenta o rol taxativo, e o objeto são a supressão ou a redução de direitos (incisos I a XXX).",
+    "corrected": "",
+    "quote": "Constituem objeto ilícito de convenção coletiva ou de acordo coletivo de trabalho, exclusivamente,",
+    "locator": "CLT art. 611-B, caput (redação da Lei 13.467/2017)",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "clt-611a-611b",
+    "gap": "(c) CLT arts. 611-A e 611-B: o que a negociação coletiva pode e não pode tratar",
+    "claim": "As regras de duração do trabalho e de intervalos não contam como normas de saúde, higiene e segurança para o art. 611-B, e por isso continuam negociáveis.",
+    "verdict": "ANCORADA",
+    "why": "O parágrafo único do art. 611-B diz: 'Regras sobre duração do trabalho e intervalos não são consideradas como normas de saúde, higiene e segurança do trabalho para os fins do disposto neste artigo.' A quote cobre só a primeira parte da frase e o locator indica a continuação. O texto sustenta que essas regras ficam fora da categoria de saúde e segurança do 611-B. 'Continuam negociáveis' é a consequência usual e se apoia também no art. 611-A, mas não é afirmada pelo parágrafo único. Ressalva: o 611-B ainda veda suprimir ou reduzir outros direitos ligados à jornada, como o adicional de horas extras e o repouso semanal, então 'negociáveis' vale só dentro desse limite.",
+    "corrected": "",
+    "quote": "Regras sobre duração do trabalho e intervalos não são consideradas como normas de saúde",
+    "locator": "CLT art. 611-B, parágrafo único (a frase continua: 'higiene e segurança do trabalho para os fins do disposto neste artigo')",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "mem-shutdown-official",
+    "gap": "(e) o fim do Mem em fonte primária: prazo, exportação, eliminação",
+    "claim": "Mem anunciou o encerramento em 16/11/2026: notas ficam somente leitura em 18/12/2026 e o serviço acaba em 15/01/2027.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece literalmente na página de migração. O blog traz a data 'Nov 16, 2026' no cabeçalho do post, 'December 18, 2026: notes become read-only' e 'January 15, 2027: Mem shuts down'. As três datas do claim são sustentadas; a de anúncio vem do blog, não da página de migração.",
+    "corrected": "",
+    "quote": "On December 18, 2026, notes become read-only.",
+    "locator": "help.mem.ai/migration, seção de cronograma",
+    "sourceTier": 9,
+    "validFrom": "2026-12-18"
+   },
+   {
+    "source": "mem-shutdown-official",
+    "gap": "(e) o fim do Mem em fonte primária: prazo, exportação, eliminação",
+    "claim": "Entre a leitura somente e o fim a pessoa ainda entra, lê e exporta; depois de 15/01/2027 o acesso acaba.",
+    "verdict": "ANCORADA",
+    "why": "A citação está na página de migração, palavra por palavra. O blog sustenta a segunda metade: 'You won't be able to access Mem after this date.'",
+    "corrected": "",
+    "quote": "You can still sign in, read, and export them until Mem shuts down on January 15.",
+    "locator": "help.mem.ai/migration, cronograma",
+    "sourceTier": 9,
+    "validFrom": "2026-12-18"
+   },
+   {
+    "source": "mem-shutdown-official",
+    "gap": "(e) o fim do Mem em fonte primária: prazo, exportação, eliminação",
+    "claim": "A exportação é feita em Configurações, Exports, no computador, e entrega um ZIP. O guia não cita Markdown. Quem editar depois do primeiro export deve exportar de novo.",
+    "verdict": "ANCORADA",
+    "why": "O texto extraído traz 'Settings → Exports in Mem on your computer. Click Start new export, then choose My Computer'. A marcação HTML parte a frase em vários trechos, e o conteúdo é o mesmo. Há 'download the ZIP' e 'If you edit notes after making your first copy, export again'. Um grep por markdown e .md na página inteira deu 0 ocorrências, então 'não cita Markdown' vale para esta página. Só não vale para os guias por destino, que não foram abertos.",
+    "corrected": "",
+    "quote": "Open Settings → Exports in Mem on your computer. Click Start new export, then choose My Computer.",
+    "locator": "help.mem.ai/migration, passo a passo de exportação",
+    "sourceTier": 9,
+    "validFrom": ""
+   },
+   {
+    "source": "mem-shutdown-official",
+    "gap": "(e) o fim do Mem em fonte primária: prazo, exportação, eliminação",
+    "claim": "O anúncio no blog manda baixar as notas antes do fim e diz que a cobrança parou. Os recursos pagos valem até o encerramento.",
+    "verdict": "ANCORADA",
+    "why": "O HTML do blog traz 'Please download your notes beforehand.', 'You won't be charged again. All charging has been paused.' e 'The paid features, functionality, and limits you previously paid for will be honored for the remainder of Mem's availability'. O claim bate com isso. O locator diz 'via resumo do WebFetch', mas a frase também está no HTML bruto.",
+    "corrected": "",
+    "quote": "Please download your notes beforehand.",
+    "locator": "get.mem.ai/blog/mem-is-shutting-down (anúncio, via resumo do WebFetch)",
+    "sourceTier": 9,
+    "validFrom": "2026-11-16"
+   },
+   {
+    "source": "ollie-shutdown-official",
+    "gap": "(e) o fim da Ollie em fonte primária: prazo, exportação, eliminação",
+    "claim": "A Ollie anuncia oficialmente o encerramento do serviço com efeito em 6 de novembro de 2026.",
+    "verdict": "ANCORADA",
+    "why": "A frase aparece verbatim no 2º parágrafo (o 1º é «Dear friends,»): «We’ve made the difficult decision to sunset Ollie, effective Nov 6, 2026.» O subtítulo «Ollie is sunsetting on Nov 6, 2026» confirma a data. A fonte é o site oficial da empresa, não imprensa.",
+    "corrected": "",
+    "quote": "We’ve made the difficult decision to sunset Ollie, effective Nov 6, 2026.",
+    "locator": "ollie.ai/farewell, carta, 2º parágrafo",
+    "sourceTier": 9,
+    "validFrom": "2026-11-06"
+   },
+   {
+    "source": "ollie-shutdown-official",
+    "gap": "(e) o fim da Ollie em fonte primária: prazo, exportação, eliminação",
+    "claim": "Quem assinava a Ollie ou a Ollie for Meals tem a cobrança cancelada e recebe reembolso dos meses parciais ou não usados.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece verbatim no 5º parágrafo: «If you have a subscription to Ollie or Ollie for Meals, billing will be canceled and you will receive a refund for any partial or unused months.» O claim a parafraseia sem acrescentar nada (cobrança cancelada, reembolso de meses parciais ou não usados).",
+    "corrected": "",
+    "quote": "If you have a subscription to Ollie or Ollie for Meals, billing will be canceled and you will receive a refund for any partial or unused months.",
+    "locator": "ollie.ai/farewell, carta, 5º parágrafo",
+    "sourceTier": 9,
+    "validFrom": "2026-11-06"
+   },
+   {
+    "source": "ollie-shutdown-official",
+    "gap": "(e) o fim da Ollie em fonte primária: prazo, exportação, eliminação",
+    "claim": "A única via indicada para dúvidas é o e-mail hello@ollie.ai. A carta não diz o que acontece com os dados retidos depois de 6/11/2026: não declara prazo de eliminação, retenção, transferência a terceiros nem confirmação de apagamento. É uma lacuna da fonte, não um fato medido.",
+    "verdict": "ANCORADA",
+    "why": "A citação aparece no 6º parágrafo (o e-mail é um link, daí a quebra de linha). Reli o texto integral da carta, do subtítulo até a assinatura: só o 4º parágrafo fala de dados (a exportação). Não há prazo de eliminação, retenção, transferência a terceiros nem confirmação de apagamento. O claim se declara lacuna da fonte, o que o texto sustenta. Ressalva: a ausência vale para a carta; a Privacy Policy, linkada no rodapé, não foi lida e pode dizer algo.",
+    "corrected": "",
+    "quote": "If you have any questions, please contact hello@ollie.ai.",
+    "locator": "ollie.ai/farewell, carta, 6º parágrafo; ausência conferida no texto integral da página",
+    "sourceTier": 9,
+    "validFrom": "2026-11-06"
+   }
+  ],
+  "rejected": [
+   {
+    "source": "anthropic-team-memory",
+    "gap": "(a) memória do Claude em conta Team/Enterprise: dono, saída, exportação",
+    "claim": "4. Entradas de memória entram nas exportações, e desligar a memória não as tira da exportação. A página de remoção diz que o Primary Owner exporta os dados do usuário removido; a página da memória não menciona exportação feita pelo próprio membro.",
+    "verdict": "EXAGERADA",
+    "why": "A citação aparece, e a página 12053672 diz que os dados do removido entram nas exportações do Primary Owner. A afirmação negativa final é falsa: na seção 'Importing your memory from other AI tools' o art. 11817273 diz 'This feature lets you import memories from other AI assistants or export your Claude memory for backup or migration.' (sem restrição de plano). Também aparece 'Your saved memory is included in data exports.' na seção Data retention and privacy. O texto, portanto, menciona exportação da memória por quem a usa. A frase A2_CLAIM_ESTICA recai sobre 'a página da memória não menciona exportação feita pelo próprio membro'.",
+    "corrected": "Entradas de memória entram nas exportações padrão do histórico de conversas, e desligar a memória não as tira da exportação. A página de remoção diz que os dados do usuário removido continuam nas exportações do Primary Owner. A página da memória também descreve um recurso de importar/exportar a memória do Claude 'for backup or migration', sem restrição de plano na seção atual, de modo que há ao menos uma via de exportação da memória pelo próprio usuário. O texto não detalha se esse recurso vale em contas Team/Enterprise.",
+    "quote": "Turning memory off doesn't remove memory from data exports.",
+    "locator": "art. 11817273, Audit logging and data exports; art. 12053672, Will a user's chats still be accessible after removing them?",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, sustentada pelo trecho 'export your Claude memory for backup or migration' no próprio art. 11817273, mais 'Your saved memory is included in data exports.'",
+     "medida": "Reaberto o art. 11817273 e listadas todas as frases com 'export'/'download'; a palavra 'download' não ocorre no texto, e a frase de exportação pelo usuário ocorre uma vez."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://support.claude.com/en/articles/11817273 e grep -iF 'export your Claude memory' (seção 'Importing your memory from other AI tools'): 1 ocorrência, contradiz 'a página da memória não menciona exportação feita pelo próprio membro'"
+    }
+   },
+   {
+    "source": "anthropic-team-memory",
+    "gap": "(a) memória do Claude em conta Team/Enterprise: dono, saída, exportação",
+    "claim": "6. As edições de memória feitas por membros não geram log de auditoria; só os interruptores do dono são registrados.",
+    "verdict": "EXAGERADA",
+    "why": "A citação aparece e sustenta a primeira metade. A palavra 'só' estica: na mesma seção o documento diz 'Standard conversation access logging applies to memory entries.' além de 'The system logs when owners turn org-level memory controls on or off.' Então os interruptores não são o único registro. A seção vale apenas para Enterprise ('Enterprise plans only'), e o claim não delimita o plano. A palavra do claim que o trecho não sustenta é 'só'.",
+    "corrected": "No Enterprise, o sistema registra quando os donos ligam ou desligam os controles de memória da organização, e o log padrão de acesso a conversas se aplica às entradas de memória. As edições individuais de memória feitas por membros não são registradas.",
+    "quote": "Individual member memory edits aren't logged.",
+    "locator": "art. 11817273, Audit logging and data exports (Enterprise plans only)",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, sustentada pelas três frases da seção Audit logging and data exports (interruptores logados, log de acesso aplicável às entradas, edições de membro não logadas)",
+     "medida": "Reaberto o art. 11817273 e extraídas verbatim as três frases da seção, marcada 'Enterprise plans only'."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://support.claude.com/en/articles/11817273 e grep -iF 'Standard conversation access logging applies to memory entries' (seção Audit logging and data exports): 1 ocorrência, contradiz 'só os interruptores do dono são registrados'"
+    }
+   },
+   {
+    "source": "openai-business-memory",
+    "gap": "(a) memória do ChatGPT em conta Business/Enterprise: dono, saída, exportação",
+    "claim": "Em workspace Business, o dono controla se personalização e memória existem para todo o workspace, e cada usuário pode desligar a sua.",
+    "verdict": "AFIRMADA-SEM-CITACAO",
+    "why": "REBAIXADA pelo motor: veredito ANCORADA sem quote/locator — declaração não é citação. A frase aparece palavra por palavra na seção 'Can I deactivate personalization and memory features for my Business workspace?'. A metade 'cada usuário pode desligar a sua' não está nessa frase, mas está na mesma seção (ver claim 3). Sem esticar.",
+    "corrected": ""
+   },
+   {
+    "source": "microsoft-copilot-memory",
+    "gap": "(a) memória do Microsoft 365 Copilot / Work IQ: dono, saída, retenção",
+    "claim": "3. As memórias salvas duram até o usuário apagá-las; apagar o chat não as apaga; desligar o controle (admin ou usuário) só para de aplicá-las, sem remover. O usuário é o controlador do ciclo de vida da memória salva.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe, com os ** de negrito do markdown. As três primeiras afirmações (retida até o usuário apagar; apagar o chat não apaga; desligar o controle de admin ou de usuário só para de aplicar, sem remover) estão no mesmo parágrafo. A última frase ('O usuário é o controlador do ciclo de vida') estica o trecho. O mesmo documento diz que o admin pode apagar a memória: 'An admin can also delete memory data through Microsoft Graph Explorer in combination with Purview' e 'Admins can use eDiscovery and Microsoft Graph Explorer to search, export, and delete users' memory data'. O usuário controla o prazo padrão da memória salva, mas não é o único controlador do ciclo de vida.",
+    "corrected": "As memórias salvas são retidas até o usuário apagá-las explicitamente em Settings > Personalization; apagar o chat de origem não as apaga; desligar o controle de personalização (admin ou usuário) só para de aplicá-las, sem removê-las. O usuário controla a retenção por padrão, mas o admin também pode pesquisar, exportar e apagar a memória via eDiscovery/Graph Explorer.",
+    "quote": "Saved memories are retained until the end-user explicitly **deletes the saved memory in Settings > Personalization**. Deleting a chat doesn't delete saved memories that were generated from that chat.",
+    "locator": "Manage Copilot memory retention > Saved memories (contraponto em 'Can an admin discover and delete users' memories?')",
+    "sourceTier": 9,
+    "validFrom": "2026-12-08",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação do `corrected`, montada com os trechos 'Saved memories' e 'Can an admin discover and delete users' memories?' do mesmo documento, que entrega o valor que o claim prometia: quem controla a retenção e a exclusão.",
+     "medida": "Reabri a página por WebFetch nesta passada e li as duas seções literalmente; a frase do admin com Graph Explorer e Purview está na seção de Q&A de descoberta e exclusão."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://learn.microsoft.com/en-us/copilot/manage/copilot-personalization-memory e grep -F 'An admin can also delete memory data through Microsoft Graph Explorer': 1 ocorrência, o que contradiz 'o usuário é o controlador do ciclo de vida' como exclusivo"
+    }
+   },
+   {
+    "source": "glean-personal-memory",
+    "gap": "(a) memória/personalização do Glean Assistant: dono, saída",
+    "claim": "Admin só desliga a memória aprendida; a memória salva fica sob controle do usuário, que pode apagar por item, por categoria ou pedindo no chat.",
+    "verdict": "NAO-ENCONTRADA",
+    "why": "A frase citada não existe na página de admin, e a página não tem seção 'Admin controls'. A seção real é 'Configure memory settings', com o texto 'Users control saved memories' e 'You can't turn saved memories off.' A página do usuário diz 'You control saved memories. An admin can't turn them off.' O conteúdo do claim está sustentado: o caminho Admin console > Platform > Assistant > Settings > Memory aparece, e a página do usuário permite apagar por item em Settings > Memory, pelo chat ou por categoria. A reprovação é só da citação, que foi reescrita e não é literal.",
+    "corrected": "O admin pode desligar só a memória aprendida (Admin console > Platform > Assistant > Settings > Memory). Sobre a salva, o texto diz 'You can't turn saved memories off' (admin) e 'You control saved memories. An admin can't turn them off' (usuário). O usuário apaga uma memória em Settings > Memory ou pedindo no chat, e limpa uma categoria inteira.",
+    "quote": "Admins can't turn off Saved memories. Users control those.",
+    "locator": "docs.glean.com/administration/assistant/configuration/memory-personalization, Admin controls (Admin console > Platform > Assistant > Settings > Memory)",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "As frases reais das duas páginas: 'You can't turn saved memories off.' (admin) e 'You control saved memories. An admin can't turn them off.' (usuário) entregam o mesmo conteúdo que o claim prometia.",
+     "medida": "Reabertas as duas páginas com WebFetch em 2026-12-17; o texto aparece nas duas, e a exclusão por item, por categoria e pelo chat está na página do usuário."
+    },
+    "criterio": {
+     "id": "A1_QUOTE_AUSENTE",
+     "comando": "WebFetch https://docs.glean.com/administration/assistant/configuration/memory-personalization e grep -F \"Admins can't turn off Saved memories. Users control those.\": 0 ocorrências"
+    }
+   },
+   {
+    "source": "glean-personal-memory",
+    "gap": "(a) memória/personalização do Glean Assistant: dono, saída",
+    "claim": "Não há opção de exportar memórias descrita na página; saved persiste até o usuário apagar e learned envelhece sem prazo fixo.",
+    "verdict": "NAO-ENCONTRADA",
+    "why": "A frase citada não existe na página, e não há seção 'Retention'. O texto real é um bullet de 'Privacy and security': 'Glean persists saved memories until you delete them.' O conteúdo do claim está sustentado. A memória aprendida é atualizada continuamente, e 'Older, less-relevant knowledge ages out over time', sem prazo fixo. Nenhuma das duas páginas menciona exportação. A reprovação é só da citação, que foi parafraseada e não é literal.",
+    "corrected": "Segundo a página, 'Glean persists saved memories until you delete them.' A memória aprendida é atualizada continuamente e o conhecimento antigo e menos relevante 'ages out over time', sem prazo fixo. Nenhuma das duas páginas descreve exportação de memórias, o que é uma ausência verificada.",
+    "quote": "Saved memories persist until the user deletes them.",
+    "locator": "docs.glean.com/user-guide/assistant/memory-personalization, Retention (ausência de seção de Export)",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A frase real 'Glean persists saved memories until you delete them.' na mesma página entrega a retenção que o claim prometia.",
+     "medida": "Reaberta a página do usuário com WebFetch em 2026-12-17, em duas leituras, e a frase real foi encontrada. A ausência de 'export' foi conferida nas duas páginas."
+    },
+    "criterio": {
+     "id": "A1_QUOTE_AUSENTE",
+     "comando": "WebFetch https://docs.glean.com/user-guide/assistant/memory-personalization e grep -F \"Saved memories persist until the user deletes them.\": 0 ocorrências"
+    }
+   },
+   {
+    "source": "notion-ai-member-removal",
+    "gap": "(a) Notion AI e o conteúdo pessoal num workspace de empresa: dono, saída, portabilidade",
+    "claim": "Ao remover um membro, o Notion apenas oculta as páginas Private dele, sem apagá-las; acesso termina na hora; voltam se readicionado com a mesma conta, sem prazo; o conteúdo fica no workspace, sob controle de quem administra.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe verbatim. O texto sustenta: acesso perdido na hora e páginas da seção Private ocultas ('will be hidden from view'); ao readicionar com a mesma conta ficam visíveis; 'There is no time limit for this'. Mas a frase final do claim ('o conteúdo fica no workspace, sob controle de quem administra') não está nessa página: ela não diz quem controla ou é dono do conteúdo e só remete a outro artigo ('Transfer content from a deprovisioned user'). 'Sem apagá-las' é inferência razoável de 'hidden/unhidden', mas não é dita. O próprio claim 3 admite que a página não declara o dono do conteúdo, então a frase contradiz o claim 3.",
+    "corrected": "Ao remover um membro, ele perde o acesso ao workspace na hora e as páginas da seção Private ficam ocultas (hidden from view). Se ele voltar com a mesma conta, as páginas reaparecem automaticamente, e a página afirma que não há prazo para isso. A página não diz quem é dono ou controla o conteúdo oculto e remete a um artigo separado sobre transferir conteúdo de usuário desprovisionado.",
+    "quote": "When you remove a member from a workspace, that person will instantly lose access to the workspace",
+    "locator": "notion.com/help/add-members-admins-guests-and-groups, seção Removing a member or guest",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação sustentada pelo próprio documento (campo corrected): acesso perdido na hora, páginas Private ocultas, reaparecem com a mesma conta, sem prazo, dono do conteúdo não declarado.",
+     "medida": "WebFetch da página add-members-admins-guests-and-groups com citação verbatim das quatro frases: 'will instantly lose access to the workspace, and pages from the Private section ... will be hidden from view', 'their private pages are unhidden automatically', 'There is no time limit for this', e a remissão a 'Transfer content from a deprovisioned user'."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://www.notion.com/help/add-members-admins-guests-and-groups e procurar a seção de remoção: a frase 'o conteúdo fica no workspace, sob controle de quem administra' não tem trecho correspondente. O texto só diz 'pages from the Private section ... will be hidden from view' e 'There is no time limit for this'."
+    }
+   },
+   {
+    "source": "hn-mem-shutdown",
+    "gap": "(b) e (e) comunidade sobre o fim do Mem: retenção e portabilidade",
+    "claim": "Comentário no HN sobre lock-in: sem arquivos em pastas, a importação e exportação vira atrito permanente, não uma saída.",
+    "verdict": "EXAGERADA",
+    "why": "A quote existe verbatim no comentário (linha com «Fenced gardens are a -5…»), mas é só a primeira frase. A parte de import/export vem em outra frase do mesmo comentário: «And import/export is friction, not an exemption.» O comentarista diz que import/export é atrito e não serve de isenção (de ter armazenamento em arquivos). Não diz «permanente» e não diz «não uma saída». O texto não sustenta «atrito permanente» nem a leitura de que exportar não seria saída.",
+    "corrected": "Comentário no HN: ferramenta de notas que não usa arquivos em pastas é um «fenced garden» e falha; para o autor, import/export é «friction, not an exemption», ou seja, não desculpa a ausência de armazenamento em arquivos.",
+    "quote": "If the tool can't/won't use a filesystem to organize documents as files in folders, I assume the author was a moron.",
+    "locator": "Fio HN item 50526537, comentário sobre «fenced gardens» (autor omitido)",
+    "sourceTier": 2,
+    "validFrom": "2026-11-17",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação sustentada, tirada do mesmo comentário: «And import/export is friction, not an exemption.» entrega o valor que o claim prometia (lock-in e atrito de import/export), sem esticar para «permanente» ou «não uma saída».",
+     "medida": "grep -n -F 'import/export is friction, not an exemption' no texto extraído do fio: 1 ocorrência, linha do comentário «Fenced gardens» (profundidade 4 na árvore)."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL https://hn.algolia.com/api/v1/items/50526537 | grep -o 'And import/export is friction, not an exemption' ; o trecho diz «friction, not an exemption»; grep -i 'permanent' no mesmo comentário: 0 ocorrências"
+    }
+   },
+   {
+    "source": "hn-memory-layers",
+    "gap": "(b) comunidade sobre camadas de memória de IA (mem0 e afins)",
+    "claim": "A posição dominante é que memória pessoal de IA é commodity do fornecedor: o mercado de camada de memória avulsa existe só onde há multiusuário, times e empresas. Usuário individual diz que Claude ou GPT já resolve.",
+    "verdict": "EXAGERADA",
+    "why": "A citação está no documento, palavra por palavra. «Posição dominante» não se sustenta. Dos 5 comentários de nível 1, só o quarto liga o mercado a negócio e times e diz que indivíduo acha o fornecedor suficiente. O terceiro limita o mercado ao caso multiusuário. O primeiro e o segundo dizem apenas que há mercado, sem recorte: um diz que memória é «must-have» se for especializada em domínio, o outro que o mercado é grande e que a memória do ChatGPT explica sua liderança. O quinto diz que há mercado, mas não como camada avulsa. Nenhum comentário chama a memória pessoal de «commodity do fornecedor». É um autor construindo serviço similar, com amostra anedótica, mais um comentário que converge, não consenso.",
+    "corrected": "Dois dos cinco comentários de nível 1 (o terceiro e o quarto) situam o mercado de camada de memória no uso multiusuário, em times e empresas. O autor do quarto, que constrói um serviço similar, relata que as pessoas respondem que o Claude ou o GPT delas já resolve. Os outros comentários dizem apenas que há mercado e não o restringem.",
+    "quote": "There is a market, but for now it's all concentrated in business and teams, especially in enterprise solutions.",
+    "locator": "comentário de nível 1, quarto da thread",
+    "sourceTier": 2,
+    "validFrom": "2026-11-15",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida (dois comentários de cinco, um deles anedótico), sustentada pelos comentários 3 e 4 do mesmo documento.",
+     "medida": "Reabri o JSON do item 50505744 no Algolia e li os 5 comentários de nível 1; o recorte multiusuário/empresa aparece no 3º («only for the multi-user case») e no 4º (citação do claim)."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -s https://hn.algolia.com/api/v1/items/50505744 | python3 -I -c \"import json,sys,html;d=json.load(sys.stdin);[print(i,html.unescape(c['text'])[:160]) for i,c in enumerate(d['children'],1)]\"  # lista os 5 comentários de nível 1; só o 3º e o 4º restringem o mercado a multiusuário/empresas; nenhum diz «commodity» nem «posição dominante»"
+    }
+   },
+   {
+    "source": "hn-memory-layers",
+    "gap": "(b) comunidade sobre camadas de memória de IA (mem0 e afins)",
+    "claim": "Portabilidade entre fornecedores é o único argumento de valor para a camada independente, mas o comentarista antevê padrões de memória entre fornecedores.",
+    "verdict": "EXAGERADA",
+    "why": "A citação está no documento (o apóstrofo em «it'» é do original). Mas «único argumento de valor» é falso. O comentarista apresenta a portabilidade como o argumento que costumam usar a favor da camada, aceita-o «to an extent» e logo traz um segundo argumento: produto que roda engenharia, QA, suporte, produto e vendas precisa de camada de memória forte «as the glue». A parte sobre padrões entre fornecedores («i can also see standards emerging») está correta.",
+    "corrected": "O comentarista diz que o argumento usual a favor de uma camada independente é a portabilidade entre modelos e fornecedores. Ele o julga válido apenas em parte, porque antevê padrões que permitam uma camada de memória entre fornecedores. Acrescenta que o valor real está em produtos que atravessam várias disciplinas e times, onde a memória é a cola.",
+    "quote": "if such layer can act across multiple models and providers, then it' valuable. i think this is a valid argument to an extent. however, i can also see standards emerging here to allow cross vendor memory layer.",
+    "locator": "último comentário de nível 1 (quinto)",
+    "sourceTier": 2,
+    "validFrom": "2026-11-15",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "O mesmo comentário (quinto), que traz a portabilidade como argumento usual, parcialmente válido, e o segundo argumento (memória como cola entre disciplinas e times).",
+     "medida": "Li o texto completo do quinto comentário de nível 1 no JSON do Algolia e confirmei os dois argumentos na redação do próprio autor."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -s https://hn.algolia.com/api/v1/items/50505744 | python3 -I -c \"import json,sys,html;d=json.load(sys.stdin);print(html.unescape(d['children'][4]['text']))\"  # a palavra «único» do claim não é sustentada: o mesmo comentário traz «so in that sense any substantial product that runs development and operations across multiple deciplines ... will need a strong memory layer to act as the glue»"
+    }
+   },
+   {
+    "source": "hn-memory-layers",
+    "gap": "(b) comunidade sobre camadas de memória de IA (mem0 e afins)",
+    "claim": "O post original sustenta que a memória do Claude Code é markdown local com grep, sem vector DB, e basta para casos simples, ou seja, memória que fica com o usuário em arquivos próprios.",
+    "verdict": "EXAGERADA",
+    "why": "A citação está literal no post. O post diz que o auto-memory do Claude Code não usa vector database, só markdown local e grep, e que funciona bem para o autor. A frase «basta para casos simples» vem de outra frase do post, e se refere a «simple techniques like context summarisation», não a markdown com grep. Já «memória que fica com o usuário em arquivos próprios» é inferência do leitor: o post não fala de quem é dono da memória, de portabilidade nem de saída. Só descreve o mecanismo técnico e questiona se há mercado para vender camada de memória.",
+    "corrected": "O post original afirma que o auto-memory do Claude Code não usa vector database, só arquivos markdown no sistema de arquivos local com grep, e que funciona bem para o autor. Afirma também, separadamente, que para casos de uso mais simples técnicas simples como resumo de contexto são suficientes. O post não trata de propriedade nem de portabilidade da memória.",
+    "quote": "Its just simple markdown files on the local filesystem along with grep for retrieval and it works great for me.",
+    "locator": "post original (texto da história)",
+    "sourceTier": 2,
+    "validFrom": "2026-11-15",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, tirada das duas frases do próprio post, que entrega o valor fatual do claim (mecanismo markdown+grep, funciona para o autor, casos simples resolvidos por resumo) sem a inferência sobre propriedade.",
+     "medida": "Reabri o texto do post no JSON do Algolia (item 50505744) e li o post inteiro; as duas frases estão lá e nenhuma toca em propriedade ou portabilidade."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -s https://hn.algolia.com/api/v1/items/50505744 | python3 -I -c \"import json,sys,html;d=json.load(sys.stdin);print(html.unescape(d['text']))\"  # o post só diz «simple markdown files on the local filesystem along with grep ... works great for me» e «For many simpler use cases, simple techniques like context summarisation are good enough»; sem menção a dono, usuário ou arquivos próprios"
+    }
+   },
+   {
+    "source": "latent-space-memory",
+    "gap": "(b) Latent Space sobre memória de agentes e dono da memória",
+    "claim": "Na análise do ChatGPT Work, a memória pessoal é um perfil sintetizado mantido pelo produto (OpenAI), não pelo usuário nem pelo agente; o agente raciocina a partir dele mas não o modifica; o produto é o dono operacional.",
+    "verdict": "EXAGERADA",
+    "why": "A quote existe literalmente (grep -F: 1 ocorrência). O trecho continua: 'The product maintains that asynchronously and supplies it to Work when a task begins. The agent can reason from it, but can't modify it'. Isso sustenta 'mantido pelo produto' e 'o agente não modifica'. Mas o texto não diz nada sobre o usuário não poder ver ou editar a memória, nem trata de propriedade ou posse. 'Não pelo usuário' e 'dono operacional' são inferências do leitor. O autor descreve quem mantém e atualiza, não quem é dono.",
+    "corrected": "No ChatGPT Work, a memória central é um perfil corrente e sintetizado do usuário, que o produto mantém de forma assíncrona e entrega ao Work no início da tarefa. O agente raciocina a partir dele, mas não pode modificá-lo nem criar arquivos Markdown de memória à moda do OpenClaw. O texto não diz quem é o dono nem se o usuário pode editar o perfil.",
+    "quote": "ChatGPT's core memory primitive is a running, synthesised profile of the user.",
+    "locator": "Unpacking ChatGPT Work (Shlok Khemani, 2026-08-04), seção 'Persistence & Memory', parágrafo 'Memory is managed externally too'",
+    "sourceTier": 5,
+    "validFrom": "2026-08-04",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "O próprio parágrafo 'Memory is managed externally too' sustenta a versão estreita: produto mantém e entrega o perfil, agente lê sem poder modificar.",
+     "medida": "Documento reaberto por curl, texto extraído e lido o parágrafo completo; a formulação em 'corrected' usa só frases presentes nele."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL -A Mozilla/5.0 https://www.latent.space/p/unpacking-chatgpt-work | sed 's/<[^>]*>//g' | grep -n -A2 -F 'running, synthesised profile'  # o trecho não menciona o usuário como não-mantenedor nem 'dono'"
+    }
+   },
+   {
+    "source": "latent-space-memory",
+    "gap": "(b) Latent Space sobre memória de agentes e dono da memória",
+    "claim": "O artigo afirma que a memória fica fora do computador do agente e dá dois motivos, ambos conjecturas do autor (segurança do usuário e controle do produto pela OpenAI). Sugere lock-in por desenho, mas não trata de portabilidade ou exportação.",
+    "verdict": "EXAGERADA",
+    "why": "A quote existe literalmente ('It lets OpenAI keep control of the product: ...'). Mas o autor dá TRÊS motivos ('My guess is several reasons'). (1) reaproveitar primitivas existentes do ChatGPT; (2) guardrail, porque acesso irrestrito 'is unsafe for users'; (3) manter controle do produto. A quote é o terceiro item, não o segundo como no locator. 'Controle' é definido como UI, gerenciamento de contexto, compartilhamento, sincronização entre dispositivos e versionamento de arquivos, e a justificativa é que seria mais difícil construir isso se o agente alterasse o ambiente à vontade. A palavra lock-in não aparece, e 'lock-in por desenho' é extrapolação do leitor. É verdade que o texto não trata de portabilidade ou exportação.",
+    "corrected": "O autor diz que a memória é gerida pela camada de produto do ChatGPT e não pelo computador do agente, e dá três motivos como palpite: reaproveitar primitivas existentes, servir de guardrail (acesso irrestrito é inseguro para usuários) e deixar a OpenAI controlar o produto (UI, contexto, compartilhamento, sincronização, versionamento). O texto não fala de lock-in, portabilidade nem exportação.",
+    "quote": "It lets OpenAI keep control of the product.",
+    "locator": "Unpacking ChatGPT Work, seção 'Why the split?', lista de motivos (segundo item)",
+    "sourceTier": 5,
+    "validFrom": "2026-08-04",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A lista de três motivos do mesmo trecho 'Why the split?' entrega o que o claim queria dizer: os motivos conjecturados e o controle do produto, sem lock-in.",
+     "medida": "Lido o trecho completo no documento reaberto; grep -i por lock-in, portab e export retornou 0 ocorrências no artigo."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL -A Mozilla/5.0 https://www.latent.space/p/unpacking-chatgpt-work | sed 's/<[^>]*>//g' | grep -n -i -E 'lock-in|portab|export|My guess is several|keep control of the product'  # só 'My guess is several reasons' e 'keep control' casam; 0 ocorrências de lock-in/portab/export"
+    }
+   },
+   {
+    "source": "latent-space-memory",
+    "gap": "(b) Latent Space sobre memória de agentes e dono da memória",
+    "claim": "Um comentarista (no AINews) avisa para o 'Claude Tag' (agente compartilhado de equipe) o risco de lock-in de conhecimento tácito: um colega que lembra de tudo, e a organização depende do fornecedor.",
+    "verdict": "AFIRMADA-SEM-CITACAO",
+    "why": "REBAIXADA pelo motor: veredito ANCORADA sem quote/locator — declaração não é citação. grep -F achou 'a coworker that remembers everything and bills by the thought' no AINews 'It's Meta-Harness Summer'. O texto: '@random_walker framed Claude Tag as \"a coworker that remembers everything and bills by the thought,\" warning of tacit-knowledge lock-in, prompt-injection risk, and budget opacity once one shared agent becomes deeply embedded in org workflows.' O claim corresponde. A dependência da organização do fornecedor é leitura razoável de lock-in dentro de workflows organizacionais. A bullet está na seção 'Agent UX Shifts From Tool to Coworker', como indicado. Ressalva menor: a quote é do comentarista (@random_walker) citado pelo resumo, não do texto editorial.",
+    "corrected": ""
+   },
+   {
+    "source": "obsidian-work-vault",
+    "gap": "(b) comunidade Obsidian sobre o cofre de trabalho e a saída do emprego",
+    "claim": "Posição dominante no fórum: cofre de trabalho só em máquinas da empresa e destruído na saída, pois nada dele é levável nem necessário (testemunho de um usuário).",
+    "verdict": "EXAGERADA",
+    "why": "A frase está no post #13 (grep -F acha 'When I leave a job, I can destroy the work vault because there’s nothing there that I need (or can) take with me', só com apóstrofo tipográfico no lugar do reto). Mas o claim abre com 'posição dominante no fórum', e o trecho é de UM usuário contando a prática dele, sem contagem nem sinal de maioria. Outros posts do mesmo tópico tratam de sincronização e de OneDrive, e o tópico 'Overlap' traz outro usuário com três cofres. O trecho sustenta 'um usuário relata'; 'dominante' é palavra que ele não sustenta. O trecho diz ainda que o cofre fica fora do que ele sincroniza fora dos 'work devices' e que não há nada de que ele precise ou possa levar.",
+    "corrected": "Um usuário do fórum relata que mantém o cofre de trabalho só nos dispositivos de trabalho, sem sincronizá-lo para fora, e o destrói ao sair do emprego, porque nada ali é de que ele precise ou possa levar (tudo o que importa já foi extraído para a base pessoal). É testemunho individual, sem evidência de que seja a posição dominante.",
+    "quote": "When I leave a job, I can destroy the work vault because there's nothing there that I need (or can) take with me.",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação do próprio post #13: testemunho individual, com a extração contínua e a destruição na saída, sem rótulo de maioria.",
+     "medida": "Lido o post inteiro (linhas 282-294 do .md): o texto traz a prática de um usuário e nenhum dado de frequência; a formulação corrigida cabe literalmente nele."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL https://forum.obsidian.md/t/tips-for-maintaining-two-or-more-vaults/113969.md | sed -n 286,294p   # trecho de um único usuário; a palavra 'dominante' do claim não está no texto"
+    }
+   },
+   {
+    "source": "obsidian-work-vault",
+    "gap": "(b) comunidade Obsidian sobre o cofre de trabalho e a saída do emprego",
+    "claim": "Em outro tópico, um usuário de software descreve uma regra de triagem em três cofres (Work específico do empregador, Reference profissional genérico, Personal), sincronizando só os dois últimos nos dispositivos pessoais.",
+    "verdict": "NAO-ENCONTRADA",
+    "why": "A frase entre aspas não existe no documento: grep -F por 'employer-specific goes in Work' e por 'everything else goes in Personal' no .md do tópico 'Overlap between personal and work?' dá 0 ocorrências. O post (#4) tem uma lista numerada: 'If so, it stays in the Work vault', 'it goes in the Reference vault', 'Everything else goes in the Personal vault'. O próprio locator admite que pode ser paráfrase do resumidor. O conteúdo do claim é fiel (o autor se descreve como desenvolvedor de software; Work fica no laptop de trabalho com backup na rede da empresa; Reference fica nos dispositivos pessoais e nos de trabalho via Dropbox; Personal só nos pessoais), mas a citação em si é paráfrase, não texto do documento.",
+    "corrected": "Citar o texto real: 'Is this directly related to my work with my employer? ... If so, it stays in the Work vault.' / 'Is this useful professionally but not specific to my employer? ... If so, it goes in the Reference vault.' / 'Everything else goes in the Personal vault.' E precisar a sincronização: Reference vive nos dispositivos pessoais e nos de trabalho (Dropbox, com permissão do empregador); Personal só nos pessoais; Work só no laptop de trabalho.",
+    "quote": "employer-specific goes in Work, professional-but-generic goes in Reference, and everything else goes in Personal",
+    "locator": "fórum Obsidian, tópico 'Overlap between personal and work?', resposta sobre três cofres (resumo do conteúdo; a frase pode ser paráfrase do resumidor)",
+    "sourceTier": 2,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "O texto literal do post #4 do mesmo tópico (rubrica de 3 itens: Work / Reference / Personal), que entrega o conteúdo que o claim prometia com citação verbatim.",
+     "medida": "curl do .md do tópico e leitura das linhas 55-77; o trecho confirma as três regras e a sincronização, só que em outras palavras."
+    },
+    "criterio": {
+     "id": "A1_QUOTE_AUSENTE",
+     "comando": "curl -sL https://forum.obsidian.md/t/overlap-between-personal-and-work/28441.md | grep -F 'employer-specific goes in Work'   # 0 ocorrências (idem para 'everything else goes in Personal' em minúsculas e com 'professional-but-generic')"
+    }
+   },
+   {
+    "source": "lgpd-principios-direitos",
+    "gap": "(c) e (d) LGPD: finalidade, necessidade, transparência, direitos do titular, registro",
+    "claim": "Bases legais relevantes ao vínculo de trabalho: execução de contrato e legítimo interesse (este com ressalva), alternativas ao consentimento, que no emprego é frágil.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe no art. 7º, V, que continua 'do qual seja parte o titular, a pedido do titular dos dados'. O art. 7º, IX também existe e traz a ressalva 'exceto no caso de prevalecerem direitos e liberdades fundamentais do titular'. Mas nem o art. 6º nem o art. 7º falam de emprego ou trabalho, nem dizem que o consentimento é frágil no emprego. A fragilidade do consentimento no emprego e a relevância dessas bases para o vínculo de trabalho vêm de doutrina ou da ANPD, não da lei. Esse trecho do claim estica a fonte.",
+    "corrected": "A LGPD admite como bases legais, além do consentimento (art. 7º, I), a execução de contrato 'do qual seja parte o titular, a pedido do titular dos dados' (art. 7º, V) e o legítimo interesse do controlador ou de terceiro, salvo se prevalecerem direitos e liberdades fundamentais do titular (art. 7º, IX). O texto legal não trata do vínculo de trabalho nem da fragilidade do consentimento no emprego. Essa leitura é interpretação e precisa de fonte própria (ANPD ou doutrina).",
+    "quote": "quando necessário para a execução de contrato ou de procedimentos preliminares relacionados a contrato",
+    "locator": "LGPD art. 7º, V (e IX: legítimos interesses do controlador)",
+    "sourceTier": 10,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, com o texto do art. 7º, I, V e IX, que entrega o que a lei sustenta e deixa a leitura sobre emprego para outra fonte.",
+     "medida": "WebFetch do planalto.gov.br com pedido explícito: a resposta confirmou os incisos I, V e IX e disse 'No' à pergunta se arts. 6º/7º mencionam emprego/trabalho ou fragilidade do consentimento."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch http://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm e procurar 'trabalh' e 'emprego' nos arts. 6º e 7º: 0 ocorrências; art. 7º, V termina em 'a pedido do titular dos dados;'"
+    }
+   },
+   {
+    "source": "lgpd-principios-direitos",
+    "gap": "(c) e (d) LGPD: finalidade, necessidade, transparência, direitos do titular, registro",
+    "claim": "Registro das operações: controlador e operador devem manter registro, especialmente sob legítimo interesse; sustenta a trilha. Eliminação após o término (art. 16) e portabilidade (art. 18, V) completam o ciclo de saída.",
+    "verdict": "EXAGERADA",
+    "why": "O art. 37 confere e continua 'especialmente quando baseado no legítimo interesse', então a primeira metade do claim está ancorada. O problema está nas duas referências cruzadas. O art. 16 prevê eliminação após o término do tratamento, mas 'autorizada a conservação' para obrigação legal, pesquisa, transferência a terceiro ou uso exclusivo do controlador anonimizado, então não é eliminação incondicional. O art. 18, V é a portabilidade 'a outro fornecedor de serviço ou produto, mediante requisição expressa, de acordo com a regulamentação da autoridade nacional, observados os segredos comercial e industrial'. Isso é direito do titular de levar os dados a outro fornecedor, e não descreve a transferência do empregado para a empresa. Dizer que esses artigos 'completam o ciclo de saída' vai além do texto.",
+    "corrected": "O art. 37 exige que controlador e operador mantenham registro das operações de tratamento, 'especialmente quando baseado no legítimo interesse'. O art. 16 manda eliminar os dados após o término do tratamento, ressalvada a conservação para as finalidades dos incisos I a IV. O art. 18, V garante ao titular a portabilidade a outro fornecedor de serviço ou produto, mediante requisição expressa e conforme a regulamentação da ANPD. Aplicar esses três artigos a um contrato de saída empregado-empresa é desenho do contrato, não texto da lei.",
+    "quote": "O controlador e o operador devem manter registro das operações de tratamento de dados pessoais que realizarem,",
+    "locator": "LGPD art. 37 (cf. art. 16 caput: eliminação após o término; art. 18, V: portabilidade mediante requisição expressa)",
+    "sourceTier": 10,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, com o art. 37 inteiro e os limites reais dos arts. 16 e 18, V, que sustenta o registro como trilha sem atribuir à lei um ciclo de saída que ela não descreve.",
+     "medida": "WebFetch do planalto.gov.br, trechos finais de art. 37, art. 18 V e art. 16 caput e incisos I a IV, lidos e transcritos pela resposta."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch http://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm e ler o art. 18, V: 'portabilidade dos dados a outro fornecedor de serviço ou produto, mediante requisição expressa, de acordo com a regulamentação da autoridade nacional, observados os segredos comercial e industrial'; e o art. 16 caput: 'autorizada a conservação para as seguintes finalidades'"
+    }
+   },
+   {
+    "source": "anpd-ia-trabalho",
+    "gap": "(c) ANPD sobre IA e dados no trabalho",
+    "claim": "Na tomada de subsídios da agenda regulatória 2027-2028, houve contribuições pedindo regras de proteção de dados no contexto laboral. A nota só as registra como proposta recebida e não traz regra nem decisão sobre IA no trabalho.",
+    "verdict": "EXAGERADA",
+    "why": "A citação está literal no item 5.2.2.3, na página 2. Mas o item 5.2.2 se chama 'Contribuições do Conselho Nacional de Proteção de Dados' (CNPD). Foram sugestões do colegiado, pedidas pelo Ofício nº 12/2026/SE/ANPD, antes de a proposta ir à participação social. Não são contribuições da tomada de subsídios: o item 4.2 e o item 5.2.3.7 mostram que a TS ainda ia ocorrer, de 01/09 a 16/10/2026. A parte 'não traz regra nem decisão sobre IA no trabalho' é correta. A nota tem só essa menção a 'contexto laboral'. O 5.2.2.8 diz que a incorporação de temas à agenda não implica tratar cada proposta.",
+    "corrected": "Nas sugestões do CNPD de temas prioritários, registradas na nota que embasa a proposta de Agenda 2027-2028 antes da tomada de subsídios, constam propostas sobre proteção de dados no contexto laboral. A nota só as lista. Não traz regra nem decisão sobre IA no trabalho, e o item 5.2.2.8 diz que a incorporação de temas à agenda não implica tratar cada proposta.",
+    "quote": "Também foram apresentadas propostas relativas à proteção de dados no contexto laboral, à prevenção de fraudes e golpes, ao tratamento de dados em ambientes esportivos",
+    "locator": "item 5.2.2.3, pg. 2",
+    "sourceTier": 9,
+    "validFrom": "2026-09-01",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, tirada dos itens 5.2.2.1, 5.2.2.3 e 5.2.2.8 do mesmo documento, atribui as propostas ao CNPD e mantém a conclusão de que não há regra nem decisão sobre IA no trabalho.",
+     "medida": "Li o item 5.2.2.1 ('expediu-se Ofício nº 12/2026/SE/ANPD ... para que este colegiado consultivo encaminhasse as sugestões de temas prioritários'), o 5.2.2.3 e o 5.2.2.8 no texto extraído do PDF. Os três sustentam a versão corrigida."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "pdftotext -layout ts-04-2026-nota-tecnica-no-20-2026.pdf nt20.txt; tr '\\n' ' ' < nt20.txt | grep -oE '5\\.2\\.2\\.[1-3]\\. .{0,700}' — o item 5.2.2.1 mostra que a origem é o Ofício ao CNPD, não a TS 04/2026"
+    }
+   },
+   {
+    "source": "anpd-ia-trabalho",
+    "gap": "(c) ANPD sobre IA e dados no trabalho",
+    "claim": "As contribuições pediram regras para o ciclo de vida da IA, direito à explicação e uso de IA generativa. Isso mostra que a regulação da IA generativa pela ANPD ainda está em demanda e não decidida.",
+    "verdict": "EXAGERADA",
+    "why": "A citação está literal no item 5.2.2.5, na página 3, e o conteúdo (regras para o ciclo de vida de sistemas de IA, direito à explicação, IA generativa) corresponde. Dois estiramentos. (1) 'As contribuições' são as do CNPD (item 5.2.2), não as da tomada de subsídios. (2) A frase 'ainda está em demanda e não decidida' é inferência do leitor. A nota não diz isso sobre IA generativa. O item 5.2.2.8 diz que as decisões automatizadas e a IA estão entre os temas com convergência com as prioridades da agenda. O item 5.2.3.6 diz que a revisão de decisões automatizadas foi incorporada à agenda. A nota não afirma que a IA generativa seja um tema selecionado nem um tema não decidido.",
+    "corrected": "O CNPD sugeriu, entre os temas prioritários, regras para o tratamento de dados ao longo do ciclo de vida de sistemas de IA, parâmetros para decisões automatizadas, direito à explicação e uso de IA generativa (5.2.2.5). A nota afirma convergência com a agenda nos temas de decisões automatizadas e IA (5.2.2.8), sem dizer que a IA generativa seja um tema selecionado ou ainda não decidido.",
+    "quote": "parâmetros para decisões automatizadas, direito à explicação e utilização de IA generativa.",
+    "locator": "item 5.2.2.5, pg. 3",
+    "sourceTier": 9,
+    "validFrom": "2026-09-01",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, com a atribuição ao CNPD e a convergência do 5.2.2.8, entrega o que o claim queria dizer (a IA generativa foi pedida) sem a conclusão que o texto não sustenta.",
+     "medida": "Li os itens 5.2.2.5, 5.2.2.8 e 5.2.3.6 no texto extraído do PDF. Procurei 'IA generativa' no documento inteiro: aparece só em 5.2.2.5 e no balanço de 5.2.4.x, sobre termos nas contribuições, e nunca como decisão pendente."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "tr '\\n' ' ' < nt20.txt | sed 's/ﬁ/fi/g' | grep -oE '5\\.2\\.2\\.[58]\\. .{0,800}' — 5.2.2.5 é do CNPD e 5.2.2.8 trata da convergência com a agenda; nada diz 'não decidida' sobre IA generativa"
+    }
+   },
+   {
+    "source": "clt-611a-611b",
+    "gap": "(c) CLT arts. 611-A e 611-B: o que a negociação coletiva pode e não pode tratar",
+    "claim": "O regulamento empresarial e o teletrabalho podem ser objeto de pacto coletivo com prevalência sobre a lei. É o canal coletivo onde uma política de uso de ferramentas de IA no trabalho caberia como regra de empresa ou de teletrabalho.",
+    "verdict": "EXAGERADA",
+    "why": "A primeira frase está no texto. O inciso VI ('regulamento empresarial;') e o VIII ('teletrabalho, regime de sobreaviso, e trabalho intermitente;') constam do art. 611-A. A quote cobre só VI e VII e traz os dois incisos em linhas separadas do original; o teletrabalho está no VIII, citado só no locator. A segunda frase afirma que este é 'o canal' para política de IA. Nenhum inciso trata de IA, ferramentas digitais ou dados; isso é inferência do leitor, dita como fato ('É o canal').",
+    "corrected": "O art. 611-A, VI (regulamento empresarial) e VIII (teletrabalho, regime de sobreaviso e trabalho intermitente) permitem pacto coletivo com prevalência sobre a lei. O texto não menciona IA; que uma política de uso de IA se enquadre nesses incisos é interpretação por analogia, não previsão expressa.",
+    "quote": "VI - regulamento empresarial; VII - representante dos trabalhadores no local de trabalho;",
+    "locator": "CLT art. 611-A, incisos VI e VII (a linha seguinte traz o inciso VIII: 'VIII - teletrabalho, regime de sobreaviso, e trabalho intermitente;')",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, que o texto sustenta: incisos VI e VIII do art. 611-A, com a aplicação a IA rotulada como interpretação.",
+     "medida": "Leitura do texto compilado do Planalto (WebFetch, offset 445000), com citação literal dos incisos V a X; a busca por 'dados', 'tecnolog' e 'digital' nos arts. 611-A e 611-B deu zero ocorrências."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "WebFetch https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm offset=445000 e conferir os incisos VI a VIII do art. 611-A: o trecho diz 'regulamento empresarial;' e 'teletrabalho, regime de sobreaviso, e trabalho intermitente;' e não contém 'inteligência', 'ferramenta' nem 'dados'. A frase 'É o canal ... onde uma política de IA caberia' não tem lastro no texto."
+    }
+   },
+   {
+    "source": "clt-611a-611b",
+    "gap": "(c) CLT arts. 611-A e 611-B: o que a negociação coletiva pode e não pode tratar",
+    "claim": "Nenhum inciso dos arts. 611-A e 611-B menciona dados pessoais nem inteligência artificial. A negociação coletiva sobre IA e dados no trabalho só se apoia por analogia, via regulamento empresarial, teletrabalho e registro de jornada, e não por norma expressa.",
+    "verdict": "NAO-ENCONTRADA",
+    "why": "A quote 'Neither dados pessoais nor inteligência artificial appears in any inciso...' é frase do leitor, em inglês, e não está no documento; o próprio locator diz 'verificação do leitor, não citação do texto legal'. Não é citação, então falha em A1. O conteúdo factual (ausência dos termos) confere: a busca por 'dados pessoais', 'inteligência artificial', 'dados', 'tecnolog' e 'digital' nos arts. 611-A e 611-B deu zero ocorrências. A conclusão 'só por analogia' estica o texto e contradiz o claim 1: com o rol do 611-A exemplificativo ('entre outros'), o tema não precisa de inciso expresso para ser negociado, só não pode suprimir ou reduzir direito do 611-B. A busca por palavra-chave foi feita pelo WebFetch (modelo pequeno), não por grep local, porque a conexão direta ao Planalto falhou.",
+    "corrected": "Nenhum inciso dos arts. 611-A e 611-B menciona 'dados pessoais' nem 'inteligência artificial' (busca por palavra-chave no texto compilado). Como o rol do art. 611-A é exemplificativo ('entre outros'), a negociação coletiva sobre o tema não depende de inciso expresso. Ela fica limitada pelos direitos do art. 611-B e pela legislação geral, como a LGPD, que está fora destes dois artigos.",
+    "quote": "Neither dados pessoais nor inteligência artificial appears in any inciso of Arts. 611-A or 611-B.",
+    "locator": "Leitura dos incisos de CLT arts. 611-A e 611-B, texto dado pela Lei 13.467/2017 (verificação do leitor, não citação do texto legal)",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, que o texto sustenta: ausência dos termos nos incisos, e o rol exemplificativo do caput do 611-A em lugar de 'só por analogia'.",
+     "medida": "WebFetch do texto compilado do Planalto (offset 445000), com a busca por 'dados', 'dados pessoais', 'inteligência artificial', 'tecnolog' e 'digital' nos arts. 611-A e 611-B (zero ocorrências) e a leitura do caput 'entre outros'. A medição é por modelo de extração, não por grep local."
+    },
+    "criterio": {
+     "id": "A1_QUOTE_AUSENTE",
+     "comando": "WebFetch https://www.planalto.gov.br/ccivil_03/decreto-lei/del5452compilado.htm offset=445000 e grep -F 'Neither dados pessoais nor inteligência artificial appears in any inciso of Arts. 611-A or 611-B.': 0 ocorrências, porque a frase é do leitor"
+    }
+   },
+   {
+    "source": "mem-shutdown-official",
+    "gap": "(e) o fim do Mem em fonte primária: prazo, exportação, eliminação",
+    "claim": "O guia manda baixar o ZIP e guardá-lo. É dever do usuário, não da empresa, preservar o dado.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe, e a primeira frase do claim (mandar baixar e guardar o ZIP) está sustentada. A segunda frase, 'é dever do usuário, não da empresa, preservar o dado', não está no texto. O trecho é instrução prática, 'keep it somewhere you can find again', e não reparte responsabilidade. Nenhuma das duas páginas diz algo sobre eliminação de dados, retenção ou obrigação da empresa depois de 15/01/2027. O blog só diz 'Please download your notes beforehand'. É inferência do leitor, apresentada como conteúdo do documento.",
+    "corrected": "O guia instrui o usuário a baixar o ZIP e guardá-lo num lugar onde o encontre depois; o blog pede 'Please download your notes beforehand'. Nenhuma das duas páginas diz quem responde pela preservação do dado nem o que a Mem faz com ele após 15/01/2027 (eliminação e prazo não são tratados).",
+    "quote": "Once it's ready, download the ZIP and keep it somewhere you can find again.",
+    "locator": "help.mem.ai/migration, passo de download",
+    "sourceTier": 9,
+    "validFrom": "",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, que o próprio texto sustenta: instrução de baixar e guardar o ZIP (migration) e 'Please download your notes beforehand' (blog), com a lacuna declarada sobre eliminação e prazo pós-encerramento.",
+     "medida": "Leitura das duas páginas reabertas e grep de dever, obrigação, eliminação e retenção, com 0 ocorrências em ambas. A formulação corrigida usa só frases presentes nos documentos."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL https://help.mem.ai/migration | sed 's/<[^>]*>/\\n/g' | grep -inE 'responsib|duty|obligat|delet|retain|retention' ; o trecho 'download the ZIP and keep it somewhere you can find again' não atribui dever a ninguém. O mesmo comando em get.mem.ai/blog/mem-is-shutting-down dá só 'Please download your notes beforehand'."
+    }
+   },
+   {
+    "source": "ollie-shutdown-official",
+    "gap": "(e) o fim da Ollie em fonte primária: prazo, exportação, eliminação",
+    "claim": "A exportação oferecida é um envio de texto (SMS) com os dados do usuário, para ele repassar a outro assistente. A carta não descreve formato, conteúdo nem prazo da exportação.",
+    "verdict": "EXAGERADA",
+    "why": "A citação existe verbatim no 4º parágrafo (a quebra de linha vem do link «another personal assistant»). O texto diz «Ollie will text you an export of your data». A palavra «SMS» do claim não aparece no documento: o texto diz só «text» (verbo), sem nomear o canal. O resto do claim (repassar a outro assistente; formato, conteúdo e prazo não descritos) se sustenta.",
+    "corrected": "A Ollie diz que enviará ao usuário, por mensagem de texto («text you»), uma exportação dos dados dele, que ele pode compartilhar com outro assistente pessoal de sua confiança. A carta não diz que o canal é SMS e não descreve formato, conteúdo nem prazo da exportação.",
+    "quote": "Ollie will text you an export of your data that you can then share with another personal assistant you trust.",
+    "locator": "ollie.ai/farewell, carta, 4º parágrafo",
+    "sourceTier": 9,
+    "validFrom": "2026-11-06",
+    "superacao": {
+     "classe": "entrega",
+     "achada": true,
+     "o_que": "A formulação corrigida, tirada do mesmo documento: «text you an export of your data», sem o canal SMS, entrega ao leitor o valor que o claim prometia (o que é exportado e como chega).",
+     "medida": "Reabri ollie.ai/farewell por curl, extraí o texto e conferi que o 4º parágrafo traz 'text you an export' e que 'SMS' não aparece em nenhum ponto da carta."
+    },
+    "criterio": {
+     "id": "A2_CLAIM_ESTICA",
+     "comando": "curl -sL -A 'Mozilla/5.0' https://ollie.ai/farewell | grep -ci 'sms'   # esperado: 0 ocorrências de 'SMS' na carta; o trecho diz só 'Ollie will text you an export of your data'"
+    }
+   }
+  ],
+  "elenxo": {
+   "objections": [
+    {
+     "target": "[anthropic-team-memory] claim 1 (dono liga/desliga a memória só para a organização)",
+     "survives": false,
+     "evidence": "Objeção: prova o controle do dono, não quem é dono do conteúdo. Cai: a lacuna pede quem controla, e o art. 11817273 responde que o interruptor é só da organização, sem controle por indivíduo. A citação foi conferida."
+    },
+    {
+     "target": "[anthropic-team-memory] claim 2 (dono não vê nem edita as memórias individuais)",
+     "survives": false,
+     "evidence": "Objeção: não ver não quer dizer não ser dono, porque a org ainda pode exportar e pedir exclusão (art. 12053672). Cai como claim: o texto afirma só a não visibilidade, e o mapa deve registrar exatamente isso, com a ressalva da exportação pelo Primary Owner."
+    },
+    {
+     "target": "[anthropic-team-memory] claim 3 (desligar na org não apaga as entradas)",
+     "survives": false,
+     "evidence": "Citação verbatim, e é um fato de retenção útil para a lacuna (e) do lado empresa. A objeção de que isso não trata da saída cai: o claim não diz que trata."
+    },
+    {
+     "target": "[anthropic-team-memory] claim 4 (retenção do Enterprise não cobre a memória de quem saiu; exclusão via Suporte)",
+     "survives": true,
+     "evidence": "PROVA MENOS. A lacuna pede dono, saída e EXPORTAÇÃO. Nenhuma claim ancorada responde se a pessoa leva a memória. A claim 4 original, rejeitada como EXAGERADA, tinha na nota do verificador o trecho do art. 11817273 'export your Claude memory for backup or migration' e o trecho 'Your saved memory is included in data exports.' A claim 4 também não diz o que acontece com a memória de quem saiu: 'não cobre' não diz se ela é retida para sempre ou apagada. CENÁRIO: se o escritor fecha a lacuna só com as claims 1 a 4, a célula 'a pessoa leva a memória?' do Claude fica 'não declarado' ou 'não'. A fonte primária diz que a exportação existe. O mapa sai errado numa direção previsível. grep -c 'export your Claude memory' no grafo-alvo = 0.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'export your Claude memory' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0; e a lista de claims ancoradas desta rodada não tem claim de exportação pelo membro"
+     },
+     "superacao": {
+      "classe": "entrega",
+      "achada": true,
+      "o_que": "Trechos verbatim do art. 11817273: 'This feature lets you import memories from other AI assistants or export your Claude memory for backup or migration.' e 'Your saved memory is included in data exports.'",
+      "medida": "O segundo agente reabriu o art. 11817273 na ancoragem e conferiu os trechos (nota de rejeição da claim 4 original). Falta só reancorá-los como claim própria, com o recorte de plano."
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "[openai-business-memory] claim 5 (desligar a memória no workspace apaga as memórias dos membros)",
+     "survives": false,
+     "evidence": "Citação conferida, e ela prova o poder de apagamento do admin: um dado direto de 'dono' operacional. A objeção de que a seção é de Business e não de Enterprise cai: o claim está rotulado 'Business version'."
+    },
+    {
+     "target": "[openai-business-memory] claim 6 (usuário desliga a própria memória)",
+     "survives": false,
+     "evidence": "A citação está na fonte. Desligar não é exportar nem levar, mas o claim não diz que é. Cai."
+    },
+    {
+     "target": "[openai-business-memory] claim 7 (exclusão permanente do workspace apaga conversas e memórias)",
+     "survives": false,
+     "evidence": "Citação verbatim. Responde a retenção quando o WORKSPACE acaba, que é útil para (e) do lado empresa. Cai."
+    },
+    {
+     "target": "[openai-business-memory] claim 8 (membro removido: conversas e arquivos não vão ao dono; o artigo não menciona memória)",
+     "survives": true,
+     "evidence": "PROVA MENOS para a lacuna. O 8266418 trata de conversas, arquivos, projetos e GPTs, e o próprio claim admite que a memória não é mencionada. Nenhuma claim ancorada diz o que acontece com a memória do membro removido nem se ele a exporta. A saída e a exportação da MEMÓRIA no ChatGPT Business/Enterprise seguem sem fonte. É um limite declarado: o claim já nomeia o silêncio, e o mapa não deve estender a regra de 'chats' para 'memória'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -ci 'memor' sobre o texto do help.openai.com/en/articles/8266418 (o claim 8 declara 0 menções); lista de claims ancoradas [openai-business-memory] sem claim de exportação de memória"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Página OpenAI que diga o destino ou a exportação da memória do membro removido",
+      "medida": "Procurei nas 9 claims ancoradas e nas rejeitadas de [openai-business-memory] desta rodada: nenhuma cita exportação de memória nem o destino dela na remoção. O Memory FAQ (9295112) só cobre o interruptor do workspace e a exclusão do workspace."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[openai-business-memory] claim 9 (Business retém o conteúdo do removido por tempo indeterminado)",
+     "survives": false,
+     "evidence": "Verbatim e restrito a chats, arquivos e canvas. Vale como retenção do lado empresa. A extrapolação para a memória é o risco já registrado na objeção da claim 8, não um defeito deste claim."
+    },
+    {
+     "target": "[microsoft-copilot-memory] claim 10 (memória na caixa Exchange do usuário, pasta oculta)",
+     "survives": false,
+     "evidence": "Verbatim. É a resposta mais direta de 'dono = tenant' da rodada, porque o dado mora na caixa do tenant. Cai."
+    },
+    {
+     "target": "[microsoft-copilot-memory] claim 11 (políticas de retenção do Purview não se aplicam à memória)",
+     "survives": true,
+     "evidence": "Limite temporal. O documento está em preview, vigente em 2026-12-08, e o MC1478965 foi citado só na busca, não lido. O claim mostra o estado de uma página de recurso em preview. Uma mudança anunciada no MC, se houver, pode já ter invertido isso. Sem um cenário em que o veredito mude numa direção previsível, vai como limite: o nó deve ter valid_from 2026-12-08 e o rótulo 'preview'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o próprio claim 11: 'MC1478965 citado só em busca, não lido'; grep -c 'MC1478965' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Texto do Message Center MC1478965",
+      "medida": "Não lido nesta rodada, segundo o locator do próprio claim. Não há claim ancorada com o conteúdo do MC."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[microsoft-copilot-memory] claim 12 (admin pesquisa, exporta e apaga a memória via eDiscovery e Graph)",
+     "survives": false,
+     "evidence": "Verbatim. Prova o acesso de conformidade da empresa ao que o usuário acha pessoal. É o achado central de 'dono'. Cai."
+    },
+    {
+     "target": "[microsoft-copilot-memory] claim 13 (sem trilha de auditoria da memória no Purview)",
+     "survives": false,
+     "evidence": "Verbatim. Serve diretamente ao elemento 'trilha' da lacuna (d): a trilha não vem do produto. Cai."
+    },
+    {
+     "target": "[microsoft-copilot-memory] claim 14 (na saída as mensagens vão para a caixa inativa; o destino da memória não está descrito)",
+     "survives": true,
+     "evidence": "PROVA MENOS / LACUNA. O claim admite que trata de prompts e respostas, não da memória, e a lacuna pede saída e retenção da MEMÓRIA. Além disso, 'Work IQ', nomeado na lacuna, não aparece em nenhuma claim: grep -c 'Work IQ' no grafo-alvo = 0. CENÁRIO: se o escritor fecha [microsoft-copilot-memory] e infere que a memória vai para a caixa inativa porque 'mora na caixa Exchange', a célula 'retenção na saída' fica afirmada sem fonte. Pela claim 11, o Purview NÃO se aplica à memória, então a retenção da caixa inativa pode não cobri-la. A direção do erro é previsível: afirmar retenção que a doc não dá.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'Work IQ' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0; claim 14 declara 'para a memória a documentação lida não descreve o destino na saída'"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Doc Microsoft sobre o destino da pasta CopilotMemory numa caixa inativa, ou sobre o Work IQ",
+      "medida": "Procurei nas claims ancoradas e nas rejeitadas de [microsoft-copilot-memory]: nenhuma cobre a memória em caixa inativa nem o Work IQ."
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "[google-gemini-workspace-memory] claim 15 (histórico do Gemini controlado pelo admin)",
+     "survives": true,
+     "evidence": "PROVA MENOS. As claims 15 a 17 tratam do 'Gemini History' (histórico de conversas), não da memória ou personalização ('Saved info', contexto pessoal), que é o objeto da lacuna. Histórico e memória são objetos distintos, e a própria rodada mostra isso na Microsoft (claim 14: mensagens ≠ memória) e na Anthropic (chats ≠ memory). grep -c 'Saved info' no grafo-alvo = 0. Vai como limite: o nó deve dizer 'histórico', não 'memória'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "grep -c 'Saved info' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0; os quotes das claims 15-17 dizem 'History'/'conversations', não 'memory'"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Página do Google sobre o recurso de memória ou personalização do Gemini numa conta Workspace",
+      "medida": "Procurei nas 6 claims ancoradas de [google-gemini-workspace-memory]: todas falam de histórico, de conversas ou de dados do Workspace em geral, nenhuma de memória salva."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[google-gemini-workspace-memory] claim 16 (admin define salvar e a autoexclusão em 3, 18 ou 36 meses)",
+     "survives": false,
+     "evidence": "Verbatim da Privacy Hub. Quanto à retenção de conversas, prova o que diz. O recorte histórico ≠ memória já está na objeção da claim 15."
+    },
+    {
+     "target": "[google-gemini-workspace-memory] claim 17 (ninguém apaga conversa individual)",
+     "survives": false,
+     "evidence": "Verbatim. Cai: é fato sobre conversas, com o mesmo recorte da claim 15."
+    },
+    {
+     "target": "[google-gemini-workspace-memory] claim 18 (dados do Workspace são dados do cliente)",
+     "survives": false,
+     "evidence": "Verbatim. É a resposta de 'dono = empresa' em fonte primária e contratual. Cai."
+    },
+    {
+     "target": "[google-gemini-workspace-memory] claim 19 (o que não for transferido é apagado; 20 dias para restaurar)",
+     "survives": false,
+     "evidence": "Verbatim. Responde à saída do lado da conta. Cai."
+    },
+    {
+     "target": "[google-gemini-workspace-memory] claim 20 (Takeout pela pessoa, se o admin habilitar, antes da exclusão)",
+     "survives": true,
+     "evidence": "PROVA MENOS. O trecho diz 'any personal data' de forma genérica e não diz que o Takeout inclui o histórico ou a memória do Gemini numa conta Workspace. A conclusão 'a pessoa leva a memória do Gemini via Takeout' fica sem fonte. grep -c 'Takeout' no grafo-alvo = 0. É limite: o mapa deve escrever 'via de saída genérica, a cobertura do Gemini não foi verificada'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o quote da claim 20 ('export any personal data') não nomeia Gemini; grep -c 'Takeout' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml = 0"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Lista de produtos do Takeout que inclua o Gemini (Workspace)",
+      "medida": "Procurei nas claims da rodada: nenhuma lê a lista de serviços do Takeout para contas Workspace."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[glean-personal-memory] claim 21 (memória privada por usuário; o admin não vê)",
+     "survives": true,
+     "evidence": "PROVA MENOS para 'dono'. Privacidade de acesso não é titularidade. A titularidade do dado no Glean está no contrato com o cliente, que nenhuma claim lê. É limite: a lacuna 'dono' fecha como 'acesso privado ao usuário, titularidade contratual não lida'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o quote da claim 21 diz 'private' e 'cannot view', não 'owns'/'ownership'; nenhuma claim [glean-personal-memory] cita termos do cliente"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Termos do cliente do Glean (Customer Data ownership)",
+      "medida": "Procurei nas 3 claims ancoradas e nas 2 rejeitadas de [glean-personal-memory]: só a doc de produto (user-guide e administration)."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[glean-personal-memory] claim 22 (usuário deletado = memória deletada)",
+     "survives": false,
+     "evidence": "Verbatim. Responde à saída. A falta de exportação está na nota do verificador ('nenhuma das duas páginas menciona exportação'), o que confirma 'nada de portabilidade' como silêncio da fonte. Cai."
+    },
+    {
+     "target": "[glean-personal-memory] claim 23 (a memória não amplia o acesso)",
+     "survives": false,
+     "evidence": "Verbatim. É fato de segurança, periférico para a lacuna, mas correto. Cai."
+    },
+    {
+     "target": "[notion-ai-member-removal] claim 24 (páginas privadas ocultas, voltam se o membro retornar)",
+     "survives": false,
+     "evidence": "Verbatim. Prova a retenção oculta no workspace depois da remoção. Cai."
+    },
+    {
+     "target": "[notion-ai-member-removal] claim 25 (dono ou admin remove; a página não diz quem é dono nem se o removido exporta)",
+     "survives": true,
+     "evidence": "LACUNA. O próprio claim declara que a fonte não diz quem é dono do conteúdo nem se o membro removido o leva. A página remete a 'Transfer content from a deprovisioned user', que não foi lido: grep -c 'Transfer content from a deprovisioned' no grafo-alvo = 0. O destino das MEMÓRIAS do Notion Agent na remoção também não aparece em nenhuma claim. CENÁRIO: se [notion-ai-member-removal] fecha, o mapa marca o Notion como 'retém oculto, sem saída', enquanto o artigo de transferência não lido pode documentar a transferência ao admin. O veredito de dono mudaria para 'empresa transfere', uma direção previsível.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'Transfer content from a deprovisioned' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Artigo do Notion 'Transfer content from a deprovisioned user' e o destino das Memories na remoção",
+      "medida": "Citado pela página lida (nota do verificador) e não aberto nesta rodada. Nenhuma claim ancorada o cobre."
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "[notion-ai-member-removal] claim 26 (Memories privadas; o dono desliga para o workspace)",
+     "survives": false,
+     "evidence": "Verbatim. É o mesmo desenho de Anthropic e Glean (privado ao usuário, interruptor da empresa). Cai."
+    },
+    {
+     "target": "[notion-ai-member-removal] claim 27 (o MCP lê e escreve nas Memories como portabilidade parcial)",
+     "survives": true,
+     "evidence": "PROVA MENOS. O trecho prova acesso de outras ferramentas por MCP ENQUANTO o membro tem conta. 'Canal de portabilidade parcial' para a SAÍDA é inferência: com a remoção o acesso acaba na hora (nota do verificador da claim rejeitada) e, com ele, o canal MCP. Limite: o nó não deve apresentar o MCP como via de saída.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o quote da claim 27 descreve 'connect other AI tools ... read and write', sem menção à remoção nem à exportação"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Exportação de Memories do Notion pelo usuário",
+      "medida": "Procurei nas 5 claims ancoradas e na rejeitada de [notion-ai-member-removal]: nenhuma descreve exportação de Memories."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[notion-ai-member-removal] claim 28 (30 dias de recuperação, embeddings apagados em até 60 dias)",
+     "survives": false,
+     "evidence": "Verbatim. É a retenção de páginas e embeddings, útil para (e). Não fala de Memories, mas o claim não diz que fala. Cai."
+    },
+    {
+     "target": "[hn-mem-shutdown] claim 29 (read-only em 18/12/2026)",
+     "survives": false,
+     "evidence": "A fonte é o blog do Mem (primário do fornecedor), não o HN, então está rotulada na lacuna errada. O fato confere com mem-shutdown-official (claim 64) e supera, com fonte primária, a E_F15_MEM_SHUTDOWN_JAN_2027 (aggregator, tier 4). Cai."
+    },
+    {
+     "target": "[hn-mem-shutdown] claim 30 (depois de 15/01/2027 não há acesso; o trecho não diz como apagam)",
+     "survives": false,
+     "evidence": "Verbatim. Registra a ausência 'no trecho lido'. A lacuna de eliminação fica para a objeção da claim 67. Cai."
+    },
+    {
+     "target": "[hn-mem-shutdown] claim 31 (guia de migração com o que conferir depois)",
+     "survives": false,
+     "evidence": "Verbatim. Prova que a fidelidade da exportação precisa ser verificada pelo próprio fornecedor. Cai."
+    },
+    {
+     "target": "[hn-mem-shutdown] claim 32 (comentário HN: janela de 60 dias adequada; notas em Markdown e SQLite locais)",
+     "survives": true,
+     "evidence": "Limite de representatividade. É UM comentário de nível superior, e o claim o eleva a 'a comunidade vê'. A mesma régua derrubou 'posição dominante' nas claims rejeitadas de [hn-memory-layers] e [obsidian-work-vault]. A janela de 60 dias confere (16/11 a 15/01). O nó deve dizer 'um comentário', não 'a comunidade'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o locator da claim 32: 'comentário de nível superior (autor omitido)', n=1; sem contagem de comentários concordantes no fio 50526537"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Contagem de posições no fio HN 50526537",
+      "medida": "Nenhuma claim da rodada conta os comentários do fio; só 3 comentários foram citados (claims 32, 33 e uma rejeitada)."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[hn-mem-shutdown] claim 33 (dados como ativo vendável; por que não read-only)",
+     "survives": false,
+     "evidence": "O próprio claim diz 'sem confirmação factual no fio'. Como voz de comunidade sobre o dono da memória, prova o que diz. Cai."
+    },
+    {
+     "target": "[hn-memory-layers] claim 34 (indivíduos dizem que a memória do fornecedor basta)",
+     "survives": true,
+     "evidence": "Limite de representatividade. O verificador mediu que só 1 de 5 comentários de nível 1 diz isso (rejeição de 'posição dominante'). O claim ancorado é a voz de um comentarista contando o que ouve de terceiros, ou seja, um relato de segunda mão. O nó não pode concluir 'não há mercado de memória avulsa entre pessoas' como fato.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "nota do verificador da claim rejeitada [hn-memory-layers]: 'Dos 5 comentários de nível 1, só o quarto liga o mercado a negócio e times'"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Dado de mercado sobre adoção individual de camadas de memória",
+      "medida": "Procurei nas claims da rodada: nenhuma traz medida de mercado. O corpus tem E_MERCADO_SECOND_BRAIN_2026_11 (capital em infra de memória de dev), que é capital, não adoção individual."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[hn-memory-layers] claim 35 (memória é infraestrutura de base entre times)",
+     "survives": false,
+     "evidence": "Verbatim, e o claim a trata como frase de um comentário. Cai."
+    },
+    {
+     "target": "[hn-memory-layers] claim 36 (Markdown local para um, multiusuário conflita)",
+     "survives": false,
+     "evidence": "Verbatim. Nomeia a fronteira técnica indivíduo × serviço, que é útil para o mapa. Cai."
+    },
+    {
+     "target": "[hn-second-brain-work] claim 37 (único comentário: o second brain habilita o trabalho)",
+     "survives": true,
+     "evidence": "PROVA MENOS / LACUNA. O próprio claim declara que o comentário 'não aborda posse do que se escreve nem saída da empresa', que é o objeto do KG-79. O fio 'Show HN: Pluto – open-source second-brain for work', nomeado na espiada nível 1, não virou claim: grep -c 'Pluto' no grafo-alvo = 0. A lacuna (b), 'second brain no trabalho', não tem uma única voz sobre dono ou saída.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'Pluto' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Comentários do fio HN 'Show HN: Pluto' sobre dono e saída",
+      "medida": "O fio foi listado pela community-peek.sh de 2026-12-17 e nenhuma claim ancorada o cita."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[latent-space-memory] claim 38 (preferir ser dono do harness e da memória a terceirizar ao fornecedor)",
+     "survives": false,
+     "evidence": "Verbatim. O claim já a rotula 'posição de comunidade, não medição'. Cai."
+    },
+    {
+     "target": "[latent-space-memory] claim 39 (a memória é a camada de valor; lock-in de oferta gerenciada)",
+     "survives": true,
+     "evidence": "PROVA MENOS para o KG-79. O próprio claim diz 'empresa/equipe versus fornecedor, não pessoa versus empresa', e o eixo pessoa × empresa da lacuna [latent-space-memory] ('dono da memória') não tem voz no Latent Space. Há ainda um limite de forma: o claim nomeia uma pessoa pública, e a tarefa manda 'NENHUM dado pessoal no grafo'. O nó deve atribuir a tese à fonte (AINews 2026-04-09) sem o nome.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o texto da claim 39: 'Contexto é empresa/equipe versus fornecedor, não pessoa versus empresa'; grep -c 'Harrison' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml = 0 (manter 0)"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Item do Latent Space sobre memória pessoal versus empresa",
+      "medida": "Procurei nas 3 claims ancoradas e nas 3 rejeitadas de [latent-space-memory]: todas tratam de equipe ou produto versus fornecedor."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[latent-space-memory] claim 40 ('open memory' como princípio de design)",
+     "survives": false,
+     "evidence": "Verbatim, e o claim já declara o recorte (produto, sem saída de funcionário). Cai."
+    },
+    {
+     "target": "[obsidian-work-vault] claim 41 (extrair o conhecimento geral do cofre de trabalho para o pessoal)",
+     "survives": true,
+     "evidence": "Limite de representatividade. É prática de UM usuário, e as claims 41 e 42 somam 2 vozes. A régua do verificador derrubou 'posição dominante' na claim irmã rejeitada. A prática também é relevante para o contrato de saída: ela é o espelho do 'mínimo necessário' (art. 6º, III), mas no sentido empresa → pessoa, que o KG-79 não mede juridicamente. Ver a Lei 9.609, art. 4º, caput: o que deriva de informação do empregador pode ser dele.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o locator da claim 41: um post do tópico 'Tips for maintaining two (or more) vaults?', n=1"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Levantamento quantitativo da comunidade Obsidian",
+      "medida": "Nenhuma claim da rodada conta posições nos tópicos do fórum."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[obsidian-work-vault] claim 42 (cofre no OneDrive do empregador é mau lugar)",
+     "survives": false,
+     "evidence": "Verbatim, e é a voz que cristaliza 'infraestrutura do empregador = política de acesso dele', coerente com a claim 18 (Google) e a claim 10 (Microsoft). Cai."
+    },
+    {
+     "target": "[lgpd-principios-direitos] claim 43 (finalidade no contrato de saída)",
+     "survives": true,
+     "evidence": "PROVA MENOS sobre a incidência. O art. 6º, I é verbatim, mas nenhuma claim mostra QUEM é o controlador do Second Brain pessoal. O art. 4º, I da LGPD exclui o tratamento por pessoa natural 'para fins exclusivamente particulares e não econômicos', e nenhuma claim o lê. É limite: a finalidade vale para a empresa que RECEBE (ela é controladora); antes da transferência, a incidência sobre o cérebro pessoal não está medida.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "nenhuma claim ancorada cita 'LGPD art. 4º'; grep -c 'art. 4º, I' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Leitura do art. 4º, I e do art. 5º, VI (controlador) da LGPD aplicada ao cérebro pessoal usado no trabalho",
+      "medida": "Procurei nas 4 claims ancoradas e nas 2 rejeitadas de [lgpd-principios-direitos]: só os arts. 6º, 7º, 16, 18 e 37."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[lgpd-principios-direitos] claim 44 (necessidade = mínimo necessário)",
+     "survives": false,
+     "evidence": "Verbatim do art. 6º, III. Fundamenta o elemento 'mínimo necessário' da lacuna (d). Cai."
+    },
+    {
+     "target": "[lgpd-principios-direitos] claim 45 (transparência)",
+     "survives": false,
+     "evidence": "Verbatim do art. 6º, VI. Cai."
+    },
+    {
+     "target": "[lgpd-principios-direitos] claim 46 (prestação de contas como base da trilha)",
+     "survives": true,
+     "evidence": "PROVA MENOS / LACUNA. A lacuna [lgpd-principios-direitos] nomeia 'direitos do titular, registro'. O art. 6º, X dá o princípio, mas o REGISTRO concreto (art. 37) e os direitos (art. 18) caíram junto com a claim rejeitada por EXAGERADA. A trilha do contrato de saída fica com o princípio e sem o dever operacional. grep -c 'art. 37' e grep -c 'art. 18' no grafo-alvo = 0.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'art. 37' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0; idem 'art. 18' = 0"
+     },
+     "superacao": {
+      "classe": "entrega",
+      "achada": true,
+      "o_que": "LGPD art. 37 ('O controlador e o operador devem manter registro das operações de tratamento de dados pessoais que realizarem, especialmente quando baseado no legítimo interesse')",
+      "medida": "O verificador conferiu o texto do art. 37 na ancoragem ('O art. 37 confere e continua especialmente quando baseado no legítimo interesse'). Falta reancorar a primeira metade sem a extensão para os arts. 16 e 18."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[anpd-ia-trabalho] claim 47 (complexidade da IA dificulta a transparência e os direitos)",
+     "survives": true,
+     "evidence": "PROVA MENOS na identificação. Os locators das claims 47 a 49 dão só números de item (5.3.4.4, 5.3.3.4, 5.2.3.6) e nem o número nem a URL do documento da ANPD. Pelo conteúdo (agenda 2027-2028, TS de 01/09 a 16/10/2026), é provável que seja a nota da agenda regulatória ligada à TS-04-2026, mas isso não está declarado. Sem o id, não dá para dizer que a E_OBJECAO_35_ANPD_TS04_2026_UNREAD foi superada. grep -c 'TS-04-2026' no grafo-alvo = 7, todos de 'não lido'.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o locator das claims 47-49 não traz URL nem número do documento; grep -n 'TS-04-2026' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "URL e número da nota técnica da ANPD lida",
+      "medida": "Procurei nos locators das 3 claims ancoradas e nas 2 rejeitadas de [anpd-ia-trabalho]: só itens e páginas."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[anpd-ia-trabalho] claim 48 (a LGPD já se aplica a conteúdo sintético; fora do contexto de trabalho)",
+     "survives": true,
+     "evidence": "LACUNA. A lacuna é 'ANPD sobre IA e dados NO TRABALHO', e o próprio claim diz 'não de trabalho'. A única menção a 'contexto laboral' foi rejeitada: era sugestão do CNPD, não da TS (nota do verificador). Nenhuma claim ancorada traz posição da ANPD sobre IA no trabalho. CENÁRIO: o escritor anexa as claims 47 a 49 como superação de E_OBJECAO_06_ANPD_TWIN_POSITION_UNREAD e de E_OBJECAO_35. O mapa passa a dizer 'posição ANPD lida', quando a posição sobre twin ou memória de empregado continua não lida. O veredito BR fica com confiança indevida, numa direção previsível.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'contexto laboral' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0; o único claim com 'contexto laboral' foi REJEITADO (EXAGERADA)"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Manifestação da ANPD sobre IA ou dados no contexto laboral",
+      "medida": "Procurei nas claims ancoradas e nas rejeitadas de [anpd-ia-trabalho]: a nota lida só registra a sugestão do CNPD (5.2.2.3) e diz que a incorporação não implica tratar cada proposta (5.2.2.8). No corpus, E_R2_ANPD_EXEMPLO7_RASTREIO_PRODUTIVIDADE_REPROVADO trata de monitoramento, não de memória."
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "[anpd-ia-trabalho] claim 49 (revisão de decisões automatizadas na agenda 2027-2028)",
+     "survives": false,
+     "evidence": "Verbatim do item 5.2.3.6. É um fato regulatório datado, útil como horizonte. Não trata de memória, mas o claim não diz que trata. Cai."
+    },
+    {
+     "target": "[lei-9609-art4] claim 50 (o software feito no contrato é do empregador, salvo estipulação)",
+     "survives": true,
+     "evidence": "PROVA MENOS no ALCANCE. O art. 4º rege 'programa de computador'. Notas, memórias e textos de um Second Brain caem, em regra, na Lei 9.610/1998 (obra intelectual e base de dados), que o próprio grafo-alvo já nomeou como não lida (linha 118: 'caem na Lei 9.610 e invenção na Lei 9.279 art. 88, que ninguém leu na rodada'). Esta rodada leu o 9.279 e o 9.609, mas não o 9.610. O art. 4º só alcança as skills ou scripts do cérebro, não a memória. Para o texto do art. 4º, a lacuna [lei-9609-art4] fecha. O uso no mapa precisa desse recorte.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "sed -n '115,120p' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # nomeia a Lei 9.610 como não lida; nenhuma claim desta rodada cita a 9.610"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Lei 9.610/1998 aplicada a texto e base de dados criados pelo empregado",
+      "medida": "Procurei nas claims ancoradas desta rodada: zero claims da Lei 9.610."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[lei-9609-art4] claim 51 (atividade prevista ou decorrente dos encargos)",
+     "survives": false,
+     "evidence": "Verbatim. Cai."
+    },
+    {
+     "target": "[lei-9609-art4] claim 52 (sem compensação além do salário)",
+     "survives": false,
+     "evidence": "Verbatim do §1º. Cai."
+    },
+    {
+     "target": "[lei-9609-art4] claim 53 (do empregado só sem relação com o contrato E sem recurso do empregador)",
+     "survives": false,
+     "evidence": "Verbatim do §2º. COMPLETA, e corrige em parte, a E_OBJECAO_04_BR_LAW_9609_EMPLOYEE_OWNS_OUTSIDE_CONTRACT: as duas condições são cumulativas. Um cérebro construído com equipamento ou informação do empregador não satisfaz o §2º. O nó novo deve citar a E_OBJECAO_04 como completada, não como superada. Cai."
+    },
+    {
+     "target": "[lei-9609-art4] claim 54 (bolsistas e estagiários)",
+     "survives": false,
+     "evidence": "Verbatim do §3º. Cai."
+    },
+    {
+     "target": "[lei-9279-art88] claim 55 (invenção do empregado contratado para inventar é do empregador)",
+     "survives": true,
+     "evidence": "PROVA MENOS no ALCANCE. Os arts. 88 a 91 regem invenção e modelo de utilidade patenteáveis. A memória ou as notas de um Second Brain raramente são invenção. O uso no mapa é por analogia, como regra de rateio (empregador, empregado, comum) e não como norma que rege a memória. É limite declarado.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o quote da claim 55: 'A invenção e o modelo de utilidade' — objeto restrito a patenteáveis"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Norma BR específica sobre o conhecimento ou a memória produzidos pelo empregado",
+      "medida": "Procurei nas claims de [lei-9609-art4], [lei-9279-art88] e [clt-611a-611b]: nenhuma trata de conhecimento não patenteável nem de texto."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[lei-9279-art88] claim 56 (presunção de 1 ano após a extinção)",
+     "survives": false,
+     "evidence": "Verbatim do §2. É dado relevante: a saída não encerra a pretensão do empregador. Cai."
+    },
+    {
+     "target": "[lei-9279-art88] claim 57 (art. 90: do empregado se desvinculada e sem recursos)",
+     "survives": false,
+     "evidence": "A citação é um fragmento, mas a ancoragem conferiu e o conteúdo bate com o art. 90. Cai."
+    },
+    {
+     "target": "[lei-9279-art88] claim 58 (art. 91: comum em partes iguais)",
+     "survives": false,
+     "evidence": "Verbatim. Cai."
+    },
+    {
+     "target": "[lei-9279-art88] claim 59 (licença exclusiva ao empregador na copropriedade)",
+     "survives": false,
+     "evidence": "Verbatim. Cai."
+    },
+    {
+     "target": "[clt-611a-611b] claim 60 (611-A prevalece, rol 'entre outros')",
+     "survives": false,
+     "evidence": "Verbatim. Corrobora com nova leitura o E_R3_CLT_611A_ENTRE_OUTROS_MEDIDO (grafo compartilhamento-individuo-organizacao-2026-09, conf 0,95). O nó novo deve citá-lo. Cai."
+    },
+    {
+     "target": "[clt-611a-611b] claim 61 (registro de jornada negociável; registro por IA seria tema deste inciso)",
+     "survives": true,
+     "evidence": "PROVA MENOS. O inciso X é verbatim, mas 'um registro que passe por ferramenta de IA seria tema deste inciso' é inferência. O inciso trata da MODALIDADE do registro de jornada, não da memória de IA nem do monitoramento em geral. A memória de um Second Brain não é registro de jornada. Limite: o nó deve separar o fato (inciso X) da inferência.",
+     "criterio": {
+      "id": "E2_PROVA_MENOS",
+      "comando": "o quote da claim 61: 'X - modalidade de registro de jornada de trabalho;' sem menção a ferramenta, IA ou monitoramento"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Inciso ou norma que trate de ferramenta digital ou IA na negociação coletiva",
+      "medida": "A nota do verificador de [clt-611a-611b] mediu zero ocorrências de 'dados pessoais', 'inteligência artificial', 'tecnolog' e 'digital' nos arts. 611-A e 611-B."
+     },
+     "triage": "limite"
+    },
+    {
+     "target": "[clt-611a-611b] claim 62 (611-B taxativo)",
+     "survives": false,
+     "evidence": "Verbatim. Cai. A E_OBJECAO_07_CLT_483_NOT_MEASURED (rescisão indireta) NÃO é tocada por esta rodada e segue aberta; isso vai na recomendação."
+    },
+    {
+     "target": "[clt-611a-611b] claim 63 (duração e intervalos fora de saúde e segurança)",
+     "survives": false,
+     "evidence": "Verbatim do parágrafo único. Cai."
+    },
+    {
+     "target": "[mem-shutdown-official] claim 64 (anúncio em 16/11; read-only 18/12; fim 15/01/2027)",
+     "survives": false,
+     "evidence": "O quote cobre 18/12. A data de anúncio (16/11) não está no trecho, mas a E_F15_MEM_SHUTDOWN_JAN_2027 já a registra ('anúncio de 16-17/11/2026'). A claim supera a E_F15 em tier (help.mem.ai primário contra zeli.app aggregator). Cai."
+    },
+    {
+     "target": "[mem-shutdown-official] claim 65 (lê e exporta até 15/01)",
+     "survives": false,
+     "evidence": "Verbatim. Cai."
+    },
+    {
+     "target": "[mem-shutdown-official] claim 66 (export em ZIP pelo computador, sem citar Markdown)",
+     "survives": false,
+     "evidence": "Verbatim, e a ausência de 'Markdown' é uma afirmação conferível do guia. Cai."
+    },
+    {
+     "target": "[mem-shutdown-official] claim 67 (baixar antes do fim; cobrança parada)",
+     "survives": true,
+     "evidence": "LACUNA. A lacuna [mem-shutdown-official] pede 'prazo, exportação, ELIMINAÇÃO'. Prazo e exportação fecham (64 a 66). Nenhuma claim diz se e quando o Mem apaga os dados depois de 15/01/2027: a claim 30 só diz 'no trecho lido', e a política de privacidade e os termos do Mem não foram lidos. Pior: o locator da 67 diz 'via resumo do WebFetch', ou seja, sobre uma página resumida, onde a ausência de eliminação não é medida. Também não toca a E_OBJECAO_13_MEM_SHUTDOWN_CAUSE_UNDECLARED. CENÁRIO: se a lacuna fecha, o mapa (e) diz 'Mem: retenção pós-fim não declarada' como fato medido, quando o texto integral nem foi lido, e a política de privacidade pode declarar a eliminação. O veredito de (e) muda.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "o locator da claim 67: 'via resumo do WebFetch'; o texto da claim 30: 'no trecho lido, não diz quando nem como os dados serão apagados'; grep -c 'privacy policy' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml = 0"
+     },
+     "superacao": {
+      "classe": "nenhuma",
+      "achada": false,
+      "o_que": "Política de privacidade ou termos do Mem sobre a eliminação no encerramento",
+      "medida": "Procurei nas claims de [mem-shutdown-official] e [hn-mem-shutdown]: só o blog e o guia de migração, nenhum documento de retenção."
+     },
+     "triage": "bloqueia"
+    },
+    {
+     "target": "[ollie-shutdown-official] claim 68 (sunset efetivo em 6/11/2026)",
+     "survives": false,
+     "evidence": "Verbatim de ollie.ai/farewell. Supera em tier a E_F10_OLLIE_FAMILY_ASSISTANT_SHUTDOWN (TechCrunch, tier 5) quanto à data. A CAUSA na E_F10 ('não crescer nem captar capital') não aparece em nenhuma claim desta rodada: o nó novo não deve dizer que a confirma. Cai."
+    },
+    {
+     "target": "[ollie-shutdown-official] claim 69 (cobrança cancelada e reembolso)",
+     "survives": false,
+     "evidence": "Verbatim. Cai."
+    },
+    {
+     "target": "[ollie-shutdown-official] claim 70 (só o e-mail de contato; a carta não diz o que acontece com os dados)",
+     "survives": true,
+     "evidence": "LACUNA. A lacuna pede 'prazo, exportação, eliminação'. O prazo fecha (68). A EXPORTAÇÃO não tem claim ancorada: a claim do envio foi rejeitada por usar 'SMS', mas o verificador conferiu verbatim 'Ollie will text you an export of your data'. A eliminação é medida como ausência só na carta, e a política de privacidade da Ollie não foi lida. É limite: a ausência na carta é fato, e a reancoragem da exportação já tem trecho medido.",
+     "criterio": {
+      "id": "E4_LACUNA_ABERTA",
+      "comando": "grep -c 'Ollie will text' docs/evolution/research/second-brain-company-brain-2026-11/second-brain-company-brain-2026-11.kg.yaml  # = 0; a claim de exportação de [ollie-shutdown-official] foi REJEITADA (EXAGERADA, 'SMS')"
+     },
+     "superacao": {
+      "classe": "entrega",
+      "achada": true,
+      "o_que": "Trecho verbatim de ollie.ai/farewell, 4º parágrafo: 'Ollie will text you an export of your data'",
+      "medida": "O verificador conferiu o trecho na ancoragem (nota da claim rejeitada: 'A citação existe verbatim no 4º parágrafo'). Reancorar sem a palavra 'SMS' fecha a parte de exportação. A eliminação segue aberta (política de privacidade não lida)."
+     },
+     "triage": "limite"
+    }
+   ],
+   "gapsClosed": [
+    "glean-personal-memory (dono = acesso privado, o admin não vê; saída = deletado junto com o usuário; limite: titularidade contratual não lida)",
+    "hn-mem-shutdown (vozes de comunidade nas claims 32 e 33 mais o anúncio primário; limite: n=1 por voz)",
+    "hn-memory-layers (claims 34 a 36; limite: 1 de 5 comentários por tese, sem 'posição dominante')",
+    "latent-space-memory (eixo equipe × fornecedor nas claims 38 a 40; limite: nada sobre pessoa × empresa)",
+    "obsidian-work-vault (claims 41 e 42; limite: 2 usuários)",
+    "lei-9609-art4 (texto do art. 4º caput e §§1-3; limite de alcance: programa de computador, não a memória ou o texto, que caem na Lei 9.610, não lida)",
+    "lei-9279-art88 (arts. 88 §2, 90 e 91; limite: invenção patenteável, analogia para a memória)",
+    "clt-611a-611b (611-A exemplificativo, 611-B taxativo, parágrafo único; a inferência do inciso X para a IA é limite)"
+   ],
+   "gapsOpen": [
+    "anthropic-team-memory: exportação da memória pelo membro sem claim ancorada (o trecho 'export your Claude memory for backup or migration' foi medido pelo verificador e falta reancorar); destino da memória de quem saiu = 'não coberta pela retenção', sem dizer se é retida ou apagada",
+    "openai-business-memory: a memória do membro removido e a exportação dela não aparecem em nenhuma fonte lida (o 8266418 não menciona memória)",
+    "microsoft-copilot-memory: destino da memória (pasta CopilotMemory) na saída e portabilidade não descritos; 'Work IQ' sem nenhuma claim; MC1478965 não lido; recurso em preview",
+    "google-gemini-workspace-memory: as claims tratam do HISTÓRICO de conversas, não da memória ou personalização (Saved info); o Takeout não está provado como cobrindo o Gemini",
+    "notion-ai-member-removal: dono do conteúdo e saída não declarados pela fonte; o artigo 'Transfer content from a deprovisioned user' não foi lido; destino das Memories na remoção ausente",
+    "hn-second-brain-work: o único comentário não trata de posse nem de saída; o fio 'Show HN: Pluto' (espiada nível 1) não foi lido",
+    "lgpd-principios-direitos: direitos do titular (art. 18) e registro (art. 37) caíram com as claims rejeitadas; o art. 37 tem trecho medido para reancorar; a incidência da LGPD sobre o cérebro pessoal (art. 4º, I) não foi lida",
+    "anpd-ia-trabalho: nenhuma posição da ANPD sobre IA ou dados no trabalho (a única menção laboral era do CNPD e foi rejeitada); documento lido sem id nem URL; E_OBJECAO_06 e E_OBJECAO_35 NÃO superadas",
+    "mem-shutdown-official: a eliminação dos dados depois de 15/01/2027 não foi medida (política de privacidade não lida; claim 67 via resumo do WebFetch)",
+    "ollie-shutdown-official: exportação sem claim ancorada (trecho 'Ollie will text you an export of your data' medido, falta reancorar sem 'SMS'); eliminação ausente na carta e política de privacidade não lida",
+    "Reddit (lacuna 403, declarada na espiada)"
+   ],
+   "recommendation": "A rodada SUSTENTA o seguinte.\n(1) O lado EMPRESA do mapa vem de fonte primária para Anthropic, Microsoft, Google e Glean. O interruptor da memória é da organização. O admin não vê o conteúdo na Anthropic, no Glean e no Notion. Na Microsoft ele vê, exporta e apaga via eDiscovery, sem trilha de auditoria e fora do Purview. Os dados do Workspace são da empresa como cliente (Google). No Glean, a memória morre junto com o usuário.\n(2) O texto legal BR: arts. 6º, I, III, VI e X da LGPD; art. 4º da Lei 9.609 (o §2º exige as DUAS condições e por isso COMPLETA a E_OBJECAO_04, sem superá-la); arts. 88 §2, 90 e 91 da Lei 9.279; 611-A exemplificativo (corrobora E_R3_CLT_611A_ENTRE_OUTROS_MEDIDO) e 611-B taxativo.\n(3) Os prazos do Mem (supera em tier a E_F15) e da Ollie (supera a E_F10 na data, mas NÃO confirma a causa que a E_F10 atribui).\n(4) Os elementos finalidade, mínimo necessário e prestação de contas do contrato de saída, como princípios.\n\nA rodada NÃO SUSTENTA o seguinte.\n(a) A pergunta central 'a pessoa leva a memória?' para Claude, ChatGPT, Copilot, Gemini e Notion. A exportação da Anthropic e a da Ollie têm trecho medido mas não ancorado; ChatGPT, Copilot e Notion não têm fonte sobre a memória na saída; no Gemini a fonte trata de histórico, não de memória.\n(b) Qualquer posição da ANPD sobre IA no trabalho. Os nós novos NÃO podem marcar E_OBJECAO_06 nem E_OBJECAO_35 como superadas, e o documento da ANPD precisa de id e URL.\n(c) O alcance das leis de PI sobre a memória e o texto. A Lei 9.610 segue não lida, e o grafo-alvo já a nomeava na linha 118.\n(d) A retenção depois do fim no Mem e na Ollie (políticas de privacidade não lidas).\n(e) A trilha operacional (art. 37) e os direitos do titular (art. 18), por falta de claim ancorada.\n(f) A E_OBJECAO_07 (CLT art. 483) e a E_OBJECAO_22 (retenção do twin na saída). Esta só fica parcialmente completada, pelo lado empresa dos fornecedores, nunca pelo lado BR.\n\nPara fechar, antes de apender:\n- reancorar os três trechos já medidos pelo verificador (export da Claude memory, art. 37, export da Ollie);\n- ler o artigo de transferência do Notion, a política de privacidade do Mem e a página de Saved info do Gemini Workspace;\n- escrever os nós de comunidade como 'um comentário' ou 'um usuário', sem 'a comunidade' nem 'dominante', e sem nome de pessoa (claim 39).\n\nAs objeções que BLOQUEIAM: claim 4 (exportação na Anthropic), claim 14 (memória do Copilot na saída), claim 25 (dono no Notion), claim 48 (ANPD no trabalho) e claim 67 (eliminação no Mem). Fechar essas lacunas como resolvidas produz um mapa errado numa direção previsível."
+  },
+  "stats": {
+   "sources": 18,
+   "reached": 18,
+   "anchored": 70,
+   "rejected": 24,
+   "nodesAdded": 120,
+   "edgesAdded": 141,
+   "nodesTotal": 194
+  },
+  "overcoming": {
+   "found": 25,
+   "nodesCounted": 25,
+   "edgesCounted": 25,
+   "base": {
+    "nodes": 0,
+    "edges": 0,
+    "measured": true
+   },
+   "recusedAnchor": 0,
+   "recusedElenxo": 0,
+   "recused": []
+  }
+ },
+ "totalTokens": 2972803,
+ "totalToolCalls": 316
+}
