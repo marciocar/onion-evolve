@@ -1,0 +1,404 @@
+{
+ "criteria": [
+  {
+   "id": "CU1_CITACAO_DIVERGE",
+   "when": "algum data/<versão>.txt (2.1.339 a 2.1.352) não bate byte a byte com a seção do CHANGELOG oficial, ou um nó cita texto ou linha (l.N) que não está lá",
+   "check": "for v in 2.1.339 2.1.340 2.1.341 2.1.345 2.1.346 2.1.347 2.1.348 2.1.349 2.1.350 2.1.351 2.1.352; do diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk -v h=\"## $v\" '$0==h{f=1;print;next} /^## /{f=0} f') data/$v.txt; done; sed -n Np data/<versão>.txt de cada l.N citada"
+  },
+  {
+   "id": "CU2_MEDICAO_NAO_REPRODUZ",
+   "when": "o comando citado em verified_against, re-executado no vivo, devolve outro número ou outro estado",
+   "check": "re-executar: claude --version; bash .claude/validation/cc-delta-census.sh . --markdown; bash .claude/validation/currency-census.sh; os grep -c e grep -n citados; LC_ALL=C bash .claude/validation/lint-selftest.sh --families cited_directive e --families channel_session"
+  },
+  {
+   "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+   "when": "o nó afirma que um item toca (ou não toca) a casa sem nomear a superfície medida, ou a superfície citada não existe ou não faz o que o nó diz",
+   "check": "ler label e verified_against e conferir no core por grep -n ou leitura do hook, do script, do settings e do workflow citados"
+  },
+  {
+   "id": "CU4_SUPERACAO_SEM_ALVO",
+   "when": "um external_edges SUPERSEDES aponta nó que não existe no grafo anterior, ou o estado do nó superado não caiu pela medição de hoje",
+   "check": "grep -n '<id>' docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml e comparar o estado medido do nó superado com o de hoje"
+  },
+  {
+   "id": "CU5_OMISSAO_DO_DELTA",
+   "when": "item do delta que toca superfície do core (hook, guarda, comando, ops, settings, worktree, subagente, memória, bridge, CI) e não está no grafo nem nos NÃO-VERIFICADOS da SYNTHESIS",
+   "check": "ler data/*.txt inteiro e, para cada candidato, grep no core pela superfície; conferir se o grafo ou a SYNTHESIS o cobre"
+  },
+  {
+   "id": "CU6_FORMA_DO_GRAFO",
+   "when": "o grafo reprova no contrato ou no radar, ou carrega caminho de máquina fora da forma da REGRA 99",
+   "check": "bash .claude/validation/kg-contract-check.sh <grafo>; bash .claude/validation/kg-radar.sh <grafo> --integrity --schema"
+  },
+  {
+   "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+   "when": "o nó dá por medido o que não mediu (comportamento em sessão viva, disparo de hook, valor de segredo) ou exagera o alcance de uma nota do CHANGELOG (condição de provedor, de plataforma ou de modo omitida)",
+   "check": "comparar a narrative e o label com a condição escrita na linha do CHANGELOG (sed -n Np) e com o que verified_against de fato executou"
+  }
+ ],
+ "verdicts": [
+  {
+   "alvo": "E_DELTA_DA_RODADA",
+   "veredito": "SUSTENTA",
+   "nota": "As 11 cópias batem byte a byte com o CHANGELOG oficial (cmp, todas IGUAL), e as contagens de linhas e itens reproduzem (126/123, 78/75, 93/90, 108/105, 86/83, 112/109, 107/104, 90/87, 4/1, 4/1, 115/112). 2.1.338 e 2.1.342 a 2.1.344 não existem no CHANGELOG nem no npm (o registro lista 2.1.341 e depois 2.1.345). Todas as 32 linhas l.N citadas no grafo conferem por sed -n Np.",
+   "criterio": {
+    "id": "CU1_CITACAO_DIVERGE",
+    "comando": "curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md > CHANGELOG.md; for v in 2.1.339 2.1.340 2.1.341 2.1.345 2.1.346 2.1.347 2.1.348 2.1.349 2.1.350 2.1.351 2.1.352; do awk -v h=\"## $v\" '$0==h{f=1;print;next} /^## /{f=0} f' CHANGELOG.md | cmp -s - docs/evolution/research/radar-E3-2026-12-18-r32/data/$v.txt && echo $v IGUAL; done"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "nada a superar: cópia e contagem reproduzem; conferi também as datas no registro npm (2.1.339 em 2026-12-07 a 2.1.352 em 2026-12-17)"
+   }
+  },
+  {
+   "alvo": "Q_O_QUE_O_DELTA_TOCA_NO_ONION",
+   "veredito": "SUSTENTA",
+   "nota": "Pergunta do esqueleto, pertinente e aberta até o juiz. Fecha só depois de aplicar este veredito e as omissões abaixo (há pelo menos duas de impacto alto que o grafo não cobre).",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "grep -n -iE 'hook|worktree|subagent|memory|claude -p|pgrep' data/2.1.3*.txt"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "a pergunta se fecha pelo grafo aplicado; as omissões estão em `omissoes`"
+   }
+  },
+  {
+   "alvo": "E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: claude --version → 2.1.352; cc-delta-census → disco e processo 2.1.352, bridge 2.1.323 (SDK 0.3.323), 24 versões atrás (contei 24 seções de 2.1.324 a 2.1.352 no CHANGELOG); currency-census rc 0 → agent-sdk:bridge 0.3.323 contra 0.3.352 e action 1.0.290 contra 1.0.298; os pins em onion-review.yml l.349 e l.534. Conferi na fonte: src/entrypoints/run.ts no commit 4411a9e9 tem claudeCodeVersion = \"2.1.332\" e no bbf0250c (tag v1.0.298, anotada e64b670f) tem \"2.1.345\"; package.json do bridge pede ^0.3.323 e o node_modules tem 0.3.323.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "claude --version; bash .claude/validation/cc-delta-census.sh . --markdown; bash .claude/validation/currency-census.sh; curl -s https://raw.githubusercontent.com/anthropics/claude-code-action/bbf0250c9672175517039bce8e01e0ec1dfc7b23/src/entrypoints/run.ts | grep -n claudeCodeVersion"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o mapa de quem serve tem um segundo consumidor do Agent SDK na VPS que o censo não vê: o onion-brain-hub-app (outro repo, sessão própria) também está no SDK 0.3.323",
+    "medida": "grep -n claude-agent-sdk ⟨onion-brain-hub-app⟩/package.json → ^0.3.323; node_modules/@anthropic-ai/claude-agent-sdk/package.json → 0.3.323; o processo do hub roda com CLAUDE_CONFIG_DIR próprio (lido em /proc/<pid>/environ, só o nome e o caminho)"
+   }
+  },
+  {
+   "alvo": "E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: agent-policy.ts l.45 EXEC_TOOLS inclui Bash; l.164-166 convidado em default com disallowedTools EXEC_TOOLS; config.ts l.59 PERMISSION_MODE ?? 'default'. Ressalva CU7: a l.67 da 2.1.347 vale para 'Agent SDK apps and Claude Code GitHub Actions' e o nó só trata o SDK; o revisor do CI é GitHub Action. Medido: o revisor passa `--permission-mode default` com `--allowedTools Read Grep Glob Bash` (onion-review.yml l.420 e l.605), e o `Bash` nu é a 'Bash allow rule' que a nota aceita; e a v1.0.298 instala a 2.1.345, antes da quebra. O 'valor não lido' tinha caminho de leitura sem abrir o .env.",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "sed -n 67p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.347.txt; grep -n 'allowedTools' .github/workflows/onion-review.yml; curl -s http://127.0.0.1:8787/health"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o modo do admin do bridge medido sem abrir o .env: o endpoint /health do próprio bridge (server.ts l.219, health.ts) devolve permissionMode = bypassPermissions; com bypass o admin provavelmente não sente a l.67, e o revisor está coberto pelo `Bash` nu do --allowedTools",
+    "medida": "curl -s -m 5 http://127.0.0.1:8787/health → {\"ok\":true,\"pwa\":true,\"permissionMode\":\"bypassPermissions\"}; grep -n '--allowedTools' .github/workflows/onion-review.yml → l.420 e l.605 'Read Grep Glob Bash'. Não medido: um comando com $ no admin numa CLI ≥ 2.1.347"
+   }
+  },
+  {
+   "alvo": "Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218",
+   "veredito": "EXAGERA",
+   "nota": "Pertinente (as duas defasagens reproduzem), mas a âncora não reproduz: 'SAC-432 é a tarefa da subida' — a SAC-432 está CANCELED desde 2026-12-16T23:30 (comentário: os números fixados foram ultrapassados e a parte do SDK 'virou card novo, sem número fixo'). Esse card novo não aparece: search.query 'SDK', 'bridge', 'ponte', 'Subir o SDK' e os 250 itens mais recentes (item.list) não trazem card de subida criado depois de 16/12. A narrativa 'Card criado pelo tm.sh' também não reproduz (nenhum card desta rodada no Linear; KG-106 é de outro assunto, KG-107 em diante não existem). E a condição 'conferindo o Bash com $ do admin' já tem medida: o admin roda em bypassPermissions.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "bash .claude/utils/task-manager/tm.sh item.read SAC-432 --lean (state Canceled, 2026-12-16); bash .claude/utils/task-manager/tm.sh search.query 'SDK'"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "procurei o sucessor da SAC-432 por search.query (SDK, bridge, ponte, Subir o SDK, 0.3.352, agent-sdk, claude-code-action) e no item.list --limit 250 (criados desde 2026-12-16T20:00): nenhum. A subida em si segue por fazer (ato de outro repo e do maestro): não há peça medida que entregue o valor; o conserto é reescrever a âncora (SAC-432 cancelada, card a criar no passo 8), registrar o /health bypassPermissions e incluir o onion-brain-hub-app (SDK 0.3.323) entre os consumidores"
+   }
+  },
+  {
+   "alvo": "E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: l.6 da 2.1.345; premodelswitch-guard.sh l.68-91 (só o piso olha o source); radar-baselines.yaml l.50 session_models (fable-5-2, opus-5-5, opus-5) e l.59 session_floor sonnet-5-5; o log tem picker 6, resume 37, sdk 4, auto 1. Ressalva: a última linha do model-switch.jsonl é de 2026-11-17T21:43 e a 2.1.345 saiu em 2026-12-10 (npm), então 'nenhum de salvaguarda' é ausência numa janela que acaba antes da troca existir: não é evidência. O log mudo há um mês, depois de 37 PostModelSwitch de resume, é sinal a medir por si.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "tail -1 ⟨checkout do core⟩/.claude/sessions/model-switch.jsonl; npm time de 2.1.345"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "exercício direto da guarda no lugar da leitura: o hook real com payload PreModelSwitch fable-5-2 → fable-5-1 sai 2 com source auto e com source safeguard; opus-5-5 → opus-5 sai 0",
+    "medida": "ONION_MODEL_SWITCH_LOG=/tmp/... CLAUDE_PROJECT_DIR=<worktree> bash .claude/hooks/premodelswitch-guard.sh <<< '{\"hook_event_name\":\"PreModelSwitch\",\"from_model\":\"claude-fable-5-2\",\"to_model\":\"claude-fable-5-1\",\"source\":\"auto\"}' → rc 2 (idem source safeguard); opus-5-5→opus-5 source auto → rc 0"
+   }
+  },
+  {
+   "alvo": "Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Pertinente e apoiada no E (agora com o exercício direto rc 2). A 'Card criado pelo tm.sh' não reproduz no Linear na hora do juiz. A pergunta ganha caminho de medição pelo próprio delta: a 2.1.345 l.10 passa `model` à entrada dos hooks de ferramenta, permissão e Stop, então um turno atendido pela Fable 5.1 fica visível sem depender do PreModelSwitch.",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "sed -n 10p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.345.txt"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "o caminho (gravar `model` num hook Stop ou PreToolUse) é proposta, não medido; não disparei a salvaguarda"
+   }
+  },
+  {
+   "alvo": "E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz na main 09cf0203c: rule-title-in-prose.sh l.74 e stop-superacao-guard.sh l.129 chamam tt.tail_until(tp, tt.has_text), que anda para trás até o último texto, atravessando o turno; last_assistant_message 0 nos 5. Ressalva de método: o grep 'is_turn_start 0' não separa os dois, porque stop-baton-dispatch-guard.sh e stop-merge-command-precheck.sh também dão 0 e param no turno por outro predicado (tail_until(tp, is_prompt), l.231 e l.87). O nó não mediu o estado da cura.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "grep -n 'tail_until' .claude/hooks/{rule-title-in-prose,stop-superacao-guard,stop-baton-dispatch-guard,stop-merge-command-precheck,house-code-gloss}.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "a cura existe e está parada: SAC-987 In Progress desde 2026-12-08 (ciclo até pre-pr aceito), branch fix/stop-hooks-textless-turn no origin em 58f039e1d, 8 arquivos +343/-10, que tira os dois tail_until(has_text); gh pr list --head fix/stop-hooks-textless-turn → nenhum PR; 40c3c4779 não está na main. Peça em cura, não entrega"
+   }
+  },
+  {
+   "alvo": "Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1218",
+   "veredito": "REPROVA",
+   "nota": "A premissa factual não reproduz: 'a mesma pergunta da r31 ficou sem card porque o Linear recusou por cota em 2026-12-08' — o card existe. SAC-987 '[core] Curar os Stop hooks que julgam o turno anterior quando o turno não tem texto (2 de 5)', criado 2026-12-08T10:42, In Progress, 12 comentários, ciclo /engineer:cycle até pre-pr aceito, e a cura está empurrada na branch fix/stop-hooks-textless-turn (58f039e1d) sem PR. A 'Card criado pelo tm.sh' da narrativa abriria um DUPLICADO e mandaria recurar o que já está feito. Também há a SAC-1024 (irmãos merge-precheck e baton-dispatch).",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "bash .claude/utils/task-manager/tm.sh search.query 'Stop hooks' → SAC-987 e SAC-1024; bash .claude/utils/task-manager/tm.sh item.read SAC-987 → In Progress; git ls-remote origin refs/heads/fix/stop-hooks-textless-turn → 58f039e1d; gh pr list --state all --head fix/stop-hooks-textless-turn → []"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "a superação certa é religar o nó à SAC-987 e à branch existente (o ato pendente é abrir o PR dela, rebaseado na main, que é PR de guarda: palavra do maestro), sem card novo. Medi o card (tm.sh item.read SAC-987) e a branch (git ls-remote, git diff --stat origin/main...58f039e1d); a branch não está mergeada nem tem PR: peça em cura, não entrega ainda"
+   }
+  },
+  {
+   "alvo": "E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: LC_ALL=C lint-selftest --families cited_directive → 9 passaram, 0 falharam, caso (f) com o texto citado; --families channel_session → 89 passaram, 0 falharam; l.53 da 2.1.339; cited-directive-check.sh l.45-53 (SAC-1076, sonda única na 2.1.345). O nó não viu que o delta mexe no mesmo parser: a 2.1.348 l.77 muda as linhas `!` de skills e comandos em `claude -p` e em execução por pipe (argumento além de uma palavra simples fica para o Claude rodar), e a única sonda de comportamento registrada (l.51) foi por `claude -p`.",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "sed -n 77p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.348.txt; sed -n 50,53p .claude/validation/cited-directive-check.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "não rodei sonda nova (exige sessão `claude -p` com escrita fora do arquivo de vereditos); a ligação l.77 ↔ l.51 está medida por leitura"
+   }
+  },
+  {
+   "alvo": "Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218",
+   "veredito": "EXAGERA",
+   "nota": "A pergunta é pertinente, mas omite a condição de modo que o próprio delta muda: rodar 'a sonda de comportamento do parser' na 2.1.352 pelo método registrado (claude -p, cited-directive-check.sh l.51) mede, desde a 2.1.348 l.77, um caminho em que `!` com argumento por pipe além de uma palavra não executa mais. A Q precisa dizer em que modo a sonda roda (interativo, ou -p sem argumento por pipe) e declarar a l.77. O número '11 linhas de TETO' confere (10 + e 1 −); a 'Card próprio criado pelo tm.sh' não reproduz no Linear na hora do juiz.",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "sed -n 77p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.348.txt; sed -n 51p .claude/validation/cited-directive-check.sh; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 -- .claude/validation/cited-directive-check.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "procurei sonda registrada depois da 2.1.345 (grep de 'sonda' com cited-directive nos grafos de research): só r25-r30 e a própria r32; o oráculo da r31 rodou na 2.1.337 e na 2.1.339. Nenhuma medição na 2.1.346+ entrega o valor; o que há é a recomendação de método"
+   }
+  },
+  {
+   "alvo": "E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218",
+   "veredito": "EXAGERA",
+   "nota": "As linhas do CHANGELOG conferem e a variante da 2.1.352 de fato não pega (12 processos claude, 0 com DISABLE_TELEMETRY, DO_NOT_TRACK ou CLAUDE_CODE_USE_*; settings sem essas chaves; managed-settings só pluginConfigs). Mas a superfície citada não faz o que o nó diz: l.318 é o detector de laço de espera sem teto (sleep no comando inteiro), não a leitura de vazio; o único ramo que julga saída vazia é o (4), l.382-386, e ele exige comando de descoberta (ls, find, git ls-files) sem grep -q/-c e sem || echo. A colisão real é estreita (sleep longo + descoberta no mesmo comando), e nela o aviso 'VAZIO ≠ AUSÊNCIA' continua verdadeiro. O label generaliza para 'a guarda não distingue esse vazio'.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "sed -n 310,320p .claude/hooks/bash-empty-result-guard.sh; sed -n 376,386p .claude/hooks/bash-empty-result-guard.sh"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "a ligação certa: o ramo (4) de bash-empty-result-guard.sh l.382-386 é a única leitura de vazio, condicionada a ls|find|git ls-files; o caso afetado é 'sleep longo + descoberta' no mesmo comando, de impacto 1",
+    "medida": "leitura do hook inteiro (560 linhas): grep -n 'out//' e o bloco (4) l.376-386; grep -c -i background no hook → 0; o detector de l.318 só arma _unbounded_wait"
+   }
+  },
+  {
+   "alvo": "Q_GUARDA_DE_VAZIO_RECONHECE_COMANDO_MOVIDO_AO_FUNDO_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Pertinente: medir o JSON do PostToolUse de um comando movido ao fundo é o passo certo. Com o E reescrito o impacto cai para 1, e a pergunta deve se limitar ao ramo (4). A 'Card criado pelo tm.sh' não reproduz no Linear na hora do juiz.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "sed -n 382,386p .claude/hooks/bash-empty-result-guard.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "não disparei comando de sleep longo para mover ao fundo (é teste de sessão, fora do mandato de só ler)"
+   }
+  },
+  {
+   "alvo": "E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: l.73 da 2.1.348 e l.25 da 2.1.347; MEMORY.md 222 linhas e 29527 bytes; 297 arquivos na pasta; .claude/rules com 8 arquivos; pretooluse-memory-write-guard.sh existe. Ressalvas: 7 das 8 regras têm `paths:` e só carregam quando o caminho casa (o censo lista as 7), então 'segue como instrução' vale inteiro só para CLAUDE.md e core-principles.md; e o nó não liga a 2.1.345 l.62, que vai no sentido oposto para autorizações (memória de 'go-ahead' volta a valer sem perguntar).",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "sed -n 62p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.345.txt; grep -l '^paths:' .claude/rules/*.md"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "dois fatos medidos que afinam o nó: o índice já passa do teto de carga (o harness desta sessão avisou que 22 das 222 linhas ficaram fora, da l.201 em diante), e a 2.1.345 l.62 faz o Claude agir de novo sobre autorização lembrada; as memórias de batuta e de merge autorizado (ex. golden-baton-2026-12-10) passam a ser lidas como go-ahead, não como regra",
+    "medida": "wc -l -c MEMORY.md → 222 / 29527; aviso de carga do harness nesta sessão (22 linhas cortadas a partir da l.201); sed -n 62p data/2.1.345.txt"
+   }
+  },
+  {
+   "alvo": "Q_MEMORIAS_DE_REGRA_SOBEM_A_REGRAS_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Pertinente e apoiada no E. Deve incluir as memórias de autorização (batuta, merge de guarda), que pela 2.1.345 l.62 viram go-ahead, e o corte de carga do índice acima de 200 linhas. A 'Card criado pelo tm.sh' não reproduz no Linear na hora do juiz.",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "sed -n 62p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.345.txt"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "a triagem das 297 memórias não foi feita pelo juiz"
+   }
+  },
+  {
+   "alvo": "E_SUBAGENTE_DE_FUNDO_CURAS_NOVAS_E_O_RETESTE_SAC_810_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: l.18 da 2.1.348, l.41 da 2.1.352; SAC-810 em Backlog com o título citado; pretooluse-subagent-background-wait.sh l.1-11. Ressalva: nenhuma das duas notas cura o defeito que a guarda cobre (subagente que encerrou o turno não acorda no fim do Bash de fundo): a l.18 é a sessão principal esperando um subagente, e a l.41 é desktop, VS Code, -p e SDK. 'O reteste passa a valer na 2.1.352' não vem dessas notas. O comentário na SAC-810 ainda não foi feito (último comentário 2026-12-05).",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "sed -n 18p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.348.txt; sed -n 41p docs/evolution/research/radar-E3-2026-12-18-r32/data/2.1.352.txt; bash .claude/utils/task-manager/tm.sh item.read SAC-810"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "itens do delta mais próximos do defeito da casa, que o nó não liga: 2.1.341 l.22 (subagente terminado não recebe mensagem depois de mover a sessão ao fundo), que é a forma da memória teammate-in-native-bg-misses-mail; 2.1.348 l.11 (reinício de comando, agente ou monitor parado ao reabrir) e 2.1.349 l.22 (Ctrl+C parando agentes de fundo para sempre)",
+    "medida": "sed -n 22p data/2.1.341.txt; sed -n 11p data/2.1.348.txt; sed -n 22p data/2.1.349.txt; leitura da memória teammate-in-native-bg-misses-mail (2026-11-25)"
+   }
+  },
+  {
+   "alvo": "E_CURAS_DE_WORKTREE_E_COMMIT_LENTO_TOCAM_A_CASA_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Linhas conferem; core.hooksPath = .githooks; pre-commit l.93 define LINT e l.276 roda o lint-artifacts.sh inteiro. 'git worktree list → 57' deu 56 agora (número vivo, varia com as sessões). O nó deixou de fora duas curas do mesmo tipo e de toque mais direto: 2.1.345 l.28 (sessões em worktree e subagentes recusando laços e `source`) e l.29 (Bash de subagentes paralelos esperando minutos onde o git status é lento).",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "git worktree list | wc -l → 56; grep -n 'lint-artifacts' .githooks/pre-commit"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sem incidente medido depois das curas; o número de worktrees é instantâneo"
+   }
+  },
+  {
+   "alvo": "E_REMOTE_CONTROL_LIGADO_PELO_SETTINGS_DO_USUARIO_1218",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: settings do usuário com remoteControlAtStartup true; managed-settings só com pluginConfigs; grep '/remote-control' em .claude, ops e docs/knowledge-base → 0. Ressalva CU3: o grep mede só o comando de barra; a casa usa o Remote Control, e a superfície é a KB inter-session-channels-a2a.md l.106 ('Ligue o Remote Control nas duas pontas... remoteControlAtStartup: true no settings do usuário'), que é o canal entre máquinas (notebook ↔ VPS). Por isso a l.38 da 2.1.340 (mensagens perdidas no restart) e a l.48 (RC para quando a máquina entra em outra conta) tocam esse canal.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "grep -n -i 'remoteControlAtStartup' docs/knowledge-base/concepts/inter-session-channels-a2a.md"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "não reabri a doc oficial nem uma sessão nova para ver se a pergunta da 2.1.339 aparece"
+   }
+  },
+  {
+   "alvo": "E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1218",
+   "veredito": "EXAGERA",
+   "nota": "A conclusão (não toca) se sustenta, mas duas exclusividades não reproduzem: (1) 'claude-haiku-4-5 ... na casa só como exemplo no lint-artifacts.sh l.2724' — também está em lint-selftest.sh l.10515 e l.44380, como caso que a guarda de modelo veta; (2) 'CLAUDE_CONFIG_DIR posto só no baton-pulse.sh l.601 e na bancada' — também em pretooluse-memory-write-guard.sh l.156 (zerado no selftest), e no ecossistema os processos do onion-brain-hub-app rodam com CLAUDE_CONFIG_DIR próprio. O maior frontmatter mede 1848 bytes contando o '---' de fecho (1844 sem); 198 arquivos com frontmatter confere. Os demais conferem: $N 0, CLAUDE_ENV_FILE 0, overcommit 0, ulimit -s 8192, -d unlimited, git status/log/diff na allow, defaultMode bypassPermissions, context: fork 0, dica de teclado 0.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "grep -rn 'claude-haiku-4-5' .claude ops docs/onion; grep -rln 'CLAUDE_CONFIG_DIR=' .claude ops"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "a razão mais forte para a l.64 da 2.1.347 não tocar: não há instrução de ~/.claude a perder (sem ~/.claude/CLAUDE.md e sem ~/.claude/rules), e o hub, que roda com CLAUDE_CONFIG_DIR próprio, passa settingSources: [] ao SDK",
+    "medida": "ls ~/.claude/CLAUDE.md ~/.claude/rules → inexistentes; grep -n settingSources ⟨onion-brain-hub-app⟩/src/slack-persona/agent.ts → l.156 settingSources: []; varredura de /proc/<pid>/environ dos processos da conta: 4 com CLAUDE_CONFIG_DIR (3 do onion-brain-hub-app, 1 de um proto-shim de preview do brain), nenhum deles processo claude"
+   }
+  },
+  {
+   "alvo": "E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218",
+   "veredito": "EXAGERA",
+   "nota": "Duas afirmações não reproduzem. 'sem upstream' e 'ficou numa worktree sem push': a branch docs/radar-e3-r31-cc-2.1.339 rastreia origin/docs/radar-e3-r31-cc-2.1.339, que existe no remoto em c95d0668e (os 2 commits da rodada e do juiz), com a cabeça local ba8014978 36 à frente e 2 atrás, e nenhum PR. A SAC-963 segue In Progress. Os números do diff são de linhas mudadas, não de inserções: cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (o nó diz +11 e +72); 17 arquivos e 1093 inserções conferem; SAC-1076 em l.45 confere.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "git -C ⟨worktree cc-r31⟩ rev-parse --abbrev-ref @{u}; git ls-remote origin 'refs/heads/docs/radar-e3-r31*'; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 -- .claude/validation/cited-directive-check.sh .claude/validation/lint-selftest.sh"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o estado medido da r31 para o nó e para o comentário do meta: branch com upstream (c95d0668e no origin, 2 commits), 36 commits locais sem push, sem PR, SAC-963 In Progress; diff +10/−1 e +69/−3",
+    "medida": "git branch -vv → [origin/docs/radar-e3-r31-cc-2.1.339: ahead 36, behind 2]; git ls-remote → c95d0668e; gh pr list --head docs/radar-e3-r31-cc-2.1.339 → []; tm.sh item.read SAC-963 → In Progress"
+   }
+  }
+ ],
+ "omissoes": [
+  {
+   "item": "2.1.348 l.61 e 2.1.349 l.50 (Linux: pgrep -f não acha mais o shell do próprio comando, pkill -f não mata mais o próprio Bash)",
+   "superficie": ".claude/hooks/bash-empty-result-guard.sh l.273 (aviso PGREP-QUE-SE-ENCONTRA, exit 2 no PostToolUse); SAC-1437 de 2026-12-17 (vetar pkill -f); a memória e a doutrina do pgrep que se encontra",
+   "medida": "na 2.1.352, dentro do Bash da sessão: pgrep -c -f 'judgemarker-r32-zz9' → 0 (rc 1), com procps-ng 4.0.4; a guarda disparou o aviso duas vezes nesta rodada do juiz sobre comandos em que o defeito não ocorre mais. Impacto alto: a guarda virou falso positivo que treina a ignorar o veto, e o card SAC-1437 parte de premissa que a plataforma curou (o pkill -f não testei, por mandato)"
+  },
+  {
+   "item": "2.1.348 l.77 (claude -p e execução por pipe: linhas `!` com argumento além de uma palavra ficam para o Claude rodar) e 2.1.346 l.57 (claude -p sai 1 quando o shell de um comando falha)",
+   "superficie": ".claude/validation/cited-directive-check.sh l.51 (a única sonda de paridade do parser, da 2.1.345, foi por claude -p); .claude/skills/onion-research/SKILL.md l.23 (!`bash ... --query \"$ARGUMENTS\"` — argumento em várias palavras)",
+   "medida": "grep -rnE '!`[^`]*\\$ARGUMENTS' .claude/commands .claude/skills → 1 (onion-research l.23); grep -rlE '^!`' → 15 arquivos com diretiva; sed -n 51p cited-directive-check.sh. Impacto alto: a sonda que a Q_SONDA propõe mede caminho diferente se rodar por -p"
+  },
+  {
+   "item": "2.1.345 l.62 (a auto memória volta a deixar o Claude agir sobre um go-ahead lembrado, sem perguntar)",
+   "superficie": "a auto memória do core (297 arquivos), com memórias de autorização (batuta dourada, merge de guarda pela batuta); o piso do maestro (core-principles.md item 6); pretooluse-memory-write-guard.sh",
+   "medida": "sed -n 62p data/2.1.345.txt; o índice MEMORY.md lista golden-baton-2026-12-10 ('merge de guarda pela batuta') e autonomous-* com autorizações; a 2.1.348 l.73 rebaixa a memória a não-instrução, e a l.62 da 2.1.345 a faz valer como autorização: o par não está no grafo"
+  },
+  {
+   "item": "2.1.341 l.22 (subagente terminado não recebia mensagem depois de mover a sessão ao fundo)",
+   "superficie": "memória teammate-in-native-bg-misses-mail (2026-11-25); SendMessage a colegas no /meta:baton e no restart-drain.sh; .claude/hooks/background-task-probe.sh",
+   "medida": "sed -n 22p data/2.1.341.txt; grep -rln '/background' .claude → background-task-probe.sh, restart-drain.sh, session-liveness.sh, baton-pulse.sh, baton.md. Pede reteste junto com a SAC-810"
+  },
+  {
+   "item": "2.1.345 l.10 (`model` e `context_window.context_window_size` na entrada dos hooks de ferramenta, permissão e Stop)",
+   "superficie": ".claude/hooks/premodelswitch-guard.sh e session-version-drift.sh (só veem troca e versão); caminho de medição para Q_SALVAGUARDA (turno atendido pela Fable 5.1 sem PreModelSwitch)",
+   "medida": "grep -rn 'context_window' .claude/hooks → 0; nenhum hook fora do premodelswitch-guard.sh lê modelo da entrada; o model-switch.jsonl está mudo desde 2026-11-17"
+  },
+  {
+   "item": "2.1.346 l.22, 2.1.347 l.34 e 2.1.348 l.39 (InstructionsLoaded passa a disparar para AGENTS.md de subpasta, depois de /cd e para hooks de plugin no -p)",
+   "superficie": ".claude/hooks/instructions-loaded-log.sh (settings.json l.474) e o censo instructions-loaded-census.sh da poda de instruções",
+   "medida": "grep -n instructions-loaded .claude/settings.json → l.474; a série do censo muda de base na 2.1.346/2.1.348 (mais eventos por cura, não por uso)"
+  },
+  {
+   "item": "2.1.345 l.26 ($CLAUDE_PROJECT_DIR errado nos hooks do projeto depois de /cd)",
+   "superficie": "os 45 hooks do settings.json, todos chamados por \"$CLAUDE_PROJECT_DIR/...\" (44 em .claude/hooks, 1 em .claude/validation/memory-write-scan-check.sh)",
+   "medida": "grep -c 'CLAUDE_PROJECT_DIR/.claude/hooks' .claude/settings.json → 44, mais o memory-write-scan-check.sh do SessionStart; cc-delta-census: hooks 45. Cura; antes dela um /cd fazia o hook resolver a pasta errada"
+  },
+  {
+   "item": "2.1.345 l.28 e l.29 (worktree e subagente recusando laços e `source`; Bash de subagentes paralelos esperando minutos com git status lento)",
+   "superficie": "56 worktrees do core e o uso de subagentes em paralelo (teto da casa: 5)",
+   "medida": "git worktree list | wc -l → 56; mesmas curas do nó de worktree, que não as cita"
+  },
+  {
+   "item": "2.1.352 l.28 (transcrito crescendo gigabytes porque cada compactação salvava a lista de todas as chamadas)",
+   "superficie": ".claude/hooks/lib/transcript-tail.py (teto ONION_STOP_HOOK_TAIL_MAX_BYTES e o _full de recurso) usado pelos 5 Stop hooks e pelo house-code-gloss",
+   "medida": "ls -S nos transcritos do projeto: maiores 224 MB, 170 MB, 141 MB, 108 MB (246 arquivos); o custo dos Stop hooks cai com a cura"
+  },
+  {
+   "item": "2.1.349 l.7 (Bash acima de 10 mil caracteres barrado quando um heredoc de commit cita comando da deny; regressão da 2.1.347)",
+   "superficie": ".claude/settings.json permissions.deny (98 regras) e a doutrina de commit por heredoc citado (bash-empty-result-guard.sh, CRASE-EM-MENSAGEM-DE-COMMIT)",
+   "medida": "python3: deny 98, ask 0. A casa passou pela 2.1.347-2.1.348 com a regressão; curada na 2.1.349"
+  },
+  {
+   "item": "2.1.339 l.17, 2.1.341 l.9 e 2.1.352 l.48 (tarefa agendada que pulava execução depois de resume ou restart; acordar agendado virando /loop que ninguém iniciou)",
+   "superficie": "/meta:baton armado no /loop (baton.md l.142) e o stop-baton-dispatch-guard.sh, que reconhece o turno de /loop com meta:baton",
+   "medida": "grep -n '/loop' .claude/commands/meta/baton.md → l.6, l.28, l.142"
+  },
+  {
+   "item": "2.1.347 l.44 (colegas em painéis tmux saindo do time ao apertar ← ou /background)",
+   "superficie": "doutrina de time em painéis tmux (memória agent-team-panes-default) e o restart-drain.sh",
+   "medida": "tmux -V → 3.4 (a l.56 da 2.1.352 é do tmux 3.7, não pega); a l.44 vale para qualquer tmux"
+  }
+ ],
+ "cu4_superacao": "As duas SUPERSEDES têm alvo existente na r30 (l.54 E_HOST_NA_2_1_337_... e l.70 Q_SUBIR_SDK_DO_BRIDGE_0_3_337_..._1205) e o estado dos dois caiu pela medição de hoje: host e processo 2.1.337/2.1.334 → 2.1.352/2.1.352; alvos 0.3.337 e v1.0.295 → 0.3.352 e v1.0.298 (CLI 2.1.345, lido no run.ts do commit bbf0250c). Contrato rc 0 e radar --integrity --schema rc 0 (20 nós, 21 arestas). A Aufhebung está INCOMPLETA em dois pontos: (1) E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205 (r30, confirmed) caiu e não foi superado — desde a 2.1.339 o binário é só-bytecode e o molde de renomeação não roda mais no binário do host (cited-directive-check.sh l.45-48, caso (f) de hoje); E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218 deve SUPERSEDES ele. (2) Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205 (r30, open) segue aberta com alvo 2.1.337; a rodada levou o reteste para a 2.1.352 por comentário, sem SUPERSEDES nem x_ que diga por que a pergunta antiga fica. Defeito anterior achado no alvo: o Q superado da r30 tem verified_against de outra decisão («Oferecer à onion-messaging depois da rule.retention») e status done, e o label diz que a SAC-432 segue In Progress; hoje a SAC-432 está Canceled (2026-12-16)."
+}
