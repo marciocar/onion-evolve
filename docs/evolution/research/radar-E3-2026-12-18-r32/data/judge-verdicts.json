@@ -325,7 +325,7 @@
   {
    "alvo": "E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218",
    "veredito": "EXAGERA",
-   "nota": "Duas afirmações não reproduzem. 'sem upstream' e 'ficou numa worktree sem push': a branch docs/radar-e3-r31-cc-2.1.339 rastreia origin/docs/radar-e3-r31-cc-2.1.339, que existe no remoto em ⟨cabeça da branch da r31 no origin⟩ (os 2 commits da rodada e do juiz), com a cabeça local ba8014978 36 à frente e 2 atrás, e nenhum PR. A SAC-963 segue In Progress. Os números do diff são de linhas mudadas, não de inserções: cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (o nó diz +11 e +72); 17 arquivos e 1093 inserções conferem; SAC-1076 em l.45 confere.",
+   "nota": "Duas afirmações não reproduzem. 'sem upstream' e 'ficou numa worktree sem push': a branch docs/radar-e3-r31-cc-2.1.339 rastreia origin/docs/radar-e3-r31-cc-2.1.339, que existe no remoto em ⟨cabeça da branch da r31 no origin⟩ (os 2 commits da rodada e do juiz), com a ⟨cabeça local da r31⟩ 36 à frente e 2 atrás, e nenhum PR. A SAC-963 segue In Progress. Os números do diff são de linhas mudadas, não de inserções: cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (o nó diz +11 e +72); 17 arquivos e 1093 inserções conferem; SAC-1076 em l.45 confere.",
    "criterio": {
     "id": "CU2_MEDICAO_NAO_REPRODUZ",
     "comando": "git -C ⟨worktree cc-r31⟩ rev-parse --abbrev-ref @{u}; git ls-remote origin 'refs/heads/docs/radar-e3-r31*'; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 -- .claude/validation/cited-directive-check.sh .claude/validation/lint-selftest.sh"
