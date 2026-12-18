@@ -30,6 +30,7 @@ LOG_KEYS = {"ts", "id", "outcome", "n_cand", "queue_ms", "total_ms"}
 QUESTION = "segredo-da-pergunta qual decisao sobre o reordenador"
 
 FAILS = []
+DEADLINE_ROW = [3001]  # what the server logs for a deadline; the queue case overwrites it with the measured value
 
 
 def check(name, cond, detail=""):
@@ -229,8 +230,9 @@ def case_queue(tmp):
         check("deadline: vence na fila → deadline, sem rodar o modelo", m and m.get("error") == "deadline", m)
         lines = [json.loads(x) for f in s.log.glob("requests-*.jsonl") for x in f.read_text().splitlines()]
         late = [r for r in lines if r["id"] == "late"]
-        check("deadline: entra no log com total_ms ≥ 3000 (pesa no p95)",
-              late and late[0]["outcome"] == "deadline" and late[0]["total_ms"] >= 3000, late)
+        check("deadline: entra no log com total_ms > 3000 (pesa no p95)",
+              late and late[0]["outcome"] == "deadline" and late[0]["total_ms"] > 3000, late)
+        DEADLINE_ROW[0] = late[0]["total_ms"] if late else 0
     finally:
         s.stop()
 
@@ -238,8 +240,11 @@ def case_queue(tmp):
 def case_fail_closed(tmp):
     s = Srv(tmp, ce_sha="0" * 64)
     try:
-        rc = s.p.wait(20)
-        err = s.p.stderr.read()
+        try:
+            rc = s.p.wait(20)
+        except subprocess.TimeoutExpired:
+            rc = "subiu"
+        err = s.p.stderr.read() if rc != "subiu" else ""
         check("hash errado do cross-encoder: rc 2, sem READY, sem socket",
               rc == 2 and "REFUSED" in err and not s.sock.exists() and s.ready() == "", (rc, err[-300:]))
     finally:
@@ -298,7 +303,9 @@ def case_alarm(tmp):
     day = "2026-12-17"
     rc, js, ok, ad = alarm(tmp, day, "".join(row(900) for _ in range(95)) + "".join(row(4000) for _ in range(5)))
     check("alarme: p95 ≤ 3000 → .last-ok, sem .json", rc == 0 and js is None and ok, (rc, js))
-    rc, js, ok, ad = alarm(tmp, day, "".join(row(900) for _ in range(90)) + "".join(row(3100, "deadline") for _ in range(10)))
+    # the deadline rows carry EXACTLY what the server writes (not a friendly 3100): 10% of them must alarm
+    rc, js, ok, ad = alarm(tmp, day, "".join(row(900) for _ in range(90))
+                           + "".join(row(DEADLINE_ROW[0], "deadline") for _ in range(10)))
     check("alarme: p95 > 3000 (deadline conta) → stage p95, rc 1, chaves exatas",
           rc == 1 and js and js["stage"] == "p95" and js["rc"] == 1 and set(js) == {"source", "ts", "rc", "stage", "cure"}
           and js["source"] == "rerank-p95", js)
@@ -347,7 +354,8 @@ def case_wrapper(tmp):
           and "ListenDatagram" not in sock and not any(l.startswith("ListenStream=") and ":" in l for l in sock.splitlines()), sock)
     bad = dict(os.environ, ONION_RERANK_SERVICE_ROOT=str(tmp))
     p = subprocess.run(["bash", str(WRAPPER), "show"], env=bad, capture_output=True, text=True, timeout=60)
-    check("wrapper: ONION_RERANK_SERVICE_* sem modo de teste → rc 3", p.returncode == 3, p.stderr[-200:])
+    check("wrapper: ONION_RERANK_SERVICE_* sem modo de teste → rc 3",
+          p.returncode == 3 and "sem ONION_RERANK_SERVICE_TEST=1" in p.stderr, p.stderr[-200:])
     env2 = dict(env, ONION_RERANK_SERVICE_ROOT="/opt/onion-rerank")
     p = subprocess.run(["bash", str(WRAPPER), "show"], env=env2, capture_output=True, text=True, timeout=60)
     check("wrapper: modo de teste com caminho de produção → rc 3", p.returncode == 3, p.stderr[-200:])
