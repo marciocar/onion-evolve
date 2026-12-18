@@ -2,7 +2,8 @@
 branch: feat/kg-93-rerank-service
 pr: pendente
 date: 2026-12-18
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d3b9cddcb44b7a74d92044ef856e747184018ab6667fa21d6494fcee475827b2
+reviewed_code_sha256: e343a279c5261459b84fd8f3a20cd83088383c0c643b8c14f2e5e329cd44b375
 reviewed_head: 209f92344
 findings_total: 5
 findings_real: 5
