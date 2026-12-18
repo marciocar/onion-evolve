@@ -84,7 +84,7 @@ def build_index(tmp, models_root, np):
            "files": {fn: server.sha256_file(d / fn) for fn in ("index.npz", "texts.jsonl")}}
     (d / "manifest.json").write_text(json.dumps(man), encoding="utf-8")
     os.symlink("v1", tmp / "index" / "current")
-    return be, spec
+    return be, spec, keys, vecs
 
 
 def ask(sock, question, cands, rid):
@@ -121,7 +121,7 @@ def main(argv=None):
         os.symlink(pathlib.Path(a.models_ce).resolve(), models / CE)
         spec = server.embedder_pins(KG_VECTOR, EMB)
         os.symlink((pathlib.Path(a.models_emb) / EMB / spec["revision"]).resolve(), models / EMB / spec["revision"])
-        be, spec = build_index(tmp, models, np)
+        be, spec, idx_keys, idx_vecs = build_index(tmp, models, np)
         # parity with kg_vector.Embedder (the vendored one), when it imports here
         try:
             sys.path.insert(0, str(KG_VECTOR.parent))
@@ -153,15 +153,31 @@ def main(argv=None):
             load_s = time.monotonic() - t0
             check(f"READY=1 com o modelo real e o índice ({load_s:.1f} s)", ready.startswith("READY=1")
                   and "index" in ready and "none" not in ready, ready or p.stderr.read()[-500:])
-            # The client sends only the six D_ nodes (BM25F-like short list), the relevant one LAST; the fillers and
-            # D_SEGREDO live only in the index. With every node in both lists, RRF (k 60) puts any index-only item
-            # below all client items and the last client item past --ce-depth 10, so the fixture would test RRF, not
-            # the cross-encoder.
-            cands = [{"id": i, "graph": "docs/smoke.kg.yaml", "text": t} for i, t in NODES[1:6]]
+            # The client sends a short list (the five other D_ nodes and three fillers), the relevant one LAST, in 9th:
+            # inside --ce-depth 10 and low enough in the lexical list that the RRF alone does not put it first (the
+            # control below measures that). D_SEGREDO and the other fillers live only in the index. With every node in
+            # both lists, RRF (k 60) puts any index-only item below all client items and the last client item past
+            # --ce-depth, so the fixture would test RRF, not the cross-encoder.
+            cands = [{"id": i, "graph": "docs/smoke.kg.yaml", "text": t} for i, t in NODES[1:9]]
             cands.append({"id": "D_RERANK", "graph": "docs/smoke.kg.yaml", "text": NODES[0][1]})  # relevant one LAST
-            m = ask(sock, "qual foi a decisão sobre o serviço de reordenação do kg_ask?", cands, "s1")
+            q1 = "qual foi a decisão sobre o serviço de reordenação do kg_ask?"
+            # Control (round 2 refuter): D_RERANK is near the top of the vector arm, so the RRF alone may already put
+            # it first, and a cross-encoder that scores everything alike would pass «sobe para 1º». The proof that the
+            # CE reorders is that the reply order differs from the RRF order of the same picked items, with distinct
+            # scores; a constant CE returns the RRF order (the sort is stable).
+            vec_order = [idx_keys[i] for i in np.argsort(-(idx_vecs @ be.embed_question(q1)), kind="stable")]
+            rrf = {}
+            for lst in ([f"{c['graph']}#{c['id']}" for c in cands], vec_order):
+                for r, k in enumerate(lst, 1):
+                    rrf[k] = rrf.get(k, 0.0) + 1.0 / (server.RRF_K + r)
+            rrf_order = [k.rpartition("#")[2] for k in sorted(rrf, key=lambda k: -rrf[k])]
+            m = ask(sock, q1, cands, "s1")
             check("o nó relevante sobe para 1º (o cliente o mandou por último)",
                   m.get("ok") and m["ranked"][0]["id"] == "D_RERANK" and all(math.isfinite(r["ce"]) for r in m["ranked"]), m)
+            got = [r["id"] for r in m.get("ranked") or []]
+            check("o CE reordena: a resposta difere da ordem do RRF e as notas não são iguais",
+                  got != [k for k in rrf_order if k in got] and len({r["ce"] for r in m.get("ranked") or []}) > 1,
+                  (got, rrf_order[:len(got)]))
             m = ask(sock, "a rotação das chaves de API está parada?", cands, "s2")
             check("o braço vetorial traz o nó que só o índice tem (from index)",
                   m.get("ok") and any(r["id"] == "D_SEGREDO" and r["from"] == "index" for r in m["ranked"]), m)
