@@ -383,7 +383,7 @@ every commit (a deleted graph is not a staged file, and the hook still has to ru
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.79.0
+  rev: kg-ssot-v4.80.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -1005,6 +1005,38 @@ kg_change.py revert RECEIPT.json --root DIR
 ```
 
 It ships in the full release, not in the `gate` profile, and not in the PyPI package.
+
+## `kg_index.py`: the derived SQLite index
+
+Since 4.80.0. `kg_index.py` builds a derived, read-only SQLite index of a graph corpus, the snapshot
+(`kg-ssot.index.snapshot/1`, in `spec/index-snapshot.schema.json`). git stays the source: the snapshot is rebuilt from
+it and never written back. The corpus is read through `kg_query.py`, with the same file rules as `--root`.
+
+- `build` writes the snapshot from the working tree (`--root`) or from the objects of a commit (`--repo` and
+  `--commit`): the nodes, the internal and external edges, the graphs, a full-text index (FTS5) over label and
+  narrative, and the meta. Two builds of the same commit, with the same Python and SQLite, give the same sha256.
+- `export` prints the canonical export, one JSON line per table row; its sha256 (`--sha256`) is the same across
+  platforms and SQLite versions.
+- `delta` writes the row operations (`kg-ssot.index.delta/1`, in `spec/index-delta.schema.json`) from one snapshot to
+  another, and `apply` checks that the snapshot is the source of the delta, applies it on a copy, checks the copy
+  against the promised target, and only then replaces `--out`.
+- `recipe` answers a recipe of `kg_query.py` (`spec/kg-query-recipes.json`) on the snapshot, with the same set,
+  groups, fields and total as `kg_query --format json`, whole and without paging; an option the index does not answer
+  yet exits with code 2 and says to run `kg_query`.
+
+```text
+kg_index.py build (--root DIR | --repo DIR --commit REV) --out FILE
+kg_index.py export FILE [--sha256]
+kg_index.py delta SOURCE TARGET --out DELTA
+kg_index.py apply SNAPSHOT DELTA --out NEW
+kg_index.py recipe SNAPSHOT NAME [PARAM=VALUE ...] [--format json|brief]
+```
+
+The exit code is `0` when it worked and `2` on broken input (a SQLite without FTS5 or the JSON functions, a commit
+that does not read, two ids that the index would write as the same key, a file that is not a snapshot, a delta out of
+shape or from another source). `kg_query.py` and the MCP server do not read the snapshot, and the tool never writes
+to the corpus. macOS is not tested. It ships in the full release, not in the `gate` profile, and not in the PyPI
+package.
 
 ## `kg_mcp.py`: the reference MCP server
 

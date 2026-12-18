@@ -10,6 +10,60 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.80.0] - 2026-12-18
+
+No contract change (it stays v4.37) and no verdict change for the validator or the gate. A new tool ships in the full
+release: `tools/kg_index.py`, a derived, read-only SQLite index of a graph corpus, with its two formats in
+`spec/index-snapshot.schema.json` and `spec/index-delta.schema.json`. This release declares `class: feature` with the
+scope `kg_index build export delta apply recipe` (`contract_changed: false`, `verdicts_changed: false`). The contract
+identity does not change, and the gate brings no ratchet debt to accept. Nothing that already shipped changes
+behavior: `kg_query.py` and the MCP server do not use the index. **macOS is not tested.**
+
+### Added
+
+- **`tools/kg_index.py`: a derived, read-only SQLite index (`kg-ssot.index.snapshot/1`) of a corpus of `.kg.yaml` and
+  `.kg.json` graphs.** git stays the source, and the index is rebuilt from it. It reads the corpus through
+  `kg_query.py`, with the same file rules as `--root` (the files git tracks, minus the default excludes and the vendor
+  folders). Five verbs. `build` (`--root DIR`, the working tree, or `--repo DIR --commit REV`, the objects of a commit)
+  writes the snapshot: the nodes, the internal and external edges, the graphs, a full-text index (FTS5) over label and
+  narrative, and the meta. Two builds of the same commit, with the same Python and SQLite, give the same sha256; there
+  is no timestamp, and `built_at` is the commit date. `export` prints the canonical export, one JSON line per table
+  row, whose sha256 is the same across platforms and SQLite versions. `delta` writes the row operations
+  (`kg-ssot.index.delta/1`) that take one snapshot to another, and `apply` checks that the snapshot is the source of
+  the delta, applies it on a copy, checks that the copy reaches the promised target, and only then replaces `--out`.
+  `recipe` answers the 17 recipes of `kg_query.py` (`spec/kg-query-recipes.json`) on the snapshot, with the semantics
+  of `kg_query`: the same set, groups, fields and total as `kg_query --format json`, whole and without paging (the
+  order outside the attention queue may differ); an option the index does not answer yet exits with code 2 and says to
+  run `kg_query`. The build refuses, with exit code 2 and both keys in the message, two ids that the index would write
+  as the same key (a lone surrogate and the same text written with a backslash). It needs a SQLite with FTS5 and the
+  JSON functions, and says so when they are missing. Exit codes: 0 done, 2 broken input.
+  **What it does not do:** `kg_query.py` and the MCP server (`kg_mcp.py`) do not read it, and no other tool of the
+  release builds or reads it on its own; it never writes to the corpus, only to `--out`; the sha256 of a delta proves
+  that it reaches its target, not who wrote it. It ships in the full release, not in the `gate` profile, not in the
+  PyPI package and not in the MCP Bundle. **macOS is not tested:** CI runs it on Linux and Windows only.
+  **Measured on 2026-12-18 against a criterion registered before the code (approved):** recipe parity with
+  `kg_query` in 58 of 58 non-empty cases across three corpora; the same canonical export on Linux and on Windows
+  (Python 3.12 and 3.15); three deltas reaching their targets, and a refusal of the wrong source; on an 8-CPU Linux
+  machine at nice 19, a corpus of 302 graphs and 10,112 nodes built in 11.8 s, a delta with its proof in 7.0 s, a
+  snapshot of 45,989,888 bytes, and a p95 of 98.66 ms for the slowest recipe (`field-holders`), against a limit of
+  100 ms. **Caveat:** that p95 has little margin and was measured with a load average between 2.6 and 5.3 on 8 CPUs; under a
+  heavier load the same recipe goes over 100 ms.
+- **`tools/kg_ask.py` (a repository tool, not in the release surface) can ask a local rerank service to reorder its
+  answers: `--rerank-socket PATH`, or the `KG_ASK_RERANK_SOCKET` variable (the option wins; there is no default
+  path).** The client sends the question and the first 100 BM25F candidates (id, graph and the node text, label +
+  narrative cut at 1500 characters) over a local Unix socket, one line of UTF-8 JSON each way (`"v": 1`, request up to
+  256 KiB, response up to 64 KiB), and uses the order the service returns. The ceiling is 3 s of wall clock, from the
+  connect to the last byte. **Any failure falls back to plain BM25F** with the same result and the same exit code, and
+  one stderr line (`kg_ask: rerank unavailable (<status>); answered with BM25F`): a missing socket, a refused or
+  denied connection, no full answer within 3 s, a malformed answer or a wrong protocol version, ids that are not in the
+  BM25F result, a busy or failing service, or a platform without Unix sockets (CPython on Windows). With the socket
+  set, the JSON gains `retrieval` (`bm25f` or `rerank`, the path that answered) and `rerank`
+  (`{status, ms, server, dropped}`), and each item gains `rerank_score`; `confidence`, `score` and the exit code stay
+  the BM25F ones. **Without the option and the variable, the output does not change by a single byte**, and the human
+  format gains no field (with the service, the node it shows follows the reranked order). The exit code follows the
+  BM25F top hit, so a reranked top hit may sit below the confidence floor with exit code 0. The BM25F ranking is untouched. The answer cache format moved to `kg-ask/5` (it now keeps the
+  node text), so the first run after the update parses every graph again.
+
 ## [4.79.0] - 2026-12-17
 
 No contract change (it stays v4.37) and no verdict change for the validator or the gate. The reference MCP server
@@ -22,6 +76,30 @@ ratchet debt to accept. **One behavior change for MCP server users:** if you kee
 **Include vendor and fixtures**).
 
 ### Changed
+
+- **Behavior change in `tools/kg_ask.py` (a repository tool, not in the release surface, consumed from the repository):
+  the lexical core is now BM25F, and the confidence scale changed.** Each question term adds idf · tf~ · (k1 + 1) / (k1
+  + tf~) (k1 1.2, b 0.75), with the field weights label 3, id 2, narrative 1, a node type weight (decision, evidence and
+  rule 1; claim 0.95; question 0.85; others 0.9) and 0.7 for a node that is superseded or refuted, or that a SUPERSEDES
+  edge in the same file reaches. The rule that a node needs at least half of the question terms is gone: a long,
+  paraphrased question now finds the node it used to lose. With a decision intent («o que decidimos sobre X»), a
+  decision node's score is multiplied by 1.4 (a weight, not a date). **The date no longer orders anything; the graph
+  speaks through SUPERSEDES, which demotes the superseded node (x0.7) but does not put the new decision at the top: the
+  new one's place follows its own lexical score.** Only `edges` inside one file are read; `external_edges` (SUPERSEDES
+  between files) are not (6 in the curation corpus, 2 of them with a live target). A rule that put the newest decision
+  on the subject first was tried and removed: it picked a newer decision that only touched the subject. Without it, the
+  decision that is the answer comes first in the four cases the review raised in this repository: «o que decidimos sobre
+  a licença?», «...sobre o espelho público?», «...sobre o servidor mcp?» and «...sobre o hook da release?». «O que
+  decidimos sobre o rastreador próprio?» answers with the older tracker decision; even with SUPERSEDES from the newer
+  one, the older one drops but the newer one may not come first (simulated: 10th to 14th, with an evidence node at the
+  top). A version number becomes two terms, the exact one (`4.65.0` -> `4x65x0`, which does not collide with `4.6.50`)
+  and the joined one (`4650`, as ids write it); `v4.36` also matches `V436`. **The confidence comes from the same score
+  that orders the list** (the score over its maximum for the question), so it never rises down the list; every item of
+  `alternatives` carries its own `confidence`, shown with 4 decimals, rounded down. The default floor is 0.2606: it was
+  chosen on the same 60 development questions it is measured on, so it is optimistic; there it abstains on 18 of the 20
+  unanswerable questions and on 26 of the 40 answerable ones. On those 60, with the floor, the right node is first in 10
+  of 40 and in the top 3 in 11 of 40 (with equivalents), against 4 and 4 before. **A cut calibrated on the old scale
+  (for example 0.65) must be recalibrated.** The `score` of an alternative is now the score that orders.
 
 - **Behavior change in the reference MCP server (`tools/kg_mcp.py`): it now leaves out the same paths as
   `kg_query.py --root`.** The server takes `--exclude GLOB` (repeatable) and `--no-default-excludes`, with the same

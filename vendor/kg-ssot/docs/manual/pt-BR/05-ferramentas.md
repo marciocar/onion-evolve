@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:bb9fd54101673c29 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:802782fe533f527f -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -386,7 +386,7 @@ commit (um grafo apagado não é arquivo staged, e o hook ainda tem de rodar), s
 
 ```yaml
 - repo: https://github.com/marciocar/kg-ssot
-  rev: kg-ssot-v4.79.0
+  rev: kg-ssot-v4.80.0
   hooks:
     - id: kg-gate-staged
 ```
@@ -992,6 +992,37 @@ kg_change.py revert RECEIPT.json --root DIR
 ```
 
 Ele viaja na release completa, não no perfil `gate` nem no pacote PyPI.
+
+## `kg_index.py`: o índice SQLite derivado
+
+Desde a 4.80.0. O `kg_index.py` constrói um índice SQLite derivado e só de leitura de um corpus de grafos, o retrato
+(`kg-ssot.index.snapshot/1`, em `spec/index-snapshot.schema.json`). O git segue como a fonte: o retrato se reconstrói a
+partir dele e nunca grava de volta. O corpus é lido pelo `kg_query.py`, com as mesmas regras de arquivo do `--root`.
+
+- O `build` grava o retrato da árvore de trabalho (`--root`) ou dos objetos de um commit (`--repo` e `--commit`): os
+  nós, as arestas internas e externas, os grafos, um índice de texto (FTS5) sobre label e narrative, e o meta. Dois
+  builds do mesmo commit, com o mesmo Python e o mesmo SQLite, dão o mesmo sha256.
+- O `export` imprime a exportação canônica, uma linha JSON por linha de tabela; o sha256 dela (`--sha256`) é o mesmo
+  entre plataformas e versões do SQLite.
+- O `delta` grava as operações de linha (`kg-ssot.index.delta/1`, em `spec/index-delta.schema.json`) de um retrato a
+  outro, e o `apply` confere que o retrato é a origem do delta, aplica numa cópia, confere a cópia contra o destino
+  prometido e só então troca o `--out`.
+- O `recipe` responde uma receita do `kg_query.py` (`spec/kg-query-recipes.json`) sobre o retrato, com o mesmo
+  conjunto, os mesmos grupos, campos e total do `kg_query --format json`, inteiros e sem página; a opção que o índice
+  ainda não responde sai com rc 2 e manda rodar o `kg_query`.
+
+```text
+kg_index.py build (--root DIR | --repo DIR --commit REV) --out FILE
+kg_index.py export FILE [--sha256]
+kg_index.py delta SOURCE TARGET --out DELTA
+kg_index.py apply SNAPSHOT DELTA --out NEW
+kg_index.py recipe SNAPSHOT NAME [PARAM=VALUE ...] [--format json|brief]
+```
+
+O rc é `0` quando deu certo e `2` na entrada quebrada (um SQLite sem FTS5 ou sem as funções JSON, um commit que não se
+lê, dois ids que o índice gravaria como a mesma chave, um arquivo que não é retrato, um delta fora de forma ou de
+outra origem). O `kg_query.py` e o servidor MCP não leem o retrato, e a ferramenta nunca grava no corpus. O macOS não é
+testado. Ela viaja na release completa, não no perfil `gate` nem no pacote PyPI.
 
 ## `kg_mcp.py`: o servidor MCP de referência
 

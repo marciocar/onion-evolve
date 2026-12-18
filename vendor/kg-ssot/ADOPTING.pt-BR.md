@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:f162422f4ec86655 -->
+<!-- translation-of: ADOPTING.md sha256:257dc596d1325664 -->
 
 # Adotar o contrato KG-SSOT
 
@@ -467,6 +467,18 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.79.0` para a `kg-ssot-v4.80.0`, nada é obrigatório para o gate: o contrato (v4.37), a identidade dele e
+os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que você ganha é
+uma ferramenta nova na release completa, o `tools/kg_index.py`: um índice SQLite derivado e só de leitura dos seus
+grafos, com `build`, `export`, `delta`, `apply` e `recipe` (manual, capítulo 5). Ele nunca grava nos seus grafos, e o
+`kg_query.py` e o servidor MCP não o leem; usá-lo é opcional, e o retrato vai aonde o `--out` mandar, então deixe-o
+fora do git. O macOS não é testado. Ele não está no perfil `gate`, então um vendor com `--profile gate` não o traz. No
+perfil `gate`, mudam o `ADOPTING.md`, o `spec/release.json`, o `locale/` (as mensagens em português da ferramenta
+nova) e a tabela `spec/kg-contract-identities.json` (que ganha a tag 4.80.0 na identidade 4.37), e o vendor não traz
+arquivo novo; a release completa ganha o `tools/kg_index.py`, o `spec/index-snapshot.schema.json` e o
+`spec/index-delta.schema.json`. Traga a release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.80.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.78.0` para a `kg-ssot-v4.79.0`, nada muda para o gate, e **entra uma mudança de comportamento no
 servidor MCP de referência** (`kg_mcp.py`): ele deixa de fora os mesmos caminhos que o `kg_query.py --root`. Por

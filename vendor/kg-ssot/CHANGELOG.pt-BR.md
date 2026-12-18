@@ -10,6 +10,60 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.80.0] - 2026-12-18
+
+Nenhuma mudança de contrato (segue v4.37) e nenhuma mudança de veredito do validador nem do gate. Uma ferramenta nova
+viaja na release completa: o `tools/kg_index.py`, um índice SQLite derivado e só de leitura de um corpus de grafos,
+com os dois formatos em `spec/index-snapshot.schema.json` e `spec/index-delta.schema.json`. Esta release declara
+`class: feature` com o escopo `kg_index build export delta apply recipe` (`contract_changed: false`,
+`verdicts_changed: false`). A identidade do contrato não muda, e o gate não traz dívida de catraca para aceitar. Nada
+do que já viajava muda de comportamento: o `kg_query.py` e o servidor MCP não usam o índice. **O macOS não é
+testado.**
+
+### Adicionado
+
+- **O `tools/kg_index.py`: um índice SQLite derivado e só de leitura (`kg-ssot.index.snapshot/1`) de um corpus de
+  grafos `.kg.yaml` e `.kg.json`.** O git segue como a fonte, e o índice se reconstrói a partir dele. Ele lê o corpus
+  pelo `kg_query.py`, com as mesmas regras de arquivo do `--root` (os arquivos que o git rastreia, menos as exclusões
+  padrão e as pastas do vendor). Cinco verbos. O `build` (`--root PASTA`, a árvore de trabalho, ou `--repo PASTA
+  --commit REV`, os objetos de um commit) grava o retrato: os nós, as arestas internas e externas, os grafos, um índice
+  de texto (FTS5) sobre label e narrative, e o meta. Dois builds do mesmo commit, com o mesmo Python e o mesmo SQLite,
+  dão o mesmo sha256; não há carimbo de hora, e o `built_at` é a data do commit. O `export` imprime a exportação
+  canônica, uma linha JSON por linha de tabela, cujo sha256 é o mesmo entre plataformas e versões do SQLite. O `delta`
+  grava as operações de linha (`kg-ssot.index.delta/1`) que levam um retrato a outro, e o `apply` confere que o
+  retrato é a origem do delta, aplica numa cópia, confere que a cópia chega ao destino prometido e só então troca o
+  `--out`. O `recipe` responde as 17 receitas do `kg_query.py` (`spec/kg-query-recipes.json`) sobre o retrato, com a
+  semântica do `kg_query`: o mesmo conjunto, os mesmos grupos, campos e total do `kg_query --format json`, inteiros e
+  sem página (a ordem fora da fila da atenção pode diferir); a opção que o índice ainda não responde sai com rc 2 e
+  manda rodar o `kg_query`. O build recusa, com rc 2 e as duas chaves na mensagem, dois ids que o índice gravaria como
+  a mesma chave (um surrogate solto e o mesmo texto escrito com a barra). Ele pede um SQLite com FTS5 e as funções
+  JSON, e diz quando faltam. rc: 0 feito, 2 entrada quebrada.
+  **O que ele não faz:** o `kg_query.py` e o servidor MCP (`kg_mcp.py`) não o leem, e nenhuma outra ferramenta da
+  release o constrói ou lê sozinha; ele nunca grava no corpus, só no `--out`; o sha256 de um delta prova que ele
+  chega ao destino, não quem o escreveu. Ele viaja na release completa, fora do perfil `gate`, do pacote PyPI e do
+  MCP Bundle. **O macOS não é testado:** o CI o roda só no Linux e no Windows.
+  **Medido em 2026-12-18 contra um critério registrado antes do código (aprovado):** paridade das receitas com o
+  `kg_query` em 58 de 58 casos não vazios, em três corpus; a mesma exportação canônica no Linux e no Windows (Python
+  3.12 e 3.15); três deltas que chegam ao destino, e a recusa da origem errada; numa máquina Linux de 8 CPUs com nice
+  19, um corpus de 302 grafos e 10.112 nós construído em 11,8 s, um delta com a prova em 7,0 s, um retrato de
+  45.989.888 bytes e um p95 de 98,66 ms na receita mais lenta (`field-holders`), contra o limite de 100 ms.
+  **Ressalva:** esse p95 tem pouca margem e foi medido com loadavg entre 2,6 e 5,3 em 8 CPUs; sob carga mais alta, a mesma
+  receita passa de 100 ms.
+- **O `tools/kg_ask.py` (ferramenta do repositório, fora da superfície da release) pode pedir a um serviço local de
+  reordenação que reordene as respostas: `--rerank-socket CAMINHO`, ou a variável `KG_ASK_RERANK_SOCKET` (a opção
+  vence a variável; não há caminho padrão).** O cliente manda a pergunta e os 100 primeiros candidatos do BM25F (id,
+  grafo e o texto do nó, label + narrative cortado em 1500 caracteres) por um socket Unix local, uma linha de JSON
+  UTF-8 em cada sentido (`"v": 1`, pedido de até 256 KiB, resposta de até 64 KiB), e usa a ordem que o serviço
+  devolve. O teto é de 3 s de relógio, do connect ao último byte. **Qualquer falha cai no BM25F puro**, com o mesmo
+  resultado e o mesmo rc, e uma linha no stderr (`kg_ask: rerank unavailable (<status>); answered with BM25F`): socket
+  ausente, conexão recusada ou sem permissão, nenhuma resposta completa em 3 s, resposta malformada ou de versão
+  errada, ids fora do resultado do BM25F, serviço ocupado ou com erro, ou plataforma sem socket Unix (o CPython no
+  Windows). Com o socket ligado, o JSON ganha `retrieval` (`bm25f` ou `rerank`, o caminho que respondeu) e `rerank`
+  (`{status, ms, server, dropped}`), e cada item ganha `rerank_score`; a `confidence`, o `score` e o rc seguem os do
+  BM25F. **Sem a opção e sem a variável, a saída não muda nem num byte**, e o formato human não ganha campo (com o serviço, o nó mostrado segue a ordem reordenada). O rc segue o 1º do BM25F, então o 1º reordenado pode ficar abaixo do piso de confiança com rc 0.
+  O ranking BM25F não muda. O formato do cache do ask passou a `kg-ask/5` (agora guarda o texto do nó), então a 1ª
+  rodada depois da atualização relê todos os grafos.
+
 ## [4.79.0] - 2026-12-17
 
 Nenhuma mudança de contrato (segue v4.37) e nenhuma mudança de veredito do validador nem do gate. O servidor MCP de
@@ -22,6 +76,30 @@ de catraca para aceitar. **Uma mudança de comportamento para quem usa o servido
 **Include vendor and fixtures**).
 
 ### Alterado
+
+- **Mudança de comportamento no `tools/kg_ask.py` (ferramenta do repositório, fora da superfície da release, consumida
+  pelo repositório): o núcleo léxico agora é BM25F, e a escala da confiança mudou.** Cada termo da pergunta soma idf ·
+  tf~ · (k1 + 1) / (k1 + tf~) (k1 1,2, b 0,75), com os pesos de campo label 3, id 2, narrative 1, um peso de tipo do nó
+  (decision, evidence e rule 1; claim 0,95; question 0,85; os demais 0,9) e 0,7 para o nó superseded ou refuted, ou
+  alcançado por uma aresta SUPERSEDES do mesmo arquivo. Sai a regra de que o nó precisa de pelo menos metade dos termos
+  da pergunta: a pergunta longa e parafraseada agora acha o nó que antes perdia. Com a intenção de decisão («o que
+  decidimos sobre X»), o escore do nó decision é multiplicado por 1,4 (um peso, não uma data). **A data não ordena mais
+  nada; o grafo fala pela SUPERSEDES, que rebaixa o nó substituído (x0,7), mas não põe a decisão nova no topo: a posição
+  da nova segue o escore léxico dela.** Só as `edges` de dentro de um arquivo são lidas; as `external_edges` (SUPERSEDES
+  entre arquivos) não são (6 no corpus da curadoria, 2 delas com alvo vivo). Uma regra que punha na frente a decisão
+  mais nova do assunto foi tentada e saiu: ela escolhia a decisão nova que só tocava o assunto. Sem ela, a decisão que é
+  a resposta vem em 1º nos quatro casos que a revisão levantou neste repositório: «o que decidimos sobre a licença?»,
+  «...sobre o espelho público?», «...sobre o servidor mcp?» e «...sobre o hook da release?». «O que decidimos sobre o
+  rastreador próprio?» responde com a decisão antiga do rastreador; mesmo com a SUPERSEDES da nova, a antiga cai, mas a
+  nova pode não vir em 1º (simulado: entre o 10º e o 14º, com uma evidência no topo). O número de versão vira dois
+  termos, o exato (`4.65.0` -> `4x65x0`, que não colide com `4.6.50`) e o colado (`4650`, como o id escreve); `v4.36`
+  também casa com `V436`. **A confiança sai do mesmo escore que ordena** (o escore sobre o máximo dele para a pergunta),
+  então nunca sobe ao descer na lista; cada item de `alternatives` traz a sua `confidence`, exibida com 4 casas,
+  arredondada para baixo. O piso padrão é 0,2606: foi escolhido nas mesmas 60 perguntas de desenvolvimento em que é
+  medido, então é otimista; nelas, ele se abstém em 18 das 20 sem resposta e em 26 das 40 com resposta. Nessas 60, com o
+  piso, o nó certo é o 1º em 10 de 40 e fica entre os 3 em 11 de 40 (com equivalentes), contra 4 e 4 antes. **Um corte
+  calibrado na escala antiga (por exemplo, 0,65) precisa ser recalibrado.** O `score` de uma alternativa passa a ser o
+  escore que ordena.
 
 - **Mudança de comportamento no servidor MCP de referência (`tools/kg_mcp.py`): ele passa a deixar de fora os mesmos
   caminhos que o `kg_query.py --root`.** O servidor recebe `--exclude GLOB` (repetível) e `--no-default-excludes`, com
