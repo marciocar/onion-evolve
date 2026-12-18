@@ -103,8 +103,12 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 - **LIMITE da rede do `/api/state`:** quando o adaptador falha, a resposta sai «não medido» sem atores: o visor não
   marca cada ator como não medido (o 2D mantém as últimas poses esmaecidas, o 3D fica sem figuras), e a falha não vai
   ao stderr do servidor (só o nome da exceção vai no motivo).
-- **LIMITE do truncado:** o retrato truncado é detectado pela falta da linha `sha`; um corte dentro do hash dessa linha
-  não é (o `.meta` então é ignorado pela troca de `state_sha`).
+- **LIMITE do truncado:** o retrato truncado é detectado pela falta da linha `sha`; um corte dentro dessa linha não é
+  detectado; se o corte deixa parte do hash, o `.meta` é ignorado pela troca de `state_sha`, e se o corte cai antes do
+  hash (`sha` ou `sha\t`), o `.meta` segue valendo, com a hora e o rc dele.
+- **LIMITE das fontes usadas:** o (v12) fixa o mínimo, não o recorte pelas fontes usadas: uma fonte sem ator com
+  `stale_after` menor deixaria o retrato «stale» antes da hora, e a bancada não pega isso. O filtro do `stale_after`
+  aceita float, mas a comparação só vale para int; o lint barra float, e a coerência depende dele.
 - **LIMITE das classes conferidas:** o `unknown-class` confere só o `map` de um binding `kind: session`, cujas classes
   são a tupla `CLASSES` do `baton-pulse.sh`. As classes dos outros kinds são abertas (o `pr` sai `CI_<estado do CI>`,
   o `agent` e o `piece` trazem a classe da fonte deles), e uma lista fixa aqui mentiria na primeira classe nova. O
