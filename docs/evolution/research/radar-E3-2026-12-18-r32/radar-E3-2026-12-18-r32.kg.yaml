@@ -1,0 +1,450 @@
+# kg-backlog-guard: on
+# Radar E3 (ecossistema Claude Code): o delta de 2.1.339 a 2.1.352 contra a baseline 2.1.337.
+# ESQUELETO gerado por .claude/validation/cc-delta-census.sh — a rodada liga item a superfície (com medição
+# no vivo), o juiz refuta, e a rodada decide a Aufhebung: external_edges SUPERSEDES ou x_supersedes_none.
+meta:
+  id: radar-E3-2026-12-18-r32
+  schema_version: "1"
+  baseline: "2026-12-18"
+  review_after: "2027-01-17"   # 30d: cadência de ferramenta
+  # ═══ TETO: 25 NÓS ═══
+  #   24 nós (2 do esqueleto, 17 da rodada, 1 da omissão do juiz com a pergunta dela e 3 superações; a pergunta da guarda de vazio saiu); 2 no esqueleto (2026-12-18); rodada conduzida no KG-105, sessão viva na 2.1.352 (processo = disco).
+  #   Nome r32, não r31: a r31 (radar-E3-2026-12-07-r31, branch docs/radar-e3-r31-cc-2.1.339, SAC-963) tem 2 commits no
+  #   origin e 36 locais sem push, sem PR; foi lida como insumo. O medidor propôs r31 e aceitou o --write em r32 (colisão declarada).
+# ═══ AUFHEBUNG ═══
+#   DECIDIDO (2026-12-18): (a). Caem três nós da r30 pela medição de hoje: as versões de quem serve (host na 2.1.352,
+#   action nova v1.0.298), a pergunta da subida (alvos 0.3.352 e v1.0.298) e o estado da deriva do cited-directive
+#   (desde a 2.1.339 o binário é só bytecode e o molde do caso (f) não roda nele; achado do juiz, CU4). A r31 não entra aqui: nunca chegou à
+#   main, e o gate só confere alvo que existe no repo.
+external_edges:
+  - from: E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218
+    to: "docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml#E_HOST_NA_2_1_337_PROCESSO_NA_2_1_334_BRIDGE_NA_2_1_323_REVISOR_NA_2_1_332_1205"
+    edge_type: SUPERSEDES
+  - from: Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218
+    to: "docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml#Q_SUBIR_SDK_DO_BRIDGE_0_3_337_E_PIN_DO_REVISOR_V1_0_295_1205"
+    edge_type: SUPERSEDES
+  - from: E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218
+    to: "docs/evolution/research/radar-E3-2026-12-05-r30/radar-E3-2026-12-05-r30.kg.yaml#E_DERIVA_DO_CITED_DIRECTIVE_ERA_RENOMEACAO_E_FOI_CURADA_1205"
+    edge_type: SUPERSEDES
+nodes:
+  - id: E_DELTA_DA_RODADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-18"
+    verified_against: "CHANGELOG oficial: seções 2.1.339 (126 linhas, 123 itens), 2.1.340 (78 linhas, 75 itens), 2.1.341 (93 linhas, 90 itens), 2.1.345 (108 linhas, 105 itens), 2.1.346 (86 linhas, 83 itens), 2.1.347 (112 linhas, 109 itens), 2.1.348 (107 linhas, 104 itens), 2.1.349 (90 linhas, 87 itens), 2.1.350 (4 linhas, 1 itens), 2.1.351 (4 linhas, 1 itens), 2.1.352 (115 linhas, 112 itens); baseline 2.1.337, disco 2.1.352, processo 2.1.352, SDK bridge 2.1.323"
+    label: "o delta desde a baseline 2.1.337 são 11 versão(ões), de 2.1.339 a 2.1.352, extraídas do CHANGELOG oficial"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "seções ## 2.1.339 a ## 2.1.352 (cópias em docs/evolution/research/radar-E3-2026-12-18-r32/data/)"
+      method: "measurement: extração determinística pelo cc-delta-census.sh"
+      locality: "web"
+  - id: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.5
+    verified_at: "2026-12-18"
+    verified_against: "fechada em 2026-12-18 pela rodada 32 do radar do Claude Code: 11 versões, 890 itens; os candidatos foram medidos no vivo (versões, hooks, guardas, settings, bridge, worktrees, memória), o juiz refutou em data/judge-verdicts.json (14 SUSTENTA, 5 EXAGERA, 1 REPROVA, 3 superações em negativos), a omissão de maior impacto dele virou nó (pgrep -f), e as outras 11 estão em NÃO-VERIFICADOS na SYNTHESIS"
+    trace: "docs/evolution/research/radar-E3-2026-12-18-r32/SYNTHESIS.md"
+    label: "quais itens de 2.1.339 a 2.1.352 tocam o Onion de verdade, medidos no vivo e julgados pelo juiz"
+  - id: E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-18"
+    verified_against: "cc-delta-census.sh . --markdown → disco 2.1.352, processo 2.1.352, SDK bridge binário 2.1.323 (SDK 0.3.323), 24 versões publicadas atrás do host; currency-census.sh → agent-sdk:bridge 0.3.323 contra 0.3.352 (defasada), action:anthropics/claude-code-action 1.0.290 contra 1.0.298 (defasada): o pin 4411a9e9 instala o CLI 2.1.332 e a v1.0.298 instala o CLI 2.1.345; .github/workflows/onion-review.yml l.349 e l.534 com o pin 4411a9e9"
+    label: "quem serve o Onion em 2026-12-18: o host e a sessão da rodada na 2.1.352, o bridge na 2.1.323 (SDK 0.3.323, 24 versões atrás) e o revisor do CI na action v1.0.290 (CLI 2.1.332)"
+    narrative: "Lacuna de produção: nenhuma das 11 versões do delta chega a quem serve pelo bridge, e só o que vai até a 2.1.332 chega ao revisor do CI. A subida do SDK é de outro repo e ato à parte."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "cc-delta-census.sh; currency-census.sh; .github/workflows/onion-review.yml"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.347.txt l.67 (breaking: apps do Agent SDK, Bash somente leitura com $ ou colchetes passa a pedir permissão ou regra Bash); leitura como a conta onion do ⟨checkout do onion-bridge⟩ src: agent-policy.ts l.45 EXEC_TOOLS inclui Bash e l.164-166 o convidado roda em permissionMode default com disallowedTools EXEC_TOOLS; config.ts l.59 o modo do admin vem de PERMISSION_MODE (default 'default'), e a chave PERMISSION_MODE existe no .env do bridge (valor não lido)"
+    label: "a 2.1.347 quebra o Bash somente leitura com $ ou colchetes nos apps do Agent SDK: no bridge o convidado não tem Bash, e o admin só sente se o PERMISSION_MODE dele não liberar o Bash; a quebra chega junto com a subida do SDK"
+    narrative: "Não pega hoje: o bridge roda o CLI 2.1.323. Superação do juiz (medida): o /health público do bridge (health.ts l.23) devolve permissionMode bypassPermissions, então o admin provavelmente não sente a l.67; conferir um comando com $ depois da subida."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.347.txt l.67; onion-bridge src/agent-policy.ts, src/config.ts"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-18"
+    verified_against: "aberta em 2026-12-18 a partir de E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218 e E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218; tm.sh item.read SAC-432 → Canceled (a subida para 0.3.334 e v1.0.292, cancelada em 16/12 sem card sucessor); grep version no package.json do claude-agent-sdk do onion-brain-hub-app → 0.3.323"
+    label: "o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.352 e o pin do revisor do CI para a action v1.0.298, conferindo depois o Bash somente leitura com $ do admin do bridge (2.1.347)"
+    narrative: "Ato de outro repo e do maestro (deploy). Reescrito pelo juiz (EXAGERA, CU2): a SAC-432 está cancelada, e o hub é um segundo consumidor do SDK que o censo não vê. Card: CARD_SDK."
+  - id: E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.7
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.345.txt l.6 (troca automática por salvaguarda de criptoanálise: Fable 5.2 para Fable 5.1, Opus 5.5 para Opus 5); .claude/hooks/premodelswitch-guard.sh l.68-91: só o piso olha o source, e to_model fora de session_models sai exit 2 em qualquer source; docs/onion/radar-baselines.yaml l.50-59: session_models fable-5-2, opus-5-5, opus-5 e session_floor sonnet-5-5 (sem fable-5-1); .claude/sessions/model-switch.jsonl do core: sources picker 6, resume 37, sdk 4, auto 1, nenhum de salvaguarda"
+    label: "a troca automática da 2.1.345 por salvaguarda de criptoanálise leva Fable 5.2 a Fable 5.1, que não está na escada do E6: se ela passar pelo PreModelSwitch, a guarda de modelo a veta; a de Opus 5.5 para Opus 5 passa"
+    narrative: "O juiz exerceu o hook real com payload PreModelSwitch: fable-5-2 para fable-5-1 sai 2 com source auto e com source safeguard; opus-5-5 para opus-5 sai 0. O log do core está mudo desde 17/11, antes da 2.1.345: a ausência de troca de salvaguarda nele não é evidência. Não medido: se a troca da salvaguarda emite PreModelSwitch; a 2.1.345 l.10 (model na entrada dos hooks) dá outro caminho de medir."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.345.txt l.6; .claude/hooks/premodelswitch-guard.sh; docs/onion/radar-baselines.yaml"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-18"
+    verified_against: "aberta em 2026-12-18 a partir de E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218"
+    label: "a troca automática por salvaguarda emite PreModelSwitch, com que source, e a guarda de modelo deve deixar passar a Fable 5.1 vinda dela (como já deixa o piso por fallback)?"
+    narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card: CARD_MODELO."
+  - id: E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.339.txt l.36 (Stop hooks recebiam a resposta de um turno anterior em last_assistant_message quando o turno terminava sem texto); grep -c em .claude/hooks na origin/main 09cf0203c: rule-title-in-prose.sh is_turn_start 0 e tail_until 1, stop-superacao-guard.sh is_turn_start 0 e tail_until 1, house-code-gloss.sh is_turn_start 3; last_assistant_message 0 nos 5 Stop hooks; insumo: a r31 (worktree cc-r31, não mergeada) mediu com transcrito sintético e o leitor real transcript-tail.py que esses dois julgam o turno anterior"
+    label: "a classe que a 2.1.339 curou no campo nativo segue nos hooks da casa: rule-title-in-prose.sh e stop-superacao-guard.sh buscam o último texto sem parar no começo do turno, e nenhum dos 5 Stop hooks lê last_assistant_message"
+    narrative: "O achado é da r31, que nunca chegou à main; esta rodada re-mediu por grep na main de hoje e não repetiu o transcrito sintético."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.339.txt l.36; .claude/hooks/rule-title-in-prose.sh; .claude/hooks/stop-superacao-guard.sh"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1218
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-18"
+    verified_against: "aberta em 2026-12-18 a partir de E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218; tm.sh item.read SAC-987 → In Progress ([core] Curar os Stop hooks que julgam o turno anterior quando o turno não tem texto (2 de 5)); git ls-remote origin fix/stop-hooks-textless-turn → 58f039e1d, sem PR"
+    label: "a cura dos dois Stop hooks (SAC-987, branch fix/stop-hooks-textless-turn empurrada e sem PR) chega à main com mutante na bancada que prova o turno sem texto?"
+    narrative: "Reprovado pelo juiz (CU2) e corrigido: a rodada dizia que a pergunta da r31 ficou sem card; o card existe (SAC-987) e a cura está na branch. Sem card novo; o ato pendente é o PR dessa branch, que é PR de guarda e depende da palavra do maestro."
+  - id: E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "LC_ALL=C bash .claude/validation/lint-selftest.sh --families cited_directive → 9 passaram, 0 falharam, caso (f): binário 2.1.352 só-bytecode, as 3 regex no pool como substring, máscara, laço, flags e extensão NÃO medidos; --families channel_session → 89 passaram, 0 falharam; data/2.1.339.txt l.53 (binários compilados antes da execução); .claude/validation/cited-directive-check.sh l.45-53: só-bytecode desde a 2.1.339 (SAC-1076) e a paridade de comportamento medida uma vez por sonda na 2.1.345"
+    label: "as duas guardas de deriva de binário passam na 2.1.352, mas o caso (f) do cited-directive só confere as 3 regex como substring: o comportamento do parser de diretivas não foi medido em nenhuma versão depois da 2.1.345"
+    narrative: "A cura da r31 para a mesma deriva (oráculo de 151 diretivas e lista de sha256 que reprova binário novo até o oráculo rodar) não está na main: a main curou pelo SAC-1076 com outro desenho, sem a catraca por binário."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "lint-selftest.sh famílias cited_directive e channel_session; .claude/validation/cited-directive-check.sh"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.65
+    verified_at: "2026-12-18"
+    verified_against: "aberta em 2026-12-18 a partir de E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 → cited-directive-check.sh +10/−1 e lint-selftest.sh +69/−3 (TETO e a lista _cd_bytecode_ok), ausentes na main; cited-directive-check.sh l.51 (a sonda da 2.1.345 foi por claude -p); data/2.1.348.txt l.77"
+    label: "a sonda de comportamento do parser roda na 2.1.352 em sessão interativa (no claude -p a 2.1.348 deixa linhas ! com argumento para o Claude), e a casa decide se colhe da r31 o oráculo de 151 diretivas e a catraca por sha256 ou fica com a sonda manual do SAC-1076"
+    narrative: "Reescrita pelo juiz (EXAGERA, CU7): a sonda precisa fixar o modo. Colher a catraca é PR de guarda: palavra do maestro. Card: CARD_SONDA."
+  - id: E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.65
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.349.txt l.58-59 e data/2.1.352.txt l.83-84; .claude/hooks/bash-empty-result-guard.sh l.37 lê tool_response.stdout, e a única leitura de vazio é o ramo (4), l.382-386, que só julga ls, find ou git ls-files no comando; 12 processos claude da conta sem DISABLE_TELEMETRY, DO_NOT_TRACK nem CLAUDE_CODE_USE_BEDROCK/VERTEX/FOUNDRY"
+    label: "desde a 2.1.349 um comando com sleep longo vai ao fundo e o PostToolUse recebe saída vazia; a guarda de resultado vazio só confunde isso no caso estreito de sleep longo e descoberta (ls, find, git ls-files) no mesmo comando. A variante da 2.1.352 não pega a casa"
+    narrative: "Reescrito pelo juiz (EXAGERA, CU3): a l.318 citada antes é o detector de laço sem teto, não a leitura de vazio. Caso estreito, impacto 1, sem ação (a pergunta que a rodada abria saiu do grafo)."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.349.txt l.58-59; data/2.1.352.txt l.83-84; .claude/hooks/bash-empty-result-guard.sh"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.348.txt l.73 (MEMORY.md deixa de ser apresentado como instrução a seguir à risca; regra estrita vai ao CLAUDE.md); data/2.1.347.txt l.25 (Claude sobrescrevia memória não lida ou linhas que outra sessão pôs no MEMORY.md); wc no MEMORY.md da conta para este projeto → 222 linhas, 29527 bytes, 297 arquivos na pasta; .claude/rules/ → 8 arquivos, core-principles.md entre eles; .claude/hooks/pretooluse-memory-write-guard.sh existe"
+    label: "a 2.1.348 tira do MEMORY.md o peso de instrução: o que a casa guarda como regra só na memória (222 linhas de índice) deixa de valer à risca, e só o que subiu a CLAUDE.md ou .claude/rules segue como instrução"
+    narrative: "Confirma a doutrina «a memória é ponte, não destino» (core-principles.md item 3). Superação do juiz: o índice já passa do teto de carga (o harness avisa que 22 das 222 linhas ficam fora, da l.201 em diante), e a 2.1.345 l.62 faz o Claude agir de novo sobre autorização lembrada, o que pega as memórias de batuta e de merge autorizado. Não medido: quantas memórias de feedback ainda não têm mecanismo nem linha nas regras."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.348.txt l.73; data/2.1.347.txt l.25; .claude/rules/core-principles.md"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_MEMORIAS_DE_REGRA_SOBEM_A_REGRAS_1218
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-18"
+    verified_against: "aberta em 2026-12-18 a partir de E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218"
+    label: "quais memórias de feedback do core ainda são só memória (sem hook, lint, comando nem linha em CLAUDE.md ou .claude/rules), quais autorizações lembradas a 2.1.345 volta a executar sem perguntar, e o índice volta a caber no teto de carga?"
+    narrative: "Card: CARD_MEMORIA."
+  - id: E_SUBAGENTE_DE_FUNDO_CURAS_NOVAS_E_O_RETESTE_SAC_810_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.65
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.348.txt l.18 (Claude esperava para sempre quando mandado continuar só depois de um subagente de fundo terminar); data/2.1.352.txt l.41 (subagentes de fundo no claude -p e no SDK não retomavam depois do fim do comando ou Monitor até o primeiro turno principal acabar); tm.sh item.read SAC-810 → Backlog ([core] Retestar na 2.1.337 se o fim de Bash de fundo e de Monitor acorda subagente); .claude/hooks/pretooluse-subagent-background-wait.sh l.1-11 (veta run_in_background vindo de subagente)"
+    label: "a 2.1.348 e a 2.1.352 curam duas formas de espera por subagente de fundo; a guarda que veta run_in_background em subagente segue, e o reteste SAC-810 passa a valer na 2.1.352"
+    narrative: "A nota da 2.1.352 fala de claude -p, SDK, desktop e VS Code, não do terminal; o reteste é o que decide. Superação do juiz: a 2.1.341 l.22 (subagente terminado não recebia mensagem depois de a sessão ir ao fundo) é a forma da memória teammate-in-native-bg-misses-mail e entra no mesmo reteste. A pergunta da r30 (Q_RETESTAR_SUBAGENTE_DE_FUNDO_NA_2_1_337_1205) segue aberta com alvo velho: comentário na SAC-810 com o alvo 2.1.352, sem card novo."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.348.txt l.18; data/2.1.352.txt l.41; .claude/hooks/pretooluse-subagent-background-wait.sh"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_CURAS_DE_WORKTREE_E_COMMIT_LENTO_TOCAM_A_CASA_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.7
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.339.txt l.12, data/2.1.345.txt l.31, data/2.1.346.txt l.11 e data/2.1.352.txt l.23 (worktree removida com trabalho, travada depois do fundo, apagada por outra sessão, montagem apagada); data/2.1.348.txt l.20 (commit lento movido ao fundo quando um subagente reportava, e o hook de commit que falhava podia apagar as edições seguintes); git worktree list na kg105 → 57 entradas; git config core.hooksPath → .githooks, com pre-commit que roda o lint-artifacts.sh (l.93)"
+    label: "as curas de worktree da 2.1.339 a 2.1.352 e a do commit lento movido ao fundo (2.1.348) acertam o jeito da casa: 57 worktrees no core e um pre-commit que roda o lint inteiro"
+    narrative: "Sem ação: são curas do Claude Code, e a casa não precisa mudar. Não medido: incidente da casa com essas formas depois da 2.1.348."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.339.txt l.12; data/2.1.345.txt l.31; data/2.1.346.txt l.11; data/2.1.348.txt l.20; data/2.1.352.txt l.23; .githooks/pre-commit"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_REMOTE_CONTROL_LIGADO_PELO_SETTINGS_DO_USUARIO_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.6
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.339.txt l.56 (o Remote Control pergunta no terminal antes de ligar pelo padrão; admin liga por MDM ou managed-settings); data/2.1.340.txt l.13 e l.38 (mensagem digitada na partida virava resposta; mensagens perdidas no restart); data/2.1.347.txt l.69 (/remote-control <mensagem>); ⟨settings do usuário da conta do core⟩ → remoteControlAtStartup true; grep -rn '/remote-control' em .claude, ops e docs/knowledge-base → 0"
+    label: "a VPS liga o Remote Control pelo settings do usuário (remoteControlAtStartup true), e a casa não usa o /remote-control que a 2.1.347 mudou; se a pergunta da 2.1.339 aparece mesmo assim não foi medido"
+    narrative: "A nota da 2.1.339 cita só MDM e managed-settings; a r31 leu na doc oficial que o settings do usuário também liga sem perguntar. Esta rodada não reabriu a doc."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.339.txt l.56; data/2.1.340.txt l.13, l.38; data/2.1.347.txt l.69; ⟨settings do usuário da conta do core⟩"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "frontmatter de 198 comandos, skills e agentes → maior 1844 bytes (teto novo 64 KB, data/2.1.340.txt l.51); grep de cifrão seguido de dois dígitos ou de dígito depois de maiúscula em .claude/commands e .claude/skills → 0 (data/2.1.347.txt l.30 e l.71); CLAUDE_ENV_FILE em .claude e ops → 0 (data/2.1.347.txt l.33); CLAUDE_CONFIG_DIR posto no baton-pulse.sh l.601 (claude agents --json), lido na pretooluse-memory-write-guard.sh e usado pelo hub com settingSources vazio, e não há CLAUDE.md nem rules no diretório de config do usuário a perder (data/2.1.347.txt l.64, data/2.1.352.txt l.11); texto de dica de teclado lido de painel → 0 (data/2.1.341.txt l.60); vm.overcommit_memory 0, ulimit -s 8192, ulimit -d unlimited (data/2.1.339.txt l.54); claude-haiku-4-5 no delta só em data/2.1.348.txt l.46 (Foundry) e na casa só como exemplo e fixture (lint-artifacts.sh l.2724, lint-selftest.sh l.10515 e l.44380); git status, diff e log na allow do .claude/settings.json e defaultMode bypassPermissions no settings do usuário (data/2.1.349.txt l.67); skills context: fork 0 (data/2.1.346.txt l.23)"
+    label: "parte do delta não toca a casa por falta de uso ou de forma: frontmatter de 64 KB, $N de um dígito, CLAUDE_ENV_FILE, CLAUDE_CONFIG_DIR, dica de teclado, partida no Linux, claude-haiku-4-5 (Foundry), git status que pergunta e context: fork"
+    narrative: "O sinal do medidor (claude-haiku-4-5 fora da allowlist do E6) é fato de vocabulário: o id aparece numa correção do Foundry, e a casa não usa Foundry. Reescrito pelo juiz (EXAGERA, CU2): os dois «só» não reproduziam; a razão forte para a l.64 da 2.1.347 não tocar é não haver instrução do usuário a perder."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/*.txt das linhas citadas; .claude/settings.json; ⟨settings do usuário da conta do core⟩"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.85
+    verified_at: "2026-12-18"
+    verified_against: "git ls-remote origin docs/radar-e3-r31-cc-2.1.339 → c95d0668e (2 commits); git rev-list --count origin/docs/radar-e3-r31-cc-2.1.339..docs/radar-e3-r31-cc-2.1.339 → 36 commits locais sem push; gh pr list --head docs/radar-e3-r31-cc-2.1.339 --state all → nenhum; git diff --numstat origin/main...docs/radar-e3-r31-cc-2.1.339 → cited-directive-check.sh +10/−1, lint-selftest.sh +69/−3, grafo de 16 nós, SYNTHESIS e oráculo; grep -n 'SAC-1076' .claude/validation/cited-directive-check.sh na main → l.45"
+    label: "a r31 (2026-12-07, só a 2.1.339, SAC-963) ficou com 2 commits no origin e 36 locais sem push, sem PR; esta rodada a leu como insumo, re-mediu na main o que ela achou e cobre o delta inteiro de 2.1.339 a 2.1.352"
+    narrative: "Reescrito pelo juiz (EXAGERA, CU2): a rodada dizia sem upstream e contava +11/+72. O nome r32 evita dois r31 no repo. A cura de guarda da r31 não viaja neste PR (Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218). Os NÃO-VERIFICADOS da r31 seguem não verificados aqui."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "⟨worktree cc-r31 do core, só leitura⟩; .claude/validation/cited-directive-check.sh"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: E_PGREP_F_NAO_SE_ACHA_MAIS_NO_BASH_DE_TOPO_1218
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "data/2.1.348.txt l.61 (Linux: pkill -f não encerra mais o Bash que o rodou, pgrep -f não acha mais o shell do próprio comando) e data/2.1.349.txt l.50; na sessão 2.1.352: o shell de topo da ferramenta Bash tem a linha de comando bash -c eval do texto guardado em variável de ambiente (sem o texto do comando), pgrep -fc de um marcador escrito só no comando → 0, e dentro de bash -c com dois comandos → 1; .claude/hooks/bash-empty-result-guard.sh l.273 (aviso PGREP-QUE-SE-ENCONTRA) disparou nos dois casos"
+    label: "desde a 2.1.348 o pgrep -f do comando de topo não acha mais o próprio shell no Linux, e o aviso PGREP-QUE-SE-ENCONTRA da guarda de vazio virou falso positivo nesse caso; ele segue certo quando o padrão está num shell aninhado ou num script"
+    narrative: "Omissão de maior impacto achada pelo juiz (CU5) e re-medida pela rodada, que separou o topo do aninhado. A SAC-1437 (vetar pkill -f e killall com padrão largo, Backlog) parte em parte da premissa que a plataforma curou no topo."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.348.txt l.61; data/2.1.349.txt l.50; .claude/hooks/bash-empty-result-guard.sh l.273"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_AVISO_PGREP_QUE_SE_ENCONTRA_SO_NO_ANINHADO_1218
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.65
+    verified_at: "2026-12-18"
+    verified_against: "aberta em 2026-12-18 a partir de E_PGREP_F_NAO_SE_ACHA_MAIS_NO_BASH_DE_TOPO_1218"
+    label: "o aviso PGREP-QUE-SE-ENCONTRA da bash-empty-result-guard.sh passa a disparar só quando o padrão está num shell aninhado (bash -c, script, ssh) e não no comando de topo, com mutante na bancada; e a SAC-1437 revisa a premissa"
+    narrative: "Mexer na guarda é PR de guarda: palavra do maestro. Card: CARD_PGREP."
+  - id: C_SUPERACAO_20261218_GUARDA_DE_VAZIO_SO_NO_RAMO_DE_DESCOBERTA
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; aplicado: o nó cita o ramo (4) l.382-386, o caso fica estreito e o impacto vai a 1"
+    label: "superação do juiz: a guarda de vazio só lê vazio no ramo de descoberta (ls, find, git ls-files), então o comando movido ao fundo só a confunde no caso de sleep longo com descoberta no mesmo comando"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2026-12-18-r32/data/judge-verdicts.json"
+      locator: "data/judge-verdicts.json (verdicts, alvo E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218)"
+      method: "judges: juiz subagente opus da rodada, critério pré-registrado"
+      locality: "repo"
+  - id: C_SUPERACAO_20261218_SEM_INSTRUCAO_DO_USUARIO_A_PERDER
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; re-medido pela rodada: não há CLAUDE.md nem rules no diretório de config do usuário"
+    label: "superação do juiz: a mudança da 2.1.347 no CLAUDE_CONFIG_DIR não toca a casa porque não há instrução do usuário a perder, e o hub, que usa CLAUDE_CONFIG_DIR próprio, passa settingSources vazio ao SDK"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2026-12-18-r32/data/judge-verdicts.json"
+      locator: "data/judge-verdicts.json (verdicts, alvo E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1218)"
+      method: "judges: juiz subagente opus da rodada, critério pré-registrado"
+      locality: "repo"
+  - id: C_SUPERACAO_20261218_ESTADO_MEDIDO_DA_R31
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.8
+    verified_at: "2026-12-18"
+    verified_against: "judge-verdict-check.sh rc 0 imprimiu SUPERACAO para o alvo; re-medido pela rodada: git ls-remote → c95d0668e, rev-list → 36 locais, gh pr list → nenhum, numstat +10/−1 e +69/−3"
+    label: "superação do juiz: o estado da r31 é branch com 2 commits no origin, 36 locais sem push e sem PR, e a cura dela soma +10/−1 no cited-directive-check.sh e +69/−3 na bancada"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2026-12-18-r32/data/judge-verdicts.json"
+      locator: "data/judge-verdicts.json (verdicts, alvo E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218)"
+      method: "judges: juiz subagente opus da rodada, critério pré-registrado"
+      locality: "repo"
+edges:
+  - from: E_DELTA_DA_RODADA
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_SUBAGENTE_DE_FUNDO_CURAS_NOVAS_E_O_RETESTE_SAC_810_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_CURAS_DE_WORKTREE_E_COMMIT_LENTO_TOCAM_A_CASA_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_REMOTE_CONTROL_LIGADO_PELO_SETTINGS_DO_USUARIO_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218
+    edge_type: SUPPORTS
+  - from: E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218
+    to: Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218
+    edge_type: SUPPORTS
+  - from: E_SDK_BASH_SOMENTE_LEITURA_COM_SINTAXE_PEDE_PERMISSAO_NO_BRIDGE_1218
+    to: Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218
+    edge_type: SUPPORTS
+  - from: E_GUARDA_DE_MODELO_VETARIA_A_TROCA_DA_SALVAGUARDA_PARA_FABLE_5_1_1218
+    to: Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218
+    edge_type: SUPPORTS
+  - from: E_STOP_HOOKS_DOIS_DE_CINCO_SEGUEM_SEM_PARADA_NO_TURNO_1218
+    to: Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1218
+    edge_type: SUPPORTS
+  - from: E_CITED_DIRECTIVE_NA_2_1_352_CONFERE_SO_AS_REGEX_1218
+    to: Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218
+    edge_type: SUPPORTS
+  - from: E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218
+    to: Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218
+    edge_type: SUPPORTS
+  - from: E_MEMORY_MD_DEIXA_DE_SER_INSTRUCAO_1218
+    to: Q_MEMORIAS_DE_REGRA_SOBEM_A_REGRAS_1218
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_PGREP_F_NAO_SE_ACHA_MAIS_NO_BASH_DE_TOPO_1218
+    edge_type: SUPPORTS
+  - from: E_PGREP_F_NAO_SE_ACHA_MAIS_NO_BASH_DE_TOPO_1218
+    to: Q_AVISO_PGREP_QUE_SE_ENCONTRA_SO_NO_ANINHADO_1218
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20261218_GUARDA_DE_VAZIO_SO_NO_RAMO_DE_DESCOBERTA
+    to: E_POSTTOOLUSE_VAZIO_NO_COMANDO_MOVIDO_AO_FUNDO_E_A_GUARDA_DE_VAZIO_1218
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261218_SEM_INSTRUCAO_DO_USUARIO_A_PERDER
+    to: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1218
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20261218_ESTADO_MEDIDO_DA_R31
+    to: E_R31_ABANDONADA_LIDA_COMO_INSUMO_1218
+    edge_type: TRACES_TO
