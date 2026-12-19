@@ -61,8 +61,8 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src '
 # nomeado. É rede textual: nome de pessoa ou de cliente fora do registro não é visto aqui (a família `sub` da varredura
 # vê os ids do registro).
 SECRET_OR_CONTACT = [
-    ("caminho de máquina", re.compile(r"/home/|/root/|/Users/|/tmp/|/var/|/etc/|\bfile:|~")),
-    ("caminho relativo para cima", re.compile(r"\.\.")),
+    ("caminho de máquina", re.compile(r"/home/|/root/|/Users/|/tmp/|/var/|/etc/|\bfile:|~/|~[a-z]")),
+    ("caminho relativo para cima", re.compile(r"(^|[\s\\/])\.\.([\\/]|$)")),
     ("drive do Windows", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")),
     ("e-mail", re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")),
     ("IPv4", re.compile(r"(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.])")),
@@ -229,6 +229,21 @@ def rewrite(name, text, banner):
     return text
 
 
+def current_umask():
+    """O umask do processo, lido sem alterá-lo: no Linux pelo /proc/self/status; fora dele, pelo par os.umask (a única
+    via do Python, que o troca e o repõe na hora)."""
+    try:
+        with open("/proc/self/status", encoding="ascii") as fh:
+            for line in fh:
+                if line.startswith("Umask:"):
+                    return int(line.split()[1], 8)
+    except OSError:
+        pass
+    mask = os.umask(0o022)
+    os.umask(mask)
+    return mask
+
+
 def leak_scan(path, members):
     if not os.path.isfile(LEAK_SCAN):
         raise Unmeasured(f"a varredura de vazamento não existe em {os.path.relpath(LEAK_SCAN, REPO)}")
@@ -283,6 +298,9 @@ def build(scene_path, tsv, out, members):
             raise Unmeasured(f"a varredura de vazamento não julgou (rc {rc}): {se.strip()[:300]}")
         if os.path.isdir(out):
             os.rmdir(out)   # vazia, conferida acima; rmdir falha alto se algo entrou nela no meio
+        # o mkdtemp nasce 0700: sem isto o --out publicado não seria lido por um servidor de outro usuário. A pasta fica
+        # com o modo que o umask do processo daria a um mkdir comum
+        os.chmod(tmp, 0o777 & ~current_umask())
         os.replace(tmp, out)
     finally:
         if os.path.lexists(tmp):

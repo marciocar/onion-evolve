@@ -81254,6 +81254,31 @@ PY
       record_pass "scene_tour: (t3) caminho, «..», e-mail, IPv4, URL, sk- e session_ no texto recusam com rc 1 e o campo nomeado, sem escrever; o mutante sem o filtro publica o e-mail"
     else record_fail "scene_tour: (t3)" "casos que não recusaram:${bad:- nenhum} · mutante rc=${rc}"; fi
   else record_fail "scene_tour: (t3)" "mutação não aplicada: o laço do SECRET_OR_CONTACT não casou 1 vez"; fi
+  # (t3b) texto comum com «...» e «~» passa (rc 0); o MUTANTE com o «~» solto de antes o recusa. E o «~user» e o «../»
+  #       seguem recusando (já no (t3) pelo «../../»)
+  _st_scene benign "Carregando... ~5 min, item 1..3"
+  _st_scene tilde-user "Pasta ~conta/onion"
+  _st_gen "${sc}/scene_tour.py" --scene "${sb}/benign.yaml" --tsv "${demo_tsv}" --out "${sb}/t3b" --members "${members}"; rc_real="${rc}"; out_real="${out}"
+  local rc_tilde; _st_gen "${sc}/scene_tour.py" --scene "${sb}/tilde-user.yaml" --tsv "${demo_tsv}" --out "${sb}/t3b-t" --members "${members}"; rc_tilde="${rc}"
+  _st_copy "${sb}/m3b"
+  if _st_mutate "${sb}/m3b/.claude/utils/scene/scene_tour.py" '|\bfile:|~/|~[a-z]")),' '|\bfile:|~")),'; then
+    _st_gen "${sb}/m3b/.claude/utils/scene/scene_tour.py" --scene "${sb}/benign.yaml" --tsv "${demo_tsv}" --out "${sb}/m3bout" --members "${members}"
+    if [ "${rc_real}" = "0" ] && [ -f "${sb}/t3b/tour-data.js" ] && [ "${rc_tilde}" = "1" ] && [ "${rc}" = "1" ]; then
+      record_pass "scene_tour: (t3b) texto comum com «...» e «~5 min» passa, «~conta» recusa; o mutante com o «~» solto recusa o texto comum"
+    else record_fail "scene_tour: (t3b)" "comum rc=${rc_real} ~conta rc=${rc_tilde} mutante rc=${rc}: $(_emit "${out_real}" | head -c 200)"; fi
+  else record_fail "scene_tour: (t3b)" "mutação não aplicada: o padrão do «~» não casou 1 vez"; fi
+  # (t10) a pasta publicada tem o modo do umask (755 sob umask 022), nunca o 0700 do mkdtemp; o MUTANTE sem o chmod
+  #       publica 700 (um servidor de outro usuário não leria)
+  (umask 022; _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/t10" --members "${members}") >/dev/null 2>&1 || true
+  local mode_real mode_mut; mode_real="$(stat -c '%a' "${sb}/t10" 2>&1 || true)"
+  _st_copy "${sb}/m10"
+  if _st_mutate "${sb}/m10/.claude/utils/scene/scene_tour.py" '        os.chmod(tmp, 0o777 & ~current_umask())' '        pass'; then
+    (umask 022; _st_gen "${sb}/m10/.claude/utils/scene/scene_tour.py" --demo --out "${sb}/m10out" --members "${members}") >/dev/null 2>&1 || true
+    mode_mut="$(stat -c '%a' "${sb}/m10out" 2>&1 || true)"
+    if [ "${mode_real}" = "755" ] && [ "${mode_mut}" = "700" ]; then
+      record_pass "scene_tour: (t10) a pasta publicada sai 755 sob umask 022; o mutante sem o chmod publica 700"
+    else record_fail "scene_tour: (t10)" "real=${mode_real} mutante=${mode_mut}"; fi
+  else record_fail "scene_tour: (t10)" "mutação não aplicada: o chmod da temporária não casou 1 vez"; fi
   # (t4) a varredura das portas é a segunda barreira: sem o filtro, a home REAL de quem roda é achada pelo
   #      door-leak-scan.sh (rc 1, nada no destino, nenhuma temporária .scene-tour-* sobrando); o MUTANTE duplo (sem
   #      filtro e sem a varredura) publica o vazamento
