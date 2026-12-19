@@ -252,8 +252,11 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   diferente ou ausente, a resposta é o estado inteiro, com a revisão nova em `rev`. O parâmetro se chama `sig` e o campo
   da resposta continua `rev` (o nome do adaptador e da bancada); o `?rev=` antigo não é mais lido, e uma aba velha que
   ainda o mande recebe o estado inteiro a cada pedido, sem quebrar.
-- **Por que o same não leva `status`.** A revisão cobre os bytes do retrato e o veredito sobre eles: status novo muda a
-  revisão, então o ramo same nunca esconde um status. Medido no demo: 31 bytes contra 2064 do estado inteiro.
+- **Por que o same não leva `status`.** A revisão é `sha256(rev|status|at)` do retrato: status novo muda a revisão,
+  então o ramo same nunca esconde um status. Medido no demo: 31 bytes contra 2064 do estado inteiro.
+- **O que a revisão não cobre (revisão isolada).** O texto do `reason` fica fora dela. No `refused` e no `unmeasured`,
+  `rev` e `at` são nulos, a revisão fica constante, e um motivo novo com o mesmo status não chega ao visor até o status
+  mudar. No `stale`, a frase com a idade fica congelada enquanto só o `age_s` anda. Isso já valia com o `?rev=`.
 - **Ritmo e luz âmbar.** 4 s com a aba visível e 30 s com ela oculta, nos dois visores. Toda resposta 200, o same
   inclusive, renova o `lastOk`; a queda do servidor cai no `catch` e não renova, e depois de 60 s (`LATE_MS`) o ponto
   fica âmbar com «o servidor da cena não responde».
