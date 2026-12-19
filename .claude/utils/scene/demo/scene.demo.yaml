@@ -40,10 +40,10 @@ rooms:
   - id: sessions
     title: Sessões
     stations:
-      - {id: core, title: Core, color: "#F2A65A"}
-      - {id: hub, title: Hub (piloto), color: "#EF6F9B"}
-      - {id: curation, title: Curadoria, color: "#A77BF3"}
-      - {id: ops, title: Operação, color: "#4FB3E8"}
+      - {id: core, title: Core, color: "#F2A65A", prop: monitor, about: "onde o framework evolui, card a card"}
+      - {id: hub, title: Hub (piloto), color: "#EF6F9B", prop: antenna, about: "recebe e repassa os sinais entre as sessões"}
+      - {id: curation, title: Curadoria, color: "#A77BF3", prop: shelf, about: "a estante de ideias e pesquisas"}
+      - {id: ops, title: Operação, color: "#4FB3E8", prop: rack, about: "mantém a máquina e os serviços no ar"}
 actors:
   - id: core
     title: Sessão do core

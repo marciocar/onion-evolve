@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.5.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
+> **Versão**: 1.6.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,15 +12,15 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.5.0 |
+| **Versão** | 1.6.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-19 (fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; antes, fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
-| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`) |
+| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`); fatia 8 no KG-124 (`I_V_PROPS_AND_TOUR`, revisão premium itens 1 e 7, `D_SCENE_3D_PREMIUM_SLICES_1219`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 13 registros da fatia 5, de (x1) a (x5), com 11 mutantes; mais 6 registros da fatia 6, (m), (m2a) a (m2c) e (m3), com 4 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 13 registros da fatia 5, de (x1) a (x5), com 11 mutantes; mais 6 registros da fatia 6, (m), (m2a) a (m2c) e (m3), com 4 mutantes; mais 12 registros da fatia 8, de (y1) a (y3), com 9 mutantes) |
 
 ---
 
@@ -166,7 +166,7 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   (cabeça baixa), `blocked` (barreira amarela à frente), `pass` (visto verde), `fail` («!» vermelho piscando) e
   `away` (translúcido). A lâmpada sob o ator tem a cor do estado, e o anel verde marca a «sua vez».
 - **Rótulos em HTML sobre o canvas** (o padrão do CSS2DRenderer, sem ele): focáveis, lidos pelo leitor de tela,
-  abrem o mesmo painel do 2D. As teclas 1–9, 0 e Esc valem nos dois visores; desde a fatia 5 o 3D voa a câmera e anda com WASD (só no 3D).
+  abrem o mesmo painel do 2D. As teclas 1–9, 0, T e Esc valem nos dois visores; desde a fatia 5 o 3D voa a câmera e anda com WASD (só no 3D).
 - **O mesmo cabeçalho:** «Sua vez» no topo e o ponto ao vivo que nomeia a fonte atrasada.
 - **Degradação (medida no Chromium, salvo o que se diz lido no código):** com reduced-motion não há quadro animado (0 quadros em 2 s, contra 69 sem
   ele); com a aba oculta o polling vai a 30 s; sem WebGL (`--disable-3d-apis`) o `/3d` cai em `/?3d=no-webgl`, e
@@ -266,6 +266,42 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   que volta ao `?rev`.
 - **Limite declarado.** O (m3) mede presença no fonte, não o navegador: a luz âmbar não é exercida com o servidor
   derrubado de verdade numa aba aberta.
+
+## 🎬 Objetos de cena, tour guiado e painel em pt-BR (fatia 8, KG-124)
+
+- **Objeto de cena por estação.** A estação do scene.v1 ganha dois campos opcionais: `prop`, de vocabulário fechado
+  (`shelf` estante de ideias, `camera` câmera com a luz vermelha de ON AIR, `monitor` mesa com monitor, `antenna` mastro
+  com parabólica, `rack` rack com luzes), e `about`, o ofício numa frase de até 90 caracteres. O lint recusa (`shape`) o
+  `prop` de fora e o `about` longo. O 3D desenha o objeto no canto do fundo do nicho só com cubo, esfera e cilindro
+  (`D_SCENE_3D_PRIMITIVES`), sem asset nem arquivo de modelo; estação sem `prop` não ganha objeto. O texto «ON AIR» não
+  é desenhado (sem texto no WebGL): a luz vermelha diz o mesmo.
+- **Custo de desenho, medido no Chromium com a demo:** 68 chamadas por quadro, das quais 29 são os quatro objetos e 2 a
+  seta do próximo passo; antes eram 37. O palco expõe `data-draws` e `data-prop-draws` para a medida.
+- **Tour guiado.** O botão «Tour» e a tecla T iniciam e param; Esc interrompe, e qualquer tecla de navegação toma o
+  controle e para o tour. O plano (`SceneCore.tourPlan`) abre no chão inteiro, para em cada estação e fecha: 180 s
+  divididos pelas paradas, entre 8 s e 40 s cada (na demo, 6 paradas de 30 s, ~2,6 min); o botão 1,5× encurta cada
+  parada. A legenda tem duas linhas em pt-BR: o número, o nome e o `about` da estação, e quem está lá agora pela mesma
+  `describe`. O relógio (`SceneCore.makeTour`) é um só para os dois visores: no 3D cada parada voa a câmera, no 2D
+  destaca a estação e mostra a legenda embaixo do chão, sem voo. Por ler só a cena e o retrato, o tour roda sobre
+  qualquer retrato, o congelado da fatia 7 incluso. `?tour=1` inicia o tour sozinho (quiosque, captura).
+- **Corte seco.** Com `prefers-reduced-motion`, todo voo da câmera (tecla, minimapa, tour) vira corte seco
+  (`SceneCore.planFlight`), e a seta e as luzes dos objetos ficam paradas.
+- **Painel em pt-BR.** O painel não mostra chave crua: a classe medida vira frase («Medido como: em atividade»), e só as
+  colunas conhecidas entram, legíveis («Ociosa há 34 min», «Fila: 3 cards», «Detalhe», «Referência»); coluna sem
+  tradução não aparece, e classe sem tradução diz «classe sem tradução». A frase do estado aparece uma vez só, abaixo do
+  título (antes vinha de novo como «Estado»).
+- **O que espera você.** A estação do primeiro item da «Sua vez» ganha uma seta acima no 3D e uma seta e borda verdes no
+  2D, que flutuam e ficam paradas com reduced-motion. A tecla da estação (1–9) voa (ou foca, no 2D) e já abre o painel
+  do primeiro ator dela; estação vazia só voa.
+- **Visto no Chromium** (chrome-headless-shell 1243 com SwiftShader, por CDP, contra o demo): a tecla 2 abre o painel
+  do hub sem chave crua e sem a frase repetida; a tecla T liga o tour, que aos 31 s está na parada 1 com a legenda do
+  Core; Esc desliga o tour e esconde a legenda, no 2D e no 3D; com reduced-motion a tecla dá corte seco (`data-flight`
+  «cut»), sem ele voa («fly»). A câmera, que a demo não usa, foi vista numa cena temporária.
+- **Bancada.** (y1) roda o `scene-core.js` no node (painel, tour, parada que não anda depois do stop, corte seco, tecla
+  T), com 5 mutantes; (y2) confere nos dois visores o Esc que para o tour, o tour e o painel do scene-core e o voo pelo
+  `planFlight`, com 3 mutantes; (y3) mede o lint do `prop` e do `about`, com o mutante sem o `maxLength`.
+- **Limites declarados.** O (y2) é presença no fonte; o comportamento foi visto no navegador, não na bancada. O tour não
+  narra em voz, e o card viajando, a luz da sala, mouse, toque e móvel ficam nas fatias 10 a 12 (KG-128 a KG-130).
 
 ## 🔗 Relacionados
 
