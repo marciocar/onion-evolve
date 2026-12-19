@@ -863,19 +863,50 @@ def c_link_cap(tm=None):
 
 
 def c_link_retries_bad(tm=None):
-    """TM_LINK_RETRIES inválido (0, «abc», vazio) para o sync com rc 2 antes de qualquer envio, nomeando a variável."""
+    """TM_LINK_RETRIES inválido (0, «abc», vazio) para o sync com rc 2 antes de qualquer envio, nomeando a variável; o
+    sync --dry-run e o sync com a fila vazia não enviam nada e por isso não o validam (rc 0)."""
     for bad in ("0", "abc", ""):
         w = World(tm)
+        w.extra = {"TM_LINK_RETRIES": bad}
+        rc, out, err = w.run("sync")
+        need(rc == 0 and out.get("pending") == [], f"[{bad!r}] a fila vazia validou o teto: rc {rc} {out} {err[:200]}")
         _, a, _ = w.new(f"Origem {bad or 'vazio'}")
         w.lin.cap = 9
         before = len(w.lin.issues)
-        w.extra = {"TM_LINK_RETRIES": bad}
+        rc, out, err = w.run("sync", "--dry-run")
+        need(rc == 0 and out.get("pending") == [a["identifier"]] and len(w.lin.issues) == before,
+             f"[{bad!r}] o dry-run validou o teto ou enviou: rc {rc} {out} {err[:200]}")
         rc, out, err = w.run("sync")
         need(rc == 2 and "TM_LINK_RETRIES inválido" in err and len(w.lin.issues) == before and "não subiu" not in err,
              f"[{bad!r}] TM_LINK_RETRIES inválido não parou antes do envio: rc {rc} {len(w.lin.issues)}/{before} {err[:300]}")
         w.extra = {}
         rc, out, err = w.run("sync")
         need(rc == 0 and out.get("pending") == [], f"[{bad!r}] com o teto válido o sync não seguiu: rc {rc} {out} {err[:200]}")
+
+
+def c_link_tries_clean(tm=None):
+    """A contagem de falhas transitórias (link_tries) zera quando a relação sobe e quando o provider a recusa: duas
+    falhas, sobe, link_tries vazio; uma falha, recusa, link_tries vazio."""
+    w, a, b = linked_world(tm, "500")
+    w.lin.link_fail = ["500"] * 3
+    rc, out, err = w.run("sync")
+    need(rc == 3 and delivery(w, a["identifier"]).get("link_tries"), f"a 2ª falha não contou: rc {rc} {out} {err[:200]}")
+    w.lin.link_fail = []
+    rc, out, err = w.run("sync")
+    left = {k["identifier"]: delivery(w, k["identifier"]).get("link_tries") for k in (a, b)}
+    need(rc == 0 and out.get("pending") == [] and not any(left.values()),
+         f"a relação subiu e o link_tries ficou sujo: rc {rc} {left} {err[:200]}")
+    w = World(tm)
+    _, c, _ = w.new("Transitória e depois recusada")   # o --related SAC-1 existe: a recusa vem da validação, não da releitura
+    w.lin.cap = 9
+    w.lin.link_fail = ["500"]
+    rc, out, err = w.run("sync")
+    need(rc == 3 and delivery(w, c["identifier"]).get("link_tries"), f"a falha transitória não contou: rc {rc} {out} {err[:200]}")
+    w.lin.link_fail = ["limit"]
+    rc, out, err = w.run("sync")
+    e = delivery(w, c["identifier"])
+    need(rc == 1 and e.get("links_failed") and not e.get("link_tries"),
+         f"a relação recusada deixou o link_tries sujo: rc {rc} {e} {err[:200]}")
 
 
 def c_quota_refused(tm=None):
@@ -1029,6 +1060,7 @@ CASES = [
     ("linkmixed", "recusa real e falha transitória juntas: rc 1, as duas ditas (KG-63)", c_link_mixed),
     ("linkcap", "a retentativa tem teto: na N-ésima falha transitória a relação vai para links_failed (KG-63)", c_link_cap),
     ("retriesbad", "TM_LINK_RETRIES 0, «abc» ou vazio para o sync com rc 2 antes de enviar (KG-63)", c_link_retries_bad),
+    ("linktries", "o link_tries zera quando a relação sobe e quando o provider a recusa (KG-63)", c_link_tries_clean),
     ("quotarefused", "recusa real e cota juntas: rc 1, as duas ditas (KG-63)", c_quota_refused),
     ("linknet", "rede recusada e tempo esgotado no link.create deixam a relação pendente, rc 3 (KG-63)", c_link_network),
     ("linkrate", "RATELIMITED e a frase de taxa são transitórios; recusa com «limit» é recusa (KG-63)", c_link_rate),
@@ -1080,6 +1112,9 @@ MUTANTS = [
     ("cota vence a falha real", QF, '    if out["failed"] or out["links_refused"]:\n        return 1\n',
      '    if out["stopped"] == "quota":\n        return 3\n    if out["failed"] or out["links_refused"]:\n        return 1\n', "quotarefused"),
     ("teto inválido dentro do envio", QF, "    link_retries()   # TM_LINK_RETRIES", "    pass   # TM_LINK_RETRIES", "retriesbad"),
+    ("teto validado no dry-run", QF, "    if args or not queue:\n        emit(out)", "    link_retries()\n    if args or not queue:\n        emit(out)", "retriesbad"),
+    ("link_tries sujo depois de subir", QF, "        done.append(sig)\n        tries.pop(sig, None)", "        done.append(sig)", "linktries"),
+    ("link_tries sujo depois da recusa", QF, "            refused += 1\n            tries.pop(sig, None)", "            refused += 1", "linktries"),
     ("comentário esquecido", QF, '            e["dirty"] = True ', '            e["dirty"] = False ', "comment"),
     ("portão cego aos pendentes", GA, "        tm = search_local(provider, kind, exe, terms) + search_tm(",
      "        tm = search_tm(", "gate"),

@@ -2,19 +2,19 @@
 branch: fix/kg-63-local-card-relations-r2
 pr: 1942
 date: 2026-12-19
-reviewed_diff_sha256: f7ead8ef7419184dddacec0dcdf9f19e70d18357cafc043486e9eb3fb0b563c5
-reviewed_head: 988df04
-rounds: 4
+reviewed_diff_sha256: 711f7fe66ffd9e7d7e194454648248c24a307f837dc8df0d6d39016b25e89986
+reviewed_head: 7d0685c67
+rounds: 5
 findings_total: 18
 findings_real: 18
 findings_blocking: 3
 tokens: 0
 duration_min: 0
-findings_fixed: 13
+findings_fixed: 15
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: core (quatro passadas isoladas do ciclo, na VPS)
-nota: "Quatro passadas isoladas do core. 1ª no head 3f1e20fac: 6 reais, 2 bloqueantes, 4 curados no 988df04 (a parte 4 foi para o KG-127, o alias não reproduziu). 2ª no delta 3f1e20fac..988df04: 4 reais, 1 bloqueante, 4 curados. 3ª no delta staged sobre o 988df04: 5 reais, 0 bloqueantes, 5 curados. 4ª com execução, sobre o 988df04 mais o delta dd44f287 (sha256 do diff staged contra o 988df04): APROVADO COM RESSALVAS, 3 reais, 0 bloqueantes; 2 curas vão no commit seguinte, depois da passada que ler esse delta, e o 3º não pede cura. O reviewed_diff_sha256 é o diff que a guarda mede para o estado lido pela 4ª. tokens e duration_min = 0: não somados entre as passadas (1ª: ~120 mil tokens e 25 min, estimados; 4ª: ~55 min, tokens não medidos; 2ª e 3ª não reportadas)."
+reviewer: core (quatro passadas isoladas do ciclo e uma leitura do core, na VPS)
+nota: "Cinco passadas do core. 1ª no head 3f1e20fac: 6 reais, 2 bloqueantes, 4 curados no 988df04 (a parte 4 foi para o KG-127, o alias não reproduziu). 2ª no delta 3f1e20fac..988df04: 4 reais, 1 bloqueante, 4 curados. 3ª no delta staged sobre o 988df04: 5 reais, 0 bloqueantes, 5 curados. 4ª com execução, sobre o 988df04 mais o delta dd44f287 (sha256 do diff staged contra o 988df04), estado do 7d0685c67: APROVADO COM RESSALVAS, 3 reais, 0 bloqueantes, 2 curados neste commit, o 3º não pede cura. 5ª do próprio core, só por leitura e sem rodar a bancada, sobre o delta 1b416b5b (git diff 7d0685c67, as 2 curas e o linear.md abaixo de 900 linhas): APROVADO, 0 achados; a bancada que vale é a do notebook (fallback 43/43, 79/79 mutantes). O reviewed_diff_sha256 é o diff que a guarda mede para o estado lido pela 4ª mais o delta lido pela 5ª. tokens e duration_min = 0: não somados entre as passadas (1ª: ~120 mil tokens e 25 min, estimados; 4ª: ~55 min, tokens não medidos; 2ª e 3ª não reportadas)."
 ---
 
 # Passada adversarial: `fix/kg-63-local-card-relations-r2`
@@ -50,8 +50,8 @@ dos cards. A cura desta rodada:
 | 13 | (3ª) O contador de tentativas não zerava na recusa e colidia com `out["links_retry"]` | non-blocking | curado: `tries.pop` na recusa, chave `link_tries` |
 | 14 | (3ª) O `RATE_RE` ancorado muda o que é transitório | non-blocking | curado: declarado no README |
 | 15 | (3ª) Cota com falha real passa a sair rc 1, não 3 | non-blocking | curado: declarado no README |
-| 16 | (4ª) A validação do `TM_LINK_RETRIES` no `sync()` é larga: fila vazia e `--dry-run` saem rc 2 | non-blocking | cura no commit seguinte: valida só com fila e fora do dry-run |
-| 17 | (4ª) Os dois `tries.pop` (recusa e sucesso) não têm mutante que os prove | non-blocking | cura no commit seguinte: caso `linktries` com dois mutantes |
+| 16 | (4ª) A validação do `TM_LINK_RETRIES` no `sync()` é larga: fila vazia e `--dry-run` saem rc 2 | non-blocking | curado: valida só com fila e fora do dry-run; o `retriesbad` cobra, com mutante |
+| 17 | (4ª) Os dois `tries.pop` (recusa e sucesso) não têm mutante que os prove | non-blocking | curado: caso `linktries` com dois mutantes |
 | 18 | (4ª) A superfície nova (rc 1 no lugar de 3, `RATE_RE` ancorado) já está declarada no README | non-blocking | nada a fazer |
 
 ## Mutantes
@@ -63,13 +63,17 @@ simétrica, kg duplica a simétrica, id de fora em minúscula, resposta não-JSO
 
 No estado lido pela 4ª passada (988df04 + dd44f287): `task-manager-quota-fallback-bench.py` 42/42 casos e 76/76
 mutantes, medidos no notebook; card-node 22/22 e 36/36, kg 17/17 e 41/41, medidos nas duas pontas.
+Com as curas da 4ª (estado do commit seguinte ao 7d0685c67): fallback 43/43 casos e 79/79 mutantes, cópia limpa
+verde; novos o caso `linktries` e os mutantes «teto validado no dry-run», «link_tries sujo depois de subir» e
+«link_tries sujo depois da recusa».
 
 ## Limites declarados
 
 - A parte 4 do KG-63 (a página aninha subtarefas, e os 22 pares mãe-filha) saiu para o KG-127: o gerador
   `kg-cards-page.py` mora fora do repo, na VPS.
 - O achado 6 (alias como destino) não se reproduziu; fica aberto até uma repro.
-- As curas dos achados 16 e 17 vão no commit seguinte, que pede a passada do delta antes de recarimbar.
+- A 5ª passada foi do core, só por leitura, sem rodar a bancada (APROVADO, 0 achados).
+- A REGRA 5 (limite de linhas por tipo de artefato) recusou o push do 7d0685c67: o `linear.md` tinha 902 linhas (alvo 900); o delta da 5ª junta comentários e o deixa em 899, sem perder conteúdo.
 - A 4ª passada não mediu a bancada do fallback inteira (estourou 900 s duas vezes na VPS); vale a medida do notebook.
 - Bancada, lint e Linear real não foram medidos pela passada; o caminho real do `issueRelationCreate` segue não
   medido com a chave (só contra o GraphQL falso da bancada).

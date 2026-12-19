@@ -211,7 +211,8 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   por uma mensagem que COMEÇA com «rate limit»; uma recusa de validação que só cita «limit» é recusa. LIMITE da âncora:
   sem o código `RATELIMITED`, frases como «Your request was rate limited» ou «API rate limit exceeded» deixam de ser
   transitórias e viram recusa (rc 1, em `links_failed`). O `TM_LINK_RETRIES` inválido (0, não inteiro, vazio) para o
-  `sync` com rc 2 antes de qualquer envio. **Mudança de rc:** com cota e falha real no mesmo sync o rc agora é 1, não
+  `sync` com rc 2 antes de qualquer envio, quando há o que enviar; o `sync --dry-run` e o sync com a fila vazia não o
+  leem. **Mudança de rc:** com cota e falha real no mesmo sync o rc agora é 1, não
   3; quem retentava por rc 3 não retenta a cota nesse caso (leia `stopped` no JSON, que segue `"quota"`).
   A `relates` é simétrica: `B relates A` já gravada vale como `A relates B` (no `kg` e no Linear), sem segunda. O id de
   fora é maiúsculo (`SAC-12`); `sac-12` é recusado. No Linear, o `link.create` usa `issueRelationCreate` e relê as relações antes de criar; o caminho real
