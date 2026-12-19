@@ -2,7 +2,8 @@
 branch: feat/kg-116-scene-revision-poll
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 03f91ac438c2c410d497996f943e2b516ab8561f2c033cb7a67a96d0e5b5ce87
+reviewed_code_sha256: cd61f5f0f8e4c25a3fc67c28aa014fe892de816ae10652ebba540568016f05c5
 reviewed_head: 7575d1059ea8f196a87011756699463a306e4b5d
 findings_total: 4
 findings_real: 2
