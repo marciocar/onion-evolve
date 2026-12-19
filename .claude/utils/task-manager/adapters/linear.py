@@ -111,7 +111,7 @@ class TmError(Exception):
 
 # Limite de taxa (KG-63): passa sozinho, a mesma chamada vale de novo depois. O Linear o devolve como erro GraphQL com
 # extensions.code RATELIMITED, ou HTTP 429.
-RATE_RE = re.compile(r"\brate ?limit", re.I)
+RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)   # âncora no começo, como a QUOTA_RE: «description rate limit field» não é taxa
 
 
 def _quota_reason(errors):

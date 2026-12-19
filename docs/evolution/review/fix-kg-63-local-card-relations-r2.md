@@ -1,0 +1,76 @@
+---
+branch: fix/kg-63-local-card-relations-r2
+pr: 1942
+date: 2026-12-19
+reviewed_diff_sha256: f7ead8ef7419184dddacec0dcdf9f19e70d18357cafc043486e9eb3fb0b563c5
+reviewed_head: 988df04
+rounds: 4
+findings_total: 18
+findings_real: 18
+findings_blocking: 3
+tokens: 0
+duration_min: 0
+findings_fixed: 13
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: core (quatro passadas isoladas do ciclo, na VPS)
+nota: "Quatro passadas isoladas do core. 1ª no head 3f1e20fac: 6 reais, 2 bloqueantes, 4 curados no 988df04 (a parte 4 foi para o KG-127, o alias não reproduziu). 2ª no delta 3f1e20fac..988df04: 4 reais, 1 bloqueante, 4 curados. 3ª no delta staged sobre o 988df04: 5 reais, 0 bloqueantes, 5 curados. 4ª com execução, sobre o 988df04 mais o delta dd44f287 (sha256 do diff staged contra o 988df04): APROVADO COM RESSALVAS, 3 reais, 0 bloqueantes; 2 curas vão no commit seguinte, depois da passada que ler esse delta, e o 3º não pede cura. O reviewed_diff_sha256 é o diff que a guarda mede para o estado lido pela 4ª. tokens e duration_min = 0: não somados entre as passadas (1ª: ~120 mil tokens e 25 min, estimados; 4ª: ~55 min, tokens não medidos; 2ª e 3ª não reportadas)."
+---
+
+# Passada adversarial: `fix/kg-63-local-card-relations-r2`
+
+## O que muda
+
+Relação estruturada entre cards (KG-63): `link.create` no adapter `kg` e no Linear (`issueRelationCreate`), o
+`--related` do `item.create` grava a relação, e o `tm.sh sync` leva as relações dos cards locais ao provider depois
+dos cards. A cura desta rodada:
+- a falha transitória do `link.create` (rede, tempo, 5xx, 429, limite de taxa) deixa a relação pendente, sem
+  `links_failed`, e o sync sai rc 3 com `stopped: "transient"`;
+- a cota no `link.create` para o sync como cota (o `linear.py` passou a pôr o motivo no JSON desse verbo);
+- a recusa do provider vai para `links_failed` com o motivo, e o sync sai rc 1;
+- o rc 3 do `tm.sh sync` passa a significar «ficou pendência para retentar (cota ou falha transitória)», no `tm.sh`,
+  no `/meta:baton` e no README.
+
+## Achados
+
+| # | Achado | Triagem | Desfecho |
+|---|---|---|---|
+| 1 | Falta a parte 4 do escopo: a página aninha as subtarefas sob a mãe, com contador e as relações como links | blocking | fora deste PR: foi para o KG-127 (o gerador mora fora do repo, na VPS) |
+| 2 | `send_links` transforma falha transitória em `links_failed` permanente, nunca retentada, e o sync sai rc 0 | blocking | curado: `Transient` pendente, rc 3 com a causa; a cota também (motivo no JSON do `link.create`) |
+| 3 | `relates` simétrica duplica (A relates B e B relates A viram duas) | non-blocking | curado no `kg` e no Linear (lê `inverseRelations`) |
+| 4 | `FOREIGN_RE` aceita id em minúscula | non-blocking | curado: a chave de time é maiúscula |
+| 5 | `json.loads` do `push()` fora do try: resposta não-JSON derruba o sync | non-blocking | curado: vira falha nomeada do card |
+| 6 | O alias `KG-<origem>-<n>` não é aceito como destino do `link.create` | non-blocking | não reproduziu: pelo `tm.sh`, `link.create KG-nb-2 KG-nb-1` grava `to: KG-1` (o alias resolve) |
+| 7 | (2ª) O rc 3 do `sync()` escondia a falha real (card que não subiu, relação recusada) | blocking | curado: a falha real vence a pendência, rc 1 |
+| 8 | (2ª) A retentativa de relação não tinha teto | non-blocking | curado: `TM_LINK_RETRIES` (padrão 5), depois `links_failed` com o motivo |
+| 9 | (2ª) Mutantes sobreviventes no `linear.py` | non-blocking | curado: casos `linknet` e `linkrate` com mutantes |
+| 10 | (2ª) O LIMITE do `inverseRelations` estava só no GraphQL falso | non-blocking | curado: declarado |
+| 11 | (3ª) `TM_LINK_RETRIES` inválido virava falha por card dentro do `send_links` | non-blocking | curado: rc 2 no `sync()`, caso `retriesbad` |
+| 12 | (3ª) O mutante «cota no sync sai 0» matava cota e transitória juntas | non-blocking | curado: separado em três (cota, transitória, cota contra falha real), caso `quotarefused` |
+| 13 | (3ª) O contador de tentativas não zerava na recusa e colidia com `out["links_retry"]` | non-blocking | curado: `tries.pop` na recusa, chave `link_tries` |
+| 14 | (3ª) O `RATE_RE` ancorado muda o que é transitório | non-blocking | curado: declarado no README |
+| 15 | (3ª) Cota com falha real passa a sair rc 1, não 3 | non-blocking | curado: declarado no README |
+| 16 | (4ª) A validação do `TM_LINK_RETRIES` no `sync()` é larga: fila vazia e `--dry-run` saem rc 2 | non-blocking | cura no commit seguinte: valida só com fila e fora do dry-run |
+| 17 | (4ª) Os dois `tries.pop` (recusa e sucesso) não têm mutante que os prove | non-blocking | cura no commit seguinte: caso `linktries` com dois mutantes |
+| 18 | (4ª) A superfície nova (rc 1 no lugar de 3, `RATE_RE` ancorado) já está declarada no README | non-blocking | nada a fazer |
+
+## Mutantes
+
+Novos na `task-manager-quota-fallback-bench.py` (66/66 mordem no 988df04): transitória vira recusa, transitória sai
+rc 0, 5xx e 429 sem motivo, `link.create` sem motivo no JSON, recusa de relação sai rc 0, Linear duplica a
+simétrica, kg duplica a simétrica, id de fora em minúscula, resposta não-JSON derruba o sync. Casos novos:
+`linktransient` (500, 429, limite de taxa), `linkquota`, `linksym`, `pushjson`; o `linkrefused` cobra o motivo e o rc 1.
+
+No estado lido pela 4ª passada (988df04 + dd44f287): `task-manager-quota-fallback-bench.py` 42/42 casos e 76/76
+mutantes, medidos no notebook; card-node 22/22 e 36/36, kg 17/17 e 41/41, medidos nas duas pontas.
+
+## Limites declarados
+
+- A parte 4 do KG-63 (a página aninha subtarefas, e os 22 pares mãe-filha) saiu para o KG-127: o gerador
+  `kg-cards-page.py` mora fora do repo, na VPS.
+- O achado 6 (alias como destino) não se reproduziu; fica aberto até uma repro.
+- As curas dos achados 16 e 17 vão no commit seguinte, que pede a passada do delta antes de recarimbar.
+- A 4ª passada não mediu a bancada do fallback inteira (estourou 900 s duas vezes na VPS); vale a medida do notebook.
+- Bancada, lint e Linear real não foram medidos pela passada; o caminho real do `issueRelationCreate` segue não
+  medido com a chave (só contra o GraphQL falso da bancada).
+- tokens e duration_min ficam 0: não somados entre as passadas (ver `nota:`).

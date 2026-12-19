@@ -436,6 +436,21 @@ class Quota(Exception):
     pass
 
 
+# Teto da retentativa de relação (KG-63, passada de delta): falha transitória seguida N vezes na mesma relação (um 5xx
+# ou 429 que nunca passa) deixa de ser transitória e vai para links_failed com o motivo. TM_LINK_RETRIES troca o teto.
+LINK_RETRIES = 5
+
+
+def link_retries():
+    try:
+        n = int(os.environ.get("TM_LINK_RETRIES", LINK_RETRIES))
+    except ValueError:
+        raise Fail(f"TM_LINK_RETRIES inválido: '{os.environ.get('TM_LINK_RETRIES')}' (inteiro ≥ 1)", 2)
+    if n < 1:
+        raise Fail(f"TM_LINK_RETRIES inválido: '{n}' (inteiro ≥ 1)", 2)
+    return n
+
+
 class Transient(Fail):
     """Falha que passa sozinha (rede, tempo, 5xx, 429, limite de taxa): a mesma chamada vale de novo no próximo sync."""
 
@@ -600,10 +615,14 @@ def send_links(local, remote, key, e):
     Relação que o provider RECUSA (verbo ausente, issue de destino inexistente, validação) NÃO prende o card: fica em
     links_failed, com o motivo, aviso e a cura à mão, e o sync segue. A falha TRANSITÓRIA (rede, tempo, 5xx, 429) deixa
     a relação pendente, sem links_failed, para o próximo sync. A cota para o sync, como nos cards.
+    A retentativa tem teto: na TM_LINK_RETRIES-ésima falha transitória seguida da mesma relação, ela vai para
+    links_failed com o motivo (a contagem fica em link_tries, e zera quando a relação sobe ou vai para links_failed).
     Devolve (enviadas, transitórias, recusadas agora)."""
     sent, left, retry, refused = 0, 0, 0, 0
     done = e.setdefault("links_sent", [])
     failed = e.setdefault("links_failed", [])
+    tries = e.setdefault("link_tries", {})
+    cap = link_retries()
     for r in local.kg("item.read", key, "--lean").get("relations") or []:
         to, kind = r.get("identifier"), r.get("type")
         if to and KEY_RE.fullmatch(to):
@@ -618,19 +637,30 @@ def send_links(local, remote, key, e):
         try:
             push(remote, "link.create", e["remote"], to, "--type", kind)
         except Transient as exc:
+            tries[sig] = tries.get(sig, 0) + 1
+            if tries[sig] >= cap:
+                refused += 1
+                failed.append({"rel": sig, "error": f"{tries.pop(sig)} falhas transitórias seguidas, a última: {str(exc)[:240]}"})
+                local.save(key, e)
+                say(f"a relação {e['remote']} {kind} {to} falhou {cap} vez(es) seguidas por falha transitória e foi para "
+                    f"links_failed ({str(exc)[:160]}). Cura à mão: tm.sh link.create {e['remote']} {to} --type {kind}")
+                continue
             left += 1
             retry += 1
+            local.save(key, e)
             say(f"a relação {e['remote']} {kind} {to} não subiu por falha transitória ({str(exc)[:160]}); "
-                f"segue pendente para o próximo sync")
+                f"segue pendente para o próximo sync ({tries[sig]} de {cap} tentativas)")
             continue
         except Fail as exc:
             refused += 1
+            tries.pop(sig, None)
             failed.append({"rel": sig, "error": str(exc)[:300]})
             local.save(key, e)
             say(f"a relação {e['remote']} {kind} {to} não subiu ({str(exc)[:160]}); o card segue enviado. "
                 f"Cura à mão: tm.sh link.create {e['remote']} {to} --type {kind}")
             continue
         done.append(sig)
+        tries.pop(sig, None)
         local.save(key, e)
         sent += 1
     e["links"] = left > 0
@@ -682,6 +712,7 @@ def waiting(e):
 def sync(local, remote, args):
     if args not in ([], ["--dry-run"]):
         raise Fail("uso: tm.sh sync [--dry-run]", 2)
+    link_retries()   # TM_LINK_RETRIES inválido para aqui com rc 2, antes de qualquer envio (dentro do send_links viraria falha por card)
     cards = local.cards()
     queue = [k for k, (_, e) in cards.items() if waiting(e)]
     out = {"synced": [], "comments_sent": 0, "links_sent": 0, "links_retry": 0, "links_refused": 0, "failed": [],
@@ -726,19 +757,21 @@ def sync(local, remote, args):
     if not out["stopped"] and out["links_retry"]:
         out["stopped"] = "transient"
     emit(out)
-    # rc 3 = ficou pendência para retentar, e a saída diz a causa (cota ou falha transitória); rc 1 = falhou
-    if out["stopped"] == "quota":
-        say(f"rc 3 por cota: o {remote.provider} segue sem espaço, {len(out['pending'])} pendente(s) guardado(s) em {local.root}")
-        return 3
-    if out["stopped"] == "transient":
-        say(f"rc 3 por falha transitória: {out['links_retry']} relação(ões) seguem pendentes e voltam no próximo sync "
-            f"({len(out['pending'])} card(s) pendente(s))")
-        return 3
+    # A falha real se diz SEMPRE, e vence a pendência: rc 1 = falhou (um card não subiu, ou o provider recusou uma
+    # relação); rc 3 = só ficou pendência para retentar, e a saída diz a causa (cota ou falha transitória)
     for f in out["failed"]:
         say(f"{f['local']} não subiu e segue pendente: {f['error']}")
     if out["links_refused"]:
         say(f"{out['links_refused']} relação(ões) recusadas pelo {remote.provider} ficaram em links_failed, com o motivo")
-    return 1 if out["failed"] or out["links_refused"] else 0
+    if out["stopped"] == "quota":
+        say(f"{'e ' if out['failed'] or out['links_refused'] else ''}por cota: o {remote.provider} segue sem espaço, "
+            f"{len(out['pending'])} pendente(s) guardado(s) em {local.root}")
+    if out["stopped"] == "transient":
+        say(f"{'e ' if out['failed'] or out['links_refused'] else ''}por falha transitória: {out['links_retry']} "
+            f"relação(ões) seguem pendentes e voltam no próximo sync ({len(out['pending'])} card(s) pendente(s))")
+    if out["failed"] or out["links_refused"]:
+        return 1
+    return 3 if out["stopped"] else 0
 
 
 def main(argv):
