@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 12 registros da fatia 5, de (x1) a (x5), com 10 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 12 registros da fatia 5, de (x1) a (x5), com 11 mutantes) |
 
 ---
 
@@ -229,11 +229,12 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   clique na célula 2 voa à 2; com um 2º retrato onde o `core` muda de estado, o `core` ganha `moved` e a estação pisca
   (2D e 3D); com reduced-motion o `moved` aparece e o pisca não. Medido por um script CDP avulso (nada no repo o guarda):
   a bancada mede as funções no node e a guarda estática, não o navegador.
-- **Bancada:** casos (x1) a (x5) com 4 mutantes no `scene-core.js` e 6 na guarda `shared-nav` (o visor sem chamar a
+- **Bancada:** casos (x1) a (x5) com 5 mutantes no `scene-core.js` e 6 na guarda `shared-nav` (o visor sem chamar a
   função compartilhada, com tabela de dígitos própria, sem o desligar do pisca em reduced-motion, sem o `aria-label`).
 - **`unmeasured` não é mudança.** Quando a fonte some, o adaptador põe todo ator em `unmeasured`; `trackMoved` ignora esse
-  estado e guarda o último medido, então a perda e a volta da medição não acendem `moved` nem piscam a fábrica inteira
-  (achado da revisão isolada, curado e coberto no caso (x1)).
+  estado e guarda o último medido (um `unmeasured` nunca vira o estado de referência, nem na entrada nem num ator novo),
+  então a perda e a volta da medição não acendem `moved` nem piscam a fábrica inteira (achados da revisão isolada, curados e
+  cobertos no caso (x1)).
 - **Limites declarados (revisão isolada):** a bancada mede `trackMoved` no node e a presença das chamadas; a classe `moved`
   e o pisca desligado em reduced-motion no JS foram vistos no navegador e não têm caso no repo. A guarda `shared-nav` barra a
   tabela de dígitos escrita como `/^[0-9]$/` (`/^[1-9]$/` ou `includes` não são vistos) e o diff `prevState.get(...) !== …state`;

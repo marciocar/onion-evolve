@@ -80865,18 +80865,18 @@ PY
         const keys = [k("1"), k("4"), k("5"), k("0"), k("W"), k("d"), k("x"), k("1", 0)].join(",");
         const A = [{id:"a",station:"s/1",state:"work"},{id:"b",station:"s/2",state:"idle"}], B = [{id:"a",station:"s/1",state:"work"},{id:"b",station:"s/2",state:"done"},{id:"n",station:"s/3",state:"work"}];
         const first = C.trackMoved(new Map(), A), same = C.trackMoved(first.next, A), diff = C.trackMoved(first.next, B);
-        const U = A.map(a => Object.assign({}, a, {state:"unmeasured"})), gap = C.trackMoved(first.next, U), back = C.trackMoved(gap.next, A), back2 = C.trackMoved(gap.next, B);
-        const moved = [first.moved.length, same.moved.length, diff.moved.join("+"), diff.stations.join("+"), diff.next.size, gap.moved.length, back.moved.length, back2.moved.join("+")].join(",");
+        const U = A.map(a => Object.assign({}, a, {state:"unmeasured"})), gap = C.trackMoved(first.next, U), back = C.trackMoved(gap.next, A), back2 = C.trackMoved(gap.next, B), entry = C.trackMoved(C.trackMoved(new Map(), U).next, A), fresh = C.trackMoved(first.next, [...A, {id:"z",station:"s/4",state:"unmeasured"}, {id:"y",station:"s/4",state:"work"}]);
+        const moved = [first.moved.length, same.moved.length, diff.moved.join("+"), diff.stations.join("+"), diff.next.size, gap.moved.length, back.moved.length, back2.moved.join("+"), entry.moved.length, fresh.moved.length, fresh.next.has("z")].join(",");
         const S = [{key:"s/1",num:1,si:0,ri:0,color:"#111",title:"U"},{key:"s/2",num:2,si:1,ri:0,color:"#222",title:"D"},{key:"s/3",num:3,si:0,ri:1,color:"#333",title:"T"},{key:"s/4",num:4,si:1,ri:1,color:"#444",title:"Q"}];
         const act = [{station:"s/1",needs_you:true,next:{who:"you",kind:"r",label:"x"}},{station:"s/1",needs_you:false,next:{who:"agent",kind:"w",label:"y"}},{station:"s/2",needs_you:false,next:{who:"agent",kind:"w",label:"y"}},{station:"s/3",needs_you:false,next:null}];
         const mm = C.miniMap(S, act).map(c => [c.num, c.col, c.row, c.c].join(":")).join(",");
         console.log([keys, moved, mm].join("|"));' "$1" 2>&1
     }
-    nav_want="station:1::,station:4::,-,all:::,walk::0:-1,walk::1:0,-,-|0,0,b,s/2,3,0,0,b|1:0:0:you,2:1:0:live,3:0:1:idle,4:1:1:idle"
+    nav_want="station:1::,station:4::,-,all:::,walk::0:-1,walk::1:0,-,-|0,0,b,s/2,3,0,0,b,0,0,false|1:0:0:you,2:1:0:live,3:0:1:idle,4:1:1:idle"
     j="$(_sc_nav_test "${sc}/viewer/scene-core.js")"
     if [ "${j}" = "${nav_want}" ]; then record_pass "scene: (x1) SceneCore: 1–9 até a contagem, 0 mostra o chão, WASD anda, o 1º retrato não move ninguém, a mudança move o ator e a estação, o minimapa classifica you > live > idle"
     else record_fail "scene: (x1)" "lido=«${j}»"; fi
-    for mut in "x1~<= (count || 0)~<= 99~o teto da contagem" "x1b~if (a.state === 'unmeasured' && prev && prev.has(a.id))~if (false)~a guarda da fonte sem retrato" "x2~prev.get(a.id) !== a.state~prev.get(a.id) === a.state~a comparação com o retrato anterior" "x3~rank[c] > rank[cur] ? c : cur~rank[c] < rank[cur] ? c : cur~a precedência you > live > idle"; do
+    for mut in "x1~<= (count || 0)~<= 99~o teto da contagem" "x1b~if (a.state === 'unmeasured') { if (prev && prev.has(a.id)) next.set(a.id, prev.get(a.id)); continue; }~if (false) { continue; }~a guarda da fonte sem retrato" "x1c~if (a.state === 'unmeasured') { if (prev && prev.has(a.id)) next.set(a.id, prev.get(a.id)); continue; }~if (a.state === 'unmeasured' && prev && prev.has(a.id)) { next.set(a.id, prev.get(a.id)); continue; }~a guarda da fonte sem retrato na entrada e do ator novo" "x2~prev.get(a.id) !== a.state~prev.get(a.id) === a.state~a comparação com o retrato anterior" "x3~rank[c] > rank[cur] ? c : cur~rank[c] < rank[cur] ? c : cur~a precedência you > live > idle"; do
       IFS='~' read -r mid anc sub why <<< "${mut}"
       _scene3d_viewer_copy "mutnav${mid}"
       if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutnav${mid}/scene-core.js" "${anc}" "${sub}"; then

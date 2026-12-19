@@ -268,7 +268,7 @@
   const fmtTime = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—'; };
   function renderHeader() {
     // a mesma função do 2D (scene-core.js): contagem, lista e primeiro item; o 3D ainda foca o ator no palco
-    window.SceneCore.renderYourMove((state && state.actors) || [], id => { openPanel(id); const b = document.querySelector(`.actor3d[data-actor="${CSS.escape(id)}"]`); if (b) b.focus(); });
+    window.SceneCore.renderYourMove((state && state.actors) || [], id => { openPanel(id); const b = document.querySelector(`.actor3d[data-actor="${CSS.escape(id)}"]`); if (b) b.focus({ preventScroll: true }); });
     renderLive();
   }
   // o veredito da fonte, um só para o ponto, os rótulos e o canvas: «late» quando o servidor calou por mais de 1 min
