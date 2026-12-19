@@ -22,7 +22,9 @@
   // factsOf(a): as linhas do painel, em pt-BR legível (KG-124, revisão premium item 1). A frase do estado NÃO entra:
   // o painel já a mostra logo abaixo do título, e repeti-la punha «Trabalhando agora» duas vezes. Nenhuma chave crua
   // do retrato aparece: a classe medida vira frase (CLASS_PT), cada coluna conhecida vira rótulo e valor legíveis
-  // (ROW_PT), e coluna sem tradução não entra.
+  // (ROW_PT), e coluna sem tradução não entra. Com o retrato NÃO lido (status unmeasured ou refused) não houve medida:
+  // o painel diz «Não medido» e nada do retrato; «sem linha no retrato» fica só para o retrato lido sem linha do ator.
+  // Classe sem tradução some (nada de rótulo inventado), e «Ociosa há» não aparece para quem está em atividade.
   const WHO_PT = { you: 'você', agent: 'a sessão', system: 'o sistema' };
   const CLASS_PT = {
     ACTIVE: 'em atividade', IDLE_WITH_QUEUE: 'ociosa, com fila pronta', IDLE_WITH_BACKLOG: 'ociosa, com backlog',
@@ -35,11 +37,15 @@
     detail: v => ['Detalhe', v],
     ref: v => ['Referência', v],
   };
-  function factsOf(a) {
+  const UNREAD = new Set(['unmeasured', 'refused']);
+  function factsOf(a, status) {
     const f = [];
     if (a.next) f.push(['Próxima ação', `${WHO_PT[a.next.who] || 'alguém'}: ${a.next.label}`]);
-    f.push(['Medido como', a.class ? (CLASS_PT[a.class] || 'classe sem tradução') : 'sem linha no retrato']);
+    if (UNREAD.has(status)) { f.push(['Não medido', 'o retrato não foi lido']); return f; }
+    if (!a.class) f.push(['Medido como', 'sem linha no retrato']);
+    else if (CLASS_PT[a.class]) f.push(['Medido como', CLASS_PT[a.class]]);
     if (a.row) for (const k of ['idle_min', 'queue', 'detail', 'ref']) {
+      if (k === 'idle_min' && a.class === 'ACTIVE') continue;
       const v = a.row[k], line = v ? ROW_PT[k](String(v)) : null;
       if (line) f.push(line);
     }
@@ -128,7 +134,8 @@
   // ── KG-124: o tour guiado e o corte seco, UM só para o 2D e o 3D (I_V_PROPS_AND_TOUR) ──
 
   // tourPlan(stations, actors, speed) -> [{num, lines:[l1, l2], ms}]: abre no chão inteiro (num 0), para em cada estação e
-  // fecha no chão inteiro. ~3 min no total a 1×: 180 s divididos pelas paradas, entre 8 s e 40 s cada; 1,5× divide o tempo.
+  // fecha no chão inteiro. A régua a 1×: 180 s divididos pelas N+2 paradas (entre 8 s e 40 s cada) e o fecho limitado a
+  // 6 s, logo o total fica abaixo de 3 min (4 estações: 5 × 30 s + 6 s = 156 s); 1,5× divide o tempo de cada parada.
   // A legenda tem 1 ou 2 linhas em pt-BR: o ofício da estação (about) e quem está lá agora, dito pela mesma describe.
   // stations: [{key, num, title, about}]
   const TOUR_TOTAL_MS = 180000, TOUR_MIN_MS = 8000, TOUR_MAX_MS = 40000;

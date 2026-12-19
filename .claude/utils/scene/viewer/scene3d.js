@@ -349,7 +349,7 @@
     const p = $('panel'); p.hidden = false; p.dataset.actor = id;
     $('panel-title').textContent = a.title; $('panel-sentence').textContent = window.SceneCore.describe(a).t;
     const dl = $('panel-facts'); dl.replaceChildren();
-    for (const [k, v] of window.SceneCore.factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of window.SceneCore.factsOf(a, state && state.status)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
   }
   function closePanel() { const p = $('panel'); p.hidden = true; delete p.dataset.actor; }
   function showTip(e, id) {
@@ -436,7 +436,7 @@
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
     const act = layout ? window.SceneCore.keyAction(e.key, layout.stations.length) : null;   // a mesma tabela de teclas do 2D
-    if (act && act.kind === 'tour') { e.preventDefault(); toggleTour(); return; }
+    if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
     if (act) stopTour();   // quem navega toma o controle: o tour para
     if (act && act.kind === 'station') { e.preventDefault(); goStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); goStation(0); }
@@ -453,8 +453,8 @@
       const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
       if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved(); renderMini(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
+      else { if (state) { state.age_s = d.age_s; } renderLive(); }
       if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
-      else { if (state) state.age_s = d.age_s; renderLive(); }
     } catch (err) { renderLive(); redraw(); }
     schedule();
   }

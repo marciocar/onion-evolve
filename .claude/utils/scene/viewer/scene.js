@@ -176,7 +176,7 @@
     const p = $('panel'); p.hidden = false; p.dataset.actor = id;
     $('panel-title').textContent = a.title; $('panel-sentence').textContent = window.SceneCore.describe(a).t;
     const dl = $('panel-facts'); dl.replaceChildren();
-    for (const [k, v] of window.SceneCore.factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of window.SceneCore.factsOf(a, state && state.status)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
   }
   function closePanel() { const p = $('panel'); p.hidden = true; delete p.dataset.actor; }
 
@@ -236,7 +236,7 @@
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
     const act = window.SceneCore.keyAction(e.key, document.querySelectorAll('.station').length);   // a mesma tabela de teclas do 3D
-    if (act && act.kind === 'tour') { e.preventDefault(); toggleTour(); return; }
+    if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
     if (act && act.kind !== 'walk') stopTour();   // quem navega toma o controle: o tour para (WASD não anda no 2D)
     if (act && act.kind === 'station') { e.preventDefault(); focusStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); focusStation(0); }

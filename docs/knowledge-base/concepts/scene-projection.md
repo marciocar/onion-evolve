@@ -323,17 +323,20 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 - **Custo de desenho, medido no Chromium com a demo:** 68 chamadas por quadro, das quais 29 são os quatro objetos e 2 a
   seta do próximo passo; antes eram 37. O palco expõe `data-draws` e `data-prop-draws` para a medida.
 - **Tour guiado.** O botão «Tour» e a tecla T iniciam e param; Esc interrompe, e qualquer tecla de navegação toma o
-  controle e para o tour. O plano (`SceneCore.tourPlan`) abre no chão inteiro, para em cada estação e fecha: 180 s
-  divididos pelas paradas, entre 8 s e 40 s cada (na demo, 6 paradas de 30 s, ~2,6 min); o botão 1,5× encurta cada
-  parada. A legenda tem duas linhas em pt-BR: o número, o nome e o `about` da estação, e quem está lá agora pela mesma
+  controle e para o tour; segurar o T não o liga e desliga em rajada (`e.repeat` é ignorado). O plano
+  (`SceneCore.tourPlan`) abre no chão inteiro, para em cada estação e fecha: 180 s divididos pelas N+2 paradas, entre
+  8 s e 40 s cada, e o fecho limitado a 6 s. O total fica abaixo dos ~3 min pedidos: na demo de 4 estações, 5 paradas
+  de 30 s e o fecho de 6 s, 156 s. O botão 1,5× encurta cada parada. A legenda tem duas linhas em pt-BR: o número, o nome e o `about` da estação, e quem está lá agora pela mesma
   `describe`. O relógio (`SceneCore.makeTour`) é um só para os dois visores: no 3D cada parada voa a câmera, no 2D
   destaca a estação e mostra a legenda embaixo do chão, sem voo. Por ler só a cena e o retrato, o tour roda sobre
   qualquer retrato, o congelado da fatia 7 incluso. `?tour=1` inicia o tour sozinho (quiosque, captura).
 - **Corte seco.** Com `prefers-reduced-motion`, todo voo da câmera (tecla, minimapa, tour) vira corte seco
   (`SceneCore.planFlight`), e a seta e as luzes dos objetos ficam paradas.
 - **Painel em pt-BR.** O painel não mostra chave crua: a classe medida vira frase («Medido como: em atividade»), e só as
-  colunas conhecidas entram, legíveis («Ociosa há 34 min», «Fila: 3 cards», «Detalhe», «Referência»); coluna sem
-  tradução não aparece, e classe sem tradução diz «classe sem tradução». A frase do estado aparece uma vez só, abaixo do
+  colunas conhecidas entram, legíveis («Ociosa há 34 min», «Fila: 3 cards», «Detalhe», «Referência»); coluna e classe
+  sem tradução não aparecem, e «Ociosa há» não aparece para quem está em atividade. Com o retrato não lido (fonte
+  ausente ou recusada) o painel diz «Não medido: o retrato não foi lido» e nada do retrato; «sem linha no retrato» fica
+  para o retrato lido em que o ator não casou nenhuma linha. A frase do estado aparece uma vez só, abaixo do
   título (antes vinha de novo como «Estado»).
 - **O que espera você.** A estação do primeiro item da «Sua vez» ganha uma seta acima no 3D e uma seta e borda verdes no
   2D, que flutuam e ficam paradas com reduced-motion. A tecla da estação (1–9) voa (ou foca, no 2D) e já abre o painel

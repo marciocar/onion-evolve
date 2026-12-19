@@ -988,8 +988,8 @@ nodes:
     narrative: >-
       Cura I_V_PROPS_AND_TOUR e os itens 1 e 7 da revisão premium. A estação ganha prop (estante, câmera com luz de ON AIR,
       monitor, antena, rack) e about no scene.v1; o 3D desenha o objeto só com cubo, esfera e cilindro. Custo medido na demo:
-      68 chamadas de desenho por quadro, 29 dos objetos e 2 da seta (37 antes). O tour (6 paradas, ~30 s cada a 1×, 1,5×
-      opcional) mora no scene-core e roda nos dois visores; T e o botão iniciam e param, Esc para, reduced-motion corta seco.
+      68 chamadas de desenho por quadro, 29 dos objetos e 2 da seta (37 antes). O tour (na demo, 5 paradas de 30 s e o fecho de 6 s, 156 s a
+      1×; 1,5× opcional) mora no scene-core e roda nos dois visores; T e o botão iniciam e param, Esc para, reduced-motion corta seco.
       O painel diz «Medido como em atividade», «Fila 3 cards», «Ociosa há 34 min» e a frase do estado uma vez só. A tecla da
       estação voa e abre o painel. Visto no Chromium por CDP: painel sem chave crua, tour na parada 1 com a legenda, Esc
       desliga o tour, reduced-motion dá corte seco.

@@ -81008,7 +81008,8 @@ PY
   else record_skip "scene: (x5) sem curl: o /3d servido não foi medido"; fi
   # ── KG-124 (fatia 8): painel em pt-BR, tour guiado, corte seco e objetos de cena, UMA só lógica no scene-core.js ──
   # (y1) SceneCore no node: o painel não mostra chave crua (ACTIVE, idle_min, queue, ref, detail, coluna desconhecida) nem
-  #      repete a frase do estado; o tour tem abertura, uma parada por estação e fecho, ~30 s cada a 1× e 20 s a 1,5×;
+  #      repete a frase do estado, omite a classe sem tradução e o «Ociosa há» de quem está em atividade, diz «sem linha
+  #      no retrato» só com o retrato lido e «Não medido» com o retrato não lido (unmeasured, refused); o tour tem abertura, uma parada por estação e fecho, ~30 s cada a 1× e 20 s a 1,5×;
   #      parado (o Esc dos visores chama stop), nenhuma parada nova acontece; com reduced-motion o voo vira corte seco;
   #      a tecla T é o tour. MUTANTES: a classe crua, a frase repetida, o stop que não cancela o timer, o voo que ignora
   #      o reduced-motion e a tecla T perdida mudam a assinatura.
@@ -81017,9 +81018,11 @@ PY
     _sc_y_test() {  # $1 = scene-core.js · imprime painel|tour|esc|voo|tecla
       node -e 'global.window = {}; require(process.argv[1]); const C = window.SceneCore;
         const a = {sentence:"Trabalhando agora", class:"ACTIVE", next:{who:"agent",kind:"work",label:"Aguardar"}, row:{ref:"d-1", idle_min:"34", queue:"2", detail:"det", source:"demo"}};
-        const facts = C.factsOf(a), txt = facts.map(f => f.join("=")).join(";");
+        const J = x => x.map(f => f.join("=")).join(";"), facts = C.factsOf(a, "fresh"), txt = J(facts);
         const raw = /\b(ACTIVE|idle_min|queue|ref|detail|source|work)\b/.test(txt) ? "raw" : "clean", dup = txt.includes(a.sentence) ? "dup" : "once";
-        const odd = C.factsOf({sentence:"x", class:"NOVA_CLASSE", row:{queue:"0", idle_min:"0"}}).map(f => f.join("=")).join(";");
+        const odd = J(C.factsOf({sentence:"x", class:"NOVA_CLASSE", row:{queue:"0", idle_min:"0"}}, "fresh"));
+        const idle = J(C.factsOf({sentence:"x", class:"IDLE_NO_QUEUE", row:{idle_min:"12"}}, "fresh")), nomatch = J(C.factsOf({sentence:"x"}, "fresh"));
+        const unread = J(C.factsOf(a, "unmeasured")) + "/" + J(C.factsOf(a, "refused"));
         const S = [1,2,3,4].map(n => ({key:"r/"+n, num:n, title:"E"+n, about:"faz "+n}));
         const plan = C.tourPlan(S, [{station:"r/2", title:"A", sentence:"ok"}], 1), fast = C.tourPlan(S, [], 1.5);
         const tour = [plan.length, plan.map(p => p.num).join(""), plan[1].ms, fast[1].ms, plan[2].lines[1], plan[3].lines[1]].join(",");
@@ -81030,13 +81033,15 @@ PY
         const from = {tx:0,tz:0,k:1}, to = {tx:3,tz:0,k:0.4}, r1 = C.planFlight(from, to, 5, true), r0 = C.planFlight(from, to, 5, false);
         const fly = [r1.flight === null && r1.cam === to ? "cut" : "fly", r0.flight && r0.flight.to === to && r0.cam === from ? "fly" : "cut"].join(",");
         const key = (C.keyAction("t", 4) || {kind:"-"}).kind + (C.keyAction("T", 4) || {kind:"-"}).kind;
-        console.log([raw, dup, txt, odd, tour, esc, fly, key].join("|"));' "$1" 2>&1
+        console.log([raw, dup, txt, odd, idle, nomatch, unread, tour, esc, fly, key].join("|"));' "$1" 2>&1
     }
-    y_want="clean|once|Próxima ação=a sessão: Aguardar;Medido como=em atividade;Ociosa há=34 min;Fila=2 cards;Detalhe=det;Referência=d-1|Medido como=classe sem tradução;Fila=vazia|6,012340,30000,20000,A: ok,Ninguém nesta estação agora|01,stopped,0,false|cut,fly|tourtour"
+    y_want="clean|once|Próxima ação=a sessão: Aguardar;Medido como=em atividade;Fila=2 cards;Detalhe=det;Referência=d-1|Fila=vazia|Medido como=ociosa, sem fila;Ociosa há=12 min|Medido como=sem linha no retrato|Próxima ação=a sessão: Aguardar;Não medido=o retrato não foi lido/Próxima ação=a sessão: Aguardar;Não medido=o retrato não foi lido|6,012340,30000,20000,A: ok,Ninguém nesta estação agora|01,stopped,0,false|cut,fly|tourtour"
     j="$(_sc_y_test "${sc}/viewer/scene-core.js")"
     if [ "${j}" = "${y_want}" ]; then record_pass "scene: (y1) SceneCore: painel sem chave crua e sem a frase repetida, tour de 6 paradas (30 s a 1×, 20 s a 1,5×), parado não anda mais, reduced-motion corta seco, T é o tour"
     else record_fail "scene: (y1)" "lido=«${j}»"; fi
-    for mut in "y1a~a.class ? (CLASS_PT[a.class] || 'classe sem tradução') : 'sem linha no retrato'~a.class || '—'~a classe medida traduzida" \
+    for mut in "y1a~else if (CLASS_PT[a.class]) f.push(['Medido como', CLASS_PT[a.class]]);~else f.push(['Medido como', CLASS_PT[a.class] || a.class]);~a classe sem tradução omitida" \
+               "y1f~if (UNREAD.has(status)) { f.push(['Não medido', 'o retrato não foi lido']); return f; }~~o «Não medido» com o retrato não lido" \
+               "y1g~if (k === 'idle_min' && a.class === 'ACTIVE') continue;~~o «Ociosa há» fora de quem está em atividade" \
                "y1b~    const f = [];~    const f = [['Estado', describe(a).t]];~o painel sem repetir a frase do estado" \
                "y1c~if (timer !== null) c.clear(timer); timer = null;~timer = timer;~o stop que cancela a parada pendente" \
                "y1d~return reduced ? { cam: to, flight: null }~return false ? { cam: to, flight: null }~o corte seco com reduced-motion" \
@@ -81053,27 +81058,81 @@ PY
   # (y2) os dois visores ligam o que o (y1) testa: o Esc para o tour, o tour e o painel vêm do scene-core, e o 3D voa
   #      pelo planFlight. Limite declarado: é presença no fonte; o comportamento foi visto no Chromium (KB, fatia 8).
   #      MUTANTES: o 3D com o Esc que não para o tour, o 2D idem e o 3D que voa sem o planFlight reprovam.
-  _sc_y_wire() {  # $1 = pasta do viewer · imprime quantas das 7 ligações existem
+  _sc_y_wire() {  # $1 = pasta do viewer · imprime quantas das 9 ligações existem
     local n=0 f
     for f in scene.js scene3d.js; do
       grep -qF "else if (e.key === 'Escape') { stopTour();" "$1/${f}" && n=$((n + 1))
       grep -qF 'window.SceneCore.makeTour(window.SceneCore.tourPlan(' "$1/${f}" && n=$((n + 1))
-      grep -qF 'window.SceneCore.factsOf(a)' "$1/${f}" && n=$((n + 1))
+      grep -qF 'window.SceneCore.factsOf(a, state && state.status)' "$1/${f}" && n=$((n + 1))
+      grep -qF "if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }" "$1/${f}" && n=$((n + 1))
     done
     grep -qF 'const f = window.SceneCore.planFlight(cam, to, performance.now(), reduced.matches);' "$1/scene3d.js" && n=$((n + 1))
     echo "${n}"
   }
-  if [ "$(_sc_y_wire "${sc}/viewer")" = "7" ]; then record_pass "scene: (y2) o 2D e o 3D: Esc para o tour, tour e painel do scene-core, e o 3D voa pelo planFlight"
-  else record_fail "scene: (y2)" "só $(_sc_y_wire "${sc}/viewer") de 7 ligações"; fi
+  if [ "$(_sc_y_wire "${sc}/viewer")" = "9" ]; then record_pass "scene: (y2) o 2D e o 3D: Esc para o tour, T segurado não repete, tour e painel (com o status) do scene-core, e o 3D voa pelo planFlight"
+  else record_fail "scene: (y2)" "só $(_sc_y_wire "${sc}/viewer") de 9 ligações"; fi
   for mut in "y2a~scene3d.js~else if (e.key === 'Escape') { stopTour();~else if (e.key === 'Escape') {~o 3D com o Esc que não para o tour" \
              "y2b~scene.js~else if (e.key === 'Escape') { stopTour();~else if (e.key === 'Escape') {~o 2D com o Esc que não para o tour" \
-             "y2c~scene3d.js~const f = window.SceneCore.planFlight(cam, to, performance.now(), reduced.matches);~const f = { cam, flight: { from: cam, to, t0: performance.now() } };~o 3D que voa sem o planFlight"; do
+             "y2c~scene3d.js~const f = window.SceneCore.planFlight(cam, to, performance.now(), reduced.matches);~const f = { cam, flight: { from: cam, to, t0: performance.now() } };~o 3D que voa sem o planFlight" \
+             "y2d~scene3d.js~if (!e.repeat) toggleTour();~toggleTour();~o 3D que repete o T segurado"; do
     IFS='~' read -r mid file anc sub why <<< "${mut}"
     _scene3d_viewer_copy "mut${mid}"
-    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}" && [ "$(_sc_y_wire "${sb}/mut${mid}")" = "6" ]; then
+    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}" && [ "$(_sc_y_wire "${sb}/mut${mid}")" = "8" ]; then
       record_pass "scene: (${mid}) mutante com ${why} reprova no (y2)"
     else record_fail "scene: (${mid}) mutante" "não visto ou âncora não casou no ${file}"; fi
   done
+  # (y4) o stopTour e o showCaption DE CADA VISOR, rodados no node: a função é recortada do fonte do visor (do
+  #      `function nome(` até a chave que a fecha) e roda com um tour e um document falsos. O stopTour tem de parar o
+  #      tour em curso; o showCaption põe cada linha como texto (textContent, nunca innerHTML), mostra a legenda e a
+  #      esconde com null. MUTANTES: stopTour vazio e showCaption por innerHTML, em cada visor, reprovam.
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene: (y4) sem node nesta máquina: stopTour e showCaption dos visores não foram rodados"
+  else
+    _sc_y_fn() {  # $1 = arquivo do visor · imprime stop|legenda|fechada
+      node -e 'const src = require("fs").readFileSync(process.argv[1], "utf8");
+        const cut = name => { const i = src.indexOf(`function ${name}(`); if (i < 0) return "";
+          let d = 0, j = src.indexOf("{", i); for (; j < src.length; j++) { if (src[j] === "{") d++; else if (src[j] === "}" && --d === 0) break; } return src.slice(i, j + 1); };
+        let html = 0; const mk = tag => { const o = {tag, kids: [], hidden: true, textContent: ""}; o.replaceChildren = (...k) => { o.kids = k; };
+          Object.defineProperty(o, "innerHTML", {set: v => { html++; o.kids = [{textContent: String(v)}]; }, get: () => ""}); return o; };
+        const cap = mk("div"), document = {createElement: mk}, $ = () => cap;
+        let stopped = 0; const tour = {running: () => true, stop: () => { stopped++; }};
+        const run = new Function("tour", "$", "document", `${cut("stopTour")}; ${cut("showCaption")}; return {stopTour, showCaption};`)(tour, $, document);
+        run.stopTour(); run.showCaption(["01 Core", "<b>x</b>", null]);
+        const shown = [cap.hidden, cap.kids.map(k => k.textContent).join("+"), html].join(",");
+        run.showCaption(null);
+        console.log([stopped, shown, [cap.hidden, cap.kids.length].join(",")].join("|"));' "$1" 2>&1
+    }
+    fn_want="1|false,01 Core+<b>x</b>,0|true,0"
+    for f in scene.js scene3d.js; do
+      j="$(_sc_y_fn "${sc}/viewer/${f}")"
+      if [ "${j}" = "${fn_want}" ]; then record_pass "scene: (y4) ${f}: stopTour para o tour em curso e showCaption põe as linhas como texto, mostra e esconde a legenda"
+      else record_fail "scene: (y4) ${f}" "lido=«${j}»"; fi
+    done
+    for mut in "y4a~scene3d.js~function stopTour() { if (tour && tour.running()) tour.stop(); }~function stopTour() { }~o stopTour vazio no 3D" \
+               "y4b~scene.js~function stopTour() { if (tour && tour.running()) tour.stop(); }~function stopTour() { }~o stopTour vazio no 2D" \
+               "y4c~scene3d.js~c.replaceChildren(...lines.filter(Boolean).map(l => Object.assign(document.createElement('p'), { textContent: l })));~c.innerHTML = lines.filter(Boolean).map(l => '<p>' + l + '</p>').join('');~a legenda por innerHTML no 3D" \
+               "y4d~scene.js~c.replaceChildren(...lines.filter(Boolean).map(l => Object.assign(document.createElement('p'), { textContent: l })));~c.innerHTML = lines.filter(Boolean).map(l => '<p>' + l + '</p>').join('');~a legenda por innerHTML no 2D"; do
+      IFS='~' read -r mid file anc sub why <<< "${mut}"
+      _scene3d_viewer_copy "mut${mid}"
+      if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
+        j="$(_sc_y_fn "${sb}/mut${mid}/${file}")"
+        if [ "${j}" != "${fn_want}" ]; then record_pass "scene: (${mid}) mutante com ${why} muda o resultado: o caso (y4) o pega"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu: «${j}»"; fi
+      else record_fail "scene: (${mid})" "âncora não casou 1 vez no ${file}"; fi
+    done
+  fi
+  # (y5) o polling do 3D com ?tour=1: o ramo «same» (age_s e renderLive) fica preso ao `if (!d.same)`, nunca ao if do tour.
+  #      Presença das duas linhas em sequência; MUTANTE: o else preso ao if do tour (o defeito achado no KG-124) reprova.
+  _sc_y_poll() { python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+print(int("redraw(); }\n      else { if (state) { state.age_s = d.age_s; } renderLive(); }\n      if (autoTour && state)" in s))' "$1"; }
+  if [ "$(_sc_y_poll "${sc}/viewer/scene3d.js")" = "1" ]; then record_pass "scene: (y5) o 3D: o ramo same do polling fica preso ao if (!d.same), com ?tour=1 ou sem"
+  else record_fail "scene: (y5)" "o else do ramo same não segue o if (!d.same) no scene3d.js"; fi
+  _scene3d_viewer_copy muty5
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/muty5/scene3d.js" "      else { if (state) { state.age_s = d.age_s; } renderLive(); }
+      if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)" "      if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
+      else { if (state) { state.age_s = d.age_s; } renderLive(); }" && [ "$(_sc_y_poll "${sb}/muty5/scene3d.js")" = "0" ]; then
+    record_pass "scene: (y5) mutante com o else preso ao if do tour reprova no (y5)"
+  else record_fail "scene: (y5) mutante" "não visto ou âncora não casou no scene3d.js"; fi
   # (y3) o scene.v1 aceita prop do vocabulário e about até 90 caracteres, e recusa (shape) o prop de fora e o about longo;
   #      a demo tem as quatro estações com prop e about. MUTANTE: o lint sem o maxLength deixa passar o about longo.
   python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY'
