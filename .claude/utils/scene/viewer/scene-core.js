@@ -205,7 +205,7 @@
 
   function makeAudio(env) {
     const e = env || {};
-    let on = false, armed = false, ctx = null;
+    let on = false, armed = false, ctx = null, ctxFailed = false;
     // a preferência de som mora aqui (não no scene3d.js, que não guarda estado fora de /api/state): sem `storage` injetado, usa o do navegador
     if (!('storage' in e)) { try { e.storage = window.localStorage; } catch (_) { e.storage = null; } }
     try { on = !!e.storage && e.storage.getItem(AUDIO_KEY) === 'on'; } catch (_) { on = false; }
@@ -215,7 +215,11 @@
     function gesture() {
       armed = true;
       if (!on || muted()) return;
-      try { if (!ctx && e.ctx) ctx = e.ctx(); if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume(); } catch (_) { ctx = null; }
+      if (ctxFailed) return;   // o ctx() que lançou não é recriado a cada cue
+      try {
+        if (!ctx && e.ctx) { ctx = e.ctx(); if (!ctx) ctxFailed = true; }   // sem AudioContext neste navegador: não tenta de novo a cada cue
+        if (ctx && ctx.state === 'suspended' && ctx.resume) { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }
+      } catch (_) { ctx = null; ctxFailed = true; }
     }
     // cue(name) -> true se tocou: desligado, sem gesto, mudo ou sem contexto, nada toca
     function cue(name) {
@@ -248,7 +252,7 @@
     const paint = () => {
       if (!b) return;
       b.setAttribute('aria-pressed', String(audio.isOn()));
-      b.textContent = audio.isOn() ? 'Som: ligado' : 'Som: desligado';
+      b.textContent = audio.isOn() ? (audio.isMuted() ? 'Som: ligado (mudo)' : 'Som: ligado') : 'Som: desligado';
       b.title = audio.isMuted() ? 'Movimento reduzido: o som fica mudo' : 'Liga ou desliga os sons (tecla M)';
     };
     if (b) b.addEventListener('click', () => { audio.toggle(); paint(); });

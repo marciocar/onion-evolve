@@ -29,6 +29,8 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    que a bancada confere em toda resposta. Ficam de fora URL montada por concatenação ou template, escape
                    de JS ou CSS no esquema ou no separador («htt\x70://», «\2f» em CSS, «https:\/\/» em JS), URL sem
                    aspas quebrada por tab ou linha e «<meta http-equiv=refresh>».
+  core-own-state   o scene-core.js não usa fetch, XMLHttpRequest, WebSocket, EventSource, sessionStorage nem indexedDB; só
+                   window.localStorage, e toda chave de getItem/setItem é AUDIO_KEY (const AUDIO_KEY = 'onion-scene-audio'), KG-125
   3d-own-state     o scene3d.js lê a cena só por /api/scene e /api/state (exatamente um «fetch(» no arquivo, e todo
                    getJSON('…') aponta para essas rotas), não guarda estado próprio (storage, socket ou import dinâmico) e
                    nunca deriva a aparência do ator de outra coisa que não a função de estado do adaptador: nada de
@@ -83,6 +85,8 @@ FORBIDDEN_3D = [
     (re.compile(r"\bstale_after\b"), "computes staleness: the adapter's status says it"),
     (re.compile(r"\b(?:ACTIVE|IDLE_WITH_QUEUE|IDLE_WITH_BACKLOG|IDLE_NO_QUEUE|UNREACHABLE|PARKED|PARK_UNMEASURED)\b"), "names a measured class"),
 ]
+CORE_FORBIDDEN = re.compile(r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sessionStorage|indexedDB)\b")   # o core compartilhado não busca nem guarda estado (KG-125)
+AUDIO_KEY_DEF = "const AUDIO_KEY = 'onion-scene-audio';"   # a única chave de storage permitida, nomeada na KB
 FALLBACK_CALL = "if (!gl) { fallback2D(); return; }"
 FALLBACK_DEF = "function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }"   # a queda é a definição, não um texto solto
 POSE_FROM_VISUAL = "const v = a.visual || {}, pose = v.pose || 'away'"
@@ -267,6 +271,18 @@ def check(viewer):
     core = os.path.join(viewer, "scene-core.js")
     if not os.path.isfile(core):
         defects.append(("shared-describe", "scene-core.js", "missing: the 2D and the 3D need one shared describe function"))
+    else:
+        with open(core, encoding="utf-8") as fh:
+            ccode = strip_js_comments(fh.read())
+        for m in CORE_FORBIDDEN.finditer(ccode):
+            defects.append(("core-own-state", "scene-core.js", f"{m.group(0)!r}: the shared core reads nothing and keeps nothing outside /api/state, except the sound key"))
+        for m in re.finditer(r"(?<!window\.)\blocalStorage\b", ccode):
+            defects.append(("core-own-state", "scene-core.js", "'localStorage' only as window.localStorage (the sound preference)"))
+        for m in re.finditer(r"\.(?:getItem|setItem|removeItem)\(\s*([^,)\s]*)", ccode):
+            if m.group(1) != "AUDIO_KEY":
+                defects.append(("core-own-state", "scene-core.js", f"storage key {m.group(1)!r}: the only key allowed is AUDIO_KEY"))
+        if ccode.count(AUDIO_KEY_DEF) != 1:
+            defects.append(("core-own-state", "scene-core.js", f"AUDIO_KEY must be defined once as {AUDIO_KEY_DEF!r}"))
     for html_name in ("index.html", "index3d.html"):
         hp = os.path.join(viewer, html_name)
         if os.path.isfile(hp):

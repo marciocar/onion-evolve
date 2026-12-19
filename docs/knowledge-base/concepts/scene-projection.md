@@ -366,13 +366,20 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
   guardada de uma visita anterior, o primeiro som só vem depois do primeiro gesto.
 - **Movimento reduzido.** Com `prefers-reduced-motion` o som fica mudo (o som acompanha o movimento que o usuário pediu
   para reduzir), e o botão avisa isso no `title`.
+- **A guarda do estado.** O viewer-check (`core-own-state`) vigia também o `scene-core.js`: nada de `fetch`,
+  `XMLHttpRequest`, `WebSocket`, `EventSource`, `sessionStorage` nem `indexedDB`; `localStorage` só como
+  `window.localStorage`, e toda chave de `getItem`/`setItem`/`removeItem` tem de ser a constante `AUDIO_KEY`, definida uma vez
+  como `onion-scene-audio` (a allowlist de uma chave). O `scene3d.js` segue proibido de tocar em `localStorage`: o acesso
+  mora no core. Com o som ligado e movimento reduzido o botão diz «Som: ligado (mudo)».
 - **Uma lógica para os dois visores.** `trackClass` compara a classe (you, live, idle) com a do retrato anterior,
   `pickCue` escolhe o som e o primeiro retrato não toca nada, como o `trackMoved`; «unmeasured» não conta como mudança.
 - **Bancada.** (z1) roda o `scene-core.js` no node com um `AudioContext` e um storage falsos: desligado por padrão,
   M alterna, nada toca nem cria contexto antes do gesto, a escolha persiste num `makeAudio` novo, movimento reduzido
   mudo, e `trackClass` e `pickCue`; 6 mutantes (padrão ligado, M perdida, cue sem o gesto, escolha não gravada, reduced
-  ignorado, toggle que só liga). (z2) confere nos dois visores o som criado com storage e reduced-motion, o cue por
-  retrato e por parada, a tecla M e o botão nas duas páginas, com 4 mutantes.
+  ignorado, toggle que só liga). (z2) confere nos dois visores o som criado com reduced-motion, o cue por retrato e por parada (uma só chamada, nunca no ramo do retrato igual), a tecla M, o `bindAudio` e o botão, com 7 mutantes; (z3) o viewer-check no core, com 5 mutantes.
+- **Limite (F6).** Um `keydown` que o navegador não conta como ativação do usuário arma o áudio e cria o contexto
+  suspenso; o `resume()` pode então ser recusado (o erro é engolido por um `.catch`) e o som só volta no próximo gesto que
+  conte. Um `ctx()` que lança, ou a falta de `AudioContext`, é marcado e não é recriado a cada cue.
 - **Limites declarados.** O (z2) é presença no fonte, e o som em si não se ouve na bancada. Não foi medido em navegador
   real nesta fatia. A interação por mouse, toque e móvel fica nas fatias 10 e 12 (KG-128 e KG-130).
 
