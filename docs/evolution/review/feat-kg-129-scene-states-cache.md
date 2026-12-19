@@ -2,9 +2,10 @@
 branch: feat/kg-129-scene-states-cache
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: pendente
-reviewed_head: d2a44d8bf
-rounds: 2
+reviewed_diff_sha256: d1033054a52ed48521b95b5343db5186311d3f06f05a66e845cb348a9b373be6
+reviewed_code_sha256: 2fc197c374185f87d0e7a5ccb5c5f8ec050ce40b192894b059eca9cba02f93c4
+reviewed_head: 5d03ea981
+rounds: 3
 findings_total: 6
 findings_real: 6
 findings_blocking: 0
@@ -13,8 +14,8 @@ duration_min: 0
 findings_fixed: 5
 verdict: APPROVED
 elenxo: true
-reviewer: core (duas passadas isoladas do ciclo, na VPS)
-nota: "Duas passadas isoladas do core. 1ª no head e3fa28f57: APROVADO, 3 reais, 0 bloqueantes, curados no d2a44d8bf. 2ª no delta e3fa28f57..d2a44d8bf: APROVADO, 3 reais, 0 bloqueantes; 2 curados no commit seguinte (o * numa lista e o UTF-8 no 301), 1 declarado LIMITE (o mutante «W/» in t). A cura escrita depois do head revisado pede a leitura do delta antes do carimbo. tokens e duration_min = 0: não somados entre as passadas (2ª: ~45 mil tokens e ~8 min; 1ª não reportada)."
+reviewer: core (duas passadas isoladas do ciclo e uma leitura do core, na VPS)
+nota: "Três passadas do core. 1ª no head e3fa28f57: APROVADO, 3 reais, 0 bloqueantes, curados no d2a44d8bf. 2ª no delta e3fa28f57..d2a44d8bf: APROVADO, 3 reais, 0 bloqueantes; 2 curados no commit seguinte (o * numa lista e o UTF-8 no 301), 1 declarado LIMITE (o mutante «W/» in t). 3ª do próprio core, só por leitura e sem rodar a bancada, sobre o delta d2a44d8bf..5d03ea981 (sha256 b9d396af, sem o resíduo): APROVADO, 0 achados; a bancada que vale é a do notebook (família scene 154/0, os 9 mutantes do y1m mordem). tokens e duration_min = 0: não somados entre as passadas (2ª: ~45 mil tokens e ~8 min; 1ª não reportada)."
 ---
 
 # Passada adversarial: `feat/kg-129-scene-states-cache`
@@ -52,5 +53,5 @@ A 2ª passada matou à mão os 7 primeiros.
 
 - O mutante `"W/" in t` (no lugar do `startswith`) sobrevive: a etiqueta é hex, e um `W/` no meio dela não acontece.
 - O 301 com UTF-8 cru não mudava resultado visível (o navegador percent-encoda a URL); a cura só acerta o JSON.
-- As curas 4 e 6 foram escritas depois do head revisado (d2a44d8bf): o carimbo pede a leitura desse delta.
+- A 3ª passada (o delta das curas 4 e 6) foi do core, só por leitura, sem rodar a bancada.
 - tokens e duration_min ficam 0: não somados entre as passadas (ver `nota:`).
