@@ -278,27 +278,37 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 ```
 
 - **Retrato congelado:** o gerador grava em `tour-data.js` o que o `scene_server.py` serviria em `/api/scene` e
-  `/api/state` naquele instante, com `frozen: true`. O veredito do retrato (medido, atrasado, parcial) é o da hora em que
-  foi congelado, e um aviso no topo da página diz a data e que nada ali é ao vivo.
-- **Shim** (`tour/tour-shim.js`): todo GET de `/api/scene` e `/api/state` responde pelo retrato; outro GET dá 404; todo
-  outro método (POST, PUT, DELETE) devolve 405 com `{"ok": false}`; o `EventSource` é um stub que nasce fechado e nunca
-  conecta. O CSP da página, em `<meta>`, traz `connect-src 'none'`: nem um visor futuro consegue buscar na rede.
-- **Higiene:** a cena sai sem os bindings (`public_scene`), cada ator sai sem a linha crua do pulso (`row`), e toda
-  string do retrato que nomeia caminho de máquina (`/home/`, `/root/`, `/Users/`, `/tmp/`, `/var/`, `/etc/`, `C:\`,
-  `file:`, `~/`) recusa o tour com rc 1, antes de escrever.
-- **Varredura das portas:** depois de escrever, o gerador roda o `door-leak-scan.sh` (o passo 5a da publicação) sobre a
-  pasta, com o registro da federação (famílias `word,home`) ou, sem registro legível, só `home`, e diz qual na saída.
-  Achado apaga a pasta e sai rc 1.
-- **Visores intocados:** o tour copia os visores de `viewer/` e reescreve só os caminhos absolutos (`/scene.css`, `/3d`,
-  `/`, `/?3d=`). Cada reescrita é uma âncora que tem de casar exatamente uma vez; visor que mudou sem o gerador
-  acompanhar sai rc 2, nunca um tour que aponta para o servidor.
-- **Bancada:** família `run_scene_tour_selftests`, casos (t1) a (t6): a demo vira tour limpo; o shim medido no node
-  (mutante sem o portão de método); o filtro de caminho (mutante sem ele publica); a varredura como segunda barreira
-  (mutante duplo publica a home real); a âncora do visor e a pasta não vazia (rc 2); e o tour aberto num navegador
-  headless por `http.server` e por `file://`, 2D e 3D (swiftshader), com skip declarado sem navegador.
-- **Limites:** o texto «Atrasada … o retrato tem N h» é o da hora do congelamento e não envelhece; o filtro de caminho
-  é textual (caminho montado por partes não é visto) e a varredura tem os tetos dela (conta de outra máquina fora do
-  registro). O tour não publica sozinho: publicar é ato de quem roda o gerador.
+  `/api/state` naquele instante, com `frozen: true`. Os dois visores leem o `frozen` e mostram «Retrato congelado em
+  <data>» no lugar do veredito de frescor, sem o âmbar de atraso; o aviso no topo diz que nada ali é ao vivo. É o único
+  toque do tour nos visores.
+- **Shim** (`tour/tour-shim.js`): GET de `/api/scene` e `/api/state` na MESMA origem da página (o caminho absoluto que
+  os visores usam ou o relativo à pasta do tour) responde pelo retrato; outra origem, outro caminho ou outro GET dá 404;
+  todo outro método (POST, PUT, DELETE) devolve 405 com `{"ok": false}`; o `EventSource` é um stub que nasce fechado e
+  nunca conecta. O CSP da página, em `<meta>`, traz `connect-src 'none'`: nem um visor futuro consegue buscar na rede.
+- **Higiene por lista de permissão:** cada campo do retrato tem tipo declarado (`SCENE_SPEC`, `STATE_SPEC`); campo fora
+  da lista é descartado e nomeado na saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor,
+  data, enum) recusa; o `class` de cada ator só passa se for chave do `binding.map` dele. O texto livre (título, frase,
+  rótulo, motivo) recusa com rc 1 e o campo nomeado se casar caminho de máquina, `..`, drive do Windows, e-mail, IPv4,
+  URL ou token (`sk-`, `session_`, `ghp_`, `xox?-`, `AKIA`).
+- **Varredura das portas:** o gerador escreve numa pasta temporária irmã e roda nela o `door-leak-scan.sh` (o passo 5a
+  da publicação), com o registro da federação (famílias `sub,word,home`) ou, sem registro legível, só `home`, e diz
+  qual na saída. Achado apaga a temporária e sai rc 1; só com tudo verde a temporária vira `--out` (`os.replace`), e
+  falha no meio nunca deixa pasta parcial. `--out` que é link simbólico recusa com rc 2.
+- **Visores:** fora o `frozen`, o tour copia os visores de `viewer/` e reescreve só os caminhos absolutos
+  (`/scene.css`, `/3d`, `/`, `/?3d=`). Cada reescrita é uma âncora que tem de casar exatamente uma vez; visor que mudou
+  sem o gerador acompanhar sai rc 2, nunca um tour que aponta para o servidor.
+- **Bancada:** família `run_scene_tour_selftests`, casos (t1) a (t9): a demo vira tour limpo; o shim medido no node
+  (mutantes sem o portão de método e sem a origem); o filtro de texto em sete padrões (mutante sem ele publica); a
+  varredura como segunda barreira (mutante duplo publica a home real, e nenhuma temporária sobra); a âncora do visor e a
+  pasta não vazia (rc 2); a família `sub` com um id do registro sem prefixo `onion-` (mutante sem a `sub` publica); a
+  lista de permissão (mutantes copiam o campo e soltam a `class`); o `--out` link (mutante escreve no alvo); e o tour
+  aberto num navegador headless por `http.server` e por `file://`, 2D e 3D (swiftshader), dizendo «Retrato congelado»
+  (mutante `frozen:false` volta a «Atrasada»), com skip declarado sem navegador.
+- **Limites:** o filtro de texto é por padrão: nome de pessoa ou de cliente fora do registro da federação não é visto
+  (a família `sub` vê só os ids registrados), nem segredo montado por partes. A varredura tem os tetos dela (conta de
+  outra máquina fora do registro). O tour não publica sozinho: publicar é ato de quem roda o gerador. A passada isolada
+  de 2026-12-19 reprovou a 1ª versão (lista de bloqueio, `sub` fora, link no `--out`, pasta parcial, «Atrasada», rota
+  por sufixo); os sete achados viraram os casos (t2), (t3), (t6), (t7), (t8) e (t9).
 
 ## 🔗 Relacionados
 
