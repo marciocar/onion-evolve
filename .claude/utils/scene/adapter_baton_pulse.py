@@ -32,6 +32,7 @@ import datetime as _dt
 import hashlib
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -209,7 +210,39 @@ def resolve(scene, tsv_path, now=None):
         result["attention"] += 1 if entry["attention"] else 0
         result["needs_you"] += 1 if entry["needs_you"] else 0
         result["actors"].append(entry)
+    result["cards"], result["cards_unnamed"] = offers(scene, rows)
     return result, None
+
+
+# KG-130: as linhas `dispatch` do retrato são OFERTAS de card a uma sessão (o baton-pulse as escreve como DESPACHAR), não
+# atendimento. Cada uma vira {id, to}: `to` é o ator cujo binding.match casa a linha (a coluna repo é a sessão), ou None.
+# Só o id do card sai, e só se tiver forma de id (PREFIXO-123): o título pode carregar nome de cliente (REGRA 36), e o
+# visor pode ser servido por túnel. A linha com outra forma no ref não vira card; fica contada em cards_unnamed.
+# LIMITE: as linhas ESCALATE_* e o despacho de fato (o card aceito pela sessão) não entram nesta fatia.
+CARD_ID_RE = re.compile(r"[A-Z][A-Z0-9]{0,9}-[0-9]{1,6}")
+CARDS_MAX = 64   # teto do que o adaptador entrega; o visor mostra menos (SceneCore.cardsView) e diz o resto
+
+
+def offers(scene, rows):
+    cards, unnamed, seen = [], 0, set()
+    for r in rows or []:
+        if r.get("kind") != "dispatch":
+            continue
+        ref = r.get("ref") or ""
+        if not CARD_ID_RE.fullmatch(ref):
+            unnamed += 1
+            continue
+        if ref in seen or len(cards) >= CARDS_MAX:
+            continue
+        seen.add(ref)
+        to = None
+        for actor in scene.get("actors") or []:
+            match = ((actor.get("binding") or {}).get("match") or {})
+            if match and all(r.get(k) == v for k, v in match.items()):
+                to = actor.get("id")
+                break
+        cards.append({"id": ref, "to": to})
+    return cards, unnamed
 
 
 def main(argv):

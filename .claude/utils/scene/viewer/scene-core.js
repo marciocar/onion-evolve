@@ -73,13 +73,15 @@
 
   // ── KG-115: navegação e leitura, UMA só para o 2D e o 3D (I_V_CAMERA_PRESETS_AND_KEYS, I_V_MINIMAP_AS_2D, I_V_TRANSITION_CUES) ──
 
-  // keyAction(key, count) -> {kind:'station', n} (1–9, só até `count`) | {kind:'all'} (0) | {kind:'walk', dx, dz} (WASD) | null
+  // keyAction(key, count) -> {kind:'station', n} (1–9, só até `count`) | {kind:'all'} (0) | {kind:'walk', dx, dz} (WASD)
+  //   | {kind:'guide'} (G, KG-130: o foco guiado até o que espera o dono) | null
   const WALK = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
   function keyAction(key, count) {
     const k = String(key || '').toLowerCase();
     if (k === '0') return { kind: 'all' };
     if (k === 't') return { kind: 'tour' };   // KG-124: inicia ou para o tour
     if (k === 'm') return { kind: 'sound' };  // KG-125: liga ou desliga o som
+    if (k === 'g') return { kind: 'guide' };
     if (/^[1-9]$/.test(k)) return Number(k) <= (count || 0) ? { kind: 'station', n: Number(k) } : null;
     return WALK[k] ? { kind: 'walk', dx: WALK[k][0], dz: WALK[k][1] } : null;
   }
@@ -261,5 +263,83 @@
     return paint;
   }
 
-  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap, tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio };
+  // ── KG-130 (fatia 12): o verbo do 3D, UMA só função para o 2D e o 3D (C_OBJ_3D_IS_AESTHETIC) ──
+
+  // lightOf(state, extraS, late) -> {level, why}: a luz da cena sai da idade do retrato. Fresco vale 1 e desce até
+  // 1 - DIM_SPAN quando a idade chega ao stale_after; stale, servidor calado (late), unmeasured e refused ficam escuros.
+  // extraS são os segundos desde a última resposta do servidor: o retrato envelhece entre dois polls.
+  const LIGHT_DARK = 0.3, LIGHT_STALE = 0.4, LIGHT_DEGRADED = 0.8, DIM_SPAN = 0.45;
+  function lightOf(state, extraS, late) {
+    if (late) return { level: LIGHT_DARK, why: 'late' };
+    const st = state ? state.status : 'unmeasured';
+    if (st === 'stale') return { level: LIGHT_STALE, why: 'stale' };
+    if (st !== 'measured' && st !== 'degraded') return { level: LIGHT_DARK, why: st || 'unmeasured' };
+    const lim = Number(state.stale_after) || 0, age = Math.max(0, (Number(state.age_s) || 0) + Math.max(0, Number(extraS) || 0));
+    let level = 1 - DIM_SPAN * (lim > 0 ? Math.min(1, age / lim) : 0);
+    if (st === 'degraded') level = Math.min(level, LIGHT_DEGRADED);
+    return { level: Math.round(level * 100) / 100, why: st };
+  }
+
+  // roomLights(rooms, actors, light) -> Map(id da sala -> nível): a sala cujos atores estão todos sem linha no retrato
+  // («absent» ou «unmeasured») fica no escuro, mesmo com a fonte fresca: ali o retrato não diz nada
+  function roomLights(rooms, actors, light) {
+    const out = new Map(), byStation = new Map();
+    for (const a of actors || []) { const l = byStation.get(a.station) || []; l.push(a); byStation.set(a.station, l); }
+    for (const room of rooms || []) {
+      const here = (room.stations || []).flatMap(st => byStation.get(`${room.id}/${st.id}`) || []);
+      const blind = here.length > 0 && here.every(a => a.state === 'absent' || a.state === 'unmeasured');
+      out.set(room.id, blind ? Math.min(light.level, LIGHT_DARK) : light.level);
+    }
+    return out;
+  }
+
+  // cardTrips(prev, state) -> {arriving, next}: as ofertas de card (state.cards, só o id e o ator de destino) que não
+  // estavam no retrato anterior. Só o id novo viaja: o card que permanece não voa de novo, nem mudando de destino. O 1º
+  // retrato (prev null) não faz ninguém viajar, e o retrato sem medida (unmeasured, refused) não zera a memória.
+  // `next` guarda a ordem de chegada, da mais nova para a mais antiga: é ela que o teto do cardsView respeita.
+  function cardTrips(prev, state) {
+    const st = state ? state.status : 'unmeasured';
+    if (st === 'unmeasured' || st === 'refused') return { arriving: [], next: prev };
+    const now = new Map(), arriving = [];
+    for (const c of (state && state.cards) || []) {
+      if (!c || !c.id || now.has(c.id)) continue;
+      now.set(c.id, c.to || null);
+      if (prev && !prev.has(c.id)) arriving.push(c.id);
+    }
+    const next = new Map();
+    for (const id of arriving) next.set(id, now.get(id));                        // a oferta nova primeiro
+    if (prev) for (const id of prev.keys()) if (now.has(id)) next.set(id, now.get(id));
+    for (const [id, to] of now) if (!next.has(id)) next.set(id, to);             // o 1º retrato: a ordem dele
+    return { arriving, next };
+  }
+
+  // cardsView(cards, order, max) -> {shown, more}: as `max` (8) ofertas mais novas pela ordem de chegada do cardTrips; o
+  // resto vira «+N» no hub. Pela ordem do retrato, a oferta nova depois da 8ª nem seria desenhada (visto no navegador).
+  const CARDS_SHOWN = 8;
+  function cardsView(cards, order, max = CARDS_SHOWN) {
+    const rank = new Map([...(order ? order.keys() : [])].map((id, i) => [id, i]));
+    const list = (cards || []).filter(c => c && c.id).map((c, i) => [c, rank.has(c.id) ? rank.get(c.id) : rank.size + i])
+      .sort((a, b) => a[1] - b[1]).map(x => x[0]);
+    return { shown: list.slice(0, max), more: Math.max(0, list.length - max) };
+  }
+  // cardLabel(c): o rótulo da oferta, só com o id (o título pode levar nome de cliente, REGRA 36)
+  const cardLabel = c => `oferta: ${c.id}`;
+  // placeLabel(cards, max) -> o rótulo de uma pilha (uma estação ou o hub): até `max` ofertas e «+N» do resto
+  function placeLabel(cards, max = 3) {
+    const list = (cards || []).filter(c => c && c.id), rest = list.length - max;
+    const head = list.slice(0, max).map(cardLabel).join(' · ');
+    return rest > 0 ? `${head} · +${rest}` : head;
+  }
+
+  // guide(actors) -> {id, station, label} | null: o foco guiado vai ao 1º ator que espera o dono, o mesmo item do
+  // botão «Seu próximo passo» (yourMove().first)
+  function guide(actors) {
+    const first = yourMove(actors).first;
+    if (!first) return null;
+    const a = (actors || []).find(x => x.id === first.id);
+    return { id: first.id, station: a ? a.station : null, label: first.n || first.t };
+  }
+
+  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap,
+    tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio, lightOf, roomLights, cardTrips, cardsView, cardLabel, placeLabel, guide };
 })();

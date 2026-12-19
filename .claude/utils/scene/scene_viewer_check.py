@@ -49,6 +49,13 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    (`/^[0-9]$/`) nem compara estado com o retrato anterior por conta; e o scene.css desliga o pisca da
                    estação sob prefers-reduced-motion (`.station.pulse` no bloco reduce). LIMITE: a guarda lê texto; uma
                    comparação escrita por outro caminho (não `prevState.get(...) !== …state`) não é vista.
+  shared-verb      o verbo do 3D (KG-130, C_OBJ_3D_IS_AESTHETIC) sai da MESMA função nos dois visores: scene.js e
+                   scene3d.js chamam window.SceneCore.lightOf, roomLights, cardTrips e guide uma vez cada e cardsView ao
+                   menos uma; nenhum dos dois divide a idade do retrato por conta (`age_s /`), compara cards com o
+                   retrato anterior (`prevCards.has|get(`) nem corta a lista de cards à mão (`cards.slice(`). Com
+                   movimento reduzido o card não voa e o caminho do foco aparece inteiro: o scene3d.js traz as duas
+                   guardas de reduce, e o 2D rola sem animação. LIMITE: a guarda lê texto; uma conta de luz escrita por
+                   outro caminho não é vista, e o voo e o caminho no navegador só a bancada com navegador mede.
   3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL e para /?3d=shader quando
                    o shader não compila ou não liga, e o 2D (scene.js) lê esses mesmos parâmetros para avisar, cada um com
                    o seu texto (falha de shader não é «sem WebGL»); o mesmo para o contexto perdido (/?3d=context-lost).
@@ -105,6 +112,11 @@ SHARED_SCRIPT = '<script defer src="/scene-core.js"></script>'
 NAV_CALLS = ("window.SceneCore.keyAction(", "window.SceneCore.trackMoved(")
 NAV_OWN = re.compile(r"/\^\[0-9\]\$/|\bprev\w*\.get\([^)]*\)\s*!==\s*\w+\.state\b")   # tabela de dígitos ou diff de estado por conta própria
 MINIMAP_SVG = '<svg id="minimap"'
+VERB_ONCE = ("window.SceneCore.lightOf(", "window.SceneCore.roomLights(", "window.SceneCore.cardTrips(", "window.SceneCore.guide(")
+VERB_SOME = "window.SceneCore.cardsView("
+VERB_OWN = re.compile(r"\bage_s\s*/|\bprevCards\.(?:has|get)\(|\bcards\)?\s*(?:\|\|\s*\[\]\)?)?\s*\.slice\(")   # luz, diff ou teto feitos à mão
+VERB_REDUCED_3D = ("if (!reduced.matches) for (const id of tr.arriving)", "shown = reduced.matches ? N :")   # sem voo e caminho inteiro
+VERB_REDUCED_2D = "behavior: reduced.matches ? 'auto' : 'smooth'"
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 
 
@@ -302,6 +314,19 @@ def check(viewer):
                 defects.append(("shared-nav", js_name, f"does not call {call!r} exactly once"))
         for m in NAV_OWN.finditer(code):
             defects.append(("shared-nav", js_name, f"{m.group(0)!r}: keys or the moved diff written here instead of in scene-core.js"))
+    for js_name, code in (("scene.js", js2d), ("scene3d.js", code3d)):
+        for call in VERB_ONCE:
+            if code.count(call) != 1:
+                defects.append(("shared-verb", js_name, f"does not call {call!r} exactly once"))
+        if VERB_SOME not in code:
+            defects.append(("shared-verb", js_name, f"does not call {VERB_SOME!r}"))
+        for m in VERB_OWN.finditer(code):
+            defects.append(("shared-verb", js_name, f"{m.group(0)!r}: the light, the card diff or the card cap written here instead of in scene-core.js"))
+    for anchor in VERB_REDUCED_3D:
+        if code3d.count(anchor) != 1:
+            defects.append(("shared-verb", "scene3d.js", f"reduced motion is not honoured ({anchor!r})"))
+    if VERB_REDUCED_2D not in js2d:
+        defects.append(("shared-verb", "scene.js", f"reduced motion is not honoured ({VERB_REDUCED_2D!r})"))
     if code3d.count("window.SceneCore.renderMiniMap(") != 1:
         defects.append(("shared-nav", "scene3d.js", "does not call 'window.SceneCore.renderMiniMap(' exactly once"))
     h3 = os.path.join(viewer, "index3d.html")
