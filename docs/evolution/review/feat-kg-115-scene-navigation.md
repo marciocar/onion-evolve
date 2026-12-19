@@ -3,7 +3,7 @@ branch: feat/kg-115-scene-navigation
 pr: pendente
 date: 2026-12-19
 reviewed_diff_sha256: pendente
-reviewed_head: 089fd730aec5600550d21c42b37a66dc2306cffd
+reviewed_head: df44c7df6aac1045bbe7e110a063d49b0c0b478e
 findings_total: 13
 findings_real: 13
 findings_blocking: 3
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "refutador isolado (subagente sonnet novo, sem o contexto do autor, só leitura numa cópia em mktemp, default REPROVADO, triagem da review-triage.md): R1 sobre o diff inteiro da fatia, R2 e R3 de delta sobre as curas"
-nota: "Fatia 5 da fábrica 3D do Onion (KG-115), empilhada sobre o KG-114 (#1941). R1 reprovou com 2 bloqueantes e 7 limites; a R2 de delta curou os 2 e achou 1 bloqueante novo (unmeasured na entrada) e 2 limites; a R3 de delta aprovou com 0 bloqueantes e 1 limite (contagem da KB), curado. tokens e duration_min são só da R1 (as rodadas de delta não mediram)."
+nota: "Fatia 5 da fábrica 3D do Onion (KG-115), empilhada sobre o KG-114 (#1941). R1 reprovou com 2 bloqueantes e 7 limites; a R2 de delta curou os 2 e achou 1 bloqueante novo (unmeasured na entrada) e 2 limites; a R3 de delta aprovou com 0 bloqueantes e 1 limite (contagem da KB), curado (a correção de uma linha, o 13 no lugar do 12, foi a prescrita pelo refutador e não foi relida por ele: o reviewed_head é o commit que a contém). tokens e duration_min são só da R1 (as rodadas de delta não mediram)."
 ---
 
 # Passada adversarial: `feat/kg-115-scene-navigation`
