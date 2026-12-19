@@ -2,7 +2,8 @@
 branch: docs/delphi-busca-longa-seal
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 21bd07df151afb6d7a22d3d24a97027ea39ae03db5b23d99b37c3264801b0571
+reviewed_code_sha256: 3c679f4e59be48926522ba60d6aaae4dcf8bb2ddb65b18f13505a5c0c0789a03
 reviewed_head: 523d94c45
 findings_total: 1
 findings_real: 1
