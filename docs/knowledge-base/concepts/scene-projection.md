@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.5.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
+> **Versão**: 1.6.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,9 +12,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.5.0 |
+| **Versão** | 1.6.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-19 (fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 7: tour público por retrato congelado, KG-123; fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`) |
