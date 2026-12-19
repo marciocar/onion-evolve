@@ -190,7 +190,7 @@
   function trackClass(prev, actors) {
     const next = new Map(), changed = [];
     for (const a of actors || []) {
-      if (a.state === 'unmeasured') { if (prev && prev.has(a.id)) next.set(a.id, prev.get(a.id)); continue; }
+      if (a.state === 'unmeasured') { if (prev && prev.has(a.id)) { next.set(a.id, prev.get(a.id)); } continue; }
       const c = describe(a).c;
       next.set(a.id, c);
       if (prev && prev.size && prev.has(a.id) && prev.get(a.id) !== c) changed.push(a.id);
@@ -206,6 +206,8 @@
   function makeAudio(env) {
     const e = env || {};
     let on = false, armed = false, ctx = null;
+    // a preferência de som mora aqui (não no scene3d.js, que não guarda estado fora de /api/state): sem `storage` injetado, usa o do navegador
+    if (!('storage' in e)) { try { e.storage = window.localStorage; } catch (_) { e.storage = null; } }
     try { on = !!e.storage && e.storage.getItem(AUDIO_KEY) === 'on'; } catch (_) { on = false; }
     const save = () => { try { if (e.storage) e.storage.setItem(AUDIO_KEY, on ? 'on' : 'off'); } catch (_) { /* storage bloqueado: a escolha vale só nesta visita */ } };
     const muted = () => !!(e.reduced && e.reduced());

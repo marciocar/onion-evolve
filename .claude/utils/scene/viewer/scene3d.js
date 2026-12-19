@@ -12,7 +12,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // KG-125: o som sintetizado, desligado por padrão (scene-core.js); a mesma lógica nos dois visores
   const audio = window.SceneCore.makeAudio({
-    storage: (() => { try { return window.localStorage; } catch (_) { return null; } })(), reduced: () => reduced.matches,
+    reduced: () => reduced.matches,
     ctx: () => { const A = window.AudioContext || window.webkitAudioContext; return A ? new A() : null; },
   });
   const paintSound = window.SceneCore.bindAudio(audio, $);
