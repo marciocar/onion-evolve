@@ -2,7 +2,8 @@
 branch: perf/sac1127-precommit-slice
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 7e6a87fd04136c3f7365e67a4e5d12f2dc6d8fe484a9507234b7b5d33014a54e
+reviewed_code_sha256: 631f168301606576aa710a5b1c0f3c3ef7acf9bbb2574554f4c406b748a595f2
 reviewed_head: a45fe62c3
 findings_total: 4
 findings_real: 4
