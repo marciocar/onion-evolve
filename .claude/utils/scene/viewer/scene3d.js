@@ -272,11 +272,12 @@
     renderLive();
   }
   // o veredito da fonte, um só para o ponto, os rótulos e o canvas: «late» quando o servidor calou por mais de 1 min
-  function liveClass() { return lastOk && Date.now() - lastOk > LATE_MS ? 'late' : (state ? state.status : 'unmeasured'); }
+  function liveClass() { return lastOk && Date.now() - lastOk > LATE_MS ? 'late' : (state ? (state.frozen ? 'frozen' : state.status) : 'unmeasured'); }
   function renderLive() {
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
     const cls = liveClass(); let text;
     if (cls === 'late') { text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
+    else if (cls === 'frozen') text = `Retrato congelado em ${String(state.at || 'data desconhecida').replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}`;  // tour público (KG-123)
     else if (cls === 'measured') text = `Ao vivo · ${src.title} às ${fmtTime(state.at)}`;
     else if (cls === 'stale') text = `Atrasada: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
     else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;

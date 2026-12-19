@@ -13,18 +13,25 @@ O que sai em <pasta> (estático puro: abre sem servidor, inclusive por file://):
                                  EventSource como stub;
   tour-data.js                   window.SCENE_TOUR = {scene, state}: o que o scene_server serviria, congelado.
 
-Higiene (antes de escrever qualquer coisa):
-  - a cena sai por scene_server.public_scene (sem bindings), o estado sai sem a linha crua do pulso (`row`) de cada ator;
-  - toda string do retrato é conferida contra caminho de máquina (/home/, /root/, /Users/, /tmp/, /var/, /etc/, C:\\,
-    file:, ~/): achou, recusa.
-Varredura (depois de escrever): door-leak-scan.sh (o passo 5a da publicação das portas) sobre a pasta inteira, com o
-registro da federação quando legível (famílias word,home) ou só home quando não (declarado na saída). Achado apaga a pasta.
+Higiene, por LISTA DE PERMISSÃO (antes de escrever qualquer coisa):
+  - cada campo do retrato tem tipo declarado (SCENE_SPEC, STATE_SPEC); campo fora da lista é descartado e nomeado na
+    saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor, data, enum) recusa;
+  - o `class` de cada ator só passa se for chave do binding.map daquele ator;
+  - o texto livre (título, frase, rótulo, motivo) recusa com o campo nomeado se casar caminho de máquina, «..», drive do
+    Windows, e-mail, IPv4, URL ou token (sk-, session_, ghp_, xox?-, AKIA).
+Varredura (depois de escrever, numa pasta temporária irmã): door-leak-scan.sh (o passo 5a da publicação das portas)
+com o registro da federação quando legível (famílias sub,word,home) ou só home quando não (declarado na saída). Achado
+apaga a temporária e nada chega ao destino; só com tudo verde a temporária é renomeada para --out. --out que é link
+simbólico recusa (rc 2).
 
-Os visores de viewer/ NÃO mudam: cada reescrita é uma âncora textual que tem de casar exatamente uma vez; se um visor
-mudou e a âncora sumiu ou dobrou, o gerador recusa (rc 2) em vez de publicar um tour que aponta para o servidor.
+Os visores de viewer/ mudam num ponto só: com `frozen: true` no estado, os dois mostram «Retrato congelado em <data>» no
+lugar do veredito de frescor. O resto é cópia com as reescritas de caminho: cada uma é uma âncora textual que tem de casar
+exatamente uma vez; se um visor mudou e a âncora sumiu ou dobrou, o gerador recusa (rc 2) em vez de publicar um tour que
+aponta para o servidor.
 
-Exit: 0 = tour pronto e varrido · 1 = recusado (cena com defeito, retrato recusado, caminho de máquina, vazamento)
-      · 2 = não mediu (uso errado, pasta de saída não vazia, âncora do visor, varredura que não rodou).
+Exit: 0 = tour pronto e varrido · 1 = recusado (cena com defeito, retrato recusado, campo fora da forma, texto com
+      segredo ou contato, vazamento) · 2 = não mediu (uso errado, pasta de saída não vazia ou link, âncora do visor,
+      varredura que não rodou, temporária que não apagou).
 """
 import hashlib
 import json
@@ -33,6 +40,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -49,8 +57,113 @@ DEFAULT_MEMBERS = os.path.join(REPO, "docs", "evolution", "federation", "members
 
 CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'none'; "
        "base-uri 'none'; form-action 'none'; object-src 'none'")
-MACHINE_PATH = re.compile(r"(/home/|/root/|/Users/|/tmp/|/var/|/etc/|[A-Za-z]:\\|file:|~/)")
-DROP_ACTOR_KEYS = ("row",)
+# Texto livre (título, frase, rótulo, motivo) passa por padrões de caminho, segredo e contato: casou, recusa com o campo
+# nomeado. É rede textual: nome de pessoa ou de cliente fora do registro não é visto aqui (a família `sub` da varredura
+# vê os ids do registro).
+SECRET_OR_CONTACT = [
+    ("caminho de máquina", re.compile(r"/home/|/root/|/Users/|/tmp/|/var/|/etc/|\bfile:|~")),
+    ("caminho relativo para cima", re.compile(r"\.\.")),
+    ("drive do Windows", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")),
+    ("e-mail", re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")),
+    ("IPv4", re.compile(r"(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.])")),
+    ("URL", re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://")),
+    ("token", re.compile(r"(?i)\bsk-|\bsession_|\bghp_|\bxox[abp]-|\bAKIA[0-9A-Z]{8}")),
+]
+RX_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+RX_STATION = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")
+RX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+RX_HEX = re.compile(r"^[0-9a-f]{8,64}$")
+RX_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$")
+STATUSES = ("measured", "degraded", "unmeasured", "stale", "refused")
+POSES = ("work", "wave", "rest", "blocked", "pass", "fail", "away")
+BADGES = ("none", "attention", "alarm")
+WHO = ("you", "agent", "system")
+
+# A LISTA DE PERMISSÃO do que vai ao tour-data.js. Tipo por campo; campo que não está aqui é descartado e nomeado.
+VISUAL = {"pose": ("enum", POSES), "color": ("re", RX_COLOR), "badge": ("enum", BADGES)}
+NEXT = {"who": ("enum", WHO), "kind": ("re", RX_ID), "label": ("text",)}
+SCENE_SPEC = {
+    "id": ("re", RX_ID), "title": ("text",),
+    "rooms": ("list", {"id": ("re", RX_ID), "title": ("text",),
+                       "stations": ("list", {"id": ("re", RX_ID), "title": ("text",), "color": ("re", RX_COLOR)})}),
+    "states": ("map", RX_ID, {"sentence": ("text",), "attention": ("bool",), "next": ("obj", NEXT), "visual": ("obj", VISUAL)}),
+    "actors": ("list", {"id": ("re", RX_ID), "title": ("text",), "station": ("re", RX_STATION)}),
+    "transitions": ("list", {"from": ("re", RX_ID), "to": ("re", RX_ID), "cue": ("re", RX_ID)}),
+    "sources": ("map", RX_ID, {"title": ("text",), "stale_after": ("int",)}),
+}
+STATE_ACTOR = {"id": ("re", RX_ID), "title": ("text",), "station": ("re", RX_STATION), "class": ("class",),
+               "matches": ("int",), "state": ("re", RX_ID), "sentence": ("text",), "attention": ("bool",),
+               "next": ("obj", NEXT), "needs_you": ("bool",), "visual": ("obj", VISUAL)}
+STATE_SPEC = {
+    "scene": ("re", RX_ID), "source": ("re", RX_ID), "status": ("enum", STATUSES), "rev": ("re", RX_HEX),
+    "at": ("re", RX_ISO), "age_s": ("int",), "reason": ("text",), "stale_after": ("int",), "attention": ("int",),
+    "needs_you": ("int",), "frozen": ("bool",), "actors": ("list", STATE_ACTOR),
+}
+
+
+class Sanitizer:
+    """Projeta o retrato pela lista de permissão. `classes` é o enum de `class` por ator (as chaves do binding.map)."""
+
+    def __init__(self, classes):
+        self.classes, self.dropped, self.actor = classes, [], None
+
+    def text(self, v, where):
+        if not isinstance(v, str):
+            raise Refused(f"{where}: texto esperado, veio {type(v).__name__}")
+        for label, rx in SECRET_OR_CONTACT:
+            if rx.search(v):
+                raise Refused(f"{where}: {label} no texto do retrato")
+        return v
+
+    def value(self, spec, v, where):
+        if v is None:
+            return None
+        kind = spec[0]
+        if kind == "text":
+            return self.text(v, where)
+        if kind == "bool":
+            if not isinstance(v, bool): raise Refused(f"{where}: booleano esperado")
+            return v
+        if kind == "int":
+            if isinstance(v, bool) or not isinstance(v, int): raise Refused(f"{where}: inteiro esperado")
+            return v
+        if kind == "re":
+            if not isinstance(v, str) or not spec[1].match(v): raise Refused(f"{where}: valor fora da forma permitida")
+            return v
+        if kind == "enum":
+            if v not in spec[1]: raise Refused(f"{where}: valor fora do enum ({', '.join(spec[1])})")
+            return v
+        if kind == "class":
+            allowed = self.classes.get(self.actor, ())
+            if v not in allowed: raise Refused(f"{where}: class fora do enum do binding.map do ator")
+            return v
+        if kind == "obj":
+            return self.obj(spec[1], v, where)
+        if kind == "list":
+            if not isinstance(v, list): raise Refused(f"{where}: lista esperada")
+            return [self.obj(spec[1], x, f"{where}[{i}]") for i, x in enumerate(v)]
+        if kind == "map":
+            if not isinstance(v, dict): raise Refused(f"{where}: mapa esperado")
+            out = {}
+            for k, x in v.items():
+                if not isinstance(k, str) or not spec[1].match(k): raise Refused(f"{where}: chave fora da forma permitida")
+                out[k] = self.obj(spec[2], x, f"{where}.{k}")
+            return out
+        raise Unmeasured(f"tipo de campo desconhecido na lista de permissão: {kind}")
+
+    def obj(self, spec, v, where):
+        if not isinstance(v, dict):
+            raise Refused(f"{where}: objeto esperado")
+        if spec is STATE_ACTOR:
+            self.actor = v.get("id")
+        out = {}
+        for k, x in v.items():
+            if k not in spec:
+                self.dropped.append(f"{where}.{k}")
+                continue
+            out[k] = self.value(spec[k], x, f"{where}.{k}")
+        return out
+
 
 HEAD_ANCHOR = '<meta charset="utf-8">'
 BODY_ANCHOR = '<header class="bar">'
@@ -87,36 +200,18 @@ class Unmeasured(Exception):
     """rc 2: não deu para julgar."""
 
 
-def machine_paths(value, where="$"):
-    """Lista (onde, trecho) de toda string do retrato que nomeia um caminho de máquina."""
-    hits = []
-    if isinstance(value, dict):
-        for k, v in value.items():
-            hits += machine_paths(k, f"{where}.<key>")
-            hits += machine_paths(v, f"{where}.{k}")
-    elif isinstance(value, list):
-        for i, v in enumerate(value):
-            hits += machine_paths(v, f"{where}[{i}]")
-    elif isinstance(value, str) and MACHINE_PATH.search(value):
-        hits.append((where, MACHINE_PATH.search(value).group(0)))
-    return hits
-
-
 def frozen_snapshot(scene, tsv):
-    """O que o scene_server serviria em /api/scene e /api/state, sem dado cru do pulso."""
+    """O que o scene_server serviria em /api/scene e /api/state, pela lista de permissão. Devolve (retrato, descartados)."""
     state, refusal = adapter_baton_pulse.resolve(scene, tsv)
     if refusal:
         raise Refused(f"o adaptador recusou o retrato: {refusal}")
     state["rev"] = hashlib.sha256(f"{state.get('rev')}|{state['status']}|{state.get('at')}".encode()).hexdigest()[:32]
     state["frozen"] = True
-    for actor in state.get("actors") or []:
-        for k in DROP_ACTOR_KEYS:
-            actor.pop(k, None)
-    snap = {"scene": scene_server.public_scene(scene), "state": state}
-    hits = machine_paths(snap)
-    if hits:
-        raise Refused("caminho de máquina no retrato: " + "; ".join(f"{w} ({h})" for w, h in hits[:5]))
-    return snap
+    classes = {a.get("id"): tuple(((a.get("binding") or {}).get("map") or {}).keys()) for a in scene.get("actors") or []}
+    san = Sanitizer(classes)
+    snap = {"scene": san.obj(SCENE_SPEC, scene_server.public_scene(scene), "scene"),
+            "state": san.obj(STATE_SPEC, state, "state")}
+    return snap, san.dropped
 
 
 def rewrite(name, text, banner):
@@ -134,21 +229,25 @@ def rewrite(name, text, banner):
     return text
 
 
-def leak_scan(out, members):
+def leak_scan(path, members):
     if not os.path.isfile(LEAK_SCAN):
         raise Unmeasured(f"a varredura de vazamento não existe em {os.path.relpath(LEAK_SCAN, REPO)}")
     args = ["bash", LEAK_SCAN]
     if members and os.access(members, os.R_OK):
-        args += ["--members", members, "--families", "word,home"]
-        declared = "famílias word,home com o registro da federação"
+        args += ["--members", members, "--families", "sub,word,home"]
+        declared = "famílias sub,word,home com o registro da federação"
     else:
         args += ["--families", "home"]
-        declared = "só a família home: o registro da federação não foi lido, os ids onion-* NÃO foram varridos"
-    proc = subprocess.run(args + [out], capture_output=True, text=True)
+        declared = "só a família home: o registro da federação não foi lido, os ids de adotante (sub e word) NÃO foram varridos"
+    proc = subprocess.run(args + [path], capture_output=True, text=True)
     return proc.returncode, proc.stdout, proc.stderr, declared
 
 
 def build(scene_path, tsv, out, members):
+    # --out que é link: recusa (o rmtree de um link falha calado e o conteúdo ficaria no alvo, achado 2 da passada isolada)
+    if os.path.islink(out):
+        raise Unmeasured(f"a pasta de saída é um link simbólico: {out} (passe o caminho real)")
+    out = os.path.realpath(out)
     if os.path.exists(out) and (not os.path.isdir(out) or os.listdir(out)):
         raise Unmeasured(f"a pasta de saída existe e não está vazia: {out}")
     scene = scene_lint.load_yaml(scene_path)
@@ -156,7 +255,7 @@ def build(scene_path, tsv, out, members):
         defects = scene_lint.lint(scene, json.load(fh))
     if defects:
         raise Refused("a cena tem defeitos: " + "; ".join(f"{c} {p}" for c, p, _ in defects[:5]))
-    snap = frozen_snapshot(scene, tsv)
+    snap, dropped = frozen_snapshot(scene, tsv)
     at = snap["state"].get("at") or "sem data"
     banner = f"Tour: retrato congelado de {at}. Nada aqui é ao vivo e nada é enviado."
     files = {}
@@ -167,17 +266,30 @@ def build(scene_path, tsv, out, members):
         files["tour-shim.js"] = fh.read()
     files["tour-data.js"] = ("// gerado por scene_tour.py (KG-123): retrato congelado e higienizado; não edite\n"
                              "window.SCENE_TOUR = " + json.dumps(snap, ensure_ascii=False, indent=1).replace("</", "<\\/") + ";\n")
-    os.makedirs(out, exist_ok=True)
-    for name, text in files.items():
-        with open(os.path.join(out, name), "w", encoding="utf-8") as fh:
-            fh.write(text)
-    rc, so, se, declared = leak_scan(out, members)
-    if rc != 0:
-        shutil.rmtree(out, ignore_errors=True)
+    # escreve numa pasta irmã temporária e só a renomeia para o destino com tudo verde (achado 4): falha no meio
+    # nunca deixa pasta parcial no destino, e a temporária some no finally
+    parent = os.path.dirname(out)
+    os.makedirs(parent, exist_ok=True)
+    tmp = tempfile.mkdtemp(prefix=".scene-tour-", dir=parent)
+    try:
+        for name, text in files.items():
+            with open(os.path.join(tmp, name), "w", encoding="utf-8") as fh:
+                fh.write(text)
+        rc, so, se, declared = leak_scan(tmp, members)
         if rc == 1:
-            raise Refused(f"a varredura de vazamento achou {len(so.splitlines())} linha(s); a pasta foi apagada:\n{so.strip()}")
-        raise Unmeasured(f"a varredura de vazamento não julgou (rc {rc}): {se.strip()[:300]}")
-    return snap, declared
+            raise Refused(f"a varredura de vazamento achou {len(so.splitlines())} linha(s); nada foi publicado:\n"
+                          + so.replace(tmp, "<tour>").strip())
+        if rc != 0:
+            raise Unmeasured(f"a varredura de vazamento não julgou (rc {rc}): {se.strip()[:300]}")
+        if os.path.isdir(out):
+            os.rmdir(out)   # vazia, conferida acima; rmdir falha alto se algo entrou nela no meio
+        os.replace(tmp, out)
+    finally:
+        if os.path.lexists(tmp):
+            shutil.rmtree(tmp, ignore_errors=True)
+            if os.path.lexists(tmp):
+                raise Unmeasured(f"a pasta temporária não foi apagada: {tmp}")
+    return snap, declared, dropped
 
 
 def main(argv):
@@ -201,7 +313,7 @@ def main(argv):
         print(__doc__, file=sys.stderr)
         return 2
     try:
-        snap, declared = build(scene_path, tsv, os.path.abspath(out), members)
+        snap, declared, dropped = build(scene_path, tsv, os.path.abspath(out), members)
     except Refused as exc:
         print(f"scene-tour: REFUSED: {exc}", file=sys.stderr)
         return 1
@@ -214,6 +326,8 @@ def main(argv):
     st = snap["state"]
     print(f"scene-tour: {out} pronto (cena {snap['scene'].get('id')}, retrato {st.get('status')} de {st.get('at')}, "
           f"{len(st.get('actors') or [])} ator(es)); varredura de vazamento limpa ({declared})")
+    if dropped:
+        print("scene-tour: campos fora da lista de permissão, descartados: " + ", ".join(dropped))
     return 0
 
 
