@@ -81124,6 +81124,140 @@ print(",".join(sorted(k)))' "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>/
   rm -rf "${sb}"
 }
 _family run_scene_selftests
+run_scene_tour_selftests() {
+  echo ""
+  echo "▸ scene_tour — fatia 7 da Fábrica 3D (KG-123): tour público por retrato congelado e higienizado, sem servidor"
+  # selftest-covers: .claude/utils/scene/scene_tour.py .claude/utils/scene/tour/tour-shim.js .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene3d.js .claude/validation/door-leak-scan.sh
+  local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc members="${REPO_ROOT}/docs/evolution/federation/members.yaml"
+  if [ ! -f "${sc}/scene_tour.py" ]; then record_fail "scene_tour" "SUT ausente: ${sc}/scene_tour.py"; return; fi
+  if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_tour: PyYAML ausente, o gerador sai rc 2 (não mediu)"; return; fi
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  _st_gen() { if out="$(python3 -I "$1" "${@:2}" 2>&1)"; then rc=0; else rc=$?; fi; }
+  # a cópia do sandbox espelha o repo (o gerador acha a varredura em ../../validation a partir de si)
+  _st_copy() { rm -rf "$1"; mkdir -p "$1/.claude/utils" "$1/.claude/validation"; cp -r "${sc}" "$1/.claude/utils/scene"
+    cp "${REPO_ROOT}/.claude/validation/door-leak-scan.sh" "$1/.claude/validation/"; rm -rf "$1/.claude/utils/scene/__pycache__"; }
+  _st_mutate() { # $1 arquivo · $2 âncora · $3 troca: rc 1 se a âncora não casar exatamente 1 vez (mutante não aplicado)
+    python3 -I - "$1" "$2" "$3" <<'PY'
+import sys
+p, a, b = sys.argv[1:4]; s = open(p, encoding="utf-8").read()
+if s.count(a) != 1: sys.exit(1)
+open(p, "w", encoding="utf-8").write(s.replace(a, b))
+PY
+  }
+  # (t1) a demo vira tour: rc 0, os oito arquivos, sem a linha crua do pulso, sem fetch para o servidor, e a varredura
+  #      de vazamento das portas, rodada de novo aqui por fora, sai limpa
+  _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/tour" --members "${members}"
+  local f miss=""
+  for f in index.html 3d.html scene.css scene-core.js scene.js scene3d.js tour-shim.js tour-data.js; do [ -f "${sb}/tour/${f}" ] || miss="${miss} ${f}"; done
+  if [ "${rc}" = "0" ] && [ -z "${miss}" ] && ! grep -q '"row"' "${sb}/tour/tour-data.js" \
+     && ! grep -qE '(href|src)="/' "${sb}/tour/index.html" "${sb}/tour/3d.html" \
+     && grep -q "connect-src 'none'" "${sb}/tour/index.html" && grep -q "connect-src 'none'" "${sb}/tour/3d.html" \
+     && bash "${REPO_ROOT}/.claude/validation/door-leak-scan.sh" --members "${members}" "${sb}/tour" >/dev/null 2>&1; then
+    record_pass "scene_tour: (t1) a demo vira tour estático (8 arquivos, sem row, caminhos relativos, connect-src 'none') e a varredura de vazamento sai limpa"
+  else record_fail "scene_tour: (t1)" "rc=${rc} faltam:${miss:- nenhum} $(_emit "${out}" | head -c 300)"; fi
+  # (t2) o shim, medido no node: GET pelo retrato, GET fora dele 404, POST {ok:false} 405, EventSource fechado.
+  #      MUTANTE: o shim sem o portão de método deixa o POST sair 200 com o estado
+  local shimjs
+  shimjs="$(cat <<'JS'
+const fs = require('fs'); const [shim, data] = process.argv.slice(1);  // com -e não há script em argv[1]
+globalThis.window = globalThis; globalThis.location = { href: 'file:///tour/index.html' };
+eval(fs.readFileSync(data, 'utf8')); eval(fs.readFileSync(shim, 'utf8'));
+(async () => {
+  const s = await fetch('/api/scene'); const sj = await s.json();
+  const st = await fetch('api/state?rev=x'); const stj = await st.json();
+  const miss = await fetch('/api/other');
+  const post = await fetch('/api/state', { method: 'POST', body: '{}' }); const pj = await post.json();
+  const es = new EventSource('/api/events');
+  console.log([s.status, !!sj.id, st.status, stj.frozen === true, miss.status, post.status, pj.ok === false, es.readyState].join(','));
+})().catch(e => { console.log('ERR ' + e); process.exit(3); });
+JS
+)"
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene_tour: (t2) node ausente: o shim não foi medido fora do navegador"
+  elif [ ! -f "${sb}/tour/tour-data.js" ]; then record_fail "scene_tour: (t2)" "sem tour-data.js do (t1)"
+  else
+    local real mut
+    real="$(node -e "${shimjs}" "${sc}/tour/tour-shim.js" "${sb}/tour/tour-data.js" 2>&1 || true)"
+    cp "${sc}/tour/tour-shim.js" "${sb}/shim-mut.js"
+    if _st_mutate "${sb}/shim-mut.js" "if (method !== 'GET' && method !== 'HEAD') {" "if (false) {"; then
+      mut="$(node -e "${shimjs}" "${sb}/shim-mut.js" "${sb}/tour/tour-data.js" 2>&1 || true)"
+      if [ "${real}" = "200,true,200,true,404,405,true,2" ] && [ "${mut}" != "${real}" ]; then
+        record_pass "scene_tour: (t2) o shim responde GET pelo retrato, 404 fora dele, POST {ok:false} 405 e EventSource fechado; o mutante sem o portão de método deixa o POST passar"
+      else record_fail "scene_tour: (t2)" "real=«${real}» mutante=«${mut}»"; fi
+    else record_fail "scene_tour: (t2)" "mutação não aplicada: o portão de método não casou 1 vez no tour-shim.js"; fi
+  fi
+  # (t3) caminho de máquina no retrato recusa (rc 1, nada escrito); MUTANTE sem o filtro publica
+  python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}/leaky.yaml" "/home/conta/onion/pulso" <<'PY'
+import sys, yaml
+s = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); s["title"] = f"Batuta em {sys.argv[3]}"
+yaml.safe_dump(s, open(sys.argv[2], "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+PY
+  local demo_tsv="${sc}/demo/pulse-latest.demo.tsv" rc_real out_real
+  _st_gen "${sc}/scene_tour.py" --scene "${sb}/leaky.yaml" --tsv "${demo_tsv}" --out "${sb}/t3" --members "${members}"; rc_real="${rc}"; out_real="${out}"
+  _st_copy "${sb}/m3"
+  if _st_mutate "${sb}/m3/.claude/utils/scene/scene_tour.py" 'MACHINE_PATH = re.compile(r"(' 'MACHINE_PATH = re.compile(r"(?!x)x('; then
+    _st_gen "${sb}/m3/.claude/utils/scene/scene_tour.py" --scene "${sb}/leaky.yaml" --tsv "${demo_tsv}" --out "${sb}/m3out" --members "${members}"
+    if [ "${rc_real}" = "1" ] && grep -q "caminho de máquina" <<< "${out_real}" && [ ! -e "${sb}/t3" ] && [ "${rc}" = "0" ]; then
+      record_pass "scene_tour: (t3) caminho de máquina no retrato recusa com rc 1 sem escrever; o mutante sem o filtro publica"
+    else record_fail "scene_tour: (t3)" "real rc=${rc_real} pasta=$([ -e "${sb}/t3" ] && echo sim || echo não) · mutante rc=${rc}: $(_emit "${out_real}" | head -c 200)"; fi
+  else record_fail "scene_tour: (t3)" "mutação não aplicada: o MACHINE_PATH não casou 1 vez"; fi
+  # (t4) a varredura das portas é a segunda barreira: sem o filtro, a home REAL de quem roda é achada pelo
+  #      door-leak-scan.sh (rc 1, pasta apagada); o MUTANTE duplo (sem filtro e sem a varredura) publica o vazamento
+  local acct; acct="$(id -un)"
+  python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}/leaky-real.yaml" "/home/${acct}/onion" <<'PY'
+import sys, yaml
+s = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); s["title"] = f"Batuta em {sys.argv[3]}"
+yaml.safe_dump(s, open(sys.argv[2], "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+PY
+  if [ ! -d "/home/${acct}" ]; then record_skip "scene_tour: (t4) quem roda não tem home em /home: a família home da varredura não tem conta a achar"
+  else
+    _st_gen "${sb}/m3/.claude/utils/scene/scene_tour.py" --scene "${sb}/leaky-real.yaml" --tsv "${demo_tsv}" --out "${sb}/t4" --members "${members}"; rc_real="${rc}"; out_real="${out}"
+    _st_copy "${sb}/m4"
+    if _st_mutate "${sb}/m4/.claude/utils/scene/scene_tour.py" 'MACHINE_PATH = re.compile(r"(' 'MACHINE_PATH = re.compile(r"(?!x)x(' \
+       && _st_mutate "${sb}/m4/.claude/utils/scene/scene_tour.py" '    rc, so, se, declared = leak_scan(out, members)' '    rc, so, se, declared = 0, "", "", "mutante"'; then
+      _st_gen "${sb}/m4/.claude/utils/scene/scene_tour.py" --scene "${sb}/leaky-real.yaml" --tsv "${demo_tsv}" --out "${sb}/m4out" --members "${members}"
+      if [ "${rc_real}" = "1" ] && grep -q "varredura de vazamento achou" <<< "${out_real}" && [ ! -e "${sb}/t4" ] && [ "${rc}" = "0" ]; then
+        record_pass "scene_tour: (t4) sem o filtro, a varredura das portas acha a home real (rc 1, pasta apagada); o mutante sem a varredura publica"
+      else record_fail "scene_tour: (t4)" "sem filtro rc=${rc_real} pasta=$([ -e "${sb}/t4" ] && echo sim || echo não) · mutante duplo rc=${rc}: $(_emit "${out_real}" | head -c 200)"; fi
+    else record_fail "scene_tour: (t4)" "mutação não aplicada: o MACHINE_PATH ou a chamada da varredura não casou 1 vez"; fi
+  fi
+  # (t5) visor que mudou sem o gerador acompanhar recusa (rc 2), nunca publica um tour que aponta para o servidor;
+  #      e a pasta de saída não vazia também é rc 2
+  _st_copy "${sb}/m5"
+  if _st_mutate "${sb}/m5/.claude/utils/scene/viewer/scene3d.js" 'location.replace(`/?3d=${reason}`)' 'location.replace(`/?3d=${reason}&x=1`)'; then
+    _st_gen "${sb}/m5/.claude/utils/scene/scene_tour.py" --demo --out "${sb}/m5out" --members "${members}"; rc_real="${rc}"; out_real="${out}"
+    _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/tour" --members "${members}"
+    if [ "${rc_real}" = "2" ] && grep -q "âncora do visor" <<< "${out_real}" && [ ! -e "${sb}/m5out" ] && [ "${rc}" = "2" ]; then
+      record_pass "scene_tour: (t5) âncora do visor que sumiu sai rc 2 sem escrever; pasta de saída não vazia sai rc 2"
+    else record_fail "scene_tour: (t5)" "âncora rc=${rc_real} · pasta cheia rc=${rc}: $(_emit "${out_real}" | head -c 200)"; fi
+  else record_fail "scene_tour: (t5)" "mutação não aplicada: o fallback não casou 1 vez no scene3d.js"; fi
+  # (t6) o tour abre sem servidor da cena: servido como arquivo estático (http.server) e por file://, o 2D desenha os
+  #      atores e o aviso de congelado, e o 3D monta o canvas sem cair no 2D (swiftshader). Sem navegador: skip declarado
+  local br="" c
+  if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then br="${ONION_SCENE_BROWSER}"
+  else for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { br="${c}"; break; }; done; fi
+  if [ -z "${br}" ] || [ ! -f "${sb}/tour/index.html" ]; then record_skip "scene_tour: (t6) sem navegador headless (ou sem o tour do t1): o tour não foi aberto no navegador"
+  else
+    _st_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"
+      timeout 60 "${br}" --no-sandbox --use-gl=swiftshader --enable-unsafe-swiftshader --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
+      rm -rf "${prof}"; }
+    local port pid d2 d3 df
+    port="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')"
+    python3 -I -m http.server "${port}" --bind 127.0.0.1 --directory "${sb}/tour" >/dev/null 2>&1 & pid=$!
+    sleep 1
+    d2="$(_st_dom "http://127.0.0.1:${port}/index.html")"; d3="$(_st_dom "http://127.0.0.1:${port}/3d.html")"
+    kill "${pid}" 2>/dev/null || true; wait "${pid}" 2>/dev/null || true
+    df="$(_st_dom "file://${sb}/tour/index.html")"
+    local ok2=0 ok3=0 okf=0
+    grep -q 'tour-banner' <<< "${d2}" && grep -q 'Sessão do hub' <<< "${d2}" && grep -q 'id="live-text">Atrasada' <<< "${d2}" && ok2=1
+    grep -q 'id="gl"' <<< "${d3}" && grep -q 'Sessão do hub' <<< "${d3}" && ! grep -q 'mode-note' <<< "${d3}" && ok3=1
+    grep -q 'Sessão do hub' <<< "${df}" && grep -q 'id="live-text">Atrasada' <<< "${df}" && okf=1
+    if [ -z "${d2}${d3}${df}" ]; then record_skip "scene_tour: (t6) o navegador (${br##*/}) não devolveu DOM: o tour não foi medido no navegador"
+    elif [ "${ok2}${ok3}${okf}" = "111" ]; then record_pass "scene_tour: (t6) sem servidor da cena o 2D (estático e file://) e o 3D (swiftshader) desenham o retrato congelado (navegador ${br##*/})"
+    else record_fail "scene_tour: (t6)" "2D estático=${ok2} 3D=${ok3} 2D file://=${okf}"; fi
+  fi
+  rm -rf "${sb}"
+}
+_family run_scene_tour_selftests
 
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 
