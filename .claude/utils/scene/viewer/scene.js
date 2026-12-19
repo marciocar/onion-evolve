@@ -217,10 +217,10 @@
     const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open));
   });
 
-  // polling condicional: 4 s com a aba visível, 30 s oculta; o servidor responde {same:true} quando nada mudou
+  // polling condicional: 4 s com a aba visível, 30 s oculta; o cliente manda ?sig=<revisão> e o servidor responde {same:true} sem corpo quando nada mudou (KG-116)
   async function poll() {
     try {
-      const d = await getJSON('/api/state' + (rev ? `?rev=${encodeURIComponent(rev)}` : ''));
+      const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
       if (!d.same) { state = d; rev = d.rev; render(); } else { if (state) { state.age_s = d.age_s; } renderLive(); }
     } catch (err) { renderLive(); }

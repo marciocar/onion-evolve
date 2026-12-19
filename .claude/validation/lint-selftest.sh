@@ -79953,7 +79953,7 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115)"
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116)"
   # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
@@ -80102,6 +80102,17 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
   # o servidor que já caiu (mutante que não sobe) não aborta a suíte: o kill falho sob set -e matava tudo
   _sc_srv_down() { kill "$(cat "${sb}/pid" 2>/dev/null)" 2>/dev/null || true; wait "$(cat "${sb}/pid" 2>/dev/null)" 2>/dev/null || true; }
   _sc_code() { curl -s -o /dev/null -m 5 -w '%{http_code}' "$@" 2>/dev/null || true; }
+  # sonda do polling condicional (KG-116): imprime «chaves do sig igual|sig ausente|sig diferente»; a resposta inteira
+  # vira «full» (tem actors e rev, sem same); servidor fora do ar ou URL vazia sai «down»
+  _sc_sig_probe() { python3 -I -c '
+import json, sys, urllib.request
+u = sys.argv[1] + "/api/state"
+get = lambda q: json.load(urllib.request.urlopen(u + q, timeout=5))
+kind = lambda d: "full" if ("actors" in d and d.get("rev") and "same" not in d) else ",".join(sorted(d))
+rev = get("")["rev"]
+other = ("1" if rev[0] == "0" else "0") + rev[1:]
+print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(get("?sig=" + other)))
+' "$1" 2>/dev/null || echo down; }
   if ! command -v curl >/dev/null 2>&1; then record_skip "scene: curl ausente, o visor não foi medido"
   else
     local u p rv
@@ -80112,11 +80123,11 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
       local got="$(_sc_code "${u}/") $(_sc_code -H "Host: evil.example:${p}" "${u}/") $(_sc_code -X POST "${u}/api/state") $(_sc_code -X PUT "${u}/") $(_sc_code -X DELETE "${u}/") $(_sc_code --path-as-is "${u}/../scene_lint.py")"
       if [ "${got}" = "200 403 405 405 405 404" ]; then record_pass "scene: (l) visor: GET 200, Host estranho 403, POST/PUT/DELETE 405, caminho fora da lista 404"
       else record_fail "scene: (l)" "esperado «200 403 405 405 405 404», veio «${got}»"; fi
-      # (m) polling por revisão: a mesma rev devolve {same:true}; e a cena pública não leva o binding
-      rv="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
-      local body; body="$(curl -s -m 5 "${u}/api/state?rev=${rv}")"
-      if [ -n "${rv}" ] && grep -q '"same": true' <<< "${body}"; then record_pass "scene: (m) /api/state?rev=<a mesma> devolve {same:true}"
-      else record_fail "scene: (m)" "rev=«${rv}» não deu same:true"; fi
+      # (m) polling por revisão (KG-116): ?sig=<a mesma> devolve só {same, age_s}, sem corpo de estado; ?sig ausente e
+      #     ?sig diferente devolvem o estado inteiro com a rev; e a cena pública não leva o binding
+      local body; body="$(_sc_sig_probe "${u}")"
+      if [ "${body}" = "age_s,same|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
+      else record_fail "scene: (m)" "esperado «age_s,same|full|full», veio «${body}»"; fi
       body="$(curl -s -m 5 "${u}/api/scene")"
       if grep -q 'binding\|demo-core' <<< "${body}"; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
       else record_pass "scene: (m) /api/scene não leva o binding nem o nome do repo"; fi
@@ -80146,7 +80157,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' 
     rv1="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
     sed -i 's/\tACTIVE\tdemo-core/\tIDLE_NO_QUEUE\tdemo-core/' "${sb}/live.tsv"
     rv2="$(curl -s -m 5 "${u}/api/state" | python3 -I -c 'import sys,json; print(json.load(sys.stdin)["rev"])' 2>/dev/null)"
-    local old; old="$(curl -s -m 5 "${u}/api/state?rev=${rv1}")"
+    local old; old="$(curl -s -m 5 "${u}/api/state?sig=${rv1}")"
     if [ -n "${rv1}" ] && [ -n "${rv2}" ] && [ "${rv1}" != "${rv2}" ] && [ -n "${old}" ] && ! grep -q '"same"' <<< "${old}"; then
       record_pass "scene: (n3) a rev muda com o retrato e a rev antiga recebe o estado inteiro"
     else record_fail "scene: (n3)" "rv1=«${rv1}» rv2=«${rv2}»"; fi
@@ -80179,6 +80190,22 @@ if s.count(sys.argv[3])!=1: sys.exit(3)
 open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "$1" "$2" "$3" "$4"
   }
   _scene3d_viewer_copy() { rm -rf "${sb}/$1"; mkdir -p "${sb}/$1"; cp "${sc}/viewer/"* "${sb}/$1/"; }
+  # (m3) os dois visores pedem com a revisão (?sig=), guardam a revisão nova do estado inteiro e mantêm o caminho âmbar
+  #      (lastOk velho > LATE_MS vira «late»), que o same:true renova e a queda do servidor não renova (KG-116).
+  #      Limite declarado: é presença no fonte, não execução no navegador; o mutante que volta ao ?rev reprova.
+  _sc_sig_viewers() {  # $1 = pasta do viewer · imprime quantos dos 2 visores têm as três peças
+    local n=0 f
+    for f in scene.js scene3d.js; do
+      if grep -qF '?sig=${encodeURIComponent(rev)}' "$1/${f}" && grep -qE 'rev = d\.rev' "$1/${f}" \
+        && grep -qE 'Date\.now\(\) - lastOk > LATE_MS' "$1/${f}"; then n=$((n + 1)); fi
+    done; echo "${n}"
+  }
+  if [ "$(_sc_sig_viewers "${sc}/viewer")" = "2" ]; then record_pass "scene: (m3) o 2D e o 3D pedem ?sig=<revisão>, guardam a revisão e mantêm o âmbar por lastOk"
+  else record_fail "scene: (m3)" "só $(_sc_sig_viewers "${sc}/viewer") de 2 visores têm ?sig, rev = d.rev e o caminho late"; fi
+  _scene3d_viewer_copy mutsigv
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mutsigv/scene3d.js" '?sig=${encodeURIComponent(rev)}' '?rev=${encodeURIComponent(rev)}' \
+     && [ "$(_sc_sig_viewers "${sb}/mutsigv")" = "1" ]; then record_pass "scene: (m3) mutante: o 3D que volta ao ?rev reprova"
+  else record_fail "scene: (m3) mutante" "o 3D com ?rev não foi visto"; fi
   # (p) o viewer real passa na guarda (rc 0): sem isso os mutantes abaixo podem reprovar por outro motivo
   _scene3d_vc "${sc}/viewer"
   if [ "${rc}" = "0" ]; then record_pass "scene: (p) o viewer/ passa na guarda estática (rc 0)"
@@ -80251,6 +80278,20 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
         record_pass "scene: (t) /3d serve o canvas do 3D e /scene3d.js serve JavaScript; o mutante sem a rota devolve 404"
       else record_fail "scene: (t)" "/3d=«${r3d}» /scene3d.js=«${rjs}» mutante=«${rmut}»"; fi
     else record_fail "scene: (t)" "mutação não aplicada: a rota /3d não casou 1 vez no scene_server.py"; fi
+    # (m2) MUTANTES do polling condicional (KG-116): o servidor que ignora o sig, o que ainda lê ?rev e o que devolve o
+    #      corpo de estado no same:true; cada um tem de mudar a assinatura da sonda (m)
+    local mut mid manc msub mgot
+    for mut in 'm2a~if sig and sig == payload["rev"]:~if False:~ignora o sig' \
+               'm2b~.get("sig", [""])[0]~.get("rev", [""])[0]~lê ?rev em vez de ?sig' \
+               'm2c~payload = {"same": True, "age_s": payload.get("age_s")}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
+      IFS='~' read -r mid manc msub _ <<< "${mut}"
+      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
+      if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
+        _sc_srv_up "${sb}/mutsig/scene_server.py"; mgot="$(_sc_sig_probe "$(cat "${sb}/url")")"; _sc_srv_down
+        if [ "${mgot}" != "age_s,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu ou não subiu: «${mgot}»"; fi
+      else record_fail "scene: (${mid})" "âncora do mutante não casou 1 vez no scene_server.py"; fi
+    done
   else record_skip "scene: (t) curl ausente, as rotas do 3D não foram medidas"; fi
   # (p6) MUTANTE: @import relativo ao protocolo no CSS e o truque do userinfo («localhost:80@host») também são externos
   _scene3d_viewer_copy mutv6

@@ -10,7 +10,8 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - recusa com 403 um Host que não seja 127.0.0.1:<porta> ou localhost:<porta> (DNS rebinding);
   - aceita só GET e HEAD; todo outro método recebe 405, e nada é escrito em lugar nenhum;
   - serve uma lista fixa de arquivos de viewer/, nunca um caminho tirado da URL;
-  - /api/state?rev=<rev> responde {"same": true} quando nada mudou (polling condicional);
+  - /api/state?sig=<rev> responde {"same": true, "age_s": N} sem corpo de estado quando nada mudou (polling condicional,
+    KG-116); sig diferente ou ausente recebe o estado inteiro;
   - /api/state sempre responde: se o adaptador falhar, o estado sai «unmeasured» com o motivo (KG-76), nunca a
     conexão fechada sem resposta;
   - toda resposta leva os mesmos cabeçalhos de segurança (CSP, nosniff, no-store), os erros da biblioteca inclusos:
@@ -146,9 +147,12 @@ def make_handler(scene, tsv_path, port):
                 return self._send(200, scene_json, "application/json; charset=utf-8")
             if url.path == "/api/state":
                 payload = state_payload()
-                rev = urllib.parse.parse_qs(url.query).get("rev", [""])[0]
-                if rev and rev == payload["rev"]:
-                    payload = {"same": True, "rev": payload["rev"], "status": payload["status"], "age_s": payload.get("age_s")}
+                # polling condicional (KG-116): o cliente manda ?sig=<a revisão que tem>; igual à atual, a resposta não leva
+                # corpo de estado, só a idade do retrato (a frase ao vivo «há N s» a usa). sig diferente ou ausente: o estado
+                # inteiro, com a revisão nova em "rev". Status novo muda a revisão, então o ramo same nunca esconde um status.
+                sig = urllib.parse.parse_qs(url.query).get("sig", [""])[0]
+                if sig and sig == payload["rev"]:
+                    payload = {"same": True, "age_s": payload.get("age_s")}
                 return self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 
