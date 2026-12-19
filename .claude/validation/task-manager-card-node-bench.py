@@ -275,7 +275,9 @@ def c_quota(tm=None):
                 f"{w.edges('KG-1', store)} ({err[-200:]} {err2[-200:]})")
     w.mode("")
     rc, _, err = w.run("sync")
-    if rc != 0 or ("TRACES_TO", "nasce de", TEMA) not in w.edges("SAC-2") \
+    # o provider falso não tem o verbo link.create: a relação estruturada é recusada, vai para links_failed e o sync sai
+    # rc 1 (KG-63); o nó e as arestas sobem do mesmo jeito
+    if rc != 1 or "link.create" not in err or ("TRACES_TO", "nasce de", TEMA) not in w.edges("SAC-2") \
             or w.edges("SAC-3") != [("TRACES_TO", "relacionado", "SAC-2")]:
         return f"o sync não levou o nó ao id remoto: rc {rc}, {w.edges('SAC-2')} {w.edges('SAC-3')} ({err[:300]})"
     return ""
