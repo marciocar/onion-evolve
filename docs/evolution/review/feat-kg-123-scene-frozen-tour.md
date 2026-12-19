@@ -1,0 +1,77 @@
+---
+branch: feat/kg-123-scene-frozen-tour
+pr: pendente
+date: 2026-12-19
+reviewed_diff_sha256: pendente
+reviewed_head: d6b7f30e4
+findings_total: 10
+findings_real: 10
+findings_blocking: 2
+tokens: 105000
+duration_min: 24
+findings_fixed: 10
+verdict: REJECTED_AND_FIXED
+elenxo: true
+reviewer: "refutador isolado em duas passadas, conduzido pelo team-lead (cópia mktemp, só leitura, sem o raciocínio do autor); a 1ª leu 0b303a37, a 2ª (delta) leu d6b7f30e4"
+nota: "KG-123, fatia 7 da Fábrica 3D: tour público por retrato congelado e higienizado. 1ª passada sobre 0b303a37: 7 achados, 7 reais, 2 bloqueantes, todos curados em 65c4aaed4. 2ª passada (delta) sobre d6b7f30e4: aprovou as 7 curas e achou 3 novos, 3 reais, 0 bloqueantes, curados em dd2ffe1c7 DEPOIS da 2ª passada, sem 3ª passada (pequenos e cobertos pela bancada: (t3b), (t10) e o .live.frozen). tokens: ~45000 na 2ª passada; a 1ª sem número (estimativa do core ~60000). duration_min: ~9 na 2ª + ~15 na 1ª."
+---
+
+# Passada adversarial: `feat/kg-123-scene-frozen-tour`
+
+## O que muda
+
+Um gerador novo, `.claude/utils/scene/scene_tour.py`, monta o tour público da cena numa pasta estática que abre sem
+servidor (inclusive por `file://`). O retrato de `/api/scene` e `/api/state` fica congelado em `tour-data.js` e passa
+por uma lista de permissão tipada. Depois a pasta passa pela varredura de vazamento das portas (`door-leak-scan.sh`,
+famílias `sub,word,home`), numa temporária irmã que só vira o destino com tudo verde. O shim `tour/tour-shim.js`
+responde GET pelo retrato só na mesma origem, devolve `{ok:false}` a todo outro método e troca o `EventSource` por um
+stub fechado. Os visores mudam em um ponto: com `frozen: true` dizem «Retrato congelado em <data>», sem âmbar.
+
+## Achados
+
+1ª passada, sobre `0b303a37`: 7 achados, 7 reais, 2 bloqueantes. Todos curados em `65c4aaed4`.
+
+1. **(bloqueante)** A varredura rodava `word,home` e deixava a `sub` de fora: um id de adotante sem prefixo `onion-` no
+   título saía publicado. Curado: `sub,word,home` com o registro; sem registro, só `home`, e a saída declara isso.
+2. **(bloqueante)** `--out` que é link simbólico: o `rmtree` falhava calado e os arquivos ficavam no alvo. Curado:
+   o link recusa com rc 2, e a escrita atômica (achado 4) tira o `rmtree` do destino.
+3. Higiene por lista de bloqueio (e-mail, IP, URL, token, `../`, `~user`, `C:/` passavam). Curado: lista de permissão
+   tipada; campo desconhecido sai descartado e nomeado; `class` só pelo `binding.map`; texto livre com filtro de
+   segredo e contato.
+4. Falha no meio da escrita deixava pasta parcial. Curado: temporária irmã, `os.replace` com tudo verde, `finally`.
+5. O tour nascia com «Atrasada… 168 h». Curado: os visores leem `frozen:true` e dizem «Retrato congelado em <data>».
+6. O shim casava só o sufixo do caminho, e outra origem respondia pelo retrato. Curado: mesma origem e caminho exato.
+7. A bancada não pegava os achados 1 e 3. Curado: casos (t2), (t3), (t7), (t8), (t9) e (t6), cada um com mutante.
+
+2ª passada (delta), sobre `d6b7f30e4`: aprovou as 7 curas; 3 achados novos, 3 reais, 0 bloqueantes. Curados em
+`dd2ffe1c7` **depois da 2ª passada, sem 3ª passada**, por serem pequenos e cobertos pela bancada.
+
+8. O `mkdtemp` nasce 0700 e o `--out` saía 700 (servidor de outro usuário não lê). Curado: `chmod` pelo umask, lido de
+   `/proc/self/status` sem alterar o do processo. Caso (t10).
+9. `~` e `..` soltos barravam texto comum («Carregando... ~5 min»). Curado: `~/` e `~conta`; `..` só como segmento de
+   caminho. Caso (t3b).
+10. Faltava `.live.frozen` no `scene.css`. Curado: bolinha na cor neutra.
+
+## Mutantes
+
+A família `run_scene_tour_selftests` roda em modo estrito com 11 casos, 0 pulados e 0 falhas. Cada mutante abaixo foi
+medido divergindo:
+
+- shim sem o portão de método e shim sem a conferência de origem (t2);
+- gerador sem o filtro de texto (t3) e com o `~` solto de antes (t3b);
+- gerador sem filtro e sem varredura, que publica a home real (t4);
+- gerador sem a família `sub` (t7);
+- lista de permissão com o descarte virando cópia, e sem o enum de `class` (t8);
+- gerador sem a recusa do link (t9);
+- gerador sem o `chmod` (t10);
+- tour com `frozen:false`, que volta a «Atrasada» no navegador (t6).
+
+A família `scene` inteira segue verde em modo estrito (137 casos).
+
+## Limites declarados
+
+- O filtro de texto é por padrão: nome de pessoa ou de cliente fora do registro da federação não é visto (a família
+  `sub` vê só os ids registrados), nem segredo montado por partes.
+- A varredura tem os tetos dela: conta de outra máquina fora do registro não é vista.
+- A frase do veredito é a da hora do congelamento; o tour não publica sozinho, publicar é ato de quem roda o gerador.
+- Os achados 8 a 10 não tiveram 3ª passada isolada: a cobertura deles é a bancada.
