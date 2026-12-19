@@ -266,16 +266,18 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 - **Higiene por lista de permissão:** cada campo do retrato tem tipo declarado (`SCENE_SPEC`, `STATE_SPEC`); campo fora
   da lista é descartado e nomeado na saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor,
   data, enum) recusa; o `class` de cada ator só passa se for chave do `binding.map` dele. O texto livre (título, frase,
-  rótulo, motivo) recusa com rc 1 e o campo nomeado se casar caminho de máquina, `..`, drive do Windows, e-mail, IPv4,
-  URL ou token (`sk-`, `session_`, `ghp_`, `xox?-`, `AKIA`).
+  rótulo, motivo) recusa com rc 1 e o campo nomeado se casar caminho de máquina (inclusive `~/` e `~conta`), `..` como
+  segmento de caminho, drive do Windows, e-mail, IPv4, URL ou token (`sk-`, `session_`, `ghp_`, `xox?-`, `AKIA`); texto
+  comum como «Carregando... ~5 min» passa.
 - **Varredura das portas:** o gerador escreve numa pasta temporária irmã e roda nela o `door-leak-scan.sh` (o passo 5a
   da publicação), com o registro da federação (famílias `sub,word,home`) ou, sem registro legível, só `home`, e diz
   qual na saída. Achado apaga a temporária e sai rc 1; só com tudo verde a temporária vira `--out` (`os.replace`), e
-  falha no meio nunca deixa pasta parcial. `--out` que é link simbólico recusa com rc 2.
+  falha no meio nunca deixa pasta parcial; a pasta publicada leva o modo do umask (o 0700 do `mkdtemp` não chega ao
+  destino). `--out` que é link simbólico recusa com rc 2.
 - **Visores:** fora o `frozen`, o tour copia os visores de `viewer/` e reescreve só os caminhos absolutos
   (`/scene.css`, `/3d`, `/`, `/?3d=`). Cada reescrita é uma âncora que tem de casar exatamente uma vez; visor que mudou
   sem o gerador acompanhar sai rc 2, nunca um tour que aponta para o servidor.
-- **Bancada:** família `run_scene_tour_selftests`, casos (t1) a (t9): a demo vira tour limpo; o shim medido no node
+- **Bancada:** família `run_scene_tour_selftests`, casos (t1) a (t10), mais o (t3b): a demo vira tour limpo; o shim medido no node
   (mutantes sem o portão de método e sem a origem); o filtro de texto em sete padrões (mutante sem ele publica); a
   varredura como segunda barreira (mutante duplo publica a home real, e nenhuma temporária sobra); a âncora do visor e a
   pasta não vazia (rc 2); a família `sub` com um id do registro sem prefixo `onion-` (mutante sem a `sub` publica); a
