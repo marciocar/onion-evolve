@@ -2,8 +2,7 @@
 branch: feat/kg-115-scene-navigation
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: 9fe1148cb9782aebec202fadfed62ad41ef0f532989fdba1b089daf83ea5cd85
-reviewed_code_sha256: 3b63163406be43c7de0e13eff4470abf3e4f6bf8a360a645ddadceaf318d6fd5
+reviewed_diff_sha256: pendente
 reviewed_head: df44c7df6aac1045bbe7e110a063d49b0c0b478e
 findings_total: 13
 findings_real: 13
