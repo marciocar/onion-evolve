@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.4.0 | **Última atualização**: 2026-12-18 | **Categoria**: Conceitos
+> **Versão**: 1.5.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,15 +12,15 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.4.0 |
+| **Versão** | 1.5.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-18 (fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
-| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`) |
+| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 13 registros da fatia 5, de (x1) a (x5), com 11 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 13 registros da fatia 5, de (x1) a (x5), com 11 mutantes; mais 6 registros da fatia 6, (m), (m2a) a (m2c) e (m3), com 4 mutantes) |
 
 ---
 
@@ -244,6 +244,25 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
 - **Fora desta fatia:** som (`I_SYNTH_AUDIO_NO_FILES`, parqueado para o maestro), presets de câmera nomeados além de
   estação/chão, painel aberto desligando as teclas (hoje o W anda a câmera com o painel aberto), clique duplo no 3D e o
   `cue` por transição como campo da cena.
+
+## 🔁 Polling condicional por revisão (fatia 6, KG-116)
+
+- **O contrato.** O visor manda `GET /api/state?sig=<revisão>`. Se a revisão é a atual, o servidor responde
+  `{"same": true, "age_s": N}`: nenhum corpo de estado, só a idade do retrato, que a frase ao vivo usa. Com `sig`
+  diferente ou ausente, a resposta é o estado inteiro, com a revisão nova em `rev`. O parâmetro se chama `sig` e o campo
+  da resposta continua `rev` (o nome do adaptador e da bancada); o `?rev=` antigo não é mais lido, e uma aba velha que
+  ainda o mande recebe o estado inteiro a cada pedido, sem quebrar.
+- **Por que o same não leva `status`.** A revisão cobre os bytes do retrato e o veredito sobre eles: status novo muda a
+  revisão, então o ramo same nunca esconde um status. Medido no demo: 31 bytes contra 2064 do estado inteiro.
+- **Ritmo e luz âmbar.** 4 s com a aba visível e 30 s com ela oculta, nos dois visores. Toda resposta 200, o same
+  inclusive, renova o `lastOk`; a queda do servidor cai no `catch` e não renova, e depois de 60 s (`LATE_MS`) o ponto
+  fica âmbar com «o servidor da cena não responde».
+- **Bancada.** (m) sonda o servidor real: sig igual dá só `age_s,same`, sig ausente e sig diferente dão o estado
+  inteiro. (m2a) a (m2c) são mutantes do servidor (ignora o sig, lê `?rev`, devolve o corpo no same) e todos mudam a
+  sonda. (m3) confere nos dois visores o `?sig=`, o `rev = d.rev` e o caminho `late` por `lastOk`, com o mutante do 3D
+  que volta ao `?rev`.
+- **Limite declarado.** O (m3) mede presença no fonte, não o navegador: a luz âmbar não é exercida com o servidor
+  derrubado de verdade numa aba aberta.
 
 ## 🔗 Relacionados
 

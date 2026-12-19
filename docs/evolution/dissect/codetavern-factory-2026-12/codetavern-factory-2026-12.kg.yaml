@@ -920,6 +920,29 @@ nodes:
       method: "measurement: navegador headless e bancada"
       locality: "repo"
 
+  - id: E_SIG_CONDITIONAL_POLL
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    x_dissect_level: 3
+    label: "A fatia 6 do scene.v1 (KG-116, 2026-12-19): o visor manda ?sig=<revisão> e, sem mudança, o servidor responde {same:true, age_s} sem corpo (31 bytes contra 2064); sig diferente ou ausente recebe o estado inteiro."
+    narrative: >-
+      Cura I_REVISION_CONDITIONAL_POLL. O laço por revisão já existia por ?rev= desde a fatia 1; a fatia troca o
+      parâmetro para sig, tira do same o status e a rev (status novo muda a revisão) e deixa só a idade do retrato. O 2D e
+      o 3D pedem com ?sig=, 4 s visível e 30 s oculta, e a luz âmbar segue pelo lastOk, que o same renova e a queda não
+      renova. Medido por curl contra scene_server.py --demo e pela bancada com 4 mutantes. Limite: o âmbar é conferido no
+      fonte, não com o servidor derrubado numa aba aberta.
+    trace: docs/knowledge-base/concepts/scene-projection.md
+    verified_at: "2026-12-19"
+    verified_against: "curl contra scene_server.py --demo em 127.0.0.1; run_scene_selftests (--families scene, estrito) 143 passam, 0 falham"
+    provenance:
+      source: "sessão de execução do core no KG-116, sob a batuta dourada do maestro"
+      locator: "card KG-116, fase 1 (KG-122)"
+      method: "measurement: curl e bancada"
+      locality: "repo"
+
 edges:
   - from: E_N0_IDENTITY
     to: D_CODETAVERN_VERDICT
@@ -1062,3 +1085,9 @@ edges:
   - from: D_SCENE_3D_PRIMITIVES
     to: D_CODETAVERN_VERDICT
     edge_type: TRACES_TO
+  - from: E_SIG_CONDITIONAL_POLL
+    to: I_REVISION_CONDITIONAL_POLL
+    edge_type: SUPPORTS
+  - from: E_SIG_CONDITIONAL_POLL
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
