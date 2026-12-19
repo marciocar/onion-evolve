@@ -79,6 +79,7 @@
     const k = String(key || '').toLowerCase();
     if (k === '0') return { kind: 'all' };
     if (k === 't') return { kind: 'tour' };   // KG-124: inicia ou para o tour
+    if (k === 'm') return { kind: 'sound' };  // KG-125: liga ou desliga o som
     if (/^[1-9]$/.test(k)) return Number(k) <= (count || 0) ? { kind: 'station', n: Number(k) } : null;
     return WALK[k] ? { kind: 'walk', dx: WALK[k][0], dz: WALK[k][1] } : null;
   }
@@ -177,5 +178,82 @@
     return reduced ? { cam: to, flight: null } : { cam, flight: { from: cam, to, t0: now } };
   }
 
-  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap, tourPlan, makeTour, planFlight };
+  // ── KG-125: efeitos sonoros sintetizados com chave de ligar e desligar, UMA só lógica para o 2D e o 3D (I_SYNTH_AUDIO_NO_FILES) ──
+  // Web Audio, nenhum arquivo de som. Desligado por padrão; a escolha mora no localStorage; nada toca antes de um gesto do
+  // usuário (a política de autoplay: o contexto só nasce no 1º gesto, e o próprio clique ou a tecla M contam como gesto);
+  // com prefers-reduced-motion o som fica mudo (o som acompanha o movimento que o usuário pediu para reduzir).
+  // env = {storage, reduced(): bool, ctx(): AudioContext|null}; a bancada injeta um contexto e um storage falsos.
+  const AUDIO_KEY = 'onion-scene-audio';
+  const CUES = { arrive: [[660, 0.07], [880, 0.09]], stop: [[520, 0.08]], class: [[440, 0.06], [330, 0.11]] };
+
+  // trackClass(prev, actors) -> {changed, next}: como o trackMoved, mas compara a CLASSE (you/live/idle) de cada ator
+  function trackClass(prev, actors) {
+    const next = new Map(), changed = [];
+    for (const a of actors || []) {
+      if (a.state === 'unmeasured') { if (prev && prev.has(a.id)) next.set(a.id, prev.get(a.id)); continue; }
+      const c = describe(a).c;
+      next.set(a.id, c);
+      if (prev && prev.size && prev.has(a.id) && prev.get(a.id) !== c) changed.push(a.id);
+    }
+    return { changed, next };
+  }
+
+  // pickCue(moved, changed) -> 'class' (algum ator mudou de classe) | 'arrive' (estado novo chegou) | null (nada mudou)
+  function pickCue(moved, changed) {
+    return changed && changed.length ? 'class' : (moved && moved.length ? 'arrive' : null);
+  }
+
+  function makeAudio(env) {
+    const e = env || {};
+    let on = false, armed = false, ctx = null;
+    try { on = !!e.storage && e.storage.getItem(AUDIO_KEY) === 'on'; } catch (_) { on = false; }
+    const save = () => { try { if (e.storage) e.storage.setItem(AUDIO_KEY, on ? 'on' : 'off'); } catch (_) { /* storage bloqueado: a escolha vale só nesta visita */ } };
+    const muted = () => !!(e.reduced && e.reduced());
+    // gesture(): o 1º gesto do usuário arma o áudio; só aqui o contexto é criado ou retomado
+    function gesture() {
+      armed = true;
+      if (!on || muted()) return;
+      try { if (!ctx && e.ctx) ctx = e.ctx(); if (ctx && ctx.state === 'suspended' && ctx.resume) ctx.resume(); } catch (_) { ctx = null; }
+    }
+    // cue(name) -> true se tocou: desligado, sem gesto, mudo ou sem contexto, nada toca
+    function cue(name) {
+      if (!on || !armed || muted() || !CUES[name]) return false;
+      if (!ctx) gesture();
+      if (!ctx) return false;
+      try {
+        let t = ctx.currentTime;
+        for (const [hz, dur] of CUES[name]) {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.type = 'sine'; o.frequency.value = hz;
+          g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+          o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+          t += dur;
+        }
+        return true;
+      } catch (_) { return false; }
+    }
+    function toggle() {   // o clique ou a tecla M: é gesto, então arma e confirma com um som quando liga
+      on = !on; save(); armed = true;
+      if (on) { gesture(); cue('arrive'); }
+      return on;
+    }
+    return { isOn: () => on, isArmed: () => armed, isMuted: muted, gesture, cue, toggle };
+  }
+
+  // bindAudio(audio, $): o botão «Som» (rótulo e aria-pressed) e o 1º gesto em qualquer lugar da página
+  function bindAudio(audio, $) {
+    const b = $('sound');
+    const paint = () => {
+      if (!b) return;
+      b.setAttribute('aria-pressed', String(audio.isOn()));
+      b.textContent = audio.isOn() ? 'Som: ligado' : 'Som: desligado';
+      b.title = audio.isMuted() ? 'Movimento reduzido: o som fica mudo' : 'Liga ou desliga os sons (tecla M)';
+    };
+    if (b) b.addEventListener('click', () => { audio.toggle(); paint(); });
+    for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => audio.gesture(), { capture: true });
+    paint();
+    return paint;
+  }
+
+  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap, tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio };
 })();

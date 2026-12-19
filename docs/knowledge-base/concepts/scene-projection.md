@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.6.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
+> **Versão**: 1.8.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,9 +12,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.6.0 |
+| **Versão** | 1.8.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-19 (fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; antes, fatia 7: tour público por retrato congelado, KG-123; antes, fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 9: som sintetizado com chave de ligar e desligar, KG-125; fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; fatia 7: tour público por retrato congelado, KG-123; fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`); fatia 8 no KG-124 (`I_V_PROPS_AND_TOUR`, revisão premium itens 1 e 7, `D_SCENE_3D_PREMIUM_SLICES_1219`) |
@@ -351,6 +351,30 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
   `planFlight`, com 3 mutantes; (y3) mede o lint do `prop` e do `about`, com o mutante sem o `maxLength`.
 - **Limites declarados.** O (y2) é presença no fonte; o comportamento foi visto no navegador, não na bancada. O tour não
   narra em voz, e o card viajando, a luz da sala, mouse, toque e móvel ficam nas fatias 10 a 12 (KG-128 a KG-130).
+
+## 🔊 Som sintetizado com chave de ligar e desligar (fatia 9, KG-125)
+
+- **Sintetizado, sem arquivo.** O som sai do Web Audio (osciladores senoidais com envelope curto, volume baixo) em
+  `SceneCore.makeAudio`; o pacote do visor não tem arquivo de áudio (o (z2) confere a ausência de wav, mp3, ogg, m4a e
+  flac). Há três sons discretos: **chegada de estado novo** (dois tons subindo), **parada do tour** (um tom) e **mudança
+  de classe de um ator** (dois tons descendo, e vence a chegada quando as duas acontecem no mesmo retrato).
+- **Desligado por padrão, com chave.** O botão «Som: desligado/ligado» (`aria-pressed`) e a tecla **M** alternam, nos
+  dois visores; a escolha fica no `localStorage` (`onion-scene-audio`) e volta na visita seguinte. Storage bloqueado não
+  quebra: a escolha vale só naquela visita.
+- **Nada toca antes do gesto.** A política de autoplay manda: o `AudioContext` só nasce depois de um gesto do usuário
+  (qualquer `pointerdown` ou `keydown` arma o áudio; o clique no botão e a tecla M já são gesto). Com a escolha «ligado»
+  guardada de uma visita anterior, o primeiro som só vem depois do primeiro gesto.
+- **Movimento reduzido.** Com `prefers-reduced-motion` o som fica mudo (o som acompanha o movimento que o usuário pediu
+  para reduzir), e o botão avisa isso no `title`.
+- **Uma lógica para os dois visores.** `trackClass` compara a classe (you, live, idle) com a do retrato anterior,
+  `pickCue` escolhe o som e o primeiro retrato não toca nada, como o `trackMoved`; «unmeasured» não conta como mudança.
+- **Bancada.** (z1) roda o `scene-core.js` no node com um `AudioContext` e um storage falsos: desligado por padrão,
+  M alterna, nada toca nem cria contexto antes do gesto, a escolha persiste num `makeAudio` novo, movimento reduzido
+  mudo, e `trackClass` e `pickCue`; 6 mutantes (padrão ligado, M perdida, cue sem o gesto, escolha não gravada, reduced
+  ignorado, toggle que só liga). (z2) confere nos dois visores o som criado com storage e reduced-motion, o cue por
+  retrato e por parada, a tecla M e o botão nas duas páginas, com 4 mutantes.
+- **Limites declarados.** O (z2) é presença no fonte, e o som em si não se ouve na bancada. Não foi medido em navegador
+  real nesta fatia. A interação por mouse, toque e móvel fica nas fatias 10 e 12 (KG-128 e KG-130).
 
 ## 🔗 Relacionados
 
