@@ -205,9 +205,18 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   com id errado) não prende o card: fica em `links_failed` no registro de entrega, com aviso e a cura à mão
   (`tm.sh link.create`), e o sync segue com rc 1. Falha **transitória** (rede, tempo, 5xx, 429, limite de taxa) não
   entra em `links_failed`: a relação segue pendente, volta no próximo sync, e este sai rc 3 com `stopped: "transient"`.
+  A retentativa tem teto: na 5ª falha transitória seguida da mesma relação (`TM_LINK_RETRIES` troca o número), ela
+  vai para `links_failed` com o motivo. A falha real vence a pendência: com um card que não subiu ou uma relação
+  recusada no mesmo sync, a saída diz as duas e o rc é 1. O limite de taxa se reconhece pelo código `RATELIMITED` ou
+  por uma mensagem que COMEÇA com «rate limit»; uma recusa de validação que só cita «limit» é recusa. LIMITE da âncora:
+  sem o código `RATELIMITED`, frases como «Your request was rate limited» ou «API rate limit exceeded» deixam de ser
+  transitórias e viram recusa (rc 1, em `links_failed`). O `TM_LINK_RETRIES` inválido (0, não inteiro, vazio) para o
+  `sync` com rc 2 antes de qualquer envio. **Mudança de rc:** com cota e falha real no mesmo sync o rc agora é 1, não
+  3; quem retentava por rc 3 não retenta a cota nesse caso (leia `stopped` no JSON, que segue `"quota"`).
   A `relates` é simétrica: `B relates A` já gravada vale como `A relates B` (no `kg` e no Linear), sem segunda. O id de
   fora é maiúsculo (`SAC-12`); `sac-12` é recusado. No Linear, o `link.create` usa `issueRelationCreate` e relê as relações antes de criar; o caminho real
-  ainda NÃO foi medido com a chave (só contra o GraphQL falso da bancada).
+  ainda NÃO foi medido com a chave (só contra o GraphQL falso da bancada); o mesmo vale para a leitura de
+  `inverseRelations`, que faz a `relates` simétrica não duplicar no Linear.
 - **Depois do sync, cite o id remoto:** o id local passa a ser só caminho de volta; em commit, PR, card e mensagem a
   outra sessão vale o `SAC-<n>`.
 - **Limite nomeado (próxima fatia):** o card local de uma máquina não é legível pela outra; a cura provável é subir ao
