@@ -2,14 +2,14 @@
 branch: feat/kg-123-scene-frozen-tour
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: 529da6fb7f3a795d539d5447b5609c18110d2c2789d5171b94b5b0e29f8dd4fd
-reviewed_code_sha256: b7b65d564d2ccd5bdc8c2d207e26dd04e1dd263ecf0ed12612c8236bf25926b1
-reviewed_head: dd2ffe1c7
-findings_total: 12
+reviewed_diff_sha256: 6d3edfd77d1591a1e21268dd6a7b607b580560ade89d9063ff36be47ecd68967
+reviewed_code_sha256: b2e8ef6c91e35c42b2a865c6f53c51ceefcced48c6420aafb0e046e75aadb9d9
+reviewed_head: ba57007d0
+findings_total: 14
 findings_real: 12
 findings_blocking: 2
-tokens: 130000
-duration_min: 30
+tokens: 165000
+duration_min: 35
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
@@ -83,3 +83,13 @@ A família `scene` inteira segue verde em modo estrito (137 casos).
   de conta real. Cura possível: `re.I` no `~` e `[A-Za-z]:(\.\.|[\\/])` no drive. Gatilho: a próxima fatia que tocar
   o `scene_tour.py`.
 - **3ª passada, achado 12 (registro de comportamento, não falha):** `1.. 2` e `.. x` passam; `x ..\y` e `a/..` barram.
+
+### Passada do rebase (head ba57007d0, sobre a main 5e28a69ab)
+
+Uma passada isolada só do rebase, que trouxe o KG-116 (polling por `?sig`) para os mesmos arquivos. O que o PR
+acrescenta ficou idêntico em `scene.js`, `scene3d.js`, `scene_tour.py`, `tour-shim.js`, `scene.css` e na bancada. Só a
+KB mudou: o cabeçalho foi conciliado para a 1.6.0, com as seções das duas fatias. Foram 2 achados, os dois LIMITE:
+
+13. O modo congelado ignora o `?sig`: o shim roteia só pelo `pathname`, devolve o corpo inteiro e o visor re-renderiza a
+    cada 4 s. Isso é correto, porque o retrato é constante, mas custa um render inútil por ciclo.
+14. Nenhum caso de bancada exercita o `?sig` contra o shim.
