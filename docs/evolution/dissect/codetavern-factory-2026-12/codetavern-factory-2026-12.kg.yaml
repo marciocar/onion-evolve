@@ -959,6 +959,48 @@ nodes:
       locator: "card KG-116, fase 1 (KG-122)"
       method: "measurement: curl e bancada"
       locality: "repo"
+  - id: D_SCENE_3D_PREMIUM_SLICES_1219
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-19"
+    verified_against: "decisão do maestro em 2026-12-19, por pergunta com opções (/meta:decide): escolhida «3 fatias novas»"
+    label: "A revisão premium da cena vira três fatias novas (10 interação e celular, 11 estados, 12 o verbo do 3D); os itens pequenos entram na fatia 8"
+    narrative: "Selado por /meta:decide em 2026-12-19: escolhida «3 fatias novas»; descartadas: «só 10 e 11» · «só o que cabe». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-19: «A revisão da cena 3D achou 10 melhorias premium; como organizo o resto?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-19"
+      locality: "pessoa"
+
+  - id: E_PROPS_TOUR_IN_BROWSER
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    x_dissect_level: 3
+    label: "A fatia 8 do scene.v1 (KG-124, 2026-12-19): estação com objeto de cena por primitivas (prop/about no contrato), tour guiado com legendas no 2D e no 3D, painel em pt-BR sem chave crua e seta no próximo passo, vistos no Chromium headless."
+    narrative: >-
+      Cura I_V_PROPS_AND_TOUR e os itens 1 e 7 da revisão premium. A estação ganha prop (estante, câmera com luz de ON AIR,
+      monitor, antena, rack) e about no scene.v1; o 3D desenha o objeto só com cubo, esfera e cilindro. Custo medido na demo:
+      68 chamadas de desenho por quadro, 29 dos objetos e 2 da seta (37 antes). O tour (6 paradas, ~30 s cada a 1×, 1,5×
+      opcional) mora no scene-core e roda nos dois visores; T e o botão iniciam e param, Esc para, reduced-motion corta seco.
+      O painel diz «Medido como em atividade», «Fila 3 cards», «Ociosa há 34 min» e a frase do estado uma vez só. A tecla da
+      estação voa e abre o painel. Visto no Chromium por CDP: painel sem chave crua, tour na parada 1 com a legenda, Esc
+      desliga o tour, reduced-motion dá corte seco.
+    trace: docs/knowledge-base/concepts/scene-projection.md
+    verified_at: "2026-12-19"
+    verified_against: "chrome-headless-shell 1243 (SwiftShader) por CDP contra scene_server.py --demo em 127.0.0.1; run_scene_selftests (--families scene, estrito) 155 passam, 0 falham"
+    provenance:
+      source: "sessão de execução do core no KG-124, sob a batuta dourada do maestro"
+      locator: "card KG-124, fase 1 (KG-132)"
+      method: "measurement: navegador headless e bancada"
+      locality: "repo"
 
 edges:
   - from: E_N0_IDENTITY
@@ -1111,3 +1153,12 @@ edges:
   - from: D_SCENE_3D_EXTRAS_1219
     to: C_OBJ_3D_IS_AESTHETIC
     edge_type: TRACES_TO
+  - from: D_SCENE_3D_PREMIUM_SLICES_1219
+    to: C_OBJ_3D_IS_AESTHETIC
+    edge_type: TRACES_TO
+  - from: E_PROPS_TOUR_IN_BROWSER
+    to: I_V_PROPS_AND_TOUR
+    edge_type: SUPPORTS
+  - from: E_PROPS_TOUR_IN_BROWSER
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS

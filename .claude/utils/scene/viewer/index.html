@@ -16,14 +16,19 @@
       Sua vez <span id="yourmove-n" class="count">0</span>
     </button>
     <button type="button" id="nextstep" class="capsule nextstep" hidden>Seu próximo passo</button>
+    <button type="button" id="tour" class="capsule" aria-pressed="false">Tour</button>
+    <button type="button" id="tour-speed" class="capsule" aria-pressed="false" aria-label="Velocidade do tour">1×</button>
     <div id="live" class="live unmeasured" role="status" aria-live="polite">
       <span class="dot" aria-hidden="true"></span><span id="live-text">Carregando</span>
     </div>
-    <p class="keys">Teclas: 1–9 vão à estação, 0 mostra tudo, Esc fecha o painel · <a href="/3d" id="mode-link" class="mode-link">Ver em 3D</a></p>
+    <p class="keys">Teclas: 1–9 vão à estação e abrem o painel, 0 mostra tudo, T inicia ou para o tour, Esc fecha o painel e para o tour · <a href="/3d" id="mode-link" class="mode-link">Ver em 3D</a></p>
   </header>
   <ul id="movelist" class="movelist" hidden></ul>
   <main>
-    <svg id="floor" role="group" aria-label="Salas, estações e atores da cena"></svg>
+    <div class="floor-wrap">
+      <svg id="floor" role="group" aria-label="Salas, estações e atores da cena"></svg>
+      <div id="caption" class="caption" role="status" aria-live="polite" hidden></div>
+    </div>
     <aside id="panel" class="panel" hidden aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>
       <p id="panel-sentence"></p>

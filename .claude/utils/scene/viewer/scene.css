@@ -92,3 +92,20 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .minimap .mini-cell.live { stroke: #4F9DDE; stroke-width: 2; }
 .minimap .mini-cell.you { stroke: var(--go); stroke-width: 2.5; fill-opacity: .8; }
 .minimap .mini-cell.cur { stroke: var(--text); stroke-width: 2.5; }
+
+/* KG-124: o tour guiado (legenda embaixo do palco) e a estação do próximo passo (seta e borda) */
+.floor-wrap { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.floor-wrap #floor { width: 100%; }
+.floor-wrap .caption { position: static; transform: none; }   /* no 2D a legenda vem embaixo do chão, sem cobrir estação */
+.caption { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: min(720px, 92%); background: rgba(10, 10, 12, .86); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 8px 14px; text-align: center; font-size: 15px; line-height: 1.4; pointer-events: none; }
+.caption p { margin: 0; }
+.caption p + p { color: var(--muted); font-size: 13px; }
+.caption[hidden] { display: none; }
+#tour[aria-pressed="true"] { border-color: var(--go); }
+.next-arrow { display: none; fill: var(--go); font-size: 18px; }
+.station.next .next-arrow { display: inline; animation: nextbob 1.4s ease-in-out infinite; }
+.station.next .station-rect { stroke: var(--go); stroke-width: 3; stroke-opacity: 1; }
+@keyframes nextbob { 50% { transform: translateY(4px); } }
+@media (prefers-reduced-motion: reduce) {
+  .station.next .next-arrow { animation: none; }
+}
