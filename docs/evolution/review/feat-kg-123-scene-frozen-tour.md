@@ -2,8 +2,7 @@
 branch: feat/kg-123-scene-frozen-tour
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: 6d3edfd77d1591a1e21268dd6a7b607b580560ade89d9063ff36be47ecd68967
-reviewed_code_sha256: b2e8ef6c91e35c42b2a865c6f53c51ceefcced48c6420aafb0e046e75aadb9d9
+reviewed_diff_sha256: pendente
 reviewed_head: ba57007d0
 findings_total: 14
 findings_real: 12
