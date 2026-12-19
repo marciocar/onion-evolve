@@ -3,17 +3,17 @@ branch: feat/kg-123-scene-frozen-tour
 pr: pendente
 date: 2026-12-19
 reviewed_diff_sha256: pendente
-reviewed_head: d6b7f30e4
-findings_total: 10
-findings_real: 10
+reviewed_head: dd2ffe1c7
+findings_total: 12
+findings_real: 12
 findings_blocking: 2
-tokens: 105000
-duration_min: 24
+tokens: 130000
+duration_min: 30
 findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "refutador isolado em duas passadas, conduzido pelo team-lead (cópia mktemp, só leitura, sem o raciocínio do autor); a 1ª leu 0b303a37, a 2ª (delta) leu d6b7f30e4"
-nota: "KG-123, fatia 7 da Fábrica 3D: tour público por retrato congelado e higienizado. 1ª passada sobre 0b303a37: 7 achados, 7 reais, 2 bloqueantes, todos curados em 65c4aaed4. 2ª passada (delta) sobre d6b7f30e4: aprovou as 7 curas e achou 3 novos, 3 reais, 0 bloqueantes, curados em dd2ffe1c7 DEPOIS da 2ª passada, sem 3ª passada (pequenos e cobertos pela bancada: (t3b), (t10) e o .live.frozen). tokens: ~45000 na 2ª passada; a 1ª sem número (estimativa do core ~60000). duration_min: ~9 na 2ª + ~15 na 1ª."
+reviewer: "refutador isolado em duas passadas, conduzido pelo team-lead (cópia mktemp, só leitura, sem o raciocínio do autor); a 1ª leu 0b303a37, a 2ª (delta) leu d6b7f30e4, a 3ª (delta mínima) leu dd2ffe1c7"
+nota: "KG-123, fatia 7 da Fábrica 3D: tour público por retrato congelado e higienizado. 1ª passada sobre 0b303a37: 7 achados, 7 reais, 2 bloqueantes, todos curados em 65c4aaed4. 2ª passada (delta) sobre d6b7f30e4: aprovou as 7 curas e achou 3 novos, 3 reais, 0 bloqueantes, curados em dd2ffe1c7. 3ª passada (delta mínima) sobre dd2ffe1c7: APROVADO, 2 achados, 2 reais, 0 bloqueantes, ambos limites do filtro de texto, declarados e não curados (curar reabriria a passada). tokens: ~60000 na 1ª (estimativa do core), ~45000 na 2ª, ~25000 na 3ª. duration_min: ~15 + ~9 + ~6."
 ---
 
 # Passada adversarial: `feat/kg-123-scene-frozen-tour`
@@ -44,13 +44,16 @@ stub fechado. Os visores mudam em um ponto: com `frozen: true` dizem «Retrato c
 7. A bancada não pegava os achados 1 e 3. Curado: casos (t2), (t3), (t7), (t8), (t9) e (t6), cada um com mutante.
 
 2ª passada (delta), sobre `d6b7f30e4`: aprovou as 7 curas; 3 achados novos, 3 reais, 0 bloqueantes. Curados em
-`dd2ffe1c7` **depois da 2ª passada, sem 3ª passada**, por serem pequenos e cobertos pela bancada.
+`dd2ffe1c7`, que a 3ª passada leu.
 
 8. O `mkdtemp` nasce 0700 e o `--out` saía 700 (servidor de outro usuário não lê). Curado: `chmod` pelo umask, lido de
    `/proc/self/status` sem alterar o do processo. Caso (t10).
 9. `~` e `..` soltos barravam texto comum («Carregando... ~5 min»). Curado: `~/` e `~conta`; `..` só como segmento de
    caminho. Caso (t3b).
 10. Faltava `.live.frozen` no `scene.css`. Curado: bolinha na cor neutra.
+
+3ª passada (delta mínima), sobre `dd2ffe1c7`: APROVADO; 2 achados, 2 reais, 0 bloqueantes, ambos limites do filtro
+de texto (11 e 12, em `## Limites declarados`), não curados.
 
 ## Mutantes
 
@@ -74,4 +77,8 @@ A família `scene` inteira segue verde em modo estrito (137 casos).
   `sub` vê só os ids registrados), nem segredo montado por partes.
 - A varredura tem os tetos dela: conta de outra máquina fora do registro não é vista.
 - A frase do veredito é a da hora do congelamento; o tour não publica sozinho, publicar é ato de quem roda o gerador.
-- Os achados 8 a 10 não tiveram 3ª passada isolada: a cobertura deles é a bancada.
+- **3ª passada, achado 11 (limite):** `~Root` (maiúscula) e `~_x` passam, porque o padrão é `~[a-z]` sem `re.I`;
+  `C:..\x` e `C:..` também passam, porque o padrão do drive exige `:` seguido de barra. Nenhum traz nome de máquina ou
+  de conta real. Cura possível: `re.I` no `~` e `[A-Za-z]:(\.\.|[\\/])` no drive. Gatilho: a próxima fatia que tocar
+  o `scene_tour.py`.
+- **3ª passada, achado 12 (registro de comportamento, não falha):** `1.. 2` e `.. x` passam; `x ..\y` e `a/..` barram.
