@@ -68,7 +68,7 @@ CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarc
                 "project.list", "project.read", "id.validate", "link.create"]
 # o vocabulário de vínculo do interface.md (LinkType); o inverso de cada tipo, para a leitura do outro lado
 LINK_TYPES = {"relates": "relates", "blocks": "blocked_by", "blocked_by": "blocks", "duplicates": "duplicated_by"}
-FOREIGN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,9}-[1-9][0-9]{0,8}$")
+FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$")   # a chave de time é maiúscula (SAC-12); sac-12 é erro de digitação
 # estado → (type do vocabulário do Linear, que o pulso e o /engineer:cycle leem; status do contrato)
 STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Progress": ("started", "open"),
           "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
@@ -396,15 +396,19 @@ def v_link_create(args):
         raise TmError(f"--type '{kind}' sem equivalente: use {', '.join(LINK_TYPES)} (tipo sem equivalente é erro, não aproximação)", 2)
     if dst == src:
         raise TmError(f"{src} não se relaciona consigo mesmo", 2)
+    back = False
     if KEY_RE.fullmatch(dst):
-        load(store(), dst)    # o card de destino deste armazém precisa existir
+        node = card_node(load(store(), dst)[0], dst)    # o card de destino deste armazém precisa existir
+        # «relates» é simétrica: B relates A já gravada vale como A relates B, sem segunda entrada
+        back = kind == "relates" and any(isinstance(r, dict) and r.get("type") == "relates" and r.get("to") == src
+                                         for r in node["x_task"].get("relations") or [])
     elif not FOREIGN_RE.fullmatch(dst):
         raise TmError(f"destino inválido: '{dst}' (um KG-<n> deste armazém ou um id de fora como SAC-12)", 2)
     made = {}
 
     def change(node, ts):
         rels = node["x_task"].setdefault("relations", [])
-        made["created"] = not any(isinstance(r, dict) and r.get("type") == kind and r.get("to") == dst for r in rels)
+        made["created"] = not back and not any(isinstance(r, dict) and r.get("type") == kind and r.get("to") == dst for r in rels)
         if made["created"]:
             rels.append({"type": kind, "to": dst, "at": ts})
         return None if made["created"] else UNCHANGED   # sem a forma literal do transition: a âncora do mutante de lá é 1×

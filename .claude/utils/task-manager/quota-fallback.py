@@ -219,13 +219,18 @@ class Remote:
         os.execvp(self.cmd[0], [*self.cmd, *args])
 
 
-def is_quota(r):
+def reason_of(r):
+    """O motivo que o executável remoto pôs no JSON do stdout ao falhar (quota, transient), ou None. Nunca a prosa."""
     if r.returncode == 0:
-        return False
+        return None
     try:
-        return json.loads(r.stdout).get("reason") == "quota"
+        return json.loads(r.stdout).get("reason")
     except (ValueError, AttributeError):
-        return False
+        return None
+
+
+def is_quota(r):
+    return reason_of(r) == "quota"
 
 
 def replay(r):
@@ -431,13 +436,22 @@ class Quota(Exception):
     pass
 
 
+class Transient(Fail):
+    """Falha que passa sozinha (rede, tempo, 5xx, 429, limite de taxa): a mesma chamada vale de novo no próximo sync."""
+
+
 def push(remote, verb, *args, stdin=None):
     r = remote.call(verb, *args, stdin=stdin)
-    if is_quota(r):
+    why = reason_of(r)
+    if why == "quota":
         raise Quota()
     if r.returncode != 0:
-        raise Fail(f"{verb}: {r.stderr.strip()[:300]}")
-    return json.loads(r.stdout)
+        raise (Transient if why == "transient" else Fail)(f"{verb}: {r.stderr.strip()[:300]}")
+    try:
+        return json.loads(r.stdout)
+    except ValueError:
+        # resposta que não é JSON vira falha deste card, nunca um traceback que derruba o sync inteiro
+        raise Fail(f"{verb}: resposta do provider não é JSON: {r.stdout.strip()[:160]!r}")
 
 
 def swap_refs(local, text):
@@ -583,9 +597,11 @@ def send_comments(local, remote, key, e):
 def send_links(local, remote, key, e):
     """As relações do card (KG-63) sobem depois dele e do destino: destino local ainda não enviado espera o próximo sync.
     O que subiu fica em links_sent; o link.create do Linear relê as relações antes e também não duplica.
-    Relação que o provider recusa (verbo ausente, issue de destino inexistente) NÃO prende o card: fica em links_failed,
-    com aviso e a cura à mão, e o sync segue. A recusa por cota para o sync como antes."""
-    sent, left = 0, 0
+    Relação que o provider RECUSA (verbo ausente, issue de destino inexistente, validação) NÃO prende o card: fica em
+    links_failed, com o motivo, aviso e a cura à mão, e o sync segue. A falha TRANSITÓRIA (rede, tempo, 5xx, 429) deixa
+    a relação pendente, sem links_failed, para o próximo sync. A cota para o sync, como nos cards.
+    Devolve (enviadas, transitórias, recusadas agora)."""
+    sent, left, retry, refused = 0, 0, 0, 0
     done = e.setdefault("links_sent", [])
     failed = e.setdefault("links_failed", [])
     for r in local.kg("item.read", key, "--lean").get("relations") or []:
@@ -601,7 +617,14 @@ def send_links(local, remote, key, e):
             continue
         try:
             push(remote, "link.create", e["remote"], to, "--type", kind)
+        except Transient as exc:
+            left += 1
+            retry += 1
+            say(f"a relação {e['remote']} {kind} {to} não subiu por falha transitória ({str(exc)[:160]}); "
+                f"segue pendente para o próximo sync")
+            continue
         except Fail as exc:
+            refused += 1
             failed.append({"rel": sig, "error": str(exc)[:300]})
             local.save(key, e)
             say(f"a relação {e['remote']} {kind} {to} não subiu ({str(exc)[:160]}); o card segue enviado. "
@@ -612,7 +635,7 @@ def send_links(local, remote, key, e):
         sent += 1
     e["links"] = left > 0
     local.save(key, e)
-    return sent
+    return sent, retry, refused
 
 
 def link(local, remote, args):
@@ -661,7 +684,8 @@ def sync(local, remote, args):
         raise Fail("uso: tm.sh sync [--dry-run]", 2)
     cards = local.cards()
     queue = [k for k, (_, e) in cards.items() if waiting(e)]
-    out = {"synced": [], "comments_sent": 0, "links_sent": 0, "failed": [], "conflicts": [], "pending": queue, "stopped": None}
+    out = {"synced": [], "comments_sent": 0, "links_sent": 0, "links_retry": 0, "links_refused": 0, "failed": [],
+           "conflicts": [], "pending": queue, "stopped": None}
     if args:
         out["cards"] = [{"local": k, "title": cards[k][0]["title"]} for k in queue]
     if args or not queue:
@@ -689,20 +713,32 @@ def sync(local, remote, args):
             continue
         try:
             with local.lock():
-                out["links_sent"] += send_links(local, remote, key, local.cards()[key][1])
+                sent, retry, refused = send_links(local, remote, key, local.cards()[key][1])
+            out["links_sent"] += sent
+            out["links_retry"] += retry
+            out["links_refused"] += refused
         except Quota:
             out["stopped"] = "quota"
             break
         except (Fail, OSError) as exc:
             out["failed"].append({"local": key, "error": str(exc)})
     out["pending"] = [k for k, (_, e) in local.cards().items() if waiting(e)]
+    if not out["stopped"] and out["links_retry"]:
+        out["stopped"] = "transient"
     emit(out)
-    if out["stopped"]:
-        say(f"o {remote.provider} segue sem espaço: {len(out['pending'])} pendente(s) guardado(s) em {local.root}")
+    # rc 3 = ficou pendência para retentar, e a saída diz a causa (cota ou falha transitória); rc 1 = falhou
+    if out["stopped"] == "quota":
+        say(f"rc 3 por cota: o {remote.provider} segue sem espaço, {len(out['pending'])} pendente(s) guardado(s) em {local.root}")
+        return 3
+    if out["stopped"] == "transient":
+        say(f"rc 3 por falha transitória: {out['links_retry']} relação(ões) seguem pendentes e voltam no próximo sync "
+            f"({len(out['pending'])} card(s) pendente(s))")
         return 3
     for f in out["failed"]:
         say(f"{f['local']} não subiu e segue pendente: {f['error']}")
-    return 1 if out["failed"] else 0
+    if out["links_refused"]:
+        say(f"{out['links_refused']} relação(ões) recusadas pelo {remote.provider} ficaram em links_failed, com o motivo")
+    return 1 if out["failed"] or out["links_refused"] else 0
 
 
 def main(argv):

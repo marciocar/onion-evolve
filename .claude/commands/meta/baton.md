@@ -187,7 +187,7 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
      de card ainda aberto;
    - se um backup falha, nada é arquivado na rodada.
 
-   Depois de abrir espaço, rode `tm.sh sync` (SAC-1294): sobe o que a recusa por cota deixou no kg local; rc 3 = sem espaço ainda.
+   Depois de abrir espaço, rode `tm.sh sync` (SAC-1294): sobe o que a recusa por cota deixou no kg local; rc 3 = ficou pendência para retentar (cota ou falha transitória; a saída diz qual).
 
    A seção «Cards com nó no grafo» (SAC-1244) diz quantos abertos têm nó. «CATRACA SUBIU» = nasceu card por fora do
    `tm.sh`: rode `card-node.py ensure <ID>`. Com divergentes, `card-node.py reconcile --apply` fecha os nós dos cards fechados.
