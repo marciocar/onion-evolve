@@ -20,7 +20,7 @@
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
-| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 12 registros da fatia 5, de (x1) a (x5), com 11 mutantes) |
+| **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 13 registros da fatia 5, de (x1) a (x5), com 11 mutantes) |
 
 ---
 
