@@ -139,7 +139,9 @@ def make_handler(scene, tsv_path, port):
             zipped = len(body) >= GZIP_MIN and self._accepts_gzip()
             tag = '"' + hashlib.sha256(body).hexdigest()[:32] + ('-gz"' if zipped else '"')
             extra = {"ETag": tag, "Vary": "Accept-Encoding"}
-            if tag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:
+            # comparação fraca (RFC 9110 §13.1.2): o W/ não conta, e o * casa com qualquer versão
+            seen = [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]
+            if "*" in seen or tag in [t[2:] if t.startswith("W/") else t for t in seen]:
                 return self._send(304, b"", ctype, extra=extra, cache="no-cache")
             if zipped:
                 body = gzip.compress(body, mtime=0)
@@ -182,7 +184,7 @@ def make_handler(scene, tsv_path, port):
             url = urllib.parse.urlsplit(self.path)
             if url.path in ALIASES:
                 target = ALIASES[url.path] + (f"?{url.query}" if url.query else "")
-                return self._send(301, b'{"moved":"' + target.encode() + b'"}', "application/json", extra={"Location": target})
+                return self._send(301, json.dumps({"moved": target}).encode("utf-8"), "application/json", extra={"Location": target})
             if url.path in STATIC:
                 name, ctype = STATIC[url.path]
                 try:

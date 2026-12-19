@@ -81155,9 +81155,9 @@ PY
     else record_fail "scene: (y3) mutante" "o lint mutado não aceitou o about longo: rc=${rc}"; fi
   else record_fail "scene: (y3) mutante" "âncora do maxLength não casou 1 vez no scene_lint.py"; fi
   # ── KG-129 (fatia 11): o atalho /index3d.html, o cache (ETag forte, 304, gzip) e o estado da tela dito pelo servidor ──
-  # sonda: imprime «alias|gzip|plain|304|state» numa linha; servidor fora do ar sai «down»
+  # sonda: imprime «alias|gzip|plain|304|state|aliasjson|weak|q0» numa linha; servidor fora do ar sai «down»
   cat > "${sb}/cache_probe.py" <<'PY'
-import gzip, http.client, sys, urllib.parse
+import gzip, http.client, json, sys, urllib.parse
 u = urllib.parse.urlsplit(sys.argv[1]); raw = open(sys.argv[2], "rb").read()
 def get(path, **h):
     c = http.client.HTTPConnection(u.hostname, u.port, timeout=5); c.request("GET", path, headers=h)
@@ -81175,7 +81175,15 @@ st3, h3, b3 = get("/scene.js", **{"Accept-Encoding": "gzip", "If-None-Match": ta
 nm = "%s:%s:%s" % (st3, len(b3), h3.get("etag") == tag)
 st4, h4, _ = get("/api/state", **{"Accept-Encoding": "gzip"})
 state = "%s:%s" % (h4.get("cache-control"), h4.get("etag"))
-print("|".join((alias, gz, plain, nm, state)))
+st5, h5, b5 = get('/index3d.html?b="x')
+try: aj = "%s:%s" % (st5, json.loads(b5).get("moved") == h5.get("location"))
+except ValueError: aj = "%s:badjson" % st5
+st6, _, _ = get("/scene.js", **{"Accept-Encoding": "gzip", "If-None-Match": "W/" + tag})
+st7, _, _ = get("/scene.js", **{"If-None-Match": "*"})
+weak = "%s:%s" % (st6, st7)
+st8, h8, b8 = get("/scene.js", **{"Accept-Encoding": "gzip;q=0"})
+q0 = "%s:%s:%s" % (st8, h8.get("content-encoding"), b8 == raw)
+print("|".join((alias, gz, plain, nm, state, aj, weak, q0)))
 PY
   _sc_cache_probe() { python3 -I "${sb}/cache_probe.py" "$1" "${sc}/viewer/scene.js" 2>/dev/null || echo down; }
   _sc_view() { python3 -I -c 'import json, sys, urllib.request
@@ -81187,18 +81195,24 @@ d = json.load(urllib.request.urlopen(sys.argv[1] + "/api/state", timeout=5)); pr
   }
   if ! command -v curl >/dev/null 2>&1; then record_skip "scene: (y) sem curl: o cache e o estado da tela não foram medidos"
   else
-    local want_cache="301:/3d?x=1|200:gzip:Accept-Encoding:True:True:no-cache|200:None:True:True|304:0:True|no-store:None" ycache
+    local want_cache="301:/3d?x=1|200:gzip:Accept-Encoding:True:True:no-cache|200:None:True:True|304:0:True|no-store:None|301:True|304:304|200:None:True" ycache
     # (y1) o atalho /index3d.html dá 301 para /3d com a query; o arquivo do visor vai com gzip a quem aceita (o corpo
     #      descomprimido é o arquivo), ETag forte próprio, Vary e no-cache; sem gzip, o corpo cru com outro ETag; o
-    #      If-None-Match igual dá 304 sem corpo; o /api/state segue no-store e sem ETag (o polling dele é o ?sig=)
+    #      If-None-Match igual dá 304 sem corpo; o /api/state segue no-store e sem ETag (o polling dele é o ?sig=); o 301
+    #      com aspas na query segue JSON válido; o If-None-Match fraco (W/) e o * dão 304; gzip;q=0 recebe o corpo cru
     _sc_srv_up "${sc}/scene_server.py"; ycache="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
-    if [ "${ycache}" = "${want_cache}" ]; then record_pass "scene: (y1) /index3d.html 301 para /3d; gzip com ETag próprio e Vary; ETag cru diferente; If-None-Match dá 304; /api/state no-store"
+    if [ "${ycache}" = "${want_cache}" ]; then record_pass "scene: (y1) /index3d.html 301 para /3d (JSON válido com aspas); gzip com ETag próprio e Vary; ETag cru diferente; If-None-Match (igual, W/ e *) dá 304; gzip;q=0 cru; /api/state no-store"
     else record_fail "scene: (y1)" "esperado «${want_cache}», veio «${ycache}»"; fi
-    # (y1m) MUTANTES: sem o atalho, sem o 304 e sem o gzip, a sonda vê a diferença
+    # (y1m) MUTANTES: sem o atalho, sem o 304, sem o gzip, sem a comparação fraca, sem o *, com o JSON por
+    #       concatenação e com o q=0 ignorado, a sonda vê a diferença
     local ym yname yold ynew yrow
     for yrow in 'atalho|ALIASES = {"/index3d.html": "/3d"}|ALIASES = {}' \
-                '304|            if tag in [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]:|            if False:' \
-                'gzip|            zipped = len(body) >= GZIP_MIN and self._accepts_gzip()|            zipped = False'; do
+                '304|            if "*" in seen or tag in [t[2:] if t.startswith("W/") else t for t in seen]:|            if False:' \
+                'gzip|            zipped = len(body) >= GZIP_MIN and self._accepts_gzip()|            zipped = False' \
+                'W/ fraco|[t[2:] if t.startswith("W/") else t for t in seen]|seen' \
+                '*|"*" in seen or |' \
+                'JSON do 301|json.dumps({"moved": target}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
+                'q=0|                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))|                    return True'; do
       IFS='|' read -r yname yold ynew <<< "${yrow}"
       rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcache/scene_server.py" "${yold}" "${ynew}"; then
