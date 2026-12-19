@@ -28344,6 +28344,37 @@ PYCR
   else record_fail "kg-paridade: (d3)" "rc=${rc} — ausencia do motor virou resultado: ${out}"; fi
   rm -rf "$d"
 
+  # (e1) ESCOPO STAGED (SAC-1127/KG-137): `--file` julga SO o grafo pedido. Dois grafos, um forjado e um sao:
+  #      pedir o sao devolve silencio; pedir o forjado o NOMEIA. E a combinacao `--format tsv --file` que o
+  #      lint do pre-commit consome (REGRA 59), e a que a varredura inteira nunca exercitava.
+  d="$(mktemp -d)"; _mkpar "$d" forjado; cp "$d/docs/t.kg.yaml" "$d/docs/bad.kg.yaml"; _mkpar "$d" limpo; mv "$d/docs/t.kg.yaml" "$d/docs/ok.kg.yaml"
+  cp "$d/docs/bad.kg.yaml" "$d/docs/t.kg.yaml" 2>/dev/null || true; rm -f "$d/docs/t.kg.yaml"
+  ( cd "$d" && git init -q . && git add -A && git -c user.email=t@t -c user.name=t commit -qm x ) 2>/dev/null
+  local rc_ok=0 rc_bad=0 out_ok out_bad
+  out_ok="$(bash "${helper}" "$d" --format tsv --file docs/ok.kg.yaml 2>/dev/null)" || rc_ok=$?
+  out_bad="$(bash "${helper}" "$d" --format tsv --file docs/bad.kg.yaml 2>/dev/null)" || rc_bad=$?
+  if [ "${rc_ok}" -eq 0 ] && [ -z "${out_ok}" ] && [ "${rc_bad}" -eq 1 ] && grep -q 'bad.kg.yaml' <<< "${out_bad}" && ! grep -q 'ok.kg.yaml' <<< "${out_bad}"; then
+    record_pass "kg-paridade: (e1) --format tsv --file julga so o grafo pedido (sao silencia, forjado e nomeado)"
+  else record_fail "kg-paridade: (e1)" "escopo por arquivo quebrado: ok rc=${rc_ok} '${out_ok}' · bad rc=${rc_bad} '${out_bad}'"; fi
+  rm -rf "$d"
+
+  # (e2) ESCOPO STAGED DO LINT: `_kg_staged_scope` (lint-artifacts.sh) so existe sob ONION_KG_INTEGRITY_STAGED=1,
+  #      devolve so grafos/lentes staged, e motor/baseline/lint staged => sem escopo (corpus inteiro, rc 1).
+  d="$(mktemp -d)"; mkdir -p "$d/docs" "$d/.claude/validation"
+  ( cd "$d" && git init -q . && : > docs/a.kg.yaml && : > docs/b.kg.yaml && : > docs/a-radar.md && : > .claude/validation/kg-view.sh && git add -A && git -c user.email=t@t -c user.name=t commit -qm x ) 2>/dev/null
+  local fn; fn="$(sed -n '/^_kg_staged_scope() {$/,/^}$/p' "${SCRIPT_DIR}/lint-artifacts.sh")"
+  local _s_off _s_on _s_eng _s_eng_rc=0 _s_off_rc=0
+  ( cd "$d" && echo x >> docs/a.kg.yaml && echo y >> docs/a-radar.md && git add -A )
+  _s_off="$( REPO_ROOT="$d"; eval "${fn}"; unset ONION_KG_INTEGRITY_STAGED; _kg_staged_scope )" || _s_off_rc=$?
+  _s_on="$( REPO_ROOT="$d"; eval "${fn}"; ONION_KG_INTEGRITY_STAGED=1 _kg_staged_scope )"
+  ( cd "$d" && echo z >> .claude/validation/kg-view.sh && git add -A )
+  _s_eng="$( REPO_ROOT="$d"; eval "${fn}"; ONION_KG_INTEGRITY_STAGED=1 _kg_staged_scope )" || _s_eng_rc=$?
+  if [ -n "${fn}" ] && [ "${_s_off_rc}" -eq 1 ] && [ -z "${_s_off}" ] \
+     && [ "${_s_on}" = $'docs/a-radar.md\ndocs/a.kg.yaml' ] && [ "${_s_eng_rc}" -eq 1 ] && [ -z "${_s_eng}" ]; then
+    record_pass "kg-paridade: (e2) escopo staged do lint: so sob a variavel, so grafos/lentes staged, motor staged => corpus inteiro"
+  else record_fail "kg-paridade: (e2)" "off rc=${_s_off_rc} '${_s_off}' · on '${_s_on}' · motor rc=${_s_eng_rc} '${_s_eng}'"; fi
+  rm -rf "$d"
+
   # (e) NAO MEDIDO e desfecho de 1a classe: raiz sem git sai 2, nunca 0.
   d="$(mktemp -d)"; mkdir -p "$d/docs"; : > "$d/docs/t.kg.yaml"
   rc=0; bash "${helper}" "$d" --format tsv >/dev/null 2>&1 || rc=$?
