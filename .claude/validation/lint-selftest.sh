@@ -81276,7 +81276,8 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   done
   # (z3) o viewer-check também guarda o scene-core.js (KG-125): sem fetch, XMLHttpRequest, sessionStorage nem indexedDB; só
   #      window.localStorage, e toda chave de getItem/setItem é AUDIO_KEY (`onion-scene-audio`, nomeada na KB). A pasta limpa sai
-  #      rc 0. MUTANTES: fetch no core, chave nova, sessionStorage, localStorage sem o window e o localStorage no scene3d.js reprovam (rc 1).
+  #      rc 0. MUTANTES: fetch no core, chave nova, sessionStorage, localStorage sem o window, o localStorage no scene3d.js, o fetch por
+#      nome montado, o sendBeacon, o import() e o Image.src reprovam (rc 1): os 4 últimos furavam a lista (passada do refutador).
   _sc_z3_rc() {  # $1 = pasta do viewer · imprime o rc do viewer-check
     local rc=0; python3 -I "${sc}/scene_viewer_check.py" "$1" > /dev/null 2>&1 || rc=$?; echo "${rc}"
   }
@@ -81286,7 +81287,11 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
              "z3b~scene-core.js~e.storage.setItem(AUDIO_KEY, on ? 'on' : 'off');~e.storage.setItem('actors', 'x');~a chave nova no storage" \
              "z3c~scene-core.js~    if (!('storage' in e)) {~    window.sessionStorage.setItem(AUDIO_KEY, 'x'); if (!('storage' in e)) {~o sessionStorage no scene-core.js" \
              "z3d~scene-core.js~e.storage = window.localStorage;~e.storage = localStorage;~o localStorage sem o window" \
-             "z3e~scene3d.js~  const reduced = matchMedia('(prefers-reduced-motion: reduce)');~  const reduced = matchMedia('(prefers-reduced-motion: reduce)'); window.localStorage.getItem('x');~o localStorage no scene3d.js"; do
+             "z3e~scene3d.js~  const reduced = matchMedia('(prefers-reduced-motion: reduce)');~  const reduced = matchMedia('(prefers-reduced-motion: reduce)'); window.localStorage.getItem('x');~o localStorage no scene3d.js" \
+             "z3f~scene-core.js~    if (!('storage' in e)) {~    globalThis['fe' + 'tch']('/x'); if (!('storage' in e)) {~o fetch por nome montado em globalThis[...]" \
+             "z3g~scene-core.js~    if (!('storage' in e)) {~    navigator.sendBeacon('/x', 'y'); if (!('storage' in e)) {~o sendBeacon no scene-core.js" \
+             "z3h~scene-core.js~    if (!('storage' in e)) {~    import('/x.js'); if (!('storage' in e)) {~o import() dinamico no scene-core.js" \
+             "z3i~scene-core.js~    if (!('storage' in e)) {~    new Image().src = '/x?d=1'; if (!('storage' in e)) {~o Image.src no scene-core.js"; do
     IFS='~' read -r mid file anc sub why <<< "${mut}"
     _scene3d_viewer_copy "mut${mid}"
     if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}" && [ "$(_sc_z3_rc "${sb}/mut${mid}")" = "1" ]; then

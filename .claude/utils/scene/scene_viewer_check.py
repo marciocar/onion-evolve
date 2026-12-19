@@ -29,7 +29,8 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    que a bancada confere em toda resposta. Ficam de fora URL montada por concatenação ou template, escape
                    de JS ou CSS no esquema ou no separador («htt\x70://», «\2f» em CSS, «https:\/\/» em JS), URL sem
                    aspas quebrada por tab ou linha e «<meta http-equiv=refresh>».
-  core-own-state   o scene-core.js não usa fetch, XMLHttpRequest, WebSocket, EventSource, sessionStorage nem indexedDB; só
+  core-own-state   o scene-core.js não usa fetch, XMLHttpRequest, WebSocket, EventSource, sessionStorage, indexedDB, sendBeacon,
+                   Image, Worker, eval, Function, import() nem acesso por colchete a window/self/globalThis/navigator; só
                    window.localStorage, e toda chave de getItem/setItem é AUDIO_KEY (const AUDIO_KEY = 'onion-scene-audio'), KG-125
   3d-own-state     o scene3d.js lê a cena só por /api/scene e /api/state (exatamente um «fetch(» no arquivo, e todo
                    getJSON('…') aponta para essas rotas), não guarda estado próprio (storage, socket ou import dinâmico) e
@@ -85,7 +86,8 @@ FORBIDDEN_3D = [
     (re.compile(r"\bstale_after\b"), "computes staleness: the adapter's status says it"),
     (re.compile(r"\b(?:ACTIVE|IDLE_WITH_QUEUE|IDLE_WITH_BACKLOG|IDLE_NO_QUEUE|UNREACHABLE|PARKED|PARK_UNMEASURED)\b"), "names a measured class"),
 ]
-CORE_FORBIDDEN = re.compile(r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sessionStorage|indexedDB)\b")   # o core compartilhado não busca nem guarda estado (KG-125)
+CORE_FORBIDDEN = re.compile(r"\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sessionStorage|indexedDB|sendBeacon|Image|Worker|SharedWorker|eval|Function)\b"
+                            r"|\bimport\s*\(|\b(?:window|self|globalThis|navigator)\s*\[")   # o core compartilhado não busca nem guarda estado (KG-125)
 AUDIO_KEY_DEF = "const AUDIO_KEY = 'onion-scene-audio';"   # a única chave de storage permitida, nomeada na KB
 FALLBACK_CALL = "if (!gl) { fallback2D(); return; }"
 FALLBACK_DEF = "function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }"   # a queda é a definição, não um texto solto
