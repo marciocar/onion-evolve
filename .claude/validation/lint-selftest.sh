@@ -81157,7 +81157,7 @@ PY
   # ── KG-129 (fatia 11): o atalho /index3d.html, o cache (ETag forte, 304, gzip) e o estado da tela dito pelo servidor ──
   # sonda: imprime «alias|gzip|plain|304|state|aliasjson|weak|q0» numa linha; servidor fora do ar sai «down»
   cat > "${sb}/cache_probe.py" <<'PY'
-import gzip, http.client, json, sys, urllib.parse
+import gzip, http.client, json, socket, sys, urllib.parse
 u = urllib.parse.urlsplit(sys.argv[1]); raw = open(sys.argv[2], "rb").read()
 def get(path, **h):
     c = http.client.HTTPConnection(u.hostname, u.port, timeout=5); c.request("GET", path, headers=h)
@@ -81180,10 +81180,24 @@ try: aj = "%s:%s" % (st5, json.loads(b5).get("moved") == h5.get("location"))
 except ValueError: aj = "%s:badjson" % st5
 st6, _, _ = get("/scene.js", **{"Accept-Encoding": "gzip", "If-None-Match": "W/" + tag})
 st7, _, _ = get("/scene.js", **{"If-None-Match": "*"})
-weak = "%s:%s" % (st6, st7)
+st9, _, _ = get("/scene.js", **{"If-None-Match": '*, "a"'})
+weak = "%s:%s:%s" % (st6, st7, st9)
 st8, h8, b8 = get("/scene.js", **{"Accept-Encoding": "gzip;q=0"})
 q0 = "%s:%s:%s" % (st8, h8.get("content-encoding"), b8 == raw)
-print("|".join((alias, gz, plain, nm, state, aj, weak, q0)))
+# query em UTF-8 cru (o http.client recusa caminho fora do ASCII): o Location devolve os bytes, o JSON o texto em UTF-8
+k = socket.create_connection((u.hostname, u.port), timeout=5)
+k.sendall(b"GET /index3d.html?b=\xc3\xa9\xe2\x82\xac HTTP/1.0\r\nHost: " + u.netloc.encode() + b"\r\n\r\n")
+resp = b""
+while True:
+    chunk = k.recv(65536)
+    if not chunk: break
+    resp += chunk
+k.close()
+head, _, body9 = resp.partition(b"\r\n\r\n")
+loc = [ln.split(b":", 1)[1].strip() for ln in head.split(b"\r\n")[1:] if ln.lower().startswith(b"location:")]
+try: u8 = "%s:%s" % (json.loads(body9).get("moved") == "/3d?b=\u00e9\u20ac", loc == [b"/3d?b=\xc3\xa9\xe2\x82\xac"])
+except ValueError: u8 = "badjson"
+print("|".join((alias, gz, plain, nm, state, aj, weak, q0, u8)))
 PY
   _sc_cache_probe() { python3 -I "${sb}/cache_probe.py" "$1" "${sc}/viewer/scene.js" 2>/dev/null || echo down; }
   _sc_view() { python3 -I -c 'import json, sys, urllib.request
@@ -81195,23 +81209,27 @@ d = json.load(urllib.request.urlopen(sys.argv[1] + "/api/state", timeout=5)); pr
   }
   if ! command -v curl >/dev/null 2>&1; then record_skip "scene: (y) sem curl: o cache e o estado da tela não foram medidos"
   else
-    local want_cache="301:/3d?x=1|200:gzip:Accept-Encoding:True:True:no-cache|200:None:True:True|304:0:True|no-store:None|301:True|304:304|200:None:True" ycache
+    local want_cache="301:/3d?x=1|200:gzip:Accept-Encoding:True:True:no-cache|200:None:True:True|304:0:True|no-store:None|301:True|304:304:304|200:None:True|True:True" ycache
     # (y1) o atalho /index3d.html dá 301 para /3d com a query; o arquivo do visor vai com gzip a quem aceita (o corpo
     #      descomprimido é o arquivo), ETag forte próprio, Vary e no-cache; sem gzip, o corpo cru com outro ETag; o
     #      If-None-Match igual dá 304 sem corpo; o /api/state segue no-store e sem ETag (o polling dele é o ?sig=); o 301
-    #      com aspas na query segue JSON válido; o If-None-Match fraco (W/) e o * dão 304; gzip;q=0 recebe o corpo cru
+    #      com aspas na query segue JSON válido; o If-None-Match fraco (W/), o * e o * numa lista dão 304; gzip;q=0 recebe
+    #      o corpo cru; com a query em UTF-8 cru, o Location devolve os mesmos bytes e o «moved» do JSON é o texto certo
     _sc_srv_up "${sc}/scene_server.py"; ycache="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
-    if [ "${ycache}" = "${want_cache}" ]; then record_pass "scene: (y1) /index3d.html 301 para /3d (JSON válido com aspas); gzip com ETag próprio e Vary; ETag cru diferente; If-None-Match (igual, W/ e *) dá 304; gzip;q=0 cru; /api/state no-store"
+    if [ "${ycache}" = "${want_cache}" ]; then record_pass "scene: (y1) /index3d.html 301 para /3d (JSON válido com aspas); gzip com ETag próprio e Vary; ETag cru diferente; If-None-Match (igual, W/, * e * numa lista) dá 304; gzip;q=0 cru; query UTF-8 no 301; /api/state no-store"
     else record_fail "scene: (y1)" "esperado «${want_cache}», veio «${ycache}»"; fi
     # (y1m) MUTANTES: sem o atalho, sem o 304, sem o gzip, sem a comparação fraca, sem o *, com o JSON por
-    #       concatenação e com o q=0 ignorado, a sonda vê a diferença
+    #       concatenação, com o q=0 ignorado, com o * só sozinho e sem a re-decodificação UTF-8, a sonda vê a diferença.
+    #       LIMITE: o mutante `"W/" in t` (no lugar do startswith) sobrevive; é quase equivalente, porque a etiqueta é hex
     local ym yname yold ynew yrow
     for yrow in 'atalho|ALIASES = {"/index3d.html": "/3d"}|ALIASES = {}' \
                 '304|            if "*" in seen or tag in [t[2:] if t.startswith("W/") else t for t in seen]:|            if False:' \
                 'gzip|            zipped = len(body) >= GZIP_MIN and self._accepts_gzip()|            zipped = False' \
                 'W/ fraco|[t[2:] if t.startswith("W/") else t for t in seen]|seen' \
                 '*|"*" in seen or |' \
-                'JSON do 301|json.dumps({"moved": target}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
+                '* só sozinho|"*" in seen or |seen == ["*"] or ' \
+                'UTF-8 no 301|target.encode("latin-1").decode("utf-8", "replace")|target' \
+                'JSON do 301|json.dumps({"moved": moved}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
                 'q=0|                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))|                    return True'; do
       IFS='|' read -r yname yold ynew <<< "${yrow}"
       rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"

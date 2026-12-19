@@ -184,7 +184,9 @@ def make_handler(scene, tsv_path, port):
             url = urllib.parse.urlsplit(self.path)
             if url.path in ALIASES:
                 target = ALIASES[url.path] + (f"?{url.query}" if url.query else "")
-                return self._send(301, json.dumps({"moved": target}).encode("utf-8"), "application/json", extra={"Location": target})
+                # o http.server lê a linha do pedido em latin-1: o Location devolve os mesmos bytes, e o JSON leva o texto em UTF-8
+                moved = target.encode("latin-1").decode("utf-8", "replace")
+                return self._send(301, json.dumps({"moved": moved}).encode("utf-8"), "application/json", extra={"Location": target})
             if url.path in STATIC:
                 name, ctype = STATIC[url.path]
                 try:
