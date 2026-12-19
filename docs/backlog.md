@@ -1409,8 +1409,8 @@
 | 8.4 | `I_V_LIVE_DOT_NAMES_LATE_FEED` | codetavern-factory-2026-12 | Ponto «Live» com a hora no canto: fica âmbar e NOMEIA a fonte atrasada quando passa do limite (2 min na página, 60 s no kit);  |
 | 8.4 | `I_V_ONE_STATUS_TWO_RENDERS` | codetavern-factory-2026-12 | Uma só função descreve cada item (classe de estado + frase curta) e alimenta a cena 3D e o quadro 2D; se o WebGL falha, a tela  |
 | 8.4 | `I_V_STATE_BODY_LANGUAGE` | codetavern-factory-2026-12 | Cada estado tem linguagem corporal própria do ator: trabalhando (vai à bancada, gesto pelo passo), precisa de você (vai à grad |
+| 8.2 | `C_OBJ_3D_IS_AESTHETIC` | codetavern-factory-2026-12 | Objeção (refutador): o 3D não soma verbo ao retrato; um HTML 2D (como o cycle-map ou o Pixel Agents) dá a mesma leitura com 1/ |
 | 7.2 | `I_REVISION_CONDITIONAL_POLL` | codetavern-factory-2026-12 | Polling condicional por revisão: o cliente manda ?sig=<revisão> e o servidor responde {same:true} sem corpo quando nada mudou; 4 |
-| 6.6 | `C_OBJ_3D_IS_AESTHETIC` | codetavern-factory-2026-12 | Objeção (refutador): o 3D não soma verbo ao retrato; um HTML 2D (como o cycle-map ou o Pixel Agents) dá a mesma leitura com 1/ |
 | 5.6 | `I_V_YOUR_MOVE_FIRST` | codetavern-factory-2026-12 | Os 5 segundos: a cápsula «Your move» com contagem abre a lista do que espera o dono, o botão de câmera «Your next step» vai |
 | 5.4 | `I_FROZEN_SNAPSHOT_TOUR` | codetavern-factory-2026-12 | Tour público roda de um retrato congelado e higienizado: um shim de fetch responde todo GET pelo retrato e devolve ok falso a tod |
 | 5.4 | `I_STATIONS_AS_DATA` | codetavern-factory-2026-12 | Estações do pipeline e a próxima ação de cada uma (quem, tipo, rótulo) declaradas como dado separado do render. |
