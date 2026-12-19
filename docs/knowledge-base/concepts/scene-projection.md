@@ -14,7 +14,7 @@
 |-------|-------|
 | **Versão** | 1.8.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-19 (fatia 9: som sintetizado com chave de ligar e desligar, KG-125; fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; fatia 7: tour público por retrato congelado, KG-123; fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 11, parte do servidor: atalho, cache e estado da tela, KG-129; fatia 9: som sintetizado com chave de ligar e desligar, KG-125; fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; fatia 7: tour público por retrato congelado, KG-123; fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`); fatia 8 no KG-124 (`I_V_PROPS_AND_TOUR`, revisão premium itens 1 e 7, `D_SCENE_3D_PREMIUM_SLICES_1219`) |
@@ -118,7 +118,8 @@ A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
   (`/api/scene`) não leva o binding nem os nomes de repo.
 - **Sem URL externa no visor, e a barreira é o CSP:** o scene_server manda em toda resposta, `/3d` inclusa, o CSP
   `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self';
-  frame-ancestors 'none'`, com `nosniff` e `no-store`. As respostas de erro da biblioteca (linha malformada 400,
+  frame-ancestors 'none'`, com `nosniff`, e `no-store` no `/api/state` e nos erros (os arquivos do visor e o
+  `/api/scene` vão com `no-cache` e ETag, desde o KG-129). As respostas de erro da biblioteca (linha malformada 400,
   HTTP/3.0 505, HTTP/0.9 400, URL acima de 65536 caracteres 414, cabeçalhos demais 431) saem pelo mesmo caminho, em
   JSON curto. A bancada confere esse valor exato, num cabeçalho só, em cada rota e no 403, 404, 405 e HEAD, e em dez
   requisições por socket cru, quatro delas HEAD sem corpo (caso u), uma com tab e outra com branco inicial na linha, sem diretiva repetida; os mutantes com `default-src *`, com `connect-src *` e
@@ -382,6 +383,24 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
   conte. Um `ctx()` que lança, ou a falta de `AudioContext`, é marcado e não é recriado a cada cue.
 - **Limites declarados.** O (z2) é presença no fonte, e o som em si não se ouve na bancada. Não foi medido em navegador
   real nesta fatia. A interação por mouse, toque e móvel fica nas fatias 10 e 12 (KG-128 e KG-130).
+
+## 🗄️ Cache, atalho e o estado da tela (fatia 11, KG-129; parte do servidor)
+
+- **Cache.** Os arquivos do visor e o `/api/scene` levam ETag forte (sha256 do corpo como vai) e `Cache-Control:
+  no-cache`: o navegador revalida, e o `If-None-Match` igual recebe 304 sem corpo. Com `Accept-Encoding: gzip`
+  (sem `q=0`) e corpo de 256 bytes ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary:
+  Accept-Encoding`. O `/api/state` segue `no-store` e sem ETag: o polling condicional dele é o `?sig=` (fatia 6).
+- **Atalho.** `/index3d.html` responde 301 para `/3d`, com a query, para o link antigo não dar 404.
+- **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
+  adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
+  pt-BR em `view_reason`. O `error` vence o `empty`. O «carregando» é do visor (antes da 1ª resposta) e entra com os
+  estados na tela, na parte 2 desta fatia, depois das fatias 7 e 8.
+- **Arquivo do visor ausente.** Responde 500 com um JSON curto que nomeia o arquivo, com o CSP, em vez de fechar a
+  conexão sem resposta.
+- **Bancada.** (y1) sonda o atalho, o gzip (o corpo descomprimido é o arquivo), os dois ETags, o 304 e o `no-store` do
+  `/api/state`; (y1m) três mutantes (sem atalho, sem 304, sem gzip). (y2) os quatro estados: demo `ready`, retrato
+  recusado `error`, cena sem ator e retrato sem casamento `empty`; (y2m) o servidor que diz sempre `ready`. (y3) o 500
+  do arquivo ausente, com o mutante sem a captura.
 
 ## 🔗 Relacionados
 
