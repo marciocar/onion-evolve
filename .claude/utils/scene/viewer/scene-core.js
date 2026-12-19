@@ -47,5 +47,64 @@
     return m;
   }
 
-  window.SceneCore = { describe, yourMove, factsOf, renderYourMove };
+  // ── KG-115: navegação e leitura, UMA só para o 2D e o 3D (I_V_CAMERA_PRESETS_AND_KEYS, I_V_MINIMAP_AS_2D, I_V_TRANSITION_CUES) ──
+
+  // keyAction(key, count) -> {kind:'station', n} (1–9, só até `count`) | {kind:'all'} (0) | {kind:'walk', dx, dz} (WASD) | null
+  const WALK = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] };
+  function keyAction(key, count) {
+    const k = String(key || '').toLowerCase();
+    if (k === '0') return { kind: 'all' };
+    if (/^[1-9]$/.test(k)) return Number(k) <= (count || 0) ? { kind: 'station', n: Number(k) } : null;
+    return WALK[k] ? { kind: 'walk', dx: WALK[k][0], dz: WALK[k][1] } : null;
+  }
+
+  // trackMoved(prev, actors) -> {moved, stations, next}: compara o retrato novo com o anterior (id -> estado). O primeiro
+  // retrato (prev vazio) não move ninguém: sem comparação não há mudança. `moved` são os ids, `stations` as estações deles.
+  function trackMoved(prev, actors) {
+    const next = new Map(), moved = [], stations = new Set();
+    for (const a of actors || []) {
+      // «unmeasured» é a fonte sem retrato, não uma mudança na fábrica: não move ninguém e guarda o último estado medido,
+      // para que a volta da medição só mova quem mudou de fato
+      // (também na entrada e para ator novo: um «unmeasured» nunca vira o estado de referência)
+      if (a.state === 'unmeasured') { if (prev && prev.has(a.id)) next.set(a.id, prev.get(a.id)); continue; }
+      next.set(a.id, a.state);
+      if (prev && prev.size && prev.has(a.id) && prev.get(a.id) !== a.state) { moved.push(a.id); if (a.station) stations.add(a.station); }
+    }
+    return { moved, stations: [...stations], next };
+  }
+
+  // miniMap(stations, actors) -> células do minimapa: a classe da estação sai da MESMA describe (you > live > idle)
+  // stations: [{key, num, si, ri, color, title}]
+  function miniMap(stations, actors) {
+    const rank = { you: 2, live: 1, idle: 0 }, byStation = new Map();
+    for (const a of actors || []) {
+      const c = describe(a).c, cur = byStation.get(a.station) || 'idle';
+      byStation.set(a.station, rank[c] > rank[cur] ? c : cur);
+    }
+    return (stations || []).map(s => ({ key: s.key, num: s.num, col: s.si, row: s.ri, color: s.color, title: s.title, c: byStation.get(s.key) || 'idle' }));
+  }
+
+  // renderMiniMap(svg, cells, onPick, label): o canvas 2D no canto, role=img com aria-label. O clique numa célula chama
+  // onPick(num); no fundo, onPick(0) (o chão inteiro). O teclado já tem 1–9 e 0, então o mapa é atalho do mouse e do toque.
+  const SVGNS = 'http://www.w3.org/2000/svg', CW = 22, CH = 16, CG = 4;
+  function renderMiniMap(svg, cells, onPick, label) {
+    const cols = Math.max(1, ...cells.map(c => c.col + 1)), rows = Math.max(1, ...cells.map(c => c.row + 1));
+    svg.setAttribute('viewBox', `0 0 ${cols * (CW + CG) + CG} ${rows * (CH + CG) + CG}`);
+    svg.setAttribute('role', 'img');
+    const you = cells.filter(c => c.c === 'you').length;
+    svg.setAttribute('aria-label', `${label}: ${cells.length} estações${you ? `, ${you} esperam você` : ''}`);
+    svg.replaceChildren();
+    for (const c of cells) {
+      const r = document.createElementNS(SVGNS, 'rect');
+      r.setAttribute('x', String(CG + c.col * (CW + CG))); r.setAttribute('y', String(CG + c.row * (CH + CG)));
+      r.setAttribute('width', String(CW)); r.setAttribute('height', String(CH)); r.setAttribute('rx', '3');
+      r.setAttribute('class', `mini-cell ${c.c}`); r.setAttribute('data-num', String(c.num)); r.setAttribute('fill', c.color);
+      const t = document.createElementNS(SVGNS, 'title'); t.textContent = `${String(c.num).padStart(2, '0')} ${c.title}`; r.appendChild(t);
+      svg.appendChild(r);
+    }
+    svg.onclick = e => { const n = e.target.closest ? e.target.closest('[data-num]') : null; onPick(n ? Number(n.getAttribute('data-num')) : 0); };
+    return cells;
+  }
+
+  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap };
 })();

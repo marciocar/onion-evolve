@@ -53,7 +53,13 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 @keyframes wave { 50% { transform: rotate(30deg); } }
 @keyframes blink { to { stroke-opacity: .2; } }
 @keyframes flash { from { stroke: #fff; stroke-width: 6; } }
+/* KG-115: o item que mudou (moved) fica marcado até o próximo retrato; a estação dele pisca na cor dela (pulse) */
+.actor.moved .halo { stroke-width: 3; stroke-opacity: 1; }
+.actor3d.moved { border-color: var(--amber); border-width: 2px; }
+.station.pulse .station-rect { animation: stpulse 1.2s ease-out 1; }
+@keyframes stpulse { from { fill-opacity: .7; stroke-width: 5; } }
 @media (prefers-reduced-motion: reduce) {
+  .station.pulse .station-rect { animation: none; }
   .pose-work .tool, .pose-wave .arm, .pose-fail .halo, .flash .halo { animation: none; }
   .flash .halo { stroke: #fff; stroke-width: 3; }
 }
@@ -79,3 +85,9 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .nextstep { border-color: var(--go); }
 .nextstep[hidden] { display: none; }
 .nextstep.old { border-color: var(--amber); }
+/* KG-115: o minimapa 2D no canto do palco 3D (SceneCore.renderMiniMap); a cor da célula é a identidade da estação, o contorno é o estado */
+.minimap { position: absolute; right: 12px; bottom: 12px; width: 190px; max-height: 40%; background: rgba(28, 28, 30, .82); border: 1px solid var(--line); border-radius: 12px; padding: 4px; cursor: pointer; }
+.minimap .mini-cell { fill-opacity: .45; stroke: var(--line); stroke-width: 1; }
+.minimap .mini-cell.live { stroke: #4F9DDE; stroke-width: 2; }
+.minimap .mini-cell.you { stroke: var(--go); stroke-width: 2.5; fill-opacity: .8; }
+.minimap .mini-cell.cur { stroke: var(--text); stroke-width: 2.5; }
