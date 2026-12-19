@@ -267,6 +267,39 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
 - **Limite declarado.** O (m3) mede presença no fonte, não o navegador: a luz âmbar não é exercida com o servidor
   derrubado de verdade numa aba aberta.
 
+## 🧊 Tour público por retrato congelado (fatia 7, KG-123)
+
+Decisão do maestro `D_SCENE_3D_EXTRAS_1219`, nó `I_FROZEN_SNAPSHOT_TOUR`. O tour mostra a cena (2D e 3D) a quem não
+roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
+
+```bash
+python3 -I .claude/utils/scene/scene_tour.py --demo --out <pasta>
+python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-latest.tsv> --out <pasta>
+```
+
+- **Retrato congelado:** o gerador grava em `tour-data.js` o que o `scene_server.py` serviria em `/api/scene` e
+  `/api/state` naquele instante, com `frozen: true`. O veredito do retrato (medido, atrasado, parcial) é o da hora em que
+  foi congelado, e um aviso no topo da página diz a data e que nada ali é ao vivo.
+- **Shim** (`tour/tour-shim.js`): todo GET de `/api/scene` e `/api/state` responde pelo retrato; outro GET dá 404; todo
+  outro método (POST, PUT, DELETE) devolve 405 com `{"ok": false}`; o `EventSource` é um stub que nasce fechado e nunca
+  conecta. O CSP da página, em `<meta>`, traz `connect-src 'none'`: nem um visor futuro consegue buscar na rede.
+- **Higiene:** a cena sai sem os bindings (`public_scene`), cada ator sai sem a linha crua do pulso (`row`), e toda
+  string do retrato que nomeia caminho de máquina (`/home/`, `/root/`, `/Users/`, `/tmp/`, `/var/`, `/etc/`, `C:\`,
+  `file:`, `~/`) recusa o tour com rc 1, antes de escrever.
+- **Varredura das portas:** depois de escrever, o gerador roda o `door-leak-scan.sh` (o passo 5a da publicação) sobre a
+  pasta, com o registro da federação (famílias `word,home`) ou, sem registro legível, só `home`, e diz qual na saída.
+  Achado apaga a pasta e sai rc 1.
+- **Visores intocados:** o tour copia os visores de `viewer/` e reescreve só os caminhos absolutos (`/scene.css`, `/3d`,
+  `/`, `/?3d=`). Cada reescrita é uma âncora que tem de casar exatamente uma vez; visor que mudou sem o gerador
+  acompanhar sai rc 2, nunca um tour que aponta para o servidor.
+- **Bancada:** família `run_scene_tour_selftests`, casos (t1) a (t6): a demo vira tour limpo; o shim medido no node
+  (mutante sem o portão de método); o filtro de caminho (mutante sem ele publica); a varredura como segunda barreira
+  (mutante duplo publica a home real); a âncora do visor e a pasta não vazia (rc 2); e o tour aberto num navegador
+  headless por `http.server` e por `file://`, 2D e 3D (swiftshader), com skip declarado sem navegador.
+- **Limites:** o texto «Atrasada … o retrato tem N h» é o da hora do congelamento e não envelhece; o filtro de caminho
+  é textual (caminho montado por partes não é visto) e a varredura tem os tetos dela (conta de outra máquina fora do
+  registro). O tour não publica sozinho: publicar é ato de quem roda o gerador.
+
 ## 🔗 Relacionados
 
 - Grafo da dissecação: `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml`
