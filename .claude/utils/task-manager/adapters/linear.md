@@ -475,13 +475,10 @@ class LinearAdapter implements ITaskManager {
     return this.normalizeIssue(data.issueUpdate.issue);
   }
 
-  // ═══════════════════════════════════════════════════════════════════════════
-  // VÍNCULO (KG-63): executável em linear.py link.create; caminho real NÃO MEDIDO
-  // ═══════════════════════════════════════════════════════════════════════════
+  // ══ VÍNCULO (KG-63): executável em linear.py link.create; caminho real NÃO MEDIDO ══
 
   async createLink(fromTaskId: string, toTaskId: string, type: LinkType): Promise<boolean> {
-    // relates → related · blocks → blocks · blocked_by → blocks com os lados trocados · duplicates → duplicate
-    // relê issue.relations antes de criar: a mesma relação já existente não é criada de novo
+    // relates → related · blocks → blocks · blocked_by → blocks, lados trocados · duplicates → duplicate (relê antes: não duplica)
     const kind = { relates: 'related', blocks: 'blocks', blocked_by: 'blocks', duplicates: 'duplicate' }[type];
     const [a, b] = type === 'blocked_by' ? [toTaskId, fromTaskId] : [fromTaskId, toTaskId];
     const r = await this.client.issueRelationCreate({ issueId: a, relatedIssueId: b, type: kind });

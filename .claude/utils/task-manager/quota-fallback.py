@@ -712,7 +712,6 @@ def waiting(e):
 def sync(local, remote, args):
     if args not in ([], ["--dry-run"]):
         raise Fail("uso: tm.sh sync [--dry-run]", 2)
-    link_retries()   # TM_LINK_RETRIES inválido para aqui com rc 2, antes de qualquer envio (dentro do send_links viraria falha por card)
     cards = local.cards()
     queue = [k for k, (_, e) in cards.items() if waiting(e)]
     out = {"synced": [], "comments_sent": 0, "links_sent": 0, "links_retry": 0, "links_refused": 0, "failed": [],
@@ -722,6 +721,7 @@ def sync(local, remote, args):
     if args or not queue:
         emit(out)
         return 0
+    link_retries()   # TM_LINK_RETRIES inválido para aqui com rc 2, só quando há o que enviar e antes de qualquer envio
     for key in queue:
         try:
             with local.lock():
