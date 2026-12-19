@@ -2,10 +2,10 @@
  "base": "origin/main",
  "began_at": "2026-12-19T14:53:30.293Z",
  "card": "KG-137",
- "code_id": "4050258bd1e546d809a93934b62370d3a8f05c50fdb3edbaa2e8f91b5238c92a",
+ "code_id": "631f168301606576aa710a5b1c0f3c3ef7acf9bbb2574554f4c406b748a595f2",
  "delivery": "pr",
  "path": "full",
- "pre_pr_head": "23e5702abfe6185b93809bce0456adf911311b07",
+ "pre_pr_head": "8c5428c4e264096979b94bd2940df98844565e29",
  "receipt_policy": "required",
  "schema": "onion.cycle-stamp/v1",
  "stages": {
@@ -14,9 +14,9 @@
    "receipt": null
   },
   "pre-pr": {
-   "done_at": "2026-12-19T19:29:45.317Z",
+   "done_at": "2026-12-19T20:44:28.462Z",
    "receipt": {
-    "at": "2026-12-19T19:21:29.078264Z",
+    "at": "2026-12-19T20:18:37.868499Z",
     "command": "engineer:pre-pr",
     "source": "skill"
    }
