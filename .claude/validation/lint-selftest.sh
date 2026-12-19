@@ -28375,6 +28375,26 @@ PYCR
   else record_fail "kg-paridade: (e2)" "off rc=${_s_off_rc} '${_s_off}' · on '${_s_on}' · motor rc=${_s_eng_rc} '${_s_eng}'"; fi
   rm -rf "$d"
 
+  # (e2b) a passada isolada do KG-137 achou 4 LIMITES; os casos que os prendem: nome acentuado e rename entram (pelo
+  #       nome novo, sem as aspas do core.quotePath), e lint-artifacts.sh, lib/status-factor.awk staged ou um git que
+  #       falha => sem escopo (rc 1, corpus inteiro), nunca lista vazia.
+  d="$(mktemp -d)"; mkdir -p "$d/docs" "$d/.claude/validation/lib"
+  ( cd "$d" && git init -q . && : > docs/velho.kg.yaml && : > .claude/validation/lint-artifacts.sh && : > .claude/validation/lib/status-factor.awk \
+      && git add -A && git -c user.email=t@t -c user.name=t commit -qm x ) 2>/dev/null
+  local _b_on _b_lint _b_awk _b_git _b_lint_rc=0 _b_awk_rc=0 _b_git_rc=0
+  ( cd "$d" && : > "docs/ação.kg.yaml" && git mv docs/velho.kg.yaml docs/novo.kg.yaml && git add -A )
+  _b_on="$( REPO_ROOT="$d"; eval "${fn}"; ONION_KG_INTEGRITY_STAGED=1 _kg_staged_scope )"
+  ( cd "$d" && echo x >> .claude/validation/lint-artifacts.sh && git add -A )
+  _b_lint="$( REPO_ROOT="$d"; eval "${fn}"; ONION_KG_INTEGRITY_STAGED=1 _kg_staged_scope )" || _b_lint_rc=$?
+  ( cd "$d" && git reset -q -- .claude/validation/lint-artifacts.sh && echo x >> .claude/validation/lib/status-factor.awk && git add -A .claude/validation/lib )
+  _b_awk="$( REPO_ROOT="$d"; eval "${fn}"; ONION_KG_INTEGRITY_STAGED=1 _kg_staged_scope )" || _b_awk_rc=$?
+  _b_git="$( REPO_ROOT="$d/nao-existe"; eval "${fn}"; ONION_KG_INTEGRITY_STAGED=1 _kg_staged_scope )" || _b_git_rc=$?
+  if [ "${_b_on}" = $'docs/ação.kg.yaml\ndocs/novo.kg.yaml' ] && [ "${_b_lint_rc}" -eq 1 ] && [ -z "${_b_lint}" ] \
+     && [ "${_b_awk_rc}" -eq 1 ] && [ -z "${_b_awk}" ] && [ "${_b_git_rc}" -eq 1 ] && [ -z "${_b_git}" ]; then
+    record_pass "kg-paridade: (e2b) escopo staged: acento e rename entram; lint, status-factor.awk ou git falhando => corpus inteiro"
+  else record_fail "kg-paridade: (e2b)" "on '${_b_on}' · lint rc=${_b_lint_rc} · awk rc=${_b_awk_rc} · git rc=${_b_git_rc} '${_b_git}'"; fi
+  rm -rf "$d"
+
   # (e) NAO MEDIDO e desfecho de 1a classe: raiz sem git sai 2, nunca 0.
   d="$(mktemp -d)"; mkdir -p "$d/docs"; : > "$d/docs/t.kg.yaml"
   rc=0; bash "${helper}" "$d" --format tsv >/dev/null 2>&1 || rc=$?

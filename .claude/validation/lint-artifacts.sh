@@ -4386,8 +4386,8 @@ print("\n".join(bad))
 _kg_staged_scope() {
   [ "${ONION_KG_INTEGRITY_STAGED:-}" = 1 ] || return 1
   local st
-  st="$(git -C "${REPO_ROOT}" diff --cached --name-only --diff-filter=ACMR 2>/dev/null)" || return 1
-  if grep -qE '^\.claude/validation/(kg-view\.sh|kg-radar\.sh|kg-census-parity-check\.sh|kg-census-parity-baseline\.txt|kg-fixture-paths\.sh|lint-artifacts\.sh)$' <<< "${st}"; then
+  st="$(git -C "${REPO_ROOT}" -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null)" || return 1
+  if grep -qE '^\.claude/validation/(kg-view\.sh|kg-radar\.sh|kg-census-parity-check\.sh|kg-census-parity-baseline\.txt|kg-fixture-paths\.sh|lint-artifacts\.sh|lib/status-factor\.awk)$' <<< "${st}"; then
     return 1
   fi
   printf '%s\n' "${st}" | grep -E '\.kg\.yaml$|-radar\.md$' || true
