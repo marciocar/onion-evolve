@@ -8,8 +8,8 @@
 
 ## 📊 Estatísticas
 
-- **126 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
-- **69** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
+- **128 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
+- **71** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ```
 docs/knowledge-base/
-├── concepts/            # 69 — Conceitos fundamentais
+├── concepts/            # 71 — Conceitos fundamentais
 ├── frameworks/          # 9  — Frameworks e metodologias
 ├── tools/               # 7  — Ferramentas e recursos
 ├── platforms/           # 5  — Plataformas e tecnologias
@@ -34,7 +34,7 @@ docs/knowledge-base/
 
 ---
 
-## 🧠 Conceitos Fundamentais (69)
+## 🧠 Conceitos Fundamentais (71)
 
 - [Abstraction Patterns Catalog](concepts/abstraction-patterns-catalog.md) — catálogo de padrões de abstração
 - [Onboarding do adotante](concepts/adopter-onboarding.md) — a fonte canônica da orientação de adoção (vendorizada); guias por adotante apontam para cá, não duplicam
@@ -103,6 +103,8 @@ docs/knowledge-base/
 - [Nascimento de peça](concepts/piece-birth.md) — quando uma peça está pronta e quem merja o quê (2026-11-21, card SAC-479): porta de 4 critérios (registro com members-validate rc 0, dono com card de arranque, sponsor, revisão separada) e a condição permanente do pin depois do merge; o PR de nascimento vai ao maestro ou ao core, depois a sessão dona merja o próprio repo; deploy e produção ficam com o maestro, repo de outro dono nunca; decisão `D_PIECE_BIRTH_DOCTRINE_1121`
 - [Um dono por repo, com escritores orquestrados](concepts/one-owner-orchestrated-writers.md) — a superação do I3 (2026-11-29, card SAC-575): de «um escritor por repo» para «um dono por repo»; cinco condições (dono registrado que comanda, escrita por pedido ou aceite, branch e worktree próprias, merge serializado pelo dono, rastro); escrever sem o dono saber segue proibido; afrouxar as cinco condições, as guardas de segredo e de .env ou a dispensa de CI segue com o maestro; decisão `D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129`
 - [Projeção em cena](concepts/scene-projection.md) — o molde scene.v1 (2026-12-12, card SAC-1154; visor 3D em WebGL cru na rota /3d, 2026-12-14, card SAC-1211): rituais e agentes de um adotante projetados num visor local só leitura, em 2D (SVG) e 3D, com estado medido por adaptador e «não medido» quando a fonte falta
+- [Manual de uso da cena](concepts/scene-user-manual.md) — subir a demo e a cena real, abrir o 2D e o 3D, ler a tela (ponto ao vivo, luz, «Sua vez», minimapa, ofertas de card), teclas, mouse, toque e celular, tour guiado e tour congelado, som, carregando/vazio/erro e problemas comuns (KG-157)
+- [Manual de criação da cena](concepts/scene-authoring-guide.md) — o contrato scene.v1 campo a campo com exemplo mínimo válido, adaptador novo pelo molde baton-pulse, estação, objeto, rótulo, cor, luz e som, o servidor, o tour congelado e como testar e acrescentar mutante (KG-157)
 - [Worklog Protocol](concepts/worklog-protocol.md) — sessões retomáveis com eficácia de IA (STATE.md, leitura Tier 0→3, checkpoint)
 - [Diário de hora em hora](concepts/hourly-diary.md) — a batida da batuta grava no máximo 1 nó por hora, só com mudança medida, num grafo por mês fora do repo, varrido antes de gravar; o export de treino é projeção por adapter (SAC-1261)
 

@@ -1,0 +1,420 @@
+---
+title: "Manual de criação — cenas, adaptadores e objetos da cena do Onion"
+category: concepts
+tags: [scene, cena, scene.v1, adapter, schema, bancada, mutante, manual]
+status: candidato
+date: 2026-12-20
+---
+
+# Manual de criação — cenas, adaptadores e objetos da cena do Onion
+
+---
+
+## 📋 Metadata
+
+| Campo | Valor |
+|-------|-------|
+| **Versão** | 1.0.0 |
+| **Categoria** | Concepts |
+| **Data** | 2026-12-20 (card KG-157) |
+| **Aplicação** | Escrever uma cena scene.v1, ligar uma fonte nova, acrescentar estação, objeto, rótulo, cor, luz e som, e testar com a bancada |
+| **KBs irmãs** | [scene-projection.md](scene-projection.md) (o que a cena garante) · [scene-user-manual.md](scene-user-manual.md) (como usar) |
+| **Mapa** | `docs/onion/scene-map.html` (no core: HTML autocontido, abre no navegador sem rede) |
+
+> As peças vivem em `.claude/utils/scene/`. Cada campo, flag e número daqui foi conferido no código em
+> 2026-12-20. Mudou o código, mude este manual no mesmo PR.
+
+---
+
+## 1. O contrato scene.v1
+
+A forma da cena tem uma fonte só: `schema/scene.v1.schema.json`. O lint lê esse arquivo. Não copie a forma
+para outro lugar.
+
+### Campos do topo (todos obrigatórios, salvo `transitions`)
+
+| Campo | Tipo | Regra |
+|---|---|---|
+| `version` | texto | só `scene.v1` |
+| `id` | texto | `^[a-z0-9][a-z0-9-]*$` |
+| `title` | texto | o título da cena |
+| `default_state` | texto | o estado do ator cuja classe medida não está no `map`; tem de existir em `states` |
+| `sources` | mapa | as fontes do retrato |
+| `states` | mapa | os estados que um ator pode ter |
+| `rooms` | lista | as salas, com as estações |
+| `actors` | lista | os atores |
+| `transitions` | lista (opcional) | `{from, to, cue}`, com `cue` em `flash`, `pulse` ou `none` |
+
+Nenhum campo fora da lista é aceito (`additionalProperties: false` em todos os níveis).
+
+### `sources.<nome>`
+
+| Campo | Regra |
+|---|---|
+| `adapter` | obrigatório; hoje só `baton-pulse` |
+| `stale_after` | inteiro ≥ 1, em segundos; o lint exige (`source-without-stale-after`) |
+| `title` | o nome que a faixa do ponto ao vivo mostra |
+
+O nome da fonte é livre. O adaptador acha a fonte pelo `adapter`, não pelo nome.
+
+### `states.<id>`
+
+| Campo | Regra |
+|---|---|
+| `sentence` | a frase humana do estado; o lint exige (`state-without-sentence`) |
+| `attention` | booleano; exige `next.who: you` (`attention-without-next`) |
+| `next` | `{who, kind, label}`: `who` em `you`, `agent` ou `system`; `kind` é um slug; `label` não vazio. `who: you` exige `attention: true` (`needs-you-without-attention`) |
+| `visual` | obrigatório: `pose` em `work`, `wave`, `rest`, `blocked`, `pass`, `fail` ou `away`; `color` `#RRGGBB`; `badge` opcional em `none`, `attention` ou `alarm` |
+
+Duas cores de estado iguais reprovam (`state-color-repeated`). A cor de uma estação igual à de um estado
+também (`state-color-reused-by-station`).
+
+### `rooms[]` e `stations[]`
+
+| Campo | Regra |
+|---|---|
+| sala `id`, `title`, `stations` | obrigatórios |
+| estação `id`, `title` | obrigatórios |
+| estação `color` | `#RRGGBB`, opcional; sem ela, o visor usa a paleta própria pela ordem da estação |
+| estação `prop` | opcional: `shelf`, `camera`, `monitor`, `antenna` ou `rack` |
+| estação `about` | opcional, até 90 caracteres: o ofício da estação, lido no tour |
+
+### `actors[]`
+
+| Campo | Regra |
+|---|---|
+| `id`, `title` | obrigatórios |
+| `station` | `sala/estação`, que tem de existir (`unknown-station`) |
+| `binding` | `{source, kind, match, map}`; sem ele, `actor-without-binding` |
+
+- `source` tem de existir em `sources` (`unknown-source`).
+- `kind` é o valor da coluna `kind` do retrato. Para `baton-pulse`, só os kinds que o pulso escreve
+  (`unknown-kind`).
+- `match` é um mapa coluna → valor. Vazio reprova (`empty-match`): casaria a 1ª linha de qualquer repo.
+- `map` é classe medida → estado. O estado tem de existir (`unknown-state`). No `kind: session`, a classe tem de
+  ser uma das classes de sessão do pulso (`unknown-class`).
+
+Ids repetidos (duas salas, duas estações da mesma sala, dois atores) reprovam com `duplicate-id`. Chave YAML
+repetida no mesmo mapa reprova com `duplicate-key`.
+
+### Exemplo mínimo válido
+
+Tirado da demo (`demo/scene.demo.yaml`), com uma estação e um ator. Passa no lint com código 0:
+
+```yaml
+version: scene.v1
+id: minha-cena
+title: Minha cena
+default_state: unknown
+sources:
+  baton-pulse:
+    adapter: baton-pulse
+    title: Retrato do pulso da batuta
+    stale_after: 1200
+states:
+  working:
+    sentence: "Trabalhando agora"
+    next: {who: agent, kind: work, label: "Aguardar a sessão terminar"}
+    visual: {pose: work, color: "#4F9DDE"}
+  waiting:
+    sentence: "Precisa de você: fila pronta"
+    attention: true
+    next: {who: you, kind: dispatch, label: "Despachar o card da fila"}
+    visual: {pose: wave, color: "#3FBF6F", badge: attention}
+  unknown:
+    sentence: "Bloqueada: estado desconhecido"
+    visual: {pose: blocked, color: "#B07CC6"}
+rooms:
+  - id: sessions
+    title: Sessões
+    stations:
+      - {id: core, title: Core, color: "#F2A65A", prop: monitor, about: "onde o framework evolui, card a card"}
+actors:
+  - id: core
+    title: Sessão do core
+    station: sessions/core
+    binding:
+      source: baton-pulse
+      kind: session
+      match: {repo: demo-core}
+      map: {ACTIVE: working, IDLE_WITH_QUEUE: waiting}
+```
+
+Confira assim:
+
+```bash
+python3 -I .claude/utils/scene/scene_lint.py minha-cena.yaml          # rc 0 ok · 1 defeito · 2 não mediu
+python3 -I .claude/utils/scene/scene_lint.py minha-cena.yaml --json   # o mesmo, em JSON
+python3 -I .claude/utils/scene/adapter_baton_pulse.py minha-cena.yaml --tsv .claude/utils/scene/demo/pulse-latest.demo.tsv
+```
+
+Cada defeito sai numa linha: `scene-lint: <código> <caminho>: <mensagem>`.
+
+### Como o adaptador resolve o ator
+
+Para cada ator, o adaptador procura as linhas do retrato com o `kind` do binding e todas as colunas do `match`
+iguais. Usa a primeira que casar.
+
+- Casou: o estado é `map[classe da linha]`; classe fora do `map` cai no `default_state`.
+- Não casou: o estado é `absent`, com a frase «Sem linha no retrato para este ator». Se a cena declarar um
+  estado chamado `absent`, ele vale.
+- Sem retrato: todo ator fica `unmeasured`, «Não medido: sem retrato do pulso».
+
+## 2. Escrever um adaptador novo
+
+O molde é `adapter_baton_pulse.py`. Hoje há um adaptador só, e ele está ligado em quatro lugares. Um
+adaptador novo passa por todos eles, no mesmo PR.
+
+### O contrato do adaptador
+
+Uma função `resolve(scene, caminho, now=None)` que devolve `(resultado, recusa)`:
+
+- `recusa` é um texto quando o retrato tem outra forma (o cabeçalho mudou). Nunca adivinhe colunas.
+- `resultado` é o JSON que o visor lê:
+
+| Campo | O que é |
+|---|---|
+| `scene`, `source` | o id da cena e o nome do adaptador |
+| `status` | `measured`, `degraded`, `stale` ou `unmeasured` (o servidor põe `refused` na recusa) |
+| `rev`, `at`, `age_s` | o sha256 do retrato, a hora ISO e a idade em segundos (ou `null`) |
+| `reason` | o motivo, quando não está medido |
+| `stale_after` | o limite de frescor usado |
+| `attention`, `needs_you` | as contagens |
+| `actors[]` | `{id, title, station, state, class, sentence, attention, next, needs_you, visual, matches, row}` |
+| `cards`, `cards_unnamed`, `cards_over`, `cards_measured` | as ofertas de card (próprio do pulso; outro adaptador devolve vazio e `cards_measured: false`) |
+
+E uma linha de comando `adaptador.py <cena.yaml> [--tsv <arquivo>]` com os códigos 0 (medido, degradado, stale ou
+não medido, no JSON), 1 (recusa) e 2 (não mediu).
+
+### As regras que o molde segue
+
+1. **Cabeçalho é contrato.** O `CONTRACT_HEADER` do molde é o `SNAPSHOT_HEADER` do `baton-pulse.sh`, e a
+   bancada compara os dois. Faça o mesmo com a sua fonte.
+2. **Retrato ausente não é cena vazia.** Todo ator vira `unmeasured`, com o motivo.
+3. **Falha nunca derruba.** Leia o arquivo em bytes. Texto fora de UTF-8 vira lacuna no motivo, nunca exceção.
+4. **O velho vence o degradado.** Passou do `stale_after`, sai `stale`, com a degradação no motivo.
+5. **Só leitura.** Ligue `sys.dont_write_bytecode = True` antes de importar o vizinho. Não escreva, não use rede,
+   não rode a fonte: só leia o retrato que ela gravou.
+6. **Nada de dado sensível no estado.** O molde não devolve o título do card nem o `detail` da linha dispatch,
+   porque podem ter nome de cliente.
+
+### Os quatro lugares a ligar
+
+| Onde | O que mudar |
+|---|---|
+| `schema/scene.v1.schema.json` | acrescentar o nome ao `enum` de `sources.*.adapter` |
+| `scene_lint.py` | as regras `unknown-kind` e `unknown-class` só valem para `baton-pulse` (`_baton_pulse_contract`); dê ao adaptador novo o contrato dele |
+| `scene_server.py` | o `state_payload` chama `adapter_baton_pulse.resolve`; escolha o adaptador pelo `adapter` da fonte |
+| `scene_tour.py` | o `frozen_snapshot` chama `adapter_baton_pulse.resolve` e passa o resultado pela lista de permissão (`STATE_SPEC`) |
+
+Depois, um caso na bancada para cada regra acima, com mutante (seção 6).
+
+## 3. Acrescentar à cena
+
+### Estação
+
+Acrescente a estação na sala, com `id`, `title` e, de preferência, `color`, `prop` e `about`. Ligue um ator a
+ela pelo `station: sala/estação`.
+
+- As teclas 1 a 9 só alcançam as nove primeiras estações, pela ordem da cena. As outras se alcançam pelo minimapa
+  e pelo mouse.
+- Sem `color`, a estação ganha uma cor da paleta própria do visor (`RAMP`, em `scene.js` e `scene3d.js`), pela ordem.
+- O tour faz uma parada por estação: acima de 21 estações ele passa de 3 min.
+
+### Objeto de cena (`prop`)
+
+Para usar um objeto que já existe, ponha `prop` na estação. Para criar um objeto novo:
+
+1. acrescente o nome ao `enum` de `prop` no schema;
+2. desenhe o objeto em `drawProp` (`viewer/scene3d.js`), só com as primitivas `M.cube`, `M.sphere` e `M.cyl`
+   (decisão `D_SCENE_3D_PRIMITIVES`: sem asset, sem arquivo de modelo, sem texto no WebGL);
+3. respeite o movimento reduzido: luz que pisca fica parada com ele;
+4. confira o custo: o palco publica `data-draws` e `data-prop-draws`;
+5. atualize o caso (y3) da bancada, que mede o vocabulário do `prop`.
+
+### Rótulo
+
+Os rótulos não são desenhados no WebGL. No 3D eles são HTML sobre o canvas (`buildLabels` em `scene3d.js`), e no
+2D são texto do SVG.
+
+- O rótulo do ator usa o `title` do ator e a frase do estado. O da estação usa o número e o `title`.
+- No celular os rótulos cortam com reticências; o texto inteiro fica no `aria-label` e no painel. Nenhum texto
+  pode ficar abaixo de 12 px no celular: a guarda `mobile-touch` confere a regra do CSS.
+- O rótulo de oferta sai de `SceneCore.cardLabel` («oferta: <id>») e `SceneCore.placeLabel`. Nunca ponha o
+  título do card.
+- Toda frase para o usuário vai em pt-BR.
+
+### Cor e luz
+
+- A cor de **estado** é o sinal (`visual.color`). A cor de **estação** é identidade. O lint impede que uma se
+  confunda com a outra.
+- A **luz** sai de `SceneCore.lightOf` em `viewer/scene-core.js`: as constantes `LIGHT_DARK` (0,3),
+  `LIGHT_STALE` (0,4), `LIGHT_DEGRADED` (0,8) e `DIM_SPAN` (0,45). A sala sem linha no retrato sai de
+  `SceneCore.roomLights`. Mude a luz só ali: a guarda `shared-verb` reprova a conta de luz escrita num visor.
+- A cor do ponto ao vivo e do âmbar mora no `viewer/scene.css` (`--go`, `--amber`, `--red`, `--muted`).
+
+### Som
+
+Os sons moram em `SceneCore.makeAudio`, em `viewer/scene-core.js`:
+
+- `CUES` é o mapa nome → lista de `[frequência em Hz, duração em s]`. Hoje: `arrive`, `stop` e `class`.
+- Um som novo é uma entrada em `CUES` e uma chamada `audio.cue('<nome>')` nos dois visores.
+- Sem arquivo de áudio: a bancada confere que o visor não tem wav, mp3, ogg, m4a nem flac.
+- Nada toca antes do gesto do usuário, nem com movimento reduzido. Não contorne isso.
+- A única chave de armazenamento é `AUDIO_KEY` (`onion-scene-audio`). A guarda `core-own-state` reprova outra.
+
+### Uma regra para os dois visores
+
+Toda conta que o 2D e o 3D fazem igual mora em `viewer/scene-core.js` (`window.SceneCore`). Os visores só
+chamam. As guardas `shared-describe`, `shared-nav`, `shared-verb` e `mobile-touch` reprovam a conta copiada
+num visor.
+
+## 4. O servidor
+
+`scene_server.py` serve uma lista fixa de arquivos de `viewer/` e duas rotas de dados. Nunca serve um caminho
+tirado da URL.
+
+| Rota | O que entrega | Cache |
+|---|---|---|
+| `/` e `/index.html` | o 2D | ETag forte e `no-cache` |
+| `/3d` | o 3D | ETag forte e `no-cache` |
+| `/index3d.html` | 301 para `/3d`, com a query | — |
+| `/scene.js`, `/scene-core.js`, `/scene3d.js`, `/scene.css` | os arquivos do visor | ETag forte e `no-cache` |
+| `/api/scene` | a cena pública: salas, estações, estados, títulos dos atores, fontes; **sem** o binding | ETag forte e `no-cache` |
+| `/api/state` | o estado resolvido, mais `view` e `view_reason` | `no-store`, sem ETag |
+| outro caminho | 404 | — |
+
+- **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
+- **Host:** recusa com 403 o `Host` que não seja `127.0.0.1:<porta>` ou `localhost:<porta>` (DNS rebinding).
+  O servidor **não** confere o `Origin`.
+- **Métodos:** só GET e HEAD; o resto recebe 405 com `Allow: GET, HEAD`.
+- **CSP** em toda resposta, os erros inclusos:
+  `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'`.
+- **ETag e gzip:** `If-None-Match` igual responde 304 sem corpo. Com `Accept-Encoding: gzip` e corpo de 256 bytes
+  ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
+- **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
+  `{"same": true, "age_s": N}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com a `rev` nova.
+  A revisão é `sha256(rev|status|at)` do retrato.
+- **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
+  porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
+- **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
+- **Flags:** `--scene <cena>`, `--tsv <arquivo>`, `--port <N>` (0 a 65535; `0` deixa o sistema escolher) e `--demo`.
+
+## 5. O tour congelado
+
+`scene_tour.py` grava numa pasta estática o que o servidor serviria naquele instante, com `frozen: true`.
+
+```bash
+python3 -I .claude/utils/scene/scene_tour.py --demo --out <pasta>
+python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-latest.tsv> --out <pasta> [--members <members.yaml>]
+```
+
+O que ele faz, na ordem:
+
+1. **Recusa a saída ruim:** `--out` link simbólico ou pasta com conteúdo saem rc 2.
+2. **Lint da cena:** cena com defeito sai rc 1.
+3. **Higiene por lista de permissão:** cada campo tem tipo em `SCENE_SPEC` e `STATE_SPEC`. Campo fora da lista é
+   descartado e nomeado na saída. Valor fora da forma recusa. A `class` do ator só passa se for chave do
+   `binding.map` dele. Texto livre com caminho de máquina, `..`, drive do Windows, e-mail, IPv4, URL ou token
+   (`sk-`, `session_`, `ghp_`, `xox[abp]-`, `AKIA`) recusa com rc 1 e o campo nomeado.
+4. **Cópia dos visores:** reescreve só os caminhos absolutos. Cada reescrita (`REWRITES`) é uma âncora que tem de
+   casar uma vez; visor que mudou sem o gerador acompanhar sai rc 2. As páginas saem como `index.html` e `3d.html`.
+   O CSP vai em `<meta>`, com `connect-src 'none'`. O `tour/tour-shim.js` responde `/api/scene` e `/api/state`
+   pelo retrato.
+5. **Varredura:** escreve numa pasta temporária irmã e roda nela o `.claude/validation/door-leak-scan.sh`, com o
+   registro da federação (`docs/evolution/federation/members.yaml` por padrão, ou o `--members`; famílias
+   `sub,word,home`) ou, sem registro legível, só `home`. Achado apaga a temporária e sai rc 1.
+6. **Publica atômico:** só com tudo verde a temporária vira `--out`, por `os.replace`.
+
+**LIMITE de hoje:** a lista de permissão não tem o `prop` e o `about` da estação, nem as ofertas de card
+(`cards`, `cards_unnamed`, `cards_over`, `cards_measured`). O tour da demo descarta todos e diz isso na saída.
+Por isso o tour público não desenha os objetos de cena, a legenda do tour não traz o ofício da estação e o hub
+diz «ofertas não medidas neste retrato». Ao acrescentar um campo à cena ou ao estado, decida se ele entra na
+lista de permissão, com tipo, e cubra no caso (t8) da família `scene_tour`.
+
+## 6. Testar
+
+### As três ferramentas
+
+```bash
+python3 -I .claude/utils/scene/scene_lint.py <cena.yaml>           # a cena
+python3 -I .claude/utils/scene/scene_viewer_check.py [<viewer/>]   # a guarda estática dos visores
+LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene  # a bancada inteira da cena
+LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene_tour   # a bancada do tour
+```
+
+A guarda do visor sai `viewer-check: <código> <arquivo>: <mensagem>` por defeito, com rc 0 ok, 1 defeito e 2
+não mediu. Os códigos são `external-url`, `core-own-state`, `3d-own-state`, `shared-describe`, `shared-nav`,
+`shared-verb`, `mobile-touch` e `3d-no-fallback`.
+
+A bancada termina com o sumário. Conte a linha «Passaram : N». Em 2026-12-20 a família `scene` deu
+**«Passaram : 281»**, com «Pularam : 0» e «Falharam : 0». Os casos de navegador (r2, k7, z5, z8 e outros) precisam
+de um navegador headless: `ONION_SCENE_BROWSER` aponta o binário; sem ele, a bancada procura o
+`chrome-headless-shell` do Playwright e depois `chromium` ou `google-chrome` no PATH, e sem nenhum o caso sai
+como pulo declarado.
+
+### Onde ficam os casos
+
+As famílias moram em `.claude/validation/lint-selftest.sh`: `run_scene_selftests` e `run_scene_tour_selftests`.
+A linha `# selftest-covers:` no começo de cada família lista os arquivos que ela cobre. Mudou um arquivo da lista,
+a bancada sabe qual família rodar.
+
+### Como acrescentar um mutante
+
+Todo caso novo vem em par: o código real passa, e um **mutante** (o código com o defeito plantado) reprova. Sem o
+mutante, um caso verde pode não estar medindo nada.
+
+Os mutantes da guarda `mobile-touch` (z7a a z7t) são o molde mais simples. Cada um é uma linha
+`"<id>~<arquivo>~<âncora>~<troca>~<o que quebra>"`:
+
+```bash
+for mut in "z7a~scene.js~window.SceneCore.liveLine(cls, state, src.title~SceneCoreX.liveLine(cls, state, src.title~a faixa do 2D sem liveLine" \
+           "z7g~scene.css~.stage { touch-action: none; }~.stage { }~o palco sem touch-action"; do
+  IFS='~' read -r mid file anc sub why <<< "${mut}"
+  _scene3d_viewer_copy "mut${mid}"
+  if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
+    _scene3d_vc "${sb}/mut${mid}"
+    if [ "${rc}" = "1" ] && grep -q "viewer-check: mobile-touch ${file}" <<< "${out}"; then record_pass "scene: (${mid}) mutante com ${why} reprova com mobile-touch (rc 1)"
+    else record_fail "scene: (${mid})" "esperado rc 1 mobile-touch ${file}, veio rc=${rc}"; fi
+  else record_fail "scene: (${mid})" "âncora não casou 1 vez no ${file}"; fi
+done
+```
+
+As peças do molde, todas dentro de `run_scene_selftests`:
+
+| Peça | O que faz |
+|---|---|
+| `_scene3d_viewer_copy <nome>` | copia o `viewer/` para uma pasta temporária da bancada |
+| `_scene3d_mutate <fonte> <destino> <âncora> <troca>` | troca a âncora no arquivo copiado; a âncora tem de casar **exatamente uma vez**, senão o caso reprova (mutação não aplicada seria verde vazio) |
+| `_scene3d_vc <pasta>` | roda a guarda do visor na pasta e guarda `rc` e `out` |
+| `record_pass`, `record_fail`, `record_skip` | registram o resultado; o skip é sempre declarado com o motivo |
+
+Passos:
+
+1. Escolha uma âncora curta e única no arquivo real (confira com `grep -c`).
+2. Escreva a troca que planta o defeito.
+3. Diga, na frase, o que o mutante quebra.
+4. Rode a família e confira que o «Passaram» subiu do número de casos novos.
+5. Use um rótulo novo. Os rótulos já se repetem entre fatias (há dois (y1) a (y3) e dois (z1) a (z3)); não
+   aumente a confusão.
+
+Os outros moldes da família:
+
+- **Lint:** uma cena da demo com **um** defeito plantado, escrita pelo bloco Python do começo da família, e o
+  código esperado na saída.
+- **Funções do `scene-core.js`:** um script de node que roda a função e imprime um resultado; o caso compara com
+  uma string esperada, e cada mutante (como z6a a z6k) tem de mudar essa string.
+- **Servidor:** sobe o servidor numa porta livre, sonda por `curl` ou socket cru e compara; o mutante de bind
+  sobe em `127.0.0.2`, nunca em `0.0.0.0`.
+- **Navegador:** roda o Chromium headless com `--dump-dom` e lê o DOM; sem navegador, `record_skip`.
+
+### Antes do PR
+
+```bash
+bash .claude/validation/lint-artifacts.sh
+LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene
+LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene_tour
+```
+
+Atualize, no mesmo PR, a KB [scene-projection.md](scene-projection.md) (garantia ou limite novo), este manual
+(campo, flag ou passo novo) e o mapa `docs/onion/scene-map.html`, que vive só no core (peça nova).
