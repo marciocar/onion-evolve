@@ -3,7 +3,7 @@ branch: feat/kg-125-scene-audio
 pr: pendente
 date: 2026-12-20
 reviewed_diff_sha256: pendente
-reviewed_head: 2f7ff49da
+reviewed_head: d920ae29e
 findings_total: 10
 findings_real: 10
 findings_blocking: 1
@@ -40,6 +40,7 @@ guardada só no navegador, e a guarda de estado do `scene_viewer_check.py` esten
   vazamento de estado do visor, não o prova impossível.
 - A 3ª cura foi conferida pelo core, sem refutador isolado (créditos curtos, prioridade do 3D).
 - O fallback `webkitAudioContext` saiu depois da passada: um termo privado curto da REGRA 36 casa dentro do identificador (falso positivo por substring). O visor exige `AudioContext` sem prefixo, que o Safari tem desde 2021; sem ele, o som fica desligado e o visor segue.
+- O d920ae29e devolve 84 barras de `\&` que o commit do som tirou da bancada fora da família scene (achado pelo pré-voo do pr-finalize, 12 famílias alheias reprovadas); conferido pelo core: a diferença para a main nessas linhas zerou e o `bash -n` passa.
 
 ## Confirmados do grafo editado
 
