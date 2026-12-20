@@ -143,6 +143,7 @@ MOUSE_3D = ("e.pointerType === 'mouse' && e.button !== 0", "e.pointerType === 'm
 TOUCH_3D = ("window.SceneCore.camPan(", "window.SceneCore.camZoom(", "window.SceneCore.wheelFactor(", "window.SceneCore.pinchFactor(", "window.SceneCore.fitOf(")
 TOUCH_OWN = re.compile(r"\bstate\.reason\b|\bcanvas\.addEventListener\(\s*['\"](?:pointer\w*|wheel)['\"]")   # motivo na faixa à mão; gesto só no canvas
 MOBILE_MEDIA = "@media (max-width: 480px)"
+THREE_COLUMN_NEED = ("body.three { display: flex; flex-direction: column; height: 100svh; }", "body.three main { flex: 1; min-height: 0;")   # fora do bloco do celular: o 3D cabe na tela em qualquer largura
 MOBILE_NEED = ("touch-action: none", )   # no scene.css, fora do bloco do celular (o palco inteiro)
 MOBILE_BLOCK_NEED = (".keys .keys-text { display: none; }", ".panel, body.three .panel { position: fixed;",
                      ".nextstep { flex: 1 1 0; min-width: 0;")
@@ -434,6 +435,9 @@ def check_mobile_css(ctext, defects):
         bflat = re.sub(r"/\*.*?\*/", " ", block, flags=re.S)
         if not any("body.three .panel" in sels and re.search(r"position:\s*fixed", body) for sels, body in _rules(bflat)):
             defects.append(("mobile-touch", "scene.css", f"the {MOBILE_MEDIA} block must also name body.three .panel in the drawer rule: the 3D overlay rule is more specific and would win on the phone"))
+    for need in THREE_COLUMN_NEED:
+        if need not in flat:
+            defects.append(("mobile-touch", "scene.css", f"the 3D needs {need!r} outside the {MOBILE_MEDIA} block (with a fixed stage height the minimap falls below the fold on the desktop)"))
     for need in MOBILE_NEED:
         if not re.search(r"\.stage\s*\{[^}]*" + re.escape(need), outside):
             defects.append(("mobile-touch", "scene.css", f".stage needs {need!r} (the gesture belongs to the scene, not the page)"))

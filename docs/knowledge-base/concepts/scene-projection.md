@@ -464,7 +464,7 @@ com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A c
   navegador). O arrasto só começa depois de 6 px; antes disso o toque num ator é o clique que abre o painel. O palco
   tem `touch-action: none` (o gesto é da cena, não da página).
 - **Celular (≤ 480 px).** O cabeçalho esconde o texto das teclas e fica com o link do outro modo, e o «próximo passo» encolhe com reticências na linha do Tour e do 1× (medido: de 183 para 128 px a 390×844); a página do 3D é
-  uma coluna da altura da tela, e o palco ocupa o resto (com a altura fixa, o minimapa caía fora da tela). Em pé, o 3D
+  uma coluna da altura da tela (também no desktop: com o palco de altura fixa, o texto das teclas em 2 linhas empurrava o minimapa para baixo da dobra, medido a 1400×900), e o palco ocupa o resto (com a altura fixa, o minimapa caía fora da tela). Em pé, o 3D
   enquadra pela LARGURA (`SceneCore.fitOf`: com a tela mais alta que larga, a profundidade se percorre arrastando). Os
   rótulos de ator e de estação cabem no vão projetado entre duas estações (`--colpx`, medido a cada quadro) e cortam
   com reticências; o texto inteiro segue no `aria-label` e no painel. O rótulo do hub sobe para cima da pilha quando a
@@ -497,7 +497,7 @@ com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A c
     gesto sem voo nem inércia está dito no código, não conferido.
 - **Bancada.**
   - (z6): `liveLine`, `firstTab` e a câmera de gesto em node, com 11 mutantes (z6a–z6k);
-  - (z7a–z7s): a guarda `mobile-touch`, com 19 mutantes;
+  - (z7a–z7t): a guarda `mobile-touch`, com 20 mutantes;
   - (z8): a faixa de uma linha num navegador headless a 390 px, com mutante (skip sem navegador). Rodou verde com o
     Chrome do Windows como `ONION_SCENE_BROWSER`.
 

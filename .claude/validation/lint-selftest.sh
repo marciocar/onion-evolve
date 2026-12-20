@@ -81846,7 +81846,8 @@ JS
              "z7p~scene.css~body.three .panel { position: absolute;~.panel { position: absolute;~o painel sobreposto também no 2D de desktop" \
              "z7q~scene.css~body.three .panel { position: absolute;~main .panel { position: absolute;~o painel sobreposto num seletor composto fora do 3D" \
              "z7r~scene.css~  .panel, body.three .panel { position: fixed;~  .panel { position: fixed;~a gaveta do celular perdendo para o painel sobreposto do 3D" \
-             "z7s~scene.css~  .nextstep { flex: 1 1 0; min-width: 0;~  .nextstep { flex: 0 0 auto;~o próximo passo que não encolhe no celular (o cabeçalho volta a 183 px)"; do
+             "z7s~scene.css~  .nextstep { flex: 1 1 0; min-width: 0;~  .nextstep { flex: 0 0 auto;~o próximo passo que não encolhe no celular (o cabeçalho volta a 183 px)" \
+             "z7t~scene.css~body.three { display: flex; flex-direction: column; height: 100svh; }~body.three { }~o 3D sem a coluna da altura da tela no desktop (o minimapa sai da tela)"; do
     IFS='~' read -r mid file anc sub why <<< "${mut}"
     _scene3d_viewer_copy "mut${mid}"
     if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then

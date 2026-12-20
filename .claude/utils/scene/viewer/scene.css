@@ -137,6 +137,11 @@ body.three .panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-
 .stage { touch-action: none; }
 .stage canvas { cursor: grab; }
 .stage canvas:active { cursor: grabbing; }
+/* o 3D é uma coluna da altura da tela em qualquer largura: com a altura fixa do palco, o texto das teclas que quebra em
+   2 linhas empurrava o minimapa para baixo da dobra no desktop (medido a 1400×900 e 1280×720, KG-128) */
+body.three { display: flex; flex-direction: column; height: 100svh; }
+body.three main { flex: 1; min-height: 0; overflow: hidden; }
+body.three .stage { min-height: 0; height: 100%; }
 @media (max-width: 480px) {
   .bar { gap: 6px 10px; padding: 8px 12px; }
   .keys { width: auto; }
@@ -149,8 +154,6 @@ body.three .panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-
   .bar h1 { font-size: 16px; }
   .keys .keys-text { display: none; }
   main { padding: 8px; overflow-x: auto; }
-  body.three { display: flex; flex-direction: column; height: 100svh; }
-  body.three main { flex: 1; min-height: 0; overflow: hidden; }
   .stage { min-height: 0; height: 100%; }
   #floor { min-width: var(--vbw, 0); }
   .minimap { width: 128px; right: 8px; bottom: 8px; }
