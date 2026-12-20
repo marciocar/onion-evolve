@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mapa da cena do Onion (scene.v1)</title>
+<style>
+:root{--bg:#fbfaf7;--fg:#1d1d1b;--muted:#5d5b55;--line:#dedad0;--card:#fff;--accent:#2f5d8a;--accent-bg:#e7eef6;
+--ok:#2e6b3a;--ok-bg:#e5f1e6;--warn:#8a5a00;--warn-bg:#fbf0d9;--bad:#9b2c2c;--bad-bg:#f8e3e1;--na:#6b6b6b;--na-bg:#ecebe7;--code:#f1efe9}
+@media (prefers-color-scheme:dark){:root{--bg:#141412;--fg:#ecebe6;--muted:#a7a49b;--line:#34332e;--card:#1c1c19;
+--accent:#8db6e0;--accent-bg:#1f2c3a;--ok:#8fd19c;--ok-bg:#1c2e20;--warn:#f0c46b;--warn-bg:#33291a;--bad:#f2a199;--bad-bg:#3a1f1d;--na:#a3a39e;--na-bg:#2a2a27;--code:#26261f}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.15rem;margin:32px 0 10px}h3{font-size:1rem;margin:18px 0 6px}
+p{margin:6px 0}.muted{color:var(--muted)}.small{font-size:.86rem}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.88em;overflow-wrap:anywhere}
+.note{padding:10px 12px;border-left:3px solid var(--accent);background:var(--accent-bg);border-radius:6px;margin:10px 0}
+.flow{display:grid;gap:10px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch}
+.box{flex:1 1 150px;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--card);min-width:0}
+.box b{display:block}.box small{display:block;color:var(--muted);font-size:.82rem;overflow-wrap:anywhere}
+.box.src{border-left:4px solid var(--warn)}.box.chk{border-left:4px solid var(--bad)}.box.run{border-left:4px solid var(--accent)}
+.box.view{border-left:4px solid var(--ok)}.box.tour{border-left:4px solid var(--na)}
+.arrow{flex:0 0 auto;align-self:center;color:var(--muted);font-size:1.3rem}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:.92rem}
+th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{background:var(--na-bg);font-size:.86rem}
+.tag{display:inline-block;font-size:.75rem;padding:1px 7px;border-radius:999px;margin:2px 4px 0 0;background:var(--na-bg);color:var(--na)}
+.tag.ok{background:var(--ok-bg);color:var(--ok)}.tag.warn{background:var(--warn-bg);color:var(--warn)}.tag.bad{background:var(--bad-bg);color:var(--bad)}
+ul{margin:6px 0 6px 20px;padding:0}li{margin:3px 0}
+footer{margin-top:40px;color:var(--muted);font-size:.85rem}
+@media (max-width:640px){.arrow{transform:rotate(90deg);width:100%;text-align:center}}
+</style>
+</head>
+<body>
+<main>
+<h1>Mapa da cena do Onion</h1>
+<p class="muted">O contrato <code>scene.v1</code> e as peças de <code>.claude/utils/scene/</code>. Conferido no código em 2026-12-20 (card KG-157).</p>
+<div class="note">A cena é uma projeção <b>só leitura</b>: ela lê o retrato que o pulso da batuta já gravou e desenha um lugar com
+salas, estações e atores. Nenhuma peça escreve no repo, chama serviço externo ou roda o pulso. O tour é a única peça que
+escreve, e só na pasta <code>--out</code>.</div>
+
+<h2>O fluxo</h2>
+<div class="flow" role="group" aria-label="Fluxo da cena, da fonte ao visor">
+  <div class="row">
+    <div class="box src"><b>Retrato da batuta</b><small><code>baton-pulse.sh &lt;repo&gt; --snapshot</code> grava <code>pulse-latest.tsv</code> e <code>.meta</code></small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box run"><b>Adaptador</b><small><code>adapter_baton_pulse.py</code>: confere o cabeçalho e resolve cada ator</small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box run"><b>Servidor local</b><small><code>scene_server.py</code>, só <code>127.0.0.1</code>, só GET e HEAD</small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box view"><b>Visor 2D e 3D</b><small><code>/</code> (SVG) e <code>/3d</code> (WebGL), com o <code>scene-core.js</code> em comum</small></div>
+  </div>
+  <div class="row">
+    <div class="box src"><b>Demo sintética</b><small><code>demo/scene.demo.yaml</code> e <code>demo/pulse-latest.demo.tsv</code> (<code>--demo</code>)</small></div>
+    <span class="arrow" aria-hidden="true">↗</span>
+    <div class="box src"><b>Cena</b><small><code>scene.yaml</code> no contrato <code>schema/scene.v1.schema.json</code></small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box chk"><b>Lint</b><small><code>scene_lint.py</code>: forma e regras nomeadas; o servidor e o tour rodam o lint antes</small></div>
+  </div>
+  <div class="row">
+    <div class="box run"><b>Mesmo estado, filtrado</b><small><code>/api/scene</code> e <code>/api/state</code> pela lista de permissão (sem <code>prop</code>, <code>about</code> nem ofertas)</small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box tour"><b>Gerador do tour</b><small><code>scene_tour.py</code>: lista de permissão, varredura das portas, escrita atômica</small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box tour"><b>Tour congelado</b><small>pasta estática: <code>index.html</code>, <code>3d.html</code>, <code>tour-data.js</code>, <code>tour-shim.js</code>; abre por <code>file://</code></small></div>
+  </div>
+  <div class="row">
+    <div class="box view"><b>Visor</b><small><code>viewer/</code></small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box chk"><b>Guarda do visor</b><small><code>scene_viewer_check.py</code>: sem URL externa, uma só função de estado, queda para o 2D</small></div>
+  </div>
+</div>
+
+<h2>Arquivos e papéis</h2>
+<table>
+<thead><tr><th scope="col">Arquivo</th><th scope="col">Papel</th><th scope="col">Saída</th></tr></thead>
+<tbody>
+<tr><td><code>schema/scene.v1.schema.json</code></td><td>a forma da cena, fonte única (o lint lê este arquivo)</td><td>—</td></tr>
+<tr><td><code>scene_lint.py &lt;cena&gt; [--json]</code></td><td>chave repetida, forma e as regras nomeadas</td><td>0 ok · 1 defeito · 2 não mediu</td></tr>
+<tr><td><code>adapter_baton_pulse.py &lt;cena&gt; [--tsv F]</code></td><td>lê o retrato do pulso e resolve estado, próxima ação, «sua vez» e ofertas de card</td><td>0 medido (ou degradado, stale, não medido, no JSON) · 1 recusa · 2 não mediu</td></tr>
+<tr><td><code>scene_server.py --scene &lt;cena&gt; | --demo [--tsv F] [--port N]</code></td><td>serve o visor e as rotas <code>/api/scene</code> e <code>/api/state</code> no loopback (porta padrão 4180)</td><td>1 cena com defeito · 2 porta que não abre ou uso errado</td></tr>
+<tr><td><code>viewer/index.html</code> + <code>viewer/scene.js</code></td><td>o visor 2D em SVG, rota <code>/</code></td><td>—</td></tr>
+<tr><td><code>viewer/index3d.html</code> + <code>viewer/scene3d.js</code></td><td>o visor 3D em WebGL cru, rota <code>/3d</code>; cai no 2D sem WebGL, com shader falho ou contexto perdido</td><td>—</td></tr>
+<tr><td><code>viewer/scene-core.js</code></td><td><code>window.SceneCore</code>: a conta que os dois visores fazem igual (descrição, «sua vez», teclas, minimapa, tour, som, luz, ofertas, foco guiado, faixa, gesto)</td><td>—</td></tr>
+<tr><td><code>viewer/scene.css</code></td><td>o estilo dos dois visores, com o movimento reduzido e o celular (≤ 480 px)</td><td>—</td></tr>
+<tr><td><code>scene_viewer_check.py [viewer/]</code></td><td>a guarda estática dos visores</td><td>0 ok · 1 defeito · 2 não mediu</td></tr>
+<tr><td><code>scene_tour.py --demo | --scene &lt;cena&gt; --tsv F</code>, <code>--out &lt;pasta&gt;</code></td><td>o tour público por retrato congelado e higienizado</td><td>0 pronto · 1 recusado · 2 não mediu</td></tr>
+<tr><td><code>tour/tour-shim.js</code></td><td>no tour, responde <code>/api/scene</code> e <code>/api/state</code> pelo retrato; todo outro método dá 405; <code>EventSource</code> nasce fechado</td><td>—</td></tr>
+<tr><td><code>demo/</code></td><td>cena e retrato <b>sintéticos</b> (<code>demo-core</code>, <code>demo-hub</code>…)</td><td>—</td></tr>
+<tr><td><code>README.md</code></td><td>o índice curto da pasta</td><td>—</td></tr>
+</tbody>
+</table>
+
+<h2>Garantias por peça</h2>
+<table>
+<thead><tr><th scope="col">Peça</th><th scope="col">Garante</th><th scope="col">Limite declarado</th></tr></thead>
+<tbody>
+<tr><td>Lint</td><td>
+<ul>
+<li>forma pelo schema (o <code>$</code> do pattern é o do JSON Schema)</li>
+<li>códigos: <code>duplicate-key</code>, <code>unknown-source</code>, <code>actor-without-binding</code>, <code>state-without-sentence</code>, <code>source-without-stale-after</code>, <code>state-color-reused-by-station</code>, <code>state-color-repeated</code>, <code>unknown-state</code>, <code>unknown-station</code>, <code>duplicate-id</code>, <code>unknown-kind</code>, <code>empty-match</code>, <code>unknown-class</code>, <code>attention-without-next</code>, <code>needs-you-without-attention</code></li>
+</ul></td><td><code>empty-match</code> só pega o match vazio; <code>unknown-class</code> só confere o <code>kind: session</code></td></tr>
+<tr><td>Adaptador</td><td>
+<ul>
+<li>cabeçalho conferido contra o <code>SNAPSHOT_HEADER</code> do pulso (recusa se mudou)</li>
+<li>retrato ausente: todo ator <span class="tag">não medido</span>, nunca cena vazia</li>
+<li>truncado, <code>.meta</code> em rc 3 ou fora de UTF-8, <code>measure/sessions</code> DEGRADED: <span class="tag warn">degradado</span></li>
+<li>o velho vence o degradado: passou do <code>stale_after</code>, <span class="tag warn">stale</span></li>
+<li><code>needs_you</code> derivado do <code>next.who</code>; ofertas só com o id do card</li>
+</ul></td><td>corte dentro da linha <code>sha</code> não é visto; as ofertas do retrato agendado ficam «não medidas»</td></tr>
+<tr><td>Servidor</td><td>
+<ul>
+<li>só <code>127.0.0.1</code>; Host fora do loopback dá 403; método fora de GET e HEAD dá 405</li>
+<li>CSP exato em toda resposta, erros inclusos</li>
+<li><code>/api/state</code> sempre responde; <code>?sig</code> igual devolve <code>{"same": true, "age_s": N}</code></li>
+<li>ETag forte, 304 e gzip no visor e no <code>/api/scene</code>; <code>/api/state</code> em <code>no-store</code></li>
+<li><code>view</code>: <code>ready</code>, <code>empty</code> ou <code>error</code>, com <code>view_reason</code></li>
+</ul></td><td>não confere o <code>Origin</code> (sem CORS, Host conferido); com dois <code>Host</code> vale o primeiro; <code>ThreadingHTTPServer</code> sem teto de threads (só loopback); o HEAD de uma 414 leva corpo; o motivo fica fora da revisão</td></tr>
+<tr><td>Visores</td><td>
+<ul>
+<li>a aparência vem só do <code>visual</code> do ator; a mesma função nos dois</li>
+<li>ponto ao vivo verde, âmbar ou vermelho, com a fonte nomeada; luz pela idade do retrato</li>
+<li>movimento reduzido: corte seco, sem pisca, sem voo do card, som mudo</li>
+<li>sem WebGL, shader falho ou contexto perdido: queda para o 2D com o motivo</li>
+</ul></td><td>3D não visto em GPU real nem fora do Chromium; o visor ainda não desenha tela própria para o <code>view</code></td></tr>
+<tr><td>Guarda do visor</td><td>
+<ul>
+<li><code>external-url</code>, <code>core-own-state</code>, <code>3d-own-state</code>, <code>shared-describe</code>, <code>shared-nav</code>, <code>shared-verb</code>, <code>mobile-touch</code>, <code>3d-no-fallback</code></li>
+</ul></td><td>lê texto: URL montada por concatenação, escape de JS ou CSS e <code>meta refresh</code> ficam de fora; a barreira de fato é o CSP</td></tr>
+<tr><td>Tour</td><td>
+<ul>
+<li>lista de permissão com tipo por campo; texto com caminho, e-mail, IP, URL ou token recusa</li>
+<li>varredura das portas antes de publicar; escrita atômica; <code>--out</code> link ou não vazio recusa</li>
+<li>CSP com <code>connect-src 'none'</code>; o shim não finge outra origem</li>
+</ul></td><td>o filtro barra só os padrões que nomeia (<code>/srv/</code>, <code>gho_</code>, <code>github_pat_</code>, <code>sk_live_</code> e JWT passam); nome fora do registro da federação não é visto; o <code>prop</code>, o <code>about</code> e as ofertas ficam fora da lista</td></tr>
+</tbody>
+</table>
+
+<h2>Onde ficam os testes</h2>
+<table>
+<thead><tr><th scope="col">Comando</th><th scope="col">O que mede</th></tr></thead>
+<tbody>
+<tr><td><code>LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour</code></td><td>as DUAS famílias da cena; no sha c4f24cd6a, <code>scene</code> 281 e <code>scene_tour</code> 11</td></tr>
+<tr><td>família <code>scene</code></td><td><code>run_scene_selftests</code>: lint, adaptador, servidor, CSP, guarda do visor, funções do <code>scene-core.js</code> no node e casos de navegador headless; «Passaram : 281» em 2026-12-20</td></tr>
+<tr><td>família <code>scene_tour</code></td><td>a família <code>run_scene_tour_selftests</code>: casos t1 a t10 e t3b do tour</td></tr>
+<tr><td><code>python3 -I .claude/utils/scene/scene_lint.py &lt;cena&gt;</code></td><td>uma cena</td></tr>
+<tr><td><code>python3 -I .claude/utils/scene/scene_viewer_check.py</code></td><td>os visores de <code>viewer/</code></td></tr>
+</tbody>
+</table>
+<p class="small muted">Os casos de navegador usam <code>ONION_SCENE_BROWSER</code>, ou o <code>chrome-headless-shell</code> do Playwright, ou <code>chromium</code> e <code>google-chrome</code> no PATH; sem nenhum, o caso sai como pulo declarado.</p>
+
+<h2>Leia também</h2>
+<ul>
+<li><a href="../knowledge-base/concepts/scene-projection.md">KB: Projeção em cena</a> (o padrão, as garantias e os limites)</li>
+<li><a href="../knowledge-base/concepts/scene-user-manual.md">Manual de uso</a> (subir, ler a tela, teclas, problemas comuns)</li>
+<li><a href="../knowledge-base/concepts/scene-authoring-guide.md">Manual de criação</a> (contrato, adaptador, objetos, bancada e mutantes)</li>
+</ul>
+<footer>Mapa escrito à mão, sem rede e sem script. Mudou uma peça de <code>.claude/utils/scene/</code>, mude este mapa no mesmo PR.</footer>
+</main>
+</body>
+</html>
