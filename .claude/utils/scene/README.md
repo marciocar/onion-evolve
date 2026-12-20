@@ -11,6 +11,7 @@ O padrão, o agendamento do retrato e as garantias estão em
 | `scene_server.py` | visor local, só 127.0.0.1, só GET/HEAD |
 | `viewer/` | 2D em SVG (`/`) e 3D em WebGL cru (`/3d`, cai no 2D sem WebGL, com shader falho ou com contexto perdido) |
 | `scene_viewer_check.py` | guarda do visor: sem URL externa (lê o valor inteiro entre aspas, sem tab e com entidade decodificada; esquema ou «//» fora do loopback reprova, a autoridade falha fechado, nenhum WebSocket/EventSource nos visores; a barreira de fato é o CSP do servidor, que a bancada confere), o 3D só lê a função de estado, queda para o 2D presente e com motivo próprio por shader e por contexto perdido (rc 0/1/2) |
+| `scene_tour.py` + `tour/tour-shim.js` | tour público estático por retrato congelado e higienizado (KG-123): GET pelo retrato, todo outro método `{ok:false}`, EventSource stub, `connect-src 'none'`, lista de permissão do retrato, varredura das portas (sub,word,home) antes de publicar, escrita atômica |
 | `demo/` | cena e retrato **sintéticos** |
 
 ```bash

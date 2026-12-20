@@ -1,6 +1,6 @@
 # Projeção em cena: os rituais e os agentes de um adotante vistos como um lugar
 
-> **Versão**: 1.5.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
+> **Versão**: 1.6.0 | **Última atualização**: 2026-12-19 | **Categoria**: Conceitos
 > Uma **cena** é a projeção, só leitura, de um estado que o Onion já mede (o pulso da batuta, por
 > exemplo) num lugar com salas, estações e atores. O contrato é o **scene.v1**: a cena declara as
 > fontes, os estados e o mapa de classe medida para estado. O visor só desenha o que o adaptador
@@ -12,9 +12,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.5.0 |
+| **Versão** | 1.6.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-19 (fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 7: tour público por retrato congelado, KG-123; fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`) |
@@ -266,6 +266,51 @@ cápsula «Sua vez» seguia verde viva; agora ela fica âmbar junto com o ponto.
   que volta ao `?rev`.
 - **Limite declarado.** O (m3) mede presença no fonte, não o navegador: a luz âmbar não é exercida com o servidor
   derrubado de verdade numa aba aberta.
+
+## 🧊 Tour público por retrato congelado (fatia 7, KG-123)
+
+Decisão do maestro `D_SCENE_3D_EXTRAS_1219`, nó `I_FROZEN_SNAPSHOT_TOUR`. O tour mostra a cena (2D e 3D) a quem não
+roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
+
+```bash
+python3 -I .claude/utils/scene/scene_tour.py --demo --out <pasta>
+python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-latest.tsv> --out <pasta>
+```
+
+- **Retrato congelado:** o gerador grava em `tour-data.js` o que o `scene_server.py` serviria em `/api/scene` e
+  `/api/state` naquele instante, com `frozen: true`. Os dois visores leem o `frozen` e mostram «Retrato congelado em
+  <data>» no lugar do veredito de frescor, sem o âmbar de atraso; o aviso no topo diz que nada ali é ao vivo. É o único
+  toque do tour nos visores.
+- **Shim** (`tour/tour-shim.js`): GET de `/api/scene` e `/api/state` na MESMA origem da página (o caminho absoluto que
+  os visores usam ou o relativo à pasta do tour) responde pelo retrato; outra origem, outro caminho ou outro GET dá 404;
+  todo outro método (POST, PUT, DELETE) devolve 405 com `{"ok": false}`; o `EventSource` é um stub que nasce fechado e
+  nunca conecta. O CSP da página, em `<meta>`, traz `connect-src 'none'`: nem um visor futuro consegue buscar na rede.
+- **Higiene por lista de permissão:** cada campo do retrato tem tipo declarado (`SCENE_SPEC`, `STATE_SPEC`); campo fora
+  da lista é descartado e nomeado na saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor,
+  data, enum) recusa; o `class` de cada ator só passa se for chave do `binding.map` dele. O texto livre (título, frase,
+  rótulo, motivo) recusa com rc 1 e o campo nomeado se casar caminho de máquina (inclusive `~/` e `~conta`), `..` como
+  segmento de caminho, drive do Windows, e-mail, IPv4, URL ou token (`sk-`, `session_`, `ghp_`, `xox?-`, `AKIA`); texto
+  comum como «Carregando... ~5 min» passa.
+- **Varredura das portas:** o gerador escreve numa pasta temporária irmã e roda nela o `door-leak-scan.sh` (o passo 5a
+  da publicação), com o registro da federação (famílias `sub,word,home`) ou, sem registro legível, só `home`, e diz
+  qual na saída. Achado apaga a temporária e sai rc 1; só com tudo verde a temporária vira `--out` (`os.replace`), e
+  falha no meio nunca deixa pasta parcial; a pasta publicada leva o modo do umask (o 0700 do `mkdtemp` não chega ao
+  destino). `--out` que é link simbólico recusa com rc 2.
+- **Visores:** fora o `frozen`, o tour copia os visores de `viewer/` e reescreve só os caminhos absolutos
+  (`/scene.css`, `/3d`, `/`, `/?3d=`). Cada reescrita é uma âncora que tem de casar exatamente uma vez; visor que mudou
+  sem o gerador acompanhar sai rc 2, nunca um tour que aponta para o servidor.
+- **Bancada:** família `run_scene_tour_selftests`, casos (t1) a (t10), mais o (t3b): a demo vira tour limpo; o shim medido no node
+  (mutantes sem o portão de método e sem a origem); o filtro de texto em sete padrões (mutante sem ele publica); a
+  varredura como segunda barreira (mutante duplo publica a home real, e nenhuma temporária sobra); a âncora do visor e a
+  pasta não vazia (rc 2); a família `sub` com um id do registro sem prefixo `onion-` (mutante sem a `sub` publica); a
+  lista de permissão (mutantes copiam o campo e soltam a `class`); o `--out` link (mutante escreve no alvo); e o tour
+  aberto num navegador headless por `http.server` e por `file://`, 2D e 3D (swiftshader), dizendo «Retrato congelado»
+  (mutante `frozen:false` volta a «Atrasada»), com skip declarado sem navegador.
+- **Limites:** o filtro de texto é por padrão: nome de pessoa ou de cliente fora do registro da federação não é visto
+  (a família `sub` vê só os ids registrados), nem segredo montado por partes. A varredura tem os tetos dela (conta de
+  outra máquina fora do registro). O tour não publica sozinho: publicar é ato de quem roda o gerador. A passada isolada
+  de 2026-12-19 reprovou a 1ª versão (lista de bloqueio, `sub` fora, link no `--out`, pasta parcial, «Atrasada», rota
+  por sufixo); os sete achados viraram os casos (t2), (t3), (t6), (t7), (t8) e (t9).
 
 ## 🔗 Relacionados
 

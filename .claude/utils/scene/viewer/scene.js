@@ -148,8 +148,9 @@
   function renderLive() {
     const live = $('live'), t = $('live-text');
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
-    let cls = state ? state.status : 'unmeasured', text;
+    let cls = state ? (state.frozen ? 'frozen' : state.status) : 'unmeasured', text;
     if (Date.now() - lastOk > LATE_MS && lastOk) { cls = 'late'; text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
+    else if (cls === 'frozen') text = `Retrato congelado em ${String(state.at || 'data desconhecida').replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}`;  // tour público (KG-123)
     else if (cls === 'measured') text = `Ao vivo · ${src.title} às ${fmtTime(state.at)}`;
     else if (cls === 'stale') text = `Atrasada: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
     else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
