@@ -1,5 +1,5 @@
 # kg-backlog-guard: on
-# ═══ TETO: 45 NÓS ═══
+# ═══ TETO: 55 NÓS ═══
 meta:
   id: codetavern-factory-2026-12
   schema_version: "1"
@@ -19,6 +19,7 @@ meta:
   note: "Dissecação conduzida direto pela sessão (subagente de pesquisa, só leitura), nível a nível, sem o motor onion-research.js. Fonte baixada para um mktemp novo, conferida (unzip -Z1: 341 entradas, nenhum caminho absoluto nem com ..), lida com cat/grep/sed, nunca executada; diretório apagado no fim. DESVIO DECLARADO: o STAGE0.md foi escrito depois da leitura da superfície (ver o próprio STAGE0)."
   x_ceiling_why: "teto de 30 para 40 em 2026-12-12: apêndice da 2ª passada (padrão visual e de interação) pedido pelo maestro, 14 nós novos, sem reescrever os 24 da 1ª; total 38"
   x_ceiling_why_2: "teto de 40 para 45 em 2026-12-14: fatia 2 do SAC-1211 (o 2D visto no navegador e a decisão do 3D), 2 nós novos; total 41"
+  x_ceiling_why_3: "teto de 45 para 55 em 2026-12-20: as fatias 7 a 12 do 3D (D_SCENE_3D_EXTRAS_1219, D_SCENE_3D_PREMIUM_SLICES_1219, seladas pelo maestro) somam 1 nó de evidência por fatia; com a 7 e a 8 o total é 46, e as 9 a 12 ainda vêm"
   x_appendix_note: "correções do apêndice: x_who_pays dizia sem preço, e a página tem plano pago (E_V2_PAGE_PRODUCTION_AND_PRICE); ffmpeg e Whisper estão na produção do autor (finish.sh), não no kit"
 external_edges:
   - from: S_STAGE0

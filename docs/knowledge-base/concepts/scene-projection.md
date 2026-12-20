@@ -325,8 +325,9 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 - **Tour guiado.** O botão «Tour» e a tecla T iniciam e param; Esc interrompe, e qualquer tecla de navegação toma o
   controle e para o tour; segurar o T não o liga e desliga em rajada (`e.repeat` é ignorado). O plano
   (`SceneCore.tourPlan`) abre no chão inteiro, para em cada estação e fecha: 180 s divididos pelas N+2 paradas, entre
-  8 s e 40 s cada, e o fecho limitado a 6 s. O total fica abaixo dos ~3 min pedidos: na demo de 4 estações, 5 paradas
-  de 30 s e o fecho de 6 s, 156 s. O botão 1,5× encurta cada parada. A legenda tem duas linhas em pt-BR: o número, o nome e o `about` da estação, e quem está lá agora pela mesma
+  8 s e 40 s cada, e o fecho limitado a 6 s. O total fica abaixo dos ~3 min pedidos até 21 estações: na demo de 4 estações, 5 paradas
+  de 30 s e o fecho de 6 s, 156 s. LIMITE: acima de 21 estações o piso de 8 s por parada vence a divisão e o tour
+  passa de 3 min (22 estações dão 190 s; 30 dão 254 s, medido em node na 2ª passada). O botão 1,5× encurta cada parada. A legenda tem duas linhas em pt-BR: o número, o nome e o `about` da estação, e quem está lá agora pela mesma
   `describe`. O relógio (`SceneCore.makeTour`) é um só para os dois visores: no 3D cada parada voa a câmera, no 2D
   destaca a estação e mostra a legenda embaixo do chão, sem voo. Por ler só a cena e o retrato, o tour roda sobre
   qualquer retrato, o congelado da fatia 7 incluso. `?tour=1` inicia o tour sozinho (quiosque, captura).
