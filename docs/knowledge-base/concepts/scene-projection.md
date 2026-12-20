@@ -68,7 +68,7 @@ garantias por peça e onde ficam os testes, está em `docs/onion/scene-map.html`
 | `schema/scene.v1.schema.json` | a forma (fonte única) | — |
 | `scene_lint.py <cena> [--json]` | chave YAML repetida (`duplicate-key`), forma (o `$` do pattern é o do JSON Schema: id com `\n` final reprova) + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `state-color-repeated`, `unknown-state`, `unknown-station`, `duplicate-id`, `unknown-kind`, `empty-match`, `unknown-class`, `attention-without-next`, `needs-you-without-attention`); flag desconhecida é uso errado | 0 ok · 1 defeito · 2 não mediu |
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; sai degradado com a linha `measure/sessions` DEGRADED, com o `.meta` em rc=3, com o retrato truncado (sem a linha final `sha`) e com o `.meta` fora de UTF-8 (ignorado, a lacuna no motivo); um `.meta` de outra rodada (`state_sha` diferente) é ignorado; entrega por ator `next` e `needs_you`, o total `needs_you` e as ofertas de card | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
-| `scene_server.py --scene <cena> [--tsv F] [--port N] \| --demo` | serve o visor em `127.0.0.1` (fixo; porta padrão 4180), recusa Host fora do loopback (403) e todo método que não é GET/HEAD (405); o `/api/state` sempre responde (falha do adaptador vira «não medido» com o motivo); porta ocupada sai rc 2 com «NOT MEASURED»; cena com defeito no lint sai rc 1 | — · 1 cena com defeito · 2 porta que não abre ou uso errado |
+| `scene_server.py --scene <cena> [--tsv F] [--port N] \| --demo` | serve o visor em `127.0.0.1` (fixo; porta padrão 4180), recusa Host fora do loopback (403), pedido com zero ou dois cabeçalhos Host (400, KG-159) e todo método que não é GET/HEAD (405); o `/api/state` sempre responde (falha do adaptador vira «não medido» com o motivo); porta ocupada sai rc 2 com «NOT MEASURED»; cena com defeito no lint sai rc 1 | — · 1 cena com defeito · 2 porta que não abre ou uso errado |
 | `viewer/` | o 2D em SVG (`/`), o 3D em WebGL (`/3d`) e o `scene-core.js` que os dois carregam | — |
 | `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url`, `core-own-state`, `3d-own-state`, `shared-describe`, `shared-nav`, `shared-verb`, `mobile-touch`, `3d-no-fallback` (o que cada uma pega está em «Garantias e limites») | 0 ok · 1 defeito · 2 não mediu |
 | `scene_tour.py --demo \| --scene <cena> --tsv <F>`, `--out <pasta>` `[--members F]` + `tour/tour-shim.js` | o tour público por retrato congelado e higienizado | 0 pronto e varrido · 1 recusado · 2 não mediu |
@@ -322,9 +322,11 @@ roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
 - **Higiene por lista de permissão:** cada campo do retrato tem tipo declarado (`SCENE_SPEC`, `STATE_SPEC`); campo fora
   da lista é descartado e nomeado na saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor,
   data, enum) recusa; o `class` de cada ator só passa se for chave do `binding.map` dele. O texto livre (título, frase,
-  rótulo, motivo) recusa com rc 1 e o campo nomeado se casar caminho de máquina (inclusive `~/` e `~conta`), `..` como
-  segmento de caminho, drive do Windows, e-mail, IPv4, URL ou token (`sk-`, `session_`, `ghp_`, `xox[abp]-`, `AKIA`);
-  texto comum como «Carregando... ~5 min» passa.
+  rótulo, motivo, `about` da estação) recusa com rc 1 e o campo nomeado se casar caminho de máquina (inclusive `~/`,
+  `~conta` e qualquer caminho absoluto de 2+ segmentos, como `/opt/x`), `..` como segmento de caminho, drive do Windows,
+  e-mail, IPv4, IPv6, URL, JWT ou token (`sk-`, `sk_live_`/`sk_test_`, `session_`, `gh[pousr]_`, `github_pat_`,
+  `xox[abp]-`, `AKIA`); texto comum como «Carregando... ~5 min», «2D/3D» e «12:30:45» passa. A estação leva `prop` e
+  `about` (KG-159); das ofertas vão só as contagens (`cards_over` soma as ofertas, a lista `cards` é descartada).
 - **Varredura das portas:** o gerador escreve numa pasta temporária irmã e roda nela o `door-leak-scan.sh` (o passo 5a
   da publicação), com o registro da federação (famílias `sub,word,home`) ou, sem registro legível, só `home`, e diz
   qual na saída. Achado apaga a temporária e sai rc 1; só com tudo verde a temporária vira `--out` (`os.replace`), e

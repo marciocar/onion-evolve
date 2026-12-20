@@ -82150,6 +82150,42 @@ PY
       record_pass "scene_tour: (t8) campo fora da lista de permissão é descartado e nomeado, class fora do binding.map recusa; os mutantes copiam o campo e deixam a class passar"
     else record_fail "scene_tour: (t8)" "real=«${a_real}» sem-descarte=«${a_m1}» sem-enum=«${a_m2}»"; fi
   else record_fail "scene_tour: (t8)" "mutação não aplicada: o descarte ou o enum de class não casou 1 vez"; fi
+  # (t11) KG-159: o tour da demo leva o objeto de cena (prop) e o ofício (about) de cada estação; o about passa pelo
+  #       filtro de texto (caminho nele recusa nomeando o campo); das ofertas só vão as contagens (a lista `cards` é
+  #       descartada e nomeada, o id do card não chega ao tour, e as ofertas somam no cards_over). MUTANTES: a estação sem
+  #       prop/about na lista de permissão perde os 4 objetos; sem a soma, o cards_over esquece as ofertas
+  local proppy
+  proppy="$(cat <<'PY'
+import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])
+import scene_tour as t, scene_lint, adapter_baton_pulse as a
+scene = scene_lint.load_yaml(sys.argv[2]); real = a.resolve
+snap, _ = t.frozen_snapshot(scene, sys.argv[3])
+st = [x for r in snap["scene"]["rooms"] for x in r["stations"]]
+props = sum(1 for x in st if x.get("prop") in t.PROPS and x.get("about"))
+def fake(sc, tsv, now=None):
+    s, ref = real(sc, tsv, now); s["cards"] = [{"id": "ZZQ-7", "to": None}, {"id": "ZZQ-8", "to": None}]; s["cards_over"] = 1
+    s["cards_measured"] = True; return s, ref
+a.resolve = fake
+snap2, dropped = t.frozen_snapshot(scene, sys.argv[3]); a.resolve = real
+offers = f'{snap2["state"].get("cards_over")}/{"ZZQ-7" in json.dumps(snap2)}/{"state.cards" in dropped}'
+scene["rooms"][0]["stations"][0]["about"] = "dados em /opt/onion/x"
+try: t.frozen_snapshot(scene, sys.argv[3]); about = "passed"
+except t.Refused as e: about = "refused" if ".stations[0].about" in str(e) else "refused-unnamed"
+print(f"{props},{offers},{about}")
+PY
+)"
+  local p_real p_m1 p_m2
+  p_real="$(python3 -I -c "${proppy}" "${sc}" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" 2>&1 || true)"
+  _st_copy "${sb}/m11a"; _st_copy "${sb}/m11b"
+  if _st_mutate "${sb}/m11a/.claude/utils/scene/scene_tour.py" ',
+                                                     "prop": ("enum", PROPS), "about": ("text",)})}),' '})}),' \
+     && _st_mutate "${sb}/m11b/.claude/utils/scene/scene_tour.py" '        state["cards_over"] += len(state["cards"])' '        pass'; then
+    p_m1="$(python3 -I -c "${proppy}" "${sb}/m11a/.claude/utils/scene" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" 2>&1 || true)"
+    p_m2="$(python3 -I -c "${proppy}" "${sb}/m11b/.claude/utils/scene" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" 2>&1 || true)"
+    if [ "${p_real}" = "4,3/False/True,refused" ] && [ "${p_m1%%,*}" = "0" ] && [ "$(cut -d, -f2 <<< "${p_m2}")" = "1/False/True" ]; then
+      record_pass "scene_tour: (t11) as 4 estações da demo levam prop e about ao tour, o about com caminho recusa nomeando o campo, e das ofertas só vão as contagens (cards_over soma as 2, o id não sai); os mutantes perdem os props e esquecem as ofertas"
+    else record_fail "scene_tour: (t11)" "real=«${p_real}» sem-prop=«${p_m1}» sem-soma=«${p_m2}»"; fi
+  else record_fail "scene_tour: (t11)" "mutação não aplicada: o prop/about da estação ou a soma das ofertas não casou 1 vez"; fi
   # (t9) --out que é link simbólico recusa (rc 2) e o alvo segue vazio; o MUTANTE sem a recusa escreve no alvo do link
   mkdir -p "${sb}/t9-target"; ln -s "${sb}/t9-target" "${sb}/t9-link"
   _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/t9-link" --members "${members}"; rc_real="${rc}"; out_real="${out}"
