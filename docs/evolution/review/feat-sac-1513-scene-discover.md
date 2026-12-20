@@ -44,4 +44,4 @@ O `scene.v1` ganha o bloco opcional `discover`: estações e atores nascem do re
 - A memória de ausência vive só no processo do `scene_server` e zera no reinício.
 - O `baton-pulse.sh` ainda não escreve a coluna `host`; o transporte do pulso do notebook é fatia própria.
 - O id gerado por colisão de slug depende da ordenação dos repos presentes.
-- O critério «onion-factory aparece na cena da VPS» foi medido numa cópia do `vps.scene.yaml`; o arquivo vivo recebe o bloco `discover` depois do merge.
+- O critério «a sessão da fábrica 3D aparece na cena da VPS» foi medido numa cópia do `vps.scene.yaml`; o arquivo vivo recebe o bloco `discover` depois do merge.
