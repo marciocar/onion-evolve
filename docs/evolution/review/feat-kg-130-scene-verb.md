@@ -3,7 +3,7 @@ branch: feat/kg-130-scene-verb
 pr: pendente
 date: 2026-12-20
 reviewed_diff_sha256: pendente
-reviewed_head: 92674092f
+reviewed_head: 2745607fd
 rounds: 3
 findings_total: 9
 findings_real: 9
@@ -52,3 +52,7 @@ a idade), e o caso (y5) da bancada foi reancorado nessa linha, com o mesmo contr
 
 - O critério 4 foi reescrito pelo código: sem ação pendente o G não move a câmera e o contador «Sua vez» fica em 0.
 - O teste no navegador (Chrome do notebook) roda depois deste resíduo.
+
+## Rebase sobre a main depois do #1951
+
+Rebaseado sobre a main com a fatia 9 (som, KG-125) e a fatia 11 (KG-129). Conflitos resolvidos mantendo as duas: as teclas M e G juntas no `keyAction` e nas instruções, e o export do `SceneCore` com o som e o verbo. Família scene: 248 passaram, 0 falharam. O notebook mediu o head 92674092f no Chrome (oferta, G, T, minimapa, luz pela idade, zero erro de JS).
