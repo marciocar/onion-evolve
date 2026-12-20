@@ -17,11 +17,18 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - toda resposta leva os mesmos cabeçalhos de segurança (CSP, nosniff, no-store), os erros da biblioteca inclusos:
     linha de requisição malformada (400), versão HTTP ruim (505), HTTP/0.9 (400), URL ou cabeçalho longo demais
     (414, 431) respondem um JSON curto;
-  - porta ocupada sai rc 2 com uma linha «NOT MEASURED», sem traceback (KG-76).
+  - porta ocupada sai rc 2 com uma linha «NOT MEASURED», sem traceback (KG-76);
+  - os arquivos do visor e /api/scene levam ETag forte e Cache-Control no-cache: If-None-Match igual responde 304 sem
+    corpo; com Accept-Encoding gzip, o corpo vai comprimido, com ETag próprio e Vary: Accept-Encoding (KG-129).
+    /api/state segue no-store (o polling condicional dele é o ?sig=);
+  - /api/state diz ao visor o que desenhar em "view": "ready", "empty" (a cena sem ator, ou nenhum ator casou uma
+    linha do retrato) ou "error" (retrato recusado, ou o adaptador falhou), com o motivo em "view_reason" (KG-129);
+  - arquivo do visor que some ou não se lê responde 500 com um JSON curto, nunca a conexão fechada (KG-129).
 
-Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /scene.js, /scene-core.js, /scene3d.js,
+Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
 """
+import gzip
 import hashlib
 import http.server
 import json
@@ -46,6 +53,8 @@ STATIC = {
     "/3d": ("index3d.html", "text/html; charset=utf-8"),
     "/scene3d.js": ("scene3d.js", "text/javascript; charset=utf-8"),
 }
+ALIASES = {"/index3d.html": "/3d"}   # atalho antigo do visor 3D: 301 para o endereço canônico, com a query (KG-129)
+GZIP_MIN = 256   # corpo menor que isto vai cru: o cabeçalho do gzip come o ganho
 CSP = "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'"
 
 
@@ -79,9 +88,20 @@ def make_handler(scene, tsv_path, port):
         if refusal:
             result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "refused", "reason": refusal,
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
+        result["view"], result["view_reason"] = view_of(result)
         # a revisão cobre os bytes do retrato E o veredito sobre eles (um arquivo que envelhece muda a rev)
         result["rev"] = hashlib.sha256(f"{result.get('rev')}|{result['status']}|{result.get('at')}".encode()).hexdigest()[:32]
         return result
+
+    def view_of(result):
+        """O que o visor desenha (KG-129): error vence empty, que vence ready. O motivo vai em pt-BR, para a tela."""
+        if result["status"] == "refused" or str(result.get("reason", "")).startswith("o adaptador falhou"):
+            return "error", result.get("reason") or "o retrato foi recusado"
+        if not (scene.get("actors") or []):
+            return "empty", "a cena não tem atores: declare ao menos um em actors"
+        if result["status"] != "unmeasured" and not any(a.get("matches") for a in result.get("actors") or []):
+            return "empty", "nenhum ator casou uma linha do retrato: confira o binding de cada um"
+        return "ready", ""
 
     class Handler(http.server.BaseHTTPRequestHandler):
         server_version = "onion-scene/1"
@@ -113,13 +133,36 @@ def make_handler(scene, tsv_path, port):
             short = self.responses.get(code, ("error",))[0]
             self._send(code, json.dumps({"error": short}).encode("utf-8"), "application/json", extra={"Connection": "close"})
 
-        def _send(self, code, body, ctype, extra=None):
+        def _cached(self, body, ctype):
+            """Corpo estável (arquivo do visor, /api/scene): ETag forte do corpo como vai, gzip se o cliente aceita, e 304
+            quando o If-None-Match já tem a mesma versão (KG-129)."""
+            zipped = len(body) >= GZIP_MIN and self._accepts_gzip()
+            tag = '"' + hashlib.sha256(body).hexdigest()[:32] + ('-gz"' if zipped else '"')
+            extra = {"ETag": tag, "Vary": "Accept-Encoding"}
+            # comparação fraca (RFC 9110 §13.1.2): o W/ não conta, e o * casa com qualquer versão
+            seen = [t.strip() for t in self.headers.get("If-None-Match", "").split(",")]
+            if "*" in seen or tag in [t[2:] if t.startswith("W/") else t for t in seen]:
+                return self._send(304, b"", ctype, extra=extra, cache="no-cache")
+            if zipped:
+                body = gzip.compress(body, mtime=0)
+                extra["Content-Encoding"] = "gzip"
+            return self._send(200, body, ctype, extra=extra, cache="no-cache")
+
+        def _accepts_gzip(self):
+            for part in self.headers.get("Accept-Encoding", "").split(","):
+                name, _, params = part.strip().partition(";")
+                if name.strip().lower() == "gzip":
+                    q = params.strip().lower()
+                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))
+            return False
+
+        def _send(self, code, body, ctype, extra=None, cache="no-store"):
             if self.request_version == "HTTP/0.9":   # a resposta HTTP/0.9 não tem cabeçalhos: responde em HTTP/1.0 para eles saírem
                 self.request_version = "HTTP/1.0"
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Content-Security-Policy", CSP)
@@ -139,12 +182,22 @@ def make_handler(scene, tsv_path, port):
 
         def do_GET(self):
             url = urllib.parse.urlsplit(self.path)
+            if url.path in ALIASES:
+                target = ALIASES[url.path] + (f"?{url.query}" if url.query else "")
+                # o http.server lê a linha do pedido em latin-1: o Location devolve os mesmos bytes, e o JSON leva o texto em UTF-8
+                moved = target.encode("latin-1").decode("utf-8", "replace")
+                return self._send(301, json.dumps({"moved": moved}).encode("utf-8"), "application/json", extra={"Location": target})
             if url.path in STATIC:
                 name, ctype = STATIC[url.path]
-                with open(os.path.join(VIEWER, name), "rb") as fh:
-                    return self._send(200, fh.read(), ctype)
+                try:
+                    with open(os.path.join(VIEWER, name), "rb") as fh:
+                        body = fh.read()
+                except OSError as exc:   # arquivo do visor sumiu ou não se lê: 500 com o nome, nunca a conexão fechada
+                    return self._send(500, json.dumps({"error": f"viewer file unreadable: {name} ({type(exc).__name__})"}).encode(),
+                                      "application/json")
+                return self._cached(body, ctype)
             if url.path == "/api/scene":
-                return self._send(200, scene_json, "application/json; charset=utf-8")
+                return self._cached(scene_json, "application/json; charset=utf-8")
             if url.path == "/api/state":
                 payload = state_payload()
                 # polling condicional (KG-116): o cliente manda ?sig=<a revisão que tem>; igual à atual, a resposta não leva

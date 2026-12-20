@@ -80004,7 +80004,7 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124)"
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129)"
   # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
@@ -81154,6 +81154,127 @@ PY
     if [ "${rc}" = "0" ]; then record_pass "scene: (y3) mutante: o lint sem o maxLength aceita o about longo, e o caso o pega"
     else record_fail "scene: (y3) mutante" "o lint mutado não aceitou o about longo: rc=${rc}"; fi
   else record_fail "scene: (y3) mutante" "âncora do maxLength não casou 1 vez no scene_lint.py"; fi
+  # ── KG-129 (fatia 11): o atalho /index3d.html, o cache (ETag forte, 304, gzip) e o estado da tela dito pelo servidor ──
+  # sonda: imprime «alias|gzip|plain|304|state|aliasjson|weak|q0» numa linha; servidor fora do ar sai «down»
+  cat > "${sb}/cache_probe.py" <<'PY'
+import gzip, http.client, json, socket, sys, urllib.parse
+u = urllib.parse.urlsplit(sys.argv[1]); raw = open(sys.argv[2], "rb").read()
+def get(path, **h):
+    c = http.client.HTTPConnection(u.hostname, u.port, timeout=5); c.request("GET", path, headers=h)
+    r = c.getresponse(); body = r.read(); c.close(); return r.status, {k.lower(): v for k, v in r.getheaders()}, body
+st, h, _ = get("/index3d.html?x=1")
+alias = "%s:%s" % (st, h.get("location"))
+st, h, b = get("/scene.js", **{"Accept-Encoding": "gzip"})
+enc = h.get("content-encoding")
+same = gzip.decompress(b) == raw if enc == "gzip" else False
+gz = "%s:%s:%s:%s:%s:%s" % (st, enc, h.get("vary"), h.get("etag", "").endswith('-gz"'), same, h.get("cache-control"))
+tag = h.get("etag", "")
+st2, h2, b2 = get("/scene.js")
+plain = "%s:%s:%s:%s" % (st2, h2.get("content-encoding"), b2 == raw, h2.get("etag") not in (None, tag))
+st3, h3, b3 = get("/scene.js", **{"Accept-Encoding": "gzip", "If-None-Match": tag})
+nm = "%s:%s:%s" % (st3, len(b3), h3.get("etag") == tag)
+st4, h4, _ = get("/api/state", **{"Accept-Encoding": "gzip"})
+state = "%s:%s" % (h4.get("cache-control"), h4.get("etag"))
+st5, h5, b5 = get('/index3d.html?b="x')
+try: aj = "%s:%s" % (st5, json.loads(b5).get("moved") == h5.get("location"))
+except ValueError: aj = "%s:badjson" % st5
+st6, _, _ = get("/scene.js", **{"Accept-Encoding": "gzip", "If-None-Match": "W/" + tag})
+st7, _, _ = get("/scene.js", **{"If-None-Match": "*"})
+st9, _, _ = get("/scene.js", **{"If-None-Match": '*, "a"'})
+weak = "%s:%s:%s" % (st6, st7, st9)
+st8, h8, b8 = get("/scene.js", **{"Accept-Encoding": "gzip;q=0"})
+q0 = "%s:%s:%s" % (st8, h8.get("content-encoding"), b8 == raw)
+# query em UTF-8 cru (o http.client recusa caminho fora do ASCII): o Location devolve os bytes, o JSON o texto em UTF-8
+k = socket.create_connection((u.hostname, u.port), timeout=5)
+k.sendall(b"GET /index3d.html?b=\xc3\xa9\xe2\x82\xac HTTP/1.0\r\nHost: " + u.netloc.encode() + b"\r\n\r\n")
+resp = b""
+while True:
+    chunk = k.recv(65536)
+    if not chunk: break
+    resp += chunk
+k.close()
+head, _, body9 = resp.partition(b"\r\n\r\n")
+loc = [ln.split(b":", 1)[1].strip() for ln in head.split(b"\r\n")[1:] if ln.lower().startswith(b"location:")]
+try: u8 = "%s:%s" % (json.loads(body9).get("moved") == "/3d?b=\u00e9\u20ac", loc == [b"/3d?b=\xc3\xa9\xe2\x82\xac"])
+except ValueError: u8 = "badjson"
+print("|".join((alias, gz, plain, nm, state, aj, weak, q0, u8)))
+PY
+  _sc_cache_probe() { python3 -I "${sb}/cache_probe.py" "$1" "${sc}/viewer/scene.js" 2>/dev/null || echo down; }
+  _sc_view() { python3 -I -c 'import json, sys, urllib.request
+d = json.load(urllib.request.urlopen(sys.argv[1] + "/api/state", timeout=5)); print(d.get("view"), bool(d.get("view_reason")))' "$1" 2>/dev/null || echo down; }
+  _sc_srv_with() {  # $1 = scene_server.py · $2 = cena · $3 = retrato: como o _sc_srv_up, com cena e retrato escolhidos
+    : > "${sb}/srv.log"; python3 -I "$1" --scene "$2" --tsv "$3" --port 0 > "${sb}/srv.log" 2>&1 &
+    echo $! > "${sb}/pid"; local i=0; while [ "${i}" -lt 40 ] && ! grep -q 'http://127.0.0.1:' "${sb}/srv.log"; do sleep 0.25; i=$((i + 1)); done
+    { grep -o 'http://127.0.0.1:[0-9]*' "${sb}/srv.log" || true; } | head -1 > "${sb}/url"
+  }
+  if ! command -v curl >/dev/null 2>&1; then record_skip "scene: (y) sem curl: o cache e o estado da tela não foram medidos"
+  else
+    local want_cache="301:/3d?x=1|200:gzip:Accept-Encoding:True:True:no-cache|200:None:True:True|304:0:True|no-store:None|301:True|304:304:304|200:None:True|True:True" ycache
+    # (y1) o atalho /index3d.html dá 301 para /3d com a query; o arquivo do visor vai com gzip a quem aceita (o corpo
+    #      descomprimido é o arquivo), ETag forte próprio, Vary e no-cache; sem gzip, o corpo cru com outro ETag; o
+    #      If-None-Match igual dá 304 sem corpo; o /api/state segue no-store e sem ETag (o polling dele é o ?sig=); o 301
+    #      com aspas na query segue JSON válido; o If-None-Match fraco (W/), o * e o * numa lista dão 304; gzip;q=0 recebe
+    #      o corpo cru; com a query em UTF-8 cru, o Location devolve os mesmos bytes e o «moved» do JSON é o texto certo
+    _sc_srv_up "${sc}/scene_server.py"; ycache="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
+    if [ "${ycache}" = "${want_cache}" ]; then record_pass "scene: (y1) /index3d.html 301 para /3d (JSON válido com aspas); gzip com ETag próprio e Vary; ETag cru diferente; If-None-Match (igual, W/, * e * numa lista) dá 304; gzip;q=0 cru; query UTF-8 no 301; /api/state no-store"
+    else record_fail "scene: (y1)" "esperado «${want_cache}», veio «${ycache}»"; fi
+    # (y1m) MUTANTES: sem o atalho, sem o 304, sem o gzip, sem a comparação fraca, sem o *, com o JSON por
+    #       concatenação, com o q=0 ignorado, com o * só sozinho e sem a re-decodificação UTF-8, a sonda vê a diferença.
+    #       LIMITE: o mutante `"W/" in t` (no lugar do startswith) sobrevive; é quase equivalente, porque a etiqueta é hex
+    local ym yname yold ynew yrow
+    for yrow in 'atalho|ALIASES = {"/index3d.html": "/3d"}|ALIASES = {}' \
+                '304|            if "*" in seen or tag in [t[2:] if t.startswith("W/") else t for t in seen]:|            if False:' \
+                'gzip|            zipped = len(body) >= GZIP_MIN and self._accepts_gzip()|            zipped = False' \
+                'W/ fraco|[t[2:] if t.startswith("W/") else t for t in seen]|seen' \
+                '*|"*" in seen or |' \
+                '* só sozinho|"*" in seen or |seen == ["*"] or ' \
+                'UTF-8 no 301|target.encode("latin-1").decode("utf-8", "replace")|target' \
+                'JSON do 301|json.dumps({"moved": moved}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
+                'q=0|                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))|                    return True'; do
+      IFS='|' read -r yname yold ynew <<< "${yrow}"
+      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
+      if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcache/scene_server.py" "${yold}" "${ynew}"; then
+        _sc_srv_up "${sb}/mutcache/scene_server.py"; ym="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
+        if [ "${ym}" != "${want_cache}" ] && [ "${ym}" != "down" ]; then record_pass "scene: (y1m) mutante sem o ${yname}: a sonda vê a diferença"
+        else record_fail "scene: (y1m) ${yname}" "o mutante passou ou não subiu: «${ym}»"; fi
+      else record_fail "scene: (y1m) ${yname}" "âncora não casou 1 vez no scene_server.py"; fi
+    done
+    # (y2) o estado da tela que o servidor diz: a demo é «ready»; o retrato recusado é «error»; a cena sem ator e o
+    #      retrato que nenhum ator casa são «empty»; todos com o motivo, menos o ready
+    python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}/noactors.yaml" <<'PY'
+import sys, yaml
+s = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); s["actors"] = []
+yaml.safe_dump(s, open(sys.argv[2], "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
+PY
+    { head -1 "${demo_tsv}"; grep -E '^(measure|sha)	' "${demo_tsv}"; } > "${sb}/nomatch.tsv"
+    local yv=""
+    for yrow in "${sc}/demo/scene.demo.yaml|${demo_tsv}" "${sc}/demo/scene.demo.yaml|${sb}/bad-header.tsv" \
+                "${sb}/noactors.yaml|${demo_tsv}" "${sc}/demo/scene.demo.yaml|${sb}/nomatch.tsv"; do
+      IFS='|' read -r yold ynew <<< "${yrow}"
+      _sc_srv_with "${sc}/scene_server.py" "${yold}" "${ynew}"; yv="${yv}$(_sc_view "$(cat "${sb}/url")");"; _sc_srv_down
+    done
+    if [ "${yv}" = "ready False;error True;empty True;empty True;" ]; then record_pass "scene: (y2) /api/state diz a tela: ready na demo, error no retrato recusado, empty sem ator e sem casamento, com o motivo"
+    else record_fail "scene: (y2)" "esperado «ready False;error True;empty True;empty True;», veio «${yv}»"; fi
+    # (y2m) MUTANTE: o servidor que diz sempre ready; o retrato recusado deixa de ser error
+    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutview/scene_server.py" '        result["view"], result["view_reason"] = view_of(result)' '        result["view"], result["view_reason"] = "ready", ""'; then
+      _sc_srv_with "${sb}/mutview/scene_server.py" "${sc}/demo/scene.demo.yaml" "${sb}/bad-header.tsv"; ym="$(_sc_view "$(cat "${sb}/url")")"; _sc_srv_down
+      if [ "${ym}" = "ready False" ]; then record_pass "scene: (y2m) mutante que diz sempre ready: o retrato recusado deixa de ser error, e o (y2) o pega"
+      else record_fail "scene: (y2m)" "o mutante leu «${ym}»"; fi
+    else record_fail "scene: (y2m)" "âncora não casou 1 vez no scene_server.py"; fi
+    # (y3) arquivo do visor que sumiu responde 500 com JSON e o CSP, nunca a conexão fechada; o MUTANTE sem o try fecha
+    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
+    rm -f "${sb}/gone/viewer/scene.css"
+    _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"
+    j="$(curl -s -m 5 -D - -o "${sb}/gone.body" "${u}/scene.css" | grep -ciE '^(HTTP/1.0 500|content-security-policy:)' || true)|$(grep -c 'viewer file unreadable: scene.css' "${sb}/gone.body" 2>/dev/null || true)"; _sc_srv_down
+    if [ "${j}" = "2|1" ]; then record_pass "scene: (y3) arquivo do visor que sumiu dá 500 com JSON nomeando o arquivo, com o CSP"
+    else record_fail "scene: (y3)" "lido=«${j}»"; fi
+    if _scene3d_mutate "${sc}/scene_server.py" "${sb}/gone/scene_server.py" '                except OSError as exc:   # arquivo do visor sumiu' '                except ZeroDivisionError as exc:   # arquivo do visor sumiu'; then
+      _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"; ym="$(_sc_code "${u}/scene.css")"; _sc_srv_down
+      if [ "${ym}" != "500" ]; then record_pass "scene: (y3m) mutante sem a captura do OSError não responde 500 (lido «${ym}»): o (y3) depende dela"
+      else record_fail "scene: (y3m)" "o mutante ainda respondeu 500"; fi
+    else record_fail "scene: (y3m)" "âncora não casou 1 vez no scene_server.py"; fi
+  fi
   # (s) o servidor escuta SÓ em 127.0.0.1, medido no socket (/proc/net/tcp: 0100007F); o MUTANTE escuta em 127.0.0.2
   #     (0200007F) e o caso o vê. O mutante fica no loopback de propósito: um mutante em 0.0.0.0 que sobrevive a uma
   #     suíte interrompida expõe a máquina (medido: três órfãos assim na 1ª versão deste caso). Sem /proc/net/tcp: skip.

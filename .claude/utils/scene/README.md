@@ -21,5 +21,6 @@ python3 -I .claude/utils/scene/scene_viewer_check.py
 ```
 
 Bancada: família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`. Os casos do 3D cobrem a guarda do visor
-(com mutantes), as rotas `/3d` e `/scene3d.js`, o CSP exato em toda resposta (a barreira de fato, com mutantes), a queda sem WebGL num navegador headless quando existe
+(com mutantes), as rotas `/3d`, `/index3d.html` (301) e `/scene3d.js`, o cache (ETag, 304 e gzip) e o `view` do
+`/api/state` (KG-129), o CSP exato em toda resposta (a barreira de fato, com mutantes), a queda sem WebGL num navegador headless quando existe
 (`ONION_SCENE_BROWSER` aponta o binário; sem navegador, skip declarado) e o bind medido no socket.
