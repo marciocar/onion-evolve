@@ -2,9 +2,8 @@
 branch: feat/kg-129-scene-states-cache
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: d1033054a52ed48521b95b5343db5186311d3f06f05a66e845cb348a9b373be6
-reviewed_code_sha256: 2fc197c374185f87d0e7a5ccb5c5f8ec050ce40b192894b059eca9cba02f93c4
-reviewed_head: 5d03ea981
+reviewed_diff_sha256: pendente
+reviewed_head: dd192f65f
 rounds: 3
 findings_total: 6
 findings_real: 6
@@ -15,7 +14,7 @@ findings_fixed: 5
 verdict: APPROVED
 elenxo: true
 reviewer: core (duas passadas isoladas do ciclo e uma leitura do core, na VPS)
-nota: "Três passadas do core. 1ª no head e3fa28f57: APROVADO, 3 reais, 0 bloqueantes, curados no d2a44d8bf. 2ª no delta e3fa28f57..d2a44d8bf: APROVADO, 3 reais, 0 bloqueantes; 2 curados no commit seguinte (o * numa lista e o UTF-8 no 301), 1 declarado LIMITE (o mutante «W/» in t). 3ª do próprio core, só por leitura e sem rodar a bancada, sobre o delta d2a44d8bf..5d03ea981 (sha256 b9d396af, sem o resíduo): APROVADO, 0 achados; a bancada que vale é a do notebook (família scene 154/0, os 9 mutantes do y1m mordem). tokens e duration_min = 0: não somados entre as passadas (2ª: ~45 mil tokens e ~8 min; 1ª não reportada)."
+nota: "Três passadas do core. 1ª no head e3fa28f57: APROVADO, 3 reais, 0 bloqueantes, curados no d2a44d8bf. 2ª no delta e3fa28f57..d2a44d8bf: APROVADO, 3 reais, 0 bloqueantes; 2 curados no commit seguinte (o * numa lista e o UTF-8 no 301), 1 declarado LIMITE (o mutante «W/» in t). 3ª do próprio core, só por leitura e sem rodar a bancada, sobre o delta d2a44d8bf..5d03ea981 (sha256 b9d396af, sem o resíduo): APROVADO, 0 achados; a bancada que vale é a do notebook (família scene 154/0, os 9 mutantes do y1m mordem). tokens e duration_min = 0: não somados entre as passadas (2ª: ~45 mil tokens e ~8 min; 1ª não reportada). Rebaseado em 20/12 sobre a main com a fatia 8 (a 9 ainda está no #1950): conflito só na bancada (dois blocos novos no mesmo ponto, mantidos os dois) e na KB (linha de metadados e seção nova, mantidas as duas); o código do servidor é o mesmo; família scene 179 ✓ no head rebaseado."
 ---
 
 # Passada adversarial: `feat/kg-129-scene-states-cache`
