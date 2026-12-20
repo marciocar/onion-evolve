@@ -2,7 +2,8 @@
 branch: docs/kg-157-scene-manuals
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 991978ec9b79a7de5a72e66cf148eed1be0793d35b3096a2008bd407ca5de557
+reviewed_code_sha256: 508578b65bd4d835db3bef3de816738e6556f34481640b425b29aa052b048d13
 reviewed_head: 58252f859
 findings_total: 7
 findings_real: 7
