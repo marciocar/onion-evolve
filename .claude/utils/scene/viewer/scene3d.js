@@ -489,7 +489,7 @@
       d.title = pl.who ? `${pl.cards.length} oferta(s) para ${pl.who}` : `${pl.cards.length} oferta(s) sem sessão casada na cena`;
       box.appendChild(d);
     }
-    const more = $('hub3d') && $('hub3d').querySelector('.more'); if (more) more.textContent = view.more ? `+${view.more} fora da cena` : '';
+    const more = $('hub3d') && $('hub3d').querySelector('.more'); if (more) more.textContent = window.SceneCore.hubNote(state, view);
   }
   // KG-130: o foco guiado vai ao ator pedido (o botão «Seu próximo passo», um item da lista «Sua vez» ou a tecla G, que
   // pega o 1º de SceneCore.guide): a câmera voa até a estação (salto com movimento reduzido), as outras escurecem, o

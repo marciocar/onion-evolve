@@ -216,7 +216,8 @@
     const box = $('hub2d');
     box.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Hub de despacho' }));
     for (const c of hub) box.appendChild(Object.assign(document.createElement('span'), { className: 'card2d', textContent: window.SceneCore.cardLabel(c) }));
-    if (view.more) box.appendChild(Object.assign(document.createElement('span'), { className: 'more', textContent: `+${view.more} fora da cena` }));
+    const note = window.SceneCore.hubNote(state, view);
+    if (note) box.appendChild(Object.assign(document.createElement('span'), { className: 'more', textContent: note }));
     box.dataset.cards = String(view.shown.length); box.dataset.more = String(view.more);
   }
 

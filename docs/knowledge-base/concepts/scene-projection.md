@@ -413,9 +413,13 @@ tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos do
   entre dois polls. `SceneCore.roomLights` põe no escuro a sala cujos atores estão todos sem linha no retrato. O 3D
   multiplica piso, paredes, hub e cards pelo nível; o 2D aplica `filter: brightness(var(--light))` por estação.
 - **A oferta de card viaja do hub até a sala.** O adaptador lê as linhas `dispatch` do retrato, que são OFERTAS
-  (o `DESPACHAR` do pulso), não atendimento: cada uma vira `state.cards[] = {id, to}`, com `to` o ator cujo
-  `binding.match` casa a linha, ou `null`. Só sai o id com forma de id (`PREFIXO-123`): o título pode carregar nome
-  de cliente (REGRA 36) e o visor pode ser servido por túnel. A linha com outra forma no ref vira `cards_unnamed`.
+  (o `DESPACHAR` do pulso), não atendimento: cada uma vira `state.cards[] = {id, to}`. A coluna repo da linha dispatch
+  é o stag do `baton-pulse.sh` (`nome·sid8`); o `to` é o ator (binding `kind: session`, `source: baton-pulse`) que casa
+  a linha session ÚNICA daquele sid, ou `null` (sid ausente ou ambíguo). O nome da sessão não conta: duas sessões
+  podem ter o mesmo nome. Só sai o id com forma de id (`PREFIXO-123`): o título pode carregar nome
+  de cliente (REGRA 36) e o visor pode ser servido por túnel; pelo mesmo motivo o ator ligado a uma linha dispatch sai
+  sem o `detail`. A linha com outra forma no ref vira `cards_unnamed`; acima do teto de 64 o excedente vira `cards_over`
+  e entra no «+N».
   O hub de despacho é um piso fixo do visor, na frente da 1ª sala (fora do schema). `SceneCore.cardTrips` diz quais
   ids são novos desde o retrato anterior: só esses voam (o 1º retrato não move ninguém, e o card que muda de destino
   não voa de novo), e o retrato sem medida guarda a memória. `SceneCore.cardsView` mostra as 8 mais novas pela ordem
@@ -428,11 +432,19 @@ tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos do
 - **Movimento reduzido.** Com `prefers-reduced-motion`, o card aparece direto no destino, a câmera salta e o caminho
   aparece inteiro; o 2D rola sem animação. Medido no Chrome do Windows por CDP (o Windows desta máquina já reporta
   `reduce`): com `no-preference` o card voa e pousa, com `reduce` não voa.
+- **Ofertas não medidas.** O `baton-pulse.sh` só emite dispatch com `--self` (ou `CLAUDE_CODE_SESSION_ID`), e o
+  retrato agendado (`--snapshot` do timer) roda sem nenhum dos dois: ele nunca traz ofertas. O TSV não diz se rodou com
+  `--self`, então o adaptador só dá as ofertas por medidas (`cards_measured`) quando há ao menos uma linha dispatch, e
+  sem elas o hub diz «ofertas não medidas neste retrato» (`SceneCore.hubNote`), nunca um zero.
 - **Limites.** As linhas `ESCALATE_*` e o despacho de fato (a sessão que aceitou o card) ficam para depois; hoje quase
-  toda oferta aponta para a vaga de agente do core. A guarda lê texto: uma conta de luz escrita por outro caminho não é
-  vista.
-- **Bancada.** (z1) as funções do verbo, com 12 mutantes (z1a–z1l); (z2) as ofertas no adaptador (só o id, destino,
-  repetido, sem forma de id, sem retrato), com dois mutantes; (z3a–z3h) a guarda `shared-verb` com oito mutantes;
+  toda oferta aponta para a vaga de agente do core. Com o timer como está, o hub do retrato agendado fica sempre «não
+  medido»; mudar o timer é de ops, com o maestro. Um zero real de ofertas (retrato com `--self` e nada a oferecer) também
+  lê «não medido», até o produtor emitir um marcador. A guarda lê texto: a chamada dentro de uma string, um 2º caminho
+  desenhado sem o reduce e uma conta de luz com outros nomes não são vistos.
+- **Bancada.** (z1) as funções do verbo, com 14 mutantes (z1a–z1n); (z2) as ofertas no adaptador, com a fixture
+  montada pelo `def stag` extraído do `baton-pulse.sh` (destino pelo sid, só kind session, título fora também do
+  detail, repetido, sem forma de id, excedente do teto, sem dispatch e sem retrato), com sete mutantes (z2a–z2g);
+  (z3a–z3k) a guarda `shared-verb` com onze mutantes;
   (z4) o que o servidor entrega; (z5) a luz `stale` no 2D num navegador headless, com mutante (skip sem navegador).
 
 ## 🔗 Relacionados

@@ -54,8 +54,11 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    menos uma; nenhum dos dois divide a idade do retrato por conta (`age_s /`), compara cards com o
                    retrato anterior (`prevCards.has|get(`) nem corta a lista de cards à mão (`cards.slice(`). Com
                    movimento reduzido o card não voa e o caminho do foco aparece inteiro: o scene3d.js traz as duas
-                   guardas de reduce, e o 2D rola sem animação. LIMITE: a guarda lê texto; uma conta de luz escrita por
-                   outro caminho não é vista, e o voo e o caminho no navegador só a bancada com navegador mede.
+                   guardas de reduce, e o 2D rola sem animação. Desde a 2ª passada: age_s e stale_after não aparecem nos
+                   visores fora de `state.age_s = d.age_s`; todo 'smooth' é o do ramo do reduce; e o único trips.set(
+                   fica dentro do laço guardado pelo reduce. LIMITE: a guarda lê texto; a chamada dentro de uma string,
+                   um 2º caminho desenhado sem o reduce e uma conta de luz com outros nomes não são vistos, e o voo e o
+                   caminho no navegador só a bancada com navegador mede.
   3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL e para /?3d=shader quando
                    o shader não compila ou não liga, e o 2D (scene.js) lê esses mesmos parâmetros para avisar, cada um com
                    o seu texto (falha de shader não é «sem WebGL»); o mesmo para o contexto perdido (/?3d=context-lost).
@@ -117,6 +120,10 @@ VERB_SOME = "window.SceneCore.cardsView("
 VERB_OWN = re.compile(r"\bage_s\s*/|\bprevCards\.(?:has|get)\(|\bcards\)?\s*(?:\|\|\s*\[\]\)?)?\s*\.slice\(")   # luz, diff ou teto feitos à mão
 VERB_REDUCED_3D = ("if (!reduced.matches) for (const id of tr.arriving)", "shown = reduced.matches ? N :")   # sem voo e caminho inteiro
 VERB_REDUCED_2D = "behavior: reduced.matches ? 'auto' : 'smooth'"
+VERB_AGE_OK = "state.age_s = d.age_s"   # o único uso de age_s num visor: a idade nova do poll; a conta é do lightOf
+VERB_AGE = re.compile(r"\bage_s\b|\bstale_after\b")
+VERB_SMOOTH = re.compile(r"""['"]smooth['"]""")
+VERB_TRIP_SET = "trips.set("
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 
 
@@ -322,6 +329,13 @@ def check(viewer):
             defects.append(("shared-verb", js_name, f"does not call {VERB_SOME!r}"))
         for m in VERB_OWN.finditer(code):
             defects.append(("shared-verb", js_name, f"{m.group(0)!r}: the light, the card diff or the card cap written here instead of in scene-core.js"))
+        for m in VERB_AGE.finditer(code.replace(VERB_AGE_OK, "")):
+            defects.append(("shared-verb", js_name, f"{m.group(0)!r} outside {VERB_AGE_OK!r}: the light is SceneCore.lightOf's, never the viewer's"))
+        if len(VERB_SMOOTH.findall(code)) != code.count(VERB_REDUCED_2D):
+            defects.append(("shared-verb", js_name, "a 'smooth' scroll outside the reduced-motion branch"))
+    _a = code3d.find(VERB_REDUCED_3D[0])
+    if code3d.count(VERB_TRIP_SET) != 1 or not (0 <= _a < code3d.find(VERB_TRIP_SET) <= _a + 300):
+        defects.append(("shared-verb", "scene3d.js", f"{VERB_TRIP_SET!r} must occur once, inside the reduced-motion loop"))
     for anchor in VERB_REDUCED_3D:
         if code3d.count(anchor) != 1:
             defects.append(("shared-verb", "scene3d.js", f"reduced motion is not honoured ({anchor!r})"))

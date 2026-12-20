@@ -324,6 +324,17 @@
   }
   // cardLabel(c): o rótulo da oferta, só com o id (o título pode levar nome de cliente, REGRA 36)
   const cardLabel = c => `oferta: ${c.id}`;
+
+  // hubNote(state, view) -> o texto do hub: sem ofertas medidas (o retrato agendado roda sem --self e não traz dispatch,
+  // e o TSV não diz se rodou) o hub diz que não mediu, nunca um zero; medido, o «+N» soma o que o visor não desenhou e o
+  // excedente do teto do adaptador (cards_over).
+  const OFFERS_UNMEASURED = 'ofertas não medidas neste retrato';
+  function hubNote(state, view) {
+    const st = state ? state.status : 'unmeasured';
+    if (!state || st === 'unmeasured' || st === 'refused' || !state.cards_measured) return OFFERS_UNMEASURED;
+    const more = ((view && view.more) || 0) + (Number(state.cards_over) || 0);
+    return more > 0 ? `+${more} fora da cena` : '';
+  }
   // placeLabel(cards, max) -> o rótulo de uma pilha (uma estação ou o hub): até `max` ofertas e «+N» do resto
   function placeLabel(cards, max = 3) {
     const list = (cards || []).filter(c => c && c.id), rest = list.length - max;
@@ -341,5 +352,5 @@
   }
 
   window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap,
-    tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio, lightOf, roomLights, cardTrips, cardsView, cardLabel, placeLabel, guide };
+    tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio, lightOf, roomLights, cardTrips, cardsView, cardLabel, placeLabel, hubNote, guide };
 })();
