@@ -80229,6 +80229,43 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"            if False:"
       if [ "${got}" = "200" ]; then record_pass "scene: (o) mutante sem a checagem de Host serve o Host estranho: o caso (l) depende dela"
       else record_fail "scene: (o) mutante" "o mutante ainda recusou (${got})"; fi
     else record_fail "scene: (o)" "âncora do mutante não casou 1 vez no scene_server.py"; fi
+    # (o2) KG-159: dois cabeçalhos Host (o 1º legítimo, o 2º estranho) ou nenhum: 400 com CSP, nosniff, no-store,
+    #      Connection: close e o JSON curto; um Host só segue 200. MUTANTE: sem a contagem, vale o 1º Host e o par passa 200
+    _sc_hosts() {  # $1 = URL do servidor · imprime «um zero dois» com status/cabeçalhos/corpo de cada pedido cru
+      python3 -I -c '
+import socket, sys, json, urllib.parse
+u = urllib.parse.urlsplit(sys.argv[1]); ok = f"Host: {u.netloc}\r\n"
+def ask(hosts):
+    s = socket.create_connection((u.hostname, u.port), timeout=5)
+    s.sendall(("GET / HTTP/1.1\r\n" + hosts + "\r\n").encode()); data = b""
+    while True:
+        c = s.recv(65536)
+        if not c: break
+        data += c
+    s.close()
+    head, _, body = data.partition(b"\r\n\r\n"); lines = head.decode("latin-1").split("\r\n")
+    hd = {l.split(":", 1)[0].lower(): l.split(":", 1)[1].strip() for l in lines[1:] if ":" in l}
+    st = lines[0].split(" ")[1]
+    if st != "400": return st
+    try: err = "error" in json.loads(body)
+    except ValueError: err = False
+    good = "content-security-policy" in hd and hd.get("x-content-type-options") == "nosniff" and hd.get("cache-control") == "no-store" \
+        and hd.get("connection", "").lower() == "close" and err
+    return "400" if good else "400-sem-cabecalhos"
+print(ask(ok), ask(""), ask(ok + f"Host: evil.example:{u.port}\r\n"))
+' "$1" 2>/dev/null || echo down; }
+    local h_real h_mut
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; h_real="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
+    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
+    if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a="            if len(self.headers.get_all(\"Host\") or []) != 1:"
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"            if False:"))' "${sc}/scene_server.py" "${sb}/muthost/scene_server.py"; then
+      _sc_srv_up "${sb}/muthost/scene_server.py"; u="$(cat "${sb}/url")"; h_mut="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
+      if [ "${h_real}" = "200 400 400" ] && [ "${h_mut##* }" = "200" ]; then
+        record_pass "scene: (o2) dois Host (1º legítimo, 2º estranho) ou nenhum saem 400 com CSP, nosniff, no-store, Connection: close e JSON; um Host só 200; o mutante sem a contagem serve o par (200)"
+      else record_fail "scene: (o2)" "real=«${h_real}» mutante=«${h_mut}» (esperado «200 400 400» e o par 200 no mutante)"; fi
+    else record_fail "scene: (o2)" "âncora do mutante não casou 1 vez no scene_server.py"; fi
   fi
   # ── visor 3D (SAC-1211): a guarda estática do viewer/, o fallback sem WebGL no navegador e o bind medido no socket ──
   local vc="${sc}/scene_viewer_check.py"
@@ -81992,6 +82029,36 @@ PY
       record_pass "scene_tour: (t3b) texto comum com «...» e «~5 min» passa, «~conta» recusa; o mutante com o «~» solto recusa o texto comum"
     else record_fail "scene_tour: (t3b)" "comum rc=${rc_real} ~conta rc=${rc_tilde} mutante rc=${rc}: $(_emit "${out_real}" | head -c 200)"; fi
   else record_fail "scene_tour: (t3b)" "mutação não aplicada: o padrão do «~» não casou 1 vez"; fi
+  # (t3c) KG-159: caminho absoluto de 2+ segmentos fora da lista antiga (/opt, /srv), os tokens gh[pousr]_, github_pat_,
+  #       sk_live_/sk_test_, o JWT e o IPv6 recusam (rc 1, campo nomeado, nada escrito); o texto comum («2D/3D», «1/2»,
+  #       «12:30:45», «std::vector») passa. MUTANTE: com os padrões de antes (sem o caminho genérico, o IPv6, o JWT e os
+  #       tokens novos) TODOS os casos novos publicam
+  local -a kases6=("opt|Batuta em /opt/onion/private/pulse.tsv" "srv|dados em /srv/a" "ghs|tok ghs_abc123" "gho|tok gho_abc123"
+                   "pat|github_pat_11ABCDEF" "live|chave sk_live_abc123" "test|chave sk_test_abc123"
+                   "jwt|eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig" "ip6|host fe80::1 da rede" "ip6b|em 2001:db8::7 hoje")
+  local bad6="" mut6=""
+  for kase in "${kases6[@]}"; do
+    n="${kase%%|*}"; txt="${kase#*|}"; _st_scene "leak6-${n}" "${txt}"
+    _st_gen "${sc}/scene_tour.py" --scene "${sb}/leak6-${n}.yaml" --tsv "${demo_tsv}" --out "${sb}/t3c-${n}" --members "${members}"
+    { [ "${rc}" = "1" ] && grep -q "REFUSED: scene.title: " <<< "${out}" && [ ! -e "${sb}/t3c-${n}" ]; } || bad6="${bad6} ${n}(rc=${rc})"
+  done
+  _st_scene benign6 "Cena 2D/3D, 1/2 da fila, às 12:30:45, std::vector e/ou Foo::Bar"
+  _st_gen "${sc}/scene_tour.py" --scene "${sb}/benign6.yaml" --tsv "${demo_tsv}" --out "${sb}/t3c-ok" --members "${members}"; rc_real="${rc}"; out_real="${out}"
+  _st_copy "${sb}/m3c"
+  local m3c="${sb}/m3c/.claude/utils/scene/scene_tour.py"
+  if _st_mutate "${m3c}" '    ("caminho de máquina", re.compile(r"(?<![\w.~:/\\-])/[\w.-]+/[\w.-]")),' '' \
+     && _st_mutate "${m3c}" '    ("JWT", re.compile(r"\beyJ[\w-]+\.eyJ[\w-]+")),' '' \
+     && _st_mutate "${m3c}" '|\bsk_(live|test)_|\bsession_|\bgh[pousr]_|\bgithub_pat_|' '|\bsession_|\bghp_|' \
+     && _st_mutate "${m3c}" '    ("IPv6", re.compile(' '    ("IPv6-off", re.compile(r"(?!x)x") or re.compile('; then
+    for kase in "${kases6[@]}"; do
+      n="${kase%%|*}"
+      _st_gen "${m3c}" --scene "${sb}/leak6-${n}.yaml" --tsv "${demo_tsv}" --out "${sb}/m3c-${n}" --members "${members}"
+      [ "${rc}" = "0" ] || mut6="${mut6} ${n}(rc=${rc})"
+    done
+    if [ -z "${bad6}" ] && [ "${rc_real}" = "0" ] && [ -f "${sb}/t3c-ok/tour-data.js" ] && [ -z "${mut6}" ]; then
+      record_pass "scene_tour: (t3c) /opt e /srv de 2+ segmentos, ghs_/gho_, github_pat_, sk_live_/sk_test_, JWT e IPv6 recusam; «2D/3D», «1/2», «12:30:45» e «std::vector» passam; o mutante com os padrões de antes publica todos os ${#kases6[@]} casos"
+    else record_fail "scene_tour: (t3c)" "não recusaram:${bad6:- nenhum} · comum rc=${rc_real} · mutante não publicou:${mut6:- nenhum}: $(_emit "${out_real}" | head -c 200)"; fi
+  else record_fail "scene_tour: (t3c)" "mutação não aplicada: um dos padrões novos do SECRET_OR_CONTACT não casou 1 vez"; fi
   # (t10) a pasta publicada tem o modo do umask (755 sob umask 022), nunca o 0700 do mkdtemp; o MUTANTE sem o chmod
   #       publica 700 (um servidor de outro usuário não leria)
   (umask 022; _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/t10" --members "${members}") >/dev/null 2>&1 || true
@@ -82083,6 +82150,42 @@ PY
       record_pass "scene_tour: (t8) campo fora da lista de permissão é descartado e nomeado, class fora do binding.map recusa; os mutantes copiam o campo e deixam a class passar"
     else record_fail "scene_tour: (t8)" "real=«${a_real}» sem-descarte=«${a_m1}» sem-enum=«${a_m2}»"; fi
   else record_fail "scene_tour: (t8)" "mutação não aplicada: o descarte ou o enum de class não casou 1 vez"; fi
+  # (t11) KG-159: o tour da demo leva o objeto de cena (prop) e o ofício (about) de cada estação; o about passa pelo
+  #       filtro de texto (caminho nele recusa nomeando o campo); das ofertas só vão as contagens (a lista `cards` é
+  #       descartada e nomeada, o id do card não chega ao tour, e as ofertas somam no cards_over). MUTANTES: a estação sem
+  #       prop/about na lista de permissão perde os 4 objetos; sem a soma, o cards_over esquece as ofertas
+  local proppy
+  proppy="$(cat <<'PY'
+import sys, json; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1])
+import scene_tour as t, scene_lint, adapter_baton_pulse as a
+scene = scene_lint.load_yaml(sys.argv[2]); real = a.resolve
+snap, _ = t.frozen_snapshot(scene, sys.argv[3])
+st = [x for r in snap["scene"]["rooms"] for x in r["stations"]]
+props = sum(1 for x in st if x.get("prop") in t.PROPS and x.get("about"))
+def fake(sc, tsv, now=None):
+    s, ref = real(sc, tsv, now); s["cards"] = [{"id": "ZZQ-7", "to": None}, {"id": "ZZQ-8", "to": None}]; s["cards_over"] = 1
+    s["cards_measured"] = True; return s, ref
+a.resolve = fake
+snap2, dropped = t.frozen_snapshot(scene, sys.argv[3]); a.resolve = real
+offers = f'{snap2["state"].get("cards_over")}/{"ZZQ-7" in json.dumps(snap2)}/{"state.cards" in dropped}'
+scene["rooms"][0]["stations"][0]["about"] = "dados em /opt/onion/x"
+try: t.frozen_snapshot(scene, sys.argv[3]); about = "passed"
+except t.Refused as e: about = "refused" if ".stations[0].about" in str(e) else "refused-unnamed"
+print(f"{props},{offers},{about}")
+PY
+)"
+  local p_real p_m1 p_m2
+  p_real="$(python3 -I -c "${proppy}" "${sc}" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" 2>&1 || true)"
+  _st_copy "${sb}/m11a"; _st_copy "${sb}/m11b"
+  if _st_mutate "${sb}/m11a/.claude/utils/scene/scene_tour.py" ',
+                                                     "prop": ("enum", PROPS), "about": ("text",)})}),' '})}),' \
+     && _st_mutate "${sb}/m11b/.claude/utils/scene/scene_tour.py" '        state["cards_over"] += len(state["cards"])' '        pass'; then
+    p_m1="$(python3 -I -c "${proppy}" "${sb}/m11a/.claude/utils/scene" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" 2>&1 || true)"
+    p_m2="$(python3 -I -c "${proppy}" "${sb}/m11b/.claude/utils/scene" "${sc}/demo/scene.demo.yaml" "${demo_tsv}" 2>&1 || true)"
+    if [ "${p_real}" = "4,3/False/True,refused" ] && [ "${p_m1%%,*}" = "0" ] && [ "$(cut -d, -f2 <<< "${p_m2}")" = "1/False/True" ]; then
+      record_pass "scene_tour: (t11) as 4 estações da demo levam prop e about ao tour, o about com caminho recusa nomeando o campo, e das ofertas só vão as contagens (cards_over soma as 2, o id não sai); os mutantes perdem os props e esquecem as ofertas"
+    else record_fail "scene_tour: (t11)" "real=«${p_real}» sem-prop=«${p_m1}» sem-soma=«${p_m2}»"; fi
+  else record_fail "scene_tour: (t11)" "mutação não aplicada: o prop/about da estação ou a soma das ofertas não casou 1 vez"; fi
   # (t9) --out que é link simbólico recusa (rc 2) e o alvo segue vazio; o MUTANTE sem a recusa escreve no alvo do link
   mkdir -p "${sb}/t9-target"; ln -s "${sb}/t9-target" "${sb}/t9-link"
   _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/t9-link" --members "${members}"; rc_real="${rc}"; out_real="${out}"

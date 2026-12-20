@@ -17,8 +17,11 @@ Higiene, por LISTA DE PERMISSÃO (antes de escrever qualquer coisa):
   - cada campo do retrato tem tipo declarado (SCENE_SPEC, STATE_SPEC); campo fora da lista é descartado e nomeado na
     saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor, data, enum) recusa;
   - o `class` de cada ator só passa se for chave do binding.map daquele ator;
-  - o texto livre (título, frase, rótulo, motivo) recusa com o campo nomeado se casar caminho de máquina, «..», drive do
-    Windows, e-mail, IPv4, URL ou token (sk-, session_, ghp_, xox?-, AKIA).
+  - o texto livre (título, frase, rótulo, motivo, ofício da estação) recusa com o campo nomeado se casar caminho de
+    máquina (inclusive qualquer caminho absoluto de 2+ segmentos), «..», drive do Windows, e-mail, IPv4, IPv6, URL, JWT ou
+    token (sk-, sk_live_/sk_test_, session_, gh[pousr]_, github_pat_, xox?-, AKIA);
+  - a estação leva o objeto de cena (prop, enum do schema) e o ofício (about, texto livre); das ofertas vão só as
+    contagens (cards_over, cards_unnamed, cards_measured), nunca a lista `cards`.
 Varredura (depois de escrever, numa pasta temporária irmã): door-leak-scan.sh (o passo 5a da publicação das portas)
 com o registro da federação quando legível (famílias sub,word,home) ou só home quando não (declarado na saída). Achado
 apaga a temporária e nada chega ao destino; só com tudo verde a temporária é renomeada para --out. --out que é link
@@ -62,12 +65,19 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src '
 # vê os ids do registro).
 SECRET_OR_CONTACT = [
     ("caminho de máquina", re.compile(r"/home/|/root/|/Users/|/tmp/|/var/|/etc/|\bfile:|~/|~[a-z]")),
+    # caminho absoluto Unix de 2+ segmentos (/opt/x, /srv/a): a barra inicial não pode vir colada a letra, dígito, ponto,
+    # «~», «:» ou outra barra, então «2D/3D», «1/2» e «e/ou» seguem passando (KG-159)
+    ("caminho de máquina", re.compile(r"(?<![\w.~:/\\-])/[\w.-]+/[\w.-]")),
     ("caminho relativo para cima", re.compile(r"(^|[\s\\/])\.\.([\\/]|$)")),
     ("drive do Windows", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")),
     ("e-mail", re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")),
     ("IPv4", re.compile(r"(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.])")),
     ("URL", re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://")),
-    ("token", re.compile(r"(?i)\bsk-|\bsession_|\bghp_|\bxox[abp]-|\bAKIA[0-9A-Z]{8}")),
+    # IPv6 com «::» (fe80::1, ::1) ou nas 8 partes; a hora «12:30:45» não casa (sem «::» e com menos de 8 partes)
+    ("IPv6", re.compile(r"(?i)(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}"
+                        r"|(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?![\w:])")),
+    ("token", re.compile(r"(?i)\bsk-|\bsk_(live|test)_|\bsession_|\bgh[pousr]_|\bgithub_pat_|\bxox[abp]-|\bAKIA[0-9A-Z]{8}")),
+    ("JWT", re.compile(r"\beyJ[\w-]+\.eyJ[\w-]+")),
 ]
 RX_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RX_STATION = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")
@@ -79,13 +89,28 @@ POSES = ("work", "wave", "rest", "blocked", "pass", "fail", "away")
 BADGES = ("none", "attention", "alarm")
 WHO = ("you", "agent", "system")
 
+
+def schema_props():
+    """Os objetos de cena (prop) que o schema aceita, lidos dele: a lista não se copia aqui. Schema ilegível dá a lista
+    vazia, e aí todo prop recusa (falha fechada, nunca um prop sem conferência)."""
+    try:
+        with open(scene_lint.SCHEMA_PATH, encoding="utf-8") as fh:
+            sch = json.load(fh)
+        return tuple(sch["properties"]["rooms"]["items"]["properties"]["stations"]["items"]["properties"]["prop"]["enum"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return ()
+
+
+PROPS = schema_props()
+
 # A LISTA DE PERMISSÃO do que vai ao tour-data.js. Tipo por campo; campo que não está aqui é descartado e nomeado.
 VISUAL = {"pose": ("enum", POSES), "color": ("re", RX_COLOR), "badge": ("enum", BADGES)}
 NEXT = {"who": ("enum", WHO), "kind": ("re", RX_ID), "label": ("text",)}
 SCENE_SPEC = {
     "id": ("re", RX_ID), "title": ("text",),
     "rooms": ("list", {"id": ("re", RX_ID), "title": ("text",),
-                       "stations": ("list", {"id": ("re", RX_ID), "title": ("text",), "color": ("re", RX_COLOR)})}),
+                       "stations": ("list", {"id": ("re", RX_ID), "title": ("text",), "color": ("re", RX_COLOR),
+                                                     "prop": ("enum", PROPS), "about": ("text",)})}),
     "states": ("map", RX_ID, {"sentence": ("text",), "attention": ("bool",), "next": ("obj", NEXT), "visual": ("obj", VISUAL)}),
     "actors": ("list", {"id": ("re", RX_ID), "title": ("text",), "station": ("re", RX_STATION)}),
     "transitions": ("list", {"from": ("re", RX_ID), "to": ("re", RX_ID), "cue": ("re", RX_ID)}),
@@ -98,6 +123,10 @@ STATE_SPEC = {
     "scene": ("re", RX_ID), "source": ("re", RX_ID), "status": ("enum", STATUSES), "rev": ("re", RX_HEX),
     "at": ("re", RX_ISO), "age_s": ("int",), "reason": ("text",), "stale_after": ("int",), "attention": ("int",),
     "needs_you": ("int",), "frozen": ("bool",), "actors": ("list", STATE_ACTOR),
+    # ofertas (KG-130): só as contagens. A lista `cards` fica fora (é descartada e nomeada): o id do card tem prefixo de
+    # projeto, que pode nomear cliente, e o tour é público. As ofertas que havia entram no cards_over (KG-159), e o hub
+    # diz «+N fora da cena» em vez de um zero que ninguém mediu
+    "cards_over": ("int",), "cards_unnamed": ("int",), "cards_measured": ("bool",),
 }
 
 
@@ -207,6 +236,8 @@ def frozen_snapshot(scene, tsv):
         raise Refused(f"o adaptador recusou o retrato: {refusal}")
     state["rev"] = hashlib.sha256(f"{state.get('rev')}|{state['status']}|{state.get('at')}".encode()).hexdigest()[:32]
     state["frozen"] = True
+    if isinstance(state.get("cards"), list) and isinstance(state.get("cards_over"), int):
+        state["cards_over"] += len(state["cards"])   # as ofertas não desenhadas seguem contadas no «+N» do hub
     classes = {a.get("id"): tuple(((a.get("binding") or {}).get("map") or {}).keys()) for a in scene.get("actors") or []}
     san = Sanitizer(classes)
     snap = {"scene": san.obj(SCENE_SPEC, scene_server.public_scene(scene), "scene"),

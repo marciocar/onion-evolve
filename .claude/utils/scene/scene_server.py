@@ -120,6 +120,11 @@ def make_handler(scene, tsv_path, port):
             if self.command not in ("GET", "HEAD"):
                 self._send(405, b'{"error":"read only: GET or HEAD"}', "application/json", extra={"Allow": "GET, HEAD"})
                 return False
+            # dois (ou nenhum) Host: o get() leria só o primeiro, e um proxy na frente pode ler o outro (KG-159). Recusa
+            # antes de julgar qual vale, com os mesmos cabeçalhos de segurança e o JSON curto dos outros erros
+            if len(self.headers.get_all("Host") or []) != 1:
+                self._send(400, b'{"error":"exactly one Host header"}', "application/json", extra={"Connection": "close"})
+                return False
             if self.headers.get("Host", "") not in allowed_hosts:
                 self._send(403, b'{"error":"open the loopback address printed by the server"}', "application/json")
                 return False
