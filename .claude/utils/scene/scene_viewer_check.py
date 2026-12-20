@@ -66,7 +66,8 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    os rótulos cobrem o chão: o gesto é do palco); com tour no 3D, o gesture() chama stopTour() (quem
                    arrasta toma o controle, senão a parada seguinte puxa a câmera de volta). Os dois HTML trazem `id="live-detail"` e
                    `class="keys-text"`, e o h1 não tem tabindex. No scene.css o .stage tem touch-action: none, o bloco
-                   `@media (max-width: 480px)` esconde o texto das teclas, faz do painel uma gaveta (position: fixed), não
+                   `@media (max-width: 480px)` esconde o texto das teclas, faz do painel uma gaveta (position: fixed), deixa o
+                   «próximo passo» encolher numa linha com os botões do tour (.nextstep flex com min-width: 0), não
                    esconde o minimapa, e todo seletor com fonte abaixo de 12 px fora dele é sobrescrito lá com 12 px ou
                    mais. LIMITE: a guarda lê texto; a fonte encolhida por transform, por escala do SVG ou por seletor mais
                    específico não é vista (a medida no navegador é do roteiro CDP do KG-128), e o gesto sem voo nem
@@ -143,7 +144,8 @@ TOUCH_3D = ("window.SceneCore.camPan(", "window.SceneCore.camZoom(", "window.Sce
 TOUCH_OWN = re.compile(r"\bstate\.reason\b|\bcanvas\.addEventListener\(\s*['\"](?:pointer\w*|wheel)['\"]")   # motivo na faixa à mão; gesto só no canvas
 MOBILE_MEDIA = "@media (max-width: 480px)"
 MOBILE_NEED = ("touch-action: none", )   # no scene.css, fora do bloco do celular (o palco inteiro)
-MOBILE_BLOCK_NEED = (".keys .keys-text { display: none; }", ".panel, body.three .panel { position: fixed;")
+MOBILE_BLOCK_NEED = (".keys .keys-text { display: none; }", ".panel, body.three .panel { position: fixed;",
+                     ".nextstep { flex: 1 1 0; min-width: 0;")
 MIN_FONT_PX = 12
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 

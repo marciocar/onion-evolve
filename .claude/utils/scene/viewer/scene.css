@@ -141,6 +141,11 @@ body.three .panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-
   .bar { gap: 6px 10px; padding: 8px 12px; }
   .keys { width: auto; }
   .live { flex: 1 1 100%; }
+  /* os botões da fatia 8 (próximo passo, Tour, 1×) cabem numa linha: o passo encolhe com reticências (o nome
+     acessível segue inteiro) — sem isto o cabeçalho tinha 183 px num celular de 844 */
+  .capsule { padding: 4px 10px; font-size: 14px; }
+  .nextstep { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live { font-size: 14px; }
   .bar h1 { font-size: 16px; }
   .keys .keys-text { display: none; }
   main { padding: 8px; overflow-x: auto; }

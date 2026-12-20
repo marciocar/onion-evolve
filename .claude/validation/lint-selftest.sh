@@ -81845,7 +81845,8 @@ JS
              "z7o~scene3d.js~    if (e.pointerType === 'mouse' && !e.buttons) {~    if (false) {~a câmera seguindo o hover com o botão solto" \
              "z7p~scene.css~body.three .panel { position: absolute;~.panel { position: absolute;~o painel sobreposto também no 2D de desktop" \
              "z7q~scene.css~body.three .panel { position: absolute;~main .panel { position: absolute;~o painel sobreposto num seletor composto fora do 3D" \
-             "z7r~scene.css~  .panel, body.three .panel { position: fixed;~  .panel { position: fixed;~a gaveta do celular perdendo para o painel sobreposto do 3D"; do
+             "z7r~scene.css~  .panel, body.three .panel { position: fixed;~  .panel { position: fixed;~a gaveta do celular perdendo para o painel sobreposto do 3D" \
+             "z7s~scene.css~  .nextstep { flex: 1 1 0; min-width: 0;~  .nextstep { flex: 0 0 auto;~o próximo passo que não encolhe no celular (o cabeçalho volta a 183 px)"; do
     IFS='~' read -r mid file anc sub why <<< "${mut}"
     _scene3d_viewer_copy "mut${mid}"
     if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
