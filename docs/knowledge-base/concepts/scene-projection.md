@@ -363,6 +363,9 @@ discover:
 - **O que o visor recebe:** `/api/scene` traz as salas, estações e atores gerados e uma `rev`; `/api/state` traz
   `discovered` e `scene_rev`, e o visor recarrega a cena quando a `scene_rev` muda. O tour passa os gerados pelo mesmo
   filtro, com as classes do map do discover.
+  A `rev` vai no `/api/scene` também na cena sem discover: o resolve e o tour devolvem a cena intacta, mas o corpo e o
+  ETag do `/api/scene` mudam em relação a antes. Repos cujos slugs colidem (`foo_bar`, `foo-bar`) ganham sufixo
+  (`foo-bar-2`) na estação e no ator; repo de slug vazio é descartado.
 - **Host:** o adaptador aceita a coluna opcional `host` depois das oito do contrato; o `baton-pulse.sh` de hoje não a
   escreve, e o transporte do retrato de outra máquina é fatia própria. Sem a coluna, tudo vai para `room_default`.
 

@@ -301,10 +301,15 @@ def discover(scene, rows, memory, seen_at, frozen=False):
     actor_ids = {a.get("id") for a in scene.get("actors") or [] if isinstance(a, dict)}
     cycle = d.get("prop_cycle") or ([d["prop"]] if d.get("prop") else [])
     gen_rooms, gen_stations, gen_actors = [], [], []
+    gen_sids = set()   # slugs que colidem (foo_bar, foo-bar, foo.bar) ganham sufixo: id de estação e de ator único
     for i, v in enumerate(sorted(known)):
         sid, host = _slug(v), known[v].get("host") or ""
         if not sid:
             continue
+        base, n = sid, 2
+        while sid in gen_sids:
+            sid, n = f"{base}-{n}", n + 1
+        gen_sids.add(sid)
         rid = d.get("room_default")
         if d.get("room_by") == "host" and _slug(host):
             rid = _slug(host) if _slug(host) in room_ids else f"host-{_slug(host)}"
@@ -317,7 +322,9 @@ def discover(scene, rows, memory, seen_at, frozen=False):
             if cycle:
                 stn["prop"] = cycle[i % len(cycle)]
             gen_stations.append(stn)
-        aid = sid if sid not in actor_ids else f"discovered-{sid}"
+        aid, n = (sid if sid not in actor_ids else f"discovered-{sid}"), 2
+        while aid in actor_ids and aid != sid:
+            aid, n = f"discovered-{sid}-{n}", n + 1
         actor_ids.add(aid)
         gen_actors.append({"id": aid, "title": f"Sessão {v}", "station": f"{rid}/{sid}", "discovered": True,
                            "last_seen": known[v].get("last_seen"),

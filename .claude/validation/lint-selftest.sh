@@ -82156,6 +82156,13 @@ elif check == "frozen":
         a2, a3 = disc_actors(r2).get("nova-sessao"), disc_actors(r3).get("nova-sessao")
         ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == mp["ACTIVE"] and a3.get("class") == "ACTIVE" \
             and r3["discovered"]["frozen"]
+elif check == "collide":
+    # SAC-1513, achado do refutador: repos cujos slugs colidem (foo_bar, foo-bar, foo.bar) ganham id único
+    rows = [row_new.replace("nova-sessao", r).replace("z-0001", f"z-000{i}") for i, r in enumerate(["foo_bar", "foo-bar", "foo.bar"], 2)]
+    r1, _ = A.resolve(scene, snap(rows, 1000), now=1000)
+    ids = [a["id"] for a in r1["actors"] if a.get("discovered")]
+    stns = [s.get("id") for s in (r1.get("discovered") or {}).get("stations") or []]
+    ok = len(ids) == 3 and len(set(ids)) == 3 and len(set(stns)) == 3
 elif check == "host":
     r, refusal = A.resolve(scene, snap([row_new + "\tnotebook-1"], 1000, H + "\thost"), now=1000)
     a = (disc_actors(r) if r else {}).get("nova-sessao")
@@ -82217,6 +82224,7 @@ lint-unknown-source|scene_lint.py|if not isinstance(src, dict) or src.get("adapt
 lint-absent-reserved|scene_lint.py|if st == "absent":|if False:
 server|scene_server.py|body = public_scene(adapter_baton_pulse.effective_scene(scene, result))|body = public_scene(scene)
 frozen|adapter_baton_pulse.py|            if not frozen:|            if True:
+collide|adapter_baton_pulse.py|            sid, n = f"{base}-{n}", n + 1|            break
 frozen|adapter_baton_pulse.py|            elif actor.get("last_class"):|            elif False:
 tour|scene_tour.py|    scene = adapter_baton_pulse.effective_scene(scene, state)|    pass
 DZ
