@@ -11,6 +11,15 @@
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, focused = null;
   let prevState = new Map();   // id -> estado do retrato anterior (SceneCore.trackMoved compara)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // KG-125: o som sintetizado, desligado por padrão (scene-core.js); a mesma lógica nos dois visores
+  const audio = window.SceneCore.makeAudio({
+    reduced: () => reduced.matches,
+    ctx: () => { const A = window.AudioContext; return A ? new A() : null; },
+  });
+  const paintSound = window.SceneCore.bindAudio(audio, $);
+  let prevClass = new Map();   // id -> classe (you/live/idle) do retrato anterior (SceneCore.trackClass compara)
+  function soundForSnapshot(moved) { const tc = window.SceneCore.trackClass(prevClass, (state && state.actors) || []); prevClass = tc.next; audio.cue(window.SceneCore.pickCue(moved, tc.changed)); }
+  function toggleSound() { audio.toggle(); paintSound(); }
 
   const el = (tag, attrs = {}, parent) => {
     const n = document.createElementNS(NS, tag);
@@ -132,6 +141,7 @@
     // pisca na cor dela; com movimento reduzido a estação não pisca, o `moved` estático segue dizendo o que mudou
     const tr = window.SceneCore.trackMoved(prevState, state.actors || []);
     prevState = tr.next;
+    soundForSnapshot(tr.moved);
     for (const g of document.querySelectorAll('.station')) g.classList.remove('pulse');
     for (const ag of document.querySelectorAll('.actor')) ag.classList.toggle('moved', tr.moved.includes(ag.dataset.actor));
     if (!reduced.matches) for (const key of tr.stations) {
@@ -213,7 +223,7 @@
     if (!scene || (tour && tour.running())) return;
     closePanel();
     tour = window.SceneCore.makeTour(window.SceneCore.tourPlan(tourStations(), (state && state.actors) || [], tourSpeed), {
-      onStop: (stop, i) => { focusStation(stop.num); showCaption(stop.lines); $('floor').dataset.tourStop = String(i); },
+      onStop: (stop, i) => { audio.cue('stop'); focusStation(stop.num); showCaption(stop.lines); $('floor').dataset.tourStop = String(i); },
       onEnd: () => { showCaption(null); $('tour').setAttribute('aria-pressed', 'false'); $('tour').textContent = 'Tour'; $('floor').dataset.tour = 'off'; },
     });
     $('tour').setAttribute('aria-pressed', 'true'); $('tour').textContent = 'Parar o tour'; $('floor').dataset.tour = 'on';
@@ -237,6 +247,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
     const act = window.SceneCore.keyAction(e.key, document.querySelectorAll('.station').length);   // a mesma tabela de teclas do 3D
     if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
+    if (act && act.kind === 'sound') { e.preventDefault(); if (!e.repeat) toggleSound(); return; }   // M liga e desliga o som (KG-125)
     if (act && act.kind !== 'walk') stopTour();   // quem navega toma o controle: o tour para (WASD não anda no 2D)
     if (act && act.kind === 'station') { e.preventDefault(); focusStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); focusStation(0); }

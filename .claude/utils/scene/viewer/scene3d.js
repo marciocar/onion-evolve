@@ -10,6 +10,15 @@
   const STX = 3.4, ROOMZ = 4.8, PLATE = 3.0;   // espaço entre estações, entre salas e lado do piso da estação (unidades do mundo)
   const LATE_MS = 60000;                       // o servidor não respondeu por um minuto: o ponto fica âmbar
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  // KG-125: o som sintetizado, desligado por padrão (scene-core.js); a mesma lógica nos dois visores
+  const audio = window.SceneCore.makeAudio({
+    reduced: () => reduced.matches,
+    ctx: () => { const A = window.AudioContext; return A ? new A() : null; },
+  });
+  const paintSound = window.SceneCore.bindAudio(audio, $);
+  let prevClass = new Map();   // id -> classe (you/live/idle) do retrato anterior (SceneCore.trackClass compara)
+  function soundForSnapshot(moved) { const tc = window.SceneCore.trackClass(prevClass, (state && state.actors) || []); prevClass = tc.next; audio.cue(window.SceneCore.pickCue(moved, tc.changed)); }
+  function toggleSound() { audio.toggle(); paintSound(); }
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, raf = 0, layout = null;
   // KG-115: a câmera é (tx, tz, k): alvo no chão e fração da distância do chão inteiro; voa entre presets, anda com WASD
   const PULSE_MS = 1200, FLY_MS = 700, WALK_STEP = 1.5, ZOOM_STATION = 0.4;
@@ -391,6 +400,7 @@
   function markMoved() {
     const tr = window.SceneCore.trackMoved(prevState, (state && state.actors) || []);
     prevState = tr.next;
+    soundForSnapshot(tr.moved);
     for (const b of document.querySelectorAll('.actor3d')) b.classList.toggle('moved', tr.moved.includes(b.dataset.actor));
     if (!reduced.matches) for (const key of tr.stations) pulses.set(key, performance.now());
   }
@@ -413,7 +423,7 @@
     if (!layout || (tour && tour.running())) return;
     closePanel();
     tour = window.SceneCore.makeTour(window.SceneCore.tourPlan(tourStations(), (state && state.actors) || [], tourSpeed), {
-      onStop: (stop, i) => { goStation(stop.num); showCaption(stop.lines); $('stage').dataset.tourStop = String(i); },
+      onStop: (stop, i) => { audio.cue('stop'); goStation(stop.num); showCaption(stop.lines); $('stage').dataset.tourStop = String(i); },
       onEnd: () => { showCaption(null); $('tour').setAttribute('aria-pressed', 'false'); $('tour').textContent = 'Tour'; $('stage').dataset.tour = 'off'; },
     });
     $('tour').setAttribute('aria-pressed', 'true'); $('tour').textContent = 'Parar o tour'; $('stage').dataset.tour = 'on';
@@ -437,6 +447,7 @@
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
     const act = layout ? window.SceneCore.keyAction(e.key, layout.stations.length) : null;   // a mesma tabela de teclas do 2D
     if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
+    if (act && act.kind === 'sound') { e.preventDefault(); if (!e.repeat) toggleSound(); return; }   // M liga e desliga o som (KG-125)
     if (act) stopTour();   // quem navega toma o controle: o tour para
     if (act && act.kind === 'station') { e.preventDefault(); goStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); goStation(0); }

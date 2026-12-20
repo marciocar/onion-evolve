@@ -1002,6 +1002,27 @@ nodes:
       locator: "card KG-124, fase 1 (KG-132)"
       method: "measurement: navegador headless e bancada"
       locality: "repo"
+  - id: E_AUDIO_IN_BANCH
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.7
+    x_dissect_level: 3
+    label: "A fatia 9 do scene.v1 (KG-125, 2026-12-19): som sintetizado no navegador (Web Audio, sem arquivo), desligado por padrão, com botão e tecla M, escolha no localStorage, nada antes do gesto, mudo com movimento reduzido, nos dois visores."
+    narrative: >-
+      Cura I_SYNTH_AUDIO_NO_FILES pelo caminho do navegador (a fonte gerava WAV no servidor; aqui o Web Audio dispensa
+      arquivo e servidor). Três sons curtos: estado novo, parada do tour e mudança de classe do ator. A lógica mora no
+      scene-core e os dois visores a ligam. Medido na bancada scene (z1, z2) com mutantes; NÃO medido em navegador real
+      nem ouvido por pessoa, e a bancada completa depende de a carga da máquina liberar.
+    trace: docs/knowledge-base/concepts/scene-projection.md
+    verified_at: "2026-12-19"
+    verified_against: "scene-core.js no node com AudioContext e storage falsos (z1) e presença nos visores (z2), 6+4 mutantes"
+    provenance:
+      source: "sessão de execução do core no KG-125, sob a batuta dourada do maestro"
+      locator: "card KG-125"
+      method: "measurement: bancada scene no node"
+      locality: "repo"
 
 edges:
   - from: E_N0_IDENTITY
@@ -1161,5 +1182,11 @@ edges:
     to: I_V_PROPS_AND_TOUR
     edge_type: SUPPORTS
   - from: E_PROPS_TOUR_IN_BROWSER
+    to: P_MOLD_SCENE_V1_VISUAL
+    edge_type: SUPPORTS
+  - from: E_AUDIO_IN_BANCH
+    to: I_SYNTH_AUDIO_NO_FILES
+    edge_type: SUPPORTS
+  - from: E_AUDIO_IN_BANCH
     to: P_MOLD_SCENE_V1_VISUAL
     edge_type: SUPPORTS

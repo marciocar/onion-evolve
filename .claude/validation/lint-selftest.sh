@@ -81181,6 +81181,123 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
       else record_fail "scene: (s)" "real=«${la}» mutante=«${lm}»"; fi
     else record_fail "scene: (s)" "mutação não aplicada: BIND = \"127.0.0.1\" não casou 1 vez no scene_server.py"; fi
   fi
+  # ── KG-125 (fatia 9): efeitos sonoros sintetizados com chave de ligar e desligar, UMA só lógica no scene-core.js ──
+  # (z1) SceneCore no node, com um AudioContext e um storage falsos: DESLIGADO POR PADRÃO (gesto e cue não tocam nada);
+  #      M ALTERNA (a tecla M é o som e o toggle liga e desliga); NADA TOCA ANTES DO GESTO (com a escolha «ligado» guardada,
+  #      cue antes do gesto não toca e não cria o contexto; depois do gesto toca); A ESCOLHA PERSISTE (um makeAudio novo
+  #      sobre o mesmo storage lê o que o anterior gravou); movimento reduzido fica mudo; a classe e o cue saem de
+  #      trackClass e pickCue. MUTANTES: padrão ligado, M perdida, cue sem exigir o gesto, escolha não gravada, reduced
+  #      ignorado e toggle que só liga mudam a assinatura.
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene: (z1) sem node nesta máquina: o som do SceneCore não foi testado fora do navegador"
+  else
+    _sc_z_test() {  # $1 = scene-core.js · imprime padrão|tecla|gesto|persiste|reduzido|cue
+      node -e 'global.window = {}; require(process.argv[1]); const C = window.SceneCore;
+        const mk = (init, reduced) => { const st = {v: init}, made = {n: 0}, osc = {n: 0};
+          const store = {getItem: () => st.v, setItem: (k, v) => { st.v = v; }};
+          const ctx = {currentTime: 0, state: "running", destination: {}, createOscillator: () => { osc.n += 1; return {frequency: {}, connect() {}, start() {}, stop() {}}; },
+            createGain: () => ({gain: {setValueAtTime() {}, exponentialRampToValueAtTime() {}}, connect() {}})};
+          const a = C.makeAudio({storage: store, reduced: () => (typeof reduced === "function" ? reduced() : !!reduced), ctx: () => { made.n += 1; return ctx; }});
+          return {a, st, made, osc, store}; };
+        const d = mk(null); d.a.gesture(); const played = d.a.cue("arrive");
+        const def = [d.a.isOn(), played, d.osc.n, d.made.n].join(",");
+        const key = [(C.keyAction("m", 4) || {kind: "-"}).kind, (C.keyAction("M", 4) || {kind: "-"}).kind].join("+") + ":" + (() => { const t = mk(null); return [t.a.toggle(), t.a.toggle()].join(","); })();
+        const g = mk("on"); const before = g.a.cue("stop"), b = [before, g.osc.n, g.made.n].join(","); g.a.gesture(); const after = g.a.cue("stop");
+        const gest = b + "/" + [after, g.osc.n > 0, g.made.n].join(",");
+        const p = mk(null); p.a.toggle(); const saved = p.st.v; const reread = C.makeAudio({storage: p.store, ctx: () => null}).isOn(); p.a.toggle(); const off = p.st.v;
+        const per = [saved, reread, off, C.makeAudio({storage: p.store, ctx: () => null}).isOn()].join(",");
+        let flag = false; const r = mk("on", () => flag); r.a.gesture(); flag = true; const red = [r.a.cue("arrive"), r.osc.n, r.made.n].join(",");
+        const tc = C.trackClass(new Map([["a", "idle"], ["b", "live"]]), [{id: "a", needs_you: true, state: "s"}, {id: "b", next: {who: "agent", label: "x"}, state: "s"}, {id: "n", state: "s"}]);
+        const first = C.trackClass(new Map(), [{id: "a", needs_you: true, state: "s"}]);
+        const un = C.trackClass(new Map([["a", "you"]]), [{id: "a", state: "unmeasured"}]);
+        const cue = [tc.changed.join(""), first.changed.length, [...un.next.values()].join(""), C.pickCue(["a"], ["a"]), C.pickCue(["a"], []), C.pickCue([], [])].join(",");
+        const cues = ["arrive", "stop", "class"].map(n => { const q = mk("on"); q.a.gesture(); q.a.cue(n); return q.osc.n > 0 ? 1 : 0; }).join(",");
+        const rg = mk("on", true); rg.a.gesture(); const rgm = rg.made.n;
+        let resumed = 0; const sus = C.makeAudio({storage: {getItem: () => "on", setItem() {}}, ctx: () => ({state: "suspended", resume: () => { resumed += 1; return Promise.reject(new Error("x")); }})}); sus.gesture();
+        let tries = 0; const bad = C.makeAudio({storage: {getItem: () => "on", setItem() {}}, ctx: () => { tries += 1; throw new Error("x"); }}); bad.gesture(); bad.cue("stop"); bad.cue("stop");
+        global.document = {addEventListener() {}}; const btn = {attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, addEventListener() {}, textContent: "", title: ""};
+        C.bindAudio(C.makeAudio({storage: {getItem: () => "on", setItem() {}}, reduced: () => true, ctx: () => null}), id => id === "sound" ? btn : null);
+        console.log([def, key, gest, per, red, cue, cues, rgm, resumed, tries, btn.textContent].join("|"));' "$1" 2>&1
+    }
+    z_want="false,false,0,0|sound+sound:true,false|false,0,0/true,true,1|on,true,off,false|false,0,1|a,0,you,class,arrive,|1,1,1|0|1|1|Som: ligado (mudo)"
+    j="$(_sc_z_test "${sc}/viewer/scene-core.js")"
+    if [ "${j}" = "${z_want}" ]; then record_pass "scene: (z1) SceneCore: som desligado por padrão, M alterna, nada toca nem cria contexto antes do gesto, a escolha persiste, movimento reduzido fica mudo"
+    else record_fail "scene: (z1)" "lido=«${j}»"; fi
+    for mut in "z1a~try { on = !!e.storage && e.storage.getItem(AUDIO_KEY) === 'on'; } catch (_) { on = false; }~on = true;~o som desligado por padrão" \
+               "z1b~if (k === 'm') return { kind: 'sound' };~~a tecla M do som" \
+               "z1c~if (!on || !armed || muted() || !CUES[name]) return false;~if (!on || muted() || !CUES[name]) return false;~a exigência do gesto antes de tocar" \
+               "z1d~e.storage.setItem(AUDIO_KEY, on ? 'on' : 'off');~void 0;~a escolha gravada no storage" \
+               "z1e~if (!on || !armed || muted() || !CUES[name]) return false;~if (!on || !armed || !CUES[name]) return false;~o respeito ao movimento reduzido" \
+               "z1g~if (!on || muted()) return;~if (!on) return;~o gesto mudo com movimento reduzido" \
+               "z1h~if (ctx && ctx.state === 'suspended' && ctx.resume) { const r = ctx.resume(); if (r && r.catch) r.catch(() => {}); }~~o resume do contexto suspenso" \
+               "z1i~class: [[440, 0.06], [330, 0.11]]~class: []~o som da mudança de classe" \
+               "z1j~catch (_) { ctx = null; ctxFailed = true; }~catch (_) { ctx = null; }~a marca do contexto que falhou" \
+               "z1k~(audio.isMuted() ? 'Som: ligado (mudo)' : 'Som: ligado')~'Som: ligado'~o rótulo «ligado (mudo)»" \
+               "z1f~on = !on; save(); armed = true;~on = true; save(); armed = true;~o toggle que também desliga"; do
+      IFS='~' read -r mid anc sub why <<< "${mut}"
+      _scene3d_viewer_copy "mutz${mid}"
+      if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz${mid}/scene-core.js" "${anc}" "${sub}"; then
+        j="$(_sc_z_test "${sb}/mutz${mid}/scene-core.js")"
+        if [ "${j}" != "${z_want}" ]; then record_pass "scene: (${mid}) mutante sem ${why} muda o resultado: o caso (z1) o pega"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu: «${j}»"; fi
+      else record_fail "scene: (${mid})" "âncora «${anc}» não casou 1 vez no scene-core.js"; fi
+    done
+  fi
+  # (z2) os dois visores ligam o que o (z1) testa: o som criado com o storage e o reduced-motion, o cue a cada retrato e a
+  #      cada parada do tour, a tecla M, o botão «Som» nas duas páginas, e nenhum arquivo de áudio no pacote do visor.
+  #      Limite declarado: é presença no fonte; o som em si não se ouve na bancada. MUTANTES: o cue do retrato fora do 2D,
+  #      o cue da parada fora do 3D, a tecla M fora do 2D e o botão fora do 3D reprovam.
+  _sc_z_wire() {  # $1 = pasta do viewer · imprime quantas das 13 ligações existem
+    local n=0 f
+    for f in scene.js scene3d.js; do
+      grep -qF 'window.SceneCore.makeAudio({' "$1/${f}" && grep -qF 'reduced: () => reduced.matches' "$1/${f}" && n=$((n + 1))
+      grep -qF 'soundForSnapshot(tr.moved);' "$1/${f}" && [ "$(grep -cF 'soundForSnapshot(' "$1/${f}")" = "2" ] && n=$((n + 1))   # a definição e UMA chamada, no ramo do retrato novo
+      grep -qF 'window.SceneCore.bindAudio(audio, $)' "$1/${f}" && n=$((n + 1))
+      grep -qF "audio.cue('stop');" "$1/${f}" && n=$((n + 1))
+      grep -qF "if (act && act.kind === 'sound') { e.preventDefault(); if (!e.repeat) toggleSound(); return; }" "$1/${f}" && n=$((n + 1))
+    done
+    for f in index.html index3d.html; do grep -qF 'id="sound"' "$1/${f}" && n=$((n + 1)); done
+    [ -z "$(find "$1" -type f \( -iname '*.wav' -o -iname '*.mp3' -o -iname '*.ogg' -o -iname '*.m4a' -o -iname '*.flac' \) | head -1)" ] && n=$((n + 1))
+    echo "${n}"
+  }
+  if [ "$(_sc_z_wire "${sc}/viewer")" = "13" ]; then record_pass "scene: (z2) o 2D e o 3D: som com storage e reduced-motion, cue por retrato e por parada, tecla M, botão «Som» nas duas páginas e nenhum arquivo de áudio"
+  else record_fail "scene: (z2)" "só $(_sc_z_wire "${sc}/viewer") de 13 ligações"; fi
+  for mut in "z2a~scene.js~soundForSnapshot(tr.moved);~~o 2D sem o cue por retrato" \
+             "z2b~scene3d.js~audio.cue('stop');~~o 3D sem o cue por parada do tour" \
+             "z2c~scene.js~if (!e.repeat) toggleSound(); return; }~return; }~o 2D sem a tecla M" \
+             "z2d~index3d.html~id=\"sound\"~id=\"mute\"~o 3D sem o botão Som" \
+             "z2e~scene3d.js~window.SceneCore.bindAudio(audio, $)~void 0~o 3D sem a ligação do botão e do 1º gesto" \
+             "z2f~scene.js~if (!d.same) { state = d; rev = d.rev; render(); } else { if~if (!d.same) { state = d; rev = d.rev; render(); } else { soundForSnapshot([]); if~o 2D com o som no ramo do retrato igual" \
+             "z2g~scene3d.js~if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved();~if (!d.same) { state = d; rev = d.rev; renderHeader(); soundForSnapshot([]); markMoved();~o 3D com o cue em dobro no retrato novo"; do
+    IFS='~' read -r mid file anc sub why <<< "${mut}"
+    _scene3d_viewer_copy "mut${mid}"
+    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}" && [ "$(_sc_z_wire "${sb}/mut${mid}")" = "12" ]; then
+      record_pass "scene: (${mid}) mutante com ${why} reprova no (z2)"
+    else record_fail "scene: (${mid}) mutante" "não visto ou âncora não casou no ${file}"; fi
+  done
+  # (z3) o viewer-check também guarda o scene-core.js (KG-125): sem fetch, XMLHttpRequest, sessionStorage nem indexedDB; só
+  #      window.localStorage, e toda chave de getItem/setItem é AUDIO_KEY (`onion-scene-audio`, nomeada na KB). A pasta limpa sai
+  #      rc 0. MUTANTES: fetch no core, chave nova, sessionStorage, localStorage sem o window, o localStorage no scene3d.js, o fetch por
+#      nome montado, o sendBeacon, o import() e o Image.src reprovam (rc 1): os 4 últimos furavam a lista (passada do refutador).
+  _sc_z3_rc() {  # $1 = pasta do viewer · imprime o rc do viewer-check
+    local rc=0; python3 -I "${sc}/scene_viewer_check.py" "$1" > /dev/null 2>&1 || rc=$?; echo "${rc}"
+  }
+  if [ "$(_sc_z3_rc "${sc}/viewer")" = "0" ]; then record_pass "scene: (z3) o viewer-check aceita o scene-core.js só com window.localStorage e a chave AUDIO_KEY"
+  else record_fail "scene: (z3)" "a pasta limpa não saiu rc 0"; fi
+  for mut in "z3a~scene-core.js~    if (!('storage' in e)) {~    fetch('/api/other'); if (!('storage' in e)) {~o fetch no scene-core.js" \
+             "z3b~scene-core.js~e.storage.setItem(AUDIO_KEY, on ? 'on' : 'off');~e.storage.setItem('actors', 'x');~a chave nova no storage" \
+             "z3c~scene-core.js~    if (!('storage' in e)) {~    window.sessionStorage.setItem(AUDIO_KEY, 'x'); if (!('storage' in e)) {~o sessionStorage no scene-core.js" \
+             "z3d~scene-core.js~e.storage = window.localStorage;~e.storage = localStorage;~o localStorage sem o window" \
+             "z3e~scene3d.js~  const reduced = matchMedia('(prefers-reduced-motion: reduce)');~  const reduced = matchMedia('(prefers-reduced-motion: reduce)'); window.localStorage.getItem('x');~o localStorage no scene3d.js" \
+             "z3f~scene-core.js~    if (!('storage' in e)) {~    globalThis['fe' + 'tch']('/x'); if (!('storage' in e)) {~o fetch por nome montado em globalThis[...]" \
+             "z3g~scene-core.js~    if (!('storage' in e)) {~    navigator.sendBeacon('/x', 'y'); if (!('storage' in e)) {~o sendBeacon no scene-core.js" \
+             "z3h~scene-core.js~    if (!('storage' in e)) {~    import('/x.js'); if (!('storage' in e)) {~o import() dinamico no scene-core.js" \
+             "z3i~scene-core.js~    if (!('storage' in e)) {~    new Image().src = '/x?d=1'; if (!('storage' in e)) {~o Image.src no scene-core.js"; do
+    IFS='~' read -r mid file anc sub why <<< "${mut}"
+    _scene3d_viewer_copy "mut${mid}"
+    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}" && [ "$(_sc_z3_rc "${sb}/mut${mid}")" = "1" ]; then
+      record_pass "scene: (${mid}) mutante com ${why} reprova no viewer-check (rc 1)"
+    else record_fail "scene: (${mid}) mutante" "não visto ou âncora não casou no ${file}"; fi
+  done
   # ── KG-76 (fatia 3): o .meta fora de UTF-8, o retrato truncado, o degradado que envelhece, as regras novas do lint,
   #    a flag desconhecida, a porta ocupada e o __pycache__ (achados 2 a 6 do SAC-1154 e o defeito do SAC-1225) ──
   # (v1) .meta fora de UTF-8: o adaptador responde rc 0, «degraded», e declara a lacuna no motivo (antes: UnicodeDecodeError)
