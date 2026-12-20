@@ -12462,6 +12462,10 @@ PY2
   _gbh w0 pretooluse-merge-gate.sh Bash command "GH_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123 gh pr merge 12" >/dev/null
   if grep -q 'gh pr merge 12' "${LEDGER}" 2>/dev/null && ! grep -q 'ghp_abcdef' "${LEDGER}"; then record_pass "golden-baton: o ledger redige o segredo do comando"
   else record_fail "golden-baton: ledger redige" "$(tail -1 "${LEDGER}" 2>/dev/null)"; fi
+  # o ledger redige cabeçalho Authorization, -u usuário:senha e -p<senha> (achado do refutador, SAC-1515)
+  _gbh w0 pretooluse-merge-gate.sh Bash command "curl -H 'Authorization: Token abc123def' -u admin:hunter2 x; mysql -phunter9 db; gh pr merge 13" >/dev/null
+  if grep -q 'gh pr merge 13' "${LEDGER}" 2>/dev/null && ! grep -Eq 'abc123def|hunter2|hunter9' "${LEDGER}"; then record_pass "golden-baton: o ledger redige Authorization, -u e -p"
+  else record_fail "golden-baton: ledger redige Authorization/-u/-p" "$(tail -1 "${LEDGER}" 2>/dev/null)"; fi
   rm -rf "${d:?}"
 }
 

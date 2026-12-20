@@ -174,6 +174,11 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
     fora do repo (`~/.local/state/onion/baton/golden-ledger.tsv`: hora, sessão, hook, ferramenta, comando redigido).
     Não se libera: segredo (`pretooluse-env-guard.sh`), o estado da batuta e os recibos do ciclo (seria estender o
     próprio prazo ou forjar a prova), o subagente e o `permissions.deny` do harness, que nenhum hook sobrepõe.
+    **Teto declarado:** é camada de conformidade, não fronteira de segurança. A sessão roda com o mesmo usuário Unix
+    que guarda a concessão, e uma escrita que a guarda textual não reconhece (por exemplo, `python3 -c` sobre o
+    `grants.tsv`) forja ou estende a dourada, e com ela a liberação inteira. A promessa de não liberar o estado da
+    batuta depende do `pretooluse-moat-gate.sh` registrado ao lado. A redação do ledger cobre os padrões comuns
+    (token, `Authorization:`, `-u usuário:senha`, `-p<senha>`, URL com credencial), não todo segredo possível.
 
 ## O que ela NÃO promete (fronteira declarada)
 

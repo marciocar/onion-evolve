@@ -25,7 +25,7 @@
 #     as classes `batuta`/estado do MOAT): liberar seria a sessão estender o próprio prazo ou forjar a prova do ciclo;
 #   · o subagente: a concessão é da sessão em que o maestro digitou, não dos ajudantes dela (agent_id no payload).
 # Ledger: ${XDG_STATE_HOME:-~/.local/state}/onion/baton/golden-ledger.tsv, 0600, só-acréscimo:
-#   epoch<TAB>sessão<TAB>hook<TAB>ferramenta<TAB>comando redigido (segredo aparente vira <redigido>, 400 caracteres)
+#   epoch<TAB>sessão<TAB>hook<TAB>ferramenta<TAB>comando redigido (padrões comuns de segredo viram <redigido>, 400 caracteres; não todo segredo possível)
 # TETO: camada de CONFORMIDADE, não fronteira de segurança (mesmo uid; a fronteira é a F0, D_DELEGATION_CHAIN_AUTONOMY_1202).
 set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -73,7 +73,10 @@ def golden(m, sid, agent):
 
 _SECRET = [
     (re.compile(r"(?i)\b(gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{16,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})"), "<redigido>"),
-    (re.compile(r"(?i)\b(bearer|basic)\s+[^\s'\"]+"), r"\1 <redigido>"),
+    (re.compile(r"(?i)\b((?:proxy-)?authorization|cookie|x-api-key)\s*:\s*[^'\"\n]*"), r"\1: <redigido>"),
+    (re.compile(r"(?i)(^|\s)(-u|--user)(\s+|=)[^\s:]+:[^\s'\"]+"), r"\1\2 <redigido>"),
+    (re.compile(r"(^|\s)-p(?=[^\s-])[^\s]+"), r"\1-p<redigido>"),
+    (re.compile(r"(?i)\b(bearer|basic|token)\s+[^\s'\"]+"), r"\1 <redigido>"),
     (re.compile(r"(?i)([A-Za-z0-9_]*(token|secret|passw(or)?d|pwd|api[_-]?key|auth|credential)[A-Za-z0-9_]*)(\s*[=:]\s*|\s+)('[^']*'|\"[^\"]*\"|[^\s;&|]+)"), r"\1=<redigido>"),
     (re.compile(r"(?i)(https?://)[^/\s:@]+:[^/\s@]+@"), r"\1<redigido>@"),
     (re.compile(r"[A-Za-z0-9+/_=-]{40,}"), "<redigido>"),
