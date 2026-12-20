@@ -122,7 +122,7 @@ VERB_REDUCED_3D = ("if (!reduced.matches) for (const id of tr.arriving)", "shown
 VERB_REDUCED_2D = "behavior: reduced.matches ? 'auto' : 'smooth'"
 VERB_AGE_OK = "state.age_s = d.age_s"   # o único uso de age_s num visor: a idade nova do poll; a conta é do lightOf
 VERB_AGE = re.compile(r"\bage_s\b|\bstale_after\b")
-VERB_SMOOTH = re.compile(r"""['"]smooth['"]""")
+VERB_SMOOTH = re.compile(r"""['"`]smooth['"`]""")   # aspas simples, duplas e crase
 VERB_TRIP_SET = "trips.set("
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 

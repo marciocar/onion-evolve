@@ -416,7 +416,8 @@ tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos do
   multiplica piso, paredes, hub e cards pelo nível; o 2D aplica `filter: brightness(var(--light))` por estação.
 - **A oferta de card viaja do hub até a sala.** O adaptador lê as linhas `dispatch` do retrato, que são OFERTAS
   (o `DESPACHAR` do pulso), não atendimento: cada uma vira `state.cards[] = {id, to}`. A coluna repo da linha dispatch
-  é o stag do `baton-pulse.sh` (`nome·sid8`); o `to` é o ator (binding `kind: session`, `source: baton-pulse`) que casa
+  é o stag do `baton-pulse.sh` (`nome·sid8`); o `to` é o ator (binding `kind: session`, numa fonte cujo `adapter` é
+  `baton-pulse`, qualquer que seja o nome dela) que casa
   a linha session ÚNICA daquele sid, ou `null` (sid ausente ou ambíguo). O nome da sessão não conta: duas sessões
   podem ter o mesmo nome. Só sai o id com forma de id (`PREFIXO-123`): o título pode carregar nome
   de cliente (REGRA 36) e o visor pode ser servido por túnel; pelo mesmo motivo o ator ligado a uma linha dispatch sai
@@ -445,8 +446,8 @@ tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos do
   desenhado sem o reduce e uma conta de luz com outros nomes não são vistos.
 - **Bancada.** (z1) as funções do verbo, com 14 mutantes (z1a–z1n); (z2) as ofertas no adaptador, com a fixture
   montada pelo `def stag` extraído do `baton-pulse.sh` (destino pelo sid, só kind session, título fora também do
-  detail, repetido, sem forma de id, excedente do teto, sem dispatch e sem retrato), com sete mutantes (z2a–z2g);
-  (z3a–z3k) a guarda `shared-verb` com onze mutantes;
+  detail, repetido, sem forma de id, excedente do teto, sem dispatch e sem retrato), com nove mutantes (z2a–z2i: inclui o sid8 ambíguo e a fonte renomeada);
+  (z3a–z3l) a guarda `shared-verb` com doze mutantes;
   (z4) o que o servidor entrega; (z5) a luz `stale` no 2D num navegador headless, com mutante (skip sem navegador).
 
 ## 🔗 Relacionados

@@ -81648,6 +81648,8 @@ JS
   #      linha dispatch; repetido sai uma vez; sem forma de id conta em cards_unnamed; acima de 64 o excedente conta em
   #      cards_over; sem nenhuma linha dispatch, cards_measured é falso (o retrato agendado roda sem --self). Na cena da
   #      fixture, o hub é kind dispatch e a curadoria casa o repo do hub: o casamento só por kind session leva à curadoria.
+  #      Duas sessões dividem um sid8 (KG-80 ⇒ null), e a mesma cena com a fonte renomeada (`pulso`, adapter baton-pulse)
+  #      dá as mesmas ofertas: a fonte é achada pelo adapter, como no resolve (2ª passada do KG-130).
   local bp="${REPO_ROOT}/.claude/validation/baton-pulse.sh"
   python3 -I - "${bp}" "${demo_tsv}" "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY' > "${sb}/z2gen.log" 2>&1
 import re, sys
@@ -81659,13 +81661,15 @@ ns = {}; exec(m.group(0), ns); stag = ns["stag"]
 lines = open(demo, encoding="utf-8").read().splitlines()
 head, tail = lines[0], lines[-2:]
 sid = {k: f"{k * 4}{'abcd'}-0000-4000-8000-00000000000{n}" for n, k in enumerate("12345", 1)}
-S = lambda k, cls, repo: f"session\t{sid[k]}\t{cls}\t{repo}\t0\t1\tdemo\tx"
+S = lambda k, cls, repo: f"session\t{sid.get(k, k)}\t{cls}\t{repo}\t0\t1\tdemo\tx"
 D = lambda ref, name, k, det: f"dispatch\t{ref}\tSendMessage\t{stag({'name': name, 'sid': sid[k] if k in sid else k})}\t\t\tdemo-core\t{det}"
 sess = [S("1", "ACTIVE", "demo-core"), S("2", "IDLE_WITH_QUEUE", "demo-hub"), S("3", "IDLE_NO_QUEUE", "demo-curation"),
-        S("4", "UNREACHABLE", "demo-ops"), S("5", "ACTIVE", "fora-da-cena")]
+        S("4", "UNREACHABLE", "demo-ops"), S("5", "ACTIVE", "fora-da-cena"),
+        S("6666abcd-0000-4000-8000-000000000061", "ACTIVE", "demo-core"), S("6666abcd-0000-4000-8000-000000000062", "ACTIVE", "demo-ops")]
 disp = [D("KG-77", "sessao-do-hub", "2", "DESPACHAR: KG-77 «titulo-sigiloso-de-teste»"), D("KG-78", "ninguem", "5", "x"),
         D("KG-77", "sessao-do-hub", "2", "de novo"), D("sem forma de id", "sessao-do-hub", "2", "x"),
-        D("KG-79", "demo-hub", "9999ffff-0000-4000-8000-000000000009", "x")]
+        D("KG-79", "demo-hub", "9999ffff-0000-4000-8000-000000000009", "x"),
+        D("KG-80", "ambigua", "6666abcd-0000-4000-8000-000000000061", "x")]
 open(f"{sb}/offers.tsv", "w", encoding="utf-8").write("\n".join([head] + sess + disp + tail) + "\n")
 open(f"{sb}/nodisp.tsv", "w", encoding="utf-8").write("\n".join([head] + sess + tail) + "\n")
 many = [D(f"KG-{900 + i}", "sessao-do-hub", "2", "x") for i in range(66)]
@@ -81677,6 +81681,9 @@ for a, b in (("binding: {<<: *baton, match: {repo: demo-hub}}", "binding: {<<: *
     assert y.count(a) == 1, a
     y = y.replace(a, b)
 open(f"{sb}/offers-scene.yaml", "w", encoding="utf-8").write(y)
+r = y.replace("  baton-pulse:\n    adapter: baton-pulse", "  pulso:\n    adapter: baton-pulse")
+assert r != y and "source: baton-pulse" in r, "a fonte da cena da demo mudou de forma"
+open(f"{sb}/offers-renamed.yaml", "w", encoding="utf-8").write(r.replace("source: baton-pulse", "source: pulso"))
 print("ok")
 PY
   _sc_offers() {   # $1 adaptador · imprime rc|ofertas|unnamed|título|measured, sem-dispatch, over
@@ -81685,8 +81692,9 @@ PY
     o1="${rc}|$(_sc_j '",".join(c["id"]+":"+str(c["to"]) for c in d["cards"])+"|"+str(d["cards_unnamed"])')|$(grep -c 'titulo-sigiloso' <<< "${out}" || true)|$(_sc_j 'str(d["cards_measured"])')"
     out="$(python3 -I "$1" "${sb}/offers-scene.yaml" --tsv "${sb}/nodisp.tsv" 2>&1)" || true; o2="$(_sc_j 'str(d["cards_measured"])+":"+str(len(d["cards"]))')"
     out="$(python3 -I "$1" "${sb}/offers-scene.yaml" --tsv "${sb}/many.tsv" 2>&1)" || true; o3="$(_sc_j 'str(len(d["cards"]))+":"+str(d["cards_over"])')"
-    printf '%s|%s|%s' "${o1}" "${o2}" "${o3}"; }
-  z2_want="0|KG-77:curation,KG-78:None,KG-79:None|1|0|True|False:0|64:2"
+    out="$(python3 -I "$1" "${sb}/offers-renamed.yaml" --tsv "${sb}/offers.tsv" 2>&1)" || true; o4="$(_sc_j '"renomeada="+",".join(c["id"]+":"+str(c["to"]) for c in d["cards"])')"
+    printf '%s|%s|%s|%s' "${o1}" "${o2}" "${o3}" "${o4}"; }
+  z2_want="0|KG-77:curation,KG-78:None,KG-79:None,KG-80:None|1|0|True|False:0|64:2|renomeada=KG-77:curation,KG-78:None,KG-79:None,KG-80:None"
   if [ "$(cat "${sb}/z2gen.log")" != "ok" ]; then record_fail "scene: (z2)" "a fixture não nasceu do produtor: $(head -c 300 "${sb}/z2gen.log")"
   else
     j="$(_sc_offers "${ad}")"
@@ -81700,7 +81708,9 @@ PY
                "z2d~            if b.get(\"kind\") == \"session\" and ~            if ~o casamento só com ator kind session" \
                "z2e~\"detail\": None if row.get(\"kind\") == \"dispatch\" else row.get(\"detail\")}~\"detail\": row.get(\"detail\")}~o título fora do detail do ator" \
                "z2f~            over += 1   # o excedente não some: o visor o soma ao «+N fora da cena»~            pass~o excedente do teto contado" \
-               "z2g~    result[\"cards_measured\"] = bool(rows) and any(r.get(\"kind\") == \"dispatch\" for r in rows)~    result[\"cards_measured\"] = bool(rows)~as ofertas não medidas sem dispatch"; do
+               "z2g~    result[\"cards_measured\"] = bool(rows) and any(r.get(\"kind\") == \"dispatch\" for r in rows)~    result[\"cards_measured\"] = bool(rows)~as ofertas não medidas sem dispatch" \
+               "z2h~        srow = hits[0] if len(hits) == 1 else None~        srow = hits[0] if hits else None~o sid8 ambíguo que dá null" \
+               "z2i~b.get(\"source\") in pulse_sources and match~b.get(\"source\") == \"baton-pulse\" and match~a fonte achada pelo adapter (nome renomeado)"; do
       IFS='~' read -r mid anc sub why <<< "${mut}"
       rm -rf "${sb}/mut${mid}"; mkdir -p "${sb}/mut${mid}"; cp "${sc}/scene_lint.py" "${sb}/mut${mid}/"; cp -r "${sc}/schema" "${sb}/mut${mid}/"
       if _scene3d_mutate "${ad}" "${sb}/mut${mid}/adapter_baton_pulse.py" "${anc}" "${sub}"; then
@@ -81724,7 +81734,8 @@ PY
              "z3h~scene.js~behavior: reduced.matches ? 'auto' : 'smooth'~behavior: 'smooth'~o 2D que rola animado com movimento reduzido" \
              "z3i~scene3d.js~drawHub(nowMs, light.level);~drawHub(nowMs, 1 - state.age_s * 0.0001);~a idade do retrato usada à mão no 3D" \
              "z3j~scene.js~block: 'center' });~block: 'center' }); g.scrollIntoView({ behavior: 'smooth' });~um 2º rolar animado fora do reduce" \
-             "z3k~scene3d.js~    prevCards = tr.next;~    prevCards = tr.next; for (const id of tr.arriving) trips.set(id, 0);~um voo marcado fora do laço do reduce"; do
+             "z3k~scene3d.js~    prevCards = tr.next;~    prevCards = tr.next; for (const id of tr.arriving) trips.set(id, 0);~um voo marcado fora do laço do reduce" \
+             "z3l~scene.js~block: 'center' });~block: 'center' }); g.scrollIntoView({ behavior: \`smooth\` });~um rolar animado escrito com crase"; do
     IFS='~' read -r mid file anc sub why <<< "${mut}"
     _scene3d_viewer_copy "mut${mid}"
     if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
