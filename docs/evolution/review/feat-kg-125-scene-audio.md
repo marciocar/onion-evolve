@@ -2,7 +2,8 @@
 branch: feat/kg-125-scene-audio
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 88403c6d82d045d2e2920cde6fa9a8de125795c7eeb34dcc7fd1d409328758e9
+reviewed_code_sha256: 471b392f3d77a786b0c91d9004cdd42a1eef8db40a989189d909800a86a1c193
 reviewed_head: d920ae29e
 findings_total: 10
 findings_real: 10
