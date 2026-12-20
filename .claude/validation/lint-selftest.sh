@@ -72802,6 +72802,7 @@ BP_PY
       BATON_CPU_WINDOW_S="${BP_WIN:-0}" BATON_TMP_ROOT="${BP_TMP:-${sb}/tmp-none}" ${BP_PROCB+"BATON_PROC_B=${BP_PROCB}"} \
       BATON_PROCSTAT="${BP_PSTAT:-${sb}/procstat-none}" ONION_LOAD_LEASE_DIR="${BP_LEASE:-${sb}/lease-none}" ${BP_PRQ+"BATON_PRQ_HEAD_FILE=${BP_PRQ}"} \
       ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista-privada.tsv" \
+      TM_LOCAL_ROOT="${BP_TMLOCAL:-${sb}/tm-local-none}" BATON_TM_LOCAL="${BP_TMQF:-${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py}" \
       BATON_ALARM_DIR="${BP_ALDIR:-${sb}/alarms-none}" ${BP_ALSRC+"BATON_ALARM_SOURCES=${BP_ALSRC}"} \
       BATON_DECIDE_TSV="${BP_DC-${sb}/dc.tsv}" ONION_ASK_DIR="${sb}/asks" bash "${w}" "${BP_REPO:-${r}}" --no-family --peers "${sb}/peers.json" "$@" 2>&1
   }
@@ -73526,6 +73527,28 @@ BP_BL
       && ! grep -q "^session${T}[^${T}]*${T}IDLE_WITH_BACKLOG" <<< "${a}"; }
   _bpcase "(ce) leitura do task manager que falha é lacuna, nunca zero" \
     "if not backlog_ok: gaps.append(f'backlog do task manager" "if False: gaps.append(f'backlog do task manager" _bp_ce
+  # (ce2) SAC-1510 (medido em 20/12): o KG-173 «[factory] …» P1 nasceu no armazém LOCAL da queda por cota e a sessão
+  #     factory saiu com «backlog: —». O pulso soma o local (quota-fallback.py local.pending): o card pronto de dono
+  #     factory vira oferta com «fonte kg-local»; o card local que já subiu (entrega com id remoto) e o de título igual a um
+  #     card do provider não contam duas vezes; o card do provider leva «fonte linear». Armazém ilegível é lacuna dita.
+  local tml="${sb}/tm-local-amostra"; mkdir -p "${tml}/store" "${tml}/delivery"
+  local kga="${REPO_ROOT}/.claude/utils/task-manager/adapters/kg.py"
+  KG_TASKS_ROOT="${tml}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title '[factory] F3b: o kit renderiza o contrato da cena' --priority 1 --state Backlog >/dev/null 2>&1
+  KG_TASKS_ROOT="${tml}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title '[factory] já subiu ao provider' --priority 2 --state Backlog >/dev/null 2>&1
+  KG_TASKS_ROOT="${tml}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title '[alpha] card do alpha' --priority 2 --state Backlog >/dev/null 2>&1
+  printf '{"remote": "SAC-999", "status": "sent"}\n' > "${tml}/delivery/KG-vps-2.json"
+  : > "${sb}/proj/p/sid-factory.jsonl"; touch -d "@$((NOW - 3600))" "${sb}/proj/p/sid-factory.jsonl"; mkdir -p "${sb}/factory"
+  python3 -c 'import json,sys; print(json.dumps([{"pid": int(sys.argv[2]), "cwd": sys.argv[1] + "/factory", "kind": "interactive", "sessionId": "sid-factory", "name": "factory", "status": "idle"}, {"pid": int(sys.argv[2]), "cwd": sys.argv[1] + "/alpha", "kind": "interactive", "sessionId": "sid-alpha", "name": "alpha", "status": "idle"}]))' "${sb}" "$$" > "${sb}/peers-factory.json"
+  _bp_ce2() { local a b; a="$(BATON_TM_PROVIDER=linear BP_TMLOCAL="${tml}" _bpbl "$1" --tsv --peers "${sb}/peers-factory.json")"
+    b="$(BATON_TM_PROVIDER=linear BP_TMQF="${sb}/sem-quota-fallback.py" _bpbl "$1" --tsv --peers "${sb}/peers-factory.json")"
+    BP_WHY="$(grep -E '^(session.sid-(factory|alpha)|offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|') · sem armazém: $(grep -E '^gap.*kg-local' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^offer${T}KG-vps-1${T}IDLE_WITH_BACKLOG${T}factory·sid-fact${T}.*F3b: o kit renderiza o contrato da cena · fonte kg-local\$" <<< "${a}" \
+      && grep -q "^session${T}sid-factory${T}IDLE_WITH_BACKLOG${T}.*backlog: KG-vps-1\$" <<< "${a}" \
+      && ! grep -qE "KG-vps-[23]" <<< "${a}" && grep -q "^session${T}sid-alpha${T}.*backlog: SAC-905\$" <<< "${a}" \
+      && grep -q "^backlog${T}-${T}MEASURED${T}.*fonte linear + kg-local: 1 pronto(s) com dono" <<< "${a}" \
+      && grep -q "^gap${T}.*backlog kg-local NÃO MEDIDO (falhou: .*sem-quota-fallback.py ausente)" <<< "${b}"; }
+  _bpcase "(ce2) card pronto do armazém local (kg-local) entra na oferta da sessão dona, com a fonte e sem duplicar" \
+    "_before = len(CARD_SRC); _ingest(_liss, 'kg-local');" "_before = len(CARD_SRC);" _bp_ce2
   # (cf) com oferta pendente o --quiet NÃO cala, mesmo com o sha igual, e lista card, dono e sessão
   _bp_cf() { local st="${sb}/st-cf-$(date +%N)" sha q; cp -r "${sb}/state-bl" "${st}"
     sha="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
@@ -73715,7 +73738,7 @@ BP_DT
   _bp_co() { local a; a="$(_bpdt "$1" --tsv)"; BP_WHY="$(grep -E '^(offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^offer${T}SAC-911${T}IDLE_WITH_BACKLOG${T}beta·sid-beta${T}.*adiantável (prevista 2099-01-01)" <<< "${a}"; }
   _bpcase "(co) card com data futura sem espera declarada é adiantável" \
-    "            if _due: ADV[str(it.get('identifier')" "            if False: ADV[str(it.get('identifier')" _bp_co
+    "        if _due: ADV[cid] = _due" "        if False: ADV[cid] = _due" _bp_co
   # (cp) card com data futura e «aguarda» no corpo: espera declarada, fora da fila e da oferta, contado
   _bp_cp() { local a; a="$(_bpdt "$1" --tsv)"; BP_WHY="$(grep -E '^(offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     ! grep -q "SAC-912" <<< "${a}" && grep -q "^backlog${T}.*espera declarada: cards 1, nós 1" <<< "${a}"; }

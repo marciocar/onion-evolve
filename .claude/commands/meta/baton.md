@@ -257,6 +257,11 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   se a resposta é JSON com a lista de cards). Leitura que falha é lacuna declarada, nunca «zero cards». Só o rc entra no
   sha (assim a queda do provedor não faz a batida falar a cada vez); o stderr sai num aviso, com token mascarado.
   `--no-backlog` desliga. Teto declarado: 500 cards abertos (`BATON_BACKLOG_LIMIT`); bateu nele, o pulso avisa.
+  **Desde 2026-12-20 (SAC-1510) o backlog soma o armazém local da queda por cota**, lido a cada batida pelo próprio
+  `quota-fallback.py local.pending` (a mesma pasta do `root_dir()`, chaves `KG-<n>` e `KG-<origem>-<n>`): o KG-173
+  `[factory]` P1 nasceu ali e a sessão factory saía com «backlog: —». Card local que já subiu (tem id remoto) ou com o
+  título de um card do provider não conta duas vezes. Cada oferta, DESPACHAR e degrau da escada diz a fonte
+  (`fonte linear` ou `fonte kg-local`), e a prioridade segue a mesma régua. Armazém ilegível é lacuna dita, nunca zero.
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
   confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai
   no aviso dele e não ocupa vaga: medido em 2026-11-21, a sessão do core tinha parados de dias atrás, que zerariam as
