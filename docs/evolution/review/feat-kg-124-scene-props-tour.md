@@ -2,7 +2,8 @@
 branch: feat/kg-124-scene-props-tour
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e73613a919fbe680ef07590712e349d34293c26f7490397ea5cb750993e9f8e5
+reviewed_code_sha256: 9247b26383353514380a13ce5abc8b69575e4f3468e88eb345c19416081d2f1e
 reviewed_head: d04d29a54
 findings_total: 8
 findings_real: 8
