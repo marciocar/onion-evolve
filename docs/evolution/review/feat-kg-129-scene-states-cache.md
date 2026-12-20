@@ -2,7 +2,8 @@
 branch: feat/kg-129-scene-states-cache
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 991cd7530e54820a588e16b0bf9b00fc76412f33d064ed53b55ef352ecb987c1
+reviewed_code_sha256: bd21611cedfa282da458109ddc5266d458501638af07fc815ab6bf37d576ad4a
 reviewed_head: 5b8acbba5
 rounds: 3
 findings_total: 6
