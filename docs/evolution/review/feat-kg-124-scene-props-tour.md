@@ -3,7 +3,7 @@ branch: feat/kg-124-scene-props-tour
 pr: pendente
 date: 2026-12-20
 reviewed_diff_sha256: pendente
-reviewed_head: 9416f838d
+reviewed_head: d04d29a54
 findings_total: 8
 findings_real: 8
 findings_blocking: 1
@@ -13,7 +13,7 @@ findings_fixed: 7
 verdict: REJECTED_AND_FIXED
 elenxo: true
 reviewer: refutador isolado (agente geral, worktree só leitura), 2 passadas
-nota: "tokens e duração não medidos (0): os agentes não devolveram o uso total. Passada 1 em 543632982 (REPROVADO, 7 achados, 1 bloqueante). Passada 2 (b) cortada pelo teto de 5 h; passada 2 (c) só no delta 543632982..0e451922a: os 7 curados, 1 LIMITE novo, sem bloqueante. Depois do rebase sobre o #1945 o código é o mesmo (881e5a4b7 e 9416f838d são os rebaseados); família scene verde no head rebaseado (176 casos ✓)."
+nota: "tokens e duração não medidos (0): os agentes não devolveram o uso total. Passada 1 em 543632982 (REPROVADO, 7 achados, 1 bloqueante). Passada 2 (b) cortada pelo teto de 5 h; passada 2 (c) só no delta 543632982..0e451922a: os 7 curados, 1 LIMITE novo, sem bloqueante. Depois do rebase sobre o #1945 o código é o mesmo (881e5a4b7 e 9416f838d são os rebaseados); família scene verde no head rebaseado (176 casos ✓). O head do resíduo é d04d29a54: depois do 9416f838d que o refutador leu, entrou só o teto do grafo (meta x_ceiling_why_3 e a linha TETO, 45 para 55) e a linha de LIMITE na KB, lidos pelo core e sem código."
 ---
 
 # Passada adversarial: `feat/kg-124-scene-props-tour`
