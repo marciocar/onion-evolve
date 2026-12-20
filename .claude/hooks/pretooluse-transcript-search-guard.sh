@@ -42,6 +42,7 @@
 set -uo pipefail
 input=$(cat 2>/dev/null) || exit 0
 [ -n "${input}" ] || exit 0
+{ . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm transcript-search-guard; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
 
 MSG_TAIL="Forma certa: só o transcrito desta sessão, com teto — \`timeout -k 5 30 nice -n 19 grep -n PADRÃO ~/.claude/projects/<pasta>/<sessão>.jsonl\`. Se precisar da pasta, envolva a busca em \`timeout -k 5 30 nice -n 19 …\`. (SAC-1246: um ugrep órfão varreu ~2 GB de transcritos por 20+ min e a carga da VPS chegou a 36.)"
 

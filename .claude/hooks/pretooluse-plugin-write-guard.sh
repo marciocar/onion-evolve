@@ -804,6 +804,7 @@ fi
 
 # ───────────────────────────── o veto ─────────────────────────────
 input="$(cat)"
+{ . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm plugin-write-guard; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
 tool="$(printf '%s' "${input}" | _pw_json_field tool_name)" || tool=""
 
 case "${tool}" in

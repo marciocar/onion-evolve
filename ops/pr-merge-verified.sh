@@ -962,7 +962,8 @@ _isolated_residue_ok() {
 _ratchet_hits() { grep -xE 'docs/evolution/federation/members\.yaml|ops/pr-merge-verified\.sh|ops/moat-targets\.tsv|\.claude/hooks/pretooluse-moat-gate\.sh|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/settings(\.local)?\.json'; }
 # A BATUTA NÃO MEXE NA CATRACA (SAC-671): com --baton, o PR que toca a catraca ou a maquinaria da batuta é recusado antes
 # de qualquer efeito; o resto do gate de guarda o --maestro pula, como sempre (o diário da batuta é o registro).
-_baton_paths() { grep -xE '\.claude/utils/approval/baton_grant\.py|\.claude/hooks/pretooluse-baton-grant-guard\.sh|\.claude/hooks/userprompt-one-touch-approval\.sh'; }
+# (SAC-1515) o helper e o gancho da batuta dourada absoluta também são a maquinaria da batuta
+_baton_paths() { grep -xE '\.claude/utils/approval/baton_grant\.py|\.claude/hooks/pretooluse-baton-grant-guard\.sh|\.claude/hooks/userprompt-one-touch-approval\.sh|\.claude/utils/orchestration/golden-baton\.sh|\.claude/hooks/lib/golden-baton-arm\.sh'; }
 _baton_gate() {
   [ "${BATON}" -eq 1 ] || return 0
   [ "${MAESTRO}" -eq 1 ] || die "--baton só acompanha o --maestro (a forma da batuta: <N> --maestro --baton). Nada foi feito."

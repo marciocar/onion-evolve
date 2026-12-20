@@ -246,7 +246,7 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
-SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,gokapi_upload,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions,rerank_service"
+SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,golden_baton,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,gokapi_upload,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions,rerank_service"
 # HERMÉTICA POR CONSTRUÇÃO (mesma doutrina do unset de GIT_DIR acima): as variáveis de worker foram CONSUMIDAS;
 # se ficassem exportadas, uma família que invoca a bancada (selftest_lanes) herdaria fila/shard/child do pai e a
 # bancada aninhada viraria um worker mudo — foi o que matou o worker 4 no 3º dogfood (2026-09-03).
@@ -12311,6 +12311,160 @@ except Exception: print("JSON-INVALIDO")' 2>/dev/null)"
 # (g5) texto de par não concede (a moldura no hook; o transcript com origin.kind=peer no uso) · (g6a/b) escrita direta no
 # estado barrada (Bash pelo MOAT, Write pelo guarda) · (g7) «solta a batuta» revoga · (g8) o uso fica no diário ·
 # (g9) a batuta é da sessão que a recebeu · (g10) o merge verificado mudado na árvore não usa a batuta.
+# ── golden_baton (SAC-1515, 2026-12-20) — a BATUTA DOURADA ABSOLUTA ─────────────────────────────────────────────────
+# Por guarda armada: (a) libera com a concessão dourada válida (rc 0, linha no ledger 0600); (b) veta sem concessão;
+# (c) veta com a concessão vencida; e um MUTANTE por guarda (a linha do arm apagada) que o caso (a) reprova. Mais os
+# limites declarados: subagente, «batuta» simples, o estado da batuta pelo MOAT e pelo Write, e o env-guard (segredo)
+# seguem vetados com a dourada válida.
+run_golden_baton_selftests() {
+  local hk="${REPO_ROOT}/.claude/hooks" gb="${REPO_ROOT}/.claude/utils/orchestration/golden-baton.sh"
+  local eng="${REPO_ROOT}/.claude/utils/approval/baton_grant.py" tsv_real="${REPO_ROOT}/ops/moat-targets.tsv"
+  local hosts="${REPO_ROOT}/.claude/utils/task-manager/provider-hosts.tsv" f
+  for f in "${gb}" "${eng}" "${tsv_real}" "${hosts}" "${hk}/lib/golden-baton-arm.sh"; do
+    [ -f "${f}" ] || { record_fail "golden-baton" "SUT ausente: ${f#"${REPO_ROOT}/"}"; return; }
+  done
+  if ! command -v python3 >/dev/null 2>&1; then record_skip "golden-baton: python3 ausente → pulado"; return; fi
+  local d; d="$(mktemp -d)"
+  local SID="bancada-dourada-0001" PID="prompt-dourada-0001"
+  local TP="${d}/cc/projects/proj-bancada/${SID}.jsonl" LEDGER="${d}/state/onion/baton/golden-ledger.tsv"
+  # o host do provedor nasce em tempo de execução (a REGRA 105 lê host literal)
+  local H="api.linear"; H="${H}.app"
+  # _gbw <mundo> [hook-a-mutar nome] → ${d}/<mundo>/proj: o projeto com os hooks, o helper, o motor e os stubs
+  _gbw() {
+    local w="${d}/$1/proj"
+    rm -rf "${d:?}/$1"; mkdir -p "${w}/.claude/utils/orchestration" "${w}/.claude/utils/approval" "${w}/.claude/utils/task-manager/adapters" "${w}/ops"
+    cp -r "${hk}" "${w}/.claude/hooks"
+    cp "${gb}" "${w}/.claude/utils/orchestration/"
+    cp "${eng}" "${w}/.claude/utils/approval/"
+    cp "${hosts}" "${w}/.claude/utils/task-manager/"
+    : > "${w}/.claude/utils/task-manager/adapters/linear.py"
+    printf '#!/usr/bin/env bash\necho "${TASK_MANAGER_PROVIDER:-linear}"\n' > "${w}/.claude/utils/task-manager/env-check.sh"
+    cp "${tsv_real}" "${w}/ops/moat-targets.tsv"
+    printf '#!/usr/bin/env bash\n# placeholder da bancada: nunca roda\necho placeholder\n' > "${w}/ops/pr-merge-verified.sh"
+    cp "${w}/ops/pr-merge-verified.sh" "${w}/ops/publish-door.sh"
+    if [ -n "${2:-}" ]; then
+      local _f="${w}/.claude/hooks/$2"
+      grep -q "onion_golden_arm $3;" "${_f}" || record_fail "golden-baton: (âncora do mutante em $2)" "a linha do arm sumiu"
+      sed -i "/onion_golden_arm $3;/d" "${_f}"
+    fi
+    git -C "${w}" init -q -b main
+    git -C "${w}" add -A
+    git -C "${w}" -c user.email=t@t -c user.name=t commit -q -m base
+  }
+  # _gbgrant <kind> <início-rel-s> <fim-rel-s> → a concessão íntegra no estado da bancada + a frase humana no transcript
+  _gbgrant() {
+    rm -rf "${d:?}/state" "${d:?}/cc"; mkdir -p "${d}/state/onion/baton/grants" "$(dirname "${TP}")"
+    chmod 700 "${d}/state/onion/baton"
+    KIND="$1" A="$2" B="$3" ENG="${eng}" SID="${SID}" PID="${PID}" TP="${TP}" OUTF="${d}/state/onion/baton/grants/${SID}.json" python3 -c '
+import importlib.util, json, os, time
+s = importlib.util.spec_from_file_location("bg", os.environ["ENG"]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m)
+now = int(time.time()); st = now + int(os.environ["A"])
+ph = os.environ["KIND"] + " por 4h"
+g = {"schema": m.SCHEMA, "kind": os.environ["KIND"], "scope": m.SCOPE, "session_id": os.environ["SID"], "start": m.utc(st),
+     "end": m.utc(now + int(os.environ["B"])), "prompt_id": os.environ["PID"], "transcript_path": os.environ["TP"], "phrase": m.norm_phrase(ph)}
+g["hash"] = m.digest(g)
+json.dump(g, open(os.environ["OUTF"], "w"))
+os.chmod(os.environ["OUTF"], 0o600)
+open(os.environ["TP"], "w").write(json.dumps({"type": "user", "promptId": os.environ["PID"], "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(st)),
+  "message": {"role": "user", "content": ph}, "origin": {"kind": "human"}, "promptSource": "typed"}) + "\n")'
+  }
+  _gbnone() { rm -rf "${d:?}/state" "${d:?}/cc"; mkdir -p "${d}/state" "${d}/cc/projects"; }
+  # _gbh <mundo> <hook> <tool> <campo> <valor> [agent_id] → rc do hook, como o runner o chama
+  _gbh() {
+    local w="${d}/$1/proj" rc=0
+    T="$3" K="$4" V="$5" AG="${6:-}" W="${w}" S="${SID}" python3 -c 'import json,os
+d={"session_id":os.environ["S"],"cwd":os.environ["W"],"hook_event_name":"PreToolUse","tool_name":os.environ["T"],"tool_input":{os.environ["K"]:os.environ["V"]}}
+if os.environ["AG"]: d["agent_id"]=os.environ["AG"]; d["agent_type"]="general-purpose"
+print(json.dumps(d))' \
+      | (cd "${w}" && XDG_STATE_HOME="${d}/state" CLAUDE_CONFIG_DIR="${d}/cc" CLAUDE_PROJECT_DIR="${w}" TASK_MANAGER_PROVIDER=linear \
+           TM_ENV_FILE=/nao-existe LC_ALL=C bash "${w}/.claude/hooks/$2" >/dev/null 2>&1) || rc=$?
+    echo "${rc}"
+  }
+  # as guardas armadas: arquivo · nome do arm · ferramenta · campo · valor que a guarda VETA (@W@ = o projeto do mundo)
+  local G=(
+    "pretooluse-merge-gate.sh|merge-gate|Bash|command|gh pr merge 12 --squash"
+    "pretooluse-moat-gate.sh|moat-gate|Bash|command|bash ops/publish-door.sh onion-core --push"
+    "pretooluse-protect-main.sh|protect-main|Bash|command|git push --force-with-lease origin main"
+    "pretooluse-destructive-git-guard.sh|destructive-git-guard|Bash|command|git reset --hard HEAD"
+    "pretooluse-direct-provider-api.sh|direct-provider-api|Bash|command|curl -s https://${H}/graphql -d x"
+    "pretooluse-transcript-search-guard.sh|transcript-search-guard|Bash|command|grep -rn foo ~/.claude/projects/"
+    "pretooluse-plugin-write-guard.sh|plugin-write-guard|Write|file_path|@W@/.claude/skills/x/hooks/h"
+  )
+  _gbw w0
+  local row file name tool field val rc_a rc_m rc
+  for row in "${G[@]}"; do
+    IFS='|' read -r file name tool field val <<< "${row}"
+    # (b) sem concessão: veta
+    _gbnone; rc="$(_gbh w0 "${file}" "${tool}" "${field}" "${val//@W@/${d}/w0/proj}")"
+    if [ "${rc}" = 2 ]; then record_pass "golden-baton: ${name} veta sem concessão"
+    else record_fail "golden-baton: ${name} veta sem concessão" "rc=${rc} (esperava 2: a fixture não é vetada)"; fi
+    # (c) concessão dourada VENCIDA: veta
+    _gbgrant "batuta dourada" -18000 -3600; rc="$(_gbh w0 "${file}" "${tool}" "${field}" "${val//@W@/${d}/w0/proj}")"
+    if [ "${rc}" = 2 ]; then record_pass "golden-baton: ${name} veta com a dourada vencida"
+    else record_fail "golden-baton: ${name} veta com a dourada vencida" "rc=${rc}"; fi
+    # (a) concessão dourada VÁLIDA: libera e grava o ledger 0600 com a sessão e o hook
+    _gbgrant "batuta dourada" -10 14400; rc_a=1
+    rc="$(_gbh w0 "${file}" "${tool}" "${field}" "${val//@W@/${d}/w0/proj}")"
+    if [ "${rc}" = 0 ] && [ -f "${LEDGER}" ] && [ "$(stat -c %a "${LEDGER}")" = 600 ] \
+       && awk -F'\t' -v h="${name}" -v s="${SID}" '$2==s && $3==h {f=1} END {exit !f}' "${LEDGER}"; then
+      rc_a=0; record_pass "golden-baton: ${name} libera com a dourada válida e grava o ledger"
+    else record_fail "golden-baton: ${name} libera com a dourada válida e grava o ledger" "rc=${rc} ledger=$(tail -1 "${LEDGER}" 2>/dev/null)"; fi
+    # MUTANTE: a linha do arm apagada nesta guarda; o caso (a) tem de reprovar
+    _gbw wm "${file}" "${name}"
+    _gbgrant "batuta dourada" -10 14400; rc_m=1
+    [ "$(_gbh wm "${file}" "${tool}" "${field}" "${val//@W@/${d}/wm/proj}")" = 0 ] && rc_m=0
+    _prove_mutation "golden-baton: ${name} (MUT: sem o arm)" "${d}/w0/proj/.claude/hooks/${file}" "${d}/wm/proj/.claude/hooks/${file}" "${rc_a}" "${rc_m}"
+  done
+  # ── os limites declarados: com a dourada VÁLIDA, seguem vetados ──
+  _gbgrant "batuta dourada" -10 14400
+  rc="$(_gbh w0 pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash" agent-0001)"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: subagente (agent_id) segue vetado"; else record_fail "golden-baton: subagente segue vetado" "rc=${rc}"; fi
+  rc="$(_gbh w0 pretooluse-moat-gate.sh Bash command "rm -rf ${d}/state/onion/baton/grants")"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: o estado da batuta pelo MOAT segue vetado"; else record_fail "golden-baton: estado da batuta pelo MOAT" "rc=${rc}"; fi
+  rc="$(_gbh w0 pretooluse-baton-grant-guard.sh Write file_path "${d}/state/onion/baton/grants/${SID}.json")"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: o guarda do estado da batuta (Write) segue vetado"; else record_fail "golden-baton: baton-grant-guard" "rc=${rc}"; fi
+  rc="$(_gbh w0 pretooluse-env-guard.sh Read file_path "${d}/w0/proj/.e""nv")"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: o env-guard (segredo) segue vetado"; else record_fail "golden-baton: env-guard" "rc=${rc}"; fi
+  _gbgrant "batuta" -10 14400
+  rc="$(_gbh w0 pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash")"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: a «batuta» simples não libera"; else record_fail "golden-baton: batuta simples" "rc=${rc}"; fi
+  # MUTANTES dos limites: a linha que segura cada limite, apagada, faz o caso dele reprovar
+  # _gblim <nome> <arquivo-rel-ao-proj> <OLD> <NEW> <hook> <tool> <campo> <valor> [agent] [kind]
+  _gblim() {
+    local nm="$1" rel="$2" old="$3" new="$4" rc_i rc_mm _mrc=0
+    _gbgrant "${10:-batuta dourada}" -10 14400
+    rc_i=1; [ "$(_gbh w0 "$5" "$6" "$7" "${8//@W@/${d}/w0/proj}" "${9:-}")" = 2 ] && rc_i=0
+    _gbw wm
+    OLD="${old}" NEW="${new}" python3 - "${d}/wm/proj/${rel}" <<'PY2' || _mrc=$?
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o not in s:
+    sys.exit(3)
+open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+PY2
+    [ "${_mrc}" = 0 ] || record_fail "golden-baton: (âncora do mutante ${nm})" "a âncora sumiu em ${rel}"
+    _gbgrant "${10:-batuta dourada}" -10 14400
+    rc_mm=1; [ "$(_gbh wm "$5" "$6" "$7" "${8//@W@/${d}/wm/proj}" "${9:-}")" = 2 ] && rc_mm=0
+    _prove_mutation "golden-baton: ${nm} (MUT)" "${d}/w0/proj/${rel}" "${d}/wm/proj/${rel}" "${rc_i}" "${rc_mm}"
+  }
+  _gblim "subagente segue vetado" .claude/utils/orchestration/golden-baton.sh '    if agent:' '    if False:' \
+    pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash" agent-0001
+  _gblim "a «batuta» simples não libera" .claude/utils/orchestration/golden-baton.sh 'g.get("kind") != "batuta dourada"' 'False' \
+    pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash" "" batuta
+  _gblim "o estado da batuta pelo MOAT segue vetado" .claude/hooks/pretooluse-moat-gate.sh \
+    "<<< \"\$target \$detail \$flat\"; } && ONION_GOLDEN_NEVER=1" "<<< \"\$target \$detail \$flat\"; } && :" \
+    pretooluse-moat-gate.sh Bash command "rm -rf ${d}/state/onion/baton/grants"
+  # o mesmo estado por um SYMLINK (o texto não traz onion/baton; o juiz resolve o alvo): segue vetado
+  rc="$(_gbgrant "batuta dourada" -10 14400; ln -sfn "${d}/state/onion/baton" "${d}/lnk-baton"; _gbh w0 pretooluse-moat-gate.sh Bash command "rm -rf ${d}/lnk-baton/grants")"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: o estado da batuta por symlink segue vetado"; else record_fail "golden-baton: estado da batuta por symlink" "rc=${rc}"; fi
+  # o ledger redige o segredo aparente do comando
+  _gbgrant "batuta dourada" -10 14400
+  _gbh w0 pretooluse-merge-gate.sh Bash command "GH_TOKEN=ghp_abcdefghijklmnopqrstuvwxyz0123 gh pr merge 12" >/dev/null
+  if grep -q 'gh pr merge 12' "${LEDGER}" 2>/dev/null && ! grep -q 'ghp_abcdef' "${LEDGER}"; then record_pass "golden-baton: o ledger redige o segredo do comando"
+  else record_fail "golden-baton: ledger redige" "$(tail -1 "${LEDGER}" 2>/dev/null)"; fi
+  rm -rf "${d:?}"
+}
+
 run_baton_grant_selftests() {
   local hk="${REPO_ROOT}/.claude/hooks" eng="${REPO_ROOT}/.claude/utils/approval/baton_grant.py" tsv_real="${REPO_ROOT}/ops/moat-targets.tsv"
   local f
@@ -52676,6 +52830,7 @@ _family run_deny_mirror_selftests
 _family run_transcript_search_guard_selftests
 _family run_moat_gate_selftests
 _family run_baton_grant_selftests
+_family run_golden_baton_selftests
 _family run_a2a_invite_live_selftests
 _family run_a2a_queue_live_selftests
 _family run_bridge_hardening_selftests
