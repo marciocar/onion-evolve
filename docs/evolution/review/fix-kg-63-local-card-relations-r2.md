@@ -2,9 +2,9 @@
 branch: fix/kg-63-local-card-relations-r2
 pr: 1942
 date: 2026-12-19
-reviewed_diff_sha256: 1ce6acb25a2da0873c337e9fe411a52cdb51b4519fe321ff01c9c822be162e9b
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: 2d5275b72a12191e1e67be31fc63ea72f1bd33126b86749b260f1b4193fb8403
-reviewed_head: 503b3c8c3
+reviewed_head: 8ca1d4177
 rounds: 5
 findings_total: 18
 findings_real: 18
