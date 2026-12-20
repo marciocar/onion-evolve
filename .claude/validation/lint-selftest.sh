@@ -81124,13 +81124,13 @@ PY
   #      Presença das duas linhas em sequência; MUTANTE: o else preso ao if do tour (o defeito achado no KG-124) reprova.
   _sc_y_poll() { python3 -I -c 'import sys
 s = open(sys.argv[1], encoding="utf-8").read()
-print(int("redraw(); }\n      else { if (state) { state.age_s = d.age_s; } renderLive(); }\n      if (autoTour && state)" in s))' "$1"; }
+print(int("redraw(); }\n      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)\n      if (autoTour && state)" in s))' "$1"; }
   if [ "$(_sc_y_poll "${sc}/viewer/scene3d.js")" = "1" ]; then record_pass "scene: (y5) o 3D: o ramo same do polling fica preso ao if (!d.same), com ?tour=1 ou sem"
   else record_fail "scene: (y5)" "o else do ramo same não segue o if (!d.same) no scene3d.js"; fi
   _scene3d_viewer_copy muty5
-  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/muty5/scene3d.js" "      else { if (state) { state.age_s = d.age_s; } renderLive(); }
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/muty5/scene3d.js" "      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)
       if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)" "      if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
-      else { if (state) { state.age_s = d.age_s; } renderLive(); }" && [ "$(_sc_y_poll "${sb}/muty5/scene3d.js")" = "0" ]; then
+      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)" && [ "$(_sc_y_poll "${sb}/muty5/scene3d.js")" = "0" ]; then
     record_pass "scene: (y5) mutante com o else preso ao if do tour reprova no (y5)"
   else record_fail "scene: (y5) mutante" "não visto ou âncora não casou no scene3d.js"; fi
   # (y3) o scene.v1 aceita prop do vocabulário e about até 90 caracteres, e recusa (shape) o prop de fora e o about longo;
