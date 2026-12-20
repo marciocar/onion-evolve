@@ -404,6 +404,8 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 
 ## 💡 O verbo do 3D (fatia 12, KG-130)
 
+Origem: KG-130 (card local do core), resposta à objeção `C_OBJ_3D_IS_AESTHETIC` do grafo codetavern.
+
 Responde à objeção `C_OBJ_3D_IS_AESTHETIC` («o 3D não soma verbo ao retrato»): três coisas que a cena faz e uma
 tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos dois visores, e o 2D segue como queda.
 
