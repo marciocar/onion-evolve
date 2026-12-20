@@ -2,7 +2,8 @@
 branch: feat/kg-128-scene-touch
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 03e2d78a21be31d482e7fd927a408d35ff8510a7adf41a375301659d1e5af178
+reviewed_code_sha256: d92c3b2048ee9cf5ad97a0c4ef894f7d0bb998489e7d751c742771cc273ba807
 reviewed_head: d57b52bc3
 rounds: 3
 findings_total: 10
