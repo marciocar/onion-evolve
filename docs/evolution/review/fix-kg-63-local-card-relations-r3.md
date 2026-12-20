@@ -2,11 +2,12 @@
 branch: fix/kg-63-local-card-relations-r3
 pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: pendente
-reviewed_head: 6f4605681
-rounds: 5
-findings_total: 18
-findings_real: 18
+reviewed_diff_sha256: 2c21648906e844e0ce0ee8b47bea5d2d374acb928bbc16d07d1aade9007517ca
+reviewed_code_sha256: 2d5275b72a12191e1e67be31fc63ea72f1bd33126b86749b260f1b4193fb8403
+reviewed_head: 35ce20ebf
+rounds: 6
+findings_total: 19
+findings_real: 19
 findings_blocking: 3
 tokens: 0
 duration_min: 0
@@ -89,3 +90,18 @@ mudança é a projeção `docs/onion/cycle-map.html`, refeita pelo `cycle-map.sh
 `reviewed_head` passa a `6f4605681`, o estado que a 4ª passada (sobre `7d0685c67`) mais a 5ª (sobre o delta
 `git diff 7d0685c67`) leram juntas; o `reviewed_diff_sha256` volta a `pendente`, e o carimbo fica com a prova da
 maquinaria (`onion_r56_pending_check`). Nenhum hash foi escrito à mão.
+
+## 6ª passada, isolada, sobre o rebase (2026-12-20, notebook)
+
+Um revisor isolado, de prompt neutro e só leitura, tentou refutar que a `-r3` (head `35ce20ebf`, sobre `12ffaf125`) é o
+mesmo trabalho que a `-r2` (`6f4605681`). Veredito APPROVED: os 12 arquivos do PR têm blob idêntico, o hunk do PR no
+`baton.md` é o mesmo (a main mexeu em outro trecho), e o `cycle-map.html` se reproduz byte a byte pelo `cycle-map.sh`
+com as mesmas 4 folhas de capacidade mudadas. Bancadas na `-r3`: fallback 43/43 casos e 79/79 mutantes, kg 17/17 e
+41/41, card-node 22/22 e 36/36. ~45 mil tokens e ~35 min. Um achado real, não bloqueante e não curado aqui:
+- a bancada do fallback carrega `quota-fallback.py` do diretório real por `exec_module` e grava
+  `.claude/utils/task-manager/__pycache__/quota-fallback.cpython-312.pyc` no repo (ignorado pelo `.gitignore`, nenhum
+  arquivo versionado tocado). A cura (`sys.dont_write_bytecode = True` antes do `exec_module`) muda código já revisado
+  e fica para o próximo toque na bancada; gatilho: o próximo PR que editar `task-manager-quota-fallback-bench.py`.
+Depois a branch foi rebaseada de novo sobre `d4a49734f` (a main andou); o hash das linhas +/− do código fora de
+`docs/` segue `74e66fdbda0f`, e o `cycle-map.html` foi regenerado. O `reviewed_head` passa a `35ce20ebf`, o head que a
+6ª passada leu.
