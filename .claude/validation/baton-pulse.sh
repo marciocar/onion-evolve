@@ -677,8 +677,34 @@ else
     fi
   fi
 fi
+# ── a outra metade do backlog (SAC-1510, 2026-12-20): o armazém LOCAL da queda por cota ───────────────────────────────
+# Medido em 20/12: o KG-173 «[factory] …» P1 nasceu no armazém local (o Linear recusou por cota) e a sessão factory saiu
+# com «backlog: —», porque o pulso só lia o provider. A leitura é a do próprio quota-fallback.py (`local.pending`: a mesma
+# pasta do root_dir(), os cards ainda não enviados; o que já subiu tem id remoto e sai, então não conta duas vezes). Sem
+# cache: a leitura é local (~0,4 s com 173 cards, medido em 20/12). Leitura que falha é LACUNA declarada, nunca zero.
+# BL_PROV nomeia a fonte dos cards do tm.sh (o provider ativo, lido como dado pelo env-check.sh; ilegível = «tm»).
+BL_LOCAL_FILE=""; BL_LOCAL_SRC=""; BL_PROV="${BATON_TM_PROVIDER:-}"
+if [ "${BACKLOG}" != 0 ]; then
+  _top="$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)"
+  if [ -z "${BL_PROV}" ] && [ -z "${BATON_TM:-}" ] && [ -f "${_top}/.claude/utils/task-manager/env-check.sh" ]; then
+    BL_PROV="$(cd "${REPO}" && timeout 5 bash "${_top}/.claude/utils/task-manager/env-check.sh" --provider 2>/dev/null | head -1)"
+    # worktree sem .env (`worktree-sem-env`): o provider é o do checkout principal, o mesmo que o tm.sh usa
+    if [ "${BL_PROV}" = "worktree-sem-env" ]; then
+      _main="$(dirname "$(git -C "${REPO}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+      BL_PROV="$(cd "${REPO}" && timeout 5 bash "${_top}/.claude/utils/task-manager/env-check.sh" --env "${_main}/.env" --provider 2>/dev/null | head -1)"
+    fi
+  fi
+  case "${BL_PROV}" in jira|clickup|asana|linear|zoho|kg) ;; *) BL_PROV="tm" ;; esac
+  _qf="${BATON_TM_LOCAL:-${_top}/.claude/utils/task-manager/quota-fallback.py}"
+  if [ ! -f "${_qf}" ]; then BL_LOCAL_SRC="falhou: ${_qf} ausente"
+  elif (cd "${REPO}" && timeout 30 python3 -I -B "${_qf}" none py /dev/null local.pending) > "${TMPD}/backlog-local.json" 2> "${TMPD}/backlog-local.err"; then
+    BL_LOCAL_FILE="${TMPD}/backlog-local.json"; BL_LOCAL_SRC="quota-fallback.py local.pending"
+  else
+    BL_LOCAL_SRC="falhou: quota-fallback.py local.pending (rc $?)"
+  fi
+fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -790,11 +816,11 @@ export BATON_SELF_SHA="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
-  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" <<'PY'
+  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" <<'PY'
 import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
  load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
- cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s) = sys.argv[1:34]
+ cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov) = sys.argv[1:37]
 stall_s = int(stall_min) * 60
 quiet = quiet == '1'; idle_s = int(idle_min) * 60
 self_sid = self_sid or os.environ.get('CLAUDE_CODE_SESSION_ID', '')
@@ -851,6 +877,33 @@ ADV = {}   # card ou nó adiantável → data prevista
 CARD_EST = {}    # card → estimate do task manager (o item.list do Linear traz; sem ele, o OFFLOAD vai pela prioridade)
 CARD_PRIO = {}   # card → prioridade do task manager (1 urgente, 2 alta, 3 normal, 4 baixa, 0 sem); a escada de escalada lê
 BACKLOG, backlog_ok, backlog_skipped, bl_warns, backlog_wait = {}, False, 0, [], 0   # rótulo → [(id, título)]; avisos vão a warns adiante
+CARD_SRC = {}    # card → fonte declarada (SAC-1510): o provider do tm.sh (bl_prov) ou «kg-local» (armazém da queda por cota)
+_seen_titles = set()   # dedupe: card local com o MESMO título de um card do provider já subiu (envio sem marca) e não conta duas vezes
+def _ingest(_iss, src):
+    global backlog_skipped, backlog_wait
+    for it in _iss:
+        if not isinstance(it, dict): continue
+        cid = str(it.get('identifier') or it.get('id') or '?')
+        if cid in CARD_SRC: continue   # o mesmo id em duas fontes conta uma vez (a primeira, o provider)
+        title = str(it.get('title') or ''); st = it.get('state') or {}
+        if src == 'kg-local' and title in _seen_titles: continue
+        stype = str((st.get('type') if isinstance(st, dict) else '') or '').lower()
+        m = BL_PREFIX.match(title)
+        if not m: continue
+        if stype not in BL_READY_TYPES: backlog_skipped += 1; continue
+        _due = future_date(it.get('dueDate'))
+        # o corpo só conta para card COM data futura (card sem data segue a regra do título; achado da revisão isolada)
+        if WAIT_TITLE.search(title) or (_due and WAIT_DECL.search(str(it.get('description') or ''))):
+            backlog_wait += 1; continue
+        if _due: ADV[cid] = _due
+        try: CARD_PRIO[cid] = int(it.get('priority') or 0)
+        except (TypeError, ValueError): pass
+        _est = it.get('estimate')   # o OFFLOAD (SAC-1293) escolhe o card [core] de maior estimate
+        if isinstance(_est, (int, float)) and not isinstance(_est, bool): CARD_EST[cid] = _est
+        CARD_SRC[cid] = src
+        if src != 'kg-local': _seen_titles.add(title)
+        for own in {o.strip().lower() for o in re.split(r'[/,]', m.group(1)) if o.strip()}:
+            BACKLOG.setdefault(own, []).append((cid, title))
 if bl_file:
     try:
         _bd = json.load(open(bl_file, encoding='utf-8'))
@@ -860,26 +913,24 @@ if bl_file:
         try: _lim = max(1, int(os.environ.get('BATON_BACKLOG_LIMIT') or 500))
         except ValueError: _lim = 500   # valor inválido: o tm.sh já recusou a leitura nova; o cache antigo segue com o padrão
         if _bd.get('truncated') or len(_iss) >= _lim: bl_warns.append(f'backlog: a leitura bateu no teto de {_lim} cards abertos ({len(_iss)}): card além dele não é visto')
-        for it in _iss:
-            if not isinstance(it, dict): continue
-            title = str(it.get('title') or ''); st = it.get('state') or {}
-            stype = str((st.get('type') if isinstance(st, dict) else '') or '').lower()
-            m = BL_PREFIX.match(title)
-            if not m: continue
-            if stype not in BL_READY_TYPES: backlog_skipped += 1; continue
-            _due = future_date(it.get('dueDate'))
-            # o corpo só conta para card COM data futura (card sem data segue a regra do título; achado da revisão isolada)
-            if WAIT_TITLE.search(title) or (_due and WAIT_DECL.search(str(it.get('description') or ''))):
-                backlog_wait += 1; continue
-            if _due: ADV[str(it.get('identifier') or it.get('id') or '?')] = _due
-            try: CARD_PRIO[str(it.get('identifier') or it.get('id') or '?')] = int(it.get('priority') or 0)
-            except (TypeError, ValueError): pass
-            _est = it.get('estimate')   # o OFFLOAD (SAC-1293) escolhe o card [core] de maior estimate
-            if isinstance(_est, (int, float)) and not isinstance(_est, bool): CARD_EST[str(it.get('identifier') or it.get('id') or '?')] = _est
-            for own in {o.strip().lower() for o in re.split(r'[/,]', m.group(1)) if o.strip()}:
-                BACKLOG.setdefault(own, []).append((str(it.get('identifier') or it.get('id') or '?'), title))
+        _ingest(_iss, bl_prov or 'tm')
     except Exception as e:
         bl_src = f'ilegível: {e}'
+# o armazém local (SAC-1510): soma ao backlog; ilegível é lacuna dita, e a fonte entra no texto do backlog
+bl_local_n, bl_gaps = None, []
+if bl_local_file:
+    try:
+        _ld = json.load(open(bl_local_file, encoding='utf-8'))
+        _liss = _ld.get('issues') if isinstance(_ld, dict) else None
+        if not isinstance(_liss, list): raise ValueError('sem a lista «issues»')
+        _before = len(CARD_SRC); _ingest(_liss, 'kg-local'); bl_local_n = len(CARD_SRC) - _before
+    except Exception as e:
+        bl_local_src = f'ilegível: {e}'
+if bl_local_n is None and bl_local_src:
+    bl_gaps.append(f'backlog kg-local NÃO MEDIDO ({bl_local_src}): card do armazém local da queda por cota não é visto; o backlog é só o do {bl_prov or "tm"}')
+bl_local_desc = ('' if not bl_local_src else f' · fonte {bl_prov or "tm"} + kg-local: ' +
+                 (f'{bl_local_n} pronto(s) com dono no armazém local ({bl_local_src})' if bl_local_n is not None else f'kg-local NÃO MEDIDO ({bl_local_src})'))
+def fonte(c): return f' · fonte {CARD_SRC[c]}' if c in CARD_SRC else ''
 backlog_measured = backlog_ok
 if bl_err: bl_warns.append(f'backlog: stderr do tm.sh: {mask_secret(bl_err)}')
 def git(*a, cwd=None, timeout=None):
@@ -897,7 +948,7 @@ def tilde(x): return re.sub(r'^/home/[^/]+|^/root(?=/|$)', '~', x or '')
 def mins(sec): return None if sec is None else max(0, sec) // 60
 
 gaps, warns = [], []
-warns.extend(bl_warns)   # o backlog é lido antes desta linha (warns ainda não existia: medido no pré-voo)
+gaps.extend(bl_gaps); warns.extend(bl_warns)   # o backlog é lido antes desta linha (warns ainda não existia: medido no pré-voo)
 if ovr: warns.append(f'override ativo, esta NÃO é a medição de produção: {ovr}')
 _, common = git('rev-parse', '--path-format=absolute', '--git-common-dir')
 main_checkout = real(os.path.dirname(common)) if common else real(repo)
@@ -1882,9 +1933,9 @@ if not ladder_note:
                    f'sem sessão par dona ociosa, e o card é P{prio or "-"} (sessão nova só para P1 ou P2)')
             LADDER.append(('ESCALATE_WAIT', cid, title, prio, '-', f'espera declarada: {why}'))
 LADDER_ACT = [x for x in LADDER if x[0] != 'ESCALATE_WAIT']
-def lline(x): return f'{x[0]}: {x[1]} «{x[2]}» · P{x[3] or "-"} · {x[5]}'
+def lline(x): return f'{x[0]}: {x[1]} «{x[2]}» · P{x[3] or "-"} · {x[5]}' + fonte(x[1])
 def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]} · via {o[4]} · {dispatch_note}'
-                      + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
+                      + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
 # ── DRENAR e OFFLOAD (SAC-1293, 2026-12-15) ───────────────────────────────────────────────────────────────
 # Medido em 15/12: das ~11Z às ~14:20Z a carga ficou entre 20 e 31, a fila de PRs do core parou (a cabeça ficou horas com
 # «FALTA carga») e o /loop rodou o pulso sem sair linha de ação. Molde: o DESPACHAR. Três medidas, todas daqui:
@@ -2375,10 +2426,10 @@ if fmt == '--tsv' or _tsv_out:
     if tmp_acc is None: print('tmp_acc\t-\tUNMEASURED\t-\t\t\t-\t' + tsvc(tmp_why or 'sem a linha do censo'))
     else: print('\t'.join(tsvc(x) for x in ('tmp_acc', tmp_acc[4], 'MEASURED' if tmp_acc[3] == '1' else 'PARTIAL', '-', '', tmp_acc[1], 'diretórios ' + tmp_acc[4] + '/tmp.*', f'com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136')))
     print(f'config_dirs\t-\t-\t-\t\t{len(CFG)}\t{tsvc(cfg_src)}\t' + tsvc(', '.join(tilde(c) for c, _, _ in CFG) or '—'))
-    print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src)}\t'
+    print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src + bl_local_desc)}\t'
           + tsvc(f'prontos por dono: {", ".join(f"{k} {len(v)}" for k, v in sorted(BACKLOG.items())) or "—"} · fora de estado pronto: {backlog_skipped} · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)} · dono sem sessão: {", ".join(backlog_orphan) or "—"}'))
     print(f'agent_slots\t{tsvc(self_sid[:8] if self_sid else "-")}\t{"MEASURED" if slots is not None else "UNMEASURED"}\t-\t\t{"" if slots is None else slots}\tAGENT_CAP_DEFAULT\t{tsvc(slots_note)}')
-    for o in OFFERS: print('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else ''))))
+    for o in OFFERS: print('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))))
     print(f'stale_beacons\t-\t-\t-\t\t{len(stale_traces)}\tfarol\trastro fora do TTL, sem peer')
     for e in events: print(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
     for g in gaps: print(f'gap\t-\t-\t-\t\t\t-\t{tsvc(g)}')
@@ -2411,7 +2462,7 @@ print(f'# {head}')
 print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} · transcript={"stat de " + proj_dir if proj_ok else "não medido"} · '
       f'em voo=decide-census rc {dc_rc} · perguntas={ask_dir} · parked={park_p}{" (" + str(len(park_rows)) + " linha(s))" if park_rows is not None else (" (ausente: ninguém parado por ordem)" if park_st == "absent" else " (" + park_st + ": NÃO MEDIDO)")} · '
       f'rótulos={own_p if own_rows is not None else ("derivados" if own_st == "absent" else "derivados (" + own_st + ")")} · ociosa após {idle_min}min · papel={role or "?"}')
-print(f'backlog: {sum(len(v) for v in BACKLOG.values())} card(s) pronto(s) com dono ({bl_src}) · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)}' if backlog_ok else f'backlog: NÃO MEDIDO ({bl_src}) · espera declarada nos nós: {node_wait} · nós adiantáveis: {len(ADV)}')
+print(f'backlog: {sum(len(v) for v in BACKLOG.values())} card(s) pronto(s) com dono ({bl_src}{bl_local_desc}) · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)}' if backlog_ok else f'backlog: NÃO MEDIDO ({bl_src}) · espera declarada nos nós: {node_wait} · nós adiantáveis: {len(ADV)}')
 print(slots_note)
 print(f'pastas de config extras: {len(CFG)} ({cfg_src})' + (': ' + ', '.join(tilde(c) for c, _, _ in CFG) + ' · delas só a lista de peers e o stat dos transcripts; subagentes delas NÃO lidos (conteúdo)' if CFG else ''))
 print(f'classes: {cls_line}')
@@ -2436,7 +2487,7 @@ if quiet:
     for x in LADDER:
         if x[0] == 'ESCALATE_WAIT': print(f'- {lline(x)}')
     if OFFERS: print(f'- oferta pendente: {len(OFFERS)} (a batida não cala enquanto houver; oferta é informação, não despacho)')
-    for o in OFFERS: print(f'- OFERTA ({o[4]}): {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]}' + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
+    for o in OFFERS: print(f'- OFERTA ({o[4]}): {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]}' + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
     for p in prs:
         if p['ci'] == 'RED': print(f'- {p["ref"]} com CI vermelho ({p["branch"]})')
     for a in AG:
@@ -2455,7 +2506,7 @@ for s in sess_sorted:
     print(f'| {s["cls"]} | {s["name"] or "—"} `{s["sid"][:8]}`{me} | {os.path.basename(s["cwd"]) or "—"} | {s["note"]} | {qd} | {"+".join(s["src"])} · rótulo {"/".join(s["labels"]) or "—"}{gr} |')
 if not S: print('| — | nenhuma sessão nas fontes medidas | | | | |')
 print('\n## Ofertas (fase 2: card pronto de dono declarado no título; informação, nunca despacho)')
-for o in OFFERS: print(f'- {o[4]} · sessão {o[0]} · dono {o[1]} · {o[2]} «{o[3]}»' + (f' · adiantável (prevista {o[6]})' if o[6] else ''))
+for o in OFFERS: print(f'- {o[4]} · sessão {o[0]} · dono {o[1]} · {o[2]} «{o[3]}»' + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
 if not OFFERS: print('- nenhuma' if backlog_ok else '- NÃO MEDIDO (backlog ilegível): não é «nenhuma»')
 print('\n## Escada de escalada (cards desta sessão: vaga própria → par dona ociosa → sessão nova P1/P2 → espera dita)')
 for x in LADDER: print(f'- {lline(x)}')
