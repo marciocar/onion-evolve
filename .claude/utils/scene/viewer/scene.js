@@ -50,6 +50,7 @@
     const cols = Math.max(1, ...(scene.rooms || []).map(r => (r.stations || []).length));
     const w = PAD * 2 + cols * STW + (cols - 1) * GAP, h = PAD + (scene.rooms || []).length * ROOMH;
     svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    svg.style.setProperty('--vbw', `${w}px`);   // KG-128: no celular o piso fica na escala 1 (texto ≥ 12 px) e rola de lado
     let n = 0;
     (scene.rooms || []).forEach((room, ri) => {
       const y0 = PAD + ri * ROOMH;
@@ -166,21 +167,17 @@
   function renderLive() {
     const live = $('live'), t = $('live-text');
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
-    let cls = state ? (state.frozen ? 'frozen' : state.status) : 'unmeasured', text;
-    if (Date.now() - lastOk > LATE_MS && lastOk) { cls = 'late'; text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
-    else if (cls === 'frozen') text = `Retrato congelado em ${String(state.at || 'data desconhecida').replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}`;  // tour público (KG-123)
-    else if (cls === 'measured') text = `Ao vivo · ${src.title} às ${fmtTime(state.at)}`;
-    else if (cls === 'stale') text = `Atrasada: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
-    else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
-    else if (cls === 'refused') text = `Recusado: ${state.reason}`;
-    else text = `Não medido: ${state ? state.reason : 'sem resposta'}`;
+    let cls = state ? (state.frozen ? 'frozen' : state.status) : 'unmeasured';
+    if (Date.now() - lastOk > LATE_MS && lastOk) cls = 'late';
+    // KG-128: uma linha na faixa; o motivo vai ao title e ao leitor de tela (SceneCore.liveLine, a mesma do 3D)
+    const ll = window.SceneCore.liveLine(cls, state, src.title, lastOk ? new Date(lastOk).toISOString() : '', fmtTime);
+    t.textContent = ll.line; $('live-detail').textContent = ll.detail; live.title = ll.detail;
     live.className = `live ${cls}`;
     // dado velho não pode parecer fresco: as figuras esmaecem enquanto o ponto não está verde
     $('floor').classList.toggle('old', cls !== 'measured');
     // a contagem da «Sua vez» também está velha: segue legível, mas deixa de parecer um chamado verde e fresco (visto no navegador, SAC-1211)
     $('yourmove').classList.toggle('old', cls !== 'measured');
     $('nextstep').classList.toggle('old', cls !== 'measured');
-    t.textContent = text;
     applyLight(cls === 'late');
   }
 
@@ -302,6 +299,7 @@
 
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
+    if (window.SceneCore.firstTab(e, document, '.actor')) return;   // KG-128: o 1º Tab vai ao 1º ator
     const act = window.SceneCore.keyAction(e.key, document.querySelectorAll('.station').length);   // a mesma tabela de teclas do 3D
     if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
     if (act && act.kind === 'sound') { e.preventDefault(); if (!e.repeat) toggleSound(); return; }   // M liga e desliga o som (KG-125)

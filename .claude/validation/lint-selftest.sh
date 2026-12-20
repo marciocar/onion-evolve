@@ -81771,6 +81771,104 @@ PY
       else record_fail "scene: (z5)" "piso=$(grep -o 'id="floor"[^>]*' <<< "${domz}" | head -c 200) mutante=$(grep -o 'id="floor"[^>]*' <<< "${domzm}" | head -c 200)"; fi
     else record_fail "scene: (z5)" "âncora do stale não casou 1 vez no scene-core.js"; fi
   fi
+  # (z6) KG-128 (fatia 10, interação e celular), SceneCore em node: liveLine (a faixa é uma linha: veredito, fonte e hora; o
+  #      motivo vai ao detail; o recusado e o não medido levam só a 1ª oração do motivo, cortada em 48), firstTab (só o 1º
+  #      Tab com o foco no body vai ao 1º ator; Shift+Tab, outra tecla e o foco já num botão seguem a ordem), camPan (o chão
+  #      segue o dedo, z esticado pela inclinação, alvo preso no limite), camZoom (k entre 0,15 e 1,6; fator inválido não
+  #      mexe), wheelFactor (rolar para baixo afasta; linha vira 16 px; teto), pinchFactor (afastar os dedos aproxima) e
+  #      fitOf (o celular em pé enquadra pela largura). O retrato congelado do tour público (KG-123) diz a data na faixa.
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene: (z6) sem node nesta máquina: a faixa, o 1º Tab e a câmera de gesto não foram testados fora do navegador"
+  else
+    cat > "${sb}/touch.js" <<'JS'
+global.window = {}; require(process.argv[2]); const C = window.SceneCore;
+const f = x => (x ? "12:00" : "—");
+const st = { status: "stale", at: "x", reason: "o retrato tem 2 h: acima do limite" };
+const L = (c, s) => C.liveLine(c, s, "Pulso", "y", f);
+const live = [L("stale", st).line, L("stale", st).detail, L("measured", { at: "x" }).line, L("late", st).line, L("unmeasured", { reason: "o retrato pulse-latest.tsv não existe: agende o baton-pulse" }).line, L("unmeasured", null).line, L("refused", { reason: "x".repeat(80) }).line.length, L("degraded", st).line, L("frozen", { at: "2026-12-19T10:00:30Z" }).line, L("frozen", null).line].join("/");
+const mk = act => { const first = { f: 0, focus() { this.f++; } }, body = {}; return { doc: { body, documentElement: {}, activeElement: act === "body" ? body : act, querySelector: s => (s === ".a" ? first : null) }, first }; };
+const ev = (k, sh) => ({ key: k, shiftKey: !!sh, prevented: 0, preventDefault() { this.prevented++; } });
+let r = mk("body"), e = ev("Tab"); const t1 = C.firstTab(e, r.doc, ".a") && r.first.f === 1 && e.prevented === 1;
+r = mk({}); const t2 = !C.firstTab(ev("Tab"), r.doc, ".a");
+r = mk("body"); const t3 = !C.firstTab(ev("Tab", true), r.doc, ".a");
+r = mk("body"); const t4 = !C.firstTab(ev("g"), r.doc, ".a");
+r = mk(null); const t5 = C.firstTab(ev("Tab"), r.doc, ".a");
+const tab = [t1, t2, t3, t4, t5].join(",");
+const cam = { tx: 0, tz: 0, k: 1 }, lim = { x: 5, z0: -5, z1: 9 };
+const p = C.camPan(cam, 100, 0, 500, 20, lim), q = C.camPan(cam, 0, 100, 500, 20, lim), far = C.camPan(cam, -1e6, -1e6, 500, 20, lim);
+const z = n => C.camZoom(cam, n).k;
+const camr = [p.tx.toFixed(3), p.tz, q.tz.toFixed(3), far.tx + ":" + far.tz, z(0.01), z(100), z(0), z(-2), C.wheelFactor(100, 0) > 1, C.wheelFactor(-100, 0) < 1, C.wheelFactor(1, 1).toFixed(3), C.wheelFactor(1e9, 0).toFixed(3), C.pinchFactor(60, 120), C.pinchFactor(0, 10), C.fitOf(10, 13, 0.5), C.fitOf(10, 13, 2).toFixed(2)].join(",");
+console.log([live, tab, camr].join("|"));
+JS
+    _sc_touch_test() { node "${sb}/touch.js" "$1" 2>&1; }
+    touch_want="Atrasada · Pulso das 12:00/o retrato tem 2 h: acima do limite/Ao vivo · Pulso às 12:00/Servidor calado há mais de 1 min · último 12:00/Não medido · o retrato pulse-latest.tsv não existe/Não medido · sem resposta/59/Parcial · Pulso das 12:00/Retrato congelado em 2026-12-19 10:00 UTC/Retrato congelado em data desconhecida|true,true,true,true,true|-2.563,0,-3.844,5:9,0.15,1.6,1,1,true,true,1.024,1.350,0.5,1,28,19.20"
+    j="$(_sc_touch_test "${sc}/viewer/scene-core.js")"
+    if [ "${j}" = "${touch_want}" ]; then record_pass "scene: (z6) SceneCore: a faixa é uma linha e o motivo vai ao detalhe, o 1º Tab vai ao 1º ator, arrastar segue o dedo dentro do limite, roda e pinça aproximam com teto, o celular em pé enquadra pela largura"
+    else record_fail "scene: (z6)" "lido=«${j}» esperado=«${touch_want}»"; fi
+    for mut in "z6a~if (cls === 'stale') return { line: \`Atrasada · \${src} das \${at}\`, detail: why };~if (cls === 'stale') return { line: \`Atrasada · \${src} das \${at}; \${why}\`, detail: why };~a faixa sem o motivo (a faixa âmbar longa de volta)" \
+               "z6b~return head.length > LIVE_CLIP ? \`\${head.slice(0, LIVE_CLIP - 1)}…\` : head;~return s;~o corte do motivo na faixa" \
+               "z6c~if (a && a !== doc.body && a !== doc.documentElement) return false;~~o 1º Tab só com o foco no body (roubaria o foco de um botão)" \
+               "z6d~if (e.key !== 'Tab' || e.shiftKey ||~if (e.key !== 'Tab' ||~o Shift+Tab que volta ao cabeçalho" \
+               "z6e~tx: clampN(cam.tx - dx * perPx,~tx: clampN(cam.tx + dx * perPx,~o chão que segue o dedo" \
+               "z6f~tz: clampN(cam.tz - dy * perPx * CAM_TILT, lim.z0, lim.z1)~tz: cam.tz - dy * perPx * CAM_TILT~o alvo preso no limite" \
+               "z6g~k: clampN(cam.k * (factor > 0 ? factor : 1), CAM_K_MIN, CAM_K_MAX)~k: cam.k * factor~o teto da aproximação" \
+               "z6h~, -200, 200) * 0.0015);~, -200, 200) * -0.0015);~a roda que afasta ao rolar para baixo" \
+               "z6i~(d0 > 0 && d1 > 0 ? d0 / d1 : 1)~(d0 > 0 && d1 > 0 ? d1 / d0 : 1)~a pinça que aproxima ao abrir" \
+               "z6j~(aspect < FIT_NARROW ?~(false ?~o quadro pela largura no celular" \
+               "z6k~if (cls === 'frozen') return {~if (false) return {~o retrato congelado do tour público (KG-123) na faixa"; do
+      IFS='~' read -r mid anc sub why <<< "${mut}"
+      _scene3d_viewer_copy "muttouch${mid}"
+      if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/muttouch${mid}/scene-core.js" "${anc}" "${sub}"; then
+        j="$(_sc_touch_test "${sb}/muttouch${mid}/scene-core.js")"
+        if [ "${j}" != "${touch_want}" ]; then record_pass "scene: (${mid}) mutante sem ${why} muda o resultado: o caso (z6) o pega"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu: «${j}»"; fi
+      else record_fail "scene: (${mid})" "âncora «${anc}» não casou 1 vez no scene-core.js"; fi
+    done
+  fi
+  # (z7) guarda mobile-touch: o viewer real passa (caso p); cada mutante reprova com o código. A faixa sem liveLine no 2D, o
+  #      1º Tab sem firstTab no 3D, o motivo escrito à mão na faixa, a roda escutada no canvas, o arrasto sem camPan, a fonte
+  #      de 11 px sem sobrescrita no celular, o palco sem touch-action, o painel que não vira gaveta, o h1 no foco, o HTML sem
+  #      o detalhe do leitor de tela, o minimapa escondido no celular e o texto das teclas que não some no celular.
+  for mut in "z7a~scene.js~window.SceneCore.liveLine(cls, state, src.title~SceneCoreX.liveLine(cls, state, src.title~a faixa do 2D sem liveLine" \
+             "z7b~scene3d.js~window.SceneCore.firstTab(e, document, '.actor3d')~SceneCoreX.firstTab(e, document, '.actor3d')~o 1º Tab do 3D sem firstTab" \
+             "z7c~scene.js~t.textContent = ll.line;~t.textContent = ll.line + state.reason;~o motivo escrito à mão na faixa" \
+             "z7d~scene3d.js~stage.addEventListener('wheel',~canvas.addEventListener('wheel',~a roda escutada no canvas" \
+             "z7e~scene3d.js~window.SceneCore.camPan(cam,~SceneCoreX.camPan(cam,~o arrasto sem camPan" \
+             "z7f~scene.css~  .actor-label, .actor-state, .card2d { font-size: 12px; }~  .actor-label, .actor-state { font-size: 12px; }~a fonte de 11 px sem sobrescrita no celular" \
+             "z7g~scene.css~.stage { touch-action: none; }~.stage { }~o palco sem touch-action" \
+             "z7h~scene.css~  .panel { position: fixed;~  .panel { position: sticky;~o painel que não vira gaveta" \
+             "z7i~index3d.html~<h1 id=\"title\">~<h1 id=\"title\" tabindex=\"0\">~o h1 no foco" \
+             "z7j~index.html~<span id=\"live-detail\" class=\"sr-only\"></span>~~o detalhe do leitor de tela" \
+             "z7k~scene.css~  .minimap { width: 128px; right: 8px; bottom: 8px; }~  .minimap { display: none; }~o minimapa escondido no celular" \
+             "z7l~scene.css~  .keys .keys-text { display: none; }~~o texto das teclas no cabeçalho do celular" \
+             "z7m~scene3d.js~    stopTour();   // quem arrasta toma o controle~    // quem arrasta toma o controle~o gesto que não para o tour (a parada seguinte puxaria a câmera de volta)"; do
+    IFS='~' read -r mid file anc sub why <<< "${mut}"
+    _scene3d_viewer_copy "mut${mid}"
+    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
+      _scene3d_vc "${sb}/mut${mid}"
+      if [ "${rc}" = "1" ] && grep -q "viewer-check: mobile-touch ${file}" <<< "${out}"; then record_pass "scene: (${mid}) mutante com ${why} reprova com mobile-touch (rc 1)"
+      else record_fail "scene: (${mid})" "esperado rc 1 mobile-touch ${file}, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+    else record_fail "scene: (${mid})" "âncora não casou 1 vez no ${file}"; fi
+  done
+  # (z8) NO NAVEGADOR, numa janela de celular (390 px): a faixa do 2D da demo (retrato vencido) é UMA linha, «Atrasada ·
+  #      fonte das HH:MM», e o motivo fica no detalhe do leitor de tela. O MUTANTE (o liveLine que põe o motivo na faixa)
+  #      não passa. Sem navegador: skip declarado. LIMITE: o --dump-dom não mede layout nem gesto; a altura da faixa, a
+  #      fonte ≥ 12 px, a gaveta, o minimapa, o 1º Tab, o arrasto, a roda, o dedo e a pinça foram medidos por CDP no
+  #      notebook (KG-128), não nesta bancada.
+  if [ -z "${br}" ] || ! command -v curl >/dev/null 2>&1; then record_skip "scene: (z8) sem navegador headless (ou curl): a faixa de uma linha não foi medida no navegador, só pelos casos z6 e z7"
+  else
+    local domm dommm
+    _sc_mob_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"; timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --window-size=390,844 --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true; rm -rf "${prof}"; }
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
+    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
+    if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz8/viewer/scene-core.js" "line: \`Atrasada · \${src} das \${at}\`," "line: \`Atrasada · \${src} das \${at}; \${why}\`,"; then
+      _sc_srv_up "${sb}/mutz8/scene_server.py"; u="$(cat "${sb}/url")"; dommm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
+      if [ -z "${domm}" ]; then record_skip "scene: (z8) o navegador (${br##*/}) não devolveu DOM: a faixa não foi medida"
+      elif grep -q 'id="live-text">Atrasada · [^<;]* das [0-9][0-9]:[0-9][0-9]</span><span id="live-detail" class="sr-only">[^<]' <<< "${domm}" \
+        && ! grep -q 'id="live-text">Atrasada · [^<;]* das [0-9][0-9]:[0-9][0-9]</span>' <<< "${dommm}"; then
+        record_pass "scene: (z8) no navegador (${br##*/}), numa janela de 390 px, a faixa do retrato vencido é uma linha e o motivo vai ao detalhe; o mutante com o motivo na faixa não passa"
+      else record_fail "scene: (z8)" "faixa=$(grep -o 'id="live-text">[^<]*' <<< "${domm}" | head -c 200) mutante=$(grep -o 'id="live-text">[^<]*' <<< "${dommm}" | head -c 200)"; fi
+    else record_fail "scene: (z8)" "âncora da faixa stale não casou 1 vez no scene-core.js"; fi
+  fi
   # (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh: mudou lá, muda aqui no mesmo PR (como o (j))
   local bp_k ad_k bp_c ad_c
   bp_k="$(python3 -I -c 'import re,sys

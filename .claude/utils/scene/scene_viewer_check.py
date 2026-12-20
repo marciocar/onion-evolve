@@ -59,6 +59,18 @@ Regras (cada uma tem caso e mutante em run_scene_selftests):
                    fica dentro do laço guardado pelo reduce. LIMITE: a guarda lê texto; a chamada dentro de uma string,
                    um 2º caminho desenhado sem o reduce e uma conta de luz com outros nomes não são vistos, e o voo e o
                    caminho no navegador só a bancada com navegador mede.
+  mobile-touch     a interação e o celular (KG-128): scene.js e scene3d.js chamam window.SceneCore.liveLine (a faixa de uma
+                   linha) e firstTab (o 1º Tab no 1º ator) uma vez cada, e nenhum dos dois escreve `state.reason` (o motivo
+                   chega à faixa só pelo liveLine, que o manda ao detalhe); o scene3d.js tira a câmera de gesto do SceneCore
+                   (camPan, camZoom, wheelFactor, pinchFactor, fitOf) e não escuta ponteiro nem roda no canvas (no celular
+                   os rótulos cobrem o chão: o gesto é do palco); com tour no 3D, o gesture() chama stopTour() (quem
+                   arrasta toma o controle, senão a parada seguinte puxa a câmera de volta). Os dois HTML trazem `id="live-detail"` e
+                   `class="keys-text"`, e o h1 não tem tabindex. No scene.css o .stage tem touch-action: none, o bloco
+                   `@media (max-width: 480px)` esconde o texto das teclas, faz do painel uma gaveta (position: fixed), não
+                   esconde o minimapa, e todo seletor com fonte abaixo de 12 px fora dele é sobrescrito lá com 12 px ou
+                   mais. LIMITE: a guarda lê texto; a fonte encolhida por transform, por escala do SVG ou por seletor mais
+                   específico não é vista (a medida no navegador é do roteiro CDP do KG-128), e o gesto sem voo nem
+                   inércia é dito no comentário do scene3d.js, não conferido.
   3d-no-fallback   o scene3d.js cai no 2D (location.replace para /?3d=no-webgl) quando falta WebGL e para /?3d=shader quando
                    o shader não compila ou não liga, e o 2D (scene.js) lê esses mesmos parâmetros para avisar, cada um com
                    o seu texto (falha de shader não é «sem WebGL»); o mesmo para o contexto perdido (/?3d=context-lost).
@@ -124,6 +136,14 @@ VERB_AGE_OK = "state.age_s = d.age_s"   # o único uso de age_s num visor: a ida
 VERB_AGE = re.compile(r"\bage_s\b|\bstale_after\b")
 VERB_SMOOTH = re.compile(r"""['"`]smooth['"`]""")   # aspas simples, duplas e crase
 VERB_TRIP_SET = "trips.set("
+# KG-128 (fatia 10, interação e celular)
+TOUCH_ONCE = ("window.SceneCore.liveLine(", "window.SceneCore.firstTab(")   # os dois visores, uma vez cada
+TOUCH_3D = ("window.SceneCore.camPan(", "window.SceneCore.camZoom(", "window.SceneCore.wheelFactor(", "window.SceneCore.pinchFactor(", "window.SceneCore.fitOf(")
+TOUCH_OWN = re.compile(r"\bstate\.reason\b|\bcanvas\.addEventListener\(\s*['\"](?:pointer\w*|wheel)['\"]")   # motivo na faixa à mão; gesto só no canvas
+MOBILE_MEDIA = "@media (max-width: 480px)"
+MOBILE_NEED = ("touch-action: none", )   # no scene.css, fora do bloco do celular (o palco inteiro)
+MOBILE_BLOCK_NEED = (".keys .keys-text { display: none; }", ".panel { position: fixed;")
+MIN_FONT_PX = 12
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 
 
@@ -357,7 +377,69 @@ def check(viewer):
         reduce_block = re.search(r"@media \(prefers-reduced-motion: reduce\)\s*\{(.*?)\n\}", ctext, re.S)
         if not reduce_block or ".station.pulse" not in reduce_block.group(1) or "animation: none" not in reduce_block.group(1):
             defects.append(("shared-nav", "scene.css", "the reduced-motion block does not turn off the station pulse (.station.pulse)"))
+        check_mobile_css(ctext, defects)
+    for js_name, code in (("scene.js", js2d), ("scene3d.js", code3d)):
+        for call in TOUCH_ONCE:
+            if code.count(call) != 1:
+                defects.append(("mobile-touch", js_name, f"does not call {call!r} exactly once"))
+        for m in TOUCH_OWN.finditer(code):
+            defects.append(("mobile-touch", js_name, f"{m.group(0)!r}: the reason goes to the band only through SceneCore.liveLine, and the gesture listens on the stage"))
+    for call in TOUCH_3D:
+        if call not in code3d:
+            defects.append(("mobile-touch", "scene3d.js", f"does not call {call!r}: the gesture camera is SceneCore's"))
+    gest = re.search(r"function gesture\([^)]*\)\s*\{(.*?)\n  \}", code3d, re.S)
+    if "function startTour" in code3d and (not gest or not re.search(r"\bstopTour\(\)", gest.group(1))):
+        defects.append(("mobile-touch", "scene3d.js", "the drag/wheel/pinch gesture must stop the tour (stopTour() in gesture()), or the next stop pulls the camera back"))
+    for html in ("index.html", "index3d.html"):
+        hp = os.path.join(viewer, html)
+        if os.path.isfile(hp):
+            with open(hp, encoding="utf-8") as fh:
+                htxt = fh.read()
+            for need in ('id="live-detail"', 'class="keys-text"'):
+                if need not in htxt:
+                    defects.append(("mobile-touch", html, f"needs {need}"))
+            if re.search(r"<h1\b[^>]*\btabindex=", htxt):
+                defects.append(("mobile-touch", html, "the h1 must stay out of the focus order (tabindex on <h1>)"))
     return defects
+
+
+def _rules(text):
+    """(seletores, corpo) de cada regra plana do texto; o @media é tirado antes por quem chama."""
+    return [([x.strip() for x in sel.split(",")], body) for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", text)]
+
+
+def check_mobile_css(ctext, defects):
+    """O celular: o bloco (max-width: 480px) existe, compacta o cabeçalho, faz do painel uma gaveta, e todo seletor com
+    fonte abaixo de 12 px fora dele é sobrescrito lá com 12 px ou mais; o minimapa não some; o palco inteiro tem
+    touch-action: none (o gesto é da cena, não da página)."""
+    m = re.search(re.escape(MOBILE_MEDIA) + r"\s*\{(.*?)\n\}", ctext, re.S)
+    if not m:
+        defects.append(("mobile-touch", "scene.css", f"no {MOBILE_MEDIA!r} block"))
+        return
+    block = m.group(1)
+    outside = ctext[:m.start()] + ctext[m.end():]
+    outside = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", outside)
+    for need in MOBILE_NEED:
+        if not re.search(r"\.stage\s*\{[^}]*" + re.escape(need), outside):
+            defects.append(("mobile-touch", "scene.css", f".stage needs {need!r} (the gesture belongs to the scene, not the page)"))
+    for need in MOBILE_BLOCK_NEED:
+        if need not in block:
+            defects.append(("mobile-touch", "scene.css", f"the {MOBILE_MEDIA} block needs {need!r}"))
+    if re.search(r"\.minimap\s*\{[^}]*display:\s*none", block):
+        defects.append(("mobile-touch", "scene.css", "the minimap is hidden on the phone"))
+    covered = {}
+    for sels, body in _rules(block):
+        f = re.search(r"font-size:\s*(\d+(?:\.\d+)?)px", body)
+        if f:
+            for sel in sels:
+                covered[sel] = float(f.group(1))
+    for sels, body in _rules(outside):
+        f = re.search(r"font-size:\s*(\d+(?:\.\d+)?)px", body)
+        if not f or float(f.group(1)) >= MIN_FONT_PX:
+            continue
+        for sel in sels:
+            if covered.get(sel, 0) < MIN_FONT_PX:
+                defects.append(("mobile-touch", "scene.css", f"{sel!r} is {f.group(1)}px and the {MOBILE_MEDIA} block does not raise it to {MIN_FONT_PX}px"))
 
 
 def main(argv):
