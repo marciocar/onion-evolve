@@ -4377,15 +4377,36 @@ print("\n".join(bad))
 #       essa dívida admissível; sem ela, o desvio só apareceria num gráfico
 #       errado meses depois.
 # ===========================================================================
+# ESCOPO STAGED DAS REGRAS DE LENTE (SAC-1127/KG-137, 2026-12-19). Medido no pre-commit de um diff mínimo: o lint leva
+# 571 s e check_kg_view_sync (94,8 s) + check_kg_census_parity (82,0 s) varrem TODOS os grafos, embora cada um seja função
+# do grafo + dos motores. Sob ONION_KG_INTEGRITY_STAGED=1 (exportado SÓ pelo .githooks/pre-commit; CI, lint à mão e
+# pr-finalize não o têm, e rodam o corpus inteiro) elas julgam só os grafos/lentes staged. Motor, baseline ou este lint
+# staged => corpus inteiro (a função mudou). Sem git ou sem índice legível => corpus inteiro (nunca verde por ausência).
+# Saída: vazia e rc 1 = sem escopo (varrer tudo); rc 0 = lista (uma por linha, relativa à raiz; pode ser vazia).
+_kg_staged_scope() {
+  [ "${ONION_KG_INTEGRITY_STAGED:-}" = 1 ] || return 1
+  local st
+  st="$(git -C "${REPO_ROOT}" -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR 2>/dev/null)" || return 1
+  if grep -qE '^\.claude/validation/(kg-view\.sh|kg-radar\.sh|kg-census-parity-check\.sh|kg-census-parity-baseline\.txt|kg-fixture-paths\.sh|lint-artifacts\.sh|lib/status-factor\.awk)$' <<< "${st}"; then
+    return 1
+  fi
+  printf '%s\n' "${st}" | grep -E '\.kg\.yaml$|-radar\.md$' || true
+  return 0
+}
+
 check_kg_view_sync() {
   local gen="${SCRIPT_DIR}/kg-view.sh"
   [ -f "${gen}" ] || return 0
-  local kg lens tmp out
+  local kg lens tmp out _scope_set _scoped=0
+  if _scope_set="$(_kg_staged_scope)"; then _scoped=1; fi
   while IFS= read -r kg; do
     [ -n "${kg}" ] || continue
     lens="${kg%.kg.yaml}-radar.md"
     if [ -n "${ONLY_PATH}" ]; then
       case "${ONLY_PATH}" in "${kg}"|"${lens}") : ;; *) continue ;; esac
+    fi
+    if [ "${_scoped}" = 1 ]; then
+      grep -qxF -e "${kg#"${REPO_ROOT}"/}" -e "${lens#"${REPO_ROOT}"/}" <<< "${_scope_set}" || continue
     fi
     # (b) PARIDADE DE PARSER — em TODO grafo, tenha lente ou não.
     #
@@ -5775,7 +5796,16 @@ check_kg_census_parity() {
     esac
   fi
   err="$(mktemp 2>/dev/null || echo /dev/null)"; rc=0; out=""
-  if out="$(bash "${helper}" "${REPO_ROOT}" --format tsv ${_scope+"${_scope[@]}"} 2>"${err}")"; then rc=0; else rc=$?; fi
+  local _sset _sf _sout
+  if [ -z "${ONLY_PATH}" ] && _sset="$(_kg_staged_scope)"; then
+    # escopo staged: o helper aceita UM --file por chamada; roda por grafo staged (vazio = nada a julgar)
+    while IFS= read -r _sf; do
+      case "${_sf}" in *.kg.yaml) : ;; *) continue ;; esac
+      if _sout="$(bash "${helper}" "${REPO_ROOT}" --format tsv --file "${_sf}" 2>"${err}")"; then :; else rc=$?; fi
+      [ "${rc}" -ge 2 ] && break
+      [ -n "${_sout}" ] && out+="${_sout}"$'\n'
+    done <<< "${_sset}"
+  elif out="$(bash "${helper}" "${REPO_ROOT}" --format tsv ${_scope+"${_scope[@]}"} 2>"${err}")"; then rc=0; else rc=$?; fi
   if [ "${rc:-0}" -ge 2 ] 2>/dev/null; then
     violation "SOFT" "${REPO_ROOT}/.claude/validation/kg-census-parity-check.sh" \
       "[kg-parity/NAO-MEDIDO] a guarda de paridade de censo NÃO RODOU (rc=${rc}: $(head -1 "${err}" 2>/dev/null)) — o corpus não foi confrontado; isto não é aprovação"
