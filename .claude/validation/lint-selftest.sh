@@ -64482,8 +64482,15 @@ run_selector_per_file_selftests() {
   #     sandbox_gc já estava entre as 50, as duas só por declararem `selftest-covers: lint-selftest.sh`. O fecho seguia
   #     o texto da bancada, isto é, todo script que alguma família cita (~3000 entradas fracas, 1268 no resíduo).
   #     Vazamento, não leitura: o fecho agora para na bancada declarada, e as duas saem.
+  #     TETO 51 (era 50), medido em 2026-12-20 (SAC-1525): a família scene_tour (KG-123, tour público da Fábrica 3D) entrou
+  #     como 51ª contra a 5e28a69ab (50), a única diferença das duas seleções. Ela declara cobrir o door-leak-scan.sh, e
+  #     o fecho por script (que segue todo nome de script do texto) o liga ao publish-door.sh e aos diretórios de dado que
+  #     eles nomeiam, entre eles docs/evolution/review/ (cobertura FRACA, como as outras 50). Nenhuma leitura do resíduo
+  #     na família em si: é entrada do fecho derivado, que só acrescenta de propósito. Mantida a mesma contagem de
+  #     sempre (leitora pelo fecho, 51 medidas); cortar o fecho do door-leak-scan.sh é mudança de método e fica
+  #     como limite declarado, não feita aqui.
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 50 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 51 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
