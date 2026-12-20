@@ -6918,3 +6918,174 @@ msgstr "RECUSADO: {error}"
 
 msgid "FAILED: {error}"
 msgstr "FALHOU: {error}"
+
+msgid "this SQLite ({version}) has no FTS5, which the index requires: {error}"
+msgstr "este SQLite ({version}) não tem o FTS5, que o índice exige: {error}"
+
+msgid "this SQLite ({version}) has no JSON functions, which the index requires: {error}"
+msgstr "este SQLite ({version}) não tem as funções JSON, que o índice exige: {error}"
+
+msgid "{folder}: the git objects do not read"
+msgstr "{folder}: os objetos do git não se leem"
+
+msgid "--repo {repo} is not a directory"
+msgstr "--repo {repo} não é uma pasta"
+
+msgid "the folder of --out does not exist: {folder}"
+msgstr "a pasta do --out não existe: {folder}"
+
+msgid "{file} is not a file"
+msgstr "{file} não é um arquivo"
+
+msgid "{file} is not a {format} snapshot"
+msgstr "{file} não é um retrato {format}"
+
+msgid "The derived SQLite index of a graph corpus (kg-ssot.index.snapshot/1)."
+msgstr "O índice SQLite derivado de um corpus de grafos (kg-ssot.index.snapshot/1)."
+
+msgid "build the snapshot of a corpus"
+msgstr "constrói o retrato de um corpus"
+
+msgid "FOLDER"
+msgstr "PASTA"
+
+msgid "the working tree, read as kg_query --root reads it"
+msgstr "a árvore de trabalho, lida como o kg_query --root a lê"
+
+msgid "the git repository, read at --commit from its objects"
+msgstr "o repositório git, lido no --commit pelos objetos dele"
+
+msgid "the commit to read, with --repo"
+msgstr "o commit a ler, com o --repo"
+
+msgid "the snapshot file to write"
+msgstr "o arquivo do retrato a gravar"
+
+msgid "print the canonical export of a snapshot"
+msgstr "imprime a exportação canônica de um retrato"
+
+msgid "print the sha256 and the counts as JSON, not the export"
+msgstr "imprime o sha256 e as contagens em JSON, no lugar da exportação"
+
+msgid "--commit goes with --repo, and --repo needs --commit"
+msgstr "o --commit vai com o --repo, e o --repo pede o --commit"
+
+msgid "{file}: the external edges do not match the corpus"
+msgstr "{file}: as arestas externas não batem com o corpus"
+
+msgid "--out is a folder, not a file: {out}"
+msgstr "o --out é uma pasta, e não um arquivo: {out}"
+
+msgid "unexpected {kind}: {error}"
+msgstr "{kind} inesperado: {error}"
+
+msgid "the graph files {first} and {second} are written as the same name in the index; the build refuses the collision"
+msgstr "os arquivos de grafo {first} e {second} são gravados com o mesmo nome no índice; o build recusa a colisão"
+
+msgid "{file}: the node ids {first} and {second} are written as the same key in the index; the build refuses the collision"
+msgstr "{file}: os ids de nó {first} e {second} são gravados como a mesma chave no índice; o build recusa a colisão"
+
+msgid "{file}: the edges {first} and {second} are written as the same key in the index; the build refuses the collision"
+msgstr "{file}: as arestas {first} e {second} são gravadas como a mesma chave no índice; o build recusa a colisão"
+
+msgid "{file}: the external edges {first} and {second} are written as the same key in the index; the build refuses the collision"
+msgstr "{file}: as arestas externas {first} e {second} são gravadas como a mesma chave no índice; o build recusa a colisão"
+
+msgid "DELTA"
+msgstr "DELTA"
+
+msgid "SOURCE"
+msgstr "ORIGEM"
+
+msgid "TARGET"
+msgstr "DESTINO"
+
+msgid "write the delta that takes one snapshot to another"
+msgstr "grava o delta que leva um retrato a outro"
+
+msgid "the snapshot the delta starts from"
+msgstr "o retrato de onde o delta parte"
+
+msgid "the snapshot the delta arrives at"
+msgstr "o retrato aonde o delta chega"
+
+msgid "the delta file to write"
+msgstr "o arquivo do delta a gravar"
+
+msgid "apply a delta to its source snapshot, checked at both ends"
+msgstr "aplica um delta ao retrato de origem, conferido nas duas pontas"
+
+msgid "the delta file"
+msgstr "o arquivo do delta"
+
+msgid "the new snapshot file to write"
+msgstr "o arquivo do retrato novo a gravar"
+
+msgid "{file} is not a {format} delta: {error}"
+msgstr "{file} não é um delta {format}: {error}"
+
+msgid "it does not read as JSON ({error})"
+msgstr "não se lê como JSON ({error})"
+
+msgid "the field {field} is missing or out of shape"
+msgstr "o campo {field} falta ou está fora de forma"
+
+msgid "operation {n} is out of shape"
+msgstr "a operação {n} está fora de forma"
+
+msgid "the summary does not count the operations"
+msgstr "o summary não conta as operações"
+
+msgid "the delta does not apply: operation {n} ({op} on {table}) does not fit the row with key {key}"
+msgstr "o delta não se aplica: a operação {n} ({op} em {table}) não cabe na linha de chave {key}"
+
+msgid "the delta does not reach its target: the export gives {got}, and the delta promises {want}"
+msgstr "o delta não chega ao destino: a exportação dá {got}, e o delta promete {want}"
+
+msgid "{file} is not the source of the delta: it has commit {commit} and export {sha}, and the delta starts from commit {want_commit} and export {want_sha}"
+msgstr "{file} não é a origem do delta: ele tem o commit {commit} e a exportação {sha}, e o delta parte do commit {want_commit} e da exportação {want_sha}"
+
+msgid "operation {n} is out of the canonical order"
+msgstr "a operação {n} está fora da ordem canônica"
+
+msgid "to_meta_sha256 is not the sha256 of to_meta"
+msgstr "o to_meta_sha256 não é o sha256 do to_meta"
+
+msgid "the delta does not reach its target: the commit is {got}, and the delta promises {want}"
+msgstr "o delta não chega ao destino: o commit é {got}, e o delta promete {want}"
+
+msgid "the delta does not reach its target: the meta outside the canonical keys gives {got}, and the delta promises {want}"
+msgstr "o delta não chega ao destino: o meta fora das chaves canônicas dá {got}, e o delta promete {want}"
+
+msgid "the index does not read a field whose name has a double quote or a backslash: {field}"
+msgstr "o índice não lê um campo cujo nome tem aspas duplas ou barra invertida: {field}"
+
+msgid "this SQLite ({version}) has no JSON -> operator, which the recipe requires: {error}"
+msgstr "este SQLite ({version}) não tem o operador -> do JSON, que a receita exige: {error}"
+
+msgid "the index does not answer {option} yet: run kg_query"
+msgstr "o índice ainda não responde {option}: rode o kg_query"
+
+msgid "--recipe {name} runs {tool}, which compares two revisions and does not read the index"
+msgstr "--recipe {name} roda o {tool}, que compara duas revisões e não lê o índice"
+
+msgid "--recipe {name}: the options do not read: {error}"
+msgstr "--recipe {name}: as opções não se leem: {error}"
+
+msgid "answer a kg_query recipe from a snapshot, with the result of kg_query"
+msgstr "responde uma receita do kg_query pelo retrato, com o resultado do kg_query"
+
+msgid "the snapshot to read"
+msgstr "o retrato que se lê"
+
+msgid "PARAM=VALUE"
+msgstr "PARAM=VALOR"
+
+msgid "the recipe, as kg_query --recipe list names it"
+msgstr "a receita, como o kg_query --recipe list a nomeia"
+
+msgid "the parameters of the recipe"
+msgstr "os parâmetros da receita"
+
+msgid "brief (the default), one line per result, or json, the whole result"
+msgstr "brief (o padrão), uma linha por resultado, ou json, o resultado inteiro"

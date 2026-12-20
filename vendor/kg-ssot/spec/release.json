@@ -1,15 +1,12 @@
 {
-  "version": "4.79.0",
-  "tag": "kg-ssot-v4.79.0",
+  "version": "4.80.0",
+  "tag": "kg-ssot-v4.80.0",
   "change": {
     "class": "feature",
     "contract_changed": false,
     "verdicts_changed": false,
     "scope": [
-      "kg_mcp --exclude --no-default-excludes",
-      "kg_mcp --read-only",
-      "kg_store open_store read_only",
-      "packaging mcpb include_vendor_and_fixtures"
+      "kg_index build export delta apply recipe"
     ],
     "advisories": []
   },
@@ -55,6 +52,8 @@
     "spec/groups.schema.json",
     "spec/edges.schema.json",
     "spec/chains.schema.json",
+    "spec/index-snapshot.schema.json",
+    "spec/index-delta.schema.json",
     "spec/kg-query-recipes.json",
     "spec/examples/",
     "spec/vocab-examples/",
@@ -72,6 +71,7 @@
     "tools/kg_prov_export.py",
     "tools/kg_store.py",
     "tools/kg_change.py",
+    "tools/kg_index.py",
     "tools/kg_screen.py",
     "tools/kg_policy.py",
     "tools/kg_query.py",

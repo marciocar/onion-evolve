@@ -466,6 +466,18 @@ the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
 
+From `kg-ssot-v4.79.0` to `kg-ssot-v4.80.0`, nothing is required for the gate: the contract (v4.37), its identity and
+the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What you gain is a
+new tool in the full release, `tools/kg_index.py`: a derived, read-only SQLite index of your graphs, with `build`,
+`export`, `delta`, `apply` and `recipe` (manual, chapter 5). It never writes to your graphs, and `kg_query.py` and the
+MCP server do not read it; using it is optional, and the snapshot goes wherever `--out` says, so keep it out of git.
+macOS is not tested. It is not in the `gate` profile, so a vendor with `--profile gate` does not bring it. In the
+`gate` profile, `ADOPTING.md`, `spec/release.json`, `locale/` (the Portuguese messages of the new tool) and the table
+`spec/kg-contract-identities.json` (which gains the tag 4.80.0 on the 4.37 identity) change, and the vendor brings no
+new file; the full release gains `tools/kg_index.py`, `spec/index-snapshot.schema.json` and
+`spec/index-delta.schema.json`. Bring the release with
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.80.0 --source https://github.com/marciocar/kg-ssot`.
+
 From `kg-ssot-v4.78.0` to `kg-ssot-v4.79.0`, nothing changes for the gate, and **one behavior change comes in the
 reference MCP server** (`kg_mcp.py`): it leaves out the same paths as `kg_query.py --root`. By default `vendor/*`,
 `fixtures/*`, `*/fixtures/*`, `docs/materials/*` and every folder with the vendor stamp are invisible to `kg_list`,

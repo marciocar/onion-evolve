@@ -1,0 +1,1323 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kg-ssot:spec:index-delta.schema.json",
+  "title": "Delta entre dois retratos do \u00edndice SQLite derivado (kg-ssot.index.delta/1)",
+  "description": "O delta leva um retrato (kg-ssot.index.snapshot/1) a outro. \u00c9 gravado por `kg_index.py delta ORIGEM DESTINO --out DELTA`, a partir dos dois retratos j\u00e1 constru\u00eddos, e aplicado por `kg_index.py apply RETRATO DELTA --out NOVO`. Este schema valida o arquivo do delta, com o tipo de cada coluna, e o bloco `x_delta` descreve a ordem e o que o c\u00f3digo confere al\u00e9m dele. O arquivo \u00e9 JSON compacto em UTF-8, com os campos na ordem de `x_delta.fields` e um \\n no fim; o mesmo par de retratos d\u00e1 o mesmo delta, byte a byte, em qualquer plataforma, porque o delta n\u00e3o leva o sha256 do arquivo do retrato (que muda com a vers\u00e3o do SQLite), s\u00f3 o da exporta\u00e7\u00e3o can\u00f4nica. As opera\u00e7\u00f5es s\u00e3o de linha inteira, na ordem das colunas do retrato e na ordem can\u00f4nica de `x_delta.order`: `delete` leva a chave, `insert` leva a linha, e `update` leva as duas, com a chave da linha igual \u00e0 chave. Do meta, as opera\u00e7\u00f5es s\u00f3 tocam as chaves can\u00f4nicas do retrato, e as outras v\u00e3o inteiras em `to_meta`, com o sha256 delas em `to_meta_sha256`; o apply grava o `to_meta` no lugar das da origem. O apply confere, antes de tocar em qualquer coisa, que o retrato tem o `from_commit`, o `from_export_sha256` e as `from_counts`; aplica numa c\u00f3pia, com cada delete e cada update achando exatamente uma linha e cada insert achando a chave livre; confere que a c\u00f3pia d\u00e1 o `to_export_sha256` e as `to_counts`, que o commit do meta \u00e9 o `to_commit` e que o meta fora das chaves can\u00f4nicas d\u00e1 o `to_meta_sha256`. Esse sha256 pega a corrup\u00e7\u00e3o do meta, n\u00e3o a reescrita: o `to_meta` e o `to_meta_sha256` trocados juntos passam. S\u00f3 ent\u00e3o troca o arquivo de sa\u00edda, de uma vez. Qualquer falha sai com rc 2 e nada \u00e9 gravado. Os sha256 de destino provam que o delta chega aonde promete, e n\u00e3o quem o escreveu.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "snapshot_format",
+    "from_commit",
+    "to_commit",
+    "from_export_sha256",
+    "to_export_sha256",
+    "from_counts",
+    "to_counts",
+    "columns",
+    "keys",
+    "to_meta",
+    "to_meta_sha256",
+    "summary",
+    "ops"
+  ],
+  "properties": {
+    "format": {
+      "const": "kg-ssot.index.delta/1"
+    },
+    "snapshot_format": {
+      "const": "kg-ssot.index.snapshot/1",
+      "description": "O formato dos dois retratos."
+    },
+    "from_commit": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$",
+              "maxLength": 40
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "maxLength": 64
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "O commit do retrato de origem (a chave commit do meta); null quando ele n\u00e3o tem commit (fora do git ou na \u00e1rvore suja)."
+    },
+    "to_commit": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{40}$",
+              "maxLength": 40
+            },
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$",
+              "maxLength": 64
+            }
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "O commit do retrato de destino, que o meta do retrato aplicado tem de ter; null como em from_commit."
+    },
+    "from_export_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "maxLength": 64,
+      "description": "O sha256 da exporta\u00e7\u00e3o can\u00f4nica do retrato de origem."
+    },
+    "to_export_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "maxLength": 64,
+      "description": "O sha256 da exporta\u00e7\u00e3o can\u00f4nica do retrato de destino, que o retrato aplicado tem de dar."
+    },
+    "from_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "edges",
+        "external_edges",
+        "graphs"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "external_edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "graphs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "to_counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "edges",
+        "external_edges",
+        "graphs"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "external_edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "graphs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "columns": {
+      "const": {
+        "meta": [
+          "key",
+          "value"
+        ],
+        "graphs": [
+          "file",
+          "sha256",
+          "meta_json"
+        ],
+        "nodes": [
+          "file",
+          "id",
+          "node_type",
+          "status",
+          "impact",
+          "confidence",
+          "label",
+          "narrative",
+          "local_degree",
+          "text_fold",
+          "json"
+        ],
+        "edges": [
+          "key",
+          "file",
+          "from",
+          "to",
+          "edge_type",
+          "event"
+        ],
+        "external_edges": [
+          "key",
+          "file",
+          "from_file",
+          "from",
+          "to_file",
+          "to",
+          "edge_type",
+          "from_ref",
+          "to_ref"
+        ]
+      },
+      "description": "As colunas de cada tabela, na ordem das linhas."
+    },
+    "keys": {
+      "const": {
+        "meta": [
+          "key"
+        ],
+        "graphs": [
+          "file"
+        ],
+        "nodes": [
+          "file",
+          "id"
+        ],
+        "edges": [
+          "key"
+        ],
+        "external_edges": [
+          "key"
+        ]
+      },
+      "description": "As colunas da chave de cada tabela."
+    },
+    "to_meta": {
+      "type": "object",
+      "description": "O meta do destino fora das chaves can\u00f4nicas, por ordem da chave.",
+      "propertyNames": {
+        "not": {
+          "enum": [
+            "format",
+            "commit",
+            "graphs_sha256"
+          ]
+        },
+        "pattern": "^[^\ud800-\udfff]*$"
+      },
+      "additionalProperties": {
+        "type": "string",
+        "pattern": "^[^\ud800-\udfff]*$"
+      }
+    },
+    "to_meta_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$",
+      "maxLength": 64,
+      "description": "O sha256 do to_meta, tirado do destino: o JSON com as chaves em ordem, compacto (separadores , e :), em UTF-8 sem escapar o que n\u00e3o \u00e9 ASCII. O meta fora das chaves can\u00f4nicas do retrato aplicado tem de dar o mesmo."
+    },
+    "summary": {
+      "type": "object",
+      "description": "Quantas opera\u00e7\u00f5es h\u00e1 de cada <tabela>.<opera\u00e7\u00e3o>, por ordem do nome; s\u00f3 os pares com alguma opera\u00e7\u00e3o.",
+      "propertyNames": {
+        "enum": [
+          "meta.delete",
+          "meta.insert",
+          "meta.update",
+          "graphs.delete",
+          "graphs.insert",
+          "graphs.update",
+          "nodes.delete",
+          "nodes.insert",
+          "nodes.update",
+          "edges.delete",
+          "edges.insert",
+          "edges.update",
+          "external_edges.delete",
+          "external_edges.insert",
+          "external_edges.update"
+        ]
+      },
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 1
+      }
+    },
+    "ops": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/delete"
+          },
+          {
+            "$ref": "#/$defs/insert"
+          },
+          {
+            "$ref": "#/$defs/update"
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "delete": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "const": "delete"
+            },
+            "table": {
+              "const": "meta"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              },
+              "prefixItems": [
+                {
+                  "enum": [
+                    "commit",
+                    "graphs_sha256"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "const": "delete"
+            },
+            "table": {
+              "const": "graphs"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "const": "delete"
+            },
+            "table": {
+              "const": "nodes"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "const": "delete"
+            },
+            "table": {
+              "const": "edges"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key"
+          ],
+          "properties": {
+            "op": {
+              "const": "delete"
+            },
+            "table": {
+              "const": "external_edges"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "insert": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "insert"
+            },
+            "table": {
+              "const": "meta"
+            },
+            "row": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "anyOf": [
+                {
+                  "prefixItems": [
+                    {
+                      "const": "format"
+                    },
+                    {
+                      "const": "kg-ssot.index.snapshot/1"
+                    }
+                  ]
+                },
+                {
+                  "prefixItems": [
+                    {
+                      "const": "commit"
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40}$",
+                          "maxLength": 40
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$",
+                          "maxLength": 64
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "prefixItems": [
+                    {
+                      "const": "graphs_sha256"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$",
+                      "maxLength": 64
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "insert"
+            },
+            "table": {
+              "const": "graphs"
+            },
+            "row": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "insert"
+            },
+            "table": {
+              "const": "nodes"
+            },
+            "row": {
+              "type": "array",
+              "minItems": 11,
+              "maxItems": 11,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "insert"
+            },
+            "table": {
+              "const": "edges"
+            },
+            "row": {
+              "type": "array",
+              "minItems": 6,
+              "maxItems": 6,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "insert"
+            },
+            "table": {
+              "const": "external_edges"
+            },
+            "row": {
+              "type": "array",
+              "minItems": 9,
+              "maxItems": 9,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "update": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "update"
+            },
+            "table": {
+              "const": "meta"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              },
+              "prefixItems": [
+                {
+                  "enum": [
+                    "format",
+                    "commit",
+                    "graphs_sha256"
+                  ]
+                }
+              ]
+            },
+            "row": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "anyOf": [
+                {
+                  "prefixItems": [
+                    {
+                      "const": "format"
+                    },
+                    {
+                      "const": "kg-ssot.index.snapshot/1"
+                    }
+                  ]
+                },
+                {
+                  "prefixItems": [
+                    {
+                      "const": "commit"
+                    },
+                    {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{40}$",
+                          "maxLength": 40
+                        },
+                        {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{64}$",
+                          "maxLength": 64
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "prefixItems": [
+                    {
+                      "const": "graphs_sha256"
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$",
+                      "maxLength": 64
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "update"
+            },
+            "table": {
+              "const": "graphs"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            },
+            "row": {
+              "type": "array",
+              "minItems": 3,
+              "maxItems": 3,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$",
+                  "maxLength": 64
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "update"
+            },
+            "table": {
+              "const": "nodes"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 2,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            },
+            "row": {
+              "type": "array",
+              "minItems": 11,
+              "maxItems": 11,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "update"
+            },
+            "table": {
+              "const": "edges"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            },
+            "row": {
+              "type": "array",
+              "minItems": 6,
+              "maxItems": 6,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "op",
+            "table",
+            "key",
+            "row"
+          ],
+          "properties": {
+            "op": {
+              "const": "update"
+            },
+            "table": {
+              "const": "external_edges"
+            },
+            "key": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 1,
+              "items": {
+                "type": "string",
+                "pattern": "^[^\ud800-\udfff]*$"
+              }
+            },
+            "row": {
+              "type": "array",
+              "minItems": 9,
+              "maxItems": 9,
+              "prefixItems": [
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[^\ud800-\udfff]*$"
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^[^\ud800-\udfff]*$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "x_delta": {
+    "format": "kg-ssot.index.delta/1",
+    "snapshot_format": "kg-ssot.index.snapshot/1",
+    "fields": [
+      "format",
+      "snapshot_format",
+      "from_commit",
+      "to_commit",
+      "from_export_sha256",
+      "to_export_sha256",
+      "from_counts",
+      "to_counts",
+      "columns",
+      "keys",
+      "to_meta",
+      "to_meta_sha256",
+      "summary",
+      "ops"
+    ],
+    "tables": [
+      "meta",
+      "graphs",
+      "nodes",
+      "edges",
+      "external_edges"
+    ],
+    "ops": [
+      "delete",
+      "insert",
+      "update"
+    ],
+    "column_types": {
+      "meta": [
+        "text",
+        "meta_value"
+      ],
+      "graphs": [
+        "text",
+        "sha256",
+        "text?"
+      ],
+      "nodes": [
+        "text",
+        "text",
+        "text?",
+        "text?",
+        "number?",
+        "number?",
+        "text?",
+        "text?",
+        "count",
+        "text",
+        "text"
+      ],
+      "edges": [
+        "text",
+        "text",
+        "text",
+        "text",
+        "text?",
+        "text?"
+      ],
+      "external_edges": [
+        "text",
+        "text",
+        "text",
+        "text?",
+        "text",
+        "text?",
+        "text?",
+        "text?",
+        "text?"
+      ]
+    },
+    "meta_value_types": {
+      "format": "format",
+      "commit": "commit",
+      "graphs_sha256": "sha256"
+    },
+    "order": "as tabelas na ordem de tables; dentro de cada uma, os delete, os insert e os update, cada grupo ordenado pela chave, comparada como lista de textos por ponto de c\u00f3digo, sem chave repetida; o load_delta recusa outra ordem",
+    "canonical_meta": [
+      "format",
+      "commit",
+      "graphs_sha256"
+    ],
+    "encoding": "JSON compacto (separadores , e :), UTF-8 sem escapar o que n\u00e3o \u00e9 ASCII, sem NaN, os campos na ordem de fields e \\n no fim",
+    "checked_by_apply_not_by_schema": [
+      "a chave da linha de um update \u00e9 igual \u00e0 chave dele",
+      "as opera\u00e7\u00f5es est\u00e3o na ordem can\u00f4nica (order), sem chave repetida",
+      "o summary conta exatamente as opera\u00e7\u00f5es",
+      "o to_meta_sha256 \u00e9 o sha256 do to_meta",
+      "o JSON n\u00e3o repete chave num objeto",
+      "o retrato de origem tem o from_commit, o from_export_sha256 e as from_counts",
+      "cada delete e cada update acham exatamente uma linha, e cada insert acha a chave livre",
+      "o retrato aplicado d\u00e1 o to_export_sha256 e as to_counts, o commit do meta \u00e9 o to_commit e o meta fora das chaves can\u00f4nicas d\u00e1 o to_meta_sha256"
+    ]
+  }
+}

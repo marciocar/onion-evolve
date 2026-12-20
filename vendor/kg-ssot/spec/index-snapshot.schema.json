@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:kg-ssot:spec:index-snapshot.schema.json",
+  "title": "Retrato do índice SQLite derivado (kg-ssot.index.snapshot/1)",
+  "description": "O retrato é um arquivo SQLite derivado de um corpus de grafos, construído por `kg_index.py build` do git (a árvore de trabalho com --root, ou os objetos de um commit com --repo e --commit), com as mesmas regras de arquivo do `kg_query --root`. O git segue como a fonte, e o retrato só se lê. Este schema valida o relatório JSON que `kg_index.py build` imprime, e o bloco `x_snapshot` descreve o arquivo: as tabelas, as colunas na ordem da exportação, as chaves, o meta canônico, o SQL do esquema e o SQL da exportação canônica. O arquivo é reproduzível: dois builds do mesmo commit, com o mesmo Python e o mesmo SQLite, dão o mesmo sha256. Não há carimbo de hora: o `built_at` é a data do commit. Entre plataformas e versões do SQLite vale a igualdade da exportação canônica (`kg_index.py export`), e não a do arquivo. O build exige o FTS5 e as funções JSON do SQLite: sem eles, sai com rc 2 e não grava nada. A exportação canônica é uma linha JSON por linha de tabela, gerada pelo próprio SQLite e ordenada por tabela e por chave, com os números pelo printf('%.15g') do SQLite. O sha256 dela é o do texto das linhas unidas por \\n, em UTF-8, sem \\n no fim. Do meta, só as chaves de `canonical_meta` entram nela. Todo texto gravado escreve o surrogate solto como \\udXXX (o escape do JSON), para o UTF-8 do SQLite aceitar; o texto sem surrogate não muda.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "commit",
+    "dirty",
+    "bytes",
+    "sha256",
+    "export_sha256",
+    "counts",
+    "unreadable"
+  ],
+  "properties": {
+    "format": {
+      "const": "kg-ssot.index.snapshot/1"
+    },
+    "commit": {
+      "description": "O commit lido: o do --commit, ou o HEAD com --root. É null quando a pasta do --root não está num repo git ou quando a árvore está suja (dirty).",
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"
+    },
+    "dirty": {
+      "description": "Com --root, algum grafo do corpus difere do HEAD (na árvore de trabalho ou no índice do git, depois dos filtros do checkout, como o core.autocrlf). O retrato não grava o commit, porque não é o HEAD que ele retrata, e grava worktree=dirty no meta. Sempre false com --commit.",
+      "type": "boolean"
+    },
+    "bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "sha256": {
+      "description": "O sha256 do arquivo do retrato.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "export_sha256": {
+      "description": "O sha256 da exportação canônica.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "nodes",
+        "edges",
+        "external_edges",
+        "graphs"
+      ],
+      "properties": {
+        "nodes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "external_edges": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "graphs": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "unreadable": {
+      "description": "Quantos grafos não se leram e ficaram fora, como no kg_query.",
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "x_snapshot": {
+    "format": "kg-ssot.index.snapshot/1",
+    "columns": {
+      "meta": [
+        "key",
+        "value"
+      ],
+      "graphs": [
+        "file",
+        "sha256",
+        "meta_json"
+      ],
+      "nodes": [
+        "file",
+        "id",
+        "node_type",
+        "status",
+        "impact",
+        "confidence",
+        "label",
+        "narrative",
+        "local_degree",
+        "text_fold",
+        "json"
+      ],
+      "edges": [
+        "key",
+        "file",
+        "from",
+        "to",
+        "edge_type",
+        "event"
+      ],
+      "external_edges": [
+        "key",
+        "file",
+        "from_file",
+        "from",
+        "to_file",
+        "to",
+        "edge_type",
+        "from_ref",
+        "to_ref"
+      ]
+    },
+    "keys": {
+      "meta": [
+        "key"
+      ],
+      "graphs": [
+        "file"
+      ],
+      "nodes": [
+        "file",
+        "id"
+      ],
+      "edges": [
+        "key"
+      ],
+      "external_edges": [
+        "key"
+      ]
+    },
+    "canonical_meta": [
+      "format",
+      "commit",
+      "graphs_sha256"
+    ],
+    "meta_keys": {
+      "format": "o nome do formato",
+      "commit": "o commit lido; ausente quando --root não está num repo git ou quando a árvore está suja",
+      "worktree": "dirty quando algum grafo do --root difere do HEAD; ausente nos outros casos",
+      "graphs_sha256": "o sha256 das linhas <arquivo>\\t<sha256 do arquivo>, por nome, unidas por \\n, de todos os grafos lidos, inclusive os ilegíveis. O sha256 do arquivo é o do blob do commit; com --root fora do git ou na árvore suja, o dos bytes com CRLF trocado por LF",
+      "built_at": "a data do commit (ISO 8601, a do committer); ausente sem commit",
+      "graphs": "quantos grafos foram lidos, inclusive os ilegíveis",
+      "unreadable": "quantos grafos não se leram",
+      "unreadable_files": "a lista [{file, code}] dos ilegíveis, em JSON canônico"
+    },
+    "schema_sql": "\nCREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);\nCREATE TABLE graphs (file TEXT PRIMARY KEY, sha256 TEXT NOT NULL, meta_json TEXT);\nCREATE TABLE nodes (\n  rowid INTEGER PRIMARY KEY,\n  file TEXT NOT NULL, id TEXT NOT NULL,\n  node_type TEXT, status TEXT, impact REAL, confidence REAL,\n  label TEXT, narrative TEXT,\n  local_degree INTEGER NOT NULL DEFAULT 0,\n  text_fold TEXT NOT NULL DEFAULT '',\n  json TEXT NOT NULL,\n  UNIQUE (file, id)\n);\nCREATE TABLE edges (key TEXT PRIMARY KEY, file TEXT NOT NULL, \"from\" TEXT NOT NULL, \"to\" TEXT NOT NULL,\n                    edge_type TEXT, event TEXT);\nCREATE TABLE external_edges (key TEXT PRIMARY KEY, file TEXT NOT NULL, from_file TEXT NOT NULL, \"from\" TEXT,\n                             to_file TEXT NOT NULL, \"to\" TEXT, edge_type TEXT, from_ref TEXT, to_ref TEXT);\nCREATE INDEX nodes_type ON nodes (node_type);\nCREATE INDEX nodes_status ON nodes (status);\nCREATE INDEX nodes_id ON nodes (id);\nCREATE INDEX edges_from ON edges (file, \"from\");\nCREATE INDEX edges_to ON edges (file, \"to\");\nCREATE INDEX edges_type ON edges (edge_type);\nCREATE INDEX external_from ON external_edges (from_file, \"from\");\nCREATE INDEX external_to ON external_edges (to_file, \"to\");\nCREATE VIRTUAL TABLE nodes_fts USING fts5(label, narrative, content='nodes', content_rowid='rowid',\n                                          tokenize='unicode61 remove_diacritics 2');\nCREATE TRIGGER nodes_ai AFTER INSERT ON nodes BEGIN\n  INSERT INTO nodes_fts (rowid, label, narrative) VALUES (new.rowid, new.label, new.narrative);\nEND;\nCREATE TRIGGER nodes_ad AFTER DELETE ON nodes BEGIN\n  INSERT INTO nodes_fts (nodes_fts, rowid, label, narrative) VALUES ('delete', old.rowid, old.label, old.narrative);\nEND;\nCREATE TRIGGER nodes_au AFTER UPDATE ON nodes BEGIN\n  INSERT INTO nodes_fts (nodes_fts, rowid, label, narrative) VALUES ('delete', old.rowid, old.label, old.narrative);\n  INSERT INTO nodes_fts (rowid, label, narrative) VALUES (new.rowid, new.label, new.narrative);\nEND;\n",
+    "export_sql": "SELECT line FROM ( SELECT 'a' AS t, key AS k1, '' AS k2, json_array('meta', key, value) AS line FROM meta  WHERE key IN ('format', 'commit', 'graphs_sha256') UNION ALL SELECT 'b', file, '', json_array('graph', file, sha256, meta_json) FROM graphs UNION ALL SELECT 'c', file, id, json_array('node', file, id, node_type, status, CASE typeof(impact) WHEN 'real' THEN printf('%.15g', impact) WHEN 'integer' THEN printf('%d', impact) ELSE impact END, CASE typeof(confidence) WHEN 'real' THEN printf('%.15g', confidence) WHEN 'integer' THEN printf('%d', confidence) ELSE confidence END, label, narrative, local_degree, text_fold, json) FROM nodes UNION ALL SELECT 'd', key, '', json_array('edge', key, file, \"from\", \"to\", edge_type, event) FROM edges UNION ALL SELECT 'e', key, '', json_array('external_edge', key, file, from_file, \"from\", to_file, \"to\", edge_type, from_ref, to_ref) FROM external_edges) ORDER BY t, k1, k2",
+    "count_sql": "SELECT (SELECT count(*) FROM nodes) AS nodes, (SELECT count(*) FROM edges) AS edges, (SELECT count(*) FROM external_edges) AS external_edges, (SELECT count(*) FROM graphs) AS graphs",
+    "export_encoding": "as linhas da exportação unidas por \\n, em UTF-8, sem \\n no fim"
+  }
+}
