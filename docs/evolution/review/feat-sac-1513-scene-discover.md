@@ -2,7 +2,7 @@
 branch: feat/sac-1513-scene-discover
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: 64071e7bd61ee2092b09b9ebef61a984f1d39c8fef9344c9945e216e6278fa25
+reviewed_diff_sha256: 38ab8292f0a14f2aa3176228e2824a5083b4470f53117fc9782b9cff15a25781
 reviewed_code_sha256: 9b915193ce28f9cb97a6ec936a6c600dcdaf633bb82c856240eaad0f75f37a0b
 reviewed_head: b867e96ce
 findings_total: 10
