@@ -286,7 +286,9 @@ tirado da URL.
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
 - **Host:** recusa com 403 o `Host` que não seja `127.0.0.1:<porta>` ou `localhost:<porta>` (DNS rebinding).
-  O servidor **não** confere o `Origin`.
+  O servidor **não** confere o `Origin` (LIMITE: a barreira é o Host, só GET e HEAD, sem cabeçalho CORS). Com dois
+  cabeçalhos `Host`, vale o primeiro (o navegador não manda dois).
+- **Threads:** `ThreadingHTTPServer` sem teto de threads (LIMITE; só escuta no loopback).
 - **Métodos:** só GET e HEAD; o resto recebe 405 com `Allow: GET, HEAD`.
 - **CSP** em toda resposta, os erros inclusos:
   `default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'`.
@@ -302,7 +304,8 @@ tirado da URL.
 
 ## 5. O tour congelado
 
-`scene_tour.py` grava numa pasta estática o que o servidor serviria naquele instante, com `frozen: true`.
+`scene_tour.py` grava numa pasta estática o estado daquele instante, com `frozen: true`, filtrado pela lista de
+permissão (não é tudo o que o servidor serviria: veja o LIMITE no fim desta seção).
 
 ```bash
 python3 -I .claude/utils/scene/scene_tour.py --demo --out <pasta>
@@ -339,16 +342,15 @@ lista de permissão, com tipo, e cubra no caso (t8) da família `scene_tour`.
 ```bash
 python3 -I .claude/utils/scene/scene_lint.py <cena.yaml>           # a cena
 python3 -I .claude/utils/scene/scene_viewer_check.py [<viewer/>]   # a guarda estática dos visores
-LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene  # a bancada inteira da cena
-LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene_tour   # a bancada do tour
+LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour   # a bancada da cena: as DUAS famílias
 ```
 
 A guarda do visor sai `viewer-check: <código> <arquivo>: <mensagem>` por defeito, com rc 0 ok, 1 defeito e 2
 não mediu. Os códigos são `external-url`, `core-own-state`, `3d-own-state`, `shared-describe`, `shared-nav`,
 `shared-verb`, `mobile-touch` e `3d-no-fallback`.
 
-A bancada termina com o sumário. Conte a linha «Passaram : N». Em 2026-12-20 a família `scene` deu
-**«Passaram : 281»**, com «Pularam : 0» e «Falharam : 0». Os casos de navegador (r2, k7, z5, z8 e outros) precisam
+A bancada termina com o sumário. Conte a linha «Passaram : N». No sha c4f24cd6a a família `scene`
+deu **«Passaram : 281»** e a `scene_tour` deu **11**, com «Pularam : 0» e «Falharam : 0». Os casos de navegador (r2, k7, z5, z8 e outros) precisam
 de um navegador headless: `ONION_SCENE_BROWSER` aponta o binário; sem ele, a bancada procura o
 `chrome-headless-shell` do Playwright e depois `chromium` ou `google-chrome` no PATH, e sem nenhum o caso sai
 como pulo declarado.
@@ -412,8 +414,7 @@ Os outros moldes da família:
 
 ```bash
 bash .claude/validation/lint-artifacts.sh
-LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene
-LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene_tour
+LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour
 ```
 
 Atualize, no mesmo PR, a KB [scene-projection.md](scene-projection.md) (garantia ou limite novo), este manual

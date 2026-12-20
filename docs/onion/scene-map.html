@@ -60,7 +60,7 @@ escreve, e só na pasta <code>--out</code>.</div>
     <div class="box chk"><b>Lint</b><small><code>scene_lint.py</code>: forma e regras nomeadas; o servidor e o tour rodam o lint antes</small></div>
   </div>
   <div class="row">
-    <div class="box run"><b>Mesmo estado</b><small>o que o servidor serviria em <code>/api/scene</code> e <code>/api/state</code></small></div>
+    <div class="box run"><b>Mesmo estado, filtrado</b><small><code>/api/scene</code> e <code>/api/state</code> pela lista de permissão (sem <code>prop</code>, <code>about</code> nem ofertas)</small></div>
     <span class="arrow" aria-hidden="true">→</span>
     <div class="box tour"><b>Gerador do tour</b><small><code>scene_tour.py</code>: lista de permissão, varredura das portas, escrita atômica</small></div>
     <span class="arrow" aria-hidden="true">→</span>
@@ -117,7 +117,7 @@ escreve, e só na pasta <code>--out</code>.</div>
 <li><code>/api/state</code> sempre responde; <code>?sig</code> igual devolve <code>{"same": true, "age_s": N}</code></li>
 <li>ETag forte, 304 e gzip no visor e no <code>/api/scene</code>; <code>/api/state</code> em <code>no-store</code></li>
 <li><code>view</code>: <code>ready</code>, <code>empty</code> ou <code>error</code>, com <code>view_reason</code></li>
-</ul></td><td>não confere o <code>Origin</code>; o HEAD de uma 414 leva corpo; o motivo fica fora da revisão</td></tr>
+</ul></td><td>não confere o <code>Origin</code> (sem CORS, Host conferido); com dois <code>Host</code> vale o primeiro; <code>ThreadingHTTPServer</code> sem teto de threads (só loopback); o HEAD de uma 414 leva corpo; o motivo fica fora da revisão</td></tr>
 <tr><td>Visores</td><td>
 <ul>
 <li>a aparência vem só do <code>visual</code> do ator; a mesma função nos dois</li>
@@ -134,7 +134,7 @@ escreve, e só na pasta <code>--out</code>.</div>
 <li>lista de permissão com tipo por campo; texto com caminho, e-mail, IP, URL ou token recusa</li>
 <li>varredura das portas antes de publicar; escrita atômica; <code>--out</code> link ou não vazio recusa</li>
 <li>CSP com <code>connect-src 'none'</code>; o shim não finge outra origem</li>
-</ul></td><td>nome fora do registro da federação não é visto; o <code>prop</code>, o <code>about</code> e as ofertas ficam fora da lista</td></tr>
+</ul></td><td>o filtro barra só os padrões que nomeia (<code>/srv/</code>, <code>gho_</code>, <code>github_pat_</code>, <code>sk_live_</code> e JWT passam); nome fora do registro da federação não é visto; o <code>prop</code>, o <code>about</code> e as ofertas ficam fora da lista</td></tr>
 </tbody>
 </table>
 
@@ -142,8 +142,9 @@ escreve, e só na pasta <code>--out</code>.</div>
 <table>
 <thead><tr><th scope="col">Comando</th><th scope="col">O que mede</th></tr></thead>
 <tbody>
-<tr><td><code>LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene</code></td><td>a família <code>run_scene_selftests</code>: lint, adaptador, servidor, CSP, guarda do visor, funções do <code>scene-core.js</code> no node e casos de navegador headless; «Passaram : 281» em 2026-12-20</td></tr>
-<tr><td><code>LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene_tour</code></td><td>a família <code>run_scene_tour_selftests</code>: casos t1 a t10 e t3b do tour</td></tr>
+<tr><td><code>LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour</code></td><td>as DUAS famílias da cena; no sha c4f24cd6a, <code>scene</code> 281 e <code>scene_tour</code> 11</td></tr>
+<tr><td>família <code>scene</code></td><td><code>run_scene_selftests</code>: lint, adaptador, servidor, CSP, guarda do visor, funções do <code>scene-core.js</code> no node e casos de navegador headless; «Passaram : 281» em 2026-12-20</td></tr>
+<tr><td>família <code>scene_tour</code></td><td>a família <code>run_scene_tour_selftests</code>: casos t1 a t10 e t3b do tour</td></tr>
 <tr><td><code>python3 -I .claude/utils/scene/scene_lint.py &lt;cena&gt;</code></td><td>uma cena</td></tr>
 <tr><td><code>python3 -I .claude/utils/scene/scene_viewer_check.py</code></td><td>os visores de <code>viewer/</code></td></tr>
 </tbody>

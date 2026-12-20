@@ -259,7 +259,8 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 - Abra `<pasta>/index.html` (2D) ou `<pasta>/3d.html` (3D).
 - O topo diz «Tour: retrato congelado de …». A faixa diz «Retrato congelado em …», sem âmbar.
 - O tour não envia nada e não busca nada na rede.
-- O gerador recusa (código 1) o retrato com caminho de máquina, e-mail, IP, URL ou token no texto, e o que a
+- O gerador recusa (código 1) o retrato com caminho de máquina, e-mail, IP, URL ou token no texto (só os padrões
+  que ele nomeia: confira o texto da cena antes de publicar), e o que a
   varredura de vazamento das portas achar. Nada sai pela metade: ou a pasta fica pronta, ou nada é escrito.
 - Gerar o tour não publica nada. Publicar a pasta é um ato seu, à parte.
 - Hoje o tour público não desenha os objetos de cena, a legenda não traz o ofício da estação e o hub diz
@@ -298,6 +299,8 @@ Com a opção de movimento reduzido ligada no sistema:
 - o card aparece direto no destino, sem viajar;
 - o som fica mudo.
 
+Para conferir: no console do navegador (F12), `matchMedia('(prefers-reduced-motion: reduce)').matches` dá `true`. Para ligar o movimento: no Windows, Configurações → Acessibilidade → Efeitos visuais → «Efeitos de animação»; no Mac, Ajustes → Acessibilidade → Tela → desligue «Reduzir movimento»; só no Chrome, F12 → ⋮ → More tools → Rendering → «Emulate CSS media feature prefers-reduced-motion» = `no-preference`.
+
 ## 13. Problemas comuns
 
 | Sintoma | Causa provável | O que fazer |
@@ -311,6 +314,8 @@ Com a opção de movimento reduzido ligada no sistema:
 | «3D indisponível: o WebGL deste navegador não compilou o desenho (shader)» | o WebGL falhou ao montar o desenho | use o 2D; avise quem mantém a cena |
 | «3D parou: o contexto WebGL foi perdido» | a placa de vídeo reiniciou | clique em «tentar o 3D de novo» |
 | O hub diz «ofertas não medidas neste retrato» | o retrato agendado não traz ofertas | é esperado; as ofertas só vêm de um pulso rodado com `--self` |
+| O 3D abre mas nada se mexe | o sistema pede movimento reduzido (seção 12), ou a aba está oculta | confira no console e ligue os efeitos de animação (seção 12) |
+| O console mostra erro de CSP com `fonts.googleapis.com` vindo de `about:srcdoc` | uma extensão do navegador tentou carregar fonte externa; a cena não carrega nenhuma | nada a fazer: a política da página barrou, como deve |
 | A tecla não faz nada | Ctrl, Alt ou Cmd apertado, foco num campo de texto, ou a estação não existe | solte o modificador, clique fora do campo |
 | O som não toca | o som está desligado, o movimento reduzido está ligado, ou ainda não houve clique na página | ligue com M; clique na página |
 | O W anda a câmera com o painel aberto | é um limite conhecido | feche o painel com Esc antes de andar |

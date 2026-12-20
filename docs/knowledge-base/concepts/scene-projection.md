@@ -25,7 +25,7 @@ Esta KB diz **o que a cena é e o que ela garante**. Para usar, leia o
 | **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`); fatia 7 no KG-123 (`D_SCENE_3D_EXTRAS_1219`, `I_FROZEN_SNAPSHOT_TOUR`); fatia 8 no KG-124 (`I_V_PROPS_AND_TOUR`, revisão premium itens 1 e 7, `D_SCENE_3D_PREMIUM_SLICES_1219`); fatia 9 no KG-125 (`I_SYNTH_AUDIO_NO_FILES`); fatia 10 no KG-128 (`D_SCENE_3D_PREMIUM_SLICES_1219`); fatia 11 no KG-129 (card local do core); fatia 12 no KG-130 (card local do core, resposta a `C_OBJ_3D_IS_AESTHETIC`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor, gerador do tour) |
-| **Bancada** | família `scene` de `.claude/validation/lint-selftest.sh` (`run_scene_selftests`: 281 casos verdes em 2026-12-20, com mutantes) e família `scene_tour` (`run_scene_tour_selftests`, casos t1 a t10 e t3b); a lista por tema está em «Bancada», abaixo |
+| **Bancada** | duas famílias de `.claude/validation/lint-selftest.sh`, rodadas juntas por `LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour`: `scene` (`run_scene_selftests`, 281 casos verdes no sha c4f24cd6a, com mutantes) e `scene_tour` (`run_scene_tour_selftests`, 11: t1 a t10 e t3b); a lista por tema está em «Bancada», abaixo |
 
 ---
 
@@ -309,8 +309,9 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
 Decisão do maestro `D_SCENE_3D_EXTRAS_1219`, nó `I_FROZEN_SNAPSHOT_TOUR`. O tour mostra a cena (2D e 3D) a quem não
 roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
 
-- **Retrato congelado:** o gerador grava em `tour-data.js` o que o `scene_server.py` serviria em `/api/scene` e
-  `/api/state` naquele instante, com `frozen: true`. Os dois visores leem o `frozen` e mostram «Retrato congelado em
+- **Retrato congelado:** o gerador grava em `tour-data.js` o estado de `/api/scene` e `/api/state` naquele instante,
+  com `frozen: true`, depois de passar pela lista de permissão. Não é tudo o que o `scene_server.py` serviria: a lista
+  descarta o que não nomeia (veja o LIMITE da lista de permissão, abaixo). Os dois visores leem o `frozen` e mostram «Retrato congelado em
   <data>» no lugar do veredito de frescor, sem o âmbar de atraso; o aviso no topo diz que nada ali é ao vivo. É o único
   toque do tour nos visores.
 - **Shim** (`tour/tour-shim.js`): GET (ou HEAD) de `/api/scene` e `/api/state` na MESMA origem da página (o caminho
@@ -380,7 +381,9 @@ roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
 
 - **Só o loopback, só leitura:** escuta em `127.0.0.1` fixo (não há opção para mudar), recusa com 403 um Host que não
   seja `127.0.0.1:<porta>` ou `localhost:<porta>` (DNS rebinding) e responde 405 a todo método que não é GET ou HEAD.
-  O servidor não confere o cabeçalho `Origin`: a barreira de origem é o Host, o CSP e a falta de qualquer rota que escreva.
+  **LIMITE:** o servidor não confere o cabeçalho `Origin`; a barreira é o Host conferido, só GET e HEAD, nenhum
+  cabeçalho CORS e nenhuma rota que escreva. Com dois cabeçalhos `Host`, vale o primeiro (o navegador não manda dois).
+- **LIMITE das threads:** o servidor usa `ThreadingHTTPServer` sem teto de threads; o que o limita é escutar só no loopback.
 - **Mutante de bind fica no loopback:** o caso (s) sobe o mutante em 127.0.0.2, nunca em 0.0.0.0. Na 1ª versão, três
   suítes interrompidas deixaram mutantes órfãos escutando em 0.0.0.0 (achados pelo revisor do pre-pr e derrubados).
 - **Sem URL externa no visor, e a barreira é o CSP:** o scene_server manda em toda resposta, `/3d` inclusa, o CSP
@@ -501,12 +504,15 @@ roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
 
 ### Tour
 
-- **LIMITE do filtro de texto:** é por padrão: nome de pessoa ou de cliente fora do registro da federação não é visto
+- **LIMITE do filtro de texto (revisão final, KG-157):** ele barra só os padrões que nomeia. Caminho de máquina fora da
+  lista (`/srv/`, por exemplo), token `gho_`, `github_pat_` ou `sk_live_` e JWT passam. A entrada é texto do autor da
+  cena (título, frase, rótulo) e o motivo do adaptador, não dado de terceiro.
+- **LIMITE do filtro por nome:** é por padrão: nome de pessoa ou de cliente fora do registro da federação não é visto
   (a família `sub` vê só os ids registrados), nem segredo montado por partes. A varredura tem os tetos dela (conta de
   outra máquina fora do registro). O tour não publica sozinho: publicar é ato de quem roda o gerador. A passada isolada
   de 2026-12-19 reprovou a 1ª versão (lista de bloqueio, `sub` fora, link no `--out`, pasta parcial, «Atrasada», rota
   por sufixo); os sete achados viraram os casos (t2), (t3), (t6), (t7), (t8) e (t9).
-- **LIMITE da lista de permissão (medido em 2026-12-20, KG-157):** o `SCENE_SPEC` e o `STATE_SPEC` do `scene_tour.py`
+- **LIMITE da lista de permissão (medido em 2026-12-20, KG-157; card de cura a abrir):** o `SCENE_SPEC` e o `STATE_SPEC` do `scene_tour.py`
   não têm o `prop` e o `about` da estação nem as ofertas (`cards`, `cards_unnamed`, `cards_over`, `cards_measured`).
   O tour da demo descarta todos e os nomeia na saída. Por isso o tour público não desenha os objetos de cena, a legenda
   do tour não traz o ofício da estação e o hub diz «ofertas não medidas neste retrato». O `view` e o `view_reason`
@@ -514,8 +520,8 @@ roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
 
 ## 🧪 Bancada
 
-Rode `LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene` (e `--families scene_tour` para o tour). Em
-2026-12-20 a família `scene` deu «Passaram : 281», sem pulo, com navegador headless. Os rótulos dos casos se repetem
+A bancada da cena são DUAS famílias. Rode sempre as duas: `LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour`. No sha c4f24cd6a,
+`scene` deu «Passaram : 281» e `scene_tour` deu 11, sem pulo, com navegador headless. Os rótulos dos casos se repetem
 entre fatias (há dois (y1) a (y3) e dois (z1) a (z3)): a frase do caso diz qual é qual. Como acrescentar um caso ou um
 mutante está no [manual de criação](scene-authoring-guide.md).
 
