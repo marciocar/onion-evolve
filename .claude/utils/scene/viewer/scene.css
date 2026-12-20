@@ -109,3 +109,16 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 @media (prefers-reduced-motion: reduce) {
   .station.next .next-arrow { animation: none; }
 }
+/* KG-130 (fatia 12, o verbo do 3D): a luz da sala é a idade do retrato (SceneCore.lightOf), a oferta de card mostra só
+   o id e o foco guiado esmaece as outras estações */
+.station { filter: brightness(var(--light, 1)); }
+#floor.guiding .station:not(.guided) { opacity: .45; }
+.station.guided .station-rect { stroke: var(--go); stroke-width: 3; stroke-opacity: 1; }
+.card2d { font-size: 11px; fill: var(--amber); }
+.card2d.arrived { font-weight: 700; }
+.hub2d { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin: 8px 20px 0; font-size: 13px; color: var(--muted); }
+.hub2d .card2d { color: var(--amber); }
+.hub2d .more, .hub3d .more { color: var(--text); font-weight: 700; }
+.hub3d { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 8px; background: rgba(28, 28, 30, .72); font-size: 13px; color: var(--muted); pointer-events: none; }
+.card3d { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 6px; background: rgba(28, 28, 30, .8); color: var(--amber); font-size: 11px; white-space: nowrap; pointer-events: none; }
+.station3d.guided { outline: 2px solid var(--go); }

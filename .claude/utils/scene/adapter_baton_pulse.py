@@ -32,6 +32,7 @@ import datetime as _dt
 import hashlib
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -195,8 +196,9 @@ def resolve(scene, tsv_path, now=None):
             if hits:
                 row = hits[0]
                 entry["class"] = row.get("class")
+                # a linha dispatch traz o título do card no detail, e o título pode ter nome de cliente: não sai (KG-130)
                 entry["row"] = {"ref": row.get("ref"), "idle_min": row.get("idle_min"), "queue": row.get("queue"),
-                                "detail": row.get("detail")}
+                                "detail": None if row.get("kind") == "dispatch" else row.get("detail")}
                 st_id = (b.get("map") or {}).get(row.get("class"), scene.get("default_state"))
             else:
                 st_id = "absent"
@@ -209,7 +211,60 @@ def resolve(scene, tsv_path, now=None):
         result["attention"] += 1 if entry["attention"] else 0
         result["needs_you"] += 1 if entry["needs_you"] else 0
         result["actors"].append(entry)
+    result["cards"], result["cards_unnamed"], result["cards_over"] = offers(scene, rows, set(pulse))
+    # o retrato só traz ofertas quando o baton-pulse roda com --self (ou CLAUDE_CODE_SESSION_ID), e o TSV não diz se rodou:
+    # sem nenhuma linha dispatch, as ofertas NÃO estão medidas (o hub vazio diria um zero que ninguém mediu)
+    result["cards_measured"] = bool(rows) and any(r.get("kind") == "dispatch" for r in rows)
     return result, None
+
+
+# KG-130: as linhas `dispatch` do retrato são OFERTAS de card a uma sessão (o baton-pulse as escreve como DESPACHAR), não
+# atendimento. Cada uma vira {id, to}. A coluna repo da linha dispatch é o stag do baton-pulse.sh, `nome·sid8` (o def
+# stag de lá); o `to` é o ator (binding kind session, numa fonte cujo adapter é baton-pulse, achada como no resolve:
+# o nome da fonte é livre) cujo match casa a linha session ÚNICA daquele
+# sid. Nome repetido entre sessões não confunde, e sid ambíguo ou ausente dá None.
+# Só o id do card sai, e só se tiver forma de id (PREFIXO-123): o título pode carregar nome de cliente (REGRA 36), e o
+# visor pode ser servido por túnel. A linha com outra forma no ref não vira card; fica contada em cards_unnamed.
+# LIMITE: as linhas ESCALATE_* e o despacho de fato (o card aceito pela sessão) não entram nesta fatia. O retrato agendado
+# (--snapshot sem --self) não traz dispatch: aí cards_measured é falso e o visor diz «ofertas não medidas».
+CARD_ID_RE = re.compile(r"[A-Z][A-Z0-9]{0,9}-[0-9]{1,6}")
+CARDS_MAX = 64   # teto do que o adaptador entrega; o visor mostra menos (SceneCore.cardsView) e diz o resto
+
+
+def _stag_sid8(repo):
+    _, sep, sid8 = (repo or "").rpartition("·")
+    return sid8 if sep and len(sid8) == 8 else None
+
+
+def offers(scene, rows, pulse_sources=("baton-pulse",)):
+    cards, unnamed, over, seen = [], 0, 0, set()
+    sessions = [r for r in rows or [] if r.get("kind") == "session"]
+    for r in rows or []:
+        if r.get("kind") != "dispatch":
+            continue
+        ref = r.get("ref") or ""
+        if not CARD_ID_RE.fullmatch(ref):
+            unnamed += 1
+            continue
+        if ref in seen:
+            continue
+        seen.add(ref)
+        if len(cards) >= CARDS_MAX:
+            over += 1   # o excedente não some: o visor o soma ao «+N fora da cena»
+            continue
+        sid8 = _stag_sid8(r.get("repo"))
+        hits = [x for x in sessions if sid8 and (x.get("ref") or "").startswith(sid8)]
+        srow = hits[0] if len(hits) == 1 else None
+        to = None
+        for actor in (scene.get("actors") or []) if srow else []:
+            b = actor.get("binding") or {}
+            match = b.get("match") or {}
+            if b.get("kind") == "session" and b.get("source") in pulse_sources and match \
+                    and all(srow.get(k) == v for k, v in match.items()):
+                to = actor.get("id")
+                break
+        cards.append({"id": ref, "to": to})
+    return cards, unnamed, over
 
 
 def main(argv):

@@ -14,10 +14,10 @@
 |-------|-------|
 | **Versão** | 1.8.0 |
 | **Data de Criação** | 2026-12-12 |
-| **Última Atualização** | 2026-12-19 (fatia 11, parte do servidor: atalho, cache e estado da tela, KG-129; fatia 9: som sintetizado com chave de ligar e desligar, KG-125; fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; fatia 7: tour público por retrato congelado, KG-123; fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
+| **Última Atualização** | 2026-12-19 (fatia 12: o verbo do 3D, luz pela idade do retrato, ofertas de card e foco guiado, KG-130; antes, fatia 11, parte do servidor: atalho, cache e estado da tela, KG-129; fatia 9: som sintetizado com chave de ligar e desligar, KG-125; antes, fatia 8: objetos de cena, tour guiado e painel em pt-BR, KG-124; antes, fatia 7: tour público por retrato congelado, KG-123; antes, fatia 6: polling condicional por `?sig`, KG-116; antes, 2026-12-18, fatia 5: navegação e leitura, KG-115; antes, fatia 4: o que espera você, KG-114; antes, fatia 3: o `.meta` fora de UTF-8 e os achados 2 a 6 do SAC-1154, KG-76) |
 | **Categoria** | Conceitos |
 | **Grafo** | `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml` (decisão `D_CODETAVERN_VERDICT`, molde `P_MOLD_SCENE_V1_VISUAL`) |
-| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`); fatia 8 no KG-124 (`I_V_PROPS_AND_TOUR`, revisão premium itens 1 e 7, `D_SCENE_3D_PREMIUM_SLICES_1219`) |
+| **Origem** | SAC-1154, selado pelo maestro em 2026-12-12 («Selar e construir»); fatia 2 no SAC-1211; fatia 3 no KG-76 (card local do core, sobre o SAC-1225 e o SAC-1174); fatia 4 no KG-114 (card local do core, nós `I_STATIONS_AS_DATA`, `I_NEEDS_YOU_QUEUE`, `I_V_YOUR_MOVE_FIRST`, `I_V_ONE_STATUS_TWO_RENDERS`); fatia 5 no KG-115 (`I_V_CAMERA_PRESETS_AND_KEYS`, `I_V_MINIMAP_AS_2D`, `I_V_TRANSITION_CUES`); fatia 6 no KG-116 (`I_REVISION_CONDITIONAL_POLL`); fatia 8 no KG-124 (`I_V_PROPS_AND_TOUR`, revisão premium itens 1 e 7, `D_SCENE_3D_PREMIUM_SLICES_1219`); fatia 11 no KG-129 (card local do core); fatia 12 no KG-130 (card local do core, resposta a `C_OBJ_3D_IS_AESTHETIC`) |
 | **Referência dissecada** | `docs/evolution/dissect/codetavern-factory-2026-12/` (veredito: rejeitar o código, colher 5 padrões) |
 | **Peças** | `.claude/utils/scene/` (schema, lint, adaptador, servidor, visores 2D e 3D, guarda do visor) |
 | **Bancada** | família `run_scene_selftests` (casos do SAC-1154 com 3 mutantes, mais 48 casos do 3D, de (p) a (u5), com 94 mutantes, contados da bancada; (p), (p5) e (u) são controles sem mutante, (r8) mede um limite declarado, e vários casos têm mais de um; mais 15 casos da fatia 3, de (v1) a (v9), com 11 mutantes, e 5 códigos novos do lint nos casos (b) e (d); mais 15 registros da fatia 4, de (k1) a (k7), com 5 mutantes; mais 13 registros da fatia 5, de (x1) a (x5), com 11 mutantes; mais 6 registros da fatia 6, (m), (m2a) a (m2c) e (m3), com 4 mutantes; mais 12 registros da fatia 8, de (y1) a (y3), com 9 mutantes) |
@@ -401,6 +401,54 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
   `/api/state`; (y1m) três mutantes (sem atalho, sem 304, sem gzip). (y2) os quatro estados: demo `ready`, retrato
   recusado `error`, cena sem ator e retrato sem casamento `empty`; (y2m) o servidor que diz sempre `ready`. (y3) o 500
   do arquivo ausente, com o mutante sem a captura.
+
+## 💡 O verbo do 3D (fatia 12, KG-130)
+
+Origem: KG-130 (card local do core), resposta à objeção `C_OBJ_3D_IS_AESTHETIC` do grafo codetavern.
+
+Responde à objeção `C_OBJ_3D_IS_AESTHETIC` («o 3D não soma verbo ao retrato»): três coisas que a cena faz e uma
+tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos dois visores, e o 2D segue como queda.
+
+- **O retrato velho escurece a sala.** `SceneCore.lightOf(state, segundos desde a última resposta, servidor calado)`
+  dá um nível de 0 a 1: o retrato fresco vale 1 e desce até 0,55 quando a idade chega ao `stale_after` da fonte; o
+  degradado fica em 0,8 no máximo; `stale` vale 0,4; servidor calado, `unmeasured` e `refused`, 0,3. A idade cresce
+  entre dois polls. `SceneCore.roomLights` põe no escuro a sala cujos atores estão todos sem linha no retrato. O 3D
+  multiplica piso, paredes, hub e cards pelo nível; o 2D aplica `filter: brightness(var(--light))` por estação.
+- **A oferta de card viaja do hub até a sala.** O adaptador lê as linhas `dispatch` do retrato, que são OFERTAS
+  (o `DESPACHAR` do pulso), não atendimento: cada uma vira `state.cards[] = {id, to}`. A coluna repo da linha dispatch
+  é o stag do `baton-pulse.sh` (`nome·sid8`); o `to` é o ator (binding `kind: session`, numa fonte cujo `adapter` é
+  `baton-pulse`, qualquer que seja o nome dela) que casa
+  a linha session ÚNICA daquele sid, ou `null` (sid ausente ou ambíguo). O nome da sessão não conta: duas sessões
+  podem ter o mesmo nome. Só sai o id com forma de id (`PREFIXO-123`): o título pode carregar nome
+  de cliente (REGRA 36) e o visor pode ser servido por túnel; pelo mesmo motivo o ator ligado a uma linha dispatch sai
+  sem o `detail`. A linha com outra forma no ref vira `cards_unnamed`; acima do teto de 64 o excedente vira `cards_over`
+  e entra no «+N».
+  O hub de despacho é um piso fixo do visor, na frente da 1ª sala (fora do schema). `SceneCore.cardTrips` diz quais
+  ids são novos desde o retrato anterior: só esses voam (o 1º retrato não move ninguém, e o card que muda de destino
+  não voa de novo), e o retrato sem medida guarda a memória. `SceneCore.cardsView` mostra as 8 mais novas pela ordem
+  de chegada e põe o resto em «+N fora da cena» no hub. Pela ordem do retrato, a oferta nova depois da 8ª nem seria
+  desenhada (visto no navegador). O rótulo é «oferta: KG-x», um por pilha (`SceneCore.placeLabel`).
+- **Foco guiado.** A tecla G, o botão «Seu próximo passo» e os itens da lista «Sua vez» levam ao ator
+  (`SceneCore.guide` dá o 1º que espera o dono). No 3D a câmera voa até a estação, as outras escurecem, um caminho se
+  acende do hub até ela e o painel abre. No 2D a estação ganha `guided`, as outras esmaecem e a vista rola até ela.
+  Esc desfaz. Só esses gestos mexem no foco do teclado.
+- **Movimento reduzido.** Com `prefers-reduced-motion`, o card aparece direto no destino, a câmera salta e o caminho
+  aparece inteiro; o 2D rola sem animação. Medido no Chrome do Windows por CDP (o Windows desta máquina já reporta
+  `reduce`): com `no-preference` o card voa e pousa, com `reduce` não voa.
+- **Ofertas não medidas.** O `baton-pulse.sh` só emite dispatch com `--self` (ou `CLAUDE_CODE_SESSION_ID`), e o
+  retrato agendado (`--snapshot` do timer) roda sem nenhum dos dois: ele nunca traz ofertas. O TSV não diz se rodou com
+  `--self`, então o adaptador só dá as ofertas por medidas (`cards_measured`) quando há ao menos uma linha dispatch, e
+  sem elas o hub diz «ofertas não medidas neste retrato» (`SceneCore.hubNote`), nunca um zero.
+- **Limites.** As linhas `ESCALATE_*` e o despacho de fato (a sessão que aceitou o card) ficam para depois; hoje quase
+  toda oferta aponta para a vaga de agente do core. Com o timer como está, o hub do retrato agendado fica sempre «não
+  medido»; mudar o timer é de ops, com o maestro. Um zero real de ofertas (retrato com `--self` e nada a oferecer) também
+  lê «não medido», até o produtor emitir um marcador. A guarda lê texto: a chamada dentro de uma string, um 2º caminho
+  desenhado sem o reduce e uma conta de luz com outros nomes não são vistos.
+- **Bancada.** (z1) as funções do verbo, com 14 mutantes (z1a–z1n); (z2) as ofertas no adaptador, com a fixture
+  montada pelo `def stag` extraído do `baton-pulse.sh` (destino pelo sid, só kind session, título fora também do
+  detail, repetido, sem forma de id, excedente do teto, sem dispatch e sem retrato), com nove mutantes (z2a–z2i: inclui o sid8 ambíguo e a fonte renomeada);
+  (z3a–z3l) a guarda `shared-verb` com doze mutantes;
+  (z4) o que o servidor entrega; (z5) a luz `stale` no 2D num navegador headless, com mutante (skip sem navegador).
 
 ## 🔗 Relacionados
 

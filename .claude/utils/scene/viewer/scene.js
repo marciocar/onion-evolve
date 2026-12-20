@@ -10,6 +10,7 @@
   const LATE_MS = 60000;            // o servidor não respondeu por um minuto: o ponto fica âmbar
   let scene = null, state = null, rev = '', lastOk = 0, timer = 0, focused = null;
   let prevState = new Map();   // id -> estado do retrato anterior (SceneCore.trackMoved compara)
+  let prevCards = null;        // KG-130: id do card -> destino, do retrato anterior (SceneCore.cardTrips compara)
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   // KG-125: o som sintetizado, desligado por padrão (scene-core.js); a mesma lógica nos dois visores
   const audio = window.SceneCore.makeAudio({
@@ -148,8 +149,9 @@
       const g = document.querySelector(`.station[data-key="${CSS.escape(key)}"]`);
       if (g) { g.classList.add('pulse'); setTimeout(() => g.classList.remove('pulse'), 1300); }
     }
-    // «Sua vez»: a mesma função do 3D (scene-core.js) conta o que espera o dono e leva ao primeiro item
-    const m = window.SceneCore.renderYourMove(state.actors || [], openPanel);
+    renderCards();
+    // «Sua vez»: a mesma função do 3D (scene-core.js) conta o que espera o dono; o clique leva ao foco guiado (KG-130)
+    const m = window.SceneCore.renderYourMove(state.actors || [], guideTo);
     // KG-124 (revisão premium, item 7): a estação do primeiro item ganha a marca «next» (seta e borda que pulsa;
     // estática com movimento reduzido, pelo CSS)
     const fa = m.first && (state.actors || []).find(x => x.id === m.first.id);
@@ -179,6 +181,60 @@
     $('yourmove').classList.toggle('old', cls !== 'measured');
     $('nextstep').classList.toggle('old', cls !== 'measured');
     t.textContent = text;
+    applyLight(cls === 'late');
+  }
+
+  // KG-130: o retrato velho escurece a sala; a luz sai da MESMA função do 3D (SceneCore.lightOf) e vale por sala
+  function applyLight(late) {
+    const light = window.SceneCore.lightOf(state, lastOk ? (Date.now() - lastOk) / 1000 : 0, late);
+    const byRoom = window.SceneCore.roomLights((scene && scene.rooms) || [], (state && state.actors) || [], light);
+    $('floor').dataset.light = String(light.level); $('floor').dataset.lightWhy = light.why;
+    for (const g of document.querySelectorAll('.station')) g.style.setProperty('--light', String(byRoom.get(g.dataset.key.split('/')[0]) ?? light.level));
+  }
+
+  // KG-130: as ofertas de card (só o id; o título pode levar nome de cliente). Com destino, a etiqueta fica na estação
+  // do ator; sem ator casado, no hub. A oferta que não estava no retrato anterior ganha `arrived` até o próximo retrato.
+  function renderCards() {
+    const tr = window.SceneCore.cardTrips(prevCards, state);
+    prevCards = tr.next;
+    const view = window.SceneCore.cardsView(state.cards || [], prevCards), at = new Map((state.actors || []).map(a => [a.id, a.station]));
+    for (const n of document.querySelectorAll('.card2d')) n.remove();
+    // uma linha por estação («oferta: KG-1 · +N», o mesmo placeLabel do 3D): uma linha por card cobria o ator (visto no navegador)
+    const per = new Map(), hub = [];
+    for (const c of view.shown) {
+      const g = at.has(c.to) ? document.querySelector(`.station[data-key="${CSS.escape(at.get(c.to))}"]`) : null;
+      if (!g) { hub.push(c); continue; }
+      const l = per.get(g) || []; l.push(c); per.set(g, l);
+    }
+    for (const [g, list] of per) {
+      const r = g.querySelector('.station-rect'), x = Number(r.getAttribute('x')), y = Number(r.getAttribute('y'));
+      const t = el('text', { x: x + Number(r.getAttribute('width')) - 10, y: y + 22, 'text-anchor': 'end', class: 'card2d', 'data-cards': list.map(c => c.id).join(' ') }, g);
+      t.textContent = window.SceneCore.placeLabel(list, 1);
+      el('title', {}, t).textContent = list.map(window.SceneCore.cardLabel).join(', ');
+      if (list.some(c => tr.arriving.includes(c.id))) t.classList.add('arrived');
+    }
+    const box = $('hub2d');
+    box.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Hub de despacho' }));
+    for (const c of hub) box.appendChild(Object.assign(document.createElement('span'), { className: 'card2d', textContent: window.SceneCore.cardLabel(c) }));
+    const note = window.SceneCore.hubNote(state, view);
+    if (note) box.appendChild(Object.assign(document.createElement('span'), { className: 'more', textContent: note }));
+    box.dataset.cards = String(view.shown.length); box.dataset.more = String(view.more);
+  }
+
+  // KG-130: o foco guiado no 2D: a estação do ator ganha `guided`, as outras esmaecem, a vista rola até ela (sem
+  // animação com movimento reduzido) e o painel abre. Só o clique ou a tecla G mexem no foco do teclado.
+  function guideTo(id) {
+    const a = ((state && state.actors) || []).find(x => x.id === id); if (!a) return;
+    const g = document.querySelector(`.station[data-key="${CSS.escape(a.station)}"]`);
+    for (const s of document.querySelectorAll('.station')) s.classList.toggle('guided', s === g);
+    $('floor').classList.toggle('guiding', !!g); if (g) $('floor').dataset.guided = a.station;
+    if (g) g.scrollIntoView({ behavior: reduced.matches ? 'auto' : 'smooth', block: 'center' });
+    openPanel(id);
+    const ag = document.querySelector(`.actor[data-actor="${CSS.escape(id)}"]`); if (ag) ag.focus({ preventScroll: true });
+  }
+  function unguide() {
+    $('floor').classList.remove('guiding'); delete $('floor').dataset.guided;
+    for (const s of document.querySelectorAll('.station.guided')) s.classList.remove('guided');
   }
 
   function openPanel(id) {
@@ -201,6 +257,7 @@
   function hideTip() { $('tip').hidden = true; }
 
   function focusStation(num) {
+    unguide();
     for (const g of document.querySelectorAll('.station')) g.classList.toggle('focused', num > 0 && g.dataset.num === String(num));
     focused = num || null;
     const g = num ? document.querySelector(`.station[data-num="${num}"]`) : null;
@@ -251,7 +308,8 @@
     if (act && act.kind !== 'walk') stopTour();   // quem navega toma o controle: o tour para (WASD não anda no 2D)
     if (act && act.kind === 'station') { e.preventDefault(); focusStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); focusStation(0); }
-    else if (e.key === 'Escape') { stopTour(); closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
+    else if (act && act.kind === 'guide') { e.preventDefault(); const g = window.SceneCore.guide((state && state.actors) || []); if (g) guideTo(g.id); }
+    else if (e.key === 'Escape') { stopTour(); closePanel(); unguide(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
   // o 3D cai aqui quando o navegador não tem WebGL, o shader falha ou o contexto se perde (scene3d.js): diga qual

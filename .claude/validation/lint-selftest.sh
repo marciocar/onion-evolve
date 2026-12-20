@@ -80004,7 +80004,7 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129)"
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129), fatia 12: o verbo do 3D, luz, ofertas e foco guiado (KG-130)"
   # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
@@ -81124,13 +81124,13 @@ PY
   #      Presença das duas linhas em sequência; MUTANTE: o else preso ao if do tour (o defeito achado no KG-124) reprova.
   _sc_y_poll() { python3 -I -c 'import sys
 s = open(sys.argv[1], encoding="utf-8").read()
-print(int("redraw(); }\n      else { if (state) { state.age_s = d.age_s; } renderLive(); }\n      if (autoTour && state)" in s))' "$1"; }
+print(int("redraw(); }\n      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)\n      if (autoTour && state)" in s))' "$1"; }
   if [ "$(_sc_y_poll "${sc}/viewer/scene3d.js")" = "1" ]; then record_pass "scene: (y5) o 3D: o ramo same do polling fica preso ao if (!d.same), com ?tour=1 ou sem"
   else record_fail "scene: (y5)" "o else do ramo same não segue o if (!d.same) no scene3d.js"; fi
   _scene3d_viewer_copy muty5
-  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/muty5/scene3d.js" "      else { if (state) { state.age_s = d.age_s; } renderLive(); }
+  if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/muty5/scene3d.js" "      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)
       if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)" "      if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
-      else { if (state) { state.age_s = d.age_s; } renderLive(); }" && [ "$(_sc_y_poll "${sb}/muty5/scene3d.js")" = "0" ]; then
+      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)" && [ "$(_sc_y_poll "${sb}/muty5/scene3d.js")" = "0" ]; then
     record_pass "scene: (y5) mutante com o else preso ao if do tour reprova no (y5)"
   else record_fail "scene: (y5) mutante" "não visto ou âncora não casou no scene3d.js"; fi
   # (y3) o scene.v1 aceita prop do vocabulário e about até 90 caracteres, e recusa (shape) o prop de fora e o about longo;
@@ -81588,6 +81588,189 @@ TWOEOF
     if [ ! -e "${sb}/clean/__pycache__" ] && [ -d "${sb}/mutpyc/__pycache__" ]; then record_pass "scene: (v8) lint, adaptador e guarda não criam __pycache__; o mutante sem o dont_write_bytecode cria"
     else record_fail "scene: (v8)" "limpa com pycache=$([ -e "${sb}/clean/__pycache__" ] && echo sim || echo não) mutante com pycache=$([ -d "${sb}/mutpyc/__pycache__" ] && echo sim || echo não)"; fi
   else record_fail "scene: (v8)" "mutação não aplicada: o dont_write_bytecode não casou 1 vez no adapter_baton_pulse.py"; fi
+  # ── KG-130 (fatia 12): o verbo do 3D, a resposta a C_OBJ_3D_IS_AESTHETIC. A luz é a idade do retrato, a oferta de card
+  #    (só o id) viaja do hub até a sala do ator, e o foco guiado vai ao que espera o dono, pela MESMA função nos dois
+  #    visores (scene-core.js). LIMITE: o voo e o caminho desenhados no canvas só um navegador com WebGL mede; aqui se
+  #    medem as funções, o adaptador, a guarda e o que o servidor entrega.
+  # (z1) SceneCore: lightOf (fresco 1, metade da idade 0,78, no limite 0,55, degradado ≤ 0,8, stale 0,4, servidor calado,
+  #      unmeasured e refused 0,3), roomLights (a sala só com atores sem linha fica no escuro), cardTrips (o 1º retrato não
+  #      faz ninguém viajar, só o id novo viaja, o card que muda de destino não voa de novo, o retrato sem medida guarda a
+  #      memória), cardsView (as 8 mais novas pela ordem de chegada e «+N»), cardLabel (só o id), placeLabel (3 por pilha e «+N»), hubNote (sem dispatch, «ofertas não medidas»; o «+N» soma cards_over), guide (o 1º que espera o dono) e a tecla G.
+  if ! command -v node >/dev/null 2>&1; then record_skip "scene: (z1) sem node nesta máquina: as funções do verbo do 3D não foram testadas fora do navegador"
+  else
+    cat > "${sb}/verb.js" <<'JS'
+global.window = {}; require(process.argv[2]); const C = window.SceneCore;
+const L = (st, x, late) => C.lightOf(st, x, late).level;
+const m = {status:"measured", age_s:0, stale_after:1200};
+const light = [L(m,0), L({...m, age_s:600},0), L(m,1200), L({...m,age_s:5000},0), L({...m,status:"degraded"},0), L({...m,status:"stale"},0), L(m,0,true), L(null,0), L({status:"refused"},0)].join(",");
+const rooms=[{id:"r1",stations:[{id:"a"}]},{id:"r2",stations:[{id:"b"}]},{id:"r3",stations:[{id:"c"}]}], act=[{station:"r1/a",state:"working"},{station:"r2/b",state:"absent"},{station:"r3/c",state:"absent"},{station:"r3/c",state:"idle"}];
+const rl = [...C.roomLights(rooms, act, {level:0.9})].map(x=>x.join(":")).join(",");
+const s1={status:"measured",cards:[{id:"KG-1",to:"a"}]}, s2={status:"measured",cards:[{id:"KG-1",to:"b"},{id:"KG-2",to:"a"}]};
+const f=C.cardTrips(null,s1), g=C.cardTrips(f.next,s2), u=C.cardTrips(g.next,{status:"unmeasured"}), back=C.cardTrips(u.next,s2);
+const trips=[f.arriving.length, g.arriving.join("+"), u.next===g.next, back.arriving.length, [...g.next.keys()].join("+"), C.cardsView(s2.cards, g.next, 1).shown[0].id].join(",");
+const v=C.cardsView(Array.from({length:11},(_,i)=>({id:"KG-"+i})));
+const gd = C.guide([{id:"x",station:"r/x",needs_you:false},{id:"y",station:"r/y",needs_you:true,next:{who:"you",kind:"k",label:"Faça"}}]);
+console.log([light, rl, trips, `${v.shown.length}:${v.more}:${C.cardLabel({id:"KG-9"})}`, gd ? `${gd.id}:${gd.station}:${gd.label}` : "-", C.guide([]) === null, (C.keyAction("G",4)||{}).kind, C.placeLabel([{id:"KG-1"},{id:"KG-2"},{id:"KG-3"},{id:"KG-4"}]), [C.hubNote({status:"measured",cards_measured:false},{more:0}), C.hubNote({status:"measured",cards_measured:true,cards_over:2},{more:3}), C.hubNote({status:"measured",cards_measured:true},{more:0}) === "", C.hubNote(null,{more:0})].join("/")].join("|"));
+JS
+    _sc_verb_test() { node "${sb}/verb.js" "$1" 2>&1; }
+    verb_want="1,0.78,0.55,0.55,0.8,0.4,0.3,0.3,0.3|r1:0.9,r2:0.3,r3:0.9|0,KG-2,true,0,KG-2+KG-1,KG-2|8:3:oferta: KG-9|y:r/y:Faça|true|guide|oferta: KG-1 · oferta: KG-2 · oferta: KG-3 · +1|ofertas não medidas neste retrato/+5 fora da cena/true/ofertas não medidas neste retrato"
+    j="$(_sc_verb_test "${sc}/viewer/scene-core.js")"
+    if [ "${j}" = "${verb_want}" ]; then record_pass "scene: (z1) SceneCore: a luz desce com a idade do retrato e apaga no stale, a sala sem linha fica escura, só o card novo viaja, teto de 8 com +N, o rótulo é só o id, G e o guia vão ao que espera você"
+    else record_fail "scene: (z1)" "lido=«${j}» esperado=«${verb_want}»"; fi
+    for mut in "z1a~let level = 1 - DIM_SPAN * (lim > 0 ? Math.min(1, age / lim) : 0);~let level = 1;~a luz que desce com a idade" \
+               "z1b~if (late) return { level: LIGHT_DARK, why: 'late' };~if (false) return { level: LIGHT_DARK, why: 'late' };~o escuro do servidor calado" \
+               "z1c~blind ? Math.min(light.level, LIGHT_DARK) : light.level~light.level~a sala escura sem linha no retrato" \
+               "z1d~if (prev && !prev.has(c.id)) arriving.push(c.id);~if (prev && prev.get(c.id) !== (c.to || null)) arriving.push(c.id);~o voo só do id novo (o card que muda de destino voaria de novo)" \
+               "z1e~if (prev && !prev.has(c.id)) arriving.push(c.id);~if (!prev || !prev.has(c.id)) arriving.push(c.id);~o 1º retrato parado" \
+               "z1f~if (st === 'unmeasured' || st === 'refused') return { arriving: [], next: prev };~if (false) return { arriving: [], next: prev };~a memória que o retrato sem medida guarda" \
+               "z1g~const CARDS_SHOWN = 8;~const CARDS_SHOWN = 99;~o teto de 8 cards" \
+               "z1h~const cardLabel = c => \`oferta: \${c.id}\`;~const cardLabel = c => \`\${c.title || c.id}\`;~o rótulo só com o id, como oferta" \
+               "z1i~const first = yourMove(actors).first;~const first = yourMove(actors).items[1] || null;~o guia ao 1º que espera o dono" \
+               "z1j~if (k === 'g') return { kind: 'guide' };~~a tecla G" \
+               "z1k~return rest > 0 ? \`\${head} · +\${rest}\` : head;~return head;~o +N do rótulo da pilha" \
+               "z1l~    for (const id of arriving) next.set(id, now.get(id));~~a oferta nova primeiro (pela ordem do retrato, a nova depois da 8ª nem seria desenhada)" \
+               "z1m~ || !state.cards_measured) return OFFERS_UNMEASURED;~) return OFFERS_UNMEASURED;~o hub que diz «não medidas» em vez de um zero" \
+               "z1n~ + (Number(state.cards_over) || 0);~;~o excedente do adaptador no «+N»"; do
+      IFS='~' read -r mid anc sub why <<< "${mut}"
+      _scene3d_viewer_copy "mutverb${mid}"
+      if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutverb${mid}/scene-core.js" "${anc}" "${sub}"; then
+        j="$(_sc_verb_test "${sb}/mutverb${mid}/scene-core.js")"
+        if [ "${j}" != "${verb_want}" ]; then record_pass "scene: (${mid}) mutante sem ${why} muda o resultado: o caso (z1) o pega"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu: «${j}»"; fi
+      else record_fail "scene: (${mid})" "âncora «${anc}» não casou 1 vez no scene-core.js"; fi
+    done
+  fi
+  # (z2) o adaptador lê as linhas dispatch como OFERTAS, no formato REAL do produtor: a coluna repo é o stag do
+  #      baton-pulse.sh (`nome·sid8`), e a fixture é montada pelo `def stag` extraído de lá (o caso não drifta do
+  #      produtor; se a emissão do dispatch deixar de pôr o stag na coluna repo, o caso cai). O destino é o ator (kind
+  #      session) que casa a linha session ÚNICA daquele sid: o nome da sessão não conta (KG-79 tem nome igual ao repo e
+  #      sid desconhecido ⇒ null). Só o id com forma de id sai; o título nunca, nem pelo detail de um ator ligado a uma
+  #      linha dispatch; repetido sai uma vez; sem forma de id conta em cards_unnamed; acima de 64 o excedente conta em
+  #      cards_over; sem nenhuma linha dispatch, cards_measured é falso (o retrato agendado roda sem --self). Na cena da
+  #      fixture, o hub é kind dispatch e a curadoria casa o repo do hub: o casamento só por kind session leva à curadoria.
+  #      Duas sessões dividem um sid8 (KG-80 ⇒ null), e a mesma cena com a fonte renomeada (`pulso`, adapter baton-pulse)
+  #      dá as mesmas ofertas: a fonte é achada pelo adapter, como no resolve (2ª passada do KG-130).
+  local bp="${REPO_ROOT}/.claude/validation/baton-pulse.sh"
+  python3 -I - "${bp}" "${demo_tsv}" "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY' > "${sb}/z2gen.log" 2>&1
+import re, sys
+bp, demo, scene, sb = sys.argv[1:5]
+src = open(bp, encoding="utf-8").read()
+m = re.search(r"^def stag\(s\):.*$", src, re.M)
+assert m and src.count("('dispatch', o[2], o[4], o[0],") == 1, "o produtor mudou o stag ou a coluna repo do dispatch"
+ns = {}; exec(m.group(0), ns); stag = ns["stag"]
+lines = open(demo, encoding="utf-8").read().splitlines()
+head, tail = lines[0], lines[-2:]
+sid = {k: f"{k * 4}{'abcd'}-0000-4000-8000-00000000000{n}" for n, k in enumerate("12345", 1)}
+S = lambda k, cls, repo: f"session\t{sid.get(k, k)}\t{cls}\t{repo}\t0\t1\tdemo\tx"
+D = lambda ref, name, k, det: f"dispatch\t{ref}\tSendMessage\t{stag({'name': name, 'sid': sid[k] if k in sid else k})}\t\t\tdemo-core\t{det}"
+sess = [S("1", "ACTIVE", "demo-core"), S("2", "IDLE_WITH_QUEUE", "demo-hub"), S("3", "IDLE_NO_QUEUE", "demo-curation"),
+        S("4", "UNREACHABLE", "demo-ops"), S("5", "ACTIVE", "fora-da-cena"),
+        S("6666abcd-0000-4000-8000-000000000061", "ACTIVE", "demo-core"), S("6666abcd-0000-4000-8000-000000000062", "ACTIVE", "demo-ops")]
+disp = [D("KG-77", "sessao-do-hub", "2", "DESPACHAR: KG-77 «titulo-sigiloso-de-teste»"), D("KG-78", "ninguem", "5", "x"),
+        D("KG-77", "sessao-do-hub", "2", "de novo"), D("sem forma de id", "sessao-do-hub", "2", "x"),
+        D("KG-79", "demo-hub", "9999ffff-0000-4000-8000-000000000009", "x"),
+        D("KG-80", "ambigua", "6666abcd-0000-4000-8000-000000000061", "x")]
+open(f"{sb}/offers.tsv", "w", encoding="utf-8").write("\n".join([head] + sess + disp + tail) + "\n")
+open(f"{sb}/nodisp.tsv", "w", encoding="utf-8").write("\n".join([head] + sess + tail) + "\n")
+many = [D(f"KG-{900 + i}", "sessao-do-hub", "2", "x") for i in range(66)]
+open(f"{sb}/many.tsv", "w", encoding="utf-8").write("\n".join([head] + sess + many + tail) + "\n")
+y = open(scene, encoding="utf-8").read()
+for a, b in (("binding: {<<: *baton, match: {repo: demo-hub}}", "binding: {<<: *baton, kind: dispatch, match: {repo: demo-hub}}"),
+             ("binding: {<<: *baton, match: {repo: demo-curation}}", "binding: {<<: *baton, match: {repo: demo-hub}}"),
+             ("binding: {<<: *baton, match: {repo: demo-ops}}", "binding: {<<: *baton, kind: dispatch, match: {ref: KG-77}}")):
+    assert y.count(a) == 1, a
+    y = y.replace(a, b)
+open(f"{sb}/offers-scene.yaml", "w", encoding="utf-8").write(y)
+r = y.replace("  baton-pulse:\n    adapter: baton-pulse", "  pulso:\n    adapter: baton-pulse")
+assert r != y and "source: baton-pulse" in r, "a fonte da cena da demo mudou de forma"
+open(f"{sb}/offers-renamed.yaml", "w", encoding="utf-8").write(r.replace("source: baton-pulse", "source: pulso"))
+print("ok")
+PY
+  _sc_offers() {   # $1 adaptador · imprime rc|ofertas|unnamed|título|measured, sem-dispatch, over
+    local o1 o2 o3
+    if out="$(python3 -I "$1" "${sb}/offers-scene.yaml" --tsv "${sb}/offers.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+    o1="${rc}|$(_sc_j '",".join(c["id"]+":"+str(c["to"]) for c in d["cards"])+"|"+str(d["cards_unnamed"])')|$(grep -c 'titulo-sigiloso' <<< "${out}" || true)|$(_sc_j 'str(d["cards_measured"])')"
+    out="$(python3 -I "$1" "${sb}/offers-scene.yaml" --tsv "${sb}/nodisp.tsv" 2>&1)" || true; o2="$(_sc_j 'str(d["cards_measured"])+":"+str(len(d["cards"]))')"
+    out="$(python3 -I "$1" "${sb}/offers-scene.yaml" --tsv "${sb}/many.tsv" 2>&1)" || true; o3="$(_sc_j 'str(len(d["cards"]))+":"+str(d["cards_over"])')"
+    out="$(python3 -I "$1" "${sb}/offers-renamed.yaml" --tsv "${sb}/offers.tsv" 2>&1)" || true; o4="$(_sc_j '"renomeada="+",".join(c["id"]+":"+str(c["to"]) for c in d["cards"])')"
+    printf '%s|%s|%s|%s' "${o1}" "${o2}" "${o3}" "${o4}"; }
+  z2_want="0|KG-77:curation,KG-78:None,KG-79:None,KG-80:None|1|0|True|False:0|64:2|renomeada=KG-77:curation,KG-78:None,KG-79:None,KG-80:None"
+  if [ "$(cat "${sb}/z2gen.log")" != "ok" ]; then record_fail "scene: (z2)" "a fixture não nasceu do produtor: $(head -c 300 "${sb}/z2gen.log")"
+  else
+    j="$(_sc_offers "${ad}")"
+    if out="$(python3 -I "${ad}" "${sc}/demo/scene.demo.yaml" --tsv "${sb}/nao-existe.tsv" 2>&1)"; then rc=0; else rc=$?; fi
+    j0="$(_sc_j 'str(d["cards"])+"|"+d["status"]+"|"+str(d["cards_measured"])')"
+    if [ "${j}" = "${z2_want}" ] && [ "${j0}" = "[]|unmeasured|False" ]; then record_pass "scene: (z2) as ofertas no formato real do baton-pulse (stag nome·sid8): o destino sai pelo sid, só ator kind session, o título nunca sai (nem pelo detail), repetido uma vez, sem forma de id contado, o excedente do teto contado e sem dispatch as ofertas não estão medidas"
+    else record_fail "scene: (z2)" "lido=«${j}» esperado=«${z2_want}» sem retrato=«${j0}»"; fi
+    for mut in "z2a~        if not CARD_ID_RE.fullmatch(ref):~        if False:~a forma de id" \
+               "z2b~and all(srow.get(k) == v for k, v in match.items()):~and True:~o casamento pelo match" \
+               "z2c~        hits = [x for x in sessions if sid8 and (x.get(\"ref\") or \"\").startswith(sid8)]~        hits = [x for x in sessions if x.get(\"repo\") == (r.get(\"repo\") or \"\").rpartition(\"·\")[0]]~o destino pelo sid (pelo nome da sessão)" \
+               "z2d~            if b.get(\"kind\") == \"session\" and ~            if ~o casamento só com ator kind session" \
+               "z2e~\"detail\": None if row.get(\"kind\") == \"dispatch\" else row.get(\"detail\")}~\"detail\": row.get(\"detail\")}~o título fora do detail do ator" \
+               "z2f~            over += 1   # o excedente não some: o visor o soma ao «+N fora da cena»~            pass~o excedente do teto contado" \
+               "z2g~    result[\"cards_measured\"] = bool(rows) and any(r.get(\"kind\") == \"dispatch\" for r in rows)~    result[\"cards_measured\"] = bool(rows)~as ofertas não medidas sem dispatch" \
+               "z2h~        srow = hits[0] if len(hits) == 1 else None~        srow = hits[0] if hits else None~o sid8 ambíguo que dá null" \
+               "z2i~b.get(\"source\") in pulse_sources and match~b.get(\"source\") == \"baton-pulse\" and match~a fonte achada pelo adapter (nome renomeado)"; do
+      IFS='~' read -r mid anc sub why <<< "${mut}"
+      rm -rf "${sb}/mut${mid}"; mkdir -p "${sb}/mut${mid}"; cp "${sc}/scene_lint.py" "${sb}/mut${mid}/"; cp -r "${sc}/schema" "${sb}/mut${mid}/"
+      if _scene3d_mutate "${ad}" "${sb}/mut${mid}/adapter_baton_pulse.py" "${anc}" "${sub}"; then
+        j="$(_sc_offers "${sb}/mut${mid}/adapter_baton_pulse.py")"
+        if [ "${j}" != "${z2_want}" ]; then record_pass "scene: (${mid}) mutante sem ${why} muda as ofertas: «${j}»"
+        else record_fail "scene: (${mid}) mutante" "sobreviveu: «${j}»"; fi
+      else record_fail "scene: (${mid})" "âncora não casou 1 vez no adapter_baton_pulse.py"; fi
+    done
+  fi
+  # (z3) guarda shared-verb: o viewer real passa (caso p); cada mutante reprova com o código. O 3D sem lightOf, o 2D sem
+  #      guide, a luz feita à mão no 3D, o diff de cards à mão no 3D, o teto cortado à mão no 2D, o card que voa com
+  #      movimento reduzido, o caminho animado com movimento reduzido e o 2D que rola animado com movimento reduzido; desde a
+  #      2ª passada, a idade usada à mão (z3i), um 2º rolar animado (z3j) e um voo marcado fora do reduce (z3k).
+  for mut in "z3a~scene3d.js~window.SceneCore.lightOf(state,~SceneCoreX.lightOf(state,~o 3D sem chamar lightOf" \
+             "z3b~scene.js~window.SceneCore.guide((state~SceneCoreX.guide((state~o 2D sem chamar guide" \
+             "z3c~scene3d.js~window.SceneCore.lightOf(state, lastOk ? (Date.now() - lastOk) / 1000 : 0, liveClass() === 'late')~({ level: 1 - (state ? state.age_s / 1200 : 0), why: 'own' })~a luz calculada no 3D" \
+             "z3d~scene3d.js~const tr = window.SceneCore.cardTrips(prevCards, state);~const tr = { arriving: ((state && state.cards) || []).filter(c => !prevCards.has(c.id)).map(c => c.id), next: prevCards };~o diff de cards no 3D" \
+             "z3e~scene.js~window.SceneCore.cardsView(state.cards || [], prevCards)~({ shown: (state.cards || []).slice(0, 8), more: 0 })~o teto de cards cortado no 2D" \
+             "z3f~scene3d.js~if (!reduced.matches) for (const id of tr.arriving)~for (const id of tr.arriving)~o card que voa com movimento reduzido" \
+             "z3g~scene3d.js~shown = reduced.matches ? N :~shown = false ? N :~o caminho animado com movimento reduzido" \
+             "z3h~scene.js~behavior: reduced.matches ? 'auto' : 'smooth'~behavior: 'smooth'~o 2D que rola animado com movimento reduzido" \
+             "z3i~scene3d.js~drawHub(nowMs, light.level);~drawHub(nowMs, 1 - state.age_s * 0.0001);~a idade do retrato usada à mão no 3D" \
+             "z3j~scene.js~block: 'center' });~block: 'center' }); g.scrollIntoView({ behavior: 'smooth' });~um 2º rolar animado fora do reduce" \
+             "z3k~scene3d.js~    prevCards = tr.next;~    prevCards = tr.next; for (const id of tr.arriving) trips.set(id, 0);~um voo marcado fora do laço do reduce" \
+             "z3l~scene.js~block: 'center' });~block: 'center' }); g.scrollIntoView({ behavior: \`smooth\` });~um rolar animado escrito com crase"; do
+    IFS='~' read -r mid file anc sub why <<< "${mut}"
+    _scene3d_viewer_copy "mut${mid}"
+    if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then
+      _scene3d_vc "${sb}/mut${mid}"
+      if [ "${rc}" = "1" ] && grep -q "viewer-check: shared-verb ${file}" <<< "${out}"; then record_pass "scene: (${mid}) mutante com ${why} reprova com shared-verb (rc 1)"
+      else record_fail "scene: (${mid})" "esperado rc 1 shared-verb ${file}, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+    else record_fail "scene: (${mid})" "âncora não casou 1 vez no ${file}"; fi
+  done
+  # (z4) o servidor entrega o verbo: o /api/state da demo leva cards (lista) e cards_unnamed, o / traz o hub do 2D e o /3d
+  #      e o / dizem a tecla G
+  if command -v curl >/dev/null 2>&1; then
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    j="$({ curl -s "${u}/api/state" | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(type(d.get("cards")).__name__, d.get("cards_unnamed"), sep=":", end="")'; printf '|'; curl -s "${u}/" | grep -c 'id="hub2d"'; printf '|'; curl -s "${u}/3d" | grep -c 'G leva ao que espera você'; printf '|'; curl -s "${u}/" | grep -c 'G leva ao que espera você'; } 2>/dev/null | tr -d '\n')"; _sc_srv_down
+    if [ "${j}" = "list:0|1|1|1" ]; then record_pass "scene: (z4) o /api/state leva cards e cards_unnamed, o / traz o hub do 2D, e o / e o /3d dizem a tecla G"
+    else record_fail "scene: (z4)" "lido=«${j}»"; fi
+  else record_skip "scene: (z4) sem curl: o verbo servido não foi medido"; fi
+  # (z5) NO NAVEGADOR: o 2D da demo (retrato de 2026-12-12, vencido) acende a luz «stale» de 0,4 no piso e em cada
+  #      estação, e traz o hub de despacho. O MUTANTE (stale aceso em 1 no scene-core.js servido) não chega a 0,4. Sem
+  #      navegador na máquina: skip declarado. LIMITE: com --disable-3d-apis o /3d cai no 2D; o voo, o caminho e o G no
+  #      canvas foram vistos por CDP no notebook (KG-130), não nesta bancada.
+  if [ -z "${br}" ] || ! command -v curl >/dev/null 2>&1; then record_skip "scene: (z5) sem navegador headless (ou curl): a luz do retrato não foi medida no navegador, só pelos casos z1 e z3"
+  else
+    local domz domzm
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domz="$(_scene3d_dom "${u}/")"; _sc_srv_down
+    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
+    if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz5/viewer/scene-core.js" "LIGHT_STALE = 0.4" "LIGHT_STALE = 1"; then
+      _sc_srv_up "${sb}/mutz5/scene_server.py"; u="$(cat "${sb}/url")"; domzm="$(_scene3d_dom "${u}/")"; _sc_srv_down
+      if [ -z "${domz}" ]; then record_skip "scene: (z5) o navegador (${br##*/}) não devolveu DOM: a luz não foi medida"
+      elif grep -q 'id="floor"[^>]*data-light="0.4"' <<< "${domz}" && grep -q 'data-light-why="stale"' <<< "${domz}" \
+        && grep -q 'class="station"[^>]*style="--light: 0.4;"' <<< "${domz}" && grep -q 'id="hub2d"' <<< "${domz}" \
+        && ! grep -q 'id="floor"[^>]*data-light="0.4"' <<< "${domzm}"; then
+        record_pass "scene: (z5) no navegador (${br##*/}) o retrato vencido acende 0,4 no piso e nas estações do 2D, com o hub; o mutante com o stale aceso não chega a 0,4"
+      else record_fail "scene: (z5)" "piso=$(grep -o 'id="floor"[^>]*' <<< "${domz}" | head -c 200) mutante=$(grep -o 'id="floor"[^>]*' <<< "${domzm}" | head -c 200)"; fi
+    else record_fail "scene: (z5)" "âncora do stale não casou 1 vez no scene-core.js"; fi
+  fi
   # (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh: mudou lá, muda aqui no mesmo PR (como o (j))
   local bp_k ad_k bp_c ad_c
   bp_k="$(python3 -I -c 'import re,sys

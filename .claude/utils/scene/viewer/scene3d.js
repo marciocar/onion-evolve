@@ -24,6 +24,11 @@
   const PULSE_MS = 1200, FLY_MS = 700, WALK_STEP = 1.5, ZOOM_STATION = 0.4;
   let cam = { tx: 0, tz: 0, k: 1 }, flight = null, curStation = 0, prevState = new Map();
   const pulses = new Map();   // chave da estação -> instante (ms) em que piscou; some depois de PULSE_MS
+  // KG-130: o hub de despacho é um piso fixo na frente da 1ª sala (fora do schema); a oferta de card nova voa dele até a
+  // estação do ator que a recebe. O foco guiado (G ou «Seu próximo passo») traça o caminho do hub até a estação.
+  const HUBZ = -ROOMZ * 0.85, TRIP_MS = 1600, GUIDE_MS = 3000, GUIDE_DIM = 0.45;
+  let prevCards = null, guided = null;   // guided = {key, id, t0}
+  const trips = new Map();   // id do card -> instante (ms) em que saiu do hub; some ao chegar
 
   function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }
 
@@ -157,7 +162,7 @@
       list.forEach((a, i) => actors.push({ id: a.id, title: a.title, station: s, x: s.x + (i + 1 - (list.length + 1) / 2) * (PLATE / (list.length + 1)), z: s.z + 0.2 }));
     }
     const depth = Math.max(1, rooms.length);
-    return { rooms, cols, stations, actors, depth, home: { tx: 0, tz: ((depth - 1) * ROOMZ) / 2, k: 1 } };
+    return { rooms, cols, stations, actors, depth, home: { tx: 0, tz: (HUBZ + (depth - 1) * ROOMZ) / 2, k: 1 } };
   }
 
   // ── a figura por pose, lida do visual do ator: work (bancada, ferramenta batendo), wave (braço acenando),
@@ -245,9 +250,48 @@
     return a && layout ? layout.stations.find(q => q.key === a.station) || null : null;
   }
 
+  // ── KG-130: o hub de despacho, as ofertas de card (só o id) e o caminho do foco guiado ──
+  const placeAt = new Map();   // lugar (chave da estação ou 'hub') -> [x, y, z] do topo da pilha (o rótulo se projeta daqui)
+  const hubRest = i => [-1.2 + (i % 4) * 0.8, 0.22 + Math.floor(i / 4) * 0.1, HUBZ];   // sem ator casado: fica no hub
+  function stationRest(p, perStation) {   // empilhado no canto do nicho do ator que recebe a oferta
+    const k = perStation.get(p.station.key) || 0; perStation.set(p.station.key, k + 1);
+    return [p.station.x + PLATE / 2 - 0.55, 0.16 + k * 0.1, p.station.z - PLATE / 2 + 0.55];
+  }
+  function drawHub(nowMs, level) {   // o hub e as ofertas vêm do mesmo retrato: escurecem com ele
+    const k = 0.4 + 0.6 * level;
+    draw(M.cyl, chain(T(0, 0.04, HUBZ), S(3.6, 0.08, 1.6)), [0.24 * k, 0.27 * k, 0.32 * k, 1]);   // o piso do hub
+    const view = window.SceneCore.cardsView((state && state.cards) || [], prevCards), per = new Map();
+    placeAt.clear();
+    let hubN = 0;
+    for (const c of view.shown) {
+      const p = c.to ? layout.actors.find(q => q.id === c.to) : null, rest = p ? stationRest(p, per) : hubRest(hubN++);
+      let pos = rest;
+      const t0 = trips.get(c.id);
+      if (t0 !== undefined) {
+        const u = Math.min(1, (nowMs - t0) / TRIP_MS), e = u * u * (3 - 2 * u), from = [0, 0.3, HUBZ];
+        pos = [from[0] + (rest[0] - from[0]) * e, from[1] + (rest[1] - from[1]) * e + 1.6 * Math.sin(Math.PI * u), from[2] + (rest[2] - from[2]) * e];
+        if (u >= 1) trips.delete(c.id);
+      }
+      if (t0 === undefined) placeAt.set(p ? p.station.key : 'hub', rest);   // o card em voo não leva rótulo até pousar
+      draw(M.cube, chain(T(pos[0], pos[1], pos[2]), S(0.55, 0.06, 0.38)), [0.95 * k, 0.78 * k, 0.35 * k, 1]);
+    }
+    $('stage').dataset.trips = String(trips.size);   // o voo em curso, lido pela bancada e pelo navegador
+    $('stage').dataset.cards = String(view.shown.length); $('stage').dataset.cardsMore = String(view.more);
+    if (guided) {
+      const s = layout.stations.find(q => q.key === guided.key);
+      if (s) {
+        const N = 16, shown = reduced.matches ? N : Math.min(N, Math.ceil(N * 1.5 * (nowMs - guided.t0) / GUIDE_MS));
+        for (let i = 1; i <= shown; i++) {
+          const f = i / N, x = s.x * f, z = HUBZ + (s.z + PLATE / 2 - HUBZ) * f;
+          draw(M.sphere, chain(T(x, 0.14, z), S(0.2, 0.08, 0.2)), [0.19, 0.82, 0.35, 0.9]);
+        }
+      }
+    }
+  }
+
   function animated() {
     if (reduced.matches || document.hidden || !state) return false;
-    if (flight || pulses.size || nextStation()) return true;
+    if (flight || pulses.size || nextStation() || trips.size || (guided && performance.now() - guided.t0 < GUIDE_MS)) return true;
     return (state.actors || []).some(a => a.attention || ['work', 'wave', 'fail'].includes((a.visual || {}).pose));
   }
 
@@ -257,8 +301,13 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1), w = canvas.clientWidth, h = canvas.clientHeight;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
     gl.viewport(0, 0, canvas.width, canvas.height);
-    gl.clearColor(0.11, 0.11, 0.12, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    const width = layout.cols * STX, depth = (layout.depth - 1) * ROOMZ;
+    // KG-130: a luz da cena é a idade do retrato (SceneCore.lightOf): o retrato velho escurece a sala
+    const light = window.SceneCore.lightOf(state, lastOk ? (Date.now() - lastOk) / 1000 : 0, liveClass() === 'late');
+    const roomLit = window.SceneCore.roomLights(layout.rooms, (state && state.actors) || [], light);
+    $('stage').dataset.light = String(light.level); $('stage').dataset.lightWhy = light.why;
+    const amb = 0.5 + 0.5 * light.level;
+    gl.clearColor(0.11 * amb, 0.11 * amb, 0.12 * amb, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    const width = layout.cols * STX, depth = (layout.depth - 1) * ROOMZ - HUBZ;
     const aspect = w / Math.max(1, h), fit = Math.max(width / aspect, depth + 3) * 0.95 + 4;
     if (flight) {
       const u = Math.min(1, ((now || performance.now()) - flight.t0) / FLY_MS), e = u * u * (3 - 2 * u);
@@ -270,13 +319,15 @@
     const nowMs = now || performance.now(), t = nowMs / 1000, old = liveClass() !== 'measured';
     for (const [k, born] of pulses) if (nowMs - born > PULSE_MS) pulses.delete(k);
     $('stage').dataset.pulses = String(pulses.size);   // o pisca em curso, lido pela bancada e pelo navegador
-    layout.rooms.forEach((room, ri) => draw(M.cube, chain(T(0, -0.06, ri * ROOMZ), S(width + 0.4, 0.1, ROOMZ - 0.5)), [0.17, 0.17, 0.19, 1]));
+    const lit = (c, l) => [c[0] * l, c[1] * l, c[2] * l, 1];
+    layout.rooms.forEach((room, ri) => draw(M.cube, chain(T(0, -0.06, ri * ROOMZ), S(width + 0.4, 0.1, ROOMZ - 0.5)), lit([0.17, 0.17, 0.19], 0.4 + 0.6 * roomLit.get(room.id))));
+    const gk = guided ? guided.key : null;
     for (const s of layout.stations) {
-      const c = rgb(s.color);
+      const c = rgb(s.color), l = roomLit.get(s.room.id) * (gk && gk !== s.key ? GUIDE_DIM : 1);   // o foco guiado apaga as outras
       const born = pulses.get(s.key), glow = born === undefined ? 0 : Math.max(0, 1 - (nowMs - born) / PULSE_MS);   // o pisca da estação, na cor dela
-      draw(M.cube, chain(T(s.x, 0.05, s.z), S(PLATE, 0.1, PLATE)), [...mix(mix([0.17, 0.17, 0.19], c, 0.22), c, glow), 1]);   // piso do nicho: tinta de identidade
-      draw(M.cube, chain(T(s.x, 0.4, s.z - PLATE / 2 + 0.05), S(PLATE, 0.7, 0.1)), [...mix([0.2, 0.2, 0.22], c, 0.75), 1]);  // parede do fundo
-      draw(M.cube, chain(T(s.x - PLATE / 2 + 0.05, 0.25, s.z), S(0.1, 0.4, PLATE)), [...mix([0.2, 0.2, 0.22], c, 0.5), 1]);  // mureta lateral
+      draw(M.cube, chain(T(s.x, 0.05, s.z), S(PLATE, 0.1, PLATE)), lit(mix(mix([0.17, 0.17, 0.19], c, 0.22), c, glow), l));   // piso do nicho: tinta de identidade
+      draw(M.cube, chain(T(s.x, 0.4, s.z - PLATE / 2 + 0.05), S(PLATE, 0.7, 0.1)), lit(mix([0.2, 0.2, 0.22], c, 0.75), l));  // parede do fundo
+      draw(M.cube, chain(T(s.x - PLATE / 2 + 0.05, 0.25, s.z), S(0.1, 0.4, PLATE)), lit(mix([0.2, 0.2, 0.22], c, 0.5), l));  // mureta lateral
     }
     const before = queue.length;
     for (const s of layout.stations) if (s.prop) drawProp(s, t);
@@ -284,6 +335,7 @@
     const ns = nextStation();
     $('stage').dataset.nextStation = ns ? String(ns.num) : '';
     if (ns) drawNextArrow(ns, t);
+    drawHub(nowMs, light.level);
     const byId = new Map(((state && state.actors) || []).map(a => [a.id, a]));
     for (const p of layout.actors) { const a = byId.get(p.id); if (a) drawActor(p, a, t, old); }
     flush();
@@ -307,6 +359,8 @@
       d.querySelector('.num').textContent = String(s.num).padStart(2, '0'); d.querySelector('.name').textContent = s.title;
       box.appendChild(d);
     }
+    const hub = document.createElement('div'); hub.className = 'hub3d'; hub.id = 'hub3d';
+    hub.innerHTML = '<span class="name">Hub de despacho</span> <span class="more"></span>'; box.appendChild(hub);
     for (const p of layout.actors) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'actor3d'; b.dataset.actor = p.id; b.dataset.station = p.station.key;
       b.innerHTML = '<b></b><span></span>'; b.querySelector('b').textContent = p.title;
@@ -320,6 +374,11 @@
     for (const d of box.querySelectorAll('.room3d')) { const [x, y] = project(-width / 2 + 0.1, 1.1, Number(d.dataset.room) * ROOMZ - PLATE / 2, w, h); d.style.transform = `translate(${x}px, ${y - 30}px)`; }
     const byKey = new Map(layout.stations.map(s => [s.key, s]));
     for (const d of box.querySelectorAll('.station3d')) { const s = byKey.get(d.dataset.key); const [x, y] = project(s.x - PLATE / 2 + 0.2, 0.8, s.z - PLATE / 2, w, h); d.style.transform = `translate(${x}px, ${y}px)`; }
+    const hub = $('hub3d'); if (hub) { const [x, y] = project(0, 0, HUBZ + 0.95, w, h); hub.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`; }
+    for (const d of box.querySelectorAll('.card3d')) {
+      const at = placeAt.get(d.dataset.place);
+      d.hidden = !at; if (at) { const [x, y] = project(at[0], 0.05, at[2] + 0.5, w, h); d.style.transform = `translate(${x}px, ${y}px) translate(-50%, 4px)`; }   // sob a pilha: em cima, cobria o nome da estação
+    }
     const byId = new Map(((state && state.actors) || []).map(a => [a.id, a]));
     for (const b of box.querySelectorAll('.actor3d')) {
       const p = layout.actors.find(q => q.id === b.dataset.actor), a = byId.get(b.dataset.actor);
@@ -332,7 +391,7 @@
   const fmtTime = iso => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '—'; };
   function renderHeader() {
     // a mesma função do 2D (scene-core.js): contagem, lista e primeiro item; o 3D ainda foca o ator no palco
-    window.SceneCore.renderYourMove((state && state.actors) || [], id => { openPanel(id); const b = document.querySelector(`.actor3d[data-actor="${CSS.escape(id)}"]`); if (b) b.focus({ preventScroll: true }); });
+    window.SceneCore.renderYourMove((state && state.actors) || [], guideTo);   // KG-130: o clique leva ao foco guiado
     renderLive();
   }
   // o veredito da fonte, um só para o ponto, os rótulos e o canvas: «late» quando o servidor calou por mais de 1 min
@@ -381,12 +440,13 @@
   function goStation(num) {
     const to = num ? stationCam(num) : layout.home;
     if (!to) return;
+    if (guided) unguide();
     curStation = num; focusStation(num); flyTo(to); renderMini();
   }
   function walk(dx, dz) {
     const lim = (layout.cols * STX) / 2, far = (layout.depth - 1) * ROOMZ;
-    flight = null; curStation = 0; focusStation(0);
-    cam = { tx: Math.max(-lim, Math.min(lim, cam.tx + dx * WALK_STEP * Math.max(cam.k, 0.5))), tz: Math.max(-2, Math.min(far + 2, cam.tz + dz * WALK_STEP * Math.max(cam.k, 0.5))), k: cam.k };
+    flight = null; curStation = 0; focusStation(0); if (guided) unguide();
+    cam = { tx: Math.max(-lim, Math.min(lim, cam.tx + dx * WALK_STEP * Math.max(cam.k, 0.5))), tz: Math.max(HUBZ - 1, Math.min(far + 2, cam.tz + dz * WALK_STEP * Math.max(cam.k, 0.5))), k: cam.k };
     renderMini(); redraw();
   }
   // KG-115: o minimapa 2D no canto: as células e o aria-label saem do mesmo SceneCore que o 2D usa; clicar voa à estação
@@ -403,6 +463,50 @@
     soundForSnapshot(tr.moved);
     for (const b of document.querySelectorAll('.actor3d')) b.classList.toggle('moved', tr.moved.includes(b.dataset.actor));
     if (!reduced.matches) for (const key of tr.stations) pulses.set(key, performance.now());
+  }
+  // KG-130: a cada retrato, a oferta de card que não estava no anterior sai do hub e voa até a estação do ator; o card
+  // que permanece não voa de novo. Com movimento reduzido ele aparece direto no destino. Só o id vai ao DOM (REGRA 36).
+  function markCards() {
+    const tr = window.SceneCore.cardTrips(prevCards, state);
+    prevCards = tr.next;
+    if (!reduced.matches) for (const id of tr.arriving) {
+      const c = ((state && state.cards) || []).find(x => x.id === id);
+      if (c && c.to && layout.actors.some(q => q.id === c.to)) trips.set(id, performance.now());
+    }
+    const box = $('labels'), view = window.SceneCore.cardsView((state && state.cards) || [], prevCards);
+    for (const d of box.querySelectorAll('.card3d')) d.remove();
+    // um rótulo por lugar (a estação do ator ou o hub), com os ids da pilha: um rótulo por card se sobrepunha (visto no
+    // navegador headless). Até 3 rótulos de oferta por lugar; o resto vira «+N».
+    const places = new Map();
+    for (const c of view.shown) {
+      const p = c.to ? layout.actors.find(q => q.id === c.to) : null, key = p ? p.station.key : 'hub';
+      const pl = places.get(key) || { who: p ? p.title : null, cards: [] }; pl.cards.push(c); places.set(key, pl);
+    }
+    for (const [key, pl] of places) {
+      const d = document.createElement('span'); d.className = 'card3d'; d.dataset.place = key;
+      d.dataset.cards = pl.cards.map(c => c.id).join(' ');
+      d.textContent = window.SceneCore.placeLabel(pl.cards);
+      d.title = pl.who ? `${pl.cards.length} oferta(s) para ${pl.who}` : `${pl.cards.length} oferta(s) sem sessão casada na cena`;
+      box.appendChild(d);
+    }
+    const more = $('hub3d') && $('hub3d').querySelector('.more'); if (more) more.textContent = window.SceneCore.hubNote(state, view);
+  }
+  // KG-130: o foco guiado vai ao ator pedido (o botão «Seu próximo passo», um item da lista «Sua vez» ou a tecla G, que
+  // pega o 1º de SceneCore.guide): a câmera voa até a estação (salto com movimento reduzido), as outras escurecem, o
+  // caminho do hub até ela se acende e o painel abre. Só esses gestos mexem no foco do teclado.
+  function guideTo(id) {
+    const p = layout && layout.actors.find(q => q.id === id); if (!p) return;
+    guided = { key: p.station.key, id, t0: performance.now() };
+    curStation = p.station.num; flyTo(stationCam(p.station.num)); renderMini();
+    for (const d of document.querySelectorAll('.station3d')) d.classList.toggle('guided', d.dataset.key === p.station.key);
+    $('stage').dataset.guided = p.station.key;
+    openPanel(id);
+    const b = document.querySelector(`.actor3d[data-actor="${CSS.escape(id)}"]`); if (b) b.focus({ preventScroll: true });
+  }
+  function unguide() {
+    guided = null; delete $('stage').dataset.guided;
+    for (const d of document.querySelectorAll('.station3d.guided')) d.classList.remove('guided');
+    redraw();
   }
   function focusStation(num) {
     for (const d of document.querySelectorAll('.station3d')) d.classList.toggle('focused', num > 0 && d.dataset.num === String(num));
@@ -452,7 +556,8 @@
     if (act && act.kind === 'station') { e.preventDefault(); goStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); goStation(0); }
     else if (act && act.kind === 'walk') { e.preventDefault(); walk(act.dx, act.dz); }
-    else if (e.key === 'Escape') { stopTour(); closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
+    else if (act && act.kind === 'guide') { e.preventDefault(); const g = window.SceneCore.guide((state && state.actors) || []); if (g) guideTo(g.id); }
+    else if (e.key === 'Escape') { stopTour(); closePanel(); if (guided) unguide(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
   $('yourmove').addEventListener('click', () => { const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open)); });
@@ -463,8 +568,8 @@
     try {
       const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
-      if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved(); renderMini(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
-      else { if (state) { state.age_s = d.age_s; } renderLive(); }
+      if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved(); markCards(); renderMini(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
+      else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)
       if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
     } catch (err) { renderLive(); redraw(); }
     schedule();
