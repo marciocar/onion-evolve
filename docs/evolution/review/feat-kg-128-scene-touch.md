@@ -3,7 +3,7 @@ branch: feat/kg-128-scene-touch
 pr: pendente
 date: 2026-12-20
 reviewed_diff_sha256: pendente
-reviewed_head: 2eedc296d
+reviewed_head: d57b52bc3
 rounds: 3
 findings_total: 10
 findings_real: 10
@@ -49,3 +49,4 @@ durante o tour para o tour (z7m).
 ## Cura do cabeçalho e rebase sobre a main
 
 O notebook mediu no Chrome a 390×844 o cabeçalho com 183 px (botões da fatia 8 em três linhas); a cura (o `.nextstep` encolhe no bloco ≤ 480 px, mutante z7s) o leva a 128 px. Depois, rebaseado sobre a main com as fatias 9 (som), 11 e 12: as teclas M e G juntas no texto das teclas e o export do `SceneCore` com o som, o verbo e o gesto. Família scene: 280 passaram, 0 falharam.
+- O minimapa do 3D saía da tela no desktop (medido pelo notebook no Chrome: 21 px fora a 1400×900; 5 px já na main). Curado com a coluna de 100svh em qualquer largura (z7t). Família scene: 281 passaram.
