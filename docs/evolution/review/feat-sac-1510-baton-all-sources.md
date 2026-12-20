@@ -2,7 +2,8 @@
 branch: feat/sac-1510-baton-all-sources
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 467674a0b16adf991133706251f424ceb54eb45bdada7ce3ea163df2d96d1a70
+reviewed_code_sha256: 3f8e3a300ab51d2a7a365af6d826605b36548fd4a20e4bbece21b734ec8cb0cf
 reviewed_head: 2da3e68b5
 findings_total: 8
 findings_real: 1
