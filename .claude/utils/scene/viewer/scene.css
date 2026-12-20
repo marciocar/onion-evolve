@@ -149,7 +149,7 @@ body.three .panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-
   .stage { min-height: 0; height: 100%; }
   #floor { min-width: var(--vbw, 0); }
   .minimap { width: 128px; right: 8px; bottom: 8px; }
-  .panel { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 55vh; border-radius: 16px 16px 0 0; }
+  .panel, body.three .panel { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 55vh; border-radius: 16px 16px 0 0; }
   .actor3d, .card3d, .hub3d, .station3d .name, .tip, .keys, .panel dl { font-size: 12px; }
   .actor-label, .actor-state, .card2d { font-size: 12px; }
 }

@@ -143,7 +143,7 @@ TOUCH_3D = ("window.SceneCore.camPan(", "window.SceneCore.camZoom(", "window.Sce
 TOUCH_OWN = re.compile(r"\bstate\.reason\b|\bcanvas\.addEventListener\(\s*['\"](?:pointer\w*|wheel)['\"]")   # motivo na faixa à mão; gesto só no canvas
 MOBILE_MEDIA = "@media (max-width: 480px)"
 MOBILE_NEED = ("touch-action: none", )   # no scene.css, fora do bloco do celular (o palco inteiro)
-MOBILE_BLOCK_NEED = (".keys .keys-text { display: none; }", ".panel { position: fixed;")
+MOBILE_BLOCK_NEED = (".keys .keys-text { display: none; }", ".panel, body.three .panel { position: fixed;")
 MIN_FONT_PX = 12
 FELL_TEXT_KEYS = ("'no-webgl': '", "'shader': '", "'context-lost': '")
 
@@ -423,8 +423,15 @@ def check_mobile_css(ctext, defects):
     block = m.group(1)
     outside = ctext[:m.start()] + ctext[m.end():]
     outside = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", outside)
-    if re.search(r"(?:^|\})\s*\.panel\s*\{[^}]*position:\s*absolute", outside):
-        defects.append(("mobile-touch", "scene.css", "the overlay panel is for the 3D stage only (body.three .panel): on the 2D desktop it covers the stations"))
+    flat = re.sub(r"/\*.*?\*/", " ", outside, flags=re.S)
+    for sels, body in _rules(flat):
+        if re.search(r"position:\s*(?:absolute|fixed)", body) and any(re.search(r"\.panel$", x) and not x.startswith("body.three ") for x in sels):
+            defects.append(("mobile-touch", "scene.css", "the overlay panel is for the 3D stage only (body.three .panel): on the 2D desktop it covers the stations"))
+            break
+    if re.search(r"body\.three\s+\.panel\s*\{[^}]*position:\s*absolute", flat):
+        bflat = re.sub(r"/\*.*?\*/", " ", block, flags=re.S)
+        if not any("body.three .panel" in sels and re.search(r"position:\s*fixed", body) for sels, body in _rules(bflat)):
+            defects.append(("mobile-touch", "scene.css", f"the {MOBILE_MEDIA} block must also name body.three .panel in the drawer rule: the 3D overlay rule is more specific and would win on the phone"))
     for need in MOBILE_NEED:
         if not re.search(r"\.stage\s*\{[^}]*" + re.escape(need), outside):
             defects.append(("mobile-touch", "scene.css", f".stage needs {need!r} (the gesture belongs to the scene, not the page)"))

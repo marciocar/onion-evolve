@@ -473,7 +473,7 @@ com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A c
 - **Arrasto só com o botão esquerdo.** No mouse, só o botão esquerdo desloca a câmera; o direito e o do meio ficam
   com o navegador, e um movimento com o botão já solto (o `pointerup` engolido por um menu ou fora do palco) solta o
   ponteiro em vez de a câmera seguir o cursor. A guarda `mobile-touch` exige os dois testes, com mutantes z7n e z7o.
-- **Painel sobreposto.** No 3D de desktop o painel do ator flutua sobre o palco, que não encolhe ao abri-lo (`body.three .panel`; no 2D de desktop o chão segue encolhendo, porque o painel sobreposto cobriria as estações da direita, e a guarda `mobile-touch` reprova o `.panel` absoluto fora do 3D); no celular ele é uma
+- **Painel sobreposto.** No 3D de desktop o painel do ator flutua sobre o palco, que não encolhe ao abri-lo (`body.three .panel`; no 2D de desktop o chão segue encolhendo, porque o painel sobreposto cobriria as estações da direita, e a guarda `mobile-touch` reprova o `.panel` absoluto ou fixo fora do 3D, em qualquer seletor composto; a gaveta do celular nomeia também `body.three .panel`, porque a regra do 3D é mais específica e venceria no celular); no celular ele é uma
   gaveta no rodapé, com até 55% da altura.
 - **Ordem do Tab.** O 1º Tab da página, com o foco ainda no body, vai ao 1º ator (`SceneCore.firstTab`); Shift+Tab a
   partir dele volta ao cabeçalho pela ordem do DOM. O h1 nunca entra no foco.
@@ -497,7 +497,7 @@ com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A c
     gesto sem voo nem inércia está dito no código, não conferido.
 - **Bancada.**
   - (z6): `liveLine`, `firstTab` e a câmera de gesto em node, com 11 mutantes (z6a–z6k);
-  - (z7a–z7p): a guarda `mobile-touch`, com 16 mutantes;
+  - (z7a–z7r): a guarda `mobile-touch`, com 18 mutantes;
   - (z8): a faixa de uma linha num navegador headless a 390 px, com mutante (skip sem navegador). Rodou verde com o
     Chrome do Windows como `ONION_SCENE_BROWSER`.
 
