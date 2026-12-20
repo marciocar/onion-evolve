@@ -2,7 +2,7 @@
 branch: chore/kgssot-vendor-480
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: aa815d9bb95bcf8506cff58177bb1d17c6c91e59eca083845c33d9dcd32fb650
 reviewed_code_sha256: f9691379867ca11d949e1e5dd0cdd6da4c654c13afd7270271d508e333367e35
 reviewed_head: 0f3c6610e
 findings_total: 1
