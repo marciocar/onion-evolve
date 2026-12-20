@@ -1,9 +1,9 @@
 ---
-branch: fix/kg-63-local-card-relations-r2
-pr: 1942
+branch: fix/kg-63-local-card-relations-r3
+pr: pendente
 date: 2026-12-19
-reviewed_diff_sha256: 711f7fe66ffd9e7d7e194454648248c24a307f837dc8df0d6d39016b25e89986
-reviewed_head: 7d0685c67
+reviewed_diff_sha256: pendente
+reviewed_head: 6f4605681
 rounds: 5
 findings_total: 18
 findings_real: 18
@@ -78,3 +78,14 @@ verde; novos o caso `linktries` e os mutantes «teto validado no dry-run», «li
 - Bancada, lint e Linear real não foram medidos pela passada; o caminho real do `issueRelationCreate` segue não
   medido com a chave (só contra o GraphQL falso da bancada).
 - tokens e duration_min ficam 0: não somados entre as passadas (ver `nota:`).
+
+## Rebase para a -r3 (2026-12-20, notebook)
+
+O core passou a cura ao notebook e decidiu o rebase sobre a origin/main numa branch nova `-r3` (a `-r2` pediria
+force-push, que é barrado). O merge da main na `-r2` travava na REGRA 56 (o PR aberto carrega o resíduo da passada
+adversarial), porque o commit de merge contava como código do PR o que veio da main: o defeito virou o card SAC-1520.
+O código do PR fora de `docs/` é idêntico ao da `-r2`: o hash das linhas +/− é `74e66fdbda0f` nas duas. A única
+mudança é a projeção `docs/onion/cycle-map.html`, refeita pelo `cycle-map.sh` a cada passo do rebase. O
+`reviewed_head` passa a `6f4605681`, o estado que a 4ª passada (sobre `7d0685c67`) mais a 5ª (sobre o delta
+`git diff 7d0685c67`) leram juntas; o `reviewed_diff_sha256` volta a `pendente`, e o carimbo fica com a prova da
+maquinaria (`onion_r56_pending_check`). Nenhum hash foi escrito à mão.
