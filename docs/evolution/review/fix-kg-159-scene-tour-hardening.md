@@ -2,7 +2,8 @@
 branch: fix/kg-159-scene-tour-hardening
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e867b217d7b2b3c04bc6c207a9ca75b4f143f87572eaf66387236b63872f68b9
+reviewed_code_sha256: c421e1d2505b96b514e8ec2fc26839a87dde4750a19bf31fa2b4df4e84606e37
 reviewed_head: 6c8d335d9
 findings_total: 3
 findings_real: 3
