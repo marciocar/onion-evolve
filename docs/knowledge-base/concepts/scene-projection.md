@@ -450,6 +450,57 @@ tabela não faz. As três saem de funções do `scene-core.js`, as mesmas nos do
   (z3a–z3l) a guarda `shared-verb` com doze mutantes;
   (z4) o que o servidor entrega; (z5) a luz `stale` no 2D num navegador headless, com mutante (skip sem navegador).
 
+## 👆 Interação e celular (fatia 10, KG-128)
+
+Origem: KG-128 (card local do core), da revisão premium da cena (nó `D_SCENE_3D_PREMIUM_SLICES_1219`, selado em 19/12
+com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A conta fica no `scene-core.js`, e o
+`scene3d.js` só liga os eventos.
+
+- **Mouse e toque na câmera.** Arrastar (mouse ou um dedo) desloca o alvo no chão (`SceneCore.camPan`: o chão segue o
+  dedo, o eixo z é esticado pela inclinação da câmera, o alvo fica no mesmo limite do WASD). A roda e a pinça (dois
+  dedos) mudam a distância (`SceneCore.camZoom`, entre 0,15 e 1,6 do chão inteiro; `wheelFactor` e `pinchFactor`). É
+  manipulação direta, sem voo nem inércia: vale igual com movimento reduzido. O gesto corta o voo e o foco guiado,
+  como o WASD. Os eventos são do PALCO, não do canvas: no celular os rótulos cobrem o chão e engoliam o gesto (visto no
+  navegador). O arrasto só começa depois de 6 px; antes disso o toque num ator é o clique que abre o painel. O palco
+  tem `touch-action: none` (o gesto é da cena, não da página).
+- **Celular (≤ 480 px).** O cabeçalho esconde o texto das teclas e fica com o link do outro modo, e o «próximo passo» encolhe com reticências na linha do Tour e do 1× (medido: de 183 para 128 px a 390×844); a página do 3D é
+  uma coluna da altura da tela (também no desktop: com o palco de altura fixa, o texto das teclas em 2 linhas empurrava o minimapa para baixo da dobra, medido a 1400×900), e o palco ocupa o resto (com a altura fixa, o minimapa caía fora da tela). Em pé, o 3D
+  enquadra pela LARGURA (`SceneCore.fitOf`: com a tela mais alta que larga, a profundidade se percorre arrastando). Os
+  rótulos de ator e de estação cabem no vão projetado entre duas estações (`--colpx`, medido a cada quadro) e cortam
+  com reticências; o texto inteiro segue no `aria-label` e no painel. O rótulo do hub sobe para cima da pilha quando a
+  linha de ofertas desceria sobre ele. Nenhum texto fica abaixo de 12 px. O 2D fica na escala 1 e rola de lado (o
+  `viewBox` encolhido punha o texto em 6 px). O minimapa encolhe para 128 px e continua visível.
+- **Arrasto só com o botão esquerdo.** No mouse, só o botão esquerdo desloca a câmera; o direito e o do meio ficam
+  com o navegador, e um movimento com o botão já solto (o `pointerup` engolido por um menu ou fora do palco) solta o
+  ponteiro em vez de a câmera seguir o cursor. A guarda `mobile-touch` exige os dois testes, com mutantes z7n e z7o.
+- **Painel sobreposto.** No 3D de desktop o painel do ator flutua sobre o palco, que não encolhe ao abri-lo (`body.three .panel`; no 2D de desktop o chão segue encolhendo, porque o painel sobreposto cobriria as estações da direita, e a guarda `mobile-touch` reprova o `.panel` absoluto ou fixo fora do 3D, em qualquer seletor composto; a gaveta do celular nomeia também `body.three .panel`, porque a regra do 3D é mais específica e venceria no celular); no celular ele é uma
+  gaveta no rodapé, com até 55% da altura.
+- **Ordem do Tab.** O 1º Tab da página, com o foco ainda no body, vai ao 1º ator (`SceneCore.firstTab`); Shift+Tab a
+  partir dele volta ao cabeçalho pela ordem do DOM. O h1 nunca entra no foco.
+- **Resumo de uma linha.** A faixa do ponto ao vivo é uma linha só: veredito, fonte e hora (`SceneCore.liveLine`, a
+  mesma nos dois visores). O motivo inteiro vai ao `title` do ponto e a um texto só para o leitor de tela
+  (`#live-detail`), nunca à faixa. No recusado e no não medido a faixa leva só a 1ª oração do motivo, cortada em 48
+  caracteres. Antes, o motivo longo do retrato velho virava uma faixa âmbar de várias linhas.
+- **Medido no Chrome do Windows por CDP**, a 1400×900 e a 390×844 com toque emulado:
+  - a faixa: 21 px de altura, uma linha, com o motivo no detalhe;
+  - o 1º Tab: vai ao 1º ator, e o h1 fica fora do foco;
+  - o painel: no desktop é `absolute` e o palco fica com os mesmos 1360 px; no celular é gaveta de 0 a 390 px colada
+    no rodapé;
+  - o arrasto, a roda, o dedo e a pinça movem a câmera, com `reduce` também, e a página não rola;
+  - o toque curto num ator abre o painel, e o arrasto que começa nele só move a câmera;
+  - no celular, o menor texto tem 12 px no 3D e no 2D, o minimapa fica dentro da tela e as estações cabem na largura.
+- **Limites.**
+  - A roda e a pinça aproximam em direção ao alvo da câmera, não ao ponto sob o cursor ou entre os dedos.
+  - No toque, o motivo inteiro da faixa só aparece no leitor de tela e no `/api/state`, porque o `title` pede hover.
+  - O desktop segue com rótulos de 11 px (o piso de 12 px é do celular).
+  - A guarda lê texto: fonte encolhida por transform, por escala do SVG ou por seletor mais específico não é vista. O
+    gesto sem voo nem inércia está dito no código, não conferido.
+- **Bancada.**
+  - (z6): `liveLine`, `firstTab` e a câmera de gesto em node, com 11 mutantes (z6a–z6k);
+  - (z7a–z7t): a guarda `mobile-touch`, com 20 mutantes;
+  - (z8): a faixa de uma linha num navegador headless a 390 px, com mutante (skip sem navegador). Rodou verde com o
+    Chrome do Windows como `ONION_SCENE_BROWSER`.
+
 ## 🔗 Relacionados
 
 - Grafo da dissecação: `docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml`

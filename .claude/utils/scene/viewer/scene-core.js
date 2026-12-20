@@ -351,6 +351,59 @@
     return { id: first.id, station: a ? a.station : null, label: first.n || first.t };
   }
 
+  // ── KG-128 (fatia 10, interação e celular): o resumo de uma linha, o 1º Tab e a câmera de gesto ──
+  // liveLine(cls, state, src, lastOkIso, fmt) -> {line, detail}: a faixa do ponto ao vivo é UMA linha (veredito, fonte,
+  // hora); o motivo inteiro vai ao detail (o title do ponto e o texto do leitor de tela), nunca à faixa. O motivo longo
+  // do retrato velho virava uma faixa âmbar de várias linhas (revisão premium da cena, 19/12).
+  const LIVE_CLIP = 48;
+  const clipReason = r => {
+    const s = String(r || '').trim(), cut = s.search(/[:;(]/), head = (cut > 0 ? s.slice(0, cut) : s).trim();
+    return head.length > LIVE_CLIP ? `${head.slice(0, LIVE_CLIP - 1)}…` : head;
+  };
+  function liveLine(cls, state, src, lastOkIso, fmt) {
+    const at = state ? fmt(state.at) : '—', why = state && state.reason ? String(state.reason) : '';
+    if (cls === 'late') return { line: `Servidor calado há mais de 1 min · último ${fmt(lastOkIso)}`,
+      detail: `O servidor da cena não responde há mais de 1 min (último: ${fmt(lastOkIso)})` };
+    if (cls === 'frozen') return {  // tour público (KG-123): o retrato parado diz a data, nunca «ao vivo»
+      line: `Retrato congelado em ${String((state && state.at) || 'data desconhecida').replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}`, detail: '' };
+    if (cls === 'measured') return { line: `Ao vivo · ${src} às ${at}`, detail: '' };
+    if (cls === 'stale') return { line: `Atrasada · ${src} das ${at}`, detail: why };
+    if (cls === 'degraded') return { line: `Parcial · ${src} das ${at}`, detail: why };
+    if (cls === 'refused') return { line: `Recusado · ${clipReason(why)}`, detail: why };
+    return { line: `Não medido · ${clipReason(why || 'sem resposta')}`, detail: why || 'sem resposta' };
+  }
+  // firstTab(e, doc, sel) -> bool: o 1º Tab da página (foco ainda no body) vai ao 1º ator, não ao cabeçalho; o h1 nunca
+  // entra no foco. Shift+Tab a partir dali volta ao cabeçalho pela ordem do DOM.
+  function firstTab(e, doc, sel) {
+    if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return false;
+    const a = doc.activeElement;
+    if (a && a !== doc.body && a !== doc.documentElement) return false;
+    const first = doc.querySelector(sel);
+    if (!first) return false;
+    e.preventDefault(); first.focus({ preventScroll: true });
+    return true;
+  }
+  // a câmera de gesto: arrastar desloca o alvo no chão, a roda e a pinça mudam k (a fração da distância do chão inteiro)
+  // entre CAM_K_MIN e CAM_K_MAX. É manipulação direta, sem voo nem inércia: vale igual com movimento reduzido.
+  const CAM_K_MIN = 0.15, CAM_K_MAX = 1.6, CAM_TAN = Math.tan(0.31), CAM_TILT = 1.5;
+  const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  // camPan(cam, dx, dy, viewH, fit, lim) -> cam: o chão acompanha o dedo (o pixel vira unidade de mundo pela altura vista
+  // na distância atual; o eixo z é esticado pela inclinação da câmera); o alvo fica dentro de lim {x, z0, z1}
+  function camPan(cam, dx, dy, viewH, fit, lim) {
+    const perPx = (2 * fit * cam.k * CAM_TAN) / Math.max(1, viewH);
+    return { tx: clampN(cam.tx - dx * perPx, -lim.x, lim.x), tz: clampN(cam.tz - dy * perPx * CAM_TILT, lim.z0, lim.z1), k: cam.k };
+  }
+  const camZoom = (cam, factor) => ({ tx: cam.tx, tz: cam.tz, k: clampN(cam.k * (factor > 0 ? factor : 1), CAM_K_MIN, CAM_K_MAX) });
+  // wheelFactor(deltaY, mode): rolar para baixo afasta (fator > 1); linha (mode 1) e página (mode 2) viram pixels
+  const wheelFactor = (dy, mode) => Math.exp(clampN((mode === 1 ? dy * 16 : mode === 2 ? dy * 400 : dy), -200, 200) * 0.0015);
+  // pinchFactor(d0, d1): afastar os dedos aproxima (fator < 1); distância nula não mexe
+  const pinchFactor = (d0, d1) => (d0 > 0 && d1 > 0 ? d0 / d1 : 1);
+  // fitOf(width, depth, aspect) -> a distância do chão inteiro: na tela larga cabe tudo; na estreita (celular em pé) o
+  // quadro é pela LARGURA, com margem curta, e a profundidade se percorre arrastando
+  const FIT_NARROW = 0.8;
+  const fitOf = (width, depth, aspect) => (aspect < FIT_NARROW ? (width / aspect) * 1.3 + 2 : Math.max(width / aspect, depth + 3) * 0.95 + 4);
+
   window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap,
-    tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio, lightOf, roomLights, cardTrips, cardsView, cardLabel, placeLabel, hubNote, guide };
+    tourPlan, makeTour, planFlight, trackClass, pickCue, makeAudio, bindAudio, lightOf, roomLights, cardTrips, cardsView, cardLabel, placeLabel, hubNote, guide,
+    liveLine, firstTab, camPan, camZoom, wheelFactor, pinchFactor, fitOf };
 })();

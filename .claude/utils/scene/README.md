@@ -23,4 +23,4 @@ python3 -I .claude/utils/scene/scene_viewer_check.py
 Bancada: família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`. Os casos do 3D cobrem a guarda do visor
 (com mutantes), as rotas `/3d`, `/index3d.html` (301) e `/scene3d.js`, o cache (ETag, 304 e gzip) e o `view` do
 `/api/state` (KG-129), o CSP exato em toda resposta (a barreira de fato, com mutantes), a queda sem WebGL num navegador headless quando existe
-(`ONION_SCENE_BROWSER` aponta o binário; sem navegador, skip declarado) e o bind medido no socket. Os casos z cobrem o verbo do 3D (KG-130): a luz pela idade do retrato, as ofertas de card do hub até a sala, o foco guiado e a guarda `shared-verb`.
+(`ONION_SCENE_BROWSER` aponta o binário; sem navegador, skip declarado) e o bind medido no socket. Os casos z cobrem o verbo do 3D (KG-130): a luz pela idade do retrato, as ofertas de card do hub até a sala, o foco guiado e a guarda `shared-verb`. Os casos z6 a z8 cobrem a interação e o celular (KG-128): a faixa de uma linha, o 1º Tab, a câmera de gesto e a guarda `mobile-touch`.

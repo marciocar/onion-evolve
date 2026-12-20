@@ -122,3 +122,42 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .hub3d { position: absolute; left: 0; top: 0; padding: 2px 8px; border-radius: 8px; background: rgba(28, 28, 30, .72); font-size: 13px; color: var(--muted); pointer-events: none; }
 .card3d { position: absolute; left: 0; top: 0; padding: 1px 6px; border-radius: 6px; background: rgba(28, 28, 30, .8); color: var(--amber); font-size: 11px; white-space: nowrap; pointer-events: none; }
 .station3d.guided { outline: 2px solid var(--go); }
+/* KG-128 (fatia 10, interação e celular): o resumo de uma linha, o painel sobreposto, o gesto no palco e o celular */
+/* o rótulo do ator e o da estação cabem no vão projetado entre duas estações (--colpx, do scene3d.js); o texto inteiro
+   segue no aria-label e no painel */
+.actor3d { max-width: min(180px, max(64px, calc(var(--colpx, 180px) - 6px))); }
+.station3d { max-width: max(64px, calc(var(--colpx, 240px) - 4px)); }
+.actor3d b, .actor3d span, .station3d .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.card3d { max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.live { min-width: 0; max-width: 100%; }
+#live-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+main { position: relative; }
+body.three .panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-height: calc(100% - 56px); overflow: auto; }
+.stage { touch-action: none; }
+.stage canvas { cursor: grab; }
+.stage canvas:active { cursor: grabbing; }
+/* o 3D é uma coluna da altura da tela em qualquer largura: com a altura fixa do palco, o texto das teclas que quebra em
+   2 linhas empurrava o minimapa para baixo da dobra no desktop (medido a 1400×900 e 1280×720, KG-128) */
+body.three { display: flex; flex-direction: column; height: 100svh; }
+body.three main { flex: 1; min-height: 0; overflow: hidden; }
+body.three .stage { min-height: 0; height: 100%; }
+@media (max-width: 480px) {
+  .bar { gap: 6px 10px; padding: 8px 12px; }
+  .keys { width: auto; }
+  .live { flex: 1 1 100%; }
+  /* os botões da fatia 8 (próximo passo, Tour, 1×) cabem numa linha: o passo encolhe com reticências (o nome
+     acessível segue inteiro) — sem isto o cabeçalho tinha 183 px num celular de 844 */
+  .capsule { padding: 4px 10px; font-size: 14px; }
+  .nextstep { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .live { font-size: 14px; }
+  .bar h1 { font-size: 16px; }
+  .keys .keys-text { display: none; }
+  main { padding: 8px; overflow-x: auto; }
+  .stage { min-height: 0; height: 100%; }
+  #floor { min-width: var(--vbw, 0); }
+  .minimap { width: 128px; right: 8px; bottom: 8px; }
+  .panel, body.three .panel { position: fixed; top: auto; right: 0; bottom: 0; left: 0; width: auto; max-height: 55vh; border-radius: 16px 16px 0 0; }
+  .actor3d, .card3d, .hub3d, .station3d .name, .tip, .keys, .panel dl { font-size: 12px; }
+  .actor-label, .actor-state, .card2d { font-size: 12px; }
+}

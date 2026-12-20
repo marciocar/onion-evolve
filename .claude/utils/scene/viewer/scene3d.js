@@ -28,6 +28,7 @@
   // estação do ator que a recebe. O foco guiado (G ou «Seu próximo passo») traça o caminho do hub até a estação.
   const HUBZ = -ROOMZ * 0.85, TRIP_MS = 1600, GUIDE_MS = 3000, GUIDE_DIM = 0.45;
   let prevCards = null, guided = null;   // guided = {key, id, t0}
+  let lastFit = 1;   // KG-128: a distância do quadro atual, que converte o arrasto em unidades do mundo
   const trips = new Map();   // id do card -> instante (ms) em que saiu do hub; some ao chegar
 
   function fallback2D(reason = 'no-webgl') { location.replace(`/?3d=${reason}`); }
@@ -308,7 +309,8 @@
     const amb = 0.5 + 0.5 * light.level;
     gl.clearColor(0.11 * amb, 0.11 * amb, 0.12 * amb, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const width = layout.cols * STX, depth = (layout.depth - 1) * ROOMZ - HUBZ;
-    const aspect = w / Math.max(1, h), fit = Math.max(width / aspect, depth + 3) * 0.95 + 4;
+    const aspect = w / Math.max(1, h), fit = window.SceneCore.fitOf(width, depth, aspect);   // KG-128: celular em pé, pela largura
+    lastFit = fit;
     if (flight) {
       const u = Math.min(1, ((now || performance.now()) - flight.t0) / FLY_MS), e = u * u * (3 - 2 * u);
       cam = { tx: flight.from.tx + (flight.to.tx - flight.from.tx) * e, tz: flight.from.tz + (flight.to.tz - flight.from.tz) * e, k: flight.from.k + (flight.to.k - flight.from.k) * e };
@@ -371,14 +373,17 @@
   }
   function placeLabels(w, h) {
     const box = $('labels'), width = layout.cols * STX;
+    // KG-128: o rótulo cabe no vão entre duas estações (projetado a cada quadro); no celular eles se encavalavam
+    box.style.setProperty('--colpx', `${Math.round(Math.abs(project(STX, 0, 0, w, h)[0] - project(0, 0, 0, w, h)[0]))}px`);
     for (const d of box.querySelectorAll('.room3d')) { const [x, y] = project(-width / 2 + 0.1, 1.1, Number(d.dataset.room) * ROOMZ - PLATE / 2, w, h); d.style.transform = `translate(${x}px, ${y - 30}px)`; }
     const byKey = new Map(layout.stations.map(s => [s.key, s]));
     for (const d of box.querySelectorAll('.station3d')) { const s = byKey.get(d.dataset.key); const [x, y] = project(s.x - PLATE / 2 + 0.2, 0.8, s.z - PLATE / 2, w, h); d.style.transform = `translate(${x}px, ${y}px)`; }
-    const hub = $('hub3d'); if (hub) { const [x, y] = project(0, 0, HUBZ + 0.95, w, h); hub.style.transform = `translate(${x}px, ${y}px) translateX(-50%)`; }
+    let hubFloor = -Infinity;   // KG-128: se a linha de ofertas desce sobre o rótulo do hub (no celular a profundidade comprime), ele sobe para cima da pilha
     for (const d of box.querySelectorAll('.card3d')) {
       const at = placeAt.get(d.dataset.place);
-      d.hidden = !at; if (at) { const [x, y] = project(at[0], 0.05, at[2] + 0.5, w, h); d.style.transform = `translate(${x}px, ${y}px) translate(-50%, 4px)`; }   // sob a pilha: em cima, cobria o nome da estação
+      d.hidden = !at; if (at) { const [x, y] = project(at[0], 0.05, at[2] + 0.5, w, h); d.style.transform = `translate(${x}px, ${y}px) translate(-50%, 4px)`; if (d.dataset.place === 'hub') hubFloor = y + 6 + d.offsetHeight; }   // sob a pilha: em cima, cobria o nome da estação
     }
+    const hub = $('hub3d'); if (hub) { const [x, y] = project(0, 0, HUBZ + 0.95, w, h), yy = hubFloor > y ? project(0, 0.3, HUBZ - 1.1, w, h)[1] - hub.offsetHeight - 4 : y; hub.style.transform = `translate(${x}px, ${yy}px) translateX(-50%)`; }
     const byId = new Map(((state && state.actors) || []).map(a => [a.id, a]));
     for (const b of box.querySelectorAll('.actor3d')) {
       const p = layout.actors.find(q => q.id === b.dataset.actor), a = byId.get(b.dataset.actor);
@@ -398,15 +403,10 @@
   function liveClass() { return lastOk && Date.now() - lastOk > LATE_MS ? 'late' : (state ? (state.frozen ? 'frozen' : state.status) : 'unmeasured'); }
   function renderLive() {
     const src = Object.values((scene && scene.sources) || {})[0] || { title: 'fonte' };
-    const cls = liveClass(); let text;
-    if (cls === 'late') { text = `O servidor da cena não responde há mais de 1 min (último: ${fmtTime(new Date(lastOk).toISOString())})`; }
-    else if (cls === 'frozen') text = `Retrato congelado em ${String(state.at || 'data desconhecida').replace('T', ' ').replace(/:\d\dZ$/, ' UTC')}`;  // tour público (KG-123)
-    else if (cls === 'measured') text = `Ao vivo · ${src.title} às ${fmtTime(state.at)}`;
-    else if (cls === 'stale') text = `Atrasada: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
-    else if (cls === 'degraded') text = `Parcial: ${src.title} das ${fmtTime(state.at)}; ${state.reason}`;
-    else if (cls === 'refused') text = `Recusado: ${state.reason}`;
-    else text = `Não medido: ${state ? state.reason : 'sem resposta'}`;
-    $('live').className = `live ${cls}`; $('live-text').textContent = text;
+    const cls = liveClass();
+    // KG-128: uma linha na faixa, o motivo no title e no leitor de tela (SceneCore.liveLine, a mesma do 2D)
+    const ll = window.SceneCore.liveLine(cls, state, src.title, lastOk ? new Date(lastOk).toISOString() : '', fmtTime);
+    $('live').className = `live ${cls}`; $('live-text').textContent = ll.line; $('live-detail').textContent = ll.detail; $('live').title = ll.detail;
     $('yourmove').classList.toggle('old', cls !== 'measured');
     $('nextstep').classList.toggle('old', cls !== 'measured');
     $('labels').classList.toggle('old', cls !== 'measured');
@@ -549,6 +549,7 @@
 
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
+    if (window.SceneCore.firstTab(e, document, '.actor3d')) return;   // KG-128: o 1º Tab vai ao 1º ator
     const act = layout ? window.SceneCore.keyAction(e.key, layout.stations.length) : null;   // a mesma tabela de teclas do 2D
     if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
     if (act && act.kind === 'sound') { e.preventDefault(); if (!e.repeat) toggleSound(); return; }   // M liga e desliga o som (KG-125)
@@ -559,6 +560,36 @@
     else if (act && act.kind === 'guide') { e.preventDefault(); const g = window.SceneCore.guide((state && state.actors) || []); if (g) guideTo(g.id); }
     else if (e.key === 'Escape') { stopTour(); closePanel(); if (guided) unguide(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
+  // KG-128: arrastar (mouse ou um dedo) desloca, a roda e a pinça (dois dedos) aproximam; a conta é do SceneCore. Manipulação
+  // direta, sem voo nem inércia, então vale igual com movimento reduzido; o gesto corta o voo e o foco guiado, como o WASD.
+  // Escuta o PALCO, não o canvas: no celular os rótulos cobrem o chão e engoliam o gesto (visto no navegador). O arrasto só
+  // começa depois de DRAG_PX; antes disso o toque num ator segue sendo o clique que abre o painel.
+  const ptrs = new Map(), stage = $('stage'), DRAG_PX = 6;
+  let dragging = false;
+  function gesture(next) {
+    flight = null; curStation = 0; if (guided) unguide();
+    stopTour();   // quem arrasta toma o controle, como quem navega pela tecla: o tour para (KG-124)
+    cam = next; renderMini(); redraw();
+  }
+  // só o botão esquerdo arrasta: o direito ou o do meio abrem menu e engoliriam o pointerup (KG-128, revisão)
+  stage.addEventListener('pointerdown', e => { if (!layout || e.target.closest('#minimap')) return; if (e.pointerType === 'mouse' && e.button !== 0) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); });
+  stage.addEventListener('pointermove', e => {
+    const p = ptrs.get(e.pointerId); if (!p || !layout) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { ptrs.delete(e.pointerId); if (!ptrs.size) dragging = false; return; }   // botão solto fora do palco: o ponteiro sai, a câmera não segue o hover
+    const q = { x: e.clientX, y: e.clientY, x0: p.x0, y0: p.y0 };
+    if (!dragging && (ptrs.size > 1 || Math.hypot(q.x - p.x0, q.y - p.y0) > DRAG_PX)) { dragging = true; for (const id of ptrs.keys()) if (stage.hasPointerCapture && !stage.hasPointerCapture(id)) stage.setPointerCapture(id); }
+    if (!dragging) return;
+    if (ptrs.size === 1) {
+      const lim = (layout.cols * STX) / 2, far = (layout.depth - 1) * ROOMZ;
+      gesture(window.SceneCore.camPan(cam, q.x - p.x, q.y - p.y, canvas.clientHeight, lastFit, { x: lim, z0: HUBZ - 1, z1: far + 2 }));
+    } else if (ptrs.size === 2) {
+      const o = [...ptrs].find(([id]) => id !== e.pointerId)[1], d0 = Math.hypot(p.x - o.x, p.y - o.y), d1 = Math.hypot(q.x - o.x, q.y - o.y);
+      gesture(window.SceneCore.camZoom(cam, window.SceneCore.pinchFactor(d0, d1)));
+    }
+    ptrs.set(e.pointerId, q);
+  });
+  for (const ev of ['pointerup', 'pointercancel']) stage.addEventListener(ev, e => { ptrs.delete(e.pointerId); if (!ptrs.size) dragging = false; });
+  stage.addEventListener('wheel', e => { if (!layout) return; e.preventDefault(); gesture(window.SceneCore.camZoom(cam, window.SceneCore.wheelFactor(e.deltaY, e.deltaMode))); }, { passive: false });
   $('panel-close').addEventListener('click', closePanel);
   $('yourmove').addEventListener('click', () => { const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open)); });
 
