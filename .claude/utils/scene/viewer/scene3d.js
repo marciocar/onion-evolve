@@ -599,6 +599,8 @@
     try {
       const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
+      // a cena ganhou ou perdeu estação gerada pelo discover (SAC-1513): recarrega a cena inteira
+      if (!d.same && d.scene_rev && scene && scene.rev && d.scene_rev !== scene.rev) { location.reload(); return; }
       if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved(); markCards(); renderMini(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
       else { if (state) state.age_s = d.age_s; renderLive(); redraw(); }   // a luz acompanha a idade do retrato (KG-130)
       if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)

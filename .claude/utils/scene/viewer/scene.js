@@ -335,6 +335,8 @@
     try {
       const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
+      // a cena ganhou ou perdeu estação gerada pelo discover (SAC-1513): recarrega a cena inteira
+      if (!d.same && d.scene_rev && scene && scene.rev && d.scene_rev !== scene.rev) { location.reload(); return; }
       if (!d.same) { state = d; rev = d.rev; render(); } else { if (state) { state.age_s = d.age_s; } renderLive(); }
       if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
     } catch (err) { renderLive(); }

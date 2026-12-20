@@ -106,6 +106,22 @@
         }
       }
     },
+    "discover": {
+      "type": "object",
+      "required": ["source", "kind", "key", "map", "room_default", "absent_after"],
+      "additionalProperties": false,
+      "properties": {
+        "source": {"type": "string"},
+        "kind": {"type": "string", "enum": ["session"]},
+        "key": {"type": "string", "enum": ["repo"]},
+        "room_by": {"type": "string", "enum": ["host"]},
+        "room_default": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+        "prop": {"enum": ["shelf", "camera", "monitor", "antenna", "rack"]},
+        "prop_cycle": {"type": "array", "items": {"enum": ["shelf", "camera", "monitor", "antenna", "rack"]}},
+        "map": {"type": "object", "additionalProperties": {"type": "string"}},
+        "absent_after": {"type": "integer", "minimum": 1}
+      }
+    },
     "transitions": {
       "type": "array",
       "items": {

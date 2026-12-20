@@ -4,6 +4,13 @@
 Uso:
   python3 -I adapter_baton_pulse.py <cena.yaml> [--tsv <pulse-latest.tsv>]
 
+Descoberta (SAC-1513): com o bloco `discover` na cena, cada linha `session` do retrato cuja chave (`key: repo`) nenhum
+ator manual casa vira estação e ator gerados, sem editar o YAML. O ator manual vence o descoberto com a mesma chave.
+Quem sumiu do retrato fica no estado reservado `absent`, com `last_seen_at`, e sai depois de `absent_after` segundos;
+isso pede memória entre retratos, que só o scene_server.py (processo vivo) passa em `memory`. Sem memória (esta CLI, o
+tour) só aparece o que está no retrato. A coluna opcional `host` (depois das oito do contrato) manda a estação para a
+sala do host com `room_by: host`; sem a coluna, tudo vai para `room_default`.
+
 Sem --tsv, o retrato é ${BATON_STATE_DIR:-$XDG_STATE_HOME/onion/baton}/pulse-latest.tsv, o arquivo que
 `.claude/validation/baton-pulse.sh --snapshot` grava (e que o `ops/baton-pulse-timer.sh` (core-only) agenda no core).
 O `.meta` ao lado (pulse-latest.meta) é lido quando existe.
@@ -29,6 +36,7 @@ Códigos de saída:
 Só leitura: este adaptador nunca escreve (nem __pycache__), nunca roda o baton-pulse.sh e nunca usa a rede.
 """
 import datetime as _dt
+import copy
 import hashlib
 import json
 import os
@@ -50,6 +58,10 @@ SNAPSHOT_KINDS = ("dispatch", "drain", "offload", "escalate", "session", "orphan
                   "hygiene", "cycle", "signal", "alarm", "maestro", "load", "cpu", "proc_orphan", "tmp_acc", "config_dirs",
                   "backlog", "agent_slots", "offer", "stale_beacons", "change", "gap", "warn", "measure", "sha")
 SESSION_CLASSES = ("ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE", "PARKED", "UNREACHABLE", "PARK_UNMEASURED")
+# colunas opcionais depois das oito do contrato (SAC-1513): o retrato de outra máquina diz o host. O baton-pulse.sh de
+# hoje não as escreve; o cabeçalho com elas é aceito, qualquer outro segue recusado.
+OPTIONAL_COLUMNS = ("host",)
+ABSENT = {"sentence": "Ausente: sumiu do retrato", "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}}
 META_NOT_UTF8 = object()  # sentinela: o .meta existe e não é UTF-8 (lacuna declarada, nunca exceção)
 UNMEASURED = {"sentence": "Não medido: sem retrato do pulso", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
 
@@ -103,7 +115,8 @@ def human_age(seconds):
     return f"{minutes // 60} h {minutes % 60:02d} min"
 
 
-def resolve(scene, tsv_path, now=None):
+def resolve(scene, tsv_path, now=None, memory=None):
+    """`memory` (dict, do processo vivo) guarda a última vez em que cada chave descoberta apareceu (SAC-1513)."""
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     states = scene.get("states") or {}
     # a fonte é achada pelo adapter, não pelo nome: o lint aceita qualquer nome de fonte, e buscar pela chave fixa
@@ -121,6 +134,7 @@ def resolve(scene, tsv_path, now=None):
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "needs_you": 0, "actors": []}
 
     rows, raw = None, None
+    frozen_why = ""   # SAC-1513: sessão não medida não está ausente; com motivo, a descoberta congela
     try:
         with open(tsv_path, "rb") as fh:
             raw = fh.read()
@@ -134,9 +148,9 @@ def resolve(scene, tsv_path, now=None):
         result["rev"] = hashlib.sha256(raw).hexdigest()
         lines = raw.decode("utf-8", errors="replace").splitlines()
         header = lines[0].split("\t") if lines else []
-        if header != CONTRACT_HEADER:
+        if header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):]):
             return None, f"cabeçalho do retrato fora do contrato: lido {header!r}, esperado {CONTRACT_HEADER!r}"
-        rows = [dict(zip(CONTRACT_HEADER, ln.split("\t"))) for ln in lines[1:] if ln.strip()]
+        rows = [dict(zip(header, ln.split("\t"))) for ln in lines[1:] if ln.strip()]
         degraded = []  # cada motivo de degradação, na ordem em que foi visto; o status sai «degraded» se houver algum
         # O baton-pulse.sh fecha o retrato com a linha `sha` e recusa publicar saída sem ela (_why «saída parcial»).
         # Retrato cuja última linha não é `sha` foi cortado no caminho: medido, mas incompleto (achado 2 do SAC-1154).
@@ -166,13 +180,18 @@ def resolve(scene, tsv_path, now=None):
                     result["at"] = meta["at"]
                 except ValueError:
                     pass
+            if str(meta.get("rc", "0")) != "0" or meta.get("degraded"):
+                frozen_why = "o .meta do pulso diz rc diferente de 0 ou degraded"
             if str(meta.get("rc", "0")) == "3":
                 degraded.append("o pulso gravou o retrato degradado (rc 3): parte das fontes não foi medida")
         # a linha de máquina do próprio TSV é o veredito sem corrida (a mesma que o baton-pulse.sh usa para gravar rc=3)
         measure = next((r for r in rows if r.get("kind") == "measure" and r.get("ref") == "sessions"), None)
         if measure and measure.get("class") == "DEGRADED":
             degraded.append("o pulso gravou o retrato degradado: as sessões não foram medidas")
+        if not measure or measure.get("class") != "MEASURED":
+            frozen_why = frozen_why or "o retrato não traz a lista de sessões medida (linha measure sessions)"
         if degraded:
+            frozen_why = frozen_why or "o retrato está degradado"
             result["status"] = "degraded"
             result["reason"] = "; ".join(degraded)
         result["age_s"] = int(max(0, now - mtime))
@@ -183,10 +202,17 @@ def resolve(scene, tsv_path, now=None):
             result["status"] = "stale"
             result["reason"] = f"o retrato tem {human_age(result['age_s'])}, acima do limite de {human_age(stale_after)} da fonte{was}"
 
-    for actor in scene.get("actors") or []:
+    seen_at = _iso_to_ts(result["at"]) if result["at"] else now
+    gen_rooms, gen_stations, gen_actors = discover(scene, rows, memory, seen_at, frozen=bool(frozen_why))
+    if isinstance(scene.get("discover"), dict):   # cena sem discover sai igual a antes (SAC-1513)
+        result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
+                                "frozen": bool(frozen_why), "frozen_reason": frozen_why}
+    for actor in list(scene.get("actors") or []) + gen_actors:
         b = actor.get("binding") or {}
         entry = {"id": actor.get("id"), "title": actor.get("title"), "station": actor.get("station"),
                  "class": None, "matches": 0, "row": None}
+        if actor.get("discovered"):
+            entry["discovered"] = True
         if rows is None:
             st_id, st = "unmeasured", UNMEASURED
         else:
@@ -200,10 +226,16 @@ def resolve(scene, tsv_path, now=None):
                 entry["row"] = {"ref": row.get("ref"), "idle_min": row.get("idle_min"), "queue": row.get("queue"),
                                 "detail": None if row.get("kind") == "dispatch" else row.get("detail")}
                 st_id = (b.get("map") or {}).get(row.get("class"), scene.get("default_state"))
+            elif actor.get("last_class"):   # descoberta congelada: fica o último estado conhecido, nunca absent
+                entry["class"], entry["frozen"] = actor["last_class"], True
+                st_id = (b.get("map") or {}).get(actor["last_class"], scene.get("default_state"))
             else:
                 st_id = "absent"
-            st = states.get(st_id) or {"sentence": "Sem linha no retrato para este ator",
-                                       "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}}
+                if actor.get("discovered") and actor.get("last_seen") is not None:
+                    entry["last_seen_at"] = _ts_to_iso(actor["last_seen"])
+            st = states.get(st_id) or (ABSENT if actor.get("discovered") else
+                                       {"sentence": "Sem linha no retrato para este ator",
+                                        "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}})
         nxt = st.get("next") if isinstance(st.get("next"), dict) else None
         # needsYou nasce do dado (next.who == you), nunca do visor: 2D e 3D só leem este campo (KG-114)
         entry.update({"state": st_id, "sentence": st.get("sentence", ""), "attention": bool(st.get("attention")),
@@ -216,6 +248,109 @@ def resolve(scene, tsv_path, now=None):
     # sem nenhuma linha dispatch, as ofertas NÃO estão medidas (o hub vazio diria um zero que ninguém mediu)
     result["cards_measured"] = bool(rows) and any(r.get("kind") == "dispatch" for r in rows)
     return result, None
+
+
+def _iso_to_ts(iso):
+    try:
+        return _dt.datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+    except (ValueError, AttributeError):
+        return _dt.datetime.now(_dt.timezone.utc).timestamp()
+
+
+def _ts_to_iso(ts):
+    return _dt.datetime.fromtimestamp(ts, _dt.timezone.utc).replace(microsecond=0).isoformat()
+
+
+def _slug(text):
+    return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+
+
+def discover(scene, rows, memory, seen_at, frozen=False):
+    """Estações e atores gerados do retrato (SAC-1513) -> (salas novas, estações novas, atores).
+
+    Cada linha do kind do discover cuja chave nenhum ator manual casa (match[key] igual, binding kind igual) vira um ator
+    `Sessão <chave>` numa estação de id igual ao slug da chave. Com `memory`, a chave que sumiu do retrato segue como
+    ator (o resolve a põe em `absent` com last_seen_at) até passar `absent_after` segundos do último retrato que a tinha.
+    Com `frozen` (retrato degradado, rc do .meta diferente de 0, sem a linha measure sessions MEASURED), ninguém vira
+    absent nem expira: quem não está no retrato fica com a última classe conhecida (`last_class`).
+    """
+    d = scene.get("discover")
+    if not isinstance(d, dict):
+        return [], [], []
+    key, kind = d.get("key", "repo"), d.get("kind", "session")
+    manual = {((a.get("binding") or {}).get("match") or {}).get(key) for a in scene.get("actors") or []
+              if isinstance(a, dict) and (a.get("binding") or {}).get("kind") == kind}
+    present = {}
+    for r in rows or []:
+        v = r.get(key) or ""
+        if r.get("kind") == kind and v and v not in manual and v not in present:
+            present[v] = (r.get("host") or "", r.get("class"))
+    if memory is None:
+        known = {v: {"last_seen": None, "host": h} for v, (h, _) in present.items()}
+    else:
+        if rows is not None:
+            for v, (h, c) in present.items():
+                memory[v] = {"last_seen": seen_at, "host": h, "class": c}
+            if not frozen:
+                for v in [v for v, m in memory.items() if v not in present and seen_at - m["last_seen"] > d.get("absent_after", 0)]:
+                    del memory[v]
+        known = memory
+    rooms = [r for r in scene.get("rooms") or [] if isinstance(r, dict)]
+    room_ids = {r.get("id") for r in rooms}
+    taken = {f"{r.get('id')}/{s.get('id')}" for r in rooms for s in r.get("stations") or [] if isinstance(s, dict)}
+    actor_ids = {a.get("id") for a in scene.get("actors") or [] if isinstance(a, dict)}
+    cycle = d.get("prop_cycle") or ([d["prop"]] if d.get("prop") else [])
+    gen_rooms, gen_stations, gen_actors = [], [], []
+    gen_sids = set()   # slugs que colidem (foo_bar, foo-bar, foo.bar) ganham sufixo: id de estação e de ator único
+    for i, v in enumerate(sorted(known)):
+        sid, host = _slug(v), known[v].get("host") or ""
+        if not sid:
+            continue
+        base, n = sid, 2
+        while sid in gen_sids:
+            sid, n = f"{base}-{n}", n + 1
+        gen_sids.add(sid)
+        rid = d.get("room_default")
+        if d.get("room_by") == "host" and _slug(host):
+            rid = _slug(host) if _slug(host) in room_ids else f"host-{_slug(host)}"
+            if rid not in room_ids:
+                room_ids.add(rid)
+                gen_rooms.append({"id": rid, "title": host, "stations": []})
+        if f"{rid}/{sid}" not in taken:   # estação de mesmo id já declarada na sala: o ator gerado a ocupa
+            taken.add(f"{rid}/{sid}")
+            stn = {"room": rid, "id": sid, "title": v}
+            if cycle:
+                stn["prop"] = cycle[i % len(cycle)]
+            gen_stations.append(stn)
+        aid, n = (sid if sid not in actor_ids else f"discovered-{sid}"), 2
+        while aid in actor_ids and aid != sid:
+            aid, n = f"discovered-{sid}-{n}", n + 1
+        actor_ids.add(aid)
+        gen_actors.append({"id": aid, "title": f"Sessão {v}", "station": f"{rid}/{sid}", "discovered": True,
+                           "last_seen": known[v].get("last_seen"),
+                           "last_class": known[v].get("class") if frozen and v not in present else None,
+                           "binding": {"source": d.get("source"), "kind": kind, "match": {key: v}, "map": d.get("map") or {}}})
+    return gen_rooms, gen_stations, gen_actors
+
+
+def effective_scene(scene, result):
+    """A cena com as salas, estações e atores gerados pelo discover de um resolve (o que o visor desenha). Os atores
+    gerados levam o map do discover no binding (o tour tira dele as classes permitidas) e o match vazio (não sai)."""
+    disc = (result or {}).get("discovered") or {}
+    gen = [a for a in (result or {}).get("actors") or [] if a.get("discovered")]
+    if not (disc.get("rooms") or disc.get("stations") or gen):
+        return scene
+    d = scene.get("discover") or {}
+    eff = copy.deepcopy(scene)
+    eff["rooms"] = list(eff.get("rooms") or []) + copy.deepcopy(disc.get("rooms") or [])
+    by_id = {r.get("id"): r for r in eff["rooms"]}
+    for s in disc.get("stations") or []:
+        by_id[s["room"]].setdefault("stations", []).append({k: v for k, v in s.items() if k != "room"})
+    eff["actors"] = list(eff.get("actors") or []) + [
+        {"id": a["id"], "title": a["title"], "station": a["station"],
+         "binding": {"source": d.get("source"), "kind": d.get("kind", "session"), "match": {}, "map": dict(d.get("map") or {})}}
+        for a in gen]
+    return eff
 
 
 # KG-130: as linhas `dispatch` do retrato são OFERTAS de card a uma sessão (o baton-pulse as escreve como DESPACHAR), não

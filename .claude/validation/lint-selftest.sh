@@ -80186,7 +80186,7 @@ _family run_test_workers_selftests
 
 run_scene_selftests() {
   echo ""
-  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129), fatia 12: o verbo do 3D, luz, ofertas e foco guiado (KG-130)"
+  echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129), fatia 12: o verbo do 3D, luz, ofertas e foco guiado (KG-130), descoberta de estações (SAC-1513)"
   # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
@@ -80316,7 +80316,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   # (k) MUTANTE: sem a conferência do cabeçalho, o retrato de cabeçalho errado passaria (rc 0). Prova que (f) depende dela.
   mkdir -p "${sb}/mutad"; cp "${sc}/scene_lint.py" "${sb}/mutad/"; cp -r "${sc}/schema" "${sb}/mutad/"
   if python3 -I -c 'import sys
-s=open(sys.argv[1],encoding="utf-8").read(); a="        if header != CONTRACT_HEADER:"
+s=open(sys.argv[1],encoding="utf-8").read(); a="        if header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):]):"
 if s.count(a)!=1: sys.exit(3)
 open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' "${ad}" "${sb}/mutad/adapter_baton_pulse.py"; then
     _sc_ad "${sb}/mutad/adapter_baton_pulse.py" "${sb}/bad-header.tsv"
@@ -82095,6 +82095,143 @@ JS
       else record_fail "scene: (z8)" "faixa=$(grep -o 'id="live-text">[^<]*' <<< "${domm}" | head -c 200) mutante=$(grep -o 'id="live-text">[^<]*' <<< "${dommm}" | head -c 200)"; fi
     else record_fail "scene: (z8)" "âncora da faixa stale não casou 1 vez no scene-core.js"; fi
   fi
+  # (dz) descoberta de estações (SAC-1513): o bloco discover gera estação e ator do retrato sem editar o YAML, o ator
+  # manual vence, quem some vira absent com last_seen_at e sai depois de absent_after, a coluna host manda para a sala do
+  # host, o lint valida o discover, e o servidor serve a cena gerada com a rev que o /api/state repete. Cada caso roda na
+  # cópia real e num mutante com a linha do comportamento desfeita: o mutante tem de reprovar.
+  cat > "${sb}/disc.py" <<'DISCPY'
+import sys, os, json, copy, tempfile
+sut, check = sys.argv[1], sys.argv[2]
+sys.dont_write_bytecode = True; sys.path.insert(0, sut)
+import yaml, scene_lint, adapter_baton_pulse as A
+base = yaml.safe_load(open(os.path.join(sut, "demo", "scene.demo.yaml"), encoding="utf-8"))
+schema = json.load(open(scene_lint.SCHEMA_PATH, encoding="utf-8"))
+room = base["rooms"][0]["id"]
+mp = {c: base["default_state"] for c in A.SESSION_CLASSES}
+mp["ACTIVE"] = next(iter(base["states"]))
+disc = {"source": next(iter(base["sources"])), "kind": "session", "key": "repo", "room_by": "host", "room_default": room,
+        "prop_cycle": ["monitor", "rack"], "map": mp, "absent_after": 600}
+scene = copy.deepcopy(base); scene["discover"] = disc
+d = tempfile.mkdtemp()
+H = "kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail"
+def snap(lines, t, header=H, measured="MEASURED", rc=None):
+    p = os.path.join(d, "pulse-latest.tsv"); m = os.path.join(d, "pulse-latest.meta")
+    if os.path.exists(m): os.remove(m)
+    if rc is not None: open(m, "w", encoding="utf-8").write(f"rc={rc}\nstate_sha=x\n")
+    meas = [f"measure\tsessions\t{measured}\t-\t\t\t-\tx"] if measured else []
+    open(p, "w", encoding="utf-8").write("\n".join([header] + lines + meas + ["sha\tx"]) + "\n"); os.utime(p, (t, t)); return p
+def disc_actors(res): return {a["id"]: a for a in res["actors"] if a.get("discovered")}
+manual_repo = base["actors"][0]["binding"]["match"].get("repo")
+row_new = "session\tz-0001\tACTIVE\tnova-sessao\t0\t0\tdemo\tx"
+ok = False
+if check == "new-actor":
+    r, _ = A.resolve(scene, snap([row_new], 1000), now=1000)
+    a = disc_actors(r).get("nova-sessao")
+    ok = bool(a) and a["station"] == f"{room}/nova-sessao" and a["state"] == mp["ACTIVE"] \
+        and r["discovered"]["stations"] == [{"room": room, "id": "nova-sessao", "title": "nova-sessao", "prop": "monitor"}] \
+        and not scene_lint.lint(scene, schema)
+elif check == "manual-wins":
+    r, _ = A.resolve(scene, snap([f"session\tz-0002\tACTIVE\t{manual_repo}\t0\t0\tdemo\tx", row_new], 1000), now=1000)
+    ok = manual_repo and set(disc_actors(r)) == {"nova-sessao"}
+elif check in ("absent", "expire"):
+    mem = {}
+    A.resolve(scene, snap([row_new], 1000), now=1000, memory=mem)
+    r2, _ = A.resolve(scene, snap([], 1300), now=1300, memory=mem)
+    a = disc_actors(r2).get("nova-sessao")
+    if check == "absent":
+        ok = bool(a) and a["state"] == "absent" and a.get("last_seen_at", "").startswith("1970-01-01T00:16:40") \
+            and a["visual"].get("pose") != "work"
+    else:
+        r3, _ = A.resolve(scene, snap([], 1700), now=1700, memory=mem)
+        ok = bool(a) and "nova-sessao" not in disc_actors(r3) and not mem
+elif check == "frozen":
+    # SAC-1513: sessão não medida não está ausente. Sem a linha measure MEASURED, ou com rc do .meta diferente de 0,
+    # quem sumiu fica com o último estado conhecido e não expira
+    ok = True
+    for kw in ({"measured": "DEGRADED"}, {"measured": None}, {"rc": 3}):
+        mem = {}
+        A.resolve(scene, snap([row_new], 1000), now=1000, memory=mem)
+        r2, _ = A.resolve(scene, snap([], 1300, **kw), now=1300, memory=mem)
+        r3, _ = A.resolve(scene, snap([], 1700, **kw), now=1700, memory=mem)
+        a2, a3 = disc_actors(r2).get("nova-sessao"), disc_actors(r3).get("nova-sessao")
+        ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == mp["ACTIVE"] and a3.get("class") == "ACTIVE" \
+            and r3["discovered"]["frozen"]
+elif check == "collide":
+    # SAC-1513, achado do refutador: repos cujos slugs colidem (foo_bar, foo-bar, foo.bar) ganham id único
+    rows = [row_new.replace("nova-sessao", r).replace("z-0001", f"z-000{i}") for i, r in enumerate(["foo_bar", "foo-bar", "foo.bar"], 2)]
+    r1, _ = A.resolve(scene, snap(rows, 1000), now=1000)
+    ids = [a["id"] for a in r1["actors"] if a.get("discovered")]
+    stns = [s.get("id") for s in (r1.get("discovered") or {}).get("stations") or []]
+    ok = len(ids) == 3 and len(set(ids)) == 3 and len(set(stns)) == 3
+elif check == "host":
+    r, refusal = A.resolve(scene, snap([row_new + "\tnotebook-1"], 1000, H + "\thost"), now=1000)
+    a = (disc_actors(r) if r else {}).get("nova-sessao")
+    eff = A.effective_scene(scene, r) if r else {}
+    ok = not refusal and bool(a) and a["station"] == "host-notebook-1/nova-sessao" \
+        and any(x["id"] == "host-notebook-1" and x["stations"] for x in eff.get("rooms", []))
+    _, ref2 = A.resolve(scene, snap([row_new + "\tx"], 1000, H + "\tnope"), now=1000)
+    ok = ok and bool(ref2)
+elif check.startswith("lint-"):
+    code = check[5:]; s = copy.deepcopy(scene)
+    if code == "unknown-room": s["discover"]["room_default"] = "ghost"
+    if code == "unknown-class": s["discover"]["map"]["ACTIV"] = mp["ACTIVE"]
+    if code == "unknown-state": s["discover"]["map"]["ACTIVE"] = "ghost"
+    if code == "unknown-source": s["discover"]["source"] = "nope"
+    if code == "absent-reserved": s["discover"]["map"]["ACTIVE"] = "absent"
+    ok = code in [c for c, _, _ in scene_lint.lint(s, schema)] and not scene_lint.lint(scene, schema)
+elif check == "server":
+    import threading, http.server, urllib.request, scene_server
+    tsv = snap([row_new], 1000)
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler)
+    port = srv.server_address[1]; srv.RequestHandlerClass = scene_server.make_handler(scene, tsv, port)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    def get(path):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", headers={"Host": f"127.0.0.1:{port}"})
+        return json.loads(urllib.request.urlopen(req, timeout=10).read())
+    sc, st = get("/api/scene"), get("/api/state")
+    srv.shutdown()
+    ok = any(s["id"] == "nova-sessao" for r in sc["rooms"] for s in r["stations"]) \
+        and any(a["id"] == "nova-sessao" for a in sc["actors"]) and sc.get("rev") and sc["rev"] == st.get("scene_rev") \
+        and st["discovered"]["actors"] == 1
+elif check == "tour":
+    import scene_tour
+    snap, _ = scene_tour.frozen_snapshot(scene, snap([row_new], 1000))
+    ok = any(a["id"] == "nova-sessao" and a["class"] == "ACTIVE" for a in snap["state"]["actors"]) \
+        and any(s["id"] == "nova-sessao" for r in snap["scene"]["rooms"] for s in r["stations"])
+print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
+DISCPY
+  local dz_c dz_f dz_a dz_r
+  while IFS='|' read -r dz_c dz_f dz_a dz_r; do
+    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
+    if ! python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_fail "scene: (dz) ${dz_c}" "a cópia real reprovou"; continue; fi
+    if ! python3 -I - "${sb}/mutdz/${dz_f}" "${dz_a}" "${dz_r}" <<'MUT'
+import sys
+p, a, r = sys.argv[1:4]; t = open(p, encoding="utf-8").read()
+if t.count(a) != 1: sys.exit(1)
+open(p, "w", encoding="utf-8").write(t.replace(a, r))
+MUT
+    then record_fail "scene: (dz) ${dz_c}" "âncora do mutante não casou 1 vez em ${dz_f}"; continue; fi
+    if python3 -I "${sb}/disc.py" "${sb}/mutdz" "${dz_c}" >/dev/null 2>&1; then record_fail "scene: (dz) ${dz_c}" "o mutante (${dz_f}) passou"
+    else record_pass "scene: (dz) discover ${dz_c} passa, e o mutante em ${dz_f} reprova"; fi
+  done <<'DZ'
+new-actor|adapter_baton_pulse.py|for actor in list(scene.get("actors") or []) + gen_actors:|for actor in list(scene.get("actors") or []):
+manual-wins|adapter_baton_pulse.py|v and v not in manual and v not in present|v and v not in present
+absent|adapter_baton_pulse.py|entry["last_seen_at"] = _ts_to_iso(actor["last_seen"])|pass
+expire|adapter_baton_pulse.py|                del memory[v]|                pass
+host|adapter_baton_pulse.py|header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):])|header != CONTRACT_HEADER
+lint-unknown-room|scene_lint.py|if disc.get("room_default") not in room_ids:|if False:
+lint-unknown-source|scene_lint.py|if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":|if False:
+lint-absent-reserved|scene_lint.py|if st == "absent":|if False:
+server|scene_server.py|body = public_scene(adapter_baton_pulse.effective_scene(scene, result))|body = public_scene(scene)
+frozen|adapter_baton_pulse.py|            if not frozen:|            if True:
+collide|adapter_baton_pulse.py|            sid, n = f"{base}-{n}", n + 1|            break
+frozen|adapter_baton_pulse.py|            elif actor.get("last_class"):|            elif False:
+tour|scene_tour.py|    scene = adapter_baton_pulse.effective_scene(scene, state)|    pass
+DZ
+  for dz_c in lint-unknown-class lint-unknown-state; do
+    if python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_pass "scene: (dz) discover ${dz_c} reprova com o próprio código"
+    else record_fail "scene: (dz) ${dz_c}" "o lint não deu o código no discover"; fi
+  done
   # (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh: mudou lá, muda aqui no mesmo PR (como o (j))
   local bp_k ad_k bp_c ad_c
   bp_k="$(python3 -I -c 'import re,sys
