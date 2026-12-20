@@ -14,7 +14,7 @@
   // KG-125: o som sintetizado, desligado por padrão (scene-core.js); a mesma lógica nos dois visores
   const audio = window.SceneCore.makeAudio({
     reduced: () => reduced.matches,
-    ctx: () => { const A = window.AudioContext || window.webkitAudioContext; return A ? new A() : null; },
+    ctx: () => { const A = window.AudioContext; return A ? new A() : null; },
   });
   const paintSound = window.SceneCore.bindAudio(audio, $);
   let prevClass = new Map();   // id -> classe (you/live/idle) do retrato anterior (SceneCore.trackClass compara)
