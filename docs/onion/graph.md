@@ -768,6 +768,14 @@ onion-evolve	specialization	dogfooding
 onion-evolve	specialization	framework-template	
 onion-evolve	specialization	sdaal	
 onion-evolve	tier	source	
+onion-factory	adopts	onion-evolve	
+onion-factory	mode	legacy	
+onion-factory	pin	496895c3afb4	
+onion-factory	specialization	kit-de-fabrica	
+onion-factory	specialization	mundos-3d	
+onion-factory	specialization	visualizacao-de-sessoes	
+onion-factory	tier	standalone	
+onion-factory	trust-advises	onion-evolve	
 onion-kg-ssot	adopts	onion-evolve	
 onion-kg-ssot	mode	greenfield	
 onion-kg-ssot	pin	fb2a7d72c98c	

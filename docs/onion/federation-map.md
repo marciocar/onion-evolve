@@ -54,6 +54,7 @@ flowchart TD
   consultoria_analise_de_caso["consultoria-analise-de-caso<br/>standalone · greenfield"]:::standalone
   brain_onion_evolve["brain-onion-evolve<br/>standalone · greenfield"]:::standalone
   dev_nwrjqojj["dev-nwrjqojj<br/>consumer · greenfield"]:::consumer
+  onion_factory["onion-factory<br/>standalone · legacy"]:::standalone
   metagamify -->|adopts| onion_evolve
   pulse_mais -->|adopts| onion_evolve
   granaai -->|adopts| onion_evolve
@@ -104,6 +105,7 @@ flowchart TD
   consultoria_analise_de_caso -->|adopts| onion_evolve
   brain_onion_evolve -->|adopts| onion_evolve
   dev_nwrjqojj -->|adopts| brain_granaai
+  onion_factory -->|adopts| onion_evolve
   classDef source fill:#1f6feb,color:#fff,stroke:#0b3d91;
   classDef hub fill:#238636,color:#fff,stroke:#033a16;
   classDef standalone fill:#8957e5,color:#fff,stroke:#3c1e70;
@@ -162,3 +164,4 @@ flowchart TD
 | consultoria-analise-de-caso | standalone | greenfield | consultoria, extract-meeting, pain-price | `e4c954ebad47` |
 | brain-onion-evolve | standalone | greenfield | persona, ecosystem-brain | `n/a` |
 | dev-nwrjqojj | consumer | greenfield | a2a-spike | `n/a` |
+| onion-factory | standalone | legacy | mundos-3d, visualizacao-de-sessoes, kit-de-fabrica | `496895c3afb4` |

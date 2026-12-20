@@ -49,6 +49,7 @@ membro é `client`. Hoje são `internal` os serviços da VPS, o vigia e o onion-
 | `portal-gamificacao` | projeto adotante | n/a | — | — | client |
 | `jogo-da-vida` | projeto adotante | n/a | — | — | client |
 | `onion-slm` | peça do Onion | sim | — | — | client |
+| `onion-factory` | peça do Onion | sim | — | — | client |
 | `onion-curation` | peça do Onion | sim | — | — | client |
 | `agente-whatsapp` | projeto adotante | n/a | — | — | client |
 | `onion-company-brain-product` | peça do Onion | sim | — | — | client |
