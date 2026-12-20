@@ -73,7 +73,9 @@
               "properties": {
                 "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
                 "title": {"type": "string"},
-                "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"}
+                "color": {"type": "string", "pattern": "^#[0-9A-Fa-f]{6}$"},
+                "prop": {"enum": ["shelf", "camera", "monitor", "antenna", "rack"]},
+                "about": {"type": "string", "maxLength": 90}
               }
             }
           }

@@ -77,6 +77,8 @@ def shape_errors(value, schema, path="$"):
         errs.append(("shape", path, f"value {value!r} does not match {schema['pattern']}"))
     if "minLength" in schema and isinstance(value, str) and not value.strip() and schema["minLength"] > 0:
         errs.append(("shape", path, "value is empty"))
+    if "maxLength" in schema and isinstance(value, str) and len(value) > schema["maxLength"]:
+        errs.append(("shape", path, f"value has {len(value)} characters, above maxLength {schema['maxLength']}"))
     if "minimum" in schema and isinstance(value, int) and value < schema["minimum"]:
         errs.append(("shape", path, f"value {value} below minimum {schema['minimum']}"))
     if isinstance(value, dict):

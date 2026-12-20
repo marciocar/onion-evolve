@@ -16,10 +16,12 @@
       Sua vez <span id="yourmove-n" class="count">0</span>
     </button>
     <button type="button" id="nextstep" class="capsule nextstep" hidden>Seu próximo passo</button>
+    <button type="button" id="tour" class="capsule" aria-pressed="false">Tour</button>
+    <button type="button" id="tour-speed" class="capsule" aria-pressed="false" aria-label="Velocidade do tour">1×</button>
     <div id="live" class="live unmeasured" role="status" aria-live="polite">
       <span class="dot" aria-hidden="true"></span><span id="live-text">Carregando</span>
     </div>
-    <p class="keys">Teclas: 1–9 voam à estação, 0 mostra o chão inteiro, WASD anda, Esc fecha o painel; o minimapa no canto leva à estação · <a href="/" class="mode-link">Ver em 2D</a></p>
+    <p class="keys">Teclas: 1–9 voam à estação e abrem o painel, 0 mostra o chão inteiro, WASD anda, T inicia ou para o tour, Esc fecha o painel e para o tour; o minimapa no canto leva à estação · <a href="/" class="mode-link">Ver em 2D</a></p>
   </header>
   <ul id="movelist" class="movelist" hidden></ul>
   <main>
@@ -27,6 +29,7 @@
       <canvas id="gl" aria-hidden="true"></canvas>
       <div id="labels" class="labels" role="group" aria-label="Salas, estações e atores da cena"></div>
       <svg id="minimap" class="minimap" role="img" aria-label="Minimapa da fábrica"></svg>
+      <div id="caption" class="caption" role="status" aria-live="polite" hidden></div>
     </div>
     <aside id="panel" class="panel" hidden aria-labelledby="panel-title">
       <h2 id="panel-title"></h2>

@@ -19,12 +19,36 @@
     return { count: items.length, items, first: items.length ? items[0] : null };
   }
 
-  // factsOf(a): as linhas do painel; a próxima ação entra junto, dita pela mesma describe
-  function factsOf(a) {
-    const d = describe(a), f = [['Estado', d.t]];
-    if (a.next) f.push(['Próxima ação', `${{ you: 'você', agent: 'a sessão', system: 'o sistema' }[a.next.who] || a.next.who}: ${a.next.label} (${a.next.kind})`]);
-    f.push(['Classe medida', a.class || '—'], ['Linhas casadas', String(a.matches ?? 0)]);
-    if (a.row) for (const [k, v] of Object.entries(a.row)) if (v) f.push([k, v]);
+  // factsOf(a): as linhas do painel, em pt-BR legível (KG-124, revisão premium item 1). A frase do estado NÃO entra:
+  // o painel já a mostra logo abaixo do título, e repeti-la punha «Trabalhando agora» duas vezes. Nenhuma chave crua
+  // do retrato aparece: a classe medida vira frase (CLASS_PT), cada coluna conhecida vira rótulo e valor legíveis
+  // (ROW_PT), e coluna sem tradução não entra. Com o retrato NÃO lido (status unmeasured ou refused) não houve medida:
+  // o painel diz «Não medido» e nada do retrato; «sem linha no retrato» fica só para o retrato lido sem linha do ator.
+  // Classe sem tradução some (nada de rótulo inventado), e «Ociosa há» não aparece para quem está em atividade.
+  const WHO_PT = { you: 'você', agent: 'a sessão', system: 'o sistema' };
+  const CLASS_PT = {
+    ACTIVE: 'em atividade', IDLE_WITH_QUEUE: 'ociosa, com fila pronta', IDLE_WITH_BACKLOG: 'ociosa, com backlog',
+    IDLE_NO_QUEUE: 'ociosa, sem fila', PARKED: 'parada pelo maestro', UNREACHABLE: 'fora do ar',
+    PARK_UNMEASURED: 'paradas ilegíveis',
+  };
+  const ROW_PT = {
+    idle_min: v => (/^\d+$/.test(v) && Number(v) > 0 ? ['Ociosa há', `${v} min`] : null),
+    queue: v => (/^\d+$/.test(v) ? ['Fila', v === '0' ? 'vazia' : `${v} ${v === '1' ? 'card' : 'cards'}`] : null),
+    detail: v => ['Detalhe', v],
+    ref: v => ['Referência', v],
+  };
+  const UNREAD = new Set(['unmeasured', 'refused']);
+  function factsOf(a, status) {
+    const f = [];
+    if (a.next) f.push(['Próxima ação', `${WHO_PT[a.next.who] || 'alguém'}: ${a.next.label}`]);
+    if (UNREAD.has(status)) { f.push(['Não medido', 'o retrato não foi lido']); return f; }
+    if (!a.class) f.push(['Medido como', 'sem linha no retrato']);
+    else if (CLASS_PT[a.class]) f.push(['Medido como', CLASS_PT[a.class]]);
+    if (a.row) for (const k of ['idle_min', 'queue', 'detail', 'ref']) {
+      if (k === 'idle_min' && a.class === 'ACTIVE') continue;
+      const v = a.row[k], line = v ? ROW_PT[k](String(v)) : null;
+      if (line) f.push(line);
+    }
     return f;
   }
 
@@ -54,6 +78,7 @@
   function keyAction(key, count) {
     const k = String(key || '').toLowerCase();
     if (k === '0') return { kind: 'all' };
+    if (k === 't') return { kind: 'tour' };   // KG-124: inicia ou para o tour
     if (/^[1-9]$/.test(k)) return Number(k) <= (count || 0) ? { kind: 'station', n: Number(k) } : null;
     return WALK[k] ? { kind: 'walk', dx: WALK[k][0], dz: WALK[k][1] } : null;
   }
@@ -106,5 +131,51 @@
     return cells;
   }
 
-  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap };
+  // ── KG-124: o tour guiado e o corte seco, UM só para o 2D e o 3D (I_V_PROPS_AND_TOUR) ──
+
+  // tourPlan(stations, actors, speed) -> [{num, lines:[l1, l2], ms}]: abre no chão inteiro (num 0), para em cada estação e
+  // fecha no chão inteiro. A régua a 1×: 180 s divididos pelas N+2 paradas (entre 8 s e 40 s cada) e o fecho limitado a
+  // 6 s, logo o total fica abaixo de 3 min (4 estações: 5 × 30 s + 6 s = 156 s); 1,5× divide o tempo de cada parada.
+  // A legenda tem 1 ou 2 linhas em pt-BR: o ofício da estação (about) e quem está lá agora, dito pela mesma describe.
+  // stations: [{key, num, title, about}]
+  const TOUR_TOTAL_MS = 180000, TOUR_MIN_MS = 8000, TOUR_MAX_MS = 40000;
+  function tourPlan(stations, actors, speed) {
+    const list = stations || [], stops = list.length + 2, k = speed > 0 ? speed : 1;
+    const ms = Math.round(Math.min(TOUR_MAX_MS, Math.max(TOUR_MIN_MS, TOUR_TOTAL_MS / stops)) / k);
+    const here = st => (actors || []).filter(a => a.station === st.key);
+    const plan = [{ num: 0, lines: ['A fábrica inteira', `${list.length} ${list.length === 1 ? 'estação' : 'estações'}; o tour para em cada uma. T ou Esc encerram.`], ms }];
+    for (const st of list) {
+      const who = here(st).map(a => `${a.title}: ${describe(a).t || 'sem retrato'}`).join(' · ');
+      plan.push({ num: st.num, lines: [`${String(st.num).padStart(2, '0')} ${st.title}${st.about ? `: ${st.about}` : ''}`, who || 'Ninguém nesta estação agora'], ms });
+    }
+    plan.push({ num: 0, lines: ['Fim do tour', 'De volta ao chão inteiro.'], ms: Math.min(ms, 6000) });
+    return plan;
+  }
+
+  // makeTour(plan, hooks, clock) -> {start, stop, running}: roda as paradas em ordem. hooks.onStop(stop, i) a cada parada,
+  // hooks.onEnd(reason) no fim ('done' ou 'stopped'). clock = {set, clear} (os timers; a bancada injeta um relógio falso).
+  // stop() cancela o timer pendente: parado, nenhuma parada nova acontece.
+  function makeTour(plan, hooks, clock) {
+    const c = clock || { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id) };
+    let i = -1, timer = null, on = false;
+    const step = () => {
+      i += 1;
+      if (i >= plan.length) { on = false; timer = null; if (hooks.onEnd) hooks.onEnd('done'); return; }
+      hooks.onStop(plan[i], i);
+      timer = c.set(step, plan[i].ms);
+    };
+    return {
+      start() { if (on) return; on = true; i = -1; step(); },
+      stop() { if (!on) return; on = false; if (timer !== null) c.clear(timer); timer = null; if (hooks.onEnd) hooks.onEnd('stopped'); },
+      running: () => on,
+    };
+  }
+
+  // planFlight(cam, to, now, reduced) -> {cam, flight}: com prefers-reduced-motion a câmera corta seco para o destino
+  // (flight null); sem ele, voa de cam até to a partir de now.
+  function planFlight(cam, to, now, reduced) {
+    return reduced ? { cam: to, flight: null } : { cam, flight: { from: cam, to, t0: now } };
+  }
+
+  window.SceneCore = { describe, yourMove, factsOf, renderYourMove, keyAction, trackMoved, miniMap, renderMiniMap, tourPlan, makeTour, planFlight };
 })();

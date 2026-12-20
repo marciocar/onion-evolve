@@ -53,6 +53,7 @@
         el('rect', { x, y, width: STW, height: STH, rx: 16, class: 'station-rect', fill: sc, 'fill-opacity': '.12', stroke: sc, 'stroke-opacity': '.85' }, g);
         el('text', { x: x + 12, y: y + 28, class: 'station-num' }, g).textContent = String(n).padStart(2, '0');
         el('text', { x: x + 12, y: y + 50, class: 'station-title' }, g).textContent = st.title;
+        el('text', { x: x + STW - 14, y: y + 28, class: 'next-arrow', 'text-anchor': 'end', 'aria-hidden': 'true' }, g).textContent = '▼';
       });
     });
     const byStation = new Map();
@@ -138,7 +139,12 @@
       if (g) { g.classList.add('pulse'); setTimeout(() => g.classList.remove('pulse'), 1300); }
     }
     // «Sua vez»: a mesma função do 3D (scene-core.js) conta o que espera o dono e leva ao primeiro item
-    window.SceneCore.renderYourMove(state.actors || [], openPanel);
+    const m = window.SceneCore.renderYourMove(state.actors || [], openPanel);
+    // KG-124 (revisão premium, item 7): a estação do primeiro item ganha a marca «next» (seta e borda que pulsa;
+    // estática com movimento reduzido, pelo CSS)
+    const fa = m.first && (state.actors || []).find(x => x.id === m.first.id);
+    for (const g of document.querySelectorAll('.station')) g.classList.toggle('next', !!fa && g.dataset.key === fa.station);
+    $('floor').dataset.nextStation = fa ? (document.querySelector(`.station[data-key="${CSS.escape(fa.station)}"]`) || { dataset: {} }).dataset.num || '' : '';
     renderLive();
     if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor);
   }
@@ -170,7 +176,7 @@
     const p = $('panel'); p.hidden = false; p.dataset.actor = id;
     $('panel-title').textContent = a.title; $('panel-sentence').textContent = window.SceneCore.describe(a).t;
     const dl = $('panel-facts'); dl.replaceChildren();
-    for (const [k, v] of window.SceneCore.factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of window.SceneCore.factsOf(a, state && state.status)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
   }
   function closePanel() { const p = $('panel'); p.hidden = true; delete p.dataset.actor; }
 
@@ -191,12 +197,50 @@
     if (g) { const first = g.querySelector('.actor'); if (first) first.focus(); }
   }
 
+  // KG-124: a tecla da estação foca e já abre o painel do primeiro ator dela (estação vazia só foca)
+  function openStation(num) {
+    const g = document.querySelector(`.station[data-num="${num}"]`), first = g ? g.querySelector('.actor') : null;
+    if (first) openPanel(first.dataset.actor);
+  }
+
+  // ── KG-124: o tour guiado no 2D: o mesmo plano e o mesmo relógio do 3D (scene-core.js); sem voo, a estação da
+  //    parada ganha o foco e a legenda aparece embaixo ──
+  let tour = null, tourSpeed = 1;
+  function tourStations() {
+    return stationIndex().map((s, i) => ({ key: s.key, num: i + 1, title: s.st.title, about: s.st.about }));
+  }
+  function startTour() {
+    if (!scene || (tour && tour.running())) return;
+    closePanel();
+    tour = window.SceneCore.makeTour(window.SceneCore.tourPlan(tourStations(), (state && state.actors) || [], tourSpeed), {
+      onStop: (stop, i) => { focusStation(stop.num); showCaption(stop.lines); $('floor').dataset.tourStop = String(i); },
+      onEnd: () => { showCaption(null); $('tour').setAttribute('aria-pressed', 'false'); $('tour').textContent = 'Tour'; $('floor').dataset.tour = 'off'; },
+    });
+    $('tour').setAttribute('aria-pressed', 'true'); $('tour').textContent = 'Parar o tour'; $('floor').dataset.tour = 'on';
+    tour.start();
+  }
+  function stopTour() { if (tour && tour.running()) tour.stop(); }
+  function toggleTour() { if (tour && tour.running()) stopTour(); else startTour(); }
+  function showCaption(lines) {
+    const c = $('caption');
+    if (!lines) { c.hidden = true; c.replaceChildren(); return; }
+    c.replaceChildren(...lines.filter(Boolean).map(l => Object.assign(document.createElement('p'), { textContent: l })));
+    c.hidden = false;
+  }
+  $('tour').addEventListener('click', toggleTour);
+  $('tour-speed').addEventListener('click', () => {
+    tourSpeed = tourSpeed === 1 ? 1.5 : 1;
+    $('tour-speed').setAttribute('aria-pressed', String(tourSpeed !== 1)); $('tour-speed').textContent = tourSpeed === 1 ? '1×' : '1,5×';
+  });
+
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
     const act = window.SceneCore.keyAction(e.key, document.querySelectorAll('.station').length);   // a mesma tabela de teclas do 3D
-    if (act && act.kind === 'station') { e.preventDefault(); focusStation(act.n); }
+    if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
+    if (act && act.kind !== 'walk') stopTour();   // quem navega toma o controle: o tour para (WASD não anda no 2D)
+    if (act && act.kind === 'station') { e.preventDefault(); focusStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); focusStation(0); }
-    else if (e.key === 'Escape') { closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
+    else if (e.key === 'Escape') { stopTour(); closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
   // o 3D cai aqui quando o navegador não tem WebGL, o shader falha ou o contexto se perde (scene3d.js): diga qual
@@ -219,11 +263,13 @@
   });
 
   // polling condicional: 4 s com a aba visível, 30 s oculta; o cliente manda ?sig=<revisão> e o servidor responde {same:true} sem corpo quando nada mudou (KG-116)
+  let autoTour = new URLSearchParams(location.search).get('tour') === '1';
   async function poll() {
     try {
       const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
       if (!d.same) { state = d; rev = d.rev; render(); } else { if (state) { state.age_s = d.age_s; } renderLive(); }
+      if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
     } catch (err) { renderLive(); }
     schedule();
   }

@@ -116,6 +116,7 @@
   const queue = [];   // [malha, modelo, rgba]: opacos primeiro, depois translúcidos sem escrever profundidade
   function draw(m, model, rgba) { queue.push([m, model, rgba]); }
   function flush() {
+    $('stage').dataset.draws = String(queue.length);   // KG-124: chamadas de desenho do quadro, lidas pela bancada e pelo navegador
     gl.uniformMatrix4fv(loc.vp, false, VP);
     const pass = list => { for (const [m, model, c] of list) {
       gl.bindBuffer(gl.ARRAY_BUFFER, m.pb); gl.enableVertexAttribArray(loc.p); gl.vertexAttribPointer(loc.p, 3, gl.FLOAT, false, 0, 0);
@@ -136,7 +137,7 @@
     let n = 0;
     rooms.forEach((room, ri) => (room.stations || []).forEach((st, si) => {
       n += 1;
-      const s = { key: `${room.id}/${st.id}`, num: n, title: st.title, color: st.color || RAMP[(n - 1) % RAMP.length],
+      const s = { key: `${room.id}/${st.id}`, num: n, title: st.title, color: st.color || RAMP[(n - 1) % RAMP.length], prop: st.prop, about: st.about,
         x: (si - (cols - 1) / 2) * STX, z: ri * ROOMZ, room, ri, si };
       stations.push(s); byKey.set(s.key, s);
     }));
@@ -187,9 +188,57 @@
     }
   }
 
+  // ── KG-124: o objeto de cena que diz o ofício da estação (I_V_PROPS_AND_TOUR), só com cubo, esfera e cilindro
+  //    (D_SCENE_3D_PRIMITIVES): fica no canto do fundo à direita do nicho, longe dos atores e da bancada ──
+  function drawProp(s, t) {
+    const still = reduced.matches, c = rgb(s.color), at = (x, y, z) => T(s.x + PLATE / 2 - 0.6 + x, y, s.z - PLATE / 2 + 0.6 + z);
+    const dark = [0.24, 0.24, 0.27, 1], wood = [0.45, 0.33, 0.24, 1], tint = [...mix([0.3, 0.3, 0.33], c, 0.6), 1];
+    if (s.prop === 'shelf') {                       // estante de ideias: dois montantes, três tábuas, livros coloridos
+      draw(M.cube, chain(at(-0.42, 0.75, 0), S(0.06, 1.4, 0.36)), wood); draw(M.cube, chain(at(0.42, 0.75, 0), S(0.06, 1.4, 0.36)), wood);
+      for (const y of [0.15, 0.6, 1.05]) draw(M.cube, chain(at(0, y, 0), S(0.84, 0.05, 0.36)), wood);
+      [[-0.28, 0.32, 0.28], [-0.12, 0.3, 0.24], [0.05, 0.33, 0.3], [-0.25, 0.77, 0.26], [0.0, 0.75, 0.22], [0.2, 0.78, 0.3]].forEach(([x, y, h], i) =>
+        draw(M.cube, chain(at(x, y, 0), S(0.12, h, 0.26)), i % 2 ? tint : [0.85, 0.82, 0.7, 1]));
+    } else if (s.prop === 'camera') {               // câmera no tripé com a luz vermelha de ON AIR
+      for (const a of [0, 2.1, 4.2]) draw(M.cube, chain(at(0, 0.45, 0), RY(a), RX(0.28), S(0.05, 0.9, 0.05)), dark);
+      draw(M.cube, chain(at(0, 1.0, 0), S(0.42, 0.3, 0.3)), dark);
+      draw(M.cyl, chain(at(0, 1.0, 0.25), RX(Math.PI / 2), S(0.2, 0.22, 0.2)), [0.12, 0.12, 0.14, 1]);
+      const on = still || Math.floor(t * 1.2) % 2 === 0;
+      draw(M.sphere, chain(at(0.14, 1.22, 0), S(0.11, 0.11, 0.11)), [1, 0.2, 0.18, on ? 1 : 0.3]);
+    } else if (s.prop === 'monitor') {              // mesa com monitor aceso na cor da estação
+      draw(M.cube, chain(at(0, 0.42, 0), S(0.9, 0.06, 0.5)), wood);
+      draw(M.cube, chain(at(-0.38, 0.2, 0), S(0.06, 0.4, 0.44)), wood); draw(M.cube, chain(at(0.38, 0.2, 0), S(0.06, 0.4, 0.44)), wood);
+      draw(M.cube, chain(at(0, 0.56, -0.08), S(0.08, 0.22, 0.08)), dark);
+      draw(M.cube, chain(at(0, 0.86, -0.1), S(0.7, 0.42, 0.05)), dark);
+      draw(M.cube, chain(at(0, 0.86, -0.07), S(0.62, 0.34, 0.02)), [...mix(c, [1, 1, 1], 0.35), 1]);
+    } else if (s.prop === 'antenna') {              // mastro com antena e uma parabólica: recebe e repassa sinais
+      draw(M.cyl, chain(at(0, 0.8, 0), S(0.08, 1.6, 0.08)), dark);
+      draw(M.sphere, chain(at(0, 1.66, 0), S(0.18, 0.18, 0.18)), [...mix(c, [1, 1, 1], 0.3), still ? 1 : 0.65 + 0.35 * Math.sin(t * 3)]);
+      draw(M.cyl, chain(at(0.12, 1.1, 0.12), RX(-0.7), S(0.55, 0.05, 0.55)), [0.75, 0.76, 0.8, 1]);
+    } else if (s.prop === 'rack') {                 // rack de servidores com luzes de atividade
+      draw(M.cube, chain(at(0, 0.7, 0), S(0.6, 1.4, 0.45)), dark);
+      for (let i = 0; i < 4; i++) {
+        draw(M.cube, chain(at(0, 0.25 + i * 0.32, 0.23), S(0.5, 0.22, 0.01)), [0.16, 0.16, 0.18, 1]);
+        const blink = still || (Math.floor(t * 2 + i * 0.7) % 3) !== 0;
+        draw(M.sphere, chain(at(0.18, 0.25 + i * 0.32, 0.25), S(0.05, 0.05, 0.05)), [0.25, 0.9, 0.4, blink ? 1 : 0.25]);
+      }
+    }
+  }
+  // KG-124 (revisão premium, item 7): a estação do primeiro item da «Sua vez» ganha uma seta acima, que flutua;
+  // com movimento reduzido a seta fica parada no alto
+  function drawNextArrow(s, t) {
+    const y = 2.5 + (reduced.matches ? 0 : 0.18 * Math.sin(t * 3)), g = [0.25, 0.85, 0.42, 1];
+    draw(M.cube, chain(T(s.x, y + 0.35, s.z), S(0.12, 0.5, 0.12)), g);
+    draw(M.cube, chain(T(s.x, y, s.z), RZ(Math.PI / 4), S(0.32, 0.32, 0.12)), g);
+  }
+  function nextStation() {
+    const first = window.SceneCore.yourMove((state && state.actors) || []).first;
+    const a = first && ((state && state.actors) || []).find(x => x.id === first.id);
+    return a && layout ? layout.stations.find(q => q.key === a.station) || null : null;
+  }
+
   function animated() {
     if (reduced.matches || document.hidden || !state) return false;
-    if (flight || pulses.size) return true;
+    if (flight || pulses.size || nextStation()) return true;
     return (state.actors || []).some(a => a.attention || ['work', 'wave', 'fail'].includes((a.visual || {}).pose));
   }
 
@@ -220,6 +269,12 @@
       draw(M.cube, chain(T(s.x, 0.4, s.z - PLATE / 2 + 0.05), S(PLATE, 0.7, 0.1)), [...mix([0.2, 0.2, 0.22], c, 0.75), 1]);  // parede do fundo
       draw(M.cube, chain(T(s.x - PLATE / 2 + 0.05, 0.25, s.z), S(0.1, 0.4, PLATE)), [...mix([0.2, 0.2, 0.22], c, 0.5), 1]);  // mureta lateral
     }
+    const before = queue.length;
+    for (const s of layout.stations) if (s.prop) drawProp(s, t);
+    $('stage').dataset.propDraws = String(queue.length - before);   // o custo dos objetos de cena, separado do resto
+    const ns = nextStation();
+    $('stage').dataset.nextStation = ns ? String(ns.num) : '';
+    if (ns) drawNextArrow(ns, t);
     const byId = new Map(((state && state.actors) || []).map(a => [a.id, a]));
     for (const p of layout.actors) { const a = byId.get(p.id); if (a) drawActor(p, a, t, old); }
     flush();
@@ -294,7 +349,7 @@
     const p = $('panel'); p.hidden = false; p.dataset.actor = id;
     $('panel-title').textContent = a.title; $('panel-sentence').textContent = window.SceneCore.describe(a).t;
     const dl = $('panel-facts'); dl.replaceChildren();
-    for (const [k, v] of window.SceneCore.factsOf(a)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
+    for (const [k, v] of window.SceneCore.factsOf(a, state && state.status)) { const dt = document.createElement('dt'), dd = document.createElement('dd'); dt.textContent = k; dd.textContent = v; dl.append(dt, dd); }
   }
   function closePanel() { const p = $('panel'); p.hidden = true; delete p.dataset.actor; }
   function showTip(e, id) {
@@ -305,8 +360,9 @@
   function hideTip() { $('tip').hidden = true; }
   // voa a câmera até um preset (a estação N ou o chão inteiro); com movimento reduzido ela salta, sem voo
   function flyTo(to) {
-    flight = null;
-    if (reduced.matches) cam = to; else flight = { from: cam, to, t0: performance.now() };
+    const f = window.SceneCore.planFlight(cam, to, performance.now(), reduced.matches);   // corte seco com movimento reduzido
+    cam = f.cam; flight = f.flight;
+    $('stage').dataset.flight = flight ? 'fly' : 'cut';
     redraw();
   }
   function stationCam(num) {
@@ -344,13 +400,48 @@
     const first = s ? document.querySelector(`.actor3d[data-station="${CSS.escape(s.dataset.key)}"]`) : null;
     if (first) first.focus({ preventScroll: true });
   }
+  // KG-124: a tecla da estação voa e já abre o painel do primeiro ator dela (estação vazia só voa)
+  function openStation(num) {
+    const s = layout.stations.find(q => q.num === num), p = s ? layout.actors.find(q => q.station.key === s.key) : null;
+    if (p) openPanel(p.id);
+  }
+
+  // ── KG-124: o tour guiado (I_V_PROPS_AND_TOUR): o plano e o relógio são os do scene-core, os mesmos do 2D ──
+  let tour = null, tourSpeed = 1;
+  function tourStations() { return layout.stations.map(s => ({ key: s.key, num: s.num, title: s.title, about: s.about })); }
+  function startTour() {
+    if (!layout || (tour && tour.running())) return;
+    closePanel();
+    tour = window.SceneCore.makeTour(window.SceneCore.tourPlan(tourStations(), (state && state.actors) || [], tourSpeed), {
+      onStop: (stop, i) => { goStation(stop.num); showCaption(stop.lines); $('stage').dataset.tourStop = String(i); },
+      onEnd: () => { showCaption(null); $('tour').setAttribute('aria-pressed', 'false'); $('tour').textContent = 'Tour'; $('stage').dataset.tour = 'off'; },
+    });
+    $('tour').setAttribute('aria-pressed', 'true'); $('tour').textContent = 'Parar o tour'; $('stage').dataset.tour = 'on';
+    tour.start();
+  }
+  function stopTour() { if (tour && tour.running()) tour.stop(); }
+  function toggleTour() { if (tour && tour.running()) stopTour(); else startTour(); }
+  function showCaption(lines) {
+    const c = $('caption');
+    if (!lines) { c.hidden = true; c.replaceChildren(); return; }
+    c.replaceChildren(...lines.filter(Boolean).map(l => Object.assign(document.createElement('p'), { textContent: l })));
+    c.hidden = false;
+  }
+  $('tour').addEventListener('click', toggleTour);
+  $('tour-speed').addEventListener('click', () => {
+    tourSpeed = tourSpeed === 1 ? 1.5 : 1;
+    $('tour-speed').setAttribute('aria-pressed', String(tourSpeed !== 1)); $('tour-speed').textContent = tourSpeed === 1 ? '1×' : '1,5×';
+  });
+
   document.addEventListener('keydown', e => {
     if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest('input, textarea')) return;
     const act = layout ? window.SceneCore.keyAction(e.key, layout.stations.length) : null;   // a mesma tabela de teclas do 2D
-    if (act && act.kind === 'station') { e.preventDefault(); goStation(act.n); }
+    if (act && act.kind === 'tour') { e.preventDefault(); if (!e.repeat) toggleTour(); return; }   // segurar T não liga e desliga em rajada
+    if (act) stopTour();   // quem navega toma o controle: o tour para
+    if (act && act.kind === 'station') { e.preventDefault(); goStation(act.n); openStation(act.n); }
     else if (act && act.kind === 'all') { e.preventDefault(); goStation(0); }
     else if (act && act.kind === 'walk') { e.preventDefault(); walk(act.dx, act.dz); }
-    else if (e.key === 'Escape') { closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
+    else if (e.key === 'Escape') { stopTour(); closePanel(); $('movelist').hidden = true; $('yourmove').setAttribute('aria-expanded', 'false'); }
   });
   $('panel-close').addEventListener('click', closePanel);
   $('yourmove').addEventListener('click', () => { const ul = $('movelist'), open = ul.hidden; ul.hidden = !open; $('yourmove').setAttribute('aria-expanded', String(open)); });
@@ -362,7 +453,8 @@
       const d = await getJSON('/api/state' + (rev ? `?sig=${encodeURIComponent(rev)}` : ''));
       lastOk = Date.now();
       if (!d.same) { state = d; rev = d.rev; renderHeader(); markMoved(); renderMini(); if (!$('panel').hidden && $('panel').dataset.actor) openPanel($('panel').dataset.actor); redraw(); }
-      else { if (state) state.age_s = d.age_s; renderLive(); }
+      else { if (state) { state.age_s = d.age_s; } renderLive(); }
+      if (autoTour && state) { autoTour = false; startTour(); }   // ?tour=1: o tour começa sozinho (quiosque, captura)
     } catch (err) { renderLive(); redraw(); }
     schedule();
   }
@@ -371,6 +463,7 @@
   reduced.addEventListener('change', redraw);
   new ResizeObserver(redraw).observe(canvas);
 
+  let autoTour = new URLSearchParams(location.search).get('tour') === '1';
   async function start() {
     try {
       scene = await getJSON('/api/scene');
