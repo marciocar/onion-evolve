@@ -2426,7 +2426,7 @@ PYEOF
   # (t) (MUT) restringindo a checagem a `claim` — como o UNANCHORED faz — o evidence VOLTA a
   # escapar. É a reprodução exata do modo-de-falha que o sinal reportou.
   cp "${radar}" "${mut}/mut-mis.sh"; _lib_beside "${mut}"
-  sed -i 's/if (plane\[id\] == "PROD" && verifiedAgainst\[id\] ~/if (ntype[id] == "claim" && plane[id] == "PROD" && verifiedAgainst[id] ~/' "${mut}/mut-mis.sh"
+  sed -i 's/if (plane\[id\] == "PROD" \&\& verifiedAgainst\[id\] ~/if (ntype[id] == "claim" \&\& plane[id] == "PROD" \&\& verifiedAgainst[id] ~/' "${mut}/mut-mis.sh"
   if grep -q 'ntype\[id\] == "claim" && plane\[id\] == "PROD"' "${mut}/mut-mis.sh"; then
     local mmis; mmis="$(bash "${mut}/mut-mis.sh" "${fxm}" --freshness 2>&1 || true)"
     if ! grep -q 'MISPLANED: E_PROD_MAS_LEU_COMMIT' <<< "${mmis}" \
@@ -2456,7 +2456,7 @@ PYEOF
 
   # (w) (MUT) sem o filtro de sentido, o commit-sonda VOLTA a disparar — reproduz o sinal.
   cp "${radar}" "${mut}/mut-sense.sh"; _lib_beside "${mut}"
-  sed -i 's/ && misplanedSourceRead(verifiedAgainst\[id\])) {/) {/' "${mut}/mut-sense.sh"
+  sed -i 's/ \&\& misplanedSourceRead(verifiedAgainst\[id\])) {/) {/' "${mut}/mut-sense.sh"
   if ! grep -q '&& misplanedSourceRead(verifiedAgainst' "${mut}/mut-sense.sh"; then
     local msen; msen="$(bash "${mut}/mut-sense.sh" "${fxm}" --freshness 2>&1 || true)"
     if grep -q 'MISPLANED: E_PROD_COMMIT_SONDA_BARRADO' <<< "${msen}"; then
@@ -4960,7 +4960,7 @@ KGEOF
   # ausência do motor, não a divergência de parse (foi o que aconteceu na 1a
   # versão, e revelou o fail-open que o kg-view.sh agora fecha).
   cp "${SCRIPT_DIR}/kg-radar.sh" "${tmp}/kg-radar.sh"; _lib_beside "${tmp}"
-  sed 's|section == "nodes" && /\^\[\[:space:\]\]+- id:/|section == "nodes" && /^ZZNOMATCHZZ/|' \
+  sed 's|section == "nodes" && /\^\[\[:space:\]\]+- id:/|section == "nodes" \&\& /^ZZNOMATCHZZ/|' \
       "${view}" > "${tmp}/mutated.sh"
   if ! bash "${tmp}/mutated.sh" "${tmp}/v.kg.yaml" --assert-parity >/dev/null 2>&1; then
     record_pass "kg-view: (V4) MUTATION — parser divergente ⇒ --assert-parity REPROVA (a dívida é vigiada)"
@@ -5149,7 +5149,7 @@ MEOF
   # (MUT) desfeita a exceção do PRÓPRIO mailbox, (a) passa a reprovar — prova que a
   # distinção mailbox-aware é load-bearing (sem ela a guarda cai no chapado que mata).
   rm -f "${tmp}/fed/outbox/openly/_processed/old.md"
-  sed 's/\[ "${mid}" = "${owner}" \] && continue/false && continue/' "${helper}" > "${tmp}/mut.sh"
+  sed 's/\[ "${mid}" = "${owner}" \] && continue/false \&\& continue/' "${helper}" > "${tmp}/mut.sh"
   local n; n="$(bash "${tmp}/mut.sh" --federation --format tsv ${m} "${tmp}/fed" 2>/dev/null | grep -c HARD || true)"
   if [ "${n}" -ge 1 ]; then
     record_pass "federation-projection: (MUT) sem a exceção mailbox-aware o nome próprio reprova — a distinção é load-bearing"
@@ -6847,7 +6847,7 @@ run_kg_reconcile_selftests() {
   # FALHA em vez de passar por omissão.
   local mut; mut="$(mktemp -d)"; trap 'rm -rf "'"${mut}"'"' RETURN
   cp "${radar}" "${mut}/mutado.sh"; _lib_beside "${mut}"
-  sed -i 's/ && supersederCount(nstatus\[efrom\[i\]\])//' "${mut}/mutado.sh"
+  sed -i 's/ \&\& supersederCount(nstatus\[efrom\[i\]\])//' "${mut}/mutado.sh"
   if ! grep -q 'etype\[i\] == "SUPERSEDES" && supersederCount' "${mut}/mutado.sh"; then
     local mout; mout="$(bash "${mut}/mutado.sh" "${rx}/supersedes-mixed.kg.yaml" --reconcile 2>&1 || true)"
     if grep -q '⚠ C_SUPERSEDER_ABERTO' <<< "${mout}"; then
@@ -6916,7 +6916,7 @@ run_kg_reconcile_selftests() {
   # reprovaria de qualquer jeito".
   local mut4; mut4="$(mktemp -d)"; trap 'rm -rf "'"${mut}"'" "'"${mut2}"'" "'"${mut3}"'" "'"${mut4}"'"' RETURN
   cp "${radar}" "${mut4}/mutado.sh"; _lib_beside "${mut4}"
-  sed -i 's/if (refutedBy\[id\] > 0 && pendingTarget(nstatus\[id\], ntype\[id\])) {/if (refutedBy[id] > 0 && (nstatus[id] == "confirmed" || nstatus[id] == "open")) {/' "${mut4}/mutado.sh"
+  sed -i 's/if (refutedBy\[id\] > 0 \&\& pendingTarget(nstatus\[id\], ntype\[id\])) {/if (refutedBy[id] > 0 \&\& (nstatus[id] == "confirmed" || nstatus[id] == "open")) {/' "${mut4}/mutado.sh"
   if grep -q 'refutedBy\[id\] > 0 && (nstatus\[id\] == "confirmed"' "${mut4}/mutado.sh"; then
     local mout4; mout4="$(bash "${mut4}/mutado.sh" "${rx}/refutes-drifted.kg.yaml" --integrity 2>&1 || true)"
     if [ "$(printf '%s' "${mout4}" | grep -c '✗ ')" -eq 0 ]; then
@@ -7095,7 +7095,7 @@ run_kg_radar_contract_selftests() {
 
   # (i) (MUT) cura 2 desligada: provenance deixa de valer como origem → (d) tem de reprovar.
   cp "${radar}" "${mut}/mut-dp.sh"
-  sed -i 's| && provSource\[id\] == ""||' "${mut}/mut-dp.sh"
+  sed -i 's| \&\& provSource\[id\] == ""||' "${mut}/mut-dp.sh"
   if ! grep -q 'provSource\[id\] == ""' "${mut}/mut-dp.sh"; then
     out="$(LC_ALL=C bash "${mut}/mut-dp.sh" "${cx}/valid-decision-with-provenance.kg.yaml" --provenance 2>&1 || true)"
     if grep -q 'decisão-sem-proveniência: D_A' <<< "${out}"; then
@@ -9622,8 +9622,8 @@ JS
 #   a = negativo sem superação passa a valer · b = critério fora do registro passa a valer
 _og_mutate() {
   case "$2" in
-    a) sed "s/  const s = v && v.superacao\$/  const s = (v && v.superacao) || { classe: 'nenhuma', achada: false, o_que: '', medida: 'ONION_MUTANTE preenchido' }/" "$1" ;;
-    b) sed "s/if (!criteria.some(k => k.id === String(c.id).trim()))/if (false && !criteria.some(k => k.id === String(c.id).trim())) \/\/ ONION_MUTANTE/" "$1" ;;
+    a) sed "s/  const s = v \&\& v.superacao\$/  const s = (v \&\& v.superacao) || { classe: 'nenhuma', achada: false, o_que: '', medida: 'ONION_MUTANTE preenchido' }/" "$1" ;;
+    b) sed "s/if (!criteria.some(k => k.id === String(c.id).trim()))/if (false \&\& !criteria.some(k => k.id === String(c.id).trim())) \/\/ ONION_MUTANTE/" "$1" ;;
   esac
 }
 _og_probe_ok() {  # o predicado do caso (og1): 2 mantidos, 4 recusados, cada um pelo motivo certo
@@ -9699,7 +9699,7 @@ _judge_overcoming_research_cases() {
   if grep -qF '"n":3,"ok":false' <<< "${r0}" && grep -qF '"n":1,"ok":true' <<< "${r1}" && grep -qF '"n":3,"ok":false' <<< "${r2}"; then
     record_pass "research-workflow: (og3) superação achada sem nó+aresta NOVOS reprova o grafo (3 tentativas), inclusive quando só há nós ANTIGOS do mesmo prefixo; com eles, aprova na 1ª"
   else record_fail "research-workflow: (og3)" "esperava n3/false · n1/true · n3/false, veio: ${r0:0:120} | ${r1:0:120} | ${r2:0:120}"; fi
-  sed "s/  && (!sup || !(sup.need > 0) || (Number(v.overcomingNodes || 0) >= Number(sup.baseNodes || 0) + sup.need/  && (true || (Number(v.overcomingNodes || 0) >= Number(sup.baseNodes || 0) + sup.need \/\/ ONION_MUTANTE/" "${ogd}/e0.mjs" > "${ogd}/m0.mjs"
+  sed "s/  \&\& (!sup || !(sup.need > 0) || (Number(v.overcomingNodes || 0) >= Number(sup.baseNodes || 0) + sup.need/  \&\& (true || (Number(v.overcomingNodes || 0) >= Number(sup.baseNodes || 0) + sup.need \/\/ ONION_MUTANTE/" "${ogd}/e0.mjs" > "${ogd}/m0.mjs"
   rm_="$(node "${ogd}/m0.mjs" 2>&1 || true)"
   if grep -qF '"ok":false' <<< "${rm_}"; then record_fail "research-workflow: (og3m)" "MUTANTE sem a contagem de superação ainda reprovou — o caso não mede a cláusula: ${rm_:0:160}"
   else record_pass "research-workflow: (og3m) mutante sem a contagem de superação APROVA o grafo sem o nó (o (og3) o pegaria)"; fi
@@ -9788,7 +9788,7 @@ JS
      && grep -qF '"c":0,"r":6' <<< "${o7b}" && grep -qF '"recusedVerifyVotes":0' <<< "${o7b}"; then
     record_pass "research-workflow: (og7) corpo em modo decisão: refutação recusada deixa a claim NÃO-VERIFICADA (nunca confirmada); refutação completa refuta"
   else record_fail "research-workflow: (og7)" "esperava 0/0/6 com recusa e 0/6 sem: ${o7a:0:200} | ${o7b:0:200}"; fi
-  sed 's/const survives = g.recused.length === 0 && valid.length/const survives = valid.length/' "${wf}" > "${d7}/w.js"
+  sed 's/const survives = g.recused.length === 0 \&\& valid.length/const survives = valid.length/' "${wf}" > "${d7}/w.js"
   { cat "${d7}/head.js"; awk 'f{print} /^}$/ && !f {f=1}' "${d7}/w.js"
     printf '%s\n' '})().then(r=>console.log(JSON.stringify({c:r.stats&&r.stats.confirmed}))).catch(e=>console.log("THROWN "+String(e)));'; } > "${d7}/m.mjs"
   o7m="$(node "${d7}/m.mjs" 2>/dev/null || true)"
@@ -9846,11 +9846,11 @@ _judge_consolo_json_cases() {
   m="$(mktemp -d)"
   for k in classe coerencia circular ancora pergunta found; do
     case "${k}" in
-      classe)    sed "s/if (s.classe !== 'entrega' && s.classe !== 'nenhuma') return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
+      classe)    sed "s/if (s.classe !== 'entrega' \&\& s.classe !== 'nenhuma') return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
       coerencia) sed "s/if ((s.classe === 'entrega') !== s.achada) return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
-      circular)  sed "s/if (objTarget && _ogNorm(s.o_que) === objTarget) return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
-      ancora)    sed "s/if (cmd.length >= 8 && _ogSquash(s.medida) === cmd) return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
-      found)     sed "s/v.superacao.achada === true && v.superacao.classe === 'entrega')/v.superacao.achada === true && 'ONION_MUTANTE')/" "${wf}" > "${m}/${k}.js" ;;
+      circular)  sed "s/if (objTarget \&\& _ogNorm(s.o_que) === objTarget) return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
+      ancora)    sed "s/if (cmd.length >= 8 \&\& _ogSquash(s.medida) === cmd) return/if ('ONION_MUTANTE' === '') return/" "${wf}" > "${m}/${k}.js" ;;
+      found)     sed "s/v.superacao.achada === true \&\& v.superacao.classe === 'entrega')/v.superacao.achada === true \&\& 'ONION_MUTANTE')/" "${wf}" > "${m}/${k}.js" ;;
       pergunta)  sed "s/  '- PERGUNTA OBRIGATÓRIA antes de preencher \`classe\`: ' + CONSOLO_QUESTION + '/  '- ONION_MUTANTE: ' + '/" "${wf}" > "${m}/${k}.js" ;;
     esac
     if cmp -s "${wf}" "${m}/${k}.js"; then record_fail "research-workflow: (og-c1m-${k})" "o mutante NÃO foi plantado (âncora do sed ausente)"; continue; fi
@@ -10039,15 +10039,15 @@ _judge_consolo_dissect_cases() {
   m="$(mktemp -d)"
   for k in circ deriva direcao status futuro sem-vg ancora sem-va ilegivel; do
     case "${k}" in
-      circ)   sed 's/if (s == d) { print/if (s == d && "ONION_MUTANTE" == "") { print/' "${sut}" > "${m}/${k}.sh" ;;
-      deriva) sed 's/if (s in R) why = why/if ((s in R) && "ONION_MUTANTE" == "") why = why/' "${sut}" > "${m}/${k}.sh" ;;
-      status) sed 's/if (st != "confirmed" && st != "done") why/if ("ONION_MUTANTE" == "") why/' "${sut}" > "${m}/${k}.sh" ;;
+      circ)   sed 's/if (s == d) { print/if (s == d \&\& "ONION_MUTANTE" == "") { print/' "${sut}" > "${m}/${k}.sh" ;;
+      deriva) sed 's/if (s in R) why = why/if ((s in R) \&\& "ONION_MUTANTE" == "") why = why/' "${sut}" > "${m}/${k}.sh" ;;
+      status) sed 's/if (st != "confirmed" \&\& st != "done") why/if ("ONION_MUTANTE" == "") why/' "${sut}" > "${m}/${k}.sh" ;;
       futuro) sed 's/else if (substr(va, 1, 10) > today) why/else if ("ONION_MUTANTE" == "") why/' "${sut}" > "${m}/${k}.sh" ;;
-      sem-vg) sed 's/if (vg == "" || length(al) < 3 || lv ~/if ("ONION_MUTANTE" == "" && lv ~/' "${sut}" > "${m}/${k}.sh" ;;
+      sem-vg) sed 's/if (vg == "" || length(al) < 3 || lv ~/if ("ONION_MUTANTE" == "" \&\& lv ~/' "${sut}" > "${m}/${k}.sh" ;;
       direcao) sed 's/else if (et == "TRACES_TO" || et == "DEPENDS_ON") { n++; P\[n\] = to; C\[n\] = fr }/else if (et == "TRACES_TO" || et == "DEPENDS_ON") { n++; P[n] = fr; C[n] = to; ONION_MUTANTE = 1 }/' "${sut}" > "${m}/${k}.sh" ;;
       sem-va) sed 's/if (va == "") why = why ",superacao-sem-verified_at"/if ("ONION_MUTANTE" == "") why = why ",superacao-sem-verified_at"/' "${sut}" > "${m}/${k}.sh" ;;
-      ilegivel) sed 's/else if (va !~ \/^\[0-9\]/else if ("ONION_MUTANTE" == "" && va !~ \/^[0-9]/' "${sut}" > "${m}/${k}.sh" ;;
-      ancora) sed 's/if (length(c) >= 8 && (squash(vg) == c/if ("ONION_MUTANTE" == "" && (squash(vg) == c/' "${sut}" > "${m}/${k}.sh" ;;
+      ilegivel) sed 's/else if (va !~ \/^\[0-9\]/else if ("ONION_MUTANTE" == "" \&\& va !~ \/^[0-9]/' "${sut}" > "${m}/${k}.sh" ;;
+      ancora) sed 's/if (length(c) >= 8 \&\& (squash(vg) == c/if ("ONION_MUTANTE" == "" \&\& (squash(vg) == c/' "${sut}" > "${m}/${k}.sh" ;;
     esac
     if cmp -s "${sut}" "${m}/${k}.sh"; then record_fail "dissect: (og-k1m-${k})" "o mutante NÃO foi plantado (âncora do sed ausente) — o caso não prova nada"; continue; fi
     [ "${k}" = sem-va ] && continue   # sem-va não tem fixture própria no (og-k1): medido no (og-k2)
@@ -10125,7 +10125,7 @@ _judge_pieces_dissect_cases() {
   else record_fail "dissect: (op-p1..p3)" "esperado ${want}, veio ${o}"; fi
   # (op-p2m) MUTANTE: lendo só o 1º veredito (sem o ramo das peças), a peça sem superação passa (rc 0)
   m="$(mktemp -d)"
-  sed 's/  elif \[ -n "${pieces}" \]; then/  elif [ -n "${pieces}" ] && [ "ONION_MUTANTE" = "" ]; then/' "${sut}" > "${m}/dc.sh"
+  sed 's/  elif \[ -n "${pieces}" \]; then/  elif [ -n "${pieces}" ] \&\& [ "ONION_MUTANTE" = "" ]; then/' "${sut}" > "${m}/dc.sh"
   if cmp -s "${sut}" "${m}/dc.sh"; then record_fail "dissect: (op-p2m)" "o mutante NÃO foi plantado (âncora do sed ausente) — o caso não prova nada"
   else
     mo="$(_op_pieces_states "${m}/dc.sh")"
@@ -11128,7 +11128,7 @@ run_githook_trampoline_selftests() {
   esac
   # (b2-MUT) o bloco ANTERIOR à cura (o `-x` como condição do trampolim) ⇒ cai no principal, o commit passa e (b2) morde
   local blk_ok="${blk}"
-  blk="$(printf '%s\n' "${blk_ok}" | sed 's|^\(   && \[ "\${ONION_HOOK_TRAMPOLINED:-}" != "\${_onion_tt}" \] && \[ -f "\${_onion_tt}" \]\) && ! \[|\1 && [ -x "${_onion_tt}" ] && ! [|')"
+  blk="$(printf '%s\n' "${blk_ok}" | sed 's|^\(   && \[ "\${ONION_HOOK_TRAMPOLINED:-}" != "\${_onion_tt}" \] && \[ -f "\${_onion_tt}" \]\) && ! \[|\1 \&\& [ -x "${_onion_tt}" ] \&\& ! [|')"
   if [ "${blk}" = "${blk_ok}" ]; then record_fail "githook-trampoline: (b2-MUT) setup" "a mutação não foi aplicada (âncora da condição mudou)"
   else
     _mk "${d}/main/.githooks/pre-commit" com "${logb}"
@@ -19704,7 +19704,7 @@ open(p + ".t", "w").write(json.dumps(d)); os.chmod(p + ".t", 0o644); os.rename(p
     cp "${REPO_ROOT}/.claude/validation/trust-topology-check.sh" "${pv}/${v}/.claude/validation/"
   done
   cp "${ft}/a2a-revocation.py" "${pv}/v1/.claude/utils/federation-transport/"
-  LC_ALL=C sed -e 's/^HERE="\$(cd "\$(dirname "\${BASH_SOURCE\[0\]}")" && pwd -P)"$/HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"  # MUTANTE/' \
+  LC_ALL=C sed -e 's/^HERE="\$(cd "\$(dirname "\${BASH_SOURCE\[0\]}")" \&\& pwd -P)"$/HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" \&\& pwd)"  # MUTANTE/' \
     "${helper}" > "${pv}/v1/.claude/utils/federation-transport/a2a-verify-m4.sh"
   mkdir -p "${pv}/bin"
   printf '#!/bin/sh\nif [ ! -e "%s/swapped" ]; then : > "%s/swapped"; ln -sfn v2 "%s/current"; exit 128; fi\nexec %s "$@"\n' \
@@ -23719,7 +23719,7 @@ run_resolve_context_dir_selftests() {
   else record_fail "resolve-context-dir: (g)" "veio '${out}'"; fi
   # (m) MUTANTE: o helper que ignora o mapa (devolve sempre o default) tem de reprovar o caso do hub
   local mu; mu="$(mktemp)"
-  sed 's/&& emit "${val}" "onion-context"/&& : "${val}"/' "${helper}" > "${mu}"
+  sed 's/&& emit "${val}" "onion-context"/\&\& : "${val}"/' "${helper}" > "${mu}"
   printf 'context:\n  compliance: docs/compliance\n' > "$t/.claude/onion-context.yaml"
   out="$(bash "${mu}" compliance --repo "$t" 2>/dev/null)"
   if ! command grep -q 'emit "${val}" "onion-context"' "${mu}" && [ "${out}" = "docs/compliance-context" ]; then
@@ -25111,8 +25111,8 @@ run_review_artifact_selftests() {
     else record_fail "review-artifact: (p3) $1 (MUT)" "limpa rc=${rcc} (esperado $4), mutante rc=${rcm} (esperado $5)"; fi
     rm -rf "${d}"
   }
-  _p3 "sem-lista" "s/^_ERA=''; _is_legacy .* && _ERA=legacy$/_ERA=''/" '_mk_legacy_repo' 0 1
-  _p3 "B1-sem-intocado" 's/^  \[ -n "${base}" \] && \[ -n "${cur}" \] && .* || return 1$/  :/' \
+  _p3 "sem-lista" "s/^_ERA=''; _is_legacy .* \&\& _ERA=legacy$/_ERA=''/" '_mk_legacy_repo' 0 1
+  _p3 "B1-sem-intocado" 's/^  \[ -n "${base}" \] \&\& \[ -n "${cur}" \] \&\& .* || return 1$/  :/' \
       '_mk_b1_repo' 1 0
   _p3 "sem-duplicata" 's/^if \[ -n "${_DUP}" \]; then$/if false; then/' '_mk_pr_repo; _art "${d}" "$(_sha_of "${d}")" 1 "FIXED" "verdict: APPROVED"' 1 0
   rm -rf "${mute}"
@@ -28830,7 +28830,7 @@ run_kg_verification_selftests() {
   d="$(mktemp -d)"; _mk "$d" C_NOVO PROD 5 confirmed ""
   mkdir -p "$d/.claude/validation"; printf '# vazio\n' > "$d/.claude/validation/kg-verification-baseline.txt"
   local mut="$d/mutante.sh" rc_intact rc_mutant
-  sed 's/&& ver == ""/&& ver != ver/' "${helper}" > "${mut}"
+  sed 's/&& ver == ""/\&\& ver != ver/' "${helper}" > "${mut}"
   # ⚠️ DUAS armadilhas do `set -euo pipefail` desta bancada (linha 41), as duas medidas em 2026-08-08:
   #   · `cmd; rc=$?` MATA a suite no comando que retorna != 0 — ela abortou logo depois do caso (f),
   #     exit 1, zero ✗ e NENHUMA soma. Por isso `if`, nunca `; rc=$?`.
@@ -29813,7 +29813,7 @@ run_kg_ratchet_direction_selftests() {
   local rc_intact rc_mutant
   d="$(mktemp -d)"; _scene49 "$d" drifted 5 PROD "" ""
   mut="$d/mut-allow.sh"
-  sed 's/st != "superseded" && st != "refuted"/st == "open"/' "${helper}" > "${mut}"
+  sed 's/st != "superseded" \&\& st != "refuted"/st == "open"/' "${helper}" > "${mut}"
   if [ "$(_tags49 "$(bash "${helper}" "$d" --format tsv 2>/dev/null || true)")" = "SOFT:PASSIVO " ]; then rc_intact=0; else rc_intact=1; fi
   if [ "$(_tags49 "$(bash "${mut}"    "$d" --format tsv 2>/dev/null || true)")" = "SOFT:PASSIVO " ]; then rc_mutant=0; else rc_mutant=1; fi
   _prove_mutation "kg-catraca: (o) (MUT) com a allowlist de volta o caso (i) para de proteger — o predicado e load-bearing" \
@@ -30000,7 +30000,7 @@ run_regen_baselines_selftests() {
   printf '# misto\n%s|ops/testing/|1\ndocs/meu/proprio.md|ops/x.sh|1\n' "${_vf}" > "${d}/.claude/validation/ops-citation-travel-baseline.txt"
   _e2="$(bash "${helper}" "${d}" --filter 2>/dev/null | grep 'ops-citation-travel-baseline' || true)"
   _m2="$(mktemp -d)"; mkdir -p "${_m2}/.claude/utils/adopt"
-  sed 's|if \[ -f "${DEST}/${p}" \] && {|if false && [ ONION_MUTANTE ] && {|' "${helper}" > "${_m2}/.claude/utils/adopt/regen-baselines.sh"
+  sed 's|if \[ -f "${DEST}/${p}" \] \&\& {|if false \&\& [ ONION_MUTANTE ] \&\& {|' "${helper}" > "${_m2}/.claude/utils/adopt/regen-baselines.sh"
   mkdir -p "${_m2}/.claude/validation"
   _e2m="$(ONION_CORE_REF="${REPO_ROOT}" bash "${_m2}/.claude/utils/adopt/regen-baselines.sh" "${d}" --filter 2>/dev/null | grep 'ops-citation-travel-baseline' || true)"
   if grep -q '1 do core' <<< "${_e2}" && grep -q '1 do adotante' <<< "${_e2}"; then
@@ -31110,7 +31110,7 @@ STUB
   if [ -s "${d}/merge-args" ]; then record_pass "pr-merge-verified: (rf9) o maestro com --maestro passa da recusa da sessão"
   else record_fail "pr-merge-verified: (rf9) --maestro" "não mergeou: a recusa da sessão pegou o escape do maestro"; fi
   # MUTANTE: sem a recusa da sessão, o rf1 seguiria para o merge
-  sed 's/^if \[ "\${_CORE_SESSION}" = 1 \]/if false && [ "${_CORE_SESSION}" = 1 ]/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
+  sed 's/^if \[ "\${_CORE_SESSION}" = 1 \]/if false \&\& [ "${_CORE_SESSION}" = 1 ]/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (rf-MUT)" "a âncora da recusa da sessão sumiu"
   else
     o="$(cd "${fc}" && env -u ONION_PR_MERGE_VERIFIED_TEST "${fcl}" -c "bash '${fc}/ops/pmv-mut.sh' 999 --repo owner/repo; exit \$?" 2>&1)"
@@ -31179,7 +31179,7 @@ STUB
   _frs "(rf19) sessão do core + --dispensa (merge do próprio core) ⇒ recusa: é do maestro" "só do maestro" \
     "bash '${_pi}' 999 --dispensa onion-review-verdict --motivo x"
   _frs "(rf20) sessão do core + --ci-inoperante ⇒ recusa: é do maestro" "só do maestro" "bash '${_pi}' 999 --ci-inoperante --motivo x"
-  sed 's/^if \[ "\${_CORE_SESSION}" = 1 \] && \[ "\${MAESTRO}" -eq 0 \] && { \[ "\${#DISPENSA\[@\]}" -gt 0 \]/if false && [ "${#DISPENSA[@]}" -gt 0 ]/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
+  sed 's/^if \[ "\${_CORE_SESSION}" = 1 \] && \[ "\${MAESTRO}" -eq 0 \] && { \[ "\${#DISPENSA\[@\]}" -gt 0 \]/if false \&\& [ "${#DISPENSA[@]}" -gt 0 ]/' "${_pi}" > "${fc}/ops/pmv-mut.sh"
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (rf19-MUT)" "a âncora da recusa do --dispensa sumiu"
   else
     o="$(cd "${fc}" && env -u ONION_PR_MERGE_VERIFIED_TEST PATH="${d}/nogh:${PATH}" "${fcl}" -c "bash '${fc}/ops/pmv-mut.sh' 999 --dispensa onion-review-verdict --motivo x; exit \$?" 2>&1)"
@@ -31343,10 +31343,10 @@ STUB
     _crs "${lbl}" "${w}" "${t}" "${c}" "${fc}/ops/pmv-mut.sh" "$@"
   }
   CR_BASE=develop _crm "(op7-MUT) sem conferir o repo do valor, o opt-in de orgx valeria em orgz — o amarre é a causa" \
-    's/if (at > 1 && tolower(substr(opt, at + 1)) == want) out = substr(opt, 1, at - 1)/if (at > 1) out = substr(opt, 1, at - 1)/' "${_pi}" 0 "registro do merge de organização" "${d}/s-orgz" --repo orgz/repo
+    's/if (at > 1 \&\& tolower(substr(opt, at + 1)) == want) out = substr(opt, 1, at - 1)/if (at > 1) out = substr(opt, 1, at - 1)/' "${_pi}" 0 "registro do merge de organização" "${d}/s-orgz" --repo orgz/repo
   CR_BASE=develop CR_DEFAULT=develop _crs "(op6) o opt-in aponta a branch padrão do repo (a produção) ⇒ recusa" 1 "a branch padrão do repo" "${d}/s-org" "${_pi}" --repo orgx/repo
   CR_BASE=main _crm "(op3-MUT) sem conferir a base, o PR na produção mergearia — a base é a causa" \
-    's/^  \[ -n "\${_BASE_REF}" \] && \[ "\${_BASE_REF}" = "\${_ORG_OPTIN}" \] \\$/  true \\/' "${_pi}" 0 "registro do merge de organização" "${d}/s-org" --repo orgx/repo
+    's/^  \[ -n "\${_BASE_REF}" \] \&\& \[ "\${_BASE_REF}" = "\${_ORG_OPTIN}" \] \\$/  true \\/' "${_pi}" 0 "registro do merge de organização" "${d}/s-org" --repo orgx/repo
   # MUTANTE que ABRE a lista: o ausente do registro passa a valer, e o cr3 mergearia
   sed "s/^    \"\") die \"\${_lbl} não está na lista fechada/    \"\") : ;; #/" "${_pi}" > "${fc}/ops/pmv-mut.sh"
   if cmp -s "${_pi}" "${fc}/ops/pmv-mut.sh"; then record_fail "pr-merge-verified: (cr3-MUT)" "a âncora da lista fechada sumiu"
@@ -31359,7 +31359,7 @@ STUB
   # A1: --maestro numa sessão de OUTRO repo não pula a catraca
   _crs "(a1) sessão da peça com --repo cliente/repo --maestro ⇒ recusa (o --maestro só vale na sessão do core)" 1 "repo de cliente ou de empresa" "${_cr_peca}" "${_pi}" --repo cliente/repo --maestro
   _crm "(a1-MUT) com o --maestro pulando a catraca em qualquer sessão, o cliente mergearia" \
-    's/^  \[ -n "\${_SESSION_CWD}" \] || return 0$/  [ -n "${_SESSION_CWD}" ] && [ "${MAESTRO}" -eq 0 ] || return 0/' "${_pi}" \
+    's/^  \[ -n "\${_SESSION_CWD}" \] || return 0$/  [ -n "${_SESSION_CWD}" ] \&\& [ "${MAESTRO}" -eq 0 ] || return 0/' "${_pi}" \
     0 "merged" "${_cr_peca}" --repo cliente/repo --maestro
   # A2: o modo de bancada no script VERSIONADO (constante real) numa sessão de outro repo é ignorado
   sed 's#^_PMV_CORE_CONST=onion-bancada/core$#_PMV_CORE_CONST=marciocar/onion-evolve#' "${_pi}" > "${fc}/ops/pmv-real.sh"
@@ -31380,7 +31380,7 @@ STUB
   if grep -qx 'onion-bancada/peca' "${d}/ghrepo-cr.log" && ! grep -qvx 'onion-bancada/peca' "${d}/ghrepo-cr.log"; then record_pass "pr-merge-verified: (a3b) todo gh da execução recebeu GH_REPO=onion-bancada/peca"
   else record_fail "pr-merge-verified: (a3b) GH_REPO" "o gh recebeu: $(sort -u "${d}/ghrepo-cr.log" | tr '\n' ' ')"; fi
   : > "${d}/ghrepo-cr.log"
-  _crm "(a3b-MUT) roda sem o export" 's/^  if \[ "\${#REPO_ARG\[@\]}" -lt 2 \] && \[ "\${_CORE_SESSION}" != 1 \]; then GH_REPO="\${_t}"; export GH_REPO; fi$/  :/' "${_pi}" 0 "merged" "${_cr_peca}"
+  _crm "(a3b-MUT) roda sem o export" 's/^  if \[ "\${#REPO_ARG\[@\]}" -lt 2 \] \&\& \[ "\${_CORE_SESSION}" != 1 \]; then GH_REPO="\${_t}"; export GH_REPO; fi$/  :/' "${_pi}" 0 "merged" "${_cr_peca}"
   if grep -qvx 'onion-bancada/peca' "${d}/ghrepo-cr.log"; then record_pass "pr-merge-verified: (a3b-MUT) sem o export o gh resolveria sozinho (GH_REPO vazio) — o export é a causa"
   else record_fail "pr-merge-verified: (a3b-MUT)" "o mutante também entregou o GH_REPO"; fi
   # M1 (2026-11-18) → D_SESSION_AUTONOMY_GUARD_MERGE_1129 (2026-11-29, «Livres, com refutador isolado»): o PR que toca a
@@ -31521,7 +31521,7 @@ GITF
   sed 's#^_PMV_CORE_CONST=onion-bancada/core$#_PMV_CORE_CONST=marciocar/onion-evolve#' "${_pi}" > "${fc}/ops/pmv-real.sh"
   CR_PREFIX="ONION_PR_MERGE_VERIFIED_TEST=1" _crs "(a2c) sessão cujo checkout tem origin = core, com a variável, no script de constante real ⇒ a variável vale (modo de bancada)" 0 "merged" "${d}/s-core2" "${fc}/ops/pmv-real.sh" --repo cliente/repo
   CR_PREFIX="ONION_PR_MERGE_VERIFIED_TEST=1" _crm "(a2c-MUT) sem o 3º critério, a variável é ignorada e a catraca recusa" \
-    's/^     || { \[ -n "\${_SESSION_CWD}" \] && \[ "\$(_slug_norm/     || { false && [ "$(_slug_norm/' "${fc}/ops/pmv-real.sh" 1 "TEST ignorada" "${d}/s-core2" --repo cliente/repo
+    's/^     || { \[ -n "\${_SESSION_CWD}" \] \&\& \[ "\$(_slug_norm/     || { false \&\& [ "$(_slug_norm/' "${fc}/ops/pmv-real.sh" 1 "TEST ignorada" "${d}/s-core2" --repo cliente/repo
   rm -f "${fc}/ops/pmv-real.sh"
   # B1: esquema em maiúsculas não vira dono "https:"
   local _sn; _sn="$(awk '/^_slug_norm\(\) \{/{print; exit}' "${_pi}")"
@@ -31586,11 +31586,11 @@ GITF
   CR_PREFIX="${_pvp}" _crs "(pv14) membro adopter SEM remote (não é o neutro n/a) ⇒ recusa" 1 "não é o membro neutro" "${d}/s-sig-i" "${_pi}" --repo onion-bancada/sigilo-i
   # um mutante por cura: cada um tira UMA condição e o caso que ela recusa passa a mergear (ou a imprimir o slug)
   CR_PREFIX="${_pvp}" _crm "(pv1-MUT) sem a consulta à lista privada, o membro neutro do pv1 é recusado — a consulta é a causa" \
-    's/^  if \[ -z "\${_row}" \] && \[ -n "\${_priv}" \]; then/  if false; then/' "${_pi}" 1 "não está na lista fechada" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
+    's/^  if \[ -z "\${_row}" \] \&\& \[ -n "\${_priv}" \]; then/  if false; then/' "${_pi}" 1 "não está na lista fechada" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
   CR_PREFIX="${_pvp}" _crm "(pv2-MUT) sem exigir o membro no registro, a linha de membro inexistente mergearia" \
     's/^  \[ -n "\${_mrow}" \] || die/  _mrow="${_mrow:-adopter\t-\tn\/a}"; true || die/' "${_pi}" 0 "merged" "${d}/s-sig-b" --repo onion-bancada/sigilo-b
   CR_PREFIX="ONION_PRIVATE_OWNERS_FILE='${_pv}/aberta.tsv' CI= GITHUB_ACTIONS=" _crm "(pv3-MUT) sem a recusa do modo, a lista 644 valeria" \
-    's/^  \[\[ "\${_mode}" =~ ^\[0-7\]{3,4}\$ \]\] && \[ \$(( 8#\${_mode} \& 8#077 )) -eq 0 \] \\$/  true \\/' "${_pi}" 0 "merged" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
+    's/^  \[\[ "\${_mode}" =~ ^\[0-7\]{3,4}\$ \]\] \&\& \[ \$(( 8#\${_mode} \& 8#077 )) -eq 0 \] \\$/  true \\/' "${_pi}" 0 "merged" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
   CR_PREFIX="${_pvp}" _crm "(pv4-MUT) sem a recusa pelo dono, o slug de outro dono listado mergearia" \
     's/^  if \[ -z "\${_corown}" \] || \[ "\${_t%%\/\*}" != "\${_corown}" \]; then$/  if false; then/' "${_pi}" 0 "merged" "${d}/s-sig-d" --repo outrodono/sigilo-d
   CR_PREFIX="${_pvp}" _crm "(pv5-MUT) sem exigir kind: adopter, a porta neutra mergearia" \
@@ -31604,13 +31604,13 @@ GITF
   CR_PREFIX="${_pvp}" _crm "(pv9-MUT) sem a recusa do ambíguo, a 1ª linha valeria" \
     's/^  \[ "\${_n}" -eq 1 \] || die/  true || die/' "${_pi}" 0 "merged" "${d}/s-sig-h" --repo onion-bancada/sigilo-h
   CR_PREFIX="ONION_PRIVATE_OWNERS_FILE='${_pv}/lista.tsv' CI=true" _crm "(pv11-MUT) lendo a lista no CI, o pv11 mergearia" \
-    's/^  { \[ "\${CI:-}" = true \] || \[ "\${GITHUB_ACTIONS:-}" = true \]; } && return 0$/  :/' "${_pi}" 0 "merged" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
+    's/^  { \[ "\${CI:-}" = true \] || \[ "\${GITHUB_ACTIONS:-}" = true \]; } \&\& return 0$/  :/' "${_pi}" 0 "merged" "${d}/s-sig-a" --repo onion-bancada/sigilo-a
   CR_PREFIX="${_pvp}" _crm "(pv13-MUT) consultando a lista mesmo quando o remote público casa, a porta mergearia" \
-    's/^  if \[ -z "\${_row}" \] && \[ -n "\${_priv}" \]; then/  if [ -n "${_priv}" ]; then/' "${_pi}" 0 "merged" "${d}/s-porta2" --repo onion-bancada/porta2
+    's/^  if \[ -z "\${_row}" \] \&\& \[ -n "\${_priv}" \]; then/  if [ -n "${_priv}" ]; then/' "${_pi}" 0 "merged" "${d}/s-porta2" --repo onion-bancada/porta2
   CR_PREFIX="${_pvp}" _crm "(pv14-MUT) aceitando membro sem remote como neutro, o pv14 mergearia" \
     's/^  \[ "\${_mr}" = "n\/a" \] \\$/  [ "${_mr}" = "n\/a" ] || [ "${_mr}" = "-" ] \\/' "${_pi}" 0 "merged" "${d}/s-sig-i" --repo onion-bancada/sigilo-i
   CR_PREFIX="${_pvp}" _crm "(pvq-MUT) sem o rótulo do member_id, a recusa do pv4 ainda recusa…" \
-    's/^  \[ -n "\${_priv}" \] && { _lbl=/  false && { _lbl=/' "${_pi}" 1 "é de outro dono" "${d}/s-sig-d" --repo outrodono/sigilo-d
+    's/^  \[ -n "\${_priv}" \] \&\& { _lbl=/  false \&\& { _lbl=/' "${_pi}" 1 "é de outro dono" "${d}/s-sig-d" --repo outrodono/sigilo-d
   if grep -qE 'sigilo' <<< "${_CR_OUT}"; then record_pass "pr-merge-verified: (pvq-MUT) …e imprime o slug privado — o rótulo é a causa"
   else record_fail "pr-merge-verified: (pvq-MUT)" "o mutante também escondeu o slug"; fi
   # ── «PODE RODAR», nível 1 (2026-11-18): a autorização de um toque. A sessão pede (--one-touch-request, depois de todos
@@ -32179,7 +32179,7 @@ except Exception: print(t)'
   else record_fail "pr-merge-verified: (otn9-MUT)" "o mutante também não registrou"; fi
   OT_FILES="${_otm1}" _otrun "${fc}" "${_otsx}" --one-touch; _otcase "(otn9b) palavra com número registrada no PR da catraca ⇒ o executor recusa" 1 "a palavra com número não basta"
   cp "${_otsx}" "${d}/pmv-otn-intacto.sh"
-  sed -i 's/^  if \[ "\${OT_LIVE}" -eq 1 \] && \[ "\${OT_WORD_PR}" -eq 1 \] && /  if false && /' "${_otsx}"
+  sed -i 's/^  if \[ "\${OT_LIVE}" -eq 1 \] && \[ "\${OT_WORD_PR}" -eq 1 \] && /  if false \&\& /' "${_otsx}"
   cmp -s "${_otsx}" "${d}/pmv-otn-intacto.sh" && record_fail "pr-merge-verified: (otn9b-MUT)" "a âncora do mutante sumiu"
   OT_FILES="${_otm1}" _otword "pode rodar 999"
   OT_FILES="${_otm1}" _otrun "${fc}" "${_otsx}" --one-touch; _otcase "(otn9b-MUT) sem a recusa no executor, a palavra com número mergearia o PR da catraca — a recusa é a causa" 0 "pelo «pode rodar»"
@@ -32338,17 +32338,17 @@ p=sys.argv[2];a=json.load(open(p));r=a["request"];r["created_at"]=o.utc(o.time.t
   _crs "(sv5) a sessão 'dona' no repo de CLIENTE ⇒ recusa pelo dono, como antes" 1 "repo de cliente ou de empresa" "${_svd}" "${_pi}" --repo cliente/repo
   _crs "(sv6) a sessão 'dona' na PORTA ⇒ recusa, como antes" 1 "PORTA" "${_svd}" "${_pi}" --repo onion-bancada/porta2
   _crm "(sv1-MUT) sem marcar a mesma dona, o sv1 é recusado — a marca é a causa" \
-    's/\*) \[ "\${_srow#\*\$'"'"'\\t'"'"'}" = "\${_o}" \] && _via_owner=1 ;;/*) : ;;/' "${_pi}" 1 "nem tem a mesma sessão dona" "${_svd}" --repo onion-bancada/svc
+    's/\*) \[ "\${_srow#\*\$'"'"'\\t'"'"'}" = "\${_o}" \] \&\& _via_owner=1 ;;/*) : ;;/' "${_pi}" 1 "nem tem a mesma sessão dona" "${_svd}" --repo onion-bancada/svc
   _crm "(sv2-MUT) sem comparar a owner_session, a sessão de outra dona mergearia — a comparação é a causa" \
-    's/\*) \[ "\${_srow#\*\$'"'"'\\t'"'"'}" = "\${_o}" \] && _via_owner=1 ;;/*) _via_owner=1 ;;/' "${_pi}" 0 "merged" "${_cr_peca}" --repo onion-bancada/svc
+    's/\*) \[ "\${_srow#\*\$'"'"'\\t'"'"'}" = "\${_o}" \] \&\& _via_owner=1 ;;/*) _via_owner=1 ;;/' "${_pi}" 0 "merged" "${_cr_peca}" --repo onion-bancada/svc
   _crm "(sv3-MUT) sem a recusa do alvo sem owner_session E sem a exigência dela na regra nova, o sv3 mergearia" \
-    's/^    \*) \[ "\${_o}" != "-" \] || die/    *) true || die/; s/^     && \[ "\${_o}" != "-" \] && \[ -n "\${_own}" \]/     && [ -n "${_own}" ]/' "${_pi}" 0 "merged" "${_svs}" --repo onion-bancada/solto
+    's/^    \*) \[ "\${_o}" != "-" \] || die/    *) true || die/; s/^     \&\& \[ "\${_o}" != "-" \] \&\& \[ -n "\${_own}" \]/     \&\& [ -n "${_own}" ]/' "${_pi}" 0 "merged" "${_svs}" --repo onion-bancada/solto
   _crm "(sv3b-MUT) sem só a recusa antiga, a regra nova ainda recusa o alvo sem owner_session (defesa em profundidade)" \
     's/^    \*) \[ "\${_o}" != "-" \] || die/    *) true || die/' "${_pi}" 1 "nem tem a mesma sessão dona" "${_svs}" --repo onion-bancada/solto
   # (achado 3 da passada adversarial) a sessão aberta num clone de SERVIÇO não mergeia o irmão: a casa da dona não é method
   _crs "(sv13) sessão aberta no clone de um repo de serviço, alvo o repo de serviço irmão ⇒ recusa" 1 "nem tem a mesma sessão dona" "${d}/s-svc" "${_pi}" --repo onion-bancada/svc2
   _crm "(sv13-MUT) aceitando repo de serviço (kind method e onion_version: n/a) como casa da dona, o irmão mergearia — a exclusão é a causa" \
-    's/in ""|door|source|method) ;;/in ""|door|source) ;;/; /^    _pmv_member_nonvendor "\${_own}" "\${_m}" && _srow=""$/d' "${_pi}" 0 "merged" "${d}/s-svc" --repo onion-bancada/svc2
+    's/in ""|door|source|method) ;;/in ""|door|source) ;;/; /^    _pmv_member_nonvendor "\${_own}" "\${_m}" \&\& _srow=""$/d' "${_pi}" 0 "merged" "${d}/s-svc" --repo onion-bancada/svc2
   _crm "(sv13b-MUT) só sem a exclusão por kind, o onion_version: n/a ainda segura o irmão (defesa em profundidade)" \
     's/in ""|door|source|method) ;;/in ""|door|source) ;;/' "${_pi}" 1 "nem tem a mesma sessão dona" "${d}/s-svc" --repo onion-bancada/svc2
   _crm "(sv4-MUT) lendo um membro fixo (a casa da dona) no lugar do da sessão, a sessão sem membro mergearia — ler o da sessão é a causa" \
@@ -32407,7 +32407,7 @@ p=sys.argv[2];a=json.load(open(p));r=a["request"];r["created_at"]=o.utc(o.time.t
   _svunmut() { cp "${d}/svp-intacto" "${_svp}"; git -C "${fc}" add -A; git -C "${fc}" -c user.email=t@t -c user.name=t commit -qm volta; git -C "${fc}" update-ref refs/remotes/origin/main HEAD; }
   SV_WF=5 SV_RUNS_EMPTY="" _svrun "${fc}" "${_svp}" --repo onion-bancada/peca2 --foreign-repo --one-touch-request
   _svcase "(sv14) «pode rodar» delegado numa peça que VENDORIZA (peca2), sem resíduo ⇒ recusa (o resíduo segue exigido)" 1 "não traz o resíduo"
-  if _svmut 's/^  _DF_NONVENDOR=0; _pmv_member_nonvendor "\${_t}" "\${_m}" && _DF_NONVENDOR=1$/  _DF_NONVENDOR=1/' "(sv14-MUT)"; then
+  if _svmut 's/^  _DF_NONVENDOR=0; _pmv_member_nonvendor "\${_t}" "\${_m}" \&\& _DF_NONVENDOR=1$/  _DF_NONVENDOR=1/' "(sv14-MUT)"; then
     SV_WF=5 SV_RUNS_EMPTY="" _svrun "${fc}" "${_svp}" --repo onion-bancada/peca2 --foreign-repo --one-touch-request
     _svcase "(sv14-MUT) sem conferir que o alvo não vendoriza, a peça sem resíduo ganharia o pedido — a conferência é a causa" 0 "responda: pode rodar"
     _svunmut
@@ -32420,7 +32420,7 @@ p=sys.argv[2];a=json.load(open(p));r=a["request"];r["created_at"]=o.utc(o.time.t
   SV_WF=5 SV_RUNS_EMPTY="" SV_FILES="a.txt docs/evolution/review/feat-x.md" SV_RESIDUE="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")" \
     _svrun "${fc}" "${_svp}" --repo onion-bancada/peca --foreign-repo
   _svcase "(sv16) delegado puro na peça de remote « (privado)» ⇒ segue não registrada para o delegado, como antes" 1 "não está registrado"
-  if _svmut 's/^  if \[ -z "\${_kind}" \] && _pmv_member_nonvendor "\${_t}" "\${_m}"; then$/  if [ -z "${_kind}" ]; then/' "(sv16-MUT)"; then
+  if _svmut 's/^  if \[ -z "\${_kind}" \] \&\& _pmv_member_nonvendor "\${_t}" "\${_m}"; then$/  if [ -z "${_kind}" ]; then/' "(sv16-MUT)"; then
     SV_WF=5 SV_RUNS_EMPTY="" SV_FILES="a.txt docs/evolution/review/feat-x.md" SV_RESIDUE="$(printf -- '---\\nverdict: APPROVED\\nreviewed_diff_sha256: %s\\nelenxo: true\\n---\\n' "${_fr_h}")" \
       _svrun "${fc}" "${_svp}" --repo onion-bancada/peca --foreign-repo
     if [ "${_svrc}" -eq 0 ] && [ -s "${d}/merge-args" ]; then record_pass "pr-merge-verified: (sv16-MUT) com o leitor novo para todos, a peça privada mergearia pelo delegado — o limite é a causa"
@@ -35783,7 +35783,7 @@ open(sys.argv[1] + "/vendor/prod/.prod-version", "w").write(json.dumps(d, indent
   rm -f "${own}/${SIG}"; _v_run "${helper}" "${d}" "${own}"; local lk_i=1; _leak "${own}/${SIG}" && lk_i=0
   if [ "${lk_i}" -eq 0 ]; then record_pass "co-relay: (V7) origin com credencial → o rodapé nomeia o remetente sem o token"
   else record_fail "co-relay: (V7) credencial no rodapé" "$(grep -o 'entregue por `[^`]*`' "${own}/${SIG}" 2>/dev/null)"; fi
-  sed 's|^  SENDER="$(\[ -n "${SENDER}" \] && _norm_remote "${SENDER}" \|\| basename "${REPO_ROOT}")"$|  :|' "${helper}" > "${mutd}/m6.sh"
+  sed 's|^  SENDER="$(\[ -n "${SENDER}" \] \&\& _norm_remote "${SENDER}" \|\| basename "${REPO_ROOT}")"$|  :|' "${helper}" > "${mutd}/m6.sh"
   rm -f "${own}/${SIG}"; _v_run "${mutd}/m6.sh" "${d}" "${own}"; local lk_m=1; _leak "${own}/${SIG}" && lk_m=0
   _prove_mutation "co-relay: (V-M6) com a URL crua do origin, o token iria ao repo do dono — (V7) morde" \
     "${helper}" "${mutd}/m6.sh" "${lk_i}" "${lk_m}"
@@ -36317,7 +36317,7 @@ sys.exit(0 if any(h.get("command","").endswith("co-evolution-inbox-check.sh\" pr
   _q3 "${importer}" && q_i=0
   if [ "${q_i}" -eq 0 ]; then record_pass "co-relay-spool: (Q3) morte no meio do cp: sem nome visível no inbox/, e a passada seguinte recupera e limpa"
   else record_fail "co-relay-spool: (Q3) morte no cp" "out=[${out}]"; fi
-  sed 's|^      kill -0 "${c##\*.}" 2>/dev/null && continue$|      continue|' "${importer}" > "${mutd}/q3.sh"
+  sed 's|^      kill -0 "${c##\*.}" 2>/dev/null \&\& continue$|      continue|' "${importer}" > "${mutd}/q3.sh"
   _q3 "${mutd}/q3.sh" && q_m=0
   _prove_mutation "co-relay-spool: (Q-M3) sem recuperar a posse morta, o sinal some para sempre — (Q3) morde" "${importer}" "${mutd}/q3.sh" "${q_i}" "${q_m}"
   sed 's|tmp="${INBOX}/\.${base}\.spool-tmp\.$$"|tmp="${INBOX}/${base}.spool-tmp.$$.md"|' "${importer}" > "${mutd}/q3b.sh"
@@ -37081,7 +37081,7 @@ sem-kind-method|f.get("kind") == "method"|s/f.get("kind") == "method"/True/|svc-
 sem-class-internal|f.get("class") == "internal"|s/f.get("class") == "internal"/True/|svc-client|solo-d|relay
 sem-destino-standalone|t.get("role") == "standalone"|s/t.get("role") == "standalone"/True/|svc-int|hub-b|relay
 sem-porta-fora|("source", "door")|s/("source", "door")/("source",)/|svc-int|door-d|relay
-sem-correct-fora|[ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then|/FROM_ROLE" = "standalone" \] && \[ "\$TO_KIND/s/ && \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
+sem-correct-fora|[ "$FROM_ROLE" = "standalone" ] && [ "$TO_KIND" != "source" ] && [ "$ACTION" != "correct" ]; then|/FROM_ROLE" = "standalone" \] \&\& \[ "\$TO_KIND/s/ \&\& \[ "\$ACTION" != "correct" \]; then$/; then/|svc-int|solo-d|correct
 sem-sends-to|if T not in extras:|s/if T not in extras:/if False:/|svc-nosend|solo-d|relay
 sem-can-receive|if F not in cr:|s/if F not in cr:/if False:/|svc-int|solo-e|relay
 extra-inclui-o-principal|extras = st[1:] if|s/extras = st\[1:\] if/extras = st if/|svc-first|solo-d|relay
@@ -39374,7 +39374,7 @@ run_r16_table_total_selftests() {
   local mfull="${vdir}/zz-r16-mut-full.sh" mthou="${vdir}/zz-r16-mut-thousand.sh"
   local probe="${SANDBOX}/docs/zz-r16-table-probe.md" msg="linha 'Total' de tabela"
   # MUTANTE "desfaz a cura inteira": população sempre aceita + número cortado no 1º separador = a régua de antes
-  sed -e 's#if (is_pop(c\[i\]) || (i <= nh && is_pop(h\[i\]))) {#if (1) {#' \
+  sed -e 's#if (is_pop(c\[i\]) || (i <= nh \&\& is_pop(h\[i\]))) {#if (1) {#' \
       -e 's#/\[0-9\]+(\[.,\]\[0-9\]\[0-9\]\[0-9\])\*/#/[0-9]+/#' "${lint}" > "${mfull}"
   # MUTANTE "só o milhar": a população continua exigida, mas `51.000` volta a ser lido `51`
   sed -e 's#/\[0-9\]+(\[.,\]\[0-9\]\[0-9\]\[0-9\])\*/#/[0-9]+/#' "${lint}" > "${mthou}"
@@ -39443,7 +39443,7 @@ run_r16_table_total_selftests() {
   done <<'SPECS'
 d|good-table-cost-header.md|silent|/# header cells$/d|custo no cabeçalho cala; sem ler o cabeçalho, o 118 volta a ser acusado
 e|good-table-cost-rows.md|silent|/# row labels$/d|custo na 1ª coluna (e agents: no frontmatter) cala; sem ler os rótulos, o 27 volta a ser acusado
-f|bad-table-cost-mixed.md|accused|s/ && !inventory) ? / ) ? /|inventário misturado com custo segue acusado; sem o veto, a regra cega
+f|bad-table-cost-mixed.md|accused|s/ \&\& !inventory) ? / ) ? /|inventário misturado com custo segue acusado; sem o veto, a regra cega
 g|bad-table-cost-single.md|accused|s/(nd >= 2 /(nd >= 1 /|uma só grandeza de custo não absolve; com limiar 1, a regra cega
 h|bad-table-cost-total-cell.md|accused|/# total row cells$/d|população na célula do Total veta; sem ler a linha Total, a regra cega
 i|bad-table-cost-header-mention.md|accused|s/(tolower(t) ~ .comandos/(tolower(t) ~ \/^comandos/|população no meio do cabeçalho veta; com o veto ancorado no início, a regra cega
@@ -39806,11 +39806,11 @@ run_r56_twin_residue_selftests() {
 #TWMUT onion-regen-lib.sh¦s/onion_codehash_at "\${rel}" "\${mref}" "\${m}" 2>/onion_codehash_at "${rel}" "${mref}" 2>/¦a mãe medida contra a base do gêmeo (a)
 #TWMUT onion-regen-lib.sh¦s/^  \[ -z "\${ib}" \] || \[ "\${ib}" = "\${mb}" \] \\$/  true \\/¦sem exigir o mesmo blob do resíduo trazido (g2)
 #TWMUT onion-regen-lib.sh¦s/^  \[ "\$(_onion_ctx_id "\${rel}" "\${mbase}" "\${mref}")" = "\$(_onion_ctx_id "\${rel}" "\${tbase}")" \] \\$/  true \\/¦sem a identidade com contexto (i)
-#TWMUT onion-regen-lib.sh¦s/^  mcode="\$(onion_codehash_at "\${rel}" "\${mref}" "\${m}" 2>\/dev\/null)" && \[ "\${mcode}" = "\${rcode}" \] \\$/  true \\/¦sem conferir o resíduo contra o head da mãe (k)
+#TWMUT onion-regen-lib.sh¦s/^  mcode="\$(onion_codehash_at "\${rel}" "\${mref}" "\${m}" 2>\/dev\/null)" \&\& \[ "\${mcode}" = "\${rcode}" \] \\$/  true \\/¦sem conferir o resíduo contra o head da mãe (k)
 #TWMUT onion-regen-lib.sh¦s/^  for r in "origin\/\${m}" "\${m}"; do$/  for r in "origin\/${m}" "${m}" HEAD; do/¦o próprio PR como fonte do resíduo da mãe (g)
 #TWMUT review-artifact-check.sh¦s/^  \[ -z "\${_TW_SCH}" \] || {/  true || {/¦sem o esquema do resíduo da mãe (j)
 #TWMUT review-artifact-check.sh¦s/^if \[ "\${_TW_RC}" = 0 \]; then$/if false; then/¦a guarda sem o caminho do gêmeo (a)
-#TWMUT review-artifact-check.sh¦s/^  \[ "\${_TW_RC}" = 1 \] && _out HARD GEMEO-CODIGO-DIFERENTE/  false && _out HARD GEMEO-CODIGO-DIFERENTE/¦a recusa do gêmeo sem dizer o porquê (c)
+#TWMUT review-artifact-check.sh¦s/^  \[ "\${_TW_RC}" = 1 \] \&\& _out HARD GEMEO-CODIGO-DIFERENTE/  false \&\& _out HARD GEMEO-CODIGO-DIFERENTE/¦a recusa do gêmeo sem dizer o porquê (c)
 _family run_r56_twin_residue_selftests
 
 # Modo cycle-completion — métrica de ciclos concluídos vs abandonados (D5 instrumentação,
@@ -40075,7 +40075,7 @@ PMC_PY
   case "$(_pmc_dc "${base}/mut9" m9b ok)" in "0 semMH 2 "[1-9]*" msg "*) rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9b) gate verde: merge de 2 pais, o pre-commit viu o framework e o commit-msg rodou (${o9b})" "${dc}" "${base}/mut9" "${ri}" "${rm_}"
   # (m9c) a conclusão leva a mensagem do merge (MERGE_MSG do helper), não a de instalação. O mutante tira o -F.
-  sed 's|^  \[ -n "${_mm}" \] && \[ -s "${_mm}" \] && _msg=(--cleanup=strip -F "${_mm}")$|  :|' "${dc}" > "${base}/mut9c"
+  sed 's|^  \[ -n "${_mm}" \] \&\& \[ -s "${_mm}" \] \&\& _msg=(--cleanup=strip -F "${_mm}")$|  :|' "${dc}" > "${base}/mut9c"
   case "${o9b}" in *" msgmerge") ri=0;; *) ri=1;; esac
   case "$(_pmc_dc "${base}/mut9c" m9c ok)" in *" msgmerge") rm_=0;; *) rm_=1;; esac
   _prove_mutation "pre-merge-commit: (m9c) o commit durável conclui o merge com a mensagem do helper (MERGE_MSG)" "${dc}" "${base}/mut9c" "${ri}" "${rm_}"
@@ -42538,7 +42538,7 @@ LINT
   # sem espelhar a falha fechada do trampolim, a prova (o2) seguiria como se o hook não executável rodasse
   _pg_mut trampx 's|^  \[ -x "${T}/.githooks/pre-commit" \] \\$|  true \\|' "${tow2}" "não é executável: o trampolim barra"
   # sem conferir o +x do hook que o git resolve, a prova (o3) copiaria o hook ignorado e diria FAIL-OPEN, sem nomear o modo
-  _pg_mut relx 's#^\[ -x "${H}/pre-commit" \] || verdict_no 3#false && verdict_no 3#' "${tow3}" "não é executável (o git o ignora)"
+  _pg_mut relx 's#^\[ -x "${H}/pre-commit" \] || verdict_no 3#false \&\& verdict_no 3#' "${tow3}" "não é executável (o git o ignora)"
   # com `ls-files -m` no lugar de `diff HEAD`, o stageado (j) some do sandbox
   _pg_mut staged 's|diff -z --no-renames --name-only HEAD|ls-files -z -m|' "${tj}" "bloqueio PROVADO"
   # sem apagar no sandbox o que o alvo apagou, (m) volta a reprovar pela HARD apagada
@@ -42582,17 +42582,17 @@ _family run_migrate_seed_graph_selftests
 # um abort imprevisto sob set -e jamais esconde os modos self-contained seguintes (de-id).
 _family run_assemble_plugin_selftests || true
 #GTPMV s/^    \[ "\${_twrc}" != 0 \] || { _rel="\${_tw%%\$'\\t'\*}"; _ref="\$(cut -f2 <<< "\${_tw}")"; }$/    [ "${_twrc}" != 0 ] || { _rel="${_tw%%$'\\t'*}"; }/¦o resíduo da mãe lido no head do gêmeo¦não li docs/evolution/review/hotfix-fix1.md no head
-#GTPMV s/^    _tw="\$(_r56_twin_remote "\${_slug}")" && _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge da sessão sem procurar a mãe¦o PR não traz docs/evolution/review/hotfix-fix1-develop.md
+#GTPMV s/^    _tw="\$(_r56_twin_remote "\${_slug}")" \&\& _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge da sessão sem procurar a mãe¦o PR não traz docs/evolution/review/hotfix-fix1-develop.md
 #TWPMV ops/pr-merge-verified.sh¦/truncado/ s/, (.previous_filename \/\/ empty)//¦sem o nome anterior do arquivo renomeado¦tw17
 #TWPMV ops/pr-merge-verified.sh¦s/^  \[ "\${_st}" != truncado \] ||/  true ||/¦sem recusar a comparação truncada¦tw18
 #TWPMV ops/pr-merge-verified.sh¦s/^      \*) echo "a mãe #\${_mpr} mudou depois de revisada.*$/      *) ;; esac/¦sem barrar o código posto na mãe depois da revisão¦tw13
 #TWPMV ops/pr-merge-verified.sh¦s/^  case "\${_st}" in identical|ahead) ;;$/  case "${_st}" in *) ;;/¦sem exigir o head revisado como ancestral¦tw14
 #TWPMV ops/pr-merge-verified.sh¦s/^  \[\[ "\${_rh}" =~ \^\[0-9a-f\]{7,40}\$ \]\] \\$/  true \\/¦sem exigir o reviewed_head da mãe¦tw15
-#TWPMV ops/pr-merge-verified.sh¦s/^  \[ -n "\${_msha2}" \] && \[ "\${_msha2}" = "\${_msha}" \] \\$/  true \\/¦sem reler o head da mãe¦tw16
+#TWPMV ops/pr-merge-verified.sh¦s/^  \[ -n "\${_msha2}" \] \&\& \[ "\${_msha2}" = "\${_msha}" \] \\$/  true \\/¦sem reler o head da mãe¦tw16
 #TWPMV ops/pr-merge-verified.sh¦s#LC_ALL=C sed -e 's/^@@ \[^@\]\* @@\.\*/@@/'#cat#¦com os números do @@ no id do patch¦tw1
 #TWPMV ops/pr-merge-verified.sh¦s#LC_ALL=C sed -e 's/^@@ \[^@\]\* @@\.\*/@@/'#grep -E '^[-+]'#¦o id do patch sem o contexto¦tw6
 #TWPMV ops/pr-merge-verified.sh¦s/^  \[ "\${_a}" = "\${_b}" \] || { echo "o código do gêmeo/  true || { echo "o código do gêmeo/¦sem comparar o patch da mãe e do gêmeo¦tw2
-#TWPMV ops/pr-merge-verified.sh¦s/^    _tw="\$(_r56_twin_remote "\${_t}")" && _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge delegado sem procurar a mãe¦tw1
+#TWPMV ops/pr-merge-verified.sh¦s/^    _tw="\$(_r56_twin_remote "\${_t}")" \&\& _twrc=0 || _twrc=\$?$/    _twrc=3/¦o merge delegado sem procurar a mãe¦tw1
 #TWPMV ops/pr-merge-verified.sh¦s/ and (.state == \\"open\\" or .merged_at != null)//¦sem filtrar a mãe fechada sem merge¦tw7
 #TWPMV ops/pr-merge-verified.sh¦s/ and .head.repo.full_name == \\"\${_slug}\\"//¦sem exigir a mãe no mesmo repo¦tw10
 #TWPMV ops/pr-merge-verified.sh¦s/^  \[ -z "\${_ts}" \] || \[ "\${_ts}" = "\${_ms}" \] \\$/  true \\/¦sem exigir o resíduo trazido igual ao da mãe¦tw8
@@ -43819,9 +43819,9 @@ run_testing_state_selftests() {
   local mut; mut="$(mktemp -d)"
   cp "${sut}" "${mut}/m.sh"
   sed -i 's/^VIVOS=0$/VIVOS=0; _FORCA_VAZIO=1/' "${mut}/m.sh"
-  sed -i 's|^if HARNESS_ENV=.*|if [ -z "${_FORCA_VAZIO:-}" ] && HARNESS_ENV="$(bash "${SCRIPT_DIR}/harness-inventory.sh" --env 2>/dev/null)"; then|' "${mut}/m.sh"
-  sed -i 's|^if R56_ENV=.*|if [ -z "${_FORCA_VAZIO:-}" ] && R56_ENV="$(bash "${SCRIPT_DIR}/review-ledger.sh" --env 2>/dev/null)"; then|' "${mut}/m.sh"
-  sed -i 's|^if \[ -f "${LEDGER}" \] && \[ -s "${LEDGER}" \]; then|if [ -z "${_FORCA_VAZIO:-}" ] && [ -f "${LEDGER}" ] && [ -s "${LEDGER}" ]; then|' "${mut}/m.sh"
+  sed -i 's|^if HARNESS_ENV=.*|if [ -z "${_FORCA_VAZIO:-}" ] \&\& HARNESS_ENV="$(bash "${SCRIPT_DIR}/harness-inventory.sh" --env 2>/dev/null)"; then|' "${mut}/m.sh"
+  sed -i 's|^if R56_ENV=.*|if [ -z "${_FORCA_VAZIO:-}" ] \&\& R56_ENV="$(bash "${SCRIPT_DIR}/review-ledger.sh" --env 2>/dev/null)"; then|' "${mut}/m.sh"
+  sed -i 's|^if \[ -f "${LEDGER}" \] && \[ -s "${LEDGER}" \]; then|if [ -z "${_FORCA_VAZIO:-}" ] \&\& [ -f "${LEDGER}" ] \&\& [ -s "${LEDGER}" ]; then|' "${mut}/m.sh"
   if grep -q '_FORCA_VAZIO=1' "${mut}/m.sh"; then
     rc=0; out="$(bash "${mut}/m.sh" --markdown 2>&1)" || rc=$?
     if [ "${rc}" -eq 2 ] && grep -qi 'vacui' <<< "${out}"; then
@@ -54978,7 +54978,7 @@ run_kg_contract_check_selftests() {
   #     `cd /outro/repo` que as ondas O4–O7 deixaram num label → rc 1 nomeando MACHINE-PATH; RASTREADO com o
   #     caminho herdado e edição sem relação → rc 0 (a dívida herdada é da catraca do lint); RASTREADO que ganha
   #     um caminho novo → rc 1. Mutante: tirar o bloco worse_mp do checador deixa (j1) e (j3) verdes → reprova.
-  _kcc_graph mpnovo | sed -e 's|label: "pergunta A"|label: "medido com cd /outro/repo && git push"|' > "${sb}/g/mpnovo.kg.yaml"
+  _kcc_graph mpnovo | sed -e 's|label: "pergunta A"|label: "medido com cd /outro/repo \&\& git push"|' > "${sb}/g/mpnovo.kg.yaml"
   if out="$(cd "${sb}" && bash .claude/validation/kg-contract-check.sh g/mpnovo.kg.yaml 2>&1)"; then rc=0; else rc=$?; fi
   if [ "${rc}" -eq 1 ] && grep -q "MACHINE-PATH Q_A.label: '/outro/repo' (shell)" <<< "${out}"; then
     record_pass "kg-contract-check: (j1) grafo novo com caminho de máquina → rc 1 MACHINE-PATH"
@@ -57055,10 +57055,10 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
   }
   _agm "(gr2-MUT) sem o teste do prazo, a concessão vencida valeria — o prazo é a causa" \
-    's/\[\[ ! "\$today" > "\$e" \]\] && //' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+    's/\[\[ ! "\$today" > "\$e" \]\] \&\& //' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_ontem}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   git -C "${core}" checkout -q dono-x 2>/dev/null
   _agm "(gr3-MUT) sem excluir o checkout principal, o dono teria o próprio checkout escrito — a condição 3 é a causa" \
-    's/ && \[ "\$t" != "\$r" \] && \[ -n "\$main" \] && \[ "\$t" != "\$main" \] || continue/ || continue/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tdono-x\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
+    's/ \&\& \[ "\$t" != "\$r" \] \&\& \[ -n "\$main" \] \&\& \[ "\$t" != "\$main" \] || continue/ || continue/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tdono-x\t%s' "${r}" "${core}" "${_amanha}")" 'git -C @CORE@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -m x'
   git -C "${core}" checkout -q main 2>/dev/null
   _agj() { # <rótulo> <sed no adopter-judge.py> <linha da concessão> <comando> ; o mutante tem de PASSAR (rc 0)
     local hm="${sb}/hooks-mutj" got; rm -rf "${hm}"; cp -r "${hd}" "${hm}"
@@ -57071,7 +57071,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _agj "(gr7b-MUT) sem a restrição do git na worktree concedida, o update-ref da main do dono passaria — a restrição é a causa" \
     's/^              _adv_grant_git_refusal(sub, rest, _ADV_GRANTS\[g\])$/              ""/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${r}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false update-ref refs/heads/main HEAD'
   _agm "(gr8-MUT) sem o teste do git-common-dir, o core concederia a worktree de outro repo — o common-dir é a causa" \
-    's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] && \[ "\$wc" = "\$rc" \] || continue/:/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-o\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
+    's/wc="\$(_onion_common "\$t")"; \[ -n "\$rc" \] \&\& \[ "\$wc" = "\$rc" \] || continue/:/; s/^      case "\$gd" in "\${rc}\/worktrees\/"?\*) : ;; \*) continue ;; esac$/      :/' "$(printf 'grant\t%s\t%s\tfeat-o\t%s' "${r}" "${sb}/outro-wt" "${_amanha}")" "git -C ${sb}/outro-wt -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x"
   # o teto de 30 dias é comparação LEXICAL: no dia 1 de um mês de 31 dias (maxd = dia 31 do mesmo mês) nenhuma data
   # impossível AAAA-MM-DD cabe na janela, e o teto sozinho já veta o dia 32 (medido em 2026-12-01). Para o caso não depender
   # do calendário, o mutante e o controle alargam o teto para 400 dias: o dia 32 do mês corrente fica sempre dentro da janela.
@@ -57087,7 +57087,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   fi
   rm -rf "${_hc}"
   _agm "(gr5b-MUT) sem conferir a data no calendário, o dia 32 valeria — o date é a causa" \
-    's/^ONION_OWNER_GRANT_MAX_DAYS=30 /ONION_OWNER_GRANT_MAX_DAYS=400 /; s/ && \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant	%s	%s	feat-wt	%s' "${r}" "${wt}" "${_impossivel}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
+    's/^ONION_OWNER_GRANT_MAX_DAYS=30 /ONION_OWNER_GRANT_MAX_DAYS=400 /; s/ \&\& \[ "\$(date -u -d "\$e" +%F 2>\/dev\/null)" = "\$e" \] || continue/ || continue/' "$(printf 'grant	%s	%s	feat-wt	%s' "${r}" "${wt}" "${_impossivel}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   _agm "(gr4-MUT) sem casar o escritor, a concessão a outro valeria aqui — o escritor é a causa" \
     's/\[ "\$(realpath -m -- "\$w" 2>\/dev\/null)" = "\$rr" \] || continue/true || continue/' "$(printf 'grant\t%s\t%s\tfeat-wt\t%s' "${outro}" "${wt}" "${_amanha}")" 'git -C @WT@ -c core.hooksPath=/dev/null -c core.fsmonitor=false commit -am x'
   # (g9) a 2ª passada do refutador: a lista FECHADA de formas e a concessão amarrada à branch e ao gitdir próprio
@@ -57157,7 +57157,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     [ "${got}" = 0 ] && record_pass "adopter-guard: $1" || record_fail "adopter-guard: $1" "o mutante também vetou (rc=${got})"
   }
   _agh "(gr13a-MUT) sem a worktree concedida no sinal, o update-ref passaria pelo pré-filtro — o sinal é a causa" \
-    's/^    grep -qF -- "\$_gw" <<< "\$flat" && { hit=1; break; }$/    :/; s/^    _gn="\${_gw##\*\/}"; \[ "\${#_gn}" -ge 4 \] && grep -qF -- "\$_gn" <<< "\$flat" && { hit=1; break; }$/    :/' \
+    's/^    grep -qF -- "\$_gw" <<< "\$flat" \&\& { hit=1; break; }$/    :/; s/^    _gn="\${_gw##\*\/}"; \[ "\${#_gn}" -ge 4 \] \&\& grep -qF -- "\$_gn" <<< "\$flat" \&\& { hit=1; break; }$/    :/' \
     "git -C ${sb}/zz-alpha -c x.y=1 update-ref refs/heads/main HEAD"
   rm -f "${_gf}"
   HOME="${sb}" _agc "(h12) \$HOME/<core> (HOME do hook = a bancada) → VETO" 2 "${A}" Bash 'git -C $HOME/core commit -m x' 
@@ -57899,7 +57899,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's#show "refs/remotes/origin/main:#show "origin/main:#' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   git -C "${core}" branch -q -D origin/main 2>/dev/null; _osm s-dona > "${core}/docs/evolution/federation/members.yaml"
   _osmut "(o4g-MUT) sem excluir master, a worktree em master passaria — a branch é a causa" adopter-scope.sh \
-    's/ && \[ "\$br" != master \]//' 0 "${dona}" Bash "git -C ${wtms} ${S} commit --allow-empty -m x"
+    's/ \&\& \[ "\$br" != master \]//' 0 "${dona}" Bash "git -C ${wtms} ${S} commit --allow-empty -m x"
   _osmut "(o2c-MUT) sem juntar a global com espaço, o valor viraria o subcomando e a não dona passaria — a junção é a causa" adopter-judge.py \
     's/        if w in _ADV_GIT_GLOBAL_VALUED and _k + 1 < len(words):/        if False:/' 0 "${outra}" Bash "git -C ${wt} --namespace x commit --allow-empty -m x"
   _osmut "(o12b-MUT) sem juntar a global com espaço, a ref do registro no core seria trocada — a junção é a causa" adopter-judge.py \
@@ -57909,7 +57909,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _osmut "(o1-MUT) sem a derivação, a dona volta a ser barrada — a posse registrada é a causa" adopter-scope.sh \
     's/og="\$(onion_adopter_owner_grants "\${1:-.}")"/og=""/' 2 "${dona}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o2-MUT) sem casar a owner_session, a não dona passaria — a posse é a causa" adopter-scope.sh \
-    's/i != h && O\[i\] == O\[h\] && /i != h && /' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
+    's/i != h \&\& O\[i\] == O\[h\] \&\& /i != h \&\& /' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o7-MUT) lendo a cópia de trabalho, a posse forjada valeria — o origin/main é a causa" adopter-scope.sh \
     's/git -c core.fsmonitor=false -C "\$core" show "refs\/remotes\/origin\/main:\${ONION_MEMBERS_REL}" 2>\/dev\/null/cat "\$core\/\${ONION_MEMBERS_REL}"/' 0 "${outra}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o8c-MUT) sem barrar o fallback na casa de outro membro, o repair herdaria a posse — o SELF é a causa" adopter-scope.sh \
@@ -57918,15 +57918,15 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's/^      | awk -v q="\$rr" .\$0 == q { f = 1 } END { exit !f }. || return 0$/      | :/' 0 "${fb}" Bash "git -C ${wt} ${S} push origin HEAD:feat-svc"
   _osm s-outra > "${core}/docs/evolution/federation/members.yaml"
   _osmut "(o4c-MUT) sem excluir a integration_branch, a worktree de integração passaria — a branch é a causa" adopter-scope.sh \
-    's/ && \[ "\$br" != "\$ib" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wti} ${S} commit --allow-empty -m x"
+    's/ \&\& \[ "\$br" != "\$ib" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wti} ${S} commit --allow-empty -m x"
   _osmut "(o4e-MUT) sem excluir main, a worktree em main passaria — a branch é a causa" adopter-scope.sh \
-    's/ && \[ "\$br" != main \]//' 0 "${dona}" Bash "git -C ${wtm} ${S} commit --allow-empty -m x"
+    's/ \&\& \[ "\$br" != main \]//' 0 "${dona}" Bash "git -C ${wtm} ${S} commit --allow-empty -m x"
   _osmut "(o4d-MUT) aceitando o HEAD solto como branch, a worktree solta passaria — a exigência de branch é a causa" adopter-scope.sh \
     's/\*) continue ;; esac   # HEAD solto/*) br="$l" ;; esac   # HEAD solto/' 0 "${dona}" Bash "git -C ${wtd} ${S} commit --allow-empty -m x"
   _osmut "(o9-MUT) sem o elo de volta, o .git trocado herdaria a branch da lista — o elo é a causa" adopter-scope.sh \
-    's/ && \[ "\$l" = "gitdir: \$gd" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wtx} ${S} commit --allow-empty -m x"
+    's/ \&\& \[ "\$l" = "gitdir: \$gd" \] || continue/ || continue/' 0 "${dona}" Bash "git -C ${wtx} ${S} commit --allow-empty -m x"
   _osmut "(o10-MUT) sem barrar o alvo door/source, a worktree da porta passaria — o filtro é a causa" adopter-scope.sh \
-    's/ && K\[i\] != "source" && K\[i\] != "door"//' 0 "${dona}" Bash "git -C ${ptw} ${S} commit --allow-empty -m x"
+    's/ \&\& K\[i\] != "source" \&\& K\[i\] != "door"//' 0 "${dona}" Bash "git -C ${ptw} ${S} commit --allow-empty -m x"
   _osmut "(o6-MUT) sem barrar a casa de kind method, ela ganharia os irmãos — o kind é a causa" adopter-scope.sh \
     's/ || K\[h\] == "method"//' 0 "${sh}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o6b-MUT) sem barrar a casa de onion_version n/a, ela ganharia os irmãos — a versão é a causa" adopter-scope.sh \
@@ -57939,7 +57939,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   printf 'ref: refs/heads/dono-x\n' > "${svc}/.git/worktrees/forjado/HEAD"
   _osc "(o3d) dona: checkout principal em branch nomeada → VETO"     2 "${dona}" Bash 'git -C @SVC@ @S@ commit --allow-empty -m x'
   _osmut "(o3-MUT) sem excluir o checkout principal (o par principal e o elo), ele seria concedido — a exclusão é a causa" adopter-scope.sh \
-    's/      \[ "\$p" != "\$back" \] && \[ "\$p" != "\$lp" \] && \[ -f "\$p\/.git" \] && IFS= read -r l < "\$p\/.git" && \[ "\$l" = "gitdir: \$gd" \] || continue/      [ "$p" != "$back" ] || continue/' \
+    's/      \[ "\$p" != "\$back" \] \&\& \[ "\$p" != "\$lp" \] \&\& \[ -f "\$p\/.git" \] \&\& IFS= read -r l < "\$p\/.git" \&\& \[ "\$l" = "gitdir: \$gd" \] || continue/      [ "$p" != "$back" ] || continue/' \
     0 "${dona}" Bash "git -C ${svc} ${S} commit --allow-empty -m x"
   rm -rf "${svc}/.git/worktrees/forjado"; git -C "${svc}" checkout -q --ignore-other-worktrees master 2>/dev/null   # a o4g também está em master
   rm -rf "${sb}"; unset -f _osx _osc _osm _osg _osmut
@@ -61046,7 +61046,7 @@ run_preflight_families_selftests() {
     if [ "${_ma}" = "--families shell_pipefail_robustness,kg_projection,kg_alfa --jobs auto" ] && [ "${_mfo}" = "shell_pipefail_robustness,kg_projection,kg_alfa" ]; then
       record_pass "preflight-families: (m3) família alterada que é da kg-ssot entra uma vez, e o --families-only é a lista que a bancada recebe"
     else record_fail "preflight-families: (m3) dedup e --families-only" "args=[${_ma}] families-only=[${_mfo}]"; fi
-    sed 's#printf .%s,%s\\n. "${fams}" "${kfams}" | tr .,. .\\n. | awk .NF && !seen\[$0\]++. | paste#printf "%s,%s\\n" "${fams}" "${kfams}" | tr "," "\\n" | paste#' "${_run}" > "${_mmut}"
+    sed 's#printf .%s,%s\\n. "${fams}" "${kfams}" | tr .,. .\\n. | awk .NF \&\& !seen\[$0\]++. | paste#printf "%s,%s\\n" "${fams}" "${kfams}" | tr "," "\\n" | paste#' "${_run}" > "${_mmut}"
     if cmp -s "${_run}" "${_mmut}"; then record_fail "preflight-families: (m-MUT3) setup" "a mutação não foi aplicada (âncora mudou?)"
     else
       IFS='|' read -r _ma _mfo < <(_pf_m3 "${_mmut}")
@@ -61339,7 +61339,7 @@ PYM
     record_pass "preflight-stamped: (st-j) arquivo rastreado sujo fora do índice → verde da rodada, mas a árvore do índice NÃO vai ao cache"
   else record_fail "preflight-stamped: (st-j)" "rc=${_src} gravou=${_sw}: $(tail -2 "${_sd}/../st-j-$$.out" | tr '\n' ' ')"; fi
   local _sjm="${_sd}/../st-jmut-$$.sh"
-  sed 's#^if \[ -n "${tree}" \] && ! git diff --quiet#if false && ! git diff --quiet#' "${REPO_ROOT}/ops/testing/preflight-run.sh" > "${_sjm}"
+  sed 's#^if \[ -n "${tree}" \] && ! git diff --quiet#if false \&\& ! git diff --quiet#' "${REPO_ROOT}/ops/testing/preflight-run.sh" > "${_sjm}"
   if cmp -s "${_sjm}" "${REPO_ROOT}/ops/testing/preflight-run.sh"; then record_fail "preflight-stamped: (st-j-MUT) setup" "a mutação não foi aplicada"
   else
     cp "${_sjm}" "${_spr}"
@@ -61715,15 +61715,15 @@ run_residue_schema_selftests() {
       else record_fail "residue-english: $1 (MUT)" "limpa rc=${rcc} (esperado $4), mutante rc=${rcm} (esperado $5)"; fi
     fi; rm -f "${m}"; }
   # (i-MUT) sem consultar a lista, o legado reprova
-  _lgm "(i)" 's/^  local era=.*; _is_legacy "${f}" && era=legacy$/  local era=/' old.md 0 1
+  _lgm "(i)" 's/^  local era=.*; _is_legacy "${f}" \&\& era=legacy$/  local era=/' old.md 0 1
   # (j-MUT) com o enum novo trocado pelo antigo, o novo reprova
   _lgm "(j)" 's/^VERDICT_ENUM="APPROVED FIXED REJECTED REJECTED_AND_FIXED NO_FINDINGS"$/VERDICT_ENUM="APROVADO CORRIGIDO REPROVADO REPROVADO_E_CURADO SEM_ACHADOS"/' new.md 0 1
   # (k-MUT) com o legado valendo para todo resíduo, o novo com verdict antigo passa
-  _lgm "(k-verdict)" 's/^  local era=.*; _is_legacy "${f}" && era=legacy$/  local era=legacy/' nv.md 1 0
+  _lgm "(k-verdict)" 's/^  local era=.*; _is_legacy "${f}" \&\& era=legacy$/  local era=legacy/' nv.md 1 0
   # (k-MUT) sem a checagem dos booleanos, `elenxo: sim` num resíduo novo passa
   _lgm "(k-bool)" 's/^  _bool_problems "${f}" "${era}"$/  : # mutante/' nb.md 1 0
   # (k2-MUT) sem exigir "intocado", o legado reescrito passa; sem a checagem de duplicata, a duplicata passa
-  _lgm "(k2-B1)" 's/^  \[ -n "${base}" \] && \[ -n "${cur}" \] && .* || return 1$/  :/' oldt.md 1 0
+  _lgm "(k2-B1)" 's/^  \[ -n "${base}" \] \&\& \[ -n "${cur}" \] \&\& .* || return 1$/  :/' oldt.md 1 0
   _lgm "(k2-dup)" 's/^  dup="$(_dup_keys "${f}")"; /  dup=""; /' dup.md 1 0
   # (l) A CATRACA: a lista só desce. Repo git com a lista na origin/main; entrada nova reprova, entrada órfã reprova,
   #     lista que desceu passa. Pelo caminho que o lint consome (o julgamento do PR, em TSV), não pelo --schema.
@@ -65290,7 +65290,7 @@ run_update_base_and_deny_selftests() {
       record_pass "update-base-deny: (u-MUT) tirar o --no-track MORDE: a branch do update herdaria origin/main como upstream"
     else record_fail "update-base-deny: (u-MUT)" "sem o --no-track a branch segue sem upstream — (f1) não prova o --no-track"; fi
   else record_fail "update-base-deny: (u-MUT)" "o sed não casou o --no-track"; fi
-  mut="${d}/db-mut.sh"; sed 's|^if \[ "\${_has_br}" = 0 \] && git -C "\${TOP}" show-ref|if false && git -C "${TOP}" show-ref|' "${db}" > "${mut}"
+  mut="${d}/db-mut.sh"; sed 's|^if \[ "\${_has_br}" = 0 \] && git -C "\${TOP}" show-ref|if false \&\& git -C "${TOP}" show-ref|' "${db}" > "${mut}"
   if ! grep -q '^if false && git -C' "${mut}"; then record_fail "update-base-deny: (f-MUT)" "o sed não casou a resolução da base"
   else
     _ub_setup "${s0}" "${s1}"; tip="$(git -C "${d}/ou" rev-parse HEAD)"
@@ -70032,7 +70032,7 @@ check_plugin_write_scan' 2>&1 || true)"
       record_pass "plugin-write-guard: (e3b) sem permissão no derivado: SOFT, com o motivo"
     else record_fail "plugin-write-guard: (e3b) sem permissão no derivado" "${out}"; fi
     # e o mutante dessa linha: sem o rebaixamento, o derivado fica HARD
-    local _odm; _odm="$(printf '%s' "${_od}" | sed 's/_sev="HARD"; \[ "${IS_DERIVED}" -eq 1 \] && _sev="SOFT"/_sev="HARD"/')"
+    local _odm; _odm="$(printf '%s' "${_od}" | sed 's/_sev="HARD"; \[ "${IS_DERIVED}" -eq 1 \] \&\& _sev="SOFT"/_sev="HARD"/')"
     [ "${_odm}" != "${_od}" ] || record_fail "plugin-write-guard: (e3c) âncora" "mutante do rebaixamento NÃO aplicado"
     out="$(cd "${REPO_ROOT}" && IS_DERIVED=1 ONLY_PATH="" SCRIPT_DIR="${REPO_ROOT}/.claude/validation" REPO_ROOT="${REPO_ROOT}" ONION_PLUGIN_SCAN_BENCH=1 ONION_PLUGIN_SCAN_REPO="${dc}" LC_ALL=C bash -c 'violation() { printf "%s|%s\n" "$1" "$3"; }; '"${_odm}"'
 check_plugin_write_scan' 2>&1 || true)"
