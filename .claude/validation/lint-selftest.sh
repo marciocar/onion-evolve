@@ -81840,7 +81840,10 @@ JS
              "z7j~index.html~<span id=\"live-detail\" class=\"sr-only\"></span>~~o detalhe do leitor de tela" \
              "z7k~scene.css~  .minimap { width: 128px; right: 8px; bottom: 8px; }~  .minimap { display: none; }~o minimapa escondido no celular" \
              "z7l~scene.css~  .keys .keys-text { display: none; }~~o texto das teclas no cabeçalho do celular" \
-             "z7m~scene3d.js~    stopTour();   // quem arrasta toma o controle~    // quem arrasta toma o controle~o gesto que não para o tour (a parada seguinte puxaria a câmera de volta)"; do
+             "z7m~scene3d.js~    stopTour();   // quem arrasta toma o controle~    // quem arrasta toma o controle~o gesto que não para o tour (a parada seguinte puxaria a câmera de volta)" \
+             "z7n~scene3d.js~ if (e.pointerType === 'mouse' && e.button !== 0) return;~~o arrasto com o botão direito ou do meio" \
+             "z7o~scene3d.js~    if (e.pointerType === 'mouse' && !e.buttons) {~    if (false) {~a câmera seguindo o hover com o botão solto" \
+             "z7p~scene.css~body.three .panel { position: absolute;~.panel { position: absolute;~o painel sobreposto também no 2D de desktop"; do
     IFS='~' read -r mid file anc sub why <<< "${mut}"
     _scene3d_viewer_copy "mut${mid}"
     if _scene3d_mutate "${sc}/viewer/${file}" "${sb}/mut${mid}/${file}" "${anc}" "${sub}"; then

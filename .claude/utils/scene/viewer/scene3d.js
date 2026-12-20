@@ -571,9 +571,11 @@
     stopTour();   // quem arrasta toma o controle, como quem navega pela tecla: o tour para (KG-124)
     cam = next; renderMini(); redraw();
   }
-  stage.addEventListener('pointerdown', e => { if (!layout || e.target.closest('#minimap')) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); });
+  // só o botão esquerdo arrasta: o direito ou o do meio abrem menu e engoliriam o pointerup (KG-128, revisão)
+  stage.addEventListener('pointerdown', e => { if (!layout || e.target.closest('#minimap')) return; if (e.pointerType === 'mouse' && e.button !== 0) return; ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY }); });
   stage.addEventListener('pointermove', e => {
     const p = ptrs.get(e.pointerId); if (!p || !layout) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { ptrs.delete(e.pointerId); if (!ptrs.size) dragging = false; return; }   // botão solto fora do palco: o ponteiro sai, a câmera não segue o hover
     const q = { x: e.clientX, y: e.clientY, x0: p.x0, y0: p.y0 };
     if (!dragging && (ptrs.size > 1 || Math.hypot(q.x - p.x0, q.y - p.y0) > DRAG_PX)) { dragging = true; for (const id of ptrs.keys()) if (stage.hasPointerCapture && !stage.hasPointerCapture(id)) stage.setPointerCapture(id); }
     if (!dragging) return;

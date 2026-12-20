@@ -470,7 +470,10 @@ com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A c
   com reticências; o texto inteiro segue no `aria-label` e no painel. O rótulo do hub sobe para cima da pilha quando a
   linha de ofertas desceria sobre ele. Nenhum texto fica abaixo de 12 px. O 2D fica na escala 1 e rola de lado (o
   `viewBox` encolhido punha o texto em 6 px). O minimapa encolhe para 128 px e continua visível.
-- **Painel sobreposto.** O painel do ator flutua sobre o palco, que não encolhe ao abri-lo; no celular ele é uma
+- **Arrasto só com o botão esquerdo.** No mouse, só o botão esquerdo desloca a câmera; o direito e o do meio ficam
+  com o navegador, e um movimento com o botão já solto (o `pointerup` engolido por um menu ou fora do palco) solta o
+  ponteiro em vez de a câmera seguir o cursor. A guarda `mobile-touch` exige os dois testes, com mutantes z7n e z7o.
+- **Painel sobreposto.** No 3D de desktop o painel do ator flutua sobre o palco, que não encolhe ao abri-lo (`body.three .panel`; no 2D de desktop o chão segue encolhendo, porque o painel sobreposto cobriria as estações da direita, e a guarda `mobile-touch` reprova o `.panel` absoluto fora do 3D); no celular ele é uma
   gaveta no rodapé, com até 55% da altura.
 - **Ordem do Tab.** O 1º Tab da página, com o foco ainda no body, vai ao 1º ator (`SceneCore.firstTab`); Shift+Tab a
   partir dele volta ao cabeçalho pela ordem do DOM. O h1 nunca entra no foco.
@@ -493,8 +496,8 @@ com «3 fatias novas»). Entra depois da fatia 9 porque toca o `scene3d.js`. A c
   - A guarda lê texto: fonte encolhida por transform, por escala do SVG ou por seletor mais específico não é vista. O
     gesto sem voo nem inércia está dito no código, não conferido.
 - **Bancada.**
-  - (z6): `liveLine`, `firstTab` e a câmera de gesto em node, com 10 mutantes (z6a–z6j);
-  - (z7a–z7l): a guarda `mobile-touch`, com 12 mutantes;
+  - (z6): `liveLine`, `firstTab` e a câmera de gesto em node, com 11 mutantes (z6a–z6k);
+  - (z7a–z7p): a guarda `mobile-touch`, com 16 mutantes;
   - (z8): a faixa de uma linha num navegador headless a 390 px, com mutante (skip sem navegador). Rodou verde com o
     Chrome do Windows como `ONION_SCENE_BROWSER`.
 

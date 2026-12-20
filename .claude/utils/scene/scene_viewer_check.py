@@ -138,6 +138,7 @@ VERB_SMOOTH = re.compile(r"""['"`]smooth['"`]""")   # aspas simples, duplas e cr
 VERB_TRIP_SET = "trips.set("
 # KG-128 (fatia 10, interação e celular)
 TOUCH_ONCE = ("window.SceneCore.liveLine(", "window.SceneCore.firstTab(")   # os dois visores, uma vez cada
+MOUSE_3D = ("e.pointerType === 'mouse' && e.button !== 0", "e.pointerType === 'mouse' && !e.buttons")   # só o botão esquerdo arrasta, e o botão solto solta o ponteiro
 TOUCH_3D = ("window.SceneCore.camPan(", "window.SceneCore.camZoom(", "window.SceneCore.wheelFactor(", "window.SceneCore.pinchFactor(", "window.SceneCore.fitOf(")
 TOUCH_OWN = re.compile(r"\bstate\.reason\b|\bcanvas\.addEventListener\(\s*['\"](?:pointer\w*|wheel)['\"]")   # motivo na faixa à mão; gesto só no canvas
 MOBILE_MEDIA = "@media (max-width: 480px)"
@@ -387,6 +388,9 @@ def check(viewer):
     for call in TOUCH_3D:
         if call not in code3d:
             defects.append(("mobile-touch", "scene3d.js", f"does not call {call!r}: the gesture camera is SceneCore's"))
+    for need in MOUSE_3D:
+        if need not in code3d:
+            defects.append(("mobile-touch", "scene3d.js", f"needs {need!r}: a mouse drag only with the left button, and a released button drops the pointer (or the camera follows the hover)"))
     gest = re.search(r"function gesture\([^)]*\)\s*\{(.*?)\n  \}", code3d, re.S)
     if "function startTour" in code3d and (not gest or not re.search(r"\bstopTour\(\)", gest.group(1))):
         defects.append(("mobile-touch", "scene3d.js", "the drag/wheel/pinch gesture must stop the tour (stopTour() in gesture()), or the next stop pulls the camera back"))
@@ -419,6 +423,8 @@ def check_mobile_css(ctext, defects):
     block = m.group(1)
     outside = ctext[:m.start()] + ctext[m.end():]
     outside = re.sub(r"@media[^{]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}", "", outside)
+    if re.search(r"(?:^|\})\s*\.panel\s*\{[^}]*position:\s*absolute", outside):
+        defects.append(("mobile-touch", "scene.css", "the overlay panel is for the 3D stage only (body.three .panel): on the 2D desktop it covers the stations"))
     for need in MOBILE_NEED:
         if not re.search(r"\.stage\s*\{[^}]*" + re.escape(need), outside):
             defects.append(("mobile-touch", "scene.css", f".stage needs {need!r} (the gesture belongs to the scene, not the page)"))

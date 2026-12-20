@@ -133,7 +133,7 @@ main { display: flex; gap: 16px; padding: 16px 20px; }
 .live { min-width: 0; max-width: 100%; }
 #live-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 main { position: relative; }
-.panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-height: calc(100% - 56px); overflow: auto; }
+body.three .panel { position: absolute; top: 28px; right: 32px; z-index: 3; max-height: calc(100% - 56px); overflow: auto; }
 .stage { touch-action: none; }
 .stage canvas { cursor: grab; }
 .stage canvas:active { cursor: grabbing; }
