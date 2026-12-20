@@ -73664,7 +73664,7 @@ BP_BL
     "('IDLE_WITH_BACKLOG' if s['backlog'] else 'IDLE_NO_QUEUE')" "'IDLE_NO_QUEUE'" _bp_ca
   # (cb) «· maestro» e «bloqueado no maestro» no título não são trabalho pronto
   _bp_cb() { local a; a="$(_bpbl "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|offer)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
-    grep -q "^session${T}sid-beta${T}.*backlog: SAC-901; SAC-909\$" <<< "${a}" && ! grep -qE "^offer${T}SAC-90[23]${T}" <<< "${a}"; }
+    grep -q "^session${T}sid-beta${T}.*backlog: SAC-901; SAC-909${T}[^${T}]*\$" <<< "${a}" && ! grep -qE "^offer${T}SAC-90[23]${T}" <<< "${a}"; }
   _bpcase "(cb) card que espera o maestro não é pronto" \
     "if WAIT_TITLE.search(title) or" "if False or" _bp_cb
   # (cc) card concluído ou em andamento (started) não é pronto: só backlog, unstarted e triage
@@ -73702,8 +73702,8 @@ BP_BL
     b="$(BATON_TM_PROVIDER=linear BP_TMQF="${sb}/sem-quota-fallback.py" _bpbl "$1" --tsv --peers "${sb}/peers-factory.json")"
     BP_WHY="$(grep -E '^(session.sid-(factory|alpha)|offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|') · sem armazém: $(grep -E '^gap.*kg-local' <<< "${b}" | tr '\t' ' ')"
     grep -q "^offer${T}KG-vps-1${T}IDLE_WITH_BACKLOG${T}factory·sid-fact${T}.*F3b: o kit renderiza o contrato da cena · fonte kg-local\$" <<< "${a}" \
-      && grep -q "^session${T}sid-factory${T}IDLE_WITH_BACKLOG${T}.*backlog: KG-vps-1\$" <<< "${a}" \
-      && ! grep -qE "KG-vps-[23]" <<< "${a}" && grep -q "^session${T}sid-alpha${T}.*backlog: SAC-905\$" <<< "${a}" \
+      && grep -q "^session${T}sid-factory${T}IDLE_WITH_BACKLOG${T}.*backlog: KG-vps-1${T}[^${T}]*\$" <<< "${a}" \
+      && ! grep -qE "KG-vps-[23]" <<< "${a}" && grep -q "^session${T}sid-alpha${T}.*backlog: SAC-905${T}[^${T}]*\$" <<< "${a}" \
       && grep -q "^backlog${T}-${T}MEASURED${T}.*fonte linear + kg-local: 1 pronto(s) com dono" <<< "${a}" \
       && grep -q "^gap${T}.*backlog kg-local NÃO MEDIDO (falhou: .*sem-quota-fallback.py ausente)" <<< "${b}"; }
   _bpcase "(ce2) card pronto do armazém local (kg-local) entra na oferta da sessão dona, com a fonte e sem duplicar" \
@@ -74032,7 +74032,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # ── SAC-615: o retrato (--snapshot) para o painel da vps-ops e os alarmes locais (contrato docs/alarms/README.md do
   #    onion-vps-vaultwarden). Um mutante por regra: cabeçalho fixo; rodada que falha ou sai parcial não substitui o
   #    retrato anterior; alarme ilegível vira alarme; homem-morto passa de 26 h; alarme aparece em «Com o maestro».
-  local SNH="kind${T}ref${T}class${T}repo${T}idle_min${T}queue${T}source${T}detail"
+  local SNH="kind${T}ref${T}class${T}repo${T}idle_min${T}queue${T}source${T}detail${T}host"
   _bp_seed() { rm -rf "$1"; mkdir -p "$1"; cp "${sb}/state/parked.tsv" "${sb}/state/grants.tsv" "$1/"; printf 'VELHO\n' > "$1/pulse-latest.tsv"; printf 'at=VELHO\n' > "$1/pulse-latest.meta"; }
   # (sn1) o retrato grava tsv e meta 0600, 1ª linha = cabeçalho fixo, meta com at ISO com segundos, rc, sha e duration_s
   _bp_sn1() { local d="${sb}/snap1" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
@@ -74043,7 +74043,34 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
       && [ "$(stat -c %a "${d}/pulse-latest.tsv")" = 600 ] && [ "$(stat -c %a "${d}/pulse-latest.meta")" = 600 ] \
       && [ -z "$(find "${d}" -maxdepth 1 -name '.pulse-latest.*')" ]; }
   _bpcase "(sn1) --snapshot grava o retrato com o cabeçalho fixo, 0600 e o meta que o painel lê" \
-    "    print('kind\\tref\\tclass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail')" "    print('kind\\tref\\tklass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail')" _bp_sn1
+    "    print('kind\\tref\\tclass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail\\thost')" "    print('kind\\tref\\tklass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail\\thost')" _bp_sn1
+  # (sn1h) SAC-1521: a coluna `host` do retrato. A sessão com pid vivo nesta máquina sai com o hostname local (medido em
+  #        /proc, não suposto), a de pid morto sai VAZIA (sem medida não se preenche), e só o cabeçalho e a linha session
+  #        têm as 9 colunas (as demais seguem com 8, host lido como vazio). Dois mutantes: a linha `session` que não escreve o host, e a medida trocada por chute (todo peer = local).
+  _bp_sn1h() { local d="${sb}/snap1h$(date +%N)" o rc=0 hn alive dead nf; hn="$(hostname)"; _bp_seed "${d}"; o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
+    alive="$(awk -F'\t' '$1=="session" && $2=="sid-alpha"{print $9}' "${d}/pulse-latest.tsv")"
+    dead="$(awk -F'\t' '$1=="session" && $2=="sid-dead"{print $9; found=1} END{if(!found) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    nf="$(awk -F'\t' '$1=="kind" || $1=="session"{print NF}' "${d}/pulse-latest.tsv" | sort -u | tr '\n' ' ')"
+    BP_WHY="rc=${rc} alive=[${alive}] hostname=[${hn}] dead=[${dead}] NF=[${nf}]"
+    [ "${rc}" = 0 ] && [ -n "${hn}" ] && [ "${alive}" = "${hn}" ] && [ -z "${dead}" ] && [ "${nf}" = "9 " ]; }
+  _bpcase "(sn1h) o retrato traz a coluna host: hostname local na sessão viva, vazio sem medida, 9 colunas no cabeçalho e em session" \
+    ", s['host'])))" ")))" _bp_sn1h
+  _bpcase "(sn1h2) o host não é chute: pid morto não ganha o hostname local" \
+    "return LOCAL_HOST if str(pid).isdigit() and int(pid) > 0 and os.path.isdir(f'/proc/{int(pid)}') else ''" "return LOCAL_HOST" _bp_sn1h
+  # (sn1f) SAC-1521: farol de OUTRA máquina (sessão sem peer) sai com o host que o farol declara, nunca o local; farol com
+  #        `host: unknown` não é medida e sai vazio. O farol temporário é apagado ao fim (não contamina os outros casos).
+  _bp_sn1f() { local d="${sb}/snap1f$(date +%N)" b="${r}/.claude/beacons" o rc=0 far unk
+    # refreshed_at no relógio REAL: o veredito do farol (session-beacon.sh) mede a idade com `date +%s`, não com o NOW forjado
+    _bp_seed "${d}"; printf 'session_id: sid-far\nbranch: x\nworktree: %s\nhost: notebook-remoto\nstarted_at: %s\nrefreshed_at: %s\n' "${sb}/alpha" "$(( $(date +%s) - 7200))" "$(date +%s)" > "${b}/sid-far.beacon"
+    printf 'session_id: sid-unk\nbranch: x\nworktree: %s\nhost: unknown\nstarted_at: %s\nrefreshed_at: %s\n' "${sb}/alpha" "$(( $(date +%s) - 7200))" "$(date +%s)" > "${b}/sid-unk.beacon"
+    o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
+    far="$(awk -F'\t' '$1=="session" && $2=="sid-far"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    unk="$(awk -F'\t' '$1=="session" && $2=="sid-unk"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    rm -f "${b}/sid-far.beacon" "${b}/sid-unk.beacon"
+    BP_WHY="rc=${rc} far=[${far}] unk=[${unk}] $(head -c 120 <<< "${o}")"
+    [ "${rc}" = 0 ] && [ "${far}" = "notebook-remoto" ] && [ -z "${unk}" ]; }
+  _bpcase "(sn1f) farol de outra máquina sai com o host dele; farol «unknown» sai vazio" \
+    "if not s['host'] and kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" "pass" _bp_sn1f
   # (sn2) a rodada que FALHA (regra de «viva» ilegível: o --tsv sai 2) não substitui o retrato anterior e registra a falha
   _bp_sn2() { local d="${sb}/snap2" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" BP_LIV="${sb}/nao-existe-liveness.sh" _bpr "$1" --snapshot)" || rc=$?
     BP_WHY="rc=${rc} tsv=$(head -c 40 "${d}/pulse-latest.tsv") · fail=$(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null) · $(head -c 200 <<< "${o}")"

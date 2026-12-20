@@ -88,6 +88,8 @@ here = os.environ['DIARY_HERE']; members = os.environ.get('DIARY_MEMBERS', ''); 
 tsv_p, repo, out_dir, here = (os.path.abspath(x) for x in (tsv_p, repo, out_dir, here))
 if members: members = os.path.abspath(members)
 HEADER = 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail'
+# SAC-1521: a 9ª coluna opcional (host) vem no fim; o diário lê só as 8 primeiras, por posição, e aceita as duas formas
+HEADERS = (HEADER, HEADER + '\thost')
 
 def die(rc, msg):
     print(f'diário: {msg}', file=sys.stderr if rc == 2 else sys.stdout); sys.exit(rc)
@@ -97,7 +99,7 @@ try:
     lines = open(tsv_p, encoding='utf-8').read().splitlines()
 except OSError as e:
     die(2, f'TSV do pulso ilegível: {e}')
-if not lines or lines[0] != HEADER:
+if not lines or lines[0] not in HEADERS:
     die(2, 'TSV do pulso sem o cabeçalho SNAPSHOT_HEADER: não grava sobre medida que não reconhece')
 last = lines[-1].split('\t')
 if len(last) < 2 or last[0] != 'sha' or not re.fullmatch(r'[0-9a-f]{16}', last[1]):

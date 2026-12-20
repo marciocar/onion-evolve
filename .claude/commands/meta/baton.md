@@ -314,6 +314,10 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `rc=0` sobre um pulso que não viu as sessões. A falha só fica em `pulse-last-fail.meta`, que o painel ainda não lê:
   ele acusa a falha pela idade do retrato (25 min). Não combina com
   `--markdown`, `--quiet` nem `--check-cap` (rc 2).
+- **A coluna `host` (SAC-1521).** A 9ª coluna do retrato diz em que máquina roda cada sessão, e só a linha `session` a
+  preenche: o `claude agents` local vale como prova quando o pid está vivo em `/proc` (hostname da máquina), o peer que
+  declara o próprio `host` vale o que declara e o farol traz o `host:` de quem o escreveu. Sem medida o campo fica
+  vazio, nunca chutado; o cabeçalho e a linha `session` trazem as nove colunas e as demais seguem com as oito de sempre (o leitor por coluna lê a ausente como vazia).
 - **O relógio é do maestro.** `ops/baton-pulse-timer.sh status | install [--apply] | uninstall [--apply]` (core-only)
   grava `onion-baton-pulse.service` e `.timer` de usuário (a cada 10 min). Sem `--apply` é dry-run; o `--apply` é
   `ato` no `ops/moat-targets.tsv` e o hook do MOAT o veta pela sessão (core-only)

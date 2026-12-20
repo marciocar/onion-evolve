@@ -94,7 +94,9 @@ passo a passo da tela, das teclas e dos problemas comuns está no [manual de uso
 A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 `.claude/validation/baton-pulse.sh <repo> --snapshot`. Ele escreve `pulse-latest.tsv` e
 `pulse-latest.meta` (0600) na pasta de estado da batuta (`${BATON_STATE_DIR}` ou
-`${XDG_STATE_HOME:-~/.local/state}/onion/baton`).
+`${XDG_STATE_HOME:-~/.local/state}/onion/baton`). Desde o SAC-1521 o cabeçalho termina na coluna opcional `host`
+(a máquina da sessão, medida pelo pid vivo em `/proc`, pelo `host` que o peer declara ou pelo farol; vazia sem medida),
+que o adaptador usa em `room_by: host`.
 
 - **No core:** o relógio já existe, `ops/baton-pulse-timer.sh` (core-only). É um timer systemd de
   usuário que roda a cada 10 min e só mede com o checkout na `main`. Ligar o relógio é **ato do
