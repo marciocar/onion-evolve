@@ -134,6 +134,7 @@ def resolve(scene, tsv_path, now=None, memory=None):
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "needs_you": 0, "actors": []}
 
     rows, raw = None, None
+    frozen_why = ""   # SAC-1513: sessão não medida não está ausente; com motivo, a descoberta congela
     try:
         with open(tsv_path, "rb") as fh:
             raw = fh.read()
@@ -179,13 +180,18 @@ def resolve(scene, tsv_path, now=None, memory=None):
                     result["at"] = meta["at"]
                 except ValueError:
                     pass
+            if str(meta.get("rc", "0")) != "0" or meta.get("degraded"):
+                frozen_why = "o .meta do pulso diz rc diferente de 0 ou degraded"
             if str(meta.get("rc", "0")) == "3":
                 degraded.append("o pulso gravou o retrato degradado (rc 3): parte das fontes não foi medida")
         # a linha de máquina do próprio TSV é o veredito sem corrida (a mesma que o baton-pulse.sh usa para gravar rc=3)
         measure = next((r for r in rows if r.get("kind") == "measure" and r.get("ref") == "sessions"), None)
         if measure and measure.get("class") == "DEGRADED":
             degraded.append("o pulso gravou o retrato degradado: as sessões não foram medidas")
+        if not measure or measure.get("class") != "MEASURED":
+            frozen_why = frozen_why or "o retrato não traz a lista de sessões medida (linha measure sessions)"
         if degraded:
+            frozen_why = frozen_why or "o retrato está degradado"
             result["status"] = "degraded"
             result["reason"] = "; ".join(degraded)
         result["age_s"] = int(max(0, now - mtime))
@@ -197,9 +203,10 @@ def resolve(scene, tsv_path, now=None, memory=None):
             result["reason"] = f"o retrato tem {human_age(result['age_s'])}, acima do limite de {human_age(stale_after)} da fonte{was}"
 
     seen_at = _iso_to_ts(result["at"]) if result["at"] else now
-    gen_rooms, gen_stations, gen_actors = discover(scene, rows, memory, seen_at)
+    gen_rooms, gen_stations, gen_actors = discover(scene, rows, memory, seen_at, frozen=bool(frozen_why))
     if isinstance(scene.get("discover"), dict):   # cena sem discover sai igual a antes (SAC-1513)
-        result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors)}
+        result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
+                                "frozen": bool(frozen_why), "frozen_reason": frozen_why}
     for actor in list(scene.get("actors") or []) + gen_actors:
         b = actor.get("binding") or {}
         entry = {"id": actor.get("id"), "title": actor.get("title"), "station": actor.get("station"),
@@ -219,6 +226,9 @@ def resolve(scene, tsv_path, now=None, memory=None):
                 entry["row"] = {"ref": row.get("ref"), "idle_min": row.get("idle_min"), "queue": row.get("queue"),
                                 "detail": None if row.get("kind") == "dispatch" else row.get("detail")}
                 st_id = (b.get("map") or {}).get(row.get("class"), scene.get("default_state"))
+            elif actor.get("last_class"):   # descoberta congelada: fica o último estado conhecido, nunca absent
+                entry["class"], entry["frozen"] = actor["last_class"], True
+                st_id = (b.get("map") or {}).get(actor["last_class"], scene.get("default_state"))
             else:
                 st_id = "absent"
                 if actor.get("discovered") and actor.get("last_seen") is not None:
@@ -255,12 +265,14 @@ def _slug(text):
     return re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
 
 
-def discover(scene, rows, memory, seen_at):
+def discover(scene, rows, memory, seen_at, frozen=False):
     """Estações e atores gerados do retrato (SAC-1513) -> (salas novas, estações novas, atores).
 
     Cada linha do kind do discover cuja chave nenhum ator manual casa (match[key] igual, binding kind igual) vira um ator
     `Sessão <chave>` numa estação de id igual ao slug da chave. Com `memory`, a chave que sumiu do retrato segue como
     ator (o resolve a põe em `absent` com last_seen_at) até passar `absent_after` segundos do último retrato que a tinha.
+    Com `frozen` (retrato degradado, rc do .meta diferente de 0, sem a linha measure sessions MEASURED), ninguém vira
+    absent nem expira: quem não está no retrato fica com a última classe conhecida (`last_class`).
     """
     d = scene.get("discover")
     if not isinstance(d, dict):
@@ -272,15 +284,16 @@ def discover(scene, rows, memory, seen_at):
     for r in rows or []:
         v = r.get(key) or ""
         if r.get("kind") == kind and v and v not in manual and v not in present:
-            present[v] = r.get("host") or ""
+            present[v] = (r.get("host") or "", r.get("class"))
     if memory is None:
-        known = {v: {"last_seen": None, "host": h} for v, h in present.items()}
+        known = {v: {"last_seen": None, "host": h} for v, (h, _) in present.items()}
     else:
         if rows is not None:
-            for v, h in present.items():
-                memory[v] = {"last_seen": seen_at, "host": h}
-            for v in [v for v, m in memory.items() if v not in present and seen_at - m["last_seen"] > d.get("absent_after", 0)]:
-                del memory[v]
+            for v, (h, c) in present.items():
+                memory[v] = {"last_seen": seen_at, "host": h, "class": c}
+            if not frozen:
+                for v in [v for v, m in memory.items() if v not in present and seen_at - m["last_seen"] > d.get("absent_after", 0)]:
+                    del memory[v]
         known = memory
     rooms = [r for r in scene.get("rooms") or [] if isinstance(r, dict)]
     room_ids = {r.get("id") for r in rooms}
@@ -308,6 +321,7 @@ def discover(scene, rows, memory, seen_at):
         actor_ids.add(aid)
         gen_actors.append({"id": aid, "title": f"Sessão {v}", "station": f"{rid}/{sid}", "discovered": True,
                            "last_seen": known[v].get("last_seen"),
+                           "last_class": known[v].get("class") if frozen and v not in present else None,
                            "binding": {"source": d.get("source"), "kind": kind, "match": {key: v}, "map": d.get("map") or {}}})
     return gen_rooms, gen_stations, gen_actors
 

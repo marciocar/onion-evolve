@@ -82114,9 +82114,12 @@ disc = {"source": next(iter(base["sources"])), "kind": "session", "key": "repo",
 scene = copy.deepcopy(base); scene["discover"] = disc
 d = tempfile.mkdtemp()
 H = "kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail"
-def snap(lines, t, header=H):
-    p = os.path.join(d, "pulse-latest.tsv")
-    open(p, "w", encoding="utf-8").write("\n".join([header] + lines + ["sha\tx"]) + "\n"); os.utime(p, (t, t)); return p
+def snap(lines, t, header=H, measured="MEASURED", rc=None):
+    p = os.path.join(d, "pulse-latest.tsv"); m = os.path.join(d, "pulse-latest.meta")
+    if os.path.exists(m): os.remove(m)
+    if rc is not None: open(m, "w", encoding="utf-8").write(f"rc={rc}\nstate_sha=x\n")
+    meas = [f"measure\tsessions\t{measured}\t-\t\t\t-\tx"] if measured else []
+    open(p, "w", encoding="utf-8").write("\n".join([header] + lines + meas + ["sha\tx"]) + "\n"); os.utime(p, (t, t)); return p
 def disc_actors(res): return {a["id"]: a for a in res["actors"] if a.get("discovered")}
 manual_repo = base["actors"][0]["binding"]["match"].get("repo")
 row_new = "session\tz-0001\tACTIVE\tnova-sessao\t0\t0\tdemo\tx"
@@ -82141,6 +82144,18 @@ elif check in ("absent", "expire"):
     else:
         r3, _ = A.resolve(scene, snap([], 1700), now=1700, memory=mem)
         ok = bool(a) and "nova-sessao" not in disc_actors(r3) and not mem
+elif check == "frozen":
+    # SAC-1513: sessão não medida não está ausente. Sem a linha measure MEASURED, ou com rc do .meta diferente de 0,
+    # quem sumiu fica com o último estado conhecido e não expira
+    ok = True
+    for kw in ({"measured": "DEGRADED"}, {"measured": None}, {"rc": 3}):
+        mem = {}
+        A.resolve(scene, snap([row_new], 1000), now=1000, memory=mem)
+        r2, _ = A.resolve(scene, snap([], 1300, **kw), now=1300, memory=mem)
+        r3, _ = A.resolve(scene, snap([], 1700, **kw), now=1700, memory=mem)
+        a2, a3 = disc_actors(r2).get("nova-sessao"), disc_actors(r3).get("nova-sessao")
+        ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == mp["ACTIVE"] and a3.get("class") == "ACTIVE" \
+            and r3["discovered"]["frozen"]
 elif check == "host":
     r, refusal = A.resolve(scene, snap([row_new + "\tnotebook-1"], 1000, H + "\thost"), now=1000)
     a = (disc_actors(r) if r else {}).get("nova-sessao")
@@ -82201,6 +82216,8 @@ lint-unknown-room|scene_lint.py|if disc.get("room_default") not in room_ids:|if 
 lint-unknown-source|scene_lint.py|if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":|if False:
 lint-absent-reserved|scene_lint.py|if st == "absent":|if False:
 server|scene_server.py|body = public_scene(adapter_baton_pulse.effective_scene(scene, result))|body = public_scene(scene)
+frozen|adapter_baton_pulse.py|            if not frozen:|            if True:
+frozen|adapter_baton_pulse.py|            elif actor.get("last_class"):|            elif False:
 tour|scene_tour.py|    scene = adapter_baton_pulse.effective_scene(scene, state)|    pass
 DZ
   for dz_c in lint-unknown-class lint-unknown-state; do

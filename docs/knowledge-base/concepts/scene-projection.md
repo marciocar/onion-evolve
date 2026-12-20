@@ -357,6 +357,9 @@ discover:
   memória mora no processo do `scene_server.py`; o adaptador pela CLI e o tour, sem memória, só mostram o que está no
   retrato. O lint recusa `absent` com pose `work` e um map que mande classe medida para `absent` (`absent-reserved`), e
   confere a fonte, a sala (`unknown-room`), as classes e os estados do bloco.
+- **Sessão não medida não está ausente:** com o retrato degradado, o `rc` do `.meta` diferente de 0 (ou `degraded=`),
+  ou sem a linha `measure sessions MEASURED`, a descoberta congela: ninguém vira `absent` nem expira, e quem não está no
+  retrato fica com a última classe conhecida (`discovered.frozen` e `frozen_reason` no `/api/state`).
 - **O que o visor recebe:** `/api/scene` traz as salas, estações e atores gerados e uma `rev`; `/api/state` traz
   `discovered` e `scene_rev`, e o visor recarrega a cena quando a `scene_rev` muda. O tour passa os gerados pelo mesmo
   filtro, com as classes do map do discover.
