@@ -2,7 +2,7 @@
 branch: chore/sac-1514-register-onion-factory
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: b7699db2c4bb3ee1c51dd1ff550c63c0458eba7a22173b09722a4aa2a0f335b9
+reviewed_diff_sha256: f703e0884cfb55b72e007f3ff5745b04dbf50767579d604466af5531e7ad4114
 reviewed_code_sha256: e02ae2c4f2674855fc831feee4bdf5997d35c7a2dddf763e7318bf98df0b0091
 reviewed_head: e076b99d0
 findings_total: 2
