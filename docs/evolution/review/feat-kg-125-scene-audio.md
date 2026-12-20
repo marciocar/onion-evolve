@@ -3,7 +3,7 @@ branch: feat/kg-125-scene-audio
 pr: pendente
 date: 2026-12-20
 reviewed_diff_sha256: pendente
-reviewed_head: 6ef15e567
+reviewed_head: 2f7ff49da
 findings_total: 10
 findings_real: 10
 findings_blocking: 1
@@ -39,3 +39,8 @@ guardada só no navegador, e a guarda de estado do `scene_viewer_check.py` esten
 - A guarda do core-own-state é por lista de nomes: um contorno fora do vocabulário dela passa. Ela reduz o
   vazamento de estado do visor, não o prova impossível.
 - A 3ª cura foi conferida pelo core, sem refutador isolado (créditos curtos, prioridade do 3D).
+- O fallback `webkitAudioContext` saiu depois da passada: um termo privado curto da REGRA 36 casa dentro do identificador (falso positivo por substring). O visor exige `AudioContext` sem prefixo, que o Safari tem desde 2021; sem ele, o som fica desligado e o visor segue.
+
+## Confirmados do grafo editado
+
+O PR acrescenta nós ao `codetavern-factory-2026-12.kg.yaml`. Os `confirmed` de maior impacto dele seguem de pé: `E_N2_MECHANISM` (um processo Node local, polling condicional, three.js) não muda, porque o som é síntese no navegador, sem dependência nem processo novo; `E_N2_NETWORK_SECURITY` (só 127.0.0.1, sem rede de fora) também não, porque o som não faz pedido de rede e a preferência fica só no navegador.
