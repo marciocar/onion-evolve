@@ -336,6 +336,33 @@ roda o core: uma pasta estática que abre sem servidor, inclusive por `file://`.
   (`/scene.css`, `/3d`, `/`, `/?3d=`). Cada reescrita é uma âncora que tem de casar exatamente uma vez; visor que mudou
   sem o gerador acompanhar sai rc 2, nunca um tour que aponta para o servidor.
 
+### Descoberta de estações (`discover`, SAC-1513)
+
+Uma cena com o bloco opcional `discover` ganha uma estação e um ator por sessão do retrato, sem editar o YAML:
+
+```yaml
+discover:
+  source: baton-pulse          # fonte de adapter baton-pulse
+  kind: session                # só session, por ora
+  key: repo                    # a coluna que identifica a estação
+  room_by: host                # opcional: a coluna host manda para a sala do host
+  room_default: nucleo         # sala das estações sem host
+  prop_cycle: [monitor, rack]  # ou prop: monitor
+  map: {ACTIVE: working, IDLE_NO_QUEUE: idle}
+  absent_after: 3600           # segundos até quem sumiu sair da cena
+```
+
+- **O manual vence:** a chave que um ator declarado já casa (`binding.kind` igual e `match[key]` igual) não é gerada.
+- **Quem sumiu:** o estado reservado `absent` traz `last_seen_at` no `/api/state` e sai depois de `absent_after`. A
+  memória mora no processo do `scene_server.py`; o adaptador pela CLI e o tour, sem memória, só mostram o que está no
+  retrato. O lint recusa `absent` com pose `work` e um map que mande classe medida para `absent` (`absent-reserved`), e
+  confere a fonte, a sala (`unknown-room`), as classes e os estados do bloco.
+- **O que o visor recebe:** `/api/scene` traz as salas, estações e atores gerados e uma `rev`; `/api/state` traz
+  `discovered` e `scene_rev`, e o visor recarrega a cena quando a `scene_rev` muda. O tour passa os gerados pelo mesmo
+  filtro, com as classes do map do discover.
+- **Host:** o adaptador aceita a coluna opcional `host` depois das oito do contrato; o `baton-pulse.sh` de hoje não a
+  escreve, e o transporte do retrato de outra máquina é fatia própria. Sem a coluna, tudo vai para `room_default`.
+
 ## 🔒 Garantias e limites
 
 ### Gerais
@@ -558,6 +585,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 10 | KG-128 | #1953 | mouse, toque, celular, painel sobreposto e faixa de uma linha |
 | 11 | KG-129 | #1951 | atalho, cache e estado da tela (parte do servidor) |
 | 12 | KG-130 | #1952 | o verbo do 3D: luz, ofertas de card e foco guiado |
+| 13 | SAC-1513 | — | descoberta de estações: `discover`, estado `absent` e coluna `host` |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 

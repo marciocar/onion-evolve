@@ -29,6 +29,10 @@ Três camadas:
        unknown-class                uma chave do map não é classe da linha session do retrato (nunca seria usada)
        attention-without-next       um estado com attention não declara next.who=you (a cápsula conta o que espera o dono; KG-114)
        needs-you-without-attention  um estado com next.who=you não tem attention (o sinal verde e a cápsula divergiriam; KG-114)
+       unknown-room                 o discover manda as estações geradas para uma sala que não existe (SAC-1513)
+       absent-reserved              o estado `absent` é reservado a quem sumiu do retrato: nunca com pose work, e o
+                                    map do discover não manda uma classe medida para ele (SAC-1513)
+O bloco `discover` (SAC-1513) também passa por unknown-source, unknown-state e unknown-class, com o caminho $.discover.
 Os defeitos de unknown-source a duplicate-id são os selados em D_CODETAVERN_VERDICT
 (docs/evolution/dissect/codetavern-factory-2026-12/); os quatro últimos e o duplicate-key vêm do achado 3 do SAC-1154,
 curado no KG-76. A lista de kinds e de classes é a do adaptador (adapter_baton_pulse.SNAPSHOT_KINDS e
@@ -191,6 +195,26 @@ def rule_errors(scene):
                     if cls not in session_classes:
                         errs.append(("unknown-class", f"{p}.binding.map.{cls}",
                                      f"class {cls!r} is not a session class of baton-pulse ({', '.join(session_classes)})"))
+
+    absent = states.get("absent")
+    if isinstance(absent, dict) and (absent.get("visual") or {}).get("pose") == "work":
+        errs.append(("absent-reserved", "$.states.absent", "absent is who left the snapshot: never pose work"))
+    disc = scene.get("discover")
+    if isinstance(disc, dict):
+        src = sources.get(disc.get("source"))
+        if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":
+            errs.append(("unknown-source", "$.discover.source", f"source {disc.get('source')!r} is not a baton-pulse source of this scene"))
+        if disc.get("room_default") not in room_ids:
+            errs.append(("unknown-room", "$.discover.room_default", f"room {disc.get('room_default')!r} is not declared in rooms"))
+        _, session_classes = _baton_pulse_contract()
+        for cls, st in (disc.get("map") or {}).items():
+            if cls not in session_classes:
+                errs.append(("unknown-class", f"$.discover.map.{cls}",
+                             f"class {cls!r} is not a session class of baton-pulse ({', '.join(session_classes)})"))
+            if st == "absent":
+                errs.append(("absent-reserved", f"$.discover.map.{cls}", "a measured class never maps to absent"))
+            elif st not in states:
+                errs.append(("unknown-state", f"$.discover.map.{cls}", f"state {st!r} is not declared"))
 
     for ti, tr in enumerate(scene.get("transitions") or []):
         if not isinstance(tr, dict):

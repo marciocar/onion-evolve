@@ -238,6 +238,8 @@ def frozen_snapshot(scene, tsv):
     state["frozen"] = True
     if isinstance(state.get("cards"), list) and isinstance(state.get("cards_over"), int):
         state["cards_over"] += len(state["cards"])   # as ofertas não desenhadas seguem contadas no «+N» do hub
+    # os atores e as estações gerados pelo discover (SAC-1513) passam pelo mesmo filtro: a classe de cada um é a do map do discover
+    scene = adapter_baton_pulse.effective_scene(scene, state)
     classes = {a.get("id"): tuple(((a.get("binding") or {}).get("map") or {}).keys()) for a in scene.get("actors") or []}
     san = Sanitizer(classes)
     snap = {"scene": san.obj(SCENE_SPEC, scene_server.public_scene(scene), "scene"),

@@ -23,7 +23,10 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     /api/state segue no-store (o polling condicional dele é o ?sig=);
   - /api/state diz ao visor o que desenhar em "view": "ready", "empty" (a cena sem ator, ou nenhum ator casou uma
     linha do retrato) ou "error" (retrato recusado, ou o adaptador falhou), com o motivo em "view_reason" (KG-129);
-  - arquivo do visor que some ou não se lê responde 500 com um JSON curto, nunca a conexão fechada (KG-129).
+  - arquivo do visor que some ou não se lê responde 500 com um JSON curto, nunca a conexão fechada (KG-129);
+  - com `discover` na cena (SAC-1513), /api/scene traz as salas, estações e atores gerados do retrato e uma "rev";
+    /api/state traz "discovered" e "scene_rev", e o visor recarrega a cena quando a scene_rev muda. A memória de quem
+    sumiu (estado absent, last_seen_at, saída depois de absent_after) mora neste processo, nunca em disco.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
@@ -34,6 +37,7 @@ import http.server
 import json
 import os
 import sys
+import threading
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -73,11 +77,18 @@ def public_scene(scene):
 
 def make_handler(scene, tsv_path, port):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-    scene_json = json.dumps(public_scene(scene), ensure_ascii=False).encode("utf-8")
+    memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
+
+    def scene_json(result):
+        """A cena que o visor desenha: a declarada mais a gerada pelo discover, com a rev dela (o ETag e a scene_rev)."""
+        body = public_scene(adapter_baton_pulse.effective_scene(scene, result))
+        body["rev"] = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+        return body
 
     def state_payload():
         try:
-            result, refusal = adapter_baton_pulse.resolve(scene, tsv_path)
+            with lock:
+                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, memory=memory)
         except Exception as exc:  # noqa: BLE001
             # Falha do adaptador não derruba a rota (KG-76): o .meta fora de UTF-8 levantava UnicodeDecodeError aqui e
             # o socketserver fechava a conexão sem resposta. Hoje o adaptador trata esse caso; esta rede pega o próximo
@@ -88,6 +99,7 @@ def make_handler(scene, tsv_path, port):
         if refusal:
             result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "refused", "reason": refusal,
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
+        result["scene_rev"] = scene_json(result if not refusal else None)["rev"]
         result["view"], result["view_reason"] = view_of(result)
         # a revisão cobre os bytes do retrato E o veredito sobre eles (um arquivo que envelhece muda a rev)
         result["rev"] = hashlib.sha256(f"{result.get('rev')}|{result['status']}|{result.get('at')}".encode()).hexdigest()[:32]
@@ -97,7 +109,7 @@ def make_handler(scene, tsv_path, port):
         """O que o visor desenha (KG-129): error vence empty, que vence ready. O motivo vai em pt-BR, para a tela."""
         if result["status"] == "refused" or str(result.get("reason", "")).startswith("o adaptador falhou"):
             return "error", result.get("reason") or "o retrato foi recusado"
-        if not (scene.get("actors") or []):
+        if not (scene.get("actors") or result.get("actors")):
             return "empty", "a cena não tem atores: declare ao menos um em actors"
         if result["status"] != "unmeasured" and not any(a.get("matches") for a in result.get("actors") or []):
             return "empty", "nenhum ator casou uma linha do retrato: confira o binding de cada um"
@@ -202,7 +214,9 @@ def make_handler(scene, tsv_path, port):
                                       "application/json")
                 return self._cached(body, ctype)
             if url.path == "/api/scene":
-                return self._cached(scene_json, "application/json; charset=utf-8")
+                payload = state_payload() if scene.get("discover") else None
+                body = scene_json(payload if payload and payload.get("status") != "refused" else None)
+                return self._cached(json.dumps(body, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
             if url.path == "/api/state":
                 payload = state_payload()
                 # polling condicional (KG-116): o cliente manda ?sig=<a revisão que tem>; igual à atual, a resposta não leva
