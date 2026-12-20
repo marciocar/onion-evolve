@@ -19,6 +19,7 @@
 # resto (grupo seguido de caminho ou de outra flag, ordem livre) é julgado aqui.
 # TETO: `eval "git clean -fdx"` não é visto aqui (a lib só marca inanalisável o que cita push ou merge).
 input=$(cat)
+{ . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm protect-main; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
 # `cwd` do JSON é o diretório ONDE o comando roda — numa worktree de agente é a worktree, não a raiz
 # (`CLAUDE_PROJECT_DIR`). Julgar pela raiz vetava `git push -u origin HEAD` de agente e deixava passar
 # force-push de um checkout sentado na main (Elenxo, 2ª passada, 2026-10-05).

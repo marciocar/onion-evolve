@@ -61,6 +61,7 @@
 #    pelos hooks de ferramenta: medido no corpus de transcripts em 2026-11-05, `! sudo systemctl restart
 #    onion-vps-bridge` (2026-10-22, CC 2.1.308) rodou com este hook registrado desde 2026-10-13, e ele o veta.
 input=$(cat)
+{ . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm moat-gate; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
 tsv="${root}/ops/moat-targets.tsv"
 derived=0
@@ -243,6 +244,10 @@ if [ -z "$line" ]; then
   exit 0
 fi
 IFS=$'\t' read -r _ cls target wrapper detail <<< "$line"
+# a batuta dourada (SAC-1515) não libera a classe `batuta` (a frase levada a um terminal, o próprio painel) nem o que toca o
+# estado da batuta ou os recibos do ciclo, pelo alvo resolvido (symlink incluso), pelo detalhe ou pelo texto: seria a sessão
+# estender o próprio prazo ou forjar a prova. O trap de lib/golden-baton-arm.sh lê esta marca.
+{ [ "$cls" = batuta ] || grep -qiE 'onion/(baton|cycle)|/onion([[:space:]]|$)|batuta|pode rodar|pode mergear|XDG_STATE_HOME|\.local/state' <<< "$target $detail $flat"; } && ONION_GOLDEN_NEVER=1
 if [ "$cls" = publicacao ] && [ "$derived" = 1 ]; then
   # AVISO, não veto (decisão do maestro de 2026-11-05 pelo kg-ssot): additionalContext e exit 0, o canal do merge-gate
   M="PUBLICAÇÃO (aviso do veto do MOAT, não veto): ${detail}. Isto é ato voltado ao público (${wrapper}). Neste repo derivado o core não barra; confira que o maestro autorizou e que as provas do próprio repo valem (PR mergeado, release declarada, verificação do espelho) antes de seguir." \

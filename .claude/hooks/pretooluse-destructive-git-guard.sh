@@ -59,6 +59,7 @@
 # vindo de subagente, e o descarte/add em massa de subagente no principal). Escape: não há variável; o maestro roda
 # fora da sessão.
 input=$(cat)
+{ . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm destructive-git-guard; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
 parsed=$(printf '%s' "$input" | python3 -I -c 'import json,sys
 sys.stdout.reconfigure(errors="backslashreplace")
 d=json.load(sys.stdin)

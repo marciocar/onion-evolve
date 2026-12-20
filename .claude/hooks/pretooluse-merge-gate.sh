@@ -37,6 +37,7 @@
 #    não veta — a classe guarda-por-vocabulário, falso-positivo medido no hook irmão em 09-01).
 #  · Escape deliberado = o maestro roda fora da sessão. Não há flag de bypass por desenho.
 input=$(cat)
+{ . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm merge-gate; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
 # `cwd` do JSON é o diretório ONDE o comando roda — numa worktree de agente é a worktree, não a raiz
 # (`CLAUDE_PROJECT_DIR`). Julgar pela raiz vetava `git push -u origin HEAD` de agente e deixava passar
 # force-push de um checkout sentado na main (Elenxo, 2ª passada, 2026-10-05).

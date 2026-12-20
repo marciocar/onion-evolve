@@ -166,6 +166,20 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
     só a classe vai à linha. Esperar o maestro ou o CI com vaga e card pronto segue contando como parada; o motivo diz
     qual. O alvo está pré-registrado em `D_UNDUE_IDLE_TARGET_1217` (`docs/onion/graph/memory-mechanisms-2026-11.kg.yaml`).
 
+13. **A batuta dourada é absoluta nos vetos de execução (SAC-1515, 2026-12-20).** Com a concessão «batuta dourada»
+    que o maestro digitou valendo para a sessão principal (a mesma do `baton_grant.py`: prazo de até 24 h, transcript
+    humano), merge, push na main, atos de `ops/`, git destrutivo, API direta de provedor, busca em transcritos e escrita
+    de plugin passam; quem confere é `.claude/utils/orchestration/golden-baton.sh`, chamado pelo trap de
+    `.claude/hooks/lib/golden-baton-arm.sh` só quando a guarda já vetou. Cada ato liberado vira uma linha no ledger 0600
+    fora do repo (`~/.local/state/onion/baton/golden-ledger.tsv`: hora, sessão, hook, ferramenta, comando redigido).
+    Não se libera: segredo (`pretooluse-env-guard.sh`), o estado da batuta e os recibos do ciclo (seria estender o
+    próprio prazo ou forjar a prova), o subagente e o `permissions.deny` do harness, que nenhum hook sobrepõe.
+    **Teto declarado:** é camada de conformidade, não fronteira de segurança. A sessão roda com o mesmo usuário Unix
+    que guarda a concessão, e uma escrita que a guarda textual não reconhece (por exemplo, `python3 -c` sobre o
+    `grants.tsv`) forja ou estende a dourada, e com ela a liberação inteira. A promessa de não liberar o estado da
+    batuta depende do `pretooluse-moat-gate.sh` registrado ao lado. A redação do ledger cobre os padrões comuns
+    (token, `Authorization:`, `-u usuário:senha`, `-p<senha>`, URL com credencial), não todo segredo possível.
+
 ## O que ela NÃO promete (fronteira declarada)
 
 - **O pulso não vê o que o harness e o git não veem.** Sem a lista de peers, a classe sai só pela idade do farol, e uma

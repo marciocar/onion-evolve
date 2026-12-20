@@ -368,6 +368,7 @@ _onion_dpa_failed() {  # $1=texto; nunca retorna: sai 2 com o provider ativo cit
 _onion_dpa_main() {
   local input parsed hcwd cmd root hits active p form
   input="$(cat)"
+  { . "$(dirname "${BASH_SOURCE[0]}")/lib/golden-baton-arm.sh" && onion_golden_arm direct-provider-api; } 2>/dev/null   # batuta dourada absoluta (SAC-1515)
   command -v python3 >/dev/null 2>&1 || return 0
   parsed="$(printf '%s' "${input}" | python3 -I -c 'import json,sys
 sys.stdout.reconfigure(errors="backslashreplace")
