@@ -80229,6 +80229,43 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"            if False:"
       if [ "${got}" = "200" ]; then record_pass "scene: (o) mutante sem a checagem de Host serve o Host estranho: o caso (l) depende dela"
       else record_fail "scene: (o) mutante" "o mutante ainda recusou (${got})"; fi
     else record_fail "scene: (o)" "âncora do mutante não casou 1 vez no scene_server.py"; fi
+    # (o2) KG-159: dois cabeçalhos Host (o 1º legítimo, o 2º estranho) ou nenhum: 400 com CSP, nosniff, no-store,
+    #      Connection: close e o JSON curto; um Host só segue 200. MUTANTE: sem a contagem, vale o 1º Host e o par passa 200
+    _sc_hosts() {  # $1 = URL do servidor · imprime «um zero dois» com status/cabeçalhos/corpo de cada pedido cru
+      python3 -I -c '
+import socket, sys, json, urllib.parse
+u = urllib.parse.urlsplit(sys.argv[1]); ok = f"Host: {u.netloc}\r\n"
+def ask(hosts):
+    s = socket.create_connection((u.hostname, u.port), timeout=5)
+    s.sendall(("GET / HTTP/1.1\r\n" + hosts + "\r\n").encode()); data = b""
+    while True:
+        c = s.recv(65536)
+        if not c: break
+        data += c
+    s.close()
+    head, _, body = data.partition(b"\r\n\r\n"); lines = head.decode("latin-1").split("\r\n")
+    hd = {l.split(":", 1)[0].lower(): l.split(":", 1)[1].strip() for l in lines[1:] if ":" in l}
+    st = lines[0].split(" ")[1]
+    if st != "400": return st
+    try: err = "error" in json.loads(body)
+    except ValueError: err = False
+    good = "content-security-policy" in hd and hd.get("x-content-type-options") == "nosniff" and hd.get("cache-control") == "no-store" \
+        and hd.get("connection", "").lower() == "close" and err
+    return "400" if good else "400-sem-cabecalhos"
+print(ask(ok), ask(""), ask(ok + f"Host: evil.example:{u.port}\r\n"))
+' "$1" 2>/dev/null || echo down; }
+    local h_real h_mut
+    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; h_real="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
+    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
+    if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a="            if len(self.headers.get_all(\"Host\") or []) != 1:"
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"            if False:"))' "${sc}/scene_server.py" "${sb}/muthost/scene_server.py"; then
+      _sc_srv_up "${sb}/muthost/scene_server.py"; u="$(cat "${sb}/url")"; h_mut="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
+      if [ "${h_real}" = "200 400 400" ] && [ "${h_mut##* }" = "200" ]; then
+        record_pass "scene: (o2) dois Host (1º legítimo, 2º estranho) ou nenhum saem 400 com CSP, nosniff, no-store, Connection: close e JSON; um Host só 200; o mutante sem a contagem serve o par (200)"
+      else record_fail "scene: (o2)" "real=«${h_real}» mutante=«${h_mut}» (esperado «200 400 400» e o par 200 no mutante)"; fi
+    else record_fail "scene: (o2)" "âncora do mutante não casou 1 vez no scene_server.py"; fi
   fi
   # ── visor 3D (SAC-1211): a guarda estática do viewer/, o fallback sem WebGL no navegador e o bind medido no socket ──
   local vc="${sc}/scene_viewer_check.py"
