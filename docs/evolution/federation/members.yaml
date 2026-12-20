@@ -1448,3 +1448,26 @@ members:
       diary_readable_by: []
       diary_classifications_shared: []
       exposes_downstream: []
+
+  - id: onion-factory
+    name: onion-factory (fábrica de mundos 3D do Onion)
+    role: standalone
+    kind: adopter
+    owner_session: onion-factory # a sessão dona merja o PR próprio pelo caminho verificado (D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118); maestro, 2026-12-20 (SAC-1514)
+    sponsor: maestro
+    parent: onion-evolve
+    remote: https://github.com/marciocar/onion-factory (privado)
+    local_path: /home/marcio/onion-factory
+    onion_version: 496895c3afb4
+    adopted_at: 2026-12-20
+    mode: legacy
+    personality_summary: "Fábrica de mundos 3D do Onion: o kit visual (três esteiras, robôs, painéis) como corpo e o contrato de cena do core como cérebro, base para qualquer jornada ou fábrica (Onion, Grana.Ai, marketing)."
+    specializations: [mundos-3d, visualizacao-de-sessoes, kit-de-fabrica]
+    personality_last_sync: 2026-12-20
+    trust:
+      can_receive_from: [onion-evolve]
+      can_advise_to: [onion-evolve]
+      can_correct_to: []
+      diary_readable_by: [onion-evolve]
+      diary_classifications_shared: []
+      exposes_downstream: []
