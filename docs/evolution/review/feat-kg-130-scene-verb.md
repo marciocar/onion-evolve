@@ -2,7 +2,8 @@
 branch: feat/kg-130-scene-verb
 pr: pendente
 date: 2026-12-20
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9048135b4457b6550fb78479d09337f98f3dd374d8e78b1a6c69081f4fcdb954
+reviewed_code_sha256: 35695d7015540677f7ae1bdc8b82266a6f0a8c08731a17970e137df187d4e810
 reviewed_head: 2745607fd
 rounds: 3
 findings_total: 9
