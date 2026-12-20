@@ -17,8 +17,9 @@ Higiene, por LISTA DE PERMISSÃO (antes de escrever qualquer coisa):
   - cada campo do retrato tem tipo declarado (SCENE_SPEC, STATE_SPEC); campo fora da lista é descartado e nomeado na
     saída (a linha crua do pulso, `row`, sai assim); valor fora da forma (id, cor, data, enum) recusa;
   - o `class` de cada ator só passa se for chave do binding.map daquele ator;
-  - o texto livre (título, frase, rótulo, motivo) recusa com o campo nomeado se casar caminho de máquina, «..», drive do
-    Windows, e-mail, IPv4, URL ou token (sk-, session_, ghp_, xox?-, AKIA).
+  - o texto livre (título, frase, rótulo, motivo) recusa com o campo nomeado se casar caminho de
+    máquina (inclusive qualquer caminho absoluto de 2+ segmentos), «..», drive do Windows, e-mail, IPv4, IPv6, URL, JWT ou
+    token (sk-, sk_live_/sk_test_, session_, gh[pousr]_, github_pat_, xox?-, AKIA).
 Varredura (depois de escrever, numa pasta temporária irmã): door-leak-scan.sh (o passo 5a da publicação das portas)
 com o registro da federação quando legível (famílias sub,word,home) ou só home quando não (declarado na saída). Achado
 apaga a temporária e nada chega ao destino; só com tudo verde a temporária é renomeada para --out. --out que é link
@@ -62,12 +63,19 @@ CSP = ("default-src 'self'; img-src 'self' data:; style-src 'self'; script-src '
 # vê os ids do registro).
 SECRET_OR_CONTACT = [
     ("caminho de máquina", re.compile(r"/home/|/root/|/Users/|/tmp/|/var/|/etc/|\bfile:|~/|~[a-z]")),
+    # caminho absoluto Unix de 2+ segmentos (/opt/x, /srv/a): a barra inicial não pode vir colada a letra, dígito, ponto,
+    # «~», «:» ou outra barra, então «2D/3D», «1/2» e «e/ou» seguem passando (KG-159)
+    ("caminho de máquina", re.compile(r"(?<![\w.~:/\\-])/[\w.-]+/[\w.-]")),
     ("caminho relativo para cima", re.compile(r"(^|[\s\\/])\.\.([\\/]|$)")),
     ("drive do Windows", re.compile(r"(?<![A-Za-z])[A-Za-z]:[\\/]")),
     ("e-mail", re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")),
     ("IPv4", re.compile(r"(?<![\d.])\d{1,3}(\.\d{1,3}){3}(?![\d.])")),
     ("URL", re.compile(r"(?i)\b[a-z][a-z0-9+.-]*://")),
-    ("token", re.compile(r"(?i)\bsk-|\bsession_|\bghp_|\bxox[abp]-|\bAKIA[0-9A-Z]{8}")),
+    # IPv6 com «::» (fe80::1, ::1) ou nas 8 partes; a hora «12:30:45» não casa (sem «::» e com menos de 8 partes)
+    ("IPv6", re.compile(r"(?i)(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}"
+                        r"|(?=[0-9a-f:]*[0-9a-f])(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?::(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*)?)(?![\w:])")),
+    ("token", re.compile(r"(?i)\bsk-|\bsk_(live|test)_|\bsession_|\bgh[pousr]_|\bgithub_pat_|\bxox[abp]-|\bAKIA[0-9A-Z]{8}")),
+    ("JWT", re.compile(r"\beyJ[\w-]+\.eyJ[\w-]+")),
 ]
 RX_ID = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RX_STATION = re.compile(r"^[a-z0-9-]+/[a-z0-9-]+$")

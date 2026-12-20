@@ -82029,6 +82029,36 @@ PY
       record_pass "scene_tour: (t3b) texto comum com «...» e «~5 min» passa, «~conta» recusa; o mutante com o «~» solto recusa o texto comum"
     else record_fail "scene_tour: (t3b)" "comum rc=${rc_real} ~conta rc=${rc_tilde} mutante rc=${rc}: $(_emit "${out_real}" | head -c 200)"; fi
   else record_fail "scene_tour: (t3b)" "mutação não aplicada: o padrão do «~» não casou 1 vez"; fi
+  # (t3c) KG-159: caminho absoluto de 2+ segmentos fora da lista antiga (/opt, /srv), os tokens gh[pousr]_, github_pat_,
+  #       sk_live_/sk_test_, o JWT e o IPv6 recusam (rc 1, campo nomeado, nada escrito); o texto comum («2D/3D», «1/2»,
+  #       «12:30:45», «std::vector») passa. MUTANTE: com os padrões de antes (sem o caminho genérico, o IPv6, o JWT e os
+  #       tokens novos) TODOS os casos novos publicam
+  local -a kases6=("opt|Batuta em /opt/onion/private/pulse.tsv" "srv|dados em /srv/a" "ghs|tok ghs_abc123" "gho|tok gho_abc123"
+                   "pat|github_pat_11ABCDEF" "live|chave sk_live_abc123" "test|chave sk_test_abc123"
+                   "jwt|eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig" "ip6|host fe80::1 da rede" "ip6b|em 2001:db8::7 hoje")
+  local bad6="" mut6=""
+  for kase in "${kases6[@]}"; do
+    n="${kase%%|*}"; txt="${kase#*|}"; _st_scene "leak6-${n}" "${txt}"
+    _st_gen "${sc}/scene_tour.py" --scene "${sb}/leak6-${n}.yaml" --tsv "${demo_tsv}" --out "${sb}/t3c-${n}" --members "${members}"
+    { [ "${rc}" = "1" ] && grep -q "REFUSED: scene.title: " <<< "${out}" && [ ! -e "${sb}/t3c-${n}" ]; } || bad6="${bad6} ${n}(rc=${rc})"
+  done
+  _st_scene benign6 "Cena 2D/3D, 1/2 da fila, às 12:30:45, std::vector e/ou Foo::Bar"
+  _st_gen "${sc}/scene_tour.py" --scene "${sb}/benign6.yaml" --tsv "${demo_tsv}" --out "${sb}/t3c-ok" --members "${members}"; rc_real="${rc}"; out_real="${out}"
+  _st_copy "${sb}/m3c"
+  local m3c="${sb}/m3c/.claude/utils/scene/scene_tour.py"
+  if _st_mutate "${m3c}" '    ("caminho de máquina", re.compile(r"(?<![\w.~:/\\-])/[\w.-]+/[\w.-]")),' '' \
+     && _st_mutate "${m3c}" '    ("JWT", re.compile(r"\beyJ[\w-]+\.eyJ[\w-]+")),' '' \
+     && _st_mutate "${m3c}" '|\bsk_(live|test)_|\bsession_|\bgh[pousr]_|\bgithub_pat_|' '|\bsession_|\bghp_|' \
+     && _st_mutate "${m3c}" '    ("IPv6", re.compile(' '    ("IPv6-off", re.compile(r"(?!x)x") or re.compile('; then
+    for kase in "${kases6[@]}"; do
+      n="${kase%%|*}"
+      _st_gen "${m3c}" --scene "${sb}/leak6-${n}.yaml" --tsv "${demo_tsv}" --out "${sb}/m3c-${n}" --members "${members}"
+      [ "${rc}" = "0" ] || mut6="${mut6} ${n}(rc=${rc})"
+    done
+    if [ -z "${bad6}" ] && [ "${rc_real}" = "0" ] && [ -f "${sb}/t3c-ok/tour-data.js" ] && [ -z "${mut6}" ]; then
+      record_pass "scene_tour: (t3c) /opt e /srv de 2+ segmentos, ghs_/gho_, github_pat_, sk_live_/sk_test_, JWT e IPv6 recusam; «2D/3D», «1/2», «12:30:45» e «std::vector» passam; o mutante com os padrões de antes publica todos os ${#kases6[@]} casos"
+    else record_fail "scene_tour: (t3c)" "não recusaram:${bad6:- nenhum} · comum rc=${rc_real} · mutante não publicou:${mut6:- nenhum}: $(_emit "${out_real}" | head -c 200)"; fi
+  else record_fail "scene_tour: (t3c)" "mutação não aplicada: um dos padrões novos do SECRET_OR_CONTACT não casou 1 vez"; fi
   # (t10) a pasta publicada tem o modo do umask (755 sob umask 022), nunca o 0700 do mkdtemp; o MUTANTE sem o chmod
   #       publica 700 (um servidor de outro usuário não leria)
   (umask 022; _st_gen "${sc}/scene_tour.py" --demo --out "${sb}/t10" --members "${members}") >/dev/null 2>&1 || true
