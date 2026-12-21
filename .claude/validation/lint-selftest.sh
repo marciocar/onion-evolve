@@ -66520,6 +66520,8 @@ comp = [{'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', '
 write('compact', old + [{'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'A REGRA 21 passou.'}]}}] + tool + comp + res)
 peer = [{'type': 'user', 'isMeta': True, 'origin': {'kind': 'peer'}, 'message': {'role': 'user', 'content': 'Another Claude session sent a message'}}]
 write('peer', old[:2] + comp + peer + tool + res)
+chan = [{'type': 'user', 'isMeta': True, 'origin': {'kind': 'channel', 'server': 'doorbell'}, 'message': {'role': 'user', 'content': '<channel source="doorbell">sinal</channel>'}}]
+write('channel', old[:2] + chan + tool + res)
 RT_PY
   _rtrun() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/$2.jsonl" | bash "$1" >"${d}/out" 2>&1 || rc=$?; echo "${rc}"; }
   _rtcase() {  # <nome> <OLD> <NEW> <função>: a função recebe o caminho do hook (cópia ao lado da lib)
@@ -66563,10 +66565,19 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (t8) o mesmo sem a lib
   _rt8() { local rc; cp "$1" "${d}/n/.claude/hooks/c.sh"; rc="$(_rtrun "${d}/n/.claude/hooks/c.sh" peer)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _rtcase "(t8) sem a lib, turno de outra sessão só com ferramentas ⇒ rc 0" \
-    ' or (j.get("origin") if isinstance(j.get("origin"), dict) else {}).get("kind") == "peer"):' '):' _rt8
+    ' or (j.get("origin") if isinstance(j.get("origin"), dict) else {}).get("kind") in ("peer", "channel")):' '):' _rt8
   # (t6) o caminho «full» (teto estourado) exercendo a fronteira NOVA: o cenário da outra sessão ⇒ rc 0
   _rt6() { local rc=0; printf '{"transcript_path":"%s","stop_hook_active":false}' "${d}/t/peer.jsonl" | ONION_STOP_HOOK_TAIL_MAX_BYTES=1 bash "$1" >"${d}/out" 2>&1 || rc=$?; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _rtcase "(t6) teto estourado (caminho full), turno de outra sessão sem texto ⇒ rc 0" 'print(tt.turn_text(tp))' "${_RTPEERLESS}" _rt6
+  # (t9) turno aberto pela CAMPAINHA (isMeta, origin channel), só ferramentas, o turno anterior em violação ⇒ rc 0
+  # (refutador, 12 aberturas medidas em transcripts reais); o mutante aceita só peer como abertura de turno
+  local _RTCHANLESS='rows = tt.tail_until(tp, lambda j: tt.has_text(j) or (j.get("type") == "user" and (not j.get("isMeta") or (j.get("origin") if isinstance(j.get("origin"), dict) else {}).get("kind") == "peer") and not j.get("isCompactSummary") and not tt.is_tool_result(j))); print(tt.assistant_text(rows[0]) if rows and tt.has_text(rows[0]) else "")'
+  _rt9() { local rc; rc="$(_rtrun "$1" channel)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t9) turno aberto pela campainha (channel) só com ferramentas ⇒ rc 0" 'print(tt.turn_text(tp))' "${_RTCHANLESS}" _rt9
+  # (t10) o mesmo sem a lib; o mutante volta a aceitar só peer
+  _rt10() { local rc; cp "$1" "${d}/n/.claude/hooks/c.sh"; rc="$(_rtrun "${d}/n/.claude/hooks/c.sh" channel)"; RT_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _rtcase "(t10) sem a lib, turno aberto pela campainha (channel) só com ferramentas ⇒ rc 0" \
+    '.get("kind") in ("peer", "channel")):' '.get("kind") == "peer"):' _rt10
   rm -rf "${d}"
 }
 _family run_rule_title_textless_turn_selftests
@@ -75321,7 +75332,10 @@ with open(p, 'w', encoding='utf-8') as f:
     w({'type': 'user', 'message': {'role': 'user', 'content': 'turno antigo'}})
     # o turno antigo EM VIOLAÇÃO (defeito sem saída por perto): é ele que o hook sem a cura julgaria no turno corrente
     w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'O ponto fraco antigo segue aberto, e ninguém olhou.'}]}})
-    if mode == 'peer':
+    if mode == 'channel':
+        # o turno aberto pela CAMPAINHA: isMeta com origin channel (12 aberturas medidas em transcripts reais)
+        w({'type': 'user', 'isMeta': True, 'origin': {'kind': 'channel', 'server': 'doorbell'}, 'message': {'role': 'user', 'content': '<channel source="doorbell">sinal</channel>'}})
+    elif mode == 'peer':
         # compactação OCIOSA (depois do Stop) e o turno aberto por mensagem de OUTRA SESSÃO (isMeta, origin peer)
         w({'type': 'user', 'isCompactSummary': True, 'message': {'role': 'user', 'content': 'This session is being continued...'}})
         w({'type': 'user', 'isMeta': True, 'origin': {'kind': 'peer'}, 'message': {'role': 'user', 'content': 'Another Claude session sent a message'}})
@@ -75340,7 +75354,7 @@ with open(p, 'w', encoding='utf-8') as f:
     w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
 SS_PY
   }
-  _sstl s22 none; _sstl s24 meta; _sstl s25 compact; _sstl s28 peer; _sstl s30 metaorigin
+  _sstl s22 none; _sstl s24 meta; _sstl s25 compact; _sstl s28 peer; _sstl s30 metaorigin; _sstl s31 channel
   # (s22) turno só de ferramentas, com o turno anterior em violação ⇒ rc 0 (o anterior já foi julgado no turno dele)
   _ss22() { local rc; rc="$(_ssrun "$1" s22)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s22) turno sem texto não julga o turno anterior ⇒ rc 0 (SAC-987)" 'last = tt.turn_text(tp)' \
@@ -75373,16 +75387,25 @@ SS_PY
   # (s29) o mesmo sem a lib
   _ss29() { local rc; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; rc="$(_ssrun "${d}/n/c.sh" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s29) sem a lib, turno de outra sessão só com ferramentas ⇒ rc 0" \
-    " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') == 'peer'):" "):" _ss29
+    " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') in ('peer', 'channel')):" "):" _ss29
   # (s30) isMeta no meio do turno com origin que não é de outra sessão segue barrando o texto anterior, na lib e sem
   # ela (refutador do delta: aceitar qualquer origin passava verde); o mutante afrouxa a leitura sem a lib
   _ss30() { local r1 r2; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; r1="$(_ssrun "$1" s30)"; r2="$(_ssrun "${d}/n/c.sh" s30)"
     SS_WHY="lib rc=${r1} sem-lib rc=${r2}"; [ "${r1}" = 2 ] && [ "${r2}" = 2 ]; }
   _sscase "(s30) isMeta de origin não-peer no meio do turno segue barrando ⇒ rc 2" \
-    " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') == 'peer'):" " or isinstance(j.get('origin'), dict)):" _ss30
+    " or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') in ('peer', 'channel')):" " or isinstance(j.get('origin'), dict)):" _ss30
   # (s27) o caminho «full» (teto estourado, relê inteiro) exercendo a fronteira NOVA: o cenário da outra sessão ⇒ rc 0
   _ss27() { local rc; rc="$(SS_ENV='ONION_STOP_HOOK_TAIL_MAX_BYTES=1' _ssrun "$1" s28)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sscase "(s27) teto estourado (caminho full), turno de outra sessão sem texto ⇒ rc 0" 'last = tt.turn_text(tp)' "last = ${_PEERLESS}" _ss27
+  # (s31) turno aberto pela CAMPAINHA (isMeta, origin channel), só ferramentas, o anterior em violação ⇒ rc 0 (SAC-987);
+  # o mutante aceita só peer como abertura de turno
+  _PEERONLY="(lambda r: tt.assistant_text(r[0]) if r and tt.has_text(r[0]) else '')(tt.tail_until(tp, lambda j: tt.has_text(j) or (j.get('type') == 'user' and (not j.get('isMeta') or (j.get('origin') if isinstance(j.get('origin'), dict) else {}).get('kind') == 'peer') and not j.get('isCompactSummary') and not tt.is_tool_result(j))))"
+  _ss31() { local rc; rc="$(_ssrun "$1" s31)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s31) turno aberto pela campainha (channel) só com ferramentas ⇒ rc 0" 'last = tt.turn_text(tp)' "last = ${_PEERONLY}" _ss31
+  # (s32) o mesmo sem a lib; o mutante volta a aceitar só peer
+  _ss32() { local rc; mkdir -p "${d}/n"; cp "$1" "${d}/n/c.sh"; rc="$(_ssrun "${d}/n/c.sh" s31)"; SS_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _sscase "(s32) sem a lib, turno aberto pela campainha (channel) só com ferramentas ⇒ rc 0" \
+    ".get('kind') in ('peer', 'channel')):" ".get('kind') == 'peer'):" _ss32
   rm -rf "${d}"
 }
 _family run_stop_superacao_guard_selftests

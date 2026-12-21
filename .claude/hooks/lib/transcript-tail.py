@@ -140,7 +140,7 @@ def is_prompt(j):
     # em 08/12, refutador do delta do SAC-987); as demais isMeta (skill expandida, lembrete) têm origin vazio e ficam fora
     if j.get("isMeta"):
         o = j.get("origin")
-        if not (isinstance(o, dict) and o.get("kind") == "peer"):
+        if not (isinstance(o, dict) and o.get("kind") in ("peer", "channel")):
             return False
     c = (j.get("message") or {}).get("content")
     if isinstance(c, list):
