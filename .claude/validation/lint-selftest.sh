@@ -76403,14 +76403,48 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   printf 'r2\n' >> "${sb}/tn/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tn" commit -qam "feat: mais SAC-9"; R2="$("${G[@]}" -C "${sb}/tn" rev-parse HEAD)"
   "${G[@]}" -C "${sb}/lo3" fetch -q "${sb}/ln" "${R2}"; "${G[@]}" -C "${sb}/lo3" merge -q --no-ff -m "Merge PR" "${R2}" >/dev/null 2>&1
   RC="$("${G[@]}" -C "${sb}/lo3" rev-parse HEAD)"; "${G[@]}" -C "${sb}/ln" fetch -q origin
-  _ec_x9() { local a ra
+  _ec_x9m() { local a ra
     "${G[@]}" -C "${sb}/tn" cat-file -e "${RC}^{commit}" || { EC_WHY="fixture: o merge commit não está na worktree"; return 1; }
     _ec_state full "${sb}/tn" collect,refine,start,task,validate-task,task-check,pre-pr "${R1}"; _ec_card "${AC}" '[]' "${T1}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/n"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${R2}" "${RC}" > "${sb}/view.json"
     a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="mergeado com código novo: ${ra} ${a}"
     [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
-  _eccase "done recusa o código não revisado mergeado (a tolerância mede contra o pai do merge, não a origin de agora)" "        iref = merged_base if merged_base is not None else base_ref(st)" "        iref = base_ref(st)" _ec_x9
+  _eccase "done recusa o código não revisado mergeado (a tolerância mede contra o pai do merge, não a origin de agora)" "        iref = merged_base if merged_base is not None else base_ref(st)" "        iref = base_ref(st)" _ec_x9m
+  # (x10) SAC-1519, 2º achado do refutador: no REBASE-MERGE o mergeCommit é o último commit rebaseado (aqui o carimbo) e o ^1 já
+  # traz o código do PR; o z.sh não revisado (QB, arquivo que o card não tocava no pre-pr) saía igual ao ^1 e passava. PR com mais
+  # de 1 commit e merge de 1 pai: sem a base, recusa fechada
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo5"; "${G[@]}" clone -q "${sb}/lo5" "${sb}/lx10"
+  "${G[@]}" -C "${sb}/lx10" worktree add -q -b feat/r "${sb}/tx10" origin/main
+  printf 'q1\n' >> "${sb}/tx10/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tx10" commit -qam "feat: SAC-9"; local QA QB QS RMC; QA="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
+  printf 'NAO-REVISADO\n' > "${sb}/tx10/.claude/validation/z.sh"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "feat: mais SAC-9"; QB="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
+  mkdir -p "${sb}/tx10/docs/evolution/cycle"; printf '{}\n' > "${sb}/tx10/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "chore(cycle): carimbo"; QS="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo5" fetch -q "${sb}/lx10" "${QS}"; "${G[@]}" -C "${sb}/lo5" cherry-pick "${QA}" "${QB}" "${QS}" >/dev/null 2>&1
+  RMC="$("${G[@]}" -C "${sb}/lo5" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lx10" fetch -q "${sb}/lo5" "${RMC}"
+  _ec_x10() { local a ra
+    [ "$("${G[@]}" -C "${sb}/lx10" rev-list --parents -n1 "${RMC}" | wc -w)" = 2 ] || { EC_WHY="fixture: o rebase-merge devia ter 1 pai"; return 1; }
+    _ec_state full "${sb}/tx10" collect,refine,start,task,validate-task,task-check,pre-pr "${QA}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/r"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{},{}]}' "${QS}" "${RMC}" > "${sb}/view.json"
+    a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="rebase-merge com código não revisado: ${ra} ${a}"
+    [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
+  _eccase "done recusa o rebase-merge de PR com mais de 1 commit (o pai do merge já traz o código)" "    if len(r.stdout.split()) < 3 and ncommits != 1: return ''" "    if False: return ''" _ec_x10
+  # (x11) SAC-1519, 3º achado: reversão parcial (x.sh volta ao da main, y.sh fica) é código do card, não integração. A tolerância
+  # exige que o arquivo NÃO fosse do card no pre-pr (blob do HEAD do pre-pr igual ao do ponto de fork)
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo6"; "${G[@]}" clone -q "${sb}/lo6" "${sb}/lx11"
+  "${G[@]}" -C "${sb}/lx11" worktree add -q -b feat/v "${sb}/tx11" origin/main
+  printf 'v1\n' >> "${sb}/tx11/.claude/validation/x.sh"; printf 'y\n' > "${sb}/tx11/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/tx11" add -A; "${G[@]}" -C "${sb}/tx11" commit -qm "feat: SAC-9"
+  local V1 V2 VC; V1="$("${G[@]}" -C "${sb}/tx11" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/tx11" checkout -q origin/main -- .claude/validation/x.sh; "${G[@]}" -C "${sb}/tx11" commit -qam "fix: desfaz metade SAC-9"; V2="$("${G[@]}" -C "${sb}/tx11" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo6" fetch -q "${sb}/lx11" "${V2}"; "${G[@]}" -C "${sb}/lo6" merge -q --no-ff -m "Merge PR" "${V2}" >/dev/null 2>&1
+  VC="$("${G[@]}" -C "${sb}/lo6" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lx11" fetch -q "${sb}/lo6" "${VC}"
+  _ec_x11() { local a ra
+    _ec_state full "${sb}/tx11" collect,refine,start,task,validate-task,task-check,pre-pr "${V1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/v"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{}]}' "${V2}" "${VC}" > "${sb}/view.json"
+    a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="reversão parcial: ${ra} ${a}"
+    [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
+  _eccase "done recusa a reversão parcial do que o card tocou no pre-pr" "blob(want, x) == blob(fork, x))]" "True)]" _ec_x11
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

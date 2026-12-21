@@ -520,6 +520,17 @@ def tolerated(path, gen, dirs, residue, card):
     return (path in gen or any(path.startswith(d) for d in dirs) or path == residue
             or path == f'docs/evolution/cycle/{card}.json')
 
+def merge_parent(mc, ncommits, wt):
+    """A integração de ANTES do PR mergeado (SAC-1519). Merge commit (2+ pais): mc^1. Com 1 pai o merge foi rebase ou squash: no
+    rebase-merge o mc é o último commit rebaseado e mc^1 já traz o código do PR, então só vale com UM commit no PR (mc^1 é a base
+    nos dois jeitos); com mais, recusa fechada. '' = não li (sem tolerância)."""
+    if not re.fullmatch(r'[0-9a-f]{40}', mc or '') or git(['cat-file', '-e', mc + '^{commit}'], wt).returncode != 0: return ''
+    r = git(['rev-list', '--parents', '-n1', mc], wt)
+    if r.returncode != 0: return ''
+    if len(r.stdout.split()) < 3 and ncommits != 1: return ''
+    pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
+    return pr1.stdout.strip() if pr1.returncode == 0 else ''
+
 def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None = PR aberto; '' = mergeado sem o pai lido
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
     o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
@@ -565,16 +576,22 @@ def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None 
         # exigia um arquivo novo dela) não é código novo da branch: cada caminho vale quando o conteúdo na cabeça é idêntico
         # ao de origin/<integração>. Falha fechada: sem medir a integração, NÃO MEDI (rc 2), nunca tolerância
         # PR MERGED: a integração de agora contém a cabeça mergeada, e todo arquivo mudado depois do pre-pr sairia igual a ela
-        # (fail-open, achado do refutador). Mergeado, a referência é o PAI DO MERGE (merged_base); sem ele, sem tolerância.
-        # Limite: o rebase-merge recusa PR legítimo (o pai do merge já contém parte do PR): recusa falsa, mas fechada
-        if merged_base is not None and not merged_base: return None, 'o PR está mergeado e não li o pai do merge commit: sem tolerância à integração'
+        # (fail-open). Mergeado, a referência é o PAI DO MERGE (merged_base, ver merge_parent); sem ele, sem tolerância.
+        # Limite: rebase/squash de PR com mais de 1 commit recusa (falsa recusa, fechada)
+        if merged_base is not None and not merged_base:
+            return None, ('o PR está mergeado e não li a integração de antes do merge (rode «git fetch origin» e repita; rebase ou '
+                          'squash de PR com mais de 1 commit não tem o pai do merge como base): sem tolerância à integração')
         iref = merged_base if merged_base is not None else base_ref(st)
         if git(['rev-parse', '--verify', '--quiet', iref + '^{commit}'], wt).returncode != 0:
             raise Unmeasured(f'não medi a integração {iref} para o delta depois do pre-pr: {", ".join(bad[:3])}')
         def blob(ref, x):
             r = git(['rev-parse', '--verify', '--quiet', f'{ref}:{x}'], wt)
             return r.stdout.strip() if r.returncode == 0 else ''   # ausente nos dois lados (arquivo removido) também é igual
-        bad = [x for x in bad if blob(got, x) != blob(iref, x)]
+        # só vale o arquivo que NÃO era do card no pre-pr (o blob do HEAD do pre-pr é o da base) e que na cabeça é igual ao da
+        # integração: reversão parcial, ou arquivo criado e apagado, é código do card e segue recusado
+        fk = git(['merge-base', iref, want], wt)
+        fork = fk.stdout.strip() if fk.returncode == 0 else None
+        bad = [x for x in bad if not (fork and blob(got, x) == blob(iref, x) and blob(want, x) == blob(fork, x))]
     if bad: return None, 'o delta toca o que não é carimbo: ' + ', '.join(bad[:5]) + (' …' if len(bad) > 5 else '')
     return files, None
 
@@ -943,7 +960,7 @@ def measure(st, stage):
         return {'delivery': 'push', 'target': tgt, 'head': got, 'remote_head': rsha, 'verdict': 'ACEITA', 'comment_at': at}
     if stage == 'pr':
         br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
-        r = gh(['pr', 'list', '--head', br, '--state', 'all', '--json', 'number,state,headRefOid,title,body,url,mergeCommit'], wt)
+        r = gh(['pr', 'list', '--head', br, '--state', 'all', '--json', 'number,state,headRefOid,title,body,url,mergeCommit,commits'], wt)
         if r.returncode != 0: raise Unmeasured(f'o gh não listou os PRs: {r.stderr.strip()[:200]}')
         prs = [p for p in json.loads(r.stdout or '[]') if p.get('state', 'OPEN') in ('OPEN', 'MERGED')]
         if not prs: raise Refuse(f'nenhum PR aberto (ou mergeado) da branch {br}')
@@ -954,10 +971,7 @@ def measure(st, stage):
         if p.get('headRefOid') != want:
             mb = None
             if p.get('state') == 'MERGED':
-                mb = ''; mc = ((p.get('mergeCommit') or {}).get('oid') or '')
-                if re.fullmatch(r'[0-9a-f]{40}', mc) and git(['cat-file', '-e', mc + '^{commit}'], wt).returncode == 0:
-                    pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
-                    if pr1.returncode == 0: mb = pr1.stdout.strip()
+                mb = merge_parent(((p.get('mergeCommit') or {}).get('oid') or ''), len(p.get('commits') or []), wt)
             delta, why = stamp_delta(st, want, p.get('headRefOid'), wt, br, mb)
             if delta is None:
                 raise Refuse(f'a cabeça do PR #{p["number"]} ({(p.get("headRefOid") or "")[:12]}) não é o HEAD medido no pre-pr '
@@ -966,15 +980,12 @@ def measure(st, stage):
         return ev
     if stage == 'done':
         n = st['stages']['pr']['evidence']['pr']
-        r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt,headRefOid,mergeCommit'], wt)
+        r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt,headRefOid,mergeCommit,commits'], wt)
         if r.returncode != 0: raise Unmeasured(f'o gh não leu o PR #{n}: {r.stderr.strip()[:200]}')
         v = json.loads(r.stdout or '{}')
         if v.get('state') != 'MERGED': raise Refuse(f'o PR #{n} está {v.get("state")}, não MERGED')
         mc = ((v.get('mergeCommit') or {}).get('oid') or '')
-        mb = ''
-        if re.fullmatch(r'[0-9a-f]{40}', mc) and git(['cat-file', '-e', mc + '^{commit}'], wt).returncode == 0:
-            pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
-            if pr1.returncode == 0: mb = pr1.stdout.strip()
+        mb = merge_parent(mc, len(v.get('commits') or []), wt)
         want = st['stages']['pre-pr']['evidence']['head']
         br = st['stages']['pr']['evidence'].get('branch') or git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
         if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br, mb)[0] is None:
