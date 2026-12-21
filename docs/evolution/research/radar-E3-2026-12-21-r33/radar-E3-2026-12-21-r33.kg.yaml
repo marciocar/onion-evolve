@@ -1,0 +1,312 @@
+# kg-backlog-guard: on
+# Radar E3 (ecossistema Claude Code): o delta de 2.1.353 a 2.1.353 contra a baseline 2.1.352.
+# ESQUELETO gerado por .claude/validation/cc-delta-census.sh — a rodada liga item a superfície (com medição
+# no vivo), o juiz refuta, e a rodada decide a Aufhebung: external_edges SUPERSEDES ou x_supersedes_none.
+meta:
+  id: radar-E3-2026-12-21-r33
+  schema_version: "1"
+  baseline: "2026-12-21"
+  review_after: "2027-01-20"   # 30d: cadência de ferramenta
+  # ═══ TETO: 25 NÓS ═══
+  #   17 nós (2 do esqueleto, 12 da rodada, 2 das omissões do juiz e 1 pergunta do defeito do currency-census); 2 no esqueleto
+  #   (2026-12-21); rodada conduzida por agente de execução do core na worktree cc-r33, sessão viva na 2.1.353 (processo = disco).
+  #   Juiz: 8 SUSTENTA, 6 EXAGERA, 1 REPROVA, 0 superações achadas (judge-verdict-check rc 0); vereditos aplicados.
+# ═══ AUFHEBUNG ═══
+#   DECIDIDO (2026-12-21), sustentado pelo juiz (CU4): (a). Caem dois nós da r32 pela medição de hoje: as versões de
+#   quem serve (o host saiu da 2.1.352 para a 2.1.353) e a pergunta da subida (o alvo do SDK saiu de 0.3.352 para 0.3.353;
+#   o da action segue v1.0.298). O resto da r32 segue de pé: esta rodada só acrescenta uma versão.
+external_edges:
+  - from: E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221
+    to: "docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml#E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218"
+    edge_type: SUPERSEDES
+  - from: Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221
+    to: "docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml#Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218"
+    edge_type: SUPERSEDES
+nodes:
+  - id: E_DELTA_DA_RODADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-21"
+    verified_against: "CHANGELOG oficial: seções 2.1.353 (140 linhas, 137 itens); baseline 2.1.352, disco 2.1.353, processo 2.1.353, SDK bridge 2.1.323"
+    label: "o delta desde a baseline 2.1.352 são 1 versão(ões), de 2.1.353 a 2.1.353, extraídas do CHANGELOG oficial"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "seções ## 2.1.353 a ## 2.1.353 (cópias em docs/evolution/research/radar-E3-2026-12-21-r33/data/)"
+      method: "measurement: extração determinística pelo cc-delta-census.sh"
+      locality: "web"
+  - id: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.5
+    verified_at: "2026-12-21"
+    verified_against: "fechada em 2026-12-21 pela rodada 33 do radar do Claude Code: 1 versão, 137 itens; os candidatos foram medidos no vivo (versões, settings do projeto, local, do usuário e managed, hooks, ops/chat-runner.sh, worktrees, workflows, plugin.json do bundle, .mcp.json, env do processo), o juiz refutou em data/judge-verdicts.json (8 SUSTENTA, 6 EXAGERA, 1 REPROVA, 0 superações achadas, judge-verdict-check rc 0), as 4 omissões dele foram medidas no checkout do core (2 viraram nós, l.46-47 entraram em E_CURAS_QUE_ACERTAM_O_JEITO_DA_CASA_1221) e o resto está em NÃO-VERIFICADOS na SYNTHESIS"
+    trace: "docs/evolution/research/radar-E3-2026-12-21-r33/SYNTHESIS.md"
+    label: "quais itens de 2.1.353 a 2.1.353 tocam o Onion de verdade, medidos no vivo e julgados pelo juiz"
+  - id: E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-21"
+    verified_against: "cc-delta-census.sh . --markdown → disco 2.1.353, processo 2.1.353, SDK bridge binário 2.1.323 (SDK 0.3.323), aviso «25 versão(ões) publicada(s) atrás do host»; readlink -f $(command -v claude) → ⟨home da conta do core⟩/.local/share/claude/versions/2.1.353; currency-census.sh → action:anthropics/claude-code-action 1.0.290 contra 1.0.298 (defasada; o pin 4411a9e9 instala o CLI 2.1.332) e agent-sdk:bridge 0.3.323 «nao-medida» (registro npm inalcançável, rc=1); npm view @anthropic-ai/claude-agent-sdk version → 0.3.353 e npm view @anthropic-ai/claude-code version → 2.1.353, minutos depois, da mesma sessão; grep -n no .github/workflows/onion-review.yml → l.349 e l.534 com o pin 4411a9e9"
+    label: "quem serve o Onion em 2026-12-21: o host e a sessão da rodada na 2.1.353, o bridge na 2.1.323 (SDK 0.3.323, 25 versões publicadas atrás) e o revisor do CI na action v1.0.290 (CLI 2.1.332)"
+    narrative: "Lacuna de produção: a 2.1.353 não chega a quem serve pelo bridge nem ao revisor do CI. O aviso do medidor (CLI do SDK bridge 25 versões atrás do host) fica registrado aqui. O currency-census não alcançou o registro npm para o SDK (rc=1), e o npm view da mesma sessão alcançou: a defasagem do SDK vem do npm view, não do censo. A subida é de outro repo e ato à parte."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "cc-delta-census.sh; currency-census.sh; npm view; .github/workflows/onion-review.yml"
+      method: "measurement: medição no vivo pela sessão do core"
+      locality: "repo"
+  - id: Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-21"
+    verified_against: "aberta em 2026-12-21 a partir de E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221; npm view @anthropic-ai/claude-agent-sdk version → 0.3.353; currency-census.sh → a action atual medida é a v1.0.298 (CLI 2.1.345). tm.sh item.read SAC-628 (medido pelo juiz) → Backlog, título ainda com o alvo 0.3.333; tm.sh item.read KG-107 (medido pelo juiz) → Backlog, alvo 0.3.352 para o hub; os dois títulos estão defasados"
+    label: "o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.353 e o pin do revisor do CI para a action v1.0.298"
+    narrative: "Só o alvo do SDK mudou desde a r32 (0.3.352 → 0.3.353). Ato de outro repo e do maestro (deploy). O bridge segue na SAC-628 e o pin do revisor e o hub no KG-107; os títulos dos dois sobem para 0.3.353 no selo, ato da sessão líder."
+  - id: E_DISABLEALLHOOKS_DO_USUARIO_VENCE_O_PROJETO_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.75
+    verified_at: "2026-12-21"
+    verified_against: "data/2.1.353.txt l.110 (disableAllHooks, disableSkillShellExecution e skipWebFetchPreflight false no settings do usuário vencem o .claude/settings.json do projeto, mas não o settings.local.json); medido no CHECKOUT do core, não na worktree: grep -n das três chaves no .claude/settings.json, no .claude/settings.local.json (existe no core, gitignored por .gitignore l.55, e falta na worktree cc-r33) e no ⟨settings do usuário da conta do core⟩ → rc 1 nos três; ⟨managed-settings do sistema⟩ existe (root, 94 bytes) sem disableAllHooks; o settings.json registra 45 hooks, 15 com onFailure=block (cc-delta-census.sh); ops/chat-runner.sh l.656-659 monta o settings do aperto de mão com disableAllHooks true por --settings e --setting-sources=project; regra de precedência da doc oficial (settings.md: vale o nível mais alto que define a chave), conferida pelo juiz"
+    label: "a 2.1.353 tira do .claude/settings.json versionado o poder de fixar disableAllHooks e mais duas chaves contra o settings do usuário; a casa nunca as fixou, então um true no usuário já calava os 45 hooks (15 com onFailure=block) antes e segue calando"
+    narrative: "Reescrito pelo juiz (REPROVA, CU7): a rodada leu a l.110 como exposição nova e disse que o projeto não podia reagir. A exposição é antiga, porque o projeto nunca fixou a chave, e o contrapeso perdido nunca foi usado. Os contrapesos que sobram vencem o usuário: o settings.local.json (por checkout, existe no core e falta nas worktrees), o --settings e o managed-settings. O chat-runner não muda. O comportamento numa sessão com a chave ligada não foi medido. A rodada mediu o settings.local.json na worktree, onde ele não existe: a classe do erro está na SYNTHESIS."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.110; .claude/settings.json; .claude/settings.local.json do checkout do core; ops/chat-runner.sh l.656-659; ⟨settings do usuário da conta do core⟩; ⟨managed-settings do sistema⟩"
+      method: "measurement: grep e leitura pela sessão do core, no checkout principal"
+      locality: "repo"
+  - id: Q_SENTINELA_DO_DISABLEALLHOOKS_NO_SETTINGS_DO_USUARIO_1221
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.6
+    verified_at: "2026-12-21"
+    verified_against: "aberta em 2026-12-21 a partir de E_DISABLEALLHOOKS_DO_USUARIO_VENCE_O_PROJETO_1221; nenhuma guarda do core lê disableAllHooks (grep -rn em .claude/validation, .claude/hooks, ops e docs/knowledge-base → só ops/chat-runner.sh l.656); git worktree list no core → 81 linhas (80 worktrees e o checkout principal), nenhuma com settings.local.json herdado"
+    label: "qual contrapeso a casa adota para um disableAllHooks no settings do usuário: pin false no managed-settings.json (ato do maestro), pin no settings.local.json (por checkout, falta nas worktrees) ou só uma sentinela de lint ou do baton-pulse?"
+    narrative: "Reescrita pelo juiz (EXAGERA): a pergunta herdava a premissa reprovada e só oferecia a sentinela. O pin no managed-settings é arquivo de root, e antes dele se mede o efeito no --managed-settings do chat-runner (l.659). A sentinela não pode ser hook, porque com a chave ligada nenhum hook roda. O efeito de um pin no managed-settings sobre o --managed-settings do chat-runner está NÃO MEDIDO."
+  - id: E_AUTO_MODE_PASSA_A_VER_AS_98_REGRAS_DE_DENY_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.7
+    verified_at: "2026-12-21"
+    verified_against: "data/2.1.353.txt l.99 (o auto mode passa a mostrar ao Claude as regras de bloqueio de permissions.deny e autoMode.soft_deny/hard_deny, em todo provedor), l.33 (a checagem de segurança do auto mode falhava quando rodava no Opus 5), l.96 (CPU por turno com muitas regras) e l.36 (recusa depois de hook que muda a chamada); python json no .claude/settings.json → allow 12, deny 98 (as 98 somam 2221 bytes, ~555 tokens, medido pelo juiz); no .claude/settings.local.json do core → 97 allow e 0 deny; no ⟨settings do usuário da conta do core⟩ → autoMode com environment 38 e soft_deny 3, defaultMode bypassPermissions; claude-opus-5 em docs/onion/radar-baselines.yaml l.54 (degrau de fallback); grep -rln updatedInput .claude/hooks → 0"
+    label: "na 2.1.353 o modelo, em auto mode, passa a ver as 98 regras de deny do projeto e as 3 soft_deny do usuário (~555 tokens por turno) e esbarra menos nelas; a cura da checagem no Opus 5 só toca sessão que caia nesse degrau de fallback"
+    narrative: "Reescrito pelo juiz (EXAGERA, CU7): o auto mode já aplicava as regras; quem passa a vê-las é o modelo. Nenhuma medição mostra agente da casa no Opus 5. O custo é ~555 tokens por turno de auto mode. A l.36 não toca: nenhum hook do core reescreve input. A taxa de negação antes e depois não foi medida."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.33, l.36, l.96, l.99; .claude/settings.json; .claude/settings.local.json do checkout do core; docs/onion/radar-baselines.yaml l.54"
+      method: "measurement: leitura de settings e grep pela sessão do core"
+      locality: "repo"
+  - id: E_SUBAGENTE_NA_PASTA_REMOVIDA_E_AS_82_WORKTREES_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.65
+    verified_at: "2026-12-21"
+    verified_against: "data/2.1.353.txt l.15 (subagentes começando numa pasta vazia depois que a pasta de partida do Claude Code é renomeada ou removida, regressão da 2.1.348) e l.59 (Grep e Glob respondendo «No files found» quando a pasta da sessão não existe; sem versão de regressão); git worktree list | wc -l no core → 81 linhas, 80 worktrees mais o checkout principal (o juiz contou 82 linhas e 81 worktrees antes, a população muda); ops/session-open.sh l.246 e l.487 mandam a 2ª sessão para uma worktree (claude --worktree); .claude/settings.json l.285 matcher Bash e l.289 bash-empty-result-guard.sh"
+    label: "a 2.1.353 cura o subagente que nascia em pasta vazia quando a pasta de PARTIDA da sessão some (regressão da 2.1.348); na casa isso toca a sessão aberta por claude --worktree cuja worktree se remove com ela viva, não o subagente isolado, que parte da pasta do pai"
+    narrative: "Reescrito pelo juiz (EXAGERA): a rodada chamou de «caso exato» a remoção de worktree depois do agente, que não é o gatilho, e atribuiu a l.59 à 2.1.348, o que a nota não diz. O caso de risco (sessão por claude --worktree com a worktree removida antes do fim) não foi medido. A guarda de vazio só vê o Bash, então não pegaria um «No files found» do Grep. Sem ação."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.15 e l.59; git worktree list; ops/session-open.sh l.246 e l.487; .claude/settings.json l.285-289"
+      method: "measurement: contagem e leitura pela sessão do core"
+      locality: "repo"
+  - id: E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.7
+    verified_at: "2026-12-21"
+    verified_against: "data/2.1.353.txt l.38 (o SubagentStop passa a poder barrar o subagente que entrega por SubagentHandback, até CLAUDE_CODE_STOP_HOOK_BLOCK_CAP vezes, e last_assistant_message passa a ter o relatório); cc-delta-census.sh → 0 hooks SubagentStop e 0 FileChanged (l.39) no .claude/settings.json; grep -n no .claude/validation/baton-pulse.sh → l.1385 FINAL_TOOLS = ('SubagentHandback', 'StructuredOutput'), o pulso já trata o handback como fim do agente"
+    label: "a 2.1.353 oferece ao core um SubagentStop que barra o relatório do subagente antes de ele chegar ao líder; a casa não tem nenhum SubagentStop hoje"
+    narrative: "Capacidade oferecida, não quebra: nada da casa dependia de o SubagentStop não barrar o handback. É a cláusula 1 da doutrina, a versão nova oferecendo o que a casa faz à mão (hoje quem confere a forma do relatório é o líder, lendo)."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.38 e l.39; .claude/settings.json; .claude/validation/baton-pulse.sh l.1385"
+      method: "measurement: inventário do medidor e grep pela sessão do core"
+      locality: "repo"
+  - id: Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 1
+    confidence: 0.5
+    verified_at: "2026-12-21"
+    verified_against: "aberta em 2026-12-21 a partir de E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221"
+    label: "vale um SubagentStop que confira no last_assistant_message os campos que o brief do agente de execução exige (rc, caminhos, NÃO-VERIFICADOS) e devolva o agente quando faltarem?"
+  - id: E_WORKFLOW_RETOMADO_NAO_REEXECUTA_FORA_DE_ORDEM_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.6
+    verified_at: "2026-12-21"
+    verified_against: "data/2.1.353.txt l.93 (workflows: em sessões de nuvem e de Remote Control continuam sozinhos depois de um restart, e um retomado não roda de novo agentes que terminaram fora de ordem); ls .claude/workflows → 3 scripts (decide-triage.js, meta-evolve-fanout.js, onion-research.js); grep -n resumeFromRunId .claude/skills/onion-orchestration/SKILL.md → l.69 e l.320 (a doutrina manda retomar a fase quebrada pelo resume); .claude/diary/2026-07-24-workflow-resume-after-process-death-reexecutes.md registra que o resume depois de morte de processo re-executou os 6 agentes; grep -n remoteControlAtStartup no ⟨settings do usuário da conta do core⟩ → l.80 true"
+    label: "a 2.1.353 cura o resume de workflow que re-executava agentes terminados fora de ordem; se a sessão da VPS com remoteControlAtStartup conta como sessão de Remote Control para o workflow seguir sozinho depois do restart não foi medido"
+    narrative: "A doutrina de orquestração conta com o cache do resume, e o diário de 2026-07-24 mediu o contrário depois de morte de processo. A nota da 2.1.353 cura um caso (fora de ordem) e não diz se é o do diário; também não diz se uma sessão da VPS ligada ao Remote Control conta como «Remote Control session». Nada disso foi medido em run real. Reescrito pelo juiz (EXAGERA, CU7): o label afirmava como fato o «can continue» da nota."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.93; .claude/workflows/; .claude/skills/onion-orchestration/SKILL.md l.69 e l.320; .claude/diary/2026-07-24-workflow-resume-after-process-death-reexecutes.md"
+      method: "measurement: leitura e grep pela sessão do core"
+      locality: "repo"
+  - id: Q_RETESTE_DO_RESUME_DE_WORKFLOW_NA_2_1_353_1221
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.5
+    verified_at: "2026-12-21"
+    verified_against: "aberta em 2026-12-21 a partir de E_WORKFLOW_RETOMADO_NAO_REEXECUTA_FORA_DE_ORDEM_1221; o diário de 2026-07-24 tem review_after 2026-11-21, vencido"
+    label: "o resume de workflow na 2.1.353 ainda re-executa agentes terminados depois de morte de processo, como o diário de 2026-07-24 mediu? Reteste barato: um workflow de 2 agentes curtos, matar o processo entre eles, retomar e contar agent_count"
+  - id: E_CURAS_QUE_ACERTAM_O_JEITO_DA_CASA_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.7
+    verified_at: "2026-12-21"
+    verified_against: "data/2.1.353.txt l.41 (compactação ociosa repetida com muitas ferramentas ou instruções grandes): wc -c CLAUDE.md → 26467 bytes, com .claude/rules/*.md → 61419; l.43-45 (MCP HTTP: transporte caído, «Invalid session ID» depois de restart, chamada repetida): python json no ⟨config do usuário⟩ → o projeto do core tem o livu (http); l.46-47 (stderr de MCP stdio no log de debug; mudança da lista de tools perdida ou tool nova sumindo): python json no .mcp.json do CHECKOUT do core → {doorbell: stdio}, gitignored (.gitignore l.57) e habilitado por enabledMcpjsonServers [doorbell] no .claude/settings.local.json do core, os dois ausentes na worktree cc-r33; l.84 (times: TaskUpdate não avisava ao reivindicar tarefa bloqueada): CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS no env do ⟨settings do usuário da conta do core⟩; l.48 (Stop não encerrava o Bash em sessão de Remote Control depois de mensagem que interrompe): remoteControlAtStartup true (l.80)"
+    label: "parte das curas da 2.1.353 acerta o jeito da casa: compactação ociosa com instruções grandes (CLAUDE.md de 26 KB), MCP por HTTP (livu) e por stdio (o doorbell do .mcp.json local do core, que as worktrees não herdam), times de agentes ligados e Remote Control na partida"
+    narrative: "Reescrito pelo juiz (EXAGERA): a l.70 saiu, porque é cura do sandbox e a casa não usa sandbox em nenhum settings; e «o repo não tem .mcp.json» era falso no core, medido na worktree. Sem ação. Nenhum comportamento foi reproduzido; o toque é a presença medida da condição que a nota cura."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.41, l.43-48, l.84; CLAUDE.md; .claude/rules/; .mcp.json e .claude/settings.local.json do checkout do core; ⟨settings do usuário da conta do core⟩"
+      method: "measurement: contagem e leitura pela sessão do core, no checkout principal"
+      locality: "repo"
+  - id: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.8
+    verified_at: "2026-12-21"
+    verified_against: "hooks do tipo mcp_tool no .claude/settings.json → 0 (data/2.1.353.txt l.111); hooks com updatedInput em .claude/hooks → 0 (l.36); opus-4-1 ou opus-4.1 em .claude/agents, .claude/settings.json, radar-baselines e ops → 0 (l.9); find com -prune e -delete em .claude e ops → 0, e o único find -delete da casa é fixture sem -prune (pretooluse-plugin-write-guard.sh l.646) (l.17); agentes com memory: ou isolation: no frontmatter → 0 (l.69); env do processo sem DISABLE_TELEMETRY, DO_NOT_TRACK, ANTHROPIC_AUTH_TOKEN nem ANTHROPIC_BASE_URL (só nomes lidos) (l.23, l.88, l.98); $.mcp.call em .claude e ops → 0 de uso real (l.12, l.86; o juiz achou 4 linhas no core, todas em cópias de CHANGELOG e de grafo dentro de .claude/worktrees/agent-*); o plugin.json montado (assemble-plugin.sh l.487-498) tem só name, version, description, author, homepage, repository, license e keywords, sem commands, outputStyles nem workflows, então o validate --strict mais rígido (l.52) não pega o bundle por esse caminho (publish-door.sh l.885); review-verdict.sh l.684 e onion-review.yml l.392 e l.577: o --json-schema foi revertido por «not valid JSON», outra causa que a do structured_output perdido (l.27), e o revisor roda o CLI 2.1.332"
+    label: "parte do delta não toca a casa por falta de uso ou de forma: hooks mcp_tool, reescrita de input, Opus 4.1, find -prune -delete, memória de subagente com worktree, telemetria desligada, x-api-key, $.mcp.call, validate --strict e structured_output"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt das linhas citadas; .claude/settings.json; .claude/utils/marketplace/assemble-plugin.sh; ops/publish-door.sh; .claude/validation/review-verdict.sh; .github/workflows/onion-review.yml"
+      method: "measurement: grep e leitura pela sessão do core"
+      locality: "repo"
+  - id: E_SESSOES_DE_FUNDO_E_O_CLAUDE_AGENTS_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.65
+    verified_at: "2026-12-21"
+    verified_against: "omissão do juiz, medida no checkout do core: data/2.1.353.txt l.72 (claude agents cortava pergunta longa numa linha; a 2ª pergunta de uma sessão de fundo sumia depois da 1ª) e l.24 (comandos de fundo parados quando o terminal fecha com a sessão ainda indo ao fundo); grep -rln 'claude agents' em ops, .claude/validation, .claude/commands e .claude/hooks (fora o lint-selftest) → ops/session-open.sh, ops/onion-attach.sh, baton-pulse.sh, meta/baton.md, meta/restart.md e baton-doctrine.md; baton-pulse.sh l.16 (a lista de peers vem do claude agents --json) e l.1354 (status waiting vira «espera o maestro»); ops/session-open.sh l.257 (o id se resolve pelo claude agents --json) e l.31 (o abridor nunca usa --bg); ops/onion-attach.sh l.15 (fundo nativo pelo claude agents --json); .claude/commands/meta/restart.md l.84 e l.102-103 (sessão no fundo nativo e a ida ao fundo pela tecla)"
+    label: "a casa lê sessões de fundo pelo claude agents --json (pulso da batuta, abridor, attach) e as move ao fundo no /meta:restart; as curas da l.72 (perguntas de sessão de fundo) e da l.24 (comando de fundo parado na ida ao fundo) tocam esse caminho"
+    narrative: "Sem ação. Não medi se a cura da l.72 muda o --json ou só a tela, nem reproduzi a l.24. O pulso marca «espera o maestro» pelo status waiting; uma 2ª pergunta que sumia podia esconder espera, e a cura a devolve."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.24 e l.72; .claude/validation/baton-pulse.sh l.16 e l.1354; ops/session-open.sh l.31 e l.257; ops/onion-attach.sh l.15; .claude/commands/meta/restart.md l.84 e l.102-103"
+      method: "measurement: grep e leitura pela sessão do core, no checkout principal"
+      locality: "repo"
+  - id: E_SESSAO_A2A_RT_COM_TOOLS_VAZIO_1221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.55
+    verified_at: "2026-12-21"
+    verified_against: "omissão do juiz, medida no checkout do core: data/2.1.353.txt l.30 (o Claude escrevia chamadas e resultados de teste inventados quando todas as ferramentas estão desligadas com --tools \"\"); grep -n no docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/session/install-a2a-rt.sh → l.24 (a sessão que recebe abre com claude --tools \"\" --strict-mcp-config e só o MCP a2a-rt); ⟨pasta de dados do a2a-rt da conta do core⟩ existe (a2a-rt-mcp.py, a2a-metrics.py); ps -eo pid,args filtrado por --strict-mcp-config → nenhum processo vivo agora"
+    label: "a sessão que recebe do A2A (a2a-rt) abre com --tools \"\" e só o MCP dela, a configuração em que a 2.1.353 cura chamadas inventadas; se «todas as ferramentas desligadas» inclui a sessão que ainda tem tools de MCP não foi medido"
+    narrative: "Sem ação. Nenhuma sessão a2a-rt estava viva na medição."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "data/2.1.353.txt l.30; docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/session/install-a2a-rt.sh l.24"
+      method: "measurement: grep e ps pela sessão do core"
+      locality: "repo"
+  - id: Q_CURRENCY_CENSUS_DIZ_NPM_INALCANCAVEL_COM_O_NPM_RESPONDENDO_1221
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.7
+    verified_at: "2026-12-21"
+    verified_against: "currency-census.sh → agent-sdk:bridge «nao-medida», «registro npm inalcançável (rc=1)» (.claude/validation/currency-census.sh l.279), e o hook session-currency-check.sh repetiu o mesmo para claude-cli (l.251) e o PyPI (l.317, rc=124); npm view @anthropic-ai/claude-agent-sdk version e npm view @anthropic-ai/claude-code version, da mesma sessão, minutos depois → 0.3.353 e 2.1.353; na r32 o mesmo censo mediu 0.3.352"
+    label: "por que o currency-census declara o registro npm inalcançável enquanto o npm view da mesma sessão responde? Regressão do medidor (timeout curto sob carga ~30, cache, conta ou ambiente do npm), não do mundo"
+    narrative: "Achado da rodada, confirmado pelo juiz como regressão do medidor. O card é da sessão líder."
+edges:
+  - from: E_DELTA_DA_RODADA
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221
+    edge_type: SUPPORTS
+  - from: E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221
+    to: Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_DISABLEALLHOOKS_DO_USUARIO_VENCE_O_PROJETO_1221
+    edge_type: SUPPORTS
+  - from: E_DISABLEALLHOOKS_DO_USUARIO_VENCE_O_PROJETO_1221
+    to: Q_SENTINELA_DO_DISABLEALLHOOKS_NO_SETTINGS_DO_USUARIO_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_AUTO_MODE_PASSA_A_VER_AS_98_REGRAS_DE_DENY_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_SUBAGENTE_NA_PASTA_REMOVIDA_E_AS_82_WORKTREES_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221
+    edge_type: SUPPORTS
+  - from: E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221
+    to: Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_WORKFLOW_RETOMADO_NAO_REEXECUTA_FORA_DE_ORDEM_1221
+    edge_type: SUPPORTS
+  - from: E_WORKFLOW_RETOMADO_NAO_REEXECUTA_FORA_DE_ORDEM_1221
+    to: Q_RETESTE_DO_RESUME_DE_WORKFLOW_NA_2_1_353_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_CURAS_QUE_ACERTAM_O_JEITO_DA_CASA_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_SESSOES_DE_FUNDO_E_O_CLAUDE_AGENTS_1221
+    edge_type: SUPPORTS
+  - from: E_DELTA_DA_RODADA
+    to: E_SESSAO_A2A_RT_COM_TOOLS_VAZIO_1221
+    edge_type: SUPPORTS
+  - from: E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221
+    to: Q_CURRENCY_CENSUS_DIZ_NPM_INALCANCAVEL_COM_O_NPM_RESPONDENDO_1221
+    edge_type: SUPPORTS

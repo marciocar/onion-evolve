@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1665 itens abertos** em 204 grafo(s) com aberto (de 266 no escopo) · 193 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1670 itens abertos** em 205 grafo(s) com aberto (de 267 no escopo) · 194 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -2230,6 +2230,16 @@
 |--:|---|---|---|
 | 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_330_E_PIN_DO_REVISOR_V1_0_286_1121` | radar-E3-2026-11-21-r27 | o SDK do bridge sobe para 0.3.330 pelo PR onion-bridge #112 (merge e deploy do maestro) e o pin do revisor do CI sobe para a actio |
 | 3.2 | `Q_CENSO_EXCLUI_README_DA_CONTAGEM_DE_AGENTES_1121` | radar-E3-2026-11-21-r27 | a contagem de agentes por model do cc-delta-census.sh exclui os README.md (mesma convenção do inventário: 51 agentes), com um c |
+
+## radar-E3-2026-12-21-r33 — 5 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221` | radar-E3-2026-12-21-r33 | o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.353 e o pin do revisor do CI para a action v1.0.298 |
+| 2.8 | `Q_CURRENCY_CENSUS_DIZ_NPM_INALCANCAVEL_COM_O_NPM_RESPONDENDO_1221` | radar-E3-2026-12-21-r33 | por que o currency-census declara o registro npm inalcançável enquanto o npm view da mesma sessão responde? Regressão do medid |
+| 2.0 | `Q_RETESTE_DO_RESUME_DE_WORKFLOW_NA_2_1_353_1221` | radar-E3-2026-12-21-r33 | o resume de workflow na 2.1.353 ainda re-executa agentes terminados depois de morte de processo, como o diário de 2026-07-24 medi |
+| 1.2 | `Q_SENTINELA_DO_DISABLEALLHOOKS_NO_SETTINGS_DO_USUARIO_1221` | radar-E3-2026-12-21-r33 | qual contrapeso a casa adota para um disableAllHooks no settings do usuário: pin false no managed-settings.json (ato do maestro), |
+| 1.0 | `Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221` | radar-E3-2026-12-21-r33 | vale um SubagentStop que confira no last_assistant_message os campos que o brief do agente de execução exige (rc, caminhos, NÃO |
 
 ## coordenacao-selos-arquivo-2026-11 — 2 item(ns)
 

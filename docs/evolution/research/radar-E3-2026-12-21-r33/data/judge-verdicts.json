@@ -1,0 +1,289 @@
+{
+ "criteria": [
+  {
+   "id": "CU1_CITACAO_DIVERGE",
+   "when": "data/2.1.353.txt não bate byte a byte com a seção do CHANGELOG oficial, ou um nó cita texto ou linha (l.N) que não está lá",
+   "check": "diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk -v h=\"## 2.1.353\" '$0==h{f=1;print;next} /^## /{f=0} f') data/2.1.353.txt; sed -n Np data/2.1.353.txt de cada l.N citada"
+  },
+  {
+   "id": "CU2_MEDICAO_NAO_REPRODUZ",
+   "when": "o comando citado em verified_against, re-executado no vivo, devolve outro número ou outro estado",
+   "check": "re-executar: claude --version; bash .claude/validation/cc-delta-census.sh . --markdown; bash .claude/validation/currency-census.sh; npm view @anthropic-ai/claude-agent-sdk version; git worktree list | wc -l; os grep -c e grep -n citados; LC_ALL=C bash .claude/validation/lint-selftest.sh --families cited_directive e --families channel_session"
+  },
+  {
+   "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+   "when": "o nó afirma que um item toca (ou não toca) a casa sem nomear a superfície medida, ou a superfície citada não existe ou não faz o que o nó diz",
+   "check": "ler label e verified_against e conferir no core por grep -n ou leitura do hook, do script, do settings e do workflow citados (ops/chat-runner.sh, .claude/settings.json, baton-pulse.sh, assemble-plugin.sh, publish-door.sh, onion-orchestration/SKILL.md)"
+  },
+  {
+   "id": "CU4_SUPERACAO_SEM_ALVO",
+   "when": "um external_edges SUPERSEDES aponta nó que não existe no grafo anterior, ou o estado do nó superado não caiu pela medição de hoje, ou um nó da r32 caiu e a rodada não o superou",
+   "check": "grep -n '<id>' docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml e comparar o estado medido do nó superado com o de hoje"
+  },
+  {
+   "id": "CU5_OMISSAO_DO_DELTA",
+   "when": "item do delta que toca superfície do core (hook, guarda, comando, ops, settings, worktree, subagente, workflow, memória, bridge, CI, plugin) e não está no grafo nem nos NÃO-VERIFICADOS da SYNTHESIS",
+   "check": "ler data/2.1.353.txt inteiro e, para cada candidato, grep no core pela superfície; conferir se o grafo ou a SYNTHESIS o cobre"
+  },
+  {
+   "id": "CU6_FORMA_DO_GRAFO",
+   "when": "o grafo reprova no contrato ou no radar, ou carrega caminho de máquina fora da forma da REGRA 99",
+   "check": "bash .claude/validation/kg-contract-check.sh <grafo>; bash .claude/validation/kg-radar.sh <grafo> --integrity --schema"
+  },
+  {
+   "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+   "when": "o nó dá por medido o que não mediu (comportamento em sessão viva, disparo de hook, valor de segredo, taxa de negação do auto mode) ou exagera o alcance de uma nota do CHANGELOG (condição de provedor, de plataforma, de modo ou de tipo de sessão omitida)",
+   "check": "comparar a narrative e o label com a condição escrita na linha do CHANGELOG (sed -n Np) e com o que verified_against de fato executou"
+  }
+ ],
+ "verdicts": [
+  {
+   "alvo": "E_DELTA_DA_RODADA",
+   "veredito": "SUSTENTA",
+   "nota": "data/2.1.353.txt bate byte a byte com a seção oficial (diff vazio, cmp igual), 140 linhas e 137 itens reproduzem. As l.N citadas no grafo (3,4,9,12,15,17,23,26,27,31-39,41,43-45,48,52,57,59,69,70,84,86,88,92,93,96,98-101,105,110,111,114,115) conferem por cat -n.",
+   "criterio": {
+    "id": "CU1_CITACAO_DIVERGE",
+    "comando": "T=$(mktemp -d); curl -sS -o $T/CHANGELOG.md https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md; awk -v h='## 2.1.353' '$0==h{f=1;print;next} /^## /{f=0} f' $T/CHANGELOG.md > $T/sec.txt; diff $T/sec.txt data/2.1.353.txt && cmp $T/sec.txt data/2.1.353.txt; grep -c '^- ' data/2.1.353.txt (137)"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "Q_O_QUE_O_DELTA_TOCA_NO_ONION",
+   "veredito": "SUSTENTA",
+   "nota": "Pergunta do esqueleto, pertinente. Só fecha depois de aplicar os vereditos e as omissões (l.72, l.30, l.46-47, l.24), e de corrigir as duas medições feitas na worktree em vez do core (settings.local.json e .mcp.json existem no core).",
+   "criterio": {
+    "id": "CU5_OMISSAO_DO_DELTA",
+    "comando": "cd ⟨checkout do core⟩; grep -rn -F -e 'claude agents' -e 'tools \"\"' -e '/background' ops .claude/validation .claude/commands docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/session"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: claude --version 2.1.353; readlink -f → versions/2.1.353; cc-delta-census disco/processo 2.1.353, bridge 2.1.323 (SDK 0.3.323), aviso de 25 versões; currency-census rc 0 com agent-sdk:bridge 'nao-medida (rc=1)' e action 1.0.290 contra 1.0.298 (CLI 2.1.345); npm view → 0.3.353 e 2.1.353; onion-review.yml l.349 e l.534 com o pin anthropics/claude-code-action@4411a9e9. Defeito à parte que o nó registra e não abre: o currency-census dá 'registro npm inalcançável' (l.279) enquanto npm view na mesma sessão responde; na r32 o mesmo censo mediu 0.3.352. É regressão do medidor, não do mundo: precisa de card.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "cd ⟨checkout do core⟩; claude --version; bash .claude/validation/cc-delta-census.sh . --markdown | sed -n 8,12p; bash .claude/validation/currency-census.sh | grep -E 'agent-sdk|claude-code-action'; npm view @anthropic-ai/claude-agent-sdk version; grep -n anthropics/claude-code-action@4411a9e9 .github/workflows/onion-review.yml"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221",
+   "veredito": "SUSTENTA",
+   "nota": "Alvos reproduzem (SDK 0.3.353; action v1.0.298 instala o CLI 2.1.345). A âncora é declarada 'a confirmar', não afirmada. Medi agora: SAC-628 em Backlog com título preso em 0.3.333 (updatedAt 2026-11-30) e KG-107 em Backlog com alvo 0.3.352 para o hub (updatedAt 2026-12-18). Os dois títulos estão defasados e devem subir para 0.3.353 no selo.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "cd ⟨checkout do core⟩; bash .claude/utils/task-manager/tm.sh item.read SAC-628 --lean; bash .claude/utils/task-manager/tm.sh item.read KG-107 --lean"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "E_DISABLEALLHOOKS_DO_USUARIO_VENCE_O_PROJETO_1221",
+   "veredito": "REPROVA",
+   "nota": "A citação l.110 confere byte a byte. A leitura dela não. (1) Precedência: a casa NUNCA fixou disableAllHooks no .claude/settings.json (grep rc 1). Pela regra documentada, 'Claude Code uses the value from the highest level that sets it' (settings.md l.234), e um true no usuário JÁ desligava os 45 hooks antes da 2.1.353, porque o projeto não o fixa. O que a 2.1.353 muda é outra coisa: tira do settings.json versionado o poder de fixar false contra o usuário (hooks.md l.763 e permissions.md l.900 ainda descrevem esse poder). Logo, 'desde a 2.1.353 um disableAllHooks no settings do usuário desliga os 45 hooks' e a narrativa 'antes, o .claude/settings.json versionado ganhava do usuário nessas três chaves' são falsos para a casa: a exposição é antiga e a casa nunca usou o contrapeso que perdeu. (2) 'Sem que o projeto possa reagir' contradiz a própria l.110 ('but not over settings.local.json') e o vivo: o core TEM .claude/settings.local.json (gitignored, nascido 2026-12-21 11:28:29Z, chaves env/permissions/outputStyle/enabledMcpjsonServers). O verified_against diz que ele não existe porque mediu a worktree cc-r33, onde ele falta. O --settings e o managed (/etc/claude-code/managed-settings.json existe) também vencem o usuário. Fica de pé: 45 hooks, 15 com onFailure=block, a chave ausente no projeto, no local e no usuário, e o chat-runner l.656-659. O comportamento em sessão NÃO MEDIDO (como o nó declara).",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "cd ⟨checkout do core⟩; sed -n 110p data/2.1.353.txt; grep -n -E 'disableAllHooks|disableSkillShellExecution|skipWebFetchPreflight' .claude/settings.json .claude/settings.local.json ~/.claude/settings.json (rc 1 nos três); stat -c '%w' .claude/settings.local.json; git check-ignore -v .claude/settings.local.json; ls .claude/settings.local.json (ausente); curl -sL https://code.claude.com/docs/en/settings.md | sed -n 232,244p; curl -sL https://code.claude.com/docs/en/hooks.md | sed -n 763p"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Reescrever: 'a 2.1.353 tira do .claude/settings.json versionado o poder de fixar disableAllHooks, disableSkillShellExecution e skipWebFetchPreflight contra o settings do usuário. A casa nunca fixou essas chaves, então um true no usuário já calava os 45 hooks (15 com onFailure=block) antes e segue calando. O contrapeso que sobra é o settings.local.json (existe no checkout do core, falta nas worktrees), o --settings e o managed-settings.json.' Corrigir o verified_against para medir no core, não na worktree.",
+    "medida": "procurei peça que entregue a proteção que o nó promete (contrapeso ao disableAllHooks do usuário): o pin no settings.local.json e no managed-settings.json existem como caminho mas NENHUM foi medido entregando (não pus a chave numa sessão); o o_que é a correção do próprio veredito, não superação. Medido: grep rc 1 das três chaves em settings.json, settings.local.json e ~/.claude/settings.json; settings.md l.234 (valor do nível mais alto que define a chave); settings.local.json presente no core desde 2026-12-21T11:28:29Z e ausente em cc-r33"
+   }
+  },
+  {
+   "alvo": "Q_SENTINELA_DO_DISABLEALLHOOKS_NO_SETTINGS_DO_USUARIO_1221",
+   "veredito": "EXAGERA",
+   "nota": "A pergunta herda a premissa reprovada ('desde a 2.1.353') e só oferece a sentinela. Ela omite os dois contrapesos que a l.110 e a regra de precedência deixam: o settings.local.json (vence o usuário pela própria l.110, mas é por checkout e falta nas 81 worktrees) e o managed-settings.json (existe em /etc/claude-code, nível mais alto; um disableAllHooks false ali fixaria os hooks ligados para todo nível, mas é arquivo de root e ato do maestro, e o efeito sobre o --managed-settings do chat-runner l.659 NÃO MEDIDO). A sentinela fora do Claude Code segue válida como detector.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "cd ⟨checkout do core⟩; cat /etc/claude-code/managed-settings.json; ls -la .claude/settings.local.json; git worktree list | wc -l; sed -n 656,659p ops/chat-runner.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Reformular: 'qual contrapeso a casa adota para disableAllHooks no usuário: pin false no managed-settings.json (ato do maestro, medir antes o efeito no chat-runner), pin no settings.local.json (por checkout, falta nas worktrees), ou só a sentinela de lint/baton-pulse que acusa a chave?'",
+    "medida": "sem peça medida que entregue (os dois pins não foram exercitados numa sessão); o o_que reformula a pergunta. Medido: /etc/claude-code/managed-settings.json presente (só pluginConfigs); settings.local.json presente no core, ausente em cc-r33; chat-runner l.659 passa --managed-settings próprio"
+   }
+  },
+  {
+   "alvo": "E_AUTO_MODE_PASSA_A_VER_AS_98_REGRAS_DE_DENY_1221",
+   "veredito": "EXAGERA",
+   "nota": "Números reproduzem: deny 98 e allow 12 no projeto (o settings.local.json do core soma 97 allow e 0 deny); autoMode do usuário com environment 38 e soft_deny 3; defaultMode bypassPermissions; claude-opus-5 em radar-baselines l.54; updatedInput em .claude/hooks → 0. O exagero está no sujeito e no alcance. A l.99 diz 'show Claude the block rules', ou seja, é o modelo que passa a ver as regras; o auto mode já as aplicava. O label diz 'o auto mode passa a ver'. A l.33 só toca uma sessão que esteja no Opus 5, e nenhuma medição mostra agente da casa no Opus 5 (este juiz roda no claude-opus-5-5). O custo do outro lado não foi pesado: as 98 regras somam 2221 bytes (~555 tokens) a mais em cada turno de auto mode.",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "cd ⟨checkout do core⟩; sed -n '33p;99p' data/2.1.353.txt; python3 -c 'json: len(permissions.deny)=98, len(join)=2221'; grep -n claude-opus-5 docs/onion/radar-baselines.yaml"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Label: 'na 2.1.353 o modelo, em auto mode, passa a ver as 98 regras de deny do projeto e as 3 soft_deny do usuário (~555 tokens por turno) e esbarra menos nelas; a cura da checagem no Opus 5 só toca sessão que caia nesse degrau de fallback'",
+    "medida": "nenhuma peça a entregar: é correção do label. Medido: deny 98 / 2221 bytes; settings.local.json 0 deny; radar-baselines l.54 claude-opus-5"
+   }
+  },
+  {
+   "alvo": "E_SUBAGENTE_NA_PASTA_REMOVIDA_E_AS_82_WORKTREES_1221",
+   "veredito": "EXAGERA",
+   "nota": "(1) git worktree list | wc -l = 82 reproduz, mas são 82 LINHAS com o checkout principal: 81 worktrees. (2) 'O caso exato da regressão' não se sustenta. A l.15 dispara quando a pasta em que o Claude Code PARTIU é removida com a sessão viva. A prática medida da casa remove a worktree DEPOIS que o agente termina, e subagente de Agent com isolation worktree parte da pasta do pai. O caso real de risco é a 2ª sessão aberta por 'claude --worktree' (ops/session-open.sh l.246 e l.487) com a worktree removida antes de a sessão acabar: NÃO MEDIDO. (3) A narrativa diz 'Na 2.1.348 a 2.1.352 ... o Grep e o Glob diziam No files found', mas a l.59 não marca regressão nem versão. Fica de pé: a bash-empty-result-guard.sh só vê o Bash (settings.json l.285, matcher Bash).",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "cd ⟨checkout do core⟩; git worktree list | wc -l; sed -n '15p;59p' data/2.1.353.txt; grep -n 'claude --worktree' ops/session-open.sh; grep -n -B1 bash-empty-result-guard .claude/settings.json"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Label: 'a 2.1.353 cura o subagente que nascia em pasta vazia quando a pasta de PARTIDA da sessão some (regressão da 2.1.348); na casa isso toca a sessão aberta por claude --worktree cuja worktree se remove com ela viva (81 worktrees hoje), não o subagente isolado, que parte da pasta do pai'; tirar da l.59 a atribuição à 2.1.348",
+    "medida": "nenhuma peça a entregar: é correção do label (o reteste com claude --worktree removida NÃO MEDIDO). Medido: git worktree list: 82 linhas = 1 principal + 81; session-open.sh l.246 e l.487 mandam a 2ª sessão para claude --worktree"
+   }
+  },
+  {
+   "alvo": "E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: 0 hooks SubagentStop e 0 FileChanged no .claude/settings.json, e o settings do usuário só tem Notification e Stop. baton-pulse.sh l.1385 FINAL_TOOLS = ('SubagentHandback', 'StructuredOutput'). Ressalva de forma: a l.38 é 'Fixed', ou seja, o SubagentStop já devia barrar e a cura estende isso ao caminho do handback. 'Capacidade oferecida' vale para a casa, que não tem SubagentStop.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "cd ⟨checkout do core⟩; grep -c -E '\"(SubagentStop|FileChanged)\"' .claude/settings.json; python3 json: hooks do ~/.claude/settings.json; grep -n FINAL_TOOLS .claude/validation/baton-pulse.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221",
+   "veredito": "SUSTENTA",
+   "nota": "Pergunta pertinente, ancorada no nó sustentado. Vale lembrar o teto: o CLAUDE_CODE_STOP_HOOK_BLOCK_CAP (grep → 0 na casa) limita quantas vezes o SubagentStop devolve o agente.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "cd ⟨checkout do core⟩; grep -rn CLAUDE_CODE_STOP_HOOK_BLOCK_CAP ops .claude/hooks .claude/validation (0)"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "E_WORKFLOW_RETOMADO_NAO_REEXECUTA_FORA_DE_ORDEM_1221",
+   "veredito": "EXAGERA",
+   "nota": "Superfícies reproduzem: 3 scripts em .claude/workflows; resumeFromRunId em onion-orchestration/SKILL.md l.69 e l.320; o diário de 2026-07-24 existe (agent_count 6, review_after 2026-11-21); remoteControlAtStartup true em ~/.claude/settings.json l.80. O label afirma como fato que 'em sessão de Remote Control (a do core liga por settings) o workflow segue sozinho depois do restart'. A l.93 diz 'can continue', e a própria narrativa admite que não mediu se remoteControlAtStartup faz da sessão uma 'Remote Control session'.",
+   "criterio": {
+    "id": "CU7_ALCANCE_DECLARADO_ERRADO",
+    "comando": "cd ⟨checkout do core⟩; sed -n 93p data/2.1.353.txt; ls .claude/workflows; grep -n resumeFromRunId .claude/skills/onion-orchestration/SKILL.md; grep -n remoteControlAtStartup ~/.claude/settings.json"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Label: 'a 2.1.353 cura o resume que re-executava agentes terminados fora de ordem; se a sessão da VPS com remoteControlAtStartup conta como sessão de Remote Control para o workflow seguir sozinho depois do restart não foi medido'",
+    "medida": "nenhuma peça a entregar: o reteste é o Q_RETESTE já aberto. Medido: l.93 'can continue'; remoteControlAtStartup l.80; nenhum run real medido"
+   }
+  },
+  {
+   "alvo": "Q_RETESTE_DO_RESUME_DE_WORKFLOW_NA_2_1_353_1221",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: o diário tem review_after 2026-11-21 (vencido) e registra agent_count 6 depois de morte de processo. O reteste proposto é barato e mede o que a nota não diz.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "cd ⟨checkout do core⟩; grep -n -E 'review_after|agent_count' .claude/diary/2026-07-24-workflow-resume-after-process-death-reexecutes.md"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "E_CURAS_QUE_ACERTAM_O_JEITO_DA_CASA_1221",
+   "veredito": "EXAGERA",
+   "nota": "Números reproduzem: CLAUDE.md com 26467 bytes, 61419 bytes com as regras, livu http no projeto em ~/.claude.json, CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS no env do usuário e remoteControlAtStartup true. Duas ligações caem. (1) A l.70 é cura do SANDBOX ('the sandbox's network prompt going missing after ... a teammate's report'), e não há sandbox em nenhum settings (projeto, local, usuário e managed: chave ausente). O nó a põe sob 'times de agentes'. (2) 'O repo não tem .mcp.json' é falso no core: .mcp.json existe (gitignored, doorbell stdio), habilitado por enabledMcpjsonServers no settings.local.json. A medição foi na worktree cc-r33, onde ele falta. Com isso, as curas de MCP stdio (l.46 e l.47) ficaram fora.",
+   "criterio": {
+    "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+    "comando": "cd ⟨checkout do core⟩; sed -n 70p data/2.1.353.txt; python3 json: sandbox em .claude/settings.json, settings.local.json e ~/.claude/settings.json (None); cat /etc/claude-code/managed-settings.json; ls -la .mcp.json; git check-ignore -v .mcp.json; python3 json .mcp.json → {'doorbell':'stdio'}"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Tirar a l.70 (sem sandbox na casa) e trocar 'o repo não tem .mcp.json' por 'o core tem .mcp.json local (doorbell, stdio, gitignored), que as worktrees não herdam', acrescentando as l.46 e l.47 como toque no doorbell",
+    "medida": "nenhuma peça a entregar: é correção da ligação. Medido: sandbox ausente nos 4 níveis; .mcp.json no core com doorbell stdio; ausente em cc-r33"
+   }
+  },
+  {
+   "alvo": "E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1221",
+   "veredito": "SUSTENTA",
+   "nota": "Reproduz: mcp_tool 0; updatedInput 0; opus-4-1/4.1 0; find -prune -delete 0 e a fixture em pretooluse-plugin-write-guard.sh l.646; memory:/isolation: em .claude/agents 0; DISABLE_TELEMETRY, DO_NOT_TRACK, ANTHROPIC_AUTH_TOKEN e ANTHROPIC_BASE_URL ausentes do env (só nomes); assemble-plugin.sh l.487-498 com os 8 campos; publish-door.sh l.885 com validate --strict; review-verdict.sh l.684 e onion-review.yml l.392 e l.577 com o --json-schema revertido. Nuance: grep '$.mcp.call' em .claude e ops dá 4 no core, não 0, mas todos em cópias de CHANGELOG/grafo dentro de .claude/worktrees/agent-*. Uso real 0, então a conclusão fica.",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "cd ⟨checkout do core⟩; grep -c '\"mcp_tool\"' .claude/settings.json; grep -rn '\\$\\.mcp\\.call' .claude ops; sed -n 487,498p .claude/utils/marketplace/assemble-plugin.sh; sed -n 885p ops/publish-door.sh; sed -n 684p .claude/validation/review-verdict.sh"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sustenta: nada a superar"
+   }
+  },
+  {
+   "alvo": "meta.TETO (comentário '16 nós') e SYNTHESIS.md l.31",
+   "veredito": "EXAGERA",
+   "nota": "O grafo tem 14 nós (2 do esqueleto e 12 da rodada), não 16 (2 e 14). O kg-radar --integrity conta 14 nós e 13 arestas. Contrato rc 0, radar --integrity --schema rc 0, sem caminho de máquina (grep /home/ e /tmp/ → 0).",
+   "criterio": {
+    "id": "CU6_FORMA_DO_GRAFO",
+    "comando": "cd ⟨checkout do core⟩; grep -c '^  - id:' <grafo> (14); bash .claude/validation/kg-contract-check.sh <grafo> (rc 0); bash .claude/validation/kg-radar.sh <grafo> --integrity --schema (rc 0, '14 nós, 13 arestas')"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "Corrigir para '14 nós (2 do esqueleto, 12 da rodada)' no meta e na SYNTHESIS, somando os nós de superação que o selo gravar",
+    "medida": "nenhuma peça a entregar: é correção da contagem. Medido: grep -c '^  - id:' = 14; radar: 14 nós, 13 arestas"
+   }
+  }
+ ],
+ "omissoes": [
+  {
+   "item": "l.72 (claude agents corta pergunta longa; a 2ª pergunta de sessão de fundo some depois da 1ª)",
+   "superficie": "baton-pulse.sh l.16 e l.1354 (lê claude agents --json; status waiting → 'espera o maestro'), ops/session-open.sh l.257, ops/onion-attach.sh l.15",
+   "medida": "grep -rln 'claude agents' → 10 arquivos da maquinaria; a casa vive de sessões de fundo esperando o maestro"
+  },
+  {
+   "item": "l.30 (Claude inventa chamadas e resultados com --tools \"\")",
+   "superficie": "docs/evolution/research/a2a-ida-e-volta-vps-notebook-2026-10/session/install-a2a-rt.sh l.24 (claude --tools \"\" --strict-mcp-config ... só com o MCP a2a-rt) e o caso do lint-selftest l.22542",
+   "medida": "grep -F -- '--tools \"\"' → 1 instalador e 1 caso; se 'all tools turned off' inclui a sessão que só tem tools de MCP NÃO MEDIDO"
+  },
+  {
+   "item": "l.46 e l.47 (stderr de MCP stdio no debug log; mudança de lista de tools perdida ou tool nova sumindo)",
+   "superficie": ".mcp.json do core (doorbell, stdio, gitignored) habilitado por settings.local.json enabledMcpjsonServers",
+   "medida": "python3 json .mcp.json → {'doorbell': 'stdio'}; a rodada declarou que o repo não tem .mcp.json porque mediu na worktree"
+  },
+  {
+   "item": "l.24 (comandos de fundo parados quando o terminal fecha com a sessão indo ao fundo)",
+   "superficie": ".claude/commands/meta/restart.md l.84 e l.103 (fundo nativo, /background), ops/session-open.sh l.27 (claude --bg --resume)",
+   "medida": "grep -rln '/background' → restart.md, aside-router.sh, lint-selftest; o drain do /meta:restart move sessões ao fundo"
+  }
+ ],
+ "cu4_superacao": "As duas SUPERSEDES têm alvo existente na r32: l.56 E_QUEM_SERVE_HOST_2_1_352_BRIDGE_2_1_323_REVISOR_2_1_332_1218 e l.88 Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218. O estado dos dois caiu pela medição de hoje: host e processo de 2.1.352 para 2.1.353 (claude --version; cc-delta-census) e alvo do SDK de 0.3.352 para 0.3.353 (npm view). O pin v1.0.298 segue. Nenhum outro nó da r32 caiu: os Stop hooks seguem sem last_assistant_message (grep -c → 0 nos dois) e o SAC-987 não chegou à main; o E_CITED_DIRECTIVE da 2.1.352 não foi re-medido (rc 4 por lease), então não caiu, ficou não medido; remoteControlAtStartup segue true. Decisão: SUSTENTA os dois SUPERSEDES; x_supersedes_none não se aplica. Cada nó EXAGERA ou REPROVA desta rodada gera C_SUPERACAO_20261221_* com TRACES_TO."
+}
