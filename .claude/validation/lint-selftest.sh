@@ -12492,6 +12492,7 @@ run_baton_grant_selftests() {
     printf '#!/usr/bin/env bash\n# placeholder da bancada (merge verificado): nunca roda\necho placeholder\n' > "${w}/proj/ops/pr-merge-verified.sh"
     cp "${eng}" "${REPO_ROOT}/.claude/utils/approval/one_touch.py" "${w}/proj/.claude/utils/approval/"
     cp "${hk}/userprompt-one-touch-approval.sh" "${w}/proj/.claude/hooks/"
+    mkdir -p "${w}/proj/.claude/hooks/lib"; cp "${hk}/lib/grant_pulse_kick.py" "${w}/proj/.claude/hooks/lib/"   # SAC-1580
     printf 'members:\n  - id: core-bancada\n    kind: source\n    remote: github.com/onion-bancada/core\n    local_path: "%s"\n' "${w}/proj" \
       > "${w}/proj/docs/evolution/federation/members.yaml"
     cp -r "${hk}/pretooluse-moat-gate.sh" "${hk}/pretooluse-baton-grant-guard.sh" "${hk}/lib" "${w}/h/"
@@ -12797,6 +12798,32 @@ BGPY
   _bgcase "(g31) o temporário plantado como symlink não sobrescreve a concessão de outra sessão" "${E}" \
     $'        _unlink(tmp)                                     # sobra de um hook morto com o mesmo pid\n        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)' \
     $'        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)' _bg_g31
+  # (g32)-(g33) SAC-1580: a concessão grava o marcador grant-pulse-<sessão>.tsv (o motor) e o auxiliar do hook dispara o
+  #   pulso completo EM FUNDO com --self (fora do motor: o pulso não vira fecho do veto, REGRA 117). O medidor é um falso que
+  #   grava os argumentos.
+  printf '#!/usr/bin/env bash\nprintf "%%s " "$@" > "%s/fakepulse.args"\n' "${d}" > "${d}/fakepulse.sh"
+  local K=proj/.claude/hooks/lib/grant_pulse_kick.py H=proj/.claude/hooks/userprompt-one-touch-approval.sh
+  _bg_g32() { local o i; rm -f "${d}/fakepulse.args" "${ST}/grant-pulse-${SID}.tsv"
+    o="$(BATON_STATE_DIR="${ST}" ONION_BATON_GRANT_PULSE_CMD="${d}/fakepulse.sh" _bgu "$1" "batuta dourada por 4h")"
+    for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "${d}/fakepulse.args" ] && break; sleep 0.5; done
+    BG_WHY="saída: ${o:0:300} · args: $(cat "${d}/fakepulse.args" 2>/dev/null) · marcador: $(cat "${ST}/grant-pulse-${SID}.tsv" 2>/dev/null)"
+    case "${o}" in *"dispara o pulso completo em fundo"*) ;; *) return 1 ;; esac   # o JSON sai com ensure_ascii: só trecho ASCII
+    grep -q -- "--self ${SID} \$" "${d}/fakepulse.args" 2>/dev/null \
+      && grep -qE "^[0-9]+	[0-9]+	${ST}/grant-pulse-${SID}.out\$" "${ST}/grant-pulse-${SID}.tsv" 2>/dev/null; }
+  _bgcase "(g32) a concessão grava o marcador e o hook dispara o pulso em fundo com --self (SAC-1580)" "${E}" \
+    'diary_path(), mark_grant_pulse(sid, now)))' 'diary_path(), ""))' _bg_g32
+  _bgcase "(g32b) o hook chama o auxiliar que dispara o pulso" "${H}" \
+    '[ -f "${HERE}/lib/grant_pulse_kick.py" ] && printf' '[ -f "${HERE}/lib/nao-existe.py" ] && printf' _bg_g32
+  _bgcase "(g32c) o pid do pulso vai ao marcador" "${K}" \
+    '            fh.write("%s\t%d\t%s\n" % (f[0], p.pid, out))' '            fh.write("%s\t-\t%s\n" % (f[0], out))' _bg_g32
+  # (g33) medidor ausente: a concessão fica e o marcador segue com «-» (a barra (7) do hook de fim de turno cobra)
+  _bg_g33() { local o; rm -f "${ST}/grant-pulse-${SID}.tsv"
+    o="$(BATON_STATE_DIR="${ST}" ONION_BATON_GRANT_PULSE_CMD="${d}/nao-existe.sh" _bgu "$1" "batuta dourada por 4h")"
+    BG_WHY="saída: ${o:0:300} · marcador: $(cat "${ST}/grant-pulse-${SID}.tsv" 2>/dev/null)"
+    case "${o}" in *concedida*) ;; *) return 1 ;; esac
+    grep -qE "^[0-9]+	-	" "${ST}/grant-pulse-${SID}.tsv" 2>/dev/null; }
+  _bgcase "(g33) medidor ausente: a concessão fica e o marcador segue cobrando" "${K}" \
+    '        if not os.path.isfile(pulse):' '        if False:' _bg_g33
   # (g19) digitar no painel de OUTRA sessão (orquestração da casa) segue passando: o tmux da bancada resolve o alvo
   if command -v tmux >/dev/null 2>&1 && TMUX= tmux -L "onion-bg-$$" new-session -d -s bg 2>/dev/null; then
     local _bgp; _bgp="$(TMUX= tmux -L "onion-bg-$$" display-message -p -t bg '#{pane_id}')"
@@ -12807,7 +12834,7 @@ BGPY
   else record_skip "baton-grant: (g19) tmux ausente → pulado"; fi
   unset -f _bg_g16 _bg_g17 _bg_g18
   unset -f _bgw _bgenv _bgu _bgt _bgforge _bgm _bgwr _bgok _bgcase _bg_g1 _bg_g2 _bg_g3 _bg_g4a _bg_g4b _bg_g5 _bg_g6a _bg_g6b _bg_g7 _bg_g8 _bg_g9 _bg_g10 \
-    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25 _bg_g26 _bg_g27 _bg_g28 _bg_g29 _bgpy _bg_g30 _bg_g31
+    _bg_g11 _bg_g12 _bg_g13 _bg_g14a _bg_g14b _bg_g15 _bgas _bg_g20 _bg_g21 _bg_g22 _bg_g23 _bg_g24 _bg_g25 _bg_g26 _bg_g27 _bg_g28 _bg_g29 _bgpy _bg_g30 _bg_g31 _bg_g32 _bg_g33
   rm -rf "${d}"
 }
 run_moat_gate_selftests() {
@@ -74577,6 +74604,74 @@ BP_CP
     [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q 'ORPHAN_HEAVY pid 6001 .*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001' <<< "${q}"; }
   _bpcase "(cp5) órfão pesado não deixa a batida calar no --quiet" \
     "changed = changed or bool(HEAVY)" "changed = changed or False" _bp_cp5
+  # (rl1)-(rl4) REALOCAR (SAC-1580): gates pesados concorrentes na mesma máquina, de um /proc FALSO com cmdline. Nenhum
+  #     processo real é lido. Sessão rl-sess (o pid vivo da bancada) → pre-commit 8001 (20 min, o mais velho, fica) → lint
+  #     8002 (aninhado: o mesmo gate, não conta). Órfão 8003 = advance do ciclo do SAC-77 (10 min, cwd fora: dona não
+  #     medida) é o 2º gate de topo, o que se realoca. O pre-commit roda numa worktree FORA do cwd da sessão (o caso medido
+  #     em 21/12): a dona sai só pelo ancestral. O grep 8004 cita lint-artifacts.sh no 4º argumento: não é gate.
+  #     Rota do REALOCAR = a 1ª de offload-routes.tsv. Carga 3 (abaixo da régua): sai só pelo teto de 1 gate.
+  python3 - "${sb}" "$$" <<'BP_RL'
+import json, os, sys
+sb, SP = sys.argv[1], int(sys.argv[2]); HZ = os.sysconf('SC_CLK_TCK'); UP = 100000; W = 10
+def mk(root, pid, comm, ppid, age, argv, cwd=None):
+    d = f'{sb}/{root}/{pid}'; os.makedirs(d, exist_ok=True)
+    f = ['S', ppid, 1, 1, 0, -1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 20, 0, 1, 0, int((UP - age) * HZ), 0, 0]
+    open(f'{d}/stat', 'w').write(f'{pid} ({comm}) ' + ' '.join(str(x) for x in f) + '\n')
+    open(f'{d}/status', 'w').write(f'Name:\t{comm}\nUid:\t1000\t1000\t1000\t1000\n')
+    open(f'{d}/cgroup', 'w').write('0::/user.slice/tmux-spawn-x.scope\n')
+    open(f'{d}/cmdline', 'wb').write(b'\0'.join(a.encode() for a in argv) + b'\0')
+    if cwd: os.symlink(cwd, f'{d}/cwd')
+for root, one in (('proc-rla', 0), ('proc-rlb', 0), ('proc-rl1a', 1), ('proc-rl1b', 1)):
+    k = root.endswith('b'); os.makedirs(f'{sb}/{root}', exist_ok=True); open(f'{sb}/{root}/uptime', 'w').write(f'{UP + W * k}.00 0\n')
+    mk(root, 1, 'systemd', 0, UP, ['/sbin/init'])
+    mk(root, SP, 'claude', 1, 3600, ['claude'], cwd=f'{sb}/cw')
+    if not one:
+        mk(root, 8001, 'bash', SP, 1200, ['bash', '.githooks/pre-commit'], cwd='/elsewhere-wt')   # worktree fora do cwd da sessão: a dona só pelo ancestral
+        mk(root, 8002, 'bash', 8001, 1100, ['bash', f'{sb}/cw/.claude/validation/lint-artifacts.sh'], cwd=f'{sb}/cw')
+    mk(root, 8003, 'bash', 1, 600, ['bash', '.claude/validation/engineer-cycle.sh', 'advance', 'SAC-77', 'pre-pr'], cwd='/elsewhere')
+    mk(root, 8004, 'grep', SP, 900, ['grep', '-n', 'x', '.claude/validation/lint-artifacts.sh'], cwd=f'{sb}/cw')
+print(json.dumps([{'pid': SP, 'cwd': f'{sb}/cw', 'kind': 'interactive', 'sessionId': 'sid-rl-sess', 'name': 'rl-sess', 'status': 'idle'}]),
+      file=open(f'{sb}/peers-rl.json', 'w'))
+BP_RL
+  mkdir -p "${sb}/state-rl"; cp "${sb}/state/parked.tsv" "${sb}/state/grants.tsv" "${sb}/state-rl/" 2>/dev/null
+  printf '# rótulo\tendereço\nnb\tonion-nb\n' > "${sb}/state-rl/offload-routes.tsv"
+  _bprl() { BP_STATE="${sb}/state-rl" BP_PROC="${sb}/proc-rl${BP_RLV:-}a" BP_PROCB="${sb}/proc-rl${BP_RLV:-}b" BP_WIN=10 BP_LOAD="${BP_RLLOAD:-${sb}/loadavg-3}" \
+    _bpr "$1" --peers "${sb}/peers-rl.json" "${@:2}"; }
+  # (rl1) 2 gates de topo: REALOCAR no TSV e no topo do relatório, fica o mais velho (com a dona), realoca o 8003 com o card
+  #       e a rota; o aninhado e o grep não contam; o carimbo leva `realloc 2 <load> 8003`
+  _bp_rl1() { local a m; rm -f "${sb}/state-rl/last-pulse-sid-rl.tsv"; a="$(_bprl "$1" --tsv --self sid-rl)"; m="$(_bprl "$1")"
+    BP_WHY="$(grep -E '^(realloc|gap)' <<< "${a}" | tr '\t\n' ' |' | head -c 600) · 1ª: $(head -1 <<< "${m}") · carimbo: $(grep realloc "${sb}/state-rl/last-pulse-sid-rl.tsv" 2>/dev/null | tr '\t' ' ')"
+    grep -q "^realloc${T}8003${T}REALLOC${T}nb${T}${T}2${T}/proc${T}REALOCAR: 2 gates pesados na máquina (teto 1) · carga 3.00 · fica: pid 8001 «pre-commit» 20min (dona rl-sess) · realocar: pid 8003 «cycle-advance» SAC-77 10min (cwd /elsewhere, dona NÃO MEDIDA) · cura: a dona fecha em checkpoint (ONION_PRECOMMIT_CHECKPOINT=1 git commit) e manda o gate completo à rota «nb» (onion-nb) (o pulso não mata)\$" <<< "${a}" \
+      && head -1 <<< "${m}" | grep -q '^REALOCAR: 2 gates' \
+      && grep -q "^realloc${T}2${T}3.00${T}8003\$" "${sb}/state-rl/last-pulse-sid-rl.tsv"; }
+  _bpcase "(rl1) 2 gates de topo na máquina saem REALOCAR com a dona, o card e a rota (SAC-1580)" \
+    "    if _over or _hot:" "    if False:" _bp_rl1
+  _bpcase "(rl1b) o gate aninhado (o lint dentro do pre-commit) não conta como outro gate" \
+    "            if q in PGATE: top = False; break" "            if False: top = False; break" _bp_rl1
+  _bpcase "(rl1c) o script citado depois do 3º argumento (um grep) não é gate" \
+    "        if any(a == suf or a.endswith('/' + suf) for a in argv[:3]) and (word is None or word in argv):" "        if any(a == suf or a.endswith('/' + suf) for a in argv) and (word is None or word in argv):" _bp_rl1
+  _bpcase "(rl1d) o carimbo leva o REALOCAR para o hook de fim de turno cobrar" \
+    "            if REALLOC: fh.write(" "            if False: fh.write(" _bp_rl1
+  _bpcase "(rl1e) a dona do gate sai pelo ancestral sessão" \
+    "            if q in sess_pid and gown is None: gown = next(" "            if False and gown is None: gown = next(" _bp_rl1
+  # (rl2) 1 gate só: com a carga abaixo da régua, nada; com a carga na régua (20 ≥ 15), REALOCAR do próprio gate
+  _bp_rl2() { local lo hi; lo="$(BP_RLV=1 _bprl "$1" --tsv)"; hi="$(BP_RLV=1 BP_RLLOAD="${sb}/loadavg-20" _bprl "$1" --tsv)"
+    BP_WHY="baixa: $(grep '^realloc' <<< "${lo}" | tr '\t' ' ') · alta: $(grep '^realloc' <<< "${hi}" | tr '\t' ' ')"
+    ! grep -q "^realloc${T}" <<< "${lo}" && grep -q "^realloc${T}8003${T}REALLOC${T}nb${T}${T}1${T}/proc${T}REALOCAR: 1 gate pesado com a carga 20.00 na régua 15 · carga 20.00 · realocar: pid 8003" <<< "${hi}"; }
+  _bpcase "(rl2) 1 gate com a carga na régua sai REALOCAR; abaixo dela, não" \
+    "    _hot = bool(GATES) and _l1 is not None and _l1 >= drain_thr" "    _hot = False" _bp_rl2
+  # (rl3) sem o censo de <proc>: lacuna dita, nunca «0 gates»
+  _bp_rl3() { local a; a="$(BP_PROC="${sb}/proc-nao-existe" BP_WIN=10 BP_STATE="${sb}/state-rl" _bpr "$1" --tsv --peers "${sb}/peers-rl.json")"
+    BP_WHY="$(grep -E '^gap' <<< "${a}" | tr '\t\n' ' |' | head -c 400)"
+    grep -q "^gap${T}.*REALOCAR NÃO MEDIDO (sem o censo de <proc>)" <<< "${a}" && ! grep -q "^realloc${T}" <<< "${a}"; }
+  _bpcase "(rl3) censo de <proc> ilegível vira lacuna do REALOCAR, nunca 0 gates" \
+    "    gaps.append('REALOCAR NÃO MEDIDO (sem o censo de <proc>)" "    pass  # ('REALOCAR NÃO MEDIDO (sem o censo de <proc>)" _bp_rl3
+  # (rl4) o REALOCAR acorda o --quiet mesmo com o sha igual, e sai na 1ª linha
+  _bp_rl4() { local sha q; sha="$(_bprl "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bprl "$1" --quiet --last-sha "${sha:-0}")"
+    BP_WHY="sha=${sha} · $(head -c 300 <<< "${q}")"
+    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && head -1 <<< "${q}" | grep -q '^REALOCAR: 2 gates'; }
+  _bpcase "(rl4) REALOCAR não deixa a batida calar no --quiet" \
+    "changed = changed or bool(REALLOC)" "changed = changed or False" _bp_rl4
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
@@ -74932,6 +75027,30 @@ SG_T7
     rc="$(_sgrun "$1" plain)"; kill "${hp}" 2>&1; wait "${hp}" 2>/dev/null; rm -f "${d}/locked"
     SG_WHY="rc=${rc} · linhas $(wc -l < "${d}/st/turn-lines.tsv")"; [ "${rc}" = 0 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 0 ] && grep -q 'trava ocupada' "${d}/out"; }
   _sgcase "(t6) trava ocupada ⇒ sem linha e lacuna dita" "                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "                try: break" _sgt6
+  # (r1)-(g1) SAC-1580: REALOCAR e a concessão da batuta cobrados no fim do turno. O carimbo traz `realloc <n> <load> <pids>`;
+  #     o marcador <estado>/grant-pulse-<sessão>.tsv (epoch, pid, saída) é o que o baton_grant.py grava ao disparar o pulso.
+  _sgrl() { printf 'pulse\t%s\tabc\nrealloc\t3\t22.5\t8003,8004\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; }
+  # (r1) REALOCAR só relatado barra; SendMessage não-falho cumpre; o que falhou não; o comentário em card cumpre
+  _sgr1() { _sgrl; local a b c e; a="$(_sgrun "$1" esc_none)"; grep -q 'exigiu REALOCAR (3 gates pesados na máquina, carga 22.5; a realocar: pid 8003,8004)' "${d}/out" || a="sem-msg"
+    b="$(_sgrun "$1" dr_msg)"; c="$(_sgrun "$1" dr_msgfail)"; e="$(_sgrun "$1" dr_note)"; SG_WHY="só relato ${a} · mensagem ${b} · mensagem falha ${c} · card ${e}"
+    [ "${a}" = 2 ] && [ "${b}" = 0 ] && [ "${c}" = 2 ] && [ "${e}" = 0 ]; }
+  _sgcase "(r1) REALOCAR ignorado barra o turno (SAC-1580)" "    if not _realloc_done:" "    if False:" _sgr1
+  _sgcase "(r1b) SendMessage cumpre o REALOCAR" "    _realloc_done = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note" "    _realloc_done = _any_note" _sgr1
+  _sgcase "(r1c) o carimbo com realloc é lido" "            realloc = next(" "            realloc = None and next(" _sgr1
+  # (g1) concessão neste turno sem carimbo do pulso barra; com o carimbo depois da concessão sai; concessão antiga não barra
+  _sgg1() { local a b c; rm -f "${d}/st/last-pulse-S1.tsv"; printf '%s\t4242\t/x/grant-pulse-S1.out\n' "${NOW}" > "${d}/st/grant-pulse-S1.tsv"
+    a="$(_sgrun "$1" plain)"; grep -q 'a batuta foi concedida neste turno e o pulso NÃO carimbou' "${d}/out" || a="sem-msg"
+    _sgstamp0 "$(( NOW + 5 ))"; b="$(_sgrun "$1" plain)"
+    rm -f "${d}/st/last-pulse-S1.tsv"; printf '%s\t4242\t/x\n' "$(( NOW - 3600 ))" > "${d}/st/grant-pulse-S1.tsv"; c="$(_sgrun "$1" plain)"
+    rm -f "${d}/st/grant-pulse-S1.tsv"; SG_WHY="sem carimbo ${a} · carimbo depois ${b} · concessão antiga ${c}"
+    [ "${a}" = 2 ] && [ "${b}" = 0 ] && [ "${c}" = 0 ]; }
+  _sgcase "(g1) concessão da batuta sem o pulso no turno barra (SAC-1580)" \
+    "    if _ge is not None and _ge >= int(t0) - 120 and (stamp_pe is None or stamp_pe < _ge):" "    if False:" _sgg1
+  _sgcase "(g1b) o carimbo do pulso depois da concessão cumpre" \
+    " and (stamp_pe is None or stamp_pe < _ge):" ":" _sgg1
+  _sgcase "(g1c) a concessão de um turno anterior não barra o de agora" \
+    "    if _ge is not None and _ge >= int(t0) - 120 and" "    if _ge is not None and" _sgg1
+  unset -f _sgrl _sgr1 _sgg1
   unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt7 _sgt8 _sgt8b _sgt9 _sgt10 _sgt11 _sgt9b _sgt12 _sgt13 _sgt14 _sgt14b _sgt14c _sgt3 _sgt4 _sgt5 _sgt6
   unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
   rm -rf "${d}"

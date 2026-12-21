@@ -21,6 +21,10 @@
 #       contam, nem status.transition; o id vem do ID_OK do create-search-gate.py (fonte única));
 #   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
 #       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
+#   (6) o carimbo deste turno exigiu REALOCAR (SAC-1580: mais de 1 gate pesado na máquina, ou 1 com a carga na régua) e o
+#       turno não mandou SendMessage não-falho nem comentou num card (como o DRENAR);
+#   (7) a batuta foi concedida neste turno (o marcador <estado>/grant-pulse-<sessão>.tsv, que o baton_grant.py grava ao
+#       disparar o pulso) e não há carimbo do pulso desta sessão neste turno.
 #   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
 #   v2 cobra a mensagem às sessões donas dos processos que mais consomem CPU.
 #
@@ -275,19 +279,21 @@ reasons = []
 # then bash …`, `sudo bash …` e `source …`. O carimbo é dado de máquina, escrito por quem rodou. Vale qualquer caminho
 # que rodou o pulso nesta sessão neste turno: o Bash, a injeção `!` da página e um subagente da sessão (que herda o id).
 # Carimbo que não grava (lacuna dita pelo pulso) deixa o /loop barrado até o teto anti-laço.
-cards, esc, stamp_in_turn, drain, offload = [], [], False, None, None
+cards, esc, stamp_in_turn, drain, offload, realloc, stamp_pe = [], [], False, None, None, None, None
 if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
     sp = os.path.join(state, f'last-pulse-{sid}.tsv')
     try:
         lines = open(sp, encoding='utf-8').read().splitlines()
         head = lines[0].split('\t') if lines else []
         pe = int(head[1]) if len(head) >= 2 and head[0] == 'pulse' and head[1].isdigit() else None
+        stamp_pe = pe
         if pe is not None and pe >= int(t0):
             stamp_in_turn = True
             cards = [l.split('\t')[1] for l in lines[1:] if l.startswith('dispatch\t') and len(l.split('\t')) >= 2]
             esc = [tuple(l.split('\t')[1:4]) for l in lines[1:] if l.startswith('escalate\t') and len(l.split('\t')) >= 4]
             drain = next((l.split('\t')[1:3] for l in lines[1:] if l.startswith('drain\t') and len(l.split('\t')) >= 3), None)
             offload = next((l.split('\t')[1:4] for l in lines[1:] if l.startswith('offload\t') and len(l.split('\t')) >= 4), None)
+            realloc = next((l.split('\t')[1:4] for l in lines[1:] if l.startswith('realloc\t') and len(l.split('\t')) >= 4), None)
     except (OSError, ValueError):
         pass
 ran_pulse = stamp_in_turn
@@ -383,6 +389,30 @@ if offload:
         reasons.append(f'o pulso deste turno exigiu OFFLOAD do card {_ocard} para «{_olabel}» ({_oaddr}) e o turno não agiu: '
                        f'mande o card inteiro à rota (SendMessage para «{_oaddr}»), ou registre no card por que não '
                        f'(`bash .claude/utils/task-manager/tm.sh comment.add {_ocard} "não fiz offload porque …"`)')
+# (6) REALOCAR (SAC-1580): gates pesados concorrentes na máquina. Cumpre como o DRENAR: SendMessage não-falho (o pedido à dona
+# do gate para fechar em checkpoint e mandar o gate à rota) ou o comentário num card (por que não realocou). LIMITE DA v1:
+# qualquer destinatário serve, porque o hook só vê o destinatário.
+if realloc:
+    _realloc_done = any(n == 'SendMessage' and _i not in failed and cmd.strip() for n, cmd, _i in tools) or _any_note
+    if not _realloc_done:
+        reasons.append(f'o pulso deste turno exigiu REALOCAR ({realloc[0]} gates pesados na máquina, carga {realloc[1]}; a realocar: '
+                       f'pid {realloc[2]}) e o turno só relatou: peça à dona que feche em checkpoint '
+                       '(ONION_PRECOMMIT_CHECKPOINT=1 git commit) e mande o gate à rota (SendMessage), ou registre no card por que não '
+                       '(`tm.sh comment.add <card> "não realoquei porque …"`)')
+# (7) A CONCESSÃO DA BATUTA (SAC-1580): o hook UserPromptSubmit (baton_grant.py) dispara o pulso e grava
+# <estado>/grant-pulse-<sessão>.tsv. Concessão neste turno sem o carimbo do pulso neste turno = o alinhamento do fluxo
+# não foi medido na passagem da batuta.
+if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
+    try:
+        _gm = open(os.path.join(state, f'grant-pulse-{sid}.tsv'), encoding='utf-8').read().split('\t')
+        _ge = int(_gm[0]) if _gm and _gm[0].isdigit() else None
+    except (OSError, ValueError):
+        _ge = None
+    # o hook UserPromptSubmit roda ANTES de o harness gravar o prompt (medido em 2026-11-18): folga de 120 s no início do turno
+    # e só barra sem carimbo DEPOIS da concessão (o pulso em fundo que terminou depois do turno curto da concessão vale)
+    if _ge is not None and _ge >= int(t0) - 120 and (stamp_pe is None or stamp_pe < _ge):
+        reasons.append('a batuta foi concedida neste turno e o pulso NÃO carimbou (o disparo em fundo não terminou ou falhou): '
+                       'rode `bash .claude/validation/baton-pulse.sh --self "$CLAUDE_CODE_SESSION_ID"` e cumpra as linhas de ação')
 if not reasons:
     sys.exit(0)
 

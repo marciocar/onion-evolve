@@ -105,6 +105,16 @@
 #                    (caminho ou branch com o id), vai INTEIRO à 1ª rota de <estado>/offload-routes.tsv (rótulo⇥endereço).
 #                    Sem rota: «OFFLOAD sem rota declarada», sem ação nem carimbo. --tsv `offload`, carimbo `offload <card>
 #                    <rótulo> <endereço>`. Quem cobra os dois é o stop-baton-dispatch-guard.sh, barras (4) e (5).
+#   REALOCAR         (SAC-1580, 2026-12-21) gates pesados concorrentes na MESMA máquina. Medido em 21/12: 6 gates do core juntos na
+#                    VPS, lint de 40 a 50 min (contra 15 a 20 sozinho), carga 17 a 37, notebook livre. O censo de <proc> lê a
+#                    cmdline SÓ para o rótulo (lint-artifacts.sh, lint-selftest.sh, .githooks/pre-commit, engineer-cycle.sh
+#                    advance, o pr-finalize do core, como script nos 3 primeiros argumentos) e o id de card dos args; a cmdline
+#                    não sai do censo. Conta o gate de TOPO (sem ancestral gate). Sai com mais de BATON_REALLOC_MAX_GATES (1)
+#                    gates, ou com 1 e a carga na régua do DRENAR; fica o mais velho, os outros se realocam (checkpoint e a 1ª
+#                    rota de offload-routes.tsv; sem rota, a vaga do load-lease). Dona pelo ancestral sessão, senão pelo cwd.
+#                    Topo, --tsv `realloc`, sha, carimbo `realloc <n> <load> <pids>`, acorda o --quiet; cobra a barra (6).
+#                    Censo sem medida = lacuna «REALOCAR NÃO MEDIDO», nunca «0 gates». A concessão da batuta dispara o pulso
+#                    (o motor baton_grant.py grava o marcador e o hook lib/grant_pulse_kick.py lança o pulso, SAC-1580), e a barra (7) cobra o carimbo no turno da concessão.
 #   --record (SAC-509, desligado por padrão): acrescenta a <estado>/pulses.tsv uma linha por sessão medida:
 #                    epoch · sha · sessão · classe · min ociosa · tamanho da fila · oferta feita · aceita. «aceita» sai `-`:
 #                    o pulso não sabe se a sessão pegou o card; quem fecha é a batida seguinte, cruzando as linhas.
@@ -462,13 +472,26 @@ _pct="${BATON_PROC_CENSUS_TIMEOUT_S:-40}"; case "${_pct}" in ''|*[!0-9]*|0*) _pc
 _pcd="${BATON_TMP_OLD_DAYS:-3}"; case "${_pcd}" in ''|*[!0-9.]*) _pcd="3" ;; esac
 timeout "${_pct}" python3 -I -B - "${BATON_PROC:-/proc}" "${BATON_PROC_B:-}" "${_pcw}" "${BATON_TMP_ROOT:-/tmp}" "${_pcd}" \
   "$(( _pct > 10 ? _pct - 5 : _pct / 2 + 1 ))" "${BATON_NOW:-}" > "${PC_FILE}" 2> "${TMPD}/proc-census.err" <<'PCENSUS' &
-import os, sys, time
+import os, re, sys, time
 proc_a, proc_b, win, tmp_root, old_days, budget, now_env = sys.argv[1:8]
 win, old_days, budget = float(win), float(old_days), float(budget)
 deadline = time.monotonic() + budget
 HZ = os.sysconf('SC_CLK_TCK')
 SELF = {os.getpid(), os.getppid()}   # o próprio censo e o `timeout` dele não entram na conta de ninguém
 def out(*f): print('\t'.join(str(x).replace('\t', ' ').replace('\n', ' ') for x in f))
+# GATE PESADO (SAC-1580): a cmdline se lê SÓ aqui, para dar o rótulo do gate e o id de card dos args; ela nunca sai do
+# censo (pode levar segredo). Assinatura = (rótulo, sufixo do argumento-script, palavra exigida em outro argumento ou None).
+GATE_SIGS = (('lint', '.claude/validation/lint-artifacts.sh', None), ('bench', '.claude/validation/lint-selftest.sh', None),
+             ('pre-commit', '.githooks/pre-commit', None), ('pre-commit', '.git/hooks/pre-commit', None),
+             ('cycle-advance', '.claude/validation/engineer-cycle.sh', 'advance'), ('pr-finalize', 'ops/pr-finalize.sh', None))   # (core-only): fora do core o processo não existe e a assinatura não casa
+CARD_ARG = re.compile(r'^[A-Z]{2,6}-[0-9]{1,6}$')
+def gate_of(argv):
+    for lab, suf, word in GATE_SIGS:
+        # só os 3 primeiros argumentos podem ser o script (o interpretador e uma flag dele): o nome do script citado
+        # mais adiante (num grep, num commit -m) não faz gate
+        if any(a == suf or a.endswith('/' + suf) for a in argv[:3]) and (word is None or word in argv):
+            return lab, next((a for a in argv if CARD_ARG.match(a)), '')
+    return '', ''
 def snap(root, full):
     # pid → [comm, ppid, próprio (utime+stime), filhos colhidos (cutime+cstime), início, uid, cgroup, cwd]
     try: names = os.listdir(root)
@@ -481,7 +504,7 @@ def snap(root, full):
         try: s = open(os.path.join(b, 'stat'), encoding='utf-8', errors='replace').read()
         except OSError: continue   # o processo saiu entre o listdir e o open
         r = s.rfind(')'); f = s[r + 2:].split()
-        try: v = [s[s.find('(') + 1:r], int(f[1]), int(f[11]) + int(f[12]), int(f[13]) + int(f[14]), int(f[19]), -1, '?', '?']
+        try: v = [s[s.find('(') + 1:r], int(f[1]), int(f[11]) + int(f[12]), int(f[13]) + int(f[14]), int(f[19]), -1, '?', '?', '', '']
         except (IndexError, ValueError): continue
         if full:
             try:   # o uid real da linha Uid: do status; sem ela, o dono do diretório
@@ -494,6 +517,8 @@ def snap(root, full):
             try:
                 v[7] = os.readlink(os.path.join(b, 'cwd'))
                 if v[7].endswith(' (deleted)'): v[7] = v[7][:-len(' (deleted)')]   # worktree removida: a dona ainda casa pelo caminho
+            except OSError: pass
+            try: v[8], v[9] = gate_of(open(os.path.join(b, 'cmdline'), 'rb').read(65536).decode('utf-8', 'replace').split('\0'))
             except OSError: pass
         d[int(p)] = v
     if not d: return None, f'{root}: nenhum processo lido'
@@ -531,7 +556,7 @@ def cpu():
         else: delta = v[2] + v[3]   # nasceu na janela (ou o pid foi reusado: outro início)
         pct = max(0, delta) / HZ / dt * 100
         age = '' if up is None else f'{max(0.0, up - v[4] / HZ):.0f}'
-        out('proc', p, v[1], f'{pct:.1f}', age, v[5], v[0], v[6], v[7])
+        out('proc', p, v[1], f'{pct:.1f}', age, v[5], v[0], v[6], v[7], v[8], v[9])
 cpu()
 # o /tmp é contado DEPOIS da 2ª foto: dentro da janela, a varredura (14 mil entradas, cache frio) comia o orçamento da CPU
 # e o teto estourado escondia a causa. Estourou aqui, sai parcial e dito.
@@ -2098,7 +2123,8 @@ def drline(x):
             + (f' · roubo de CPU {x[3]:.0f}% do provedor: drenar ajuda pouco, a alavanca é o OFFLOAD' if x[3] is not None and x[3] > 50 else ''))
 OFFLOAD = None   # (card, título, rótulo, endereço)
 routes_p = os.path.join(state_dir, 'offload-routes.tsv')
-if DRAIN:
+def first_route(who):
+    """A 1ª rota de offload-routes.tsv (rótulo, endereço), ou None. Fonte única do OFFLOAD e do REALOCAR (SAC-1580)."""
     _route = None
     try:
         for _ln in open(routes_p, encoding='utf-8', errors='replace'):
@@ -2106,7 +2132,10 @@ if DRAIN:
             _rf = [x.strip() for x in _ln.rstrip('\n').split('\t')]
             if len(_rf) >= 2 and _rf[0] and _rf[1]: _route = (_rf[0], _rf[1]); break
     except FileNotFoundError: pass
-    except OSError as e: gaps.append(f'rotas do OFFLOAD ilegíveis ({tilde(routes_p)}): {e}')
+    except OSError as e: gaps.append(f'rotas do {who} ilegíveis ({tilde(routes_p)}): {e}')
+    return _route
+if DRAIN:
+    _route = first_route('OFFLOAD')
     if _route is None:
         warns.append(f'OFFLOAD sem rota declarada ({tilde(routes_p)})')
     elif not backlog_ok:
@@ -2147,7 +2176,7 @@ def ofline(x): return f'OFFLOAD: {x[0]} «{x[1]}» → {x[2]} ({x[3]}) · card i
 # DESPACHAR também se grava: a batida nova apaga a exigência da velha.
 def stamp_pulse(sha_v):
     if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
-        if DISPATCH or LADDER_ACT or DRAIN: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR, o DRENAR nem a escada')
+        if DISPATCH or LADDER_ACT or DRAIN or REALLOC: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR, o DRENAR, o REALOCAR nem a escada')
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): gaps.append('carimbo do pulso NÃO gravado: id de sessão fora do formato'); return
     sp = os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'); tmp = f'{sp}.tmp.{os.getpid()}'
@@ -2162,6 +2191,8 @@ def stamp_pulse(sha_v):
             for x in LADDER_ACT: fh.write(f'escalate\t{x[0]}\t{x[1]}\t{x[4]}\n')
             if DRAIN: fh.write(f'drain\t{DRAIN[0]}\t{DRAIN[1]}\n')   # SAC-1293: o hook cobra o DRENAR e o OFFLOAD
             if OFFLOAD: fh.write('offload\t' + '\t'.join(str(v).replace(chr(9), ' ').replace(chr(10), ' ') for v in (OFFLOAD[0], OFFLOAD[2], OFFLOAD[3])) + '\n')
+            # SAC-1580: o hook cobra o REALOCAR (gates de topo, carga, pids a realocar)
+            if REALLOC: fh.write(f'realloc\t{len(REALLOC[0])}\t{REALLOC[1]}\t{",".join(str(g["pid"]) for g in REALLOC[2])}\n')
         os.replace(tmp, sp)
     except OSError as e:
         gaps.append(f'carimbo do pulso NÃO gravado ({tilde(sp)}): {e}')
@@ -2246,7 +2277,7 @@ def _envnum(k, d):
     try: return float(os.environ.get(k) or d)
     except ValueError: return float(d)
 orphan_cpu, orphan_age = _envnum('BATON_ORPHAN_CPU_PCT', 50), _envnum('BATON_ORPHAN_AGE_S', 600)
-PC = {}; pc_meta = None; tmp_acc = None; cpu_why = ''; tmp_why = ''; age_why = ''
+PC = {}; PGATE = {}; pc_meta = None; tmp_acc = None; cpu_why = ''; tmp_why = ''; age_why = ''
 _pc_rc = os.environ.get('BATON_PC_RC', '')
 try: _pcl = open(os.environ.get('BATON_PC_FILE') or '', encoding='utf-8', errors='replace').read().splitlines()
 except OSError as e: _pcl = []; cpu_why = tmp_why = f'saída do censo ilegível: {e}'
@@ -2255,7 +2286,8 @@ for ln in _pcl:
     if f[0] == 'meta' and len(f) >= 6: pc_meta = f
     elif f[0] == 'proc' and len(f) >= 9:
         try: PC[int(f[1])] = (int(f[2]), float(f[3]), float(f[4]) if f[4] else None, int(f[5]), f[6], f[7], f[8])
-        except ValueError: pass
+        except ValueError: continue
+        if len(f) >= 11 and f[9]: PGATE[int(f[1])] = (f[9], f[10])   # SAC-1580: o rótulo do gate pesado e o card dos args
     elif f[0] == 'tmp' and len(f) >= 6: tmp_acc = f
     elif f[0] == 'gap' and len(f) >= 3:
         if f[1] == 'tmp': tmp_why = f[2]
@@ -2325,6 +2357,47 @@ def oline(o):
              'quem o lançou confere se é passo dele; se não for, encerra: kill ') + f'{o["pid"]} (o pulso não mata)')
     return (f'ORPHAN_HEAVY pid {o["pid"]} «{o["comm"]}» · CPU {o["cpu"]:.0f}% em {o["n"]} processo(s) da subárvore · '
             f'idade {int(mins(o["age"] or 0))}min · cwd {tilde(o["cwd"])} · {who}', cure)
+# ── REALOCAR (SAC-1580, 2026-12-21): gates pesados concorrentes na MESMA máquina. Medido em 21/12 à tarde: 6 gates do core
+# juntos na VPS, lint de 40 a 50 min contra 15 a 20 sozinho, carga 17 a 37 e o notebook livre; ninguém mediu na concessão
+# da batuta. Gate = processo cuja cmdline casa uma assinatura do censo (lint, bancada, pre-commit, advance do ciclo,
+# pr-finalize); conta só o de TOPO (sem ancestral gate: a bancada dentro do pre-commit é o mesmo gate). Sai com mais de
+# BATON_REALLOC_MAX_GATES (1) na máquina, ou com 1 e a carga na régua do DRENAR. Fica o mais velho; os outros (ou o único,
+# com a carga alta) se realocam: a dona fecha em checkpoint e manda o gate completo à 1ª rota de offload-routes.tsv.
+# Nível 0: o pulso mede e exige; quem realoca é a sessão, e o hook de fim de turno cobra (barra 6).
+REALLOC = None   # (gates de topo, load1, a realocar, rota)
+realloc_max = max(1, int(_envnum('BATON_REALLOC_MAX_GATES', 1)))
+GATES = []
+if cpu_measured:
+    for _pid, (_lab, _card) in PGATE.items():
+        q, hops, top, gown = PC[_pid][0] if _pid in PC else -1, 0, _pid in PC, None
+        while top and q in PC and hops < 128:
+            if q in PGATE: top = False; break
+            if q in sess_pid and gown is None: gown = next((s for s in S.values() if s['sid'] == sess_pid[q]), None)
+            q = PC[q][0]; hops += 1
+        if not top: continue
+        _gcwd = PC[_pid][6]; _rc = real(_gcwd) if _gcwd not in ('', '?') else ''
+        if gown is None: gown = next((s for c, s in _scwd if _rc and (_rc == c or _rc.startswith(c.rstrip('/') + '/'))), None)
+        GATES.append({'pid': _pid, 'lab': _lab, 'card': _card, 'age': PC[_pid][2], 'cwd': _gcwd, 'own': gown})
+    GATES.sort(key=lambda g: (-(g['age'] or 0), g['pid']))   # o mais velho primeiro: é o que fica
+    _over = len(GATES) > realloc_max
+    _hot = bool(GATES) and _l1 is not None and _l1 >= drain_thr
+    if _over or _hot:
+        REALLOC = (GATES, load1, GATES[realloc_max:] if _over else GATES, first_route('REALOCAR'))
+else:
+    gaps.append('REALOCAR NÃO MEDIDO (sem o censo de <proc>): gates pesados concorrentes não contados, não é «0 gates»')
+def gdesc(g):
+    own = g['own']
+    return (f'pid {g["pid"]} «{g["lab"]}»' + (f' {g["card"]}' if g['card'] else '') + f' {int(mins(g["age"] or 0))}min'
+            + (f' (dona {own["name"] or own["sid"][:8]})' if own else f' (cwd {tilde(g["cwd"])}, dona NÃO MEDIDA)'))
+def rlline(x):
+    gs, l1, mv, rt = x
+    why = f'{len(gs)} gates pesados na máquina (teto {realloc_max})' if len(gs) > realloc_max else f'1 gate pesado com a carga {l1} na régua {drain_thr:g}'
+    keep = [g for g in gs if g not in mv]
+    dest = (f'manda o gate completo à rota «{rt[0]}» ({rt[1]})' if rt else
+            f'sem rota declarada ({tilde(routes_p)}): o gate espera a vaga (bash ops/load-lease.sh run -- <gate>)')
+    return (f'REALOCAR: {why} · carga {l1}' + (f' · fica: {gdesc(keep[0])}' if keep else '')
+            + f' · realocar: {"; ".join(gdesc(g) for g in mv)} · cura: a dona fecha em checkpoint '
+            f'(ONION_PRECOMMIT_CHECKPOINT=1 git commit) e {dest} (o pulso não mata)')
 pc_dt = pc_meta[1] if pc_meta else '?'; pc_ncpu = int(pc_meta[5]) if pc_meta and pc_meta[5].isdigit() else 0
 # a soma não pode passar da capacidade: passou (mais de 15%), a aproximação do desconto falhou e isso se diz
 if cpu_measured and pc_ncpu and cpu_total > pc_ncpu * 100 * 1.15:
@@ -2342,7 +2415,8 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'dr': sorted(DRAIN[2]) if DRAIN else None, 'off': [OFFLOAD[0], OFFLOAD[2]] if OFFLOAD else None,
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured,
          'al': sorted((x[0], x[1]) for x in ALARM_ACT), 'al_m': alarms_measured,
-         'po': sorted(o['pid'] for o in HEAVY), 'po_m': cpu_measured}   # SAC-1137: o órfão pesado muda o sha; a % de CPU não (ruído)
+         'po': sorted(o['pid'] for o in HEAVY), 'po_m': cpu_measured,
+         'rl': sorted(g['pid'] for g in REALLOC[2]) if REALLOC else None}   # SAC-1580: o gate a realocar muda o sha   # SAC-1137: o órfão pesado muda o sha; a % de CPU não (ruído)
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não muda o sha (não cala nem acorda a batida sozinha)
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
@@ -2355,6 +2429,8 @@ changed = changed or bool(ALARM_ACT)
 changed = changed or bool(HEAVY)
 # o DRENAR (e o OFFLOAD, que só sai com ele) também não deixa a batida calar (SAC-1293)
 changed = changed or bool(DRAIN)
+# o REALOCAR também não deixa a batida calar (SAC-1580): enquanto houver gate a realocar, a batida fala
+changed = changed or bool(REALLOC)
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':
@@ -2391,6 +2467,7 @@ if fmt == '--tsv' or _tsv_out:
     for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
     if DRAIN: print('\t'.join(tsvc(x) for x in ('drain', '-', 'DRAIN', '-', DRAIN[1], '', 'load-history', drline(DRAIN))))
     if OFFLOAD: print('\t'.join(tsvc(x) for x in ('offload', OFFLOAD[0], OFFLOAD[2], OFFLOAD[3], '', '', 'offload-routes', ofline(OFFLOAD))))
+    if REALLOC: print('\t'.join(tsvc(x) for x in ('realloc', ','.join(str(g['pid']) for g in REALLOC[2]), 'REALLOC', REALLOC[3][0] if REALLOC[3] else '-', '', len(REALLOC[0]), '/proc', rlline(REALLOC))))
     for x in LADDER: print('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
     for s in sess_sorted:
         print('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
@@ -2450,6 +2527,7 @@ if fmt != '--tsv':
     for o in DISPATCH: print(dline(o))
     if DRAIN: print(drline(DRAIN))   # SAC-1293: junto com o DESPACHAR, antes de tudo
     if OFFLOAD: print(ofline(OFFLOAD))
+    if REALLOC: print(rlline(REALLOC))   # SAC-1580
     for x in LADDER_ACT: print(lline(x))
 ag_line = ('subagentes: ' + ' · '.join(f'{c} {acnt[c]}' for c in AORD)) if agents_measured else 'subagentes NÃO MEDIDOS'
 if quiet and not changed:

@@ -1,0 +1,51 @@
+# kg-backlog-guard: on
+# ═══ TETO: 8 NÓS ═══
+meta:
+  id: baton-handoff-align-2026-12
+  schema_version: "1"
+  layer: audit
+  baseline: "2026-12-21"
+  review_after: "2027-01-04"   # a re-medição de 2 semanas do critério de aceite do SAC-1580
+  x_supersedes_none: "Grafo novo porque o forge-baton-2026-11 está no teto (17 nós, «o próximo nó abre grafo novo»). Nada é superado; o pulso e o hook de Stop são moldes reusados."
+  note: "SAC-1580: verificação de alinhamento do fluxo na passagem da batuta. A linha de base vem antes da regra (critério de aceite)."
+nodes:
+  - id: E_BASELINE_SIX_HEAVY_GATES_1221
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-21"
+    verified_against: "card SAC-1580 (tm.sh item.read, corpo «Linha de base, medida em 21/12 à tarde») e a lista de processos da VPS em 2026-12-21T19:10Z (3 gates de topo ainda vivos: pre-commit do SAC-1521, engineer-cycle advance SAC-1537 pre-pr e um pre-commit numa cópia temporária do gate-proof)"
+    label: "LINHA DE BASE (21/12 à tarde): 6 gates pesados do core juntos na VPS, lint de 40 a 50 min contra 15 a 20 sozinho, carga entre 17 e 37, notebook livre; ninguém mediu na concessão da batuta."
+    narrative: "Os 6 gates: pre-pr do SAC-1537 e do SAC-1521, commit da r33, pré-voo do registro da construction, commit do KG-215 e gate do --update do company-brain; junto, a bancada de consumidores do kg-ssot (3h24, estourou o teto de 4 h), e o advance do pre-pr do SAC-1537 estourou o teto de 40 min. Métricas para a re-medição de 2 semanas: gates pesados concorrentes na VPS por batida (o pulso passa a contar, linha `realloc` do --tsv) e minutos de lint por fechamento de ciclo. Às 19:10Z do mesmo dia o censo à mão ainda achava 3 gates de topo vivos com a carga em 10."
+    provenance:
+      source: "maestro (relato no card) e medição da sessão do core"
+      locator: "SAC-1580 · ps -eo pid,ppid,args na VPS 2026-12-21T19:10Z"
+      method: "measurement: leitura do card e da lista de processos da VPS"
+      locality: "host"
+  - id: D_BATON_HANDOFF_ALIGN_OPTION_A_1221
+    node_type: decision
+    plane: DEV
+    status: open   # fecha quando a fatia 1 mergear e o dogfood da concessão mostrar o pulso saindo
+    owner: core
+    impact: 4
+    confidence: 0.8
+    verified_at: "2026-12-21"
+    verified_against: "card SAC-1580: «Decisão: opção A (o maestro mandou abrir o card)»; recorte da fatia 1 no refinamento de 21/12"
+    label: "Opção A: a concessão da batuta dispara o pulso completo, o pulso ganha linhas de alinhamento do fluxo (a 1ª é REALOCAR) e o stop-baton-dispatch-guard as cobra como cobra o DESPACHAR."
+    narrative: "Linhas: REALOCAR (mais de 1 gate pesado por máquina, ou 1 com a carga na régua), COBRAR, OFFLOAD por notebook ocioso, FECHAR e MAESTRO; a fatia 1 entrega REALOCAR, o gatilho e a cobrança. Mercado (3 lentes, 21/12): teto por nó é padrão consolidado (Jenkins Throttle Concurrent Builds), o GitLab só tem resource_group global; semáforo de máquina por file lock (crate heavy) é o que o load-lease da casa já faz. O buraco medido é o gate que roda por fora da vaga. Emergente: orquestradores de agentes paralelos limitam workers por onda; nenhum checklist de passagem de batuta achado (cunhagem nossa)."
+    provenance:
+      source: "maestro (opção A) e sessão do core (recorte)"
+      locator: "SAC-1580, descrição e refinamento"
+      method: "testimony: decisão do maestro registrada no card"
+      locality: "pessoa"
+edges:
+  - from: E_BASELINE_SIX_HEAVY_GATES_1221
+    to: D_BATON_HANDOFF_ALIGN_OPTION_A_1221
+    edge_type: SUPPORTS
+external_edges:
+  - from: D_BATON_HANDOFF_ALIGN_OPTION_A_1221
+    to: "docs/evolution/research/forge-baton-2026-11/forge-baton-2026-11.kg.yaml#Q_BATON_IDLE_SESSIONS_1112"
+    edge_type: TRACES_TO

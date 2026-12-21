@@ -165,9 +165,18 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    `~/.local/state/onion/baton/offload-routes.tsv` (`rótulo⇥endereço`); sem rota, o pulso só avisa. Roubo de CPU acima de
    50% na linha DRENAR diz que a alavanca é o OFFLOAD. O hook do item 4 cobra os dois (LIMITE da v1: o DRENAR se cumpre
    com mensagem a qualquer sessão).
+   **REALOCAR (SAC-1580, 2026-12-21).** Saiu `REALOCAR: N gates pesados na máquina (teto 1) · … · fica: … · realocar: …`
+   (mais de `BATON_REALLOC_MAX_GATES` gates de topo na máquina, ou 1 com a carga na régua do DRENAR; gate = lint,
+   bancada, pre-commit, advance do ciclo ou pr-finalize, contado pela cmdline no censo de /proc): no **mesmo turno**,
+   peça à dona de cada gate a realocar que feche em checkpoint (`ONION_PRECOMMIT_CHECKPOINT=1 git commit`) e mande o
+   gate completo à rota (a 1ª de `offload-routes.tsv`), por SendMessage, ou comente num card por que não. A **concessão
+   da batuta** dispara o pulso em fundo (o motor `baton_grant.py` grava o marcador `grant-pulse-<sessão>.tsv` e o hook o
+   lança por `lib/grant_pulse_kick.py`), e o turno da concessão
+   não encerra sem o carimbo dele.
 4. Quem cobra é o hook de fim de turno `.claude/hooks/stop-baton-dispatch-guard.sh` (hooks.Stop do `settings.json`).
    Ele barra o turno do `/loop` que não rodou o medidor, o turno cujo pulso exigiu DESPACHAR sem agente aberto nem
-   registro no card, e o que ignorou o DRENAR ou o OFFLOAD do item 3. O pulso grava o que exigiu em
+   registro no card, o que ignorou o DRENAR, o OFFLOAD ou o REALOCAR do item 3, e o turno da concessão da batuta sem o
+   carimbo do pulso. O pulso grava o que exigiu em
    `~/.local/state/onion/baton/last-pulse-<sessão>.tsv`, e o hook lê esse carimbo. O mesmo turno barra no máximo 3 vezes (teto anti-laço, dito no stderr). `ONION_BATON_STOP_GUARD=off`
    desliga, como escape declarado.
 5. **Escada de escalada (SAC-599).** Card pronto desta sessão que não cabe na vaga própria desce os degraus, decidido

@@ -399,7 +399,7 @@ nodes:
     status: "confirmed"
     impact: 4
     confidence: 0.8
-    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está mergeado e ligado em hooks.Stop do settings.json. Tem cinco barras (SAC-1293): /loop sem medidor, DESPACHAR, escalada, DRENAR e OFFLOAD. Desde o SAC-1344 grava a linha de fim de turno (turn-lines.tsv), lida pelo idle-meter.sh."
+    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está mergeado e ligado em hooks.Stop do settings.json. Tem sete barras: /loop sem medidor, DESPACHAR, escalada, DRENAR e OFFLOAD (SAC-1293), REALOCAR e a concessão da batuta sem o pulso (SAC-1580). Desde o SAC-1344 grava a linha de fim de turno (turn-lines.tsv), lida pelo idle-meter.sh."
     trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
     valid_from: "2026-11-29"
     provenance: {method: "reading: o hook e o registro em hooks.Stop do .claude/settings.json", source: ".claude/hooks/stop-baton-dispatch-guard.sh", locator: "cabeçalho, barras (1) a (5)"}

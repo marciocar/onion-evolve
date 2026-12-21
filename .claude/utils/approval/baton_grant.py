@@ -243,6 +243,31 @@ def say(msg):
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": msg}}, ensure_ascii=True))
 
 
+def pulse_state_dir():
+    """O estado do pulso e do hook de fim de turno (BATON_STATE_DIR, senão o mesmo da batuta)."""
+    return os.environ.get("BATON_STATE_DIR") or state_dir()
+
+
+def mark_grant_pulse(sid, now):
+    """SAC-1580: a concessão exige o pulso completo. Medido em 21/12: 6 gates pesados juntos na VPS, a carga entre 17 e 37,
+    o notebook livre, e ninguém mediu na concessão. Este motor SÓ grava o marcador grant-pulse-<sessão>.tsv (epoch, pid «-»,
+    saída) no estado do pulso; quem dispara o pulso em fundo é o hook UserPromptSubmit pelo .claude/hooks/lib/grant_pulse_kick.py
+    (fora daqui de propósito: o que este motor executa é fecho do veto do MOAT, REGRA 117, e o pulso não precisa ser guarda).
+    A barra (7) do hook de fim de turno lê o marcador: turno com concessão e sem carimbo do pulso não encerra. Devolve a
+    frase para a additionalContext; falha ao gravar é dita e não desfaz a concessão."""
+    sd = pulse_state_dir()
+    out, marker = os.path.join(sd, "grant-pulse-%s.out" % sid), os.path.join(sd, "grant-pulse-%s.tsv" % sid)
+    try:
+        os.makedirs(sd, mode=0o700, exist_ok=True)
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("%d\t-\t%s\n" % (now, out))
+    except OSError as e:
+        return "pulso da concessão: marcador NÃO gravado (%s); rode o /meta:baton neste turno." % e
+    return ("a concessão dispara o pulso completo em fundo (saída %s): leia a saída ao terminar e cumpra as linhas de ação "
+            "(DESPACHAR, DRENAR, OFFLOAD, REALOCAR) neste turno; o fim do turno cobra o carimbo do pulso." % out)
+
+
 def cmd_hook(_argv):
     try:
         payload = json.loads(sys.stdin.read() or "{}")
@@ -310,8 +335,8 @@ def cmd_hook(_argv):
     prune_expired(now)
     diary("grant", sid, g["hash"], g["end"], "%s · %s" % (kind, g["phrase"]))
     say("✓ %s concedida a ESTA sessão até %s (hora do maestro; %s UTC). Escopo: %s. Cada uso vai ao diário %s. "
-        "Revoga: «solta a batuta», ou o prazo. Vale se o maestro DIGITOU a frase: o veto confere no transcript a cada uso."
-        % (kind, local_hm(end), g["end"][11:16], SCOPE_TEXT, diary_path()))
+        "Revoga: «solta a batuta», ou o prazo. Vale se o maestro DIGITOU a frase: o veto confere no transcript a cada uso. %s"
+        % (kind, local_hm(end), g["end"][11:16], SCOPE_TEXT, diary_path(), mark_grant_pulse(sid, now)))
     return 0
 
 

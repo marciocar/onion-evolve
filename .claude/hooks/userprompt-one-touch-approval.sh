@@ -25,6 +25,8 @@
 # gravam ou apagam a CONCESSÃO fora do repo (motor .claude/utils/approval/baton_grant.py); com ela o veto do MOAT deixa a
 # sessão rodar o merge de guarda do core com --maestro, e cada uso vai ao diário. As frases não se cruzam com as do
 # «pode rodar»; se uma mensagem acender as duas, vale a da batuta (um só JSON no stdout). Mesmo teto: conformidade.
+# A CONCESSÃO DISPARA O PULSO (SAC-1580, 2026-12-21): o motor grava o marcador grant-pulse-<sessão>.tsv e o auxiliar
+# lib/grant_pulse_kick.py lança o pulso completo em fundo com --self; o hook de fim de turno cobra o carimbo (barra 7).
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ENGINE="${HERE}/../utils/approval/one_touch.py"
@@ -33,7 +35,12 @@ command -v python3 >/dev/null 2>&1 || exit 0
 input="$(cat)"
 if [ -f "${BATON}" ]; then
   out="$(printf '%s' "${input}" | python3 -I "${BATON}" hook 2>/dev/null)"
-  [ -n "${out}" ] && { printf '%s\n' "${out}"; exit 0; }
+  if [ -n "${out}" ]; then
+    # SAC-1580: a concessão grava o marcador grant-pulse-<sessão>.tsv e o auxiliar dispara o pulso completo em fundo (sem
+    # marcador fresco ele não faz nada); fica fora do motor para o pulso não virar fecho do veto (REGRA 117)
+    [ -f "${HERE}/lib/grant_pulse_kick.py" ] && printf '%s' "${input}" | python3 -I "${HERE}/lib/grant_pulse_kick.py" >/dev/null || true
+    printf '%s\n' "${out}"; exit 0
+  fi
 fi
 [ -f "${ENGINE}" ] || exit 0
 printf '%s' "${input}" | python3 -I "${ENGINE}" hook 2>/dev/null
