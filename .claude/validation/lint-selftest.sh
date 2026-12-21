@@ -76420,8 +76420,10 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo5"; "${G[@]}" clone -q "${sb}/lo5" "${sb}/lx10"
   "${G[@]}" -C "${sb}/lx10" worktree add -q -b feat/r "${sb}/tx10" origin/main
   printf 'q1\n' >> "${sb}/tx10/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tx10" commit -qam "feat: SAC-9"; local QA QB QS RMC; QA="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
-  printf 'NAO-REVISADO\n' > "${sb}/tx10/.claude/validation/z.sh"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "feat: mais SAC-9"; QB="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
-  mkdir -p "${sb}/tx10/docs/evolution/cycle"; printf '{}\n' > "${sb}/tx10/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "chore(cycle): carimbo"; QS="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
+  # QB também mexe no x.sh do card (tmp) e o carimbo QS o desfaz: o mc^1 não tem o x.sh do pre-pr (a guarda de cópia não o vê) e
+  # tem o z.sh; só a base mc~N separa o código não revisado (o mutante «return p1» aceita)
+  printf 'NAO-REVISADO\n' > "${sb}/tx10/.claude/validation/z.sh"; printf 'tmp\n' >> "${sb}/tx10/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "feat: mais SAC-9"; QB="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/tx10" checkout -q "${QA}" -- .claude/validation/x.sh; mkdir -p "${sb}/tx10/docs/evolution/cycle"; printf '{}\n' > "${sb}/tx10/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "chore(cycle): carimbo"; QS="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
   # a main anda antes do rebase-merge: sem isso o cherry-pick sobre o próprio pai, no mesmo segundo e com o mesmo autor, recria o
   # sha (RMC == QS, fast-forward de fato) e o x10 recusava pela contagem, sem passar pela base mc~N (mutante sobrevivia, KG-215)
   printf 'c10\n' > "${sb}/lo5/docs/c10.md"; "${G[@]}" -C "${sb}/lo5" add -A; "${G[@]}" -C "${sb}/lo5" commit -qm "docs: a main avança antes do rebase-merge"
@@ -76489,6 +76491,42 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="merge de outro PR: rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
   _eccase "done recusa o mergeCommit cujo 2º pai não é a cabeça do PR" "    if len(par) >= 3 and par[2] != head: return ''" "    if False: return ''" _ec_xe2
+  # (xE3) 1º bloqueante do refutador do KG-215: o HEAD do pre-pr (F1) entra na main por CHERRY-PICK (sem ancestralidade) e a
+  # main ganha y.sh; a cabeça mergeada F2 traz o mesmo y.sh. A base com o arquivo do card igual ao do pre-pr é cópia: recusa
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo10"; "${G[@]}" clone -q "${sb}/lo10" "${sb}/lf"
+  "${G[@]}" -C "${sb}/lf" worktree add -q -b feat/f "${sb}/tf" origin/main
+  printf 'f1\n' >> "${sb}/tf/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tf" commit -qam "feat: SAC-9"; local F1 F2 FC; F1="$("${G[@]}" -C "${sb}/tf" rev-parse HEAD)"
+  printf 'f\n' > "${sb}/lo10/docs/f.md"; "${G[@]}" -C "${sb}/lo10" add -A; "${G[@]}" -C "${sb}/lo10" commit -qm "docs: a main avança"
+  "${G[@]}" -C "${sb}/lo10" fetch -q "${sb}/lf" "${F1}"; "${G[@]}" -C "${sb}/lo10" cherry-pick "${F1}" >/dev/null 2>&1
+  printf 'u\n' > "${sb}/lo10/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/lo10" add -A; "${G[@]}" -C "${sb}/lo10" commit -qm "feat: y na main"
+  printf 'u\n' > "${sb}/tf/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/tf" add -A; "${G[@]}" -C "${sb}/tf" commit -qm "feat: mais SAC-9"; F2="$("${G[@]}" -C "${sb}/tf" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo10" fetch -q "${sb}/lf" "${F2}"; "${G[@]}" -C "${sb}/lo10" merge -q --no-ff -m "Merge PR" "${F2}" >/dev/null 2>&1
+  FC="$("${G[@]}" -C "${sb}/lo10" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lf" fetch -q "${sb}/lo10" "${FC}"
+  _ec_xe3() { local o rc
+    "${G[@]}" -C "${sb}/lf" merge-base --is-ancestor "${F1}" "${FC}^1" && { EC_WHY="fixture: F1 não podia ser ancestral (o caso é a cópia)"; return 1; }
+    _ec_state full "${sb}/tf" collect,refine,start,task,validate-task,task-check,pre-pr "${F1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/f"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${F2}" "${FC}" > "${sb}/view.json"
+    o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="pre-pr na main por cherry-pick: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
+  _eccase "done recusa quando o código do pre-pr entrou na base por cópia (cherry-pick)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''" "    if False: return ''" _ec_xe3
+  # (xM) 2º bloqueante do refutador do KG-215: depois do pre-pr a branch tira o +x da guarda g.sh (só o modo muda). O conteúdo
+  # igual ao da integração não basta: a tolerância compara a entrada da árvore (modo, tipo e sha)
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo11"; printf 'g\n' > "${sb}/lo11/.claude/validation/g.sh"; "${G[@]}" -C "${sb}/lo11" add -A
+  "${G[@]}" -C "${sb}/lo11" update-index --chmod=+x .claude/validation/g.sh; "${G[@]}" -C "${sb}/lo11" commit -qm "feat: guarda g"
+  "${G[@]}" clone -q "${sb}/lo11" "${sb}/lgm"; "${G[@]}" -C "${sb}/lgm" worktree add -q -b feat/g "${sb}/tgm" origin/main
+  printf 'g1\n' >> "${sb}/tgm/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tgm" commit -qam "feat: SAC-9"; local GP1 GP2 GMC; GP1="$("${G[@]}" -C "${sb}/tgm" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/tgm" update-index --chmod=-x .claude/validation/g.sh; "${G[@]}" -C "${sb}/tgm" commit -qm "chore: SAC-9"; GP2="$("${G[@]}" -C "${sb}/tgm" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo11" fetch -q "${sb}/lgm" "${GP2}"; "${G[@]}" -C "${sb}/lo11" merge -q --no-ff -m "Merge PR" "${GP2}" >/dev/null 2>&1
+  GMC="$("${G[@]}" -C "${sb}/lo11" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lgm" fetch -q "${sb}/lo11" "${GMC}"
+  _ec_xm() { local o rc
+    [ "$("${G[@]}" -C "${sb}/lgm" ls-tree "${GP2}" -- .claude/validation/g.sh | cut -c1-6)" = 100644 ] || { EC_WHY="fixture: o chmod não entrou"; return 1; }
+    _ec_state full "${sb}/tgm" collect,refine,start,task,validate-task,task-check,pre-pr "${GP1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/g"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${GP2}" "${GMC}" > "${sb}/view.json"
+    o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="chmod depois do pre-pr: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
+  _eccase "done recusa a guarda que perdeu o +x depois do pre-pr (a tolerância compara o modo)" "    return r.stdout.split('\t')[0].strip() if r.returncode == 0 else ''" "    return (r.stdout.split() or ['', '', ''])[2] if r.returncode == 0 else ''" _ec_xm
   # ── KG-215: rebase e squash de vários commits, com prova por patch-id contra refs/pull/<n>/head ──
   # O PR #7 (KA, KB = HEAD do pre-pr, KM = merge da main que trouxe docs/k.md, KS = carimbo; 4 commits no gh) mergeia de 4 jeitos
   # sobre a main NM: rebase legítimo (KR), rebase com intruso intercalado (KI), squash legítimo (KQ), squash com código extra

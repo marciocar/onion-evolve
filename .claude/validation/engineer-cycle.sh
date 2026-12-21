@@ -567,6 +567,12 @@ def one_parent_base(mc, p1, ncommits, wt, n, head):
     if a is not None and a == b: return p1   # squash: o diff combinado do PR é o do mc
     return ''
 
+def tree_entry(wt, ref, path):
+    """A entrada de `path` em `ref`: modo, tipo e sha (o chmod também é código: tirar o +x de uma guarda muda o modo e não o
+    conteúdo). '' = ausente ou não li."""
+    r = git(['ls-tree', ref, '--', path], wt)
+    return r.stdout.split('\t')[0].strip() if r.returncode == 0 else ''
+
 def merge_parent(mc, ncommits, wt, head=None, want=None, n=None):
     """A integração de ANTES do PR mergeado (SAC-1519). Merge commit (2+ pais): mc^1, e só se mc^2 é a cabeça do PR (headRefOid).
     Com 1 pai (rebase ou squash), a base sai da prova por patch-id contra refs/pull/<n>/head (one_parent_base, KG-215). Em todo
@@ -583,6 +589,11 @@ def merge_parent(mc, ncommits, wt, head=None, want=None, n=None):
     if len(par) < 3: base = one_parent_base(mc, base, ncommits, wt, n, head)
     if not base: return ''
     if not want or git(['merge-base', '--is-ancestor', want, base], wt).returncode != 1: return ''   # a base já traz o pre-pr
+    # o código do pre-pr também entra na base sem ancestralidade (cherry-pick, squash de outro PR): arquivo do card com a
+    # mesma entrada do HEAD do pre-pr na base recusa
+    fk = git(['merge-base', base, want], wt); d = git(['diff', '--name-only', '--no-renames', fk.stdout.strip(), want], wt)
+    if fk.returncode != 0 or d.returncode != 0: return ''
+    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''   # pre-pr na base por cópia
     return base
 
 def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None = PR aberto; '' = mergeado sem o pai lido
@@ -638,9 +649,7 @@ def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None 
         iref = merged_base if merged_base is not None else base_ref(st)
         if git(['rev-parse', '--verify', '--quiet', iref + '^{commit}'], wt).returncode != 0:
             raise Unmeasured(f'não medi a integração {iref} para o delta depois do pre-pr: {", ".join(bad[:3])}')
-        def blob(ref, x):
-            r = git(['rev-parse', '--verify', '--quiet', f'{ref}:{x}'], wt)
-            return r.stdout.strip() if r.returncode == 0 else ''   # ausente nos dois lados (arquivo removido) também é igual
+        def blob(ref, x): return tree_entry(wt, ref, x)   # ausente nos dois lados (arquivo removido) também é igual
         # só vale o arquivo que NÃO era do card no pre-pr (o blob do HEAD do pre-pr é o da base) e que na cabeça é igual ao da
         # integração: reversão parcial, ou arquivo criado e apagado, é código do card e segue recusado
         fk = git(['merge-base', iref, want], wt)
