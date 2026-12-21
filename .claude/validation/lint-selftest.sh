@@ -73936,7 +73936,7 @@ BP_BL
   #     pronto e sai como «adiantável»; com o marcador (no título, no corpo do card ou na narrativa do nó) é espera.
   #     Repo e cards PRÓPRIOS destes casos (r2 e issues-dates.json), para não mexer nas filas dos casos de cima.
   local r2="${sb}/r2"; cp -r "${r}" "${r2}"
-  printf 'meta:\n  id: datas\n  schema_version: "1"\nnodes:\n  - id: D_ADV\n    node_type: decision\n    status: open\n    owner: alpha\n    x_due: "2099-01-01"\n    label: "adiantar o relatório"\n    narrative: |-\n      Gatilho: decisão do maestro.\n      Pedido a core pela triagem: fazer agora.\n  - id: D_WAIT\n    node_type: decision\n    status: open\n    owner: alpha\n    x_due: "2099-02-01"\n    label: "rever o painel"\n    x_wait: "gatilho: medir 7 dias de uso antes"\n' > "${r2}/docs/datas.kg.yaml"
+  printf 'meta:\n  id: datas\n  schema_version: "1"\nnodes:\n  - id: D_ADV\n    node_type: decision\n    status: open\n    owner: alpha\n    x_due: "2099-01-01"\n    label: "adiantar o relatório"\n    narrative: |-\n      Gatilho: decisão do maestro.\n      Pedido a core pela triagem: fazer agora.\n  - id: D_WAIT\n    node_type: decision\n    status: open\n    owner: alpha\n    x_due: "2099-02-01"\n    label: "rever o painel"\n    x_wait: "gatilho: medir 7 dias de uso antes"\n  - id: D_WAIT_NODUE\n    node_type: question\n    status: open\n    owner: alpha\n    label: "aprofundar a finalidade"\n    x_wait: "steer do maestro: parado até ele reabrir"\n' > "${r2}/docs/datas.kg.yaml"
   "${G[@]}" -C "${r2}" add -A; "${G[@]}" -C "${r2}" commit -q -m datas
   python3 - "${bl}" <<'BP_DT'
 import json, sys
@@ -73958,7 +73958,7 @@ BP_DT
     "        if _due: ADV[cid] = _due" "        if False: ADV[cid] = _due" _bp_co
   # (cp) card com data futura e «aguarda» no corpo: espera declarada, fora da fila e da oferta, contado
   _bp_cp() { local a; a="$(_bpdt "$1" --tsv)"; BP_WHY="$(grep -E '^(offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
-    ! grep -q "SAC-912" <<< "${a}" && grep -q "^backlog${T}.*espera declarada: cards 1, nós 1" <<< "${a}"; }
+    ! grep -q "SAC-912" <<< "${a}" && grep -q "^backlog${T}.*espera declarada: cards 1, nós 2" <<< "${a}"; }
   _bpcase "(cp) marcador de espera no corpo do card tira o card da oferta" \
     "(_due and WAIT_DECL.search(str(it.get('description') or '')))" "(False)" _bp_cp
   # (cq) nó com x_due futura e sem marcador: a sessão IDLE_WITH_QUEUE recebe a oferta «adiantável», e o --quiet não cala
@@ -73972,6 +73972,15 @@ BP_DT
     grep -q "^session${T}sid-alpha${T}" <<< "${a}" && ! grep -q "D_WAIT" <<< "${a}"; }
   _bpcase "(cr) marcador de espera na narrativa do nó tira o nó da fila" \
     "if n.get('x_wait') or WAIT_TITLE" "if WAIT_TITLE" _bp_cr
+  # (cr2) KG-268: nó open com owner e x_wait, SEM x_due, também é espera declarada: fica fora da fila e da oferta e conta
+  #       em «nós» (o caso real foi um nó parado pelo maestro que voltava como fila). O mutante é a forma antiga: a
+  #       checagem da espera só dentro do ramo do x_due.
+  _bp_cr2() { local a; a="$(_bpdt "$1" --tsv)"; BP_WHY="$(grep -E '^(offer|backlog|session.sid-alpha)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
+    ! grep -q "D_WAIT_NODUE" <<< "${a}" && ! grep -q "aprofundar a finalidade" <<< "${a}" \
+      && grep -q "^backlog${T}.*espera declarada: cards 1, nós 2" <<< "${a}"; }
+  _bpcase "(cr2) nó com x_wait e sem x_due fica fora da fila e conta em espera declarada" \
+    $'            if n.get(\'x_wait\') or WAIT_TITLE.search(str(n.get(\'label\') or \'\')): node_wait += 1; continue\n            _due = future_date(n.get(\'x_due\'))\n' \
+    $'            _due = future_date(n.get(\'x_due\'))\n            if _due and (n.get(\'x_wait\') or WAIT_TITLE.search(str(n.get(\'label\') or \'\'))): node_wait += 1; continue\n' _bp_cr2
   # (cs) card SEM data com «Aguarda:» no corpo segue pronto (o corpo só conta com data futura: achado da revisão isolada);
   #      prosa técnica («o hook aguarda», «pré-registrada») num card com data não é espera; data inválida não é adiantável
   _bp_cs() { local a; a="$(_bpdt "$1" --tsv)"; BP_WHY="$(grep -E '^(offer|backlog)' <<< "${a}" | cut -f2,8 | tr '\t' ' ' | tr '\n' '|')"

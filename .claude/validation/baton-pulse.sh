@@ -76,7 +76,8 @@
 #                    «Espera:», «Bloqueado no maestro», «Pré-registro:», «Janela de observação:», «Gatilho:»), ou no campo
 #                    estruturado `x_wait:` do nó. A narrativa do nó NÃO conta: a revisão isolada mediu que o selo do
 #                    /meta:decide acrescenta o pedido sob o «Gatilho: …» antigo, e o nó destravado sumiria. A regra só
-#                    vale para item com data futura (card sem data segue a regra do título da fase 2). «Hoje» é a data no
+#                    vale para card com data futura (card sem data segue a regra do título da fase 2); no nó, o
+#                    `x_wait:` e o título valem com ou sem x_due (KG-268). «Hoje» é a data no
 #                    fuso BATON_TZ (padrão America/Sao_Paulo). Doutrina: baton-doctrine.md, cláusula 11.
 #   OFERTA           informação, nunca despacho: card, dono e sessão. No --quiet a batida NÃO cala enquanto houver
 #                    IDLE_WITH_BACKLOG ou vaga com trabalho pronto (SAC-508).
@@ -1210,10 +1211,10 @@ for g in ls.splitlines():
     except Exception: warns.append(f'grafo que não parseia (fila dele não lida): {g}'); continue
     for n in (d.get('nodes') or []):
         if isinstance(n, dict) and n.get('status') == 'open' and n.get('owner'):
+            # a espera declarada vale com ou sem x_due (KG-268): o nó parado por ordem não volta como fila
+            if n.get('x_wait') or WAIT_TITLE.search(str(n.get('label') or '')): node_wait += 1; continue
             _due = future_date(n.get('x_due'))
-            if _due:
-                if n.get('x_wait') or WAIT_TITLE.search(str(n.get('label') or '')): node_wait += 1; continue
-                ADV[str(n.get('id'))] = _due
+            if _due: ADV[str(n.get('id'))] = _due
             NODE_LABEL[str(n.get('id'))] = str(n.get('label') or '')
             owned.setdefault(str(n['owner']), []).append((g, str(n.get('id')), n.get('impact') or 0))
 
