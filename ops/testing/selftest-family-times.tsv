@@ -3,6 +3,7 @@
 # fixtures = TOTAL do run (soma das fatias de todas as faixas e workers)
 # 2026-11-30 (SAC-625): a selftest_lanes (834 s) foi partida em selftest_lanes 292 + selftest_lanes_hermetic 542, na razão medida local (508 s : 961 s, as duas na mesma máquina e carga)
 # 2026-12-10 (SAC-1002): famílias que faltavam acrescentadas com a mediana de 11 runs completos da main (collect-family-times.sh 48000901735..48566083326); as demais seguem com a medição anterior, como em 2026-11-23
+# 2026-12-21 (KG-244): task_manager_quota_fallback acrescentada com 206 s = 157 s de parede medidos no notebook × 1,31 (razão CI:local da família, ~1370:1044 s); a bancada encurtada (antes ~1044 s locais)
 a2a_accept	112
 a2a_invite_live	25
 a2a_queue_live	53
@@ -357,6 +358,7 @@ task_manager_executable	14
 task_manager_hook	0
 task_manager_kg	143
 task_manager_linear_archive	60
+task_manager_quota_fallback	206
 task_manager_velocity	367
 task_progress	3
 testing_state	64
