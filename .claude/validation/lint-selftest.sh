@@ -76472,6 +76472,22 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="guarda com acento depois do pre-pr: ${ra} ${a}"
     [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
   _eccase "done recusa o código não revisado com acento no nome (caminho cru, -z)" "    d = git(['diff', '--name-only', '-z', '--no-renames', a, b], wt)" "    d = git(['-c', 'core.quotePath=true', 'diff', '--name-only', '--no-renames', a, b], wt); d.stdout = d.stdout.replace(chr(10), chr(0))" _ec_x12
+  # (x13) KG-215, re-revisão do refutador: o ls-tree lê o nome «:(top)z.sh» (na raiz: a mágica só vale no começo do caminho) como mágica de pathspec (procura z.sh) e sai vazio
+  # com rc 0 nos quatro lados; a tolerância aceitava. Com --literal-pathspecs, recusa
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lw13"; "${G[@]}" clone -q "${sb}/lw13" "${sb}/lww13"
+  "${G[@]}" -C "${sb}/lww13" worktree add -q -b feat/p "${sb}/tw13" origin/main
+  printf 'p1\n' >> "${sb}/tw13/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tw13" commit -qam "feat: SAC-9"; local P1 P2 PC; P1="$("${G[@]}" -C "${sb}/tw13" rev-parse HEAD)"
+  printf 'NAO-REVISADO\n' > "${sb}/tw13/:(top)z.sh"; "${G[@]}" -C "${sb}/tw13" add -A; "${G[@]}" -C "${sb}/tw13" commit -qm "feat: mais SAC-9"; P2="$("${G[@]}" -C "${sb}/tw13" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lw13" fetch -q "${sb}/lww13" "${P2}"; "${G[@]}" -C "${sb}/lw13" merge -q --no-ff -m "Merge PR" "${P2}" >/dev/null 2>&1
+  PC="$("${G[@]}" -C "${sb}/lw13" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lww13" fetch -q "${sb}/lw13" "${PC}"
+  _ec_x13() { local a ra
+    "${G[@]}" -C "${sb}/tw13" diff --name-only "${P1}" "${P2}" | grep -qxF ':(top)z.sh' || { EC_WHY="fixture: o arquivo com mágica de pathspec devia estar no delta"; return 1; }
+    _ec_state full "${sb}/tw13" collect,refine,start,task,validate-task,task-check,pre-pr "${P1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/p"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${P2}" "${PC}" > "${sb}/view.json"
+    a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="guarda com nome de pathspec depois do pre-pr: ${ra} ${a}"
+    [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
+  _eccase "done recusa o código não revisado com nome de mágica de pathspec (ls-tree literal)" "    r = git(['--literal-pathspecs', 'ls-tree', ref, '--', path], wt)" "    r = git(['ls-tree', ref, '--', path], wt)" _ec_x13
   # (xE) SAC-1519, caso E do refutador: o HEAD do pre-pr (E1) entrou na main por outro caminho antes do merge, e a main ganhou
   # y.sh; a cabeça mergeada E2 traz o mesmo y.sh sem revisão. Com E1 ancestral de mc^1, o «arquivo que não era do card» se mede
   # contra o próprio E1 e passava. A base que já contém o pre-pr não é a integração de antes do PR: recusa

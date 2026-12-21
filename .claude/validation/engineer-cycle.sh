@@ -578,7 +578,9 @@ def tree_entry(wt, ref, path):
     """A entrada de `path` em `ref`: modo, tipo e sha (o chmod também é código: tirar o +x de uma guarda muda o modo e não o
     conteúdo). '' = ausente; a leitura que falha devolve um objeto que não é igual a nada (falha fechada: dois «não li» não
     contam como a mesma entrada)."""
-    r = git(['ls-tree', ref, '--', path], wt)
+    # --literal-pathspecs: sem ele o nome «:(top)z.sh» vira mágica de pathspec (procura z.sh), o ls-tree sai vazio com rc 0
+    # nos quatro lados e a tolerância aceitava o arquivo (refutador do KG-215, re-revisão)
+    r = git(['--literal-pathspecs', 'ls-tree', ref, '--', path], wt)
     return r.stdout.split('\t')[0].strip() if r.returncode == 0 else object()
 
 def merge_parent(mc, ncommits, wt, head=None, want=None, n=None):
