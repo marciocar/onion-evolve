@@ -76422,11 +76422,15 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   printf 'q1\n' >> "${sb}/tx10/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tx10" commit -qam "feat: SAC-9"; local QA QB QS RMC; QA="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
   printf 'NAO-REVISADO\n' > "${sb}/tx10/.claude/validation/z.sh"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "feat: mais SAC-9"; QB="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
   mkdir -p "${sb}/tx10/docs/evolution/cycle"; printf '{}\n' > "${sb}/tx10/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "chore(cycle): carimbo"; QS="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
+  # a main anda antes do rebase-merge: sem isso o cherry-pick sobre o próprio pai, no mesmo segundo e com o mesmo autor, recria o
+  # sha (RMC == QS, fast-forward de fato) e o x10 recusava pela contagem, sem passar pela base mc~N (mutante sobrevivia, KG-215)
+  printf 'c10\n' > "${sb}/lo5/docs/c10.md"; "${G[@]}" -C "${sb}/lo5" add -A; "${G[@]}" -C "${sb}/lo5" commit -qm "docs: a main avança antes do rebase-merge"
   "${G[@]}" -C "${sb}/lo5" fetch -q "${sb}/lx10" "${QS}"; "${G[@]}" -C "${sb}/lo5" cherry-pick "${QA}" "${QB}" "${QS}" >/dev/null 2>&1
   RMC="$("${G[@]}" -C "${sb}/lo5" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lx10" fetch -q "${sb}/lo5" "${RMC}"
   "${G[@]}" -C "${sb}/lx10" update-ref refs/pull/7/head "${QS}"   # KG-215: a ref que o GitHub preserva
   _ec_x10() { local a ra
     [ "$("${G[@]}" -C "${sb}/lx10" rev-list --parents -n1 "${RMC}" | wc -w)" = 2 ] || { EC_WHY="fixture: o rebase-merge devia ter 1 pai"; return 1; }
+    [ "$("${G[@]}" -C "${sb}/lx10" rev-list --count "${QS}" "^${RMC}")" = 3 ] || { EC_WHY="fixture: o rebase-merge devia reescrever os 3 commits"; return 1; }
     _ec_state full "${sb}/tx10" collect,refine,start,task,validate-task,task-check,pre-pr "${QA}"; _ec_card "${AC}" '[]' "${T1}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/r"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{},{}]}' "${QS}" "${RMC}" > "${sb}/view.json"
