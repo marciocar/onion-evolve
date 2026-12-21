@@ -76365,13 +76365,16 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   "${G[@]}" clone -q "${sb}/lo" "${sb}/lo4"; "${G[@]}" -C "${sb}/lo4" fetch -q "${sb}/lq" "${M2}"
   "${G[@]}" -C "${sb}/lo4" merge -q --no-ff -m "Merge PR" "${M2}" >/dev/null 2>&1; local MC7; MC7="$("${G[@]}" -C "${sb}/lo4" rev-parse HEAD)"
   "${G[@]}" -C "${sb}/lq" fetch -q "${sb}/lo4" "${MC7}"
+  "${G[@]}" clone -q "${sb}/lo" "${sb}/lo4a"; "${G[@]}" -C "${sb}/lo4a" fetch -q "${sb}/lq" "${M1}"
+  "${G[@]}" -C "${sb}/lo4a" merge -q --no-ff -m "Merge PR" "${M1}" >/dev/null 2>&1; local MC7A; MC7A="$("${G[@]}" -C "${sb}/lo4a" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lq" fetch -q "${sb}/lo4a" "${MC7A}"
   _ec_x7() { local a b ra rb
     _ec_x7s() { _ec_state full "${sb}/tq7" collect,refine,start,task,validate-task,task-check,pre-pr "${Q1}"; _ec_card "${AC}" '[]' "${T1}"
       python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/q7"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
-      printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "$1" "${MC7}" > "${sb}/view.json"; }
+      printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "$1" "$2" > "${sb}/view.json"; }
     "${G[@]}" -C "${sb}/tq7" merge-base --is-ancestor "${Q1}" "${M1}" || { EC_WHY="fixture: M1 não descende de Q1"; return 1; }
-    _ec_x7s "${M1}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
-    _ec_x7s "${M2}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="integração: ${ra} ${a} | com código: ${rb} ${b}"
+    _ec_x7s "${M1}" "${MC7A}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    _ec_x7s "${M2}" "${MC7}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="integração: ${ra} ${a} | com código: ${rb} ${b}"
     [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${b}"; }
   _eccase "done tolera o delta que veio da integração e recusa código fora dela" "    if bad and not push(st) and not os.environ.get('CYCLE_NO_INTEGRATION_DELTA'):" "    if False:" _ec_x7
   # (x8) SAC-1519: o PR foi mergeado depois de rebases (cabeça M2 não descende do HEAD do pre-pr M1). A integração já contém o
@@ -76428,7 +76431,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{},{}]}' "${QS}" "${RMC}" > "${sb}/view.json"
     a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="rebase-merge com código não revisado: ${ra} ${a}"
     [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
-  _eccase "done recusa o rebase-merge de PR com mais de 1 commit (o pai do merge já traz o código)" "    if len(r.stdout.split()) < 3 and ncommits != 1: return ''" "    if False: return ''" _ec_x10
+  _eccase "done recusa o rebase-merge de PR com mais de 1 commit (o pai do merge já traz o código)" "    if len(par) < 3 and ncommits != 1: return ''" "    if False: return ''" _ec_x10
   # (x11) SAC-1519, 3º achado: reversão parcial (x.sh volta ao da main, y.sh fica) é código do card, não integração. A tolerância
   # exige que o arquivo NÃO fosse do card no pre-pr (blob do HEAD do pre-pr igual ao do ponto de fork)
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo6"; "${G[@]}" clone -q "${sb}/lo6" "${sb}/lx11"
@@ -76445,6 +76448,42 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="reversão parcial: ${ra} ${a}"
     [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
   _eccase "done recusa a reversão parcial do que o card tocou no pre-pr" "blob(want, x) == blob(fork, x))]" "True)]" _ec_x11
+  # (xE) SAC-1519, caso E do refutador: o HEAD do pre-pr (E1) entrou na main por outro caminho antes do merge, e a main ganhou
+  # y.sh; a cabeça mergeada E2 traz o mesmo y.sh sem revisão. Com E1 ancestral de mc^1, o «arquivo que não era do card» se mede
+  # contra o próprio E1 e passava. A base que já contém o pre-pr não é a integração de antes do PR: recusa
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo8"; "${G[@]}" clone -q "${sb}/lo8" "${sb}/le"
+  "${G[@]}" -C "${sb}/le" worktree add -q -b feat/e "${sb}/te" origin/main
+  printf 'e1\n' >> "${sb}/te/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/te" commit -qam "feat: SAC-9"; local E1 E2 EC EO; E1="$("${G[@]}" -C "${sb}/te" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo8" fetch -q "${sb}/le" "${E1}"; "${G[@]}" -C "${sb}/lo8" merge -q --ff-only "${E1}"
+  printf 'u\n' > "${sb}/lo8/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/lo8" add -A; "${G[@]}" -C "${sb}/lo8" commit -qm "feat: y na main"
+  printf 'u\n' > "${sb}/te/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/te" add -A; "${G[@]}" -C "${sb}/te" commit -qm "feat: mais SAC-9"; E2="$("${G[@]}" -C "${sb}/te" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo8" fetch -q "${sb}/le" "${E2}"; "${G[@]}" -C "${sb}/lo8" merge -q --no-ff -m "Merge PR" "${E2}" >/dev/null 2>&1
+  EC="$("${G[@]}" -C "${sb}/lo8" rev-parse HEAD)"; "${G[@]}" -C "${sb}/le" fetch -q "${sb}/lo8" "${EC}"
+  _ec_xe_run() {  # <dir do SUT> <merge commit>
+    _ec_state full "${sb}/te" collect,refine,start,task,validate-task,task-check,pre-pr "${E1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/e"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${E2}" "$2" > "${sb}/view.json"
+    EC_OUT="$(_ec "$1" advance SAC-9 done 2>&1)"; local rc=$?; EC_WHY="rc=${rc} ${EC_OUT}"; return "${rc}"; }
+  _ec_xe() { "${G[@]}" -C "${sb}/le" merge-base --is-ancestor "${E1}" "${EC}^1" || { EC_WHY="fixture: E1 devia estar na main antes do merge"; return 1; }
+    _ec_xe_run "$1" "${EC}"; [ $? = 1 ] && grep -q 'delta não é só carimbo' <<< "${EC_OUT}"; }
+  _eccase "done recusa quando a base do merge já contém o HEAD do pre-pr (caso E)" "    if not want or git(['merge-base', '--is-ancestor', want, base], wt).returncode != 1: return ''" "    if not want: return ''" _ec_xe
+  # (xE2) o mergeCommit lido do gh tem de ter a cabeça do PR como 2º pai: um merge de outra coisa (EO, cujo ^1 já tem o y.sh) não
+  # é a integração deste PR
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo9"; printf 'u\n' > "${sb}/lo9/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/lo9" add -A; "${G[@]}" -C "${sb}/lo9" commit -qm "feat: y na main"
+  "${G[@]}" -C "${sb}/lo9" checkout -q -b outro HEAD~1; printf 'o\n' > "${sb}/lo9/docs/o.md"; "${G[@]}" -C "${sb}/lo9" add -A; "${G[@]}" -C "${sb}/lo9" commit -qm "docs: outro PR"
+  "${G[@]}" -C "${sb}/lo9" checkout -q main; "${G[@]}" -C "${sb}/lo9" merge -q --no-ff -m "Merge outro PR" outro >/dev/null 2>&1
+  EO="$("${G[@]}" -C "${sb}/lo9" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/le" worktree add -q -b feat/e2 "${sb}/te2" origin/main
+  printf 'e3\n' >> "${sb}/te2/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/te2" commit -qam "feat: SAC-9"; local E3 E4; E3="$("${G[@]}" -C "${sb}/te2" rev-parse HEAD)"
+  printf 'u\n' > "${sb}/te2/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/te2" add -A; "${G[@]}" -C "${sb}/te2" commit -qm "feat: mais SAC-9"; E4="$("${G[@]}" -C "${sb}/te2" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/le" fetch -q "${sb}/lo9" "${EO}"
+  _ec_xe2() { local o rc
+    _ec_state full "${sb}/te2" collect,refine,start,task,validate-task,task-check,pre-pr "${E3}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/e2"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${E4}" "${EO}" > "${sb}/view.json"
+    o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="merge de outro PR: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
+  _eccase "done recusa o mergeCommit cujo 2º pai não é a cabeça do PR" "    if len(par) >= 3 and par[2] != head: return ''" "    if False: return ''" _ec_xe2
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

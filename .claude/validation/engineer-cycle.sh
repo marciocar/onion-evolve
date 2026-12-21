@@ -520,16 +520,22 @@ def tolerated(path, gen, dirs, residue, card):
     return (path in gen or any(path.startswith(d) for d in dirs) or path == residue
             or path == f'docs/evolution/cycle/{card}.json')
 
-def merge_parent(mc, ncommits, wt):
-    """A integração de ANTES do PR mergeado (SAC-1519). Merge commit (2+ pais): mc^1. Com 1 pai o merge foi rebase ou squash: no
-    rebase-merge o mc é o último commit rebaseado e mc^1 já traz o código do PR, então só vale com UM commit no PR (mc^1 é a base
-    nos dois jeitos); com mais, recusa fechada. '' = não li (sem tolerância)."""
+def merge_parent(mc, ncommits, wt, head=None, want=None):
+    """A integração de ANTES do PR mergeado (SAC-1519). Merge commit (2+ pais): mc^1, e só se mc^2 é a cabeça do PR (headRefOid).
+    Com 1 pai o merge foi rebase ou squash: no rebase-merge o mc é o último commit rebaseado e mc^1 já traz o código do PR, então
+    só vale com UM commit no PR (mc^1 é a base nos dois jeitos); com mais, recusa fechada. Em todo caso, a base que já contém o
+    HEAD do pre-pr não é a integração de antes do PR (o código entrou por outro caminho): recusa. '' = não li (sem tolerância)."""
     if not re.fullmatch(r'[0-9a-f]{40}', mc or '') or git(['cat-file', '-e', mc + '^{commit}'], wt).returncode != 0: return ''
     r = git(['rev-list', '--parents', '-n1', mc], wt)
     if r.returncode != 0: return ''
-    if len(r.stdout.split()) < 3 and ncommits != 1: return ''
+    par = r.stdout.split()
+    if len(par) < 3 and ncommits != 1: return ''
+    if len(par) >= 3 and par[2] != head: return ''   # o 2º pai do merge tem de ser a cabeça do PR
     pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
-    return pr1.stdout.strip() if pr1.returncode == 0 else ''
+    if pr1.returncode != 0: return ''
+    base = pr1.stdout.strip()
+    if not want or git(['merge-base', '--is-ancestor', want, base], wt).returncode != 1: return ''   # a base já traz o pre-pr
+    return base
 
 def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None = PR aberto; '' = mergeado sem o pai lido
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
@@ -971,7 +977,8 @@ def measure(st, stage):
         if p.get('headRefOid') != want:
             mb = None
             if p.get('state') == 'MERGED':
-                mb = merge_parent(((p.get('mergeCommit') or {}).get('oid') or ''), len(p.get('commits') or []), wt)
+                mb = merge_parent(((p.get('mergeCommit') or {}).get('oid') or ''), len(p.get('commits') or []), wt,
+                                  p.get('headRefOid'), want)
             delta, why = stamp_delta(st, want, p.get('headRefOid'), wt, br, mb)
             if delta is None:
                 raise Refuse(f'a cabeça do PR #{p["number"]} ({(p.get("headRefOid") or "")[:12]}) não é o HEAD medido no pre-pr '
@@ -985,8 +992,8 @@ def measure(st, stage):
         v = json.loads(r.stdout or '{}')
         if v.get('state') != 'MERGED': raise Refuse(f'o PR #{n} está {v.get("state")}, não MERGED')
         mc = ((v.get('mergeCommit') or {}).get('oid') or '')
-        mb = merge_parent(mc, len(v.get('commits') or []), wt)
         want = st['stages']['pre-pr']['evidence']['head']
+        mb = merge_parent(mc, len(v.get('commits') or []), wt, v.get('headRefOid'), want)
         br = st['stages']['pr']['evidence'].get('branch') or git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
         if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br, mb)[0] is None:
             raise Refuse(f'o PR #{n} foi mergeado com a cabeça {(v.get("headRefOid") or "")[:12]}, não com o HEAD medido no '
