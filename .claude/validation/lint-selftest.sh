@@ -76424,6 +76424,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   mkdir -p "${sb}/tx10/docs/evolution/cycle"; printf '{}\n' > "${sb}/tx10/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tx10" add -A; "${G[@]}" -C "${sb}/tx10" commit -qm "chore(cycle): carimbo"; QS="$("${G[@]}" -C "${sb}/tx10" rev-parse HEAD)"
   "${G[@]}" -C "${sb}/lo5" fetch -q "${sb}/lx10" "${QS}"; "${G[@]}" -C "${sb}/lo5" cherry-pick "${QA}" "${QB}" "${QS}" >/dev/null 2>&1
   RMC="$("${G[@]}" -C "${sb}/lo5" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lx10" fetch -q "${sb}/lo5" "${RMC}"
+  "${G[@]}" -C "${sb}/lx10" update-ref refs/pull/7/head "${QS}"   # KG-215: a ref que o GitHub preserva
   _ec_x10() { local a ra
     [ "$("${G[@]}" -C "${sb}/lx10" rev-list --parents -n1 "${RMC}" | wc -w)" = 2 ] || { EC_WHY="fixture: o rebase-merge devia ter 1 pai"; return 1; }
     _ec_state full "${sb}/tx10" collect,refine,start,task,validate-task,task-check,pre-pr "${QA}"; _ec_card "${AC}" '[]' "${T1}"
@@ -76431,7 +76432,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{},{}]}' "${QS}" "${RMC}" > "${sb}/view.json"
     a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="rebase-merge com código não revisado: ${ra} ${a}"
     [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
-  _eccase "done recusa o rebase-merge de PR com mais de 1 commit (o pai do merge já traz o código)" "    if len(par) < 3 and ncommits != 1: return ''" "    if False: return ''" _ec_x10
+  _eccase "done recusa o rebase-merge com código não revisado depois do pre-pr (a base é mc~N, não mc^1)" "            if pm == pp: return base" "            if pm == pp: return p1" _ec_x10
   # (x11) SAC-1519, 3º achado: reversão parcial (x.sh volta ao da main, y.sh fica) é código do card, não integração. A tolerância
   # exige que o arquivo NÃO fosse do card no pre-pr (blob do HEAD do pre-pr igual ao do ponto de fork)
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo6"; "${G[@]}" clone -q "${sb}/lo6" "${sb}/lx11"
@@ -76484,6 +76485,46 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="merge de outro PR: rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
   _eccase "done recusa o mergeCommit cujo 2º pai não é a cabeça do PR" "    if len(par) >= 3 and par[2] != head: return ''" "    if False: return ''" _ec_xe2
+  # ── KG-215: rebase e squash de vários commits, com prova por patch-id contra refs/pull/<n>/head ──
+  # O PR #7 (KA, KB = HEAD do pre-pr, KM = merge da main que trouxe docs/k.md, KS = carimbo; 4 commits no gh) mergeia de 4 jeitos
+  # sobre a main NM: rebase legítimo (KR), rebase com intruso intercalado (KI), squash legítimo (KQ), squash com código extra
+  # (KX). O delta depois do pre-pr toca docs/k.md (da integração): sem a base provada, recusa fechada
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo7"; "${G[@]}" clone -q "${sb}/lo7" "${sb}/lk"
+  "${G[@]}" -C "${sb}/lk" worktree add -q -b feat/k "${sb}/tk" origin/main
+  printf 'k1\n' >> "${sb}/tk/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tk" commit -qam "feat: SAC-9"; local KA KB KS NM KR KI KQ KX; KA="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
+  printf 'k2\n' > "${sb}/tk/.claude/validation/k.sh"; "${G[@]}" -C "${sb}/tk" add -A; "${G[@]}" -C "${sb}/tk" commit -qm "feat: mais SAC-9"; KB="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
+  printf 'k\n' > "${sb}/lo7/docs/k.md"; "${G[@]}" -C "${sb}/lo7" add -A; "${G[@]}" -C "${sb}/lo7" commit -qm "docs: a main avança"
+  "${G[@]}" -C "${sb}/lk" fetch -q origin; "${G[@]}" -C "${sb}/tk" merge -q --no-edit origin/main >/dev/null 2>&1
+  mkdir -p "${sb}/tk/docs/evolution/cycle"; printf '{}\n' > "${sb}/tk/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tk" add -A; "${G[@]}" -C "${sb}/tk" commit -qm "chore(cycle): carimbo"; KS="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
+  "${G[@]}" clone -q "${sb}/lo7" "${sb}/lb"; "${G[@]}" -C "${sb}/lb" fetch -q "${sb}/lk" "${KS}"; NM="$("${G[@]}" -C "${sb}/lb" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lb" cherry-pick "${KA}" "${KB}" "${KS}" >/dev/null 2>&1; KR="$("${G[@]}" -C "${sb}/lb" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lb" checkout -q --detach "${NM}"; "${G[@]}" -C "${sb}/lb" cherry-pick "${KA}" >/dev/null 2>&1
+  printf 'INTRUSO\n' > "${sb}/lb/.claude/validation/z.sh"; "${G[@]}" -C "${sb}/lb" add -A; "${G[@]}" -C "${sb}/lb" commit -qm "feat: intruso"
+  "${G[@]}" -C "${sb}/lb" cherry-pick "${KB}" "${KS}" >/dev/null 2>&1; KI="$("${G[@]}" -C "${sb}/lb" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lb" checkout -q --detach "${NM}"; "${G[@]}" -C "${sb}/lb" merge -q --squash "${KS}" >/dev/null 2>&1; "${G[@]}" -C "${sb}/lb" commit -qm "feat: SAC-9 (#7)"; KQ="$("${G[@]}" -C "${sb}/lb" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lb" checkout -q --detach "${NM}"; "${G[@]}" -C "${sb}/lb" merge -q --squash "${KS}" >/dev/null 2>&1
+  printf 'EXTRA\n' > "${sb}/lb/.claude/validation/w.sh"; "${G[@]}" -C "${sb}/lb" add -A; "${G[@]}" -C "${sb}/lb" commit -qm "feat: SAC-9 (#7)"; KX="$("${G[@]}" -C "${sb}/lb" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lk" fetch -q "${sb}/lb" "${KR}" "${KI}" "${KQ}" "${KX}"; "${G[@]}" -C "${sb}/lk" update-ref refs/pull/7/head "${KS}"
+  _ec_pk() {  # <dir do SUT> <merge commit> [nopull]: o done do PR #7 mergeado no commit dado; devolve o rc do done
+    local mc="$2" rc
+    [ "$("${G[@]}" -C "${sb}/lk" rev-list --parents -n1 "${mc}" | wc -w)" = 2 ] || { EC_WHY="fixture: o merge devia ter 1 pai"; return 2; }
+    [ "${3:-}" = nopull ] && "${G[@]}" -C "${sb}/lk" update-ref -d refs/pull/7/head
+    _ec_state full "${sb}/tk" collect,refine,start,task,validate-task,task-check,pre-pr "${KB}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/k"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{},{},{}]}' "${KS}" "${mc}" > "${sb}/view.json"
+    EC_OUT="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?
+    "${G[@]}" -C "${sb}/lk" update-ref refs/pull/7/head "${KS}"
+    EC_WHY="rc=${rc} ${EC_OUT}"; return "${rc}"; }
+  _ec_pk1() { _ec_pk "$1" "${KR}"; }
+  _eccase "done aceita o rebase-merge legítimo de 3 commits (patch-ids batem, base mc~3)" "            if pm == pp: return base" "            if False: return base" _ec_pk1
+  _ec_pk2() { _ec_pk "$1" "${KI}"; [ $? = 1 ] && grep -q 'delta não é só carimbo' <<< "${EC_OUT}"; }
+  _eccase "done recusa o rebase-merge com commit não revisado intercalado na main" "            if pm == pp: return base" "            if True: return base" _ec_pk2
+  _ec_pk3() { _ec_pk "$1" "${KQ}"; }
+  _eccase "done aceita o squash legítimo (o diff combinado do PR é o do mc)" "    if a is not None and a == b: return p1" "    if False: return p1" _ec_pk3
+  _ec_pk4() { _ec_pk "$1" "${KX}"; [ $? = 1 ] && grep -q 'delta não é só carimbo' <<< "${EC_OUT}"; }
+  _eccase "done recusa o squash com código extra" "    if a is not None and a == b: return p1" "    if a is not None: return p1" _ec_pk4
+  _ec_pk5() { _ec_pk "$1" "${KR}" nopull; [ $? = 1 ] && grep -q 'delta não é só carimbo' <<< "${EC_OUT}"; }
+  _eccase "done recusa o rebase-merge sem refs/pull/<n>/head (sem prova)" "    if r.returncode != 0: return ''   # sem a ref do PR, sem prova" "    if r.returncode != 0: return head or ''" _ec_pk5
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
