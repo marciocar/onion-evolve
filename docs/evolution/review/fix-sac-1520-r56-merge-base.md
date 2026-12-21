@@ -2,7 +2,8 @@
 branch: fix/sac-1520-r56-merge-base
 pr: pendente
 date: 2026-12-21
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 14ee0796b8ba603d1664fbc3a750f4c6580c52bbf5f236b5db5a1d2e5c9d087a
+reviewed_code_sha256: afa0ac18710d5dd01361952d4582e6fe81489cc1c7c7ff507c7f2a441162d635
 reviewed_head: 153a449cc
 findings_total: 4
 findings_real: 4
