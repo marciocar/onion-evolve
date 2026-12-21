@@ -80332,11 +80332,11 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   cp "${demo_tsv}" "${sb}/old.tsv"; printf 'at=2020-01-01T00:00:00Z\nrc=0\n' > "${sb}/old.meta"
   _sc_ad "${ad}" "${sb}/old.tsv"; j="$(_sc_j 'd["status"]')"
   if [ "${rc}" = "0" ] && [ "${j}" = "stale" ]; then record_pass "scene: (i) retrato acima do stale_after sai «stale»"; else record_fail "scene: (i)" "rc=${rc} status=${j}"; fi
-  # (j) o cabeçalho do adaptador é O MESMO do contrato do baton-pulse.sh (SNAPSHOT_HEADER): mudou lá, muda aqui no mesmo PR
+  # (j) o cabeçalho do adaptador (CONTRACT_HEADER + OPTIONAL_COLUMNS) é O MESMO do contrato do baton-pulse.sh (SNAPSHOT_HEADER): mudou lá, muda aqui no mesmo PR
   local bp_h ad_h
   bp_h="$(sed -n "s/^SNAPSHOT_HEADER=\$'\\(.*\\)'\$/\\1/p" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" | sed 's/\\t/,/g')"
-  ad_h="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.CONTRACT_HEADER))' "${sc}" 2>/dev/null)"
-  if [ -n "${bp_h}" ] && [ "${bp_h}" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador é o SNAPSHOT_HEADER do baton-pulse.sh"
+  ad_h="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(list(a.CONTRACT_HEADER)+list(a.OPTIONAL_COLUMNS)))' "${sc}" 2>/dev/null)"
+  if [ -n "${bp_h}" ] && [ "${bp_h}" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador (contrato + colunas opcionais) é o SNAPSHOT_HEADER do baton-pulse.sh"
   else record_fail "scene: (j)" "baton-pulse=«${bp_h}» adaptador=«${ad_h}»"; fi
   # (i2) ilegível: o retrato sem permissão de leitura sai «não medido» com a razão, nunca o último estado bom
   cp "${demo_tsv}" "${sb}/locked.tsv"; chmod 000 "${sb}/locked.tsv"
