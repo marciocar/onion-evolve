@@ -74071,6 +74071,27 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ "${rc}" = 0 ] && [ "${far}" = "notebook-remoto" ] && [ -z "${unk}" ]; }
   _bpcase "(sn1f) farol de outra máquina sai com o host dele; farol «unknown» sai vazio" \
     "if not s['host'] and kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" "pass" _bp_sn1f
+  # (sn1p) SAC-1521 (revisão): (1) o peer que declara o próprio `host` vale o que declara, mesmo com pid morto (zz1);
+  #        (2) peer e farol divergem: quem mede primeiro é o peer (pid vivo = hostname local) e o farol só preenche o vazio (zz2).
+  _bp_sn1p() { local d="${sb}/snap1p$(date +%N)" b="${r}/.claude/beacons" o rc=0 decl prec hn; hn="$(hostname)"; _bp_seed "${d}"
+    python3 - "${sb}" "$$" > "${sb}/peers-host.json" <<'BP_PY'
+import json, sys
+sb, pid = sys.argv[1], int(sys.argv[2])
+print(json.dumps([
+ {'pid': 999999999, 'cwd': f'{sb}/dead', 'kind': 'interactive', 'sessionId': 'sid-decl', 'name': 'decl', 'status': 'idle', 'host': 'x'},
+ {'pid': pid, 'cwd': f'{sb}/alpha', 'kind': 'interactive', 'sessionId': 'sid-prec', 'name': 'prec', 'status': 'idle'}]))
+BP_PY
+    printf 'session_id: sid-prec\nbranch: x\nworktree: %s\nhost: farol-diverge\nstarted_at: %s\nrefreshed_at: %s\n' "${sb}/alpha" "$(( $(date +%s) - 7200))" "$(date +%s)" > "${b}/sid-prec.beacon"
+    o="$(BP_STATE="${d}" _bpr "$1" --snapshot --peers "${sb}/peers-host.json")" || rc=$?
+    decl="$(awk -F'\t' '$1=="session" && $2=="sid-decl"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    prec="$(awk -F'\t' '$1=="session" && $2=="sid-prec"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    rm -f "${b}/sid-prec.beacon"
+    BP_WHY="rc=${rc} decl=[${decl}] prec=[${prec}] hostname=[${hn}] $(head -c 120 <<< "${o}")"
+    [ "${rc}" = 0 ] && [ "${decl}" = x ] && [ -n "${hn}" ] && [ "${prec}" = "${hn}" ]; }
+  _bpcase "(sn1p) peer que declara host vale o declarado; peer mede antes do farol" \
+    "    if h: return h" "    if False: return h" _bp_sn1p
+  _bpcase "(sn1p2) o farol só preenche host vazio: não sobrescreve o do peer" \
+    "if not s['host'] and kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" "if kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" _bp_sn1p
   # (sn2) a rodada que FALHA (regra de «viva» ilegível: o --tsv sai 2) não substitui o retrato anterior e registra a falha
   _bp_sn2() { local d="${sb}/snap2" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" BP_LIV="${sb}/nao-existe-liveness.sh" _bpr "$1" --snapshot)" || rc=$?
     BP_WHY="rc=${rc} tsv=$(head -c 40 "${d}/pulse-latest.tsv") · fail=$(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null) · $(head -c 200 <<< "${o}")"
