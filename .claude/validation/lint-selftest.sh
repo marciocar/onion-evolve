@@ -4721,6 +4721,26 @@ JSON
   if grep -q 'REVISITA VENCIDA: meta.review_after 2026-02-01' <<< "${oj}" && grep -q 'REVISITA VENCIDA: meta.review_after 2026-02-01' <<< "${oy}"; then
     record_pass "radar-json: (h) review_after lido com meta depois de edges (JSON) e com schema_version como 1ª chave (YAML)"
   else record_fail "radar-json: (h)" "rc=${rj}; o review_after sumiu (json: $(grep -c REVISITA <<< "${oj}"), yaml: $(grep -c REVISITA <<< "${oy}"))"; fi
+  #   (h2) SAC-1579: `external_edges:` no TOPO, antes de `meta:` (a ordem do workflow onion-research). A troca de seção
+  #       fechava o meta em qualquer saída, inclusive antes de ele abrir, e a VALIDADE dizia «não declara
+  #       meta.review_after» com rc 0. O meta só fecha ao SAIR da seção meta; o 2º `meta:` (aqui com review_after
+  #       futuro) segue ignorado. MUTANTE: a forma antiga (fecha em toda troca) numa cópia do radar tem de perder o
+  #       vencimento, senão o caso passa por vácuo.
+  printf 'external_edges: []\nmeta:\n  schema_version: "1"\n  review_after: "2026-02-01"\nnodes:\n  - id: A\n    node_type: claim\n    plane: DEV\n    status: open\n    impact: 3\n    confidence: 0.5\n    trace: a.sh\n    label: x\nedges: []\nmeta:\n  review_after: "2099-01-01"\n' > "${d}/ext.kg.yaml"
+  oy="$(bash "${rad}" "${d}/ext.kg.yaml" --validade 2>&1)" || true
+  mkdir -p "${d}/mut"; cp "${rad}" "${d}/mut/kg-radar.sh"; cp -r "$(dirname "${rad}")/lib" "${d}/mut/lib"
+  sed -i 's/{ if (section == "meta") metaClosed = 1; section = "\([a-z]*\)"; /{ section = "\1"; metaClosed = 1; /' "${d}/mut/kg-radar.sh"
+  local om nmut; nmut="$(grep -c 'section = "[a-z]*"; metaClosed = 1;' "${d}/mut/kg-radar.sh")"
+  om="$(bash "${d}/mut/kg-radar.sh" "${d}/ext.kg.yaml" --validade 2>&1)" || true
+  if ! grep -q 'REVISITA VENCIDA: meta.review_after 2026-02-01' <<< "${oy}"; then
+    record_fail "radar-json: (h2)" "external_edges antes de meta: o review_after vencido sumiu ($(grep -c 'não declara meta.review_after' <<< "${oy}") «não declara»)"
+  elif [ "${nmut}" != 3 ]; then
+    record_fail "radar-json: (h2) mutante" "o sed do mutante não reescreveu as 3 trocas de seção (casou ${nmut}): a regra mudou de forma"
+  elif grep -q 'REVISITA VENCIDA' <<< "${om}"; then
+    record_fail "radar-json: (h2) mutante" "a forma antiga (metaClosed em toda troca) ainda acusou o vencimento: o caso não separa cura de defeito"
+  else
+    record_pass "radar-json: (h2) external_edges antes de meta: review_after vencido acusado, 2º meta ignorado, e o mutante da forma antiga morre"
+  fi
   #   (k) reverify_every no .kg.json: o pré-filtro do --due lê o arquivo TRADUZIDO e o leitor do contrato o
   #       ORIGINAL; com o pré-filtro no original (uma linha só, sem a chave no começo) o STALE-EXPIRED sumia.
   #   (l) o tmp da tradução sai junto com o do --due: o trap do --due substitui o anterior e precisa levar os dois.
