@@ -7151,7 +7151,8 @@ run_kg_radar_contract_selftests() {
     else record_fail "kg-radar-contract: (l) (MUT)" "a mutação NÃO foi aplicada — o teste não prova nada"; fi
     # (m) (MUT) sem a seção external_edges o bloco cai na seção anterior → (k) não acha mais a ponta local
     cp "${radar}" "${mut}/mut-xs.sh"
-    sed -i 's|^/\^external_edges:/ { section = "external"|/^MUTANTE_NUNCA:/ { section = "external"|' "${mut}/mut-xs.sh"
+    # âncora só no padrão da regra, não no corpo: o SAC-1579 pôs o fechamento do meta antes do `section =`
+    sed -i 's|^/\^external_edges:/ {|/^MUTANTE_NUNCA:/ {|' "${mut}/mut-xs.sh"
     if grep -q '^/\^MUTANTE_NUNCA:/' "${mut}/mut-xs.sh"; then
       out="$(LC_ALL=C bash "${mut}/mut-xs.sh" "${xl}/bad-external-local-missing.kg.yaml" --integrity 2>&1 || true)"
       if ! grep -q 'external_edges 1: to aponta nó inexistente' <<< "${out}"; then
