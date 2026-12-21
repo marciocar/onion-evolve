@@ -76493,23 +76493,39 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "done recusa o mergeCommit cujo 2º pai não é a cabeça do PR" "    if len(par) >= 3 and par[2] != head: return ''" "    if False: return ''" _ec_xe2
   # (xE3) 1º bloqueante do refutador do KG-215: o HEAD do pre-pr (F1) entra na main por CHERRY-PICK (sem ancestralidade) e a
   # main ganha y.sh; a cabeça mergeada F2 traz o mesmo y.sh. A base com o arquivo do card igual ao do pre-pr é cópia: recusa
-  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo10"; "${G[@]}" clone -q "${sb}/lo10" "${sb}/lf"
-  "${G[@]}" -C "${sb}/lf" worktree add -q -b feat/f "${sb}/tf" origin/main
-  printf 'f1\n' >> "${sb}/tf/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tf" commit -qam "feat: SAC-9"; local F1 F2 FC; F1="$("${G[@]}" -C "${sb}/tf" rev-parse HEAD)"
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo10"; "${G[@]}" clone -q "${sb}/lo10" "${sb}/lf10"
+  "${G[@]}" -C "${sb}/lf10" worktree add -q -b feat/f "${sb}/tf10" origin/main
+  printf 'f1\n' >> "${sb}/tf10/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tf10" commit -qam "feat: SAC-9"; local F1 F2 FC; F1="$("${G[@]}" -C "${sb}/tf10" rev-parse HEAD)"
   printf 'f\n' > "${sb}/lo10/docs/f.md"; "${G[@]}" -C "${sb}/lo10" add -A; "${G[@]}" -C "${sb}/lo10" commit -qm "docs: a main avança"
-  "${G[@]}" -C "${sb}/lo10" fetch -q "${sb}/lf" "${F1}"; "${G[@]}" -C "${sb}/lo10" cherry-pick "${F1}" >/dev/null 2>&1
+  "${G[@]}" -C "${sb}/lo10" fetch -q "${sb}/lf10" "${F1}"; "${G[@]}" -C "${sb}/lo10" cherry-pick "${F1}" >/dev/null 2>&1
   printf 'u\n' > "${sb}/lo10/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/lo10" add -A; "${G[@]}" -C "${sb}/lo10" commit -qm "feat: y na main"
-  printf 'u\n' > "${sb}/tf/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/tf" add -A; "${G[@]}" -C "${sb}/tf" commit -qm "feat: mais SAC-9"; F2="$("${G[@]}" -C "${sb}/tf" rev-parse HEAD)"
-  "${G[@]}" -C "${sb}/lo10" fetch -q "${sb}/lf" "${F2}"; "${G[@]}" -C "${sb}/lo10" merge -q --no-ff -m "Merge PR" "${F2}" >/dev/null 2>&1
-  FC="$("${G[@]}" -C "${sb}/lo10" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lf" fetch -q "${sb}/lo10" "${FC}"
+  printf 'u\n' > "${sb}/tf10/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/tf10" add -A; "${G[@]}" -C "${sb}/tf10" commit -qm "feat: mais SAC-9"; F2="$("${G[@]}" -C "${sb}/tf10" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo10" fetch -q "${sb}/lf10" "${F2}"; "${G[@]}" -C "${sb}/lo10" merge -q --no-ff -m "Merge PR" "${F2}" >/dev/null 2>&1
+  FC="$("${G[@]}" -C "${sb}/lo10" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lf10" fetch -q "${sb}/lo10" "${FC}"
   _ec_xe3() { local o rc
-    "${G[@]}" -C "${sb}/lf" merge-base --is-ancestor "${F1}" "${FC}^1" && { EC_WHY="fixture: F1 não podia ser ancestral (o caso é a cópia)"; return 1; }
-    _ec_state full "${sb}/tf" collect,refine,start,task,validate-task,task-check,pre-pr "${F1}"; _ec_card "${AC}" '[]' "${T1}"
+    "${G[@]}" -C "${sb}/lf10" merge-base --is-ancestor "${F1}" "${FC}^1" && { EC_WHY="fixture: F1 não podia ser ancestral (o caso é a cópia)"; return 1; }
+    _ec_state full "${sb}/tf10" collect,refine,start,task,validate-task,task-check,pre-pr "${F1}"; _ec_card "${AC}" '[]' "${T1}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/f"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${F2}" "${FC}" > "${sb}/view.json"
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="pre-pr na main por cherry-pick: rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
   _eccase "done recusa quando o código do pre-pr entrou na base por cópia (cherry-pick)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''" "    if False: return ''" _ec_xe3
+  # (xE4) o mesmo, por SQUASH de outro PR: a main recebe o código do F1 num commit de squash (outra branch que o continha)
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo12"; "${G[@]}" -C "${sb}/lf10" worktree add -q -b feat/f4 "${sb}/tf4" "${F1}"
+  printf 'f\n' > "${sb}/lo12/docs/f.md"; "${G[@]}" -C "${sb}/lo12" add -A; "${G[@]}" -C "${sb}/lo12" commit -qm "docs: a main avança"
+  "${G[@]}" -C "${sb}/lo12" fetch -q "${sb}/lf10" "${F1}"; "${G[@]}" -C "${sb}/lo12" merge -q --squash "${F1}" >/dev/null 2>&1; "${G[@]}" -C "${sb}/lo12" commit -qm "feat: outro PR (#5)"
+  printf 'u\n' > "${sb}/lo12/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/lo12" add -A; "${G[@]}" -C "${sb}/lo12" commit -qm "feat: y na main"
+  printf 'u\n' > "${sb}/tf4/.claude/validation/y.sh"; "${G[@]}" -C "${sb}/tf4" add -A; "${G[@]}" -C "${sb}/tf4" commit -qm "feat: mais SAC-9"; local F4 F4C; F4="$("${G[@]}" -C "${sb}/tf4" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo12" fetch -q "${sb}/lf10" "${F4}"; "${G[@]}" -C "${sb}/lo12" merge -q --no-ff -m "Merge PR" "${F4}" >/dev/null 2>&1
+  F4C="$("${G[@]}" -C "${sb}/lo12" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lf10" fetch -q "${sb}/lo12" "${F4C}"
+  _ec_xe4() { local o rc
+    "${G[@]}" -C "${sb}/lf10" merge-base --is-ancestor "${F1}" "${F4C}^1" && { EC_WHY="fixture: F1 não podia ser ancestral (o caso é o squash)"; return 1; }
+    _ec_state full "${sb}/tf4" collect,refine,start,task,validate-task,task-check,pre-pr "${F1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/f4"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${F4}" "${F4C}" > "${sb}/view.json"
+    o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="pre-pr na main por squash de outro PR: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
+  _eccase "done recusa quando o código do pre-pr entrou na base por cópia (squash de outro PR)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''" "    if False: return ''" _ec_xe4
   # (xM) 2º bloqueante do refutador do KG-215: depois do pre-pr a branch tira o +x da guarda g.sh (só o modo muda). O conteúdo
   # igual ao da integração não basta: a tolerância compara a entrada da árvore (modo, tipo e sha)
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo11"; printf 'g\n' > "${sb}/lo11/.claude/validation/g.sh"; "${G[@]}" -C "${sb}/lo11" add -A
