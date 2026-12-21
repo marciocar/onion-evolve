@@ -76528,11 +76528,11 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "done recusa quando o código do pre-pr entrou na base por cópia (squash de outro PR)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''" "    if False: return ''" _ec_xe4
   # (xM) 2º bloqueante do refutador do KG-215: depois do pre-pr a branch tira o +x da guarda g.sh (só o modo muda). O conteúdo
   # igual ao da integração não basta: a tolerância compara a entrada da árvore (modo, tipo e sha)
-  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo11"; printf 'g\n' > "${sb}/lo11/.claude/validation/g.sh"; "${G[@]}" -C "${sb}/lo11" add -A
-  "${G[@]}" -C "${sb}/lo11" update-index --chmod=+x .claude/validation/g.sh; "${G[@]}" -C "${sb}/lo11" commit -qm "feat: guarda g"
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo11"; printf 'g\n' > "${sb}/lo11/.claude/validation/g.sh"; chmod +x "${sb}/lo11/.claude/validation/g.sh"
+  "${G[@]}" -C "${sb}/lo11" add -A; "${G[@]}" -C "${sb}/lo11" commit -qm "feat: guarda g"
   "${G[@]}" clone -q "${sb}/lo11" "${sb}/lgm"; "${G[@]}" -C "${sb}/lgm" worktree add -q -b feat/g "${sb}/tgm" origin/main
   printf 'g1\n' >> "${sb}/tgm/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tgm" commit -qam "feat: SAC-9"; local GP1 GP2 GMC; GP1="$("${G[@]}" -C "${sb}/tgm" rev-parse HEAD)"
-  "${G[@]}" -C "${sb}/tgm" update-index --chmod=-x .claude/validation/g.sh; "${G[@]}" -C "${sb}/tgm" commit -qm "chore: SAC-9"; GP2="$("${G[@]}" -C "${sb}/tgm" rev-parse HEAD)"
+  chmod -x "${sb}/tgm/.claude/validation/g.sh"; "${G[@]}" -C "${sb}/tgm" commit -qam "chore: SAC-9"; GP2="$("${G[@]}" -C "${sb}/tgm" rev-parse HEAD)"
   "${G[@]}" -C "${sb}/lo11" fetch -q "${sb}/lgm" "${GP2}"; "${G[@]}" -C "${sb}/lo11" merge -q --no-ff -m "Merge PR" "${GP2}" >/dev/null 2>&1
   GMC="$("${G[@]}" -C "${sb}/lo11" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lgm" fetch -q "${sb}/lo11" "${GMC}"
   _ec_xm() { local o rc
