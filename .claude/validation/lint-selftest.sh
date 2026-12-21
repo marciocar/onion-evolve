@@ -82236,7 +82236,7 @@ DZ
   # arquivos. Cada caso do script tem mutante: o teto que some, o teto frouxo ou apertado, o cache que não existe, o
   # que ignora a chave, e o que ignora o .meta
   cat > "${sb}/sw.py" <<'SWPY'
-import copy, os, shutil, sys, tempfile
+import copy, os, shutil, sys, tempfile, time
 src, check = sys.argv[1], sys.argv[2]
 sys.path.insert(0, src); sys.dont_write_bytecode = True
 import adapter_baton_pulse as A, scene_lint
@@ -82244,7 +82244,38 @@ scene = scene_lint.load_yaml(os.path.join(src, "demo", "scene.demo.yaml"))
 d = tempfile.mkdtemp()
 tsv = os.path.join(d, "pulse-latest.tsv"); shutil.copy(os.path.join(src, "demo", "pulse-latest.demo.tsv"), tsv)
 old = os.stat(tsv).st_mtime - 7200; os.utime(tsv, (old, old))   # velho de verdade: fora da janela de 2 s do cache
-if check.startswith("stale"):
+if check != "cache-fresh": time.sleep(2.2)   # o utime mexe no ctime: espera o ctime sair da janela de 2 s
+if check == "stale-mixed":    # uma fonte em 3600 e outra sem stale_after: vale o menor (o teto padrão); retrato de 40 min sai stale
+    s = copy.deepcopy(scene); ks = list(s["sources"])
+    for i, k in enumerate(ks):
+        if s["sources"][k].get("adapter") == "baton-pulse": s["sources"][k]["stale_after"] = 3600; break
+    s["sources"]["extra-pulse"] = {"adapter": "baton-pulse"}
+    s["actors"] = list(s.get("actors") or []) + [{"id": "extra", "title": "x", "station": "sessions/core", "binding": {"source": "extra-pulse", "kind": "session"}}]
+    pulses = [v for v in s["sources"].values() if v.get("adapter") == "baton-pulse"]
+    r = A.resolve(s, tsv, now=old + 2400)[0]
+    ok = len(pulses) >= 2 and r["status"] == "stale" and r["stale_after"] == 1500
+elif check == "cache-rename":  # rename atômico, mesmo tamanho e mesmo mtime: a chave (inode, ctime) precisa recarregar
+    r1, _ = A.resolve(scene, tsv, now=old + 60); n = A.LOADS
+    data = open(tsv, "rb").read().replace(b"sha", b"shb", 1)
+    assert len(data) == os.path.getsize(tsv)
+    tmp = tsv + ".new"
+    with open(tmp, "wb") as fh: fh.write(data)
+    os.utime(tmp, (old, old)); os.replace(tmp, tsv)
+    os.utime(tsv, (old, old))
+    A.resolve(scene, tsv, now=old + 90)
+    ok = A.LOADS == n + 1
+elif check == "cache-fresh":   # retrato escrito há menos de 2 s não entra no cache: a 2ª leitura relê
+    with open(tsv, "ab") as fh: fh.write(b"")
+    os.utime(tsv, None)
+    A.resolve(scene, tsv, now=time.time()); n = A.LOADS
+    A.resolve(scene, tsv, now=time.time())
+    ok = A.LOADS == n + 1
+elif check == "cache-copy":    # mexer nas linhas devolvidas não suja o cache
+    l1 = A.load_snapshot(tsv)
+    if l1["rows"]: l1["rows"][0]["kind"] = "SUJO"
+    l2 = A.load_snapshot(tsv)
+    ok = not l2["rows"] or l2["rows"][0].get("kind") != "SUJO"
+elif check.startswith("stale"):
     s = copy.deepcopy(scene)
     for v in s["sources"].values(): v.pop("stale_after", None)
     st = lambda age: A.resolve(s, tsv, now=old + age)[0]
@@ -82269,7 +82300,7 @@ shutil.rmtree(d)
 print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 SWPY
   local sw_c sw_f sw_a sw_r
-  for sw_c in stale-old stale-fresh cache-hit cache-tsv cache-meta; do
+  for sw_c in stale-old stale-fresh stale-mixed cache-hit cache-tsv cache-meta cache-rename cache-fresh cache-copy; do
     if python3 -I "${sb}/sw.py" "${sc}" "${sw_c}" >/dev/null 2>&1; then record_pass "scene: (sw) ${sw_c} passa na cópia real"
     else record_fail "scene: (sw) ${sw_c}" "a cópia real reprovou"; fi
   done
@@ -82285,11 +82316,15 @@ MUT
     if python3 -I "${sb}/sw.py" "${sb}/mutsw" "${sw_c%%@*}" >/dev/null 2>&1; then record_fail "scene: (sw) ${sw_c}" "o mutante (${sw_f}) passou"
     else record_pass "scene: (sw) o mutante «${sw_c}» reprova o caso ${sw_c%%@*}"; fi
   done <<'SW'
-stale-old@sem-teto|adapter_baton_pulse.py|        stale_after = DEFAULT_STALE_AFTER|        pass
+stale-old@sem-teto|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else float("inf") for x in pool]
 stale-old@teto-frouxo|adapter_baton_pulse.py|DEFAULT_STALE_AFTER = 1500 |DEFAULT_STALE_AFTER = 10**9 
 stale-fresh@teto-apertado|adapter_baton_pulse.py|DEFAULT_STALE_AFTER = 1500 |DEFAULT_STALE_AFTER = 60 
 cache-hit@sem-cache|adapter_baton_pulse.py|    if hit and hit[0] == key and key[0] is not None:|    if False:
 cache-tsv@ignora-a-chave|adapter_baton_pulse.py|    if hit and hit[0] == key and key[0] is not None:|    if hit and key[0] is not None:
+stale-mixed@descarta-sem-valor|adapter_baton_pulse.py|    pool = [x if isinstance(x, (int, float)) and not isinstance(x, bool) else DEFAULT_STALE_AFTER for x in pool]|    pool = [x for x in pool if isinstance(x, (int, float)) and not isinstance(x, bool)]
+cache-rename@sem-inode-e-ctime|adapter_baton_pulse.py|    return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)|    return (st.st_mtime_ns, st.st_size, 0, 0)
+cache-fresh@sem-janela|adapter_baton_pulse.py|    if key[0] is None or any(k and now - max(k[0], k[3]) / 1e9 < 2 for k in key):|    if key[0] is None:
+cache-copy@devolve-compartilhado|adapter_baton_pulse.py|    out = dict(loaded)|    return loaded
 cache-meta@ignora-o-meta|adapter_baton_pulse.py|    key = (_stat_key(tsv_path), _stat_key(meta_path))|    key = (_stat_key(tsv_path), None)
 SW
   # (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh: mudou lá, muda aqui no mesmo PR (como o (j))

@@ -124,6 +124,14 @@ def _stat_key(path):
     return (st.st_mtime_ns, st.st_size, st.st_ino, st.st_ctime_ns)
 
 
+def _copy_loaded(loaded):
+    """Cópia do resultado cacheado: as linhas (dict) são copiadas, para quem recebe não alterar o que o cache guarda."""
+    out = dict(loaded)
+    if out.get("rows") is not None:
+        out["rows"] = [dict(r) for r in out["rows"]]
+    return out
+
+
 _LOAD_CACHE = {}   # tsv_path -> (chave, resultado de load_snapshot)
 LOADS = 0          # quantas vezes o TSV foi de fato relido (a bancada confere que o cache poupa a leitura)
 
@@ -131,20 +139,22 @@ LOADS = 0          # quantas vezes o TSV foi de fato relido (a bancada confere q
 def load_snapshot(tsv_path):
     """O que se tira do TSV e do .meta, sem olhar o relógio (SAC-1528): cacheado pela chave (mtime_ns, tamanho, inode e
     ctime) dos dois arquivos, e por isso igual para as duas rotas e para todas as abas enquanto o retrato não mudar.
-    Retrato escrito há menos de 2 s não entra no cache: o relógio do kernel tem passo de alguns ms, e uma troca de
-    mesmo tamanho dentro dele passaria por igual. A idade e o stale ficam no resolve, que roda a cada chamada."""
+    Retrato escrito há menos de 2 s (pelo maior entre mtime e ctime: o utime recua o mtime, o ctime não) não entra no
+    cache: o relógio do kernel tem passo de alguns ms, e uma troca de
+    mesmo tamanho dentro dele passaria por igual. A idade e o stale ficam no resolve, que roda a cada chamada.
+    Devolve cópia das linhas: quem recebe pode alterá-las sem sujar o cache."""
     meta_path = os.path.splitext(tsv_path)[0] + ".meta"
     key = (_stat_key(tsv_path), _stat_key(meta_path))
     hit = _LOAD_CACHE.get(tsv_path)
     if hit and hit[0] == key and key[0] is not None:
-        return dict(hit[1])
+        return _copy_loaded(hit[1])
     loaded = _load_snapshot(tsv_path)
     now = _dt.datetime.now(_dt.timezone.utc).timestamp()
-    if key[0] is None or any(k and now - k[0] / 1e9 < 2 for k in key):
+    if key[0] is None or any(k and now - max(k[0], k[3]) / 1e9 < 2 for k in key):
         _LOAD_CACHE.pop(tsv_path, None)
     else:
         _LOAD_CACHE[tsv_path] = (key, loaded)
-    return dict(loaded)
+    return _copy_loaded(loaded)
 
 
 def _load_snapshot(tsv_path):
@@ -232,7 +242,9 @@ def resolve(scene, tsv_path, now=None, memory=None):
     pulse = {k: v for k, v in srcs.items() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"}
     used = {((a or {}).get("binding") or {}).get("source") for a in (scene.get("actors") or []) if isinstance(a, dict)}
     pool = [v.get("stale_after") for k, v in pulse.items() if k in used] or [v.get("stale_after") for v in pulse.values()]
-    pool = [x for x in pool if isinstance(x, (int, float)) and not isinstance(x, bool)]
+    # SAC-1528: a fonte sem stale_after numérico ENTRA no pool como o teto padrão (não é descartada): com uma fonte em
+    # 3600 e outra sem valor, vale o menor (1500), senão um retrato de 40 min saía «measured»
+    pool = [x if isinstance(x, (int, float)) and not isinstance(x, bool) else DEFAULT_STALE_AFTER for x in pool]
     stale_after = min(pool) if pool else None
     result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "measured", "rev": None, "at": None,
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "needs_you": 0, "actors": []}

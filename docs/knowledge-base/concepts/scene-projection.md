@@ -301,7 +301,9 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   do `.meta`. A leitura e a análise do TSV e do `.meta` são cacheadas pela chave (mtime_ns, tamanho, inode e ctime dos
   dois arquivos), então `/api/scene`, `/api/state` e várias abas reaproveitam o mesmo resultado enquanto o retrato não
   muda; a idade, o `stale` e a memória do discover (`absent`, `last_seen`) seguem calculados a cada chamada, e retrato
-  escrito há menos de 2 s não entra no cache.
+  escrito há menos de 2 s (o maior entre mtime e ctime) não entra no cache. A fonte sem `stale_after` numérico entra no
+  `min` como o teto padrão, e o cache devolve cópia das linhas. Limites declarados: um retrato com `at` no futuro nunca
+  envelhece (idade vira 0), e a cena real declara 1200 s, abaixo do teto padrão, então o padrão só vale para cena nova.
 - **Atalho.** `/index3d.html` responde 301 para `/3d`, com a query, para o link antigo não dar 404.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
