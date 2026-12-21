@@ -76550,7 +76550,9 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo7"; "${G[@]}" clone -q "${sb}/lo7" "${sb}/lk"
   "${G[@]}" -C "${sb}/lk" worktree add -q -b feat/k "${sb}/tk" origin/main
   printf 'k1\n' >> "${sb}/tk/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tk" commit -qam "feat: SAC-9"; local KA KB KS NM KR KI KQ KX; KA="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
-  printf 'k2\n' > "${sb}/tk/.claude/validation/k.sh"; "${G[@]}" -C "${sb}/tk" add -A; "${G[@]}" -C "${sb}/tk" commit -qm "feat: mais SAC-9"; KB="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
+  # o KB também muda o x.sh do KA: a base que o intruso desloca (KA' no KI) não fica com cópia do HEAD do pre-pr, e a recusa do
+  # KI sai só do patch-id (pm != pp), não da checagem de cópia do merge_parent (mutante vivo medido no notebook, KG-215)
+  printf 'k2\n' > "${sb}/tk/.claude/validation/k.sh"; printf 'k2\n' >> "${sb}/tk/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tk" add -A; "${G[@]}" -C "${sb}/tk" commit -qm "feat: mais SAC-9"; KB="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
   printf 'k\n' > "${sb}/lo7/docs/k.md"; "${G[@]}" -C "${sb}/lo7" add -A; "${G[@]}" -C "${sb}/lo7" commit -qm "docs: a main avança"
   "${G[@]}" -C "${sb}/lk" fetch -q origin; "${G[@]}" -C "${sb}/tk" merge -q --no-edit origin/main >/dev/null 2>&1
   mkdir -p "${sb}/tk/docs/evolution/cycle"; printf '{}\n' > "${sb}/tk/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tk" add -A; "${G[@]}" -C "${sb}/tk" commit -qm "chore(cycle): carimbo"; KS="$("${G[@]}" -C "${sb}/tk" rev-parse HEAD)"
