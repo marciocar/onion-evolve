@@ -279,9 +279,27 @@ class Fake:
 SCRATCH = tempfile.mkdtemp(prefix="tm-people-bench-")
 
 
+# Buscar antes de abrir card (SAC-1233) e origem obrigatória (SAC-1295): o tm.sh recusa o item.create sem --related ou
+# --no-match e sem --origin. Esta bancada mede os verbos de pessoa, não o portão (a bancada dele é a
+# task-manager-create-search-bench.py): declara uma relação fixa e a origem «pedido», como a bancada do kg, e confere o
+# rodapé que o portão grava no corpo.
+GATE_FOOTER = "Relacionados (busca antes de abrir): BENCH-0\n\nOrigem: pedido"
+
+
+def gated(args):
+    args = list(args)
+    if args[:1] == ["item.create"] and "--related" not in args and "--no-match" not in args:
+        args += ["--related", "BENCH-0"]
+    if args[:1] == ["item.create"] and "--origin" not in args:
+        args += ["--origin", "pedido"]
+    return args
+
+
 def run(tm_dir, provider, fake, *args, env_extra=None, kg_root=None):
     env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS"))}
-    env.update({"TASK_MANAGER_PROVIDER": provider, "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8"})
+    # o nó do card (SAC-1244) nasce num armazém descartável, nunca no grafo do repo
+    env.update({"TASK_MANAGER_PROVIDER": provider, "TM_ENV_FILE": os.path.join(SCRATCH, "nao-existe.env"), "LC_ALL": "C.UTF-8",
+                "TM_CARD_NODES_ROOT": os.path.join(SCRATCH, "card-nodes")})
     if provider == "linear":
         env.update({"LINEAR_API_KEY": LIN_KEY, "LINEAR_TEAM_ID": TEAM, "TM_LINEAR_NO_PAUSE": "1",
                     "TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{fake.port}/graphql" if fake else "http://127.0.0.1:1/graphql"})
@@ -292,7 +310,7 @@ def run(tm_dir, provider, fake, *args, env_extra=None, kg_root=None):
         env["KG_TASKS_ROOT"] = kg_root
     env.update(env_extra or {})
     try:
-        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *args], capture_output=True, text=True, env=env,
+        p = subprocess.run(["bash", os.path.join(tm_dir, "tm.sh"), *gated(args)], capture_output=True, text=True, env=env,
                            timeout=60, cwd=SCRATCH)
     except subprocess.TimeoutExpired:
         return 124, None, "", "timeout"
@@ -408,7 +426,7 @@ def l_create(d):
         sub = f.mutations("issueSubscribe")
     inp = cr[0]["variables"]["in"] if cr else {}
     return bad([(rc == 0, f"rc={rc} {err[:120]}"), (inp.get("assigneeId") == "u-ana", f"assigneeId {inp.get('assigneeId')}"),
-                (inp.get("description") == "Solicitante: bia <bia@example.com>\n\ncorpo", f"descrição {inp.get('description')!r}"),
+                (inp.get("description") == "Solicitante: bia <bia@example.com>\n\ncorpo\n\n" + GATE_FOOTER, f"descrição {inp.get('description')!r}"),
                 (sub and sub[0]["variables"]["u"] == "u-bia1", "solicitante não inscrito"),
                 (out and out.get("watcher_applied") is True, f"watcher_applied {out and out.get('watcher_applied')}"),
                 ("aviso" not in err, "avisou com --assignee")])
@@ -510,7 +528,7 @@ def c_create(d):
         puts = f.calls("PUT")
     b = posts[0]["body"] if posts else {}
     return bad([(rc == 0, f"rc={rc} {err[:120]}"), (b.get("assignees") == [11], f"assignees {b.get('assignees')}"),
-                (b.get("markdown_content") == "Solicitante: bia <bia@example.com>\n\ncorpo", f"descrição {b.get('markdown_content')!r}"),
+                (b.get("markdown_content") == "Solicitante: bia <bia@example.com>\n\ncorpo\n\n" + GATE_FOOTER, f"descrição {b.get('markdown_content')!r}"),
                 (puts and puts[0]["body"] == {"watchers": {"add": [12], "rem": []}}, "solicitante não virou seguidor"),
                 (out and out.get("watcher_applied") is True, f"watcher_applied {out and out.get('watcher_applied')}")])
 
@@ -777,10 +795,12 @@ def copy_tree(dst):
     """O layout do repo: o kg.py acha o vendor por parents[3]."""
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh"):
+    # o portão do item.create, o nó do card e a queda por cota moram ao lado do tm.sh e entram no caminho de toda criação
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     for p in ("linear", "clickup", "kg"):
-        shutil.copy2(os.path.join(TM_DIR, "adapters", p + ".py"), os.path.join(tm, "adapters", p + ".py"))
+        for ext in (".py", ".capabilities.tsv"):
+            shutil.copy2(os.path.join(TM_DIR, "adapters", p + ext), os.path.join(tm, "adapters", p + ext))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
     return tm
