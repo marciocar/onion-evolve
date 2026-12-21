@@ -199,7 +199,7 @@
 # Uso:  bash .claude/validation/baton-pulse.sh [<repo>] [--markdown|--tsv] [--quiet] [--since <iso|epoch>]
 #                [--last-sha <sha>] [--idle-min N] [--stall-min N] [--peers <arquivo.json|->] [--no-peers] [--no-family]
 #                [--skip-repo <caminho>]... [--no-gh] [--self <sessionId>] [--max-interactive N] [--no-backlog] [--record]
-#                [--linear-archive-apply] [--snapshot] [--diary]
+#                [--linear-archive-apply] [--radar-stale-apply] [--snapshot] [--diary]
 #       bash .claude/validation/baton-pulse.sh [<repo>] --check-cap   (o teto: decisão vigente × medidor × docs; rc 0|1)
 # Env (bancada; todo override ativo é DECLARADO na saída):
 #   BATON_NOW=<epoch>  BATON_STATE_DIR=<dir> (padrão ~/.local/state/onion/baton)  BATON_PROJECTS_DIR=<dir>
@@ -210,6 +210,7 @@
 #   BATON_CONFIG_DIRS=<dir[:dir]> (pastas de config extras; fonte de produção, não override: sai na linha «pastas de config»)
 #   BATON_BACKLOG_BALANCE=<backlog-balance.py> (bancada: o medidor do saldo) BATON_BACKLOG_BALANCE_TTL_S=<seg> (padrão 3600)
 #   BATON_LINEAR_ARCHIVE=<linear-archive.sh> (bancada: o arquivador falso)  BATON_LINEAR_ARCHIVE_TTL_S=<seg> (cache, padrão 600)
+#   BATON_RADAR_STALE=<radar-stale-cards.sh> (bancada; KG-280: eixo vencido do radar vira card)  BATON_RADAR_STALE_TTL_S=<seg> (padrão 3600)
 #   BATON_CARD_NODE=<card-node.py> (bancada: o medidor falso)  BATON_CARD_NODE_TTL_S=<seg> (cache da linha, padrão 3600)
 #   BATON_CYCLE_JOBS=<n> (workers da varredura da trava do ciclo, padrão 4)  BATON_AGENT_CACHE=0 (desliga o cache do parse dos
 #   transcripts de subagente entre batidas, em <state>/agent-parse-cache.json; SAC-855: o pulso caiu de 196 s para ~40 s, medido em 06/12)
@@ -245,7 +246,7 @@ SESSION_CAP_DEFAULT="10"
 SESSION_CAP_DECISION="D_SESSION_CAP_10_PLUS_5_AGENTS_1119"
 # As vagas de agente de execução vêm da MESMA decisão («10 sessões + 5 agentes»); o --check-cap confere as duas.
 AGENT_CAP_DEFAULT="5"
-BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"; DIARY="0"
+BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"; DIARY="0"; RSTALE_APPLY="0"
 SNAPSHOT="0"; SNAP_CONFLICT=""; SNAP_ARGS=()
 # o cabeçalho de colunas do --tsv é CONTRATO do retrato (--snapshot): o painel da vps-ops lê o pulse-latest.tsv por coluna.
 # Mudou o cabeçalho no Python, o --snapshot recusa gravar até este valor mudar junto (e o consumidor ser avisado).
@@ -275,6 +276,7 @@ while [ $# -gt 0 ]; do
     --no-backlog) BACKLOG="0" ;;
     --record) RECORD="1" ;;
     --linear-archive-apply) LARCH_APPLY="1" ;;
+    --radar-stale-apply) RSTALE_APPLY="1" ;;  # KG-280: o eixo vencido do radar vira card (seção _radar_stale_section)
     --diary) DIARY="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --diary" ;;
     --*) echo "baton-pulse: opção desconhecida: $1" >&2; exit 2 ;;
     *) REPO="$1" ;;
@@ -704,7 +706,7 @@ if [ "${BACKLOG}" != 0 ]; then
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|RADAR_STALE|RADAR_STALE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -731,6 +733,32 @@ _linear_archive_section() {
     1) printf -- '- LINEAR_ARCHIVE_FAILED (rc 1): %s\n' "$(tr '\n' ' ' <<< "${_lao}" | head -c 600)" ;;
     124) printf -- '- LINEAR_ARCHIVE_INTERRUPTED (rc 124, teto de 900 s): pode ter arquivado parte; confira o archive-log.tsv do backup do dia%s\n' "${_lanote}" ;;
     *) printf -- '- NÃO MEDIDO (rc %s): %s\n' "${_larc}" "$(tail -1 <<< "${_lao}")" ;;
+  esac
+}
+
+# O EIXO VENCIDO DO RADAR VIRA CARD (KG-280, decisão do maestro de 21/12): o radar-stale-cards.sh abre um card [core]
+# por eixo vencido e fecha o do eixo que voltou a ficar em dia; só com --radar-stale-apply escreve (dry-run por padrão).
+# O radar nunca roda aqui (MOAT W7): quem roda é a sessão que pega o card. Mesmo molde do teto do Linear: cache de 1 h,
+# rc 2 = NÃO MEDIDO (nunca «nada a fazer»), --no-backlog desliga, BATON_RADAR_STALE aponta o script falso na bancada.
+_radar_stale_section() {
+  _rs="${BATON_RADAR_STALE:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/.claude/validation/radar-stale-cards.sh}"
+  { [ "${FMT}" = "--markdown" ] && [ -f "${_rs}" ] && [ "${BACKLOG}" != 0 ]; } || return 0
+  [ -z "${BATON_TM:-}" ] || [ -n "${BATON_RADAR_STALE:-}" ] || return 0
+  _rsc="${_bsd}/radar-stale.$(printf '%s' "${REPO}" | cksum | cut -d' ' -f1).${RSTALE_APPLY}"; _rso=""; _rsrc=""
+  _rsttl="${BATON_RADAR_STALE_TTL_S:-3600}"; case "${_rsttl}" in ''|*[!0-9]*) _rsttl=3600 ;; esac
+  if [ -s "${_rsc}.rc" ] && [ $(( $(date +%s) - $(stat -c %Y "${_rsc}.rc" 2>/dev/null || echo 0) )) -lt "${_rsttl}" ]; then
+    _rso="$(cat "${_rsc}.out" 2>/dev/null) [cache: não é rodada nova]"; _rsrc="$(cat "${_rsc}.rc")"
+  else
+    _rsa=(--check); [ "${RSTALE_APPLY}" = 1 ] && _rsa=(--apply)
+    _rso="$(cd "${REPO}" && timeout 300 bash "${_rs}" "${_rsa[@]}" 2>&1)"; _rsrc=$?
+    mkdir -p "${_bsd}" 2>/dev/null && printf '%s\n' "${_rso}" > "${_rsc}.out" 2>/dev/null && printf '%s\n' "${_rsrc}" > "${_rsc}.rc" 2>/dev/null
+  fi
+  if [ "${QUIET}" = 1 ] && [ "${_rsrc}" = 0 ] && grep -q 'nada a fazer' <<< "${_rso}"; then return 0; fi
+  _rsm="--check"; [ "${RSTALE_APPLY}" = 1 ] && _rsm="--radar-stale-apply"
+  printf '\n## Eixos vencidos do radar viram card (radar-stale-cards.sh, %s)\n' "${_rsm}"
+  case "${_rsrc}" in
+    0) sed 's/^/- /' <<< "${_rso}" ;;
+    *) printf -- '- NÃO MEDIDO (rc %s): %s\n' "${_rsrc}" "$(tail -1 <<< "${_rso}")" ;;
   esac
 }
 
@@ -2578,4 +2606,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _diary_section; _card_node_section; _backlog_balance_section; _linear_archive_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
+_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _diary_section; _card_node_section; _backlog_balance_section; _linear_archive_section; _radar_stale_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda

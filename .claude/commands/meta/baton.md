@@ -194,6 +194,17 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 
    Sem a flag, a seção «Teto de ativos do Linear» é dry-run: diz quantos ativos há e o que arquivaria. No `--quiet`,
    «nada a fazer» cala. Cache de 10 min; `--no-backlog` desliga a seção.
+7. **Eixo vencido do radar vira card (KG-280, 2026-12-21).** No core, a batida do `/loop` acrescenta também
+   `--radar-stale-apply` ao comando do item 1. Com a flag, o pulso chama o `radar-stale-cards.sh --apply`, que mede
+   `docs/onion/radar-baselines.yaml` com a régua da REGRA 65 (Radar de mundo com baseline DATADA por eixo):
+   - eixo vencido sem card aberto ganha um card `[core] Radar: rodar o eixo <id> vencido (<N>d)`, em P2;
+   - o eixo que já tem card aberto não ganha outro;
+   - o card do eixo que voltou a ficar em dia recebe comentário e é fechado.
+
+   O card entra na fila pronta e a batida o despacha como qualquer outro. O radar nunca roda pela batida (MOAT W7):
+   quem roda o `/meta:radar <eixo>` é a sessão que pega o card. Sem a flag, a seção «Eixos vencidos do radar viram
+   card» é dry-run e diz o que criaria. rc 2 sai como «NÃO MEDIDO», nunca como «nada a fazer». Cache de 1 h;
+   `--no-backlog` desliga a seção.
 
 - **Gatilho principal é evento:** fim de tarefa de um agente, a campainha (sinal novo), PR mergeado ou com CI vermelho,
   resposta de sessão. Chegou evento, rode o pulso.

@@ -43213,13 +43213,145 @@ PY
   rm -rf "${d}/bsd"; S_TTL=600 _sec >/dev/null; f9="$(S_TTL=600 _sec)"; { [ ! -s "${d}/la.log" ] && grep -qF 'cache de 0 min' <<< "${f9}"; } || _fk="${_fk} cache=${f9};"
   rm -rf "${d}/bsd"; LA_FAKE_RC=124 S_TTL=600 _sec >/dev/null; f10="$(LA_FAKE_RC=124 S_TTL=600 _sec)"
   { [ ! -s "${d}/la.log" ] && grep -qF 'LINEAR_ARCHIVE_INTERRUPTED' <<< "${f10}" && grep -qF 'cache de 0 min' <<< "${f10}"; } || _fk="${_fk} cache124=${f10};"
-  grep -qE '^_rc=\$\?; .*; _linear_archive_section; exit "\$\{_rc\}"' "${bp}" || _fk="${_fk} linha-final;"
+  grep -qE '^_rc=\$\?; .*; _linear_archive_section;( _[a-z_]+_section;)* exit "\$\{_rc\}"' "${bp}" || _fk="${_fk} linha-final;"
   grep -qF -- '--linear-archive-apply) LARCH_APPLY="1"' "${bp}" || _fk="${_fk} flag;"
   if [ -n "${fn}" ] && [ -z "${_fk}" ]; then
     record_pass "linear-archive: (f) a seção REAL do pulso: dry-run padrão, --apply só com --linear-archive-apply, rc 1/2/124 nomeados, --quiet cala só o «nada a fazer», --no-backlog não chama, o cache se declara, e a linha final a chama"
   else record_fail "linear-archive: (f) pulso" "fn=${#fn} ${_fk}"; fi
 }
 _family run_linear_archive_selftests || true
+# ── radar_stale_cards — o eixo vencido do radar vira card pronto na batida (radar-stale-cards.sh, KG-280, 2026-12-21) ──
+# POR QUE EXISTE: em 21/12, 5 dos 7 eixos do /meta:radar tinham passado dos 45 dias e a REGRA 65 (Radar de mundo com
+# baseline DATADA por eixo) só avisava no lint. O maestro decidiu que o eixo vencido vira trabalho pronto na batida (a
+# MOAT W7 segue: nada roda o radar por cron). SANDBOX: um `tm.sh` de mentira (RADAR_STALE_TM) que guarda os cards num
+# JSON do diretório da bancada e anota cada chamada; o yaml é fixture com datas relativas a hoje; o SUT é o REAL e a
+# régua é o radar-age.sh REAL. MUTANTE: a cópia do SUT que ignora o card aberto (cria em duplicata) tem de morrer aqui.
+run_radar_stale_cards_selftests() {
+  local sut="${REPO_ROOT}/.claude/validation/radar-stale-cards.sh" bp="${REPO_ROOT}/.claude/validation/baton-pulse.sh"
+  [ -f "${sut}" ] || { record_fail "radar-stale-cards: SUT ausente" "${sut}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "radar-stale-cards: python3 ausente"; return; }
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  # o tm.sh de mentira: search.query (título contém), item.create, comment.add, status.transition sobre cards.json.
+  # RS_TM_FAIL=<verbo> derruba aquele verbo (rc 1); RS_TM_GARBAGE=1 devolve não-JSON no search.query.
+  cat > "${d}/tm.sh" <<'TM'
+#!/usr/bin/env bash
+echo "$1" >> "${RS_FX}/calls.log"
+[ "${RS_TM_FAIL:-}" = "$1" ] && { echo "tm (stub): HTTP 502 em $1" >&2; exit 1; }
+[ "$1" = search.query ] && [ -n "${RS_TM_GARBAGE:-}" ] && { echo "<html>502</html>"; exit 0; }
+exec python3 -I - "${RS_FX}/cards.json" "$@" <<'PY'
+import json, os, sys
+db, verb, args = sys.argv[1], sys.argv[2], sys.argv[3:]
+cards = json.load(open(db)) if os.path.exists(db) else []
+def opt(name):
+    return args[args.index(name) + 1] if name in args else None
+if verb == "search.query":
+    q = args[0].lower()
+    hits = [{"identifier": c["id"], "title": c["title"], "state": {"type": c["type"]}} for c in cards if q in c["title"].lower()]
+    print(json.dumps({"query": args[0], "count": len(hits), "issues": hits}))
+elif verb == "item.create":
+    cid = f"KG-{900 + len(cards)}"
+    cards.append({"id": cid, "title": opt("--title"), "type": "backlog", "related": opt("--related"),
+                  "no_match": opt("--no-match"), "origin": opt("--origin"), "priority": opt("--priority"),
+                  "body": opt("--description"), "comments": []})
+    print(json.dumps({"identifier": cid, "title": opt("--title")}))
+elif verb == "comment.add":
+    next(c for c in cards if c["id"] == args[0])["comments"].append(args[1])
+    print("{}")
+elif verb == "status.transition":
+    next(c for c in cards if c["id"] == args[0])["type"] = {"Done": "completed"}.get(args[1], "started")
+    print("{}")
+else:
+    print(f"tm-stub: verbo não esperado: {verb}", file=sys.stderr); sys.exit(2)
+json.dump(cards, open(db, "w"))
+PY
+TM
+  local old today; old="$(date -d '-100 days' +%F 2>/dev/null || date -v-100d +%F)"; today="$(date +%F)"
+  _yaml() { printf 'axes:\n  # - id: E9-comentario\n  - id: E1-velho\n    last_run: %s\n  - id: E2-em-dia\n    last_run: %s\n' "$1" "${today}" > "${d}/bl.yaml"; }
+  _rs() { : > "${d}/calls.log"; _o="$(RS_FX="${d}" RADAR_STALE_TM="${d}/tm.sh" ONION_RADAR_BASELINES="${d}/bl.yaml" LC_ALL=C bash "${1}" "${@:2}" 2>&1)"; _rc=$?; }
+  _n() { python3 -I -c 'import json,sys; c=json.load(open(sys.argv[1])); print(sum(1 for x in c if eval(sys.argv[2])))' "${d}/cards.json" "$1" 2>/dev/null || echo -1; }
+  local _o _rc _k
+  # (a) --check com eixo vencido: diz o que criaria e NÃO escreve
+  rm -f "${d}/cards.json"; _yaml "${old}"; _rs "${sut}" --check
+  if [ "${_rc}" -eq 0 ] && grep -qF 'CRIARIA «[core] Radar: rodar o eixo E1-velho vencido (100d)»' <<< "${_o}" \
+     && ! grep -q 'E2-em-dia' <<< "${_o}" && ! grep -qx 'item.create' "${d}/calls.log"; then
+    record_pass "radar-stale-cards: (a) --check diz o que criaria para o eixo vencido e não escreve no task manager"
+  else record_fail "radar-stale-cards: (a) --check" "rc=${_rc} out=${_o} calls=$(tr '\n' ' ' < "${d}/calls.log")"; fi
+  # (b) --apply: eixo vencido cria UM card [core], P2, origem achado, --no-match, marcador no corpo; o em dia não
+  _rs "${sut}" --apply
+  if [ "${_rc}" -eq 0 ] && [ "$(_n 'x["type"]=="backlog"')" = 1 ] \
+     && [ "$(_n 'x["title"]=="[core] Radar: rodar o eixo E1-velho vencido (100d)" and x["priority"]=="2" and x["origin"]=="achado" and x["no_match"] and "radar-stale-axis: E1-velho" in x["body"]')" = 1 ]; then
+    record_pass "radar-stale-cards: (b) --apply com eixo vencido cria um card [core] P2 de origem achado, com --no-match e o marcador no corpo"
+  else record_fail "radar-stale-cards: (b) cria" "rc=${_rc} out=${_o} cards=$(cat "${d}/cards.json" 2>/dev/null)"; fi
+  # (c) segunda rodada: não duplica
+  _rs "${sut}" --apply
+  if [ "${_rc}" -eq 0 ] && [ "$(_n 'True')" = 1 ] && ! grep -qx 'item.create' "${d}/calls.log" && grep -qF 'nada a fazer' <<< "${_o}"; then
+    record_pass "radar-stale-cards: (c) a segunda rodada acha o card aberto pelo título e não cria outro"
+  else record_fail "radar-stale-cards: (c) idempotência" "rc=${_rc} out=${_o} n=$(_n 'True')"; fi
+  # (d) o eixo volta a ficar em dia: comenta e fecha; vencer de novo abre card novo ligado ao fechado (--related)
+  _yaml "${today}"; _rs "${sut}" --apply; _k=""
+  { [ "${_rc}" -eq 0 ] && [ "$(_n 'x["type"]=="completed" and len(x["comments"])==1')" = 1 ]; } || _k="${_k} fecha: rc=${_rc} ${_o};"
+  _yaml "${old}"; _rs "${sut}" --apply
+  { [ "${_rc}" -eq 0 ] && [ "$(_n 'x["type"]=="backlog" and x["related"]=="KG-900"')" = 1 ]; } || _k="${_k} reabre: rc=${_rc} ${_o};"
+  if [ -z "${_k}" ]; then
+    record_pass "radar-stale-cards: (d) eixo em dia ⇒ comentário e status Done no card aberto; vencer de novo abre card novo com --related ao fechado"
+  else record_fail "radar-stale-cards: (d) em dia fecha" "${_k}"; fi
+  # (e) NÃO MEDIDO é rc 2, nunca «zero vencidos»: yaml ilegível, data ilegível, sem eixo, tm que falha, JSON ilegível
+  _k=""
+  printf 'axes:\n  - id: E1\n    last_run: 2026-1x-01\n' > "${d}/bl.yaml"; _rs "${sut}" --check; [ "${_rc}" -eq 2 ] || _k="${_k} data=${_rc};"
+  printf 'nada: aqui\n' > "${d}/bl.yaml"; _rs "${sut}" --check; [ "${_rc}" -eq 2 ] || _k="${_k} sem-eixo=${_rc};"
+  printf 'axes:\n  - id: E1\n' > "${d}/bl.yaml"; _rs "${sut}" --check; [ "${_rc}" -eq 2 ] || _k="${_k} sem-data=${_rc};"
+  _rs "${sut}" --check --baselines "${d}/nao-existe.yaml"; [ "${_rc}" -eq 2 ] || _k="${_k} ausente=${_rc};"
+  _yaml "${old}"; RS_TM_FAIL=search.query _rs "${sut}" --apply; { [ "${_rc}" -eq 2 ] && ! grep -q 'nada a fazer' <<< "${_o}"; } || _k="${_k} tm=${_rc};"
+  RS_TM_GARBAGE=1 _rs "${sut}" --apply; [ "${_rc}" -eq 2 ] || _k="${_k} lixo=${_rc};"
+  rm -f "${d}/cards.json"; RS_TM_FAIL=item.create _rs "${sut}" --apply; [ "${_rc}" -eq 2 ] || _k="${_k} create=${_rc};"
+  _rs "${sut}" --bogus; [ "${_rc}" -eq 2 ] || _k="${_k} opcao=${_rc};"
+  if [ -z "${_k}" ]; then
+    record_pass "radar-stale-cards: (e) data ilegível, yaml sem eixo, eixo sem data, arquivo ausente, tm que falha, JSON ilegível e opção inválida ⇒ rc 2 «NÃO MEDIDO», nunca «zero vencidos»"
+  else record_fail "radar-stale-cards: (e) não medido" "${_k}"; fi
+  # (f) a régua é UMA: o limiar e a data vêm do radar-age.sh, que a REGRA 65 também carrega; nenhum dos dois copia o 45
+  _k=""
+  grep -qF '. "${HERE}/radar-age.sh"' "${sut}" || _k="${_k} sut-nao-carrega;"
+  grep -qF '. "${SCRIPT_DIR}/radar-age.sh"' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" || _k="${_k} lint-nao-carrega;"
+  ! grep -qE 'RADAR_STALE_DAYS:-[0-9]' "${sut}" "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" || _k="${_k} numero-copiado;"
+  rm -f "${d}/cards.json"; _yaml "$(date -d '-50 days' +%F 2>/dev/null || date -v-50d +%F)"
+  RADAR_STALE_DAYS=60 _rs "${sut}" --check; grep -q 'nada a fazer' <<< "${_o}" || _k="${_k} limiar-env=${_o};"
+  if [ -z "${_k}" ]; then
+    record_pass "radar-stale-cards: (f) a régua é o radar-age.sh, carregado pelo script e pela REGRA 65; RADAR_STALE_DAYS muda os dois, e o número não é copiado"
+  else record_fail "radar-stale-cards: (f) régua única" "${_k}"; fi
+  # (g) MUTANTE: a cópia que ignora o card aberto cria em duplicata na 2ª rodada — o caso (c) a pega
+  mkdir -p "${d}/mut"; cp "${REPO_ROOT}/.claude/validation/radar-age.sh" "${d}/mut/"
+  sed 's/if \[ -n "\${open_ids}" \]; then$/if false; then/' "${sut}" > "${d}/mut/radar-stale-cards.sh"
+  rm -f "${d}/cards.json"; _yaml "${old}"
+  if cmp -s "${sut}" "${d}/mut/radar-stale-cards.sh"; then
+    record_fail "radar-stale-cards: (g) mutante" "a mutação não pegou (âncora mudou): a cópia é igual ao SUT"
+  else
+    _rs "${d}/mut/radar-stale-cards.sh" --apply; _rs "${d}/mut/radar-stale-cards.sh" --apply
+    if [ "$(_n 'x["type"]=="backlog"')" = 2 ]; then
+      record_pass "radar-stale-cards: (g) mutante que ignora o card aberto cria em duplicata (2 cards) e morre no critério do caso (c)"
+    else record_fail "radar-stale-cards: (g) mutante sobreviveu" "n=$(_n 'True') out=${_o}"; fi
+  fi
+  # (h) O PULSO: a função REAL _radar_stale_section extraída do baton-pulse.sh, com o script de mentira: dry-run sem a
+  #     flag, --apply só com ela, rc 2 ⇒ NÃO MEDIDO, --quiet cala só o «nada a fazer», --no-backlog não chama, e a
+  #     linha final a chama
+  local fn; fn="$(awk '/^_radar_stale_section\(\) \{$/{f=1} f{print} f&&/^\}$/{exit}' "${bp}" 2>/dev/null)"
+  printf '#!/usr/bin/env bash\necho "args=$*" >> "%s/rs.log"\nprintf "%%s\\n" "${RS_FAKE_OUT:-eixo E1 vencido (100d): cria KG-1}"\nexit "${RS_FAKE_RC:-0}"\n' "${d}" > "${d}/rs.sh"
+  _sec() { : > "${d}/rs.log"; ( FMT=--markdown BACKLOG="${S_BL:-1}" REPO="${d}" _bsd="${d}/bsd" QUIET="${S_Q:-0}" RSTALE_APPLY="${S_A:-0}" \
+             BATON_RADAR_STALE="${d}/rs.sh" BATON_RADAR_STALE_TTL_S=0; eval "${fn}"; _radar_stale_section ) 2>&1; }
+  local _fk="" f1 f2 f3 f4 f5 f6
+  f1="$(_sec)"; { grep -qF '(radar-stale-cards.sh, --check)' <<< "${f1}" && grep -qx 'args=--check' "${d}/rs.log"; } || _fk="${_fk} dry=${f1};"
+  f2="$(S_A=1 _sec)"; { grep -qF -- '--radar-stale-apply)' <<< "${f2}" && grep -qx 'args=--apply' "${d}/rs.log"; } || _fk="${_fk} apply=${f2};"
+  f3="$(RS_FAKE_RC=2 _sec)"; grep -qF 'NÃO MEDIDO (rc 2)' <<< "${f3}" || _fk="${_fk} rc2=${f3};"
+  f4="$(S_Q=1 RS_FAKE_OUT='radar-stale-cards (apply): 7 eixos, 0 vencido(s), 0 já com card; nada a fazer' _sec)"; [ -z "${f4}" ] || _fk="${_fk} quietnada=${f4};"
+  f5="$(S_Q=1 _sec)"; grep -qF 'cria KG-1' <<< "${f5}" || _fk="${_fk} quietcria=${f5};"
+  f6="$(S_BL=0 _sec)"; { [ -z "${f6}" ] && [ ! -s "${d}/rs.log" ]; } || _fk="${_fk} nobacklog=${f6};"
+  grep -qE '^_rc=\$\?; .*; _radar_stale_section;( _[a-z_]+_section;)* exit "\$\{_rc\}"' "${bp}" || _fk="${_fk} linha-final;"
+  grep -qF -- '--radar-stale-apply) RSTALE_APPLY="1"' "${bp}" || _fk="${_fk} flag;"
+  grep -qF -- '--radar-stale-apply' "${REPO_ROOT}/.claude/commands/meta/baton.md" || _fk="${_fk} pagina;"
+  if [ -n "${fn}" ] && [ -z "${_fk}" ]; then
+    record_pass "radar-stale-cards: (h) a seção REAL do pulso: dry-run padrão, --apply só com --radar-stale-apply, rc 2 ⇒ NÃO MEDIDO, --quiet cala só o «nada a fazer», --no-backlog não chama, a linha final a chama e a página do /loop a cita"
+  else record_fail "radar-stale-cards: (h) pulso" "fn=${#fn} ${_fk}"; fi
+}
+_family run_radar_stale_cards_selftests || true
 _family run_marketplace_generate_selftests || true
 _family run_bootstrap_vertical_selftests || true
 _family run_scaffold_book_selftests || true

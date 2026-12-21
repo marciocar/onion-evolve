@@ -5293,7 +5293,12 @@ check_kg_provenance_coverage
 check_radar_staleness() {
   local bl="${ONION_RADAR_BASELINES:-${REPO_ROOT}/docs/onion/radar-baselines.yaml}"
   [ -f "${bl}" ] || return 0
-  local stale_days="${RADAR_STALE_DAYS:-45}"
+  # A régua (limiar e conversão de data) mora no radar-age.sh, a mesma que o radar-stale-cards.sh usa (KG-280).
+  if ! . "${SCRIPT_DIR}/radar-age.sh" 2>/dev/null; then
+    violation "SOFT" "${bl}" "REGRA 65: a régua do radar (.claude/validation/radar-age.sh) não carregou — a idade dos eixos NÃO foi medida; degradação declarada, não conformidade"
+    return 0
+  fi
+  local stale_days; stale_days="$(radar_stale_days)"
   local today_epoch; today_epoch=$(date +%s)
   local axes=0 stale=0 axis="" lr="" nr="" has_nr=0 seen_lr=0 _t=""
   # Eixo ABERTO E NUNCA RODADO (2026-10-26, abertura do E7 por decisão do maestro): até aqui o eixo sem
@@ -5348,10 +5353,7 @@ check_radar_staleness() {
         # AMBIENTE, não do artefato — degrade SOFT declarando que a idade NÃO foi medida (P0 da
         # REGRA 30: guarda que não sabe medir declara, nunca reprova o arquivo).
         local lr_epoch
-        lr_epoch=$(LC_ALL=C date -d "${lr}" +%s 2>/dev/null \
-          || LC_ALL=C date -j -f '%Y-%m-%d' "${lr}" +%s 2>/dev/null \
-          || awk -v d="${lr}" 'BEGIN{split(d,a,"-"); print mktime(a[1]" "a[2]" "a[3]" 12 0 0)}' 2>/dev/null \
-          || echo 0)
+        lr_epoch="$(radar_date_epoch "${lr}")"
         if [ -z "${lr_epoch}" ] || [ "${lr_epoch}" -le 0 ]; then
           violation "SOFT" "${bl}" "REGRA 65: idade do eixo '${axis}' NÃO MEDIDA neste ambiente (date sem -d/-j e awk sem mktime) — degradação declarada, não conformidade"
           continue
