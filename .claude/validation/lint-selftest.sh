@@ -76455,6 +76455,23 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="reversão parcial: ${ra} ${a}"
     [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
   _eccase "done recusa a reversão parcial do que o card tocou no pre-pr" "blob(want, x) == blob(fork, x))]" "True)]" _ec_x11
+  # (x12) KG-215, achado 1 do refutador: o caminho com acento saía do `git diff --name-only` entre aspas e escapado
+  # («"...\303\247\303\243o.sh"»), o ls-tree não o achava e a tolerância à integração comparava '' com '' nos quatro lados:
+  # o código não revisado (W2 cria a guarda «ação.sh» depois do pre-pr W1) era aceito como integração. Com -z, recusa
+  "${G[@]}" clone -q "${sb}/lo2" "${sb}/lw12"; "${G[@]}" clone -q "${sb}/lw12" "${sb}/lww12"
+  "${G[@]}" -C "${sb}/lww12" worktree add -q -b feat/w "${sb}/tw12" origin/main
+  printf 'w1\n' >> "${sb}/tw12/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tw12" commit -qam "feat: SAC-9"; local W1 W2 WC; W1="$("${G[@]}" -C "${sb}/tw12" rev-parse HEAD)"
+  printf 'NAO-REVISADO\n' > "${sb}/tw12/.claude/validation/ação.sh"; "${G[@]}" -C "${sb}/tw12" add -A; "${G[@]}" -C "${sb}/tw12" commit -qm "feat: mais SAC-9"; W2="$("${G[@]}" -C "${sb}/tw12" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lw12" fetch -q "${sb}/lww12" "${W2}"; "${G[@]}" -C "${sb}/lw12" merge -q --no-ff -m "Merge PR" "${W2}" >/dev/null 2>&1
+  WC="$("${G[@]}" -C "${sb}/lw12" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lww12" fetch -q "${sb}/lw12" "${WC}"
+  _ec_x12() { local a ra
+    "${G[@]}" -C "${sb}/tw12" diff --name-only "${W1}" "${W2}" | grep -q '^"' || { EC_WHY="fixture: o git devia citar o caminho com acento"; return 1; }
+    _ec_state full "${sb}/tw12" collect,refine,start,task,validate-task,task-check,pre-pr "${W1}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/w"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${W2}" "${WC}" > "${sb}/view.json"
+    a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?; EC_WHY="guarda com acento depois do pre-pr: ${ra} ${a}"
+    [ "${ra}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${a}"; }
+  _eccase "done recusa o código não revisado com acento no nome (caminho cru, -z)" "    d = git(['diff', '--name-only', '-z', '--no-renames', a, b], wt)" "    d = git(['-c', 'core.quotePath=true', 'diff', '--name-only', '--no-renames', a, b], wt); d.stdout = d.stdout.replace(chr(10), chr(0))" _ec_x12
   # (xE) SAC-1519, caso E do refutador: o HEAD do pre-pr (E1) entrou na main por outro caminho antes do merge, e a main ganhou
   # y.sh; a cabeça mergeada E2 traz o mesmo y.sh sem revisão. Com E1 ancestral de mc^1, o «arquivo que não era do card» se mede
   # contra o próprio E1 e passava. A base que já contém o pre-pr não é a integração de antes do PR: recusa
@@ -76509,7 +76526,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${F2}" "${FC}" > "${sb}/view.json"
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="pre-pr na main por cherry-pick: rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
-  _eccase "done recusa quando o código do pre-pr entrou na base por cópia (cherry-pick)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''" "    if False: return ''" _ec_xe3
+  _eccase "done recusa quando o código do pre-pr entrou na base por cópia (cherry-pick)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d): return ''" "    if False: return ''" _ec_xe3
   # (xE4) o mesmo, por SQUASH de outro PR: a main recebe o código do F1 num commit de squash (outra branch que o continha)
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo12"; "${G[@]}" -C "${sb}/lf10" worktree add -q -b feat/f4 "${sb}/tf4" "${F1}"
   printf 'f\n' > "${sb}/lo12/docs/f.md"; "${G[@]}" -C "${sb}/lo12" add -A; "${G[@]}" -C "${sb}/lo12" commit -qm "docs: a main avança"
@@ -76525,7 +76542,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${F4}" "${F4C}" > "${sb}/view.json"
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="pre-pr na main por squash de outro PR: rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
-  _eccase "done recusa quando o código do pre-pr entrou na base por cópia (squash de outro PR)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''" "    if False: return ''" _ec_xe4
+  _eccase "done recusa quando o código do pre-pr entrou na base por cópia (squash de outro PR)" "    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d): return ''" "    if False: return ''" _ec_xe4
   # (xM) 2º bloqueante do refutador do KG-215: depois do pre-pr a branch tira o +x da guarda g.sh (só o modo muda). O conteúdo
   # igual ao da integração não basta: a tolerância compara a entrada da árvore (modo, tipo e sha)
   "${G[@]}" clone -q "${sb}/lo2" "${sb}/lo11"; printf 'g\n' > "${sb}/lo11/.claude/validation/g.sh"; chmod +x "${sb}/lo11/.claude/validation/g.sh"
@@ -76542,7 +76559,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${GP2}" "${GMC}" > "${sb}/view.json"
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="chmod depois do pre-pr: rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${o}"; }
-  _eccase "done recusa a guarda que perdeu o +x depois do pre-pr (a tolerância compara o modo)" "    return r.stdout.split('\t')[0].strip() if r.returncode == 0 else ''" "    return (r.stdout.split() or ['', '', ''])[2] if r.returncode == 0 else ''" _ec_xm
+  _eccase "done recusa a guarda que perdeu o +x depois do pre-pr (a tolerância compara o modo)" "    return r.stdout.split('\t')[0].strip() if r.returncode == 0 else object()" "    return (r.stdout.split() or ['', '', ''])[2] if r.returncode == 0 else object()" _ec_xm
   # ── KG-215: rebase e squash de vários commits, com prova por patch-id contra refs/pull/<n>/head ──
   # O PR #7 (KA, KB = HEAD do pre-pr, KM = merge da main que trouxe docs/k.md, KS = carimbo; 4 commits no gh) mergeia de 4 jeitos
   # sobre a main NM: rebase legítimo (KR), rebase com intruso intercalado (KI), squash legítimo (KQ), squash com código extra

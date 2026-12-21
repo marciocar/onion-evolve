@@ -567,11 +567,19 @@ def one_parent_base(mc, p1, ncommits, wt, n, head):
     if a is not None and a == b: return p1   # squash: o diff combinado do PR é o do mc
     return ''
 
+def changed(wt, a, b):
+    """Os caminhos do diff a..b, CRUS (-z): sem ele o git devolve o caminho com acento, aspas, barra invertida ou tab entre
+    aspas e escapado («"decis\\303\\265es.sh"»), o ls-tree não acha o nome e a comparação de entradas da tolerância saía
+    '' == '' (código do card aceito como integração; refutador do KG-215, achado 1). None = não li."""
+    d = git(['diff', '--name-only', '-z', '--no-renames', a, b], wt)
+    return [x for x in d.stdout.split('\0') if x] if d.returncode == 0 else None
+
 def tree_entry(wt, ref, path):
     """A entrada de `path` em `ref`: modo, tipo e sha (o chmod também é código: tirar o +x de uma guarda muda o modo e não o
-    conteúdo). '' = ausente ou não li."""
+    conteúdo). '' = ausente; a leitura que falha devolve um objeto que não é igual a nada (falha fechada: dois «não li» não
+    contam como a mesma entrada)."""
     r = git(['ls-tree', ref, '--', path], wt)
-    return r.stdout.split('\t')[0].strip() if r.returncode == 0 else ''
+    return r.stdout.split('\t')[0].strip() if r.returncode == 0 else object()
 
 def merge_parent(mc, ncommits, wt, head=None, want=None, n=None):
     """A integração de ANTES do PR mergeado (SAC-1519). Merge commit (2+ pais): mc^1, e só se mc^2 é a cabeça do PR (headRefOid).
@@ -591,9 +599,10 @@ def merge_parent(mc, ncommits, wt, head=None, want=None, n=None):
     if not want or git(['merge-base', '--is-ancestor', want, base], wt).returncode != 1: return ''   # a base já traz o pre-pr
     # o código do pre-pr também entra na base sem ancestralidade (cherry-pick, squash de outro PR): arquivo do card com a
     # mesma entrada do HEAD do pre-pr na base recusa
-    fk = git(['merge-base', base, want], wt); d = git(['diff', '--name-only', '--no-renames', fk.stdout.strip(), want], wt)
-    if fk.returncode != 0 or d.returncode != 0: return ''
-    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d.stdout.splitlines() if x): return ''   # pre-pr na base por cópia
+    fk = git(['merge-base', base, want], wt)
+    d = changed(wt, fk.stdout.strip(), want) if fk.returncode == 0 else None
+    if d is None: return ''
+    if any(tree_entry(wt, base, x) == tree_entry(wt, want, x) for x in d): return ''   # pre-pr na base por cópia
     return base
 
 def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None = PR aberto; '' = mergeado sem o pai lido
@@ -604,9 +613,8 @@ def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None 
     if not got: return None, 'sem cabeça'
     if git(['cat-file', '-e', got + '^{commit}'], wt).returncode != 0: return None, f'a cabeça {got[:12]} não está na worktree'
     if git(['merge-base', '--is-ancestor', want, got], wt).returncode == 0:
-        d = git(['diff', '--name-only', '--no-renames', want, got], wt)
-        if d.returncode != 0: return None, 'não medi o delta'
-        files = [x for x in d.stdout.splitlines() if x]
+        files = changed(wt, want, got)
+        if files is None: return None, 'não medi o delta'
     else:
         # o rebase de rotina do pr-finalize reescreve a cabeça, que deixa de descender do HEAD do pre-pr (achado 8 do
         # refutador). Vale quando a identidade do código (estável sob rebase) é a MESMA do pre-pr e o que a branch
@@ -629,11 +637,10 @@ def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None 
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
         mw, mg = git(['merge-base', bw, want], wt), git(['merge-base', bg, got], wt)
         if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {bw}'
-        dw = git(['diff', '--name-only', '--no-renames', mw.stdout.strip(), want], wt)
-        dg = git(['diff', '--name-only', '--no-renames', mg.stdout.strip(), got], wt)
-        if dw.returncode != 0 or dg.returncode != 0: return None, 'não medi o delta'
-        before = set(x for x in dw.stdout.splitlines() if x)
-        files = [x for x in dg.stdout.splitlines() if x and x not in before]
+        dw, dg = changed(wt, mw.stdout.strip(), want), changed(wt, mg.stdout.strip(), got)
+        if dw is None or dg is None: return None, 'não medi o delta'
+        before = set(dw)
+        files = [x for x in dg if x not in before]
     gen, dirs = generated(wt); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
     bad = [x for x in files if not tolerated(x, gen, dirs, residue, st['card'])]
     if bad and not push(st) and not os.environ.get('CYCLE_NO_INTEGRATION_DELTA'):
