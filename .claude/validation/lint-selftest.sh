@@ -75891,7 +75891,7 @@ print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"docs/p"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     _ec_card "${AC}" '[]' "${T1}"; printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${H2}" > "${sb}/view.json"
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
-  _eccase "done tolera o merge com o carimbo" "        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br)[0] is None:" "        if v.get('headRefOid') != want:" _ec_x2
+  _eccase "done tolera o merge com o carimbo" "        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br, mb)[0] is None:" "        if v.get('headRefOid') != want:" _ec_x2
   # (x3) a lista tolerada vem do ONION_GENERATED da casa: a projeção fora dela não é carimbo
   _ec_x3() { local o rc; _ec_state full "${sb}/tp" collect,refine,start,task,validate-task,task-check,pre-pr "${H1}"; _ec_card "${AC}" '[]' "${T1}"
     printf 'ONION_GENERATED=""\nONION_GENERATED_DIRS=""\n' > "${sb}/tp/.claude/validation/onion-regen-lib.sh"
@@ -76355,6 +76355,42 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     _ec_x6s "${Q3}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="rebaseada: ${ra} ${a} | com código: ${rb} ${b}"
     [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${b}"; }
   _eccase "done aceita a cabeça rebaseada só com carimbo, recusa com código" "        if a != b: return None," "        if False: return None," _ec_x6
+  # (x7) SAC-1519: a branch trouxe a main por merge depois do pre-pr (m1, descende de Q1): o delta é a main, não código do card.
+  # O done aceita; com código novo fora da integração (m2) segue recusado
+  "${G[@]}" -C "${sb}/lq" worktree add -q -b feat/q7 "${sb}/tq7" "${Q1}"
+  "${G[@]}" -C "${sb}/tq7" merge -q --no-edit origin/main >/dev/null 2>&1
+  local M1 M2; M1="$("${G[@]}" -C "${sb}/tq7" rev-parse HEAD)"
+  printf 'novo\n' >> "${sb}/tq7/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tq7" commit -qam "feat: mais SAC-9"; M2="$("${G[@]}" -C "${sb}/tq7" rev-parse HEAD)"
+  _ec_x7() { local a b ra rb
+    _ec_x7s() { _ec_state full "${sb}/tq7" collect,refine,start,task,validate-task,task-check,pre-pr "${Q1}"; _ec_card "${AC}" '[]' "${T1}"
+      python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/q7"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+      printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "$1" > "${sb}/view.json"; }
+    "${G[@]}" -C "${sb}/tq7" merge-base --is-ancestor "${Q1}" "${M1}" || { EC_WHY="fixture: M1 não descende de Q1"; return 1; }
+    _ec_x7s "${M1}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    _ec_x7s "${M2}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="integração: ${ra} ${a} | com código: ${rb} ${b}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${b}"; }
+  _eccase "done tolera o delta que veio da integração e recusa código fora dela" "    if bad and not push(st) and not os.environ.get('CYCLE_NO_INTEGRATION_DELTA'):" "    if False:" _ec_x7
+  # (x8) SAC-1519: o PR foi mergeado depois de rebases (cabeça M2 não descende do HEAD do pre-pr M1). A integração já contém o
+  # código, e o code_id contra ela sairia vazio: a medida vale contra o pai do merge commit. Código a mais (M3) recusa
+  "${G[@]}" clone -q "${sb}/lo" "${sb}/lo2"; "${G[@]}" clone -q "${sb}/lo2" "${sb}/lm"
+  "${G[@]}" -C "${sb}/lm" worktree add -q -b feat/m "${sb}/tm" origin/main
+  printf 'mm\n' >> "${sb}/tm/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tm" commit -qam "feat: SAC-9"
+  local N1 N2 N3 NC; N1="$("${G[@]}" -C "${sb}/tm" rev-parse HEAD)"
+  printf 'c\n' > "${sb}/lo2/docs/c.md"; "${G[@]}" -C "${sb}/lo2" add -A; "${G[@]}" -C "${sb}/lo2" commit -qm "docs: a main avança de novo"
+  "${G[@]}" -C "${sb}/lm" fetch -q origin; "${G[@]}" -C "${sb}/lm" worktree add -q -b feat/m2 "${sb}/tm2" origin/main
+  "${G[@]}" -C "${sb}/tm2" cherry-pick "${N1}" >/dev/null; N2="$("${G[@]}" -C "${sb}/tm2" rev-parse HEAD)"
+  printf 'extra\n' >> "${sb}/tm2/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tm2" commit -qam "feat: mais SAC-9"; N3="$("${G[@]}" -C "${sb}/tm2" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lo2" fetch -q "${sb}/lm" "${N2}"; "${G[@]}" -C "${sb}/lo2" merge -q --no-ff -m "Merge PR" "${N2}" >/dev/null 2>&1
+  NC="$("${G[@]}" -C "${sb}/lo2" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lm" fetch -q origin
+  _ec_x8() { local a b ra rb
+    _ec_x8s() { _ec_state full "${sb}/tm" collect,refine,start,task,validate-task,task-check,pre-pr "${N1}"; _ec_card "${AC}" '[]' "${T1}"
+      python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/m"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+      printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "$1" "${NC}" > "${sb}/view.json"; }
+    "${G[@]}" -C "${sb}/tm" cat-file -e "${NC}^{commit}" || { EC_WHY="fixture: o merge commit não está na worktree"; return 1; }
+    _ec_x8s "${N2}"; a="$(_ec "$1" advance SAC-9 done 2>&1)"; ra=$?
+    _ec_x8s "${N3}"; b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="mergeado: ${ra} ${a} | com código: ${rb} ${b}"
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q 'delta não é só carimbo' <<< "${b}"; }
+  _eccase "done aceita o PR mergeado depois de rebases (code_id contra o pai do merge)" "            if merged_base: bg = merged_base" "            if False: bg = merged_base" _ec_x8
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

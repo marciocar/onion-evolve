@@ -520,7 +520,7 @@ def tolerated(path, gen, dirs, residue, card):
     return (path in gen or any(path.startswith(d) for d in dirs) or path == residue
             or path == f'docs/evolution/cycle/{card}.json')
 
-def stamp_delta(st, want, got, wt, br):
+def stamp_delta(st, want, got, wt, br, merged_base=None):
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
     o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
     (não descende) vale com a mesma identidade de código do pre-pr e só carimbo além do que a branch já tocava. Devolve (lista de
@@ -543,7 +543,11 @@ def stamp_delta(st, want, got, wt, br):
             if not bw or not bg:
                 return None, (f'a cabeça {got[:12]} foi rebaseada depois do pre-pr e não achei o novo ponto de fork com a mesma '
                               'identidade de código (o rebase mudou o código, ou o card ganhou commit)')
-        else: bw = bg = (((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') if push(st) else None) or base_ref(st)
+        else:
+            bw = bg = (((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') if push(st) else None) or base_ref(st)
+            # SAC-1519: PR já mergeado. A integração agora CONTÉM o código da cabeça, e o code_id contra ela sai vazio; a base
+            # da medida passa a ser o pai do merge (a integração de antes dele), que ainda não tem o código do PR
+            if merged_base: bg = merged_base
         a, b = code_id(wt, want, br, bw), code_id(wt, got, br, bg)
         if not a or not b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e não medi a identidade do código'
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
@@ -556,6 +560,17 @@ def stamp_delta(st, want, got, wt, br):
         files = [x for x in dg.stdout.splitlines() if x and x not in before]
     gen, dirs = generated(wt); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
     bad = [x for x in files if not tolerated(x, gen, dirs, residue, st['card'])]
+    if bad and not push(st) and not os.environ.get('CYCLE_NO_INTEGRATION_DELTA'):
+        # SAC-1519: o delta que veio da INTEGRAÇÃO (a branch trouxe a main por merge ou rebase, p.ex. porque o gate de merge
+        # exigia um arquivo novo dela) não é código novo da branch: cada caminho vale quando o conteúdo na cabeça é idêntico
+        # ao de origin/<integração>. Falha fechada: sem medir a integração, NÃO MEDI (rc 2), nunca tolerância
+        iref = base_ref(st)
+        if git(['rev-parse', '--verify', '--quiet', iref + '^{commit}'], wt).returncode != 0:
+            raise Unmeasured(f'não medi a integração {iref} para o delta depois do pre-pr: {", ".join(bad[:3])}')
+        def blob(ref, x):
+            r = git(['rev-parse', '--verify', '--quiet', f'{ref}:{x}'], wt)
+            return r.stdout.strip() if r.returncode == 0 else ''   # ausente nos dois lados (arquivo removido) também é igual
+        bad = [x for x in bad if blob(got, x) != blob(iref, x)]
     if bad: return None, 'o delta toca o que não é carimbo: ' + ', '.join(bad[:5]) + (' …' if len(bad) > 5 else '')
     return files, None
 
@@ -941,13 +956,18 @@ def measure(st, stage):
         return ev
     if stage == 'done':
         n = st['stages']['pr']['evidence']['pr']
-        r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt,headRefOid'], wt)
+        r = gh(['pr', 'view', str(n), '--json', 'state,mergedAt,headRefOid,mergeCommit'], wt)
         if r.returncode != 0: raise Unmeasured(f'o gh não leu o PR #{n}: {r.stderr.strip()[:200]}')
         v = json.loads(r.stdout or '{}')
         if v.get('state') != 'MERGED': raise Refuse(f'o PR #{n} está {v.get("state")}, não MERGED')
+        mc = ((v.get('mergeCommit') or {}).get('oid') or '')
+        mb = None
+        if re.fullmatch(r'[0-9a-f]{40}', mc) and git(['cat-file', '-e', mc + '^{commit}'], wt).returncode == 0:
+            pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
+            if pr1.returncode == 0: mb = pr1.stdout.strip()
         want = st['stages']['pre-pr']['evidence']['head']
         br = st['stages']['pr']['evidence'].get('branch') or git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
-        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br)[0] is None:
+        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br, mb)[0] is None:
             raise Refuse(f'o PR #{n} foi mergeado com a cabeça {(v.get("headRefOid") or "")[:12]}, não com o HEAD medido no '
                          f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify), e o delta não é só carimbo')
         return {'pr': n, 'merged_at': v.get('mergedAt')}
