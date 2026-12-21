@@ -54877,6 +54877,42 @@ PYK
   sed 's/^    moved+=("${mf}")$/    :/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_phv}"
   [ "$(_ph_run "${_phv}")" = OK ] && _phvrc=0
   _prove_mutation "hook-regen: (ph6) MUT: o pendente sem a conferência do arquivo inteiro onde a main não mexeu" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_phv}" "${_phi}" "${_phvrc}"
+  # (pm) O MERGE DA MAIN NÃO É CÓDIGO DO PR (SAC-1520, medido no #1942): a branch faz `git merge origin/main` e, no commit do
+  #      merge, o HEAD de antes dele era a base, então o que a main trouxe contava como código do PR e o recarimbo recusava.
+  #      (pm1) merge da main (arquivo novo + linha na mesma a.txt) com o código do PR intacto ⇒ carimba; (pm2) o mesmo merge
+  #      mais UMA linha nova de código do PR ⇒ recusa, nomeando o arquivo. MUTANTE: a lib sem a base elevada pelo MERGE_HEAD.
+  _pm_run() {  # $1 = lib → "OK" ou "FALHA …"
+    local _lib="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      mkdir -p "${_w}/r" && cd "${_w}/r" || { echo "FALHA sandbox: cd"; exit 0; }
+      git init -q -b main && git config user.email t@t && git config user.name t
+      seq 1 12 > a.txt && echo b0 > b.txt && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+      git checkout -qb pr && sed -i '6s/.*/seis-do-pr/' a.txt && git commit -qam pr && H="$(git rev-parse HEAD)"
+      mkdir -p docs/evolution/review; R=docs/evolution/review/pr.md
+      git checkout -q main && sed -i '1s/.*/um-da-main/' a.txt && echo novo-da-main > c.txt && git add -A && git commit -qm m \
+        && git update-ref refs/remotes/origin/main HEAD && git checkout -q pr || { echo "FALHA pm main"; exit 0; }
+      git merge -q --no-commit --no-ff main >/dev/null 2>&1; [ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ] || { echo "FALHA pm merge não ficou em curso"; exit 0; }
+      # shellcheck source=/dev/null
+      . "${_lib}"
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"; git add "$R"
+      onion_r56_restamp "$R" "$R" "$(printf '%064d' 1)" > ../out1 || { echo "FALHA pm1 o merge da main contou como código do PR: $(cat ../out1)"; exit 0; }
+      printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"
+      echo linha-nova-do-pr >> b.txt && git add b.txt
+      if onion_r56_restamp "$R" "$R" "$(printf '%064d' 2)" > ../out2; then echo "FALHA pm2 código novo do PR carimbou junto do merge"; exit 0; fi
+      grep -q 'mudou depois da revisão: b.txt' ../out2 || { echo "FALHA pm2 $(cat ../out2)"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  local _pmm="${_phd}/regen-lib-pm-mut.sh" _pmi=1 _pmmrc=1
+  [ "$(_pm_run "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")" = OK ] && _pmi=0
+  if [ "${_pmi}" = 0 ]; then record_pass "hook-regen: (pm) o merge da main não é código do PR — o recarimbo aceita o merge com o código intacto e recusa a linha nova do PR"
+  else record_fail "hook-regen: (pm) merge da main" "$(_pm_run "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"; fi
+  sed 's/^  if mh="$(git rev-parse -q --verify MERGE_HEAD 2>\/dev\/null)" \\$/  if false \&\& mh="$(git rev-parse -q --verify MERGE_HEAD 2>\/dev\/null)" \\/' "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" > "${_pmm}"
+  cmp -s "${_pmm}" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" && record_fail "hook-regen: (pm) mutante não aplicou" "sed sem efeito"
+  [ "$(_pm_run "${_pmm}")" = OK ] && _pmmrc=0
+  _prove_mutation "hook-regen: (pm) MUT: a base sem a elevação pelo MERGE_HEAD" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_pmm}" "${_pmi}" "${_pmmrc}"
   # (rl) O RECARIMBO DA FÓRMULA COM PROVA (SAC-651): o selo gravado na forma ANTIGA, na base em que foi gravado ⇒
   #      onion_r56_reseal_legacy grava a NOVA e a PROVA no corpo (rc 0); de novo ⇒ nada a fazer (rc 2); o selo antigo de
   #      OUTRO código ⇒ recusa intacto (rc 1). MUTANTE: sem a conferência da forma antiga. (O selo antigo depois de um
