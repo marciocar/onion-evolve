@@ -296,6 +296,12 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   no-cache`: o navegador revalida, e o `If-None-Match` igual recebe 304 sem corpo. Com `Accept-Encoding: gzip`
   (sem `q=0`) e corpo de 256 bytes ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary:
   Accept-Encoding`. O `/api/state` segue `no-store` e sem ETag: o polling condicional dele é o `?sig=`.
+- **Teto padrão e cache da leitura (SAC-1528).** Fonte sem `stale_after` não deixa retrato velho «medido»: vale o teto
+  de 25 min (`DEFAULT_STALE_AFTER`, 1500 s, o do painel da vps-ops, com o pulso a cada 10 min), medido pela idade do `at`
+  do `.meta`. A leitura e a análise do TSV e do `.meta` são cacheadas pela chave (mtime_ns, tamanho, inode e ctime dos
+  dois arquivos), então `/api/scene`, `/api/state` e várias abas reaproveitam o mesmo resultado enquanto o retrato não
+  muda; a idade, o `stale` e a memória do discover (`absent`, `last_seen`) seguem calculados a cada chamada, e retrato
+  escrito há menos de 2 s não entra no cache.
 - **Atalho.** `/index3d.html` responde 301 para `/3d`, com a query, para o link antigo não dar 404.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em

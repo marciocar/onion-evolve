@@ -80316,9 +80316,9 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   # (k) MUTANTE: sem a conferência do cabeçalho, o retrato de cabeçalho errado passaria (rc 0). Prova que (f) depende dela.
   mkdir -p "${sb}/mutad"; cp "${sc}/scene_lint.py" "${sb}/mutad/"; cp -r "${sc}/schema" "${sb}/mutad/"
   if python3 -I -c 'import sys
-s=open(sys.argv[1],encoding="utf-8").read(); a="        if header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):]):"
+s=open(sys.argv[1],encoding="utf-8").read(); a="    if header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):]):"
 if s.count(a)!=1: sys.exit(3)
-open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        if False:"))' "${ad}" "${sb}/mutad/adapter_baton_pulse.py"; then
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"    if False:"))' "${ad}" "${sb}/mutad/adapter_baton_pulse.py"; then
     _sc_ad "${sb}/mutad/adapter_baton_pulse.py" "${sb}/bad-header.tsv"
     if [ "${rc}" = "0" ]; then record_pass "scene: (k) mutante sem a conferência do cabeçalho aceita o retrato errado: o caso (f) depende dela"
     else record_fail "scene: (k) mutante" "o mutante ainda recusou (rc=${rc})"; fi
@@ -81687,7 +81687,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   if [ "${j_whole}" = "measured" ] && [ "${rc}" = "0" ] && [ "${j}" = "degraded|True" ]; then record_pass "scene: (v3) o retrato inteiro sai medido e o truncado (sem a linha sha) sai degradado"
   else record_fail "scene: (v3)" "inteiro=${j_whole} truncado rc=${rc} lido=${j}"; fi
   rm -rf "${sb}/muttr"; mkdir -p "${sb}/muttr"; cp "${sc}/scene_lint.py" "${sb}/muttr/"; cp -r "${sc}/schema" "${sb}/muttr/"
-  if _scene3d_mutate "${ad}" "${sb}/muttr/adapter_baton_pulse.py" '        if not rows or rows[-1].get("kind") != "sha":' '        if False:'; then
+  if _scene3d_mutate "${ad}" "${sb}/muttr/adapter_baton_pulse.py" '    if not rows or rows[-1].get("kind") != "sha":' '    if False:'; then
     _sc_ad "${sb}/muttr/adapter_baton_pulse.py" "${sb}/trunc.tsv"; j="$(_sc_j 'd["status"]')"
     if [ "${j}" = "measured" ]; then record_pass "scene: (v3m) mutante sem a conferência da linha sha dá o retrato truncado como medido: o (v3) depende dela"
     else record_fail "scene: (v3m) mutante" "sobreviveu: status=${j}"; fi
@@ -81716,8 +81716,8 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   rm -rf "${sb}/mutsrc"; mkdir -p "${sb}/mutsrc"; cp "${sc}/scene_lint.py" "${sb}/mutsrc/"; cp -r "${sc}/schema" "${sb}/mutsrc/"
   if _scene3d_mutate "${ad}" "${sb}/mutsrc/adapter_baton_pulse.py" '    pulse = {k: v for k, v in srcs.items() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"}' '    pulse = {k: v for k, v in srcs.items() if k == "baton-pulse"}'; then
     if out="$(python3 -I "${sb}/mutsrc/adapter_baton_pulse.py" "${sb}/renamed.yaml" --tsv "${sb}/oldren.tsv" 2>&1)"; then rc=0; else rc=$?; fi
-    j="$(_sc_j 'd["status"]')"
-    if [ "${j}" = "measured" ]; then record_pass "scene: (v10m) mutante com a chave fixa dá o retrato de 2020 da fonte renomeada como medido: o (v10) depende da busca pelo adapter"
+    j="$(_sc_j 'd["status"]+"|"+str(d["stale_after"])')"
+    if [ "${j}" = "stale|1500" ]; then record_pass "scene: (v10m) mutante com a chave fixa perde o stale_after da fonte renomeada (cai no teto padrão de 1500, não nos 1200 dela): o (v10) depende da busca pelo adapter"
     else record_fail "scene: (v10m) mutante" "sobreviveu: status=${j}"; fi
   else record_fail "scene: (v10m)" "mutação não aplicada: a busca da fonte pelo adapter não casou 1 vez no adapter_baton_pulse.py"; fi
   # (v12) duas fontes baton-pulse: vale o menor stale_after entre as que algum ator usa; a isca sem ator (999999999)
@@ -82232,6 +82232,66 @@ DZ
     if python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_pass "scene: (dz) discover ${dz_c} reprova com o próprio código"
     else record_fail "scene: (dz) ${dz_c}" "o lint não deu o código no discover"; fi
   done
+  # (sw) SAC-1528: fonte sem stale_after usa o teto padrão (25 min), e a leitura do retrato é cacheada pela chave dos
+  # arquivos. Cada caso do script tem mutante: o teto que some, o teto frouxo ou apertado, o cache que não existe, o
+  # que ignora a chave, e o que ignora o .meta
+  cat > "${sb}/sw.py" <<'SWPY'
+import copy, os, shutil, sys, tempfile
+src, check = sys.argv[1], sys.argv[2]
+sys.path.insert(0, src); sys.dont_write_bytecode = True
+import adapter_baton_pulse as A, scene_lint
+scene = scene_lint.load_yaml(os.path.join(src, "demo", "scene.demo.yaml"))
+d = tempfile.mkdtemp()
+tsv = os.path.join(d, "pulse-latest.tsv"); shutil.copy(os.path.join(src, "demo", "pulse-latest.demo.tsv"), tsv)
+old = os.stat(tsv).st_mtime - 7200; os.utime(tsv, (old, old))   # velho de verdade: fora da janela de 2 s do cache
+if check.startswith("stale"):
+    s = copy.deepcopy(scene)
+    for v in s["sources"].values(): v.pop("stale_after", None)
+    st = lambda age: A.resolve(s, tsv, now=old + age)[0]
+    if check == "stale-old":      # 40 min, sem stale_after: sai stale (e diz o teto de 25 min)
+        r = st(2400); ok = r["status"] == "stale" and r["stale_after"] == 1500 and "25 min" in r["reason"]
+    else:                         # 5 min: segue medido, o teto não é apertado demais
+        r = st(300); ok = r["status"] != "stale" and r["status"] != "unmeasured"
+elif check == "cache-hit":
+    A.resolve(scene, tsv, now=old + 60); n = A.LOADS
+    A.resolve(scene, tsv, now=old + 90)
+    ok = A.LOADS == n
+elif check in ("cache-tsv", "cache-meta"):
+    r1, _ = A.resolve(scene, tsv, now=old + 60); n = A.LOADS
+    if check == "cache-tsv":
+        with open(tsv, "ab") as fh: fh.write(b"\n")
+        os.utime(tsv, (old + 5, old + 5))
+    else:
+        with open(os.path.join(d, "pulse-latest.meta"), "w") as fh: fh.write("rc=3\n")
+    r2, _ = A.resolve(scene, tsv, now=old + 90)
+    ok = A.LOADS == n + 1 and (r2["rev"] != r1["rev"] if check == "cache-tsv" else r2["status"] == "degraded")
+shutil.rmtree(d)
+print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
+SWPY
+  local sw_c sw_f sw_a sw_r
+  for sw_c in stale-old stale-fresh cache-hit cache-tsv cache-meta; do
+    if python3 -I "${sb}/sw.py" "${sc}" "${sw_c}" >/dev/null 2>&1; then record_pass "scene: (sw) ${sw_c} passa na cópia real"
+    else record_fail "scene: (sw) ${sw_c}" "a cópia real reprovou"; fi
+  done
+  while IFS='|' read -r sw_c sw_f sw_a sw_r; do
+    rm -rf "${sb}/mutsw"; mkdir -p "${sb}/mutsw"; cp -r "${sc}/schema" "${sc}/demo" "${sc}"/*.py "${sb}/mutsw/"
+    if ! python3 -I - "${sb}/mutsw/${sw_f}" "${sw_a}" "${sw_r}" <<'MUT'
+import sys
+p, a, r = sys.argv[1:4]; t = open(p, encoding="utf-8").read()
+if t.count(a) != 1: sys.exit(1)
+open(p, "w", encoding="utf-8").write(t.replace(a, r))
+MUT
+    then record_fail "scene: (sw) ${sw_c}" "âncora do mutante não casou 1 vez em ${sw_f}"; continue; fi
+    if python3 -I "${sb}/sw.py" "${sb}/mutsw" "${sw_c%%@*}" >/dev/null 2>&1; then record_fail "scene: (sw) ${sw_c}" "o mutante (${sw_f}) passou"
+    else record_pass "scene: (sw) o mutante «${sw_c}» reprova o caso ${sw_c%%@*}"; fi
+  done <<'SW'
+stale-old@sem-teto|adapter_baton_pulse.py|        stale_after = DEFAULT_STALE_AFTER|        pass
+stale-old@teto-frouxo|adapter_baton_pulse.py|DEFAULT_STALE_AFTER = 1500 |DEFAULT_STALE_AFTER = 10**9 
+stale-fresh@teto-apertado|adapter_baton_pulse.py|DEFAULT_STALE_AFTER = 1500 |DEFAULT_STALE_AFTER = 60 
+cache-hit@sem-cache|adapter_baton_pulse.py|    if hit and hit[0] == key and key[0] is not None:|    if False:
+cache-tsv@ignora-a-chave|adapter_baton_pulse.py|    if hit and hit[0] == key and key[0] is not None:|    if hit and key[0] is not None:
+cache-meta@ignora-o-meta|adapter_baton_pulse.py|    key = (_stat_key(tsv_path), _stat_key(meta_path))|    key = (_stat_key(tsv_path), None)
+SW
   # (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh: mudou lá, muda aqui no mesmo PR (como o (j))
   local bp_k ad_k bp_c ad_c
   bp_k="$(python3 -I -c 'import re,sys
