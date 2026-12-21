@@ -842,17 +842,9 @@ Medir antes de arquivar: `tm.sh item.list --state-type completed,canceled --olde
 inline; `--lean` = enxuta). Primárias, medição ao vivo (com o sha256 do round-trip) e a postura de segurança
 (quarentena, teto, allowlist de mime, chave só no host de uploads, conteúdo como DADO não confiável, imagem
 pelo Read do caminho): [`linear-leitura-completa.md`](linear-leitura-completa.md).
+Pessoas (SAC-1007: `assignee.set`, `assignee.list`, `watcher.add`, `assignee.unassigned`, `item.create --assignee --requester`): [`linear-executavel.md` §Pessoas](linear-executavel.md#pessoas).
 
 ---
-
-## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007, 2026-12-08)
-
-Contrato em [`people.md`](../people.md#pessoas); resolução da pessoa, fontes e medições em [`linear-executavel.md` §Pessoas](linear-executavel.md#pessoas).
-
-setAssignee(taskId, person) → `tm.sh assignee.set <ID> <pessoa>|--clear`: `issueUpdate(assigneeId)` (`null` no `--clear`), relido. \
-getAssignees(taskId?) → `tm.sh assignee.list [<ID>] [--query T]`: responsável, `subscribers` e `Solicitante:`; sem ID, os `users` ativos. \
-addWatcher(taskId, person) → `tm.sh watcher.add <ID> <pessoa>`: `issueSubscribe`, idempotente, relido (teto: 100 `subscribers`). \
-listUnassigned(filter) → `tm.sh assignee.unassigned`: `issues(filter:{assignee:{null:true}})` abertas; TSV, rc 0/3/1/2.
 
 ## 🧪 Exemplos de Uso
 

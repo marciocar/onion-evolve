@@ -39,10 +39,15 @@ Nada foi deletado nem arquivado.
 
 ## Pessoas (SAC-1007, 2026-12-08) <a id="pessoas"></a>
 
-Contrato em [`people.md`](../people.md#pessoas); superfícies em [`linear.md` §Pessoas](linear.md). Fontes primárias:
+Contrato em [`people.md`](../people.md#pessoas). Fontes primárias:
 introspecção do schema vivo em 2026-12-08 (`IssueCreateInput`/`IssueUpdateInput` com `assigneeId` e `subscriberIds`;
 mutações `issueSubscribe(id, userId, userEmail)` e `issueUnsubscribe`; `users(filter: UserFilter)` com `email`;
 `IssueFilter.assignee` do tipo `NullableUserFilter`, com `null`).
+
+setAssignee(taskId, person) → `tm.sh assignee.set <ID> <pessoa>|--clear`: `issueUpdate(assigneeId)` (`null` no `--clear`), relido. \
+getAssignees(taskId?) → `tm.sh assignee.list [<ID>] [--query T]`: responsável, `subscribers` e `Solicitante:`; sem ID, os `users` ativos. \
+addWatcher(taskId, person) → `tm.sh watcher.add <ID> <pessoa>`: `issueSubscribe`, idempotente, relido (teto: 100 `subscribers`). \
+listUnassigned(filter) → `tm.sh assignee.unassigned`: `issues(filter:{assignee:{null:true}})` abertas; TSV, rc 0/3/1/2.
 
 - Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
   `displayName` exato (sem diferenciar caixa), só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
