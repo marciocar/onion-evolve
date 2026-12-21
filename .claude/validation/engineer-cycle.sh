@@ -520,7 +520,7 @@ def tolerated(path, gen, dirs, residue, card):
     return (path in gen or any(path.startswith(d) for d in dirs) or path == residue
             or path == f'docs/evolution/cycle/{card}.json')
 
-def stamp_delta(st, want, got, wt, br, merged_base=None):
+def stamp_delta(st, want, got, wt, br, merged_base=None):   # merged_base: None = PR aberto; '' = mergeado sem o pai lido
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
     o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
     (não descende) vale com a mesma identidade de código do pre-pr e só carimbo além do que a branch já tocava. Devolve (lista de
@@ -564,7 +564,11 @@ def stamp_delta(st, want, got, wt, br, merged_base=None):
         # SAC-1519: o delta que veio da INTEGRAÇÃO (a branch trouxe a main por merge ou rebase, p.ex. porque o gate de merge
         # exigia um arquivo novo dela) não é código novo da branch: cada caminho vale quando o conteúdo na cabeça é idêntico
         # ao de origin/<integração>. Falha fechada: sem medir a integração, NÃO MEDI (rc 2), nunca tolerância
-        iref = base_ref(st)
+        # PR MERGED: a integração de agora contém a cabeça mergeada, e todo arquivo mudado depois do pre-pr sairia igual a ela
+        # (fail-open, achado do refutador). Mergeado, a referência é o PAI DO MERGE (merged_base); sem ele, sem tolerância.
+        # Limite: o rebase-merge recusa PR legítimo (o pai do merge já contém parte do PR): recusa falsa, mas fechada
+        if merged_base is not None and not merged_base: return None, 'o PR está mergeado e não li o pai do merge commit: sem tolerância à integração'
+        iref = merged_base if merged_base is not None else base_ref(st)
         if git(['rev-parse', '--verify', '--quiet', iref + '^{commit}'], wt).returncode != 0:
             raise Unmeasured(f'não medi a integração {iref} para o delta depois do pre-pr: {", ".join(bad[:3])}')
         def blob(ref, x):
@@ -939,7 +943,7 @@ def measure(st, stage):
         return {'delivery': 'push', 'target': tgt, 'head': got, 'remote_head': rsha, 'verdict': 'ACEITA', 'comment_at': at}
     if stage == 'pr':
         br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
-        r = gh(['pr', 'list', '--head', br, '--state', 'all', '--json', 'number,state,headRefOid,title,body,url'], wt)
+        r = gh(['pr', 'list', '--head', br, '--state', 'all', '--json', 'number,state,headRefOid,title,body,url,mergeCommit'], wt)
         if r.returncode != 0: raise Unmeasured(f'o gh não listou os PRs: {r.stderr.strip()[:200]}')
         prs = [p for p in json.loads(r.stdout or '[]') if p.get('state', 'OPEN') in ('OPEN', 'MERGED')]
         if not prs: raise Refuse(f'nenhum PR aberto (ou mergeado) da branch {br}')
@@ -948,7 +952,13 @@ def measure(st, stage):
         if not prs: raise Refuse(f'o PR aberto da branch {br} não cita {card} no título nem no corpo')
         p = prs[0]; want = st['stages']['pre-pr']['evidence']['head']; ev = {'pr': p['number'], 'url': p.get('url'), 'head': want}
         if p.get('headRefOid') != want:
-            delta, why = stamp_delta(st, want, p.get('headRefOid'), wt, br)
+            mb = None
+            if p.get('state') == 'MERGED':
+                mb = ''; mc = ((p.get('mergeCommit') or {}).get('oid') or '')
+                if re.fullmatch(r'[0-9a-f]{40}', mc) and git(['cat-file', '-e', mc + '^{commit}'], wt).returncode == 0:
+                    pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
+                    if pr1.returncode == 0: mb = pr1.stdout.strip()
+            delta, why = stamp_delta(st, want, p.get('headRefOid'), wt, br, mb)
             if delta is None:
                 raise Refuse(f'a cabeça do PR #{p["number"]} ({(p.get("headRefOid") or "")[:12]}) não é o HEAD medido no pre-pr '
                              f'({want[:12]}) e não é só carimbo ({why}): rode «engineer-cycle.sh rewind {card} pre-pr» e o pre-pr de novo')
@@ -961,7 +971,7 @@ def measure(st, stage):
         v = json.loads(r.stdout or '{}')
         if v.get('state') != 'MERGED': raise Refuse(f'o PR #{n} está {v.get("state")}, não MERGED')
         mc = ((v.get('mergeCommit') or {}).get('oid') or '')
-        mb = None
+        mb = ''
         if re.fullmatch(r'[0-9a-f]{40}', mc) and git(['cat-file', '-e', mc + '^{commit}'], wt).returncode == 0:
             pr1 = git(['rev-parse', '--verify', '--quiet', mc + '^1'], wt)
             if pr1.returncode == 0: mb = pr1.stdout.strip()
