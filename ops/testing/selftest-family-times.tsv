@@ -375,7 +375,6 @@ task_manager_executable	14
 task_manager_hook	0
 task_manager_kg	143
 task_manager_linear_archive	60
-task_manager_quota_fallback	1370
 task_manager_velocity	367
 task_progress	3
 test_workers	3
