@@ -82,7 +82,12 @@ rec	    if new:	    if False:	novo-recusado
 rec	    if b["end"][:10] < rec["end"][:10]:	    if False:	base-velha
 rec	    if unmeasured:	    if False:	familia-nao-medida
 rec	    if not bases:	    if False:	base-ausente
-rec	    if len(rec["reds"]) != rec["total"][1] or (rec["rc"] != 0) != bool(rec["reds"]):	    if False:	vermelho-sem-nome
+rec	    if len(rec["reds"]) != rec["total"][1]:	    if False:	vermelho-sem-nome
+rec	    if rec["rc"] != (1 if rec["reds"] else 0):	    if (rec["rc"] != 0) != bool(rec["reds"]):	rc-2-vermelho
+rec	    fit = [x for x in bases if git("merge-base", "--is-ancestor", mb, x["commit"]).returncode == 0]	    fit = list(bases)	base-anterior-ao-pr
+rec	    in_main(b["commit"])	    pass	base-saiu-da-main
+rec	    new = list((collections.Counter(rec["reds"]) - collections.Counter(b["reds"])).elements())	    new = [x for x in rec["reds"] if x not in set(b["reds"])]	duplicado
+rec	    if more:	    if False:	familia-trocada
 rec	r = git("merge-base", "--is-ancestor", commit, "origin/main")	r = git("merge-base", "--is-ancestor", commit, commit)	base-fora-da-main
 rec	ok = b["receipt_sha256"] == seal(b) and	ok = True and	base-hash
 rec	    elif not fams or set(fams) != set(rec["selected"].split(",")) or set(fams) - want:	    elif False:	pr-familias
@@ -246,7 +251,8 @@ fi
 # ── só o defeito novo (KG-245): a base da main e o recibo do PR julgado por ela ──
 # base.json: a completa VERMELHA de C1 (a origin/main), com o ✗ de beta; pr.json: o recibo parcial (alfa,beta) do mesmo ✗
 if on base-gravada || on base-fora-da-main || on herdado-aceito || on novo-recusado || on base-ausente || on base-velha \
-   || on familia-nao-medida || on base-hash || on vermelho-sem-nome || on pr-familias || on pr-sem-flag; then
+   || on familia-nao-medida || on base-hash || on vermelho-sem-nome || on pr-familias || on pr-sem-flag || on base-anterior-ao-pr \
+   || on base-saiu-da-main || on duplicado || on familia-trocada || on rc-2-vermelho; then
   fresh; touch "${CFG}/red"; pf --artifacts "${W}/ab" >/dev/null; FULL=0 pf --artifacts "${W}/ap2" >/dev/null; rm -f "${CFG}/red"
   em "${C1}" "${W}/ab" "${W}/base.json" >/dev/null 2>&1; em "${C1}" "${W}/ap2" "${W}/pr.json" >/dev/null 2>&1
   B="${XDG_STATE_HOME}/onion/preflight-receipts/bases"
@@ -286,6 +292,20 @@ PY
     bref vermelho-sem-nome "✗ sem nome" "✗ na conta sem nome ⇒ recusa (passaria como herdado)" "${W}/x.json" --baseline-main; fi
   if on pr-familias; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'r["selected"] = "alfa"'
     bref pr-familias "não são as selecionadas" "famílias do recibo diferentes das selecionadas ⇒ recusa" "${W}/x.json" --baseline-main; fi
+  # o refutador do KG-245: a base da manhã (C1, com o ✗) não julga o PR C3 que sai de C2, um commit da main depois dela
+  if on base-anterior-ao-pr; then base; C2="$(g commit-tree "${C1}^{tree}" -p "${C1}" -m tarde)"; C3="$(g commit-tree "${C1}^{tree}" -p "${C2}" -m pr)"
+    g update-ref refs/remotes/origin/main "${C2}"; SRC="${W}/pr.json" reseal "${W}/x.json" "r['commit'] = '${C3}'"
+    bref base-anterior-ao-pr "nenhuma base contém o ponto de partida do PR (${C2:0:12})" "base anterior ao ponto de partida do PR ⇒ recusa, mesmo com o ✗ igual" "${W}/x.json" --baseline-main
+    g update-ref refs/remotes/origin/main "${C1}"; fi
+  # a base guardada cujo commit saiu da origin/main (a main foi reescrita) e ainda contém o ponto de partida do PR
+  if on base-saiu-da-main; then base; X="$(g commit-tree "${C1}^{tree}" -p "${C1}" -m reescrito)"; sbase "r['commit'] = '${X}'"
+    bref base-saiu-da-main "o commit ${X:0:12} não está na origin/main" "base cujo commit saiu da origin/main na hora do import do PR ⇒ recusa" "${W}/pr.json" --baseline-main; fi
+  if on duplicado; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'r["reds"].append(r["reds"][0]); r["total"][1] += 1; r["log_total"][1] += 1; r["families"]["beta"][1] += 1'
+    bref duplicado "1 ✗ novo(s), ausente(s) da base da main" "o mesmo ✗ duas vezes no PR contra uma na base ⇒ recusa (conta, não conjunto)" "${W}/x.json" --baseline-main; fi
+  if on familia-trocada; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'f = r["families"]; f["beta"][1] -= 1; f["beta"][0] += 1; f["alfa"][1] += 1; f["alfa"][0] -= 1'
+    bref familia-trocada "família com mais ✗ que na base da main ${C1:0:12}: alfa 1 contra 0" "o ✗ de mesmo nome em outra família ⇒ recusa" "${W}/x.json" --baseline-main; fi
+  if on rc-2-vermelho; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'r["rc"] = 2'
+    bref rc-2-vermelho "rc 2 com 1 ✗" "recibo vermelho com rc 2 ⇒ recusa (vermelho é rc 1)" "${W}/x.json" --baseline-main; fi
   if on pr-sem-flag; then base; bref pr-sem-flag "a bancada saiu rc 1" "sem --baseline-main o recibo vermelho segue recusado" "${W}/pr.json"; fi
 fi
 # ── o emit ──

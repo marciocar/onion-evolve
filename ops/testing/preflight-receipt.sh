@@ -37,11 +37,21 @@
 #   cada linha FAIL do report.tsv; ✗ na conta sem nome recusa). Passa pelas mesmas guardas, menos rc e vermelho; fica em
 #   <guardados>/bases/ e NÃO carimba o cache: vermelho não vira verde.
 # O PR PELA BASE (--baseline-main): as mesmas guardas, menos rc, vermelho e completa (o recibo pode ser só das famílias
-#   selecionadas, que têm de ser as do --list do commit). Aceita quando TODO ✗ dele está na base mais nova, comparado
-#   pelo nome exato (texto que varia vira ✗ novo: o lado seguro). Recusa (rc 1, com a causa): ✗ novo, nomeando cada um;
-#   base ausente; base de data (UTC) anterior à do recibo; base cujo commit saiu da origin/main; família do recibo que a
-#   base não mediu; base guardada com o hash quebrado. Aceito: carimba a árvore com o nível do recibo (0 parcial, 1
-#   completa) e as famílias dele, e o --stamped e o pr-finalize leem o carimbo como sempre.
+#   selecionadas, que têm de ser as do --list do commit). A base que julga é a mais nova entre as que CONTÊM o ponto de
+#   partida do PR: merge-base(commit do recibo, origin/main) é ancestral do commit da base, ou é ele. Sem isso, a base
+#   da manhã (com o ✗ R) julgaria o PR que sai de um commit da tarde que já curou R, e o R reintroduzido passaria como
+#   herdado. Aceita quando TODO ✗ dele está nessa base, contado (Counter: o mesmo ✗ duas vezes contra uma na base é um
+#   novo) e pelo nome exato (texto que varia vira ✗ novo: o lado seguro); a família entra pela conta de ✗ de cada uma,
+#   porque a linha FAIL do report.tsv não traz a família: família com mais ✗ que a mesma família da base recusa, e isso
+#   pega o ✗ de mesmo nome que mudou de família. O ✗ só vale com rc 1 (rc 2 é bancada que não terminou: recusa).
+#   Recusa (rc 1, com a causa): ✗ novo, nomeando cada um; família com mais ✗ que na base; base ausente; nenhuma base que
+#   contenha o ponto de partida do PR; base de data (UTC) anterior à do recibo; base cujo commit saiu da origin/main;
+#   família do recibo que a base não mediu; base guardada com o hash quebrado; ✗ com rc diferente de 1. Aceito: carimba
+#   a árvore com o nível do recibo (0 parcial, 1 completa) e as famílias dele, e o --stamped e o pr-finalize leem o
+#   carimbo como sempre.
+#   O NÍVEL 0 VALE PARA O --stamped SEM CONFERIR AS FAMÍLIAS: quem lê o carimbo não confere se as famílias dele cobrem o
+#   diff, e o aceita com a mesma confiança que daria ao pré-voo local de nível 0 (o parcial que a máquina daqui
+#   rodasse). O recibo do PR não dá mais garantia que esse pré-voo, nem menos; o CI segue sendo o juiz do merge.
 # VERMELHO REPETIDO (--repeat): fica registrado e NÃO salva o recibo. Intermitente pede rodada nova; aceitar por
 #   repetição afrouxaria a guarda, e essa decisão é do maestro.
 # Bancada: ops/testing/preflight-receipt-selftest.sh, pela família run_preflight_receipt_selftests.
@@ -55,7 +65,7 @@ command -v python3 >/dev/null 2>&1 || { echo "recibo: python3 ausente — NÃO M
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "recibo: fora de um repo git — NÃO MEDI" >&2; exit 2; }
 
 exec python3 -I -B - "${SELF_DIR}" "$@" <<'PY'
-import argparse, datetime as dt, getpass, hashlib, json, os, re, subprocess, sys, tempfile
+import argparse, collections, datetime as dt, getpass, hashlib, json, os, re, subprocess, sys, tempfile
 
 SELF_DIR = sys.argv[1]
 SCHEMA = "onion-preflight-receipt/1"
@@ -267,9 +277,12 @@ def touched(old, new, fams):
 
 
 def named_reds(rec):
-    """Todo ✗ da conta tem nome, e o rc diz o mesmo que os ✗: sem isso um ✗ sem nome passaria como herdado."""
-    if len(rec["reds"]) != rec["total"][1] or (rec["rc"] != 0) != bool(rec["reds"]):
+    """Todo ✗ da conta tem nome, e o rc diz o mesmo que os ✗: sem isso um ✗ sem nome passaria como herdado. Vermelho é
+    rc 1 exato: rc 2 é a bancada que não mediu, e o ✗ dela não é o retrato da árvore."""
+    if len(rec["reds"]) != rec["total"][1]:
         raise Refused(f"✗ sem nome: {rec['total'][1]} na conta, {len(rec['reds'])} nomeados, rc {rec['rc']}")
+    if rec["rc"] != (1 if rec["reds"] else 0):
+        raise Refused(f"rc {rec['rc']} com {len(rec['reds'])} ✗: vermelho é rc 1, verde é rc 0 (rc 2 é bancada que não mediu)")
 
 
 def in_main(commit):
@@ -279,7 +292,8 @@ def in_main(commit):
 
 
 def main_base(rec):
-    """A base mais nova guardada, conferida: data, main, famílias e o ✗ de cada uma. Devolve (base, herdados)."""
+    """A base mais nova entre as que contêm o ponto de partida do PR, conferida: data, main, famílias e o ✗ de cada
+    uma, contado e por família. Devolve (base, herdados)."""
     d, bases = os.path.join(store_dir(), "bases"), []
     for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         try:
@@ -293,16 +307,28 @@ def main_base(rec):
         bases.append(b)
     if not bases:
         raise Refused("sem base da main: importe a completa da main do dia com --as-base")
-    b = max(bases, key=lambda x: x["end"])
+    mb = git("merge-base", rec["commit"], "origin/main")
+    if mb.returncode != 0:
+        raise Refused(f"o commit {rec['commit'][:12]} não tem ponto de partida na origin/main (merge-base rc {mb.returncode})")
+    mb = mb.stdout.strip()
+    fit = [x for x in bases if git("merge-base", "--is-ancestor", mb, x["commit"]).returncode == 0]
+    if not fit:
+        top = max(bases, key=lambda x: x["end"])
+        raise Refused(f"nenhuma base contém o ponto de partida do PR ({mb[:12]}): a mais nova guardada é {top['commit'][:12]} de "
+                      f"{top['end'][:10]}, anterior a ele; importe com --as-base a completa de {mb[:12]} ou de um commit da main depois dele")
+    b = max(fit, key=lambda x: x["end"])
     if b["end"][:10] < rec["end"][:10]:
         raise Refused(f"base da main velha: a mais nova é de {b['end'][:10]} ({b['commit'][:12]}), e o recibo é de {rec['end'][:10]}")
     in_main(b["commit"])
     unmeasured = sorted(set(rec["families"]) - set(b["families"]))
     if unmeasured:
         raise Refused(f"família que a base da main {b['commit'][:12]} não mediu: {', '.join(unmeasured[:8])}")
-    new = [x for x in rec["reds"] if x not in set(b["reds"])]
+    new = list((collections.Counter(rec["reds"]) - collections.Counter(b["reds"])).elements())
     if new:
         raise Refused(f"{len(new)} ✗ novo(s), ausente(s) da base da main {b['commit'][:12]} de {b['end'][:10]}: {'; '.join(new)[:600]}")
+    more = [f"{f} {v[1]} contra {b['families'][f][1]}" for f, v in sorted(rec["families"].items()) if v[1] > b["families"][f][1]]
+    if more:
+        raise Refused(f"família com mais ✗ que na base da main {b['commit'][:12]}: {', '.join(more[:8])}")
     return b, list(rec["reds"])
 
 
