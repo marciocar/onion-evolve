@@ -36,6 +36,70 @@ SCRATCH = tempfile.mkdtemp(prefix="tm-quota-fallback-bench-")
 TEAM = {"id": "00000000-0000-4000-8000-00000000000a", "key": "SAC", "name": "Sac"}
 AT = "2026-12-16T00:00:00.000Z"
 
+# KG-244: a família levava ~1044 s ociosa (teto de 1200 s) e estourava sob carga. A medida (strace por processo e
+# cProfile) mostrou que o custo era de COMPILAÇÃO: todo python3 roda com -B, e o kg_store e o kg_validate da kg-ssot
+# ainda desligam a gravação (sys.dont_write_bytecode), então cada kg.py recompilava ~6 mil linhas (~1 s de CPU), umas
+# 4 vezes por tm.sh. Cura sem tocar a produção: o python3 do PATH da bancada é um shim que chama o MESMO interpretador
+# com o cache de bytecode numa pasta da bancada (-X pycache_prefix), fora de qualquer repo, e warm_cache() compila ali,
+# uma vez, todo módulo que os scripts importam. O .pyc é cache puro, validado pelo tamanho e mtime da fonte; cada
+# árvore de mutante recebe a cópia dos .pyc da kg-ssot (a fonte é a mesma, por link). O caso «pyc» acusa se sumir.
+REAL_PY = shutil.which("python3") or sys.executable
+PYC = os.path.join(SCRATCH, "pyc")
+SHIM_DIR = os.path.join(SCRATCH, "bin")
+os.makedirs(SHIM_DIR)
+with open(os.path.join(SHIM_DIR, "python3"), "w", encoding="utf-8") as _fh:
+    _fh.write("#!/bin/bash\n# python3 da bancada (KG-244): o mesmo interpretador, sem o -B, com o cache fora do repo\n"
+              "a=(); opts=1\nfor x in \"$@\"; do\n  if [ \"$opts\" = 1 ]; then\n"
+              "    case \"$x\" in -B) continue ;; -c|-m|-) opts=0 ;; -*) ;; *) opts=0 ;; esac\n  fi\n  a+=(\"$x\")\ndone\n"
+              f"exec '{REAL_PY}' -X 'pycache_prefix={PYC}' \"${{a[@]}}\"\n")
+os.chmod(os.path.join(SHIM_DIR, "python3"), 0o755)
+os.environ["PATH"] = SHIM_DIR + os.pathsep + os.environ.get("PATH", "")
+_WARM = r"""
+import ast, importlib, importlib.util, os, py_compile, sys
+tools, files = sys.argv[1], sys.argv[2:]
+sys.path.insert(0, tools)
+names = {"kg_store", "kg_validate", "kg_i18n", "yaml"}
+for f in files:
+    for node in ast.walk(ast.parse(open(f, encoding="utf-8").read())):
+        if isinstance(node, ast.Import):
+            names.update(a.name for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            names.add(node.module)
+for n in sorted(names):
+    try:
+        importlib.import_module(n)
+    except BaseException:
+        pass
+for m in list(sys.modules.values()):
+    f = getattr(m, "__file__", None) or ""
+    if f.endswith(".py"):
+        try:
+            py_compile.compile(f, cfile=importlib.util.cache_from_source(f), doraise=True)
+        except Exception:
+            pass
+"""
+TOOLS = os.path.join(ROOT, "vendor", "kg-ssot", "tools")
+
+
+def warm_cache():
+    """Compila no cache da bancada todo módulo que os scripts do task manager importam (a stdlib inclusa: com o prefixo,
+    o .pyc ao lado da fonte deixa de valer). Falha aqui só deixa o caminho lento, nunca muda o resultado."""
+    files = [os.path.join(TM_DIR, n) for n in ("quota-fallback.py", "create-search-gate.py", "card-node.py",
+                                               "backlog-balance.py", "adapters/linear.py", "adapters/kg.py")]
+    subprocess.run([os.path.join(SHIM_DIR, "python3"), "-I", "-c", _WARM, TOOLS, *[f for f in files if os.path.isfile(f)]],
+                   capture_output=True, timeout=600)
+
+
+def tools_pyc(path):
+    return os.path.join(PYC, os.path.abspath(path).lstrip(os.sep))
+
+
+# casos e mutantes rodam em paralelo limitado: cada um tem o seu World (Linear falso, repo e estado próprios)
+_jobs = os.environ.get("TM_QF_BENCH_JOBS", "")
+JOBS = int(_jobs) if _jobs.isdigit() and int(_jobs) > 0 else min(6, os.cpu_count() or 1)
+# teto de tempo da bancada inteira, em segundos de máquina ociosa; sob carga escala pela carga por núcleo
+BUDGET_S = 300
+
 
 class Linear:
     """Estado do Linear falso. cap = issues que cabem. mode: None | rate | auth | quota400 | dropissue | dropcomment |
@@ -96,7 +160,10 @@ def make_handler(lin):
             self.send_response(code)
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError):
+                pass      # o cliente desistiu (o tempo esgotado do caso linknet): é o que o caso mede, não ruído
 
         def err(self, msg, code=200):
             self.out({"errors": [{"message": msg}]}, code)
@@ -190,6 +257,8 @@ def build_tree(dst):
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(os.path.join(ROOT, "vendor", "kg-ssot", "tools"), os.path.join(dst, "vendor", "kg-ssot", "tools"))
     os.symlink(os.path.join(ROOT, ".claude", "validation"), os.path.join(dst, ".claude", "validation"))
+    if os.path.isdir(tools_pyc(TOOLS)):   # KG-244: o .pyc da kg-ssot vale para a mesma fonte vista por este caminho
+        shutil.copytree(tools_pyc(TOOLS), tools_pyc(os.path.join(dst, "vendor", "kg-ssot", "tools")))
     return tm
 
 
@@ -1023,7 +1092,23 @@ def c_link_kg_provider(tm=None):
          f"o provider kg puro não grava ou não lista a relação: rc {p.returncode} {p.stderr[:200]} {rows.get('KG-1')}")
 
 
+def c_bytecode_cache(tm=None):
+    """KG-244: o python3 do PATH é o shim da bancada e o kg_store e o kg_validate da árvore saem do cache, sem
+    recompilar. Sem isso cada kg.py recompila ~6 mil linhas e a família volta a encostar no timeout."""
+    py = shutil.which("python3")
+    need(py == os.path.join(SHIM_DIR, "python3"), f"o python3 do PATH não é o shim da bancada: {py}")
+    tools = os.path.join(os.path.abspath(os.path.join(tm or TM_DIR, "..", "..", "..")), "vendor", "kg-ssot", "tools")
+    p = subprocess.run([py, "-I", "-B", "-v", "-c", f"import sys; sys.path.insert(0, {tools!r}); import kg_store"],
+                       capture_output=True, text=True, timeout=120)
+    # o kg_store importa o vizinho pelo próprio caminho resolvido (o da raiz, no link da árvore): vale qualquer um dos dois
+    dirs = "|".join(re.escape(d) for d in {tools, os.path.realpath(tools)})
+    hit = {m for m in ("kg_store", "kg_validate") if re.search(rf"matches (?:{dirs})/{m}\.py", p.stderr)}
+    need(p.returncode == 0 and hit == {"kg_store", "kg_validate"},
+         f"a kg-ssot recompila a cada chamada (do cache: {sorted(hit)}; rc {p.returncode}): {p.stderr[-200:]}")
+
+
 CASES = [
+    ("pyc", "o python3 da bancada cacheia o bytecode fora do repo: o kg_store não recompila a cada chamada (KG-244)", c_bytecode_cache),
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
     ("other", "limite de requisições, autenticação, rede e uso NÃO caem para o local", c_other_errors),
@@ -1192,36 +1277,61 @@ def demo():
     return 0
 
 
+def mutant_verdict(i, name, fname, old, new, target, by_key):
+    """Um mutante numa árvore própria: ("anchor", n) se a âncora não é única, senão o veredito do caso-alvo."""
+    mtm = build_tree(os.path.join(SCRATCH, f"mut-{i}"))
+    path = os.path.join(mtm, fname)
+    with open(path, encoding="utf-8") as fh:
+        src = fh.read()
+    if src.count(old) != 1:
+        return "anchor", src.count(old)
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(src.replace(old, new))
+    return "ran", verdict(by_key[target], mtm)
+
+
+def budget(load):
+    """O teto da bancada: BUDGET_S ociosa, escalado pela carga por núcleo quando a máquina está acima de um por núcleo."""
+    return BUDGET_S * max(1.0, load / (os.cpu_count() or 1))
+
+
 def main():
+    t0, load0 = time.monotonic(), os.getloadavg()[0]
+    warm_cache()
     fails, ok, kills = [], 0, 0
     by_key = {k: fn for k, _, fn in CASES}
-    for key, desc, fn in CASES:
-        msg = verdict(fn)
-        if msg:
-            fails.append(f"({key}) {desc}: {msg}")
-        else:
-            ok += 1
-            print(f"ok   ({key}) {desc}")
     clean = build_tree(os.path.join(SCRATCH, "clean"))
-    clean_bad = [f"({k}) {m}" for k in sorted({m[4] for m in MUTANTS}) if (m := verdict(by_key[k], clean))]
-    if clean_bad:
-        fails.append("cópia limpa NÃO ficou verde: nenhum mutante conta: " + "; ".join(clean_bad))
-    for i, (name, fname, old, new, target) in enumerate([] if clean_bad else MUTANTS):
-        mtm = build_tree(os.path.join(SCRATCH, f"mut-{i}"))
-        path = os.path.join(mtm, fname)
-        with open(path, encoding="utf-8") as fh:
-            src = fh.read()
-        if src.count(old) != 1:
-            fails.append(f"mutante «{name}»: a âncora aparece {src.count(old)}× no {fname} (a cura mudou?)")
-            continue
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(src.replace(old, new))
-        msg = verdict(by_key[target], mtm)
-        if msg:
+    targets = sorted({m[4] for m in MUTANTS})
+    # KG-244: casos e cópia limpa juntos, em paralelo limitado; os mutantes só depois, e só com a cópia limpa verde
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
+        case_f = [pool.submit(verdict, fn) for _, _, fn in CASES]
+        clean_f = [pool.submit(verdict, by_key[k], clean) for k in targets]
+        case_msgs, clean_msgs = [f.result() for f in case_f], [f.result() for f in clean_f]
+        for (key, desc, _), msg in zip(CASES, case_msgs):
+            if msg:
+                fails.append(f"({key}) {desc}: {msg}")
+            else:
+                ok += 1
+                print(f"ok   ({key}) {desc}")
+        clean_bad = [f"({k}) {m}" for k, m in zip(targets, clean_msgs) if m]
+        if clean_bad:
+            fails.append("cópia limpa NÃO ficou verde: nenhum mutante conta: " + "; ".join(clean_bad))
+        muts = [] if clean_bad else MUTANTS
+        results = list(pool.map(lambda im: mutant_verdict(im[0], *im[1], by_key), enumerate(muts)))
+    for (name, fname, _, _, target), (kind, msg) in zip(muts, results):
+        if kind == "anchor":
+            fails.append(f"mutante «{name}»: a âncora aparece {msg}× no {fname} (a cura mudou?)")
+        elif msg:
             kills += 1
             print(f"ok   mutante «{name}» morde ({target}): {' '.join(msg.split())[:110]}")
         else:
             fails.append(f"mutante «{name}» NÃO morde: o caso ({target}) ficou verde")
+    took, load = time.monotonic() - t0, (load0 + os.getloadavg()[0]) / 2
+    cap = budget(load)
+    print(f"tempo: {took:.0f} s com {JOBS} em paralelo; teto {cap:.0f} s ({BUDGET_S} s ociosa, carga média {load:.1f} "
+          f"em {os.cpu_count()} núcleos)")
+    if took > cap:
+        fails.append(f"tempo: a bancada levou {took:.0f} s, acima do teto de {cap:.0f} s (regressão de tempo, KG-244)")
     if fails:
         print(f"FALHA ({len(fails)}):")
         for f in fails:
@@ -1229,7 +1339,6 @@ def main():
     print(f"task-manager-quota-fallback-bench: {ok}/{len(CASES)} caso(s) verdes; {kills}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {'vermelha' if clean_bad else 'verde'}")
     return 1 if fails else 0
-
 
 if __name__ == "__main__":
     try:

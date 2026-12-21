@@ -59258,13 +59258,15 @@ _family run_backlog_triage_selftests
 # tm.sh + quota-fallback.py (2026-12-16, SAC-1294) — OFFLINE: o Linear é um GraphQL falso em loopback com teto de issues. A
 # bancada é .claude/validation/task-manager-quota-fallback-bench.py: a recusa por cota grava no kg local, outro erro não, o
 # sync sobe com mãe, relacionado e comentário, re-rodar e queda no meio não duplicam, sem espaço nada se perde; cópia limpa
-# verde e um mutante por cura.
+# verde e um mutante por cura. KG-244: casos e mutantes em paralelo limitado (TM_QF_BENCH_JOBS) e bytecode em cache
+# fora do repo; a própria bancada reprova acima do teto de 300 s ociosa (escalado pela carga por núcleo), e o timeout
+# de 900 s é a folga de 3x sobre esse teto (antes 1200 s, com a família em ~1044 s ociosa).
 run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
-  if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
+  if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 900 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-quota-fallback-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
   if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 21 ] && [ "${n_mut}" -ge 39 ]; then
     record_pass "task-manager-quota-fallback: ${n_ok}/${n_cases} casos verdes contra o Linear falso, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
