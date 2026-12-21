@@ -4729,6 +4729,7 @@ JSON
   printf 'external_edges: []\nmeta:\n  schema_version: "1"\n  review_after: "2026-02-01"\nnodes:\n  - id: A\n    node_type: claim\n    plane: DEV\n    status: open\n    impact: 3\n    confidence: 0.5\n    trace: a.sh\n    label: x\nedges: []\nmeta:\n  review_after: "2099-01-01"\n' > "${d}/ext.kg.yaml"
   oy="$(bash "${rad}" "${d}/ext.kg.yaml" --validade 2>&1)" || true
   mkdir -p "${d}/mut"; cp "${rad}" "${d}/mut/kg-radar.sh"; cp -r "$(dirname "${rad}")/lib" "${d}/mut/lib"
+  # controle-positivo: o oy acima roda o radar intacto na mesma fixture e tem de acusar o vencimento; o nmut confere que o sed reescreveu as 3 trocas
   sed -i 's/{ if (section == "meta") metaClosed = 1; section = "\([a-z]*\)"; /{ section = "\1"; metaClosed = 1; /' "${d}/mut/kg-radar.sh"
   local om nmut; nmut="$(grep -c 'section = "[a-z]*"; metaClosed = 1;' "${d}/mut/kg-radar.sh")"
   om="$(bash "${d}/mut/kg-radar.sh" "${d}/ext.kg.yaml" --validade 2>&1)" || true
