@@ -1632,7 +1632,7 @@ nodes:
     confidence: 0.9
     verified_at: "2026-12-21"
     verified_against: "decisão do maestro em 2026-12-21, por pergunta com opções (/meta:decide): escolhida «Repo próprio onion-construction»"
-    label: "Mundos 3D em três peças ligadas por contrato: onion-construction projeta as plantas do sítio, onion-factory é dona do plan.v1 e do validador, onion-factory-notebook desenha; tipos entram por registro"
+    label: "Mundos 3D em duas peças ligadas por contrato: onion-construction projeta as plantas do sítio, onion-factory é dona do plan.v1, do validador e do render (o render é tocado pela auxiliar onion-factory-notebook, que não é membro e não faz merge); tipos entram por registro"
     narrative: "Selado por /meta:decide em 2026-12-21: escolhida «Repo próprio onion-construction»; descartadas: «Sessão dentro da onion-factory» · «No notebook como auxiliar da fábrica». Destino: desenho (fica como texto, sem guarda a cobrar)."
     x_destination: design
     provenance:

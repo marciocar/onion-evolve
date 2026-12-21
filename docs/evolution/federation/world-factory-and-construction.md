@@ -14,8 +14,9 @@
 
 ---
 
-Os mundos 3D do Onion são feitos por três peças, cada uma com uma sessão dona (I3, um escritor por repo). As três
-se ligam por contrato, e nenhuma escreve no repo da outra. Decisão do maestro em 2026-12-21, card SAC-1538 (a planta
+Os mundos 3D do Onion são feitos por duas peças, cada uma com uma sessão dona (I3, um escritor por repo), mais uma
+sessão auxiliar da fábrica no notebook. As duas peças se ligam por contrato, e nenhuma escreve no repo da outra; a
+auxiliar escreve no repo da fábrica por clone e branch próprios, e quem revisa e faz o merge é a onion-factory. Decisão do maestro em 2026-12-21, card SAC-1538 (a planta
 do sítio como contrato).
 
 ## Quem faz o quê
@@ -24,7 +25,7 @@ do sítio como contrato).
 |---|---|---|---|
 | **onion-construction** | notebook (poupa a CPU da VPS) | as **plantas** de cada sítio: terreno, área externa, tamanho do prédio, ambientes por tipo e o arranjo de cada um, por mundo; o catálogo de tipos | não muda o contrato, não desenha |
 | **onion-factory** | VPS | o **contrato** (`plan.v1` e o contrato de cena), o validador, o adapter `/api/conveyor`, a esteira e o merge do mundo | não projeta a planta de cada mundo |
-| **onion-factory-notebook** | notebook (Chrome com GPU) | o **render** que lê a planta: salão, ambientes, lobby, área externa, câmera e tour | não muda o contrato nem a planta |
+| **onion-factory-notebook** (auxiliar da onion-factory, não é membro) | notebook (Chrome com GPU) | os PRs do **render** no repo da fábrica (`public/conveyor.js`, `public/plan-live.js`): salão, ambientes, lobby, área externa, câmera e tour; a onion-factory revisa e faz o merge | não faz merge, não muda o contrato nem a planta |
 
 O core (onion-evolve) orquestra, revisa e leva as decisões ao maestro. A curadoria (onion-curation) faz a espiada de
 mercado antes de cada desenho. A messaging leva os recados entre as sessões.
