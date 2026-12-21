@@ -22,13 +22,13 @@
 #   tm.sh item.unarchive SAC-65 [--dry-run] (desfaz o arquivamento; idempotente)
 #   tm.sh item.list [--state N] [--state-type completed,canceled] [--older-than-days N] [--team KEY] [--project P] [--include-archived] [--with-description] [--limit N]
 #   tm.sh estimate.points SAC-65 5|--clear   ·   tm.sh estimate.points_read SAC-65   ·   tm.sh due_date.set SAC-65 2026-11-30|--clear --set-by "quem" [--note "texto"]
-#   tm.sh sync [--dry-run]   → sobe ao provider o que ficou no kg local pela recusa por cota (quota-fallback.py); rc 3 = sem espaço ainda
+#   tm.sh sync [--dry-run]   → sobe ao provider o que ficou no kg local pela recusa por cota (quota-fallback.py); rc 3 = ficou pendência para retentar (cota ou falha transitória; a saída diz qual)
 #   tm.sh search.query "<texto>"   ·   tm.sh project.list   ·   tm.sh hierarchy.subtask_list SAC-65
 # Os verbos são os ids do vocabulário de interface.md §Capacidades.
 #
 # Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 erro do provedor (HTTP, GraphQL com
 # `errors`, entidade não achada) ou recusa do portão de busca do item.create (JSON com "gate": "create-search"),
-# 2 uso/configuração (inclusive provider sem executável) ou LACUNA da busca, 3 só do `sync`: o provider segue sem espaço.
+# 2 uso/configuração (inclusive provider sem executável) ou LACUNA da busca, 3 só do `sync`: ficou pendência para retentar (cota, ou falha transitória de relação; o `stopped` da saída diz qual).
 #
 # Teto do provider remoto (SAC-1294): no Linear, item.create, hierarchy.subtask_create e comment.add recusados por COTA
 # gravam no kg local e saem rc 0 com `"pending_sync": true` e o id KG-<n>. Outro erro segue falhando como sempre.

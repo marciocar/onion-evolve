@@ -178,7 +178,7 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 | id `KG-<n>` ou `KG-<origem>-<n>` num verbo | pendente: opera no card local; já enviado: vira o id remoto, e o stderr manda **citar o id remoto** daqui em diante |
 | `item.read` e `hierarchy.subtask_list` da mãe remota | as subtarefas locais pendentes entram na lista, marcadas `"local": true` |
 | `tm.sh sync --dry-run` | lista os pendentes, com o título |
-| `tm.sh sync` | sobe na ordem em que nasceram, com a mãe e os relacionados já no id remoto; rc 0 tudo subiu, **rc 1** algum item falhou e segue pendente, **rc 3** segue sem espaço |
+| `tm.sh sync` | sobe na ordem em que nasceram, com a mãe e os relacionados já no id remoto; rc 0 tudo subiu, **rc 1** algum item falhou e segue pendente (ou o provider recusou uma relação, que fica em `links_failed` com o motivo), **rc 3** ficou pendência para retentar: cota, ou falha transitória de relação (rede, tempo, 5xx, 429), dita em `stopped` |
 
 - **Onde:** `~/.local/state/onion/tm-local/<repo>-<hash>/` (pasta 0700, fora do repo), um armazém por repositório, comum
   às worktrees dele. `TM_LOCAL_ROOT` troca o caminho. Não é o `KG_TASKS_ROOT`, que é a fonte do provider `kg`.
@@ -196,6 +196,28 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   como antes, com aviso: o fallback nunca perde card por configuração. O card antigo `KG-<n>` segue lido por `KG-<n>`
   e também por `KG-<origem>-<n>` (alias na leitura; nada é renomeado no disco), e o `sync` troca as duas formas pelo id
   remoto. O provider `kg` puro segue `KG-<n>`.
+- **Relações (KG-63, 2026-12-18):** `tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]`. No
+  `kg`, a relação fica em `x_task.relations` do card de origem; o `item.read` devolve `relations` e `inverseRelations`, e
+  o `item.list` devolve `relations`. O `--related` do `item.create` grava a relação `relates` além do texto no corpo
+  (nos providers com o verbo: `kg` e `linear`). Com card local de um dos lados, a relação fica no armazém local e o
+  `sync` a leva depois dos cards, mesmo quando a cota parou os cards (relação não conta na cota de issues), sem
+  duplicar. Relação que o provider recusa (verbo ausente, issue de destino inexistente, como um `--related`
+  com id errado) não prende o card: fica em `links_failed` no registro de entrega, com aviso e a cura à mão
+  (`tm.sh link.create`), e o sync segue com rc 1. Falha **transitória** (rede, tempo, 5xx, 429, limite de taxa) não
+  entra em `links_failed`: a relação segue pendente, volta no próximo sync, e este sai rc 3 com `stopped: "transient"`.
+  A retentativa tem teto: na 5ª falha transitória seguida da mesma relação (`TM_LINK_RETRIES` troca o número), ela
+  vai para `links_failed` com o motivo. A falha real vence a pendência: com um card que não subiu ou uma relação
+  recusada no mesmo sync, a saída diz as duas e o rc é 1. O limite de taxa se reconhece pelo código `RATELIMITED` ou
+  por uma mensagem que COMEÇA com «rate limit»; uma recusa de validação que só cita «limit» é recusa. LIMITE da âncora:
+  sem o código `RATELIMITED`, frases como «Your request was rate limited» ou «API rate limit exceeded» deixam de ser
+  transitórias e viram recusa (rc 1, em `links_failed`). O `TM_LINK_RETRIES` inválido (0, não inteiro, vazio) para o
+  `sync` com rc 2 antes de qualquer envio, quando há o que enviar; o `sync --dry-run` e o sync com a fila vazia não o
+  leem. **Mudança de rc:** com cota e falha real no mesmo sync o rc agora é 1, não
+  3; quem retentava por rc 3 não retenta a cota nesse caso (leia `stopped` no JSON, que segue `"quota"`).
+  A `relates` é simétrica: `B relates A` já gravada vale como `A relates B` (no `kg` e no Linear), sem segunda. O id de
+  fora é maiúsculo (`SAC-12`); `sac-12` é recusado. No Linear, o `link.create` usa `issueRelationCreate` e relê as relações antes de criar; o caminho real
+  ainda NÃO foi medido com a chave (só contra o GraphQL falso da bancada); o mesmo vale para a leitura de
+  `inverseRelations`, que faz a `relates` simétrica não duplicar no Linear.
 - **Depois do sync, cite o id remoto:** o id local passa a ser só caminho de volta; em commit, PR, card e mensagem a
   outra sessão vale o `SAC-<n>`.
 - **Limite nomeado (próxima fatia):** o card local de uma máquina não é legível pela outra; a cura provável é subir ao

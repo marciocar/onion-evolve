@@ -15,9 +15,12 @@ executado. Sem ele o adapter sai com rc 2: nunca cai num default dentro do repo.
 
 Modelo do card (cunhagem do Onion, extensão x_* FORA do contrato v4; o perfil de tarefa no contrato é da kg-ssot):
   cards/kg-<n>.kg.yaml  · nó KG_<n> (node_type artifact; label = título; narrative = descrição) + âncora KG_<n>_BOARD
-  x_task: {key, state, created_at, updated_at, priority, project?, parent?, history[], comments[]}
+  x_task: {key, state, created_at, updated_at, priority, project?, parent?, relations[]?, history[], comments[]}
   `status` do contrato deriva do estado: Done → done, Canceled → superseded, o resto → open.
   A mãe de uma subtarefa vai em x_task.parent (chave KG-<n>), nunca em aresta entre grafos.
+  As relações (KG-63) vão em x_task.relations [{type, to, at}], pelo mesmo motivo: o vocabulário é o do Linear e do
+  Jira (relates, blocks, blocked_by, duplicates), e o `to` é um card deste armazém ou um id de fora (SAC-12). O item.read
+  devolve `relations` (as gravadas neste card) e `inverseRelations` (as que outros cards gravaram apontando para ele).
 
 Concorrência:
   item.create, hierarchy.subtask_create, comment.add  relêem e tentam de novo no conflito (até KG_TASKS_RETRIES,
@@ -62,7 +65,10 @@ def load_store():
 
 CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
                 "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
-                "project.list", "project.read", "id.validate"]
+                "project.list", "project.read", "id.validate", "link.create"]
+# o vocabulário de vínculo do interface.md (LinkType); o inverso de cada tipo, para a leitura do outro lado
+LINK_TYPES = {"relates": "relates", "blocks": "blocked_by", "blocked_by": "blocks", "duplicates": "duplicated_by"}
+FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$")   # a chave de time é maiúscula (SAC-12); sac-12 é erro de digitação
 # estado → (type do vocabulário do Linear, que o pulso e o /engineer:cycle leem; status do contrato)
 STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Progress": ("started", "open"),
           "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
@@ -224,7 +230,9 @@ def view(key, node, full=False, with_description=True):
            "dueDate": None, "archivedAt": None,
            "state": sub_state(xt.get("state")),  # card sem `state:` no disco: state nulo, nunca KeyError (KG-6)
            "team": {"key": "KG"}, "project": {"name": xt["project"]} if xt.get("project") else None,
-           "parent": {"identifier": xt["parent"]} if xt.get("parent") else None, "labels": {"nodes": []}}
+           "parent": {"identifier": xt["parent"]} if xt.get("parent") else None, "labels": {"nodes": []},
+           "relations": [{"type": r.get("type"), "identifier": r.get("to")} for r in xt.get("relations") or []
+                         if isinstance(r, dict)]}
     if with_description:
         out["description"] = node.get("narrative", "")
     if full:
@@ -368,7 +376,45 @@ def v_item_read(args):
         out["hierarchy"] = {"parent": node["x_task"].get("parent"), "subtasks": [
             {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state"))}
             for k, n in sorted(subs, key=lambda kn: key_num(kn[0]))]}
+        # o outro lado de cada relação: quem gravou «KG-2 blocks KG-5» faz o KG-5 ler «blocked_by KG-2»
+        out["inverseRelations"] = [{"type": LINK_TYPES.get(r.get("type"), r.get("type")), "identifier": k}
+                                   for k, n in sorted(all_cards(st), key=lambda kn: key_num(kn[0])) if k != key
+                                   for r in n["x_task"].get("relations") or [] if isinstance(r, dict) and r.get("to") == key]
     return out
+
+
+def v_link_create(args):
+    """link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]: grava a relação no card <de>.
+    Idempotente: a mesma relação já gravada sai rc 0 com created false, sem segunda entrada."""
+    o, pos = opts(args, ["type"])
+    usage = "link.create <KG-n> <KG-n|ID de fora> [--type relates|blocks|blocked_by|duplicates]"
+    need(pos, 2, usage)
+    if len(pos) != 2:
+        raise TmError(f"uso: tm.sh {usage}", 2)
+    src, dst, kind = check_key(pos[0]), pos[1], o.get("type", "relates")
+    if kind not in LINK_TYPES:
+        raise TmError(f"--type '{kind}' sem equivalente: use {', '.join(LINK_TYPES)} (tipo sem equivalente é erro, não aproximação)", 2)
+    if dst == src:
+        raise TmError(f"{src} não se relaciona consigo mesmo", 2)
+    back = False
+    if KEY_RE.fullmatch(dst):
+        node = card_node(load(store(), dst)[0], dst)    # o card de destino deste armazém precisa existir
+        # «relates» é simétrica: B relates A já gravada vale como A relates B, sem segunda entrada
+        back = kind == "relates" and any(isinstance(r, dict) and r.get("type") == "relates" and r.get("to") == src
+                                         for r in node["x_task"].get("relations") or [])
+    elif not FOREIGN_RE.fullmatch(dst):
+        raise TmError(f"destino inválido: '{dst}' (um KG-<n> deste armazém ou um id de fora como SAC-12)", 2)
+    made = {}
+
+    def change(node, ts):
+        rels = node["x_task"].setdefault("relations", [])
+        made["created"] = not back and not any(isinstance(r, dict) and r.get("type") == kind and r.get("to") == dst for r in rels)
+        if made["created"]:
+            rels.append({"type": kind, "to": dst, "at": ts})
+        return None if made["created"] else UNCHANGED   # sem a forma literal do transition: a âncora do mutante de lá é 1×
+
+    mutate(src, change, f"tm link.create {src} {kind} {dst}", retry=True)
+    return {"from": src, "to": dst, "type": kind, "created": made["created"]}
 
 
 def mutate(key, change, message, expected=None, retry=False):
@@ -572,7 +618,8 @@ VERBS = {"item.create": v_item_create, "item.read": v_item_read, "item.update": 
          "item.list": v_item_list, "hierarchy.subtask_create": v_subtask_create,
          "hierarchy.subtask_list": v_subtask_list, "status.transition": v_status_transition,
          "comment.add": v_comment_add, "comment.list": v_comment_list, "search.query": v_search_query,
-         "project.list": v_project_list, "project.read": v_project_read, "id.validate": v_id_validate}
+         "project.list": v_project_list, "project.read": v_project_read, "id.validate": v_id_validate,
+         "link.create": v_link_create}
 assert sorted(VERBS) == sorted(CAPABILITIES)
 
 

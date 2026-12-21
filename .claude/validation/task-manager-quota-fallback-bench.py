@@ -16,6 +16,7 @@ Saída: `ok   …` por verde, `FALHA (n):` com `- …`; última linha com as con
 """
 import concurrent.futures
 import http.server
+import importlib.util
 import json
 import os
 import re
@@ -46,7 +47,9 @@ class Linear:
         self.hold_s = 0      # segura o próximo issueCreate antes de criar: sobrepõe dois syncs de forma determinística
         self.quota_msg, self.rate_msg = "usage limit exceeded", "Rate limit exceeded"
         self.normalize = False      # o provider reescreve o markdown que recebe num issueUpdate: «* x» volta «- x»
-        self.issues, self.comments = [], []
+        self.issues, self.comments, self.relations = [], [], []
+        self.link_fail = []  # KG-63: as próximas respostas do issueRelationCreate, uma por pedido: pass | 500 | 429 | rate |
+        # ratecode (RATELIMITED com outra frase) | ratemsg (só a frase) | limit (recusa que contém «limit») | slow | quota
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
 
     def create(self, uid, inp):
@@ -69,7 +72,11 @@ class Linear:
         return {**row, "parent": par and {k: par[k] for k in ("id", "identifier", "title")},
                 "children": {"nodes": [r for r in self.issues if r["parent_id"] == row["id"]], **conn},
                 "comments": {"nodes": [c for c in self.comments if c["issueId"] == row["id"]], **conn},
-                "history": {"nodes": [], **conn}, "attachments": {"nodes": [], **conn}}
+                "history": {"nodes": [], **conn}, "attachments": {"nodes": [], **conn},
+                "relations": {"nodes": [{"type": x["type"], "relatedIssue": {k: self.find(x["relatedIssueId"])[k] for k in ("id", "identifier")}}
+                                        for x in self.relations if x["issueId"] == row["id"]], **conn},
+                "inverseRelations": {"nodes": [{"type": x["type"], "issue": {k: self.find(x["issueId"])[k] for k in ("id", "identifier")}}
+                                               for x in self.relations if x["relatedIssueId"] == row["id"]], **conn}}
 
 
 # «Sem rede» dos casos: porta presa por bind() sem listen(), que recusa na hora. A porta 1 nem sempre recusa: no WSL2 em rede
@@ -124,6 +131,29 @@ def make_handler(lin):
                     self.close_connection = True      # criou lá, e a resposta nunca chega
                     return None
                 return self.out({"data": data})
+            if "issueRelationCreate(" in q:
+                inp = v["in"]
+                fail = lin.link_fail.pop(0) if lin.link_fail else None
+                if fail == "500":
+                    return self.err("Internal server error", 500)
+                if fail == "429":
+                    return self.err("Too many requests", 429)
+                if fail == "rate":
+                    return self.out({"errors": [{"message": "Rate limit exceeded", "extensions": {"code": "RATELIMITED"}}]}, 400)
+                if fail == "quota":
+                    return self.err(lin.quota_msg)
+                if fail == "ratecode":
+                    return self.out({"errors": [{"message": "Slow down, please", "extensions": {"code": "RATELIMITED"}}]}, 400)
+                if fail == "ratemsg":
+                    return self.err("Rate limit exceeded", 400)
+                if fail == "limit":
+                    return self.err("Argument Validation Error: description length limit exceeded", 400)
+                if fail == "slow":
+                    time.sleep(3)
+                if not (lin.find(inp["issueId"]) and lin.find(inp["relatedIssueId"])):
+                    return self.err("Entity not found: Issue")
+                lin.relations.append({"id": f"rel-{len(lin.relations) + 1}", **inp})
+                return self.out({"data": {"issueRelationCreate": {"success": True, "issueRelation": {"id": f"rel-{len(lin.relations)}", "type": inp["type"]}}}})
             if "issueUpdate(" in q:
                 row = lin.find(v["id"])
                 if row is None or lin.mode == "noupdate" or (lin.mode == "nostate" and "stateId" in v["in"]):
@@ -675,6 +705,324 @@ def c_kg_pure(tm=None):
     need(out.get("identifier") == "KG-1", f"o provider kg puro mudou de forma: rc {p.returncode} {out} {p.stderr[:200]}")
 
 
+# ── KG-63: relação estruturada no card ────────────────────────────────────────
+def rels(w):
+    """As relações do Linear falso como (origem, tipo, destino) em identifiers."""
+    return [(w.lin.find(x["issueId"])["identifier"], x["type"], w.lin.find(x["relatedIssueId"])["identifier"]) for x in w.lin.relations]
+
+
+def c_link_local(tm=None):
+    w = World(tm)
+    _, a, _ = w.new("Bloqueia o outro")
+    _, b, _ = w.new("Bloqueado pelo outro")
+    rc, out, err = w.run("link.create", a["identifier"], b["identifier"], "--type", "blocks")
+    need(rc == 0 and out.get("pending_sync") and out.get("created"), f"a relação local não gravou: rc {rc} {out} {err[:200]}")
+    rc, ra, _ = w.run("item.read", a["identifier"])
+    rc2, rb, _ = w.run("item.read", b["identifier"])
+    need({"type": "blocks", "identifier": b["identifier"]} in (ra.get("relations") or []),
+         f"o item.read da origem não traz a relação: {ra.get('relations')}")
+    need({"type": "blocked_by", "identifier": a["identifier"]} in (rb.get("inverseRelations") or []),
+         f"o item.read do destino não traz o inverso: {rb.get('inverseRelations')}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    by = {r["title"]: r["identifier"] for r in w.lin.issues}
+    want = (by["Bloqueia o outro"], "blocks", by["Bloqueado pelo outro"])
+    need(rc == 0 and want in rels(w) and out.get("links_sent", 0) >= 1, f"o sync não levou a relação: rc {rc} {rels(w)} {out} {err[:200]}")
+    n = len(w.lin.relations)
+    rc, out, _ = w.run("sync")
+    need(rc == 0 and len(w.lin.relations) == n, f"o 2º sync duplicou relação: {rels(w)}")
+
+
+def c_related_structured(tm=None):
+    w = World(tm)
+    rc, a, err = w.new("Nasce relacionado")
+    need(rc == 0 and {"type": "relates", "identifier": "SAC-1"} in (a.get("relations") or []),
+         f"o --related não virou relação estruturada no card local: {a.get('relations')} {err[:200]}")
+    rc, ra, _ = w.run("item.read", a["identifier"])
+    need({"type": "relates", "identifier": "SAC-1"} in (ra.get("relations") or []), f"o item.read não traz a relação do --related: {ra.get('relations')}")
+    w.lin.cap = 9
+    w.run("sync")
+    made = w.lin.issues[-1]["identifier"]
+    need((made, "related", "SAC-1") in rels(w), f"o sync não levou o --related ao Linear: {rels(w)}")
+    rc, b, _ = w.new("Nasce no remoto relacionado")
+    need(rc == 0 and (b.get("identifier"), "related", "SAC-1") in rels(w), f"o card remoto nasceu sem a relação: {b.get('identifier')} {rels(w)}")
+
+
+def c_link_remote(tm=None):
+    w = World(tm, cap=9)
+    _, a, _ = w.new("Remoto A")
+    _, b, _ = w.new("Remoto B")
+    before = len(w.lin.relations)
+    for _ in range(2):
+        rc, out, err = w.run("link.create", a["identifier"], b["identifier"], "--type", "duplicates")
+        need(rc == 0, f"link.create remoto: rc {rc} {err[:200]}")
+    need(len(w.lin.relations) == before + 1 and (a["identifier"], "duplicate", b["identifier"]) in rels(w),
+         f"o link.create remoto duplicou ou não traduziu o tipo: {rels(w)}")
+    rc, out, err = w.run("link.create", b["identifier"], a["identifier"], "--type", "blocked_by")
+    need(rc == 0 and (a["identifier"], "blocks", b["identifier"]) in rels(w), f"blocked_by não virou blocks invertido: {rels(w)} {err[:200]}")
+    rc, _, err = w.run("link.create", a["identifier"], b["identifier"], "--type", "parent")
+    need(rc == 2, f"tipo sem equivalente não saiu rc 2: rc {rc}")
+
+
+def c_origin_node(tm=None):
+    """O card local com origem ganha as arestas no PRÓPRIO card (o card-node o reconhece como local) e sobe com o nó."""
+    w = World(tm)
+    origin_file(w, "nb\n")
+    rc, a, err = w.new("Com origem e relacionado")
+    node = a.get("node") or {}
+    need(rc == 0 and a.get("identifier") == "KG-nb-1" and not node.get("error") and "tm-local" in str(node.get("graph")),
+         f"o card-node não tratou KG-nb-1 como card local: {node} {err[:300]}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    need(rc == 0 and "subiu sem nó" not in err, f"o card com origem subiu sem nó: rc {rc} {err[:300]}")
+
+
+def delivery(w, key):
+    """O registro de entrega do card local (links_failed, links)."""
+    path = os.path.join(w.root(), "delivery", f"{key}.json")
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def c_link_refused(tm=None):
+    """Relação que o provider recusa (destino inexistente) não prende o card: aviso, links_failed com o motivo, rc 1;
+    o sync seguinte não a repete e sai rc 0."""
+    w = World(tm)
+    rc, a, err = w.run("item.create", "--title", "Relacionado a um id errado", "--related", "SAC-900")
+    need(rc == 0 and a.get("pending_sync"), f"o card não nasceu local: rc {rc} {err[:200]}")
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    need(rc == 1 and out.get("pending") == [] and out.get("links_refused") == 1 and "não subiu" in err
+         and "tm.sh link.create" in err, f"a relação recusada prendeu o card, calou ou saiu rc 0: rc {rc} {out} {err[:300]}")
+    failed = delivery(w, a["identifier"]).get("links_failed") or []
+    need(len(failed) == 1 and "SAC-900" in failed[0].get("rel", "") and "not found" in failed[0].get("error", ""),
+         f"o links_failed não guardou a relação com o motivo: {failed}")
+    rc, out, err = w.run("sync")
+    need(rc == 0 and "não subiu" not in err, f"o 2º sync repetiu a relação recusada: rc {rc} {err[:200]}")
+
+
+def c_link_transient(tm=None):
+    """Falha transitória (500, 429, limite de taxa) deixa a relação pendente, sem links_failed, rc 3 com a causa; o sync
+    seguinte a envia."""
+    for fail in ("500", "429", "rate"):
+        w = World(tm)
+        _, a, _ = w.new(f"Origem {fail}")
+        _, b, _ = w.new(f"Destino {fail}")
+        w.run("link.create", a["identifier"], b["identifier"], "--type", "blocks")
+        w.lin.cap = 9
+        w.lin.link_fail = [fail] * 3   # as três relações do 1º sync: o --related SAC-1 de cada card e a blocks
+        rc, out, err = w.run("sync")
+        e = delivery(w, a["identifier"])
+        need(rc == 3 and out.get("stopped") == "transient" and "falha transitória" in err and e.get("links")
+             and not e.get("links_failed") and a["identifier"] in out.get("pending", []),
+             f"[{fail}] a falha transitória não ficou pendente com rc 3: rc {rc} {out} {e} {err[:300]}")
+        w.lin.link_fail = []
+        rc, out, err = w.run("sync")
+        by = {r["title"]: r["identifier"] for r in w.lin.issues}
+        need(rc == 0 and (by[f"Origem {fail}"], "blocks", by[f"Destino {fail}"]) in rels(w) and out.get("pending") == [],
+             f"[{fail}] o sync seguinte não enviou a relação pendente: rc {rc} {rels(w)} {out} {err[:300]}")
+
+
+def linked_world(tm, first):
+    """Dois cards locais com «A blocks B», enviados num 1º sync em que as relações falham como `first` pede."""
+    w = World(tm)
+    _, a, _ = w.new("Origem")
+    _, b, _ = w.new("Destino")
+    w.run("link.create", a["identifier"], b["identifier"], "--type", "blocks")
+    w.lin.cap = 9
+    w.lin.link_fail = [first] * 3
+    w.run("sync")
+    return w, a, b
+
+
+def c_link_mixed(tm=None):
+    """Recusa real e falha transitória no mesmo sync: rc 1 (a falha real vence a pendência), as duas ditas."""
+    w = World(tm)
+    rc, a, err = w.run("item.create", "--title", "Com id errado", "--related", "SAC-900")
+    _, b, _ = w.new("Destino misto")
+    w.run("link.create", a["identifier"], b["identifier"], "--type", "blocks")
+    w.lin.cap = 9
+    w.lin.link_fail = ["pass", "500", "pass"]   # SAC-900 recusada pelo provider; a blocks em 500; o --related SAC-1 do B passa
+    rc, out, err = w.run("sync")
+    need(rc == 1 and out.get("links_refused") == 1 and out.get("stopped") == "transient" and "recusadas" in err
+         and "falha transitória" in err, f"falha real e transitória juntas: rc {rc} {out} {err[:400]}")
+
+
+def c_link_cap(tm=None):
+    """A retentativa tem teto: na 2ª falha transitória seguida (TM_LINK_RETRIES=2) a relação vai para links_failed, rc 1."""
+    w, a, _ = linked_world(tm, "500")
+    w.extra = {"TM_LINK_RETRIES": "2"}
+    w.lin.link_fail = ["500"] * 3
+    rc, out, err = w.run("sync")
+    failed = delivery(w, a["identifier"]).get("links_failed") or []
+    need(rc == 1 and any("falhas transitórias seguidas" in f.get("error", "") for f in failed) and "foi para links_failed" in err,
+         f"a retentativa não tem teto: rc {rc} {failed} {err[:300]}")
+    w.lin.link_fail = []
+    rc, out, err = w.run("sync")
+    need(rc == 0 and "não subiu" not in err, f"a relação que bateu o teto voltou a ser tentada: rc {rc} {err[:200]}")
+
+
+def c_link_retries_bad(tm=None):
+    """TM_LINK_RETRIES inválido (0, «abc», vazio) para o sync com rc 2 antes de qualquer envio, nomeando a variável; o
+    sync --dry-run e o sync com a fila vazia não enviam nada e por isso não o validam (rc 0)."""
+    for bad in ("0", "abc", ""):
+        w = World(tm)
+        w.extra = {"TM_LINK_RETRIES": bad}
+        rc, out, err = w.run("sync")
+        need(rc == 0 and out.get("pending") == [], f"[{bad!r}] a fila vazia validou o teto: rc {rc} {out} {err[:200]}")
+        _, a, _ = w.new(f"Origem {bad or 'vazio'}")
+        w.lin.cap = 9
+        before = len(w.lin.issues)
+        rc, out, err = w.run("sync", "--dry-run")
+        need(rc == 0 and out.get("pending") == [a["identifier"]] and len(w.lin.issues) == before,
+             f"[{bad!r}] o dry-run validou o teto ou enviou: rc {rc} {out} {err[:200]}")
+        rc, out, err = w.run("sync")
+        need(rc == 2 and "TM_LINK_RETRIES inválido" in err and len(w.lin.issues) == before and "não subiu" not in err,
+             f"[{bad!r}] TM_LINK_RETRIES inválido não parou antes do envio: rc {rc} {len(w.lin.issues)}/{before} {err[:300]}")
+        w.extra = {}
+        rc, out, err = w.run("sync")
+        need(rc == 0 and out.get("pending") == [], f"[{bad!r}] com o teto válido o sync não seguiu: rc {rc} {out} {err[:200]}")
+
+
+def c_link_tries_clean(tm=None):
+    """A contagem de falhas transitórias (link_tries) zera quando a relação sobe e quando o provider a recusa: duas
+    falhas, sobe, link_tries vazio; uma falha, recusa, link_tries vazio."""
+    w, a, b = linked_world(tm, "500")
+    w.lin.link_fail = ["500"] * 3
+    rc, out, err = w.run("sync")
+    need(rc == 3 and delivery(w, a["identifier"]).get("link_tries"), f"a 2ª falha não contou: rc {rc} {out} {err[:200]}")
+    w.lin.link_fail = []
+    rc, out, err = w.run("sync")
+    left = {k["identifier"]: delivery(w, k["identifier"]).get("link_tries") for k in (a, b)}
+    need(rc == 0 and out.get("pending") == [] and not any(left.values()),
+         f"a relação subiu e o link_tries ficou sujo: rc {rc} {left} {err[:200]}")
+    w = World(tm)
+    _, c, _ = w.new("Transitória e depois recusada")   # o --related SAC-1 existe: a recusa vem da validação, não da releitura
+    w.lin.cap = 9
+    w.lin.link_fail = ["500"]
+    rc, out, err = w.run("sync")
+    need(rc == 3 and delivery(w, c["identifier"]).get("link_tries"), f"a falha transitória não contou: rc {rc} {out} {err[:200]}")
+    w.lin.link_fail = ["limit"]
+    rc, out, err = w.run("sync")
+    e = delivery(w, c["identifier"])
+    need(rc == 1 and e.get("links_failed") and not e.get("link_tries"),
+         f"a relação recusada deixou o link_tries sujo: rc {rc} {e} {err[:200]}")
+
+
+def c_quota_refused(tm=None):
+    """Recusa real e cota no mesmo sync: rc 1 (a falha real vence também a cota), as duas ditas."""
+    w = World(tm)
+    _, a, _ = w.run("item.create", "--title", "Com id errado e cota", "--related", "SAC-900")
+    _, b, _ = w.new("Destino cota mista")
+    w.run("link.create", a["identifier"], b["identifier"], "--type", "blocks")
+    w.lin.cap = 9
+    w.lin.link_fail = ["pass", "quota", "quota"]   # SAC-900 recusada pelo provider; a blocks para por cota
+    rc, out, err = w.run("sync")
+    need(rc == 1 and out.get("links_refused") == 1 and out.get("stopped") == "quota" and "recusadas" in err
+         and "por cota" in err, f"cota e recusa juntas: rc {rc} {out} {err[:400]}")
+
+
+def c_link_network(tm=None):
+    """Rede recusada (URLError) e tempo esgotado (TimeoutError) no link.create deixam a relação pendente com rc 3."""
+    w, a, _ = linked_world(tm, "500")
+    rc, out, err = w.run("sync", port=REFUSED_PORT)
+    need(rc == 3 and out.get("stopped") == "transient" and delivery(w, a["identifier"]).get("links"),
+         f"rede recusada no link.create não ficou pendente: rc {rc} {out} {err[:300]}")
+    w.extra = {"TM_LINEAR_TIMEOUT": "1"}
+    w.lin.link_fail = ["slow"] * 3
+    rc, out, err = w.run("sync")
+    need(rc == 3 and out.get("stopped") == "transient" and not delivery(w, a["identifier"]).get("links_failed"),
+         f"tempo esgotado no link.create não ficou pendente: rc {rc} {out} {err[:300]}")
+
+
+def c_link_rate(tm=None):
+    """Limite de taxa pelo código RATELIMITED (com outra frase) ou pela frase «Rate limit exceeded» é transitório; uma
+    recusa de validação que contém «limit» é recusa (rc 1)."""
+    for fail, want in (("ratecode", 3), ("ratemsg", 3), ("limit", 1)):
+        w, a, _ = linked_world(tm, "500")
+        e = delivery(w, a["identifier"])
+        w.lin.link_fail = [fail] * 3
+        rc, out, err = w.run("sync")
+        need(rc == want, f"[{fail}] esperado rc {want}, veio rc {rc} {out} {e} {err[:300]}")
+
+
+def c_link_quota(tm=None):
+    """Cota estourada no link.create para o sync (rc 3, stopped quota), sem links_failed; o sync seguinte envia."""
+    w = World(tm)
+    _, a, _ = w.new("Origem cota")
+    _, b, _ = w.new("Destino cota")
+    w.run("link.create", a["identifier"], b["identifier"], "--type", "relates")
+    w.lin.cap = 9
+    w.lin.link_fail = ["quota"] * 5
+    rc, out, err = w.run("sync")
+    e = delivery(w, a["identifier"])
+    need(rc == 3 and out.get("stopped") == "quota" and "por cota" in err and e.get("links") and not e.get("links_failed"),
+         f"a cota no link.create não parou o sync como cota: rc {rc} {out} {e} {err[:300]}")
+    w.lin.link_fail = []
+    rc, out, err = w.run("sync")
+    by = {r["title"]: r["identifier"] for r in w.lin.issues}
+    need(rc == 0 and (by["Origem cota"], "related", by["Destino cota"]) in rels(w), f"o sync seguinte não enviou: rc {rc} {rels(w)} {err[:200]}")
+
+
+def c_link_symmetric(tm=None):
+    """relates é simétrica: B relates A depois de A relates B não cria segunda, no Linear e no kg local."""
+    w = World(tm, cap=9)
+    _, a, _ = w.new("Simétrica A")
+    _, b, _ = w.new("Simétrica B")
+    w.run("link.create", a["identifier"], b["identifier"])
+    n = len(w.lin.relations)
+    rc, out, err = w.run("link.create", b["identifier"], a["identifier"], "--type", "relates")
+    need(rc == 0 and out.get("created") is False and len(w.lin.relations) == n,
+         f"B relates A duplicou no Linear: rc {rc} {out} {rels(w)} {err[:200]}")
+    w = World(tm)
+    _, a, _ = w.new("Local A")
+    _, b, _ = w.new("Local B")
+    w.run("link.create", a["identifier"], b["identifier"])
+    rc, out, err = w.run("link.create", b["identifier"], a["identifier"])
+    rc2, rb, _ = w.run("item.read", b["identifier"])
+    need(rc == 0 and out.get("created") is False and {"type": "relates", "identifier": a["identifier"]} not in (rb.get("relations") or []),
+         f"B relates A duplicou no kg local: rc {rc} {out} {rb.get('relations')} {err[:200]}")
+    rc, out, err = w.run("link.create", a["identifier"], "sac-12")
+    need(rc == 2 and "destino inválido" in err, f"id de fora em minúscula passou: rc {rc} {out} {err[:200]}")
+
+
+def c_push_not_json(tm=None):
+    """Resposta do provider que não é JSON vira falha do card, nunca traceback que derruba o sync."""
+    w = World(tm)
+    _, a, _ = w.new("Resposta torta")
+    fake = os.path.join(w.repo, "torto.py")
+    with open(fake, "w", encoding="utf-8") as fh:
+        fh.write("print('isto nao e json')\n")
+    sys.path.insert(0, TM_DIR)
+    try:
+        spec = importlib.util.spec_from_file_location("qf_bench", os.path.join(tm or TM_DIR, "quota-fallback.py"))
+        qf = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(qf)
+    finally:
+        sys.path.pop(0)
+    try:
+        qf.push(qf.Remote("linear", "py", fake), "item.read", "SAC-1")
+    except qf.Fail as exc:
+        need("não é JSON" in str(exc), f"a falha não nomeia a resposta torta: {exc}")
+    else:
+        raise AssertionError("resposta não-JSON passou como sucesso")
+
+
+def c_link_kg_provider(tm=None):
+    tm = tm or TM_DIR
+    root = tempfile.mkdtemp(dir=SCRATCH)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("KG_", "TM_", "LINEAR_"))}
+    env.update({"KG_TASKS_ROOT": os.path.join(root, "store"), "LC_ALL": "C.UTF-8"})
+    kg = ["python3", "-I", "-B", os.path.join(tm, "adapters", "kg.py")]
+    for t in ("Um", "Dois"):
+        subprocess.run([*kg, "item.create", "--title", t], capture_output=True, text=True, env=env, timeout=60)
+    p = subprocess.run([*kg, "link.create", "KG-1", "KG-2", "--type", "relates"], capture_output=True, text=True, env=env, timeout=60)
+    r = subprocess.run([*kg, "item.list"], capture_output=True, text=True, env=env, timeout=60)
+    rows = {i["identifier"]: i for i in json.loads(r.stdout)["issues"]} if r.returncode == 0 else {}
+    need(p.returncode == 0 and rows.get("KG-1", {}).get("relations") == [{"type": "relates", "identifier": "KG-2"}],
+         f"o provider kg puro não grava ou não lista a relação: rc {p.returncode} {p.stderr[:200]} {rows.get('KG-1')}")
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -702,13 +1050,30 @@ CASES = [
     ("alias", "o KG-<n> antigo se lê, se move e se comenta por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
     ("cite", "depois do sync o id local (leitura e comentário) manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
+    ("linklocal", "relação entre cards locais: grava, lê dos dois lados, sobe no sync sem duplicar (KG-63)", c_link_local),
+    ("related", "o --related vira relação estruturada no card local e no remoto, e o sync a leva (KG-63)", c_related_structured),
+    ("linkremote", "link.create no Linear: não duplica, traduz duplicates e blocked_by, recusa tipo sem equivalente (KG-63)", c_link_remote),
+    ("linkkg", "o provider kg puro grava e lista a relação (KG-63)", c_link_kg_provider),
+    ("linkrefused", "relação recusada pelo provider vira aviso, links_failed com o motivo e rc 1, e não prende o card (KG-63)", c_link_refused),
+    ("linktransient", "falha transitória (500, 429, limite de taxa) deixa a relação pendente, rc 3, e o sync seguinte a envia (KG-63)", c_link_transient),
+    ("linkquota", "cota no link.create para o sync como cota (rc 3), sem links_failed (KG-63)", c_link_quota),
+    ("linkmixed", "recusa real e falha transitória juntas: rc 1, as duas ditas (KG-63)", c_link_mixed),
+    ("linkcap", "a retentativa tem teto: na N-ésima falha transitória a relação vai para links_failed (KG-63)", c_link_cap),
+    ("retriesbad", "TM_LINK_RETRIES 0, «abc» ou vazio para o sync com rc 2 antes de enviar (KG-63)", c_link_retries_bad),
+    ("linktries", "o link_tries zera quando a relação sobe e quando o provider a recusa (KG-63)", c_link_tries_clean),
+    ("quotarefused", "recusa real e cota juntas: rc 1, as duas ditas (KG-63)", c_quota_refused),
+    ("linknet", "rede recusada e tempo esgotado no link.create deixam a relação pendente, rc 3 (KG-63)", c_link_network),
+    ("linkrate", "RATELIMITED e a frase de taxa são transitórios; recusa com «limit» é recusa (KG-63)", c_link_rate),
+    ("linksym", "relates simétrica não duplica (Linear e kg) e id de fora em minúscula é recusado (KG-63)", c_link_symmetric),
+    ("pushjson", "resposta não-JSON do provider vira falha nomeada, nunca traceback (KG-63)", c_push_not_json),
+    ("originnode", "o card local com origem ganha o nó no próprio card e sobe com ele (KG-62, curado no KG-63)", c_origin_node),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
-    ("sem queda local", QF, '        return json.loads(r.stdout).get("reason") == "quota"', "        return False", "local"),
+    ("sem queda local", QF, '    return reason_of(r) == "quota"', "    return False", "local"),
     ("qualquer erro vira cota", QF,
-     '        return json.loads(r.stdout).get("reason") == "quota"\n    except (ValueError, AttributeError):\n        return False',
-     "        return True\n    except (ValueError, AttributeError):\n        return False", "other"),
+     '        return json.loads(r.stdout).get("reason")\n    except (ValueError, AttributeError):\n        return None',
+     '        return "quota"\n    except (ValueError, AttributeError):\n        return None', "other"),
     ("limite de requisições vira cota", LI, 'r"^\\s*usage limit exceeded\\b"', 'r".*limit exceeded"', "other"),
     ("cota só com o texto exato", LI, 'r"^\\s*usage limit exceeded\\b"', 'r"^\\s*usage limit exceeded$"', "local"),
     ("edição perdida na resposta perdida", QF, '            catch_up(local, remote, key, card, e, made, conflicts)\n', "            pass\n", "editloss"),
@@ -730,7 +1095,7 @@ MUTANTS = [
     ("card gravado dito não gravado", QF, "        if card is None:\n            return not_recorded", "        if True:\n            return not_recorded", "delivery"),
     ("card sem registro fora do armazém", QF, "            card = self.kg(\"item.read\", key, \"--lean\")", "            return None", "delivery"),
     ("registro ilegível sem caminho", QF, "ilegível: conserte {path} ({e})", "ilegível ({e})", "unreadable"),
-    ("cota em HTTP 400 ignorada", LI, '{raw[:500]}", reason=_quota_reason(body_errors))', '{raw[:500]}")', "local"),
+    ("cota em HTTP 400 ignorada", LI, '{raw[:500]}", reason=_error_reason(body_errors, e.code))', '{raw[:500]}")', "local"),
     ("sem trava", QF, "fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)", "pass", "parallel"),
     ("pasta aberta", QF, "        os.chmod(self.root, 0o700)\n", "        os.chmod(self.root, 0o755)\n", "local"),
     ("filha sem mãe no sync", QF, '("--parent", parent_remote),', '("--parent", None),', "sync"),
@@ -742,7 +1107,14 @@ MUTANTS = [
      "        made = None", "crash"),
     ("comentário incerto não procurado", QF, '        if d["uuid"] not in there:', "        if True:", "crash"),
     ("comentário sempre reenviado", QF, '        if d["status"] == "sent":\n            continue\n', "", "comment"),
-    ("cota no sync sai 0", QF, "        return 3\n", "        return 0\n", "full"),
+    ("cota no sync sai 0", QF, '    return 3 if out["stopped"] else 0', '    return 3 if out["stopped"] == "transient" else 0', "full"),
+    ("transitória sai 0 no fim", QF, '    return 3 if out["stopped"] else 0', '    return 3 if out["stopped"] == "quota" else 0', "linktransient"),
+    ("cota vence a falha real", QF, '    if out["failed"] or out["links_refused"]:\n        return 1\n',
+     '    if out["stopped"] == "quota":\n        return 3\n    if out["failed"] or out["links_refused"]:\n        return 1\n', "quotarefused"),
+    ("teto inválido dentro do envio", QF, "    link_retries()   # TM_LINK_RETRIES", "    pass   # TM_LINK_RETRIES", "retriesbad"),
+    ("teto validado no dry-run", QF, "    if args or not queue:\n        emit(out)", "    link_retries()\n    if args or not queue:\n        emit(out)", "retriesbad"),
+    ("link_tries sujo depois de subir", QF, "        done.append(sig)\n        tries.pop(sig, None)", "        done.append(sig)", "linktries"),
+    ("link_tries sujo depois da recusa", QF, "            refused += 1\n            tries.pop(sig, None)", "            refused += 1", "linktries"),
     ("comentário esquecido", QF, '            e["dirty"] = True ', '            e["dirty"] = False ', "comment"),
     ("portão cego aos pendentes", GA, "        tm = search_local(provider, kind, exe, terms) + search_tm(",
      "        tm = search_tm(", "gate"),
@@ -757,6 +1129,31 @@ MUTANTS = [
     ("comentário sem alias", QF, "        ident = local.canon(ident)\n", "", "alias"),
     ("comentário sem aviso de citar o remoto", QF, '        say(f"{ident} já subiu como', '        str(f"{ident} já subiu como', "cite"),
     ("sem aviso de citar o remoto", QF, '    say(f"{key} já subiu como', '    str(f"{key} já subiu como', "cite"),
+    ("relação fora do item.read", "adapters/kg.py", '"relations": [{"type": r.get("type"), "identifier": r.get("to")}', '"relations": [] and [{"type": r.get("type"), "identifier": r.get("to")}', "linklocal"),
+    ("inverso esquecido", "adapters/kg.py", 'if isinstance(r, dict) and r.get("to") == key]', 'if False]', "linklocal"),
+    ("relação recusada prende o card", QF, "        except Fail as exc:\n            refused += 1\n", "        except ZeroDivisionError as exc:\n            refused += 1\n", "linkrefused"),
+    ("sync sem as relações", QF, '        push(remote, "link.create", e["remote"], to, "--type", kind)\n', "", "linklocal"),
+    ("card-node sem a origem", "card-node.py", 'LOCAL_RE = re.compile(r"^KG-(?:[a-z]{2,8}-)?[1-9][0-9]{0,8}$")', 'LOCAL_RE = re.compile(r"^KG-[1-9][0-9]{0,8}$")', "originnode"),
+    ("nó local com outro nome", "card-node.py", '        return key.upper().replace("-", "_")   # o mesmo id', '        return key.replace("-", "_")   # o mesmo id', "originnode"),
+    ("--related só texto", "card-node.py", "    relate(provider, kind, exe, key, links, data)   # o --related", "    pass   # o --related", "related"),
+    ("Linear duplica a relação", LI, "    if any(n.get(\"type\") == ltype", "    if False and any(n.get(\"type\") == ltype", "linkremote"),
+    ("blocked_by sem inverter", LI, '(pos[1], pos[0]) if kind == "blocked_by" else ', '', "linkremote"),
+    ("transitória vira recusa", QF, "        except Transient as exc:\n            tries[sig]", "        except ZeroDivisionError as exc:\n            tries[sig]", "linktransient"),
+    ("transitória sai rc 0", QF, '    if not out["stopped"] and out["links_retry"]:', "    if False:", "linktransient"),
+    ("5xx e 429 sem motivo", LI, "    if code is not None and (code == 429 or code >= 500):", "    if False:", "linktransient"),
+    ("link.create sem motivo no JSON", LI, '(e.reason and argv[0] in REASON_VERBS)', 'False', "linkquota"),
+    ("recusa de relação sai rc 0", QF, '    if out["failed"] or out["links_refused"]:\n        return 1', '    if out["failed"]:\n        return 1', "linkrefused"),
+    ("recusa calada junto da transitória", QF, '        say(f"{out[\'links_refused\']} relação(ões) recusadas', '        str(f"{out[\'links_refused\']} relação(ões) recusadas', "linkmixed"),
+    ("retentativa sem teto", QF, "            if tries[sig] >= cap:", "            if False:", "linkcap"),
+    ("rede sem motivo", LI, 'falando com o Linear: {e.reason}", reason="transient")', 'falando com o Linear: {e.reason}")', "linknet"),
+    ("tempo esgotado sem motivo", LI, '{type(e).__name__}: {e}", reason="transient")', '{type(e).__name__}: {e}")', "linknet"),
+    ("RATELIMITED ignorado", LI, '(e.get("extensions") or {}).get("code") == "RATELIMITED"', 'False', "linkrate"),
+    ("frase de taxa ignorada", LI, 'RATE_RE.search(str(e.get("message", "")))', 'False', "linkrate"),
+    ("RATE_RE solto", LI, r'RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)', 'RATE_RE = re.compile(r"limit", re.I)', "linkrate"),
+    ("Linear duplica a simétrica", LI, 'ltype == "related" and any(', 'False and any(', "linksym"),
+    ("kg duplica a simétrica", "adapters/kg.py", 'made["created"] = not back and not any(', 'made["created"] = not any(', "linksym"),
+    ("id de fora em minúscula", "adapters/kg.py", 'FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-', 'FOREIGN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,9}-', "linksym"),
+    ("resposta não-JSON derruba o sync", QF, "    try:\n        return json.loads(r.stdout)\n    except ValueError:", "    if True:\n        return json.loads(r.stdout)\n    if False:", "pushjson"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]
 

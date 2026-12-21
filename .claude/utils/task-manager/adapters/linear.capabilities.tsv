@@ -30,7 +30,7 @@ attachment.read	optional	implemented	graphql (schema não pinado)	adapter:linear
 inline.refs	optional	implemented	graphql (schema não pinado)	adapter:linear-leitura-completa.md§MEDIDO AO VIVO 2026-10-12 inline.refs:	URLs do host de uploads no markdown da descrição e dos comentários, com tipo (imagem/arquivo) e origem
 label.set	optional	not_implemented	graphql (schema não pinado)	-	o adapter só LÊ labels
 iteration.assign	optional	not_implemented	graphql (schema não pinado)	-	cycles não ancorados
-link.create	optional	not_implemented	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_RELATION_FOUR_TYPES	provedor: blocks, duplicate, related, similar; o adapter não cria
+link.create	optional	unverified	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_RELATION_FOUR_TYPES	KG-63: issueRelationCreate (relates→related, blocks, blocked_by = blocks invertido, duplicates→duplicate), relê as relações antes e não duplica; medido só contra o GraphQL falso da bancada, a medida real com a chave é pendente
 search.query	required	implemented	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_CURSOR_PAGINATION_BATCH;adapter:linear-executavel.md§MEDIDO AO VIVO 2026-10-11 search.query:	medido 2026-10-11 por tm.sh: filtro title.containsIgnoreCase (+ team opcional); first default 25 no executável
 search.paginate	optional	not_implemented	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_CURSOR_PAGINATION_BATCH	provedor: cursor Relay first/after; teto de first não ancorado
 bulk.create	optional	not_implemented	graphql (schema não pinado)	kg:task-manager-vocabulario-2026-10#E_LINEAR_CURSOR_PAGINATION_BATCH	issueBatchCreate existe; limite e atomicidade não ancorados

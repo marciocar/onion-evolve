@@ -73,6 +73,7 @@ CAPABILITIES = [
     "search.query",
     "project.list",
     "project.read",
+    "link.create",
     "id.validate",
 ]
 
@@ -108,10 +109,28 @@ class TmError(Exception):
         self.reason = reason  # "quota" sai no JSON do stdout: o quota-fallback.py lê isto, nunca a prosa
 
 
+# Limite de taxa (KG-63): passa sozinho, a mesma chamada vale de novo depois. O Linear o devolve como erro GraphQL com
+# extensions.code RATELIMITED, ou HTTP 429.
+RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)   # âncora no começo, como a QUOTA_RE: «description rate limit field» não é taxa
+
+
 def _quota_reason(errors):
     if not isinstance(errors, list):
         return None
     return "quota" if any(isinstance(e, dict) and QUOTA_RE.match(str(e.get("message", ""))) for e in errors) else None
+
+
+def _error_reason(errors, code=None):
+    """quota (o plano encheu) · transient (rede, tempo, 5xx, 429, limite de taxa: retentar depois) · None (recusa)."""
+    if _quota_reason(errors):
+        return "quota"
+    if code is not None and (code == 429 or code >= 500):
+        return "transient"
+    if isinstance(errors, list) and any(isinstance(e, dict) and (
+            RATE_RE.search(str(e.get("message", ""))) or (e.get("extensions") or {}).get("code") == "RATELIMITED")
+            for e in errors):
+        return "transient"
+    return None
 
 
 def _file_value(path, key):
@@ -161,16 +180,16 @@ def gql(query, variables=None):
             body_errors = json.loads(raw).get("errors")
         except (ValueError, AttributeError):
             body_errors = None
-        raise TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_quota_reason(body_errors))
+        raise TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_error_reason(body_errors, e.code))
     except urllib.error.URLError as e:
-        raise TmError(f"falha de rede falando com o Linear: {e.reason}")
+        raise TmError(f"falha de rede falando com o Linear: {e.reason}", reason="transient")
     except (TimeoutError, OSError, http.client.HTTPException) as e:
         # timeout na leitura da resposta não vem embrulhado em URLError
-        raise TmError(f"falha de rede ou tempo esgotado falando com o Linear: {type(e).__name__}: {e}")
+        raise TmError(f"falha de rede ou tempo esgotado falando com o Linear: {type(e).__name__}: {e}", reason="transient")
     # GraphQL devolve 200 com `errors` — isso é ERRO, nunca sucesso parcial silencioso
     if payload.get("errors"):
         msgs = "; ".join(str(err.get("message", err)) for err in payload["errors"])
-        raise TmError(f"GraphQL errors: {msgs}", reason=_quota_reason(payload["errors"]))
+        raise TmError(f"GraphQL errors: {msgs}", reason=_error_reason(payload["errors"]))
     return payload.get("data") or {}
 
 
@@ -1120,6 +1139,42 @@ def v_comment_add(args):
     return r["comment"]
 
 
+# o vocabulário do interface.md (LinkType) → o IssueRelationType do Linear; blocked_by é o blocks com os lados trocados
+LINK_TO_LINEAR = {"relates": "related", "blocks": "blocks", "blocked_by": "blocks", "duplicates": "duplicate"}
+
+
+def v_link_create(args):
+    """link.create <de> <para> [--type relates|blocks|blocked_by|duplicates] (KG-63). Lê as relações da issue antes:
+    a mesma relação já existente sai created false, sem segunda (o tm.sh sync repete sem duplicar)."""
+    usage = "link.create <ID> <ID> [--type relates|blocks|blocked_by|duplicates]"
+    o, pos = _opts(args, ["type"])
+    _need(pos, 2, usage)
+    if len(pos) != 2:
+        raise TmError(f"uso: tm.sh {usage}", 2)
+    kind = o.get("type", "relates")
+    if kind not in LINK_TO_LINEAR:
+        raise TmError(f"--type '{kind}' sem equivalente: use {', '.join(LINK_TO_LINEAR)} (tipo sem equivalente é erro, não aproximação)", 2)
+    a, b = (pos[1], pos[0]) if kind == "blocked_by" else (pos[0], pos[1])
+    if a == b:
+        raise TmError(f"{a} não se relaciona consigo mesmo", 2)
+    src, dst, ltype = _issue(a), _issue(b), LINK_TO_LINEAR[kind]
+    seen = gql("query($id:String!){ issue(id:$id){ relations(first:250){ nodes { type relatedIssue { id identifier } } }"
+               " inverseRelations(first:250){ nodes { type issue { id identifier } } } } }", {"id": src["id"]})
+    iss = seen.get("issue") or {}
+    nodes = ((iss.get("relations") or {}).get("nodes")) or []
+    back = ((iss.get("inverseRelations") or {}).get("nodes")) or []
+    # «related» é simétrica: B related A já gravada vale como A related B, sem segunda relação
+    if any(n.get("type") == ltype and (n.get("relatedIssue") or {}).get("id") == dst["id"] for n in nodes) or (
+            ltype == "related" and any(n.get("type") == ltype and (n.get("issue") or {}).get("id") == dst["id"] for n in back)):
+        return {"from": pos[0], "to": pos[1], "type": kind, "created": False}
+    data = gql("mutation($in:IssueRelationCreateInput!){ issueRelationCreate(input:$in){ success issueRelation { id type } } }",
+               {"in": {"issueId": src["id"], "relatedIssueId": dst["id"], "type": ltype}})
+    r = data.get("issueRelationCreate") or {}
+    if not r.get("success"):
+        raise TmError("issueRelationCreate não confirmou sucesso")
+    return {"from": pos[0], "to": pos[1], "type": kind, "created": True, "id": (r.get("issueRelation") or {}).get("id")}
+
+
 def v_comment_list(args):
     _need(args, 1, "comment.list <ID>")
     iss = _issue(args[0])
@@ -1194,9 +1249,11 @@ VERBS = {
     "project.list": v_project_list,
     "project.read": v_project_read,
     "id.validate": v_id_validate,
+    "link.create": v_link_create,
 }
 assert sorted(VERBS) == sorted(CAPABILITIES), "CAPABILITIES e VERBS divergem"
 LOCAL_FALLBACK_VERBS = ("item.create", "hierarchy.subtask_create", "comment.add")  # os que o quota-fallback.py grava local
+REASON_VERBS = ("link.create",)  # o sync de relações (KG-63) lê quota E transient; nos de cima só a quota sai
 
 
 def main(argv):
@@ -1214,8 +1271,8 @@ def main(argv):
         result = fn(argv[1:])
     except TmError as e:
         print(f"tm (linear): {e}", file=sys.stderr)
-        if e.reason and argv[0] in LOCAL_FALLBACK_VERBS:  # nos outros verbos o erro segue com o stdout vazio
-            print(json.dumps({"ok": False, "reason": e.reason}))
+        if (e.reason == "quota" and argv[0] in LOCAL_FALLBACK_VERBS) or (e.reason and argv[0] in REASON_VERBS):
+            print(json.dumps({"ok": False, "reason": e.reason}))  # nos outros verbos o erro segue com o stdout vazio
         return e.rc
     except (KeyError, TypeError, ValueError) as e:
         # forma de resposta inesperada: erro do provedor nomeado, nunca traceback cru nem sucesso
