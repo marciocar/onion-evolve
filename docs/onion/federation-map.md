@@ -55,6 +55,7 @@ flowchart TD
   brain_onion_evolve["brain-onion-evolve<br/>standalone · greenfield"]:::standalone
   dev_nwrjqojj["dev-nwrjqojj<br/>consumer · greenfield"]:::consumer
   onion_factory["onion-factory<br/>standalone · legacy"]:::standalone
+  onion_construction["onion-construction<br/>standalone · greenfield"]:::standalone
   metagamify -->|adopts| onion_evolve
   pulse_mais -->|adopts| onion_evolve
   granaai -->|adopts| onion_evolve
@@ -106,6 +107,7 @@ flowchart TD
   brain_onion_evolve -->|adopts| onion_evolve
   dev_nwrjqojj -->|adopts| brain_granaai
   onion_factory -->|adopts| onion_evolve
+  onion_construction -->|adopts| onion_evolve
   classDef source fill:#1f6feb,color:#fff,stroke:#0b3d91;
   classDef hub fill:#238636,color:#fff,stroke:#033a16;
   classDef standalone fill:#8957e5,color:#fff,stroke:#3c1e70;
@@ -165,3 +167,4 @@ flowchart TD
 | brain-onion-evolve | standalone | greenfield | persona, ecosystem-brain | `n/a` |
 | dev-nwrjqojj | consumer | greenfield | a2a-spike | `n/a` |
 | onion-factory | standalone | legacy | mundos-3d, visualizacao-de-sessoes, kit-de-fabrica | `496895c3afb4` |
+| onion-construction | standalone | greenfield | mundos-3d, plantas, construcao-de-sitios | `678f9e0f126f` |

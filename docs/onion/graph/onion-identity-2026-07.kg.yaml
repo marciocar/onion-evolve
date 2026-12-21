@@ -1623,6 +1623,58 @@ nodes:
       locator: "pergunta com opções de 2026-12-07: «Delphi D_MONITOR_1207 (maestro, core, curadoria, vps-ops, messaging; 5 aceites com a objeção da messaging resolvida no selo): o que o monitor do ecossistema deve ter e onde deve morar?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-07"
       locality: "pessoa"
+  - id: D_WORLD_CONSTRUCTION_PIECE_1221
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-21"
+    verified_against: "decisão do maestro em 2026-12-21, por pergunta com opções (/meta:decide): escolhida «Repo próprio onion-construction»"
+    label: "Mundos 3D em três peças ligadas por contrato: onion-construction projeta as plantas do sítio, onion-factory é dona do plan.v1 e do validador, onion-factory-notebook desenha; tipos entram por registro"
+    narrative: "Selado por /meta:decide em 2026-12-21: escolhida «Repo próprio onion-construction»; descartadas: «Sessão dentro da onion-factory» · «No notebook como auxiliar da fábrica». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-21: «Sessão de construção: como nasce?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-21"
+      locality: "pessoa"
+  - id: D_WORK_FOLDER_UNIFIED_1221
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-21"
+    verified_against: "decisão do maestro em 2026-12-21, por pergunta com opções (/meta:decide): escolhida «Selar (Recomendado)»"
+    label: "Pasta de trabalho única nas duas máquinas: worktree de card em ⟨worktrees⟩/<repo>/<card>, logs e saídas no XDG_STATE_HOME/onion/work/<repo>, temporário no XDG_CACHE_HOME; fora: estado de serviço, worktree de produção e cwd vivo"
+    narrative: "Selado por /meta:decide em 2026-12-21: escolhida «Selar (Recomendado)»; descartadas: «Worktree dentro do repo» · «Pesquisar mais». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-1540"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-21: «Selo a pasta única (SAC-1540)?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-21"
+      locality: "pessoa"
+  - id: D_OWNER_MERGE_FALLBACK_PRIVATE_REPOS_1221
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-21"
+    verified_against: "decisão do maestro em 2026-12-21, por pergunta com opções (/meta:decide): escolhida «confirmo, quero isso para agilizar o merge dos prs»"
+    label: "Repo privado da família: quando o caminho verificado não roda (membro privado ou CI travado), a sessão dona faz o merge depois do gate local verde e do resíduo da REGRA 56, por branch e PR documentado; nunca push na main"
+    narrative: "Selado por /meta:decide em 2026-12-21: escolhida «confirmo, quero isso para agilizar o merge dos prs» (resposta livre do maestro, fora das opções oferecidas); descartadas: «Só o maestro mergeia» · «Só a curadoria». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-21: «A regra de merge pela dona vale para todos os repos privados da família?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-21"
+      locality: "pessoa"
 
 edges:
   - from: D_FAMILIA_TEM_DOIS_REGIMES_2026_09
@@ -2033,4 +2085,13 @@ edges:
     edge_type: TRACES_TO
   - from: D_MONITOR_1207
     to: D_NORTHSTAR_NS1_KG
+    edge_type: TRACES_TO
+  - from: D_WORLD_CONSTRUCTION_PIECE_1221
+    to: D_ECOSYSTEM_NAMING_PATTERN_1127
+    edge_type: TRACES_TO
+  - from: D_WORK_FOLDER_UNIFIED_1221
+    to: D_WORLD_CONSTRUCTION_PIECE_1221
+    edge_type: TRACES_TO
+  - from: D_OWNER_MERGE_FALLBACK_PRIVATE_REPOS_1221
+    to: D_WORK_FOLDER_UNIFIED_1221
     edge_type: TRACES_TO

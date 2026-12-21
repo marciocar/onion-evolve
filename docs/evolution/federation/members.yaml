@@ -1465,8 +1465,30 @@ members:
     specializations: [mundos-3d, visualizacao-de-sessoes, kit-de-fabrica]
     personality_last_sync: 2026-12-20
     trust:
-      can_receive_from: [onion-evolve]
-      can_advise_to: [onion-evolve]
+      can_receive_from: [onion-evolve, onion-construction] # a construção entrega as plantas plan.v1 (SAC-1538)
+      can_advise_to: [onion-evolve, onion-construction]
+      can_correct_to: []
+      diary_readable_by: [onion-evolve]
+      diary_classifications_shared: []
+      exposes_downstream: []
+  - id: onion-construction
+    name: onion-construction (construção dos sítios 3D do Onion)
+    role: standalone
+    kind: adopter
+    owner_session: onion-construction # roda no notebook do maestro, para poupar a CPU da VPS (maestro, 2026-12-21)
+    sponsor: maestro
+    parent: onion-evolve
+    remote: https://github.com/marciocar/onion-construction (privado)
+    local_path: /home/marcio/onion-construction
+    onion_version: 678f9e0f126f
+    adopted_at: 2026-12-21
+    mode: greenfield
+    personality_summary: "Dona das plantas dos sítios 3D: terreno, área externa, tamanho do prédio, ambientes por tipo (produção, reunião, auditório, setores, salas de trabalho, lobby, doca) e o arranjo de cada um (fileira, ilha, estações), por mundo. Entrega as plantas no contrato plan.v1, que é da onion-factory; o desenho é da onion-factory-notebook."
+    specializations: [mundos-3d, plantas, construcao-de-sitios]
+    personality_last_sync: 2026-12-21
+    trust:
+      can_receive_from: [onion-evolve, onion-factory]
+      can_advise_to: [onion-evolve, onion-factory]
       can_correct_to: []
       diary_readable_by: [onion-evolve]
       diary_classifications_shared: []
