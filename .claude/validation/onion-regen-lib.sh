@@ -162,14 +162,28 @@ onion_r56_merge_base() {
   if [ "${b}" != "${own}" ]; then
     for r in "origin/${b}" "${b}"; do
       git rev-parse -q --verify "${r}^{commit}" >/dev/null 2>&1 || continue
-      git merge-base "${r}" "${c}" 2>/dev/null && return 0
+      _onion_r56_mb_merging "${r}" "${c}" && return 0
     done
   fi
   for r in origin/main main; do
     git rev-parse -q --verify "${r}^{commit}" >/dev/null 2>&1 || continue
-    git merge-base "${r}" "${c}" 2>/dev/null && return 0
+    _onion_r56_mb_merging "${r}" "${c}" && return 0
   done
   return 1
+}
+# _onion_r56_mb_merging <ref> <commit> → o merge-base de <ref> com <commit>. SAC-1520: durante um MERGE (MERGE_HEAD existe)
+# e quando <commit> é a palavra HEAD (o código de AGORA; o head que o refutador leu vem como sha e fica na base antiga), a base sobe para o merge-base de <ref> com o MERGE_HEAD, SE ele é
+# descendente da base antiga: o que a main trouxe fica na base e não conta como código do PR. Sem MERGE_HEAD, ou sem
+# poder medir, é o merge-base de sempre (falha fechada: a base antiga recusa o que não prova). No commit de merge já feito
+# o merge-base de <ref> com o commit já inclui a main, sem tratamento.
+_onion_r56_mb_merging() {
+  local r="$1" c="$2" old mh up
+  old="$(git merge-base "${r}" "${c}" 2>/dev/null)" || return 1
+  if mh="$(git rev-parse -q --verify MERGE_HEAD 2>/dev/null)" \
+     && [ "${c}" = HEAD ] \
+     && up="$(git merge-base "${r}" "${mh}" 2>/dev/null)" && [ -n "${up}" ] && [ "${up}" != "${old}" ] \
+     && git merge-base --is-ancestor "${old}" "${up}" 2>/dev/null; then old="${up}"; fi
+  printf '%s\n' "${old}"
 }
 
 # ── O GÊMEO DO HOTFIX ACHA O RESÍDUO DA MÃE PELA IDENTIDADE DO CÓDIGO (SAC-1052, decisão O1 do maestro, 2026-12-09) ──
