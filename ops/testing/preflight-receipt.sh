@@ -17,6 +17,9 @@
 #                             --machine <rótulo> [--repeat <tsv>]... [--out <json>]
 #   2. na máquina que aproveita:
 #        preflight-receipt.sh import <json> [--reference-tsv <report.tsv do CI da main> --reference-commit <sha>]
+#   3. SÓ O DEFEITO NOVO (KG-245, decisão do maestro de 2026-12-21, «Só o defeito novo»):
+#        a completa diária da main → preflight-receipt.sh import <json da main> --as-base
+#        o recibo do PR (pode ser só das famílias do diff) → preflight-receipt.sh import <json do PR> --baseline-main
 #
 # O IMPORT RECUSA (rc 1, com a causa): recibo corrompido no caminho (o hash não bate; quem refaz o hash passa); commit e árvore que não batem; rc ≠ 0; qualquer vermelho; rodada
 #   que não é a completa do commit (as famílias têm de ser exatamente as do `lint-selftest.sh --list` DAQUELE commit);
@@ -30,6 +33,15 @@
 #   Versão de ferramenta diferente da daqui é aviso.
 #   rc 0: acrescenta a linha ao onion-preflight-ok e guarda o recibo, modo 600, fora do repo.
 #
+# A BASE DA MAIN (--as-base): o recibo da COMPLETA de um commit contido na origin/main, com os ✗ pelo nome (o caso de
+#   cada linha FAIL do report.tsv; ✗ na conta sem nome recusa). Passa pelas mesmas guardas, menos rc e vermelho; fica em
+#   <guardados>/bases/ e NÃO carimba o cache: vermelho não vira verde.
+# O PR PELA BASE (--baseline-main): as mesmas guardas, menos rc, vermelho e completa (o recibo pode ser só das famílias
+#   selecionadas, que têm de ser as do --list do commit). Aceita quando TODO ✗ dele está na base mais nova, comparado
+#   pelo nome exato (texto que varia vira ✗ novo: o lado seguro). Recusa (rc 1, com a causa): ✗ novo, nomeando cada um;
+#   base ausente; base de data (UTC) anterior à do recibo; base cujo commit saiu da origin/main; família do recibo que a
+#   base não mediu; base guardada com o hash quebrado. Aceito: carimba a árvore com o nível do recibo (0 parcial, 1
+#   completa) e as famílias dele, e o --stamped e o pr-finalize leem o carimbo como sempre.
 # VERMELHO REPETIDO (--repeat): fica registrado e NÃO salva o recibo. Intermitente pede rodada nova; aceitar por
 #   repetição afrouxaria a guarda, e essa decisão é do maestro.
 # Bancada: ops/testing/preflight-receipt-selftest.sh, pela família run_preflight_receipt_selftests.
@@ -254,6 +266,46 @@ def touched(old, new, fams):
     return set(m[1].split(",")) & set(fams)
 
 
+def named_reds(rec):
+    """Todo ✗ da conta tem nome, e o rc diz o mesmo que os ✗: sem isso um ✗ sem nome passaria como herdado."""
+    if len(rec["reds"]) != rec["total"][1] or (rec["rc"] != 0) != bool(rec["reds"]):
+        raise Refused(f"✗ sem nome: {rec['total'][1]} na conta, {len(rec['reds'])} nomeados, rc {rec['rc']}")
+
+
+def in_main(commit):
+    r = git("merge-base", "--is-ancestor", commit, "origin/main")
+    if r.returncode != 0:
+        raise Refused(f"o commit {commit[:12]} não está na origin/main (rc {r.returncode}): a base é a main")
+
+
+def main_base(rec):
+    """A base mais nova guardada, conferida: data, main, famílias e o ✗ de cada uma. Devolve (base, herdados)."""
+    d, bases = os.path.join(store_dir(), "bases"), []
+    for n in sorted(os.listdir(d)) if os.path.isdir(d) else []:
+        try:
+            with open(os.path.join(d, n), encoding="utf-8") as fh:
+                b = json.load(fh)["receipt"]
+            ok = b["receipt_sha256"] == seal(b) and isinstance(b["end"], str) and isinstance(b["reds"], list) and isinstance(b["families"], dict)
+        except (OSError, ValueError, KeyError, TypeError):
+            ok = False
+        if not ok:
+            raise Refused(f"base guardada ilegível ou com o hash quebrado: {n}")
+        bases.append(b)
+    if not bases:
+        raise Refused("sem base da main: importe a completa da main do dia com --as-base")
+    b = max(bases, key=lambda x: x["end"])
+    if b["end"][:10] < rec["end"][:10]:
+        raise Refused(f"base da main velha: a mais nova é de {b['end'][:10]} ({b['commit'][:12]}), e o recibo é de {rec['end'][:10]}")
+    in_main(b["commit"])
+    unmeasured = sorted(set(rec["families"]) - set(b["families"]))
+    if unmeasured:
+        raise Refused(f"família que a base da main {b['commit'][:12]} não mediu: {', '.join(unmeasured[:8])}")
+    new = [x for x in rec["reds"] if x not in set(b["reds"])]
+    if new:
+        raise Refused(f"{len(new)} ✗ novo(s), ausente(s) da base da main {b['commit'][:12]} de {b['end'][:10]}: {'; '.join(new)[:600]}")
+    return b, list(rec["reds"])
+
+
 def imports(a):
     raw = read(a.receipt)
     try:
@@ -285,15 +337,22 @@ def imports(a):
     for p in (RUNNER, BENCH):
         if rec["scripts"].get(p) != blob_sha(rec["commit"], p):
             raise Refused(f"{p} da rodada não é o do commit")
-    if rec["rc"] != 0:
-        raise Refused(f"a bancada saiu rc {rec['rc']}")
-    if rec["reds"] or rec["total"][1:2] != [0]:
-        raise Refused(f"há vermelho, e repetição isolada não salva o recibo: {'; '.join(rec['reds'])[:200]}")
+    mode = "base" if a.as_base else "pr" if a.baseline_main else ""
+    if mode:
+        named_reds(rec)
+    else:
+        if rec["rc"] != 0:
+            raise Refused(f"a bancada saiu rc {rec['rc']}")
+        if rec["reds"] or rec["total"][1:2] != [0]:
+            raise Refused(f"há vermelho, e repetição isolada não salva o recibo: {'; '.join(rec['reds'])[:200]}")
     fams = rec["families"]
     want = set(families_of(rec["commit"]))
     diff = sorted(want ^ set(fams))
-    if diff or not rec["complete"]:
-        raise Refused(f"não é a completa do commit: {len(want)} famílias esperadas, {len(fams)} no recibo; diferença: {', '.join(diff[:8]) or 'nenhuma, mas a rodada não pediu a completa'}")
+    if mode != "pr" or rec["complete"]:
+        if diff or not rec["complete"]:
+            raise Refused(f"não é a completa do commit: {len(want)} famílias esperadas, {len(fams)} no recibo; diferença: {', '.join(diff[:8]) or 'nenhuma, mas a rodada não pediu a completa'}")
+    elif not fams or set(fams) != set(rec["selected"].split(",")) or set(fams) - want:
+        raise Refused(f"as famílias do recibo não são as selecionadas do commit: recibo {', '.join(sorted(fams))[:200]}; selecionadas {rec['selected'][:200]}")
     if not all(isinstance(v, list) and len(v) == 3 and all(type(x) is int and x >= 0 for x in v) for v in fams.values()):
         raise Refused("contagem de família fora do formato")
     summed = [sum(v[i] for v in fams.values()) for i in range(3)]
@@ -333,22 +392,38 @@ def imports(a):
             mine = "ausente"
         if rec["versions"].get(k) != mine:
             warn.append(f"versão de {k}: {rec['versions'].get(k)} na rodada, {mine} aqui")
+    base, inherited = main_base(rec) if mode == "pr" else (None, [])
+    if mode == "base":
+        in_main(rec["commit"])
     # guarda o recibo ANTES de carimbar: carimbo sem recibo não teria de onde ser conferido
     d = store_dir()
     os.makedirs(d, mode=0o700, exist_ok=True)
     os.chmod(d, 0o700)
+    if mode == "base":
+        d = os.path.join(d, "bases")
+        os.makedirs(d, mode=0o700, exist_ok=True)
     dest = os.path.join(d, f"{rec['commit']}-{rec['receipt_sha256'][:12]}.json")
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".receipt-")      # mkstemp já cria 600
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump({"receipt": rec, "reference": label, "imported_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "warnings": warn}, fh, ensure_ascii=False, indent=1)
     os.replace(tmp, dest)
-    r = run("bash", os.path.join(SELF_DIR, "preflight-run.sh"), "--record-green", rec["tree"], "1", rec["selected"])
+    if mode == "base":
+        for w in warn:
+            print(f"recibo: aviso: {w}", file=sys.stderr)
+        print(f"BASE DA MAIN guardada: {rec['commit'][:12]} de {rec['end'][:10]}, {rec['total'][0]} ✓ · {rec['total'][1]} ✗ · {rec['total'][2]} ⊘, "
+              f"{len(fams)} famílias; sem carimbo (vermelho não vira verde); ✗: {'; '.join(rec['reds'])[:600] or 'nenhum'}; guardada em {dest}")
+        return
+    level = "0" if mode == "pr" and not rec["complete"] else "1"
+    r = run("bash", os.path.join(SELF_DIR, "preflight-run.sh"), "--record-green", rec["tree"], level, rec["selected"])
     if r.returncode != 0:
         os.unlink(dest)
         raise Unmeasured(f"não carimbei o cache: {r.stderr.strip()[:200]}")
     for w in warn:
         print(f"recibo: aviso: {w}", file=sys.stderr)
-    print(f"recibo ACEITO: {rec['commit'][:12]}, {rec['total'][0]} ✓ · 0 ✗ · {rec['total'][2]} ⊘, {len(fams)} famílias, pedido por {rec['requested_by']}; "
+    if mode == "pr":
+        print(f"recibo ACEITO pela base da main {base['commit'][:12]} de {base['end'][:10]}: 0 ✗ novo, {len(inherited)} ✗ herdado(s)"
+              f"{': ' + '; '.join(inherited)[:600] if inherited else ''}")
+    print(f"recibo ACEITO: {rec['commit'][:12]}, {rec['total'][0]} ✓ · {rec['total'][1]} ✗ · {rec['total'][2]} ⊘, {len(fams)} famílias, pedido por {rec['requested_by']}; "
           f"referência: {label}; guardado em {dest}")
 
 
@@ -365,6 +440,9 @@ def main():
     i.add_argument("receipt")
     i.add_argument("--reference-tsv")
     i.add_argument("--reference-commit")
+    m = i.add_mutually_exclusive_group()
+    m.add_argument("--as-base", action="store_true")
+    m.add_argument("--baseline-main", action="store_true")
     a = p.parse_args(sys.argv[2:])
     try:
         (emit if a.cmd == "emit" else imports)(a)

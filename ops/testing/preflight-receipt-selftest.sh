@@ -77,7 +77,16 @@ rec	        hit = touched(ref[1], rec["commit"], drops) if drops else set()	    
 rec	    if r.returncode != 0 or not m or m[1] == "ALL":	    if m and m[1] == "ALL":\n        return set(fams)\n    if r.returncode != 0 or not m:	queda-mapa-total
 rec	    if not refs and a.reference_tsv:	    if False:	referencia-ci
 rec	    os.chmod(d, 0o700)	    os.chmod(d, 0o755)	aceito
-rec	"--record-green", rec["tree"], "1", rec["selected"])	"--record-green", rec["tree"], "0", rec["selected"])	aceito
+rec	not rec["complete"] else "1"	not rec["complete"] else "0"	aceito
+rec	    if new:	    if False:	novo-recusado
+rec	    if b["end"][:10] < rec["end"][:10]:	    if False:	base-velha
+rec	    if unmeasured:	    if False:	familia-nao-medida
+rec	    if not bases:	    if False:	base-ausente
+rec	    if len(rec["reds"]) != rec["total"][1] or (rec["rc"] != 0) != bool(rec["reds"]):	    if False:	vermelho-sem-nome
+rec	r = git("merge-base", "--is-ancestor", commit, "origin/main")	r = git("merge-base", "--is-ancestor", commit, commit)	base-fora-da-main
+rec	ok = b["receipt_sha256"] == seal(b) and	ok = True and	base-hash
+rec	    elif not fams or set(fams) != set(rec["selected"].split(",")) or set(fams) - want:	    elif False:	pr-familias
+rec	    level = "0" if mode == "pr" and not rec["complete"] else "1"	    level = "1"	herdado-aceito
 rec	    if not HEX40.fullmatch(a.commit):	    if False:	emit-branch
 rec	    if meta.get("head") != a.commit or meta.get("tree") != tree:	    if False:	emit-outro-commit
 rec	    if (meta.get("state_start"), meta.get("state_end")) != ("limpo", "limpo"):	    if False:	emit-sujo
@@ -134,7 +143,7 @@ em "${C1}" "${W}/a1" "${W}/good.json" > "${W}/e1.txt" || { bad "(preparo)" "não
 
 # reseal <destino> <expressão python sobre r> — muda o recibo bom e refaz o hash, com a função do próprio script
 reseal() {
-  python3 -I - "${W}/good.json" "$1" "$2" <<'PY'
+  python3 -I - "${SRC:-${W}/good.json}" "$1" "$2" <<'PY'
 import datetime as dt, hashlib, json, sys
 r = json.load(open(sys.argv[1], encoding="utf-8"))
 now = dt.datetime.now(dt.timezone.utc); at = lambda h: (now + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -233,6 +242,51 @@ PY
   if on queda-mapa-total; then echo ALL > "${CFG}/touched"; prev 6; o="$(rcpt import "${W}/r2.json")"; rc=$?; rm -f "${CFG}/touched"
     if [ "${rc}" = 2 ] && grep -q 'perdeu casos.*alfa 6→4' <<< "${o}" && [ ! -e "${MARK}" ]; then ok "(queda-mapa-total) o mapa que não decide (ALL) não rebaixa a queda a aviso"; else bad "(queda-mapa-total)" "rc=${rc} ${o}"; fi; fi
   g reset -q --hard "${C1}"
+fi
+# ── só o defeito novo (KG-245): a base da main e o recibo do PR julgado por ela ──
+# base.json: a completa VERMELHA de C1 (a origin/main), com o ✗ de beta; pr.json: o recibo parcial (alfa,beta) do mesmo ✗
+if on base-gravada || on base-fora-da-main || on herdado-aceito || on novo-recusado || on base-ausente || on base-velha \
+   || on familia-nao-medida || on base-hash || on vermelho-sem-nome || on pr-familias || on pr-sem-flag; then
+  fresh; touch "${CFG}/red"; pf --artifacts "${W}/ab" >/dev/null; FULL=0 pf --artifacts "${W}/ap2" >/dev/null; rm -f "${CFG}/red"
+  em "${C1}" "${W}/ab" "${W}/base.json" >/dev/null 2>&1; em "${C1}" "${W}/ap2" "${W}/pr.json" >/dev/null 2>&1
+  B="${XDG_STATE_HOME}/onion/preflight-receipts/bases"
+  base() { fresh; rcpt import "${W}/base.json" --as-base >/dev/null; }
+  # sbase <python sobre r> [0 = sem refazer o hash] — muda a base GUARDADA
+  sbase() { python3 -I - "${B}" "$1" "${2:-1}" <<'PY'
+import glob, hashlib, json, sys
+p = glob.glob(sys.argv[1] + "/*.json")[0]; d = json.load(open(p)); r = d["receipt"]
+exec(sys.argv[2])
+if sys.argv[3] == "1":
+    r["receipt_sha256"] = hashlib.sha256(json.dumps({k: v for k, v in r.items() if k != "receipt_sha256"}, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+json.dump(d, open(p, "w"))
+PY
+  }
+  # bref <caso> <trecho> <descrição> <recibo> [args] — recusa rc 1 com a causa, sem carimbo
+  bref() { local o rc; o="$(rcpt import "$4" "${@:5}")"; rc=$?
+    if [ "${rc}" = 1 ] && grep -qF -- "$2" <<< "${o}" && [ ! -e "${MARK}" ]; then ok "($1) $3"; else bad "($1) $3" "rc=${rc} carimbo=$([ -e "${MARK}" ] && echo sim || echo não): ${o}"; fi; }
+  if on base-gravada; then fresh; o="$(rcpt import "${W}/base.json" --as-base)"; rc=$?
+    if [ "${rc}" = 0 ] && grep -q 'BASE DA MAIN guardada' <<< "${o}" && grep -q 'caso vermelho' <<< "${o}" && [ ! -e "${MARK}" ] && [ "$(ls "${B}"/*.json 2>/dev/null | grep -c .)" = 1 ]; then
+      ok "(base-gravada) a completa vermelha da main vira a base, com o ✗ pelo nome, e não carimba o cache"; else bad "(base-gravada)" "rc=${rc} ${o}"; fi; fi
+  if on base-fora-da-main; then fresh; g update-ref refs/remotes/origin/main "$(g commit-tree "${C1}^{tree}" -m solta)"
+    bref base-fora-da-main "não está na origin/main" "base de commit fora da origin/main ⇒ recusa" "${W}/base.json" --as-base; g update-ref refs/remotes/origin/main "${C1}"; fi
+  if on herdado-aceito; then base; o="$(rcpt import "${W}/pr.json" --baseline-main)"; rc=$?
+    if [ "${rc}" = 0 ] && grep -q '0 ✗ novo, 1 ✗ herdado' <<< "${o}" && [ "$(cat "${MARK}" 2>/dev/null)" = "$(g rev-parse 'HEAD^{tree}') 0 alfa,beta" ] && ( cd "${R}" && bash ops/testing/preflight-run.sh --stamped HEAD ) >/dev/null 2>&1; then
+      ok "(herdado-aceito) recibo parcial do PR com o ✗ que a base tem: aceito, carimba nível 0 com as famílias dele, e o --stamped o lê"; else bad "(herdado-aceito)" "rc=${rc} mark=$(cat "${MARK}" 2>&1) ${o}"; fi; fi
+  if on novo-recusado; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'r["reds"].append("alfa: (y) caso novo do PR"); r["total"][1] += 1; r["log_total"][1] += 1; r["families"]["alfa"][1] += 1'
+    bref novo-recusado "1 ✗ novo(s), ausente(s) da base da main ${C1:0:12}" "✗ novo entre os herdados ⇒ recusa nomeando-o" "${W}/x.json" --baseline-main
+    grep -q 'alfa: (y) caso novo do PR' <<< "$(rcpt import "${W}/x.json" --baseline-main)" || bad "(novo-recusado) nomeia" "a recusa não nomeia o ✗ novo"; fi
+  if on base-ausente; then fresh; bref base-ausente "sem base da main" "sem base guardada ⇒ recusa" "${W}/pr.json" --baseline-main; fi
+  if on base-velha; then base; sbase 'r["start"], r["end"] = "2026-01-01T00:00:00Z", "2026-01-01T01:00:00Z"'
+    bref base-velha "base da main velha: a mais nova é de 2026-01-01" "base de data anterior à do recibo ⇒ recusa" "${W}/pr.json" --baseline-main; fi
+  if on familia-nao-medida; then base; sbase 'r["families"].pop("alfa")'
+    bref familia-nao-medida "não mediu: alfa" "família do recibo que a base não mediu ⇒ recusa" "${W}/pr.json" --baseline-main; fi
+  if on base-hash; then base; sbase 'r["reds"] = r["reds"] + ["alfa: (y) caso novo do PR"]' 0
+    bref base-hash "hash quebrado" "base guardada alterada sem o hash ⇒ recusa" "${W}/pr.json" --baseline-main; fi
+  if on vermelho-sem-nome; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'r["reds"] = []'
+    bref vermelho-sem-nome "✗ sem nome" "✗ na conta sem nome ⇒ recusa (passaria como herdado)" "${W}/x.json" --baseline-main; fi
+  if on pr-familias; then base; SRC="${W}/pr.json" reseal "${W}/x.json" 'r["selected"] = "alfa"'
+    bref pr-familias "não são as selecionadas" "famílias do recibo diferentes das selecionadas ⇒ recusa" "${W}/x.json" --baseline-main; fi
+  if on pr-sem-flag; then base; bref pr-sem-flag "a bancada saiu rc 1" "sem --baseline-main o recibo vermelho segue recusado" "${W}/pr.json"; fi
 fi
 # ── o emit ──
 emit_no() { # caso, trecho, descrição, args do emit
