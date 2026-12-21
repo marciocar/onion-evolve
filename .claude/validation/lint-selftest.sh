@@ -76525,6 +76525,21 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "done recusa o squash com código extra" "    if a is not None and a == b: return p1" "    if a is not None: return p1" _ec_pk4
   _ec_pk5() { _ec_pk "$1" "${KR}" nopull; [ $? = 1 ] && grep -q 'delta não é só carimbo' <<< "${EC_OUT}"; }
   _eccase "done recusa o rebase-merge sem refs/pull/<n>/head (sem prova)" "    if r.returncode != 0: return ''   # sem a ref do PR, sem prova" "    if r.returncode != 0: return head or ''" _ec_pk5
+  # (pk6) limite 3: o PR #8 tem um commit vazio (KE, «chore: ci»), que o rebase-merge descarta. Os commits do PR sem merges são 4
+  # (KA, KB, KE, KS8) e a main ganhou 3 (KR8): sem descartar o vazio dos dois lados, a contagem não bate e a prova falhava
+  "${G[@]}" -C "${sb}/lk" worktree add -q -b feat/k8 "${sb}/tk8" "${KB}"; local KS8 KR8
+  "${G[@]}" -C "${sb}/tk8" commit -q --allow-empty -m "chore: ci"; "${G[@]}" -C "${sb}/tk8" merge -q --no-edit origin/main >/dev/null 2>&1
+  mkdir -p "${sb}/tk8/docs/evolution/cycle"; printf '{"pr":8}\n' > "${sb}/tk8/docs/evolution/cycle/SAC-9.json"; "${G[@]}" -C "${sb}/tk8" add -A; "${G[@]}" -C "${sb}/tk8" commit -qm "chore(cycle): carimbo"; KS8="$("${G[@]}" -C "${sb}/tk8" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lb" fetch -q "${sb}/lk" "${KS8}"; "${G[@]}" -C "${sb}/lb" checkout -q --detach "${NM}"
+  "${G[@]}" -C "${sb}/lb" cherry-pick "${KA}" "${KB}" "${KS8}" >/dev/null 2>&1; KR8="$("${G[@]}" -C "${sb}/lb" rev-parse HEAD)"
+  "${G[@]}" -C "${sb}/lk" fetch -q "${sb}/lb" "${KR8}"; "${G[@]}" -C "${sb}/lk" update-ref refs/pull/8/head "${KS8}"
+  _ec_pk6() { local rc
+    [ "$("${G[@]}" -C "${sb}/lk" rev-list --count "${NM}..${KR8}")" = 3 ] || { EC_WHY="fixture: o rebase devia ter descartado o vazio"; return 2; }
+    _ec_state full "${sb}/tk8" collect,refine,start,task,validate-task,task-check,pre-pr "${KB}"; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":8,"branch":"feat/k8"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"},"commits":[{},{},{},{},{}]}' "${KS8}" "${KR8}" > "${sb}/view.json"
+    EC_OUT="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${EC_OUT}"; return "${rc}"; }
+  _eccase "done aceita o rebase-merge que descartou o commit vazio do PR (limite 3)" "        pp = [x for x in pp if x]" "        pp = list(pp)" _ec_pk6
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

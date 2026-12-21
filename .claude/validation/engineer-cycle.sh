@@ -541,19 +541,26 @@ def pull_head(wt, n, head):
 def one_parent_base(mc, p1, ncommits, wt, n, head):
     """Merge de 1 pai (rebase ou squash), só com PROVA por patch-id (KG-215). Rebase: os K commits do PR sem merges (K = os
     commits do PR fora da main, e o total tem de bater com o gh) têm os mesmos patch-ids, na ordem, dos K últimos da 1ª linha
-    da main → mc~K. Squash: o diff combinado do PR (ponto de fork..cabeça) tem o patch-id de mc^1..mc → mc^1. Senão ''."""
+    da main → mc~K; o commit vazio (patch-id vazio, que o rebase descarta ou mantém vazio) some dos dois lados. Squash: o diff combinado do PR (ponto de fork..cabeça) tem o patch-id de mc^1..mc → mc^1. Senão ''."""
     if not isinstance(ncommits, int) or ncommits < 1 or not re.fullmatch(r'\d+', str(n or '')): return ''
     ph = pull_head(wt, n, head)
     if not ph: return ''
     allc = git(['rev-list', ph, '^' + mc], wt); own = git(['rev-list', '--reverse', '--no-merges', ph, '^' + mc], wt)
     if allc.returncode != 0 or own.returncode != 0 or len(allc.stdout.split()) != ncommits: return ''
     own = own.stdout.split()
-    mains = git(['rev-list', '--first-parent', '--reverse', f'-n{len(own) + 1}', mc], wt)
-    if own and mains.returncode == 0 and len(mains.stdout.split()) == len(own) + 1:
-        mains = mains.stdout.split(); base = mains[0]
-        pm = [diff_pid(wt, c + '^1', c) for c in mains[1:]]; pp = [diff_pid(wt, c + '^1', c) for c in own]
-        if None not in pm and None not in pp:
-            if pm == pp: return base   # rebase: mc~K, a integração de antes dos K commits do PR
+    pp = [diff_pid(wt, c + '^1', c) for c in own]
+    walk = git(['rev-list', '--first-parent', f'-n{len(own) + 1}', mc], wt)
+    if None not in pp and walk.returncode == 0:
+        pp = [x for x in pp if x]   # o commit vazio do PR não tem patch a provar (limite 3 do KG-215)
+        pm, base = [], ''
+        for c in walk.stdout.split():   # da ponta para trás, sem os commits vazios da main, até juntar os do PR
+            if len(pm) == len(pp): base = c; break
+            x = diff_pid(wt, c + '^1', c)
+            if x is None: break
+            if x: pm.append(x)
+        pm.reverse()
+        if pp and base:
+            if pm == pp: return base   # rebase: a integração de antes dos commits do PR
     fk = git(['merge-base', p1, ph], wt)
     if fk.returncode != 0: return ''
     a, b = diff_pid(wt, fk.stdout.strip(), ph), diff_pid(wt, p1, mc)
