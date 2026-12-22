@@ -33,6 +33,11 @@
 # TETO    : guarda LÉXICA, e guarda por lista falha pelo vocabulário: não vê o impasse dito com outras palavras
 #           («ele não topou», «travamos»), nem o par sem nome da lista; uma palavra do piso em qualquer ponto da
 #           mensagem cala o aviso, mesmo que o piso não seja o assunto. Só avisa: não muda a resposta já enviada.
+#           Da passada isolada (2026-12-22): «o core» como REPO ou ferramenta («o core recusou o push») avisa igual
+#           (o léxico não separa a sessão do repo); um repasse simples («a sessão X está pedindo para você
+#           revisar») avisa, porque a régua conta o repasse ao maestro como a escalada; verbo fora da lista («se
+#           negou», «não aceitou»), aposto entre vírgulas e par sem nome da lista calam; e a regra LOCAL de um repo
+#           que dá um ato ao maestro não é vista como piso (só as palavras do princípio 6).
 #
 # USO     : registrado em .claude/settings.json → hooks.Stop.
 #           --judge  lê um texto no stdin e diz o veredito (rc 1 = avisaria, 0 = cala; usado pela medição do corpus).
@@ -47,12 +52,12 @@ tf="$(mktemp)" || exit 0
 trap 'rm -f "${tf}"' EXIT
 cat > "${tf}"
 python3 -I - "${MODE}" "${tf}" "${HERE}/lib/transcript-tail.py" <<'PY'
-import json, os, re, sys
+import json, os, re, sys, unicodedata
 mode, inp, lib = sys.argv[1], sys.argv[2], sys.argv[3]
 
 PEER = re.compile(r"""(?ix)
    \b(?:o|ao|do|pelo)\s+core\b | \boutra\s+sess[ãa]o\b | \b(?:a|na|da)\s+sess[ãa]o\s+(?:d[oa]\s+)?[\w-]{3,}
- | \b(?:o|ao|do)\s+notebook\b | \b(?:o|a)\s+par\b | \b(?:o|a)\s+peer\b | \b(?:o|a)\s+colega\b | \ba\s+dona\b
+ | \b(?:o|ao|do)\s+notebook\b | \b(?:o|a)\s+par\b(?!\s+(?:de\b|ordenad)) | \b(?:o|a)\s+peer\b | \b(?:o|a)\s+colega\b | \ba\s+dona\b
  | \b(?:o|ao|do)\s+(?:brain|hub|vps-ops|messaging|kg-ssot|curation|slm)[\w-]*\b | \b(?:a|à|da)\s+curadoria\b
 """)
 # o impasse em 1ª pessoa (quem fala recusou, ou o ato não é do papel dele): basta o par no parágrafo
@@ -67,16 +72,19 @@ IMPASSE_PEER = re.compile(r"""(?ix)
 """)
 SUBJECT_WINDOW = 40
 ASK = re.compile(r"""(?ix)
-   \bvoc[êe]\s+autoriza\b | \bautoriza\b[^.\n]{0,80}\? | \bsua\s+(?:palavra|decis[ãa]o|autoriza[çc][ãa]o)\b
+   \bvoc[êe]\s+autoriza\b | \bautoriz\w*\b[^.\n]{0,80}\? | \bsua\s+(?:palavra|decis[ãa]o|autoriza[çc][ãa]o)\b
  | \bqual\s+(?:voc[êe]\s+)?prefere\b | \bo\s+que\s+prefere\b | \bcomo\s+prefere\b | \bme\s+diga\s+(?:se|qual)\b
  | \bvoc[êe]\s+decide\b | \bdecida\b | \best[áa]o?\s+pedindo\s+(?:para|que)\s+voc[êe]\b
 """)
 FLOOR = re.compile(r"""(?ix)
    \bmerge\s+de\s+guarda\b | \bPR\s+de\s+guarda\b | \bsegredos?\b | \bcredenci\w+ | \bdeploy\b | \bprodu[çc][ãa]o\b
  | \bdestrutiv\w+ | \birrevers\w+ | \bforce-push\b | \bfirewall\b | \bpublica[çc][ãa]o\b | \bgasto\b | \bdinheiro\b
+ | \bI3\b | \bescritor(?:es)?\s+por\s+repo\b | \btokens?\b | \bsenhas?\b | \bchaves?\b | \bapag\w+ | \bdelet\w+ | \breset\b
+ | \bhooks?\b | \bguardas?\b | \bcatracas?\b
 """)
 
 def clean(t):
+    t = unicodedata.normalize('NFC', t)              # «voce\u0302» decomposto (NFD) casa como «você»
     t = re.sub(r"```.*?```", " ", t, flags=re.S)   # código não é prosa
     t = re.sub(r"`[^`\n]*`", " ", t)
     t = re.sub(r"(?m)^>.*$", " ", t)                 # citação

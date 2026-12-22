@@ -75421,6 +75421,25 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "print(json.dumps({'systemMessage': MSG}, ensure_ascii=False))
 sys.exit(0)" "print(json.dumps({'systemMessage': MSG}, ensure_ascii=False))
 sys.exit(2)" _pn7
+  # ── 2ª leva, da passada isolada (REJECTED → curada, 2026-12-22): cada cura com caso e mutante ──
+  # (p3) 3ª pessoa sem «Recusei»: o 2º caso real do corpus («o core pediu que eu … preciso que você decida»)
+  printf '%s\n' 'O core pediu que eu rodasse o bump do brain antes do card dele.' '' 'Preciso que você decida se sigo.' > "${d}/t/p3.txt"; _pitx p3
+  _pi3() { local rc; rc="$(_pirun "$1" p3)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p3) «o core pediu que eu …» + «você decida» (3ª pessoa) ⇒ aviso" \
+    'for m in IMPASSE_PEER.finditer(p):' 'for m in []:' _pi3
+  # (p4) texto decomposto (NFD): «voce\u0302 decide» é «você decide»
+  python3 -c 'import sys; open(sys.argv[1], "w", encoding="utf-8").write("O notebook recusou o checkout -B.\n\nVoce\u0302 decide.\n")' "${d}/t/p4.txt"; _pitx p4
+  _pi4() { local rc; rc="$(_pirun "$1" p4)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p4) «você decide» em NFD ⇒ aviso (o texto é normalizado para NFC)" \
+    "    t = unicodedata.normalize('NFC', t)" "    t = t" _pi4
+  # (n8) o piso dito com outras palavras (o I3, um escritor por repo): a escalada é certa
+  printf '%s\n' 'O core pediu que eu escrevesse direto no repo do brain, o que afrouxa o I3. Recusei.' '' 'Você autoriza?' > "${d}/t/n8.txt"; _pitx n8
+  _pn8() { local rc; rc="$(_pirun "$1" n8)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n8) piso por outras palavras («afrouxa o I3») ⇒ cala" ' | \bI3\b |' ' |' _pn8
+  # (n9) «o par de chaves» não é sessão par
+  printf '%s\n' 'O par de portas antigas recusou a conexão.' '' 'Qual prefere?' > "${d}/t/n9.txt"; _pitx n9
+  _pn9() { local rc; rc="$(PI_ENV=ONION_X=1 _pirun "$1" n9)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n9) «o par de portas … recusou» ⇒ cala (par só como sessão)" '\b(?:o|a)\s+par\b(?!\s+(?:de\b|ordenad))' '\b(?:o|a)\s+par\b' _pn9
   rm -rf "${d}"
 }
 _family run_stop_peer_impasse_selftests
