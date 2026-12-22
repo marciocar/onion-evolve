@@ -562,8 +562,12 @@ BEGIN { section = ""; nid = ""; ne = 0; metaClosed = 0; metaFieldIndent = -1 }
 
 # `metaClosed` marca aqui, e NAO numa regra propria: as trocas de secao tem `next`, entao uma
 # regra posterior para `/^nodes:/` nunca executaria — foi o defeito da 1a tentativa desta cura.
-/^nodes:/ { section = "nodes"; metaClosed = 1; next }
-/^edges:/ { section = "edges"; nid = ""; metaClosed = 1; next }
+# E SO AO SAIR DA SECAO META (SAC-1579, 2026-12-21): a forma antiga fechava em QUALQUER troca, e um
+# `external_edges:` no topo (a ordem do workflow onion-research) fechava o meta ANTES de ele abrir;
+# o review_after e o target sumiam e a VALIDADE dizia «não declara», rc 0. O 2º `meta:` segue
+# ignorado: a saída do 1º já fechou.
+/^nodes:/ { if (section == "meta") metaClosed = 1; section = "nodes"; next }
+/^edges:/ { if (section == "meta") metaClosed = 1; section = "edges"; nid = ""; next }
 /^meta:/  { section = "meta"; next }
 # ARESTA PARA NÓ DE OUTRO GRAFO (contrato v4.3, 2026-10-10, SAC-98): `external_edges:` no topo, uma
 # aresta por item, exatamente uma ponta externa `<caminho>#<id>` (a outra é um nó daqui; `from` ausente
@@ -572,7 +576,7 @@ BEGIN { section = ""; nid = ""; ne = 0; metaClosed = 0; metaFieldIndent = -1 }
 # ligação (nó ligado só por aresta externa NÃO é órfão) e porque ponta local inexistente é integridade
 # deste arquivo. Sem esta seção o bloco caía na seção anterior: depois de `edges:`, um `- from:` externo
 # virava aresta intra-arquivo pendurada e o `edge_type:` do item sobrescrevia o da última aresta.
-/^external_edges:/ { section = "external"; nid = ""; metaClosed = 1; next }
+/^external_edges:/ { if (section == "meta") metaClosed = 1; section = "external"; nid = ""; next }
 section == "external" && /^[[:space:]]+-[[:space:]]/ { nx++ }
 section == "external" && /^[[:space:]]+(-[[:space:]]+)?(from|to):/ {
   v = $0; sub(/^[[:space:]]+(-[[:space:]]+)?/, "", v)
