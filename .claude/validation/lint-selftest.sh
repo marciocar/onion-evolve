@@ -61072,23 +61072,43 @@ run_preflight_families_selftests() {
   #      bancada (_scene3d_browser), sem cópia própria que esqueça o PATH. Sem isso o (t6) pulava sob o pré-voo em
   #      toda máquina e o recibo da completa era recusado. MUTANTES: sem o repasse, sem o preenchimento (o laço for,
   #      não um comentário que cite ms-playwright: achado do refutador) e a scene_tour com o laço antigo.
-  _pf_browser_ok() {  # $1 = preflight-run.sh · $2 = lint-selftest.sh
+  #      O preenchimento se mede RODANDO o bloco do pré-voo num HOME falso com um ms-playwright de mentira (achado do
+  #      2º refutador: a âncora por texto aceitava um laço que não atribui e um glob que não casa nada).
+  _pf_fill() {  # $1 = preflight-run.sh · $2 = HOME · $3 = valor de fora (vazio = ausente) → imprime o valor final
+    local blk; blk="$(sed -n '/^if \[ -z "\${ONION_SCENE_BROWSER:-}" \]/,/^fi$/p' "$1")"
+    [ -n "${blk}" ] || { printf 'SEM-BLOCO'; return 0; }
+    if [ -n "$3" ]; then env -i HOME="$2" ONION_SCENE_BROWSER="$3" bash -c "set -uo pipefail; ${blk}"$'\n''printf %s "${ONION_SCENE_BROWSER:-}"'
+    else env -i HOME="$2" bash -c "set -uo pipefail; ${blk}"$'\n''printf %s "${ONION_SCENE_BROWSER:-}"'; fi
+  }
+  _pf_browser_ok() {  # $1 = preflight-run.sh · $2 = lint-selftest.sh · $3 = HOME falso · $4 = navegador falso
     grep -qF '${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=' <<< "$(awk '/^out="\$\(env -i /{on=1} on{print} on && /lint-selftest\.sh/{exit}' "$1")" || return 1
-    awk '/^  for _sb in .*ms-playwright/{f=NR} /^out="\$\(env -i /{e=NR} END{exit !(f && e && f < e)}' "$1" || return 1
+    awk '/^if \[ -z "\$\{ONION_SCENE_BROWSER:-\}" \]/{f=NR} /^out="\$\(env -i /{e=NR} END{exit !(f && e && f < e)}' "$1" || return 1
+    [ "$(_pf_fill "$1" "$3" "")" = "$4" ] && [ "$(_pf_fill "$1" "$3" /nao/existe)" = "$4" ] && [ "$(_pf_fill "$1" "$3" /bin/sh)" = "/bin/sh" ] || return 1
+    # o glob do pré-voo e o da bancada são o MESMO (do /.cache/ em diante): corrigir um só deixaria o outro cego
+    local g='/\.cache/ms-playwright/chromium_headless_shell-\*[^ ;]*chrome-headless-shell'  # o glob (com *), não um caminho de fixture
+    [ "$(grep -o "${g}" "$1" | sort -u)" = "$(grep -o "${g}" "$2" | sort -u)" ] || return 1
     awk '/^run_scene_tour_selftests\(\) \{/{on=1} /^_family run_scene_tour_selftests$/{on=0} on' "$2" > "${2}.st" || return 1
     grep -qF 'br="$(_scene3d_browser)"' "${2}.st" && ! grep -q 'ms-playwright' "${2}.st"
   }
-  local pfd; pfd="$(mktemp -d)"
+  local pfd pfb; pfd="$(mktemp -d)"
+  pfb="${pfd}/home/.cache/ms-playwright/chromium_headless_shell-9/chrome-headless-shell-linux64/chrome-headless-shell"
+  mkdir -p "${pfb%/*}" && printf '#!/bin/sh\nexit 0\n' > "${pfb}" && chmod +x "${pfb}"
   cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${pfd}/pf.sh"; cp "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${pfd}/ls.sh"
-  grep -v 'ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=' "${pfd}/pf.sh" > "${pfd}/pf-mut.sh"
-  grep -v '^  for _sb in .*ms-playwright' "${pfd}/pf.sh" > "${pfd}/pf-mut2.sh"
-  sed 's|^  local br; br="\$(_scene3d_browser)"$|  local br="" c; for c in "${HOME}"/.cache/ms-playwright/x; do br="${c}"; done|' "${pfd}/ls.sh" > "${pfd}/ls-mut.sh"
-  if ! cmp -s "${pfd}/pf.sh" "${pfd}/pf-mut.sh" && ! cmp -s "${pfd}/pf.sh" "${pfd}/pf-mut2.sh" && ! cmp -s "${pfd}/ls.sh" "${pfd}/ls-mut.sh"; then
-    if _pf_browser_ok "${pfd}/pf.sh" "${pfd}/ls.sh" && ! _pf_browser_ok "${pfd}/pf-mut.sh" "${pfd}/ls.sh" && ! _pf_browser_ok "${pfd}/pf-mut2.sh" "${pfd}/ls.sh" \
-       && ! _pf_browser_ok "${pfd}/pf.sh" "${pfd}/ls-mut.sh"; then
-      record_pass "preflight-families: (b2) o ONION_SCENE_BROWSER atravessa o env -i (preenchido do ms-playwright antes) e a scene_tour usa a busca única; os mutantes sem o repasse, sem o preenchimento e com o laço antigo reprovam"
-    else record_fail "preflight-families: (b2)" "o navegador não atravessa o pré-voo, a scene_tour tem busca própria, ou um mutante passou"; fi
-  else record_fail "preflight-families: (b2)" "mutação não aplicada: o repasse ou a chamada da busca única não casou"; fi
+  grep -v 'ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=' "${pfd}/pf.sh" > "${pfd}/pf-m1.sh"                               # sem o repasse
+  sed 's|{ ONION_SCENE_BROWSER="${_sb}"; break; }|{ : ; break; }|' "${pfd}/pf.sh" > "${pfd}/pf-m2.sh"                   # laço que não atribui
+  sed 's|chromium_headless_shell-\*/chrome-headless-shell-\*/chrome-headless-shell; do$|nothing; do|' "${pfd}/pf.sh" > "${pfd}/pf-m3.sh"  # glob que não casa
+  sed 's|^if \[ -z "${ONION_SCENE_BROWSER:-}" \] .*; then$|if true; then|' "${pfd}/pf.sh" > "${pfd}/pf-m4.sh"         # sobrescreve o valor válido
+  sed 's|^  local br; br="\$(_scene3d_browser)"$|  local br="" c; for c in "${HOME}"/.cache/ms-playwright/x; do br="${c}"; done|' "${pfd}/ls.sh" > "${pfd}/ls-m.sh"
+  local _m _applied=1 _mutok=1
+  for _m in pf-m1 pf-m2 pf-m3 pf-m4; do cmp -s "${pfd}/pf.sh" "${pfd}/${_m}.sh" && _applied=0; done
+  cmp -s "${pfd}/ls.sh" "${pfd}/ls-m.sh" && _applied=0
+  if [ "${_applied}" = 1 ]; then
+    for _m in pf-m1 pf-m2 pf-m3 pf-m4; do _pf_browser_ok "${pfd}/${_m}.sh" "${pfd}/ls.sh" "${pfd}/home" "${pfb}" && _mutok=0; done
+    _pf_browser_ok "${pfd}/pf.sh" "${pfd}/ls-m.sh" "${pfd}/home" "${pfb}" && _mutok=0
+    if _pf_browser_ok "${pfd}/pf.sh" "${pfd}/ls.sh" "${pfd}/home" "${pfb}" && [ "${_mutok}" = 1 ]; then
+      record_pass "preflight-families: (b2) o ONION_SCENE_BROWSER atravessa o env -i, rodado o bloco preenche do ms-playwright (ausente ou inválido) e preserva o válido, o glob é o da bancada e a scene_tour usa a busca única; os 5 mutantes reprovam"
+    else record_fail "preflight-families: (b2)" "o navegador não atravessa o pré-voo, o preenchimento falhou, a scene_tour tem busca própria, ou um mutante passou"; fi
+  else record_fail "preflight-families: (b2)" "mutação não aplicada: o repasse, o laço do preenchimento ou a chamada da busca única não casou"; fi
   rm -rf "${pfd}"
 
   # (g..k) A SUPERFÍCIE DAS REGRAS (2026-11-22): o PR #1735 criou a REGRA 122 no lint-artifacts.sh, o pré-voo não
