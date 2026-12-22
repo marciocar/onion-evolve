@@ -141,5 +141,8 @@ origin antes de enviar.
 - Decisão selada: `D_MANTER_ATUALIZADO_E_ETERNO` no grafo da forja (Metadata acima).
 - Irmã para afirmações: [verify-external-for-current](verify-external-for-current.md).
 - Modelos (a mesma ordem aplicada à escolha de modelo): o lineup `session_models` e o piso de sessão,
-  vigiados pelo hook `PreModelSwitch` (`.claude/hooks/premodelswitch-guard.sh`).
+  vigiados pelo hook `PreModelSwitch` (`.claude/hooks/premodelswitch-guard.sh`). Desde 2026-12-22 (KG-365) o hook
+  **libera e corrige**, não veta: modelo mais novo que a escada passa e abre a correção (pendência em
+  `~/.local/state/onion/model-lineup/pending.tsv` e um card por modelo) para selar a escada; modelo mais velho
+  passa degradado e visível. A atualização segue a plataforma, e a escada corre atrás dela.
 - Atualização do Claude Code como gatilho de estratégia: `/meta:cc-update`.

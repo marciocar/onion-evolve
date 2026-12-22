@@ -5401,7 +5401,7 @@ check_radar_staleness() {
 
 # REGRA 65b — baseline de modelo da SESSÃO legível (session_models no eixo E6) [HARD]
 # previne: a guarda PreModelSwitch (premodelswitch-guard.sh) se desarmar por OMISSÃO — sem a chave, a
-# guarda faz fail-loud no /model (veta tudo) e este gate acusa ANTES, no lint. Escopo: o arquivo REAL
+# guarda faz fail-loud no /model (libera sem conferir e avisa, desde 2026-12-22; antes vetava tudo) e este gate acusa ANTES, no lint. Escopo: o arquivo REAL
 # do core (ONION_SESSION_MODELS_FILE só para a bancada) — os fixtures da REGRA 65 (ONION_RADAR_BASELINES)
 # não carregam a chave e não devem disparar isto. Sem o arquivo (adotante) = silêncio: a guarda desarma.
 check_session_models_baseline() {
@@ -5410,7 +5410,7 @@ check_session_models_baseline() {
   local n
   n=$(awk '/^[[:space:]]*session_models:[[:space:]]*(#.*)?$/ {f=1; next} f && /^[[:space:]]*-[[:space:]]*/ {c++; next} f {f=0} END{print c+0}' "${f}")
   if [ "${n}" -eq 0 ]; then
-    violation "HARD" "${f}" "REGRA 65: baseline presente mas SEM 'session_models:' legível (eixo E6) — a guarda PreModelSwitch não sabe o que cobrar e passa a vetar toda troca (fail-loud); declare o lineup admitido como modelo da sessão"
+    violation "HARD" "${f}" "REGRA 65: baseline presente mas SEM 'session_models:' legível (eixo E6) — a guarda PreModelSwitch não sabe o que cobrar e libera toda troca sem conferir (fail-loud); declare o lineup admitido como modelo da sessão"
   fi
 }
 
@@ -5594,7 +5594,7 @@ check_command_role_parity
 # REGRA 70 — fallbackModel do settings.json é PROJEÇÃO da escada de modelos (eixo E6) [HARD]
 # previne: a escada (session_models + session_floor em docs/onion/radar-baselines.yaml) e o fallback nativo do
 # Claude Code (settings.json:fallbackModel, lista ordenada, dispara em sobrecarga) divergirem — a plataforma cairia
-# num modelo que a guarda PreModelSwitch veta, ou fora do piso selado. A fonte é a escada; o settings é derivado
+# num modelo fora da escada que a guarda PreModelSwitch registra (até 2026-12-22, vetava), ou fora do piso selado. A fonte é a escada; o settings é derivado
 # (mesma doutrina da REGRA 62). Baseline sem escada = silêncio (adotante não nasce vermelho).
 check_fallback_model_parity() {
   local bl="${ONION_RADAR_BASELINES:-${REPO_ROOT}/docs/onion/radar-baselines.yaml}"

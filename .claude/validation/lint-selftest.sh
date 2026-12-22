@@ -9204,7 +9204,7 @@ run_compose_settings_selftests() {
 # previne: a classe medida em 2026-09-02 — sessão rodando binário deletado (2.1.247) com o disco em
 # 2.1.258; picker/hooks refletem o PROCESSO e o lint dizia "instalado=2.1.258". A bancada fabrica um
 # `claude` sintético (symlink → versions/X, como o instalador real) e injeta o caminho do processo.
-# ── premodelswitch-guard (PreModelSwitch/PostModelSwitch): veta downgrade, loga sempre ─────────
+# ── premodelswitch-guard (PreModelSwitch/PostModelSwitch): libera, loga e corrige (KG-365) ───────
 # previne: troca silenciosa do modelo da sessão para fora do lineup declarado (diretriz always-
 # latest-max só tinha prosa). Baseline sintético via ONION_RADAR_BASELINES; log via
 # ONION_MODEL_SWITCH_LOG. O evento em si foi medido ao vivo (E_PREMODELSWITCH_DISPARO_MEDIDO_0902);
@@ -10512,55 +10512,83 @@ run_research_lens_selftests() {
 }
 
 run_premodelswitch_guard_selftests() {
+  # KG-365 (2026-12-22, «Libera e corrige»): a guarda não veta mais. O oráculo é o rc (0 em todo caso) E o
+  # registro: ladder no log, pendência em pending.tsv (uma por modelo) e o card (uma vez por modelo, tm.sh falso).
   local hk="${REPO_ROOT}/.claude/hooks/premodelswitch-guard.sh"
   if [ ! -f "${hk}" ]; then record_fail "premodelswitch-guard" "hook ausente: ${hk}"; return; fi
   if ! command -v python3 >/dev/null 2>&1; then record_skip "premodelswitch-guard: python3 ausente → pulado"; return; fi
   local d; d="$(mktemp -d)"
-  printf 'axes:\n  - id: E6-fronteira-modelos\n    last_run: 2026-09-02\n    session_models:   # comentário\n      - claude-fable-5-1\n      - "claude-opus-5"\n  - id: E7\n    last_run: 2026-09-02\n' > "${d}/bl.yaml"
+  printf 'axes:\n  - id: E6-fronteira-modelos\n    last_run: 2026-09-02\n    session_models:   # comentário\n      - claude-fable-5-1\n      - "claude-opus-5"\n    session_floor: claude-sonnet-5-5   # piso\n  - id: E7\n    last_run: 2026-09-02\n' > "${d}/bl.yaml"
   printf 'axes:\n  - id: E6-fronteira-modelos\n    last_run: 2026-09-02\n' > "${d}/bl-sem-lista.yaml"
-  # _pg <baseline|""> <event> <to_model> → rc
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "%s/tm.calls"\n' "${d}" > "${d}/tm.sh"
+  # _pg <hook> <baseline|""> <event> <to_model> [source] → rc
   _pg() {
-    local bl="$1" rc=0
-    printf '{"hook_event_name":"%s","from_model":"claude-opus-5[1m]","to_model":"%s","requested_model":"%s","source":"picker","context_tokens":1000,"estimated_cache_write_usd":0.5}' "$2" "$3" "$3" \
-      | ONION_RADAR_BASELINES="${bl:-${d}/nao-existe.yaml}" ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" CLAUDE_PROJECT_DIR="${d}" bash "${hk}" >/dev/null 2>&1 || rc=$?
+    local rc=0
+    printf '{"hook_event_name":"%s","from_model":"claude-opus-5[1m]","to_model":"%s","requested_model":"%s","source":"%s","context_tokens":1000,"estimated_cache_write_usd":0.5}' "$3" "$4" "$4" "${5:-picker}" \
+      | ONION_RADAR_BASELINES="${2:-${d}/nao-existe.yaml}" ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" CLAUDE_PROJECT_DIR="${d}" \
+        ONION_MODEL_LINEUP_STATE="${d}/state" ONION_TM_SH="${d}/tm.sh" bash "$1" >/dev/null 2>&1 || rc=$?
     printf '%s' "${rc}"
   }
-  _case() {  # <nome> <esperado> <baseline> <event> <to>
-    local got; got="$(_pg "$3" "$4" "$5")"
-    if [ "${got}" = "$2" ]; then record_pass "premodelswitch-guard: $1 (rc=$2)"
-    else record_fail "premodelswitch-guard: $1" "esperava rc=$2, veio rc=${got} — to=$5"; fi
+  _lad() { tail -1 "${d}/log.jsonl" 2>/dev/null | python3 -I -c 'import json,sys; d=json.loads(sys.stdin.read()); print(d.get("decision","")+"/"+d.get("ladder",""))' 2>/dev/null; }
+  _case() {  # <nome> <decisão/ladder esperada> <baseline> <event> <to> [source]
+    local got lad; got="$(_pg "${hk}" "$3" "$4" "$5" "${6:-}")"; lad="$(_lad)"
+    if [ "${got}" = 0 ] && [ "${lad}" = "$2" ]; then record_pass "premodelswitch-guard: $1 (rc=0, $2)"
+    else record_fail "premodelswitch-guard: $1" "esperava rc=0 e $2, veio rc=${got} e ${lad} — to=$5"; fi
   }
-  _case "Pre → fable-5-1 (no lineup) → passa"            0 "${d}/bl.yaml" PreModelSwitch claude-fable-5-1
-  _case "Pre → opus-5 (no lineup, com aspas) → passa"    0 "${d}/bl.yaml" PreModelSwitch claude-opus-5
-  _case "Pre → fable-5-1[1m] (sufixo ignorado) → passa"  0 "${d}/bl.yaml" PreModelSwitch 'claude-fable-5-1[1m]'
-  _case "Pre → sonnet-5 → VETO"                          2 "${d}/bl.yaml" PreModelSwitch claude-sonnet-5
-  _case "Pre → haiku-4-5 → VETO"                         2 "${d}/bl.yaml" PreModelSwitch claude-haiku-4-5-20251001
-  _case "Pre → fable-5 (geração anterior) → VETO"        2 "${d}/bl.yaml" PreModelSwitch claude-fable-5
-  _case "Pre sem baseline (adotante) → DESARMA"          0 ""            PreModelSwitch claude-sonnet-5
-  _case "Pre baseline sem session_models → fail-loud VETO" 2 "${d}/bl-sem-lista.yaml" PreModelSwitch claude-fable-5-1
-  _case "Post → sonnet-5 → passa (só loga)"              0 "${d}/bl.yaml" PostModelSwitch claude-sonnet-5
+  _case "Pre → fable-5-1 (na escada, sobe) → passa"            allow/restored "${d}/bl.yaml" PreModelSwitch claude-fable-5-1
+  _case "Pre → opus-5 (na escada, com aspas) → passa"          allow/same "${d}/bl.yaml" PreModelSwitch claude-opus-5
+  _case "Pre → fable-5-1[1m] (sufixo ignorado) → passa"        allow/restored "${d}/bl.yaml" PreModelSwitch 'claude-fable-5-1[1m]'
+  _case "Pre → fable-5-2 (mais novo, mesma família) → LIBERA e corrige" allow/ahead "${d}/bl.yaml" PreModelSwitch claude-fable-5-2
+  _case "Pre → fable-5-2[1m] de novo → libera sem 2ª pendência" allow/ahead "${d}/bl.yaml" PreModelSwitch 'claude-fable-5-2[1m]'
+  _case "Pre → opus-6 (geração nova) → LIBERA e corrige"       allow/ahead "${d}/bl.yaml" PreModelSwitch claude-opus-6
+  _case "Pre → mythos-5 (família nova, geração ≥ escada) → LIBERA e corrige" allow/ahead "${d}/bl.yaml" PreModelSwitch claude-mythos-5
+  _case "Pre → sonnet-5 (abaixo do piso) → passa DEGRADADA"    allow/degraded "${d}/bl.yaml" PreModelSwitch claude-sonnet-5
+  _case "Pre → haiku-4-5 (família fora, geração menor) → DEGRADADA" allow/degraded "${d}/bl.yaml" PreModelSwitch claude-haiku-4-5-20251001
+  _case "Pre → fable-5 (geração anterior) → DEGRADADA"         allow/degraded "${d}/bl.yaml" PreModelSwitch claude-fable-5
+  _case "Pre → piso pelo /model (picker) → passa DEGRADADA"    allow/degraded "${d}/bl.yaml" PreModelSwitch claude-sonnet-5-5 picker
+  _case "Pre → alias 'opus' (id ilegível) → passa, unknown"    allow/unknown  "${d}/bl.yaml" PreModelSwitch opus
+  _case "Pre sem baseline (adotante) → DESARMA"                disarmed/      ""             PreModelSwitch claude-sonnet-5
+  _case "Pre baseline sem session_models → passa, fail-loud"   unreadable/unknown "${d}/bl-sem-lista.yaml" PreModelSwitch claude-fable-5-1
+  _case "Post → sonnet-5 → passa (só loga)"                    applied/       "${d}/bl.yaml" PostModelSwitch claude-sonnet-5
   local rc=0; printf '' | ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" bash "${hk}" >/dev/null 2>&1 || rc=$?
   [ "${rc}" = 0 ] && record_pass "premodelswitch-guard: payload vazio → passa (rc=0)" || record_fail "premodelswitch-guard: payload vazio" "rc=${rc}"
-  # log: 9 eventos → 9 linhas, com as decisões esperadas
+  # correção: pending.tsv com UMA linha por modelo mais novo (3), na ordem data/de/para/fonte; o card uma vez por modelo
+  local i=0; while [ "$(grep -c . "${d}/tm.calls" 2>/dev/null || echo 0)" -lt 3 ] && [ "${i}" -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+  local pl cl; pl="$(cut -f2- "${d}/state/pending.tsv" 2>/dev/null | paste -sd'|' -)"; cl="$(grep -c 'item.create' "${d}/tm.calls" 2>/dev/null || echo 0)"
+  if [ "${pl}" = "claude-opus-5	claude-fable-5-2	picker|claude-opus-5	claude-opus-6	picker|claude-opus-5	claude-mythos-5	picker" ] && [ "${cl}" = 3 ] \
+     && grep -q -- '--origin achado' "${d}/tm.calls" && grep -q -- '--no-match claude-fable-5-2' "${d}/tm.calls"; then
+    record_pass "premodelswitch-guard: correção 3/3 — pendência e card UMA vez por modelo mais novo, card com --origin achado e busca antes"
+  else record_fail "premodelswitch-guard: correção" "pendência=[${pl}] cards=${cl}: $(head -c 300 "${d}/tm.calls" 2>/dev/null)"; fi
+  # log: 15 eventos → 15 linhas, nenhuma com block
   local n; n="$(grep -c . "${d}/log.jsonl" 2>/dev/null || echo 0)"
-  if [ "${n}" = 9 ] && grep -q '"decision":"block"' "${d}/log.jsonl" && grep -q '"decision":"disarmed"' "${d}/log.jsonl" \
-     && grep -q '"decision":"unreadable"' "${d}/log.jsonl" && grep -q '"event":"PostModelSwitch".*"decision":"applied"' "${d}/log.jsonl"; then
-    record_pass "premodelswitch-guard: log 9/9 com allow/block/disarmed/unreadable/applied"
-  else record_fail "premodelswitch-guard: log" "esperava 9 linhas com todas as decisões, veio ${n}: $(head -c 300 "${d}/log.jsonl" 2>/dev/null)"; fi
-  # SEM python3 (fix/vetos-fail-closed, 2026-10-11): a guarda saía 0 por dentro e liberava o downgrade (o
-  # onFailure block não cobre exit 0). PATH só com o que ela usa, sem python3; log à parte (o de cima conta 9).
+  if [ "${n}" = 15 ] && ! grep -q '"decision":"block"' "${d}/log.jsonl" && grep -q '"ladder":"ahead"' "${d}/log.jsonl"; then
+    record_pass "premodelswitch-guard: log 15/15, nenhum block, ahead/degraded/unknown registrados"
+  else record_fail "premodelswitch-guard: log" "esperava 15 linhas sem block, veio ${n}: $(grep -m1 block "${d}/log.jsonl" 2>/dev/null | head -c 200)"; fi
+  # MUTANTE (controle positivo): a guarda de antes, que veta o modelo MAIS NOVO, tem de reprovar o caso. Prova a cópia
+  # limpa (passa) e que o mutante difere dela, antes de julgar (mutant-harness-must-prove-clean-copy).
+  local mu="${d}/mutant-guard.sh" clean="${d}/clean-guard.sh" gc gm
+  cp "${hk}" "${clean}"; sed 's/^ladder=ahead; _log allow$/ladder=ahead; _log block; exit 2/' "${hk}" > "${mu}"
+  : > "${d}/log.jsonl"
+  gc="$(_pg "${clean}" "${d}/bl.yaml" PreModelSwitch claude-fable-5-3)"; gm="$(_pg "${mu}" "${d}/bl.yaml" PreModelSwitch claude-fable-5-4)"
+  if ! cmp -s "${clean}" "${mu}" && [ "${gc}" = 0 ] && [ "${gm}" = 2 ]; then
+    record_pass "premodelswitch-guard: mutante que volta a vetar o mais novo é PEGO (limpa rc=0, mutante rc=2)"
+  else record_fail "premodelswitch-guard: mutante" "limpa rc=${gc}, mutante rc=${gm}, difere=$(cmp -s "${clean}" "${mu}" && echo nao || echo sim)"; fi
+  # SEM python3 (fix/vetos-fail-closed, 2026-10-11): o leitor bash dos campos segue. Agora a troca PASSA nos dois
+  # sentidos, e o log registra a degradação e o mais novo. PATH só com o que ela usa, sem python3.
   local np tl; np="$(mktemp -d)"
-  for tl in bash cat grep head awk tr date mkdir dirname; do ln -s "$(command -v "${tl}")" "${np}/${tl}"; done
+  for tl in bash cat grep head awk tr date mkdir dirname sed tail; do ln -s "$(command -v "${tl}")" "${np}/${tl}"; done
   _pgn() {  # <to_model> → rc sem python3
     local rc=0
     printf '{"hook_event_name":"PreModelSwitch","from_model":"claude-opus-5","to_model":"%s","source":"picker","context_tokens":10}' "$1" \
       | env -i HOME="${HOME}" PATH="${np}" ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log-np.jsonl" CLAUDE_PROJECT_DIR="${d}" \
-        "${np}/bash" "${hk}" >/dev/null 2>&1 || rc=$?
+        ONION_MODEL_LINEUP_STATE="${d}/state-np" ONION_MODEL_LINEUP_CARD=off "${np}/bash" "${hk}" >/dev/null 2>&1 || rc=$?
     printf '%s' "${rc}"
   }
-  local g1 g2; g1="$(_pgn claude-sonnet-5)"; g2="$(_pgn 'claude-fable-5-1[1m]')"
-  if [ "${g1}" = 2 ] && [ "${g2}" = 0 ]; then record_pass "premodelswitch-guard: sem python3 → downgrade VETA (rc=2), lineup passa (rc=0)"
-  else record_fail "premodelswitch-guard: sem python3" "downgrade rc=${g1} (esperado 2), lineup rc=${g2} (esperado 0)"; fi
+  local g1 g2; g1="$(_pgn claude-sonnet-5)"; g2="$(_pgn 'claude-fable-5-9[1m]')"
+  if [ "${g1}" = 0 ] && [ "${g2}" = 0 ] && grep -q '"to":"claude-sonnet-5".*"ladder":"degraded"' "${d}/log-np.jsonl" 2>/dev/null \
+     && grep -q '"ladder":"ahead"' "${d}/log-np.jsonl" 2>/dev/null && grep -qF 'claude-fable-5-9' "${d}/state-np/pending.tsv" 2>/dev/null; then
+    record_pass "premodelswitch-guard: sem python3 → mais velho passa DEGRADADO, mais novo passa e corrige (rc=0)"
+  else record_fail "premodelswitch-guard: sem python3" "velho rc=${g1}, novo rc=${g2}: $(head -c 300 "${d}/log-np.jsonl" 2>/dev/null)"; fi
   rm -rf "${np}"
   rm -rf "${d}"
 }

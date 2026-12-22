@@ -1,27 +1,44 @@
 #!/usr/bin/env bash
-# PreModelSwitch + PostModelSwitch — guarda do modelo da SESSÃO (Onion, selada pelo maestro 2026-09-02:
-# "1 + 3": VETA downgrade, LOGA sempre). 2026-09-03: escada com PISO (session_floor) — piso so por fallback; campo ladder no log.
+# PreModelSwitch + PostModelSwitch — guarda do modelo da SESSÃO (Onion). LIBERA, LOGA e CORRIGE; não veta.
+# Selo de 2026-09-02 ("1 + 3": vetava downgrade, logava sempre) SUPERADO em 2026-12-22 (KG-365) pela palavra
+# do maestro: «não precisam ser vetados, precisam ser liberados e trocados; quando acontece um problema, as
+# coisas têm que ser ajustadas para o caminho correto» e, na pergunta seguinte, «Libera e corrige». O gatilho
+# foi a guarda vetar o /model DELE duas vezes (Opus 5.5 em 2026-10-03, Opus 5.6 em 2026-12-22): o modelo era
+# MAIS NOVO que a escada, e o defeito estava na escada, não na troca.
 #
 # ── O QUE MEDE (não o que declara) ────────────────────────────────────────────────────────────
 # O evento existe e dispara (E_PREMODELSWITCH_DISPARO_MEDIDO_0902, Claude Code >= 2.1.251): payload
-# com from_model/to_model/requested_model/source e o custo de cache da troca; exit 2 no Pre = a
-# troca é BLOQUEADA ("model switch blocked by a PreModelSwitch hook"). É o único gatilho de
-# plataforma que dispara POR MODELO — a diretriz permanente "sempre latest, máximo do modelo"
-# (always-latest-max-model) tinha só prosa até aqui.
+# com from_model/to_model/requested_model/source e o custo de cache da troca. exit 2 no Pre BLOQUEARIA a
+# troca; esta guarda não usa mais esse poder (veja DECISÃO abaixo).
 #
-# ── BASELINE (dado, não prosa) ────────────────────────────────────────────────────────────────
-# `session_models:` no eixo E6-fronteira-modelos de docs/onion/radar-baselines.yaml — a saída DATADA
-# do radar de modelos, atualizada por rodada (/meta:radar E6), nunca à mão. to_model fora da lista =
-# downgrade = VETO com a rota de escape na mensagem. Sufixo de contexto (`[1m]`) é ignorado no match.
+# ── DECISÃO (2026-12-22, KG-365) ──────────────────────────────────────────────────────────────
+# A escada é `session_models:` + `session_floor:` no eixo E6-fronteira-modelos de docs/onion/radar-baselines.yaml.
+# Sufixo de contexto (`[1m]`) é ignorado no match. Toda troca PASSA (rc 0); o que muda é o registro:
+#  · na escada                      → allow, ladder = same | restored | degraded (posição na escada);
+#  · piso pelo /model (picker)      → allow, ladder=degraded + aviso (antes era veto);
+#  · fora da escada e MAIS NOVO     → allow, ladder=ahead, e dispara a CORREÇÃO: uma linha em
+#    (mesma família com versão maior,   ${XDG_STATE_HOME:-~/.local/state}/onion/model-lineup/pending.tsv (data, de, para, fonte;
+#     ou família ausente da escada      uma por modelo), mensagem no stderr com o próximo passo (selar o modelo em
+#     com geração ≥ a maior dela)        session_models; settings.json:fallbackModel é PROJEÇÃO — REGRA 70) e, com o
+#                                       tm.sh presente, UM card por modelo (`item.create --origin achado --no-match`,
+#                                       o portão busca antes de abrir) em segundo plano, fora do teto de 5 s do hook;
+#  · fora da escada e MAIS VELHO    → allow, ladder=degraded + aviso (o session-degraded-notice.sh repete a cada prompt);
+#  · id que não se lê (alias, outro formato) → allow, ladder=unknown + aviso. ESCOLHA DECLARADA: SEM veto para id
+#    malformado — não há medida de payload malformado vindo do harness, e vetar o que não se entende é o mesmo
+#    defeito que esta mudança cura (o maestro barrado por uma lista).
+#  · baseline presente sem `session_models:` legível → allow, `unreadable` + aviso alto (fail-LOUD, não fail-closed;
+#    o lint cobra a chave pela REGRA 65 (baseline presente sem session_models legível)).
+# Por isso o settings.json não declara mais `onFailure: block` neste hook: sem veto, o block só faria a FALHA
+# do hook virar veto (o veto-onfailure-check.sh acusa block em hook que não veta).
 #
 # ── FRONTEIRAS DECLARADAS ─────────────────────────────────────────────────────────────────────
-#  · Sem o arquivo de baselines (adotante via /meta:adopt não o carrega) a guarda se DESARMA e loga
-#    `disarmed` — não se veta o /model de uma casa que não declarou lineup. Arquivo presente SEM
-#    `session_models:` legível = fail-loud (VETO + mensagem): guarda que não sabe o que cobrar nunca
-#    afirma conformidade (P0 da REGRA 30); o lint (REGRA 65) cobra a chave no arquivo real.
+#  · Sem o arquivo de baselines (adotante via /meta:adopt não o carrega) a guarda se DESARMA e loga `disarmed`.
 #  · Só a sessão principal emite o evento (subagentes herdam por env, não por /model).
-#  · Em processo < 2.1.251 o hook NÃO É CHAMADO — fail-open por ausência; é exatamente o buraco que
-#    session-version-drift.sh (UserPromptSubmit) denuncia. As duas guardas são um par.
+#  · Em processo < 2.1.251 o hook NÃO É CHAMADO; session-version-drift.sh (UserPromptSubmit) denuncia o processo velho.
+#  · "Mais novo" é inferido do id (claude-<família>-<versão>[-AAAAMMDD]), não de um catálogo: uma família nova
+#    com geração menor que a maior da escada (ex.: haiku-4-5 com escada em 5) conta como MAIS VELHA.
+#  · Log em .claude/sessions/model-switch.jsonl (gitignorado por default): Pre grava a decisão
+#    (allow|disarmed|unreadable) com o campo ladder, Post grava `applied` — a série por modelo da REGRA 65.
 #  · Log em .claude/sessions/model-switch.jsonl (gitignorado por default): Pre grava a decisão
 #    (allow|block|disarmed|unreadable), Post grava `applied` — a série por modelo que a REGRA 65
 #    não tinha (re-medição de estratégia por modelo, não só por cc_version).
@@ -61,32 +78,86 @@ allowed="$(awk '
   f && /^[[:space:]]*-[[:space:]]*/ { sub(/^[[:space:]]*-[[:space:]]*/,""); sub(/[[:space:]]*#.*$/,""); gsub(/"/,""); if ($0!="") print; next }
   f { f=0 }' "${bl}" 2>/dev/null)"
 if [ -z "${allowed}" ]; then
-  _log unreadable
-  echo "GUARDA-PREMODELSWITCH: ${bl} existe mas não tem 'session_models:' legível — a guarda não sabe o que cobrar e por isso NÃO libera a troca (fail-loud). Corrija o eixo E6 do baseline (/meta:radar E6-fronteira-modelos)." >&2
-  exit 2
+  ladder=unknown; _log unreadable
+  echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} LIBERADA sem conferência — ${bl} existe mas não tem 'session_models:' legível. Corrija o eixo E6 do baseline (/meta:radar E6-fronteira-modelos); o lint (REGRA 65) cobra a chave." >&2
+  exit 0
 fi
 to_base="${to%%\[*}"      # claude-fable-5-1[1m] → claude-fable-5-1
 from_base="${from%%\[*}"
-# PISO (2026-09-03): session_floor e alcancavel so por fallback (source != picker) — nunca pelo /model.
 floor="$(awk '/^[[:space:]]*session_floor:[[:space:]]*/ { sub(/^[[:space:]]*session_floor:[[:space:]]*/,""); sub(/[[:space:]]*#.*$/,""); gsub(/"/,""); print; exit }' "${bl}" 2>/dev/null)"
+ladder_all="$(printf '%s\n' "${allowed}"; [ -n "${floor}" ] && printf '%s\n' "${floor}")"
 # posicao na escada (0 = primario … n = piso): sobe = restored, desce = degraded, igual = same
-_pos() { local i=0 m; while IFS= read -r m; do [ "$m" = "$1" ] && { echo "$i"; return; }; i=$((i+1)); done < <(printf '%s\n' "${allowed}"; [ -n "${floor}" ] && printf '%s\n' "${floor}"); echo "-1"; }
+_pos() { local i=0 m; while IFS= read -r m; do [ "$m" = "$1" ] && { echo "$i"; return; }; i=$((i+1)); done <<< "${ladder_all}"; echo "-1"; }
+# id → "família<TAB>versão" (versão = números separados por '-', sem o sufixo de data de 8 dígitos); vazio = ilegível
+_parse() {
+  local s="$1" fam ver
+  if [[ "${s}" =~ claude-([a-z]+)-([0-9]+(-[0-9]+)*) ]]; then fam="${BASH_REMATCH[1]}"; ver="${BASH_REMATCH[2]}"
+  elif [[ "${s}" =~ claude-([0-9]+(-[0-9]+)*)-([a-z]+) ]]; then fam="${BASH_REMATCH[3]}"; ver="${BASH_REMATCH[1]}"   # claude-3-5-sonnet-…
+  else return 1; fi
+  ver="$(sed -E 's/(^|-)[0-9]{8}$//' <<< "${ver}")"
+  [ -n "${ver}" ] || return 1
+  printf '%s\t%s\n' "${fam}" "${ver}"
+}
+_vgt() {  # <a> <b> → 0 se a > b (componentes numéricos separados por '-')
+  local -a a b; local i n x y
+  IFS=- read -r -a a <<< "$1"; IFS=- read -r -a b <<< "$2"
+  n=${#a[@]}; [ "${#b[@]}" -gt "${n}" ] && n=${#b[@]}
+  for ((i=0; i<n; i++)); do x=$((10#${a[i]:-0})); y=$((10#${b[i]:-0})); [ "${x}" -gt "${y}" ] && return 0; [ "${x}" -lt "${y}" ] && return 1; done
+  return 1
+}
 pf="$(_pos "${from_base}")"; pt="$(_pos "${to_base}")"
-ladder=same; [ "${pt}" -gt "${pf}" ] && [ "${pf}" -ge 0 ] && ladder=degraded; [ "${pt}" -lt "${pf}" ] && [ "${pt}" -ge 0 ] && ladder=restored
-if [ -n "${floor}" ] && [ "${to_base}" = "${floor}" ]; then
-  if [ "${src}" = "picker" ]; then
-    _log block
-    echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} NEGADA — '${floor}' é o PISO da escada (session_floor): só por fallback automático (sobrecarga/cota), nunca pelo /model. Para trabalhar abaixo do lineup de propósito, edite session_floor/session_models na rodada E6." >&2
-    exit 2
+if [ "${pt}" -ge 0 ]; then
+  ladder=same; [ "${pt}" -gt "${pf}" ] && [ "${pf}" -ge 0 ] && ladder=degraded; [ "${pt}" -lt "${pf}" ] && ladder=restored
+  if [ -n "${floor}" ] && [ "${to_base}" = "${floor}" ]; then
+    ladder=degraded; _log allow
+    echo "GUARDA-PREMODELSWITCH: sessão DEGRADADA ao piso '${floor}' (${src}). Volte ao primário com /model assim que der; o aviso repete a cada prompt." >&2
+    exit 0
   fi
-  _log allow
-  echo "GUARDA-PREMODELSWITCH: sessão DEGRADADA ao piso '${floor}' por fallback (${src}). Volte ao primário com /model assim que houver capacidade; o aviso repete a cada prompt." >&2
+  _log allow; exit 0
+fi
+# fora da escada: situar pelo id
+if ! parsed="$(_parse "${to_base}")"; then
+  ladder=unknown; _log allow
+  echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} LIBERADA — '${to_base}' não se lê como claude-<família>-<versão>, então não sei situá-lo na escada (docs/onion/radar-baselines.yaml, eixo E6). Registrado no log." >&2
   exit 0
 fi
-# here-string, nunca `printf | grep -q` (2026-10-06): sob `set -o pipefail` o grep -q fecha o pipe no 1º
-# match, o printf toma EPIPE e o pipeline sai NÃO-ZERO com o modelo PRESENTE — a guarda vetava uma troca
-# permitida. Medido: a bancada completa reprovou o caso `fable-5-1[1m]` com a máquina em carga 12/8 núcleos.
-if grep -qxF "${to_base}" <<< "${allowed}"; then _log allow; exit 0; fi
-_log block
-echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} NEGADA — '${to_base}' não está em session_models do eixo E6 de docs/onion/radar-baselines.yaml ($(printf '%s' "${allowed}" | tr '\n' ' ')). Diretriz da casa: sempre o latest/máximo do lineup; downgrade só por rodada do radar (/meta:radar E6-fronteira-modelos) que atualize o baseline — nunca por /model." >&2
-exit 2
+tfam="${parsed%%$'\t'*}"; tver="${parsed#*$'\t'}"
+fam_max=""; gen_max=""
+while IFS= read -r m; do
+  p="$(_parse "${m}")" || continue
+  pfam="${p%%$'\t'*}"; pver="${p#*$'\t'}"
+  { [ -z "${gen_max}" ] || _vgt "${pver%%-*}" "${gen_max}"; } && gen_max="${pver%%-*}"
+  [ "${pfam}" = "${tfam}" ] || continue
+  { [ -z "${fam_max}" ] || _vgt "${pver}" "${fam_max}"; } && fam_max="${pver}"
+done <<< "${ladder_all}"
+newer=0
+if [ -n "${fam_max}" ]; then _vgt "${tver}" "${fam_max}" && newer=1
+elif [ -z "${gen_max}" ] || ! _vgt "${gen_max}" "${tver%%-*}"; then newer=1; fi
+if [ "${newer}" = 0 ]; then
+  ladder=degraded; _log allow
+  echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} LIBERADA e DEGRADADA — '${to_base}' é mais velho que a escada ($(tr '\n' ' ' <<< "${ladder_all}")). O aviso repete a cada prompt até a volta ao primário com /model." >&2
+  exit 0
+fi
+ladder=ahead; _log allow
+# CORREÇÃO: a escada ficou para trás do modelo. Registro local (uma linha por modelo) + card (uma vez por modelo).
+sdir="${ONION_MODEL_LINEUP_STATE:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/model-lineup}"
+pending="${sdir}/pending.tsv"
+if mkdir -p "${sdir}" 2>/dev/null; then
+  if ! awk -F'\t' -v m="${to_base}" '$3==m {f=1} END {exit !f}' "${pending}" 2>/dev/null; then
+    printf '%s\t%s\t%s\t%s\n' "$(date -u +%FT%TZ 2>/dev/null || date)" "${from_base}" "${to_base}" "${src}" >> "${pending}" 2>/dev/null || true
+  fi
+fi
+echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} LIBERADA — '${to_base}' é MAIS NOVO que a escada e ainda não está nela. Próximo passo: selar '${to_base}' em session_models do eixo E6 de docs/onion/radar-baselines.yaml e projetar settings.json:fallbackModel (REGRA 70 (fallbackModel do settings.json é PROJEÇÃO da escada de modelos)). Pendência em ${pending}." >&2
+tm="${ONION_TM_SH:-${root}/.claude/utils/task-manager/tm.sh}"
+mark="${sdir}/card-${to_base//[^A-Za-z0-9._-]/_}"
+if [ -f "${tm}" ] && [ "${ONION_MODEL_LINEUP_CARD:-on}" != off ] && [ -d "${sdir}" ] && ( set -o noclobber; : > "${mark}" ) 2>/dev/null; then
+  # fora do teto de 5 s do hook: o portão do item.create busca nos cards e nos grafos antes de abrir (rc 1 = já existe)
+  ( cd "${root}" 2>/dev/null || exit 0
+    bash "${tm}" item.create --title "[core] escada de modelos: selar ${to_base} no eixo E6 (troca do maestro para modelo mais novo que a escada)" \
+      --origin achado --priority 2 --no-match "${to_base}" \
+      --description "A guarda PreModelSwitch liberou ${from_base} → ${to_base} (${src}) em $(date -u +%F): o modelo é mais novo que session_models de docs/onion/radar-baselines.yaml. Selar na escada e projetar settings.json:fallbackModel (REGRA 70). Pendência local: ${pending}." \
+      > "${sdir}/card-${to_base//[^A-Za-z0-9._-]/_}.out" 2>&1
+  ) </dev/null >/dev/null 2>&1 &
+  disown 2>/dev/null || true
+fi
+exit 0

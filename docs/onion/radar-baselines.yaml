@@ -32,14 +32,17 @@ axes:
   - id: E6-fronteira-modelos
     last_run: 2026-09-02
     cc_version: "2.1.257"
-    # Modelos admitidos como modelo da SESSAO — lido pela guarda PreModelSwitch (premodelswitch-guard.sh,
-    # selada pelo maestro 2026-09-02: veta downgrade, loga sempre). Diretriz: sempre o latest/maximo do
-    # lineup (agent-orchestration.md "Disponibilidade de modelos" e a fonte doutrinaria; ISTO e o dado).
-    # Sufixo de contexto ([1m]) e ignorado no match. Muda so por rodada E6 — nunca por /model.
+    # Modelos da escada da SESSAO — lido pela guarda PreModelSwitch (premodelswitch-guard.sh). Desde 2026-12-22
+    # (KG-365, palavra do maestro «Libera e corrige») a guarda NAO VETA: toda troca passa e fica no log. Modelo
+    # MAIS NOVO que a escada dispara a correcao (linha em ~/.local/state/onion/model-lineup/pending.tsv, aviso
+    # e um card por modelo): o passo seguinte e selar o modelo AQUI. Modelo mais velho, ou o piso pelo /model,
+    # passa DEGRADADO e visivel (ladder=degraded + aviso a cada prompt). Antes (selo de 2026-09-02) vetava
+    # downgrade. Diretriz: sempre o latest/maximo do lineup (agent-orchestration.md "Disponibilidade de
+    # modelos" e a fonte doutrinaria; ISTO e o dado). Sufixo de contexto ([1m]) e ignorado no match.
     # ESCADA (D_COMANDOS_SEM_MODEL_OU_NO_LINEUP, selo do maestro 2026-09-03): ordem = degradacao. session_models
-    # e o lineup de troca livre (primario -> fallback); session_floor e o PISO: so alcancavel por fallback
-    # (source != picker), nunca pelo /model — e a degradacao fica VISIVEL (log ladder=degraded + aviso a cada
-    # prompt). settings.json:fallbackModel e PROJECAO desta escada (REGRA 70); comandos NAO declaram model:
+    # e o lineup de troca livre (primario -> fallback); session_floor e o PISO: o degrau mais baixo, alcancado
+    # pelo fallback ou pelo /model (este vetava ate 2026-12-22) — e a degradacao fica VISIVEL (log
+    # ladder=degraded + aviso a cada prompt). settings.json:fallbackModel e PROJECAO desta escada (REGRA 70); comandos NAO declaram model:
     # (REGRA 71) — seguem a escada. Reorganizacao = rodada E6 (REGRA 65) + ops/model-lineup-probe.sh.
     # ⚠️ SELO DIRETO DO MAESTRO (2026-10-03), e NAO uma rodada E6 — o `last_run` acima segue 2026-09-02
     # de proposito: carimbar rodada que nao houve e o carimbo-sem-medicao. O gatilho foi a guarda

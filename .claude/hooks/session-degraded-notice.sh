@@ -4,7 +4,7 @@
 # avisa a cada prompt (D_COMANDOS_SEM_MODEL_OU_NO_LINEUP, piso Sonnet selado 2026-09-03).
 #
 # Lê .claude/sessions/model-switch.jsonl (escrito por premodelswitch-guard.sh): o ÚLTIMO evento aplicado desta
-# sessão com ladder=degraded liga o aviso; um posterior com ladder=restored desliga. Nunca veta (exit 0 sempre);
+# sessão com ladder=degraded liga o aviso; um posterior com ladder=restored ou ahead (modelo mais novo que a escada, KG-365) desliga. Nunca veta (exit 0 sempre);
 # sem log ou sem sessão = silêncio. Doutrina: "sempre o máximo" é direção, não bloqueio — degradar é permitido,
 # degradar CALADO não.
 # =============================================================================
@@ -26,7 +26,7 @@ for line in open(sys.argv[1], encoding="utf-8"):
     except Exception: continue
     if d.get("session")!=sid: continue
     if d.get("decision") not in ("allow","applied"): continue
-    if d.get("ladder") in ("degraded","restored"): last=d
+    if d.get("ladder") in ("degraded","restored","ahead"): last=d   # ahead (KG-365): subiu além da escada, não está degradada
 if last and last.get("ladder")=="degraded": print("degraded\t"+last.get("to","")+"\t"+last.get("ts",""))
 PY
 )"
