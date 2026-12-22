@@ -11,7 +11,8 @@
 #
 # O QUE FAZ: pergunta ao `preflight-families.sh` as famílias que o diff (contra o merge-base com origin/main)
 #   alterou por dentro, mais a catraca `shell_pipefail_robustness`, e as roda com git sem identidade adivinhada
-#   (user.useConfigOnly), HOME limpo, LC_ALL=C e sem variáveis ONION_* — o ambiente do runner.
+#   (user.useConfigOnly), HOME limpo, LC_ALL=C e sem variáveis ONION_* — o ambiente do runner. Atravessam só três,
+#   cada uma com o porquê na chamada: ONION_IN_PREFLIGHT, ONION_LOAD_LEASE_HELD e ONION_SCENE_BROWSER.
 #
 # CACHE: a chave é a ÁRVORE do índice (`git write-tree`) mais a lista de famílias. Árvore igual com as mesmas
 #   famílias já verdes = pula, e diz que pulou. O marcador fica no git-common-dir (fora do índice; as worktrees
