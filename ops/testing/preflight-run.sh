@@ -237,8 +237,19 @@ home="$(mktemp -d)"; printf '[user]\n\tuseConfigOnly = true\n' > "${home}/.gitco
 # admissão e disputa uma vaga de passo pesado, e o pr-finalize que dispara este pré-voo JÁ segura uma. Apagada aqui, a
 # bancada esperaria a vaga do próprio pai até o teto (30 min) e o pré-voo sairia rc 4. Sem pai admitido (o pre-push
 # de um push à mão), a variável não existe e a bancada pega a vaga ela mesma.
+# ONION_SCENE_BROWSER também atravessa (SAC-1608): o HOME daqui é temporário, então o ms-playwright do usuário some, e
+# sem a variável o navegador headless só seria achado no PATH. Apagada, a scene_tour (t6) e a scene (k7, z5, z8)
+# pulavam e o recibo da completa era recusado no import. Sem a variável, o chrome-headless-shell do ms-playwright do
+# HOME REAL vira o valor dela aqui, antes de o HOME trocar: é o navegador que o playwright instala por usuário, e sem
+# isso a máquina que só o tem (sem chromium no PATH) seguia pulando. A ordem da bancada (_scene3d_browser) segue a mesma.
+if [ -z "${ONION_SCENE_BROWSER:-}" ]; then
+  for _sb in "${HOME:-/nonexistent}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
+    [ -x "${_sb}" ] && { ONION_SCENE_BROWSER="${_sb}"; break; }
+  done
+fi
 out="$(env -i PATH="${PATH}" HOME="${home}" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=dumb ONION_IN_PREFLIGHT=1 \
   ${ONION_LOAD_LEASE_HELD:+ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD}"} \
+  ${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER="${ONION_SCENE_BROWSER}"} \
   bash .claude/validation/lint-selftest.sh ${sel[@]+"${sel[@]}"} 2>&1)"; rc=$?
 rm -rf "${home}"
 if [ -n "${ART}" ]; then

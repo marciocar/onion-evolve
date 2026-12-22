@@ -80259,6 +80259,17 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_test_workers_selftests
 
+# Navegador headless das famílias scene e scene_tour, numa busca só (SAC-1608): a variável ONION_SCENE_BROWSER, o
+# chrome-headless-shell do ms-playwright e o PATH. Fica no escopo do arquivo porque a scene_tour roda sem a scene
+# (--families scene_tour) e a cópia que ela tinha esquecia o PATH: sob o pré-voo (env -i, HOME temporário) pulava sempre.
+_scene3d_browser() {
+  local c
+  if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then printf '%s' "${ONION_SCENE_BROWSER}"; return; fi
+  for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { printf '%s' "${c}"; return; }; done
+  for c in chromium chromium-browser google-chrome google-chrome-stable; do command -v "${c}" >/dev/null 2>&1 && { command -v "${c}"; return; }; done
+  return 0  # nenhum navegador: saída vazia e rc 0 (o rc 1 do último teste abortava a suíte sob set -e; medido sem navegador)
+}
+
 run_scene_selftests() {
   echo ""
   echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129), fatia 12: o verbo do 3D, luz, ofertas e foco guiado (KG-130), descoberta de estações (SAC-1513)"
@@ -81093,13 +81104,6 @@ PY
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
   local br=""
-  _scene3d_browser() {
-    local c
-    if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then printf '%s' "${ONION_SCENE_BROWSER}"; return; fi
-    for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { printf '%s' "${c}"; return; }; done
-    for c in chromium chromium-browser google-chrome google-chrome-stable; do command -v "${c}" >/dev/null 2>&1 && { command -v "${c}"; return; }; done
-    return 0  # nenhum navegador: saída vazia e rc 0 (o rc 1 do último teste abortava a suíte sob set -e; medido sem navegador)
-  }
   _scene3d_dom() {  # $1 = url · imprime o DOM depois da navegação, num perfil descartável
     local prof; prof="$(TMPDIR=/tmp mktemp -d)"
     timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
@@ -82595,13 +82599,11 @@ PY
   # (t6) o tour abre sem servidor da cena: servido como arquivo estático (http.server) e por file://, o 2D desenha os
   #      atores e diz «Retrato congelado em …» (nunca «Atrasada»), e o 3D monta o canvas sem cair no 2D (swiftshader) e diz
   #      o mesmo. MUTANTE: o mesmo tour com frozen:false volta a dizer «Atrasada». Sem navegador: skip declarado
-  local br="" c
-  if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then br="${ONION_SCENE_BROWSER}"
-  else for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { br="${c}"; break; }; done; fi
+  local br; br="$(_scene3d_browser)"
   if [ -z "${br}" ] || [ ! -f "${sb}/tour/index.html" ]; then record_skip "scene_tour: (t6) sem navegador headless (ou sem o tour do t1): o tour não foi aberto no navegador"
   else
     _st_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"
-      timeout 60 "${br}" --no-sandbox --use-gl=swiftshader --enable-unsafe-swiftshader --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
+      timeout 60 "${br}" --headless --no-sandbox --use-gl=swiftshader --enable-unsafe-swiftshader --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
       rm -rf "${prof}"; }
     local port pid d2 d3 df dm
     rm -rf "${sb}/tour-mut"; cp -r "${sb}/tour" "${sb}/tour-mut"
