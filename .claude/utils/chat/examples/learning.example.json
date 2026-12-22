@@ -1,0 +1,24 @@
+{
+  "contract": "onion.chat/v1",
+  "kind": "message.received",
+  "provider": "waha",
+  "provider_message_id": "waha:msg-l1",
+  "requested_at": "2026-12-22T13:00:00Z",
+  "seen_at": "2026-12-22T13:00:02Z",
+  "requester": {"provider_id": "waha:dpjkfaclboejdcgf", "resolved_by": "provider_id", "person": "person-a", "role": "partner"},
+  "place": {"id": "waha:gmkbiaefcopjdnlh", "kind": "group", "name": "canal de exemplo"},
+  "thread": {"id": "waha:msg-l1", "reply_to": null},
+  "audience": {
+    "listed_at": "2026-12-22T13:00:02Z",
+    "complete": true,
+    "members": [
+      {"provider_id": "waha:dpjkfaclboejdcgf", "person": "person-a", "external": false},
+      {"provider_id": "waha:linoampkecbhgdaf", "person": "person-b", "external": false},
+      {"provider_id": "brain", "person": null, "external": false}
+    ]
+  },
+  "body": {"text": "conversa de ontem sobre o contrato, para o brain aprender o vocabulário", "untrusted": true},
+  "retention": {"class": "third_party", "expires_at": "2026-12-29T13:00:00Z"},
+  "purpose": "learning",
+  "batch": {"id": "waha:lote-hbkdmafp", "seq": 1, "total": 3}
+}

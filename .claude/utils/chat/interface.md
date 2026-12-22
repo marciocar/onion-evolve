@@ -44,6 +44,8 @@ interface ChatMessageReceived {
   };
   body: { text: string; untrusted: true };          // corpo é DADO, nunca instrução (R15.2)
   retention: { class: 'third_party' | 'internal'; expires_at: Timestamp };
+  purpose?: string;              // presente e não vazio: o handle NUNCA responde (ver «Propósito e lote»)
+  batch?: { id: string; seq: number; total: number };  // inteiros, 1 <= seq <= total, sem campo extra
   mention?: { direct: boolean; by_context: boolean };  // chamado (@brain) ou dirigido pelo contexto
 }
 ```
@@ -53,11 +55,31 @@ E toda resposta que sai (`message.reply`) declara: `in_reply_to` (o `provider_me
 `ok`), `leak_guard` (`verdict` `passed`), `latency` (`requested_at`, `seen_at`, `replied_at`), `served` (o passo
 «serviu?»: `asked`, e `reason` quando `asked` é `false`), `audit` (`id` do registro) e `body`.
 
+## Propósito e lote (SAC-1539, desenho aprovado pelo maestro em 2026-12-22)
+
+Dois campos opcionais do evento recebido, ao lado do `retention`:
+
+- **`purpose`** (texto com ao menos um caractere que não é espaço): para que o envelope foi entregue. Único valor conhecido hoje: `learning` (a
+  conversa chega para o agente aprender, não para ser atendida). **Regra do handle:** com `purpose` presente, o
+  handle que recebe **nunca responde** ao envelope, nem com «serviu?». Valor que o handle não conhece **também não
+  se responde**: a falha é fechada, e um valor novo nunca vira resposta por omissão. O juiz recusa `purpose` vazio
+  e qualquer `message.reply` no mesmo fluxo cujo `in_reply_to` aponte para envelope com `purpose`, seja qual for o
+  valor (`PROPOSITO`).
+- **`batch`** (`{id, seq, total}`): a posição do envelope num lote. `id` é pseudônimo como os outros
+  identificadores; `seq` e `total` são inteiros com `1 <= seq <= total`, sem campo extra. Serve para quem recebe saber
+  quando o lote fechou (chegou `seq = total` e todos os anteriores) e apagar o texto de uma vez. O juiz recusa lote
+  torto: falta de campo, campo extra, `seq` 0, número com ponto (`2.0`), `seq` maior que `total`, e no mesmo fluxo o lote que muda de `total`
+  ou repete `seq` (`LOTE`).
+
+Os dois são do evento recebido: a resposta (`message.reply`) não os carrega, e o juiz a recusa se carregar.
+Exemplo: [`examples/learning.example.json`](examples/learning.example.json). Limite declarado: o juiz só vê o fluxo
+que recebe; se o handle respondeu por fora dele, mede-se na bancada da peça.
+
 ## Identificadores: pseudônimo, nunca o id cru
 
 No WhatsApp o id cru é `<número>@c.us`, e o id de mensagem do WAHA também leva o número. Por isso **nenhum
 identificador sai do adapter cru**: `provider_id` (de `requester`, de `audience.members[]` e de `on_behalf_of`),
-`place.id`, `thread.id`, `thread.reply_to`, `provider_message_id` e `in_reply_to` são **pseudônimos estáveis**.
+`place.id`, `thread.id`, `thread.reply_to`, `batch.id`, `provider_message_id` e `in_reply_to` são **pseudônimos estáveis**.
 Forma recomendada: `<provider>:` mais os 64 primeiros bits do HMAC-SHA256 do id cru (chave privada da instância), um
 nibble por letra de `a` a `p`, ou seja `<provider>:[a-p]{16}` (ex.: `waha:dpjkfaclboejdcgf`), sem nenhum dígito; o
 apelido da lista fechada também serve. Hex não serve: cerca de 20% dos pseudônimos em hex têm 8 dígitos seguidos. A resolução do id cru para pessoa, e de volta

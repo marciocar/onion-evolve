@@ -28,6 +28,10 @@ isso todo canal entrega a mesma mensagem normalizada e cumpre as mesmas regras d
   tem exceção; (2) o papel de quem pede é vocabulário fechado,
   `internal | partner | external | customer`, com `customer` reservado ao canal oficial com cliente final e quem não
   está no mapa como `external` com `person: null`. Detalhe em [`interface.md`](interface.md).
+- **SAC-1539, desenho aprovado pelo maestro em 2026-12-22**: dois campos opcionais no evento recebido. `purpose`
+  (hoje só `learning`): presente, o handle nunca responde, e valor desconhecido também não (falha fechada). `batch`
+  (`{id, seq, total}`, `1 <= seq <= total`): quem recebe sabe quando o lote fechou e apaga o texto de uma vez. O juiz
+  cobra os dois (`PROPOSITO`, `LOTE`). Detalhe em [`interface.md`](interface.md), seção «Propósito e lote».
 
 **Por que não há `factory.md` nem `detector.md` aqui**, ao contrário do task-manager: o core não escolhe nem chama
 o adapter. Quem roteia é a peça que opera o canal. O core guarda o contrato e o juiz.
