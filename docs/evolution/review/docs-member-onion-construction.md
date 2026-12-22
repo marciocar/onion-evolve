@@ -2,7 +2,7 @@
 branch: docs/member-onion-construction
 pr: pendente
 date: 2026-12-21
-reviewed_diff_sha256: 9a84ac6819af5be21d3281b68c8568b5eaec6c197d0b76cf49ebb50bfd12b6a5
+reviewed_diff_sha256: 7022b55e383ed143c81bde185c224758c88c9c58c420c203ed8ac5acce82f8bf
 reviewed_code_sha256: c6b7469830e2f0de69f580c7059112c56a35eff9e16bf6a95ac3e00307d2ac0f
 reviewed_head: 5b3b032e3
 findings_total: 7
