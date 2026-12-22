@@ -441,7 +441,8 @@ def card_pat(c): return re.compile(r'(?<![A-Z0-9-])' + re.escape(c) + r'(?![0-9]
 
 MAP_HEAD = re.compile(r'phase[\s-]*subtask\s+mapping', re.I)
 MAP_ROW = re.compile(r'^\s*\|\s*(\d+)\s*\|(.*)\|\s*$')
-ID_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,6}-[0-9]+)(?![0-9])')
+# o id do kg local com etiqueta da máquina (KG-vps-383, adapters/kg.py) também é id de card (KG-365, 2026-12-22)
+ID_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,6}-(?:[a-z][a-z0-9]*-)?[0-9]+)(?![0-9])')
 
 def session_file(st, fn):
     """O arquivo `fn` da sessão que o start aceitou (a evidência dele), ou da 1ª sessão da worktree que cita o card."""
