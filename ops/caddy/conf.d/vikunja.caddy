@@ -1,0 +1,31 @@
+# Vikunja: a janela dos cards do Onion (D_TRACKER_WINDOW_VIKUNJA_THEN_SCENE_1214). O app é de terceiros e mora em
+# onion-vps-vikunja (sessão dona: vps-ops, que faz o deploy por D_VIKUNJA_DEPLOY_DELEGATED_TO_VPSOPS_1215). O vhost é
+# do core, como diz o README daquele repo; o DNS de task.onionevolve.com e o reload do Caddy são atos do maestro.
+#
+# UPSTREAM (dado da vps-ops, lido no docker-compose.yml de onion-vps-vikunja em 2026-12-22): o compose publica só em
+# 127.0.0.1:3456, com VIKUNJA_SERVICE_PUBLICURL "https://task.onionevolve.com/". O Vikunja 2.8.0 serve o SPA e a API
+# (/api/v1) no mesmo processo e na mesma porta, então o proxy é da raiz inteira, sem reescrita de caminho.
+# O reverse_proxy do Caddy já preserva o Host, manda X-Forwarded-Proto=https e passa o Upgrade de websocket sem
+# configuração (nenhum vizinho o declara à mão). O websocket do Vikunja não foi medido.
+#
+# CORPO: o app limita os anexos a 20 MB. O vhost corta em 25 MB só como teto de proteção: quem decide o limite é o app.
+#
+# SEM CSP de propósito: o CSP do SPA do Vikunja não foi medido num navegador, e um CSP errado quebra a tela em
+# silêncio. Fica para depois da 1ª subida, medido.
+#
+# O verify cobra a rota pública que devolve a versão. Antes do contêiner subir ela dá 502, e o install acusa: o
+# reload deste vhost vem depois do DNS e da subida do contêiner.
+#
+# Desligar = remover este arquivo do repo e rodar ops/install-caddy-config.sh (ele remove o vivo gerido).
+#
+# verify: https://task.onionevolve.com/api/v1/info 200
+task.onionevolve.com {
+    encode zstd gzip
+    header X-Content-Type-Options "nosniff"
+    header Referrer-Policy "strict-origin-when-cross-origin"
+    header X-Robots-Tag "noindex, nofollow"
+    request_body {
+        max_size 25MB
+    }
+    reverse_proxy 127.0.0.1:3456
+}
