@@ -1,0 +1,469 @@
+{
+  "criteria": [
+    {
+      "id": "CU1_CITACAO_DIVERGE",
+      "when": "data/2.1.354.txt ou data/2.1.355.txt não bate byte a byte com a seção do CHANGELOG oficial, ou um nó cita texto ou linha (l.N) que não está lá",
+      "check": "diff <(curl -s https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md | awk -v h='## 2.1.354' '$0==h{f=1;print;next} /^## /{f=0} f') data/2.1.354.txt; idem 2.1.355; sed -n Np data/2.1.354.txt de cada l.N citada"
+    },
+    {
+      "id": "CU2_MEDICAO_NAO_REPRODUZ",
+      "when": "o comando citado em verified_against, re-executado no vivo, devolve outro número ou outro estado",
+      "check": "re-executar: claude --version; cc-delta-census.sh . --markdown; claude -p --model opus|sonnet --output-format json (modelUsage); premodelswitch-guard.sh com a baseline de HEAD~ e a desta branch; ops/model-lineup-probe.sh; wc -l/-c do MEMORY.md; git grep -nE 'CLAUDE_CODE_EXTRA_BODY|between_tools'; git grep -n REVIEW_MODEL; as famílias premodelswitch_guard, model_ladder, cited_directive e channel_session do lint-selftest.sh"
+    },
+    {
+      "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+      "when": "o nó afirma que um item toca (ou não toca) a casa sem nomear a superfície medida, ou a superfície citada não existe ou não faz o que o nó diz",
+      "check": "ler label e verified_against e conferir por grep -n ou leitura: docs/onion/radar-baselines.yaml, .claude/settings.json, .claude/hooks/premodelswitch-guard.sh, ops/model-lineup-probe.sh, .claude/validation/lint-selftest.sh, .github/workflows/onion-review.yml, .claude/validation/baton-pulse.sh"
+    },
+    {
+      "id": "CU4_SUPERACAO_SEM_ALVO",
+      "when": "um external_edges SUPERSEDES aponta nó que não existe no grafo da r33, ou o estado do nó superado não caiu pela medição de hoje",
+      "check": "grep -n 'id: <alvo>' docs/evolution/research/radar-E3-2026-12-21-r33/radar-E3-2026-12-21-r33.kg.yaml; comparar a versão, o alvo do SDK e a l.114 da 2.1.354 com o que a r33 afirmou"
+    },
+    {
+      "id": "CU5_OMISSAO_DO_DELTA",
+      "when": "um item do delta toca uma superfície da casa medida no vivo e a rodada não o registrou nem o pôs em NÃO-VERIFICADOS",
+      "check": "ler data/2.1.354.txt inteiro e, para cada candidato, grep -rn da superfície em ops, .claude e .github"
+    },
+    {
+      "id": "CU6_CURA_QUEBRA_A_GUARDA",
+      "when": "a cura da branch (escada no 5.6, piso, fallbackModel, caso de bancada, sonda) deixa a guarda vetar o que devia passar, passar o que devia vetar, quebra a REGRA 70, ou o mutante da bancada não mata",
+      "check": "premodelswitch-guard.sh com a baseline desta branch para opus-5-6 picker, sonnet-5-6 picker e fallback, sonnet-5-5 fallback; python json fallbackModel vs session_models[1:]+session_floor; o caso «escada REAL» com a linha do 5.6 apagada"
+    },
+    {
+      "id": "CU7_AFIRMACAO_EXAGERADA",
+      "when": "label ou narrativa afirma mais do que a medição sustenta (causa, alcance, efeito em produção)",
+      "check": "confrontar cada verbo do label com o verified_against do mesmo nó"
+    }
+  ],
+  "verdicts": [
+    {
+      "alvo": "E_DELTA_DA_RODADA",
+      "veredito": "SUSTENTA",
+      "nota": "diff byte a byte contra o CHANGELOG oficial baixado agora (1.732.330 bytes) vazio nas duas seções; 2.1.354 = 163 linhas e 160 itens, 2.1.355 = 4 linhas e 1 item; cc-delta-census.sh reproduz baseline 2.1.353, disco e processo 2.1.355, bridge 2.1.323.",
+      "criterio": {
+        "id": "CU1_CITACAO_DIVERGE",
+        "comando": "diff <(curl -s .../CHANGELOG.md | awk -v h='## 2.1.354' ...) data/2.1.354.txt; idem 2.1.355; wc -l; grep -c '^- '"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "Q_O_QUE_O_DELTA_TOCA_NO_ONION",
+      "veredito": "SUSTENTA",
+      "nota": "pergunta do esqueleto, aberta e bem formada; as omissões apontadas por este juiz (l.26, l.105, l.50) entram nela.",
+      "criterio": {
+        "id": "CU5_OMISSAO_DO_DELTA",
+        "comando": "leitura de data/2.1.354.txt inteiro"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_QUEM_SERVE_HOST_2_1_355_BRIDGE_2_1_323_REVISOR_2_1_332_1222",
+      "veredito": "SUSTENTA",
+      "nota": "reproduz: claude --version 2.1.355, census com bridge 2.1.323 e aviso de 27 versões, npm view 0.3.355 e 2.1.355, gh pr view 118 OPEN/MERGEABLE com o título citado, action 1.0.290 contra 1.0.298. Duas ressalvas: a contagem de processos é volátil (agora 7 na 2.1.355, 6 na 2.1.353, 1 na 2.1.332, 1 na 2.1.330, 0 na 2.1.354); e o currency-census, re-executado, ALCANÇOU o npm (claude-cli 2.1.355 em-dia, agent-sdk 0.3.355 medido), então o defeito «npm inalcançável» da narrativa é intermitente, não «igual à r33».",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "claude --version; bash .claude/validation/cc-delta-census.sh . --markdown; bash .claude/validation/currency-census.sh; npm view ...; gh pr view 118 no repo ⟨onion-bridge⟩ --json state,mergeable,title,headRefName; readlink /proc/<pid>/exe"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "Q_SUBIR_SDK_DO_BRIDGE_0_3_355_E_PIN_DO_REVISOR_1222",
+      "veredito": "SUSTENTA",
+      "nota": "o que diz é verdade (PR #118 OPEN e MERGEABLE, alvo 0.3.355, action atual 1.0.298); a perda da metade do hub é julgada na aresta SUPERSEDES correspondente.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "gh pr view 118 no repo ⟨onion-bridge⟩; npm view @anthropic-ai/claude-agent-sdk version"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_O_ALIAS_OPUS_PASSOU_A_PEDIR_UM_MODELO_QUE_A_GUARDA_VETAVA_1222",
+      "veredito": "EXAGERA",
+      "nota": "O núcleo reproduz: claude -p --model opus → só claude-opus-5-6, --model sonnet → só claude-sonnet-5-6; com a baseline de HEAD a guarda dá rc 2 para opus-5-6 (com e sem [1m]) e sonnet-5-6 por picker e por fallback. Mas o verified_against e a narrativa apoiam a sessão nova no «model opus do settings do usuário», e o ~/.claude/settings.json hoje não tem a chave model (python json → None; mtime 2026-12-22 16:04Z): a medição não reproduz e a causa da narrativa fica sem base.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "python3 -I -c 'import json,os; print(json.load(open(os.path.expanduser(\"~/.claude/settings.json\"))).get(\"model\"))'  → None"
+      },
+      "superacao": {
+        "classe": "entrega",
+        "achada": true,
+        "o_que": "Sessão nova nasce no Opus 5.6 sem depender de alias salvo: sem model no settings, o default do plano já é claude-opus-5-6; a afirmação certa é «toda sessão nova sem model fixado nasce no 5.6».",
+        "medida": "claude -p --max-turns 1 --output-format json 'responda apenas: ok' < /dev/null, de pasta fora do repo, SEM --model → modelUsage só com claude-opus-5-6 (rc 0)"
+      }
+    },
+    {
+      "alvo": "E_A_ESCADA_SOBE_PARA_O_5_6_NESTA_BRANCH_1222",
+      "veredito": "SUSTENTA",
+      "nota": "Medido no vivo: guarda com a baseline da branch → opus-5-6 picker/fallback 0/0 (e [1m] 0/0), sonnet-5-6 picker 2 e fallback 0, sonnet-5-5 picker 2 e fallback 2, opus-5-5 e opus-5 0; REGRA 70 (função check_fallback_model_parity isolada) fecha sem violação e acusa o mutante sem opus-5-6 no fallback; cópia sem a linha do 5.6 → rc 2 (mutante mata); sonda real 5 degraus ok rc 0; claude -p --model claude-sonnet-5-5 ok. Ressalvas: o verified_against diz radar-baselines l.56-59 para os 4 degraus, mas claude-opus-5 está na l.60; e a família premodelswitch_guard pelo lint-selftest.sh NÃO foi re-executada por mim (o load-lease P2 não liberou em 15 min, rc 124): os 6 casos do bloco «escada REAL» foram replicados à mão com os mesmos rc esperados.",
+      "criterio": {
+        "id": "CU6_CURA_QUEBRA_A_GUARDA",
+        "comando": "premodelswitch-guard.sh com ONION_RADAR_BASELINES=<HEAD e branch>; grep -v opus-5-6 > mutante; check_fallback_model_parity isolada; ops/model-lineup-probe.sh < /dev/null"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_A_SONDA_DA_ESCADA_MEDIA_SO_O_PRIMARIO_1222",
+      "veredito": "SUSTENTA",
+      "nota": "Reproduz com um claude falso que lê o stdin: a sonda de HEAD imprime só claude-fable-5-2 e sai rc 0; a da branch imprime os 5 degraus. A sonda real da branch: 5 ok, rc 0. O «desde quando não foi medido» é mensurável: o laço done <<< \"${models}\" com o claude -p sem < /dev/null já está no commit que criou a sonda (eaedbc83b, 2026-09-03, git log -S), então o defeito tem a idade da sonda.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "ONION_CC_BIN=<falso com cat >/dev/null> bash <sonda HEAD|branch> --baseline docs/onion/radar-baselines.yaml; git log -S'<<< \"${models}\"' -- ops/model-lineup-probe.sh"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_AGENTES_POR_TIER_ACOMPANHAM_O_5_6_SOZINHOS_1222",
+      "veredito": "EXAGERA",
+      "nota": "O label diz «medido o mesmo agente sonnet no 5.5 na 2.1.353 e no 5.6 na 2.1.354». Os transcritos não são o mesmo agente: na 2.1.353 os seis são branch-test-planner, branch-metaspec-checker e branch-documentation-writer (model: sonnet no frontmatter); na 2.1.354 o único no claude-sonnet-5-6 (24 turnos) é o general-purpose embutido, lançado com o parâmetro model sonnet do Agent (meta.json: isBuiltIn true, model sonnet). Nenhum agente com tier no frontmatter tinha rodado na 2.1.354 ou depois. Além disso, a triagem do git grep chama de «prosa histórica» o docs/onion/ci.md:10, que é doc vivo e está errado (diz claude-sonnet-5).",
+      "criterio": {
+        "id": "CU7_AFIRMACAO_EXAGERADA",
+        "comando": "python3 sobre ~/.claude/projects/*/*/subagents/*.jsonl com mtime >= 2026-12-21 19:40 (version e message.model) + o .meta.json de cada um (agentType, isBuiltIn)"
+      },
+      "superacao": {
+        "classe": "entrega",
+        "achada": true,
+        "o_que": "Medição direta do que o label afirma: um agente da casa com model: sonnet no frontmatter (research-agent), despachado pelo juiz na 2.1.355, rodou no claude-sonnet-5-6.",
+        "medida": "Agent(subagent_type=research-agent, 'responda ok'); transcrito agent-a28f70b1fb5411a5e.jsonl → version 2.1.355, message.model claude-sonnet-5-6; meta.json agentType research-agent, isBuiltIn false, model claude-sonnet-5-6"
+      }
+    },
+    {
+      "alvo": "E_NADA_DA_CASA_DESLIGA_O_THINKING_1222",
+      "veredito": "SUSTENTA",
+      "nota": "l.128 e l.137 conferem; env do processo com 0 nomes EXTRA_BODY/THINK; settings do usuário, settings.local do checkout do core, managed e projeto sem esses env nem alwaysThinkingEnabled. Ressalva: o git grep citado dá hoje 2 linhas, não 0, e as duas são prosa nova desta branch (KB l.329 e o comentário do yaml l.67); o «0 linhas» vale para HEAD, não para a branch que vai ao merge.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "git grep -nE 'CLAUDE_CODE_EXTRA_BODY|between_tools|alwaysThinkingEnabled|MAX_THINKING' -- ':!docs/evolution/research'; python3 json nos 4 settings"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_O_ESFORCO_VOLTA_PARA_MEDIUM_NO_5_6_1222",
+      "veredito": "EXAGERA",
+      "nota": "l.6 confere e grep ^effort: em agents, skills e commands dá 0. Mas o label conclui «quem usar o 5.6 trabalha em medium até alguém subir pelo /effort», e a casa fixa effort por chamada nos três workflows salvos (grep -c 'effort:' → decide-triage 2, meta-evolve-fanout 11, onion-research 16; ex.: verify opus effort high), além do juiz do cc-update com effort high. O alcance afirmado é maior que o medido.",
+      "criterio": {
+        "id": "CU7_AFIRMACAO_EXAGERADA",
+        "comando": "grep -c 'effort:' .claude/workflows/*.js; grep -n effort .claude/commands/meta/cc-update.md"
+      },
+      "superacao": {
+        "classe": "entrega",
+        "achada": true,
+        "o_que": "Afirmação no alcance medido: o default medium do 5.6 atinge a sessão e os subagentes despachados sem effort. Os workflows salvos e o juiz do cc-update já fixam o esforço por chamada, e esse é o padrão que a casa tem para a Q_ESFORCO.",
+        "medida": "grep -c 'effort:' .claude/workflows/*.js → 2, 11, 16; grep -rn '^effort:' .claude/agents .claude/skills .claude/commands → 0; python3 json no settings do usuário → effortLevel None"
+      }
+    },
+    {
+      "alvo": "Q_ESFORCO_PADRAO_DA_CASA_NO_5_6_1222",
+      "veredito": "SUSTENTA",
+      "nota": "pergunta legítima; a nota do E_O_ESFORCO mostra que o padrão de fixar effort por chamada já existe nos workflows.",
+      "criterio": {
+        "id": "CU7_AFIRMACAO_EXAGERADA",
+        "comando": "grep -c 'effort:' .claude/workflows/*.js"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_O_OPUS_PADRAO_PEDE_RETENCAO_DE_DADOS_1222",
+      "veredito": "SUSTENTA",
+      "nota": "l.11 confere; env e os quatro settings sem ANTHROPIC_DEFAULT_OPUS_MODEL; claude -p --model opus → claude-opus-5-6. «Toca material de cliente» é alcance não medido, compatível com a confiança 0.6 e o NÃO MEDIDO declarado.",
+      "criterio": {
+        "id": "CU7_AFIRMACAO_EXAGERADA",
+        "comando": "sed -n 11p data/2.1.354.txt; env | cut -d= -f1 | grep ANTHROPIC_DEFAULT; python3 json nos settings"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "Q_RETENCAO_DO_OPUS_5_6_ACEITA_OU_FIXAR_5_5_1222",
+      "veredito": "SUSTENTA",
+      "nota": "decisão do maestro, bem posta; o 5.5 segue no 3º degrau da escada medida.",
+      "criterio": {
+        "id": "CU6_CURA_QUEBRA_A_GUARDA",
+        "comando": "sed -n 56,60p docs/onion/radar-baselines.yaml"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_O_REVISOR_DO_CI_SEGUE_NO_SONNET_5_5_1222",
+      "veredito": "SUSTENTA",
+      "nota": "REVIEW_MODEL claude-sonnet-5-5 em onion-review.yml l.134 e onion-review-diagnose.yml l.46. Re-medi o binário 2.1.332 com stdout e stderr SEPARADOS: a linha [claude-code:unrecognized_model] sai só no STDERR, e o stdout é um JSON que parseia (modelUsage claude-sonnet-5-6, is_error false). A metade local do «não medido» da narrativa fica medida; o caminho da action (query_source sdk) no CI segue sem medida.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "git grep -n REVIEW_MODEL; ~/.local/share/claude/versions/2.1.332 -p --model claude-sonnet-5-6 --output-format json > out 2> err"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_COM_O_PIN_1222",
+      "veredito": "SUSTENTA",
+      "nota": "pergunta legítima; a pré-condição local (a linha unrecognized_model não suja o stdout do CLI 2.1.332) foi medida pelo juiz, e o que resta é a prova no CI.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "2.1.332 -p ... > out 2> err; python3 json.load(out)"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_O_INDICE_DA_MEMORIA_PASSA_DO_TETO_DE_CARGA_1222",
+      "veredito": "SUSTENTA",
+      "nota": "wc → 246 linhas e 33569 bytes; laço sobre as pastas de memória da conta → só o do core acima do teto; a linha 201 é de 12/12 e as datas das linhas 201-246 vão de 12/12 a 22/12; o lembrete de sistema deste juiz também cortou 46 de 246 linhas a partir da 201.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "wc -l -c <MEMORY.md do core>; for f in ~/.claude/projects/*/memory/MEMORY.md"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "Q_PODAR_O_INDICE_DA_MEMORIA_ABAIXO_DE_200_LINHAS_1222",
+      "veredito": "SUSTENTA",
+      "nota": "pergunta legítima e com teto medido.",
+      "criterio": {
+        "id": "CU2_MEDICAO_NAO_REPRODUZ",
+        "comando": "wc -l -c <MEMORY.md do core>"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_SUBAGENTSTOP_PERDE_O_VETO_DO_RELATORIO_1222",
+      "veredito": "SUSTENTA",
+      "nota": "l.114 da 2.1.354 e l.38 da 2.1.353 conferem byte a byte; a l.38 é o único item com SubagentStop na 2.1.353 (grep -n); o census não lista nenhum hook SubagentStop; baton-pulse.sh l.1385 confere. A ligação «structured output» com SubagentHandback é inferência, e a rodada a declara como tal.",
+      "criterio": {
+        "id": "CU1_CITACAO_DIVERGE",
+        "comando": "sed -n 114p data/2.1.354.txt; grep -n SubagentStop r33/data/2.1.353.txt; sed -n 1385p .claude/validation/baton-pulse.sh"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "Q_CONFERIR_O_RELATORIO_DO_AGENTE_SEM_SUBAGENTSTOP_1222",
+      "veredito": "SUSTENTA",
+      "nota": "pergunta reescrita para a rota oficial da l.114 (PreToolUse no StructuredOutput).",
+      "criterio": {
+        "id": "CU4_SUPERACAO_SEM_ALVO",
+        "comando": "sed -n 114p data/2.1.354.txt"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_CURAS_DE_WORKTREE_E_FUNDO_TOCAM_O_I3_1222",
+      "veredito": "SUSTENTA",
+      "nota": "l.30, l.31, l.32 e l.45 conferem; git worktree list dá agora 102 linhas (era 100, contagem volátil) e .claude/worktrees/agent-* dá 2. Não cita a l.105 (Remote Control), que toca a mesma superfície: ver omissões.",
+      "criterio": {
+        "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+        "comando": "sed -n 30,32p;45p data/2.1.354.txt; git -C <core> worktree list | wc -l; ls -d <core>/.claude/worktrees/agent-*"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "E_O_GREP_DO_BASH_TOOL_E_A_FUNCAO_DA_CASA_1222",
+      "veredito": "EXAGERA",
+      "nota": "O label diz que os filtros -vE «usados nos scripts de medição, eram o caso afetado» e chama a função de «shell da casa». Medido: a função grep é do próprio Claude Code (o corpo declara locals _cc_a e _cc_s), não da casa, e só existe na shell da ferramenta Bash; num bash filho (bash -c 'type grep') é /usr/bin/grep. Os scripts de medição rodam por bash <arquivo> e não eram afetados, como a própria narrativa diz. O label contradiz a narrativa.",
+      "criterio": {
+        "id": "CU7_AFIRMACAO_EXAGERADA",
+        "comando": "type grep; bash -c 'type grep'"
+      },
+      "superacao": {
+        "classe": "entrega",
+        "achada": true,
+        "o_que": "Afirmação no alcance medido: a cura da l.84 vale só para o grep digitado direto na ferramenta Bash, que é uma função do Claude Code; na 2.1.355 o filtro da l.84 devolve as mesmas linhas pela função e pelo binário.",
+        "medida": "printf 'a\\n\\n#c\\nb\\n' | grep -vE '(^#|^\\s*$)' → a b (função); o mesmo com command grep → a b; bash -c 'type grep' → /usr/bin/grep"
+      }
+    },
+    {
+      "alvo": "E_ITENS_MEDIDOS_SEM_TOQUE_NA_CASA_1222",
+      "veredito": "REPROVA",
+      "nota": "CU1: o nó cita «sandbox ... (l.20, l.79)», e nenhuma das duas é de sandbox. A l.20 é o atalho Shift+Up/Down de esforço, e a l.79 é a memória crescendo em auto mode com muitos branches. Os itens de sandbox são l.21, l.88, l.118 e l.142. Além disso, a faixa de nuvem e gateway «l.56-60» inclui a l.60 (troca de modelo na renovação do /login), que é item geral, não de provedor. As outras citações conferem (runs-on 12 ubuntu-latest; mcp_tool 0; availableModels 0; claude -p só na sonda; l.48).",
+      "criterio": {
+        "id": "CU1_CITACAO_DIVERGE",
+        "comando": "sed -n '20p;79p;21p;88p;118p;142p;60p' docs/evolution/research/radar-E3-2026-12-22-r34/data/2.1.354.txt"
+      },
+      "superacao": {
+        "classe": "entrega",
+        "achada": true,
+        "o_que": "Citações certas: sandbox = l.21, l.88, l.118 e l.142 (nenhum settings liga o sandbox); nuvem e gateway = l.53-54, l.56-59, l.121-122, l.124-125. A l.60 sai do balde de provedor e vira item a julgar por si: a sessão nova da casa roda no modelo default, porque o settings do usuário hoje não tem model.",
+        "medida": "sed -n 21p/88p/118p/142p → os quatro textos de sandbox; python3 json nos 4 settings → sandbox ausente; sed -n 60p → item de /login no modelo default"
+      }
+    },
+    {
+      "alvo": "CURA_DA_BRANCH",
+      "veredito": "SUSTENTA",
+      "nota": "CU6 não dispara. Medido: (1) guarda com a baseline da branch passa opus-5-6 (com e sem [1m]) por picker e fallback, passa sonnet-5-6 só por fallback e veta sonnet-5-5 nos dois; (2) o mutante sem a linha do 5.6 veta (rc 2); (3) a REGRA 70 fecha (fallbackModel = session_models[1:] + piso, também por python) e acusa o mutante do fallback; (4) o que SAI está dito: o nó E_A_ESCADA nomeia o claude-sonnet-5-5 e a bancada o cobra (r5=2); no yaml, porém, o comentário «O 5.5 fica como degrau» é ambíguo, porque fica o Opus 5.5 e o Sonnet 5.5 sai; (5) a cura do stdin funciona e o claude falso que lê o stdin mata a sonda antiga (1 linha). No git grep dos ids versionados, o que é configuração viva está coerente: fallbackModel, REVIEW_MODEL (deliberado, Q aberta) e o exemplo do especialista. Fixtures da bancada, o comentário l.68 do hook, o review-verdict.sh l.253, docs/evolution/** e docs/onion/graph/** são registro ou dado de teste. Ficaram para trás três lugares vivos (ver omissões): docs/onion/ci.md:10, o «Hoje: Opus 5.5» e o cabeçalho «reverificado 2026-11-18» da KB, e o exemplo do especialista, que avançou um pin versionado em vez de usar o alias opus. A l.5 diz que ids fixados em settings não seguem versões novas, e a REGRA 83 não varre .md. Não medido por mim: as famílias premodelswitch_guard e model_ladder pelo lint-selftest.sh (lease rc 124).",
+      "criterio": {
+        "id": "CU6_CURA_QUEBRA_A_GUARDA",
+        "comando": "premodelswitch-guard.sh × {HEAD, branch, mutante}; check_fallback_model_parity isolada × {settings, mutante}; ONION_CC_BIN falso × {sonda HEAD, branch}; git grep -nE 'claude-(opus|sonnet|haiku|fable)-[0-9]'"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "SUPERSEDES:E_QUEM_SERVE_HOST_2_1_355_BRIDGE_2_1_323_REVISOR_2_1_332_1222->r33#E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221",
+      "veredito": "SUSTENTA",
+      "nota": "o alvo existe na r33 (l.52), e o estado caiu: o host saiu da 2.1.353 para a 2.1.355 (claude --version, census).",
+      "criterio": {
+        "id": "CU4_SUPERACAO_SEM_ALVO",
+        "comando": "grep -n 'id: E_QUEM_SERVE_HOST_2_1_353_BRIDGE_2_1_323_REVISOR_2_1_332_1221' docs/evolution/research/radar-E3-2026-12-21-r33/radar-E3-2026-12-21-r33.kg.yaml"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "SUPERSEDES:Q_SUBIR_SDK_DO_BRIDGE_0_3_355_E_PIN_DO_REVISOR_1222->r33#Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221",
+      "veredito": "EXAGERA",
+      "nota": "O alvo existe (l.68 da r33), e o alvo do SDK caiu de 0.3.353 para 0.3.355. Mas o nó da r33 perguntava também pelo SDK do onion-brain-hub-app (KG-107), e o substituto não o menciona: a única menção a hub no r34 é «github». O hub segue com o SDK 0.3.323 instalado. Essa metade não caiu pela medição de hoje: sumiu na superação.",
+      "criterio": {
+        "id": "CU4_SUPERACAO_SEM_ALVO",
+        "comando": "grep -n 'id: Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221' docs/evolution/research/radar-E3-2026-12-21-r33/radar-E3-2026-12-21-r33.kg.yaml; grep -n 'onion-brain-hub-app\\|KG-107' docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml"
+      },
+      "superacao": {
+        "classe": "entrega",
+        "achada": true,
+        "o_que": "A pergunta r34 com as três partes: o bridge pelo PR #118 (0.3.355); o onion-brain-hub-app, hoje com o SDK 0.3.323 instalado e ^0.3.323 no package.json, subindo para 0.3.355 no KG-107; e o pin do revisor para a v1.0.298.",
+        "medida": "python3 json ⟨checkout do onion-brain-hub-app⟩/node_modules/@anthropic-ai/claude-agent-sdk/package.json → 0.3.323; grep no package.json do hub → ^0.3.323; npm view → 0.3.355"
+      }
+    },
+    {
+      "alvo": "SUPERSEDES:E_SUBAGENTSTOP_PERDE_O_VETO_DO_RELATORIO_1222->r33#E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221",
+      "veredito": "SUSTENTA",
+      "nota": "o alvo existe (l.138 da r33), e a capacidade que ele dava como oferecida foi revertida pela l.114 da 2.1.354, que cita «added in 2.1.353».",
+      "criterio": {
+        "id": "CU4_SUPERACAO_SEM_ALVO",
+        "comando": "grep -n 'id: E_SUBAGENTSTOP_PASSA_A_BARRAR_O_HANDBACK_1221' docs/evolution/research/radar-E3-2026-12-21-r33/radar-E3-2026-12-21-r33.kg.yaml; sed -n 114p data/2.1.354.txt"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    },
+    {
+      "alvo": "SUPERSEDES:Q_CONFERIR_O_RELATORIO_DO_AGENTE_SEM_SUBAGENTSTOP_1222->r33#Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221",
+      "veredito": "SUSTENTA",
+      "nota": "o alvo existe (l.154 da r33); a pergunta dependia do veto do SubagentStop, revertido, e o substituto a refaz sobre a rota oficial.",
+      "criterio": {
+        "id": "CU4_SUPERACAO_SEM_ALVO",
+        "comando": "grep -n 'id: Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221' docs/evolution/research/radar-E3-2026-12-21-r33/radar-E3-2026-12-21-r33.kg.yaml"
+      },
+      "superacao": {
+        "classe": "nenhuma",
+        "achada": false,
+        "o_que": "",
+        "medida": "sustenta: nada a superar"
+      }
+    }
+  ],
+  "omissoes": [
+    {
+      "item": "2.1.354 l.26: agentes de workflow com schema relatavam sucesso quando o filtro de conteúdo parava a resposta (regressão da 2.1.353)",
+      "superficie": ".claude/workflows/decide-triage.js, meta-evolve-fanout.js e onion-research.js (agent() com schema: PROPOSALS, VERDICT, FINDINGS, VERIFY_SCHEMA); 6 processos claude da conta seguem na 2.1.353 com a regressão",
+      "medida": "grep -nE 'schema' .claude/workflows/*.js → chamadas agent() com schema nos três (decide-triage l.106/l.119, meta-evolve-fanout l.130/l.154/l.172, onion-research l.277/l.288); readlink /proc/<pid>/exe dos processos claude → 6 na 2.1.353"
+    },
+    {
+      "item": "2.1.354 l.105: Remote Control — um start falho apagava a worktree e os commits não empurrados de uma sessão que voltava",
+      "superficie": "~/.claude/settings.json remoteControlAtStartup=true + worktrees do core (o E_CURAS_DE_WORKTREE cita l.30-32 e l.45, não a l.105)",
+      "medida": "python3 json ~/.claude/settings.json → remoteControlAtStartup True; git -C ⟨checkout do core⟩ worktree list | wc -l → 102"
+    },
+    {
+      "item": "lugares vivos com id de modelo versionado que ficaram para trás na cura",
+      "superficie": "docs/onion/ci.md:10 (diz que o revisor usa claude-sonnet-5 no --model de onion-review.yml:170,263; o vivo é REVIEW_MODEL claude-sonnet-5-5 na l.134, com --model nas l.418 e l.603); docs/knowledge-base/concepts/agent-orchestration.md l.327 («Hoje: Opus 5.5…») e cabeçalho da tabela «reverificado 2026-11-18» com linhas já de 2026-12-22; .claude/agents/development/claude-code-specialist.md l.208, onde o exemplo de settings recomendado avançou o pin para claude-opus-5-6 em vez do alias opus (l.5: ids fixados em settings não seguem versões novas; a REGRA 83 só varre .toml/.json/.yml/.yaml/.sh)",
+      "medida": "git grep -nE 'claude-(opus|sonnet|haiku|fable)-[0-9]' -- ':!docs/evolution/research' ':!docs/evolution/review' ':!docs/onion/graph'; sed -n 10p docs/onion/ci.md; grep -n 'REVIEW_MODEL' .github/workflows/onion-review.yml; sed -n 2731,2732p .claude/validation/lint-artifacts.sh"
+    },
+    {
+      "item": "2.1.354 l.50: lembretes e /loop rodavam duas vezes com a sessão aberta em duas janelas (confiança baixa)",
+      "superficie": ".claude/commands/meta/baton.md (o pulso é armável no /loop) + ops/session-open.sh l.59-61 e ops/onion-attach.sh (claude attach abre outra janela da mesma sessão)",
+      "medida": "grep -c '/loop' .claude/commands/meta/baton.md → 10; grep -n attach ops/session-open.sh → l.59-61; não reproduzi o duplo disparo"
+    }
+  ],
+  "cu4_superacao": "Das 4 SUPERSEDES, 3 se sustentam: o alvo existe na r33 (l.52, l.138, l.154) e o estado caiu pela medição de hoje (host 2.1.353 → 2.1.355; o veto do SubagentStop revertido pela l.114). A 4ª, Q_SUBIR_SDK (r33 l.68), EXAGERA: o substituto deixa cair o SDK do onion-brain-hub-app, ainda em 0.3.323 instalado (medido no node_modules), que a r33 perguntava junto com o KG-107. Superação: refazer a Q da r34 com o bridge (PR #118), o hub (0.3.323 → 0.3.355, KG-107) e o pin do revisor (v1.0.298)."
+}

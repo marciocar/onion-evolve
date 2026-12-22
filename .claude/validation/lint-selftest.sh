@@ -10540,6 +10540,29 @@ run_premodelswitch_guard_selftests() {
   if [ "${g1}" = 2 ] && [ "${g2}" = 0 ]; then record_pass "premodelswitch-guard: sem python3 → downgrade VETA (rc=2), lineup passa (rc=0)"
   else record_fail "premodelswitch-guard: sem python3" "downgrade rc=${g1} (esperado 2), lineup rc=${g2} (esperado 0)"; fi
   rm -rf "${np}"
+  # ── A ESCADA REAL (r34 do radar E3, ordem do maestro de 2026-12-22) ──────────────────────────────────────
+  # A 2.1.354 fez do Opus 5.6 e do Sonnet 5.6 os defaults (o alias `opus` passou a pedir claude-opus-5-6, medido
+  # por `claude -p --model opus`). As fixtures acima são sintéticas e não veem o baseline de verdade: sem estes
+  # casos, tirar o 5.6 do eixo E6 seguia verde e a guarda vetava o /model opus do maestro, como em 2026-10-03.
+  # Mutante: a cópia sem a linha do claude-opus-5-6 tem de vetar; a cópia limpa tem de passar antes (prova a cópia).
+  local real="${REPO_ROOT}/docs/onion/radar-baselines.yaml"
+  if [ -f "${real}" ]; then
+    _pgs() {  # <baseline> <to_model> <source> → rc
+      local rc=0
+      printf '{"hook_event_name":"PreModelSwitch","from_model":"claude-fable-5-2","to_model":"%s","requested_model":"%s","source":"%s","context_tokens":10}' "$2" "$2" "$3" \
+        | ONION_RADAR_BASELINES="$1" ONION_MODEL_SWITCH_LOG="${d}/log-real.jsonl" CLAUDE_PROJECT_DIR="${d}" bash "${hk}" >/dev/null 2>&1 || rc=$?
+      printf '%s' "${rc}"
+    }
+    cp "${real}" "${d}/real.yaml"
+    grep -v -E '^[[:space:]]*-[[:space:]]*claude-opus-5-6([[:space:]]|$)' "${d}/real.yaml" > "${d}/real-sem-5-6.yaml"
+    local r1 r2 r3 r4 r5 m1
+    r1="$(_pgs "${d}/real.yaml" claude-opus-5-6 picker)"; r2="$(_pgs "${d}/real.yaml" 'claude-opus-5-6[1m]' picker)"
+    r3="$(_pgs "${d}/real.yaml" claude-sonnet-5-6 fallback)"; r4="$(_pgs "${d}/real.yaml" claude-sonnet-5-6 picker)"
+    r5="$(_pgs "${d}/real.yaml" claude-sonnet-5-5 fallback)"; m1="$(_pgs "${d}/real-sem-5-6.yaml" claude-opus-5-6 picker)"
+    if [ "${r1}" = 0 ] && [ "${r2}" = 0 ] && [ "${r3}" = 0 ] && [ "${r4}" = 2 ] && [ "${r5}" = 2 ] && [ "${m1}" = 2 ]; then
+      record_pass "premodelswitch-guard: escada REAL — opus-5-6 passa (com e sem [1m]), piso sonnet-5-6 só por fallback, sonnet-5-5 fora; mutante sem o 5.6 VETA"
+    else record_fail "premodelswitch-guard: escada REAL" "opus-5-6=${r1} [1m]=${r2} (esperado 0 0); sonnet-5-6 fallback=${r3} picker=${r4} (0 2); sonnet-5-5=${r5} (2); mutante=${m1} (2)"; fi
+  else record_skip "premodelswitch-guard: escada REAL — ${real} ausente (adotante) → pulado"; fi
   rm -rf "${d}"
 }
 
@@ -44602,7 +44625,9 @@ run_model_ladder_selftests() {
   if grep -q "REGRA 71 (" <<< "${out}"&& grep -q "comando declara model:" <<< "${out}"; then record_pass "model-ladder: (f) REGRA 71: comando com model: ⇒ HARD"
   else record_fail "model-ladder: (f) REGRA 71" "$(_emit "${out}" | grep -E 'REGRA 71|HARD' | head -2 | tr '\n' '|' | cut -c1-200)"; fi
   # (g) sonda: claude falso — primário ok, fallback ok, piso negado ⇒ TSV com 3 linhas e exit 1
-  mkdir -p "${d}/bin"; printf '#!/usr/bin/env bash\ncase "$*" in *claude-sonnet-5*) echo "Error: model not available on this plan" >&2; exit 1;; esac; echo ok\n' > "${d}/bin/claude"; chmod +x "${d}/bin/claude"
+  # O claude falso LÊ o stdin, como o real (r34, 2026-12-22): sem o `< /dev/null` na sonda, a 1ª chamada engole o resto
+  # da lista de modelos e o jsonl sai com 1 linha. O falso que não lia o stdin deixava passar esse defeito.
+  mkdir -p "${d}/bin"; printf '#!/usr/bin/env bash\ncat >/dev/null\ncase "$*" in *claude-sonnet-5*) echo "Error: model not available on this plan" >&2; exit 1;; esac; echo ok\n' > "${d}/bin/claude"; chmod +x "${d}/bin/claude"
   out="$(ONION_CC_BIN="${d}/bin/claude" bash "${probe}" --baseline "${d}/bl.yaml" --jsonl "${d}/probe.jsonl" --timeout 5 2>&1)" && rc=0 || rc=$?
   if [ "${rc}" -eq 1 ] && grep -qE $'^claude-fable-5-1\tok' <<< "${out}"&& grep -qE $'^claude-sonnet-5\tdenied' <<< "${out}"&& [ "$(wc -l < "${d}/probe.jsonl")" -eq 3 ]; then
     record_pass "model-ladder: (g) sonda: ok/ok/denied por degrau, jsonl datado, exit 1 quando algum degrau nega"

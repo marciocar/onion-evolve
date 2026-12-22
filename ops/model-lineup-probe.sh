@@ -23,7 +23,9 @@ models="$(awk '
 printf 'model\tstatus\tseconds\tnote\n'; bad=0
 while IFS= read -r m; do
   t0=$(date +%s); status=ok; note=""
-  if o="$(timeout "${tmo}" "${cc}" -p --model "${m}" --max-turns 1 'responda apenas: ok' 2>&1)"; then
+  # `< /dev/null` (2026-12-22, r34 do radar E3): o `claude -p` lê o stdin, e o stdin do laço é a lista de modelos.
+  # Sem isto a 1ª chamada engolia o resto da lista: medido, a sonda mediu só o primário e saiu rc 0 com 5 degraus.
+  if o="$(timeout "${tmo}" "${cc}" -p --model "${m}" --max-turns 1 'responda apenas: ok' < /dev/null 2>&1)"; then
     grep -qi 'ok' <<< "${o}" || { status=unexpected; note="$(head -1 <<< "${o}" | cut -c1-80)"; }
   else
     rc=$?; status=denied; [ "${rc}" -eq 124 ] && status=timeout; note="$(printf '%s' "${o}" | grep -vE '^\s*$' | head -1 | cut -c1-80)"; bad=$((bad+1))

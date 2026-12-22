@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1670 itens abertos** em 205 grafo(s) com aberto (de 267 no escopo) · 194 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1676 itens abertos** em 206 grafo(s) com aberto (de 268 no escopo) · 195 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -2240,6 +2240,17 @@
 | 2.0 | `Q_RETESTE_DO_RESUME_DE_WORKFLOW_NA_2_1_353_1221` | radar-E3-2026-12-21-r33 | o resume de workflow na 2.1.353 ainda re-executa agentes terminados depois de morte de processo, como o diário de 2026-07-24 medi |
 | 1.2 | `Q_SENTINELA_DO_DISABLEALLHOOKS_NO_SETTINGS_DO_USUARIO_1221` | radar-E3-2026-12-21-r33 | qual contrapeso a casa adota para um disableAllHooks no settings do usuário: pin false no managed-settings.json (ato do maestro), |
 | 1.0 | `Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221` | radar-E3-2026-12-21-r33 | vale um SubagentStop que confira no last_assistant_message os campos que o brief do agente de execução exige (rc, caminhos, NÃO |
+
+## radar-E3-2026-12-22-r34 — 6 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_355_E_PIN_DO_REVISOR_1222` | radar-E3-2026-12-22-r34 | o PR #118 do onion-bridge (SDK 0.3.355) é mergeado e implantado pela sessão onion-messaging, o SDK do onion-brain-hub-app sobe d |
+| 2.8 | `Q_PODAR_O_INDICE_DA_MEMORIA_ABAIXO_DE_200_LINHAS_1222` | radar-E3-2026-12-22-r34 | o índice MEMORY.md do core desce para menos de 200 linhas e 25 KB (mover entradas antigas para o memory-archive-index, encurtar g |
+| 2.4 | `Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_COM_O_PIN_1222` | radar-E3-2026-12-22-r34 | o REVIEW_MODEL dos dois workflows de review sobe para claude-sonnet-5-6 junto com o pin da action v1.0.298, depois de medir se a l |
+| 2.0 | `Q_ESFORCO_PADRAO_DA_CASA_NO_5_6_1222` | radar-E3-2026-12-22-r34 | a casa fixa um effortLevel (high ou xhigh) no settings do projeto ou do usuário para o 5.6, ou declara effort: nos agentes de ju |
+| 2.0 | `Q_RETENCAO_DO_OPUS_5_6_ACEITA_OU_FIXAR_5_5_1222` | radar-E3-2026-12-22-r34 | o maestro aceita a retenção de dados do Opus 5.6 para o trabalho da casa e dos clientes, ou fixa ANTHROPIC_DEFAULT_OPUS_MODEL=cl |
+| 1.4 | `Q_CONFERIR_O_RELATORIO_DO_AGENTE_SEM_SUBAGENTSTOP_1222` | radar-E3-2026-12-22-r34 | vale um PreToolUse no StructuredOutput (e, se casar, no SubagentHandback) que confira os campos que o brief do agente de execuçã |
 
 ## coordenacao-selos-arquivo-2026-11 — 2 item(ns)
 

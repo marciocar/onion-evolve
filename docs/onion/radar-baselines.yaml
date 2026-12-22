@@ -13,17 +13,17 @@ axes:
     last_run: 2026-08-31
     kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
   - id: E3-claude-code-delta
-    last_run: 2026-12-21
-    cc_version: "2.1.353"   # versão do Claude Code na rodada (processo E disco) — instalada ≠ esta ⇒ SOFT "estratégia pode ter drift"
-    descartes: "juiz independente (opus não-fork, effort high): 8 sustentados, 6 exagerados e 1 reprovado (disableAllHooks lido como exposição nova quando a casa nunca fixou a chave e o settings.local.json do core segue vencendo o usuário; settings.local.json e .mcp.json medidos na worktree, onde faltam, e não no checkout do core; auto mode com sujeito errado; 82 linhas contadas como worktrees; resume de workflow afirmado; cura do sandbox posta sob times; 16 nós declarados para 14); 4 omissões medidas no core, 2 viraram nós"
-                            # rodada 33 (2.1.352->2.1.353, uma versão, 137 itens), conduzida por agente de execução na
-                            # worktree cc-r33. Processo e disco na 2.1.353. Bridge no SDK 0.3.323 (CLI 2.1.323, 25 atrás;
-                            # SDK atual 0.3.353), revisor na v1.0.290 (CLI 2.1.332). Toques: disableAllHooks do usuário
-                            # perde o pin do projeto, o modelo vê as 98 deny, subagente em pasta removida, SubagentStop barra o
-                            # handback, resume de workflow. Dois SUPERSEDES sobre a r32 (quem serve e o alvo da subida).
-                            # Guardas de deriva de binário NÃO medidas (cited_directive rc 4 por teto do load-lease com
-                            # carga ~30; channel_session não rodada). Grafo com 17 nós.
-    kg: docs/evolution/research/radar-E3-2026-12-21-r33/radar-E3-2026-12-21-r33.kg.yaml
+    last_run: 2026-12-22
+    cc_version: "2.1.355"   # versão do Claude Code na rodada (processo E disco) — instalada ≠ esta ⇒ SOFT "estratégia pode ter drift"
+    descartes: "juiz independente (opus não-fork, effort high): 21 sustentados, 5 exagerados e 1 reprovado em 27 alvos (itens sem toque com linhas de sandbox e de provedor erradas; sessão nova apoiada num model do settings do usuário que não existe mais; «o mesmo agente» em transcritos de agentes diferentes; esforço medium afirmado para toda a casa, mas os workflows fixam effort; grep da ferramenta chamado de função da casa; a pergunta da subida perdia o SDK do hub); 3 omissões medidas viraram nó, e 3 lugares vivos com id de modelo defasado foram curados"
+                            # rodada 34 (2.1.353->2.1.355, duas versões, 161 itens), conduzida por agente de execução na
+                            # worktree cc-r34. Processo e disco na 2.1.355. Bridge no SDK 0.3.323 (CLI 2.1.323, 27 atrás;
+                            # subida para 0.3.355 no PR #118 do onion-bridge), revisor na v1.0.290 (CLI 2.1.332). Toque
+                            # maior: Opus 5.6 e Sonnet 5.6 viram os defaults e a guarda PreModelSwitch vetava o 5.6; a
+                            # escada do E6 subiu para o 5.6 na mesma branch (ordem do maestro), com bancada e mutante, e a
+                            # sonda da escada, que media só o 1º degrau, foi curada. Guardas de deriva de binário verdes
+                            # na VPS (cited_directive e channel_session rc 0). Quatro SUPERSEDES sobre a r33. Grafo com 24 nós.
+    kg: docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml
   - id: E4-capital
     last_run: 2026-08-31
     kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
@@ -49,16 +49,23 @@ axes:
     # A guarda funcionou: barrou o que nao estava declarado, em vez de deixar passar em silencio.
     # SELO DIRETO DO MAESTRO (2026-11-11), NAO rodada E6: o Fable 5.2 entra no lugar do 5.1, com base na comparacao
     # dentro do Onion (docs/evolution/research/model-compare-onion-2026-11/). O 5.1 sai para o fallback nao mudar.
+    # ORDEM DIRETA DO MAESTRO (2026-12-22), NAO rodada E6 (o last_run segue 2026-09-02): «sempre as ultimas versoes
+    # similares como padrao». A 2.1.354 fez do Opus 5.6 o Opus default (o alias `opus` resolve para ele) e do Sonnet
+    # 5.6 o Sonnet default; sem esta linha a guarda vetaria o /model opus do maestro, o mesmo caso de 2026-10-03.
+    # O Opus 5.5 fica como degrau; o Sonnet 5.5 SAI (deixa de ser piso e passa a ser vetado na troca; segue disponivel na conta). Rodada: docs/evolution/research/radar-E3-2026-12-22-r34/.
     session_models:
       - claude-fable-5-2      # primario: sempre o maximo (doutrina)
-      - claude-opus-5-5       # novo Opus DEFAULT da plataforma (2.1.280; 1M de contexto)
+      - claude-opus-5-6       # Opus DEFAULT da plataforma desde a 2.1.354 (1M de contexto, $4/$20)
+      - claude-opus-5-5       # Opus default de 2.1.280 a 2.1.353; degrau mantido
       - claude-opus-5         # degrau anterior, MANTIDO: ordem = degradacao, e remover degrau fecha
                               # fallback que hoje funciona (guarda-por-lista-falha-pelo-vocabulario:
                               # conferir o diff pelo lado do que SAI)
     # ⚠️ SELO DIRETO DO MAESTRO (2026-10-05), tambem NAO rodada E6: "o sonnet default e o 5.5". O piso
     # sobe de claude-sonnet-5 para claude-sonnet-5-5 (Sonnet 5.5, o Sonnet atual da plataforma). A REGRA 70
     # barrou o 1o commit, que mudava so o fallbackModel do settings.json: a projecao andou sem a fonte.
-    session_floor: claude-sonnet-5-5   # piso: so por fallback; degradacao visivel
+    # 2026-12-22 (mesma ordem): o piso sobe para o Sonnet 5.6, default Sonnet desde a 2.1.354. O Sonnet 5.6 da erro
+    # com thinking `disabled` ou `between_tools` no CLAUDE_CODE_EXTRA_BODY; medido: nada da casa fixa essa chave.
+    session_floor: claude-sonnet-5-6   # piso: so por fallback; degradacao visivel
     descartes: "4/25 estratégias reprovadas pelo juiz Elenxo (itens 1, 3, 18, 25) + 3 contagens corrigidas; preço do Fable 5.1 = catálogo, não medido"
     kg: docs/evolution/research/fable-5-1-superacao-2026-09/fable-5-1-superacao-2026-09.kg.yaml
   - id: E7-treino-inferencia
