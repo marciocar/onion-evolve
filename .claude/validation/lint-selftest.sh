@@ -61072,7 +61072,7 @@ run_preflight_families_selftests() {
   #      bancada (_scene3d_browser), sem cópia própria que esqueça o PATH. Sem isso o (t6) pulava sob o pré-voo em
   #      toda máquina e o recibo da completa era recusado. MUTANTES: sem o repasse, e a scene_tour com o laço antigo.
   _pf_browser_ok() {  # $1 = preflight-run.sh · $2 = lint-selftest.sh
-    awk '/^out="\$\(env -i /{on=1} on{print} on && /lint-selftest\.sh/{exit}' "$1" | grep -qF '${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=' || return 1
+    grep -qF '${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=' <<< "$(awk '/^out="\$\(env -i /{on=1} on{print} on && /lint-selftest\.sh/{exit}' "$1")" || return 1
     awk '/ms-playwright/{f=NR} /^out="\$\(env -i /{e=NR} END{exit !(f && e && f < e)}' "$1" || return 1
     awk '/^run_scene_tour_selftests\(\) \{/{on=1} /^_family run_scene_tour_selftests$/{on=0} on' "$2" > "${2}.st" || return 1
     grep -qF 'br="$(_scene3d_browser)"' "${2}.st" && ! grep -q 'ms-playwright' "${2}.st"
