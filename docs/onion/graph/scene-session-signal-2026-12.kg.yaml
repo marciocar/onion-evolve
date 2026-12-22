@@ -52,7 +52,7 @@ nodes:
     verified_at: "2026-12-22"
     verified_against: "leitura do session_signal.py e dos casos do selftest"
     label: "Limites: o reply confere o repo, não um adversário com shell na mesma conta; a campainha só toca em sessão aberta com canal; o pedido chega como DADO, e a sessão decide responder."
-    narrative: "O texto vai só no corpo, depois do frontmatter do core; controle e cercas da moldura recusam. O remetente é rótulo e não concede nada. Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona (I3). O sinal vai ao checkout principal (local_path): sessão que roda numa worktree tem a campainha na worktree e não o vê. A caixa segue a tabela de papéis da campainha (role: source → inbox), achado do refutador; leitura e ack só contam com o sha256 igual."
+    narrative: "O texto vai só no corpo, depois do frontmatter do core; controle e cercas da moldura recusam. O remetente é rótulo e não concede nada. Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona (onion-invariants:I3). O sinal vai ao checkout principal (local_path): sessão que roda numa worktree tem a campainha na worktree e não o vê. A caixa segue a tabela de papéis da campainha (role: source → inbox), achado do refutador; leitura e ack só contam com o sha256 igual."
     provenance:
       source: "leitura do próprio artefato"
       locator: ".claude/utils/scene/session_signal.py (docstring, TETO DECLARADO)"
