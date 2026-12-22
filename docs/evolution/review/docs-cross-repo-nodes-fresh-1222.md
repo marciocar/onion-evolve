@@ -3,7 +3,8 @@ branch: docs/cross-repo-nodes-fresh-1222
 pr: 1965
 date: 2026-12-22
 reviewed_diff_sha256: dc00f7fceaff269426a814d84ad30f922e3f9fdc0fb3ec03a1b16772447a46a1
-reviewed_head: 2d0878e18
+reviewed_code_sha256: 055986e04316beab4a9c1f1409d705f4bd95fb63f2337021af282bf7170f621d
+reviewed_head: df631d618
 findings_total: 6
 findings_real: 5
 findings_blocking: 0
@@ -13,7 +14,7 @@ findings_fixed: 2
 verdict: APPROVED
 elenxo: true
 reviewer: "opus: 1ª passada isolada só de leitura (67d43e44e), APPROVED; 2ª passada isolada, só leitura em cópia mktemp, só do delta desde a 1ª (datas, comentário e private-cite), APPROVED"
-nota: "tokens e duração somam as duas passadas, medidos pelo harness (103186 tokens e 134 s; 106203 tokens e 186 s). O carimbo é o sha «atual» do review-artifact-check sobre o índice do commit da cura, por decisão do team-lead; a 2ª passada leu 2d0878e18 com o patch do delta aplicado, que é o conteúdo do commit da cura"
+nota: "tokens e duração somam as duas passadas, medidos pelo harness (103186 tokens e 134 s; 106203 tokens e 186 s). O carimbo é o sha «atual» do review-artifact-check sobre o índice do commit da cura, por decisão do team-lead; a 2ª passada leu 2d0878e18 com o patch do delta aplicado, que é o conteúdo do df631d618"
 ---
 
 # Passada adversarial: `docs/cross-repo-nodes-fresh-1222`
