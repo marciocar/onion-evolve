@@ -2,7 +2,7 @@
 branch: fix/kg-268-pulse-xwait-no-due
 pr: pendente
 date: 2026-12-22
-reviewed_diff_sha256: 4ef9122328cf664481c8971ee84f6755b2d3abf6e93437a19c23c737db9cf1a6
+reviewed_diff_sha256: 5ddd14cbfd4045589b219154291955151da8a3a49406e057290ca73078c4a598
 reviewed_code_sha256: 6d437aef86846f50a4b078e5d36fcf50f3f143414e7bddda948f4baec5572eb2
 reviewed_head: 1b2321ffe
 findings_total: 9
