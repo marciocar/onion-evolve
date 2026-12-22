@@ -240,10 +240,10 @@ home="$(mktemp -d)"; printf '[user]\n\tuseConfigOnly = true\n' > "${home}/.gitco
 # de um push à mão), a variável não existe e a bancada pega a vaga ela mesma.
 # ONION_SCENE_BROWSER também atravessa (SAC-1608): o HOME daqui é temporário, então o ms-playwright do usuário some, e
 # sem a variável o navegador headless só seria achado no PATH. Apagada, a scene_tour (t6) e a scene (k7, z5, z8)
-# pulavam e o recibo da completa era recusado no import. Sem a variável, o chrome-headless-shell do ms-playwright do
+# pulavam e o recibo da completa era recusado no import. Sem a variável (ou com um caminho que não executa), o chrome-headless-shell do ms-playwright do
 # HOME REAL vira o valor dela aqui, antes de o HOME trocar: é o navegador que o playwright instala por usuário, e sem
 # isso a máquina que só o tem (sem chromium no PATH) seguia pulando. A ordem da bancada (_scene3d_browser) segue a mesma.
-if [ -z "${ONION_SCENE_BROWSER:-}" ]; then
+if [ -z "${ONION_SCENE_BROWSER:-}" ] || [ ! -x "${ONION_SCENE_BROWSER}" ]; then
   for _sb in "${HOME:-/nonexistent}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
     [ -x "${_sb}" ] && { ONION_SCENE_BROWSER="${_sb}"; break; }
   done
