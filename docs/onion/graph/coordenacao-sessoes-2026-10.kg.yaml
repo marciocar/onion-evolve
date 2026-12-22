@@ -57,7 +57,7 @@ external_edges:
   - from: Q_COORD_CORE_WRAPPER_CLONE_SERVIDO_LEITOR
     to: "docs/onion/graph/company-brain-multiaudiencia-2026-10.kg.yaml#E_MA_MCP_CLONE_SERVIDO_PARADO_1028"
     edge_type: TRACES_TO
-  # 2026-10-31: a aresta entre repos do kg-ssot esperava a superfície de escrita; ela decidiu em 2026-11-04, e desde 2026-11-05 o parque é o da D_CROSS_REPO_CONTRACT_1104 (carimbo de 2026-11-21)
+  # 2026-10-31: a aresta entre repos do kg-ssot esperava a superfície de escrita; ela decidiu em 2026-11-04, e desde 2026-11-05 o parque é o da D_CROSS_REPO_CONTRACT_1104 (carimbo de 2026-12-13)
   - from: Q_COORD_KGSSOT_ARESTA_ENTRE_REPOS_URL_FIXADA
     to: "docs/onion/graph/company-brain-multiaudiencia-2026-10.kg.yaml#Q_MA_WRITE_SURFACE"
     edge_type: DEPENDS_ON
