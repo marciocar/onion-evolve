@@ -12,7 +12,7 @@ duration_min: 6
 findings_fixed: 9
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: general-purpose opus (três passadas: o diff inteiro, as curas e os nits)
+reviewer: general-purpose opus (duas passadas medidas: o diff inteiro e as curas; a dos nits, pendente)
 nota: "tokens somados das duas passadas grandes (110k + 105k), a 3ª é curta; o 9º achado da 1ª passada (base defasada) se curou no rebase e não conta como real do código"
 ---
 
@@ -44,7 +44,7 @@ linha na README da cena e o grafo `scene-session-signal-2026-12`.
 
 2ª passada (as curas, commit 7d8888af3): as seis curas certas; 3 nits reais, todos curados em 401dab82e
 (carimbo ilegível vai ao inbound sem traceback; surrogate solto recusa rc 2, caso novo; o temporário do registro não
-sobra numa falha). 3ª passada conferiu essas curas.
+sobra numa falha). A 3ª passada, sobre essas curas, foi pedida ao mesmo refutador e está pendente no fechamento deste resíduo.
 
 ## Mutantes
 
