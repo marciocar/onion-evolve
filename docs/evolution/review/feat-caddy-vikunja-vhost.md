@@ -2,20 +2,20 @@
 branch: feat/caddy-vikunja-vhost
 pr: pendente
 date: 2026-12-22
-reviewed_diff_sha256: 6271f4e6ba57f3a1fac6024792bb1e839bf3cfca9b9209f1633281782cc94d65
-reviewed_code_sha256: 2cccc13b5344e73ff41bf29b286d1deaeb3879af9b590a935cc39ae980ff328f
+reviewed_diff_sha256: 299624f8d092ef7f03b4a3d5463f95c693e56f171a31e8b81bedb429a40d23fa
+reviewed_code_sha256: 833d63ceecd35e76cf9f30312509e94952808cfc10abe1c0c9321a7f405d5986
 reviewed_head: bc4ac9118
-findings_total: 8
-findings_real: 8
+findings_total: 9
+findings_real: 9
 findings_blocking: 0
 tokens: 107804
-duration_min: 5
-findings_fixed: 2
+duration_min: 6
+findings_fixed: 4
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "subagente general-purpose, mandato REFUTAR, só leitura, numa cópia mktemp -d (Caddyfile, conf.d, instalador e o compose do Vikunja), com caddy v2.11.4 local"
-nota: "Duas passadas do mesmo refutador: a 1ª sobre o vhost (6 achados, 0 bloqueantes; curados o nº 2 e o nº 5), a 2ª só sobre as curas (2 achados, 0 bloqueantes, APPROVED). tokens conta só a 1ª passada (107804); a 2ª não devolveu a contagem."
+nota: "Três passadas do mesmo refutador: a 1ª sobre o vhost (6 achados, 0 bloqueantes; curados o nº 2 e o nº 5), a 2ª só sobre as curas (2 achados, 0 bloqueantes; o nº 7 curado por decisão do lead com frame-ancestors 'self'), a 3ª sobre a troca para 'self' (1 NIT, curado com o texto do refutador; depois só se requebrou a linha longa do comentário, sem mudar palavra). tokens conta só a 1ª passada (107804); a 2ª e a 3ª não devolveram a contagem."
 ---
 
 # Passada adversarial: `feat/caddy-vikunja-vhost`
@@ -24,7 +24,7 @@ nota: "Duas passadas do mesmo refutador: a 1ª sobre o vhost (6 achados, 0 bloqu
 
 - **`ops/caddy/conf.d/vikunja.caddy`** (novo): `task.onionevolve.com` → `reverse_proxy 127.0.0.1:3456` da raiz (o SPA e a
   API `/api/v1` do Vikunja 2.8.0 no mesmo processo), `encode zstd gzip`, `request_body max_size 25MB` (o app limita a
-  20 MB), `X-Content-Type-Options`, `Referrer-Policy`, `X-Robots-Tag noindex`, CSP só com `frame-ancestors 'none'` e
+  20 MB), `X-Content-Type-Options`, `Referrer-Policy`, `X-Robots-Tag noindex`, CSP só com `frame-ancestors 'self'` e
   `# verify: https://task.onionevolve.com/api/v1/info 200`. Instalado pelo `ops/install-caddy-config.sh` sem mudança nele.
 
 ## Achados
@@ -42,15 +42,18 @@ nota: "Duas passadas do mesmo refutador: a 1ª sobre o vhost (6 achados, 0 bloqu
 5. **NIT, curado.** O comentário dizia 502 antes da subida; sem DNS é 000. Corrigido.
 6. **NIT, declarado.** O arquivo não passa no `caddy fmt` (espaços, não tabs), como `gmill.caddy` e `sandbox.caddy`; o
    instalador não cobra.
-7. **LIMITE, declarado (2ª passada).** `frame-ancestors 'none'` também barra iframe da própria origem; se o Vikunja
-   pré-visualizar anexo (PDF) em iframe próprio, quebra. Cura escolhida: manter `'none'` e testar a pré-visualização de
-   anexo no navegador na 1ª subida; a troca para `'self'` fica como saída se quebrar.
+7. **LIMITE, curado (2ª passada, decisão do lead).** `frame-ancestors 'none'` também barrava iframe da própria origem;
+   se o Vikunja pré-visualizar anexo em iframe próprio, quebraria. Cura: `frame-ancestors 'self'`, que fecha o
+   clickjacking vindo de outra origem do mesmo jeito. A 3ª passada mediu o `'self'` em 200 e 101 e o validate do estágio.
 8. **NIT, declarado (2ª passada).** O CSP sai duplicado quando o upstream manda o seu; o navegador aplica os dois, e o
    nosso só trata de iframe.
 
 Medido e não refutado: `caddy validate` do estágio com todos os conf.d; ordem das diretivas no adapt (headers,
 request_body, encode, reverse_proxy); o `sed` do instalador extrai a linha do verify; websocket 101 com eco; SSE sem
 `Content-Encoding` e sem buffer; upload de 21 MB e multipart de 20 MiB passam, 26 MB dá 413 (com e sem chunked).
+
+9. **NIT, curado (3ª passada).** O comentário dava como fato que a prévia de anexo usa iframe (hipótese da 2ª passada,
+   nunca medida). Reescrito com o texto do refutador: «como uma prévia de anexo, se o app usar iframe (não medido)».
 
 ## Mutantes
 
@@ -60,7 +63,7 @@ instalador contra o conf.d real.
 ## Limites declarados
 
 - Não medido no Vikunja real: `/api/v1/info` 200 sem autenticação, o websocket e o SSE dele, os cabeçalhos que ele manda,
-  e se `20MB` do app é MB ou MiB.
+  se `20MB` do app é MB ou MiB, e se a prévia de anexo usa iframe.
 - Os vhosts vivos 0640 em `/etc/caddy/conf.d/` não foram lidos; colisão de host com eles só aparece no estágio do install.
 - O pré-voo `--plan` do install hoje morre em `hooks.caddy` (onion-messaging proxia `127.0.0.1:3061` e `:8790`, fora da
   coluna de upstreams do `service-vhosts.tsv`): defeito à parte, que barra qualquer install, inclusive este.
