@@ -3,16 +3,16 @@ branch: feat/kg-365-model-guard-release
 pr: pendente
 date: 2026-12-22
 reviewed_diff_sha256: pendente
-reviewed_head: 35e168238
-findings_total: 13
-findings_real: 13
+reviewed_head: 3424ef672
+findings_total: 17
+findings_real: 17
 findings_blocking: 3
-tokens: 315895
-duration_min: 15
-findings_fixed: 11
+tokens: 400880
+duration_min: 17
+findings_fixed: 13
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "general-purpose opus, 3 passadas isoladas (sem fork) numa cópia mktemp: artefato inteiro, delta 1, delta 2"
+reviewer: "general-purpose opus, 4 passadas isoladas (sem fork) numa cópia mktemp: artefato inteiro, delta 1, delta 2, delta do ciclo"
 nota: "a 1ª passada REPROVOU (F1 a F7); a 2ª aprovou com ressalvas (A1 a A3 e TAB), curadas; a 3ª aprovou com 2 ressalvas baixas, declaradas como limite"
 ---
 
@@ -44,6 +44,14 @@ visível. O `onFailure: block` sai do settings, porque o hook não veta mais.
 
 3ª passada (delta 2, head 35e168238), APROVADO COM RESSALVAS: as duas ressalvas estão em Limites.
 
+4ª passada (delta do ciclo, heads c4bb9982c e 3424ef672): o ID_RE do `engineer-cycle.sh` e o CARD do
+`posttooluse-cycle-receipt.sh` passam a ler o id do kg local com etiqueta (KG-vps-383), achado ao conduzir este card
+pelo ciclo. APROVADO COM RESSALVAS:
+- D1 (média): o CARD_RE do condutor seguia recusando o card com etiqueta. Curado.
+- D2 (baixa): falso-positivo novo (`PR-de-2` virava subtarefa). Curado: a etiqueta fica presa a `KG-[a-z]{2,8}-`, a forma do NAME_RE do adapter.
+- D3 (baixa, mesma classe de antes): `KG-vps-383x` trunca para `KG-vps-383`. Fica como limite.
+- D4 (plausível): etiqueta com hífen. Fechado: o NAME_RE do adapter não aceita hífen.
+
 ## Mutantes
 
 - O veto de volta (`ladder=ahead; _log block; exit 2`): reprova na bancada (limpa rc 0, mutante rc 2).
@@ -51,6 +59,8 @@ visível. O `onFailure: block` sai do settings, porque o hook não veta mais.
 - Sem a cura F1, sem `_j` ou sem o alfabeto: reprovam (2ª passada).
 
 ## Limites declarados
+
+- O regex do id com etiqueta não tem caso próprio na bancada; as famílias engineer_cycle e cycle_receipt passaram 340/340 com a forma intermediária.
 
 - O canônico não normaliza o número: `claude-opus-6`, `-06` e `-6-0` geram três pendências e três cards. Ids com
   `-0` já existiram (`claude-sonnet-4-0`); o custo é um card a mais, que o portão de busca do `item.create` costuma pegar.
