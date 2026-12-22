@@ -2,7 +2,8 @@
 branch: chore/e6-lineup-5-6
 pr: 1971
 date: 2026-12-22
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f54c4714dca08453ead73e84f95a8bd9a537537dfac5af84e976b3ed105bd109
+reviewed_code_sha256: afb49c0d3385f292c7b96ad0bd6120aa264d7e48b5c99d6e7935272f721c49a9
 reviewed_head: 5a628de355039587a56502b81159e21fb88b3b16
 findings_total: 3
 findings_real: 3
