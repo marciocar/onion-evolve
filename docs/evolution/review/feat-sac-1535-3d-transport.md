@@ -2,7 +2,8 @@
 branch: feat/sac-1535-3d-transport
 pr: 1970
 date: 2026-12-22
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8ecdde03db8f26687fb532caf3e3da03e5d23aae5bf9cd70afaa6e96e1b99878
+reviewed_code_sha256: ed43be8738309e8cfab649801f7db7f505855290d8eb5008da3015ff76cafa9e
 reviewed_head: a4b48097ee0ef8772645086ecc40d694faf20e7c
 findings_total: 12
 findings_real: 11
