@@ -76465,7 +76465,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   "${G[@]}" -C "${sb}/lw12" fetch -q "${sb}/lww12" "${W2}"; "${G[@]}" -C "${sb}/lw12" merge -q --no-ff -m "Merge PR" "${W2}" >/dev/null 2>&1
   WC="$("${G[@]}" -C "${sb}/lw12" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lww12" fetch -q "${sb}/lw12" "${WC}"
   _ec_x12() { local a ra
-    "${G[@]}" -C "${sb}/tw12" diff --name-only "${W1}" "${W2}" | grep -q '^"' || { EC_WHY="fixture: o git devia citar o caminho com acento"; return 1; }
+    grep -q '^"' <<< "$("${G[@]}" -C "${sb}/tw12" diff --name-only "${W1}" "${W2}")" || { EC_WHY="fixture: o git devia citar o caminho com acento"; return 1; }
     _ec_state full "${sb}/tw12" collect,refine,start,task,validate-task,task-check,pre-pr "${W1}"; _ec_card "${AC}" '[]' "${T1}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/w"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${W2}" "${WC}" > "${sb}/view.json"
@@ -76481,7 +76481,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   "${G[@]}" -C "${sb}/lw13" fetch -q "${sb}/lww13" "${P2}"; "${G[@]}" -C "${sb}/lw13" merge -q --no-ff -m "Merge PR" "${P2}" >/dev/null 2>&1
   PC="$("${G[@]}" -C "${sb}/lw13" rev-parse HEAD)"; "${G[@]}" -C "${sb}/lww13" fetch -q "${sb}/lw13" "${PC}"
   _ec_x13() { local a ra
-    "${G[@]}" -C "${sb}/tw13" diff --name-only "${P1}" "${P2}" | grep -qxF ':(top)z.sh' || { EC_WHY="fixture: o arquivo com mágica de pathspec devia estar no delta"; return 1; }
+    grep -qxF ':(top)z.sh' <<< "$("${G[@]}" -C "${sb}/tw13" diff --name-only "${P1}" "${P2}")" || { EC_WHY="fixture: o arquivo com mágica de pathspec devia estar no delta"; return 1; }
     _ec_state full "${sb}/tw13" collect,refine,start,task,validate-task,task-check,pre-pr "${P1}"; _ec_card "${AC}" '[]' "${T1}"
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/p"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","mergeCommit":{"oid":"%s"}}' "${P2}" "${PC}" > "${sb}/view.json"
