@@ -2,7 +2,7 @@
 branch: fix/sac-1579-radar-meta-order
 pr: pendente
 date: 2026-12-22
-reviewed_diff_sha256: f9441561a1e440acefed340e3fa9abe149e8721678bb3e9acd4cf5593eba830f
+reviewed_diff_sha256: ef270995d0c048250461423a39ac78187544ab5161303cf08f8327348e7c1b7c
 reviewed_code_sha256: 0dd3b29dcca7ac75b2840d34ed6014d027bad7ac8af6414d34dc4ccf9106ea57
 reviewed_head: e1f114b152bda64ba4fd07801d446b855dad2adf
 findings_total: 2
