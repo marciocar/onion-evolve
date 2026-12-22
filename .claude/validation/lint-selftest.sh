@@ -74642,7 +74642,7 @@ BP_RL
   _bp_rl1() { local a m; rm -f "${sb}/state-rl/last-pulse-sid-rl.tsv"; a="$(_bprl "$1" --tsv --self sid-rl)"; m="$(_bprl "$1")"
     BP_WHY="$(grep -E '^(realloc|gap)' <<< "${a}" | tr '\t\n' ' |' | head -c 600) · 1ª: $(head -1 <<< "${m}") · carimbo: $(grep realloc "${sb}/state-rl/last-pulse-sid-rl.tsv" 2>/dev/null | tr '\t' ' ')"
     grep -q "^realloc${T}8003${T}REALLOC${T}nb${T}${T}2${T}/proc${T}REALOCAR: 2 gates pesados na máquina (teto 1) · carga 3.00 · fica: pid 8001 «pre-commit» 20min (dona rl-sess) · realocar: pid 8003 «cycle-advance» SAC-77 10min (cwd /elsewhere, dona NÃO MEDIDA) · cura: a dona fecha em checkpoint (ONION_PRECOMMIT_CHECKPOINT=1 git commit) e manda o gate completo à rota «nb» (onion-nb) (o pulso não mata)\$" <<< "${a}" \
-      && head -1 <<< "${m}" | grep -q '^REALOCAR: 2 gates' \
+      && grep -q '^REALOCAR: 2 gates' <<< "$(head -1 <<< "${m}")" \
       && grep -q "^realloc${T}2${T}3.00${T}8003\$" "${sb}/state-rl/last-pulse-sid-rl.tsv"; }
   _bpcase "(rl1) 2 gates de topo na máquina saem REALOCAR com a dona, o card e a rota (SAC-1580)" \
     "    if _over or _hot:" "    if False:" _bp_rl1
@@ -74669,7 +74669,7 @@ BP_RL
   # (rl4) o REALOCAR acorda o --quiet mesmo com o sha igual, e sai na 1ª linha
   _bp_rl4() { local sha q; sha="$(_bprl "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bprl "$1" --quiet --last-sha "${sha:-0}")"
     BP_WHY="sha=${sha} · $(head -c 300 <<< "${q}")"
-    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && head -1 <<< "${q}" | grep -q '^REALOCAR: 2 gates'; }
+    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q '^REALOCAR: 2 gates' <<< "$(head -1 <<< "${q}")"; }
   _bpcase "(rl4) REALOCAR não deixa a batida calar no --quiet" \
     "changed = changed or bool(REALLOC)" "changed = changed or False" _bp_rl4
   rm -rf "${sb}"
