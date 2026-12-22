@@ -50,7 +50,7 @@ input="$(cat 2>/dev/null)" || input=""
 read -r ev from to req src ctx usd < <(printf '%s' "${input}" | python3 -I -c '
 import json,sys
 d=json.load(sys.stdin)
-g=lambda k: str(d.get(k,"") or "").replace(" ","_") or "-"
+g=lambda k: "".join("_" if c.isspace() else c for c in str(d.get(k,"") or "")) or "-"
 print(g("hook_event_name"),g("from_model"),g("to_model"),g("requested_model"),g("source"),g("context_tokens"),g("estimated_cache_write_usd"))' 2>/dev/null) || {
   # JSON ilegível cai aqui também (2026-11-04): o `{}` de antes dava evento vazio e exit 0, a falha virando permissão.
   # SEM python3 (ausente ou morto) o `read` falhava e a guarda saía 0 — downgrade liberado por dentro, que o
@@ -153,6 +153,7 @@ if [ "${newer}" = 0 ]; then
   exit 0
 fi
 ladder=ahead; _log allow
+to_base="claude-${tfam}-${tver}"   # canônico: outra grafia do mesmo modelo novo é UMA pendência e UM card
 # CORREÇÃO: a escada ficou para trás do modelo. Registro local (uma linha por modelo) + card (uma vez por modelo).
 if [ -n "${ONION_MODEL_LINEUP_STATE:-}" ]; then sdir="${ONION_MODEL_LINEUP_STATE}"
 elif [ -n "${XDG_STATE_HOME:-}" ]; then sdir="${XDG_STATE_HOME}/onion/model-lineup"
@@ -176,8 +177,9 @@ bash "$2" item.create --title "$3" --origin achado --priority 2 --no-match "$4" 
   title="[core] escada de modelos: selar ${to_base} no eixo E6 (troca do maestro para modelo mais novo que a escada)"
   desc="A guarda PreModelSwitch liberou ${from_base} → ${to_base} (${src}) em $(date -u +%F): o modelo é mais novo que session_models de docs/onion/radar-baselines.yaml. Selar na escada e projetar settings.json:fallbackModel (REGRA 70). Pendência local: ${pending}."
   if command -v setsid >/dev/null 2>&1; then
-    setsid -f bash -c "${card_sh}" _ "${root}" "${tm}" "${title}" "${to_base}" "${desc}" "${mark}" </dev/null >/dev/null 2>&1 || rm -f "${mark}"
-  else
+    setsid -f bash -c "${card_sh}" _ "${root}" "${tm}" "${title}" "${to_base}" "${desc}" "${mark}" </dev/null >/dev/null 2>&1 && card_fg=0 || card_fg=1
+  else card_fg=1; fi
+  if [ "${card_fg}" = 1 ]; then   # sem setsid, ou setsid sem -f (busybox): subshell em segundo plano
     ( bash -c "${card_sh}" _ "${root}" "${tm}" "${title}" "${to_base}" "${desc}" "${mark}" ) </dev/null >/dev/null 2>&1 &
     disown 2>/dev/null || true
   fi

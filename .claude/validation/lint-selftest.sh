@@ -10540,6 +10540,7 @@ run_premodelswitch_guard_selftests() {
   _case "Pre → fable-5-1[1m] (sufixo ignorado) → passa"        allow/restored "${d}/bl.yaml" PreModelSwitch 'claude-fable-5-1[1m]'
   _case "Pre → fable-5-2 (mais novo, mesma família) → LIBERA e corrige" allow/ahead "${d}/bl.yaml" PreModelSwitch claude-fable-5-2
   _case "Pre → fable-5-2[1m] de novo → libera sem 2ª pendência" allow/ahead "${d}/bl.yaml" PreModelSwitch 'claude-fable-5-2[1m]'
+  _case "Pre → us.anthropic.claude-fable-5-2-v1:0 (mesmo novo, outra grafia) → sem 2ª pendência" allow/ahead "${d}/bl.yaml" PreModelSwitch 'us.anthropic.claude-fable-5-2-v1:0'
   _case "Pre → opus-6 (geração nova) → LIBERA e corrige"       allow/ahead "${d}/bl.yaml" PreModelSwitch claude-opus-6
   _case "Pre → mythos-5 (família nova, geração ≥ escada) → LIBERA e corrige" allow/ahead "${d}/bl.yaml" PreModelSwitch claude-mythos-5
   _case "Pre → sonnet-5 (abaixo do piso) → passa DEGRADADA"    allow/degraded "${d}/bl.yaml" PreModelSwitch claude-sonnet-5
@@ -10555,6 +10556,7 @@ run_premodelswitch_guard_selftests() {
   PG_FROM=claude-haiku-4-5-20251001 _case "Pre fora da escada → primário → RESTAURA"   allow/restored "${d}/bl.yaml" PreModelSwitch claude-fable-5-1
   _case "Pre → fable-5-1 com data (outra grafia do primário) → o degrau" allow/restored "${d}/bl.yaml" PreModelSwitch claude-fable-5-1-20261101
   _case "Pre → us.anthropic.claude-opus-5-v1:0 (prefixo de região) → o degrau" allow/same "${d}/bl.yaml" PreModelSwitch 'us.anthropic.claude-opus-5-v1:0'
+  PG_FROM=claude-sonnet-5-5 _case "Pre piso → piso com data → segue DEGRADADA" allow/degraded "${d}/bl.yaml" PreModelSwitch claude-sonnet-5-5-20261101
   _case "Pre → id com aspas e \$( (injeção) → ilegível, unknown" allow/unknown "${d}/bl.yaml" PreModelSwitch 'claude-opus-9\",\"decision\":\"block;$(id)'
   local rc=0; printf '' | ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" bash "${hk}" >/dev/null 2>&1 || rc=$?
   [ "${rc}" = 0 ] && record_pass "premodelswitch-guard: payload vazio → passa (rc=0)" || record_fail "premodelswitch-guard: payload vazio" "rc=${rc}"
@@ -10565,15 +10567,15 @@ run_premodelswitch_guard_selftests() {
      && grep -q -- '--origin achado' "${d}/tm.calls" && grep -q -- '--no-match claude-fable-5-2' "${d}/tm.calls"; then
     record_pass "premodelswitch-guard: correção 3/3 — pendência e card UMA vez por modelo mais novo, card com --origin achado e busca antes"
   else record_fail "premodelswitch-guard: correção" "pendência=[${pl}] cards=${cl}: $(head -c 300 "${d}/tm.calls" 2>/dev/null)"; fi
-  # log: 19 eventos → 19 linhas JSON válidas, cada uma com UMA chave decision, nenhuma com block
+  # log: 21 eventos → 21 linhas JSON válidas, cada uma com UMA chave decision, nenhuma com block
   local n; n="$(grep -c . "${d}/log.jsonl" 2>/dev/null || echo 0)"
-  if [ "${n}" = 19 ] && ! grep -q '"decision":"block"' "${d}/log.jsonl" && grep -q '"ladder":"ahead"' "${d}/log.jsonl" \
+  if [ "${n}" = 21 ] && ! grep -q '"decision":"block"' "${d}/log.jsonl" && grep -q '"ladder":"ahead"' "${d}/log.jsonl" \
      && python3 -I -c 'import json,sys
 for l in open(sys.argv[1]):
     if l.count("\"decision\"")!=1: sys.exit(1)
     json.loads(l)' "${d}/log.jsonl"; then
-    record_pass "premodelswitch-guard: log 19/19 JSON válido, uma decision por linha, nenhum block"
-  else record_fail "premodelswitch-guard: log" "esperava 19 linhas JSON sem block, veio ${n}: $(grep -m1 block "${d}/log.jsonl" 2>/dev/null | head -c 200)"; fi
+    record_pass "premodelswitch-guard: log 21/21 JSON válido, uma decision por linha, nenhum block"
+  else record_fail "premodelswitch-guard: log" "esperava 21 linhas JSON sem block, veio ${n}: $(grep -m1 block "${d}/log.jsonl" 2>/dev/null | head -c 200)"; fi
   # card LENTO e falho: o hook devolve o pipe em < 3 s sem vazar a saída do tm (o card corre fora dele), e o tm que
   # falha com rc 3 apaga o marcador para a próxima troca tentar de novo
   printf '#!/usr/bin/env bash\necho TMLEAK; echo TMLEAK >&2; sleep 8; exit 3\n' > "${d}/tm-slow.sh"
@@ -10586,6 +10588,14 @@ for l in open(sys.argv[1]):
   if [ "${el}" -lt 3000 ] && ! grep -q TMLEAK <<< "${out3}" && [ ! -f "${d}/state-slow/card-claude-opus-7" ]; then
     record_pass "premodelswitch-guard: card lento fora do hook (${el} ms, sem vazar) e marcador apagado no rc 3"
   else record_fail "premodelswitch-guard: card lento/falho" "el=${el}ms vazou=$(grep -c TMLEAK <<< "${out3}") marcador=$(ls "${d}/state-slow" 2>/dev/null | paste -sd, -)"; fi
+  # tm com rc 1 (o card já existe, ou o portão recusou): o marcador FICA, e a próxima troca não chama o tm de novo
+  printf '#!/usr/bin/env bash\necho existe\nexit 1\n' > "${d}/tm-one.sh"
+  printf '{"hook_event_name":"PreModelSwitch","from_model":"claude-opus-5","to_model":"claude-opus-8","source":"picker"}' \
+    | ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log-one.jsonl" CLAUDE_PROJECT_DIR="${d}" \
+      ONION_MODEL_LINEUP_STATE="${d}/state-one" ONION_TM_SH="${d}/tm-one.sh" bash "${hk}" >/dev/null 2>&1
+  i=0; while ! grep -q existe "${d}/state-one/card-claude-opus-8.out" 2>/dev/null && [ "${i}" -lt 50 ]; do sleep 0.1; i=$((i+1)); done; sleep 0.5
+  if [ -f "${d}/state-one/card-claude-opus-8" ]; then record_pass "premodelswitch-guard: tm rc 1 (já existe) → o marcador fica, sem 2º card"
+  else record_fail "premodelswitch-guard: tm rc 1" "o marcador sumiu: $(ls "${d}/state-one" 2>/dev/null | paste -sd, -)"; fi
   # sem HOME nem XDG_STATE_HOME (env -i): o set -u não derruba a correção
   local rch=0; printf '{"hook_event_name":"PreModelSwitch","from_model":"claude-opus-5","to_model":"claude-opus-12","source":"picker"}' \
     | env -i PATH="${PATH}" ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log-nh.jsonl" CLAUDE_PROJECT_DIR="${d}/nh" \
