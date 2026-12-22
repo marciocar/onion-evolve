@@ -12,6 +12,7 @@ O padrão, o agendamento do retrato e as garantias estão em
 | `viewer/` | 2D em SVG (`/`) e 3D em WebGL cru (`/3d`, cai no 2D sem WebGL, com shader falho ou com contexto perdido) |
 | `scene_viewer_check.py` | guarda do visor: sem URL externa (lê o valor inteiro entre aspas, sem tab e com entidade decodificada; esquema ou «//» fora do loopback reprova, a autoridade falha fechado, nenhum WebSocket/EventSource nos visores; a barreira de fato é o CSP do servidor, que a bancada confere), o 3D só lê a função de estado, queda para o 2D presente e com motivo próprio por shader e por contexto perdido (rc 0/1/2) |
 | `scene_tour.py` + `tour/tour-shim.js` | tour público estático por retrato congelado e higienizado (KG-123): GET pelo retrato, todo outro método `{ok:false}`, EventSource stub, `connect-src 'none'`, lista de permissão do retrato, varredura das portas (sub,word,home) antes de publicar, escrita atômica |
+| `session_signal.py` | transporte do 3D até uma sessão (SAC-1535): `send` põe o sinal no box de entrada do repo de destino (a campainha o entrega na moldura UNTRUSTED, como dado), `status <id>` devolve o estado (delivered, read, acked, replied, expired) e a resposta por polling, `reply <id> --text` grava a resposta de dentro do repo de destino; registro fora do repo; rc 0/2/3/4/5 |
 | `demo/` | cena e retrato **sintéticos** |
 
 ```bash
@@ -20,7 +21,7 @@ python3 -I .claude/utils/scene/scene_server.py --demo        # 2D em /, 3D em /3
 python3 -I .claude/utils/scene/scene_viewer_check.py
 ```
 
-Bancada: família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`. Os casos do 3D cobrem a guarda do visor
+Bancada: família `run_session_signal_selftests` (o `--selftest` do transporte, com mutante) e família `run_scene_selftests` em `.claude/validation/lint-selftest.sh`. Os casos do 3D cobrem a guarda do visor
 (com mutantes), as rotas `/3d`, `/index3d.html` (301) e `/scene3d.js`, o cache (ETag, 304 e gzip) e o `view` do
 `/api/state` (KG-129), o CSP exato em toda resposta (a barreira de fato, com mutantes), a queda sem WebGL num navegador headless quando existe
 (`ONION_SCENE_BROWSER` aponta o binário; sem navegador, skip declarado) e o bind medido no socket. Os casos z cobrem o verbo do 3D (KG-130): a luz pela idade do retrato, as ofertas de card do hub até a sala, o foco guiado e a guarda `shared-verb`. Os casos z6 a z8 cobrem a interação e o celular (KG-128): a faixa de uma linha, o 1º Tab, a câmera de gesto e a guarda `mobile-touch`.
