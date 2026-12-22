@@ -61079,7 +61079,10 @@ run_preflight_families_selftests() {
     local w="$3" blk stub="$3/stub.sh"
     blk="$(sed -n '/^if \[ -z "\${ONION_SCENE_BROWSER:-}" \]/,/lint-selftest\.sh .*; rc=\$?$/p' "$1")"
     local rep='bash "${PF_STUB}"'; blk="${blk//bash .claude\/validation\/lint-selftest.sh/${rep}}"
-    { printf '%s\n' "$(sed -n '/^_scene3d_browser() {/,/^}$/p' "$2")"; printf '%s\n' 'printf %s "$(_scene3d_browser)"'; } > "${stub}"
+    # a função vem do PRÓPRIO harness em teste ($2, que os mutantes ls-m* trocam), por awk: a guarda de âncora (0)
+    # do selftest-lanes cobre símbolo de RUNNER e exclui este arquivo; renomear a função dá extração vazia, e o
+    # (b2) reprova pelo próprio caso (o stub não acha navegador), sem verde falso.
+    { printf '%s\n' "$(awk '/^_scene3d_browser\(\) \{/{on=1} on{print} on&&/^}$/{exit}' "$2")"; printf '%s\n' 'printf %s "$(_scene3d_browser)"'; } > "${stub}"
     local -a pre=(env -i HOME="${w}/realhome" PATH="${w}/bin" PF_STUB="${stub}")
     [ -n "$4" ] && pre+=(ONION_SCENE_BROWSER="$4")
     "${pre[@]}" "${w}/bin/bash" -c "set -uo pipefail; home=\"${w}/tmphome\"; sel=(); ${blk}"$'\n''printf %s "${out}"' 2>/dev/null || true
