@@ -41,7 +41,8 @@ TETO DECLARADO. Quem escreve o reply é uma sessão do repo de destino, e a cont
 repo barra o engano, não um adversário com shell. A campainha só toca em sessão aberta com o canal; sem ele, o hook de
 correio avisa no próximo prompt. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
 worktree tem a campainha dela na worktree e não o vê (status fica delivered e vence). O reply e o status leem o mesmo
-diretório de registro: quem muda SESSION_SIGNAL_STATE_DIR ou XDG_STATE_HOME no remetente precisa do mesmo no destino. Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona dele (I3).
+diretório de registro: quem muda SESSION_SIGNAL_STATE_DIR ou XDG_STATE_HOME no remetente precisa do mesmo no destino. A escrita atômica usa hardlink: num sistema de arquivos sem ele (vfat) o send recusa
+com rc 4, limpo. O registro e o .lock de cada sinal ficam no diretório de registro (sem poda automática). Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona dele (I3).
 """
 import argparse
 import datetime as dt
@@ -105,7 +106,7 @@ def check_text(text, required):
         return ""
     if len(text) > TEXT_MAX:
         raise Fail(2, f"texto acima de {TEXT_MAX} caracteres")
-    if any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 or unicodedata.category(c) in ("Cf", "Zl", "Zp")
+    if any((ord(c) < 32 and c not in "\n\t") or ord(c) == 127 or unicodedata.category(c) in ("Cf", "Cs", "Zl", "Zp")
            for c in text):
         raise Fail(2, "texto com caractere de controle ou de formato (bidi, largura zero, separador de linha)")
     if any(f in text for f in FENCES):
@@ -188,7 +189,7 @@ def entry_box(root):
             stamp = fh.read()
     except FileNotFoundError:
         return "inbox"
-    except OSError:
+    except (OSError, ValueError):  # carimbo ilegível: a campainha vigia as duas caixas
         return "inbound"
     m = re.search(r"^role:[ \t]*[\"']?([A-Za-z0-9_-]+)", stamp, re.M)
     return "inbox" if m and m.group(1) == "source" else "inbound"
@@ -214,10 +215,17 @@ def ledger_path(sig_id):
 
 def write_json(path, obj):
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-", suffix=".json")
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(obj, fh, ensure_ascii=False, indent=1)
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(obj, fh, ensure_ascii=False, indent=1)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def read_ledger(sig_id):
@@ -486,6 +494,8 @@ def selftest():
     case("texto com bidi ou largura zero recusa rc 2",
          run(["send", "--from", "a", "--to", "repo-src", "--type", "message", "--text", "x\u202ey"])[0] == 2
          and run(["send", "--from", "a", "--to", "repo-src", "--type", "message", "--text", "x\u200by"])[0] == 2)
+    case("texto com surrogate solto recusa rc 2",
+         run(["send", "--from", "a", "--to", "repo-src", "--type", "message", "--text", "x\udcffy"])[0] == 2)
     case("remetente inválido recusa rc 2", run(["send", "--from", "Evil Sender", "--to", "repo-src", "--type", "message", "--text", "x"])[0] == 2)
     case("tipo fora da lista recusa rc 2", run(["send", "--from", "a", "--to", "repo-src", "--type", "ordem"])[0] == 2)
     case("status de id malformado rc 2 e de id ausente rc 3",
