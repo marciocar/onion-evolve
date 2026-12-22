@@ -399,10 +399,10 @@ nodes:
     status: "confirmed"
     impact: 4
     confidence: 0.8
-    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está mergeado e ligado em hooks.Stop do settings.json. Tem cinco barras (SAC-1293): /loop sem medidor, DESPACHAR, escalada, DRENAR e OFFLOAD. Desde o SAC-1344 grava a linha de fim de turno (turn-lines.tsv), lida pelo idle-meter.sh."
+    label: "O hook stop-baton-dispatch-guard.sh (SAC-584) está ligado em hooks.Stop. Seis barras: /loop sem medidor, DESPACHAR, escalada, DRENAR, OFFLOAD e agente sem progresso (KG-339). Desde o SAC-1344 grava a linha de fim de turno (turn-lines.tsv), lida pelo idle-meter.sh."
     trace: ".claude/hooks/stop-baton-dispatch-guard.sh"
     valid_from: "2026-11-29"
-    provenance: {method: "reading: o hook e o registro em hooks.Stop do .claude/settings.json", source: ".claude/hooks/stop-baton-dispatch-guard.sh", locator: "cabeçalho, barras (1) a (5)"}
+    provenance: {method: "reading: o hook e o registro em hooks.Stop do .claude/settings.json", source: ".claude/hooks/stop-baton-dispatch-guard.sh", locator: "cabeçalho, barras (1) a (6)"}
   - id: "A_STOP_SUPERACAO_GUARD"
     x_memory_count: 2
     node_type: "artifact"
@@ -1764,7 +1764,21 @@ nodes:
     x_card: "SAC-1344"
     narrative: "Por quê: o card é instrumento, não cura. O alvo principal é a cobertura: sem ela a parada indevida segue um piso. A parada pode SUBIR só porque a fonte passa a ver os vazios que antes ficavam sem prova; por isso (b) só refuta com (a) cumprido, e uma alta com cobertura nova vira evidência para a cura (a batida e o DESPACHAR), não contra este instrumento. Ler com `bash .claude/validation/idle-meter.sh --days 7`."
     provenance: {method: "derived: pré-registro do agente do SAC-1344 sobre a linha de base de 16/12", source: "card SAC-1344 (aceite: linha de base 5,0 h em 7 dias, alvo pré-registrado antes de ligar)", locator: "2026-12-17"}
+  - id: "E_AGENT_RUNNING_WITHOUT_PROGRESS_1222"
+    node_type: "evidence"
+    plane: "DEV"
+    status: "confirmed"
+    impact: 3
+    confidence: 0.7
+    label: "22/12: o agente do SAC-1608 ficou 8 h AGENT_RUNNING sem commit, push nem PR. Linha de base (proxy, N = 2 h): 33 de 878 transcripts de subagente de 7 dias teriam disparado; 0 de 401 de Workflow."
+    narrative: "O pulso media atividade (escrita no transcript), não progresso entregável. Cura do KG-339: a classe AGENT_NO_PROGRESS no baton-pulse.sh e a barra (6) do stop-baton-dispatch-guard.sh."
+    valid_from: "2026-12-22"
+    verified_at: "2026-12-22"
+    provenance: {method: "measurement: leitura dos transcripts de subagente da pasta de projetos do Claude Code (realpath único, mtime de 7 dias)", source: "script da linha de base do KG-339 (progresso = Bash sem erro com git commit/push, pr-finalize ou gh pr create/edit)", locator: "dispara se existe instante de atividade com mais de 2 h de vida e nenhum progresso nas 2 h anteriores"}
 edges:
+  - from: E_AGENT_RUNNING_WITHOUT_PROGRESS_1222
+    to: A_STOP_BATON_DISPATCH_GUARD
+    edge_type: TRACES_TO
   - from: A_BATON_PULSE
     to: P_MEASURE_NOT_RECALL
     edge_type: CONSTRAINS

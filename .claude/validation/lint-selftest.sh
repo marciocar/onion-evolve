@@ -73213,7 +73213,7 @@ BP_AG
     s2="$(_bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; rm -f "${ag}/agent-afresh.jsonl"; BP_WHY="${s1} → ${s2}"
     [ -n "${s1}" ] && [ "${s1}" = "${s2}" ]; }
   _bpcase "(w) agente novo que só roda não muda o sha" \
-    "AG_ALERT = ('AGENT_STALLED', 'AGENT_SILENT', 'AGENT_UNMEASURED')" "AG_ALERT = ('AGENT_STALLED', 'AGENT_SILENT', 'AGENT_UNMEASURED', 'AGENT_RUNNING')" _bp_w
+    "AG_ALERT = ('AGENT_STALLED', 'AGENT_SILENT', 'AGENT_UNMEASURED', 'AGENT_NO_PROGRESS')" "AG_ALERT = ('AGENT_STALLED', 'AGENT_SILENT', 'AGENT_UNMEASURED', 'AGENT_NO_PROGRESS', 'AGENT_RUNNING')" _bp_w
   # (x) redação além da lista mínima: -p<x>, -u <u>:<x>, x-api-key, --password <x>, *_SECRET*= e *_KEY=
   _bp_x() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep -E '^agent.aleak[23]' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent${T}aleak2${T}" <<< "${a}" && grep -q "^agent${T}aleak3${T}" <<< "${a}" \
@@ -73900,7 +73900,7 @@ BP_BL
     n="$(awk -F'\t' '$1=="agent_slots"{print $6}' <<< "${a}")"; BP_WHY="busy=${busy} vagas=${n}"
     [ "${busy}" -gt 0 ] && [ "${n}" = "$(( busy >= 5 ? 0 : 5 - busy ))" ]; }
   _bpcase "(ch) as vagas descontam os agentes ocupados da própria sessão" \
-    "a['cls'] in ('AGENT_RUNNING',))" "a['cls'] in ('AGENT_RUNNING', 'AGENT_STALLED', 'AGENT_DONE'))" _bp_ch
+    "a['cls'] in ('AGENT_RUNNING', 'AGENT_NO_PROGRESS'))" "a['cls'] in ('AGENT_RUNNING', 'AGENT_NO_PROGRESS', 'AGENT_STALLED', 'AGENT_DONE'))" _bp_ch
   # (ci) sem --self as vagas são lacuna, nunca «5 livres»
   _bp_ci() { local a; a="$(_bpbl "$1" --tsv)"; BP_WHY="$(grep -E '^agent_slots' <<< "${a}" | tr '\t' ' ')"
     grep -q "^agent_slots${T}-${T}UNMEASURED${T}" <<< "${a}" && grep -q "^gap${T}.*vagas de agente NÃO MEDIDAS: sem --self" <<< "${a}"; }
@@ -74616,6 +74616,55 @@ BP_CP
     [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q 'ORPHAN_HEAVY pid 6001 .*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001' <<< "${q}"; }
   _bpcase "(cp5) órfão pesado não deixa a batida calar no --quiet" \
     "changed = changed or bool(HEAVY)" "changed = changed or False" _bp_cp5
+  # (np1)-(np5) AGENT_NO_PROGRESS (KG-339): agente RUNNING há mais de 2 h (o 1º carimbo) sem commit próprio, push nem PR
+  #     na worktree que cita. Projeto à parte (proj-np): os agentes daqui não mexem nas vagas dos casos de cima.
+  local npj="${sb}/proj-np/p" npw
+  mkdir -p "${npj}/sid-alpha/subagents"; cp "${sb}/proj/p/sid-alpha.jsonl" "${npj}/"; touch -d "@$((NOW - 3600))" "${npj}/sid-alpha.jsonl"
+  for npw in np1 np2 np4 x; do
+    "${G[@]}" -C "${r}" worktree add -q "${sb}/wt-${npw}" -b "feat/${npw}" >/dev/null 2>&1 || true
+  done
+  # np2: commit PRÓPRIO há 10 min; np4: push (o reflog do ref remoto) há 10 min; x: o PR#7 (feat/x) mexeu há 30 min
+  GIT_COMMITTER_DATE="@$((NOW - 600)) +0000" GIT_AUTHOR_DATE="@$((NOW - 600)) +0000" "${G[@]}" -C "${sb}/wt-np2" commit -q --allow-empty -m own
+  GIT_COMMITTER_DATE="@$((NOW - 600)) +0000" "${G[@]}" -C "${r}" update-ref --create-reflog -m push refs/remotes/origin/feat/np4 HEAD
+  python3 - "${npj}/sid-alpha/subagents" "${sb}" "${NOW}" <<'BP_NP'
+import json, sys, datetime
+d, sb, now = sys.argv[1], sys.argv[2], int(sys.argv[3])
+iso = lambda t: datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+def tr(name, cmd):
+    L = [{'type': 'user', 'timestamp': iso(now - 3 * 3600), 'message': {'role': 'user', 'content': 'brief'}},
+         {'type': 'assistant', 'timestamp': iso(now - 60), 'message': {'role': 'assistant', 'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': cmd}}]}}]
+    open(f'{d}/agent-{name}.jsonl', 'w').write('\n'.join(json.dumps(x) for x in L) + '\n')
+    open(f'{d}/agent-{name}.meta.json', 'w').write(json.dumps({'description': f'agente {name}'}))
+tr('anp1', f'cd {sb}/wt-np1 && sleep 999')
+tr('anp2', f'git -C {sb}/wt-np2 status')
+tr('anp3', 'sleep 999')
+tr('anp4', f'git -C {sb}/wt-np4 status')
+tr('anpx', f'git -C {sb}/wt-x status')
+BP_NP
+  _bpnp() { BP_PROJ="${sb}/proj-np" _bpr "$@"; }
+  _bp_np1() { local a st="${sb}/state-np$(date +%N)"; mkdir -p "${st}"; cp "${sb}/state/"*.tsv "${st}/"
+    a="$(BP_STATE="${st}" _bpnp "$1" --tsv --self sid-alpha)"; BP_WHY="$(grep -E '^(agent.anp1|noprogress)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^agent${T}anp1${T}AGENT_NO_PROGRESS${T}sid-alpha${T}.*vivo há 3h, sem commit próprio, push nem PR nas últimas 2h · worktree .*wt-np1 · branch feat/np1" <<< "${a}" \
+      && grep -q "^noprogress${T}anp1${T}AGENT_NO_PROGRESS${T}sid-alpha${T}" <<< "${a}" \
+      && grep -q "^noprogress${T}anp1${T}.*wt-np1${T}feat/np1\$" "${st}/last-pulse-sid-alpha.tsv"; }
+  _bpcase "(np1) agente vivo há 3 h sem commit, push nem PR sai AGENT_NO_PROGRESS, ação exigida e carimbo" \
+    "            a['cls'] = 'AGENT_NO_PROGRESS'" "            continue" _bp_np1
+  _bp_np2() { local a; a="$(_bpnp "$1" --tsv)"; BP_WHY="$(grep '^agent.anp2' <<< "${a}" | tr '\t' ' ')"
+    grep -q "^agent${T}anp2${T}AGENT_RUNNING${T}" <<< "${a}"; }
+  _bpcase "(np2) commit próprio na worktree há 10 min é progresso: segue AGENT_RUNNING" \
+    "if _rc == 0 and _ct.isdigit() and int(_ct) >= since_s: seen.append('commit')" "if False: seen.append('commit')" _bp_np2
+  _bp_np3() { local a; a="$(_bpnp "$1" --tsv)"; BP_WHY="$(grep -E '^(agent.anp3|gap.*worktree)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^agent${T}anp3${T}AGENT_RUNNING${T}" <<< "${a}" && grep -q "^gap${T}.*sem worktree medível .*progresso NÃO MEDIDO, não é «sem progresso»: anp3" <<< "${a}"; }
+  _bpcase "(np3) sem worktree citada é lacuna dita, nunca «sem progresso»" \
+    "            if not wt or not os.path.isdir(wt):" "            if False:" _bp_np3
+  _bp_np4() { local a; a="$(_bpnp "$1" --tsv)"; BP_WHY="$(grep '^agent.anp4' <<< "${a}" | tr '\t' ' ')"
+    grep -q "^agent${T}anp4${T}AGENT_RUNNING${T}" <<< "${a}"; }
+  _bpcase "(np4) push da branch há 10 min (reflog do ref remoto) é progresso" \
+    "                if _m and int(_m.group(1)) >= since_s: seen.append('push')" "                if False: seen.append('push')" _bp_np4
+  _bp_np5() { local a; a="$(_bpnp "$1" --tsv)"; BP_WHY="$(grep '^agent.anpx' <<< "${a}" | tr '\t' ' ')"
+    grep -q "^agent${T}anpx${T}AGENT_RUNNING${T}" <<< "${a}"; }
+  _bpcase "(np5) PR da branch mexido há 30 min é progresso" \
+    "for pr in prs): seen.append('PR')" "for pr in []): seen.append('PR')" _bp_np5
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
@@ -74636,10 +74685,13 @@ run_baton_stop_guard_selftests() {
   # a fonte única do id de card (o ID_OK), no mesmo lugar relativo ao hook que no repo (.claude/hooks → .claude/utils)
   local idsrc="${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py"; cp "${idsrc}" "${d}/utils/task-manager/"
   # _sgtx <nome> <prompt> <ferramentas JSON> [feedback] → transcript com um turno antigo e o turno de agora (60 s atrás)
-  _sgtx() { python3 - "${d}/$1.jsonl" "$2" "$3" "${4:-}" <<'SG_PY'
+  _sgtx() { SG_NOW="${NOW:-}" python3 - "${d}/$1.jsonl" "$2" "$3" "${4:-}" <<'SG_PY'
 import json, os, sys, datetime
 p, prompt, tools, fb = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), sys.argv[4]
-ts = (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+# o turno de agora fica 60 s antes do NOW fixo da função (não do relógio): sob carga, as fixtures criadas depois dos
+# primeiros casos nasciam DEPOIS do carimbo `pulse ${NOW}` e o hook as lia sem batida (medido em 22/12, carga 38, KG-339)
+_t = int(os.environ['SG_NOW']) - 60 if os.environ.get('SG_NOW', '').isdigit() else None
+ts = (datetime.datetime.fromtimestamp(_t, datetime.timezone.utc) if _t is not None else datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(seconds=60)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
 with open(p, 'w', encoding='utf-8') as f:
     w = lambda r: f.write(json.dumps(r) + '\n')
     w({'type': 'user', 'uuid': 'old', 'timestamp': '2020-01-01T00:00:00Z', 'message': {'role': 'user', 'content': 'turno antigo'}})
@@ -74822,6 +74874,15 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgdn6c() { _sgdrain; local a; mv "${gsf}" "${gsf}.fora"; a="$(_sgrun "$1" dr_note)"; mv "${gsf}.fora" "${gsf}"; SG_WHY="rc=${a}"
     [ "${a}" = 0 ] && grep -q 'não foi lido; o DRENAR aceita qualquer' "${d}/out"; }
   _sgcase "(dn6c) ID_OK ilegível: falha aberta declarada (o comment.add cumpre e o stderr avisa)" "    _DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\b'" "    _DRAIN_NOTE_RE = r'(?!x)x'" _sgdn6c
+  # (np1)-(np2) AGENT_NO_PROGRESS cobrado no fim do turno (KG-339): o carimbo traz `noprogress <agente> <worktree> <branch>`
+  _sgnp() { printf 'pulse\t%s\tabc\nnoprogress\tagent-x1\t~/wt/x\tfeat/x\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; }
+  _sgtx np_stop "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["TaskStop","agent-x1"]]'
+  _sgnp1() { _sgnp; local rc; rc="$(_sgrun "$1" esc_none)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'acusou agente SEM PROGRESSO (agent-x1 (~/wt/x, feat/x))' "${d}/out"; }
+  _sgcase "(np1) agente sem progresso no carimbo e o turno só relatou ⇒ rc 2" "    if not _acted:" "    if False:" _sgnp1
+  _sgnp2() { _sgnp; local a b c e; a="$(_sgrun "$1" dr_msg)"; b="$(_sgrun "$1" dr_msgfail)"; c="$(_sgrun "$1" np_stop)"; e="$(_sgrun "$1" dr_note)"
+    SG_WHY="mensagem ${a} · mensagem falha ${b} · TaskStop ${c} · card ${e}"; [ "${a}" = 0 ] && [ "${b}" = 2 ] && [ "${c}" = 0 ] && [ "${e}" = 0 ]; }
+  _sgcase "(np2) SendMessage, TaskStop ou registro no card cumprem; mensagem falha não" \
+    "    _acted = any(n in ('SendMessage', 'TaskStop') and _i not in failed for n, _c, _i in tools) or _any_note" "    _acted = _any_note" _sgnp2
   # (s8) anti-laço com teto: o mesmo turno barra 3 vezes e na 4ª sai dizendo
   _sg8() { _sgstamp none; local a b c e; a="$(_sgrun "$1" loop_gh)"; b="$(_sgrun "$1" loop_gh true)"; c="$(_sgrun "$1" loop_gh true)"; e="$(_sgrun "$1" loop_gh true)"
     SG_WHY="${a} ${b} ${c} ${e}"; [ "${a}${b}${c}" = 222 ] && [ "${e}" = 0 ] && grep -q 'teto anti-laço' "${d}/out"; }
@@ -74972,7 +75033,7 @@ SG_T7
     SG_WHY="rc=${rc} · linhas $(wc -l < "${d}/st/turn-lines.tsv")"; [ "${rc}" = 0 ] && [ "$(wc -l < "${d}/st/turn-lines.tsv")" = 0 ] && grep -q 'trava ocupada' "${d}/out"; }
   _sgcase "(t6) trava ocupada ⇒ sem linha e lacuna dita" "                try: fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "                try: break" _sgt6
   unset -f _sgmeas _sgtl _sgt1 _sgt2 _sgt2b _sgt7 _sgt8 _sgt8b _sgt9 _sgt10 _sgt11 _sgt9b _sgt12 _sgt13 _sgt14 _sgt14b _sgt14c _sgt3 _sgt4 _sgt5 _sgt6
-  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg
+  unset -f _sgtx _sgstamp _sgrun _sgcase _sg1 _sg2 _sg3 _sg4 _sg5 _sg6 _sg7 _sg7b _sg8 _sg10 _sg11 _sg12 _sg6b _sgstamp0 _sgesc _sge1 _sge2 _sge2b _sge3 _sge3b _sgdrain _sgoff _sgd1 _sgd2 _sgo1 _sgdn1 _sgdn2 _sgdn3 _sgdn4 _sgdn5 _sgdn6 _sgdn6b _sgdn6c _c_sgreg _sgnp _sgnp1 _sgnp2
   rm -rf "${d}"
 }
 _family run_baton_stop_guard_selftests

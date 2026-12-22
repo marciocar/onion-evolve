@@ -314,7 +314,8 @@ def probe(tp):
 def measure_agents():
     """→ ((live, old), []) ou (None, lacunas). Classe e comando pendente (redigido) são os do baton-pulse --tsv."""
     if not os.path.isfile(PULSE): return None, [f'medidor de agentes ausente ({PULSE}): agentes NÃO MEDIDOS']
-    env = dict(os.environ, BATON_DECIDE_TSV='/dev/null', BATON_PROJECTS_DIR=PROJ)
+    # BATON_NO_PROGRESS_H=0: o drain espera TODO agente vivo; a classe sem progresso (KG-339) é da batida, não da drenagem
+    env = dict(os.environ, BATON_DECIDE_TSV='/dev/null', BATON_PROJECTS_DIR=PROJ, BATON_NO_PROGRESS_H='0')
     try: r = subprocess.run(['bash', PULSE, REPO, '--tsv', '--no-peers', '--no-family', '--no-gh', '--self', SID],
                             capture_output=True, text=True, timeout=120, env=env)
     except (OSError, subprocess.TimeoutExpired) as e: return None, [f'baton-pulse não rodou ({type(e).__name__}): agentes NÃO MEDIDOS']

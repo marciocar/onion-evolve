@@ -72,7 +72,13 @@ Subagentes das sessões vivas, pelo fim do transcript (`<projects>/*/<sessão>/s
 ferramenta Workflow, `subagents/workflows/<run>/`): `AGENT_STALLED` (`tool_use` sem `tool_result` do mesmo id há mais de
 `--stall-min`, padrão 15; a cutucada do líder não fecha a pendência), `AGENT_SILENT` (sem pendência, sem fim e sem
 escrita além do teto), `AGENT_RUNNING`, `AGENT_DONE` (texto final, relatório entregue ou interrupção pelo humano) e
-`AGENT_UNMEASURED` (transcript ilegível). A classe mede o **sintoma**, não a causa: diz em que comando travou (redigido),
+`AGENT_UNMEASURED` (transcript ilegível). `AGENT_NO_PROGRESS` (KG-339) é o `AGENT_RUNNING` vivo há mais de
+`BATON_NO_PROGRESS_H` horas (padrão 2; 0 desliga) sem progresso entregável nelas: nenhum commit próprio na worktree que o
+agente cita (fora da base `origin/HEAD`), nenhum push (o reflog do ref remoto da branch) e nenhum PR da branch
+atualizado (só com o gh medido). A worktree é a do `restart-drain.sh`: o último `tool_use` que cita um caminho do
+`git worktree list`; sem ela, lacuna dita e o agente segue `AGENT_RUNNING`. O agente desta sessão (`--self`) sai como
+linha de ação no topo («SEM PROGRESSO: …»), no `--tsv` (`noprogress`) e no carimbo; o hook Stop barra o turno que não
+mandou `SendMessage`, não parou o agente (`TaskStop`) nem comentou num card. Ocupa vaga como o `AGENT_RUNNING`. A classe mede o **sintoma**, não a causa: diz em que comando travou (redigido),
 não por quê, nem se o processo ainda vive; ferramenta longa legítima também passa do teto. Diante de um `AGENT_STALLED`, olhe o comando pendente e
 reporte à sessão dona; não mate nem reinicie o agente por ela.
 
@@ -263,7 +269,7 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   título de um card do provider não conta duas vezes. Cada oferta, DESPACHAR e degrau da escada diz a fonte
   (`fonte linear` ou `fonte kg-local`), e a prioridade segue a mesma régua. Armazém ilegível é lacuna dita, nunca zero.
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
-  confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai
+  confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` e `AGENT_NO_PROGRESS` dela. O `AGENT_STALLED` sai
   no aviso dele e não ocupa vaga: medido em 2026-11-21, a sessão do core tinha parados de dias atrás, que zerariam as
   vagas. Vaga livre com card pronto da própria sessão é oferta. Sem `--self`, as vagas são lacuna.
 - **Data é previsão (cláusula 11 da doutrina).** Card com `dueDate` futura e nó `open` com `x_due` futura são trabalho

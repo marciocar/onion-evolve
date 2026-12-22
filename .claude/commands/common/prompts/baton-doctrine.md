@@ -91,7 +91,9 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
    subagente das sessões vivas (inclusive os de Workflow) e acusa `AGENT_STALLED` quando há `tool_use` sem `tool_result`
    do mesmo id há mais de 15 min, e `AGENT_SILENT` quando o agente se calou sem pendência e sem fim; mede o SINTOMA, não a
    causa (aprovação sem quem responda, comando pendurado, harness travado e ferramenta longa legítima saem iguais), e não
-   sabe se o processo do subagente ainda vive.
+   sabe se o processo do subagente ainda vive. **Atividade não é progresso (KG-339, 22/12):** o agente vivo há mais de 2 h
+   (`BATON_NO_PROGRESS_H`) sem commit próprio, push nem PR na worktree que cita sai `AGENT_NO_PROGRESS`, linha de ação
+   exigida que o hook Stop cobra; sem worktree medível é lacuna, nunca «sem progresso».
 
 8. **Toda peça estratégica tem sessão dona e patrocinador humano; peça sem dono é aviso, nunca bloqueio.** Selado pelo
    maestro em 2026-11-12 (`D_BACKBONE_OWNER_1112`), no molde do kg-ssot: a peça é o membro com `piece: true` no

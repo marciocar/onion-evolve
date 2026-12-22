@@ -117,6 +117,9 @@
 #                    sem quem responda, comando pendurado, harness travado e ferramenta longa legítima saem iguais.
 #   AGENT_SILENT     sem pendente, sem fim e sem escrita além do teto (nomeia o «Exit code 137» do último resultado).
 #   AGENT_RUNNING    pendente mais novo que o teto, ou escrita recente sem fim.
+#   AGENT_NO_PROGRESS (KG-339) RUNNING vivo há mais de BATON_NO_PROGRESS_H horas (padrão 2; 0 desliga) sem commit próprio,
+#                    push nem PR da branch nelas, na worktree que cita (a do restart-drain.sh). Sem worktree = lacuna,
+#                    segue RUNNING. Ação exigida no topo («SEM PROGRESSO:»), --tsv `noprogress`, carimbo; o hook Stop cobra.
 #   AGENT_DONE       texto final do assistente, relatório entregue (SubagentHandback, ou StructuredOutput no agente de
 #                    Workflow) ou interrupção pelo humano. A idade é a da última entrada user/assistant (attachment não conta).
 #   AGENT_UNMEASURED transcript ilegível ou sem entrada user/assistant: NÃO medido, nunca «não parado».
@@ -1512,10 +1515,92 @@ if agents_measured:
                        'rel': f[f.rindex('/subagents/') + 1:]})
     agent_cache_save()
 else: gaps.append(f'subagentes NÃO MEDIDOS: {proj_dir} ' + ('ilegível' if proj_ok else 'ausente') + ' (não é «nenhum parado»)')
-AORD = {c: i for i, c in enumerate(('AGENT_STALLED', 'AGENT_UNMEASURED', 'AGENT_SILENT', 'AGENT_RUNNING', 'AGENT_DONE'))}
+# ── AGENT_NO_PROGRESS (KG-339, 22/12): o RUNNING mede ATIVIDADE (escrita no transcript), não PROGRESSO. Medido em 22/12: o
+# agente do SAC-1608 ficou 8 h RUNNING sem commit, push nem PR. O agente vivo (RUNNING) cujo 1º carimbo passou de
+# BATON_NO_PROGRESS_H horas (padrão 2; 0 desliga) e que nas últimas N h não teve commit PRÓPRIO na worktree que cita
+# (fora da base origin/HEAD), push (o reflog do ref remoto da branch) nem PR da branch atualizado vira AGENT_NO_PROGRESS.
+# A worktree é a do restart-drain.sh: o último tool_use que cita um caminho do `git worktree list` (a principal fora).
+# Sem worktree medível = lacuna dita e o agente segue RUNNING, nunca «sem progresso». PR só com o gh medido (dito na nota).
+try: np_h = float(os.environ.get('BATON_NO_PROGRESS_H') or 2)
+except ValueError: np_h = 2.0
+np_s = int(np_h * 3600)
+NOPROG = []   # (sid, aid, worktree, branch, nota)
+def _agent_first_and_paths(path):
+    """→ (epoch do 1º carimbo user/assistant | None, textos dos tool_use em ordem). Leitura dirigida, só dos candidatos."""
+    first, texts = None, []
+    try:
+        with open(path, encoding='utf-8', errors='replace') as fh:
+            for ln in fh:
+                try: d = json.loads(ln)
+                except ValueError: continue
+                if not isinstance(d, dict) or d.get('type') not in ('user', 'assistant'): continue
+                if first is None and d.get('timestamp'):
+                    try: first = int(datetime.datetime.fromisoformat(str(d['timestamp']).replace('Z', '+00:00')).timestamp())
+                    except ValueError: pass
+                if d['type'] != 'assistant': continue
+                for c in ((d.get('message') or {}).get('content') or []):
+                    if isinstance(c, dict) and c.get('type') == 'tool_use' and isinstance(c.get('input'), dict):
+                        texts.append(' '.join(str(c['input'].get(k, '')) for k in ('command', 'file_path', 'path', 'cwd')).replace('~/', home + '/'))
+    except OSError: return None, []
+    return first, texts
+if np_s > 0 and agents_measured:
+    _np_cand = []
+    for a in AG:
+        if a['cls'] != 'AGENT_RUNNING': continue
+        _p = glob.glob(os.path.join(glob.escape(proj_dir), '*', glob.escape(a['sid']), a['rel'])) if a['rel'] else []
+        if _p: _np_cand.append((a, _p[0]))
+    if _np_cand:
+        _wt_of = {}   # caminho da worktree (como o git lista) → branch; a principal fora
+        _first_wt, _cur = True, None
+        for ln in wtl.splitlines():
+            if ln.startswith('worktree '):
+                _cur = ln[9:]
+                if _first_wt: _first_wt, _cur = False, None
+                else: _wt_of[_cur] = ''
+            elif ln.startswith('branch refs/heads/') and _cur in _wt_of: _wt_of[_cur] = ln[18:]
+        # a base do commit PRÓPRIO: origin/HEAD, senão origin/main, senão a branch da worktree principal (repo sem remoto)
+        _base = ''
+        for _cand in ('origin/HEAD', 'origin/main'):
+            _rc_b, _o = git('rev-parse', '--verify', '-q', _cand, timeout=10)
+            if _rc_b == 0 and _o: _base = _cand; break
+        if not _base:
+            _rc_b, _o = git('-C', main_checkout, 'symbolic-ref', '-q', '--short', 'HEAD', timeout=10)
+            _base = _o if _rc_b == 0 and _o else 'HEAD'
+        _np_gap = []
+        for a, path in _np_cand:
+            first, texts = _agent_first_and_paths(path)
+            if first is None or now - first <= np_s: continue   # sem carimbo não há idade: não é candidato
+            wt = br = ''
+            for t in reversed(texts):
+                hit = sorted((w for w in _wt_of if re.search(re.escape(w) + r'(?=$|[/\s"\';&|)])', t)), key=len, reverse=True)
+                if hit: wt, br = hit[0], _wt_of[hit[0]]; break
+            if not wt or not os.path.isdir(wt):
+                _np_gap.append(a['aid']); continue
+            since_s = now - np_s; seen = []
+            _rc, _ct = git('log', '-1', '--format=%ct', 'HEAD', '--not', _base, cwd=wt, timeout=10)
+            if _rc == 0 and _ct.isdigit() and int(_ct) >= since_s: seen.append('commit')
+            if br:
+                _rc, _gd = git('reflog', 'show', '-n1', '--date=unix', '--format=%gd', f'refs/remotes/origin/{br}', cwd=wt, timeout=10)
+                _m = re.search(r'@\{(\d+)\}$', _gd or '') if _rc == 0 else None
+                if _m and int(_m.group(1)) >= since_s: seen.append('push')
+                if any(pr['branch'] == br and pr['age'] is not None and pr['age'] <= np_s for pr in prs): seen.append('PR')
+            if seen: continue
+            prn = '' if prs_measured else ' · PR NÃO medido (gh indisponível ou --no-gh)'
+            a['cls'] = 'AGENT_NO_PROGRESS'
+            a['note'] = (f'vivo há {(now - first) // 3600}h, sem commit próprio, push nem PR nas últimas {np_h:g}h · worktree '
+                         f'{tilde(wt)} · branch {br or "(destacada)"}{prn} · {a["note"]}')
+            NOPROG.append((a['sid'], a['aid'], tilde(wt), br or '-', a['desc']))
+        if _np_gap:
+            gaps.append(f'{len(_np_gap)} agente(s) RUNNING há mais de {np_h:g}h sem worktree medível (nenhum caminho do `git worktree '
+                        f'list` citado): progresso NÃO MEDIDO, não é «sem progresso»: {", ".join(_np_gap[:6])}')
+# só os agentes DESTA sessão viram ação exigida e carimbo: o de outra sessão sai como alerta (a dona dele é quem age)
+NOPROG_ME = [x for x in NOPROG if self_sid and x[0] == self_sid]
+def npline(x): return (f'SEM PROGRESSO: agente {x[1]} da sessão {x[0][:8]} ({x[4] or "—"}) · worktree {x[2]} · branch {x[3]} · '
+                       f'ação: a sessão assume o trabalho, para o agente (TaskStop) ou registra no card por que não')
+AORD = {c: i for i, c in enumerate(('AGENT_STALLED', 'AGENT_NO_PROGRESS', 'AGENT_UNMEASURED', 'AGENT_SILENT', 'AGENT_RUNNING', 'AGENT_DONE'))}
 AG.sort(key=lambda a: (AORD[a['cls']], a['sid'], a['aid']))
 acnt = {c: sum(1 for a in AG if a['cls'] == c) for c in AORD}
-AG_ALERT = ('AGENT_STALLED', 'AGENT_SILENT', 'AGENT_UNMEASURED')   # só estes entram no sha: RUNNING e DONE mudam toda batida
+AG_ALERT = ('AGENT_STALLED', 'AGENT_SILENT', 'AGENT_UNMEASURED', 'AGENT_NO_PROGRESS')   # só estes entram no sha: RUNNING e DONE mudam toda batida
 
 # ── peças: a sessão dona de cada peça estratégica (D_BACKBONE_OWNER_1112, cláusula 8 da doutrina) ──────────
 # A peça é o membro com `piece: true` no members.yaml (o `kind:` segue sendo a NATUREZA, validada por enum). O dono se
@@ -1815,7 +1900,7 @@ self_s = S.get(self_sid) if self_sid else None
 if not self_sid: slots_note = 'vagas de agente NÃO MEDIDAS: sem --self (nem CLAUDE_CODE_SESSION_ID), não sei de que sessão contar'
 elif not agents_measured: slots_note = 'vagas de agente NÃO MEDIDAS: transcripts de subagente ilegíveis'
 else:
-    busy_ag = sum(1 for a in AG if a['sid'] == self_sid and a['cls'] in ('AGENT_RUNNING',))
+    busy_ag = sum(1 for a in AG if a['sid'] == self_sid and a['cls'] in ('AGENT_RUNNING', 'AGENT_NO_PROGRESS'))
     _pulse_busy_ag = busy_ag
     # COLEGAS DE TIME (SAC-584, medido em 29/11): o Agent com nome roda como PROCESSO próprio, num painel, e não deixa
     # transcript em subagents/. O pulso dizia «5 de 5 livres» com 3 colegas rodando, e o DESPACHAR mandaria abrir acima
@@ -2151,7 +2236,7 @@ def ofline(x): return f'OFFLOAD: {x[0]} «{x[1]}» → {x[2]} ({x[3]}) · card i
 # DESPACHAR também se grava: a batida nova apaga a exigência da velha.
 def stamp_pulse(sha_v):
     if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
-        if DISPATCH or LADDER_ACT or DRAIN: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR, o DRENAR nem a escada')
+        if DISPATCH or LADDER_ACT or DRAIN or NOPROG_ME: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR, o DRENAR nem a escada')
         return
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): gaps.append('carimbo do pulso NÃO gravado: id de sessão fora do formato'); return
     sp = os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'); tmp = f'{sp}.tmp.{os.getpid()}'
@@ -2165,6 +2250,7 @@ def stamp_pulse(sha_v):
             for o in DISPATCH: fh.write(f'dispatch\t{o[2]}\t{str(o[3]).replace(chr(9), " ").replace(chr(10), " ")}\n')
             for x in LADDER_ACT: fh.write(f'escalate\t{x[0]}\t{x[1]}\t{x[4]}\n')
             if DRAIN: fh.write(f'drain\t{DRAIN[0]}\t{DRAIN[1]}\n')   # SAC-1293: o hook cobra o DRENAR e o OFFLOAD
+            for x in NOPROG_ME: fh.write(f'noprogress\t{x[1]}\t{x[2]}\t{x[3]}\n')   # KG-339: o hook cobra
             if OFFLOAD: fh.write('offload\t' + '\t'.join(str(v).replace(chr(9), ' ').replace(chr(10), ' ') for v in (OFFLOAD[0], OFFLOAD[2], OFFLOAD[3])) + '\n')
         os.replace(tmp, sp)
     except OSError as e:
@@ -2393,6 +2479,7 @@ if _tsv_out:
 if fmt == '--tsv' or _tsv_out:
     print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
     for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
+    for x in NOPROG_ME: print('\t'.join(tsvc(v) for v in ('noprogress', x[1], 'AGENT_NO_PROGRESS', x[0], '', '', x[2], npline(x))))
     if DRAIN: print('\t'.join(tsvc(x) for x in ('drain', '-', 'DRAIN', '-', DRAIN[1], '', 'load-history', drline(DRAIN))))
     if OFFLOAD: print('\t'.join(tsvc(x) for x in ('offload', OFFLOAD[0], OFFLOAD[2], OFFLOAD[3], '', '', 'offload-routes', ofline(OFFLOAD))))
     for x in LADDER: print('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
@@ -2455,6 +2542,7 @@ if fmt != '--tsv':
     if DRAIN: print(drline(DRAIN))   # SAC-1293: junto com o DESPACHAR, antes de tudo
     if OFFLOAD: print(ofline(OFFLOAD))
     for x in LADDER_ACT: print(lline(x))
+    for x in NOPROG_ME: print(npline(x))   # KG-339: o agente vivo sem progresso entregável é ação exigida
 ag_line = ('subagentes: ' + ' · '.join(f'{c} {acnt[c]}' for c in AORD)) if agents_measured else 'subagentes NÃO MEDIDOS'
 if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),

@@ -21,6 +21,8 @@
 #       contam, nem status.transition; o id vem do ID_OK do create-search-gate.py (fonte única));
 #   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
 #       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
+#   (6) o carimbo deste turno acusou agente SEM PROGRESSO (KG-339: `noprogress`, AGENT_NO_PROGRESS do pulso) e o turno não
+#       mandou SendMessage nem TaskStop não-falhos nem comentou num card (`tm.sh comment.add <CARD>`).
 #   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
 #   v2 cobra a mensagem às sessões donas dos processos que mais consomem CPU.
 #
@@ -275,7 +277,7 @@ reasons = []
 # then bash …`, `sudo bash …` e `source …`. O carimbo é dado de máquina, escrito por quem rodou. Vale qualquer caminho
 # que rodou o pulso nesta sessão neste turno: o Bash, a injeção `!` da página e um subagente da sessão (que herda o id).
 # Carimbo que não grava (lacuna dita pelo pulso) deixa o /loop barrado até o teto anti-laço.
-cards, esc, stamp_in_turn, drain, offload = [], [], False, None, None
+cards, esc, stamp_in_turn, drain, offload, noprog = [], [], False, None, None, []
 if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
     sp = os.path.join(state, f'last-pulse-{sid}.tsv')
     try:
@@ -288,6 +290,7 @@ if sid and re.fullmatch(r'[A-Za-z0-9_-]{1,128}', sid) and t0 is not None:
             esc = [tuple(l.split('\t')[1:4]) for l in lines[1:] if l.startswith('escalate\t') and len(l.split('\t')) >= 4]
             drain = next((l.split('\t')[1:3] for l in lines[1:] if l.startswith('drain\t') and len(l.split('\t')) >= 3), None)
             offload = next((l.split('\t')[1:4] for l in lines[1:] if l.startswith('offload\t') and len(l.split('\t')) >= 4), None)
+            noprog = [l.split('\t')[1:4] for l in lines[1:] if l.startswith('noprogress\t') and len(l.split('\t')) >= 4]
     except (OSError, ValueError):
         pass
 ran_pulse = stamp_in_turn
@@ -383,6 +386,16 @@ if offload:
         reasons.append(f'o pulso deste turno exigiu OFFLOAD do card {_ocard} para «{_olabel}» ({_oaddr}) e o turno não agiu: '
                        f'mande o card inteiro à rota (SendMessage para «{_oaddr}»), ou registre no card por que não '
                        f'(`bash .claude/utils/task-manager/tm.sh comment.add {_ocard} "não fiz offload porque …"`)')
+# (6) AGENT_NO_PROGRESS (KG-339): agente vivo desta sessão sem commit, push nem PR em N h. Cumpre com SendMessage não-falho
+# (a sessão assume ou cobra o agente), TaskStop não-falho (para o agente) ou o registro num card (`tm.sh comment.add <CARD>`,
+# o mesmo leitor do DRENAR). LIMITE DA v1: qualquer destinatário e qualquer card servem, porque o hook só vê o comando.
+if noprog:
+    _acted = any(n in ('SendMessage', 'TaskStop') and _i not in failed for n, _c, _i in tools) or _any_note
+    if not _acted:
+        _ids = ', '.join(f'{x[0]} ({x[1]}, {x[2]})' for x in noprog)
+        reasons.append(f'o pulso deste turno acusou agente SEM PROGRESSO ({_ids}): nenhum commit, push nem PR nas últimas horas. '
+                       'Assuma o trabalho ou cobre o agente (SendMessage), pare-o (TaskStop), ou registre no card por que não '
+                       '(`bash .claude/utils/task-manager/tm.sh comment.add <card> "agente segue porque …"`)')
 if not reasons:
     sys.exit(0)
 
