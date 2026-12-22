@@ -52,8 +52,8 @@ CYCLE = {
     "engineer:work": "work", "engineer:pre-pr": "pre-pr", "engineer:pr": "pr",
     "meta:peek": "peek", "meta:realign": "realign", "meta:decide": "decide", "onion-research": "research",
 }
-# o id do kg local com etiqueta da máquina (KG-vps-383, adapters/kg.py) também é card (KG-365, 2026-12-22)
-CARD = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6}-(?:[a-z][a-z0-9]*-)?[0-9]+)(?![0-9])")
+# o id do kg local com etiqueta da máquina (KG-vps-383; etiqueta [a-z]{2,8} de adapters/kg.py), só com o prefixo KG (KG-365)
+CARD = re.compile(r"(?<![A-Za-z0-9])([A-Z]{2,6}-[0-9]+|KG-[a-z]{2,8}-[0-9]+)(?![0-9])")
 # id nativo do ClickUp (o hub usa ids de 9 a 10 como wdqp10u2t9; o adapter aceita 5 a 15): a FORMA não basta, porque
 # 98% dos sha curtos de git e palavras como utf8mb4 casam. Vale só com o CONTEXTO: 1º token dos args, etapa do ciclo de
 # task, provider clickup na casa, e o token não é um commit que existe no repo (refutador de 03/12, SAC-765).
