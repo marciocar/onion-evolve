@@ -2,7 +2,7 @@
 branch: feat/caddy-vikunja-vhost
 pr: pendente
 date: 2026-12-22
-reviewed_diff_sha256: 1ee842b11b0d2a7168a9ef6e16e941374ef90b0d3c89b88297726c420f0b06cf
+reviewed_diff_sha256: 6271f4e6ba57f3a1fac6024792bb1e839bf3cfca9b9209f1633281782cc94d65
 reviewed_code_sha256: 2cccc13b5344e73ff41bf29b286d1deaeb3879af9b590a935cc39ae980ff328f
 reviewed_head: bc4ac9118
 findings_total: 8
