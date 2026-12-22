@@ -2,7 +2,7 @@
 branch: fix/sac-1537-plugin-bundle-main
 pr: pendente
 date: 2026-12-21
-reviewed_diff_sha256: ee128158dddfa702781b34cd1086084da94d5651bc76ed347e4497f35be1a9f0
+reviewed_diff_sha256: 138c04be7fe4861c2f7bbea858bfa3fb66e06c35cb1afa0dfef84a58a9359f0c
 reviewed_code_sha256: 26010e16b3125c3300760a72e47ec5e2756459ea0796d58b784598e04bb68a89
 reviewed_head: 6c86ab2bd0df39522542f7701198e3d144ad552c
 findings_total: 4
