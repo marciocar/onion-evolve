@@ -48,16 +48,22 @@ axes:
     # A guarda funcionou: barrou o que nao estava declarado, em vez de deixar passar em silencio.
     # SELO DIRETO DO MAESTRO (2026-11-11), NAO rodada E6: o Fable 5.2 entra no lugar do 5.1, com base na comparacao
     # dentro do Onion (docs/evolution/research/model-compare-onion-2026-11/). O 5.1 sai para o fallback nao mudar.
+    # SELO DIRETO DO MAESTRO (2026-12-22), NAO rodada E6: o /model dele para o Opus 5.6 foi vetado por esta guarda,
+    # e a ordem foi «vamos sempre usar as ultimas versoes similares como padrao». Medido no CHANGELOG oficial da
+    # 2.1.354 (rodada r34 do E3): `claude-opus-5-6` e `claude-sonnet-5-6` viraram os defaults da plataforma. O Sonnet 5.6
+    # vira o secundario (o piso segue no Sonnet 5.5), o Opus 5.6 vira o primario (palavra do maestro) e o Fable 5.2 desce a degrau; o 5.5 de cada familia fica como degrau (remover degrau fecha fallback que funciona).
     session_models:
-      - claude-fable-5-2      # primario: sempre o maximo (doutrina)
-      - claude-opus-5-5       # novo Opus DEFAULT da plataforma (2.1.280; 1M de contexto)
+      - claude-opus-5-6       # PRIMARIO por palavra do maestro (2026-12-22): «o primario é o opus 5.6»; Opus default da 2.1.354
+      - claude-sonnet-5-6     # SECUNDARIO por palavra do maestro (2026-12-22): «O sonnet 5.6 é o secundário»; Sonnet default da 2.1.354
+      - claude-fable-5-2      # degrau: era o primario desde 2026-11-11
+      - claude-opus-5-5       # degrau anterior (Opus default da 2.1.280 ate a 2.1.353)
       - claude-opus-5         # degrau anterior, MANTIDO: ordem = degradacao, e remover degrau fecha
                               # fallback que hoje funciona (guarda-por-lista-falha-pelo-vocabulario:
                               # conferir o diff pelo lado do que SAI)
     # ⚠️ SELO DIRETO DO MAESTRO (2026-10-05), tambem NAO rodada E6: "o sonnet default e o 5.5". O piso
     # sobe de claude-sonnet-5 para claude-sonnet-5-5 (Sonnet 5.5, o Sonnet atual da plataforma). A REGRA 70
     # barrou o 1o commit, que mudava so o fallbackModel do settings.json: a projecao andou sem a fonte.
-    session_floor: claude-sonnet-5-5   # piso: so por fallback; degradacao visivel
+    session_floor: claude-sonnet-5-5   # piso: so por fallback; degradacao visivel (o Sonnet 5.6 subiu a secundario em 2026-12-22)
     descartes: "4/25 estratégias reprovadas pelo juiz Elenxo (itens 1, 3, 18, 25) + 3 contagens corrigidas; preço do Fable 5.1 = catálogo, não medido"
     kg: docs/evolution/research/fable-5-1-superacao-2026-09/fable-5-1-superacao-2026-09.kg.yaml
   - id: E7-treino-inferencia
