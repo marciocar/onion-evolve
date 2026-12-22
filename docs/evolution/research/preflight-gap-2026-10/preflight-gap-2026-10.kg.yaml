@@ -136,6 +136,24 @@ nodes:
       locator: "pergunta com opções de 2026-12-17: «Registrar como decididas as quatro decisões já entregues na main?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-17"
       locality: "pessoa"
+  - id: D_MERGE_PELO_DEFEITO_NOVO_1221
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-21"
+    verified_against: "decisão do maestro em 2026-12-21, por pergunta com opções (/meta:decide): escolhida «Selar como está»"
+    label: "Só o defeito novo segura o merge: PR cuja completa repete apenas as falhas que a main já tem pode ser mergeado; qualquer falha nova, pelo nome, barra. O KG-245 leva a regra ao recibo de pré-voo (base diária da main e recibo do diff)."
+    narrative: "Selado por /meta:decide em 2026-12-21: escolhida «Selar como está»; descartadas: «Selar e esperar a completa» · «Não selar ainda». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "KG-245"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-21: «Selo a regra «só o defeito novo» no grafo? PR cuja completa só repete as falhas que a main já tem pode ser mergeado; qualquer falha nova barra.»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-21"
+      locality: "pessoa"
 
 edges:
   - from: Q_FAMILIAS_BARATAS_DO_MAPA_NO_PRE_VOO
@@ -161,4 +179,7 @@ edges:
     edge_type: SUPPORTS
   - from: D_PULO_PELO_CARIMBO_NO_CACHE_1183
     to: D_PRE_VOO_SEMPRE_E_SOMBRA
+    edge_type: TRACES_TO
+  - from: D_MERGE_PELO_DEFEITO_NOVO_1221
+    to: D_PULO_PELO_CARIMBO_NO_CACHE_1183
     edge_type: TRACES_TO
