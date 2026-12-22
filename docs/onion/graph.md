@@ -692,6 +692,15 @@ onion-compliance	requires	template:compliance_iso22301_template.md
 onion-compliance	requires	template:compliance_iso27001_template.md	
 onion-compliance	requires	template:compliance_pmbok_template.md	
 onion-compliance	requires	template:compliance_soc2_template.md	
+onion-construction	adopts	onion-evolve	
+onion-construction	mode	greenfield	
+onion-construction	pin	678f9e0f126f	
+onion-construction	specialization	construcao-de-sitios	
+onion-construction	specialization	mundos-3d	
+onion-construction	specialization	plantas	
+onion-construction	tier	standalone	
+onion-construction	trust-advises	onion-evolve	
+onion-construction	trust-advises	onion-factory	
 onion-core	adopts	onion-evolve	
 onion-core	mode	greenfield	
 onion-core	pin	eb598aa5bcdd	
@@ -775,6 +784,7 @@ onion-factory	specialization	kit-de-fabrica
 onion-factory	specialization	mundos-3d	
 onion-factory	specialization	visualizacao-de-sessoes	
 onion-factory	tier	standalone	
+onion-factory	trust-advises	onion-construction	
 onion-factory	trust-advises	onion-evolve	
 onion-kg-ssot	adopts	onion-evolve	
 onion-kg-ssot	mode	greenfield	
