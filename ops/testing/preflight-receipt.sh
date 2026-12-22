@@ -43,7 +43,9 @@
 #   herdado. Aceita quando TODO ✗ dele está nessa base, contado (Counter: o mesmo ✗ duas vezes contra uma na base é um
 #   novo) e pelo nome exato (texto que varia vira ✗ novo: o lado seguro); a família entra pela conta de ✗ de cada uma,
 #   porque a linha FAIL do report.tsv não traz a família: família com mais ✗ que a mesma família da base recusa, e isso
-#   pega o ✗ de mesmo nome que mudou de família. O ✗ só vale com rc 1 (rc 2 é bancada que não terminou: recusa).
+#   pega o ✗ de mesmo nome que mudou de família SÓ quando a família de destino passa a ter mais ✗ que na base. LIMITE
+#   declarado: se a família de destino curou outro ✗ na mesma rodada, a conta empata e a troca de família passa como
+#   herdada (o CI segue sendo o juiz do merge). O ✗ só vale com rc 1 (rc 2 é bancada que não terminou: recusa).
 #   Recusa (rc 1, com a causa): ✗ novo, nomeando cada um; família com mais ✗ que na base; base ausente; nenhuma base que
 #   contenha o ponto de partida do PR; base de data (UTC) anterior à do recibo; base cujo commit saiu da origin/main;
 #   família do recibo que a base não mediu; base guardada com o hash quebrado; ✗ com rc diferente de 1. Aceito: carimba
