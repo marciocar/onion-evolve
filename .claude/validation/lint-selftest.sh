@@ -82627,6 +82627,32 @@ PY
 }
 _family run_scene_tour_selftests
 
+# ---------------------------------------------------------------------------
+# session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
+# do próprio script; (2) MUTANTE: o reply que não confere o repo de destino TEM de reprovar o selftest.
+run_session_signal_selftests() {
+  local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
+  if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then record_skip "session_signal: pulado (sem PyYAML)"; return; fi
+  local _out _rc=0
+  _out="$(LC_ALL=C python3 -I "${helper}" --selftest 2>&1)" || _rc=$?
+  if [ "${_rc}" -eq 0 ]; then record_pass "session_signal: selftest ($(printf '%s\n' "${_out}" | tail -1))"
+  else record_fail "session_signal: selftest" "$(printf '%s\n' "${_out}" | grep '✗' | head -3 | tr '\n' ' ')"; fi
+  local tmp; tmp="$(mktemp -d)" || { record_fail "session_signal" "mktemp falhou"; return; }
+  sed 's/^        if not here or here != there:$/        if False:/' "${helper}" > "${tmp}/session_signal.py"
+  if cmp -s "${helper}" "${tmp}/session_signal.py"; then record_fail "session_signal: mutante" "a linha-âncora do mutante não casou (o sed não mudou nada)"
+  else
+    mkdir -p "${tmp}/root/.claude/utils/scene" && mv "${tmp}/session_signal.py" "${tmp}/root/.claude/utils/scene/"
+    mkdir -p "${tmp}/root/.claude/utils/co-evolution"
+    cp "${REPO_ROOT}/.claude/utils/co-evolution/doorbell-state.py" "${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh" "${tmp}/root/.claude/utils/co-evolution/"
+    _rc=0; LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest >/dev/null 2>&1 || _rc=$?
+    if [ "${_rc}" -ne 0 ]; then record_pass "session_signal: mutante sem a conferência do repo no reply é morto pelo selftest"
+    else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
+  fi
+  rm -rf "${tmp}"
+}
+_family run_session_signal_selftests
+
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 
 # ---------------------------------------------------------------------------

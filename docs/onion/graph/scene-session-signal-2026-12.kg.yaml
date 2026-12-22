@@ -1,0 +1,87 @@
+meta:
+  schema_version: "1"
+  id: scene-session-signal-2026-12
+  slug: scene-session-signal-2026-12
+  title: "O transporte do 3D até uma sessão: send, status e reply com id, estado e resposta (SAC-1535)"
+  date: "2026-12-22"
+  baseline: "2026-12-22"
+  review_after: "2027-01-22"
+  purpose: "Guardar o contrato do transporte que tira o 501 do ask-status e do send-message do 3D, o que foi medido para escolhê-lo, os limites e a ponta a ponta que ainda falta medir."
+  note: "TETO, declarado: 4 nós."
+  # ═══ TETO: 4 NÓS ═══
+nodes:
+  - id: E_SSIG_EXISTING_PIECES_MEASURED_1222
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    verified_at: "2026-12-22"
+    verified_against: "leitura do servidor da campainha (doorbell/server.ts da peça de mensageria), do estado dela (o v2.json por repo em XDG_STATE_HOME), do README da fila e do onion-command.mjs da fábrica, em 2026-12-22"
+    label: "A campainha já vigia o box de entrada por papel, entrega na moldura UNTRUSTED e guarda reads e acked_at por caminho; a fila A2A exige membro com chave e daemon."
+    narrative: "A fábrica manda o id do ator do scene.v1 e só 4 repos têm fila. Medido: o estado da campainha tem, por sinal, reads (sessão e hora) e acked_at/acked_by; o box vem do carimbo .claude/.onion-version; um from igual ao nome do repo é calado como saída, por isso o remetente do 3D é onion-factory-3d. A fila (queue send) dá ce_id e recibo de leitura, mas a fábrica não é membro nem tem chave, e abrir escopo pede policy approve do maestro. O SendMessage só existe entre sessões Claude."
+    provenance:
+      source: "leitura dos artefatos vivos na VPS"
+      locator: "doorbell/server.ts (ENTRY_BOXES_BY_ROLE, isOutbound); queue/README.md; onion-factory/onion-command.mjs (UNAVAILABLE, SESSION_RE)"
+      method: "reading: os trechos de caixa, remetente, estado e contrato"
+      locality: "repo"
+  - id: D_SSIG_CONTRACT_FILE_LEDGER_POLL_1222
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-22"
+    verified_against: "session_signal.py --selftest 26/26 e a família run_session_signal_selftests com o mutante do reply; decisão do core dentro do card SAC-1535, sem pergunta ao maestro, pela ordem de 22/12 de acelerar o 3D completo"
+    label: "O transporte é a CLI session_signal.py: send põe o sinal no box de entrada do destino e um registro fora do repo; status devolve o estado por polling do id; reply grava a resposta de dentro do repo de destino."
+    narrative: "Três lentes: o consolidado é request-reply assíncrono com id de correlação e polling (reply-to/correlation_id do AMQP, 202 + GET por id); o emergente é a Task do A2A (id, estados, tasks/get); a nossa trajetória é a campainha e o co-deliver (entrega sem commit). Escolhido o arquivo no box + registro em XDG_STATE_HOME + polling, sem serviço novo. Fora do ar: o sinal fica no box com prazo (900 s ask-status, 86400 s message). Descartados: a fila A2A (a fábrica teria de virar membro com chave e o escopo pediria o maestro) e um servidor HTTP novo (serviço sem necessidade)."
+    provenance:
+      source: "o próprio artefato e a bancada"
+      locator: ".claude/utils/scene/session_signal.py; .claude/validation/lint-selftest.sh (run_session_signal_selftests)"
+      method: "measurement: selftest e mutantes pelo ops/mutate-and-restore.sh"
+      locality: "repo"
+  - id: E_SSIG_LIMITS_DECLARED_1222
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.8
+    verified_at: "2026-12-22"
+    verified_against: "leitura do session_signal.py e dos casos do selftest"
+    label: "Limites: o reply confere o repo, não um adversário com shell na mesma conta; a campainha só toca em sessão aberta com canal; o pedido chega como DADO, e a sessão decide responder."
+    narrative: "O texto vai só no corpo, depois do frontmatter do core; controle e cercas da moldura recusam. O remetente é rótulo e não concede nada. Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona (I3). O sinal vai ao checkout principal (local_path): sessão que roda numa worktree tem a campainha na worktree e não o vê. A caixa segue a tabela de papéis da campainha (role: source → inbox), achado do refutador; leitura e ack só contam com o sha256 igual."
+    provenance:
+      source: "leitura do próprio artefato"
+      locator: ".claude/utils/scene/session_signal.py (docstring, TETO DECLARADO)"
+      method: "reading: o artefato inteiro"
+      locality: "repo"
+  - id: Q_SSIG_END_TO_END_3D_1222
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-22"
+    verified_against: "ainda não medido: depende do card par na fábrica trocar o 501 pela chamada"
+    label: "Falta medir a ponta a ponta: o 3D pede status, a sessão de destino responde pelo reply e o 3D mostra a resposta."
+    narrative: "O contrato foi enviado à sessão da fábrica em 2026-12-22, antes do PR. Fecha quando o 3D mostrar uma resposta real de uma sessão viva."
+    owner: onion-factory
+    provenance:
+      source: "o critério de aceite 4 do SAC-1535"
+      locator: "SAC-1535"
+      method: "reading: o card"
+      locality: "repo"
+edges:
+  - from: D_SSIG_CONTRACT_FILE_LEDGER_POLL_1222
+    to: E_SSIG_EXISTING_PIECES_MEASURED_1222
+    edge_type: TRACES_TO
+  - from: E_SSIG_LIMITS_DECLARED_1222
+    to: D_SSIG_CONTRACT_FILE_LEDGER_POLL_1222
+    edge_type: TRACES_TO
+  - from: Q_SSIG_END_TO_END_3D_1222
+    to: D_SSIG_CONTRACT_FILE_LEDGER_POLL_1222
+    edge_type: TRACES_TO
