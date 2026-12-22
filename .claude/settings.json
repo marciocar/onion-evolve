@@ -524,9 +524,10 @@
     ]
   },
   "fallbackModel": [
+    "claude-fable-5-2",
     "claude-opus-5-5",
     "claude-opus-5",
-    "claude-sonnet-5-5"
+    "claude-sonnet-5-6"
   ],
   "attribution": {
     "commit": "Orquestrado com 🧅 Onion Evolve",
