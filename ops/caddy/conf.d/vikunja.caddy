@@ -10,11 +10,14 @@
 #
 # CORPO: o app limita os anexos a 20 MB. O vhost corta em 25 MB só como teto de proteção: quem decide o limite é o app.
 #
-# SEM CSP de propósito: o CSP do SPA do Vikunja não foi medido num navegador, e um CSP errado quebra a tela em
-# silêncio. Fica para depois da 1ª subida, medido.
+# CSP SÓ COM frame-ancestors: o CSP completo do SPA do Vikunja não foi medido num navegador, e um CSP errado quebra
+# a tela em silêncio. O frame-ancestors 'none' não toca script nem estilo e fecha o clickjacking da tela que carrega a
+# sessão (refutador isolado, 2026-12-22); o resto fica para depois da 1ª subida, medido. Se o Vikunja mandar os
+# mesmos cabeçalhos, eles saem duplicados: conferir com `curl -sI` depois da subida.
 #
-# O verify cobra a rota pública que devolve a versão. Antes do contêiner subir ela dá 502, e o install acusa: o
-# reload deste vhost vem depois do DNS e da subida do contêiner.
+# O verify cobra a rota pública que devolve a versão. Sem DNS ela dá 000; com DNS e o contêiner parado, 502; nos
+# dois casos o install acusa (e não desfaz). Por isso o merge e o reload deste vhost vêm depois do DNS e da subida do
+# contêiner: o install instala todo arquivo deste diretório em qualquer execução.
 #
 # Desligar = remover este arquivo do repo e rodar ops/install-caddy-config.sh (ele remove o vivo gerido).
 #
@@ -24,6 +27,7 @@ task.onionevolve.com {
     header X-Content-Type-Options "nosniff"
     header Referrer-Policy "strict-origin-when-cross-origin"
     header X-Robots-Tag "noindex, nofollow"
+    header Content-Security-Policy "frame-ancestors 'none'"
     request_body {
         max_size 25MB
     }
