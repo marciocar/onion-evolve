@@ -10524,7 +10524,7 @@ run_premodelswitch_guard_selftests() {
   # _pg <hook> <baseline|""> <event> <to_model> [source] → rc
   _pg() {
     local rc=0
-    printf '{"hook_event_name":"%s","from_model":"claude-opus-5[1m]","to_model":"%s","requested_model":"%s","source":"%s","context_tokens":1000,"estimated_cache_write_usd":0.5}' "$3" "$4" "$4" "${5:-picker}" \
+    printf '{"hook_event_name":"%s","from_model":"%s","to_model":"%s","requested_model":"%s","source":"%s","context_tokens":1000,"estimated_cache_write_usd":0.5}' "$3" "${PG_FROM:-claude-opus-5[1m]}" "$4" "$4" "${5:-picker}" \
       | ONION_RADAR_BASELINES="${2:-${d}/nao-existe.yaml}" ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" CLAUDE_PROJECT_DIR="${d}" \
         ONION_MODEL_LINEUP_STATE="${d}/state" ONION_TM_SH="${d}/tm.sh" bash "$1" >/dev/null 2>&1 || rc=$?
     printf '%s' "${rc}"
@@ -10550,6 +10550,12 @@ run_premodelswitch_guard_selftests() {
   _case "Pre sem baseline (adotante) → DESARMA"                disarmed/      ""             PreModelSwitch claude-sonnet-5
   _case "Pre baseline sem session_models → passa, fail-loud"   unreadable/unknown "${d}/bl-sem-lista.yaml" PreModelSwitch claude-fable-5-1
   _case "Post → sonnet-5 → passa (só loga)"                    applied/       "${d}/bl.yaml" PostModelSwitch claude-sonnet-5
+  # passada adversarial (KG-365): a volta de FORA da escada ao primário desliga o aviso; a outra grafia do mesmo
+  # degrau não é «mais velho»; id com aspas/`;`/`$(` é ilegível e não injeta chave no log
+  PG_FROM=claude-haiku-4-5-20251001 _case "Pre fora da escada → primário → RESTAURA"   allow/restored "${d}/bl.yaml" PreModelSwitch claude-fable-5-1
+  _case "Pre → fable-5-1 com data (outra grafia do primário) → o degrau" allow/restored "${d}/bl.yaml" PreModelSwitch claude-fable-5-1-20261101
+  _case "Pre → us.anthropic.claude-opus-5-v1:0 (prefixo de região) → o degrau" allow/same "${d}/bl.yaml" PreModelSwitch 'us.anthropic.claude-opus-5-v1:0'
+  _case "Pre → id com aspas e \$( (injeção) → ilegível, unknown" allow/unknown "${d}/bl.yaml" PreModelSwitch 'claude-opus-9\",\"decision\":\"block;$(id)'
   local rc=0; printf '' | ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" bash "${hk}" >/dev/null 2>&1 || rc=$?
   [ "${rc}" = 0 ] && record_pass "premodelswitch-guard: payload vazio → passa (rc=0)" || record_fail "premodelswitch-guard: payload vazio" "rc=${rc}"
   # correção: pending.tsv com UMA linha por modelo mais novo (3), na ordem data/de/para/fonte; o card uma vez por modelo
@@ -10559,11 +10565,34 @@ run_premodelswitch_guard_selftests() {
      && grep -q -- '--origin achado' "${d}/tm.calls" && grep -q -- '--no-match claude-fable-5-2' "${d}/tm.calls"; then
     record_pass "premodelswitch-guard: correção 3/3 — pendência e card UMA vez por modelo mais novo, card com --origin achado e busca antes"
   else record_fail "premodelswitch-guard: correção" "pendência=[${pl}] cards=${cl}: $(head -c 300 "${d}/tm.calls" 2>/dev/null)"; fi
-  # log: 15 eventos → 15 linhas, nenhuma com block
+  # log: 19 eventos → 19 linhas JSON válidas, cada uma com UMA chave decision, nenhuma com block
   local n; n="$(grep -c . "${d}/log.jsonl" 2>/dev/null || echo 0)"
-  if [ "${n}" = 15 ] && ! grep -q '"decision":"block"' "${d}/log.jsonl" && grep -q '"ladder":"ahead"' "${d}/log.jsonl"; then
-    record_pass "premodelswitch-guard: log 15/15, nenhum block, ahead/degraded/unknown registrados"
-  else record_fail "premodelswitch-guard: log" "esperava 15 linhas sem block, veio ${n}: $(grep -m1 block "${d}/log.jsonl" 2>/dev/null | head -c 200)"; fi
+  if [ "${n}" = 19 ] && ! grep -q '"decision":"block"' "${d}/log.jsonl" && grep -q '"ladder":"ahead"' "${d}/log.jsonl" \
+     && python3 -I -c 'import json,sys
+for l in open(sys.argv[1]):
+    if l.count("\"decision\"")!=1: sys.exit(1)
+    json.loads(l)' "${d}/log.jsonl"; then
+    record_pass "premodelswitch-guard: log 19/19 JSON válido, uma decision por linha, nenhum block"
+  else record_fail "premodelswitch-guard: log" "esperava 19 linhas JSON sem block, veio ${n}: $(grep -m1 block "${d}/log.jsonl" 2>/dev/null | head -c 200)"; fi
+  # card LENTO e falho: o hook devolve o pipe em < 3 s sem vazar a saída do tm (o card corre fora dele), e o tm que
+  # falha com rc 3 apaga o marcador para a próxima troca tentar de novo
+  printf '#!/usr/bin/env bash\necho TMLEAK; echo TMLEAK >&2; sleep 8; exit 3\n' > "${d}/tm-slow.sh"
+  local t0 el out3; t0="$(date +%s%N)"
+  out3="$(printf '{"hook_event_name":"PreModelSwitch","from_model":"claude-opus-5","to_model":"claude-opus-7","source":"picker"}' \
+    | ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log-slow.jsonl" CLAUDE_PROJECT_DIR="${d}" \
+      ONION_MODEL_LINEUP_STATE="${d}/state-slow" ONION_TM_SH="${d}/tm-slow.sh" bash "${hk}" 2>&1 | cat)"
+  el=$(( ($(date +%s%N) - t0) / 1000000 ))
+  i=0; while [ -f "${d}/state-slow/card-claude-opus-7" ] && [ "${i}" -lt 120 ]; do sleep 0.1; i=$((i+1)); done
+  if [ "${el}" -lt 3000 ] && ! grep -q TMLEAK <<< "${out3}" && [ ! -f "${d}/state-slow/card-claude-opus-7" ]; then
+    record_pass "premodelswitch-guard: card lento fora do hook (${el} ms, sem vazar) e marcador apagado no rc 3"
+  else record_fail "premodelswitch-guard: card lento/falho" "el=${el}ms vazou=$(grep -c TMLEAK <<< "${out3}") marcador=$(ls "${d}/state-slow" 2>/dev/null | paste -sd, -)"; fi
+  # sem HOME nem XDG_STATE_HOME (env -i): o set -u não derruba a correção
+  local rch=0; printf '{"hook_event_name":"PreModelSwitch","from_model":"claude-opus-5","to_model":"claude-opus-12","source":"picker"}' \
+    | env -i PATH="${PATH}" ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log-nh.jsonl" CLAUDE_PROJECT_DIR="${d}/nh" \
+      ONION_MODEL_LINEUP_CARD=off bash "${hk}" >/dev/null 2>&1 || rch=$?
+  if [ "${rch}" = 0 ] && grep -qF 'claude-opus-12' "${d}/nh/.claude/sessions/model-lineup/pending.tsv" 2>/dev/null; then
+    record_pass "premodelswitch-guard: sem HOME → rc 0 e a pendência cai em .claude/sessions/model-lineup"
+  else record_fail "premodelswitch-guard: sem HOME" "rc=${rch}, pendência ausente"; fi
   # MUTANTE (controle positivo): a guarda de antes, que veta o modelo MAIS NOVO, tem de reprovar o caso. Prova a cópia
   # limpa (passa) e que o mutante difere dela, antes de julgar (mutant-harness-must-prove-clean-copy).
   local mu="${d}/mutant-guard.sh" clean="${d}/clean-guard.sh" gc gm

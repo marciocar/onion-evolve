@@ -39,9 +39,11 @@
 #    com geração menor que a maior da escada (ex.: haiku-4-5 com escada em 5) conta como MAIS VELHA.
 #  · Log em .claude/sessions/model-switch.jsonl (gitignorado por default): Pre grava a decisão
 #    (allow|disarmed|unreadable) com o campo ladder, Post grava `applied` — a série por modelo da REGRA 65.
-#  · Log em .claude/sessions/model-switch.jsonl (gitignorado por default): Pre grava a decisão
-#    (allow|block|disarmed|unreadable), Post grava `applied` — a série por modelo que a REGRA 65
-#    não tinha (re-medição de estratégia por modelo, não só por cc_version).
+#  · Mesmo modelo com outra grafia (data, prefixo de região `us.anthropic.`, `-v1:0`, `@data`) conta como o degrau dele.
+#  · Id fora do alfabeto [a-z0-9.@:_-] (aspas, `;`, `$(`) é ilegível: vira `unknown`, nunca título de card. O log
+#    tira aspas, barras e controles dos campos antes de gravar (o JSON não aceita chave injetada).
+#  · O card corre num processo próprio (setsid quando há), sem stdin/stdout/stderr do hook; marcador por modelo
+#    com noclobber (uma vez só), APAGADO se o tm.sh falha por outro motivo que «já existe» (rc 1), para tentar de novo.
 set -uo pipefail
 input="$(cat 2>/dev/null)" || input=""
 [ -n "${input}" ] || exit 0
@@ -64,10 +66,11 @@ print(g("hook_event_name"),g("from_model"),g("to_model"),g("requested_model"),g(
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 bl="${ONION_RADAR_BASELINES:-${root}/docs/onion/radar-baselines.yaml}"
 log="${ONION_MODEL_SWITCH_LOG:-${root}/.claude/sessions/model-switch.jsonl}"
+_j() { local v="${1//\\/}"; v="${v//\"/}"; printf '%s' "${v//[$'\001'-$'\037']/}"; }   # campo seguro para o JSON do log
 _log() {  # <decision>
   mkdir -p "$(dirname "${log}")" 2>/dev/null || return 0
   printf '{"ts":"%s","event":"%s","from":"%s","to":"%s","requested":"%s","source":"%s","context_tokens":"%s","cache_write_usd":"%s","decision":"%s","ladder":"%s","session":"%s"}\n' \
-    "$(date -Is 2>/dev/null || date)" "${ev}" "${from}" "${to}" "${req}" "${src}" "${ctx}" "${usd}" "$1" "${ladder:-}" "${CLAUDE_CODE_SESSION_ID:-}" >> "${log}" 2>/dev/null || true
+    "$(date -Is 2>/dev/null || date)" "$(_j "${ev}")" "$(_j "${from}")" "$(_j "${to}")" "$(_j "${req}")" "$(_j "${src}")" "$(_j "${ctx}")" "$(_j "${usd}")" "$1" "${ladder:-}" "$(_j "${CLAUDE_CODE_SESSION_ID:-}")" >> "${log}" 2>/dev/null || true
 }
 if [ "${ev}" = "PostModelSwitch" ]; then _log applied; exit 0; fi
 [ "${ev}" = "PreModelSwitch" ] || exit 0
@@ -91,6 +94,7 @@ _pos() { local i=0 m; while IFS= read -r m; do [ "$m" = "$1" ] && { echo "$i"; r
 # id → "família<TAB>versão" (versão = números separados por '-', sem o sufixo de data de 8 dígitos); vazio = ilegível
 _parse() {
   local s="$1" fam ver
+  [[ "${s}" =~ ^[a-z0-9.@:_-]+$ ]] || return 1   # alfabeto de id de modelo; o resto é ilegível (nunca vira argumento)
   if [[ "${s}" =~ claude-([a-z]+)-([0-9]+(-[0-9]+)*) ]]; then fam="${BASH_REMATCH[1]}"; ver="${BASH_REMATCH[2]}"
   elif [[ "${s}" =~ claude-([0-9]+(-[0-9]+)*)-([a-z]+) ]]; then fam="${BASH_REMATCH[3]}"; ver="${BASH_REMATCH[1]}"   # claude-3-5-sonnet-…
   else return 1; fi
@@ -105,9 +109,19 @@ _vgt() {  # <a> <b> → 0 se a > b (componentes numéricos separados por '-')
   for ((i=0; i<n; i++)); do x=$((10#${a[i]:-0})); y=$((10#${b[i]:-0})); [ "${x}" -gt "${y}" ] && return 0; [ "${x}" -lt "${y}" ] && return 1; done
   return 1
 }
-pf="$(_pos "${from_base}")"; pt="$(_pos "${to_base}")"
+# degrau de um id: igualdade exata, ou a mesma família+versão com outra grafia (data, prefixo de região, -v1:0)
+_rung() {
+  local p i=0 m q; p="$(_pos "$1")"; [ "${p}" -ge 0 ] && { echo "${p}"; return; }
+  q="$(_parse "$1")" || { echo "-1"; return; }
+  while IFS= read -r m; do [ "$(_parse "${m}")" = "${q}" ] && { echo "${i}"; return; }; i=$((i+1)); done <<< "${ladder_all}"
+  echo "-1"
+}
+pf="$(_rung "${from_base}")"; pt="$(_rung "${to_base}")"
 if [ "${pt}" -ge 0 ]; then
+  [ "${pt}" -ne "$(_pos "${to_base}")" ] && to_base="$(sed -n "$((pt+1))p" <<< "${ladder_all}")"   # grafia → o degrau
   ladder=same; [ "${pt}" -gt "${pf}" ] && [ "${pf}" -ge 0 ] && ladder=degraded; [ "${pt}" -lt "${pf}" ] && ladder=restored
+  # origem fora da escada (mais velho, mais novo ou ilegível): o primário RESTAURA (desliga o aviso), o resto degrada
+  if [ "${pf}" -lt 0 ]; then if [ "${pt}" -eq 0 ]; then ladder=restored; else ladder=degraded; fi; fi
   if [ -n "${floor}" ] && [ "${to_base}" = "${floor}" ]; then
     ladder=degraded; _log allow
     echo "GUARDA-PREMODELSWITCH: sessão DEGRADADA ao piso '${floor}' (${src}). Volte ao primário com /model assim que der; o aviso repete a cada prompt." >&2
@@ -140,7 +154,10 @@ if [ "${newer}" = 0 ]; then
 fi
 ladder=ahead; _log allow
 # CORREÇÃO: a escada ficou para trás do modelo. Registro local (uma linha por modelo) + card (uma vez por modelo).
-sdir="${ONION_MODEL_LINEUP_STATE:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/model-lineup}"
+if [ -n "${ONION_MODEL_LINEUP_STATE:-}" ]; then sdir="${ONION_MODEL_LINEUP_STATE}"
+elif [ -n "${XDG_STATE_HOME:-}" ]; then sdir="${XDG_STATE_HOME}/onion/model-lineup"
+elif [ -n "${HOME:-}" ]; then sdir="${HOME}/.local/state/onion/model-lineup"
+else sdir="${root}/.claude/sessions/model-lineup"; fi   # sem HOME (env -i): o set -u não derruba a correção
 pending="${sdir}/pending.tsv"
 if mkdir -p "${sdir}" 2>/dev/null; then
   if ! awk -F'\t' -v m="${to_base}" '$3==m {f=1} END {exit !f}' "${pending}" 2>/dev/null; then
@@ -151,13 +168,18 @@ echo "GUARDA-PREMODELSWITCH: troca ${from} → ${to} LIBERADA — '${to_base}' �
 tm="${ONION_TM_SH:-${root}/.claude/utils/task-manager/tm.sh}"
 mark="${sdir}/card-${to_base//[^A-Za-z0-9._-]/_}"
 if [ -f "${tm}" ] && [ "${ONION_MODEL_LINEUP_CARD:-on}" != off ] && [ -d "${sdir}" ] && ( set -o noclobber; : > "${mark}" ) 2>/dev/null; then
-  # fora do teto de 5 s do hook: o portão do item.create busca nos cards e nos grafos antes de abrir (rc 1 = já existe)
-  ( cd "${root}" 2>/dev/null || exit 0
-    bash "${tm}" item.create --title "[core] escada de modelos: selar ${to_base} no eixo E6 (troca do maestro para modelo mais novo que a escada)" \
-      --origin achado --priority 2 --no-match "${to_base}" \
-      --description "A guarda PreModelSwitch liberou ${from_base} → ${to_base} (${src}) em $(date -u +%F): o modelo é mais novo que session_models de docs/onion/radar-baselines.yaml. Selar na escada e projetar settings.json:fallbackModel (REGRA 70). Pendência local: ${pending}." \
-      > "${sdir}/card-${to_base//[^A-Za-z0-9._-]/_}.out" 2>&1
-  ) </dev/null >/dev/null 2>&1 &
-  disown 2>/dev/null || true
+  # fora do teto de 5 s do hook e do grupo de processos dele: o portão do item.create busca nos cards e nos grafos
+  # antes de abrir (rc 1 = já existe, ou recusa do portão: o marcador fica); outra falha apaga o marcador
+  card_sh='cd "$1" 2>/dev/null || exit 0
+bash "$2" item.create --title "$3" --origin achado --priority 2 --no-match "$4" --description "$5" > "$6.out" 2>&1; rc=$?
+[ "${rc}" = 0 ] || [ "${rc}" = 1 ] || rm -f "$6"'
+  title="[core] escada de modelos: selar ${to_base} no eixo E6 (troca do maestro para modelo mais novo que a escada)"
+  desc="A guarda PreModelSwitch liberou ${from_base} → ${to_base} (${src}) em $(date -u +%F): o modelo é mais novo que session_models de docs/onion/radar-baselines.yaml. Selar na escada e projetar settings.json:fallbackModel (REGRA 70). Pendência local: ${pending}."
+  if command -v setsid >/dev/null 2>&1; then
+    setsid -f bash -c "${card_sh}" _ "${root}" "${tm}" "${title}" "${to_base}" "${desc}" "${mark}" </dev/null >/dev/null 2>&1 || rm -f "${mark}"
+  else
+    ( bash -c "${card_sh}" _ "${root}" "${tm}" "${title}" "${to_base}" "${desc}" "${mark}" ) </dev/null >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+  fi
 fi
 exit 0
