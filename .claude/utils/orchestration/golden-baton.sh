@@ -7,7 +7,7 @@
 # no terminal, instalação, pr, merge, rodar comando e escolhe opções no terminal e em outras sessões da vps, notebook,
 # celular ou qualquer sessão, o padrão da batuta dourada deve ser absoluta e poder executar tudo sem restrição».
 #
-# A CONCESSÃO é a MESMA do SAC-671/SAC-721 (.claude/utils/approval/baton_grant.py): o maestro DIGITA «batuta dourada
+# A CONCESSÃO é a MESMA do SAC-671/SAC-721 (o motor `../approval/baton_grant.py`, core-only): o maestro DIGITA «batuta dourada
 # por 4h» (teto 24 h) e o hook UserPromptSubmit a grava por sessão. Este helper não cria outra: importa o motor e chama
 # a MESMA conferência (live: esquema, hash, sessão, prazo, transcript humano) e exige `kind == "batuta dourada"`.
 # A «batuta» simples segue valendo só para o --maestro do merge verificado (o escopo antigo, no moat-judge).

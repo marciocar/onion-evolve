@@ -3,6 +3,7 @@
 # fixtures = TOTAL do run (soma das fatias de todas as faixas e workers)
 # 2026-11-30 (SAC-625): a selftest_lanes (834 s) foi partida em selftest_lanes 292 + selftest_lanes_hermetic 542, na razão medida local (508 s : 961 s, as duas na mesma máquina e carga)
 # 2026-12-10 (SAC-1002): famílias que faltavam acrescentadas com a mediana de 11 runs completos da main (collect-family-times.sh 48000901735..48566083326); as demais seguem com a medição anterior, como em 2026-11-23
+# + 19 linha(s) LOCAIS medidas no notebook em 2026-12-21 (a 20ª, task_manager_quota_fallback 1370, saiu de propósito: estoura o orçamento do shard-plan (h); entra pela mediana até o KG-244 encurtar a família) (uma família por vez, load 0,5-2,5) × fator 1,31 (mediana de 5 famílias de referência; o fator cresce com o tamanho, então as grandes estão subestimadas) — o próximo collect-family-times.sh com run verde as substitui
 a2a_accept	112
 a2a_invite_live	25
 a2a_queue_live	53
@@ -22,6 +23,7 @@ adopter_guard	28
 adopter_guard_core	0
 adopter_owner_session	13
 adopter_shape	162
+adopter_versions	5
 agent_brief	0
 agent_card	0
 agent_color	11
@@ -36,11 +38,13 @@ aside_router_task	7
 assemble_plugin	38
 background_task_probe	1
 backlog_projection	332
+backlog_triage	4
 backtick_ref	120
 baton_grant	32
 baton_pulse	65
 baton_stop_guard	3
 batuta_census	4
+bench_tmp_root	38
 bootstrap_vertical	0
 bridge_a2a_inbox	61
 bridge_hardening	105
@@ -85,6 +89,7 @@ design_setup	2
 design_tokens	1
 destructive_git_guard	37
 detect_transport	1
+diary_beat	25
 diary_crumbs	2
 direct_provider_api	45
 dissect	35
@@ -127,6 +132,8 @@ githook	1
 githook_trampoline	1
 glob_branch_parity	0
 gokapi_oidc	27
+gokapi_upload	2
+golden_baton	11
 graph	15
 guard_forge	3
 guard_io_classify	0
@@ -143,6 +150,7 @@ house_code_gloss	14
 house_codes_gen	16
 hub_role_guard	1
 identifier_language	13
+idle_meter	3
 image_bridge	10
 inbound_report	4
 injected_cut	4
@@ -231,8 +239,10 @@ moat_gate	99
 model_ladder	119
 model_ssot	8
 mutant_leftover	0
+mutant_positive_control	3
 mutate_helper	5
 onion_attach	10
+onion_describe	5
 onion_version	0
 onion_version_tracked	2
 ops_citation_travel	43
@@ -257,8 +267,10 @@ pr_merge_verified	166
 pr_queue	8
 pr_queue_head	4
 pr_ready	2
+pre_merge_commit	18
 pre_push	74
 preflight_families	4
+preflight_receipt	28
 preflight_shadow	0
 premodelswitch_guard	1
 pretooluse_veto	60
@@ -272,6 +284,7 @@ prove_gate_blocks	7
 public_machine_data	8
 publish	11
 publish_release	23
+push_effective_dest	138
 r16_table_total	202
 r56_twin_residue	54
 r84_pathspec	116
@@ -290,6 +303,7 @@ registry_pins	2
 relay_public	229
 remeasure_contract	33
 remeasure_hard	0
+rerank_service	310
 research_lens	120
 research_workflow	5
 residue_schema	6
@@ -317,6 +331,8 @@ sandbox_gc	0
 scaffold_book	0
 scaffold_diagnose	1
 scan_sanity	1
+scene	65
+scene_tour	11
 scope_gitignore	0
 sdaal_workflows	0
 seal_exception	47
@@ -351,7 +367,9 @@ subagent_background_wait	5
 sweep_fixtures	0
 sync_main_worktree	4
 task_manager_capabilities	49
+task_manager_card_node	113
 task_manager_clickup	37
+task_manager_create_search	129
 task_manager_dispatcher	13
 task_manager_executable	14
 task_manager_hook	0
@@ -359,7 +377,9 @@ task_manager_kg	143
 task_manager_linear_archive	60
 task_manager_velocity	367
 task_progress	3
+test_workers	3
 testing_state	64
+transcript_search_guard	7
 trust_topology	0
 two_tier_bench	177
 ufw_orphan_rules	1
