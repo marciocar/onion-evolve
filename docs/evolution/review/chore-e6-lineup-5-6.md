@@ -3,12 +3,12 @@ branch: chore/e6-lineup-5-6
 pr: 1971
 date: 2026-12-22
 reviewed_diff_sha256: pendente
-reviewed_head: a71df4d9f14d090401ad9788762886be8011cfa6
-findings_total: 2
-findings_real: 2
+reviewed_head: 5a628de355039587a56502b81159e21fb88b3b16
+findings_total: 3
+findings_real: 3
 findings_blocking: 0
-tokens: 45000
-duration_min: 6
+tokens: 70000
+duration_min: 10
 findings_fixed: 0
 verdict: APPROVED
 elenxo: true
@@ -41,12 +41,21 @@ maestro de 22/12: a guarda PreModelSwitch vetou o `/model` dele para o Opus 5.6.
    5.6»), mas inverte o comentário «primário: sempre o máximo» da doutrina. É contradição a declarar: o comentário
    novo no baseline traz a palavra dele, datada, e a memória da diretriz foi atualizada.
 
+5. **2ª passada isolada, só o delta c6ef72401..5a628de35 (o Sonnet 5.6 secundário, palavra do maestro).** APROVADO.
+   Pelo picker, opus-5-6, sonnet-5-6 e fable-5-2 dão rc 0; sonnet-5-5 dá rc 2 (é o piso); pelo fallback, sonnet-5-5 dá
+   rc 0 (degradada ao piso); claude-opus-4 dá rc 2. A REGRA 70 fica muda, e o mutante que troca sonnet-5-6 com fable-5-2
+   dá HARD. (non-blocking) opus-5-6→sonnet-5-6 grava `ladder=degraded`, o que é coerente com «secundário». Nada assume
+   o piso 5.6.
+
 ## Mutantes
 
 - O settings.json da main contra a escada nova dá REGRA 70 HARD (a guarda pega a projeção defasada).
 - O baseline da main com a troca para o opus-5-6 dá rc 2 (o veto original, reproduzido).
 
 ## Limites declarados
+
+- O aviso de sessão degradada na tela (`session-degraded-notice.sh`) não imprimiu com a entrada simulada da 2ª passada:
+  a linha `degraded` no log está provada, o aviso na tela não.
 
 - NÃO MEDIDO: o acesso real da conta ao claude-sonnet-5-6 e ao claude-opus-5-6. O `ops/model-lineup-probe.sh` gasta
   chamadas de API e não rodou. Se o piso não responder, o fallback quebra. Gatilho: a primeira sessão aberta no 5.6
