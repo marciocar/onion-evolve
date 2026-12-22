@@ -1,18 +1,18 @@
 ---
 branch: feat/sac-1535-3d-transport
-pr: pendente
+pr: 1970
 date: 2026-12-22
 reviewed_diff_sha256: pendente
-reviewed_head: 401dab82e557c6a3c42e1e764a6d1df38ec4919e
+reviewed_head: a4b48097ee0ef8772645086ecc40d694faf20e7c
 findings_total: 12
 findings_real: 11
 findings_blocking: 5
-tokens: 215000
-duration_min: 6
+tokens: 340000
+duration_min: 9
 findings_fixed: 9
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: general-purpose opus (duas passadas medidas: o diff inteiro e as curas; a dos nits, pendente)
+reviewer: general-purpose opus (quatro passadas: o diff inteiro, as curas, os nits e o delta do grafo)
 nota: "tokens somados das duas passadas grandes (110k + 105k), a 3ª é curta; o 9º achado da 1ª passada (base defasada) se curou no rebase e não conta como real do código"
 ---
 
@@ -44,7 +44,7 @@ linha na README da cena e o grafo `scene-session-signal-2026-12`.
 
 2ª passada (as curas, commit 7d8888af3): as seis curas certas; 3 nits reais, todos curados em 401dab82e
 (carimbo ilegível vai ao inbound sem traceback; surrogate solto recusa rc 2, caso novo; o temporário do registro não
-sobra numa falha). A 3ª passada, sobre essas curas, foi pedida ao mesmo refutador e está pendente no fechamento deste resíduo.
+sobra numa falha). A 3ª passada, sobre essas curas (commit 401dab82e), APROVOU: o --selftest deu 32/32, e os três nits ficaram curados sem defeito novo (~113 mil tokens, 1 min). A 4ª passada, isolada, viu só o delta 455e3770..a4b48097: o resíduo e a troca de «(I3)» por «(onion-invariants:I3)» na l.55 do grafo, cura da etapa de contrato KG-SSOT do pr-finalize. Ela APROVOU: o delta não toca código, o kg-contract-check deu rc 0 e o kg-radar --integrity --schema também (~12 mil tokens, 2 min). Limite: «onion-invariants» é esquema declarado em texto (memory-mechanisms-2026-11.kg.yaml:185), não aresta que o contrato resolva.
 
 ## Mutantes
 
