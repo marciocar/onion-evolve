@@ -33,6 +33,7 @@ ROOT = os.path.abspath(ARGS[0] if ARGS else subprocess.run(["git", "rev-parse", 
                                                           text=True).stdout.strip() or os.getcwd())
 TM_DIR = os.path.join(ROOT, ".claude", "utils", "task-manager")
 SCRATCH = tempfile.mkdtemp(prefix="tm-quota-fallback-bench-")
+JOBS = max(1, min(4, os.cpu_count() or 1))
 TEAM = {"id": "00000000-0000-4000-8000-00000000000a", "key": "SAC", "name": "Sac"}
 AT = "2026-12-16T00:00:00.000Z"
 
@@ -1192,31 +1193,51 @@ def demo():
     return 0
 
 
+def run_mutant(i, mutant, by_key):
+    """Aplica UM mutante na cópia própria dele e devolve (âncoras achadas, veredito do caso-alvo)."""
+    _, fname, old, new, target = mutant
+    mtm = build_tree(os.path.join(SCRATCH, f"mut-{i}"))
+    path = os.path.join(mtm, fname)
+    with open(path, encoding="utf-8") as fh:
+        src = fh.read()
+    if src.count(old) != 1:
+        return src.count(old), ""
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(src.replace(old, new))
+    return 1, verdict(by_key[target], mtm)
+
+
 def main():
+    # Em série a bancada passou do teto de 1200 s da família (KG-vps-413). Cada caso tem World próprio (porta efêmera,
+    # estado e repo temporários) e cada mutante tem a sua cópia, então os três blocos rodam em JOBS vagas. A CÓPIA LIMPA usa
+    # o mesmo pool: ela é o controle de que o paralelismo, sozinho, não reprova caso. O map preserva a ordem da saída.
+    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
+        return report(pool)
+
+
+def report(pool):
     fails, ok, kills = [], 0, 0
     by_key = {k: fn for k, _, fn in CASES}
-    for key, desc, fn in CASES:
-        msg = verdict(fn)
+    t0 = time.monotonic()
+    for (key, desc, _), msg in zip(CASES, pool.map(lambda c: verdict(c[2]), CASES)):
         if msg:
             fails.append(f"({key}) {desc}: {msg}")
         else:
             ok += 1
             print(f"ok   ({key}) {desc}")
     clean = build_tree(os.path.join(SCRATCH, "clean"))
-    clean_bad = [f"({k}) {m}" for k in sorted({m[4] for m in MUTANTS}) if (m := verdict(by_key[k], clean))]
+    t1 = time.monotonic()
+    keys = sorted({m[4] for m in MUTANTS})
+    clean_bad = [f"({k}) {m}" for k, m in zip(keys, pool.map(lambda k: verdict(by_key[k], clean), keys)) if m]
+    t2 = time.monotonic()
     if clean_bad:
         fails.append("cópia limpa NÃO ficou verde: nenhum mutante conta: " + "; ".join(clean_bad))
-    for i, (name, fname, old, new, target) in enumerate([] if clean_bad else MUTANTS):
-        mtm = build_tree(os.path.join(SCRATCH, f"mut-{i}"))
-        path = os.path.join(mtm, fname)
-        with open(path, encoding="utf-8") as fh:
-            src = fh.read()
-        if src.count(old) != 1:
-            fails.append(f"mutante «{name}»: a âncora aparece {src.count(old)}× no {fname} (a cura mudou?)")
+    todo = [] if clean_bad else MUTANTS
+    results = pool.map(lambda im: run_mutant(im[0], im[1], by_key), enumerate(todo))
+    for (name, fname, _, _, target), (found, msg) in zip(todo, results):
+        if found != 1:
+            fails.append(f"mutante «{name}»: a âncora aparece {found}× no {fname} (a cura mudou?)")
             continue
-        with open(path, "w", encoding="utf-8") as fh:
-            fh.write(src.replace(old, new))
-        msg = verdict(by_key[target], mtm)
         if msg:
             kills += 1
             print(f"ok   mutante «{name}» morde ({target}): {' '.join(msg.split())[:110]}")
@@ -1226,6 +1247,7 @@ def main():
         print(f"FALHA ({len(fails)}):")
         for f in fails:
             print(f"- {f}")
+    print(f"tempo: casos {t1 - t0:.0f} s · cópia limpa {t2 - t1:.0f} s · mutantes {time.monotonic() - t2:.0f} s · vagas {JOBS}")
     print(f"task-manager-quota-fallback-bench: {ok}/{len(CASES)} caso(s) verdes; {kills}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {'vermelha' if clean_bad else 'verde'}")
     return 1 if fails else 0
