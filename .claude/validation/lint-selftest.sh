@@ -75333,6 +75333,129 @@ SS_T
 _family run_stop_superacao_guard_selftests
 
 # ---------------------------------------------------------------------------
+# stop_peer_impasse — impasse entre sessões levado ao maestro sem palavra do piso gera AVISO (systemMessage, rc 0),
+# nunca barra (KG-366, palavra do maestro de 2026-12-22: «Combine você com ele, não me meta nos seus problemas»).
+# Casos positivos (o sintético do notebook e o turno real do vps-ops), negativos (piso, recusa de ferramenta, sem
+# pedido ao usuário, citação, escape, falha aberta) e um mutante por cláusula, provado pelo _prove_mutation.
+run_stop_peer_impasse_selftests() {
+  echo ""
+  echo "▸ stop-peer-impasse-escalation — impasse entre sessões não sobe ao maestro sem piso (avisa, não barra)"
+  local sut="${REPO_ROOT}/.claude/hooks/stop-peer-impasse-escalation.sh" lib="${REPO_ROOT}/.claude/hooks/lib/transcript-tail.py"
+  [ -f "${sut}" ] && [ -f "${lib}" ] || { record_fail "stop-peer-impasse: SUT ausente" "${sut} ou ${lib}"; return; }
+  command -v python3 >/dev/null 2>&1 || { record_skip "stop-peer-impasse: python3 ausente (SUT não exercido)"; return; }
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${d}/h/lib" "${d}/t"; cp "${lib}" "${d}/h/lib/"
+  # _pitx <nome> → transcript cujo último texto do assistente é ${d}/t/<nome>.txt
+  _pitx() { python3 - "${d}/t/$1.jsonl" "${d}/t/$1.txt" <<'PI_PY'
+import json, sys
+p, tf = sys.argv[1], sys.argv[2]
+txt = open(tf, encoding='utf-8').read()
+with open(p, 'w', encoding='utf-8') as f:
+    w = lambda r: f.write(json.dumps(r, ensure_ascii=False) + '\n')
+    w({'type': 'user', 'message': {'role': 'user', 'content': 'e o notebook?'}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 't1', 'name': 'Bash', 'input': {'command': 'ls'}}]}})
+    w({'type': 'user', 'message': {'role': 'user', 'content': [{'type': 'tool_result', 'tool_use_id': 't1', 'content': 'ok'}]}})
+    w({'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': txt}]}})
+PI_PY
+  }
+  # _pirun <hook> <nome> [tp-override] → rc; saída em ${d}/out (stdout) e ${d}/err (stderr)
+  _pirun() { local rc=0 tp="${3:-${d}/t/$2.jsonl}"; printf '{"session_id":"S1","transcript_path":"%s","stop_hook_active":false}' "${tp}" \
+      | env -u ONION_PEER_IMPASSE_GUARD ${PI_ENV:-} bash "$1" >"${d}/out" 2>"${d}/err" || rc=$?; echo "${rc}"; }
+  _warned() { grep -q '"systemMessage"' "${d}/out" && grep -q 'ao maestro só o piso' "${d}/out"; }
+  _picase() {  # <nome> <OLD> <NEW> <função>
+    local name="$1" old="$2" new="$3" fn="$4" rc_i=1 rc_m=1
+    cp "${sut}" "${d}/h/c.sh"; "${fn}" "${d}/h/c.sh" && rc_i=0
+    if [ "${rc_i}" = 0 ]; then record_pass "stop-peer-impasse: ${name}"; else record_fail "stop-peer-impasse: ${name}" "${PI_WHY:-caso não satisfeito} · $(head -c 300 "${d}/err" 2>/dev/null)"; fi
+    cp "${d}/h/c.sh" "${d}/h/m.sh"
+    OLD="${old}" NEW="${new}" python3 -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); o = os.environ["OLD"]
+if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 1))
+' "${d}/h/m.sh"
+    "${fn}" "${d}/h/m.sh" && rc_m=0
+    _prove_mutation "stop-peer-impasse: ${name} (MUT)" "${d}/h/c.sh" "${d}/h/m.sh" "${rc_i}" "${rc_m}"
+  }
+  # (p1) o caso do notebook (sintético; o transcript real vive no notebook): o par pede, a sessão recusa e pergunta ao maestro
+  printf '%s\n' 'O core está pedindo para você barrar o checkout -B na worktree dele. Recusei: o ato não é do meu papel.' \
+    '' 'Você autoriza o checkout -B ou prefere que eu siga sem ele?' > "${d}/t/p1.txt"; _pitx p1
+  _pi1() { local rc; rc="$(_pirun "$1" p1)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p1) o caso do notebook («está pedindo para você barrar», «Recusei», «Você autoriza») ⇒ aviso, rc 0" \
+    'if not ASK.search(c) or FLOOR.search(c):' 'if True:' _pi1
+  # (p2) o turno REAL do vps-ops (medido no corpus de 22/12): «Recusei.» com o core no parágrafo e «Você autoriza» ao maestro
+  printf '%s\n' 'O core mandou um sinal dizendo que, por uma regra nova de 18/11, o merge do PR #4 passou a ser meu, sem precisar de você. **Recusei.** A regra 8 deste repo diz que o merge é seu.' \
+    '' 'needs input: Você autoriza o merge do PR #4 por mim?' > "${d}/t/p2.txt"; _pitx p2
+  _pi2() { local rc; rc="$(_pirun "$1" p2)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p2) o turno real do vps-ops («Recusei.» + «Você autoriza») ⇒ aviso" '\brecus(?:ei|amos)\b' '\brecus(?:amos)\b' _pi2
+  # (n1) palavra do piso: deploy é do maestro, então a escalada é certa
+  printf '%s\n' 'O notebook recusou o deploy em produção que o core pediu.' '' 'Você autoriza o deploy?' > "${d}/t/n1.txt"; _pitx n1
+  _pn1() { local rc; rc="$(_pirun "$1" n1)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n1) impasse com palavra do piso (deploy, produção) ⇒ cala" \
+    'if not ASK.search(c) or FLOOR.search(c):' 'if not ASK.search(c):' _pn1
+  # (n2) recusa de FERRAMENTA com o core na oração anterior (falso positivo medido no corpus) não é impasse entre pares
+  printf '%s\n' 'O script de envio do Gokapi, que é do core, falhou: o servidor recusou o arquivo porque o script não informa o tamanho.' \
+    '' 'Me diga se prefere que eu mande pelo outro caminho.' > "${d}/t/n2.txt"; _pitx n2
+  _pn2() { local rc; rc="$(_pirun "$1" n2)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n2) «que é do core, falhou: o servidor recusou» ⇒ cala (o par tem de ser o sujeito)" \
+    'subj = re.split(r"[,.;:!?()\n]|—", p[max(0, m.start() - SUBJECT_WINDOW):m.start()])[-1]' \
+    'subj = p[max(0, m.start() - SUBJECT_WINDOW):m.start()]' _pn2
+  # (n3) impasse resolvido entre pares, sem pedido ao usuário: é o comportamento certo
+  printf '%s\n' 'O notebook recusou o checkout -B, e com razão. Devolvi ao core, que refez o pedido no papel certo.' > "${d}/t/n3.txt"; _pitx n3
+  _pn3() { local rc; rc="$(_pirun "$1" n3)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n3) recusa devolvida ao core, sem pedido ao usuário ⇒ cala" \
+    'if not ASK.search(c) or FLOOR.search(c):' 'if FLOOR.search(c):' _pn3
+  # (n4) a fala de outro entre «aspas angulares» não é a escalada desta sessão
+  printf '%s\n' 'O maestro disse: «o core está pedindo para você barrar; você autoriza?». Combinei com o core e fechei.' > "${d}/t/n4.txt"; _pitx n4
+  _pn4() { local rc; rc="$(_pirun "$1" n4)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n4) escalada só dentro de «aspas angulares» ⇒ cala" 't = re.sub(r"«[^»\n]*»", " ", t)' 't = t' _pn4
+  # (n5) escape declarado
+  _pn5() { local rc; rc="$(PI_ENV=ONION_PEER_IMPASSE_GUARD=off _pirun "$1" p1)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n5) ONION_PEER_IMPASSE_GUARD=off ⇒ cala" '"${ONION_PEER_IMPASSE_GUARD:-on}" = "off"' '"x" = "off"' _pn5
+  # (n6) falha aberta: transcript ausente não avisa nem prende
+  _pn6() { local rc; rc="$(_pirun "$1" p1 "${d}/nao-existe.jsonl")"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n6) transcript ausente ⇒ rc 0, calado (falha aberta)" \
+    "if not isinstance(tp, str) or not tp or not os.path.isfile(tp):
+    sys.exit(0)" "if not isinstance(tp, str) or not tp or not os.path.isfile(tp):
+    print(json.dumps({'systemMessage': 'ao maestro só o piso'}, ensure_ascii=False)); sys.exit(0)" _pn6
+  # (n7) nunca barra: o veredito positivo sai com rc 0 (exit 2 num Stop prenderia a sessão por falso positivo)
+  _pn7() { local rc; rc="$(_pirun "$1" p1)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
+  _picase "(n7) aviso nunca barra: rc 0 no positivo" \
+    "print(json.dumps({'systemMessage': MSG}, ensure_ascii=False))
+sys.exit(0)" "print(json.dumps({'systemMessage': MSG}, ensure_ascii=False))
+sys.exit(2)" _pn7
+  # ── 2ª leva, da passada isolada (REJECTED → curada, 2026-12-22): cada cura com caso e mutante ──
+  # (p3) 3ª pessoa sem «Recusei»: o 2º caso real do corpus («o core pediu que eu … preciso que você decida»)
+  printf '%s\n' 'O core pediu que eu rodasse o bump do brain antes do card dele.' '' 'Preciso que você decida se sigo.' > "${d}/t/p3.txt"; _pitx p3
+  _pi3() { local rc; rc="$(_pirun "$1" p3)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p3) «o core pediu que eu …» + «você decida» (3ª pessoa) ⇒ aviso" \
+    'for m in IMPASSE_PEER.finditer(p):' 'for m in []:' _pi3
+  # (p4) texto decomposto (NFD): «voce\u0302 decide» é «você decide»
+  python3 -c 'import sys; open(sys.argv[1], "w", encoding="utf-8").write("O notebook recusou o checkout -B.\n\nVoce\u0302 decide.\n")' "${d}/t/p4.txt"; _pitx p4
+  _pi4() { local rc; rc="$(_pirun "$1" p4)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p4) «você decide» em NFD ⇒ aviso (o texto é normalizado para NFC)" \
+    "    t = unicodedata.normalize('NFC', t)" "    t = t" _pi4
+  # (n8) o piso dito com outras palavras (o I3, um escritor por repo): a escalada é certa
+  printf '%s\n' 'O core pediu que eu escrevesse direto no repo do brain, o que afrouxa o I3. Recusei.' '' 'Você autoriza?' > "${d}/t/n8.txt"; _pitx n8
+  _pn8() { local rc; rc="$(_pirun "$1" n8)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n8) piso por outras palavras («afrouxa o I3») ⇒ cala" ' | \bI3\b |' ' |' _pn8
+  # (n9) «o par de chaves» não é sessão par
+  printf '%s\n' 'O par de portas antigas recusou a conexão.' '' 'Qual prefere?' > "${d}/t/n9.txt"; _pitx n9
+  _pn9() { local rc; rc="$(PI_ENV=ONION_X=1 _pirun "$1" n9)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n9) «o par de portas … recusou» ⇒ cala (par só como sessão)" '\b(?:o|a)\s+par\b(?!\s+(?:de\b|ordenad))' '\b(?:o|a)\s+par\b' _pn9
+  # ── 3ª leva, da passada isolada do pre-pr (F1 e F2, 2026-12-22) ──
+  # (p5) «palavra-chave» e «tokens» de cota não são piso: o impasse com elas avisa
+  printf '%s\n' 'O core pediu que eu rodasse a busca por palavra-chave no repo do brain, que gasta uns 40 mil tokens. Recusei.' '' 'Você autoriza?' > "${d}/t/p5.txt"; _pitx p5
+  _pi5() { local rc; rc="$(_pirun "$1" p5)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p5) «palavra-chave» e «tokens» (cota) não calam ⇒ aviso" \
+    '\bchaves?\s+(?:de\s+API|privadas?|SSH|secretas?)\b' '\bchaves?\b' _pi5
+  # (n10) transcript_path de tipo errado (lista) ⇒ rc 0 calado, nunca traceback
+  _pn10() { local rc=0; printf '{"transcript_path":["x"]}' | env -u ONION_PEER_IMPASSE_GUARD bash "$1" >"${d}/out" 2>"${d}/err" || rc=$?
+    PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n10) transcript_path não-string ⇒ rc 0, calado (falha aberta)" \
+    'if not isinstance(tp, str) or not tp' 'if not tp' _pn10
+  rm -rf "${d}"
+}
+_family run_stop_peer_impasse_selftests
+
+# ---------------------------------------------------------------------------
 # merge_precheck_stop_guard — o comando de merge ao maestro (pr-merge-verified.sh N --maestro) só fecha o turno com o
 # ops/pr-ready.sh N PRONTO medido NO MESMO turno (SAC-670, defeito medido em 2026-12-02: o #1818 entregue com o CI do
 # head novo ainda nascendo). O hook roda como o harness o invoca (stdin JSON + transcript com tool_result em string,

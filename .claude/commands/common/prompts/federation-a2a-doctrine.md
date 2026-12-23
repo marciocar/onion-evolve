@@ -123,6 +123,12 @@ todas medidas no dogfood da F3 com um bridge local de dois receptores:
 O hub **não tem o registro do core** (o `docs/` não viaja): registrar o filho e criar o convite dele são
 atos do operador do core, a pedido do hub. O hub monta o pacote de entrada e aceita a própria fila.
 
+### 11. Impasse entre membros se resolve entre eles, com o core como Orquestrador (KG-366)
+
+O sinal de par segue sendo dado, e recusar segue certo. A recusa, porém, volta a quem pediu pela própria rede, e não ao
+maestro: vale o princípio 13 do núcleo (`.claude/rules/core-principles.md`). Ao maestro sobe só o piso do princípio 6,
+num card único do core.
+
 ## O que este comando NÃO promete
 
 - **Não faz deploy** do bridge, não edita o ambiente do serviço e não reinicia nada. O convite por

@@ -180,6 +180,11 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
     batuta depende do `pretooluse-moat-gate.sh` registrado ao lado. A redação do ledger cobre os padrões comuns
     (token, `Authorization:`, `-u usuário:senha`, `-p<senha>`, URL com credencial), não todo segredo possível.
 
+14. **Impasse entre sessões volta ao Orquestrador, não ao maestro (KG-366, 2026-12-22).** Vale o princípio 13 do
+    núcleo (`.claude/rules/core-principles.md`): a batuta que recusa um ato de par devolve a recusa a quem pediu, e o
+    core rege o acordo. Ao maestro sobe só o piso do princípio 6. Quem avisa a escalada fora do piso é o hook Stop
+    `stop-peer-impasse-escalation.sh`, que não barra.
+
 ## O que ela NÃO promete (fronteira declarada)
 
 - **O pulso não vê o que o harness e o git não veem.** Sem a lista de peers, a classe sai só pela idade do farol, e uma

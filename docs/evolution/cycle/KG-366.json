@@ -1,0 +1,90 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-22T17:40:24.748Z",
+ "card": "KG-366",
+ "code_id": "c7289d5c9af3c2be8e192009f5998af3b61536b66a3a211a61c78e016bee61b1",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "2111a5c5dc8aa9c64bf9b01ecc4c8f685ee892bb",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-22T17:40:38.039Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-23T04:24:12.746Z",
+   "receipt": {
+    "at": "2026-12-23T04:11:41.499567Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-22T17:42:25.426Z",
+   "receipt": {
+    "at": "2026-12-22T17:41:11.158898Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-22T17:43:23.129Z",
+   "receipt": {
+    "at": "2026-12-22T17:42:29.339788Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-22T17:44:28.043Z",
+   "receipt": {
+    "at": "2026-12-22T17:43:26.734433Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-22T18:16:46.045Z",
+   "receipt": {
+    "at": "2026-12-22T18:14:58.246661Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-22T17:45:36.153Z",
+   "receipt": {
+    "at": "2026-12-22T17:44:41.159182Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-22T18:14:52.959Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-22T18:07:09.041264Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "KG-379"
+    },
+    {
+     "at": "2026-12-22T18:14:05.869703Z",
+     "command": "engineer:work",
+     "phase": 2,
+     "source": "skill",
+     "subtask": "KG-380"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-22T18:14:05.869703Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
