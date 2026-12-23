@@ -76287,7 +76287,7 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${tdh}" > "${sb}/view.json"
     b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="outra: ${ra} ${a} | certa: ${rb} ${b}"
     [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 Done' "${sb}/log"; }
-  _eccase "done confere a cabeça mergeada" "        if v.get('headRefOid') != want and" "        if False and" _ec_l
+  _eccase "done confere a cabeça mergeada" "        why = None if v.get('headRefOid') == want else" "        why = None if True else" _ec_l
   # (m) rótulo em negrito encerra a seção de critérios: a lista de outra seção não conta
   _ec_m() { local o rc; _ec_state full "${sb}/td" collect
     _ec_card $'**Critérios de aceite**\n(a definir)\n\n**Contexto**\n- foo\n' '[]' '[]'
@@ -76479,7 +76479,7 @@ print(datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%
     python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"docs/p"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     _ec_card "${AC}" '[]' "${T1}"; printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${H2}" > "${sb}/view.json"
     o="$(_ec "$1" advance SAC-9 done 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
-  _eccase "done tolera o merge com o carimbo" "        if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br)[0] is None:" "        if v.get('headRefOid') != want:" _ec_x2
+  _eccase "done tolera o merge com o carimbo" "        why = None if v.get('headRefOid') == want else stamp_delta(" "        why = None if v.get('headRefOid') == want else 'x' or (" _ec_x2
   # (x3) a lista tolerada vem do ONION_GENERATED da casa: a projeção fora dela não é carimbo
   _ec_x3() { local o rc; _ec_state full "${sb}/tp" collect,refine,start,task,validate-task,task-check,pre-pr "${H1}"; _ec_card "${AC}" '[]' "${T1}"
     printf 'ONION_GENERATED=""\nONION_GENERATED_DIRS=""\n' > "${sb}/tp/.claude/validation/onion-regen-lib.sh"
@@ -76651,7 +76651,7 @@ MV
     "${G[@]}" -C "${w}" commit -qam "fix: depois do pre-pr"
     o="$(_ec_lint "$1" "${w}" 2>&1)"; rc=$?; EC_WHY="antes do movimento: ${ra} ${a} | depois: rc=${rc} ${o}"
     [ "${ra}" = 0 ] && grep -q '(código medido por delta)' <<< "${a}" && [ "${rc}" = 1 ] && grep -q '^HARD' <<< "${o}" \
-      && grep -qF 'mudou o que não é carimbo: .claude/settings.json, .claude/validation/x.sh' <<< "${o}"; }
+      && grep -qF 'o delta toca o que não é carimbo: .claude/settings.json, .claude/validation/x.sh' <<< "${o}"; }
   _eccase "linha movida depois do pre-pr reprova (o delta decide, não o code_id)" "    if have and git(['merge-base', '--is-ancestor', pre, hd], repo).returncode == 0:" "    if False:" _ec_y9
   # (y1) o pre-pr escreve o carimbo; commitado, o juiz o aceita; código novo depois do pre-pr o invalida
   _ec_y1() { local o rc a ra b rb
@@ -76663,8 +76663,8 @@ MV
     a="$(_ec_lint "$1" "${w}" 2>&1)"; ra=$?
     printf 'n\n' >> "${w}/.claude/validation/x.sh"; "${G[@]}" -C "${w}" commit -qam "feat: mais SAC-9"
     b="$(_ec_lint "$1" "${w}" 2>&1)"; rb=$?; EC_WHY="carimbo: ${ra} ${a} | código novo: ${rb} ${b}"
-    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" && grep -qF 'o PR mudou o que não é carimbo: .claude/validation/x.sh' <<< "${b}"; }
-  _eccase "o carimbo do pre-pr vale; código novo o invalida" "        if bad:
+    [ "${ra}" = 0 ] && [ "${rb}" = 1 ] && grep -q '^HARD' <<< "${b}" && grep -qF 'o delta toca o que não é carimbo: .claude/validation/x.sh' <<< "${b}"; }
+  _eccase "o carimbo do pre-pr vale; código novo o invalida" "        if why:
             out.append(f'{rel}: depois do pre-pr" "        if False:
             out.append(f'{rel}: depois do pre-pr" _ec_y1
   # _ec_stamped <k>: worktree de maquinaria com o carimbo REAL do pre-pr commitado (estado até o task-check à mão, como
@@ -76948,14 +76948,14 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   # edição escondida; JP = junção que só muda projeção; FX/JX = branch fora da integração e a junção dela; JK = conflito
   # resolvido à mão (só na projeção); JO = três pais; DX/DS = a develop depois do merge de JX e de JS; JR = J0 pelo 2º pai ──
   "${G[@]}" init -q "${sb}/jo"; mkdir -p "${sb}/jo/.claude/validation" "${sb}/jo/docs"
-  printf 'ONION_GENERATED="docs/backlog.md"\nONION_GENERATED_DIRS=""\n' > "${sb}/jo/.claude/validation/onion-regen-lib.sh"
-  cp "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "${sb}/jo/.claude/validation/"
+  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${REPO_ROOT}/.claude/validation/resolve-integration-branch.sh" "${sb}/jo/.claude/validation/"
   printf 'integration_branch: develop\n' > "${sb}/jo/.claude/.onion-version"
   printf 'a\n' > "${sb}/jo/.claude/validation/x.sh"; printf 'l\n' > "${sb}/jo/docs/backlog.md"
-  "${G[@]}" -C "${sb}/jo" add -A; "${G[@]}" -C "${sb}/jo" commit -qm base; "${G[@]}" -C "${sb}/jo" checkout -q -b develop
+  printf '[submodule "m"]\n\tpath = m\n\turl = ./m\n\tignore = all\n' > "${sb}/jo/.gitmodules"; mkdir "${sb}/jo/m"
+  "${G[@]}" -C "${sb}/jo" add -A; "${G[@]}" -C "${sb}/jo" update-index --add --cacheinfo "160000,${tdh},m"; "${G[@]}" -C "${sb}/jo" commit -qm base; "${G[@]}" -C "${sb}/jo" checkout -q -b develop
   "${G[@]}" clone -q "${sb}/jo" "${sb}/jl"; "${G[@]}" -C "${sb}/jl" worktree add -q -b feat/j "${sb}/tj" origin/develop
   printf 'j\n' >> "${sb}/tj/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tj" commit -qam "feat: SAC-9"
-  local JB J0 JW="${sb}/jw" D1 FX JM JS JC JE JP JX JK JO JR DX DS
+  local JB J0 JW="${sb}/jw" D1 FX JM JS JC JE JP JX JK JO JR DX DS JN JG JGR D2 JU
   J0="$("${G[@]}" -C "${sb}/tj" rev-parse HEAD)"; JB="$("${G[@]}" -C "${sb}/tj" rev-parse HEAD~1)"
   "${G[@]}" -C "${sb}/jl" worktree add -q --detach "${JW}" "${JB}"
   _ec_jat() { "${G[@]}" -C "${JW}" checkout -q --detach "$1"; }
@@ -76973,26 +76973,34 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   "${G[@]}" -C "${JW}" merge -q --no-ff "${D1}" >/dev/null 2>&1 || true; printf 'à mão\n' > "${JW}/docs/backlog.md"; JK="$(_ec_jci junta)"
   JO="$("${G[@]}" -C "${JW}" commit-tree -p "${J0}" -p "${D1}" -p "${FX}" -m polvo "${JM}^{tree}")"
   _ec_jat "${D1}"; DX="$(_ec_jmg "${JX}")"; _ec_jat "${D1}"; DS="$(_ec_jmg "${JS}")"; _ec_jat "${JB}"; JR="$(_ec_jmg "${DS}")"
+  # JN = «merge -s ours» (árvore de J0, delta líquido vazio); JG = J0 + gitlink trocado; JGR = J0 rebaseado com o gitlink
+  # trocado; JU = junção com D2, que mexe na mesma linha do card, feita com merge=union
+  JN="$("${G[@]}" -C "${JW}" commit-tree -p "${J0}" -p "${D1}" -m ours "${J0}^{tree}")"
+  _ec_jat "${J0}"; "${G[@]}" -C "${JW}" update-index --cacheinfo "160000,${H1},m"; JG="$("${G[@]}" -C "${JW}" write-tree)"
+  JGR="$("${G[@]}" -C "${JW}" commit-tree -p "${JB}" -m gitlink "${JG}")"; JG="$("${G[@]}" -C "${JW}" commit-tree -p "${J0}" -m gitlink "${JG}")"
+  "${G[@]}" -C "${JW}" update-index --cacheinfo "160000,${tdh},m"
+  _ec_jat "${D1}"; printf 'd2\n' >> "${JW}/.claude/validation/x.sh"; D2="$(_ec_jci "feat: a mesma linha")"
+  printf '.claude/validation/x.sh merge=union\n' > "${sb}/jl/.git/info/attributes"; _ec_jat "${J0}"; JU="$(_ec_jmg "${D2}")"; rm -f "${sb}/jl/.git/info/attributes"
   # git que falha: JGFAIL casa um argumento e o comando sai 129 (o merge-tree ainda imprime a árvore: só o rc o acusa)
   mkdir -p "${sb}/jbin"; printf '#!/usr/bin/env bash\nfor a in "$@"; do [ "$a" = "${JGFAIL:-}" ] || continue\n  [ "$a" = merge-tree ] && "%s" "$@"; exit 129; done\nexec "%s" "$@"\n' \
     "$(command -v git)" "$(command -v git)" > "${sb}/jbin/git"; chmod +x "${sb}/jbin/git"
   # _ec_jrun <dir do SUT> <pr|done> <cabeça> <origin/develop> [arg do git que falha]: JO_OUT e JO_RC
   _ec_jrun() { local all=collect,refine,start,task,validate-task,task-check,pre-pr
     "${G[@]}" -C "${sb}/jl" update-ref refs/remotes/origin/develop "$4"; _ec_state full "${sb}/tj" "${all}" "${J0}"; _ec_card "${AC}" '[]' "${T1}"
-    printf '[{"number":7,"headRefOid":"%s","title":"feat: SAC-9","body":"","url":"u"}]' "$3" > "${sb}/prs.json"
-    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "$3" > "${sb}/view.json"
+    printf '[{"number":7,"headRefOid":"%s","baseRefName":"%s","title":"feat: SAC-9","body":"","url":"u"}]' "$3" "${JBASE-develop}" > "${sb}/prs.json"
+    printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","baseRefName":"%s"}' "$3" "${JBASE-develop}" > "${sb}/view.json"
     [ "$2" = pr ] || python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/j"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
     JO_OUT="$(PATH="${sb}/jbin:${PATH}" JGFAIL="${5:-}" _ec "$1" advance SAC-9 "$2" 2>&1)"; JO_RC=$?; EC_WHY="${EC_WHY} | $2 ${3:0:8}: rc=${JO_RC} ${JO_OUT}"; }
   # _ec_jno <texto do motivo> <args do _ec_jrun>: recusa com o motivo
   _ec_jno() { local w="$1"; shift; EC_WHY=""; _ec_jrun "$@"; [ "${JO_RC}" = 1 ] && grep -qF -- "${w}" <<< "${JO_OUT}"; }
   _ec_j1() { EC_WHY=""; _ec_jrun "$1" pr "${JM}" "${D1}"; [ "${JO_RC}" = 0 ] || return 1; _ec_jrun "$1" pr "${JS}" "${D1}"; [ "${JO_RC}" = 0 ] || return 1
     grep -q 'review/feat-j.md' "${sb}/st/SAC-9.json" && ! grep -q 'y\.sh' "${sb}/st/SAC-9.json"; }
-  _eccase "pr aceita a junção limpa com a integração, com e sem carimbo depois (KG-433)" "    if bad and descends:" "    if False:" _ec_j1
-  _eccase "a integração da junção é a do .onion-version, não main fixo (KG-433)" "    ib = integration(wt) or 'main'; ref" "    ib = 'main'; ref" _ec_j1
+  _eccase "pr aceita a junção limpa com a integração, com e sem carimbo depois (KG-433)" "    if joined is not None or why: return joined, why" "    if why: return joined, why" _ec_j1
+  _eccase "a integração da junção é a do .onion-version, não main fixo (KG-433)" "    ib = integration(wt) or 'main'; tips" "    ib = 'main'; tips" _ec_j1
   _ec_j2() { _ec_jno 'traz edição própria e toca o que não é carimbo: .claude/validation/y.sh' "$1" pr "${JE}" "${D1}"; }
   _eccase "junção com edição escondida recusa (KG-433)" "        if own: return None," "        if own and not more: return None," _ec_j2
   _ec_j3() { _ec_jno 'não está na integração' "$1" pr "${JX}" "${D1}"; }
-  _eccase "junção com branch fora da integração recusa (KG-433)" "            if git(['merge-base', '--is-ancestor', more[0], tip], wt).returncode != 0:" "            if False:" _ec_j3
+  _eccase "junção com branch fora da integração recusa (KG-433)" "                if git(['merge-base', '--is-ancestor', more[0], tip], wt).returncode != 0:" "                if False:" _ec_j3
   _ec_j4() { _ec_jno 'depois do pre-pr, toca o que não é carimbo: .claude/validation/x.sh' "$1" pr "${JC}" "${D1}"; }
   _eccase "commit de código depois da junção recusa (KG-433)" "        if own: return None," "        if own and more: return None," _ec_j4
   _ec_j5() { EC_WHY=""; _ec_jrun "$1" pr "${JP}" "${D1}"; [ "${JO_RC}" = 0 ]; }
@@ -77015,6 +77023,43 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "integração que avançou em fast-forward até a cabeça não prova nada: recusa (KG-433)" "    return None, f'não medi origin/{ib} de antes" "    return ref, f'não medi origin/{ib} de antes" _ec_j11
   _ec_j12() { _ec_jno 'linha do 1º pai' "$1" pr "${JR}" "${DS}"; }
   _eccase "HEAD do pre-pr fora da linha do 1º pai recusa (KG-433)" "    if rows[-1][1:2] != [want]: return None," "    if False: return None," _ec_j12
+  # 2ª rodada (revisão isolada): delta líquido vazio, submódulo com ignore = all, driver de merge, base do PR e a REGRA 125
+  _ec_j13() { _ec_jno 'traz edição própria e toca o que não é carimbo: .claude/validation/y.sh' "$1" pr "${JN}" "${D1}" \
+    && _ec_jno 'traz edição própria' "$1" done "${JN}" "${D1}"; }
+  _eccase "«merge -s ours» depois do pre-pr recusa no pr e no done, mesmo de delta líquido vazio (KG-433)" \
+    "    if joined is not None or why: return joined, why" "    if joined is not None: return joined, None" _ec_j13
+  _ec_j13b() { _ec_jno 'não medi os commits entre' "$1" pr "${JN}" "${D1}" --parents; }
+  _eccase "lista de commits que não se lê recusa, nunca cai no delta líquido (KG-433)" "    if rl.returncode != 0: return None," "    if False: return None," _ec_j13b
+  _ec_j14() { _ec_jno 'o delta toca o que não é carimbo: m' "$1" pr "${JG}" "${D1}"; }
+  _eccase "gitlink trocado recusa mesmo com ignore = all no .gitmodules (KG-433)" "'--no-renames', '--ignore-submodules=none', a, b]" "'--no-renames', a, b]" _ec_j14
+  _ec_j15() { _ec_jno 'o código mudou' "$1" pr "${JGR}" "${D1}"; }
+  _eccase "gitlink trocado na cabeça rebaseada recusa (KG-433)" "--no-color --ignore-submodules=none --binary" "--no-color --binary" _ec_j15
+  _ec_j16() { local r=0; printf '.claude/validation/x.sh merge=union\n' > "${sb}/jl/.git/info/attributes"
+    _ec_jno 'atributo merge definido, e o driver pode reproduzir edição: .claude/validation/x.sh' "$1" pr "${JU}" "${D2}" || r=1
+    rm -f "${sb}/jl/.git/info/attributes"; return "${r}"; }
+  _eccase "arquivo mesclado com o atributo merge (union) recusa e diz qual (KG-433)" "            if drv: return None," "            if False: return None," _ec_j16
+  _ec_j17() { local r=0; "${G[@]}" -C "${sb}/jl" config merge.default union
+    _ec_jno 'teve conflito' "$1" pr "${JU}" "${D2}" || r=1; "${G[@]}" -C "${sb}/jl" config --unset merge.default; return "${r}"; }
+  _eccase "o merge.default local não vale na junção refeita (KG-433)" "git(['-c', 'merge.default=text', 'merge-tree'" "git(['merge-tree'" _ec_j17
+  _ec_j18() { JBASE=main _ec_jno 'não está na integração (origin/main' "$1" pr "${JM}" "${D1}" && JBASE='' _ec_jno 'não medi origin/' "$1" pr "${JM}" "${D1}"; }
+  "${G[@]}" -C "${sb}/jl" update-ref refs/remotes/origin/main "${JB}"
+  _eccase "o 2º pai tem de estar também na base do PR; base ilegível recusa (KG-433)" "([base] if base not in (None, ib) else [])" "[]" _ec_j18
+  # a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) pela mesma régua: junção limpa rc 0, «-s ours» rc 1
+  _ec_jlint() { local om m b h; _ec_stamped "$1" || return 1; om="$("${G[@]}" -C "${ECW}" rev-parse origin/main)"; b="$("${G[@]}" -C "${ECW}" rev-parse --abbrev-ref HEAD)"
+    "${G[@]}" -C "${ECW}" checkout -q --detach origin/main; printf 'b\n' > "${ECW}/.claude/validation/alheio.sh"; "${G[@]}" -C "${ECW}" add -A
+    "${G[@]}" -C "${ECW}" commit -qm "feat: alheio"; m="$("${G[@]}" -C "${ECW}" rev-parse HEAD)"; "${G[@]}" -C "${ECW}" checkout -q --detach "${b}"; h="$("${G[@]}" -C "${ECW}" rev-parse HEAD)"
+    "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/main "${m}"; "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/atras "${om}"
+    "${G[@]}" -C "${ECW}" merge -q --no-ff -m junta "${m}" >/dev/null 2>&1; JL_A="$(GITHUB_BASE_REF= _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RA=$?
+    JL_C="$(GITHUB_BASE_REF=atras _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RC=$?
+    "${G[@]}" -C "${ECW}" checkout -q --detach "${h}"; "${G[@]}" -C "${ECW}" merge -q -s ours -m ours "${m}" >/dev/null 2>&1
+    JL_B="$(GITHUB_BASE_REF= _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RB=$?; "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/main "${om}"
+    EC_WHY="limpa: ${JL_RA} ${JL_A} | ours: ${JL_RB} ${JL_B} | base atrás: ${JL_RC} ${JL_C}"; }
+  _ec_j19() { _ec_jlint "$1" && [ "${JL_RA}" = 0 ] && grep -qF '(código medido por delta)' <<< "${JL_A}"; }
+  _eccase "a REGRA 125 aceita a junção limpa com a integração (KG-433)" "    if joined is not None or why: return joined, why" "    if why: return joined, why" _ec_j19
+  _ec_j20() { _ec_jlint "$1" && [ "${JL_RB}" = 1 ] && grep -q '^HARD.*traz edição própria.*alheio.sh' <<< "${JL_B}"; }
+  _eccase "a REGRA 125 recusa o «merge -s ours» (KG-433)" "    if joined is not None or why: return joined, why" "    if joined is not None: return joined, None" _ec_j20
+  _ec_j21() { _ec_jlint "$1" && [ "${JL_RC}" = 1 ] && grep -qF 'não está na integração (origin/atras' <<< "${JL_C}"; }
+  _eccase "a REGRA 125 mede o 2º pai contra a base do PR, GITHUB_BASE_REF (KG-433)" "repo, br, os.environ.get('GITHUB_BASE_REF') or None)" "repo, br, None)" _ec_j21
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
