@@ -1,0 +1,97 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-22T17:02:58.044Z",
+ "card": "KG-365",
+ "code_id": "b2d29c784dc29349341cb95e9a5c89f2287e664ae01ed013fa24fd1b863d7361",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "f9b4baf679849360251e70a537b5b3b866e12a78",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-22T17:03:14.239Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-23T05:43:14.998Z",
+   "receipt": {
+    "at": "2026-12-22T18:50:58.468840Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-22T18:07:29.438Z",
+   "receipt": {
+    "at": "2026-12-22T18:06:26.138018Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-22T18:08:23.037Z",
+   "receipt": {
+    "at": "2026-12-22T18:07:34.063636Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-22T18:10:54.651Z",
+   "receipt": {
+    "at": "2026-12-22T18:08:27.073815Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-22T18:26:51.553Z",
+   "receipt": {
+    "at": "2026-12-22T18:15:53.367550Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-22T18:11:43.431Z",
+   "receipt": {
+    "at": "2026-12-22T18:11:06.559823Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-22T18:15:48.759Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-22T18:15:11.055723Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "KG-vps-383"
+    },
+    {
+     "at": "2026-12-22T18:15:13.562178Z",
+     "command": "engineer:work",
+     "phase": 2,
+     "source": "skill",
+     "subtask": "KG-vps-384"
+    },
+    {
+     "at": "2026-12-22T18:15:19.151256Z",
+     "command": "engineer:work",
+     "phase": 3,
+     "source": "skill",
+     "subtask": "KG-vps-385"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-22T18:15:19.151256Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
