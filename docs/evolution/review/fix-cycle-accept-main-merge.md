@@ -2,8 +2,7 @@
 branch: fix/cycle-accept-main-merge
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: 7da96f38cf7ac217ff8346804bd5d8bbc681f84f2a6df16946c543a23b3efbdd
-reviewed_code_sha256: 1e4fd4ea2fb8341c8d3e4d39955ccd05a7e026771110ae1f432b81f6d541001e
+reviewed_diff_sha256: pendente
 reviewed_head: 5556d2d3a5f0d320d01b7878681c384a3759bb99
 findings_total: 20
 findings_real: 20
