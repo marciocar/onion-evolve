@@ -2,7 +2,8 @@
 branch: perf/kg-vps-442-family-map-once
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: fbc00658705cb5a5db7add99c77486111741948d964a44bf402af2bcdf62e224
+reviewed_code_sha256: 448ba9defbbe7ea27d4b7df567374dee897b6c7bffd01bc103cb139513c00e0d
 reviewed_head: 3fe073e5968962bbe74b4f670ec1197a4f473183
 findings_total: 2
 findings_real: 2
