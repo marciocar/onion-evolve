@@ -1655,6 +1655,8 @@ docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml	E_N2_LACUNA_EXECUCAO	
 docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml	Q_CEDAR_ABSORVER_OU_NAO_1001	docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml
 docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md	D_CODETAVERN_VERDICT	docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml
 docs/evolution/dissect/codetavern-factory-2026-12/STAGE0.md	S_STAGE0	docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml
+docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml	D_KIT_APPROPRIATE	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml	E_SRC_KIT_DISSECTION	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
 docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml	D_CONDUCTOR_1011	docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml
 docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml	E_DOGFOOD_CONDUCTOR_ATE_N4	docs/evolution/research/dissect-forge-2026-10/dissect-forge-2026-10.kg.yaml
 docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml	E_N3_FAIL_OPEN_NAO_TRANSFERE	docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml
@@ -1730,6 +1732,16 @@ docs/evolution/federation/members.yaml	E_GRANAAI_PIN_REVERIFIED	docs/onion/graph
 docs/evolution/federation/members.yaml	E_MEDIDO_FEDERACAO_22_MEMBROS_1001	docs/evolution/research/company-brain-e-conducao-como-servico-2026-10/company-brain-e-conducao-como-servico-2026-10.kg.yaml
 docs/evolution/federation/members.yaml	E_METAGAMIFY_PIN_REVERIFIED	docs/onion/graph/federation-health-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	E_PESSOAL_LIFEKG	docs/evolution/research/doctrine-sync-ingestor-2026-07/doctrine-sync-ingestor.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_BRIDGE	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_CENTRAL	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_COMPANY_BRAIN	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_CONSTRUCTION	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_CORE	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_CURATION	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_FACTORY	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_KG_SSOT	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_MESSAGING	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/members.yaml	E_PIECE_VPS_OPS	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
 docs/evolution/federation/members.yaml	E_TROCA_DE_NOMES_POR_PAPEL_CONTADA	docs/evolution/research/guard-projection-ids-2026-10/projection-ids-2026-10.kg.yaml
 docs/evolution/federation/members.yaml	E_TRUST	docs/onion/graph/granaai-doctrine-absorption-2026-07.kg.yaml
 docs/evolution/federation/members.yaml	E_kind_field_added	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
@@ -1752,6 +1764,9 @@ docs/evolution/federation/outbox/metagamify/_processed/2026-07-18-ingestor-doutr
 docs/evolution/federation/outbox/metagamify/_processed/2026-07-27-resposta-base-cruzada-vendor.md	C_test_is_ancestry	docs/onion/graph/vendor-multi-branch-2026-07.kg.yaml
 docs/evolution/federation/outbox/onion-curation/2026-11-08-respostas-do-core-onda-2.md	E_CS_ONDA2_RESPOSTAS_DO_CORE_1108	docs/onion/graph/curation-seals-2026-11.kg.yaml
 docs/evolution/federation/public-repos.tsv	D_VOCABULARIO_DO_NOME_NU_POR_TRES_FONTES	docs/evolution/research/guard-private-repo-cite-2026-11/private-repo-cite-2026-11.kg.yaml
+docs/evolution/federation/world-factory-and-construction.md	E_SRC_FED_DOC	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/world-factory-and-construction.md	T_KG_162	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
+docs/evolution/federation/world-factory-and-construction.md	T_SAC_1538	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
 docs/evolution/inbox	E_DEZ_SINAIS_TRIADOS_COM_MEDICAO	docs/onion/graph/inbox-sinais-2026-09.kg.yaml
 docs/evolution/inbox/_processed/2026-06-18-adopt-gitflow-develop-branch-config.md	C_D7_14	docs/onion/graph/onion-evolution-2026-07.kg.yaml
 docs/evolution/inbox/_processed/2026-07-02-sinal-sdaal-knowledge-graph.md	C_D7_12	docs/onion/graph/onion-evolution-2026-07.kg.yaml
@@ -2897,6 +2912,7 @@ docs/onion/graph/onion-family-topology-2026-07.kg.yaml	D_p4_visitor_authority	do
 docs/onion/graph/onion-identity-2026-07.kg.yaml	C_OPCAO_O6_GRAFO_NIVEL_ZERO_IMPORTS	docs/evolution/research/kg-multi-graph-view-2026-09/kg-multi-graph-view-2026-09.kg.yaml
 docs/onion/graph/onion-identity-2026-07.kg.yaml	D_NORTHSTAR_NS1_KG	docs/onion/graph/onion-identity-2026-07.kg.yaml
 docs/onion/graph/onion-identity-2026-07.kg.yaml	E_EXIT_2_INALTERADO_NA_JANELA	docs/evolution/research/radar-E3-2026-09-21-r5/radar-E3-2026-09-21-r5.kg.yaml
+docs/onion/graph/onion-identity-2026-07.kg.yaml	T_DELPHI_MONITOR	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
 docs/onion/graph/onion-identity-2026-07.kg.yaml	X_REF_IDENTITY_CANON_NS1	docs/evolution/research/slm-capitalizacao-2026-10/slm-capitalizacao-2026-10.kg.yaml
 docs/onion/graph/onion-plugin-publication-2026-08.kg.yaml	D_SELO_DO_MAESTRO_REVERTEU_O_FLIP	docs/onion/graph/onion-plugin-publication-2026-08.kg.yaml
 docs/onion/graph/pr-decision-history-2026-08.kg.yaml	E_PR_DECISION_LOG	docs/onion/graph/pr-decision-history-2026-08.kg.yaml
