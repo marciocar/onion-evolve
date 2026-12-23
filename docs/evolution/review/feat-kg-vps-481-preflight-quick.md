@@ -2,7 +2,8 @@
 branch: feat/kg-vps-481-preflight-quick
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9155e28a33cebb4de3df017d0c2ea5508c0633ebd064f5f9e368dc94410269d1
+reviewed_code_sha256: 35ac4c68cb679afd7f8f79a53773497ad24c4ab841d5e7dca94e9b204215c4cc
 reviewed_head: b0cddb28b387cff527182de8891af1c85364eb3a
 findings_total: 19
 findings_real: 18
