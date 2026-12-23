@@ -2,7 +2,8 @@
 branch: feat/kg-365-model-guard-release
 pr: pendente
 date: 2026-12-22
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: c81df4b87d50f657c5ef472203dbfebc535e73898826c7f324d17f8e2338d7ad
+reviewed_code_sha256: b2d29c784dc29349341cb95e9a5c89f2287e664ae01ed013fa24fd1b863d7361
 reviewed_head: 3424ef672
 findings_total: 17
 findings_real: 17
