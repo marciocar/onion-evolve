@@ -61067,6 +61067,58 @@ run_preflight_families_selftests() {
      && grep -q 'ops/testing/preflight-run.sh' "${REPO_ROOT}/ops/pr-finalize.sh"; then
     record_pass "preflight-families: (b) o pr-finalize roda o pré-voo com git sem identidade adivinhada"
   else record_fail "preflight-families: (b)" "o motor não chama o pré-voo no ambiente do runner"; fi
+  # (b2) o navegador headless atravessa o pré-voo (SAC-1608): o ONION_SCENE_BROWSER vai na chamada `env -i` da bancada
+  #      e é preenchido do ms-playwright do HOME real ANTES dela; a scene_tour acha o navegador pela busca única da
+  #      bancada (_scene3d_browser), sem cópia própria que esqueça o PATH. Sem isso o (t6) pulava sob o pré-voo em
+  #      toda máquina e o recibo da completa era recusado.
+  #      Mede-se RODANDO o trecho do pré-voo, do preenchimento até a chamada da bancada (`rc=$?`), num HOME falso com um
+  #      ms-playwright de mentira e um PATH sem navegador, com a bancada trocada por um stub que carrega a
+  #      _scene3d_browser do lint-selftest.sh em teste e imprime o que ela acha sob o `env -i`. Três refutadores
+  #      seguidos acharam falso verde em âncora de texto, e por isso a âncora saiu e o caminho real é que roda.
+  _pf_run() {  # $1 = preflight-run.sh · $2 = lint-selftest.sh · $3 = dir de trabalho · $4 = valor de fora (vazio = ausente)
+    local w="$3" blk stub="$3/stub.sh"
+    blk="$(sed -n '/^if \[ -z "\${ONION_SCENE_BROWSER:-}" \]/,/lint-selftest\.sh .*; rc=\$?$/p' "$1")"
+    local rep='bash "${PF_STUB}"'; blk="${blk//bash .claude\/validation\/lint-selftest.sh/${rep}}"
+    # a função vem do PRÓPRIO harness em teste ($2, que os mutantes ls-m* trocam), por awk: a guarda de âncora (0)
+    # do selftest-lanes cobre símbolo de RUNNER e exclui este arquivo; renomear a função dá extração vazia, e o
+    # (b2) reprova pelo próprio caso (o stub não acha navegador), sem verde falso.
+    { printf '%s\n' "$(awk '/^_scene3d_browser\(\) \{/{on=1} on{print} on&&/^}$/{exit}' "$2")"; printf '%s\n' 'printf %s "$(_scene3d_browser)"'; } > "${stub}"
+    local -a pre=(env -i HOME="${w}/realhome" PATH="${w}/bin" PF_STUB="${stub}")
+    [ -n "$4" ] && pre+=(ONION_SCENE_BROWSER="$4")
+    "${pre[@]}" "${w}/bin/bash" -c "set -uo pipefail; home=\"${w}/tmphome\"; sel=(); ${blk}"$'\n''printf %s "${out}"' 2>/dev/null || true
+  }
+  _pf_glob() { sed -n 's|^ *for [a-z_]* in "\${HOME[^}]*}"/\(\.cache/ms-playwright/[^;]*\); do.*|\1|p' "$1" | sort -u; }
+  _pf_browser_ok() {  # $1 = preflight-run.sh · $2 = lint-selftest.sh · $3 = dir de trabalho · $4 = navegador falso
+    [ "$(_pf_run "$1" "$2" "$3" "")" = "$4" ] && [ "$(_pf_run "$1" "$2" "$3" /nao/existe)" = "$4" ] \
+      && [ "$(_pf_run "$1" "$2" "$3" /bin/sh)" = "/bin/sh" ] || return 1
+    [ -n "$(_pf_glob "$1")" ] && [ "$(_pf_glob "$1")" = "$(_pf_glob "$2")" ] || return 1  # o glob da bancada é o do pré-voo
+    awk '/^run_scene_tour_selftests\(\) \{/{on=1} /^_family run_scene_tour_selftests$/{on=0} on' "$2" > "$3/st.txt" || return 1
+    grep -qF 'br="$(_scene3d_browser)"' "$3/st.txt" && ! grep -q 'ms-playwright' "$3/st.txt"
+  }
+  local pfd pfb _c; pfd="$(mktemp -d)"
+  pfb="${pfd}/realhome/.cache/ms-playwright/chromium_headless_shell-9/chrome-headless-shell-linux64/chrome-headless-shell"
+  mkdir -p "${pfb%/*}" "${pfd}/bin" "${pfd}/tmphome" && printf '#!/bin/sh\nexit 0\n' > "${pfb}" && chmod +x "${pfb}"
+  for _c in bash env sed; do ln -s "$(command -v "${_c}")" "${pfd}/bin/${_c}"; done   # PATH sem navegador
+  cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${pfd}/pf.sh"; cp "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${pfd}/ls.sh"
+  grep -v 'ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=' "${pfd}/pf.sh" > "${pfd}/pf-m1.sh"                                # sem o repasse
+  sed 's|{ ONION_SCENE_BROWSER="${_sb}"; break; }|{ : ; break; }|' "${pfd}/pf.sh" > "${pfd}/pf-m2.sh"                    # laço que não atribui
+  sed 's|chromium_headless_shell-\*/chrome-headless-shell-\*/chrome-headless-shell; do$|nothing; do|' "${pfd}/pf.sh" > "${pfd}/pf-m3.sh"  # glob que não casa
+  sed 's|^if \[ -z "${ONION_SCENE_BROWSER:-}" \] .*; then$|if true; then|' "${pfd}/pf.sh" > "${pfd}/pf-m4.sh"          # sobrescreve o válido
+  sed 's|ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER="${ONION_SCENE_BROWSER}"|ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER=|' "${pfd}/pf.sh" > "${pfd}/pf-m5.sh"  # repasse sem valor
+  sed 's|^out="\$(env -i |unset ONION_SCENE_BROWSER; &|' "${pfd}/pf.sh" > "${pfd}/pf-m6.sh"                               # apaga antes do env -i
+  sed '/^  if \[ -n "\${ONION_SCENE_BROWSER:-}" \] && \[ -x "\${ONION_SCENE_BROWSER}" \]; then printf/d' "${pfd}/ls.sh" > "${pfd}/ls-m1.sh"  # bancada ignora a variável
+  sed 's|^  local br; br="\$(_scene3d_browser)"$|  local br="" c; for c in "${HOME}"/.cache/ms-playwright/x; do br="${c}"; done|' "${pfd}/ls.sh" > "${pfd}/ls-m2.sh"  # laço antigo
+  local _m _applied=1 _survivor=""
+  for _m in pf-m1 pf-m2 pf-m3 pf-m4 pf-m5 pf-m6; do cmp -s "${pfd}/pf.sh" "${pfd}/${_m}.sh" && _applied=0; done
+  for _m in ls-m1 ls-m2; do cmp -s "${pfd}/ls.sh" "${pfd}/${_m}.sh" && _applied=0; done
+  if [ "${_applied}" = 1 ]; then
+    for _m in pf-m1 pf-m2 pf-m3 pf-m4 pf-m5 pf-m6; do _pf_browser_ok "${pfd}/${_m}.sh" "${pfd}/ls.sh" "${pfd}" "${pfb}" && _survivor="${_survivor} ${_m}"; done
+    for _m in ls-m1 ls-m2; do _pf_browser_ok "${pfd}/pf.sh" "${pfd}/${_m}.sh" "${pfd}" "${pfb}" && _survivor="${_survivor} ${_m}"; done
+    if _pf_browser_ok "${pfd}/pf.sh" "${pfd}/ls.sh" "${pfd}" "${pfb}" && [ -z "${_survivor}" ]; then
+      record_pass "preflight-families: (b2) rodado o trecho do pré-voo (HOME falso, PATH sem navegador), a bancada acha o ms-playwright do HOME real com a variável ausente ou inválida e preserva a válida; o glob é o da bancada e a scene_tour usa a busca única; os 8 mutantes reprovam"
+    else record_fail "preflight-families: (b2)" "o navegador não chega à bancada sob o env -i, ou sobreviveu mutante:${_survivor:- nenhum (o real reprovou)}"; fi
+  else record_fail "preflight-families: (b2)" "mutação não aplicada: uma das 8 âncoras de mutante não casou"; fi
+  rm -rf "${pfd}"
 
   # (g..k) A SUPERFÍCIE DAS REGRAS (2026-11-22): o PR #1735 criou a REGRA 122 no lint-artifacts.sh, o pré-voo não
   #   rodou fixtures nem lint_hard_file, e as fixtures BOAS de agente só reprovaram no CI, 1 hora depois.
@@ -80259,6 +80311,17 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_test_workers_selftests
 
+# Navegador headless das famílias scene e scene_tour, numa busca só (SAC-1608): a variável ONION_SCENE_BROWSER, o
+# chrome-headless-shell do ms-playwright e o PATH. Fica no escopo do arquivo porque a scene_tour roda sem a scene
+# (--families scene_tour) e a cópia que ela tinha esquecia o PATH: sob o pré-voo (env -i, HOME temporário) pulava sempre.
+_scene3d_browser() {
+  local c
+  if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then printf '%s' "${ONION_SCENE_BROWSER}"; return; fi
+  for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { printf '%s' "${c}"; return; }; done
+  for c in chromium chromium-browser google-chrome google-chrome-stable; do command -v "${c}" >/dev/null 2>&1 && { command -v "${c}"; return; }; done
+  return 0  # nenhum navegador: saída vazia e rc 0 (o rc 1 do último teste abortava a suíte sob set -e; medido sem navegador)
+}
+
 run_scene_selftests() {
   echo ""
   echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129), fatia 12: o verbo do 3D, luz, ofertas e foco guiado (KG-130), descoberta de estações (SAC-1513)"
@@ -81093,13 +81156,6 @@ PY
   # (r2) o fallback MEDIDO num navegador headless sem WebGL (--disable-3d-apis): /3d termina no 2D com o aviso.
   #      O MUTANTE (servidor servindo o scene3d.js sem a queda) não chega ao 2D. Sem navegador na máquina: skip declarado.
   local br=""
-  _scene3d_browser() {
-    local c
-    if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then printf '%s' "${ONION_SCENE_BROWSER}"; return; fi
-    for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { printf '%s' "${c}"; return; }; done
-    for c in chromium chromium-browser google-chrome google-chrome-stable; do command -v "${c}" >/dev/null 2>&1 && { command -v "${c}"; return; }; done
-    return 0  # nenhum navegador: saída vazia e rc 0 (o rc 1 do último teste abortava a suíte sob set -e; medido sem navegador)
-  }
   _scene3d_dom() {  # $1 = url · imprime o DOM depois da navegação, num perfil descartável
     local prof; prof="$(TMPDIR=/tmp mktemp -d)"
     timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
@@ -82595,13 +82651,11 @@ PY
   # (t6) o tour abre sem servidor da cena: servido como arquivo estático (http.server) e por file://, o 2D desenha os
   #      atores e diz «Retrato congelado em …» (nunca «Atrasada»), e o 3D monta o canvas sem cair no 2D (swiftshader) e diz
   #      o mesmo. MUTANTE: o mesmo tour com frozen:false volta a dizer «Atrasada». Sem navegador: skip declarado
-  local br="" c
-  if [ -n "${ONION_SCENE_BROWSER:-}" ] && [ -x "${ONION_SCENE_BROWSER}" ]; then br="${ONION_SCENE_BROWSER}"
-  else for c in "${HOME}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do [ -x "${c}" ] && { br="${c}"; break; }; done; fi
+  local br; br="$(_scene3d_browser)"
   if [ -z "${br}" ] || [ ! -f "${sb}/tour/index.html" ]; then record_skip "scene_tour: (t6) sem navegador headless (ou sem o tour do t1): o tour não foi aberto no navegador"
   else
     _st_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"
-      timeout 60 "${br}" --no-sandbox --use-gl=swiftshader --enable-unsafe-swiftshader --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
+      timeout 60 "${br}" --headless --no-sandbox --use-gl=swiftshader --enable-unsafe-swiftshader --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true
       rm -rf "${prof}"; }
     local port pid d2 d3 df dm
     rm -rf "${sb}/tour-mut"; cp -r "${sb}/tour" "${sb}/tour-mut"

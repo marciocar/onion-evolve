@@ -11,7 +11,8 @@
 #
 # O QUE FAZ: pergunta ao `preflight-families.sh` as famílias que o diff (contra o merge-base com origin/main)
 #   alterou por dentro, mais a catraca `shell_pipefail_robustness`, e as roda com git sem identidade adivinhada
-#   (user.useConfigOnly), HOME limpo, LC_ALL=C e sem variáveis ONION_* — o ambiente do runner.
+#   (user.useConfigOnly), HOME limpo, LC_ALL=C e sem variáveis ONION_* — o ambiente do runner. Atravessam só três,
+#   cada uma com o porquê na chamada: ONION_IN_PREFLIGHT, ONION_LOAD_LEASE_HELD e ONION_SCENE_BROWSER.
 #
 # CACHE: a chave é a ÁRVORE do índice (`git write-tree`) mais a lista de famílias. Árvore igual com as mesmas
 #   famílias já verdes = pula, e diz que pulou. O marcador fica no git-common-dir (fora do índice; as worktrees
@@ -237,8 +238,20 @@ home="$(mktemp -d)"; printf '[user]\n\tuseConfigOnly = true\n' > "${home}/.gitco
 # admissão e disputa uma vaga de passo pesado, e o pr-finalize que dispara este pré-voo JÁ segura uma. Apagada aqui, a
 # bancada esperaria a vaga do próprio pai até o teto (30 min) e o pré-voo sairia rc 4. Sem pai admitido (o pre-push
 # de um push à mão), a variável não existe e a bancada pega a vaga ela mesma.
+# ONION_SCENE_BROWSER também atravessa (SAC-1608): o HOME daqui é temporário, então o ms-playwright do usuário some, e
+# sem a variável o navegador headless só seria achado no PATH. Apagada, a scene_tour (t6) e a scene (k7, z5, z8)
+# pulavam e o recibo da completa era recusado no import. Sem a variável (ou com um caminho que não executa), o
+# chrome-headless-shell do ms-playwright do HOME REAL vira o valor dela aqui, antes de o HOME trocar: é o navegador que o
+# playwright instala por usuário, e sem isso a máquina que só o tem (sem chromium no PATH) seguia pulando. O glob é o
+# mesmo da bancada (_scene3d_browser), e o caso (b2) da preflight_families confere os dois e roda este bloco.
+if [ -z "${ONION_SCENE_BROWSER:-}" ] || [ ! -x "${ONION_SCENE_BROWSER}" ]; then
+  for _sb in "${HOME:-/nonexistent}"/.cache/ms-playwright/chromium_headless_shell-*/chrome-headless-shell-*/chrome-headless-shell; do
+    [ -x "${_sb}" ] && { ONION_SCENE_BROWSER="${_sb}"; break; }
+  done
+fi
 out="$(env -i PATH="${PATH}" HOME="${home}" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=dumb ONION_IN_PREFLIGHT=1 \
   ${ONION_LOAD_LEASE_HELD:+ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD}"} \
+  ${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER="${ONION_SCENE_BROWSER}"} \
   bash .claude/validation/lint-selftest.sh ${sel[@]+"${sel[@]}"} 2>&1)"; rc=$?
 rm -rf "${home}"
 if [ -n "${ART}" ]; then
