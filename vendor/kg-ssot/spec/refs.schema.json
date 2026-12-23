@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:kg-ssot:spec:refs.schema.json",
-  "title": "Citações entre repositórios (kg-ssot.refs/1)",
-  "description": "Saída de `kg_refs.py --format json`, desde a 4.44.0. É consulta, sem alarme: em `pins`, a mudança no citado nunca altera o rc. A regra central é a cobertura, porque vazio não prova ausência: toda saída diz o que leu (`scanned`) e o que não leu (`not_scanned`), com o motivo. `rc` repete o código de saída: 0 varredura completa da lista declarada, com todo citado conferido; 3 parcial, com algo em `not_scanned` (pasta ausente, grafos todos tirados pelo filtro, `--at`, repositório do alvo do `cited-by` ou repositório citado por um nó em `pins` com 0 grafos, a varredura inteira com 0 grafos, commit ou grafo ilegível, commit fixado ausente em qualquer forma, conhecido sem pasta, ou nome citado com commit fora da lista, sem `--known` e sem `--ignore`); 4 só em `pins`, numa varredura completa, com alguma citação `ambiguous` ou `unchecked`. Com `--known`, os nomes de fora só se contam em `mentioned_undeclared`, e as citações exatas deles ficam em `outside_citations`, sem mudar o rc. `--from` e `--status` só recortam `citations`: a varredura, o `summary` e o rc são os de toda a lista. Só os campos de nó são lidos, mais as arestas em `cited-by`. Acha citação errada, não citação que falta.",
+  "title": "Citações entre repositórios (kg-ssot.refs/1 e kg-ssot.refs/2)",
+  "description": "Saída de `kg_refs.py --format json`, desde a 4.44.0. É consulta, sem alarme: em `pins`, a mudança no citado nunca altera o rc. A regra central é a cobertura, porque vazio não prova ausência: toda saída diz o que leu (`scanned`) e o que não leu (`not_scanned`), com o motivo. `rc` repete o código de saída: 0 varredura completa da lista declarada, com todo citado conferido; 3 parcial, com algo em `not_scanned` (pasta ausente, grafos todos tirados pelo filtro, `--at`, repositório do alvo do `cited-by` ou repositório citado por um nó em `pins` com 0 grafos, a varredura inteira com 0 grafos, commit ou grafo ilegível, commit fixado ausente em qualquer forma, conhecido sem pasta, ou nome citado com commit fora da lista, sem `--known` e sem `--ignore`); 4 só em `pins`, numa varredura completa, com alguma citação `ambiguous` ou `unchecked`. Com `--known`, os nomes de fora só se contam em `mentioned_undeclared`, e as citações exatas deles ficam em `outside_citations`, sem mudar o rc. `--from` e `--status` só recortam `citations`: a varredura, o `summary` e o rc são os de toda a lista. Só os campos de nó são lidos, mais as arestas em `cited-by`. Acha citação errada, não citação que falta. Com `pins --drift`, a saída é kg-ssot.refs/2, porque o schema é fechado e o --drift acrescenta um campo: é o /1 mais o bloco `drift`, que só o /2 aceita e que o /2 exige; o resto do /1 sai igual, e o rc também. Cada linha do `drift` compara o nó citado na base com a ponta: a base é o commit fixado, ou, na citação sem commit (inclusive `repo#ID`, lida só com o --drift e só de um nome da lista), o estado da linha principal (first-parent) do citado no fim do dia `verified_at` de quem cita, em UTC; a data impossível sai `unchecked` (limite declarado: o merge que a linha principal recebeu por fast-forward a engana, e fixar o commit na citação o evita). `review_moved` é o `meta.review_after` do grafo do citado, de e para, quando mudou; `delivered`, as arestas (do grafo dele e as externas que o escrevem como `<caminho>#<id>`) que chegam a ele na ponta e não chegavam na base, com o tipo e a origem. O que não se compara sai `unchecked`, com o motivo, sem mudar o rc. Toda outra saída segue em /1.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,7 +19,10 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "kg-ssot.refs/1"
+      "enum": [
+        "kg-ssot.refs/1",
+        "kg-ssot.refs/2"
+      ]
     },
     "command": {
       "enum": [
@@ -288,6 +291,9 @@
         3,
         4
       ]
+    },
+    "drift": {
+      "$ref": "#/$defs/drift"
     }
   },
   "$defs": {
@@ -620,6 +626,406 @@
         "ambiguous",
         "unchecked"
       ]
+    },
+    "drift": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "summary",
+        "citations"
+      ],
+      "description": "só em kg-ssot.refs/2 (pins --drift): o que andou em cada nó citado desde a base da citação; o --from recorta citations como recorta as do /1, e o summary é de todas",
+      "properties": {
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "citations",
+            "shown",
+            "checked",
+            "review_moved",
+            "delivered",
+            "unchecked"
+          ],
+          "properties": {
+            "citations": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "shown": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "checked": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "review_moved": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "quantas conferidas têm review_moved"
+            },
+            "delivered": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "quantas conferidas têm ao menos uma aresta nova chegando"
+            },
+            "unchecked": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/drift_reason"
+              },
+              "description": "as não conferidas, por motivo"
+            }
+          }
+        },
+        "citations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/drift_row"
+          }
+        }
+      }
+    },
+    "drift_reason": {
+      "enum": [
+        "repo_unreadable",
+        "commit_missing",
+        "no_verified_at",
+        "verified_at_not_a_date",
+        "no_commit_by_verified_at",
+        "no_node_id",
+        "tip_behind_base",
+        "id_absent_at_base",
+        "id_absent_at_tip",
+        "many_at_base",
+        "many_at_tip",
+        "graph_unreadable_at_base",
+        "graph_unreadable_at_tip",
+        "objects_missing_at_base",
+        "objects_missing_at_tip"
+      ]
+    },
+    "drift_row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "citer",
+        "field",
+        "form",
+        "text",
+        "cited",
+        "base",
+        "status"
+      ],
+      "properties": {
+        "citer": {
+          "$ref": "#/$defs/citer"
+        },
+        "field": {
+          "type": "string"
+        },
+        "form": {
+          "enum": [
+            "url",
+            "owner_repo_sha",
+            "repo_sha",
+            "repo_path_sha",
+            "repo_path",
+            "repo_id_commit",
+            "repo_id",
+            "source_locator"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "cited": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "repo",
+            "commit",
+            "path",
+            "id",
+            "id_source"
+          ],
+          "properties": {
+            "repo": {
+              "type": "string"
+            },
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "o commit como a citação o escreve; null na citação sem commit"
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id_source": {
+              "enum": [
+                "anchor",
+                "locator",
+                "inferred",
+                null
+              ]
+            }
+          }
+        },
+        "base": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "commit",
+            "source",
+            "verified_at"
+          ],
+          "properties": {
+            "commit": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^[0-9a-f]{40,64}$",
+              "description": "o commit inteiro da base; null quando não se achou"
+            },
+            "source": {
+              "enum": [
+                "pinned",
+                "verified_at"
+              ],
+              "description": "pinned: o commit fixado; verified_at: o estado da linha principal (first-parent) do citado no fim daquele dia, em UTC; o merge recebido por fast-forward engana o primeiro pai, e o commit fixado evita isso"
+            },
+            "verified_at": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+            }
+          }
+        },
+        "status": {
+          "enum": [
+            "checked",
+            "unchecked"
+          ]
+        },
+        "reason": {
+          "$ref": "#/$defs/drift_reason"
+        },
+        "path_at_base": {
+          "type": "string"
+        },
+        "path_at_tip": {
+          "type": "string"
+        },
+        "review_moved": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to",
+                "graph_changed"
+              ],
+              "properties": {
+                "from": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "null: o grafo do nó na base não tinha review_after"
+                },
+                "to": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "graph_changed": {
+                  "type": "boolean",
+                  "description": "o nó está noutro grafo na ponta: a diferença pode ser só a troca de grafo"
+                }
+              }
+            }
+          ],
+          "description": "o meta.review_after do grafo do citado na base e na ponta, quando mudou; null quando é o mesmo. Movido inclui a base sem review_after (from null) e o nó que trocou de grafo (graph_changed)"
+        },
+        "delivered": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "edge_type",
+              "from"
+            ],
+            "properties": {
+              "edge_type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "from": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "file",
+                  "id"
+                ],
+                "properties": {
+                  "file": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "description": "a origem da aresta na ponta; id null é o grafo inteiro como origem"
+              }
+            }
+          },
+          "description": "as arestas que chegam ao nó na ponta e não chegavam na base, pela origem e pelo tipo, uma por arquivo de origem; o arquivo que perdeu a aresta só absorve um arquivo novo como troca quando o nó de origem sumiu dele; qual arquivo novo é a troca se decide pelo node_digest do nó de origem, o igual ao do nó que saiu (dois com o mesmo digest: o empate também cai na ordem de caminho), e, sem casamento, como último recurso, pelos primeiros arquivos novos pelo caminho; o grafo ilegível na ponta conta como ainda tendo o nó"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "checked"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "path_at_base",
+              "path_at_tip",
+              "review_moved",
+              "delivered"
+            ],
+            "not": {
+              "required": [
+                "reason"
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "reason"
+            ],
+            "allOf": [
+              {
+                "not": {
+                  "required": [
+                    "review_moved"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "delivered"
+                  ]
+                }
+              },
+              {
+                "not": {
+                  "required": [
+                    "path_at_tip"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "base": {
+                "properties": {
+                  "source": {
+                    "const": "pinned"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "base": {
+                "properties": {
+                  "verified_at": {
+                    "const": null
+                  }
+                }
+              },
+              "cited": {
+                "properties": {
+                  "commit": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "cited": {
+                "properties": {
+                  "commit": {
+                    "const": null
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "checked"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "base": {
+                "properties": {
+                  "commit": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "allOf": [
@@ -882,6 +1288,32 @@
               ]
             }
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "schema_version": {
+            "const": "kg-ssot.refs/2"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "drift"
+        ],
+        "properties": {
+          "command": {
+            "const": "pins"
+          }
+        }
+      },
+      "else": {
+        "not": {
+          "required": [
+            "drift"
+          ]
         }
       }
     }

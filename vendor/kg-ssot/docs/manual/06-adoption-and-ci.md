@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.80.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.82.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -780,3 +780,58 @@ with the new kit to verify it. In a sandbox where the user cache (`.cache` in th
 fails because `gh` writes the Sigstore trust root there: run it with `XDG_CACHE_HOME` pointing to a writable directory,
 and the verification stays whole. When `gh` reports that no Sigstore verifier could start, `kg_vendor.py` says so: the
 verifier did not start, which says nothing about the release, and it names `XDG_CACHE_HOME` (still rc 2, vendor untouched).
+
+Since 4.82.0, an update that brings in a tag from 4.47.0 on without verifying it prints a notice on stderr, with the command
+that verifies it. The return code does not change. The stamp keeps the reason in `attestation_status`, apart from
+`attestation`: `not-checked` when nobody asked for the check, `waived` when you passed `--no-verify-attestation`, which also
+silences the notice. `kg_vendor.py check` shows, after the integrity line, what the stamp records: a verification, one of these
+two states, or nothing when an earlier kit brought the tag in without verifying it. The notice shows `--source` without its credentials.
+
+### A release signed with an SSH key (since 4.82.0)
+
+When GitHub Actions cannot attest a release, the owner signs the same `<tag>.vendor-manifest.json` with an SSH key, and the
+release carries `<tag>.vendor-manifest.json.sig`. The 4.82.0 is the first one, and it has no attestation. The signature
+proves who approved these exact files. It does not prove that CI ran; the release notes say what ran.
+
+**Trust the key once.** In your repository, outside `vendor/`, create an `allowed_signers` file through a reviewed pull request,
+with one line: a name, `namespaces="kg-ssot-release"`, the key type and the public key. The public key is on the owner's GitHub
+account (`gh api users/OWNER/ssh_signing_keys`, OWNER being the account of the repository you download from). Never take the `allowed_signers` file from the release, which it is meant to verify. To see the fingerprint, save the
+keys and print it, and confirm it with the owner through another channel:
+
+```bash
+gh api users/OWNER/ssh_signing_keys --jq '.[].key' > "$NEW/owner.pub"
+ssh-keygen -lf "$NEW/owner.pub"
+```
+
+`$NEW` here and below is an empty folder of yours outside the repository.
+
+**The first update, from a kit older than 4.82.0.** Your kit does not know this proof, and a new kit must not vouch for
+itself. In the same pull request, add `kg_release_verify.py`, one file, from
+`https://github.com/marciocar/kg-ssot/blob/kg-ssot-v4.82.0/tools/kg_release_verify.py`. Nothing has verified it yet: read it
+whole, since your trust starts there, and run your reviewed copy. Download the manifest and the signature, and then verify:
+
+```bash
+gh release download kg-ssot-v4.82.0 --repo marciocar/kg-ssot --pattern 'kg-ssot-v4.82.0.vendor-manifest.json*' --dir "$NEW"
+python3 -I -B kg_release_verify.py --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
+  --signers allowed_signers --signer NAME --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json" \
+  --signature "$NEW/kg-ssot-v4.82.0.vendor-manifest.json.sig" --out "$NEW/kit"
+```
+
+Only with exit code 0, run the kit it wrote, which checks the signature again and records it in the stamp:
+
+```bash
+python3 -I -B "$NEW/kit/tools/kg_vendor.py" update --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
+  --dest vendor/kg-ssot --verify-ssh-signature allowed_signers --signer NAME \
+  --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json"
+```
+
+If your stamp has a `profile`, the update keeps it. **From then on,** the kit in your repository does it alone:
+`kg_vendor.py update --tag T --source https://github.com/marciocar/kg-ssot --verify-ssh-signature allowed_signers --signer NAME`
+downloads both files with `gh`.
+
+The two proofs never replace each other in silence. With an attestation in the stamp, a plain update still demands an attestation;
+with a signature, it stops and asks which proof to use, and `--no-verify-attestation` does not drop the signature. To go
+back to a release without any proof, revert the commit that brought the vendor. Under `--verify-ssh-signature`, a tag older than the vendor is refused,
+and so is a signers file inside the vendor, the local source or the kit. `check` stays offline and shows the signer and
+the fingerprint the stamp records. A kit older than 4.82.0 reads the stamp, but does not know that field: an update run
+from it does not ask for the signature.
