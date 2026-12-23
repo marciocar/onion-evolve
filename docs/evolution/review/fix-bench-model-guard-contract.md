@@ -2,7 +2,8 @@
 branch: fix/bench-model-guard-contract
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 7c15dff0d738cd87f016b3fa9e91ae387814fe497e45f5a4e480cb349ef4bd72
+reviewed_code_sha256: ee73e63b77c90d28c5865bd17b21c1066c63a7a6a0330bbf6b24172c7a03cd4b
 reviewed_head: f4f5d8ecbe0daec5efc5105b5f5988b0f0f51275
 findings_total: 2
 findings_real: 2
