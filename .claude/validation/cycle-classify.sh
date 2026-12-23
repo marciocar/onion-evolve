@@ -192,8 +192,8 @@ if rc != 0:
 mb = mb.strip()
 paths = set()
 # --no-renames: a renomeação conta a ORIGEM e o destino (mover uma guarda para docs/ não vira trivial); -z: o caminho
-# vem cru, sem aspas nem escape
-rc1, out = git(top, 'diff', '--name-only', '--no-renames', '-z', f'{mb}..HEAD')
+# vem cru, sem aspas nem escape; --ignore-submodules=none: o «ignore = all» do .gitmodules não esconde o gitlink trocado
+rc1, out = git(top, 'diff', '--name-only', '--no-renames', '--ignore-submodules=none', '-z', f'{mb}..HEAD')
 rc2, st = git(top, 'status', '--porcelain', '--no-renames', '-z', '--untracked-files=all')
 if rc1 != 0 or rc2 != 0:
     print(tsv('CYCLE_UNMEASURED', top, br, '-', '-', '-', '-', '-', '-', f'git diff rc {rc1} / status rc {rc2}')); sys.exit(0)
@@ -227,13 +227,13 @@ ups = 'none' if not up or up.startswith('|') else ('gone' if '[gone]' in up else
 # já na base: o conteúdo de TODO caminho commitado é igual ao do base (o merge por squash não deixa ancestral; o
 # --delete-branch não roda nesta casa, então o [gone] quase nunca aparece — medido no 1º pulso: 0 de 68)
 if _committed and dirty == 'no':
-    _rq = subprocess.run([*GITC, '-C', top, 'diff', '--quiet', 'HEAD', base, '--', *(':(literal)' + c for c in _committed)], capture_output=True)
+    _rq = subprocess.run([*GITC, '-C', top, 'diff', '--quiet', '--ignore-submodules=none', 'HEAD', base, '--', *(':(literal)' + c for c in _committed)], capture_output=True)
     if _rq.returncode == 0: ups = 'in-base'
     else:
         # a base andou nos mesmos arquivos depois do merge: o patch da branch APLICA AO CONTRÁRIO sobre a base num
         # índice temporário (nada toca o índice nem a árvore da worktree) = a mudança já está lá
         import tempfile
-        _pr = subprocess.run([*GITC, '-C', top, 'diff', '--binary', '--no-renames', f'{mb}..HEAD'], capture_output=True)
+        _pr = subprocess.run([*GITC, '-C', top, 'diff', '--binary', '--no-renames', '--ignore-submodules=none', f'{mb}..HEAD'], capture_output=True)
         with tempfile.TemporaryDirectory() as _td:
             _env = dict(os.environ, GIT_INDEX_FILE=os.path.join(_td, 'idx'))
             _ok = subprocess.run([*GITC, '-C', top, 'read-tree', base], env=_env, capture_output=True).returncode == 0

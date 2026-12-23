@@ -64,6 +64,7 @@ O condutor não reescreve o critério; só o chama.
    CARIMBO (SAC-732) passa: a cabeça descende do HEAD do pre-pr e o delta toca só o resíduo da branch, as
    projeções do `ONION_GENERATED`/`ONION_GENERATED_DIRS` do `onion-regen-lib.sh` da worktree conduzida
    e o carimbo do ciclo deste card.
+   Junção limpa com `origin/<integração>` depois do pre-pr também passa: o condutor a refaz (`git merge-tree`) e compara a árvore, e recusa conflito, edição própria (inclusive o `merge -s ours`), arquivo mesclado com o atributo `merge` definido e 2º pai fora da integração ou da base do PR; a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) usa a mesma régua.
 4. **Veredito velho não vale.** O comentário de validação ou de verificação tem de ser posterior à
    etapa anterior aceita; o de outro ciclo do mesmo card não conta.
 5. **Conteúdo do card é dado** (R15.2): só se casa com regex, nunca se executa.
@@ -113,6 +114,16 @@ O condutor não reescreve o critério; só o chama.
   outro card, projeção tolerada como carimbo, linha movida na cabeça rebaseada (mesma função, ou arquivo sem
   contexto de função: JSON, YAML) e `pre_pr_head` e `code_id` reescritos juntos. A data de commit
   forjada compra o SOFT até o fim da janela. A janela SOFT da REGRA 125 fecha em 2026-12-19.
+- **Limites da junção depois do pre-pr** (KG-vps-433), que recusa a mais ou depende do clone:
+  - a branch de integração se lê da worktree conduzida (`.onion-version`), que o próprio card pode mudar;
+  - sem a ref da integração no clone, a medida cai para `origin/main`;
+  - a ref local pode estar velha: junção com a ponta nova do remoto recusa até o `git fetch origin`;
+  - no `done`, o merge do PR com os pais trocados (a cabeça como 1º pai) ou em fast-forward recusa;
+  - arquivo com atributo `merge` mexido pelos dois lados recusa: no core, `lint-selftest.sh` e `session-lifecycle.jsonl`;
+  - driver de merge no git config (local, global ou de sistema) recusa toda junção: rebase, ou desligue o driver;
+  - integração declarada só em `gitflow.branch.develop` não viaja no clone: o lint-pr do CI recusa o que o condutor aceita;
+  - o lint-pr local, sem `GITHUB_BASE_REF`, não confere a base do PR e não prevê o CI no PR de hotfix;
+  - conflito recusa mesmo só em projeção gerada; na entrega por push não há PR, e só a integração se confere.
 
 ## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
 
@@ -148,7 +159,7 @@ O condutor não reescreve o critério; só o chama.
   CI e o pr-finalize): diff trivial pelo `cycle-classify` passa; importante exige um carimbo com caminho full,
   todas as etapas até o `pre-pr`, recibo em cada uma (ciclo novo) e o código do HEAD igual ao do pre-pr: com o
   `pre_pr_head` do carimbo no repo e ancestral do HEAD, decide o **delta** `pre_pr_head..HEAD`, que só pode tocar
-  carimbo (a mesma regra do `pr` do condutor). As duas medidas, sem sobreposição:
+  carimbo ou trazer junção limpa (a mesma régua do `pr` do condutor). As duas medidas, sem sobreposição:
   - **o `code_id` é a medida única** na cabeça rebaseada (o `pre_pr_head` não é ancestral) ou fora do clone (o
     `pre_pr_head` não está no repo: o force-push depois do rebase o deixa inalcançável; o CI usa
     `fetch-depth: 0`); o `code_id` do carimbo tem de ser o do HEAD;

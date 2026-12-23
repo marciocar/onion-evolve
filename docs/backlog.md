@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1713 itens abertos** em 206 grafo(s) com aberto (de 268 no escopo) · 198 grupo(s), agrupados por `owner:` (111 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1712 itens abertos** em 206 grafo(s) com aberto (de 268 no escopo) · 198 grupo(s), agrupados por `owner:` (110 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1363,14 +1363,13 @@
 | 7.2 | `Q_PECA_ESCRITA_COM_APROVACAO_1111` | company-brain-non-devs-2026-11 | quem não usa git propõe mudança no grafo pela área própria, e a promoção ao canônico vira PR com gate e aprovação humana |
 | 7.2 | `Q_PECA_VERTICAL_COMPANY_BRAIN_CONTEXT_1111` | company-brain-non-devs-2026-11 | o core abre a vertical company-brain-context pelo /meta:create-vertical, com a persona que fala por ela, como contexto de domínio |
 
-## onion-evolve — 8 item(ns)
+## onion-evolve — 7 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 27.0 | `S0_MAP_SEALED` | onion-worlds-map-2026-12 | Fatia 0: o mapa central entra no repo do núcleo, ligado ao card-mãe, e as donas conferem os próprios nós. |
 | 21.0 | `S1_VPS_PULSE` | onion-worlds-map-2026-12 | Fatia 1: as sessões da VPS chegam à cena, com um posto por sessão e a idade do retrato por máquina. |
 | 7.2 | `Q_SAME_REPO_TWO_HOSTS` | onion-worlds-map-2026-12 | A descoberta da cena usa só o repo como chave: o núcleo e o notebook, ambos onion-evolve, viram um posto só. Ajuste no núcleo. |
-| 7.2 | `Q_VPS_PULSE` | onion-worlds-map-2026-12 | Por qual via o retrato das sessões da VPS chega à tela? Abrir acesso é decisão do maestro. |
 | 4.8 | `Q_PIECES_LEFT_OUT` | onion-worlds-map-2026-12 | Peças do registro que ainda não têm lugar no mundo: onion-slm, second-brain, a Persona do Onion (brain-onion-evolve), as portas |
 | 4.8 | `Q_WHERE_IT_RUNS` | onion-worlds-map-2026-12 | Onde o mundo fica no ar? O núcleo relata que o maestro escolheu em 2026-12-22 a página 3D na VPS, atrás do acesso dele; faltam  |
 | 3.6 | `Q_SLICE_STATE` | onion-worlds-map-2026-12 | Como o grafo diz que uma fatia está em andamento ou pronta? A sala de controle só repete o que o grafo disser. |
