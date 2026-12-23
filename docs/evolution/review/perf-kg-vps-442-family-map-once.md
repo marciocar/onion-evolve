@@ -3,7 +3,7 @@ branch: perf/kg-vps-442-family-map-once
 pr: pendente
 date: 2026-12-23
 reviewed_diff_sha256: pendente
-reviewed_head: f1df06e4caad0f6fac1803822bd01efc9a0c4512
+reviewed_head: 3fe073e5968962bbe74b4f670ec1197a4f473183
 findings_total: 2
 findings_real: 2
 findings_blocking: 0
@@ -13,7 +13,7 @@ findings_fixed: 0
 verdict: APPROVED
 elenxo: true
 reviewer: subagente isolado (family-map-refuter), só leitura sobre cópias
-nota: "tokens 0 = não medido"
+nota: "tokens 0 = não medido; o revisor leu f1df06e4c, e o commit acima é o equivalente depois do rebase"
 ---
 
 # Passada adversarial: `perf/kg-vps-442-family-map-once`
