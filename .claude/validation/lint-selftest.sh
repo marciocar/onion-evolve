@@ -76055,13 +76055,30 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _ccase "a base do aviso é a branch de integração da casa" cycle-classify.sh "opt.get('--base') or default_base(top)" "opt.get('--base', 'origin/main')" _cc_f2
   # (g) o patch da branch já está na base, que andou no mesmo arquivo depois ⇒ in-base
   _cc_g() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/ib")"; CC_WHY="${o}"; [ "$(cut -f9 <<< "${o}")" = in-base ]; }
+  # (gl) gitlink trocado com ignore = all no .gitmodules (KG-433): a branch de doc + gitlink é importante; e, com o doc já na
+  # base e o gitlink não, ela não está na base (nem pela igualdade dos caminhos, nem pelo patch ao contrário)
+  local GA GB; GA="$("${G[@]}" -C "${sb}/r" rev-parse feat/w)"; GB="$("${G[@]}" -C "${sb}/r" rev-parse feat/mv)"
+  "${G[@]}" init -q "${sb}/go"; mkdir -p "${sb}/go/docs" "${sb}/go/m"; printf 'd\n' > "${sb}/go/docs/a.md"
+  printf '[submodule "m"]\n\tpath = m\n\turl = ./m\n\tignore = all\n' > "${sb}/go/.gitmodules"
+  "${G[@]}" -C "${sb}/go" add -A; "${G[@]}" -C "${sb}/go" update-index --add --cacheinfo "160000,${GA},m"; "${G[@]}" -C "${sb}/go" commit -qm base
+  "${G[@]}" clone -q "${sb}/go" "${sb}/gr"; "${G[@]}" -C "${sb}/gr" checkout -q --detach; printf 'e\n' >> "${sb}/gr/docs/a.md"; "${G[@]}" -C "${sb}/gr" add docs/a.md
+  "${G[@]}" -C "${sb}/gr" commit -qm "docs: SAC-9"; "${G[@]}" -C "${sb}/gr" update-ref refs/remotes/origin/absorveu HEAD
+  "${G[@]}" -C "${sb}/gr" update-index --cacheinfo "160000,${GB},m"
+  "${G[@]}" -C "${sb}/gr" branch docs/gl "$("${G[@]}" -C "${sb}/gr" commit-tree -p origin/main -m "docs: SAC-9" "$("${G[@]}" -C "${sb}/gr" write-tree)")"
+  "${G[@]}" -C "${sb}/gr" worktree add -q "${sb}/gl" docs/gl
+  _cc_gl() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/gl" --base origin/main 2>&1)"; CC_WHY="${o}"; [ "$(cut -f4 <<< "${o}")" = important ]; }
+  _ccase "doc mais gitlink trocado é importante, mesmo com ignore = all (KG-433)" cycle-classify.sh "'--no-renames', '--ignore-submodules=none', '-z'" "'--no-renames', '-z'" _cc_gl
+  _cc_gl2() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/gl" --base origin/absorveu 2>&1)"; CC_WHY="${o}"
+    [ "$(cut -f8 <<< "${o}")" = no ] && [ "$(cut -f9 <<< "${o}")" != in-base ]; }
+  _ccase "gitlink fora da base não é in-base pela igualdade dos caminhos (KG-433)" cycle-classify.sh "'--quiet', '--ignore-submodules=none'," "'--quiet'," _cc_gl2
+  _ccase "gitlink fora da base não é in-base pelo patch ao contrário (KG-433)" cycle-classify.sh "'--binary', '--no-renames', '--ignore-submodules=none'," "'--binary', '--no-renames'," _cc_gl2
   _ccase "patch já na base é in-base" cycle-classify.sh "if _ap.returncode == 0: ups = 'in-base'" "if False: ups = 'in-base'" _cc_g
   # (i) renomear a guarda para docs/ não vira trivial: a origem conta
   _cc_i() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/mv")"; CC_WHY="${o}"; [ "$(cut -f4 <<< "${o}")" = important ]; }
-  _ccase "renomeação conta a origem" cycle-classify.sh "'--name-only', '--no-renames', '-z'" "'--name-only', '-z'" _cc_i
+  _ccase "renomeação conta a origem" cycle-classify.sh "'--name-only', '--no-renames', '--ignore-submodules=none', '-z'" "'--name-only', '--ignore-submodules=none', '-z'" _cc_i
   # (j) caminho não-ASCII fora da base não sai in-base (o -z entrega o caminho cru, sem aspas)
   _cc_j() { local o; o="$(bash "$1/cycle-classify.sh" worktree "${sb}/nx")"; CC_WHY="${o}"; [ "$(cut -f9 <<< "${o}")" != in-base ] && [ "$(cut -f1 <<< "${o}")" = CYCLE_IMPORTANT_NO_SESSION ]; }
-  _ccase "caminho não-ASCII não é in-base" cycle-classify.sh "'--no-renames', '-z', f'{mb}..HEAD')" "'--no-renames', f'{mb}..HEAD')" _cc_j
+  _ccase "caminho não-ASCII não é in-base" cycle-classify.sh "'--ignore-submodules=none', '-z', f'{mb}..HEAD')" "'--ignore-submodules=none', f'{mb}..HEAD')" _cc_j
   # (k) sessão no checkout principal que cita «feat/wx» não casa a branch «feat/w»
   _cc_k() { local o; mkdir -p "${sb}/r/.claude/sessions/outra"; printf 'branch: feat/wx\n' > "${sb}/r/.claude/sessions/outra/STATE.md"
     o="$(bash "$1/cycle-classify.sh" worktree "${sb}/wt")"; rm -rf "${sb}/r/.claude/sessions"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = CYCLE_IMPORTANT_NO_SESSION ]; }
@@ -76990,7 +77007,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     printf '[{"number":7,"headRefOid":"%s","baseRefName":"%s","title":"feat: SAC-9","body":"","url":"u"}]' "$3" "${JBASE-develop}" > "${sb}/prs.json"
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s","baseRefName":"%s"}' "$3" "${JBASE-develop}" > "${sb}/view.json"
     [ "$2" = pr ] || python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st["stages"]["pr"]={"done_at":"2026-12-02T09:00:00.000Z","evidence":{"pr":7,"branch":"feat/j"}}; json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
-    JO_OUT="$(PATH="${sb}/jbin:${PATH}" JGFAIL="${5:-}" _ec "$1" advance SAC-9 "$2" 2>&1)"; JO_RC=$?; EC_WHY="${EC_WHY} | $2 ${3:0:8}: rc=${JO_RC} ${JO_OUT}"; }
+    JO_OUT="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null PATH="${sb}/jbin:${PATH}" JGFAIL="${5:-}" _ec "$1" advance SAC-9 "$2" 2>&1)"; JO_RC=$?; EC_WHY="${EC_WHY} | $2 ${3:0:8}: rc=${JO_RC} ${JO_OUT}"; }
   # _ec_jno <texto do motivo> <args do _ec_jrun>: recusa com o motivo
   _ec_jno() { local w="$1"; shift; EC_WHY=""; _ec_jrun "$@"; [ "${JO_RC}" = 1 ] && grep -qF -- "${w}" <<< "${JO_OUT}"; }
   _ec_j1() { EC_WHY=""; _ec_jrun "$1" pr "${JM}" "${D1}"; [ "${JO_RC}" = 0 ] || return 1; _ec_jrun "$1" pr "${JS}" "${D1}"; [ "${JO_RC}" = 0 ] || return 1
@@ -77049,10 +77066,10 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     "${G[@]}" -C "${ECW}" checkout -q --detach origin/main; printf 'b\n' > "${ECW}/.claude/validation/alheio.sh"; "${G[@]}" -C "${ECW}" add -A
     "${G[@]}" -C "${ECW}" commit -qm "feat: alheio"; m="$("${G[@]}" -C "${ECW}" rev-parse HEAD)"; "${G[@]}" -C "${ECW}" checkout -q --detach "${b}"; h="$("${G[@]}" -C "${ECW}" rev-parse HEAD)"
     "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/main "${m}"; "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/atras "${om}"
-    "${G[@]}" -C "${ECW}" merge -q --no-ff -m junta "${m}" >/dev/null 2>&1; JL_A="$(GITHUB_BASE_REF= _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RA=$?
-    JL_C="$(GITHUB_BASE_REF=atras _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RC=$?
+    "${G[@]}" -C "${ECW}" merge -q --no-ff -m junta "${m}" >/dev/null 2>&1; JL_A="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GITHUB_BASE_REF= _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RA=$?
+    JL_C="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GITHUB_BASE_REF=atras _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RC=$?
     "${G[@]}" -C "${ECW}" checkout -q --detach "${h}"; "${G[@]}" -C "${ECW}" merge -q -s ours -m ours "${m}" >/dev/null 2>&1
-    JL_B="$(GITHUB_BASE_REF= _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RB=$?; "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/main "${om}"
+    JL_B="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GITHUB_BASE_REF= _ec_lint "$1" "${ECW}" "${b}" 2>&1)"; JL_RB=$?; "${G[@]}" -C "${ECW}" update-ref refs/remotes/origin/main "${om}"
     EC_WHY="limpa: ${JL_RA} ${JL_A} | ours: ${JL_RB} ${JL_B} | base atrás: ${JL_RC} ${JL_C}"; }
   _ec_j19() { _ec_jlint "$1" && [ "${JL_RA}" = 0 ] && grep -qF '(código medido por delta)' <<< "${JL_A}"; }
   _eccase "a REGRA 125 aceita a junção limpa com a integração (KG-433)" "    if joined is not None or why: return joined, why" "    if why: return joined, why" _ec_j19
@@ -77060,6 +77077,21 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "a REGRA 125 recusa o «merge -s ours» (KG-433)" "    if joined is not None or why: return joined, why" "    if joined is not None: return joined, None" _ec_j20
   _ec_j21() { _ec_jlint "$1" && [ "${JL_RC}" = 1 ] && grep -qF 'não está na integração (origin/atras' <<< "${JL_C}"; }
   _eccase "a REGRA 125 mede o 2º pai contra a base do PR, GITHUB_BASE_REF (KG-433)" "repo, br, os.environ.get('GITHUB_BASE_REF') or None)" "repo, br, None)" _ec_j21
+  # 3ª rodada: driver de merge com nome reservado, que nem o merge.default=text nem o check-attr veem; e o gitlink no lint-pr
+  _ec_j22() { local n r=0 why=""; for n in text unspecified; do
+      "${G[@]}" -C "${sb}/jl" config "merge.${n}.driver" 'git merge-file --union %A %O %B'
+      [ "${n}" = text ] || printf '.claude/validation/x.sh merge=unspecified\n' > "${sb}/jl/.git/info/attributes"
+      _ec_jno "há driver de merge no git config (merge.${n}.driver)" "$1" pr "${JU}" "${D2}" || r=1; why="${why}${EC_WHY}"
+      "${G[@]}" -C "${sb}/jl" config --unset "merge.${n}.driver"; rm -f "${sb}/jl/.git/info/attributes"
+    done; EC_WHY="${why}"; return "${r}"; }
+  _eccase "driver de merge no git config recusa a junção e diz o nome (KG-433)" "    if dv.returncode != 1:" "    if dv.returncode not in (0, 1):" _ec_j22
+  _ec_j23() { _ec_jno 'não medi os drivers de merge' "$1" pr "${JM}" "${D1}" --get-regexp; }
+  _eccase "git config que não se lê recusa a junção (KG-433)" "    if dv.returncode != 1:" "    if dv.returncode == 0:" _ec_j23
+  _ec_jat "${JB}"; printf 'g\n' > "${JW}/docs/g.md"; "${G[@]}" -C "${JW}" add docs/g.md; "${G[@]}" -C "${JW}" update-index --cacheinfo "160000,${H1},m"
+  "${G[@]}" -C "${sb}/jl" branch docs/gl "$("${G[@]}" -C "${JW}" commit-tree -p "${JB}" -m "docs: SAC-9" "$("${G[@]}" -C "${JW}" write-tree)")"
+  "${G[@]}" -C "${sb}/jl" worktree add -q "${sb}/jgl" docs/gl
+  _ec_j24() { local o rc; o="$(GITHUB_BASE_REF= _ec_lint "$1" "${sb}/jgl" 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 1 ] && grep -q 'não traz carimbo' <<< "${o}"; }
+  _eccase "doc mais gitlink trocado não é trivial no lint-pr (KG-433)" "    dr = changed(repo, base, hd)" "    dr = git(['diff', '--name-only', '--no-renames', base, hd], repo)" _ec_j24
   # (y6) a REGRA 125 chama o juiz só no contexto de PR e repassa a severidade (forma)
   if grep -q '^check_cycle_stamp_in_pr$' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \
      && grep -q '\[ "${GITHUB_EVENT_NAME:-}" = pull_request \] || return 0' "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" \

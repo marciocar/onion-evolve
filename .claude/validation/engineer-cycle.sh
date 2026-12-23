@@ -567,6 +567,13 @@ def junction_delta(card, want, got, wt, gen, dirs, residue, base):
         tip, why = integration_before(wt, got, b)
         if tip is None: return None, why
         tips.append(tip)
+    # driver configurado (local, global ou de sistema) reescreve a mescla refeita, e nome reservado («text», «unspecified»)
+    # passa pelo merge.default e pelo check-attr: com qualquer um, a junção não se prova
+    dv = git(['config', '-z', '--name-only', '--get-regexp', r'^merge\..*\.driver$'], wt)
+    if dv.returncode != 1:
+        return None, (f'há driver de merge no git config ({", ".join(sorted(set(dv.stdout.split(chr(0))) - {""}))}), que pode reproduzir '
+                      'edição na junção refeita: faça rebase em vez da junção, ou desligue o driver e avance de novo'
+                      if dv.returncode == 0 else 'não medi os drivers de merge do git config')
     out = set()
     for c, p1, *more in rows:
         was, what = p1, f'o commit {c[:12]}, depois do pre-pr,'
@@ -636,8 +643,8 @@ def stamp_delta(st, want, got, wt, br, base=None):
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
         mw, mg = git(['merge-base', bw, want], wt), git(['merge-base', bg, got], wt)
         if mw.returncode != 0 or mg.returncode != 0: return None, f'não medi a base de {bw}'
-        dw = git(['diff', '--name-only', '--no-renames', mw.stdout.strip(), want], wt)
-        dg = git(['diff', '--name-only', '--no-renames', mg.stdout.strip(), got], wt)
+        dw = changed(wt, mw.stdout.strip(), want)
+        dg = changed(wt, mg.stdout.strip(), got)
         if dw.returncode != 0 or dg.returncode != 0: return None, 'não medi o delta'
         before = set(x for x in dw.stdout.splitlines() if x)
         files = [x for x in dg.stdout.splitlines() if x and x not in before]
@@ -829,7 +836,7 @@ def lint_pr(argv):
     if mb.returncode != 0: mb = git(['merge-base', 'main', hd], repo)
     if mb.returncode != 0: print(f'sem merge-base com {base_ref} nem main', file=sys.stderr); return 3
     base = mb.stdout.strip()
-    dr = git(['diff', '--name-only', '--no-renames', base, hd], repo)
+    dr = changed(repo, base, hd)
     if dr.returncode != 0: print(f'não medi o diff contra {base[:12]}: {dr.stderr.strip()[:200]}', file=sys.stderr); return 3
     files = [x for x in dr.stdout.splitlines() if x]
     if not files: print('sem diff'); return 0

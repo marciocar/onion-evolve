@@ -120,6 +120,9 @@ O condutor não reescreve o critério; só o chama.
   - a ref local pode estar velha: junção com a ponta nova do remoto recusa até o `git fetch origin`;
   - no `done`, o merge do PR com os pais trocados (a cabeça como 1º pai) ou em fast-forward recusa;
   - arquivo com atributo `merge` mexido pelos dois lados recusa: no core, `lint-selftest.sh` e `session-lifecycle.jsonl`;
+  - driver de merge no git config (local, global ou de sistema) recusa toda junção: rebase, ou desligue o driver;
+  - integração declarada só em `gitflow.branch.develop` não viaja no clone: o lint-pr do CI recusa o que o condutor aceita;
+  - o lint-pr local, sem `GITHUB_BASE_REF`, não confere a base do PR e não prevê o CI no PR de hotfix;
   - conflito recusa mesmo só em projeção gerada; na entrega por push não há PR, e só a integração se confere.
 
 ## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
