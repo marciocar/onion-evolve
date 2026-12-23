@@ -29,6 +29,8 @@ Três camadas:
        unknown-class                uma chave do map não é classe da linha session do retrato (nunca seria usada)
        attention-without-next       um estado com attention não declara next.who=you (a cápsula conta o que espera o dono; KG-114)
        needs-you-without-attention  um estado com next.who=you não tem attention (o sinal verde e a cápsula divergiriam; KG-114)
+       invalid-machine              a machine de uma fonte vira nome de arquivo e sai do padrão fechado (KG-vps-451)
+       repeated-machine             duas fontes leem o mesmo retrato: a sessão contaria duas vezes (KG-vps-451)
        unknown-room                 o discover manda as estações geradas para uma sala que não existe (SAC-1513)
        absent-reserved              o estado `absent` é reservado a quem sumiu do retrato: nunca com pose work, e o
                                     map do discover não manda uma classe medida para ele (SAC-1513)
@@ -114,6 +116,14 @@ def rule_errors(scene):
     for sid, src in sources.items():
         if not isinstance(src, dict) or "stale_after" not in src:
             errs.append(("source-without-stale-after", f"$.sources.{sid}", "declare stale_after (seconds) so the live dot can turn amber"))
+        # vira nome de arquivo (KG-vps-451): a régua é a do adaptador, não uma cópia
+        if isinstance(src, dict) and "machine" in src and _adapter().machine_tsv(src["machine"]) is None:
+            errs.append(("invalid-machine", f"$.sources.{sid}.machine", "use only lowercase letters, digits and single inner hyphens (up to 63)"))
+
+    pulse = [s for s in sources.values() if isinstance(s, dict) and s.get("adapter") == "baton-pulse"]
+    names = [str(s.get("machine")) for s in pulse]
+    if any("machine" in s for s in pulse) and len(set(names)) != len(names):
+        errs.append(("repeated-machine", "$.sources", "one source per machine, and only one without machine (the local one)"))
 
     state_colors = {}
     for st_id, st in states.items():
@@ -201,9 +211,11 @@ def rule_errors(scene):
         errs.append(("absent-reserved", "$.states.absent", "absent is who left the snapshot: never pose work"))
     disc = scene.get("discover")
     if isinstance(disc, dict):
-        src = sources.get(disc.get("source"))
-        if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":
-            errs.append(("unknown-source", "$.discover.source", f"source {disc.get('source')!r} is not a baton-pulse source of this scene"))
+        asked = disc.get("source") if isinstance(disc.get("source"), list) else [disc.get("source")]
+        for name in asked or [None]:
+            src = sources.get(name) if isinstance(name, str) else None
+            if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":
+                errs.append(("unknown-source", "$.discover.source", f"source {name!r} is not a baton-pulse source of this scene"))
         if disc.get("room_default") not in room_ids:
             errs.append(("unknown-room", "$.discover.room_default", f"room {disc.get('room_default')!r} is not declared in rooms"))
         _, session_classes = _baton_pulse_contract()
@@ -225,12 +237,17 @@ def rule_errors(scene):
     return errs
 
 
-def _baton_pulse_contract():
-    """Os kinds e as classes de sessão do retrato, lidos do adaptador (import tardio: o adaptador importa este módulo)."""
+def _adapter():
+    """O adaptador, por import tardio: ele importa este módulo."""
     if HERE not in sys.path:
         sys.path.insert(0, HERE)  # o -I não põe a pasta do script no caminho
     import adapter_baton_pulse  # noqa: E402
-    return adapter_baton_pulse.SNAPSHOT_KINDS, adapter_baton_pulse.SESSION_CLASSES
+    return adapter_baton_pulse
+
+
+def _baton_pulse_contract():
+    """Os kinds e as classes de sessão do retrato, lidos do adaptador."""
+    return _adapter().SNAPSHOT_KINDS, _adapter().SESSION_CLASSES
 
 
 class DuplicateKey(ValueError):

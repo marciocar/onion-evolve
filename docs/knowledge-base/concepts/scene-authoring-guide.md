@@ -188,8 +188,8 @@ não medido, no JSON), 1 (recusa) e 2 (não mediu).
 
 ### As regras que o molde segue
 
-1. **Cabeçalho é contrato.** O `CONTRACT_HEADER` do molde é o `SNAPSHOT_HEADER` do `baton-pulse.sh`, e a
-   bancada compara os dois. Faça o mesmo com a sua fonte.
+1. **Cabeçalho é contrato.** O `CONTRACT_HEADER` do molde, seguido das `OPTIONAL_COLUMNS`, é o
+   `SNAPSHOT_HEADER` do `baton-pulse.sh`, e a bancada compara os dois. Faça o mesmo com a sua fonte.
 2. **Retrato ausente não é cena vazia.** Todo ator vira `unmeasured`, com o motivo.
 3. **Falha nunca derruba.** Leia o arquivo em bytes. Texto fora de UTF-8 vira lacuna no motivo, nunca exceção.
 4. **O velho vence o degradado.** Passou do `stale_after`, sai `stale`, com a degradação no motivo.

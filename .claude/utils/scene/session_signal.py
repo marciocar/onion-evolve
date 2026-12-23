@@ -37,7 +37,10 @@ instrução. O remetente é rótulo, não credencial: não concede nada. O reply
 corrente é o do repo de destino. O registro mora em ${SESSION_SIGNAL_STATE_DIR:-$XDG_STATE_HOME/onion/session-signal}
 (0700, arquivos 0600) e nunca dentro de um repo.
 
-TETO DECLARADO. Quem escreve o reply é uma sessão do repo de destino, e a conta da máquina é a mesma: a conferência do
+TETO DECLARADO. O canal só entrega nesta máquina: recusam (rc 3) o ator com binding.match.host de outra, o ligado a
+uma fonte com `machine` e o id descoberto de outra (`<repo>--<máquina>`), este com ou sem --scene. Sem --scene não há binding a
+conferir, e os outros ids valem como repo daqui; o ator de fonte local sem host no match também, mesmo que a sessão que ele
+mostra seja de fora. Dois membros com o mesmo slug: recusa. Quem escreve o reply é uma sessão do repo de destino, e a conta da máquina é a mesma: a conferência do
 repo barra o engano, não um adversário com shell. A campainha só toca em sessão aberta com o canal; sem ele, o hook de
 correio avisa no próximo prompt. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
 worktree tem a campainha dela na worktree e não o vê (status fica delivered e vence). O reply e o status leem o mesmo
@@ -53,6 +56,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -124,6 +128,10 @@ def load_yaml(path):
         return yaml.safe_load(fh)
 
 
+def this_host():
+    return os.environ.get("SESSION_SIGNAL_HOST") or socket.gethostname()
+
+
 def repo_of_actor(actor, scene_path):
     """O repo do ator: o binding.match.repo na cena, ou o próprio id (o ator descoberto)."""
     if scene_path:
@@ -133,10 +141,17 @@ def repo_of_actor(actor, scene_path):
             raise Fail(2, f"cena ilegível: {type(exc).__name__}")
         for a in scene.get("actors") or []:
             if isinstance(a, dict) and a.get("id") == actor:
-                repo = ((a.get("binding") or {}).get("match") or {}).get("repo")
+                bind = a.get("binding") or {}
+                match, src = bind.get("match") or {}, (scene.get("sources") or {}).get(bind.get("source"))
+                repo, host = match.get("repo"), match.get("host")
+                far = isinstance(src, dict) and src.get("machine") is not None   # a fonte lê o retrato de outra máquina
+                if far or (host and host != this_host()):   # o box é local: o mesmo repo aqui é outra sessão (SAC-1528)
+                    raise Fail(3, f"o ator {actor} vive em outra máquina, e este canal só entrega nesta")
                 if isinstance(repo, str) and repo:
                     return repo
                 raise Fail(3, f"o ator {actor} não se liga a um repo na cena")
+    if "--" in actor:   # a forma do posto descoberto de outra máquina no adaptador; o id curto é sempre desta
+        raise Fail(3, f"{actor} é posto de outra máquina, e este canal só entrega nesta (repo com «--» no nome: use o id da cena)")
     return actor
 
 
@@ -149,6 +164,9 @@ def repo_path(repo):
     except Exception as exc:
         raise Fail(3, f"members.yaml ilegível: {type(exc).__name__}")
     rows = [m for m in data.get("members") or [] if isinstance(m, dict) and isinstance(m.get("id"), str)]
+    # o id de um posto é um slug: com dois membros de mesmo slug ele não diz qual é, e o recado cairia no errado
+    if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:
+        raise Fail(3, f"destino ambíguo: mais de um membro vira o id {repo}")
     hit = next((m for m in rows if m["id"] == repo), None) or next((m for m in rows if slug(m["id"]) == repo), None)
     if not hit:
         raise Fail(3, f"destino desconhecido: {repo} não é membro")
@@ -178,7 +196,8 @@ def dest_live(repo, root):
     head = lines[0].split("\t")
     rows = [dict(zip(head, ln.split("\t"))) for ln in lines[1:]]
     names = {repo, os.path.basename(root)}  # o retrato grava a pasta do repo, que nem sempre é o id do membro
-    return any(r.get("kind") == "session" and r.get("repo") in names and r.get("class") in LIVE for r in rows)
+    return any(r.get("kind") == "session" and r.get("repo") in names and r.get("class") in LIVE
+               and r.get("host") in (None, "", this_host()) for r in rows)
 
 
 def entry_box(root):
@@ -420,16 +439,24 @@ def selftest():
     with open(os.path.join(base, "members.yaml"), "w") as fh:
         fh.write(f"version: 2\nmembers:\n  - id: repo-src\n    local_path: {src}\n"
                  f"  - id: repo-adopted\n    local_path: {adopted}\n  - id: repo-gone\n    local_path: {base}/nope\n"
-                 f"  - id: member-srcrole\n    local_path: {srcrole}\n")
+                 f"  - id: member-srcrole\n    local_path: {srcrole}\n"
+                 f"  - id: repo-dup\n    local_path: {src}\n  - id: repo--dup\n    local_path: {other}\n"
+                 f"  - id: repo-src--box-b\n    local_path: {src}\n")   # um membro com a forma do posto de fora
     with open(os.path.join(base, "scene.yaml"), "w") as fh:
         fh.write("actors:\n  - id: worker-a\n    binding: {kind: session, match: {repo: repo-adopted}}\n"
-                 "  - id: loose\n    binding: {kind: session}\n")
+                 "  - id: loose\n    binding: {kind: session}\n"
+                 "  - id: here\n    binding: {kind: session, match: {repo: repo-src, host: box-a}}\n"
+                 "  - id: away\n    binding: {kind: session, match: {repo: repo-src, host: box-b}}\n"
+                 "  - id: remote\n    binding: {source: rem, kind: session, match: {repo: repo-src}}\n"
+                 "sources:\n  rem: {adapter: baton-pulse, machine: oficina}\n")
+    with open(os.path.join(base, "pulse-hosts.tsv"), "w") as fh:
+        fh.write("kind\tref\tclass\trepo\thost\nsession\tx1\tACTIVE\trepo-src\tbox-b\n")
     with open(os.path.join(base, "pulse.tsv"), "w") as fh:
         fh.write("kind\tref\tclass\trepo\nsession\tx1\tACTIVE\trepo-src\nsession\tx2\tUNREACHABLE\trepo-adopted\n"
                  "session\tx3\tIDLE_NO_QUEUE\trepo-srcrole\n")
     env = dict(os.environ, SESSION_SIGNAL_STATE_DIR=os.path.join(base, "ledger"),
                SESSION_SIGNAL_MEMBERS=os.path.join(base, "members.yaml"), SESSION_SIGNAL_PULSE=os.path.join(base, "pulse.tsv"),
-               DOORBELL_STATE_DIR=os.path.join(base, "bell"), SESSION_SIGNAL_NOW="2026-12-22T12:00:00Z")
+               DOORBELL_STATE_DIR=os.path.join(base, "bell"), SESSION_SIGNAL_HOST="box-a", SESSION_SIGNAL_NOW="2026-12-22T12:00:00Z")
     os.makedirs(env["DOORBELL_STATE_DIR"])
     me = os.path.abspath(__file__)
     fails, n = [], 0
@@ -484,6 +511,21 @@ def selftest():
               for n in os.listdir(d) if n.startswith(".")])
     case("ator sem repo na cena recusa rc 3",
          run(["send", "--from", "a", "--to", "loose", "--scene", os.path.join(base, "scene.yaml"), "--type", "ask-status"])[0] == 3)
+    scene_args = ["--scene", os.path.join(base, "scene.yaml"), "--type", "ask-status"]
+    case("ator desta máquina entrega", run(["send", "--from", "a", "--to", "here", *scene_args])[0] == 0)
+    case("ator de outra máquina recusa rc 3, sem cair no mesmo repo daqui",
+         run(["send", "--from", "a", "--to", "away", *scene_args])[0] == 3)
+    case("ator de fonte com machine recusa rc 3: é de outra máquina, mesmo sem host no match",
+         run(["send", "--from", "a", "--to", "remote", *scene_args])[0] == 3)
+    case("posto descoberto de outra máquina recusa rc 3, com e sem --scene",
+         run(["send", "--from", "a", "--to", "repo-src--box-b", *scene_args])[0] == 3
+         and run(["send", "--from", "a", "--to", "repo-src--box-b", "--type", "ask-status"])[0] == 3)
+    case("dois membros com o mesmo slug: destino ambíguo recusa rc 3",
+         run(["send", "--from", "a", "--to", "repo-dup", "--type", "ask-status"])[0] == 3)
+    pulse, env["SESSION_SIGNAL_PULSE"] = env["SESSION_SIGNAL_PULSE"], os.path.join(base, "pulse-hosts.tsv")
+    case("dest_live não conta a sessão viva de outra máquina",
+         run(["send", "--from", "a", "--to", "here", *scene_args])[1].get("dest_live") is False)
+    env["SESSION_SIGNAL_PULSE"] = pulse
     case("destino que não é membro recusa rc 3", run(["send", "--from", "a", "--to", "ninguem", "--type", "ask-status"])[0] == 3)
     case("membro sem diretório recusa rc 3", run(["send", "--from", "a", "--to", "repo-gone", "--type", "ask-status"])[0] == 3)
     case("message sem texto recusa rc 2", run(["send", "--from", "a", "--to", "repo-src", "--type", "message"])[0] == 2)

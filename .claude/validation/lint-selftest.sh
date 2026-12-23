@@ -74119,7 +74119,7 @@ BP_BL
     "('IDLE_WITH_BACKLOG' if s['backlog'] else 'IDLE_NO_QUEUE')" "'IDLE_NO_QUEUE'" _bp_ca
   # (cb) «· maestro» e «bloqueado no maestro» no título não são trabalho pronto
   _bp_cb() { local a; a="$(_bpbl "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|offer)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
-    grep -q "^session${T}sid-beta${T}.*backlog: SAC-901; SAC-909\$" <<< "${a}" && ! grep -qE "^offer${T}SAC-90[23]${T}" <<< "${a}"; }
+    grep -q "^session${T}sid-beta${T}.*backlog: SAC-901; SAC-909${T}[^${T}]*\$" <<< "${a}" && ! grep -qE "^offer${T}SAC-90[23]${T}" <<< "${a}"; }
   _bpcase "(cb) card que espera o maestro não é pronto" \
     "if WAIT_TITLE.search(title) or" "if False or" _bp_cb
   # (cc) card concluído ou em andamento (started) não é pronto: só backlog, unstarted e triage
@@ -74157,8 +74157,8 @@ BP_BL
     b="$(BATON_TM_PROVIDER=linear BP_TMQF="${sb}/sem-quota-fallback.py" _bpbl "$1" --tsv --peers "${sb}/peers-factory.json")"
     BP_WHY="$(grep -E '^(session.sid-(factory|alpha)|offer|backlog)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|') · sem armazém: $(grep -E '^gap.*kg-local' <<< "${b}" | tr '\t' ' ')"
     grep -q "^offer${T}KG-vps-1${T}IDLE_WITH_BACKLOG${T}factory·sid-fact${T}.*F3b: o kit renderiza o contrato da cena · fonte kg-local\$" <<< "${a}" \
-      && grep -q "^session${T}sid-factory${T}IDLE_WITH_BACKLOG${T}.*backlog: KG-vps-1\$" <<< "${a}" \
-      && ! grep -qE "KG-vps-[23]" <<< "${a}" && grep -q "^session${T}sid-alpha${T}.*backlog: SAC-905\$" <<< "${a}" \
+      && grep -q "^session${T}sid-factory${T}IDLE_WITH_BACKLOG${T}.*backlog: KG-vps-1${T}[^${T}]*\$" <<< "${a}" \
+      && ! grep -qE "KG-vps-[23]" <<< "${a}" && grep -q "^session${T}sid-alpha${T}.*backlog: SAC-905${T}[^${T}]*\$" <<< "${a}" \
       && grep -q "^backlog${T}-${T}MEASURED${T}.*fonte linear + kg-local: 1 pronto(s) com dono" <<< "${a}" \
       && grep -q "^gap${T}.*backlog kg-local NÃO MEDIDO (falhou: .*sem-quota-fallback.py ausente)" <<< "${b}"; }
   _bpcase "(ce2) card pronto do armazém local (kg-local) entra na oferta da sessão dona, com a fonte e sem duplicar" \
@@ -74504,7 +74504,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # ── SAC-615: o retrato (--snapshot) para o painel da vps-ops e os alarmes locais (contrato docs/alarms/README.md do
   #    onion-vps-vaultwarden). Um mutante por regra: cabeçalho fixo; rodada que falha ou sai parcial não substitui o
   #    retrato anterior; alarme ilegível vira alarme; homem-morto passa de 26 h; alarme aparece em «Com o maestro».
-  local SNH="kind${T}ref${T}class${T}repo${T}idle_min${T}queue${T}source${T}detail"
+  local SNH="kind${T}ref${T}class${T}repo${T}idle_min${T}queue${T}source${T}detail${T}host"
   _bp_seed() { rm -rf "$1"; mkdir -p "$1"; cp "${sb}/state/parked.tsv" "${sb}/state/grants.tsv" "$1/"; printf 'VELHO\n' > "$1/pulse-latest.tsv"; printf 'at=VELHO\n' > "$1/pulse-latest.meta"; }
   # (sn1) o retrato grava tsv e meta 0600, 1ª linha = cabeçalho fixo, meta com at ISO com segundos, rc, sha e duration_s
   _bp_sn1() { local d="${sb}/snap1" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
@@ -74515,7 +74515,60 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
       && [ "$(stat -c %a "${d}/pulse-latest.tsv")" = 600 ] && [ "$(stat -c %a "${d}/pulse-latest.meta")" = 600 ] \
       && [ -z "$(find "${d}" -maxdepth 1 -name '.pulse-latest.*')" ]; }
   _bpcase "(sn1) --snapshot grava o retrato com o cabeçalho fixo, 0600 e o meta que o painel lê" \
-    "    print('kind\\tref\\tclass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail')" "    print('kind\\tref\\tklass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail')" _bp_sn1
+    "    print('kind\\tref\\tclass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail\\thost')" "    print('kind\\tref\\tklass\\trepo\\tidle_min\\tqueue\\tsource\\tdetail\\thost')" _bp_sn1
+  # (sn1h) SAC-1521: a coluna `host` do retrato. A sessão com pid vivo nesta máquina sai com o hostname local (medido em
+  #        /proc, não suposto), a de pid morto sai VAZIA (sem medida não se preenche), e só o cabeçalho e a linha session
+  #        têm as 9 colunas (as demais seguem com 8, host lido como vazio). Dois mutantes: a linha `session` que não escreve o host, e a medida trocada por chute (todo peer = local).
+  _bp_sn1h() { local d="${sb}/snap1h$(date +%N)" o rc=0 hn alive dead nf; hn="$(hostname)"; _bp_seed "${d}"; o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
+    alive="$(awk -F'\t' '$1=="session" && $2=="sid-alpha"{print $9}' "${d}/pulse-latest.tsv")"
+    dead="$(awk -F'\t' '$1=="session" && $2=="sid-dead"{print $9; found=1} END{if(!found) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    nf="$(awk -F'\t' '$1=="kind" || $1=="session"{print NF}' "${d}/pulse-latest.tsv" | sort -u | tr '\n' ' ')"
+    BP_WHY="rc=${rc} alive=[${alive}] hostname=[${hn}] dead=[${dead}] NF=[${nf}]"
+    [ "${rc}" = 0 ] && [ -n "${hn}" ] && [ "${alive}" = "${hn}" ] && [ -z "${dead}" ] && [ "${nf}" = "9 " ]; }
+  _bpcase "(sn1h) o retrato traz a coluna host: hostname local na sessão viva, vazio sem medida, 9 colunas no cabeçalho e em session" \
+    ", s['host'])))" ")))" _bp_sn1h
+  _bpcase "(sn1h2) o host não é chute: pid morto não ganha o hostname local" \
+    "return LOCAL_HOST if str(pid).isdigit() and int(pid) > 0 and os.path.isdir(f'/proc/{int(pid)}') else ''" "return LOCAL_HOST" _bp_sn1h
+  # (sn1f) SAC-1521: farol de OUTRA máquina (sessão sem peer) sai com o host que o farol declara, nunca o local; farol com
+  #        `host: unknown` não é medida e sai vazio. O farol temporário é apagado ao fim (não contamina os outros casos).
+  _bp_sn1f() { local d="${sb}/snap1f$(date +%N)" b="${r}/.claude/beacons" o rc=0 far unk
+    # refreshed_at no relógio REAL: o veredito do farol (session-beacon.sh) mede a idade com `date +%s`, não com o NOW forjado
+    _bp_seed "${d}"; printf 'session_id: sid-far\nbranch: x\nworktree: %s\nhost: notebook-remoto\nstarted_at: %s\nrefreshed_at: %s\n' "${sb}/alpha" "$(( $(date +%s) - 7200))" "$(date +%s)" > "${b}/sid-far.beacon"
+    printf 'session_id: sid-unk\nbranch: x\nworktree: %s\nhost: unknown\nstarted_at: %s\nrefreshed_at: %s\n' "${sb}/alpha" "$(( $(date +%s) - 7200))" "$(date +%s)" > "${b}/sid-unk.beacon"
+    o="$(BP_STATE="${d}" _bpr "$1" --snapshot)" || rc=$?
+    far="$(awk -F'\t' '$1=="session" && $2=="sid-far"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    unk="$(awk -F'\t' '$1=="session" && $2=="sid-unk"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    rm -f "${b}/sid-far.beacon" "${b}/sid-unk.beacon"
+    BP_WHY="rc=${rc} far=[${far}] unk=[${unk}] $(head -c 120 <<< "${o}")"
+    [ "${rc}" = 0 ] && [ "${far}" = "notebook-remoto" ] && [ -z "${unk}" ]; }
+  _bpcase "(sn1f) farol de outra máquina sai com o host dele; farol «unknown» sai vazio" \
+    "if not s['host'] and kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" "pass" _bp_sn1f
+  # (sn1p) SAC-1521 (revisão): (1) o peer que declara o próprio `host` vale o que declara, com pid morto e com pid VIVO: o
+  #        declarado vem antes do /proc;
+  #        (2) peer e farol divergem: quem mede primeiro é o peer (pid vivo = hostname local) e o farol só preenche o vazio (zz2).
+  _bp_sn1p() { local d="${sb}/snap1p$(date +%N)" b="${r}/.claude/beacons" o rc=0 decl live prec hn; hn="$(hostname)"; _bp_seed "${d}"
+    python3 - "${sb}" "$$" > "${sb}/peers-host.json" <<'BP_PY'
+import json, sys
+sb, pid = sys.argv[1], int(sys.argv[2])
+print(json.dumps([
+ {'pid': 999999999, 'cwd': f'{sb}/dead', 'kind': 'interactive', 'sessionId': 'sid-decl', 'name': 'decl', 'status': 'idle', 'host': 'x'},
+ {'pid': pid, 'cwd': f'{sb}/dead', 'kind': 'interactive', 'sessionId': 'sid-live', 'name': 'live', 'status': 'idle', 'host': 'y'},
+ {'pid': pid, 'cwd': f'{sb}/alpha', 'kind': 'interactive', 'sessionId': 'sid-prec', 'name': 'prec', 'status': 'idle'}]))
+BP_PY
+    printf 'session_id: sid-prec\nbranch: x\nworktree: %s\nhost: farol-diverge\nstarted_at: %s\nrefreshed_at: %s\n' "${sb}/alpha" "$(( $(date +%s) - 7200))" "$(date +%s)" > "${b}/sid-prec.beacon"
+    o="$(BP_STATE="${d}" _bpr "$1" --snapshot --peers "${sb}/peers-host.json")" || rc=$?
+    decl="$(awk -F'\t' '$1=="session" && $2=="sid-decl"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    live="$(awk -F'\t' '$1=="session" && $2=="sid-live"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    prec="$(awk -F'\t' '$1=="session" && $2=="sid-prec"{print $9; f=1} END{if(!f) print "AUSENTE"}' "${d}/pulse-latest.tsv")"
+    rm -f "${b}/sid-prec.beacon"
+    BP_WHY="rc=${rc} decl=[${decl}] live=[${live}] prec=[${prec}] hostname=[${hn}] $(head -c 120 <<< "${o}")"
+    [ "${rc}" = 0 ] && [ "${decl}" = x ] && [ "${live}" = y ] && [ -n "${hn}" ] && [ "${prec}" = "${hn}" ]; }
+  _bpcase "(sn1p) peer que declara host vale o declarado; peer mede antes do farol" \
+    "    if h: return h" "    if False: return h" _bp_sn1p
+  _bpcase "(sn1p3) o host declarado vence o pid vivo: /proc só mede quem não declara" \
+    "    if h: return h" "    if h and not os.path.isdir('/proc/%s' % x.get('pid')): return h" _bp_sn1p
+  _bpcase "(sn1p2) o farol só preenche host vazio: não sobrescreve o do peer" \
+    "if not s['host'] and kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" "if kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()" _bp_sn1p
   # (sn2) a rodada que FALHA (regra de «viva» ilegível: o --tsv sai 2) não substitui o retrato anterior e registra a falha
   _bp_sn2() { local d="${sb}/snap2" o rc=0; _bp_seed "${d}"; o="$(BP_STATE="${d}" BP_LIV="${sb}/nao-existe-liveness.sh" _bpr "$1" --snapshot)" || rc=$?
     BP_WHY="rc=${rc} tsv=$(head -c 40 "${d}/pulse-latest.tsv") · fail=$(tr '\n' ' ' < "${d}/pulse-last-fail.meta" 2>/dev/null) · $(head -c 200 <<< "${o}")"
@@ -81162,12 +81215,21 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   cp "${demo_tsv}" "${sb}/old.tsv"; printf 'at=2020-01-01T00:00:00Z\nrc=0\n' > "${sb}/old.meta"
   _sc_ad "${ad}" "${sb}/old.tsv"; j="$(_sc_j 'd["status"]')"
   if [ "${rc}" = "0" ] && [ "${j}" = "stale" ]; then record_pass "scene: (i) retrato acima do stale_after sai «stale»"; else record_fail "scene: (i)" "rc=${rc} status=${j}"; fi
-  # (j) o cabeçalho do adaptador é O MESMO do contrato do baton-pulse.sh (SNAPSHOT_HEADER): mudou lá, muda aqui no mesmo PR
-  local bp_h ad_h
+  # (j) o cabeçalho do adaptador (CONTRACT_HEADER + OPTIONAL_COLUMNS) é O MESMO do contrato do baton-pulse.sh (SNAPSHOT_HEADER): mudou lá, muda aqui no mesmo PR
+  #     E a fronteira é fixa: só host é opcional. Uma das oito rebaixada a opcional não muda a soma, e o retrato sem ela passaria.
+  local bp_h ad_h ad_mut="${sb}/mutj"
   bp_h="$(sed -n "s/^SNAPSHOT_HEADER=\$'\\(.*\\)'\$/\\1/p" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" | sed 's/\\t/,/g')"
-  ad_h="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.CONTRACT_HEADER))' "${sc}" 2>/dev/null)"
-  if [ -n "${bp_h}" ] && [ "${bp_h}" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador é o SNAPSHOT_HEADER do baton-pulse.sh"
+  _sc_hdr() { python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(list(a.CONTRACT_HEADER)+list(a.OPTIONAL_COLUMNS))+"|"+",".join(a.OPTIONAL_COLUMNS))' "$1" 2>/dev/null; }
+  ad_h="$(_sc_hdr "${sc}")"
+  if [ -n "${bp_h}" ] && [ "${bp_h}|host" = "${ad_h}" ]; then record_pass "scene: (j) o cabeçalho do adaptador (contrato + colunas opcionais) é o SNAPSHOT_HEADER do baton-pulse.sh"
   else record_fail "scene: (j)" "baton-pulse=«${bp_h}» adaptador=«${ad_h}»"; fi
+  mkdir -p "${ad_mut}"; cp "${sc}/scene_lint.py" "${ad}" "${ad_mut}/"; cp -r "${sc}/schema" "${ad_mut}/"
+  ad_h="$(_sc_hdr "${ad_mut}")"
+  if _mutant_clean_control "scene: (j0) a cópia limpa do adaptador, ao lado dos irmãos, passa o caso (j)" "$([ -n "${bp_h}" ] && [ "${ad_h}" = "${bp_h}|host" ]; echo $?)" "«${ad_h}»"; then
+  sed -e '/^CONTRACT_HEADER = /s/, "detail"\]/]/' -e 's/^OPTIONAL_COLUMNS = ("host",)$/OPTIONAL_COLUMNS = ("detail", "host")/' "${ad}" > "${ad_mut}/adapter_baton_pulse.py"
+  ad_h="$(_sc_hdr "${ad_mut}")"
+  if [ "${ad_h}" = "${bp_h}|detail,host" ]; then record_pass "scene: (j-MUT) detail rebaixada a opcional dá a mesma soma de colunas, e só a fronteira a separa: (j) a pega"
+  else record_fail "scene: (j-MUT)" "o mutante não aplicou: «${ad_h}»"; fi; fi
   # (i2) ilegível: o retrato sem permissão de leitura sai «não medido» com a razão, nunca o último estado bom
   cp "${demo_tsv}" "${sb}/locked.tsv"; chmod 000 "${sb}/locked.tsv"
   if [ -r "${sb}/locked.tsv" ]; then record_skip "scene: (i2) o usuário lê arquivo 000 (root?), ilegível não medido"
@@ -81431,7 +81493,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     local mut mid manc msub mgot
     for mut in 'm2a~if sig and sig == payload["rev"]:~if False:~ignora o sig' \
                'm2b~.get("sig", [""])[0]~.get("rev", [""])[0]~lê ?rev em vez de ?sig' \
-               'm2c~payload = {"same": True, "age_s": payload.get("age_s")}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
+               'm2c~payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
       IFS='~' read -r mid manc msub _ <<< "${mut}"
       rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
@@ -82587,8 +82649,8 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   rm -rf "${sb}/mutsrc"; mkdir -p "${sb}/mutsrc"; cp "${sc}/scene_lint.py" "${sb}/mutsrc/"; cp -r "${sc}/schema" "${sb}/mutsrc/"
   if _scene3d_mutate "${ad}" "${sb}/mutsrc/adapter_baton_pulse.py" '    pulse = {k: v for k, v in srcs.items() if isinstance(v, dict) and v.get("adapter") == "baton-pulse"}' '    pulse = {k: v for k, v in srcs.items() if k == "baton-pulse"}'; then
     if out="$(python3 -I "${sb}/mutsrc/adapter_baton_pulse.py" "${sb}/renamed.yaml" --tsv "${sb}/oldren.tsv" 2>&1)"; then rc=0; else rc=$?; fi
-    j="$(_sc_j 'd["status"]')"
-    if [ "${j}" = "measured" ]; then record_pass "scene: (v10m) mutante com a chave fixa dá o retrato de 2020 da fonte renomeada como medido: o (v10) depende da busca pelo adapter"
+    j="$(_sc_j 'd["status"]+"|"+str(d["stale_after"])')"
+    if [ "${j}" = "stale|1500" ]; then record_pass "scene: (v10m) mutante com a chave fixa perde o stale_after da fonte renomeada (cai no teto padrão de 1500, não nos 1200 dela): o (v10) depende da busca pelo adapter"
     else record_fail "scene: (v10m) mutante" "sobreviveu: status=${j}"; fi
   else record_fail "scene: (v10m)" "mutação não aplicada: a busca da fonte pelo adapter não casou 1 vez no adapter_baton_pulse.py"; fi
   # (v12) duas fontes baton-pulse: vale o menor stale_after entre as que algum ator usa; a isca sem ator (999999999)
@@ -82609,7 +82671,7 @@ TWOEOF
   if [ "${lrc}" = "0" ] && [ "${rc}" = "0" ] && [ "${j}" = "stale|1200" ]; then record_pass "scene: (v12) duas fontes baton-pulse e uma isca: vale o menor stale_after entre as usadas, e o retrato de 2 h sai «stale»"
   else record_fail "scene: (v12)" "lint rc=${lrc} $(_emit "${lout}" | head -c 200) · adaptador rc=${rc} lido=${j}"; fi
   rm -rf "${sb}/mutfirst"; mkdir -p "${sb}/mutfirst"; cp "${sc}/scene_lint.py" "${sb}/mutfirst/"; cp -r "${sc}/schema" "${sb}/mutfirst/"
-  if _scene3d_mutate "${ad}" "${sb}/mutfirst/adapter_baton_pulse.py" '    stale_after = min(pool) if pool else None' '    stale_after = next((v.get("stale_after") for v in pulse.values()), None)'; then
+  if _scene3d_mutate "${ad}" "${sb}/mutfirst/adapter_baton_pulse.py" '    stale_after = min(pool) if pool else DEFAULT_STALE_AFTER' '    stale_after = next((v.get("stale_after") for v in pulse.values()), None)'; then
     if out="$(python3 -I "${sb}/mutfirst/adapter_baton_pulse.py" "${sb}/two.yaml" --tsv "${sb}/two.tsv" 2>&1)"; then rc=0; else rc=$?; fi
     j="$(_sc_j 'd["status"]')"
     if [ "${j}" = "measured" ]; then record_pass "scene: (v12m) mutante que pega a primeira fonte da ordem do YAML dá o retrato de 2 h como medido: o (v12) depende do menor entre as usadas"
@@ -83036,12 +83098,50 @@ elif check == "collide":
     ok = len(ids) == 3 and len(set(ids)) == 3 and len(set(stns)) == 3
 elif check == "host":
     r, refusal = A.resolve(scene, snap([row_new + "\tnotebook-1"], 1000, H + "\thost"), now=1000)
-    a = (disc_actors(r) if r else {}).get("nova-sessao")
+    a = (disc_actors(r) if r else {}).get("nova-sessao--notebook-1")
     eff = A.effective_scene(scene, r) if r else {}
-    ok = not refusal and bool(a) and a["station"] == "host-notebook-1/nova-sessao" \
+    ok = not refusal and bool(a) and a["station"] == "host-notebook-1/nova-sessao--notebook-1" \
         and any(x["id"] == "host-notebook-1" and x["stations"] for x in eff.get("rooms", []))
     _, ref2 = A.resolve(scene, snap([row_new + "\tx"], 1000, H + "\tnope"), now=1000)
     ok = ok and bool(ref2)
+elif check.startswith("id-"):
+    # SAC-1528: a identidade do posto é (repo, máquina). VPS trabalhando e notebook livre são dois postos
+    os.environ["SESSION_SIGNAL_HOST"] = "vps"   # esta máquina: o id curto é só dela
+    HH, idle = H + "\thost", next(c for c in base["states"] if c != mp["ACTIVE"])
+    sc2 = copy.deepcopy(scene); sc2["discover"]["map"]["IDLE_NO_QUEUE"] = idle
+    def row(ref, cls, host, repo="nova-sessao"): return f"session\t{ref}\t{cls}\t{repo}\t0\t0\tdemo\tx\t{host}"
+    core, note = row("c", "ACTIVE", "vps"), row("n", "IDLE_NO_QUEUE", "notebook")
+    def run(lines, mem=None, sc=sc2, now=1000): return disc_actors(A.resolve(sc, snap(lines, now, HH), now=now, memory=mem)[0])
+    if check == "id-two-hosts":
+        a = run([core, note]); by = {x["station"].split("/")[0]: x for x in a.values()}
+        ok = len(a) == 2 and by["host-vps"]["state"] == mp["ACTIVE"] and by["host-notebook"]["state"] == idle \
+            and len({x["title"] for x in a.values()}) == 2 and all(x["matches"] == 1 for x in a.values())
+    elif check == "id-stable":   # o id diz a máquina: não depende de quem chegou antes, da memória nem do reinício
+        far, mem = "nova-sessao--notebook", {}; b1 = run([note], mem); b2 = run([core, note], mem); b3 = run([row("u", "ACTIVE", ""), note], {})
+        ok = set(b1) == {far} and set(b2) == set(b3) == {"nova-sessao", far} and b3[far]["station"].startswith("host-notebook/") \
+            and set(run([core])) == {"nova-sessao"} and b2["nova-sessao"]["station"] == "host-vps/nova-sessao"
+    elif check == "id-host-gap":   # rodada que não mediu o host: nem terceiro posto, nem sessão viva dada por ausente
+        mem = {}; run([core, note], mem); a = run([row("c", "ACTIVE", ""), note], mem, now=1100)
+        ok = len(a) == 2 and sorted(x["state"] for x in a.values()) == sorted([mp["ACTIVE"], idle]) and a["nova-sessao"]["station"] == "host-vps/nova-sessao"
+    elif check == "id-unknown-host":   # sessão sem máquina medida aparece e diz isso; retrato sem a coluna não diz nada
+        a = run([row("u", "UNREACHABLE", "")]); b = disc_actors(A.resolve(sc2, snap([row_new], 1000), now=1000)[0]); c = run([core])
+        ok = a["nova-sessao"]["title"].endswith("máquina não medida") and b["nova-sessao"]["title"] == c["nova-sessao"]["title"] == "Sessão nova-sessao"
+    elif check == "id-same-post":   # três sessões no mesmo repo e máquina: um posto, o estado da mais ativa, duas vivas
+        a = run([row("u", "UNREACHABLE", "vps"), row("z", "IDLE_NO_QUEUE", "vps"), core]); x = a.get("nova-sessao") or {}
+        ok = len(a) == 1 and x["class"] == "ACTIVE" and x["row"]["ref"] == "c" and x["sessions"] == 2 and x["matches"] == 3
+    elif check == "id-manual-host":   # o ator manual de uma máquina não esconde a outra
+        s3 = copy.deepcopy(sc2); s3["actors"][0]["binding"]["match"] = {"repo": "nova-sessao", "host": "vps"}; a = run([core, note], None, s3)
+        ok = [x["station"].split("/")[0] for x in a.values()] == ["host-notebook"]
+elif check.startswith("stale-"):
+    # SAC-1528: a fonte sem stale_after cai no teto padrão de 25 min, e entra no mínimo quando há outra ao lado
+    s2 = copy.deepcopy(base); p2 = snap([row_new], 1000); src2 = [v for v in s2["sources"].values() if v.get("adapter") == "baton-pulse"]
+    for v in src2: v.pop("stale_after", None)
+    if check == "stale-mixed":
+        src2[0]["stale_after"] = 3600; s2["sources"]["extra-pulse"] = {"adapter": "baton-pulse"}
+        s2["actors"].append({"id": "extra", "title": "x", "station": s2["actors"][0]["station"], "binding": {"source": "extra-pulse", "kind": "session"}})
+    if check == "stale-nosource": s2["sources"] = {}
+    r = A.resolve(s2, p2, now=1000 + (300 if check == "stale-fresh" else 2400))[0]
+    ok = r["stale_after"] == 1500 and (r["status"] == "measured" if check == "stale-fresh" else r["status"] == "stale" and "25 min" in r["reason"])
 elif check.startswith("lint-"):
     code = check[5:]; s = copy.deepcopy(scene)
     if code == "unknown-room": s["discover"]["room_default"] = "ghost"
@@ -83086,7 +83186,22 @@ MUT
     else record_pass "scene: (dz) discover ${dz_c} passa, e o mutante em ${dz_f} reprova"; fi
   done <<'DZ'
 new-actor|adapter_baton_pulse.py|for actor in list(scene.get("actors") or []) + gen_actors:|for actor in list(scene.get("actors") or []):
-manual-wins|adapter_baton_pulse.py|v and v not in manual and v not in present|v and v not in present
+manual-wins|adapter_baton_pulse.py|if (name, None, src) in manual or (name, host, src) in manual:|if False:
+id-two-hosts|adapter_baton_pulse.py|v = (name, "" if host in ("", me) and not (per is not None and per[src]["machine"]) else host)|v = (name, "")
+id-stable|adapter_baton_pulse.py|            sid = f"{sid}--{_slug(v[1]) or 'host'}"|            pass
+id-stable|adapter_baton_pulse.py|"" if host in ("", me) and|"" if host == "" and
+id-host-gap|adapter_baton_pulse.py| or bool((memory.get(v) or {}).get("hosted"))|
+id-host-gap|adapter_baton_pulse.py|hits = actor["rows"] if actor.get("discovered") else [|hits = [
+id-unknown-host|adapter_baton_pulse.py|if has_host and not host else|if False else
+id-unknown-host|adapter_baton_pulse.py|if has_host and not host else|if not host else
+id-same-post|adapter_baton_pulse.py|                    row = _busiest(hits)|                    pass
+id-same-post|adapter_baton_pulse.py|if h.get("class") != "UNREACHABLE")|)
+id-manual-host|adapter_baton_pulse.py|manual = {(m.get(key), m.get("host"), b.get|manual = {(m.get(key), None, b.get
+stale-old|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else float("inf") for x in pool]
+stale-old|adapter_baton_pulse.py|DEFAULT_STALE_AFTER = 1500|DEFAULT_STALE_AFTER = 10**9
+stale-fresh|adapter_baton_pulse.py|DEFAULT_STALE_AFTER = 1500|DEFAULT_STALE_AFTER = 60
+stale-mixed|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else float("inf") for x in pool]
+stale-nosource|adapter_baton_pulse.py|min(pool) if pool else DEFAULT_STALE_AFTER|min(pool) if pool else 10**9
 absent|adapter_baton_pulse.py|entry["last_seen_at"] = _ts_to_iso(actor["last_seen"])|pass
 expire|adapter_baton_pulse.py|                del memory[v]|                pass
 host|adapter_baton_pulse.py|header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):])|header != CONTRACT_HEADER
@@ -83094,7 +83209,7 @@ lint-unknown-room|scene_lint.py|if disc.get("room_default") not in room_ids:|if 
 lint-unknown-source|scene_lint.py|if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":|if False:
 lint-absent-reserved|scene_lint.py|if st == "absent":|if False:
 server|scene_server.py|body = public_scene(adapter_baton_pulse.effective_scene(scene, result))|body = public_scene(scene)
-frozen|adapter_baton_pulse.py|            if not frozen:|            if True:
+frozen|adapter_baton_pulse.py|if v not in present and not clock(v)[1]|if v not in present and True
 collide|adapter_baton_pulse.py|            sid, n = f"{base}-{n}", n + 1|            break
 frozen|adapter_baton_pulse.py|            elif actor.get("last_class"):|            elif False:
 tour|scene_tour.py|    scene = adapter_baton_pulse.effective_scene(scene, state)|    pass
@@ -83446,11 +83561,558 @@ run_session_signal_selftests() {
       _rc=0; LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest >/dev/null 2>&1 || _rc=$?
       if [ "${_rc}" -ne 0 ]; then record_pass "session_signal: mutante sem a conferência do repo no reply é morto pelo selftest"
       else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
+      # a máquina do ator (SAC-1528): sem cada conferência, o recado ou a leitura cairia no mesmo repo desta máquina
+      local _m _from _to
+      for _m in 'if far or (host and host != this_host()):|if far:|o destino de outra máquina' \
+                'if far or (host and host != this_host()):|if host and host != this_host():|a fonte de outra máquina' \
+                'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|o destino ambíguo' \
+                'if "--" in actor:|if False:|o posto descoberto de outra máquina' \
+                'r.get("host") in (None, "", this_host())|True|a sessão viva de outra máquina'; do
+        IFS='|' read -r _from _to _m <<< "${_m}"
+        if ! python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
+            "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py" "${_from}" "${_to}"; then
+          record_fail "session_signal: mutante (${_m})" "a âncora não casou 1 vez"; continue
+        fi
+        _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
+        if [ "${_rc}" -ne 0 ] && grep -q '✗.*\(outra máquina\|ambíguo\)' <<< "${_out}"; then
+          record_pass "session_signal: mutante que ignora ${_m} é morto pelo selftest"
+        else record_fail "session_signal: mutante (${_m})" "rc ${_rc}: não morreu pelo caso da outra máquina"; fi
+      done
     fi
   fi
   rm -rf "${tmp}"
 }
 _family run_session_signal_selftests
+
+# scene_sources (KG-vps-451): um retrato por máquina na cena. A sonda monta duas fontes (a local e a de outra máquina) e
+# diz ok/BAD por caso; cada mutante tem de reprovar o caso que o nomeia. A 1ª linha compara a sonda inteira.
+run_scene_sources_selftests() {
+  local dir="${REPO_ROOT}/.claude/utils/scene" tmp _out _rc=0 _case _from _to _n
+  if [ ! -f "${dir}/adapter_baton_pulse.py" ]; then record_fail "scene_sources" "adaptador ausente"; return; fi
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then record_skip "scene_sources: pulado (sem PyYAML)"; return; fi
+  tmp="$(mktemp -d)" || { record_fail "scene_sources" "mktemp falhou"; return; }
+  cat > "${tmp}/probe.py" <<'PROBE_PY'
+import os,sys,tempfile,copy
+sys.dont_write_bytecode=True
+sys.path.insert(0,sys.argv[1]); import adapter_baton_pulse as A, scene_lint as L, json
+H="\t".join(list(A.CONTRACT_HEADER)+["host"])
+base=tempfile.mkdtemp(); os.environ["XDG_STATE_HOME"]=base; os.environ["SESSION_SIGNAL_HOST"]="v"; rem=os.path.join(base,"onion","pulse-remote"); os.makedirs(rem)
+local=os.path.join(base,"local.tsv"); note=os.path.join(rem,"notebook.tsv"); T=1_000_000
+def snap(p,rows,at,measure="MEASURED",sha=True):
+    ls=[H]+["\t".join(r) for r in rows]+["\t".join(("measure","sessions",measure,"-","","","-","",""))]
+    if sha: ls.append("sha\tx\t-\t-\t\t\t-\t\t")
+    open(p,"w").write("\n".join(ls)+"\n"); os.utime(p,(at,at))
+S=lambda i,c,r,h:("session",i,c,r,"0","","t","",h)
+G=("gap","other-sessions","-","-","","2","share","","notebook")
+m={"ACTIVE":"working","IDLE_NO_QUEUE":"idle","UNREACHABLE":"away"}
+def act(i,st,src,repo,host): return {"id":i,"title":i,"station":st,"binding":{"source":src,"kind":"session","match":{"repo":repo,"host":host},"map":m}}
+sc={"version":"scene.v1","default_state":"idle","id":"w","title":"w","rooms":[{"id":"vps","title":"Mirante","stations":[{"id":"core","title":"c"}]},{"id":"notebook","title":"Oficina","stations":[{"id":"proofs","title":"p"},{"id":"at","title":"a"}]}],
+ "states":{k:{"sentence":k,"visual":{"pose":p_,"color":c_,"badge":"none"}} for k,p_,c_ in(("working","work","#1B7F4B"),("idle","rest","#5A6B7F"),("away","away","#8A5A2B"),("absent","away","#5A5F66"))},
+ "sources":{"local":{"adapter":"baton-pulse","stale_after":1500,"title":"Mirante"},"notebook":{"adapter":"baton-pulse","stale_after":1500,"machine":"notebook"}},
+ "actors":[act("core","vps/core","local","ev","v"),act("proofs","notebook/proofs","notebook","ev","notebook"),act("at","notebook/at","notebook","fx","notebook")],
+ "discover":{"source":["local","notebook"],"kind":"session","key":"repo","room_by":"host","room_default":"vps","map":m,"absent_after":600}}
+R=[S("1","ACTIVE","ev","v"),S("9","ACTIVE","kg","v")]; N=[S("n1","ACTIVE","ev","notebook"),S("n2","ACTIVE","novo","notebook"),G]
+def go(now=T,mem=None,scene=sc):
+    r,x=A.resolve(scene,local,now=now,memory=mem); assert x is None,x; return r,{a["id"]:a for a in r["actors"]}
+def ok(n,c): print(("ok " if c else "BAD ")+n)
+snap(local,R,T-30); snap(note,N,T-40); r,a=go()
+ok("frescas",r["status"]=="measured" and a["core"]["state"]==a["proofs"]["state"]=="working" and a["at"]["state"]=="absent")
+ok("others",r["sources"]["notebook"]["others"]==2 and r["sources"]["notebook"]["room"]=="notebook" and r["sources"]["local"]["others"]==0)
+ok("fonte-do-descoberto",a["novo--notebook"]["source"]=="notebook" and a["kg"]["source"]=="local")
+ok("at-e-idade", all(abs(A._iso_to_ts(v["at"])+v["age_s"]-T)<=1 for v in r["sources"].values()))
+r1=r["rev"]; r2,a=go(T+1465)
+ok("so-a-velha", r2["sources"]["notebook"]["status"]=="stale" and r2["sources"]["local"]["status"]=="measured" and a["proofs"]["state"]=="working" and r2["status"]=="stale")
+ok("rev-na-passagem", r2["rev"]!=r1)
+snap(note,N,T-3000); ra=go()[0]["rev"]; snap(note,N,T-2900); ok("rev-na-hora-velha",go()[0]["rev"]!=ra)
+snap(note,N,T-40); ra=go()[0]["rev"]; snap(note,N,T-20); ok("rev-quieta",go()[0]["rev"]==ra)
+snap(note,N,T+110); v=go()[0]["sources"]["notebook"]; ok("folga-de-relogio", v["status"]=="measured" and v["age_s"]==0)
+snap(note,N,T+600); r,a=go(); v=r["sources"]["notebook"]; ok("relogio-adiantado", v["status"]=="degraded" and "relógio adiantado" in v["reason"] and v["age_s"] is None and r["sources"]["local"]["status"]=="measured")
+seen=[]
+for at_ in ("2033-05-18T03:33:20Z","1000000","","ontem"):   # o .meta pode trazer a hora em outra forma
+    snap(local,R,T-30); open(local[:-4]+".meta","w").write("at="+at_+"\n"); seen.append(go()[0]["sources"]["local"])
+os.unlink(local[:-4]+".meta")
+ok("at-em-texto-iso", all(isinstance(x["at"],str) and "T" in x["at"] and (x["age_s"] is None if "adiantado" in x["reason"] else type(x["age_s"]) is int and x["age_s"]>=0) for x in seen))
+snap(note,[],T-10,"DEGRADED"); r,a=go(); ok("degradada",a["proofs"]["state"]=="unmeasured" and a["core"]["state"]=="working" and r["sources"]["notebook"]["others"] is None)
+snap(note,N,T-40); open(note[:-4]+".meta","w").write("rc=3\n"); ok("meta-de-fora-ignorado",go()[0]["sources"]["notebook"]["status"]=="measured"); os.unlink(note[:-4]+".meta")
+def why(): v=go()[0]["sources"]["notebook"]; return v["status"],v["reason"]
+other=os.path.join(base,"segredo.tsv"); snap(other,N,T-40); os.unlink(note); os.symlink(other,note); ok("atalho-no-arquivo",why()[0]=="unmeasured"); os.unlink(note)
+import signal; os.mkfifo(note); signal.signal(signal.SIGALRM,lambda *_:(print("BAD fifo",flush=True),os._exit(1))); signal.alarm(5); ok("fifo",why()[0]=="unmeasured"); signal.alarm(0); os.unlink(note)
+snap(note,N,T-40); open(note,"a").write("x"*70000); os.utime(note,(T-40,T-40)); ok("grande-demais",why()[0]=="unmeasured"); os.unlink(note)
+open(note,"w").write("CHAVE-ALHEIA\n"); ok("sem-eco","CHAVE" not in json.dumps(go()[0],ensure_ascii=False)); os.unlink(note)
+real=os.path.join(base,"var"); os.rename(rem,real); os.symlink(real,rem); snap(note,N,T-40); ok("atalho-na-pasta",why()[0]=="measured"); os.unlink(rem); os.rename(real,rem)
+os.unlink(note); r,a=go(); ok("sem-retrato",a["proofs"]["state"]=="unmeasured" and a["core"]["state"]=="working" and r["sources"]["notebook"]["at"] is None and r["sources"]["notebook"]["status"]=="unmeasured")
+open(note,"w").write("lixo\n"); r,a=go(); ok("recusada",r["sources"]["notebook"]["status"]=="refused" and r["status"]!="refused" and a["core"]["state"]=="working")
+snap(note,N,T-40); mem={}; go(mem=mem); os.unlink(note); r,a=go(T+5000,mem) ; ok("memoria-congelada","novo--notebook" in a and a["novo--notebook"]["state"]=="unmeasured")
+snap(note,[S("n1","ACTIVE","ev","notebook")],T+5000); snap(local,R,T+5000); r,a=go(T+5001,mem); ok("memoria-expira","novo--notebook" not in a)
+c=copy.deepcopy(sc); c["actors"][0]["binding"]["match"]={"repo":"ev"}
+snap(note,[S("n1","ACTIVE","ev","notebook")],T); snap(local,[],T); ok("casa-so-a-fonte",go(scene=c)[1]["core"]["state"]=="absent")
+snap(local,[("session","1","ACTIVE","kg","0","","t","a\u2028b\x85c","v")],T); ok("so-o-fim-de-linha",go()[1]["kg"]["sessions"]==1 and "host" not in str(go()[1]["kg"]["title"]) and go()[1]["kg"]["title"]=="Sessão kg")
+# as cinco falhas que a passada isolada achou, e as vizinhas delas
+def two(local_rows, note_rows, age=40, now=T, **kw): snap(local,local_rows,T-30); snap(note,note_rows,T-age); return go(now,**kw)
+Y=lambda i,c,h: S(i,c,"app",h)
+r,a=two([Y("b","UNREACHABLE","notebook")],[Y("n","ACTIVE","notebook")],age=10800)
+ok("velha-nao-vira-viva", {k for k in a if k.startswith("app")}=={"app--notebook"} and a["app--notebook"]["source"]=="notebook")
+r,a=two([Y("b","IDLE_NO_QUEUE","")],[Y("n","ACTIVE","")]); ok("vazios-nao-se-juntam", {k:v["source"] for k,v in a.items() if k.startswith("app")}=={"app":"local","app--notebook":"notebook"} and a["app"]["state"]=="idle")
+def alive():
+    try: r,a=go()
+    except Exception: return False
+    return a["core"]["state"]=="working" and r["sources"]["local"]["status"]=="measured"
+snap(local,R,T-30); snap(note,[("gap","other-sessions","-","-","","9"*5000,"share","","notebook")],T-40); ok("campo-gigante", alive())
+two(R,N); keep=A._read_remote; A._read_remote=lambda p:(_ for _ in ()).throw(ValueError("x")); ok("leitura-que-cai", alive()); A._read_remote=keep
+c=copy.deepcopy(sc); c["actors"]=[{**act("core","vps/core","local","ev","v"),"binding":{"source":"local","kind":"session","match":{"repo":"ev"},"map":m}}]
+ok("manual-so-a-fonte", "ev--notebook" in two(R,N,scene=c)[1])
+mem={}; two(R,[Y("n","ACTIVE","notebook")],mem=mem); r1,a1=two(R,[],age=20,mem=mem); snap(note,[],T+900); snap(local,R,T+900); r2,a2=go(T+901,mem)
+ok("rev-na-saida", a1["app--notebook"]["state"]=="absent" and "app--notebook" not in a2 and r1["rev"]!=r2["rev"])
+mem={}; r,a=two(R,[],age=-600,mem=mem); ok("adiantada-nao-e-ausente", a["proofs"]["state"]=="unmeasured")
+r,a=two(R,N,age=-600); ok("adiantada-nao-trabalha", a["proofs"]["state"]==a["novo--notebook"]["state"]=="unmeasured" and a["core"]["state"]=="working")
+mem={}; two(R,N,age=-600,mem=mem); ok("memoria-sem-futuro", all(v["last_seen"]<=T for v in mem.values()))
+ok("topo-mais-velho", two(R,N,age=1000)[0]["age_s"]==1000)
+# os casos do servidor levam 5 s: o mutante de outro caso não os roda (a cópia limpa roda todos)
+if len(sys.argv)<3 or sys.argv[2] in ("ages","ages-adiantada","curta-de-uma-maquina","envelhece-sozinha"):
+    # a resposta curta do servidor (?sig=): `ages` só na cena com machine; a de uma máquina sai byte a byte como antes
+    import http.server, threading, time, urllib.request, scene_server as V
+    def short(scene):
+        h=http.server.ThreadingHTTPServer(("127.0.0.1",0),http.server.BaseHTTPRequestHandler); port=h.server_address[1]
+        h.RequestHandlerClass=V.make_handler(scene,local,port); threading.Thread(target=h.serve_forever,daemon=True).start()
+        get=lambda q: urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state{q}",timeout=10).read()
+        b=get("?sig="+json.loads(get(""))["rev"]); h.shutdown(); h.server_close(); return b
+    # só o tempo passa: com o arquivo parado no disco e o servidor no ar, a leitura sem ?sig= vira de measured para stale
+    def clock(scene):
+        h=http.server.ThreadingHTTPServer(("127.0.0.1",0),http.server.BaseHTTPRequestHandler); port=h.server_address[1]
+        h.RequestHandlerClass=V.make_handler(scene,local,port); threading.Thread(target=h.serve_forever,daemon=True).start()
+        get=lambda: json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state",timeout=10).read())
+        f0=(os.stat(note).st_mtime_ns,os.stat(note).st_ino,open(note,"rb").read()); x=y=get(); end=time.time()+20   # espera pelo estado, não por um tempo fixo: a máquina pode estar carregada
+        while y["sources"]["notebook"]["status"]=="measured" and time.time()<end: time.sleep(.3); y=get()
+        h.shutdown(); h.server_close()
+        return x,y,f0==(os.stat(note).st_mtime_ns,os.stat(note).st_ino,open(note,"rb").read())
+    c=copy.deepcopy(sc); c["sources"]["notebook"]["stale_after"]=5; t=time.time(); snap(local,R,t); snap(note,N,t); x,y,still=clock(c)
+    st=lambda z: (z["sources"]["notebook"]["status"],z["sources"]["local"]["status"])
+    ok("envelhece-sozinha", still and st(x)==("measured","measured") and st(y)==("stale","measured") and x["rev"]!=y["rev"])
+    t=time.time(); snap(local,R,t-30); snap(note,N,t-90); b=json.loads(short(sc))
+    ok("ages", set(b)=={"same","age_s","ages"} and set(b["ages"])=={"local","notebook"} and 30<=b["ages"]["local"]<=60 and 90<=b["ages"]["notebook"]<=120)
+    snap(note,N,time.time()+3600); ok("ages-adiantada", json.loads(short(sc))["ages"]["notebook"] is None)
+    os.unlink(note); ok("ages-ausente", json.loads(short(sc))["ages"]["notebook"] is None)
+    one=copy.deepcopy(sc); del one["sources"]["notebook"]; one["actors"]=one["actors"][:1]; one["discover"]["source"]="local"
+    import re; ok("curta-de-uma-maquina", re.fullmatch(rb'\{"same": true, "age_s": [0-9]+\}', short(one)) is not None)
+sch=json.load(open(L.SCHEMA_PATH))
+def lint(x): return sorted({d[0] for d in L.lint(x,sch)})
+base_defects=L.lint(sc,sch); ok("lint-limpo", not base_defects)
+if base_defects: print("BAD", base_defects[:6])
+bad=[]
+for m_ in ("../x","a\n","A",""," ","a.b","a"*64,"xn--nb","nb-","-nb"):
+    c=copy.deepcopy(sc); c["sources"]["notebook"]["machine"]=m_
+    if A.machine_tsv(m_) is not None or not any("machine" in d[1] for d in L.lint(c,sch)): bad.append(m_)
+ok("machine-fechada", not bad and A.machine_tsv("notebook")==note)
+c=copy.deepcopy(sc); c["sources"]["notebook"]["machine"]="../x"
+x,_=A.resolve(c,local,now=T); ok("machine-no-adaptador", x["sources"]["notebook"]["status"]=="refused")
+bad=[]
+for d_ in ([],["nada"],5,[["x"]],["local","nada"]):
+    c=copy.deepcopy(sc); c["discover"]["source"]=d_
+    if "unknown-source" not in {d[0] for d in L.lint(c,sch)}: bad.append(d_)
+ok("discover-lista", not bad)
+c=copy.deepcopy(sc); c["sources"]["bis"]=dict(c["sources"]["notebook"]); d=copy.deepcopy(sc); d["sources"]["bis"]=dict(d["sources"]["local"])
+ok("maquina-repetida", "repeated-machine" in lint(c) and "repeated-machine" in lint(d))
+if bad: print("BAD", bad)
+import shutil; shutil.rmtree(base)
+PROBE_PY
+  _out="$(python3 -I "${tmp}/probe.py" "${dir}" 2>&1)" || _rc=$?
+  _n="$(printf '%s\n' "${_out}" | grep -c '^ok ')"
+  if [ "${_rc}" -eq 0 ] && [ "${_n}" -eq 44 ] && ! grep -q '^BAD' <<< "${_out}"; then
+    record_pass "scene_sources: 44 casos com duas fontes"
+  else record_fail "scene_sources: casos" "rc ${_rc}, ${_n} ok: $(printf '%s\n' "${_out}" | grep -v '^ok ' | tail -3 | tr '\n' ' ')"; fi
+  while IFS='~' read -r _case _from _to; do
+    [ -n "${_case}" ] || continue
+    rm -rf "${tmp}/m"; mkdir -p "${tmp}/m" && cp -R "${dir}/." "${tmp}/m/"
+    if ! python3 -I -c 'import sys
+p = sys.argv[1] + ("/scene_lint.py" if "errs.append" in sys.argv[2] else "/scene_server.py" if "ages" in sys.argv[2] else "/adapter_baton_pulse.py"); s = open(p, encoding="utf-8").read()
+if s.count(sys.argv[2]) != 1: sys.exit(3)
+open(p, "w", encoding="utf-8").write(s.replace(sys.argv[2], sys.argv[3]))' "${tmp}/m" "${_from}" "${_to}"; then
+      record_fail "scene_sources: mutante (${_case})" "a âncora não casou 1 vez"; continue
+    fi
+    _out="$(python3 -I "${tmp}/probe.py" "${tmp}/m" "${_case}" 2>&1)" || true
+    if grep -qxF "BAD ${_case}" <<< "${_out}"; then record_pass "scene_sources: mutante reprovado pelo caso ${_case}"
+    else record_fail "scene_sources: mutante (${_case})" "sobreviveu, ou caiu antes do caso: $(printf '%s\n' "${_out}" | tail -1)"; fi
+  done <<'MUT'
+machine-fechada~re.compile(r"(?=.{1,63}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")~re.compile(r"[^\n]+")
+atalho-no-arquivo~os.O_RDONLY | os.O_NOFOLLOW |~os.O_RDONLY |
+fifo~if not stat.S_ISREG(st.st_mode):~if False:
+fifo~ | os.O_NONBLOCK~
+grande-demais~if len(raw) > REMOTE_MAX:~if False:
+meta-de-fora-ignorado~None if machine else read_meta(~read_meta(
+sem-eco~            if machine:   # o que veio~            if False:   # o que veio
+machine-no-adaptador~or not MACHINE_RE.fullmatch(machine)~or False
+rev-na-passagem~v["status"], None if v["status"] == "measured" else v["at"]]~""]
+rev-na-hora-velha~None if v["status"] == "measured" else v["at"]]~None]
+rev-quieta~None if v["status"] == "measured" else v["at"]]~v["at"]]
+degradada~elif own and own["frozen"]:~elif False:
+others~int(others) if re.fullmatch(r"[0-9]{1,6}", others or "") else 0}~0}
+so-o-fim-de-linha~.replace("\r\n", "\n").split("\n")~.splitlines()
+velha-nao-vira-viva~ or _slug(r.get("host")) not in machines]~ or True]
+vazios-nao-se-juntam~got = got and [dict(r, host=machine) for r in got]~pass
+campo-gigante~r"[0-9]{1,6}"~r"[0-9]+"
+leitura-que-cai~except Exception as exc:   # um campo torto~except OSError as exc:   # um campo torto
+manual-so-a-fonte~if (name, None, src) in manual or~if any(x[0] == name and x[1] is None for x in manual) or
+rev-na-saida~[[a["id"], a["station"], a["state"], a["class"]] for a in result["actors"]]~[]
+adiantada-nao-trabalha~got is not None and not ahead,~got is not None,
+memoria-sem-futuro~"seen_at": min(now, _iso_to_ts(snap["at"]))~"seen_at": _iso_to_ts(snap["at"])
+topo-mais-velho~, sources[k]["age_s"] or 0))~, 0))
+ages~**({"ages": ages} if ages else {})~**{}
+envelhece-sozinha~read_snapshot(path, limit, now, machine)~read_snapshot(path, limit, now if now < 1e9 else globals().setdefault("_first", now), machine)
+curta-de-uma-maquina~**({"ages": ages} if ages else {})~"ages": ages
+maquina-repetida~        errs.append(("repeated-machine",~        [].append(("repeated-machine",
+casa-so-a-fonte~and (per is None or r["_source"] == b.get("source"))~and True
+recusada~if top["status"] == "refused" and any(~if False and any(
+memoria-congelada~if v not in present and not clock(v)[1]~if v not in present and True
+so-a-velha~snap, got, frozen, refusal = read_snapshot(path, limit, now, machine)~snap, got, frozen, refusal = read_snapshot(path, 9999, now, machine)
+folga-de-relogio~CLOCK_SKEW_S = 120~CLOCK_SKEW_S = 0
+relogio-adiantado~- now > CLOCK_SKEW_S:~- now > 10**9:
+folga-de-relogio~result["age_s"] = int(max(0, now - mtime))~result["age_s"] = int(now - mtime)
+relogio-adiantado~status="degraded", age_s=None,~status="degraded",
+ages-adiantada~status="degraded", age_s=None,~status="degraded",
+at-em-texto-iso~                    result["at"] = meta["at"]~                    result["at"] = int(mtime)
+at-e-idade~result["age_s"] = int(max(0, now - mtime))~result["age_s"] = int(max(0, now - mtime)) + 5
+MUT
+  rm -r -- "${tmp}"
+}
+_family run_scene_sources_selftests
+
+# pulse_share (Q_VPS_PULSE do mapa dos mundos 3D): o retrato mínimo entre máquinas. (1) as polaridades do --selftest;
+# (2) um mutante por defesa: cada um tem de morrer, e pelo caso que a nomeia. Core-only: fora do core, pulado.
+run_pulse_share_selftests() {
+  local helper="${REPO_ROOT}/ops/pulse-share.py" tmp _rc=0 _out _name _case _from _to
+  if [ ! -f "${helper}" ]; then record_skip "pulse_share: ops/pulse-share.py ausente (core-only)"; return; fi
+  _out="$(LC_ALL=C python3 -I "${helper}" --selftest 2>&1)" || _rc=$?
+  if [ "${_rc}" -eq 0 ]; then record_pass "pulse_share: selftest ($(printf '%s\n' "${_out}" | tail -1))"
+  else record_fail "pulse_share: selftest" "$(grep -m3 '✗' <<< "${_out}" | tr '\n' ' ')"; fi
+  tmp="$(mktemp -d)" || { record_fail "pulse_share" "mktemp falhou"; return; }
+  while IFS='~' read -r _name _case _from _to; do
+    [ -n "${_name}" ] || continue
+    if ! python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
+        "${helper}" "${tmp}/pulse-share.py" "${_from}" "${_to}"; then
+      record_fail "pulse_share: mutante (${_name})" "a âncora não casou 1 vez"; continue
+    fi
+    _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/pulse-share.py" --selftest 2>&1)" || _rc=$?
+    if [ "${_rc}" -ne 0 ] && grep -qF -- "${_case}" <<< "$(grep '✗' <<< "${_out}")"; then
+      record_pass "pulse_share: mutante sem ${_name} é morto pelo caso dele"
+    else record_fail "pulse_share: mutante (${_name})" "rc ${_rc}: sobreviveu, ou morreu por outro caso"; fi
+  done <<'MUT'
+o teto de tamanho~um byte acima do teto~if len(raw) > MAX_BYTES:~if False:
+a recusa de campo a mais~campo a mais: schema~set(d) != {"v", "measured_at", "measured", "sessions", "others"}~not set(d) >= {"v", "measured_at", "measured", "sessions", "others"}
+a recusa da máquina no conteúdo~máquina vinda do conteúdo~set(d) != {"v", "measured_at", "measured", "sessions", "others"}~set(d) - {"machine"} != {"v", "measured_at", "measured", "sessions", "others"}
+a lista fechada de repos~repo fora da lista~name = REPOS.get(r.get("repo"))~name = REPOS.get(r.get("repo"), r.get("repo"))
+só o fim de linha separa~separador de linha exótico~fh.read().split("\n")~fh.read().splitlines()
+a recusa da linha torta~coluna a menos~if any(c[0] == "session" and len(c) != len(head) for c in cells):~if False:
+a conferência da própria saída~não manda o que o receive~            check(text.encode(), time.time())~            pass
+a lista fechada no recebedor~repo fora da lista fechada~s["repo"] not in REPOS.values()~False
+o teto da leitura~teto de tempo~signal.alarm(READ_S)~signal.alarm(0)
+a recusa da hora repetida~hora repetida~d["measured_at"] <= last <=~d["measured_at"] < last <=
+a recusa da hora do futuro~hora do futuro: future~if d["measured_at"] > now + FUTURE_S:~if False:
+a hora da medida no arquivo~a hora do arquivo é a da medida~os.utime(tmp, (d["measured_at"], d["measured_at"]))~pass
+o aviso de sessões não medidas~DEGRADED, a palavra que a cena lê~if d["measured"] else "DEGRADED"~if d["measured"] else "MEASURED"
+o filtro da máquina de origem~só as sessões desta máquina~ or r.get("host") != host:~:
+MUT
+  rm -r -- "${tmp}"
+}
+_family run_pulse_share_selftests
+
+# pulse_send (KG-vps-450): o envio (ops/pulse-send.sh) e o ato que o agenda (ops/pulse-share-timer.sh), com ssh, systemctl
+# e medidor FALSOS: nada sai da máquina nem é agendado. O recebedor é o de verdade. Core-only: fora do core, pulado.
+run_pulse_send_selftests() {
+  local d r _out _o2 _m _from _to _case t0 _n=onion-pulse-share
+  if [ ! -f "${REPO_ROOT}/ops/pulse-send.sh" ]; then record_skip "pulse_send: ops/pulse-send.sh ausente (core-only)"; return; fi
+  d="$(mktemp -d)" || { record_fail "pulse_send" "mktemp falhou"; return; }
+  r="${d}/r"; mkdir -p "${r}/ops" "${r}/.claude/validation" "${d}/bin" "${d}/ses" "${d}/home"
+  cp "${REPO_ROOT}/ops/pulse-send.sh" "${REPO_ROOT}/ops/pulse-share.py" "${REPO_ROOT}/ops/pulse-share-timer.sh" "${r}/ops/"
+  cat > "${r}/.claude/validation/baton-pulse.sh" <<'SH'
+[ ! -e "${FK}/pulse-fail" ] || exit 4
+echo x >> "${FK}/pulses"; mkdir -p "${XDG_STATE_HOME}/onion/baton"
+{ printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost\n'
+  printf 'measure\tsessions\tMEASURED\t\t\t\t\t\t\n'
+  printf 'session\ts1\tACTIVE\tonion-evolve\t1\t\t\tSEGREDO-DETALHE\t%s\n' "$(python3 -I -c 'import socket; print(socket.gethostname())')"
+} > "${XDG_STATE_HOME}/onion/baton/pulse-latest.tsv"
+SH
+  cat > "${d}/bin/ssh" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${FK}/ssh-args"
+[ ! -e "${FK}/net-down" ] || exit 255
+[ ! -e "${FK}/refuse" ] || { echo "refused schema"; exit 3; }
+[ ! -e "${FK}/raw" ] || { printf 'refused x\033[2Jevil\nrc=0\n'; exit 3; }
+[ ! -e "${FK}/banner" ] || { echo "Welcome"; exit 0; }
+tee "${FK}/wire" | python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box"
+SH
+  cat > "${d}/bin/systemctl" <<'SH'
+#!/usr/bin/env bash
+shift; printf '%s\n' "$*" >> "${FK}/ctl"
+[ ! -e "${FK}/mudo" ] || exit 1
+case "$1" in
+  start) bash "${PST_REPO}/ops/pulse-send.sh" >/dev/null ;;
+  enable) [ "$2" != --now ] || touch "${FK}/on" ;;
+  disable) rm -f "${FK}/on" ;;
+  is-active) if [ -e "${FK}/on" ]; then echo active; else echo inactive; exit 3; fi ;;
+esac
+SH
+  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl"
+  _ps_env() { env -u PULSE_SEND_TO HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
+    PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PATH="${d}/bin:${PATH}" "$@"; }
+  _ps_state() { printf '{"pid":%s,"sessionId":"s1","status":"%s"}\n' "$$" "$1" > "${d}/ses/1.json"; }
+  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail}; _ps_state idle; }
+  _ps_n() { if [ -f "${d}/pulses" ]; then wc -l < "${d}/pulses"; else echo 0; fi; }
+  # cada caso devolve vazio quando passa; os mutantes abaixo chamam os mesmos casos
+  _ps_case() {
+    local s="${r}/ops/pulse-send.sh" t="${r}/ops/pulse-share-timer.sh" c=0 o
+    _ps_reset
+    case "$1" in
+    envia)
+      o="$(_ps_env bash "${s}")" || c=$?
+      [ "${c}" = 0 ] && [ -s "${d}/box/notebook.tsv" ] && [ -s "${d}/st/onion/pulse-share/last-ok" ] || echo "rc ${c}: ${o}"
+      ! grep -q SEGREDO "${d}/wire" || echo "o detalhe viajou" ;;
+    chave)
+      _ps_env bash "${s}" >/dev/null
+      for o in BatchMode=yes StrictHostKeyChecking=yes ClearAllForwardings=yes '-- onion-pulse'; do
+        grep -qF -- "${o}" "${d}/ssh-args" || echo "sem ${o}"; done ;;
+    mesma)
+      _ps_env bash "${s}" --event >/dev/null; o="$(_ps_env bash "${s}" --event)" || c=$?
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 1 ] || echo "rc ${c}, $(_ps_n) medidas: ${o}" ;;
+    mudou)
+      _ps_env bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"; _ps_env bash "${s}" --event >/dev/null || c=$?
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] || echo "rc ${c}, $(_ps_n) medidas" ;;
+    rede)
+      touch "${d}/net-down"; _ps_env bash "${s}" --event >/dev/null || c=$?
+      [ "${c}" = 4 ] && [ ! -e "${d}/st/onion/pulse-share/last-ok" ] && [ -s "${d}/st/onion/pulse-share/last-fail" ] || echo "rc ${c}"
+      rm -f "${d}/net-down"; _ps_env bash "${s}" --event >/dev/null
+      [ "$(_ps_n)" = 2 ] || echo "a mudança que não chegou foi esquecida" ;;
+    recusa) touch "${d}/refuse"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 3 ] || echo "rc ${c}" ;;
+    banner) touch "${d}/banner"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 4 ] || echo "rc ${c}" ;;
+    pulso)
+      touch "${d}/pulse-fail"; _ps_env bash "${s}" >/dev/null || c=$?
+      [ "${c}" = 4 ] && [ ! -e "${d}/ssh-args" ] || echo "rc ${c}, ou enviou sem medir" ;;
+    espera)
+      _ps_env bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"; t0="$(date +%s)"
+      GAP=4 _ps_env bash "${s}" --event >/dev/null || c=$?
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( $(date +%s) - t0 )) -ge 2 ] || echo "rc ${c}, $(_ps_n) medidas em $(( $(date +%s) - t0 )) s" ;;
+    revisado)
+      _ps_git() { git -C "${r}" -c user.name=b -c user.email=b@b -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
+      _ps_git init -b main; _ps_git add ops; _ps_git commit -m a; _ps_git update-ref refs/remotes/origin/main HEAD
+      _ps_env env BATON_SNAPSHOT_REQUIRE_BRANCH=main bash "${s}" >/dev/null || echo "recusou o revisado"
+      rm -f "${d}/ssh-args"; echo '# x' >> "${r}/ops/pulse-share.py"
+      _ps_env env BATON_SNAPSHOT_REQUIRE_BRANCH=main bash "${s}" >/dev/null || c=$?; [ "${c}" = 4 ] && [ ! -e "${d}/ssh-args" ] || echo "enviou com mudança por commitar"
+      _ps_git commit -am b; c=0
+      _ps_env env BATON_SNAPSHOT_REQUIRE_BRANCH=main bash "${s}" >/dev/null || c=$?; [ "${c}" = 4 ] && [ ! -e "${d}/ssh-args" ] || echo "enviou com commit só daqui"
+      rm -rf "${r:?}/.git"; cp "${REPO_ROOT}/ops/pulse-share.py" "${r}/ops/" ;;
+    cru)
+      touch "${d}/raw"; o="$(_ps_env bash "${s}")" || c=$?
+      [ "${c}" = 4 ] && ! grep -q evil <<< "${o}" && [ "$(grep -c '^rc=' "${d}/st/onion/pulse-share/last-fail")" = 1 ] || echo "rc ${c}: a resposta foi crua" ;;
+    solto)
+      _ps_env bash "${t}" install --apply >/dev/null; touch "${d}/mudo"
+      _ps_env bash "${t}" uninstall --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "disse desligado sem o systemd responder" ;;
+    destino) _ps_env env PULSE_SEND_TO=-oProxyCommand=x bash "${s}" >/dev/null || c=$?; [ "${c}" = 2 ] && [ ! -e "${d}/ssh-args" ] || echo "rc ${c}" ;;
+    seco)
+      _ps_env bash "${t}" install >/dev/null || c=$?
+      [ "${c}" = 0 ] && [ ! -e "${d}/cfg" ] && ! grep -qE '^(start|enable|daemon-reload)' "${d}/ctl" || echo "rc ${c}, ou o ensaio agiu" ;;
+    liga)
+      o="$(_ps_env bash "${t}" install --apply)" || c=$?
+      [ "${c}" = 0 ] && [ -e "${d}/on" ] && [ "$(find "${d}/cfg/systemd/user" -type f | wc -l)" = 4 ] || echo "rc ${c}: $(tail -1 <<< "${o}")"
+      grep -q -- '--event' "${d}/cfg/systemd/user/${_n}-event.service" || echo "o aviso não usa --event"
+      _ps_env bash "${t}" uninstall --apply >/dev/null || echo "o desfazer falhou"
+      [ ! -e "${d}/on" ] && [ -z "$(find "${d}/cfg/systemd/user" -type f)" ] || echo "sobrou unit" ;;
+    falha)
+      touch "${d}/net-down"; _ps_env bash "${t}" install --apply >/dev/null || c=$?
+      [ "${c}" = 1 ] && [ ! -e "${d}/on" ] || echo "rc ${c}, ou ligou sem envio aceito" ;;
+    esac
+  }
+  # o instalador confere esta soma antes de agir com sudo: recebedor que mudou sem ela mudar reprova
+  if grep -qF "SUM=$(sha256sum < "${REPO_ROOT}/ops/pulse-share.py" | cut -d' ' -f1) " "${REPO_ROOT}/ops/pulse-share-setup.sh"; then
+    record_pass "pulse_send: a soma do instalador é a do recebedor"
+  else record_fail "pulse_send: soma" "ops/pulse-share-setup.sh traz outra soma no SUM="; fi
+  for _case in envia chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
+    _out="$(_ps_case "${_case}" 2>&1)"
+    if [ -z "${_out}" ]; then record_pass "pulse_send: (${_case})"; else record_fail "pulse_send: (${_case})" "$(tr '\n' ' ' <<< "${_out}")"; fi
+  done
+  while IFS='~' read -r _m _case _to _from _o2; do
+    [ -n "${_m}" ] || continue
+    if ! python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
+        "${REPO_ROOT}/ops/${_to}" "${r}/ops/${_to}" "${_from}" "${_o2}"; then record_fail "pulse_send: mutante (${_m})" "a âncora não casou 1 vez"
+    elif [ -n "$(_ps_case "${_case}" 2>&1)" ]; then record_pass "pulse_send: mutante sem ${_m} é morto pelo caso (${_case})"
+    else record_fail "pulse_send: mutante (${_m})" "sobreviveu ao caso (${_case})"; fi
+    cp "${REPO_ROOT}/ops/${_to}" "${r}/ops/${_to}"
+  done <<'MUT'
+a comparação da assinatura~mesma~pulse-send.sh~if [ "$sig" = "$(cat "$DIR/signature" 2>/dev/null)" ]; then~if false; then
+o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
+a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
+a espera entre medidas~espera~pulse-send.sh~sleep "$wait_s"~true
+a exigência da resposta ok~banner~pulse-send.sh~  0:ok) ;;~  0:*) ;;
+a parada quando o pulso falha~pulso~pulse-send.sh~[ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"~true
+a conferência do destino~destino~pulse-send.sh~""|-*|*[!A-Za-z0-9._-]*)~"")
+a conferência da máquina de lá~chave~pulse-send.sh~StrictHostKeyChecking=yes~StrictHostKeyChecking=no
+a recusa da mudança por commitar~revisado~pulse-send.sh~ diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh ||~ rev-parse ||
+a recusa do commit só daqui~revisado~pulse-send.sh~ merge-base --is-ancestor HEAD "origin/$BATON_SNAPSHOT_REQUIRE_BRANCH" ||~ rev-parse ||
+a limpeza da resposta~cru~pulse-send.sh~|| ans="resposta estranha"~|| true
+a exigência de desligado explícito~solto~pulse-share-timer.sh~inactive|failed|unknown) ;;~*) ;;
+o ensaio por padrão~seco~pulse-share-timer.sh~APPLY=0~APPLY=1
+o envio aceito antes de ligar~falha~pulse-share-timer.sh~  if [ "$rc1" -ne 0 ] || [ ! -s "$STATE/last-ok" ] || [ "$(cat "$STATE/last-ok")" -lt "$t0" ]; then~  if false; then
+MUT
+  rm -r -- "${d}"
+}
+_family run_pulse_send_selftests
+
+# pulse_setup (KG-vps-450): a instalação em três blocos (ops/pulse-share-setup.sh), com sshd, useradd, runuser, ssh e
+# ssh-keygen FALSOS e a raiz da VPS numa pasta da bancada: nada é instalado. Core-only: fora do core, pulado.
+run_pulse_setup_selftests() {
+  local d r _out _m _case _from _to _rc _good _key="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ voce@casa"
+  if [ ! -f "${REPO_ROOT}/ops/pulse-share-setup.sh" ]; then record_skip "pulse_setup: ops/pulse-share-setup.sh ausente (core-only)"; return; fi
+  if [ "$(id -u)" = 0 ]; then record_skip "pulse_setup: rodando como root, a raiz falsa é ignorada: não medido"; return; fi
+  d="$(mktemp -d)" || { record_fail "pulse_setup" "mktemp falhou"; return; }
+  r="${d}/r"; mkdir -p "${r}/ops" "${d}/bin"
+  cp "${REPO_ROOT}/ops/pulse-share.py" "${REPO_ROOT}/ops/pulse-share-setup.sh" "${r}/ops/"
+  cat > "${d}/bin/fake" <<'SH'
+#!/usr/bin/env bash
+n="$(basename "$0")"; printf '%s %s\n' "$n" "$*" >> "${FK}/calls"
+case "$n" in
+  sshd) cat "${FK}/sshd-t" ;;
+  getent) grep "^$2:" "${FK}/passwd" ;;
+  useradd) echo "onion-pulse:x:998:998::/usr/local/lib/onion-pulse:/bin/sh" >> "${FK}/passwd" ;;
+  userdel) sed -i '/^onion-pulse:/d' "${FK}/passwd" ;;
+  runuser) shift 3; [ "$1" = /bin/sh ] || exec "$@"; [ ! -e "${FK}/bad-recv" ] || { echo oi; exit 0; }
+    mkdir -p "${FK}/box"; exec python3 -I "${FK}/root/usr/local/lib/onion-pulse/pulse-share.py" receive --machine notebook --dir "${FK}/box" ;;
+  ssh-keygen) while [ "$1" != -f ]; do shift; done; echo priv > "$2"; echo "ssh-ed25519 PUBLICA onion-pulse" > "$2.pub" ;;
+  ssh)
+    [ "$1" != -G ] || { printf 'user onion-pulse\nidentitiesonly yes\nidentityagent none\n'; exit 0; }
+    case "$*" in
+      *-R*) [ ! -e "${FK}/tunnel" ] || exit 0; echo "Error: remote port forwarding failed for listen port 19999"; exit 255 ;;
+      -tt*) [ -e "${FK}/tty" ] || echo "PTY allocation request failed on channel 0"; [ ! -e "${FK}/shell" ] || echo "uid=998(onion-pulse)"; echo "refused not-json"; exit 3 ;;
+      *) echo "refused not-json"; exit 3 ;;
+    esac ;;
+esac
+SH
+  chmod +x "${d}/bin/fake"; for _m in sshd getent useradd userdel runuser ssh-keygen ssh; do ln -s fake "${d}/bin/${_m}"; done
+  _pi() { env HOME="${d}/home" SUDO_USER="${SU-ana}" PULSE_SETUP_ROOT="${d}/root" FK="${d}" PATH="${d}/bin:${PATH}" bash "${r}/ops/pulse-share-setup.sh" "$@" 2>&1; }
+  _pi_reset() {
+    rm -rf "${d}/root" "${d}/home" "${d}/box"; rm -f "${d}"/{calls,bad-recv,tunnel,shell,tty}; mkdir -p "${d}/root/home/ana" "${d}/home/.ssh"
+    printf 'ana:x:1000:1000::/home/ana:/bin/bash\n' > "${d}/passwd"
+    printf 'usepam yes\nstrictmodes yes\npubkeyauthentication yes\nforcecommand none\nauthorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2\n' > "${d}/sshd-t"
+  }
+  _pi_tree() { ( cd "$1" && find . -printf '%p %y %m %l\n' | sort ); }
+  # cada caso devolve vazio quando passa; os mutantes abaixo chamam os mesmos casos
+  _pi_case() {
+    local c=0 o a ak="${d}/root/usr/local/lib/onion-pulse/.ssh/authorized_keys" cf="${d}/home/.ssh/config"
+    _pi_reset
+    case "$1" in
+    ensaio)
+      a="$(_pi_tree "${d}/root")"; o="$(_pi vps "${_key}")" || c=$?
+      [ "${c}" = 0 ] && [ "$(_pi_tree "${d}/root")" = "${a}" ] && ! grep -qE '^(useradd|runuser)' "${d}/calls" || echo "rc ${c}, ou o ensaio agiu: ${o}"
+      grep -q 'ENSAIO' <<< "${o}" || echo "não disse que é ensaio" ;;
+    instala)
+      o="$(_pi vps "${_key}" --apply)" || c=$?
+      [ "${c}" = 0 ] || echo "rc ${c}: $(tail -1 <<< "${o}")"
+      a='restrict,command="/usr/bin/python3 -I /usr/local/lib/onion-pulse/pulse-share.py receive --machine notebook --dir /var/lib/onion-pulse" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAbcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ onion-pulse'
+      [ "$(cat "${ak}" 2>/dev/null)" = "${a}" ] || echo "a linha da chave é outra"
+      [ "$(readlink "${d}/root/home/ana/.local/state/onion/pulse-remote")" = /var/lib/onion-pulse ] || echo "sem atalho"
+      cmp -s "${r}/ops/pulse-share.py" "${d}/root/usr/local/lib/onion-pulse/pulse-share.py" || echo "sem recebedor" ;;
+    repete)
+      _pi vps "${_key}" --apply >/dev/null; a="$(_pi_tree "${d}/root")"; o="$(_pi vps "${_key}" --apply)" || c=$?
+      [ "${c}" = 0 ] && [ "$(_pi_tree "${d}/root")" = "${a}" ] && [ "$(grep -c '^useradd' "${d}/calls")" = 1 ] || echo "rc ${c}: $(tail -1 <<< "${o}")" ;;
+    desfaz)
+      a="$(cat "${d}/passwd")"; _pi vps "${_key}" --apply >/dev/null
+      _pi vps --undo >/dev/null; [ -s "${ak}" ] || echo "o ensaio do desfazer agiu"
+      o="$(_pi vps --undo --apply)" || c=$?
+      [ "${c}" = 0 ] && [ "$(cat "${d}/passwd")" = "${a}" ] && [ -z "$(find "${d}/root" -name '*pulse*')" ] || echo "rc ${c}, ou sobrou algo"
+      _pi vps --undo --apply >/dev/null || echo "repetir o desfazer falhou" ;;
+    chave-ruim)
+      for o in '' 'ssh-rsa AAAA' "${_key}"$'\nssh-ed25519 OUTRA' "command=\"x\" ${_key}"; do
+        c=0; _pi vps "${o}" --apply >/dev/null || c=$?; [ "${c}" = 2 ] && [ ! -e "${ak}" ] || echo "aceitou «${o}» (rc ${c})"; done ;;
+    allow) echo 'allowusers ana' >> "${d}/sshd-t"; _pi vps "${_key}" --apply >/dev/null || c=$?; [ "${c}" = 3 ] && ! grep -q '^useradd' "${d}/calls" || echo "rc ${c}" ;;
+    pam) sed -i 's/usepam yes/usepam no/' "${d}/sshd-t"; _pi vps "${_key}" --apply >/dev/null || c=$?; [ "${c}" = 3 ] && ! grep -q '^useradd' "${d}/calls" || echo "rc ${c}" ;;
+    soma)
+      echo '# outro' >> "${r}/ops/pulse-share.py"; _pi vps "${_key}" --apply >/dev/null || c=$?
+      cp "${REPO_ROOT}/ops/pulse-share.py" "${r}/ops/"; [ "${c}" = 3 ] && ! grep -q '^useradd' "${d}/calls" || echo "rc ${c}" ;;
+    alheio)
+      echo 'onion-pulse:x:1001:1001::/home/onion-pulse:/bin/bash' >> "${d}/passwd"; _pi vps "${_key}" --apply >/dev/null || c=$?; [ "${c}" = 3 ] || echo "instalou no usuário alheio (rc ${c})"
+      c=0; _pi vps --undo --apply >/dev/null || c=$?; [ "${c}" = 3 ] && grep -q '^onion-pulse:' "${d}/passwd" || echo "apagou o usuário alheio (rc ${c})" ;;
+    outra)
+      _pi vps "${_key}" --apply >/dev/null; a="$(cat "${ak}")"; _pi vps "${_key/IAbc/IXyz}" --apply >/dev/null || c=$?
+      [ "${c}" = 3 ] && [ "$(cat "${ak}")" = "${a}" ] || echo "trocou a chave (rc ${c})" ;;
+    atalho)
+      mkdir -p "${d}/root/home/ana/.local/state/onion/pulse-remote"; _pi vps "${_key}" --apply >/dev/null || c=$?
+      [ "${c}" = 3 ] && ! grep -q '^useradd' "${d}/calls" || echo "rc ${c}" ;;
+    recebedor) touch "${d}/bad-recv"; _pi vps "${_key}" --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "rc ${c}" ;;
+    sem-sudo) SU='' _pi vps "${_key}" --apply >/dev/null || c=$?; [ "${c}" = 3 ] || echo "rc ${c}" ;;
+    chave)
+      o="$(_pi key)"; [ ! -e "${d}/home/.ssh/onion-pulse" ] || echo "o ensaio criou a chave"
+      o="$(_pi key --apply)"; grep -q '^ssh-ed25519 PUBLICA' <<< "${o}" || echo "não mostrou a pública"
+      ! grep -q '^priv' <<< "${o}" || echo "mostrou a privada"
+      _pi key --apply >/dev/null; [ "$(grep -c '^ssh-keygen' "${d}/calls")" = 1 ] || echo "criou outra chave por cima" ;;
+    apelido)
+      printf 'Host vps\n  User eu\n' > "${cf}"; chmod 600 "${cf}"; a="$(cat "${cf}")"; _pi key --apply >/dev/null
+      _pi notebook --host vps.exemplo --port 2222 >/dev/null; [ "$(cat "${cf}")" = "${a}" ] || echo "o ensaio escreveu"
+      o="$(_pi notebook --host vps.exemplo --port 2222 --apply)" || c=$?; [ "${c}" = 0 ] || echo "rc ${c}: $(tail -1 <<< "${o}")"
+      _pi notebook --host vps.exemplo --port 2222 --apply >/dev/null || echo "repetir falhou"
+      [ "$(grep -c '^Host onion-pulse$' "${cf}")" = 1 ] && [ "$(stat -c %a "${cf}")" = 600 ] || echo "apelido repetido, ou permissão trocada"
+      _pi notebook --undo --apply >/dev/null || echo "o desfazer falhou"
+      [ "$(cat "${cf}")" = "${a}" ] && [ ! -e "${d}/home/.ssh/onion-pulse" ] || echo "o desfazer não devolveu o arquivo" ;;
+    manual)
+      printf 'Host x onion-pulse\n  User eu\n' > "${cf}"; _pi key --apply >/dev/null
+      _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 3 ] || echo "rc ${c}" ;;
+    shell) touch "${d}/shell"; _pi key --apply >/dev/null; _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "rc ${c}" ;;
+    terminal) touch "${d}/tty"; _pi key --apply >/dev/null; _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "rc ${c}" ;;
+    marcador)
+      _pi key --apply >/dev/null; printf 'Host casa\n  User eu\n' > "${cf}"; _pi notebook --host h --port 22 --apply >/dev/null; _pi notebook --host h --port 22 --apply >/dev/null
+      sed -i '/^# <<< onion-pulse$/d' "${cf}"; a="$(cat "${cf}")"
+      for o in '--host h --port 22 --apply' '--undo --apply'; do
+        c=0; _pi notebook ${o} >/dev/null || c=$?; [ "${c}" = 3 ] && [ "$(cat "${cf}")" = "${a}" ] || echo "mexeu no arquivo sem o par (rc ${c})"; done
+      grep -q '^Host casa' "${cf}.bak-onion-pulse" && ! grep -q onion "${cf}.bak-onion-pulse" || echo "a cópia não é a de antes" ;;
+    resto) mkdir -p "${d}/root/var/lib/onion-pulse/de-outro"; _pi vps --undo --apply >/dev/null || c=$?
+      [ "${c}" = 3 ] && [ -d "${d}/root/var/lib/onion-pulse/de-outro" ] || echo "apagou pasta alheia (rc ${c})" ;;
+    tunel) touch "${d}/tunnel"; _pi key --apply >/dev/null; _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "rc ${c}" ;;
+    endereco) _pi key --apply >/dev/null; _pi notebook --host '-oProxyCommand=x' --port 22 --apply >/dev/null || c=$?; [ "${c}" = 2 ] && [ ! -e "${cf}" ] || echo "rc ${c}" ;;
+    esac
+  }
+  _good=1
+  for _case in ensaio instala repete desfaz chave-ruim allow pam soma alheio outra atalho recebedor sem-sudo chave apelido manual shell terminal marcador resto tunel endereco; do
+    _out="$(_pi_case "${_case}" 2>&1)"
+    if [ -z "${_out}" ]; then record_pass "pulse_setup: (${_case})"; else _good=0; record_fail "pulse_setup: (${_case})" "$(tr '\n' ' ' <<< "${_out}" | cut -c1-300)"; fi
+  done
+  # controle-positivo: os casos acima rodam o script limpo na mesma pasta em que cada mutante entra, e os mutantes só contam se todos passaram
+  while [ "${_good}" = 1 ] && IFS='~' read -r _m _case _from _to; do
+    [ -n "${_m}" ] || continue
+    _rc=0; python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
+      "${REPO_ROOT}/ops/pulse-share-setup.sh" "${r}/ops/pulse-share-setup.sh" "${_from}" "${_to}" || _rc=$?
+    if [ "${_rc}" -ne 0 ]; then record_fail "pulse_setup: mutante (${_m})" "a âncora não casou 1 vez"
+    elif [ -n "$(_pi_case "${_case}" 2>&1)" ]; then record_pass "pulse_setup: mutante sem ${_m} é morto pelo caso (${_case})"
+    else record_fail "pulse_setup: mutante (${_m})" "sobreviveu ao caso (${_case})"; fi
+    cp "${REPO_ROOT}/ops/pulse-share-setup.sh" "${r}/ops/"
+  done <<'MUT'
+o ensaio por padrão~ensaio~APPLY=0 UNDO=0~APPLY=1 UNDO=0
+o comando preso à chave~instala~restrict,command=~command=
+a recusa de allow e deny~allow~(allow|deny)(users|groups) ~nunca-casa
+a conferência do sshd~pam~'usepam yes' 'strictmodes yes'~'strictmodes yes'
+a soma do recebedor~soma~[ "$(sha256sum < "$SRC" | cut -d' ' -f1)" = "$SUM" ]~true
+a recusa do usuário alheio~alheio~*":$LIB:/bin/sh") return 0~*) return 0
+a recusa de trocar a chave~outra~[ "$(cat "$R$LIB/.ssh/authorized_keys")" != "$line" ]~false
+a recusa do atalho alheio~atalho~elif [ -e "$LINK" ] || [ -L "$LINK" ]; then stop 3~elif false; then stop 3
+a prova do recebedor instalado~recebedor~[ "$out" = "refused not-json" ] || stop 1 "o recebedor~true || stop 1 "o recebedor
+a prova do terminal~shell~&& ! grep -q 'uid=' <<< "$out"~
+a recusa do terminal~terminal~&& grep -q 'PTY allocation request failed' <<< "$out"~
+a conferência dos marcadores~marcador~  cfg_pair "$f"; body~  body
+a cópia que não se troca~marcador~[ -e "$f.bak-onion-pulse" ] || cp~cp
+a recusa da pasta alheia~resto~[ ! -e "$R$p" ] || stop 3 "$R$p existe~true || stop 3 "$R$p existe
+a prova do túnel~tunel~[ "$rc" = 255 ] && grep -q 'forwarding failed' <<< "$out"~true
+a recusa do apelido escrito à mão~manual~! grep -qiE "^[[:space:]]*Host~true || ! grep -qiE "^[[:space:]]*Host
+MUT
+  rm -r -- "${d}"
+}
+_family run_pulse_setup_selftests
 
 # ═══ ONION-BENCH: INÍCIO DO SUMÁRIO — daqui ao fim é MOTOR outra vez (agregação e veredito) ═══
 

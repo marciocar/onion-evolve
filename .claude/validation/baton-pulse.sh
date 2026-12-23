@@ -250,7 +250,7 @@ BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"; DIARY="0"
 SNAPSHOT="0"; SNAP_CONFLICT=""; SNAP_ARGS=()
 # o cabeçalho de colunas do --tsv é CONTRATO do retrato (--snapshot): o painel da vps-ops lê o pulse-latest.tsv por coluna.
 # Mudou o cabeçalho no Python, o --snapshot recusa gravar até este valor mudar junto (e o consumidor ser avisado).
-SNAPSHOT_HEADER=$'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail'
+SNAPSHOT_HEADER=$'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost'
 for _a in "$@"; do case "${_a}" in --snapshot|--tsv) ;; *) SNAP_ARGS+=("${_a}") ;; esac; done
 CHECKCAP="0"
 REPO=""; MAXI="${SESSION_CAP_DEFAULT}"; FMT="--markdown"; QUIET="0"; SINCE=""; LAST=""; IDLE="20"; STALL="15"; PEERS=""; NOPEERS="0"; FAMILY="1"; SKIP=""; NOGH="0"; SELF=""
@@ -818,7 +818,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
   "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" <<'PY'
-import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math
+import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math, socket
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
  load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
  cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov) = sys.argv[1:37]
@@ -964,7 +964,16 @@ except OSError: role = 'source'   # sem carimbo .onion-version = o core (a conve
 S = {}   # sid → dict
 def sess(sid):
     return S.setdefault(sid, {'sid': sid, 'name': '', 'cwd': '', 'pid': None, 'status': '', 'state': '', 'kind': '',
-                              'beacon': '', 'branch': '', 'started': None, 'act': None, 'act_src': '', 'src': []})
+                              'beacon': '', 'branch': '', 'host': '', 'started': None, 'act': None, 'act_src': '', 'src': []})
+# SAC-1521: o host de cada sessão é MEDIDO, nunca inventado. A lista de peers vem do `claude agents` DESTA máquina, e a
+# prova de que o processo é daqui é o pid vivo em /proc; o peer que traz o próprio `host` vale o que ele declara; o
+# farol traz o `host:` de quem o escreveu (`unknown` não é medida). Sem nenhuma das três provas, o campo fica vazio.
+LOCAL_HOST = socket.gethostname()
+def peer_host(x):
+    h = str(x.get('host') or '').strip()
+    if h: return h
+    pid = x.get('pid')
+    return LOCAL_HOST if str(pid).isdigit() and int(pid) > 0 and os.path.isdir(f'/proc/{int(pid)}') else ''
 peers_ok = False; PROCS = []
 def in_peers(s):   # a lista padrão ('peers') ou a de uma pasta de config declarada ('peers@<pasta>')
     return any(x == 'peers' or x.startswith('peers@') for x in s['src'])
@@ -980,7 +989,7 @@ if peers_file and not peers_src.startswith(('falhou', 'ausente', 'desligada')):
             s = sess(sid); s['src'].append('peers')
             s['name'] = str(x.get('name') or ''); s['cwd'] = real(str(x['cwd'])) if x.get('cwd') else ''
             s['pid'] = x.get('pid'); s['status'] = str(x.get('status') or ''); s['state'] = str(x.get('state') or '')
-            s['kind'] = str(x.get('kind') or '')
+            s['kind'] = str(x.get('kind') or ''); s['host'] = peer_host(x)
             if x.get('startedAt'): s['started'] = int(x['startedAt']) // (1000 if int(x['startedAt']) > 10**11 else 1)
     except Exception as e:
         gaps.append(f'lista de peers ilegível ({peers_file}): {e}'); peers_src = f'ilegível: {e}'
@@ -1019,7 +1028,7 @@ for ln in open(cfg_file, encoding='utf-8', errors='replace').read().splitlines()
         if fresh or not s['name']:
             s['name'] = str(x.get('name') or ''); s['cwd'] = real(str(x['cwd'])) if x.get('cwd') else ''
             s['pid'] = x.get('pid'); s['status'] = str(x.get('status') or ''); s['state'] = str(x.get('state') or '')
-            s['kind'] = str(x.get('kind') or '')
+            s['kind'] = str(x.get('kind') or ''); s['host'] = peer_host(x)
             if x.get('startedAt'): s['started'] = int(x['startedAt']) // (1000 if int(x['startedAt']) > 10**11 else 1)
 
 # ── faróis: este repo e a família ───────────────────────────────────────────────────────
@@ -1055,6 +1064,7 @@ else:
             ver = (r.stdout.strip() or 'ilegível') if r.returncode == 0 else f'erro rc {r.returncode}'
             s = sess(sid); s['src'].append('farol'); beacons_n += 1
             s['beacon'] = ver; s['branch'] = kv.get('branch', '')
+            if not s['host'] and kv.get('host', '').strip() not in ('', 'unknown'): s['host'] = kv['host'].strip()
             if not s['cwd']: s['cwd'] = real(kv.get('worktree') or rp)
             if kv.get('started_at', '').isdigit() and not s['started']: s['started'] = int(kv['started_at'])
             if kv.get('refreshed_at', '').isdigit():
@@ -2391,14 +2401,16 @@ if _tsv_out:
     except OSError as e:
         print(f'baton-pulse --diary: o TSV para o diário NÃO foi gravado: {e}', file=sys.stderr); _tsv_out = ''
 if fmt == '--tsv' or _tsv_out:
-    print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail')
+    # SAC-1521: a 9ª coluna (host) é opcional e só o cabeçalho e a linha `session` a trazem; toda outra linha segue com as 8
+    # colunas de sempre (o leitor por coluna lê a ausente como vazia: o adaptador da cena, o awk e o diary-beat).
+    print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost')
     for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
     if DRAIN: print('\t'.join(tsvc(x) for x in ('drain', '-', 'DRAIN', '-', DRAIN[1], '', 'load-history', drline(DRAIN))))
     if OFFLOAD: print('\t'.join(tsvc(x) for x in ('offload', OFFLOAD[0], OFFLOAD[2], OFFLOAD[3], '', '', 'offload-routes', ofline(OFFLOAD))))
     for x in LADDER: print('\t'.join(tsvc(v) for v in ('escalate', x[1], x[0], x[4], '', '', f'P{x[3] or "-"}', lline(x))))
     for s in sess_sorted:
         print('\t'.join(tsvc(x) for x in ('session', s['sid'], s['cls'], os.path.basename(s['cwd']), '' if s['idle_for'] is None else mins(s['idle_for']),
-              len(s['queue']), '+'.join(s['src']), f'{s["name"]} · {s["note"]} · rótulo {"/".join(s["labels"]) or "—"}' + (f' · batuta-de-projeto: {"sim" if s["grant"][1] else "não"} ({s["grant"][0]}, por {s["grant"][2]})' if s.get('grant') else '') + f' · fila: {"; ".join(s["queue"]) or "—"}' + f' · backlog: {"; ".join(c for c, _ in s.get("backlog", [])) or "—"}')))
+              len(s['queue']), '+'.join(s['src']), f'{s["name"]} · {s["note"]} · rótulo {"/".join(s["labels"]) or "—"}' + (f' · batuta-de-projeto: {"sim" if s["grant"][1] else "não"} ({s["grant"][0]}, por {s["grant"][2]})' if s.get('grant') else '') + f' · fila: {"; ".join(s["queue"]) or "—"}' + f' · backlog: {"; ".join(c for c, _ in s.get("backlog", [])) or "—"}', s['host'])))
     for o, v in sorted(orphan_queue.items()): print(f'orphan_queue\t{tsvc(o)}\t-\t-\t\t{len(v)}\tgrafo\t' + tsvc('; '.join(n for _, n, _ in v)))
     for p in prs: print('\t'.join(tsvc(x) for x in ('pr', p['ref'], 'CI_' + p['ci'].upper().replace(' ', '_'), p['branch'], '' if p['age'] is None else mins(p['age']), '', 'decide-census', p['state'])))
     for t in threads: print('\t'.join(tsvc(x) for x in ('thread', t['ref'], 'STOPPED' if t['stopped'] else 'MOVING', t['path'], '', '', 'decide-census', f'{t["label"]} · {t["state"]} · {t["actor"]}')))
