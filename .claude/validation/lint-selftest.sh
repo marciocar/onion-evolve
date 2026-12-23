@@ -59352,14 +59352,31 @@ run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
-  local out rc n_ok n_cases n_kill n_mut
+  local out rc cases=43 muts=79 last
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
-  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-quota-fallback-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 21 ] && [ "${n_mut}" -ge 39 ]; then
-    record_pass "task-manager-quota-fallback: ${n_ok}/${n_cases} casos verdes contra o Linear falso, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
+  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (43 casos, 79 mutantes): com o
+  # antigo (21 e 39), metade dela podia sumir com a família verde (KG-vps-413). Quem acrescenta caso sobe o piso junto.
+  _tmq_judge() {  # <rc> <saída> <piso de casos> <piso de mutantes>
+    local n_ok n_cases n_kill n_mut
+    read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-quota-fallback-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "$2")" || true
+    [ "$1" -eq 0 ] && [ -n "${n_mut:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] \
+      && [ "${n_cases}" -ge "$3" ] && [ "${n_mut}" -ge "$4" ]
+  }
+  if _tmq_judge "${rc}" "${out}" "${cases}" "${muts}"; then
+    last="$(grep -E '^task-manager-quota-fallback-bench: ' <<< "${out}")"
+    record_pass "task-manager-quota-fallback: ${last#*: }, contra o Linear falso, no piso de ${cases} casos e ${muts} mutantes"
   else
-    record_fail "task-manager-quota-fallback: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
+    record_fail "task-manager-quota-fallback: bancada" "rc=${rc} piso=${cases}/${muts} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
   fi
+  # MUTANTE do piso: a mesma linha verde com um caso, ou um mutante, a menos reprova; no piso antigo a encolhida passaria.
+  _tmq_line() { printf 'task-manager-quota-fallback-bench: %s/%s caso(s) verdes; %s/%s mutante(s) mordem; cópia limpa verde' "$1" "$1" "$2" "$2"; }
+  if _tmq_judge 0 "$(_tmq_line "${cases}" "${muts}")" "${cases}" "${muts}" \
+     && ! _tmq_judge 0 "$(_tmq_line "$((cases - 1))" "${muts}")" "${cases}" "${muts}" \
+     && ! _tmq_judge 0 "$(_tmq_line "${cases}" "$((muts - 1))")" "${cases}" "${muts}" \
+     && _tmq_judge 0 "$(_tmq_line "$((cases - 1))" "$((muts - 1))")" 21 39; then
+    record_pass "task-manager-quota-fallback: o piso morde (um caso ou um mutante a menos reprova; no piso antigo, 21 e 39, passava)"
+  else record_fail "task-manager-quota-fallback: piso" "a lista encolhida passou, ou a inteira foi recusada"; fi
+  unset -f _tmq_judge _tmq_line
 }
 _family run_task_manager_quota_fallback_selftests
 
