@@ -1159,13 +1159,19 @@ MUTANTS = [
 ]
 
 
+class Unjudged(str):
+    """Veredito de quem estourou o tempo: reprova o caso, mas não prova que ele viu o mutante."""
+
+
 def verdict(fn, tm=None):
     try:
         fn(tm)
         return ""
     except AssertionError as e:
         return str(e)
-    except Exception as e:  # noqa: BLE001 — o caso que estoura é vermelho, nunca some
+    except (subprocess.TimeoutExpired, TimeoutError, concurrent.futures.TimeoutError) as e:
+        return Unjudged(f"estouro de tempo {type(e).__name__}: {e}")
+    except (Exception, SystemExit) as e:  # noqa: BLE001 — o caso que estoura é vermelho, nunca some; SystemExit(0) sairia verde
         return f"exceção {type(e).__name__}: {e}"
 
 
@@ -1238,7 +1244,9 @@ def report(pool):
         if found != 1:
             fails.append(f"mutante «{name}»: a âncora aparece {found}× no {fname} (a cura mudou?)")
             continue
-        if msg:
+        if isinstance(msg, Unjudged):
+            fails.append(f"mutante «{name}»: não julguei, o caso ({target}) não terminou: {msg}")
+        elif msg:
             kills += 1
             print(f"ok   mutante «{name}» morde ({target}): {' '.join(msg.split())[:110]}")
         else:
