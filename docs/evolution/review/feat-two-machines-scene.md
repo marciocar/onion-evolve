@@ -2,7 +2,8 @@
 branch: feat/two-machines-scene
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 6f7baf8556583cd9f8e8675ffee419d766e35be49470a8fac43685cf05b8a6b2
+reviewed_code_sha256: 7b2d8dd0da80396f4d9591e89dd18f1ec331569e227ebe0f512ef8a4b0c5410b
 reviewed_head: af702198c98b5031e906d20d686321d589be9b1d
 findings_total: 24
 findings_real: 24
