@@ -3,17 +3,17 @@ branch: feat/kg-366-peer-impasse-via-core
 pr: pendente
 date: 2026-12-23
 reviewed_diff_sha256: pendente
-reviewed_head: 4a35f2abb
-findings_total: 13
-findings_real: 12
+reviewed_head: 9982a6128
+findings_total: 15
+findings_real: 14
 findings_blocking: 2
 tokens: 60000
 duration_min: 17
 findings_fixed: 4
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: refutador isolado (opus, agente kg366-refuter), duas passadas: o branch inteiro em aa1baac7f e o delta aa1baac7f..916dde4de; depois do rebase, delta-refuter-1223 nos deltas 735f6ac27 e 4a35f2abb
-nota: "tokens e minutos aproximados, declarados pelo refutador (45k e 12 min na 1ª passada; 15k e 5 min no delta); o custo das duas passadas do delta-refuter-1223 não foi medido e não está somado"
+reviewer: refutador isolado (opus, agente kg366-refuter), duas passadas: o branch inteiro em aa1baac7f e o delta aa1baac7f..916dde4de; depois do rebase, delta-refuter-1223 nos deltas 735f6ac27 e 4a35f2abb; kg366-delta-refuter no delta 4a35f2abb..9982a6128, APROVADO
+nota: "tokens e minutos aproximados, declarados pelo refutador (45k e 12 min na 1ª passada; 15k e 5 min no delta); o custo das duas passadas do delta-refuter-1223 e da passada do kg366-delta-refuter não foi medido e não está somado"
 ---
 
 # Passada adversarial: `feat/kg-366-peer-impasse-via-core`
@@ -71,3 +71,13 @@ Dos deltas do grafo, sem card próprio:
 - A4: o `method` do nó do hook cita a bancada rodada em 916dde4de, antes do rebase; o hook é byte a byte o mesmo.
 - A linha 13 é o resumo: a regra completa, com os exemplos de impasse e o card único do core, está em
   `P_PEER_IMPASSE_VIA_CORE`.
+
+## Passada do delta 4a35f2abb..9982a6128 (separador sem travessão no conjunto)
+
+O pré-voo reprovou o conjunto com caractere multibyte no hook. A troca pela alternância foi APROVADA: 0 divergências
+em 337.561 entradas, igual nos locales C e UTF-8, e o mutante (n2) morre pelo motivo certo. Dois achados, nenhum bloqueante:
+
+- (non-blocking) a causa do ✗ é falso positivo do leitor `shell-locale`: a isenção para regex de Python esquece o
+  `split`. A forma antiga já funcionava em `LC_ALL=C`. A cura do leitor sai em card próprio.
+- (non-blocking, LIMITE) nenhum caso da família cobre o travessão como separador do sujeito; tirar a alternância não
+  reprovaria a bancada. A lacuna já existia antes do delta.
