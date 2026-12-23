@@ -15993,7 +15993,8 @@ PY
   _mc_v_envfile() { local r; _mprt "$1"; : > "${F}/envfile-path"; _mpr "$1" writer apply --yes >/dev/null
     r="$(_mpr "$1" writer verify)"; MP_WHY="${r:0:600}"; _mprc "${r}" 1 && _mphas "${r}" "FALHA o PATH da unit não começa em ${VW}/bin (/usr/bin:/bin)" \
       && ! _mphas "${r}" "nao-se-imprime"; }
-  _mc_envguard() { local r; r="$(cd "${d}" && env ONION_MIGRATE_PY_ROOT="${R}" bash "$1" writer plan 2>&1)"; local rc=$?
+  # ambiente hostil de propósito: a variável do modo de teste vem exportada, e só o env -u salva o caso
+  _mc_envguard() { local r; r="$(export ONION_MIGRATE_PY_TEST=1; cd "${d}" && env -u ONION_MIGRATE_PY_TEST ONION_MIGRATE_PY_ROOT="${R}" bash "$1" writer plan 2>&1)"; local rc=$?
     MP_WHY="rc=${rc} ${r:0:300}"; [ "${rc}" = 3 ] && case "${r}" in *"sem ONION_MIGRATE_PY_TEST=1"*) true ;; *) false ;; esac; }
   _mpcase "(p1) runtime plan só lê: nada em /opt, nenhum uv" \
     '      say "o apply --yes faria (como root, por sudo):"' '      priv install -d "${PYROOT}"; say "o apply --yes faria (como root, por sudo):"' _mc_rt_plan
@@ -18141,8 +18142,11 @@ run_pre_push_selftests() {
   printf '#!/usr/bin/env bash\nexit 0\n' > "${d}/pfok.sh"
   export ONION_PREPUSH_PREFLIGHT="${d}/pfok.sh"   # EXPORTADO: vale também para as chamadas diretas ao hook
   _pp() {  # <env> <sha> [remote] [url] [ref] → rc do hook
+    # ambiente hostil de propósito: um ONION_PREPUSH_PR vazio exportado faria o caso «gh falhando» concluir «sem PR» e
+    # passar, e um ONION_PREPUSH_NO_WORKTREE=1 calaria o caso do «sha que não monta worktree»; só os env -u os salvam
     local rc=0
-    printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (cd "${REPO_ROOT}" && env ONION_PREPUSH_TEST=1 $1 bash "${hook}" "${3:-origin}" "${4:-u}" >/dev/null 2>&1) || rc=$?
+    printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (export ONION_PREPUSH_PR= ONION_PREPUSH_NO_WORKTREE=1; cd "${REPO_ROOT}" \
+      && env -u ONION_PREPUSH_PR -u ONION_PREPUSH_LINT -u ONION_PREPUSH_NO_WORKTREE ONION_PREPUSH_TEST=1 $1 bash "${hook}" "${3:-origin}" "${4:-u}" >/dev/null 2>&1) || rc=$?
     printf '%s' "${rc}"
   }
   # ARMADILHA: o <env> do _ppc passa por divisão de palavras (é string, não array). Valor com espaço parte; PATH vai por
@@ -18177,9 +18181,10 @@ run_pre_push_selftests() {
     | (cd "${REPO_ROOT}" && env ONION_PREPUSH_TEST=1 ${W} ONION_PREPUSH_LINT="${d}/eater.sh" bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
   if [ "${rc}" = 1 ]; then record_pass "pre-push: lint que lê o stdin não engole a ref seguinte (rc=1)"
   else record_fail "pre-push: stdin vazou para o lint" "a 2ª ref (com HARD) não foi julgada (rc=${rc})"; fi
-  # sem ONION_PREPUSH_TEST os pontos de teste NÃO valem: um ONION_PREPUSH_PR= vazio não desliga o hook
+  # sem ONION_PREPUSH_TEST os pontos de teste NÃO valem: um ONION_PREPUSH_PR= vazio não desliga o hook. O caso exporta a
+  # variável de propósito (ambiente hostil): só o env -u o salva, venha ela ou não do shell de quem roda a bancada
   rc=0
-  printf 'refs/heads/x %s refs/heads/x %s\n' "${S}" "${Z}" | (cd "${REPO_ROOT}" && env PATH="${d}/ghfail:${PATH}" ONION_PREPUSH_PR= bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+  printf 'refs/heads/x %s refs/heads/x %s\n' "${S}" "${Z}" | (export ONION_PREPUSH_TEST=1; cd "${REPO_ROOT}" && env -u ONION_PREPUSH_TEST PATH="${d}/ghfail:${PATH}" ONION_PREPUSH_PR= bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
   if [ "${rc}" = 1 ]; then record_pass "pre-push: ponto de teste sem ONION_PREPUSH_TEST é ignorado (rc=1)"
   else record_fail "pre-push: ponto de teste vazou" "ONION_PREPUSH_PR= sem TEST desligou o hook (rc=${rc})"; fi
   # marcador do pr-finalize: o MESMO commit não é relintado, NEM depende do gh; outro commit é relintado
@@ -18620,7 +18625,7 @@ PYM
     ( cd "${sb}/w" && printf 'v-v1\n' > .claude/validation/lint-rules.md && echo 1 > verdict && git add -A && git commit -qm bad && echo 0 > verdict ) >/dev/null 2>&1
     rc=0
     printf 'refs/heads/feat/x %s refs/heads/feat/x %s\n' "$(git -C "${sb}/w" rev-parse HEAD)" "${Z}" \
-      | (cd "${sb}/w" && env ONION_PREPUSH_TEST=1 ONION_PREPUSH_PR=9 ONION_PREPUSH_LINT=.claude/validation/lint-artifacts.sh bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+      | (export ONION_PREPUSH_NO_WORKTREE=1; cd "${sb}/w" && env -u ONION_PREPUSH_NO_WORKTREE ONION_PREPUSH_TEST=1 ONION_PREPUSH_PR=9 ONION_PREPUSH_LINT=.claude/validation/lint-artifacts.sh bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
     if [ "${rc}" = 1 ]; then record_pass "pre-push: commit com HARD e árvore limpa → RECUSA (julga o commit)"
     else record_fail "pre-push: julgou a árvore" "rc=${rc}"; fi
   fi
@@ -34572,8 +34577,10 @@ run_assemble_plugin_selftests() {
   printf -- '---\nname: ping\ndescription: x\ncategory: quick\ntags: [a, b, c]\nversion: "1.0.0"\nupdated: "2026-09-03"\n---\n# ping\n' > "${_g}/src/.claude/commands/quick/ping.md"
   printf 'PLUGIN_NAME="gprobe"\nPLUGIN_VERSION="0.1.0"\nPLUGIN_DESC="g"\nKEYWORDS=(g)\nCOMMANDS=(.claude/commands/quick/ping.md)\nAGENTS=()\nUTILS=()\nVALIDATION=()\nTEMPLATES=()\nSKILLS=()\nHOOKS=()\nDOCS=()\n' > "${_g}/src/.claude/utils/marketplace/verticals/gprobe.manifest.sh"
   ( cd "${_g}/src" && git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm seed ) >/dev/null 2>&1
-  _gver() { bash "${_g}/src/.claude/utils/marketplace/assemble-plugin.sh" \
-              "${_g}/src/.claude/utils/marketplace/verticals/gprobe.manifest.sh" "${_g}/src" >/dev/null 2>&1
+  # ambiente hostil de propósito: o anterior vem exportado para uma pasta que não existe, e só o env -u salva o caso
+  _gver() { ( export ONION_PLUGIN_PRIOR_DIR="${_g}/anterior-hostil"; env -u ONION_PLUGIN_PRIOR_DIR -u ONION_PLUGIN_VERSION_DERIVED \
+              bash "${_g}/src/.claude/utils/marketplace/assemble-plugin.sh" \
+              "${_g}/src/.claude/utils/marketplace/verticals/gprobe.manifest.sh" "${_g}/src" >/dev/null 2>&1 )
             sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${_g}/src/plugins/gprobe/.claude-plugin/plugin.json" | head -1; }
   _gver >/dev/null
   ( cd "${_g}/src" && git add -A && git -c user.email=t@t -c user.name=t commit -qm gen ) >/dev/null 2>&1
@@ -44888,17 +44895,25 @@ run_plugin_version_derived_selftests() {
   local man="${d}/src/.claude/utils/marketplace/verticals/probe.manifest.sh" pub="${d}/pub/plugins/probe"
   _vof() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/.claude-plugin/plugin.json" 2>/dev/null | head -1; }
   local v1 v2 v3
+  # ambiente hostil de propósito: a variável vem exportada para um «probe» publicado de versão alta. O env -u do _vasm salva
+  # (a), (b) e (e), que afirmam a falta dela; o caso (f) roda SEM env -u, porque lá quem a limpa é o próprio materialize
+  local -x ONION_PLUGIN_PRIOR_DIR="${d}/anterior-hostil"
+  mkdir -p "${ONION_PLUGIN_PRIOR_DIR}/.claude-plugin"
+  printf '{\n  "name": "probe",\n  "version": "9.9.50"\n}\n' > "${ONION_PLUGIN_PRIOR_DIR}/.claude-plugin/plugin.json"
+  printf '{\n  "tree_sha": "hostil"\n}\n' > "${ONION_PLUGIN_PRIOR_DIR}/.claude-plugin/provenance.json"
+  unset ONION_PLUGIN_VERSION_DERIVED   # o (d) a liga em linha; vinda do shell de quem roda, derrubaria (b), (c) e (f)
+  _vasm() { env -u ONION_PLUGIN_PRIOR_DIR bash "${asm}" "$@"; }
 
   # (a) 1ª geração (destino sem plugin publicado, sem ONION_PLUGIN_PRIOR_DIR) ⇒ a versão do manifesto
-  bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v1="$(_vof "${pub}")"
+  _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v1="$(_vof "${pub}")"
   if [ "${v1}" = "0.1.0" ]; then record_pass "plugin-version-derived: (a) 1ª geração usa a versão do manifesto (${v1})"
   else record_fail "plugin-version-derived: (a)" "esperava 0.1.0 na 1ª geração, veio '${v1}'"; fi
 
   # (b) o destino JÁ É o publicado: conteúdo mudou ⇒ +1; nada mudou ⇒ o mesmo (idempotente). O anterior é
   #     lido ANTES do `rm -rf` do destino — a cicatriz de 2026-09 (255 publicadas zeradas) mora aqui.
   printf '# ping v2\n' >> "${d}/src/.claude/commands/quick/ping.md"
-  bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v2="$(_vof "${pub}")"
-  bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v3="$(_vof "${pub}")"
+  _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v2="$(_vof "${pub}")"
+  _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v3="$(_vof "${pub}")"
   if [ "${v2}" = "0.1.1" ] && [ "${v3}" = "0.1.1" ]; then
     record_pass "plugin-version-derived: (b) no destino publicado: conteúdo mudou ⇒ 0.1.1; remontar sem mudança mantém 0.1.1"
   else record_fail "plugin-version-derived: (b)" "mudou=${v2} remontado=${v3} (esperado 0.1.1/0.1.1)"; fi
@@ -44911,7 +44926,7 @@ run_plugin_version_derived_selftests() {
   else record_fail "plugin-version-derived: (c)" "esperava 0.1.2 com o anterior em ONION_PLUGIN_PRIOR_DIR, veio '${v1}'"; fi
 
   # (d) ONION_PLUGIN_VERSION_DERIVED=0 ⇒ versão do manifesto (legado)
-  v1="$(ONION_PLUGIN_VERSION_DERIVED=0 bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; _vof "${pub}")"
+  v1="$(ONION_PLUGIN_VERSION_DERIVED=0 _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; _vof "${pub}")"
   if [ "${v1}" = "0.1.0" ]; then record_pass "plugin-version-derived: (d) ONION_PLUGIN_VERSION_DERIVED=0 ⇒ versão do manifesto (legado)"
   else record_fail "plugin-version-derived: (d)" "esperava 0.1.0, veio ${v1}"; fi
 
@@ -44921,7 +44936,7 @@ run_plugin_version_derived_selftests() {
   mkdir -p "${d}/src/plugins/probe/.claude-plugin"
   printf '{\n  "name": "probe",\n  "version": "9.9.99"\n}\n' > "${d}/src/plugins/probe/.claude-plugin/plugin.json"
   printf '{\n  "tree_sha": "nao-e-este"\n}\n' > "${d}/src/plugins/probe/.claude-plugin/provenance.json"
-  bash "${asm}" "${man}" "${d}/src" "${d}/novo/probe" >/dev/null 2>&1; v1="$(_vof "${d}/novo/probe")"
+  _vasm "${man}" "${d}/src" "${d}/novo/probe" >/dev/null 2>&1; v1="$(_vof "${d}/novo/probe")"
   if [ "${v1}" = "0.1.0" ]; then record_pass "plugin-version-derived: (e) plugins/ no repo-fonte NÃO dita a versão (destino novo sem anterior ⇒ ${v1})"
   else record_fail "plugin-version-derived: (e)" "a versão veio do plugins/ da FONTE ('${v1}') — o anterior tem de ser o publicado, não uma cópia no core"; fi
   rm -rf "${d}/src/plugins"
@@ -44956,6 +44971,7 @@ run_plugin_version_derived_selftests() {
     record_pass "plugin-version-derived: (f) o materialize lê o plugin PUBLICADO no alvo antes de remontar (${m1} → ${m2})"
   else record_fail "plugin-version-derived: (f)" "rc=${mrc} 1ª=${m1} 2ª=${m2} (esperado 0.1.0 → 0.1.1) — o materialize apagou o anterior antes do assembler?"; fi
 
+  unset -f _vasm
   rm -rf "${d}"
 }
 _family run_plugin_version_derived_selftests
@@ -45933,7 +45949,7 @@ run_kg_gate_ci_selftests() {
   # (b)-(d) rodam sem GITHUB_ACTIONS: a bancada roda no CI, e lá o wrapper recusa a variável de propósito (caso e)
   local rc out
   # (a) o vendor de release passa sem a variável (a linha de base do caso)
-  if (cd "${sb}" && bash ops/kg-gate-ci.sh >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  if (cd "${sb}" && env -u KG_GATE_ALLOW_UNRELEASED bash ops/kg-gate-ci.sh >/dev/null 2>&1); then rc=0; else rc=$?; fi
   if [ "${rc}" = 0 ]; then record_pass "kg-gate-ci: (a) vendor de release passa sem a variável (rc 0)"
   else record_fail "kg-gate-ci: (a) vendor de release" "rc=${rc}"; fi
   # (i) sem a lista de --exclude (fonte única) o wrapper não julga: rc 2, nunca verde por ausência
@@ -45963,9 +45979,11 @@ run_kg_gate_ci_selftests() {
   if [ "${rb}" = 2 ] && [ "${ru}" = 0 ]; then record_pass "kg-gate-ci: (h) base que não resolve sai rc 2, e o --update não passa pelo --touched"
   else record_fail "kg-gate-ci: (h) base ausente" "sem-base=${rb} update=${ru}"; fi
   python3 -I -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["unreleased"] = True; d["tag"] = "unreleased"; json.dump(d, open(p, "w"), indent=2)' "${sb}/vendor/kg-ssot/.kg-ssot-version"
-  # (b) vendor de bancada SEM a variável (o CI normal) → reprova; e com valor que não é 1, também
+  # (b) vendor de bancada SEM a variável (o CI normal) → reprova; e com valor que não é 1, também. AMBIENTE HOSTIL de
+  #     propósito: o caso exporta a variável e só o env -u o salva. Quem roda a bancada pode trazê-la exportada (a bancada
+  #     pré-tag do kg-ssot 4.82.0, 2026-12-23: 1 falha igual nos dois lados, do roteiro e não do produto).
   local r1 r2
-  if (cd "${sb}" && bash ops/kg-gate-ci.sh >/dev/null 2>&1); then r1=0; else r1=$?; fi
+  if (export KG_GATE_ALLOW_UNRELEASED=1; cd "${sb}" && env -u KG_GATE_ALLOW_UNRELEASED bash ops/kg-gate-ci.sh >/dev/null 2>&1); then r1=0; else r1=$?; fi
   if (cd "${sb}" && env -u GITHUB_ACTIONS KG_GATE_ALLOW_UNRELEASED=yes bash ops/kg-gate-ci.sh >/dev/null 2>&1); then r2=0; else r2=$?; fi
   if [ "${r1}" = 1 ] && [ "${r2}" = 1 ]; then record_pass "kg-gate-ci: (b) vendor unreleased sem KG_GATE_ALLOW_UNRELEASED=1 REPROVA (rc 1)"
   else record_fail "kg-gate-ci: (b) vendor unreleased sem a variável" "sem=${r1} yes=${r2}"; fi
