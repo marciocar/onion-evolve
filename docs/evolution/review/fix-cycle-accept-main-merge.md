@@ -3,7 +3,7 @@ branch: fix/cycle-accept-main-merge
 pr: pendente
 date: 2026-12-23
 reviewed_diff_sha256: pendente
-reviewed_head: 354268a0bcfc251ceba4e371857f1ff2afc99348
+reviewed_head: c9a901914fd3a0904afeaecaea624126235bce04
 findings_total: 14
 findings_real: 14
 findings_blocking: 4
