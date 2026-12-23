@@ -87,6 +87,7 @@ _LINT_SUMMARY_REACHED=0
 _lint_on_exit() {
   local rc="$1"
   trap - EXIT                                     # sem recursao
+  if [ -n "${_PAR_DIR:-}" ]; then _par_stop; fi   # nenhum trabalhador sobrevive ao lint (regras em paralelo)
   if [ "${_LINT_SUMMARY_REACHED}" -eq 1 ]; then exit "${rc}"; fi
   if [ "${_LT_ON:-0}" -eq 1 ] && [ -n "${_LT_CUR:-}" ]; then
     echo "ONION_LINT_TIMING: regra em curso ao morrer: ${_LT_CUR} ($(( (${EPOCHREALTIME/[.,]/} - _LT_T0) / 1000000 ))s)" >&2
@@ -119,7 +120,7 @@ if [ "${ONION_LINT_TIMING:-0}" = 1 ] && [ -z "${EPOCHREALTIME:-}" ]; then
   echo "ONION_LINT_TIMING: este bash não tem EPOCHREALTIME (exige bash 5) — tempo por regra DESLIGADO, não medido" >&2
 elif [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
   _LT_ON=1
-  _LT_CUR=""; _LT_T0=0; _LT_ROWS=()
+  _LT_CUR=""; _LT_T0=0; _LT_ROWS=(); _LT_PARENT_US=0; _LT_JOB_US=""   # _LT_JOB_US: o tempo medido no trabalhador
   _LT_START="${EPOCHREALTIME/[.,]/}"
   # TSV que não se grava AVISA e segue sem ele: sob `set -e` a escrita falha mataria o lint (a medição nunca derruba o veredito)
   if [ -n "${ONION_LINT_TIMING_FILE:-}" ] && ! { : > "${ONION_LINT_TIMING_FILE}"; } 2>/dev/null; then
@@ -129,7 +130,9 @@ elif [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
   _lint_timing_tick() {
     local now="${EPOCHREALTIME/[.,]/}"
     if [ -n "${_LT_CUR}" ]; then
-      _LT_ROWS+=("$(( now - _LT_T0 ))"$'\t'"${_LT_CUR}")
+      _LT_PARENT_US=$(( _LT_PARENT_US + now - _LT_T0 ))
+      # regra que rodou num trabalhador: vale o tempo DELA, não a espera do pai (que segue contada em _LT_PARENT_US)
+      _LT_ROWS+=("${_LT_JOB_US:-$(( now - _LT_T0 ))}"$'\t'"${_LT_CUR}"); _LT_JOB_US=""
       # grava ao fechar cada regra: a medida parcial sobrevive a timeout ou morte do lint
       if [ -n "${ONION_LINT_TIMING_FILE:-}" ]; then { printf '%s\n' "${_LT_ROWS[-1]}" >> "${ONION_LINT_TIMING_FILE}"; } 2>/dev/null || true; fi
       _LT_CUR=""
@@ -146,14 +149,14 @@ elif [ "${ONION_LINT_TIMING:-0}" = 1 ]; then
     [[ "${soft}" =~ ^[0-9]+([.][0-9]+)?$ ]] || soft=15
     [ "${#_LT_ROWS[@]}" -gt 0 ] || { echo "ONION_LINT_TIMING: nenhuma regra medida" >&2; return 0; }
     printf '%s\n' "${_LT_ROWS[@]}" | sort -t$'\t' -k1,1nr | awk -F'\t' -v top="${top}" -v soft="${soft}" \
-      -v total="$(( end - _LT_START ))" '
+      -v total="$(( end - _LT_START ))" -v parent="${_LT_PARENT_US}" '
       { n++; sum += $1; if (n <= top) rows[n] = sprintf("  %8.2fs  %s", $1/1e6, $2)
         if ($1/1e6 > soft) warn[++w] = sprintf("AVISO SOFT (teto de %ss, ONION_LINT_RULE_SOFT_S): %s levou %.2fs", soft, $2, $1/1e6) }
       END {
         print "" > "/dev/stderr"
         print "=== Tempo por regra (ONION_LINT_TIMING) — as " (n < top ? n : top) " mais lentas ===" > "/dev/stderr"
         for (i = 1; i <= n && i <= top; i++) print rows[i] > "/dev/stderr"
-        printf "  total %.2fs · em regras %.2fs · fora das regras %.2fs · %d regras medidas\n", total/1e6, sum/1e6, (total-sum)/1e6, n > "/dev/stderr"
+        printf "  total %.2fs · em regras %.2fs · fora das regras %.2fs · %d regras medidas\n", total/1e6, sum/1e6, (total-parent)/1e6, n > "/dev/stderr"
         for (i = 1; i <= w; i++) print warn[i] > "/dev/stderr"
       }'
     return 0
@@ -5164,6 +5167,163 @@ check_backtick_path_refs() {
 }
 
 # ===========================================================================
+# REGRAS LENTAS EM PARALELO (KG-vps-432, 2026-12-23)
+# ===========================================================================
+# As regras de _PAR_RULES rodam antes da hora, em poucos trabalhadores de fundo. A CHAMADA de cada uma continua onde
+# sempre esteve (`check_x` no nível do script): ali o pai espera o resultado, imprime a saída e soma as contagens. Por
+# isso a ordem, o sumário, o ONION_LINT_HARD_FILE e o código de saída são os da série.
+#   POR QUE POR REGRA, e não por grafo dentro da regra: as lentas são juízes diferentes (bash, awk, python), cada um
+#   com o próprio laço e agregado do corpus (paridade, baseline, projeção); fatiar por grafo mexeria no veredito de
+#   cada um. Aqui nenhum juiz muda.
+#   ENTRA NA LISTA a regra que só lê o repo, só escreve em mktemp e não grava variável que outra regra leia. O que ela
+#   muda no shell e o pai precisa é só o que _par_run_rule devolve: as três contagens e os «não se aplica».
+#   NUNCA VERDE SEM MEDIR: trabalhador morto, regra que sai sem estado, linha VIOLATION perdida ou espera estourada
+#   derrubam o lint pelo caminho da morte (rc 2, «NAO PUDE JULGAR»). Regra que nenhum trabalhador pegou roda no pai.
+#   ONION_LINT_JOBS=N: processos do lint ao mesmo tempo, com o pai (1 = série). Sem ela: até 4, limitado pelas CPUs e
+#   pela carga da máquina. ONION_LINT_JOB_TIMEOUT_S: teto da espera por UMA regra (padrão 1800 s).
+# Da mais cara para a mais barata (medido em 2026-12-23): a fila é consumida nesta ordem.
+_PAR_RULES=(
+  check_generated_projection_sync check_kg_view_sync check_kg_census_parity check_inventory_total_drift
+  check_kg_born_marker check_kg_radar_integrity check_evolution_links check_kg_machine_path check_kg_yaml_validity
+  check_kg_verification_coverage check_identifier_language check_kg_projection check_vendored_surface_clean
+  check_kg_trace_resolve check_kg_read_index_sync check_kb_vendored_links check_kg_backlog check_projection_safety
+)
+_PAR_DIR=""; _PAR_PIDS=()
+declare -A _PAR_DEF=() _PAR_BOUND=()
+
+_par_jobs() {  # → quantos processos usar (1 = série)
+  local want="${ONION_LINT_JOBS:-}" cpus load
+  if [ -n "${want}" ]; then
+    if [[ "${want}" =~ ^[1-9][0-9]?$ ]]; then printf '%s' "${want}"
+    else echo "ONION_LINT_JOBS='${want}' inválido (1 a 99) — sigo em série" >&2; printf 1; fi
+    return 0
+  fi
+  want=4
+  cpus="$(getconf _NPROCESSORS_ONLN 2>/dev/null || true)"
+  [[ "${cpus}" =~ ^[1-9][0-9]*$ ]] || { printf 1; return 0; }
+  [ "${cpus}" -ge "${want}" ] || want="${cpus}"
+  # carga (1 min) por CPU: >= 1 tira um, >= 1,5 deixa dois, >= 2 volta à série. Sem /proc/loadavg só as CPUs limitam.
+  if [ -r /proc/loadavg ]; then
+    read -r load _ < /proc/loadavg; load="${load%%.*}"
+    if   [ "${load}" -ge $(( cpus * 2 )) ]; then want=1
+    elif [ $(( load * 2 )) -ge $(( cpus * 3 )) ] && [ "${want}" -gt 2 ]; then want=2
+    elif [ "${load}" -ge "${cpus}" ] && [ "${want}" -gt 3 ]; then want=3; fi
+  fi
+  printf '%s' "${want}"
+}
+
+_par_run_rule() {  # $1=regra — roda num subshell com `set -e`, como no nível do script; o estado só nasce se ela chega ao fim
+  local r="$1" base="${_PAR_DIR}/$1" n na=""
+  HARD_COUNT=0; SOFT_COUNT=0; TOTAL_COUNT=0; NA_COUNT=0; NA_RULES=""; RULE_NA_SEEN=()
+  if [ -n "${ONION_LINT_HARD_FILE:-}" ]; then ONION_LINT_HARD_FILE="${base}.hard"; : > "${base}.hard"; fi
+  "${r}"
+  for n in "${!RULE_NA_SEEN[@]}"; do na="${na} ${n}"; done
+  printf '%s %s %s%s\n' "${HARD_COUNT}" "${SOFT_COUNT}" "${TOTAL_COUNT}" "${na}" > "${base}.state"
+}
+
+_par_worker() {  # $1=número do trabalhador — líder do próprio grupo de processos (ver _par_start)
+  trap - EXIT; set +e +m
+  local r rc t0 t1 base
+  # o pai pode sumir por SIGKILL, sem trap: o vigia derruba o grupo inteiro
+  ( while kill -0 "$$" 2>/dev/null; do sleep 2; done; kill -KILL -- "-$2" ) >/dev/null 2>&1 &
+  for r in "${_PAR_RULES[@]}"; do
+    [ -n "${_PAR_DEF[${r}]:-}" ] || continue
+    ln -s "$1" "${_PAR_DIR}/${r}.claim" 2>/dev/null || continue     # atômico: um dono por regra
+    base="${_PAR_DIR}/${r}"; t0="${EPOCHREALTIME:-0}"
+    if [ "${_PAR_MERGED}" -eq 1 ]; then ( set -e; _par_run_rule "${r}" ) > "${base}.out" 2>&1
+    else ( set -e; _par_run_rule "${r}" ) > "${base}.out" 2> "${base}.err"; fi
+    rc=$?; t1="${EPOCHREALTIME:-0}"
+    printf '%s %s\n' "${rc}" "$(( ${t1/[.,]/} - ${t0/[.,]/} ))" > "${base}.tmp" && mv "${base}.tmp" "${base}.done" || exit 1
+  done
+  exit 0
+}
+
+_par_start() {
+  local jobs r k def
+  [ -z "${ONLY_PATH}" ] || return 0        # --only julga um arquivo: a rodada já é curta
+  jobs="$(_par_jobs)"; [ "${jobs}" -gt 1 ] || return 0
+  _PAR_DIR="$(mktemp -d)" || { _PAR_DIR=""; return 0; }
+  # sem trap, o Ctrl-C que chega durante um filho que o trata não encerra o bash, e os trabalhadores seguem (medido)
+  trap 'exit 130' INT
+  # a definição que está mais abaixo no arquivo ainda não foi lida: extrai do próprio fonte. O _par_bind só usa o
+  # resultado se ela for IDÊNTICA à que o bash leu depois; se não for, a regra roda em série.
+  for r in "${_PAR_RULES[@]}"; do
+    if ! declare -F "${r}" >/dev/null; then
+      def="$(sed -n "/^${r}() {\$/,/^}\$/p" "${BASH_SOURCE[0]}")"
+      { [ -n "${def}" ] && eval "${def}"; } 2>/dev/null || continue
+    fi
+    _PAR_DEF["${r}"]="$(declare -f "${r}")"
+  done
+  [ "${RULE_MAP_BUILT}" = 1 ] || _rule_map_build
+  _PAR_MERGED=0; if [ /dev/stdout -ef /dev/stderr ]; then _PAR_MERGED=1; fi   # `2>&1` do chamador: mantém o intercalado
+  for (( k = 1; k < jobs; k++ )); do
+    # set -m dá a cada trabalhador um grupo de processos próprio: _par_stop derruba ele e os filhos, e só eles
+    set -m; { _par_worker "${k}" "${BASHPID}"; } </dev/null >/dev/null 2>&1 & set +m
+    _PAR_PIDS[k]=$!
+  done
+  _par_bind
+}
+
+# troca a regra pela espera do resultado; chamada de novo depois das definições tardias, que desfazem a troca
+_par_bind() {
+  [ -n "${_PAR_DIR}" ] || return 0
+  local r
+  for r in "${_PAR_RULES[@]}"; do
+    [ -z "${_PAR_BOUND[${r}]:-}" ] && [ -n "${_PAR_DEF[${r}]:-}" ] || continue
+    [ "$(declare -f "${r}")" = "${_PAR_DEF[${r}]}" ] || continue
+    eval "${r}() { _par_join ${r}; }"
+  done
+}
+
+_par_dead() { echo "NÃO MEDIDO: $1 — $2"; }
+
+_par_join() {  # $1=regra — devolve o mesmo que a regra devolveria em série
+  local r="$1" base="${_PAR_DIR}/$1" rc="" us=0 owner t0="${SECONDS}" h s t na n seen
+  _PAR_BOUND["${r}"]=1
+  if ln -s parent "${base}.claim" 2>/dev/null || [ ! -L "${base}.claim" ]; then
+    eval "${_PAR_DEF[${r}]}"; "${r}"; return     # ninguém pegou: roda aqui, em série
+  fi
+  owner="$(readlink "${base}.claim")"
+  while [ ! -f "${base}.done" ]; do
+    if ! kill -0 "${_PAR_PIDS[${owner}]:-0}" 2>/dev/null; then
+      [ -f "${base}.done" ] && break             # terminou entre as duas leituras
+      _par_dead "${r}" "o trabalhador ${owner} do lint morreu antes de entregar o resultado"; return 2
+    fi
+    if [ $(( SECONDS - t0 )) -ge "${ONION_LINT_JOB_TIMEOUT_S:-1800}" ]; then
+      _par_dead "${r}" "a espera passou de ${ONION_LINT_JOB_TIMEOUT_S:-1800} s (ONION_LINT_JOB_TIMEOUT_S)"; return 2
+    fi
+    sleep 0.1
+  done
+  read -r rc us < "${base}.done" || true
+  if [ "${_LT_ON}" -eq 1 ]; then _LT_JOB_US="${us}"; fi
+  [[ "${rc}" =~ ^[0-9]+$ ]] || { _par_dead "${r}" "resultado ilegível do trabalhador ${owner}"; return 2; }
+  h=""; if [ -f "${base}.state" ]; then read -r h s t na < "${base}.state" || true; fi
+  # «não se aplica» sai uma vez por regra no lint inteiro: a linha que o pai já imprimiu não se repete
+  seen=""; for n in ${na:-}; do if [ -n "${RULE_NA_SEEN[${n}]:-}" ]; then seen="${seen}|${n}"; fi; done
+  if [ -n "${seen}" ]; then grep -vE "^NÃO SE APLICA: REGRA (${seen#|}) \(" "${base}.out" || true; else cat "${base}.out"; fi
+  if [ -s "${base}.err" ]; then cat "${base}.err" >&2; fi
+  if [ -s "${base}.hard" ]; then cat "${base}.hard" >> "${ONION_LINT_HARD_FILE}"; fi
+  if [ "${rc}" -ne 0 ]; then echo "NÃO MEDIDO: ${r} — a regra morreu no trabalhador ${owner} (rc=${rc})" >&2; return "${rc}"; fi
+  [[ "${h} ${s:-} ${t:-}" =~ ^[0-9]+\ [0-9]+\ [0-9]+$ ]] || { _par_dead "${r}" "a regra saiu sem entregar as contagens"; return 2; }
+  n="$(grep -c '^VIOLATION: ' "${base}.out" || true)"
+  [ "${n}" -ge "${t}" ] || { _par_dead "${r}" "contou ${t} violações e a saída traz ${n}"; return 2; }
+  HARD_COUNT=$(( HARD_COUNT + h )); SOFT_COUNT=$(( SOFT_COUNT + s )); TOTAL_COUNT=$(( TOTAL_COUNT + t ))
+  for n in ${na:-}; do
+    [ -z "${RULE_NA_SEEN[${n}]:-}" ] || continue
+    RULE_NA_SEEN["${n}"]=1; NA_COUNT=$(( NA_COUNT + 1 )); NA_RULES="${NA_RULES:+${NA_RULES}, }${n}"
+  done
+  return 0
+}
+
+_par_stop() {  # encerra os trabalhadores (o grupo de cada um) e apaga a pasta
+  local p d="${_PAR_DIR}"
+  _PAR_DIR=""
+  for p in "${_PAR_PIDS[@]}"; do kill -KILL -- "-${p}" 2>/dev/null || true; done
+  { for p in "${_PAR_PIDS[@]}"; do wait "${p}" || true; done; } 2>/dev/null
+  rm -rf "${d}" || true
+}
+
+# ===========================================================================
 # EXECUÇÃO DAS CHECAGENS
 # ===========================================================================
 echo "=== Onion Lint — iniciando validação em ${CLAUDE_DIR} ==="
@@ -5186,6 +5346,8 @@ fi
 # regra abaixo é vacuidade — a mesma razão pela qual o /meta:kg-freshness checa
 # legibilidade antes de emitir veredito sobre um grafo.
 check_scan_sanity
+
+_par_start    # as regras lentas começam aqui; a chamada de cada uma segue no lugar dela
 
 check_agent_frontmatter
 check_agent_tool_names
@@ -5893,6 +6055,7 @@ check_family_topology_sync
 check_federation_outbox_membership
 check_kg_narration_valid
 check_backtick_path_refs
+_par_bind     # definidas depois do _par_start
 check_kg_yaml_validity
 check_kg_census_parity
 check_marketplace_root_sync
@@ -6094,6 +6257,7 @@ check_kg_machine_path() {
   [ "${_err}" = /dev/null ] || rm -f "${_err}"
   return 0
 }
+_par_bind
 check_kg_machine_path
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -6652,6 +6816,7 @@ check_kg_projection() {
   done <<< "${_out}"
   return 0
 }
+_par_bind
 check_kg_projection
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -7161,6 +7326,7 @@ check_cycle_map_sync
 # ===========================================================================
 _LINT_SUMMARY_REACHED=1   # daqui para baixo, a saida E veredito (ver o trap no topo)
 if [ "${_LT_ON}" -eq 1 ]; then trap - DEBUG; _lint_timing_report || true; fi   # relatório que falha (stderr cheio) nunca come o sumário
+if [ -n "${_PAR_DIR}" ]; then _par_stop; fi
 echo ""
 echo "=== Sumário ==="
 echo "  Violações HARD : ${HARD_COUNT}"

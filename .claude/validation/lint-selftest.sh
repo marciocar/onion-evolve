@@ -80269,6 +80269,128 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
 }
 _family run_member_class_selftests
 
+# lint-parallel — as regras lentas do lint em trabalhadores de fundo (KG-vps-432, 2026-12-23). O paralelo só vale se o
+# veredito for o da série e se trabalhador morto NUNCA sair verde. O sandbox é um repo mínimo com juízes de fixture (os
+# de verdade têm as famílias deles): (a) limpo e (b) com violações em 3 regras paralelas e 1 em série, série e paralelo
+# dão stdout, stderr, rc e ONION_LINT_HARD_FILE iguais; (c) o «não se aplica» do papel; (d) trabalhador morto; (e) lint
+# interrompido não deixa processo nem pasta; (f) espera estourada; (g) tempo por regra; (h) valor inválido; (j) regra que
+# morre. Roda DENTRO da família lint_timing: família própria seria a 52ª ligada ao resíduo pelo fecho do
+# lint-artifacts.sh, e o teto de 51 (selector_per_file) é catraca. Mutantes: ignorar o rc, perder a contagem, trocar a ordem de junção, trabalhador morto que passa.
+_lint_parallel_cases() {
+  echo ""
+  echo "▸ lint-parallel — regras lentas em paralelo com o mesmo veredito da série, e trabalhador morto nunca sai verde"
+  local sb r v lint n p i
+  sb="$(TMPDIR=/tmp mktemp -d)"; r="${sb}/r"; v="${r}/.claude/validation"; lint="${v}/lint-artifacts.sh"
+  mkdir -p "${v}" "${r}/.claude/utils" "${r}/.claude/agents/meta" "${r}/docs/evolution" "${sb}/tmp"
+  cp "${REPO_ROOT}/.claude/validation/lint-artifacts.sh" "${v}/"; cp "${REPO_ROOT}/.claude/utils/safe-count.sh" "${r}/.claude/utils/"
+  git -C "${r}" init -q
+  _lp_judge() { printf '#!/usr/bin/env bash\n%s\n' "$2" > "${v}/$1"; }   # $1=juiz de fixture · $2=corpo
+  _lp_run() {  # $1=rótulo $2=jobs $3=lint · resto = ambiente extra → rc em ${sb}/$1.rc
+    local tag="$1" jobs="$2" l="$3" c=0; shift 3; : > "${sb}/${tag}.h"
+    (cd "${r}" && env LC_ALL=C TMPDIR="${sb}/tmp" LP="${sb}" ONION_LINT_JOBS="${jobs}" ONION_LINT_HARD_FILE="${sb}/${tag}.h" "$@" \
+       timeout 60 bash "${l}" >"${sb}/${tag}.o" 2>"${sb}/${tag}.e") || c=$?
+    echo "${c}" > "${sb}/${tag}.rc"
+  }
+  _lp_same() {  # $1 e $2 = rótulos → 0 se stdout, stderr, HARD_FILE e rc são iguais
+    cmp -s "${sb}/$1.o" "${sb}/$2.o" && cmp -s "${sb}/$1.e" "${sb}/$2.e" && cmp -s "${sb}/$1.h" "${sb}/$2.h" && cmp -s "${sb}/$1.rc" "${sb}/$2.rc"
+  }
+  _lp_mut() { python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read(); a,n=sys.argv[3],sys.argv[4]
+if s.count(a)!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "${lint}" "${v}/$1" "$2" "$3"; }
+  _lp_group='pg="$(ps -o pgid= -p $$ | tr -d " ")"; echo "${pg}" > "${LP}/pgid"'
+  # (a) repo sem violação plantada
+  _lp_judge kg-born-marker.sh 'exit 0'
+  _lp_run a1 1 "${lint}"; _lp_run a4 4 "${lint}"
+  if grep -q '=== Sumário' "${sb}/a1.o" && _lp_same a1 a4; then
+    record_pass "lint-parallel: (a) sem violação plantada, série e paralelo dão a mesma saída, HARD_FILE e rc $(cat "${sb}/a4.rc")"
+  else record_fail "lint-parallel: (a)" "rc $(cat "${sb}/a1.rc") x $(cat "${sb}/a4.rc"): $(diff "${sb}/a1.o" "${sb}/a4.o" | head -c 200)"; fi
+  # (b) violações em 3 regras paralelas e 1 em série; a 1ª a ser chamada é a que mais demora
+  _lp_judge kg-born-marker.sh "${_lp_group}"$'\n''printf "HARD\tA\tdocs/a.md\tplantada 1\nSOFT\tA\tdocs/b.md\tplantada 2\n"'
+  _lp_judge kg-radar-integrity.sh 'sleep 0.5; printf "HARD\tB\tdocs/c.kg.yaml\tplantada 3\n"'
+  printf '# x\n\n[a](./zz-missing.md)\n' > "${r}/docs/evolution/zz-link.md"
+  printf -- '---\nname: zz-agent\n---\nx\n' > "${r}/.claude/agents/meta/zz-agent.md"
+  _lp_run b1 1 "${lint}"; p="$(cat "${sb}/pgid")"; _lp_run b4 4 "${lint}"; n="$(cat "${sb}/pgid")"
+  if _lp_same b1 b4 && [ "$(cat "${sb}/b4.rc")" = 1 ] && [ "$(grep -cE 'plantada [123]|zz-link.md|zz-agent.md: REGRA 1 ' "${sb}/b4.o")" -ge 5 ] \
+     && [ "$(grep -c '^VIOLATION' "${sb}/b4.h")" = "$(grep -oE 'HARD : [0-9]+' "${sb}/b4.o" | grep -oE '[0-9]+')" ]; then
+    record_pass "lint-parallel: (b) violações em 3 regras paralelas e 1 em série: saída, ordem, contagens, HARD_FILE e rc 1 iguais"
+  else record_fail "lint-parallel: (b)" "rc $(cat "${sb}/b1.rc") x $(cat "${sb}/b4.rc"): $(diff "${sb}/b1.o" "${sb}/b4.o" | head -c 300)"; fi
+  i="$(ps -o pgid= -p $$ | tr -d ' ')"
+  if [ -n "${n}" ] && [ "${n}" != "${p}" ] && [ "${n}" != "${i}" ]; then
+    record_pass "lint-parallel: (b2) com 4 a regra roda num grupo de processos próprio; com 1 ela roda no do lint"
+  else record_fail "lint-parallel: (b2)" "grupo série=${p} paralelo=${n} bancada=${i} — o paralelo não aconteceu"; fi
+  # (c) papel adotado: a regra paralela com `# aplica-se: source` sai «NÃO SE APLICA» uma vez e entra na contagem
+  printf 'role: adopted\n' > "${r}/.claude/.onion-version"
+  _lp_run c1 1 "${lint}"; _lp_run c4 4 "${lint}"; rm -f "${r}/.claude/.onion-version"
+  if _lp_same c1 c4 && grep -q '^NÃO SE APLICA: REGRA 62 ' "${sb}/c4.o" && grep -q 'Não se aplica  : ' "${sb}/c4.o"; then
+    record_pass "lint-parallel: (c) o «não se aplica» de regra paralela sai na mesma ordem e na mesma contagem"
+  else record_fail "lint-parallel: (c)" "$(diff "${sb}/c1.o" "${sb}/c4.o" | head -c 300)"; fi
+  # (d) o trabalhador morre por sinal (só ele, e o grupo inteiro): rc 2, NÃO MEDIDO, sem sumário
+  _lp_dead_ok() { [ "$(cat "${sb}/$1.rc")" = 2 ] && grep -q '^NÃO MEDIDO: check_kg_born_marker' "${sb}/$1.o" && grep -q 'NAO PUDE JULGAR' "${sb}/$1.o" && ! grep -q '=== Sumário' "${sb}/$1.o"; }
+  _lp_judge kg-born-marker.sh "${_lp_group}"$'\n''kill -KILL "${pg}"; sleep 1'
+  _lp_run d1 4 "${lint}"; _lp_mut lint-m4.sh '      _par_dead "${r}" "o trabalhador ${owner} do lint morreu antes de entregar o resultado"; return 2' '      return 0' && _lp_run m4 4 "${v}/lint-m4.sh"
+  _lp_judge kg-born-marker.sh "${_lp_group}"$'\n''kill -KILL -- "-${pg}"'
+  _lp_run d2 4 "${lint}"
+  if _lp_dead_ok d1 && _lp_dead_ok d2; then record_pass "lint-parallel: (d) trabalhador morto por SIGKILL (sozinho ou com o grupo) sai rc 2, NÃO MEDIDO, sem sumário"
+  else record_fail "lint-parallel: (d)" "rc=$(cat "${sb}/d1.rc")/$(cat "${sb}/d2.rc"): $(tail -c 200 "${sb}/d1.o")"; fi
+  if [ -f "${sb}/m4.rc" ] && ! _lp_dead_ok m4; then record_pass "lint-parallel: (d-MUT) MUTANTE que aceita trabalhador morto sai com sumário (rc $(cat "${sb}/m4.rc")), e o caso o pega"
+  else record_fail "lint-parallel: (d-MUT)" "não aplicou ou não mudou o veredito"; fi
+  # (e) lint interrompido: TERM (o trap encerra) e KILL (o vigia do trabalhador encerra)
+  _lp_judge kg-born-marker.sh 'echo $$ > "${LP}/judge.pid"; exec sleep 50'
+  local sig alive left
+  for sig in TERM KILL; do
+    rm -f "${sb}/judge.pid"
+    (cd "${r}" && LC_ALL=C TMPDIR="${sb}/tmp" LP="${sb}" ONION_LINT_JOBS=4 exec bash "${lint}" >/dev/null 2>&1) & p=$!
+    for i in $(seq 100); do [ -s "${sb}/judge.pid" ] && break; sleep 0.1; done
+    kill -"${sig}" "${p}" 2>/dev/null || true; { wait "${p}" || true; } 2>/dev/null
+    n="$(cat "${sb}/judge.pid" 2>/dev/null || true)"; alive=1
+    for i in $(seq 60); do if [ -n "${n}" ] && ! kill -0 "${n}" 2>/dev/null; then alive=0; break; fi; sleep 0.1; done
+    left="$(find "${sb}/tmp" -name '*.claim' | wc -l | tr -d ' ')"
+    if [ "${alive}" = 0 ] && { [ "${sig}" = KILL ] || [ "${left}" = 0 ]; }; then record_pass "lint-parallel: (e) lint encerrado por SIG${sig} não deixa o juiz do trabalhador rodando"
+    else record_fail "lint-parallel: (e) SIG${sig}" "juiz pid=${n:-<não começou>} vivo=${alive} claims na pasta=${left}"; [ -z "${n}" ] || kill -KILL "${n}" 2>/dev/null || true; fi
+    find "${sb}/tmp" -mindepth 1 -delete
+  done
+  # (f) espera acima do teto
+  _lp_run f 4 "${lint}" ONION_LINT_JOB_TIMEOUT_S=1
+  if _lp_dead_ok f && grep -q 'a espera passou de 1 s' "${sb}/f.o"; then record_pass "lint-parallel: (f) espera acima de ONION_LINT_JOB_TIMEOUT_S sai rc 2, NÃO MEDIDO"
+  else record_fail "lint-parallel: (f)" "rc=$(cat "${sb}/f.rc"): $(tail -c 200 "${sb}/f.o")"; fi
+  # (g) o tempo por regra é o da regra no trabalhador
+  _lp_judge kg-born-marker.sh 'sleep 1'
+  _lp_run g 4 "${lint}" ONION_LINT_TIMING=1 ONION_LINT_TIMING_FILE="${sb}/t.tsv"
+  n="$(awk -F'\t' '$2=="check_kg_born_marker"{print $1}' "${sb}/t.tsv")"; i="$(awk 'END{print NR}' "${sb}/t.tsv")"
+  if [ "${n:-0}" -ge 1000000 ] && [ "${i}" -ge 100 ] && grep -q "${i} regras medidas" "${sb}/g.e"; then
+    record_pass "lint-parallel: (g) ONION_LINT_TIMING segue medindo as ${i} regras, e a paralela com o tempo dela"
+  else record_fail "lint-parallel: (g)" "born_marker=${n:-0}us linhas=${i}"; fi
+  # (h) valor inválido: avisa e segue em série
+  _lp_judge kg-born-marker.sh "${_lp_group}"
+  _lp_run h 4x "${lint}"
+  if grep -q "ONION_LINT_JOBS='4x' inválido" "${sb}/h.e" && grep -q '=== Sumário' "${sb}/h.o"; then record_pass "lint-parallel: (h) ONION_LINT_JOBS inválido avisa e roda em série"
+  else record_fail "lint-parallel: (h)" "$(head -c 200 "${sb}/h.e")"; fi
+  # (j) regra que morre no meio: o mesmo stdout e rc da série (MORREU com o rc dela)
+  if _lp_mut lint-die.sh $'\ncheck_evolution_links() {\n' $'\ncheck_evolution_links() {\n  return 7\n'; then
+    _lp_run j1 1 "${v}/lint-die.sh"; _lp_run j4 4 "${v}/lint-die.sh"
+    if cmp -s "${sb}/j1.o" "${sb}/j4.o" && [ "$(cat "${sb}/j4.rc")" = 2 ] && grep -q 'rc=7' "${sb}/j4.o"; then record_pass "lint-parallel: (j) regra que morre com rc 7 derruba o lint como na série (rc 2, MORREU rc=7)"
+    else record_fail "lint-parallel: (j)" "rc $(cat "${sb}/j1.rc") x $(cat "${sb}/j4.rc"): $(diff "${sb}/j1.o" "${sb}/j4.o" | head -c 200)"; fi
+    cp "${lint}" "${sb}/keep.sh"; cp "${v}/lint-die.sh" "${lint}"
+    if _lp_mut lint-m1.sh '  if [ "${rc}" -ne 0 ]; then echo "NÃO MEDIDO: ${r} — a regra' '  if false; then echo "NÃO MEDIDO: ${r} — a regra'; then
+      _lp_run m1 4 "${v}/lint-m1.sh"
+      if ! cmp -s "${sb}/j1.o" "${sb}/m1.o"; then record_pass "lint-parallel: (j-MUT) MUTANTE que ignora o rc do trabalhador diverge da série (e ainda sai rc $(cat "${sb}/m1.rc"): falta o estado)"
+      else record_fail "lint-parallel: (j-MUT)" "ignorar o rc não mudou nada"; fi
+    else record_fail "lint-parallel: (j-MUT) mutante não aplicou" "âncora ausente ou repetida"; fi
+    cp "${sb}/keep.sh" "${lint}"
+  else record_fail "lint-parallel: (j) não montou" "âncora de check_evolution_links ausente ou repetida"; fi
+  # (b-MUT) perder a contagem e trocar a ordem de junção
+  _lp_judge kg-born-marker.sh "${_lp_group}"$'\n''printf "HARD\tA\tdocs/a.md\tplantada 1\nSOFT\tA\tdocs/b.md\tplantada 2\n"'
+  if _lp_mut lint-m2.sh '  HARD_COUNT=$(( HARD_COUNT + h )); SOFT' '  SOFT' && _lp_run m2 4 "${v}/lint-m2.sh" && ! _lp_same b1 m2 && grep -q '=== Sumário' "${sb}/m2.o"; then
+    record_pass "lint-parallel: (b-MUT1) MUTANTE que perde a contagem HARD do trabalhador diverge da série, e o caso (b) o pega"
+  else record_fail "lint-parallel: (b-MUT1)" "não aplicou ou não divergiu"; fi
+  if _lp_mut lint-m3.sh '    eval "${r}() { _par_join ${r}; }"' '    case "${r}" in check_kg_born_marker) p=check_kg_radar_integrity ;; check_kg_radar_integrity) p=check_kg_born_marker ;; *) p="${r}" ;; esac; eval "${r}() { _par_join ${p}; }"' \
+     && _lp_run m3 4 "${v}/lint-m3.sh" && ! _lp_same b1 m3 && cmp -s <(sort "${sb}/b1.o") <(sort "${sb}/m3.o"); then
+    record_pass "lint-parallel: (b-MUT2) MUTANTE que troca a ordem de junção dá as mesmas linhas fora de ordem, e o caso (b) o pega"
+  else record_fail "lint-parallel: (b-MUT2)" "não aplicou ou não trocou a ordem"; fi
+  rm -rf "${sb}"
+}
+
 # lint-timing — o tempo por regra do lint e a expansão em C do radar (SAC-792, 2026-12-05): o lint foi de ~16 s a mais de
 # 590 s sem que ninguém visse qual regra cresceu. (a) ONION_LINT_TIMING=1 mede cada check_* no stderr e o stdout não
 # muda; (b) o teto ONION_LINT_RULE_SOFT_S avisa; (c) o awk do kg-radar.sh recebe o LC_ALL de quem chamou, enquanto o
@@ -80374,6 +80496,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "$1" "$2" "$3" "$4
     else record_fail "lint-timing: (d) morte" "tsv=${n:-0} stderr=$(tail -c 200 "${sb}/e")"; fi
   else record_fail "lint-timing: (d) mutante não aplicou" "âncora do sumário ausente ou repetida"; fi
   rm -rf "${sb}"
+  _lint_parallel_cases
 }
 _family run_lint_timing_selftests
 
