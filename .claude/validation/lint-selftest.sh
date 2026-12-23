@@ -608,8 +608,26 @@ _family() {
   return 0
 }
 
-# Mapa família→arquivo, derivado do corpo de cada família (python3; sem ele → vazio → failsafe TUDO).
+# UM MAPA POR PROCESSO (KG-vps-442, 2026-12-23): a mesma seleção o montava duas vezes (a escolha e o núcleo da linha
+# ONION_SELFTEST_SELECTION) e três na faixa local, ~14 s cada. Os consumidores chamam `_selftest_family_map` dentro de
+# `$(…)`, e o que um subshell guarda se perde: por isso quem guarda é `_selftest_map_load`, chamada antes, no processo.
+#   · a guarda é VARIÁVEL deste processo, nunca arquivo: cada chamada da bancada monta o seu, e mapa velho não existe;
+#   · nasce do `unset`: valor (ou `export`) herdado do ambiente não vira mapa nem viaja para os filhos;
+#   · guarda o rc JUNTO da saída: mapa que falhou segue falhando em todo consumidor (⇒ failsafe TUDO), mesmo parcial.
+unset _SELFTEST_MAP _SELFTEST_MAP_RC
+_selftest_map_load() {
+  [ -z "${_SELFTEST_MAP_RC:-}" ] || return "${_SELFTEST_MAP_RC}"
+  if _SELFTEST_MAP="$(_selftest_family_map_build)"; then _SELFTEST_MAP_RC=0; else _SELFTEST_MAP_RC=1; fi
+  return "${_SELFTEST_MAP_RC}"
+}
 _selftest_family_map() {
+  _selftest_map_load || true
+  [ -z "${_SELFTEST_MAP}" ] || printf '%s\n' "${_SELFTEST_MAP}"
+  return "${_SELFTEST_MAP_RC}"
+}
+
+# Mapa família→arquivo, derivado do corpo de cada família (python3; sem ele → vazio → failsafe TUDO).
+_selftest_family_map_build() {
   command -v python3 >/dev/null 2>&1 || return 1
   python3 - "${BASH_SOURCE[0]}" <<'PYMAP'
 import re, sys
@@ -754,6 +772,20 @@ def _glob_roots(ln, lines, depth):
         roots |= sub
     if roots: return roots, arg
     return (set(), True) if arg else (None, False)
+# >>> casamento de glob >>>
+# O MESMO veredito do fnmatch.fnmatch (KG-vps-442): a tradução é a dele (`fnmatch.translate`), compilada uma vez por
+# padrão em vez de consultada a cada arquivo; eram 14 milhões de chamadas por mapa.
+_glob_memo = {}; _hits_memo = {}
+def _glob(pat):
+    if pat not in _glob_memo: _glob_memo[pat] = re.compile(fnmatch.translate(pat)).match
+    return _glob_memo[pat]
+def _hits(tok, by_name):  # os rastreados que `tok` alcança: pelo nome do arquivo, ou pelo caminho (inteiro ou final)
+    k = (tok, by_name)
+    if k not in _hits_memo:
+        if by_name: _hits_memo[k] = [x for x in TRACKED if _glob(tok)(os.path.basename(x))]
+        else: _hits_memo[k] = [x for x in TRACKED if x == tok or _glob(tok)(x) or _glob("*/" + tok)(x)]
+    return _hits_memo[k]
+# <<< casamento de glob <<<
 def data_inputs(script):
     if script in _data_cache: return _data_cache[script]
     out = set()
@@ -780,14 +812,14 @@ def data_inputs(script):
                     #   do repo inteiro ficam em ARG e só entram na família que passa a RAIZ VIVA ao script
                     #   (`"${REPO_ROOT}"` solto no corpo); quem passa fixture já é coberto pelo caminho literal.
                     roots, from_arg = _glob_roots(ln, lines, 2)
-                    allm = [x for x in TRACKED if fnmatch.fnmatch(os.path.basename(x), tok)]
+                    allm = _hits(tok, True)
                     if roots is None: out.update(allm)
                     else: out.update(x for x in allm if any(x.startswith(r) for r in roots))
                     if from_arg: _arg_cache.setdefault(script, set()).update(allm)
                 else:
                     out.update(BYBASE.get(tok, ()))
             else:
-                out.update(x for x in TRACKED if x == tok or fnmatch.fnmatch(x, tok) or fnmatch.fnmatch(x, "*/" + tok))
+                out.update(_hits(tok, False))
     # DIRETÓRIO DE docs/ NOMEADO × VARRIDO (decisão do maestro 2026-10-13, «1+2 juntos, medido»): medido
     # sobre os 50 últimos PRs mergeados, o PR seletivo caía em 78–115 famílias porque um script que só
     # NOMEIA `docs/evolution/` ligava a família a todo arquivo debaixo dele. Nomear não é ler. Cada
@@ -859,8 +891,8 @@ def _scan_body(lines):
             pat, dirs = None, pos
         dirs = [d.rstrip("/") for d in dirs if re.match(r"(?:\.claude|docs|ops|plugins|\.github|site|vendor)(?:/|$)|CLAUDE\.md$", d)]
         if not dirs: continue
-        pop = [x for x in TRACKED if any(x == d or x.startswith(d + "/") or fnmatch.fnmatch(x, d) for d in dirs)
-               and (not inc or any(fnmatch.fnmatch(os.path.basename(x), g) for g in inc))]
+        pop = [x for x in TRACKED if any(x == d or x.startswith(d + "/") or _glob(d)(x) for d in dirs)
+               and (not inc or any(_glob(g)(os.path.basename(x)) for g in inc))]
         if pat is None: out.update(pop); continue
         try:
             rx = re.compile(pat if "F" not in flags else re.escape(pat), re.I if "i" in flags else 0)
@@ -1464,6 +1496,7 @@ if { [ "${#SELFTEST_AFFECTED[@]}" -gt 0 ] || [ "${SELFTEST_AFFECTED_STAGED}" = "
   elif [ "${#SELFTEST_AFFECTED[@]}" -eq 0 ]; then
     _sel="ALL"; echo "  failsafe: nada staged para mapear → tudo" >&2
   else
+    _selftest_map_load || true   # no processo, e não no $(…): o mapa fica para os próximos
     _sel="$(_selftest_affected_families "${SELFTEST_AFFECTED[@]}")"
   fi
   # FAIXA LOCAL: o failsafe "tudo" não vira a completa na máquina compartilhada — a completa é do CI
@@ -1471,6 +1504,7 @@ if { [ "${#SELFTEST_AFFECTED[@]}" -gt 0 ] || [ "${SELFTEST_AFFECTED_STAGED}" = "
     if [ "${SELFTEST_FULL}" = "1" ]; then
       echo "  local: completa PEDIDA (--full / ONION_SELFTEST_FULL=1) — rodo todas as famílias" >&2
     else
+      _selftest_map_load 2>/dev/null || true
       _sel="$(_selftest_local_families ${SELFTEST_AFFECTED[@]+"${SELFTEST_AFFECTED[@]}"})"
       SELFTEST_LOCAL_WHY="o failsafe pediria TODAS; a completa é do CI (PR que toca a infra da bancada ou com a label ci:full; push ao main desde o passo D de D_MERGE_PROCESS_ONION_2026_10). Completa local só por opt-in: --full ou ONION_SELFTEST_FULL=1"
       echo "  local: ${SELFTEST_LOCAL_WHY}" >&2
@@ -44016,6 +44050,134 @@ run_selftest_selection_failsafe_selftests() {
   else record_fail "selftest-selection: (e2) covered" "$(grep 'SELECTION' <<< "${out}")"; fi
 }
 _family run_selftest_selection_failsafe_selftests
+
+# Modo selftest-map-once — o mapa família→arquivo é montado UMA vez por processo e casa glob como o fnmatch (KG-vps-442).
+# Tudo num repo git pequeno e próprio; os mutantes são cópias do SUT nele, com a cópia limpa como controle em cada caso.
+run_selftest_map_once_selftests() {
+  local sut="${REPO_ROOT}/.claude/validation/lint-selftest.sh" d c m out py n bad=""
+  command -v python3 >/dev/null 2>&1 || { record_skip "selftest-map-once: python3 ausente"; return; }
+  py="$(command -v python3)"; d="$(mktemp -d)"; c="${d}/r/.claude/validation/lint-selftest.sh"; m="${c%/*}/mut.sh"
+  mkdir -p "${d}/r/.claude/validation" "${d}/r/ops" "${d}/r/docs/zz" "${d}/bin" "${d}/n"
+  "${py}" - "${sut}" "${c}" <<'PYZZ'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read(); i = s.index("\n# ═══ ONION-BENCH: INÍCIO DO SUMÁRIO") + 1
+fam = 'run_zz_g_selftests() {\n  bash "${REPO_ROOT}/ops/zz.sh"\n}\n_family run_zz_g_selftests\n'
+open(sys.argv[2], "w", encoding="utf-8").write(s[:i] + fam + s[i:])
+PYZZ
+  printf '#!/usr/bin/env bash\nls docs/zz/*.md\n' > "${d}/r/ops/zz.sh"; : > "${d}/r/docs/zz/a.md"
+  git -C "${d}/r" init -q && git -C "${d}/r" add -A && git -C "${d}/r" -c user.email=t@t -c user.name=t commit -qm base >/dev/null 2>&1
+  # python3 de mentira: conta quantas vezes o programa do MAPA roda e, com ZZ_MAP=fail, o faz morrer depois de uma linha
+  cat > "${d}/bin/python3" <<EOF
+#!/usr/bin/env bash
+if [ "\${1:-}" = - ]; then
+  f="\$(mktemp "${d}/n/s.XXXXXX")"; cat > "\${f}"; shift
+  if grep -q 'cur = None; fams = {}; weak = {}' "\${f}"; then
+    echo x >> "${d}/n/count"
+    if [ "\${ZZ_MAP:-}" = fail ]; then printf 'gitattributes_eol\t*\talways: parcial\n'; exit 1; fi
+  fi
+  exec "${py}" - "\$@" < "\${f}"
+fi
+exec "${py}" "\$@"
+EOF
+  chmod +x "${d}/bin/python3"
+  _mo_run() { : > "${d}/n/count"; out="$(cd "${d}/r" && PATH="${d}/bin:${PATH}" bash "$@" 2>&1 || true)"; n="$(grep -c x "${d}/n/count" || true)"; }
+  _mo_mut() {  # $1=trecho $2=troca — grava ${m}; o trecho tem de existir uma vez só no motor, senão o mutante não é nada
+    "${py}" - "${c}" "${m}" "$1" "$2" <<'PYZZ' || { record_fail "selftest-map-once: mutante" "o trecho não aparece uma vez no motor: ${1:0:90}"; return 1; }
+import sys
+s = open(sys.argv[1], encoding="utf-8").read(); a, b = sys.argv[3], sys.argv[4]
+i = s.index("\n# ═══ ONION-BENCH: FIM DO MOTOR"); h = s[:i]
+if h.count(a) != 1: sys.exit(1)
+open(sys.argv[2], "w", encoding="utf-8").write(h.replace(a, b) + s[i:])
+PYZZ
+  }
+  # (a) uma montagem por seleção, na faixa comum e na local que cai no failsafe (três consumidores)
+  _mo_run "${c}" --affected docs/README.md --dry-run
+  # `covered=<número>` prova que o 2º consumidor (o núcleo) rodou: com ALL ele nem é chamado, e 1 seria de graça
+  if [ "${n}" != 1 ] || ! grep -qE '^#ONION_SELFTEST_SELECTION covered=[0-9]+$' <<< "${out}"; then bad="${bad} comum(${n}: $(grep -E '^(dry-run|#ONION)' <<< "${out}" | tr '\n' ' ' | cut -c1-120))"; fi
+  _mo_run "${c}" --affected .claude/validation/lint-artifacts.sh --local --dry-run
+  if [ "${n}" != 1 ] || ! grep -q '^faixa LOCAL' <<< "${out}"; then bad="${bad} local(${n})"; fi
+  if [ -z "${bad}" ]; then record_pass "selftest-map-once: (a) uma seleção monta o mapa uma vez, na faixa comum e na local"
+  else record_fail "selftest-map-once: (a) montagens" "esperava 1 por seleção:${bad}"; fi
+  if _mo_mut '  [ -z "${_SELFTEST_MAP_RC:-}" ] || return "${_SELFTEST_MAP_RC}"' '  :'; then
+    _mo_run "${m}" --affected docs/README.md --dry-run
+    if [ "${n}" -gt 1 ]; then record_pass "selftest-map-once: (a-MUT) sem a guarda, a seleção volta a montar mais de uma vez"
+    else record_fail "selftest-map-once: (a-MUT)" "o mutante montou ${n} vez(es): o caso (a) não prova nada"; fi
+  fi
+  if _mo_mut '    _selftest_map_load || true   # no processo, e não no $(…): o mapa fica para os próximos' '    :'; then
+    _mo_run "${m}" --affected docs/README.md --dry-run
+    if [ "${n}" -gt 1 ]; then record_pass "selftest-map-once: (a-MUT2) sem a carga no processo, o subshell perde o mapa e ele é montado de novo"
+    else record_fail "selftest-map-once: (a-MUT2)" "o mutante montou ${n} vez(es)"; fi
+  fi
+  # (b) mapa que falha, mesmo com saída PARCIAL, cai em TODAS, nunca numa seleção menor
+  export ZZ_MAP=fail
+  _mo_run "${c}" --affected docs/README.md --dry-run
+  if grep -q '^dry-run: famílias=<todas>' <<< "${out}" && grep -q 'mapa família→arquivo indisponível' <<< "${out}"; then
+    record_pass "selftest-map-once: (b) mapa que morre no meio ⇒ todas as famílias, com o motivo"
+  else record_fail "selftest-map-once: (b) falha do mapa" "$(grep -E '^(dry-run|  failsafe)' <<< "${out}" | tr '\n' ' ' | cut -c1-200)"; fi
+  if _mo_mut 'else _SELFTEST_MAP_RC=1; fi' 'else _SELFTEST_MAP_RC=0; fi'; then
+    _mo_run "${m}" --affected docs/README.md --dry-run
+    if grep -q '^dry-run: famílias=gitattributes_eol ' <<< "${out}"; then record_pass "selftest-map-once: (b-MUT) perdendo o rc, o mapa parcial escolheria 1 família"
+    else record_fail "selftest-map-once: (b-MUT)" "$(grep '^dry-run' <<< "${out}" | cut -c1-160)"; fi
+  fi
+  unset ZZ_MAP
+  # (c) arquivo novo entre duas chamadas aparece na segunda; valor herdado do ambiente não vira mapa
+  local one two poi same=não; one="$(cd "${d}/r" && bash "${c}" --map 2>&1 || true)"
+  : > "${d}/r/docs/zz/b.md"; git -C "${d}/r" add -A
+  two="$(cd "${d}/r" && bash "${c}" --map 2>&1 || true)"
+  poi="$(cd "${d}/r" && _SELFTEST_MAP=lixo _SELFTEST_MAP_RC=0 bash "${c}" --map 2>&1 || true)"
+  if [ "${poi}" = "${two}" ]; then same=sim; fi
+  if grep -q $'^zz_g\tdocs/zz/a.md' <<< "${one}" && ! grep -q 'docs/zz/b.md' <<< "${one}" && grep -q $'^zz_g\tdocs/zz/b.md' <<< "${two}" && [ "${same}" = sim ]; then
+    record_pass "selftest-map-once: (c) arquivo novo entre duas chamadas entra no mapa; mapa herdado do ambiente é ignorado"
+  else record_fail "selftest-map-once: (c) mapa velho" "linhas de docs/zz antes: $(grep -c 'docs/zz/' <<< "${one}" || true) · depois: $(grep -c 'docs/zz/' <<< "${two}" || true) · ambiente ignorado: ${same}"; fi
+  if _mo_mut 'if _SELFTEST_MAP="$(_selftest_family_map_build)"; then' "if [ -s '${d}/velho' ] || _selftest_family_map_build > '${d}/velho'; _SELFTEST_MAP=\"\$(cat '${d}/velho')\"; then"; then
+    ( cd "${d}/r" && bash "${m}" --map >/dev/null 2>&1 ) || true
+    : > "${d}/r/docs/zz/c.md"; git -C "${d}/r" add -A; two="$(cd "${d}/r" && bash "${m}" --map 2>&1 || true)"
+    if grep -q 'docs/zz/b.md' <<< "${two}" && ! grep -q 'docs/zz/c.md' <<< "${two}"; then record_pass "selftest-map-once: (c-MUT) guardado em arquivo, o mapa velho seria reusado"
+    else record_fail "selftest-map-once: (c-MUT)" "o mutante enxergou o arquivo novo: o caso (c) não prova nada"; fi
+  fi
+  if _mo_mut 'unset _SELFTEST_MAP _SELFTEST_MAP_RC' ':'; then
+    poi="$(cd "${d}/r" && _SELFTEST_MAP=lixo _SELFTEST_MAP_RC=0 bash "${m}" --map 2>&1 || true)"
+    if [ "${poi}" = lixo ]; then record_pass "selftest-map-once: (c-MUT2) sem o unset, o valor do ambiente viraria o mapa"
+    else record_fail "selftest-map-once: (c-MUT2)" "saiu: ${poi:0:120}"; fi
+  fi
+  # (d) o casamento é o do fnmatch: maiúscula, colchete, acento, nome oculto, metacaractere de regex
+  cat > "${d}/glob.py" <<'PYZZ'
+import fnmatch, os, re, sys
+src = open(sys.argv[1], encoding="utf-8").read(); a = src.index("\n# >>> casamento de glob >>>"); b = src.index("\n# <<< casamento de glob <<<")
+TRACKED = ["docs/A.md", "docs/a.md", "docs/a.MD", "docs/ação.md", "docs/Ação.md", "docs/[b].md", "docs/b.md", "docs/!b.md", "docs/a+b.md",
+           "docs/aab.md", "docs/.oculto.md", "docs/x/y/z.kg.yaml", "x/docs/a.md", "axmd", "docs/a.md.bak", "docs/a b.md", "docs/linha\nnova.md"]
+exec(src[a:b])
+pats = ["*.md", "*.MD", "a.md", "A.*", "[b].md", "[[]b].md", "[!a]*.md", "[ab].md", "[", "[a", "a[", "?.md", "aç?o.md", "*ção.md", "docs/*.md", "docs/**/*.yaml",
+        "docs/[A-Z]*", "docs/[b].md", "*.kg.yaml", "a+b.md", ".*", "*", "docs/a.md", "x/*", "*nova.md"]
+bad = []
+for t in pats:
+    if _hits(t, True) != [x for x in TRACKED if fnmatch.fnmatch(os.path.basename(x), t)]: bad.append(("nome", t))
+    if _hits(t, False) != [x for x in TRACKED if x == t or fnmatch.fnmatch(x, t) or fnmatch.fnmatch(x, "*/" + t)]: bad.append(("caminho", t))
+print("OK" if not bad else bad[:4])
+PYZZ
+  out="$("${py}" "${d}/glob.py" "${c}" 2>&1 || true)"
+  if [ "${out}" = OK ]; then record_pass "selftest-map-once: (d) 25 padrões × 17 nomes casam como o fnmatch.fnmatch, por nome e por caminho"
+  else record_fail "selftest-map-once: (d) glob" "${out:0:240}"; fi
+  local from to weak="" nm=0
+  while IFS='~' read -r from to; do
+    _mo_mut "${from}" "${to}" || continue
+    nm=$((nm + 1)); out="$("${py}" "${d}/glob.py" "${m}" 2>&1 || true)"
+    # divergir é a LISTA de padrões que discordam; mutante que só quebra o programa não prova nada
+    case "${out}" in "[("*) ;; *) weak="${weak} [${to} ⇒ ${out:0:60}]" ;; esac
+  done <<'EOF'
+re.compile(fnmatch.translate(pat)).match~re.compile(fnmatch.translate(pat), re.I).match
+re.compile(fnmatch.translate(pat)).match~re.compile(fnmatch.translate(pat)[:-2]).match
+k = (tok, by_name)~k = tok
+_glob(tok)(os.path.basename(x))]~_glob(tok)(x)]
+if x == tok or _glob(tok)(x)~if _glob(tok)(x)
+ or _glob("*/" + tok)(x)]~]
+or _glob(tok)(x) or~or
+EOF
+  if [ -z "${weak}" ] && [ "${nm}" = 7 ]; then record_pass "selftest-map-once: (d-MUT) os 7 mutantes do casamento (maiúscula, âncora, chave, nome, igualdade, final, inteiro) divergem do fnmatch"
+  else record_fail "selftest-map-once: (d-MUT)" "rodaram ${nm} de 7; não divergiu:${weak}"; fi
+  unset -f _mo_run _mo_mut; rm -rf "${d}"
+}
+_family run_selftest_map_once_selftests
 
 # ── testing_state — O PAINEL (ONDA 0.7) ──────────────────────────────────────────────────────
 #
