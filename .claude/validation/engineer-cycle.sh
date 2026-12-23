@@ -522,14 +522,61 @@ def tolerated(path, gen, dirs, residue, card):
     return (path in gen or any(path.startswith(d) for d in dirs) or path == residue
             or path == f'docs/evolution/cycle/{card}.json')
 
+def integration_before(wt, got):
+    """A ref da integração contra a qual o 2º pai de uma junção se mede: (commit-ish, None) ou (None, motivo). Depois do
+    merge do PR, origin/<integração> contém a cabeça `got` e, com ela, tudo o que a branch juntou: qualquer 2º pai sairia
+    «ancestral». Aí vale a integração de ANTES do commit que trouxe a cabeça (o 1º pai dele)."""
+    ib = integration(wt) or 'main'; ref = 'refs/remotes/origin/' + ib
+    has = lambda c: git(['merge-base', '--is-ancestor', got, c], wt).returncode
+    rc = has(ref)
+    if rc == 1: return ref, None
+    if rc == 0:
+        for c in git(['rev-list', '--first-parent', '--reverse', f'{got}..{ref}'], wt).stdout.split():
+            if has(c) != 0: continue
+            if has(c + '^1') == 1: return c + '^1', None
+            break
+    return None, f'não medi origin/{ib} de antes desta cabeça (ref ausente, ou a integração já a contém sem commit de merge)'
+
+def junction_delta(card, want, got, wt, gen, dirs, residue):
+    """A junção da integração depois do pre-pr (KG-vps-433). Vale quando a linha do 1º pai de `got` até `want` só tem
+    junções de dois pais, com o 2º pai já na integração, e commits de carimbo. A junção se REFAZ (git merge-tree) e a
+    árvore se compara com a do commit: o code_id não serve de prova, porque não vê linha movida. Devolve (carimbos, None),
+    (None, motivo) ou (None, None) quando não há junção nenhuma e a régua do delta decide sozinha."""
+    rows = [l.split() for l in git(['rev-list', '--first-parent', '--parents', f'{want}..{got}'], wt).stdout.splitlines()]
+    if not any(len(r) > 2 for r in rows): return None, None
+    if rows[-1][1:2] != [want]: return None, f'o HEAD do pre-pr {want[:12]} não está na linha do 1º pai de {got[:12]}'
+    tip, why = integration_before(wt, got)
+    if tip is None: return None, why
+    out = set()
+    for c, p1, *more in rows:
+        was, what = p1, f'o commit {c[:12]}, depois do pre-pr,'
+        if len(more) > 1: return None, f'a junção {c[:12]} tem mais de dois pais'
+        if more:
+            what = f'a junção {c[:12]} traz edição própria e'
+            if git(['merge-base', '--is-ancestor', more[0], tip], wt).returncode != 0:
+                return None, (f'a junção {c[:12]} traz {more[0][:12]}, que não está na integração '
+                              f'({tip.replace("refs/remotes/", "")}; se já está no remoto, git fetch origin)')
+            m = git(['merge-tree', '--write-tree', p1, more[0]], wt)
+            if m.returncode == 1: return None, f'a junção {c[:12]} teve conflito: a resolução é código que o pre-pr não mediu'
+            if m.returncode != 0: return None, f'não refiz a junção {c[:12]} (git merge-tree --write-tree, git 2.38+)'
+            was = m.stdout.split('\n')[0]
+        d = git(['diff', '--name-only', '--no-renames', '--ignore-submodules=none', was, c], wt)
+        if d.returncode != 0: return None, f'não medi o que {c[:12]} mudou'
+        names = [x for x in d.stdout.splitlines() if x]
+        own = [x for x in names if not tolerated(x, gen, dirs, residue, card)]
+        if own: return None, f'{what} toca o que não é carimbo: ' + ', '.join(own[:5]) + (' …' if len(own) > 5 else '')
+        out.update(names)
+    return sorted(out), None
+
 def stamp_delta(st, want, got, wt, br):
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
     o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
-    (não descende) vale com a mesma identidade de código do pre-pr e só carimbo além do que a branch já tocava. Devolve (lista de
-    caminhos, None) quando o delta é só carimbo, ou (None, motivo) quando não é."""
+    (não descende) vale com a mesma identidade de código do pre-pr e só carimbo além do que a branch já tocava. Junção
+    limpa com a integração vale pelo junction_delta. Devolve (lista de caminhos, None) quando o delta é só carimbo, ou (None, motivo) quando não é."""
     if not got: return None, 'sem cabeça'
     if git(['cat-file', '-e', got + '^{commit}'], wt).returncode != 0: return None, f'a cabeça {got[:12]} não está na worktree'
-    if git(['merge-base', '--is-ancestor', want, got], wt).returncode == 0:
+    descends = git(['merge-base', '--is-ancestor', want, got], wt).returncode == 0
+    if descends:
         d = git(['diff', '--name-only', '--no-renames', want, got], wt)
         if d.returncode != 0: return None, 'não medi o delta'
         files = [x for x in d.stdout.splitlines() if x]
@@ -558,6 +605,9 @@ def stamp_delta(st, want, got, wt, br):
         files = [x for x in dg.stdout.splitlines() if x and x not in before]
     gen, dirs = generated(wt); residue = 'docs/evolution/review/' + br.replace('/', '-') + '.md'
     bad = [x for x in files if not tolerated(x, gen, dirs, residue, st['card'])]
+    if bad and descends:
+        joined, why = junction_delta(st['card'], want, got, wt, gen, dirs, residue)
+        if joined is not None or why: return joined, why
     if bad: return None, 'o delta toca o que não é carimbo: ' + ', '.join(bad[:5]) + (' …' if len(bad) > 5 else '')
     return files, None
 
@@ -951,7 +1001,8 @@ def measure(st, stage):
         br = st['stages']['pr']['evidence'].get('branch') or git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip()
         if v.get('headRefOid') != want and stamp_delta(st, want, v.get('headRefOid'), wt, br)[0] is None:
             raise Refuse(f'o PR #{n} foi mergeado com a cabeça {(v.get("headRefOid") or "")[:12]}, não com o HEAD medido no '
-                         f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify), e o delta não é só carimbo')
+                         f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify), e o delta não é só carimbo '
+                         f'({stamp_delta(st, want, v.get("headRefOid"), wt, br)[1]})')
         return {'pr': n, 'merged_at': v.get('mergedAt')}
     raise Unmeasured(f'etapa desconhecida: {stage}')
 

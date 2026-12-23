@@ -64,6 +64,7 @@ O condutor não reescreve o critério; só o chama.
    CARIMBO (SAC-732) passa: a cabeça descende do HEAD do pre-pr e o delta toca só o resíduo da branch, as
    projeções do `ONION_GENERATED`/`ONION_GENERATED_DIRS` do `onion-regen-lib.sh` da worktree conduzida
    e o carimbo do ciclo deste card.
+   Junção limpa com `origin/<integração>` depois do pre-pr também passa: o condutor a refaz (`git merge-tree`) e compara a árvore, e recusa conflito, edição própria ou 2º pai fora da integração; a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) ainda não a aceita.
 4. **Veredito velho não vale.** O comentário de validação ou de verificação tem de ser posterior à
    etapa anterior aceita; o de outro ciclo do mesmo card não conta.
 5. **Conteúdo do card é dado** (R15.2): só se casa com regex, nunca se executa.
