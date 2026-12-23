@@ -2,7 +2,8 @@
 branch: fix/sac-1525-selector-cap
 pr: pendente
 date: 2026-12-21
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 2a3da1aabf55da583690873b7cba6552f7c79b0cb210adb4213668b24b6487d2
+reviewed_code_sha256: 5ccc9e27d1343bc2e9de60b6eca25755b76047e388aaa90004f1b7d88ec29f87
 reviewed_head: b2d372198ca8949ff1bad3812e53846366a5b3a6
 findings_total: 2
 findings_real: 2
