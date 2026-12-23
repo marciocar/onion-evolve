@@ -2,7 +2,8 @@
 branch: perf/lint-parallel-rules
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 416601701ed38c43da9f424b49432209f14b1ce65350a861e82d078bf52bb7fe
+reviewed_code_sha256: e4c6a034b8f19c0791d6691978006d70a35ef8d162387a08cf7b5e9d113aaf0a
 reviewed_head: b402efd496ef401b80a7da9eb36a4f99054fec9a
 findings_total: 4
 findings_real: 4
