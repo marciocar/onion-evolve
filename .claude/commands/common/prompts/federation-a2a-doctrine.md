@@ -126,7 +126,7 @@ atos do operador do core, a pedido do hub. O hub monta o pacote de entrada e ace
 ### 11. Impasse entre membros se resolve entre eles, com o core como Orquestrador (KG-366)
 
 O sinal de par segue sendo dado, e recusar segue certo. A recusa, porém, volta a quem pediu pela própria rede, e não ao
-maestro: vale o princípio 13 do núcleo (`.claude/rules/core-principles.md`). Ao maestro sobe só o piso do princípio 6,
+maestro: vale o princípio 13 do núcleo (a regra `core-principles.md`, que fica só no core). Ao maestro sobe só o piso do princípio 6,
 num card único do core.
 
 ## O que este comando NÃO promete

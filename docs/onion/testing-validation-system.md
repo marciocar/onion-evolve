@@ -407,6 +407,14 @@ na expansão da palavra que guarda o programa awk do `kg-radar.sh` (não no pars
 também escopa a REGRA 62 (Projeção GERADA em sincronia com a fonte (docs/backlog.md)): ela só roda quando o alvo é um
 grafo, a projeção, o gerador ou um dos motores.
 
+### Regras lentas em paralelo (KG-vps-432, 2026-12-23)
+
+As regras mais lentas do lint (a lista `_PAR_RULES` do `lint-artifacts.sh`) rodam em trabalhadores de fundo; a saída, a
+ordem, as contagens e o código de saída são os da série (os casos `lint-parallel` da família `lint_timing` provam).
+`ONION_LINT_JOBS=N` fixa quantos processos o lint usa, contando o pai (1 = série); sem ela são até 4, menos quando a
+carga da máquina é alta. Trabalhador morto ou espera acima de `ONION_LINT_JOB_TIMEOUT_S` (padrão 1800 s) termina em
+«NÃO MEDIDO» e rc 2, nunca em verde. Regra nova só entra na lista se apenas lê o repo e não grava variável que outra leia.
+
 ### Disciplina codificada
 
 Toda guarda determinística nova nasce com (a) fixture de failure-mode no manifest e (b) revisão independente de prompt neutro antes do PR. Normativo em [meta-specs/commands.md §11](../meta-specs/commands.md) e [meta-specs/agents.md §9](../meta-specs/agents.md). Roda no CI logo após o linter — ver [ci.md](./ci.md).
