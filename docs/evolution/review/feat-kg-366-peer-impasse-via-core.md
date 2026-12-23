@@ -2,7 +2,8 @@
 branch: feat/kg-366-peer-impasse-via-core
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3087060833e0aab847d418f4b817c9eb52bd1b43d02bbe79cbe4d40509e3b252
+reviewed_code_sha256: cd2381cc56465afa8ad40a46ccb3b92947ea1bd7d542a52bca82ac02ce63bb26
 reviewed_head: 916dde4de
 findings_total: 8
 findings_real: 7

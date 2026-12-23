@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1667 itens abertos** em 204 grafo(s) com aberto (de 266 no escopo) · 193 grupo(s), agrupados por `owner:` (86 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1668 itens abertos** em 205 grafo(s) com aberto (de 267 no escopo) · 194 grupo(s), agrupados por `owner:` (87 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -2530,6 +2530,12 @@
 |--:|---|---|---|
 | 3.6 | `I_ADOPT_CAMADA_COLABORADOR` | fios-abertos | ITEM GATED (sinal de campo do portal-gamificacao, 2026-09-04, triado no core em 2026-09-05): a skill onion-onboarding JA tem o ram |
 | 2.4 | `I_KB_GAMIFICACAO_RAMPA_GATED` | fios-abertos | ITEM GATED (sinal de campo do portal-gamificacao, 2026-09-04, triado no core em 2026-09-05): o core tem docs/knowledge-base/educat |
+
+## onion-factory — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 3.6 | `Q_SSIG_END_TO_END_3D_1222` | scene-session-signal-2026-12 | Falta medir a ponta a ponta: o 3D pede status, a sessão de destino responde pelo reply e o 3D mostra a resposta. |
 
 ## task-progress-story-points-2026-10 — 2 item(ns)
 
