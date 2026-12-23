@@ -24,7 +24,7 @@ nota: "duração aproximada, sem os 35 min em que um comando dele ficou preso; t
 - 18 regras lentas do lint rodam em até 3 trabalhadores mais o pai. No ponto em que cada uma era chamada, o pai
   espera, imprime a saída e soma as contagens. `ONION_LINT_JOBS=1` é a série de antes.
 - Pré-requisito: a cópia limpa da família `session_signal` (113a7e0dd), que faltava na main desde o #1970.
-- Pré-requisito: as duas citações do núcleo de princípios (federation-a2a-doctrine.md:129 e baton-doctrine.md:184), que entraram no #1974, ganham «core-only». Sem isso a família `adopter_shape` reprova na main da4cb962b, porque o arquivo não viaja ao adotante. São duas linhas de texto, posteriores à revisão isolada.
+- Pré-requisito: as duas citações do núcleo de princípios (federation-a2a-doctrine.md:129 e baton-doctrine.md:184), que entraram no #1974, deixam de trazer o caminho do arquivo e dizem que ele fica só no core. Com o caminho, a família `adopter_shape` reprova na main da4cb962b, porque o arquivo não viaja ao adotante. São duas linhas de texto, posteriores à revisão isolada.
 
 Tempo do lint completo: 456 → 158 s na VPS (8 núcleos) e 240 → 93 s no notebook (16 núcleos), com stdout idêntico
 byte a byte. Bancada das 161 famílias afetadas no notebook: 4236 certas e 1 falha, a do pré-requisito, que também falha
