@@ -3,9 +3,9 @@ branch: feat/chat-purpose-batch
 pr: pendente
 date: 2026-12-22
 reviewed_diff_sha256: pendente
-reviewed_head: beb8a6841d914cdafb0f66b76a712cf6ab6ac855
-findings_total: 9
-findings_real: 9
+reviewed_head: 1acb046ac
+findings_total: 11
+findings_real: 11
 findings_blocking: 0
 tokens: 203799
 duration_min: 4
@@ -37,6 +37,9 @@ no fluxo (`LOTE`).
 
 2ª passada no HEAD (APROVA): os furos fecharam; 3 achados, 0 bloqueantes (limites abaixo).
 
+3ª passada (delta de texto 1acb046ac, outro refutador, APROVA): o lote fecha pelos `total` seq distintos, em qualquer
+ordem; 2 achados, 0 bloqueantes (limites abaixo). O custo dela não foi medido e não está somado.
+
 ## Mutantes
 
 M1 sem `seq <= total`, M2 purpose desconhecido responde, M3 sem checagem de purpose, M4 lote muda de total, M5 float
@@ -49,3 +52,6 @@ no lote: os cinco morrem, com controle positivo da cópia limpa no mesmo arranjo
 - Caractere invisível sem ser espaço (`\u200b`) passa como `purpose` não vazio; a falha fechada impede a resposta.
 - O juiz não cobra que o lote feche (lacuna de seq); o pedido exige só `seq <= total`.
 - Resposta por fora do fluxo mede-se na bancada da peça.
+- O texto diz «do mesmo `id`»; o juiz agrupa por provedor e `id`. Vale: mesmo `id` no mesmo provedor.
+- O juiz confere o fluxo emitido, antes da fila (dito só na interface): rodado sobre o fluxo entregue, ele acusa a
+  reentrega legítima como `LOTE`.
