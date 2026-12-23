@@ -1,0 +1,90 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-22T15:28:30.554Z",
+ "card": "KG-355",
+ "code_id": "b9c36273d5c24eec41bcd5141c5b9c17fd64aeec09f67beaecf33b7c29d11623",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "ee7b5562edaa36623193083c56003d38a6a9ae6e",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-22T15:29:23.764Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-23T04:18:46.863Z",
+   "receipt": {
+    "at": "2026-12-23T04:05:19.172545Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-22T15:31:51.651Z",
+   "receipt": {
+    "at": "2026-12-22T15:29:55.453614Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-22T15:32:51.977Z",
+   "receipt": {
+    "at": "2026-12-22T15:31:57.860725Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-22T15:33:42.981Z",
+   "receipt": {
+    "at": "2026-12-22T15:33:02.351610Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-23T01:40:20.167Z",
+   "receipt": {
+    "at": "2026-12-23T01:39:52.701087Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-22T15:34:06.654Z",
+   "receipt": {
+    "at": "2026-12-22T15:33:45.560518Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-23T01:39:50.308Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-22T15:34:10.761450Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "KG-356"
+    },
+    {
+     "at": "2026-12-23T01:15:37.954308Z",
+     "command": "engineer:work",
+     "phase": 2,
+     "source": "skill",
+     "subtask": "KG-357"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-23T01:15:37.954308Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}

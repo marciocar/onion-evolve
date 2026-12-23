@@ -31,7 +31,12 @@ O que confere no evento recebido (message.received), além da forma do message.s
     do pedido, a retenção vence depois do pedido, pessoa não resolvida tem papel «external», e «customer» nunca no WAHA;
   - ID-COM-NUMERO: nenhum identificador (provider_id de quem pede e da audiência, lugar, fio, ids de mensagem) leva
     o id cru com telefone ou e-mail (8+ dígitos, admitido um separador entre eles, ou local@domínio), sem exceção;
-    a forma recomendada <provider>:[a-p]{16} não tem dígito.
+    a forma recomendada <provider>:[a-p]{16} não tem dígito;
+  - PROPOSITO: purpose, quando vem, é texto não vazio; e NENHUMA resposta no fluxo aponta para um envelope com
+    purpose, seja qual for o valor (falha fechada: o único valor conhecido é «learning», e o desconhecido também
+    não se responde) (SAC-1539);
+  - LOTE: batch é {id, seq, total} sem campo extra, com 1 <= seq <= total; no mesmo fluxo, o mesmo lote não muda de
+    total nem repete seq.
 Na resposta (message.reply): a guarda de vazamento e a audiência passaram antes de sair, a ordem das horas
 (pedido, visto, respondido), o passo «serviu?» declarado, o registro de auditoria, e nenhum número no texto
 (heurística declarada: 10 ou mais dígitos com separadores de telefone, depois de tirar datas e horas). Com eventos
@@ -68,7 +73,7 @@ EIGHT_DIGITS = re.compile(r"(?:\d[\s.()+_-]?){8,}")
 EMAIL_LIKE = re.compile(r"[^\s@]+@[^\s@]+")
 ID_FIELDS = {
     "received": (("provider_message_id",), ("requester", "provider_id"), ("place", "id"), ("thread", "id"),
-                 ("thread", "reply_to")),
+                 ("thread", "reply_to"), ("batch", "id")),
     "reply": (("in_reply_to",), ("on_behalf_of", "provider_id"), ("place", "id"), ("thread", "id")),
 }
 # customer é reservado ao canal OFICIAL com cliente final: lista fechada (allowlist), não lista de proibidos, para que
@@ -144,6 +149,10 @@ def classify_schema_error(path, keyword, message):
         return "SEM-ID-DO-PROVEDOR"
     if path.startswith("audience"):
         return "SEM-AUDIENCIA"
+    if path.startswith("purpose"):
+        return "PROPOSITO"
+    if path.startswith("batch"):
+        return "LOTE"
     return "FORMA"
 
 
@@ -189,6 +198,36 @@ def check_role(person_holder, provider, field, where, acc):
         out(where, "PAPEL", f"{field}: papel customer no provedor {provider!r}; cliente final só no canal oficial {sorted(CUSTOMER_PROVIDERS)} (D_WAHA_INTERNAL_ONLY_OFFICIAL_FOR_CUSTOMERS_1121)", acc)
 
 
+def is_int(v):
+    return isinstance(v, int) and not isinstance(v, bool)
+
+
+def check_batch(obj, where, acc, batches):
+    """O lote tem de fechar: seq dentro de 1..total, e o mesmo lote não muda de total nem repete posição."""
+    b = obj.get("batch")
+    if not isinstance(b, dict):
+        return
+    seq, total = b.get("seq"), b.get("total")
+    # 5.0 passa como integer no JSON Schema; aqui não: o lote é contado em inteiros JSON, e o float de valor inteiro
+    # desligaria as checagens abaixo em silêncio (refutador da KG-355, achados 1 e 2)
+    for name, v in (("seq", seq), ("total", total)):
+        if isinstance(v, float):
+            out(where, "LOTE", f"batch: {name} {v!r} é número com ponto; o lote conta em inteiro JSON (1, 2, 3)", acc)
+    if is_int(seq) and is_int(total) and seq > total:
+        out(where, "LOTE", f"batch: seq {seq} depois do total {total}: quem recebe nunca veria o lote fechar", acc)
+    bid = b.get("id")
+    if not (isinstance(bid, str) and bid and is_int(seq) and is_int(total)):
+        return
+    key = (obj.get("provider"), bid)
+    first = batches.setdefault(key, {"total": total, "where": where, "seqs": {}})
+    if first["total"] != total:
+        out(where, "LOTE", f"batch {bid}: total {total}, mas o lote começou com {first['total']} em {first['where']}", acc)
+    if seq in first["seqs"]:
+        out(where, "LOTE", f"batch {bid}: seq {seq} repetido (já em {first['seqs'][seq]})", acc)
+    else:
+        first["seqs"][seq] = where
+
+
 def check_received(obj, where, acc, seen, received_ids):
     req = obj.get("requester") or {}
     aud = obj.get("audience") or {}
@@ -214,6 +253,11 @@ def check_received(obj, where, acc, seen, received_ids):
 
 
 def check_reply(obj, where, acc):
+    # purpose e batch são do evento recebido: a resposta que os carrega finge ser envelope de aprendizado ou lote
+    if "purpose" in obj:
+        out(where, "PROPOSITO", "a resposta carrega purpose: o campo é do evento recebido, nunca da resposta", acc)
+    if "batch" in obj:
+        out(where, "LOTE", "a resposta carrega batch: o campo é do evento recebido, nunca da resposta", acc)
     if (obj.get("leak_guard") or {}).get("verdict") != "passed":
         out(where, "VAZAMENTO", "resposta saiu sem a guarda de vazamento passar", acc)
     ac = obj.get("audience_checked") or {}
@@ -238,6 +282,9 @@ def check_reply(obj, where, acc):
 
 def check_reply_against(obj, ev, where, acc):
     """A resposta tem de ser À mensagem que pediu: mesmo lugar, mesmo fio, em nome de quem pediu, com as horas dela."""
+    # Falha fechada (SAC-1539): purpose presente, com QUALQUER valor (o desconhecido inclusive), proíbe a resposta.
+    if "purpose" in ev:
+        out(where, "PROPOSITO", f"resposta a envelope com purpose {ev.get('purpose')!r}: o handle nunca responde a ele", acc)
     if dig(obj, ("place", "id")) != dig(ev, ("place", "id")):
         out(where, "FIO", "a resposta vai a outro lugar que não o da mensagem que pediu (outra audiência)", acc)
     if dig(obj, ("thread", "id")) != dig(ev, ("thread", "id")):
@@ -284,7 +331,7 @@ def cmd_check(path):
     if roles_schema != roles_vocab:
         raise NotMeasured(f"contrato incoerente: papéis do schema {sorted(roles_schema)} != do vocabulário {sorted(roles_vocab)}")
     validators = {"received": validator_for(schema, "received"), "reply": validator_for(schema, "reply")}
-    acc, seen, received_ids, replies = [], {}, {}, []
+    acc, seen, received_ids, replies, batches = [], {}, {}, [], {}
     msgs = read_messages(path)
     if not msgs:
         raise NotMeasured(f"nenhuma mensagem em {path}: sem saída do adapter, nada a medir")
@@ -313,6 +360,7 @@ def cmd_check(path):
             check_role(obj.get("on_behalf_of"), obj.get("provider"), "on_behalf_of", where, acc)
         if kind == "message.received":
             check_received(obj, where, acc, seen, received_ids)
+            check_batch(obj, where, acc, batches)
         else:
             check_reply(obj, where, acc)
             replies.append((where, obj))

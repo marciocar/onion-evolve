@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://onion.dev/schemas/chat/onion.chat.v1.json",
   "title": "onion.chat/v1",
-  "description": "Mensagem normalizada do contrato de canal de conversa (D_CHAT_CHANNEL_CONTRACT_SDAAL_1121). Dois tipos: o evento recebido (message.received) e a resposta que sai (message.reply). A forma é conferida aqui; as regras que cruzam campos (dedupe, ordem das horas, quem pede na audiência, vazamento) estão em conformance.py.",
+  "description": "Mensagem normalizada do contrato de canal de conversa (D_CHAT_CHANNEL_CONTRACT_SDAAL_1121). Dois tipos: o evento recebido (message.received) e a resposta que sai (message.reply). A forma é conferida aqui; as regras que cruzam campos (dedupe, ordem das horas, quem pede na audiência, vazamento, lote, resposta a envelope com purpose) estão em conformance.py.",
   "oneOf": [
     { "$ref": "#/$defs/received" },
     { "$ref": "#/$defs/reply" }
@@ -87,6 +87,24 @@
           "properties": {
             "class": { "enum": ["third_party", "internal"] },
             "expires_at": { "$ref": "#/$defs/timestamp" }
+          }
+        },
+        "purpose": {
+          "description": "Para que o envelope foi entregue. Presente e não vazio, o handle que recebe NUNCA responde (falha fechada: valor desconhecido também não responde). Único valor conhecido: learning (SAC-1539).",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "batch": {
+          "description": "Posição do envelope num lote, para quem recebe saber quando o lote fechou e apagar o texto de uma vez. O lote fechou quando os total seq distintos do mesmo id chegaram, em qualquer ordem; seq repetido na entrega é reentrega e não conta de novo. 1 <= seq <= total; seq <= total é conferido no conformance.py.",
+          "type": "object",
+          "required": ["id", "seq", "total"],
+          "additionalProperties": false,
+          "properties": {
+            "id": { "$ref": "#/$defs/nonEmpty", "pattern": "\\S" },
+            "seq": { "type": "integer", "minimum": 1 },
+            "total": { "type": "integer", "minimum": 1 }
           }
         },
         "mention": {

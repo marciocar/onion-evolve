@@ -62487,6 +62487,32 @@ w("hex8", mut(ev, lambda o: o["audience"]["members"][1].update(provider_id=HEX8)
 def unresolved(o):
     o["requester"].update(person=None, role="external"); o["audience"]["members"][0]["person"] = None
 w("unresolved", mut(ev, unresolved))
+# purpose e batch (SAC-1539): o envelope de aprendizado é o exemplo learning; a resposta a ele é a de exemplo, no fio dele
+lv = json.load(open(f"{ex}/learning.example.json"))
+def to_lv(o):
+    o.update(in_reply_to="waha:msg-l1"); o["thread"]["id"] = "waha:msg-l1"
+    o["audience_checked"]["listed_at"] = "2026-12-22T13:00:02Z"
+    o["latency"].update(requested_at="2026-12-22T13:00:00Z", seen_at="2026-12-22T13:00:02Z", replied_at="2026-12-22T13:00:09Z")
+rlv = mut(rp, to_lv)
+def nth(i):
+    return lambda o: (o.update(provider_message_id=f"waha:msg-l{i}"), o["batch"].update(seq=i))
+w("lotfull", lv, mut(lv, nth(2)), mut(lv, nth(3)))
+w("lotnopurpose", mut(lv, lambda o: o.pop("purpose")))
+w("replynopurpose", mut(lv, lambda o: o.pop("purpose")), rlv)
+w("lseq0", mut(lv, lambda o: o["batch"].update(seq=0)))
+w("lseqgt", mut(lv, lambda o: o["batch"].update(seq=4)))
+w("lnototal", mut(lv, lambda o: o["batch"].pop("total")))
+w("lextra", mut(lv, lambda o: o["batch"].update(closed=True)))
+w("lstrseq", mut(lv, lambda o: o["batch"].update(seq="1")))
+w("ltotal", lv, mut(lv, lambda o: (o.update(provider_message_id="waha:msg-l2"), o["batch"].update(seq=2, total=4))))
+w("lrepeat", lv, mut(lv, lambda o: o.update(provider_message_id="waha:msg-l2")))
+w("lrawid", mut(lv, lambda o: o["batch"].update(id=RAW)))
+w("pempty", mut(lv, lambda o: o.update(purpose="")))
+w("replylearning", lv, rlv)
+w("replydigest", mut(lv, lambda o: o.update(purpose="digest")), rlv)
+w("lfloat", mut(lv, lambda o: o["batch"].update(seq=5.0)))
+w("pspace", mut(lv, lambda o: o.update(purpose=" ")))
+w("replycarries", mut(rp, lambda o: o.update(purpose="learning")))
 open(f"{d}/notjson.jsonl", "w").write("isto nao e json\n")
 open(f"{d}/emptylist.json", "w").write("[]\n")
 rows = open(sys.argv[1] + "/../adapters/waha.capabilities.tsv").read().splitlines()
@@ -62505,7 +62531,11 @@ PY
   _cc check "${d}/pseudoap.jsonl"; [ "${rc}" = 0 ] || a_ok=0
   _cc check "${d}/unresolved.jsonl"; [ "${rc}" = 0 ] || a_ok=0
   _cc check "${d}/customercloud.jsonl"; [ "${rc}" = 0 ] || a_ok=0
-  if [ "${a_ok}" = 1 ]; then record_pass "chat-conformance: (a) evento e resposta de exemplo, sozinhos e no mesmo fluxo, conformes (rc 0); data e hora no texto não contam como número; mesmo id em dois lugares, a resposta ao 2º vale; pseudônimo na forma recomendada <provider>:[a-p]{16} e quem não está no mapa como external passam; customer só no whatsapp-cloud"
+  _cc check "${ex}/learning.example.json"; [ "${rc}" = 0 ] || a_ok=0
+  _cc check "${d}/lotfull.jsonl"; [ "${rc}" = 0 ] || a_ok=0
+  _cc check "${d}/lotnopurpose.jsonl"; [ "${rc}" = 0 ] || a_ok=0
+  _cc check "${d}/replynopurpose.jsonl"; [ "${rc}" = 0 ] || a_ok=0
+  if [ "${a_ok}" = 1 ]; then record_pass "chat-conformance: (a) evento e resposta de exemplo, sozinhos e no mesmo fluxo, conformes (rc 0); data e hora no texto não contam como número; mesmo id em dois lugares, a resposta ao 2º vale; pseudônimo na forma recomendada <provider>:[a-p]{16} e quem não está no mapa como external passam; customer só no whatsapp-cloud; envelope learning com lote, lote inteiro 1..3, lote sem purpose e resposta a envelope sem purpose passam"
   else record_fail "chat-conformance: (a) exemplos conformes" "rc=${rc} out=[${out}]"; fi
   # (b..m) cada falta reprova com rc 1 e o código dela
   local c f code
@@ -62549,6 +62579,20 @@ l19d|hex8|ID-COM-NUMERO
 l20|customerwaha|PAPEL
 l20b|customerother|PAPEL
 l21|badrole|FORMA
+p1|lseq0|LOTE
+p2|lseqgt|LOTE
+p3|lnototal|LOTE
+p4|lextra|LOTE
+p5|lstrseq|LOTE
+p6|ltotal|LOTE
+p7|lrepeat|LOTE
+p8|lrawid|ID-COM-NUMERO
+p9|pempty|PROPOSITO
+p10|replylearning|PROPOSITO
+p11|replydigest|PROPOSITO
+p12|lfloat|LOTE
+p13|pspace|PROPOSITO
+p14|replycarries|PROPOSITO
 CASES
   # (m) a declaração real do adapter WAHA está bem formada (rc 0); com --strict, o adapter reprova pelo que falta
   _cc capabilities "${tsv}"
@@ -62571,7 +62615,38 @@ CASES
   _cc check "${d}/nao-existe.json"
   if [ "${o1}" = 2 ] && [ "${o2}" = 2 ] && [ "${rc}" = 2 ]; then record_pass "chat-conformance: (o) arquivo vazio, lista vazia e arquivo ausente saem rc 2 (não mediu)"
   else record_fail "chat-conformance: (o) rc 2" "vazio=${o1} lista-vazia=${o2} ausente=${rc}"; fi
-  unset -f _cc
+  # (q) mutantes de purpose e batch (SAC-1539): o juiz e os irmãos que ele lê (schema, vocabulário) vão a uma cópia;
+  # a cópia limpa roda no MESMO arranjo e tem de acusar os três casos antes de qualquer mutante contar.
+  local mdir="${d}/mut" q_ok=0 q_det=""
+  mkdir -p "${mdir}/clean"
+  cp "${sut}" "${REPO_ROOT}/.claude/utils/chat/message.schema.json" "${REPO_ROOT}/.claude/utils/chat/vocabulary.tsv" "${mdir}/clean/"
+  _cc_case() {  # $1=juiz $2=fixture $3=código → 0 se o juiz acusa (rc 1 com o código)
+    local o r=0; o="$(python3 -I -B "$1" check "${d}/$2.jsonl" 2>&1)" || r=$?
+    [ "${r}" = 1 ] && grep -q "	$3	" <<< "${o}"
+  }
+  _cc_case "${mdir}/clean/conformance.py" lseqgt LOTE || { q_ok=1; q_det="${q_det} lseqgt"; }
+  _cc_case "${mdir}/clean/conformance.py" replydigest PROPOSITO || { q_ok=1; q_det="${q_det} replydigest"; }
+  _cc_case "${mdir}/clean/conformance.py" replylearning PROPOSITO || { q_ok=1; q_det="${q_det} replylearning"; }
+  _cc_case "${mdir}/clean/conformance.py" ltotal LOTE || { q_ok=1; q_det="${q_det} ltotal"; }
+  _cc_case "${mdir}/clean/conformance.py" lfloat LOTE || { q_ok=1; q_det="${q_det} lfloat"; }
+  python3 -I -B "${mdir}/clean/conformance.py" check "${ex}/learning.example.json" >/dev/null 2>&1 || { q_ok=1; q_det="${q_det} learning-example"; }
+  if _mutant_clean_control "chat-conformance: (q) cópia do juiz" "${q_ok}" "falharam:${q_det}"; then
+    local qn qsed qcase qcode qi qm
+    while IFS='|' read -r qn qsed qcase qcode; do
+      mkdir -p "${mdir}/${qn}"; cp "${mdir}/clean/"* "${mdir}/${qn}/"
+      sed -i "${qsed}" "${mdir}/${qn}/conformance.py"
+      qi=0; _cc_case "${mdir}/clean/conformance.py" "${qcase}" "${qcode}" || qi=1
+      qm=0; _cc_case "${mdir}/${qn}/conformance.py" "${qcase}" "${qcode}" || qm=1
+      _prove_mutation "chat-conformance: (q) mutante ${qn} morre em ${qcase}" "${mdir}/clean/conformance.py" "${mdir}/${qn}/conformance.py" "${qi}" "${qm}"
+    done <<'MUTANTS'
+M1-sem-seq-ate-total|s/if is_int(seq) and is_int(total) and seq > total:/if False:/|lseqgt|LOTE
+M2-purpose-desconhecido-responde|s/    if "purpose" in ev:/    if ev.get("purpose") == "learning":/|replydigest|PROPOSITO
+M3-sem-checagem-de-purpose|s/    if "purpose" in ev:/    if False:/|replylearning|PROPOSITO
+M4-lote-muda-de-total|s/    if first\["total"\] != total:/    if False:/|ltotal|LOTE
+M5-float-no-lote|s/        if isinstance(v, float):/        if False:/|lfloat|LOTE
+MUTANTS
+  fi
+  unset -f _cc _cc_case
   rm -rf "${d}"
 }
 _family run_chat_conformance_selftests
