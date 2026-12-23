@@ -289,6 +289,7 @@ def selftest():
         good = read(out)
         case("aceita, e a hora do arquivo é a da medida", rc == 0 and int(os.stat(out).st_mtime) == now - 60)
         case("o retrato termina na linha sha, que diz à cena que ele chegou inteiro", good.splitlines()[-1].startswith("sha\t"))
+        case("quem roda a cena consegue ler o retrato (0644)", os.stat(out).st_mode & 0o777 == 0o644)
         case("a máquina vem da linha da chave", good.splitlines()[1].endswith("\tnotebook"))
         pad = msg(measured_at=now - 50)
         case("no teto passa", send(pad + b" " * (MAX_BYTES - len(pad)))[0] == 0)
@@ -301,6 +302,7 @@ def selftest():
                 ("máquina vinda do conteúdo", "schema", msg(measured_at=now - 40, machine="vps")),
                 ("chave repetida", "schema", msg(measured_at=now - 40)[:-1] + b', "v": 1}'),
                 ("número negativo", "schema", msg(measured_at=now - 40, others=-1)),
+                ("sessões num retrato que se diz não medido", "schema", msg(measured_at=now - 40, measured=False)),
                 ("booleano no lugar de número", "schema", msg(measured_at=now - 40, others=True)),
                 ("classe desconhecida", "class", msg(measured_at=now - 40, sessions=[dict(one, **{"class": "ROOT"})])),
                 ("nome com tab e quebra de linha", "repo-name", msg(measured_at=now - 40, sessions=[dict(one, repo="a\tb\n")])),
@@ -315,7 +317,7 @@ def selftest():
             case(f"recusa {name}: {code}, e o último bom fica",
                  send(data) == (3, f"refused {code}") and read(out) == good and int(os.stat(out).st_mtime) == now - 50)
         lines = read(log).splitlines()
-        case("o log da recusa tem só hora e código", len(lines) == 17
+        case("o log da recusa tem só hora e código", len(lines) == 18
              and all(re.fullmatch(r"\d+ [a-z-]+", ln) for ln in lines))
         case("sessões não medidas chegam como DEGRADED, a palavra que a cena lê",
              send(msg(measured_at=now - 35, measured=False, sessions=[]))[0] == 0 and "measure\tsessions\tDEGRADED\t" in read(out))

@@ -14,7 +14,7 @@
 # rc  0 ok · 1 um passo falhou · 2 uso · 3 conferência recusou, nada foi mudado
 set -uo pipefail
 U=onion-pulse
-SUM=52d03957bcef003a01009d093dab4c9089c73d3a5048c1d5959fc126e871be86   # ops/pulse-share.py; a bancada cobra a igualdade
+SUM=44a447f49a51800d5fb63ec1a33191ab491cae1e15d3f479a590cecb22c54503   # ops/pulse-share.py; a bancada cobra a igualdade
 SRC="$(cd "$(dirname "$0")" && pwd)/pulse-share.py"
 APPLY=0 UNDO=0 KEY="" HOST="" PORT=""
 CMD="${1:-}"; [ $# -eq 0 ] || shift
@@ -39,8 +39,13 @@ while [ $# -gt 0 ]; do
 done
 
 # ── notebook: a chave ────────────────────────────────────────────────────────────────────────────────────────────────
+key_ours() {  # sem chave nenhuma, ou o par que este script criou; meia chave ou chave de outra coisa faz parar
+  { [ ! -e "$1" ] && [ ! -e "$1.pub" ]; } || { [ -s "$1" ] && grep -qE "^ssh-ed25519 [^ ]+ $U\$" "$1.pub" 2>/dev/null; } \
+    || stop 3 "$1 existe e não é o par criado aqui: tire-o do caminho à mão e repita"
+}
 do_key() {
   local k="$HOME/.ssh/$U"
+  key_ours "$k"
   if [ -e "$k" ]; then echo "a chave já existe; não crio outra"
   else act ssh-keygen -q -t ed25519 -N '' -C "$U" -f "$k"; fi
   if [ -s "$k.pub" ]; then echo; echo "Copie esta linha para a VPS (é pública):"; cat "$k.pub"; else fim "chave criada"; fi
@@ -145,7 +150,8 @@ cfg_write() {  # troca o conteúdo sem trocar o arquivo: atalho e permissão fic
   rm -f "$t"; return "$rc"
 }
 do_notebook() {
-  local f="$HOME/.ssh/config" k="$HOME/.ssh/$U" block body out rc w
+  local f="$HOME/.ssh/config" k="$HOME/.ssh/$U" block body out rc w t
+  key_ours "$k"
   cfg_pair "$f"; body="$(cfg_strip "$f")"
   if [ "$UNDO" = 1 ]; then
     echo "Antes, desligue o agendador: bash ops/pulse-share-timer.sh uninstall --apply"
@@ -155,13 +161,17 @@ do_notebook() {
     fim "desfeito no notebook"; return
   fi
   [[ "$HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.:-]*$ ]] || stop 2 "falta --host com o endereço da VPS"
-  [[ "$PORT" =~ ^[0-9]{1,5}$ ]] || stop 2 "falta --port com a porta do SSH da VPS"
+  [[ "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] && [ "$PORT" -le 65535 ] || stop 2 "falta --port com a porta do SSH da VPS, de 1 a 65535"
   [ -s "$k" ] || stop 3 "não há a chave $k: rode antes o bloco 1"
-  ! grep -qiE "^[[:space:]]*Host[[:space:]](.*[[:space:]])?$U([[:space:]]|\$)" <<< "$body" \
+  ! grep -qiE "^[[:space:]]*Host[[:space:]=](.*[[:space:]=\"])?$U([[:space:]\"]|\$)" <<< "$body" \
     || stop 3 "$f já tem um apelido $U escrito à mão: tire-o antes"
   block="$(printf '%s\n' "$C1" "Host $U" "  HostName $HOST" "  Port $PORT" "  User $U" "  IdentityFile $k" \
     "  IdentitiesOnly yes" "  IdentityAgent none" "  ControlPath none" "Match all" "$C2")"
   echo "No topo de $f (o que vem antes vale mais no ssh):"; printf '%s\n' "$block"
+  # o ssh lê o arquivo novo numa cópia antes da troca: um erro nele pararia todo ssh e git desta máquina
+  t="$(mktemp)" || stop 1 "não criei a cópia de conferência"; printf '%s\n%s\n' "$block" "$body" > "$t"; rc=0
+  ssh -G -F "$t" "$U" >/dev/null || rc=$?; rm -f "$t"
+  [ "$rc" = 0 ] || stop 3 "o ssh não aceita o arquivo com o apelido novo (o motivo está acima). O $f ficou como estava"
   if [ "$APPLY" = 0 ]; then echo "Depois, três provas: entra e é recusado; não ganha terminal; não abre túnel."; fim ""; return; fi
   printf '%s\n%s\n' "$block" "$body" | cfg_write "$f" || stop 1 "não consegui escrever $f; a cópia de antes é $f.bak-onion-pulse"
   out="$(ssh -G "$U")" || stop 1 "o ssh não aceitou o arquivo $f"

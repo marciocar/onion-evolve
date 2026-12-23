@@ -382,7 +382,8 @@ discover:
   futuro não envelhece. A leitura não tem cache: medido no servidor real, ele poupava 0,03 ms por consulta.
 - **Host:** o adaptador aceita a coluna opcional `host` depois das oito do contrato. O `baton-pulse.sh` a escreve na linha
   `session`; sessão sem medida segue a regra do posto, acima, e o retrato sem a coluna vai inteiro para `room_default`.
-  O transporte do retrato de outra máquina é fatia própria.
+  O transporte do retrato de outra máquina é o `ops/pulse-share.py` (core-only), com a
+  instalação em `ops/pulse-share-setup.md` (core-only).
 
 ### Um retrato por máquina (`machine`, KG-vps-451)
 

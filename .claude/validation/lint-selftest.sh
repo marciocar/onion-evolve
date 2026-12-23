@@ -83815,6 +83815,8 @@ a recusa da hora repetida~hora repetida~d["measured_at"] <= last <=~d["measured_
 a recusa da hora do futuro~hora do futuro: future~if d["measured_at"] > now + FUTURE_S:~if False:
 a hora da medida no arquivo~a hora do arquivo é a da medida~os.utime(tmp, (d["measured_at"], d["measured_at"]))~pass
 o aviso de sessões não medidas~DEGRADED, a palavra que a cena lê~if d["measured"] else "DEGRADED"~if d["measured"] else "MEASURED"
+o modo legível do retrato~consegue ler o retrato~os.chmod(tmp, 0o644)~pass
+a recusa de sessões num retrato não medido~se diz não medido: schema~if not d["measured"] and (d["sessions"] or d["others"]):~if False:
 o filtro da máquina de origem~só as sessões desta máquina~ or r.get("host") != host:~:
 MUT
   rm -r -- "${tmp}"
@@ -83985,7 +83987,7 @@ case "$n" in
     mkdir -p "${FK}/box"; exec python3 -I "${FK}/root/usr/local/lib/onion-pulse/pulse-share.py" receive --machine notebook --dir "${FK}/box" ;;
   ssh-keygen) while [ "$1" != -f ]; do shift; done; echo priv > "$2"; echo "ssh-ed25519 PUBLICA onion-pulse" > "$2.pub" ;;
   ssh)
-    [ "$1" != -G ] || { printf 'user onion-pulse\nidentitiesonly yes\nidentityagent none\n'; exit 0; }
+    [ "$1" != -G ] || { [ ! -e "${FK}/bad-cfg" ] || exit 255; printf 'user onion-pulse\nidentitiesonly yes\nidentityagent none\n'; exit 0; }
     case "$*" in
       *-R*) [ ! -e "${FK}/tunnel" ] || exit 0; echo "Error: remote port forwarding failed for listen port 19999"; exit 255 ;;
       -tt*) [ -e "${FK}/tty" ] || echo "PTY allocation request failed on channel 0"; [ ! -e "${FK}/shell" ] || echo "uid=998(onion-pulse)"; echo "refused not-json"; exit 3 ;;
@@ -83996,7 +83998,7 @@ SH
   chmod +x "${d}/bin/fake"; for _m in sshd getent useradd userdel runuser ssh-keygen ssh; do ln -s fake "${d}/bin/${_m}"; done
   _pi() { env HOME="${d}/home" SUDO_USER="${SU-ana}" PULSE_SETUP_ROOT="${d}/root" FK="${d}" PATH="${d}/bin:${PATH}" bash "${r}/ops/pulse-share-setup.sh" "$@" 2>&1; }
   _pi_reset() {
-    rm -rf "${d}/root" "${d}/home" "${d}/box"; rm -f "${d}"/{calls,bad-recv,tunnel,shell,tty}; mkdir -p "${d}/root/home/ana" "${d}/home/.ssh"
+    rm -rf "${d}/root" "${d}/home" "${d}/box"; rm -f "${d}"/{calls,bad-recv,bad-cfg,tunnel,shell,tty}; mkdir -p "${d}/root/home/ana" "${d}/home/.ssh"
     printf 'ana:x:1000:1000::/home/ana:/bin/bash\n' > "${d}/passwd"
     printf 'usepam yes\nstrictmodes yes\npubkeyauthentication yes\nforcecommand none\nauthorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2\n' > "${d}/sshd-t"
   }
@@ -84059,8 +84061,24 @@ SH
       _pi notebook --undo --apply >/dev/null || echo "o desfazer falhou"
       [ "$(cat "${cf}")" = "${a}" ] && [ ! -e "${d}/home/.ssh/onion-pulse" ] || echo "o desfazer não devolveu o arquivo" ;;
     manual)
-      printf 'Host x onion-pulse\n  User eu\n' > "${cf}"; _pi key --apply >/dev/null
-      _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 3 ] || echo "rc ${c}" ;;
+      _pi key --apply >/dev/null
+      for o in 'Host x onion-pulse' 'Host=onion-pulse' 'host = "onion-pulse"'; do
+        printf '%s\n  User eu\n' "${o}" > "${cf}"; c=0; _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 3 ] || echo "aceitou «${o}» (rc ${c})"; done ;;
+    porta)
+      _pi key --apply >/dev/null; printf 'Host casa\n  User eu\n' > "${cf}"; a="$(cat "${cf}")"
+      for o in 0 022 65536 99999 2x; do
+        c=0; _pi notebook --host h --port "${o}" --apply >/dev/null || c=$?; [ "${c}" = 2 ] && [ "$(cat "${cf}")" = "${a}" ] || echo "porta ${o}: rc ${c}"; done
+      _pi notebook --host h --port 65535 >/dev/null || echo "recusou a 65535" ;;
+    recusado)
+      _pi key --apply >/dev/null; printf 'Host casa\n  User eu\n' > "${cf}"; a="$(cat "${cf}")"; touch "${d}/bad-cfg"
+      for o in '' --apply; do
+        c=0; _pi notebook --host h --port 22 ${o} >/dev/null || c=$?; [ "${c}" = 3 ] && [ "$(cat "${cf}")" = "${a}" ] || echo "«${o}»: rc ${c}, ou mexeu no arquivo"; done ;;
+    chave-alheia)
+      a="${d}/home/.ssh/onion-pulse"; echo minha > "${a}"
+      for o in '' 'ssh-ed25519 AAAA dono'; do
+        rm -f "${a}.pub"; [ -z "${o}" ] || echo "${o}" > "${a}.pub"
+        c=0; _pi key --apply >/dev/null || c=$?; [ "${c}" = 3 ] || echo "adotou a chave «${o}» (rc ${c})"
+        c=0; _pi notebook --undo --apply >/dev/null || c=$?; [ "${c}" = 3 ] && [ "$(cat "${a}")" = minha ] || echo "apagou a chave «${o}» (rc ${c})"; done ;;
     shell) touch "${d}/shell"; _pi key --apply >/dev/null; _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "rc ${c}" ;;
     terminal) touch "${d}/tty"; _pi key --apply >/dev/null; _pi notebook --host h --port 22 --apply >/dev/null || c=$?; [ "${c}" = 1 ] || echo "rc ${c}" ;;
     marcador)
@@ -84076,7 +84094,7 @@ SH
     esac
   }
   _good=1
-  for _case in ensaio instala repete desfaz chave-ruim allow pam soma alheio outra atalho recebedor sem-sudo chave apelido manual shell terminal marcador resto tunel endereco; do
+  for _case in ensaio instala repete desfaz chave-ruim allow pam soma alheio outra atalho recebedor sem-sudo chave apelido manual shell terminal marcador resto tunel endereco porta recusado chave-alheia; do
     _out="$(_pi_case "${_case}" 2>&1)"
     if [ -z "${_out}" ]; then record_pass "pulse_setup: (${_case})"; else _good=0; record_fail "pulse_setup: (${_case})" "$(tr '\n' ' ' <<< "${_out}" | cut -c1-300)"; fi
   done
@@ -84108,6 +84126,11 @@ a conferência dos marcadores~marcador~  cfg_pair "$f"; body~  body
 a cópia que não se troca~marcador~[ -e "$f.bak-onion-pulse" ] || cp~cp
 a recusa da pasta alheia~resto~[ ! -e "$R$p" ] || stop 3 "$R$p existe~true || stop 3 "$R$p existe
 a prova do túnel~tunel~[ "$rc" = 255 ] && grep -q 'forwarding failed' <<< "$out"~true
+o teto da porta~porta~ && [ "$PORT" -le 65535 ]~
+a recusa da porta zero~porta~^[1-9][0-9]{0,4}$~^[0-9]{1,5}$
+a conferência antes da troca~recusado~ssh -G -F "$t" "$U" >/dev/null || rc=$?~true
+a recusa da chave alheia~chave-alheia~    || stop 3 "$1 existe e não é o par~    || true "$1 existe e não é o par
+o apelido escrito com igual~manual~Host[[:space:]=]~Host[[:space:]]
 a recusa do apelido escrito à mão~manual~! grep -qiE "^[[:space:]]*Host~true || ! grep -qiE "^[[:space:]]*Host
 MUT
   rm -r -- "${d}"
