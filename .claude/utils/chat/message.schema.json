@@ -97,7 +97,7 @@
           "pattern": "\\S"
         },
         "batch": {
-          "description": "Posição do envelope num lote, para quem recebe saber quando o lote fechou (seq = total) e apagar o texto de uma vez. 1 <= seq <= total; seq <= total é conferido no conformance.py.",
+          "description": "Posição do envelope num lote, para quem recebe saber quando o lote fechou e apagar o texto de uma vez. O lote fechou quando os total seq distintos do mesmo id chegaram, em qualquer ordem; seq repetido na entrega é reentrega e não conta de novo. 1 <= seq <= total; seq <= total é conferido no conformance.py.",
           "type": "object",
           "required": ["id", "seq", "total"],
           "additionalProperties": false,

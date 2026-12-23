@@ -67,7 +67,10 @@ Dois campos opcionais do evento recebido, ao lado do `retention`:
   valor (`PROPOSITO`).
 - **`batch`** (`{id, seq, total}`): a posição do envelope num lote. `id` é pseudônimo como os outros
   identificadores; `seq` e `total` são inteiros com `1 <= seq <= total`, sem campo extra. Serve para quem recebe saber
-  quando o lote fechou (chegou `seq = total` e todos os anteriores) e apagar o texto de uma vez. O juiz recusa lote
+  quando o lote fechou e apagar o texto de uma vez. **O lote fechou quando os `total` `seq` distintos do mesmo `id`
+  chegaram**, em qualquer ordem: a fila entrega pelo menos uma vez e pode trocar a ordem, então receber `seq = total`
+  não basta, e `seq` repetido na entrega é reentrega, que não conta de novo. O juiz confere o fluxo **emitido**, antes
+  da fila, e por isso recusa `seq` repetido. Ele recusa lote
   torto: falta de campo, campo extra, `seq` 0, número com ponto (`2.0`), `seq` maior que `total`, e no mesmo fluxo o lote que muda de `total`
   ou repete `seq` (`LOTE`).
 
