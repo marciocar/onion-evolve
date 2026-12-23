@@ -1,0 +1,49 @@
+---
+branch: perf/lint-parallel-rules
+pr: pendente
+date: 2026-12-23
+reviewed_diff_sha256: pendente
+reviewed_head: b402efd496ef401b80a7da9eb36a4f99054fec9a
+findings_total: 4
+findings_real: 4
+findings_blocking: 0
+tokens: 356820
+duration_min: 30
+findings_fixed: 0
+verdict: APPROVED
+elenxo: true
+reviewer: "refutador isolado (opus), só leitura, em clone temporário; mais as medidas do notebook"
+nota: "duração aproximada, sem os 35 min em que um comando dele ficou preso; tokens somados do transcrito, sem cache lido"
+---
+
+# Passada adversarial: `perf/lint-parallel-rules`
+
+## O que muda
+
+- 18 regras lentas do lint rodam em até 3 trabalhadores mais o pai. No ponto em que cada uma era chamada, o pai
+  espera, imprime a saída e soma as contagens. `ONION_LINT_JOBS=1` é a série de antes.
+- Pré-requisito: a cópia limpa da família `session_signal` (113a7e0dd), que faltava na main desde o #1970.
+
+Tempo do lint completo: 456 → 158 s na VPS (8 núcleos) e 240 → 93 s no notebook (16 núcleos), com stdout idêntico
+byte a byte. Bancada das 161 famílias afetadas no notebook: 4236 certas e 1 falha, a do pré-requisito, que também falha
+na main e fica verde com ele.
+
+## Achados
+
+1. `ONION_LINT_JOB_TIMEOUT_S` não é validado: com texto no lugar do número, a espera fica sem teto.
+2. KILL no pai deixa a pasta temporária, e os processos vivos por até 4 s.
+3. Três pastas temporárias sobraram de rodadas cortadas por `timeout`; uma era em série.
+4. Juiz morto atrás de `|| true` some sem aviso, igual em série e em paralelo. Anterior ao PR: card KG-vps-438.
+
+Nenhum dá verde sem medição que a série não desse, nem perde violação.
+
+## Mutantes
+
+Quatro, todos pegos: ignorar o rc do trabalhador, perder a contagem, trocar a ordem e perder o estado.
+
+## Limites declarados
+
+- Os quatro achados acima.
+- `--fix` e o modo staged não tiveram comparação completa entre série e paralelo.
+- A leitura do estado compartilhado não cobriu por inteiro as REGRAS 16, 22, 43, 52 e 99.
+- Regra nova que grave variável global não pode entrar em `_PAR_RULES`; isso está documentado, sem guarda.
