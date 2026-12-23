@@ -62023,6 +62023,131 @@ PYM
 }
 _family run_preflight_families_selftests
 
+# run_preflight_quick_selftests — a checagem rápida (KG-vps-481): `preflight-run.sh --quick`, o REAL, num repo de mentira em
+# que o contrato, o lint e a bancada só anotam a chamada e devolvem o rc pedido. O que se mede é a ORDEM, a parada no
+# primeiro vermelho, a escolha derivada do mapa e o verde que não se passa por pré-voo.
+run_preflight_quick_selftests() {
+  local sut="${REPO_ROOT}/ops/testing/preflight-run.sh"
+  if [ ! -f "${sut}" ]; then record_skip "preflight_quick: ops/testing/preflight-run.sh ausente (adotante) → pulado"; return; fi
+  local d; d="$(mktemp -d)"
+  (
+    cd "${d}" && git init -q -b main && git config user.email t@t && git config user.name t
+    mkdir -p ops/testing .claude/validation && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
+    printf '#!/bin/bash\necho kg >> "${Q_LOG}"\nexit "${Q_KG:-0}"\n' > ops/kg-gate-ci.sh
+    printf '#!/bin/bash\necho lint >> "${Q_LOG}"\n[ -z "${Q_FIX:-}" ] || { echo ok > n.txt; git add n.txt; }\necho "VIOLATION: x: REGRA 0: [NEW] y"\nexit "${Q_LINT:-0}"\n' > .claude/validation/lint-artifacts.sh
+    printf '#!/bin/bash\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
+    # a bancada roda sob env -i: o rc e o registro dela vêm de arquivo, não de variável
+    cat > .claude/validation/lint-selftest.sh <<'BENCH'
+#!/bin/bash
+top="$(cd "$(dirname "$0")/../.." && pwd)"
+if [ "$1" = --map ]; then
+  printf 'by_file\t.claude/validation/lint-selftest.sh\t\nby_dir\t.claude/validation/\t\nby_weak\t.claude/validation/\tweak\ndear\t.claude/validation/lint-selftest.sh\t\nfresh\t.claude/validation/lint-selftest.sh\t\nother\t.claude/hooks/x.sh\t\n'
+  [ ! -e "${top}/.git/q-map-falls" ]; exit $?   # cai DEPOIS de imprimir: mapa parcial não vale como mapa
+fi
+echo "bench $* lease=${ONION_LOAD_LEASE_HELD:-none}" >> "${top}/.git/q-log"
+rc="$(cat "${top}/.git/q-bench-rc" 2>/dev/null || echo 0)"
+[ "${rc}" != abort ] || { echo 'BANCADA ABORTOU'; exit 0; }
+[ "${rc}" = 0 ] || echo '  ✗ by_file: caiu'
+exit "${rc}"
+BENCH
+    printf '# cabeçalho\nby_file\t3\nby_dir\t20\nby_weak\t1\ndear\t21\nfresh\tnan\nother\t1\ntouched_ok\t60\ntouched_dear\t61\n' > ops/testing/selftest-family-times.tsv
+    cp "${sut}" ops/testing/preflight-run.sh
+    git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
+  ) >/dev/null 2>&1
+  _qk() {  # $1 = arquivo a tocar; o resto = VAR=valor → põe a saída em _qo, o rc em _qr e a ordem das chamadas em _ql
+    local f="$1"; shift
+    rm -f "${d}/.git/q-log" "${d}/.git/onion-preflight-quick-ok" "${d}/.git/onion-preflight-ok"
+    ( cd "${d}" && git reset -q && git checkout -q -- . && rm -f n.txt n.kg.yaml && cp "${_qs}" ops/testing/preflight-run.sh && echo x > "${f}" && git add -A ) >/dev/null 2>&1
+    _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" "$@" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+    _ql="$(cut -d' ' -f1 "${d}/.git/q-log" 2>/dev/null | paste -sd, -)"
+  }
+  _q_marks() { ls "${d}/.git" | grep -c "^$1\$" || true; }
+  _q_cases() {  # imprime «OK <caso>» ou «BAD <caso>» com $1 no lugar do preflight-run.sh
+    local _qs="$1" _qo="" _qr=0 _ql="" b
+    _qv() { if [ "$2" = 1 ]; then echo "OK $1"; else echo "BAD $1"; fi; }
+    rm -f "${d}/.git/q-bench-rc" "${d}/.git/q-map-falls"
+    _qk n.kg.yaml Z=1; b=0; [ "${_qr}" = 0 ] && [ "${_ql}" = kg,lint,bench ] && b=1; _qv ordem "${b}"
+    b=0; grep -q -- '--families by_dir,by_file,touched_ok --jobs [0-9]* lease=1$' "${d}/.git/q-log" && b=1; _qv escolha "${b}"
+    b=0; grep -q 'NÃO MEDIDAS.*: fresh,touched_new$' <<< "${_qo}" && grep -q 'fora por custo.*: dear,touched_dear$' <<< "${_qo}" && b=1; _qv nomeia "${b}"
+    b=0; grep -q 'VERDE PARCIAL em .* NÃO RODARAM: touched_dear,touched_new$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv parcial "${b}"
+    b=0; [ "$(_q_marks onion-preflight-quick-ok)" = 1 ] && [ "$(_q_marks onion-preflight-ok)" = 0 ] \
+      && ! ( cd "${d}" && env -u ONION_IN_PREFLIGHT bash ops/testing/preflight-run.sh --stamped --index ) >/dev/null 2>&1 && b=1; _qv marca-propria "${b}"
+    rm -f "${d}/.git/q-log"; _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+    b=0; [ "${_qr}" = 0 ] && [ ! -e "${d}/.git/q-log" ] && grep -q PULADA <<< "${_qo}" && b=1; _qv cache "${b}"
+    b=0; grep -q 'PULADA.*VERDE PARCIAL em .* NÃO RODARAM: touched_dear,touched_new$' <<< "${_qo}" && b=1; _qv cache-parcial "${b}"
+    # o verde é da árvore: outra árvore, com o marcador da primeira no lugar, tem de rodar
+    rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
+    b=0; grep -qx lint "${d}/.git/q-log" 2>/dev/null && b=1; _qv outra-arvore "${b}"
+    _qk n.txt Q_ONLY=1; b=0; [ "${_qr}" = 0 ] && grep -q ' VERDE em ' <<< "$(tail -n 1 <<< "${_qo}")" && ! grep -q PARCIAL <<< "${_qo}" && b=1; _qv inteiro "${b}"
+    _qk n.txt Q_FIX=1; b=0; [ "${_qr}" = 2 ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && ! grep -q VERDE <<< "${_qo}" && b=1; _qv conserto-no-meio "${b}"
+    _qk n.txt ONION_IN_PREFLIGHT=1; b=0; [ "${_qr}" = 2 ] && [ -z "${_ql}" ] && b=1; _qv aninhada "${b}"
+    _qk n.txt Q_LINT=127; b=0; [ "${_qr}" = 2 ] && [ "${_ql}" = lint ] && b=1; _qv lint-ausente "${b}"
+    _qk n.txt Q_LINT=2; b=0; [ "${_qr}" = 2 ] && [ "${_ql}" = lint ] && b=1; _qv lint-nao-julgou "${b}"
+    _qk n.kg.yaml Q_KG=2; b=0; [ "${_qr}" = 2 ] && [ "${_ql}" = kg ] && b=1; _qv contrato-nao-julgou "${b}"
+    mkdir -p "${d}/.kg-ssot"; _qk .kg-ssot/base Z=1; b=0; [ "${_ql}" = kg,lint,bench ] && b=1; _qv base-do-contrato "${b}"
+    ( cd "${d}" && git reset -q && rm -rf .kg-ssot )
+    echo abort > "${d}/.git/q-bench-rc"; _qk n.txt Z=1; b=0; [ "${_qr}" = 1 ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv bancada-abortou "${b}"
+    rm -f "${d}/.git/q-bench-rc"
+    _qk n.txt Z=1; b=0; [ "${_qr}" = 0 ] && [ "${_ql}" = lint,bench ] && b=1; _qv sem-grafo "${b}"
+    _qk n.kg.yaml Q_KG=1; b=0; [ "${_qr}" = 1 ] && [ "${_ql}" = kg ] && b=1; _qv para-no-contrato "${b}"
+    _qk n.txt Q_LINT=1; b=0; [ "${_qr}" = 1 ] && [ "${_ql}" = lint ] && grep -q VIOLATION <<< "${_qo}" && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv para-no-lint "${b}"
+    echo 1 > "${d}/.git/q-bench-rc"; _qk n.txt Z=1; b=0
+    [ "${_qr}" = 1 ] && grep -q 'by_file: caiu' <<< "${_qo}" && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv bancada-vermelha "${b}"
+    rm -f "${d}/.git/q-bench-rc"; : > "${d}/.git/q-map-falls"; _qk n.txt Z=1; b=0
+    [ "${_qr}" = 2 ] && [ "${_ql}" = lint ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv mapa-cai "${b}"
+    rm -f "${d}/.git/q-map-falls"
+    # disco diferente do índice: verde desta rodada, sem marca
+    rm -f "${d}/.git/onion-preflight-quick-ok"; echo y >> "${d}/n.txt"; _qr=0
+    ( cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG=/dev/null bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || _qr=$?
+    b=0; [ "${_qr}" = 0 ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv disco-sujo "${b}"
+  }
+  local out bad n; cp "${sut}" "${d}/.git/clean.sh"
+  out="$(_q_cases "${d}/.git/clean.sh")"; n="$(grep -c '^OK ' <<< "${out}" || true)"; bad="$(sed -n 's/^BAD //p' <<< "${out}" | paste -sd, -)"
+  # controle-positivo: a cópia limpa roda os 22 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
+  if [ "${n}" = 22 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 22 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
+  else record_fail "preflight_quick: casos" "ok=${n} (esperado 22) ruins=${bad}"; rm -rf "${d}"; return; fi
+  local c a z
+  while IFS='~' read -r c a z; do
+    [ -n "${c}" ] || continue
+    if ! python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+assert s.count(sys.argv[3])==1
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${d}/.git/clean.sh" "${d}/.git/mut.sh" "${a}" "${z}" 2>/dev/null; then
+      record_fail "preflight_quick: mutante (${c})" "a âncora não casa uma vez: ${a}"; continue; fi
+    out="$(_q_cases "${d}/.git/mut.sh")"
+    if grep -qxF "BAD ${c}" <<< "${out}"; then record_pass "preflight_quick: mutante reprovado pelo caso ${c}"
+    else record_fail "preflight_quick: mutante (${c})" "sobreviveu"; fi
+  done <<'MUTS'
+para-no-contrato~lint e famílias não rodaram" >&2; exit 1; }~lint e famílias não rodaram" >&2; }
+para-no-lint~lint-artifacts.sh" >&2; exit 1~lint-artifacts.sh" >&2
+parcial~f not in times or times[f] > limit[f]~f not in times
+cache-parcial~"${_qtree} ${_qsay}"~"${_qtree} VERDE ${_qrun}"
+inteiro~VERDE${_qpart:+ PARCIAL} em~VERDE PARCIAL em
+sem-grafo~if [ "${_qkg}" = 1 ]; then~if true; then
+base-do-contrato~'*.kg.yaml' .kg-ssot vendor/kg-ssot~'*.kg.yaml'
+contrato-nao-julgou~[ "${_qrc}" -le 1 ] || { tail -n 12~true || { tail -n 12
+lint-ausente~[ "${_qrc}" -le 1 ] || { tail -n 4~true || { tail -n 4
+lint-nao-julgou~[ "${_qrc}" -le 1 ] || { tail -n 4~[ "${_qrc}" -lt 126 ] || { tail -n 4
+aninhada~[ "${1:-}" != --quick ] ||~true ||
+conserto-no-meio~[ "$(git write-tree 2>/dev/null)" = "${_qtree}" ] || {~true || {
+outra-arvore~grep -q "^${_qtree} " "${_qmark}"~true
+bancada-abortou~|| grep -q ABORTOU "${_qd}/bench"; then~|| false; then
+nomeia~ and math.isfinite(float(c[1]))~
+escolha~QUICK_BENCH_MAX_S=20~QUICK_BENCH_MAX_S=21
+escolha~ and c[2:3] != ["weak"]~
+escolha~QUICK_TOUCHED_MAX_S=60~QUICK_TOUCHED_MAX_S=59
+escolha~ONION_LOAD_LEASE_HELD=1 \~\
+nomeia~if f not in times)~if False)
+marca-propria~/onion-preflight-quick-ok"~/onion-preflight-ok"
+cache~| tail -n 1)"; exit 0; fi~| tail -n 1)"; fi
+bancada-vermelha~_q "REPROVOU nas famílias (rc=${_qrc})" >&2; exit 1~_q "REPROVOU nas famílias (rc=${_qrc})" >&2
+mapa-cai~|| { _q "o mapa da bancada caiu~|| true || { _q "o mapa da bancada caiu
+disco-sujo~if git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null; then~if true; then
+MUTS
+  rm -rf "${d}"
+}
+_family run_preflight_quick_selftests
+
 # Modo preflight-shadow — a SOMBRA do pré-voo (SAC-141, D_PRE_VOO_SEMPRE_E_SOMBRA, 2026-10-15): grava, fora do
 # índice, as famílias que o CI vai rodar além das do pré-voo, e NUNCA muda o rc de quem chama. Sandbox git com
 # origin/main e um seletor do CI de mentira (o real precisa da bancada inteira); o SUT é o real.
@@ -64937,8 +65062,11 @@ run_selector_per_file_selftests() {
   #     na família em si: é entrada do fecho derivado, que só acrescenta de propósito. Mantida a mesma contagem de
   #     sempre (leitora pelo fecho, 51 medidas); cortar o fecho do door-leak-scan.sh é mudança de método e fica
   #     como limite declarado, não feita aqui.
+  #     TETO 52 (era 51), medido em 2026-12-23 (KG-vps-481): a família preflight_quick exercita o preflight-run.sh, cujo
+  #     --stamped lê docs/evolution/review/<branch>.md; entra pelo mesmo fecho por script que já liga a irmã
+  #     preflight_families. Leitora legítima (52 medidas; a única família nova contra a origin/main 6a6dc0055).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 51 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 52 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"

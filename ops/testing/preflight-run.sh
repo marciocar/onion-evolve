@@ -20,7 +20,7 @@
 #   Chave exata que falha → o PULO PELO CARIMBO (SAC-1183): árvore verde que difere desta só por carimbo, com as
 #   mesmas famílias ou a completa, pula sem gravar; a completa pedida nunca pula por ali.
 #
-# USO  : preflight-run.sh [--families-only]
+# USO  : preflight-run.sh [--families-only|--quick]
 #        ONION_SELFTEST_FULL=1 → bancada completa (opt-in; o `env -i` a apagaria, por isso é traduzida aqui)
 #        diff que toca vendor/kg-ssot/ → as alteradas MAIS as famílias da kg-ssot, em faixas; a completa é do CI
 #        (SAC-1130, 2026-12-13, supera o SAC-647); diff do vendor com rc≠0 ou conjunto que não deriva → a completa
@@ -28,6 +28,8 @@
 #        --artifacts <dir ABS> (KG-36, 2026-12-16) → grava ali o log, o TSV do --report e o meta.tsv da rodada, para o
 #        preflight-receipt.sh emitir o recibo. Sempre RODA (nem o cache nem o carimbo pulam: pulo não deixa log). O
 #        diretório fica fora do repo e tem de estar vazio. Sem a opção, nada muda.
+#        --quick → A CHECAGEM RÁPIDA (KG-vps-481): contrato KG-SSOT, lint e as famílias baratas; para no primeiro vermelho.
+#        Só antecipa a queda: o verde dela tem marcador próprio e nunca vale como verde do pré-voo (nem no --stamped).
 #        --record-green <árvore> <0|1> <famílias> → acrescenta a linha ao cache. Uso do preflight-receipt.sh import:
 #        um escritor só, sob trava, para os dois caminhos.
 # EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não descobri as famílias (não chuta)
@@ -125,10 +127,101 @@ fi
 # assim SEM FIM (medido: a faixa 2 do CI calada 14 min até o timeout, 24 processos aninhados na VPS). O pré-voo
 # de fora já julga o diff; o de dentro só repetiria o mesmo julgamento. Sai 0 dizendo isso.
 if [ -n "${ONION_IN_PREFLIGHT:-}" ]; then
+  [ "${1:-}" != --quick ] || { echo "checagem rápida: aninhada dentro de outro pré-voo — NÃO MEDI" >&2; exit 2; }
   echo "pré-voo aninhado (dentro de outro pré-voo): pulado — o de fora julga este diff" >&2
   exit 0
 fi
 export ONION_IN_PREFLIGHT=1   # e o `env -i` abaixo a repassa: sem isso a bancada de dentro não a veria
+
+# ── --quick: A CHECAGEM RÁPIDA ANTES DO TRABALHO PESADO (KG-vps-481, 2026-12-23) ─────────────────────────────────
+# POR QUÊ: num só dia, quatro guardas completas caíram por causa barata: o lint (96 s), a mutant_positive_control (3 s) e a
+# shell_pipefail_robustness (1 s, duas vezes). Cada uma gastou de 1 a 25 min para dizer o que estes segundos diriam.
+# ORDEM, e a primeira que reprova encerra: (1) o contrato KG-SSOT, só com grafo, .kg-ssot/ ou vendor/kg-ssot/ no diff; (2) o lint; (3) numa rodada só,
+# as famílias que tomam a BANCADA como dado e custam até QUICK_BENCH_MAX_S, mais as que o diff alterou e custam até
+# QUICK_TOUCHED_MAX_S. A lista de (3) é DERIVADA do mapa da bancada (--map) e da selftest-family-times.tsv, nunca de nomes:
+# família nova dessa classe entra sozinha. Sem tempo na tabela sai como «não medida»; cara sai nomeada, nunca calada.
+# NÃO ESPERA a vaga pesada (ONION_LOAD_LEASE_HELD=1 abaixo): é o ato leve que destrava. O teto é QUICK_JOBS workers, e as
+# vagas da máquina seguem valendo.
+# rc: 0 verde (ou pulada pelo cache) · 1 reprovou · 2 não mediu (nunca verde).
+# LIMITES declarados: arquivo não rastreado não entra na conta (o lint pode lê-lo, a árvore não o tem), como no pré-voo; e
+# a edição feita e desfeita no meio da rodada não é vista. Índice que mudou no meio é: sai rc 2 e nada é gravado.
+# Um SIGTERM só neste processo deixa o passo corrente terminar sozinho, sem marca; o Ctrl-C para o grupo, fora um resto do mapa, que só lê e acaba em segundos.
+if [ "${1:-}" = --quick ]; then
+  QUICK_BENCH_MAX_S=20; QUICK_TOUCHED_MAX_S=60; QUICK_JOBS=4
+  _q() { echo "checagem rápida: $*"; }
+  [ -z "${ART}" ] || { _q "--artifacts é do pré-voo, não deste modo — NÃO MEDI" >&2; exit 2; }
+  _qbase="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)" || { _q "sem merge-base com a main — NÃO MEDI" >&2; exit 2; }
+  _qtree="$(git write-tree 2>/dev/null)" || { _q "não li a árvore do índice — NÃO MEDI" >&2; exit 2; }
+  _qmark="$(git rev-parse --git-common-dir)/onion-preflight-quick-ok"
+  if [ -f "${_qmark}" ] && grep -q "^${_qtree} " "${_qmark}"; then _q "PULADA pelo cache — a árvore ${_qtree:0:12} já rodou e disse: $(sed -n "s/^${_qtree} //p" "${_qmark}" | tail -n 1)"; exit 0; fi
+  # o contrato julga o grafo contra a base gravada em .kg-ssot/ com as ferramentas de vendor/kg-ssot/: os três o acionam
+  git diff --cached --quiet "${_qbase}" -- '*.kg.yaml' .kg-ssot vendor/kg-ssot; _qkg=$?
+  [ "${_qkg}" -le 1 ] || { _q "não li o diff — NÃO MEDI" >&2; exit 2; }
+  _qtouched="$(bash ops/testing/preflight-families.sh)" || { _q "não descobri as famílias alteradas — NÃO MEDI" >&2; exit 2; }
+  _qd="$(mktemp -d)" || exit 2
+  _qmap=""; trap '[ -z "${_qmap}" ] || kill "${_qmap}" 2>/dev/null; rm -rf "${_qd}"' EXIT
+  _qt0=${SECONDS}
+  if [ "${_qkg}" = 1 ]; then
+    bash ops/kg-gate-ci.sh > "${_qd}/kg" 2>&1; _qrc=$?
+    [ "${_qrc}" -le 1 ] || { tail -n 12 "${_qd}/kg" >&2; _q "o contrato KG-SSOT não julgou (rc=${_qrc}) — NÃO MEDI" >&2; exit 2; }
+    [ "${_qrc}" = 0 ] || { tail -n 12 "${_qd}/kg" >&2; _q "REPROVOU no contrato KG-SSOT (rc=${_qrc}); lint e famílias não rodaram" >&2; exit 1; }
+    _q "contrato KG-SSOT verde ($((SECONDS - _qt0)) s)"
+  else _q "contrato KG-SSOT: nenhum grafo no diff, não se aplica"; fi
+  # o mapa leva ~20 s e só lê: deriva enquanto o lint roda
+  bash .claude/validation/lint-selftest.sh --map > "${_qd}/map" 2>"${_qd}/map.err" & _qmap=$!
+  bash .claude/validation/lint-artifacts.sh > "${_qd}/lint" 2>&1; _qrc=$?
+  [ "${_qrc}" -le 1 ] || { tail -n 4 "${_qd}/lint" >&2; _q "o lint não rodou até o fim (rc=${_qrc}) — NÃO MEDI" >&2; exit 2; }
+  if [ "${_qrc}" != 0 ]; then
+    grep -E '^VIOLATION' "${_qd}/lint" | tail -n 40 | cut -c1-400 >&2; tail -n 4 "${_qd}/lint" >&2
+    _q "REPROVOU no lint (rc=${_qrc}); as famílias não rodaram. Lista inteira: bash .claude/validation/lint-artifacts.sh" >&2; exit 1
+  fi
+  _q "lint verde ($((SECONDS - _qt0)) s)"
+  wait "${_qmap}"; _qrc=$?; _qmap=""
+  [ "${_qrc}" = 0 ] || { _q "o mapa da bancada caiu (rc=${_qrc}) — NÃO MEDI" >&2; exit 2; }
+  python3 -I - "${_qd}/map" ops/testing/selftest-family-times.tsv "${_qtouched}" "${QUICK_BENCH_MAX_S}" "${QUICK_TOUCHED_MAX_S}" > "${_qd}/sel" <<'PYQ' || { _q "não derivei as famílias — NÃO MEDI" >&2; exit 2; }
+import math, sys
+bench = ".claude/validation/lint-selftest.sh"
+watch, times = set(), {}
+for l in open(sys.argv[1], encoding="utf-8"):
+    c = l.rstrip("\n").split("\t")
+    # a mesma regra do «leem a bancada como dado» do --affected: cita o arquivo, ou uma pasta que o contém (fora a fraca)
+    if len(c) > 1 and (c[1] == bench or (c[1].endswith("/") and bench.startswith(c[1]) and c[2:3] != ["weak"])):
+        watch.add(c[0])
+for l in open(sys.argv[2], encoding="utf-8"):
+    c = l.split()
+    if len(c) == 2 and l[0] != "#" and math.isfinite(float(c[1])): times[c[0]] = float(c[1])
+touched = {f for f in sys.argv[3].split(",") if f}
+if not watch or not times: sys.exit("mapa ou tabela sem linhas")
+limit = {f: float(sys.argv[4]) for f in watch}
+limit.update({f: float(sys.argv[5]) for f in touched})
+print(",".join(sorted(f for f in limit if f in times and times[f] <= limit[f])))
+print(",".join(sorted(f for f in limit if f not in times)))
+print(",".join(sorted(f for f in limit if f in times and times[f] > limit[f])))
+print(",".join(sorted(f for f in touched if f not in times or times[f] > limit[f])))
+PYQ
+  { read -r _qrun; read -r _qunk; read -r _qexp; read -r _qpart; } < "${_qd}/sel"
+  [ -n "${_qrun}" ] || { _q "nenhuma família barata — NÃO MEDI" >&2; exit 2; }
+  mkdir "${_qd}/home"; printf '[user]\n\tuseConfigOnly = true\n' > "${_qd}/home/.gitconfig"
+  env -i PATH="${PATH}" HOME="${_qd}/home" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=dumb ONION_IN_PREFLIGHT=1 ONION_LOAD_LEASE_HELD=1 \
+    ${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER="${ONION_SCENE_BROWSER}"} \
+    bash .claude/validation/lint-selftest.sh --families "${_qrun}" --jobs "${QUICK_JOBS}" > "${_qd}/bench" 2>&1; _qrc=$?
+  _q "famílias: ${_qrun}"
+  [ -z "${_qunk}" ] || _q "NÃO MEDIDAS (sem tempo na tabela, não rodaram): ${_qunk}"
+  [ -z "${_qexp}" ] || _q "fora por custo (só a guarda completa as roda): ${_qexp}"
+  if [ "${_qrc}" != 0 ] || grep -q ABORTOU "${_qd}/bench"; then
+    grep -E '  ✗ |ABORTOU' "${_qd}/bench" | tail -n 12 >&2; _q "REPROVOU nas famílias (rc=${_qrc})" >&2; exit 1
+  fi
+  # quem conserta e faz `git add` enquanto o lint roda muda a árvore: o que se mediu já não é nem a antiga nem a nova
+  [ "$(git write-tree 2>/dev/null)" = "${_qtree}" ] || { _q "o índice mudou durante a rodada — NÃO MEDI; rode de novo" >&2; exit 2; }
+  # a última linha é a que se lê: família ALTERADA que não rodou (sem tempo ou cara) faz dela um verde parcial, com nome.
+  # A mesma frase vai na marca, e o pulo pelo cache a repete: parcial na 1ª rodada segue parcial na 2ª
+  _qsay="VERDE${_qpart:+ PARCIAL} em $((SECONDS - _qt0)) s, árvore ${_qtree:0:12}; não vale como pré-voo nem como guarda${_qpart:+. ALTERADAS que NÃO RODARAM: ${_qpart}}"
+  if git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null; then
+    _mark_append "${_qmark}" "${_qtree} ${_qsay}" || _q "não gravei o cache (${_qmark}) — o verde vale só para esta rodada"
+  else _q "o disco difere do índice em arquivo rastreado — este verde NÃO entra no cache"; fi
+  _q "${_qsay}"
+  exit 0
+fi
 
 [ -f ops/testing/preflight-families.sh ] || { echo "preflight-run: ops/testing/preflight-families.sh ausente" >&2; exit 2; }
 fams="$(bash ops/testing/preflight-families.sh)" || { echo "preflight-run: não descobri as famílias alteradas" >&2; exit 2; }
