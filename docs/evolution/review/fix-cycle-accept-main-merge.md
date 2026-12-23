@@ -3,7 +3,7 @@ branch: fix/cycle-accept-main-merge
 pr: pendente
 date: 2026-12-23
 reviewed_diff_sha256: pendente
-reviewed_head: 5556d2d3a5f0d320d01b7878681c384a3759bb99
+reviewed_head: 4ad2de2bc5d2201e3f4ea58b97365429108bc693
 findings_total: 20
 findings_real: 20
 findings_blocking: 5
@@ -12,7 +12,7 @@ duration_min: 27
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "refutador isolado (opus), só leitura, em clone temporário, três leituras: o diff e dois deltas; outro refutador leu os dois selos, em duas leituras"
+reviewer: "refutador isolado (opus), só leitura, em clone temporário, três leituras: o diff e dois deltas; dois outros leram os dois selos, em três leituras"
 nota: "tokens só do primeiro refutador, somados do transcrito, sem cache lido; duração aproximada pelo horário das três leituras"
 ---
 
