@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:802782fe533f527f -->
+<!-- translation-of: docs/manual/05-tools.md sha256:0d7ff5bc6efb51d0 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -1023,6 +1023,59 @@ O rc é `0` quando deu certo e `2` na entrada quebrada (um SQLite sem FTS5 ou se
 lê, dois ids que o índice gravaria como a mesma chave, um arquivo que não é retrato, um delta fora de forma ou de
 outra origem). O `kg_query.py` e o servidor MCP não leem o retrato, e a ferramenta nunca grava no corpus. O macOS não é
 testado. Ela viaja na release completa, não no perfil `gate` nem no pacote PyPI.
+
+## `kg_ask.py`: uma resposta curta sobre os grafos
+
+Desde a 4.81.0. O `kg_ask.py` transforma uma pergunta em linguagem natural numa resposta curta sobre os grafos,
+citando o nó de onde ela saiu. Ele lê o corpus pelo `kg_query.py`, com as mesmas regras de arquivo do `--root`; o
+`--with PREFIXO=PASTA` soma todos os grafos de outra pasta, mostrados como `PREFIXO:<caminho>`. A pergunta é dobrada
+(minúsculas, sem acento), cortada em palavras e limpa das palavras vazias do português e do inglês; os nós são
+pontuados por BM25F sobre o label, o id e a narrative. A resposta é o label, o selo do maestro quando o nó traz um, a
+data, o id e o grafo, com até `--limit` alternativas. Abaixo de um piso de confiança a ferramenta se abstém: a
+resposta fica vazia, nunca inventada.
+
+```text
+kg_ask.py [--root .] [--with PREFIXO=PASTA ...] [--limit N] [--format human|json] [--no-cache]
+          [--rerank-socket CAMINHO] [--rare-terms K] [--vectors] [--local-rerank] -- "<pergunta>"
+kg_ask.py [--root .] [--with PREFIXO=PASTA ...] --index-vectors
+kg_ask.py --fetch-cross-encoder
+```
+
+Ponha a pergunta depois de `--`, para que a mensagem que começa com hífen não vire opção. O código de saída é `0`
+quando respondeu, `1` quando a pergunta não tem termo, nenhum nó casa ou o melhor fica abaixo do piso, e `2` no uso
+errado ou no `--fetch-cross-encoder` que falhou (com `--format json`, também `{"error": "..."}` no stdout). Um cache do índice por arquivo fica em
+`$XDG_CACHE_HOME/kg-ssot/ask/` (padrão: `.cache` na pasta pessoal; ou `$KG_ASK_CACHE_DIR`), e o `--no-cache` o desliga; a resposta é
+a mesma com ou sem ele.
+
+A palavra da pergunta que nenhum nó tem no label, no id ou na narrative baixa a confiança, mesmo quando o nó devolvido é o
+certo: ela pesa no maior escore possível e nunca casa. Esses são os únicos campos em que ela busca, então a palavra
+ainda pode existir em outro campo. O JSON lista essas palavras em `unmatched_terms`, na forma normalizada de `terms` e só
+quando há alguma, com ou sem resposta; o formato human ganha a linha `not found in any node's label, id or narrative:`.
+Com o `--rare-terms`, só entram as palavras que pontuam. A confiança e o código de saída não mudam, porque essa palavra
+também é sinal de que os grafos não têm a resposta.
+
+Três opções de busca, todas desligadas por padrão. O `--vectors` e o `--local-rerank` mudam qual nó responde, mas não o
+código de saída: o piso é julgado no primeiro nó da lista léxica. O `--rare-terms` muda a própria lista léxica e, com
+ela, a escala da confiança e o código de saída da pergunta com mais de K termos.
+
+- `--rare-terms K` (ou `KG_ASK_RARE_TERMS=K`) pontua só os K termos de maior idf da pergunta.
+- `--vectors` (ou `KG_ASK_VECTORS=1`) funde a lista léxica por fusão recíproca de posições (RRF, k = 60) com os
+  vizinhos do embedder do extra `vector` (o modelo do `kg_vector.py`). Os vetores ficam no cache do ask, um arquivo
+  por grafo; o `--index-vectors` embute todos os nós antes da primeira pergunta.
+- `--local-rerank` (ou `KG_ASK_LOCAL_RERANK=1`) reordena as 20 primeiras com um cross-encoder local fixado
+  (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, ONNX qint8). Uma pergunta nunca o baixa: o
+  `kg_ask.py --fetch-cross-encoder` traz os dois arquivos fixados para `$KG_SSOT_MODEL_DIR` (padrão:
+  `.cache/kg-ssot/models` na pasta pessoal), conferindo o sha256 de cada um.
+
+Sem o extra, sem o modelo ou com qualquer falha, a opção cai no passo anterior, com uma linha no stderr; o JSON ganha
+`retrieval`, `gate_confidence` e um status por opção. O `--rerank-socket CAMINHO` manda as candidatas a um serviço
+local de reordenação num socket Unix, com teto de 3 s e a mesma queda; ele não combina com as outras duas. As opções
+ainda não foram medidas contra o critério registrado para elas, e por isso ficam desligadas por padrão. Nas perguntas de ajuste, numa máquina Linux compartilhada e nas perguntas que ele
+respondeu, um processo novo por pergunta teve p95 de 6,03 s com o `--vectors` e de 9,09 s com o `--local-rerank`
+junto, que também ocupa de 1,3 a 1,5 GB de memória; o cross-encoder fixado é o feito para AVX-512 VNNI. A resposta e as
+mensagens próprias da ferramenta saem só em inglês (a mensagem do `kg_query.py` ou do `kg_vector.py` segue a
+língua do ambiente, o `KG_SSOT_LANG` ou o locale), e o macOS não é testado. A ferramenta viaja na release completa, não no perfil `gate` nem no pacote
+PyPI.
 
 ## `kg_mcp.py`: o servidor MCP de referência
 
@@ -2459,6 +2512,7 @@ mudança nunca altera o código de saída**, e nenhuma opção faz isso.
 kg-refs cited-by billing:D_LIMIT --repo billing=../billing --repo platform=../platform
 kg-refs cited-by billing:D_LIMIT --repo billing=../billing --repo platform=../platform --at billing=abc1234  # um estado anterior
 kg-refs pins --repos repos.txt --ignore '*' --format json
+kg-refs pins --repos repos.txt --drift  # também o que andou em cada nó citado desde a base dele
 ```
 
 A lista é o `--repo NOME=PASTA`, repetível, ou o `--repos ARQUIVO`, com um `NOME=PASTA` por linha (`#` comenta, e a pasta relativa
@@ -2508,6 +2562,23 @@ como `caminho#ID` ou fica no grafo de onde ele saiu.
 
 O `relation` diz como o commit fixado se liga à ponta: `on_history`, ou `apart` (fora do histórico dela, como depois de um rebase,
 e mesmo assim comparado). O hash é o `node_digest` do `kg_trace.py digest`.
+
+**`pins --drift`** acrescenta o que andou em cada nó citado desde a base da citação, duas coisas que o `changed` não vê: a data de
+revisão do grafo que contém o nó, que mora no `meta` dele e não no nó, e uma entrega, que chega ao nó como uma aresta nova, como um
+`SUPPORTS`, sem mudar o status dele. A saída é `kg-ssot.refs/2`: o `/1` mais um bloco `drift`, e todo o resto, o rc inclusive, sai
+como sem a opção (consulta, não alarme). Sem o `--drift`, a saída segue `kg-ssot.refs/1`, byte a byte.
+
+| Campo | Significado |
+|---|---|
+| `base` | O commit fixado (`source: pinned`). Na citação sem commit, inclusive a forma `repo#ID`, lida só com o `--drift` e só de um nome da lista, o estado da linha principal (first-parent) do repositório citado no fim do dia `verified_at` do nó que cita, em UTC: o último commit dela com a data de committer até ali (`source: verified_at`). O caminho pelo primeiro pai deixa de fora os commits de um ramo que foi mergeado na linha principal depois. Não é o reflog: quando a linha principal recebeu por fast-forward um merge feito dentro de um ramo (como faz o `git pull` em modo merge), o primeiro pai é o ramo, e a base pode ser um commit que a linha principal nunca teve, com um `delivered` ou um `review_moved` falso. Fixar o commit na citação (`repo#ID@commit`) evita esse limite |
+| `review_moved` | O `meta.review_after` do grafo do nó citado, `from` a base `to` a ponta, quando mudou; `null` quando é o mesmo. Movido inclui o grafo da base sem `review_after` (`from: null`) e o nó que agora está noutro grafo (`graph_changed: true`, com `path_at_base` e `path_at_tip`). O nó que trocou de grafo com a mesma data dá `review_moved: null`: a troca de grafo aparece só no `path_at_base` e no `path_at_tip`, que toda linha conferida traz |
+| `delivered` | As arestas que chegam ao nó na ponta e não chegavam na base, com `edge_type` e `from` (arquivo e id), uma por arquivo quando o mesmo id de origem mora em dois arquivos. Um arquivo que perdeu a aresta conta como a origem que trocou de arquivo só quando o nó de origem sumiu dele na ponta; se o nó continua lá, o arquivo novo é entrega, de um homônimo. Qual arquivo novo é a troca se decide pelo `node_digest` do nó de origem, o igual ao do nó que saiu (dois candidatos com o mesmo digest: o empate também cai na ordem de caminho); sem casamento, como último recurso, os primeiros arquivos novos pelo caminho são a troca. Um grafo que não se lê na ponta conta como ainda tendo o nó, e na dúvida o arquivo novo é entrega: as do grafo dele e as externas que o escrevem como `caminho#ID`, lidas no repositório inteiro como o `changed edges` as lê |
+| `status` | `checked`, ou `unchecked` com o `reason`: `no_verified_at`, `verified_at_not_a_date` (também a data impossível, como `2026-13-45`), `no_commit_by_verified_at` (o repositório não tem commit até aquele dia), `no_node_id` (a citação de um arquivo, não de um nó), `commit_missing`, `repo_unreadable`, `tip_behind_base`, `id_absent_at_base`, `id_absent_at_tip`, `many_at_base`, `many_at_tip`, ou um grafo que escreve o id e não se lê (`graph_unreadable_at_base`, `graph_unreadable_at_tip`, `objects_missing_at_base`, `objects_missing_at_tip`) |
+
+O `drift.summary` conta toda citação, quantas se conferiram, quantas têm a revisão movida, quantas têm aresta nova chegando, e as
+não conferidas por motivo. O `--from` recorta o `drift.citations` como recorta o `citations`; o `--status` não toca no bloco. A
+saída humana lista só as citações com algo que andou, e depois o resumo. A citação em prosa, fora das formas acima, segue sem
+leitura.
 
 **A cobertura é a regra central, porque resposta vazia não prova ausência.** Toda saída traz `scanned` e `not_scanned`, com o
 motivo, e o `rc` repete o código de saída:

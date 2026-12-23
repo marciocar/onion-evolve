@@ -2904,7 +2904,15 @@ msgid ""
 "      spec/release.json. Any failure (no gh, no manifest, an attestation that does not verify, a differing file) gives\n"
 "      rc 2 and leaves DIR untouched. It is optional because it needs gh and the network. --attestation-repo changes the\n"
 "      attesting repository. The stamp records the verification, and the next update INHERITS it;\n"
-"      --no-verify-attestation drops it on purpose.\n"
+"      --no-verify-attestation drops it on purpose. Since 4.82, bringing in an unverified tag that has a manifest prints\n"
+"      a notice on stderr with the command that verifies it (the rc does not change), and the stamp keeps in\n"
+"      attestation_status why it is missing: not-checked (nobody asked) or waived (--no-verify-attestation). check shows it.\n"
+"      --verify-ssh-signature SIGNERS --signer NAME (since 4.82) is a second proof, for a release signed without GitHub\n"
+"      Actions: the same manifest, signed with an SSH key in the namespace kg-ssot-release. It proves who approved these\n"
+"      exact files, not that CI ran. SIGNERS is an allowed_signers file of yours, outside the vendor: never take it\n"
+"      from the source. The manifest and its .sig come from the release, or from --manifest and --signature. The stamp\n"
+"      records it as signature, with the fingerprint of the key. Going from one proof to the other is always explicit,\n"
+"      and a tag older than the vendor is refused. The first update to such a release runs kg_release_verify.py first.\n"
 "  update --ref COMMIT [--dest DIR] [--source REPO] [--force] [--profile P]\n"
 "      Only for the bench before a tag (since 4.24): brings the tree of a commit that is not a release yet, with\n"
 "      whatever spec/release.json it has (its version may still be the previous one). The stamp says \"unreleased\"\n"
@@ -2955,7 +2963,15 @@ msgstr ""
 "      release que assinou) e compara o sha256 de cada arquivo trazido e o do spec/release.json da tag. Qualquer falha\n"
 "      (sem gh, sem manifesto, atestação que não verifica, arquivo diferente) dá rc 2 e não toca em DIR. É opcional porque\n"
 "      pede o gh e a rede. --attestation-repo muda o repositório que atesta. O carimbo registra a verificação, e o update\n"
-"      seguinte a HERDA; --no-verify-attestation a tira de propósito.\n"
+"      seguinte a HERDA; --no-verify-attestation a tira de propósito. Desde a 4.82, trazer sem conferir uma tag que tem\n"
+"      manifesto avisa em destaque no stderr, com o comando que confere (o rc não muda), e o carimbo guarda em\n"
+"      attestation_status por que ela falta: not-checked (ninguém pediu) ou waived (--no-verify-attestation). O check mostra.\n"
+"      --verify-ssh-signature SIGNERS --signer NOME (desde a 4.82) é uma segunda prova, para a release assinada sem o\n"
+"      GitHub Actions: o mesmo manifesto, assinado com uma chave SSH no namespace kg-ssot-release. Ela prova quem aprovou\n"
+"      exatamente esses arquivos, e não que o CI rodou. SIGNERS é um allowed_signers seu, fora do vendor: nunca o tire da\n"
+"      fonte. O manifesto e o .sig dele vêm da release, ou de --manifest e --signature. O carimbo a registra em\n"
+"      signature, com a impressão da chave. Passar de uma prova à outra é sempre explícito, e uma tag mais antiga que o\n"
+"      vendor é recusada. A primeira subida para uma release dessas roda antes o kg_release_verify.py.\n"
 "  update --ref COMMIT [--dest DIR] [--source REPO] [--force] [--profile P]\n"
 "      Só para a bancada antes da tag (desde a 4.24): traz a árvore de um commit que ainda não é release, com o\n"
 "      spec/release.json que ele tiver (a versão dele pode ser a anterior). O carimbo diz \"unreleased\" no lugar da\n"
@@ -4589,6 +4605,46 @@ msgid "--from and --status belong to pins"
 msgstr "o --from e o --status são do pins"
 
 #: tools/kg_refs.py
+msgid "--drift belongs to pins"
+msgstr "o --drift é do pins"
+
+#: tools/kg_refs.py
+msgid "pins: also what moved in each cited node since the base of the citation (the pinned commit, or the last one up to the verified_at of who cites): the review date of its graph and the new edges arriving at it; the output is kg-ssot.refs/2, and the rc does not change"
+msgstr "pins: também o que andou em cada nó citado desde a base da citação (o commit fixado, ou o último até o verified_at de quem cita): a data de revisão do grafo dele e as arestas novas que chegam a ele; a saída é kg-ssot.refs/2, e o rc não muda"
+
+#: tools/kg_refs.py
+msgid "pinned at {commit}"
+msgstr "fixado em {commit}"
+
+#: tools/kg_refs.py
+msgid "by verified_at {day}, at {commit}"
+msgstr "pelo verified_at {day}, em {commit}"
+
+#: tools/kg_refs.py
+msgid "review moved: {before} → {after}"
+msgstr "revisão movida: {before} → {after}"
+
+#: tools/kg_refs.py
+msgid "(the node is in another graph)"
+msgstr "(o nó está noutro grafo)"
+
+#: tools/kg_refs.py
+msgid "delivered: {type} from {file}#{id}"
+msgstr "entregue: {type} de {file}#{id}"
+
+#: tools/kg_refs.py
+msgid "drift: listing {shown} of {n}, by --from"
+msgstr "drift: listando {shown} de {n}, pelo --from"
+
+#: tools/kg_refs.py
+msgid "drift since the base of each citation: {n} citation(s), {checked} checked, {moved} with the review date moved, {delivered} with a new edge arriving"
+msgstr "o que andou desde a base de cada citação: {n} citação(ões), {checked} conferida(s), {moved} com a data de revisão movida, {delivered} com aresta nova chegando"
+
+#: tools/kg_refs.py
+msgid "drift not checked: {names}"
+msgstr "drift sem conferir: {names}"
+
+#: tools/kg_refs.py
 msgid "--ignore and --known name the same repository: choose one"
 msgstr "o --ignore e o --known citam o mesmo repositório: escolha um"
 
@@ -4677,16 +4733,16 @@ msgid "{page}: projection_faithful is true or false"
 msgstr "{page}: projection_faithful é true ou false"
 
 #: tools/kg_vendor.py
-msgid "--verify-attestation needs the GitHub CLI (gh) on the PATH: nothing was changed"
-msgstr "--verify-attestation precisa do GitHub CLI (gh) no PATH: nada foi alterado"
+msgid "checking a release needs the GitHub CLI (gh) on the PATH: nothing was changed (--verify-ssh-signature does without it when you give --manifest and --signature)"
+msgstr "conferir uma release pede a CLI do GitHub (gh) no PATH: nada mudou (o --verify-ssh-signature dispensa o gh quando você passa --manifest e --signature)"
 
 #: tools/kg_vendor.py
 msgid "gh took more than {seconds} s: nothing was changed"
 msgstr "o gh levou mais de {seconds} s: nada foi alterado"
 
 #: tools/kg_vendor.py
-msgid "attestation of {tag}: could not download {name} from {repo} (releases before 4.47.0 have none): {error}"
-msgstr "atestação de {tag}: não deu para baixar {name} de {repo} (as releases antes da 4.47.0 não têm): {error}"
+msgid "attestation of {tag}: could not download {name} from {repo} (releases before 4.47.0 have none, and one signed with an SSH key takes --verify-ssh-signature): {error}"
+msgstr "atestação da {tag}: não deu para baixar {name} de {repo} (as releases anteriores à 4.47.0 não têm, e a assinada com chave SSH pede --verify-ssh-signature): {error}"
 
 #: tools/kg_vendor.py
 msgid "attestation of {tag} was not checked: the Sigstore verifier of gh did not start (it could not write its TUF cache), so this says nothing about the release; set XDG_CACHE_HOME to a writable folder and run again: {error}"
@@ -4705,8 +4761,8 @@ msgid "the manifest of {tag} is out of shape or names another tag"
 msgstr "o manifesto de {tag} está fora da forma ou nomeia outra tag"
 
 #: tools/kg_vendor.py
-msgid "the tree brought from {tag} differs from the attested manifest: {files}"
-msgstr "a árvore trazida de {tag} difere do manifesto atestado: {files}"
+msgid "the tree brought from {tag} differs from the manifest of the release: {files}"
+msgstr "a árvore trazida da {tag} difere do manifesto da release: {files}"
 
 #: tools/kg_vendor.py
 msgid "manifest written: {out} ({n} files)"
@@ -4715,6 +4771,30 @@ msgstr "manifesto escrito: {out} ({n} arquivos)"
 #: tools/kg_vendor.py
 msgid "attestation check inherited from the stamp (--no-verify-attestation drops it)"
 msgstr "conferência da atestação herdada do carimbo (--no-verify-attestation a tira)"
+
+#: tools/kg_vendor.py
+msgid "!! ATTESTATION NOT CHECKED  the files of {tag} were not compared with the manifest the release attested. To verify them (needs gh and the network):"
+msgstr "!! ATESTAÇÃO NÃO CONFERIDA  os arquivos da {tag} não foram comparados com o manifesto que a release atestou. Para conferir (precisa do gh e da rede):"
+
+#: tools/kg_vendor.py
+msgid "To record that you chose not to verify, pass --no-verify-attestation."
+msgstr "Para registrar que você escolheu não conferir, passe --no-verify-attestation."
+
+#: tools/kg_vendor.py
+msgid "· attestation: the stamp records a verification against {repo}"
+msgstr "· atestação: o carimbo registra a conferência em {repo}"
+
+#: tools/kg_vendor.py
+msgid "· attestation: MALFORMED in the stamp (update --verify-attestation checks it again)"
+msgstr "· atestação: FORA DA FORMA no carimbo (update --verify-attestation confere de novo)"
+
+#: tools/kg_vendor.py
+msgid "· attestation: NOT CHECKED (update --verify-attestation checks it)"
+msgstr "· atestação: NÃO CONFERIDA (update --verify-attestation confere)"
+
+#: tools/kg_vendor.py
+msgid "· attestation: waived with --no-verify-attestation"
+msgstr "· atestação: dispensada com --no-verify-attestation"
 
 #: tools/kg_vendor.py
 msgid "--verify-attestation needs --tag: a bench commit has no release to attest it"
@@ -7089,3 +7169,51 @@ msgstr "os parâmetros da receita"
 
 msgid "brief (the default), one line per result, or json, the whole result"
 msgstr "brief (o padrão), uma linha por resultado, ou json, o resultado inteiro"
+
+msgid "the signers file {path} is inside {place}, which it is meant to verify: keep your own copy in your repository, outside the vendor"
+msgstr "o arquivo de signatários {path} está dentro de {place}, que ele serve para conferir: guarde a sua cópia no seu repositório, fora do vendor"
+
+msgid "the SSH signature of {tag} did not verify: {error}"
+msgstr "a assinatura SSH de {tag} não verificou: {error}"
+
+msgid "{tag} points to commit {commit} in the source, and the signed manifest names {signed}"
+msgstr "{tag} aponta para o commit {commit} na fonte, e o manifesto assinado cita {signed}"
+
+msgid "--verify-ssh-signature needs --tag: a bench commit has no signed release"
+msgstr "--verify-ssh-signature pede --tag: um commit de bancada não tem release assinada"
+
+msgid "{tag} is older than the vendor in {dest} ({version}): a signed release does not go back"
+msgstr "{tag} é mais antiga que o vendor em {dest} ({version}): uma release assinada não volta atrás"
+
+msgid "the vendor in {dest} was verified by an SSH signature: give --verify-ssh-signature again, or choose --verify-attestation (--no-verify-attestation does not drop a signature)"
+msgstr "o vendor em {dest} foi conferido por assinatura SSH: passe --verify-ssh-signature de novo, ou escolha --verify-attestation (o --no-verify-attestation não derruba uma assinatura)"
+
+msgid "· ssh-signature: the stamp records a signature by {signer} ({key})"
+msgstr "· ssh-signature: o carimbo registra uma assinatura de {signer} ({key})"
+
+msgid "· ssh-signature: MALFORMED in the stamp (update --verify-ssh-signature checks it again)"
+msgstr "· ssh-signature: ESTRAGADA no carimbo (update --verify-ssh-signature a confere de novo)"
+
+msgid "refuses a tree that does not match the manifest signed by --signer, a key of this allowed_signers file of yours"
+msgstr "recusa a árvore que não bate com o manifesto assinado por --signer, uma chave deste seu arquivo allowed_signers"
+
+msgid "the name of the signer in the SIGNERS file"
+msgstr "o nome do signatário no arquivo SIGNERS"
+
+msgid "the signed manifest (default: downloaded from the release)"
+msgstr "o manifesto assinado (padrão: baixado da release)"
+
+msgid "the signature of the manifest (default: the manifest plus .sig)"
+msgstr "a assinatura do manifesto (padrão: o manifesto mais .sig)"
+
+msgid "--verify-ssh-signature needs --signer, takes no empty value and does not combine with the attestation options"
+msgstr "--verify-ssh-signature pede --signer, não aceita valor vazio e não combina com as opções de atestação"
+
+msgid "--signer, --manifest and --signature only go with --verify-ssh-signature"
+msgstr "--signer, --manifest e --signature só valem com --verify-ssh-signature"
+
+msgid "the signers file {path} cannot be read"
+msgstr "o arquivo de signatários {path} não se lê"
+
+msgid "signature of {tag}: could not download {name} from {repo} (not every release is signed; if you have the files, give --manifest and --signature): {error}"
+msgstr "assinatura da {tag}: não deu para baixar {name} de {repo} (nem toda release é assinada; se você tem os arquivos, passe --manifest e --signature): {error}"

@@ -1,4 +1,4 @@
-<!-- translation-of: ADOPTING.md sha256:257dc596d1325664 -->
+<!-- translation-of: ADOPTING.md sha256:85be70fbe8fe73ce -->
 
 # Adotar o contrato KG-SSOT
 
@@ -375,7 +375,11 @@ O PR que muda a tag faz três coisas:
 A partir da 4.47.0, acrescente `--verify-attestation` ao update para recusar a árvore que não bate com o manifesto que a
 release atestou; pede o `gh` e a rede ([manual, capítulo 6](docs/manual/pt-BR/06-adocao-e-ci.md)). Num sandbox com o
 cache do usuário (o `.cache` na pasta pessoal) só de leitura, rode com o `XDG_CACHE_HOME` apontando para um diretório gravável, porque o `gh` grava ali o
-trust root do Sigstore; se a pasta de dados (`.local/share`) também for só de leitura, aponte também o `XDG_DATA_HOME` para um diretório gravável (visto num adotante em 2026-11). A verificação continua inteira. Quando o verificador do Sigstore do `gh` não sobe, o update diz isso em vez de dar a release como reprovada.
+trust root do Sigstore; se a pasta de dados (`.local/share`) também for só de leitura, aponte também o `XDG_DATA_HOME` para um diretório gravável (visto num adotante em 2026-11). A verificação continua inteira. Desde a 4.82.0, o update que traz uma tag dessas sem conferir avisa no stderr, a menos que você passe `--no-verify-attestation`; o carimbo e o `check` mostram. Quando o verificador do Sigstore do `gh` não sobe, o update diz isso em vez de dar a release como reprovada.
+
+A 4.82.0 não tem atestação: o dono assinou o manifesto com uma chave SSH. Se o seu carimbo registra uma atestação, o update simples
+para ela é recusado, e isso está certo: siga «Uma release assinada com chave SSH» no
+[manual, capítulo 6](docs/manual/pt-BR/06-adocao-e-ci.md), e nunca use `--no-verify-attestation` como atalho.
 
 Aviso novo no SHOULD sobe a dívida por desenho. As rampas do contrato (SHOULD hoje, MUST depois) chegam assim,
 como compromisso medido.
@@ -467,6 +471,30 @@ SHOULD entram com `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update`; um q
 conserte ou registre,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "os grafos .kg.json entraram no gate: dívida
 que já existia"`. Para deixar um arquivo de fora de propósito, use `--exclude GLOB`.
+
+Da `kg-ssot-v4.81.0` para a `kg-ssot-v4.82.0`, nada é obrigatório para o gate: o contrato (v4.37), a identidade dele e
+os vereditos são os mesmos, o gate não imprime aviso novo e não há dívida de catraca a aceitar. O que você ganha: com este kit no
+seu repositório, um update que traz uma tag da 4.47.0 em diante sem conferir a atestação avisa no stderr, com o comando que
+confere (o `--no-verify-attestation` o cala), e o carimbo guarda o motivo em `attestation_status` (manual, capítulo 6). Um update simples
+para a 4.82.0, rodado pelo kit do seu repositório, ainda usa o antigo: não confere nada e não diz. Na release completa, o `kg_ask.py` lista em `unmatched_terms` as palavras da pergunta que nenhum nó
+tem no label, no id ou na narrative (manual, capítulo 5). O vendor traz um arquivo novo, o `tools/kg_release_verify.py`. No perfil `gate` ele também é novo, e mudam o `ADOPTING.md`,
+o `spec/release.json`, o `tools/kg_vendor.py`, o `locale/` e a tabela `spec/kg-contract-identities.json` (que ganha a tag 4.82.0
+na identidade 4.37). Esta release é assinada com uma chave SSH e não tem atestação do GitHub: traga-a com os passos do
+manual, capítulo 6, «Uma release assinada com chave SSH».
+
+Da `kg-ssot-v4.80.0` para a `kg-ssot-v4.81.0`, nada é obrigatório para o gate: o contrato (v4.37), a identidade dele e
+os vereditos são os mesmos, o gate não imprime aviso novo e não há dívida de catraca a aceitar. O que você ganha é uma
+ferramenta nova na release completa, o `tools/kg_ask.py`: uma resposta curta a uma pergunta sobre os seus grafos,
+citando o nó, ou uma abstenção com código de saída 1 quando nada casa bem o bastante (manual, capítulo 5). As opções
+híbridas dele (`--vectors`, `--local-rerank`) ficam desligadas por padrão e ainda não foram medidas contra o critério
+delas (nas perguntas de ajuste que ele respondeu, p95 de 6,03 s com o `--vectors` e de 9,09 s com o
+`--vectors --local-rerank`, um processo novo por pergunta); elas pedem o extra
+`vector`, e o `kg_ask.py --fetch-cross-encoder` traz o cross-encoder fixado. O cache dele vai para
+`$XDG_CACHE_HOME/kg-ssot/ask/`, nunca para o seu repositório. O macOS não é testado. Ele não está no perfil `gate`, e
+então um vendor com `--profile gate` não o traz. No perfil `gate` mudam o `ADOPTING.md`, o `spec/release.json` e a
+tabela `spec/kg-contract-identities.json` (que ganha a tag 4.81.0 na identidade 4.37), e o vendor não traz arquivo novo; a release completa ganha o `tools/kg_ask.py`. Traga a
+release com
+`python3 -I -B vendor/kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.81.0 --source https://github.com/marciocar/kg-ssot`.
 
 Da `kg-ssot-v4.79.0` para a `kg-ssot-v4.80.0`, nada é obrigatório para o gate: o contrato (v4.37), a identidade dele e
 os vereditos são os mesmos, o gate não imprime aviso novo, e não há dívida de catraca para aceitar. O que você ganha é

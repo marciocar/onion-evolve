@@ -22,7 +22,12 @@
       release que assinou) e compara o sha256 de cada arquivo trazido e o do spec/release.json da tag. Qualquer falha
       (sem gh, sem manifesto, atestação que não verifica, arquivo diferente) dá rc 2 e não toca em DIR. É opcional porque
       pede o gh e a rede. --attestation-repo muda o repositório que atesta. O carimbo registra a verificação, e o update
-      seguinte a HERDA; --no-verify-attestation a tira de propósito.
+      seguinte a HERDA; --no-verify-attestation a tira de propósito. Desde a 4.82, trazer sem conferir uma tag que tem
+      manifesto avisa em destaque no stderr, com o comando que confere (o rc não muda), e o carimbo guarda em
+      attestation_status por que ela falta: not-checked (ninguém pediu) ou waived (--no-verify-attestation). O check mostra.
+      --verify-ssh-signature SIGNERS --signer NOME (desde a 4.82) é uma segunda prova, para a release assinada sem o
+      GitHub Actions: o mesmo manifesto, assinado com uma chave SSH. SIGNERS é um allowed_signers de quem adota, fora do
+      vendor. Uma prova nunca substitui a outra em silêncio, e com esta uma tag mais antiga que o vendor é recusada.
   update --ref COMMIT [--dest DIR] [--source REPO] [--force] [--profile P]
       Só para a bancada antes da tag (desde a 4.24): traz a árvore de um commit que ainda não é release, com o
       spec/release.json que ele tiver (a versão dele pode ser a anterior). O carimbo diz "unreleased" no lugar da
@@ -58,10 +63,12 @@ import json
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import tarfile
 import tempfile
+import urllib.request
 
 if __package__:  # no pacote kg_ssot, o vizinho vem pelo pacote, sem mexer no sys.path de quem importa
     from . import kg_i18n
@@ -82,6 +89,10 @@ DEFAULT_DEST = "vendor/kg-ssot"
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 MANIFEST_SCHEMA = "kg-ssot.vendor-manifest/1"
 ATTESTATION_REPO = "marciocar/kg-ssot"  # o espelho público, onde a release é construída e atestada
+ATTESTED_SINCE = (4, 47, 0)  # a primeira release com manifesto atestado: antes dela não há o que conferir
+SSH_SIGNATURE = "ssh-signature"
+KEY_PRINT = re.compile(r"^SHA256:[A-Za-z0-9+/]{43}$")
+NOT_CHECKED, WAIVED = "not-checked", "waived"  # por que falta a attestation no carimbo, num campo à parte dela
 REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 GH_TIMEOUT = 120  # segundos por chamada: a verificação vai à rede, e um gh pendurado não pode travar o update
 
@@ -89,12 +100,21 @@ class Broken(Exception):
     """Entrada quebrada: rc 2."""
 
 
+def _shown(text):
+    """Uma fonte, ou um erro do git que a cita, como pode aparecer num log: sem a credencial de nenhuma URL.
+    Em http e ftp sai tudo até o último @ (o token pode vir como usuário, e a senha com uma barra crua), a query e o
+    fragmento. Nas outras sai só a senha: em ssh://git@host o usuário faz parte do endereço."""
+    text = re.sub(r"(?i)((?:https?|ftps?)://)[^\s'\"]*@", r"\1", str(text))
+    text = re.sub(r"(?i)((?:https?|ftps?)://[^\s'\"?#]*)[?#][^\s'\"]*", r"\1", text)
+    return re.sub(r"([A-Za-z][A-Za-z0-9+.-]*://[^\s'\":/@]*):[^\s'\"]*@", r"\1@", text)
+
+
 def git(repo, *args, binary=False):
     # pathspec literal: um nome com *, ? ou [ nunca vira glob que traz arquivo fora da release
     env = dict(os.environ, GIT_LITERAL_PATHSPECS="1")
     out = subprocess.run(["git", "-C", str(repo), *args], capture_output=True, env=env)
     if out.returncode != 0:
-        raise Broken(f"git {' '.join(args[:2])}: {out.stderr.decode('utf-8', 'replace').strip()[:200]}")
+        raise Broken(f"git {' '.join(args[:2])}: {_shown(out.stderr.decode('utf-8', 'replace')).strip()[:200]}")
     return out.stdout if binary else out.stdout.decode("utf-8")
 
 
@@ -208,7 +228,8 @@ def _stamped(dest):
 def _gh(*args):
     exe = shutil.which("gh")
     if not exe:
-        raise Broken(_("--verify-attestation needs the GitHub CLI (gh) on the PATH: nothing was changed"))
+        raise Broken(_("checking a release needs the GitHub CLI (gh) on the PATH: nothing was changed (--verify-ssh-signature "
+                       "does without it when you give --manifest and --signature)"))
     try:
         return subprocess.run([exe, *args], capture_output=True, timeout=GH_TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -223,16 +244,25 @@ def _gh_error(out):
     return (out.stderr or out.stdout).decode("utf-8", "replace").strip()[:300]
 
 
+def _download(tag, name, repo, folder, signed=False):
+    """Um arquivo da release da tag, baixado para folder; Broken se não veio."""
+    folder.mkdir(exist_ok=True)
+    out = _gh("release", "download", tag, "--repo", repo, "--pattern", name, "--dir", str(folder))
+    if out.returncode != 0 or not (folder / name).is_file():
+        text = (_("signature of {tag}: could not download {name} from {repo} (not every release is signed; if you have the files, "
+                  "give --manifest and --signature): {error}") if signed
+                else _("attestation of {tag}: could not download {name} from {repo} (releases before 4.47.0 have none, "
+                       "and one signed with an SSH key takes --verify-ssh-signature): {error}"))
+        raise Broken(text.format(tag=tag, name=name, repo=repo, error=_gh_error(out)))
+    return folder / name
+
+
 def verify_attestation(tag, hashes, release_blob, repo, workdir, expected):
     """Confere o que o update trouxe contra o manifesto atestado da tag. Levanta Broken em qualquer falha.
     expected(caminhos) → os arquivos que este update deveria trazer, se a tag tivesse exatamente esses caminhos."""
     name = f"{tag}.vendor-manifest.json"
     folder = pathlib.Path(workdir) / "attestation"
-    folder.mkdir()
-    out = _gh("release", "download", tag, "--repo", repo, "--pattern", name, "--dir", str(folder))
-    if out.returncode != 0 or not (folder / name).is_file():
-        raise Broken(_("attestation of {tag}: could not download {name} from {repo} (releases before 4.47.0 have none): {error}")
-                     .format(tag=tag, name=name, repo=repo, error=_gh_error(out)))
+    _download(tag, name, repo, folder)
     # o manifesto tem de ter nascido na release DESTA tag, pelo workflow de release, e não só em algum run do repositório
     # a identidade exata: --signer-workflow é regex sem âncora, e .../workflows/rel passaria
     out = _gh("attestation", "verify", str(folder / name), "--repo", repo, "--source-ref", f"refs/tags/{tag}",
@@ -248,6 +278,12 @@ def verify_attestation(tag, hashes, release_blob, repo, workdir, expected):
                            "writable folder and run again: {error}").format(tag=tag, error=error))
         raise Broken(_("attestation of {tag} did not verify in {repo}: {error}").format(tag=tag, repo=repo, error=error))
     data = (folder / name).read_bytes()
+    match_manifest(data, tag, hashes, release_blob, expected)
+    return {"repo": repo, "manifest_sha256": sha256(data)}
+
+
+def match_manifest(data, tag, hashes, release_blob, expected):
+    """O manifesto, já provado, contra o que o update trouxe: a tag, cada sha256 e o que falta. Devolve o manifesto."""
     try:
         manifest = json.loads(data)
     except ValueError:
@@ -261,9 +297,63 @@ def verify_attestation(tag, hashes, release_blob, repo, workdir, expected):
     wrong |= set(expected(sorted(listed))) - set(hashes)
     wrong = sorted(wrong)
     if wrong:
-        raise Broken(_("the tree brought from {tag} differs from the attested manifest: {files}").format(
+        raise Broken(_("the tree brought from {tag} differs from the manifest of the release: {files}").format(
             tag=tag, files=", ".join(wrong[:5])))
-    return {"repo": repo, "manifest_sha256": sha256(data)}
+    return manifest
+
+
+def _local_source(source):
+    """As pastas de uma fonte local, também dada como file:// ou pelo .git dela, com a principal de uma worktree ligada;
+    vazio se a fonte é uma URL."""
+    text = str(source or "")
+    if text.startswith("file://"):
+        text = urllib.request.url2pathname(re.sub(r"^file://(localhost)?", "", text))
+    folder = pathlib.Path(text)
+    if not text or not folder.is_dir():
+        return []
+    folder = folder.resolve()
+    folders = [folder.parent if folder.name == ".git" else folder]
+    try:  # numa worktree ligada, o .git é um arquivo que aponta para a principal
+        linked = re.match(r"gitdir: (.+)[/\\]\.git[/\\]worktrees[/\\]", (folders[0] / ".git").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        linked = None
+    return folders + ([folders[0] / linked.group(1)] if linked else [])
+
+
+def signers_outside(signers, *places):
+    """O allowed_signers é de quem adota: o que viesse do vendor, da fonte ou deste kit validaria a si mesmo."""
+    path = pathlib.Path(signers).resolve()
+    for place in places:
+        place = pathlib.Path(place).resolve()
+        if path == place or place in path.parents:
+            raise Broken(_("the signers file {path} is inside {place}, which it is meant to verify: keep your own copy "
+                           "in your repository, outside the vendor").format(path=signers, place=place))
+    if not path.is_file():
+        raise Broken(_("the signers file {path} cannot be read").format(path=signers))
+    return path
+
+
+def verify_signature(tag, commit, hashes, release_blob, repo, workdir, expected, proof):
+    """A mesma conferência, com o manifesto assinado por uma chave SSH do allowed_signers de quem adota. proof: signers,
+    signer, manifest e signature (os dois últimos, None: baixados da release)."""
+    if __package__:
+        from . import kg_release_verify
+    else:
+        import kg_release_verify  # noqa: E402
+    name = f"{tag}.vendor-manifest.json"
+    folder = pathlib.Path(workdir) / "signature"
+    manifest = proof["manifest"] or _download(tag, name, repo, folder, True)
+    signature = proof["signature"] or (f"{manifest}.sig" if proof["manifest"] else _download(tag, name + ".sig", repo, folder, True))
+    data = pathlib.Path(manifest).read_bytes()
+    try:
+        key = kg_release_verify.signed_by(data, str(signature), str(proof["signers"]), proof["signer"])
+    except kg_release_verify.Refused as exc:
+        raise Broken(_("the SSH signature of {tag} did not verify: {error}").format(tag=tag, error=exc)) from None
+    signed = match_manifest(data, tag, hashes, release_blob, expected).get("commit")
+    if signed != commit:
+        raise Broken(_("{tag} points to commit {commit} in the source, and the signed manifest names {signed}").format(
+            tag=tag, commit=commit[:12], signed=str(signed)[:12]))
+    return {"method": SSH_SIGNATURE, "signer": proof["signer"], "key": key, "manifest_sha256": sha256(data)}
 
 
 def write_manifest(tag, source, out):
@@ -281,27 +371,44 @@ def write_manifest(tag, source, out):
     return 0
 
 
-def update(dest, tag, source, force=False, profile=None, ref=None, mirror=False, verify=None, attestation_repo=None):
+def update(dest, tag, source, force=False, profile=None, ref=None, mirror=False, verify=None, attestation_repo=None,
+           proof=None):
     """mirror True (só o kg_mirror.py) traz também os arquivos de mirror_only, que o adotante nunca recebe. profile None herda o perfil do carimbo que já existe (um update não tira o adotante do perfil em silêncio);
     'full' traz a release inteira. ref (no lugar de tag): o commit de bancada, que o carimbo marca como unreleased.
-    verify None herda do carimbo (quem verificou não deixa de verificar em silêncio); True exige a atestação; False não confere."""
+    verify None herda do carimbo (quem verificou não deixa de verificar em silêncio); True exige a atestação; False não confere.
+    proof: a outra prova, a assinatura SSH (ver verify_signature); trocar de uma para a outra é sempre explícito."""
     dest = pathlib.Path(dest)
     if profile is not None and not profile.strip():
         raise Broken(_("empty --profile: name the profile, or full for the whole release"))
     stamped = _stamped(dest)
     attested = stamped.get("attestation")
-    if attested is not None and not isinstance(attested, dict):
-        if verify is not False:  # um carimbo estragado não pode desligar a conferência em silêncio
+    if attested is not None and not _sound(attested):
+        if verify is None and not proof and "signature" not in stamped:  # um carimbo estragado não pode desligar a conferência em silêncio; a opção dada o substitui
             raise Broken(_("stamp in {dest}: attestation is malformed (--no-verify-attestation replaces it)").format(dest=dest))
         attested = None
+    verify_asked = verify
+    if proof:
+        if ref is not None:
+            raise Broken(_("--verify-ssh-signature needs --tag: a bench commit has no signed release"))
+        proof = {**proof, "signers": signers_outside(proof["signers"], dest, pathlib.Path(__file__).resolve().parent.parent,
+                                                     *_local_source(source))}
+        have = max(_release_number(stamped.get("version")), _release_number(stamped.get("tag")))
+        if _release_number(tag) < have:
+            raise Broken(_("{tag} is older than the vendor in {dest} ({version}): a signed release does not go back").format(
+                tag=tag, dest=dest, version=".".join(map(str, have))))
+        verify = False
+    elif "signature" in stamped and not verify and ref is None and not mirror:  # --no-verify-attestation também não a dispensa
+        raise Broken(_("the vendor in {dest} was verified by an SSH signature: give --verify-ssh-signature again, or choose "
+                       "--verify-attestation (--no-verify-attestation does not drop a signature)").format(dest=dest))
     if verify is None:
         verify = attested is not None and ref is None and not mirror
         if verify:
             print(_("attestation check inherited from the stamp (--no-verify-attestation drops it)"))
     if verify and ref is not None:
         raise Broken(_("--verify-attestation needs --tag: a bench commit has no release to attest it"))
+    asked_tag, given_repo = tag, attestation_repo
     attestation_repo = attestation_repo or (attested or {}).get("repo") or ATTESTATION_REPO
-    if verify and not (isinstance(attestation_repo, str) and REPO_NAME.match(attestation_repo)):
+    if not REPO_NAME.match(attestation_repo):  # também sem conferir: o aviso não pode sugerir um repositório trocado
         raise Broken(_("--attestation-repo {repo}: expected owner/name").format(repo=repr(attestation_repo)))
     if profile is None:
         inherited = stamped.get("profile")
@@ -331,27 +438,28 @@ def update(dest, tag, source, force=False, profile=None, ref=None, mirror=False,
         repo = pathlib.Path(source)
         # URL: clone nu, descartável; "--" impede que a URL vire opção do git. Sob verificação, o caminho local também:
         # o git archive aplica os filtros do .git/config da fonte, e uma fonte hostil rodaria código antes da conferência
-        if not repo.is_dir() or verify:
-            git(tmp, "clone", "--quiet", "--bare", "--", str(repo.resolve()) if repo.is_dir() else str(source), "src.git")
+        if not repo.is_dir() or verify or proof:
+            url = str(repo.resolve()) if repo.is_dir() else str(source)
+            git(tmp, "clone", "--quiet", "--bare", "--", url, "src.git")
             repo = pathlib.Path(tmp) / "src.git"
         try:
             git(repo, "rev-parse", "--git-dir")
         except Broken:
-            raise Broken(_("--source {source} is not a git repository").format(source=source)) from None
+            raise Broken(_("--source {source} is not a git repository").format(source=_shown(source))) from None
         if ref is not None:
             if not ref.strip() or ref.startswith("-"):
                 raise Broken(_("--ref {ref}: give a commit").format(ref=repr(ref)))
             try:
                 commit = git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").strip()
             except Broken:
-                raise Broken(_("commit {ref} does not exist in {source}").format(ref=ref, source=source)) from None
+                raise Broken(_("commit {ref} does not exist in {source}").format(ref=ref, source=_shown(source))) from None
             release = read_release(git(repo, "show", f"{commit}:{RELEASE}"), commit[:12])
             tag = UNRELEASED  # a bancada antes da tag: nenhuma release declara este commit
         else:
             try:
                 git(repo, "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}")
             except Broken:
-                raise Broken(_("tag {tag} does not exist in {source}").format(tag=tag, source=source)) from None
+                raise Broken(_("tag {tag} does not exist in {source}").format(tag=tag, source=_shown(source))) from None
             commit = git(repo, "rev-parse", f"refs/tags/{tag}^{{commit}}").strip()
             release = read_release(git(repo, "show", f"{commit}:{RELEASE}"), tag)
             if release.get("tag") != tag:
@@ -390,13 +498,17 @@ def update(dest, tag, source, force=False, profile=None, ref=None, mirror=False,
         if set(hashes) != set(files):
             raise Broken(_("the tag brought {got} files and the release lists {want}: {diff}").format(
                 got=len(hashes), want=len(files), diff=", ".join(sorted(set(files) ^ set(hashes))[:5])))
-        attestation = None
+        attestation = signature = None
+
+        def expected(paths):
+            full = release_files(paths, release["files"])
+            return profile_files(release, full, paths, profile) if profile else full
         if verify:
-            def expected(paths):
-                full = release_files(paths, release["files"])
-                return profile_files(release, full, paths, profile) if profile else full
             attestation = verify_attestation(tag, hashes, git(repo, "show", f"{commit}:{RELEASE}", binary=True),
                                              attestation_repo, tmp, expected)
+        elif proof:
+            signature = verify_signature(tag, commit, hashes, git(repo, "show", f"{commit}:{RELEASE}", binary=True),
+                                         attestation_repo, tmp, expected, proof)
         stamp = {"product": "kg-ssot", "tag": tag, "commit": commit, "version": release.get("version"),
                  "contract": release["contract"], "vendored_at": datetime.date.today().isoformat(),
                  "files": dict(sorted(hashes.items()))}
@@ -406,6 +518,10 @@ def update(dest, tag, source, force=False, profile=None, ref=None, mirror=False,
             stamp["unreleased"] = True
         if attestation:
             stamp["attestation"] = attestation
+        elif signature:
+            stamp["signature"] = signature
+        elif ref is None and not mirror and _has_manifest(asked_tag):
+            stamp["attestation_status"] = WAIVED if verify_asked is False else NOT_CHECKED
         if _version(release.get("version")) >= ATTRS_SINCE:
             # só nas releases que o conhecem: o kit vendorizado de uma tag anterior acusaria o arquivo como sobrando
             (staged / ATTRS).write_bytes(ATTRS_TEXT.encode("utf-8"))
@@ -426,6 +542,14 @@ def update(dest, tag, source, force=False, profile=None, ref=None, mirror=False,
     done = (_("vendor updated: {dest} ← {tag} ({commit}), {n} files, profile {profile}") if profile
             else _("vendor updated: {dest} ← {tag} ({commit}), {n} files"))
     print(done.format(dest=dest, tag=tag, commit=commit[:12], n=len(hashes), profile=profile))
+    if stamp.get("attestation_status") == NOT_CHECKED:
+        again = ["python" if os.name == "nt" else "python3", "-I", "-B", os.path.abspath(__file__), "update", "--tag", tag,
+                 "--dest", str(dest), "--source", _shown(source), "--verify-attestation"]
+        again += ["--attestation-repo", given_repo] if given_repo else []
+        again = subprocess.list2cmdline(again) if os.name == "nt" else shlex.join(again)
+        _notice("\n" + _("!! ATTESTATION NOT CHECKED  the files of {tag} were not compared with the manifest the release attested. "
+                      "To verify them (needs gh and the network):").format(tag=tag) + "\n   " + again + "\n   "
+                + _("To record that you chose not to verify, pass --no-verify-attestation."))
     return 0
 
 
@@ -460,6 +584,68 @@ def _version(text):
         return tuple(int(x) for x in str(text).split("."))
     except ValueError:
         return ()
+
+
+def _release_number(text):
+    """O X.Y.Z dentro de uma versão ou de uma tag; () se não há."""
+    found = re.search(r"(\d{1,9})\.(\d{1,9})\.(\d{1,9})", str(text))
+    return tuple(map(int, found.groups())) if found else ()
+
+
+def _sound(attested):
+    """O registro de conferência do carimbo está na forma que o update grava?"""
+    if not isinstance(attested, dict):
+        return False
+    repo, digest = attested.get("repo"), attested.get("manifest_sha256")
+    return isinstance(repo, str) and bool(REPO_NAME.match(repo)) and isinstance(digest, str) and bool(HEX64.match(digest))
+
+
+def _signed(signature):
+    """O registro da assinatura SSH no carimbo está na forma que o update grava?"""
+    return isinstance(signature, dict) and signature.get("method") == SSH_SIGNATURE \
+        and isinstance(signature.get("signer"), str) and bool(signature["signer"]) \
+        and isinstance(signature.get("key"), str) and bool(KEY_PRINT.match(signature["key"])) \
+        and isinstance(signature.get("manifest_sha256"), str) and bool(HEX64.match(signature["manifest_sha256"]))
+
+
+def _has_manifest(tag):
+    """A tag PEDIDA é da 4.47.0 em diante? A versão que a fonte declara não serve: uma fonte adulterada calaria o aviso.
+    Tag sem versão legível conta como sim: na dúvida, avisa."""
+    found = re.search(r"v(\d+)\.(\d+)\.(\d+)", tag)
+    return not found or tuple(int(x) for x in found.groups()) >= ATTESTED_SINCE
+
+
+def _notice(text):
+    """Um aviso no stderr que nunca muda o rc: o vendor já foi trocado quando ele sai."""
+    if sys.stderr is None:
+        return
+    try:
+        sys.stderr.write(text + "\n")
+        sys.stderr.flush()
+    except (OSError, ValueError):
+        try:  # o que ficou no buffer faria o Python sair com rc 120
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stderr.fileno())
+        except (OSError, ValueError):
+            pass
+
+
+def attestation_line(stamp):
+    """O que o carimbo registra da atestação, ou None no que não registra nada. Não muda o rc: o check não vai à rede."""
+    attested, status = stamp.get("attestation"), stamp.get("attestation_status")
+    if "signature" in stamp:
+        if _signed(stamp["signature"]):
+            return _("· ssh-signature: the stamp records a signature by {signer} ({key})").format(
+                signer=_shown(stamp["signature"]["signer"]), key=stamp["signature"]["key"])
+        return _("· ssh-signature: MALFORMED in the stamp (update --verify-ssh-signature checks it again)")
+    if attested is not None:
+        if _sound(attested):
+            return _("· attestation: the stamp records a verification against {repo}").format(repo=attested["repo"])
+        return _("· attestation: MALFORMED in the stamp (update --verify-attestation checks it again)")
+    if status == NOT_CHECKED:
+        return _("· attestation: NOT CHECKED (update --verify-attestation checks it)")
+    if status == WAIVED:
+        return _("· attestation: waived with --no-verify-attestation")
+    return None
 
 
 def check(dest, index=False, legacy_ok=False, allow_unreleased=False):
@@ -516,6 +702,9 @@ def check(dest, index=False, legacy_ok=False, allow_unreleased=False):
         return 1
     print(_("✓ vendor intact: {dest} = {tag} ({commit}), {n} files").format(
         dest=dest, tag=stamp["tag"], commit=stamp["commit"][:12], n=len(want)))
+    status = attestation_line(stamp)
+    if status:
+        print(status)
     return 0
 
 
@@ -560,7 +749,15 @@ DESCRIPTION = """Vendor KG-SSOT by pin: the adopter brings in the release by TAG
       spec/release.json. Any failure (no gh, no manifest, an attestation that does not verify, a differing file) gives
       rc 2 and leaves DIR untouched. It is optional because it needs gh and the network. --attestation-repo changes the
       attesting repository. The stamp records the verification, and the next update INHERITS it;
-      --no-verify-attestation drops it on purpose.
+      --no-verify-attestation drops it on purpose. Since 4.82, bringing in an unverified tag that has a manifest prints
+      a notice on stderr with the command that verifies it (the rc does not change), and the stamp keeps in
+      attestation_status why it is missing: not-checked (nobody asked) or waived (--no-verify-attestation). check shows it.
+      --verify-ssh-signature SIGNERS --signer NAME (since 4.82) is a second proof, for a release signed without GitHub
+      Actions: the same manifest, signed with an SSH key in the namespace kg-ssot-release. It proves who approved these
+      exact files, not that CI ran. SIGNERS is an allowed_signers file of yours, outside the vendor: never take it
+      from the source. The manifest and its .sig come from the release, or from --manifest and --signature. The stamp
+      records it as signature, with the fingerprint of the key. Going from one proof to the other is always explicit,
+      and a tag older than the vendor is refused. The first update to such a release runs kg_release_verify.py first.
   update --ref COMMIT [--dest DIR] [--source REPO] [--force] [--profile P]
       Only for the bench before a tag (since 4.24): brings the tree of a commit that is not a release yet, with
       whatever spec/release.json it has (its version may still be the previous one). The stamp says "unreleased"
@@ -602,6 +799,12 @@ def main(argv=None):
     up.add_argument("--profile", help=_("brings only one profile of the release (e.g. gate, without the suite)"))
     up.add_argument("--verify-attestation", action=argparse.BooleanOptionalAction, default=None,
                     help=_("refuses a tree that does not match the manifest the release attested (needs gh)"))
+    up.add_argument("--verify-ssh-signature", metavar="SIGNERS",
+                    help=_("refuses a tree that does not match the manifest signed by --signer, a key of this "
+                           "allowed_signers file of yours"))
+    up.add_argument("--signer", help=_("the name of the signer in the SIGNERS file"))
+    up.add_argument("--manifest", help=_("the signed manifest (default: downloaded from the release)"))
+    up.add_argument("--signature", help=_("the signature of the manifest (default: the manifest plus .sig)"))
     up.add_argument("--attestation-repo", help=_("the owner/name repository that attests the release"))
     man = sub.add_parser("manifest", help=_("writes the release manifest that the release workflow attests"))
     man.add_argument("--tag", required=True)
@@ -616,8 +819,18 @@ def main(argv=None):
     _utf8_stdio()
     try:
         if args.cmd == "update":
+            proof = None
+            if args.verify_ssh_signature is not None:
+                if args.verify_attestation is not None or not args.verify_ssh_signature or not args.signer \
+                        or "" in (args.manifest, args.signature):
+                    raise Broken(_("--verify-ssh-signature needs --signer, takes no empty value and does not combine with the "
+                                   "attestation options"))
+                proof = {"signers": args.verify_ssh_signature, "signer": args.signer, "manifest": args.manifest,
+                         "signature": args.signature}
+            elif (args.signer, args.manifest, args.signature) != (None, None, None):
+                raise Broken(_("--signer, --manifest and --signature only go with --verify-ssh-signature"))
             return update(args.dest, args.tag, args.source, args.force, args.profile, args.ref,
-                          verify=args.verify_attestation, attestation_repo=args.attestation_repo)
+                          verify=args.verify_attestation, attestation_repo=args.attestation_repo, proof=proof)
         if args.cmd == "manifest":
             return write_manifest(args.tag, args.source, args.out)
         return check(args.dest, args.index, allow_unreleased=args.allow_unreleased)

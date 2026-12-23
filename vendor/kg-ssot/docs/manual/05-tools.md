@@ -1038,6 +1038,59 @@ shape or from another source). `kg_query.py` and the MCP server do not read the 
 to the corpus. macOS is not tested. It ships in the full release, not in the `gate` profile, and not in the PyPI
 package.
 
+## `kg_ask.py`: a short answer about the graphs
+
+Since 4.81.0. `kg_ask.py` turns a question in natural language into a short answer about the graphs, citing the node
+it came from. It reads the corpus through `kg_query.py`, with the same file rules as `--root`; `--with PREFIX=FOLDER`
+adds every graph of another folder, shown as `PREFIX:<path>`. The question is folded (lower case, no accents), cut
+into words, and cleared of the Portuguese and English stopwords; the nodes are scored by BM25F over the label, the id
+and the narrative. The answer is the label, the maestro's seal when the node carries one, the date, the id and the
+graph, with up to `--limit` alternatives. Below a confidence floor the tool abstains: the answer is empty, never
+invented.
+
+```text
+kg_ask.py [--root .] [--with PREFIX=FOLDER ...] [--limit N] [--format human|json] [--no-cache]
+          [--rerank-socket PATH] [--rare-terms K] [--vectors] [--local-rerank] -- "<question>"
+kg_ask.py [--root .] [--with PREFIX=FOLDER ...] --index-vectors
+kg_ask.py --fetch-cross-encoder
+```
+
+Put the question after `--`, so a message that starts with a dash is not read as an option. The exit code is `0`
+when it answered, `1` when the question has no searchable term, no node matches or the best one is below the floor,
+and `2` on a usage error or a failed `--fetch-cross-encoder` (with `--format json`, also `{"error": "..."}` on stdout). A per-file index cache lives in
+`$XDG_CACHE_HOME/kg-ssot/ask/` (default: `.cache` in the home folder; or `$KG_ASK_CACHE_DIR`), and `--no-cache` turns it off; the
+answer is the same with or without it.
+
+A question word that no node has in its label, id or narrative lowers the confidence, even when the node returned is the
+right one: it weighs in the highest score possible and never matches. Those are the only fields it searches, so the
+word may still exist in another field. The JSON lists those words in `unmatched_terms`, in the normalized form of `terms`
+and only when there are any, with or without an answer; the human format adds the line
+`not found in any node's label, id or narrative:`. With `--rare-terms`, only the words that score are listed. The
+confidence and the exit code do not change, because such a word is also a sign that the graphs do not hold the answer.
+
+Three retrieval options, all off by default. `--vectors` and `--local-rerank` change which node answers but not the
+exit code: the floor is judged on the first node of the lexical list. `--rare-terms` changes the lexical list itself,
+and with it the confidence scale and the exit code of a question with more than K terms.
+
+- `--rare-terms K` (or `KG_ASK_RARE_TERMS=K`) scores only the K question terms of highest idf.
+- `--vectors` (or `KG_ASK_VECTORS=1`) fuses the lexical list by reciprocal rank fusion (RRF, k = 60) with the
+  nearest nodes of the embedder of the `vector` extra (the model of `kg_vector.py`). The vectors live in the ask
+  cache, one file per graph; `--index-vectors` embeds every node ahead of the first question.
+- `--local-rerank` (or `KG_ASK_LOCAL_RERANK=1`) reorders the first 20 with a pinned local cross-encoder
+  (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, ONNX qint8). A question never downloads it:
+  `kg_ask.py --fetch-cross-encoder` brings the two pinned files into `$KG_SSOT_MODEL_DIR` (default:
+  `.cache/kg-ssot/models` in the home folder), checking each sha256.
+
+Without the extra, without the model or on any failure, the option falls back to the step before it, with one
+stderr line; the JSON gains `retrieval`, `gate_confidence` and a status per option. `--rerank-socket PATH` sends the
+candidates to a local rerank service on a Unix socket, with a 3 s ceiling and the same fallback; it does not combine
+with the other two. The options are not measured yet against the criterion registered for them, which is why they
+are off by default. In the tuning set, on a shared Linux machine and on the questions it answered, a new
+process per question had a p95 of 6.03 s with `--vectors` and 9.09 s with `--local-rerank` too, which also takes 1.3
+to 1.5 GB of memory; the pinned cross-encoder is built for AVX-512 VNNI. The answer and the tool's own messages are in English only (a message from `kg_query.py` or `kg_vector.py` follows
+the language of the environment, `KG_SSOT_LANG` or the locale), and macOS is not tested. It ships in the full release, not
+in the `gate` profile and not in the PyPI package.
+
 ## `kg_mcp.py`: the reference MCP server
 
 To give a model the contract and the store without writing a server, `kg_mcp.py` speaks the
@@ -2499,6 +2552,7 @@ change never alters the exit code**, and no option makes it.
 kg-refs cited-by billing:D_LIMIT --repo billing=../billing --repo platform=../platform
 kg-refs cited-by billing:D_LIMIT --repo billing=../billing --repo platform=../platform --at billing=abc1234  # an earlier state
 kg-refs pins --repos repos.txt --ignore '*' --format json
+kg-refs pins --repos repos.txt --drift  # also what moved in each cited node since its base
 ```
 
 The list is `--repo NAME=FOLDER`, repeatable, or `--repos FILE`, with one `NAME=FOLDER` per line (`#` comments, and a relative
@@ -2550,6 +2604,24 @@ writes it as `path#ID` or stays in the graph it left.
 
 `relation` says how the pin relates to the tip: `on_history`, or `apart` (outside its history, as after a rebase, and still
 compared). The hash is the `node_digest` of `kg_trace.py digest`.
+
+**`pins --drift`** adds what moved in each cited node since the base of the citation, two things that `changed` does not see:
+the date of review of the graph that holds the node, which lives in its `meta` and not in the node, and a delivery, which reaches
+the node as a new edge, like a `SUPPORTS`, without changing its status. The output is `kg-ssot.refs/2`: the `/1` plus a `drift`
+block, and everything else, the rc included, comes out as without the option (a query, not an alarm). Without `--drift`,
+the output stays `kg-ssot.refs/1`, byte for byte.
+
+| Field | Meaning |
+|---|---|
+| `base` | The pinned commit (`source: pinned`). For a citation without a commit, including the form `repo#ID`, read only with `--drift` and only for a name of the list, the state of the mainline (first-parent) of the cited repository at the end of the day `verified_at` of the citing node, in UTC: its last commit with a committer date up to then (`source: verified_at`). The first-parent walk leaves out the commits of a branch that was merged into the mainline later. It is not the reflog: when the mainline took by fast-forward a merge made inside a branch (as `git pull` in merge mode does), the first parent is the branch, and the base can be a commit the mainline never had, with a false `delivered` or `review_moved`. Pinning the commit in the citation (`repo#ID@commit`) avoids this limit |
+| `review_moved` | The `meta.review_after` of the graph of the cited node, `from` the base `to` the tip, when it changed; `null` when it is the same. Moved includes a base graph without `review_after` (`from: null`) and a node that is now in another graph (`graph_changed: true`, with `path_at_base` and `path_at_tip`). A node that changed graph with the same date gives `review_moved: null`: the change of graph shows only in `path_at_base` and `path_at_tip`, which every checked row carries |
+| `delivered` | The edges that reach the node at the tip and did not at the base, with `edge_type` and `from` (file and id), one per file when the same source id lives in two files. A file that lost the edge counts as the source moving to a new file only when the source node is gone from it at the tip; if the node is still there, the new file is a delivery, from a homonym. Which new file is the move is decided by the `node_digest` of the source node, the one equal to the node that left (two candidates with the same digest: the tie also falls to path order); without a match, as a last resort, the first new files by path are the move. A graph that does not read at the tip counts as still holding the node, so in doubt the new file is a delivery: the edges of its graph and the external ones that write it as `path#ID`, read across the repository as `changed edges` reads them |
+| `status` | `checked`, or `unchecked` with `reason`: `no_verified_at`, `verified_at_not_a_date` (also an impossible date, as `2026-13-45`), `no_commit_by_verified_at` (the repository has no commit up to that day), `no_node_id` (a citation of a file, not of a node), `commit_missing`, `repo_unreadable`, `tip_behind_base`, `id_absent_at_base`, `id_absent_at_tip`, `many_at_base`, `many_at_tip`, or a graph that writes the id and does not read (`graph_unreadable_at_base`, `graph_unreadable_at_tip`, `objects_missing_at_base`, `objects_missing_at_tip`) |
+
+`drift.summary` counts every citation, how many were checked, how many have the review moved, how many have a new edge
+arriving, and the unchecked ones by reason. `--from` cuts `drift.citations` as it cuts `citations`; `--status` does not touch
+the block. The human output lists only the citations with something that moved, then the summary. A citation in prose, outside
+the forms above, is still not read.
 
 **Coverage is the central rule, because an empty answer does not prove absence.** Every output has `scanned` and
 `not_scanned`, with the reason, and `rc` repeats the exit code:

@@ -11,6 +11,12 @@ pasta ou sem. Os grafos seguem as regras de arquivo do kg_query, e só os campos
   pins              cada citação a outro repositório da lista, no commit fixado contra a ponta: same, changed (com as
                     classes e o status atual do citado), gone, ambiguous, ou unchecked (com o motivo). --from REPO e
                     --status gone,changed só recortam o que se lista. A mudança nunca altera o rc, e não vai haver opção
+  pins --drift      o mesmo, mais o que andou no citado desde a base de cada citação, em kg-ssot.refs/2: a revisão do grafo
+                    dele (meta.review_after, de e para) e as arestas novas que chegam a ele (a entrega). A base é o commit
+                    fixado; na citação sem commit (inclusive repo#ID, que só se lê aqui, e só de um nome da lista), o
+                    estado da linha principal (first-parent) do citado no fim do dia verified_at de quem cita, em UTC
+                    (o merge que a main recebeu por fast-forward a engana: fixe o commit para evitar);
+                    sem verified_at, ou com data impossível, unchecked
 
 As formas lidas: a URL <host>/<dono>/<repo>/(blob|raw|tree|commit)/<commit>[/<caminho>][#id],
 [<dono>/]<repo>@<sha>[:<caminho>][#id], <repo>:<caminho>@<sha>[#id], <repo>#<id>@<commit> (o id é procurado nos grafos
@@ -26,14 +32,16 @@ terceiro sem acesso às pastas.
 Uso:
   kg_refs.py (cited-by REPO:ID | pins) --repo NOME=PASTA... [--repos ARQUIVO] [--at NOME=COMMIT]... [--known NOME]...
              [--ignore NOME]... [--exclude GLOB]... [--no-default-excludes] [--from REPO] [--status LISTA]
-             [--format human|json]
-Saída humana, ou JSON no formato kg-ssot.refs/1 (spec/refs.schema.json).
+             [--drift] [--format human|json]
+Saída humana, ou JSON no formato kg-ssot.refs/1 (spec/refs.schema.json); com --drift, kg-ssot.refs/2, o /1 mais o bloco drift.
 rc: 0 a varredura da lista foi completa, e todo citado foi conferido · 2 erro de uso (sem lista, inclusive) · 3 parcial:
 algo da lista ausente ou ilegível, nenhum grafo lido onde era preciso, commit fixado ausente em qualquer forma, conhecido sem
-pasta, ou nome citado fora da lista · 4 só em pins, sem nada parcial: alguma citação saiu ambiguous ou unchecked.
+pasta, ou nome citado fora da lista · 4 só em pins, sem nada parcial: alguma citação saiu ambiguous ou unchecked. O --drift
+não muda o rc: o bloco drift é consulta, e o rc segue o do pins sem ele.
 """
 import argparse
 import collections
+import datetime
 import fnmatch
 import functools
 import json
@@ -55,6 +63,7 @@ else:  # script ou vendor
 _ = kg_i18n._
 
 SCHEMA_VERSION = "kg-ssot.refs/1"
+DRIFT_VERSION = "kg-ssot.refs/2"  # o /1 mais o bloco drift: o schema é fechado, e o bloco é campo novo
 OBJECTS_MISSING = "(git grep)"  # no lugar de um caminho: os objetos do commit faltam, e não se sabe qual grafo escreve o id
 # o que olhar primeiro: o que sumiu e o status que mudou; depois, o que não se conferiu; e o resto, sem esconder nada
 LOOK_FIRST = (("gone", None), ("changed", "status"), ("unchecked", None), ("ambiguous", None), ("changed", "text"),
@@ -78,6 +87,10 @@ ID_TOKEN = re.compile(r"(?<![\w-])[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}(?![\w-])")
 ID_GREP = "[A-Z][A-Z0-9]*_[A-Z0-9_]{2,}"  # a forma do ID_TOKEN no git grep, que só poupa processo: quem decide é o documento
 PATH_TOKEN = re.compile(r"(?<![\w./@:-])(?:[\w.+-]+/)+[\w+-][\w.+-]*\.[A-Za-z]\w{0,5}(?![\w/])")
 FILE_NAME = re.compile(r"\.[A-Za-z]\w{0,5}$")
+# a forma repo#ID sem commit: só com --drift, e só de um nome da lista; o repo#ID@commit já casou antes, no REF_FORM
+REF_ID = re.compile(r"(?<![\w./@:#-])(?:(?P<owner>[\w.-]+)/)?(?P<name>[A-Za-z0-9][\w.-]*)#(?P<id>[A-Za-z][A-Za-z0-9_]*)"
+                    r"(?![\w@-]|\.\w)")
+DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
 def _grep_failed(out):
@@ -194,6 +207,17 @@ class Repo:
         out = self.git("grep", "-h", "-o", "-E", ID_GREP, rev, "--", *(f"*{x}" for x in kg_query.GRAPH_SUFFIXES))
         return None if _grep_failed(out) else set(out.stdout.decode("utf-8", "surrogateescape").split())
 
+    @functools.cache
+    def before(self, day):
+        """O estado da linha principal (first-parent) no fim do dia, em UTC: o último commit dela com a data de committer até
+        ali, ou None. É a base da citação sem commit, pelo verified_at de quem cita; sem o --first-parent, um ramo mergeado
+        depois daria o commit dele, que a linha principal nunca teve naquele dia. Limite declarado: quando a main recebeu por
+        fast-forward um merge feito dentro de um ramo (o git pull em modo merge), o primeiro pai é o do ramo, e a base sai
+        de um commit que a main nunca teve; sem o reflog, o git não sabe qual era a linha principal. Fixar o commit na
+        citação (repo#ID@commit) evita o limite."""
+        out = self.git("rev-list", "-1", "--first-parent", f"--before={day}T23:59:59+0000", "--end-of-options", self.tip, "--")
+        return (out.stdout.decode("utf-8").strip() or None) if out.returncode == 0 else None
+
     def _is_ancestor(self, older, newer):
         return self.git("merge-base", "--is-ancestor", older, newer).returncode == 0
 
@@ -226,6 +250,10 @@ def _ref_parts(m):
     return m["owner"], m["name"], m["commit"], None, m["id"], "repo_id_commit"
 
 
+def _ref_id_parts(m):
+    return m["owner"], m["name"], None, None, m["id"], "repo_id"
+
+
 def _bare_parts(m):
     commit, path = m["commit"] or m["commit2"], m["path"] or m["path2"]
     if not commit and not (path and ("/" in path or FILE_NAME.search(path))):
@@ -234,12 +262,12 @@ def _bare_parts(m):
     return m["owner"], m["name"], commit, path, m["anchor"], form if commit else "repo_path"
 
 
-def citations(text, scan, has_locator=False):
+def citations(text, scan, has_locator=False, bare_id=False):
     """As citações de um texto, de qualquer repositório: [{repo, name, known, commit, path, id, form, text}]. repo é o nome
     declarado na lista, ou None; known, o conhecido sem pasta. O que já casou numa forma é mascarado, para não casar de novo
     em outra. commit None é a citação sem commit; ela só conta quando o repositório está na lista. has_locator: o texto é o
-    source de um locator, que diz o alvo."""
-    if "@" not in text and "/" not in text and ":" not in text:
+    source de um locator, que diz o alvo. bare_id: lê também a forma repo#ID sem commit (o --drift), só de um nome da lista."""
+    if "@" not in text and "/" not in text and ":" not in text and not (bare_id and "#" in text):
         return []
     out = []
 
@@ -249,6 +277,8 @@ def citations(text, scan, has_locator=False):
             return m.group(0)
         owner, name, commit, path, anchor, form = found
         declared, known = _spelled(owner, name, scan.names), _spelled(owner, name, scan.known)
+        if form == "repo_id" and not declared:  # fora da lista, nome#ID é só texto: um issue, uma seção
+            return m.group(0)
         pinned = commit if commit and kg_query.COMMIT_REF.fullmatch(commit) else None
         # o filtro de nome falso, só para quem está fora da lista
         if declared or known or (pinned and (path or anchor or has_locator or _repo_shaped(owner, name, commit))):
@@ -261,7 +291,8 @@ def citations(text, scan, has_locator=False):
                         "id_source": "anchor" if anchor and graph else None, "form": form, "text": m.group(0)})
         return " " * len(m.group(0))
     masked = text
-    for rx, read in ((URL, _url_parts), (RAW, _url_parts), (kg_trace.REF_FORM, _ref_parts), (BARE, _bare_parts)):
+    forms = ((URL, _url_parts), (RAW, _url_parts), (kg_trace.REF_FORM, _ref_parts), (BARE, _bare_parts))
+    for rx, read in forms + (((REF_ID, _ref_id_parts),) if bare_id else ()):
         masked = rx.sub(lambda m, read=read: add(m, read), masked)
     return out
 
@@ -570,16 +601,195 @@ def _pin_row(name, key, node, field, cit, verdict):
                       "id_source": cit["id_source"]}, **verdict}
 
 
-def pins(scan, from_repo=None, statuses=None):
+def _review_after(doc):
+    """O meta.review_after do grafo, como texto, ou None."""
+    meta = doc.get("meta") if isinstance(doc.get("meta"), dict) else {}
+    value = meta.get("review_after")
+    return None if value is None else value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def _into(repo, rev, path, nid):
+    """{(origem, tipo): {arquivos da origem}} das arestas que chegam ao nó naquele commit, de todo grafo que escreve o id,
+    como o _edges_of lê: as do grafo dele e as externas que o escrevem como <caminho>#<id>. O mesmo id de origem em dois
+    arquivos são duas origens."""
+    out, end = collections.defaultdict(set), kg_query.Corpus._end
+    for graph_path, doc in repo.mentions(rev, nid)[0]:
+        for kind in ("edges", "external_edges"):
+            for e in kg_diff.edges(doc, kind):
+                src, dst = end(graph_path, e[0]), end(graph_path, e[1])
+                if dst == (path, nid) and src != dst:
+                    out[(src[1], e[2])].add(src[0])
+    return out
+
+
+def _holds(repo, rev, path, nid):
+    """O arquivo ainda tem o nó de origem naquele commit? Sem id (o grafo inteiro como origem), basta o arquivo. O grafo
+    que não se lê conta como tendo: na dúvida, a entrega aparece."""
+    entry = repo.entry(rev, path)
+    if entry is None or entry[0] != "blob":
+        return False
+    if nid is None:
+        return True
+    doc, code = repo.doc(path, entry[1])
+    return bool(code) or nid in kg_diff.nodes(doc)
+
+
+def _digest_at(repo, rev, path, nid):
+    """O node_digest do nó de origem naquele arquivo e commit, ou None: sem id, arquivo ilegível ou id repetido."""
+    entry = repo.entry(rev, path) if nid is not None else None
+    if entry is None or entry[0] != "blob":
+        return None
+    doc, code = repo.doc(path, entry[1])
+    return None if code else kg_validate.node_digest(doc, nid)
+
+
+def _delivered(repo, base, had, has):
+    """As entregas: por origem e tipo, os arquivos de origem que a ponta tem e a base não. Um arquivo que perdeu a aresta e
+    do qual o nó de origem sumiu na ponta é a origem que trocou de arquivo, e absorve um arquivo novo; se o nó continua lá,
+    o arquivo novo é entrega, de um homônimo. Quem absorve é o arquivo novo cujo nó de origem tem o mesmo node_digest do nó
+    que sumiu (dois com o mesmo digest: o primeiro pelo caminho); sem esse casamento, como último recurso, os primeiros
+    arquivos novos pelo caminho."""
+    out = []
+    for (s, t), files in sorted(has.items(), key=lambda x: (str(x[0][1]), str(x[0][0]))):
+        old = had.get((s, t), set())
+        new = sorted(files - old)
+        if not new:
+            continue
+        unmatched = 0
+        for f in sorted(old - files):
+            if _holds(repo, repo.tip, f, s):
+                continue
+            was = _digest_at(repo, base, f, s)
+            twin = next((n for n in new if was is not None and _digest_at(repo, repo.tip, n, s) == was), None)
+            if twin is None:
+                unmatched += 1
+            else:
+                new.remove(twin)
+        out += [{"edge_type": t, "from": {"file": f, "id": s}} for f in new[unmatched:]]
+    return out
+
+
+def _locate(repo, rev, path, nid, where):
+    """(caminho, documento, None) do nó naquele commit, ou (None, None, motivo): pelo caminho citado, e sem ele, ou fora
+    dele, pela procura no commit inteiro. Um grafo que escreve o id e não se lê impede: as arestas viriam pela metade."""
+    problem = _unread(repo, rev, nid, where)
+    if problem:
+        return None, None, problem["reason"]
+    if path:
+        entry = repo.entry(rev, path)
+        doc, code = repo.doc(path, entry[1]) if entry and entry[0] == "blob" else (None, "io.missing")
+        count = 0 if code else len(kg_diff.nodes(doc).get(nid, []))
+        if count:  # o caminho citado vence, como no judge_node
+            return (path, doc, None) if count == 1 else (None, None, f"many_{where}")
+    hits = repo.find(rev, nid)[0]
+    if len(hits) > 1:
+        return None, None, f"many_{where}"
+    if not hits:
+        return None, None, f"id_absent_{where}"
+    return hits[0][0], hits[0][1], None
+
+
+def drift_of(repo, base, cit):
+    """O que andou no nó citado entre a base e a ponta: review_moved (o meta.review_after do grafo dele, de e para, ou None)
+    e delivered (as arestas que chegam a ele na ponta e não chegavam na base, com o tipo e a origem). Nunca um nada mudou
+    sem prova: o que não se compara sai unchecked, com o motivo."""
+    if repo.reason:
+        return {"status": "unchecked", "reason": "repo_unreadable"}
+    if not cit["id"]:
+        return {"status": "unchecked", "reason": "no_node_id"}
+    if repo.relation(base) == "ahead":
+        return {"status": "unchecked", "reason": "tip_behind_base"}
+    nid = cit["id"]
+    old_path, old_doc, why = _locate(repo, base, cit["path"], nid, "at_base")
+    if why:
+        return {"status": "unchecked", "reason": why}
+    new_path, new_doc, why = _locate(repo, repo.tip, old_path, nid, "at_tip")
+    if why:
+        return {"status": "unchecked", "reason": why, "path_at_base": old_path}
+    before, after = _review_after(old_doc), _review_after(new_doc)
+    delivered = _delivered(repo, base, _into(repo, base, old_path, nid), _into(repo, repo.tip, new_path, nid))
+    # o movido diz de onde vem a diferença: from null é a base sem review_after, e graph_changed, o nó em outro grafo
+    moved = {"from": before, "to": after, "graph_changed": old_path != new_path} if before != after else None
+    return {"status": "checked", "path_at_base": old_path, "path_at_tip": new_path, "review_moved": moved,
+            "delivered": delivered}
+
+
+def _verified_day(node):
+    """(dia, motivo): o verified_at de quem cita como AAAA-MM-DD, ou o motivo de não haver."""
+    value = node.get("verified_at")
+    if value is None:
+        return None, "no_verified_at"
+    text = value.isoformat() if hasattr(value, "isoformat") else str(value)
+    try:  # a data impossível (2026-13-45) passa na forma, e o git a leria como agora: a base viraria a ponta
+        datetime.date.fromisoformat(text[:10])
+    except ValueError:
+        return None, "verified_at_not_a_date"
+    return (text[:10], None) if DAY.match(text) else (None, "verified_at_not_a_date")
+
+
+def _drift_row(name, key, node, field, cit, base, verdict):
+    return {**_pin_row(name, key, node, field, cit, {}), "base": base, **verdict}
+
+
+def _drift_unpinned(scan, name, key, node, field, cit, text, locator, repo, cache):
+    """As linhas de drift da citação sem commit: a base é o estado da linha principal (first-parent) do citado no fim do
+    dia verified_at de quem cita, em UTC, e o id ao lado dela se procura nessa base, como no commit fixado."""
+    target = scan.names[cit["repo"]]
+    day, why = _verified_day(node)
+    base = {"commit": None, "source": "verified_at", "verified_at": day}
+    if why is None and target.reason:
+        why = "repo_unreadable"
+    full = target.before(day) if why is None else None
+    if why is None and full is None:
+        why = "no_commit_by_verified_at"
+    if why:
+        return [_drift_row(name, key, node, field, cit, base, {"status": "unchecked", "reason": why})]
+    base["commit"] = full
+    rows = []
+    for c in expand({**cit, "commit": full}, key[1], text, locator, scan, repo):
+        c = {**c, "commit": None}
+        ck = (id(target), full, c["path"], c["id"])
+        if ck not in cache:
+            cache[ck] = drift_of(target, full, c)
+        rows.append(_drift_row(name, key, node, field, c, base, cache[ck]))
+    return rows
+
+
+def _drift_rank(row):
+    found = row["status"] == "checked" and (row["review_moved"] or row["delivered"])
+    return 0 if found else 1 if row["status"] == "unchecked" else 2
+
+
+def _drift_block(rows, source):
+    """O bloco drift: as linhas do que andou primeiro, o --from recorta como recorta citations, e o resumo é de todas."""
+    rows.sort(key=lambda r: (_drift_rank(r), r["cited"]["repo"], str(r["cited"]["id"]), r["citer"]["file"], r["citer"]["id"],
+                             r["field"]))
+    shown = [r for r in rows if not source or r["citer"]["repo"] == source]
+    checked = [r for r in rows if r["status"] == "checked"]
+    unchecked = collections.Counter(r["reason"] for r in rows if r["status"] == "unchecked")
+    return {"summary": {"citations": len(rows), "shown": len(shown), "checked": len(checked),
+                        "review_moved": sum(1 for r in checked if r["review_moved"]),
+                        "delivered": sum(1 for r in checked if r["delivered"]),
+                        "unchecked": dict(sorted(unchecked.items()))},
+            "citations": shown}
+
+
+def pins(scan, from_repo=None, statuses=None, drift=False):
     """kg_refs pins: toda citação com commit a outro repositório da lista; o agrupamento só ordena o olhar, e o --from e o
     --status só recortam o que se lista: a varredura, o resumo e o rc são os de toda a lista. O commit ausente também é
-    cobertura, e a cobertura vence: dá rc 3, mesmo sendo unchecked."""
+    cobertura, e a cobertura vence: dá rc 3, mesmo sendo unchecked. Com drift, o bloco drift vem a mais, e nada do /1 muda:
+    nem as linhas, nem o resumo, nem o rc."""
     rows, verdicts, unpinned, own_count = [], {}, collections.Counter(), 0
+    drifts, drift_cache = [], {}
     for repo in scan.readable():
         name = scan.name_of(repo)
         for key, node, field, text in _texts(repo):
             locator, want = _source_locator(node, field)
-            for cit in citations(text, scan, bool(locator)):
+            for cit in citations(text, scan, bool(locator), bare_id=drift):
+                if cit["form"] == "repo_id":  # só existe com o --drift, e não entra na conta do /1
+                    if scan.names[cit["repo"]] is not repo:
+                        drifts += _drift_unpinned(scan, name, key, node, field, cit, text, locator, repo, drift_cache)
+                    continue
                 if cit["repo"] is None:
                     # sem pasta, a forma sem caminho não se resolve, e o nó que ela nomeia fica dito
                     counted = scan.undeclared(cit, _citer(name, key, node), field, locator)
@@ -591,6 +801,8 @@ def pins(scan, from_repo=None, statuses=None):
                     continue
                 if not cit["commit"]:
                     unpinned[cit["repo"]] += 1
+                    if drift:
+                        drifts += _drift_unpinned(scan, name, key, node, field, cit, text, locator, repo, drift_cache)
                     continue
                 target = scan.names[cit["repo"]]
                 for c in expand(cit, key[1], text, locator, scan, repo):
@@ -605,6 +817,17 @@ def pins(scan, from_repo=None, statuses=None):
                     if verdict.get("reason") == "no_graphs":
                         scan.needed.add(target)
                     rows.append(_pin_row(name, key, node, field, c, verdict))
+                    if drift:
+                        full = target.commit(c["commit"]) if not target.reason else None
+                        dk = (id(target), full, c["path"], c["id"])
+                        if full is None:
+                            found = {"status": "unchecked", "reason": "repo_unreadable" if target.reason else "commit_missing"}
+                        elif dk in drift_cache:
+                            found = drift_cache[dk]
+                        else:
+                            found = drift_cache[dk] = drift_of(target, full, c)
+                        drifts.append(_drift_row(name, key, node, field, c, {"commit": full, "source": "pinned",
+                                                                             "verified_at": None}, found))
     rows.sort(key=lambda r: (_rank(r), r["cited"]["repo"], str(r["cited"]["id"]), r["citer"]["file"], r["citer"]["id"]))
     groups = collections.Counter((r["status"], c) for r in rows for c in (r.get("classes") or [None]))
     source = scan.name_of(scan.names[from_repo]) if from_repo else None
@@ -614,8 +837,13 @@ def pins(scan, from_repo=None, statuses=None):
                "groups": [{"status": s, "class": c, "citations": groups[(s, c)]}
                           for s, c in sorted(groups, key=LOOK_FIRST.index)]}
     no_proof = any(r["status"] in ("ambiguous", "unchecked") for r in rows)
-    return scan.result("pins", {"filter": {"from": from_repo, "status": statuses or None}, "summary": summary,
-                                "citations": shown}, partial_extra=no_proof)
+    body = {"filter": {"from": from_repo, "status": statuses or None}, "summary": summary, "citations": shown}
+    if drift:
+        body["drift"] = _drift_block(drifts, source)
+    res = scan.result("pins", body, partial_extra=no_proof)
+    if drift:
+        res["schema_version"] = DRIFT_VERSION
+    return res
 
 
 def _rank(row):
@@ -750,6 +978,35 @@ def _pin_lines(res):
     return lines
 
 
+def _drift_lines(res):
+    """O que andou desde a base de cada citação: só as linhas com achado, e o resumo com o que não se conferiu."""
+    lines = []
+    for r in res["drift"]["citations"]:
+        if r["status"] != "checked" or not (r["review_moved"] or r["delivered"]):
+            continue
+        c, b = r["cited"], r["base"]
+        since = (_("pinned at {commit}").format(commit=b["commit"][:12]) if b["source"] == "pinned" else
+                 _("by verified_at {day}, at {commit}").format(day=b["verified_at"], commit=b["commit"][:12]))
+        head = f"{c['repo']}:{r['path_at_tip']}#{c['id']}  ({since})  ← {r['citer']['repo']}:{r['citer']['id']} [{r['field']}]"
+        lines.append(head)
+        if r["review_moved"]:
+            lines.append("    " + _("review moved: {before} → {after}").format(
+                before=r["review_moved"]["from"] or "-", after=r["review_moved"]["to"] or "-")
+                + (" " + _("(the node is in another graph)") if r["review_moved"]["graph_changed"] else ""))
+        for e in r["delivered"]:
+            lines.append("    " + _("delivered: {type} from {file}#{id}").format(
+                type=e["edge_type"], file=e["from"]["file"], id=e["from"]["id"] or ""))
+    s = res["drift"]["summary"]
+    if s["shown"] != s["citations"]:
+        lines.append("· " + _("drift: listing {shown} of {n}, by --from").format(shown=s["shown"], n=s["citations"]))
+    lines.append("· " + _("drift since the base of each citation: {n} citation(s), {checked} checked, {moved} with the "
+                          "review date moved, {delivered} with a new edge arriving").format(
+        n=s["citations"], checked=s["checked"], moved=s["review_moved"], delivered=s["delivered"]))
+    if s["unchecked"]:
+        lines.append("· " + _("drift not checked: {names}").format(names=_tally(s["unchecked"])))
+    return lines
+
+
 def _cited_lines(res):
     lines = [f"{r['citer']['repo']}:{r['citer']['file']}#{r['citer']['id']}  {r['field']}  {r['form']}  {r['certainty']}"
              for r in res["citations"]]
@@ -767,6 +1024,8 @@ def _cited_lines(res):
 
 def human(res):
     body = _pin_lines(res) if res["command"] == "pins" else _cited_lines(res)
+    if "drift" in res:
+        body += _drift_lines(res)
     return "\n".join(_failed(res) + body + _coverage(res))
 
 
@@ -843,6 +1102,10 @@ def main(argv=None):
                            "those of the whole list"))
     ap.add_argument("--status", metavar=_("LIST"),
                     help=_("pins: list only these statuses, as gone,changed; the summary and the rc stay those of the scan"))
+    ap.add_argument("--drift", action="store_true",
+                    help=_("pins: also what moved in each cited node since the base of the citation (the pinned commit, or "
+                           "the last one up to the verified_at of who cites): the review date of its graph and the new edges "
+                           "arriving at it; the output is kg-ssot.refs/2, and the rc does not change"))
     ap.add_argument("--format", default="human", choices=("human", "json"))
     args = ap.parse_intermixed_args(argv)
     kg_validate._utf8_stdio()
@@ -853,6 +1116,8 @@ def main(argv=None):
             raise Broken(_("cited-by takes REPO:ID"))
         if args.command == "cited-by" and (args.from_repo or args.status):
             raise Broken(_("--from and --status belong to pins"))
+        if args.command == "cited-by" and args.drift:
+            raise Broken(_("--drift belongs to pins"))
         statuses = args.status.split(",") if args.status else []
         if args.status is not None and (not statuses or not set(statuses) <= set(STATUSES)):
             raise Broken(_("--status takes a comma-separated list of {names}").format(names=", ".join(STATUSES)))
@@ -861,7 +1126,7 @@ def main(argv=None):
             raise Broken(_("{repo} is not in the declared list").format(repo=args.target.split(":", 1)[0]))
         if args.from_repo and args.from_repo not in scan.names:
             raise Broken(_("{repo} is not in the declared list").format(repo=args.from_repo))
-        res = pins(scan, args.from_repo, statuses) if args.command == "pins" else cited_by(scan, args.target)
+        res = pins(scan, args.from_repo, statuses, args.drift) if args.command == "pins" else cited_by(scan, args.target)
     except (Broken, OSError, ValueError) as exc:
         print(_("BROKEN INPUT  {error}").format(error=exc), file=sys.stderr)
         return 2
