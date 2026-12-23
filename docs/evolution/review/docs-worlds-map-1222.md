@@ -2,7 +2,8 @@
 branch: docs/worlds-map-1222
 pr: 1975
 date: 2026-12-23
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9690ea147c01b5d8f79c6caf4ab5b198c80b983936f4d5637c02af79313bb873
+reviewed_code_sha256: 95af1d7f9e1a4b47b23ff4e61ee035e4c01353fc3519f53011073e923b2e37cc
 reviewed_head: 4f544e61377830e9700656120f12df3342f56e45
 findings_total: 15
 findings_real: 15
