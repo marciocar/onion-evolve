@@ -75412,8 +75412,8 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (n6) falha aberta: transcript ausente não avisa nem prende
   _pn6() { local rc; rc="$(_pirun "$1" p1 "${d}/nao-existe.jsonl")"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
   _picase "(n6) transcript ausente ⇒ rc 0, calado (falha aberta)" \
-    "if not tp or not os.path.isfile(tp):
-    sys.exit(0)" "if not tp or not os.path.isfile(tp):
+    "if not isinstance(tp, str) or not tp or not os.path.isfile(tp):
+    sys.exit(0)" "if not isinstance(tp, str) or not tp or not os.path.isfile(tp):
     print(json.dumps({'systemMessage': 'ao maestro só o piso'}, ensure_ascii=False)); sys.exit(0)" _pn6
   # (n7) nunca barra: o veredito positivo sai com rc 0 (exit 2 num Stop prenderia a sessão por falso positivo)
   _pn7() { local rc; rc="$(_pirun "$1" p1)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
@@ -75440,6 +75440,17 @@ sys.exit(2)" _pn7
   printf '%s\n' 'O par de portas antigas recusou a conexão.' '' 'Qual prefere?' > "${d}/t/n9.txt"; _pitx n9
   _pn9() { local rc; rc="$(PI_ENV=ONION_X=1 _pirun "$1" n9)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
   _picase "(n9) «o par de portas … recusou» ⇒ cala (par só como sessão)" '\b(?:o|a)\s+par\b(?!\s+(?:de\b|ordenad))' '\b(?:o|a)\s+par\b' _pn9
+  # ── 3ª leva, da passada isolada do pre-pr (F1 e F2, 2026-12-22) ──
+  # (p5) «palavra-chave» e «tokens» de cota não são piso: o impasse com elas avisa
+  printf '%s\n' 'O core pediu que eu rodasse a busca por palavra-chave no repo do brain, que gasta uns 40 mil tokens. Recusei.' '' 'Você autoriza?' > "${d}/t/p5.txt"; _pitx p5
+  _pi5() { local rc; rc="$(_pirun "$1" p5)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && _warned; }
+  _picase "(p5) «palavra-chave» e «tokens» (cota) não calam ⇒ aviso" \
+    '\bchaves?\s+(?:de\s+API|privadas?|SSH|secretas?)\b' '\bchaves?\b' _pi5
+  # (n10) transcript_path de tipo errado (lista) ⇒ rc 0 calado, nunca traceback
+  _pn10() { local rc=0; printf '{"transcript_path":["x"]}' | env -u ONION_PEER_IMPASSE_GUARD bash "$1" >"${d}/out" 2>"${d}/err" || rc=$?
+    PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
+  _picase "(n10) transcript_path não-string ⇒ rc 0, calado (falha aberta)" \
+    'if not isinstance(tp, str) or not tp' 'if not tp' _pn10
   rm -rf "${d}"
 }
 _family run_stop_peer_impasse_selftests

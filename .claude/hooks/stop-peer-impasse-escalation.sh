@@ -12,8 +12,11 @@
 #           (o core, outra sessão, o notebook, a sessão <nome>, o colega …) junto de um IMPASSE (recusou/recusei,
 #           «não é do meu papel», «fora do papel», «está pedindo para você», «pediu que eu»), e a mensagem pede a
 #           palavra do usuário («você autoriza», «sua palavra», «qual prefere», «me diga se», «você decide»), e
-#           não traz palavra do PISO do princípio 6 (merge de guarda, PR de guarda, segredo, credencial, deploy,
-#           produção, destrutivo, irreversível, force-push, firewall, publicação, gasto). Nunca barra: o aviso é a
+#           não traz palavra do PISO do princípio 6. A lista que CALA é exatamente a do FLOOR: merge de guarda, PR
+#           de guarda ou de catraca, segredo, credencial, deploy, produção, destrutivo, irreversível, force-push,
+#           firewall, publicação, gasto, dinheiro, I3, escritor por repo, token de acesso ou de API, API key, senha,
+#           chave de API/privada/SSH/secreta, e os atos destrutivos apagar, deletar e reset. «hook», «guarda»,
+#           «token» (cota) e «palavra-chave» não calam (passada isolada de 2026-12-22, F1). Nunca barra: o aviso é a
 #           cura sugerida («resolva com a sessão; ao maestro só o piso») e a resposta já foi entregue.
 #
 # VOCABULÁRIO MEDIDO (2026-12-22) sobre 56.969 mensagens com texto de 269 transcripts (10 dias, todas as sessões
@@ -77,10 +80,10 @@ ASK = re.compile(r"""(?ix)
  | \bvoc[êe]\s+decide\b | \bdecida\b | \best[áa]o?\s+pedindo\s+(?:para|que)\s+voc[êe]\b
 """)
 FLOOR = re.compile(r"""(?ix)
-   \bmerge\s+de\s+guarda\b | \bPR\s+de\s+guarda\b | \bsegredos?\b | \bcredenci\w+ | \bdeploy\b | \bprodu[çc][ãa]o\b
+   \bmerge\s+de\s+guarda\b | \bPR\s+de\s+(?:guarda|catraca)\b | \bsegredos?\b | \bcredenci\w+ | \bdeploy\b | \bprodu[çc][ãa]o\b
  | \bdestrutiv\w+ | \birrevers\w+ | \bforce-push\b | \bfirewall\b | \bpublica[çc][ãa]o\b | \bgasto\b | \bdinheiro\b
- | \bI3\b | \bescritor(?:es)?\s+por\s+repo\b | \btokens?\b | \bsenhas?\b | \bchaves?\b | \bapag\w+ | \bdelet\w+ | \breset\b
- | \bhooks?\b | \bguardas?\b | \bcatracas?\b
+ | \bI3\b | \bescritor(?:es)?\s+por\s+repo\b | \btokens?\s+de\s+(?:acesso|API)\b | \bAPI\s+keys?\b | \bsenhas?\b
+ | \bchaves?\s+(?:de\s+API|privadas?|SSH|secretas?)\b | \bapag\w+ | \bdelet\w+ | \breset\b
 """)
 
 def clean(t):
@@ -124,7 +127,7 @@ except Exception:
 if not isinstance(d, dict):
     sys.exit(0)
 tp = d.get('transcript_path') or ''
-if not tp or not os.path.isfile(tp):
+if not isinstance(tp, str) or not tp or not os.path.isfile(tp):
     sys.exit(0)
 last = ''
 try:
