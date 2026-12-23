@@ -83016,12 +83016,17 @@ run_session_signal_selftests() {
   sed 's/^        if not here or here != there:$/        if False:/' "${helper}" > "${tmp}/session_signal.py"
   if cmp -s "${helper}" "${tmp}/session_signal.py"; then record_fail "session_signal: mutante" "a linha-âncora do mutante não casou (o sed não mudou nada)"
   else
-    mkdir -p "${tmp}/root/.claude/utils/scene" && mv "${tmp}/session_signal.py" "${tmp}/root/.claude/utils/scene/"
-    mkdir -p "${tmp}/root/.claude/utils/co-evolution"
+    mkdir -p "${tmp}/root/.claude/utils/scene" "${tmp}/root/.claude/utils/co-evolution"
     cp "${REPO_ROOT}/.claude/utils/co-evolution/doorbell-state.py" "${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh" "${tmp}/root/.claude/utils/co-evolution/"
-    _rc=0; LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest >/dev/null 2>&1 || _rc=$?
-    if [ "${_rc}" -ne 0 ]; then record_pass "session_signal: mutante sem a conferência do repo no reply é morto pelo selftest"
-    else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
+    # a cópia LIMPA roda antes, no mesmo caminho do mutante: sem ela, um irmão ausente o "mataria" por acidente
+    cp "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py"
+    _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
+    if _mutant_clean_control "session_signal: (m0) cópia limpa na árvore do mutante" "${_rc}" "$(tail -n 2 <<< "${_out}" | tr '\n' ' ')"; then
+      mv "${tmp}/session_signal.py" "${tmp}/root/.claude/utils/scene/session_signal.py"
+      _rc=0; LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest >/dev/null 2>&1 || _rc=$?
+      if [ "${_rc}" -ne 0 ]; then record_pass "session_signal: mutante sem a conferência do repo no reply é morto pelo selftest"
+      else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
+    fi
   fi
   rm -rf "${tmp}"
 }
