@@ -3,7 +3,7 @@ branch: feat/chat-purpose-batch
 pr: pendente
 date: 2026-12-22
 reviewed_diff_sha256: pendente
-reviewed_head: 1acb046ac
+reviewed_head: ace67cdba
 findings_total: 11
 findings_real: 11
 findings_blocking: 0
