@@ -56,6 +56,21 @@ if [ "${_onion_noexec}" = 0 ] && [ -z "${ONION_LOAD_LEASE_HELD:-}" ] && [ -r "${
   load_lease_reexec "lint-selftest (direto)" "${BASH_SOURCE[0]}" "$@" || exit $?
 fi
 
+# ══ O AMBIENTE QUE O GIT PASSA AOS HOOKS NÃO ENTRA NA BANCADA (KG-vps-426) ════════════════════
+# O pre-commit e o pre-merge-commit rodam esta bancada, e o git lhes exporta variáveis que toda sandbox forjada aqui
+# herdaria. Medido: GIT_DIR/GIT_INDEX_FILE apontavam as sandboxes para o repo do commit em curso e a suíte abortava no
+# caso 93 de 472; em 2026-12-23, o GIT_REFLOG_ACTION do `git merge` tirava do reflog a troca de branch, o `git checkout -`
+# das fixtures não achava a anterior, e um merge são reprovava com a mesma bancada verde por `git commit`.
+# Cura-se a CLASSE: a lista do repositório vem do próprio git (`rev-parse --local-env-vars`), que a mantém, e à mão ficam
+# só as que ela não traz (reflog, autoria, rebase). A primeira linha vale mesmo se o git falhar ao listar.
+# FICAM DE PROPÓSITO: GIT_EXEC_PATH (os binários do próprio git) e GIT_EDITOR (vem também do ambiente de quem chama).
+# Só este processo é limpo: o commit do usuário mantém autor, data e o que ele passou por `git -c`.
+# TEM DE VIR ANTES do GIT_CONFIG_COUNT abaixo: ele está na lista do git, e limpo depois religaria o auto-gc.
+# >>> ambiente do git >>>
+unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CONFIG_PARAMETERS GIT_PREFIX
+for _onion_v in $(git rev-parse --local-env-vars 2>/dev/null || true) GIT_REFLOG_ACTION GIT_CHERRY_PICK_HELP GIT_SEQUENCE_EDITOR \
+  GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE; do unset "${_onion_v}"; done
+# <<< ambiente do git <<<
 
 # ══ AUTO-GC DESLIGADO EM TODO SANDBOX — a causa da morte do worker 0 no CI ════════════════════
 # Medido 2026-09-16, com QUATRO reprovações seguidas no CI e a bancada inteira VERDE localmente
@@ -122,15 +137,7 @@ _bench_abort_guard() {
 }
 trap _bench_abort_guard EXIT
 
-# Git hooks EXPORTAM GIT_DIR/GIT_INDEX_FILE (e o `git commit` os aponta para o repo do
-# commit em curso). Cada sandbox git forjada aqui os herdaria e operaria no repo ERRADO.
-# Medido: sob `git commit`, a suíte ABORTAVA no caso 93 de 472 — e o hook anunciava
-# "self-test das guardas falhou", quando o real era "379 guardas nunca rodaram". Um abort
-# apresentado como veredito é a MESMA vacuidade que o record_skip conserta, uma camada
-# acima: o pre-commit era inutilizável exatamente nos commits que tocam as guardas.
-# Defeito PRÉ-EXISTENTE, achado dogfoodando o próprio fix (a main aborta idêntico).
-unset GIT_DIR GIT_INDEX_FILE GIT_WORK_TREE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
-# MESMA CLASSE (SAC-1023, 3ª passada): o pre-merge-commit roda o pre-commit com ONION_PRE_MERGE_COMMIT=1, e o pre-commit
+# MESMA CLASSE do ambiente do git, limpo lá em cima (SAC-1023, 3ª passada): o pre-merge-commit roda o pre-commit com ONION_PRE_MERGE_COMMIT=1, e o pre-commit
 # do core roda esta bancada; herdada, a marca fazia todo commit de fixture parecer merge (o lint-staged pulava).
 unset ONION_PRE_MERGE_COMMIT
 
@@ -46000,22 +46007,60 @@ printf "%s/%s" "${PASS}" "${SKIP}"' 2>/dev/null || true)"
     record_pass "selftest-outcomes: (e) sem STRICT ⇒ exit 0 com os ⊘ VISÍVEIS (gracioso ≠ silencioso)"
   else record_fail "selftest-outcomes: (e) visibilidade" "esperava exit 0 + contagem/lista de pulados; rc=${rc} out=${out}"; fi
 
-  # (f) ISOLAMENTO DO ENV DE HOOK. `git commit` exporta GIT_DIR/GIT_INDEX_FILE; herdados,
-  # envenenam toda sandbox git da suíte (medido: abort no caso 93 de 472, anunciado pelo
-  # hook como "falhou"). Usa o preâmbulo REAL do script, com GIT_DIR envenenado.
-  local pre; pre="$(grep -m1 '^unset GIT_DIR' "${me}")"
-  if [ -z "${pre}" ]; then
-    record_fail "selftest-outcomes: (f) env de hook" "o preâmbulo 'unset GIT_DIR …' sumiu — o pre-commit volta a abortar no meio"
-  elif (cd "${REPO_ROOT}" && GIT_DIR=/nao/existe GIT_INDEX_FILE=/nao/existe \
-        bash -c "${pre}"'; git rev-parse --show-toplevel' >/dev/null 2>&1); then
-    # (MUT) sem o unset, o MESMO comando tem de quebrar — senão o teste não prova nada.
-    if (cd "${REPO_ROOT}" && GIT_DIR=/nao/existe GIT_INDEX_FILE=/nao/existe \
-        git rev-parse --show-toplevel >/dev/null 2>&1); then
-      record_fail "selftest-outcomes: (f) MUT" "GIT_DIR envenenado NÃO quebra o git — o caso (f) é vacuidade, não prova"
-    else
-      record_pass "selftest-outcomes: (f) env de hook neutralizado + (MUT) sem o unset o git quebra — a guarda é load-bearing"
-    fi
-  else record_fail "selftest-outcomes: (f) env de hook" "GIT_DIR envenenado sobrevive ao preâmbulo"; fi
+  # (f) ISOLAMENTO DO AMBIENTE DE HOOK (KG-vps-426). Usa o bloco REAL do script, com cada variável envenenada; o MUT roda o
+  # mesmo comando sem o bloco e tem de quebrar, senão o caso é vacuidade.
+  local pre v bad="" weak="" fd="" o
+  pre="$(sed -n '/^# >>> ambiente do git >>>$/,/^# <<< ambiente do git <<<$/p' "${me}")"
+  if [ -z "${pre}" ] || ! fd="$(mktemp -d)"; then
+    record_fail "selftest-outcomes: (f) env de hook" "o bloco 'ambiente do git' sumiu ou não há pasta temporária — o pre-commit volta a abortar no meio"
+    return
+  fi
+  if (cd "${REPO_ROOT}" && GIT_DIR=/nao/existe GIT_INDEX_FILE=/nao/existe bash -c "${pre}"'
+git rev-parse --show-toplevel' >/dev/null 2>&1) \
+     && ! (cd "${REPO_ROOT}" && GIT_DIR=/nao/existe GIT_INDEX_FILE=/nao/existe git rev-parse --show-toplevel >/dev/null 2>&1); then
+    record_pass "selftest-outcomes: (f) GIT_DIR de hook neutralizado + (MUT) sem o bloco o git quebra"
+  else record_fail "selftest-outcomes: (f) env de hook" "GIT_DIR envenenado sobrevive ao bloco, ou não quebra o git sem ele"; fi
+  # (f1) cada variável some; tirada do bloco, a que o git não lista volta a vazar (o nome à mão é load-bearing)
+  for v in GIT_REFLOG_ACTION GIT_CHERRY_PICK_HELP GIT_SEQUENCE_EDITOR GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE \
+           GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE; do
+    o="$(env "${v}=onion-veneno" bash -c "${pre}"'
+env')"
+    ! grep -q "^${v}=" <<< "${o}" || bad="${bad}${v} "
+    o="$(env "${v}=onion-veneno" bash -c "$(sed -E "s/ ${v}( |;|\$)/\\1/" <<< "${pre}")"'
+env')"
+    grep -q "^${v}=onion-veneno" <<< "${o}" || weak="${weak}${v} "
+  done
+  for v in $(git rev-parse --local-env-vars); do
+    o="$(env "${v}=onion-veneno" bash -c "${pre}"'
+env' 2>/dev/null)"
+    ! grep -q "^${v}=" <<< "${o}" || bad="${bad}${v} "
+  done
+  if [ -z "${bad}${weak}" ]; then
+    record_pass "selftest-outcomes: (f1) nenhuma variável de hook entra na bancada, da lista do git ou à mão + (MUT) sem o nome, a de mão vaza"
+  else record_fail "selftest-outcomes: (f1) variáveis de hook" "vazam: [${bad}] · mutante não vaza: [${weak}]"; fi
+  # (f2) o caso que motivou: com o GIT_REFLOG_ACTION do merge, `git checkout -` não acha a branch anterior
+  _so_dash() {  # <bloco a rodar antes>
+    local rp; rp="$(mktemp -d -p "${fd}")" && env GIT_REFLOG_ACTION='merge x' bash -c "$1"'
+cd "$2" && git init -q -b um . && git -c user.name=b -c user.email=b@b commit -q --allow-empty -m a && git checkout -q -b dois && git checkout -q - && [ "$(git symbolic-ref --short HEAD)" = um ]' _ "" "${rp}" >/dev/null 2>&1
+  }
+  if _so_dash "${pre}" && ! _so_dash ":"; then
+    record_pass "selftest-outcomes: (f2) sob git merge, o «checkout -» das fixtures funciona + (MUT) sem o bloco, não"
+  else record_fail "selftest-outcomes: (f2) reflog do merge" "o «checkout -» falhou com o bloco, ou passou sem ele"; fi
+  # (f3) o que NÃO se perde: um commit real, com autor, data e `git -c` do usuário, cujo hook roda o bloco, sai como ele pediu;
+  # GIT_EXEC_PATH chega à bancada; e o gc.auto=0 dela segue valendo aqui dentro
+  mkdir -p "${fd}/u/h" && printf '#!/usr/bin/env bash\n%s\nenv | cut -d= -f1 > "%s/visto"\n' "${pre}" "${fd}" > "${fd}/u/h/pre-commit" && chmod +x "${fd}/u/h/pre-commit"
+  o="$(cd "${fd}/u" && git init -q -b um . && GIT_AUTHOR_NAME=dono GIT_AUTHOR_EMAIL=dono@x GIT_AUTHOR_DATE=2020-02-03T04:05:06+0000 \
+       git -c core.hooksPath="${fd}/u/h" -c user.name=quem -c user.email=quem@x commit -q --allow-empty -m a >/dev/null 2>&1 \
+       && git log -1 --format='%an|%ae|%at|%cn')" || o="commit falhou"
+  if [ "${o}" = "dono|dono@x|1580702706|quem" ] && grep -qx GIT_EXEC_PATH "${fd}/visto" && ! grep -qE '^GIT_(AUTHOR|CONFIG_P|INDEX)' "${fd}/visto" \
+     && [ "$(git config --get gc.auto)" = 0 ]; then
+    record_pass "selftest-outcomes: (f3) o commit do usuário mantém autor, data e git -c; GIT_EXEC_PATH fica; o gc.auto=0 da bancada segue valendo"
+  else record_fail "selftest-outcomes: (f3) o que não se perde" "commit='${o}' gc.auto='$(git config --get gc.auto || true)' visto='$(tr '\n' ' ' < "${fd}/visto" 2>/dev/null | cut -c1-200)'"; fi
+  # (f4) a ordem: o bloco vem antes do export do gc.auto; depois dele, o GIT_CONFIG_COUNT da bancada seria limpo
+  if [ "$(grep -n '^# <<< ambiente do git <<<$' "${me}" | cut -d: -f1)" -lt "$(grep -nm1 '^export GIT_CONFIG_COUNT=1' "${me}" | cut -d: -f1)" ]; then
+    record_pass "selftest-outcomes: (f4) o bloco vem antes do GIT_CONFIG_COUNT da bancada (depois, religaria o auto-gc)"
+  else record_fail "selftest-outcomes: (f4) ordem" "o bloco 'ambiente do git' vem depois do export do gc.auto, e o desfaz"; fi
+  unset -f _so_dash; rm -rf "${fd}"
 }
 _family run_selftest_outcomes_selftests
 _family run_shell_pipefail_robustness_selftests
