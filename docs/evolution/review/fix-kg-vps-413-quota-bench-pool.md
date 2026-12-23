@@ -3,7 +3,7 @@ branch: fix/kg-vps-413-quota-bench-pool
 pr: 1976
 date: 2026-12-23
 reviewed_diff_sha256: pendente
-reviewed_head: d7e2c62fbad1f28bfa4e3e22d9663af35880d0a8
+reviewed_head: 32b215a84bd801cdcf96962deccd7eec422c0fce
 findings_total: 7
 findings_real: 7
 findings_blocking: 0
