@@ -75,7 +75,7 @@ Os eixos e as datas vivem em `docs/onion/radar-baselines.yaml` (SSOT); esta tabe
 | `E3-claude-code-delta` | o delta do Claude Code contra a versão da última rodada | gatilho de versão da REGRA 65; `/meta:cc-update` |
 | `E4-capital` | rodadas, M&A, parcerias e down rounds | invariante de toda pesquisa |
 | `E5-gates-deterministicos` | gates e guardas determinísticos no mercado | — |
-| `E6-fronteira-modelos` | o modelo da **sessão**: lançamento, capacidade, lineup e preço | guarda `session_models`/`session_floor`, lidos pela PreModelSwitch |
+| `E6-fronteira-modelos` | o modelo da **sessão**: lançamento, capacidade, lineup e preço | guarda `session_models`/`session_floor`, lidos pela PreModelSwitch (libera e corrige: modelo mais novo que a escada abre a pendência de selo) |
 | `E7-treino-inferencia` | a **trajetória do mercado** de treino e inferência: treino próprio, retreino e fine-tuning, APIs de ajuste que abrem e fecham, plataformas de pesos abertos, modelos pequenos, inferência e custo | não toca a escada de modelos (isso é E6); fontes no grupo `treino-inferencia` de `docs/onion/radar-sources.yaml` |
 
 O **E7** foi aberto em 2026-10-26 por decisão do maestro, **sem rodada**: a curadoria mediu que o E6

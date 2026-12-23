@@ -91,7 +91,7 @@ import datetime, json, os, re, shlex, stat, subprocess, sys, tempfile
 HERE = os.environ['CYCLE_HERE']
 # a chave ABC-123 (a forma de chave legível, em qualquer provider que a use) ou o id nativo do ClickUp (5 a 15 de [a-z0-9] com letra e dígito, a
 # janela do adapter clickup.py); a invocação é explícita e o tm.sh do provider confere o card de verdade
-CARD_RE = re.compile(r'^(?:[A-Z]{2,6}-[0-9]+|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})$')
+CARD_RE = re.compile(r'^(?:[A-Z]{2,6}-[0-9]+|KG-[a-z]{2,8}-[0-9]+|(?=[a-z0-9]*[0-9])(?=[a-z0-9]*[a-z])[a-z0-9]{5,15})$')
 FULL = ['collect', 'refine', 'start', 'task', 'validate-task', 'work', 'task-check', 'pre-pr', 'pr', 'done']
 # a régua do ciclo LEGADO (aberto antes da fatia 2 do SAC-707, sem receipt_policy): sem a etapa work e sem recibo exigido
 FULL_LEGACY = ['collect', 'refine', 'start', 'task', 'validate-task', 'task-check', 'pre-pr', 'pr', 'done']
@@ -441,7 +441,9 @@ def card_pat(c): return re.compile(r'(?<![A-Z0-9-])' + re.escape(c) + r'(?![0-9]
 
 MAP_HEAD = re.compile(r'phase[\s-]*subtask\s+mapping', re.I)
 MAP_ROW = re.compile(r'^\s*\|\s*(\d+)\s*\|(.*)\|\s*$')
-ID_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,6}-[0-9]+)(?![0-9])')
+# o id do kg local com etiqueta da máquina (KG-vps-383; etiqueta [a-z]{2,8} do NAME_RE de adapters/kg.py) também é id de
+# card, só com o prefixo KG (PR-de-2 não vira card): KG-365, 2026-12-22
+ID_RE = re.compile(r'(?<![A-Za-z0-9-])([A-Z]{2,6}-[0-9]+|KG-[a-z]{2,8}-[0-9]+)(?![0-9])')
 
 def session_file(st, fn):
     """O arquivo `fn` da sessão que o start aceitou (a evidência dele), ou da 1ª sessão da worktree que cita o card."""
