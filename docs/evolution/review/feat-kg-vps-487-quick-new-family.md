@@ -2,7 +2,7 @@
 branch: feat/kg-vps-487-quick-new-family
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: c741107e49a1411b4eb821312e02958847b852173febc469e6fc25cba782b9ab
+reviewed_diff_sha256: 102373565f40e9a14323768a5ee3f1d2cc392c35142d55b837d3917ce0d8b8e3
 reviewed_code_sha256: 9fc2d047d21388957b49c34be31f857384afe400b6da4e8de133512a3bda2122
 reviewed_head: 5d883d3b82085dfee5cc9667c05733a4826dca82
 findings_total: 28
