@@ -1,0 +1,1830 @@
+# Mapa central do mundo 3D do Ecossistema Onion. Só aponta para os grafos das donas; nunca copia o conteúdo.
+meta:
+  id: onion-worlds-map-2026-12
+  schema_version: "1"
+  baseline: "2026-12-22"
+  review_after: "2027-01-21"
+  note: "Índice central: aponta para os grafos, cards e documentos das donas; nunca copia o conteúdo deles. Card-mãe: KG-162 (épico da fábrica de mundos 3D)."
+nodes:
+  - id: E_WORLD_HUB
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    label: "O mundo do Ecossistema Onion em 3D: um mundo só, dogfood master, com uma área por máquina e o estado das sessões reais. Este grafo é o mapa central: cada peça, card, contrato, pesquisa e documento se liga aqui."
+    layer: domain
+    verified_at: "2026-12-22"
+    verified_against: "pedidos do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "pedidos do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "pedidos do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_FOUR_LAYERS
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-21): quatro camadas de personalização, na ordem história, arquiteto, estação, cena; cada uma herda da anterior. O KG-257 vira a camada 4 e o épico é criado pela factory."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    evidence_class: testimony
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_STORY_FIRST
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-21): começar pela espinha de história, no contrato world.story.v1 da factory; as estações herdam dela."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    evidence_class: testimony
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_MARKET_ROLES
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-21): a fábrica define o manifesto e as vitrines; a construção preenche o manifesto e desenha a planta; falta um papel de Arquiteto."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:GYa44PuNMlUiOxh_PKg3Nw"
+      locator: "private-cite:GYa44PuNMlUiOxh_PKg3Nw"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_LIVE_ECOSYSTEM_FIRST
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DIRETRIZ do maestro (2026-12-22): o ecossistema em tempo real é um dos exemplos principais do 3D, para servir de dogfood master, com história e personalização geral e das estações."
+    verified_at: "2026-12-22"
+    verified_against: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "maestro, sessão onion-evolve-notebook, 2026-12-22"
+      locator: "maestro, sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_ONE_WORLD_AREAS
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DIREÇÃO do maestro (2026-12-22): «penso na possibilidade da vps e notebook serem areas do mesmo predio». Um mundo, um prédio, uma área por máquina (Oficina e Sede), sem ponte entre prédios."
+    verified_at: "2026-12-22"
+    verified_against: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: L1_STORY
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido, e ainda não existe no repo da factory (a factory-notebook procurou em 79 refs em 2026-12-22)."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23; e busca de world.story na onion-factory"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23; e busca de world.story na onion-factory"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23; e busca de world.story na onion-factory"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: L2_ARCHITECT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Camada 2, o arquiteto: sítio, prédio, salas e planta derivados da história. Existem plan.v2 e as peças de sítio e prédio; falta a planta nascer da história."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: L3_STATION
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Camada 3, a estação: domínio, narrativa própria, vocabulário e papel no fluxo."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: L4_SCENE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Camada 4, a cena da estação: objetos, robôs, falas, som e animação, por domínio, como peça trocável do Mercado."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_162
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card KG-162: o épico dos mundos 3D (núcleo). É o card-mãe deste mapa. Estado em 2026-12-22, dito pelo núcleo: Backlog."
+    trace: docs/evolution/federation/world-factory-and-construction.md
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/world-factory-and-construction.md"
+    provenance:
+      source: "docs/evolution/federation/world-factory-and-construction.md"
+      locator: "docs/evolution/federation/world-factory-and-construction.md"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_257
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card KG-257: objetos da estação por domínio. Estado em 2026-12-22, dito pelo núcleo: Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_272
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card KG-272: o Arquiteto do ecossistema e o registro de bibliotecas, padrões e ambiente. Estado em 2026-12-22, dito pelo núcleo: Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_278
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card KG-278: papéis de UX, UI e Produto, storytelling e o critério de «uau» medido. Estado em 2026-12-22, dito pelo núcleo: Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_229_261
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Cards KG-229 e KG-261: sítio e prédio como peças; a planta herda da peça. Estado em 2026-12-22, dito pelo núcleo: Done."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_228_286
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Cards KG-228 e KG-286: contrato dos mundos e vocabulário no 3D. Estado em 2026-12-22, dito pelo núcleo: KG-228 Done e KG-286 Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_KG_292
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card KG-292: a rota /api/catalog, manifesto em KHR_xmp_json_ld. Estado em 2026-12-22, dito pelo núcleo: Done."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_1538
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-1538: a planta do sítio como contrato."
+    trace: docs/evolution/federation/world-factory-and-construction.md
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/world-factory-and-construction.md"
+    provenance:
+      source: "docs/evolution/federation/world-factory-and-construction.md"
+      locator: "docs/evolution/federation/world-factory-and-construction.md"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_1535
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-1535: transporte de comandos do 3D até a sessão (PR #1970)."
+    verified_at: "2026-12-22"
+    verified_against: "busca no Linear em 2026-12-22"
+    provenance:
+      source: "busca no Linear em 2026-12-22"
+      locator: "busca no Linear em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_1511
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-1511: o Tour da fábrica."
+    verified_at: "2026-12-22"
+    verified_against: "busca no Linear em 2026-12-22"
+    provenance:
+      source: "busca no Linear em 2026-12-22"
+      locator: "busca no Linear em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_CORE
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-evolve: Coordenação, no Mirante (VPS): orquestra, revisa e leva as decisões ao maestro; dono deste mapa e do scene.v1."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_NOTEBOOK
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-evolve-notebook: Bancada de provas, na Oficina (notebook): mede, faz pré-voo e serve a cena ao vivo."
+    layer: domain
+    verified_at: "2026-12-22"
+    verified_against: "Artifact «Ecossistema Onion» (1qTJZzMLg3EBNRoqbtbK5m), lido em 2026-12-22"
+    provenance:
+      source: "Artifact «Ecossistema Onion» (1qTJZzMLg3EBNRoqbtbK5m), lido em 2026-12-22"
+      locator: "Artifact «Ecossistema Onion» (1qTJZzMLg3EBNRoqbtbK5m), lido em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_FACTORY
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-factory: Ateliê 3D: dona do contrato, do validador e da esteira; a onion-factory-notebook desenha."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_CONSTRUCTION
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-construction: Sala de Planejamento, na Oficina: dona das plantas (plan.v2), do sítio e dos arranjos."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_CURATION
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-curation: Biblioteca, no Mirante: pesquisas, dissecações e espiadas de mercado."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_MESSAGING
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-messaging: Correio, no Mirante: a fila assinada e a campainha entre as sessões."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_KG_SSOT
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-kg-ssot: Arquivo vivo, no Mirante: o contrato do grafo."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_COMPANY_BRAIN
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "company-brain: Memória da empresa, no Mirante: o molde dos Brains; traz também o company-brain-game."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "Artifact «Ecossistema Onion» (1qTJZzMLg3EBNRoqbtbK5m), lido em 2026-12-22"
+    provenance:
+      source: "Artifact «Ecossistema Onion» (1qTJZzMLg3EBNRoqbtbK5m), lido em 2026-12-22"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_VPS_OPS
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-vps-ops: Casa de máquinas, no Mirante: opera os serviços da VPS."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_BRIDGE
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-bridge: Linha Direta, no Mirante: a2a, /chat e persona do Slack."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_CENTRAL
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "onion-central: Central de conversa, no Mirante: WhatsApp e perguntas ao grafo."
+    layer: domain
+    trace: docs/evolution/federation/members.yaml
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+    provenance:
+      source: "docs/evolution/federation/members.yaml e ecosystem-naming-map.md em de50027e5"
+      locator: "docs/evolution/federation/members.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_PIECE_SITE
+    node_type: entity
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "site onionevolve.com: Vitrine pública. Repo e sessão dona a confirmar pelo núcleo."
+    layer: domain
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_FED_DOC
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Documento do núcleo: papéis, ligações e padrões da fábrica e da construção."
+    trace: docs/evolution/federation/world-factory-and-construction.md
+    verified_at: "2026-12-22"
+    verified_against: "leitura em de50027e5"
+    provenance:
+      source: "leitura em de50027e5"
+      locator: "docs/evolution/federation/world-factory-and-construction.md"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_PERSONALIZATION_DOC
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Artefato conjunto da fábrica e da construção: as quatro camadas, os padrões, as decisões de 21/12 e o cruzamento com o livro do maestro (material privado, citado só por id)."
+    verified_at: "2026-12-22"
+    verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+    provenance:
+      source: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      locator: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_ECOSYSTEM_PAGE
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Artifact «Ecossistema Onion»: 51 membros, quem fala com quem e o fluxo da planta ao desenho."
+    verified_at: "2026-12-22"
+    verified_against: "Artifact 1qTJZzMLg3EBNRoqbtbK5m, versão 1797829101-d60c, lido em 2026-12-22"
+    provenance:
+      source: "Artifact 1qTJZzMLg3EBNRoqbtbK5m, versão 1797829101-d60c, lido em 2026-12-22"
+      locator: "Artifact 1qTJZzMLg3EBNRoqbtbK5m, versão 1797829101-d60c, lido em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_MARKET_RESEARCH
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Pesquisa de catálogos e mercados 3D: 104 nós, com a base do papel de Arquiteto."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:SCMbRqw88Ib57aYUnbs7hg"
+      locator: "private-cite:SCMbRqw88Ib57aYUnbs7hg"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_CONSTRUCTION_GRAPH
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Grafo de domínio da construção: 42 nós (plantas, regras, decisões)."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:pj3mdbwlNrtOTrEYgdMCIw"
+      locator: "private-cite:pj3mdbwlNrtOTrEYgdMCIw"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_FACTORY_GRAPH
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Grafo do Mercado na fábrica: 9 nós (manifesto, versão fixa, escolha nos mundos vivos)."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:apnR5o_MvYAcAdIME6oy0g"
+      locator: "private-cite:apnR5o_MvYAcAdIME6oy0g"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_KIT_DISSECTION
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Dissecação do kit original da fábrica: 47 nós."
+    trace: docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml
+    verified_at: "2026-12-22"
+    verified_against: "leitura em de50027e5"
+    provenance:
+      source: "leitura em de50027e5"
+      locator: "docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_JOURNEY_EXAMPLE
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "O exemplo pronto, na fábrica, de mundo feito só com dados (nome, papéis, vocabulário e peças), hoje com estado simulado."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:z1tA6OnfIXGh_fKvK683iQ"
+      locator: "private-cite:z1tA6OnfIXGh_fKvK683iQ"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_LIVE_SCENE
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Cena ao vivo de duas áreas, servida pelo notebook e desenhada em 127.0.0.1:4327: sessões do notebook reais, as da VPS marcadas «sem sinal»."
+    verified_at: "2026-12-22"
+    verified_against: "scene_lint rc 0 e /api/state em 2026-12-22 no notebook"
+    provenance:
+      source: "scene_lint rc 0 e /api/state em 2026-12-22 no notebook"
+      locator: "scene_lint rc 0 e /api/state em 2026-12-22 no notebook"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_ARCHITECT_HOME
+    node_type: question
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Onde mora o papel de Arquiteto: no núcleo, como o KG-272, ou numa sessão própria? É a pergunta aberta pela construção, respondida em D_ARCHITECT_IN_CORE."
+    owner: maestro
+    provenance:
+      source: "private-cite:rsZyKo8C6SidNCOmQb4Jag"
+      locator: "private-cite:rsZyKo8C6SidNCOmQb4Jag"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_VPS_PULSE
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Por qual via o retrato das sessões da VPS chega à tela? Abrir acesso é decisão do maestro."
+    owner: onion-evolve
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_SAME_REPO_TWO_HOSTS
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "A descoberta da cena usa só o repo como chave: o núcleo e o notebook, ambos onion-evolve, viram um posto só. Ajuste no núcleo."
+    owner: onion-evolve
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_PATTERN_MATURITY
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Maturidade dos padrões: três níveis ou dois estados? Aberta na curadoria."
+    owner: onion-curation
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_EPIC_CREATED
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "O épico das quatro camadas, a cargo da factory, já foi criado? Não medido daqui."
+    owner: onion-factory
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_STORY_THEME
+    node_type: question
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    label: "Qual é a história do mundo do Onion? Proposta do notebook: «Oficina das Camadas», em que cada estação acrescenta uma camada e nada sai sem prova. Respondida em D_STORY_OFICINA; o nome da área da VPS mudou em D_STORY_VPS_AREA_NAME_MIRANTE_1223."
+    owner: maestro
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_ANIMATION_LIMIT
+    node_type: question
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "CONFLITO achado no documento conjunto: a camada 4 pede animação e som por estação, e o cruzamento com o livro manda ficar só com a parte informacional e estática. Qual é o limite: animar só a atividade real, com opção de movimento reduzido?"
+    owner: maestro
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_CONTROL_ROOM
+    node_type: entity
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    label: "Sala de controle: o ambiente central do mundo, onde este grafo aparece. Mostra quem trabalha, o que espera o maestro, as fatias do plano com o estado de cada uma, os cards e os PRs. Pedida em 2026-11-24 e reforçada em 2026-12-22."
+    layer: domain
+    verified_at: "2026-12-22"
+    verified_against: "SAC-543 lido no Linear e fala do maestro, em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "SAC-543 lido no Linear e fala do maestro, em 2026-12-22"
+      locator: "SAC-543 lido no Linear e fala do maestro, em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_543
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-543: a sala de controle do Onion (painel de sessões, batuta, PRs, CI e fila do maestro). Done no Linear."
+    verified_at: "2026-12-22"
+    verified_against: "tm.sh em 2026-12-22"
+    provenance:
+      source: "tm.sh em 2026-12-22"
+      locator: "tm.sh em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_544
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-544: a sala de controle do Company Brain, da sessão company-brain. Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "tm.sh em 2026-12-22"
+    provenance:
+      source: "tm.sh em 2026-12-22"
+      locator: "tm.sh em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_554
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-554: a central de notificação e decisão no celular e no notebook, casada com a sala de controle. Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "tm.sh em 2026-12-22"
+    provenance:
+      source: "tm.sh em 2026-12-22"
+      locator: "tm.sh em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_816
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-816: pulso da batuta com aviso e um painel único de consumo, carga e agentes. Backlog."
+    verified_at: "2026-12-22"
+    verified_against: "tm.sh em 2026-12-22"
+    provenance:
+      source: "tm.sh em 2026-12-22"
+      locator: "tm.sh em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_MONITOR_MAP
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    label: "Mapa do monitor central, na curadoria: 14 nós. Não há painel de frota pronto e dominante; o dado já existe no baton-pulse; convergência em página da VPS, só leitura, em fases."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:MwtuSEgBI3D3Oe06wH5bMg"
+      locator: "private-cite:MwtuSEgBI3D3Oe06wH5bMg"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_CONTROL_PEEK
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Espiada de mercado da sala de controle: testar com o que já existe antes de construir."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:BCt9bbFbzzpJwxbnW8xGtw"
+      locator: "private-cite:BCt9bbFbzzpJwxbnW8xGtw"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_SEE_VS_COMMAND
+    node_type: question
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Respondida pela curadoria: VER separado de FALAR vale para a sala 3D. A sala só mostra; botão de comando (KG-395) apenas enfileira um item na fila assinada, com portão de aceite."
+    verified_at: "2026-12-22"
+    verified_against: "resposta da curadoria repassada pelo núcleo em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "resposta da curadoria repassada pelo núcleo em 2026-12-22"
+      locator: "resposta da curadoria repassada pelo núcleo em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_CONTRACT_KG_SSOT
+    node_type: question
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Respondida pela kg-ssot (contrato v4.37): external_edges só aponta dentro do repo; para fora, provenance.source com URL fixada no commit. A sala lê um retrato SQLite por repo e commit; alvo fora do retrato aparece como não lido. Prova com 2 repos feita pela kg-ssot."
+    verified_at: "2026-12-22"
+    verified_against: "resposta da kg-ssot repassada pelo núcleo em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "resposta da kg-ssot repassada pelo núcleo em 2026-12-22"
+      locator: "resposta da kg-ssot repassada pelo núcleo em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_CURATION_REVIEW
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "A curadoria confere: o que mais do acervo entra no mapa, e se a espiada da sala de controle, de novembro, precisa ser refeita."
+    owner: onion-curation
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_TWO_BUILDINGS
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.6
+    label: "Fora do caminho desde que o mundo do Onion ficou num prédio só; vale para mundos futuros. Respondida em parte: o validador aceita dois prédios encostados, mas o render desenha um só, o primeiro do arquivo. O fundo mais fundo vale; falta desenhar dois e a ponte sobre um vão."
+    owner: onion-factory
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_HALL_PLAN
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "A 1ª planta da construção, do salão em fluxo, e o gate local que a valida. Lá seguem abertas a pergunta do render e a da entrega."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-construction em 2026-12-22, medida por ela"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-construction em 2026-12-22, medida por ela"
+      locator: "mensagem da sessão onion-construction em 2026-12-22, medida por ela"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_SCREEN_AUDIT
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Conferência da tela em 127.0.0.1:4327 com sessões reais: placa, vitrine, câmeras e quadro funcionam. Enganam: selo, painéis em inglês, título das áreas, chat de exemplo e robôs que se mexem em posto sem sinal."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-factory-notebook em 2026-12-22, com imagens"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-factory-notebook em 2026-12-22, com imagens"
+      locator: "mensagem da sessão onion-factory-notebook em 2026-12-22, com imagens"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_KIT_APPROPRIATE
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-22): a fábrica se apropria do código do kit, segue o modelo dele e troca skins e materiais aos poucos. Supera o selo D_CODETAVERN_VERDICT, de 2026-12-12. Nó de origem: D_CODETAVERN_APPROPRIATE_1222."
+    trace: docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml
+    verified_at: "2026-12-22"
+    verified_against: "nó D_CODETAVERN_APPROPRIATE_1222 em docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml"
+    evidence_class: testimony
+    provenance:
+      source: "nó D_CODETAVERN_APPROPRIATE_1222 em docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml"
+      locator: "docs/evolution/dissect/codetavern-factory-2026-12/codetavern-factory-2026-12.kg.yaml"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_KIT_LICENSE
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "O kit segue sem licença declarada. O uso privado está decidido; antes de a equipe, um cliente ou o público ver, pede-se licença à autoria ou se confirma que o que resta do código é nosso?"
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    owner: maestro
+    provenance:
+      source: "private-cite:1ZDsi5DqQNBBwyrp4f6T4g"
+      locator: "private-cite:1ZDsi5DqQNBBwyrp4f6T4g"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_PUBLIC_PRIVACY
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "A tela mostra nomes reais de sessões, inclusive de cliente (SAC-1511). Enquanto só o maestro vê, não trava; antes da segunda pessoa, pede filtro de nomes e lista fechada de campos."
+    verified_at: "2026-12-22"
+    verified_against: "SAC-1511 lido em 2026-12-22"
+    provenance:
+      source: "SAC-1511 lido em 2026-12-22"
+      locator: "SAC-1511 lido em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_WHERE_IT_RUNS
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Onde o mundo fica no ar? O núcleo relata que o maestro escolheu em 2026-12-22 a página 3D na VPS, atrás do acesso dele; faltam o subdomínio e a forma de compartilhar. O nó de decisão é do núcleo, e o deploy espera o maestro."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem do núcleo ao notebook em 2026-12-22"
+    evidence_class: testimony
+    owner: onion-evolve
+    provenance:
+      source: "mensagem do núcleo ao notebook em 2026-12-22"
+      locator: "mensagem do núcleo ao notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_SLICE_STATE
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Como o grafo diz que uma fatia está em andamento ou pronta? A sala de controle só repete o que o grafo disser."
+    owner: onion-evolve
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_PIECES_LEFT_OUT
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Peças do registro que ainda não têm lugar no mundo: onion-slm, second-brain, a Persona do Onion (brain-onion-evolve), as portas públicas, os serviços da VPS um a um, onion-import-export e os adotantes. Quais entram, e com que nome?"
+    verified_at: "2026-12-22"
+    verified_against: "docs/evolution/federation/members.yaml em de50027e5"
+    owner: onion-evolve
+    provenance:
+      source: "docs/evolution/federation/members.yaml em de50027e5"
+      locator: "docs/evolution/federation/members.yaml em de50027e5"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_STUDIES_TO_LINK
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "Estudos ainda não lidos para o mapa: dynamic-ui-patterns, orchestration-interface, sessao-frota-operacao, statusline-sessoes, monitoring-to-action, bridge-produto, onion-evolve-persona, onion-brand-voice e company-brain-principles. A curadoria diz quais valem."
+    verified_at: "2026-12-22"
+    verified_against: "listagem de pastas em onion-curation e no core em de50027e5"
+    provenance:
+      source: "listagem de pastas em onion-curation e no core em de50027e5"
+      locator: "listagem de pastas em onion-curation e no core em de50027e5"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_SAC_1528
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Card SAC-1528: retrato velho aparece como medido, e o adaptador roda duas vezes por aba a cada 4 s."
+    verified_at: "2026-12-22"
+    verified_against: "tm.sh em 2026-12-22"
+    owner: onion-evolve
+    provenance:
+      source: "tm.sh em 2026-12-22"
+      locator: "tm.sh em 2026-12-22"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_TWO_BUILDINGS
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Medida da construção com o validador da fábrica: dois prédios encostados e ligados por porta passam; com fundos diferentes também passam, mas o sítio sai posicionado duas vezes, sem acusação; separados por um vão, sobrepostos ou fora da área são recusados."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-construction em 2026-12-22, medida por ela fora do repo"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-construction em 2026-12-22, medida por ela fora do repo"
+      locator: "mensagem da sessão onion-construction em 2026-12-22, medida por ela fora do repo"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_RENDER_ONE_BUILDING
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Medida da factory-notebook: com dois prédios, o render segue o primeiro da planta, sem aviso; trocar a ordem no arquivo muda o fundo de z -12 para z -40. Cura proposta, ainda sem card: o validador e o render recusam mais de um prédio até a fatia 10."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-factory-notebook em 2026-12-22, medida por ela"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-factory-notebook em 2026-12-22, medida por ela"
+      locator: "mensagem da sessão onion-factory-notebook em 2026-12-22, medida por ela"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_PLAN_PEEK
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Espiada da planta e do sítio da cena 3D como contrato (SAC-1538), de 2026-12-21: confirma o Factory Method com registro e a cena como dado."
+    verified_at: "2026-12-22"
+    verified_against: "leitura de fonte privada em 2026-12-22, não conferível por terceiro"
+    provenance:
+      source: "private-cite:zt3cNStN_xN74h0UuRRVrA"
+      locator: "private-cite:zt3cNStN_xN74h0UuRRVrA"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: T_DELPHI_MONITOR
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "O Delphi do monitor (D_MONITOR_1207), com a rodada 2 pendente, é onde a convergência da sala de controle se sela."
+    trace: docs/onion/graph/onion-identity-2026-07.kg.yaml
+    verified_at: "2026-12-22"
+    verified_against: "grafo onion-identity-2026-07 em de50027e5"
+    provenance:
+      source: "grafo onion-identity-2026-07 em de50027e5"
+      locator: "docs/onion/graph/onion-identity-2026-07.kg.yaml"
+      method: "reading: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_AUDIENCE_ME_FIRST
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-22): quem vê este mundo primeiro é só o maestro. Depois vêm níveis de controle e abstrações diferentes para o maestro, a equipe e os clientes, seguindo padrões consolidados pela comunidade em dezembro de 2026."
+    verified_at: "2026-12-22"
+    verified_against: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "fala do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_AUDIENCE_LEVELS
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.6
+    label: "Quais padrões consolidados em dezembro de 2026 servem para os níveis de acesso e de abstração entre maestro, equipe e clientes? Pesquisa a pedir à curadoria, antes de abrir a segunda pessoa."
+    owner: onion-curation
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_SITE_DEEPEST
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    label: "DECISÃO do maestro relatada pela construção (2026-12-22): com dois prédios no mesmo sítio, o sítio segue o mais fundo, e todos são conferidos contra esse fundo. Regra a construir pela factory. PR #20 da construção, ainda aberto."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-construction em 2026-12-22 e PR #20 lido na mesma data"
+    evidence_class: testimony
+    provenance:
+      source: "private-cite:XmVHfslpHmUR7kSDL0DAdQ"
+      locator: "private-cite:XmVHfslpHmUR7kSDL0DAdQ"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_AREAS_IN_ONE_BUILDING
+    node_type: question
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Qual tipo de ambiente representa cada área num prédio só, e como a sala de controle fica entre elas com caminho até a recepção? Respondida pela medida E_SRC_ONE_BUILDING."
+    owner: onion-construction
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_STORY_OFICINA
+    node_type: decision
+    plane: DEV
+    status: superseded
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-22): a história é «Oficina das Camadas». O notebook é a Oficina, onde se faz e testa; a VPS é a Sede, onde se decide e integra."
+    verified_at: "2026-12-22"
+    verified_against: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_ARCHITECT_IN_CORE
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-22): o Arquiteto e o registro de padrões ficam no onion-evolve; a construction executa a planta. Sem sessão nem repo novo."
+    verified_at: "2026-12-22"
+    verified_against: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_MOTION_REAL_ONLY
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-22): só se mexe o que tem atividade real. Sem sinal, a estação fica parada e diz isso."
+    verified_at: "2026-12-22"
+    verified_against: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: D_LEARN_LOOP
+    node_type: decision
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    label: "DECISÃO do maestro (2026-12-22): «Seguir a ordem padrão, é dogfood, tudo mapeado para ser aprendido e melhorado a cada aprendizado novo». As fatias seguem a ordem do mapa, e cada uma só fecha com o aprendizado registrado aqui e o plano revisto."
+    verified_at: "2026-12-22"
+    verified_against: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+    evidence_class: testimony
+    provenance:
+      source: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      locator: "resposta do maestro na sessão onion-evolve-notebook em 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_ONE_BUILDING
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Medida da construção: salão único em flow, uma fileira por máquina, comporta 3+9, 6+18 e 9+27 postos sem sobra. Dois ambientes de produção não servem hoje: o encaixe usa só o primeiro. A sala de controle cabe na frente, ao lado da recepção."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-construction em 2026-12-22, medida por ela"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-construction em 2026-12-22, medida por ela"
+      locator: "mensagem da sessão onion-construction em 2026-12-22, medida por ela"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_AREA_MARKS
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    label: "Leitura da factory-notebook: hoje só a posição separa as áreas. Piso por cor, placa grande e divisória baixa cabem no render, sem mudar contrato; o título da área já chega à tela (KG-405, PR #67 da factory)."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-factory-notebook em 2026-12-22, lida por ela"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-factory-notebook em 2026-12-22, lida por ela"
+      locator: "mensagem da sessão onion-factory-notebook em 2026-12-22, lida por ela"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: E_SRC_FPS
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    label: "Medida da factory-notebook, máquina quieta: 12 postos reais em 2 fileiras rodam a cerca de 87 fps; 36 postos em 4 fileiras, a cerca de 18. Passa no critério de razão (0,532), mas 36 postos não ficam fluidos."
+    verified_at: "2026-12-22"
+    verified_against: "mensagem da sessão onion-factory-notebook em 2026-12-22, medida por ela"
+    evidence_class: testimony
+    provenance:
+      source: "mensagem da sessão onion-factory-notebook em 2026-12-22, medida por ela"
+      locator: "mensagem da sessão onion-factory-notebook em 2026-12-22, medida por ela"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: Q_SCALE_PERFORMANCE
+    node_type: question
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    label: "Onde está o custo do desenho quando o prédio passa de 12 para 36 postos? Medir e curar antes de o mundo crescer para perto disso."
+    owner: onion-factory
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+  - id: S0_MAP_SEALED
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 0: o mapa central entra no repo do núcleo, ligado ao card-mãe, e as donas conferem os próprios nós."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-evolve
+    x_done_when: "PR na main com radar rc 0, e cada dona confirmou ou corrigiu os seus nós"
+  - id: S1_VPS_PULSE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 1: as sessões da VPS chegam à cena, com um posto por sessão e a idade do retrato por máquina."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-evolve
+    x_done_when: "núcleo e notebook aparecem em dois postos; com o retrato da VPS parado, só o Mirante fica marcado como velho"
+  - id: S2_HONEST_SCREEN
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 2 (card KG-vps-415): a tela diz a verdade em português: selo de dado real, painéis e balões sem inglês, área com o título dela, robô parado em posto sem sinal e chat de exemplo identificado."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "nenhum texto em inglês no mundo da cena; robô imóvel com estado stale; o selo muda entre dado real e demonstração; imagem de antes e depois"
+  - id: S3_STORY
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 3: a história do mundo do Onion, no contrato world.story.v1."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "contrato com validador e mutantes; o texto da história aprovado pelo maestro"
+  - id: S4_PLAN
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 4: a planta nasce da história: um salão com a Oficina e o Mirante em fileiras, e a sala de controle na frente, ao lado da recepção."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-construction
+    x_done_when: "planta válida no validador da fábrica e desenhada na tela, com uma área por máquina"
+  - id: S5_STATION
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 5: cada estação ganha domínio, atividade e narrativa, com herança da história e estado da sessão real."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "uma estação muda de texto sem código, e o estado dela segue o pulso"
+  - id: S6_SCENE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 6: peças próprias do Onion por estação, trocáveis na tela."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "o maestro vê imagens sem placa e acerta a maioria das estações, com a contagem registrada"
+  - id: S7_TOUR
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 7: o Tour conta a história do Onion em português."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "o roteiro sai do dado do mundo, sem a marca do kit original"
+  - id: S8_CONTROL_ROOM
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 8, para entrar logo depois do mapa: a sala de controle, só leitura, desenhada a partir deste grafo e do pulso das sessões."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "numa tela o maestro vê quem trabalha, o que espera por ele e o estado de cada fatia; mudar o grafo muda a tela, e dado sem fonte aparece como não medido"
+  - id: S9_SWAP_PIECE
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 9: o botão de trocar a peça de uma estação na vitrine. A escolha já existe na API, sem botão."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "o maestro troca uma peça pela tela, e ela continua trocada depois de recarregar"
+  - id: S10_PLAN_CONTRACT
+    node_type: claim
+    plane: DEV
+    status: open
+    impact: 5
+    confidence: 0.6
+    label: "Fatia 10, depois da planta: encaixe por ambiente, para a sala de controle ficar no centro, entre as duas áreas."
+    provenance:
+      source: "sessão onion-evolve-notebook, 2026-12-22"
+      locator: "sessão onion-evolve-notebook, 2026-12-22"
+      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+    owner: onion-factory
+    x_done_when: "o validador aceita a planta de exemplo com duas áreas e a sala num prédio só, e o render a desenha"
+  - id: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Mirante»"
+    label: "A história é «Oficina das Camadas»: o notebook é a Oficina, onde se faz e testa; a VPS é o Mirante, onde se decide e integra. O nome «Sede» caiu, por decisão do maestro em 2026-12-23."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Mirante»; descartadas: «Leme» · «Sala de Revisão» · «Mesa de Decisão». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Mundo 3D: que nome damos à área onde se decide e se integra, ao lado da Oficina?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_STORY_ARC_ORDER_TO_DELIVERY
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Do pedido à entrega»"
+    label: "O arco da história vai do pedido à entrega: a ideia entra na Oficina, ganha camadas e sai pelo Mirante."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Do pedido à entrega»; descartadas: «O dia da fábrica» · «A obra em camadas». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Qual é o arco da história: de onde ela parte e aonde chega?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_STORY_WOW_GLANCE
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Ver o que espera por mim, e as outras duas também valem»"
+    label: "O uau principal é ver de relance o que espera pelo maestro, sem abrir nada; ver o trabalho andando entre as áreas e reconhecer cada sala pelo que faz também valem."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Ver o que espera por mim, e as outras duas também valem» (resposta livre do maestro, fora das opções oferecidas); descartadas: «Só uma das três opções». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «O que faz o maestro dizer uau ao abrir o mundo?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_STORY_TONE_OFICINA_VIVA_1223
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Oficina viva»"
+    label: "O tom do mundo é «Oficina viva»: calma e precisa no trabalho, calorosa e com humor leve nas falas dos robôs."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Oficina viva»; descartadas: «Ofício com humor» · «Mãos à obra». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Que nome curto damos ao tom do mundo 3D?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_STORY_POSTS_ARE_SESSIONS
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «As sessões vivas, podendo expandir para uma coleção de tipos»"
+    label: "Os postos das salas são as sessões vivas, na sala do trabalho delas. Isso pode se expandir depois para uma coleção de tipos de agentes, pesquisas e outros elementos do vocabulário e da taxonomia; a expansão é possibilidade, não está decidida."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «As sessões vivas, podendo expandir para uma coleção de tipos» (resposta livre do maestro, fora das opções oferecidas); descartadas: «Um robô por sala» · «Um posto por card em andamento». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «No mundo 3D, quem ocupa os postos nas salas?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_STORY_ROOM_NAMES_1223
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Trocar as três»"
+    label: "Três salas mudam de nome: Núcleo vira Coordenação, Prancheta vira Sala de Planejamento e Ponte de serviço vira Linha Direta. As outras ficam."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Trocar as três»; descartadas: «Manter os nomes atuais» · «Trazer outras opções». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Três salas não dizem nada a quem é de fora: troco os nomes?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+edges:
+  - from: D_FOUR_LAYERS
+    to: L1_STORY
+    edge_type: CONSTRAINS
+  - from: D_FOUR_LAYERS
+    to: L2_ARCHITECT
+    edge_type: CONSTRAINS
+  - from: D_FOUR_LAYERS
+    to: L3_STATION
+    edge_type: CONSTRAINS
+  - from: D_FOUR_LAYERS
+    to: L4_SCENE
+    edge_type: CONSTRAINS
+  - from: L2_ARCHITECT
+    to: L1_STORY
+    edge_type: DEPENDS_ON
+  - from: L3_STATION
+    to: L1_STORY
+    edge_type: DEPENDS_ON
+  - from: L4_SCENE
+    to: L3_STATION
+    edge_type: DEPENDS_ON
+  - from: D_STORY_FIRST
+    to: L1_STORY
+    edge_type: CONSTRAINS
+  - from: T_KG_162
+    to: E_WORLD_HUB
+    edge_type: TRACES_TO
+  - from: T_KG_257
+    to: L4_SCENE
+    edge_type: TRACES_TO
+  - from: T_KG_272
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: T_KG_278
+    to: L1_STORY
+    edge_type: TRACES_TO
+  - from: T_KG_229_261
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: T_KG_228_286
+    to: L3_STATION
+    edge_type: TRACES_TO
+  - from: T_KG_292
+    to: L4_SCENE
+    edge_type: TRACES_TO
+  - from: T_SAC_1538
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: T_SAC_1535
+    to: E_PIECE_MESSAGING
+    edge_type: TRACES_TO
+  - from: T_SAC_1511
+    to: L1_STORY
+    edge_type: TRACES_TO
+  - from: E_WORLD_HUB
+    to: E_PIECE_CORE
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_NOTEBOOK
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_FACTORY
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_CONSTRUCTION
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_CURATION
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_MESSAGING
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_KG_SSOT
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_COMPANY_BRAIN
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_VPS_OPS
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_BRIDGE
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_CENTRAL
+    edge_type: DEPENDS_ON
+  - from: E_WORLD_HUB
+    to: E_PIECE_SITE
+    edge_type: DEPENDS_ON
+  - from: E_PIECE_FACTORY
+    to: E_PIECE_CONSTRUCTION
+    edge_type: READS
+  - from: E_PIECE_CONSTRUCTION
+    to: E_PIECE_CURATION
+    edge_type: READS
+  - from: E_SRC_FED_DOC
+    to: D_MARKET_ROLES
+    edge_type: SUPPORTS
+  - from: E_SRC_PERSONALIZATION_DOC
+    to: D_FOUR_LAYERS
+    edge_type: SUPPORTS
+  - from: E_SRC_ECOSYSTEM_PAGE
+    to: E_WORLD_HUB
+    edge_type: SUPPORTS
+  - from: E_SRC_MARKET_RESEARCH
+    to: L2_ARCHITECT
+    edge_type: SUPPORTS
+  - from: E_SRC_CONSTRUCTION_GRAPH
+    to: L2_ARCHITECT
+    edge_type: SUPPORTS
+  - from: E_SRC_FACTORY_GRAPH
+    to: L4_SCENE
+    edge_type: SUPPORTS
+  - from: E_SRC_KIT_DISSECTION
+    to: L4_SCENE
+    edge_type: SUPPORTS
+  - from: E_SRC_JOURNEY_EXAMPLE
+    to: L3_STATION
+    edge_type: SUPPORTS
+  - from: E_SRC_LIVE_SCENE
+    to: D_LIVE_ECOSYSTEM_FIRST
+    edge_type: SUPPORTS
+  - from: Q_ARCHITECT_HOME
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: Q_VPS_PULSE
+    to: D_ONE_WORLD_AREAS
+    edge_type: TRACES_TO
+  - from: Q_SAME_REPO_TWO_HOSTS
+    to: D_ONE_WORLD_AREAS
+    edge_type: TRACES_TO
+  - from: Q_PATTERN_MATURITY
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: Q_EPIC_CREATED
+    to: D_FOUR_LAYERS
+    edge_type: TRACES_TO
+  - from: D_FOUR_LAYERS
+    to: E_WORLD_HUB
+    edge_type: CONSTRAINS
+  - from: D_LIVE_ECOSYSTEM_FIRST
+    to: E_WORLD_HUB
+    edge_type: CONSTRAINS
+  - from: D_ONE_WORLD_AREAS
+    to: E_WORLD_HUB
+    edge_type: TRACES_TO
+  - from: D_MARKET_ROLES
+    to: L2_ARCHITECT
+    edge_type: CONSTRAINS
+  - from: E_WORLD_HUB
+    to: E_CONTROL_ROOM
+    edge_type: DEPENDS_ON
+  - from: T_SAC_543
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: T_SAC_544
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: T_SAC_554
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: T_SAC_816
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: E_SRC_MONITOR_MAP
+    to: E_CONTROL_ROOM
+    edge_type: SUPPORTS
+  - from: E_SRC_CONTROL_PEEK
+    to: E_CONTROL_ROOM
+    edge_type: SUPPORTS
+  - from: Q_CONTRACT_KG_SSOT
+    to: E_PIECE_KG_SSOT
+    edge_type: TRACES_TO
+  - from: Q_CURATION_REVIEW
+    to: E_PIECE_CURATION
+    edge_type: TRACES_TO
+  - from: Q_SEE_VS_COMMAND
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: E_SRC_HALL_PLAN
+    to: L2_ARCHITECT
+    edge_type: SUPPORTS
+  - from: E_SRC_SCREEN_AUDIT
+    to: L4_SCENE
+    edge_type: SUPPORTS
+  - from: D_KIT_APPROPRIATE
+    to: E_WORLD_HUB
+    edge_type: CONSTRAINS
+  - from: E_SRC_KIT_DISSECTION
+    to: D_KIT_APPROPRIATE
+    edge_type: SUPPORTS
+  - from: D_KIT_APPROPRIATE
+    to: L4_SCENE
+    edge_type: CONSTRAINS
+  - from: Q_KIT_LICENSE
+    to: Q_AUDIENCE_LEVELS
+    edge_type: TRACES_TO
+  - from: Q_PUBLIC_PRIVACY
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: Q_PUBLIC_PRIVACY
+    to: Q_AUDIENCE_LEVELS
+    edge_type: TRACES_TO
+  - from: S8_CONTROL_ROOM
+    to: Q_WHERE_IT_RUNS
+    edge_type: DEPENDS_ON
+  - from: S8_CONTROL_ROOM
+    to: Q_SLICE_STATE
+    edge_type: DEPENDS_ON
+  - from: Q_PIECES_LEFT_OUT
+    to: E_WORLD_HUB
+    edge_type: TRACES_TO
+  - from: E_SRC_STUDIES_TO_LINK
+    to: Q_CURATION_REVIEW
+    edge_type: TRACES_TO
+  - from: S1_VPS_PULSE
+    to: T_SAC_1528
+    edge_type: DEPENDS_ON
+  - from: E_SRC_TWO_BUILDINGS
+    to: Q_TWO_BUILDINGS
+    edge_type: SUPPORTS
+  - from: E_SRC_RENDER_ONE_BUILDING
+    to: Q_TWO_BUILDINGS
+    edge_type: SUPPORTS
+  - from: E_SRC_PLAN_PEEK
+    to: L2_ARCHITECT
+    edge_type: SUPPORTS
+  - from: T_DELPHI_MONITOR
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: D_AUDIENCE_ME_FIRST
+    to: E_WORLD_HUB
+    edge_type: CONSTRAINS
+  - from: D_AUDIENCE_ME_FIRST
+    to: E_CONTROL_ROOM
+    edge_type: CONSTRAINS
+  - from: Q_AUDIENCE_LEVELS
+    to: D_AUDIENCE_ME_FIRST
+    edge_type: TRACES_TO
+  - from: D_SITE_DEEPEST
+    to: Q_TWO_BUILDINGS
+    edge_type: CONSTRAINS
+  - from: E_SRC_TWO_BUILDINGS
+    to: D_SITE_DEEPEST
+    edge_type: SUPPORTS
+  - from: T_SAC_1511
+    to: D_AUDIENCE_ME_FIRST
+    edge_type: SUPPORTS
+  - from: Q_AREAS_IN_ONE_BUILDING
+    to: D_ONE_WORLD_AREAS
+    edge_type: TRACES_TO
+  - from: Q_TWO_BUILDINGS
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: D_ONE_WORLD_AREAS
+    to: L2_ARCHITECT
+    edge_type: CONSTRAINS
+  - from: D_STORY_OFICINA
+    to: S3_STORY
+    edge_type: CONSTRAINS
+  - from: Q_STORY_THEME
+    to: D_STORY_OFICINA
+    edge_type: TRACES_TO
+  - from: D_ARCHITECT_IN_CORE
+    to: L2_ARCHITECT
+    edge_type: CONSTRAINS
+  - from: Q_ARCHITECT_HOME
+    to: D_ARCHITECT_IN_CORE
+    edge_type: TRACES_TO
+  - from: D_MOTION_REAL_ONLY
+    to: S2_HONEST_SCREEN
+    edge_type: CONSTRAINS
+  - from: D_MOTION_REAL_ONLY
+    to: L4_SCENE
+    edge_type: CONSTRAINS
+  - from: Q_ANIMATION_LIMIT
+    to: D_MOTION_REAL_ONLY
+    edge_type: TRACES_TO
+  - from: D_LEARN_LOOP
+    to: S0_MAP_SEALED
+    edge_type: CONSTRAINS
+  - from: E_SRC_ONE_BUILDING
+    to: D_ONE_WORLD_AREAS
+    edge_type: SUPPORTS
+  - from: Q_AREAS_IN_ONE_BUILDING
+    to: E_SRC_ONE_BUILDING
+    edge_type: TRACES_TO
+  - from: E_SRC_AREA_MARKS
+    to: S2_HONEST_SCREEN
+    edge_type: SUPPORTS
+  - from: E_SRC_SCREEN_AUDIT
+    to: D_MOTION_REAL_ONLY
+    edge_type: SUPPORTS
+  - from: E_SRC_ONE_BUILDING
+    to: D_STORY_OFICINA
+    edge_type: SUPPORTS
+  - from: E_SRC_CONSTRUCTION_GRAPH
+    to: D_ARCHITECT_IN_CORE
+    edge_type: SUPPORTS
+  - from: E_SRC_SCREEN_AUDIT
+    to: D_LEARN_LOOP
+    edge_type: SUPPORTS
+  - from: E_SRC_FPS
+    to: L2_ARCHITECT
+    edge_type: SUPPORTS
+  - from: Q_SCALE_PERFORMANCE
+    to: E_SRC_FPS
+    edge_type: TRACES_TO
+  - from: S0_MAP_SEALED
+    to: E_WORLD_HUB
+    edge_type: TRACES_TO
+  - from: S0_MAP_SEALED
+    to: Q_EPIC_CREATED
+    edge_type: DEPENDS_ON
+  - from: S1_VPS_PULSE
+    to: D_LIVE_ECOSYSTEM_FIRST
+    edge_type: TRACES_TO
+  - from: S1_VPS_PULSE
+    to: S0_MAP_SEALED
+    edge_type: DEPENDS_ON
+  - from: S1_VPS_PULSE
+    to: Q_VPS_PULSE
+    edge_type: DEPENDS_ON
+  - from: S1_VPS_PULSE
+    to: Q_SAME_REPO_TWO_HOSTS
+    edge_type: DEPENDS_ON
+  - from: S2_HONEST_SCREEN
+    to: D_LIVE_ECOSYSTEM_FIRST
+    edge_type: TRACES_TO
+  - from: S2_HONEST_SCREEN
+    to: S0_MAP_SEALED
+    edge_type: DEPENDS_ON
+  - from: S3_STORY
+    to: L1_STORY
+    edge_type: TRACES_TO
+  - from: S3_STORY
+    to: S0_MAP_SEALED
+    edge_type: DEPENDS_ON
+  - from: S4_PLAN
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: S4_PLAN
+    to: S3_STORY
+    edge_type: DEPENDS_ON
+  - from: S4_PLAN
+    to: S8_CONTROL_ROOM
+    edge_type: DEPENDS_ON
+  - from: S5_STATION
+    to: L3_STATION
+    edge_type: TRACES_TO
+  - from: S5_STATION
+    to: S3_STORY
+    edge_type: DEPENDS_ON
+  - from: S5_STATION
+    to: S1_VPS_PULSE
+    edge_type: DEPENDS_ON
+  - from: S6_SCENE
+    to: L4_SCENE
+    edge_type: TRACES_TO
+  - from: S6_SCENE
+    to: S4_PLAN
+    edge_type: DEPENDS_ON
+  - from: S6_SCENE
+    to: S5_STATION
+    edge_type: DEPENDS_ON
+  - from: S7_TOUR
+    to: L1_STORY
+    edge_type: TRACES_TO
+  - from: S7_TOUR
+    to: S3_STORY
+    edge_type: DEPENDS_ON
+  - from: S8_CONTROL_ROOM
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: S8_CONTROL_ROOM
+    to: S0_MAP_SEALED
+    edge_type: DEPENDS_ON
+  - from: S9_SWAP_PIECE
+    to: L4_SCENE
+    edge_type: TRACES_TO
+  - from: S9_SWAP_PIECE
+    to: S0_MAP_SEALED
+    edge_type: DEPENDS_ON
+  - from: S10_PLAN_CONTRACT
+    to: L2_ARCHITECT
+    edge_type: TRACES_TO
+  - from: S10_PLAN_CONTRACT
+    to: S4_PLAN
+    edge_type: DEPENDS_ON
+  - from: E_SRC_LIVE_SCENE
+    to: D_ONE_WORLD_AREAS
+    edge_type: SUPPORTS
+  - from: E_SRC_FED_DOC
+    to: D_MARKET_ROLES
+    edge_type: TRACES_TO
+  - from: E_SRC_PERSONALIZATION_DOC
+    to: D_STORY_FIRST
+    edge_type: SUPPORTS
+  - from: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    to: D_STORY_OFICINA
+    edge_type: SUPERSEDES
+  - from: D_STORY_ARC_ORDER_TO_DELIVERY
+    to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    edge_type: TRACES_TO
+  - from: D_STORY_WOW_GLANCE
+    to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    edge_type: TRACES_TO
+  - from: D_STORY_TONE_OFICINA_VIVA_1223
+    to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    edge_type: TRACES_TO
+  - from: D_STORY_POSTS_ARE_SESSIONS
+    to: L3_STATION
+    edge_type: TRACES_TO
+  - from: D_STORY_ROOM_NAMES_1223
+    to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    edge_type: TRACES_TO
+  - from: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    to: S3_STORY
+    edge_type: CONSTRAINS
+  - from: D_STORY_ARC_ORDER_TO_DELIVERY
+    to: S3_STORY
+    edge_type: CONSTRAINS
+  - from: D_STORY_WOW_GLANCE
+    to: S3_STORY
+    edge_type: CONSTRAINS
+  - from: D_STORY_TONE_OFICINA_VIVA_1223
+    to: S3_STORY
+    edge_type: CONSTRAINS
