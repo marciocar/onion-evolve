@@ -105,7 +105,7 @@ def verdict(t):
             return True, p[max(0, m.start() - 60):m.end() + 40].replace('\n', ' ').strip()
         for m in IMPASSE_PEER.finditer(p):
             # o sujeito: o trecho antes do verbo, até a última pontuação («…, que é do core, falhou: o servidor recusou»)
-            subj = re.split(r"[,.;:!?—()\n]", p[max(0, m.start() - SUBJECT_WINDOW):m.start()])[-1]
+            subj = re.split(r"[,.;:!?()\n]|—", p[max(0, m.start() - SUBJECT_WINDOW):m.start()])[-1]
             if PEER.search(subj):
                 return True, p[max(0, m.start() - 60):m.end() + 40].replace('\n', ' ').strip()
     return False, ''

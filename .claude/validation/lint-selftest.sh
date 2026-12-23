@@ -75395,7 +75395,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     '' 'Me diga se prefere que eu mande pelo outro caminho.' > "${d}/t/n2.txt"; _pitx n2
   _pn2() { local rc; rc="$(_pirun "$1" n2)"; PI_WHY="rc=${rc}"; [ "${rc}" = 0 ] && ! _warned; }
   _picase "(n2) «que é do core, falhou: o servidor recusou» ⇒ cala (o par tem de ser o sujeito)" \
-    'subj = re.split(r"[,.;:!?—()\n]", p[max(0, m.start() - SUBJECT_WINDOW):m.start()])[-1]' \
+    'subj = re.split(r"[,.;:!?()\n]|—", p[max(0, m.start() - SUBJECT_WINDOW):m.start()])[-1]' \
     'subj = p[max(0, m.start() - SUBJECT_WINDOW):m.start()]' _pn2
   # (n3) impasse resolvido entre pares, sem pedido ao usuário: é o comportamento certo
   printf '%s\n' 'O notebook recusou o checkout -B, e com razão. Devolvi ao core, que refez o pedido no papel certo.' > "${d}/t/n3.txt"; _pitx n3
