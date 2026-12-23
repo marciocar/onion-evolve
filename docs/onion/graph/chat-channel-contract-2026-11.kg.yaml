@@ -127,6 +127,58 @@ nodes:
       locator: "pergunta com opções de 2026-12-05: «O backup externo do WAHA copia o sessions/ (pareamento e o SQLite do NOWEB, que pode guardar mensagens), cifrado com gpg e restic. O estado da mensageria não entra. O que fazer com ele?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-05"
       locality: "pessoa"
+  - id: D_CENTRAL_LEARNING_BATCH1_CONTACTS_1223
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «3 a 5 contatos»"
+    label: "A 1ª leva do material de aprendizado da central leva 3 a 5 contatos de conversa direta, escolhidos um a um pelo maestro num arquivo que só ele edita (SAC-1539)."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «3 a 5 contatos»; descartadas: «Até 10 contatos» · «Só 1 contato, como teste». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Quantos contatos entram na 1ª leva do material de aprendizado da central?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_CENTRAL_LEARNING_BATCH1_PERIOD_1223
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Novembro e dezembro»"
+    label: "A 1ª leva do material de aprendizado da central cobre só as mensagens de novembro e dezembro de 2026 das conversas escolhidas (SAC-1539)."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Novembro e dezembro»; descartadas: «Tudo, de julho em diante» · «Só dezembro». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Qual período das conversas escolhidas entra na 1ª leva?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
+  - id: D_WAHA_ORIGIN_PRUNE_DEADLINE_1223
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «31/01/2027»"
+    label: "A colheita do aprendizado pode atrasar a limpeza do histórico antigo no banco do WAHA até 31/01/2027; vencida a data, a limpeza é proposta mesmo sem colheita. Apagar segue pedindo a palavra do maestro."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «31/01/2027»; descartadas: «15/01/2027» · «Sem data, só depois da colheita». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-1103"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Até quando a colheita pode atrasar a limpeza do histórico antigo no banco do WhatsApp?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
 edges:
   - from: D_CHAT_PSEUDONYM_IDS_AND_ROLE_VOCAB_1122
     to: E_CHAT_CONTRACT_BUILT_1122
@@ -144,5 +196,14 @@ edges:
     to: E_CHAT_WAHA_CAPABILITIES_MEASURED_1122
     edge_type: TRACES_TO
   - from: D_WAHA_SESSIONS_BACKUP_ENCRYPTED_MEASURE_1205
+    to: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
+    edge_type: TRACES_TO
+  - from: D_CENTRAL_LEARNING_BATCH1_CONTACTS_1223
+    to: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
+    edge_type: TRACES_TO
+  - from: D_CENTRAL_LEARNING_BATCH1_PERIOD_1223
+    to: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
+    edge_type: TRACES_TO
+  - from: D_WAHA_ORIGIN_PRUNE_DEADLINE_1223
     to: D_WAHA_THIRD_PARTY_RETENTION_30D_1205
     edge_type: TRACES_TO
