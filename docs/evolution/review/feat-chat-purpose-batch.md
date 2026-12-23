@@ -2,7 +2,8 @@
 branch: feat/chat-purpose-batch
 pr: pendente
 date: 2026-12-22
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a4479a037446bdd11a9d50d6894c983b8bc5b55776d85ee10176b0b67fa00c41
+reviewed_code_sha256: b9c36273d5c24eec41bcd5141c5b9c17fd64aeec09f67beaecf33b7c29d11623
 reviewed_head: ace67cdba
 findings_total: 11
 findings_real: 11
