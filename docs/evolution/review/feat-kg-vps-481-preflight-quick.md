@@ -8,13 +8,13 @@ findings_total: 19
 findings_real: 18
 findings_blocking: 3
 tokens: 185821
-duration_min: 11.4
+duration_min: 11
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "um refutador isolado no notebook, só leitura, cinco leituras; a última, sobre o b0cddb28, aprovou"
-nota: "o commit deste PR é o b0cddb28 rebaseado: mesmo código, e só a projeção testing-inventory.md foi regenerada"
+nota: "11,4 minutos medidos, arredondados; o commit deste PR é o b0cddb28 rebaseado: mesmo código, e só a projeção testing-inventory.md foi regenerada"
 ---
 
 # Passada adversarial: `feat/kg-vps-481-preflight-quick`
