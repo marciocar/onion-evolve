@@ -595,10 +595,10 @@ nodes:
     verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Aprovar: o notebook envia à VPS, por SSH de saída, um JSON de menos de 1 KB, com chave presa a um recebedor que só grava esse arquivo; pelo nome, só onion-evolve, onion-factory e onion-construction, e o resto só contado; a cada 10 minutos e quando uma sessão muda de estado (card KG-vps-450)»"
     narrative: |-
       proveniência anterior: source «sessão onion-evolve-notebook, 2026-12-22» · locator «sessão onion-evolve-notebook, 2026-12-22» · method «testimony: leitura ou relato em 2026-12-22, sem execução»
-      Selado por /meta:decide em 2026-12-23: escolhida «Aprovar: o notebook envia à VPS, por SSH de saída, um JSON de menos de 1 KB, com chave presa a um recebedor que só grava esse arquivo; pelo nome, só onion-evolve, onion-factory e onion-construction, e o resto só contado; a cada 10 minutos e quando uma sessão muda de estado (card KG-vps-450)»; descartadas: «Só a VPS no 3D» · «Depois» · «Nenhum nome de repositório» · «Enviar só quando algo muda». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
+      Selado por /meta:decide em 2026-12-23: escolhida «Aprovar: o notebook envia à VPS, por SSH de saída, um JSON de menos de 1 KB, com chave presa a um recebedor que só grava esse arquivo; pelo nome, só onion-evolve, onion-factory e onion-construction, e o resto só contado; a cada 10 minutos e quando uma sessão muda de estado (card KG-vps-450)»; descartadas: «Só a VPS no 3D» · «Depois» · «Nenhum nome de repositório» · «Enviar só quando algo muda». Limite aprovado: não vão caminhos, comandos, PRs nem nomes de sessão. O selo responde ao sentido notebook → VPS, porque a tela roda na VPS e lê o próprio retrato em local. Destino: mecanismo (vira guarda; o x_guard cita o épico KG-162, e o card do mecanismo é o KG-vps-450).
     provenance:
       source: "maestro, na sessão do /meta:decide"
-      locator: "pergunta com opções de 2026-12-23: «Por qual via o retrato das sessões do notebook chega à cena da VPS, com quais nomes de repositório e com que frequência?»"
+      locator: "três perguntas com opções de 2026-12-23, resumidas pela sessão do core: aprovar o envio, quais repositórios aparecem pelo nome e com que frequência"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
       locality: "pessoa"
   - id: Q_SAME_REPO_TWO_HOSTS

@@ -879,8 +879,8 @@ nodes:
     confidence: 0.9
     verified_at: "2026-12-23"
     verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Nango agora»"
-    label: "O Nango, hospedado na VPS, é a peça de conexões OAuth do ecossistema, com uma barreira própria na frente que guarda a chave dele e separa os donos; começa pelos dois Gmails do dono, só leitura."
-    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Nango agora»; descartadas: «Direto agora, Nango depois» · «Os dois em paralelo». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    label: "Decidido montar o Nango na VPS como peça de conexões OAuth do ecossistema, para uso próprio, com uma barreira que impede um Brain de alcançar as contas de outro. Em 2026-12-23 ainda não está no ar; os dois Gmails do dono esperam a montagem e os testes. Conexões de clientes dependem de confirmar a licença."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Nango agora»; descartadas: «Direto agora, Nango depois» · «Os dois em paralelo». A opção autoriza a vps-ops a montar o serviço e a barreira, com um endereço público só para a conexão; DNS, projeto no Google, segredos e Caddy são atos do maestro. Do plano da vps-ops, e não da opção: a barreira é a única a guardar a chave do Nango, e o acesso ao Gmail é só leitura (card KG-vps-473). Destino: desenho (fica como texto, sem guarda a cobrar)."
     x_destination: design
     provenance:
       source: "maestro, na sessão do /meta:decide"
