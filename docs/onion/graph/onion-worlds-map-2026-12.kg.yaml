@@ -583,16 +583,24 @@ nodes:
       method: "testimony: leitura ou relato em 2026-12-22, sem execução"
   - id: Q_VPS_PULSE
     node_type: question
-    plane: DEV
-    status: open
     impact: 4
     confidence: 0.6
     label: "Por qual via o retrato das sessões da VPS chega à tela? Abrir acesso é decisão do maestro."
     owner: onion-evolve
+    status: done
+    plane: DEV
+    x_destination: mechanism
+    x_guard: "KG-162"
+    verified_at: "2026-12-23"
+    verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Aprovar: o notebook envia à VPS, por SSH de saída, um JSON de menos de 1 KB, com chave presa a um recebedor que só grava esse arquivo; pelo nome, só onion-evolve, onion-factory e onion-construction, e o resto só contado; a cada 10 minutos e quando uma sessão muda de estado (card KG-vps-450)»"
+    narrative: |-
+      proveniência anterior: source «sessão onion-evolve-notebook, 2026-12-22» · locator «sessão onion-evolve-notebook, 2026-12-22» · method «testimony: leitura ou relato em 2026-12-22, sem execução»
+      Selado por /meta:decide em 2026-12-23: escolhida «Aprovar: o notebook envia à VPS, por SSH de saída, um JSON de menos de 1 KB, com chave presa a um recebedor que só grava esse arquivo; pelo nome, só onion-evolve, onion-factory e onion-construction, e o resto só contado; a cada 10 minutos e quando uma sessão muda de estado (card KG-vps-450)»; descartadas: «Só a VPS no 3D» · «Depois» · «Nenhum nome de repositório» · «Enviar só quando algo muda». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard).
     provenance:
-      source: "sessão onion-evolve-notebook, 2026-12-22"
-      locator: "sessão onion-evolve-notebook, 2026-12-22"
-      method: "testimony: leitura ou relato em 2026-12-22, sem execução"
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-23: «Por qual via o retrato das sessões do notebook chega à cena da VPS, com quais nomes de repositório e com que frequência?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
+      locality: "pessoa"
   - id: Q_SAME_REPO_TWO_HOSTS
     node_type: question
     plane: DEV
