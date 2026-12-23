@@ -2,19 +2,18 @@
 branch: feat/kg-366-peer-impasse-via-core
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: 3087060833e0aab847d418f4b817c9eb52bd1b43d02bbe79cbe4d40509e3b252
-reviewed_code_sha256: cd2381cc56465afa8ad40a46ccb3b92947ea1bd7d542a52bca82ac02ce63bb26
-reviewed_head: 916dde4de
-findings_total: 8
-findings_real: 7
-findings_blocking: 1
+reviewed_diff_sha256: pendente
+reviewed_head: 4a35f2abb
+findings_total: 13
+findings_real: 12
+findings_blocking: 2
 tokens: 60000
 duration_min: 17
-findings_fixed: 2
+findings_fixed: 4
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: refutador isolado (opus, agente kg366-refuter), duas passadas: o branch inteiro em aa1baac7f e o delta aa1baac7f..916dde4de
-nota: "tokens e minutos aproximados, declarados pelo refutador (45k e 12 min na 1ª passada; 15k e 5 min no delta)"
+reviewer: refutador isolado (opus, agente kg366-refuter), duas passadas: o branch inteiro em aa1baac7f e o delta aa1baac7f..916dde4de; depois do rebase, delta-refuter-1223 nos deltas 735f6ac27 e 4a35f2abb
+nota: "tokens e minutos aproximados, declarados pelo refutador (45k e 12 min na 1ª passada; 15k e 5 min no delta); o custo das duas passadas do delta-refuter-1223 não foi medido e não está somado"
 ---
 
 # Passada adversarial: `feat/kg-366-peer-impasse-via-core`
@@ -41,6 +40,16 @@ princípio 14 do núcleo e nó no grafo de mecanismos.
 2ª passada (delta aa1baac7f..916dde4de), veredito APROVADO, 0 blocking:
 - D1 e D2 (non-blocking): limites, abaixo.
 
+3ª passada (735f6ac27, os rótulos do grafo encurtados para o teto de 280 do contrato), veredito REPROVADO:
+- A1 (blocking, CURADO em 4a35f2abb): a regra 13 perdeu «quem pede confere o papel do outro», a obrigação do caso que
+  gerou o card.
+- A2 (non-blocking, CURADO em 4a35f2abb): a palavra «escalada» tinha sumido.
+- A3 (non-blocking): `docs/backlog.md` defasado; o pr-finalize o regenera.
+- A4 (non-blocking): limite, abaixo.
+
+4ª passada (4a35f2abb), veredito APROVADO, 0 blocking, com 1 limite (abaixo). O texto da cura é o proposto pelo próprio
+refutador, então a conferência não é independente quanto à redação.
+
 ## Mutantes
 
 Bancada `LC_ALL=C bash .claude/validation/lint-selftest.sh --families stop_peer_impasse` no 916dde4de: 30 passam,
@@ -57,3 +66,8 @@ Todos no card KG-vps-412:
 - D1: piso dito sem a palavra exata da lista («trocar a chave do Linear», «afrouxar a guarda», «baixar a catraca»)
   avisa indevidamente. É só aviso, e a resposta já saiu.
 - D2: só a cláusula da chave tem mutante próprio; «hook» e «guarda» não têm caso na bancada.
+
+Dos deltas do grafo, sem card próprio:
+- A4: o `method` do nó do hook cita a bancada rodada em 916dde4de, antes do rebase; o hook é byte a byte o mesmo.
+- A linha 13 é o resumo: a regra completa, com os exemplos de impasse e o card único do core, está em
+  `P_PEER_IMPASSE_VIA_CORE`.
