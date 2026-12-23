@@ -71,7 +71,8 @@ def public_scene(scene):
                    for k, v in (scene.get("states") or {}).items()},
         "actors": [{"id": a.get("id"), "title": a.get("title"), "station": a.get("station")} for a in scene.get("actors") or []],
         "transitions": scene.get("transitions") or [],
-        "sources": {k: {"title": v.get("title", k), "stale_after": v.get("stale_after")} for k, v in (scene.get("sources") or {}).items()},
+        "sources": {k: {"title": v.get("title", k), "stale_after": v.get("stale_after"),
+                        **({"machine": v["machine"]} if v.get("machine") is not None else {})} for k, v in (scene.get("sources") or {}).items()},
     }
 
 
@@ -102,7 +103,9 @@ def make_handler(scene, tsv_path, port):
         result["scene_rev"] = scene_json(result if not refusal else None)["rev"]
         result["view"], result["view_reason"] = view_of(result)
         # a revisão cobre os bytes do retrato E o veredito sobre eles (um arquivo que envelhece muda a rev)
-        result["rev"] = hashlib.sha256(f"{result.get('rev')}|{result['status']}|{result.get('at')}".encode()).hexdigest()[:32]
+        # com mais de uma fonte, a rev do adaptador já cobre o estado e a hora de cada uma
+        own = "" if result.get("sources") else f"|{result['status']}|{result.get('at')}"
+        result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}".encode()).hexdigest()[:32]
         return result
 
     def view_of(result):
@@ -224,7 +227,8 @@ def make_handler(scene, tsv_path, port):
                 # inteiro, com a revisão nova em "rev". Status novo muda a revisão, então o ramo same nunca esconde um status.
                 sig = urllib.parse.parse_qs(url.query).get("sig", [""])[0]
                 if sig and sig == payload["rev"]:
-                    payload = {"same": True, "age_s": payload.get("age_s")}
+                    ages = {k: v.get("age_s") for k, v in (payload.get("sources") or {}).items()}
+                    payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
                 return self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

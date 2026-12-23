@@ -19,7 +19,8 @@
         "properties": {
           "adapter": {"type": "string", "enum": ["baton-pulse"]},
           "stale_after": {"type": "integer", "minimum": 1},
-          "title": {"type": "string"}
+          "title": {"type": "string"},
+          "machine": {"type": "string", "pattern": "^(?=.{1,63}$)[a-z0-9]+(-[a-z0-9]+)*$"}
         }
       }
     },
@@ -111,7 +112,7 @@
       "required": ["source", "kind", "key", "map", "room_default", "absent_after"],
       "additionalProperties": false,
       "properties": {
-        "source": {"type": "string"},
+        "source": {"description": "uma fonte, ou a lista delas; o tipo é conferido na regra unknown-source do lint"},
         "kind": {"type": "string", "enum": ["session"]},
         "key": {"type": "string", "enum": ["repo"]},
         "room_by": {"type": "string", "enum": ["host"]},

@@ -94,7 +94,9 @@ passo a passo da tela, das teclas e dos problemas comuns está no [manual de uso
 A cena lê o retrato e **nunca roda o pulso**. Quem grava o retrato é o
 `.claude/validation/baton-pulse.sh <repo> --snapshot`. Ele escreve `pulse-latest.tsv` e
 `pulse-latest.meta` (0600) na pasta de estado da batuta (`${BATON_STATE_DIR}` ou
-`${XDG_STATE_HOME:-~/.local/state}/onion/baton`).
+`${XDG_STATE_HOME:-~/.local/state}/onion/baton`). Desde o SAC-1521 o cabeçalho termina na coluna opcional `host`
+(a máquina da sessão: o `host` que o peer declara vence o pid vivo em `/proc`, e o farol só preenche o vazio; vazia sem medida),
+que o adaptador usa em `room_by: host`.
 
 - **No core:** o relógio já existe, `ops/baton-pulse-timer.sh` (core-only). É um timer systemd de
   usuário que roda a cada 10 min e só mede com o checkout na `main`. Ligar o relógio é **ato do
@@ -366,8 +368,65 @@ discover:
   A `rev` vai no `/api/scene` também na cena sem discover: o resolve e o tour devolvem a cena intacta, mas o corpo e o
   ETag do `/api/scene` mudam em relação a antes. Repos cujos slugs colidem (`foo_bar`, `foo-bar`) ganham sufixo
   (`foo-bar-2`) na estação e no ator; repo de slug vazio é descartado.
-- **Host:** o adaptador aceita a coluna opcional `host` depois das oito do contrato; o `baton-pulse.sh` de hoje não a
-  escreve, e o transporte do retrato de outra máquina é fatia própria. Sem a coluna, tudo vai para `room_default`.
+- **Um posto por repo e máquina (SAC-1528):** o mesmo repo em duas máquinas dá dois postos, cada um com o próprio
+  estado. O id curto (`onion-evolve`) é sempre desta máquina, e o de outra leva o nome dela depois de dois hifens
+  (`onion-evolve--notebook`), também no título: o id não depende da ordem de chegada, da memória nem de reinício, e o
+  `session_signal.py` recusa o que tem `--`, porque o canal só entrega aqui. O id da sessão não entra, porque muda a cada reabertura. Duas sessões no mesmo repo e máquina dividem o posto:
+  o estado é o da mais ativa, e `sessions` conta as vivas (todas menos `UNREACHABLE`). Sessão sem
+  máquina medida veio do retrato daqui e fica no posto daqui; se nenhuma rodada mediu o host dele, o posto vai para a
+  `room_default` com «máquina não medida» no título. Um ator manual com `host` no `match` cobre só aquela máquina; sem
+  ele, cobre todas as da fonte dele. Limites: repos desta máquina cujos slugs colidem dividem o sufixo por ordem (o recado é recusado quando os dois são membros), e o
+  lado de fora é o nome da máquina no retrato, não uma identidade provada.
+- **Teto padrão (SAC-1528):** fonte sem `stale_after` não deixa retrato velho «medido»: vale o teto de 25 min
+  (`DEFAULT_STALE_AFTER`, 1500 s), e ela entra no mínimo quando há outra fonte ao lado. Limite: um retrato com `at` no
+  futuro não envelhece. A leitura não tem cache: medido no servidor real, ele poupava 0,03 ms por consulta.
+- **Host:** o adaptador aceita a coluna opcional `host` depois das oito do contrato. O `baton-pulse.sh` a escreve na linha
+  `session`; sessão sem medida segue a regra do posto, acima, e o retrato sem a coluna vai inteiro para `room_default`.
+  O transporte do retrato de outra máquina é o `ops/pulse-share.py` (core-only), com a
+  instalação em `ops/pulse-share-setup.md` (core-only).
+
+### Um retrato por máquina (`machine`, KG-vps-451)
+
+Uma cena com salas de máquinas diferentes declara uma fonte por máquina. A que tem `machine: <nome>` lê
+`${XDG_STATE_HOME:-~/.local/state}/onion/pulse-remote/<nome>.tsv`; a sem `machine` lê o retrato local, como sempre.
+
+```yaml
+sources:
+  local:    {adapter: baton-pulse, stale_after: 1500, title: "Mirante"}
+  notebook: {adapter: baton-pulse, stale_after: 1500, title: "Oficina", machine: notebook}
+discover: {source: [local, notebook], kind: session, key: repo, room_by: host, ...}
+```
+
+- **Cada fonte tem estado, idade e prazo próprios**, e cada ator só casa com as linhas da fonte dele. Se uma máquina
+  para de mandar notícias, só os postos dela envelhecem, com o último estado conhecido. A máquina de uma fonte é a
+  declarada em `machine`, não a que o retrato diz, e o que o retrato local fala de uma máquina que tem fonte própria não
+  entra. Limites: isso compara nomes, e um
+  hostname diferente do `machine` declarado vira um posto à parte; as linhas locais descartadas não são contadas; e o
+  ator manual ligado a uma fonte com `machine` só casa `host` se ele for esse nome.
+- **Uma fonte por máquina**, e uma só sem `machine`: o lint recusa a repetida (`repeated-machine`).
+- **`/api/state` ganha `sources`** (`title`, `machine`, `room`, `status`, `reason`, `at`, `age_s`, `stale_after`,
+  `others`) e cada ator ganha `source`. `at` e `age_s` vêm da mesma leitura. `others` conta as sessões fora da lista de
+  nomes de quem enviou, e é `null` quando a fonte não foi medida: zero afirmaria que não há nenhuma.
+- **Posto fixo sem linha, em fonte não medida ou degradada, diz «não medido»**, nunca «ausente».
+- **Fonte recusada não derruba a cena**: o topo só diz `refused` quando todas foram.
+- **A `rev` cobre o estado de cada fonte, a hora da que não está medida e os atores**: a passagem de fresco a velho e a
+  saída de um posto redesenham a tela mesmo sem dado novo. Na cena com `machine`, a resposta curta de
+  `?sig=` traz também `ages`, a idade em segundos inteiros de cada fonte, pela mesma chave de `sources`; `null` é fonte
+  sem retrato ou com o relógio adiantado: `{"same": true, "age_s": 95, "ages": {"local": 30, "notebook": 95}}`. Sem `machine`, ela segue
+  `{"same": true, "age_s": 30}`.
+- **Relógio adiantado**: `at` é sempre texto ISO e `age_s` nunca é negativa. Até 2 minutos no futuro é folga, com idade
+  0; acima disso, a fonte sai `degraded` com o motivo «relógio adiantado» e `age_s` `null`, e todos os postos dela dizem «não medido».
+- **O nome da máquina vira nome de arquivo**: só minúsculas, números e hífen simples entre eles, até 63, conferido no lint
+  (`invalid-machine`) e outra vez no adaptador.
+- **O retrato de outra máquina é lido com desconfiança**: quem o grava é um usuário só para isso (`onion-pulse`). A
+  pasta `pulse-remote` pode ser um atalho, mas o arquivo tem de ser comum e ter até 64 KB: atalho, FIFO ou arquivo
+  maior deixam a fonte «não medida». Um `.meta` ao lado dele é ignorado, e o conteúdo recusado nunca aparece na tela.
+- **Transição**: o `status` do topo é o pior das fontes. O visor desta pasta ainda o usa, e por isso escurece a tela
+  toda quando uma máquina para. O critério «só a sala dela fica velha» depende de o visor ler `sources`.
+- Cena com uma fonte só, sem `machine`, responde sem `sources`, na forma de antes.
+- **TRAVA (2026-12-23)**: não declare `machine` em nenhuma cena em uso antes de a página da fábrica 3D ler `sources`
+  (card KG-455). Até lá, uma máquina parada apagaria a tela da outra. Ligar a cena de duas máquinas é
+  ato do core com o maestro.
 
 ## 🔒 Garantias e limites
 
