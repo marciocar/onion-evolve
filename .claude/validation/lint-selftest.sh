@@ -18118,8 +18118,9 @@ run_pre_push_selftests() {
   local hook="${REPO_ROOT}/.githooks/pre-push" pf="${REPO_ROOT}/ops/pr-finalize.sh"
   if [ ! -f "${hook}" ] || [ ! -f "${pf}" ]; then record_fail "pre-push" "ausente: ${hook} / ${pf}"; return; fi
   local d; d="$(mktemp -d)"
-  # limpeza mesmo se a família abortar no meio (worktree vazada medida pelo Elenxo)
-  trap 'git -C "${REPO_ROOT}" worktree list --porcelain | sed -n "s#^worktree ##p" | grep -F "'"${d}"'" | xargs -r -n1 git -C "${REPO_ROOT}" worktree remove --force >/dev/null 2>&1; rm -rf "'"${d}"'"' RETURN
+  # limpeza na volta da função. Se a bancada morrer no meio, o RETURN não roda e sobra lixo só em /tmp (esta pasta e a worktree
+  # que o hook monta num mktemp dele); no repo real não fica nada, porque o registro das worktrees mora no clone
+  trap 'rm -rf "'"${d}"'"' RETURN
   printf '#!/usr/bin/env bash\necho "  Violações HARD : 0"; exit 0\n' > "${d}/ok.sh"
   printf '#!/usr/bin/env bash\necho "VIOLATION: x: REGRA 81 (Painel)"; echo "  Violações HARD : 1"; exit 1\n' > "${d}/bad.sh"
   printf '#!/usr/bin/env bash\necho "  Violações HARD : 2"; exit 0\n' > "${d}/liar.sh"
@@ -18129,13 +18130,51 @@ run_pre_push_selftests() {
   printf '#!/usr/bin/env bash\necho "gh: not authenticated" >&2; exit 4\n' > "${d}/ghfail/gh"
   printf '#!/usr/bin/env bash\necho 9\n' > "${d}/ghpr/gh"
   chmod +x "${d}/ghfail/gh" "${d}/ghpr/gh"
-  local Z=0000000000000000000000000000000000000000 S; S="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  local Z=0000000000000000000000000000000000000000 S
   local OURL; OURL="$(git -C "${REPO_ROOT}" remote get-url --push origin 2>/dev/null || echo u)"
-  # o marcador do pr-finalize mora no git-common-dir, COMPARTILHADO por todas as worktrees: se ele já
-  # aponta para este HEAD (o motor acabou de rodar aqui), todo caso abaixo pularia o julgamento e
-  # passaria pelo motivo errado. Guardado e retirado antes; devolvido no fim dos casos de marcador.
-  local mk; mk="$(git -C "${REPO_ROOT}" rev-parse --git-common-dir)/onion-prefinalize-ok"
-  local had=""; [ -f "${mk}" ] && had="$(cat "${mk}")"; rm -f "${mk}"
+  # CLONE PRÓPRIO para rodar o hook e o pr-finalize (KG-vps-485, 2026-12-23): no repo real, a família apagava e regravava
+  # o marcador do pr-finalize que o pre-push de verdade consulta, e ele mora no .git COMUM a todas as worktrees. Três
+  # bancadas juntas disputavam o arquivo (vermelhos que mudavam a cada rodada), e um push nesse instante podia pular o
+  # julgamento. O --shared só lê os objetos (0,03 s), e o clone nasce sem marcador.
+  local R="${d}/repo"
+  git clone -q --shared --no-checkout -c remote.origin.pushurl="${OURL}" "${REPO_ROOT}" "${R}" 2>/dev/null \
+    || { record_fail "pre-push: (preparo) clone próprio" "o git clone --shared de ${REPO_ROOT} falhou"; return; }
+  # o commit julgado é SÓ desta rodada (nasce no clone, com a pasta dela na mensagem): marcador com este sha, em qualquer
+  # lugar, foi escrito por esta família e por mais ninguém
+  S="$(git -C "${R}" -c user.name=t -c user.email=t@t commit-tree -p HEAD -m "bancada ${d}" 'HEAD^{tree}')" \
+    || { record_fail "pre-push: (preparo) commit próprio" "o git commit-tree no clone falhou"; return; }
+  local mk; mk="$(git -C "${R}" rev-parse --absolute-git-dir)/onion-prefinalize-ok"
+  # FOTO do .git comum do repo real: nome, tamanho e mtime do que esta família PODERIA escrever ali (os onion-*, config,
+  # hooks e info/exclude), mais as worktrees que apontam para ela. Lista fechada de propósito: o resto do .git muda com
+  # qualquer git de outra sessão (um merge com conflito cria MERGE_MSG e AUTO_MERGE), e a foto acusaria a família por isso.
+  # Tirada em pontos do caminho, e não só no fim: o marcador era criado e apagado, e o antes e o depois sairiam iguais.
+  # Nos onion-* e no config, QUEM ESCREVEU se decide pelo CONTEÚDO, nunca pelo mtime, porque há sempre outra sessão fechando PR no mesmo repo:
+  # com a marca desta rodada (o sha S ou a pasta), foi a família; o marcador com o HEAD deste checkout também conta como dela
+  # (é o que um pr-finalize rodado aqui gravaria); fora isso, foi outra sessão, dito numa linha. Arquivo que SUMIU é da
+  # família: medido em 2026-12-23, nenhum caminho apaga marcador (o pr-finalize escreve, o pre-push lê). Em hooks e
+  # info/exclude, que ninguém muda no dia a dia, toda mudança conta como da família.
+  # LIMITES: escrita da família sem marca nenhuma (um git config no repo real) sai como alheia; outra sessão que feche
+  # um PR neste MESMO HEAD, entre as fotos, sai como da família (o lado seguro: é a escrita perigosa); ref, objeto e índice não
+  # são vistos; e a foto para no caso da worktree, porque dali em diante a família usa repos de mentira.
+  _pp_shot() {  # <git-common-dir>
+    find "$1" -maxdepth 1 -type f \( -name 'onion-*' -o -name config \) ! -name '*.lock' -printf '%P %s %T@\n' | LC_ALL=C sort
+    find "$1/hooks" "$1/info/exclude" -type f -printf '%p %s %T@\n' 2>/dev/null | sed "s#^$1/##" | LC_ALL=C sort
+    grep -lsF "${d}/" "$1"/worktrees/*/gitdir || true
+  }
+  local H; H="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  _pp_judge() {  # <git-common-dir> <foto de antes> → uma linha por mudança: «FAMILIA <arq>» ou «alheia <arq>»
+    local f
+    while IFS= read -r f; do
+      [ -n "${f}" ] || continue
+      case "${f}" in
+        onion-prefinalize-ok) if [ -f "$1/${f}" ] && ! grep -qF -e "${S}" -e "${H}" -e "${d##*/}" "$1/${f}"; then echo "alheia ${f}"; else echo "FAMILIA ${f}"; fi ;;
+        config|onion-*) if [ -f "$1/${f}" ] && ! grep -qF -e "${S}" -e "${d##*/}" "$1/${f}"; then echo "alheia ${f}"; else echo "FAMILIA ${f}"; fi ;;
+        *) echo "FAMILIA ${f}" ;;
+      esac
+    done < <(diff <(printf '%s\n' "$2") <(_pp_shot "$1") | sed -nE 's/^[<>] //p' | sed -E 's/ [0-9]+ [0-9.]+$//' | LC_ALL=C sort -u)
+  }
+  local G shot0 shots=0 touched=""; G="$(cd "${REPO_ROOT}" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"; shot0="$(_pp_shot "${G}")"
+  _pp_look() { shots=$((shots + 1)); touched+="$(_pp_judge "${G}" "${shot0}" | sed "s/\$/ [$1]/")"$'\n'; }
   # PRÉ-VOO HERMÉTICO em TODO caso (2026-10-18): o do checkout vivo julga o diff DESTE PR, e num PR que mexe
   # nesta família ela rodava dentro de si mesma SEM FIM (medido: a faixa 2 do CI calada 14 min até o timeout,
   # e uma árvore local de 24 processos de pré-voo aninhados). O ponto de teste só vale sob ONION_PREPUSH_TEST=1.
@@ -18145,7 +18184,7 @@ run_pre_push_selftests() {
     # ambiente hostil de propósito: um ONION_PREPUSH_PR vazio exportado faria o caso «gh falhando» concluir «sem PR» e
     # passar, e um ONION_PREPUSH_NO_WORKTREE=1 calaria o caso do «sha que não monta worktree»; só os env -u os salvam
     local rc=0
-    printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (export ONION_PREPUSH_PR= ONION_PREPUSH_NO_WORKTREE=1; cd "${REPO_ROOT}" \
+    printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (export ONION_PREPUSH_PR= ONION_PREPUSH_NO_WORKTREE=1; cd "${R}" \
       && env -u ONION_PREPUSH_PR -u ONION_PREPUSH_LINT -u ONION_PREPUSH_NO_WORKTREE ONION_PREPUSH_TEST=1 $1 bash "${hook}" "${3:-origin}" "${4:-u}" >/dev/null 2>&1) || rc=$?
     printf '%s' "${rc}"
   }
@@ -18178,28 +18217,49 @@ run_pre_push_selftests() {
   # o laço não entrega o stdin ao lint (menor 9 do Elenxo 2): com o vazamento a 2ª ref nem era julgada
   local rc=0
   printf 'refs/heads/good %s refs/heads/good %s\nrefs/heads/bad %s refs/heads/bad %s\n' "${S}" "${Z}" "${S}" "${Z}" \
-    | (cd "${REPO_ROOT}" && env ONION_PREPUSH_TEST=1 ${W} ONION_PREPUSH_LINT="${d}/eater.sh" bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+    | (cd "${R}" && env ONION_PREPUSH_TEST=1 ${W} ONION_PREPUSH_LINT="${d}/eater.sh" bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
   if [ "${rc}" = 1 ]; then record_pass "pre-push: lint que lê o stdin não engole a ref seguinte (rc=1)"
   else record_fail "pre-push: stdin vazou para o lint" "a 2ª ref (com HARD) não foi julgada (rc=${rc})"; fi
   # sem ONION_PREPUSH_TEST os pontos de teste NÃO valem: um ONION_PREPUSH_PR= vazio não desliga o hook. O caso exporta a
   # variável de propósito (ambiente hostil): só o env -u o salva, venha ela ou não do shell de quem roda a bancada
   rc=0
-  printf 'refs/heads/x %s refs/heads/x %s\n' "${S}" "${Z}" | (export ONION_PREPUSH_TEST=1; cd "${REPO_ROOT}" && env -u ONION_PREPUSH_TEST PATH="${d}/ghfail:${PATH}" ONION_PREPUSH_PR= bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+  printf 'refs/heads/x %s refs/heads/x %s\n' "${S}" "${Z}" | (export ONION_PREPUSH_TEST=1; cd "${R}" && env -u ONION_PREPUSH_TEST PATH="${d}/ghfail:${PATH}" ONION_PREPUSH_PR= bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
   if [ "${rc}" = 1 ]; then record_pass "pre-push: ponto de teste sem ONION_PREPUSH_TEST é ignorado (rc=1)"
   else record_fail "pre-push: ponto de teste vazou" "ONION_PREPUSH_PR= sem TEST desligou o hook (rc=${rc})"; fi
+  _pp_look hook
   # marcador do pr-finalize: o MESMO commit não é relintado, NEM depende do gh; outro commit é relintado
-  printf '%s\n' "${S}" > "${mk}"
+  printf '%s\n' "${S}" > "${mk}"; _pp_look marcador
   _ppc "marcador = este commit → não relinta (passa)"        0 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
   _ppc "marcador = este commit + gh falhando → passa"        0 "PATH=${d}/ghfail:${SP} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
-  printf '%s\n' "deadbeef" > "${mk}"
+  printf '%s\n' "outro-${d##*/}" > "${mk}"
   _ppc "marcador de OUTRO commit → relinta (recusa)"         1 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
-  if [ -n "${had}" ]; then printf '%s\n' "${had}" > "${mk}"; else rm -f "${mk}"; fi
+  _pp_look marcador
+  # controle-positivo da foto: a mesma escrita, vista no .git do clone, TEM de aparecer
+  local seen; seen="$(_pp_shot "${mk%/*}" | grep -c '^onion-prefinalize-ok ' || true)"
+  rm -f "${mk}"
   # pr-finalize: recusas que não dependem de lint
   local o
-  rc=0; o="$(cd "${REPO_ROOT}" && git -c advice.detachedHead=false worktree add -q --detach "${d}/det" HEAD 2>&1 && cd "${d}/det" && bash "${pf}" 2>&1)" || rc=$?   # set -e da bancada
+  rc=0; o="$(cd "${R}" && git -c advice.detachedHead=false worktree add -q --detach "${d}/det" HEAD 2>&1 && cd "${d}/det" && bash "${pf}" 2>&1)" || rc=$?   # set -e da bancada
   if [ "${rc}" = 1 ] && grep -q 'HEAD destacado' <<< "${o}"; then record_pass "pr-finalize: HEAD destacado → recusa"
   else record_fail "pr-finalize: HEAD destacado" "rc=${rc}: ${o:0:160}"; fi
-  rc=0; o="$(cd "${REPO_ROOT}" && bash "${pf}" --rebase --bogus 2>&1)" || rc=$?
+  _pp_look worktree
+  local mine alien; mine="$(grep '^FAMILIA ' <<< "${touched}" || true)"; alien="$(sed -n 's/^alheia //p' <<< "${touched}" | paste -sd, -)"
+  if [ -z "${mine}" ] && [ "${seen}" = 1 ] && [ "${shots}" = 4 ] && [ -n "${shot0}" ]; then
+    record_pass "pre-push: os casos do hook não escrevem nos marcadores, config, hooks nem worktrees do .git comum (${shots} fotos; a do clone vê a escrita)${alien:+; outra sessão escreveu: ${alien}}"
+  else record_fail "pre-push: a família mudou arquivo do .git comum" "fotos=${shots} controle=${seen}: $(tr '\n' '|' <<< "${mine}" | cut -c1-400)"; fi
+  # o juiz, num .git de mentira: quem escreveu sai do conteúdo
+  local c f want got gd="${d}/common" gs
+  for c in 'alheio:onion-prefinalize-ok:0123456789abcdef:alheia' 'familia:onion-prefinalize-ok:S:FAMILIA' 'head-daqui:onion-prefinalize-ok:H:FAMILIA' 'merge-alheio:MERGE_MSG:x:' 'sumiu:onion-prefinalize-ok::FAMILIA' \
+           'config-alheio:config:[branch "x"]:alheia' 'gancho:hooks/pre-push:0123456789abcdef:FAMILIA'; do
+    rm -rf "${gd}"; mkdir -p "${gd}/hooks" "${gd}/worktrees"; printf 'antes\n' | tee "${gd}/onion-prefinalize-ok" "${gd}/config" > "${gd}/hooks/pre-push"
+    gs="$(_pp_shot "${gd}")"; IFS=: read -r c f got want <<< "${c}"
+    if [ -z "${got}" ]; then rm -f "${gd}/${f}"; else [ "${got}" != S ] || got="${S}"; [ "${got}" != H ] || got="${H}"; printf '%s\n' "${got}" > "${gd}/${f}"; fi
+    got="$(_pp_judge "${gd}" "${gs}")"
+    want="${want:+${want} ${f}}"
+    if [ "${got}" = "${want}" ]; then record_pass "pre-push: foto do .git comum, escrita (${c}) → ${want:-fora da foto}"
+    else record_fail "pre-push: foto do .git comum, escrita (${c})" "quero [${want}], veio [${got}]"; fi
+  done
+  rc=0; o="$(cd "${R}" && bash "${pf}" --rebase --bogus 2>&1)" || rc=$?
   if [ "${rc}" = 1 ] && grep -q 'argumento desconhecido' <<< "${o}"; then record_pass "pr-finalize: argumento desconhecido → recusa"
   else record_fail "pr-finalize: argumento desconhecido" "rc=${rc}"; fi
 
@@ -65080,9 +65140,9 @@ run_selector_per_file_selftests() {
   #     na família em si: é entrada do fecho derivado, que só acrescenta de propósito. Mantida a mesma contagem de
   #     sempre (leitora pelo fecho, 51 medidas); cortar o fecho do door-leak-scan.sh é mudança de método e fica
   #     como limite declarado, não feita aqui.
-  #     TETO 52 (era 51), medido em 2026-12-23 (KG-vps-481): a família preflight_quick exercita o preflight-run.sh, cujo
-  #     --stamped lê docs/evolution/review/<branch>.md; entra pelo mesmo fecho por script que já liga a irmã
-  #     preflight_families. Leitora legítima (52 medidas; a única família nova contra a origin/main 6a6dc0055).
+  #     TETO 52 (era 51), medido em 2026-12-23 (KG-vps-481): a família preflight_quick exercita o preflight-run.sh, que
+  #     nomeia docs/evolution/review/<branch>.md, como a onion-regen-lib.sh; entra pelo fecho por script. Nenhuma leitura
+  #     do resíduo na família em si (52 medidas; a única família nova contra a origin/main 6a6dc0055).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
   if [ "${s}" != "ALL" ] && [ "${n}" -le 52 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
