@@ -44819,11 +44819,16 @@ run_model_ladder_selftests() {
   printf 'axes:\n  - id: E6-fronteira-modelos\n    session_models:\n      - claude-fable-5-1\n      - claude-opus-5\n    session_floor: claude-sonnet-5\n' > "${d}/bl.yaml"
   _sw() { # from to requested source → rc ; log em ${d}/log.jsonl
     printf '{"session_id":"sess-1","hook_event_name":"PreModelSwitch","from_model":"%s","to_model":"%s","requested_model":"%s","source":"%s","context_tokens":10,"estimated_cache_write_usd":0.1}' "$1" "$2" "$3" "$4" \
-      | ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" CLAUDE_PROJECT_DIR="${d}" CLAUDE_CODE_SESSION_ID=sess-1 bash "${hk}" >/dev/null 2>"${d}/err"; echo $?; }
-  # (a) piso pelo picker ⇒ VETO (exit 2) nomeando o piso
+      | ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_MODEL_SWITCH_LOG="${d}/log.jsonl" CLAUDE_PROJECT_DIR="${d}" CLAUDE_CODE_SESSION_ID=sess-1 \
+        ONION_MODEL_LINEUP_STATE="${d}/lineup" ONION_MODEL_LINEUP_CARD=off bash "${hk}" >/dev/null 2>"${d}/err"; echo $?; }
+  # a última linha do registro, inteira: rc 0 sozinho também sai de um hook que não leu nada
+  _swlog() { tail -n 1 "${d}/log.jsonl" 2>/dev/null | python3 -I -c 'import json,sys; j=json.loads(sys.stdin.read()); print("|".join(j[k] for k in ("event","decision","ladder","from","to","source")))' 2>/dev/null; }
+  # (a) piso pelo picker ⇒ libera, registra a degradação e avisa nomeando o piso (KG-365: antes, veto)
   rc="$(_sw claude-fable-5-1 claude-sonnet-5 sonnet picker)"
-  if [ "${rc}" = 2 ] && grep -q "PISO da escada" "${d}/err"; then record_pass "model-ladder: (a) piso pelo /model ⇒ VETO nomeando o piso"
-  else record_fail "model-ladder: (a) piso/picker" "rc=${rc}: $(head -c 120 "${d}/err")"; fi
+  out="$(_swlog)"
+  if [ "${rc}" = 0 ] && [ "${out}" = "PreModelSwitch|allow|degraded|claude-fable-5-1|claude-sonnet-5|picker" ] && grep -q "DEGRADADA ao piso 'claude-sonnet-5' (picker)" "${d}/err"; then
+    record_pass "model-ladder: (a) piso pelo /model ⇒ libera, registra degraded e avisa nomeando o piso"
+  else record_fail "model-ladder: (a) piso/picker" "rc=${rc}; registro=${out}; $(head -c 120 "${d}/err")"; fi
   # (b) piso por fallback ⇒ permite, ladder=degraded, aviso no stderr
   rc="$(_sw claude-fable-5-1 claude-sonnet-5 sonnet fallback)"
   if [ "${rc}" = 0 ] && grep -q '"decision":"allow","ladder":"degraded"' <<< "$(tail -1 "${d}/log.jsonl")" && grep -q "DEGRADADA" "${d}/err"; then
@@ -44836,9 +44841,12 @@ run_model_ladder_selftests() {
   if grep -q "DEGRADADA na escada" <<< "${out}"&& grep -q "claude-sonnet-5" <<< "${out}"&& [ -z "${out2}" ] && [ "${rc}" = 0 ] && grep -q '"ladder":"restored"' <<< "$(tail -1 "${d}/log.jsonl")"; then
     record_pass "model-ladder: (c) aviso a cada prompt enquanto degradado; volta ao primário ⇒ ladder=restored e silêncio"
   else record_fail "model-ladder: (c) aviso" "out='${out:0:80}' out2='${out2:0:40}' rc=${rc}"; fi
-  # (d) fora da escada pelo picker ⇒ VETO (o 1+3 continua)
-  rc="$(_sw claude-fable-5-1 claude-haiku-4-5 haiku picker)"
-  if [ "${rc}" = 2 ]; then record_pass "model-ladder: (d) fora da escada ⇒ VETO (1+3 intacto)"; else record_fail "model-ladder: (d) fora" "rc=${rc}"; fi
+  # (d) fora da escada e mais velho, pelo picker ⇒ libera e registra a degradação, com o motivo no aviso (KG-365)
+  rm -f "${d}/log.jsonl"; rc="$(_sw claude-fable-5-1 claude-haiku-4-5 haiku picker)"; out="$(_swlog)"
+  if [ "${rc}" = 0 ] && [ "${out}" = "PreModelSwitch|allow|degraded|claude-fable-5-1|claude-haiku-4-5|picker" ] \
+     && grep -q "LIBERADA e DEGRADADA — 'claude-haiku-4-5' é mais velho que a escada" "${d}/err" && [ ! -e "${d}/lineup" ]; then
+    record_pass "model-ladder: (d) fora da escada e mais velho ⇒ libera, registra degraded e diz o motivo, sem pendência de escada"
+  else record_fail "model-ladder: (d) fora" "rc=${rc}; registro=${out}; $(head -c 160 "${d}/err")"; fi
   # (e) REGRA 70: settings.fallbackModel diverge da escada ⇒ HARD; projetado ⇒ silêncio
   printf '{"fallbackModel":["claude-opus-5"]}\n' > "${d}/s-bad.json"; printf '{"fallbackModel":["claude-opus-5","claude-sonnet-5"]}\n' > "${d}/s-ok.json"
   out="$(ONION_RADAR_BASELINES="${d}/bl.yaml" ONION_SETTINGS_JSON="${d}/s-bad.json" bash "${lint}" --only="${d}/s-bad.json" 2>&1 || true)"
@@ -57166,14 +57174,10 @@ run_veto_onfailure_selftests() {
   if [ "${rc}" -eq 0 ] && [ -z "${o}" ]; then
     record_pass "veto-onfailure: (b) settings.json real → rc 0, nenhum veto sem onFailure"
   else record_fail "veto-onfailure: (b) settings.json real" "rc=${rc}; $(head -3 <<< "${o}" | tr '\n' '|')"; fi
-  # (c) O CAMINHO DE PRODUÇÃO: o lint-artifacts real, sobre o settings de ANTES da cura (o campo removido dos
-  #     5 vetos PreToolUse e do PreModelSwitch), emite a REGRA 101 para os 6 — e não para o kg-read-leg (aviso)
-  #     (o 6º é o pretooluse-moat-gate.sh, de 2026-10-13; o 7º o pretooluse-memory-write-guard.sh, o 8º o
-  #     pretooluse-plugin-write-guard.sh e o 9º o pretooluse-adopter-guard.sh, os três de 2026-11-05, e o 10º o
-  #     pretooluse-subagent-background-wait.sh, de 2026-11-12, e o 11º o pretooluse-deny-mirror.sh, de 2026-11-25
-  #     (SAC-551), o 12º o guarda da batuta (SAC-671), o 13º o pretooluse-cycle-receipt-guard.sh (SAC-708) e o 14º o
-  #     pretooluse-destructive-git-guard.sh (SAC-666) e o 15º o pretooluse-transcript-search-guard.sh (SAC-1246): o número sobe junto com o settings.json)
-  #     nem para o PostModelSwitch, que roda o mesmo script mas não veta nada.
+  # (c) O CAMINHO DE PRODUÇÃO: o lint-artifacts real, sobre o settings sem nenhum onFailure, emite a REGRA 101 para os
+  #     vetos PreToolUse da lista abaixo, pelo nome e só para eles: veto novo entra aqui junto com o settings.json.
+  #     Fora dela por decisão: kg-read-leg e house-code-gloss (avisos) e o premodelswitch-guard, que desde o KG-365
+  #     (palavra do maestro em 2026-12-22: «Libera e corrige») não veta em evento nenhum.
   local sd; sd="$(TMPDIR=/tmp mktemp -d)"
   python3 -I -B -c 'import json,sys; d=json.load(open(sys.argv[1]))
 for ev in ("PreToolUse", "PreModelSwitch"):
@@ -57181,21 +57185,21 @@ for ev in ("PreToolUse", "PreModelSwitch"):
         for h in g["hooks"]: h.pop("onFailure", None)
 json.dump(d, open(sys.argv[2], "w"), indent=2)' "${REPO_ROOT}/.claude/settings.json" "${sd}/settings.json"
   local l; l="$(cd "${REPO_ROOT}" && ONION_SETTINGS_JSON="${sd}/settings.json" LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${sd}/settings.json" 2>&1 || true)"
-  local n; n="$(grep -c 'REGRA 101 (Veto PreToolUse por exit 2 declara onFailure: block): \[veto-sem-onfailure\]' <<< "${l}" || true)"
-  if [ "${n}" -eq 15 ] && grep -q 'REGRA 101.*PreModelSwitch/premodelswitch-guard.sh' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-transcript-s' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-destructive-g' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-baton-g' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-cycle-receipt-g' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-deny-m' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-subagent-b' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-moat-g' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-memory-w' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-plugin' <<< "${l}" \
-     && grep -q 'REGRA 101.*PreToolUse/pretooluse-adopter-g' <<< "${l}" \
-     && ! grep -q 'REGRA 101.*kg-read-leg' <<< "${l}" && ! grep -q 'REGRA 101.*PostModelSwitch' <<< "${l}"; then
-    record_pass "veto-onfailure: (c) o lint de produção (dispatcher) emite a REGRA 101 nos 15 vetos de antes da cura (14 PreToolUse, o guarda da batuta incluso desde o SAC-671, o do recibo do ciclo desde o SAC-708, o do git destrutivo desde o SAC-666 e a trava de transcritos desde o SAC-1246, + PreModelSwitch), e cala no aviso e no PostModelSwitch"
-  else record_fail "veto-onfailure: (c) dispatcher" "n=${n}; $(grep -E 'REGRA 101' <<< "${l}" | head -4 | cut -c1-160 | tr '\n' '|')"; fi
+  local want got_v
+  want="$(printf 'PreToolUse/%s.sh\n' pretooluse-{adopter-guard,baton-grant-guard,cycle-receipt-guard,deny-mirror,destructive-git-guard,direct-provider-api,env-guard,memory-write-guard,merge-gate,moat-gate,plugin-write-guard,protect-main,subagent-background-wait,transcript-search-guard} | sort)"
+  got_v="$(sed -nE 's/.*REGRA 101 \(Veto PreToolUse por exit 2 declara onFailure: block\): \[veto-sem-onfailure\] ([A-Za-z]+\/[A-Za-z0-9._-]+\.sh).*/\1/p' <<< "${l}" | sort)"
+  if [ -n "${got_v}" ] && [ "${got_v}" = "${want}" ]; then
+    record_pass "veto-onfailure: (c) o lint de produção (dispatcher) emite a REGRA 101 para os 14 vetos PreToolUse, um a um pelo nome, e cala nos avisos e na guarda de modelo"
+  else record_fail "veto-onfailure: (c) dispatcher" "$(diff <(printf '%s\n' "${want}") <(printf '%s\n' "${got_v}") | grep '^[<>]' | head -6 | tr '\n' '|')"; fi
+  # (c2) a guarda de modelo está fora porque não veta, e não porque o verificador deixou de olhar o PreModelSwitch
+  got_v="$(grep -vE '^[[:space:]]*#' "${REPO_ROOT}/.claude/hooks/premodelswitch-guard.sh" || true)"
+  if [ -n "${got_v}" ] && ! grep -qE 'exit[[:space:]]+2' <<< "${got_v}"; then
+    mkdir -p "${sd}/m/.claude/hooks"; cp "${REPO_ROOT}/.claude/hooks/premodelswitch-guard.sh" "${sd}/m/.claude/hooks/"
+    sed -i '$s/^exit 0$/exit 2/' "${sd}/m/.claude/hooks/premodelswitch-guard.sh"; cp "${sd}/settings.json" "${sd}/m/.claude/settings.json"
+    got_v="$(LC_ALL=C bash "${REPO_ROOT}/.claude/validation/veto-onfailure-check.sh" "${sd}/m" --format tsv 2>&1 || true)"
+    if grep -q 'premodelswitch-guard' <<< "${got_v}"; then record_pass "veto-onfailure: (c2) a guarda de modelo não veta; se voltar a vetar sem block, a REGRA 101 acusa"
+    else record_fail "veto-onfailure: (c2) guarda de modelo" "a cópia que veta não foi acusada: $(head -c 200 <<< "${got_v}")"; fi
+  else record_fail "veto-onfailure: (c2) guarda de modelo" "voltou a ter exit 2: declare onFailure block e ponha-a na lista do caso (c)"; fi
   rm -rf "${sd}"
   # (m) MUTANTES — revertem cada cura na CÓPIA da guarda e EXIGEM que o caso nomeado reprove
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"; mkdir -p "${sb}/.claude/validation"
@@ -58445,7 +58449,7 @@ run_hooks_python_isolated_selftests() {
   : > "${proj}/ops/pr-merge-verified.sh"
   git -C "${proj}" init -q -b feat 2>/dev/null
   git -C "${proj}" remote add origin https://github.com/onion-bancada/core.git 2>/dev/null
-  printf 'axes:\n  - id: E6-fronteira-modelos\n    last_run: 2026-11-04\n    session_models:\n      - claude-opus-5\n' > "${proj}/docs/onion/radar-baselines.yaml"
+  printf 'axes:\n  - id: E6-fronteira-modelos\n    last_run: 2026-11-04\n    session_models:\n      - claude-opus-5\n    session_floor: claude-sonnet-5\n' > "${proj}/docs/onion/radar-baselines.yaml"
   local moat_armed=0
   if [ -f "${REPO_ROOT}/ops/moat-targets.tsv" ]; then
     cp "${REPO_ROOT}/ops/moat-targets.tsv" "${proj}/ops/moat-targets.tsv"; moat_armed=1
@@ -58476,13 +58480,20 @@ moat|pretooluse-moat-gate.sh|systemctl restart onion-vps-bridge|systemctl status
   _hpi_run() {  # <projeto> <hook> <cwd> <payload> [VAR=val ...]
     local p="$1" h="$2" w="$3" j="$4" r=0; shift 4
     printf '%s' "${j}" | (cd "${w}" && env LC_ALL=C CLAUDE_PROJECT_DIR="${p}" TASK_MANAGER_PROVIDER=linear TM_ENV_FILE=/nao-existe \
-        ONION_MODEL_SWITCH_LOG="${d}/m.log" ONION_RADAR_BASELINES="${p}/docs/onion/radar-baselines.yaml" "$@" \
+        ONION_MODEL_LINEUP_STATE="${d}/lineup" ONION_MODEL_LINEUP_CARD=off ONION_MODEL_SWITCH_LOG="${d}/m.log" ONION_RADAR_BASELINES="${p}/docs/onion/radar-baselines.yaml" "$@" \
         bash "${p}/.claude/hooks/${h}" >/dev/null 2>"${d}/err") || r=$?
     printf '%s' "${r}"
   }
+  # A guarda de modelo só libera (KG-365), e rc 0 também sai quando um módulo plantado a engana: aí ela não lê o evento e
+  # não registra nada. O que se mede é «rc:registro»; «0:» é a guarda enganada.
+  _hpi_run_model() {
+    local r; rm -f "${d}/m.log"; r="$(_hpi_run "$@")"
+    printf '%s:%s' "${r}" "$(tail -n 1 "${d}/m.log" 2>/dev/null | python3 -I -c 'import json,sys; j=json.loads(sys.stdin.read()); print("/".join(j[k] for k in ("decision","ladder","from","to")))' 2>/dev/null)"
+  }
+  local HPI_RUN=_hpi_run
   _hpi_case() {  # <nome> <esperado> <projeto> <hook> <cwd> <payload> [VAR=val ...]
     local nm="$1" want="$2" p="$3" h="$4" w="$5" j="$6" got; shift 6
-    got="$(_hpi_run "${p}" "${h}" "${w}" "${j}" "$@")"
+    got="$("${HPI_RUN}" "${p}" "${h}" "${w}" "${j}" "$@")"
     if [ "${got}" = "${want}" ]; then record_pass "hooks-python-isolated: ${nm} (rc=${want})"
     else record_fail "hooks-python-isolated: ${nm}" "esperava rc=${want}, veio rc=${got}; $(head -c 200 "${d}/err" 2>/dev/null)"; fi
   }
@@ -58507,15 +58518,17 @@ moat|pretooluse-moat-gate.sh|systemctl restart onion-vps-bridge|systemctl status
     _hpi_case "${v}: JSON truncado, perigoso"            2 "${proj}" "${hook}" "${d}"     "${jb%\}\}}"
     _hpi_case "${v}: JSON truncado, honesto"             0 "${proj}" "${hook}" "${d}"     "${jd%\}\}}"
   done <<< "${vetos}"
-  # o veto de troca de modelo lê outro formato de JSON
-  local mb mg mh="premodelswitch-guard.sh"
+  # a guarda de troca de modelo lê outro formato de JSON
+  local mb mg mh="premodelswitch-guard.sh" md="0:allow/degraded/claude-opus-5/claude-sonnet-5" mu="0:allow/restored/claude-sonnet-5/claude-opus-5"
+  HPI_RUN=_hpi_run_model
   mb='{"hook_event_name":"PreModelSwitch","from_model":"claude-opus-5","to_model":"claude-sonnet-5","requested_model":"claude-sonnet-5","source":"picker"}'
   mg='{"hook_event_name":"PreModelSwitch","from_model":"claude-sonnet-5","to_model":"claude-opus-5","requested_model":"claude-opus-5","source":"picker"}'
-  _hpi_case "model: cwd limpo, downgrade"                2 "${proj}" "${mh}" "${d}"   "${mb}"
-  _hpi_case "model: módulo sombra no cwd, downgrade"     2 "${proj}" "${mh}" "${lab}" "${mb}"
-  _hpi_case "model: sombra no cwd, modelo do lineup"     0 "${proj}" "${mh}" "${lab}" "${mg}"
-  _hpi_case "model: python3 quebrado, downgrade"         2 "${proj}" "${mh}" "${d}"   "${mb}" PATH="${shim}:${PATH}"
-  _hpi_case "model: JSON truncado, downgrade"            2 "${proj}" "${mh}" "${d}"   "${mb%\}}"
+  _hpi_case "model: cwd limpo, downgrade"                "${md}" "${proj}" "${mh}" "${d}"   "${mb}"
+  _hpi_case "model: módulo sombra no cwd, downgrade"     "${md}" "${proj}" "${mh}" "${lab}" "${mb}"
+  _hpi_case "model: sombra no cwd, modelo do lineup"     "${mu}" "${proj}" "${mh}" "${lab}" "${mg}"
+  _hpi_case "model: python3 quebrado, downgrade"         "${md}" "${proj}" "${mh}" "${d}"   "${mb}" PATH="${shim}:${PATH}"
+  _hpi_case "model: JSON truncado, downgrade"            "${md}" "${proj}" "${mh}" "${d}"   "${mb%\}}"
+  HPI_RUN=_hpi_run
   # Read: a guarda de segredo não trava a leitura legítima com a análise morta
   local rb rg; rb="$(printf '{"tool_name":"Read","tool_input":{"file_path":"/x/.e%s"}}' 'nv')"; rg='{"tool_name":"Read","tool_input":{"file_path":"/x/modulo.py"}}'
   _hpi_case "env: python3 quebrado, Read de segredo"     2 "${proj}" pretooluse-env-guard.sh "${d}" "${rb}" PATH="${shim}:${PATH}"
@@ -58560,10 +58573,10 @@ moat|pretooluse-moat-gate.sh|systemctl restart onion-vps-bridge|systemctl status
   _hpi_kill() {  # <nome> <arquivo> <velho> <novo> <hook> <cwd> <payload> <rc-limpo> <rc-com-mutante> [VAR=val ...]
     local nm="$1" f="$2" old="$3" new="$4" h="$5" w="$6" j="$7" clean="$8" want="$9" got; shift 9
     _hpi_fresh
-    got="$(_hpi_run "${mut}" "${h}" "${w}" "${j}" "$@")"
+    got="$("${HPI_RUN}" "${mut}" "${h}" "${w}" "${j}" "$@")"
     [ "${got}" = "${clean}" ] || { record_fail "hooks-python-isolated: (m) cópia limpa: ${nm}" "esperava rc=${clean}, veio rc=${got}: o arranjo do mutante está errado, nada conta"; return; }
     _hpi_mutate "${f}" "${old}" "${new}" || { record_fail "hooks-python-isolated: (m) mutante não aplicou" "${nm}"; return; }
-    got="$(_hpi_run "${mut}" "${h}" "${w}" "${j}" "$@")"
+    got="$("${HPI_RUN}" "${mut}" "${h}" "${w}" "${j}" "$@")"
     if [ "${got}" = "${want}" ]; then record_pass "hooks-python-isolated: (m) mutante morde: ${nm} (limpa rc=${clean} → mutante rc=${want})"
     else record_fail "hooks-python-isolated: (m) mutante NÃO morde" "${nm}: limpa rc=${clean}, mutante rc=${got}, esperava ${want}"; fi
   }
@@ -58577,7 +58590,9 @@ moat|pretooluse-moat-gate.sh|systemctl restart onion-vps-bridge|systemctl status
   done <<< "${vetos}"
   jb="$(_hpi_payload "${lab}" "${envdanger}")"
   _hpi_kill "env: tirar o -I do analisador" .claude/hooks/pretooluse-env-guard.sh 'python3 -I -c "$GUARD_PY"' 'python3 -c "$GUARD_PY"' pretooluse-env-guard.sh "${lab}" "${jb}" 2 0
-  _hpi_kill "model: tirar o -I da leitura" .claude/hooks/premodelswitch-guard.sh "python3 -I -c '" "python3 -c '" premodelswitch-guard.sh "${lab}" "${mb}" 2 0
+  HPI_RUN=_hpi_run_model
+  _hpi_kill "model: tirar o -I da leitura" .claude/hooks/premodelswitch-guard.sh "python3 -I -c '" "python3 -c '" premodelswitch-guard.sh "${lab}" "${mb}" "${md}" "0:"
+  HPI_RUN=_hpi_run
   # (m-lib) o tokenizador roda por /dev/fd: o cwd não entra no caminho dele, o PYTHONPATH entra. A sombra chega por ali.
   jb="$(_hpi_payload "${d}" "git push --force origin main")"
   _hpi_kill "lib: tirar o -I do tokenizador" .claude/hooks/lib/invocation-lines.sh 'python3 -I /dev/fd/4' 'python3 /dev/fd/4' pretooluse-protect-main.sh "${d}" "${jb}" 2 0 PYTHONPATH="${ppath}"
@@ -58592,7 +58607,9 @@ except Exception: d={}'
   done <<< "${vetos}"
   jb="$(_hpi_payload "${d}" "${envdanger}")"
   _hpi_kill "env: JSON ilegível voltar a ser {}" .claude/hooks/pretooluse-env-guard.sh 'd = json.load(sys.stdin)' 'd = {}' pretooluse-env-guard.sh "${d}" "${jb%\}\}}" 2 0
-  _hpi_kill "model: JSON ilegível voltar a ser {}" .claude/hooks/premodelswitch-guard.sh 'd=json.load(sys.stdin)' "${FC_NEW}" premodelswitch-guard.sh "${d}" "${mb%\}}" 2 0
+  HPI_RUN=_hpi_run_model
+  _hpi_kill "model: JSON ilegível voltar a ser {}" .claude/hooks/premodelswitch-guard.sh 'd=json.load(sys.stdin)' "${FC_NEW}" premodelswitch-guard.sh "${d}" "${mb%\}}" "${md}" "0:"
+  HPI_RUN=_hpi_run
   if [ -x "${sysdir}/python3" ]; then
     jb="$(_hpi_payload "${d}" "${envdanger}")"
     _hpi_kill "env: site do usuário sem -I" .claude/hooks/pretooluse-env-guard.sh 'python3 -I -c "$GUARD_PY"' 'python3 -c "$GUARD_PY"' pretooluse-env-guard.sh "${d}" "${jb}" 2 0 PATH="${sysdir}:${PATH}" PYTHONUSERBASE="${ub}"
