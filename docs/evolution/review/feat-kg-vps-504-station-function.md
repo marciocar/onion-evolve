@@ -2,7 +2,8 @@
 branch: feat/kg-vps-504-station-function
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3f35987964c555e09e1e9ddcf3bd3880fb136c6250b0288ce5929fb831bf08a1
+reviewed_code_sha256: 3113591b4f4b839a9b4d1467143a3d2c3b9bb67d244e88f3305b0bb048ec7f10
 reviewed_head: a4360740f90a90bd0be425d5fdeeb6650714a746
 findings_total: 7
 findings_real: 7
