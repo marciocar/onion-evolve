@@ -21,7 +21,7 @@
 # Exit: 0 forma certa (com --run: nada violado e nada sem medida) · 1 forma errada ou item VIOLADO ·
 #       2 não medido (registro ou PyYAML ausente, item que não mediu) ou uso errado. O 1 vence o 2.
 #       No --report: 0 nada vencido nem violado · 1 há item vencido ou violado · 2 não mediu (registro ausente ou com
-#       forma errada, check sem medida, fonte ou data ilegível, chave repetida num grafo,
+#       forma errada, check sem medida, fonte ou data ilegível, chave repetida num grafo, lista ou mapa onde se espera texto,
 #       erro não previsto numa fonte, relatório que não pôde ser montado). Também ali o 1 vence o 2, e a lacuna sai escrita.
 #
 # HARD (rc 1): unreadable-yaml · empty-registry · bad-item · missing-field · missing-owner · missing-evidence ·
@@ -98,9 +98,19 @@ if report:
     sys.excepthook = last_resort
 
 
+SCALAR = (str, int, float, datetime.date, type(None))   # bool é int, e datetime é date
+
+
+def plain(value, limit=120):
+    """O começo do valor. Só escalar vira texto: str() de lista ou mapa com alias aninhado monta gigabytes antes do corte."""
+    if not isinstance(value, SCALAR):
+        return "não é texto"
+    return (value if isinstance(value, str) else str(value))[:limit]
+
+
 def clean(value, limit=120):  # texto alheio: sem controle nem quebra de linha, sem crase (o harness executa bang+crase), sem cerca
-    text = "".join(c if c.isprintable() else "?" for c in str(value))
-    return text.replace("`", "'").replace("<<<", "‹‹‹").replace(">>>", "›››")[:limit]
+    text = "".join(c if c.isprintable() else "?" for c in plain(value, limit))
+    return text.replace("`", "'").replace("<<<", "‹‹‹").replace(">>>", "›››")
 
 
 def bad(where, code, message):
@@ -252,8 +262,7 @@ def note(name, reason):
     if (name, reason) in noted:
         return
     noted.add((name, reason))
-    shown = clean(name, None)
-    shown = shown if len(shown) <= 120 else f"{shown[:50]}…{shown[-69:]}"
+    shown = clean(name if len(name) <= 120 else f"{name[:50]}…{name[-69:]}")
     gaps.append(f"{shown}: {clean(reason, None)}")
 
 
@@ -299,8 +308,15 @@ def read_date(rel, field, value):
     """A data, ou None. Presente e ilegível é lacuna; ausente é com quem chama."""
     day = to_date(value)
     if value is not None and day is None:
-        note(rel, f"{field} não é AAAA-MM-DD ({str(value)[:120]})")
+        note(rel, f"{field} não é AAAA-MM-DD ({plain(value)})")
     return day
+
+
+def read_text(rel, field, value):
+    """O valor limpo. Lista, mapa ou binário no lugar de texto é lacuna."""
+    if not isinstance(value, SCALAR):
+        note(rel, f"{field} não é texto")
+    return clean(value)
 
 
 def read_graph(rel):
@@ -312,6 +328,9 @@ def read_graph(rel):
         note(rel, "sem lista de nós legível")
         return None
     meta = doc.get("meta") if isinstance(doc.get("meta"), dict) else {}
+    for k in ("edges", "external_edges"):
+        if doc.get(k) is not None and not (isinstance(doc[k], list) and all(isinstance(e, dict) for e in doc[k])):
+            note(rel, f"{k} não é lista de mapas")
     edges = [e for k in ("edges", "external_edges") if isinstance(doc.get(k), list) for e in doc[k] if isinstance(e, dict)]
     return {"meta": meta, "nodes": nodes, "edges": edges}
 
@@ -347,7 +366,7 @@ def dissections(paths, graphs, replaced, known, emerging):
             g = graphs.get(rel)
             if g is None:
                 continue
-            name = clean(g["meta"].get("x_dissect_tool") or g["meta"].get("id") or rel)
+            name = read_text(rel, "x_dissect_tool ou id", g["meta"].get("x_dissect_tool") or g["meta"].get("id") or rel)
             due = read_date(rel, "review_after", g["meta"].get("review_after"))
             verdicts = [n for n in g["nodes"] if filled(n.get("x_dissect_verdict")) and n.get("status") not in ("refuted", "superseded")]
             live = [n for n in verdicts if (rel, n["id"]) not in replaced]
@@ -435,11 +454,14 @@ def full_report(items):
     axes = []
     with source(BASELINES):
         baselines = read_yaml(BASELINES)
-        listed = baselines.get("axes") if baselines is not None else []
-        if isinstance(listed, list) and all(isinstance(a, dict) for a in listed):
+        listed = baselines.get("axes") if baselines is not None else None
+        if isinstance(listed, list) and listed and all(isinstance(a, dict) for a in listed):
             axes = listed
-        else:
+        elif baselines is not None:
             note(BASELINES, "sem lista de eixos legível")
+        for n, a in enumerate(axes, 1):
+            if a.get("kg") is not None and not filled(a["kg"]):
+                note(BASELINES, f"kg do eixo {n} não é caminho")
         for kg in [norm(a["kg"]) for a in axes if filled(a.get("kg"))]:
             if kg not in radar_paths:
                 radar_paths.append(kg)
@@ -451,7 +473,7 @@ def full_report(items):
             for e in read[rel]["edges"] if read[rel] else []:
                 if e.get("edge_type") == "SUPERSEDES" and isinstance(e.get("to"), str):
                     target, _, node = e["to"].rpartition("#")
-                    replaced[(norm(target) or rel, node)] = str(e.get("from"))
+                    replaced[(norm(target) or rel, node)] = read_text(rel, "from de SUPERSEDES", e.get("from"))
 
     up, declared, broken, late, entering, leaving, expired, emerging, undated = [], [], [], [], [], [], set(), set(), []
     for item, (state, why) in zip(items, states):
@@ -496,9 +518,10 @@ def full_report(items):
     stale = []
     for n, a in enumerate(axes, 1):
         with source(f"{BASELINES}, eixo {n}"):
-            ran = read_date(BASELINES, f"last_run do eixo {str(a.get('id'))[:120]}", a.get("last_run"))
+            axis = read_text(BASELINES, f"id do eixo {n}", a.get("id"))
+            ran = read_date(BASELINES, f"last_run do eixo {axis}", a.get("last_run"))
             if a.get("last_run") is None or (ran and past(ran, AXIS_DAYS)):
-                stale.append(f"{clean(a.get('id'))} ({ran or 'sem data'})")
+                stale.append(f"{axis} ({ran or 'sem data'})")
     count = {s: sum(x == s for x, _ in states) for s in SEEN}
     print(f"Arquiteto: {len(gaps)} lacunas, {len(late)} vencidos, {count['violated']} violados, {count['unmeasured']} não medidos, "
           f"{len(undated)} sem data de revisão; fontes: {len(items)} itens do registro, {len(dissect_paths)} grafos de dissecação e {len(radar_paths)} de radar")
