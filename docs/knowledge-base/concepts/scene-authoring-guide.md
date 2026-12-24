@@ -282,7 +282,7 @@ tirado da URL.
 | `/index3d.html` | 301 para `/3d`, com a query | — |
 | `/scene.js`, `/scene-core.js`, `/scene3d.js`, `/scene.css` | os arquivos do visor | ETag forte e `no-cache` |
 | `/api/scene` | a cena pública: salas, estações, estados, títulos dos atores, fontes; **sem** o binding | ETag forte e `no-cache` |
-| `/api/state` | o estado resolvido, mais `view` e `view_reason` | `no-store`, sem ETag |
+| `/api/state` | o estado resolvido, mais `view`, `view_reason` e [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) | `no-store`, sem ETag |
 | outro caminho | 404 | — |
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
@@ -296,12 +296,58 @@ tirado da URL.
 - **ETag e gzip:** `If-None-Match` igual responde 304 sem corpo. Com `Accept-Encoding: gzip` e corpo de 256 bytes
   ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
 - **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
-  `{"same": true, "age_s": N}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com a `rev` nova.
-  A revisão é `sha256(rev|status|at)` do retrato.
+  `{"same": true, "age_s": N, "calls_ages": [...]}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
+  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, e o `calls` sem as idades.
 - **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
   porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
 - **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
-- **Flags:** `--scene <cena>`, `--tsv <arquivo>`, `--port <N>` (0 a 65535; `0` deixa o sistema escolher) e `--demo`.
+- **Flags:** `--scene <cena>`, `--tsv <arquivo>`, `--port <N>` (0 a 65535; `0` deixa o sistema escolher), `--calls <censo.tsv>`,
+  `--operator` e `--demo`.
+
+### O bloco `calls`: o que espera o maestro (KG-vps-543)
+
+O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já existem. Quem desenha só lê: não chama o
+`gh` e não guarda fila própria. A forma está em `schema/scene-calls.v1.schema.json`.
+
+```json
+{"sources": [
+   {"kind": "session", "machine": null, "status": "unmeasured", "at": null, "age_s": null, "stale_after": 1500,
+    "reason": "a sessão ainda não publica o sinal de que espera resposta"},
+   {"kind": "ask", "machine": null, "status": "measured", "at": "2026-12-24T03:45:41+00:00", "age_s": 0,
+    "stale_after": 1500, "reason": ""},
+   {"kind": "merge", "machine": null, "status": "stale", "at": "2026-12-24T00:45:41+00:00", "age_s": 10800,
+    "stale_after": 1500, "reason": "repos medidos: 2 de 2; o censo tem 3 h 00 min"}],
+ "items": [
+   {"id": "528dae4ede0075d1", "kind": "ask", "station": "sessions/hub", "since": "2026-12-24T03:35:30Z", "state": "open"}]}
+```
+
+| Campo | Regra |
+|---|---|
+| `sources[].status` | `measured`, `degraded` (medido em parte), `stale` (acima do `stale_after`) ou `unmeasured`. Fonte ausente ou inválida é `unmeasured`, nunca uma lista vazia calada |
+| `sources[].machine` | `null` é esta máquina. A outra sai `machine-1` na visão pública e com o nome na do operador; as três classes dela saem `unmeasured` |
+| `items[].kind` | `ask` (`maestro-ask.sh`, lido na hora) ou `merge` (só a linha do censo com actor `maestro-com-!`). `session` está no contrato, e o sinal dela é a fatia 2: até lá, a fonte sai `unmeasured` |
+| `items[].id` | opaco, e muda quando o servidor reinicia: não o guarde |
+| `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
+| `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null` |
+| `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido |
+| `items[].label` | **só** com `--operator`. O padrão é a visão pública, sem `label` |
+
+- **A frase «nada espera você» exige todas as fontes `measured` e zero item.** Fora disso, diga o que não foi medido.
+- **Fonte velha mantém os itens:** é o último conhecido, com a hora em `at`.
+- **Sessão ociosa com fila pronta não entra:** despachar é da batuta. Ela segue em `needs_you` do ator.
+- **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
+- **`--demo` não lê fonte real.** O tour público não leva `calls`.
+
+O servidor não roda o censo de PRs: ele lê o último arquivo gravado. Quem o grava troca o arquivo de uma vez:
+
+```bash
+d="${ONION_CALLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/onion/calls}"; mkdir -p "$d"
+bash .claude/validation/decide-census.sh . --tsv --measure --foreign-repo <dono/nome> > "$d/.new" && mv "$d/.new" "$d/decide-latest.tsv"
+```
+
+**LIMITES:** o agendamento desse comando ainda não existe, e sem o arquivo a fonte `merge` sai `unmeasured`. O censo só vê
+os repos pedidos em `--foreign-repo`: sem nenhum, `merge` sai `measured` com «repos medidos: 1 de 1», e o PR deste repo
+nunca entra, porque a sessão o mergeia.
 
 ## 5. O tour congelado
 

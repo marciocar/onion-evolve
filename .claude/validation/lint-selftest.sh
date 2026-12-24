@@ -81997,11 +81997,13 @@ _scene3d_browser() {
 run_scene_selftests() {
   echo ""
   echo "▸ scene — contrato scene.v1 (lint com os defeitos nomeados, com mutante), adaptador baton-pulse e visor local só leitura (SAC-1154), visor 3D (SAC-1211), fatia 3: .meta fora de UTF-8 e os achados 2 a 6 do SAC-1154 (KG-76), fatia 4: o que espera você (KG-114), fatia 5: teclas, o que mudou e o minimapa (KG-115), fatia 6: polling por ?sig (KG-116), fatia 8: objetos de cena, tour e painel em pt-BR (KG-124), fatia 11: atalho, cache e estado da tela no servidor (KG-129), fatia 12: o verbo do 3D, luz, ofertas e foco guiado (KG-130), descoberta de estações (SAC-1513)"
-  # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
+  # selftest-covers: .claude/utils/scene/viewer/scene-core.js .claude/utils/scene/scene_lint.py .claude/utils/scene/schema/scene.v1.schema.json .claude/utils/scene/demo/scene.demo.yaml .claude/utils/scene/adapter_baton_pulse.py .claude/utils/scene/demo/pulse-latest.demo.tsv .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/schema/scene-calls.v1.schema.json .claude/utils/scene/viewer/index.html .claude/utils/scene/viewer/scene.js .claude/utils/scene/viewer/scene.css .claude/utils/scene/scene_viewer_check.py .claude/utils/scene/viewer/index3d.html .claude/utils/scene/viewer/scene3d.js
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out rc code
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
   sb="$(TMPDIR=/tmp mktemp -d)"
+  # o servidor da cena lê o registro de perguntas e o censo de PRs: a bancada nunca lê os desta máquina (KG-vps-543)
+  local -x ONION_ASK_DIR="${sb}/no-asks" ONION_CALLS_DIR="${sb}/no-calls"
   _sc_lint() { if out="$(python3 -I "$1" "$2" 2>&1)"; then rc=0; else rc=$?; fi; }
   # fixtures: cada uma é a cena da demo com UM defeito injetado (o resto da cena segue válida)
   python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY'
@@ -82175,11 +82177,11 @@ print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(ge
       local got="$(_sc_code "${u}/") $(_sc_code -H "Host: evil.example:${p}" "${u}/") $(_sc_code -X POST "${u}/api/state") $(_sc_code -X PUT "${u}/") $(_sc_code -X DELETE "${u}/") $(_sc_code --path-as-is "${u}/../scene_lint.py")"
       if [ "${got}" = "200 403 405 405 405 404" ]; then record_pass "scene: (l) visor: GET 200, Host estranho 403, POST/PUT/DELETE 405, caminho fora da lista 404"
       else record_fail "scene: (l)" "esperado «200 403 405 405 405 404», veio «${got}»"; fi
-      # (m) polling por revisão (KG-116): ?sig=<a mesma> devolve só {same, age_s}, sem corpo de estado; ?sig ausente e
+      # (m) polling por revisão (KG-116): ?sig=<a mesma> devolve só {same, age_s, calls_ages}, sem corpo de estado; ?sig ausente e
       #     ?sig diferente devolvem o estado inteiro com a rev; e a cena pública não leva o binding
       local body; body="$(_sc_sig_probe "${u}")"
-      if [ "${body}" = "age_s,same|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
-      else record_fail "scene: (m)" "esperado «age_s,same|full|full», veio «${body}»"; fi
+      if [ "${body}" = "age_s,calls_ages,same|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
+      else record_fail "scene: (m)" "esperado «age_s,calls_ages,same|full|full», veio «${body}»"; fi
       body="$(curl -s -m 5 "${u}/api/scene")"
       if grep -q 'binding\|demo-core' <<< "${body}"; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
       else record_pass "scene: (m) /api/scene não leva o binding nem o nome do repo"; fi
@@ -82220,7 +82222,7 @@ print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(ge
     else record_fail "scene: (n4)" "lido=${j}"; fi
     _sc_srv_down
     # (o) MUTANTE: sem a checagem de Host, o Host estranho passa (200). Prova que (l) depende dela.
-    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
+    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
     if python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a="            if self.headers.get(\"Host\", \"\") not in allowed_hosts:"
 if s.count(a)!=1: sys.exit(3)
@@ -82257,7 +82259,7 @@ print(ask(ok), ask(""), ask(ok + f"Host: evil.example:{u.port}\r\n"))
 ' "$1" 2>/dev/null || echo down; }
     local h_real h_mut
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; h_real="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
-    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
+    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
     if python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a="            if len(self.headers.get_all(\"Host\") or []) != 1:"
 if s.count(a)!=1: sys.exit(3)
@@ -82359,7 +82361,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     r3d="$(curl -s -m 5 -o "${sb}/3d.html" -w '%{http_code} %{content_type}' "${u}/3d" || true)"
     rjs="$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' "${u}/scene3d.js" || true)"; _sc_srv_down
     b3d="$(cat "${sb}/3d.html" 2>/dev/null || true)"
-    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
+    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutroute/scene_server.py" '    "/3d": ("index3d.html", "text/html; charset=utf-8"),
 ' ''; then
       _sc_srv_up "${sb}/mutroute/scene_server.py"; u="$(cat "${sb}/url")"; rmut="$(_sc_code "${u}/3d")"; _sc_srv_down
@@ -82374,10 +82376,10 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
                'm2b~.get("sig", [""])[0]~.get("rev", [""])[0]~lê ?rev em vez de ?sig' \
                'm2c~payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
       IFS='~' read -r mid manc msub _ <<< "${mut}"
-      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
+      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
         _sc_srv_up "${sb}/mutsig/scene_server.py"; mgot="$(_sc_sig_probe "$(cat "${sb}/url")")"; _sc_srv_down
-        if [ "${mgot}" != "age_s,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
+        if [ "${mgot}" != "age_s,calls_ages,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
         else record_fail "scene: (${mid}) mutante" "sobreviveu ou não subiu: «${mgot}»"; fi
       else record_fail "scene: (${mid})" "âncora do mutante não casou 1 vez no scene_server.py"; fi
     done
@@ -82793,7 +82795,7 @@ PY
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; csp_real="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
     if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, no 403, 404, 405 e HEAD, e nos erros da biblioteca por socket cru (400, 505, HTTP/0.9, 414, 431, e HEAD 505 (também com tab e com branco inicial) e 431 sem corpo), todos com Connection: close"
     else record_fail "scene: (u)" "CSP divergente: «${csp_real}»"; fi
-    rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
+    rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
     # o mutante «sem connect-src» saiu: o default-src 'self' cobre a conexão e ele não mudava a semântica; o que
     # afrouxa a barreira é o default-src *
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "CSP = \"default-src 'self';" "CSP = \"default-src *;"; then
@@ -82848,7 +82850,7 @@ PY
     local dom_real dom_mut
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
     dom_real="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
-    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
+    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
     if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mut3d/viewer/scene3d.js" "${fb_anchor}" "if (!gl) { return; }"; then
       _sc_srv_up "${sb}/mut3d/scene_server.py"; u="$(cat "${sb}/url")"
       dom_mut="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
@@ -82966,7 +82968,7 @@ PY
     local dom2 dom3 domm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
     dom2="$(_scene3d_dom "${u}/")"; dom3="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
-    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
+    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutk7/viewer/scene-core.js" "String(m.count)" "'0'"; then
       _sc_srv_up "${sb}/mutk7/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${dom2}" ]; then record_skip "scene: (k7) o navegador (${br##*/}) não devolveu DOM: a cápsula não foi medida"
@@ -83263,7 +83265,7 @@ d = json.load(urllib.request.urlopen(sys.argv[1] + "/api/state", timeout=5)); pr
                 'JSON do 301|json.dumps({"moved": moved}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
                 'q=0|                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))|                    return True'; do
       IFS='|' read -r yname yold ynew <<< "${yrow}"
-      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
+      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcache/scene_server.py" "${yold}" "${ynew}"; then
         _sc_srv_up "${sb}/mutcache/scene_server.py"; ym="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
         if [ "${ym}" != "${want_cache}" ] && [ "${ym}" != "down" ]; then record_pass "scene: (y1m) mutante sem o ${yname}: a sonda vê a diferença"
@@ -83287,14 +83289,14 @@ PY
     if [ "${yv}" = "ready False;error True;empty True;empty True;" ]; then record_pass "scene: (y2) /api/state diz a tela: ready na demo, error no retrato recusado, empty sem ator e sem casamento, com o motivo"
     else record_fail "scene: (y2)" "esperado «ready False;error True;empty True;empty True;», veio «${yv}»"; fi
     # (y2m) MUTANTE: o servidor que diz sempre ready; o retrato recusado deixa de ser error
-    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
+    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutview/scene_server.py" '        result["view"], result["view_reason"] = view_of(result)' '        result["view"], result["view_reason"] = "ready", ""'; then
       _sc_srv_with "${sb}/mutview/scene_server.py" "${sc}/demo/scene.demo.yaml" "${sb}/bad-header.tsv"; ym="$(_sc_view "$(cat "${sb}/url")")"; _sc_srv_down
       if [ "${ym}" = "ready False" ]; then record_pass "scene: (y2m) mutante que diz sempre ready: o retrato recusado deixa de ser error, e o (y2) o pega"
       else record_fail "scene: (y2m)" "o mutante leu «${ym}»"; fi
     else record_fail "scene: (y2m)" "âncora não casou 1 vez no scene_server.py"; fi
     # (y3) arquivo do visor que sumiu responde 500 com JSON e o CSP, nunca a conexão fechada; o MUTANTE sem o try fecha
-    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
+    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
     rm -f "${sb}/gone/viewer/scene.css"
     _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"
     j="$(curl -s -m 5 -D - -o "${sb}/gone.body" "${u}/scene.css" | grep -ciE '^(HTTP/1.0 500|content-security-policy:)' || true)|$(grep -c 'viewer file unreadable: scene.css' "${sb}/gone.body" 2>/dev/null || true)"; _sc_srv_down
@@ -83322,7 +83324,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   else
     local la lm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; la=""; [ -n "${u}" ] && la="$(_scene3d_listen_addr "${u##*:}")"; _sc_srv_down
-    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
+    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutbind/scene_server.py" 'BIND = "127.0.0.1"' 'BIND = "127.0.0.2"'; then
       # o mutante imprime o endereço que escuta (127.0.0.2), não o 127.0.0.1: lê a porta de qualquer host impresso
       : > "${sb}/srv.log"; python3 -I "${sb}/mutbind/scene_server.py" --demo --port 0 > "${sb}/srv.log" 2>&1 &
@@ -83477,7 +83479,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
     local st_real st_net st_mut
     _sc_srv_tsv "${sc}/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
     st_real="$(curl -s -m 5 -w ' %{http_code}' "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; b,c=sys.stdin.read().rsplit(" ",1); print(json.loads(b)["status"], c)' 2>/dev/null || true)"; _sc_srv_down
-    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_server.py" "${sb}/mutnet/"
+    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_server.py" "${sb}/mutnet/"
     cp "${sb}/mututf/adapter_baton_pulse.py" "${sb}/mutnet/" 2>/dev/null || true
     _sc_srv_tsv "${sb}/mutnet/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
     st_net="$(curl -s -m 5 "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(d["status"], "falhou" in d["reason"])' 2>/dev/null || true)"; _sc_srv_down
@@ -83558,7 +83560,7 @@ TWOEOF
   else record_fail "scene: (v12m)" "mutação não aplicada: o min do stale_after não casou 1 vez no adapter_baton_pulse.py"; fi
   # (v11) porta fora de 0–65535: uso errado, rc 2 sem traceback; o MUTANTE sem a conferência da faixa cai no OverflowError
   if out="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port 70000 2>&1)"; then rc=0; else rc=$?; fi
-  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
+  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
   if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutrange/scene_server.py" '                if not 0 <= port <= 65535:' '                if False:'; then
     if mout="$(timeout 10 python3 -I "${sb}/mutrange/scene_server.py" --demo --port 70000 2>&1)"; then mrc=0; else mrc=$?; fi
     if [ "${rc}" = "2" ] && ! grep -q Traceback <<< "${out}" && grep -q Traceback <<< "${mout}"; then record_pass "scene: (v11) porta 70000 sai rc 2 sem traceback; o mutante sem a conferência da faixa cai com traceback"
@@ -83594,7 +83596,7 @@ TWOEOF
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; busy_port="${u##*:}"
     if [ -n "${busy_port}" ]; then
       if out_busy="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port "${busy_port}" 2>&1)"; then rc_busy=0; else rc_busy=$?; fi
-      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
+      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutport/scene_server.py" '    except OSError as exc:
         # porta ocupada' '    except ZeroDivisionError as exc:
         # porta ocupada'; then
@@ -83791,7 +83793,7 @@ PY
   else
     local domz domzm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domz="$(_scene3d_dom "${u}/")"; _sc_srv_down
-    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
+    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz5/viewer/scene-core.js" "LIGHT_STALE = 0.4" "LIGHT_STALE = 1"; then
       _sc_srv_up "${sb}/mutz5/scene_server.py"; u="$(cat "${sb}/url")"; domzm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${domz}" ]; then record_skip "scene: (z5) o navegador (${br##*/}) não devolveu DOM: a luz não foi medida"
@@ -83897,7 +83899,7 @@ JS
     local domm dommm
     _sc_mob_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"; timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --window-size=390,844 --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true; rm -rf "${prof}"; }
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
-    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
+    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz8/viewer/scene-core.js" "line: \`Atrasada · \${src} das \${at}\`," "line: \`Atrasada · \${src} das \${at}; \${why}\`,"; then
       _sc_srv_up "${sb}/mutz8/scene_server.py"; u="$(cat "${sb}/url")"; dommm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
       if [ -z "${domm}" ]; then record_skip "scene: (z8) o navegador (${br##*/}) não devolveu DOM: a faixa não foi medida"
@@ -84086,7 +84088,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 DISCPY
   local dz_c dz_f dz_a dz_r
   while IFS='|' read -r dz_c dz_f dz_a dz_r; do
-    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
+    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
     if ! python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_fail "scene: (dz) ${dz_c}" "a cópia real reprovou"; continue; fi
     if ! python3 -I - "${sb}/mutdz/${dz_f}" "${dz_a}" "${dz_r}" <<'MUT'
 import sys
@@ -84157,6 +84159,198 @@ print(",".join(sorted(k)))' "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>/
   ad_m="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(sorted(a.SNAPSHOT_KINDS)))' "${sb}/v9m" 2>/dev/null)"
   if [ -n "${ad_m}" ] && [ "${ad_m}" != "${ad_k}" ] && [ "${ad_m}" != "${bp_k}" ]; then record_pass "scene: (v9-MUT) adaptador sem um kind do pulso não bate"
   else record_fail "scene: (v9-MUT)" "adaptador mutado=«${ad_m}»"; fi
+  # ── KG-vps-543 (fatia 1): o bloco `calls`, o que espera o maestro com fonte e idade. Cada caso roda na peça real, numa
+  #    cópia limpa no arranjo dos mutantes (o maestro-ask.sh fica ao lado, em ../orchestration) e reprova no mutante ──
+  cat > "${sb}/calls.py" <<'CALLSPY'
+import copy, http.server, json, os, re, shutil, sys, tempfile, threading, urllib.request, hashlib
+sys.dont_write_bytecode = True
+scdir, check, box = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3]
+sys.path.insert(0, scdir)
+root = tempfile.mkdtemp(dir=box)
+NOW, H3 = 1766500000, 3 * 3600
+asks, census = os.path.join(root, "asks"), os.path.join(root, "calls", "decide-latest.tsv")
+os.environ.update(ONION_ASK_DIR=asks, ONION_CALLS_DIR=os.path.dirname(census), ONION_ASK_NOW=str(NOW), SESSION_SIGNAL_HOST="vps")
+import adapter_baton_pulse as A, scene_calls as C, scene_lint
+demo = os.path.join(scdir, "demo")
+scene = scene_lint.load_yaml(os.path.join(demo, "scene.demo.yaml"))
+os.makedirs(asks, mode=0o700); os.makedirs(os.path.dirname(census))
+def ask(key, since, deadline, q="", raw=None):
+    open(os.path.join(asks, key + ".ask"), "w").write(raw or f"{key}\tdona\tsid-1\t{since}\t{deadline}\t{q}\n")
+def line(**kw): return "\t".join(str(kw.get(k, "")) for k in C.CENSUS_HEADER)
+def merge(ref, actor, since="2025-12-23T10:00:00Z", via="gh -R"): return line(kind="merge", ref=ref, label="titulo-secreto", actor=actor, since=since, via=via)
+def end(done="MEASURED", scope="2/2"): return line(kind="measure", ref="merge", origin="-", label=scope, state=done)
+def put(rows, age=60, header=None):
+    open(census, "w").write("\n".join(["\t".join(header or C.CENSUS_HEADER)] + rows) + "\n"); os.utime(census, (NOW - age, NOW - age))
+ask("demo-hub#Q_LIVE", NOW - 600, NOW + 3600, "pergunta-secreta"); ask("demo-ops#Q_OLD", NOW - 90000, NOW - 3600)
+OK = [merge("dono/demo-core#9", "maestro-com-!"), merge("PR#7", "faço-eu", via="gh"), merge("dono/demo-core#8", "faço-eu"), merge("PR#6", "outro-dono", via="gh")]
+put(OK + [end()])
+state = A.resolve(scene, os.path.join(demo, "pulse-latest.demo.tsv"), now=NOW)[0]
+def run(sc=scene, st=state, **kw): return C.project(sc, st, now=NOW, **kw)
+def src(d, kind, machine=None): return [s for s in d["sources"] if s["kind"] == kind and s["machine"] == machine][0]
+def items(d, kind): return [i for i in d["items"] if i["kind"] == kind]
+def shape(d):
+    schema = json.load(open(os.path.join(scdir, "schema", "scene-calls.v1.schema.json"), encoding="utf-8"))
+    return scene_lint.shape_errors(d, schema)
+ok = False
+if check == "shape":
+    two = copy.deepcopy(scene); two["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
+    good = [run(), run(operator=True), run(two), C.unmeasured("x")]
+    bad = run(); bad["items"][0]["title"] = "x"; bad2 = run(); bad2["sources"][0]["at"] = 7
+    ok = not any(shape(d) for d in good) and shape(bad) and shape(bad2) and all(d["items"] for d in good[:3])
+elif check == "session-unmeasured":   # a sessão nunca sai vazia: sem sinal, é não medida, com o motivo
+    s = src(run(), "session"); ok = s["status"] == "unmeasured" and s["reason"] and s["at"] is None
+elif check == "idle-queue":   # o hub da demo está IDLE_WITH_QUEUE e «sua vez»: é da batuta, não entra
+    ok = any(a["class"] == "IDLE_WITH_QUEUE" and a["needs_you"] for a in state["actors"]) and items(run(), "session") == [] and len(run()["items"]) == 3
+elif check == "missing":
+    os.remove(census); shutil.rmtree(asks); d = run()
+    ok = all(src(d, k)["status"] == "unmeasured" and src(d, k)["reason"] for k in ("ask", "merge")) and d["items"] == []
+elif check == "missing-ask":
+    shutil.rmtree(asks); d = run(); ok = src(d, "ask")["status"] == "unmeasured" and len(d["items"]) == 1
+elif check == "invalid":   # cabeçalho de outro contrato, censo cortado, gh que falhou, célula a menos, fora de UTF-8
+    ok = True
+    for rows, header in ((OK + [end()], C.CENSUS_HEADER[:-1]), (OK, None), (OK + [end("UNMEASURED", "0/1")], None), (["merge\tx", end()], None), ([], None)):
+        put(rows, header=header); d = run(); ok = ok and src(d, "merge")["status"] == "unmeasured" and items(d, "merge") == []
+    open(census, "wb").write(b"\xe1\n"); ok = ok and src(run(), "merge")["status"] == "unmeasured"
+elif check == "invalid-ask":   # o registro que outros podem escrever o maestro-ask.sh recusa (rc 2)
+    os.chmod(asks, 0o777); d = run(); ok = src(d, "ask")["status"] == "unmeasured" and items(d, "ask") == []
+elif check == "stale":
+    put(OK + [end()], age=H3); d = run(); s = src(d, "merge")
+    ok = s["status"] == "stale" and s["age_s"] == H3 and s["at"] == A._iso(NOW - H3) and len(items(d, "merge")) == 1
+elif check == "future":
+    put(OK + [end()], age=-H3); s = src(run(), "merge"); ok = s["status"] == "degraded" and s["age_s"] is None
+elif check == "partial":
+    put(OK + [end("PARTIAL", "1/2")]); d = run(); ok = src(d, "merge")["status"] == "degraded" and len(items(d, "merge")) == 1
+elif check == "bad-ask":
+    ask("demo-core#Q_BAD", 0, 0, raw="demo-core#Q_BAD\tdona\n"); d = run(); ok = src(d, "ask")["status"] == "degraded" and len(items(d, "ask")) == 2
+elif check == "maestro-only":
+    d = run(operator=True); ok = [i["label"] for i in items(d, "merge")] == ["dono/demo-core#9: titulo-secreto"] and items(d, "merge")[0]["since"] == "2025-12-23T10:00:00Z"
+elif check == "expired":
+    ok = {i["label"].partition(":")[0]: i["state"] for i in items(run(operator=True), "ask")} == {"demo-hub#Q_LIVE": "open", "demo-ops#Q_OLD": "unconfirmed"}
+elif check == "station":
+    by = {i["label"].split(":")[0]: i["station"] for i in run(operator=True)["items"]}
+    ok = by == {"demo-hub#Q_LIVE": "sessions/hub", "demo-ops#Q_OLD": "sessions/ops", "dono/demo-core#9": "sessions/core"}
+elif check in ("public", "public-station", "public-machine"):
+    sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
+    sc["discover"] = {"source": "baton-pulse", "kind": "session", "key": "repo", "map": {"ACTIVE": "working"}, "room_default": "sessions", "absent_after": 60}
+    ask("repo-privado#Q_X", NOW - 60, NOW + 60)
+    st = dict(state, actors=state["actors"] + [{"id": "repo-privado", "title": "Sessão repo-privado", "station": "sessions/repo-privado", "discovered": True}])
+    pub, op = run(sc, st), run(sc, st, operator=True); text = json.dumps(pub, ensure_ascii=False)
+    if check == "public": ok = len(pub["items"]) == 4 and not any("label" in i for i in pub["items"]) and all(i["label"] for i in op["items"]) and "secret" not in text and "dono" not in text
+    if check == "public-station": ok = "repo-privado" not in text and "sessions/repo-privado" in [i["station"] for i in op["items"]] and "sessions/hub" in text
+    if check == "public-machine": ok = "caderno" not in text and src(pub, "ask", "machine-1") and src(op, "ask", "caderno")
+elif check == "remote":   # da outra máquina nada chega: as três classes dela dizem não medido
+    sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
+    ok = [src(run(sc), k, "machine-1")["status"] for k in ("session", "ask", "merge")] == ["unmeasured"] * 3
+elif check == "opaque":
+    a, b, c = run(salt=b"a"), run(salt=b"a"), run(salt=b"b"); ids = [i["id"] for i in a["items"]]
+    ok = ids == [i["id"] for i in b["items"]] and not set(ids) & {i["id"] for i in c["items"]} and len(set(ids)) == 3
+elif check.startswith("server"):
+    import scene_server
+    os.environ.pop("ONION_ASK_NOW"); import time; t = int(time.time()); os.utime(census, (t - 60, t - 60))
+    shutil.rmtree(asks); os.makedirs(asks, mode=0o700); ask("demo-hub#Q_LIVE", t - 600, t + 3600, "pergunta-secreta")
+    def serve(**kw):
+        h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]
+        h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, **kw)
+        threading.Thread(target=h.serve_forever, daemon=True).start()
+        return lambda q="": json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state{q}", timeout=10))
+    get = serve()
+    if check == "server-public":
+        ok = len(get()["calls"]["items"]) == 2 and "label" not in json.dumps(get()["calls"]) and all(i["label"] for i in serve(operator=True)()["calls"]["items"])
+    elif check == "server-rev":   # a mudança só no calls também redesenha; sem mudança, a resposta curta traz as idades
+        rev = get()["rev"]; time.sleep(1.1); same = get("?sig=" + rev); ask("demo-ops#Q_NEW", t, t + 60)
+        ok = same.get("same") is True and same["calls_ages"][:2] == [None, 0] and same["calls_ages"][2] >= 60 and len(get("?sig=" + rev).get("calls", {"items": []})["items"]) == 3
+    elif check == "server-demo":
+        d = serve(demo=True)()["calls"]; ok = d["items"] == [] and {s["status"] for s in d["sources"]} == {"unmeasured"}
+    elif check == "server-fails":
+        def boom(*a, **k): raise KeyError("x")
+        C.read_asks = boom
+        try: d = get()["calls"]
+        except Exception: d = {"items": ["conexão fechada"], "sources": []}
+        ok = d["items"] == [] and {s["status"] for s in d["sources"]} == {"unmeasured"}
+print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
+CALLSPY
+  _kc_copy() {  # $1 = pasta do arranjo
+    rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
+  }
+  local kc_c kc_f kc_a kc_r kc_ctl=""
+  _kc_copy kcclean
+  for kc_c in shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
+              expired station public public-station public-machine remote opaque server-public server-rev server-demo server-fails; do
+    if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
+    else record_fail "scene: (kc) calls ${kc_c}" "$(_emit "${out}" | tail -3)"; fi
+    python3 -I "${sb}/calls.py" "${sb}/kcclean/scene" "${kc_c}" "${sb}" >/dev/null 2>&1 || kc_ctl="${kc_ctl} ${kc_c}"
+  done
+  if _mutant_clean_control "scene: (kc0) a cópia limpa do calls passa os casos" "$([ -z "${kc_ctl}" ]; echo $?)" "${kc_ctl}"; then
+  while IFS='~' read -r kc_c kc_f kc_a kc_r; do
+    _kc_copy kcmut
+    if ! _scene3d_mutate "${sc}/${kc_f}" "${sb}/kcmut/scene/${kc_f}" "${kc_a}" "${kc_r}"; then record_fail "scene: (kc-MUT) ${kc_c}" "âncora não casou 1 vez em ${kc_f}: ${kc_a}"; continue; fi
+    if out="$(python3 -I "${sb}/calls.py" "${sb}/kcmut/scene" "${kc_c}" "${sb}" 2>&1)"; then record_fail "scene: (kc-MUT) ${kc_c}" "o mutante passou: ${kc_a}"
+    elif grep -qF "${kc_c}: FAIL" <<< "${out}"; then record_pass "scene: (kc-MUT) ${kc_c} reprova sem a regra (${kc_f})"
+    else record_fail "scene: (kc-MUT) ${kc_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
+  done <<'KC'
+shape~schema/scene-calls.v1.schema.json~"at": {"type": ["string", "null"], ~"at": {
+session-unmeasured~scene_calls.py~sources = [_source("session", "unmeasured", NO_SIGNAL), asks, merges]~sources = [_source("session", "measured"), asks, merges]
+idle-queue~scene_calls.py~    for it in ask_items + merge_items:~    for it in ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["needs_you"]]:
+missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
+missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
+invalid~scene_calls.py~    if lines[0].split("\t") != header:~    if False:
+invalid~scene_calls.py~done not in ("MEASURED", "PARTIAL") or ~
+invalid-ask~scene_calls.py~"unmeasured", "o registro de perguntas não pôde ser lido"~"measured", ""
+stale~scene_calls.py~        if age > pulse.DEFAULT_STALE_AFTER:~        if False:
+stale~scene_calls.py~status, reason = "stale", f"{reason}; o censo tem {pulse.human_age(age)}"~status, reason, rows = "stale", "", []
+future~scene_calls.py~    if age < -pulse.CLOCK_SKEW_S:~    if False:
+partial~scene_calls.py~("measured" if done == "MEASURED" else "degraded")~"measured"
+bad-ask~scene_calls.py~ if bad else ("measured", "")~ if False else ("measured", "")
+maestro-only~scene_calls.py~ or r["actor"] != MAESTRO_ACTOR~
+expired~scene_calls.py~"vencida": "unconfirmed"~"vencida": "open"
+station~scene_calls.py~m.get("repo") == repo~True
+public~scene_calls.py~        if operator:~        if True:
+public-station~scene_calls.py~declared or operator~True
+public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
+remote~scene_calls.py~"unmeasured", NO_SIGNAL if k == "session"~"measured", NO_SIGNAL if k == "session"
+opaque~scene_calls.py~hmac.new(salt, ~hmac.new(b"x", 
+server-public~scene_server.py~operator=operator, demo=demo)~operator=True, demo=demo)
+server-rev~scene_server.py~|{scene_calls.signature(result['calls'])}~
+server-rev~scene_calls.py~k != "age_s" and not (k == "at" and s["kind"] == "ask")~k != "age_s"
+server-demo~scene_server.py~operator=operator, demo=demo)~operator=operator)
+server-fails~scene_server.py~        except Exception as exc:  # noqa: BLE001 (a rota~        except ZeroDivisionError as exc:  # noqa: BLE001 (a rota
+KC
+  fi
+  # (kc-e2e) do censo real ao calls: o cabeçalho é o do contrato, a linha measure diz quantos repos foram medidos, e a
+  #     saída sem --measure segue a de antes (quem já lê o TSV não vê linha nem coluna nova)
+  local kc_dc="${REPO_ROOT}/.claude/validation/decide-census.sh" kc_h kc_got
+  git init -q "${sb}/kcrepo" && git -C "${sb}/kcrepo" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
+  cat > "${sb}/kc-gh" <<'KCGH'
+#!/usr/bin/env bash
+case " $* " in
+  *" repo view "*) printf '%s\n' '{"rebaseMergeAllowed":true}' ;;
+  *" -R dono/demo-core "*) printf '%s\n' '[{"number":9,"title":"verde","headRefName":"f","isDraft":false,"updatedAt":"2026-12-20T10:00:00Z","statusCheckRollup":[{"name":"ci","status":"COMPLETED","conclusion":"SUCCESS"}]}]' ;;
+  *" -R "*) exit 1 ;;
+  *) printf '%s\n' '[]' ;;
+esac
+KCGH
+  chmod +x "${sb}/kc-gh"
+  _kc_census() {  # $1 = censo · resto = argumentos; imprime «placar estado | itens merge no calls | status da fonte»
+    local s="$1" m; shift
+    DECIDE_GH="${sb}/kc-gh" bash "${s}" "${sb}/kcrepo" --tsv --measure "$@" > "${sb}/kc.tsv" 2>/dev/null || { echo "censo-falhou"; return 0; }
+    m="$(tail -1 "${sb}/kc.tsv" | cut -f1,4,5 | tr '\t' ' ')"
+    printf '%s|' "${m}"
+    python3 -I "${sc}/scene_calls.py" "${sc}/demo/scene.demo.yaml" --tsv "${sc}/demo/pulse-latest.demo.tsv" --calls "${sb}/kc.tsv" 2>/dev/null \
+      | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(sum(i["kind"]=="merge" and i["since"]=="2026-12-20T10:00:00Z" and i["station"]=="sessions/core" for i in d["items"]), [s["status"] for s in d["sources"] if s["kind"]=="merge"][0], sep="|")' || echo "calls-falhou"
+  }
+  kc_got="$(_kc_census "${kc_dc}" --foreign-repo dono/demo-core) $(_kc_census "${kc_dc}" --foreign-repo dono/demo-core --foreign-repo dono/fora) $(_kc_census "${kc_dc}" --no-gh)"
+  if [ "${kc_got}" = "measure 2/2 MEASURED|1|measured measure 2/3 PARTIAL|1|degraded measure 0/0 UNMEASURED|0|unmeasured" ]; then record_pass "scene: (kc-e2e) do decide-census.sh real ao calls: medido, em parte e não medido"
+  else record_fail "scene: (kc-e2e)" "veio «${kc_got}»"; fi
+  kc_h="$(DECIDE_GH="${sb}/kc-gh" bash "${kc_dc}" "${sb}/kcrepo" --tsv 2>/dev/null)"
+  if ! grep -q '^measure' <<< "${kc_h}" && [ "$(head -1 <<< "${kc_h}")" = "$(printf 'kind\tref\torigin\tlabel\tstate\tvia\toptions\tincoming\tactor\taction\thint\task')" ]; then record_pass "scene: (kc-e2e) sem --measure o TSV do censo é o de antes"
+  else record_fail "scene: (kc-e2e) sem --measure" "a saída mudou: $(_emit "${kc_h}" | head -2)"; fi
+  if _scene3d_mutate "${kc_dc}" "${sb}/kc-census.sh" "'PARTIAL' if any(pr_repos)" "'MEASURED' if any(pr_repos)"; then
+    kc_got="$(_kc_census "${sb}/kc-census.sh" --foreign-repo dono/demo-core --foreign-repo dono/fora)"
+    if [ "${kc_got}" = "measure 2/3 MEASURED|1|measured" ]; then record_pass "scene: (kc-MUT) censo que chama de medido o que mediu em parte: o (kc-e2e) depende da regra"
+    else record_fail "scene: (kc-MUT) censo" "veio «${kc_got}»"; fi
+  else record_fail "scene: (kc-MUT) censo" "âncora não casou 1 vez no decide-census.sh"; fi
   rm -rf "${sb}"
 }
 _family run_scene_selftests
@@ -84647,11 +84841,11 @@ if len(sys.argv)<3 or sys.argv[2] in ("ages","ages-adiantada","curta-de-uma-maqu
     st=lambda z: (z["sources"]["notebook"]["status"],z["sources"]["local"]["status"])
     ok("envelhece-sozinha", still and st(x)==("measured","measured") and st(y)==("stale","measured") and x["rev"]!=y["rev"])
     t=time.time(); snap(local,R,t-30); snap(note,N,t-90); b=json.loads(short(sc))
-    ok("ages", set(b)=={"same","age_s","ages"} and set(b["ages"])=={"local","notebook"} and 30<=b["ages"]["local"]<=60 and 90<=b["ages"]["notebook"]<=120)
+    ok("ages", set(b)=={"same","age_s","ages","calls_ages"} and set(b["ages"])=={"local","notebook"} and 30<=b["ages"]["local"]<=60 and 90<=b["ages"]["notebook"]<=120)
     snap(note,N,time.time()+3600); ok("ages-adiantada", json.loads(short(sc))["ages"]["notebook"] is None)
     os.unlink(note); ok("ages-ausente", json.loads(short(sc))["ages"]["notebook"] is None)
     one=copy.deepcopy(sc); del one["sources"]["notebook"]; one["actors"]=one["actors"][:1]; one["discover"]["source"]="local"
-    import re; ok("curta-de-uma-maquina", re.fullmatch(rb'\{"same": true, "age_s": [0-9]+\}', short(one)) is not None)
+    import re; ok("curta-de-uma-maquina", re.fullmatch(rb'\{"same": true, "age_s": [0-9]+, "calls_ages": \[null, null, null\]\}', short(one)) is not None)
 sch=json.load(open(L.SCHEMA_PATH))
 def lint(x): return sorted({d[0] for d in L.lint(x,sch)})
 base_defects=L.lint(sc,sch); ok("lint-limpo", not base_defects)

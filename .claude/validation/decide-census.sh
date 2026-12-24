@@ -67,6 +67,9 @@
 #                                               [--foreign-repo <dono/nome>]... [--idle-hours <h>] [--self <sessão>]
 #       bash .claude/validation/decide-census.sh [<repo>] --triage [--max-age-days N] [--markdown|--tsv]
 #         → repassa ao irmão decide-triage.sh (candidatos à triagem em lote, cláusula 10 da decide-doctrine)
+#   --measure        só com --tsv: acrescenta a coluna `since` (updatedAt do PR) e fecha a saída com a linha
+#                    `measure merge … <medidos>/<pedidos> MEASURED|PARTIAL|UNMEASURED`: quem lê o arquivo (scene_calls.py,
+#                    KG-vps-543) sabe se os PRs foram medidos sem ler a prosa dos avisos, e vê o arquivo cortado
 #   --self <id>      o id de SESSÃO desta sessão (default: CLAUDE_CODE_SESSION_ID): a reserva dela vira faço-eu
 # Env (bancada e sandbox; NUNCA para fingir medição — todo override ativo é declarado na saída):
 #   DECIDE_TODAY=<AAAA-MM-DD>   data de referência da janela (default: date +%F)
@@ -90,7 +93,7 @@ for _a in "$@"; do
     exec bash "${_t}" "$@"
   fi
 done
-REPO=""; FMT="--markdown"; CITE=""; THEME=""; WINDOW="7"; NOGH="0"; FOREIGN=""; IDLE="4"; SELF=""
+REPO=""; FMT="--markdown"; CITE=""; THEME=""; WINDOW="7"; NOGH="0"; FOREIGN=""; IDLE="4"; SELF=""; MEASURE="0"
 _need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "decide-census: $1 exige um valor" >&2; exit 2; }; }   # rc 2, nunca o 1 do ${:?}
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -99,6 +102,7 @@ while [ $# -gt 0 ]; do
     --theme) _need "$@"; shift; THEME="$1" ;;
     --window) _need "$@"; shift; WINDOW="$1" ;;
     --no-gh) NOGH="1" ;;
+    --measure) MEASURE="1" ;;
     --idle-hours) _need "$@"; shift; IDLE="$1" ;;
     --self) _need "$@"; shift; SELF="$1" ;;
     --foreign-repo) _need "$@"; shift
@@ -111,6 +115,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+[ "${MEASURE}" = 0 ] || [ "${FMT}" = "--tsv" ] || { echo "decide-census: --measure só vale com --tsv" >&2; exit 2; }
 case "${IDLE}" in ''|*[!0-9]*|0) echo "decide-census: --idle-hours inválido (${IDLE}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${DECIDE_NOW:-0}" in *[!0-9]*) echo "decide-census: DECIDE_NOW inválido (${DECIDE_NOW}) — epoch em segundos" >&2; exit 2 ;; esac
 case "${WINDOW}" in ''|*[!0-9]*) echo "decide-census: --window inválido (${WINDOW}) — inteiro >= 0 (0 desliga a janela)" >&2; exit 2 ;; esac
@@ -136,9 +141,10 @@ TODAY="${DECIDE_TODAY:-$(date +%F)}"
 GH="${DECIDE_GH:-gh}"
 
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${CITE}" "${CITE_LABEL}" "${THEME}" "${WINDOW}" \
-  "${NOGH}" "${TODAY}" "${TOP}" "${GH}" "${OVR}" "${FOREIGN}" "${IDLE}" "${SELF}" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" <<'PY'
+  "${NOGH}" "${TODAY}" "${TOP}" "${GH}" "${OVR}" "${FOREIGN}" "${IDLE}" "${SELF}" "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" "${MEASURE}" <<'PY'
 import sys, os, re, json, subprocess, datetime, time
-repo, fmt, cite, cite_label, theme, window, nogh, today, top, gh, ovr, foreign, idle_h, self_who, dc_dir = sys.argv[1:16]
+repo, fmt, cite, cite_label, theme, window, nogh, today, top, gh, ovr, foreign, idle_h, self_who, dc_dir, measure = sys.argv[1:17]
+measure = measure == '1'
 # «EU» é a SESSÃO (o id que o .claude/utils/orchestration/maestro-ask.sh grava), não o nome: --self <id> ou, por padrão, o
 # CLAUDE_CODE_SESSION_ID do Claude Code. Sem nenhum, nenhuma reserva é "minha" (todas saem outro-dono, com o nome)
 self_who = self_who or os.environ.get('CLAUDE_CODE_SESSION_ID', '')
@@ -477,12 +483,13 @@ def merge_flag(target, head):
         if f in allowed: return f, (f' (inferido: o 1º que o repo aceita na ordem rebase, squash, merge; aceita {len(allowed)})' if len(allowed) > 1 else '')
     return '', ' (o repo não aceita nenhum método pela API: confira no forge)'
 
-merge_rows = []; pr_desc = ''
+merge_rows = []; pr_desc = ''; pr_repos = []   # um por repo pedido: True se os PRs dele foram medidos por inteiro
 if nogh == '1':
     avisos.append('PRs NÃO medidos (--no-gh): "nenhum PR" aqui não quer dizer zero PRs'); pr_desc = 'NÃO MEDIDOS (--no-gh)'
     if foreign.split(): avisos.append(f'--foreign-repo ignorado por --no-gh: {foreign}')
 else:
     prs, why = gh_prs('')
+    pr_repos.append(not why and len(prs) < 100)
     if why:
         avisos.append(f'gh indisponível — PRs abertos e CI NÃO medidos ({why}); a ausência de linhas merge NÃO é zero PRs')
         pr_desc = 'NÃO MEDIDOS'
@@ -503,12 +510,13 @@ else:
             at, stopped = pr_age(p)
             st = ('PARADO · ' if stopped else '') + st + f' · sem movimento há {at}'
             merge_rows.append({'kind': 'merge', 'ref': f"PR#{n}", 'origin': p.get('headRefName') or '',
-                               'label': clip(p.get('title') or '', 200), 'state': st, 'via': 'gh', 'options': '',
+                               'label': clip(p.get('title') or '', 200), 'state': st, 'via': 'gh', 'options': '', 'since': p.get('updatedAt') or '',
                                'pri': 1 if fail else 4, 'imp': 0, 'actor': 'faço-eu', 'action': act})
     # PRs de OUTRO repo (o maestro ou a conversa os nomeia): a sessão lê, mas não mergeia — a trava veta
     # `gh pr merge` em qualquer forma, inclusive com `-R`; o escape declarado é o `!` no prompt do maestro.
     for fr in [x for x in foreign.split() if x]:
         fprs, fwhy = gh_prs(fr)
+        pr_repos.append(not fwhy and len(fprs) < 100)
         if fwhy:
             avisos.append(f'repo alheio {fr}: PRs NÃO medidos ({fwhy})'); continue
         if not fprs:
@@ -530,7 +538,7 @@ else:
                        + f' · conferir: `gh pr view {n} -R {fr} --json state -q .state` = MERGED · depois a sessão segue o que dependia dele')
                 actor = 'maestro-com-!'
             merge_rows.append({'kind': 'merge', 'ref': f"{fr}#{n}", 'origin': p.get('headRefName') or '',
-                               'label': clip(p.get('title') or '', 200), 'state': st, 'via': 'gh -R', 'options': '',
+                               'label': clip(p.get('title') or '', 200), 'state': st, 'via': 'gh -R', 'options': '', 'since': p.get('updatedAt') or '',
                                'pri': 1 if fail else 4, 'imp': 0, 'actor': actor, 'action': act})
 
 # ── worktrees com trabalho não empurrado ────────────────────────────────────────────────────
@@ -696,10 +704,13 @@ rows.sort(key=lambda r: (r['pri'], KORD.get(r['kind'], 9), -int(r['imp'] or 0), 
 
 def tsvc(s): return str(s).replace('\t', ' ').replace('\n', ' ')
 if fmt == '--tsv':
-    COLS = ('kind', 'ref', 'origin', 'label', 'state', 'via', 'options', 'incoming', 'actor', 'action', 'hint', 'ask')
+    COLS = ('kind', 'ref', 'origin', 'label', 'state', 'via', 'options', 'incoming', 'actor', 'action', 'hint', 'ask') + (('since',) if measure else ())
     print('\t'.join(COLS))
     for r in rows: print('\t'.join(tsvc(r.get(k, '')) for k in COLS))
     for a in avisos: print(f'warn\t-\t-\t{tsvc(a)}' + '\t' * (len(COLS) - 4))
+    if measure:
+        done = 'MEASURED' if pr_repos and all(pr_repos) else 'PARTIAL' if any(pr_repos) else 'UNMEASURED'
+        print(f'measure\tmerge\t-\t{sum(pr_repos)}/{len(pr_repos)}\t{done}' + '\t' * (len(COLS) - 5))
     sys.exit(0)
 
 KH = {'checkpoint': 'checkpoint pendente — BLOQUEIA (P0.5 do /meta:drive: o lote anterior não foi selado)',
