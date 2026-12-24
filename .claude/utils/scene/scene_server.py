@@ -2,7 +2,7 @@
 """scene_server.py: visor local, só leitura, de uma projeção scene.v1 (SAC-1154).
 
 Uso:
-  python3 -I scene_server.py --scene <cena.yaml> [--tsv <pulse-latest.tsv>] [--port 4180]
+  python3 -I scene_server.py --scene <cena.yaml> [--tsv <pulse-latest.tsv>] [--calls <censo.tsv>] [--operator] [--port 4180]
   python3 -I scene_server.py --demo [--port 4180]        (cena e retrato sintéticos de demo/)
 
 Garantias (cada uma tem um caso em run_scene_selftests):
@@ -13,7 +13,7 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - /api/state?sig=<rev> responde {"same": true, "age_s": N} sem corpo de estado quando nada mudou (polling condicional,
     KG-116); sig diferente ou ausente recebe o estado inteiro;
   - /api/state sempre responde: se o adaptador falhar, o estado sai «unmeasured» com o motivo (KG-76), nunca a
-    conexão fechada sem resposta;
+    conexão fechada sem resposta. Texto que não vira UTF-8 sai escapado, e qualquer outra falha vira 500 com JSON curto;
   - toda resposta leva os mesmos cabeçalhos de segurança (CSP, nosniff, no-store), os erros da biblioteca inclusos:
     linha de requisição malformada (400), versão HTTP ruim (505), HTTP/0.9 (400), URL ou cabeçalho longo demais
     (414, 431) respondem um JSON curto;
@@ -27,6 +27,10 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - com `discover` na cena (SAC-1513), /api/scene traz as salas, estações e atores gerados do retrato e uma "rev";
     /api/state traz "discovered" e "scene_rev", e o visor recarrega a cena quando a scene_rev muda. A memória de quem
     sumiu (estado absent, last_seen_at, saída depois de absent_after) mora neste processo, nunca em disco.
+  - /api/state leva "calls" (KG-vps-543): o que espera o maestro, com fonte e idade (scene_calls.py). O padrão é a visão
+    pública, sem "label"; só --operator a leva, e ele só rege este bloco: o resto do /api/state é igual com ou sem ele. As perguntas são
+    relidas no máximo a cada 2,5 s (scene_calls.AskCache). A lista de sessões é lida em segundo plano (scene_calls.SessionCache),
+    e o /api/scene não a pede. A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
@@ -44,6 +48,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True  # importar os vizinhos não cria __pycache__: nada é escrito (KG-76)
 import adapter_baton_pulse  # noqa: E402
+import scene_calls  # noqa: E402
 import scene_lint  # noqa: E402
 
 BIND = "127.0.0.1"
@@ -76,17 +81,26 @@ def public_scene(scene):
     }
 
 
-def make_handler(scene, tsv_path, port):
+def _json_bytes(obj, **kw):
+    """O JSON em UTF-8; com surrogate solto, que não vira UTF-8, o mesmo JSON com escapes ASCII."""
+    try:
+        return json.dumps(obj, ensure_ascii=False, **kw).encode("utf-8")
+    except UnicodeEncodeError:
+        return json.dumps(obj, **kw).encode("ascii")
+
+
+def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
     def scene_json(result):
         """A cena que o visor desenha: a declarada mais a gerada pelo discover, com a rev dela (o ETag e a scene_rev)."""
         body = public_scene(adapter_baton_pulse.effective_scene(scene, result))
-        body["rev"] = hashlib.sha256(json.dumps(body, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
+        body["rev"] = hashlib.sha256(_json_bytes(body, sort_keys=True)).hexdigest()[:16]
         return body
 
-    def state_payload():
+    def state_payload(calls=True):
         try:
             with lock:
                 result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, memory=memory)
@@ -100,12 +114,19 @@ def make_handler(scene, tsv_path, port):
         if refusal:
             result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "refused", "reason": refusal,
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
+        if not calls:   # o /api/scene só quer os postos: não espera as fontes do calls
+            return result
+        try:
+            result["calls"] = scene_calls.project(scene, result, census, operator=operator, demo=demo, asks_reader=asks_reader,
+                                                  sessions_reader=sessions_reader)
+        except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
+            result["calls"] = scene_calls.unmeasured(f"a projeção falhou ({type(exc).__name__})")
         result["scene_rev"] = scene_json(result if not refusal else None)["rev"]
         result["view"], result["view_reason"] = view_of(result)
         # a revisão cobre os bytes do retrato E o veredito sobre eles (um arquivo que envelhece muda a rev)
         # com mais de uma fonte, a rev do adaptador já cobre o estado e a hora de cada uma
         own = "" if result.get("sources") else f"|{result['status']}|{result.get('at')}"
-        result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}".encode()).hexdigest()[:32]
+        result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}|{scene_calls.signature(result['calls'])}".encode("utf-8", "backslashreplace")).hexdigest()[:32]
         return result
 
     def view_of(result):
@@ -179,6 +200,7 @@ def make_handler(scene, tsv_path, port):
         def _send(self, code, body, ctype, extra=None, cache="no-store"):
             if self.request_version == "HTTP/0.9":   # a resposta HTTP/0.9 não tem cabeçalhos: responde em HTTP/1.0 para eles saírem
                 self.request_version = "HTTP/1.0"
+            self.answered = True
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -200,7 +222,18 @@ def make_handler(scene, tsv_path, port):
         def do_HEAD(self):
             self.do_GET()
 
+        answered = False   # HTTP/1.0: um pedido por objeto
+
         def do_GET(self):
+            try:
+                self._route()
+            except Exception as exc:  # rede para o que ninguém previu (noqa: BLE001); com a resposta já começada, só resta fechar
+                if self.answered:
+                    raise
+                self.log_error("%s", type(exc).__name__)
+                self._send(500, _json_bytes({"error": f"internal: {type(exc).__name__}"}), "application/json")
+
+        def _route(self):
             url = urllib.parse.urlsplit(self.path)
             if url.path in ALIASES:
                 target = ALIASES[url.path] + (f"?{url.query}" if url.query else "")
@@ -217,9 +250,9 @@ def make_handler(scene, tsv_path, port):
                                       "application/json")
                 return self._cached(body, ctype)
             if url.path == "/api/scene":
-                payload = state_payload() if scene.get("discover") else None
+                payload = state_payload(calls=False) if scene.get("discover") else None
                 body = scene_json(payload if payload and payload.get("status") != "refused" else None)
-                return self._cached(json.dumps(body, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                return self._cached(_json_bytes(body), "application/json; charset=utf-8")
             if url.path == "/api/state":
                 payload = state_payload()
                 # polling condicional (KG-116): o cliente manda ?sig=<a revisão que tem>; igual à atual, a resposta não leva
@@ -227,16 +260,18 @@ def make_handler(scene, tsv_path, port):
                 # inteiro, com a revisão nova em "rev". Status novo muda a revisão, então o ramo same nunca esconde um status.
                 sig = urllib.parse.parse_qs(url.query).get("sig", [""])[0]
                 if sig and sig == payload["rev"]:
+                    calls_ages = [s["age_s"] for s in payload["calls"]["sources"]]
                     ages = {k: v.get("age_s") for k, v in (payload.get("sources") or {}).items()}
                     payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
-                return self._send(200, json.dumps(payload, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
+                    payload["calls_ages"] = calls_ages
+                return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 
     return Handler
 
 
 def main(argv):
-    scene_path, tsv, port, demo = None, None, 4180, False
+    scene_path, tsv, port, demo, census, operator = None, None, 4180, False, None, False
     it = iter(argv)
     try:
         for a in it:
@@ -244,6 +279,10 @@ def main(argv):
                 scene_path = next(it)
             elif a == "--tsv":
                 tsv = next(it)
+            elif a == "--calls":
+                census = next(it)
+            elif a == "--operator":
+                operator = True
             elif a == "--port":
                 port = int(next(it))
                 if not 0 <= port <= 65535:  # fora da faixa: uso errado (rc 2), nunca o OverflowError do bind
@@ -282,7 +321,7 @@ def main(argv):
               "escolha outra com --port", file=sys.stderr)
         return 2
     # --port 0 deixa o sistema escolher (a bancada usa); a lista de Host tem de nomear a porta de fato aberta
-    httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1])
+    httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1], census, operator, demo)
     print(f"scene-server: http://{BIND}:{httpd.server_address[1]}/ (read only; snapshot {tsv})", flush=True)
     try:
         httpd.serve_forever()
