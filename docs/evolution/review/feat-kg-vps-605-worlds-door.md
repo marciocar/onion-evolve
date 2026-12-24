@@ -3,17 +3,17 @@ branch: feat/kg-vps-605-worlds-door
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 18bc12fa6a463e428cb7528fcf1f2091d4ed3bd2
+reviewed_head: 6b99b304133bd080e9e1a5363b14838fb43f4074
 findings_total: 14
 findings_real: 14
 findings_blocking: 1
 tokens: 545050
-duration_min: 24
+duration_min: 29
 findings_fixed: 9
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "três leituras isoladas: 9b654fcab aprovada com sete achados menores; o delta até 3d4839fab reprovado; o delta até 18bc12fa6 aprovado"
+reviewer: "três leituras isoladas: 9b654fcab aprovada com sete achados menores; o delta até 3d4839fab reprovado; o delta até 18bc12fa6 aprovado; o delta de uma linha até 6b99b304 aprovado"
 nota: "tokens medidos nos transcritos dos três leitores. Duração: 9 + 10 + 5 min de leitura."
 ---
 
@@ -61,3 +61,7 @@ Família `worlds_scene_service`, no notebook, em 18bc12fa6: 6 casos e 6 mutantes
 - A unit nunca rodou no systemd de verdade: a prova é a conferência do primeiro `--apply`.
 - A senha é o único fator, e o Caddy não limita tentativas. O login pelo Logto é a fatia seguinte.
 - A proteção dos nomes está no modo público da página (onion-factory), não neste repo.
+
+## Delta de uma linha na bancada
+
+O pré-voo reprovou um cano no veredito do caso da volta da cena (a catraca do `shell_pipefail_robustness`). A cura lê a saída sem cano. O leitor isolado provou a frase presente (passa, 300 de 300) e quatro estados que têm de reprovar: frase ausente, frase fora das três últimas linhas, arquivo ausente e status com rc 1. As duas famílias passaram.
