@@ -2,8 +2,7 @@
 branch: chore/kg-ssot-4820-signed
 pr: pendente
 date: 2026-12-23
-reviewed_diff_sha256: 1e77dac568e53c24f84d43a5c580fb80f150243bb25d8001820444104612bc2e
-reviewed_code_sha256: 61e12d24c49adf2481493a5799588ae3c182f7b1bd87c02bf61322d79ac1a9c6
+reviewed_diff_sha256: pendente
 reviewed_head: 95f4c6af687ccfd7a8f8ad77680433f24369b713
 findings_total: 4
 findings_real: 4
