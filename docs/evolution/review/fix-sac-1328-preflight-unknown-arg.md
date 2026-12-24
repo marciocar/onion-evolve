@@ -3,18 +3,18 @@ branch: fix/sac-1328-preflight-unknown-arg
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: f5655dd2b1b71ea410d487b6503ab9d1dc5b294c
+reviewed_head: 6567cf1646b0edf63ccfc2ea6ffdc013342969db
 findings_total: 12
 findings_real: 12
 findings_blocking: 1
-tokens: 414868
-duration_min: 15
+tokens: 493796
+duration_min: 16
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "duas leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2"
-nota: "tokens = entrada, escrita de cache e saída das duas leituras, medidos nos transcritos; o cache lido fica fora"
+reviewer: "três leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2, a terceira aprovou as 6 linhas de caso da 6567cf16"
+nota: "tokens = entrada, escrita de cache e saída das três leituras, medidos nos transcritos; o cache lido fica fora"
 ---
 
 # Passada adversarial: `fix/sac-1328-preflight-unknown-arg`
