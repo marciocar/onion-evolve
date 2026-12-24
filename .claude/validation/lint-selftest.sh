@@ -53206,12 +53206,56 @@ run_regen_core_projections_selftests() {
   [ -f "${sut}" ] || { record_skip "regen-core: script ausente"; return; }
   local out rc
 
-  # (a) IDEMPOTENTE no repo real: rodar duas vezes seguidas não muda nada na segunda
-  out="$(bash "${sut}" "${REPO_ROOT}" 2>&1)"; rc=$?
-  out="$(bash "${sut}" "${REPO_ROOT}" 2>&1)" || true
-  if grep -q '0 projeção' <<< "${out}"; then
-    record_pass "regen-core: (a) idempotente — 2ª passada não reescreve nada"
-  else record_fail "regen-core: (a)" "não convergiu: ${out:0:160}"; fi
+  # (a) EM DIA, SEM ESCREVER (KG-vps-574, 2026-12-24). Até aqui o caso rodava o regen DUAS vezes no repo real, jogava
+  #     fora a saída da 1ª passada e só olhava a 2ª: projeção velha no commit era curada em silêncio, o caso passava, e
+  #     o disco ficava sujo (uma completa de 42 min perdeu o recibo assim). O --check gera em temporário e compara.
+  _rcp_judge() { # $1=raiz → em-dia | velha: <projeções> | fora-de-escopo: <motivo> | nao-medida: <projeções>
+    local o c=0; o="$(bash "${sut}" --check "$1" 2>/dev/null)" || c=$?
+    case "${c}" in
+      0) echo em-dia ;;
+      1) echo "velha: $(sed -n 's/^STALE\t//p' <<< "${o}" | tr '\n' ' ')" ;;
+      3) if grep -qE '^UNREAD.(o papel|regime postmerge)' <<< "${o}"; then echo "fora-de-escopo: ${o#*$'\t'}"
+         else echo "nao-medida: $(sed -n 's/^UNREAD\t//p' <<< "${o}" | tr '\n' ' ')"; fi ;;
+      *) o="$(bash "${sut}" --check "$1" 2>&1 >/dev/null)" || true; echo "nao-medida: rc=${c} ${o:0:160}" ;;
+    esac
+  }
+  out="$(_rcp_judge "${REPO_ROOT}")"
+  case "${out}" in
+    em-dia) record_pass "regen-core: (a) as projeções do core estão em dia, conferidas sem escrever no repo" ;;
+    fora-de-escopo*) record_skip "regen-core: (a) ${out}" ;;
+    *) record_fail "regen-core: (a)" "${out:0:300} (se é velha, cure com: bash .claude/validation/regen-core-projections.sh, e ponha o resultado no commit)" ;;
+  esac
+
+  # (a-velha) o caso que a forma antiga calava: raiz de brinquedo com UMA projeção velha. O juiz a nomeia e o arquivo não
+  #     muda. Mutante: a conferência sem o --check, que cura no disco e cala (o que o caso (a) fazia).
+  local toy; toy="$(mktemp -d)"; mkdir -p "${toy}/.claude/validation" "${toy}/docs/onion"
+  printf 'seq -f "linha %%g" 5000\n' > "${toy}/.claude/validation/graph.sh"
+  printf 'VELHA\n' > "${toy}/docs/onion/federation-map.md"
+  out="$(_rcp_judge "${toy}")|$(cat "${toy}/docs/onion/federation-map.md" | head -c 40)"
+  if [ "${out}" = 'velha: docs/onion/federation-map.md |VELHA' ]; then record_pass "regen-core: (a-velha) projeção velha é acusada pelo nome, e o arquivo não muda"
+  else record_fail "regen-core: (a-velha)" "veio «${out:0:200}»"; fi
+  local body mut; body="$(declare -f _rcp_judge)"; mut="${body/ --check / }"
+  if [ "${mut}" = "${body}" ]; then record_fail "regen-core: (a-velha, MUT)" "a mutação não foi aplicada"
+  else
+    eval "${mut/_rcp_judge/_rcp_judge_mut}"; out="$(_rcp_judge_mut "${toy}")"
+    if [[ "${out}" != velha* ]] && [ "$(head -c 5 "${toy}/docs/onion/federation-map.md")" != VELHA ]; then record_pass "regen-core: (a-velha, MUT) sem o --check a conferência escreve no repo e cala, e o caso vê"
+    else record_fail "regen-core: (a-velha, MUT)" "o mutante passou: «${out:0:200}»"; fi
+  fi
+  # (a-2ª) IDEMPOTENTE: com a projeção em dia, o modo que ESCREVE não reescreve nada. O caso (a) antigo cobria isto no
+  #     repo real; aqui é no brinquedo. Mutante: o regen sem o ramo «já em dia», que conta a mesma projeção de novo.
+  bash "${sut}" "${toy}" > /dev/null 2>&1 || true
+  rc=0; out="$(bash "${sut}" "${toy}" 2>&1)" || rc=$?
+  if [ "${rc}" -eq 0 ] && grep -qE '= docs/onion/federation-map\.md +já em dia' <<< "${out}" && grep -q '→ 0 projeção' <<< "${out}"; then
+    record_pass "regen-core: (a-2ª) idempotente: a 2ª passada não reescreve a projeção em dia"
+  else record_fail "regen-core: (a-2ª)" "rc=${rc}: ${out:0:200}"; fi
+  body="$(cat "${sut}")"; mut="${body/'if cmp -s "${_tmp}" "${_out}"; then printf'/'if false; then printf'}"
+  if [ "${mut}" = "${body}" ]; then record_fail "regen-core: (a-2ª, MUT)" "a mutação não foi aplicada"
+  else
+    printf '%s\n' "${mut}" > "${toy}/mut.sh"; rc=0; out="$(bash "${toy}/mut.sh" "${toy}" 2>&1)" || rc=$?
+    if [ "${rc}" -eq 0 ] && grep -qE '✓ docs/onion/federation-map\.md +regenerada' <<< "${out}"; then record_pass "regen-core: (a-2ª, MUT) sem o ramo «já em dia» a projeção é reescrita à toa, e o caso vê"
+    else record_fail "regen-core: (a-2ª, MUT)" "rc=${rc}: ${out:0:200}"; fi
+  fi
+  rm -rf "${toy}"; unset -f _rcp_judge _rcp_judge_mut
 
   # (b) O CASO QUE JUSTIFICA O SCRIPT: gerador que FALHA não pode destruir a projeção boa. É a
   #     REGRA 62 aplicada a si mesma — e eu truncei um índice para ZERO linhas assim em 2026-09-17,
