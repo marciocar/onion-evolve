@@ -3,16 +3,16 @@ branch: feat/kg-vps-543-session-waiting
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: abc79fe14
-findings_total: 33
-findings_real: 32
-findings_blocking: 4
-tokens: 915467
-duration_min: 47
-findings_fixed: 32
+reviewed_head: 8df391e39942b5948df2ad8d023cae2da3eb72f3
+findings_total: 35
+findings_real: 34
+findings_blocking: 6
+tokens: 999539
+duration_min: 50
+findings_fixed: 34
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "quatro subagentes de contexto isolado, um por leitura (717295fc7, fe7a2bdc9, 480491d31, 063f4a06c)"
+reviewer: "cinco subagentes de contexto isolado (717295fc7, fe7a2bdc9, 480491d31, 063f4a06c, e o quinto só no caso (y3m): a3e86272e reprovada, 8df391e39 aprovada)"
 nota: "Contagem: cada achado numerado e cada mutante vivo contam um. Tokens somados dos transcritos das quatro leituras: entrada, escrita de cache e saída, sem a leitura de cache. Depois de 063f4a06c só mudou texto (docstring, guia e este arquivo), lido pelo core e não por leitor isolado."
 ---
 
@@ -55,6 +55,13 @@ espera da conversa principal. Este é o achado fora de `findings_real`: não foi
 pergunta nova. O item aparece, e nenhum «nada espera você» falso saiu em 42 sequências. O core aceitou como limite: apagar a
 espera poderia esconder um subagente vivo, que é o erro mais caro. O texto do hook, do guia e daqui dizia `degraded` sem
 essa exceção, e foi corrigido.
+
+### Depois das quatro leituras: o caso (y3m)
+
+- **A bancada do notebook reprovou o (y3m)** no andar da pilha. O mutante sem a captura do arquivo que sumiu passou a
+  cair na rede geral do `do_GET`, que também responde 500, e o caso só olhava o código. Cura: o caso compara o corpo.
+- **A 5ª leitura reprovou essa cura**: com o servidor mudo, o `cat` do corpo abortava a família em vez de reprovar o
+  caso. Cura: servidor mudo vira reprovação. Releitura da linha curada: aprovada, com os dois cenários rodados.
 
 ## Mutantes
 
