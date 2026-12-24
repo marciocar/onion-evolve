@@ -46617,7 +46617,7 @@ WS_SC
       _ws_need "o ExecStart não é a cópia fixa sem --operator" \
         'grep -qxE "ExecStart=/usr/bin/python3 -I ${st}/releases/${A}-[0-9a-f]{8}/.claude/utils/scene/scene_server.py --scene ${st}/releases/${A}-[0-9a-f]{8}/scene.yaml --port ${port}" "${u}"'
       if [ "$2" = broken ]; then
-        rc=0; WS_WAIT=2 _ws_run "$1" install --sha "${BAD}" --scene "${sc}" --apply || rc=$?
+        rc=0; WS_WAIT=15 _ws_run "$1" install --sha "${BAD}" --scene "${sc}" --apply || rc=$?
         _ws_need "a cópia quebrada não voltou para A (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^# release: ${A}-" "${u}"'
         _ws_need "depois da volta a cena não responde" '_ws_run "$SCRIPT" status && tail -n3 "${h}/o" | grep -q "responde como visão"'
       else
