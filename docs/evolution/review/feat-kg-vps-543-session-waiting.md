@@ -3,17 +3,17 @@ branch: feat/kg-vps-543-session-waiting
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 8df391e39942b5948df2ad8d023cae2da3eb72f3
-findings_total: 35
-findings_real: 34
+reviewed_head: 8f918f810c924323d3942da52c5b4d7a9548cd6e
+findings_total: 36
+findings_real: 35
 findings_blocking: 6
-tokens: 999539
-duration_min: 50
+tokens: 1072809
+duration_min: 57
 findings_fixed: 34
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "cinco subagentes de contexto isolado (717295fc7, fe7a2bdc9, 480491d31, 063f4a06c, e o quinto só no caso (y3m): a3e86272e reprovada, 8df391e39 aprovada)"
-nota: "Contagem: cada achado numerado e cada mutante vivo contam um. Tokens somados dos transcritos das quatro leituras: entrada, escrita de cache e saída, sem a leitura de cache. Depois de 063f4a06c só mudou texto (docstring, guia e este arquivo), lido pelo core e não por leitor isolado."
+reviewer: "cinco subagentes de contexto isolado (717295fc7, fe7a2bdc9, 480491d31, 063f4a06c, e o quinto só no caso (y3m): a3e86272e reprovada, 8df391e39 aprovada); e um leitor novo só do delta, 8f918f810, aprovado"
+nota: "Contagem: cada achado numerado e cada mutante vivo contam um. Tokens somados dos transcritos das quatro leituras: entrada, escrita de cache e saída, sem a leitura de cache. Depois de 063f4a06c só mudou texto (docstring, guia e este arquivo), lido pelo core e não por leitor isolado.. A leitura do delta cobriu dois ramos: metade dos tokens e dos minutos em cada um"
 ---
 
 # Passada adversarial: `feat/kg-vps-543-session-waiting`
@@ -89,3 +89,12 @@ essa exceção, e foi corrigido.
 - O hook levou até 2,92 s com a máquina em carga 20; o teto é 3 s, e além dele o evento se perde.
 - **Não medido:** a bancada e o lint inteiros; o `kc-e2e` como está escrito; o hook disparado por uma sessão real nas
   leituras; o texto real de `waitingFor` numa permissão; se o Claude Code grava sozinho um nome com surrogate solto.
+
+## Leitura do delta depois da completa do topo
+
+A completa no notebook (`8e0852f36`) reprovou o caso (a) da `selector_per_file`: o comentário do hook citava
+`scene_calls.py`, e por isso a `session_waiting` entrava em toda mudança de resíduo. A cura é só no comentário. Um leitor
+isolado novo leu a diferença `8df391e39..8f918f810` e aprovou: 52 famílias, só a `session_waiting` saiu.
+
+- LIMITE, anterior a este PR: o hook e o `scene_calls.py` rodam todas as famílias, porque `selftest-covers` conta como
+  cobertura fraca. É seguro e caro.
