@@ -3,17 +3,17 @@ branch: fix/sac-1328-preflight-unknown-arg
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 26ab7baa9d8e5036979de6e1260d9c5948e8518b
-findings_total: 14
-findings_real: 14
-findings_blocking: 1
-tokens: 567066
-duration_min: 23
-findings_fixed: 12
+reviewed_head: bea280dfa38d5db52da770ffa6bf5fbf6b697500
+findings_total: 15
+findings_real: 15
+findings_blocking: 2
+tokens: 663230
+duration_min: 25
+findings_fixed: 14
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "três leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2, a terceira aprovou as 6 linhas de caso da 6567cf16; e um leitor novo só do delta, 26ab7baa9, aprovado"
+reviewer: "três leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2, a terceira aprovou as 6 linhas de caso da 6567cf16; e um leitor novo só do delta, 26ab7baa9, aprovado; e outro leitor novo só da linha bea280dfa, aprovado"
 nota: "tokens = entrada, escrita de cache e saída das três leituras, medidos nos transcritos; o cache lido fica fora. A leitura do delta cobriu dois ramos: metade dos tokens e dos minutos em cada um"
 ---
 
@@ -67,6 +67,14 @@ que este PR mudou, e a `heavy_args` passou do teto do caso (a) da `selector_per_
 âncora nova e o teto 53, medido (52 na `04ef581ac`; a única família nova é a `heavy_args`). Um leitor isolado novo leu
 essa diferença e aprovou, com o caso (t) refeito à mão: o intacto saiu rc 0 e o mutante, rc 4.
 
-- LIMITE: o sed do mutante casa também a própria linha, então a guarda «mutação NÃO foi aplicada» não dispara ali. Se a
-  linha real mudar de novo, o caso ainda reprova, com a mensagem errada.
 - LIMITE: a `heavy_args` chega ao resíduo também pelo `lint-artifacts.sh`, que o comentário do teto não cita.
+
+## Segunda completa do topo e a linha que faltava
+
+A segunda completa (`5c1fbf82d`) reprovou dois mutantes da `heavy_args`: a cura anterior repetiu no arquivo o texto que
+eles procuram uma única vez, e ninguém rodou essa família junto. A cura (`bea280dfa`) parte o texto com aspas, como os
+vizinhos. No notebook, `heavy_args`, `load_lease`, `selector_per_file` e `lint_timing` deram 180 passaram e 0 falharam.
+Um leitor isolado novo aprovou: o sed executado é o mesmo, a âncora aparece uma vez, e a guarda «mutação NÃO foi
+aplicada» do caso (t) voltou a disparar, o que encerra o limite apontado na leitura anterior.
+
+- LIMITE: a linha não traz comentário dizendo por que as aspas estão partidas. Quem as juntar vê a `heavy_args` reprovar.
