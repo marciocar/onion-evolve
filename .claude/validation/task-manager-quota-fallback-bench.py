@@ -116,6 +116,10 @@ def make_handler(lin):
                 full = len(lin.issues) >= lin.cap
                 if (is_issue and full) or (not is_issue and lin.mode == "quotacomment"):
                     return self.err(lin.quota_msg, 400 if lin.mode == "quota400" else 200)
+                if lin.mode == "eatcomment" and not is_issue:     # a conexão cai antes de gravar
+                    lin.mode = None
+                    self.close_connection = True
+                    return None
                 uid = inp.get("id") or f"gerado-{len(lin.issues)}-{len(lin.comments)}"
                 if any(r["id"] == uid for r in lin.issues + lin.comments):
                     return self.err("Entity with this id already exists")
@@ -130,6 +134,10 @@ def make_handler(lin):
                 if lin.mode == ("dropissue" if is_issue else "dropcomment"):
                     lin.mode = None
                     self.close_connection = True      # criou lá, e a resposta nunca chega
+                    return None
+                if lin.mode == "dropcomment-deaf" and not is_issue:   # grava, some, e a releitura também falha
+                    lin.mode = "auth"
+                    self.close_connection = True
                     return None
                 return self.out({"data": data})
             if "issueRelationCreate(" in q:
@@ -367,6 +375,35 @@ def c_comment(tm=None):
     w.lin.mode = None
     rc, _, _ = w.run("sync")
     need(rc == 0 and [c["body"] for c in w.lin.comments] == [body, "segunda"], f"2º comentário: rc {rc} {w.lin.comments}")
+
+
+def c_lost_comment(tm=None):
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.mode = "dropcomment"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out.get("body") == "nota" and "entrou em SAC-1" in err, f"entrou e não foi reconhecido: rc {rc} {out} {err[:200]}")
+    need(len(w.lin.comments) == 1, f"duplicou: {w.lin.comments}")
+    w.lin.mode = "eatcomment"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")     # o comentário antigo de texto igual não conta como entrega
+    m = re.search(r"--id ([0-9a-f-]{36})", err)
+    need(rc == 1 and not out and "não aparece em SAC-1" in err and m, f"não entrou: rc {rc} {out} {err[:200]}")
+    rc, _, err = w.run("comment.add", "SAC-1", "nota", "--id", m[1])
+    need(rc == 0 and [c["body"] for c in w.lin.comments] == ["nota", "nota"], f"a repetição pedida falhou: rc {rc} {err[:200]}")
+    w.lin.mode = "dropcomment-deaf"
+    rc, out, err = w.run("comment.add", "SAC-1", "dúvida")
+    need(rc == 1 and not out and "NÃO CONFIRMADO" in err and w.lin.comments[-1]["id"] in err, f"dúvida mal dita: rc {rc} {out} {err[:200]}")
+
+
+def c_bad_endpoint(tm=None):
+    w = World(tm)
+    # sem a barra final a costura não casa; o proxy morto impede que o mutante chegue ao Linear real
+    w.extra = {"TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{w.port}", **{k: f"http://127.0.0.1:{REFUSED_PORT}" for k in ("https_proxy", "HTTPS_PROXY")}}
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 2 and not out and "TM_LINEAR_ENDPOINT recusado" in err, f"costura malformada seguiu: rc {rc} {err[:200]}")
+    w.extra = {**{k: w.extra[k] for k in ("https_proxy", "HTTPS_PROXY")}, "TM_LINEAR_UPLOADS_BASE": f"http://127.0.0.1:{w.port}"}
+    rc, out, err = w.run("item.read", "SAC-1")
+    need(rc == 2 and not out and "TM_LINEAR_UPLOADS_BASE recusado" in err, f"costura dos anexos malformada seguiu: rc {rc} {err[:200]}")
 
 
 def c_gate(tm=None):
@@ -1033,6 +1070,8 @@ CASES = [
     ("crash", "queda entre criar e marcar não duplica card nem comentário", c_crash),
     ("full", "sync sem espaço para com rc 3 e nada se perde", c_sync_full),
     ("comment", "comentário recusado por cota (entrada padrão) sobe inteiro, sem criar issue", c_comment),
+    ("lostcomment", "resposta perdida do comment.add: relê e diz se entrou, se não aparece ou se não confirmou (SAC-1027)", c_lost_comment),
+    ("badendpoint", "TM_LINEAR_ENDPOINT malformado é recusado, nunca cai no Linear real", c_bad_endpoint),
     ("gate", "o portão de busca vale no caminho local e enxerga os pendentes", c_gate),
     ("unrecorded", "sem conseguir gravar no local, o rc é o da recusa, nunca 0", c_not_recorded),
     ("parallel", "4 criações e 3 syncs ao mesmo tempo: nada se perde, nada duplica", c_parallel),
@@ -1071,6 +1110,12 @@ CASES = [
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
+    ("resposta perdida sem releitura", LI, "        return _comment_after_loss(iss, cid, e)\n", "        raise\n", "lostcomment"),
+    ("resposta perdida vira sucesso", LI, "        if hit:\n", "        if True:\n", "lostcomment"),
+    ("releitura que falha vira «não aparece»", LI, "            raise TmError(f\"NÃO CONFIRMADO: ", "            raise TmError(f\"", "lostcomment"),
+    ("releitura por qualquer comentário", LI, 'if c["id"] == cid), None)', "if True), None)", "lostcomment"),
+    ("costura dos anexos malformada ignorada", LI, "elif _uploads_override:\n", "elif False:\n", "badendpoint"),
+    ("costura malformada ignorada", LI, "elif _override:\n", "elif False:\n", "badendpoint"),
     ("sem queda local", QF, '    return reason_of(r) == "quota"', "    return False", "local"),
     ("qualquer erro vira cota", QF,
      '        return json.loads(r.stdout).get("reason")\n    except (ValueError, AttributeError):\n        return None',
