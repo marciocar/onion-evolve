@@ -27,7 +27,8 @@
 «Isto que vamos usar já foi escolhido, por quem, com que prova, e continua de pé hoje?»
 
 Sem registro, a resposta depende de quem lembra. Em 2026-12-24 uma prévia 3D subiu com a planta errada
-e deixou três estações fora da tela, sem aviso: nada dizia qual era o padrão nem conferia o resultado.
+e deixou três estações fora da tela, sem aviso (card KG-272): nada dizia qual era o padrão nem conferia o
+resultado.
 
 ## 2. Os três anéis
 
@@ -52,7 +53,8 @@ bash .claude/validation/architecture-registry-check.sh --run   # roda o comando 
 ```
 
 - **de pé**: o comando rodou e confirmou.
-- **VIOLADO**: o comando rodou e negou. A saída é rc 1.
+- **VIOLADO**: o comando saiu com rc 1. Ou ele negou o item, ou quebrou com esse código; rode-o à mão para
+  saber qual. A saída é rc 1.
 - **não medido**: o comando não conseguiu medir ou passou do teto. Nunca conta como de pé; a saída é rc 2.
 - **declarado**: não há comando. Ninguém conferiu, e o resumo diz quantos são.
 
@@ -64,8 +66,11 @@ bash .claude/validation/architecture-registry-check.sh --run   # roda o comando 
 2. Registre só o que você mediu agora, com a evidência: caminho do repo, nó `arquivo.kg.yaml#ID` ou URL pública.
 3. Se já existe um conferidor para o item, chame-o em `check.cmd`. Não o reescreva.
 4. O comando sai 0 (de pé), 1 (violado) ou 2 (não mediu), roda em segundos e só lê.
-5. Sem comando, deixe o item sem `check`. Declarado é honesto; verde inventado não é.
-6. Rode o conferidor. De fora do repo, use `--repo <dir>`.
+5. Prove as duas pontas numa cópia: quebre o que o item afirma e veja VIOLADO; tire a fonte e veja não medido.
+   Muito conferidor sai 0 mesmo quando acusa ou não mede: leia a saída dele, não só o código.
+   Se não der as duas, o item fica sem `check`, com o limite escrito no `what`.
+6. Sem comando, deixe o item sem `check`. Declarado é honesto; verde inventado não é.
+7. Rode o conferidor. De fora do repo, use `--repo <dir>`.
 
 O registro é código: `--run` executa os comandos dele. Por isso, o registro de outro repo só executa com
 `--run-foreign`, depois de lido.

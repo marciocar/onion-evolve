@@ -16,7 +16,9 @@
 #   last_verified  AAAA-MM-DD
 #   retire_by      AAAA-MM-DD, obrigatório em retiring
 #
-# Os itens do censo leem a linha deles no currency-census.sh: em-dia e pinada = 0, defasada e fora-do-pino = 1, resto = 2.
+# Os itens do censo leem as linhas deles no currency-census.sh: alguma defasada ou fora-do-pino = 1; senão, alguma
+# sem medida, ou nenhuma linha = 2; todas em-dia ou pinadas = 0.
+# Todo check foi provado nas duas pontas numa cópia: quebrado o que o item afirma, VIOLADO; tirada a fonte, não medido.
 items:
   # ── ferramentas e bibliotecas ──
   - id: claude-code-cli
@@ -27,7 +29,10 @@ items:
     evidence: docs/knowledge-base/concepts/keep-current-doctrine.md
     where_runs: máquina que hospeda as sessões
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' 'index($1,\"claude-cli\")==1{s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          index($1,"claude-cli")==1 { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
   - id: claude-agent-sdk
@@ -38,7 +43,10 @@ items:
     evidence: .claude/validation/currency-census.sh
     where_runs: serviço de ponte das sessões
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' 'index($1,\"agent-sdk:\")==1&&(s==\"\"||s==\"em-dia\"||s==\"pinada\"){s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          index($1,"agent-sdk")==1 { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
   - id: kg-ssot-version
@@ -48,7 +56,10 @@ items:
     what: O KG-SSOT vendorizado é a última versão publicada do produto.
     evidence: vendor/kg-ssot/CHANGELOG.md
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' '$1==\"kg-ssot\"{s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="kg-ssot" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
   - id: kg-ssot-vendor-integrity
@@ -69,7 +80,10 @@ items:
     evidence: .github/workflows/onion-validate.yml
     where_runs: máquina das sessões e CI
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' '$1==\"python\"{s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="python" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
   - id: pyyaml
@@ -79,7 +93,11 @@ items:
     what: PyYAML lê os grafos e os registros, na versão fixada pelo KG-SSOT.
     evidence: vendor/kg-ssot/tools/requirements.txt
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' '$1==\"python:PyYAML\"{s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        grep -q '^PyYAML==[0-9]' vendor/kg-ssot/tools/requirements.txt || exit 2
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="python:PyYAML" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
   - id: jsonschema
@@ -89,7 +107,11 @@ items:
     what: jsonschema confere a forma dos grafos, na versão fixada pelo KG-SSOT.
     evidence: vendor/kg-ssot/tools/requirements.txt
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' '$1==\"python:jsonschema\"{s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        grep -q '^jsonschema==[0-9]' vendor/kg-ssot/tools/requirements.txt || exit 2
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="python:jsonschema" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
 
@@ -102,7 +124,10 @@ items:
     evidence: .github/workflows/onion-review.yml
     where_runs: CI
     check:
-      cmd: "bash .claude/validation/currency-census.sh . --tsv | awk -F'\\t' '$1==\"action:anthropics/claude-code-action\"{s=$4} END{exit (s==\"em-dia\"||s==\"pinada\")?0:(s==\"defasada\"||s==\"fora-do-pino\")?1:2}'"
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="action:anthropics/claude-code-action" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
       max_s: 30
     last_verified: 2026-12-24
   - id: action-setup-python
@@ -127,11 +152,15 @@ items:
     kind: environment
     ring: in_use
     owner: maestro
-    what: A régua de carga segura o trabalho pesado na máquina compartilhada; o check só prova que ela consegue medir.
+    what: "A régua de carga vigente é a que o maestro selou (15, 12 e psi 30) e a carga da máquina se lê; o check não vê se alguém a ignora."
     evidence: docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml#D_SO_LIMITES_DERIVADOS_DO_LEASE_1106
     where_runs: máquina compartilhada das sessões
     check:
-      cmd: bash ops/load-lease.sh status
+      cmd: |
+        out="$(bash ops/load-lease.sh status)" || exit 2
+        grep -qE 'load1 [0-9]+([.][0-9]+)? ' <<< "$out" || exit 2
+        grep -q 'VIGENTE: HIGH ' <<< "$out" || exit 2
+        grep -qF 'VIGENTE: HIGH 15 · RESUME 12 · psi 30 ·' <<< "$out"
       max_s: 10
     last_verified: 2026-12-24
   - id: guard-bench
@@ -146,7 +175,7 @@ items:
     kind: pattern
     ring: in_use
     owner: core
-    what: Toda cena segue o contrato scene.v1; o check valida a cena de demonstração.
+    what: "A cena de demonstração segue o contrato scene.v1; as cenas de outros repos não são conferidas aqui."
     evidence: docs/knowledge-base/concepts/scene-projection.md
     check:
       cmd: python3 -I .claude/utils/scene/scene_lint.py .claude/utils/scene/demo/scene.demo.yaml
@@ -156,7 +185,7 @@ items:
     kind: tool
     ring: in_use
     owner: core
-    what: O visor 3D é WebGL cru, sem biblioteca e sem URL externa; o check não vê se uma sala ficou fora da tela.
+    what: "O visor 3D não busca nada em endereço externo nem guarda estado próprio; o check não vê se uma sala ficou fora da tela."
     evidence: .claude/utils/scene/viewer/scene3d.js
     where_runs: navegador, servido em loopback
     check:
@@ -167,7 +196,7 @@ items:
     kind: tool
     ring: in_use
     owner: core
-    what: Uma máquina manda à outra o retrato mínimo das sessões; o check roda o autoteste, não o envio real.
+    what: "O envio do retrato mínimo entre máquinas passa no próprio autoteste; o envio real não é conferido."
     evidence: ops/pulse-share.py
     where_runs: as duas máquinas do ecossistema
     check:
@@ -180,10 +209,15 @@ items:
     kind: pattern
     ring: in_use
     owner: core
-    what: Serviço trocável fica atrás de adapter; comando e agente nunca chamam a API do provedor direto.
+    what: "Nenhum script ou workflow rastreado chama a API de um task manager fora do adapter; o check não julga markdown de comando e agente, nem outros serviços."
     evidence: docs/knowledge-base/concepts/specification-driven-ai-abstraction-layer.md
     check:
-      cmd: bash .claude/validation/direct-provider-api-check.sh
+      cmd: |
+        map=.claude/utils/task-manager/provider-hosts.tsv
+        [ -n "$(git ls-files -- "$map")" ] && grep -qE '^[a-z]+[[:space:]]+[^[:space:]]' "$map" || exit 2
+        out="$(bash .claude/validation/direct-provider-api-check.sh . --format tsv 2>&1)"; rc=$?
+        grep -q '^HARD' <<< "$out" && exit 1
+        [ "$rc" = 0 ] && [ -z "$out" ] || exit 2
       max_s: 30
     last_verified: 2026-12-24
   - id: kg-source-of-truth
@@ -204,10 +238,13 @@ items:
     kind: pattern
     ring: in_use
     owner: core
-    what: Hook e o que ele executa rodam Python em modo isolado.
+    what: "Os hooks da sessão e os scripts que eles executam rodam Python em modo isolado; o hook do git fica fora do check."
     evidence: .claude/validation/python-isolated-check.sh
     check:
-      cmd: bash .claude/validation/python-isolated-check.sh
+      cmd: |
+        out="$(ONION_PYISO_ROOTS=hooks bash .claude/validation/python-isolated-check.sh . --census)" || exit 2
+        grep -qE '^# alvo=hooks arquivos=[1-9]' <<< "$out" || exit 2
+        ! grep -qF $'\tsem-I\t' <<< "$out"
       max_s: 15
     last_verified: 2026-12-24
   - id: a2a-protocol

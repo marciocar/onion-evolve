@@ -54943,7 +54943,33 @@ evidence-not-found|g.kg.yaml#D_REAL|../fora.md
 evidence-node-not-found|D_REAL|D_REA
 unreadable-yaml|what: uma frase|what: x\n    what: y
 empty-registry|^items:|itens:
+bad-id|id: one|id: 7
+bad-text|what: uma frase|what: "a\\0b"
+bad-text|evidence: .*|evidence: "g\\0.kg.yaml"
+future-date|2026-12-24|2999-01-01
+expired-retire-by|ring: in_use|ring: retiring\n    retire_by: 2020-01-01
+unknown-top-field|^items:|extra: 1\nitems:
 CASES
+
+  # (b2) YAML hostil vira erro de forma, em segundos e sem traceback: alias (a bomba) e aninhamento sem fim
+  _ar_yaml() { if [ "${rc}" = 1 ] && grep -qE '^HARD  unreadable-yaml  ' <<< "${out}" && ! grep -q Traceback <<< "${out}"; then ok=0; else ok=1; fi; }
+  printf 'items:\n  - &a {id: one, kind: tool, ring: in_use, owner: core, what: x, evidence: g.kg.yaml, last_verified: 2026-12-24}\n  - *a\n' > "${reg}"
+  _ar "${clean}"; _ar_yaml; intact="${ok}"
+  sed 's/if self.check_event(yaml.events.AliasEvent):/if False:/' "${sut}" > "${mut}"
+  _ar "${mut}"; _ar_yaml
+  _prove_mutation "architecture-registry: (b2) alias no registro é erro de forma" "${sut}" "${mut}" "${intact}" "${ok}"
+  python3 -I -c 'print("items: " + "[" * 20000)' > "${reg}"
+  _ar "${clean}"; _ar_yaml; intact="${ok}"
+  sed 's/^except (yaml.YAMLError, ValueError, TypeError, RecursionError) as err:/except (yaml.YAMLError, ValueError, TypeError) as err:/' "${sut}" > "${mut}"
+  _ar "${mut}"; _ar_yaml
+  _prove_mutation "architecture-registry: (b2) aninhamento sem fim é erro de forma, não traceback" "${sut}" "${mut}" "${intact}" "${ok}"
+  # (b3) o id tem de estar em `nodes`: citado em texto ou noutra lista não vale
+  printf 'nodes:\n  - id: D_OTHER\n    label: |\n      - id: D_TEXT\nedges:\n  - id: D_TEXT\n' > "${d}/repo/t.kg.yaml"
+  _ar_reg 'g.kg.yaml#D_REAL' 't.kg.yaml#D_TEXT'
+  _ar "${clean}"; _ar_hard evidence-node-not-found; intact="${ok}"
+  sed 's/return node in graphs\[path\]/return node in open(path).read()/' "${sut}" > "${mut}"
+  _ar "${mut}"; _ar_hard evidence-node-not-found
+  _prove_mutation "architecture-registry: (b3) nó só vale se estiver em nodes" "${sut}" "${mut}" "${intact}" "${ok}"
 
   # (c) --run conta cada estado no lugar certo; item que estoura o teto ou sai com rc 2 não é verde
   { echo 'items:'
@@ -54972,6 +54998,24 @@ CASES
   sed 's/ && \[ "${FOREIGN}" = 0 \]; then/ \&\& false; then/' "${sut}" > "${mut}"
   _ar "${mut}" --run; [ "${rc}" = 2 ] && [ ! -e "${d}/repo/ran" ] && ok=0 || ok=1
   _prove_mutation "architecture-registry: (e) comando de outro repo só roda com --run-foreign" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (e2) filho deixado no fundo morre com o check, também quando ele sai 0
+  _ar_reg 'what: uma frase' 'what: x\n    check: {cmd: "sleep 60 \& echo $! > child", max_s: 5}'
+  _ar_child() {  # ok=0 se o item ficou de pé e o filho morreu (zumbi conta como morto)
+    local pid st i; pid="$(cat "${d}/repo/child" 2>/dev/null)" || pid=""; ok=1
+    [ "${rc}" = 0 ] && [ -n "${pid}" ] || return 0
+    for i in 1 2 3 4 5; do
+      st="$(ps -o stat= -p "${pid}" 2>/dev/null)" || st=""
+      case "${st}" in ''|Z*) ok=0; break ;; esac
+      sleep 0.2
+    done
+    [ "${ok}" = 0 ] || kill "${pid}" 2>/dev/null || true
+    rm -f "${d}/repo/child"
+  }
+  _ar "${clean}" --run --run-foreign; _ar_child; intact="${ok}"
+  sed 's/^    os.killpg(proc.pid, signal.SIGKILL) .*/    if ended is None: os.killpg(proc.pid, signal.SIGKILL)/' "${sut}" > "${mut}"
+  _ar "${mut}" --run --run-foreign; _ar_child
+  _prove_mutation "architecture-registry: (e2) filho no fundo não sobrevive ao check" "${sut}" "${mut}" "${intact}" "${ok}"
 
   # (f) sem registro ⇒ rc 2 (não medido), e o registro real deste repo tem a forma certa
   rm -f "${reg}"; _ar "${clean}"
