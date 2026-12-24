@@ -82386,7 +82386,7 @@ _family run_member_class_selftests
 # dão stdout, stderr, rc e ONION_LINT_HARD_FILE iguais; (c) o «não se aplica» do papel; (d) trabalhador morto; (e) lint
 # interrompido não deixa processo nem pasta; (f) espera estourada; (g) tempo por regra; (h) valor inválido; (j) regra que
 # morre. Roda DENTRO da família lint_timing: família própria seria a 52ª ligada ao resíduo pelo fecho do
-# lint-artifacts.sh, e o teto de 51 (selector_per_file) é catraca. Mutantes: ignorar o rc, perder a contagem, trocar a ordem de junção, trabalhador morto que passa.
+# lint-artifacts.sh, e o teto de 51 (selector_per_file) é catraca. Mutantes: ignorar o rc, perder a contagem, trocar a ordem de junção, trabalhador morto que passa. Controle: vizinha também lenta em (f).
 _lint_parallel_cases() {
   echo ""
   echo "▸ lint-parallel — regras lentas em paralelo com o mesmo veredito da série, e trabalhador morto nunca sai verde"
@@ -82461,10 +82461,23 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "${lint}" "${v}/$1
     else record_fail "lint-parallel: (e) SIG${sig}" "juiz pid=${n:-<não começou>} vivo=${alive} claims na pasta=${left}"; [ -z "${n}" ] || kill -KILL "${n}" 2>/dev/null || true; fi
     find "${sb}/tmp" -mindepth 1 -delete
   done
-  # (f) espera acima do teto
-  _lp_run f 4 "${lint}" ONION_LINT_JOB_TIMEOUT_S=1
-  if _lp_dead_ok f && grep -q 'a espera passou de 1 s' "${sb}/f.o"; then record_pass "lint-parallel: (f) espera acima de ONION_LINT_JOB_TIMEOUT_S sai rc 2, NÃO MEDIDO"
-  else record_fail "lint-parallel: (f)" "rc=$(cat "${sb}/f.rc"): $(tail -c 200 "${sb}/f.o")"; fi
+  # (f) espera acima do teto. A regra que estoura é a PRIMEIRA esperada que demora, e check_kg_radar_integrity vem antes de
+  # check_kg_born_marker: com a pausa de 0,5 s que o juiz dela herdava do (b) e o teto de 1 s (contado em segundos inteiros),
+  # menos de 1 s a mais de atraso no trabalhador dela trocava o nome e o caso caía (KG-vps-621). Aqui só a born_marker demora,
+  # e a folga vai a uns 4 s; ainda é relógio: vizinha parada além do teto derruba o caso (vermelho falso, nunca verde falso).
+  _lp_f_ok() { _lp_dead_ok "$1" && grep -q 'a espera passou de 5 s' "${sb}/$1.o"; }
+  cp "${v}/kg-radar-integrity.sh" "${sb}/radar-judge.keep"
+  _lp_judge kg-radar-integrity.sh 'exit 0'
+  _lp_run f 4 "${lint}" ONION_LINT_JOB_TIMEOUT_S=5
+  if _lp_f_ok f; then record_pass "lint-parallel: (f) espera acima de ONION_LINT_JOB_TIMEOUT_S sai rc 2, NÃO MEDIDO"
+  else record_fail "lint-parallel: (f)" "rc=$(cat "${sb}/f.rc") nomeou=[$(grep -am1 '^NÃO MEDIDO' "${sb}/f.o")]"; fi
+  # (f-CTL) controle: a vizinha também demora: quem estoura é ela, com o mesmo rc 2, e o caso (f) recusa o nome trocado
+  _lp_judge kg-radar-integrity.sh 'exec sleep 50'
+  _lp_run fm 4 "${lint}" ONION_LINT_JOB_TIMEOUT_S=5
+  if [ "$(cat "${sb}/fm.rc")" = 2 ] && grep -q '^NÃO MEDIDO: check_kg_radar_integrity — a espera passou de 5 s' "${sb}/fm.o" && ! _lp_f_ok fm; then
+    record_pass "lint-parallel: (f-CTL) com a regra vizinha também lenta, o lint nomeia a vizinha, e o caso (f) o pega"
+  else record_fail "lint-parallel: (f-CTL)" "rc=$(cat "${sb}/fm.rc") nomeou=[$(grep -am1 '^NÃO MEDIDO' "${sb}/fm.o")]"; fi
+  cp "${sb}/radar-judge.keep" "${v}/kg-radar-integrity.sh"
   # (g) o tempo por regra é o da regra no trabalhador
   _lp_judge kg-born-marker.sh 'sleep 1'
   _lp_run g 4 "${lint}" ONION_LINT_TIMING=1 ONION_LINT_TIMING_FILE="${sb}/t.tsv"
