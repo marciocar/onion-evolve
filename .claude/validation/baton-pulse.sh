@@ -2461,7 +2461,7 @@ if DRAIN:
         _cands, _out = [], []
         _acted = {o[2] for o in DISPATCH} | {x[1] for x in LADDER_ACT}   # o que esta batida já despachou ou escalou
         for cid, title in BACKLOG.get('core', []):
-            _why = 'despachado ou escalado nesta batida' if cid in _acted else 'épico: vai a fatia' if cid in _epics else 'recusado por esta sessão' if refused_by(cid, self_sid) else _off_busy(cid)
+            _why = 'despachado ou escalado nesta batida' if cid in _acted else 'épico com fatia aberta' if cid in _epics else 'recusado por esta sessão' if refused_by(cid, self_sid) else _off_busy(cid)
             if _why: _out.append(f'{cid} ({_why})')
             else: _cands.append((cid, title))
         _cands.sort(key=lambda c: (-CARD_EST.get(c[0], -1), CARD_PRIO.get(c[0], 0) or 9, c[0]))
