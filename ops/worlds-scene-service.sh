@@ -99,8 +99,8 @@ current_release() {
   sed -n 's/^# release: \([0-9a-f]\{12\}-[0-9a-f]\{8\}\)$/\1/p' "$UNITDIR/$UNIT" 2>/dev/null | sed -n 1p
 }
 previous_release() { sed -n '1{/^[0-9a-f]\{12\}-[0-9a-f]\{8\}$/p;}' "$STATE/previous" 2>/dev/null; }
-same_release() {  # $1 = cópia · $2 = árvore esperada; __pycache__ não conta
-  diff -r -x __pycache__ "$2" "$STATE/releases/$1" >/dev/null
+same_release() {  # $1 = cópia · $2 = árvore esperada
+  diff -r "$2" "$STATE/releases/$1" >/dev/null
 }
 verify_release() {  # a cópia guardada ainda é o commit e a cena que o nome dela diz?
   local d="$W/check" src="$STATE/releases/$1"
@@ -172,7 +172,8 @@ show_state() {
 
 remove_unit() {  # rc 1 = o serviço não parou; o arquivo da unit fica, para se poder tentar de novo
   systemctl --user disable --now "$UNIT" 2>/dev/null || true
-  if active; then return 1; fi
+  # Sem resposta do systemd, ou ainda parando, não é «parou».
+  case "$(systemctl --user is-active "$UNIT" 2>/dev/null)" in inactive|failed|unknown) ;; *) return 1 ;; esac
   rm -f "$UNITDIR/$UNIT"
   systemctl --user daemon-reload || true
   systemctl --user reset-failed "$UNIT" 2>/dev/null || true
@@ -197,7 +198,7 @@ switch_to() {  # $1 = cópia; grava a unit, liga, prova; na falha volta ao que h
   if [ "$had" = 1 ]; then
     install -m 0644 "$W/before" "$UNITDIR/$UNIT"; systemctl --user daemon-reload; systemctl --user restart "$UNIT"
     wait_health || no "a cópia nova falhou E a anterior não voltou: rode status" 1
-    no "a cópia nova falhou; a anterior (${cur:-unit de fora}) voltou e responde" 1
+    no "a cópia nova falhou; a anterior ($cur) voltou e responde" 1
   fi
   remove_unit || no "a cópia nova falhou e o serviço não parou; a unit ficou no lugar" 1
   no "a cópia nova falhou; a unit foi removida (não havia anterior)" 1
