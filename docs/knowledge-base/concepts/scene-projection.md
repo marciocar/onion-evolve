@@ -351,9 +351,19 @@ discover:
   room_default: nucleo         # sala das estações sem host
   prop_cycle: [monitor, rack]  # ou prop: monitor
   map: {ACTIVE: working, IDLE_NO_QUEUE: idle}
+  functions: {demo-hub: signal-hub}  # opcional: chave da descoberta → função da estação
   absent_after: 3600           # segundos até quem sumiu sair da cena
 ```
 
+- **Função da estação (`function` e `functions`, KG-vps-504):** a cena diz só **qual** é a função, num slug
+  (`^[a-z0-9][a-z0-9-]*$`, até 40 caracteres); quem lê a cena decide o objeto e a frase. A estação declarada leva
+  `function`; a descoberta a recebe do mapa `functions`, pela chave exata (o repo), e o mesmo repo em duas máquinas
+  recebe a mesma. Fora do mapa, a estação sai **sem** o campo: ele nunca é inventado, e o `prop` do rodízio segue como
+  reserva. O `functions` não muda estação declarada. O campo sai em `rooms[].stations[].function` no `/api/scene` e em
+  `discovered.stations[].function` no `/api/state`. Slug inválido o lint recusa (`shape`, com o caminho). Os visores
+  daqui não o leem, e o tour público o descarta e o nomeia na saída. **Limite:** o lint confere o slug, não a chave:
+  chave que o YAML não lê como texto (número, booleano, nulo ou data), ou repo digitado errado, sai sem função e sem
+  aviso. Ponha a chave entre aspas quando ela puder ser lida assim.
 - **O manual vence:** a chave que um ator declarado já casa (`binding.kind` igual e `match[key]` igual) não é gerada.
 - **Quem sumiu:** o estado reservado `absent` traz `last_seen_at` no `/api/state` e sai depois de `absent_after`. A
   memória mora no processo do `scene_server.py`; o adaptador pela CLI e o tour, sem memória, só mostram o que está no

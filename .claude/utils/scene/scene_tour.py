@@ -104,6 +104,7 @@ def schema_props():
 PROPS = schema_props()
 
 # A LISTA DE PERMISSÃO do que vai ao tour-data.js. Tipo por campo; campo que não está aqui é descartado e nomeado.
+# O `function` da estação fica fora de propósito (KG-vps-504): nenhum visor do tour o lê, e o tour é público.
 VISUAL = {"pose": ("enum", POSES), "color": ("re", RX_COLOR), "badge": ("enum", BADGES)}
 NEXT = {"who": ("enum", WHO), "kind": ("re", RX_ID), "label": ("text",)}
 SCENE_SPEC = {
