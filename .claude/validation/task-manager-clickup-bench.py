@@ -174,6 +174,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 st["n"] += 1
                 c = {"id": f"n{st['n']}", "comment_text": body.get("comment_text"), "date": str(9000 + st["n"]), "user": {"username": "bot"}}
                 cs.append(c)
+                if st.get("cut"):      # gravou, e a conexão cai antes da resposta
+                    self.close_connection = True
+                    return None
                 return self._reply(200, {"id": c["id"], "hist_id": "h", "date": int(c["date"])})
             ordered = sorted(cs, key=lambda c: int(c["date"]), reverse=True)   # mais novo primeiro
             if "start" in q:
@@ -549,6 +552,21 @@ def c_http_error(d, scratch):
     return "" if rc == 1 and out is None and "HTTP 500" in err else f"rc={rc} {err[:160]}"
 
 
+def c_lost_reply(d, scratch):
+    with Fake() as f:
+        f.store["cut"] = True
+        rc, out, err = run(d, f, "comment.add", "p0000001", "nota")
+        n = [c["comment_text"] for c in f.store["comments"]["p0000001"]].count("nota")
+    ok = rc == 1 and out is None and n == 1 and "PODE ter entrado" in err and "Traceback" not in err and len(err.splitlines()) == 1
+    return "" if ok else f"rc={rc} gravados={n} {err[-200:]}"
+
+
+def c_bad_endpoint(d, scratch):
+    dead = "http://127.0.0.1:1"     # o proxy morto impede que o mutante chegue ao ClickUp real
+    rc, out, err = run(d, None, "item.read", "p0000001", extra_env={"TM_CLICKUP_ENDPOINT": "http://localhost:9", "https_proxy": dead, "HTTPS_PROXY": dead})
+    return "" if rc == 2 and out is None and "TM_CLICKUP_ENDPOINT recusado" in err else f"rc={rc} {err[:160]}"
+
+
 def c_err_in_200(d, scratch):
     with Fake() as f:
         # com cara de task válida: só a leitura do `err` separa erro de sucesso
@@ -588,12 +606,17 @@ CASES = [
     ("project", "project.list (spaces → folders → lists + soltas) e project.read com os status", c_project),
     ("id_validate", "id.validate: nativo e custom passam, lixo reprova", c_id_validate),
     ("http_error", "HTTP 500 → rc 1, nada em stdout", c_http_error),
+    ("lost_reply", "resposta perdida do comment.add → rc 1, uma linha que diz a dúvida, sem traceback (SAC-1027)", c_lost_reply),
+    ("bad_endpoint", "TM_CLICKUP_ENDPOINT malformado é recusado, nunca cai no ClickUp real", c_bad_endpoint),
     ("err_in_200", "corpo com `err` e status 200 → rc 1, nunca sucesso", c_err_in_200),
     ("unimplemented", "verbo fora do executável (attachment.read) → rc 2", c_unimplemented_verb),
 ]
 
 # Cada mutante reverte UMA cura na CÓPIA do clickup.py e EXIGE o FAIL do caso nomeado.
 MUTANTS = [
+    ('    except (OSError, http.client.HTTPException) as e:', '    except ZeroDivisionError as e:', "lost_reply"),
+    ('doubt = "" if method == "GET" else', 'doubt = "" if True else', "lost_reply"),
+    ('elif _override:', 'elif False:', "bad_endpoint"),
     ('headers = {"Authorization": token,', 'headers = {"Authorization": "Bearer " + token,', "auth_no_bearer"),
     ('params.update({"include_subtasks": "true",', 'params.update({"subtasks": "true",', "subtask_list"),
     ('params.update({"include_subtasks": "true",', 'params.update({"subtasks": "true",', "read_full"),

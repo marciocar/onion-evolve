@@ -27,6 +27,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 
 ENDPOINT = "https://api.linear.app/graphql"
 # Costura de teste da bancada: TM_LINEAR_ENDPOINT só é aceito em loopback (a chave nunca sai para outro host).
@@ -40,12 +41,19 @@ if re.match(r"^http://127\.0\.0\.1:\d+/", _override):
         REQUEST_TIMEOUT = int(os.environ["TM_LINEAR_TIMEOUT"])
     if os.environ.get("TM_LINEAR_NO_PAUSE"):  # bancada: sem espera entre releituras
         REREAD_PAUSES = tuple(0 for _ in REREAD_PAUSES)
+elif _override:
+    # ignorar a costura malformada mandava o teste, calado, ao Linear real (medido 2026-12-24: faltava a barra final)
+    print("tm (linear): TM_LINEAR_ENDPOINT recusado: a forma é http://127.0.0.1:<porta>/<caminho>", file=sys.stderr)
+    sys.exit(2)
 # Arquivos ENVIADOS ao Linear (upload) moram neste host e exigem o header Authorization para baixar
 # (medido 2026-10-12: sem header → 401; com a chave crua ou com Bearer → 200). A chave só vai para cá.
 UPLOADS_BASE = "https://uploads.linear.app/"
 _uploads_override = os.environ.get("TM_LINEAR_UPLOADS_BASE", "")
 if re.match(r"^http://127\.0\.0\.1:\d+/", _uploads_override):
     UPLOADS_BASE = _uploads_override
+elif _uploads_override:
+    print("tm (linear): TM_LINEAR_UPLOADS_BASE recusado: a forma é http://127.0.0.1:<porta>/<caminho>", file=sys.stderr)
+    sys.exit(2)
 # Verbos que ESTE executável implementa (ids do vocabulário de interface.md §Capacidades).
 # Só entra aqui o que foi exercitado ao vivo; a declaração (linear.capabilities.tsv) acompanha.
 CAPABILITIES = [
@@ -1106,6 +1114,23 @@ def _comment_opts(args):
     return o, pos
 
 
+def _comment_after_loss(iss, cid, lost):
+    """A resposta do commentCreate se perdeu (SAC-1027): o comentário pode ter entrado. Relê pelo id que este processo
+    escolheu e diz qual dos três é: entrou (sucesso), não aparece, ou não deu para confirmar. Os dois últimos são rc 1."""
+    again = f"para repetir sem duplicar, use a mesma chamada com --id {cid}"
+    for wait_s in REREAD_PAUSES:
+        time.sleep(wait_s)
+        try:
+            nodes, _ = _all_comments(iss["id"])
+        except TmError as e:
+            raise TmError(f"NÃO CONFIRMADO: o comentário pode ter entrado em {iss['identifier']} ({lost}), e a releitura também falhou ({e}); {again}")
+        hit = next((c for c in nodes if c["id"] == cid), None)
+        if hit:
+            print(f"tm (linear): a resposta se perdeu, mas o comentário entrou em {iss['identifier']} (conferido por releitura)", file=sys.stderr)
+            return hit
+    raise TmError(f"o comentário não aparece em {iss['identifier']} ({lost}); {again}")
+
+
 def v_comment_add(args):
     # Flag desconhecida é erro de uso ANTES de qualquer rede (2026-10-16): até aqui o 2º posicional era o corpo,
     # e `comment.add SAC-1 --body-file f` publicou o texto literal "--body-file" em 4 issues reais (SAC-146,
@@ -1129,10 +1154,16 @@ def v_comment_add(args):
         body = sys.stdin.read() if pos[1] == "-" else pos[1]
     if not body.strip():
         raise TmError("corpo do comentário vazio", 2)
-    extra = {"id": _client_id(o["id"])} if o.get("id") is not None else {}
+    given = o.get("id") is not None      # quem passa --id cuida da própria repetição (o tm.sh sync)
+    cid = _client_id(o["id"]) if given else str(uuid.uuid4())
     iss = _issue(pos[0])
-    data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id body createdAt url user { id name } } } }",
-               {"in": {"issueId": iss["id"], "body": body, **extra}})
+    try:
+        data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id body createdAt url user { id name } } } }",
+                   {"in": {"issueId": iss["id"], "body": body, "id": cid}})
+    except TmError as e:
+        if given or e.reason != "transient":
+            raise
+        return _comment_after_loss(iss, cid, e)
     r = data.get("commentCreate") or {}
     if not r.get("success"):
         raise TmError("commentCreate não confirmou sucesso")
