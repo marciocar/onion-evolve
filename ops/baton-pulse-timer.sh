@@ -56,7 +56,7 @@ CPUWeight=20
 MemoryMax=512M
 TimeoutStartSec=300
 WorkingDirectory=$REPO
-# o PATH do systemd --user não tem ~/.local/bin, onde mora o `claude`: sem ele o pulso não lê a lista de peers
+# o PATH do systemd --user não tem ~/.local/bin, onde mora o «claude»: sem ele o pulso não lê a lista de peers
 # (achado do refutador do SAC-615, medido: o retrato saía com «lista de peers NÃO MEDIDA» e rc=0)
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main
