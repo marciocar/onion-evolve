@@ -5075,7 +5075,8 @@ assert e["i"]==3 and abs(e["c"]-1.0)<0.01, "impact/confidence não propagou: %r"
 
   # (V7) UMA PASSADA DO MOTOR: o --parity-tsv é `#weights` + o --weights-tsv + `#integrity` + o --integrity, byte a byte, com
   # o exit do --integrity, no grafo são e no contraditório (rc 1). (V8) o --assert-parity abre o motor UMA vez no grafo são e
-  # cai nos dois modos de sempre no ilegível, que segue reprovado. O contador é um motor de mentira que chama o de verdade.
+  # cai nos dois modos de sempre no ilegível, que segue reprovado. (V9) no grafo são as contagens SAEM (o corte por posição acha
+  # a integridade), e motor morto no meio dela é «não verificável», nunca divergência do grafo. O contador é um motor de mentira que chama o de verdade.
   sed 's/^    to: C_UM$/    to: C_NAO_EXISTE/' "${tmp}/v.kg.yaml" > "${tmp}/bad.kg.yaml"
   printf 'nodes: []\n' > "${tmp}/none.kg.yaml"
   _kv_judge() {  # $1 = pasta com kg-radar.sh e kg-view.sh · ecoa os casos que falharam
@@ -5092,12 +5093,16 @@ assert e["i"]==3 and abs(e["c"]-1.0)<0.01, "impact/confidence não propagou: %r"
     [ "$(tr '\n' ' ' < "${d}/calls")" = "--parity-tsv " ] || bad="${bad} V8-chamadas"
     n=0; bash "${d}/spy/kg-view.sh" "${tmp}/none.kg.yaml" --assert-parity >/dev/null 2>&1 || n=$?
     [ "${n}" = 1 ] || bad="${bad} V8-ilegivel"
+    got="$(bash "${d}/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity 2>&1)"; [[ "${got}" == *'paridade kg-view × kg-radar'* ]] || bad="${bad} V9-contagens"
+    printf '#!/usr/bin/env bash\nbash "%s/kg-radar.sh" "$@" 2>&1 | sed "/INTEGRIDADE/q"\n' "${d}" > "${d}/spy/kg-radar.sh"
+    n=0; got="$(bash "${d}/spy/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity 2>&1)" || n=$?
+    { [ "${n}" = 0 ] && [[ "${got}" == *'não verificável'* ]]; } || bad="${bad} V9-morto-na-integridade"
     printf '%s' "${bad}"
   }
   _kv_arena() { mkdir -p "$1"; cp "${SCRIPT_DIR}/kg-radar.sh" "${view}" "$1/"; _lib_beside "$1"; }
   _kv_arena "${tmp}/m0"; out="$(_kv_judge "${tmp}/m0")"
-  if [ -z "${out}" ]; then record_pass "kg-view: (V7/V8) o --parity-tsv é a soma exata dos dois modos, e a paridade abre o motor uma vez por grafo"
-  else record_fail "kg-view: (V7/V8)" "falhou:${out}"; fi
+  if [ -z "${out}" ]; then record_pass "kg-view: (V7/V8/V9) o --parity-tsv é a soma exata dos dois modos, a paridade abre o motor uma vez por grafo, e motor morto na integridade não acusa o grafo"
+  else record_fail "kg-view: (V7/V8/V9)" "falhou:${out}"; fi
   local _kv_n _kv_f _kv_a _kv_b _kv_i=0
   while IFS='~' read -r _kv_n _kv_f _kv_a _kv_b; do
     [ -n "${_kv_n}" ] || continue
@@ -5112,11 +5117,13 @@ p,a,b=sys.argv[1:]; s=open(p,encoding="utf-8").read(); assert s.count(a)==1, s.c
   done <<'KVMUT'
 V7-v~kg-radar.sh~print "#integrity"; mode = "--integrity"~exit 0
 V7-bad~kg-radar.sh~print "#integrity"; mode = "--integrity"~print "#integrity"; mode = "--integrity"; if (ne) ne = 0
-V8-chamadas~kg-view.sh~if [ -n "${_feed}" ]; then radar_out=~if false; then radar_out=
+V8-chamadas~kg-view.sh~if [ -n "${_feed}" ]; then _w=~if false; then _w=
 V8-ilegivel~kg-view.sh~*) _feed=""; r_vec="$(~*) exit 0; r_vec="$(
 V8-sao-reprovado~kg-view.sh~r_vec="${_feed#*$'\n'}"~r_vec="${_feed}"
+V9-contagens~kg-view.sh~${#_w} + 12~${#_w} + 99999
+V9-morto-na-integridade~kg-view.sh~if [ -z "${r_n}" ]; then~if false; then
 KVMUT
-  if [ "${_kv_i}" = 5 ]; then record_pass "kg-view: os 5 mutantes foram lidos"; else record_fail "kg-view: mutantes" "lidos ${_kv_i} (esperado 5)"; fi
+  if [ "${_kv_i}" = 7 ]; then record_pass "kg-view: os 7 mutantes foram lidos"; else record_fail "kg-view: mutantes" "lidos ${_kv_i} (esperado 7)"; fi
 }
 
 # ---------------------------------------------------------------------------

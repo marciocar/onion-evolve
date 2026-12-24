@@ -121,7 +121,9 @@ if [ "${MODE}" = "--assert-parity" ]; then
     exit 1
   fi
 
-  if [ -n "${_feed}" ]; then radar_out="${_feed#*$'\n#integrity\n'}"
+  # corte por posição (12 = o separador com as duas quebras): o `#*` do bash cresce com o quadrado da saída, e no maior
+  # grafo do corpus custava mais que a chamada poupada
+  if [ -n "${_feed}" ]; then _w="${_feed%%$'\n#integrity\n'*}"; radar_out="${_feed:$((${#_w} + 12))}"
   else radar_out="$(bash "${HERE}/kg-radar.sh" "${FILE}" --integrity 2>&1 || true)"; fi
   # "✅ sem contradições estruturais (881 nós, 1086 arestas)"
   r_n="$(printf '%s' "${radar_out}" | grep -oE '\(([0-9]+) nós' | grep -oE '[0-9]+' | head -1)"
