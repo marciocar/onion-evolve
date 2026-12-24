@@ -1,0 +1,81 @@
+{
+ "commit": "afd68353b0710bab4c23b3c8d6f8569fab886d21",
+ "complete": false,
+ "end": "2026-12-24T04:13:09Z",
+ "env": "env-i",
+ "families": {
+  "baton_pulse": [
+   469,
+   0,
+   0
+  ],
+  "fixtures": [
+   147,
+   0,
+   0
+  ],
+  "lint_hard_file": [
+   4,
+   0,
+   0
+  ],
+  "private_repo_cite": [
+   61,
+   0,
+   0
+  ],
+  "scene": [
+   325,
+   0,
+   0
+  ],
+  "shell_pipefail_robustness": [
+   13,
+   0,
+   0
+  ],
+  "sweep_fixtures": [
+   5,
+   0,
+   0
+  ]
+ },
+ "jobs": "15",
+ "load_max": "29.17",
+ "log_sha256": "1e309dcb2fdb15ba6e1e04c9da0d4bf8a281fa4f4beb75c988000a806bb914b9",
+ "log_total": [
+  1024,
+  0,
+  0
+ ],
+ "machine": "notebook",
+ "rc": 0,
+ "read_by": "notebook",
+ "receipt_sha256": "66e79d646a9a29d077f63ec2c5ce8c9c1400da24f568da740a3ef9496b1baaee",
+ "red_repeats": [],
+ "reds": [],
+ "requested_by": "core",
+ "schema": "onion-preflight-receipt/1",
+ "scripts": {
+  ".claude/validation/lint-selftest.sh": "ac6063c67d3db3a4edf8ef108169d0b6aae0134ecb8cff1a31bf6a5b803b0dad",
+  "ops/testing/preflight-run.sh": "ad7f0c388eb0b66fb821e3b475ec3a93fdd3e2223c4e27f6367ccb2ee292a4e4"
+ },
+ "selected": "shell_pipefail_robustness,baton_pulse,private_repo_cite,scene,fixtures,sweep_fixtures,lint_hard_file",
+ "skips": [],
+ "start": "2026-12-24T04:04:28Z",
+ "state": "limpo",
+ "total": [
+  1024,
+  0,
+  0
+ ],
+ "tree": "7233cdfde492c9b707a7aa64cfd81c0855320eea",
+ "tsv_sha256": "1265e4536f018bae5fe60fa999cc525326a3497e45d837d537bdbc814bfb49d0",
+ "versions": {
+  "bash": "5.2.21(1)-release",
+  "git": "git version 2.43.0",
+  "node": "v22.14.0",
+  "python": "Python 3.15.3",
+  "pyyaml": "6.0.5"
+ }
+}
