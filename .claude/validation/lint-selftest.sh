@@ -48,8 +48,13 @@ set -euo pipefail
 # MODO SEM EXECUÇÃO passa direto (achado da revisão independente, REJECTED no a19e127): `--list`, `--map`, `--dry-run` e
 # `--checkpoint` só leem e selecionam, e com a vaga cheia saíam rc 4 depois do teto, sem rodar nada; o checkpoint do
 # pre-commit (`|| true`) esperaria até 30 min por uma seleção que não roda bancada.
-_ONION_LEASE_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/ops/load-lease.sh"; _onion_noexec=0
-for _onion_a in "$@"; do case "${_onion_a}" in -h|--help|--list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac; done
+_ONION_LEASE_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/ops/load-lease.sh"; _onion_noexec=0; _onion_prev=""
+for _onion_a in "$@"; do
+  # opção no lugar do valor: «--jobs --help» desligava a vaga aqui, e abaixo o --help virava o valor de --jobs: a completa sem vaga (SAC-1328)
+  case "${_onion_prev}" in --jobs|--families|--report|--disk-report) case "${_onion_a}" in -*) echo "lint-selftest: ${_onion_prev} quer um valor, e veio '${_onion_a}' — nada rodou (veja --help)" >&2; exit 2 ;; esac ;; esac
+  case "${_onion_a}" in -h|--help|--list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac
+  _onion_prev="${_onion_a}"
+done
 if [ "${_onion_noexec}" = 0 ] && [ -z "${ONION_LOAD_LEASE_HELD:-}" ] && [ -r "${_ONION_LEASE_SH}" ]; then
   # shellcheck source=/dev/null
   . "${_ONION_LEASE_SH}"
@@ -285,7 +290,7 @@ while [ $# -gt 0 ]; do
     --blocks-pair) shift; SELFTEST_BLOCKS_PAIR="${1:-}"; case "${SELFTEST_BLOCKS_PAIR}" in *..*) ;; *) SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --blocks-pair exige <A>..<B>" >&2; exit 2 ;; esac ;;
     --blocks-cites) shift; SELFTEST_BLOCKS_CITES="${1:-}"; [ -r "${SELFTEST_BLOCKS_CITES}" ] || { SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --blocks-cites exige um arquivo legível" >&2; exit 2; } ;;
     --blocks-root) shift; SELFTEST_BLOCKS_ROOT="${1:-}"; [ -d "${SELFTEST_BLOCKS_ROOT}" ] || { SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: --blocks-root exige um diretório" >&2; exit 2; } ;;
-    --affected) shift; while [ $# -gt 0 ]; do case "$1" in --*) break ;; esac; SELFTEST_AFFECTED+=("$1"); shift; done; continue ;;
+    --affected) shift; while [ $# -gt 0 ]; do case "$1" in -*) break ;; esac; SELFTEST_AFFECTED+=("$1"); shift; done; continue ;;
     -h|--help) SELFTEST_EXPECTED_EXIT=1; sed -n '/^# Uso:/,/^SELFTEST_LIST=/p' "${BASH_SOURCE[0]}" | grep -v '^SELFTEST_LIST='; exit 0 ;;
     *) SELFTEST_EXPECTED_EXIT=1; echo "lint-selftest: argumento desconhecido '$1' (veja --help)" >&2; exit 2 ;;
   esac
@@ -62609,7 +62614,7 @@ run_heavy_args_selftests() {
     [ "${kind}" != pf ] || printf '#!/bin/bash\necho bancada >> "%s"\n' "${d}/trace" > "${d}/r/.claude/validation/lint-selftest.sh"
     cp "${src}" "${d}/r/${at}"
     o="$(cd "${d}/r" && timeout 20 env -u ONION_IN_PREFLIGHT -u ONION_LOAD_LEASE_HELD -u ONION_SELFTEST_FULL bash "${at}" "$@" 2>&1)" || rc=$?
-    [ "${rc}" = "${want}" ] && [ ! -e "${d}/trace" ] && grep -qF -- "${say}" <<< "${o}" && ! grep -q 'iniciando validação' <<< "${o}"
+    [ "${rc}" = "${want}" ] && [ ! -e "${d}/trace" ] && grep -qF -- "${say}" <<< "${o}" && ! grep -qE 'iniciando validação|^MORREU' <<< "${o}"
   }
   _ha_case() { local name="$1"; shift; if _ha "$@"; then record_pass "heavy-args: ${name}"; else record_fail "heavy-args: ${name}" "rc, texto ou rastro fora do contrato: $(tr '\n' ' ' < "${d}/trace" 2>/dev/null || true)"; fi; }
   # _ha_mut <nome> <arquivo real> <âncora> <troca> <kind> <rc> <trecho> [args…] → a âncora casa uma vez, e o caso tem de cair
@@ -62631,22 +62636,44 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     _ha_case "(pf-vazio) argumento vazio, a variável que não expandiu, também sai 2" pf "${pf}" 2 "argumento desconhecido: ''" ''
     _ha_case "(pf-sobra) sobra depois de opção conhecida sai 2" pf "${pf}" 2 "argumento desconhecido: '--nada'" --quick --nada
     _ha_case "(pf-artifacts) sobra depois do --artifacts sai 2 sem criar o diretório" pf "${pf}" 2 "argumento desconhecido: '--nada'" --artifacts "${d}/art" --nada
+    _ha_case "(pf-artifacts-modo) sobra depois do modo do --artifacts sai 2" pf "${pf}" 2 "argumento desconhecido: '--nada'" --artifacts "${d}/art" --quick --nada
+    _ha_case "(pf-familias) sobra depois do --families-only sai 2" pf "${pf}" 2 "argumento desconhecido: '--nada'" --families-only --nada
+    _ha_case "(pf-carimbo) sobra depois do --stamped HEAD sai 2" pf "${pf}" 2 "argumento desconhecido: '--nada'" --stamped HEAD --nada
+    _ha_case "(pf-carimbo-vazio) --stamped com rev vazio sai 2, nunca o verde do HEAD" pf "${pf}" 2 "argumento desconhecido: ''" --stamped ''
+    _ha_case "(pf-ajuda-sobra) sobra depois do --help sai 2" pf "${pf}" 2 "argumento desconhecido: '--nada'" --help --nada
     if [ ! -e "${d}/art" ]; then record_pass "heavy-args: (pf-artifacts) o diretório não nasceu"; else record_fail "heavy-args: (pf-artifacts) diretório" "criado antes da recusa"; fi
     # CONTROLE: sem ele, um sandbox em que o pré-voo nunca chega à bancada daria verde a tudo acima
     _ha pf "${pf}" 0 '' || true
     if grep -qx bancada "${d}/trace" 2>/dev/null; then record_pass "heavy-args: (pf-controle) sem argumento, o mesmo sandbox chega à bancada"
     else record_fail "heavy-args: (pf-controle)" "a rodada sem argumento não deixou rastro da bancada"; fi
     _ha_mut "pré-voo aceita o desconhecido" "${pf}" '*) [ "$#" = 0 ] || _bad_arg "$1" ;;' '*) ;;' pf 2 "argumento desconhecido: '--nada'" --nada
-    _ha_mut "pré-voo sem ajuda" "${pf}" '  -h|--help) sed' '  --sem-ajuda) sed' pf 0 'USO  : preflight-run.sh' --help
-    _ha_mut "pré-voo não vê a sobra" "${pf}" '[ "$#" = 1 ] || _bad_arg "$2"' ':' pf 2 "argumento desconhecido: '--nada'" --quick --nada
+    _ha_mut "pré-voo sem ajuda" "${pf}" '  -h|--help) [' '  --sem-ajuda) [' pf 0 'USO  : preflight-run.sh' --help
+    _ha_mut "pré-voo não vê a sobra" "${pf}" '--quick|--families-only) [ "$#" = 1 ] ||' '--quick|--families-only) :;: ||' pf 2 "argumento desconhecido: '--nada'" --quick --nada
+    _ha_mut "só o --quick confere a sobra" "${pf}" '  --quick|--families-only) [' '  --families-only) ;; --quick) [' pf 2 "argumento desconhecido: '--nada'" --families-only --nada
+    _ha_mut "pré-voo não vê a sobra do modo do --artifacts" "${pf}" '[ "$#" = 3 ] || _bad_arg "$4"' ':' pf 2 "argumento desconhecido: '--nada'" --artifacts "${d}/art3" --quick --nada
+    _ha_mut "pré-voo não vê a sobra do --stamped" "${pf}" '--stamped) [ "$#" -le 2 ] || _bad_arg "$3";' '--stamped)' pf 2 "argumento desconhecido: '--nada'" --stamped HEAD --nada
+    _ha_mut "rev vazio volta a virar HEAD" "${pf}" '[ "$#" = 1 ] || [ -n "$2" ] || _bad_arg ""' ':' pf 2 "argumento desconhecido: ''" --stamped ''
+    _ha_mut "pré-voo não vê a sobra do --help" "${pf}" '-h|--help) [ "$#" = 1 ] || _bad_arg "$2";' '-h|--help)' pf 2 "argumento desconhecido: '--nada'" --help --nada
     _ha_mut "pré-voo não vê a sobra do --artifacts" "${pf}" '*) [ "$#" -le 2 ] || _bad_arg "$3" ;; esac' '*) ;; esac' pf 2 "argumento desconhecido: '--nada'" --artifacts "${d}/art2" --nada
   else record_skip "heavy-args: ops/testing/preflight-run.sh ausente (adotante) → casos do pré-voo pulados"; fi
   _ha_case "(lint-ajuda) --help do lint imprime o uso, sai 0 e não varre" lint "${lint}" 0 'Uso       : bash .claude/validation/lint-artifacts.sh' --help
   _ha_case "(lint-desconhecido) opção inventada sai 2 e não varre" lint "${lint}" 2 "argumento desconhecido: '--nada'" --nada
   _ha_case "(lint-only-solto) «--only x», com espaço, sai 2 em vez de varrer o repo inteiro" lint "${lint}" 2 "argumento desconhecido: '--only'" --only x
+  _ha_case "(lint-vazio) argumento vazio sai 2 e não varre" lint "${lint}" 2 "argumento desconhecido: ''" ''
+  _ha_case "(lint-only-vazio) «--only=» sem arquivo sai 2 em vez de varrer o repo inteiro" lint "${lint}" 2 '--only= sem arquivo' --only=
+  _ha_mut "lint ignora o vazio" "${lint}" '    --fix) FIX_MODE=1 ;;' "    --fix) FIX_MODE=1 ;; '') ;;" lint 2 "argumento desconhecido: ''" ''
+  _ha_mut "lint aceita --only= vazio" "${lint}" '    --only=) _LINT' '    --only=nunca) _LINT' lint 2 '--only= sem arquivo' --only=
+  _ha_mut "a recusa do lint sai com o banner MORREU" "${lint}" '    *) _LINT_SUMMARY_REACHED=1; echo "ERRO: argumento' '    *) echo "ERRO: argumento' lint 2 "argumento desconhecido: '--nada'" --nada
   _ha_mut "lint ignora o desconhecido" "${lint}" 'nada foi varrido (o uso está em --help)" >&2; exit 2 ;;' 'nada foi varrido (o uso está em --help)" >&2 ;;' lint 2 "argumento desconhecido: '--nada'" --nada
   _ha_mut "lint sem ajuda" "${lint}" '    -h|--help) _LINT_SUMMARY' '    --sem-ajuda) _LINT_SUMMARY' lint 0 'Uso       : bash' --help
   _ha_case "(bancada-ajuda) --help da bancada não pede vaga pesada" bench "${me}" 0 '--families a,b,c' --help
+  _ha_case "(bancada-h) -h é a mesma ajuda, sem vaga" bench "${me}" 0 '--families a,b,c' -h
+  _ha_case "(bancada-valor) «--jobs --help» sai 2: a opção não vira valor" bench "${me}" 2 "--jobs quer um valor, e veio '--help'" --jobs --help
+  _ha_case "(bancada-valor-lista) «--families --list» sai 2" bench "${me}" 2 "--families quer um valor, e veio '--list'" --families --list
+  _ha_case "(bancada-lista) «--affected -h» é ajuda, não um arquivo chamado -h" bench "${me}" 0 '--families a,b,c' --affected -h
+  _ha_mut "a lista do --affected engole o -h" "${me}" '--affected) shift; while [ $# -gt 0 ]; do case "$1" in -''*) break' '--affected) shift; while [ $# -gt 0 ]; do case "$1" in --*) break' bench 0 '--families a,b,c' --affected -h
+  _ha_mut "bancada pede vaga para o -h" "${me}" 'in -h|--help''|--list' 'in --help|--list' bench 0 '--families a,b,c' -h
+  _ha_mut "a opção volta a virar valor" "${me}" 'case "${_onion_prev}" in --jobs''|--families' 'case "${_onion_prev}" in --nunca' bench 2 "--jobs quer um valor, e veio '--help'" --jobs --help
   # a âncora vai partida em duas aspas: esta linha mora no arquivo que ela muta
   _ha_mut "bancada pede vaga para a ajuda" "${me}" 'in -h|--help''|--list' 'in --list' bench 0 '--families a,b,c' --help
   rm -rf "${d}"
