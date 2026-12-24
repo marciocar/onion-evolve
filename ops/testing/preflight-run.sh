@@ -139,15 +139,18 @@ export ONION_IN_PREFLIGHT=1   # e o `env -i` abaixo a repassa: sem isso a bancad
 # ORDEM, e a primeira que reprova encerra: (1) o contrato KG-SSOT, só com grafo, .kg-ssot/ ou vendor/kg-ssot/ no diff; (2) o lint; (3) numa rodada só,
 # as famílias que tomam a BANCADA como dado e custam até QUICK_BENCH_MAX_S, mais as que o diff alterou e custam até
 # QUICK_TOUCHED_MAX_S. A lista de (3) é DERIVADA do mapa da bancada (--map) e da selftest-family-times.tsv, nunca de nomes:
-# família nova dessa classe entra sozinha. Sem tempo na tabela sai como «não medida»; cara sai nomeada, nunca calada.
-# NÃO ESPERA a vaga pesada (ONION_LOAD_LEASE_HELD=1 abaixo): é o ato leve que destrava. O teto é QUICK_JOBS workers, e as
-# vagas da máquina seguem valendo.
+# família nova dessa classe entra sozinha. Cara sai nomeada, nunca calada. SEM TEMPO na tabela (KG-vps-487): roda sozinha, ao
+# lado das outras, com teto de QUICK_UNKNOWN_MAX_S; a que estoura o teto é parada e sai como «não medida», nunca como verde.
+# NÃO ESPERA a vaga pesada (ONION_LOAD_LEASE_HELD=1 abaixo): é o ato leve que destrava. O teto é QUICK_JOBS workers, mais um
+# por família sem tempo, e as vagas da máquina seguem valendo.
 # rc: 0 verde (ou pulada pelo cache) · 1 reprovou · 2 não mediu (nunca verde).
 # LIMITES declarados: arquivo não rastreado não entra na conta (o lint pode lê-lo, a árvore não o tem), como no pré-voo; e
 # a edição feita e desfeita no meio da rodada não é vista. Índice que mudou no meio é: sai rc 2 e nada é gravado.
-# Um SIGTERM só neste processo deixa o passo corrente terminar sozinho, sem marca; o Ctrl-C para o grupo, fora um resto do mapa, que só lê e acaba em segundos.
+# Um SIGTERM só neste processo deixa o passo corrente terminar sozinho, sem marca; o Ctrl-C para o grupo, fora um resto do mapa (só lê, segundos); a família
+# sem tempo em curso é parada junto, com até 5 s de tolerância.
+# Família sem tempo que aborta num «timeout -v» de dentro dela (rc 124 e o mesmo aviso) sai como teto, não como vermelho: nenhuma o usa.
 if [ "${1:-}" = --quick ]; then
-  QUICK_BENCH_MAX_S=20; QUICK_TOUCHED_MAX_S=60; QUICK_JOBS=4
+  QUICK_BENCH_MAX_S=20; QUICK_TOUCHED_MAX_S=60; QUICK_UNKNOWN_MAX_S=60; QUICK_JOBS=4
   _q() { echo "checagem rápida: $*"; }
   [ -z "${ART}" ] || { _q "--artifacts é do pré-voo, não deste modo — NÃO MEDI" >&2; exit 2; }
   _qbase="$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main HEAD 2>/dev/null)" || { _q "sem merge-base com a main — NÃO MEDI" >&2; exit 2; }
@@ -159,7 +162,7 @@ if [ "${1:-}" = --quick ]; then
   [ "${_qkg}" -le 1 ] || { _q "não li o diff — NÃO MEDI" >&2; exit 2; }
   _qtouched="$(bash ops/testing/preflight-families.sh)" || { _q "não descobri as famílias alteradas — NÃO MEDI" >&2; exit 2; }
   _qd="$(mktemp -d)" || exit 2
-  _qmap=""; trap '[ -z "${_qmap}" ] || kill "${_qmap}" 2>/dev/null; rm -rf "${_qd}"' EXIT
+  _qmap=""; _qnew=""; trap 'for _qp in ${_qmap} ${_qnew}; do kill "${_qp}" 2>/dev/null; done; [ -z "${_qnew}" ] || wait ${_qnew} 2>/dev/null; for _qp in ${_qnew}; do kill -KILL -- "-${_qp}" 2>/dev/null; done; rm -rf "${_qd}"' EXIT
   _qt0=${SECONDS}
   if [ "${_qkg}" = 1 ]; then
     bash ops/kg-gate-ci.sh > "${_qd}/kg" 2>&1; _qrc=$?
@@ -197,26 +200,55 @@ limit.update({f: float(sys.argv[5]) for f in touched})
 print(",".join(sorted(f for f in limit if f in times and times[f] <= limit[f])))
 print(",".join(sorted(f for f in limit if f not in times)))
 print(",".join(sorted(f for f in limit if f in times and times[f] > limit[f])))
-print(",".join(sorted(f for f in touched if f not in times or times[f] > limit[f])))
+print(",".join(sorted(f for f in touched if f in times and times[f] > limit[f])))
 PYQ
   { read -r _qrun; read -r _qunk; read -r _qexp; read -r _qpart; } < "${_qd}/sel"
   [ -n "${_qrun}" ] || { _q "nenhuma família barata — NÃO MEDI" >&2; exit 2; }
   mkdir "${_qd}/home"; printf '[user]\n\tuseConfigOnly = true\n' > "${_qd}/home/.gitconfig"
-  env -i PATH="${PATH}" HOME="${_qd}/home" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=dumb ONION_IN_PREFLIGHT=1 ONION_LOAD_LEASE_HELD=1 \
-    ${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER="${ONION_SCENE_BROWSER}"} \
-    bash .claude/validation/lint-selftest.sh --families "${_qrun}" --jobs "${QUICK_JOBS}" > "${_qd}/bench" 2>&1; _qrc=$?
+  _qbench() {  # chame num subshell: troca o processo pelo da bancada · $1 = famílias · $2 = workers · o resto = prefixo do comando (o teto)
+    exec env -i PATH="${PATH}" HOME="${_qd}/home" GIT_CONFIG_NOSYSTEM=1 LC_ALL=C TERM=dumb ONION_IN_PREFLIGHT=1 ONION_LOAD_LEASE_HELD=1 \
+      ${ONION_SCENE_BROWSER:+ONION_SCENE_BROWSER="${ONION_SCENE_BROWSER}"} \
+      "${@:3}" bash .claude/validation/lint-selftest.sh --families "$1" --jobs "$2"
+  }
+  # as sem tempo rodam todas juntas, em segundo plano, ao lado das conhecidas; o teto vale para cada uma. O timeout só
+  # entra aqui: ele muda de grupo de processos, e na rodada principal o Ctrl-C deixaria de pará-la. TMPDIR: a família morta
+  # à força não limpa a própria pasta; dentro da pasta da rodada, ela vai embora no fim
+  [ -z "${_qunk}" ] || command -v timeout >/dev/null 2>&1 || { _q "sem o comando timeout não há teto para família nova — NÃO MEDI" >&2; exit 2; }
+  for _qf in ${_qunk//,/ }; do
+    _qbench "${_qf}" 1 env TMPDIR="${_qd}" timeout -v -k 5 "${QUICK_UNKNOWN_MAX_S}" > "${_qd}/new.${_qf}" 2>&1 & _qnew="${_qnew} $!"
+  done
+  ( _qbench "${_qrun}" "${QUICK_JOBS}" ) > "${_qd}/bench" 2>&1; _qrc=$?
+  _qlate=""; _qran=""; read -r -a _qpids <<< "${_qnew}"; _qi=0
+  for _qf in ${_qunk//,/ }; do
+    wait "${_qpids[_qi]}" 2>/dev/null; _qfrc=$?
+    # o grupo é do timeout: neto que ignorou o TERM não fica solto, escrevendo depois da saída
+    kill -KILL -- "-${_qpids[_qi]}" 2>/dev/null; _qi=$((_qi + 1))
+    # teto = o rc do timeout (124; 137 se a família é surda ao TERM) E o aviso dele (-v). O rc sozinho não basta: família que
+    # aborta num timeout de dentro também sai 124, e a morta por falta de memória, 137. Na dúvida reprova, o lado seguro
+    if { [ "${_qfrc}" = 124 ] || [ "${_qfrc}" = 137 ]; } && grep -q 'sending signal' "${_qd}/new.${_qf}"; then
+      _qlate="${_qlate:+${_qlate},}${_qf}"
+      # reprovou um caso antes de estourar: o veredito existe, e é vermelho. ABORTOU não conta, porque a parada o imprime
+      if grep '  ✗ ' "${_qd}/new.${_qf}" >> "${_qd}/bench"; then _qrc=1; fi
+    else
+      _qran="${_qran:+${_qran},}${_qf}"; cat "${_qd}/new.${_qf}" >> "${_qd}/bench"; [ "${_qfrc}" = 0 ] || _qrc="${_qfrc}"
+    fi
+  done
+  _qnew=""
+  _qpart="$(tr ',' '\n' <<< "${_qpart},${_qlate}" | grep . | LC_ALL=C sort | paste -sd, - || true)"
   _q "famílias: ${_qrun}"
-  [ -z "${_qunk}" ] || _q "NÃO MEDIDAS (sem tempo na tabela, não rodaram): ${_qunk}"
+  [ -z "${_qran}" ] || _q "sem tempo na tabela, rodaram com teto de ${QUICK_UNKNOWN_MAX_S} s: ${_qran}"
+  [ -z "${_qlate}" ] || _q "NÃO MEDIDAS (sem tempo na tabela, passaram de ${QUICK_UNKNOWN_MAX_S} s): ${_qlate}"
   [ -z "${_qexp}" ] || _q "fora por custo (só a guarda completa as roda): ${_qexp}"
   if [ "${_qrc}" != 0 ] || grep -q ABORTOU "${_qd}/bench"; then
-    grep -E '  ✗ |ABORTOU' "${_qd}/bench" | tail -n 12 >&2; _q "REPROVOU nas famílias (rc=${_qrc})" >&2; exit 1
+    grep -E '  ✗ |ABORTOU|NENHUMA guarda' "${_qd}/bench" | tail -n 12 >&2; _q "REPROVOU nas famílias (rc=${_qrc})" >&2; exit 1
   fi
   # quem conserta e faz `git add` enquanto o lint roda muda a árvore: o que se mediu já não é nem a antiga nem a nova
   [ "$(git write-tree 2>/dev/null)" = "${_qtree}" ] || { _q "o índice mudou durante a rodada — NÃO MEDI; rode de novo" >&2; exit 2; }
-  # a última linha é a que se lê: família ALTERADA que não rodou (sem tempo ou cara) faz dela um verde parcial, com nome.
+  # a última linha é a que se lê: família alterada e cara, ou sem tempo que estourou o teto, faz dela um verde parcial, com nome.
   # A mesma frase vai na marca, e o pulo pelo cache a repete: parcial na 1ª rodada segue parcial na 2ª
-  _qsay="VERDE${_qpart:+ PARCIAL} em $((SECONDS - _qt0)) s, árvore ${_qtree:0:12}; não vale como pré-voo nem como guarda${_qpart:+. ALTERADAS que NÃO RODARAM: ${_qpart}}"
-  if git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null; then
+  _qsay="VERDE${_qpart:+ PARCIAL} em $((SECONDS - _qt0)) s, árvore ${_qtree:0:12}; não vale como pré-voo nem como guarda${_qpart:+. SEM VEREDITO: ${_qpart}}"
+  if [ -n "${_qlate}" ]; then _q "família que passou do teto depende da carga da máquina — este verde NÃO entra no cache"
+  elif git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null; then
     _mark_append "${_qmark}" "${_qtree} ${_qsay}" || _q "não gravei o cache (${_qmark}) — o verde vale só para esta rodada"
   else _q "o disco difere do índice em arquivo rastreado — este verde NÃO entra no cache"; fi
   _q "${_qsay}"

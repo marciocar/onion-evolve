@@ -15993,7 +15993,8 @@ PY
   _mc_v_envfile() { local r; _mprt "$1"; : > "${F}/envfile-path"; _mpr "$1" writer apply --yes >/dev/null
     r="$(_mpr "$1" writer verify)"; MP_WHY="${r:0:600}"; _mprc "${r}" 1 && _mphas "${r}" "FALHA o PATH da unit não começa em ${VW}/bin (/usr/bin:/bin)" \
       && ! _mphas "${r}" "nao-se-imprime"; }
-  _mc_envguard() { local r; r="$(cd "${d}" && env ONION_MIGRATE_PY_ROOT="${R}" bash "$1" writer plan 2>&1)"; local rc=$?
+  # ambiente hostil de propósito: a variável do modo de teste vem exportada, e só o env -u salva o caso
+  _mc_envguard() { local r; r="$(export ONION_MIGRATE_PY_TEST=1; cd "${d}" && env -u ONION_MIGRATE_PY_TEST ONION_MIGRATE_PY_ROOT="${R}" bash "$1" writer plan 2>&1)"; local rc=$?
     MP_WHY="rc=${rc} ${r:0:300}"; [ "${rc}" = 3 ] && case "${r}" in *"sem ONION_MIGRATE_PY_TEST=1"*) true ;; *) false ;; esac; }
   _mpcase "(p1) runtime plan só lê: nada em /opt, nenhum uv" \
     '      say "o apply --yes faria (como root, por sudo):"' '      priv install -d "${PYROOT}"; say "o apply --yes faria (como root, por sudo):"' _mc_rt_plan
@@ -18117,8 +18118,9 @@ run_pre_push_selftests() {
   local hook="${REPO_ROOT}/.githooks/pre-push" pf="${REPO_ROOT}/ops/pr-finalize.sh"
   if [ ! -f "${hook}" ] || [ ! -f "${pf}" ]; then record_fail "pre-push" "ausente: ${hook} / ${pf}"; return; fi
   local d; d="$(mktemp -d)"
-  # limpeza mesmo se a família abortar no meio (worktree vazada medida pelo Elenxo)
-  trap 'git -C "${REPO_ROOT}" worktree list --porcelain | sed -n "s#^worktree ##p" | grep -F "'"${d}"'" | xargs -r -n1 git -C "${REPO_ROOT}" worktree remove --force >/dev/null 2>&1; rm -rf "'"${d}"'"' RETURN
+  # limpeza na volta da função. Se a bancada morrer no meio, o RETURN não roda e sobra lixo só em /tmp (esta pasta e a worktree
+  # que o hook monta num mktemp dele); no repo real não fica nada, porque o registro das worktrees mora no clone
+  trap 'rm -rf "'"${d}"'"' RETURN
   printf '#!/usr/bin/env bash\necho "  Violações HARD : 0"; exit 0\n' > "${d}/ok.sh"
   printf '#!/usr/bin/env bash\necho "VIOLATION: x: REGRA 81 (Painel)"; echo "  Violações HARD : 1"; exit 1\n' > "${d}/bad.sh"
   printf '#!/usr/bin/env bash\necho "  Violações HARD : 2"; exit 0\n' > "${d}/liar.sh"
@@ -18128,21 +18130,62 @@ run_pre_push_selftests() {
   printf '#!/usr/bin/env bash\necho "gh: not authenticated" >&2; exit 4\n' > "${d}/ghfail/gh"
   printf '#!/usr/bin/env bash\necho 9\n' > "${d}/ghpr/gh"
   chmod +x "${d}/ghfail/gh" "${d}/ghpr/gh"
-  local Z=0000000000000000000000000000000000000000 S; S="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  local Z=0000000000000000000000000000000000000000 S
   local OURL; OURL="$(git -C "${REPO_ROOT}" remote get-url --push origin 2>/dev/null || echo u)"
-  # o marcador do pr-finalize mora no git-common-dir, COMPARTILHADO por todas as worktrees: se ele já
-  # aponta para este HEAD (o motor acabou de rodar aqui), todo caso abaixo pularia o julgamento e
-  # passaria pelo motivo errado. Guardado e retirado antes; devolvido no fim dos casos de marcador.
-  local mk; mk="$(git -C "${REPO_ROOT}" rev-parse --git-common-dir)/onion-prefinalize-ok"
-  local had=""; [ -f "${mk}" ] && had="$(cat "${mk}")"; rm -f "${mk}"
+  # CLONE PRÓPRIO para rodar o hook e o pr-finalize (KG-vps-485, 2026-12-23): no repo real, a família apagava e regravava
+  # o marcador do pr-finalize que o pre-push de verdade consulta, e ele mora no .git COMUM a todas as worktrees. Três
+  # bancadas juntas disputavam o arquivo (vermelhos que mudavam a cada rodada), e um push nesse instante podia pular o
+  # julgamento. O --shared só lê os objetos (0,03 s), e o clone nasce sem marcador.
+  local R="${d}/repo"
+  git clone -q --shared --no-checkout -c remote.origin.pushurl="${OURL}" "${REPO_ROOT}" "${R}" 2>/dev/null \
+    || { record_fail "pre-push: (preparo) clone próprio" "o git clone --shared de ${REPO_ROOT} falhou"; return; }
+  # o commit julgado é SÓ desta rodada (nasce no clone, com a pasta dela na mensagem): marcador com este sha, em qualquer
+  # lugar, foi escrito por esta família e por mais ninguém
+  S="$(git -C "${R}" -c user.name=t -c user.email=t@t commit-tree -p HEAD -m "bancada ${d}" 'HEAD^{tree}')" \
+    || { record_fail "pre-push: (preparo) commit próprio" "o git commit-tree no clone falhou"; return; }
+  local mk; mk="$(git -C "${R}" rev-parse --absolute-git-dir)/onion-prefinalize-ok"
+  # FOTO do .git comum do repo real: nome, tamanho e mtime do que esta família PODERIA escrever ali (os onion-*, config,
+  # hooks e info/exclude), mais as worktrees que apontam para ela. Lista fechada de propósito: o resto do .git muda com
+  # qualquer git de outra sessão (um merge com conflito cria MERGE_MSG e AUTO_MERGE), e a foto acusaria a família por isso.
+  # Tirada em pontos do caminho, e não só no fim: o marcador era criado e apagado, e o antes e o depois sairiam iguais.
+  # Nos onion-* e no config, QUEM ESCREVEU se decide pelo CONTEÚDO, nunca pelo mtime, porque há sempre outra sessão fechando PR no mesmo repo:
+  # com a marca desta rodada (o sha S ou a pasta), foi a família; o marcador com o HEAD deste checkout também conta como dela
+  # (é o que um pr-finalize rodado aqui gravaria); fora isso, foi outra sessão, dito numa linha. Arquivo que SUMIU é da
+  # família: medido em 2026-12-23, nenhum caminho apaga marcador (o pr-finalize escreve, o pre-push lê). Em hooks e
+  # info/exclude, que ninguém muda no dia a dia, toda mudança conta como da família.
+  # LIMITES: escrita da família sem marca nenhuma (um git config no repo real) sai como alheia; outra sessão que feche
+  # um PR neste MESMO HEAD, entre as fotos, sai como da família (o lado seguro: é a escrita perigosa); ref, objeto e índice não
+  # são vistos; e a foto para no caso da worktree, porque dali em diante a família usa repos de mentira.
+  _pp_shot() {  # <git-common-dir>
+    find "$1" -maxdepth 1 -type f \( -name 'onion-*' -o -name config \) ! -name '*.lock' -printf '%P %s %T@\n' | LC_ALL=C sort
+    find "$1/hooks" "$1/info/exclude" -type f -printf '%p %s %T@\n' 2>/dev/null | sed "s#^$1/##" | LC_ALL=C sort
+    grep -lsF "${d}/" "$1"/worktrees/*/gitdir || true
+  }
+  local H; H="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
+  _pp_judge() {  # <git-common-dir> <foto de antes> → uma linha por mudança: «FAMILIA <arq>» ou «alheia <arq>»
+    local f
+    while IFS= read -r f; do
+      [ -n "${f}" ] || continue
+      case "${f}" in
+        onion-prefinalize-ok) if [ -f "$1/${f}" ] && ! grep -qF -e "${S}" -e "${H}" -e "${d##*/}" "$1/${f}"; then echo "alheia ${f}"; else echo "FAMILIA ${f}"; fi ;;
+        config|onion-*) if [ -f "$1/${f}" ] && ! grep -qF -e "${S}" -e "${d##*/}" "$1/${f}"; then echo "alheia ${f}"; else echo "FAMILIA ${f}"; fi ;;
+        *) echo "FAMILIA ${f}" ;;
+      esac
+    done < <(diff <(printf '%s\n' "$2") <(_pp_shot "$1") | sed -nE 's/^[<>] //p' | sed -E 's/ [0-9]+ [0-9.]+$//' | LC_ALL=C sort -u)
+  }
+  local G shot0 shots=0 touched=""; G="$(cd "${REPO_ROOT}" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"; shot0="$(_pp_shot "${G}")"
+  _pp_look() { shots=$((shots + 1)); touched+="$(_pp_judge "${G}" "${shot0}" | sed "s/\$/ [$1]/")"$'\n'; }
   # PRÉ-VOO HERMÉTICO em TODO caso (2026-10-18): o do checkout vivo julga o diff DESTE PR, e num PR que mexe
   # nesta família ela rodava dentro de si mesma SEM FIM (medido: a faixa 2 do CI calada 14 min até o timeout,
   # e uma árvore local de 24 processos de pré-voo aninhados). O ponto de teste só vale sob ONION_PREPUSH_TEST=1.
   printf '#!/usr/bin/env bash\nexit 0\n' > "${d}/pfok.sh"
   export ONION_PREPUSH_PREFLIGHT="${d}/pfok.sh"   # EXPORTADO: vale também para as chamadas diretas ao hook
   _pp() {  # <env> <sha> [remote] [url] [ref] → rc do hook
+    # ambiente hostil de propósito: um ONION_PREPUSH_PR vazio exportado faria o caso «gh falhando» concluir «sem PR» e
+    # passar, e um ONION_PREPUSH_NO_WORKTREE=1 calaria o caso do «sha que não monta worktree»; só os env -u os salvam
     local rc=0
-    printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (cd "${REPO_ROOT}" && env ONION_PREPUSH_TEST=1 $1 bash "${hook}" "${3:-origin}" "${4:-u}" >/dev/null 2>&1) || rc=$?
+    printf '%s %s %s %s\n' "${5:-refs/heads/x}" "$2" "${5:-refs/heads/x}" "${Z}" | (export ONION_PREPUSH_PR= ONION_PREPUSH_NO_WORKTREE=1; cd "${R}" \
+      && env -u ONION_PREPUSH_PR -u ONION_PREPUSH_LINT -u ONION_PREPUSH_NO_WORKTREE ONION_PREPUSH_TEST=1 $1 bash "${hook}" "${3:-origin}" "${4:-u}" >/dev/null 2>&1) || rc=$?
     printf '%s' "${rc}"
   }
   # ARMADILHA: o <env> do _ppc passa por divisão de palavras (é string, não array). Valor com espaço parte; PATH vai por
@@ -18174,27 +18217,49 @@ run_pre_push_selftests() {
   # o laço não entrega o stdin ao lint (menor 9 do Elenxo 2): com o vazamento a 2ª ref nem era julgada
   local rc=0
   printf 'refs/heads/good %s refs/heads/good %s\nrefs/heads/bad %s refs/heads/bad %s\n' "${S}" "${Z}" "${S}" "${Z}" \
-    | (cd "${REPO_ROOT}" && env ONION_PREPUSH_TEST=1 ${W} ONION_PREPUSH_LINT="${d}/eater.sh" bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+    | (cd "${R}" && env ONION_PREPUSH_TEST=1 ${W} ONION_PREPUSH_LINT="${d}/eater.sh" bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
   if [ "${rc}" = 1 ]; then record_pass "pre-push: lint que lê o stdin não engole a ref seguinte (rc=1)"
   else record_fail "pre-push: stdin vazou para o lint" "a 2ª ref (com HARD) não foi julgada (rc=${rc})"; fi
-  # sem ONION_PREPUSH_TEST os pontos de teste NÃO valem: um ONION_PREPUSH_PR= vazio não desliga o hook
+  # sem ONION_PREPUSH_TEST os pontos de teste NÃO valem: um ONION_PREPUSH_PR= vazio não desliga o hook. O caso exporta a
+  # variável de propósito (ambiente hostil): só o env -u o salva, venha ela ou não do shell de quem roda a bancada
   rc=0
-  printf 'refs/heads/x %s refs/heads/x %s\n' "${S}" "${Z}" | (cd "${REPO_ROOT}" && env PATH="${d}/ghfail:${PATH}" ONION_PREPUSH_PR= bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+  printf 'refs/heads/x %s refs/heads/x %s\n' "${S}" "${Z}" | (export ONION_PREPUSH_TEST=1; cd "${R}" && env -u ONION_PREPUSH_TEST PATH="${d}/ghfail:${PATH}" ONION_PREPUSH_PR= bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
   if [ "${rc}" = 1 ]; then record_pass "pre-push: ponto de teste sem ONION_PREPUSH_TEST é ignorado (rc=1)"
   else record_fail "pre-push: ponto de teste vazou" "ONION_PREPUSH_PR= sem TEST desligou o hook (rc=${rc})"; fi
+  _pp_look hook
   # marcador do pr-finalize: o MESMO commit não é relintado, NEM depende do gh; outro commit é relintado
-  printf '%s\n' "${S}" > "${mk}"
+  printf '%s\n' "${S}" > "${mk}"; _pp_look marcador
   _ppc "marcador = este commit → não relinta (passa)"        0 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
   _ppc "marcador = este commit + gh falhando → passa"        0 "PATH=${d}/ghfail:${SP} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
-  printf '%s\n' "deadbeef" > "${mk}"
+  printf '%s\n' "outro-${d##*/}" > "${mk}"
   _ppc "marcador de OUTRO commit → relinta (recusa)"         1 "${W} ONION_PREPUSH_LINT=${d}/bad.sh" "${S}"
-  if [ -n "${had}" ]; then printf '%s\n' "${had}" > "${mk}"; else rm -f "${mk}"; fi
+  _pp_look marcador
+  # controle-positivo da foto: a mesma escrita, vista no .git do clone, TEM de aparecer
+  local seen; seen="$(_pp_shot "${mk%/*}" | grep -c '^onion-prefinalize-ok ' || true)"
+  rm -f "${mk}"
   # pr-finalize: recusas que não dependem de lint
   local o
-  rc=0; o="$(cd "${REPO_ROOT}" && git -c advice.detachedHead=false worktree add -q --detach "${d}/det" HEAD 2>&1 && cd "${d}/det" && bash "${pf}" 2>&1)" || rc=$?   # set -e da bancada
+  rc=0; o="$(cd "${R}" && git -c advice.detachedHead=false worktree add -q --detach "${d}/det" HEAD 2>&1 && cd "${d}/det" && bash "${pf}" 2>&1)" || rc=$?   # set -e da bancada
   if [ "${rc}" = 1 ] && grep -q 'HEAD destacado' <<< "${o}"; then record_pass "pr-finalize: HEAD destacado → recusa"
   else record_fail "pr-finalize: HEAD destacado" "rc=${rc}: ${o:0:160}"; fi
-  rc=0; o="$(cd "${REPO_ROOT}" && bash "${pf}" --rebase --bogus 2>&1)" || rc=$?
+  _pp_look worktree
+  local mine alien; mine="$(grep '^FAMILIA ' <<< "${touched}" || true)"; alien="$(sed -n 's/^alheia //p' <<< "${touched}" | paste -sd, -)"
+  if [ -z "${mine}" ] && [ "${seen}" = 1 ] && [ "${shots}" = 4 ] && [ -n "${shot0}" ]; then
+    record_pass "pre-push: os casos do hook não escrevem nos marcadores, config, hooks nem worktrees do .git comum (${shots} fotos; a do clone vê a escrita)${alien:+; outra sessão escreveu: ${alien}}"
+  else record_fail "pre-push: a família mudou arquivo do .git comum" "fotos=${shots} controle=${seen}: $(tr '\n' '|' <<< "${mine}" | cut -c1-400)"; fi
+  # o juiz, num .git de mentira: quem escreveu sai do conteúdo
+  local c f want got gd="${d}/common" gs
+  for c in 'alheio:onion-prefinalize-ok:0123456789abcdef:alheia' 'familia:onion-prefinalize-ok:S:FAMILIA' 'head-daqui:onion-prefinalize-ok:H:FAMILIA' 'merge-alheio:MERGE_MSG:x:' 'sumiu:onion-prefinalize-ok::FAMILIA' \
+           'config-alheio:config:[branch "x"]:alheia' 'gancho:hooks/pre-push:0123456789abcdef:FAMILIA'; do
+    rm -rf "${gd}"; mkdir -p "${gd}/hooks" "${gd}/worktrees"; printf 'antes\n' | tee "${gd}/onion-prefinalize-ok" "${gd}/config" > "${gd}/hooks/pre-push"
+    gs="$(_pp_shot "${gd}")"; IFS=: read -r c f got want <<< "${c}"
+    if [ -z "${got}" ]; then rm -f "${gd}/${f}"; else [ "${got}" != S ] || got="${S}"; [ "${got}" != H ] || got="${H}"; printf '%s\n' "${got}" > "${gd}/${f}"; fi
+    got="$(_pp_judge "${gd}" "${gs}")"
+    want="${want:+${want} ${f}}"
+    if [ "${got}" = "${want}" ]; then record_pass "pre-push: foto do .git comum, escrita (${c}) → ${want:-fora da foto}"
+    else record_fail "pre-push: foto do .git comum, escrita (${c})" "quero [${want}], veio [${got}]"; fi
+  done
+  rc=0; o="$(cd "${R}" && bash "${pf}" --rebase --bogus 2>&1)" || rc=$?
   if [ "${rc}" = 1 ] && grep -q 'argumento desconhecido' <<< "${o}"; then record_pass "pr-finalize: argumento desconhecido → recusa"
   else record_fail "pr-finalize: argumento desconhecido" "rc=${rc}"; fi
 
@@ -18620,7 +18685,7 @@ PYM
     ( cd "${sb}/w" && printf 'v-v1\n' > .claude/validation/lint-rules.md && echo 1 > verdict && git add -A && git commit -qm bad && echo 0 > verdict ) >/dev/null 2>&1
     rc=0
     printf 'refs/heads/feat/x %s refs/heads/feat/x %s\n' "$(git -C "${sb}/w" rev-parse HEAD)" "${Z}" \
-      | (cd "${sb}/w" && env ONION_PREPUSH_TEST=1 ONION_PREPUSH_PR=9 ONION_PREPUSH_LINT=.claude/validation/lint-artifacts.sh bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
+      | (export ONION_PREPUSH_NO_WORKTREE=1; cd "${sb}/w" && env -u ONION_PREPUSH_NO_WORKTREE ONION_PREPUSH_TEST=1 ONION_PREPUSH_PR=9 ONION_PREPUSH_LINT=.claude/validation/lint-artifacts.sh bash "${hook}" origin u >/dev/null 2>&1) || rc=$?
     if [ "${rc}" = 1 ]; then record_pass "pre-push: commit com HARD e árvore limpa → RECUSA (julga o commit)"
     else record_fail "pre-push: julgou a árvore" "rc=${rc}"; fi
   fi
@@ -34572,8 +34637,10 @@ run_assemble_plugin_selftests() {
   printf -- '---\nname: ping\ndescription: x\ncategory: quick\ntags: [a, b, c]\nversion: "1.0.0"\nupdated: "2026-09-03"\n---\n# ping\n' > "${_g}/src/.claude/commands/quick/ping.md"
   printf 'PLUGIN_NAME="gprobe"\nPLUGIN_VERSION="0.1.0"\nPLUGIN_DESC="g"\nKEYWORDS=(g)\nCOMMANDS=(.claude/commands/quick/ping.md)\nAGENTS=()\nUTILS=()\nVALIDATION=()\nTEMPLATES=()\nSKILLS=()\nHOOKS=()\nDOCS=()\n' > "${_g}/src/.claude/utils/marketplace/verticals/gprobe.manifest.sh"
   ( cd "${_g}/src" && git init -q -b main && git add -A && git -c user.email=t@t -c user.name=t commit -qm seed ) >/dev/null 2>&1
-  _gver() { bash "${_g}/src/.claude/utils/marketplace/assemble-plugin.sh" \
-              "${_g}/src/.claude/utils/marketplace/verticals/gprobe.manifest.sh" "${_g}/src" >/dev/null 2>&1
+  # ambiente hostil de propósito: o anterior vem exportado para uma pasta que não existe, e só o env -u salva o caso
+  _gver() { ( export ONION_PLUGIN_PRIOR_DIR="${_g}/anterior-hostil"; env -u ONION_PLUGIN_PRIOR_DIR -u ONION_PLUGIN_VERSION_DERIVED \
+              bash "${_g}/src/.claude/utils/marketplace/assemble-plugin.sh" \
+              "${_g}/src/.claude/utils/marketplace/verticals/gprobe.manifest.sh" "${_g}/src" >/dev/null 2>&1 )
             sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "${_g}/src/plugins/gprobe/.claude-plugin/plugin.json" | head -1; }
   _gver >/dev/null
   ( cd "${_g}/src" && git add -A && git -c user.email=t@t -c user.name=t commit -qm gen ) >/dev/null 2>&1
@@ -44888,17 +44955,25 @@ run_plugin_version_derived_selftests() {
   local man="${d}/src/.claude/utils/marketplace/verticals/probe.manifest.sh" pub="${d}/pub/plugins/probe"
   _vof() { sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$1/.claude-plugin/plugin.json" 2>/dev/null | head -1; }
   local v1 v2 v3
+  # ambiente hostil de propósito: a variável vem exportada para um «probe» publicado de versão alta. O env -u do _vasm salva
+  # (a), (b) e (e), que afirmam a falta dela; o caso (f) roda SEM env -u, porque lá quem a limpa é o próprio materialize
+  local -x ONION_PLUGIN_PRIOR_DIR="${d}/anterior-hostil"
+  mkdir -p "${ONION_PLUGIN_PRIOR_DIR}/.claude-plugin"
+  printf '{\n  "name": "probe",\n  "version": "9.9.50"\n}\n' > "${ONION_PLUGIN_PRIOR_DIR}/.claude-plugin/plugin.json"
+  printf '{\n  "tree_sha": "hostil"\n}\n' > "${ONION_PLUGIN_PRIOR_DIR}/.claude-plugin/provenance.json"
+  unset ONION_PLUGIN_VERSION_DERIVED   # o (d) a liga em linha; vinda do shell de quem roda, derrubaria (b), (c) e (f)
+  _vasm() { env -u ONION_PLUGIN_PRIOR_DIR bash "${asm}" "$@"; }
 
   # (a) 1ª geração (destino sem plugin publicado, sem ONION_PLUGIN_PRIOR_DIR) ⇒ a versão do manifesto
-  bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v1="$(_vof "${pub}")"
+  _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v1="$(_vof "${pub}")"
   if [ "${v1}" = "0.1.0" ]; then record_pass "plugin-version-derived: (a) 1ª geração usa a versão do manifesto (${v1})"
   else record_fail "plugin-version-derived: (a)" "esperava 0.1.0 na 1ª geração, veio '${v1}'"; fi
 
   # (b) o destino JÁ É o publicado: conteúdo mudou ⇒ +1; nada mudou ⇒ o mesmo (idempotente). O anterior é
   #     lido ANTES do `rm -rf` do destino — a cicatriz de 2026-09 (255 publicadas zeradas) mora aqui.
   printf '# ping v2\n' >> "${d}/src/.claude/commands/quick/ping.md"
-  bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v2="$(_vof "${pub}")"
-  bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v3="$(_vof "${pub}")"
+  _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v2="$(_vof "${pub}")"
+  _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; v3="$(_vof "${pub}")"
   if [ "${v2}" = "0.1.1" ] && [ "${v3}" = "0.1.1" ]; then
     record_pass "plugin-version-derived: (b) no destino publicado: conteúdo mudou ⇒ 0.1.1; remontar sem mudança mantém 0.1.1"
   else record_fail "plugin-version-derived: (b)" "mudou=${v2} remontado=${v3} (esperado 0.1.1/0.1.1)"; fi
@@ -44911,7 +44986,7 @@ run_plugin_version_derived_selftests() {
   else record_fail "plugin-version-derived: (c)" "esperava 0.1.2 com o anterior em ONION_PLUGIN_PRIOR_DIR, veio '${v1}'"; fi
 
   # (d) ONION_PLUGIN_VERSION_DERIVED=0 ⇒ versão do manifesto (legado)
-  v1="$(ONION_PLUGIN_VERSION_DERIVED=0 bash "${asm}" "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; _vof "${pub}")"
+  v1="$(ONION_PLUGIN_VERSION_DERIVED=0 _vasm "${man}" "${d}/src" "${pub}" >/dev/null 2>&1; _vof "${pub}")"
   if [ "${v1}" = "0.1.0" ]; then record_pass "plugin-version-derived: (d) ONION_PLUGIN_VERSION_DERIVED=0 ⇒ versão do manifesto (legado)"
   else record_fail "plugin-version-derived: (d)" "esperava 0.1.0, veio ${v1}"; fi
 
@@ -44921,7 +44996,7 @@ run_plugin_version_derived_selftests() {
   mkdir -p "${d}/src/plugins/probe/.claude-plugin"
   printf '{\n  "name": "probe",\n  "version": "9.9.99"\n}\n' > "${d}/src/plugins/probe/.claude-plugin/plugin.json"
   printf '{\n  "tree_sha": "nao-e-este"\n}\n' > "${d}/src/plugins/probe/.claude-plugin/provenance.json"
-  bash "${asm}" "${man}" "${d}/src" "${d}/novo/probe" >/dev/null 2>&1; v1="$(_vof "${d}/novo/probe")"
+  _vasm "${man}" "${d}/src" "${d}/novo/probe" >/dev/null 2>&1; v1="$(_vof "${d}/novo/probe")"
   if [ "${v1}" = "0.1.0" ]; then record_pass "plugin-version-derived: (e) plugins/ no repo-fonte NÃO dita a versão (destino novo sem anterior ⇒ ${v1})"
   else record_fail "plugin-version-derived: (e)" "a versão veio do plugins/ da FONTE ('${v1}') — o anterior tem de ser o publicado, não uma cópia no core"; fi
   rm -rf "${d}/src/plugins"
@@ -44956,6 +45031,7 @@ run_plugin_version_derived_selftests() {
     record_pass "plugin-version-derived: (f) o materialize lê o plugin PUBLICADO no alvo antes de remontar (${m1} → ${m2})"
   else record_fail "plugin-version-derived: (f)" "rc=${mrc} 1ª=${m1} 2ª=${m2} (esperado 0.1.0 → 0.1.1) — o materialize apagou o anterior antes do assembler?"; fi
 
+  unset -f _vasm
   rm -rf "${d}"
 }
 _family run_plugin_version_derived_selftests
@@ -45933,7 +46009,7 @@ run_kg_gate_ci_selftests() {
   # (b)-(d) rodam sem GITHUB_ACTIONS: a bancada roda no CI, e lá o wrapper recusa a variável de propósito (caso e)
   local rc out
   # (a) o vendor de release passa sem a variável (a linha de base do caso)
-  if (cd "${sb}" && bash ops/kg-gate-ci.sh >/dev/null 2>&1); then rc=0; else rc=$?; fi
+  if (cd "${sb}" && env -u KG_GATE_ALLOW_UNRELEASED bash ops/kg-gate-ci.sh >/dev/null 2>&1); then rc=0; else rc=$?; fi
   if [ "${rc}" = 0 ]; then record_pass "kg-gate-ci: (a) vendor de release passa sem a variável (rc 0)"
   else record_fail "kg-gate-ci: (a) vendor de release" "rc=${rc}"; fi
   # (i) sem a lista de --exclude (fonte única) o wrapper não julga: rc 2, nunca verde por ausência
@@ -45963,9 +46039,11 @@ run_kg_gate_ci_selftests() {
   if [ "${rb}" = 2 ] && [ "${ru}" = 0 ]; then record_pass "kg-gate-ci: (h) base que não resolve sai rc 2, e o --update não passa pelo --touched"
   else record_fail "kg-gate-ci: (h) base ausente" "sem-base=${rb} update=${ru}"; fi
   python3 -I -c 'import json, sys; p = sys.argv[1]; d = json.load(open(p)); d["unreleased"] = True; d["tag"] = "unreleased"; json.dump(d, open(p, "w"), indent=2)' "${sb}/vendor/kg-ssot/.kg-ssot-version"
-  # (b) vendor de bancada SEM a variável (o CI normal) → reprova; e com valor que não é 1, também
+  # (b) vendor de bancada SEM a variável (o CI normal) → reprova; e com valor que não é 1, também. AMBIENTE HOSTIL de
+  #     propósito: o caso exporta a variável e só o env -u o salva. Quem roda a bancada pode trazê-la exportada (a bancada
+  #     pré-tag do kg-ssot 4.82.0, 2026-12-23: 1 falha igual nos dois lados, do roteiro e não do produto).
   local r1 r2
-  if (cd "${sb}" && bash ops/kg-gate-ci.sh >/dev/null 2>&1); then r1=0; else r1=$?; fi
+  if (export KG_GATE_ALLOW_UNRELEASED=1; cd "${sb}" && env -u KG_GATE_ALLOW_UNRELEASED bash ops/kg-gate-ci.sh >/dev/null 2>&1); then r1=0; else r1=$?; fi
   if (cd "${sb}" && env -u GITHUB_ACTIONS KG_GATE_ALLOW_UNRELEASED=yes bash ops/kg-gate-ci.sh >/dev/null 2>&1); then r2=0; else r2=$?; fi
   if [ "${r1}" = 1 ] && [ "${r2}" = 1 ]; then record_pass "kg-gate-ci: (b) vendor unreleased sem KG_GATE_ALLOW_UNRELEASED=1 REPROVA (rc 1)"
   else record_fail "kg-gate-ci: (b) vendor unreleased sem a variável" "sem=${r1} yes=${r2}"; fi
@@ -62044,6 +62122,20 @@ if [ "$1" = --map ]; then
   printf 'by_file\t.claude/validation/lint-selftest.sh\t\nby_dir\t.claude/validation/\t\nby_weak\t.claude/validation/\tweak\ndear\t.claude/validation/lint-selftest.sh\t\nfresh\t.claude/validation/lint-selftest.sh\t\nother\t.claude/hooks/x.sh\t\n'
   [ ! -e "${top}/.git/q-map-falls" ]; exit $?   # cai DEPOIS de imprimir: mapa parcial não vale como mapa
 fi
+case "$2" in fresh|touched_new)   # família sem tempo: outro registro (roda ao lado da principal, sem ordem) e a linha do pai, que é o teto
+  echo "$2 $3 $4 lease=${ONION_LOAD_LEASE_HELD:-none} tmp=${TMPDIR:-none} pai=$(tr '\0' ' ' < "/proc/${PPID}/cmdline")" >> "${top}/.git/q-new"
+  rc="$(cat "${top}/.git/q-rc-$2" 2>/dev/null || echo 0)"
+  case "${rc}" in
+    kill) kill -9 $$ ;;                                                   # morta por fora, sem o teto
+    dorme|cai-e-dorme) [ "${rc}" = dorme ] || echo "  ✗ $2: caiu"; echo "$$" > "${top}/.git/q-pid"; sleep 12; echo 'BANCADA ABORTOU' ;;
+    vazia) echo 'NENHUMA guarda foi exercida'; exit 1 ;;
+    aborta) echo 'BANCADA ABORTOU ANTES DA SOMA (exit 124)'; exit 124 ;;   # caiu num timeout de dentro, longe do teto
+    cita) echo 'timeout: sending signal TERM to command x'; exit 1 ;;      # cita o aviso do teto e reprova sem ✗
+    neto) ( trap '' TERM; echo "${BASHPID}" > "${top}/.git/q-pid"; sleep 12 ) & sleep 12 ;;   # filho surdo ao TERM
+    0) exit 0 ;;
+    *) echo "  ✗ $2: caiu"; exit "${rc}" ;;
+  esac ;;
+esac
 echo "bench $* lease=${ONION_LOAD_LEASE_HELD:-none}" >> "${top}/.git/q-log"
 rc="$(cat "${top}/.git/q-bench-rc" 2>/dev/null || echo 0)"
 [ "${rc}" != abort ] || { echo 'BANCADA ABORTOU'; exit 0; }
@@ -62056,7 +62148,7 @@ BENCH
   ) >/dev/null 2>&1
   _qk() {  # $1 = arquivo a tocar; o resto = VAR=valor → põe a saída em _qo, o rc em _qr e a ordem das chamadas em _ql
     local f="$1"; shift
-    rm -f "${d}/.git/q-log" "${d}/.git/onion-preflight-quick-ok" "${d}/.git/onion-preflight-ok"
+    rm -f "${d}/.git/q-log" "${d}/.git/q-new" "${d}/.git/onion-preflight-quick-ok" "${d}/.git/onion-preflight-ok"
     ( cd "${d}" && git reset -q && git checkout -q -- . && rm -f n.txt n.kg.yaml && cp "${_qs}" ops/testing/preflight-run.sh && echo x > "${f}" && git add -A ) >/dev/null 2>&1
     _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" "$@" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
     _ql="$(cut -d' ' -f1 "${d}/.git/q-log" 2>/dev/null | paste -sd, -)"
@@ -62064,21 +62156,49 @@ BENCH
   _q_marks() { ls "${d}/.git" | grep -c "^$1\$" || true; }
   _q_cases() {  # imprime «OK <caso>» ou «BAD <caso>» com $1 no lugar do preflight-run.sh
     local _qs="$1" _qo="" _qr=0 _ql="" b
-    _qv() { if [ "$2" = 1 ]; then echo "OK $1"; else echo "BAD $1"; fi; }
-    rm -f "${d}/.git/q-bench-rc" "${d}/.git/q-map-falls"
+    _qv() { if [ "$2" = 1 ]; then echo "OK $1"; else echo "BAD $1"; fi; [ "$1" != "${_qstop:-}" ] || exit 0; }
+    rm -f "${d}/.git/q-bench-rc" "${d}/.git/q-map-falls" "${d}"/.git/q-rc-*
     _qk n.kg.yaml Z=1; b=0; [ "${_qr}" = 0 ] && [ "${_ql}" = kg,lint,bench ] && b=1; _qv ordem "${b}"
     b=0; grep -q -- '--families by_dir,by_file,touched_ok --jobs [0-9]* lease=1$' "${d}/.git/q-log" && b=1; _qv escolha "${b}"
-    b=0; grep -q 'NÃO MEDIDAS.*: fresh,touched_new$' <<< "${_qo}" && grep -q 'fora por custo.*: dear,touched_dear$' <<< "${_qo}" && b=1; _qv nomeia "${b}"
-    b=0; grep -q 'VERDE PARCIAL em .* NÃO RODARAM: touched_dear,touched_new$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv parcial "${b}"
+    b=0; grep -q 'rodaram com teto de 60 s: fresh,touched_new$' <<< "${_qo}" && grep -q 'fora por custo.*: dear,touched_dear$' <<< "${_qo}" && b=1; _qv nomeia "${b}"
+    b=0; grep -q 'VERDE PARCIAL em .* SEM VEREDITO: touched_dear$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv parcial "${b}"
     b=0; [ "$(_q_marks onion-preflight-quick-ok)" = 1 ] && [ "$(_q_marks onion-preflight-ok)" = 0 ] \
       && ! ( cd "${d}" && env -u ONION_IN_PREFLIGHT bash ops/testing/preflight-run.sh --stamped --index ) >/dev/null 2>&1 && b=1; _qv marca-propria "${b}"
     rm -f "${d}/.git/q-log"; _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
     b=0; [ "${_qr}" = 0 ] && [ ! -e "${d}/.git/q-log" ] && grep -q PULADA <<< "${_qo}" && b=1; _qv cache "${b}"
-    b=0; grep -q 'PULADA.*VERDE PARCIAL em .* NÃO RODARAM: touched_dear,touched_new$' <<< "${_qo}" && b=1; _qv cache-parcial "${b}"
+    b=0; grep -q 'PULADA.*VERDE PARCIAL em .* SEM VEREDITO: touched_dear$' <<< "${_qo}" && b=1; _qv cache-parcial "${b}"
+    b=0; [ "$(grep -cE '^(fresh|touched_new) --jobs 1 lease=1 tmp=/[^ ]+ pai=timeout -v -k 5 60 bash ' "${d}/.git/q-new" || true)" = 2 ] && b=1; _qv nova-roda "${b}"
     # o verde é da árvore: outra árvore, com o marcador da primeira no lugar, tem de rodar
     rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
     b=0; grep -qx lint "${d}/.git/q-log" 2>/dev/null && b=1; _qv outra-arvore "${b}"
     _qk n.txt Q_ONLY=1; b=0; [ "${_qr}" = 0 ] && grep -q ' VERDE em ' <<< "$(tail -n 1 <<< "${_qo}")" && ! grep -q PARCIAL <<< "${_qo}" && b=1; _qv inteiro "${b}"
+    echo 1 > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 1 ] && grep -q 'fresh: caiu' <<< "${_qo}" && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv nova-reprova "${b}"
+    echo kill > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 1 ] && ! grep -q 'NÃO MEDIDAS' <<< "${_qo}" && b=1; _qv nova-morta "${b}"
+    echo vazia > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 1 ] && grep -q 'NENHUMA guarda' <<< "${_qo}" && b=1; _qv nova-vazia "${b}"
+    echo aborta > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 1 ] && grep -q 'ABORTOU ANTES' <<< "${_qo}" && b=1; _qv nova-aborta "${b}"
+    echo cita > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 1 ] && b=1; _qv nova-cita "${b}"
+    # estouro DE VERDADE: a cópia com teto de 1 s, e a família dormindo 12
+    local _q60="${_qs}"; sed 's/QUICK_UNKNOWN_MAX_S=60/QUICK_UNKNOWN_MAX_S=1/' "${_q60}" > "${d}/.git/um.sh"; _qs="${d}/.git/um.sh"
+    echo dorme > "${d}/.git/q-rc-fresh"; _qk n.txt Z=1; b=0
+    [ "${_qr}" = 0 ] && grep -q 'NÃO MEDIDAS.*: fresh$' <<< "${_qo}" && grep -q 'PARCIAL em .* SEM VEREDITO: fresh,touched_dear$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv nova-estoura "${b}"
+    b=0; [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv estouro-sem-cache "${b}"
+    echo cai-e-dorme > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 1 ] && grep -q 'fresh: caiu' <<< "${_qo}" && b=1; _qv estouro-vermelho "${b}"
+    rm -f "${d}/.git/q-pid"; echo neto > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
+    [ "${_qr}" = 0 ] && [ -s "${d}/.git/q-pid" ] && ! kill -0 "$(cat "${d}/.git/q-pid")" 2>/dev/null && b=1; _qv neto-surdo "${b}"
+    # parada por sinal: a família em curso vai junto, não fica solta nem segura a saída até acabar sozinha
+    _qs="${_q60}"; echo dorme > "${d}/.git/q-rc-fresh"; rm -f "${d}/.git/q-pid" "${d}/.git/onion-preflight-quick-ok"
+    ( cd "${d}" && cp "${_qs}" ops/testing/preflight-run.sh && exec env -u ONION_IN_PREFLIGHT Q_LOG=/dev/null Q_ONLY=1 bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 & local _qw=$! _qn=0
+    until [ -s "${d}/.git/q-pid" ] || [ "${_qn}" -ge 100 ]; do sleep 0.1; _qn=$((_qn + 1)); done
+    sleep 0.3; _qn=${SECONDS}; kill "${_qw}" 2>/dev/null || true; wait "${_qw}" 2>/dev/null || true
+    b=0; [ $((SECONDS - _qn)) -le 6 ] && [ -s "${d}/.git/q-pid" ] && ! kill -0 "$(cat "${d}/.git/q-pid")" 2>/dev/null && b=1; _qv sinal-para-a-nova "${b}"
+    [ ! -s "${d}/.git/q-pid" ] || pkill -A -P "$(cat "${d}/.git/q-pid")" 2>/dev/null || true
+    rm -f "${d}/.git/q-rc-fresh"
     _qk n.txt Q_FIX=1; b=0; [ "${_qr}" = 2 ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && ! grep -q VERDE <<< "${_qo}" && b=1; _qv conserto-no-meio "${b}"
     _qk n.txt ONION_IN_PREFLIGHT=1; b=0; [ "${_qr}" = 2 ] && [ -z "${_ql}" ] && b=1; _qv aninhada "${b}"
     _qk n.txt Q_LINT=127; b=0; [ "${_qr}" = 2 ] && [ "${_ql}" = lint ] && b=1; _qv lint-ausente "${b}"
@@ -62103,24 +62223,43 @@ BENCH
   }
   local out bad n; cp "${sut}" "${d}/.git/clean.sh"
   out="$(_q_cases "${d}/.git/clean.sh")"; n="$(grep -c '^OK ' <<< "${out}" || true)"; bad="$(sed -n 's/^BAD //p' <<< "${out}" | paste -sd, -)"
-  # controle-positivo: a cópia limpa roda os 22 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
-  if [ "${n}" = 22 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 22 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
-  else record_fail "preflight_quick: casos" "ok=${n} (esperado 22) ruins=${bad}"; rm -rf "${d}"; return; fi
-  local c a z
-  while IFS='~' read -r c a z; do
-    [ -n "${c}" ] || continue
-    if ! python3 -I -c 'import sys
+  # controle-positivo: a cópia limpa roda os 33 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
+  if [ "${n}" = 33 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 33 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
+  else record_fail "preflight_quick: casos" "ok=${n} (esperado 33) ruins=${bad}"; rm -rf "${d}"; return; fi
+  # quatro filas, cada uma no próprio clone do sandbox: um mutante não vê o rastro do outro
+  _q_queue() {  # $1 = fila (0 a 3) → «P texto» ou «F nome<TAB>detalhe», uma linha por mutante
+    local c a z out i=-1 src="${d}"; local d="${src}.$1"
+    while IFS='~' read -r c a z; do
+      [ -n "${c}" ] || continue
+      i=$((i + 1)); [ $((i % 4)) = "$1" ] || continue
+      if ! python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read()
 assert s.count(sys.argv[3])==1
 open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${d}/.git/clean.sh" "${d}/.git/mut.sh" "${a}" "${z}" 2>/dev/null; then
-      record_fail "preflight_quick: mutante (${c})" "a âncora não casa uma vez: ${a}"; continue; fi
-    out="$(_q_cases "${d}/.git/mut.sh")"
-    if grep -qxF "BAD ${c}" <<< "${out}"; then record_pass "preflight_quick: mutante reprovado pelo caso ${c}"
-    else record_fail "preflight_quick: mutante (${c})" "sobreviveu"; fi
-  done <<'MUTS'
+        printf 'F preflight_quick: mutante (%s)\ta âncora não casa uma vez: %s\n' "${c}" "${a}"; continue; fi
+      out="$(_qstop="${c}"; _q_cases "${d}/.git/mut.sh")"   # para no caso que ele tem de derrubar
+      if grep -qxF "BAD ${c}" <<< "${out}"; then echo "P preflight_quick: mutante reprovado pelo caso ${c}"
+      else printf 'F preflight_quick: mutante (%s)\tsobreviveu\n' "${c}"; fi
+    done < "${src}/.git/muts"
+  }
+  cat > "${d}/.git/muts" <<'MUTS'
 para-no-contrato~lint e famílias não rodaram" >&2; exit 1; }~lint e famílias não rodaram" >&2; }
 para-no-lint~lint-artifacts.sh" >&2; exit 1~lint-artifacts.sh" >&2
-parcial~f not in times or times[f] > limit[f]~f not in times
+parcial~for f in touched if f in times and times[f] > limit[f]~for f in touched if False
+nova-roda~ timeout -v -k 5 "${QUICK_UNKNOWN_MAX_S}"~
+nova-roda~QUICK_UNKNOWN_MAX_S=60~QUICK_UNKNOWN_MAX_S=600
+nova-roda~ env TMPDIR="${_qd}" timeout~ timeout
+nova-reprova~[ "${_qfrc}" = 0 ] || _qrc="${_qfrc}"~true
+nova-morta~|| [ "${_qfrc}" = 137 ]; } && grep -q 'sending signal' "${_qd}/new.${_qf}"~|| [ "${_qfrc}" = 137 ]; }
+nova-aborta~{ [ "${_qfrc}" = 124 ] || [ "${_qfrc}" = 137 ]; } && grep -q 'sending signal' "${_qd}/new.${_qf}"~[ "${_qfrc}" = 124 ]
+nova-cita~{ [ "${_qfrc}" = 124 ] || [ "${_qfrc}" = 137 ]; } && grep -q~grep -q
+nova-estoura~[ "${_qfrc}" = 124 ] || [~[
+neto-surdo~kill -KILL -- "-${_qpids[_qi]}" 2>/dev/null; _qi=~_qi=
+nova-vazia~|ABORTOU|NENHUMA guarda~|ABORTOU
+nova-estoura~<<< "${_qpart},${_qlate}"~<<< "${_qpart}"
+estouro-sem-cache~if [ -n "${_qlate}" ]; then~if false; then
+estouro-vermelho~>> "${_qd}/bench"; then _qrc=1; fi~>> "${_qd}/bench"; then true; fi
+sinal-para-a-nova~for _qp in ${_qmap} ${_qnew}; do~for _qp in ${_qmap}; do
 cache-parcial~"${_qtree} ${_qsay}"~"${_qtree} VERDE ${_qrun}"
 inteiro~VERDE${_qpart:+ PARCIAL} em~VERDE PARCIAL em
 sem-grafo~if [ "${_qkg}" = 1 ]; then~if true; then
@@ -62142,9 +62281,19 @@ marca-propria~/onion-preflight-quick-ok"~/onion-preflight-ok"
 cache~| tail -n 1)"; exit 0; fi~| tail -n 1)"; fi
 bancada-vermelha~_q "REPROVOU nas famílias (rc=${_qrc})" >&2; exit 1~_q "REPROVOU nas famílias (rc=${_qrc})" >&2
 mapa-cai~|| { _q "o mapa da bancada caiu~|| true || { _q "o mapa da bancada caiu
-disco-sujo~if git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null; then~if true; then
+disco-sujo~elif git diff --quiet -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' ':(exclude).claude/sessions' 2>/dev/null; then~elif true; then
 MUTS
-  rm -rf "${d}"
+  local q qp="" line want=0 have=0; want="$(grep -c . "${d}/.git/muts")"
+  for q in 0 1 2 3; do cp -a "${d}" "${d}.${q}"; _q_queue "${q}" > "${d}.${q}.out" 2>/dev/null & qp="${qp} $!"; done
+  for q in ${qp}; do wait "${q}" || true; done
+  while IFS= read -r line; do
+    have=$((have + 1))
+    case "${line}" in 'P '*) record_pass "${line#P }" ;; *) line="${line#F }"; record_fail "${line%%$'\t'*}" "${line#*$'\t'}" ;; esac
+  done < <(cat "${d}".[0-3].out)
+  # fila que morre no meio não pode sair verde: a conta tem de fechar
+  if [ "${have}" = "${want}" ] && [ "${want}" -gt 30 ]; then record_pass "preflight_quick: os ${want} mutantes foram julgados"
+  else record_fail "preflight_quick: mutantes" "julgados ${have} de ${want}"; fi
+  rm -rf "${d}" "${d}".[0-3] "${d}".[0-3].out
 }
 _family run_preflight_quick_selftests
 
@@ -65062,9 +65211,9 @@ run_selector_per_file_selftests() {
   #     na família em si: é entrada do fecho derivado, que só acrescenta de propósito. Mantida a mesma contagem de
   #     sempre (leitora pelo fecho, 51 medidas); cortar o fecho do door-leak-scan.sh é mudança de método e fica
   #     como limite declarado, não feita aqui.
-  #     TETO 52 (era 51), medido em 2026-12-23 (KG-vps-481): a família preflight_quick exercita o preflight-run.sh, cujo
-  #     --stamped lê docs/evolution/review/<branch>.md; entra pelo mesmo fecho por script que já liga a irmã
-  #     preflight_families. Leitora legítima (52 medidas; a única família nova contra a origin/main 6a6dc0055).
+  #     TETO 52 (era 51), medido em 2026-12-23 (KG-vps-481): a família preflight_quick exercita o preflight-run.sh, que
+  #     nomeia docs/evolution/review/<branch>.md, como a onion-regen-lib.sh; entra pelo fecho por script. Nenhuma leitura
+  #     do resíduo na família em si (52 medidas; a única família nova contra a origin/main 6a6dc0055).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
   if [ "${s}" != "ALL" ] && [ "${n}" -le 52 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
