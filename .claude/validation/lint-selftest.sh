@@ -83270,6 +83270,40 @@ elif check.startswith("stale-"):
     if check == "stale-nosource": s2["sources"] = {}
     r = A.resolve(s2, p2, now=1000 + (300 if check == "stale-fresh" else 2400))[0]
     ok = r["stale_after"] == 1500 and (r["status"] == "measured" if check == "stale-fresh" else r["status"] == "stale" and "25 min" in r["reason"])
+elif check.startswith("fn-"):
+    # KG-vps-504: a cena diz a função da estação; fora do mapa o campo não existe, e o rodízio do prop não muda
+    os.environ["SESSION_SIGNAL_HOST"] = "vps"
+    HH = H + "\thost"
+    def row(ref, repo, host): return f"session\t{ref}\tACTIVE\t{repo}\t0\t0\tdemo\tx\t{host}"
+    lines = [row("a", "nova-sessao", "vps"), row("b", "nova-sessao", "notebook"), row("c", "outra-sessao", "vps")]
+    fs = copy.deepcopy(scene); fs["discover"]["functions"] = {"nova-sessao": "signal-hub"}
+    def run(sc):
+        import scene_server
+        r, _ = A.resolve(sc, snap(lines, 1000, HH), now=1000)
+        pub = scene_server.public_scene(A.effective_scene(sc, r))
+        return r, pub, {s["id"]: s for x in pub["rooms"] for s in x["stations"]}
+    if check == "fn-declared":
+        s = copy.deepcopy(scene); s["rooms"][0]["stations"][0]["function"] = "idea-library"
+        ok = not scene_lint.lint(s, schema) and run(s)[2][s["rooms"][0]["stations"][0]["id"]].get("function") == "idea-library"
+    elif check == "fn-mapped":
+        r, _, st = run(fs)
+        ok = not scene_lint.lint(fs, schema) and st["nova-sessao"].get("function") == "signal-hub" \
+            and [s.get("function") for s in r["discovered"]["stations"] if s["id"] == "nova-sessao"] == ["signal-hub"]
+    elif check == "fn-unmapped":
+        st = run(fs)[2]; ok = "outra-sessao" in st and "function" not in st["outra-sessao"] and "prop" in st["outra-sessao"]
+    elif check == "fn-two-hosts":
+        st = run(fs)[2]; ok = [st[i].get("function") for i in ("nova-sessao", "nova-sessao--notebook")] == ["signal-hub"] * 2
+    elif check == "fn-none":   # sem função, nenhum byte novo; com ela, a única diferença é o campo
+        plain, mapped = json.dumps(run(scene)[:2]), json.dumps(run(fs)[:2])
+        ok = '"function' not in plain and mapped != plain and mapped.replace(', "function": "signal-hub"', "") == plain
+    elif check in ("fn-bad-map", "fn-bad-station"):
+        ok = True
+        for bad, why in (("Signal Hub", "does not match"), ("-hub", "does not match"), ("a" * 41, "above maxLength 40"), (7, "expected string")):
+            s = copy.deepcopy(fs)
+            if check == "fn-bad-map": s["discover"]["functions"]["nova-sessao"] = bad; where = "$.discover.functions.nova-sessao"
+            else: s["rooms"][0]["stations"][0]["function"] = bad; where = "$.rooms[0].stations[0].function"
+            errs = scene_lint.lint(s, schema)
+            ok = ok and len(errs) == 1 and errs[0][:2] == ("shape", where) and why in errs[0][2]
 elif check.startswith("lint-"):
     code = check[5:]; s = copy.deepcopy(scene)
     if code == "unknown-room": s["discover"]["room_default"] = "ghost"
@@ -83341,6 +83375,16 @@ frozen|adapter_baton_pulse.py|if v not in present and not clock(v)[1]|if v not i
 collide|adapter_baton_pulse.py|            sid, n = f"{base}-{n}", n + 1|            break
 frozen|adapter_baton_pulse.py|            elif actor.get("last_class"):|            elif False:
 tour|scene_tour.py|    scene = adapter_baton_pulse.effective_scene(scene, state)|    pass
+fn-declared|schema/scene.v1.schema.json|                "function": {|                "job": {
+fn-mapped|adapter_baton_pulse.py|if name in functions:|if False:
+fn-mapped|schema/scene.v1.schema.json|"functions": {|"jobs": {
+fn-unmapped|adapter_baton_pulse.py|if name in functions:|if functions.setdefault(name, "generic"):
+fn-unmapped|adapter_baton_pulse.py|if name in functions:|if functions.setdefault(name, None) or True:
+fn-two-hosts|adapter_baton_pulse.py|if name in functions:|if name in functions and not v[1]:
+fn-none|adapter_baton_pulse.py|if name in functions:|if functions.setdefault(name, None) or True:
+fn-none|adapter_baton_pulse.py|if name in functions:|if name in functions and not stn.pop("prop", None) is None:
+fn-bad-map|schema/scene.v1.schema.json|"functions": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "maxLength": 40}}|"functions": {"type": "object", "additionalProperties": {"type": "string"}}
+fn-bad-station|schema/scene.v1.schema.json|"function": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$", "maxLength": 40}|"function": {"type": "string"}
 DZ
   for dz_c in lint-unknown-class lint-unknown-state; do
     if python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_pass "scene: (dz) discover ${dz_c} reprova com o próprio código"
