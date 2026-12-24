@@ -29,6 +29,10 @@ Três camadas:
        unknown-class                uma chave do map não é classe da linha session do retrato (nunca seria usada)
        attention-without-next       um estado com attention não declara next.who=you (a cápsula conta o que espera o dono; KG-114)
        needs-you-without-attention  um estado com next.who=you não tem attention (o sinal verde e a cápsula divergiriam; KG-114)
+       owner-state-from-measure     um estado declara next.who=you: o estado vem sempre da medição, e só um pedido na mesa (o
+                                    `calls`) chama o dono; sessão ociosa ou fora do ar é da batuta (KG-vps-634)
+       idle-state-as-working        o map de uma classe que não é ACTIVE, o default_state, `absent` ou `unmeasured` dá um estado com
+                                    next.who=agent: quem desenha acende a luz de trabalho em sessão que não trabalha (KG-vps-634)
        invalid-machine              a machine de uma fonte vira nome de arquivo e sai do padrão fechado (KG-vps-451)
        repeated-machine             duas fontes leem o mesmo retrato: a sessão contaria duas vezes (KG-vps-451)
        unknown-room                 o discover manda as estações geradas para uma sala que não existe (SAC-1513)
@@ -139,10 +143,13 @@ def rule_errors(scene):
         you = isinstance(nxt, dict) and nxt.get("who") == "you"
         if st.get("attention") and not you:
             errs.append(("attention-without-next", f"$.states.{st_id}",
-                         "an attention state must declare next.who=you (the capsule counts what waits for the owner)"))
+                         "remove attention from the state: only an open request (calls) lights it, together with next.who=you"))
         if you and not st.get("attention"):
             errs.append(("needs-you-without-attention", f"$.states.{st_id}",
-                         "next.who=you needs attention: true (the green cue and the capsule must agree)"))
+                         "remove next.who=you from the state: only an open request (calls) sets it, together with attention"))
+        if you:
+            errs.append(("owner-state-from-measure", f"$.states.{st_id}",
+                         "a state always comes from the snapshot, and only an open request (calls) may ask the owner; use system"))
         color = str(((st.get("visual") or {}).get("color")) or "").lower()
         if color:
             if color in state_colors:
@@ -150,7 +157,17 @@ def rule_errors(scene):
                              f"color {color} is already the color of state {state_colors[color]!r}"))
             state_colors.setdefault(color, st_id)
 
+    def no_false_work(st_id, path):
+        st = states.get(st_id) if isinstance(st_id, str) else None
+        nxt = st.get("next") if isinstance(st, dict) else None
+        if isinstance(nxt, dict) and nxt.get("who") == "agent":
+            errs.append(("idle-state-as-working", path,
+                         f"state {st_id!r} says that a session is working (next.who=agent), and only class ACTIVE is; use system"))
+
     ds = scene.get("default_state")
+    no_false_work(ds, "$.default_state")
+    for reserved in ("absent", "unmeasured"):   # o adaptador chega a estes dois sem map
+        no_false_work(reserved, f"$.states.{reserved}")
     if ds is not None and ds not in states:
         errs.append(("unknown-state", "$.default_state", f"state {ds!r} is not declared"))
 
@@ -205,7 +222,9 @@ def rule_errors(scene):
             if b.get("kind") not in kinds:
                 errs.append(("unknown-kind", f"{p}.binding.kind", f"kind {b.get('kind')!r} is never written by baton-pulse --tsv"))
             elif b.get("kind") == "session":
-                for cls in (b.get("map") or {}):
+                for cls, st in (b.get("map") or {}).items():
+                    if cls != "ACTIVE":
+                        no_false_work(st, f"{p}.binding.map.{cls}")
                     if cls not in session_classes:
                         errs.append(("unknown-class", f"{p}.binding.map.{cls}",
                                      f"class {cls!r} is not a session class of baton-pulse ({', '.join(session_classes)})"))
@@ -224,6 +243,8 @@ def rule_errors(scene):
             errs.append(("unknown-room", "$.discover.room_default", f"room {disc.get('room_default')!r} is not declared in rooms"))
         _, session_classes = _baton_pulse_contract()
         for cls, st in (disc.get("map") or {}).items():
+            if cls != "ACTIVE":
+                no_false_work(st, f"$.discover.map.{cls}")
             if cls not in session_classes:
                 errs.append(("unknown-class", f"$.discover.map.{cls}",
                              f"class {cls!r} is not a session class of baton-pulse ({', '.join(session_classes)})"))
