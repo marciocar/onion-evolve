@@ -8,8 +8,8 @@
 
 ## 📊 Estatísticas
 
-- **129 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
-- **72** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
+- **130 documentos de conteúdo** de knowledge base (exceto `index.md` e READMEs de (sub)categoria)
+- **73** em `concepts/` · **9** em `frameworks/` · **7** em `tools/` · **5** em `platforms/` · **4** em `patterns/` · **1** em `architectures/` · **2** em `meta/` · **8** em `agentic-patterns/` (+ 4 READMEs de (sub)categoria) · **4** em `education/` (+ 1 README de categoria) · **17** em `decisions/` (+ 1 README de categoria)
 
 ---
 
@@ -17,7 +17,7 @@
 
 ```
 docs/knowledge-base/
-├── concepts/            # 72 — Conceitos fundamentais
+├── concepts/            # 73 — Conceitos fundamentais
 ├── frameworks/          # 9  — Frameworks e metodologias
 ├── tools/               # 7  — Ferramentas e recursos
 ├── platforms/           # 5  — Plataformas e tecnologias
@@ -34,7 +34,7 @@ docs/knowledge-base/
 
 ---
 
-## 🧠 Conceitos Fundamentais (72)
+## 🧠 Conceitos Fundamentais (73)
 
 - [Abstraction Patterns Catalog](concepts/abstraction-patterns-catalog.md) — catálogo de padrões de abstração
 - [Onboarding do adotante](concepts/adopter-onboarding.md) — a fonte canônica da orientação de adoção (vendorizada); guias por adotante apontam para cá, não duplicam
@@ -100,6 +100,7 @@ docs/knowledge-base/
 - [Linguagem Simples por superfície](concepts/plain-language-by-surface.md) — a régua da ABNT NBR ISO 24495-1:2024 onde um humano lê (maestro, docs, commit, card, público), fora do tráfego de máquina: 11 itens com o sinal que mede cada um; decisão `D_PLAIN_LANGUAGE_STITCH_1121` (costurar)
 - [Catraca de decisões](concepts/decision-ratchet-doctrine.md) — quem decide cada ato (2026-11-20): classe A automático (hoje só o que não muda estado), B «pode rodar» digitado pelo maestro, C só o maestro; força da prova em eixo separado; lista fixa de C que nunca desce; afrouxar só com histórico medido; livro para explicação e auditoria, com o teto declarado
 - [O Arquiteto do ecossistema](concepts/ecosystem-architect.md) — o papel que responde pelo que se usa, se testa e se deixa (2026-12-24, card KG-272): um registro por repo com três anéis, dono, evidência e o comando que confere cada item; o que ainda falta está dito na página
+- [O gateway de execução](concepts/execution-gateway.md) — o contrato da sessão que roda o pesado para as outras (2026-12-24, card SAC-1630): o que o pedido traz, o que volta, quem ordena a fila, o que ele nunca faz e o que acontece quando está fora; e o parecer do Arquiteto antes da decisão de desenho
 - [Base atual, sempre](concepts/keep-current-doctrine.md) — ordem eterna do maestro (2026-10-16): construir sobre a origin/main recém-buscada e as versões atuais; defasagem é subida ou nomeada; faltou pacote ⇒ pedir autorização e instalar. Cobrada pelo hook `session-currency-check.sh` (medidor `currency-census.sh`)
 - [Nascimento de peça](concepts/piece-birth.md) — quando uma peça está pronta e quem merja o quê (2026-11-21, card SAC-479): porta de 4 critérios (registro com members-validate rc 0, dono com card de arranque, sponsor, revisão separada) e a condição permanente do pin depois do merge; o PR de nascimento vai ao maestro ou ao core, depois a sessão dona merja o próprio repo; deploy e produção ficam com o maestro, repo de outro dono nunca; decisão `D_PIECE_BIRTH_DOCTRINE_1121`
 - [Um dono por repo, com escritores orquestrados](concepts/one-owner-orchestrated-writers.md) — a superação do I3 (2026-11-29, card SAC-575): de «um escritor por repo» para «um dono por repo»; cinco condições (dono registrado que comanda, escrita por pedido ou aceite, branch e worktree próprias, merge serializado pelo dono, rastro); escrever sem o dono saber segue proibido; afrouxar as cinco condições, as guardas de segredo e de .env ou a dispensa de CI segue com o maestro; decisão `D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129`
