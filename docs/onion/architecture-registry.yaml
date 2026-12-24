@@ -1,0 +1,268 @@
+# architecture-registry.yaml — o registro do Arquiteto: o que este repo usa, testa e está deixando, e quem responde.
+# Decisão do maestro em 2026-12-21 (KG-272). Conceito: docs/knowledge-base/concepts/ecosystem-architect.md
+# Conferir: bash .claude/validation/architecture-registry-check.sh [--run]
+#
+# ⚠️ ESTE ARQUIVO É CÓDIGO: o --run executa cada `check.cmd`. Só entra comando de leitura e barato.
+#
+# FORMA de cada item:
+#   id             kebab-case, único
+#   kind           library | pattern | environment | tool
+#   ring           emerging (em estudo) | in_use (em uso) | retiring (em saída; exige retire_by)
+#   owner          quem responde pelo item
+#   what           uma frase
+#   evidence       caminho do repo, nó `arquivo.kg.yaml#ID` ou URL https pública
+#   where_runs     opcional: onde roda
+#   check          opcional: {cmd, max_s}; rc 0 de pé, rc 1 violado, outro rc não medido. Sem check = DECLARADO
+#   last_verified  AAAA-MM-DD
+#   retire_by      AAAA-MM-DD, obrigatório em retiring
+#
+# Os itens do censo leem as linhas deles no currency-census.sh: alguma defasada ou fora-do-pino = 1; senão, alguma
+# sem medida, ou nenhuma linha = 2; todas em-dia ou pinadas = 0.
+# Todo check foi provado nas duas pontas numa cópia: quebrado o que o item afirma, VIOLADO; tirada a fonte, não medido.
+# Exceção: quando a evidência é a própria fonte, apagá-la é erro de forma (evidence-not-found), e nenhum item roda.
+items:
+  # ── ferramentas e bibliotecas ──
+  - id: claude-code-cli
+    kind: tool
+    ring: in_use
+    owner: core
+    what: O Claude Code instalado acompanha a versão publicada no canal da casa.
+    evidence: docs/knowledge-base/concepts/keep-current-doctrine.md
+    where_runs: máquina que hospeda as sessões
+    check:
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          index($1,"claude-cli")==1 { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: claude-agent-sdk
+    kind: library
+    ring: in_use
+    owner: core
+    what: O Agent SDK de quem serve sessões por programa acompanha o npm.
+    evidence: .claude/validation/currency-census.sh
+    where_runs: serviço de ponte das sessões
+    check:
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          index($1,"agent-sdk")==1 { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: kg-ssot-version
+    kind: library
+    ring: in_use
+    owner: core
+    what: O KG-SSOT vendorizado é a última versão publicada do produto.
+    evidence: vendor/kg-ssot/CHANGELOG.md
+    check:
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="kg-ssot" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: kg-ssot-vendor-integrity
+    kind: library
+    ring: in_use
+    owner: core
+    what: A cópia do KG-SSOT no repo é idêntica à versão fixada, sem edição local.
+    evidence: vendor/kg-ssot/ADOPTING.md
+    check:
+      cmd: python3 -I -B vendor/kg-ssot/tools/kg_vendor.py check
+      max_s: 15
+    last_verified: 2026-12-24
+  - id: python-runtime
+    kind: environment
+    ring: in_use
+    owner: core
+    what: O Python da máquina é o mesmo minor que o CI usa.
+    evidence: .github/workflows/onion-validate.yml
+    where_runs: máquina das sessões e CI
+    check:
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="python" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: pyyaml
+    kind: library
+    ring: in_use
+    owner: core
+    what: PyYAML lê os grafos e os registros, na versão fixada pelo KG-SSOT.
+    evidence: vendor/kg-ssot/tools/requirements.txt
+    check:
+      cmd: |
+        grep -q '^PyYAML==[0-9]' vendor/kg-ssot/tools/requirements.txt || exit 2
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="python:PyYAML" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: jsonschema
+    kind: library
+    ring: in_use
+    owner: core
+    what: jsonschema confere a forma dos grafos, na versão fixada pelo KG-SSOT.
+    evidence: vendor/kg-ssot/tools/requirements.txt
+    check:
+      cmd: |
+        grep -q '^jsonschema==[0-9]' vendor/kg-ssot/tools/requirements.txt || exit 2
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="python:jsonschema" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+
+  # ── actions do CI ──
+  - id: action-claude-code
+    kind: tool
+    ring: in_use
+    owner: core
+    what: A action do revisor de IA, fixada por commit, é a última publicada.
+    evidence: .github/workflows/onion-review.yml
+    where_runs: CI
+    check:
+      cmd: |
+        bash .claude/validation/currency-census.sh . --tsv | awk -F'\t' '
+          $1=="action:anthropics/claude-code-action" { n++; if ($4=="defasada"||$4=="fora-do-pino") bad=1; else if ($4!="em-dia"&&$4!="pinada") blind=1 }
+          END { exit bad ? 1 : (blind || !n) ? 2 : 0 }'
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: action-setup-python
+    kind: tool
+    ring: in_use
+    owner: core
+    what: A action setup-python, fixada por commit na v7.1.0; nenhum censo a compara com a publicada.
+    evidence: .github/workflows/onion-selftest.yml
+    where_runs: CI
+    last_verified: 2026-12-24
+  - id: actions-pinned-by-tag
+    kind: tool
+    ring: in_use
+    owner: core
+    what: checkout v5, upload-artifact v4 e download-artifact v4 estão fixadas por tag, não por commit, e ninguém as confere.
+    evidence: .github/workflows/onion-selftest.yml
+    where_runs: CI
+    last_verified: 2026-12-24
+
+  # ── ambiente e bancada ──
+  - id: load-rule
+    kind: environment
+    ring: in_use
+    owner: maestro
+    what: "A régua de carga vigente é a que o maestro selou (15, 12 e psi 30) e a carga e a pressão de CPU da máquina se leem; o check não vê se alguém a ignora."
+    evidence: docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml#D_SO_LIMITES_DERIVADOS_DO_LEASE_1106
+    where_runs: máquina compartilhada das sessões
+    check:
+      cmd: |
+        out="$(bash ops/load-lease.sh status)" || exit 2
+        grep -qE 'load1 [0-9]+([.][0-9]+)? ' <<< "$out" || exit 2
+        grep -qE 'psi cpu some avg10 [0-9]+([.][0-9]+)?%' <<< "$out" || exit 2
+        grep -q 'VIGENTE: HIGH ' <<< "$out" || exit 2
+        grep -qF 'VIGENTE: HIGH 15 · RESUME 12 · psi 30 ·' <<< "$out"
+      max_s: 10
+    last_verified: 2026-12-24
+  - id: guard-bench
+    kind: tool
+    ring: in_use
+    owner: core
+    what: "A bancada exercita cada guarda com caso e mutante; o gate local roda só o que o diff toca, e a completa é do CI. Exceção ainda sem nó próprio (SAC-1630): com o Actions parado, a completa roda no notebook."
+    evidence: docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml#D_BANCADA_SEMAFORO_DA_MAQUINA_SEM_COMPLETA_LOCAL
+    where_runs: máquina das sessões (parcial) e CI (completa); notebook enquanto durar a exceção
+    last_verified: 2026-12-24
+  - id: scene-contract
+    kind: pattern
+    ring: in_use
+    owner: core
+    what: "A cena de demonstração segue o contrato scene.v1; as cenas de outros repos não são conferidas aqui."
+    evidence: docs/knowledge-base/concepts/scene-projection.md
+    check:
+      cmd: python3 -I .claude/utils/scene/scene_lint.py .claude/utils/scene/demo/scene.demo.yaml
+      max_s: 10
+    last_verified: 2026-12-24
+  - id: scene-3d-viewer
+    kind: tool
+    ring: in_use
+    owner: core
+    what: "O visor 3D não busca nada em endereço externo nem guarda estado próprio; o check não vê se uma sala ficou fora da tela."
+    evidence: .claude/utils/scene/viewer/scene3d.js
+    where_runs: navegador, servido em loopback
+    check:
+      cmd: python3 -I .claude/utils/scene/scene_viewer_check.py
+      max_s: 10
+    last_verified: 2026-12-24
+  - id: pulse-share
+    kind: tool
+    ring: in_use
+    owner: core
+    what: "O envio do retrato mínimo entre máquinas passa no próprio autoteste; o envio real não é conferido."
+    evidence: ops/pulse-share.py
+    where_runs: as duas máquinas do ecossistema
+    check:
+      cmd: python3 -I ops/pulse-share.py --selftest
+      max_s: 30
+    last_verified: 2026-12-24
+
+  # ── padrões decididos ──
+  - id: sdaal-adapters
+    kind: pattern
+    ring: in_use
+    owner: core
+    what: "Nenhum script ou workflow rastreado chama a API de um task manager fora do adapter; o check não julga markdown de comando e agente, nem outros serviços."
+    evidence: docs/knowledge-base/concepts/specification-driven-ai-abstraction-layer.md
+    check:
+      cmd: |
+        map=.claude/utils/task-manager/provider-hosts.tsv
+        [ -n "$(git ls-files -- "$map")" ] && grep -qE $'^[a-z]+\t[^[:space:]]' "$map" || exit 2
+        grep -qvE $'^[[:space:]]*(#|$)|^[a-z]+\t[^[:space:]]' "$map" && exit 2   # linha sem tab a guarda ignora calada
+        out="$(bash .claude/validation/direct-provider-api-check.sh . --format tsv 2>&1)"; rc=$?
+        grep -q '^HARD' <<< "$out" && exit 1
+        [ "$rc" = 0 ] && [ -z "$out" ] || exit 2
+      max_s: 30
+    last_verified: 2026-12-24
+  - id: kg-source-of-truth
+    kind: pattern
+    ring: in_use
+    owner: core
+    what: O grafo versionado é a fonte da verdade das decisões; documento e painel são projeção.
+    evidence: docs/knowledge-base/concepts/knowledge-graph-sdaal.md
+    last_verified: 2026-12-24
+  - id: one-owner-per-repo
+    kind: pattern
+    ring: in_use
+    owner: maestro
+    what: Cada repo tem uma sessão dona, que orquestra quem escreve nele.
+    evidence: docs/onion/graph/colaboracao-onion-2026-07.kg.yaml#D_I3_ONE_OWNER_ORCHESTRATED_WRITERS_1129
+    last_verified: 2026-12-24
+  - id: isolated-python-in-hooks
+    kind: pattern
+    ring: in_use
+    owner: core
+    what: "Os hooks da sessão e os scripts que eles executam rodam Python em modo isolado; o check não vê o hook do git nem acusa hook registrado que falta no disco."
+    evidence: .claude/validation/python-isolated-check.sh
+    check:
+      cmd: |
+        out="$(ONION_PYISO_ROOTS=hooks bash .claude/validation/python-isolated-check.sh . --census)" || exit 2
+        grep -qE '^# alvo=hooks arquivos=[1-9]' <<< "$out" || exit 2
+        ! grep -qF $'\tsem-I\t' <<< "$out"
+      max_s: 15
+    last_verified: 2026-12-24
+  - id: a2a-protocol
+    kind: pattern
+    ring: in_use
+    owner: core
+    what: A troca entre sessões adota o protocolo aberto A2A; a casa só constrói a governança do grafo.
+    evidence: docs/evolution/research/a2a-backbone-product-2026-11/a2a-backbone-product-2026-11.kg.yaml#D_A2A_BACKBONE_PRODUCT_2026_11
+    last_verified: 2026-12-24
+
+  # ── em estudo ──
+  - id: cedar-policy
+    kind: library
+    ring: emerging
+    owner: core
+    what: Linguagem de política Cedar; dissecada, com proposta de parquear ainda aberta e revisão vencida em 2026-10-31.
+    evidence: docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml#D_CEDAR_1001
+    last_verified: 2026-12-24
