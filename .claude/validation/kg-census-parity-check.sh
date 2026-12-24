@@ -105,37 +105,59 @@ fi
 #    sem a `lib/status-factor.awk` ao lado, a guarda acusou DIVERGE num grafo perfeitamente são.
 #    `--status-tsv` sai 0 mesmo com integridade quebrada (medido), então rc != 0 aqui é SEMPRE
 #    "não consegui medir", nunca "medi e deu zero".
+# </dev/null: grafo na raiz com `=` no nome vira atribuição para o awk, que então leria a entrada de quem chamou.
 _radar_ids() {   # $1 = arquivo; ecoa os ids OU `__RADARFAIL__<rc>` na 1ª linha
   local _o _rc=0
-  _o="$(bash "${RADAR}" "$1" --status-tsv 2>/dev/null)" || _rc=$?
+  _o="$(bash "${RADAR}" "$1" --status-tsv 2>/dev/null </dev/null)" || _rc=$?
   if [ "${_rc}" -ne 0 ]; then printf '__RADARFAIL__%s\n' "${_rc}"; return 0; fi
   printf '%s\n' "${_o}" | awk -F'\t' 'NF{print $1}'
 }
 
 # O PyYAML lê o MESMO arquivo. Sozinho ele não decide nada: só a diferença entre os dois decide.
+# Um processo para o corpus inteiro, e o leitor é o PURO: a libyaml é ~10x mais rápida, mas aceita texto que ele recusa
+# («[quem paga?, b]», «k:<TAB>v», 600 níveis), e aí o «não medido» virava silêncio. Um registro por arquivo, fechado por NUL.
+# Tudo de um arquivo fica no try dele: id que não vira texto (hex de 5000 dígitos, surrogate solto) encerra só aquela lista,
+# que então diverge do radar e é acusada. O nome do arquivo segue em BYTES até o open: em locale não UTF-8, traduzi-lo perdia o arquivo.
+# O corpo fica fora de função de propósito: o fundo de pilha é o do leitor sozinho.
+# Mensagem que o locale não escreve deixa vazia só a lista daquele arquivo. O programa abaixo é ASCII puro, comentário incluso:
+# em locale ASCII o Python recusa um -c com acento.
 _PYYAML_IDS='
-import sys, yaml
-try:
-    txt = open(sys.argv[1], "rb").read().decode("utf-8", "replace")
-except OSError as e:
-    print("__IO__\t%s" % str(e).replace("\n", " ")[:140]); sys.exit(0)
-try:
-    docs = list(yaml.safe_load_all(txt))
-except Exception as e:
-    print("__YAMLERR__\t%s" % str(e).replace("\n", " ")[:100]); sys.exit(0)
-for doc in docs:
-    if isinstance(doc, dict) and isinstance(doc.get("nodes"), list):
-        for n in doc["nodes"]:
-            if isinstance(n, dict) and "id" in n:
-                print(str(n["id"]))
+import os, sys, yaml
+out, enc, how = sys.stdout.buffer, sys.stdout.encoding, sys.stdout.errors
+def said(tag, e, size):
+    try:
+        return ("%s\t%s" % (tag, str(e).replace("\n", " ")[:size])).encode(enc, how)
+    except UnicodeEncodeError:
+        return b""
+for path in sys.stdin.buffer.read().split(b"\0")[:-1]:
+    rec = b""
+    try:
+        txt = open(path, "rb").read().decode("utf-8", "replace")
+    except OSError as e:
+        e.filename = os.fsdecode(path)
+        rec = said("__IO__", e, 140)
+    else:
+        try:
+            docs = list(yaml.safe_load_all(txt))
+        except Exception as e:
+            rec = said("__YAMLERR__", e, 100)
+        else:
+            try:
+                for doc in docs:
+                    if isinstance(doc, dict) and isinstance(doc.get("nodes"), list):
+                        for n in doc["nodes"]:
+                            if isinstance(n, dict) and "id" in n:
+                                rec += (str(n["id"]) + "\n").encode(enc, how)
+            except Exception:
+                pass
+    out.write(rec.replace(b"\0", b"").rstrip(b"\n") + b"\0"); out.flush()
 '
 
 # Varredura: um arquivo por vez, porque cada um exige uma invocação do radar. O laço lê a lista via
 # `-z` direto do git — `$(...)` do bash DESCARTA bytes nulos e colaria todos os caminhos num nome só
 # (cicatriz medida na irmã 78, e custou a cobertura do corpus inteiro).
-_scan_one() {   # $1 = arquivo relativo à ROOT; emite `arquivo<TAB>CLASSE<TAB>detalhe`
-  local f="$1" ypop rpop fant invis nr ny
-  ypop="$(cd "${ROOT}" && python3 -c "${_PYYAML_IDS}" "${f}" 2>/dev/null)"
+_scan_one() {   # $1 = arquivo relativo à ROOT · $2 = o registro dele no leitor YAML; emite `arquivo<TAB>CLASSE<TAB>detalhe`
+  local f="$1" ypop="$2" rpop fant invis nr ny
   case "${ypop}" in
     __IO__*)      printf '%s\tIO\t%s\n'      "${f}" "${ypop#*$'\t'}"; return 0 ;;
     __YAMLERR__*) printf '%s\tYAMLERR\t%s\n' "${f}" "${ypop#*$'\t'}"; return 0 ;;
@@ -144,6 +166,8 @@ _scan_one() {   # $1 = arquivo relativo à ROOT; emite `arquivo<TAB>CLASSE<TAB>d
   case "${rpop}" in
     __RADARFAIL__*) printf '%s\tRADARFAIL\t%s\n' "${f}" "rc=${rpop#__RADARFAIL__}"; return 0 ;;
   esac
+  # listas idênticas, na mesma ordem: nada a comparar
+  [ "${rpop}" != "${ypop}" ] || return 0
   nr="$(printf '%s\n' "${rpop}" | grep -c . || true)"
   ny="$(printf '%s\n' "${ypop}" | grep -c . || true)"
   # FANTASMA = só o radar vê (o caso do nó dentro de bloco literal).
@@ -168,11 +192,22 @@ _scan_one() {   # $1 = arquivo relativo à ROOT; emite `arquivo<TAB>CLASSE<TAB>d
 _KFP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/kg-fixture-paths.sh"
 [ -f "${_KFP}" ] || { echo "kg-census-parity: predicado de fixture ausente (${_KFP}) — NAO VERIFICADO" >&2; exit 2; }
 . "${_KFP}"
-_scan=""
+_files=()
 while IFS= read -r -d '' _f; do
   if [ -z "${ONLY_FILE}" ] && [[ "${_f}" =~ ${KG_FIXTURE_RE} ]]; then continue; fi
-  _scan="${_scan}$(_scan_one "${_f}")"$'\n'
+  _files+=("${_f}")
 done < <(cd "${ROOT}" && if [ -n "${ONLY_FILE}" ]; then git ls-files -z -- "${ONLY_FILE}"; else git ls-files -z '*.kg.yaml'; fi)
+# O leitor YAML corre AO LADO do laço do radar e entrega um registro por arquivo, na ordem. Registro que não veio = ele caiu.
+_scan=""
+if [ "${#_files[@]}" -gt 0 ]; then
+  exec {_yfd}< <(printf '%s\0' "${_files[@]}" | (cd "${ROOT}" && python3 -c "${_PYYAML_IDS}" 2>/dev/null))
+  for _f in "${_files[@]}"; do
+    IFS= read -r -d '' -u "${_yfd}" _rec \
+      || { echo "kg-census-parity: o leitor YAML caiu antes de ${_f} — NAO MEDIDO" >&2; exit 2; }
+    _scan="${_scan}$(_scan_one "${_f}" "${_rec}")"$'\n'
+  done
+  exec {_yfd}<&-
+fi
 
 _div="$(printf '%s\n' "${_scan}" | awk -F'\t' '$2=="DIVERGE"{print $1"\t"$3}')"
 _io="$(printf  '%s\n' "${_scan}" | awk -F'\t' '$2=="IO"{print $1"\t"$3}')"

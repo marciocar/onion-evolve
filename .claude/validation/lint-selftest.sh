@@ -5072,6 +5072,51 @@ assert e["i"]==3 and abs(e["c"]-1.0)<0.01, "impact/confidence não propagou: %r"
 ' 2>/dev/null; then
     record_pass "kg-view: (V6) --json carrega impact/confidence/layer/verified_*/on (contrato do console rico)"
   else record_fail "kg-view: (V6)" "campos do encoding epistêmico ausentes no --json: ${out}"; fi
+
+  # (V7) UMA PASSADA DO MOTOR: o --parity-tsv é `#weights` + o --weights-tsv + `#integrity` + o --integrity, byte a byte, com
+  # o exit do --integrity, no grafo são e no contraditório (rc 1). (V8) o --assert-parity abre o motor UMA vez no grafo são e
+  # cai nos dois modos de sempre no ilegível, que segue reprovado. O contador é um motor de mentira que chama o de verdade.
+  sed 's/^    to: C_UM$/    to: C_NAO_EXISTE/' "${tmp}/v.kg.yaml" > "${tmp}/bad.kg.yaml"
+  printf 'nodes: []\n' > "${tmp}/none.kg.yaml"
+  _kv_judge() {  # $1 = pasta com kg-radar.sh e kg-view.sh · ecoa os casos que falharam
+    local d="$1" g got want rc_got rc_want bad="" n
+    for g in v bad; do
+      rc_got=0; got="$(bash "${d}/kg-radar.sh" "${tmp}/${g}.kg.yaml" --parity-tsv 2>&1)" || rc_got=$?
+      rc_want=0; want="$(printf '#weights\n'; bash "${d}/kg-radar.sh" "${tmp}/${g}.kg.yaml" --weights-tsv 2>&1; printf '#integrity\n'; bash "${d}/kg-radar.sh" "${tmp}/${g}.kg.yaml" --integrity 2>&1)" || rc_want=$?
+      { [ "${got}" = "${want}" ] && [ "${rc_got}" = "${rc_want}" ]; } || bad="${bad} V7-${g}"
+    done
+    [ "${rc_want}" = 1 ] || bad="${bad} V7-contraditorio-nao-reprova"
+    mkdir -p "${d}/spy"; cp "${d}/kg-view.sh" "${d}/spy/"; _lib_beside "${d}/spy"
+    printf '#!/usr/bin/env bash\necho "$2" >> "%s/calls"\nexec bash "%s/kg-radar.sh" "$@"\n' "${d}" "${d}" > "${d}/spy/kg-radar.sh"
+    : > "${d}/calls"; bash "${d}/spy/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity >/dev/null 2>&1 || bad="${bad} V8-sao-reprovado"
+    [ "$(tr '\n' ' ' < "${d}/calls")" = "--parity-tsv " ] || bad="${bad} V8-chamadas"
+    n=0; bash "${d}/spy/kg-view.sh" "${tmp}/none.kg.yaml" --assert-parity >/dev/null 2>&1 || n=$?
+    [ "${n}" = 1 ] || bad="${bad} V8-ilegivel"
+    printf '%s' "${bad}"
+  }
+  _kv_arena() { mkdir -p "$1"; cp "${SCRIPT_DIR}/kg-radar.sh" "${view}" "$1/"; _lib_beside "$1"; }
+  _kv_arena "${tmp}/m0"; out="$(_kv_judge "${tmp}/m0")"
+  if [ -z "${out}" ]; then record_pass "kg-view: (V7/V8) o --parity-tsv é a soma exata dos dois modos, e a paridade abre o motor uma vez por grafo"
+  else record_fail "kg-view: (V7/V8)" "falhou:${out}"; fi
+  local _kv_n _kv_f _kv_a _kv_b _kv_i=0
+  while IFS='~' read -r _kv_n _kv_f _kv_a _kv_b; do
+    [ -n "${_kv_n}" ] || continue
+    _kv_i=$((_kv_i + 1)); _kv_arena "${tmp}/m${_kv_i}"
+    if ! python3 -c 'import sys
+p,a,b=sys.argv[1:]; s=open(p,encoding="utf-8").read(); assert s.count(a)==1, s.count(a); open(p,"w",encoding="utf-8").write(s.replace(a,b))' \
+        "${tmp}/m${_kv_i}/${_kv_f}" "${_kv_a}" "${_kv_b}" 2>/dev/null; then
+      record_fail "kg-view: mutante ${_kv_n}" "o alvo não aparece exatamente uma vez em ${_kv_f}"; continue; fi
+    out="$(_kv_judge "${tmp}/m${_kv_i}")"
+    if [[ "${out} " == *" ${_kv_n} "* ]]; then record_pass "kg-view: MUTANTE morre no caso ${_kv_n}"
+    else record_fail "kg-view: mutante ${_kv_n}" "sobreviveu ao caso dele (caiu em:${out:- nenhum})"; fi
+  done <<'KVMUT'
+V7-v~kg-radar.sh~print "#integrity"; mode = "--integrity"~exit 0
+V7-bad~kg-radar.sh~print "#integrity"; mode = "--integrity"~print "#integrity"; mode = "--integrity"; if (ne) ne = 0
+V8-chamadas~kg-view.sh~if [ -n "${_feed}" ]; then radar_out=~if false; then radar_out=
+V8-ilegivel~kg-view.sh~*) _feed=""; r_vec="$(~*) exit 0; r_vec="$(
+V8-sao-reprovado~kg-view.sh~r_vec="${_feed#*$'\n'}"~r_vec="${_feed}"
+KVMUT
+  if [ "${_kv_i}" = 5 ]; then record_pass "kg-view: os 5 mutantes foram lidos"; else record_fail "kg-view: mutantes" "lidos ${_kv_i} (esperado 5)"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -28758,6 +28803,77 @@ PYCR
   if grep -q '^SOFT.*NAO-MEDIDO' <<< "${out}" && ! grep -q '^HARD' <<< "${out}"; then
     record_pass "kg-paridade: (f) YAML invalido vira SOFT NAO-MEDIDO — a cobranca e da REGRA 78"
   else record_fail "kg-paridade: (f)" "roteamento errado entre 78 e 82: ${out}"; fi
+  rm -rf "$d"
+
+  # (g) UM LEITOR PARA O CORPUS INTEIRO, E O PURO. Um repo com os casos em que a libyaml aceita o que o puro recusa (tabulação
+  #     depois de «chave:», `?` no fim de um texto em lista, 600 níveis), ids que não viram texto, um forjado, um são e um arquivo
+  #     apagado: o veredito é o de um processo por arquivo, um caso ruim não leva os vizinhos (o revisor mediu: um id hex enorme
+  #     calava o HARD de todos), o Python abre uma vez para ler (mais a conferência do PyYAML) e leitor morto é NÃO MEDIDO.
+  d="$(mktemp -d)"; mkdir -p "$d/r/docs" "$d/bin"; _mkpar "$d/r" forjado; mv "$d/r/docs/t.kg.yaml" "$d/r/docs/forged.kg.yaml"; _mkpar "$d/r" limpo
+  local _g _gh='meta:\n  id: t\nnodes:\n  - id: %s\n    node_type: claim\n    plane: DEV\n    k:%s\n'
+  printf "${_gh}" A $'\tv' > "$d/r/docs/tab.kg.yaml"; printf "${_gh}" A ' "\ud800"' > "$d/r/docs/surrogate.kg.yaml"
+  printf "${_gh}" A ' [quem paga?, b]' > "$d/r/docs/ask.kg.yaml"
+  python3 -c 'import sys; h="meta:\n  id: t\nnodes:\n  - id: %s\n    node_type: claim\n    plane: DEV\n    k: %s\n"
+open(sys.argv[1]+"/deep.kg.yaml","w").write(h % ("A","["*600+"]"*600)); open(sys.argv[1]+"/hex.kg.yaml","w").write(h % ("0x"+"F"*5000,"v"))' "$d/r/docs"
+  printf "${_gh}" A ' [é?, b]' > "$d/r/docs/accent.kg.yaml"; cp "$d/r/docs/forged.kg.yaml" "$d/r/docs/visão.kg.yaml"; printf "${_gh}" A ' v' > "$d/r/x=1.kg.yaml"; printf "${_gh}" INTRUSO ' v' > "$d/stdin"
+  printf "${_gh}" '"\ud800"' ' v' > "$d/r/docs/id.kg.yaml"; printf "${_gh}" A ' v' > "$d/r/docs/gone.kg.yaml"
+  ( cd "$d/r" && git add -A && git -c user.email=t@t -c user.name=t commit -qm y && rm docs/gone.kg.yaml ) >/dev/null 2>&1
+  printf '#!/bin/sh\necho x >> "%s/py"\ncase "${ONION_T_DIE:-}$2" in 1*NUL*|1*out.write*) exit 9 ;; esac\nexec "%s" "$@"\n' "$d" "$(command -v python3)" > "$d/bin/python3"; chmod +x "$d/bin/python3"
+  _g_judge() {  # $1 = pasta com o helper · ecoa os casos que falharam
+    local o bad="" rc=0
+    : > "$d/py"; o="$(PATH="$d/bin:${PATH}" bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 < "$d/stdin")" || rc=$?
+    [ "${rc}" = 1 ] || bad="${bad} rc"
+    grep -q $'^SOFT\tRADAR-ILEGIVEL\tx=1.kg.yaml' <<< "${o}" || bad="${bad} entrada"
+    local t; for t in tab ask deep; do grep -q "^SOFT.NAO-MEDIDO.docs/${t}.kg.yaml" <<< "${o}" || bad="${bad} ${t}"; done
+    grep -q $'^HARD\tDIVERGE\tdocs/hex.kg.yaml' <<< "${o}" || bad="${bad} hex"
+    ! grep -q 'docs/surrogate.kg.yaml\|docs/t.kg.yaml' <<< "${o}" || bad="${bad} surrogate"
+    grep -q $'^HARD\tDIVERGE\tdocs/forged.kg.yaml.*B_ESCONDIDO' <<< "${o}" || bad="${bad} forjado"
+    grep -q $'^HARD\tDIVERGE\tdocs/id.kg.yaml' <<< "${o}" || bad="${bad} id"
+    grep -q $'^SOFT\tILEGIVEL\tdocs/gone.kg.yaml.*directory: \'docs/gone.kg.yaml\'' <<< "${o}" || bad="${bad} apagado"
+    [ "$(grep -c x "$d/py")" = 2 ] || bad="${bad} processos"
+    o="$(LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || true
+    [ "$(LC_ALL=C grep -c $'^HARD\tDIVERGE\tdocs/\\(vis\|forged\).*B_ESCONDIDO' <<< "${o}")" = 2 ] || bad="${bad} locale"
+    grep -q $'^HARD\tDIVERGE\tdocs/accent.kg.yaml' <<< "${o}" || bad="${bad} mensagem"
+    rc=0; o="$(ONION_T_DIE=1 PATH="$d/bin:${PATH}" bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || rc=$?
+    { [ "${rc}" = 2 ] && grep -q 'leitor YAML caiu antes de docs/' <<< "${o}"; } || bad="${bad} morto"
+    printf '%s' "${bad}"
+  }
+  _g_arena() { mkdir -p "$1"; cp "${helper}" "${SCRIPT_DIR}/kg-radar.sh" "$1/"; _lib_beside "$1"; }
+  _g_arena "$d/m0"; out="$(_g_judge "$d/m0")"
+  if [ -z "${out}" ]; then record_pass "kg-paridade: (g) um leitor só, o puro: tab, texto com ?, aninhamento, ids que não viram texto, nome acentuado fora de UTF-8 e arquivo apagado com o veredito de sempre, e leitor morto é NÃO MEDIDO"
+  else record_fail "kg-paridade: (g)" "falhou:${out}"; fi
+  local _g_n _g_a _g_b _g_i=0 _g_c=0 _g_t=0
+  python3 -c 'import yaml; yaml.CSafeLoader' 2>/dev/null && _g_c=1
+  while IFS='~' read -r _g_n _g_a _g_b; do
+    [ -n "${_g_n}" ] || continue
+    _g_t=$((_g_t + 1))
+    case "${_g_n}" in tab|ask|deep|surrogate) if [ "${_g_c}" = 0 ]; then record_skip "kg-paridade: mutante ${_g_n} (sem libyaml não há leitor em C)"; continue; fi ;; esac
+    _g_i=$((_g_i + 1)); _g_arena "$d/m${_g_i}"
+    if ! python3 -c 'import sys
+p,a,b=sys.argv[1:]; s=open(p,encoding="utf-8").read(); assert s.count(a)==1, s.count(a); open(p,"w",encoding="utf-8").write(s.replace(a,b))' \
+        "$d/m${_g_i}/kg-census-parity-check.sh" "${_g_a}" "${_g_b}" 2>/dev/null; then
+      record_fail "kg-paridade: mutante ${_g_n}" "o alvo não aparece exatamente uma vez"; continue; fi
+    out="$(_g_judge "$d/m${_g_i}")"
+    if [[ "${out} " == *" ${_g_n} "* ]]; then record_pass "kg-paridade: MUTANTE morre no caso ${_g_n}"
+    else record_fail "kg-paridade: mutante ${_g_n}" "sobreviveu ao caso dele (caiu em:${out:- nenhum})"; fi
+  done <<'GMUT'
+tab~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader)
+ask~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader if "\t" not in txt else yaml.SafeLoader)
+deep~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader if "[[" in txt else yaml.SafeLoader)
+hex~            except Exception:~            except UnicodeEncodeError:
+id~            except Exception:~            except ValueError if "ud800" not in txt else ZeroDivisionError:
+surrogate~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader if "ud800" in txt else yaml.SafeLoader)
+apagado~e.filename = os.fsdecode(path)~pass
+locale~open(path, "rb")~open(path.decode("utf-8", "surrogateescape"), "rb")
+mensagem~        return b""~        raise
+entrada~2>/dev/null </dev/null)"~2>/dev/null)"
+forjado~|| return 0~&& return 0
+processos~_files=()~_files=(); python3 -c 1
+morto~|| { echo "kg-census-parity: o leitor YAML caiu~|| break; : || { echo "kg-census-parity: o leitor YAML caiu
+GMUT
+  # um mutante que lesse a entrada do laço comeria os seguintes em silêncio (aconteceu ao escrever o caso `entrada`)
+  if [ "${_g_t}" = 13 ]; then record_pass "kg-paridade: (g) os 13 mutantes foram lidos"
+  else record_fail "kg-paridade: (g) mutantes" "lidos ${_g_t} (esperado 13)"; fi
   rm -rf "$d"
 }
 

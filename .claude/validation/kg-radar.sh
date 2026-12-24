@@ -124,7 +124,7 @@ if [ "$#" -gt 2 ]; then
     # ⚠️ ALLOWLIST: modo desconhecido era fail-open SILENCIOSO — `--schemaa` sumia e somava rc=0.
     #    A classe curada aqui estava a um typo de distância de voltar pela porta ao lado.
     case "${_m}" in
-      --radar|--state|--reconcile|--integrity|--domain|--provenance|--freshness|--freshness-tsv|--open-tsv|--weights-tsv|--status-tsv|--schema|--triples|--validade|--doorbell|--all) : ;;
+      --radar|--state|--reconcile|--integrity|--domain|--provenance|--freshness|--freshness-tsv|--open-tsv|--weights-tsv|--status-tsv|--parity-tsv|--schema|--triples|--validade|--doorbell|--all) : ;;
       *) printf 'kg-radar: modo desconhecido: %s\n' "${_m}" >&2; exit 2 ;;
     esac
   done
@@ -145,7 +145,7 @@ fi
   printf '%s\n' 'uso: kg-radar.sh <arquivo.kg.yaml> [<modo>...]' \
     '      os modos COMPÕEM: "--integrity --schema" roda os dois e reprova se qualquer um reprovar' \
     '      modos: --radar|--state|--reconcile|--integrity|--domain|--provenance|--freshness' \
-    '             --freshness-tsv|--open-tsv|--weights-tsv|--status-tsv|--schema|--triples|--validade|--doorbell' >&2
+    '             --freshness-tsv|--open-tsv|--weights-tsv|--status-tsv|--parity-tsv|--schema|--triples|--validade|--doorbell' >&2
   exit 2; }
 
 # ══ LEITURA POR FORMATO: .kg.json ENTRA PELO MESMO PARSER (2026-11-22) ═══════════════════════════
@@ -1010,14 +1010,20 @@ END {
     exit 0
   }
 
-  if (mode == "--weights-tsv") {
+  # --parity-tsv: o vetor de pesos e a INTEGRIDADE numa passada só, separados por `#weights` e `#integrity`. É o que o
+  # `kg-view.sh --assert-parity` compara, em todo grafo, a cada lint: eram duas chamadas deste script por grafo. Com
+  # nó legível, cada metade é a saída do modo próprio, e o exit é o do --integrity (bancada: kg-view V7); sem nó, a recusa de
+  # sempre, sem os separadores.
+  if (mode == "--weights-tsv" || mode == "--parity-tsv") {
+    if (mode == "--parity-tsv") print "#weights"
     for (i = 1; i <= nn; i++) {
       id = order[i]; sfw = statusFactor(nstatus[id]); if (sfw < 0) sfw = 0
       watt[id] = impact[id] * conf[id] * sfw * (1 + deg[id])
     }
     wn = asorti(watt, wsorted, "@ind_str_asc")
     for (i = 1; i <= wn; i++) printf "%s\t%.2f\n", wsorted[i], watt[wsorted[i]]
-    exit 0
+    if (mode == "--weights-tsv") exit 0
+    print "#integrity"; mode = "--integrity"
   }
 
   if (mode == "--all" || mode == "--radar") {
