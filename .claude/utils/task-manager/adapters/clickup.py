@@ -111,9 +111,26 @@ STATUS_SYNONYMS = {
 }
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirecionamento não se segue: o urllib leva o cabeçalho Authorization junto, e o token iria para outro host (medido
+    2026-12-24 com 302). O 3xx vira HTTPError e, numa escrita, dúvida."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_SECRETS = set()   # o token lido nesta execução: um servidor que ecoa o cabeçalho não pode pô-lo no stderr
+
+
+def _scrub(text):
+    for s in _SECRETS:
+        text = text.replace(s, "[token]")
+    return text
+
+
 class TmError(Exception):
     def __init__(self, msg, rc=1):
-        super().__init__(msg)
+        super().__init__(_scrub(str(msg)))
         self.rc = rc
 
 
@@ -156,6 +173,7 @@ def api(method, path, params=None, body=None):
     token = _setting("CLICKUP_API_TOKEN")
     if not token:
         raise TmError("CLICKUP_API_TOKEN ausente (nem no ambiente, nem no .env) — rode /meta:setup-integration", 2)
+    _SECRETS.add(token)
     url = API_BASE + path
     if params:
         url += "?" + urllib.parse.urlencode(params, doseq=True)
@@ -165,11 +183,11 @@ def api(method, path, params=None, body=None):
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with _OPENER.open(req, timeout=30) as resp:
             raw = resp.read().decode("utf-8")
     except urllib.error.HTTPError as e:
         try:
-            detail = " ".join(e.read().decode("utf-8", "replace")[:500].split())
+            detail = " ".join(_scrub(e.read().decode("utf-8", "replace"))[:500].split())   # limpa antes do corte
         except (OSError, http.client.HTTPException) as cut:   # o corpo do erro também pode vir cortado
             detail = f"(corpo ilegível: {type(cut).__name__})"
         refused = 400 <= e.code < 500 and e.code != 408
@@ -871,7 +889,7 @@ def main(argv):
         return e.rc
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         # forma de resposta inesperada: erro do provedor nomeado, nunca traceback cru nem sucesso
-        print(f"tm (clickup): resposta do ClickUp em forma inesperada{DOUBT if _WROTE else ''} ({type(e).__name__}: {e})", file=sys.stderr)
+        print(_scrub(f"tm (clickup): resposta do ClickUp em forma inesperada{DOUBT if _WROTE else ''} ({type(e).__name__}: {e})"), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
