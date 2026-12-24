@@ -151,6 +151,7 @@ RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)   # âncora no começo, co
 # erro sem tipo NÃO entram, porque com eles o comentário já foi visto gravado (SAC-1027). Nunca pelo texto da mensagem.
 REFUSED_TYPES = {"invalid input", "user error", "authentication error", "forbidden", "feature not accessible", "ratelimited",
                  "usage limit exceeded"}
+REFUSED_STATUS = (401, 403, 429)   # recusa mesmo sem `errors` no corpo: o pedido não passou da porta
 
 
 def _ext(e):
@@ -166,6 +167,8 @@ def _all_refused(errors, untyped_ok=False):
         if not isinstance(e, dict):
             return False
         kind, code = _ext(e).get("type"), _ext(e).get("code")
+        if code == "INTERNAL_SERVER_ERROR" and not _quota_reason([e]):   # contradiz o tipo: na dúvida, não é recusa
+            return False
         named = str(kind).strip().lower() in REFUSED_TYPES or code == "RATELIMITED" or _quota_reason([e])
         if not named and not (untyped_ok and not e.get("extensions")):
             return False
@@ -215,14 +218,17 @@ def _file_value(path, key):
 
 
 def _setting(key):
-    return os.environ.get(key, "") or _file_value(os.environ.get("TM_ENV_FILE", ""), key)
+    # strip: um .env com CRLF ou um segredo de CI com quebra no fim chega aqui com a sobra
+    return (os.environ.get(key, "") or _file_value(os.environ.get("TM_ENV_FILE", ""), key)).strip()
 
 
 def gql(query, variables=None):
     key = _setting("LINEAR_API_KEY")
     if not key:
         raise TmError("LINEAR_API_KEY ausente (nem no ambiente, nem no .env) — rode /meta:setup-integration", 2)
-    _SECRETS.add(key)
+    if not re.fullmatch(r"(?i:bearer )?[!-~]+", key):   # o prefixo é de quem usa token OAuth; o resto o http.client recusaria, com o valor na mensagem
+        raise TmError("LINEAR_API_KEY tem espaço ou caractere inválido no meio; nada foi enviado", 2)
+    _SECRETS.update((key, key.split()[-1]))   # com o prefixo e sem ele
     body = json.dumps({"query": query, "variables": variables or {}}).encode("utf-8")
     req = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
         "Content-Type": "application/json",
@@ -243,20 +249,20 @@ def gql(query, variables=None):
             raw, legible = f"(corpo ilegível: {type(cut).__name__})", False
         try:
             body_errors = json.loads(raw).get("errors")
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError, RecursionError):
             body_errors = None
         err = TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_error_reason(body_errors, e.code))
         clear = 400 <= e.code < 500 and e.code != 408
         if body_errors:       # o corpo manda no status: o Linear também devolve falha interna em HTTP 400
-            err.refused = (clear or err.reason == "quota") and _all_refused(body_errors, untyped_ok=e.code in (401, 403, 429))
+            err.refused = (clear or err.reason == "quota") and _all_refused(body_errors, untyped_ok=e.code in REFUSED_STATUS)
         else:
-            err.refused = clear and legible and '"errors"' not in raw
+            err.refused = e.code in REFUSED_STATUS and legible and '"errors"' not in raw   # 400 sem `errors` não prova nada
         raise err
     except urllib.error.URLError as e:
         err = TmError(f"falha de rede falando com o Linear: {e.reason}", reason="transient")
         err.refused = isinstance(e.reason, (ConnectionRefusedError, socket.gaierror))   # nem chegou a abrir a conexão
         raise err
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise TmError(f"resposta do Linear sem JSON legível ({type(e).__name__}): {e}", reason="transient")
     except (TimeoutError, OSError, http.client.HTTPException) as e:
         # timeout na leitura da resposta não vem embrulhado em URLError
@@ -264,7 +270,7 @@ def gql(query, variables=None):
     # GraphQL devolve 200 com `errors` — isso é ERRO, nunca sucesso parcial silencioso
     errors = payload.get("errors")
     if errors is not None and not (isinstance(errors, list) and all(isinstance(x, dict) for x in errors)):
-        raise TmError(f"resposta do Linear com «errors» fora de forma: {str(errors)[:300]}", reason="transient")
+        raise TmError(f"resposta do Linear com «errors» fora de forma: {_scrub(str(errors))[:300]}", reason="transient")
     if errors:
         msgs = "; ".join(str(err.get("message", err)) for err in errors)
         err = TmError(f"GraphQL errors: {msgs}", reason=_error_reason(errors))
@@ -827,6 +833,8 @@ def _upload(path):
         raise TmError(f"PUT do upload devolveu HTTP {e.code}")
     except urllib.error.URLError as e:
         raise TmError(f"falha de rede no PUT do upload: {e.reason}")
+    except (OSError, http.client.HTTPException) as e:   # queda ou tempo esgotado depois do envio não vem em URLError
+        raise TmError(f"falha de rede no PUT do upload: {type(e).__name__}: {e}")
     return {"assetUrl": uf["assetUrl"], "filename": name, "mime": mime, "size": len(data),
             "sha256": hashlib.sha256(data).hexdigest()}
 
@@ -846,18 +854,22 @@ def v_attachment_add(args):
         try:
             made = _comment_create(iss, body, str(uuid.uuid4()), verb=True)
         except TmError as e:
-            raise TmError(f"{e} · o arquivo subiu, e o texto do comentário é: {' '.join(body.split())}", e.rc)
+            raise TmError(f"{e} · o arquivo subiu, e o texto do comentário é: {' '.join(body.split())}{' · o vínculo em anexos nem foi tentado' if o.get('as-attachment') == 'yes' else ''}", e.rc)
         out["inserted_in"] = f"comment:{made['id']}"
     else:
         desc = (iss.get("description") or "").rstrip()
         _issue_update(iss["id"], {"description": (desc + "\n\n" if desc else "") + md})
         out["inserted_in"] = "description"
     if o.get("as-attachment") == "yes":
-        data = gql("mutation($in:AttachmentCreateInput!){ attachmentCreate(input:$in){ success attachment { id url title } } }",
-                   {"in": {"issueId": iss["id"], "url": up["assetUrl"], "title": up["filename"]}})
-        r = data.get("attachmentCreate") or {}
-        if not r.get("success"):
-            raise TmError("attachmentCreate não confirmou sucesso")
+        kept = f"o arquivo já entrou em {out['inserted_in']}: não repita o comando, só o vínculo em anexos ficou sem confirmação"
+        try:
+            data = gql("mutation($in:AttachmentCreateInput!){ attachmentCreate(input:$in){ success attachment { id url title } } }",
+                       {"in": {"issueId": iss["id"], "url": up["assetUrl"], "title": up["filename"]}})
+        except TmError as e:
+            raise TmError(f"{kept}. Causa: {' '.join(str(e).split())}", e.rc)
+        r = data.get("attachmentCreate")
+        if not (isinstance(r, dict) and r.get("success") and r.get("attachment")):
+            raise TmError(f"{kept}. Causa: attachmentCreate não confirmou sucesso")
         out["attachment"] = r["attachment"]
     return out
 
@@ -1402,7 +1414,7 @@ def main(argv):
         if (e.reason == "quota" and argv[0] in LOCAL_FALLBACK_VERBS) or (e.reason and argv[0] in REASON_VERBS):
             print(json.dumps({"ok": False, "reason": e.reason}))  # nos outros verbos o erro segue com o stdout vazio
         return e.rc
-    except (KeyError, TypeError, ValueError) as e:
+    except (KeyError, TypeError, ValueError, AttributeError) as e:
         # forma de resposta inesperada: erro do provedor nomeado, nunca traceback cru nem sucesso
         print(_scrub(f"tm (linear): resposta do Linear em forma inesperada ({type(e).__name__}: {e})"), file=sys.stderr)
         return 1

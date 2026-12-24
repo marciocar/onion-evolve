@@ -158,7 +158,8 @@ def _file_value(path, key):
 
 
 def _setting(key):
-    return os.environ.get(key, "") or _file_value(os.environ.get("TM_ENV_FILE", ""), key)
+    # strip: um .env com CRLF ou um segredo de CI com quebra no fim chega aqui com a sobra
+    return (os.environ.get(key, "") or _file_value(os.environ.get("TM_ENV_FILE", ""), key)).strip()
 
 
 # O ClickUp não aceita id do cliente, então a escrita não se confere sozinha: depois do envio, tudo que não for recusa clara
@@ -173,7 +174,9 @@ def api(method, path, params=None, body=None):
     token = _setting("CLICKUP_API_TOKEN")
     if not token:
         raise TmError("CLICKUP_API_TOKEN ausente (nem no ambiente, nem no .env) — rode /meta:setup-integration", 2)
-    _SECRETS.add(token)
+    if not re.fullmatch(r"(?i:bearer )?[!-~]+", token):   # o prefixo é de quem usa token OAuth; o resto o http.client recusaria, com o valor na mensagem
+        raise TmError("CLICKUP_API_TOKEN tem espaço ou caractere inválido no meio; nada foi enviado", 2)
+    _SECRETS.update((token, token.split()[-1]))   # com o prefixo e sem ele
     url = API_BASE + path
     if params:
         url += "?" + urllib.parse.urlencode(params, doseq=True)
@@ -201,7 +204,7 @@ def api(method, path, params=None, body=None):
         raise TmError(f"falha de rede ou tempo esgotado falando com o ClickUp em {method} {path}{lost}: {type(e).__name__}: {e}")
     try:
         payload = json.loads(raw) if raw.strip() else {}
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise TmError(f"resposta do ClickUp sem JSON legível em {method} {path}{lost}: {e}")
     # erro no corpo com status 2xx também é ERRO, nunca sucesso parcial silencioso
     if isinstance(payload, dict) and payload.get("err"):
