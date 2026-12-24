@@ -41,8 +41,9 @@ set -uo pipefail
 # ninguém reconhecia caía na rodada. Medido em 2026-12-16: um «--help» lançou 116 famílias por 20 min na VPS.
 _bad_arg() { echo "preflight-run: argumento desconhecido: '$1' — nada rodou (o uso está em --help)" >&2; exit 2; }
 case "${1:-}" in
-  -h|--help) sed -n '/^# USO  :/,/^# EXIT :/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
-  --stamped) [ "$#" -le 2 ] || _bad_arg "$3" ;;
+  -h|--help) [ "$#" = 1 ] || _bad_arg "$2"; sed -n '/^# USO  :/,/^# EXIT :/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+  # rev vazio (a variável que não expandiu) virava HEAD, e o verde falava de outro commit
+  --stamped) [ "$#" -le 2 ] || _bad_arg "$3"; [ "$#" = 1 ] || [ -n "$2" ] || _bad_arg "" ;;
   --record-green) ;;   # confere a própria forma, abaixo
   --artifacts) case "${3:-}" in --quick|--families-only) [ "$#" = 3 ] || _bad_arg "$4" ;; *) [ "$#" -le 2 ] || _bad_arg "$3" ;; esac ;;
   --quick|--families-only) [ "$#" = 1 ] || _bad_arg "$2" ;;
