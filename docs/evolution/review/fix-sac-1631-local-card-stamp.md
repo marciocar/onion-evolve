@@ -2,7 +2,8 @@
 branch: fix/sac-1631-local-card-stamp
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 2ea3a2d3787cd6068817320a477fc20d4de0e0776f4a63b7a9a158e926311ef2
+reviewed_code_sha256: b313e0639d3d92f998613b91a73badba7259bdf310c562e89246fb137d0026c2
 reviewed_head: 60cea91384ed14d8c3e0134e16a20aa660ab08be
 findings_total: 3
 findings_real: 3
