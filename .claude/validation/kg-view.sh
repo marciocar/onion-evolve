@@ -101,11 +101,12 @@ if [ "${MODE}" = "--assert-parity" ]; then
   v_vec="$(printf '%s' "${v_json}" | tr '{' '\n' \
            | sed -nE 's/.*"id":"([^"]+)".*"w":([0-9.]+).*/\1\t\2/p' \
            | awk -F'\t' '{printf "%s\t%.2f\n", $1, $2}' | LC_ALL=C sort)"
-  # Uma passada do radar responde pesos e contagens. Saída sem o cabeçalho (grafo ilegível, motor fora do ar) segue
-  # pelos dois modos de sempre, e o veredito e a mensagem desses casos não mudam.
+  # Uma passada do radar responde pesos e contagens. Só vale a saída que chegou ao segundo separador: sem o cabeçalho
+  # (grafo ilegível) ou cortada no meio (motor que morreu depois dele), segue pelos dois modos de sempre, e o veredito e
+  # a mensagem desses casos não mudam.
   _feed="$(bash "${HERE}/kg-radar.sh" "${FILE}" --parity-tsv 2>&1 || true)"
   case "${_feed}" in
-    '#weights'$'\n'*) r_vec="${_feed#*$'\n'}"; r_vec="$(LC_ALL=C sort <<< "${r_vec%%$'\n#integrity\n'*}")" ;;
+    '#weights'$'\n'*$'\n#integrity\n'*) r_vec="${_feed#*$'\n'}"; r_vec="$(LC_ALL=C sort <<< "${r_vec%%$'\n#integrity\n'*}")" ;;
     *) _feed=""; r_vec="$(bash "${HERE}/kg-radar.sh" "${FILE}" --weights-tsv 2>/dev/null | LC_ALL=C sort)" ;;
   esac
   if [ -z "${r_vec}" ]; then
