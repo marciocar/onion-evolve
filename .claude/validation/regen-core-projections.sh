@@ -28,12 +28,25 @@
 # ZERO linhas exatamente assim — com um gerador que saiu rc=2 e um redirect
 # direto. Aqui o gerador escreve num temporário e só é promovido se convencer.
 #
-# Uso : bash .claude/validation/regen-core-projections.sh [<repo>]
+# Uso : bash .claude/validation/regen-core-projections.sh [--check] [<repo>]
 # Saída: uma linha por projeção. rc=1 se alguma NÃO pôde ser regenerada.
+# --check (KG-vps-580): NÃO escreve no repo. Gera em temporário, compara e imprime só o que não está em dia, em TSV:
+#   STALE<tab>arquivo · UNREAD<tab>arquivo ou motivo. rc 0 = todas em dia · 1 = há velha · 3 = nenhuma velha, mas algo não
+#   se mediu. Quem chama é a etapa pre-pr do engineer-cycle.sh, antes do lint inteiro, que segue sendo o juiz. Só julga
+#   onde o lint reprova a defasagem: fora do core e no regime postmerge responde UNREAD. O docs/backlog.md não está na
+#   lista (o gerador dele levou ~42 s em 05/12): quem o cobra é o lint inteiro (REGRA 62).
 # =============================================================================
 set -uo pipefail
+_check=0; if [ "${1:-}" = "--check" ]; then _check=1; shift; fi
 REPO="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 cd "${REPO}" || { echo "ERRO: '${REPO}' inacessível." >&2; exit 2; }
+if [ "${_check}" -eq 1 ]; then
+  if grep -qE '^[[:space:]]*(role:[[:space:]]*(adopted|hub|standalone)|kind:[[:space:]]*door|decoupled_from:)' .claude/.onion-version 2>/dev/null; then
+    printf 'UNREAD\to papel deste repo não é o do core\n'; exit 3
+  fi
+  _mode="$( . .claude/validation/onion-regen-lib.sh >/dev/null 2>&1; onion_projection_mode "${PWD}" 2>/dev/null || printf inpr)"
+  if [ "${_mode}" = postmerge ]; then printf 'UNREAD\tregime postmerge: o PR não carrega projeção\n'; exit 3; fi
+fi
 
 # gerador · destino · piso plausível · unidade
 # O piso NÃO é arbitrário: é a ordem de grandeza medida da projeção viva, escolhida
@@ -75,12 +88,18 @@ _PROJ=(
   # O mapa vivo do ciclo (SAC-821, REGRA 126 (Mapa vivo do ciclo em sincronia com as fontes da máquina)): projeção
   # do motor do ciclo e dos carimbos; o piso é a ordem de grandeza da página viva (~68 KB).
   "cycle-map.sh|docs/onion/cycle-map.html|20000|bytes"
+  # O índice de leitura (REGRA 84 (Índice de leitura do KG em sincronia com os traces)) era o único item do
+  # `regen-ssot-projections.sh --list-outputs` fora daqui: a paridade da bancada só olhava md, json e html (KG-vps-580).
+  "kg-trace.sh . --emit-index|docs/onion/kg-read-index.tsv|100|linhas"
 )
 
-_fail=0 _n=0
+_fail=0 _n=0 _stale=0
 for _p in "${_PROJ[@]}"; do
   IFS='|' read -r _gen _out _piso _un <<< "${_p}"
   _bin="${_gen%% *}"; _arg="${_gen#"${_bin}"}"
+  if [ "${_check}" -eq 1 ] && { [ ! -f ".claude/validation/${_bin}" ] || [ ! -f "${_out}" ]; }; then
+    printf 'UNREAD\t%s\n' "${_out}"; _fail=1; continue
+  fi
   if [ ! -f ".claude/validation/${_bin}" ]; then
     printf '  ⊘ %-38s gerador ausente (%s) — NÃO julgado\n' "${_out}" "${_bin}"; continue
   fi
@@ -89,6 +108,11 @@ for _p in "${_PROJ[@]}"; do
   bash ".claude/validation/${_bin}" ${_arg} > "${_tmp}" 2>/dev/null
   _rc=$?
   if [ "${_un}" = linhas ]; then _got="$(grep -c . "${_tmp}" || true)"; else _got="$(wc -c < "${_tmp}")"; fi
+  if [ "${_check}" -eq 1 ]; then
+    if [ "${_rc}" -ne 0 ] || [ "${_got}" -lt "${_piso}" ]; then printf 'UNREAD\t%s\n' "${_out}"; _fail=1
+    elif ! cmp -s "${_tmp}" "${_out}"; then printf 'STALE\t%s\n' "${_out}"; _stale=1; fi
+    rm -f "${_tmp}"; continue
+  fi
   if [ "${_rc}" -ne 0 ] || [ "${_got}" -lt "${_piso}" ]; then
     printf '  ✗ %-38s gerador rc=%s, %s %s (piso %s) — NÃO sobrescrevi\n' "${_out}" "${_rc}" "${_got}" "${_un}" "${_piso}"
     _fail=1; rm -f "${_tmp}"; continue
@@ -98,5 +122,9 @@ for _p in "${_PROJ[@]}"; do
   rm -f "${_tmp}"
 done
 
+if [ "${_check}" -eq 1 ]; then
+  if [ "${_stale}" -eq 1 ]; then exit 1; elif [ "${_fail}" -eq 1 ]; then exit 3; fi
+  exit 0
+fi
 printf '  → %d projeção(ões) core-only regenerada(s)\n' "${_n}"
 exit "${_fail}"
