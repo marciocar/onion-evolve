@@ -1,0 +1,54 @@
+# Mundo 3D do ecossistema: página em 127.0.0.1:4172, atrás de senha e só para ver (KG-vps-605).
+# Autorizado pelo maestro em 2026-12-24. Passo a passo e como desligar: docs/onion/worlds-door-card.md.
+#
+# Segredo fora do git: o marcador @@...@@ é resolvido pelo ops/install-caddy-config.sh a partir de
+# /etc/caddy/secrets/worlds.env, escrito por `ops/caddy-site-secrets.sh worlds onion/worlds WORLDS`. Aquele script gera
+# também um cookie, que este vhost não usa: a página não manda Authorization próprio, então o Basic basta.
+# Usuário do login: maestro. A senha em claro vive só no `pass`, em onion/worlds-basic-auth.
+#
+# A ordem dentro do `route` é a proteção: 1) senha, 2) recusa de método, 3) proxy. Sem `route`, o Caddy reordena as
+# diretivas. O 401 vale para todo caminho e todo método; o 405 só aparece para quem já entrou.
+#
+# O Host segue como veio (padrão do Caddy). NUNCA acrescente `header_up Host localhost`: a página confia em pedido local
+# para aceitar comando, e a troca do Host passaria por essa trava.
+#
+# verify: https://worlds.onionevolve.com/ 401
+# verify: https://worlds.onionevolve.com/api/conveyor 401
+# verify: https://worlds.onionevolve.com/api/onion/history 401
+worlds.onionevolve.com {
+    header {
+        X-Robots-Tag "noindex, nofollow"
+        Strict-Transport-Security "max-age=31536000"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "no-referrer"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+    }
+    # Fora do bloco de cima: remover cabeçalho adia o bloco inteiro, e o 401 sairia sem nenhum deles (medido).
+    header -Server
+    # O `>` adia a escrita: vale o no-store mesmo se a página mandar outro Cache-Control.
+    @api path /api /api/*
+    header @api >Cache-Control "no-store"
+
+    route {
+        basic_auth {
+            maestro @@WORLDS_BASIC_HASH@@
+        }
+        @write not method GET HEAD
+        handle @write {
+            header Allow "GET, HEAD"
+            respond "read only" 405
+        }
+        reverse_proxy 127.0.0.1:4172 {
+            # A senha deste vhost não segue para a página.
+            header_up -Authorization
+            # A página manda estes também; sem tirar os dela, sairiam em dobro.
+            header_down -X-Robots-Tag
+            header_down -X-Content-Type-Options
+            header_down -X-Frame-Options
+            header_down -Referrer-Policy
+            header_down -Permissions-Policy
+            header_down -Strict-Transport-Security
+        }
+    }
+}

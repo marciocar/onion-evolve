@@ -1406,6 +1406,41 @@ nodes:
       locator: "pergunta com opções de 2026-12-23: «Três salas não dizem nada a quem é de fora: troco os nomes?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
       locality: "pessoa"
+  - id: D_WORLDS_PUBLIC_DOOR_1224
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    verified_at: "2026-12-24"
+    verified_against: "ordem do maestro em 2026-12-24, repassada pelo core («sim, pode pôr o 3D na internet, só para ver»), card KG-vps-605"
+    label: "DECISÃO do maestro (2026-12-24): o mundo 3D vai para worlds.onionevolve.com, atrás de senha e só para ver. Senha no Caddy agora; Logto na fatia seguinte, na ordem de D_MONITOR_1207."
+    narrative: "Decidido, ainda não no ar: DNS, senha, serviços e a instalação do Caddy são atos do maestro, em docs/onion/worlds-door-card.md. O vhost exige senha antes de tudo, só passa GET e HEAD, preserva o Host e tira o Authorization. A cena roda sem --operator, de cópia fixada num commit da origin/main."
+    evidence_class: testimony
+    trace: "docs/onion/worlds-door-card.md"
+    provenance:
+      source: "maestro, pela sessão do core"
+      locator: "card KG-vps-605"
+      method: "testimony: ordem do maestro repassada pelo core em 2026-12-24"
+      locality: "pessoa"
+  - id: E_WORLDS_DOOR_PROOF_1224
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-24"
+    verified_against: "Caddy v2.11.4 descartável em loopback com o worlds.caddy, hash falso e upstream falso, em 2026-12-24"
+    label: "Medido fora do ar: sem senha, 35 pedidos (7 métodos em 5 caminhos) deram 401 e nenhum chegou à página; com senha, GET e HEAD 200, os outros métodos 405, Host preservado e Authorization retirado."
+    narrative: "Dois achados. No Caddy, remover um cabeçalho dentro do bloco header adia o bloco inteiro, e o 401 saía sem os cabeçalhos de segurança: a remoção ficou fora do bloco. No systemd de usuário desta máquina, ProtectSystem, ProtectHome e PrivateTmp são aceitos e não valem (a unit transitória gravou na home com rc 0): a unit da cena não os declara."
+    trace: "ops/caddy/conf.d/worlds.caddy"
+    provenance:
+      source: "execução local em 2026-12-24"
+      locator: "ops/caddy/conf.d/worlds.caddy; ops/worlds-scene-service.sh"
+      method: "measurement: pedidos HTTP a um Caddy descartável e units transitórias do systemd de usuário"
+      locality: "repo"
 edges:
   - from: D_FOUR_LAYERS
     to: L1_STORY
@@ -1836,3 +1871,15 @@ edges:
   - from: D_STORY_TONE_OFICINA_VIVA_1223
     to: S3_STORY
     edge_type: CONSTRAINS
+  - from: D_WORLDS_PUBLIC_DOOR_1224
+    to: E_WORLD_HUB
+    edge_type: TRACES_TO
+  - from: D_WORLDS_PUBLIC_DOOR_1224
+    to: Q_WHERE_IT_RUNS
+    edge_type: TRACES_TO
+  - from: Q_PUBLIC_PRIVACY
+    to: D_WORLDS_PUBLIC_DOOR_1224
+    edge_type: TRACES_TO
+  - from: E_WORLDS_DOOR_PROOF_1224
+    to: D_WORLDS_PUBLIC_DOOR_1224
+    edge_type: SUPPORTS

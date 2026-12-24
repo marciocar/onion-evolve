@@ -101,6 +101,7 @@
 deploy	unit	onion-vps-bridge	ops/update-bridge.sh
 deploy	unit	onion-vps-mcp-kg-writer	ops/update-kg-writer.sh
 deploy	unit	caddy	ops/install-caddy-config.sh
+deploy	unit	onion-worlds-scene	ops/worlds-scene-service.sh
 deploy	unit	docker	ops/docker-engine-migrate.sh
 deploy	unit	containerd	ops/docker-engine-migrate.sh
 deploy	unit	onion-vps-docker-firewall	ops/docker-engine-migrate.sh
@@ -202,6 +203,7 @@ ato	script	ops/workspace-adopt-sync.sh	apply,reapply
 ato	script	ops/migrate-python-service.sh	--yes
 ato	script	ops/a2a-invite-live.sh	--apply
 ato	script	ops/baton-pulse-timer.sh	--apply
+ato	script	ops/worlds-scene-service.sh	--apply
 ato	script	ops/pulse-share-setup.sh	--apply
 ato	script	ops/pulse-share-timer.sh	--apply
 ato	script	ops/a2a-queue-live.sh	--apply
@@ -331,6 +333,7 @@ fecho	script	.claude/validation/review-ledger.sh	-
 fecho	script	.claude/validation/testing-state.sh	-
 fecho	script	.claude/validation/vendor-scrub-form-check.sh	-
 fecho	script	.claude/utils/kg/kg-migrate-v3.py	-
+fecho	script	.claude/utils/scene/scene_server.py	-
 fecho	script	ops/testing/collect-selftest.sh	-
 fecho	script	ops/review/guard-paths.sh	-
 fecho	script	ops/pr-queue.sh	-

@@ -46562,6 +46562,121 @@ run_install_caddy_config_selftests() {
   fi
 }
 
+# Serviço de usuário da cena do mundo 3D público (ops/worlds-scene-service.sh, KG-vps-605): systemctl FALSO, que sobe de
+# verdade o ExecStart da unit gravada; HOME, estado, repo e porta de sandbox. Nada do systemd nem da cena reais é tocado.
+run_worlds_scene_service_selftests() {
+  local ws="${REPO_ROOT}/ops/worlds-scene-service.sh"
+  if [ ! -f "${ws}" ]; then record_skip "worlds-scene-service: ops/worlds-scene-service.sh ausente (core-only)"; return; fi
+  local sb WS_WHY="" port ri rm m; sb="$(mktemp -d)"
+  port="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
+  mkdir -p "${sb}/bin" "${sb}/repo/.claude/utils/orchestration"
+  cat > "${sb}/bin/systemctl" <<'WS_SC'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${WS_FAKE}/log"
+u="${XDG_CONFIG_HOME}/systemd/user/onion-worlds-scene.service"; p="${WS_FAKE}/pid"
+if [ -n "${WS_NOBUS:-}" ]; then echo "Failed to connect to bus" >&2; exit 1; fi
+stop() { if [ -s "$p" ]; then kill "$(cat "$p")" 2>/dev/null; rm -f "$p"; sleep 0.3; fi; }
+case " $* " in
+  *" is-active "*) if [ -s "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null; then echo active; else echo inactive; fi ;;
+  *" restart "*) stop; cmd="$(sed -n 's/^ExecStart=//p' "$u")"; read -r -a argv <<< "$cmd"
+    "${argv[@]}" > "${WS_FAKE}/out" 2>&1 < /dev/null & echo $! > "$p" ;;
+  *" disable "*) [ -z "${WS_STUCK:-}" ] || exit 1; stop ;;
+esac
+exit 0
+WS_SC
+  chmod +x "${sb}/bin/systemctl"
+  cp -R "${REPO_ROOT}/.claude/utils/scene" "${sb}/repo/.claude/utils/"
+  cp "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/repo/.claude/utils/orchestration/"
+  local -a g=(git -C "${sb}/repo" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null)
+  local A B BAD OUT srv="${sb}/repo/.claude/utils/scene/scene_server.py"
+  "${g[@]}" init -q; "${g[@]}" add -A; "${g[@]}" commit -qm a; A="$("${g[@]}" rev-parse --short=12 HEAD)"
+  printf '\n# b\n' >> "${srv}"; "${g[@]}" commit -qam b; B="$("${g[@]}" rev-parse --short=12 HEAD)"
+  printf 'raise SystemExit(3)\n' > "${srv}"; "${g[@]}" commit -qam bad; BAD="$("${g[@]}" rev-parse --short=12 HEAD)"
+  "${g[@]}" update-ref refs/remotes/origin/main HEAD
+  "${g[@]}" checkout -q --detach "${B}"; printf '\n# out\n' >> "${srv}"; "${g[@]}" commit -qam out
+  OUT="$("${g[@]}" rev-parse --short=12 HEAD)"
+  _ws_run() {  # $1 = script, o resto = argumentos
+    local s="$1"; shift
+    env -u XDG_STATE_HOME HOME="${h}" XDG_CONFIG_HOME="${h}/cfg" WS_FAKE="${h}/fake" PATH="${sb}/bin:${PATH}" \
+      ONION_SESSIONS_CMD=/bin/false WSS_REPO="${sb}/repo" WSS_PORT="${port}" WSS_WAIT="${WS_WAIT:-30}" \
+      bash "${s}" "$@" >> "${h}/o" 2>&1
+  }
+  _ws_scenario() {  # $1 = script · $2 = main | outside | broken
+    local h rc=0 u st sc="${sb}/repo/.claude/utils/scene/demo/scene.demo.yaml" ok=1
+    h="$(mktemp -d "${sb}/h.XXXX")"; mkdir -p "${h}/fake"; : > "${h}/fake/log"
+    u="${h}/cfg/systemd/user/onion-worlds-scene.service"; st="${h}/.local/state/onion/worlds-scene"
+    _ws_need() { if [ "${ok}" = 1 ] && ! eval "$2"; then ok=0; WS_WHY="$1 · $(tail -n2 "${h}/o" | tr '\n' '|')"; fi; }
+    if [ "$2" = outside ]; then
+      _ws_run "$1" install --sha "${OUT}" --scene "${sc}" --apply || rc=$?
+      _ws_need "commit fora da origin/main não foi recusado (rc=${rc})" '[ "${rc}" = 2 ] && [ ! -e "${u}" ]'
+    elif [ "$2" = foreign ]; then
+      mkdir -p "${u%/*}"; printf '[Service]\nExecStart=/bin/true\n' > "${u}"
+      _ws_run "$1" uninstall --apply || rc=$?
+      _ws_need "a unit alheia foi apagada (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^ExecStart=/bin/true" "${u}"'
+    elif [ "$2" = stuck ] || [ "$2" = tampered ]; then
+      _ws_run "$1" install --sha "${A}" --scene "${sc}" --apply || rc=$?
+      _ws_need "install --apply de A (rc=${rc})" '[ "${rc}" = 0 ]'
+      if [ "$2" = stuck ]; then
+        WS_STUCK=1 _ws_run "$1" uninstall --apply || rc=$?
+        _ws_need "o serviço não parou e a unit sumiu (rc=${rc})" '[ "${rc}" = 1 ] && [ -e "${u}" ]'
+        rc=0; WS_NOBUS=1 _ws_run "$1" uninstall --apply || rc=$?
+        _ws_need "o systemd não respondeu e a unit sumiu (rc=${rc})" '[ "${rc}" = 1 ] && [ -e "${u}" ]'
+      else
+        _ws_run "$1" install --sha "${B}" --scene "${sc}" --apply || rc=$?
+        _ws_need "install --apply de B (rc=${rc})" '[ "${rc}" = 0 ]'
+        printf '\n# x\n' >> "$(ls -d "${st}/releases/${A}"-*)/.claude/utils/scene/scene_server.py"
+        _ws_run "$1" rollback --apply || rc=$?
+        _ws_need "a cópia adulterada voltou ao ar (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^# release: ${B}-" "${u}"'
+      fi
+    else
+      _ws_run "$1" install --sha "${A}" --scene "${sc}" || rc=$?
+      _ws_need "o ensaio falhou ou mexeu em algo (rc=${rc})" \
+        '[ "${rc}" = 0 ] && [ ! -e "${u}" ] && [ ! -e "${st}" ] && ! grep -qE "enable |restart|daemon-reload" "${h}/fake/log"'
+      _ws_run "$1" install --sha "${A}" --scene "${sc}" --apply || rc=$?
+      _ws_need "install --apply de A (rc=${rc})" '[ "${rc}" = 0 ] && grep -q "^# release: ${A}-" "${u}"'
+      _ws_need "o ExecStart não é a cópia fixa sem --operator" \
+        'grep -qxE "ExecStart=/usr/bin/python3 -I ${st}/releases/${A}-[0-9a-f]{8}/.claude/utils/scene/scene_server.py --scene ${st}/releases/${A}-[0-9a-f]{8}/scene.yaml --port ${port}" "${u}"'
+      if [ "$2" = broken ]; then
+        rc=0; WS_WAIT=15 _ws_run "$1" install --sha "${BAD}" --scene "${sc}" --apply || rc=$?
+        _ws_need "a cópia quebrada não voltou para A (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^# release: ${A}-" "${u}"'
+        _ws_need "depois da volta a cena não responde" '_ws_run "$SCRIPT" status && grep -q "responde como visão" <<< "$(tail -n3 "${h}/o")"'
+      else
+        _ws_run "$1" install --sha "${B}" --scene "${sc}" --apply || rc=$?
+        _ws_need "install --apply de B (rc=${rc})" '[ "${rc}" = 0 ] && grep -q "^# release: ${B}-" "${u}"'
+        _ws_run "$1" rollback --apply || rc=$?
+        _ws_need "rollback para A (rc=${rc})" '[ "${rc}" = 0 ] && grep -q "^# release: ${A}-" "${u}" && grep -q "^${B}-" "${st}/previous"'
+        _ws_run "$1" uninstall --apply || rc=$?
+        _ws_need "uninstall (rc=${rc})" '[ "${rc}" = 0 ] && [ ! -e "${u}" ] && [ ! -e "${h}/fake/pid" ]'
+      fi
+    fi
+    if [ -s "${h}/fake/pid" ]; then kill "$(cat "${h}/fake/pid")" 2>/dev/null; fi
+    [ "${ok}" = 1 ]
+  }
+  cp "${ws}" "${sb}/c.sh"
+  _ws_case() {  # $1 = cenário · $2 = nome · $3 = sed do mutante · $4 = nome do mutante
+    local SCRIPT="${sb}/c.sh"; ri=1; rm=1; m="${sb}/m-$1.sh"
+    if _ws_scenario "${SCRIPT}" "$1"; then ri=0; record_pass "worlds-scene-service: $2"
+    else record_fail "worlds-scene-service: $2" "${WS_WHY}"; fi
+    sed "$3" "${ws}" > "${m}"; SCRIPT="${m}"
+    if _ws_scenario "${m}" "$1"; then rm=0; fi
+    _prove_mutation "worlds-scene-service: $4 (MUT)" "${sb}/c.sh" "${m}" "${ri}" "${rm}"
+  }
+  _ws_case main "(ws1) ensaio não muda nada; install, rollback e uninstall com a cena de verdade no ar" \
+    's/^\(ExecStart=.*--port \$PORT\)$/\1 --operator/' "(ws1) unit com --operator"
+  _ws_case outside "(ws2) commit fora da origin/main é recusado antes de gravar" \
+    's/merge-base --is-ancestor "\$sha" origin\/main/rev-parse HEAD/' "(ws2) sem a exigência da origin/main"
+  _ws_case broken "(ws3) cópia que não sobe volta sozinha para a anterior, e ela responde" \
+    's/install -m 0644 "\$W\/before" "\$UNITDIR\/\$UNIT"/true/' "(ws3) sem repor a unit anterior"
+  _ws_case foreign "(ws4) uninstall recusa unit que este ato não gerou" \
+    's/^own_unit() {.*/own_unit() { true; }/' "(ws4) sem conferir quem gerou a unit"
+  _ws_case stuck "(ws5) serviço que não para deixa a unit no lugar" \
+    's/^  case .* in inactive|failed|unknown) .*/  if active; then return 1; fi/' "(ws5) systemd sem resposta conta como parado"
+  _ws_case tampered "(ws6) rollback recusa cópia adulterada" \
+    's/^  verify_release "\$prev" .*/  :/' "(ws6) rollback sem conferir a cópia"
+  unset -f _ws_run _ws_scenario _ws_need _ws_case
+  rm -rf "${sb}"
+}
+
 # Cerca de saída por uid do Gokapi (ops/egress-uid-fence.sh) — bancada embutida (--selftest, sandbox mktemp, iptables,
 # iptables-restore, install e systemctl de mentira; nunca toca o firewall). Os casos são as guardas: salto no TOPO do
 # OUTPUT (antes do ufw, que aceita lo), REJECT do loopback e da porta interna, idempotência, conta que não resolve,
@@ -52462,6 +52577,7 @@ _family run_site_deeplink_selftests
 _family run_plugin_private_url_selftests
 _family run_deploy_site_selftests
 _family run_install_caddy_config_selftests
+_family run_worlds_scene_service_selftests
 _family run_egress_uid_fence_selftests
 _family run_ufw_orphan_rules_selftests
 _family run_workspace_adopt_sync_selftests

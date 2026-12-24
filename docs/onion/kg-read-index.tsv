@@ -2942,6 +2942,7 @@ docs/onion/radar-sources.yaml	E_MERCADO_E3_R5_SINAL_FRACO	docs/evolution/researc
 docs/onion/radar-sources.yaml	Q_COMUNIDADE_E_EIXO_SEPARADO_E_NADA_CRUZA	docs/evolution/research/radar-E3-2026-10-03-r6/radar-E3-2026-10-03-r6.kg.yaml
 docs/onion/testing-inventory.md	E_EXISTE_NAO_E_RODOU	docs/onion/graph/testes-evidencia-2026-09.kg.yaml
 docs/onion/testing-validation-system.md	E_A_DISCIPLINA_VIROU_MECANISMO_DE_PAINEL	docs/onion/graph/catraca-regra49-2026-08.kg.yaml
+docs/onion/worlds-door-card.md	D_WORLDS_PUBLIC_DOOR_1224	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
 docs/technical-context/01-core	L1_CORE	docs/onion/graph/technical-context-core-2026-07.kg.yaml
 docs/technical-context/01-core/adr/index.md	F_ADR	docs/onion/graph/technical-context-core-2026-07.kg.yaml
 docs/technical-context/01-core/project-charter.md	F_CHARTER	docs/onion/graph/technical-context-core-2026-07.kg.yaml
@@ -2982,6 +2983,7 @@ ops/bridge-auth/logto-provision.sh	E_org_membership_grows_2026_08	docs/onion/gra
 ops/bridge-auth/logto-provision.sh	E_p1p3_provisioned	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
 ops/bridge-auth/logto-provision.sh	E_slice1_revocation_isolated	docs/onion/graph/m2-bridge-logto-2026-07.kg.yaml
 ops/bridge-auth/logto-provision.sh	I_PROVISION_FICOU_PARA_TRAS_NO_RENAME	docs/evolution/research/vaultwarden-logto-2026-08/vaultwarden-logto-2026-08.kg.yaml
+ops/caddy/conf.d/worlds.caddy	E_WORLDS_DOOR_PROOF_1224	docs/onion/graph/onion-worlds-map-2026-12.kg.yaml
 ops/chat-runner.sh	C_TETO_OPENSANDBOX	docs/evolution/research/aaif-projects-onion-2026-11/aaif-projects-onion-2026-11.kg.yaml
 ops/chat-runner.sh	E_VERIFY_DO_BRIDGE_SEPARA_NAO_MEDIU_DE_REPROVOU_1016	docs/evolution/research/radar-E3-2026-10-16-r12/radar-E3-2026-10-16-r12.kg.yaml
 ops/kg-gate-ci.sh	E_KG_SSOT_425_ADOTADA_1024	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml

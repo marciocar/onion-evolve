@@ -24,3 +24,4 @@ hooks.caddy	~/onion-messaging	origin/main	caddy/hooks.caddy	hooks.onionevolve.co
 ticketai.caddy	~/ticket-ai	origin/main	caddy/ticketai.caddy	ticket.onionevolve.com	127.0.0.1:3070
 supabase-ticket.caddy	~/onion-vps-supabase	origin/main	caddy/supabase-ticket.caddy	supabase-ticket.onionevolve.com	127.0.0.1:3071
 panel.caddy	~/onion-vps-ops	origin/main	caddy/panel.caddy	panel.onionevolve.com	file:/var/www/onion-panel
+nango.caddy	~/onion-vps-nango	origin/main	caddy/nango.caddy	conn.onionevolve.com	127.0.0.1:3030

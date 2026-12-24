@@ -893,7 +893,7 @@
 | 28.8 | `L4_SCENE` | onion-worlds-map-2026-12 | Camada 4, a cena da estação: objetos, robôs, falas, som e animação, por domínio, como peça trocável do Mercado. |
 | 21.6 | `L1_STORY` | onion-worlds-map-2026-12 | Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido, e ainda não existe |
 | 19.2 | `L3_STATION` | onion-worlds-map-2026-12 | Camada 3, a estação: domínio, narrativa própria, vocabulário e papel no fluxo. |
-| 9.0 | `Q_PUBLIC_PRIVACY` | onion-worlds-map-2026-12 | A tela mostra nomes reais de sessões, inclusive de cliente (SAC-1511). Enquanto só o maestro vê, não trava; antes da segunda p |
+| 12.0 | `Q_PUBLIC_PRIVACY` | onion-worlds-map-2026-12 | A tela mostra nomes reais de sessões, inclusive de cliente (SAC-1511). Enquanto só o maestro vê, não trava; antes da segunda p |
 | 5.4 | `T_SAC_1511` | onion-worlds-map-2026-12 | Card SAC-1511: o Tour da fábrica. |
 | 4.8 | `T_DELPHI_MONITOR` | onion-worlds-map-2026-12 | O Delphi do monitor (D_MONITOR_1207), com a rodada 2 pendente, é onde a convergência da sala de controle se sela. |
 | 3.6 | `E_PIECE_SITE` | onion-worlds-map-2026-12 | site onionevolve.com: Vitrine pública. Repo e sessão dona a confirmar pelo núcleo. |
@@ -1370,8 +1370,8 @@
 | 27.0 | `S0_MAP_SEALED` | onion-worlds-map-2026-12 | Fatia 0: o mapa central entra no repo do núcleo, ligado ao card-mãe, e as donas conferem os próprios nós. |
 | 21.0 | `S1_VPS_PULSE` | onion-worlds-map-2026-12 | Fatia 1: as sessões da VPS chegam à cena, com um posto por sessão e a idade do retrato por máquina. |
 | 7.2 | `Q_SAME_REPO_TWO_HOSTS` | onion-worlds-map-2026-12 | A descoberta da cena usa só o repo como chave: o núcleo e o notebook, ambos onion-evolve, viram um posto só. Ajuste no núcleo. |
+| 7.2 | `Q_WHERE_IT_RUNS` | onion-worlds-map-2026-12 | Onde o mundo fica no ar? O núcleo relata que o maestro escolheu em 2026-12-22 a página 3D na VPS, atrás do acesso dele; faltam  |
 | 4.8 | `Q_PIECES_LEFT_OUT` | onion-worlds-map-2026-12 | Peças do registro que ainda não têm lugar no mundo: onion-slm, second-brain, a Persona do Onion (brain-onion-evolve), as portas |
-| 4.8 | `Q_WHERE_IT_RUNS` | onion-worlds-map-2026-12 | Onde o mundo fica no ar? O núcleo relata que o maestro escolheu em 2026-12-22 a página 3D na VPS, atrás do acesso dele; faltam  |
 | 3.6 | `Q_SLICE_STATE` | onion-worlds-map-2026-12 | Como o grafo diz que uma fatia está em andamento ou pronta? A sala de controle só repete o que o grafo disser. |
 | 3.6 | `T_SAC_1528` | onion-worlds-map-2026-12 | Card SAC-1528: retrato velho aparece como medido, e o adaptador roda duas vezes por aba a cada 4 s. |
 
