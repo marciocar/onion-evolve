@@ -62376,9 +62376,9 @@ run_preflight_quick_selftests() {
   (
     cd "${d}" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p ops/testing .claude/validation && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
-    printf '#!/bin/bash\necho kg >> "${Q_LOG}"\nexit "${Q_KG:-0}"\n' > ops/kg-gate-ci.sh
-    printf '#!/bin/bash\necho lint >> "${Q_LOG}"\n[ -z "${Q_FIX:-}" ] || { echo ok > n.txt; git add n.txt; }\necho "VIOLATION: x: REGRA 0: [NEW] y"\nexit "${Q_LINT:-0}"\n' > .claude/validation/lint-artifacts.sh
-    printf '#!/bin/bash\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\necho kg >> "${Q_LOG}"\nexit "${Q_KG:-0}"\n' > ops/kg-gate-ci.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\necho lint >> "${Q_LOG}"\n[ -z "${Q_FIX:-}" ] || { echo ok > n.txt; git add n.txt; }\necho "VIOLATION: x: REGRA 0: [NEW] y"\nexit "${Q_LINT:-0}"\n' > .claude/validation/lint-artifacts.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
     # a bancada roda sob env -i: o rc e o registro dela vêm de arquivo, não de variável
     cat > .claude/validation/lint-selftest.sh <<'BENCH'
 #!/bin/bash
@@ -62411,11 +62411,21 @@ BENCH
     cp "${sut}" ops/testing/preflight-run.sh
     git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
   ) >/dev/null 2>&1
+  # AMBIENTE HOSTIL de propósito: os Q_* que mandam nos dublês vêm exportados, como viriam do shell de quem roda a bancada.
+  # Toda chamada do script passa pela _qclean, que os limpa e troca o processo (chame num subshell). Quem escapar dela leva
+  # a Q_STRAY, e o primeiro dublê que a vê deixa o rastro no arquivo: a conferência no fim da família o MEDE, seja qual for a
+  # grafia da chamada. LIMITE: a que não chega a dublê nenhum (--stamped, pulo pelo cache, recusa «aninhada») não deixa rastro
+  local -x Q_KG=1 Q_LINT=1 Q_FIX=1 Q_ONLY=1 Q_STRAY="${d}.stray"
+  local _qpid="${BASHPID}"
+  _qclean() {
+    if [ "${BASHPID}" = "${_qpid}" ]; then record_fail "preflight_quick: _qclean fora de subshell" "o exec trocaria a própria bancada, que sairia calada"; return 1; fi
+    exec env -u ONION_IN_PREFLIGHT -u Q_KG -u Q_LINT -u Q_FIX -u Q_ONLY -u Q_STRAY "$@"
+  }
   _qk() {  # $1 = arquivo a tocar; o resto = VAR=valor → põe a saída em _qo, o rc em _qr e a ordem das chamadas em _ql
     local f="$1"; shift
     rm -f "${d}/.git/q-log" "${d}/.git/q-new" "${d}/.git/onion-preflight-quick-ok" "${d}/.git/onion-preflight-ok"
     ( cd "${d}" && git reset -q && git checkout -q -- . && rm -f n.txt n.kg.yaml && cp "${_qs}" ops/testing/preflight-run.sh && echo x > "${f}" && git add -A ) >/dev/null 2>&1
-    _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" "$@" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+    _qr=0; _qo="$(cd "${d}" && _qclean Q_LOG="${d}/.git/q-log" "$@" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
     _ql="$(cut -d' ' -f1 "${d}/.git/q-log" 2>/dev/null | paste -sd, -)"
   }
   _q_marks() { ls "${d}/.git" | grep -c "^$1\$" || true; }
@@ -62428,13 +62438,13 @@ BENCH
     b=0; grep -q 'rodaram com teto de 60 s: fresh,touched_new$' <<< "${_qo}" && grep -q 'fora por custo.*: dear,touched_dear$' <<< "${_qo}" && b=1; _qv nomeia "${b}"
     b=0; grep -q 'VERDE PARCIAL em .* SEM VEREDITO: touched_dear$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv parcial "${b}"
     b=0; [ "$(_q_marks onion-preflight-quick-ok)" = 1 ] && [ "$(_q_marks onion-preflight-ok)" = 0 ] \
-      && ! ( cd "${d}" && env -u ONION_IN_PREFLIGHT bash ops/testing/preflight-run.sh --stamped --index ) >/dev/null 2>&1 && b=1; _qv marca-propria "${b}"
-    rm -f "${d}/.git/q-log"; _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+      && ! ( cd "${d}" && _qclean bash ops/testing/preflight-run.sh --stamped --index ) >/dev/null 2>&1 && b=1; _qv marca-propria "${b}"
+    rm -f "${d}/.git/q-log"; _qr=0; _qo="$(cd "${d}" && _qclean Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
     b=0; [ "${_qr}" = 0 ] && [ ! -e "${d}/.git/q-log" ] && grep -q PULADA <<< "${_qo}" && b=1; _qv cache "${b}"
     b=0; grep -q 'PULADA.*VERDE PARCIAL em .* SEM VEREDITO: touched_dear$' <<< "${_qo}" && b=1; _qv cache-parcial "${b}"
     b=0; [ "$(grep -cE '^(fresh|touched_new) --jobs 1 lease=1 tmp=/[^ ]+ pai=timeout -v -k 5 60 bash ' "${d}/.git/q-new" || true)" = 2 ] && b=1; _qv nova-roda "${b}"
     # o verde é da árvore: outra árvore, com o marcador da primeira no lugar, tem de rodar
-    rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
+    rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && _qclean Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
     b=0; grep -qx lint "${d}/.git/q-log" 2>/dev/null && b=1; _qv outra-arvore "${b}"
     _qk n.txt Q_ONLY=1; b=0; [ "${_qr}" = 0 ] && grep -q ' VERDE em ' <<< "$(tail -n 1 <<< "${_qo}")" && ! grep -q PARCIAL <<< "${_qo}" && b=1; _qv inteiro "${b}"
     echo 1 > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
@@ -62458,7 +62468,7 @@ BENCH
     [ "${_qr}" = 0 ] && [ -s "${d}/.git/q-pid" ] && ! kill -0 "$(cat "${d}/.git/q-pid")" 2>/dev/null && b=1; _qv neto-surdo "${b}"
     # parada por sinal: a família em curso vai junto, não fica solta nem segura a saída até acabar sozinha
     _qs="${_q60}"; echo dorme > "${d}/.git/q-rc-fresh"; rm -f "${d}/.git/q-pid" "${d}/.git/onion-preflight-quick-ok"
-    ( cd "${d}" && cp "${_qs}" ops/testing/preflight-run.sh && exec env -u ONION_IN_PREFLIGHT Q_LOG=/dev/null Q_ONLY=1 bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 & local _qw=$! _qn=0
+    ( cd "${d}" && cp "${_qs}" ops/testing/preflight-run.sh && _qclean Q_LOG=/dev/null Q_ONLY=1 bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 & local _qw=$! _qn=0
     until [ -s "${d}/.git/q-pid" ] || [ "${_qn}" -ge 100 ]; do sleep 0.1; _qn=$((_qn + 1)); done
     sleep 0.3; _qn=${SECONDS}; kill "${_qw}" 2>/dev/null || true; wait "${_qw}" 2>/dev/null || true
     b=0; [ $((SECONDS - _qn)) -le 6 ] && [ -s "${d}/.git/q-pid" ] && ! kill -0 "$(cat "${d}/.git/q-pid")" 2>/dev/null && b=1; _qv sinal-para-a-nova "${b}"
@@ -62483,7 +62493,7 @@ BENCH
     rm -f "${d}/.git/q-map-falls"
     # disco diferente do índice: verde desta rodada, sem marca
     rm -f "${d}/.git/onion-preflight-quick-ok"; echo y >> "${d}/n.txt"; _qr=0
-    ( cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG=/dev/null bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || _qr=$?
+    ( cd "${d}" && _qclean Q_LOG=/dev/null bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || _qr=$?
     b=0; [ "${_qr}" = 0 ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv disco-sujo "${b}"
   }
   local out bad n; cp "${sut}" "${d}/.git/clean.sh"
@@ -62558,7 +62568,14 @@ MUTS
   # fila que morre no meio não pode sair verde: a conta tem de fechar
   if [ "${have}" = "${want}" ] && [ "${want}" -gt 30 ]; then record_pass "preflight_quick: os ${want} mutantes foram julgados"
   else record_fail "preflight_quick: mutantes" "julgados ${have} de ${want}"; fi
-  rm -rf "${d}" "${d}".[0-3] "${d}".[0-3].out
+  # o rastro da Q_STRAY, medido depois dos casos e dos mutantes; o controle é uma chamada REAL por fora da _qclean
+  local _qs=limpo _qc=cego; [ ! -e "${Q_STRAY}" ] || _qs=rastro; rm -f "${Q_STRAY}"
+  ( cd "${d}" && git reset -q && git checkout -q -- . && cp "${sut}" ops/testing/preflight-run.sh && echo stray > n.txt && git add -A \
+    && env -u ONION_IN_PREFLIGHT -u Q_ONLY Q_LOG=/dev/null bash "${d}/ops/testing/preflight-run.sh" --quick ) >/dev/null 2>&1 || true
+  [ ! -e "${Q_STRAY}" ] || _qc=viu
+  if [ "${_qs}" = limpo ] && [ "${_qc}" = viu ]; then record_pass "preflight_quick: nenhuma chamada chegou aos dublês por fora da _qclean (controle: a chamada solta deixa rastro)"
+  else record_fail "preflight_quick: chamada por fora da _qclean" "família=${_qs} (quero limpo) controle=${_qc} (quero viu)"; fi
+  rm -rf "${d}" "${d}".[0-3] "${d}".[0-3].out "${Q_STRAY}"
 }
 _family run_preflight_quick_selftests
 

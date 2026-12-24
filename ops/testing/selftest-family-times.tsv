@@ -4,6 +4,7 @@
 # 2026-11-30 (SAC-625): a selftest_lanes (834 s) foi partida em selftest_lanes 292 + selftest_lanes_hermetic 542, na razão medida local (508 s : 961 s, as duas na mesma máquina e carga)
 # 2026-12-10 (SAC-1002): famílias que faltavam acrescentadas com a mediana de 11 runs completos da main (collect-family-times.sh 48000901735..48566083326); as demais seguem com a medição anterior, como em 2026-11-23
 # + 19 linha(s) LOCAIS medidas no notebook em 2026-12-21 (a 20ª, task_manager_quota_fallback 1370, saiu de propósito: estoura o orçamento do shard-plan (h); entra pela mediana até o KG-244 encurtar a família) (uma família por vez, load 0,5-2,5) × fator 1,31 (mediana de 5 famílias de referência; o fator cresce com o tamanho, então as grandes estão subestimadas) — o próximo collect-family-times.sh com run verde as substitui
+# + 1 linha LOCAL medida no notebook em 2026-12-23 (preflight_quick: 45,5, 45,2 e 44,9 s, sozinha, carga 0,9-1,6) × o mesmo fator 1,31 = 59,2
 a2a_accept	112
 a2a_invite_live	25
 a2a_queue_live	53
@@ -270,6 +271,7 @@ pr_ready	2
 pre_merge_commit	18
 pre_push	74
 preflight_families	4
+preflight_quick	59
 preflight_receipt	28
 preflight_shadow	0
 premodelswitch_guard	1
