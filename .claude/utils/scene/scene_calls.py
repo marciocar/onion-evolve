@@ -56,6 +56,9 @@ ASK_TTL_S = 2.5   # por quanto tempo o servidor reaproveita a leitura das pergun
 CENSUS_MAX = 4 * 1024 * 1024
 ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input": "parada no prompt"}
+# os valores que a doc do `claude agents --json` lista; outro valor degrada a fonte
+LIVE_STATUS = ("busy", "waiting", "idle")
+BG_STATES = ("working", "blocked", "done", "failed", "stopped")
 SESSIONS_TTL = 10.0   # segundos: cada leitura sobe um processo do claude (0,2 s medidos), e a página pergunta sem parar
 DEMO = "cena de demonstração: nenhuma fonte real é lida"
 SALT = secrets.token_bytes(16)
@@ -210,8 +213,10 @@ def read_wait(sid):
         return None
     try:
         fd = os.open(os.path.join(wait_dir(), sid + ".json"), os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
-        with os.fdopen(fd, "rb") as fh:
-            rec = json.loads(fh.read(65536).decode("utf-8")) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+        try:   # o fdopen de uma pasta levanta erro e não fecha o descritor: quem abriu fecha
+            rec = json.loads(os.read(fd, 65536).decode("utf-8")) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+        finally:
+            os.close(fd)
     except (OSError, ValueError):
         return None
     if not isinstance(rec, dict) or rec.get("v") != 1 or rec.get("session_id") != sid or not isinstance(rec.get("waiting"), bool):
@@ -251,9 +256,10 @@ def read_sessions(now):
     if live is None:
         return _source("session", "unmeasured", "a lista de sessões vivas não pôde ser lida"), []
     at, rows = live
-    items, alive, missing, parked = [], 0, 0, 0
+    items, alive, missing, parked, unknown = [], 0, 0, 0, 0
     for r in rows:
         status, blocked = r.get("status"), r.get("state") == "blocked"
+        unknown += status not in LIVE_STATUS if status else r.get("state") not in BG_STATES
         if not status and not blocked:
             continue   # sem processo e sem espera: não é sessão viva
         rec = read_wait(r.get("sessionId"))
@@ -277,9 +283,11 @@ def read_sessions(now):
     reason = f"sessões vivas: {alive}"
     if missing:
         reason += f"; sem registro legível do sinal: {missing}"
+    if unknown:
+        reason += f"; com estado que não conheço: {unknown}"
     if parked:
         reason += f"; paradas no prompt, que não contam como chamada: {parked}"
-    return _source("session", "degraded" if missing else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
+    return _source("session", "degraded" if missing or unknown else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
 
 
 def station_of(repo, scene, result, operator):

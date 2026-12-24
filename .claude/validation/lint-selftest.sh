@@ -84219,6 +84219,13 @@ elif check == "session-torn":   # registro cortado, de outra sessão, com motivo
     ok = True
     for bad in (dict(raw='{"v": 1, "sess'), dict(raw="[]"), dict(session_id="s2"), dict(reason="outro"), dict(since="ontem"), dict(waiting="sim"), dict(reason=["x"])):
         live([sess("s1")]); rec("s1", **{"reason": "question", **bad}); s, i = got(); ok = ok and s["status"] == "degraded" and i == []
+elif check == "session-unreadable":   # pasta no lugar do registro: em parte, e nenhum descritor fica aberto
+    live([sess("s1")]); os.makedirs(os.path.join(WAITS, "s1.json")); got(); n = len(os.listdir("/proc/self/fd")); r = [got()[0]["status"] for _ in range(5)]
+    ok = r == ["degraded"] * 5 and len(os.listdir("/proc/self/fd")) == n
+elif check == "session-unknown":   # estado fora da doc, ou sem estado: degrada, não some
+    ok = True
+    for kw in (dict(status="outro"), dict(status=None), dict(status=None, state="outro")):
+        live([sess("s1", **kw)]); rec("s1"); s, i = got(); ok = ok and s["status"] == "degraded" and "não conheço: 1" in s["reason"] and i == []
 elif check == "session-dead":   # o registro de quem caiu fica no disco e não chama ninguém
     live([sess("s1")]); rec("s1"); rec("morta", "question"); s, i = got(); ok = s["status"] == "measured" and i == [] and "vivas: 1" in s["reason"]
 elif check == "session-parked":   # terminou o turno e está no prompt: contada, não é chamada
@@ -84364,7 +84371,7 @@ CALLSPY
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
-  for kc_c in session-waiting session-missing session-torn session-dead session-parked session-residue session-dialog session-blocked \
+  for kc_c in session-waiting session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
               session-list session-worktree session-public session-cache \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
@@ -84387,7 +84394,9 @@ session-unmeasured~scene_calls.py~"unmeasured", "a lista de sessões vivas não 
 session-list~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
 session-list~scene_calls.py~ if run.returncode == 0 else None\n            good~\n            good
 session-waiting~scene_calls.py~rec["since"] if asks else None~None
-session-missing~scene_calls.py~"degraded" if missing else "measured", reason~"measured", reason
+session-missing~scene_calls.py~"degraded" if missing or unknown else~"degraded" if unknown else
+session-unknown~scene_calls.py~"degraded" if missing or unknown else~"degraded" if missing else
+session-unreadable~scene_calls.py~            os.close(fd)~            pass
 session-missing~scene_calls.py~        if status == "waiting" or blocked:~        if (status == "waiting" and rec) or blocked:
 session-torn~scene_calls.py~ISO_RE.fullmatch(rec["since"])~True
 session-torn~scene_calls.py~ or rec.get("session_id") != sid~
