@@ -28,6 +28,7 @@
 #   · status é da LIST: resolvido contra GET /list/{id}, nunca inventado.
 # O que NÃO foi medido ao vivo por este executável está declarado no tsv (unverified) e em clickup-executavel.md.
 import datetime
+import http.client
 import json
 import os
 import re
@@ -41,6 +42,9 @@ API_BASE = "https://api.clickup.com/api/v2"
 _override = os.environ.get("TM_CLICKUP_ENDPOINT", "")
 if re.match(r"^http://127\.0\.0\.1:\d+(/|$)", _override):
     API_BASE = _override.rstrip("/")
+elif _override:
+    print("tm (clickup): TM_CLICKUP_ENDPOINT recusado: a forma é http://127.0.0.1:<porta>[/<caminho>]", file=sys.stderr)
+    sys.exit(2)
 
 # Verbos que ESTE executável implementa (ids do vocabulário de interface.md §Capacidades).
 # A declaração (clickup.capabilities.tsv) acompanha; o que nenhuma sessão mediu ao vivo fica `unverified` lá.
@@ -154,6 +158,11 @@ def api(method, path, params=None, body=None):
         raise TmError(f"HTTP {e.code} do ClickUp em {method} {path}{hint}: {detail}")
     except urllib.error.URLError as e:
         raise TmError(f"falha de rede falando com o ClickUp: {e.reason}")
+    except (OSError, http.client.HTTPException) as e:
+        # a queda depois do envio (tempo esgotado, conexão cortada) não vem em URLError; o ClickUp não aceita id do cliente,
+        # então a escrita não se confere sozinha: diz a dúvida em vez de mandar repetir (SAC-1027)
+        doubt = "" if method == "GET" else "; a escrita PODE ter entrado: confira (comment.list, item.read) antes de repetir"
+        raise TmError(f"falha de rede ou tempo esgotado falando com o ClickUp em {method} {path}: {type(e).__name__}: {e}{doubt}")
     payload = json.loads(raw) if raw.strip() else {}
     # erro no corpo com status 2xx também é ERRO, nunca sucesso parcial silencioso
     if isinstance(payload, dict) and payload.get("err"):
