@@ -49,6 +49,7 @@ class Linear:
         self.quota_msg, self.rate_msg = "usage limit exceeded", "Rate limit exceeded"
         self.normalize = False      # o provider reescreve o markdown que recebe num issueUpdate: «* x» volta «- x»
         self.issues, self.comments, self.relations = [], [], []
+        self.garble, self.rereads, self.reads = None, [], 0   # estrago da resposta do commentCreate e de cada releitura
         self.link_fail = []  # KG-63: as próximas respostas do issueRelationCreate, uma por pedido: pass | 500 | 429 | rate |
         # ratecode (RATELIMITED com outra frase) | ratemsg (só a frase) | limit (recusa que contém «limit») | slow | quota
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
@@ -87,6 +88,16 @@ _REFUSED.bind(("127.0.0.1", 0))
 REFUSED_PORT = _REFUSED.getsockname()[1]
 
 
+# As respostas estragadas do SAC-1027, as mesmas no envio e na releitura: (código, corpo, Content-Length declarado)
+GARBLED = {"html": (200, b"<html>\n<b>proxy</b>\n</html>", None), "empty": (200, b"", None), "bytes": (200, b"\xff\xfe", None),
+           "list": (200, b"[]", None), "shape": (200, b'{"data": {"issue": {"comments": null}}}', None),
+           "noid": (200, b'{"data": {"commentCreate": {"success": true}}}', None),
+           "cut": (200, b'{"data": {"comm', "omit"), "short": (200, b'{"data": {"comm', "900"), "500cut": (500, b"Internal\n", "900"),
+           "502": (502, b"<html>\nbad gateway\n</html>", None), "408": (408, b"timeout", None),
+           "internal": (200, b'{"errors": [{"message": "Internal server error"}]}', None),
+           "no": (200, b'{"data": {"commentCreate": {"success": false}}}', None), "400": (400, b"<html>\nnao\n</html>", None)}
+
+
 def make_handler(lin):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -98,6 +109,15 @@ def make_handler(lin):
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+
+        def garbled(self, kind):
+            code, raw, size = GARBLED[kind]
+            self.send_response(code)
+            if size != "omit":
+                self.send_header("Content-Length", size or str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            self.close_connection = True
 
         def err(self, msg, code=200):
             self.out({"errors": [{"message": msg}]}, code)
@@ -116,6 +136,8 @@ def make_handler(lin):
                 full = len(lin.issues) >= lin.cap
                 if (is_issue and full) or (not is_issue and lin.mode == "quotacomment"):
                     return self.err(lin.quota_msg, 400 if lin.mode == "quota400" else 200)
+                if lin.garble in ("no", "400") and not is_issue:      # recusa clara: não grava
+                    return self.garbled(lin.garble)
                 if lin.mode == "eatcomment" and not is_issue:     # a conexão cai antes de gravar
                     lin.mode = None
                     self.close_connection = True
@@ -135,6 +157,8 @@ def make_handler(lin):
                     lin.mode = None
                     self.close_connection = True      # criou lá, e a resposta nunca chega
                     return None
+                if lin.garble and not is_issue:       # gravou, e a resposta chega estragada
+                    return self.garbled(lin.garble)
                 if lin.mode == "dropcomment-deaf" and not is_issue:   # grava, some, e a releitura também falha
                     lin.mode = "auth"
                     self.close_connection = True
@@ -181,6 +205,14 @@ def make_handler(lin):
                                                                        {"id": "s-done", "name": "Done", "type": "completed"}]}}})
             if "issue(id" in q:
                 row = lin.find(v["id"])
+                if "IssueComments" in q:
+                    lin.reads += 1
+                    kind = lin.rereads.pop(0) if lin.rereads else None
+                    if kind in GARBLED:
+                        return self.garbled(kind)
+                    if kind in ("late", "trunc"):
+                        conn = {"nodes": [], "pageInfo": {"hasNextPage": kind == "trunc", "endCursor": None}}
+                        return self.out({"data": {"issue": {**lin.view(row), "comments": conn}}})
                 return self.out({"data": {"issue": lin.view(row)}}) if row else self.err("Entity not found: Issue")
             if "issues(" in q:
                 term = v["f"]["title"]["containsIgnoreCase"].lower()
@@ -395,15 +427,64 @@ def c_lost_comment(tm=None):
     need(rc == 1 and not out and "NÃO CONFIRMADO" in err and w.lin.comments[-1]["id"] in err, f"dúvida mal dita: rc {rc} {out} {err[:200]}")
 
 
+def c_garbled_reply(tm=None):
+    """Toda resposta que não é recusa clara é perda: relê, acha pelo id e sai rc 0 com um comentário só."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    for kind in [k for k in GARBLED if k not in ("no", "400")]:
+        w.lin.garble, before = kind, len(w.lin.comments)
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 0 and out and out.get("id") == w.lin.comments[-1]["id"] and "entrou em SAC-1" in err, f"{kind}: rc {rc} {err[:200]}")
+        need(len(w.lin.comments) == before + 1, f"{kind}: gravou {len(w.lin.comments) - before}")
+
+
+def c_reread(tm=None):
+    """A releitura insiste, e a que falha, vem estragada ou truncada diz «NÃO CONFIRMADO» com o --id cedo."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.garble = "502"
+    for first in ("late", "html"):       # a 1ª releitura não vê ou falha, a 2ª acha
+        w.lin.rereads = [first]
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 0 and out and out.get("id") == w.lin.comments[-1]["id"], f"desistiu na 1ª releitura ({first}): rc {rc} {err[:200]}")
+    for kind in ("html", "cut", "500cut", "list", "shape", "trunc"):
+        w.lin.rereads = [kind] * 9
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 1 and not out and "NÃO CONFIRMADO" in err[:200] and f"--id {w.lin.comments[-1]['id']}" in err[:200],
+             f"{kind}: rc {rc} {err[:300]}")
+        need(len(err.strip().splitlines()) == 1 and "Traceback" not in err, f"{kind}: mais de uma frase: {err[:400]}")
+
+
+def c_no_reread(tm=None):
+    """Recusa clara e quem trouxe o --id não releem: o erro sai como veio."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.reads = 0
+    for kind in ("no", "400"):
+        w.lin.garble = kind
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 1 and not out and w.lin.reads == 0 and "--id" not in err, f"{kind}: rc {rc} releituras {w.lin.reads} {err[:200]}")
+    for n, kind in enumerate(("502", "noid")):
+        w.lin.garble = kind
+        rc, out, err = w.run("comment.add", "SAC-1", "nota", "--id", f"00000000-0000-4000-8000-00000000000{n}")
+        need(rc == 1 and not out and w.lin.reads == 0, f"com --id, {kind}: rc {rc} releituras {w.lin.reads} {err[:200]}")
+
+
 def c_bad_endpoint(tm=None):
     w = World(tm)
     # sem a barra final a costura não casa; o proxy morto impede que o mutante chegue ao Linear real
     w.extra = {"TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{w.port}", **{k: f"http://127.0.0.1:{REFUSED_PORT}" for k in ("https_proxy", "HTTPS_PROXY")}}
     rc, out, err = w.run("comment.add", "SAC-1", "nota")
     need(rc == 2 and not out and "TM_LINEAR_ENDPOINT recusado" in err, f"costura malformada seguiu: rc {rc} {err[:200]}")
-    w.extra = {**{k: w.extra[k] for k in ("https_proxy", "HTTPS_PROXY")}, "TM_LINEAR_UPLOADS_BASE": f"http://127.0.0.1:{w.port}"}
-    rc, out, err = w.run("item.read", "SAC-1")
-    need(rc == 2 and not out and "TM_LINEAR_UPLOADS_BASE recusado" in err, f"costura dos anexos malformada seguiu: rc {rc} {err[:200]}")
+    for tail in ("", "/a b", "/a\n"):
+        w.extra["TM_LINEAR_ENDPOINT"] = f"http://127.0.0.1:{w.port}{tail}"
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 2 and not out and "TM_LINEAR_ENDPOINT recusado" in err, f"costura {tail!r} seguiu: rc {rc} {err[:200]}")
+    del w.extra["TM_LINEAR_ENDPOINT"]
+    for tail in ("", "/a b", "/a\n"):
+        w.extra["TM_LINEAR_UPLOADS_BASE"] = f"http://127.0.0.1:{w.port}{tail}"
+        rc, out, err = w.run("item.read", "SAC-1")
+        need(rc == 2 and not out and "TM_LINEAR_UPLOADS_BASE recusado" in err, f"costura dos anexos {tail!r} seguiu: rc {rc} {err[:200]}")
 
 
 def c_gate(tm=None):
@@ -1071,6 +1152,9 @@ CASES = [
     ("full", "sync sem espaço para com rc 3 e nada se perde", c_sync_full),
     ("comment", "comentário recusado por cota (entrada padrão) sobe inteiro, sem criar issue", c_comment),
     ("lostcomment", "resposta perdida do comment.add: relê e diz se entrou, se não aparece ou se não confirmou (SAC-1027)", c_lost_comment),
+    ("garbled", "resposta estragada depois do envio (HTML, vazia, cortada, 5xx, 408) é perda: relê e acha", c_garbled_reply),
+    ("reread", "a releitura insiste; a que falha ou vem truncada diz NÃO CONFIRMADO com o --id nos 200 primeiros caracteres", c_reread),
+    ("noreread", "recusa clara e --id dado não releem", c_no_reread),
     ("badendpoint", "TM_LINEAR_ENDPOINT malformado é recusado, nunca cai no Linear real", c_bad_endpoint),
     ("gate", "o portão de busca vale no caminho local e enxerga os pendentes", c_gate),
     ("unrecorded", "sem conseguir gravar no local, o rc é o da recusa, nunca 0", c_not_recorded),
@@ -1112,7 +1196,24 @@ QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
     ("resposta perdida sem releitura", LI, "        return _comment_after_loss(iss, cid, e)\n", "        raise\n", "lostcomment"),
     ("resposta perdida vira sucesso", LI, "        if hit:\n", "        if True:\n", "lostcomment"),
-    ("releitura que falha vira «não aparece»", LI, "            raise TmError(f\"NÃO CONFIRMADO: ", "            raise TmError(f\"", "lostcomment"),
+    ("releitura que falha vira «não aparece»", LI, "        raise TmError(f\"NÃO CONFIRMADO: ", "        raise TmError(f\"", "lostcomment"),
+    ("relê uma vez só", LI, "    for wait_s in REREAD_PAUSES:\n", "    for wait_s in REREAD_PAUSES[:1]:\n", "reread"),
+    ("releitura estragada escapa", LI, "        except Exception as e:\n            doubt", "        except TmError as e:\n            doubt", "reread"),
+    ("releitura truncada vira certeza", LI, '"a releitura veio truncada" if trunc else None', "None", "reread"),
+    ("o aviso de truncado fala por cima do veredito", LI, 'iss["id"], quiet=True)', 'iss["id"])', "reread"),
+    ("o --id sai tarde", LI, "; {again}. Causa: {why}\")\n    raise", ". Causa: {why}; {again}\")\n    raise", "reread"),
+    ("relê com --id dado", LI, "        if given or e.refused or e.rc == 2:", "        if e.refused or e.rc == 2:", "noreread"),
+    ("relê com --id dado e resposta sem comentário", LI, "        if given:\n            raise lost\n", "", "noreread"),
+    ("relê em qualquer erro", LI, "        if given or e.refused or e.rc == 2:", "        if given:", "noreread"),
+    ("recusa dita pelo provedor vira perda", LI, 'r.get("success") is False:', "False:", "noreread"),
+    ("5xx deixa de ser perda", LI, "(400 <= e.code < 500 and e.code != 408)", "e.code >= 400", "garbled"),
+    ("408 deixa de ser perda", LI, "(400 <= e.code < 500 and e.code != 408)", "400 <= e.code < 500", "garbled"),
+    ("erro interno em 200 vira recusa", LI, '"internal" not in msgs.lower() and ', "", "garbled"),
+    ("200 sem JSON escapa", LI, "    except ValueError as e:\n        raise TmError(f\"resposta do Linear sem", "    except ZeroDivisionError as e:\n        raise TmError(f\"resposta do Linear sem", "garbled"),
+    ("corpo do erro cortado escapa", LI, "        except (OSError, http.client.HTTPException) as cut:", "        except ZeroDivisionError as cut:", "garbled"),
+    ("sucesso sem comentário passa", LI, "    if not (isinstance(r, dict) and r.get(\"success\") and isinstance(r.get(\"comment\"), dict)):", "    if False:", "garbled"),
+    ("costura aceita espaço no caminho", LI, "(/[!-~]*)?", "(/[ -~]*)?", "badendpoint"),
+    ("costura aceita sobra no fim", LI, "    m = re.fullmatch(", "    m = re.match(", "badendpoint"),
     ("releitura por qualquer comentário", LI, 'if c["id"] == cid), None)', "if True), None)", "lostcomment"),
     ("costura dos anexos malformada ignorada", LI, "elif _uploads_override:\n", "elif False:\n", "badendpoint"),
     ("costura malformada ignorada", LI, "elif _override:\n", "elif False:\n", "badendpoint"),
