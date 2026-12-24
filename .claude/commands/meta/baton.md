@@ -161,7 +161,8 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    --refuse <card> --reason "<motivo>" [--for 6h]` (padrão 6 h, teto 24 h; o motivo pede 3 palavras e 10 letras, e o
    `--self` tem de ser esta sessão). **A recusa vale só para a sessão que recusou:** até o prazo, a oferta, o DESPACHAR, a
    escada, o carimbo e o OFFLOAD dela pulam o card e trazem o próximo; vencido, ele volta. O topo diz `recusados com prazo: N
-   (ids)`. As outras sessões seguem recebendo o card, com `recusado por <sessão> até <hora>: <motivo>` na linha dele. O hook
+   (ids)`. As outras sessões leem `recusados por outra sessão: <card> · recusado por <sessão> até <hora>: <motivo>`, e a que
+   também é dona segue recebendo o card. O `--refuse` não confere se o id existe. O hook
    aceita a recusa gravada no turno pela própria sessão, uma por card exigido, e o comentário no card segue obrigatório.
    Registro ilegível, linha torta ou com hora no futuro (mais de 60 s) é lacuna dita, e o card é ofertado; no registro com
    byte inválido, o `--refuse` separa o arquivo com outro nome, grava um novo e diz os dois.
