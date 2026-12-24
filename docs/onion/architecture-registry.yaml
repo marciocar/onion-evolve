@@ -19,6 +19,7 @@
 # Os itens do censo leem as linhas deles no currency-census.sh: alguma defasada ou fora-do-pino = 1; senão, alguma
 # sem medida, ou nenhuma linha = 2; todas em-dia ou pinadas = 0.
 # Todo check foi provado nas duas pontas numa cópia: quebrado o que o item afirma, VIOLADO; tirada a fonte, não medido.
+# Exceção: quando a evidência é a própria fonte, apagá-la é erro de forma (evidence-not-found), e nenhum item roda.
 items:
   # ── ferramentas e bibliotecas ──
   - id: claude-code-cli
@@ -152,13 +153,14 @@ items:
     kind: environment
     ring: in_use
     owner: maestro
-    what: "A régua de carga vigente é a que o maestro selou (15, 12 e psi 30) e a carga da máquina se lê; o check não vê se alguém a ignora."
+    what: "A régua de carga vigente é a que o maestro selou (15, 12 e psi 30) e a carga e a pressão de CPU da máquina se leem; o check não vê se alguém a ignora."
     evidence: docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml#D_SO_LIMITES_DERIVADOS_DO_LEASE_1106
     where_runs: máquina compartilhada das sessões
     check:
       cmd: |
         out="$(bash ops/load-lease.sh status)" || exit 2
         grep -qE 'load1 [0-9]+([.][0-9]+)? ' <<< "$out" || exit 2
+        grep -qE 'psi cpu some avg10 [0-9]+([.][0-9]+)?%' <<< "$out" || exit 2
         grep -q 'VIGENTE: HIGH ' <<< "$out" || exit 2
         grep -qF 'VIGENTE: HIGH 15 · RESUME 12 · psi 30 ·' <<< "$out"
       max_s: 10
@@ -167,9 +169,9 @@ items:
     kind: tool
     ring: in_use
     owner: core
-    what: A bancada exercita cada guarda com caso e mutante; local roda só o que o diff toca, e a completa é do CI.
+    what: A bancada exercita cada guarda com caso e mutante; o gate local roda só o que o diff toca, e a completa roda no notebook, uma vez por leva, enquanto o Actions estiver parado.
     evidence: docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml#D_BANCADA_SEMAFORO_DA_MAQUINA_SEM_COMPLETA_LOCAL
-    where_runs: máquina das sessões e CI
+    where_runs: máquina das sessões (parcial) e notebook (completa)
     last_verified: 2026-12-24
   - id: scene-contract
     kind: pattern
@@ -214,7 +216,8 @@ items:
     check:
       cmd: |
         map=.claude/utils/task-manager/provider-hosts.tsv
-        [ -n "$(git ls-files -- "$map")" ] && grep -qE '^[a-z]+[[:space:]]+[^[:space:]]' "$map" || exit 2
+        [ -n "$(git ls-files -- "$map")" ] && grep -qE $'^[a-z]+\t+[^[:space:]]' "$map" || exit 2
+        grep -qvE $'^[[:space:]]*(#|$)|^[a-z]+\t+[^[:space:]]' "$map" && exit 2   # linha sem tab a guarda ignora calada
         out="$(bash .claude/validation/direct-provider-api-check.sh . --format tsv 2>&1)"; rc=$?
         grep -q '^HARD' <<< "$out" && exit 1
         [ "$rc" = 0 ] && [ -z "$out" ] || exit 2
@@ -238,7 +241,7 @@ items:
     kind: pattern
     ring: in_use
     owner: core
-    what: "Os hooks da sessão e os scripts que eles executam rodam Python em modo isolado; o hook do git fica fora do check."
+    what: "Os hooks da sessão e os scripts que eles executam rodam Python em modo isolado; o check não vê o hook do git nem acusa hook registrado que falta no disco."
     evidence: .claude/validation/python-isolated-check.sh
     check:
       cmd: |

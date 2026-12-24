@@ -67,6 +67,7 @@ bash .claude/validation/architecture-registry-check.sh --run   # roda o comando 
 3. Se já existe um conferidor para o item, chame-o em `check.cmd`. Não o reescreva.
 4. O comando sai 0 (de pé), 1 (violado) ou 2 (não mediu), roda em segundos e só lê.
 5. Prove as duas pontas numa cópia: quebre o que o item afirma e veja VIOLADO; tire a fonte e veja não medido.
+   Exceção: se a evidência é a própria fonte, apagá-la é erro de forma, e nenhum item roda; prove o comando à parte.
    Muito conferidor sai 0 mesmo quando acusa ou não mede: leia a saída dele, não só o código.
    Se não der as duas, o item fica sem `check`, com o limite escrito no `what`.
 6. Sem comando, deixe o item sem `check`. Declarado é honesto; verde inventado não é.

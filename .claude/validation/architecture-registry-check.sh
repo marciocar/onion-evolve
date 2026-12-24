@@ -151,8 +151,8 @@ def check_item(item, seen, n):
     if (not (isinstance(item.get("id"), str) and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", item["id"]))): bad(where, "bad-id", "o id é kebab-case, em minúsculas")
     if (where in seen): bad(where, "duplicate-id", "outro item já usa este id")
     seen.add(where)
-    for name in sorted(map(str, set(item) - FIELDS)):
-        bad(where, "unknown-field", f"campo «{clean(name)}» não existe na forma")
+    unknown = sorted(clean(k) for k in set(item) - FIELDS)
+    if (unknown): bad(where, "unknown-field", f"não existe na forma: {', '.join(unknown)}")
     texts = [(f, item[f]) for f in ("id", "kind", "ring", "owner", "what", "evidence", "where_runs") if f in item]
     broken_text = [f for f, v in texts if (has_control(v) if isinstance(v, str) else f == "where_runs")]
     if (broken_text): bad(where, "bad-text", f"não é texto limpo (caractere de controle ou outro tipo): {', '.join(broken_text)}")
@@ -214,8 +214,7 @@ seen = set()
 for n, item in enumerate(items, 1):
     if isinstance(item, dict):
         check_item(item, seen, n)
-    else:
-        bad(f"item {n}", "bad-item", "não é um mapa")
+    if (not isinstance(item, dict)): bad(f"item {n}", "bad-item", "não é um mapa")
 
 for line in problems:
     print(line)

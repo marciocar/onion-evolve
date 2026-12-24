@@ -54949,6 +54949,8 @@ bad-text|evidence: .*|evidence: "g\\0.kg.yaml"
 future-date|2026-12-24|2999-01-01
 expired-retire-by|ring: in_use|ring: retiring\n    retire_by: 2020-01-01
 unknown-top-field|^items:|extra: 1\nitems:
+unknown-field|what: uma frase|what: x\n    chek: y
+bad-item|^items:|items:\n  - solto
 CASES
 
   # (b2) YAML hostil vira erro de forma, em segundos e sem traceback: alias (a bomba) e aninhamento sem fim
@@ -54970,6 +54972,21 @@ CASES
   sed 's/return node in graphs\[path\]/return node in open(path).read()/' "${sut}" > "${mut}"
   _ar "${mut}"; _ar_hard evidence-node-not-found
   _prove_mutation "architecture-registry: (b3) nó só vale se estiver em nodes" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (b4) as três barreiras que são só parte de uma condição: mutante próprio para cada uma
+  : > "${d}/outside.md"
+  while IFS='|' read -r code from to mfrom mto; do
+    name="architecture-registry: (b4) ${code}: ${to}"
+    _ar_reg "${from}" "${to}"; _ar "${clean}"; _ar_hard "${code}"; intact="${ok}"
+    sed "s/${mfrom}/${mto}/" "${sut}" > "${mut}"
+    _ar "${mut}"; _ar_hard "${code}"; mok="${ok}"
+    if grep -q Traceback <<< "${out}"; then record_fail "${name}" "o mutante morreu por exceção, não pela barreira"; continue; fi
+    _prove_mutation "${name}" "${sut}" "${mut}" "${intact}" "${mok}"
+  done <<'CASES'
+evidence-not-found|g.kg.yaml#D_REAL|../outside.md|full.startswith(repo + os.sep) and |
+bad-check|what: uma frase|what: x\n    check: {cmd: "true \\x07", max_s: 1}|not has_control(c\["cmd"\], "\\n\\t") and |
+bad-text|what: uma frase|what: x\n    where_runs: 7|else f == "where_runs")|else False)
+CASES
 
   # (c) --run conta cada estado no lugar certo; item que estoura o teto ou sai com rc 2 não é verde
   { echo 'items:'
@@ -55022,7 +55039,11 @@ CASES
   if [ "${rc}" = 2 ]; then record_pass "architecture-registry: (f) registro ausente ⇒ rc 2"; else record_fail "architecture-registry: (f)" "rc=${rc}"; fi
   if [ ! -f "${real}" ]; then record_skip "architecture-registry: (g) este repo não tem registro → pulado"; return 0; fi
   rc=0; out="$(bash "${sut}" 2>&1)" || rc=$?
-  if [ "${rc}" = 0 ]; then record_pass "architecture-registry: (g) o registro real tem a forma certa"; else record_fail "architecture-registry: (g) registro real" "${out}"; fi
+  # prazo de saída vencido acusa no conferidor, mas não derruba a bancada pela data no PR de outra pessoa: só ele é tolerado
+  local other; other="$(grep -E '^HARD  ' <<< "${out}" | grep -vE '^HARD  expired-retire-by  ' || true)"
+  if [ "${rc}" = 0 ] || { [ "${rc}" = 1 ] && [ -z "${other}" ] && grep -qE '^HARD  expired-retire-by  ' <<< "${out}" && grep -q ' erro(s) de forma' <<< "${out}"; }; then
+    record_pass "architecture-registry: (g) o registro real tem a forma certa (tolera só prazo vencido)"
+  else record_fail "architecture-registry: (g) registro real" "${out}"; fi
 }
 _family run_architecture_registry_selftests
 _family run_zoho_adapter_selftests
