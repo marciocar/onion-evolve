@@ -12,8 +12,9 @@ ainda espera a resposta da pergunta, e não pode apagar essa espera.
 O que é da conversa principal só apaga a espera dela, com uma exceção: o Stop dela cuja lista `background_tasks` veio e não
 traz agente apaga todas, porque ninguém mais pode estar esperando. Interrupt e UserPromptSubmit não provam isso: segundo a
 doc, o segundo também dispara quando um subagente de fundo reporta, com outro ainda à espera. O SessionStart com source
-`resume` também não prova, e só apaga a da principal. Nesses casos a espera fica, e quem lê a dá como
-`degraded` até o próximo Stop sem agente.
+`resume` também não prova, e só apaga a da principal. Nesses casos a espera fica até o próximo Stop sem
+agente: com a lista em idle ou busy quem lê a dá como `degraded`; em waiting o item sai, com o motivo e a hora da espera
+mais antiga, que pode ser a do subagente.
 
 Não há evento para «a pessoa aprovou»: a espera de permissão só some quando o lote de ferramentas termina. Quem lê
 confere com o `claude agents --json`. O registro de uma sessão que caiu fica no disco, e quem lê só olha sessão viva. A

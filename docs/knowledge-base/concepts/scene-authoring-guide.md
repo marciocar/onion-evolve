@@ -369,7 +369,9 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 **Espera de subagente:** só a apagam os eventos do próprio subagente e o `Stop` da conversa principal cuja lista
 `background_tasks` não traz agente. `Interrupt` e `UserPromptSubmit` da principal não a apagam: um subagente de fundo pode
 seguir esperando depois deles. O `SessionStart` com `source: resume` apaga só a espera da principal, e com `startup` ou
-`clear` apaga todas. Até o próximo `Stop` sem agente, a fonte fica `degraded`.
+`clear` apaga todas. Até o próximo `Stop` sem agente, a fonte fica `degraded` com a lista em `idle` ou `busy`. Com a lista
+em `waiting` o item aparece e a fonte sai `measured`, mas o motivo e a hora são os da espera mais antiga, que pode ser a do
+subagente e não a da pergunta aberta.
 
 **LIMITE:** a sessão que terminou o turno com uma pergunta em texto corrido conta como parada no prompt, não como
 chamada. E só aparecem as sessões da pasta de configuração do usuário que roda o servidor.
