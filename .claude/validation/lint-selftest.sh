@@ -111,11 +111,19 @@ _bench_abort_guard() {
   [ "${SELFTEST_EXPECTED_EXIT:-0}" -eq 1 ] && return 0
   # ⚠️ E O DIAGNOSTICO VAI PARA STDERR: stdout desta ferramenta e consumido por maquina (o mapa, a
   # lista), e diagnostico em stdout e indistinguivel de dado. Quem le por pipe nao tem como separar.
+  # QUEM E ONDE: o bash guarda, no trap EXIT, a pilha de funções e o último comando simples que ESTE shell começou. Sem
+  # esta linha, uma ferramenta que só vê o rc 1 e a falta do relatório não sabe a família (kg-ssot, 2026-12-24: três
+  # rodadas sem a causa). TETO medido no bash 5.2: se quem falhou foi um `( … )`, o comando guardado é o ANTERIOR a ele,
+  # e num pipe é o do fim. Por isso o aviso diz «último comando visto», e não «comando que saiu».
+  local cmd="${BASH_COMMAND//$'\n'/ }" fam="" f
+  for f in "${FUNCNAME[@]}"; do case "${f}" in run_*_selftests) fam="${f#run_}"; fam="${fam%_selftests}" ;; esac; done
   exec >&2
   echo ""
   echo "✗✗ BANCADA ABORTOU ANTES DA SOMA (exit ${rc}) — o último ✓ acima NÃO é o fim da suíte."
   echo "   Sob 'set -e', um comando que retorna != 0 fora de if/&&/|| mata a suíte na hora: os casos"
   echo "   seguintes NUNCA RODARAM e nenhum ✗ foi registrado. NÃO leia esta saída como verde."
+  echo "   Família: ${fam:-nenhuma (fora de família)} · último comando visto: ${cmd:0:200}"
+  echo "   (se quem falhou foi um subshell '( … )', o comando acima é o ANTERIOR a ele; num pipe, é o último do pipe)"
   echo "   Suspeito nº 1: 'cmd; rc=\$?' — troque por 'if cmd; then rc=0; else rc=1; fi'."
   echo "   E se você extraiu um bloco para um runner isolado: copie o 'set -euo pipefail' daqui,"
   echo "   senão o runner mente a favor (foi exatamente assim que este defeito passou)."
@@ -43864,8 +43872,8 @@ PYMUT
     else record_fail "selftest-lanes: (h2) reivindicação não-atômica" "SUT rc=${_r2} $(grep -oE 'Passaram : [0-9]+' <<< "${_o2}"); mutante rc=${_rm} $(grep -oE 'Passaram : [0-9]+' <<< "${_om}") $(grep -oE 'família [a-z0-9_]+ rodou [0-9]+ vezes' <<< "${_om}" | head -1) — esperado SUT=2/exit 0 e mutante>2 com exit 1 nomeando a dupla execução"; fi
   fi
   out="$(bash "${copy}" --families zz_ok,zz_abort --jobs 2 2>&1)" && rc=0 || rc=$?
-  if [ "${rc}" -eq 1 ] && grep -q 'ABORTOU sem somar' <<< "${out}"&& grep -q 'zz_abort reivindicada e NÃO concluída' <<< "${out}"&& ! grep -q '^OK ✓' <<< "${out}"; then
-    record_pass "selftest-lanes: (i) worker que aborta ⇒ FALHA no pai (exit 1): sem trailer + família reivindicada-e-não-concluída nomeada"
+  if [ "${rc}" -eq 1 ] && grep -q 'ABORTOU sem somar' <<< "${out}"&& grep -q 'zz_abort reivindicada e NÃO concluída' <<< "${out}"&& grep -qx '   Família: zz_abort · último comando visto: exit 3' <<< "${out}"&& ! grep -q '^OK ✓' <<< "${out}"; then
+    record_pass "selftest-lanes: (i) worker que aborta ⇒ FALHA no pai (exit 1): sem trailer + família reivindicada-e-não-concluída nomeada, e o aviso do aborto diz a família e o último comando visto"
   else record_fail "selftest-lanes: (i) worker abortado" "rc=${rc}; $(printf '%s\n' "${out}" | grep -E 'ABORTOU|Passaram|^OK|FALHOU' | tr '\n' '|' | cut -c1-160)"; fi
   out="$(bash "${copy}" --families zz_ok --child 2>&1 || true)"
   if grep -qx '#ONION_SELFTEST_COUNTS 1 0 0' <<< "${out}"; then
@@ -65975,11 +65983,19 @@ run_remeasure_contract_selftests() {
   _rc_bad() {  # $1=arquivo $2=id → 2 nós sem provenance (um confirmed, um PROD): MUST form.required.node.provenance ×2
     printf 'meta:\n  id: %s\n  schema_version: "1"\n  baseline: "2026-10-20"\nnodes:\n  - id: C_A\n    node_type: claim\n    plane: DEV\n    status: confirmed\n    impact: 2\n    confidence: 0.9\n    label: "confirmada sem fonte"\n  - id: C_B\n    node_type: claim\n    plane: PROD\n    status: open\n    impact: 2\n    confidence: 0.9\n    label: "PROD sem fonte"\nedges:\n  - from: C_A\n    to: C_B\n    edge_type: SUPPORTS\n' "$2" > "$1"
   }
+  # vendor de bancada (carimbo «unreleased», trazido por `kg_vendor.py update --ref`): o kg_gate.py dele recusa gravar a
+  # base. O alvo de brinquedo exercita o NOSSO helper, não essa regra (a família kg_gate_ci a cobre): sai como lançado.
+  _rc_released() { python3 -I -c 'import json,sys
+p=sys.argv[1]; s=json.load(open(p,encoding="utf-8"))
+if s.pop("unreleased",False) or s.get("tag")=="unreleased":
+    s["tag"]="kg-ssot-v"+s["version"]; json.dump(s,open(p,"w",encoding="utf-8"))' "$1/vendor/kg-ssot/.kg-ssot-version"; }
   _rc_target() {  # $1=dir → alvo git com o vendor do core (tools + spec + carimbo)
     mkdir -p "$1/vendor/kg-ssot/tools" "$1/vendor/kg-ssot/spec" "$1/docs/g"
     cp "${REPO_ROOT}"/vendor/kg-ssot/tools/*.py "$1/vendor/kg-ssot/tools/"
     cp "${REPO_ROOT}"/vendor/kg-ssot/spec/*.json "$1/vendor/kg-ssot/spec/"
     cp "${REPO_ROOT}/vendor/kg-ssot/.kg-ssot-version" "$1/vendor/kg-ssot/"
+    if [ -n "${_rc_stamp:-}" ]; then cp "${_rc_stamp}" "$1/vendor/kg-ssot/.kg-ssot-version"; fi
+    _rc_released "$1"
     git init -q -b main "$1" >/dev/null 2>&1
   }
   _rc_commit() { _rc_git "$1" add -A; _rc_git "$1" commit -qm fx >/dev/null 2>&1; }
@@ -66065,7 +66081,10 @@ run_remeasure_contract_selftests() {
   #     rc do próprio gate é medido ao lado da frase: pasta com dívida → "1 grafo(s) travado(s)" e gate rc 0; sem base
   #     → "ausente … rc 2" e gate rc 2 (o que a frase promete). MUTANTE: a leitura só por arquivo → (l) cai.
   _rc_target "${d}/basepasta"; _rc_ok "${d}/basepasta/docs/g/a.kg.yaml" fx-a; _rc_bad "${d}/basepasta/docs/g/b.kg.yaml" fx-b; _rc_commit "${d}/basepasta"
-  ( cd "${d}/basepasta" && python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update >/dev/null 2>&1 ); _rc_commit "${d}/basepasta"
+  # o --update que recusa reprova o (l) COM NOME; sem o `||`, o rc dele abortava a bancada inteira. O do commit é pela
+  # mesma razão: depois de uma recusa não há o que gravar, e o commit vazio também sai 1.
+  local up_rc=0 up_out; up_out="$(cd "${d}/basepasta" && python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update 2>&1)" || up_rc=$?
+  _rc_commit "${d}/basepasta" || true
   _rc_base() {  # $1=remeasure-contract.sh → "ok" ou o desvio
     local s="$1" bad="" gp=0 ga=0 op oa
     ( cd "${d}/basepasta" && python3 -I -B vendor/kg-ssot/tools/kg_gate.py >/dev/null 2>&1 ) || gp=$?
@@ -66078,7 +66097,23 @@ run_remeasure_contract_selftests() {
   }
   local gb; gb="$(_rc_base "${sut}")"
   if [ "${gb}" = ok ]; then record_pass "remeasure-contract: (l) base em PASTA (4.16.0+) → 'N grafo(s) travado(s)' com o gate do alvo rc 0; sem base → 'ausente … rc 2' com o gate rc 2"
-  else record_fail "remeasure-contract: (l) linha da base × gate do alvo" "${gb}"; fi
+  else record_fail "remeasure-contract: (l) linha da base × gate do alvo" "${gb}; kg_gate.py --update rc=${up_rc}: $(tail -n 2 <<< "${up_out}" | tr '\n' '|' | cut -c1-300)"; fi
+  # (l-bancada) o que derrubava a bancada na medida da kg-ssot de 2026-12-24: com o carimbo «unreleased» o --update recusa
+  # (rc 1, nada gravado). O _rc_target recebe esse mesmo carimbo e entrega um alvo que grava: sem o _rc_released dentro
+  # dele, este caso cai com qualquer vendor, também com o lançado de hoje.
+  local ub=0 ua=0 nb na _rc_stamp=""
+  python3 -I -c 'import json,sys
+s=json.load(open(sys.argv[1],encoding="utf-8")); s["unreleased"]=True; s["tag"]="unreleased"; s["bancada"]="l-bancada"; json.dump(s,open(sys.argv[2],"w",encoding="utf-8"))' \
+    "${REPO_ROOT}/vendor/kg-ssot/.kg-ssot-version" "${d}/carimbo-bancada"
+  _rc_stamp="${d}/carimbo-bancada"; _rc_target "${d}/banc"; _rc_stamp=""
+  _rc_ok "${d}/banc/docs/g/a.kg.yaml" fx-a; _rc_commit "${d}/banc"; cp -a "${d}/banc" "${d}/bancr"
+  cp "${d}/carimbo-bancada" "${d}/bancr/vendor/kg-ssot/.kg-ssot-version"; _rc_commit "${d}/bancr" || true
+  ( cd "${d}/bancr" && python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update >/dev/null 2>&1 ) || ub=$?
+  ( cd "${d}/banc" && python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update >/dev/null 2>&1 ) || ua=$?
+  nb="$(_rc_git "${d}/bancr" status --porcelain | wc -l)"; na="$(_rc_git "${d}/banc" status --porcelain | wc -l)"
+  if [ "${ub}" = 1 ] && [ "${nb}" -eq 0 ] && [ "${ua}" = 0 ] && [ "${na}" -gt 0 ] \
+     && grep -q '"bancada": "l-bancada"' "${d}/banc/vendor/kg-ssot/.kg-ssot-version"; then record_pass "remeasure-contract: (l-bancada) vendor «unreleased» recusa gravar a base (rc 1, nada escrito), e o alvo do _rc_target grava mesmo com esse carimbo"
+  else record_fail "remeasure-contract: (l-bancada)" "«unreleased»: rc=${ub}, ${nb} arquivo(s) (esperado 1 e 0); alvo do _rc_target: rc=${ua}, ${na} arquivo(s) (esperado 0 e mais de 0), com o carimbo de bancada: $(grep -c l-bancada "${d}/banc/vendor/kg-ssot/.kg-ssot-version" || true) (esperado 1)"; fi
   sed 's|^    if base.is_file() or base.is_dir():$|    if base.is_file():|' "${sut}" > "${d}/mutl.sh"; cp "${REPO_ROOT}/.claude/utils/adopt/kg-index-floor.sh" "${d}/kg-index-floor.sh"
   if cmp -s "${sut}" "${d}/mutl.sh"; then record_fail "remeasure-contract: (l-MUT) mutante não aplicou" "âncora 'if base.is_file() or base.is_dir():' mudou"
   else
@@ -66168,7 +66203,7 @@ except BaseException as e:  # Broken$(printf '\x1f')except ZeroDivisionError as 
     if missing:$(printf '\x1f')    if False:$(printf '\x1f')h
                     must_nodes.add((name, place))$(printf '\x1f')                    must_nodes.add((name, place)); off_node += 1$(printf '\x1f')i
 EOF_MUT
-  rm -rf "${d}"; unset -f _rc_git _rc_ok _rc_bad _rc_target _rc_commit _rc_judge _rc_offer
+  rm -rf "${d}"; unset -f _rc_git _rc_ok _rc_bad _rc_released _rc_target _rc_commit _rc_judge _rc_offer
 }
 _family run_remeasure_contract_selftests
 # ── plan-contract-migration.sh: a migração do corpus PLANEJADA (dry-run) no --update (fase 2, 2026-10-21) ──────
