@@ -84212,6 +84212,14 @@ if check == "session-waiting":   # pergunta e permissão entram com o desde quan
     live([sess("s1", "waiting", waitingFor="input needed"), sess("s2", "waiting", "demo-ops", waitingFor="permission prompt"), sess("s3", repo="demo-core")])
     rec("s1", "question"); rec("s2", "permission"); rec("s3"); s, i = got()
     ok = s["status"] == "measured" and s["age_s"] == 0 and s["at"] and i == [("open", SINCE, "sessions/hub"), ("open", SINCE, "sessions/ops")] and not shape(run())
+elif check == "empty-phrase":   # «nada espera você» = todas as fontes medidas e zero item: alcançável, e cada fonte sozinha a derruba
+    says = lambda d: not d["items"] and all(s["status"] == "measured" for s in d["sources"])
+    def calm(): shutil.rmtree(asks, ignore_errors=True); os.makedirs(asks, mode=0o700); put([end()]); live([sess("s1")])
+    calm(); ok = says(run())
+    calm(); shutil.rmtree(asks); ok = ok and not says(run())
+    calm(); put([end(scope="1/1")]); ok = ok and not says(run())
+    calm(); live([], 1); ok = ok and not says(run())
+    calm(); live([sess("s1", "outro")]); ok = ok and not says(run())
 elif check == "session-real":   # o payload medido em 2026-12-24, 04:58 UTC, com uma AskUserQuestion aberta: busy aos 4 s, waiting aos 8 s
     live([sess("s1")]); a = got(); live([sess("s1", "waiting", waitingFor="input needed")]); b = got()
     ok = a[0]["status"] == b[0]["status"] == "measured" and a[1] == [] and b[1] == [("open", None, "sessions/hub")] and not shape(run())
@@ -84378,7 +84386,7 @@ CALLSPY
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
-  for kc_c in session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
+  for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
               session-list session-worktree session-public session-cache \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
@@ -84405,10 +84413,12 @@ session-missing~scene_calls.py~"degraded" if unknown or clash else~"degraded" if
 session-missing~scene_calls.py~rec["since"] if asks else None~rec["since"] if asks else pulse._iso(at).replace("+00:00", "Z")
 session-unknown~scene_calls.py~"degraded" if unknown or clash else~"degraded" if clash else
 session-residue~scene_calls.py~"degraded" if unknown or clash else~"degraded" if unknown else
+empty-phrase~scene_calls.py~.partition("/")[2]) < 2:~.partition("/")[2]) < 1:
+empty-phrase~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
 session-real~scene_calls.py~        if status == "waiting" or blocked:~        if r.get("waitingFor") == "permission prompt" or blocked:
 session-free-text~scene_calls.py~        if operator:~        if True:
 session-free-text~scene_calls.py~"sem motivo publicado")[:80]~"sem motivo publicado")
-session-unreadable~scene_calls.py~            os.close(fd)~            pass
+session-unreadable~scene_calls.py~            os.close(fd)\n    except (OSError, ValueError):~            pass\n    except (OSError, ValueError):
 session-missing~scene_calls.py~        if status == "waiting" or blocked:~        if (status == "waiting" and rec) or blocked:
 session-torn~scene_calls.py~ISO_RE.fullmatch(rec["since"])~True
 session-torn~scene_calls.py~ or rec.get("session_id") != sid~
@@ -84443,9 +84453,9 @@ remote~scene_calls.py~"unmeasured", "esta fonte não chega da outra máquina"~"m
 opaque~scene_calls.py~hmac.new(salt,~hmac.new(b"x",
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.R_OK
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.X_OK
-fd-leak~scene_calls.py~            os.close(fd)~            pass
+fd-leak~scene_calls.py~            os.close(fd)\n        rows = _rows(~            pass\n        rows = _rows(
 only-own-repo~scene_calls.py~.partition("/")[2]) < 2:~.partition("/")[2]) < 1:
-unknown-actor~scene_calls.py~    if unknown:~    if False:
+unknown-actor~scene_calls.py~    if unknown:\n        status,~    if False:\n        status,
 stable-reason~scene_calls.py~"; o censo está velho"~f"; o censo tem {pulse.human_age(age)}"
 public-since~scene_calls.py~        elif it["kind"] == "merge" and it["since"]:~        elif False:
 ask-cache~scene_calls.py~self.clock() - self.started >= self.ttl~False
@@ -85132,6 +85142,12 @@ if len(sys.argv)<3 or sys.argv[2] in ("ages","ages-adiantada","curta-de-uma-maqu
     os.unlink(note); ok("ages-ausente", json.loads(short(sc))["ages"]["notebook"] is None)
     one=copy.deepcopy(sc); del one["sources"]["notebook"]; one["actors"]=one["actors"][:1]; one["discover"]["source"]="local"
     import re; ok("curta-de-uma-maquina", re.fullmatch(rb'\{"same": true, "age_s": [0-9]+, "calls_ages": \[null, null, null\]\}', short(one)) is not None)
+def many():   # 20 leituras de uma pasta no lugar do retrato, e do retrato comum
+    for p in [base,local]*20:
+        try: A._read_remote(p)
+        except OSError: pass
+    return len(os.listdir("/proc/self/fd"))
+snap(local,R,T); n0=len(os.listdir("/proc/self/fd")); ok("descritor-fechado", many()==n0)
 sch=json.load(open(L.SCHEMA_PATH))
 def lint(x): return sorted({d[0] for d in L.lint(x,sch)})
 base_defects=L.lint(sc,sch); ok("lint-limpo", not base_defects)
@@ -85155,8 +85171,8 @@ import shutil; shutil.rmtree(base)
 PROBE_PY
   _out="$(python3 -I "${tmp}/probe.py" "${dir}" 2>&1)" || _rc=$?
   _n="$(printf '%s\n' "${_out}" | grep -c '^ok ')"
-  if [ "${_rc}" -eq 0 ] && [ "${_n}" -eq 44 ] && ! grep -q '^BAD' <<< "${_out}"; then
-    record_pass "scene_sources: 44 casos com duas fontes"
+  if [ "${_rc}" -eq 0 ] && [ "${_n}" -eq 45 ] && ! grep -q '^BAD' <<< "${_out}"; then
+    record_pass "scene_sources: 45 casos com duas fontes"
   else record_fail "scene_sources: casos" "rc ${_rc}, ${_n} ok: $(printf '%s\n' "${_out}" | grep -v '^ok ' | tail -3 | tr '\n' ' ')"; fi
   while IFS='~' read -r _case _from _to; do
     [ -n "${_case}" ] || continue
@@ -85175,6 +85191,7 @@ machine-fechada~re.compile(r"(?=.{1,63}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")~re.compile(
 atalho-no-arquivo~os.O_RDONLY | os.O_NOFOLLOW |~os.O_RDONLY |
 fifo~if not stat.S_ISREG(st.st_mode):~if False:
 fifo~ | os.O_NONBLOCK~
+descritor-fechado~        os.close(fd)~        pass
 grande-demais~if len(raw) > REMOTE_MAX:~if False:
 meta-de-fora-ignorado~None if machine else read_meta(~read_meta(
 sem-eco~            if machine:   # o que veio~            if False:   # o que veio
