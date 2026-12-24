@@ -2,7 +2,8 @@
 branch: fix/kg-vps-580-prepr-names-rule
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: dffa4193f90772bcd7df83bafe8070b64d64b1ff856f617e02205dde550875b6
+reviewed_code_sha256: e8c7dd38f87addff484c39cadf2a8ce7c303f20e9fd29926230312b4026bc17b
 reviewed_head: a1ebab30eaa2cf924127bfe8f72ee624fbef21b7
 findings_total: 14
 findings_real: 14
