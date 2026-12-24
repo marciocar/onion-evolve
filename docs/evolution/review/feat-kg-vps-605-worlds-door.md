@@ -2,7 +2,8 @@
 branch: feat/kg-vps-605-worlds-door
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 06910e445c4bb2e9e4e87deb09ad8f62e4fff85890f4cceaf0dc09c648cbdd80
+reviewed_code_sha256: a38bf37f872765413d7f9ba5fc6aa97e8e6585bd4e1b0d8c073d0bd7ac58877d
 reviewed_head: 6b99b304133bd080e9e1a5363b14838fb43f4074
 findings_total: 14
 findings_real: 14
