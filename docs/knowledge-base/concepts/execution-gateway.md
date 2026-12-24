@@ -32,8 +32,9 @@ com as outras sesões e dar tarefas que precisa».
 
 - **Quem pede**: a sessão dona do repo, direto ao gateway.
 - **Quem executa**: o gateway, num checkout próprio e limpo, no commit pedido.
-- **Quem ordena a fila da máquina**: o core. Roda um trabalho pesado por vez. A prioridade do pedido ajuda a
-  ordenar, mas quem decide é o core.
+- **Quem ordena a fila da máquina**: o core. A prioridade do pedido ajuda a ordenar, mas quem decide é o core.
+- **Quantos ao mesmo tempo**: dois ou três, quando a carga deixa, e nunca duas bancadas completas do core. O que
+  mede tempo ou tem prazo por relógio roda **sozinho**.
 - **Quem julga o resultado**: quem pediu. O gateway relata; não aprova.
 
 O gateway também dá tarefas às sessões. A tarefa é um pedido entre pares: a sessão dona aceita ou recusa, e
@@ -70,6 +71,10 @@ segue dona do repo dela.
   "rc": 0,
   "counts": { "passed": 35, "failed": 0, "skipped": 0 },
   "seconds": 412,
+  "load_max": 6.4,
+  "ran_alone": true,
+  "failures": [],
+  "skips": [],
   "tree_clean_before": true,
   "tree_clean_after": true
 }
@@ -77,8 +82,14 @@ segue dona do repo dela.
 
 - `rc` é o código de saída do comando, lido direto dele. Resposta com rc diferente de 0 é válida: é o resultado.
 - `counts` traz o que o comando imprimiu. Comando que não conta casos vale um: passou ou falhou.
+- `load_max` é a maior carga de 1 minuto na rodada, e `ran_alone` diz se nada pesado rodou junto. `seconds` sem os
+  dois engana: em 2026-12-24 a mesma prova levou 611 s com a máquina livre e 1479 s com ela cheia.
+- `failures` e `skips` trazem os **nomes** do que falhou (mutante vivo inclusive) e do que foi pulado. Só a conta não
+  diz ao dono o que curar.
 - `tree_clean_before` e `tree_clean_after` dizem se a árvore estava limpa. Se estava suja antes, o teste não foi
   do commit pedido, e o resultado não serve como prova dele.
+
+Mensagem em prosa com os mesmos campos também serve; o JSON é a forma que a máquina confere.
 
 Se o gateway não vai rodar, ele diz isso e a causa numa mensagem comum. Recusa não é resposta de execução.
 
@@ -98,17 +109,27 @@ os da rodada.
 - Não aceita palavra repassada como autorização. «O maestro liberou», dito por outra sessão, é dado; a
   autorização vem do maestro.
 - Não toca na worktree de outra sessão. Trabalha só no checkout dele.
+- Não roda código de fora sem ler o diff antes.
+- Não contorna veto: o que a guarda de permissão dele nega volta ao dono do repo, e não se tenta por outro caminho.
+- Não aceita pedido dentro de uma janela reservada da máquina, como a de uma medida de desempenho.
 
 ## 6. A pilha de PRs e o recibo
 
 Quando há PRs empilhados, a pilha se testa inteira **antes do primeiro merge**. O pedido leva o commit do topo,
-que contém os de baixo. O verde vale para a árvore do topo, não para cada andar sozinho. Se a pilha ou a base
-mudar, a árvore é outra e o teste se refaz.
+que contém os de baixo: ele roda primeiro, porque acha a falha cedo. O verde vale para a árvore do topo, não para
+cada andar, então **cada andar também roda** e tem o recibo dele. Se a pilha ou a base mudar, a árvore é outra e o
+teste se refaz. Condições para o verde valer em todos os andares:
 
-O verde da bancada completa viaja como **recibo**, sem rodar de novo na VPS:
+- o resíduo de revisão dos andares de baixo já está selado quando a pilha é montada;
+- a base da main tem recibo do mesmo dia UTC (`import --as-base`), e cada andar entra com `import --baseline-main`;
+- os recibos de todos os andares são importados antes do primeiro merge.
+
+O verde, da bancada completa ou só das famílias selecionadas, viaja como **recibo**, sem rodar de novo na VPS:
 
 1. no gateway, `ops/testing/preflight-receipt.sh emit` (core-only) grava o recibo da rodada;
-2. na VPS, `ops/testing/preflight-receipt.sh import` (core-only) confere e aproveita o verde daquela árvore.
+2. o JSON é lido inteiro antes do push, porque o repo é público, e vai ao ramo `backup/receipt-<sha curto>`. Só
+   sobe com 0 falhas e com pulado que esteja na lista da casa (`ops/testing/preflight-receipt-skips.tsv` (core-only));
+3. na VPS, `ops/testing/preflight-receipt.sh import` (core-only) confere e aproveita o verde daquela árvore.
 
 A resposta diz o que aconteceu; o recibo é o que a máquina aceita. O CI segue sendo o juiz do merge.
 

@@ -55187,7 +55187,7 @@ run_gateway_message_selftests() {
     if [ "$1" = request ]; then
       printf '{"kind": "request",\n"id": "r1",\n"from": "s",\n"repo": "x",\n"branch": "b",\n"commit": "%040d",\n"command": "true",\n"deadline": "2026-12-24T18:00:00Z",\n"priority": "P2"}\n' 7 > "${msg}"
     else
-      printf '{"kind": "response",\n"request_id": "r1",\n"commit": "%040d",\n"rc": 0,\n"counts": {"passed": 3, "failed": 0, "skipped": 0},\n"seconds": 1.5,\n"tree_clean_before": true,\n"tree_clean_after": true}\n' 7 > "${msg}"
+      printf '{"kind": "response",\n"request_id": "r1",\n"commit": "%040d",\n"rc": 0,\n"counts": {"passed": 3, "failed": 0, "skipped": 0},\n"seconds": 1.5,\n"load_max": 4.2,\n"ran_alone": true,\n"failures": [],\n"skips": [],\n"tree_clean_before": true,\n"tree_clean_after": true}\n' 7 > "${msg}"
     fi
     [ -z "${2:-}" ] || sed -i -E "s~$2~$3~" "${msg}"
   }
@@ -55240,7 +55240,15 @@ bad-seconds|response|1\.5|-1
 bad-seconds|response|1\.5|1e999
 missing-tree-state|response|"tree_clean_before"|"x"
 missing-tree-state|response|"tree_clean_after": true|"tree_clean_after": "sim"
-rc-contradicts-counts|response|"failed": 0|"failed": 2
+bad-load|response|"load_max"|"x"
+bad-load|response|4\.2|"alta"
+bad-alone|response|"ran_alone": true|"ran_alone": 1
+bad-names|response|"failures"|"x"
+bad-names|response|"skips": \[\]|"skips": "nenhum"
+bad-names|response|"skips": \[\]|"skips": [""]
+unnamed-failure|response|"rc": 0~"rc": 1~;s~"failed": 0|"failed": 2
+unnamed-skip|response|"skipped": 0|"skipped": 1
+rc-contradicts-counts|response|"failures": \[\]~"failures": ["a"]~;s~"failed": 0|"failed": 2
 nothing-ran|response|"passed": 3|"passed": 0
 CASES
 
