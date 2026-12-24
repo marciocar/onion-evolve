@@ -83296,7 +83296,8 @@ PY
       if [ "${ym}" = "ready False" ]; then record_pass "scene: (y2m) mutante que diz sempre ready: o retrato recusado deixa de ser error, e o (y2) o pega"
       else record_fail "scene: (y2m)" "o mutante leu «${ym}»"; fi
     else record_fail "scene: (y2m)" "âncora não casou 1 vez no scene_server.py"; fi
-    # (y3) arquivo do visor que sumiu responde 500 com JSON e o CSP, nunca a conexão fechada; o MUTANTE sem o try fecha
+    # (y3) arquivo do visor que sumiu responde 500 com JSON e o CSP, nunca a conexão fechada; o MUTANTE sem a captura cai na
+    #      rede geral do do_GET, que também dá 500 mas não nomeia o arquivo: quem os separa é o corpo, não o código
     rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
     rm -f "${sb}/gone/viewer/scene.css"
     _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"
@@ -83304,9 +83305,10 @@ PY
     if [ "${j}" = "2|1" ]; then record_pass "scene: (y3) arquivo do visor que sumiu dá 500 com JSON nomeando o arquivo, com o CSP"
     else record_fail "scene: (y3)" "lido=«${j}»"; fi
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/gone/scene_server.py" '                except OSError as exc:   # arquivo do visor sumiu' '                except ZeroDivisionError as exc:   # arquivo do visor sumiu'; then
-      _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"; ym="$(_sc_code "${u}/scene.css")"; _sc_srv_down
-      if [ "${ym}" != "500" ]; then record_pass "scene: (y3m) mutante sem a captura do OSError não responde 500 (lido «${ym}»): o (y3) depende dela"
-      else record_fail "scene: (y3m)" "o mutante ainda respondeu 500"; fi
+      _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"; curl -s -m 5 -o "${sb}/gone.mut" "${u}/scene.css" || true; _sc_srv_down
+      ym="$(cat "${sb}/gone.mut")"
+      if [ "${ym}" = '{"error": "internal: FileNotFoundError"}' ]; then record_pass "scene: (y3m) mutante sem a captura do OSError cai na rede geral e não nomeia o arquivo: o (y3) o pega"
+      else record_fail "scene: (y3m)" "o mutante respondeu «${ym:0:120}»"; fi
     else record_fail "scene: (y3m)" "âncora não casou 1 vez no scene_server.py"; fi
   fi
   # (s) o servidor escuta SÓ em 127.0.0.1, medido no socket (/proc/net/tcp: 0100007F); o MUTANTE escuta em 127.0.0.2
