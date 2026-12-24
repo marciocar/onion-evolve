@@ -2,7 +2,8 @@
 branch: fix/kg-vps-621-lint-parallel-name
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: faa9f12c6b33e01096749b401d1140ce885ea65d44882bd111acc363c654985f
+reviewed_code_sha256: 606eeed2dac176425baa5d67e8c930e6b3e0c3be38d115c5f769815ab9a2a115
 reviewed_head: 84e8206111a23291ed5379ae453f6159f5129552
 findings_total: 4
 findings_real: 4
