@@ -3,17 +3,17 @@ branch: feat/sac-1627-architect-command
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 87a2d1d3395675772632e461644fd566aa8d40cb
+reviewed_head: 5e464bf1ccc1337e5baf7afb561f5d6b101a843f
 findings_total: 18
 findings_real: 18
 findings_blocking: 4
 tokens: 162000
-duration_min: 63
+duration_min: 68
 findings_fixed: 16
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "cinco leituras isoladas: 4782be660, 836e0dfbf e 12a90a3b8 reprovadas; o delta até 38059285a aprovado; a quinta, depois do rebase até 87a2d1d33, aprovada"
+reviewer: "cinco leituras isoladas: 4782be660, 836e0dfbf e 12a90a3b8 reprovadas; o delta até 38059285a aprovado; a quinta, depois do rebase até 87a2d1d33, aprovada; o delta de uma linha até 5e464bf1c aprovado"
 nota: "tokens só da 3ª leitura; os das duas primeiras não foram medidos. Duração: 12 + 5 + 46 min, a 1ª aproximada. O total conta só o que está listado abaixo: da 2ª leitura só o bloqueante chegou a este resíduo. O custo da 4ª leitura não foi informado e fica fora das duas contas."
 ---
 
@@ -85,3 +85,9 @@ lint inteiros não rodaram naquela árvore.
 A main ganhou uma base de conhecimento, e a linha de contagem do `docs/onion/agents-reference.md` passou de 135 para 136.
 Um leitor isolado comparou o que o PR muda antes e depois do rebase: só essa linha difere, ela bate com o inventário, e
 nada da main se perdeu.
+
+## Sexta leitura: o delta até 5e464bf1c
+
+A completa de 24/12 reprovou o role-cut (k): o conferidor viaja e citava um comando que não viaja. A citação saiu, sem
+exceção na guarda. O leitor refez o predicado do caso: antes órfão, depois vazio. A família role_cut passou no notebook,
+no topo conjunto 48c7e558f. Aprovado.
