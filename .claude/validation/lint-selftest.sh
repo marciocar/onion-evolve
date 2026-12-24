@@ -53132,9 +53132,9 @@ run_regen_core_projections_selftests() {
     while IFS= read -r _d; do
       [ -n "${_d}" ] || continue
       grep -qF "${_d}" "${_core}" || _absent="${_absent}${_d} "
-    done < <(grep -ohE 'docs/onion/[a-z0-9-]+\.(md|json|html)' "${_ssot}" | sort -u)
+    done < <(bash "${_ssot}" --list-outputs)
     if [ -z "${_absent}" ]; then
-      record_pass "regen-core: (PARIDADE) toda projeção docs/onion que o regen do ADOTANTE fecha também está no regen do CORE"
+      record_pass "regen-core: (PARIDADE) toda projeção que o regen do ADOTANTE fecha também está no regen do CORE"
     else
       record_fail "regen-core: (PARIDADE)" "o core fecha MENOS que o adotante — fora do regen-core: ${_absent}— foi exatamente esta lacuna que reprovou 3 CI em 2026-09-30"
     fi
@@ -77630,7 +77630,86 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
   _ec_o2() { local o rc; _ec_state full "${sb}/td" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"; rm -f "${sb}/gatemark"
     o="$(unset ONION_CYCLE_PREPR_GATE; ECGATE="bash -c '[ \"\${ONION_CYCLE_PREPR_GATE:-}\" = 1 ] && touch ${sb}/gatemark'" _ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?
     EC_WHY="rc=${rc} ${o}"; [ -f "${sb}/gatemark" ] && ! grep -q 'o gate do pre-pr saiu' <<< "${o}"; }
-  _eccase "o gate do pre-pr recebe a marca do condutor" "cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1'})" "cwd=wt)" _ec_o2
+  _eccase "o gate do pre-pr recebe a marca do condutor" "'ONION_CYCLE_PREPR_GATE': '1', " "" _ec_o2
+  # (pp) KG-vps-580: a recusa do pre-pr nomeia as HARD e guarda o log, e a projeção velha recusa antes do lint inteiro.
+  #      Fixture tpp: um lint de mentira (HARD no ONION_LINT_HARD_FILE, SOFT só no stdout) e o regenerador REAL com um
+  #      gerador só, o inventory.sh. O regenerador real tem mais itens na lista: os sem gerador aqui saem UNREAD.
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/ppre "${sb}/tpp" origin/main
+  cp "${REPO_ROOT}/.claude/validation/regen-core-projections.sh" "${sb}/tpp/.claude/validation/"
+  cat > "${sb}/tpp/.claude/validation/lint-artifacts.sh" <<'LINT'
+#!/usr/bin/env bash
+: > "${PPD}/lint-ran"
+echo "VIOLATION: docs/s.md: REGRA 7 (só aviso)"
+for i in $(seq 1 "${PPN:-0}"); do
+  echo "VIOLATION: docs/h${i}.md: REGRA 99 (Teste ${i})"; echo "VIOLATION: docs/h${i}.md: REGRA 99 (Teste ${i})" >> "${ONION_LINT_HARD_FILE:-/dev/null}"
+done
+echo "recado no stderr" >&2; echo "FALHOU — ${PPN:-0} violação(ões) HARD"; [ "${PPN:-0}" = 0 ]
+LINT
+  printf '#!/usr/bin/env bash\n[ -z "${PPGEN:-}" ] || exit 1\nseq 1 30\n' > "${sb}/tpp/.claude/validation/inventory.sh"
+  mkdir -p "${sb}/tpp/docs/onion"; seq 1 30 > "${sb}/tpp/docs/onion/inventory.md"
+  "${G[@]}" -C "${sb}/tpp" add -A; "${G[@]}" -C "${sb}/tpp" commit -qm "feat: SAC-9"
+  # tpv: a mesma árvore com a projeção velha commitada
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/pvelha "${sb}/tpv" feat/ppre
+  seq 1 29 > "${sb}/tpv/docs/onion/inventory.md"; "${G[@]}" -C "${sb}/tpv" commit -qam "feat: SAC-9 velha"
+  _ec_pp() { local k="$1" wt="$2"; shift 2; rm -f "${sb}/lint-ran"   # <dir do SUT> <worktree> [VAR=valor…] → PPO, PPR
+    _ec_state full "${wt}" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+    PPO="$(ECGATE="${ECGATE-}" _ec_env env PPD="${sb}" "$@" bash "${k}/engineer-cycle.sh" advance SAC-9 pre-pr 2>&1)"; PPR=$?
+    EC_WHY="rc=${PPR} ${PPO}"; }
+  local PPO PPR
+  # (pp1) a HARD sai com regra e arquivo; a SOFT não entra como HARD; o log inteiro (com o stderr) fica no caminho dito
+  _ec_pp1() { local lg; _ec_pp "$1" "${sb}/tpp" PPN=1; lg="$(sed -n 's/^  log inteiro: //p' <<< "${PPO}")"
+    [ "${PPR}" = 1 ] && grep -q '^  VIOLATION: docs/h1.md: REGRA 99 (Teste 1)$' <<< "${PPO}" && ! grep -q '^  VIOLATION: docs/s.md' <<< "${PPO}" \
+      && ! grep -q 'além do teto' <<< "${PPO}" && [ -f "${lg}" ] && grep -q 'REGRA 7' "${lg}" && grep -q 'recado no stderr' "${lg}"; }
+  _eccase "a recusa do pre-pr nomeia a HARD com regra e arquivo" "named = {'ONION_LINT_HARD_FILE': hard_f}" "named = {}" _ec_pp1
+  _eccase "o log do pre-pr guarda a saída inteira, com o stderr" "stdout=lf, stderr=subprocess.STDOUT, cwd=wt" "stdout=lf, stderr=subprocess.DEVNULL, cwd=wt" _ec_pp1
+  # (pp2) acima do teto: 20 linhas e a conta das que ficaram de fora
+  _ec_pp2() { _ec_pp "$1" "${sb}/tpp" PPN=23
+    [ "${PPR}" = 1 ] && [ "$(grep -c '^  VIOLATION: ' <<< "${PPO}")" = 20 ] && grep -q 'e mais 3 linha(s) HARD além do teto de 20' <<< "${PPO}"; }
+  _eccase "o teto de linhas HARD diz quantas ficaram de fora" "if more > 0 else '')" "if False else '')" _ec_pp2
+  # (pp3) a projeção velha recusa ANTES do lint, com o arquivo e o comando que cura, sem tocar a worktree
+  _ec_pp3() { _ec_pp "$1" "${sb}/tpv"
+    [ "${PPR}" = 1 ] && [ ! -e "${sb}/lint-ran" ] && grep -q 'docs/onion/inventory.md' <<< "${PPO}" \
+      && grep -q 'bash .claude/validation/regen-core-projections.sh' <<< "${PPO}" && [ -z "$("${G[@]}" -C "${sb}/tpv" status --porcelain)" ]; }
+  _eccase "projeção velha recusa antes do lint inteiro" "            if stale:" "            if False:" _ec_pp3
+  # (pp4) o gerador que falha não vira «em dia»: a etapa diz que não mediu e o lint inteiro roda e decide
+  _ec_pp4() { _ec_pp "$1" "${sb}/tpv" PPGEN=1 PPN=1
+    [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'não medi a projeção gerada.*docs/onion/inventory.md' <<< "${PPO}" && grep -q 'REGRA 99' <<< "${PPO}"; }
+  _eccase "projeção não medida é dita e o lint inteiro decide" "            if unread:" "            if False:" _ec_pp4
+  # (pp5) projeção em dia: o lint inteiro roda e, verde, a etapa aceita. MUTANTE: a em dia lida como velha
+  _ec_pp5() { _ec_pp "$1" "${sb}/tpp"; rm -rf "${sb}/tpp/docs/evolution"
+    [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ]; }
+  _eccase "projeção em dia segue para o lint inteiro" "if k == 'STALE']" "if k]" _ec_pp5
+  # (pp6) o gate customizado: a saída livre não é lida como HARD, o log fica, e a projeção velha não o barra
+  _ec_pp6() { ECGATE="bash -c 'echo banana; exit 7'" _ec_pp "$1" "${sb}/tpv"
+    [ "${PPR}" = 1 ] && grep -q 'o gate do pre-pr saiu 7: banana$' <<< "${PPO}" && grep -q '^  log inteiro: /' <<< "${PPO}" || return 1
+    ECGATE=true _ec_pp "$1" "${sb}/tpv"; rm -rf "${sb}/tpv/docs/evolution"; [ "${PPR}" = 0 ] && [ ! -e "${sb}/lint-ran" ]; }
+  _eccase "gate customizado não supõe a saída nem mede projeção" "        if os.environ.get('CYCLE_PREPR_GATE'):" "        if False:" _ec_pp6
+  # (pp7) o --check do regenerador: velha rc 1 sem escrever; em dia (só ela com gerador) rc 3 pelo resto não medido;
+  #       papel fora do core e regime postmerge não julgam; gerador que falha sai UNREAD. Um mutante por comportamento.
+  _ec_pp7() { local o rc f="${sb}/tpv/docs/onion/inventory.md" v="${sb}/tpv/.claude/.onion-version" b; b="$(cat "${f}")"
+    o="$(bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?; EC_WHY="velha: rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q $'^STALE\tdocs/onion/inventory.md$' <<< "${o}" && [ "$(cat "${f}")" = "${b}" ] || return 1
+    o="$(bash "$1" --check "${sb}/tpp" 2>&1)"; rc=$?; EC_WHY="em dia: rc=${rc} ${o}"
+    [ "${rc}" = 3 ] && ! grep -q '/inventory.md' <<< "${o}" || return 1
+    printf 'role: adopted\n' > "${v}"; o="$(bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?; rm -f "${v}"; EC_WHY="papel: rc=${rc} ${o}"
+    [ "${rc}" = 3 ] && ! grep -q STALE <<< "${o}" || return 1
+    mkdir -p "${sb}/tpv/.github/workflows"; : > "${sb}/tpv/.github/workflows/onion-postmerge-writer.yml"
+    printf 'mode=postmerge\n' > "${sb}/tpv/.claude/validation/projection-mode.conf"; o="$(bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?
+    rm -r "${sb}/tpv/.github"; rm -f "${sb}/tpv/.claude/validation/projection-mode.conf"; EC_WHY="postmerge: rc=${rc} ${o}"
+    [ "${rc}" = 3 ] && ! grep -q STALE <<< "${o}" || return 1
+    o="$(PPGEN=1 bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?; EC_WHY="gerador falho: rc=${rc} ${o}"
+    [ "${rc}" = 3 ] && grep -q $'^UNREAD\tdocs/onion/inventory.md$' <<< "${o}"; }
+  local _pp _ppi _ppm; for _pp in 'o --check não escreve na worktree|_check=1; shift|shift' \
+      'o --check acusa a velha|_stale=1; fi|fi' 'o --check não julga fora do core|(adopted.hub.standalone)|(nenhum)' \
+      'o --check não julga no regime postmerge|= postmerge|= nenhum' 'o --check diz o gerador que falhou|_piso}" \]; then printf|_piso}" ]; then : printf'; do
+    cp "${REPO_ROOT}/.claude/validation/regen-core-projections.sh" "${sb}/rg.sh"; _ppi=1; _ppm=1
+    _ec_pp7 "${sb}/rg.sh" && _ppi=0
+    if [ "${_ppi}" = 0 ]; then record_pass "engineer_cycle: ${_pp%%|*}"; else record_fail "engineer_cycle: ${_pp%%|*}" "${EC_WHY}"; fi
+    sed "s~$(cut -d'|' -f2 <<< "${_pp}")~$(cut -d'|' -f3 <<< "${_pp}")~" "${sb}/rg.sh" > "${sb}/rg-mut.sh"
+    _ec_pp7 "${sb}/rg-mut.sh" && _ppm=0
+    _prove_mutation "engineer_cycle: ${_pp%%|*} (MUT)" "${sb}/rg.sh" "${sb}/rg-mut.sh" "${_ppi}" "${_ppm}"
+    "${G[@]}" -C "${sb}/tpv" checkout -q -- docs
+  done
   # (o3) a casa do carimbo é uma só: o STAMP_DIR do condutor é o ONION_CYCLE_STAMP_DIR que a lib tira do hash de código
   local _sd_py _sd_sh; _sd_py="$(sed -n "s/^STAMP_DIR = '\(.*\)'$/\1/p" "${sut}")"
   _sd_sh="$(bash -c '. "$1" >/dev/null 2>&1; printf %s "${ONION_CYCLE_STAMP_DIR:-}"' _ "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh")"
