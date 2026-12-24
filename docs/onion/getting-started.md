@@ -44,4 +44,4 @@ Após instalar o Sistema Onion no projeto, você deve ver a seguinte estrutura:
 ```
 seu-projeto/
 ├── .claude/
-│   ├── commands/           # 126 comandos em 11 categorias
+│   ├── commands/           # 127 comandos em 11 categorias

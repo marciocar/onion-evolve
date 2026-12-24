@@ -8,7 +8,7 @@
 
 | Recurso | Quantidade |
 |---------|-----------:|
-| Comandos invocáveis | **126** |
+| Comandos invocáveis | **127** |
 | Agentes | **51** |
 | Skills | **16** |
 | Knowledge Bases | **135** |
@@ -17,7 +17,7 @@
 
 | Categoria | Comandos |
 |-----------|---------:|
-| `meta/` | 52 |
+| `meta/` | 53 |
 | `product/` | 21 |
 | `engineer/` | 14 |
 | `docs/` | 13 |
@@ -29,7 +29,7 @@
 | `quick/` | 1 |
 | `development/` | 1 |
 | _root_ (`onion`, `warm-up`, `catch-up`) | 3 |
-| **Total** | **126** |
+| **Total** | **127** |
 
 ## Agentes por categoria (9 categorias)
 

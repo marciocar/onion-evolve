@@ -9,36 +9,48 @@
 # ⚠️ O REGISTRO É CÓDIGO: --run executa o `check.cmd` de cada item com a conta de quem chama. Revise mudança nele
 #   como se revisa um script. O registro de OUTRO repo só executa com --run-foreign, que é a sua palavra de que o leu.
 #
-# Uso : architecture-registry-check.sh [--repo <dir>] [--run [--run-foreign]]
+# Uso : architecture-registry-check.sh [--repo <dir>] [--run|--report [--all]] [--run-foreign]
 #   sem --run   valida só a forma; nenhum comando roda
 #   --run       valida a forma, roda cada check com o teto dele (max_s) e imprime id · ring · owner · estado
+#   --report    o medidor do /meta:architect: roda os checks (até 4 juntos, 12 s no total) e imprime o que está de pé,
+#               violado, vencido, entrando e saindo, cada item com dona e próximo passo; depois os EMERGENTES, lidos dos
+#               nós de docs/evolution/dissect/*, docs/evolution/research/radar-* e dos `kg:` do radar-baselines.yaml.
+#               Teto de 5 itens por seção, com o corte dito; --all tira o teto. Só lê.
 #   --repo      o mesmo arquivo noutro repo (padrão: o repo deste script); os comandos rodam na pasta dele
 # Exit: 0 forma certa (com --run: nada violado e nada sem medida) · 1 forma errada ou item VIOLADO ·
 #       2 não medido (registro ou PyYAML ausente, item que não mediu) ou uso errado. O 1 vence o 2.
+#       No --report: 0 nada vencido nem violado · 1 há item vencido ou violado · 2 não mediu (registro ausente ou com
+#       forma errada, check sem medida, fonte ilegível). Também ali o 1 vence o 2, e a lacuna sai escrita.
 #
 # HARD (rc 1): unreadable-yaml · empty-registry · bad-item · missing-field · missing-owner · missing-evidence ·
 #   bad-id · duplicate-id · bad-text (controle ou não texto) · unknown-top-field · unknown-field · unknown-kind ·
-#   unknown-ring · missing-retire-by · bad-date · future-date · expired-retire-by · bad-check · evidence-not-found
+#   unknown-ring · missing-retire-by · bad-date · future-date · bad-check · evidence-not-found
 #   (caminho) · evidence-node-not-found (o id não está em `nodes` do grafo). Alias e âncora de YAML não são aceitos.
+# AVISO (não muda o rc da forma nem do --run): expired-retire-by — o prazo de saída venceu, e a dona é avisada.
+# Vencido no --report: `last_verified` há mais de 30 dias (a cadência de ferramenta das dissecações); `retire_by` passado;
+#   item emergente cujo grafo de evidência passou do `review_after`; dissecação fora do registro que passou do dela.
 # Estado do item: rc 0 do comando = de pé · rc 1 = VIOLADO · qualquer outro rc ou teto estourado = não medido ·
 #   sem check = declarado (ninguém conferiu, e o resumo diz quantos são).
 # TETO: não abre a URL da evidência; não prova que o comando só lê nem que ele mede o que o item afirma; comando que
 #   quebra com rc 1 sai VIOLADO, nunca de pé. O grupo de processos do comando morre ao fim dele; processo que troca
-#   de sessão (setsid) escapa disso e pode sobreviver.
+#   de sessão (setsid) escapa disso e pode sobreviver. O --report só vê SUPERSEDES declarado nos grafos que ele lê, e
+#   casa emergente com registro pelo caminho em `evidence`, nunca pelo nome.
 # Determinístico, sem LLM. Exercitado por lint-selftest.sh (run_architecture_registry_selftests).
 # =============================================================================
 set -uo pipefail
 export LC_ALL=C
 
-usage() { echo "uso: architecture-registry-check.sh [--repo <dir>] [--run [--run-foreign]]" >&2; exit 2; }
+usage() { echo "uso: architecture-registry-check.sh [--repo <dir>] [--run|--report [--all]] [--run-foreign]" >&2; exit 2; }
 OWN="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)" || exit 2
-REPO="${OWN}"; RUN=0; FOREIGN=0
+REPO="${OWN}"; RUN=0; FOREIGN=0; REPORT=0; ALL=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --repo) [ -n "${2:-}" ] || usage; REPO="$2"; shift ;;
     --run) RUN=1 ;;
+    --report) RUN=1; REPORT=1 ;;
+    --all) ALL=1 ;;
     --run-foreign) FOREIGN=1 ;;
-    -h|--help) sed -n '2,31p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,/^# =====/p' "$0"; exit 0 ;;
     *) usage ;;
   esac
   shift
@@ -46,20 +58,22 @@ done
 [ -d "${REPO}" ] || { echo "architecture-registry: repo inexistente: ${REPO}" >&2; exit 2; }
 REPO="$(cd "${REPO}" && pwd -P)" || exit 2
 [ "${FOREIGN}" = 0 ] || [ "${RUN}" = 1 ] || usage
+[ "${ALL}" = 0 ] || [ "${REPORT}" = 1 ] || usage
 if [ "${RUN}" = 1 ] && [ "${REPO}" != "${OWN}" ] && [ "${FOREIGN}" = 0 ]; then
-  echo "architecture-registry: o registro é de outro repo e --run executa os comandos dele. Leia o registro e repita com --run-foreign." >&2
+  echo "architecture-registry: o registro é de outro repo e --run e --report executam os comandos dele. Leia o registro e repita com --run-foreign." >&2
   exit 2
 fi
 command -v python3 >/dev/null 2>&1 || { echo "architecture-registry: python3 ausente, NÃO MEDIDO" >&2; exit 2; }
 
-PYTHONIOENCODING=utf-8 python3 -I -X utf8 - "${REPO}" "${RUN}" <<'PY'
-import datetime, os, re, signal, subprocess, sys, time, unicodedata
+PYTHONIOENCODING=utf-8 python3 -I -X utf8 - "${REPO}" "${RUN}" "${REPORT}" "${ALL}" <<'PY'
+import datetime, glob, os, re, signal, subprocess, sys, time, unicodedata
+from concurrent.futures import ThreadPoolExecutor
 try:
     import yaml
 except ImportError:
     print("architecture-registry: PyYAML ausente, NÃO MEDIDO", file=sys.stderr); sys.exit(2)
 
-repo, run = sys.argv[1], sys.argv[2] == "1"
+repo, run, report, show_all = sys.argv[1], *(a == "1" for a in sys.argv[2:5])
 REL = "docs/onion/architecture-registry.yaml"
 KINDS = ("library", "pattern", "environment", "tool")
 RINGS = ("emerging", "in_use", "retiring")
@@ -67,7 +81,9 @@ FIELDS = {"id", "kind", "ring", "owner", "what", "evidence", "where_runs", "chec
 NOW = datetime.datetime.now(datetime.timezone.utc)
 # «hoje» muda com o fuso: só é futuro, ou vencido, o que o é em qualquer lugar da Terra
 LATEST, EARLIEST = (NOW + datetime.timedelta(hours=14)).date(), (NOW - datetime.timedelta(hours=12)).date()
-problems = []
+problems, notices = [], []
+REVIEW_DAYS, AXIS_DAYS, CAP, WORKERS, BUDGET_S = 30, 45, 5, 4, 12
+stop_at = time.monotonic() + BUDGET_S if report else float("inf")
 
 
 def clean(value):  # o registro pode ser de outro repo: nada de controle no terminal
@@ -76,6 +92,10 @@ def clean(value):  # o registro pode ser de outro repo: nada de controle no term
 
 def bad(where, code, message):
     problems.append(f"HARD  {code}  {clean(where)}: {message}")
+
+
+def warn(where, code, message):
+    notices.append(f"AVISO  {code}  {clean(where)}: {message}")
 
 
 def filled(value):
@@ -164,7 +184,7 @@ def check_item(item, seen, n):
     seen_on, leaves_on = to_date(item.get("last_verified")), to_date(item.get("retire_by"))
     if (seen_on is None or (item.get("retire_by") is not None and leaves_on is None)): bad(where, "bad-date", "`last_verified` e `retire_by` são AAAA-MM-DD")
     if (seen_on is not None and seen_on > LATEST): bad(where, "future-date", "`last_verified` está no futuro")
-    if (leaves_on is not None and leaves_on < EARLIEST): bad(where, "expired-retire-by", "o prazo de saída venceu: tire o item ou decida um prazo novo")
+    if (leaves_on is not None and leaves_on < EARLIEST): warn(where, "expired-retire-by", f"dona {clean(item.get('owner'))}: o prazo de saída venceu; tire o item ou decida um prazo novo")
     if (not filled(item.get("evidence"))): bad(where, "missing-evidence", "sem evidência o item é opinião")
     if filled(item.get("evidence")) and "evidence" not in broken_text: check_evidence(where, item["evidence"].strip())
     if "check" in item:
@@ -174,12 +194,14 @@ def check_item(item, seen, n):
 
 
 def measure(check):
+    if time.monotonic() >= stop_at:
+        return "unmeasured", f"os {BUDGET_S} s do relatório acabaram antes"
     try:
         proc = subprocess.Popen(["bash", "-o", "pipefail", "-c", check["cmd"]], cwd=repo, stdin=subprocess.DEVNULL,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError as err:
         return "unmeasured", clean(err.strerror)
-    deadline, ended = time.monotonic() + check["max_s"], None
+    deadline, ended = min(time.monotonic() + check["max_s"], stop_at), None
     while ended is None and time.monotonic() < deadline:
         # WNOWAIT: o líder fica zumbi, então o número do grupo segue dele até o killpg abaixo
         ended = os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOWAIT | os.WNOHANG)
@@ -188,9 +210,194 @@ def measure(check):
     os.killpg(proc.pid, signal.SIGKILL)   # também na saída normal: filho deixado no fundo não sobrevive ao check
     rc = proc.wait()
     if ended is None:
-        return "unmeasured", f"teto de {check['max_s']} s"
+        return "unmeasured", f"teto de {check['max_s']} s" if deadline < stop_at else f"teto de {BUDGET_S} s do relatório"
     state = "up" if rc == 0 else "violated" if rc == 1 else "unmeasured"
     return state, f"rc {rc}"
+
+
+gaps = []
+
+
+def read_yaml(rel):
+    """O documento, ou None com a lacuna anotada: fonte ilegível nunca vira zero."""
+    full = inside(rel)
+    if full is None:
+        gaps.append(f"{rel}: não existe no repo")
+        return None
+    try:
+        with open(full, encoding="utf-8") as fh:
+            doc = yaml.load(fh, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+        if isinstance(doc, dict):
+            return doc
+        gaps.append(f"{rel}: não é um mapa")
+    except (yaml.YAMLError, ValueError, TypeError, OSError, RecursionError) as err:
+        gaps.append(f"{rel}: ilegível ({type(err).__name__})")
+    return None
+
+
+def read_graph(rel):
+    doc = read_yaml(rel)
+    if doc is None:
+        return None
+    nodes = doc.get("nodes")
+    if not isinstance(nodes, list) or not nodes or not all(isinstance(n, dict) and isinstance(n.get("id"), str) for n in nodes):
+        gaps.append(f"{rel}: sem lista de nós legível")
+        return None
+    meta = doc.get("meta") if isinstance(doc.get("meta"), dict) else {}
+    edges = [e for k in ("edges", "external_edges") if isinstance(doc.get(k), list) for e in doc[k] if isinstance(e, dict)]
+    return {"meta": meta, "nodes": nodes, "edges": edges}
+
+
+def find_graphs(pattern):
+    folders = sorted(f for f in glob.glob(os.path.join(repo, pattern)) if os.path.isdir(f))
+    if not folders:
+        gaps.append(f"{pattern}: nenhuma pasta")
+    found = []
+    for folder in folders:
+        inner = sorted(glob.glob(os.path.join(glob.escape(folder), "*.kg.yaml")))
+        if not inner:
+            gaps.append(f"{os.path.relpath(folder, repo)}: pasta sem grafo")
+        found += [os.path.relpath(g, repo) for g in inner]
+    return found
+
+
+def past(day):
+    return day is not None and day < EARLIEST
+
+
+def owner_of(node):
+    return clean(node["owner"]) if filled(node.get("owner")) else "sem dona"
+
+
+def dissections(paths, graphs, replaced, known):
+    """Uma linha por dissecação que ainda pode entrar: (vencida, no registro, texto). Rejeitada só se conta."""
+    rows, rejected = [], 0
+    for rel in paths:
+        g = graphs.get(rel)
+        if g is None:
+            continue
+        name = clean(g["meta"].get("x_dissect_tool") or g["meta"].get("id") or rel)
+        verdicts = [n for n in g["nodes"] if filled(n.get("x_dissect_verdict")) and n.get("status") not in ("refuted", "superseded")]
+        live = [n for n in verdicts if (rel, n["id"]) not in replaced]
+        if live and all(n["x_dissect_verdict"] == "rejeitar" and n.get("status") != "open" for n in live):
+            rejected += 1
+            continue
+        node = next((n for n in live if n["x_dissect_verdict"] != "rejeitar" or n.get("status") == "open"), None)
+        if node is None:
+            heir = next((replaced[(rel, n["id"])] for n in verdicts if (rel, n["id"]) in replaced), None)
+            node, what = {}, f"veredito superado por {clean(heir)}" if heir else "sem veredito"
+            step = "ler o nó que o superou e pôr o item no registro" if heir else "dar o veredito"
+        elif node.get("status") == "open":
+            what, step = f"{clean(node['x_dissect_verdict'])}, proposta aberta", "selar o veredito"
+        elif node["x_dissect_verdict"] == "parquear":
+            what, step = "parquear", "conferir o gatilho de reabertura"
+        else:
+            what, step = clean(node["x_dissect_verdict"]), "pôr no registro como emerging, ou dizer por que não"
+        due = to_date(g["meta"].get("review_after"))
+        late = past(due)
+        listed = any(e == rel or e.startswith(rel + "#") for e in known)
+        when = f"; revisão venceu em {due}" if late else ""
+        rows.append((late, listed, due or datetime.date.max, f"{name} · {what} · dona: {owner_of(node)} · próximo: {step}{when}"))
+    rows.sort(key=lambda r: (not r[0], r[2], r[3]))
+    return rows, rejected
+
+
+def radar_open(paths, graphs, replaced, known):
+    rows = []
+    for rel in paths:
+        for n in (graphs.get(rel) or {"nodes": []})["nodes"]:
+            if n.get("node_type") not in ("question", "decision") or n.get("status") != "open" or (rel, n["id"]) in replaced:
+                continue
+            impact = n["impact"] if type(n.get("impact")) in (int, float) else 0
+            base = str(graphs[rel]["meta"].get("baseline") or "")
+            text = f"{clean(n['id'])} · impacto {impact}, rodada {clean(base) or 'sem data'} · dona: {owner_of(n)} · próximo: responder, ou fechar no grafo"
+            rows.append((False, f"{rel}#{n['id']}" in known, (base, impact), text))
+    rows.sort(key=lambda r: r[2], reverse=True)   # a rodada mais nova primeiro, depois o impacto
+    return rows
+
+
+def section(title, rows, empty="nada"):
+    print(f"\n{title} ({len(rows)})")
+    shown = rows if show_all else rows[:CAP]
+    for row in shown:
+        print(f"- {row}")
+    if not rows:
+        print(f"- {empty}")
+    if len(rows) > len(shown):
+        names = [r.split(" · ")[0] for r in rows[len(shown):]]
+        rest = f" e mais {len(names) - 8}" if len(names) > 8 else ""
+        print(f"- cortados {len(names)} pelo teto de {CAP} (--all mostra): {', '.join(names[:8])}{rest}")
+
+
+def full_report(items):
+    with ThreadPoolExecutor(WORKERS) as pool:
+        states = list(pool.map(lambda i: measure(i["check"]) if "check" in i else ("declared", ""), items))
+    known = {i["evidence"].strip() for i in items}
+    dissect_paths = find_graphs("docs/evolution/dissect/*")
+    radar_paths = find_graphs("docs/evolution/research/radar-*")
+    baselines = read_yaml("docs/onion/radar-baselines.yaml")
+    axes = baselines.get("axes") if baselines else []
+    if not isinstance(axes, list) or not all(isinstance(a, dict) for a in axes):
+        gaps.append("docs/onion/radar-baselines.yaml: sem lista de eixos legível")
+        axes = []
+    for axis in axes:
+        if filled(axis.get("kg")) and axis["kg"] not in radar_paths:
+            radar_paths.append(axis["kg"])
+    read = {rel: read_graph(rel) for rel in dissect_paths + radar_paths}
+    replaced = {}
+    for rel, g in read.items():
+        for e in g["edges"] if g else []:
+            if e.get("edge_type") == "SUPERSEDES" and isinstance(e.get("to"), str):
+                target, _, node = e["to"].rpartition("#")
+                replaced[(target or rel, node)] = str(e.get("from"))
+
+    up, declared, broken, late, entering, leaving = [], [], [], [], [], []
+    for item, (state, why) in zip(items, states):
+        head, seen_on, leaves_on = f"{item['id']} · dona: {clean(item['owner'])}", to_date(item["last_verified"]), to_date(item.get("retire_by"))
+        due = seen_on + datetime.timedelta(days=REVIEW_DAYS)
+        if past(due):
+            late.append(f"{head} · conferido em {seen_on} · próximo: reconferir e gravar last_verified")
+        if item["ring"] == "emerging":
+            rel = item["evidence"].strip().partition("#")[0]
+            if rel.endswith(".kg.yaml") and rel not in read:
+                read[rel] = read_graph(rel)
+            study = to_date(read[rel]["meta"].get("review_after")) if read.get(rel) else None
+            if past(study):
+                late.append(f"{head} · a revisão do estudo venceu em {study} · próximo: refazer o estudo, ou decidir o anel")
+            entering.append(f"{head} · próximo: {'refazer o estudo vencido' if past(study) else 'decidir se passa a in_use ou sai'}")
+        if item["ring"] == "retiring":
+            if past(leaves_on):
+                late.append(f"{head} · AVISO à dona: o prazo de saída venceu em {leaves_on} · próximo: tirar o item, ou decidir prazo novo")
+            leaving.append(f"{head} · prazo {leaves_on} · próximo: tirar do uso até o prazo" + (" (vencido)" if past(leaves_on) else ""))
+        if state == "violated":
+            broken.append(f"{head} · VIOLADO · próximo: rodar o check à mão e corrigir")
+        elif state == "unmeasured":
+            broken.append(f"{head} · não medido ({why}) · próximo: rodar o check à mão")
+        elif item["ring"] == "in_use":
+            (up if state == "up" else declared).append(f"{head} · próximo: {'reconferir' if state == 'up' else 'escrever um check, ou reconferir à mão'} até {due}")
+
+    studies, rejected = dissections(dissect_paths, read, replaced, known)
+    questions = radar_open(radar_paths, read, replaced, known)
+    mark = lambda rows: [r[3] + ("" if r[1] else " · FORA DO REGISTRO") for r in rows]
+    stale = [f"{clean(a.get('id'))} ({clean(a.get('last_run'))})" for a in axes
+             if to_date(a.get("last_run")) is None or past(to_date(a["last_run"]) + datetime.timedelta(days=AXIS_DAYS))]
+    print(f"Arquiteto: {len(items)} itens no registro, {len(studies) + rejected} dissecações e {len(radar_paths)} grafos de radar")
+    section("VIOLADO OU NÃO MEDIDO", broken)
+    section("VENCEU A REVISÃO", late)
+    section("ENTRANDO", entering)
+    section("SAINDO", leaving)
+    section("DE PÉ, medido agora", up)
+    section("DECLARADO, em uso sem conferência", declared)
+    section(f"EMERGENTE das dissecações; {rejected} rejeitadas não entram", mark(studies))
+    section("EMERGENTE do radar, pergunta ou decisão aberta", mark(questions))
+    if stale:
+        print(f"\nEixos do radar sem rodada há mais de {AXIS_DAYS} dias: {', '.join(stale)}")
+    if gaps:
+        section("LACUNA, fonte que não foi lida", [clean(g) for g in gaps])
+    violated = sum(s == "violated" for s, _ in states)
+    overdue = len(late) + sum(r[0] and not r[1] for r in studies)
+    print(f"\n{overdue} vencidos, {violated} violados, {sum(s == 'unmeasured' for s, _ in states)} não medidos, {len(gaps)} lacunas de fonte")
+    return 1 if overdue or violated else 2 if gaps or any(s == "unmeasured" for s, _ in states) else 0
 
 
 path = os.path.join(repo, REL)
@@ -216,7 +423,14 @@ for n, item in enumerate(items, 1):
         check_item(item, seen, n)
     if (not isinstance(item, dict)): bad(f"item {n}", "bad-item", "não é um mapa")
 
-for line in problems:
+if report and problems:
+    for line in problems:
+        print(line)
+    print("architecture-registry: a forma está errada, então nada foi medido (NÃO MEDIDO)")
+    sys.exit(2)
+if report:
+    sys.exit(full_report(items))
+for line in problems + notices:
     print(line)
 print(f"architecture-registry: {len(items)} item(ns), {len(problems)} erro(s) de forma")
 if problems:
