@@ -92,6 +92,9 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
    do mesmo id há mais de 15 min, e `AGENT_SILENT` quando o agente se calou sem pendência e sem fim; mede o SINTOMA, não a
    causa (aprovação sem quem responda, comando pendurado, harness travado e ferramenta longa legítima saem iguais), e não
    sabe se o processo do subagente ainda vive.
+   **Decidido e parado (KG-vps-517, 2026-12-24):** o card que o maestro decidiu ou cobrou e que segue sem começar há 24 h
+   sai no topo, com as horas, e a batida não cala enquanto houver um, com qualquer carga. A sessão dona começa o card ou
+   registra nele `ADIADO até AAAA-MM-DD: <motivo>`. O critério exato e o teto de leitura estão no `/meta:baton`.
 
 8. **Toda peça estratégica tem sessão dona e patrocinador humano; peça sem dono é aviso, nunca bloqueio.** Selado pelo
    maestro em 2026-11-12 (`D_BACKBONE_OWNER_1112`), no molde do kg-ssot: a peça é o membro com `piece: true` no

@@ -75644,6 +75644,161 @@ BP_CP
     [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q 'ORPHAN_HEAVY pid 6001 .*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001' <<< "${q}"; }
   _bpcase "(cp5) órfão pesado não deixa a batida calar no --quiet" \
     "changed = changed or bool(HEAVY)" "changed = changed or False" _bp_cp5
+  # ── DECIDIDO E PARADO (KG-vps-517) e DOIS PROCESSOS NO MESMO ID (KG-vps-502), 2026-12-24 ──────────────────────────────
+  # Um tm.sh falso: item.list devolve os cards, comment.list os comentários do card, e cada comment.list é contado.
+  local dd="${sb}/decided"; mkdir -p "${dd}"
+  python3 - "${dd}" "${NOW}" <<'BP_DD'
+import datetime, json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+def at(h): return datetime.datetime.fromtimestamp(now - h * 3600, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+def day(n): return (datetime.datetime.fromtimestamp(now, datetime.timezone.utc) + datetime.timedelta(days=n)).strftime('%Y-%m-%d')
+I, C = [], {}
+def card(cid, born=100, origin='pedido', desc='texto', comments=(), st='backlog', title='[beta] card'):
+    cs = [{'createdAt': at(h), 'body': b} for h, b in comments]
+    I.append({'identifier': cid, 'title': f'{title} {cid}', 'description': f'{desc}\n\nOrigem: {origin}', 'state': {'type': st}, 'priority': 2,
+              'createdAt': at(born), 'updatedAt': cs[-1]['createdAt'] if cs else at(born)})
+    C[cid] = cs
+D = 'DECISÃO do maestro (opção A): fazer'
+card('DD-1', comments=[(72, D), (5, 'andamento, sem começar')])
+card('DD-2', origin='achado', comments=[(72, D)])
+card('DD-3', comments=[(3, D)])
+card('DD-4', comments=[(72, 'critérios:\n- decisão do maestro registrada\nfalta a decisão do maestro')])
+card('DD-5', comments=[(72, D)], st='started')
+card('DD-6', desc='# Título\n\nDecisão do maestro de ontem: fazer', title='sem prefixo')
+card('DD-7', comments=[(72, D), (40, f'ADIADO até {day(5)}: espera a peça')])
+card('DD-8', comments=[(72, D), (60, f'ADIADO até {day(-1)}: espera a peça')])
+card('DD-9', comments=[(72, D), (40, f'ADIADO até {day(5)}:')])
+card('DD-10', comments=[(90, D), (60, f'ADIADO até {day(5)}: espera'), (30, 'Cobrança do maestro: e aí?')])
+json.dump({'issues': I}, open(f'{d}/issues.json', 'w'))
+json.dump({'issues': [i for i in I if i['identifier'] == 'DD-6']}, open(f'{d}/one.json', 'w'))
+for k, v in C.items(): json.dump({'comments': v}, open(f'{d}/{k}.json', 'w'))
+# casos do refutador, um card por lista e sem prefixo de dono (sem oferta que acorde a batida)
+def solo(name, *a, **k):
+    I.clear(); C.clear(); card(*a, title=k.pop('title', 'sem prefixo'), **k)
+    json.dump({'issues': I}, open(f'{d}/{name}.json', 'w'))
+    for c, v in C.items(): json.dump({'comments': v}, open(f'{d}/{c}.json', 'w'))
+solo('k0b', 'K-0', comments=[(72, D), (2, 'comentário novo')])
+solo('k0', 'K-0', comments=[(72, D)])
+solo('u0', 'U-0', comments=[(72, D)])
+solo('x0', 'X-0', comments=[(72, D)])
+open(f'{d}/X-0.json', 'wb').write(b'{"comments":[{"createdAt":"2026-10-01T00:00:00Z","body":"a\xffb"}]}')
+solo('b0', 'B-0', comments=[(72, D), (40, 'ADIADO até 2026-25-12: espera a peça')])
+solo('t0', 'T-0', desc='Decisão do maestro: fazer', title='a\x1b[2K\x1b[1A`b`\u202e\x07 fim')
+BP_DD
+  printf '#!/bin/sh\ncase "$1" in item.list) cat "%s/${BP_DDLIST:-issues}.json" ;; comment.list) echo "$2" >> "${BP_DDCALLS:-/dev/null}"; [ "$2" != "${BP_DDFAIL:-}" ] || exit 1; cat "%s/$2.json" ;; *) exit 9 ;; esac\n' "${dd}" "${dd}" > "${dd}/tm.sh"
+  _bpdd() { local st="${BP_DDST:-${sb}/st-dd-$(date +%N)}"; [ -d "${st}" ] || cp -r "${sb}/state-bl" "${st}"
+    BATON_DECIDED_CALLS="${BP_DDCAP:-20}" BP_TM="${dd}/tm.sh" BP_STATE="${st}" _bpr "$@"; }
+  _bp_ds1() { local a m; a="$(_bpdd "$1" --tsv)"; m="$(_bpdd "$1")"
+    BP_WHY="$(grep '^decided' <<< "${a}" | cut -f1,2,5,8 | tr '\t\n' ' |') · topo: $(head -1 <<< "${m}")"
+    [ "$(awk -F'\t' '$1=="decided_stalled"{print $2}' <<< "${a}" | LC_ALL=C sort | tr '\n' ' ')" = "DD-1 DD-10 DD-6 DD-8 DD-9 " ] \
+      && grep -q "^decided_stalled${T}DD-1${T}DECIDED_STALLED${T}beta${T}4320${T}.*parado há 72 h · dono beta\$" <<< "${a}" \
+      && grep -q "^decided_stalled${T}DD-10${T}.*parado há 30 h" <<< "${a}" \
+      && grep -q '^DECIDIDO E PARADO: DD-6 «sem prefixo DD-6» · decidido em .* · parado há 100 h · dono NÃO DECLARADO$' <<< "$(head -1 <<< "${m}")"; }
+  _bpcase "(ds1) o card decidido e não começado sai no topo, com a data, as horas e o dono" \
+    "        if DECIDED_MARK.search(body): out['marks'].append(t)" "        pass" _bp_ds1
+  _bpcase "(ds1b) a decisão escrita na descrição também conta" "([born] if in_desc and born is not None else [])" "[]" _bp_ds1
+  _bpcase "(ds1c) só card de origem «pedido»" "        if not ORIGIN_ASKED.search(desc): continue" "        pass" _bp_ds1
+  _bpcase "(ds1d) decisão de menos de 24 h não acusa" "        if now - since_d < decided_h * 3600: continue" "        pass" _bp_ds1
+  _bpcase "(ds1e) a marca só vale no começo da linha, fora de item de lista" "r'^[ \\t]*(?:#+[ \\t]*)?(?:\\*\\*)?(?:decis" "r'(?:decis" _bp_ds1
+  _bpcase "(ds1f) card em andamento sai da lista" ".lower() not in BL_READY_TYPES: continue" ".lower() == 'x': continue" _bp_ds1
+  _bpcase "(ds1g) ADIADO com motivo e data futura tira o card" "        if off and not after and off[1] >= today_iso: continue" "        pass" _bp_ds1
+  _bpcase "(ds1h) ADIADO vencido não segura o card" "if off and not after and off[1] >= today_iso: continue" "if off and not after: continue" _bp_ds1
+  _bpcase "(ds1i) ADIADO sem motivo não vale" "(\\d{4}-\\d{2}-\\d{2}): *\\S', re.M)" "(\\d{4}-\\d{2}-\\d{2}):', re.M)" _bp_ds1
+  _bpcase "(ds1j) cobrança posterior ao ADIADO reabre a conta a partir dela" "        after = [m for m in marks if off and m > off[0]]" "        after = []" _bp_ds1
+  # (ds2) sha igual e carga alta (20): a batida fala enquanto houver decidido e parado. Só o DD-6, sem prefixo de dono:
+  #       sem oferta a sessão nenhuma, é a linha nova sozinha que acorda a batida
+  _bp_ds2() { local BP_DDST sha q; BP_DDST="${sb}/st-ds2-$(date +%N)"; export BP_DDLIST=one
+    sha="$(_bpdd "$1" --tsv --self sid-busy | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpdd "$1" --quiet --last-sha "${sha:-0}" --self sid-busy)"
+    unset BP_DDLIST; BP_WHY="sha=${sha} · $(head -c 300 <<< "${q}")"
+    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q '^DECIDIDO E PARADO: DD-6 ' <<< "${q}"; }
+  _bpcase "(ds2) decidido e parado não deixa o --quiet calar, com a carga alta" "changed = changed or bool(STALLED)" "pass" _bp_ds2
+  # (ds3) teto de 3 chamadas: o que passou sai nomeado; a batida seguinte continua dali, e depois ninguém é relido
+  _bp_ds3() { local BP_DDST BP_DDCAP=3 a b n1 n2 n4; BP_DDST="${sb}/st-ds3-$(date +%N)"; export BP_DDCALLS="${BP_DDST}.calls"; : > "${BP_DDCALLS}"
+    a="$(_bpdd "$1" --tsv)"; n1="$(wc -l < "${BP_DDCALLS}")"; b="$(_bpdd "$1" --tsv)"; n2="$(wc -l < "${BP_DDCALLS}")"
+    _bpdd "$1" --tsv > /dev/null; _bpdd "$1" --tsv > /dev/null; n4="$(wc -l < "${BP_DDCALLS}")"; unset BP_DDCALLS
+    BP_WHY="chamadas ${n1}/${n2}/${n4} · $(grep -E '^gap.*DECIDIDO' <<< "${a}" | cut -f8) · 2ª: $(grep -E '^gap.*DECIDIDO' <<< "${b}" | cut -f8)"
+    [ "${n1}" = 3 ] && [ "${n2}" = 6 ] && [ "${n4}" = 7 ] && grep -q "^gap${T}.*NÃO LIDOS de DD-[0-9]*, DD-[0-9]*, DD-[0-9]*, DD-[0-9]* · 4 pelo teto de 3 " <<< "${a}" \
+      && grep -q "^gap${T}.*NÃO LIDOS de DD-[0-9]* · 1 pelo teto" <<< "${b}" && [ "$(stat -c %a "${BP_DDST}"/decided-cache-*.json)" = 600 ]; }
+  _bpcase "(ds3) teto de chamadas por batida, com o que passou nomeado" "todo[:decided_cap], todo[decided_cap:]" "todo, []" _bp_ds3
+  _bpcase "(ds3b) o card sem mudança vem do cache" "old[c].get('updatedAt') == v[0].get('updatedAt')}" "False}" _bp_ds3
+  _bpcase "(ds3c) o que passou do teto não se cala" "    for c in late: decided_unread[c] = 'teto'" "    pass" _bp_ds3
+  # (ds4) há quanto tempo a sessão --self não roda a própria batida: do carimbo anterior, lido antes de regravar
+  _bp_ds4() { local BP_DDST a b; BP_DDST="${sb}/st-ds4-$(date +%N)"; cp -r "${sb}/state-bl" "${BP_DDST}"
+    printf 'pulse\t%s\tabc\n' "$(( $(date +%s) - 7230 ))" > "${BP_DDST}/last-pulse-sid-busy.tsv"
+    a="$(_bpdd "$1" --self sid-busy)"; b="$(_bpdd "$1" --tsv --self sid-alpha)"
+    BP_WHY="$(grep 'batida' <<< "${a}" | head -3 | tr '\n' '|') · $(grep '^self_beat' <<< "${b}" | tr '\t' ' ')"
+    grep -q '^batida anterior desta sessão: há 12[01] min ' <<< "${a}" && grep -q "^self_beat${T}sid-alpha${T}UNMEASURED${T}.*nenhuma (sem carimbo)" <<< "${b}"; }
+  _bpcase "(ds4) o relatório diz há quanto tempo a sessão não roda a própria batida" "int(time.time()) - int(_bf[1])) // 60" "0)" _bp_ds4
+  # (ds5)-(ds9) os achados do refutador isolado sobre a 1ª versão (24/12)
+  # (ds5) o card já acusado ganha comentário e a leitura passa a falhar: segue acusado, com o aviso, e o --quiet não cala
+  _bp_ds5() { local BP_DDST a sha q; BP_DDST="${sb}/st-ds5-$(date +%N)"; export BATON_BACKLOG_TTL_S=0 BP_DDLIST=k0; _bpdd "$1" --tsv > /dev/null
+    export BP_DDLIST=k0b BP_DDFAIL=K-0; _bpdd "$1" --tsv > /dev/null; a="$(_bpdd "$1" --tsv --self sid-busy)"; sha="$(awk -F'\t' '$1=="sha"{print $2}' <<< "${a}")"
+    q="$(_bpdd "$1" --quiet --last-sha "${sha:-0}" --self sid-busy)"; unset BATON_BACKLOG_TTL_S BP_DDLIST BP_DDFAIL
+    BP_WHY="$(grep '^decided_s' <<< "${a}" | cut -f1,2,8 | tr '\t\n' ' |') · quiet: $(head -1 <<< "${q}" | head -c 260)"
+    [ -n "${sha}" ] && grep -q '^DECIDIDO E PARADO: K-0 .*parado há 72 h .*comentários NÃO LIDOS nesta batida$' <<< "${q}" && ! grep -q 'sem mudança' <<< "${q}"; }
+  _bpcase "(ds5) card já acusado segue acusado quando a leitura dos comentários falha" "(old.get(cid) if cid in decided_unread else None)" "None" _bp_ds5
+  # (ds5b) sem marca conhecida: não acusa, mas a batida fala e nomeia o não lido, mesmo com o sha igual
+  _bp_ds5b() { local BP_DDST sha q; BP_DDST="${sb}/st-ds5b-$(date +%N)"; export BP_DDLIST=u0 BP_DDFAIL=U-0
+    sha="$(_bpdd "$1" --tsv --self sid-busy | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpdd "$1" --quiet --last-sha "${sha:-0}" --self sid-busy)"; unset BP_DDLIST BP_DDFAIL
+    BP_WHY="sha=${sha} · $(grep -E 'sem mudança|NÃO LIDOS' <<< "${q}" | head -c 300)"
+    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q 'NÃO LIDOS de U-0 (rc 1)' <<< "${q}" && ! grep -q '^DECIDIDO' <<< "${q}"; }
+  _bpcase "(ds5b) comentário não lido não deixa o --quiet calar" "changed = changed or bool(decided_unread)" "pass" _bp_ds5b
+  # (ds6) byte inválido na resposta do tm.sh é lacuna dita, nunca queda
+  _bp_ds6() { local a rc=0; export BP_DDLIST=x0; a="$(_bpdd "$1" --tsv)" || rc=$?; unset BP_DDLIST; BP_WHY="rc=${rc} $(grep -E '^gap.*X-0|Error' <<< "${a}" | tail -1 | head -c 300)"
+    [ "${rc}" = 0 ] && grep -q "^gap${T}.*NÃO LIDOS de X-0 (resposta fora de UTF-8)" <<< "${a}"; }
+  _bpcase "(ds6) byte inválido nos comentários vira lacuna" "cid], cwd=repo, capture_output=True, timeout=15)" "cid], cwd=repo, capture_output=True, text=True, timeout=15)" _bp_ds6
+  # (ds7) entrada de cache com JSON válido e forma errada se descarta, o card se relê e o cache se regrava certo
+  _bp_ds7() { local BP_DDST bad a rc ok=1; BP_WHY=""; export BP_DDLIST=k0
+    for bad in 5 '{"updatedAt": U}' '{"updatedAt": U, "marks": ["x"], "deferred": [], "bad": []}' '{"updatedAt": U, "marks": [], "deferred": [[1, "2026-25-12"]], "bad": []}'; do
+      BP_DDST="${sb}/st-ds7-$(date +%N)"; _bpdd "$1" --tsv > /dev/null
+      BAD="${bad}" python3 -c 'import json,os,sys; p=sys.argv[1]; d=json.load(open(p)); u=d["cards"]["K-0"]["updatedAt"]; d["cards"]["K-0"]=json.loads(os.environ["BAD"].replace("U,", json.dumps(u)+",").replace("U}", json.dumps(u)+"}")); json.dump(d, open(p, "w"))' "${BP_DDST}"/decided-cache-*.json
+      rc=0; a="$(_bpdd "$1" --tsv)" || rc=$?; BP_WHY="${BP_WHY}rc=${rc} $(grep -E '^decided_stalled|Error' <<< "${a}" | tail -1 | cut -c1-90) | "
+      [ "${rc}" = 0 ] && grep -q "^decided_stalled${T}K-0${T}" <<< "${a}" && python3 -c 'import json,sys; sys.exit(0 if json.load(open(sys.argv[1]))["cards"]["K-0"]["marks"] else 1)' "${BP_DDST}"/decided-cache-*.json 2>/dev/null || ok=0
+    done; unset BP_DDLIST; [ "${ok}" = 1 ]; }
+  _bpcase "(ds7) entrada torta do cache se descarta sozinha" "for c, e in old.items() if _cache_ok(e)}" "for c, e in old.items()}" _bp_ds7
+  # (ds8) ADIADO com data que não existe não segura o card, e a lacuna diz qual
+  _bp_ds8() { local a; export BP_DDLIST=b0; a="$(_bpdd "$1" --tsv)"; unset BP_DDLIST; BP_WHY="$(grep -E '^decided_s|^gap.*ADIADO' <<< "${a}" | cut -f1,2,8 | tr '\t\n' ' |' | head -c 500)"
+    grep -q "^decided_stalled${T}B-0${T}.*parado há 72 h" <<< "${a}" && grep -q "^gap${T}.*B-0 tem ADIADO com data inválida (2026-25-12)" <<< "${a}"; }
+  _bpcase "(ds8) ADIADO com data inválida não segura o card e sai dito" "out['deferred' if _is_date(d_) else 'bad']" "out['deferred']" _bp_ds8
+  # (ds9) título com sequência de terminal, controle, inversão de texto e crase sai limpo no topo e no --tsv
+  _bp_ds9() { local a m; export BP_DDLIST=t0; a="$(_bpdd "$1" --tsv)"; m="$(_bpdd "$1")"; unset BP_DDLIST; BP_WHY="$(head -1 <<< "${m}" | cat -v | head -c 160)"
+    grep -q "^DECIDIDO E PARADO: T-0 «a'b' fim T-0» · " <<< "$(head -1 <<< "${m}")" && grep -q "^decided_stalled${T}T-0${T}.*«a'b' fim T-0» · " <<< "${a}"; }
+  _bpcase "(ds9) o título sai sem sequência de terminal e sem crase" "STALLED.append((cid, clean_title(title)" "STALLED.append((cid, one_line(title)" _bp_ds9
+  # (tp) dois processos VIVOS (o desta bancada e o pai dela) no mesmo id, com o /proc forjado; cada caso nas DUAS ordens
+  local tpp="${sb}/proc-tp" tpt; tpt="${sb}/proj/$(LC_ALL=C sed 's/[^A-Za-z0-9]/-/g' <<< "${sb}/beta")"; mkdir -p "${tpp}/$$" "${tpp}/${PPID}" "${tpt}"
+  _bptp() {  # <medidor> <estado do pid $$ (em alpha)> <estado do pai (em beta)> → a linha da sessão nas duas ordens
+    local w="$1" o; rm -f "${tpp}/$$/stat" "${tpp}/${PPID}/stat"
+    [ "$2" = - ] || printf '%s (claude) %s 1 1\n' "$$" "$2" > "${tpp}/$$/stat"; [ "$3" = - ] || printf '%s (claude) %s 1 1\n' "${PPID}" "$3" > "${tpp}/${PPID}/stat"
+    for o in ab ba; do
+      python3 -c '
+import json, sys
+sb, a, b, o = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
+L = [{"pid": a, "cwd": f"{sb}/alpha", "kind": "interactive", "sessionId": "sid-tp", "name": "tp", "status": "idle", "startedAt": 1791700000000},
+     {"pid": b, "cwd": f"{sb}/beta", "kind": "interactive", "sessionId": "sid-tp", "name": "tp", "status": "idle", "startedAt": 1791600000000}]
+print(json.dumps(L if o == "ab" else L[::-1]))' "${sb}" "$$" "${PPID}" "${o}" > "${sb}/peers-tp-${o}.json"
+      BP_PROC="${tpp}" _bpr "${w}" --tsv --peers "${sb}/peers-tp-${o}.json" | grep "^session${T}sid-tp${T}"
+    done; }
+  _bptpok() {  # <saída> <pasta esperada> <trecho da nota>: duas linhas iguais, na pasta certa
+    BP_WHY="$(cut -f3,4,8 <<< "$1" | tr '\t\n' ' |')"
+    [ "$(wc -l <<< "$1")" = 2 ] && [ "$(LC_ALL=C sort -u <<< "$1" | wc -l)" = 1 ] && [ "$(head -1 <<< "$1" | cut -f4)" = "$2" ] && grep -qF -- "$3" <<< "$1"; }
+  _bp_tp1() { _bptpok "$(_bptp "$1" T S)" beta "2 processos neste id: vale o pid ${PPID} (não suspenso); fora: $$ (suspenso)" \
+      && _bptpok "$(_bptp "$1" S T)" alpha "vale o pid $$ (não suspenso); fora: ${PPID} (suspenso)"; }
+  _bpcase "(tp1) dois processos no mesmo id: vence o que não está suspenso, nas duas ordens da lista" "{True: 0, None: 1, False: 2}" "{True: 2, None: 1, False: 2}" _bp_tp1
+  _bpcase "(tp1b) a linha da sessão diz que havia dois processos" "    if len(s.get('procs', {})) > 1:" "    if False:" _bp_tp1
+  # (tp2) sem o estado: vence o iniciado por último (alpha), nas duas ordens; o mutante volta ao «vence o primeiro lido»
+  _bp_tp2() { _bptpok "$(_bptp "$1" - -)" alpha "(estado não medido)"; }
+  _bpcase "(tp2) sem medir o estado, a ordem da lista não decide" "if f[0] in WIN and WIN[f[0]][0] >= rank: continue" "if f[0] in WIN: continue" _bp_tp2
+  # (tp3) os dois acordados: vence o de atividade mais recente (o transcript na pasta de beta), não o iniciado por último
+  _bp_tp3() { local rc=0; : > "${tpt}/sid-tp.jsonl"; touch -d "@$((NOW - 3600))" "${tpt}/sid-tp.jsonl"
+    _bptpok "$(_bptp "$1" S S)" beta "vale o pid ${PPID} (não suspenso)" || rc=1; rm -f "${tpt}/sid-tp.jsonl"; return "${rc}"; }
+  _bpcase "(tp3) empate no estado: vence o de atividade mais recente" "[peer_susp(x)], act, started" "[peer_susp(x)], 0, started" _bp_tp3
+  # (tp4) CR e U+2028 no nome de uma sessão não quebram a conta dos vereditos (a 1ª versão saía rc 2 e cegava todas)
+  python3 -c 'import json, sys; print(json.dumps([{"pid": int(sys.argv[2]), "cwd": sys.argv[1] + "/beta", "kind": "interactive", "sessionId": f"sid-nl{i}", "name": n, "status": "idle"} for i, n in enumerate(sys.argv[3:])]))' \
+    "${sb}" "$$" $'a\rb' $'c\u2028d' limpo > "${sb}/peers-nl.json"
+  _bp_tp4() { local a rc=0; a="$(_bpr "$1" --tsv --peers "${sb}/peers-nl.json")" || rc=$?; BP_WHY="rc=${rc} sessões=$(grep -c "^session${T}sid-nl" <<< "${a}") $(grep 'cegas' <<< "${a}" | head -c 260)"
+    [ "${rc}" = 0 ] && [ "$(grep -c "^session${T}sid-nl" <<< "${a}")" = 3 ]; }
+  _bpcase "(tp4) U+2028 no nome da sessão não derruba o pulso" ".decode('utf-8', 'replace').split('\\n')[:-1]" ".decode('utf-8', 'replace').splitlines()" _bp_tp4
+  _bpcase "(tp4b) CR no nome da sessão não derruba o pulso" ".decode('utf-8', 'replace').split('\\n')[:-1]" ".decode('utf-8', 'replace').replace('\\r', '\\n').split('\\n')[:-1]" _bp_tp4
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
@@ -83851,6 +84006,11 @@ print(",".join(sorted(k)))' "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>/
   ad_c="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(a.SESSION_CLASSES))' "${sc}" 2>/dev/null)"
   if [ -n "${bp_k}" ] && [ "${bp_k}" = "${ad_k}" ] && [ -n "${bp_c}" ] && [ "${bp_c}" = "${ad_c}" ]; then record_pass "scene: (v9) os kinds e as classes de sessão do adaptador são os do baton-pulse.sh"
   else record_fail "scene: (v9)" "kinds pulso=«${bp_k}» adaptador=«${ad_k}» · classes pulso=«${bp_c}» adaptador=«${ad_c}»"; fi
+  # (v9-MUT) o adaptador sem o kind decided_stalled (KG-vps-517) reprova a mesma comparação
+  local ad_m; mkdir -p "${sb}/v9m"; cp "${sc}"/*.py "${sb}/v9m/"; sed -i 's/"decided_stalled", //' "${sb}/v9m/adapter_baton_pulse.py"
+  ad_m="$(python3 -I -c 'import sys; sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a; print(",".join(sorted(a.SNAPSHOT_KINDS)))' "${sb}/v9m" 2>/dev/null)"
+  if [ -n "${ad_m}" ] && [ "${ad_m}" != "${ad_k}" ] && [ "${ad_m}" != "${bp_k}" ]; then record_pass "scene: (v9-MUT) adaptador sem um kind do pulso não bate"
+  else record_fail "scene: (v9-MUT)" "adaptador mutado=«${ad_m}»"; fi
   rm -rf "${sb}"
 }
 _family run_scene_selftests
