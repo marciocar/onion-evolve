@@ -55174,6 +55174,126 @@ CASES
   else record_fail "architecture-registry: (g) registro real" "${out}"; fi
 }
 _family run_architecture_registry_selftests
+
+# ── MENSAGEM DO GATEWAY DE EXECUÇÃO (SAC-1630, 2026-12-24): pedido sem commit e resposta sem rc não passam ──
+run_gateway_message_selftests() {
+  local sut="${REPO_ROOT}/.claude/validation/gateway-message-check.sh" kb="${REPO_ROOT}/docs/knowledge-base/concepts/execution-gateway.md"
+  if [ ! -f "${sut}" ]; then record_fail "gateway-message" "SUT ausente: ${sut}"; return; fi
+  if ! command -v python3 >/dev/null 2>&1; then record_skip "gateway-message: python3 ausente → pulado"; return; fi
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  local clean="${d}/clean.sh" mut="${d}/mut.sh" msg="${d}/m.json" out rc ok intact kind code from to name; cp "${sut}" "${clean}"
+  _gm() { rc=0; out="$(bash "$1" "${msg}" 2>&1)" || rc=$?; }
+  _gm_msg() {  # escreve a mensagem válida do tipo $1, trocando $2 (ERE) por $3
+    if [ "$1" = request ]; then
+      printf '{"kind": "request",\n"id": "r1",\n"from": "s",\n"repo": "x",\n"branch": "b",\n"commit": "%040d",\n"command": "true",\n"deadline": "2026-12-24T18:00:00Z",\n"priority": "P2"}\n' 7 > "${msg}"
+    else
+      printf '{"kind": "response",\n"request_id": "r1",\n"commit": "%040d",\n"rc": 0,\n"counts": {"passed": 3, "failed": 0, "skipped": 0},\n"seconds": 1.5,\n"load_max": 4.2,\n"ran_alone": true,\n"failures": [],\n"skips": [],\n"tree_clean_before": true,\n"tree_clean_after": true}\n' 7 > "${msg}"
+    fi
+    [ -z "${2:-}" ] || sed -i -E "s~$2~$3~" "${msg}"
+  }
+  # recusa = rc 1, UMA linha e só a causa esperada (um traceback também sai rc 1)
+  _gm_refused() { if [ "${rc}" = 1 ] && [[ "${out}" == "RECUSADO  $1: "* ]] && [[ "${out}" != *$'\n'* ]] && [[ "${out}" != *" · "* ]]; then ok=0; else ok=1; fi; }
+
+  # (a) as duas mensagens válidas passam na cópia limpa; rc diferente de 0 e árvore suja também são resposta
+  while IFS='|' read -r kind from to; do
+    _gm_msg "${kind}" "${from}" "${to}"; _gm "${clean}"
+    _mutant_clean_control "gateway-message: (a) ${kind} válida ${to:+(${to}) }⇒ rc 0" "${rc}" "${out}" || return 0
+  done <<'CASES'
+request||
+response||
+response|"rc": 0|"rc": 1
+response|"tree_clean_before": true|"tree_clean_before": false
+CASES
+
+  # (b) cada regra recusa com a causa dela; o mutante anula a condição daquela regra
+  while IFS='|' read -r code kind from to; do
+    name="gateway-message: (b) ${code}: ${from} → ${to}"
+    _gm_msg "${kind}" "${from}" "${to}"; _gm "${clean}"; _gm_refused "${code}"; intact="${ok}"
+    sed -E "/bad\(\"${code}\"/s/^( *)(if|elif) \(.*\): bad\(/\1\2 (False): bad(/" "${sut}" > "${mut}"
+    _gm "${mut}"; _gm_refused "${code}"
+    if [ "${rc}" != 0 ]; then record_fail "${name}" "sem a regra a mensagem devia passar, e saiu rc=${rc}: ${out}"; continue; fi
+    _prove_mutation "${name}" "${sut}" "${mut}" "${intact}" "${ok}"
+  done <<'CASES'
+missing-field|request|"id"|"x"
+missing-field|request|"from"|"x"
+missing-field|request|"repo": "x"|"repo": " "
+missing-field|request|"branch"|"x"
+bad-commit|request|"commit"|"x"
+bad-commit|request|0007"|007"
+bad-commit|request|0007"|000A"
+bad-command|request|"command"|"x"
+bad-command|request|"true"|""
+bad-command|request|"true"|"a\\nb"
+bad-deadline|request|"deadline"|"x"
+bad-deadline|request|"2026-12-24T18:00:00Z"|"amanhã"
+bad-deadline|request|2026-12-24|2026-13-24
+bad-priority|request|"P2"|"urgente"
+missing-request-id|response|"request_id"|"x"
+bad-response-commit|response|"commit"|"x"
+bad-rc|response|"rc"|"x"
+bad-rc|response|"rc": 0|"rc": false
+bad-rc|response|"rc": 0|"rc": "0"
+bad-counts|response|"counts"|"x"
+bad-counts|response|, "skipped": 0|
+bad-seconds|response|"seconds"|"x"
+bad-seconds|response|1\.5|-1
+bad-seconds|response|1\.5|1e999
+missing-tree-state|response|"tree_clean_before"|"x"
+missing-tree-state|response|"tree_clean_after": true|"tree_clean_after": "sim"
+bad-load|response|"load_max"|"x"
+bad-load|response|4\.2|"alta"
+bad-alone|response|"ran_alone": true|"ran_alone": 1
+bad-names|response|"failures"|"x"
+bad-names|response|"skips": \[\]|"skips": "nenhum"
+bad-names|response|"skips": \[\]|"skips": [""]
+unnamed-failure|response|"rc": 0~"rc": 1~;s~"failed": 0|"failed": 2
+unnamed-failure|response|"rc": 0~"rc": 1~;s~"failures": \[\]~"failures": ["a"]~;s~"failed": 0|"failed": 2
+unnamed-failure|response|"failures": \[\]|"failures": ["a"]
+unnamed-skip|response|"skipped": 0|"skipped": 1
+unnamed-skip|response|"skips": \[\]|"skips": ["a"]
+bad-rc|response|"rc": 0|"rc": 256
+bad-rc|response|"rc": 0|"rc": -1
+bad-counts|response|"skipped": 0|"skipped": -1
+bad-load|response|4\.2|true
+rc-contradicts-counts|response|"failures": \[\]~"failures": ["a", "b"]~;s~"failed": 0|"failed": 2
+nothing-ran|response|"passed": 3|"passed": 0
+CASES
+
+  # (c) tipo desconhecido: sem a regra ele cairia no ramo da resposta; a causa certa é bad-kind
+  _gm_msg request '"kind": "request"' '"kind": "ping"'; _gm "${clean}"; _gm_refused bad-kind; intact="${ok}"
+  sed -E '/bad\("bad-kind"/s/^if \(.*\): bad\(/if (False): bad(/' "${sut}" > "${mut}"; _gm "${mut}"; _gm_refused bad-kind
+  _prove_mutation "gateway-message: (c) tipo desconhecido é recusado" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (d) commit com sobra no fim: sem a comparação inteira, 41 caracteres passariam
+  _gm_msg request '0007"' '00070"'; _gm "${clean}"; _gm_refused bad-commit; intact="${ok}"
+  sed 's/re.fullmatch(r"\[0-9a-f\]{40}"/re.match(r"[0-9a-f]{40}"/' "${sut}" > "${mut}"; _gm "${mut}"; _gm_refused bad-commit
+  _prove_mutation "gateway-message: (d) commit de 41 caracteres é recusado" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (e) o que não se lê é rc 2, nunca aceito: chave repetida, número não finito, JSON quebrado, arquivo ausente
+  _gm_msg response '"rc": 0' '"rc": 1, "rc": 0'; _gm "${clean}"; [ "${rc}" = 2 ] && intact=0 || intact=1
+  sed 's/if len(out) != len(pairs): /if False: /' "${sut}" > "${mut}"; _gm "${mut}"; [ "${rc}" = 2 ] && ok=0 || ok=1
+  _prove_mutation "gateway-message: (e) chave repetida ⇒ rc 2" "${sut}" "${mut}" "${intact}" "${ok}"
+  _gm_msg response '1\.5' 'NaN'; _gm "${clean}"; [ "${rc}" = 2 ] && intact=0 || intact=1
+  sed 's/, parse_constant=no_constant//' "${sut}" > "${mut}"; _gm "${mut}"; [ "${rc}" = 2 ] && ok=0 || ok=1
+  _prove_mutation "gateway-message: (e) número não finito ⇒ rc 2" "${sut}" "${mut}" "${intact}" "${ok}"
+  python3 -I -c 'print("["*100000)' > "${msg}"; _gm "${clean}"; [ "${rc}" = 2 ] && [[ "${out}" != *Traceback* ]] && intact=0 || intact=1
+  sed 's/, RecursionError)/)/' "${sut}" > "${mut}"; _gm "${mut}"; [ "${rc}" = 2 ] && [[ "${out}" != *Traceback* ]] && ok=0 || ok=1
+  _prove_mutation "gateway-message: (e) aninhamento profundo ⇒ rc 2" "${sut}" "${mut}" "${intact}" "${ok}"
+  printf '{' > "${msg}"; _gm "${clean}"; intact="${rc}"; rm -f "${msg}"; _gm "${clean}"
+  if [ "${intact}" = 2 ] && [ "${rc}" = 2 ]; then record_pass "gateway-message: (e) JSON quebrado e arquivo ausente ⇒ rc 2"
+  else record_fail "gateway-message: (e) ilegível" "quebrado rc=${intact}, ausente rc=${rc}"; fi
+
+  # (f) os exemplos da página do contrato passam no conferidor: um pedido e uma resposta
+  if [ ! -f "${kb}" ]; then record_skip "gateway-message: (f) a página do contrato não está neste repo → pulado"; return 0; fi
+  local seen="" i
+  for i in 1 2; do
+    awk -v want="${i}" '/^```json$/{n++; on=1; next} /^```$/{on=0} on && n==want' "${kb}" > "${msg}"
+    _gm "${clean}"; seen="${seen}${rc}:${out};"
+  done
+  if [ "${seen}" = "0:ACEITO  request;0:ACEITO  response;" ]; then record_pass "gateway-message: (f) os dois exemplos da página do contrato são aceitos"
+  else record_fail "gateway-message: (f) exemplos da página" "${seen}"; fi
+}
+_family run_gateway_message_selftests
 _family run_zoho_adapter_selftests
 _family run_door_role_change_refusal_selftests
 _family run_review_cause_bands_selftests
