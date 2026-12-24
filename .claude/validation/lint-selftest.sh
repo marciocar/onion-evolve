@@ -77292,7 +77292,7 @@ LINT
     EC_WHY="rc=${PPR} ${PPO}"; }
   local PPO PPR
   # (pp1) a HARD sai com regra e arquivo; a SOFT não entra como HARD; o log inteiro (com o stderr) fica no caminho dito
-  _ec_pp1() { local lg; _ec_pp "$1" "${sb}/tpp" PPN=1; lg="$(sed -n 's/^  log inteiro (o da última rodada deste card): //p' <<< "${PPO}")"
+  _ec_pp1() { local lg; _ec_pp "$1" "${sb}/tpp" PPN=1; lg="$(sed -n 's/^  log inteiro (o da última rodada que terminou neste card): //p' <<< "${PPO}")"
     [ "${PPR}" = 1 ] && grep -q '^  VIOLATION: docs/h1.md: REGRA 99 (Teste 1)$' <<< "${PPO}" && ! grep -q '^  VIOLATION: docs/s.md' <<< "${PPO}" \
       && ! grep -q 'além do teto' <<< "${PPO}" && [ -f "${lg}" ] && grep -q 'REGRA 7' "${lg}" && grep -q 'recado no stderr' "${lg}"; }
   _eccase "a recusa do pre-pr nomeia a HARD com regra e arquivo" "named = {'ONION_LINT_HARD_FILE': hard_f} if house else {}" "named = {}" _ec_pp1
@@ -77316,7 +77316,7 @@ LINT
   _eccase "projeção em dia segue para o lint inteiro" "if k == 'STALE']" "if k]" _ec_pp5
   # (pp6) o gate customizado: a saída livre não é lida como HARD, o log fica, e a projeção velha não o barra
   _ec_pp6() { ECGATE="bash -c 'echo banana; exit 7'" _ec_pp "$1" "${sb}/tpv"
-    [ "${PPR}" = 1 ] && grep -q 'o gate do pre-pr saiu 7: banana$' <<< "${PPO}" && grep -q '^  log inteiro (o da última rodada deste card): /' <<< "${PPO}" || return 1
+    [ "${PPR}" = 1 ] && grep -q 'o gate do pre-pr saiu 7: banana$' <<< "${PPO}" && grep -q '^  log inteiro (o da última rodada que terminou neste card): /' <<< "${PPO}" || return 1
     ECGATE=true _ec_pp "$1" "${sb}/tpv"; rm -rf "${sb}/tpv/docs/evolution"; [ "${PPR}" = 0 ] && [ ! -e "${sb}/lint-ran" ]; }
   _eccase "gate customizado não supõe a saída nem mede projeção" "        if os.environ.get('CYCLE_PREPR_GATE'):" "        if False:" _ec_pp6
   # (pp8) duas rodadas seguidas, 3 HARD e depois 1: a segunda cita só a dela. MUTANTE: a lista em nome fixo, sem limpar
@@ -77327,19 +77327,24 @@ LINT
   _eccase "a recusa não herda a HARD da rodada anterior" "hard_f = os.path.join(td, 'hard')" "hard_f = os.path.join(state_dir(), card + '.hard')" _ec_pp8
   # (pp9) dois check ao mesmo tempo: o 1º espera, com a HARD dele já escrita, o 2º escrever as 3 dele, e ainda cita só a sua.
   #       MUTANTE: a lista em nome fixo, limpa a cada rodada (passa em sequência, mistura em paralelo)
-  _ec_pp9() { local o1 o2 i; rm -f "${sb}/m1" "${sb}/m2"; _ec_state full "${sb}/tpp" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+  _ec_pp9() { local o1 o2 i lg; rm -f "${sb}/m1" "${sb}/m2"; _ec_state full "${sb}/tpp" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
     { ECGATE= _ec_env env PPD="${sb}" PPN=1 PPMARK="${sb}/m1" PPWAIT="${sb}/m2" bash "$1/engineer-cycle.sh" check SAC-9 pre-pr > "${sb}/o1" 2>&1 || true; } &
     for i in $(seq 1 600); do [ -e "${sb}/m1" ] && break; sleep 0.1; done
     o2="$(ECGATE= _ec_env env PPD="${sb}" PPN=3 PPMARK="${sb}/m2" bash "$1/engineer-cycle.sh" check SAC-9 pre-pr 2>&1)" || true
     wait "$!" || true; o1="$(cat "${sb}/o1")"; EC_WHY="1º: ${o1} | 2º: ${o2}"
-    [ "$(grep -c '^  VIOLATION: ' <<< "${o1}")" = 1 ] && [ "$(grep -c '^  VIOLATION: ' <<< "${o2}")" = 3 ]; }
+    [ "$(grep -c '^  VIOLATION: ' <<< "${o1}")" = 1 ] && [ "$(grep -c '^  VIOLATION: ' <<< "${o2}")" = 3 ] || return 1
+    # o título de cada recusa é o da própria rodada, e o log que ficou é inteiro de uma só: as HARD batem com o FALHOU dele
+    grep -q 'pre-pr saiu 1: .*FALHOU — 1 ' <<< "${o1}" && ! grep -q 'FALHOU — 3 ' <<< "${o1}" && grep -q 'pre-pr saiu 1: .*FALHOU — 3 ' <<< "${o2}" || return 1
+    lg="$(sed -n 's/^  log inteiro (o da última rodada que terminou neste card): //p' <<< "${o1}")"; EC_WHY="${EC_WHY} | log: $(cat "${lg}")"
+    [ "$(grep -c 'REGRA 99' "${lg}")" = "$(sed -n 's/^FALHOU — \([0-9]*\) .*/\1/p' "${lg}")" ]; }
   _eccase "dois check ao mesmo tempo não misturam a lista de HARD" "hard_f = os.path.join(td, 'hard')" "hard_f = os.path.join(state_dir(), card + '.hard'); open(hard_f, 'w').close()" _ec_pp9
+  _eccase "dois check ao mesmo tempo não misturam o log nem o título da recusa" "mine = f'{log}.{os.getpid()}'" "mine = log" _ec_pp9
   # (pp10) worktree sem o regenerador, e (pp11) com o antigo, que lê --check como caminho e sai 2: a não medição é dita e
   #        o lint inteiro roda e decide
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/psem "${sb}/tpn" feat/ppre
   "${G[@]}" -C "${sb}/tpn" rm -q .claude/validation/regen-core-projections.sh; "${G[@]}" -C "${sb}/tpn" commit -qm "feat: SAC-9 sem regen"
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/pant "${sb}/tpo" feat/ppre
-  printf '#!/usr/bin/env bash\ncd "${1:-.}" 2>/dev/null || { echo "ERRO: inacessível." >&2; exit 2; }\n' > "${sb}/tpo/.claude/validation/regen-core-projections.sh"
+  printf '#!/usr/bin/env bash\ncd "${1:-.}" 2>/dev/null || { echo "ERRO: inacessível." >&2; exit "${PPRG:-2}"; }\n' > "${sb}/tpo/.claude/validation/regen-core-projections.sh"
   "${G[@]}" -C "${sb}/tpo" commit -qam "feat: SAC-9 regen antigo"
   _ec_pp10() { _ec_pp "$1" "${sb}/tpn" PPN=1
     [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'não medi a projeção gerada (.*regen-core-projections.sh ausente' <<< "${PPO}" && grep -q 'REGRA 99' <<< "${PPO}"; }
@@ -77347,6 +77352,10 @@ LINT
   _ec_pp11() { _ec_pp "$1" "${sb}/tpo" PPN=1
     [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'não medi a projeção gerada (.*--check saiu 2' <<< "${PPO}" && grep -q 'REGRA 99' <<< "${PPO}"; }
   _eccase "rc inesperado do --check é dito e o lint inteiro decide" "    if r.returncode not in (0, 1, 3) or (r.returncode and not rows):" "    if False:" _ec_pp11
+  # (pp12) rc 1, que diz «há velha», sem nenhuma linha: não é medida, e calar passaria por «em dia»
+  _ec_pp12() { _ec_pp "$1" "${sb}/tpo" PPN=1 PPRG=1
+    [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'não medi a projeção gerada (.*--check saiu 1' <<< "${PPO}" && grep -q 'REGRA 99' <<< "${PPO}"; }
+  _eccase "o --check que acusa sem dizer o quê é não medido" " or (r.returncode and not rows):" ":" _ec_pp12
   # (pp7) o --check do regenerador: velha rc 1 sem escrever; em dia (só ela com gerador) rc 3 pelo resto não medido;
   #       papel fora do core e regime postmerge não julgam; gerador que falha sai UNREAD. Um mutante por comportamento.
   _ec_pp7() { local o rc f="${sb}/tpv/docs/onion/inventory.md" v="${sb}/tpv/.claude/.onion-version" b; b="$(cat "${f}")"
