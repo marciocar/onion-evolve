@@ -25,6 +25,7 @@ Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.sc
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
+import copy
 import datetime as _dt
 import hashlib
 import hmac
@@ -132,7 +133,7 @@ def read_asks(now):
             bad += 1
             continue
         items.append({"kind": "ask", "ref": r["key"], "repo": r["key"].partition("#")[0], "since": r["since"], "state": state,
-                      "label": clean(f"{r['key']}: {r['question']}" if r.get("question") else r["key"], LABEL_MAX)})
+                      "label": clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)})   # a pergunta sem a chave: ela não diz nada a quem responde
     status, reason = ("degraded", f"{bad} pergunta(s) fora da forma") if bad else ("measured", "")
     return _source("ask", status, reason, pulse._iso(now), 0), items
 
@@ -353,32 +354,34 @@ def read_sessions(now, reader=None):
     return _source("session", "degraded" if unknown or clash or rest else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
 
 
-def station_of(repo, scene, result, operator):
-    """O posto DESTA máquina que tem o repo, ou None (nenhum, ou mais de um). O gerado pelo discover só sai ao operador."""
+def seat_of(repo, scene, result, operator):
+    """(posto, ids dos atores do repo nele) DESTA máquina, ou (None, []) sem posto ou com mais de um. O do discover só sai ao operador."""
     if not repo:
-        return None
+        return None, []
     srcs, found = scene.get("sources") or {}, set()
     for a in scene.get("actors") or []:
         b = a.get("binding") or {}
         m = b.get("match") or {}
         if b.get("kind") == "session" and m.get("repo") == repo and (srcs.get(b.get("source")) or {}).get("machine") is None \
                 and m.get("host") in (None, "", pulse.this_host()):
-            found.add((a.get("station"), True))
+            found.add((a.get("station"), True, a.get("id")))
     for a in (result or {}).get("actors") or []:
         title = f"Sessão {repo}"
         if a.get("discovered") and "--" not in a["station"] and (a["title"] == title or a["title"].startswith(title + " · ")):
-            found.add((a["station"], False))
-    if len(found) != 1:
-        return None
-    station, declared = found.pop()
-    return station if declared or operator else None
+            found.add((a["station"], False, a["id"]))
+    if len({f[:2] for f in found}) != 1:
+        return None, []
+    station, declared, _ = next(iter(found))
+    return (station, [f[2] for f in found]) if declared or operator else (None, [])
 
 
 def unmeasured(reason):
     return {"sources": [_source(k, "unmeasured", reason) for k in ("session", "ask", "merge")], "items": []}
 
 
-def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None, sessions_reader=None):
+def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None, sessions_reader=None,
+            seats=None):
+    """O bloco `calls`. Em `seats` (um conjunto de quem chama) entram os ids dos atores com pedido ABERTO de fonte atual, para o light()."""
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     if demo:
         return unmeasured(DEMO)
@@ -391,10 +394,16 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     for i, name in enumerate(remote, 1):
         sources += [_source(k, "unmeasured", "esta fonte não chega da outra máquina",
                             machine=name if operator else f"machine-{i}") for k in ("session", "ask", "merge")]
+    fresh = {s["kind"] for s in (sessions, asks, merges) if s["status"] in ("measured", "degraded")}
+    by_id = {a["id"]: a for a in (result or {}).get("actors") or []}
     items = []
     for it in session_items + ask_items + merge_items:
+        station, ids = seat_of(it["repo"], scene, result, operator)
+        if seats is not None and it["kind"] in fresh and it["state"] == "open":
+            here = [i for i in by_id if i in ids]   # um ator por pedido: o primeiro do repo com sessão viva
+            seats.update([next((i for i in here if by_id[i].get("class") not in (None, "UNREACHABLE")), here[0])] if here else [])
         out = {"id": hmac.new(salt, f"{it['kind']}|{it['ref']}".encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16],
-               "kind": it["kind"], "station": station_of(it["repo"], scene, result, operator),
+               "kind": it["kind"], "station": station,
                "since": it["since"], "state": it["state"]}
         if operator:
             out["label"] = it["label"]
@@ -402,6 +411,24 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             out["since"] = it["since"][:14] + "00:00Z"
         items.append(out)
     return {"sources": sources, "items": items}
+
+
+# O que o posto com pedido aberto diz. Uma frase só, sem tipo, repo, número nem texto do pedido: ela sai também na visão pública.
+OWNER_ASK = {"sentence": "Precisa de você: há um pedido aberto", "attention": True, "needs_you": True,
+             "next": {"who": "you", "kind": "call", "label": "Responder ao pedido"},
+             "visual": {"pose": "wave", "color": "#3FBF6F", "badge": "attention"}}
+
+
+def light(result, seats):
+    """Acende os atores de `seats`, os que têm pedido aberto: numa cena válida, o único caminho para `needs_you` (KG-vps-634).
+
+    O `state` e a classe medida ficam como estão: muda só o que o posto pede.
+    """
+    for actor in result.get("actors") or []:
+        if actor["id"] in seats:
+            for field in ("attention", "needs_you"):
+                result[field] = result.get(field, 0) + 1
+            actor.update(copy.deepcopy(OWNER_ASK))
 
 
 def signature(calls):

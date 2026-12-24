@@ -62,8 +62,8 @@ O nome da fonte é livre. O adaptador acha a fonte pelo `adapter`, não pelo nom
 | Campo | Regra |
 |---|---|
 | `sentence` | a frase humana do estado; o lint exige (`state-without-sentence`) |
-| `attention` | booleano; exige `next.who: you` (`attention-without-next`) |
-| `next` | `{who, kind, label}`: `who` em `you`, `agent` ou `system`; `kind` é um slug; `label` não vazio. `who: you` exige `attention: true` (`needs-you-without-attention`) |
+| `attention` | não declare `true`: quem acende é o servidor, com o pedido aberto. Sem `next.who: you` reprova com `attention-without-next`; com ele, com `owner-state-from-measure` |
+| `next` | `{who, kind, label}`: `who` em `you`, `agent` ou `system`; `kind` é um slug; `label` não vazio. `who: you` exige `attention: true` (`needs-you-without-attention`) e reprova em qualquer estado (`owner-state-from-measure`): só um pedido na mesa chama o dono, e o servidor é quem o põe. `who: agent` só no estado da classe `ACTIVE` (`idle-state-as-working`) |
 | `visual` | obrigatório: `pose` em `work`, `wave`, `rest`, `blocked`, `pass`, `fail` ou `away`; `color` `#RRGGBB`; `badge` opcional em `none`, `attention` ou `alarm` |
 
 Duas cores de estado iguais reprovam (`state-color-repeated`). A cor de uma estação igual à de um estado
@@ -118,10 +118,9 @@ states:
     next: {who: agent, kind: work, label: "Aguardar a sessão terminar"}
     visual: {pose: work, color: "#4F9DDE"}
   waiting:
-    sentence: "Precisa de você: fila pronta"
-    attention: true
-    next: {who: you, kind: dispatch, label: "Despachar o card da fila"}
-    visual: {pose: wave, color: "#3FBF6F", badge: attention}
+    sentence: "Ociosa, com fila"
+    next: {who: system, kind: dispatch, label: "A batuta despacha o próximo card"}
+    visual: {pose: rest, color: "#5B8E9B"}
   unknown:
     sentence: "Bloqueada: estado desconhecido"
     visual: {pose: blocked, color: "#B07CC6"}
@@ -331,11 +330,14 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
 | `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo. Na sessão, desde quando ela espera, ou `null` sem registro |
 | `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido e na sessão em que o registro e a lista discordam |
-| `items[].label` | **só** com `--operator`. O padrão é a visão pública, sem `label` |
+| `items[].label` | **só** com `--operator`. O padrão é a visão pública, sem `label`. Na pergunta é só o texto dela (a chave, se não há texto): quem responde usa o `id` |
 
 - **A frase «nada espera você» exige todas as fontes `measured` e zero item.** Fora disso, diga o que não foi medido.
 - **Fonte velha mantém os itens:** é o último conhecido, com a hora em `at`.
-- **Sessão ociosa com fila pronta não entra:** despachar é da batuta. Ela segue em `needs_you` do ator.
+- **Sessão ociosa com fila pronta não entra:** despachar é da batuta, e o ator dela não fica com `needs_you`.
+- **O pedido acende o posto (KG-vps-634):** o servidor põe `needs_you` no ator do repo que tem item `open` de fonte
+  `measured` ou `degraded` (com mais de um ator do repo no posto, o primeiro com sessão viva). A frase é uma só, sem tipo, repo, número nem texto do pedido. Item `unconfirmed`, de fonte
+  velha ou sem posto não acende nada. O `state` e a classe medida do ator não mudam.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
 - **O `--operator` só rege o `calls`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
   sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).

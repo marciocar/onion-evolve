@@ -40,8 +40,8 @@ Cinco padrões de valor, colhidos da referência e selados no grafo de dissecaç
 2. **Linguagem corporal por estado.** Cada estado tem uma pose (`work`, `wave`, `rest`, `blocked`,
    `pass`, `fail`, `away`), uma cor e um selo. A cor de estado nunca repete a cor de uma estação nem a
    de outro estado (o lint reprova `state-color-reused-by-station` e `state-color-repeated`).
-3. **«Sua vez» primeiro.** O topo mostra quantos atores esperam o dono (`needs_you`, derivado da próxima
-   ação do estado) e quem são, e o botão «Seu próximo passo» leva ao primeiro.
+3. **«Sua vez» primeiro.** O topo mostra quantos atores esperam o dono (`needs_you`, que nasce de um pedido
+   aberto) e quem são, e o botão «Seu próximo passo» leva ao primeiro.
 4. **O ponto ao vivo nomeia a fonte atrasada.** Fica verde com o retrato fresco. Fica âmbar quando
    a fonte passou do `stale_after`, quando o retrato saiu degradado ou quando o servidor parou de
    responder, e nos três casos diz qual fonte e por quê. Fica vermelho na recusa. O velho vence o
@@ -66,7 +66,7 @@ garantias por peça e onde ficam os testes, está em `docs/onion/scene-map.html`
 | Peça | O que faz | Retorno |
 |---|---|---|
 | `schema/scene.v1.schema.json` | a forma (fonte única) | — |
-| `scene_lint.py <cena> [--json]` | chave YAML repetida (`duplicate-key`), forma (o `$` do pattern é o do JSON Schema: id com `\n` final reprova) + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `state-color-repeated`, `unknown-state`, `unknown-station`, `duplicate-id`, `unknown-kind`, `empty-match`, `unknown-class`, `attention-without-next`, `needs-you-without-attention`); flag desconhecida é uso errado | 0 ok · 1 defeito · 2 não mediu |
+| `scene_lint.py <cena> [--json]` | chave YAML repetida (`duplicate-key`), forma (o `$` do pattern é o do JSON Schema: id com `\n` final reprova) + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `state-color-repeated`, `unknown-state`, `unknown-station`, `duplicate-id`, `unknown-kind`, `empty-match`, `unknown-class`, `attention-without-next`, `needs-you-without-attention`, `owner-state-from-measure`, `idle-state-as-working`); flag desconhecida é uso errado | 0 ok · 1 defeito · 2 não mediu |
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; sai degradado com a linha `measure/sessions` DEGRADED, com o `.meta` em rc=3, com o retrato truncado (sem a linha final `sha`) e com o `.meta` fora de UTF-8 (ignorado, a lacuna no motivo); um `.meta` de outra rodada (`state_sha` diferente) é ignorado; entrega por ator `next` e `needs_you`, o total `needs_you` e as ofertas de card | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> [--tsv F] [--port N] \| --demo` | serve o visor em `127.0.0.1` (fixo; porta padrão 4180), recusa Host fora do loopback (403), pedido com zero ou dois cabeçalhos Host (400, KG-159) e todo método que não é GET/HEAD (405); o `/api/state` sempre responde (falha do adaptador vira «não medido» com o motivo); porta ocupada sai rc 2 com «NOT MEASURED»; cena com defeito no lint sai rc 1 | — · 1 cena com defeito · 2 porta que não abre ou uso errado |
 | `scene_calls.py <cena> [--calls F] [--operator]` | o bloco `calls` do `/api/state`: o que espera o maestro, com fonte e idade (KG-vps-543); a visão pública é o padrão, sem `label`; o `--operator` só rege este bloco, não o resto do `/api/state` | 0 projetado · 2 não mediu |
@@ -118,14 +118,19 @@ que o adaptador usa em `room_by: host`.
 - **A próxima ação é dado, não render.** Cada estado pode declarar `next: {who, kind, label}` (`who` é `you`, `agent`
   ou `system`; `kind` é um slug como `review` ou `restart`; `label` é a frase da ação). A ação vem do estado porque o
   estado é o que se mede: o ator herda o `next` do estado em que o adaptador o resolveu.
-- **`needs_you` é derivado, nunca escrito.** O adaptador marca o ator com `needs_you` quando `next.who == you` e soma o
-  total. O lint amarra os dois sinais: `attention` sem `next.who=you` reprova com `attention-without-next`, e
+- **Só um pedido chama o dono (KG-vps-634, 2026-12-24).** O maestro abriu um posto que dizia «Precisa de você: fila
+  pronta» e não achou questão nenhuma: a classe ociosa com fila levava a `who: you`. Agora o lint reprova
+  (`owner-state-from-measure`) todo estado com `who: you`, e quem acende o posto é o
+  servidor, a partir dos pedidos abertos do `calls`. Sessão ociosa ou fora do ar é da batuta (`who: system`); `who: agent`
+  nela reprova com `idle-state-as-working`, porque quem desenha lê `agent` como luz de trabalho.
+- **`needs_you` é derivado, nunca escrito.** Quem marca o ator e soma o total é o servidor, no `light()`, pelo pedido aberto; o
+  adaptador só chegaria a isso por um estado com `next.who == you`, que o lint reprova. O lint amarra os dois sinais: `attention` sem `next.who=you` reprova com `attention-without-next`, e
   `next.who=you` sem `attention` reprova com `needs-you-without-attention`, para que o sinal verde e a cápsula nunca divirjam.
 - **Uma só função nos dois visores.** `viewer/scene-core.js` (`window.SceneCore`) tem `describe(a)` (classe `you`, `live`
   ou `idle`, a frase do estado e o rótulo da ação), `yourMove(actors)` (contagem, lista na ordem da cena e primeiro
   item), `factsOf` (o painel) e `renderYourMove` (cápsula, lista e o botão «Seu próximo passo»). O 2D e o 3D só o
   chamam; a guarda `shared-describe` barra quem derive a fila por conta própria. No 3D o botão também foca o ator.
-- **Visto no navegador:** no Chromium headless a demo mostra «Sua vez 2» e «Seu próximo passo: Despachar o card da fila»
+- **Visto no navegador:** com duas perguntas vivas, o Chromium headless mostra «Sua vez 2» e «Seu próximo passo: Responder ao pedido»
   no 2D e no 3D (WebGL por SwiftShader, captura conferida). A bancada mede o mesmo DOM em `/` e `/3d` sem WebGL.
 - **`unmeasured` não é mudança.** Quando a fonte some, o adaptador põe todo ator em `unmeasured`; `trackMoved` ignora esse
   estado e guarda o último medido (um `unmeasured` nunca vira o estado de referência, nem na entrada nem num ator novo),
