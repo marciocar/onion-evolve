@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "onion:scene-calls.v1",
+  "title": "scene-calls.v1: o bloco calls do /api/state (o que espera o maestro, com fonte e idade)",
+  "type": "object",
+  "required": ["sources", "items"],
+  "additionalProperties": false,
+  "properties": {
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "machine", "status", "at", "age_s", "stale_after", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"type": "string", "enum": ["session", "merge", "ask"]},
+          "machine": {"type": ["string", "null"], "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
+          "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
+          "at": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$"},
+          "age_s": {"type": ["integer", "null"], "minimum": 0},
+          "stale_after": {"type": "integer", "minimum": 1},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "station", "since", "state"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+          "kind": {"type": "string", "enum": ["session", "merge", "ask"]},
+          "station": {"type": ["string", "null"], "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"},
+          "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+          "state": {"type": "string", "enum": ["open", "unconfirmed"]},
+          "label": {"type": "string", "description": "só na visão do operador (--operator)"}
+        }
+      }
+    }
+  }
+}
