@@ -1,6 +1,6 @@
 # O Arquiteto do ecossistema: o que usamos, o que testamos e o que deixamos
 
-> **Versão**: 1.0.0 | **Última atualização**: 2026-12-24 | **Categoria**: Conceitos
+> **Versão**: 1.1.0 | **Última atualização**: 2026-12-24 | **Categoria**: Conceitos
 > O Arquiteto responde por bibliotecas, padrões, ferramentas e ambiente. Ele mantém um registro por
 > repo, em que cada item tem anel, dono e evidência, e um conferidor que diz o que está de pé, o que
 > foi violado e o que ninguém mediu.
@@ -11,12 +11,12 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-12-24 |
 | **Última Atualização** | 2026-12-24 |
 | **Categoria** | Conceitos |
 | **Origem** | Decisão do maestro de 2026-12-21, card KG-272 |
-| **Peças** | `docs/onion/architecture-registry.yaml` (o registro) · `.claude/validation/architecture-registry-check.sh` (o conferidor) |
+| **Peças** | `docs/onion/architecture-registry.yaml` (o registro) · `.claude/validation/architecture-registry-check.sh` (o conferidor e o medidor) · `/meta:architect` (o comando) |
 | **Bancada** | família `architecture_registry` de `.claude/validation/lint-selftest.sh` |
 | **Padrões-irmãos** | [base atual, sempre](keep-current-doctrine.md) · [um dono por repo](one-owner-orchestrated-writers.md) |
 
@@ -36,7 +36,7 @@ resultado.
 |------|------------|----------------|
 | `emerging` | em estudo; ninguém depende dele | dono e evidência do estudo |
 | `in_use` | em uso; o trabalho depende dele | dono, evidência e, quando existir, o comando que o confere |
-| `retiring` | em saída; não se usa em trabalho novo | o mesmo, mais o prazo em `retire_by` |
+| `retiring` | em saída; não se usa em trabalho novo | o mesmo, mais o prazo em `retire_by`; prazo vencido avisa a dona e não reprova |
 
 ## 3. Quem é dono de quê
 
@@ -51,7 +51,14 @@ resultado.
 ```bash
 bash .claude/validation/architecture-registry-check.sh         # só a forma
 bash .claude/validation/architecture-registry-check.sh --run   # roda o comando de cada item
+bash .claude/validation/architecture-registry-check.sh --report # o relatório do /meta:architect
 ```
+
+O `--report` junta o registro às dissecações e às rodadas de radar. Ele diz o que está de pé, violado, vencido,
+entrando e saindo, e o que emergiu e ainda não está no registro. Item conferido há mais de 30 dias está vencido.
+A saída é rc 1 quando há item vencido ou violado, e rc 2 quando faltou medir. O 1 vence o 2, então olhe as lacunas,
+contadas na primeira linha: fonte ausente, data ilegível e chave repetida num grafo são lacunas, nunca zero.
+O texto que vem dos grafos sai cercado: é dado, não instrução.
 
 - **de pé**: o comando rodou e confirmou.
 - **VIOLADO**: o comando saiu com rc 1. Ou ele negou o item, ou quebrou com esse código; rode-o à mão para
@@ -79,7 +86,6 @@ O registro é código: `--run` executa os comandos dele. Por isso, o registro de
 
 ## 6. O que esta fatia ainda não faz
 
-- Não projeta sozinha o `/meta:radar` nem as dissecações: os itens entram à mão.
-- Não existe o comando `/meta:architect`.
+- O relatório mostra o que veio do radar e das dissecações, mas não escreve no registro: o item entra à mão.
 - Não há regra no lint: só a bancada confere a forma do registro deste repo, e ninguém roda o `--run` por agenda.
 - Não confere se uma cena cabe na tela. Esse medidor fica no repo que desenha a cena, na mesma forma.
