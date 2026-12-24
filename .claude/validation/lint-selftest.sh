@@ -76210,6 +76210,15 @@ BP_DR
     BP_WHY="$(grep -E '^(dispatch|offload|drain|warn.*OFFLOAD)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
     grep -q "^dispatch${T}SAC-961${T}" <<< "${a}" && grep -q "^drain${T}" <<< "${a}" && grep -q "^offload${T}SAC-962${T}" <<< "${a}"; }
   _bpcase "(dof5) card despachado na mesma batida fica fora do OFFLOAD" "            _why = 'despachado ou escalado nesta batida' if cid in _acted else" "            _why =" _bp_dof5
+  # (dof5b) o épico com fatia aberta não vai ao OFFLOAD, mesmo com o maior estimate: vai a fatia pronta
+  python3 - "${dr}" <<'BP_DOE'
+import json, sys
+I = [('SAC-991', '[core] épico', 13, 1, None), ('SAC-992', '[core] fatia pronta', 3, 2, 'SAC-991')]
+json.dump({'issues': [{'identifier': i, 'title': t, 'state': {'type': 'backlog'}, 'estimate': e, 'priority': p, 'parent': {'identifier': q} if q else None} for i, t, e, p, q in I]}, open(sys.argv[1] + '/issues-epic.json', 'w'))
+BP_DOE
+  _bp_dof5b() { local a; a="$(BP_DRISS="${dr}/issues-epic.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
+    BP_WHY="$(grep -E '^(offload|drain|epic|warn.*OFFLOAD)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"; grep -q "^offload${T}SAC-992${T}" <<< "${a}"; }
+  _bpcase "(dof5b) épico com fatia aberta fica fora do OFFLOAD" "'épico: vai a fatia' if cid in _epics else " "" _bp_dof5b
   # (dof6) desempate: o mesmo estimate cai na prioridade (P1 vence P3); card sem estimate perde para o que tem
   _bp_dof6() { local a b; a="$(BP_DRISS="${dr}/issues-tie.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
     b="$(BP_DRISS="${dr}/issues-noest.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
@@ -76764,12 +76773,19 @@ BP_EPO
     if not up" "]
     if not up" _bp_rf16c
   _bpcase "(rf16d) fatia recusada pela dona não cobre o épico" "if any(not refused_by(c, s['sid']) for s in up): return ''" "if up: return ''" _bp_rf16c
-  # (rf17d) card de dona ÚNICA, recusado por ela: as outras sessões leem quem, até quando e por quê, na batida que fala e na calada
+  # (rf17d) card de dona ÚNICA, recusado por ela: as outras sessões leem quem, até quando e por quê, na batida que fala
   _bp_rf17d() { local st="${sb}/st-rf17d-$(date +%N)" a b s; export BP_ISSUES="${bl}/issues-owner.json"; _bprf "$1" "${st}" --refuse SAC-935 --reason "${RFWHY}" --self sid-beta > /dev/null
     a="$(_bprf "$1" "${st}" --quiet --last-sha 0 --self sid-busy)"; b="$(_bprf "$1" "${st}" --self sid-busy)"; unset BP_ISSUES
     BP_WHY="quiet: $(grep 'SAC-935' <<< "${a}" | tr '\n' '|') · inteiro: $(grep 'SAC-935' <<< "${b}" | head -2 | tr '\n' '|')"
     for s in "${a}" "${b}"; do grep -q '^recusados por outra sessão: SAC-935 (P1) · recusado por beta até [0-9TZ:-]*: a carga não deixa abrir agente$' <<< "${s}" || return 1; done; }
   _bpcase "(rf17d) o card de dona única recusado segue dito às outras sessões" "    if others_line and not (quiet and not changed): print(others_line)" "    pass" _bp_rf17d
+  # (rf17e) na batida CALADA (o sha bate e nada se oferta) saem a contagem e os ids, sem repetir os motivos
+  _bp_rf17e() { local st="${sb}/st-rf17e-$(date +%N)" a h; export BP_ISSUES="${bl}/issues-owner.json"; _bprf "$1" "${st}" --refuse SAC-934 --reason "${RFWHY}" --self sid-beta > /dev/null
+    _bprf "$1" "${st}" --refuse SAC-935 --reason "${RFWHY}" --self sid-beta > /dev/null; h="$(_bprf "$1" "${st}" --tsv --self sid-busy | awk -F'\t' '$1=="sha"{print $2}')"
+    a="$(_bprf "$1" "${st}" --quiet --last-sha "${h}" --self sid-busy)"; unset BP_ISSUES; BP_WHY="sha ${h} · $(head -c 600 <<< "${a}" | tr '\n' '|')"
+    grep -q 'sem mudança (sha igual' <<< "${a}" && grep -qF 'recusados por outra sessão: 2 (SAC-934, SAC-935)' <<< "${a}" && ! grep -qF "${RFWHY}" <<< "${a}"; }
+  _bpcase "(rf17e) a batida calada conta os recusados das outras, sem os motivos" "(f' · {others_short}' if others_short else '')" "''" _bp_rf17e
+  _bpcase "(rf17f) a batida calada não repete os motivos" "(f' · {others_short}' if others_short else '')" "(f' · {others_line}' if others_line else '')" _bp_rf17e
   # (rf17) a recusa de beta não tira o card de busy: busy segue com o DESPACHAR e lê quem recusou; a escada não o devolve a beta
   _bp_rf17() { local st="${sb}/st-rf17-$(date +%N)" o a b c; _bprf "$1" "${st}" --refuse SAC-909 --reason "${RFWHY}" --self sid-beta > /dev/null
     o="$(_bprf "$1" "${st}" --tsv --self sid-beta)"; a="$(_bprf "$1" "${st}" --self sid-busy)"; b="$(BP_PROC="${m5}" _bprf "$1" "${st}" --tsv --self sid-busy)"; c="$(cut -f1,2 "${st}/last-pulse-sid-beta.tsv" | tr '\t\n' ' |')"
