@@ -118,7 +118,11 @@
 #                    mudança (updatedAt) vem do cache <estado>/decided-cache-<repo>.json (só datas), o intocado desde que
 #                    nasceu não se lê. O que não foi lido sai NOMEADO na lacuna. Topo da saída, --tsv `decided_stalled`
 #                    (idle_min = minutos parado) e `decided_scan`, sha, e o --quiet não cala, com qualquer carga. O cache do
-#                    backlog (300 s) atrasa a saída da lista em até 5 min.
+#                    backlog (300 s) atrasa a saída da lista em até 5 min. Comentário não lido (teto, falha, lista truncada)
+#                    também não deixa o --quiet calar, e o card de marca já conhecida segue acusado, com o aviso na linha.
+#                    ADIADO com data que não existe não segura o card e sai na lacuna. LIMITES: sem data de nascimento, a
+#                    decisão da descrição não é datada; relógio adiantado do provider atrasa a acusação (comentário com data
+#                    futura); a marca exige texto em NFC (acento composto); a marca é declaração de quem escreve.
 #   BATIDA PRÓPRIA   o relatório e o --tsv (`self_beat`) dizem há quantos minutos a sessão --self rodou a batida anterior.
 #   DOIS PROCESSOS   (KG-vps-502) com dois processos no mesmo id, a linha é a do que não está suspenso; empate, a do de
 #                    atividade mais recente. A nota da sessão diz os pids. A ordem da lista de peers não decide.
@@ -836,7 +840,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
   "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" <<'PY'
-import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math, socket
+import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math, socket, unicodedata
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
  load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
  cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov) = sys.argv[1:37]
@@ -965,30 +969,45 @@ decided_h, decided_cap = _envint('BATON_DECIDED_HOURS', 24, 1), _envint('BATON_D
 def _epoch(v):
     try: return int(datetime.datetime.fromisoformat(str(v).replace('Z', '+00:00')).timestamp())
     except ValueError: return None
-STALLED, decided_scanned, decided_calls, decided_unread = [], 0, 0, {}   # STALLED: (id, título, epoch da decisão, horas, dono)
+def _is_date(v):
+    try: datetime.date.fromisoformat(v); return True
+    except (TypeError, ValueError): return False
+def clean_title(x):
+    """O título é texto de fora: sai sem sequência de terminal, sem caractere de controle ou invisível, e sem crase."""
+    x = re.sub(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)?)', '', str(x))
+    return one_line(''.join(c for c in x if c.isspace() or unicodedata.category(c) not in ('Cc', 'Cf', 'Cs')).replace('`', "'"))
+def _cache_ok(e):
+    """A entrada do cache tem a forma que esta versão grava? A torta se descarta e o card se relê."""
+    def ts(t): return type(t) is int and 0 <= t < 4102444800
+    def pairs(v): return isinstance(v, list) and all(isinstance(x, list) and len(x) == 2 and ts(x[0]) and isinstance(x[1], str) for x in v)
+    return (isinstance(e, dict) and isinstance(e.get('marks'), list) and all(ts(t) for t in e['marks'])
+            and pairs(e.get('deferred')) and all(_is_date(x[1]) for x in e['deferred']) and pairs(e.get('bad')))
+STALLED, decided_scanned, decided_calls, decided_unread = [], 0, 0, {}   # STALLED: (id, título, epoch da decisão, horas, dono, comentários não lidos)
 def _read_marks(cid):
     """→ {'marks': [epoch], 'deferred': [[epoch, data]]} dos comentários do card, ou o motivo (str) de não ter lido."""
-    try: r = subprocess.run(['bash', os.environ.get('BATON_TM_RUN') or '', 'comment.list', cid], cwd=repo, capture_output=True, text=True, timeout=15)
+    try: r = subprocess.run(['bash', os.environ.get('BATON_TM_RUN') or '', 'comment.list', cid], cwd=repo, capture_output=True, timeout=15)
     except subprocess.TimeoutExpired: return 'teto de 15 s'
     except OSError as e: return type(e).__name__
     if r.returncode != 0: return f'rc {r.returncode}'
-    try: d = json.loads(r.stdout); cs = d['comments']
+    try: d = json.loads(r.stdout.decode('utf-8')); cs = d['comments']   # bytes: o decode do subprocess derrubava o pulso
+    except UnicodeDecodeError: return 'resposta fora de UTF-8'
     except (ValueError, KeyError, TypeError): return 'resposta sem «comments»'
     if not isinstance(cs, list) or d.get('truncated'): return 'lista de comentários incompleta'
-    out = {'marks': [], 'deferred': []}
+    out = {'marks': [], 'deferred': [], 'bad': []}   # bad: ADIADO com data que não existe
     for c in cs:
         t, body = (_epoch(c.get('createdAt')), str(c.get('body') or '')) if isinstance(c, dict) else (None, '')
         if t is None: return 'comentário sem data legível'
         if DECIDED_MARK.search(body): out['marks'].append(t)
-        for d_ in DEFERRED.findall(body): out['deferred'].append([t, d_])
+        for d_ in DEFERRED.findall(body): out['deferred' if _is_date(d_) else 'bad'].append([t, d_])
     return out
 def _scan_decided(issues):
     global decided_scanned, decided_calls
     import concurrent.futures
     cache_p = os.environ.get('BATON_DECIDED_CACHE') or ''
-    rule = hashlib.sha256((DECIDED_MARK.pattern + DEFERRED.pattern).encode()).hexdigest()[:12]   # mudou a regra, o cache velho não vale
+    rule = hashlib.sha256(('2' + DECIDED_MARK.pattern + DEFERRED.pattern).encode()).hexdigest()[:12]   # mudou a regra, o cache velho não vale
     try: old = json.load(open(cache_p, encoding='utf-8')); old = old['cards'] if old['rule'] == rule and isinstance(old['cards'], dict) else {}
     except (OSError, ValueError, KeyError, TypeError): old = {}
+    old = {c: e for c, e in old.items() if _cache_ok(e)}
     cards, ids, titles = {}, set(), set()
     for it, src in issues:
         if not isinstance(it, dict): continue
@@ -1015,7 +1034,7 @@ def _scan_decided(issues):
     if now_read:
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
             for c, got in zip(now_read, pool.map(_read_marks, now_read)):
-                if isinstance(got, str): decided_unread[c] = got; keep[c] = {'failed': True}
+                if isinstance(got, str): decided_unread[c] = got; keep[c] = {'marks': [], 'deferred': [], 'bad': [], **old.get(c, {}), 'failed': True}
                 else: fresh[c] = keep[c] = {**got, 'updatedAt': cards[c][0].get('updatedAt')}
     if cache_p and keep != old:   # só datas e ids, nunca o texto do comentário
         tmp = f'{cache_p}.tmp.{os.getpid()}'
@@ -1026,24 +1045,26 @@ def _scan_decided(issues):
             os.replace(tmp, cache_p)
         except OSError as e: bl_warns.append(f'cache do DECIDIDO E PARADO NÃO gravado: {e}')
     for cid, (it, title, born, in_desc) in cards.items():
-        if cid in decided_unread: continue   # sem os comentários não se sabe se foi adiado: sai nomeado, não acusado
-        e = fresh.get(cid, {'marks': [], 'deferred': []})
+        # comentário não lido: vale o que já se sabia (cache ou descrição) e a linha diz que falta ler; sem marca conhecida, só a lacuna
+        e = fresh.get(cid) or (old.get(cid) if cid in decided_unread else None) or {'marks': [], 'deferred': [], 'bad': []}
         marks = sorted(e['marks'] + ([born] if in_desc and born is not None else []))
         if not marks: continue
         off = max(e['deferred'], default=None)   # o último ADIADO; a decisão POSTERIOR a ele reabre a cobrança
+        wrong = max(e['bad'], default=None)   # o ADIADO de data inválida não segura; dito enquanto não vier um válido depois
+        if wrong and not (off and off[0] > wrong[0]): bl_gaps.append(f'DECIDIDO E PARADO: {cid} tem ADIADO com data inválida ({wrong[1]}): não segura o card; use AAAA-MM-DD')
         after = [m for m in marks if off and m > off[0]]
         if off and not after and off[1] >= today_iso: continue
         since_d = after[0] if after else marks[0]
         if now - since_d < decided_h * 3600: continue
         m = BL_PREFIX.match(title)
-        STALLED.append((cid, one_line(title), since_d, (now - since_d) // 3600, m.group(1).strip().lower() if m else 'NÃO DECLARADO'))
+        STALLED.append((cid, clean_title(title), since_d, (now - since_d) // 3600, m.group(1).strip().lower() if m else 'NÃO DECLARADO', cid in decided_unread))
     STALLED.sort(key=lambda x: (x[2], x[0]))
 _scan_decided(BL_ISSUES)
 if decided_unread:
     _cap_n = sum(1 for v in decided_unread.values() if v == 'teto')
     bl_gaps.append('DECIDIDO E PARADO: comentários NÃO LIDOS de ' + ', '.join(sorted(c + ('' if v == 'teto' else f' ({v})') for c, v in decided_unread.items()))
                    + (f' · {_cap_n} pelo teto de {decided_cap} chamada(s) por batida, a próxima continua' if _cap_n else '') + ': não é «não decidido»')
-def sline(x): return f'DECIDIDO E PARADO: {x[0]} «{x[1]}» · decidido em {iso(x[2])} · parado há {x[3]} h · dono {x[4]}'
+def sline(x): return f'DECIDIDO E PARADO: {x[0]} «{x[1]}» · decidido em {iso(x[2])} · parado há {x[3]} h · dono {x[4]}' + (' · comentários NÃO LIDOS nesta batida' if x[5] else '')
 decided_line = (f'decidido e parado: {len(STALLED)} card(s) há {decided_h} h ou mais · {decided_scanned} não começado(s) de origem «pedido» vistos · '
                 f'{decided_calls} chamada(s) de comentário (teto {decided_cap}) · {len(decided_unread)} não lido(s)' + ('' if backlog_ok else ' · provider NÃO MEDIDO: só o armazém local, quando lido'))
 backlog_measured = backlog_ok
@@ -1443,9 +1464,11 @@ def peer_rank(x, live):
 LIVE, WIN = {}, {}   # sid → (viva, motivo, id curto) · sid → (posto, entrada que venceu)
 if PROCS:
     try:
-        _r = subprocess.run(['bash', liv_tool, 'classify', '-'], input=json.dumps(PROCS), capture_output=True, text=True, timeout=30)
-        if _r.returncode != 0: raise RuntimeError(f'rc {_r.returncode}: {_r.stderr.strip()[:160]}')
-        _ent = [x for x in PROCS if str(x.get('sessionId') or x.get('id') or '')]; _rows = _r.stdout.splitlines()
+        _r = subprocess.run(['bash', liv_tool, 'classify', '-'], input=json.dumps(PROCS).encode(), capture_output=True, timeout=30)
+        if _r.returncode != 0: raise RuntimeError(f'rc {_r.returncode}: {_r.stderr.decode("utf-8", "replace").strip()[:160]}')
+        _ent = [x for x in PROCS if str(x.get('sessionId') or x.get('id') or '')]
+        # só o «\n» separa linha: CR (o text=True o traduz) e U+2028 num nome de sessão não quebram a contagem
+        _rows = _r.stdout.decode('utf-8', 'replace').split('\n')[:-1]
         if len(_ent) != len(_rows): raise RuntimeError(f'{len(_rows)} veredito(s) para {len(_ent)} entrada(s)')
         for x, ln in zip(_ent, _rows):   # o classify devolve uma linha por entrada, na ordem dela
             f = ln.split('\t')
@@ -2520,6 +2543,8 @@ changed = changed or bool(HEAVY)
 changed = changed or bool(DRAIN)
 # o card decidido e parado também não deixa a batida calar, com qualquer carga (KG-vps-517)
 changed = changed or bool(STALLED)
+# comentário não lido também não: calar seria dizer «nada decidido» sem ter lido
+changed = changed or bool(decided_unread)
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':

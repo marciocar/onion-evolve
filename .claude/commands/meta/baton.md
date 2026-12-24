@@ -229,7 +229,8 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
   **Sai da lista** quando vai a In Progress, ou quando a sessão dona comenta depois da decisão, nesta forma exata, numa linha
   própria: `ADIADO até AAAA-MM-DD: <motivo>`. Sem motivo não vale; passada a data, o card volta; decisão nova depois do ADIADO
   reabre a conta. O pulso lê os comentários de no máximo 8 cards por batida (`BATON_DECIDED_CALLS`) e guarda as datas em cache;
-  o card que passou do teto sai nomeado na lacuna.
+  o card que passou do teto sai nomeado na lacuna. Enquanto houver comentário não lido, a batida também não cala, e o card já
+  acusado continua na lista com o aviso. ADIADO com data que não existe não segura o card, e a lacuna diz qual.
 - **A própria batida:** o relatório diz há quanto tempo a sessão `--self` rodou a batida anterior (`self_beat` no `--tsv`).
 - **No /loop o pulso também não empurra:** a oferta é informação, e a sessão `PARKED` segue sem mensagem.
 
