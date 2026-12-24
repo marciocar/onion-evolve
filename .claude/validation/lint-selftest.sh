@@ -60313,7 +60313,7 @@ run_task_manager_clickup_selftests() {
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u CLICKUP_API_TOKEN -u CLICKUP_WORKSPACE_ID -u CLICKUP_DEFAULT_LIST_ID timeout 300 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-clickup-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 30 ] && [ "${n_mut}" -ge 36 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 32 ] && [ "${n_mut}" -ge 41 ]; then
     record_pass "task-manager-clickup: ${n_ok}/${n_cases} casos verdes contra o ClickUp falso, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-clickup: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
@@ -60408,9 +60408,9 @@ run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
-  local out rc cases=48 muts=102 last
+  local out rc cases=51 muts=122 last
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
-  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (48 casos, 102 mutantes): com o
+  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (51 casos, 122 mutantes): com o
   # antigo (21 e 39), metade dela podia sumir com a família verde (KG-vps-413). Quem acrescenta caso sobe o piso junto.
   _tmq_judge() {  # <rc> <saída> <piso de casos> <piso de mutantes>
     local n_ok n_cases n_kill n_mut

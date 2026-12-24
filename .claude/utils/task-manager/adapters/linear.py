@@ -117,9 +117,26 @@ UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 QUOTA_RE = re.compile(r"^\s*usage limit exceeded\b", re.I)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirecionamento não se segue: o urllib leva o cabeçalho Authorization junto, e o token iria para outro host (medido
+    2026-12-24 com 302). O 3xx vira HTTPError e, numa escrita, dúvida."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_SECRETS = set()   # o token lido nesta execução: um servidor que ecoa o cabeçalho não pode pô-lo no stderr
+
+
+def _scrub(text):
+    for s in _SECRETS:
+        text = text.replace(s, "[token]")
+    return text
+
+
 class TmError(Exception):
     def __init__(self, msg, rc=1, reason=None):
-        super().__init__(msg)
+        super().__init__(_scrub(str(msg)))
         self.rc = rc
         self.reason = reason  # "quota" sai no JSON do stdout: o quota-fallback.py lê isto, nunca a prosa
         self.refused = False  # True = certeza de que a escrita NÃO entrou; na dúvida fica False (SAC-1027)
@@ -128,6 +145,31 @@ class TmError(Exception):
 # Limite de taxa (KG-63): passa sozinho, a mesma chamada vale de novo depois. O Linear o devolve como erro GraphQL com
 # extensions.code RATELIMITED, ou HTTP 429.
 RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)   # âncora no começo, como a QUOTA_RE: «description rate limit field» não é taxa
+
+
+# A recusa que o Linear nomeia (extensions.type). Lista fechada: «internal error», «lock timeout», «graphql error», tipo novo e
+# erro sem tipo NÃO entram, porque com eles o comentário já foi visto gravado (SAC-1027). Nunca pelo texto da mensagem.
+REFUSED_TYPES = {"invalid input", "user error", "authentication error", "forbidden", "feature not accessible", "ratelimited",
+                 "usage limit exceeded"}
+
+
+def _ext(e):
+    x = e.get("extensions")
+    return x if isinstance(x, dict) else {}
+
+
+def _all_refused(errors, untyped_ok=False):
+    """Todo erro da lista é recusa clara? `untyped_ok`: o status HTTP (401, 403, 429) já disse que é, e o erro pode vir sem tipo."""
+    if not isinstance(errors, list) or not errors:
+        return False
+    for e in errors:
+        if not isinstance(e, dict):
+            return False
+        kind, code = _ext(e).get("type"), _ext(e).get("code")
+        named = str(kind).strip().lower() in REFUSED_TYPES or code == "RATELIMITED" or _quota_reason([e])
+        if not named and not (untyped_ok and not e.get("extensions")):
+            return False
+    return True
 
 
 def _quota_reason(errors):
@@ -143,7 +185,7 @@ def _error_reason(errors, code=None):
     if code is not None and (code == 429 or code >= 500):
         return "transient"
     if isinstance(errors, list) and any(isinstance(e, dict) and (
-            RATE_RE.search(str(e.get("message", ""))) or (e.get("extensions") or {}).get("code") == "RATELIMITED")
+            RATE_RE.search(str(e.get("message", ""))) or _ext(e).get("code") == "RATELIMITED")
             for e in errors):
         return "transient"
     return None
@@ -180,6 +222,7 @@ def gql(query, variables=None):
     key = _setting("LINEAR_API_KEY")
     if not key:
         raise TmError("LINEAR_API_KEY ausente (nem no ambiente, nem no .env) — rode /meta:setup-integration", 2)
+    _SECRETS.add(key)
     body = json.dumps({"query": query, "variables": variables or {}}).encode("utf-8")
     req = urllib.request.Request(ENDPOINT, data=body, method="POST", headers={
         "Content-Type": "application/json",
@@ -188,21 +231,26 @@ def gql(query, variables=None):
         "User-Agent": "onion-tm/1",
     })
     try:
-        with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
+        with _OPENER.open(req, timeout=REQUEST_TIMEOUT) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
         if not isinstance(payload, dict):
             raise ValueError(f"esperava um objeto, veio {type(payload).__name__}")
     except urllib.error.HTTPError as e:
         try:
-            raw = e.read().decode("utf-8", "replace")
+            raw = _scrub(e.read().decode("utf-8", "replace"))   # antes do corte: metade de um token também é vazamento
+            legible = True
         except (OSError, http.client.HTTPException) as cut:   # o corpo do erro também pode vir cortado
-            raw = f"(corpo ilegível: {type(cut).__name__})"
+            raw, legible = f"(corpo ilegível: {type(cut).__name__})", False
         try:
             body_errors = json.loads(raw).get("errors")
         except (ValueError, AttributeError):
             body_errors = None
         err = TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_error_reason(body_errors, e.code))
-        err.refused = err.reason == "quota" or (400 <= e.code < 500 and e.code != 408)
+        clear = 400 <= e.code < 500 and e.code != 408
+        if body_errors:       # o corpo manda no status: o Linear também devolve falha interna em HTTP 400
+            err.refused = (clear or err.reason == "quota") and _all_refused(body_errors, untyped_ok=e.code in (401, 403, 429))
+        else:
+            err.refused = clear and legible and '"errors"' not in raw
         raise err
     except urllib.error.URLError as e:
         err = TmError(f"falha de rede falando com o Linear: {e.reason}", reason="transient")
@@ -214,11 +262,14 @@ def gql(query, variables=None):
         # timeout na leitura da resposta não vem embrulhado em URLError
         raise TmError(f"falha de rede ou tempo esgotado falando com o Linear: {type(e).__name__}: {e}", reason="transient")
     # GraphQL devolve 200 com `errors` — isso é ERRO, nunca sucesso parcial silencioso
-    if payload.get("errors"):
-        msgs = "; ".join(str(err.get("message", err)) for err in payload["errors"])
-        err = TmError(f"GraphQL errors: {msgs}", reason=_error_reason(payload["errors"]))
+    errors = payload.get("errors")
+    if errors is not None and not (isinstance(errors, list) and all(isinstance(x, dict) for x in errors)):
+        raise TmError(f"resposta do Linear com «errors» fora de forma: {str(errors)[:300]}", reason="transient")
+    if errors:
+        msgs = "; ".join(str(err.get("message", err)) for err in errors)
+        err = TmError(f"GraphQL errors: {msgs}", reason=_error_reason(errors))
         data = payload.get("data")
-        err.refused = "internal" not in msgs.lower() and not (isinstance(data, dict) and any(data.values()))
+        err.refused = _all_refused(errors) and not (isinstance(data, dict) and any(data.values()))
         raise err
     data = payload.get("data") or {}
     if not isinstance(data, dict):
@@ -792,12 +843,11 @@ def v_attachment_add(args):
     out = {"issue": iss["identifier"], **up, "markdown": md}
     if to == "comment":
         body = (o["body"] + "\n\n" if o.get("body") else "") + md
-        data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id url } } }",
-                   {"in": {"issueId": iss["id"], "body": body}})
-        r = data.get("commentCreate") or {}
-        if not r.get("success"):
-            raise TmError("commentCreate não confirmou sucesso")
-        out["inserted_in"] = f"comment:{r['comment']['id']}"
+        try:
+            made = _comment_create(iss, body, str(uuid.uuid4()), verb=True)
+        except TmError as e:
+            raise TmError(f"{e} · o arquivo subiu, e o texto do comentário é: {' '.join(body.split())}", e.rc)
+        out["inserted_in"] = f"comment:{made['id']}"
     else:
         desc = (iss.get("description") or "").rstrip()
         _issue_update(iss["id"], {"description": (desc + "\n\n" if desc else "") + md})
@@ -1107,12 +1157,12 @@ def v_due_date_set(args):
     if note:
         body += f" {note}"
     try:
-        data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id } } }", {"in": {"issueId": iss["id"], "body": body}})
+        made = _comment_create(iss, body, str(uuid.uuid4()), verb=True)
     except TmError as e:
-        raise TmError(f"{iss['identifier']}: o prazo foi gravado, e o registro de quem fixou NÃO ({e}): comente antes de seguir")
-    if not (data.get("commentCreate") or {}).get("success"):
-        raise TmError(f"{iss['identifier']}: o prazo foi gravado, e o registro de quem fixou NÃO: comente antes de seguir")
-    return {"issue": updated["identifier"], "dueDate": updated["dueDate"], "previous": iss.get("dueDate"), "set_by": who, "comment": data["commentCreate"]["comment"]["id"]}
+        if e.refused:
+            raise TmError(f"{iss['identifier']}: o prazo foi gravado, e o registro de quem fixou NÃO ({e}): comente antes de seguir")
+        raise TmError(f"o prazo foi gravado; {e} · o texto do registro é: {' '.join(body.split())}")
+    return {"issue": updated["identifier"], "dueDate": updated["dueDate"], "previous": iss.get("dueDate"), "set_by": who, "comment": made["id"]}
 
 
 def _comment_opts(args):
@@ -1140,7 +1190,7 @@ def _comment_opts(args):
     return o, pos
 
 
-def _comment_after_loss(iss, cid, lost):
+def _comment_after_loss(iss, cid, lost, verb=False):
     """A resposta do commentCreate se perdeu (SAC-1027): o comentário pode ter entrado. Relê pelo id que este processo
     escolheu e diz qual dos três é: entrou (sucesso), não aparece, ou não deu para confirmar. Os dois últimos são rc 1.
     A releitura também falha de qualquer jeito, e nenhum jeito vira certeza: daí o except largo."""
@@ -1158,11 +1208,35 @@ def _comment_after_loss(iss, cid, lost):
             return hit
         doubt = "a releitura veio truncada" if trunc else None
     # o --id vem cedo: quem chama corta o stderr em 200 caracteres
-    again = f"repita com --id {cid}, que não duplica"
+    # `verb`: quem chamou não foi o comment.add, e repetir o comando dele escreveria tudo de novo: só o comentário se repete
+    again = (f"repita só ele, comment.add {iss['identifier']} --id {cid}, que não duplica" if verb else f"repita com --id {cid}, que não duplica")
     why = " ".join(f"{lost}; {doubt}".split()) if doubt else " ".join(str(lost).split())
     if doubt:
         raise TmError(f"NÃO CONFIRMADO: o comentário pode ter entrado em {iss['identifier']}; {again}. Causa: {why}")
     raise TmError(f"o comentário não aparece em {iss['identifier']}; {again}. Causa: {why}")
+
+
+def _comment_create(iss, body, cid, reread=True, verb=False):
+    """O único caminho do commentCreate: leva id próprio e, por exclusão, só a recusa clara escapa da releitura. `reread` falso
+    é de quem trouxe o id e cuida da própria repetição."""
+    try:
+        data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id body createdAt url user { id name } } } }",
+                   {"in": {"issueId": iss["id"], "body": body, "id": cid}})
+    except TmError as e:
+        if not reread or e.refused or e.rc == 2:
+            raise
+        return _comment_after_loss(iss, cid, e, verb)
+    r = data.get("commentCreate")
+    if isinstance(r, dict) and r.get("success") is False:
+        no = TmError("commentCreate não confirmou sucesso")
+        no.refused = True
+        raise no
+    if not (isinstance(r, dict) and r.get("success") and isinstance(r.get("comment"), dict) and r["comment"].get("id")):
+        lost = TmError("o Linear respondeu sem dizer se criou o comentário")
+        if not reread:
+            raise lost
+        return _comment_after_loss(iss, cid, lost, verb)
+    return r["comment"]
 
 
 def v_comment_add(args):
@@ -1190,24 +1264,7 @@ def v_comment_add(args):
         raise TmError("corpo do comentário vazio", 2)
     given = o.get("id") is not None      # quem passa --id cuida da própria repetição (o tm.sh sync)
     cid = _client_id(o["id"]) if given else str(uuid.uuid4())
-    iss = _issue(pos[0])
-    try:
-        data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id body createdAt url user { id name } } } }",
-                   {"in": {"issueId": iss["id"], "body": body, "id": cid}})
-    except TmError as e:
-        # por exclusão: só a recusa clara (ou quem trouxe o id) fica de fora; toda outra falha depois do envio é perda
-        if given or e.refused or e.rc == 2:
-            raise
-        return _comment_after_loss(iss, cid, e)
-    r = data.get("commentCreate")
-    if isinstance(r, dict) and r.get("success") is False:
-        raise TmError("commentCreate não confirmou sucesso")
-    if not (isinstance(r, dict) and r.get("success") and isinstance(r.get("comment"), dict)):
-        lost = TmError("o Linear respondeu sem dizer se criou o comentário")
-        if given:
-            raise lost
-        return _comment_after_loss(iss, cid, lost)
-    return r["comment"]
+    return _comment_create(_issue(pos[0]), body, cid, reread=not given)
 
 
 # o vocabulário do interface.md (LinkType) → o IssueRelationType do Linear; blocked_by é o blocks com os lados trocados
@@ -1347,7 +1404,7 @@ def main(argv):
         return e.rc
     except (KeyError, TypeError, ValueError) as e:
         # forma de resposta inesperada: erro do provedor nomeado, nunca traceback cru nem sucesso
-        print(f"tm (linear): resposta do Linear em forma inesperada ({type(e).__name__}: {e})", file=sys.stderr)
+        print(_scrub(f"tm (linear): resposta do Linear em forma inesperada ({type(e).__name__}: {e})"), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

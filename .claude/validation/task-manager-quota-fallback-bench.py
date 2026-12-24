@@ -88,6 +88,10 @@ _REFUSED.bind(("127.0.0.1", 0))
 REFUSED_PORT = _REFUSED.getsockname()[1]
 
 
+def _err(msg, code_http=200, **ext):
+    return code_http, json.dumps({"errors": [{"message": msg, **({"extensions": ext} if ext else {})}]}).encode(), None
+
+
 # As respostas estragadas do SAC-1027, as mesmas no envio e na releitura: (código, corpo, Content-Length declarado)
 GARBLED = {"html": (200, b"<html>\n<b>proxy</b>\n</html>", None), "empty": (200, b"", None), "bytes": (200, b"\xff\xfe", None),
            "list": (200, b"[]", None), "shape": (200, b'{"data": {"issue": {"comments": null}}}', None),
@@ -95,7 +99,25 @@ GARBLED = {"html": (200, b"<html>\n<b>proxy</b>\n</html>", None), "empty": (200,
            "cut": (200, b'{"data": {"comm', "omit"), "short": (200, b'{"data": {"comm', "900"), "500cut": (500, b"Internal\n", "900"),
            "502": (502, b"<html>\nbad gateway\n</html>", None), "408": (408, b"timeout", None),
            "internal": (200, b'{"errors": [{"message": "Internal server error"}]}', None),
-           "no": (200, b'{"data": {"commentCreate": {"success": false}}}', None), "400": (400, b"<html>\nnao\n</html>", None)}
+           # falha interna dita por escrito, com o comentário já gravado: só o tipo decide, nunca o texto
+           "timedout": _err("Request timed out"), "ise": _err("Something went wrong", code="INTERNAL_SERVER_ERROR"),
+           "lock": _err("Lock timeout", type="lock timeout"), "unexp": _err("Unexpected error", type="internal error"),
+           "graphql": _err("Service unavailable", type="graphql error"), "ise400": _err("Bad", 400, code="INTERNAL_SERVER_ERROR"),
+           "untyped400": _err("Bad", 400), "ise401": _err("Bad", 401, type="internal error"),
+           "mixed": (200, b'{"errors": [{"message": "a", "extensions": {"type": "invalid input"}}, {"message": "b"}]}', None),
+           "partial": (200, b'{"data": {"commentCreate": {"success": true}}, "errors": [{"message": "a", "extensions": {"type": "forbidden"}}]}', None),
+           "boom": (200, b'{"errors": "boom"}', None), "five": (200, b'{"errors": 5}', None), "zero": (200, b'{"errors": 0}', None),
+           "exttext": (200, b'{"errors": [{"message": "x", "extensions": "boom"}]}', None), "strs": (200, b'{"errors": ["boom"]}', None),
+           "exttext400": (400, b'{"errors": [{"message": "x", "extensions": "boom"}]}', None), "five400": (400, b'{"errors": 5}', None),
+           "cuterr400": (400, b'{"errors": [{"mess', None), "short400": (400, b"Bad", "900")}
+# e as recusas claras: não gravam, e o erro sai como veio, sem releitura
+REFUSALS = {"no": (200, b'{"data": {"commentCreate": {"success": false}}}', None), "400": (400, b"<html>\nnao\n</html>", None),
+            "401": _err("Authentication required", 401), "typed400": _err("nao", 400, type="invalid input"),
+            **{t: _err("nao", type=t) for t in ("invalid input", "User Error", "authentication error", "forbidden", "feature not accessible",
+                                                "ratelimited", "usage limit exceeded")}, "ratecode": _err("nao", code="RATELIMITED")}
+KEY = "lin_fake_bench"
+ECHO = {"echo500": (500, b"x" * 494 + KEY.encode(), None), "echo200": _err("chave " + KEY, type="forbidden"), "echobad": (200, KEY.encode(), None),
+        "echoshape": (200, json.dumps({"errors": KEY}).encode(), None)}
 
 
 def make_handler(lin):
@@ -111,8 +133,10 @@ def make_handler(lin):
             self.wfile.write(raw)
 
         def garbled(self, kind):
-            code, raw, size = GARBLED[kind]
+            code, raw, size = (302, b"", None) if kind == "302" else {**GARBLED, **REFUSALS, **ECHO}[kind]
             self.send_response(code)
+            if kind == "302":
+                self.send_header("Location", lin.elsewhere)
             if size != "omit":
                 self.send_header("Content-Length", size or str(len(raw)))
             self.end_headers()
@@ -121,6 +145,10 @@ def make_handler(lin):
 
         def err(self, msg, code=200):
             self.out({"errors": [{"message": msg}]}, code)
+
+        def do_PUT(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.out({})
 
         def do_POST(self):
             req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -136,7 +164,7 @@ def make_handler(lin):
                 full = len(lin.issues) >= lin.cap
                 if (is_issue and full) or (not is_issue and lin.mode == "quotacomment"):
                     return self.err(lin.quota_msg, 400 if lin.mode == "quota400" else 200)
-                if lin.garble in ("no", "400") and not is_issue:      # recusa clara: não grava
+                if lin.garble in REFUSALS and not is_issue:      # recusa clara: não grava
                     return self.garbled(lin.garble)
                 if lin.mode == "eatcomment" and not is_issue:     # a conexão cai antes de gravar
                     lin.mode = None
@@ -191,7 +219,7 @@ def make_handler(lin):
                 row = lin.find(v["id"])
                 if row is None or lin.mode == "noupdate" or (lin.mode == "nostate" and "stateId" in v["in"]):
                     return self.err("Entity not found: Issue" if row is None else "Internal server error")
-                row.update({k: v["in"][k] for k in ("title", "description") if k in v["in"]})
+                row.update({k: v["in"][k] for k in ("title", "description", "dueDate") if k in v["in"]})
                 if lin.normalize and "description" in v["in"]:
                     row["description"] = row["description"].replace("* ", "- ")
                 if "stateId" in v["in"]:
@@ -199,6 +227,9 @@ def make_handler(lin):
                     row["state"] = {"id": v["in"]["stateId"], "name": "Done" if done else "Backlog",
                                     "type": "completed" if done else "backlog"}
                 return self.out({"data": {"issueUpdate": {"success": True, "issue": lin.view(row)}}})
+            if "fileUpload(" in q:
+                here = f"http://127.0.0.1:{self.server.server_address[1]}/put"
+                return self.out({"data": {"fileUpload": {"success": True, "uploadFile": {"uploadUrl": here, "assetUrl": "https://up.example/a.txt", "headers": []}}}})
             if "workflowStates(" in q:
                 return self.out({"data": {"workflowStates": {"nodes": [{"id": "s", "name": "Backlog", "type": "backlog"},
                                                                        {"id": "s-qa", "name": "QA", "type": "started"},
@@ -208,7 +239,7 @@ def make_handler(lin):
                 if "IssueComments" in q:
                     lin.reads += 1
                     kind = lin.rereads.pop(0) if lin.rereads else None
-                    if kind in GARBLED:
+                    if kind in GARBLED or kind == "302":
                         return self.garbled(kind)
                     if kind in ("late", "trunc"):
                         conn = {"nodes": [], "pageInfo": {"hasNextPage": kind == "trunc", "endCursor": None}}
@@ -431,7 +462,7 @@ def c_garbled_reply(tm=None):
     """Toda resposta que não é recusa clara é perda: relê, acha pelo id e sai rc 0 com um comentário só."""
     w = World(tm)
     w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
-    for kind in [k for k in GARBLED if k not in ("no", "400")]:
+    for kind in GARBLED:
         w.lin.garble, before = kind, len(w.lin.comments)
         rc, out, err = w.run("comment.add", "SAC-1", "nota")
         need(rc == 0 and out and out.get("id") == w.lin.comments[-1]["id"] and "entrou em SAC-1" in err, f"{kind}: rc {rc} {err[:200]}")
@@ -460,7 +491,7 @@ def c_no_reread(tm=None):
     w = World(tm)
     w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
     w.lin.reads = 0
-    for kind in ("no", "400"):
+    for kind in REFUSALS:
         w.lin.garble = kind
         rc, out, err = w.run("comment.add", "SAC-1", "nota")
         need(rc == 1 and not out and w.lin.reads == 0 and "--id" not in err, f"{kind}: rc {rc} releituras {w.lin.reads} {err[:200]}")
@@ -468,6 +499,58 @@ def c_no_reread(tm=None):
         w.lin.garble = kind
         rc, out, err = w.run("comment.add", "SAC-1", "nota", "--id", f"00000000-0000-4000-8000-00000000000{n}")
         need(rc == 1 and not out and w.lin.reads == 0, f"com --id, {kind}: rc {rc} releituras {w.lin.reads} {err[:200]}")
+
+
+def c_side_comments(tm=None):
+    """due_date.set e attachment.add também comentam: id próprio, a mesma releitura, e a dúvida manda repetir só o comentário."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    note = os.path.join(w.repo, "a.txt")
+    with open(note, "w", encoding="utf-8") as fh:
+        fh.write("anexo")
+    verbs = {"o prazo foi gravado": ("due_date.set", "SAC-1", "2026-12-31", "--set-by", "maestro"), "o arquivo subiu": ("attachment.add", "SAC-1", note)}
+    for done, call in verbs.items():
+        w.lin.garble, w.lin.rereads, before = "502", [], len(w.lin.comments)
+        rc, out, err = w.run(*call)
+        cid = w.lin.comments[-1]["id"] if w.lin.comments else "-"
+        need(rc == 0 and cid in json.dumps(out) and len(w.lin.comments) == before + 1, f"{call[0]}: rc {rc} {out} {err[:300]}")
+        w.lin.rereads = ["html"] * 9
+        rc, out, err = w.run(*call)
+        need(rc == 1 and not out and "NÃO CONFIRMADO" in err[:200] and f"comment.add SAC-1 --id {w.lin.comments[-1]['id']}" in err[:260]
+             and done in err and "comente antes" not in err and len(err.splitlines()) == 1, f"{call[0]}, dúvida: rc {rc} {err[:400]}")
+
+
+def c_redirect(tm=None):
+    """302 não se segue, na escrita nem na leitura: o token não chega ao outro host."""
+    w, other = World(tm), World(tm)
+    got = []
+    class Spy(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            got.append(self.headers.get("Authorization"))
+            self.send_error(500)
+        do_POST = do_GET
+    other.srv.RequestHandlerClass = Spy
+    w.lin.elsewhere = f"http://127.0.0.1:{other.port}/x"
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.garble = "302"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out and not got, f"escrita: rc {rc} no outro host {got} {err[:200]}")
+    w.lin.rereads = ["302"] * 9
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 1 and "NÃO CONFIRMADO" in err and not got, f"leitura: rc {rc} no outro host {got} {err[:200]}")
+
+
+def c_echo(tm=None):
+    """Um servidor que devolve o token no erro não o põe no stderr, nem cortado ao meio."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    for n, kind in enumerate(ECHO):
+        w.lin.garble = kind
+        rc, out, err = w.run("comment.add", "SAC-1", "nota", "--id", f"00000000-0000-4000-8000-00000000001{n}")
+        need(rc == 1 and not out and KEY[:5] not in err and "Traceback" not in err, f"{kind}: rc {rc} {err[-200:]}")
 
 
 def c_bad_endpoint(tm=None):
@@ -1155,6 +1238,9 @@ CASES = [
     ("garbled", "resposta estragada depois do envio (HTML, vazia, cortada, 5xx, 408) é perda: relê e acha", c_garbled_reply),
     ("reread", "a releitura insiste; a que falha ou vem truncada diz NÃO CONFIRMADO com o --id nos 200 primeiros caracteres", c_reread),
     ("noreread", "recusa clara e --id dado não releem", c_no_reread),
+    ("sidecomments", "due_date.set e attachment.add releem pelo id próprio, e a dúvida manda repetir só o comentário", c_side_comments),
+    ("redirect", "302 não leva o token a outro host, na escrita nem na leitura", c_redirect),
+    ("echo", "o token devolvido no erro não sai no stderr", c_echo),
     ("badendpoint", "TM_LINEAR_ENDPOINT malformado é recusado, nunca cai no Linear real", c_bad_endpoint),
     ("gate", "o portão de busca vale no caminho local e enxerga os pendentes", c_gate),
     ("unrecorded", "sem conseguir gravar no local, o rc é o da recusa, nunca 0", c_not_recorded),
@@ -1194,7 +1280,7 @@ CASES = [
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
-    ("resposta perdida sem releitura", LI, "        return _comment_after_loss(iss, cid, e)\n", "        raise\n", "lostcomment"),
+    ("resposta perdida sem releitura", LI, "        return _comment_after_loss(iss, cid, e, verb)\n", "        raise\n", "lostcomment"),
     ("resposta perdida vira sucesso", LI, "        if hit:\n", "        if True:\n", "lostcomment"),
     ("releitura que falha vira «não aparece»", LI, "        raise TmError(f\"NÃO CONFIRMADO: ", "        raise TmError(f\"", "lostcomment"),
     ("relê uma vez só", LI, "    for wait_s in REREAD_PAUSES:\n", "    for wait_s in REREAD_PAUSES[:1]:\n", "reread"),
@@ -1202,16 +1288,36 @@ MUTANTS = [
     ("releitura truncada vira certeza", LI, '"a releitura veio truncada" if trunc else None', "None", "reread"),
     ("o aviso de truncado fala por cima do veredito", LI, 'iss["id"], quiet=True)', 'iss["id"])', "reread"),
     ("o --id sai tarde", LI, "; {again}. Causa: {why}\")\n    raise", ". Causa: {why}; {again}\")\n    raise", "reread"),
-    ("relê com --id dado", LI, "        if given or e.refused or e.rc == 2:", "        if e.refused or e.rc == 2:", "noreread"),
-    ("relê com --id dado e resposta sem comentário", LI, "        if given:\n            raise lost\n", "", "noreread"),
-    ("relê em qualquer erro", LI, "        if given or e.refused or e.rc == 2:", "        if given:", "noreread"),
+    ("relê com --id dado", LI, "        if not reread or e.refused or e.rc == 2:", "        if e.refused or e.rc == 2:", "noreread"),
+    ("relê com --id dado e resposta sem comentário", LI, "        if not reread:\n            raise lost\n", "", "noreread"),
+    ("relê em qualquer erro", LI, "        if not reread or e.refused or e.rc == 2:", "        if not reread:", "noreread"),
     ("recusa dita pelo provedor vira perda", LI, 'r.get("success") is False:', "False:", "noreread"),
-    ("5xx deixa de ser perda", LI, "(400 <= e.code < 500 and e.code != 408)", "e.code >= 400", "garbled"),
-    ("408 deixa de ser perda", LI, "(400 <= e.code < 500 and e.code != 408)", "400 <= e.code < 500", "garbled"),
-    ("erro interno em 200 vira recusa", LI, '"internal" not in msgs.lower() and ', "", "garbled"),
+    ("5xx deixa de ser perda", LI, "clear = 400 <= e.code < 500 and e.code != 408", "clear = e.code >= 400", "garbled"),
+    ("408 deixa de ser perda", LI, "clear = 400 <= e.code < 500 and e.code != 408", "clear = 400 <= e.code < 500", "garbled"),
+    ("erro interno em 200 vira recusa", LI, "err.refused = _all_refused(errors) and ", "err.refused = ", "garbled"),
     ("200 sem JSON escapa", LI, "    except ValueError as e:\n        raise TmError(f\"resposta do Linear sem", "    except ZeroDivisionError as e:\n        raise TmError(f\"resposta do Linear sem", "garbled"),
     ("corpo do erro cortado escapa", LI, "        except (OSError, http.client.HTTPException) as cut:", "        except ZeroDivisionError as cut:", "garbled"),
-    ("sucesso sem comentário passa", LI, "    if not (isinstance(r, dict) and r.get(\"success\") and isinstance(r.get(\"comment\"), dict)):", "    if False:", "garbled"),
+    ("sucesso sem comentário passa", LI, "    if not (isinstance(r, dict) and r.get(\"success\") and isinstance(r.get(\"comment\"), dict) and r[\"comment\"].get(\"id\")):", "    if False:", "garbled"),
+    ("tipo interno entra na lista de recusas", LI, 'REFUSED_TYPES = {', 'REFUSED_TYPES = {"internal error", ', "garbled"),
+    ("graphql error entra na lista de recusas", LI, 'REFUSED_TYPES = {', 'REFUSED_TYPES = {"graphql error", ', "garbled"),
+    ("tipo não nomeia recusa", LI, "str(kind).strip().lower() in REFUSED_TYPES", "False", "noreread"),
+    ("RATELIMITED não nomeia recusa", LI, 'or code == "RATELIMITED" or', "or", "noreread"),
+    ("basta o 1º erro ser recusa", LI, "    for e in errors:\n        if not isinstance(e, dict):\n            return False", "    for e in errors[:1]:\n        if not isinstance(e, dict):\n            return False", "garbled"),
+    ("401 sem tipo vira dúvida", LI, "untyped_ok=e.code in (401, 403, 429)", "untyped_ok=False", "noreread"),
+    ("400 sem tipo vira recusa", LI, "untyped_ok=e.code in (401, 403, 429)", "untyped_ok=clear", "garbled"),
+    ("401 com tipo interno vira recusa", LI, 'not (untyped_ok and not e.get("extensions"))', "not untyped_ok", "garbled"),
+    ("status manda no corpo", LI, "        if body_errors:       #", "        if False:       #", "noreread"),
+    ("corpo de erros cortado vira recusa", LI, """ and '"errors"' not in raw""", "", "garbled"),
+    ("corpo ilegível vira recusa", LI, "clear and legible and", "clear and", "garbled"),
+    ("errors fora de forma escapa", LI, "    if errors is not None and not (", "    if False and not (", "garbled"),
+    ("extensions em texto escapa", LI, "return x if isinstance(x, dict) else {}", "return x or {}", "garbled"),
+    ("dado parcial vira recusa", LI, " and not (isinstance(data, dict) and any(data.values()))", "", "garbled"),
+    ("prazo comenta sem releitura", LI, "str(uuid.uuid4()), verb=True)\n    except", "str(uuid.uuid4()), reread=False)\n    except", "sidecomments"),
+    ("anexo comenta sem releitura", LI, "str(uuid.uuid4()), verb=True)\n        except", "str(uuid.uuid4()), reread=False)\n        except", "sidecomments"),
+    ("dúvida do prazo manda repetir o comando", LI, 'que não duplica" if verb else', 'que não duplica" if False else', "sidecomments"),
+    ("segue redirecionamento", LI, "build_opener(_NoRedirect)", "build_opener()", "redirect"),
+    ("token sai na mensagem", LI, "super().__init__(_scrub(str(msg)))", "super().__init__(str(msg))", "echo"),
+    ("token cortado ao meio escapa", LI, 'raw = _scrub(e.read().decode("utf-8", "replace"))', 'raw = str(e.read().decode("utf-8", "replace"))', "echo"),
     ("costura aceita espaço no caminho", LI, "(/[!-~]*)?", "(/[ -~]*)?", "badendpoint"),
     ("costura aceita sobra no fim", LI, "    m = re.fullmatch(", "    m = re.match(", "badendpoint"),
     ("releitura por qualquer comentário", LI, 'if c["id"] == cid), None)', "if True), None)", "lostcomment"),
@@ -1294,7 +1400,7 @@ MUTANTS = [
     ("retentativa sem teto", QF, "            if tries[sig] >= cap:", "            if False:", "linkcap"),
     ("rede sem motivo", LI, 'falando com o Linear: {e.reason}", reason="transient")', 'falando com o Linear: {e.reason}")', "linknet"),
     ("tempo esgotado sem motivo", LI, '{type(e).__name__}: {e}", reason="transient")', '{type(e).__name__}: {e}")', "linknet"),
-    ("RATELIMITED ignorado", LI, '(e.get("extensions") or {}).get("code") == "RATELIMITED"', 'False', "linkrate"),
+    ("RATELIMITED ignorado", LI, '_ext(e).get("code") == "RATELIMITED"', 'False', "linkrate"),
     ("frase de taxa ignorada", LI, 'RATE_RE.search(str(e.get("message", "")))', 'False', "linkrate"),
     ("RATE_RE solto", LI, r'RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)', 'RATE_RE = re.compile(r"limit", re.I)', "linkrate"),
     ("Linear duplica a simétrica", LI, 'ltype == "related" and any(', 'False and any(', "linksym"),

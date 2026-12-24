@@ -28,6 +28,8 @@ import http.server
 import json
 import os
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -115,8 +117,18 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q = urllib.parse.parse_qs(u.query)
         n = int(self.headers.get("Content-Length") or 0)
+        if st.get("rst") and method == "POST":   # derruba a conexão com o corpo ainda a caminho: é o URLError que não é «nem abriu»
+            self.rfile.read(1000)
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            self.close_connection = True
+            return self.connection.close()
         body = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
         path = u.path
+        if st.get("redir"):
+            self.send_response(302)
+            self.send_header("Location", st["redir"])
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         st["log"].append({"method": method, "path": path, "query": q, "body": body, "auth": self.headers.get("Authorization")})
         if st["force"]:
             code, obj = st["force"]
@@ -149,6 +161,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             lst = st["lists"].get(parts[1])
             if not lst:
                 return self._reply(404, {"err": "List not found", "ECODE": "LIST_001"})
+            if st.get("noid"):       # criou, e a resposta não diz o id
+                return self._reply(200, {})
             return self._write(lst, None, body)
         if len(parts) == 2 and parts[0] == "task" and method == "PUT":
             t = T.get(parts[1])
@@ -574,6 +588,40 @@ def c_lost_reply(d, scratch):
     return ""
 
 
+def c_lost_elsewhere(d, scratch):
+    """A dúvida também no envio interrompido (URLError) e no item.create sem id."""
+    big = os.path.join(scratch, "big.md")
+    with open(big, "w", encoding="utf-8") as fh:
+        fh.write("x" * 8_000_000)
+    with Fake() as f:
+        f.store["rst"] = True
+        rc, out, err = run(d, f, "comment.add", "p0000001", "--body-file", big)
+        if rc != 1 or out is not None or "falha de rede falando" not in err or "PODE ter entrado" not in err[:200]:
+            return f"envio interrompido: rc={rc} {err[-200:]}"
+    with Fake() as f:
+        f.store["noid"] = True
+        rc, out, err = run(d, f, "item.create", "--title", "t", "--list", "L1")
+    return "" if rc == 1 and out is None and "PODE ter entrado" in err else f"item.create sem id: rc={rc} {err[-200:]}"
+
+
+def c_token_stays(d, scratch):
+    """302 não leva o token a outro host, e o erro que o ecoa não o põe no stderr, nem cortado ao meio."""
+    with Fake() as f, Fake() as other:
+        f.store["redir"] = f"http://127.0.0.1:{other.port}/api/v2/task/p0000001"
+        rc, out, err = run(d, f, "item.read", "p0000001")
+        if rc != 1 or other.store["log"]:
+            return f"seguiu o 302: rc={rc} pedidos no outro host={len(other.store['log'])} {err[-160:]}"
+        f.store["redir"] = None
+        for pad in (0, 500 - len('{"err": "') - 6):
+            f.store["force"] = (500, {"err": "x" * pad + TOKEN})
+            rc, out, err = run(d, f, "item.read", "p0000001")
+            if rc != 1 or TOKEN[:6] in err:
+                return f"token no stderr (pad {pad}): rc={rc} {err[-120:]}"
+        f.store["force"] = (200, {"err": TOKEN})
+        rc, out, err = run(d, f, "item.read", "p0000001")
+    return "" if rc == 1 and TOKEN[:6] not in err else f"token no erro do corpo: rc={rc} {err[-120:]}"
+
+
 def c_clear_refusal(d, scratch):
     """Recusa clara e leitura não falam em escrita que pode ter entrado."""
     with Fake() as f:
@@ -636,6 +684,8 @@ CASES = [
     ("http_error", "HTTP 500 → rc 1, nada em stdout", c_http_error),
     ("lost_reply", "resposta perdida do comment.add → rc 1, uma linha que diz a dúvida, sem traceback (SAC-1027)", c_lost_reply),
     ("clear_refusal", "recusa clara (4xx) e leitura não falam em escrita que pode ter entrado", c_clear_refusal),
+    ("lost_elsewhere", "envio interrompido e item.create sem id dizem que a escrita PODE ter entrado", c_lost_elsewhere),
+    ("token_stays", "o token não segue o 302 nem sai no stderr", c_token_stays),
     ("bad_endpoint", "TM_CLICKUP_ENDPOINT malformado é recusado, nunca cai no ClickUp real", c_bad_endpoint),
     ("err_in_200", "corpo com `err` e status 200 → rc 1, nunca sucesso", c_err_in_200),
     ("unimplemented", "verbo fora do executável (attachment.read) → rc 2", c_unimplemented_verb),
@@ -653,6 +703,11 @@ MUTANTS = [
     ('sem JSON legível em {method} {path}{lost}', 'sem JSON legível em {method} {path}', "lost_reply"),
     ('o id do comentário criado{DOUBT}', 'o id do comentário criado', "lost_reply"),
     ('        _WROTE.append(path)', '        pass', "lost_reply"),
+    ("{'' if unsent else lost}", '', "lost_elsewhere"),
+    ('o id da task criada{DOUBT}', 'o id da task criada', "lost_elsewhere"),
+    ('build_opener(_NoRedirect)', 'build_opener()', "token_stays"),
+    ('super().__init__(_scrub(str(msg)))', 'super().__init__(str(msg))', "token_stays"),
+    ('_scrub(e.read().decode("utf-8", "replace"))[:500]', 'e.read().decode("utf-8", "replace")[:500]', "token_stays"),
     ('(/[!-~]*)?', '(/[ -~]*)?', "bad_endpoint"),
     ('    m = re.fullmatch(', '    m = re.match(', "bad_endpoint"),
     ('int(m[1]) < 65536', 'True', "bad_endpoint"),
