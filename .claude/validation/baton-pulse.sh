@@ -125,17 +125,25 @@
 #                    futura); a marca exige texto em NFC (acento composto); a marca é declaração de quem escreve.
 #   RECUSA COM PRAZO (KG-vps-554, 2026-12-24) medido em 24/12: 352 de 383 linhas iguais entre duas batidas; o DESPACHAR voltava
 #                    com o motivo da recusa já escrito no card. `--refuse <card> --reason "<motivo>" [--for 6h]` grava em
-#                    <estado>/refusals.tsv (0600: card, quem, quando, até quando, motivo) e sai sem medir. Motivo com menos de
-#                    10 letras, prazo acima de 24 h ou sessão desconhecida: negado (rc 2). Até o prazo, a oferta e a escada
-#                    pulam o card e vão ao próximo executável; vencido, ele volta. O topo diz «recusados com prazo: N (ids)».
-#                    Linha torta não vale (o card dela é ofertado) e registro ilegível não cala nada: as duas são lacuna dita.
-#                    A recusa não muda a classe da sessão, a contagem de cards prontos nem o OFFLOAD, e o comentário no card
-#                    segue obrigatório. ÉPICO com fatia aberta (o campo `parent` da lista) não é ofertado; a fatia é.
+#                    <estado>/refusals.tsv (0600: card em maiúsculas, quem, quando, até quando, motivo) e sai sem medir. Motivo com
+#                    menos de 3 palavras ou 10 letras (ou uma letra só repetida), prazo acima de 24 h, sessão desconhecida ou
+#                    --self diferente do CLAUDE_CODE_SESSION_ID: negado (rc 2). A recusa vale SÓ para a sessão que recusou: até
+#                    o prazo, a oferta, o DESPACHAR, a escada, o carimbo e o OFFLOAD dela pulam o card e vão ao próximo; vencido,
+#                    ele volta. O topo diz «recusados com prazo: N (ids)». As outras sessões seguem recebendo o card, com
+#                    «recusado por <sessão> até <hora>: <motivo>» na linha dele.
+#                    Linha torta ou gravada além de agora + 60 s não vale, e registro ilegível não cala nada: lacuna dita. Com
+#                    byte inválido, o --refuse separa o arquivo em refusals.tsv.unreadable-<epoch>, grava um novo e diz os dois.
+#                    A recusa não muda a classe da sessão nem a contagem de cards prontos, e o comentário no card segue devido.
+#                    SHA: a recusa não entra nele por si. Ele muda quando ela (ou o vencimento dela) muda a oferta, o DESPACHAR,
+#                    a escada, o OFFLOAD, a lista de épicos sem fatia executável ou uma lacuna; recusar card que não estava em
+#                    nenhum deles, ou só trocar motivo ou prazo, não o muda.
+#                    ÉPICO com fatia aberta (o campo `parent` da lista) nunca é ofertado. Com fatia ofertável, a fatia é; sem
+#                    nenhuma, uma linha diz «épico X: nenhuma fatia executável» com o motivo de cada uma (até 3).
 #                    LIMITE: a lista só traz backlog, unstarted e triage; épico cuja única fatia aberta já está em
 #                    andamento ainda é ofertado. Provider sem o campo `parent`: dito, e a oferta sai como antes.
 #                    RESUMO só no --quiet (o --tsv e o --markdown seguem inteiros): AGENT_SILENT de mais de 24 h e
-#                    SESSION_NOT_IN_TMUX contados numa linha cada; ESCALATE_WAIT numa linha por causa, com a contagem e os 3
-#                    primeiros ids por prioridade; o decidido e parado com recusa no prazo numa linha com os ids, sem calar a
+#                    SESSION_NOT_IN_TMUX contados numa linha cada; ESCALATE_WAIT numa linha por causa, com a contagem, TODO P1
+#                    e os 3 primeiros ids do resto, por prioridade; o decidido e parado com recusa no prazo numa linha com os ids, sem calar a
 #                    batida. DESPACHAR, ESCALATE_PEER e ESCALATE_NEW_SESSION nunca se resumem.
 #   BATIDA PRÓPRIA   o relatório e o --tsv (`self_beat`) dizem há quantos minutos a sessão --self rodou a batida anterior.
 #   DOIS PROCESSOS   (KG-vps-502) com dois processos no mesmo id, a linha é a do que não está suspenso; empate, a do de
@@ -335,17 +343,24 @@ case "${LAST}" in ''|*[!0-9a-f]*) [ -z "${LAST}" ] || { echo "baton-pulse: --las
 [ -n "${REFUSE}" ] || [ -z "${REFUSE_OPT}" ] || { echo "baton-pulse: ${REFUSE_OPT} só vale com --refuse <card>" >&2; exit 2; }
 if [ -n "${REFUSE}" ]; then
   [ "${SNAPSHOT}" = 0 ] || { echo "baton-pulse: --snapshot não combina com --refuse" >&2; exit 2; }
+  # a recusa vale só para quem recusou: ninguém grava em nome de outra sessão
+  [ -z "${SELF}" ] || [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || [ "${SELF}" = "${CLAUDE_CODE_SESSION_ID}" ] \
+    || { echo "baton-pulse --refuse: --self é de outra sessão (CLAUDE_CODE_SESSION_ID diz quem é esta); nada gravado" >&2; exit 2; }
   command -v python3 >/dev/null 2>&1 || { echo "baton-pulse --refuse: python3 ausente, nada gravado" >&2; exit 2; }
   PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${BATON_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/baton}" "${REFUSE}" "${REASON}" \
     "${REFUSE_FOR:-6h}" "${SELF:-${CLAUDE_CODE_SESSION_ID:-}}" "${BATON_NOW:-}" <<'PYREF'
 import datetime, fcntl, os, re, sys, time
 state, card, reason, dur, by, now = sys.argv[1:7]
 now = int(now or time.time())
+def reason_ok(r):   # 3 palavras e 10 letras, e não uma letra só repetida; a mesma régua no --refuse, no medidor e no hook
+    L = [c.lower() for c in r if c.isalpha()]
+    return len(L) >= 10 and len(set(L)) > 1 and sum(any(c.isalpha() for c in w) for w in r.split()) >= 3
 def deny(m): print(f'baton-pulse --refuse: {m}; nada gravado', file=sys.stderr); sys.exit(2)
 if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.#:-]{0,127}', card): deny('card fora do formato')
 if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', by): deny('sem saber quem recusa (--self ou CLAUDE_CODE_SESSION_ID)')
 reason = ' '.join(''.join(c if c.isprintable() else ' ' for c in reason).split())[:500]
-if sum(c.isalpha() for c in reason) < 10: deny('a recusa pede um motivo com 10 letras ou mais (--reason)')
+if not reason_ok(reason): deny('a recusa pede um motivo de verdade: 3 palavras e 10 letras ou mais (--reason)')
+key = card.upper()   # gravado e lido em maiúsculas; o comando do comentário sai com o id como veio
 m = re.fullmatch(r'([0-9]{1,4})([hm])', dur)
 secs = int(m.group(1)) * (3600 if m.group(2) == 'h' else 60) if m else 0
 if not 0 < secs <= 86400: deny(f'prazo inválido ({dur}): <N>h ou <N>m, até 24h')
@@ -355,20 +370,29 @@ try:
     lk = os.open(p + '.lock', os.O_WRONLY | os.O_CREAT, 0o600); fcntl.flock(lk, fcntl.LOCK_EX)
     try: raw = open(p, 'rb').read()
     except FileNotFoundError: raw = b''
-    keep, bad = [], []
+    keep, bad, aside = [], [], ''
+    try: raw.decode('utf-8')
+    except UnicodeDecodeError:   # o medidor e o hook não leem este arquivo: ele sai inteiro do caminho, com outro nome
+        aside, n = f'{p}.unreadable-{now}', 1
+        while os.path.lexists(aside): n += 1; aside = f'{p}.unreadable-{now}-{n}'
     for ln in raw.split(b'\n'):
         if not ln: continue
-        f = ln.decode('utf-8', 'replace').split('\t')
-        if len(f) != 5 or not all(re.fullmatch('[0-9]{1,12}', x) for x in f[2:4]): bad.append(ln)
-        elif f[0] != card and int(f[3]) > now: keep.append(ln)
-    keep.append('\t'.join((card, by, str(now), str(now + secs), reason)).encode())
+        try: f = ln.decode('utf-8').split('\t')
+        except UnicodeDecodeError: continue   # fica no arquivo separado
+        if len(f) != 5 or not all(re.fullmatch('[0-9]{1,12}', x) for x in f[2:4]) or int(f[2]) > now + 60: bad.append(ln)
+        elif (f[0].upper(), f[1]) != (key, by) and int(f[3]) > now: keep.append(ln)   # a de outra sessão para o mesmo card fica
+    mine = '\t'.join((key, by, str(now), str(now + secs), reason)).encode(); keep.append(mine)
     def put(path, lines, flags):
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | flags, 0o600); os.fchmod(fd, 0o600)
         with os.fdopen(fd, 'wb') as fh: fh.write(b'\n'.join(lines) + b'\n')
     if bad: put(p + '.bad', bad, os.O_APPEND)
-    put(p + '.tmp', keep, os.O_TRUNC); os.replace(p + '.tmp', p)
-except OSError as e:
+    put(p + '.tmp', keep, os.O_TRUNC)
+    if aside: os.rename(p, aside)
+    os.replace(p + '.tmp', p)
+    if mine not in open(p, encoding='utf-8').read().encode().split(b'\n'): raise OSError('a releitura não achou a recusa')
+except (OSError, UnicodeDecodeError) as e:
     print(f'baton-pulse --refuse: NÃO gravei ({e})', file=sys.stderr); sys.exit(1)
+if aside: print(f'baton-pulse --refuse: refusals.tsv tinha byte inválido e foi separado em {os.path.basename(aside)}; gravei um refusals.tsv novo com {len(keep)} recusa(s) legível(is)', file=sys.stderr)
 if bad: print(f'baton-pulse --refuse: {len(bad)} linha(s) torta(s) saíram do registro para refusals.tsv.bad', file=sys.stderr)
 until = datetime.datetime.fromtimestamp(now + secs, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 print(f'recusado com prazo: {card} até {until}. Falta o comentário no card: tm.sh comment.add {card} "não despacho porque …"')
@@ -965,6 +989,7 @@ CARD_EST = {}    # card → estimate do task manager (o item.list do Linear traz
 CARD_PRIO = {}   # card → prioridade do task manager (1 urgente, 2 alta, 3 normal, 4 baixa, 0 sem); a escada de escalada lê
 BACKLOG, backlog_ok, backlog_skipped, bl_warns, backlog_wait = {}, False, 0, [], 0   # rótulo → [(id, título)]; avisos vão a warns adiante
 CARD_SRC = {}    # card → fonte declarada (SAC-1510): o provider do tm.sh (bl_prov) ou «kg-local» (armazém da queda por cota)
+NOT_READY = {}   # card lido e não pronto → por quê (KG-vps-554: o épico sem fatia executável diz o motivo)
 BL_ISSUES = []   # (card cru, fonte): o DECIDIDO E PARADO vê também o card sem prefixo de dono (o KG-291 não tem)
 _seen_titles = set()   # dedupe: card local com o MESMO título de um card do provider já subiu (envio sem marca) e não conta duas vezes
 def _ingest(_iss, src):
@@ -977,12 +1002,12 @@ def _ingest(_iss, src):
         if src == 'kg-local' and title in _seen_titles: continue
         stype = str((st.get('type') if isinstance(st, dict) else '') or '').lower()
         m = BL_PREFIX.match(title)
-        if not m: continue
-        if stype not in BL_READY_TYPES: backlog_skipped += 1; continue
+        if not m: NOT_READY[cid] = 'sem dono'; continue
+        if stype not in BL_READY_TYPES: backlog_skipped += 1; NOT_READY[cid] = 'em andamento' if stype == 'started' else f'estado {stype or "não declarado"}'; continue
         _due = future_date(it.get('dueDate'))
         # o corpo só conta para card COM data futura (card sem data segue a regra do título; achado da revisão isolada)
         if WAIT_TITLE.search(title) or (_due and WAIT_DECL.search(str(it.get('description') or ''))):
-            backlog_wait += 1; continue
+            backlog_wait += 1; NOT_READY[cid] = 'aguarda'; continue
         if _due: ADV[cid] = _due
         try: CARD_PRIO[cid] = int(it.get('priority') or 0)
         except (TypeError, ValueError): pass
@@ -1018,7 +1043,7 @@ if bl_local_n is None and bl_local_src:
     bl_gaps.append(f'backlog kg-local NÃO MEDIDO ({bl_local_src}): card do armazém local da queda por cota não é visto; o backlog é só o do {bl_prov or "tm"}')
 bl_local_desc = ('' if not bl_local_src else f' · fonte {bl_prov or "tm"} + kg-local: ' +
                  (f'{bl_local_n} pronto(s) com dono no armazém local ({bl_local_src})' if bl_local_n is not None else f'kg-local NÃO MEDIDO ({bl_local_src})'))
-def fonte(c): return f' · fonte {CARD_SRC[c]}' if c in CARD_SRC else ''
+def fonte(c): return (f' · fonte {CARD_SRC[c]}' if c in CARD_SRC else '') + refby(c)   # refby: a recusa de OUTRA sessão, dita na linha do card
 # ── DECIDIDO E PARADO (KG-vps-517): o card que o maestro decidiu ou cobrou e que ninguém começou ──────────
 # O critério está no cabeçalho. A marca só vale no COMEÇO da linha: item de lista («- decisão do maestro registrada», um
 # critério de aceite) e citação no meio da frase não contam.
@@ -1127,7 +1152,7 @@ if decided_unread:
     _cap_n = sum(1 for v in decided_unread.values() if v == 'teto')
     bl_gaps.append('DECIDIDO E PARADO: comentários NÃO LIDOS de ' + ', '.join(sorted(c + ('' if v == 'teto' else f' ({v})') for c, v in decided_unread.items()))
                    + (f' · {_cap_n} pelo teto de {decided_cap} chamada(s) por batida, a próxima continua' if _cap_n else '') + ': não é «não decidido»')
-def sline(x): return f'DECIDIDO E PARADO: {x[0]} «{x[1]}» · decidido em {iso(x[2])} · parado há {x[3]} h · dono {x[4]}' + (' · comentários NÃO LIDOS nesta batida' if x[5] else '')
+def sline(x): return f'DECIDIDO E PARADO: {x[0]} «{x[1]}» · decidido em {iso(x[2])} · parado há {x[3]} h · dono {x[4]}' + (' · comentários NÃO LIDOS nesta batida' if x[5] else '') + refby(x[0])
 decided_line = (f'decidido e parado: {len(STALLED)} card(s) há {decided_h} h ou mais · {decided_scanned} não começado(s) de origem «pedido» vistos · '
                 f'{decided_calls} chamada(s) de comentário (teto {decided_cap}) · {len(decided_unread)} não lido(s)' + ('' if backlog_ok else ' · provider NÃO MEDIDO: só o armazém local, quando lido'))
 backlog_measured = backlog_ok
@@ -2033,9 +2058,13 @@ for f in sorted(glob.glob(os.path.join(glob.escape(restart_dir), '*.tsv'))):
 # atrás, que zerariam as vagas para sempre; o parado sai no aviso dele, não na conta da vaga.
 # Vaga com card pronto da própria sessão é oferta; sem --self ou sem transcripts, as vagas são LACUNA, nunca «5 livres».
 if not backlog_ok: gaps.append(f'backlog do task manager NÃO MEDIDO ({bl_src}): nenhuma sessão sai IDLE_WITH_BACKLOG por isso, não por falta de card')
-# ── recusa com prazo e épico com fatia aberta (KG-vps-554) ── só a OFERTA e a ESCADA pulam; classe, contagem e OFFLOAD não.
+# ── recusa com prazo e épico com fatia aberta (KG-vps-554) ── a recusa vale SÓ para a sessão que recusou: a oferta, a escada, o
+# DESPACHAR, o carimbo e o OFFLOAD dela pulam o card; as outras seguem com ele e leem quem recusou. Classe e contagem não mudam.
 # Na dúvida se oferece: linha torta, do futuro ou com prazo acima de 24 h não vale, e o registro ilegível não cala nada.
-REFUSED, _ref_bad, refusals_p = {}, 0, os.path.join(state_dir, 'refusals.tsv')   # card → até quando (epoch)
+REF, _ref_bad, refusals_p = {}, 0, os.path.join(state_dir, 'refusals.tsv')   # (CARD em maiúsculas, sessão) → (até quando, motivo)
+def reason_ok(r):   # 3 palavras e 10 letras, e não uma letra só repetida; a mesma régua no --refuse, no medidor e no hook
+    L = [c.lower() for c in r if c.isalpha()]
+    return len(L) >= 10 and len(set(L)) > 1 and sum(any(c.isalpha() for c in w) for w in r.split()) >= 3
 try:
     with open(refusals_p, encoding='utf-8') as _fh: _ref_lines = _fh.read().split('\n')
 except FileNotFoundError: _ref_lines = []
@@ -2045,33 +2074,55 @@ for _ln in _ref_lines:
     if not _ln: continue
     _f = _ln.split('\t')
     if not (len(_f) == 5 and _f[0] and _f[1] and all(re.fullmatch('[0-9]{1,12}', x) for x in _f[2:4]) and int(_f[2]) <= now + 60
-            and 0 < int(_f[3]) - int(_f[2]) <= 86400 and sum(c.isalpha() for c in _f[4]) >= 10): _ref_bad += 1; continue
-    if int(_f[3]) > now: REFUSED[_f[0]] = int(_f[3])
+            and 0 < int(_f[3]) - int(_f[2]) <= 86400 and reason_ok(_f[4])): _ref_bad += 1; continue
+    if int(_f[3]) > now: REF[(_f[0].upper(), _f[1])] = (int(_f[3]), mask_secret(' '.join(''.join(c if c.isprintable() else ' ' for c in _f[4]).split()))[:200])
 if _ref_bad: gaps.append(f'recusas com prazo: {_ref_bad} linha(s) torta(s) em {tilde(refusals_p)}: não valem, o card delas é ofertado')
+def refused_by(cid, sid): return bool(sid) and (str(cid).upper(), sid) in REF
+def refby(cid):
+    """« · recusado por <sessão> até <hora>: <motivo>» para cada OUTRA sessão que recusou o card, ou ''."""
+    return ''.join(f' · recusado por {(S.get(b) or {}).get("name") or b[:8]} até {iso(u)}: {w}' for (c, b), (u, w) in sorted(REF.items())
+                   if c == str(cid).upper() and b != self_sid)
+_real_id = {c.upper(): c for c in CARD_SRC}
+REFUSED = {_real_id.get(c, c): u for (c, b), (u, _) in REF.items() if self_sid and b == self_sid}   # as DESTA sessão
 refused_line = (f'recusados com prazo: {len(REFUSED)} ({", ".join(sorted(REFUSED))})' if REFUSED else '')
-_with_slice, _no_parent = set(), 0
+KIDS, _no_parent = {}, 0   # épico → fatias abertas
 for _it, _src in BL_ISSUES:
     if not isinstance(_it, dict): continue
     if 'parent' not in _it: _no_parent += 1; continue
     _st, _par = _it.get('state'), _it.get('parent')
     if str((_st.get('type') if isinstance(_st, dict) else '') or '').lower() in ('completed', 'canceled'): continue
-    if isinstance(_par, dict): _with_slice |= {str(_par[k]) for k in ('identifier', 'id') if _par.get(k)}
-    elif _par: _with_slice.add(str(_par))
-EPICS = sorted(c for c in CARD_SRC if c in _with_slice)
+    for _k in ({str(_par[k]) for k in ('identifier', 'id') if _par.get(k)} if isinstance(_par, dict) else {str(_par)} if _par else ()):
+        KIDS.setdefault(_k, set()).add(str(_it.get('identifier') or _it.get('id') or '?'))
+_live_labels = {str(x).lower() for s in S.values() if s['cls'] != 'UNREACHABLE' for x in s.get('labels', [])}
+_card_owners = {}
+for _o, _v in BACKLOG.items():
+    for _c, _t in _v: _card_owners.setdefault(_c, set()).add(_o)
+def slice_block(c, seen=()):
+    """'' se a fatia (ou uma fatia dela) pode ser ofertada; senão, por que não."""
+    if c in KIDS: return '' if any(not slice_block(k, (*seen, c)) for k in KIDS[c] if k != c and k not in seen) else 'sem fatia executável'
+    if c not in CARD_SRC: return NOT_READY.get(c, 'fora do backlog pronto')
+    if refused_by(c, self_sid): return 'recusada por esta sessão'
+    return '' if _card_owners.get(c, set()) & _live_labels else 'dono sem sessão viva'
+_epics = sorted(c for c in CARD_SRC if c in KIDS)
+EPICS = [c for c in _epics if not slice_block(c)]
+STUCK = sorted((c for c in _epics if slice_block(c)), key=lambda c: (CARD_PRIO.get(c, 0) or 9, c))   # não ofertado E sem fatia a ofertar: dito
+def stuck_line(c):
+    _k = sorted(KIDS[c])
+    return (f'épico {c} (P{CARD_PRIO.get(c, 0) or "-"}): nenhuma fatia executável (' + ', '.join(f'{k} {slice_block(k, (c,))}' for k in _k[:3])
+            + (f' e mais {len(_k) - 3}' if len(_k) > 3 else '') + ')')
 epic_line = ' · '.join(x for x in ((f'épicos com fatia aberta, não ofertados (a fatia é): {len(EPICS)} ({", ".join(EPICS)})' if EPICS else ''),
                                   (f'hierarquia NÃO MEDIDA em {_no_parent} card(s) (sem o campo parent): épico entre eles é ofertado' if _no_parent else '')) if x)
-_skip_offer = set(REFUSED) | set(EPICS)
 OFFERS = []   # (sessão, dono, card, título, via, sid). Um card sai UMA vez: a sessão ociosa vem antes da vaga de agente
-offered_cards = set(_skip_offer)   # o recusado com prazo e o épico contam como já ofertados: o próximo entra no lugar
+offered_cards = set(_epics)   # o épico conta como já ofertado; o recusado se julga por sessão, abaixo: o próximo entra no lugar
 def stag(s): return f'{s["name"] or "—"}·{s["sid"][:8]}'   # nome E sid: duas sessões com o mesmo nome não se confundem
 for s in sess_sorted:
     if s['cls'] == 'IDLE_WITH_BACKLOG':
         for cid, title in s['backlog']:
-            if cid in offered_cards: continue
+            if cid in offered_cards or refused_by(cid, s['sid']): continue
             offered_cards.add(cid); OFFERS.append((stag(s), '/'.join(s['labels']), cid, title, 'IDLE_WITH_BACKLOG', s['sid'], ADV.get(cid, '')))
     if s['cls'] == 'IDLE_WITH_QUEUE':   # nó com data futura e sem espera declarada: adiantável, então é oferta (o pulso não cala)
         for nid in s.get('adv_nodes', []):
-            if nid in offered_cards: continue
+            if nid in offered_cards or refused_by(nid, s['sid']): continue
             offered_cards.add(nid); OFFERS.append((stag(s), '/'.join(s['labels']), nid, NODE_LABEL.get(nid, ''), 'IDLE_WITH_QUEUE', s['sid'], ADV[nid]))
 slots, slots_note = None, ''
 _pulse_busy_ag, _pulse_mates = None, None   # SAC-1344: as medidas vão ao histórico e ao carimbo («-» = não medido)
@@ -2103,7 +2154,7 @@ else:
     if slots is not None and slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
         # a vaga própria vai ao card de MAIOR prioridade (o backlog vem na ordem do task manager, não da prioridade): sem
         # isto um P4 tomava a vaga e o P1 subia à escada (2ª passada do refutador isolado do SAC-599, 30/11)
-        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards],
+        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards and not refused_by(c[0], self_sid)],
                                  key=lambda c: (CARD_PRIO.get(c[0], 0) or 9))[:slots]:
             offered_cards.add(cid); OFFERS.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
 if slots_note.startswith('vagas de agente NÃO'): gaps.append(slots_note)
@@ -2163,9 +2214,9 @@ if not ladder_note:
     _used_peers, _n_new = set(), 0
     _pr = lambda c: (CARD_PRIO.get(c[0], 0) or 9)   # sem prioridade vai por último
     for cid, title in sorted(self_s.get('backlog', []), key=lambda c: (_pr(c), c[0])):
-        if cid in _skip_offer: continue   # recusado com prazo ou épico: a escada também vai ao próximo
+        if cid in _epics or refused_by(cid, self_sid): continue   # épico ou recusado por esta sessão: a escada também vai ao próximo
         prio = CARD_PRIO.get(cid, 0); own = _owners_of(title)
-        _ok_peer = lambda p: (p['sid'] != self_sid and p['cls'] in _IDLE and p['sid'] not in _used_peers and p['name']
+        _ok_peer = lambda p: (p['sid'] != self_sid and p['cls'] in _IDLE and p['sid'] not in _used_peers and p['name'] and not refused_by(cid, p['sid'])
                               and ('draining', p['sid']) not in RS)
         if cid in _offered_to:
             peer = next((p for p in sess_sorted if p['sid'] == _offered_to[cid] and _ok_peer(p)), None)
@@ -2401,14 +2452,14 @@ if DRAIN:
         _cands, _out = [], []
         _acted = {o[2] for o in DISPATCH} | {x[1] for x in LADDER_ACT}   # o que esta batida já despachou ou escalou
         for cid, title in BACKLOG.get('core', []):
-            _why = 'despachado ou escalado nesta batida' if cid in _acted else _off_busy(cid)
+            _why = 'despachado ou escalado nesta batida' if cid in _acted else 'recusado por esta sessão' if refused_by(cid, self_sid) else _off_busy(cid)
             if _why: _out.append(f'{cid} ({_why})')
             else: _cands.append((cid, title))
         _cands.sort(key=lambda c: (-CARD_EST.get(c[0], -1), CARD_PRIO.get(c[0], 0) or 9, c[0]))
         if _cands: OFFLOAD = (_cands[0][0], _cands[0][1], _route[0], _route[1])
         else: warns.append(f'OFFLOAD: rota «{_route[0]}» declarada, e nenhum card [core] pronto elegível'
                            + (f' (fora: {", ".join(_out)})' if _out else ''))
-def ofline(x): return f'OFFLOAD: {x[0]} «{x[1]}» → {x[2]} ({x[3]}) · card inteiro, recibo do ciclo é local'
+def ofline(x): return f'OFFLOAD: {x[0]} «{x[1]}» → {x[2]} ({x[3]}) · card inteiro, recibo do ciclo é local' + refby(x[0])
 # ── CARIMBO DO ÚLTIMO PULSO (SAC-584 (c), 2026-11-29): o hook de fim de turno (.claude/hooks/stop-baton-dispatch-guard.sh)
 # lê o que o pulso desta sessão exigiu. Medido na noite de 29/11: o /loop rodava e a sessão não fazia nada. Uma linha
 # `pulse <epoch real> <sha>` e uma `dispatch <card>` por DESPACHAR, em <estado>/last-pulse-<sessão>.tsv (0600, escrita
@@ -2617,7 +2668,7 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'pc': sorted((p['id'], p['cls'], p['owner']) for p in PIECES), 'rs': sorted(RS),
          'hy': sorted((h[0], h[1]['sid'] if h[1] else '', h[1]['name'] if h[1] else '') for h in HY),
          'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS), 'dp': sorted((o[0], o[2]) for o in DISPATCH),
-         'esc': sorted((x[0], x[1], x[4]) for x in LADDER), 'dec': sorted(x[0] for x in STALLED),
+         'esc': sorted((x[0], x[1], x[4]) for x in LADDER), 'dec': sorted(x[0] for x in STALLED), 'ep': sorted(STUCK),
          'dr': sorted(DRAIN[2]) if DRAIN else None, 'off': [OFFLOAD[0], OFFLOAD[2]] if OFFLOAD else None,
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured,
          'al': sorted((x[0], x[1]) for x in ALARM_ACT), 'al_m': alarms_measured,
@@ -2719,6 +2770,9 @@ if fmt == '--tsv' or _tsv_out:
     print(f'self_beat\t{tsvc(self_sid or "-")}\t{"UNMEASURED" if beat_min is None else "MEASURED"}\t-\t{"" if beat_min is None else beat_min}\t\tlast-pulse\t{tsvc(beat_line)}')
     for o in OFFERS: print('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))))
     for c in sorted(REFUSED): print(f'refused\t{tsvc(c)}\tREFUSED_UNTIL\t-\t\t\trefusals\taté {iso(REFUSED[c])}')
+    for (c, b), (u, w) in sorted(REF.items()):
+        if b != self_sid: print(f'refused\t{tsvc(_real_id.get(c, c))}\tREFUSED_BY_OTHER\t{tsvc(b)}\t\t\trefusals\t{tsvc(refby(c).removeprefix(" · "))}')
+    for c in STUCK: print(f'epic\t{tsvc(c)}\tNO_EXECUTABLE_SLICE\t-\t\t\ttask-manager\t{tsvc(stuck_line(c))}')
     for c in EPICS: print(f'epic\t{tsvc(c)}\tOPEN_SLICE\t-\t\t\ttask-manager\tépico com fatia aberta: a oferta vai à fatia')
     print(f'stale_beacons\t-\t-\t-\t\t{len(stale_traces)}\tfarol\trastro fora do TTL, sem peer')
     for e in events: print(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
@@ -2737,8 +2791,8 @@ head = f'baton-pulse · {iso(now)} · sha {sha}'
 cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured else 'sessões NÃO MEDIDAS (nenhuma fonte legível): não é zero'
 # DESPACHAR vem no topo, em todo formato; só o DECIDIDO E PARADO sai antes dele (SAC-584, KG-vps-517)
 if fmt != '--tsv':
-    _held = [x for x in STALLED if quiet and x[0] in REFUSED]   # KG-vps-554: já tem dono e prazo no registro; resume, não cala
-    if _held: print(f'DECIDIDO E PARADO, com prazo no registro: {len(_held)} ({", ".join(x[0] for x in _held)}) · o primeiro volta em {iso(min(REFUSED[x[0]] for x in _held))}')
+    _held = [x for x in STALLED if quiet and refused_by(x[0], self_sid)]   # KG-vps-554: já tem dono e prazo no registro; resume, não cala
+    if _held: print(f'DECIDIDO E PARADO, com prazo no registro: {len(_held)} ({", ".join(x[0] for x in _held)}) · o primeiro volta em {iso(min(REF[(x[0].upper(), self_sid)][0] for x in _held))}')
     for x in STALLED:
         if x not in _held: print(sline(x))   # KG-vps-517: a decisão do maestro vem antes da oferta
     for o in DISPATCH: print(dline(o))
@@ -2760,6 +2814,7 @@ print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} �
 print(f'backlog: {sum(len(v) for v in BACKLOG.values())} card(s) pronto(s) com dono ({bl_src}{bl_local_desc}) · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)}' if backlog_ok else f'backlog: NÃO MEDIDO ({bl_src}) · espera declarada nos nós: {node_wait} · nós adiantáveis: {len(ADV)}')
 print(decided_line)
 if epic_line: print(epic_line)
+for c in STUCK: print(stuck_line(c))
 print(beat_line)
 print(slots_note)
 print(f'pastas de config extras: {len(CFG)} ({cfg_src})' + (': ' + ', '.join(tilde(c) for c, _, _ in CFG) + ' · delas só a lista de peers e o stat dos transcripts; subagentes delas NÃO lidos (conteúdo)' if CFG else ''))
@@ -2786,9 +2841,10 @@ if quiet:
     for x in LADDER:
         if x[0] == 'ESCALATE_WAIT':
             _why = x[5].removeprefix('espera declarada: ')
-            _waits.setdefault('card abaixo de P2, sem sessão par dona ociosa' if _why.startswith('sem sessão par dona ociosa') else _why, []).append(x[1])
-    for _why, _ids in _waits.items():
-        print(f'- ESCALATE_WAIT: {len(_ids)} card(s) · {_why} · {", ".join(_ids[:3])}' + (f' e mais {len(_ids) - 3}' if len(_ids) > 3 else '') + ' · conjunto inteiro no --tsv')
+            _waits.setdefault('card abaixo de P2, sem sessão par dona ociosa' if _why.startswith('sem sessão par dona ociosa') else _why, []).append(x)
+    for _why, _g in _waits.items():   # todo P1 sai escrito; só o resto corta em 3
+        _p1, _rest = [f'{x[1]} (P1)' for x in _g if x[3] == 1], [x[1] for x in _g if x[3] != 1]
+        print(f'- ESCALATE_WAIT: {len(_g)} card(s) · {_why} · {", ".join(_p1 + _rest[:3])}' + (f' e mais {len(_rest) - 3}' if len(_rest) > 3 else '') + ' · conjunto inteiro no --tsv')
     if OFFERS: print(f'- oferta pendente: {len(OFFERS)} (a batida não cala enquanto houver; oferta é informação, não despacho)')
     for o in OFFERS: print(f'- OFERTA ({o[4]}): {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]}' + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
     for p in prs:
