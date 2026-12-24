@@ -42,3 +42,7 @@ Nenhum: o diff é uma linha de dados e comentário. A prova é o ensaio do insta
 - O ensaio não valida o site que tem segredo e ainda não está no ar (worlds); o install valida.
 - Etiqueta se move. O que ela traz passa pelo mesmo juiz de hosts e portas da lista a cada install.
 - Sem a etiqueta no clone, a fonte vira pendente e o site no ar fica como está.
+- A etiqueta pode apontar para um commit que não passou pela main de lá. Hosts e portas seguem limitados; caminhos e
+  cabeçalhos do serviço que já está no ar, não. Quem a move é a dona do repo, que avisa antes.
+- O install lê a etiqueta do clone desta máquina. Movida por outro clone, só chega com
+  `git fetch origin +refs/tags/caddy-live:refs/tags/caddy-live`.
