@@ -46574,6 +46574,7 @@ run_worlds_scene_service_selftests() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${WS_FAKE}/log"
 u="${XDG_CONFIG_HOME}/systemd/user/onion-worlds-scene.service"; p="${WS_FAKE}/pid"
+if [ -n "${WS_NOBUS:-}" ]; then echo "Failed to connect to bus" >&2; exit 1; fi
 stop() { if [ -s "$p" ]; then kill "$(cat "$p")" 2>/dev/null; rm -f "$p"; sleep 0.3; fi; }
 case " $* " in
   *" is-active "*) if [ -s "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null; then echo active; else echo inactive; fi ;;
@@ -46618,6 +46619,8 @@ WS_SC
       if [ "$2" = stuck ]; then
         WS_STUCK=1 _ws_run "$1" uninstall --apply || rc=$?
         _ws_need "o serviço não parou e a unit sumiu (rc=${rc})" '[ "${rc}" = 1 ] && [ -e "${u}" ]'
+        rc=0; WS_NOBUS=1 _ws_run "$1" uninstall --apply || rc=$?
+        _ws_need "o systemd não respondeu e a unit sumiu (rc=${rc})" '[ "${rc}" = 1 ] && [ -e "${u}" ]'
       else
         _ws_run "$1" install --sha "${B}" --scene "${sc}" --apply || rc=$?
         _ws_need "install --apply de B (rc=${rc})" '[ "${rc}" = 0 ]'
@@ -46667,7 +46670,7 @@ WS_SC
   _ws_case foreign "(ws4) uninstall recusa unit que este ato não gerou" \
     's/^own_unit() {.*/own_unit() { true; }/' "(ws4) sem conferir quem gerou a unit"
   _ws_case stuck "(ws5) serviço que não para deixa a unit no lugar" \
-    's/^  if active; then return 1; fi$/  :/' "(ws5) apaga a unit com o serviço vivo"
+    's/^  case .* in inactive|failed|unknown) .*/  if active; then return 1; fi/' "(ws5) systemd sem resposta conta como parado"
   _ws_case tampered "(ws6) rollback recusa cópia adulterada" \
     's/^  verify_release "\$prev" .*/  :/' "(ws6) rollback sem conferir a cópia"
   unset -f _ws_run _ws_scenario _ws_need _ws_case
