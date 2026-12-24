@@ -2,7 +2,8 @@
 branch: fix/sac-1001-work-hint-phase-form
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 411163e5525dfb4f6d1793951c1283d0d1c168ea0a842009002b273d580da97b
+reviewed_code_sha256: cc290427353e9764ae9fb802dfeecc2f7f1415862efaf4f2328c26ceed8872bf
 reviewed_head: e8a7d3f5975494c7061f09825d4ad2810d21fc9e
 findings_total: 8
 findings_real: 8
