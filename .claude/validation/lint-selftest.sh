@@ -84193,13 +84193,13 @@ def shape(d):
     schema = json.load(open(os.path.join(scdir, "schema", "scene-calls.v1.schema.json"), encoding="utf-8"))
     return scene_lint.shape_errors(d, schema)
 LIST, WAITS, RUNS = os.path.join(root, "agents.json"), os.path.join(root, "waits"), os.path.join(root, "runs")
+def script(text):   # troca o arquivo de uma vez: reescrever o que uma leitura em segundo plano executa dá «Text file busy»
+    fake = os.path.join(root, "claude"); open(fake + ".new", "w").write(text); os.chmod(fake + ".new", 0o755); os.replace(fake + ".new", fake)
+    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS)
 def live(rows, rc=0):   # o `claude agents --json` de mentira: só responde a esses dois argumentos
-    fake = os.path.join(root, "claude"); json.dump(rows, open(LIST, "w"))
-    open(fake, "w").write(f'#!/bin/sh\necho x >> "{RUNS}"\n[ "$*" = "agents --json" ] || exit 9\ncat "{LIST}"\nexit {rc}\n'); os.chmod(fake, 0o755)
-    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS)
+    json.dump(rows, open(LIST, "w")); script(f'#!/bin/sh\necho x >> "{RUNS}"\n[ "$*" = "agents --json" ] || exit 9\ncat "{LIST}"\nexit {rc}\n')
 def hung(secs):   # um claude que é script, abre um filho e não termina
-    fake = os.path.join(root, "claude"); open(fake, "w").write(f'#!/bin/sh\necho x >> "{RUNS}"\nsleep {secs} &\necho $! > "{RUNS}.pid"\nwait\n'); os.chmod(fake, 0o755)
-    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS)
+    script(f'#!/bin/sh\necho x >> "{RUNS}"\nsleep {secs} &\necho $! > "{RUNS}.pid"\nwait\n')
 def runs(): return len(open(RUNS).read().split()) if os.path.exists(RUNS) else 0
 def gone(pid):   # morto, ou zumbi que o init ainda não recolheu
     try: return open(f"/proc/{pid}/stat").read().rpartition(")")[2].split()[0] == "Z"
@@ -84281,6 +84281,24 @@ elif check == "session-cache":   # a página pergunta sem parar: uma leitura a c
 elif check == "session-cache-old":   # ninguém perguntou por um tempo: a leitura velha não responde no lugar da nova
     clk = [100.0]; live([sess("s1")]); cache = C.SessionCache(clock=lambda: clk[0]); cache(NOW); clk[0] += C.SESSIONS_KEEP; live([]); ok = (cache(NOW) or (0, 0))[1] == []
     clk[0] += C.SESSIONS_KEEP; hung(3); C.SESSIONS_WAIT = 0.2; ok = ok and cache(NOW) is None
+elif check in ("session-cache-fail", "session-cache-one", "session-cache-keep", "session-cache-start", "session-cache-wait"):
+    import time   # os limites vão em segundos escritos aqui, não nas constantes: quem as afrouxar reprova
+    clk, n, gate, rows, spent = [100.0], [], threading.Event(), [[sess("s1")]], [0]
+    def fake(now): n.append(1); gate.wait(8); clk[0] += spent[0]; return None if rows[0] is None else (now, rows[0])
+    C.live_sessions = fake; cache = C.SessionCache(clock=lambda: clk[0])
+    def settle():
+        end_at = time.monotonic() + 5
+        while cache.run and time.monotonic() < end_at: time.sleep(0.02)
+    if check == "session-cache-fail":   # a leitura que falhou não deixa a anterior passar por boa
+        gate.set(); cache(NOW); settle(); a = cache(NOW); clk[0] += 11; rows[0] = None; cache(NOW); settle(); ok = bool(a) and cache(NOW) is None
+    elif check == "session-cache-one":   # oito pedidos com a leitura em curso: um claude só
+        C.SESSIONS_WAIT = 0.2; ts = [threading.Thread(target=cache, args=(NOW,)) for _ in range(8)]; [t.start() for t in ts]; [t.join() for t in ts]; time.sleep(0.3); ok = len(n) == 1; gate.set(); settle()
+    elif check == "session-cache-keep":   # leitura de 30 s atrás não responde mais, nem com a nova pendurada
+        gate.set(); cache(NOW); settle(); a = cache(NOW); gate.clear(); clk[0] += 30; C.SESSIONS_WAIT = 0.2; ok = bool(a) and cache(NOW) is None; gate.set()
+    elif check == "session-cache-start":   # a leitura que levou 9 s já tem 11 s de idade 2 s depois de acabar: pede outra
+        spent[0] = 9; gate.set(); cache(NOW); settle(); spent[0] = 0; clk[0] += 2; cache(NOW); settle(); ok = len(n) == 2
+    else:   # o pedido sem leitura espera cerca de 1 s, não o claude
+        clk = None; cache = C.SessionCache(); t0 = time.monotonic(); a = cache(NOW); took = time.monotonic() - t0; clk = [0]; gate.set(); ok = a is None and took < 3
 elif check == "session-hung":   # o claude que não termina: não medido no teto, e o filho dele não fica vivo
     import time
     C.SESSIONS_TIMEOUT = 0.5; hung(6); t0 = time.monotonic()
@@ -84417,9 +84435,9 @@ elif check.startswith("server"):
         ok = [c for c, _ in got] == [200, 200] and "nome: sem motivo publicado" in [i.get("label") for i in got[0][1]["calls"]["items"]]
     elif check == "server-net":   # se algum texto escapar da higiene, a resposta sai assim mesmo, com os dados
         C.clean = lambda value, limit: value or ""; live([sess("s1", "waiting", name="nome \ud83d")]); c, d = code(serve(operator=True)); ok = c == 200 and "\ud83d" in json.dumps(d["calls"], ensure_ascii=False)
-    elif check == "server-500":   # a falha que ninguém previu responde 500, nunca a conexão fechada
-        def boom(*a): raise KeyError("x")
-        C.signature = boom; c, d = code(get); ok = c == 500 and "KeyError" in d["error"]
+    elif check == "server-500":   # a falha que ninguém previu responde 500, só com o tipo dela: nem o texto, nem a cena
+        def boom(*a): raise KeyError("texto-secreto")
+        C.signature = boom; c, d = code(get); ok = c == 500 and d == {"error": "internal: KeyError"}
     elif check == "server-hung":   # com o claude pendurado o estado sai logo, sem a sessão medida, e o /api/scene nem o chama
         hung(8); C.SESSIONS_TIMEOUT = 7; scene["discover"] = {"source": "baton-pulse", "kind": "session", "key": "repo", "map": {"ACTIVE": "working"}, "room_default": "sessions", "absent_after": 60}
         one = serve(); c, d = code(lambda: one(path="scene")); time.sleep(0.3); n = runs(); t0 = time.monotonic(); st = one(); took = time.monotonic() - t0
@@ -84438,11 +84456,11 @@ elif check.startswith("server"):
     elif check == "server-demo":
         d = serve(demo=True)()["calls"]; ok = d["items"] == [] and {s["status"] for s in d["sources"]} == {"unmeasured"}
     elif check == "server-fails":
-        def boom(*a, **k): raise KeyError("x")
+        def boom(*a, **k): raise KeyError("texto-secreto")
         C.read_asks = boom
         try: d = get()["calls"]
         except Exception: d = {"items": ["conexão fechada"], "sources": []}
-        ok = d["items"] == [] and {s["status"] for s in d["sources"]} == {"unmeasured"}
+        ok = d["items"] == [] and {s["status"] for s in d["sources"]} == {"unmeasured"} and "secreto" not in json.dumps(d)
 print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 CALLSPY
   _kc_copy() {  # $1 = pasta do arranjo
@@ -84453,7 +84471,7 @@ CALLSPY
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
   for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
-              session-list session-worktree session-public session-cache session-cache-old session-hung session-hostile session-deep \
+              session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
@@ -84502,6 +84520,11 @@ session-cache~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 0.0
 session-cache~scene_calls.py~self._old(last, SESSIONS_KEEP):\n            run~True:\n            run
 session-cache-old~scene_calls.py~return None if self._old(last, SESSIONS_KEEP) else last[1]\n~return last[1]\n
 session-cache-old~scene_calls.py~            run[1].wait(~            (lambda x: 0)(
+session-cache-fail~scene_calls.py~self.last, self.run = (started, value), None~self.last, self.run = ((started, value) if value else self.last), None
+session-cache-one~scene_calls.py~            if self.run is None and self._old(~            if self._old(
+session-cache-keep~scene_calls.py~SESSIONS_KEEP = 20.0~SESSIONS_KEEP = 2000.0
+session-cache-start~scene_calls.py~self.last, self.run = (started, value), None~self.last, self.run = (self.clock(), value), None
+session-cache-wait~scene_calls.py~SESSIONS_WAIT = 1.0~SESSIONS_WAIT = 4.0
 session-hung~scene_calls.py~communicate(timeout=SESSIONS_TIMEOUT)~communicate()
 session-hung~scene_calls.py~except subprocess.TimeoutExpired:\n                os~except ZeroDivisionError:\n                os
 session-hung~scene_calls.py~os.killpg(proc.pid, signal.SIGKILL)~proc.kill()
@@ -84522,6 +84545,9 @@ server-hostile~scene_calls.py~("Cc", "Cf", "Cs", "Zl", "Zp")~("Cc", "Cf", "Zl", 
 server-net~scene_server.py~    except UnicodeEncodeError:~    except ZeroDivisionError:
 server-net~scene_server.py~"backslashreplace"~"strict"
 server-500~scene_server.py~            except Exception as exc:  # rede~            except ZeroDivisionError as exc:  # rede
+server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error": f"internal: {type(exc).__name__}: {exc}"}
+server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error": f"internal: {type(exc).__name__}", "scene": scene}
+server-fails~scene_server.py~a projeção falhou ({type(exc).__name__})~a projeção falhou ({exc})
 server-hung~scene_server.py~state_payload(calls=False)~state_payload()
 server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader)~asks_reader=asks_reader)
 idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["needs_you"]]:
@@ -84666,6 +84692,10 @@ elif check == "odd-id":   # agent_id com surrogate solto não perde a espera
 elif check == "end": ask(); send("SessionEnd", reason="other"); ok = rec() is None and not [f for f in os.listdir(W) if SID in f]
 elif check == "restart":   # a sessão que caiu esperando volta sem a espera velha; a compactação não a apaga
     ask(); send("SessionStart", source="compact"); a = st(); send("SessionStart", source="resume"); ok = a == (True, "question") and st() == (False, None)
+    for s in ("startup", "clear"): ask(); perm(agent_id="ag1"); send("SessionStart", source=s); ok = ok and st() == (False, None)
+elif check == "resume-agent":   # o resume não prova que o subagente morreu: a espera dele fica até o Stop sem agente
+    perm(agent_id="ag1"); since = rec()["since"]; ask(); send("SessionStart", source="resume"); x = rec(); a = st() == (True, "permission") and x["since"] == since and len(x["waits"]) == 1
+    send("Stop", background_tasks=[]); ok = a and st() == (False, None)
 elif check == "torn":
     ok = True
     for raw in ('{"v": 1, "wai', "[]", '{"waits": {"main": 3}}'):
@@ -84696,7 +84726,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'} {bad[:2]}"); sys.exit(0 if ok else 1)
 SWPY
   _sw_copy() { rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/lib"; cp "${hk}/session-waiting.sh" "${sb}/$1/"; cp "${hk}/lib/session-waiting.py" "${sb}/$1/lib/"; }
   _sw_copy clean
-  for c in on off ignored since subagent subagent-stuck disk-full odd-id end restart torn prune parallel locked no-text never-fails; do
+  for c in on off ignored since subagent subagent-stuck disk-full odd-id end restart resume-agent torn prune parallel locked no-text never-fails; do
     if out="$(python3 -I "${sb}/probe.py" "${hk}" "${c}" "${sb}" 2>&1)"; then record_pass "session_waiting: ${c}"
     else record_fail "session_waiting: ${c}" "$(_emit "${out}" | tail -3)"; fi
     python3 -I "${sb}/probe.py" "${sb}/clean" "${c}" "${sb}" >/dev/null 2>&1 || ctl="${ctl} ${c}"
@@ -84735,6 +84765,8 @@ prune~lib/session-waiting.py~|\.{UUID}\.tmp~
 end~lib/session-waiting.py~        if event.get("hook_event_name") == "SessionEnd":~        if False:
 restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~waits
 restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~{}
+restart~lib/session-waiting.py~ if k != "main"}~}
+resume-agent~lib/session-waiting.py~event.get("source") == "resume"~False
 torn~lib/session-waiting.py~except (OSError, ValueError, KeyError, TypeError, AttributeError):~except OSError:
 prune~lib/session-waiting.py~        prune(folder, sid + ".json")~        pass
 prune~lib/session-waiting.py~ and time.time() - st.st_mtime > KEEP_S~
