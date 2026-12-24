@@ -101,7 +101,7 @@ LIGHT = ['collect', 'pre-pr', 'pr', 'done']
 CMD = {
     'collect': '/product:collect', 'refine': '/product:refine {c}', 'start': '/engineer:start <slug> (a sessão cita {c})',
     'task': '/product:task {c}', 'validate-task': '/product:validate-task {c}', 'task-check': '/product:task-check {c}',
-    'work': '/engineer:work {c} (uma vez por fase do Phase-Subtask Mapping, com o número da fase ou o id da subtarefa nos args)',
+    'work': '/engineer:work {c} fase <N> (uma vez por fase do Phase-Subtask Mapping; o id da subtarefa no lugar de «fase <N>» também vale)',
     'pre-pr': '/engineer:pre-pr', 'pr': '/engineer:pr', 'done': 'merge pelo caminho da casa (ato humano)',
 }
 # a entrega por push (SAC-774): pr e done medem o push em fast-forward e o aceite no card, não PR. Push é git direto
