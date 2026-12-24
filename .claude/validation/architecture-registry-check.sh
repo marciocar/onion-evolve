@@ -15,12 +15,13 @@
 #   --report    o medidor do /meta:architect: roda os checks (até 4 juntos, 12 s no total) e imprime o que está de pé,
 #               violado, vencido, entrando e saindo, cada item com dona e próximo passo; depois os EMERGENTES, lidos dos
 #               nós de docs/evolution/dissect/*, docs/evolution/research/radar-* e dos `kg:` do radar-baselines.yaml.
-#               Teto de 5 itens por seção, com o corte dito; --all tira o teto. Só lê.
+#               Teto de 5 itens por seção, com o corte dito; --all tira o teto. Só lê. A primeira linha traz as contagens,
+#               lacunas inclusive; o resto sai cercado (R15.2), porque o texto dos grafos é dado, nunca instrução.
 #   --repo      o mesmo arquivo noutro repo (padrão: o repo deste script); os comandos rodam na pasta dele
 # Exit: 0 forma certa (com --run: nada violado e nada sem medida) · 1 forma errada ou item VIOLADO ·
 #       2 não medido (registro ou PyYAML ausente, item que não mediu) ou uso errado. O 1 vence o 2.
 #       No --report: 0 nada vencido nem violado · 1 há item vencido ou violado · 2 não mediu (registro ausente ou com
-#       forma errada, check sem medida, fonte ilegível). Também ali o 1 vence o 2, e a lacuna sai escrita.
+#       forma errada, check sem medida, fonte ou data ilegível, chave repetida num grafo). Também ali o 1 vence o 2, e a lacuna sai escrita.
 #
 # HARD (rc 1): unreadable-yaml · empty-registry · bad-item · missing-field · missing-owner · missing-evidence ·
 #   bad-id · duplicate-id · bad-text (controle ou não texto) · unknown-top-field · unknown-field · unknown-kind ·
@@ -29,6 +30,7 @@
 # AVISO (não muda o rc da forma nem do --run): expired-retire-by — o prazo de saída venceu, e a dona é avisada.
 # Vencido no --report: `last_verified` há mais de 30 dias (a cadência de ferramenta das dissecações); `retire_by` passado;
 #   item emergente cujo grafo de evidência passou do `review_after`; dissecação fora do registro que passou do dela.
+#   Dissecação sem `review_after` é dita e contada, sem virar vencida nem mudar o rc.
 # Estado do item: rc 0 do comando = de pé · rc 1 = VIOLADO · qualquer outro rc ou teto estourado = não medido ·
 #   sem check = declarado (ninguém conferiu, e o resumo diz quantos são).
 # TETO: não abre a URL da evidência; não prova que o comando só lê nem que ele mede o que o item afirma; comando que
@@ -66,7 +68,7 @@ fi
 command -v python3 >/dev/null 2>&1 || { echo "architecture-registry: python3 ausente, NÃO MEDIDO" >&2; exit 2; }
 
 PYTHONIOENCODING=utf-8 python3 -I -X utf8 - "${REPO}" "${RUN}" "${REPORT}" "${ALL}" <<'PY'
-import datetime, glob, os, re, signal, subprocess, sys, time, unicodedata
+import datetime, glob, os, re, secrets, signal, subprocess, sys, time, unicodedata
 from concurrent.futures import ThreadPoolExecutor
 try:
     import yaml
@@ -86,8 +88,9 @@ REVIEW_DAYS, AXIS_DAYS, CAP, WORKERS, BUDGET_S = 30, 45, 5, 4, 12
 stop_at = time.monotonic() + BUDGET_S if report else float("inf")
 
 
-def clean(value):  # o registro pode ser de outro repo: nada de controle no terminal
-    return "".join(c if c.isprintable() else "?" for c in str(value))[:120]
+def clean(value):  # texto alheio: sem controle nem quebra de linha, sem crase (o harness executa bang+crase), sem cerca
+    text = "".join(c if c.isprintable() else "?" for c in str(value))
+    return text.replace("`", "'").replace("<<<", "‹‹‹").replace(">>>", "›››")[:120]
 
 
 def bad(where, code, message):
@@ -135,6 +138,13 @@ def strict_map(loader, node, deep=False):
 
 
 Strict.add_constructor("tag:yaml.org,2002:map", strict_map)
+
+
+class GraphLoader(getattr(yaml, "CSafeLoader", yaml.SafeLoader)):
+    """O leitor dos grafos do relatório: aceita alias, recusa chave repetida."""
+
+
+GraphLoader.add_constructor("tag:yaml.org,2002:map", strict_map)
 
 
 def inside(rel):
@@ -226,13 +236,24 @@ def read_yaml(rel):
         return None
     try:
         with open(full, encoding="utf-8") as fh:
-            doc = yaml.load(fh, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
+            doc = yaml.load(fh, Loader=GraphLoader)
         if isinstance(doc, dict):
             return doc
         gaps.append(f"{rel}: não é um mapa")
     except (yaml.YAMLError, ValueError, TypeError, OSError, RecursionError) as err:
-        gaps.append(f"{rel}: ilegível ({type(err).__name__})")
+        twice = getattr(err, "problem", None) == "chave repetida"
+        gaps.append(f"{rel}: ilegível ({f'chave repetida no mapa da linha {err.problem_mark.line + 1}' if twice else type(err).__name__})")
     return None
+
+
+def read_date(rel, field, value):
+    """A data, ou None. Presente e ilegível é lacuna; ausente é com quem chama."""
+    day = to_date(value)
+    if value is not None and day is None:
+        gap = f"{rel}: {field} não é AAAA-MM-DD ({clean(value)})"
+        if gap not in gaps:
+            gaps.append(gap)
+    return day
 
 
 def read_graph(rel):
@@ -269,14 +290,16 @@ def owner_of(node):
     return clean(node["owner"]) if filled(node.get("owner")) else "sem dona"
 
 
-def dissections(paths, graphs, replaced, known):
-    """Uma linha por dissecação que ainda pode entrar: (vencida, no registro, texto). Rejeitada só se conta."""
-    rows, rejected = [], 0
+def dissections(paths, graphs, replaced, known, emerging):
+    """Uma linha por dissecação que ainda pode entrar: (vencida, no registro, data, texto). Rejeitada só se conta.
+    Se o item já está em uso, o que vale é o `last_verified` dele: o prazo do estudo não vence de novo aqui."""
+    rows, rejected, undated = [], 0, []
     for rel in paths:
         g = graphs.get(rel)
         if g is None:
             continue
         name = clean(g["meta"].get("x_dissect_tool") or g["meta"].get("id") or rel)
+        due = read_date(rel, "review_after", g["meta"].get("review_after"))
         verdicts = [n for n in g["nodes"] if filled(n.get("x_dissect_verdict")) and n.get("status") not in ("refuted", "superseded")]
         live = [n for n in verdicts if (rel, n["id"]) not in replaced]
         if live and all(n["x_dissect_verdict"] == "rejeitar" and n.get("status") != "open" for n in live):
@@ -293,30 +316,33 @@ def dissections(paths, graphs, replaced, known):
             what, step = "parquear", "conferir o gatilho de reabertura"
         else:
             what, step = clean(node["x_dissect_verdict"]), "pôr no registro como emerging, ou dizer por que não"
-        due = to_date(g["meta"].get("review_after"))
-        late = past(due)
         listed = any(e == rel or e.startswith(rel + "#") for e in known)
+        late = past(due) and (not listed or rel in emerging)
+        if g["meta"].get("review_after") is None:
+            undated.append(name)
         when = f"; revisão venceu em {due}" if late else ""
         rows.append((late, listed, due or datetime.date.max, f"{name} · {what} · dona: {owner_of(node)} · próximo: {step}{when}"))
     rows.sort(key=lambda r: (not r[0], r[2], r[3]))
-    return rows, rejected
+    return rows, rejected, undated
 
 
 def radar_open(paths, graphs, replaced, known):
     rows = []
     for rel in paths:
+        base = graphs[rel]["meta"].get("baseline") if graphs.get(rel) else None
+        day = read_date(rel, "baseline", base)
+        when = day or ("sem data" if base is None else "com data ilegível")
         for n in (graphs.get(rel) or {"nodes": []})["nodes"]:
             if n.get("node_type") not in ("question", "decision") or n.get("status") != "open" or (rel, n["id"]) in replaced:
                 continue
             impact = n["impact"] if type(n.get("impact")) in (int, float) else 0
-            base = str(graphs[rel]["meta"].get("baseline") or "")
-            text = f"{clean(n['id'])} · impacto {impact}, rodada {clean(base) or 'sem data'} · dona: {owner_of(n)} · próximo: responder, ou fechar no grafo"
-            rows.append((False, f"{rel}#{n['id']}" in known, (base, impact), text))
+            text = f"{clean(n['id'])} · impacto {impact}, rodada {when} · dona: {owner_of(n)} · próximo: responder, ou fechar no grafo"
+            rows.append((False, f"{rel}#{n['id']}" in known, (day or datetime.date.min, impact), text))
     rows.sort(key=lambda r: r[2], reverse=True)   # a rodada mais nova primeiro, depois o impacto
     return rows
 
 
-def section(title, rows, empty="nada"):
+def section(title, rows, expired=(), empty="nada"):
     print(f"\n{title} ({len(rows)})")
     shown = rows if show_all else rows[:CAP]
     for row in shown:
@@ -324,9 +350,23 @@ def section(title, rows, empty="nada"):
     if not rows:
         print(f"- {empty}")
     if len(rows) > len(shown):
-        names = [r.split(" · ")[0] for r in rows[len(shown):]]
+        names = [r.split(" · ")[0] + (" (vencido)" if r in expired else "") for r in rows[len(shown):]]
         rest = f" e mais {len(names) - 8}" if len(names) > 8 else ""
         print(f"- cortados {len(names)} pelo teto de {CAP} (--all mostra): {', '.join(names[:8])}{rest}")
+
+
+FENCE = secrets.token_hex(8)   # a mesma moldura do onion-untrusted-wrap.sh, que só conhece canais de fora do repo
+
+
+def fence_open():
+    print(f'<<<UNTRUSTED origin="docs" channel="corpus" verified-crypto="false" verified-semantic="false" nonce="{FENCE}">>>')
+
+
+def fence_close():
+    print(f'<<<END UNTRUSTED nonce="{FENCE}">>>')
+
+
+SEEN = {"up": "verificado agora", "declared": "só declarado", "violated": "VIOLADO", "unmeasured": "não medido"}
 
 
 def full_report(items):
@@ -351,7 +391,7 @@ def full_report(items):
                 target, _, node = e["to"].rpartition("#")
                 replaced[(target or rel, node)] = str(e.get("from"))
 
-    up, declared, broken, late, entering, leaving = [], [], [], [], [], []
+    up, declared, broken, late, entering, leaving, expired, emerging, undated = [], [], [], [], [], [], set(), set(), []
     for item, (state, why) in zip(items, states):
         head, seen_on, leaves_on = f"{item['id']} · dona: {clean(item['owner'])}", to_date(item["last_verified"]), to_date(item.get("retire_by"))
         due = seen_on + datetime.timedelta(days=REVIEW_DAYS)
@@ -361,14 +401,22 @@ def full_report(items):
             rel = item["evidence"].strip().partition("#")[0]
             if rel.endswith(".kg.yaml") and rel not in read:
                 read[rel] = read_graph(rel)
-            study = to_date(read[rel]["meta"].get("review_after")) if read.get(rel) else None
+            emerging.add(rel)
+            plan = read[rel]["meta"].get("review_after") if read.get(rel) else None
+            study = read_date(rel, "review_after", plan)
+            if read.get(rel) and plan is None and rel not in dissect_paths and clean(rel) not in undated:
+                undated.append(clean(rel))
             if past(study):
                 late.append(f"{head} · a revisão do estudo venceu em {study} · próximo: refazer o estudo, ou decidir o anel")
-            entering.append(f"{head} · próximo: {'refazer o estudo vencido' if past(study) else 'decidir se passa a in_use ou sai'}")
+            entering.append(f"{head} · {SEEN[state]} · próximo: {'refazer o estudo vencido' if past(study) else 'decidir se passa a in_use ou sai'}")
+            if past(study):
+                expired.add(entering[-1])
         if item["ring"] == "retiring":
             if past(leaves_on):
                 late.append(f"{head} · AVISO à dona: o prazo de saída venceu em {leaves_on} · próximo: tirar o item, ou decidir prazo novo")
-            leaving.append(f"{head} · prazo {leaves_on} · próximo: tirar do uso até o prazo" + (" (vencido)" if past(leaves_on) else ""))
+            leaving.append(f"{head} · {SEEN[state]} · prazo {leaves_on} · próximo: tirar do uso até o prazo" + (" (vencido)" if past(leaves_on) else ""))
+            if past(leaves_on):
+                expired.add(leaving[-1])
         if state == "violated":
             broken.append(f"{head} · VIOLADO · próximo: rodar o check à mão e corrigir")
         elif state == "unmeasured":
@@ -376,28 +424,37 @@ def full_report(items):
         elif item["ring"] == "in_use":
             (up if state == "up" else declared).append(f"{head} · próximo: {'reconferir' if state == 'up' else 'escrever um check, ou reconferir à mão'} até {due}")
 
-    studies, rejected = dissections(dissect_paths, read, replaced, known)
+    studies, rejected, no_date = dissections(dissect_paths, read, replaced, known, emerging)
+    undated += no_date
     questions = radar_open(radar_paths, read, replaced, known)
     mark = lambda rows: [r[3] + ("" if r[1] else " · FORA DO REGISTRO") for r in rows]
-    stale = [f"{clean(a.get('id'))} ({clean(a.get('last_run'))})" for a in axes
-             if to_date(a.get("last_run")) is None or past(to_date(a["last_run"]) + datetime.timedelta(days=AXIS_DAYS))]
-    print(f"Arquiteto: {len(items)} itens no registro, {len(studies) + rejected} dissecações e {len(radar_paths)} grafos de radar")
+    late += [text for r, text in zip(studies, mark(studies)) if r[0] and not r[1]]   # o do registro já entrou acima
+    expired.update(text for r, text in zip(studies, mark(studies)) if r[0])
+    stale = []
+    for a in axes:
+        ran = read_date("docs/onion/radar-baselines.yaml", f"last_run do eixo {clean(a.get('id'))}", a.get("last_run"))
+        if a.get("last_run") is None or (ran and past(ran + datetime.timedelta(days=AXIS_DAYS))):
+            stale.append(f"{clean(a.get('id'))} ({ran or 'sem data'})")
+    count = {s: sum(x == s for x, _ in states) for s in SEEN}
+    print(f"Arquiteto: {len(gaps)} lacunas, {len(late)} vencidos, {count['violated']} violados, {count['unmeasured']} não medidos, "
+          f"{len(undated)} sem data de revisão; fontes: {len(items)} itens do registro, {len(dissect_paths)} grafos de dissecação e {len(radar_paths)} de radar")
+    fence_open()
+    if gaps:
+        section("LACUNA, fonte ou data que não foi lida", [clean(g) for g in gaps])
     section("VIOLADO OU NÃO MEDIDO", broken)
-    section("VENCEU A REVISÃO", late)
-    section("ENTRANDO", entering)
-    section("SAINDO", leaving)
+    section("VENCEU A REVISÃO OU O PRAZO", late)
+    section("ENTRANDO", entering, expired)
+    section("SAINDO", leaving, expired)
     section("DE PÉ, medido agora", up)
     section("DECLARADO, em uso sem conferência", declared)
-    section(f"EMERGENTE das dissecações; {rejected} rejeitadas não entram", mark(studies))
+    section(f"EMERGENTE das dissecações; {rejected} rejeitadas não entram", mark(studies), expired)
     section("EMERGENTE do radar, pergunta ou decisão aberta", mark(questions))
+    if undated:
+        section("SEM DATA DE REVISÃO, ninguém sabe se venceu", undated)
     if stale:
         print(f"\nEixos do radar sem rodada há mais de {AXIS_DAYS} dias: {', '.join(stale)}")
-    if gaps:
-        section("LACUNA, fonte que não foi lida", [clean(g) for g in gaps])
-    violated = sum(s == "violated" for s, _ in states)
-    overdue = len(late) + sum(r[0] and not r[1] for r in studies)
-    print(f"\n{overdue} vencidos, {violated} violados, {sum(s == 'unmeasured' for s, _ in states)} não medidos, {len(gaps)} lacunas de fonte")
-    return 1 if overdue or violated else 2 if gaps or any(s == "unmeasured" for s, _ in states) else 0
+    fence_close()
+    return 1 if late or count["violated"] else 2 if gaps or count["unmeasured"] else 0
 
 
 path = os.path.join(repo, REL)
@@ -424,9 +481,11 @@ for n, item in enumerate(items, 1):
     if (not isinstance(item, dict)): bad(f"item {n}", "bad-item", "não é um mapa")
 
 if report and problems:
+    print(f"Arquiteto: NÃO MEDIDO, o registro tem {len(problems)} erro(s) de forma")
+    fence_open()
     for line in problems:
         print(line)
-    print("architecture-registry: a forma está errada, então nada foi medido (NÃO MEDIDO)")
+    fence_close()
     sys.exit(2)
 if report:
     sys.exit(full_report(items))
