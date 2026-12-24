@@ -94,6 +94,7 @@ _PROJ=(
 )
 
 _fail=0 _n=0 _stale=0
+_tmp=""; trap 'rm -f "${_tmp}"' EXIT   # interrompido no meio, não deixa o temporário
 for _p in "${_PROJ[@]}"; do
   IFS='|' read -r _gen _out _piso _un <<< "${_p}"
   _bin="${_gen%% *}"; _arg="${_gen#"${_bin}"}"

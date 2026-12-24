@@ -973,7 +973,7 @@ def measure(st, stage):
             ev['classify'] = f[3]
         # O gate é o lint DO REPO CONDUZIDO, rodado na worktree dele, nunca um script irmão deste: no plugin instalado
         # num adotante ele pode não existir, e aí a casa declara o seu (CYCLE_PREPR_GATE) em vez de o condutor passar.
-        named = {}; hard_f = os.path.abspath(os.path.join(state_dir(), card + '.pre-pr.hard'))
+        house = False   # True: o gate é o lint do repo, que sabe nomear as HARD
         if os.environ.get('CYCLE_PREPR_GATE'):
             gate = shlex.split(os.environ['CYCLE_PREPR_GATE'])
         else:
@@ -984,8 +984,9 @@ def measure(st, stage):
             if not os.path.isfile(os.path.join(wt, repo_gate)):
                 raise Unmeasured(f'a worktree não tem {repo_gate}: declare o gate de pre-pr desta casa em CYCLE_PREPR_GATE')
             gate = ['bash', repo_gate]
-            named = {'ONION_LINT_HARD_FILE': hard_f}   # o lint grava aqui só as HARD, já com a regra e o arquivo
-            # KG-vps-580: a projeção velha se confere em segundos; sem isto ela só aparecia depois do lint inteiro
+            house = True
+            # KG-vps-580: sem isto a projeção velha só aparecia depois do lint inteiro (40 min em 24/12). Medido, com as
+            # onze projeções: 19 s com carga 1,7 e 37 a 47 s com carga 9
             stale, unread = projections(wt)
             if unread: print(f'pre-pr: não medi a projeção gerada ({"; ".join(unread)}); sigo para o lint inteiro', file=sys.stderr)
             if stale:
@@ -993,15 +994,18 @@ def measure(st, stage):
                              f'«bash {REGEN}», commite e avance de novo')
         # SAC-782: a marca do gate do pre-pr. Com o PR já aberto, a REGRA 56 aceita o resíduo `pendente` cujo reviewed_head
         # reproduz o código de agora (a prova do pr-finalize); sem ela o pre-pr e o pr-finalize se travavam um ao outro
-        # A saída inteira (stdout e stderr) vai para um log ao lado do estado do card, fora do git; cada rodada o reescreve
+        # A saída inteira (stdout e stderr) vai para um log ao lado do estado do card, fora do git; cada rodada o reescreve,
+        # e duas ao mesmo tempo dividem o mesmo log. A lista de HARD é de cada execução: não herda nem mistura a de outra
         log = os.path.abspath(os.path.join(state_dir(), card + '.pre-pr.log')); os.makedirs(os.path.dirname(log), exist_ok=True)
-        open(hard_f, 'w').close()
-        with open(log, 'w') as lf:
+        with tempfile.TemporaryDirectory(prefix='onion-pre-pr-') as td, open(log, 'w') as lf:
+            hard_f = os.path.join(td, 'hard')
+            open(hard_f, 'a').close(); named = {'ONION_LINT_HARD_FILE': hard_f} if house else {}
             g = subprocess.run(gate, stdout=lf, stderr=subprocess.STDOUT, cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1', **named})
+            hard = read_lines(hard_f)
         if g.returncode != 0:
-            tail = ' | '.join(read_lines(log)[-3:]); hard = read_lines(hard_f); more = len(hard) - HARD_CAP
+            tail = ' | '.join(read_lines(log)[-3:]); more = len(hard) - HARD_CAP
             names = ''.join('\n  ' + l for l in hard[:HARD_CAP]) + (f'\n  … e mais {more} linha(s) HARD além do teto de {HARD_CAP}' if more > 0 else '')
-            raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}{names}\n  log inteiro: {log}')
+            raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}{names}\n  log inteiro (o da última rodada deste card): {log}')
         return ev
     if stage == 'pr' and push(st):
         want = st['stages']['pre-pr']['evidence']['head']; tgt = st['target']
