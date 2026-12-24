@@ -2,7 +2,8 @@
 branch: feat/sac-1630-gateway-and-architect-doctrine
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: df95115e28e973c3f153a107f2cd50a1dec44c2c77164c04c05de88e1788ffe5
+reviewed_code_sha256: 5646dc865721b29367ca86bf206552cb2adf58a235ff5f9cd3263638bfa8c11a
 reviewed_head: a4b0427b9
 findings_total: 9
 findings_real: 9
