@@ -84310,12 +84310,12 @@ public~scene_calls.py~        if operator:~        if True:
 public-station~scene_calls.py~declared or operator~True
 public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
 remote~scene_calls.py~"unmeasured", NO_SIGNAL if k == "session"~"measured", NO_SIGNAL if k == "session"
-opaque~scene_calls.py~hmac.new(salt, ~hmac.new(b"x", 
+opaque~scene_calls.py~hmac.new(salt,~hmac.new(b"x",
 server-public~scene_server.py~operator=operator, demo=demo)~operator=True, demo=demo)
 server-rev~scene_server.py~|{scene_calls.signature(result['calls'])}~
 server-rev~scene_calls.py~k != "age_s" and not (k == "at" and s["kind"] == "ask")~k != "age_s"
 server-demo~scene_server.py~operator=operator, demo=demo)~operator=operator)
-server-fails~scene_server.py~        except Exception as exc:  # noqa: BLE001 (a rota~        except ZeroDivisionError as exc:  # noqa: BLE001 (a rota
+server-fails~scene_server.py~        except Exception as exc:  # a rota~        except ZeroDivisionError as exc:  # a rota
 KC
   fi
   # (kc-e2e) do censo real ao calls: o cabeçalho é o do contrato, a linha measure diz quantos repos foram medidos, e a
