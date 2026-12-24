@@ -2,7 +2,8 @@
 branch: fix/sac-1328-preflight-unknown-arg
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 518dd4a571137ab9c4b23fe986087cf6f013cc102a20a89b2cb89db6da5754c1
+reviewed_code_sha256: a3aa1d15d68614e06676c2dfe9d29a52b70b8506439b3904ec6143aa12f59eaa
 reviewed_head: bea280dfa38d5db52da770ffa6bf5fbf6b697500
 findings_total: 15
 findings_real: 15
