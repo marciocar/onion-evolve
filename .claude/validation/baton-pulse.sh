@@ -131,14 +131,15 @@
 #                    o prazo, a oferta, o DESPACHAR, a escada, o carimbo e o OFFLOAD dela pulam o card e vão ao próximo; vencido,
 #                    ele volta. O topo diz «recusados com prazo: N (ids)». As outras sessões leem
 #                    «recusados por outra sessão: <card> · recusado por <sessão> até <hora>: <motivo>», e a que também é dona
-#                    segue recebendo o card. O --refuse não confere se o id existe.
+#                    segue recebendo o card. Na batida calada, só contagem e ids; a linha só traz card do backlog
+#                    pronto. O --refuse não confere se o id existe.
 #                    Linha torta ou gravada além de agora + 60 s não vale, e registro ilegível não cala nada: lacuna dita. Com
 #                    byte inválido, o --refuse separa o arquivo em refusals.tsv.unreadable-<epoch>, grava um novo e diz os dois.
 #                    A recusa não muda a classe da sessão nem a contagem de cards prontos, e o comentário no card segue devido.
 #                    SHA: a recusa não entra nele por si. Ele muda quando ela (ou o vencimento dela) muda a oferta, o DESPACHAR,
 #                    a escada, o OFFLOAD, a lista de épicos sem fatia executável ou uma lacuna; recusar card que não estava em
 #                    nenhum deles, ou só trocar motivo ou prazo, não o muda.
-#                    ÉPICO com fatia aberta (o campo `parent` da lista) nunca é ofertado. Com fatia ofertável, a fatia é; sem
+#                    ÉPICO com fatia aberta (o campo `parent` da lista) nunca é ofertado nem vai ao OFFLOAD. Com fatia ofertável, a fatia é; sem
 #                    nenhuma, uma linha diz «épico X: nenhuma fatia executável» com o motivo de cada uma (até 3).
 #                    LIMITE: a lista só traz backlog, unstarted e triage; épico cuja única fatia aberta já está em
 #                    andamento ainda é ofertado. Provider sem o campo `parent`: dito, e a oferta sai como antes.
@@ -2088,6 +2089,7 @@ REFUSED = {_real_id.get(c, c): u for (c, b), (u, _) in REF.items() if self_sid a
 refused_line = (f'recusados com prazo: {len(REFUSED)} ({", ".join(sorted(REFUSED))})' if REFUSED else '')
 _others = sorted({c for (c, b) in REF if b != self_sid and c in _real_id})   # o card de dona única não tem outra linha na saída: sem esta, ele some das outras
 others_line = ('recusados por outra sessão: ' + ' | '.join(f'{_real_id[c]} (P{CARD_PRIO.get(_real_id[c], 0) or "-"}){refby(c)}' for c in _others) if _others else '')
+others_short = f'recusados por outra sessão: {len(_others)} ({", ".join(_real_id[c] for c in _others)})' if _others else ''   # a batida calada não repete os motivos
 KIDS, _no_parent = {}, 0   # épico → fatias abertas
 for _it, _src in BL_ISSUES:
     if not isinstance(_it, dict): continue
@@ -2103,7 +2105,7 @@ def slice_block(c, seen=()):
     """'' se a fatia (ou uma fatia dela) pode ser ofertada; senão, por que não."""
     if c in KIDS: return '' if any(not slice_block(k, (*seen, c)) for k in KIDS[c] if k != c and k not in seen) else 'sem fatia executável'
     if c not in CARD_SRC: return NOT_READY.get(c, 'fora do backlog pronto')
-    # as MESMAS condições da oferta: dona viva, não parada e que não recusou (dona parada ou que recusou não a recebe)
+    # quem PODE receber a fatia: dona viva, não parada e que não a recusou. Dona ocupada ou com fila conta: a batida dela é que a oferta
     own = [s for s in S.values() if s['cls'] != 'UNREACHABLE' and _card_owners.get(c, set()) & {str(x).lower() for x in s.get('labels', [])}]
     if not own: return 'dono sem sessão viva'
     up = [s for s in own if s['cls'] not in ('PARKED', 'PARK_UNMEASURED')]
@@ -2459,7 +2461,7 @@ if DRAIN:
         _cands, _out = [], []
         _acted = {o[2] for o in DISPATCH} | {x[1] for x in LADDER_ACT}   # o que esta batida já despachou ou escalou
         for cid, title in BACKLOG.get('core', []):
-            _why = 'despachado ou escalado nesta batida' if cid in _acted else 'recusado por esta sessão' if refused_by(cid, self_sid) else _off_busy(cid)
+            _why = 'despachado ou escalado nesta batida' if cid in _acted else 'épico: vai a fatia' if cid in _epics else 'recusado por esta sessão' if refused_by(cid, self_sid) else _off_busy(cid)
             if _why: _out.append(f'{cid} ({_why})')
             else: _cands.append((cid, title))
         _cands.sort(key=lambda c: (-CARD_EST.get(c[0], -1), CARD_PRIO.get(c[0], 0) or 9, c[0]))
@@ -2813,7 +2815,7 @@ if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
-    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + (f' · {refused_line}' if refused_line else '') + (f' · {others_line}' if others_line else '') + (f' · {unm}' if unm else ''))
+    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
     sys.exit(0)
 print(f'# {head}')
 print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} · transcript={"stat de " + proj_dir if proj_ok else "não medido"} · '
