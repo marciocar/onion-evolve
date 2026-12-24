@@ -46639,7 +46639,7 @@ WS_SC
       if [ "$2" = broken ]; then
         rc=0; WS_WAIT=15 _ws_run "$1" install --sha "${BAD}" --scene "${sc}" --apply || rc=$?
         _ws_need "a cópia quebrada não voltou para A (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^# release: ${A}-" "${u}"'
-        _ws_need "depois da volta a cena não responde" '_ws_run "$SCRIPT" status && tail -n3 "${h}/o" | grep -q "responde como visão"'
+        _ws_need "depois da volta a cena não responde" '_ws_run "$SCRIPT" status && grep -q "responde como visão" <<< "$(tail -n3 "${h}/o")"'
       else
         _ws_run "$1" install --sha "${B}" --scene "${sc}" --apply || rc=$?
         _ws_need "install --apply de B (rc=${rc})" '[ "${rc}" = 0 ] && grep -q "^# release: ${B}-" "${u}"'
