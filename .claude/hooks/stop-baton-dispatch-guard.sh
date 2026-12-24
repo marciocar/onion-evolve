@@ -13,7 +13,8 @@
 #       `meta:baton` nos argumentos) e NÃO rodou o medidor: nenhum carimbo do pulso desta sessão com hora neste turno;
 #   (2) o último pulso desta sessão, gravado NESTE turno, emitiu «DESPACHAR: <card>» (o carimbo
 #       <estado>/last-pulse-<sessão>.tsv, escrito pelo baton-pulse.sh) e o turno não abriu nenhum Agent nem
-#       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`);
+#       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`), nem gravou neste turno a
+#       recusa com prazo dele (`baton-pulse.sh --refuse <card>`, KG-vps-554; vale também para a barra 3);
 #   (3) o carimbo deste turno subiu um card na ESCADA (SAC-599: ESCALATE_PEER ou ESCALATE_NEW_SESSION) e o turno não
 #       mandou a mensagem à par, não abriu a sessão nem registrou no card;
 #   (4) o carimbo deste turno exigiu DRENAR (SAC-1293: carga alta e fila parada) e o turno não mandou SendMessage
@@ -300,16 +301,31 @@ if loop_baton and not ran_pulse:
                    'neste turno). Rode `bash .claude/validation/baton-pulse.sh --quiet --last-sha <sha> --self '
                    '"$CLAUDE_CODE_SESSION_ID"` (consulta avulsa de gh não substitui a batida)')
 
+# A RECUSA COM PRAZO (KG-vps-554) vale como registro: `baton-pulse.sh --refuse <card>`, gravada por ESTA sessão neste turno
+# em <estado>/refusals.tsv, com motivo e ainda no prazo. Ilegível ou torta não cumpre. O comentário no card segue devido.
+def _refused():
+    out = set()
+    try: rl = open(os.path.join(state, 'refusals.tsv'), encoding='utf-8').read().split('\n')
+    except (OSError, UnicodeDecodeError): return out
+    for l in rl:
+        f = l.split('\t')
+        if (len(f) == 5 and f[1] == sid and all(re.fullmatch('[0-9]{1,12}', x) for x in f[2:4]) and t0 is not None
+                and int(t0) <= int(f[2]) and time.time() < int(f[3]) <= int(f[2]) + 86400 and sum(c.isalpha() for c in f[4]) >= 10): out.add(f[0])
+    return out
+refused = _refused()
+
 # (2) o carimbo deste turno exigiu DESPACHAR e nada foi despachado nem registrado no card
 if cards:
     opened = any(n in ('Agent', 'Task') for n, _, _i in tools)
     noted = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
                 and any(re.search(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd) for c in cards)
                 for n, cmd, _i in tools)
+    noted = noted or bool(refused & set(cards))
     if not (opened or noted):
         reasons.append('o pulso deste turno exigiu DESPACHAR (' + ', '.join(cards) + ') e o turno não abriu agente nem '
                        'registrou no card. Despache agora (Agent nomeado) ou diga no card por que não: '
-                       '`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho porque …"`')
+                       '`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho porque …"`, e grave o prazo da recusa: '
+                       '`bash .claude/validation/baton-pulse.sh --refuse <card> --reason "<motivo>"`')
 # (3) a ESCADA DE ESCALADA (SAC-599): o degrau 2 (ESCALATE_PEER) se cumpre mandando a mensagem à par (SendMessage com
 # aquele destinatário) ou registrando no card por que não; o 3 (ESCALATE_NEW_SESSION), abrindo a sessão pelo abridor ou
 # registrando no card. Abrir Agent NÃO cumpre: as vagas de agente estavam cheias, e é por isso que a escada subiu.
@@ -335,6 +351,7 @@ for cls_, card, target in esc:
         how = f'abra a sessão temporária «{target}» pelo comando do pulso (o hook confere a sessão no tmux)'
     else:
         continue
+    done = done or card in refused
     if not done:
         reasons.append(f'o pulso deste turno subiu o card {card} na escada ({cls_}) e o turno não agiu: {how}, ou diga no card '
                        f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)')

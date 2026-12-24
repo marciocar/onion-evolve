@@ -76580,6 +76580,100 @@ print(json.dumps(L if o == "ab" else L[::-1]))' "${sb}" "$$" "${PPID}" "${o}" > 
     [ "${rc}" = 0 ] && [ "$(grep -c "^session${T}sid-nl" <<< "${a}")" = 3 ]; }
   _bpcase "(tp4) U+2028 no nome da sessão não derruba o pulso" ".decode('utf-8', 'replace').split('\\n')[:-1]" ".decode('utf-8', 'replace').splitlines()" _bp_tp4
   _bpcase "(tp4b) CR no nome da sessão não derruba o pulso" ".decode('utf-8', 'replace').split('\\n')[:-1]" ".decode('utf-8', 'replace').replace('\\r', '\\n').split('\\n')[:-1]" _bp_tp4
+  # ── RECUSA COM PRAZO, ÉPICO E CALADO ANTIGO (KG-vps-554), 2026-12-24 ──────────────────────────────────────────────────
+  # _bprf <medidor> <estado> [args…]: carga 3 e o backlog da bancada; o estado é do caso, para a recusa ficar entre as batidas
+  _bprf() { local w="$1" st="$2"; shift 2; [ -d "${st}" ] || cp -r "${sb}/state-bl" "${st}"; BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${BP_LOAD:-${sb}/loadavg-3}" _bpr "${w}" "$@"; }
+  local RFWHY="a carga não deixa abrir agente"
+  # (rf1) recusado com prazo: o card sai do DESPACHAR e da oferta, o PRÓXIMO aparece, e o topo diz quem está recusado
+  _bp_rf1() { local st="${sb}/st-rf1-$(date +%N)" o a m; o="$(_bprf "$1" "${st}" --refuse SAC-901 --reason "${RFWHY}" --self sid-beta)"
+    a="$(_bprf "$1" "${st}" --tsv --self sid-beta)"; m="$(_bprf "$1" "${st}" --self sid-beta)"
+    BP_WHY="${o} · $(grep -E '^(dispatch|offer|refused)' <<< "${a}" | cut -f1-3 | tr '\t\n' ' |') · modo $(stat -c %a "${st}/refusals.tsv" 2>&1)"
+    [ "$(stat -c %a "${st}/refusals.tsv")" = 600 ] && ! grep -qE "^(dispatch|offer)${T}SAC-901${T}" <<< "${a}" && grep -q "^dispatch${T}SAC-909${T}" <<< "${a}" \
+      && grep -q "^refused${T}SAC-901${T}REFUSED_UNTIL${T}" <<< "${a}" && grep -q "^session${T}sid-beta${T}IDLE_WITH_BACKLOG${T}" <<< "${a}" \
+      && [ "$(sed '/^# baton-pulse/,$d' <<< "${m}" | grep -c '^recusados com prazo: 1 (SAC-901)$')" = 1 ]; }
+  _bpcase "(rf1) o card recusado com prazo sai da oferta e o próximo aparece" "in offered_cards or cid in _skip_offer: continue" "in offered_cards: continue" _bp_rf1
+  _bpcase "(rf1b) o topo diz os recusados numa linha, nunca silêncio" "not (quiet and not changed): print(refused_line)" "False: print(refused_line)" _bp_rf1
+  # (rf2) a vaga de agente e a escada também pulam o recusado (SAC-912, P1) e vão ao SAC-908
+  _bp_rf2() { local st="${sb}/st-rf2-$(date +%N)" a b; _bprf "$1" "${st}" --refuse SAC-912 --reason "${RFWHY}" --self sid-busy > /dev/null
+    a="$(_bprf "$1" "${st}" --tsv --self sid-busy)"; b="$(BP_PROC="${m5}" _bprf "$1" "${st}" --tsv --self sid-busy)"
+    BP_WHY="vaga: $(grep -E '^(dispatch|escalate)' <<< "${a}" | cut -f1-3 | tr '\t\n' ' |') · cheias: $(grep -E '^(dispatch|escalate)' <<< "${b}" | cut -f1-3 | tr '\t\n' ' |')"
+    ! grep -qE "^(dispatch|offer|escalate)${T}SAC-912${T}" <<< "${a}${b}" && grep -q "^dispatch${T}SAC-908${T}" <<< "${a}" && grep -q "^escalate${T}SAC-908${T}ESCALATE_NEW_SESSION${T}" <<< "${b}"; }
+  _bpcase "(rf2) a escada pula o recusado e sobe o próximo" "        if cid in _skip_offer: continue   # recusado" "        if False: continue   # recusado" _bp_rf2
+  _bpcase "(rf2b) a vaga de agente pula o recusado" "not in offered_cards and c[0] not in _skip_offer]" "not in offered_cards]" _bp_rf2
+  # (rf3) vencido o prazo (6 h por padrão), o card volta; um minuto antes, não
+  _bp_rf3() { local st="${sb}/st-rf3-$(date +%N)" a b; NOW=$((NOW - 21600)) _bprf "$1" "${st}" --refuse SAC-901 --reason "${RFWHY}" --self sid-beta > /dev/null
+    a="$(_bprf "$1" "${st}" --tsv --self sid-beta)"; b="$(NOW=$((NOW - 60)) _bprf "$1" "${st}" --tsv --self sid-beta)"
+    BP_WHY="6 h: $(grep '^dispatch' <<< "${a}" | cut -f2 | tr '\n' ' ') · 5h59: $(grep '^dispatch' <<< "${b}" | cut -f2 | tr '\n' ' ')"
+    grep -q "^dispatch${T}SAC-901${T}" <<< "${a}" && ! grep -q "^dispatch${T}SAC-901${T}" <<< "${b}" && grep -q "^dispatch${T}" <<< "${b}"; }
+  _bpcase "(rf3) recusa vencida volta à oferta" "    if int(_f[3]) > now: REFUSED" "    if True: REFUSED" _bp_rf3
+  _bpcase "(rf3b) o prazo padrão é 6 h" '"${REFUSE_FOR:-6h}"' '"${REFUSE_FOR:-3h}"' _bp_rf3
+  # (rf4) sem motivo, motivo curto, sem sessão ou prazo acima de 24 h: negado (rc 2), nada gravado
+  _bp_rf4() { local st="${sb}/st-rf4-$(date +%N)" x="" rc; mkdir -p "${st}"
+    rc=0; _bprf "$1" "${st}" --refuse SAC-901 --self sid-beta > /dev/null || rc=$?; x="${x}${rc}"
+    rc=0; _bprf "$1" "${st}" --refuse SAC-901 --reason "não... 1234567890" --self sid-beta > /dev/null || rc=$?; x="${x}${rc}"
+    rc=0; _bprf "$1" "${st}" --refuse SAC-901 --reason "${RFWHY}" --for 25h --self sid-beta > /dev/null || rc=$?; x="${x}${rc}"
+    rc=0; _bprf "$1" "${st}" --refuse SAC-901 --reason "${RFWHY}" > /dev/null || rc=$?; x="${x}${rc}"
+    BP_WHY="rc ${x} · registro: $(cat "${st}/refusals.tsv" 2>&1 | head -c 200)"; [ "${x}" = 2222 ] && [ ! -e "${st}/refusals.tsv" ]; }
+  _bpcase "(rf4) recusa sem motivo é negada" "if sum(c.isalpha() for c in reason) < 10: deny(" "if False: deny(" _bp_rf4
+  _bpcase "(rf4b) prazo acima de 24 h é negado" "if not 0 < secs <= 86400: deny(" "if not secs: deny(" _bp_rf4
+  # (rf5) registro torto não cala: linha sem motivo, linha com prazo de 48 h e lixo são lacuna, e os cards delas saem
+  _bp_rf5() { local st="${sb}/st-rf5-$(date +%N)" a b; cp -r "${sb}/state-bl" "${st}"
+    printf 'SAC-901\tsid-beta\t%s\t%s\t\nSAC-909\tsid-beta\t%s\t%s\t%s\nlixo\n' "$((NOW - 60))" "$((NOW + 3600))" "$((NOW - 60))" "$((NOW + 172800))" "${RFWHY}" > "${st}/refusals.tsv"
+    a="$(_bprf "$1" "${st}" --tsv --self sid-beta)"; printf 'SAC-901\tsid-beta\t%s\t%s\tmotivo com byte \xff inválido\n' "$((NOW - 60))" "$((NOW + 3600))" > "${st}/refusals.tsv"
+    b="$(_bprf "$1" "${st}" --tsv --self sid-beta)"
+    BP_WHY="$(grep -E '^dispatch|^gap.*recusas' <<< "${a}" | cut -f1,2,8 | tr '\t\n' ' |' | head -c 500) · byte: $(grep -E '^dispatch|^gap.*recusas' <<< "${b}" | cut -f1,2 | tr '\t\n' ' |')"
+    grep -q "^dispatch${T}SAC-901${T}" <<< "${a}" && grep -q "^dispatch${T}SAC-909${T}" <<< "${a}" && grep -q "^gap${T}.*recusas com prazo: 3 linha(s) torta(s)" <<< "${a}" \
+      && grep -q "^dispatch${T}SAC-901${T}" <<< "${b}" && grep -q "^gap${T}.*recusas com prazo NÃO LIDAS" <<< "${b}"; }
+  _bpcase "(rf5) linha sem motivo não cala a oferta" "and sum(c.isalpha() for c in _f[4]) >= 10): _ref_bad" "): _ref_bad" _bp_rf5
+  _bpcase "(rf5b) linha com prazo acima do teto não cala a oferta" "and 0 < int(_f[3]) - int(_f[2]) <= 86400 and" "and" _bp_rf5
+  _bpcase "(rf5c) registro ilegível é lacuna dita" "_ref_lines = []; gaps.append(f'recusas" "_ref_lines = []; str(f'recusas" _bp_rf5
+  # (rf6) épico com fatia aberta não é ofertado, a fatia é; épico só com fatia concluída é ofertado; sem o campo parent, dito
+  python3 - "${bl}" <<'BP_EP'
+import json, sys
+P = lambda x: {'identifier': x}
+I = [('SAC-921', 'épico', 'backlog', None), ('SAC-922', 'fatia', 'backlog', P('SAC-921')), ('SAC-923', 'épico fechado', 'backlog', None), ('SAC-924', 'fatia feita', 'completed', P('SAC-923'))]
+L = [{'identifier': i, 'title': f'[beta] {t}', 'state': {'type': s}, 'priority': 2, 'parent': p} for i, t, s, p in I]
+json.dump({'issues': L}, open(sys.argv[1] + '/issues-epic.json', 'w'))
+json.dump({'issues': [{k: v for k, v in x.items() if k != 'parent'} for x in L]}, open(sys.argv[1] + '/issues-noparent.json', 'w'))
+BP_EP
+  _bp_rf6() { local st="${sb}/st-rf6-$(date +%N)" a m n; a="$(BP_ISSUES="${bl}/issues-epic.json" _bprfx "$1" --tsv --self sid-beta)"
+    m="$(BP_ISSUES="${bl}/issues-epic.json" _bprfx "$1" --self sid-beta)"; n="$(BP_ISSUES="${bl}/issues-noparent.json" _bprfx "$1" --self sid-beta)"
+    BP_WHY="$(grep -E '^(dispatch|offer|epic)' <<< "${a}" | cut -f1,2 | tr '\t\n' ' |') · $(grep -E '^(épicos|hierarquia)' <<< "${m}${n}" | tr '\n' '|')"
+    ! grep -qE "^(dispatch|offer)${T}SAC-921${T}" <<< "${a}" && grep -q "^dispatch${T}SAC-922${T}" <<< "${a}" && grep -q "^dispatch${T}SAC-923${T}" <<< "${a}" \
+      && grep -q '^épicos com fatia aberta, não ofertados (a fatia é): 1 (SAC-921)$' <<< "${m}" \
+      && grep -q '^hierarquia NÃO MEDIDA em 4 card' <<< "${n}" && grep -q '^DESPACHAR: SAC-921 ' <<< "${n}"; }
+  _bprfx() { local w="$1"; shift; export BP_ISSUES; _bprf "${w}" "${sb}/st-rfx-$(date +%N)" "$@"; }
+  _bpcase "(rf6) épico com fatia aberta não é ofertado, a fatia é" "_skip_offer = set(REFUSED) | set(EPICS)" "_skip_offer = set(REFUSED)" _bp_rf6
+  _bpcase "(rf6b) fatia concluída não segura o épico" ".lower() in ('completed', 'canceled'): continue" ".lower() == 'x': continue" _bp_rf6
+  _bpcase "(rf6c) provider sem o campo parent é dito" "if 'parent' not in _it: _no_parent += 1; continue" "if 'parent' not in _it: continue" _bp_rf6
+  # (rf7) tudo recusado e sha igual: a batida se recolhe numa linha, que ainda diz os recusados
+  _bp_rf7() { local st="${sb}/st-rf7-$(date +%N)" c sha q; for c in 901 905 908 909 912 913; do _bprf "$1" "${st}" --refuse "SAC-${c}" --reason "${RFWHY}" --self sid-beta > /dev/null; done
+    sha="$(_bprf "$1" "${st}" --tsv --self sid-beta | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bprf "$1" "${st}" --quiet --last-sha "${sha:-0}" --self sid-beta)"
+    BP_WHY="sha=${sha} · $(wc -l <<< "${q}") linha(s): $(tail -c 300 <<< "${q}")"
+    [ -n "${sha}" ] && [ "$(wc -l <<< "${q}")" = 1 ] && grep -q '· sem mudança .*recusados com prazo: 6 (SAC-901, ' <<< "${q}"; }
+  _bpcase "(rf7) tudo recusado: a batida cala numa linha, que diz os recusados" "(f' · {refused_line}' if refused_line else '')" "''" _bp_rf7
+  # (rf8) a recusa não esconde alarme nem o card decidido e parado, mesmo com o sha igual
+  _bp_rf8() { local st="${sb}/st-rf8-$(date +%N)" BP_DDST sha q d c; for c in 901 905 908 909 912 913; do _bprf "$1" "${st}" --refuse "SAC-${c}" --reason "${RFWHY}" --self sid-beta > /dev/null; done
+    _bp_al; printf 'lixo' > "${AL}/offsite-vaultwarden.json"
+    sha="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bprf "$1" "${st}" --tsv --self sid-beta | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(BP_ALDIR="${AL}" BP_ALSRC=offsite-vaultwarden _bprf "$1" "${st}" --quiet --last-sha "${sha:-0}" --self sid-beta)"
+    BP_DDST="${sb}/st-rf8d-$(date +%N)"; _bpdd "$1" --refuse DD-1 --reason "${RFWHY}" --self sid-beta > /dev/null; d="$(_bpdd "$1" --self sid-beta)"
+    BP_WHY="sha=${sha} · $(grep -E 'ALARME|sem mudança' <<< "${q}" | head -c 200) · $(grep -E '^(DECIDIDO E PARADO: DD-1 |recusados)' <<< "${d}" | tr '\n' '|')"
+    [ -n "${sha}" ] && grep -q '^- ALARME: offsite-vaultwarden' <<< "${q}" && grep -q '^DECIDIDO E PARADO: DD-1 ' <<< "${d}" && grep -q '^recusados com prazo: 1 (DD-1)' <<< "${d}"; }
+  _bpcase "(rf8) com tudo recusado o alarme continua saindo" "changed = changed or bool(ALARM_ACT)" "changed = changed or (bool(ALARM_ACT) and not REFUSED)" _bp_rf8
+  _bpcase "(rf8b) o decidido e parado sai mesmo recusado" "    for x in STALLED: print(sline(x))   #" "    for x in [y for y in STALLED if y[0] not in REFUSED]: print(sline(x))   #" _bp_rf8
+  # (rf9) dois dias depois: no --quiet os AGENT_SILENT viram uma linha com a contagem, o STALLED segue um a um; no --tsv, inteiro
+  _bp_rf9() { local q a n; q="$(NOW=$((NOW + 172800)) _bpr "$1" --quiet --last-sha 0000000000000000)"; a="$(NOW=$((NOW + 172800)) _bpr "$1" --tsv)"
+    n="$(grep -c "^agent${T}[^${T}]*${T}AGENT_SILENT${T}" <<< "${a}")"; BP_WHY="tsv: ${n} · $(grep '^- AGENT_S' <<< "${q}" | cut -c1-90 | head -4 | tr '\n' '|')"
+    [ "${n}" -ge 2 ] && grep -q "^- AGENT_SILENT há mais de 24 h: ${n} " <<< "${q}" && ! grep -q '^- AGENT_SILENT: ' <<< "${q}" && grep -q '^- AGENT_STALLED: ' <<< "${q}"; }
+  _bpcase "(rf9) AGENT_SILENT de mais de 24 h sai contado numa linha no --quiet" "int(_age.group(1)) > 1440" "False" _bp_rf9
+  # (rf10) regravar: a recusa nova do mesmo card vence, a vencida sai, a linha torta vai para o .bad
+  _bp_rf10() { local st="${sb}/st-rf10-$(date +%N)"; mkdir -p "${st}"
+    printf 'SAC-901\ts\t%s\t%s\t%s\nSAC-905\ts\t%s\t%s\t%s\nSAC-909\ts\t%s\t%s\t%s\nlixo\n' "$((NOW - 60))" "$((NOW + 60))" "${RFWHY}" "$((NOW - 900))" "$((NOW - 60))" "${RFWHY}" "$((NOW - 60))" "$((NOW + 60))" "${RFWHY}" > "${st}/refusals.tsv"
+    _bprf "$1" "${st}" --refuse SAC-901 --reason "${RFWHY}" --for 90m --self sid-beta > /dev/null
+    BP_WHY="$(cut -f1,4 "${st}/refusals.tsv" | tr '\t\n' ' |') · bad: $(cat "${st}/refusals.tsv.bad" 2>&1)"
+    [ "$(cut -f1,4 "${st}/refusals.tsv" | tr '\t\n' ' |')" = "SAC-909 $((NOW + 60))|SAC-901 $((NOW + 5400))|" ] && [ "$(cat "${st}/refusals.tsv.bad")" = lixo ]; }
+  _bpcase "(rf10) a recusa nova do mesmo card substitui a anterior" "elif f[0] != card and int(f[3]) > now: keep" "elif int(f[3]) > now: keep" _bp_rf10
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
@@ -76707,6 +76801,19 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(e1) ESCALATE_PEER ignorado barra o turno" "    if not done:
         reasons.append(f'o pulso deste turno subiu" "    if False:
         reasons.append(f'o pulso deste turno subiu" _sge1
+  # (rf1)-(rf2) a recusa com prazo (KG-vps-554) gravada NESTE turno por ESTA sessão cumpre o DESPACHAR e a escada
+  _sgref() { printf 'SAC-901\t%s\t%s\t%s\t%s\nSAC-908\t%s\t%s\t%s\t%s\n' "$1" "$2" "$(( $2 + 3600 ))" "$3" "$1" "$2" "$(( $2 + 3600 ))" "$3" > "${d}/st/refusals.tsv"; }
+  _sgrf1() { local a b W="a carga não deixa abrir agente"; _sgstamp "${NOW}"; _sgref S1 "${NOW}" "${W}"; a="$(_sgrun "$1" loop_pulse)"
+    _sgesc ESCALATE_PEER beta; b="$(_sgrun "$1" esc_none)"; rm -f "${d}/st/refusals.tsv"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 00 ]; }
+  _sgcase "(rf1) recusa com prazo cumpre o DESPACHAR" "    noted = noted or bool(refused & set(cards))" "    pass" _sgrf1
+  _sgcase "(rf1b) recusa com prazo cumpre a escada" "    done = done or card in refused" "    pass" _sgrf1
+  # (rf2) não cumprem: a de outra sessão, a de turno anterior e a sem motivo
+  _sgrf2() { local a b c W="a carga não deixa abrir agente"; _sgstamp "${NOW}"; _sgref S2 "${NOW}" "${W}"; a="$(_sgrun "$1" loop_pulse)"
+    _sgref S1 "$(( NOW - 1800 ))" "${W}"; b="$(_sgrun "$1" loop_pulse)"; _sgref S1 "${NOW}" "não"; c="$(_sgrun "$1" loop_pulse)"
+    rm -f "${d}/st/refusals.tsv"; SG_WHY="outra sessão ${a} · turno anterior ${b} · sem motivo ${c}"; [ "${a}${b}${c}" = 222 ]; }
+  _sgcase "(rf2) recusa de outra sessão não cumpre" "len(f) == 5 and f[1] == sid and" "len(f) == 5 and" _sgrf2
+  _sgcase "(rf2b) recusa de turno anterior não cumpre" "and int(t0) <= int(f[2]) and" "and" _sgrf2
+  _sgcase "(rf2c) recusa sem motivo não cumpre" "sum(c.isalpha() for c in f[4]) >= 10" "True" _sgrf2
   # (e2) a mensagem à par (SendMessage para beta) cumpre o ESCALATE_PEER
   _sge2() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_msg)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sgcase "(e2) SendMessage à par dona cumpre o ESCALATE_PEER" "(cmd.strip() == target or cmd.strip().startswith(target + ' ['))" "(cmd.strip() == '#')" _sge2
