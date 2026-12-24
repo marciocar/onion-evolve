@@ -65723,8 +65723,11 @@ run_selector_per_file_selftests() {
   #     TETO 52 (era 51), medido em 2026-12-23 (KG-vps-481): a família preflight_quick exercita o preflight-run.sh, que
   #     nomeia docs/evolution/review/<branch>.md, como a onion-regen-lib.sh; entra pelo fecho por script. Nenhuma leitura
   #     do resíduo na família em si (52 medidas; a única família nova contra a origin/main 6a6dc0055).
+  #     TETO 53 (era 52), medido em 2026-12-24 (SAC-1328): a família heavy_args exercita o mesmo preflight-run.sh e entra
+  #     pelo mesmo fecho por script. Nenhuma leitura do resíduo na família em si (53 medidas; a única família nova contra
+  #     a origin/main 04ef581ac).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 52 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 53 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
@@ -73101,7 +73104,7 @@ DATESTUB
   #     sem a exceção espera o teto e sai rc 4 sem listar (achado da revisão independente)
   local tsb="${d}/tsb"; mkdir -p "${tsb}/w/.claude/validation" "${tsb}/w/ops" "${tsb}/m/.claude/validation" "${tsb}/m/ops"
   cp "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${tsb}/w/.claude/validation/"; cp "${sut}" "${conf}" "${tsb}/w/ops/"
-  sed 's/case "${_onion_a}" in --list|--map|/case "${_onion_a}" in --map|/' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" > "${tsb}/m/.claude/validation/lint-selftest.sh"
+  sed 's/case "${_onion_a}" in -h|--help|--list|--map|/case "${_onion_a}" in -h|--help|--map|/' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" > "${tsb}/m/.claude/validation/lint-selftest.sh"
   cp "${sut}" "${conf}" "${tsb}/m/ops/"
   _c_noexec() { _llset 3.00; rm -rf "${d}/vaga"; _llhold || return 1; local rc=0
     env -u ONION_LOAD_LEASE_HELD -u ONION_LOAD_LEASE_REEXEC -u GITHUB_ACTIONS -u ONION_LOAD_LEASE LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
