@@ -76364,7 +76364,7 @@ json.dump({'issues': [{'identifier': i, 'title': t, 'state': {'type': 'backlog'}
 BP_DOE
   _bp_dof5b() { local a; a="$(BP_DRISS="${dr}/issues-epic.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
     BP_WHY="$(grep -E '^(offload|drain|epic|warn.*OFFLOAD)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"; grep -q "^offload${T}SAC-992${T}" <<< "${a}"; }
-  _bpcase "(dof5b) épico com fatia aberta fica fora do OFFLOAD" "'épico: vai a fatia' if cid in _epics else " "" _bp_dof5b
+  _bpcase "(dof5b) épico com fatia aberta fica fora do OFFLOAD" "'épico com fatia aberta' if cid in _epics else " "" _bp_dof5b
   # (dof6) desempate: o mesmo estimate cai na prioridade (P1 vence P3); card sem estimate perde para o que tem
   _bp_dof6() { local a b; a="$(BP_DRISS="${dr}/issues-tie.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
     b="$(BP_DRISS="${dr}/issues-noest.json" BP_ROUTE="notebook${T}nb" BP_LOAD="${dr}/load-20" BP_PRQ="${dr}/head-carga" _bpdr "$1" "-600:20" --tsv)"
