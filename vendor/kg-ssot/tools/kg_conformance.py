@@ -144,6 +144,13 @@ def profile_verdict(text, emitted, profile):
     return not err and not any(True for _e in schema.iter_errors(doc))
 
 
+def case_corpus(root):
+    """O corpus de um caso: os grafos do disco sob root. A lista vai pronta ao corpus_index, que sozinho perguntaria ao
+    git: com a suíte instalada dentro de um repositório que não a rastreia (um .venv de projeto), ela viria vazia."""
+    return kg_validate.corpus_index(root, sorted(p.relative_to(root).as_posix() for g in ("*.kg.yaml", "*.kg.json")
+                                                 for p in root.rglob(g)))
+
+
 def run_cases(suite, validator, should_validator, proposals=None, profiles=None):
     """proposals: (validator, should_validator) só para proposals/; None usa o par de latest/. profiles: os perfis
     estritos (load_profiles), para os casos que trazem profiles."""
@@ -168,7 +175,7 @@ def run_cases(suite, validator, should_validator, proposals=None, profiles=None)
                 row["expected"]["profiles"] = want_prof
             try:
                 text = kg_validate.as_source(path.name, path.read_text(encoding="utf-8"))  # .kg.json: o perfil JSON
-                corpus = kg_validate.corpus_index(m.parent / case["corpus"]) if "corpus" in case else None
+                corpus = case_corpus(m.parent / case["corpus"]) if "corpus" in case else None
                 got_codes = sorted(set(kg_validate.codes(text, must_v, corpus)))
                 got_warn = sorted(set(kg_validate.warnings(text, must_v, should_v, corpus)))
             except Exception as exc:  # noqa: BLE001 — o leitor caiu: falha DO CASO, o gate da pasta decide o rc

@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:46f675fd6d9398cb -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:96693c1585f75f5e -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.80.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.82.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -778,3 +778,58 @@ novo para conferir. Num sandbox com o cache do usuário (o `.cache` na pasta pes
 `gh` grava ali o trust root do Sigstore: rode com o `XDG_CACHE_HOME` apontando para um diretório gravável, e a
 verificação continua inteira. Quando o `gh` avisa que nenhum verificador do Sigstore subiu, o `kg_vendor.py` diz isso: o
 verificador não subiu, o que não diz nada sobre a release, e ele cita o `XDG_CACHE_HOME` (segue rc 2, vendor intocado).
+
+Desde a 4.82.0, o update que traz sem conferir uma tag da 4.47.0 em diante avisa no stderr, com o comando que confere. O
+código de saída não muda. O carimbo guarda o motivo em `attestation_status`, à parte da `attestation`: `not-checked` quando
+ninguém pediu a conferência, `waived` quando você passou `--no-verify-attestation`, que também cala o aviso. O
+`kg_vendor.py check` mostra, depois da linha de integridade, o que o carimbo registra: uma conferência, um desses dois
+estados, ou nada quando um kit anterior trouxe a tag sem conferir. O aviso mostra o `--source` sem a credencial.
+
+### Uma release assinada com chave SSH (desde a 4.82.0)
+
+Quando o GitHub Actions não pode atestar uma release, o dono assina o mesmo `<tag>.vendor-manifest.json` com uma chave SSH, e a
+release leva o `<tag>.vendor-manifest.json.sig`. A 4.82.0 é a primeira, e não tem atestação. A assinatura prova quem
+aprovou exatamente esses arquivos. Ela não prova que o CI rodou; as notas da release dizem o que rodou.
+
+**Confie na chave uma vez.** No seu repositório, fora de `vendor/`, crie por um PR revisado um arquivo `allowed_signers` com uma
+linha: um nome, `namespaces="kg-ssot-release"`, o tipo da chave e a chave pública. A chave pública está na conta do dono no GitHub
+(`gh api users/DONO/ssh_signing_keys`, sendo DONO a conta do repositório de onde você baixa). Nunca tire o `allowed_signers` da release, que é o que ele serve para conferir. Para ver a impressão, salve as chaves e
+mostre-a, e confirme com o dono por outro canal:
+
+```bash
+gh api users/DONO/ssh_signing_keys --jq '.[].key' > "$NEW/dono.pub"
+ssh-keygen -lf "$NEW/dono.pub"
+```
+
+`$NEW`, aqui e abaixo, é uma pasta vazia sua fora do repositório.
+
+**A primeira subida, com um kit anterior à 4.82.0.** O seu kit não conhece esta prova, e um kit novo não pode responder por
+si mesmo. No mesmo PR, acrescente o `kg_release_verify.py`, um arquivo só, de
+`https://github.com/marciocar/kg-ssot/blob/kg-ssot-v4.82.0/tools/kg_release_verify.py`. Nada o conferiu ainda: leia-o
+inteiro, porque a sua confiança começa nele, e rode a sua cópia revisada. Baixe o manifesto e a assinatura, e então confira:
+
+```bash
+gh release download kg-ssot-v4.82.0 --repo marciocar/kg-ssot --pattern 'kg-ssot-v4.82.0.vendor-manifest.json*' --dir "$NEW"
+python3 -I -B kg_release_verify.py --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
+  --signers allowed_signers --signer NOME --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json" \
+  --signature "$NEW/kg-ssot-v4.82.0.vendor-manifest.json.sig" --out "$NEW/kit"
+```
+
+Só com código de saída 0, rode o kit que ele gravou, que confere a assinatura de novo e a registra no carimbo:
+
+```bash
+python3 -I -B "$NEW/kit/tools/kg_vendor.py" update --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
+  --dest vendor/kg-ssot --verify-ssh-signature allowed_signers --signer NOME \
+  --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json"
+```
+
+Se o seu carimbo tem um `profile`, o update o mantém. **Dali em diante,** o kit do seu repositório faz tudo sozinho:
+`kg_vendor.py update --tag T --source https://github.com/marciocar/kg-ssot --verify-ssh-signature allowed_signers --signer NOME`
+baixa os dois arquivos com o `gh`.
+
+Uma prova nunca substitui a outra em silêncio. Com uma atestação no carimbo, o update simples segue exigindo a atestação;
+com uma assinatura, ele para e pergunta qual prova usar, e o `--no-verify-attestation` não derruba a assinatura. Para
+voltar a uma release sem prova nenhuma, reverta o commit que trouxe o vendor. Com `--verify-ssh-signature`, uma tag mais antiga que o vendor é recusada,
+e também um arquivo de signatários dentro do vendor, da fonte local ou do kit. O `check` segue offline e mostra o signatário e
+a impressão que o carimbo registra. Um kit anterior à 4.82.0 lê o carimbo, mas não conhece esse campo: um update rodado
+por ele não pede a assinatura.

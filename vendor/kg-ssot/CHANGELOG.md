@@ -10,6 +10,77 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.82.0] - 2026-12-23
+
+No contract change (it stays v4.37) and no verdict change for the validator or the gate. A release can now be verified by an
+SSH signature, and two tools now say what they used to
+leave out: `kg_vendor.py update`, that it did not verify the release, and `kg_ask.py`, which question words it did not find. This
+release declares `class: feature` with the scope `kg_vendor update --verify-ssh-signature --signer --manifest --signature`,
+`kg_release_verify`, `kg_ask unmatched_terms` and `kg_vendor update check attestation_status`
+(`contract_changed: false`, `verdicts_changed: false`). The contract identity does not change, and the gate brings no
+ratchet debt to accept.
+
+### Added
+
+- **`kg_vendor.py update --verify-ssh-signature SIGNERS --signer NAME`**, a second proof of origin next to the GitHub attestation,
+  for a release signed without GitHub Actions: the same manifest of the release, signed with an SSH key. It proves who
+  approved these exact files, not that CI ran. SIGNERS is an `allowed_signers` file of yours: one inside the vendor, the local source
+  or the kit is refused. The stamp records it in `signature`, with the fingerprint of the key. Going from one proof to
+  the other is always explicit, and a tag older than the vendor is refused under this option. **This release is signed this way
+  and has no GitHub attestation**: the steps of the first update are in the manual, chapter 6.
+- **`tools/kg_release_verify.py`**, one file with no dependency besides Python, git and `ssh-keygen`, verifies a signed release
+  before anything in it runs. A repository whose kit is older than 4.82.0 copies it in through a reviewed pull request.
+- **`kg_vendor.py update` says when it did not verify the attestation.** Bringing in a tag from 4.47.0 on without
+  `--verify-attestation` prints a notice on stderr with the command that verifies it; the return code does not change, and
+  `--no-verify-attestation` silences it. The stamp keeps the reason in the new field `attestation_status` (`not-checked` or `waived`), and `check` shows it. Earlier
+  kits read the new stamp unchanged. A malformed `--attestation-repo` now stops the update (exit code 2) even when nothing
+  would be verified.
+- `kg_ask.py` lists in `unmatched_terms` the question words that no node has in its label, id or narrative, and
+  the human format adds a line with them. Such a word lowers the confidence even when the node returned is the right one; the confidence and the exit
+  code stay as they were.
+
+### Fixed
+
+- `kg_conformance.py` now passes when the package is installed inside a git repository that does not track it, such as a
+  project's `.venv`: 7 cases of `latest/` failed there with a false `integrity.dangling-external`.
+
+## [4.81.0] - 2026-12-21
+
+No contract change (it stays v4.37) and no verdict change for the validator or the gate. `tools/kg_ask.py`, until now
+a repository tool, ships in the full release: a short answer to a question about the graphs, citing the node. This
+release declares `class: feature` with the scope `kg_ask --rare-terms --vectors --local-rerank --index-vectors
+--fetch-cross-encoder` (`contract_changed: false`, `verdicts_changed: false`). The contract
+identity does not change, and the gate brings no ratchet debt to accept. Nothing that already shipped changes
+behavior. **The hybrid options are not measured yet against their criterion:** they stay off by default (in the tuning set, on the
+questions it answered, a new process per question had a p95 of 6.03 s with `--vectors` and 9.09 s with
+`--vectors --local-rerank`, which takes 1.3 to 1.5 GB of memory), and the measurement against a
+criterion registered before the blind test, in the work repository, runs after this tag.
+
+### Added
+
+- **`tools/kg_ask.py` in the full release.** It reads the corpus through `kg_query.py` (the same `--root` rules,
+  plus `--with PREFIX=FOLDER`), scores with BM25F over label, id and narrative, and answers with the label, the
+  maestro's seal when there is one, the date, the id and the graph, or abstains with exit code 1 below a confidence
+  floor; the answer is never invented. A per-file index cache lives in `$XDG_CACHE_HOME/kg-ssot/ask/` (or
+  `$KG_ASK_CACHE_DIR`), and `--no-cache` turns it off. Exit codes: 0 answered, 1 no answer, 2 usage error. Three
+  retrieval options, all off by default:
+  - `--rare-terms K` (`KG_ASK_RARE_TERMS`) scores only the K question terms of highest idf;
+  - `--vectors` (`KG_ASK_VECTORS=1`) fuses the lexical list by reciprocal rank fusion (RRF, k = 60) with the nearest
+    nodes of the vector extra's embedder, with a per-graph vector cache and `--index-vectors` to embed everything
+    ahead;
+  - `--local-rerank` (`KG_ASK_LOCAL_RERANK=1`) reorders the first 20 with a pinned local cross-encoder
+    (`cross-encoder/mmarco-mMiniLMv2-L12-H384-v1`, ONNX qint8, revision and sha256 pinned in the code).
+  The default output, exit code and confidence floor are those of the 4.80.0 repository tool; the new JSON fields are
+  additive and only appear with the options; without the extra or the models the ask answers with BM25F and one
+  stderr line. The optional `--rerank-socket` client of a local rerank service also ships, unchanged.
+- **`kg_ask.py --fetch-cross-encoder`** downloads the two pinned files of the cross-encoder into
+  `$KG_SSOT_MODEL_DIR` (default: `.cache/kg-ssot/models` in the home folder), checking each sha256 before putting it in place; a
+  question never downloads anything. `kg_vector.py` does not change.
+
+**What it does not do:** `kg_ask.py` is not in the `gate` profile, the PyPI package or the MCP Bundle; the MCP server
+does not call it; its answer and its own messages are in English only (a message from `kg_query.py` or `kg_vector.py` follows
+the language of the environment, `KG_SSOT_LANG` or the locale). **macOS is not tested.**
+
 ## [4.80.0] - 2026-12-18
 
 No contract change (it stays v4.37) and no verdict change for the validator or the gate. A new tool ships in the full
@@ -17,7 +88,9 @@ release: `tools/kg_index.py`, a derived, read-only SQLite index of a graph corpu
 `spec/index-snapshot.schema.json` and `spec/index-delta.schema.json`. This release declares `class: feature` with the
 scope `kg_index build export delta apply recipe` (`contract_changed: false`, `verdicts_changed: false`). The contract
 identity does not change, and the gate brings no ratchet debt to accept. Nothing that already shipped changes
-behavior: `kg_query.py` and the MCP server do not use the index. **macOS is not tested.**
+behavior: `kg_query.py` and the MCP server do not use the index. **macOS is not tested.** The repository tool
+`tools/kg_ask.py` (outside the release surface) does change: its lexical core is now BM25F, with a new confidence scale
+(see Changed below; this entry sat under 4.79.0 by mistake until 2026-12-18, but the code first lands in this tag).
 
 ### Added
 
@@ -64,17 +137,6 @@ behavior: `kg_query.py` and the MCP server do not use the index. **macOS is not 
   BM25F top hit, so a reranked top hit may sit below the confidence floor with exit code 0. The BM25F ranking is untouched. The answer cache format moved to `kg-ask/5` (it now keeps the
   node text), so the first run after the update parses every graph again.
 
-## [4.79.0] - 2026-12-17
-
-No contract change (it stays v4.37) and no verdict change for the validator or the gate. The reference MCP server
-(`tools/kg_mcp.py`) leaves out the same paths as `kg_query.py --root`, and `--read-only` writes nothing under the
-store. This release declares `class: feature` with the scope `kg_mcp --exclude --no-default-excludes`,
-`kg_mcp --read-only`, `kg_store open_store read_only` and `packaging mcpb include_vendor_and_fixtures`
-(`contract_changed: false`, `verdicts_changed: false`). The contract identity does not change, and the gate brings no
-ratchet debt to accept. **One behavior change for MCP server users:** if you keep graphs of your own under `vendor/`,
-`fixtures/` or `docs/materials/`, start the server with `--no-default-excludes` (in the MCP Bundle, turn on
-**Include vendor and fixtures**).
-
 ### Changed
 
 - **Behavior change in `tools/kg_ask.py` (a repository tool, not in the release surface, consumed from the repository):
@@ -100,6 +162,19 @@ ratchet debt to accept. **One behavior change for MCP server users:** if you kee
   unanswerable questions and on 26 of the 40 answerable ones. On those 60, with the floor, the right node is first in 10
   of 40 and in the top 3 in 11 of 40 (with equivalents), against 4 and 4 before. **A cut calibrated on the old scale
   (for example 0.65) must be recalibrated.** The `score` of an alternative is now the score that orders.
+
+## [4.79.0] - 2026-12-17
+
+No contract change (it stays v4.37) and no verdict change for the validator or the gate. The reference MCP server
+(`tools/kg_mcp.py`) leaves out the same paths as `kg_query.py --root`, and `--read-only` writes nothing under the
+store. This release declares `class: feature` with the scope `kg_mcp --exclude --no-default-excludes`,
+`kg_mcp --read-only`, `kg_store open_store read_only` and `packaging mcpb include_vendor_and_fixtures`
+(`contract_changed: false`, `verdicts_changed: false`). The contract identity does not change, and the gate brings no
+ratchet debt to accept. **One behavior change for MCP server users:** if you keep graphs of your own under `vendor/`,
+`fixtures/` or `docs/materials/`, start the server with `--no-default-excludes` (in the MCP Bundle, turn on
+**Include vendor and fixtures**).
+
+### Changed
 
 - **Behavior change in the reference MCP server (`tools/kg_mcp.py`): it now leaves out the same paths as
   `kg_query.py --root`.** The server takes `--exclude GLOB` (repeatable) and `--no-default-excludes`, with the same

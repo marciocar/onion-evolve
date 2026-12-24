@@ -1,12 +1,15 @@
 {
-  "version": "4.80.0",
-  "tag": "kg-ssot-v4.80.0",
+  "version": "4.82.0",
+  "tag": "kg-ssot-v4.82.0",
   "change": {
     "class": "feature",
     "contract_changed": false,
     "verdicts_changed": false,
     "scope": [
-      "kg_index build export delta apply recipe"
+      "kg_vendor update --verify-ssh-signature --signer --manifest --signature",
+      "kg_release_verify",
+      "kg_ask unmatched_terms",
+      "kg_vendor update check attestation_status"
     ],
     "advisories": []
   },
@@ -68,10 +71,12 @@
     "tools/kg_conformance.py",
     "tools/kg_gate.py",
     "tools/kg_vendor.py",
+    "tools/kg_release_verify.py",
     "tools/kg_prov_export.py",
     "tools/kg_store.py",
     "tools/kg_change.py",
     "tools/kg_index.py",
+    "tools/kg_ask.py",
     "tools/kg_screen.py",
     "tools/kg_policy.py",
     "tools/kg_query.py",
@@ -139,6 +144,7 @@
       "tools/kg_policy.py",
       "tools/kg_vocab.py",
       "tools/kg_vendor.py",
+      "tools/kg_release_verify.py",
       "tools/requirements.txt"
     ]
   },
