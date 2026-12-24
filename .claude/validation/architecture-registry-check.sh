@@ -12,7 +12,7 @@
 # Uso : architecture-registry-check.sh [--repo <dir>] [--run|--report [--all]] [--run-foreign]
 #   sem --run   valida só a forma; nenhum comando roda
 #   --run       valida a forma, roda cada check com o teto dele (max_s) e imprime id · ring · owner · estado
-#   --report    o medidor do /meta:architect: roda os checks (até 4 juntos, 12 s no total) e imprime o que está de pé,
+#   --report    o medidor da visão do Arquiteto: roda os checks (até 4 juntos, 12 s no total) e imprime o que está de pé,
 #               violado, vencido, entrando e saindo, cada item com dona e próximo passo; depois os EMERGENTES, lidos dos
 #               nós de docs/evolution/dissect/*, docs/evolution/research/radar-* e dos `kg:` do radar-baselines.yaml.
 #               Teto de 5 itens por seção, com o corte dito; --all tira o teto. Só lê. A primeira linha traz as contagens,
