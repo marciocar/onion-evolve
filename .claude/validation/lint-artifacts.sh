@@ -5,8 +5,10 @@
 # Propósito : Validar artefatos em .claude/ contra regras arquiteturais do
 #             framework. Não faz chamadas a modelos — usa apenas grep/wc/find.
 #
-# Uso       : bash .claude/validation/lint-artifacts.sh
+# Uso       : bash .claude/validation/lint-artifacts.sh [--only=<arquivo>] [--fix] [-h|--help]
 #             Rodar a partir da raiz do repositório.
+#             --only=<arquivo> varre um arquivo só; --fix reescreve as contagens divergentes para a SSOT.
+#             Outro argumento sai 2 sem varrer nada (SAC-1328).
 #
 # Saída     : Linhas "VIOLATION: <arquivo>: <regra>" para cada violação.
 #             Exit 1 se houver pelo menos uma violação HARD.
@@ -279,7 +281,11 @@ ONLY_PATH=""        # --only=<abspath>: escopa a varredura a UM arquivo (acelera
 for _arg in "$@"; do
   case "${_arg}" in
     --fix) FIX_MODE=1 ;;
+    --only=) _LINT_SUMMARY_REACHED=1; echo "ERRO: --only= sem arquivo — nada foi varrido (vazio varreria o repo inteiro)" >&2; exit 2 ;;
     --only=*) ONLY_PATH="${_arg#--only=}" ;;
+    -h|--help) _LINT_SUMMARY_REACHED=1; sed -n '/^# Uso  /,/^# Saída  /{/^# Saída  /!s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"; exit 0 ;;
+    # ignorar o que não conhece varria o repo inteiro no lugar do pedido: «--only x», com espaço, dava o verde de outra pergunta
+    *) _LINT_SUMMARY_REACHED=1; echo "ERRO: argumento desconhecido: '${_arg}' — nada foi varrido (o uso está em --help)" >&2; exit 2 ;;
   esac
 done
 # Normaliza --only para ABSOLUTO (a checagem de pertencimento compara com raízes

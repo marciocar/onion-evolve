@@ -20,7 +20,8 @@
 #   Chave exata que falha → o PULO PELO CARIMBO (SAC-1183): árvore verde que difere desta só por carimbo, com as
 #   mesmas famílias ou a completa, pula sem gravar; a completa pedida nunca pula por ali.
 #
-# USO  : preflight-run.sh [--families-only|--quick]
+# USO  : preflight-run.sh [--families-only|--quick|--artifacts <dir ABS>|--stamped [rev|--index]|-h|--help]
+#        sem argumento roda as famílias do diff; argumento que não está aqui sai 2 sem rodar nada (SAC-1328)
 #        ONION_SELFTEST_FULL=1 → bancada completa (opt-in; o `env -i` a apagaria, por isso é traduzida aqui)
 #        diff que toca vendor/kg-ssot/ → as alteradas MAIS as famílias da kg-ssot, em faixas; a completa é do CI
 #        (SAC-1130, 2026-12-13, supera o SAC-647); diff do vendor com rc≠0 ou conjunto que não deriva → a completa
@@ -32,10 +33,22 @@
 #        Só antecipa a queda: o verde dela tem marcador próprio e nunca vale como verde do pré-voo (nem no --stamped).
 #        --record-green <árvore> <0|1> <famílias> → acrescenta a linha ao cache. Uso do preflight-receipt.sh import:
 #        um escritor só, sob trava, para os dois caminhos.
-# EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não descobri as famílias (não chuta)
+# EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não descobri as famílias (não chuta) ou argumento desconhecido
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
 set -uo pipefail
+# OS ARGUMENTOS SÃO CONFERIDOS ANTES DE TUDO (SAC-1328): cada modo abaixo só compara o $1 com o próprio nome, e o que
+# ninguém reconhecia caía na rodada. Medido em 2026-12-16: um «--help» lançou 116 famílias por 20 min na VPS.
+_bad_arg() { echo "preflight-run: argumento desconhecido: '$1' — nada rodou (o uso está em --help)" >&2; exit 2; }
+case "${1:-}" in
+  -h|--help) [ "$#" = 1 ] || _bad_arg "$2"; sed -n '/^# USO  :/,/^# EXIT :/s/^# \{0,1\}//p' "${BASH_SOURCE[0]}"; exit 0 ;;
+  # rev vazio (a variável que não expandiu) virava HEAD, e o verde falava de outro commit
+  --stamped) [ "$#" -le 2 ] || _bad_arg "$3"; [ "$#" = 1 ] || [ -n "$2" ] || _bad_arg "" ;;
+  --record-green) ;;   # confere a própria forma, abaixo
+  --artifacts) case "${3:-}" in --quick|--families-only) [ "$#" = 3 ] || _bad_arg "$4" ;; *) [ "$#" -le 2 ] || _bad_arg "$3" ;; esac ;;
+  --quick|--families-only) [ "$#" = 1 ] || _bad_arg "$2" ;;
+  *) [ "$#" = 0 ] || _bad_arg "$1" ;;
+esac
 # --stamped [rev] — O CARIMBO VERDE DO HEAD (SAC-1073, 2026-12-10). Lê o cache abaixo (o `onion-preflight-ok`, a árvore de
 #   cada pré-voo verde) e responde se `rev` (HEAD por omissão) tem pré-voo verde: rc 0 quando uma árvore verde é a de
 #   `rev` ou difere dela SÓ por carimbo (onion_is_stamp: projeção gerada, o resíduo desta branch, o carimbo do ciclo);
