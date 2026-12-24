@@ -491,6 +491,7 @@ def discover(scene, rows, memory, seen_at, frozen=False, per=None):
     taken = {f"{r.get('id')}/{s.get('id')}" for r in rooms for s in r.get("stations") or [] if isinstance(s, dict)}
     actor_ids = {a.get("id") for a in scene.get("actors") or [] if isinstance(a, dict)}
     cycle = d.get("prop_cycle") or ([d["prop"]] if d.get("prop") else [])
+    functions = d.get("functions") or {}
     gen_rooms, gen_stations, gen_actors = [], [], []
     has_host = any("host" in r for r in rows or [])   # o retrato traz a coluna: host vazio é máquina não medida
     gen_sids = set()   # slugs que colidem (foo_bar, foo-bar, foo.bar) ganham sufixo: id de estação e de ator único
@@ -517,6 +518,8 @@ def discover(scene, rows, memory, seen_at, frozen=False, per=None):
             stn = {"room": rid, "id": sid, "title": name}
             if cycle:
                 stn["prop"] = cycle[i % len(cycle)]
+            if name in functions:   # pela chave, não pelo posto: vale em toda máquina; fora do mapa não se inventa (KG-vps-504)
+                stn["function"] = functions[name]
             gen_stations.append(stn)
         aid, n = (sid if sid not in actor_ids else f"discovered-{sid}"), 2
         while aid in actor_ids and aid != sid:
