@@ -76591,7 +76591,7 @@ print(json.dumps(L if o == "ab" else L[::-1]))' "${sb}" "$$" "${PPID}" "${o}" > 
     [ "$(stat -c %a "${st}/refusals.tsv")" = 600 ] && ! grep -qE "^(dispatch|offer)${T}SAC-901${T}" <<< "${a}" && grep -q "^dispatch${T}SAC-909${T}" <<< "${a}" \
       && grep -q "^refused${T}SAC-901${T}REFUSED_UNTIL${T}" <<< "${a}" && grep -q "^session${T}sid-beta${T}IDLE_WITH_BACKLOG${T}" <<< "${a}" \
       && [ "$(sed '/^# baton-pulse/,$d' <<< "${m}" | grep -c '^recusados com prazo: 1 (SAC-901)$')" = 1 ]; }
-  _bpcase "(rf1) o card recusado com prazo sai da oferta e o próximo aparece" "in offered_cards or cid in _skip_offer: continue" "in offered_cards: continue" _bp_rf1
+  _bpcase "(rf1) o card recusado com prazo sai da oferta e o próximo aparece" "offered_cards = set(_skip_offer)" "offered_cards = set()" _bp_rf1
   _bpcase "(rf1b) o topo diz os recusados numa linha, nunca silêncio" "not (quiet and not changed): print(refused_line)" "False: print(refused_line)" _bp_rf1
   # (rf2) a vaga de agente e a escada também pulam o recusado (SAC-912, P1) e vão ao SAC-908
   _bp_rf2() { local st="${sb}/st-rf2-$(date +%N)" a b; _bprf "$1" "${st}" --refuse SAC-912 --reason "${RFWHY}" --self sid-busy > /dev/null
@@ -76599,7 +76599,7 @@ print(json.dumps(L if o == "ab" else L[::-1]))' "${sb}" "$$" "${PPID}" "${o}" > 
     BP_WHY="vaga: $(grep -E '^(dispatch|escalate)' <<< "${a}" | cut -f1-3 | tr '\t\n' ' |') · cheias: $(grep -E '^(dispatch|escalate)' <<< "${b}" | cut -f1-3 | tr '\t\n' ' |')"
     ! grep -qE "^(dispatch|offer|escalate)${T}SAC-912${T}" <<< "${a}${b}" && grep -q "^dispatch${T}SAC-908${T}" <<< "${a}" && grep -q "^escalate${T}SAC-908${T}ESCALATE_NEW_SESSION${T}" <<< "${b}"; }
   _bpcase "(rf2) a escada pula o recusado e sobe o próximo" "        if cid in _skip_offer: continue   # recusado" "        if False: continue   # recusado" _bp_rf2
-  _bpcase "(rf2b) a vaga de agente pula o recusado" "not in offered_cards and c[0] not in _skip_offer]" "not in offered_cards]" _bp_rf2
+  _bpcase "(rf2b) a vaga de agente pula o recusado" "offered_cards = set(_skip_offer)" "offered_cards = set()" _bp_rf2
   # (rf3) vencido o prazo (6 h por padrão), o card volta; um minuto antes, não
   _bp_rf3() { local st="${sb}/st-rf3-$(date +%N)" a b; NOW=$((NOW - 21600)) _bprf "$1" "${st}" --refuse SAC-901 --reason "${RFWHY}" --self sid-beta > /dev/null
     a="$(_bprf "$1" "${st}" --tsv --self sid-beta)"; b="$(NOW=$((NOW - 60)) _bprf "$1" "${st}" --tsv --self sid-beta)"
