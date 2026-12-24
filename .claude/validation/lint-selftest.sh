@@ -83306,7 +83306,7 @@ PY
     else record_fail "scene: (y3)" "lido=«${j}»"; fi
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/gone/scene_server.py" '                except OSError as exc:   # arquivo do visor sumiu' '                except ZeroDivisionError as exc:   # arquivo do visor sumiu'; then
       _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"; curl -s -m 5 -o "${sb}/gone.mut" "${u}/scene.css" || true; _sc_srv_down
-      ym="$(cat "${sb}/gone.mut")"
+      ym="$(cat "${sb}/gone.mut" 2>/dev/null || true)"   # servidor mudo reprova aqui, não aborta a família
       if [ "${ym}" = '{"error": "internal: FileNotFoundError"}' ]; then record_pass "scene: (y3m) mutante sem a captura do OSError cai na rede geral e não nomeia o arquivo: o (y3) o pega"
       else record_fail "scene: (y3m)" "o mutante respondeu «${ym:0:120}»"; fi
     else record_fail "scene: (y3m)" "âncora não casou 1 vez no scene_server.py"; fi
