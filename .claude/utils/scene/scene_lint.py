@@ -51,6 +51,10 @@ SCHEMA_PATH = os.path.join(HERE, "schema", "scene.v1.schema.json")
 
 
 def _type_ok(value, t):
+    if isinstance(t, list):
+        return any(_type_ok(value, x) for x in t)
+    if t == "null":
+        return value is None
     if t == "object":
         return isinstance(value, dict)
     if t == "array":

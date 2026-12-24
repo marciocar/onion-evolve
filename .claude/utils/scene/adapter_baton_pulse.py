@@ -131,11 +131,14 @@ def _read_remote(path):
     atalho no lugar do arquivo faria a cena ler outro arquivo daqui, e um FIFO a travaria. Só arquivo comum, com teto.
     A PASTA pode ser um atalho: O_NOFOLLOW vale para a última parte do caminho."""
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    with os.fdopen(fd, "rb") as fh:
+    try:   # numa pasta o os.open passa e o os.fdopen levanta sem fechar: confere antes e fecha sempre
         st = os.fstat(fd)
         if not stat.S_ISREG(st.st_mode):
             raise OSError("não é arquivo comum")
-        raw = fh.read(REMOTE_MAX + 1)
+        with os.fdopen(fd, "rb", closefd=False) as fh:
+            raw = fh.read(REMOTE_MAX + 1)
+    finally:
+        os.close(fd)
     if len(raw) > REMOTE_MAX:
         raise OSError("grande demais")
     return raw, st.st_mtime
