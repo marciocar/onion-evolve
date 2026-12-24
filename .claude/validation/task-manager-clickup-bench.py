@@ -174,8 +174,15 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 st["n"] += 1
                 c = {"id": f"n{st['n']}", "comment_text": body.get("comment_text"), "date": str(9000 + st["n"]), "user": {"username": "bot"}}
                 cs.append(c)
-                if st.get("cut"):      # gravou, e a conexão cai antes da resposta
+                if st.get("cut"):      # gravou, e a conexão cai antes da resposta; ou a resposta chega estragada
                     self.close_connection = True
+                    if st["cut"] is not True:
+                        code, raw, size = st["cut"]
+                        self.send_response(code)
+                        if size != "omit":
+                            self.send_header("Content-Length", size or str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
                     return None
                 return self._reply(200, {"id": c["id"], "hist_id": "h", "date": int(c["date"])})
             ordered = sorted(cs, key=lambda c: int(c["date"]), reverse=True)   # mais novo primeiro
@@ -553,18 +560,39 @@ def c_http_error(d, scratch):
 
 
 def c_lost_reply(d, scratch):
+    html = b"<html>\n<b>proxy</b>\n</html>"
+    for name, cut in (("queda", True), ("502", (502, html, None)), ("504", (504, html, None)), ("408", (408, b"", None)),
+                      ("500 cortado", (500, b"Internal\n", "900")), ("200 cortado", (200, b'{"id": "n', "omit")),
+                      ("200 curto", (200, b'{"id": "n', "900")), ("html", (200, html, None)), ("vazio", (200, b"", None)),
+                      ("bytes", (200, b"\xff\xfe", None)), ("lista", (200, b"[]", None))):
+        with Fake() as f:
+            f.store["cut"] = cut
+            rc, out, err = run(d, f, "comment.add", "p0000001", "nota")
+            n = [c["comment_text"] for c in f.store["comments"]["p0000001"]].count("nota")
+        if not (rc == 1 and out is None and n == 1 and "PODE ter entrado" in err[:200] and "Traceback" not in err and len(err.splitlines()) == 1):
+            return f"{name}: rc={rc} gravados={n} {err[-200:]}"
+    return ""
+
+
+def c_clear_refusal(d, scratch):
+    """Recusa clara e leitura não falam em escrita que pode ter entrado."""
     with Fake() as f:
-        f.store["cut"] = True
+        f.store["cut"] = (400, b'{"err": "no"}', None)
         rc, out, err = run(d, f, "comment.add", "p0000001", "nota")
-        n = [c["comment_text"] for c in f.store["comments"]["p0000001"]].count("nota")
-    ok = rc == 1 and out is None and n == 1 and "PODE ter entrado" in err and "Traceback" not in err and len(err.splitlines()) == 1
-    return "" if ok else f"rc={rc} gravados={n} {err[-200:]}"
+        if rc != 1 or out is not None or "PODE" in err or "HTTP 400" not in err:
+            return f"400: rc={rc} {err[-200:]}"
+        f.store["force"] = (502, {"err": "gateway"})
+        rc, out, err = run(d, f, "item.read", "p0000001")
+    return "" if rc == 1 and out is None and "PODE" not in err and "HTTP 502" in err else f"leitura: rc={rc} {err[-200:]}"
 
 
 def c_bad_endpoint(d, scratch):
     dead = "http://127.0.0.1:1"     # o proxy morto impede que o mutante chegue ao ClickUp real
-    rc, out, err = run(d, None, "item.read", "p0000001", extra_env={"TM_CLICKUP_ENDPOINT": "http://localhost:9", "https_proxy": dead, "HTTPS_PROXY": dead})
-    return "" if rc == 2 and out is None and "TM_CLICKUP_ENDPOINT recusado" in err else f"rc={rc} {err[:160]}"
+    for url in ("http://localhost:9", "http://127.0.0.1:9/a b", "http://127.0.0.1:9/a\n", "http://127.0.0.1:9\n", "http://127.0.0.1:99999/"):
+        rc, out, err = run(d, None, "item.read", "p0000001", extra_env={"TM_CLICKUP_ENDPOINT": url, "https_proxy": dead, "HTTPS_PROXY": dead})
+        if rc != 2 or out is not None or "TM_CLICKUP_ENDPOINT recusado" not in err:
+            return f"{url!r}: rc={rc} {err[:160]}"
+    return ""
 
 
 def c_err_in_200(d, scratch):
@@ -607,6 +635,7 @@ CASES = [
     ("id_validate", "id.validate: nativo e custom passam, lixo reprova", c_id_validate),
     ("http_error", "HTTP 500 → rc 1, nada em stdout", c_http_error),
     ("lost_reply", "resposta perdida do comment.add → rc 1, uma linha que diz a dúvida, sem traceback (SAC-1027)", c_lost_reply),
+    ("clear_refusal", "recusa clara (4xx) e leitura não falam em escrita que pode ter entrado", c_clear_refusal),
     ("bad_endpoint", "TM_CLICKUP_ENDPOINT malformado é recusado, nunca cai no ClickUp real", c_bad_endpoint),
     ("err_in_200", "corpo com `err` e status 200 → rc 1, nunca sucesso", c_err_in_200),
     ("unimplemented", "verbo fora do executável (attachment.read) → rc 2", c_unimplemented_verb),
@@ -614,8 +643,19 @@ CASES = [
 
 # Cada mutante reverte UMA cura na CÓPIA do clickup.py e EXIGE o FAIL do caso nomeado.
 MUTANTS = [
-    ('    except (OSError, http.client.HTTPException) as e:', '    except ZeroDivisionError as e:', "lost_reply"),
-    ('doubt = "" if method == "GET" else', 'doubt = "" if True else', "lost_reply"),
+    ('    except (OSError, http.client.HTTPException, ValueError) as e:', '    except ZeroDivisionError as e:', "lost_reply"),
+    ('    lost = "" if method == "GET" else DOUBT', '    lost = ""', "lost_reply"),
+    ('    lost = "" if method == "GET" else DOUBT', '    lost = DOUBT', "clear_refusal"),
+    ("{'' if refused else lost}", '', "lost_reply"),
+    ("{'' if refused else lost}", '{lost}', "clear_refusal"),
+    ('400 <= e.code < 500 and e.code != 408', '400 <= e.code < 500', "lost_reply"),
+    ('        except (OSError, http.client.HTTPException) as cut:', '        except ZeroDivisionError as cut:', "lost_reply"),
+    ('sem JSON legível em {method} {path}{lost}', 'sem JSON legível em {method} {path}', "lost_reply"),
+    ('o id do comentário criado{DOUBT}', 'o id do comentário criado', "lost_reply"),
+    ('        _WROTE.append(path)', '        pass', "lost_reply"),
+    ('(/[!-~]*)?', '(/[ -~]*)?', "bad_endpoint"),
+    ('    m = re.fullmatch(', '    m = re.match(', "bad_endpoint"),
+    ('int(m[1]) < 65536', 'True', "bad_endpoint"),
     ('elif _override:', 'elif False:', "bad_endpoint"),
     ('headers = {"Authorization": token,', 'headers = {"Authorization": "Bearer " + token,', "auth_no_bearer"),
     ('params.update({"include_subtasks": "true",', 'params.update({"subtasks": "true",', "subtask_list"),

@@ -21,6 +21,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import stat
 import sys
 import time
@@ -29,13 +30,19 @@ import urllib.parse
 import urllib.request
 import uuid
 
+def _loopback(url, need_path):
+    """A costura de teste vale só assim, inteira: http://127.0.0.1:<porta> e um caminho sem espaço nem controle. O resto é recusado."""
+    m = re.fullmatch(r"http://127\.0\.0\.1:(\d{1,5})(/[!-~]*)?", url)
+    return bool(m) and int(m[1]) < 65536 and bool(m[2] or not need_path)
+
+
 ENDPOINT = "https://api.linear.app/graphql"
 # Costura de teste da bancada: TM_LINEAR_ENDPOINT só é aceito em loopback (a chave nunca sai para outro host).
 _override = os.environ.get("TM_LINEAR_ENDPOINT", "")
 REQUEST_TIMEOUT = 30
 # Pausas antes de cada releitura: medido 2026-11-09, 3 de 40 leituras logo após a escrita ainda vieram com o valor velho.
 REREAD_PAUSES = (0, 0.5, 1.5, 3.0)
-if re.match(r"^http://127\.0\.0\.1:\d+/", _override):
+if _loopback(_override, True):
     ENDPOINT = _override
     if os.environ.get("TM_LINEAR_TIMEOUT", "").isdigit():  # só com o Linear falso em loopback
         REQUEST_TIMEOUT = int(os.environ["TM_LINEAR_TIMEOUT"])
@@ -49,7 +56,7 @@ elif _override:
 # (medido 2026-10-12: sem header → 401; com a chave crua ou com Bearer → 200). A chave só vai para cá.
 UPLOADS_BASE = "https://uploads.linear.app/"
 _uploads_override = os.environ.get("TM_LINEAR_UPLOADS_BASE", "")
-if re.match(r"^http://127\.0\.0\.1:\d+/", _uploads_override):
+if _loopback(_uploads_override, True):
     UPLOADS_BASE = _uploads_override
 elif _uploads_override:
     print("tm (linear): TM_LINEAR_UPLOADS_BASE recusado: a forma é http://127.0.0.1:<porta>/<caminho>", file=sys.stderr)
@@ -115,6 +122,7 @@ class TmError(Exception):
         super().__init__(msg)
         self.rc = rc
         self.reason = reason  # "quota" sai no JSON do stdout: o quota-fallback.py lê isto, nunca a prosa
+        self.refused = False  # True = certeza de que a escrita NÃO entrou; na dúvida fica False (SAC-1027)
 
 
 # Limite de taxa (KG-63): passa sozinho, a mesma chamada vale de novo depois. O Linear o devolve como erro GraphQL com
@@ -182,23 +190,40 @@ def gql(query, variables=None):
     try:
         with urllib.request.urlopen(req, timeout=REQUEST_TIMEOUT) as resp:
             payload = json.loads(resp.read().decode("utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError(f"esperava um objeto, veio {type(payload).__name__}")
     except urllib.error.HTTPError as e:
-        raw = e.read().decode("utf-8", "replace")
+        try:
+            raw = e.read().decode("utf-8", "replace")
+        except (OSError, http.client.HTTPException) as cut:   # o corpo do erro também pode vir cortado
+            raw = f"(corpo ilegível: {type(cut).__name__})"
         try:
             body_errors = json.loads(raw).get("errors")
         except (ValueError, AttributeError):
             body_errors = None
-        raise TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_error_reason(body_errors, e.code))
+        err = TmError(f"HTTP {e.code} do Linear: {raw[:500]}", reason=_error_reason(body_errors, e.code))
+        err.refused = err.reason == "quota" or (400 <= e.code < 500 and e.code != 408)
+        raise err
     except urllib.error.URLError as e:
-        raise TmError(f"falha de rede falando com o Linear: {e.reason}", reason="transient")
+        err = TmError(f"falha de rede falando com o Linear: {e.reason}", reason="transient")
+        err.refused = isinstance(e.reason, (ConnectionRefusedError, socket.gaierror))   # nem chegou a abrir a conexão
+        raise err
+    except ValueError as e:
+        raise TmError(f"resposta do Linear sem JSON legível ({type(e).__name__}): {e}", reason="transient")
     except (TimeoutError, OSError, http.client.HTTPException) as e:
         # timeout na leitura da resposta não vem embrulhado em URLError
         raise TmError(f"falha de rede ou tempo esgotado falando com o Linear: {type(e).__name__}: {e}", reason="transient")
     # GraphQL devolve 200 com `errors` — isso é ERRO, nunca sucesso parcial silencioso
     if payload.get("errors"):
         msgs = "; ".join(str(err.get("message", err)) for err in payload["errors"])
-        raise TmError(f"GraphQL errors: {msgs}", reason=_error_reason(payload["errors"]))
-    return payload.get("data") or {}
+        err = TmError(f"GraphQL errors: {msgs}", reason=_error_reason(payload["errors"]))
+        data = payload.get("data")
+        err.refused = "internal" not in msgs.lower() and not (isinstance(data, dict) and any(data.values()))
+        raise err
+    data = payload.get("data") or {}
+    if not isinstance(data, dict):
+        raise TmError(f"resposta do Linear sem JSON legível: «data» veio {type(data).__name__}", reason="transient")
+    return data
 
 
 # ── resolução ────────────────────────────────────────────────────────────────
@@ -372,7 +397,7 @@ CHILD_FIELDS = "id identifier title description url priority estimate state { na
 ATTACHMENT_FIELDS = "id title subtitle url sourceType createdAt creator { name }"
 
 
-def _connection(op, issue_id, field, node_fields, extra_args=""):
+def _connection(op, issue_id, field, node_fields, extra_args="", quiet=False):
     """Lê TODAS as páginas de issue.<field>. Devolve (nodes, truncated)."""
     nodes, after, pages = [], None, 0
     while True:
@@ -388,14 +413,15 @@ def _connection(op, issue_id, field, node_fields, extra_args=""):
         if not info.get("hasNextPage"):
             return nodes, False
         if pages >= MAX_PAGES or not info.get("endCursor"):
-            print(f"tm (linear): {field} de {issue_id} truncado em {pages} página(s) — declarado no retorno", file=sys.stderr)
+            if not quiet:
+                print(f"tm (linear): {field} de {issue_id} truncado em {pages} página(s) — declarado no retorno", file=sys.stderr)
             return nodes, True
         after = info["endCursor"]
 
 
-def _all_comments(issue_id):
+def _all_comments(issue_id, quiet=False):
     # medido 2026-10-12: a conexão devolve o mais NOVO primeiro; a conversa se lê na ordem em que aconteceu
-    nodes, trunc = _connection("IssueComments", issue_id, "comments", COMMENT_FIELDS)
+    nodes, trunc = _connection("IssueComments", issue_id, "comments", COMMENT_FIELDS, quiet=quiet)
     return sorted(nodes, key=lambda c: c.get("createdAt") or ""), trunc
 
 
@@ -1116,19 +1142,27 @@ def _comment_opts(args):
 
 def _comment_after_loss(iss, cid, lost):
     """A resposta do commentCreate se perdeu (SAC-1027): o comentário pode ter entrado. Relê pelo id que este processo
-    escolheu e diz qual dos três é: entrou (sucesso), não aparece, ou não deu para confirmar. Os dois últimos são rc 1."""
-    again = f"para repetir sem duplicar, use a mesma chamada com --id {cid}"
+    escolheu e diz qual dos três é: entrou (sucesso), não aparece, ou não deu para confirmar. Os dois últimos são rc 1.
+    A releitura também falha de qualquer jeito, e nenhum jeito vira certeza: daí o except largo."""
+    doubt = None
     for wait_s in REREAD_PAUSES:
         time.sleep(wait_s)
         try:
-            nodes, _ = _all_comments(iss["id"])
-        except TmError as e:
-            raise TmError(f"NÃO CONFIRMADO: o comentário pode ter entrado em {iss['identifier']} ({lost}), e a releitura também falhou ({e}); {again}")
-        hit = next((c for c in nodes if c["id"] == cid), None)
+            nodes, trunc = _all_comments(iss["id"], quiet=True)   # quem fala é o veredito, uma vez só
+            hit = next((c for c in nodes if c["id"] == cid), None)
+        except Exception as e:
+            doubt = f"a releitura também falhou ({type(e).__name__}: {e})"
+            continue
         if hit:
             print(f"tm (linear): a resposta se perdeu, mas o comentário entrou em {iss['identifier']} (conferido por releitura)", file=sys.stderr)
             return hit
-    raise TmError(f"o comentário não aparece em {iss['identifier']} ({lost}); {again}")
+        doubt = "a releitura veio truncada" if trunc else None
+    # o --id vem cedo: quem chama corta o stderr em 200 caracteres
+    again = f"repita com --id {cid}, que não duplica"
+    why = " ".join(f"{lost}; {doubt}".split()) if doubt else " ".join(str(lost).split())
+    if doubt:
+        raise TmError(f"NÃO CONFIRMADO: o comentário pode ter entrado em {iss['identifier']}; {again}. Causa: {why}")
+    raise TmError(f"o comentário não aparece em {iss['identifier']}; {again}. Causa: {why}")
 
 
 def v_comment_add(args):
@@ -1161,12 +1195,18 @@ def v_comment_add(args):
         data = gql("mutation($in:CommentCreateInput!){ commentCreate(input:$in){ success comment { id body createdAt url user { id name } } } }",
                    {"in": {"issueId": iss["id"], "body": body, "id": cid}})
     except TmError as e:
-        if given or e.reason != "transient":
+        # por exclusão: só a recusa clara (ou quem trouxe o id) fica de fora; toda outra falha depois do envio é perda
+        if given or e.refused or e.rc == 2:
             raise
         return _comment_after_loss(iss, cid, e)
-    r = data.get("commentCreate") or {}
-    if not r.get("success"):
+    r = data.get("commentCreate")
+    if isinstance(r, dict) and r.get("success") is False:
         raise TmError("commentCreate não confirmou sucesso")
+    if not (isinstance(r, dict) and r.get("success") and isinstance(r.get("comment"), dict)):
+        lost = TmError("o Linear respondeu sem dizer se criou o comentário")
+        if given:
+            raise lost
+        return _comment_after_loss(iss, cid, lost)
     return r["comment"]
 
 
