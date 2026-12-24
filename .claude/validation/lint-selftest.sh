@@ -49,7 +49,7 @@ set -euo pipefail
 # `--checkpoint` só leem e selecionam, e com a vaga cheia saíam rc 4 depois do teto, sem rodar nada; o checkpoint do
 # pre-commit (`|| true`) esperaria até 30 min por uma seleção que não roda bancada.
 _ONION_LEASE_SH="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/ops/load-lease.sh"; _onion_noexec=0
-for _onion_a in "$@"; do case "${_onion_a}" in --list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac; done
+for _onion_a in "$@"; do case "${_onion_a}" in -h|--help|--list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac; done
 if [ "${_onion_noexec}" = 0 ] && [ -z "${ONION_LOAD_LEASE_HELD:-}" ] && [ -r "${_ONION_LEASE_SH}" ]; then
   # shellcheck source=/dev/null
   . "${_ONION_LEASE_SH}"
@@ -35192,7 +35192,7 @@ PYE
   printf '{\n  "name": "x",\n  "owner": { "name": "t" },\n  "plugins": []\n}\n' > "${g}/.claude-plugin/marketplace.json"
   ( cd "${g}" && git init -q && git add -A && git -c user.email=t@t -c user.name=t commit -qm base && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
   printf 'plugins/p/x.md|.claude/utils/zz-cresceu\n' >> "${g}/.claude/validation/plugin-bare-path-baseline.txt"
-  out="$(cd "${g}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only "${g}/.claude/validation/plugin-bare-path-baseline.txt" 2>&1 || true)"
+  out="$(cd "${g}" && LC_ALL=C bash .claude/validation/lint-artifacts.sh --only="${g}/.claude/validation/plugin-bare-path-baseline.txt" 2>&1 || true)"
   if grep -q 'plugin-bare-path/CATRACA-VIOLADA' <<< "${out}"; then
     record_pass "plugin-bundle: (f) baseline do passivo cresceu contra origin/main ⇒ o lint de PR acusa CATRACA-VIOLADA (sem montar bundle)"
   else record_fail "plugin-bundle: (f) catraca no lint de PR" "$(grep -E 'VIOLATION|MORREU' <<< "${out}" | head -2 | cut -c1-200)"; fi
@@ -62710,6 +62710,68 @@ MUTS
   rm -rf "${d}" "${d}".[0-3] "${d}".[0-3].out "${Q_STRAY}"
 }
 _family run_preflight_quick_selftests
+
+# run_heavy_args_selftests — os scripts pesados conferem o ARGUMENTO antes de trabalhar (SAC-1328): ajuda sai 0, argumento
+# que ninguém conhece sai 2, e nenhum dos dois roda nada. Os SUTs são os reais; o trabalho que não pode acontecer (as
+# famílias, a bancada, a vaga pesada) é dublê que só deixa rastro. No lint o rastro é a 1ª linha da varredura.
+run_heavy_args_selftests() {
+  local d; d="$(mktemp -d)"; local pf="${REPO_ROOT}/ops/testing/preflight-run.sh" has_pf=1; [ -f "${pf}" ] || has_pf=0
+  mkdir -p "${d}/r/ops/testing" "${d}/r/.claude/validation"
+  ( cd "${d}/r" && git init -q -b main && git config user.email t@t && git config user.name t \
+    && git commit -q --allow-empty -m base && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+  printf '#!/bin/bash\necho familias >> "%s"\necho alfa\n' "${d}/trace" > "${d}/r/ops/testing/preflight-families.sh"
+  printf 'load_lease_reexec() { echo vaga >> "%s"; }\n' "${d}/trace" > "${d}/r/ops/load-lease.sh"
+  # _ha <pf|lint|bench> <arquivo> <rc esperado> <trecho da saída> [args…] → 0 = o contrato vale: rc, trecho e nenhum rastro
+  _ha() {
+    local kind="$1" src="$2" want="$3" say="$4" at rc=0 o; shift 4
+    case "${kind}" in pf) at=ops/testing/preflight-run.sh ;; lint) at=.claude/validation/lint-artifacts.sh ;; *) at=.claude/validation/lint-selftest.sh ;; esac
+    rm -f "${d}/trace" "${d}/r/.claude/validation/lint-selftest.sh"
+    [ "${kind}" != pf ] || printf '#!/bin/bash\necho bancada >> "%s"\n' "${d}/trace" > "${d}/r/.claude/validation/lint-selftest.sh"
+    cp "${src}" "${d}/r/${at}"
+    o="$(cd "${d}/r" && timeout 20 env -u ONION_IN_PREFLIGHT -u ONION_LOAD_LEASE_HELD -u ONION_SELFTEST_FULL bash "${at}" "$@" 2>&1)" || rc=$?
+    [ "${rc}" = "${want}" ] && [ ! -e "${d}/trace" ] && grep -qF -- "${say}" <<< "${o}" && ! grep -q 'iniciando validação' <<< "${o}"
+  }
+  _ha_case() { local name="$1"; shift; if _ha "$@"; then record_pass "heavy-args: ${name}"; else record_fail "heavy-args: ${name}" "rc, texto ou rastro fora do contrato: $(tr '\n' ' ' < "${d}/trace" 2>/dev/null || true)"; fi; }
+  # _ha_mut <nome> <arquivo real> <âncora> <troca> <kind> <rc> <trecho> [args…] → a âncora casa uma vez, e o caso tem de cair
+  _ha_mut() {
+    local name="$1" src="$2" a="$3" z="$4" kind="$5"; shift 5
+    if ! python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+assert s.count(sys.argv[3])==1
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${src}" "${d}/mut.sh" "${a}" "${z}" 2>/dev/null; then
+      record_fail "heavy-args: mutante (${name})" "a âncora não casa uma vez: ${a}"; return; fi
+    if _ha "${kind}" "${d}/mut.sh" "$@"; then record_fail "heavy-args: mutante (${name})" "sobreviveu"
+    else record_pass "heavy-args: mutante reprovado (${name})"; fi
+  }
+  local lint="${REPO_ROOT}/.claude/validation/lint-artifacts.sh" me="${REPO_ROOT}/.claude/validation/lint-selftest.sh"
+  if [ "${has_pf}" = 1 ]; then
+    _ha_case "(pf-ajuda) --help do pré-voo imprime o uso, sai 0 e não roda nada" pf "${pf}" 0 'USO  : preflight-run.sh' --help
+    _ha_case "(pf-h) -h é a mesma ajuda" pf "${pf}" 0 'USO  : preflight-run.sh' -h
+    _ha_case "(pf-desconhecido) opção inventada sai 2 e não roda nada" pf "${pf}" 2 "argumento desconhecido: '--nada'" --nada
+    _ha_case "(pf-vazio) argumento vazio, a variável que não expandiu, também sai 2" pf "${pf}" 2 "argumento desconhecido: ''" ''
+    _ha_case "(pf-sobra) sobra depois de opção conhecida sai 2" pf "${pf}" 2 "argumento desconhecido: '--nada'" --quick --nada
+    _ha_case "(pf-artifacts) sobra depois do --artifacts sai 2 sem criar o diretório" pf "${pf}" 2 "argumento desconhecido: '--nada'" --artifacts "${d}/art" --nada
+    if [ ! -e "${d}/art" ]; then record_pass "heavy-args: (pf-artifacts) o diretório não nasceu"; else record_fail "heavy-args: (pf-artifacts) diretório" "criado antes da recusa"; fi
+    # CONTROLE: sem ele, um sandbox em que o pré-voo nunca chega à bancada daria verde a tudo acima
+    _ha pf "${pf}" 0 '' || true
+    if grep -qx bancada "${d}/trace" 2>/dev/null; then record_pass "heavy-args: (pf-controle) sem argumento, o mesmo sandbox chega à bancada"
+    else record_fail "heavy-args: (pf-controle)" "a rodada sem argumento não deixou rastro da bancada"; fi
+    _ha_mut "pré-voo aceita o desconhecido" "${pf}" '*) [ "$#" = 0 ] || _bad_arg "$1" ;;' '*) ;;' pf 2 "argumento desconhecido: '--nada'" --nada
+    _ha_mut "pré-voo sem ajuda" "${pf}" '  -h|--help) sed' '  --sem-ajuda) sed' pf 0 'USO  : preflight-run.sh' --help
+    _ha_mut "pré-voo não vê a sobra" "${pf}" '[ "$#" = 1 ] || _bad_arg "$2"' ':' pf 2 "argumento desconhecido: '--nada'" --quick --nada
+    _ha_mut "pré-voo não vê a sobra do --artifacts" "${pf}" '*) [ "$#" -le 2 ] || _bad_arg "$3" ;; esac' '*) ;; esac' pf 2 "argumento desconhecido: '--nada'" --artifacts "${d}/art2" --nada
+  else record_skip "heavy-args: ops/testing/preflight-run.sh ausente (adotante) → casos do pré-voo pulados"; fi
+  _ha_case "(lint-ajuda) --help do lint imprime o uso, sai 0 e não varre" lint "${lint}" 0 'Uso       : bash .claude/validation/lint-artifacts.sh' --help
+  _ha_case "(lint-desconhecido) opção inventada sai 2 e não varre" lint "${lint}" 2 "argumento desconhecido: '--nada'" --nada
+  _ha_case "(lint-only-solto) «--only x», com espaço, sai 2 em vez de varrer o repo inteiro" lint "${lint}" 2 "argumento desconhecido: '--only'" --only x
+  _ha_mut "lint ignora o desconhecido" "${lint}" 'nada foi varrido (o uso está em --help)" >&2; exit 2 ;;' 'nada foi varrido (o uso está em --help)" >&2 ;;' lint 2 "argumento desconhecido: '--nada'" --nada
+  _ha_mut "lint sem ajuda" "${lint}" '    -h|--help) _LINT_SUMMARY' '    --sem-ajuda) _LINT_SUMMARY' lint 0 'Uso       : bash' --help
+  _ha_case "(bancada-ajuda) --help da bancada não pede vaga pesada" bench "${me}" 0 '--families a,b,c' --help
+  # a âncora vai partida em duas aspas: esta linha mora no arquivo que ela muta
+  _ha_mut "bancada pede vaga para a ajuda" "${me}" 'in -h|--help''|--list' 'in --list' bench 0 '--families a,b,c' --help
+  rm -rf "${d}"
+}
+_family run_heavy_args_selftests
 
 # Modo preflight-shadow — a SOMBRA do pré-voo (SAC-141, D_PRE_VOO_SEMPRE_E_SOMBRA, 2026-10-15): grava, fora do
 # índice, as famílias que o CI vai rodar além das do pré-voo, e NUNCA muda o rc de quem chama. Sandbox git com
