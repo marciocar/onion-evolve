@@ -3,17 +3,17 @@ branch: fix/kg-vps-580-prepr-names-rule
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 7d2a60d197cb6a601f3e3ebada2a3594b87a9f30
-findings_total: 13
-findings_real: 13
+reviewed_head: a1ebab30eaa2cf924127bfe8f72ee624fbef21b7
+findings_total: 14
+findings_real: 14
 findings_blocking: 3
 tokens: 553590
-duration_min: 37
+duration_min: 42
 findings_fixed: 7
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "três leituras isoladas: 312e71c89 reprovada; o delta até 10893ead7 reprovado; o delta até 7d2a60d19 aprovado"
+reviewer: "três leituras isoladas: 312e71c89 reprovada; o delta até 10893ead7 reprovado; o delta até 7d2a60d19 aprovado; o delta de uma linha até a1ebab30e aprovado"
 nota: "tokens medidos nos transcritos dos três leitores. Duração: 7 + 28 + 2 min de leitura."
 ---
 
@@ -61,3 +61,10 @@ Na etapa pre-pr, cada comportamento tem caso e mutante, todos mortos. A família
 
 - Os achados 5, 8, 9, 11, 12 e 13, acima.
 - A conferência levou 19 s com carga 1,7 e 37 a 47 s com carga 9.
+
+## Quarta leitura: o delta até a1ebab30e
+
+A completa de 24/12 reprovou 5 casos: o montador lia o caminho do regenerador como dependência do onion-engineering.
+Cura de uma linha. O leitor montou o plugin antes (rc 2) e depois (rc 0). Aprovado.
+Não bloqueante: o comentário não diz que a forma existe por causa do montador; quem a simplificar volta a quebrar a
+montagem, que reprova alto. Fica como limite.
