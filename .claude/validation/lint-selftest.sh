@@ -76661,7 +76661,7 @@ BP_EP
     BP_WHY="sha=${sha} · $(grep -E 'ALARME|sem mudança' <<< "${q}" | head -c 200) · $(grep -E '^(DECIDIDO E PARADO: DD-1 |recusados)' <<< "${d}" | tr '\n' '|')"
     [ -n "${sha}" ] && grep -q '^- ALARME: offsite-vaultwarden' <<< "${q}" && grep -q '^DECIDIDO E PARADO: DD-1 ' <<< "${d}" && grep -q '^recusados com prazo: 1 (DD-1)' <<< "${d}"; }
   _bpcase "(rf8) com tudo recusado o alarme continua saindo" "changed = changed or bool(ALARM_ACT)" "changed = changed or (bool(ALARM_ACT) and not REFUSED)" _bp_rf8
-  _bpcase "(rf8b) o decidido e parado sai mesmo recusado" "    for x in STALLED: print(sline(x))   #" "    for x in [y for y in STALLED if y[0] not in REFUSED]: print(sline(x))   #" _bp_rf8
+  _bpcase "(rf8b) o decidido e parado sai mesmo recusado" "if quiet and x[0] in REFUSED]" "if x[0] in REFUSED]" _bp_rf8
   # (rf9) dois dias depois: no --quiet os AGENT_SILENT viram uma linha com a contagem, o STALLED segue um a um; no --tsv, inteiro
   _bp_rf9() { local q a n; q="$(NOW=$((NOW + 172800)) _bpr "$1" --quiet --last-sha 0000000000000000)"; a="$(NOW=$((NOW + 172800)) _bpr "$1" --tsv)"
     n="$(grep -c "^agent${T}[^${T}]*${T}AGENT_SILENT${T}" <<< "${a}")"; BP_WHY="tsv: ${n} · $(grep '^- AGENT_S' <<< "${q}" | cut -c1-90 | head -4 | tr '\n' '|')"
@@ -76674,6 +76674,35 @@ BP_EP
     BP_WHY="$(cut -f1,4 "${st}/refusals.tsv" | tr '\t\n' ' |') · bad: $(cat "${st}/refusals.tsv.bad" 2>&1)"
     [ "$(cut -f1,4 "${st}/refusals.tsv" | tr '\t\n' ' |')" = "SAC-909 $((NOW + 60))|SAC-901 $((NOW + 5400))|" ] && [ "$(cat "${st}/refusals.tsv.bad")" = lixo ]; }
   _bpcase "(rf10) a recusa nova do mesmo card substitui a anterior" "elif f[0] != card and int(f[3]) > now: keep" "elif int(f[3]) > now: keep" _bp_rf10
+  # (rf11)-(rf13) o RESUMO do --quiet (KG-vps-554; em 24/12, 330 das 394 linhas da batida eram ESCALATE_WAIT)
+  # (rf11) vagas cheias: P3 e P4 saem numa linha só, com a contagem e os 3 primeiros ids por prioridade; o --tsv segue inteiro
+  python3 -c 'import json, sys; json.dump({"issues": [{"identifier": f"SAC-{n}", "title": f"[busy] card {n}", "state": {"type": "backlog"}, "priority": p} for n, p in ((931, 4), (932, 4), (933, 3), (934, 3), (935, 1))]}, open(sys.argv[1], "w"))' "${bl}/issues-wait.json"
+  _bp_rf11() { local q a c; q="$(BP_PROC="${m5}" BP_ISSUES="${bl}/issues-wait.json" _bprfx "$1" --quiet --last-sha 0 --self sid-busy)"
+    a="$(BP_PROC="${m5}" BP_ISSUES="${bl}/issues-wait.json" _bprfx "$1" --tsv --self sid-busy)"
+    c="$(BP_LOAD="${sb}/loadavg-13" BP_ISSUES="${bl}/issues-wait.json" _bprfx "$1" --quiet --last-sha 0 --self sid-busy)"
+    BP_WHY="$(grep 'ESCALATE_' <<< "${q}" | cut -c1-200 | tr '\n' '|') · carga: $(grep 'ESCALATE_' <<< "${c}" | tr '\n' '|') · tsv $(grep -c "${T}ESCALATE_WAIT${T}" <<< "${a}")"
+    [ "$(grep 'ESCALATE_WAIT' <<< "${q}")" = "- ESCALATE_WAIT: 4 card(s) · card abaixo de P2, sem sessão par dona ociosa · SAC-933, SAC-934, SAC-931 e mais 1 · conjunto inteiro no --tsv" ] \
+      && grep -q '^ESCALATE_NEW_SESSION: SAC-935 «\[busy\] card 935» .*session-open.sh' <<< "${q}" && [ "$(grep -c "${T}ESCALATE_WAIT${T}" <<< "${a}")" = 4 ] \
+      && [ "$(grep 'ESCALATE_WAIT' <<< "${c}")" = "- ESCALATE_WAIT: 5 card(s) · carga 13.00 ≥ RESUME 12 · SAC-935, SAC-933, SAC-934 e mais 2 · conjunto inteiro no --tsv" ]; }
+  _bpcase "(rf11) a espera sai numa linha por causa, com a contagem e os 3 primeiros ids" "    for _why, _ids in _waits.items():" "    for _why, _ids in [(w, [i]) for w, g in _waits.items() for i in g]:" _bp_rf11
+  _bpcase "(rf11b) o que passou dos 3 ids é contado" "(f' e mais {len(_ids) - 3}' if len(_ids) > 3 else '')" "''" _bp_rf11
+  # (rf12) as fora do tmux numa linha com a contagem no --quiet; a suspensa segue com a cura; o --tsv tem a cura de cada uma
+  _bp_rf12() { local q a; q="$(BP_PROC="${sb}/proc-hy" _bpr "$1" --quiet --last-sha 0 --peers "${sb}/peers-hy.json")"; a="$(_bphy "$1")"
+    BP_WHY="$(grep '^- SESSION_' <<< "${q}" | cut -c1-140 | tr '\n' '|')"
+    [ "$(grep -c '^- SESSION_NOT_IN_TMUX' <<< "${q}")" = 1 ] && grep -q '^- SESSION_NOT_IN_TMUX: 2 sessão(ões) fora do tmux (.*h-mosh·.*)' <<< "${q}" \
+      && grep -q '^- SESSION_STOPPED: .*cura: .*kill -CONT 4001' <<< "${q}" && [ "$(grep -c "${T}SESSION_NOT_IN_TMUX${T}.*cura: " <<< "${a}")" = 2 ]; }
+  _bpcase "(rf12) SESSION_NOT_IN_TMUX sai numa linha com a contagem no --quiet" "        if c != 'SESSION_NOT_IN_TMUX': print(" "        if True: print(" _bp_rf12
+  _bpcase "(rf12b) a contagem das fora do tmux não some" "    if _notmux: print(" "    if False: print(" _bp_rf12
+  # (rf13) decidido e parado com recusa no prazo: uma linha com o id, e a batida segue sem calar; vencida, volta inteiro
+  _bp_rf13() { local BP_DDST sha q v; BP_DDST="${sb}/st-rf13-$(date +%N)"; export BP_DDLIST=one
+    _bpdd "$1" --refuse DD-6 --reason "${RFWHY}" --for 1h --self sid-busy > /dev/null
+    sha="$(_bpdd "$1" --tsv --self sid-busy | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpdd "$1" --quiet --last-sha "${sha:-0}" --self sid-busy)"
+    v="$(NOW=$((NOW + 3600)) _bpdd "$1" --quiet --last-sha 0 --self sid-busy)"; unset BP_DDLIST
+    BP_WHY="sha=${sha} · $(grep -E '^DECIDIDO|sem mudança' <<< "${q}" | cut -c1-200 | tr '\n' '|') · vencida: $(grep '^DECIDIDO' <<< "${v}" | cut -c1-80)"
+    [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q '^DECIDIDO E PARADO, com prazo no registro: 1 (DD-6) · o primeiro volta em ' <<< "${q}" \
+      && ! grep -q '^DECIDIDO E PARADO: ' <<< "${q}" && grep -q '^DECIDIDO E PARADO: DD-6 ' <<< "${v}"; }
+  _bpcase "(rf13) decidido e parado com prazo no registro sai resumido até vencer" "if quiet and x[0] in REFUSED]" "if False]" _bp_rf13
+  _bpcase "(rf13b) o resumo do decidido e parado não deixa a batida calar" "changed = changed or bool(STALLED)" "changed = changed or any(x[0] not in REFUSED for x in STALLED)" _bp_rf13
   rm -rf "${sb}"
 }
 _family run_baton_pulse_selftests
