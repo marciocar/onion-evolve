@@ -2,7 +2,7 @@
 branch: feat/kg-vps-517-baton-decided-stalled
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: fa5c0a15ba12cf8996cb2946a66d1ab91eefa04077049152ce4a05e08a8f582f
+reviewed_diff_sha256: f8a3b6331c5a7d04e90c990420c2e2424748a6e75dd3a72a53b71d189828a975
 reviewed_code_sha256: e3a1673f3c435cbe0400ee84ced909e0b2bb28f463b811aadd4142139bd02695
 reviewed_head: 97804f0911eed2a5492c22710f772c69d04d3783
 findings_total: 13
