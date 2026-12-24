@@ -87,10 +87,11 @@ com ele. Sem isso, vale o padrão conservador.
   dentro dele. Descontar as vagas presas é a próxima fatia.
 - **Sob roubo de CPU (steal) o número é pessimista, e não se lê o st.** Medido em 12/12/2026, com st entre 67% e 70%
   numa VPS: o load ficou entre 20 e 40 e o psi entre 75 e 90 sem trabalho a mais, porque a máquina física dava menos
-  CPU à VPS. A régua lê load e psi; o st não. Sob steal o helper dá 1, e o lease não admite ninguém. O maestro liberou
+  CPU à VPS. A régua lia load e psi; o st não. Sob steal o helper dá 1. Desde 2026-12-24 o lease lê o st e, acima de
+  40%, admite um passo P1 por vez (KG-vps-588); os outros esperam. Antes disso, o maestro liberou
   um piso temporário pelo ambiente (`ONION_LOAD_RESUME=20 ONION_LOAD_HIGH=25 ONION_LOAD_SLOTS_MAX=1
   ONION_LOAD_PSI_HIGH=95` enquanto o st passar de 50%, card SAC-1156), e o helper o segue porque lê a mesma régua.
-  Levar a leitura do st ao lease fica com o SAC-1156 ou o SAC-1137.
+  Este helper ainda não lê o st: isso fica com o SAC-1156 ou o SAC-1137.
 - **O próprio lease** ainda passa direto em qualquer runner com `GITHUB_ACTIONS=true`, inclusive o auto-hospedado.
   O helper já distingue os dois; corrigir o lease é outra peça.
 

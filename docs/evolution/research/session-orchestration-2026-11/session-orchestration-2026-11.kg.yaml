@@ -365,12 +365,14 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
     impact: 3
     confidence: 0.7
-    label: "Guarda a construir (card KG-vps-588): o lease de carga deixa passar o passo da classe mais alta com mais de 40% da CPU tomada pelo provedor, um por vez, e a bancada prova os dois lados do limiar, o steal não medido, a outra classe e a disputa de dois pedidos?"
+    label: "Guarda construída (card KG-vps-588): o lease de carga deixa passar o passo da classe mais alta com mais de 40% da CPU tomada pelo provedor, um por vez, e a bancada prova os dois lados do limiar, o steal não medido, a outra classe e a disputa de dois pedidos?"
+    verified_at: "2026-12-24"
+    verified_against: "família load_lease da bancada no ba4057be7, no notebook: 114 casos verdes, 0 falhas, 8 mutantes mortos; leitura isolada aprovou no mesmo commit, com três mutantes próprios"
     trace: "ops/load-lease.sh"
-    narrative: "Medido em 2026-12-24 e registrado no card: com carga entre 10 e 13, abaixo do limite de 15, o lease segurou o fechamento do SAC-1630 por 824 s porque a pressão de CPU passava de 30%, com o provedor tomando de 58% a 69% da CPU. A espera não alivia isso. A guarda da decisão aponta para este nó, e não para o card, porque o selador só aceita chave de card toda em maiúsculas."
+    narrative: "Medido em 2026-12-24 e registrado no card: com carga entre 10 e 13, abaixo do limite de 15, o lease segurou o fechamento do SAC-1630 por 824 s porque a pressão de CPU passava de 30%, com o provedor tomando de 58% a 69% da CPU. A espera não alivia isso. A guarda da decisão aponta para este nó, e não para o card, porque o selador só aceita chave de card toda em maiúsculas. Alcance medido pela leitura isolada: a exceção vale para qualquer passo P1 que pega vaga, não só para o fechamento de PR; o P1 é, por uso da casa, o do fechamento, e nenhum código o prova."
   - id: D_SO_PROVIDER_STEAL_LANE_1224
     node_type: decision
     layer: audit
