@@ -2,7 +2,8 @@
 branch: feat/kg-vps-543-session-waiting
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: adf853f94df462077e4d8c7ce9bfa366bd979407dde95419cf29fac5f785f2d1
+reviewed_code_sha256: b497a40135a741590e147448cb299ca368a61af6bcb0ab4f0187228c49cbecb4
 reviewed_head: 8f918f810c924323d3942da52c5b4d7a9548cd6e
 findings_total: 36
 findings_real: 35
