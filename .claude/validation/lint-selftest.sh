@@ -5072,6 +5072,58 @@ assert e["i"]==3 and abs(e["c"]-1.0)<0.01, "impact/confidence não propagou: %r"
 ' 2>/dev/null; then
     record_pass "kg-view: (V6) --json carrega impact/confidence/layer/verified_*/on (contrato do console rico)"
   else record_fail "kg-view: (V6)" "campos do encoding epistêmico ausentes no --json: ${out}"; fi
+
+  # (V7) UMA PASSADA DO MOTOR: o --parity-tsv é `#weights` + o --weights-tsv + `#integrity` + o --integrity, byte a byte, com
+  # o exit do --integrity, no grafo são e no contraditório (rc 1). (V8) o --assert-parity abre o motor UMA vez no grafo são e
+  # cai nos dois modos de sempre no ilegível, que segue reprovado. (V9) no grafo são as contagens SAEM (o corte por posição acha
+  # a integridade), e motor morto no meio dela é «não verificável», nunca divergência do grafo. O contador é um motor de mentira que chama o de verdade.
+  sed 's/^    to: C_UM$/    to: C_NAO_EXISTE/' "${tmp}/v.kg.yaml" > "${tmp}/bad.kg.yaml"
+  printf 'nodes: []\n' > "${tmp}/none.kg.yaml"
+  _kv_judge() {  # $1 = pasta com kg-radar.sh e kg-view.sh · ecoa os casos que falharam
+    local d="$1" g got want rc_got rc_want bad="" n
+    for g in v bad; do
+      rc_got=0; got="$(bash "${d}/kg-radar.sh" "${tmp}/${g}.kg.yaml" --parity-tsv 2>&1)" || rc_got=$?
+      rc_want=0; want="$(printf '#weights\n'; bash "${d}/kg-radar.sh" "${tmp}/${g}.kg.yaml" --weights-tsv 2>&1; printf '#integrity\n'; bash "${d}/kg-radar.sh" "${tmp}/${g}.kg.yaml" --integrity 2>&1)" || rc_want=$?
+      { [ "${got}" = "${want}" ] && [ "${rc_got}" = "${rc_want}" ]; } || bad="${bad} V7-${g}"
+    done
+    [ "${rc_want}" = 1 ] || bad="${bad} V7-contraditorio-nao-reprova"
+    mkdir -p "${d}/spy"; cp "${d}/kg-view.sh" "${d}/spy/"; _lib_beside "${d}/spy"
+    printf '#!/usr/bin/env bash\necho "$2" >> "%s/calls"\nexec bash "%s/kg-radar.sh" "$@"\n' "${d}" "${d}" > "${d}/spy/kg-radar.sh"
+    : > "${d}/calls"; bash "${d}/spy/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity >/dev/null 2>&1 || bad="${bad} V8-sao-reprovado"
+    [ "$(tr '\n' ' ' < "${d}/calls")" = "--parity-tsv " ] || bad="${bad} V8-chamadas"
+    n=0; bash "${d}/spy/kg-view.sh" "${tmp}/none.kg.yaml" --assert-parity >/dev/null 2>&1 || n=$?
+    [ "${n}" = 1 ] || bad="${bad} V8-ilegivel"
+    got="$(bash "${d}/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity 2>&1)"; [[ "${got}" == *'paridade kg-view × kg-radar'* ]] || bad="${bad} V9-contagens"
+    printf '#!/usr/bin/env bash\no="$(bash "%s/kg-radar.sh" "$@" 2>&1)"; echo "${o%%%%INTEGRIDADE*}INTEGRIDADE ══"\n' "${d}" > "${d}/spy/kg-radar.sh"
+    n=0; got="$(bash "${d}/spy/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity 2>&1)" || n=$?
+    { [ "${n}" = 0 ] && [[ "${got}" == *'não verificável'* ]]; } || bad="${bad} V9-morto-na-integridade"
+    printf '%s' "${bad}"
+  }
+  _kv_arena() { mkdir -p "$1"; cp "${SCRIPT_DIR}/kg-radar.sh" "${view}" "$1/"; _lib_beside "$1"; }
+  _kv_arena "${tmp}/m0"; out="$(_kv_judge "${tmp}/m0")"
+  if [ -z "${out}" ]; then record_pass "kg-view: (V7/V8/V9) o --parity-tsv é a soma exata dos dois modos, a paridade abre o motor uma vez por grafo, e motor morto na integridade não acusa o grafo"
+  else record_fail "kg-view: (V7/V8/V9)" "falhou:${out}"; fi
+  local _kv_n _kv_f _kv_a _kv_b _kv_i=0
+  while IFS='~' read -r _kv_n _kv_f _kv_a _kv_b; do
+    [ -n "${_kv_n}" ] || continue
+    _kv_i=$((_kv_i + 1)); _kv_arena "${tmp}/m${_kv_i}"
+    if ! python3 -c 'import sys
+p,a,b=sys.argv[1:]; s=open(p,encoding="utf-8").read(); assert s.count(a)==1, s.count(a); open(p,"w",encoding="utf-8").write(s.replace(a,b))' \
+        "${tmp}/m${_kv_i}/${_kv_f}" "${_kv_a}" "${_kv_b}" 2>/dev/null; then
+      record_fail "kg-view: mutante ${_kv_n}" "o alvo não aparece exatamente uma vez em ${_kv_f}"; continue; fi
+    out="$(_kv_judge "${tmp}/m${_kv_i}")"
+    if [[ "${out} " == *" ${_kv_n} "* ]]; then record_pass "kg-view: MUTANTE morre no caso ${_kv_n}"
+    else record_fail "kg-view: mutante ${_kv_n}" "sobreviveu ao caso dele (caiu em:${out:- nenhum})"; fi
+  done <<'KVMUT'
+V7-v~kg-radar.sh~print "#integrity"; mode = "--integrity"~exit 0
+V7-bad~kg-radar.sh~print "#integrity"; mode = "--integrity"~print "#integrity"; mode = "--integrity"; if (ne) ne = 0
+V8-chamadas~kg-view.sh~if [ -n "${_feed}" ]; then _w=~if false; then _w=
+V8-ilegivel~kg-view.sh~*) _feed=""; r_vec="$(~*) exit 0; r_vec="$(
+V8-sao-reprovado~kg-view.sh~r_vec="${_feed#*$'\n'}"~r_vec="${_feed}"
+V9-contagens~kg-view.sh~${#_w} + 12~${#_w} + 99999
+V9-morto-na-integridade~kg-view.sh~if [ -z "${r_n}" ]; then~if false; then
+KVMUT
+  if [ "${_kv_i}" = 7 ]; then record_pass "kg-view: os 7 mutantes foram lidos"; else record_fail "kg-view: mutantes" "lidos ${_kv_i} (esperado 7)"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -28759,6 +28811,81 @@ PYCR
     record_pass "kg-paridade: (f) YAML invalido vira SOFT NAO-MEDIDO — a cobranca e da REGRA 78"
   else record_fail "kg-paridade: (f)" "roteamento errado entre 78 e 82: ${out}"; fi
   rm -rf "$d"
+
+  # (g) UM LEITOR PARA O CORPUS INTEIRO, E O PURO. Um repo com os casos em que a libyaml aceita o que o puro recusa (tabulação
+  #     depois de «chave:», `?` no fim de um texto em lista, 600 níveis), ids que não viram texto, um forjado, um são e um arquivo
+  #     apagado: o veredito é o de um processo por arquivo, um caso ruim não leva os vizinhos (o revisor mediu: um id hex enorme
+  #     calava o HARD de todos), o Python abre uma vez para ler (mais a conferência do PyYAML) e leitor morto é NÃO MEDIDO.
+  d="$(mktemp -d)"; mkdir -p "$d/r/docs" "$d/bin"; _mkpar "$d/r" forjado; mv "$d/r/docs/t.kg.yaml" "$d/r/docs/forged.kg.yaml"; _mkpar "$d/r" limpo
+  local _g _gh='meta:\n  id: t\nnodes:\n  - id: %s\n    node_type: claim\n    plane: DEV\n    k:%s\n'
+  printf "${_gh}" A $'\tv' > "$d/r/docs/tab.kg.yaml"; printf "${_gh}" A ' "\ud800"' > "$d/r/docs/surrogate.kg.yaml"
+  printf "${_gh}" A ' [quem paga?, b]' > "$d/r/docs/ask.kg.yaml"
+  python3 -c 'import sys; h="meta:\n  id: t\nnodes:\n  - id: %s\n    node_type: claim\n    plane: DEV\n    k: %s\n"
+open(sys.argv[1]+"/deep.kg.yaml","w").write(h % ("A","["*600+"]"*600)); open(sys.argv[1]+"/hex.kg.yaml","w").write(h % ("0x"+"F"*5000,"v"))' "$d/r/docs"
+  printf "${_gh}" A ' [é?, b]' > "$d/r/docs/accent.kg.yaml"; cp "$d/r/docs/forged.kg.yaml" "$d/r/docs/visão.kg.yaml"; printf "${_gh}" A ' v' > "$d/r/x=1.kg.yaml"; printf "${_gh}" INTRUSO ' v' > "$d/stdin"
+  printf "${_gh}" '"\ud800"' ' v' > "$d/r/docs/id.kg.yaml"; printf "${_gh}" A ' v' > "$d/r/docs/gone.kg.yaml"
+  printf "${_gh}" '"\udce9"' ' v' > "$d/r/docs/byte.kg.yaml"   # sai do Python como o byte cru \xe9, UTF-8 incompleto antes do NUL
+  ( cd "$d/r" && git add -A && git -c user.email=t@t -c user.name=t commit -qm y && rm docs/gone.kg.yaml ) >/dev/null 2>&1
+  printf '#!/bin/sh\necho x >> "%s/py"\ncase "${ONION_T_DIE:-}$2" in 1*NUL*|1*out.write*) exit 9 ;; esac\nexec "%s" "$@"\n' "$d" "$(command -v python3)" > "$d/bin/python3"; chmod +x "$d/bin/python3"
+  _g_judge() {  # $1 = pasta com o helper · ecoa os casos que falharam
+    local o bad="" rc=0
+    : > "$d/py"; o="$(PATH="$d/bin:${PATH}" bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 < "$d/stdin")" || rc=$?
+    [ "${rc}" = 1 ] || bad="${bad} rc"
+    grep -q $'^SOFT\tRADAR-ILEGIVEL\tx=1.kg.yaml' <<< "${o}" || bad="${bad} entrada"
+    local t; for t in tab ask deep; do grep -q "^SOFT.NAO-MEDIDO.docs/${t}.kg.yaml" <<< "${o}" || bad="${bad} ${t}"; done
+    grep -q $'^HARD\tDIVERGE\tdocs/hex.kg.yaml' <<< "${o}" || bad="${bad} hex"
+    ! grep -q 'docs/surrogate.kg.yaml\|docs/t.kg.yaml' <<< "${o}" || bad="${bad} surrogate"
+    grep -q $'^HARD\tDIVERGE\tdocs/forged.kg.yaml.*B_ESCONDIDO' <<< "${o}" || bad="${bad} forjado"
+    grep -q $'^HARD\tDIVERGE\tdocs/id.kg.yaml' <<< "${o}" || bad="${bad} id"
+    grep -q $'^SOFT\tILEGIVEL\tdocs/gone.kg.yaml.*directory: \'docs/gone.kg.yaml\'' <<< "${o}" || bad="${bad} apagado"
+    [ "$(grep -c x "$d/py")" = 2 ] || bad="${bad} processos"
+    o="$(LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || true
+    [ "$(LC_ALL=C grep -c $'^HARD\tDIVERGE\tdocs/\\(vis\|forged\).*B_ESCONDIDO' <<< "${o}")" = 2 ] || bad="${bad} locale"
+    grep -q $'^HARD\tDIVERGE\tdocs/accent.kg.yaml' <<< "${o}" || bad="${bad} mensagem"
+    rc=0; o="$(LC_ALL=C.UTF-8 bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || rc=$?
+    { [ "${rc}" = 1 ] && [ "$(LC_ALL=C grep -c $'^HARD\tDIVERGE\tdocs/\(byte\|forged\)' <<< "${o}")" = 2 ]; } || bad="${bad} byte"
+    rc=0; o="$(ONION_T_DIE=1 PATH="$d/bin:${PATH}" bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || rc=$?
+    { [ "${rc}" = 2 ] && grep -q 'leitor YAML caiu antes de docs/' <<< "${o}"; } || bad="${bad} morto"
+    printf '%s' "${bad}"
+  }
+  _g_arena() { mkdir -p "$1"; cp "${helper}" "${SCRIPT_DIR}/kg-radar.sh" "$1/"; _lib_beside "$1"; }
+  _g_arena "$d/m0"; out="$(_g_judge "$d/m0")"
+  if [ -z "${out}" ]; then record_pass "kg-paridade: (g) um leitor só, o puro: tab, texto com ?, aninhamento, ids que não viram texto, nome acentuado fora de UTF-8 e arquivo apagado com o veredito de sempre, e leitor morto é NÃO MEDIDO"
+  else record_fail "kg-paridade: (g)" "falhou:${out}"; fi
+  local _g_n _g_a _g_b _g_i=0 _g_c=0 _g_t=0
+  python3 -c 'import yaml; yaml.CSafeLoader' 2>/dev/null && _g_c=1
+  while IFS='~' read -r _g_n _g_a _g_b; do
+    [ -n "${_g_n}" ] || continue
+    _g_t=$((_g_t + 1))
+    case "${_g_n}" in tab|ask|deep|surrogate) if [ "${_g_c}" = 0 ]; then record_skip "kg-paridade: mutante ${_g_n} (sem libyaml não há leitor em C)"; continue; fi ;; esac
+    _g_i=$((_g_i + 1)); _g_arena "$d/m${_g_i}"
+    if ! python3 -c 'import sys
+p,a,b=sys.argv[1:]; s=open(p,encoding="utf-8").read(); assert s.count(a)==1, s.count(a); open(p,"w",encoding="utf-8").write(s.replace(a,b))' \
+        "$d/m${_g_i}/kg-census-parity-check.sh" "${_g_a}" "${_g_b}" 2>/dev/null; then
+      record_fail "kg-paridade: mutante ${_g_n}" "o alvo não aparece exatamente uma vez"; continue; fi
+    out="$(_g_judge "$d/m${_g_i}")"
+    if [[ "${out} " == *" ${_g_n} "* ]]; then record_pass "kg-paridade: MUTANTE morre no caso ${_g_n}"
+    else record_fail "kg-paridade: mutante ${_g_n}" "sobreviveu ao caso dele (caiu em:${out:- nenhum})"; fi
+  done <<'GMUT'
+tab~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader)
+ask~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader if "\t" not in txt else yaml.SafeLoader)
+deep~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader if "[[" in txt else yaml.SafeLoader)
+hex~            except Exception:~            except UnicodeEncodeError:
+id~            except Exception:~            except ValueError if "ud800" not in txt else ZeroDivisionError:
+surrogate~yaml.safe_load_all(txt)~yaml.load_all(txt, Loader=yaml.CSafeLoader if "ud800" in txt else yaml.SafeLoader)
+apagado~e.filename = os.fsdecode(path)~pass
+locale~open(path, "rb")~open(path.decode("utf-8", "surrogateescape"), "rb")
+mensagem~        return b""~        raise
+entrada~2>/dev/null </dev/null)"~2>/dev/null)"
+byte~IFS= LC_ALL=C read~IFS= read
+forjado~|| return 0~&& return 0
+processos~_files=()~_files=(); python3 -c 1
+morto~|| { echo "kg-census-parity: o leitor YAML caiu~|| break; : || { echo "kg-census-parity: o leitor YAML caiu
+GMUT
+  # um mutante que lesse a entrada do laço comeria os seguintes em silêncio (aconteceu ao escrever o caso `entrada`)
+  if [ "${_g_t}" = 14 ]; then record_pass "kg-paridade: (g) os 14 mutantes foram lidos"
+  else record_fail "kg-paridade: (g) mutantes" "lidos ${_g_t} (esperado 14)"; fi
+  rm -rf "$d"
 }
 
 run_kg_proposal_mode_selftests() {
@@ -38931,7 +39058,8 @@ run_session_beacon_selftests() {
     # só vale como teste se o decoy REALMENTE ficou órfão de árvore (ppid=1) e o cmdline
     # dele carrega "claude" — senão não é o cenário que o bug exigia
     out="$(sed 's/.*) //' "/proc/${child_pid}/stat" 2>/dev/null | awk '{print $2}' || true)"
-    if [ -n "${child_pid}" ] && [ "${out}" = "1" ] \
+    # no WSL o órfão vai para o /init da sessão (um subreaper), nunca para o pid 1: vale igual, e sem isto o caso pulava sempre
+    if [ -n "${child_pid}" ] && { [ "${out}" = "1" ] || [ "$(tr '\0' ' ' < "/proc/${out:-0}/cmdline" 2>/dev/null)" = "/init " ]; } \
        && grep -q 'claude' <<< "$(tr '\0' ' ' < "/proc/${child_pid}/cmdline" 2>/dev/null)"; then
       ONION_BEACON_OWNER_PID="${child_pid}" bash "${sb}" up "${d}" "sess-sonda"
       if ! grep -q '^owner_pid:' "${d}/.claude/beacons/sess-sonda.beacon"; then
@@ -62260,9 +62388,9 @@ run_preflight_quick_selftests() {
   (
     cd "${d}" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p ops/testing .claude/validation && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
-    printf '#!/bin/bash\necho kg >> "${Q_LOG}"\nexit "${Q_KG:-0}"\n' > ops/kg-gate-ci.sh
-    printf '#!/bin/bash\necho lint >> "${Q_LOG}"\n[ -z "${Q_FIX:-}" ] || { echo ok > n.txt; git add n.txt; }\necho "VIOLATION: x: REGRA 0: [NEW] y"\nexit "${Q_LINT:-0}"\n' > .claude/validation/lint-artifacts.sh
-    printf '#!/bin/bash\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\necho kg >> "${Q_LOG}"\nexit "${Q_KG:-0}"\n' > ops/kg-gate-ci.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\necho lint >> "${Q_LOG}"\n[ -z "${Q_FIX:-}" ] || { echo ok > n.txt; git add n.txt; }\necho "VIOLATION: x: REGRA 0: [NEW] y"\nexit "${Q_LINT:-0}"\n' > .claude/validation/lint-artifacts.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
     # a bancada roda sob env -i: o rc e o registro dela vêm de arquivo, não de variável
     cat > .claude/validation/lint-selftest.sh <<'BENCH'
 #!/bin/bash
@@ -62295,11 +62423,21 @@ BENCH
     cp "${sut}" ops/testing/preflight-run.sh
     git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
   ) >/dev/null 2>&1
+  # AMBIENTE HOSTIL de propósito: os Q_* que mandam nos dublês vêm exportados, como viriam do shell de quem roda a bancada.
+  # Toda chamada do script passa pela _qclean, que os limpa e troca o processo (chame num subshell). Quem escapar dela leva
+  # a Q_STRAY, e o primeiro dublê que a vê deixa o rastro no arquivo: a conferência no fim da família o MEDE, seja qual for a
+  # grafia da chamada. LIMITE: a que não chega a dublê nenhum (--stamped, pulo pelo cache, recusa «aninhada») não deixa rastro
+  local -x Q_KG=1 Q_LINT=1 Q_FIX=1 Q_ONLY=1 Q_STRAY="${d}.stray"
+  local _qpid="${BASHPID}"
+  _qclean() {
+    if [ "${BASHPID}" = "${_qpid}" ]; then record_fail "preflight_quick: _qclean fora de subshell" "o exec trocaria a própria bancada, que sairia calada"; return 1; fi
+    exec env -u ONION_IN_PREFLIGHT -u Q_KG -u Q_LINT -u Q_FIX -u Q_ONLY -u Q_STRAY "$@"
+  }
   _qk() {  # $1 = arquivo a tocar; o resto = VAR=valor → põe a saída em _qo, o rc em _qr e a ordem das chamadas em _ql
     local f="$1"; shift
     rm -f "${d}/.git/q-log" "${d}/.git/q-new" "${d}/.git/onion-preflight-quick-ok" "${d}/.git/onion-preflight-ok"
     ( cd "${d}" && git reset -q && git checkout -q -- . && rm -f n.txt n.kg.yaml && cp "${_qs}" ops/testing/preflight-run.sh && echo x > "${f}" && git add -A ) >/dev/null 2>&1
-    _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" "$@" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+    _qr=0; _qo="$(cd "${d}" && _qclean Q_LOG="${d}/.git/q-log" "$@" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
     _ql="$(cut -d' ' -f1 "${d}/.git/q-log" 2>/dev/null | paste -sd, -)"
   }
   _q_marks() { ls "${d}/.git" | grep -c "^$1\$" || true; }
@@ -62312,13 +62450,13 @@ BENCH
     b=0; grep -q 'rodaram com teto de 60 s: fresh,touched_new$' <<< "${_qo}" && grep -q 'fora por custo.*: dear,touched_dear$' <<< "${_qo}" && b=1; _qv nomeia "${b}"
     b=0; grep -q 'VERDE PARCIAL em .* SEM VEREDITO: touched_dear$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv parcial "${b}"
     b=0; [ "$(_q_marks onion-preflight-quick-ok)" = 1 ] && [ "$(_q_marks onion-preflight-ok)" = 0 ] \
-      && ! ( cd "${d}" && env -u ONION_IN_PREFLIGHT bash ops/testing/preflight-run.sh --stamped --index ) >/dev/null 2>&1 && b=1; _qv marca-propria "${b}"
-    rm -f "${d}/.git/q-log"; _qr=0; _qo="$(cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+      && ! ( cd "${d}" && _qclean bash ops/testing/preflight-run.sh --stamped --index ) >/dev/null 2>&1 && b=1; _qv marca-propria "${b}"
+    rm -f "${d}/.git/q-log"; _qr=0; _qo="$(cd "${d}" && _qclean Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
     b=0; [ "${_qr}" = 0 ] && [ ! -e "${d}/.git/q-log" ] && grep -q PULADA <<< "${_qo}" && b=1; _qv cache "${b}"
     b=0; grep -q 'PULADA.*VERDE PARCIAL em .* SEM VEREDITO: touched_dear$' <<< "${_qo}" && b=1; _qv cache-parcial "${b}"
     b=0; [ "$(grep -cE '^(fresh|touched_new) --jobs 1 lease=1 tmp=/[^ ]+ pai=timeout -v -k 5 60 bash ' "${d}/.git/q-new" || true)" = 2 ] && b=1; _qv nova-roda "${b}"
     # o verde é da árvore: outra árvore, com o marcador da primeira no lugar, tem de rodar
-    rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && env -u ONION_IN_PREFLIGHT Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
+    rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && _qclean Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
     b=0; grep -qx lint "${d}/.git/q-log" 2>/dev/null && b=1; _qv outra-arvore "${b}"
     _qk n.txt Q_ONLY=1; b=0; [ "${_qr}" = 0 ] && grep -q ' VERDE em ' <<< "$(tail -n 1 <<< "${_qo}")" && ! grep -q PARCIAL <<< "${_qo}" && b=1; _qv inteiro "${b}"
     echo 1 > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
@@ -62342,7 +62480,7 @@ BENCH
     [ "${_qr}" = 0 ] && [ -s "${d}/.git/q-pid" ] && ! kill -0 "$(cat "${d}/.git/q-pid")" 2>/dev/null && b=1; _qv neto-surdo "${b}"
     # parada por sinal: a família em curso vai junto, não fica solta nem segura a saída até acabar sozinha
     _qs="${_q60}"; echo dorme > "${d}/.git/q-rc-fresh"; rm -f "${d}/.git/q-pid" "${d}/.git/onion-preflight-quick-ok"
-    ( cd "${d}" && cp "${_qs}" ops/testing/preflight-run.sh && exec env -u ONION_IN_PREFLIGHT Q_LOG=/dev/null Q_ONLY=1 bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 & local _qw=$! _qn=0
+    ( cd "${d}" && cp "${_qs}" ops/testing/preflight-run.sh && _qclean Q_LOG=/dev/null Q_ONLY=1 bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 & local _qw=$! _qn=0
     until [ -s "${d}/.git/q-pid" ] || [ "${_qn}" -ge 100 ]; do sleep 0.1; _qn=$((_qn + 1)); done
     sleep 0.3; _qn=${SECONDS}; kill "${_qw}" 2>/dev/null || true; wait "${_qw}" 2>/dev/null || true
     b=0; [ $((SECONDS - _qn)) -le 6 ] && [ -s "${d}/.git/q-pid" ] && ! kill -0 "$(cat "${d}/.git/q-pid")" 2>/dev/null && b=1; _qv sinal-para-a-nova "${b}"
@@ -62367,14 +62505,14 @@ BENCH
     rm -f "${d}/.git/q-map-falls"
     # disco diferente do índice: verde desta rodada, sem marca
     rm -f "${d}/.git/onion-preflight-quick-ok"; echo y >> "${d}/n.txt"; _qr=0
-    ( cd "${d}" && env -u ONION_IN_PREFLIGHT Q_LOG=/dev/null bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || _qr=$?
+    ( cd "${d}" && _qclean Q_LOG=/dev/null bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || _qr=$?
     b=0; [ "${_qr}" = 0 ] && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv disco-sujo "${b}"
   }
   local out bad n; cp "${sut}" "${d}/.git/clean.sh"
   out="$(_q_cases "${d}/.git/clean.sh")"; n="$(grep -c '^OK ' <<< "${out}" || true)"; bad="$(sed -n 's/^BAD //p' <<< "${out}" | paste -sd, -)"
   # controle-positivo: a cópia limpa roda os 33 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
   if [ "${n}" = 33 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 33 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
-  else record_fail "preflight_quick: casos" "ok=${n} (esperado 33) ruins=${bad}"; rm -rf "${d}"; return; fi
+  else record_fail "preflight_quick: casos" "ok=${n} (esperado 33) ruins=${bad}"; rm -rf "${d}" "${Q_STRAY}"; return; fi
   # quatro filas, cada uma no próprio clone do sandbox: um mutante não vê o rastro do outro
   _q_queue() {  # $1 = fila (0 a 3) → «P texto» ou «F nome<TAB>detalhe», uma linha por mutante
     local c a z out i=-1 src="${d}"; local d="${src}.$1"
@@ -62442,7 +62580,14 @@ MUTS
   # fila que morre no meio não pode sair verde: a conta tem de fechar
   if [ "${have}" = "${want}" ] && [ "${want}" -gt 30 ]; then record_pass "preflight_quick: os ${want} mutantes foram julgados"
   else record_fail "preflight_quick: mutantes" "julgados ${have} de ${want}"; fi
-  rm -rf "${d}" "${d}".[0-3] "${d}".[0-3].out
+  # o rastro da Q_STRAY, medido depois dos casos e dos mutantes; o controle é uma chamada REAL por fora da _qclean
+  local _qs=limpo _qc=cego; [ ! -e "${Q_STRAY}" ] || _qs=rastro; rm -f "${Q_STRAY}"
+  ( cd "${d}" && git reset -q && git checkout -q -- . && cp "${sut}" ops/testing/preflight-run.sh && echo stray > n.txt && git add -A \
+    && env -u ONION_IN_PREFLIGHT -u Q_ONLY Q_LOG=/dev/null bash "${d}/ops/testing/preflight-run.sh" --quick ) >/dev/null 2>&1 || true
+  [ ! -e "${Q_STRAY}" ] || _qc=viu
+  if [ "${_qs}" = limpo ] && [ "${_qc}" = viu ]; then record_pass "preflight_quick: nenhuma chamada chegou aos dublês por fora da _qclean (controle: a chamada solta deixa rastro)"
+  else record_fail "preflight_quick: chamada por fora da _qclean" "família=${_qs} (quero limpo) controle=${_qc} (quero viu)"; fi
+  rm -rf "${d}" "${d}".[0-3] "${d}".[0-3].out "${Q_STRAY}"
 }
 _family run_preflight_quick_selftests
 

@@ -101,7 +101,14 @@ if [ "${MODE}" = "--assert-parity" ]; then
   v_vec="$(printf '%s' "${v_json}" | tr '{' '\n' \
            | sed -nE 's/.*"id":"([^"]+)".*"w":([0-9.]+).*/\1\t\2/p' \
            | awk -F'\t' '{printf "%s\t%.2f\n", $1, $2}' | LC_ALL=C sort)"
-  r_vec="$(bash "${HERE}/kg-radar.sh" "${FILE}" --weights-tsv 2>/dev/null | LC_ALL=C sort)"
+  # Uma passada do radar responde pesos e contagens. Só vale a saída que chegou ao segundo separador: sem o cabeçalho
+  # (grafo ilegível) ou cortada no meio (motor que morreu depois dele), segue pelos dois modos de sempre, e o veredito e
+  # a mensagem desses casos não mudam.
+  _feed="$(bash "${HERE}/kg-radar.sh" "${FILE}" --parity-tsv 2>&1 || true)"
+  case "${_feed}" in
+    '#weights'$'\n'*$'\n#integrity\n'*) r_vec="${_feed#*$'\n'}"; r_vec="$(LC_ALL=C sort <<< "${r_vec%%$'\n#integrity\n'*}")" ;;
+    *) _feed=""; r_vec="$(bash "${HERE}/kg-radar.sh" "${FILE}" --weights-tsv 2>/dev/null | LC_ALL=C sort)" ;;
+  esac
   if [ -z "${r_vec}" ]; then
     printf '\342\234\227 kg-view: o motor nao emitiu vetor de pesos (--weights-tsv vazio) — paridade nao pode ser afirmada.\n' >&2
     exit 1
@@ -114,7 +121,10 @@ if [ "${MODE}" = "--assert-parity" ]; then
     exit 1
   fi
 
-  radar_out="$(bash "${HERE}/kg-radar.sh" "${FILE}" --integrity 2>&1 || true)"
+  # corte por posição (12 = o separador com as duas quebras): o `#*` do bash cresce com o quadrado da saída, e no maior
+  # grafo do corpus custava mais que a chamada poupada
+  if [ -n "${_feed}" ]; then _w="${_feed%%$'\n#integrity\n'*}"; radar_out="${_feed:$((${#_w} + 12))}"
+  else radar_out="$(bash "${HERE}/kg-radar.sh" "${FILE}" --integrity 2>&1 || true)"; fi
   # "✅ sem contradições estruturais (881 nós, 1086 arestas)"
   r_n="$(printf '%s' "${radar_out}" | grep -oE '\(([0-9]+) nós' | grep -oE '[0-9]+' | head -1)"
   r_e="$(printf '%s' "${radar_out}" | grep -oE '([0-9]+) arestas' | grep -oE '[0-9]+' | head -1)"
