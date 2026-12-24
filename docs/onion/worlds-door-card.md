@@ -21,7 +21,9 @@ Rode no checkout principal do onion-evolve, na `main`, depois do merge.
 1. Senha (gerada e guardada no `pass`, nunca mostrada): `! bash ops/caddy-site-secrets.sh worlds onion/worlds WORLDS`
 2. Cena, ensaio: `! bash ops/worlds-scene-service.sh install`
 3. Cena, para valer: `! bash ops/worlds-scene-service.sh install --apply`
-4. Página: o instalador da onion-vps-ops, que entrega o comando dela. Só siga com ela respondendo em `127.0.0.1:4172`.
+4. Página: o instalador da onion-vps-ops, que entrega o comando dela. Ela precisa estar no **modo público**, que só
+   aceita o endereço da internet (um pedido direto ao loopback dá 403, e isso está certo). Só siga se isto der 200:
+   `curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: worlds.onionevolve.com' http://127.0.0.1:4172/`
 5. DNS, na sessão da onion-vps-ops: `! bash tools/acts/dns-hostinger.sh set worlds A vps-ipv4 --apply`
 6. Porta pública, ensaio, com o DNS já respondendo: `! bash ops/install-caddy-config.sh --plan`
 7. Porta pública, para valer: `! bash ops/install-caddy-config.sh`
@@ -48,6 +50,7 @@ O estado da cena, a qualquer hora: `! bash ops/worlds-scene-service.sh status`
 ## O que esta porta não resolve
 
 - A senha é o único fator, e o Caddy não limita tentativas. A gerada tem 32 caracteres: não a troque por uma curta.
-- Quem entra vê nomes reais de sessões. Antes de uma segunda pessoa, resolva `Q_PUBLIC_PRIVACY`.
+- Quem protege os nomes é o modo público da página («Posto N», «Card N»), não a cena: a 4182 ainda traz ids e títulos.
+  Antes de uma segunda pessoa, resolva `Q_PUBLIC_PRIVACY`.
 - O nome do site fica público no registro de certificados.
 - O login pelo Logto é a fatia seguinte.

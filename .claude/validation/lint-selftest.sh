@@ -46579,7 +46579,7 @@ case " $* " in
   *" is-active "*) if [ -s "$p" ] && kill -0 "$(cat "$p")" 2>/dev/null; then echo active; else echo inactive; fi ;;
   *" restart "*) stop; cmd="$(sed -n 's/^ExecStart=//p' "$u")"; read -r -a argv <<< "$cmd"
     "${argv[@]}" > "${WS_FAKE}/out" 2>&1 < /dev/null & echo $! > "$p" ;;
-  *" disable "*) stop ;;
+  *" disable "*) [ -z "${WS_STUCK:-}" ] || exit 1; stop ;;
 esac
 exit 0
 WS_SC
@@ -46608,6 +46608,23 @@ WS_SC
     if [ "$2" = outside ]; then
       _ws_run "$1" install --sha "${OUT}" --scene "${sc}" --apply || rc=$?
       _ws_need "commit fora da origin/main não foi recusado (rc=${rc})" '[ "${rc}" = 2 ] && [ ! -e "${u}" ]'
+    elif [ "$2" = foreign ]; then
+      mkdir -p "${u%/*}"; printf '[Service]\nExecStart=/bin/true\n' > "${u}"
+      _ws_run "$1" uninstall --apply || rc=$?
+      _ws_need "a unit alheia foi apagada (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^ExecStart=/bin/true" "${u}"'
+    elif [ "$2" = stuck ] || [ "$2" = tampered ]; then
+      _ws_run "$1" install --sha "${A}" --scene "${sc}" --apply || rc=$?
+      _ws_need "install --apply de A (rc=${rc})" '[ "${rc}" = 0 ]'
+      if [ "$2" = stuck ]; then
+        WS_STUCK=1 _ws_run "$1" uninstall --apply || rc=$?
+        _ws_need "o serviço não parou e a unit sumiu (rc=${rc})" '[ "${rc}" = 1 ] && [ -e "${u}" ]'
+      else
+        _ws_run "$1" install --sha "${B}" --scene "${sc}" --apply || rc=$?
+        _ws_need "install --apply de B (rc=${rc})" '[ "${rc}" = 0 ]'
+        printf '\n# x\n' >> "$(ls -d "${st}/releases/${A}"-*)/.claude/utils/scene/scene_server.py"
+        _ws_run "$1" rollback --apply || rc=$?
+        _ws_need "a cópia adulterada voltou ao ar (rc=${rc})" '[ "${rc}" = 1 ] && grep -q "^# release: ${B}-" "${u}"'
+      fi
     else
       _ws_run "$1" install --sha "${A}" --scene "${sc}" || rc=$?
       _ws_need "o ensaio falhou ou mexeu em algo (rc=${rc})" \
@@ -46647,6 +46664,12 @@ WS_SC
     's/merge-base --is-ancestor "\$sha" origin\/main/rev-parse HEAD/' "(ws2) sem a exigência da origin/main"
   _ws_case broken "(ws3) cópia que não sobe volta sozinha para a anterior, e ela responde" \
     's/install -m 0644 "\$W\/before" "\$UNITDIR\/\$UNIT"/true/' "(ws3) sem repor a unit anterior"
+  _ws_case foreign "(ws4) uninstall recusa unit que este ato não gerou" \
+    's/^own_unit() {.*/own_unit() { true; }/' "(ws4) sem conferir quem gerou a unit"
+  _ws_case stuck "(ws5) serviço que não para deixa a unit no lugar" \
+    's/^  if active; then return 1; fi$/  :/' "(ws5) apaga a unit com o serviço vivo"
+  _ws_case tampered "(ws6) rollback recusa cópia adulterada" \
+    's/^  verify_release "\$prev" .*/  :/' "(ws6) rollback sem conferir a cópia"
   unset -f _ws_run _ws_scenario _ws_need _ws_case
   rm -rf "${sb}"
 }

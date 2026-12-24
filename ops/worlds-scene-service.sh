@@ -3,6 +3,8 @@
 # USUÁRIO (systemctl --user; a conta tem linger) que roda o scene_server.py em 127.0.0.1:4182, só leitura e SEM
 # --operator (a visão pública do bloco `calls`, sem `label`). A página (onion-vps-ops) o lê pelo loopback; quem fala com
 # a internet é o Caddy (ops/caddy/conf.d/worlds.caddy). Passo a passo: docs/onion/worlds-door-card.md.
+# «Visão pública» aqui é só o `calls`: a cena ainda traz id de sessão, de nó e de card, e títulos. Quem os tira é o modo
+# público da página, por lista de campos permitidos. Nunca aponte o Caddy direto para esta porta.
 # Pôr serviço no ar é ato do maestro (MOAT, linha `ato` em ops/moat-targets.tsv): a sessão ensaia, o maestro aplica.
 #
 # Uso (o maestro, pelo `!`). SEM --apply é sempre ensaio:
@@ -97,6 +99,16 @@ current_release() {
   sed -n 's/^# release: \([0-9a-f]\{12\}-[0-9a-f]\{8\}\)$/\1/p' "$UNITDIR/$UNIT" 2>/dev/null | sed -n 1p
 }
 previous_release() { sed -n '1{/^[0-9a-f]\{12\}-[0-9a-f]\{8\}$/p;}' "$STATE/previous" 2>/dev/null; }
+same_release() {  # $1 = cópia · $2 = árvore esperada; __pycache__ não conta
+  diff -r -x __pycache__ "$2" "$STATE/releases/$1" >/dev/null
+}
+verify_release() {  # a cópia guardada ainda é o commit e a cena que o nome dela diz?
+  local d="$W/check" src="$STATE/releases/$1"
+  mkdir "$d" && git -C "$REPO" archive "${1%%-*}" .claude/utils/scene .claude/utils/orchestration/maestro-ask.sh \
+    | tar -x -C "$d" && cp "$src/scene.yaml" "$d/scene.yaml" \
+    && [ "$(sha256sum "$d/scene.yaml" | cut -c1-8)" = "${1#*-}" ] && same_release "$1" "$d"
+}
+own_unit() { [ ! -e "$UNITDIR/$UNIT" ] || [ -n "$(current_release)" ]; }
 active() { [ "$(systemctl --user is-active "$UNIT" 2>/dev/null)" = active ]; }
 
 health() {  # uma medida; imprime o primeiro defeito
@@ -158,14 +170,16 @@ show_state() {
   fi
 }
 
-remove_unit() {
+remove_unit() {  # rc 1 = o serviço não parou; o arquivo da unit fica, para se poder tentar de novo
   systemctl --user disable --now "$UNIT" 2>/dev/null || true
+  if active; then return 1; fi
   rm -f "$UNITDIR/$UNIT"
   systemctl --user daemon-reload || true
   systemctl --user reset-failed "$UNIT" 2>/dev/null || true
 }
 switch_to() {  # $1 = cópia; grava a unit, liga, prova; na falha volta ao que havia
   local rel="$1" had=0 cur; cur="$(current_release)"
+  own_unit || no "$UNITDIR/$UNIT existe e não foi gerada por este ato; nada mudou" 1
   if port_busy && ! active; then no "a porta $PORT já é de outro processo; nada mudou" 1; fi
   mkdir -p "$UNITDIR" || no "não criei $UNITDIR" 1
   if [ -f "$UNITDIR/$UNIT" ]; then
@@ -185,7 +199,7 @@ switch_to() {  # $1 = cópia; grava a unit, liga, prova; na falha volta ao que h
     wait_health || no "a cópia nova falhou E a anterior não voltou: rode status" 1
     no "a cópia nova falhou; a anterior (${cur:-unit de fora}) voltou e responde" 1
   fi
-  remove_unit
+  remove_unit || no "a cópia nova falhou e o serviço não parou; a unit ficou no lugar" 1
   no "a cópia nova falhou; a unit foi removida (não havia anterior)" 1
 }
 
@@ -208,7 +222,7 @@ install)
   echo "· commit: $(git -C "$REPO" log -1 --format='%h %cs %s' "$sha")"
   echo "· cena: $SCENE"
   echo "· cópia: $dest"
-  if [ -e "$dest" ] && ! diff -r "$W/rel" "$dest" >/dev/null; then
+  if [ -e "$dest" ] && ! same_release "$rel" "$W/rel"; then
     no "a cópia $rel existe e foi alterada: apague-a e rode de novo" 1
   fi
   if [ "$APPLY" != 1 ]; then
@@ -226,6 +240,7 @@ rollback)
   prev="$(previous_release)"
   [ -n "$prev" ] || no "não há cópia anterior registrada" 1
   [ -d "$STATE/releases/$prev" ] || no "a cópia anterior $prev sumiu" 1
+  verify_release "$prev" || no "a cópia anterior $prev foi alterada ou não se confere; nada mudou" 1
   cur="$(current_release)"; echo "· vai voltar de ${cur:-nenhuma} para $prev"
   if [ "$APPLY" != 1 ]; then show_state; echo "✓ RESULTADO: ensaio; para valer: rollback --apply"; exit 0; fi
   switch_to "$prev"; show_state
@@ -233,7 +248,8 @@ rollback)
 uninstall)
   echo "· vai rodar: systemctl --user disable --now $UNIT; apagar $UNITDIR/$UNIT; daemon-reload"
   if [ "$APPLY" != 1 ]; then show_state; echo "✓ RESULTADO: ensaio; para valer: uninstall --apply"; exit 0; fi
-  remove_unit
+  own_unit || no "$UNITDIR/$UNIT não foi gerada por este ato; nada mudou" 1
+  remove_unit || no "o serviço não parou; a unit ficou no lugar: rode de novo" 1
   if [ -e "$UNITDIR/$UNIT" ] || active; then show_state; no "sobrou peça" 1; fi
   echo "✓ RESULTADO: serviço removido; as cópias ficaram em $STATE/releases" ;;
 esac

@@ -20,7 +20,7 @@ worlds.onionevolve.com {
         X-Robots-Tag "noindex, nofollow"
         Strict-Transport-Security "max-age=31536000"
         X-Content-Type-Options "nosniff"
-        X-Frame-Options "SAMEORIGIN"
+        X-Frame-Options "DENY"
         Referrer-Policy "no-referrer"
         Permissions-Policy "camera=(), microphone=(), geolocation=()"
     }
@@ -42,6 +42,13 @@ worlds.onionevolve.com {
         reverse_proxy 127.0.0.1:4172 {
             # A senha deste vhost não segue para a página.
             header_up -Authorization
+            # A página manda estes também; sem tirar os dela, sairiam em dobro.
+            header_down -X-Robots-Tag
+            header_down -X-Content-Type-Options
+            header_down -X-Frame-Options
+            header_down -Referrer-Policy
+            header_down -Permissions-Policy
+            header_down -Strict-Transport-Security
         }
     }
 }
