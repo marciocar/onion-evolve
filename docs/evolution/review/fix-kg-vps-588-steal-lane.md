@@ -3,18 +3,18 @@ branch: fix/kg-vps-588-steal-lane
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: faad60d1d
-findings_total: 6
-findings_real: 6
-findings_blocking: 0
-tokens: 130128
-duration_min: 11
-findings_fixed: 3
+reviewed_head: 27f693100
+findings_total: 9
+findings_real: 9
+findings_blocking: 1
+tokens: 240528
+duration_min: 16
+findings_fixed: 6
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "leitura isolada de ba4057be7, aprovada com cinco achados menores; leitura isolada do delta até faad60d1d, aprovada com um"
-nota: "tokens medidos no transcrito do leitor que terminou. Um leitor anterior parou sem veredito (128836 tokens) e não conta na soma. A do delta também não: não foi medida."
+reviewer: "leitura isolada de ba4057be7, aprovada com cinco achados menores; leitura isolada do delta até faad60d1d, aprovada com um; leitura isolada da frase da KB, que reprovou e aprovou a cura em 27f693100"
+nota: "tokens medidos nos transcritos do primeiro leitor que terminou e do leitor da frase da KB. Um leitor anterior parou sem veredito (128836 tokens) e não conta na soma. A do delta também não: não foi medida."
 ---
 
 # Passada adversarial: `fix/kg-vps-588-steal-lane`
@@ -42,3 +42,9 @@ Família `load_lease`, no notebook, em ba4057be7: 114 passaram, 0 falharam, com 
 - Os achados 3, 4 e 5 ficam como estão.
 - Uma sequência contínua de P1 segura o P3. Isso vem da fila por classe, que este diff não toca, e foi concluído pela leitura do código.
 - O fechamento inteiro sob steal real não foi rodado antes do merge: a prova é o primeiro fechamento depois dele.
+
+## Leitura da frase da KB
+
+7. (curado, bloqueava) A KB omitia que a carga tem de estar abaixo de 15. O exemplo do próprio parágrafo, com carga de 20 a 40, levaria a esperar uma passagem que não acontece.
+8. (curado) A exceção só vale para quem pede vaga; o `check` e o `wait` não a têm.
+9. (curado) O limite do psi é 30 ou mais, e não acima de 30.
