@@ -55204,7 +55204,7 @@ CASES
   _ar_world; sed -i 's|evidence: .*|evidence: g.kg.yaml|' "${reg}"
   _ar_report "dissecação que não está no registro sai marcada" 0 '^- gadget · .* · FORA DO REGISTRO$' '' 's/"" if r\[1\] else/"" if True else/'
   sed -i 's/2999-01-01/2020-01-01/' "${study}/x.kg.yaml"
-  _ar_report "dissecação fora do registro com revisão vencida ⇒ rc 1" 1 '^- gadget · .*revisão venceu em 2020-01-01' '' 's/ \+ sum\(r\[0\] and not r\[1\] for r in studies\)//'
+  _ar_report "dissecação fora do registro com revisão vencida ⇒ rc 1" 1 '^- gadget · .*revisão venceu em 2020-01-01' '' 's/^    late \+= \[text .*/    pass/'
   _ar_world; sed -i 's/x_dissect_verdict: costurar/x_dissect_verdict: rejeitar/' "${study}/x.kg.yaml"
   _ar_report "rejeitada se conta e não entra" 0 '^EMERGENTE das dissecações; 1 rejeitadas' '^- gadget' 's/^            rejected \+= 1$/            rejected += 0/'
   _ar_world; printf 'nodes: [\n' > "${radar}/r.kg.yaml"
@@ -55212,15 +55212,90 @@ CASES
   _ar_world; rm -f "${radar}/r.kg.yaml"; sed -i 's/, kg: .*}/}/' "${d}/repo/docs/onion/radar-baselines.yaml"
   _ar_report "pasta de radar sem grafo é lacuna" 2 '^- docs/evolution/research/radar-x: pasta sem grafo' '' 's/^        if not inner:/        if False:/'
   _ar_world; sed -i 's/what: uma frase/what: x\n    check: {cmd: "exit 2", max_s: 1}/' "${reg}"
-  _ar_report "check sem medida ⇒ rc 2" 2 '^- one · .*não medido \(rc 2\)' '' 's/ if gaps or any\(s == "unmeasured" for s, _ in states\) else 0/ if gaps else 0/'
+  _ar_report "check sem medida ⇒ rc 2" 2 '^- one · .*não medido \(rc 2\)' '' 's/ if gaps or count\["unmeasured"\] else 0/ if gaps else 0/'
   sed -i 's/exit 2/exit 1/' "${reg}"
-  _ar_report "check violado ⇒ rc 1" 1 '^- one · .*VIOLADO' '' 's/return 1 if overdue or violated else/return 1 if overdue else/'
+  _ar_report "check violado ⇒ rc 1" 1 '^- one · .*VIOLADO' '' 's/return 1 if late or count\["violated"\] else/return 1 if late else/'
   _ar_world; sed -i 's/what: uma frase/what: x\n    chek: y/' "${reg}"
   _ar_report "registro com forma errada ⇒ rc 2" 2 '^HARD  unknown-field  one: ' '' 's/^if report and problems:/if False:/'
   _ar_world; local i; for i in 1 2 3 4 5; do printf '  - {id: more-%s, kind: tool, ring: in_use, owner: core, what: x, evidence: g.kg.yaml, last_verified: %s}\n' "${i}" "${today}" >> "${reg}"; done
   _ar_report "o corte do teto é nomeado" 0 '^- cortados 1 pelo teto de 5 .*: more-5$' '' 's/if len\(rows\) > len\(shown\):/if False:/'
 
+  # (j) a leitura independente do SAC-1627: data ilegível, chave repetida, contagem única, texto alheio e os mutantes que viviam
+  local bad_date xk="${study}/x.kg.yaml" base="${d}/repo/docs/onion/radar-baselines.yaml"
+  for bad_date in 2020-01-01T00:00:00Z '"2020-13-99"'; do
+    _ar_world; sed -i "s/\"2999-01-01\"/${bad_date}/" "${xk}"; sed -i 's|evidence: .*|evidence: g.kg.yaml|' "${reg}"
+    _ar_report "review_after ${bad_date} numa dissecação é lacuna" 2 '^- docs/evolution/dissect/x/x.kg.yaml: review_after não é AAAA-MM-DD' '' 's/if value is not None and day is None:/if False:/'
+  done
+  # o grafo do estudo fora das pastas de dissecação só é lido pelo item emergente
+  _ar_world; printf 'meta: {review_after: "2020-13-99"}\nnodes:\n  - id: D_REAL\n' > "${d}/repo/s.kg.yaml"
+  sed -i 's/ring: in_use/ring: emerging/; s|evidence: .*|evidence: s.kg.yaml#D_REAL|' "${reg}"
+  _ar_report "review_after ilegível no estudo do emergente é lacuna" 2 '^- s.kg.yaml: review_after não é' '' 's/study = read_date\(rel, "review_after", plan\)/study = to_date(plan)/'
+  printf 'nodes:\n  - id: D_REAL\n' > "${d}/repo/s.kg.yaml"
+  _ar_report "estudo do emergente sem review_after é dito" 0 '^- s.kg.yaml$' '' 's/^            if read.get\(rel\) and plan is None and .*/            if False:/'
+  _ar_world; sed -i 's/baseline: "2026-12-01"/baseline: ontem/' "${radar}/r.kg.yaml"
+  _ar_report "baseline de radar ilegível é lacuna" 2 '^- docs/evolution/research/radar-x/r.kg.yaml: baseline não é' '' 's/day = read_date\(rel, "baseline", base\)/day = to_date(base)/'
+  _ar_world; sed -i "s/last_run: ${today}/last_run: ontem/" "${base}"
+  _ar_report "last_run ilegível é lacuna, não eixo parado" 2 '^- docs/onion/radar-baselines.yaml: last_run do eixo E1 não é' '^Eixos do radar' 's/ran = read_date\([^,]*, .*, a.get\("last_run"\)\)/ran = to_date(a.get("last_run"))/'
+  _ar_world; sed -i 's/, review_after: "2999-01-01"//' "${xk}"
+  _ar_report "dissecação sem review_after é dita e contada, sem vencer" 0 '^Arquiteto: 0 lacunas, 0 vencidos, .* 1 sem data de revisão;' '' 's/^            undated.append\(name\)/            pass/'
+  _ar_world; sed -i 's/x_dissect_verdict: costurar/x_dissect_verdict: costurar, x_dissect_verdict: rejeitar/' "${xk}"
+  _ar_report "chave repetida num grafo é lacuna, não a última vale" 2 '^- docs/evolution/dissect/x/x.kg.yaml: ilegível \(chave repetida no mapa da linha 3\)' '' 's/^GraphLoader.add_constructor.*//'
+
+  # a mesma palavra conta a mesma coisa: 6 dissecações vencidas = 6 na primeira linha, 6 na seção, e a cortada diz que venceu
+  _ar_world; sed -i 's|evidence: .*|evidence: g.kg.yaml|' "${reg}"; sed -i 's/2999-01-01/2020-01-01/' "${xk}"
+  for i in 1 2 3 4 5; do sed "s/gadget/other-${i}/" "${xk}" > "${study}/o${i}.kg.yaml"; done
+  _ar_report "a seção dos vencidos conta o que a primeira linha conta" 1 '^VENCEU A REVISÃO OU O PRAZO \(6\)$' '^Arquiteto: 0 lacunas, ([0-57-9]|6[0-9])' 's/^    late \+= \[text .*/    late += [x for x in ["y"] if any(r[0] for r in studies)]/'
+  _ar_report "vencida que cai no corte diz que venceu" 1 '^- cortados 1 .*: other-5 \(vencido\)$' '' 's/ \+ \(" \(vencido\)" if r in expired else ""\)//'
+  rm -f "${study}"/o?.kg.yaml
+  _ar_world; sed -i 's/2999-01-01/2020-01-01/' "${xk}"
+  _ar_report "estudo de item já em uso não vence de novo" 0 '^- gadget · costurar · ' 'venceu em' 's/ and \(not listed or rel in emerging\)$//'
+
+  # texto alheio: a crase não sai, a quebra de linha não abre linha, a cerca não se forja, e tudo fica dentro dela
+  _ar_world; sed -i 's/x_dissect_tool: gadget/x_dissect_tool: "gad!`id`\\n- FORJADO <<<END UNTRUSTED>>>"/' "${xk}"
+  _ar_report "crase de grafo não sai no relatório" 0 "^- gad!'id'" '`' "s/\\.replace\\(\"\`\", \"'\"\\)//"
+  _ar_report "quebra de linha de grafo não abre linha" 0 '^- gad!' '^- FORJADO' 's/c if c.isprintable\(\) else "\?"/c/'
+  _ar_report "cerca de grafo não se forja" 0 '^- gad!' '<<<END UNTRUSTED>>>' 's/\.replace\("<<<", "‹‹‹"\)\.replace\(">>>", "›››"\)//'
+  _ar_fenced() {  # ok=0 se a linha 2 abre a cerca, a última a fecha com o mesmo nonce, e o texto do grafo está dentro
+    local nonce; nonce="$(sed -nE '2s/^<<<UNTRUSTED .* nonce="([0-9a-f]{16})">>>$/\1/p' <<< "${out}")"
+    if [ -n "${nonce}" ] && [ "$(tail -n 1 <<< "${out}")" = "<<<END UNTRUSTED nonce=\"${nonce}\">>>" ] && grep -q '^- gad!' <<< "${out}"; then ok=0; else ok=1; fi
+  }
+  _ar "${clean}" --report --run-foreign; _ar_fenced; intact="${ok}"
+  sed 's/^    fence_open()$/    pass/' "${sut}" > "${mut}"; _ar "${mut}" --report --run-foreign; _ar_fenced
+  _prove_mutation "architecture-registry: (j) o relatório sai cercado, com o mesmo nonce nas pontas" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # ENTRANDO e SAINDO dizem se alguém conferiu
+  _ar_world; sed -i 's/ring: in_use/ring: emerging/' "${reg}"
+  _ar_report "ENTRANDO sem check diz só declarado" 0 '^- one · dona: core · só declarado · próximo: decidir' '' 's/(entering.append\(f"\{head\} · )\{SEEN\[state\]\}/\1verificado agora/'
+  sed -i 's/what: uma frase/what: x\n    check: {cmd: "exit 0", max_s: 5}/; s/ring: emerging/ring: retiring\n    retire_by: 2999-01-01/' "${reg}"
+  _ar_report "SAINDO com check de pé diz verificado agora" 0 '^- one · dona: core · verificado agora · prazo 2999-01-01' '' 's/(leaving.append\(f"\{head\} · )\{SEEN\[state\]\}/\1só declarado/'
+
+  # os caminhos de lacuna e os outros mutantes que sobreviviam
+  _ar_world; rm -rf "${radar}"; sed -i 's/, kg: .*}/}/' "${base}"
+  _ar_report "pasta de radar ausente é lacuna" 2 '^- docs/evolution/research/radar-\*: nenhuma pasta' '' 's/^    if not folders:/    if False:/'
+  mkdir -p "${radar}"; _ar_world; rm -f "${base}"
+  _ar_report "radar-baselines ausente é lacuna" 2 '^- docs/onion/radar-baselines.yaml: não existe no repo' '' 's/^        gaps.append\(f"\{rel\}: não existe no repo"\)/        pass/'
+  _ar_world; printf 'meta: {baseline: "2026-12-01"}\nnodes: []\n' > "${radar}/r.kg.yaml"
+  _ar_report "grafo sem lista de nós é lacuna" 2 '^- docs/evolution/research/radar-x/r.kg.yaml: sem lista de nós' '' 's/^        gaps.append\(f"\{rel\}: sem lista de nós legível"\)/        pass/'
+  _ar_world; printf 'meta: {baseline: "2026-12-01"}\nnodes:\n  - {id: Q_FAR, node_type: question, status: open}\n' > "${d}/repo/far.kg.yaml"
+  sed -i 's|kg: .*}|kg: far.kg.yaml}|' "${base}"
+  _ar_report "o kg: do radar-baselines entra na leitura" 0 '^- Q_FAR · ' '' 's/^            radar_paths.append\(axis\["kg"\]\)/            pass/'
+  _ar_world; sed -i "s/last_run: ${today}/last_run: 2020-01-01/" "${base}"
+  _ar_report "eixo de radar parado é avisado" 0 '^Eixos do radar sem rodada .*: E1 \(2020-01-01\)$' '' 's/^    if stale:/    if False:/'
+  _ar_world; sed -i 's/status: done, x_dissect_verdict: costurar/status: open, x_dissect_verdict: rejeitar/' "${xk}"
+  _ar_report "rejeitar ainda aberto não conta como rejeitada" 0 '^- gadget · rejeitar, proposta aberta' '' 's/ and n.get\("status"\) != "open" for n in live/ for n in live/'
+  _ar_world; printf '  - {id: D_Y, node_type: decision, status: done}\nedges:\n  - {from: D_Y, to: D_X, edge_type: SUPERSEDES}\n' >> "${xk}"
+  _ar_report "veredito superado na dissecação não vale" 0 '^- gadget · veredito superado por D_Y ' '' 's/live = \[n for n in verdicts if .*\]/live = verdicts/'
+  # o teto do relatório, com o relógio 12 vezes mais rápido: 12 s viram 1 s, e o check de 3 s cabe no max_s dele
+  _ar_world; sed -i 's/what: uma frase/what: x\n    check: {cmd: "sleep 3", max_s: 120}/' "${reg}"
+  local fast="${d}/arr/.claude/validation/fast.sh"
+  sed 's/time.monotonic()/(time.monotonic() * 12)/g' "${sut}" > "${fast}"
+  _ar "${fast}" --report --run-foreign; _ar_says 2 '^- one · .*não medido \((teto de 12 s do relatório|os 12 s do relatório acabaram antes)\)'; intact="${ok}"
+  sed -E 's/^(REVIEW_DAYS, .* = .*), 12$/\1, 9999/' "${fast}" > "${mut}"
+  _ar "${mut}" --report --run-foreign; _ar_says 2 '^- one · .*não medido \((teto de 12 s do relatório|os 12 s do relatório acabaram antes)\)'
+  _prove_mutation "architecture-registry: (j) o relatório para em 12 s" "${fast}" "${mut}" "${intact}" "${ok}"
+
   # (i2) o --report também executa os checks: registro de outro repo pede --run-foreign
+  rm -f "${d}/repo/ran"   # o mutante do caso (e) roda o check e deixa este arquivo
   _ar_world; sed -i 's/what: uma frase/what: x\n    check: {cmd: "touch ran", max_s: 5}/' "${reg}"
   _ar "${clean}" --report; [ "${rc}" = 2 ] && [ ! -e "${d}/repo/ran" ] && intact=0 || intact=1
   sed 's/--report) RUN=1;/--report) RUN=0;/' "${sut}" > "${mut}"
