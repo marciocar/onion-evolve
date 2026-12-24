@@ -2,7 +2,8 @@
 branch: feat/kg-272-architect
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 40b8b64e88569c6752ac3e21a6b7730000bc88499d314bdaba6e99c045b9ebd8
+reviewed_code_sha256: cb93cefd113550b494f965d208d4334dcfe9950b9b8dd7b729da1ddcdfe4667d
 reviewed_head: da4e51171088a691ddb8c7e568ebd56081a826b4
 findings_total: 22
 findings_real: 22
