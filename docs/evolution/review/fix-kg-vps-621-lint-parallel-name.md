@@ -2,8 +2,7 @@
 branch: fix/kg-vps-621-lint-parallel-name
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: 947fc0ad00f4bec1611f3caa38a43539da737ea3f4c947a15d2f2096e6d66394
-reviewed_code_sha256: 2d5dcc766b0ae9d387426ce5068ccff01b83775d0c00aeafe878b062a242f78f
+reviewed_diff_sha256: pendente
 reviewed_head: 84e8206111a23291ed5379ae453f6159f5129552
 findings_total: 4
 findings_real: 4
@@ -52,3 +51,9 @@ Curados: 1, 2 e 3.
 - A queda original apareceu 1 vez em 9 rodadas numa cópia de outra cabeça e 1 vez em 4 numa cópia de diagnóstico da base;
   depois disso só se reproduziu com atraso injetado.
 - Não medidos: disco ou memória travados, macOS, bash antigo e a bancada completa.
+
+## Correção do selo
+
+O `reviewed_code_sha256` gravado na entrega não correspondia ao commit lido. Medido com `onion_codehash_at`: o código do
+`reviewed_head` e o da ponta dão o mesmo hash. O código revisado não mudou; o selo volta a `pendente` para o motor o
+calcular e conferir.
