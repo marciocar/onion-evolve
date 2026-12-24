@@ -73104,7 +73104,7 @@ DATESTUB
   #     sem a exceção espera o teto e sai rc 4 sem listar (achado da revisão independente)
   local tsb="${d}/tsb"; mkdir -p "${tsb}/w/.claude/validation" "${tsb}/w/ops" "${tsb}/m/.claude/validation" "${tsb}/m/ops"
   cp "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${tsb}/w/.claude/validation/"; cp "${sut}" "${conf}" "${tsb}/w/ops/"
-  sed 's/case "${_onion_a}" in -h|--help|--list|--map|/case "${_onion_a}" in -h|--help|--map|/' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" > "${tsb}/m/.claude/validation/lint-selftest.sh"
+  sed 's/case "${_onion_a}" in -h''|--help|--list|--map|/case "${_onion_a}" in -h|--help|--map|/' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" > "${tsb}/m/.claude/validation/lint-selftest.sh"
   cp "${sut}" "${conf}" "${tsb}/m/ops/"
   _c_noexec() { _llset 3.00; rm -rf "${d}/vaga"; _llhold || return 1; local rc=0
     env -u ONION_LOAD_LEASE_HELD -u ONION_LOAD_LEASE_REEXEC -u GITHUB_ACTIONS -u ONION_LOAD_LEASE LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
