@@ -106,6 +106,22 @@
 #                    (caminho ou branch com o id), vai INTEIRO à 1ª rota de <estado>/offload-routes.tsv (rótulo⇥endereço).
 #                    Sem rota: «OFFLOAD sem rota declarada», sem ação nem carimbo. --tsv `offload`, carimbo `offload <card>
 #                    <rótulo> <endereço>`. Quem cobra os dois é o stop-baton-dispatch-guard.sh, barras (4) e (5).
+#   DECIDIDO E PARADO (KG-vps-517, 2026-12-24) o card que o maestro decidiu ou cobrou e ninguém começou. Medido em 24/12: dois
+#                    cards decididos por ele ficaram 2 e 3 dias no Backlog sem a batida dizer. Critério, só com o que está
+#                    escrito: (1) estado backlog, unstarted ou triage; (2) linha «Origem: pedido» na descrição; (3) uma linha
+#                    que COMEÇA por «Decisão do maestro» ou «Cobrança do maestro» (aceita título e negrito, não item de
+#                    lista), na descrição (vale a data em que o card nasceu) ou num comentário (a data dele); (4) a 1ª dessas
+#                    datas tem BATON_DECIDED_HOURS (24) ou mais. Só «pedido», sem a linha, não acusa. Sai da lista em In
+#                    Progress, ou com um comentário posterior que tenha a linha `ADIADO até AAAA-MM-DD: <motivo>`, enquanto a
+#                    data não passa; decisão nova depois do ADIADO reabre a conta a partir dela. CUSTO: os comentários se
+#                    leem por `tm.sh comment.list`, no máximo BATON_DECIDED_CALLS (8) por batida, 4 de cada vez; o card sem
+#                    mudança (updatedAt) vem do cache <estado>/decided-cache-<repo>.json (só datas), o intocado desde que
+#                    nasceu não se lê. O que não foi lido sai NOMEADO na lacuna. Topo da saída, --tsv `decided_stalled`
+#                    (idle_min = minutos parado) e `decided_scan`, sha, e o --quiet não cala, com qualquer carga. O cache do
+#                    backlog (300 s) atrasa a saída da lista em até 5 min.
+#   BATIDA PRÓPRIA   o relatório e o --tsv (`self_beat`) dizem há quantos minutos a sessão --self rodou a batida anterior.
+#   DOIS PROCESSOS   (KG-vps-502) com dois processos no mesmo id, a linha é a do que não está suspenso; empate, a do de
+#                    atividade mais recente. A nota da sessão diz os pids. A ordem da lista de peers não decide.
 #   --record (SAC-509, desligado por padrão): acrescenta a <estado>/pulses.tsv uma linha por sessão medida:
 #                    epoch · sha · sessão · classe · min ociosa · tamanho da fila · oferta feita · aceita. «aceita» sai `-`:
 #                    o pulso não sabe se a sessão pegou o card; quem fecha é a batida seguinte, cruzando as linhas.
@@ -221,6 +237,7 @@
 #   BATON_PROCSTAT=<arquivo> (bancada: o /proc/stat do roubo de CPU)  BATON_PRQ_HEAD_FILE=<arquivo> (bancada: a cabeça da fila
 #   pronta, `<PR>⇥<rc do pr-ready>⇥<FALTAs separadas por |>`)  BATON_DRAIN_LOAD=<n> (limiar do DRENAR, padrão 15; config, não override)
 #   BATON_DRAIN_GAP_S=<s> (buraco máximo da sequência do DRENAR, padrão 1200)  BATON_DRAIN_MIN_S=<s> (duração mínima, padrão 300; config, não override)
+#   BATON_DECIDED_HOURS=<h> (padrão 24)  BATON_DECIDED_CALLS=<n> (padrão 8)  (DECIDIDO E PARADO, KG-vps-517; config, não override)
 # RETRATO E ALARMES (SAC-615): --snapshot roda o --tsv e grava <estado>/pulse-latest.tsv + pulse-latest.meta (0600, temporário
 #   + rename) para o painel da vps-ops; falha, saída parcial ou cabeçalho diferente não substitui o anterior. Os alarmes
 #   locais saem em «Com o maestro», no --tsv (kind alarm) e no --quiet, onde não deixam a batida calar. Detalhe no bloco
@@ -648,6 +665,8 @@ fi
 # O tm.sh resolve o provider e lê a chave do .env como DADO (tm.sh, «Segredo»): este script nunca abre o .env.
 # Saída: BL_FILE (a lista de cards em JSON) e BL_SRC (de onde veio, ou o motivo da lacuna).
 BL_FILE=""; BL_SRC=""; BL_ERR=""
+_tm="${BATON_TM:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/.claude/utils/task-manager/tm.sh}"
+export BATON_TM_RUN="${_tm}" BATON_DECIDED_CACHE="${_bsd}/decided-cache-$(printf '%s' "$(git -C "${REPO}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" | sha256sum | cut -c1-12).json"   # KG-vps-517
 _bttl="${BATON_BACKLOG_TTL_S:-300}"; case "${_bttl}" in ''|*[!0-9]*) _bttl=300 ;; esac
 # o cache tem chave do repo: outro <repo> (outro .env, outro provider) não reusa os cards deste
 _bcache="${_bsd}/backlog-cache-$(printf '%s' "$(git -C "${REPO}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" | sha256sum | cut -c1-12).json"
@@ -658,7 +677,6 @@ else
   if [ -r "${_bcache}" ] && [ $((_now - _bm)) -ge 0 ] && [ $((_now - _bm)) -lt "${_bttl}" ]; then
     BL_FILE="${_bcache}"; BL_SRC="cache de $((_now - _bm))s (teto ${_bttl}s)"
   else
-    _tm="${BATON_TM:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/.claude/utils/task-manager/tm.sh}"
     if [ ! -f "${_tm}" ]; then BL_SRC="falhou: ${_tm} ausente"
     elif (cd "${REPO}" && timeout 30 bash "${_tm}" item.list --state-type backlog,unstarted,triage --with-description --limit "${BATON_BACKLOG_LIMIT:-500}") > "${TMPD}/backlog.json" 2> "${TMPD}/backlog.err"; then
       BL_FILE="${TMPD}/backlog.json"; BL_SRC="tm.sh item.list (leitura desta batida)"
@@ -838,6 +856,7 @@ try:
 except ImportError:
     print('baton-pulse: PyYAML ausente — os grafos (fila de dono declarado) não podem ser lidos', file=sys.stderr); sys.exit(2)
 
+def one_line(x): return re.sub(r'\s+', ' ', str(x))[:200]
 def iso(ts): return datetime.datetime.fromtimestamp(int(ts), datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ')
 def parse_since(s):
     if not s: return None
@@ -879,6 +898,7 @@ CARD_EST = {}    # card → estimate do task manager (o item.list do Linear traz
 CARD_PRIO = {}   # card → prioridade do task manager (1 urgente, 2 alta, 3 normal, 4 baixa, 0 sem); a escada de escalada lê
 BACKLOG, backlog_ok, backlog_skipped, bl_warns, backlog_wait = {}, False, 0, [], 0   # rótulo → [(id, título)]; avisos vão a warns adiante
 CARD_SRC = {}    # card → fonte declarada (SAC-1510): o provider do tm.sh (bl_prov) ou «kg-local» (armazém da queda por cota)
+BL_ISSUES = []   # (card cru, fonte): o DECIDIDO E PARADO vê também o card sem prefixo de dono (o KG-291 não tem)
 _seen_titles = set()   # dedupe: card local com o MESMO título de um card do provider já subiu (envio sem marca) e não conta duas vezes
 def _ingest(_iss, src):
     global backlog_skipped, backlog_wait
@@ -914,7 +934,7 @@ if bl_file:
         try: _lim = max(1, int(os.environ.get('BATON_BACKLOG_LIMIT') or 500))
         except ValueError: _lim = 500   # valor inválido: o tm.sh já recusou a leitura nova; o cache antigo segue com o padrão
         if _bd.get('truncated') or len(_iss) >= _lim: bl_warns.append(f'backlog: a leitura bateu no teto de {_lim} cards abertos ({len(_iss)}): card além dele não é visto')
-        _ingest(_iss, bl_prov or 'tm')
+        _ingest(_iss, bl_prov or 'tm'); BL_ISSUES += [(i, bl_prov or 'tm') for i in _iss]
     except Exception as e:
         bl_src = f'ilegível: {e}'
 # o armazém local (SAC-1510): soma ao backlog; ilegível é lacuna dita, e a fonte entra no texto do backlog
@@ -924,7 +944,7 @@ if bl_local_file:
         _ld = json.load(open(bl_local_file, encoding='utf-8'))
         _liss = _ld.get('issues') if isinstance(_ld, dict) else None
         if not isinstance(_liss, list): raise ValueError('sem a lista «issues»')
-        _before = len(CARD_SRC); _ingest(_liss, 'kg-local'); bl_local_n = len(CARD_SRC) - _before
+        _before = len(CARD_SRC); _ingest(_liss, 'kg-local'); bl_local_n = len(CARD_SRC) - _before; BL_ISSUES += [(i, 'kg-local') for i in _liss]
     except Exception as e:
         bl_local_src = f'ilegível: {e}'
 if bl_local_n is None and bl_local_src:
@@ -932,6 +952,100 @@ if bl_local_n is None and bl_local_src:
 bl_local_desc = ('' if not bl_local_src else f' · fonte {bl_prov or "tm"} + kg-local: ' +
                  (f'{bl_local_n} pronto(s) com dono no armazém local ({bl_local_src})' if bl_local_n is not None else f'kg-local NÃO MEDIDO ({bl_local_src})'))
 def fonte(c): return f' · fonte {CARD_SRC[c]}' if c in CARD_SRC else ''
+# ── DECIDIDO E PARADO (KG-vps-517): o card que o maestro decidiu ou cobrou e que ninguém começou ──────────
+# O critério está no cabeçalho. A marca só vale no COMEÇO da linha: item de lista («- decisão do maestro registrada», um
+# critério de aceite) e citação no meio da frase não contam.
+DECIDED_MARK = re.compile(r'^[ \t]*(?:#+[ \t]*)?(?:\*\*)?(?:decis[ãa]o|cobran[çc]a) do maestro\b', re.I | re.M)
+DEFERRED = re.compile(r'^ADIADO até (\d{4}-\d{2}-\d{2}): *\S', re.M)
+ORIGIN_ASKED = re.compile(r'^[ \t]*origem:[ \t]*pedido[ \t]*$', re.I | re.M)
+def _envint(k, d, lo):
+    try: return max(lo, int(os.environ.get(k) or d))
+    except ValueError: return d
+decided_h, decided_cap = _envint('BATON_DECIDED_HOURS', 24, 1), _envint('BATON_DECIDED_CALLS', 8, 0)
+def _epoch(v):
+    try: return int(datetime.datetime.fromisoformat(str(v).replace('Z', '+00:00')).timestamp())
+    except ValueError: return None
+STALLED, decided_scanned, decided_calls, decided_unread = [], 0, 0, {}   # STALLED: (id, título, epoch da decisão, horas, dono)
+def _read_marks(cid):
+    """→ {'marks': [epoch], 'deferred': [[epoch, data]]} dos comentários do card, ou o motivo (str) de não ter lido."""
+    try: r = subprocess.run(['bash', os.environ.get('BATON_TM_RUN') or '', 'comment.list', cid], cwd=repo, capture_output=True, text=True, timeout=15)
+    except subprocess.TimeoutExpired: return 'teto de 15 s'
+    except OSError as e: return type(e).__name__
+    if r.returncode != 0: return f'rc {r.returncode}'
+    try: d = json.loads(r.stdout); cs = d['comments']
+    except (ValueError, KeyError, TypeError): return 'resposta sem «comments»'
+    if not isinstance(cs, list) or d.get('truncated'): return 'lista de comentários incompleta'
+    out = {'marks': [], 'deferred': []}
+    for c in cs:
+        t, body = (_epoch(c.get('createdAt')), str(c.get('body') or '')) if isinstance(c, dict) else (None, '')
+        if t is None: return 'comentário sem data legível'
+        if DECIDED_MARK.search(body): out['marks'].append(t)
+        for d_ in DEFERRED.findall(body): out['deferred'].append([t, d_])
+    return out
+def _scan_decided(issues):
+    global decided_scanned, decided_calls
+    import concurrent.futures
+    cache_p = os.environ.get('BATON_DECIDED_CACHE') or ''
+    rule = hashlib.sha256((DECIDED_MARK.pattern + DEFERRED.pattern).encode()).hexdigest()[:12]   # mudou a regra, o cache velho não vale
+    try: old = json.load(open(cache_p, encoding='utf-8')); old = old['cards'] if old['rule'] == rule and isinstance(old['cards'], dict) else {}
+    except (OSError, ValueError, KeyError, TypeError): old = {}
+    cards, ids, titles = {}, set(), set()
+    for it, src in issues:
+        if not isinstance(it, dict): continue
+        cid = str(it.get('identifier') or it.get('id') or '?'); title = str(it.get('title') or ''); st = it.get('state')
+        if cid in ids or (src == 'kg-local' and title in titles): continue   # o mesmo dedupe do _ingest
+        ids.add(cid)
+        if src != 'kg-local': titles.add(title)
+        if str((st.get('type') if isinstance(st, dict) else '') or '').lower() not in BL_READY_TYPES: continue
+        desc = str(it.get('description') or ''); born = _epoch(it.get('createdAt'))
+        if not ORIGIN_ASKED.search(desc): continue
+        decided_scanned += 1
+        if born is not None and now - born < decided_h * 3600: continue   # nenhuma decisão é mais velha que o card
+        cards[cid] = (it, title, born, bool(DECIDED_MARK.search(desc)))
+    # card intocado desde que nasceu não tem comentário (comentar move o updatedAt no Linear e no kg, medido em 24/12)
+    fresh = {c: old[c] for c, v in cards.items() if c in old and not old[c].get('failed') and old[c].get('updatedAt') == v[0].get('updatedAt')}
+    todo = [c for c, v in cards.items() if c not in fresh and not (v[0].get('updatedAt') and v[0].get('updatedAt') == v[0].get('createdAt'))]
+    # a que falhou na batida anterior vai por último (não prende o teto); antes, a que já tem marca; depois a prioridade
+    todo.sort(key=lambda c: (bool(old.get(c, {}).get('failed')), not (cards[c][3] or old.get(c, {}).get('marks')),
+                             cards[c][0].get('priority') or 9, str(cards[c][0].get('createdAt')), c))
+    now_read, late = todo[:decided_cap], todo[decided_cap:]
+    decided_calls = len(now_read)
+    for c in late: decided_unread[c] = 'teto'
+    keep = {**{c: old[c] for c in late if c in old}, **fresh}
+    if now_read:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+            for c, got in zip(now_read, pool.map(_read_marks, now_read)):
+                if isinstance(got, str): decided_unread[c] = got; keep[c] = {'failed': True}
+                else: fresh[c] = keep[c] = {**got, 'updatedAt': cards[c][0].get('updatedAt')}
+    if cache_p and keep != old:   # só datas e ids, nunca o texto do comentário
+        tmp = f'{cache_p}.tmp.{os.getpid()}'
+        try:
+            os.makedirs(os.path.dirname(cache_p), exist_ok=True)
+            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(fd, 0o600)
+            with os.fdopen(fd, 'w', encoding='utf-8') as fh: json.dump({'rule': rule, 'cards': keep}, fh)
+            os.replace(tmp, cache_p)
+        except OSError as e: bl_warns.append(f'cache do DECIDIDO E PARADO NÃO gravado: {e}')
+    for cid, (it, title, born, in_desc) in cards.items():
+        if cid in decided_unread: continue   # sem os comentários não se sabe se foi adiado: sai nomeado, não acusado
+        e = fresh.get(cid, {'marks': [], 'deferred': []})
+        marks = sorted(e['marks'] + ([born] if in_desc and born is not None else []))
+        if not marks: continue
+        off = max(e['deferred'], default=None)   # o último ADIADO; a decisão POSTERIOR a ele reabre a cobrança
+        after = [m for m in marks if off and m > off[0]]
+        if off and not after and off[1] >= today_iso: continue
+        since_d = after[0] if after else marks[0]
+        if now - since_d < decided_h * 3600: continue
+        m = BL_PREFIX.match(title)
+        STALLED.append((cid, one_line(title), since_d, (now - since_d) // 3600, m.group(1).strip().lower() if m else 'NÃO DECLARADO'))
+    STALLED.sort(key=lambda x: (x[2], x[0]))
+_scan_decided(BL_ISSUES)
+if decided_unread:
+    _cap_n = sum(1 for v in decided_unread.values() if v == 'teto')
+    bl_gaps.append('DECIDIDO E PARADO: comentários NÃO LIDOS de ' + ', '.join(sorted(c + ('' if v == 'teto' else f' ({v})') for c, v in decided_unread.items()))
+                   + (f' · {_cap_n} pelo teto de {decided_cap} chamada(s) por batida, a próxima continua' if _cap_n else '') + ': não é «não decidido»')
+def sline(x): return f'DECIDIDO E PARADO: {x[0]} «{x[1]}» · decidido em {iso(x[2])} · parado há {x[3]} h · dono {x[4]}'
+decided_line = (f'decidido e parado: {len(STALLED)} card(s) há {decided_h} h ou mais · {decided_scanned} não começado(s) de origem «pedido» vistos · '
+                f'{decided_calls} chamada(s) de comentário (teto {decided_cap}) · {len(decided_unread)} não lido(s)' + ('' if backlog_ok else ' · provider NÃO MEDIDO: só o armazém local, quando lido'))
 backlog_measured = backlog_ok
 if bl_err: bl_warns.append(f'backlog: stderr do tm.sh: {mask_secret(bl_err)}')
 def git(*a, cwd=None, timeout=None):
@@ -1156,7 +1270,6 @@ if os.environ.get('BATON_ALARM_SOURCES') is not None:
     ALARM_SOURCES = [x for x in os.environ['BATON_ALARM_SOURCES'].split(',') if x]
 ALARMS = []   # (fonte, classe, detalhe); classe OK não acorda a batida
 def alarm_iso_epoch(t): return int(datetime.datetime.strptime(t, '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=datetime.timezone.utc).timestamp())
-def one_line(x): return re.sub(r'\s+', ' ', str(x))[:200]
 alarms_measured = True
 if os.path.isdir(alarm_dir) and not os.access(alarm_dir, os.R_OK | os.X_OK):
     alarms_measured = False; gaps.append(f'alarmes locais NÃO MEDIDOS: {alarm_dir} ilegível (não é «nenhum»)')
@@ -1306,16 +1419,41 @@ for ln in wtl.splitlines():
 # UNREACHABLE aqui e «viva neste checkout» lá. Regra ilegível com a lista de peers lida = entrada quebrada (rc 2): não
 # se classifica sessão às cegas. BATON_LIVENESS troca o caminho (bancada).
 liv_tool = os.environ.get('BATON_LIVENESS') or os.path.normpath(os.path.join(here, '..', 'utils', 'orchestration', 'session-liveness.sh'))
-LIVE = {}   # sid → (viva, motivo, id curto)
+proc_root = os.environ.get('BATON_PROC') or '/proc'
+def proc_stat(pid):
+    """→ (estado, ppid) ou None. O comm entre parênteses pode ter espaço e ')': corta no ÚLTIMO ')'."""
+    try: raw = open(os.path.join(proc_root, str(pid), 'stat'), encoding='utf-8', errors='replace').read()
+    except OSError: return None
+    i = raw.rfind(')'); f = raw[i + 2:].split() if i >= 0 else []
+    return (f[0], int(f[1])) if len(f) >= 2 and f[1].isdigit() else None
+# DOIS PROCESSOS NO MESMO ID (KG-vps-502): a sessão retomada em dois terminais traz duas entradas. Vence, nesta ordem, a
+# viva, a não suspensa (estado T|t perde; não medido fica no meio), a de atividade mais recente (busy, ou o transcript
+# na pasta DELA) e a iniciada por último; o resto só desempata pelo conteúdo. A ordem da lista nunca decide.
+def peer_susp(x):
+    st = proc_stat(x['pid']) if str(x.get('pid') or '').isdigit() else None
+    return None if st is None else st[0] in ('T', 't')
+def peer_rank(x, live):
+    sid = str(x.get('sessionId') or x.get('id') or ''); started = x.get('startedAt') if isinstance(x.get('startedAt'), (int, float)) else 0
+    act = now if x.get('status') == 'busy' else 0
+    slug = re.sub(r'[^A-Za-z0-9]', '-', str(x.get('cwd') or ''))
+    for d in stat_dirs:
+        try: act = max(act, int(os.path.getmtime(os.path.join(d, slug, sid + '.jsonl'))))
+        except OSError: pass
+    return (live, {True: 0, None: 1, False: 2}[peer_susp(x)], act, started, json.dumps(x, sort_keys=True))
+LIVE, WIN = {}, {}   # sid → (viva, motivo, id curto) · sid → (posto, entrada que venceu)
 if PROCS:
     try:
         _r = subprocess.run(['bash', liv_tool, 'classify', '-'], input=json.dumps(PROCS), capture_output=True, text=True, timeout=30)
         if _r.returncode != 0: raise RuntimeError(f'rc {_r.returncode}: {_r.stderr.strip()[:160]}')
-        for ln in _r.stdout.splitlines():
+        _ent = [x for x in PROCS if str(x.get('sessionId') or x.get('id') or '')]; _rows = _r.stdout.splitlines()
+        if len(_ent) != len(_rows): raise RuntimeError(f'{len(_rows)} veredito(s) para {len(_ent)} entrada(s)')
+        for x, ln in zip(_ent, _rows):   # o classify devolve uma linha por entrada, na ordem dela
             f = ln.split('\t')
             if len(f) < 9: continue
-            prev = LIVE.get(f[0])
-            if prev and prev[0]: continue   # o mesmo sid em dois processos: basta um vivo
+            if f[6] == 'live' and str(x.get('pid') or '').isdigit() and f[0] in S: S[f[0]].setdefault('procs', {})[int(x['pid'])] = peer_susp(x)
+            rank = peer_rank(x, f[6] == 'live')
+            if f[0] in WIN and WIN[f[0]][0] >= rank: continue
+            WIN[f[0]] = (rank, x)
             LIVE[f[0]] = (f[6] == 'live', f[8], f[7], f[1], None if f[3] == '-' else f[3], '' if f[4] == '-' else f[4], '' if f[5] == '-' else f[5])
     except Exception as e:
         print(f'baton-pulse: a regra de «viva» não se leu ({liv_tool}: {type(e).__name__}: {e}): não classifico sessão às cegas', file=sys.stderr)
@@ -1328,6 +1466,10 @@ for _sid, _v in LIVE.items():
         S[_sid]['pid'] = int(_v[4]) if str(_v[4] or '').isdigit() else _v[4]
         S[_sid]['name'] = _v[5]   # o rótulo (derivado do nome e da pasta) também sai da linha viva
         S[_sid]['cwd'] = real(_v[6]) if _v[6] else ''
+        if len(S[_sid].get('procs', {})) > 1:   # só com dois processos: o estado também é o do que venceu
+            _x = WIN[_sid][1]; S[_sid]['status'], S[_sid]['state'] = str(_x.get('status') or ''), str(_x.get('state') or '')
+            S[_sid]['host'] = peer_host(_x) or S[_sid]['host']
+            if isinstance(_x.get('startedAt'), int): S[_sid]['started'] = _x['startedAt'] // (1000 if _x['startedAt'] > 10**11 else 1)
 def peer_dead(s): return in_peers(s) and s['sid'] in LIVE and not LIVE[s['sid']][0]
 
 claimed_owner = set(); claimed_pr = set()
@@ -1366,6 +1508,10 @@ for s in S.values():
         cls = 'IDLE_WITH_QUEUE' if q else ('IDLE_WITH_BACKLOG' if s['backlog'] else 'IDLE_NO_QUEUE')
         note = (f'sem atividade há {mins(idle_for)}min ({s["act_src"]})' if idle_for is not None else 'ociosa pelo harness; duração NÃO medida')
         if s['state'] == 'blocked' or s['status'] == 'waiting': note += ' · espera o maestro'
+    if len(s.get('procs', {})) > 1:
+        _st = {True: 'suspenso', False: 'não suspenso', None: 'estado não medido'}
+        note += (f' · {len(s["procs"])} processos neste id: vale o pid {s["pid"]} ({_st[s["procs"].get(s["pid"])]}); fora: '
+                 + ', '.join(f'{p} ({_st[v]})' for p, v in sorted(s['procs'].items()) if p != s['pid']))
     s['cls'], s['note'] = cls, note
 
 # farol STALE sem peer é rastro velho (fora do TTL do farol), não sessão: sai da tabela e da contagem, e vira uma linha
@@ -1618,15 +1764,8 @@ pc_line = ('peças: ' + ' · '.join(f'{c} {sum(1 for p in PIECES if p["cls"] == 
 #                         cwd tem teto curto (BATON_TOPLEVEL_TIMEOUT_S, padrão 5s); estouro vira HYGIENE_UNMEASURED, nunca «mesmo checkout» por palpite.
 #   SESSION_CAP           SESSÕES interativas distintas (dedupe por sid) acima de --max-interactive (padrão SESSION_CAP_DEFAULT, da decisão SESSION_CAP_DECISION).
 #   Ilegível nunca é limpo: estado ou árvore que não se leem saem como lacuna nomeada (HYGIENE_UNMEASURED), não «em tmux».
-proc_root = os.environ.get('BATON_PROC') or '/proc'
 try: toplevel_timeout = float(os.environ.get('BATON_TOPLEVEL_TIMEOUT_S') or 5)
 except ValueError: toplevel_timeout = 5.0
-def proc_stat(pid):
-    """→ (estado, ppid) ou None. O comm entre parênteses pode ter espaço e ')': corta no ÚLTIMO ')'."""
-    try: raw = open(os.path.join(proc_root, str(pid), 'stat'), encoding='utf-8', errors='replace').read()
-    except OSError: return None
-    i = raw.rfind(')'); f = raw[i + 2:].split() if i >= 0 else []
-    return (f[0], int(f[1])) if len(f) >= 2 and f[1].isdigit() else None
 def proc_comm(pid):
     try: return open(os.path.join(proc_root, str(pid), 'comm'), encoding='utf-8', errors='replace').read().strip()
     except OSError: return None
@@ -2159,6 +2298,16 @@ def ofline(x): return f'OFFLOAD: {x[0]} «{x[1]}» → {x[2]} ({x[3]}) · card i
 # `pulse <epoch real> <sha>` e uma `dispatch <card>` por DESPACHAR, em <estado>/last-pulse-<sessão>.tsv (0600, escrita
 # atômica). Sem sessão (--self nem CLAUDE_CODE_SESSION_ID) não há de quem carimbar: lacuna dita. O carimbo sem
 # DESPACHAR também se grava: a batida nova apaga a exigência da velha.
+# HÁ QUANTO TEMPO a sessão --self não roda a própria batida (KG-vps-517): o carimbo ANTERIOR, lido antes de regravar. Relógio
+# real, como o do carimbo. Fora do sha: o número muda a cada batida.
+beat_min, beat_line = None, 'batida desta sessão: NÃO MEDIDA (sem --self)'
+if self_sid:
+    try:
+        with open(os.path.join(state_dir, f'last-pulse-{self_sid}.tsv'), encoding='utf-8') as _fh: _bf = _fh.readline().split('\t')
+        beat_min = max(0, int(time.time()) - int(_bf[1])) // 60
+        beat_line = f'batida anterior desta sessão: há {beat_min} min ({iso(_bf[1])})'
+    except FileNotFoundError: beat_line = 'batida anterior desta sessão: nenhuma (sem carimbo)'
+    except (OSError, ValueError, IndexError) as e: beat_line = f'batida anterior desta sessão: NÃO MEDIDA (carimbo ilegível: {type(e).__name__})'
 def stamp_pulse(sha_v):
     if not self_sid:   # sem DESPACHAR não há exigência a carimbar; com ele, a falta é dita
         if DISPATCH or LADDER_ACT or DRAIN: gaps.append('carimbo do pulso NÃO gravado: sem --self (nem CLAUDE_CODE_SESSION_ID), o hook de fim de turno não lê o DESPACHAR, o DRENAR nem a escada')
@@ -2352,7 +2501,7 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'pc': sorted((p['id'], p['cls'], p['owner']) for p in PIECES), 'rs': sorted(RS),
          'hy': sorted((h[0], h[1]['sid'] if h[1] else '', h[1]['name'] if h[1] else '') for h in HY),
          'of': sorted((o[0], o[2], o[4], o[6]) for o in OFFERS), 'dp': sorted((o[0], o[2]) for o in DISPATCH),
-         'esc': sorted((x[0], x[1], x[4]) for x in LADDER),
+         'esc': sorted((x[0], x[1], x[4]) for x in LADDER), 'dec': sorted(x[0] for x in STALLED),
          'dr': sorted(DRAIN[2]) if DRAIN else None, 'off': [OFFLOAD[0], OFFLOAD[2]] if OFFLOAD else None,
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured,
          'al': sorted((x[0], x[1]) for x in ALARM_ACT), 'al_m': alarms_measured,
@@ -2369,6 +2518,8 @@ changed = changed or bool(ALARM_ACT)
 changed = changed or bool(HEAVY)
 # o DRENAR (e o OFFLOAD, que só sai com ele) também não deixa a batida calar (SAC-1293)
 changed = changed or bool(DRAIN)
+# o card decidido e parado também não deixa a batida calar, com qualquer carga (KG-vps-517)
+changed = changed or bool(STALLED)
 
 # ── --record (SAC-509, desligado por padrão): uma linha por sessão medida em <estado>/pulses.tsv ─────────
 if record == '1':
@@ -2404,6 +2555,7 @@ if fmt == '--tsv' or _tsv_out:
     # SAC-1521: a 9ª coluna (host) é opcional e só o cabeçalho e a linha `session` a trazem; toda outra linha segue com as 8
     # colunas de sempre (o leitor por coluna lê a ausente como vazia: o adaptador da cena, o awk e o diary-beat).
     print('kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost')
+    for x in STALLED: print('\t'.join(tsvc(v) for v in ('decided_stalled', x[0], 'DECIDED_STALLED', x[4], x[3] * 60, '', 'task-manager', sline(x))))
     for o in DISPATCH: print('\t'.join(tsvc(x) for x in ('dispatch', o[2], o[4], o[0], '', '', o[1], dline(o))))
     if DRAIN: print('\t'.join(tsvc(x) for x in ('drain', '-', 'DRAIN', '-', DRAIN[1], '', 'load-history', drline(DRAIN))))
     if OFFLOAD: print('\t'.join(tsvc(x) for x in ('offload', OFFLOAD[0], OFFLOAD[2], OFFLOAD[3], '', '', 'offload-routes', ofline(OFFLOAD))))
@@ -2445,6 +2597,8 @@ if fmt == '--tsv' or _tsv_out:
     print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src + bl_local_desc)}\t'
           + tsvc(f'prontos por dono: {", ".join(f"{k} {len(v)}" for k, v in sorted(BACKLOG.items())) or "—"} · fora de estado pronto: {backlog_skipped} · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)} · dono sem sessão: {", ".join(backlog_orphan) or "—"}'))
     print(f'agent_slots\t{tsvc(self_sid[:8] if self_sid else "-")}\t{"MEASURED" if slots is not None else "UNMEASURED"}\t-\t\t{"" if slots is None else slots}\tAGENT_CAP_DEFAULT\t{tsvc(slots_note)}')
+    print(f'decided_scan\t-\t{"MEASURED" if backlog_ok and not decided_unread else "PARTIAL"}\t-\t\t{len(STALLED)}\ttask-manager\t{tsvc(decided_line)}')
+    print(f'self_beat\t{tsvc(self_sid or "-")}\t{"UNMEASURED" if beat_min is None else "MEASURED"}\t-\t{"" if beat_min is None else beat_min}\t\tlast-pulse\t{tsvc(beat_line)}')
     for o in OFFERS: print('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))))
     print(f'stale_beacons\t-\t-\t-\t\t{len(stale_traces)}\tfarol\trastro fora do TTL, sem peer')
     for e in events: print(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
@@ -2461,8 +2615,9 @@ if fmt == '--tsv' or _tsv_out:
 
 head = f'baton-pulse · {iso(now)} · sha {sha}'
 cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured else 'sessões NÃO MEDIDAS (nenhuma fonte legível): não é zero'
-# DESPACHAR vem ANTES de tudo, em todo formato: no --quiet e no relatório a 1ª linha é a ação exigida (SAC-584)
+# DESPACHAR vem no topo, em todo formato; só o DECIDIDO E PARADO sai antes dele (SAC-584, KG-vps-517)
 if fmt != '--tsv':
+    for x in STALLED: print(sline(x))   # KG-vps-517: a decisão do maestro vem antes da oferta
     for o in DISPATCH: print(dline(o))
     if DRAIN: print(drline(DRAIN))   # SAC-1293: junto com o DESPACHAR, antes de tudo
     if OFFLOAD: print(ofline(OFFLOAD))
@@ -2472,13 +2627,15 @@ if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
-    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line}' + (f' · {unm}' if unm else ''))
+    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + (f' · {unm}' if unm else ''))
     sys.exit(0)
 print(f'# {head}')
 print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} · transcript={"stat de " + proj_dir if proj_ok else "não medido"} · '
       f'em voo=decide-census rc {dc_rc} · perguntas={ask_dir} · parked={park_p}{" (" + str(len(park_rows)) + " linha(s))" if park_rows is not None else (" (ausente: ninguém parado por ordem)" if park_st == "absent" else " (" + park_st + ": NÃO MEDIDO)")} · '
       f'rótulos={own_p if own_rows is not None else ("derivados" if own_st == "absent" else "derivados (" + own_st + ")")} · ociosa após {idle_min}min · papel={role or "?"}')
 print(f'backlog: {sum(len(v) for v in BACKLOG.values())} card(s) pronto(s) com dono ({bl_src}{bl_local_desc}) · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)}' if backlog_ok else f'backlog: NÃO MEDIDO ({bl_src}) · espera declarada nos nós: {node_wait} · nós adiantáveis: {len(ADV)}')
+print(decided_line)
+print(beat_line)
 print(slots_note)
 print(f'pastas de config extras: {len(CFG)} ({cfg_src})' + (': ' + ', '.join(tilde(c) for c, _, _ in CFG) + ' · delas só a lista de peers e o stat dos transcripts; subagentes delas NÃO lidos (conteúdo)' if CFG else ''))
 print(f'classes: {cls_line}')
