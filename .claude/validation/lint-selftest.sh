@@ -78119,6 +78119,20 @@ LINT
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 fase 1'; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 'SAC-9 phase 2'
     o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"; [ "${rc}" = 0 ]; }
   _eccase "fase N nos args do card do ciclo cobre a fase" "(sub in (r.get('cards') or []) or ph.search(str(r.get('args') or '')))" "(sub in (r.get('cards') or []))" _ec_w2
+  # (w8) a forma que a dica de work ensina é a que o recibo aceita: os args saem da própria dica, com o <N> trocado
+  # (SAC-1001: a dica dizia «o número da fase», e `SAC-984 1` não cobria a fase 1)
+  _ec_w8() { local h o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    h="$(_ec "$1" next SAC-9 2>&1)"; h="${h#*/engineer:work }"; h="${h%% (*}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 "${h//<N>/1}"; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-9 "${h//<N>/2}"
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="dica «${h}» rc=${rc} ${o}"
+    [[ "${h}" == *'<N>'* ]] && [ "${rc}" = 0 ]; }
+  _eccase "os args que a dica de work ensina cobrem a fase" "/engineer:work {c} fase <N> (uma vez" "/engineer:work {c} <N> (uma vez" _ec_w8
+  # (w9) número sem «fase» não cobre: um recibo que só fez a fase 1 e cita «2 arquivos» logo depois do card não fecha a fase 2
+  _ec_w9() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TD2}"
+    _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-9 'SAC-9 2 arquivos alterados, fase 1'
+    o="$(_ec "$1" advance SAC-9 work 2>&1)"; rc=$?; rm -rf "${sb}/td/.claude/sessions"; EC_WHY="rc=${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -q 'fase 2 (SAC-11)' <<< "${o}" && ! grep -q 'fase 1 (SAC-10)' <<< "${o}"; }
+  _eccase "número sem «fase» nos args não cobre a fase" "(?:fase|phase)\s*{n}" "(?:fase|phase)?\s*{n}" _ec_w9
   # (w3) a subtarefa da fase fora de Done recusa como artefato, nomeando a fase
   _ec_w3() { local o rc; EC_POL=required _ec_state full "${sb}/td" "${VT}"; _ec_map; _ec_card "${AC}" '[]' "${TO2}"
     _ec_rcpt work 2026-12-02T09:30:00.000000Z SAC-10; _ec_rcpt work 2026-12-02T09:31:00.000000Z SAC-11
