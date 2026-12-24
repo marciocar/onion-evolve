@@ -3,18 +3,18 @@ branch: fix/sac-1626-timer-opens-session
 pr: pendente
 date: 2026-12-23
 reviewed_diff_sha256: pendente
-reviewed_head: 19c586d15381b08aa30417782cef8fadcaeb758c
-findings_total: 0
-findings_real: 0
+reviewed_head: e9055fbacbb6a0fcc3c224ee4e8bf64d6817a84a
+findings_total: 2
+findings_real: 2
 findings_blocking: 0
-tokens: 134234
-duration_min: 5
+tokens: 0
+duration_min: 8
 findings_fixed: 0
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: "um refutador isolado no notebook, só leitura, sem contexto anterior; leu esta mudança junto com o ramo do lint, no commit 19c586d1, antes da separação"
-nota: "tokens e duração são os da leitura inteira, dos dois ramos juntos; o refutador julgou esta parte por leitura, e quem a executou foi a bancada"
+reviewer: "refutador isolado, agente novo, só leitura; refez a leitura no commit que entra, porque o lido antes (19c586d1) só existia no notebook"
+nota: "tokens não medidos; o refutador provou por execução a montagem do texto, com um claude falso; a família baton_pulse não rodou com ele, por carga, e quem a cobra neste head é o pré-voo do fechamento"
 ---
 
 # Passada adversarial: `fix/sac-1626-timer-opens-session`
@@ -27,11 +27,13 @@ nota: "tokens e duração são os da leitura inteira, dos dois ramos juntos; o r
 
 ## Achados
 
-Nenhum. O refutador confirmou que o texto só expande as duas variáveis que deve, e que o mutante morre pelo rastro, antes
-das outras asserções.
+Dois, nenhum bloqueante, os dois nos limites. Na montagem do texto com um `claude` falso, a versão nova não deixou rastro e
+a antiga deixou; a única diferença entre os dois textos é a linha do comentário.
 
 ## Limites declarados
 
 - Medido antes da cura: 12 sessões reais por rodada da `baton_pulse`, gravadas no registro da árvore. Unit já instalada
   com o texto antigo não é reescrita: basta rodar o ato de novo.
 - Só este instalador foi curado; a busca pelo mesmo erro em `ops/` não achou outro.
+- A proteção do caso `tm1` cobre só o `claude`: uma crase futura com outro comando nesse texto não deixaria rastro.
+- A unit já instalada nesta máquina tem o comentário estragado; as diretivas estão certas, e o `status` acusa a diferença.
