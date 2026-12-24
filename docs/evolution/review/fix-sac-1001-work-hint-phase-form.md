@@ -2,8 +2,7 @@
 branch: fix/sac-1001-work-hint-phase-form
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: 2a90d1bbfca22ea4a48baef006aa303f4bb14f5f8c070744df66b160f3b180fd
-reviewed_code_sha256: 048fb5fb365d045bc9945c1bf5815e4393cdd7b5e619c312992a172bec83df05
+reviewed_diff_sha256: pendente
 reviewed_head: e8a7d3f5975494c7061f09825d4ad2810d21fc9e
 findings_total: 8
 findings_real: 8
@@ -51,3 +50,9 @@ Rodada 2, sobre a cura atual, APPROVED:
 
 - Como o Linear exibe «<N>» no comentário do card não foi medido.
 - A bancada completa não rodou nessa cabeça.
+
+## Correção do selo
+
+O `reviewed_code_sha256` gravado na entrega não correspondia ao commit lido: a origin/main da cópia de origem estava velha.
+Medido com `onion_codehash_at`: o código do `reviewed_head` e o da ponta dão o mesmo hash. O selo volta a `pendente` para o
+motor o calcular e conferir.
