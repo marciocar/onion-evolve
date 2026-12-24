@@ -2,8 +2,7 @@
 branch: fix/sac-1027-lost-comment-reply
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: 16ec707ed253ced8a1b15cf49b5d0d479934fae22fe718f1a3129225d494cab0
-reviewed_code_sha256: 480ec77366aa78e6b7d60a8d0a4ca5e92a254a407f3e726b6b4d993ea97c7d36
+reviewed_diff_sha256: pendente
 reviewed_head: 263a0ebcbdc94a5958ac127985d357361fb2d30d
 findings_total: 33
 findings_real: 33
