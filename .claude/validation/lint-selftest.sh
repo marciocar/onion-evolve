@@ -55247,8 +55247,15 @@ bad-names|response|"failures"|"x"
 bad-names|response|"skips": \[\]|"skips": "nenhum"
 bad-names|response|"skips": \[\]|"skips": [""]
 unnamed-failure|response|"rc": 0~"rc": 1~;s~"failed": 0|"failed": 2
+unnamed-failure|response|"rc": 0~"rc": 1~;s~"failures": \[\]~"failures": ["a"]~;s~"failed": 0|"failed": 2
+unnamed-failure|response|"failures": \[\]|"failures": ["a"]
 unnamed-skip|response|"skipped": 0|"skipped": 1
-rc-contradicts-counts|response|"failures": \[\]~"failures": ["a"]~;s~"failed": 0|"failed": 2
+unnamed-skip|response|"skips": \[\]|"skips": ["a"]
+bad-rc|response|"rc": 0|"rc": 256
+bad-rc|response|"rc": 0|"rc": -1
+bad-counts|response|"skipped": 0|"skipped": -1
+bad-load|response|4\.2|true
+rc-contradicts-counts|response|"failures": \[\]~"failures": ["a", "b"]~;s~"failed": 0|"failed": 2
 nothing-ran|response|"passed": 3|"passed": 0
 CASES
 
@@ -55269,6 +55276,9 @@ CASES
   _gm_msg response '1\.5' 'NaN'; _gm "${clean}"; [ "${rc}" = 2 ] && intact=0 || intact=1
   sed 's/, parse_constant=no_constant//' "${sut}" > "${mut}"; _gm "${mut}"; [ "${rc}" = 2 ] && ok=0 || ok=1
   _prove_mutation "gateway-message: (e) número não finito ⇒ rc 2" "${sut}" "${mut}" "${intact}" "${ok}"
+  python3 -I -c 'print("["*100000)' > "${msg}"; _gm "${clean}"; [ "${rc}" = 2 ] && [[ "${out}" != *Traceback* ]] && intact=0 || intact=1
+  sed 's/, RecursionError)/)/' "${sut}" > "${mut}"; _gm "${mut}"; [ "${rc}" = 2 ] && [[ "${out}" != *Traceback* ]] && ok=0 || ok=1
+  _prove_mutation "gateway-message: (e) aninhamento profundo ⇒ rc 2" "${sut}" "${mut}" "${intact}" "${ok}"
   printf '{' > "${msg}"; _gm "${clean}"; intact="${rc}"; rm -f "${msg}"; _gm "${clean}"
   if [ "${intact}" = 2 ] && [ "${rc}" = 2 ]; then record_pass "gateway-message: (e) JSON quebrado e arquivo ausente ⇒ rc 2"
   else record_fail "gateway-message: (e) ilegível" "quebrado rc=${intact}, ausente rc=${rc}"; fi

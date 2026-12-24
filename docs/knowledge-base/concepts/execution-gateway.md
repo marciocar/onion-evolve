@@ -84,7 +84,7 @@ segue dona do repo dela.
 - `counts` traz o que o comando imprimiu. Comando que não conta casos vale um: passou ou falhou.
 - `load_max` é a maior carga de 1 minuto na rodada, e `ran_alone` diz se nada pesado rodou junto. `seconds` sem os
   dois engana: em 2026-12-24 a mesma prova levou 611 s com a máquina livre e 1479 s com ela cheia.
-- `failures` e `skips` trazem os **nomes** do que falhou (mutante vivo inclusive) e do que foi pulado. Só a conta não
+- `failures` e `skips` trazem os **nomes** do que falhou (mutante vivo inclusive) e do que foi pulado, um por contado. Só a conta não
   diz ao dono o que curar.
 - `tree_clean_before` e `tree_clean_after` dizem se a árvore estava limpa. Se estava suja antes, o teste não foi
   do commit pedido, e o resultado não serve como prova dele.
@@ -122,13 +122,15 @@ teste se refaz. Condições para o verde valer em todos os andares:
 
 - o resíduo de revisão dos andares de baixo já está selado quando a pilha é montada;
 - a base da main tem recibo do mesmo dia UTC (`import --as-base`), e cada andar entra com `import --baseline-main`;
-- os recibos de todos os andares são importados antes do primeiro merge.
+- os recibos de todos os andares são importados antes do primeiro merge;
+- o recibo vence em 24 h, e o parcial (só famílias) só entra com `--baseline-main`.
 
 O verde, da bancada completa ou só das famílias selecionadas, viaja como **recibo**, sem rodar de novo na VPS:
 
 1. no gateway, `ops/testing/preflight-receipt.sh emit` (core-only) grava o recibo da rodada;
 2. o JSON é lido inteiro antes do push, porque o repo é público, e vai ao ramo `backup/receipt-<sha curto>`. Só
-   sobe com 0 falhas e com pulado que esteja na lista da casa (`ops/testing/preflight-receipt-skips.tsv` (core-only));
+   sobe com 0 falhas e com pulado que esteja na lista da casa (`ops/testing/preflight-receipt-skips.tsv` (core-only)).
+   A exceção é a base da main com falha conhecida: ela sobe com cada falha pelo nome, depois do sim do core;
 3. na VPS, `ops/testing/preflight-receipt.sh import` (core-only) confere e aproveita o verde daquela árvore.
 
 A resposta diz o que aconteceu; o recibo é o que a máquina aceita. O CI segue sendo o juiz do merge.

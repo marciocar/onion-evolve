@@ -15,7 +15,7 @@
 #                  load_max (maior carga de 1 min na rodada) · ran_alone (true ou false) · failures e skips (listas de nomes) ·
 #                  tree_clean_before e tree_clean_after (true ou false)
 # Contradição também recusa: rc 0 com falha contada (rc-contradicts-counts) e rc 0 sem nenhum caso rodado (nothing-ran).
-# Falha ou pulado contado sem nome também recusa (unnamed-failure, unnamed-skip): quem pediu precisa saber QUAL.
+# A lista de nomes tem o tamanho da contagem (unnamed-failure, unnamed-skip), para mais e para menos: quem pediu precisa saber QUAL.
 # TETO: confere a forma, não a verdade. Não vê se o commit existe, se o prazo já passou, se quem assina é quem diz ser
 #   nem se as contagens são as da rodada. Árvore suja e rc diferente de 0 são respostas válidas: quem pediu as julga.
 #   Campo a mais é ignorado.
@@ -65,7 +65,7 @@ elif kind == "request":
     for field in ("id", "from", "repo", "branch"):
         if (not text_ok(get(field))): bad("missing-field", f"falta {field}")
     if (not commit_ok(get("commit"))): bad("bad-commit", "commit tem de ter 40 hex minúsculos")
-    if (not text_ok(get("command"))): bad("bad-command", "falta o comando, em uma linha")
+    if (not text_ok(get("command"))): bad("bad-command", "falta o comando, em uma linha e sem TAB")
     if (not deadline_ok(get("deadline"))): bad("bad-deadline", "prazo tem de ser AAAA-MM-DDTHH:MM:SSZ")
     if (get("priority") not in ("P1", "P2", "P3")): bad("bad-priority", "prioridade tem de ser P1, P2 ou P3")
 else:
@@ -82,8 +82,8 @@ else:
     for field in ("failures", "skips"):
         if (not names_ok(get(field))): bad("bad-names", f"{field} tem de ser lista de nomes, vazia se não houve")
     if counts_ok:
-        if (counts["failed"] > 0 and get("failures") == []): bad("unnamed-failure", "falha contada sem o nome dela")
-        if (counts["skipped"] > 0 and get("skips") == []): bad("unnamed-skip", "pulado contado sem o nome dele")
+        if (names_ok(get("failures")) and len(get("failures")) != counts["failed"]): bad("unnamed-failure", "a lista failures não tem um nome por falha contada")
+        if (names_ok(get("skips")) and len(get("skips")) != counts["skipped"]): bad("unnamed-skip", "a lista skips não tem um nome por pulado contado")
     for field in ("tree_clean_before", "tree_clean_after"):
         if (type(get(field)) is not bool): bad("missing-tree-state", f"{field} tem de ser true ou false")
     if rc_ok and counts_ok and rc == 0:
