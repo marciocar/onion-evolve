@@ -116,9 +116,11 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False)
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
         if not calls:   # o /api/scene só quer os postos: não espera as fontes do calls
             return result
+        seats = set()
         try:
             result["calls"] = scene_calls.project(scene, result, census, operator=operator, demo=demo, asks_reader=asks_reader,
-                                                  sessions_reader=sessions_reader)
+                                                  sessions_reader=sessions_reader, seats=seats)
+            scene_calls.light(result, seats)
         except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
             result["calls"] = scene_calls.unmeasured(f"a projeção falhou ({type(exc).__name__})")
         result["scene_rev"] = scene_json(result if not refusal else None)["rev"]

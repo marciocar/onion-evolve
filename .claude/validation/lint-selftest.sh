@@ -82793,7 +82793,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   # (e) o retrato da demo resolve cada ator pela classe medida e conta a «sua vez»
   _sc_ad "${ad}" "${demo_tsv}"
   j="$(_sc_j '",".join(a["id"]+"="+a["state"] for a in d["actors"])+"|"+str(d["attention"])+"|"+str(len(d["rev"] or ""))')"
-  if [ "${rc}" = "0" ] && [ "${j}" = "core=working,hub=waiting,curation=idle,ops=unreachable|2|64" ]; then record_pass "scene: (e) o adaptador resolve os 4 atores da demo, conta 2 na «sua vez» e dá a revisão sha256"
+  if [ "${rc}" = "0" ] && [ "${j}" = "core=working,hub=waiting,curation=idle,ops=unreachable|0|64" ]; then record_pass "scene: (e) o adaptador resolve os 4 atores da demo, sem nenhum na «sua vez» (a demo não tem pedido), e dá a revisão sha256"
   else record_fail "scene: (e)" "rc=${rc} lido=${j}: $(_emit "${out}" | head -c 300)"; fi
   # (f) cabeçalho fora do contrato é RECUSA (rc 1), nunca colunas adivinhadas
   { printf 'kind\tref\tclasse\trepo\tidle_min\tqueue\tsource\tdetail\n'; tail -n +2 "${demo_tsv}"; } > "${sb}/bad-header.tsv"
@@ -83582,12 +83582,19 @@ PY
 import sys, copy, yaml
 base = yaml.safe_load(open(sys.argv[1], encoding="utf-8")); out = sys.argv[2]
 def w(name, s): yaml.safe_dump(s, open(f"{out}/{name}.yaml", "w", encoding="utf-8"), allow_unicode=True, sort_keys=False)
-s = copy.deepcopy(base); del s["states"]["waiting"]["next"]; w("attention-without-next", s)
-s = copy.deepcopy(base); del s["states"]["waiting"]["attention"]; w("needs-you-without-attention", s)
+s = copy.deepcopy(base); s["states"]["waiting"]["attention"] = True; w("attention-without-next", s)
+s = copy.deepcopy(base); s["states"]["waiting"]["next"]["who"] = "you"; w("needs-you-without-attention", s)
 s = copy.deepcopy(base); s["states"]["waiting"]["next"]["who"] = "maestro"; w("next-bad-who", s)
 s = copy.deepcopy(base); s["states"]["waiting"]["next"]["label"] = "  "; w("next-empty-label", s)
-# o 1º estado que pede o dono passa a ser trabalho do agente: sem attention, sem needs_you (hub deixa de contar)
-s = copy.deepcopy(base); del s["states"]["waiting"]["attention"]; s["states"]["waiting"]["next"]["who"] = "agent"; w("waiting-agent", s)
+# (KG-vps-634) o estado que chama o dono reprova em qualquer nome, até sem map que leve a ele: ao `absent` o adaptador chega sozinho
+def owner(name): s = copy.deepcopy(base); s["states"][name] = {"sentence": "Precisa de você", "attention": True, "next": {"who": "you", "kind": "k", "label": "Fazer"}, "visual": {"pose": "wave", "color": "#3FBF6F"}}; return s
+w("owner-any", owner("asks")); w("owner-absent", owner("absent"))
+# a sessão parada, fora do ar ou sumida não é «trabalhando»: quem desenha lê who=agent como luz de trabalho
+def agent(name): s = copy.deepcopy(base); s["states"][name] = dict(s["states"]["working"], visual={"pose": "rest", "color": "#112233"}); return s
+s = copy.deepcopy(base); s["actors"][1]["binding"] = dict(s["actors"][1]["binding"], map={"IDLE_WITH_QUEUE": "working"}); w("work-map", s)
+s = copy.deepcopy(base); s["discover"] = {"source": "baton-pulse", "kind": "session", "key": "repo", "map": {"ACTIVE": "working", "UNREACHABLE": "working"}, "room_default": "sessions", "absent_after": 60}; w("work-discover", s)
+s = copy.deepcopy(base); s["default_state"] = "working"; w("work-default", s)
+w("work-absent", agent("absent")); w("work-unmeasured", agent("unmeasured"))
 PY
   for code in attention-without-next needs-you-without-attention; do
     _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
@@ -83599,18 +83606,34 @@ PY
     if [ "${rc}" = "1" ] && grep -q 'scene-lint: shape ' <<< "${out}"; then record_pass "scene: (k1) ${code} reprova pela forma (rc 1)"
     else record_fail "scene: (k1) ${code}" "esperado rc 1 shape, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
   done
-  _sc_lint "${sc}/scene_lint.py" "${sb}/waiting-agent.yaml"
-  if [ "${rc}" = "0" ]; then record_pass "scene: (k1) a cena em que o estado pertence ao agente (sem attention) é válida (a fixture do caso k2)"
-  else record_fail "scene: (k1) waiting-agent" "fixture válida reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
-  # (k2) o adaptador deriva needs_you do dado (next.who == you): a demo conta 2 (hub, ops), o agente e o ocioso não contam
+  # (k1b) KG-vps-634: só um pedido na mesa chama o dono, e só a classe ACTIVE diz «trabalhando». Cada fixture reprova por um
+  #       código só, e o MUTANTE sem aquela conferência deixa passar a mesma cena.
+  mkdir -p "${sb}/mutown"; cp "${sc}/adapter_baton_pulse.py" "${sb}/mutown/"; cp -r "${sc}/schema" "${sb}/mutown/"
+  local own_n own_c own_a own_r own_got
+  while IFS='~' read -r own_n own_c own_a own_r; do
+    own_a="${own_a//\\n/$'\n'}"; own_r="${own_r//\\n/$'\n'}"
+    _sc_lint "${sc}/scene_lint.py" "${sb}/${own_n}.yaml"; own_got="$(grep -o 'scene-lint: [a-z-]*' <<< "${out}" | sort -u | tr '\n' '|')"
+    if [ "${rc}" = "1" ] && [ "${own_got}" = "scene-lint: ${own_c}|" ]; then record_pass "scene: (k1b) ${own_n} reprova só com ${own_c}"
+    else record_fail "scene: (k1b) ${own_n}" "esperado rc 1 e só esse código, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
+    if _scene3d_mutate "${sc}/scene_lint.py" "${sb}/mutown/scene_lint.py" "${own_a}" "${own_r}"; then
+      _sc_lint "${sb}/mutown/scene_lint.py" "${sb}/${own_n}.yaml"
+      if [ "${rc}" = "0" ]; then record_pass "scene: (k1b) mutante sem a conferência do ${own_n} deixa passar a cena: o caso o pega"
+      else record_fail "scene: (k1b) mutante ${own_n}" "a cena reprovou por outro motivo: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
+    else record_fail "scene: (k1b) mutante ${own_n}" "âncora não casou 1 vez no scene_lint.py: ${own_a}"; fi
+  done <<'OWN'
+owner-any~owner-state-from-measure~        if you:\n~        if False:\n
+owner-absent~owner-state-from-measure~        if you:\n~        if False:\n
+work-map~idle-state-as-working~no_false_work(st, f"{p}.binding.map.{cls}")~pass
+work-discover~idle-state-as-working~no_false_work(st, f"$.discover.map.{cls}")~pass
+work-default~idle-state-as-working~no_false_work(ds, "$.default_state")~pass
+work-absent~idle-state-as-working~("absent", "unmeasured")~("unmeasured",)
+work-unmeasured~idle-state-as-working~("absent", "unmeasured")~("absent",)
+OWN
+  # (k2) a demo não chama ninguém: a sessão ociosa com fila (hub) e a fora do ar (ops) são da batuta (KG-vps-634)
   _sc_ad "${ad}" "${demo_tsv}"
   j="$(_sc_j 'str(d["needs_you"])+"|"+",".join(a["id"]+"="+str(a["needs_you"])+":"+(a["next"]["who"] if a["next"] else "-") for a in d["actors"])')"
-  if [ "${rc}" = "0" ] && [ "${j}" = "2|core=False:agent,hub=True:you,curation=False:-,ops=True:you" ]; then record_pass "scene: (k2) o adaptador deriva needs_you de next.who=you: conta 2 (hub e ops), o agente e o ocioso não contam"
+  if [ "${rc}" = "0" ] && [ "${j}" = "0|core=False:agent,hub=False:system,curation=False:-,ops=False:system" ]; then record_pass "scene: (k2) nenhuma classe medida chama o dono: a ociosa com fila (hub) e a fora do ar (ops) são da batuta"
   else record_fail "scene: (k2)" "rc=${rc} lido=${j}"; fi
-  if out="$(python3 -I "${ad}" "${sb}/waiting-agent.yaml" --tsv "${demo_tsv}" 2>&1)"; then rc=0; else rc=$?; fi
-  j="$(_sc_j 'str(d["needs_you"])+"|"+str(d["attention"])')"
-  if [ "${rc}" = "0" ] && [ "${j}" = "1|1" ]; then record_pass "scene: (k2) com o estado do hub passado ao agente a contagem cai de 2 para 1 (needs_you vem do dado)"
-  else record_fail "scene: (k2) agente" "rc=${rc} lido=${j} (esperado 1|1: o ops segue pedindo o dono)"; fi
   # (k3) needs_you vem de next.who, não de attention: o resolve() direto (sem o lint, que barra a divergência) numa cena
   #      com attention num estado do agente dá needs_you 0; o MUTANTE (needs_you tirado de attention) dá 1.
   _sc_res() {  # $1 = adaptador · imprime o needs_you do ator hub numa cena com attention + next.who=agent
@@ -83620,7 +83643,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(sys.argv[1]))
 import adapter_baton_pulse as a
 scene = yaml.safe_load(open(sys.argv[2], encoding="utf-8"))
-scene["states"]["waiting"]["next"]["who"] = "agent"   # attention segue true: o lint recusaria, o resolve() não
+scene["states"]["waiting"].update(attention=True); scene["states"]["waiting"]["next"]["who"] = "agent"   # o lint recusaria os dois, o resolve() não
+scene["states"]["unreachable"].update(attention=True); scene["states"]["unreachable"]["next"]["who"] = "you"
 res, _ = a.resolve(scene, sys.argv[3])
 print([x["needs_you"] for x in res["actors"] if x["id"] == "hub"][0], res["needs_you"])
 PY
@@ -83674,22 +83698,35 @@ PY
   if command -v curl >/dev/null 2>&1; then
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
     j="$({ curl -s -o /dev/null -w '%{http_code}:%{content_type}' "${u}/scene-core.js"; printf '|'; curl -s "${u}/api/scene" | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(d["states"]["waiting"]["next"]["who"])'; } 2>/dev/null)"; _sc_srv_down
-    if [ "${j}" = "200:text/javascript; charset=utf-8|you" ]; then record_pass "scene: (k6) o servidor entrega o /scene-core.js (200, text/javascript) e o /api/scene leva next.who dos estados"
+    if [ "${j}" = "200:text/javascript; charset=utf-8|system" ]; then record_pass "scene: (k6) o servidor entrega o /scene-core.js (200, text/javascript) e o /api/scene leva next.who dos estados"
     else record_fail "scene: (k6)" "lido=«${j}»"; fi
   else record_skip "scene: (k6) sem curl: a rota /scene-core.js não foi medida"; fi
-  # (k7) NO NAVEGADOR: a cápsula mostra 2 e o botão leva ao 1º item, no 2D e no /3d (sem WebGL aqui o /3d cai no 2D, e a
+  # (k7) NO NAVEGADOR, com duas perguntas vivas no registro (KG-vps-634): a cápsula mostra 2 e o botão leva ao 1º item, no 2D e no /3d (sem WebGL aqui o /3d cai no 2D, e a
   #      cápsula é a mesma função). O MUTANTE (contagem fixa em 0 no scene-core.js servido) não chega a 2.
   if [ -z "${br}" ] || ! command -v curl >/dev/null 2>&1; then record_skip "scene: (k7) sem navegador headless (ou curl): a cápsula não foi medida no navegador, só pelos casos k4 e k5"
   else
     local dom2 dom3 domm
-    _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
+    # o servidor da pasta ao lado, na demo, mas com a mesa lida de verdade: só o demo=True (que não lê fonte real) sai do caminho
+    cat > "${sb}/k7srv.py" <<'K7'
+import os, sys, time
+here = os.environ["K7_DIR"]; asks = os.environ["ONION_ASK_DIR"] = os.environ["K7_ASKS"]; sys.dont_write_bytecode = True; sys.path.insert(0, here)
+os.makedirs(asks, mode=0o700, exist_ok=True); now = int(time.time())
+for repo in ("demo-hub", "demo-ops"):
+    open(os.path.join(asks, repo + "#Q_K7.ask"), "w").write(f"{repo}#Q_K7\tdona\tsid-1\t{now - 60}\t{now + 3600}\tqual?\n")
+import scene_calls, scene_server
+scene_calls.ASK_TOOL, real = os.environ["K7_ASK_TOOL"], scene_calls.project
+scene_calls.project = lambda *a, **k: real(*a, **dict(k, demo=False))
+sys.exit(scene_server.main(sys.argv[1:]))
+K7
+    local -x K7_DIR="${sc}" K7_ASK_TOOL="${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" K7_ASKS="${sb}/k7asks"
+    _sc_srv_up "${sb}/k7srv.py"; u="$(cat "${sb}/url")"
     dom2="$(_scene3d_dom "${u}/")"; dom3="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
     rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutk7/viewer/scene-core.js" "String(m.count)" "'0'"; then
-      _sc_srv_up "${sb}/mutk7/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_scene3d_dom "${u}/")"; _sc_srv_down
+      K7_DIR="${sb}/mutk7"; _sc_srv_up "${sb}/k7srv.py"; u="$(cat "${sb}/url")"; domm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${dom2}" ]; then record_skip "scene: (k7) o navegador (${br##*/}) não devolveu DOM: a cápsula não foi medida"
-      elif grep -q 'id="yourmove-n" class="count">2<' <<< "${dom2}" && grep -q 'Seu próximo passo: Despachar o card da fila' <<< "${dom2}" \
-        && grep -q 'id="yourmove-n" class="count">2<' <<< "${dom3}" && grep -q 'Seu próximo passo: Despachar o card da fila' <<< "${dom3}" \
+      elif grep -q 'id="yourmove-n" class="count">2<' <<< "${dom2}" && grep -q 'Seu próximo passo: Responder ao pedido' <<< "${dom2}" \
+        && grep -q 'id="yourmove-n" class="count">2<' <<< "${dom3}" && grep -q 'Seu próximo passo: Responder ao pedido' <<< "${dom3}" \
         && ! grep -q 'id="yourmove-n" class="count">2<' <<< "${domm}"; then
         record_pass "scene: (k7) no navegador (${br##*/}) a cápsula conta 2 e o botão diz o 1º item, no 2D e no /3d; o mutante com a contagem em 0 não chega a 2"
       else record_fail "scene: (k7)" "2D=$(grep -c 'class="count">2<' <<< "${dom2}") 3D=$(grep -c 'class="count">2<' <<< "${dom3}") mutante=$(grep -c 'class="count">2<' <<< "${domm}")"; fi
@@ -85055,8 +85092,8 @@ elif check == "shape":
     ok = not any(shape(d) for d in good) and shape(bad) and shape(bad2) and all(d["items"] for d in good[:3])
 elif check == "session-unmeasured":   # sem o claude no PATH a sessão é não medida, com o motivo, nunca vazia
     s = src(run(), "session"); ok = s["status"] == "unmeasured" and s["reason"] and s["at"] is None
-elif check == "idle-queue":   # o hub da demo está IDLE_WITH_QUEUE e «sua vez»: é da batuta, não entra
-    ok = any(a["class"] == "IDLE_WITH_QUEUE" and a["needs_you"] for a in state["actors"]) and items(run(), "session") == [] and len(run()["items"]) == 3
+elif check == "idle-queue":   # o hub da demo está IDLE_WITH_QUEUE: é da batuta, não entra na mesa
+    ok = any(a["class"] == "IDLE_WITH_QUEUE" and not a["needs_you"] for a in state["actors"]) and items(run(), "session") == [] and len(run()["items"]) == 3
 elif check == "missing":
     os.remove(census); shutil.rmtree(asks); d = run()
     ok = all(src(d, k)["status"] == "unmeasured" and src(d, k)["reason"] for k in ("ask", "merge")) and d["items"] == []
@@ -85111,13 +85148,32 @@ elif check == "partial":
     put(OK + [end("PARTIAL", "1/2")]); d = run(); ok = src(d, "merge")["status"] == "degraded" and len(items(d, "merge")) == 1
 elif check == "bad-ask":
     ask("demo-core#Q_BAD", 0, 0, raw="demo-core#Q_BAD\tdona\n"); d = run(); ok = src(d, "ask")["status"] == "degraded" and len(items(d, "ask")) == 2
+elif check == "ask-label":   # a pergunta sai sem a chave na frente; sem texto, sai a chave, e o id (o # da resposta) não depende do rótulo
+    got = {i["label"]: i["id"] for i in items(run(operator=True, salt=b"a"), "ask")}; ask("demo-hub#Q_LIVE", NOW - 600, NOW + 3600, "outra")
+    ok = set(got) == {"pergunta-secreta", "demo-ops#Q_OLD"} and got["pergunta-secreta"] in [i["id"] for i in items(run(operator=True, salt=b"a"), "ask")]
+elif check in ("light", "light-stale", "light-live", "light-twice", "light-repo", "light-machine"):   # KG-vps-634: acende o ator que tem pedido aberto de fonte atual, e só ele
+    st, sc, want = copy.deepcopy(state), copy.deepcopy(scene), ["core", "hub"]
+    if check == "light-stale": put(OK + [end()], age=H3); want = ["hub"]
+    if check == "light-twice": ask("demo-hub#Q_B", NOW - 60, NOW + 60, "b")
+    if check == "light-live":   # dois atores do mesmo repo no posto: o fora do ar vem antes, e acende o vivo
+        for d, cls in ((sc, None), (st, "UNREACHABLE")): d["actors"].insert(0, dict(copy.deepcopy([a for a in d["actors"] if a["id"] == "hub"][0]), id="hub-b", **({"class": cls} if cls else {})))
+    if check == "light-repo":   # outro repo no mesmo posto: quem acende é o dono do pedido, não o primeiro vivo
+        for d in (sc, st): d["actors"].sort(key=lambda a: a["id"] == "hub"); d["actors"][-1]["station"] = "sessions/core"
+        put([end()]); want = ["hub"]
+    if check == "light-machine":   # o ator da outra máquina no mesmo posto não acende por pedido desta
+        sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
+        far = copy.deepcopy([a for a in sc["actors"] if a["id"] == "hub"][0]); far["id"] = "longe"; far["binding"]["source"] = "nb"; sc["actors"].insert(0, far)
+        st["actors"].insert(0, dict(copy.deepcopy([a for a in st["actors"] if a["id"] == "hub"][0]), id="longe"))
+    seats = set(); run(sc, st, seats=seats); C.light(st, seats); hub = [a for a in st["actors"] if a["id"] == "hub"][0]
+    ok = sorted(a["id"] for a in st["actors"] if a["needs_you"]) == want and st["needs_you"] == st["attention"] == len(want) \
+        and hub["next"]["who"] == "you" and hub["state"] == "waiting" and hub["class"] == "IDLE_WITH_QUEUE"
 elif check == "maestro-only":
     d = run(operator=True); ok = [i["label"] for i in items(d, "merge")] == ["dono/demo-core#9: titulo-secreto"] and items(d, "merge")[0]["since"] == "2025-12-23T10:00:00Z"
 elif check == "expired":
-    ok = {i["label"].partition(":")[0]: i["state"] for i in items(run(operator=True), "ask")} == {"demo-hub#Q_LIVE": "open", "demo-ops#Q_OLD": "unconfirmed"}
+    ok = {i["label"].partition(":")[0]: i["state"] for i in items(run(operator=True), "ask")} == {"pergunta-secreta": "open", "demo-ops#Q_OLD": "unconfirmed"}
 elif check == "station":
     by = {i["label"].split(":")[0]: i["station"] for i in run(operator=True)["items"]}
-    ok = by == {"demo-hub#Q_LIVE": "sessions/hub", "demo-ops#Q_OLD": "sessions/ops", "dono/demo-core#9": "sessions/core"}
+    ok = by == {"pergunta-secreta": "sessions/hub", "demo-ops#Q_OLD": "sessions/ops", "dono/demo-core#9": "sessions/core"}
 elif check in ("public", "public-station", "public-machine"):
     sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
     sc["discover"] = {"source": "baton-pulse", "kind": "session", "key": "repo", "map": {"ACTIVE": "working"}, "room_default": "sessions", "absent_after": 60}
@@ -85163,6 +85219,13 @@ elif check.startswith("server"):
         except OSError: pass
     elif check == "server-public":
         ok = len(get()["calls"]["items"]) == 2 and "label" not in json.dumps(get()["calls"]) and all(i["label"] for i in serve(operator=True)()["calls"]["items"])
+    elif check == "server-light":   # na resposta de verdade, nas duas visões, o posto aceso não diz tipo, repo, número nem texto do pedido (KG-vps-634)
+        ok = True
+        for d in (get(), serve(operator=True)()):
+            lit = [a for a in d["actors"] if a["needs_you"]]
+            new = json.dumps([{k: a[k] for k in ("sentence", "next", "visual", "attention")} for a in lit], ensure_ascii=False)
+            ok = ok and sorted(a["id"] for a in lit) == ["core", "hub"] and d["needs_you"] == 2 and len({json.dumps([a["sentence"], a["next"]]) for a in lit}) == 1 \
+                and not any(x in new for x in ("secret", "Q_LIVE", "demo-", "dono", "#9", "ask", "merge", "PR", "pergunta"))
     elif check == "server-rev":   # a mudança só no calls também redesenha; sem mudança, a resposta curta traz as idades
         rev = get()["rev"]; time.sleep(C.ASK_TTL_S + 0.6); same = get("?sig=" + rev); ask("demo-ops#Q_NEW", t, t + 600); time.sleep(C.ASK_TTL_S + 0.2)
         ok = same.get("same") is True and same["calls_ages"][0] is None and 0 <= same["calls_ages"][1] <= C.ASK_TTL_S and same["calls_ages"][2] >= 60 and len(get("?sig=" + rev).get("calls", {"items": []})["items"]) == 3
@@ -85192,7 +85255,7 @@ CALLSPY
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
-              stable-reason public-since ask-cache ask-cache-threads server-public server-rev server-cache server-demo server-fails; do
+              stable-reason public-since ask-cache ask-cache-threads ask-label light light-stale light-live light-twice light-repo light-machine server-light server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
     else record_fail "scene: (kc) calls ${kc_c}" "$(_emit "${out}" | tail -3)"; fi
     python3 -I "${sb}/calls.py" "${sb}/kcclean/scene" "${kc_c}" "${sb}" >/dev/null 2>&1 || kc_ctl="${kc_ctl} ${kc_c}"
@@ -85256,7 +85319,17 @@ session-signature~scene_calls.py~("ask", "session"))~("ask",))
 session-signature~scene_calls.py~sorted(calls["items"], key=lambda i: (i["id"], i["state"], i["since"] or ""))~calls["items"]
 session-idle-record~scene_calls.py~clash or rest else~clash else
 session-idle-record~scene_calls.py~status == "idle" and not asks)~status == "idle")
-label-clean~scene_calls.py~clean(f"{r['key']}: {r['question']}" if r.get("question") else r["key"], LABEL_MAX)~f"{r['key']}: {r['question']}"
+label-clean~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~r["question"] or r["key"]
+ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(f"{r['key']}: {r['question']}", LABEL_MAX)
+ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(r["question"], LABEL_MAX)
+light~scene_calls.py~ and it["kind"] in fresh and it["state"] == "open":~ and it["kind"] in fresh:
+light-stale~scene_calls.py~ and it["kind"] in fresh and it["state"] == "open":~ and it["state"] == "open":
+light-live~scene_calls.py~if by_id[i].get("class") not in (None, "UNREACHABLE")~if True
+light-twice~scene_calls.py~                result[field] = result.get(field, 0) + 1~                result[field] = result.get(field, 0) + 2
+light-repo~scene_calls.py~for i in by_id if i in ids]~for i in by_id if by_id[i]["station"] == station]
+light-machine~scene_calls.py~for i in by_id if i in ids]~for i in by_id if by_id[i]["station"] == station]
+server-light~scene_server.py~            scene_calls.light(result, seats)\n~
+server-light~scene_calls.py~            actor.update(copy.deepcopy(OWNER_ASK))~            actor.update(copy.deepcopy(OWNER_ASK), sentence="há um pedido em " + actor["id"])
 label-clean~scene_calls.py~clean(f"{r['ref']}: {r['label']}", LABEL_MAX)~f"{r['ref']}: {r['label']}"
 server-hostile~scene_calls.py~("Cc", "Cf", "Cs", "Zl", "Zp")~("Cc", "Cf", "Zl", "Zp")
 server-net~scene_server.py~    except UnicodeEncodeError:~    except ZeroDivisionError:
@@ -85266,8 +85339,8 @@ server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error"
 server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error": f"internal: {type(exc).__name__}", "scene": scene}
 server-fails~scene_server.py~a projeção falhou ({type(exc).__name__})~a projeção falhou ({exc})
 server-hung~scene_server.py~state_payload(calls=False)~state_payload()
-server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader)~asks_reader=asks_reader)
-idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["needs_you"]]:
+server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader, seats=seats)~asks_reader=asks_reader, seats=seats)
+idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["class"] == "IDLE_WITH_QUEUE"]:
 missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
 missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
 invalid~scene_calls.py~    if lines[0].split("\t") != header:~    if False:

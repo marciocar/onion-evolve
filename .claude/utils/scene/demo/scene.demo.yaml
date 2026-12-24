@@ -15,10 +15,9 @@ states:
     next: {who: agent, kind: work, label: "Aguardar a sessão terminar"}
     visual: {pose: work, color: "#4F9DDE"}
   waiting:
-    sentence: "Precisa de você: fila pronta"
-    attention: true
-    next: {who: you, kind: dispatch, label: "Despachar o card da fila"}
-    visual: {pose: wave, color: "#3FBF6F", badge: attention}
+    sentence: "Ociosa, com fila"
+    next: {who: system, kind: dispatch, label: "A batuta despacha o próximo card"}
+    visual: {pose: rest, color: "#5B8E9B"}
   idle:
     sentence: "Ociosa, sem trabalho"
     visual: {pose: rest, color: "#8A8F98"}
@@ -27,8 +26,7 @@ states:
     visual: {pose: away, color: "#6B6F78"}
   unreachable:
     sentence: "Fora do ar: sem processo"
-    attention: true
-    next: {who: you, kind: restart, label: "Reabrir a sessão"}
+    next: {who: system, kind: restart, label: "A batuta reabre a sessão"}
     visual: {pose: fail, color: "#E5534B", badge: alarm}
   park-unmeasured:
     sentence: "Bloqueada: paradas ilegíveis"
