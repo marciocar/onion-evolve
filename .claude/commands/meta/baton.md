@@ -217,7 +217,9 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
   mesmo com o sha igual, e lista cada oferta (card, dono, sessão).
 - **O que a batida não repete (KG-vps-554, 2026-12-24):** o card recusado com prazo; o épico com fatia aberta (a oferta vai à
   fatia; sem o campo `parent` no provider, a saída diz e oferta como antes; a fatia já em andamento não aparece na lista, e
-  esse épico ainda sai); e, no `--quiet`, o `AGENT_SILENT` de mais de 24 h, contado numa linha. Alarme, PR vermelho,
+  esse épico ainda sai). No `--quiet` saem resumidos, e inteiros no `--tsv` e no `--markdown`: `ESCALATE_WAIT` (uma linha por
+  causa, com a contagem e os 3 primeiros ids por prioridade), `SESSION_NOT_IN_TMUX`, `AGENT_SILENT` de mais de 24 h e o
+  decidido e parado com recusa no prazo (uma linha com os ids, que não deixa a batida calar). Alarme, PR vermelho,
   DRENAR, OFFLOAD e DECIDIDO E PARADO saem sempre, mesmo com o card recusado.
 - **DESPACHAR é ação exigida (SAC-584, 2026-11-29):** quando há vaga livre (a sessão ociosa dona do card, ou vaga de
   agente desta sessão), o load de 1 min está abaixo do RESUME da régua do lease (12) e o card é pronto do dono, a oferta

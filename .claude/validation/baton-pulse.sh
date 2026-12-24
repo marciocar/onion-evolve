@@ -133,7 +133,10 @@
 #                    segue obrigatório. ÉPICO com fatia aberta (o campo `parent` da lista) não é ofertado; a fatia é.
 #                    LIMITE: a lista só traz backlog, unstarted e triage; épico cuja única fatia aberta já está em
 #                    andamento ainda é ofertado. Provider sem o campo `parent`: dito, e a oferta sai como antes.
-#                    AGENT_SILENT de mais de 24 h sai contado numa linha no --quiet; no --tsv e no --markdown, inteiro.
+#                    RESUMO só no --quiet (o --tsv e o --markdown seguem inteiros): AGENT_SILENT de mais de 24 h e
+#                    SESSION_NOT_IN_TMUX contados numa linha cada; ESCALATE_WAIT numa linha por causa, com a contagem e os 3
+#                    primeiros ids por prioridade; o decidido e parado com recusa no prazo numa linha com os ids, sem calar a
+#                    batida. DESPACHAR, ESCALATE_PEER e ESCALATE_NEW_SESSION nunca se resumem.
 #   BATIDA PRÓPRIA   o relatório e o --tsv (`self_beat`) dizem há quantos minutos a sessão --self rodou a batida anterior.
 #   DOIS PROCESSOS   (KG-vps-502) com dois processos no mesmo id, a linha é a do que não está suspenso; empate, a do de
 #                    atividade mais recente. A nota da sessão diz os pids. A ordem da lista de peers não decide.
@@ -2734,7 +2737,10 @@ head = f'baton-pulse · {iso(now)} · sha {sha}'
 cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured else 'sessões NÃO MEDIDAS (nenhuma fonte legível): não é zero'
 # DESPACHAR vem no topo, em todo formato; só o DECIDIDO E PARADO sai antes dele (SAC-584, KG-vps-517)
 if fmt != '--tsv':
-    for x in STALLED: print(sline(x))   # KG-vps-517: a decisão do maestro vem antes da oferta
+    _held = [x for x in STALLED if quiet and x[0] in REFUSED]   # KG-vps-554: já tem dono e prazo no registro; resume, não cala
+    if _held: print(f'DECIDIDO E PARADO, com prazo no registro: {len(_held)} ({", ".join(x[0] for x in _held)}) · o primeiro volta em {iso(min(REFUSED[x[0]] for x in _held))}')
+    for x in STALLED:
+        if x not in _held: print(sline(x))   # KG-vps-517: a decisão do maestro vem antes da oferta
     for o in DISPATCH: print(dline(o))
     if DRAIN: print(drline(DRAIN))   # SAC-1293: junto com o DESPACHAR, antes de tudo
     if OFFLOAD: print(ofline(OFFLOAD))
@@ -2776,8 +2782,13 @@ if quiet:
     print(f'- sha do estado: {sha}')
     for s in sess_sorted:
         if s['cls'] == 'IDLE_WITH_QUEUE': print(f'- IDLE_WITH_QUEUE: {s["name"] or s["sid"][:8]} ({os.path.basename(s["cwd"])}) · {len(s["queue"])} item(ns) de fila')
+    _waits = {}   # KG-vps-554: a espera sai numa linha por CAUSA (medido em 24/12: 330 das 394 linhas); a LADDER já vem por prioridade
     for x in LADDER:
-        if x[0] == 'ESCALATE_WAIT': print(f'- {lline(x)}')
+        if x[0] == 'ESCALATE_WAIT':
+            _why = x[5].removeprefix('espera declarada: ')
+            _waits.setdefault('card abaixo de P2, sem sessão par dona ociosa' if _why.startswith('sem sessão par dona ociosa') else _why, []).append(x[1])
+    for _why, _ids in _waits.items():
+        print(f'- ESCALATE_WAIT: {len(_ids)} card(s) · {_why} · {", ".join(_ids[:3])}' + (f' e mais {len(_ids) - 3}' if len(_ids) > 3 else '') + ' · conjunto inteiro no --tsv')
     if OFFERS: print(f'- oferta pendente: {len(OFFERS)} (a batida não cala enquanto houver; oferta é informação, não despacho)')
     for o in OFFERS: print(f'- OFERTA ({o[4]}): {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]}' + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
     for p in prs:
@@ -2786,7 +2797,10 @@ if quiet:
     if _old: print(f'- AGENT_SILENT há mais de 24 h: {len(_old)} (um a um no --tsv e no --markdown)')
     for a in [x for x in AG if not x['old']]:
         if a['cls'] in AG_ALERT: print(f'- {a["cls"]}: {a["aid"]} da sessão {a["sid"][:8]} ({a["desc"] or "—"}) · {a["note"]}' + (f' · pendente: {md_code(a["cmd"])}' if a['cmd'] else ''))
-    for c, p, note, cure in HY: print(f'- {c}: {note} · cura: {md_code(cure)}')
+    _notmux = [stag(p) for c, p, _, _ in HY if c == 'SESSION_NOT_IN_TMUX']
+    if _notmux: print(f'- SESSION_NOT_IN_TMUX: {len(_notmux)} sessão(ões) fora do tmux ({", ".join(_notmux)}) · a cura de cada uma no --tsv e no --markdown')
+    for c, p, note, cure in HY:
+        if c != 'SESSION_NOT_IN_TMUX': print(f'- {c}: {note} · cura: {md_code(cure)}')
     for p in PIECES:
         if p['cls'] in PIECE_ALERT: print(f'- {p["cls"]}: {p["id"]} · dono {p["owner"]} ({p["osrc"]}) · {p["note"]}' + (f' · arranque: {md_code(p["card"])}' if p['card'] else ''))
     sys.exit(0)
