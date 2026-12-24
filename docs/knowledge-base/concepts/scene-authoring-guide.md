@@ -311,8 +311,8 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 
 ```json
 {"sources": [
-   {"kind": "session", "machine": null, "status": "unmeasured", "at": null, "age_s": null, "stale_after": 1500,
-    "reason": "a sessão ainda não publica o sinal de que espera resposta"},
+   {"kind": "session", "machine": null, "status": "degraded", "at": "2026-12-24T03:45:38+00:00", "age_s": 3,
+    "stale_after": 1500, "reason": "sessões vivas: 10; sem registro legível do sinal: 2"},
    {"kind": "ask", "machine": null, "status": "measured", "at": "2026-12-24T03:45:41+00:00", "age_s": 0,
     "stale_after": 1500, "reason": ""},
    {"kind": "merge", "machine": null, "status": "stale", "at": "2026-12-24T00:45:41+00:00", "age_s": 10800,
@@ -326,11 +326,11 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `sources[].status` | `measured`, `degraded` (medido em parte), `stale` (acima do `stale_after`) ou `unmeasured`. Fonte ausente ou inválida é `unmeasured`, nunca uma lista vazia calada |
 | `sources[].reason` | o motivo em pt-BR, sem idade: ela está em `age_s`, porque o motivo entra na revisão do `?sig=` |
 | `sources[].machine` | `null` é esta máquina. A outra sai `machine-1` na visão pública e com o nome na do operador; as três classes dela saem `unmeasured` |
-| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor) ou `merge` (só a linha do censo com actor `maestro-com-!`). `session` está no contrato, e o sinal dela é a fatia 2: até lá, a fonte sai `unmeasured` |
+| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor), `merge` (só a linha do censo com actor `maestro-com-!`) ou `session` (a sessão viva parada numa pergunta ou permissão; veja abaixo) |
 | `items[].id` | opaco, e muda quando o servidor reinicia: não o guarde |
 | `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
-| `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo |
-| `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido |
+| `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo. Na sessão, desde quando ela espera, ou `null` sem registro |
+| `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido e na sessão em que o registro e a lista discordam |
 | `items[].label` | **só** com `--operator`. O padrão é a visão pública, sem `label` |
 
 - **A frase «nada espera você» exige todas as fontes `measured` e zero item.** Fora disso, diga o que não foi medido.
@@ -342,6 +342,23 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
 - **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.
 - **`--demo` não lê fonte real.** O tour público não leva `calls`.
+
+**De onde vem `session`.** São duas leituras, e cada uma responde uma coisa:
+
+- `claude agents --json`, a forma suportada de ler as sessões vivas, diz quem está viva e quem espera agora (`status` e
+  `waitingFor`). O servidor a lê no máximo uma vez a cada 10 s. Se ela falha, a fonte sai `unmeasured`.
+- O registro que o hook `session-waiting.sh` grava por sessão, em `${XDG_STATE_HOME:-~/.local/state}/onion/session-waiting/`,
+  diz desde quando e por quê (`permission`, `question` ou `idle_input`). Ele nunca leva o texto da pergunta, do comando
+  ou do prompt. Sessão viva sem registro legível faz a fonte sair `degraded`, com a conta em `reason`.
+
+| Lista diz | Registro diz | Sai |
+|---|---|---|
+| `waiting` | qualquer coisa, ou nada | item `open` (`unconfirmed` quando é só um menu aberto, `dialog open`) |
+| `busy` | espera permissão ou pergunta | item `unconfirmed`: nenhum evento avisa que a permissão foi dada, e um comando longo tem essa cara |
+| `idle` | qualquer coisa | nenhum item; se terminou o turno e está no prompt, entra na conta do `reason` |
+
+**LIMITE:** a sessão que terminou o turno com uma pergunta em texto corrido conta como parada no prompt, não como
+chamada. E só aparecem as sessões da pasta de configuração do usuário que roda o servidor.
 
 O servidor não roda o censo de PRs: ele lê o último arquivo gravado. Quem o grava troca o arquivo de uma vez:
 

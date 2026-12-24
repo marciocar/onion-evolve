@@ -687,7 +687,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 11 | KG-129 | #1951 | atalho, cache e estado da tela (parte do servidor) |
 | 12 | KG-130 | #1952 | o verbo do 3D: luz, ofertas de card e foco guiado |
 | 13 | SAC-1513 | — | descoberta de estações: `discover`, estado `absent` e coluna `host` |
-| 14 | KG-vps-543 | — | o bloco `calls`: perguntas e PRs que esperam o maestro, com fonte e idade |
+| 14 | KG-vps-543 | — | o bloco `calls`: perguntas, PRs e sessões que esperam o maestro, com fonte e idade |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 

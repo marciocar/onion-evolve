@@ -82002,8 +82002,9 @@ run_scene_selftests() {
   if [ ! -f "${sc}/scene_lint.py" ]; then record_fail "scene" "SUT ausente: ${sc}/scene_lint.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene: PyYAML ausente, o lint sai rc 2 (não mediu)"; return; fi
   sb="$(TMPDIR=/tmp mktemp -d)"
-  # o servidor da cena lê o registro de perguntas e o censo de PRs: a bancada nunca lê os desta máquina (KG-vps-543)
-  local -x ONION_ASK_DIR="${sb}/no-asks" ONION_CALLS_DIR="${sb}/no-calls"
+  # o servidor da cena lê o registro de perguntas, o censo de PRs e as sessões vivas: a bancada nunca lê os desta máquina
+  # (KG-vps-543)
+  local -x ONION_ASK_DIR="${sb}/no-asks" ONION_CALLS_DIR="${sb}/no-calls" ONION_SESSIONS_CMD="${sb}/no-claude" ONION_SESSION_WAIT_DIR="${sb}/no-waits"
   _sc_lint() { if out="$(python3 -I "$1" "$2" 2>&1)"; then rc=0; else rc=$?; fi; }
   # fixtures: cada uma é a cena da demo com UM defeito injetado (o resto da cena segue válida)
   python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY'
@@ -84191,13 +84192,63 @@ def items(d, kind): return [i for i in d["items"] if i["kind"] == kind]
 def shape(d):
     schema = json.load(open(os.path.join(scdir, "schema", "scene-calls.v1.schema.json"), encoding="utf-8"))
     return scene_lint.shape_errors(d, schema)
+LIST, WAITS, RUNS = os.path.join(root, "agents.json"), os.path.join(root, "waits"), os.path.join(root, "runs")
+def live(rows, rc=0):   # o `claude agents --json` de mentira: só responde a esses dois argumentos
+    fake = os.path.join(root, "claude"); json.dump(rows, open(LIST, "w"))
+    open(fake, "w").write(f'#!/bin/sh\necho x >> "{RUNS}"\n[ "$*" = "agents --json" ] || exit 9\ncat "{LIST}"\nexit {rc}\n'); os.chmod(fake, 0o755)
+    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS); C._live.clear()
+def sess(sid, status="busy", repo="demo-hub", **kw):
+    cwd = os.path.join(root, repo, "sub"); os.makedirs(cwd, exist_ok=True); os.makedirs(os.path.join(root, repo, ".git"), exist_ok=True)
+    return dict({"pid": 7, "cwd": cwd, "kind": "interactive", "startedAt": 1, "sessionId": sid, "name": "nome-secreto", "status": status}, **kw)
+def rec(sid, reason=None, raw=None, **kw):
+    os.makedirs(WAITS, exist_ok=True)
+    d = dict({"v": 1, "session_id": sid, "waiting": bool(reason), "reason": reason, "since": SINCE if reason else None, "written_at": SINCE, "waits": {}}, **kw)
+    open(os.path.join(WAITS, sid + ".json"), "w").write(raw if raw is not None else json.dumps(d))
+SINCE = "2025-12-23T09:00:00Z"
+def got(**kw):
+    d = run(**kw); return src(d, "session"), [(i["state"], i["since"], i["station"]) for i in items(d, "session")]
 ok = False
-if check == "shape":
+if check == "session-waiting":   # pergunta e permissão entram com o desde quando; a sessão que trabalha não
+    live([sess("s1", "waiting", waitingFor="input needed"), sess("s2", "waiting", "demo-ops", waitingFor="permission prompt"), sess("s3", repo="demo-core")])
+    rec("s1", "question"); rec("s2", "permission"); rec("s3"); s, i = got()
+    ok = s["status"] == "measured" and s["age_s"] == 0 and s["at"] and i == [("open", SINCE, "sessions/hub"), ("open", SINCE, "sessions/ops")] and not shape(run())
+elif check == "session-missing":   # sessão viva sem registro: em parte, com a conta; a espera que a lista diz ainda aparece
+    live([sess("s1", "waiting", waitingFor="permission prompt"), sess("s2")]); rec("s2"); s, i = got()
+    ok = s["status"] == "degraded" and "sem registro legível do sinal: 1" in s["reason"] and i == [("open", None, "sessions/hub")]
+elif check == "session-torn":   # registro cortado, de outra sessão, com motivo ou hora fora do contrato
+    ok = True
+    for bad in (dict(raw='{"v": 1, "sess'), dict(raw="[]"), dict(session_id="s2"), dict(reason="outro"), dict(since="ontem"), dict(waiting="sim"), dict(reason=["x"])):
+        live([sess("s1")]); rec("s1", **{"reason": "question", **bad}); s, i = got(); ok = ok and s["status"] == "degraded" and i == []
+elif check == "session-dead":   # o registro de quem caiu fica no disco e não chama ninguém
+    live([sess("s1")]); rec("s1"); rec("morta", "question"); s, i = got(); ok = s["status"] == "measured" and i == [] and "vivas: 1" in s["reason"]
+elif check == "session-parked":   # terminou o turno e está no prompt: contada, não é chamada
+    live([sess("s1", "idle"), sess("s2")]); rec("s1", "idle_input"); rec("s2", "idle_input"); s, i = got(); ok = s["status"] == "measured" and i == [] and "paradas no prompt, que não contam como chamada: 1" in s["reason"]
+elif check == "session-residue":   # permissão já dada a comando longo (busy) fica a confirmar; no prompt (idle), o registro é resto
+    live([sess("s1"), sess("s2", "idle", "demo-ops")]); rec("s1", "permission"); rec("s2", "question"); s, i = got(); ok = i == [("unconfirmed", SINCE, "sessions/hub")]
+elif check == "session-dialog":   # menu aberto pela própria pessoa: a confirmar
+    live([sess("s1", "waiting", waitingFor="dialog open")]); rec("s1"); ok = got()[1] == [("unconfirmed", None, "sessions/hub")]
+elif check == "session-blocked":   # a de fundo sem processo que espera entra; a que segue sozinha não; nenhuma conta como viva
+    a, b = sess("s1", state="blocked"), sess("s2", state="working"); del a["status"], b["status"]; live([a, b]); s, i = got()
+    ok = s["status"] == "measured" and "vivas: 0" in s["reason"] and i == [("open", None, "sessions/hub")]
+elif check == "session-list":   # a lista que falha é não medida, nunca «nenhuma sessão»
+    ok = True
+    for rows, rc in (([sess("s1")], 1), ({"a": 1}, 0), ([1], 0)):
+        live(rows, rc); s, i = got(); ok = ok and s["status"] == "unmeasured" and i == []
+    live([]); ok = ok and got()[0]["status"] == "measured"
+elif check == "session-worktree":   # a sessão numa worktree é do repo principal
+    w = sess("s1", "waiting", "arvore"); os.rmdir(os.path.join(root, "arvore", ".git")); open(os.path.join(root, "arvore", ".git"), "w").write(f"gitdir: {root}/demo-hub/.git/worktrees/arvore\n")
+    live([w]); rec("s1", "question"); ok = got()[1] == [("open", SINCE, "sessions/hub")]
+elif check == "session-public":
+    live([sess("sid-secreto", "waiting", "repo-privado")]); rec("sid-secreto", "question"); text = json.dumps(run(), ensure_ascii=False)
+    ok = "secreto" not in text and "privado" not in text and len(items(run(), "session")) == 1 and [i["label"] for i in items(run(operator=True), "session")] == ["nome-secreto: pergunta"]
+elif check == "session-cache":   # a página pergunta sem parar: uma leitura da lista a cada SESSIONS_TTL
+    live([sess("s1")]); rec("s1"); [run() for _ in range(5)]; ok = len(open(RUNS).read().split()) == 1
+elif check == "shape":
     two = copy.deepcopy(scene); two["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
     good = [run(), run(operator=True), run(two), C.unmeasured("x")]
     bad = run(); bad["items"][0]["title"] = "x"; bad2 = run(); bad2["sources"][0]["at"] = 7
     ok = not any(shape(d) for d in good) and shape(bad) and shape(bad2) and all(d["items"] for d in good[:3])
-elif check == "session-unmeasured":   # a sessão nunca sai vazia: sem sinal, é não medida, com o motivo
+elif check == "session-unmeasured":   # sem o claude no PATH a sessão é não medida, com o motivo, nunca vazia
     s = src(run(), "session"); ok = s["status"] == "unmeasured" and s["reason"] and s["at"] is None
 elif check == "idle-queue":   # o hub da demo está IDLE_WITH_QUEUE e «sua vez»: é da batuta, não entra
     ok = any(a["class"] == "IDLE_WITH_QUEUE" and a["needs_you"] for a in state["actors"]) and items(run(), "session") == [] and len(run()["items"]) == 3
@@ -84313,7 +84364,9 @@ CALLSPY
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
-  for kc_c in shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
+  for kc_c in session-waiting session-missing session-torn session-dead session-parked session-residue session-dialog session-blocked \
+              session-list session-worktree session-public session-cache \
+              shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
               stable-reason public-since ask-cache ask-cache-threads server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
@@ -84323,14 +84376,32 @@ CALLSPY
   if _mutant_clean_control "scene: (kc0) a cópia limpa do calls passa os casos" "$([ -z "${kc_ctl}" ]; echo $?)" "${kc_ctl}"; then
   while IFS='~' read -r kc_c kc_f kc_a kc_r; do
     _kc_copy kcmut
+    kc_a="${kc_a//\\n/$'\n'}"; kc_r="${kc_r//\\n/$'\n'}"
     if ! _scene3d_mutate "${sc}/${kc_f}" "${sb}/kcmut/scene/${kc_f}" "${kc_a}" "${kc_r}"; then record_fail "scene: (kc-MUT) ${kc_c}" "âncora não casou 1 vez em ${kc_f}: ${kc_a}"; continue; fi
     if out="$(python3 -I "${sb}/calls.py" "${sb}/kcmut/scene" "${kc_c}" "${sb}" 2>&1)"; then record_fail "scene: (kc-MUT) ${kc_c}" "o mutante passou: ${kc_a}"
     elif grep -qF "${kc_c}: FAIL" <<< "${out}"; then record_pass "scene: (kc-MUT) ${kc_c} reprova sem a regra (${kc_f})"
     else record_fail "scene: (kc-MUT) ${kc_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KC'
 shape~schema/scene-calls.v1.schema.json~"at": {"type": ["string", "null"], ~"at": {
-session-unmeasured~scene_calls.py~sources = [_source("session", "unmeasured", NO_SIGNAL), asks, merges]~sources = [_source("session", "measured"), asks, merges]
-idle-queue~scene_calls.py~    for it in ask_items + merge_items:~    for it in ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["needs_you"]]:
+session-unmeasured~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
+session-list~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
+session-list~scene_calls.py~ if run.returncode == 0 else None\n            good~\n            good
+session-waiting~scene_calls.py~rec["since"] if asks else None~None
+session-missing~scene_calls.py~"degraded" if missing else "measured", reason~"measured", reason
+session-missing~scene_calls.py~        if status == "waiting" or blocked:~        if (status == "waiting" and rec) or blocked:
+session-torn~scene_calls.py~ISO_RE.fullmatch(rec["since"])~True
+session-torn~scene_calls.py~ or rec.get("session_id") != sid~
+session-dead~scene_calls.py~    for r in rows:\n        status, blocked~    for r in rows + [{"sessionId": f[:-5], "status": "busy"} for f in os.listdir(wait_dir())]:\n        status, blocked
+session-parked~scene_calls.py~ and rec["reason"] != "idle_input")~)
+session-residue~scene_calls.py~        elif asks and status != "idle":~        elif asks:
+session-residue~scene_calls.py~        elif asks and status != "idle":~        elif False:
+session-dialog~scene_calls.py~"unconfirmed" if r.get("waitingFor")~"open" if r.get("waitingFor")
+session-blocked~scene_calls.py~        if status:\n            alive~        if True:\n            alive
+session-blocked~scene_calls.py~r.get("state") == "blocked"~False
+session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(path)~ if False else os.path.basename(path)
+session-public~scene_calls.py~        if operator:~        if True:
+session-cache~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 0.0
+idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["needs_you"]]:
 missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
 missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
 invalid~scene_calls.py~    if lines[0].split("\t") != header:~    if False:
@@ -84347,7 +84418,7 @@ station~scene_calls.py~m.get("repo") == repo~True
 public~scene_calls.py~        if operator:~        if True:
 public-station~scene_calls.py~declared or operator~True
 public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
-remote~scene_calls.py~"unmeasured", NO_SIGNAL if k == "session"~"measured", NO_SIGNAL if k == "session"
+remote~scene_calls.py~"unmeasured", "esta fonte não chega da outra máquina"~"measured", ""
 opaque~scene_calls.py~hmac.new(salt,~hmac.new(b"x",
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.R_OK
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.X_OK
@@ -84364,7 +84435,7 @@ ask-cache-threads~scene_calls.py~        with self.lock:~        if True:
 server-cache~scene_server.py~demo=demo, asks_reader=asks_reader)~demo=demo)
 server-public~scene_server.py~operator=operator, demo=demo,~operator=True, demo=demo,
 server-rev~scene_server.py~|{scene_calls.signature(result['calls'])}~
-server-rev~scene_calls.py~k != "age_s" and not (k == "at" and s["kind"] == "ask")~k != "age_s"
+server-rev~scene_calls.py~k != "age_s" and not (k == "at" and s["kind"] in ("ask", "session"))~k != "age_s"
 server-demo~scene_server.py~operator=operator, demo=demo,~operator=operator,
 server-fails~scene_server.py~        except Exception as exc:  # a rota~        except ZeroDivisionError as exc:  # a rota
 KC
@@ -84410,6 +84481,133 @@ KCGH
   rm -rf "${sb}"
 }
 _family run_scene_selftests
+# ---------------------------------------------------------------------------
+# Modo session-waiting — o hook que publica «esta sessão espera uma pessoa» (KG-vps-543, fatia 2). Cada caso manda ao
+# hook real, pelo stdin, o payload no formato da doc oficial; o mutante roda numa cópia do par hook + lib.
+# ---------------------------------------------------------------------------
+run_session_waiting_selftests() {
+  echo ""
+  echo "▸ session_waiting — o registro por sessão «espera uma pessoa»: liga, desliga, morte, escrita simultânea, sem texto (KG-vps-543)"
+  # selftest-covers: .claude/hooks/session-waiting.sh .claude/hooks/lib/session-waiting.py
+  local hk="${REPO_ROOT}/.claude/hooks" sb c f a b out ctl=""
+  if [ ! -f "${hk}/session-waiting.sh" ] || [ ! -f "${hk}/lib/session-waiting.py" ]; then record_fail "session_waiting" "hook ausente em ${hk}"; return; fi
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  cat > "${sb}/probe.py" <<'SWPY'
+import fcntl, json, os, re, subprocess, sys, tempfile, time
+hook, check, box = os.path.join(os.path.abspath(sys.argv[1]), "session-waiting.sh"), sys.argv[2], sys.argv[3]
+W = os.path.join(tempfile.mkdtemp(dir=box), "w"); env = dict(os.environ, ONION_SESSION_WAIT_DIR=W); SID = "0a1b-sess"; bad = []
+def start(ev, raw=None, e=env, **kw):
+    p = subprocess.Popen(["bash", hook], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=e)
+    p.stdin.write((raw if raw is not None else json.dumps(dict({"session_id": SID, "hook_event_name": ev, "cwd": "/x"}, **kw))).encode()); p.stdin.close(); return p
+def end(p):
+    out = p.stdout.read(); rc = p.wait()
+    if rc or out: bad.append((rc, out))
+def send(ev, **kw): end(start(ev, **kw))
+def rec():
+    try: return json.load(open(os.path.join(W, SID + ".json")))
+    except (OSError, ValueError): return None
+def st(): r = rec(); return r and (r["waiting"], r["reason"])
+ask = lambda **kw: send("PreToolUse", tool_name="AskUserQuestion", **kw)
+perm = lambda **kw: send("PermissionRequest", tool_name="Bash", **kw)
+note = lambda t: send("Notification", notification_type=t)
+ON = {"question": ask, "permission": perm, "idle": lambda: note("idle_prompt")}
+ok = False
+if check == "on":
+    r = []
+    for f in (ask, perm, lambda: note("permission_prompt"), lambda: note("elicitation_dialog"), lambda: note("elicitation_url_dialog"), lambda: note("idle_prompt"), lambda: send("PermissionRequest", tool_name="AskUserQuestion")):
+        send("Stop"); f(); r.append(st())
+    x = rec(); Z = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
+    ok = r == [(True, k) for k in ("question", "permission", "permission", "question", "question", "idle_input", "question")] and all(re.fullmatch(Z, x[k]) for k in ("since", "written_at"))
+elif check == "off":
+    r = []
+    for ev in ("PostToolBatch", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt"):
+        ask(); on = st(); send(ev); r.append(on == (True, "question") and st() == (False, None))
+    ok = all(r)
+elif check == "ignored":   # aviso que não é espera, e ferramenta comum, não ligam
+    send("Stop"); note("agent_completed"); note("auth_success"); send("PreToolUse", tool_name="Bash"); ok = st() == (False, None)
+elif check == "since":   # o aviso atrasado não troca o motivo nem a hora de quem já espera
+    ask(); a = rec(); time.sleep(1.1); note("permission_prompt"); ask(); ok = rec() == a
+elif check == "subagent":   # o lote do subagente termina e a pergunta da conversa principal segue de pé
+    ask(); send("PostToolBatch", agent_id="ag1"); a = st(); perm(agent_id="ag1"); send("PostToolBatch"); b = st(); send("SubagentStop", agent_id="ag1"); ok = (a, b, st()) == ((True, "question"), (True, "permission"), (False, None))
+elif check == "end": ask(); send("SessionEnd", reason="other"); ok = rec() is None and not [f for f in os.listdir(W) if SID in f]
+elif check == "restart":   # a sessão que caiu esperando volta sem a espera velha; a compactação não a apaga
+    ask(); send("SessionStart", source="compact"); a = st(); send("SessionStart", source="resume"); ok = a == (True, "question") and st() == (False, None)
+elif check == "torn":
+    ok = True
+    for raw in ('{"v": 1, "wai', "[]", '{"waits": {"main": 3}}'):
+        os.makedirs(W, exist_ok=True); open(os.path.join(W, SID + ".json"), "w").write(raw); send("Stop"); ok = ok and st() == (False, None)
+elif check == "parallel":   # 8 subagentes pedem ao mesmo tempo: nenhum pedido se perde
+    [end(p) for p in [start("PermissionRequest", tool_name="Bash", agent_id=f"a{i}") for i in range(8)]]; ok = len(rec()["waits"]) == 8
+elif check == "locked":   # com a trava tomada o hook desiste sem escrever por cima, e sai 0
+    os.makedirs(W); lk = open(os.path.join(W, ".lock"), "a"); fcntl.flock(lk, fcntl.LOCK_EX); ask(); ok = rec() is None
+elif check == "no-text":
+    T = "SEGREDO-do-usuario"; x = dict(prompt=T, message=T, title=T, last_assistant_message=T, tool_input={"command": T, "questions": [{"question": T}]}, tool_calls=[{"tool_response": T}], transcript_path=T, agent_id=T, cwd=T)
+    text = ""
+    for ev, kw in (("SessionStart", {}), ("PreToolUse", {"tool_name": "AskUserQuestion"}), ("PermissionRequest", {"tool_name": "mcp__" + T}), ("Notification", {"notification_type": "idle_prompt"}), ("UserPromptSubmit", {}), ("PostToolBatch", {}), ("Stop", {})):
+        send(ev, **x, **kw); text += "".join(f + open(os.path.join(W, f)).read() for f in os.listdir(W))
+    ok = "SEGREDO" not in text and '"waiting": true' in text and all(os.stat(os.path.join(W, f)).st_mode & 0o077 == 0 for f in os.listdir(W) if f.endswith(".json"))
+elif check == "never-fails":   # payload torto, id que sai da pasta, pasta que não se cria: rc 0, sem saída, sem arquivo fora
+    for raw in ("", "{", "[]", json.dumps({"session_id": "../fora", "hook_event_name": "Stop"}), json.dumps({"session_id": "a b", "hook_event_name": "Stop"}), json.dumps({"hook_event_name": "Stop"})): end(start("", raw=raw))
+    f = os.path.join(box, "arquivo"); open(f, "w").close(); end(start("Stop", e=dict(env, ONION_SESSION_WAIT_DIR=f + "/w"))); ok = os.listdir(os.path.dirname(W)) in ([], ["w"]) and not (os.path.isdir(W) and [f for f in os.listdir(W) if f != ".lock"])
+if bad: ok = False
+print(f"{check}: {'ok' if ok else 'FAIL'} {bad[:2]}"); sys.exit(0 if ok else 1)
+SWPY
+  _sw_copy() { rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/lib"; cp "${hk}/session-waiting.sh" "${sb}/$1/"; cp "${hk}/lib/session-waiting.py" "${sb}/$1/lib/"; }
+  _sw_copy clean
+  for c in on off ignored since subagent end restart torn parallel locked no-text never-fails; do
+    if out="$(python3 -I "${sb}/probe.py" "${hk}" "${c}" "${sb}" 2>&1)"; then record_pass "session_waiting: ${c}"
+    else record_fail "session_waiting: ${c}" "$(_emit "${out}" | tail -3)"; fi
+    python3 -I "${sb}/probe.py" "${sb}/clean" "${c}" "${sb}" >/dev/null 2>&1 || ctl="${ctl} ${c}"
+  done
+  if _mutant_clean_control "session_waiting: (0) a cópia limpa do hook passa os casos" "$([ -z "${ctl}" ]; echo $?)" "${ctl}"; then
+  while IFS='~' read -r c f a b; do
+    _sw_copy mut
+    if ! python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+if s.count(sys.argv[2])!=1: sys.exit(3)
+open(sys.argv[1],"w",encoding="utf-8").write(s.replace(sys.argv[2],sys.argv[3]))' "${sb}/mut/${f}" "${a}" "${b}"; then record_fail "session_waiting: (MUT) ${c}" "âncora não casou 1 vez: ${a}"; continue; fi
+    if out="$(python3 -I "${sb}/probe.py" "${sb}/mut" "${c}" "${sb}" 2>&1)"; then record_fail "session_waiting: (MUT) ${c}" "o mutante passou: ${a}"
+    elif grep -qF "${c}: FAIL" <<< "${out}"; then record_pass "session_waiting: (MUT) ${c} reprova sem a regra: ${a:0:60}"
+    else record_fail "session_waiting: (MUT) ${c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
+  done <<'SW'
+on~lib/session-waiting.py~"idle_prompt": "idle_input",~
+on~lib/session-waiting.py~event.get("tool_name") == "AskUserQuestion"~False
+off~lib/session-waiting.py~"StopFailure", "Interrupt",~"StopFailure",
+off~lib/session-waiting.py~CLEARS = ("PostToolBatch",~CLEARS = (
+ignored~lib/session-waiting.py~        elif name == "PermissionRequest":~        else:
+since~lib/session-waiting.py~        if any(w["reason"] != "idle_input" for w in waits.values()):~        if False:
+since~lib/session-waiting.py~ or (waits.get(scope) or {}).get("reason") == reason:~:
+subagent~lib/session-waiting.py~    if event.get("agent_id"):~    if False:
+end~lib/session-waiting.py~        if event.get("hook_event_name") == "SessionEnd":~        if False:
+restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~waits
+restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~{}
+torn~lib/session-waiting.py~except (OSError, ValueError, KeyError, TypeError, AttributeError):~except OSError:
+locked~lib/session-waiting.py~                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)~                pass
+no-text~lib/session-waiting.py~"waits": after}~"waits": after, "raw": str(event)}
+no-text~lib/session-waiting.py~hashlib.sha256(str(event["agent_id"]).encode("utf-8")).hexdigest()[:12]~str(event["agent_id"])
+never-fails~lib/session-waiting.py~ or not SID_RE.fullmatch(sid)~
+never-fails~session-waiting.sh~exit 0~exit 3
+SW
+  fi
+  # o registro no settings.json: os eventos que ligam e desligam, todos em async, menos o SessionEnd
+  _sw_reg() { python3 -I -c 'import json,sys
+H=json.load(open(sys.argv[1],encoding="utf-8"))["hooks"]; got={}
+for ev,gs in H.items():
+    for g in gs:
+        for h in g["hooks"]:
+            if "/session-waiting.sh" in h.get("command",""): got[ev]=(g.get("matcher",""), h.get("async",False), h.get("timeout",600)<=5)
+n="permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog"
+want={e:("",True,True) for e in ("SessionStart","UserPromptSubmit","Stop","StopFailure","Interrupt","PostToolBatch","SubagentStop","PermissionRequest")}
+want.update(PreToolUse=("AskUserQuestion",True,True), Notification=(n,True,True), SessionEnd=("",False,True))
+sys.exit(got!=want)' "$1"; }
+  if _sw_reg "${REPO_ROOT}/.claude/settings.json"; then record_pass "session_waiting: registrado nos 11 eventos, em async, menos o SessionEnd"
+  else record_fail "session_waiting: registro" "o settings.json não registra o hook como o contrato pede"; fi
+  python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); del d["hooks"]["PostToolBatch"]; json.dump(d,open(sys.argv[2],"w"))' "${REPO_ROOT}/.claude/settings.json" "${sb}/settings.json"
+  if [ -s "${sb}/settings.json" ] && ! _sw_reg "${sb}/settings.json"; then record_pass "session_waiting: (MUT) registro sem PostToolBatch reprova"
+  else record_fail "session_waiting: (MUT) registro" "o settings sem PostToolBatch passou"; fi
+  rm -rf "${sb}"
+}
+_family run_session_waiting_selftests
 run_scene_tour_selftests() {
   echo ""
   echo "▸ scene_tour — fatia 7 da Fábrica 3D (KG-123): tour público por retrato congelado e higienizado, sem servidor"
@@ -84804,7 +85002,7 @@ import os,sys,tempfile,copy
 sys.dont_write_bytecode=True
 sys.path.insert(0,sys.argv[1]); import adapter_baton_pulse as A, scene_lint as L, json
 H="\t".join(list(A.CONTRACT_HEADER)+["host"])
-base=tempfile.mkdtemp(); os.environ["XDG_STATE_HOME"]=base; os.environ["SESSION_SIGNAL_HOST"]="v"; rem=os.path.join(base,"onion","pulse-remote"); os.makedirs(rem)
+base=tempfile.mkdtemp(); os.environ["XDG_STATE_HOME"]=base; os.environ["SESSION_SIGNAL_HOST"]="v"; os.environ["ONION_SESSIONS_CMD"]=os.path.join(base,"no-claude"); rem=os.path.join(base,"onion","pulse-remote"); os.makedirs(rem)
 local=os.path.join(base,"local.tsv"); note=os.path.join(rem,"notebook.tsv"); T=1_000_000
 def snap(p,rows,at,measure="MEASURED",sha=True):
     ls=[H]+["\t".join(r) for r in rows]+["\t".join(("measure","sessions",measure,"-","","","-","",""))]
