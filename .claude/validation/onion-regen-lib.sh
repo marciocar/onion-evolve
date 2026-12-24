@@ -485,9 +485,59 @@ onion_r56_reseal_legacy() {
   return 0
 }
 
+# onion_r56_base_fresh → a base do selo é a do REMOTO? (KG-vps-641, medido 2026-12-24.) Num clone com a origin/main parada, e
+# o ramo saído de uma main mais nova, o merge-base cai antes do ponto de saída: o selo somava o código de outros PRs e saía
+# errado e calado (três resíduos do mesmo dia). rc 0 = a mesma base, ou não há com o que comparar (e o aviso diz isso);
+# rc 1 = base velha; rc 2 = não medido (sem rede, ou o remoto passou do teto). O porquê vai no stdout.
+# O FETCH RECENTE BASTA: se um `git fetch` desta cópia, de até 15 min, trouxe a PRÓPRIA branch-alvo, do PRÓPRIO origin, e na ponta que a origin/<alvo> tem, não vai à rede (a hora só não basta: o fetch de outra branch, ou de um fork, também renova o FETCH_HEAD).
+# É o que faz o conselho «rode git fetch» curar também onde a ida à rede daqui não autentica sozinha.
+# Senão, uma ida à rede (medido: 0,7 a 1,1 s), só quando o «pendente» vai virar selo. Roda dentro de um commit, então NUNCA
+# PERGUNTA: sem terminal, sem janela de senha (nem a que responderia sozinha) e com ssh em BatchMode, ANTES das opções que a pessoa já tem (no ssh vale a primeira), no comando de ssh
+# dela (GIT_SSH_COMMAND, core.sshCommand ou GIT_SSH). Programa que não é o ssh (plink) não entende a opção: ali não
+# se vai à rede por ssh. O teto é ONION_R56_REMOTE_TIMEOUT (10 s); sem `timeout` na máquina não há teto, e não se vai à rede.
+onion_r56_base_fresh() {
+  local b own out tip mine theirs ssh prog fh url rest gone='' adv s="${ONION_R56_REMOTE_TIMEOUT:-10}" t
+  url="$(git remote get-url origin 2>/dev/null)" || { echo "sem remoto origin: a base do selo não foi comparada"; return 0; }
+  b="$(onion_r56_base_branch)"; own="$(onion_r56_current_branch)"
+  [ "${b}" = "${own}" ] && b=main   # na própria integração, o onion_r56_merge_base cai na main: compara a ref que ele usa
+  tip="$(git rev-parse -q --verify "refs/remotes/origin/${b}" 2>/dev/null)"
+  fh="$(git rev-parse --git-path FETCH_HEAD 2>/dev/null)"
+  url="$(LC_ALL=C sed -E 's#^([a-z+]+://)[^/@]*@#\1#; s#^[^/:@]+@([^/:]+:)#\1#; s#/+$##; s#\.git$##' <<< "${url}")"
+  #   a forma que o git grava no FETCH_HEAD: sem usuário nem senha (https://u:s@host, git@host:caminho), sem a barra e o .git
+  if [ -n "${tip}" ] && [ -f "${fh}" ] && [ -n "$(find "${fh}" -mmin -15 2>/dev/null)" ] \
+     && H="${tip}" N="branch '${b}' of ${url}" awk -F'\t' '$1==ENVIRON["H"] && $3==ENVIRON["N"]{f=1} END{exit !f}' "${fh}"; then return 0; fi
+  if command -v timeout >/dev/null 2>&1; then t=timeout; elif command -v gtimeout >/dev/null 2>&1; then t=gtimeout
+  else echo "NÃO MEDIDO: esta máquina não tem o comando timeout, e sem teto não vou à rede; rode: git fetch origin ${b}"; return 2; fi
+  ssh="${GIT_SSH_COMMAND:-$(git config --get core.sshCommand 2>/dev/null)}"; prog="${ssh%% *}"; rest="${ssh#"${prog}"}"; ssh="${prog}"
+  [ -n "${ssh}" ] || { prog="${GIT_SSH:-ssh}"; ssh="'${prog}'"; case "${prog}" in *"'"*) prog='?' ;; esac; }
+  case "${prog}" in ssh|*/ssh|ssh.exe|*/ssh.exe) ssh="${ssh} -o BatchMode=yes${rest}" ;; *) ssh=false ;; esac
+  if ! out="$(GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=false SSH_ASKPASS=false GCM_INTERACTIVE=never GIT_SSH_COMMAND="${ssh}" \
+      "${t}" -k 2 "${s}" git ls-remote origin "refs/heads/${b}" refs/heads/main 2>/dev/null </dev/null)"; then
+    echo "NÃO MEDIDO: não consegui perguntar ao remoto, e não sei se a base do selo (${b}) está em dia; rode: git fetch origin ${b}"; return 2
+  fi
+  # o alvo no remoto; sem ele lá, main, na mesma ordem do onion_r56_merge_base
+  tip="$(awk -v r="refs/heads/${b}" '$2==r{x=$1} END{print x}' <<< "${out}")"
+  [ -n "${tip}" ] || { b=main; gone=1; tip="$(awk '$2=="refs/heads/main"{print $1}' <<< "${out}")"; }
+  adv="git fetch origin ${b}"; [ -z "${gone}" ] || adv="git fetch --prune origin"
+  [ -n "${tip}" ] || { echo "o remoto não tem a branch-alvo nem main: a base do selo não foi comparada"; return 0; }
+  # sem o alvo no remoto o atalho não vale: a cópia pode guardar a ref dele, velha, e é dela que o selo contaria
+  [ -z "${gone}" ] && [ "$(git rev-parse -q --verify "refs/remotes/origin/${b}" 2>/dev/null)" = "${tip}" ] && return 0
+  mine="$(onion_r56_merge_base HEAD)" || { echo "NÃO MEDIDO: sem merge-base com ${b}"; return 2; }
+  # a ponta do remoto já está nesta cópia: basta que o ponto de saída do ramo seja o mesmo. GIT_ALLOW_PROTOCOL=none: no clone
+  # parcial, perguntar por um commit ausente abriria outra ida à rede, sem teto
+  if GIT_ALLOW_PROTOCOL=none git cat-file -e "${tip}^{commit}" 2>/dev/null; then
+    theirs="$(_onion_r56_mb_merging "${tip}" HEAD)" || { echo "NÃO MEDIDO: o ramo não tem ponto de saída na ${b} do remoto"; return 2; }
+    [ "${theirs}" = "${mine}" ] && return 0
+    echo "a base desta cópia está velha: na ${b} do remoto o ramo sai de ${theirs:0:12}, e o selo contaria desde ${mine:0:12}, com código de outros; rode: ${adv}"; return 1
+  fi
+  echo "a origin/${b} desta cópia está atrás do remoto (${tip:0:12} não está aqui), e daqui não sei se o ramo já tem código que entrou lá; rode: ${adv}"
+  return 1
+}
+
 # onion_r56_restamp <caminho do resíduo> <caminho relativo ao repo> <sha do diff> → rc 0 = recarimbou
 # (o chamador STAGEIA), rc 1 = NÃO recarimbou (avisa por quê no stdout). Só recarimba o que a revisão VIU:
 #   · `pendente` + `reviewed_head` cujo código é o de agora → carimba o diff E o código (SAC-650);
+#     com a base velha ou não medida contra o remoto → fica pendente e diz o git fetch (KG-vps-641);
 #   · hash de código IGUAL ao revisado → o caso legítimo (o auto-fix mexeu só em projeções): só o diff;
 #   · selo na fórmula ANTIGA que ainda reproduz o código de agora → converte com prova (SAC-651) e carimba o diff;
 #   · qualquer outra coisa (código mudado, pendente sem head, ou resíduo sem reviewed_code_sha256) → NÃO toca.
@@ -501,6 +551,8 @@ onion_r56_restamp() {
   if [ "${decl}" = pendente ]; then
     local why
     if ! why="$(onion_r56_pending_check "${f}" "${rel}")"; then echo "⚠️  NÃO recarimbo: ${why}"; return 1; fi
+    if ! why="$(onion_r56_base_fresh)"; then echo "⚠️  ${rel}: o selo fica pendente. ${why}, e só então commite o resíduo (se o commit já passou, quem sela é o pr-finalize). A causa é a base, não o resíduo; com PR aberto, a REGRA 56 barra o commit até lá"; return 1; fi
+    [ -z "${why}" ] || echo "ℹ️  ${rel}: ${why}"
     LC_ALL=C sed -i "s|^reviewed_diff_sha256: .*|reviewed_diff_sha256: ${sha}|" "${f}"
     if LC_ALL=C grep -q '^reviewed_code_sha256:' "${f}"; then
       LC_ALL=C sed -i "s|^reviewed_code_sha256: .*|reviewed_code_sha256: ${code}|" "${f}"

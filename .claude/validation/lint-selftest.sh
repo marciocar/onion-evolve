@@ -56049,6 +56049,152 @@ PYK
   cmp -s "${_pmm}" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" && record_fail "hook-regen: (pm) mutante não aplicou" "sed sem efeito"
   [ "$(_pm_run "${_pmm}")" = OK ] && _pmmrc=0
   _prove_mutation "hook-regen: (pm) MUT: a base sem a elevação pelo MERGE_HEAD" "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_pmm}" "${_pmi}" "${_pmmrc}"
+  # (bf) O SELO SAI CONTRA A BASE DO REMOTO (KG-vps-641, medido 2026-12-24): três resíduos saíram com o hash errado e calado
+  #      porque a origin/main do clone estava parada antes do ponto de saída do ramo. Remoto local em pasta temporária, sem
+  #      rede: (bf1) em dia ⇒ carimba, com o valor de sempre; (bf2) atrás, mesmo ponto de saída ⇒ carimba; (bf3) atrás, ponto
+  #      de saída diferente ⇒ pendente, e diz o git fetch; depois do fetch, o valor certo; (bf4) commit do remoto ausente ⇒
+  #      pendente; (bf5) remoto que não responde ⇒ «NÃO MEDIDO», pendente, dentro do teto; (bf6) sem origin ⇒ carimba e avisa;
+  #      (bf7) o ssh da pessoa é usado, com BatchMode somado; (bf8) a base é a integração do carimbo.
+  _bf_run() {  # $1 = lib → "OK" ou "FALHA …"
+    local _lib="$1" _w; _w="$(mktemp -d)"
+    (
+      set -uo pipefail
+      unset GIT_SSH_COMMAND GIT_SSH ONION_R56_BASE GITHUB_HEAD_REF
+      mkdir -p "${_w}/seed" && cd "${_w}/seed" || { echo "FALHA sandbox: cd"; exit 0; }
+      git init -q -b main && git config user.email t@t && git config user.name t
+      echo a0 > a.txt && git add a.txt && git commit -qm c0 && C0="$(git rev-parse HEAD)"
+      echo outro > outro.txt && git add outro.txt && git commit -qm c1 && C1="$(git rev-parse HEAD)"
+      git clone -q --bare . ../up.git && git clone -q ../up.git ../r && cd ../r || { echo "FALHA sandbox: clone"; exit 0; }
+      git config user.email t@t && git config user.name t
+      git checkout -qb pr && echo meu > meu.txt && git add meu.txt && git commit -qm pr && H="$(git rev-parse HEAD)"
+      mkdir -p docs/evolution/review; R=docs/evolution/review/pr.md
+      # shellcheck source=/dev/null
+      . "${_lib}"
+      _pend() { printf -- '---\nreviewed_diff_sha256: pendente\nreviewed_head: %s\nverdict: APPROVED\n---\n' "$H" > "$R"; git add "$R"; }
+      _still() { grep -q '^reviewed_diff_sha256: pendente$' "$R" && ! grep -q '^reviewed_code_sha256:' "$R"; }
+      _seal() { sed -n 's/^reviewed_code_sha256: //p' "$R"; }
+      D="$(printf '%064d' 1)"
+      _pend; onion_r56_restamp "$R" "$R" "$D" > ../o1 || { echo "FALHA bf1 em dia não carimbou: $(cat ../o1)"; exit 0; }
+      GOOD="$(_seal)"; [ "${GOOD}" = "$(onion_codehash "$R")" ] && [ -n "${GOOD}" ] && [ ! -s ../o1 ] || { echo "FALHA bf1 valor ou aviso: $(cat ../o1)"; exit 0; }
+      # (bf3) o caso medido: a origin/main parada em c0, o ramo saído de c1
+      git update-ref refs/remotes/origin/main "${C0}"
+      [ "$(onion_codehash "$R")" != "${GOOD}" ] || { echo "FALHA bf3-controle: a base velha não muda o hash, o caso não reproduz o defeito"; exit 0; }
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o3; then echo "FALHA bf3 a base velha carimbou $(_seal)"; exit 0; fi
+      _still && grep -q 'git fetch origin main' ../o3 || { echo "FALHA bf3 $(cat ../o3)"; exit 0; }
+      git fetch -q origin main && onion_r56_restamp "$R" "$R" "$D" > ../o3b && [ "$(_seal)" = "${GOOD}" ] || { echo "FALHA bf3 depois do fetch: $(cat ../o3b)"; exit 0; }
+      # a main do remoto anda (c2), sem fetch recente aqui: o commit não existe nesta cópia
+      _old() { touch -t 202001010000 "$(git rev-parse --git-path FETCH_HEAD)"; }
+      _old
+      ( cd ../seed && echo mais > mais.txt && git add mais.txt && git commit -qm c2 && git push -q ../up.git main ) || { echo "FALHA sandbox: push"; exit 0; }
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o4; then echo "FALHA bf4 carimbou sem conhecer o commit do remoto"; exit 0; fi
+      _still && grep -q 'git fetch origin main' ../o4 || { echo "FALHA bf4 $(cat ../o4)"; exit 0; }
+      # (bf2) o commit chega, e a origin/main volta a c1: o ponto de saída do ramo é o mesmo nas duas
+      git fetch -q origin main && git update-ref refs/remotes/origin/main "${C1}"
+      _pend; onion_r56_restamp "$R" "$R" "$D" > ../o2 && [ "$(_seal)" = "${GOOD}" ] || { echo "FALHA bf2 mesmo ponto de saída recusado: $(cat ../o2)"; exit 0; }
+      # Daqui em diante, um git e um timeout de bancada na frente do PATH anotam o que o código pediu: nada de mexer na
+      # configuração do remoto. BF_SLEEP segura só o ls-remote.
+      RG="$(command -v git)"; RT="$(command -v timeout)"; mkdir -p ../bin
+      printf '#!/bin/sh\ncase " $* " in\n*" remote get-url origin "*) [ -z "$BF_URL" ] || { printf "%%s\\n" "$BF_URL"; exit 0; } ;;\n*" ls-remote "*) cat > "%s/in"; printf "%%s\\n" "$GIT_SSH_COMMAND" > "%s/ssh.cmd"; printf "%%s\\n" "$GIT_TERMINAL_PROMPT $GIT_ASKPASS $SSH_ASKPASS $GCM_INTERACTIVE" > "%s/ask"; [ -z "$BF_SLEEP" ] || exec sleep "$BF_SLEEP" ;;\n*" cat-file -e "*) printf "%%s\\n" "$GIT_ALLOW_PROTOCOL" > "%s/proto" ;;\nesac\nexec "%s" "$@"\n' "${_w}" "${_w}" "${_w}" "${_w}" "${RG}" > ../bin/git
+      printf '#!/bin/sh\nprintf "%%s\\n" "$1 $2 $3" > "%s/teto"\nexec "%s" "$@"\n' "${_w}" "${RT}" > ../bin/timeout; chmod +x ../bin/git ../bin/timeout
+      _bench() { PATH="${_w}/bin:${PATH}" onion_r56_restamp "$R" "$R" "$D" <<< lixo; }
+      # (bf5) o remoto não responde: o teto corta
+      _pend; t0="${SECONDS}"
+      if BF_SLEEP=60 ONION_R56_REMOTE_TIMEOUT=1 _bench > ../o5; then echo "FALHA bf5 não medido virou selo"; exit 0; fi
+      [ "$((SECONDS - t0))" -lt 30 ] && _still && grep -q 'NÃO MEDIDO.*git fetch origin main.*só então commite' ../o5 || { echo "FALHA bf5 em $((SECONDS - t0))s: $(cat ../o5)"; exit 0; }
+      # (bf7) nunca pergunta, com teto de 10 s, sem 2ª ida à rede; o ssh da pessoa fica, com BatchMode somado; outro programa não vai
+      _pend; _bench > ../o7
+      [ "$(cat ../ask)|$(cat ../teto)|$(cat ../proto)" = '0 false false never|-k 2 10|none' ] && [ ! -s ../in ] || { echo "FALHA bf7 pergunta, teto ou protocolo: $(cat ../ask)|$(cat ../teto)|$(cat ../proto)"; exit 0; }
+      _ssh() { [ "$(cat ../ssh.cmd)" = "$1" ] || { echo "FALHA bf7 ssh=$(cat ../ssh.cmd), esperava $1"; exit 0; }; }
+      _ssh "'ssh' -o BatchMode=yes"
+      _pend; GIT_SSH='/tmp/ação b/ssh' _bench > ../o7; _ssh "'/tmp/ação b/ssh' -o BatchMode=yes"
+      _pend; GIT_SSH=/opt/plink _bench > ../o7; _ssh false
+      git config core.sshCommand 'ssh -i chave-minha'
+      _pend; _bench > ../o7; _ssh 'ssh -o BatchMode=yes -i chave-minha'
+      _pend; GIT_SSH_COMMAND='ssh -o BatchMode=no' _bench > ../o7; _ssh 'ssh -o BatchMode=yes -o BatchMode=no'
+      git config --unset core.sshCommand
+      # (bf9) sem o comando timeout não há teto: não vai à rede
+      rm -f ../ssh.cmd; _pend
+      if ( command() { case "$2" in timeout|gtimeout) return 1 ;; esac; builtin command "$@"; }; _bench > ../o9 ); then echo "FALHA bf9 sem teto virou selo"; exit 0; fi
+      [ ! -e ../ssh.cmd ] && grep -q 'NÃO MEDIDO.*timeout.*git fetch origin main' ../o9 || { echo "FALHA bf9 $(cat ../o9)"; exit 0; }
+      # (bf10) o conselho cura: com o remoto mudo, um git fetch de agora basta, e nem vai à rede
+      git fetch -q origin main; _pend
+      BF_SLEEP=60 ONION_R56_REMOTE_TIMEOUT=1 _bench > ../o10 && [ "$(_seal)" = "${GOOD}" ] && [ ! -e ../ssh.cmd ] || { echo "FALHA bf10 o fetch de agora não bastou: $(cat ../o10)"; exit 0; }
+      _old; _pend; if BF_SLEEP=60 ONION_R56_REMOTE_TIMEOUT=1 _bench > ../o10; then echo "FALHA bf10 um fetch antigo bastou"; exit 0; fi
+      # (bf15) a url como o git a grava no FETCH_HEAD, sem usuário, senha, barra nem .git: medido no git 2.43 com um ssh de imitação
+      while IFS='|' read -r _u _f; do
+        printf "%s\t\tbranch 'main' of %s\n" "$(git rev-parse origin/main)" "$_f" > "$(git rev-parse --git-path FETCH_HEAD)"
+        _pend; BF_URL="$_u" BF_SLEEP=60 ONION_R56_REMOTE_TIMEOUT=1 _bench > ../o15 && [ "$(_seal)" = "${GOOD}" ] || { echo "FALHA bf15 o fetch de $_u não foi reconhecido: $(cat ../o15)"; exit 0; }
+      done <<< "git@h.invalid:o/r.git|h.invalid:o/r
+https://u:s@h.invalid/o/r/|https://h.invalid/o/r
+ssh://git@h.invalid:22/o/r.git|ssh://h.invalid:22/o/r
+/srv/a@b:c/r.git|/srv/a@b:c/r"
+      # (bf13) fetch de agora, mas só de OUTRA branch: renova o FETCH_HEAD, não a origin/main, e não dispensa a comparação
+      git update-ref refs/remotes/origin/main "${C0}"; git --git-dir=../up.git branch outra "${C1}" && git fetch -q origin outra || { echo "FALHA sandbox: outra"; exit 0; }
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o13; then echo "FALHA bf13 o fetch de outra branch dispensou a comparação"; exit 0; fi
+      _still && grep -q 'git fetch origin main.*A causa é a base, não o resíduo' ../o13 || { echo "FALHA bf13 $(cat ../o13)"; exit 0; }
+      #        nem o fetch da main de um FORK parada no mesmo commit
+      git clone -q --bare ../up.git ../fork.git && git --git-dir=../fork.git update-ref refs/heads/main "${C0}" && git fetch -q ../fork.git main || { echo "FALHA sandbox: fork"; exit 0; }
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o13; then echo "FALHA bf13 o fetch do fork dispensou a comparação"; exit 0; fi
+      # (bf8) a integração do carimbo, e não «main» fixo: a develop do remoto anda, a main fica em dia
+      git fetch -q origin main; ( cd ../seed && git push -q ../up.git "${C0}:refs/heads/develop" ) && git fetch -q origin develop:refs/remotes/origin/develop \
+        && ( cd ../seed && git push -q ../up.git "${C1}:refs/heads/develop" ) || { echo "FALHA sandbox: develop"; exit 0; }
+      _old
+      mkdir -p .claude && printf 'integration_branch: develop\n' > .claude/.onion-version
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o8; then echo "FALHA bf8 a develop velha carimbou"; exit 0; fi
+      _still && grep -q 'git fetch origin develop' ../o8 || { echo "FALHA bf8 $(cat ../o8)"; exit 0; }
+      # (bf11) na própria develop a base sai da main, e é a main que se compara
+      git fetch -q origin main develop:refs/remotes/origin/develop; _old; git update-ref refs/remotes/origin/main "${C0}"; git checkout -q -b develop
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o11; then echo "FALHA bf11 na própria integração, a main velha carimbou"; exit 0; fi
+      _still && grep -q 'git fetch origin main' ../o11 || { echo "FALHA bf11 $(cat ../o11)"; exit 0; }
+      git checkout -q pr
+      # (bf12) o alvo não existe no remoto: compara a main, e o conselho nomeia a main
+      printf 'integration_branch: sumida\n' > .claude/.onion-version
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o12; then echo "FALHA bf12 sem o alvo no remoto, a main velha carimbou"; exit 0; fi
+      grep -q 'na main do remoto.*git fetch --prune origin' ../o12 || { echo "FALHA bf12 $(cat ../o12)"; exit 0; }
+      #        e com a ref dele ainda aqui, velha, com a main em dia: o selo contaria dela
+      git fetch -q origin main && _old && git update-ref refs/remotes/origin/sumida "${C0}"
+      _pend; if onion_r56_restamp "$R" "$R" "$D" > ../o12; then echo "FALHA bf12 o alvo apagado no remoto e velho aqui carimbou"; exit 0; fi
+      grep -q 'git fetch --prune origin' ../o12 && git fetch -q --prune origin && onion_r56_restamp "$R" "$R" "$D" > ../o12 && [ "$(_seal)" = "${GOOD}" ] || { echo "FALHA bf12 o conselho não curou: $(cat ../o12)"; exit 0; }
+      rm -rf .claude
+      # (bf14) o remoto não tem nenhuma das duas: não há com o que comparar, carimba e avisa
+      ( cd ../seed && git push -q ../up.git "${C1}:refs/heads/so-esta" && git --git-dir=../up.git update-ref -d refs/heads/main ) || { echo "FALHA sandbox: sem main"; exit 0; }
+      _old; _pend; onion_r56_restamp "$R" "$R" "$D" > ../o14 && grep -q 'não foi comparada' ../o14 || { echo "FALHA bf14 $(cat ../o14)"; exit 0; }
+      # (bf6) sem origin: carimba como sempre, e o aviso diz que não comparou
+      git init -q -b main ../solo && cd ../solo && git config user.email t@t && git config user.name t && git fetch -q ../r pr \
+        && git update-ref refs/remotes/origin/main "${C1}" && git checkout -q -b pr FETCH_HEAD && mkdir -p docs/evolution/review || { echo "FALHA sandbox: solo"; exit 0; }
+      _pend; onion_r56_restamp "$R" "$R" "$D" > ../o6 && [ "$(_seal)" = "${GOOD}" ] && grep -q 'não foi comparada' ../o6 || { echo "FALHA bf6 $(cat ../o6)"; exit 0; }
+      echo OK
+    ) > "${_w}/out" 2>&1
+    tail -1 "${_w}/out"; rm -rf "${_w}"
+  }
+  local _bf _bfi=1 _bfk _bfrc _bfm _bflib="${REPO_ROOT}/.claude/validation/onion-regen-lib.sh"
+  _bf="$(_bf_run "${_bflib}")"
+  if [ "${_bf}" = OK ]; then _bfi=0; record_pass "hook-regen: (bf) o selo sai contra a base do remoto — em dia ou com o mesmo ponto de saída carimba; base velha, commit ausente, remoto mudo e máquina sem teto ficam pendentes e dizem o git fetch, que cura; nunca pergunta; sem origin carimba e avisa"
+  else record_fail "hook-regen: (bf) o selo contra a base velha" "${_bf}"; fi
+  for _bfk in sem-comparar nao-medido-carimba main-fixa sem-batchmode propria-branch busca-sob-demanda ssh-qualquer sem-teto fetch-nao-basta fetch-velho so-a-hora qualquer-origem url-com-usuario pergunta entrada-aberta alvo-ausente alvo-apagado; do
+    _bfm="${_phd}/regen-lib-bf-${_bfk}.sh"; _bfrc=1
+    case "${_bfk}" in
+      sem-comparar)       sed 's/^onion_r56_base_fresh() {$/onion_r56_base_fresh() { return 0/' "${_bflib}" > "${_bfm}" ;;
+      nao-medido-carimba) sed '/NÃO MEDIDO: não consegui perguntar/s/return 2$/return 0/' "${_bflib}" > "${_bfm}" ;;
+      main-fixa)          sed '/^onion_r56_base_fresh() {$/,/^}$/s/^  b="$(onion_r56_base_branch)"; own/  b=main; own/' "${_bflib}" > "${_bfm}" ;;
+      sem-batchmode)      sed 's/ssh="${ssh} -o BatchMode=yes${rest}"/ssh="${ssh}${rest}"/' "${_bflib}" > "${_bfm}" ;;
+      propria-branch)     sed 's/^  \[ "${b}" = "${own}" \] && b=main .*/  :/' "${_bflib}" > "${_bfm}" ;;
+      busca-sob-demanda)  sed 's/GIT_ALLOW_PROTOCOL=none git cat-file/git cat-file/' "${_bflib}" > "${_bfm}" ;;
+      ssh-qualquer)       sed 's/\*) ssh=false ;; esac/*) ssh="${ssh} -o BatchMode=yes" ;; esac/' "${_bflib}" > "${_bfm}" ;;
+      sem-teto)           sed 's/^  else echo "NÃO MEDIDO: esta máquina não tem o comando timeout.*/  else t=timeout; fi/' "${_bflib}" > "${_bfm}" ;;
+      fetch-nao-basta)    sed 's/ -mmin -15 / -mmin -0 /' "${_bflib}" > "${_bfm}" ;;
+      fetch-velho)        sed 's/ -mmin -15 / /' "${_bflib}" > "${_bfm}" ;;
+      so-a-hora)          sed 's/^     && H=.*; then return 0; fi$/     \&\& :; then return 0; fi/' "${_bflib}" > "${_bfm}" ;;
+      qualquer-origem)    sed 's/ of ${url}" awk/ of " awk/; s/\$3==ENVIRON\["N"\]/index($3,ENVIRON["N"])/' "${_bflib}" > "${_bfm}" ;;
+      url-com-usuario)    sed 's@ s#^\[^/:\@\]+\@(\[^/:\]+:)#\\1#;@@' "${_bflib}" > "${_bfm}" ;;
+      entrada-aberta)     sed 's# 2>/dev/null </dev/null)"; then# 2>/dev/null)"; then#' "${_bflib}" > "${_bfm}" ;;
+      alvo-apagado)       sed 's/^  \[ -z "${gone}" \] && \[/  [/' "${_bflib}" > "${_bfm}" ;;
+      pergunta)           sed 's/GIT_ASKPASS=false SSH_ASKPASS=false //' "${_bflib}" > "${_bfm}" ;;
+      alvo-ausente)       sed 's/{ b=main; gone=1; tip="$(awk/{ gone=1; tip="$(awk/' "${_bflib}" > "${_bfm}" ;;
+    esac
+    [ "$(_bf_run "${_bfm}")" = OK ] && _bfrc=0
+    _prove_mutation "hook-regen: (bf) MUT: ${_bfk}" "${_bflib}" "${_bfm}" "${_bfi}" "${_bfrc}"
+  done
   # (rl) O RECARIMBO DA FÓRMULA COM PROVA (SAC-651): o selo gravado na forma ANTIGA, na base em que foi gravado ⇒
   #      onion_r56_reseal_legacy grava a NOVA e a PROVA no corpo (rc 0); de novo ⇒ nada a fazer (rc 2); o selo antigo de
   #      OUTRO código ⇒ recusa intacto (rc 1). MUTANTE: sem a conferência da forma antiga. (O selo antigo depois de um
