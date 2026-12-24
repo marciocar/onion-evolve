@@ -2,7 +2,8 @@
 branch: fix/kg-hooks-vhost-pinned
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d58bea4a35a389b4977cd966b0a8c187dc1c879c6281ffab73503284f76df1df
+reviewed_code_sha256: 36753b13831656b673653b624ab1c96349993a2ab061ae1f50b1d2fd5f742eef
 reviewed_head: 829d77405bb614e542d365b1736d35e31ee6df0b
 findings_total: 3
 findings_real: 3
