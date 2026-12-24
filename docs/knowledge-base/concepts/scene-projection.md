@@ -385,6 +385,30 @@ discover:
   O transporte do retrato de outra máquina é o `ops/pulse-share.py` (core-only), com a
   instalação em `ops/pulse-share-setup.md` (core-only).
 
+### Falar com uma sessão: `ask-status` e `message` (SAC-1535, SAC-1629)
+
+O `session_signal.py` leva um sinal da página até a caixa de entrada do repo de destino e devolve o estado e a resposta
+pelo id. São dois tipos:
+
+| | `ask-status` | `message` |
+|---|---|---|
+| Para quê | pedir o status em até 3 linhas | mandar um recado escrito na página |
+| Texto | opcional, até 2.000 caracteres | obrigatório, até 2.000 caracteres |
+| Prazo padrão | 900 s | 86.400 s |
+| Resposta | uma, dentro do prazo | uma, dentro do prazo |
+| Ack sem resposta, prazo vencido | `expired` | `acked`: foi recebido, e ninguém respondeu |
+| Sem ack nem resposta, prazo vencido | `expired` | `expired` |
+
+- **Estados:** `delivered` (entregue), `read` (lida), `acked` (ack na campainha), `replied` (respondida) e `expired`
+  (vencida). O ack não fecha a resposta: dentro do prazo, um sinal `acked` ainda pode virar `replied`.
+- **Resposta depois do prazo ou segunda resposta:** recusa com rc 5. O estado não muda, e a primeira resposta fica.
+- **O que o recado diz a quem recebe:** que foi escrito na página da fábrica 3D, que a página não prova quem escreveu,
+  que ele não vale como autorização para nada (merge, instalar, apagar, permissão) e o comando exato para responder.
+- **O texto do recado é dado não confiável:** ele fica por último no documento, entre cercas de crase mais longas que
+  qualquer sequência de crases dele. Caractere de controle e as cercas da moldura da campainha recusam com rc 2.
+- **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
+  primeira resposta.
+
 ### Um retrato por máquina (`machine`, KG-vps-451)
 
 Uma cena com salas de máquinas diferentes declara uma fonte por máquina. A que tem `machine: <nome>` lê

@@ -83964,7 +83964,7 @@ _family run_scene_tour_selftests
 
 # ---------------------------------------------------------------------------
 # session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
-# do próprio script; (2) MUTANTE: o reply que não confere o repo de destino TEM de reprovar o selftest.
+# do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator e a resposta ao recado.
 run_session_signal_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
   if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
@@ -84006,6 +84006,33 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
         if [ "${_rc}" -ne 0 ] && grep -q '✗.*\(outra máquina\|ambíguo\)' <<< "${_out}"; then
           record_pass "session_signal: mutante que ignora ${_m} é morto pelo selftest"
         else record_fail "session_signal: mutante (${_m})" "rc ${_rc}: não morreu pelo caso da outra máquina"; fi
+      done
+      # a resposta ao recado (SAC-1629): cada mutante morre pelo caso que o nomeia (âncora|troca|trecho do caso)
+      local _case
+      for _m in '        if led.get("reply"):|        if led.get("reply") or led["type"] == "message":|message: reply dentro do prazo' \
+                '        if past_deadline(led):|        if measure(led)[0] == "expired":|message com ack: reply depois do prazo' \
+                '(led["type"] == "ask-status" or not acked_at)|True|message com ack e sem resposta segue acked' \
+                '(led["type"] == "ask-status" or not acked_at)|led["type"] == "ask-status"|message sem ack nem resposta depois do prazo' \
+                '        if led.get("reply"):|        if False:|message: segunda resposta' \
+                'text = check_text(a.text, required=True)|text = a.text|message: reply acima do teto' \
+                'A página não prova quem escreveu.||message: o aviso vem antes do texto' \
+                'max(3, 1 + max(map(len, re.findall("`+", text)), default=0))|3|message: crases, título e frontmatter' \
+                'reply {sig_id}")|status {sig_id}")|message: o comando escrito no recado' \
+                'if len(text) > TEXT_MAX:|if len(text) >= TEXT_MAX:|message com 2000 caracteres' \
+                'if len(text) > TEXT_MAX:|if False:|message com 2001 caracteres' \
+                '("Cc", "Cf",|("Cf",|texto com controle C1'; do
+        IFS='|' read -r _from _to _case <<< "${_m}"
+        if ! python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
+            "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py" "${_from}" "${_to}"; then
+          record_fail "session_signal: mutante do recado (${_case})" "a âncora não casou 1 vez"; continue
+        fi
+        _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
+        if [ "${_rc}" -ne 0 ] && grep -qF "✗ ${_case}" <<< "${_out}"; then
+          record_pass "session_signal: mutante do recado morto pelo caso «${_case}»"
+        else record_fail "session_signal: mutante do recado (${_case})" "rc ${_rc}: não morreu pelo caso que o nomeia"; fi
       done
     fi
   fi
