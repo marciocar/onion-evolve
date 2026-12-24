@@ -169,9 +169,9 @@ items:
     kind: tool
     ring: in_use
     owner: core
-    what: A bancada exercita cada guarda com caso e mutante; o gate local roda só o que o diff toca, e a completa roda no notebook, uma vez por leva, enquanto o Actions estiver parado.
+    what: "A bancada exercita cada guarda com caso e mutante; o gate local roda só o que o diff toca, e a completa é do CI. Exceção ainda sem nó próprio (SAC-1630): com o Actions parado, a completa roda no notebook."
     evidence: docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml#D_BANCADA_SEMAFORO_DA_MAQUINA_SEM_COMPLETA_LOCAL
-    where_runs: máquina das sessões (parcial) e notebook (completa)
+    where_runs: máquina das sessões (parcial) e CI (completa); notebook enquanto durar a exceção
     last_verified: 2026-12-24
   - id: scene-contract
     kind: pattern
@@ -216,8 +216,8 @@ items:
     check:
       cmd: |
         map=.claude/utils/task-manager/provider-hosts.tsv
-        [ -n "$(git ls-files -- "$map")" ] && grep -qE $'^[a-z]+\t+[^[:space:]]' "$map" || exit 2
-        grep -qvE $'^[[:space:]]*(#|$)|^[a-z]+\t+[^[:space:]]' "$map" && exit 2   # linha sem tab a guarda ignora calada
+        [ -n "$(git ls-files -- "$map")" ] && grep -qE $'^[a-z]+\t[^[:space:]]' "$map" || exit 2
+        grep -qvE $'^[[:space:]]*(#|$)|^[a-z]+\t[^[:space:]]' "$map" && exit 2   # linha sem tab a guarda ignora calada
         out="$(bash .claude/validation/direct-provider-api-check.sh . --format tsv 2>&1)"; rc=$?
         grep -q '^HARD' <<< "$out" && exit 1
         [ "$rc" = 0 ] && [ -z "$out" ] || exit 2
