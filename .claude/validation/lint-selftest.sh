@@ -72746,7 +72746,7 @@ run_load_lease_selftests() {
     local w="$1" rc=0 out; shift
     # shellcheck disable=SC2086
     out="$(env -u ONION_LOAD_LEASE_HELD -u GITHUB_ACTIONS -u ONION_LOAD_LEASE -u ONION_LOAD_HIGH -u ONION_LOAD_RESUME \
-      -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_PRIORITY LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
+      -u ONION_LOAD_PSI_HIGH -u ONION_LOAD_WAIT_MAX -u ONION_LOAD_LEASE_CONF -u ONION_LOAD_PRIORITY -u ONION_LOAD_STEAL_HIGH -u ONION_LOAD_PROCSTAT LC_ALL=C ONION_LOAD_SOURCE="${d}/loadavg" \
       ONION_LOAD_PSI_DIR="${d}/psi" ONION_LOAD_LEASE_DIR="${d}/vaga" ONION_LOAD_POLL=1 ${LLR_ENV:-} bash "${w}" "$@" 2>&1)" || rc=$?
     printf '%s|%s' "${rc}" "${out}"
   }
@@ -72921,6 +72921,75 @@ SLEEPSTUB
     [ "${a%%|*}" = 2 ] && [ ! -e "${d}/ran" ] && [ "${b%%|*}" = 0 ] && ! compgen -G "${d}/vaga/queue.*" >/dev/null; }
   _llcase "(p6) classe P9 ⇒ rc 2 sem rodar; quem saiu não deixa bilhete" \
     'inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; return 2 ;; esac' 'inválida (--priority ou ONION_LOAD_PRIORITY: P1, P2 ou P3)" >&2; LL_PRIO=3 ;; esac' _c_p6bad
+  # (z1)-(z8) EXCEÇÃO DO STEAL (KG-vps-588, decisão do maestro de 2026-12-24). O /proc/stat é um arquivo por pedido
+  #     (ONION_LOAD_PROCSTAT) e o `sleep` do PATH é o relógio: a janela de 2 s do medidor (a única espera de 2 s aqui, a
+  #     sondagem é de 1 s) soma 1000 tiques ao arquivo, com o steal em milésimos lido de <arquivo>.d. Sem o .d, contador parado.
+  mkdir -p "${d}/stealbin" "${d}/psihi"; printf 'some avg10=50.00 avg60=50.00 avg300=50.00 total=1\n' > "${d}/psihi/cpu"
+  { printf '#!/usr/bin/env bash\nreal=%q\n' "$(type -P sleep)"; cat <<'STEALSTUB'
+[ "$*" = 2 ] || exec "${real}" "$@"
+f="${ONION_LOAD_PROCSTAT:-}"; [ -s "${f}.d" ] || exit 0
+s="$(cat "${f}.d")"; read -r _ u _ _ _ _ _ _ st _ < "${f}"
+printf 'cpu  %s 0 0 0 0 0 0 %s 0 0\n' "$(( u + 1000 - s ))" "$(( st + s ))" > "${f}"
+STEALSTUB
+  } > "${d}/stealbin/sleep"
+  chmod +x "${d}/stealbin/sleep"
+  # _llsteal <sut> <nome> <milésimos|-> <args…> → "rc|saída", com psi 50 (acima dos 30 da régua)
+  _llsteal() { local w="$1" f="${d}/stat.$2" s="$3"; shift 3; printf 'cpu  5000 0 0 0 0 0 0 700 0 0\n' > "${f}"; rm -f "${f}.d"
+    [ "${s}" = - ] || printf '%s\n' "${s}" > "${f}.d"
+    PATH="${d}/stealbin:${PATH}" LLR_ENV="ONION_LOAD_PSI_DIR=${d}/psihi ONION_LOAD_PROCSTAT=${f} ${LLS_ENV:-}" _llr "${w}" "$@"; }
+  _c_stover() { _llset 13.00; rm -f "${d}/ran"; local a; a="$(_llsteal "$1" z1 401 run --max 2 --priority P1 -- touch "${d}/ran")"; LL_WHY="${a}"
+    [ "${a%%|*}" = 0 ] && [ -e "${d}/ran" ] && [[ "${a#*|}" == *"PEGA (1 de 1"*"exceção do steal: 40.1%"*"[BANCADA]"* ]]; }
+  _llcase "(z1) P1 com steal 40,1%, psi 50 e load 13 ⇒ entra, e a linha diz a exceção, o steal e a troca de bancada" \
+    '100 * ds > h * dt' '100 * ds > (h + 1) * dt' _c_stover
+  _c_stedge() { _llset 13.00; rm -f "${d}/ran"; local a; a="$(_llsteal "$1" z2 400 run --max 2 --priority P1 -- touch "${d}/ran")"; LL_WHY="${a}"
+    [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" != *"EXCEÇÃO DO STEAL"* ]]; }
+  _llcase "(z2) P1 com steal 40,0% exatos ⇒ o psi segura como sempre (rc 4, não roda)" \
+    '100 * ds > h * dt' '100 * ds >= h * dt' _c_stedge
+  # (z3) NÃO MEDIDO: fonte ausente, linha curta (kernel sem o campo) e contador parado ⇒ a régua de sempre, dita
+  _c_stnone() { _llset 13.00; rm -f "${d}/ran"; local a b c; printf 'cpu  1 2 3 4\n' > "${d}/stat.short"
+    a="$(LLS_ENV="ONION_LOAD_PROCSTAT=${d}/nao-existe" _llsteal "$1" z3a - run --max 2 --priority P1 -- touch "${d}/ran")"
+    b="$(LLS_ENV="ONION_LOAD_PROCSTAT=${d}/stat.short" _llsteal "$1" z3b - run --max 2 --priority P1 -- touch "${d}/ran")"
+    c="$(_llsteal "$1" z3c - run --max 2 --priority P1 -- touch "${d}/ran")"; LL_WHY="ausente ${a} · curta ${b} · parado ${c}"
+    [ "${a%%|*}" = 4 ] && [ "${b%%|*}" = 4 ] && [ "${c%%|*}" = 4 ] && [ ! -e "${d}/ran" ] \
+      && [[ "${a}" == *"NÃO MEDIDA"* ]] && [[ "${b}" == *"NÃO MEDIDA"* ]] && [[ "${c}" == *"NÃO MEDIDA"* ]]; }
+  _llcase "(z3) steal não medido (fonte ausente, linha curta, contador parado) ⇒ vale a régua de sempre, e diz" \
+    '  [ "${rc}" = 0 ] || return 1
+  LL_STEAL_PCT="${pct}"' '  [ "${rc}" != 1 ] || return 1
+  LL_STEAL_PCT="${pct:-?}"' _c_stnone
+  # (z4) outra classe não muda: P2 e P3 com steal 60% seguem no psi
+  _c_stclass() { _llset 3.00; rm -f "${d}/ran"; local a b; a="$(_llsteal "$1" z4a 600 run --max 2 --priority P2 -- touch "${d}/ran")"
+    b="$(_llsteal "$1" z4b 600 run --max 2 -- touch "${d}/ran")"; LL_WHY="P2 ${a} · P3 ${b}"
+    [ "${a%%|*}" = 4 ] && [ "${b%%|*}" = 4 ] && [ ! -e "${d}/ran" ]; }
+  _llcase "(z4) P2 e P3 com steal 60% ⇒ o psi segura como sempre (rc 4)" \
+    '[ "${LL_PRIO:-3}" = 1 ] || return 1' ':' _c_stclass
+  # (z5) o limite de carga não muda: P1 com steal 60% e load 15 ⇒ rc 4
+  _c_stload() { _llset 15.00; rm -f "${d}/ran"; local a; a="$(_llsteal "$1" z5 600 run --max 2 --priority P1 -- touch "${d}/ran")"; LL_WHY="${a}"
+    [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"TETO ESTOURADO com load 15.00"* ]]; }
+  _llcase "(z5) P1 com steal 60% e load 15 ⇒ rc 4: o limite de carga não muda" \
+    'LL_HIGH="$(_ll_conf ONION_LOAD_HIGH 15)"' 'LL_HIGH="$(_ll_conf ONION_LOAD_HIGH 15)"; LL_HIGH=16' _c_stload
+  # (z6) DUAS pretendentes ao mesmo tempo, em load 3 (N=4 pela carga): quem entra segura a vaga até a outra entrar ou
+  #      desistir, então as duas sempre se cruzam. Só uma roda; a outra estoura o teto
+  _c_sttwo() { _llset 3.00; rm -f "${d}"/two.*; local n o p1 p2 a b
+    for n in a b; do o=b; [ "${n}" = a ] || o=a
+      ( _llsteal "$1" "z6${n}" 600 run --max 2 --priority P1 -- bash -c 'touch "$0.in.$1"; i=0; while [ ! -e "$0.in.$2" ] && [ ! -e "$0.out.$2" ] && [ "${i}" -lt 600 ]; do sleep 0.1; i=$((i+1)); done' \
+          "${d}/two" "${n}" "${o}" > "${d}/two.tmp.${n}"; mv "${d}/two.tmp.${n}" "${d}/two.out.${n}" ) &
+      if [ "${n}" = a ]; then p1=$!; else p2=$!; fi
+    done
+    wait "${p1}" "${p2}" 2>/dev/null || true; a="$(cat "${d}/two.out.a")"; b="$(cat "${d}/two.out.b")"; LL_WHY="A ${a} · B ${b}"
+    case "${a%%|*}:${b%%|*}" in 0:4) [ -e "${d}/two.in.a" ] && [ ! -e "${d}/two.in.b" ] ;; 4:0) [ -e "${d}/two.in.b" ] && [ ! -e "${d}/two.in.a" ] ;; *) false ;; esac; }
+  _llcase "(z6) dois P1 ao mesmo tempo pela exceção ⇒ só um roda, o outro rc 4" \
+    'if [ -n "${LL_STEAL_PCT}" ]; then k=1; kp=""; fi' ':' _c_sttwo
+  # (z7) vaga pega por QUALQUER outro (aqui um passo comum), com N=4 pela carga ⇒ o P1 da exceção espera
+  _c_stheld() { _llset 3.00; rm -f "${d}/ran"; LL_HOLD=2 _llhold || { LL_WHY="o dono de teste não pegou a vaga"; return 1; }
+    local a; a="$(_llsteal "$1" z7 600 run --max 2 --priority P1 -- touch "${d}/ran")"; _llunhold; LL_WHY="${a}"
+    [ "${a%%|*}" = 4 ] && [ ! -e "${d}/ran" ] && [[ "${a#*|}" == *"1 donos para 1 vagas"* ]]; }
+  _llcase "(z7) outra vaga pega, mesmo com N=4 pela carga ⇒ o P1 da exceção espera (rc 4)" \
+    'then k=1; kp=""; fi' 'then kp=""; fi' _c_stheld
+  # (z8) `wait` e `check` não dão vaga: não passam pela exceção (não teriam como garantir «um por vez»)
+  _c_stwait() { _llset 3.00; local a b; a="$(_llsteal "$1" z8a 600 wait --max 2 --priority P1)"
+    b="$(LLS_ENV='ONION_LOAD_PRIORITY=P1' _llsteal "$1" z8b 600 check)"; LL_WHY="wait ${a} · check ${b}"; [ "${a%%|*}" = 4 ] && [ "${b%%|*}" = 3 ]; }
+  _llcase "(z8) P1 com steal 60% em wait e check, que não pegam vaga ⇒ rc 4 e rc 3, como sempre" \
+    '[ "${_LL_SLOT_PATH:-0}" = 1 ] || return 1' ':' _c_stwait
   # (i) LIGAÇÃO: o pre-commit espera antes da faixa de bancada; o pr-finalize antes do pré-voo; o lab sem o 16
   local hook="${REPO_ROOT}/.githooks/pre-commit" fin="${REPO_ROOT}/ops/pr-finalize.sh"
   local lab="${REPO_ROOT}/docs/evolution/research/exit2-coupling-against-2026-11/data/mods-managed/lab/run_all.sh" ri rm_
