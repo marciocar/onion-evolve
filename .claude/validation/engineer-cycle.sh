@@ -994,18 +994,21 @@ def measure(st, stage):
                              f'«bash {REGEN}», commite e avance de novo')
         # SAC-782: a marca do gate do pre-pr. Com o PR já aberto, a REGRA 56 aceita o resíduo `pendente` cujo reviewed_head
         # reproduz o código de agora (a prova do pr-finalize); sem ela o pre-pr e o pr-finalize se travavam um ao outro
-        # A saída inteira (stdout e stderr) vai para um log ao lado do estado do card, fora do git; cada rodada o reescreve,
-        # e duas ao mesmo tempo dividem o mesmo log. A lista de HARD é de cada execução: não herda nem mistura a de outra
+        # A saída inteira (stdout e stderr) vai para um log ao lado do estado do card, fora do git. Cada execução escreve no seu
+        # (<CARD>.pre-pr.log.<pid>, que se acompanha ao vivo) e o troca inteiro no fim: duas ao mesmo tempo não se misturam, e
+        # fica o da que terminou por último. A lista de HARD também é de cada execução: não herda nem mistura a de outra
         log = os.path.abspath(os.path.join(state_dir(), card + '.pre-pr.log')); os.makedirs(os.path.dirname(log), exist_ok=True)
-        with tempfile.TemporaryDirectory(prefix='onion-pre-pr-') as td, open(log, 'w') as lf:
+        mine = f'{log}.{os.getpid()}'
+        with tempfile.TemporaryDirectory(prefix='onion-pre-pr-') as td, open(mine, 'w') as lf:
             hard_f = os.path.join(td, 'hard')
             open(hard_f, 'a').close(); named = {'ONION_LINT_HARD_FILE': hard_f} if house else {}
             g = subprocess.run(gate, stdout=lf, stderr=subprocess.STDOUT, cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1', **named})
             hard = read_lines(hard_f)
+        tail = ' | '.join(read_lines(mine)[-3:]); os.replace(mine, log)
         if g.returncode != 0:
-            tail = ' | '.join(read_lines(log)[-3:]); more = len(hard) - HARD_CAP
+            more = len(hard) - HARD_CAP
             names = ''.join('\n  ' + l for l in hard[:HARD_CAP]) + (f'\n  … e mais {more} linha(s) HARD além do teto de {HARD_CAP}' if more > 0 else '')
-            raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}{names}\n  log inteiro (o da última rodada deste card): {log}')
+            raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}{names}\n  log inteiro (o da última rodada que terminou neste card): {log}')
         return ev
     if stage == 'pr' and push(st):
         want = st['stages']['pre-pr']['evidence']['head']; tgt = st['target']
