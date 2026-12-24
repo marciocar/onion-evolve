@@ -73325,6 +73325,11 @@ w(C + "SAC-10.json", stamp("SAC-10", target=DEL))
 w(C + "SAC-5.json", stamp("SAC-9"))
 w(C + "SAC-8.json", stamp("SAC-8", schema="onion.cycle-stamp/v2"))
 w(C + "SAC-9.json", stamp("SAC-9", code_id="a" * 63))
+# (s6-local) o card local com origem e os parecidos; o card = nome do arquivo em todos, então só o CAMINHO decide
+w(C + "KG-vps-453.json", stamp("KG-vps-453"))
+for rel in ("kg-vps-453.json", "KG-vps-wsl-453.json", "sub/KG-vps-453.json", "KG-vps.json", "KG-vps-453.jsonl",
+            "KG-VPS-453.json", "SAC-vps-453.json", "KG-a1b2c3d-453.json"):
+    w(C + rel, stamp(os.path.basename(rel).rsplit(".", 1)[0]))
 PY6
     if o6="$(env -u ONION_PRIVATE_CLONES LC_ALL=C bash "${sb6}/.claude/validation/private-repo-cite-check.sh" "${sb6}" --tsv 2>&1)"; then r6=0; else r6=$?; fi
     # a linha esperada de cada vizinha, medida no arquivo (nunca contada à mão)
@@ -73343,6 +73348,27 @@ PY6
        && ! grep -q -e "${h6}" -e "${x6}" <<< "${o6}"; then
       record_pass "private-repo-cite: (s6) pre_pr_head inalcançável depois de um rebase no carimbo do ciclo cala; as 9 vizinhas (mesmo hex noutra chave, outro hex na mesma linha, pre_pr_head duplicado, caminho, chave a mais e a menos, card, schema, code_id) seguem HEX-NAO-CONFERIDO-EM-DADO"
     else record_fail "private-repo-cite: (s6) carimbo do ciclo depois do rebase" "rc=${r6} faltou:[${bad6}]; [$(tr '\n' '|' <<< "${o6}" | head -c 400)]"; fi
+    # (s6-local) o carimbo do card local com origem (KG-<origem>-<n>, SAC-1631) cala como o do provider; os parecidos
+    #      (prefixo minúsculo, duas origens, subpasta, sem número, .jsonl, origem maiúscula, origem fora do KG, origem com
+    #      dígito, que caberia um commit curto) seguem acusando. O mutante devolve a expressão antiga e tem de morrer aqui.
+    local bl6="" ml6
+    for f6 in kg-vps-453.json KG-vps-wsl-453.json sub/KG-vps-453.json KG-vps.json KG-vps-453.jsonl \
+              KG-VPS-453.json SAC-vps-453.json KG-a1b2c3d-453.json; do
+      n6="$(grep -n -m1 -F '"pre_pr_head"' "${sb6}/docs/evolution/cycle/${f6}" | cut -d: -f1)"
+      grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/'"${f6}"$'\tlinha '"${n6}"':' <<< "${o6}" || bl6="${bl6} ${f6}"
+    done
+    if [ -s "${sb6}/docs/evolution/cycle/KG-vps-453.json" ] && [ "${r6}" -eq 1 ] && [ -z "${bl6}" ] \
+       && ! grep -q $'\tdocs/evolution/cycle/KG-vps-453.json\t' <<< "${o6}"; then
+      record_pass "private-repo-cite: (s6-local) carimbo do card local KG-<origem>-<n> cala; os 8 parecidos seguem HEX-NAO-CONFERIDO-EM-DADO"
+    else record_fail "private-repo-cite: (s6-local) carimbo do card local" "rc=${r6} faltou:[${bl6}]; [$(grep -F 'cycle/KG-vps-453.json' <<< "${o6}" | head -c 300)]"; fi
+    if python3 -I -B -c 'import sys; s=open(sys.argv[1]).read(); a="-[0-9]+|KG-[a-z]{2,8}-[0-9]+)\\.json\")"; assert s.count(a)==1; open(sys.argv[2],"w").write(s.replace(a,"-[0-9]+)\\.json\")"))' \
+         "${sb6}/.claude/validation/private-repo-cite-check.sh" "${mt6}" 2>/dev/null; then
+      ml6="$(env -u ONION_PRIVATE_CLONES LC_ALL=C bash "${mt6}" "${sb6}" --tsv 2>&1 || true)"
+      if grep -q $'^HARD\tHEX-NAO-CONFERIDO-EM-DADO\tdocs/evolution/cycle/KG-vps-453.json\t' <<< "${ml6}" \
+         && ! grep -q $'\tdocs/evolution/cycle/SAC-1.json\t' <<< "${ml6}"; then
+        record_pass "private-repo-cite: (s6-local-mut) com a expressão antiga → o carimbo KG-<origem>-<n> volta a acusar, e o SAC-1 segue calado (mutante morde)"
+      else record_fail "private-repo-cite: (s6-local-mut) mutante NÃO morde" "[$(tr '\n' '|' <<< "${ml6}" | head -c 300)]"; fi
+    else record_fail "private-repo-cite: (s6-local-mut) mutante não aplicou" "âncora ausente/não-única no guard"; fi
     # (s6-clone) a isenção é só da camada HEX: com ONION_PRIVATE_CLONES apontando um clone onde o pre_pr_head é commit
     #      (o próprio sandbox, que guarda o objeto do head velho), a COMMIT-PRIVADO-EM-DADO segue acusando a linha
     n6="$(grep -n -m1 -F '"pre_pr_head"' "${sb6}/docs/evolution/cycle/SAC-1.json" | cut -d: -f1)"

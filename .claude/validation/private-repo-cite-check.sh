@@ -664,7 +664,9 @@ if data_files:
     # (ele grava o HEAD da própria worktree) e que a REGRA 125 já aceitava inalcançável. A lista STAMP_KEYS espelha o
     # write_stamp: a bancada (s6) cobra que sejam iguais, e chave nova no gravador sem eco aqui volta ao HARD (falha fechada).
     # O card nativo do ClickUp (hex misto) fica fora: isentá-lo abriria o prefixo curto de commit (SAC-839).
-    STAMP_PATH = re.compile(r"docs/evolution/cycle/([A-Z][A-Z0-9]*-[0-9]+)\.json")
+    # O card local criado numa máquina com origem (KG-<origem>-<n>, SAC-1631) entra pela gramática do adapter (kg.py KEY_RE)
+    # e do gravador (engineer-cycle.sh CARD_RE): só o prefixo KG, origem de 2 a 8 letras minúsculas, sem dígito.
+    STAMP_PATH = re.compile(r"docs/evolution/cycle/([A-Z][A-Z0-9]*-[0-9]+|KG-[a-z]{2,8}-[0-9]+)\.json")
     STAMP_KEYS = {"schema", "card", "path", "receipt_policy", "began_at", "pre_pr_head", "code_id", "delivery", "target", "base", "stages"}
     STAMP_HEAD_LINE = re.compile(r'\s*"pre_pr_head":\s*"[0-9a-f]{40}",?\s*')
     def _stamp_head(f):
