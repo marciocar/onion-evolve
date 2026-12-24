@@ -3,18 +3,18 @@ branch: feat/kg-vps-504-station-function
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 17c4f1acbd6ad857b35f08e18cc18f2a8ed19961
-findings_total: 4
-findings_real: 4
-findings_blocking: 0
+reviewed_head: a4360740f90a90bd0be425d5fdeeb6650714a746
+findings_total: 7
+findings_real: 7
+findings_blocking: 1
 tokens: 0
-duration_min: 2
-findings_fixed: 1
+duration_min: 5
+findings_fixed: 3
 verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado, agente novo, só leitura, numa cópia própria"
-nota: "tokens não medidos; o commit depois do head lido só toca duas KBs, com as curas pedidas por esta leitura; a bancada oficial rodou no notebook: scene 324, scene_tour 13, scene_sources 39, 0 falhas, 0 pulados"
+reviewer: "dois refutadores isolados, agentes novos, só leitura, em cópias próprias; o segundo leu a mudança inteira até o head e releu a correção"
+nota: "tokens não medidos; a bancada oficial rodou no notebook sobre o mesmo código: scene 324, scene_tour 13, scene_sources 39, 0 falhas, 0 pulados; depois dela só mudaram textos"
 ---
 
 # Passada adversarial: `feat/kg-vps-504-station-function`
@@ -27,7 +27,11 @@ nota: "tokens não medidos; o commit depois do head lido só toca duas KBs, com 
 
 ## Achados
 
-Nenhum bloqueia. Curado: o guia de autoria não listava o campo. Os outros três estão abaixo.
+- **Primeira leitura (17c4f1ac):** 4 achados, nenhum bloqueante. Curado: o guia de autoria não listava o campo. Os outros
+  três estão nos limites.
+- **Segunda leitura (5627693d):** REPROVOU. Bloqueante, curado: o guia dizia que o visor escolhe o objeto pela função, e
+  nenhum visor daqui lê o campo. Curado também: o limite da chave não citava a data. O terceiro está nos limites.
+- **Releitura da correção (a4360740):** aprovada para a mudança inteira.
 
 ## Mutantes
 
@@ -35,7 +39,8 @@ Nenhum bloqueia. Curado: o guia de autoria não listava o campo. Os outros três
 
 ## Limites declarados
 
-- O lint confere o slug, não a chave do mapa: chave que o YAML lê como número, booleano ou nulo, ou repo digitado
-  errado, sai sem função e sem aviso.
+- O lint confere o slug, não a chave do mapa: chave que o YAML não lê como texto (número, booleano, nulo ou
+  data), ou repo digitado errado, sai sem função e sem aviso.
 - O descarte do campo no tour vem da lista de permissão genérica; não há mutante próprio dele.
 - A cena oficial de cada máquina só declara as funções depois deste merge, porque o contrato anterior recusa o campo.
+- O guia ainda omite `discover` na lista de campos do topo; a omissão é anterior, e agora há um link para a seção.
