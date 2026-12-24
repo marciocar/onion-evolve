@@ -2,8 +2,7 @@
 branch: fix/kg-vps-574-regen-readonly
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: f5450c965c342bf0ddca85eb9e6f39a8d1fe23243a9d768e91f6ec1b98e15eae
-reviewed_code_sha256: 5267cfc29cef9c26314625022ab93944dacb3b78dee6e6e188295f2d7108414d
+reviewed_diff_sha256: pendente
 reviewed_head: 493f16af18dc734b43db979affa38c60a38737f8
 findings_total: 6
 findings_real: 6
@@ -45,3 +44,9 @@ nota: "os dois leram a árvore antes do commit, sobre a base da KG-vps-580; o re
 - Interrupção no meio deixa a pasta de brinquedo no temporário, como o caso (b) já deixava.
 - Um `cp` de conteúdo idêntico antes do «já em dia» não é visto pelo (a-2ª): só o mtime mudaria.
 - Que nenhum gerador real escreve no repo sob `--check` não foi medido, só buscado no código.
+
+## Correção do selo
+
+O `reviewed_code_sha256` gravado na entrega não correspondia ao commit lido. Medido com `onion_codehash_at`: o código do
+`reviewed_head` e o de agora dão o mesmo hash. O código revisado não mudou; o selo volta a `pendente` para o motor o
+calcular e conferir.
