@@ -93,7 +93,8 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
    causa (aprovação sem quem responda, comando pendurado, harness travado e ferramenta longa legítima saem iguais), e não
    sabe se o processo do subagente ainda vive.
    **Recusa tem prazo (KG-vps-554, 2026-12-24):** o card recusado com motivo (`baton-pulse.sh --refuse`, 6 h por padrão, 24 h no
-   máximo) sai da oferta e da escada até o prazo vencer, e o próximo executável entra. Recusar não é esquecer: o topo conta os
+   máximo) sai da oferta, da escada e do OFFLOAD **da sessão que recusou** até o prazo vencer, e o próximo executável entra. As outras
+   sessões seguem recebendo o card e leem quem recusou, até quando e por quê. Recusar não é esquecer: o topo conta os
    recusados, o card volta sozinho, e na dúvida (registro ilegível) se oferece.
    **Decidido e parado (KG-vps-517, 2026-12-24):** o card que o maestro decidiu ou cobrou e que segue sem começar há 24 h
    sai no topo, com as horas, e a batida não cala enquanto houver um, com qualquer carga. A sessão dona começa o card ou

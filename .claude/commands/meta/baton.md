@@ -158,10 +158,15 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
    **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
    porque …"`). Calar não é opção. **Recusou, grave também o prazo (KG-vps-554):** `bash .claude/validation/baton-pulse.sh
-   --refuse <card> --reason "<motivo>" [--for 6h]` (padrão 6 h, teto 24 h; motivo com menos de 10 letras é negado). Até o
-   prazo, a oferta e a escada pulam o card e trazem o próximo; vencido, ele volta. O topo diz `recusados com prazo: N (ids)`.
-   O hook aceita a recusa gravada no turno pela própria sessão, e o comentário no card segue obrigatório. Registro
-   ilegível ou linha torta é lacuna dita, e o card é ofertado.
+   --refuse <card> --reason "<motivo>" [--for 6h]` (padrão 6 h, teto 24 h; o motivo pede 3 palavras e 10 letras, e o
+   `--self` tem de ser esta sessão). **A recusa vale só para a sessão que recusou:** até o prazo, a oferta, o DESPACHAR, a
+   escada, o carimbo e o OFFLOAD dela pulam o card e trazem o próximo; vencido, ele volta. O topo diz `recusados com prazo: N
+   (ids)`. As outras sessões seguem recebendo o card, com `recusado por <sessão> até <hora>: <motivo>` na linha dele. O hook
+   aceita a recusa gravada no turno pela própria sessão, uma por card exigido, e o comentário no card segue obrigatório.
+   Registro ilegível, linha torta ou com hora no futuro (mais de 60 s) é lacuna dita, e o card é ofertado; no registro com
+   byte inválido, o `--refuse` separa o arquivo com outro nome, grava um novo e diz os dois.
+   **O sha com uma recusa:** muda quando ela, ou o vencimento dela, muda a oferta, o DESPACHAR, a escada, o OFFLOAD, os épicos
+   sem fatia executável ou uma lacuna. Recusar card fora deles, ou só trocar motivo ou prazo, não muda o sha.
 3. **DRENAR e OFFLOAD (SAC-1293, 2026-12-15).** Saiu `DRENAR: carga N há M min · fila parada (…)` (carga ≥
    `BATON_DRAIN_LOAD` sustentada ≥ `BATON_DRAIN_MIN_S` (300 s), com buraco ≤ `BATON_DRAIN_GAP_S` (1200 s) entre batidas, e
    a fila de PRs parada por carga): no **mesmo turno**, mande às sessões que carregam a máquina que segurem trabalho
@@ -215,12 +220,13 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
   sessões que mudaram. Guarde o `sha` da saída para a próxima batida. Isto evita a fadiga de alerta.
 - **Oferta pendente não cala:** enquanto houver `IDLE_WITH_BACKLOG` ou vaga de agente com card pronto, a batida fala
   mesmo com o sha igual, e lista cada oferta (card, dono, sessão).
-- **O que a batida não repete (KG-vps-554, 2026-12-24):** o card recusado com prazo; o épico com fatia aberta (a oferta vai à
-  fatia; sem o campo `parent` no provider, a saída diz e oferta como antes; a fatia já em andamento não aparece na lista, e
+- **O que a batida não repete (KG-vps-554, 2026-12-24):** o card que esta sessão recusou, no prazo; o épico com fatia aberta (a
+  oferta vai à fatia; sem nenhuma fatia ofertável, uma linha diz `épico X: nenhuma fatia executável` com o motivo de cada
+  fatia, como sem dono, aguarda ou em andamento; sem o campo `parent` no provider, a saída diz e oferta como antes; a fatia já em andamento não aparece na lista, e
   esse épico ainda sai). No `--quiet` saem resumidos, e inteiros no `--tsv` e no `--markdown`: `ESCALATE_WAIT` (uma linha por
-  causa, com a contagem e os 3 primeiros ids por prioridade), `SESSION_NOT_IN_TMUX`, `AGENT_SILENT` de mais de 24 h e o
+  causa, com a contagem, todos os P1 e os 3 primeiros ids do resto, por prioridade), `SESSION_NOT_IN_TMUX`, `AGENT_SILENT` de mais de 24 h e o
   decidido e parado com recusa no prazo (uma linha com os ids, que não deixa a batida calar). Alarme, PR vermelho,
-  DRENAR, OFFLOAD e DECIDIDO E PARADO saem sempre, mesmo com o card recusado.
+  DRENAR e DECIDIDO E PARADO saem sempre, mesmo com o card recusado; o OFFLOAD sai com outro card.
 - **DESPACHAR é ação exigida (SAC-584, 2026-11-29):** quando há vaga livre (a sessão ociosa dona do card, ou vaga de
   agente desta sessão), o load de 1 min está abaixo do RESUME da régua do lease (12) e o card é pronto do dono, a oferta
   sai como `DESPACHAR: <card> …` no **topo** da saída, só atrás do DECIDIDO E PARADO (no `--tsv`, `dispatch`), e a batida não cala enquanto ela
