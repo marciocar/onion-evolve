@@ -2,7 +2,8 @@
 branch: feat/sac-1629-signal-reply
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 6f042d4606e66818a8c7a75fd5238a99073782aa3d4a7b2eb804fe188662cf47
+reviewed_code_sha256: a2ac10501e6caa664fd0cceb8a0337d4fe2be685195167c714aa45508a0ae953
 reviewed_head: 93fe4941cfa495551c92c899e0a4f1df232ff1a0
 findings_total: 11
 findings_real: 11
