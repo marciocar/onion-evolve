@@ -18,6 +18,8 @@
 #                  por fase                                                             (/engineer:work, SAC-709)
 #   task-check     comentário do card, depois da etapa anterior, com o status IMPLEMENTADA e só ele
 #   pre-pr         a worktree está limpa, tem commit além da base e o gate (lint-artifacts.sh) sai 0; grava o HEAD
+#                  antes do lint, a projeção gerada velha recusa com o comando que cura; a recusa do gate traz as violações
+#                  HARD (até HARD_CAP linhas) e o log inteiro, em <estado>/<CARD>.pre-pr.log (KG-vps-580)
 #                  no caminho leve: o cycle-classify.sh mede o diff e ele tem de sair trivial
 #                  e, aceito, escreve o carimbo versionado docs/evolution/cycle/<CARD>.json (a REGRA 125 o julga no PR)
 #   pr             PR aberto da branch que cita o card e cuja cabeça é o HEAD gravado no pre-pr, ou ele mais commit só
@@ -215,6 +217,22 @@ def card_view(d):
     for t in ((d.get('hierarchy') or {}).get('subtasks')) or []:
         if not t.get('identifier'): t['identifier'] = t.get('custom_id') or t.get('id')
     return d
+
+HARD_CAP = 20   # teto de linhas HARD na recusa do pre-pr; o resto fica no log, e a recusa diz quantas
+REGEN = os.path.join('.claude', 'validation', 'regen-core-projections.sh')   # da worktree conduzida, nunca irmão do bundle do plugin
+
+def read_lines(p):
+    with open(p, encoding='utf-8', errors='replace') as f: return [l for l in f.read().splitlines() if l.strip()]
+
+def projections(wt):
+    """(velhas, não medidas) das projeções geradas, pelo --check do regenerador DA WORKTREE, que não escreve nela. O que
+    não se mede nunca vira «em dia»: volta na segunda lista, e o lint inteiro julga (KG-vps-580)."""
+    if not os.path.isfile(os.path.join(wt, REGEN)): return [], [f'{REGEN} ausente']
+    r = subprocess.run(['bash', REGEN, '--check'], capture_output=True, text=True, errors='replace', cwd=wt)
+    rows = [l.split('\t', 1) for l in r.stdout.splitlines() if '\t' in l]
+    stale = [v for k, v in rows if k == 'STALE']; unread = [v for k, v in rows if k == 'UNREAD']
+    if r.returncode not in (0, 1, 3) or (r.returncode and not rows): unread.append(f'{REGEN} --check saiu {r.returncode}')
+    return stale, unread
 
 def gh(args, cwd):
     base = shlex.split(os.environ['CYCLE_GH']) if os.environ.get('CYCLE_GH') else ['gh']
@@ -955,6 +973,7 @@ def measure(st, stage):
             ev['classify'] = f[3]
         # O gate é o lint DO REPO CONDUZIDO, rodado na worktree dele, nunca um script irmão deste: no plugin instalado
         # num adotante ele pode não existir, e aí a casa declara o seu (CYCLE_PREPR_GATE) em vez de o condutor passar.
+        house = False   # True: o gate é o lint do repo, que sabe nomear as HARD
         if os.environ.get('CYCLE_PREPR_GATE'):
             gate = shlex.split(os.environ['CYCLE_PREPR_GATE'])
         else:
@@ -965,12 +984,31 @@ def measure(st, stage):
             if not os.path.isfile(os.path.join(wt, repo_gate)):
                 raise Unmeasured(f'a worktree não tem {repo_gate}: declare o gate de pre-pr desta casa em CYCLE_PREPR_GATE')
             gate = ['bash', repo_gate]
+            house = True
+            # KG-vps-580: sem isto a projeção velha só aparecia depois do lint inteiro (40 min em 24/12). Medido, com as
+            # onze projeções: 19 s com carga 1,7 e 37 a 47 s com carga 9
+            stale, unread = projections(wt)
+            if unread: print(f'pre-pr: não medi a projeção gerada ({"; ".join(unread)}); sigo para o lint inteiro', file=sys.stderr)
+            if stale:
+                raise Refuse(f'projeção gerada velha ({", ".join(stale)}), medida antes do lint inteiro: na worktree {wt}, rode '
+                             f'«bash {REGEN}», commite e avance de novo')
         # SAC-782: a marca do gate do pre-pr. Com o PR já aberto, a REGRA 56 aceita o resíduo `pendente` cujo reviewed_head
         # reproduz o código de agora (a prova do pr-finalize); sem ela o pre-pr e o pr-finalize se travavam um ao outro
-        g = subprocess.run(gate, capture_output=True, text=True, cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1'})
+        # A saída inteira (stdout e stderr) vai para um log ao lado do estado do card, fora do git. Cada execução escreve no seu
+        # (<CARD>.pre-pr.log.<pid>, que se acompanha ao vivo) e o troca inteiro no fim: duas ao mesmo tempo não se misturam, e
+        # fica o da que terminou por último. A lista de HARD também é de cada execução: não herda nem mistura a de outra
+        log = os.path.abspath(os.path.join(state_dir(), card + '.pre-pr.log')); os.makedirs(os.path.dirname(log), exist_ok=True)
+        mine = f'{log}.{os.getpid()}'
+        with tempfile.TemporaryDirectory(prefix='onion-pre-pr-') as td, open(mine, 'w') as lf:
+            hard_f = os.path.join(td, 'hard')
+            open(hard_f, 'a').close(); named = {'ONION_LINT_HARD_FILE': hard_f} if house else {}
+            g = subprocess.run(gate, stdout=lf, stderr=subprocess.STDOUT, cwd=wt, env={**os.environ, 'ONION_CYCLE_PREPR_GATE': '1', **named})
+            hard = read_lines(hard_f)
+        tail = ' | '.join(read_lines(mine)[-3:]); os.replace(mine, log)
         if g.returncode != 0:
-            tail = ' | '.join(g.stdout.strip().splitlines()[-3:])
-            raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}')
+            more = len(hard) - HARD_CAP
+            names = ''.join('\n  ' + l for l in hard[:HARD_CAP]) + (f'\n  … e mais {more} linha(s) HARD além do teto de {HARD_CAP}' if more > 0 else '')
+            raise Refuse(f'o gate do pre-pr saiu {g.returncode}: {tail[:300]}{names}\n  log inteiro (o da última rodada que terminou neste card): {log}')
         return ev
     if stage == 'pr' and push(st):
         want = st['stages']['pre-pr']['evidence']['head']; tgt = st['target']
