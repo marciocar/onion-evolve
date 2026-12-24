@@ -81,6 +81,7 @@ DEPLOY_ENTRIES=(
   maquinaria
   estado
   backbone
+  privacidade
   en
 )
 

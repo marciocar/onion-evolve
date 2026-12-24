@@ -1,0 +1,35 @@
+---
+// /privacidade/ — política do app do Google do Second Brain (exigida de app externo em produção).
+// Cada frase é promessa pública: só entra o que foi medido como verdadeiro no dia.
+import Base from '../../layouts/Base.astro';
+---
+
+<Base
+  title="Política de privacidade — Onion Second Brain"
+  description="O que o aplicativo Onion Second Brain lê nas contas do Google, para que usa e como revogar o acesso."
+  path="/privacidade/"
+>
+  <main class="wrap" style="padding-top:120px; padding-bottom:80px; max-width:72ch">
+    <h1 style="font-size:clamp(28px,4vw,44px);margin-bottom:1.2rem">Política de privacidade do aplicativo Onion Second Brain</h1>
+
+    <p>Este aplicativo é de uso próprio: só o responsável por ele o autoriza, nas próprias contas do Google.</p>
+
+    <h2 style="font-size:1.3rem;margin:1.8rem 0 .6rem">O que ele acessa</h2>
+    <p>Ele pede acesso somente de leitura a Gmail, Agenda, Drive, Documentos, Planilhas e Apresentações, para montar resumos e registros pessoais do próprio usuário.</p>
+
+    <h2 style="font-size:1.3rem;margin:1.8rem 0 .6rem">Como os dados são usados</h2>
+    <p>Os dados não são vendidos nem usados em publicidade. Com o consentimento do usuário, trechos são processados por um provedor de inteligência artificial, só para gerar esses resumos e registros. Os registros derivados ficam num repositório privado do responsável.</p>
+    <p style="margin-top:.8rem">
+      O uso das informações recebidas das APIs do Google segue a
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">Política de Dados do Usuário dos Serviços de API do Google</a>,
+      incluindo os requisitos de Uso Limitado.
+    </p>
+
+    <h2 style="font-size:1.3rem;margin:1.8rem 0 .6rem">Como revogar o acesso</h2>
+    <p>O acesso pode ser revogado a qualquer momento em <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>.</p>
+
+    <h2 style="font-size:1.3rem;margin:1.8rem 0 .6rem">Contato</h2>
+    <p><a href="mailto:suporte@onionevolve.com">suporte@onionevolve.com</a></p>
+    <p style="margin-top:1.6rem;font-size:.88rem;color:var(--text-muted)">Em vigor desde 24 de dezembro de 2026.</p>
+  </main>
+</Base>
