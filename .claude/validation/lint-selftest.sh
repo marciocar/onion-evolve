@@ -5094,7 +5094,7 @@ assert e["i"]==3 and abs(e["c"]-1.0)<0.01, "impact/confidence não propagou: %r"
     n=0; bash "${d}/spy/kg-view.sh" "${tmp}/none.kg.yaml" --assert-parity >/dev/null 2>&1 || n=$?
     [ "${n}" = 1 ] || bad="${bad} V8-ilegivel"
     got="$(bash "${d}/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity 2>&1)"; [[ "${got}" == *'paridade kg-view × kg-radar'* ]] || bad="${bad} V9-contagens"
-    printf '#!/usr/bin/env bash\nbash "%s/kg-radar.sh" "$@" 2>&1 | sed "/INTEGRIDADE/q"\n' "${d}" > "${d}/spy/kg-radar.sh"
+    printf '#!/usr/bin/env bash\no="$(bash "%s/kg-radar.sh" "$@" 2>&1)"; echo "${o%%%%INTEGRIDADE*}INTEGRIDADE ══"\n' "${d}" > "${d}/spy/kg-radar.sh"
     n=0; got="$(bash "${d}/spy/kg-view.sh" "${tmp}/v.kg.yaml" --assert-parity 2>&1)" || n=$?
     { [ "${n}" = 0 ] && [[ "${got}" == *'não verificável'* ]]; } || bad="${bad} V9-morto-na-integridade"
     printf '%s' "${bad}"
