@@ -3,18 +3,18 @@ branch: fix/sac-1328-preflight-unknown-arg
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 6567cf1646b0edf63ccfc2ea6ffdc013342969db
-findings_total: 12
-findings_real: 12
+reviewed_head: 26ab7baa9d8e5036979de6e1260d9c5948e8518b
+findings_total: 14
+findings_real: 14
 findings_blocking: 1
-tokens: 493796
-duration_min: 16
+tokens: 567066
+duration_min: 23
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "três leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2, a terceira aprovou as 6 linhas de caso da 6567cf16"
-nota: "tokens = entrada, escrita de cache e saída das três leituras, medidos nos transcritos; o cache lido fica fora"
+reviewer: "três leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2, a terceira aprovou as 6 linhas de caso da 6567cf16; e um leitor novo só do delta, 26ab7baa9, aprovado"
+nota: "tokens = entrada, escrita de cache e saída das três leituras, medidos nos transcritos; o cache lido fica fora. A leitura do delta cobriu dois ramos: metade dos tokens e dos minutos em cada um"
 ---
 
 # Passada adversarial: `fix/sac-1328-preflight-unknown-arg`
@@ -59,3 +59,14 @@ prova que, sem argumento, o mesmo sandbox chega à bancada.
   não ocorre: o hook chama o lint sem argumento.
 - Caminho que começa por hífen no `--affected` sai 2, como opção desconhecida.
 - `--families ''` segue virando a completa, com a vaga.
+
+## Leitura do delta depois da completa do topo
+
+A completa no notebook (`8e0852f36`) reprovou dois casos: o mutante do caso (t) da `load_lease` não casava mais a linha
+que este PR mudou, e a `heavy_args` passou do teto do caso (a) da `selector_per_file`. As curas estão em `26ab7baa9`: a
+âncora nova e o teto 53, medido (52 na `04ef581ac`; a única família nova é a `heavy_args`). Um leitor isolado novo leu
+essa diferença e aprovou, com o caso (t) refeito à mão: o intacto saiu rc 0 e o mutante, rc 4.
+
+- LIMITE: o sed do mutante casa também a própria linha, então a guarda «mutação NÃO foi aplicada» não dispara ali. Se a
+  linha real mudar de novo, o caso ainda reprova, com a mensagem errada.
+- LIMITE: a `heavy_args` chega ao resíduo também pelo `lint-artifacts.sh`, que o comentário do teto não cita.
