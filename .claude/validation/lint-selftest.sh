@@ -60074,7 +60074,7 @@ PYSRV
   local cp_tm="${d}/tmcopy"; mkdir -p "${cp_tm}/adapters"
   cp "${tm}" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${cp_tm}/"; cp "${py}" "${cp_tm}/adapters/"
   if python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p,encoding="utf-8").read(); sys.exit(3) if s.count(a)!=1 else open(p,"w",encoding="utf-8").write(s.replace(a,b))' \
-       "${cp_tm}/adapters/linear.py" '    if payload.get("errors"):' '    if False:'; then
+       "${cp_tm}/adapters/linear.py" '    if errors:' '    if False:'; then
     _srv "${d}/s1"
     if _fake "${cp_tm}/tm.sh" item.read SAC-1; then rc=0; else rc=$?; fi; wait 2>/dev/null
     if [ "${rc}" -ne 1 ] || ! grep -qF 'GraphQL errors' "${d}/err"; then record_pass "task-manager-dispatcher: (m) mutante (errors aceito) morde → o (f) reprovaria (rc=${rc})"
