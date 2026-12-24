@@ -69,6 +69,7 @@ garantias por peça e onde ficam os testes, está em `docs/onion/scene-map.html`
 | `scene_lint.py <cena> [--json]` | chave YAML repetida (`duplicate-key`), forma (o `$` do pattern é o do JSON Schema: id com `\n` final reprova) + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `state-color-repeated`, `unknown-state`, `unknown-station`, `duplicate-id`, `unknown-kind`, `empty-match`, `unknown-class`, `attention-without-next`, `needs-you-without-attention`); flag desconhecida é uso errado | 0 ok · 1 defeito · 2 não mediu |
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; sai degradado com a linha `measure/sessions` DEGRADED, com o `.meta` em rc=3, com o retrato truncado (sem a linha final `sha`) e com o `.meta` fora de UTF-8 (ignorado, a lacuna no motivo); um `.meta` de outra rodada (`state_sha` diferente) é ignorado; entrega por ator `next` e `needs_you`, o total `needs_you` e as ofertas de card | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> [--tsv F] [--port N] \| --demo` | serve o visor em `127.0.0.1` (fixo; porta padrão 4180), recusa Host fora do loopback (403), pedido com zero ou dois cabeçalhos Host (400, KG-159) e todo método que não é GET/HEAD (405); o `/api/state` sempre responde (falha do adaptador vira «não medido» com o motivo); porta ocupada sai rc 2 com «NOT MEASURED»; cena com defeito no lint sai rc 1 | — · 1 cena com defeito · 2 porta que não abre ou uso errado |
+| `scene_calls.py <cena> [--calls F] [--operator]` | o bloco `calls` do `/api/state`: o que espera o maestro, com fonte e idade (KG-vps-543); a visão pública é o padrão, sem `label`; o `--operator` só rege este bloco, não o resto do `/api/state` | 0 projetado · 2 não mediu |
 | `viewer/` | o 2D em SVG (`/`), o 3D em WebGL (`/3d`) e o `scene-core.js` que os dois carregam | — |
 | `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url`, `core-own-state`, `3d-own-state`, `shared-describe`, `shared-nav`, `shared-verb`, `mobile-touch`, `3d-no-fallback` (o que cada uma pega está em «Garantias e limites») | 0 ok · 1 defeito · 2 não mediu |
 | `scene_tour.py --demo \| --scene <cena> --tsv <F>`, `--out <pasta>` `[--members F]` + `tour/tour-shim.js` | o tour público por retrato congelado e higienizado | 0 pronto e varrido · 1 recusado · 2 não mediu |
@@ -285,11 +286,12 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
 ### O servidor: polling, cache e o estado da tela
 
 - **Polling condicional por revisão.** O visor manda `GET /api/state?sig=<revisão>`. Se a revisão é a atual, o servidor
-  responde `{"same": true, "age_s": N}`: nenhum corpo de estado, só a idade do retrato, que a frase ao vivo usa. Com
+  responde `{"same": true, "age_s": N, "calls_ages": [...]}`: nenhum corpo de estado, só a idade do retrato, que a frase
+  ao vivo usa, e a de cada fonte do [`calls`](scene-authoring-guide.md#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543). Com
   `sig` diferente ou ausente, a resposta é o estado inteiro, com a revisão nova em `rev`. O parâmetro se chama `sig` e o
   campo da resposta continua `rev`; o `?rev=` antigo não é mais lido, e uma aba velha que ainda o mande recebe o estado
   inteiro a cada pedido, sem quebrar.
-- **Por que o same não leva `status`.** A revisão é `sha256(rev|status|at)` do retrato: status novo muda a revisão,
+- **Por que o same não leva `status`.** A revisão cobre a rev, o status e a hora do retrato, e o `calls` sem as idades: status novo muda a revisão,
   então o ramo same nunca esconde um status. Medido no demo: 31 bytes contra 2064 do estado inteiro.
 - **Ritmo e luz âmbar.** 4 s com a aba visível e 30 s com ela oculta, nos dois visores. Toda resposta 200, o same
   inclusive, renova o `lastOk`; a queda do servidor cai no `catch` e não renova, e depois de 60 s (`LATE_MS`) o ponto
@@ -446,8 +448,8 @@ discover: {source: [local, notebook], kind: session, key: repo, room_by: host, .
 - **A `rev` cobre o estado de cada fonte, a hora da que não está medida e os atores**: a passagem de fresco a velho e a
   saída de um posto redesenham a tela mesmo sem dado novo. Na cena com `machine`, a resposta curta de
   `?sig=` traz também `ages`, a idade em segundos inteiros de cada fonte, pela mesma chave de `sources`; `null` é fonte
-  sem retrato ou com o relógio adiantado: `{"same": true, "age_s": 95, "ages": {"local": 30, "notebook": 95}}`. Sem `machine`, ela segue
-  `{"same": true, "age_s": 30}`.
+  sem retrato ou com o relógio adiantado: `{"same": true, "age_s": 95, "ages": {"local": 30, "notebook": 95}}`. Sem `machine`, ela não
+  traz `ages`. O `calls_ages` (KG-vps-543) vem nas duas.
 - **Relógio adiantado**: `at` é sempre texto ISO e `age_s` nunca é negativa. Até 2 minutos no futuro é folga, com idade
   0; acima disso, a fonte sai `degraded` com o motivo «relógio adiantado» e `age_s` `null`, e todos os postos dela dizem «não medido».
 - **O nome da máquina vira nome de arquivo**: só minúsculas, números e hífen simples entre eles, até 63, conferido no lint
@@ -660,7 +662,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | Retrato ruim e limites (fatia 3) | 15 casos, de (v1) a (v9), e 5 códigos novos do lint nos casos (b) e (d); os (v10) a (v12) estão em «Garantias e limites» | 11 |
 | O que espera você (fatia 4) | 15 registros, de (k1) a (k7) | 5 |
 | Navegação (fatia 5) | 13 registros, de (x1) a (x5): 5 mutantes no `scene-core.js` e 6 na guarda `shared-nav` (o visor sem chamar a função compartilhada, com tabela de dígitos própria, sem o desligar do pisca em reduced-motion, sem o `aria-label`) | 11 |
-| Polling por `?sig` (fatia 6) | 6 registros, (m), (m2a) a (m2c) e (m3): (m) sonda o servidor real (sig igual dá só `age_s,same`; sig ausente e sig diferente dão o estado inteiro), (m2a) a (m2c) são o servidor que ignora o sig, lê `?rev` ou devolve o corpo no same, (m3) confere `?sig=`, `rev = d.rev` e o caminho `late` nos dois visores | 4 |
+| Polling por `?sig` (fatia 6) | 6 registros, (m), (m2a) a (m2c) e (m3): (m) sonda o servidor real (sig igual dá só `age_s,calls_ages,same`; sig ausente e sig diferente dão o estado inteiro), (m2a) a (m2c) são o servidor que ignora o sig, lê `?rev` ou devolve o corpo no same, (m3) confere `?sig=`, `rev = d.rev` e o caminho `late` nos dois visores | 4 |
 | Objetos, tour guiado e painel (fatia 8) | 12 registros, de (y1) a (y3): (y1) roda o `scene-core.js` no node (painel, tour, parada que não anda depois do stop, corte seco, tecla T), com 5 mutantes; (y2) confere nos dois visores o Esc que para o tour, o tour e o painel do scene-core e o voo pelo `planFlight`, com 3 mutantes; (y3) mede o lint do `prop` e do `about`, com o mutante sem o `maxLength`. A passada isolada somou (y4), o `stopTour` e a legenda, e (y5), o ramo same do polling, com mutante | 9, mais o do (y5) |
 | Som (fatia 9) | (z1) no node com `AudioContext` e storage falsos, 6 mutantes; (z2) nos dois visores (o som criado com reduced-motion, o cue por retrato e por parada, uma só chamada, nunca no ramo do retrato igual, a tecla M, o `bindAudio` e o botão), 7 mutantes, e confere a ausência de wav, mp3, ogg, m4a e flac; (z3) o viewer-check no core, 5 mutantes | 18 |
 | Interação e celular (fatia 10) | (z6) `liveLine`, `firstTab` e a câmera de gesto em node, 11 mutantes (z6a–z6k); (z7a–z7t) a guarda `mobile-touch`, 20 mutantes; (z8) a faixa de uma linha num navegador headless a 390 px, com mutante (skip sem navegador); rodou verde também com o Chrome do Windows como `ONION_SCENE_BROWSER` | 32 |
@@ -685,6 +687,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 11 | KG-129 | #1951 | atalho, cache e estado da tela (parte do servidor) |
 | 12 | KG-130 | #1952 | o verbo do 3D: luz, ofertas de card e foco guiado |
 | 13 | SAC-1513 | — | descoberta de estações: `discover`, estado `absent` e coluna `host` |
+| 14 | KG-vps-543 | — | o bloco `calls`: perguntas, PRs e sessões que esperam o maestro, com fonte e idade |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 
