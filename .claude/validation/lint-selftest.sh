@@ -84212,26 +84212,33 @@ if check == "session-waiting":   # pergunta e permissão entram com o desde quan
     live([sess("s1", "waiting", waitingFor="input needed"), sess("s2", "waiting", "demo-ops", waitingFor="permission prompt"), sess("s3", repo="demo-core")])
     rec("s1", "question"); rec("s2", "permission"); rec("s3"); s, i = got()
     ok = s["status"] == "measured" and s["age_s"] == 0 and s["at"] and i == [("open", SINCE, "sessions/hub"), ("open", SINCE, "sessions/ops")] and not shape(run())
-elif check == "session-missing":   # sessão viva sem registro: em parte, com a conta; a espera que a lista diz ainda aparece
+elif check == "session-real":   # o payload medido em 2026-12-24, 04:58 UTC, com uma AskUserQuestion aberta: busy aos 4 s, waiting aos 8 s
+    live([sess("s1")]); a = got(); live([sess("s1", "waiting", waitingFor="input needed")]); b = got()
+    ok = a[0]["status"] == b[0]["status"] == "measured" and a[1] == [] and b[1] == [("open", None, "sessions/hub")] and not shape(run())
+elif check == "session-free-text":   # o waitingFor é texto livre: só o operador o lê, e cortado
+    live([sess("s1", "waiting", waitingFor="texto-livre" + "x" * 500)]); text = json.dumps(run(), ensure_ascii=False); lab = items(run(operator=True), "session")[0]["label"]
+    ok = "texto-livre" not in text and "texto-livre" in lab and len(lab) < 120
+elif check == "session-missing":   # sem registro: medido, com a conta no motivo, e o item sem desde quando
     live([sess("s1", "waiting", waitingFor="permission prompt"), sess("s2")]); rec("s2"); s, i = got()
-    ok = s["status"] == "degraded" and "sem registro legível do sinal: 1" in s["reason"] and i == [("open", None, "sessions/hub")]
+    ok = s["status"] == "measured" and "sem registro legível do sinal: 1" in s["reason"] and i == [("open", None, "sessions/hub")]
 elif check == "session-torn":   # registro cortado, de outra sessão, com motivo ou hora fora do contrato
     ok = True
     for bad in (dict(raw='{"v": 1, "sess'), dict(raw="[]"), dict(session_id="s2"), dict(reason="outro"), dict(since="ontem"), dict(waiting="sim"), dict(reason=["x"])):
-        live([sess("s1")]); rec("s1", **{"reason": "question", **bad}); s, i = got(); ok = ok and s["status"] == "degraded" and i == []
-elif check == "session-unreadable":   # pasta no lugar do registro: em parte, e nenhum descritor fica aberto
-    live([sess("s1")]); os.makedirs(os.path.join(WAITS, "s1.json")); got(); n = len(os.listdir("/proc/self/fd")); r = [got()[0]["status"] for _ in range(5)]
-    ok = r == ["degraded"] * 5 and len(os.listdir("/proc/self/fd")) == n
+        live([sess("s1")]); rec("s1", **{"reason": "question", **bad}); s, i = got(); ok = ok and s["status"] == "measured" and "sem registro legível do sinal: 1" in s["reason"] and i == []
+elif check == "session-unreadable":   # pasta no lugar do registro: conta como falta, e nenhum descritor fica aberto
+    live([sess("s1")]); os.makedirs(os.path.join(WAITS, "s1.json")); got(); n = len(os.listdir("/proc/self/fd")); r = ["sem registro legível do sinal: 1" in got()[0]["reason"] for _ in range(5)]
+    ok = r == [True] * 5 and len(os.listdir("/proc/self/fd")) == n
 elif check == "session-unknown":   # estado fora da doc, ou sem estado: degrada, não some
     ok = True
     for kw in (dict(status="outro"), dict(status=None), dict(status=None, state="outro")):
         live([sess("s1", **kw)]); rec("s1"); s, i = got(); ok = ok and s["status"] == "degraded" and "não conheço: 1" in s["reason"] and i == []
+    live([sess("s1", "waiting"), 1]); s, i = got(); ok = ok and s["status"] == "degraded" and "não conheço: 1" in s["reason"] and len(i) == 1
 elif check == "session-dead":   # o registro de quem caiu fica no disco e não chama ninguém
     live([sess("s1")]); rec("s1"); rec("morta", "question"); s, i = got(); ok = s["status"] == "measured" and i == [] and "vivas: 1" in s["reason"]
 elif check == "session-parked":   # terminou o turno e está no prompt: contada, não é chamada
     live([sess("s1", "idle"), sess("s2")]); rec("s1", "idle_input"); rec("s2", "idle_input"); s, i = got(); ok = s["status"] == "measured" and i == [] and "paradas no prompt, que não contam como chamada: 1" in s["reason"]
 elif check == "session-residue":   # permissão já dada a comando longo (busy) fica a confirmar; no prompt (idle), o registro é resto
-    live([sess("s1"), sess("s2", "idle", "demo-ops")]); rec("s1", "permission"); rec("s2", "question"); s, i = got(); ok = i == [("unconfirmed", SINCE, "sessions/hub")]
+    live([sess("s1"), sess("s2", "idle", "demo-ops")]); rec("s1", "permission"); rec("s2", "question"); s, i = got(); ok = i == [("unconfirmed", SINCE, "sessions/hub")] and s["status"] == "degraded" and "a lista não: 1" in s["reason"]
 elif check == "session-dialog":   # menu aberto pela própria pessoa: a confirmar
     live([sess("s1", "waiting", waitingFor="dialog open")]); rec("s1"); ok = got()[1] == [("unconfirmed", None, "sessions/hub")]
 elif check == "session-blocked":   # a de fundo sem processo que espera entra; a que segue sozinha não; nenhuma conta como viva
@@ -84239,7 +84246,7 @@ elif check == "session-blocked":   # a de fundo sem processo que espera entra; a
     ok = s["status"] == "measured" and "vivas: 0" in s["reason"] and i == [("open", None, "sessions/hub")]
 elif check == "session-list":   # a lista que falha é não medida, nunca «nenhuma sessão»
     ok = True
-    for rows, rc in (([sess("s1")], 1), ({"a": 1}, 0), ([1], 0)):
+    for rows, rc in (([sess("s1")], 1), ({"a": 1}, 0), (None, 0)):
         live(rows, rc); s, i = got(); ok = ok and s["status"] == "unmeasured" and i == []
     live([]); ok = ok and got()[0]["status"] == "measured"
 elif check == "session-worktree":   # a sessão numa worktree é do repo principal
@@ -84371,7 +84378,7 @@ CALLSPY
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
-  for kc_c in session-waiting session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
+  for kc_c in session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
               session-list session-worktree session-public session-cache \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
@@ -84394,13 +84401,18 @@ session-unmeasured~scene_calls.py~"unmeasured", "a lista de sessões vivas não 
 session-list~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
 session-list~scene_calls.py~ if run.returncode == 0 else None\n            good~\n            good
 session-waiting~scene_calls.py~rec["since"] if asks else None~None
-session-missing~scene_calls.py~"degraded" if missing or unknown else~"degraded" if unknown else
-session-unknown~scene_calls.py~"degraded" if missing or unknown else~"degraded" if missing else
+session-missing~scene_calls.py~"degraded" if unknown or clash else~"degraded" if unknown or clash or missing else
+session-missing~scene_calls.py~rec["since"] if asks else None~rec["since"] if asks else pulse._iso(at).replace("+00:00", "Z")
+session-unknown~scene_calls.py~"degraded" if unknown or clash else~"degraded" if clash else
+session-residue~scene_calls.py~"degraded" if unknown or clash else~"degraded" if unknown else
+session-real~scene_calls.py~        if status == "waiting" or blocked:~        if r.get("waitingFor") == "permission prompt" or blocked:
+session-free-text~scene_calls.py~        if operator:~        if True:
+session-free-text~scene_calls.py~"sem motivo publicado")[:80]~"sem motivo publicado")
 session-unreadable~scene_calls.py~            os.close(fd)~            pass
 session-missing~scene_calls.py~        if status == "waiting" or blocked:~        if (status == "waiting" and rec) or blocked:
 session-torn~scene_calls.py~ISO_RE.fullmatch(rec["since"])~True
 session-torn~scene_calls.py~ or rec.get("session_id") != sid~
-session-dead~scene_calls.py~    for r in rows:\n        status, blocked~    for r in rows + [{"sessionId": f[:-5], "status": "busy"} for f in os.listdir(wait_dir())]:\n        status, blocked
+session-dead~scene_calls.py~    for r in rows:\n        if not isinstance~    for r in rows + [{"sessionId": f[:-5], "status": "busy"} for f in os.listdir(wait_dir())]:\n        if not isinstance
 session-parked~scene_calls.py~ and rec["reason"] != "idle_input")~)
 session-residue~scene_calls.py~        elif asks and status != "idle":~        elif asks:
 session-residue~scene_calls.py~        elif asks and status != "idle":~        elif False:
@@ -84545,6 +84557,13 @@ elif check == "torn":
     ok = True
     for raw in ('{"v": 1, "wai', "[]", '{"waits": {"main": 3}}'):
         os.makedirs(W, exist_ok=True); open(os.path.join(W, SID + ".json"), "w").write(raw); send("Stop"); ok = ok and st() == (False, None)
+elif check == "prune":   # sai só o registro velho com nome <uuid>.json; o novo, o de outro nome, o atalho e a pasta ficam
+    os.makedirs(W); U = "11111111-2222-3333-4444-55555555555"; old = time.time() - 8 * 86400
+    for n in (U + "1.json", U + "2.json", "notas.json", U + "3.txt"): open(os.path.join(W, n), "w").close()
+    for n in (U + "1.json", "notas.json", U + "3.txt"): os.utime(os.path.join(W, n), (old, old))
+    os.symlink("notas.json", os.path.join(W, U + "4.json")); os.utime(os.path.join(W, U + "4.json"), (old, old), follow_symlinks=False)
+    os.makedirs(os.path.join(W, U + "5.json")); os.utime(os.path.join(W, U + "5.json"), (old, old))
+    send("Stop"); ok = sorted(os.listdir(W)) == sorted([".lock", SID + ".json", U + "2.json", "notas.json", U + "3.txt", U + "4.json", U + "5.json"])
 elif check == "parallel":   # 8 subagentes pedem ao mesmo tempo: nenhum pedido se perde
     [end(p) for p in [start("PermissionRequest", tool_name="Bash", agent_id=f"a{i}") for i in range(8)]]; ok = len(rec()["waits"]) == 8
 elif check == "locked":   # com a trava tomada o hook desiste sem escrever por cima, e sai 0
@@ -84563,7 +84582,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'} {bad[:2]}"); sys.exit(0 if ok else 1)
 SWPY
   _sw_copy() { rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/lib"; cp "${hk}/session-waiting.sh" "${sb}/$1/"; cp "${hk}/lib/session-waiting.py" "${sb}/$1/lib/"; }
   _sw_copy clean
-  for c in on off ignored since subagent end restart torn parallel locked no-text never-fails; do
+  for c in on off ignored since subagent end restart torn prune parallel locked no-text never-fails; do
     if out="$(python3 -I "${sb}/probe.py" "${hk}" "${c}" "${sb}" 2>&1)"; then record_pass "session_waiting: ${c}"
     else record_fail "session_waiting: ${c}" "$(_emit "${out}" | tail -3)"; fi
     python3 -I "${sb}/probe.py" "${sb}/clean" "${c}" "${sb}" >/dev/null 2>&1 || ctl="${ctl} ${c}"
@@ -84591,6 +84610,10 @@ end~lib/session-waiting.py~        if event.get("hook_event_name") == "SessionEn
 restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~waits
 restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~{}
 torn~lib/session-waiting.py~except (OSError, ValueError, KeyError, TypeError, AttributeError):~except OSError:
+prune~lib/session-waiting.py~        prune(folder, sid + ".json")~        pass
+prune~lib/session-waiting.py~ and time.time() - st.st_mtime > KEEP_S~
+prune~lib/session-waiting.py~ or not RECORD_RE.fullmatch(name)~
+prune~lib/session-waiting.py~stat.S_ISREG(st.st_mode) and ~
 locked~lib/session-waiting.py~                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)~                pass
 no-text~lib/session-waiting.py~"waits": after}~"waits": after, "raw": str(event)}
 no-text~lib/session-waiting.py~hashlib.sha256(str(event["agent_id"]).encode("utf-8")).hexdigest()[:12]~str(event["agent_id"])

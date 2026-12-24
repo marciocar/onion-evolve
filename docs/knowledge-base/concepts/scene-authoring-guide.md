@@ -311,7 +311,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 
 ```json
 {"sources": [
-   {"kind": "session", "machine": null, "status": "degraded", "at": "2026-12-24T03:45:38+00:00", "age_s": 3,
+   {"kind": "session", "machine": null, "status": "measured", "at": "2026-12-24T03:45:38+00:00", "age_s": 3,
     "stale_after": 1500, "reason": "sessões vivas: 10; sem registro legível do sinal: 2"},
    {"kind": "ask", "machine": null, "status": "measured", "at": "2026-12-24T03:45:41+00:00", "age_s": 0,
     "stale_after": 1500, "reason": ""},
@@ -349,12 +349,15 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   `waitingFor`). O servidor a lê no máximo uma vez a cada 10 s. Se ela falha, a fonte sai `unmeasured`.
 - O registro que o hook `session-waiting.sh` grava por sessão, em `${XDG_STATE_HOME:-~/.local/state}/onion/session-waiting/`,
   diz desde quando e por quê (`permission`, `question` ou `idle_input`). Ele nunca leva o texto da pergunta, do comando
-  ou do prompt. Sessão viva sem registro legível faz a fonte sair `degraded`, com a conta em `reason`.
+  ou do prompt. Sem registro legível, o item sai com `since` nulo e a sessão entra na conta do `reason`; a fonte segue
+  `measured`, porque a lista basta. O hook apaga o registro sem escrita há mais de 7 dias.
+- `degraded` fica para a entrada da lista ou o estado que o leitor não conhece, e para o registro que diz que espera com a
+  lista em `busy`.
 
 | Lista diz | Registro diz | Sai |
 |---|---|---|
 | `waiting` | qualquer coisa, ou nada | item `open` (`unconfirmed` quando é só um menu aberto, `dialog open`) |
-| `busy` | espera permissão ou pergunta | item `unconfirmed`: nenhum evento avisa que a permissão foi dada, e um comando longo tem essa cara |
+| `busy` | espera permissão ou pergunta | item `unconfirmed` e fonte `degraded`: nenhum evento avisa que a permissão foi dada, e um comando longo tem essa cara |
 | `idle` | qualquer coisa | nenhum item; se terminou o turno e está no prompt, entra na conta do `reason` |
 
 **LIMITE:** a sessão que terminou o turno com uma pergunta em texto corrido conta como parada no prompt, não como

@@ -10,7 +10,9 @@ nome da ferramenta (comparado, nunca gravado), o tipo do aviso e o agent_id (gra
 ainda espera a resposta da pergunta, e não pode apagar essa espera.
 
 Não há evento para «a pessoa aprovou»: a espera de permissão só some quando o lote de ferramentas termina. Quem lê
-confere com o `claude agents --json`. O registro de uma sessão que caiu fica no disco: quem lê só olha sessão viva.
+confere com o `claude agents --json`. O registro de uma sessão que caiu fica no disco, e quem lê só olha sessão viva. A
+cada gravação saem os registros sem escrita há mais de 7 dias, só os desta pasta com nome <uuid>.json. A sessão viva que
+não muda de estado por 7 dias perde o dela: volta no próximo evento, e até lá só falta o desde quando.
 """
 import datetime
 import fcntl
@@ -18,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import sys
 import time
 
@@ -26,6 +29,8 @@ NOTICES = {"permission_prompt": "permission", "idle_prompt": "idle_input",
            "elicitation_dialog": "question", "elicitation_url_dialog": "question"}
 CLEARS = ("PostToolBatch", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SubagentStop")
 LOCK_WAIT_S = 1.5
+RECORD_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json")
+KEEP_S = 7 * 86400
 
 
 def state_dir():
@@ -56,6 +61,20 @@ def next_waits(waits, event, now):
     if reason is None or (waits.get(scope) or {}).get("reason") == reason:
         return waits
     return {**waits, scope: {"reason": reason, "since": now}}
+
+
+def prune(folder, keep):
+    """Apaga os registros velhos. Só arquivo comum: atalho e pasta com nome de registro ficam."""
+    for name in os.listdir(folder):
+        path = os.path.join(folder, name)
+        if name == keep or not RECORD_RE.fullmatch(name):
+            continue
+        try:
+            st = os.lstat(path)
+            if stat.S_ISREG(st.st_mode) and time.time() - st.st_mtime > KEEP_S:
+                os.unlink(path)
+        except OSError:
+            continue
 
 
 def main():
@@ -99,6 +118,7 @@ def main():
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(record, fh)
         os.replace(tmp, path)
+        prune(folder, sid + ".json")
 
 
 if __name__ == "__main__":

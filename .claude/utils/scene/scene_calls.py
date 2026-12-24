@@ -9,8 +9,8 @@ Projeta fontes que já existem, sem fila própria e sem chamar o `gh`:
   merge    o arquivo que `decide-census.sh --tsv --measure` gravou (padrão: ${ONION_CALLS_DIR:-$XDG_STATE_HOME/onion/calls}/
            decide-latest.tsv). Só entra a linha cujo `actor` é maestro-com-!: o PR que a sessão mergeia não é do maestro;
   session  `claude agents --json` (a forma suportada de ler o estado das sessões vivas) cruzado com o registro que o hook
-           session-waiting.sh grava por sessão, que traz desde quando e o motivo. Sessão viva sem registro legível faz a
-           fonte sair «degraded». A sessão que terminou o turno e está no prompt é contada no motivo e não vira item.
+           session-waiting.sh grava por sessão. A lista basta para «measured»; o registro só acrescenta desde quando e o
+           motivo, e a falta dele vira contagem no motivo da fonte. A sessão que terminou o turno e está no prompt é contada no motivo e não vira item.
 
 Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.schema.json. As regras:
   - fonte ausente ou inválida vira `unmeasured`, sem item. Zero item só quer dizer «nada» com TODAS as fontes `measured`;
@@ -56,7 +56,10 @@ ASK_TTL_S = 2.5   # por quanto tempo o servidor reaproveita a leitura das pergun
 CENSUS_MAX = 4 * 1024 * 1024
 ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input": "parada no prompt"}
-# os valores que a doc do `claude agents --json` lista; outro valor degrada a fonte
+# Os valores que a doc do `claude agents --json` lista; outro valor degrada a fonte. Medido em 2026-12-24, 04:58 UTC, numa
+# sessão descartável com uma AskUserQuestion aberta: `busy` aos 4 s, e {"status": "waiting", "waitingFor": "input needed"}
+# aos 8 s; fora da espera a chave waitingFor não vem. O texto dela para permissão não foi medido: é texto livre, e só vai
+# ao `label`, que a visão pública não leva.
 LIVE_STATUS = ("busy", "waiting", "idle")
 BG_STATES = ("working", "blocked", "done", "failed", "stopped")
 SESSIONS_TTL = 10.0   # segundos: cada leitura sobe um processo do claude (0,2 s medidos), e a página pergunta sem parar
@@ -199,7 +202,7 @@ def live_sessions(now):
         try:
             run = subprocess.run([cmd, "agents", "--json"], capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
             rows = json.loads(run.stdout.decode("utf-8")) if run.returncode == 0 else None
-            good = isinstance(rows, list) and all(isinstance(r, dict) for r in rows)
+            good = isinstance(rows, list)
         except (OSError, subprocess.TimeoutExpired, ValueError):
             good = False
         value = (now, rows) if good else None
@@ -248,16 +251,19 @@ def repo_of(cwd):
 def read_sessions(now):
     """(fonte, itens crus) das sessões vivas desta máquina.
 
-    O `claude agents` manda no «espera agora»; o registro do hook dá o desde quando e o motivo. Quando o registro diz que
-    espera e a lista diz `busy`, sai `unconfirmed`: a permissão já dada a um comando longo tem essa cara. Com a lista em
-    `idle`, o registro é resto e não vira item.
+    O `claude agents` manda no «espera agora»; o registro do hook dá o desde quando e o motivo, e sem ele o item sai com
+    `since` nulo. Quando o registro diz que espera e a lista diz `busy`, o item sai `unconfirmed` e a fonte `degraded`: a
+    permissão já dada a um comando longo tem essa cara. Com a lista em `idle`, o registro é resto e não vira item.
     """
     live = live_sessions(now)
     if live is None:
         return _source("session", "unmeasured", "a lista de sessões vivas não pôde ser lida"), []
     at, rows = live
-    items, alive, missing, parked, unknown = [], 0, 0, 0, 0
+    items, alive, missing, parked, unknown, clash = [], 0, 0, 0, 0, 0
     for r in rows:
+        if not isinstance(r, dict):
+            unknown += 1
+            continue
         status, blocked = r.get("status"), r.get("state") == "blocked"
         unknown += status not in LIVE_STATUS if status else r.get("state") not in BG_STATES
         if not status and not blocked:
@@ -272,11 +278,12 @@ def read_sessions(now):
             state = "unconfirmed" if r.get("waitingFor") == "dialog open" and not asks else "open"
         elif asks and status != "idle":
             state = "unconfirmed"
+            clash += 1
         else:
             parked += bool(rec and rec["waiting"] and status == "idle")
             continue
         repo = repo_of(r.get("cwd"))
-        why = WAIT_REASONS[rec["reason"]] if asks else str(r.get("waitingFor") or "sem motivo publicado")
+        why = WAIT_REASONS[rec["reason"]] if asks else str(r.get("waitingFor") or "sem motivo publicado")[:80]
         items.append({"kind": "session", "ref": str(r.get("sessionId") or r.get("id") or r.get("pid")), "repo": repo,
                       "since": rec["since"] if asks else None, "state": state,
                       "label": f"{r.get('name') or repo or 'sessão'}: {why}"})
@@ -285,9 +292,11 @@ def read_sessions(now):
         reason += f"; sem registro legível do sinal: {missing}"
     if unknown:
         reason += f"; com estado que não conheço: {unknown}"
+    if clash:
+        reason += f"; registro diz que espera e a lista não: {clash}"
     if parked:
         reason += f"; paradas no prompt, que não contam como chamada: {parked}"
-    return _source("session", "degraded" if missing or unknown else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
+    return _source("session", "degraded" if unknown or clash else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
 
 
 def station_of(repo, scene, result, operator):
