@@ -54897,6 +54897,90 @@ run_zoho_adapter_selftests() {
 }
 
 _family run_kb_applies_to_selftests
+
+# ── REGISTRO DO ARQUITETO (KG-272, 2026-12-24): item sem dono ou sem evidência reprova, e não medido nunca vira verde ──
+run_architecture_registry_selftests() {
+  local sut="${REPO_ROOT}/.claude/validation/architecture-registry-check.sh"
+  local real="${REPO_ROOT}/docs/onion/architecture-registry.yaml"
+  if [ ! -f "${sut}" ]; then record_fail "architecture-registry" "SUT ausente: ${sut}"; return; fi
+  if ! python3 -I -c 'import yaml' >/dev/null 2>&1; then record_skip "architecture-registry: python3 ou PyYAML ausente → pulado"; return; fi
+  local d; d="$(mktemp -d)"; trap 'rm -rf "'"${d}"'"' RETURN
+  mkdir -p "${d}/repo/docs/onion" "${d}/arr/.claude/validation"
+  printf 'nodes:\n  - id: D_REAL\n' > "${d}/repo/g.kg.yaml"
+  local reg="${d}/repo/docs/onion/architecture-registry.yaml" clean="${d}/arr/.claude/validation/clean.sh" mut="${d}/arr/.claude/validation/mut.sh"
+  local out rc ok mok code from to name; cp "${sut}" "${clean}"
+  _ar() { local s="$1"; shift; rc=0; out="$(bash "${s}" --repo "${d}/repo" "$@" 2>&1)" || rc=$?; }
+  _ar_reg() {  # escreve um registro com UM item válido, trocando a linha $1 (ERE) por $2
+    printf 'items:\n  - id: one\n    kind: tool\n    ring: in_use\n    owner: core\n    what: uma frase\n    evidence: g.kg.yaml#D_REAL\n    last_verified: 2026-12-24\n' > "${reg}"
+    [ -z "${1:-}" ] || sed -i -E "s|$1|$2|" "${reg}"
+  }
+  # acusa = rc 1, o código na saída e a linha de resumo impressa (um traceback também sai rc 1)
+  _ar_hard() { if [ "${rc}" = 1 ] && grep -qE "^HARD  $1  " <<< "${out}" && grep -q ' erro(s) de forma' <<< "${out}"; then ok=0; else ok=1; fi; }
+
+  _ar_reg; _ar "${clean}"
+  _mutant_clean_control "architecture-registry: (a) registro válido ⇒ rc 0" "${rc}" "${out}" || return 0
+
+  # (b) uma linha por regra HARD: código | linha trocada | valor; o mutante anula a condição daquela regra
+  while IFS='|' read -r code from to; do
+    name="architecture-registry: (b) ${code} acusa, e sem a regra o caso cai"
+    _ar_reg "${from}" "${to}"; _ar "${clean}"; _ar_hard "${code}"; local intact="${ok}"
+    sed -E "/\"${code}\"/s/^( *)(if|elif) \((.*)\): bad\(/\1\2 False: bad(/" "${sut}" > "${mut}"
+    _ar "${mut}"; _ar_hard "${code}"; mok="${ok}"
+    if grep -q Traceback <<< "${out}"; then record_fail "${name}" "o mutante morreu por exceção, não pela regra"; continue; fi
+    _prove_mutation "${name}" "${sut}" "${mut}" "${intact}" "${mok}"
+  done <<'CASES'
+missing-owner|owner: core|owner: ""
+missing-evidence|^    evidence:.*|    where_runs: ci
+missing-field|what: uma frase|what: ""
+duplicate-id|^items:|items:\n  - {id: one, kind: tool, ring: in_use, owner: core, what: x, evidence: g.kg.yaml, last_verified: 2026-12-24}
+bad-id|id: one|id: One_Item
+unknown-ring|ring: in_use|ring: hype
+unknown-kind|kind: tool|kind: idea
+missing-retire-by|ring: in_use|ring: retiring
+bad-date|2026-12-24|ontem
+bad-check|what: uma frase|what: x\n    check: {cmd: "true"}
+evidence-not-found|g.kg.yaml#D_REAL|../fora.md
+evidence-node-not-found|D_REAL|D_REA
+unreadable-yaml|what: uma frase|what: x\n    what: y
+empty-registry|^items:|itens:
+CASES
+
+  # (c) --run conta cada estado no lugar certo; item que estoura o teto ou sai com rc 2 não é verde
+  { echo 'items:'
+    local i=0 c
+    for c in 'exit 0' 'exit 1' 'exit 2' 'sleep 20' ''; do i=$((i + 1))
+      printf '  - {id: i%s, kind: tool, ring: in_use, owner: core, what: x, evidence: g.kg.yaml, last_verified: 2026-12-24' "${i}"
+      [ -z "${c}" ] || printf ', check: {cmd: "%s", max_s: 1}' "${c}"
+      echo '}'
+    done; } > "${reg}"
+  _ar_count() { if [ "${rc}" = 1 ] && grep -qx '1 de pé, 1 violados, 2 não medidos, 1 declarados sem conferência' <<< "${out}"; then ok=0; else ok=1; fi; }
+  _ar "${clean}" --run --run-foreign; _ar_count; intact="${ok}"
+  sed 's/state = "up" if rc == 0 else/state = "up" if rc != 1 else/' "${sut}" > "${mut}"
+  _ar "${mut}" --run --run-foreign; _ar_count
+  _prove_mutation "architecture-registry: (c) --run conta de pé, violado, não medido e declarado" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (d) só não medido ⇒ rc 2, nunca 0
+  _ar_reg 'what: uma frase' 'what: x\n    check: {cmd: "exit 2", max_s: 1}'
+  _ar "${clean}" --run --run-foreign; [ "${rc}" = 2 ] && intact=0 || intact=1
+  sed 's/ else 2 if count\["unmeasured"\] else 0/ else 0/' "${sut}" > "${mut}"
+  _ar "${mut}" --run --run-foreign; [ "${rc}" = 2 ] && ok=0 || ok=1
+  _prove_mutation "architecture-registry: (d) item sem medida ⇒ rc 2" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (e) o registro de outro repo não executa sem --run-foreign
+  _ar_reg 'what: uma frase' 'what: x\n    check: {cmd: "touch ran", max_s: 5}'
+  _ar "${clean}" --run; [ "${rc}" = 2 ] && [ ! -e "${d}/repo/ran" ] && intact=0 || intact=1
+  sed 's/ && \[ "${FOREIGN}" = 0 \]; then/ \&\& false; then/' "${sut}" > "${mut}"
+  _ar "${mut}" --run; [ "${rc}" = 2 ] && [ ! -e "${d}/repo/ran" ] && ok=0 || ok=1
+  _prove_mutation "architecture-registry: (e) comando de outro repo só roda com --run-foreign" "${sut}" "${mut}" "${intact}" "${ok}"
+
+  # (f) sem registro ⇒ rc 2 (não medido), e o registro real deste repo tem a forma certa
+  rm -f "${reg}"; _ar "${clean}"
+  if [ "${rc}" = 2 ]; then record_pass "architecture-registry: (f) registro ausente ⇒ rc 2"; else record_fail "architecture-registry: (f)" "rc=${rc}"; fi
+  if [ ! -f "${real}" ]; then record_skip "architecture-registry: (g) este repo não tem registro → pulado"; return 0; fi
+  rc=0; out="$(bash "${sut}" 2>&1)" || rc=$?
+  if [ "${rc}" = 0 ]; then record_pass "architecture-registry: (g) o registro real tem a forma certa"; else record_fail "architecture-registry: (g) registro real" "${out}"; fi
+}
+_family run_architecture_registry_selftests
 _family run_zoho_adapter_selftests
 _family run_door_role_change_refusal_selftests
 _family run_review_cause_bands_selftests
