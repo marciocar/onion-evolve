@@ -219,7 +219,7 @@ def card_view(d):
     return d
 
 HARD_CAP = 20   # teto de linhas HARD na recusa do pre-pr; o resto fica no log, e a recusa diz quantas
-REGEN = '.claude/validation/regen-core-projections.sh'
+REGEN = os.path.join('.claude', 'validation', 'regen-core-projections.sh')   # da worktree conduzida, nunca irmão do bundle do plugin
 
 def read_lines(p):
     with open(p, encoding='utf-8', errors='replace') as f: return [l for l in f.read().splitlines() if l.strip()]
