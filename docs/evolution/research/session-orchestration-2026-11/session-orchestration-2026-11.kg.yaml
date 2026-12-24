@@ -7,7 +7,8 @@ meta:
   baseline: "2026-11-03"
   review_after: "2026-12-03"   # 30d: estudo de prática com gatilho de construção aberto
   x_supersedes_none: "Estudo novo de um caso: nenhum grafo anterior é superado. O grafo de coordenação (coordenacao-sessoes-2026-10) é a peça que ele estende, não a que ele derruba."
-  # ═══ TETO: 20 NÓS ═══
+  # ═══ TETO: 22 NÓS ═══
+  # De 20 para 22 em 2026-12-24 (KG-vps-588): a exceção do steal muda a régua do lease, que mora aqui, e traz a decisão e a guarda dela.
   # As C_SO_* são OBSERVAÇÕES desta janela (confirmed); como regra geral são candidatas, gated por Q_SO_GATILHO_DE_CONSTRUCAO.
 external_edges:
   - from: E_SO_JANELA_DE_2026_11_03
@@ -360,7 +361,40 @@ nodes:
       locator: "cabeçalho e bancada run_gateway_message_selftests em .claude/validation/lint-selftest.sh"
       method: "measurement: bancada com mutante, 2026-12-24"
       locality: "repo"
+  - id: Q_SO_STEAL_LANE_GUARD_1224
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.7
+    label: "Guarda construída (card KG-vps-588): o lease de carga deixa passar o passo da classe mais alta com mais de 40% da CPU tomada pelo provedor, um por vez, e a bancada prova os dois lados do limiar, o steal não medido, a outra classe e a disputa de dois pedidos?"
+    verified_at: "2026-12-24"
+    verified_against: "família load_lease da bancada no ba4057be7, no notebook: 114 casos verdes, 0 falhas, 8 mutantes mortos; leitura isolada aprovou no mesmo commit, com três mutantes próprios"
+    trace: "ops/load-lease.sh"
+    narrative: "Medido em 2026-12-24 e registrado no card: com carga entre 10 e 13, abaixo do limite de 15, o lease segurou o fechamento do SAC-1630 por 824 s porque a pressão de CPU passava de 30%, com o provedor tomando de 58% a 69% da CPU. A espera não alivia isso. A guarda da decisão aponta para este nó, e não para o card, porque o selador só aceita chave de card toda em maiúsculas. Alcance medido pela leitura isolada: a exceção vale para qualquer passo da classe mais alta que pega vaga, não só para o fechamento de PR; essa classe é, por uso da casa, a do fechamento, e nenhum código o prova."
+  - id: D_SO_PROVIDER_STEAL_LANE_1224
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-24"
+    verified_against: "decisão do maestro em 2026-12-24, por pergunta com opções (/meta:decide): escolhida «Passar, um por vez (Recomendado)»"
+    label: "Com mais de 40% da CPU tomada pelo provedor (steal), o passo da classe mais alta (fechamento de PR) roda sem olhar a pressão de CPU, um por vez: só entra sem nenhuma outra vaga pega. O limite de carga não muda; sem medida do steal, vale a régua de sempre."
+    narrative: "Selado por /meta:decide em 2026-12-24: escolhida «Passar, um por vez (Recomendado)»; descartadas: «Manter como está». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "Q_SO_STEAL_LANE_GUARD_1224"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-24: «Com mais de 40% da CPU tomada pelo provedor, o fechamento de PR passa sem olhar a pressão de CPU?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
+      locality: "pessoa"
 edges:
+  - from: Q_SO_STEAL_LANE_GUARD_1224
+    to: E_SO_PSI_CONTRA_LOAD_1106
+    edge_type: TRACES_TO
   - from: A_SO_GATEWAY_MESSAGE_CHECK_1224
     to: D_SO_EXECUTION_GATEWAY_1224
     edge_type: TRACES_TO
@@ -433,3 +467,6 @@ edges:
   - from: C_SO_RODIZIO_DE_CPU_E_LOCK_SOCIAL
     to: D_SO_LIMITES_DERIVADOS_DO_LEASE_1106
     edge_type: SUPPORTS
+  - from: D_SO_PROVIDER_STEAL_LANE_1224
+    to: D_SO_LIMITES_DERIVADOS_DO_LEASE_1106
+    edge_type: TRACES_TO

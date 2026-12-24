@@ -47,8 +47,11 @@
 #   · CLASSE DO PEDIDO (SAC-584, 2026-11-29): --priority P1|P2|P3 ou ONION_LOAD_PRIORITY (a flag vence); sem classe,
 #     P3. Classe inválida = rc 2. P1 = batuta dourada ou frente selada que destrava outra sessão · P2 = PR que destrava
 #     outra sessão · P3 = rotina. Ver «FILA POR CLASSE» abaixo.
+#   · CPU TOMADA PELO PROVEDOR (KG-vps-588, D_SO_PROVIDER_STEAL_LANE_1224, 2026-12-24): com o steal medido ACIMA de
+#     ONION_LOAD_STEAL_HIGH (40%) e a carga abaixo de HIGH, a pressão de CPU não segura o P1 que pega VAGA, e ele só
+#     entra sem nenhuma outra vaga pega. Ver «EXCEÇÃO DO STEAL» abaixo.
 #   · Fontes trocáveis para a bancada: ONION_LOAD_SOURCE (loadavg), ONION_LOAD_PSI_DIR, ONION_LOAD_MEMINFO,
-#     ONION_LOAD_LEASE_DIR (diretório da vaga).
+#     ONION_LOAD_LEASE_DIR (diretório da vaga), ONION_LOAD_PROCSTAT (/proc/stat; a troca sai dita na linha).
 
 # ── FILA POR CLASSE (SAC-584, medido na noite de 2026-11-29) ───────────────────────────────────────────────
 # A carga ficou entre 12 e 25 a noite toda e a vaga ia a quem sondava primeiro: o PR P1 que destravava a messaging
@@ -92,12 +95,14 @@ _ll_load_settings() {
   LL_MAX="$(_ll_conf ONION_LOAD_WAIT_MAX 1800)"
   LL_POLL="$(_ll_conf ONION_LOAD_POLL 20)"
   LL_PSI_HIGH="$(_ll_conf ONION_LOAD_PSI_HIGH '')"
+  LL_STEAL_HIGH="$(_ll_conf ONION_LOAD_STEAL_HIGH '')"
   LL_SLOTS_MAX="$(_ll_conf ONION_LOAD_SLOTS_MAX 4)"
   LL_SLOT_CPUS="$(_ll_conf ONION_LOAD_SLOT_CPUS 2)"
   LL_ORPHAN_MAX="$(_ll_conf ONION_LOAD_ORPHAN_MAX 7200)"
   local bad=""
   if [ -n "${LL_PSI_HIGH}" ]; then _ll_num "${LL_PSI_HIGH}" || bad="ONION_LOAD_PSI_HIGH='${LL_PSI_HIGH}'"; fi
-  _ll_num "${LL_HIGH}" || bad="ONION_LOAD_HIGH='${LL_HIGH}'"
+  if [ -n "${LL_STEAL_HIGH}" ]; then _ll_num "${LL_STEAL_HIGH}" || bad="${bad:+${bad} }ONION_LOAD_STEAL_HIGH='${LL_STEAL_HIGH}'"; fi
+  _ll_num "${LL_HIGH}" || bad="${bad:+${bad} }ONION_LOAD_HIGH='${LL_HIGH}'"
   _ll_num "${LL_RESUME}" || bad="${bad:+${bad} }ONION_LOAD_RESUME='${LL_RESUME}'"
   case "${LL_MAX}" in ''|*[!0-9]*) bad="${bad:+${bad} }ONION_LOAD_WAIT_MAX='${LL_MAX}'" ;; esac
   case "${LL_POLL}" in ''|*[!0-9]*|0) bad="${bad:+${bad} }ONION_LOAD_POLL='${LL_POLL}'" ;; esac
@@ -129,15 +134,51 @@ _ll_lt() { LC_ALL=C awk -v a="$1" -v b="$2" 'BEGIN { exit !(a < b) }'; }
 # também com psi ≥ PSI_HIGH e só retoma com psi abaixo dele. PSI ILEGÍVEL com o sinal ligado = NÃO MEDIDO, e a
 # admissão cai só na carga, dizendo (achado da revisão independente de 2026-11-10): a 1ª forma tratava como
 # "ocupado", e num kernel sem /proc/pressure (CONFIG_PSI desligado, psi=0 no boot) todo fechamento morria no teto.
+# ── EXCEÇÃO DO STEAL (KG-vps-588, decisão do maestro de 2026-12-24) ────────────────────────────────────────
+# Medido em 2026-12-24: com carga entre 10 e 13 o lease segurou um fechamento por 824 s porque o psi passava de 30%, e
+# era o provedor que tomava de 58% a 69% da CPU. Esperar não devolve CPU que o vizinho tomou. Por isso o psi deixa de
+# segurar quando TUDO vale: o pedido é P1; está no caminho da VAGA (_LL_SLOT_PATH, só o load_lease_acquire liga: `check` e
+# `wait` não dão vaga e não teriam como garantir «um por vez»); e o steal medido é MAIOR que ONION_LOAD_STEAL_HIGH. Quem
+# passa por aqui entra só com ZERO vagas pegas (k=1 no acquire, sob a trava de admissão). A carga não entra na
+# exceção: todo chamador julga load < HIGH ANTES de perguntar pelo psi. O steal é o delta de duas leituras do
+# /proc/stat, nunca o load; sem medida (fonte ilegível, contador parado ou andando para trás) vale a régua de sempre.
+LL_STEAL_WINDOW=2   # s entre as duas leituras
+LL_STEAL_PCT=""     # não vazio = o último julgamento do psi passou pela exceção, com este steal
+_LL_STEAL_SAID=0; _LL_STEAL_UNMEASURED_SAID=0
+_ll_cpu_ticks() {  # "total steal" da linha `cpu` (user a steal; guest já está dentro de user) · vazio = não leu
+  LC_ALL=C awk '$1 == "cpu" { if (NF < 9) exit; for (i = 2; i <= 9; i++) { if ($i !~ /^[0-9]+$/) exit; t += $i }
+    printf "%.0f %.0f", t, $9; exit }' "${ONION_LOAD_PROCSTAT:-/proc/stat}" 2>/dev/null
+}
+_ll_steal_lane() {  # rc 0 = o psi não segura este pedido, e LL_STEAL_PCT diz o steal · rc 1 = vale a régua de sempre
+  local a b pct rc=0 src="${ONION_LOAD_PROCSTAT:+ [BANCADA: /proc/stat trocado por ${ONION_LOAD_PROCSTAT}]}"
+  [ "${_LL_SLOT_PATH:-0}" = 1 ] || return 1
+  [ "${LL_PRIO:-3}" = 1 ] || return 1
+  [ -n "${LL_STEAL_HIGH:-}" ] || return 1
+  a="$(_ll_cpu_ticks)"; sleep "${LL_STEAL_WINDOW}"; b="$(_ll_cpu_ticks)"
+  pct="$(LC_ALL=C awk -v a="${a}" -v b="${b}" -v h="${LL_STEAL_HIGH}" 'BEGIN {
+    if (split(a, x, " ") != 2 || split(b, y, " ") != 2) exit 2
+    dt = y[1] - x[1]; ds = y[2] - x[2]; if (dt <= 0 || ds < 0 || ds > dt) exit 2
+    printf "%.1f", 100 * ds / dt; exit !(100 * ds > h * dt) }')" || rc=$?
+  if [ "${rc}" -gt 1 ] && [ "${_LL_STEAL_UNMEASURED_SAID}" = 0 ]; then _LL_STEAL_UNMEASURED_SAID=1
+    echo "load-lease: CPU tomada pelo provedor NÃO MEDIDA (${ONION_LOAD_PROCSTAT:-/proc/stat}) — vale a régua de sempre${src}" >&2
+  fi
+  [ "${rc}" = 0 ] || return 1
+  LL_STEAL_PCT="${pct}"
+  [ "${_LL_STEAL_SAID}" = 1 ] || { _LL_STEAL_SAID=1
+    echo "load-lease: EXCEÇÃO DO STEAL — o provedor toma ${pct}% da CPU (acima de ${LL_STEAL_HIGH}%, medido em ${LL_STEAL_WINDOW} s): o psi não segura este P1, que só entra sem nenhuma outra vaga pega${src}" >&2; }
+  return 0
+}
 _LL_PSI_SAID=0
 _ll_psi_busy() {
+  LL_STEAL_PCT=""
   [ -n "${LL_PSI_HIGH:-}" ] || return 1
   local v; v="$(_ll_psi)"
   if [ "${v}" = "?" ]; then
     [ "${_LL_PSI_SAID}" = 1 ] || { _LL_PSI_SAID=1; echo "load-lease: psi de CPU ilegível (${ONION_LOAD_PSI_DIR:-/proc/pressure}/cpu) — 2º sinal NÃO MEDIDO, julgo só pela carga" >&2; }
     return 1
   fi
-  _ll_ge "${v}" "${LL_PSI_HIGH}"
+  _ll_ge "${v}" "${LL_PSI_HIGH}" || return 1
+  ! _ll_steal_lane
 }
 
 # rc 0 = passa direto (desligado, CI, aninhado), dizendo por quê; rc 1 = o lease julga
@@ -363,7 +404,7 @@ load_lease_acquire() {
 _ll_acquire_body() {
   _ll_load_settings || return 2
   _ll_prio || return 2
-  local max="${1:-${LL_MAX}}" t0=${SECONDS} rc d l k i fd afd busy cand ci said=0 left stale why scan stale_said=0 out_by said_prio=0 kp
+  local max="${1:-${LL_MAX}}" t0=${SECONDS} rc d l k i fd afd busy cand ci said=0 left stale why scan stale_said=0 out_by said_prio=0 kp _LL_SLOT_PATH=1
   case "${max}" in ''|*[!0-9]*) echo "load-lease: teto '${max}' não é inteiro de segundos" >&2; return 2 ;; esac
   _ll_bypass && return 0
   command -v flock >/dev/null 2>&1 || { echo "load-lease: flock ausente (util-linux) — não há vaga para dar" >&2; return 2; }
@@ -391,6 +432,8 @@ _ll_acquire_body() {
     # cura (só com load ≥ RESUME) barrava o P1 em load 11 e o admitia em 13 (2ª passada do refutador isolado, 29/11); e o
     # teto não deixa o P1 furar SLOTS_MAX (com SLOTS_MAX 1, o mutex declarado, não há vaga reservada)
     kp=""; if [ "${LL_PRIO}" = 1 ] && [ "${k}" -lt "${LL_SLOTS_MAX}" ]; then k=$(( k + 1 )); kp=1; fi
+    # exceção do steal (KG-vps-588): vaga ÚNICA — nem as N da carga nem a reservada; com qualquer dono, espera
+    if [ -n "${LL_STEAL_PCT}" ]; then k=1; kp=""; fi
     # CONTA OS DONOS, não o índice (achado da revisão independente de 2026-11-10, REJECTED no a19e127): a 1ª forma
     # tentava só as vagas 0..N−1, e com as vagas 1 a 3 tomadas e N=1 uma 4ª entrava na vaga 0 — 4 passos juntos.
     # Agora, sob a trava de ADMISSÃO (admit.lock: contar e pegar é um ato só), varro TODAS as SLOTS_MAX vagas, conto
@@ -430,7 +473,7 @@ _ll_acquire_body() {
         "$(_ll_mystart)" "${PPID}" "$(_ll_pidns)" "${LL_PRIO}" > "${d}/slot.${ci}.holder" 2>/dev/null || true
       exec {afd}>&-
       export ONION_LOAD_LEASE_HELD="${LL_LOCK}"
-      echo "load-lease: vaga de passo pesado PEGA ($(( busy + 1 )) de ${k}: N derivado de load ${l}${kp:+, +1 reservada ao P1}; classe P${LL_PRIO}; ${LL_LOCK})" >&2
+      echo "load-lease: vaga de passo pesado PEGA ($(( busy + 1 )) de ${k}: N derivado de load ${l}${kp:+, +1 reservada ao P1}${LL_STEAL_PCT:+, vaga ÚNICA pela exceção do steal: ${LL_STEAL_PCT}% da CPU tomada pelo provedor${ONION_LOAD_PROCSTAT:+ [BANCADA]}}; classe P${LL_PRIO}; ${LL_LOCK})" >&2
       return 0
     fi
     [ -n "${cand}" ] && exec {cand}>&-
@@ -483,7 +526,7 @@ load_lease_status() {
   memtot="$(LC_ALL=C awk '/^MemTotal:/ { printf "%d", $2/1024 }' "${mi}" 2>/dev/null)"
   echo "load-lease status"
   echo "  medido agora : load1 ${l} · psi cpu some avg10 ${psi}% · nproc ${n} · memória disponível ${memav:-?} MB de ${memtot:-?} MB"
-  echo "  régua VIGENTE: HIGH ${LL_HIGH} · RESUME ${LL_RESUME} · psi ${LL_PSI_HIGH:-desligado} · teto ${LL_MAX}s (ops/load-lease.conf; o ambiente vence)"
+  echo "  régua VIGENTE: HIGH ${LL_HIGH} · RESUME ${LL_RESUME} · psi ${LL_PSI_HIGH:-desligado} · exceção do steal ${LL_STEAL_HIGH:-desligada}${LL_STEAL_HIGH:+% (P1, vaga única)} · teto ${LL_MAX}s (ops/load-lease.conf; o ambiente vence)"
   # SUGESTÃO, não vigente: load ≥ nproc já é fila; a régua derivada põe a retomada em nproc e o
   # bloqueio em 1,5×nproc, mais o PSI ≥ 30 como 2º sinal. Medida que a sustenta (sysstat, 878 intervalos
   # de 10 min, 2026-10-30 a 11-06): o PSI do instante prevê a espera por CPU dos 10 min seguintes melhor
