@@ -77280,7 +77280,7 @@ done
 if [ -n "${PPWAIT:-}" ]; then for i in $(seq 1 600); do [ -e "${PPWAIT}" ] && break; sleep 0.1; done; fi
 echo "recado no stderr" >&2; echo "FALHOU — ${PPN:-0} violação(ões) HARD"; [ "${PPN:-0}" = 0 ]
 LINT
-  printf '#!/usr/bin/env bash\n[ -z "${PPGEN:-}" ] || exit 1\nseq 1 "${PPSEQ:-30}"\n' > "${sb}/tpp/.claude/validation/inventory.sh"
+  printf '#!/usr/bin/env bash\n[ -z "${PPGEN:-}" ] || exit 1\nseq 1 "${PPSEQ:-30}"\nexit "${PPRC:-0}"\n' > "${sb}/tpp/.claude/validation/inventory.sh"
   mkdir -p "${sb}/tpp/docs/onion"; seq 1 30 > "${sb}/tpp/docs/onion/inventory.md"
   "${G[@]}" -C "${sb}/tpp" add -A; "${G[@]}" -C "${sb}/tpp" commit -qm "feat: SAC-9"
   # tpv: a mesma árvore com a projeção velha commitada
@@ -77363,11 +77363,14 @@ LINT
     o="$(PPGEN=1 bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?; EC_WHY="gerador falho: rc=${rc} ${o}"
     [ "${rc}" = 3 ] && grep -q $'^UNREAD\tdocs/onion/inventory.md$' <<< "${o}" || return 1
     o="$(PPSEQ=5 bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?; EC_WHY="saída curta com rc 0: rc=${rc} ${o}"
+    [ "${rc}" = 3 ] && grep -q $'^UNREAD\tdocs/onion/inventory.md$' <<< "${o}" && ! grep -q STALE <<< "${o}" || return 1
+    o="$(PPRC=1 bash "$1" --check "${sb}/tpv" 2>&1)"; rc=$?; EC_WHY="saída inteira com rc 1: rc=${rc} ${o}"
     [ "${rc}" = 3 ] && grep -q $'^UNREAD\tdocs/onion/inventory.md$' <<< "${o}" && ! grep -q STALE <<< "${o}"; }
   local _pp _ppi _ppm; for _pp in 'o --check não escreve na worktree|_check=1; shift|shift' \
       'o --check acusa a velha|_stale=1; fi|fi' 'o --check não julga fora do core|(adopted.hub.standalone)|(nenhum)' \
       'o --check não julga no regime postmerge|= postmerge|= nenhum' 'o --check diz o gerador que falhou|_piso}" \]; then printf|_piso}" ]; then : printf' \
-      'o --check não chama de velha a saída abaixo do piso|-lt "${_piso}" \]; then printf|-lt 0 ]; then printf'; do
+      'o --check não chama de velha a saída abaixo do piso|-lt "${_piso}" \]; then printf|-lt 0 ]; then printf' \
+      'o --check não confia na saída inteira de gerador com rc 1|"${_rc}" -ne 0 \] .. \[ "${_got}" -lt "${_piso}" \]; then printf|"${_got}" -lt "${_piso}" ]; then printf'; do
     cp "${REPO_ROOT}/.claude/validation/regen-core-projections.sh" "${sb}/rg.sh"; _ppi=1; _ppm=1
     _ec_pp7 "${sb}/rg.sh" && _ppi=0
     if [ "${_ppi}" = 0 ]; then record_pass "engineer_cycle: ${_pp%%|*}"; else record_fail "engineer_cycle: ${_pp%%|*}" "${EC_WHY}"; fi
