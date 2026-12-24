@@ -7,14 +7,14 @@ reviewed_head: f5655dd2b1b71ea410d487b6503ab9d1dc5b294c
 findings_total: 12
 findings_real: 12
 findings_blocking: 1
-tokens: 0
-duration_min: 0
+tokens: 414868
+duration_min: 15
 findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "duas leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2"
-nota: "tokens e duração em 0 = não informados ao notebook; as correções só de texto do resíduo não entram na conta"
+nota: "tokens = entrada, escrita de cache e saída das duas leituras, medidos nos transcritos; o cache lido fica fora"
 ---
 
 # Passada adversarial: `fix/sac-1328-preflight-unknown-arg`
