@@ -157,7 +157,11 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    batida acrescenta `--diary` (SAC-1261): o diário de hora em hora (ver «Diário de hora em hora» abaixo).
 2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
    **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
-   porque …"`). Calar não é opção.
+   porque …"`). Calar não é opção. **Recusou, grave também o prazo (KG-vps-554):** `bash .claude/validation/baton-pulse.sh
+   --refuse <card> --reason "<motivo>" [--for 6h]` (padrão 6 h, teto 24 h; motivo com menos de 10 letras é negado). Até o
+   prazo, a oferta e a escada pulam o card e trazem o próximo; vencido, ele volta. O topo diz `recusados com prazo: N (ids)`.
+   O hook aceita a recusa gravada no turno pela própria sessão, e o comentário no card segue obrigatório. Registro
+   ilegível ou linha torta é lacuna dita, e o card é ofertado.
 3. **DRENAR e OFFLOAD (SAC-1293, 2026-12-15).** Saiu `DRENAR: carga N há M min · fila parada (…)` (carga ≥
    `BATON_DRAIN_LOAD` sustentada ≥ `BATON_DRAIN_MIN_S` (300 s), com buraco ≤ `BATON_DRAIN_GAP_S` (1200 s) entre batidas, e
    a fila de PRs parada por carga): no **mesmo turno**, mande às sessões que carregam a máquina que segurem trabalho
@@ -211,6 +215,10 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
   sessões que mudaram. Guarde o `sha` da saída para a próxima batida. Isto evita a fadiga de alerta.
 - **Oferta pendente não cala:** enquanto houver `IDLE_WITH_BACKLOG` ou vaga de agente com card pronto, a batida fala
   mesmo com o sha igual, e lista cada oferta (card, dono, sessão).
+- **O que a batida não repete (KG-vps-554, 2026-12-24):** o card recusado com prazo; o épico com fatia aberta (a oferta vai à
+  fatia; sem o campo `parent` no provider, a saída diz e oferta como antes; a fatia já em andamento não aparece na lista, e
+  esse épico ainda sai); e, no `--quiet`, o `AGENT_SILENT` de mais de 24 h, contado numa linha. Alarme, PR vermelho,
+  DRENAR, OFFLOAD e DECIDIDO E PARADO saem sempre, mesmo com o card recusado.
 - **DESPACHAR é ação exigida (SAC-584, 2026-11-29):** quando há vaga livre (a sessão ociosa dona do card, ou vaga de
   agente desta sessão), o load de 1 min está abaixo do RESUME da régua do lease (12) e o card é pronto do dono, a oferta
   sai como `DESPACHAR: <card> …` no **topo** da saída, só atrás do DECIDIDO E PARADO (no `--tsv`, `dispatch`), e a batida não cala enquanto ela

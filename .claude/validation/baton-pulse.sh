@@ -123,6 +123,17 @@
 #                    ADIADO com data que não existe não segura o card e sai na lacuna. LIMITES: sem data de nascimento, a
 #                    decisão da descrição não é datada; relógio adiantado do provider atrasa a acusação (comentário com data
 #                    futura); a marca exige texto em NFC (acento composto); a marca é declaração de quem escreve.
+#   RECUSA COM PRAZO (KG-vps-554, 2026-12-24) medido em 24/12: 352 de 383 linhas iguais entre duas batidas; o DESPACHAR voltava
+#                    com o motivo da recusa já escrito no card. `--refuse <card> --reason "<motivo>" [--for 6h]` grava em
+#                    <estado>/refusals.tsv (0600: card, quem, quando, até quando, motivo) e sai sem medir. Motivo com menos de
+#                    10 letras, prazo acima de 24 h ou sessão desconhecida: negado (rc 2). Até o prazo, a oferta e a escada
+#                    pulam o card e vão ao próximo executável; vencido, ele volta. O topo diz «recusados com prazo: N (ids)».
+#                    Linha torta não vale (o card dela é ofertado) e registro ilegível não cala nada: as duas são lacuna dita.
+#                    A recusa não muda a classe da sessão, a contagem de cards prontos nem o OFFLOAD, e o comentário no card
+#                    segue obrigatório. ÉPICO com fatia aberta (o campo `parent` da lista) não é ofertado; a fatia é.
+#                    LIMITE: a lista só traz backlog, unstarted e triage; épico cuja única fatia aberta já está em
+#                    andamento ainda é ofertado. Provider sem o campo `parent`: dito, e a oferta sai como antes.
+#                    AGENT_SILENT de mais de 24 h sai contado numa linha no --quiet; no --tsv e no --markdown, inteiro.
 #   BATIDA PRÓPRIA   o relatório e o --tsv (`self_beat`) dizem há quantos minutos a sessão --self rodou a batida anterior.
 #   DOIS PROCESSOS   (KG-vps-502) com dois processos no mesmo id, a linha é a do que não está suspenso; empate, a do de
 #                    atividade mais recente. A nota da sessão diz os pids. A ordem da lista de peers não decide.
@@ -221,6 +232,7 @@
 #                [--last-sha <sha>] [--idle-min N] [--stall-min N] [--peers <arquivo.json|->] [--no-peers] [--no-family]
 #                [--skip-repo <caminho>]... [--no-gh] [--self <sessionId>] [--max-interactive N] [--no-backlog] [--record]
 #                [--linear-archive-apply] [--snapshot] [--diary]
+#       bash .claude/validation/baton-pulse.sh --refuse <card> --reason "<motivo>" [--for <N>h|<N>m] [--self <sessionId>]
 #       bash .claude/validation/baton-pulse.sh [<repo>] --check-cap   (o teto: decisão vigente × medidor × docs; rc 0|1)
 # Env (bancada; todo override ativo é DECLARADO na saída):
 #   BATON_NOW=<epoch>  BATON_STATE_DIR=<dir> (padrão ~/.local/state/onion/baton)  BATON_PROJECTS_DIR=<dir>
@@ -273,7 +285,7 @@ SNAPSHOT="0"; SNAP_CONFLICT=""; SNAP_ARGS=()
 # Mudou o cabeçalho no Python, o --snapshot recusa gravar até este valor mudar junto (e o consumidor ser avisado).
 SNAPSHOT_HEADER=$'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost'
 for _a in "$@"; do case "${_a}" in --snapshot|--tsv) ;; *) SNAP_ARGS+=("${_a}") ;; esac; done
-CHECKCAP="0"
+CHECKCAP="0"; REFUSE=""; REASON=""; REFUSE_FOR=""; REFUSE_OPT=""
 REPO=""; MAXI="${SESSION_CAP_DEFAULT}"; FMT="--markdown"; QUIET="0"; SINCE=""; LAST=""; IDLE="20"; STALL="15"; PEERS=""; NOPEERS="0"; FAMILY="1"; SKIP=""; NOGH="0"; SELF=""
 _need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "baton-pulse: $1 exige um valor" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
@@ -294,6 +306,9 @@ while [ $# -gt 0 ]; do
     --max-interactive) _need "$@"; shift; MAXI="$1" ;;
     --self) _need "$@"; shift; SELF="$1" ;;
     --check-cap) CHECKCAP="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --check-cap" ;;
+    --refuse) _need "$@"; shift; REFUSE="$1"; SNAP_CONFLICT="${SNAP_CONFLICT} --refuse" ;;
+    --reason) [ $# -ge 2 ] || _need "$@"; shift; REASON="$1"; REFUSE_OPT="--reason" ;;
+    --for) _need "$@"; shift; REFUSE_FOR="$1"; REFUSE_OPT="--for" ;;
     --no-backlog) BACKLOG="0" ;;
     --record) RECORD="1" ;;
     --linear-archive-apply) LARCH_APPLY="1" ;;
@@ -312,6 +327,51 @@ case "${LAST}" in ''|*[!0-9a-f]*) [ -z "${LAST}" ] || { echo "baton-pulse: --las
 # --since se valida ANTES de medir (o decide-census custa ~20 s com 79 worktrees, medido em 06/12): a forma completa o Python confere de novo
 [ -z "${SINCE}" ] || LC_ALL=C grep -qE '^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?)$' <<< "${SINCE}" \
   || { echo "baton-pulse: --since inválido (${SINCE}) — AAAA-MM-DD[THH:MM[:SS]][Z] (UTC) ou epoch" >&2; exit 2; }
+# ── --refuse (KG-vps-554): grava a recusa com prazo e sai, sem medir. Regrava o registro inteiro sob trava (temporário +
+#    rename): a recusa nova do mesmo card vence, a vencida sai, e linha torta vai para refusals.tsv.bad, dita.
+[ -n "${REFUSE}" ] || [ -z "${REFUSE_OPT}" ] || { echo "baton-pulse: ${REFUSE_OPT} só vale com --refuse <card>" >&2; exit 2; }
+if [ -n "${REFUSE}" ]; then
+  [ "${SNAPSHOT}" = 0 ] || { echo "baton-pulse: --snapshot não combina com --refuse" >&2; exit 2; }
+  command -v python3 >/dev/null 2>&1 || { echo "baton-pulse --refuse: python3 ausente, nada gravado" >&2; exit 2; }
+  PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${BATON_STATE_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/baton}" "${REFUSE}" "${REASON}" \
+    "${REFUSE_FOR:-6h}" "${SELF:-${CLAUDE_CODE_SESSION_ID:-}}" "${BATON_NOW:-}" <<'PYREF'
+import datetime, fcntl, os, re, sys, time
+state, card, reason, dur, by, now = sys.argv[1:7]
+now = int(now or time.time())
+def deny(m): print(f'baton-pulse --refuse: {m}; nada gravado', file=sys.stderr); sys.exit(2)
+if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.#:-]{0,127}', card): deny('card fora do formato')
+if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', by): deny('sem saber quem recusa (--self ou CLAUDE_CODE_SESSION_ID)')
+reason = ' '.join(''.join(c if c.isprintable() else ' ' for c in reason).split())[:500]
+if sum(c.isalpha() for c in reason) < 10: deny('a recusa pede um motivo com 10 letras ou mais (--reason)')
+m = re.fullmatch(r'([0-9]{1,4})([hm])', dur)
+secs = int(m.group(1)) * (3600 if m.group(2) == 'h' else 60) if m else 0
+if not 0 < secs <= 86400: deny(f'prazo inválido ({dur}): <N>h ou <N>m, até 24h')
+p = os.path.join(state, 'refusals.tsv')
+try:
+    os.makedirs(state, exist_ok=True)
+    lk = os.open(p + '.lock', os.O_WRONLY | os.O_CREAT, 0o600); fcntl.flock(lk, fcntl.LOCK_EX)
+    try: raw = open(p, 'rb').read()
+    except FileNotFoundError: raw = b''
+    keep, bad = [], []
+    for ln in raw.split(b'\n'):
+        if not ln: continue
+        f = ln.decode('utf-8', 'replace').split('\t')
+        if len(f) != 5 or not all(re.fullmatch('[0-9]{1,12}', x) for x in f[2:4]): bad.append(ln)
+        elif f[0] != card and int(f[3]) > now: keep.append(ln)
+    keep.append('\t'.join((card, by, str(now), str(now + secs), reason)).encode())
+    def put(path, lines, flags):
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | flags, 0o600); os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'wb') as fh: fh.write(b'\n'.join(lines) + b'\n')
+    if bad: put(p + '.bad', bad, os.O_APPEND)
+    put(p + '.tmp', keep, os.O_TRUNC); os.replace(p + '.tmp', p)
+except OSError as e:
+    print(f'baton-pulse --refuse: NÃO gravei ({e})', file=sys.stderr); sys.exit(1)
+if bad: print(f'baton-pulse --refuse: {len(bad)} linha(s) torta(s) saíram do registro para refusals.tsv.bad', file=sys.stderr)
+until = datetime.datetime.fromtimestamp(now + secs, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+print(f'recusado com prazo: {card} até {until}. Falta o comentário no card: tm.sh comment.add {card} "não despacho porque …"')
+PYREF
+  exit $?
+fi
 REPO="${REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 [ -d "${REPO}" ] || { echo "baton-pulse: alvo inexistente: ${REPO}" >&2; exit 2; }
 # ── --snapshot (SAC-615): o RETRATO do pulso para o painel da vps-ops (tools/panel/gen-panel.py, que lê e nunca roda o
@@ -1686,8 +1746,9 @@ if agents_measured:
             if os.path.basename(os.path.dirname(os.path.dirname(f))) == 'workflows': aid = os.path.basename(os.path.dirname(f)) + '/' + aid
             try: desc = str(json.load(open(f[:-len('.jsonl')] + '.meta.json', encoding='utf-8')).get('description') or '')
             except (OSError, ValueError, AttributeError): pass
-            cls_a, note_a, cmd_a = agent_state(f)
+            cls_a, note_a, cmd_a = agent_state(f); _age = re.search(r'sem escrita há ([0-9]+)min', note_a)
             AG.append({'sid': sid, 'aid': aid, 'cls': cls_a, 'note': note_a, 'cmd': cmd_a, 'desc': redact(desc),
+                       'old': cls_a == 'AGENT_SILENT' and bool(_age) and int(_age.group(1)) > 1440,
                        'rel': f[f.rindex('/subagents/') + 1:]})
     agent_cache_save()
 else: gaps.append(f'subagentes NÃO MEDIDOS: {proj_dir} ' + ('ilegível' if proj_ok else 'ausente') + ' (não é «nenhum parado»)')
@@ -1969,17 +2030,45 @@ for f in sorted(glob.glob(os.path.join(glob.escape(restart_dir), '*.tsv'))):
 # atrás, que zerariam as vagas para sempre; o parado sai no aviso dele, não na conta da vaga.
 # Vaga com card pronto da própria sessão é oferta; sem --self ou sem transcripts, as vagas são LACUNA, nunca «5 livres».
 if not backlog_ok: gaps.append(f'backlog do task manager NÃO MEDIDO ({bl_src}): nenhuma sessão sai IDLE_WITH_BACKLOG por isso, não por falta de card')
+# ── recusa com prazo e épico com fatia aberta (KG-vps-554) ── só a OFERTA e a ESCADA pulam; classe, contagem e OFFLOAD não.
+# Na dúvida se oferece: linha torta, do futuro ou com prazo acima de 24 h não vale, e o registro ilegível não cala nada.
+REFUSED, _ref_bad, refusals_p = {}, 0, os.path.join(state_dir, 'refusals.tsv')   # card → até quando (epoch)
+try:
+    with open(refusals_p, encoding='utf-8') as _fh: _ref_lines = _fh.read().split('\n')
+except FileNotFoundError: _ref_lines = []
+except (OSError, UnicodeDecodeError) as e:
+    _ref_lines = []; gaps.append(f'recusas com prazo NÃO LIDAS ({tilde(refusals_p)}: {type(e).__name__}): a oferta sai sem elas')
+for _ln in _ref_lines:
+    if not _ln: continue
+    _f = _ln.split('\t')
+    if not (len(_f) == 5 and _f[0] and _f[1] and all(re.fullmatch('[0-9]{1,12}', x) for x in _f[2:4]) and int(_f[2]) <= now + 60
+            and 0 < int(_f[3]) - int(_f[2]) <= 86400 and sum(c.isalpha() for c in _f[4]) >= 10): _ref_bad += 1; continue
+    if int(_f[3]) > now: REFUSED[_f[0]] = int(_f[3])
+if _ref_bad: gaps.append(f'recusas com prazo: {_ref_bad} linha(s) torta(s) em {tilde(refusals_p)}: não valem, o card delas é ofertado')
+refused_line = (f'recusados com prazo: {len(REFUSED)} ({", ".join(sorted(REFUSED))})' if REFUSED else '')
+_with_slice, _no_parent = set(), 0
+for _it, _src in BL_ISSUES:
+    if not isinstance(_it, dict): continue
+    if 'parent' not in _it: _no_parent += 1; continue
+    _st, _par = _it.get('state'), _it.get('parent')
+    if str((_st.get('type') if isinstance(_st, dict) else '') or '').lower() in ('completed', 'canceled'): continue
+    if isinstance(_par, dict): _with_slice |= {str(_par[k]) for k in ('identifier', 'id') if _par.get(k)}
+    elif _par: _with_slice.add(str(_par))
+EPICS = sorted(c for c in CARD_SRC if c in _with_slice)
+epic_line = ' · '.join(x for x in ((f'épicos com fatia aberta, não ofertados (a fatia é): {len(EPICS)} ({", ".join(EPICS)})' if EPICS else ''),
+                                  (f'hierarquia NÃO MEDIDA em {_no_parent} card(s) (sem o campo parent): épico entre eles é ofertado' if _no_parent else '')) if x)
+_skip_offer = set(REFUSED) | set(EPICS)
 OFFERS = []   # (sessão, dono, card, título, via, sid). Um card sai UMA vez: a sessão ociosa vem antes da vaga de agente
 offered_cards = set()
 def stag(s): return f'{s["name"] or "—"}·{s["sid"][:8]}'   # nome E sid: duas sessões com o mesmo nome não se confundem
 for s in sess_sorted:
     if s['cls'] == 'IDLE_WITH_BACKLOG':
         for cid, title in s['backlog']:
-            if cid in offered_cards: continue
+            if cid in offered_cards or cid in _skip_offer: continue
             offered_cards.add(cid); OFFERS.append((stag(s), '/'.join(s['labels']), cid, title, 'IDLE_WITH_BACKLOG', s['sid'], ADV.get(cid, '')))
     if s['cls'] == 'IDLE_WITH_QUEUE':   # nó com data futura e sem espera declarada: adiantável, então é oferta (o pulso não cala)
         for nid in s.get('adv_nodes', []):
-            if nid in offered_cards: continue
+            if nid in offered_cards or nid in _skip_offer: continue
             offered_cards.add(nid); OFFERS.append((stag(s), '/'.join(s['labels']), nid, NODE_LABEL.get(nid, ''), 'IDLE_WITH_QUEUE', s['sid'], ADV[nid]))
 slots, slots_note = None, ''
 _pulse_busy_ag, _pulse_mates = None, None   # SAC-1344: as medidas vão ao histórico e ao carimbo («-» = não medido)
@@ -2011,7 +2100,7 @@ else:
     if slots is not None and slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
         # a vaga própria vai ao card de MAIOR prioridade (o backlog vem na ordem do task manager, não da prioridade): sem
         # isto um P4 tomava a vaga e o P1 subia à escada (2ª passada do refutador isolado do SAC-599, 30/11)
-        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards],
+        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards and c[0] not in _skip_offer],
                                  key=lambda c: (CARD_PRIO.get(c[0], 0) or 9))[:slots]:
             offered_cards.add(cid); OFFERS.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
 if slots_note.startswith('vagas de agente NÃO'): gaps.append(slots_note)
@@ -2071,6 +2160,7 @@ if not ladder_note:
     _used_peers, _n_new = set(), 0
     _pr = lambda c: (CARD_PRIO.get(c[0], 0) or 9)   # sem prioridade vai por último
     for cid, title in sorted(self_s.get('backlog', []), key=lambda c: (_pr(c), c[0])):
+        if cid in _skip_offer: continue   # recusado com prazo ou épico: a escada também vai ao próximo
         prio = CARD_PRIO.get(cid, 0); own = _owners_of(title)
         _ok_peer = lambda p: (p['sid'] != self_sid and p['cls'] in _IDLE and p['sid'] not in _used_peers and p['name']
                               and ('draining', p['sid']) not in RS)
@@ -2625,6 +2715,8 @@ if fmt == '--tsv' or _tsv_out:
     print(f'decided_scan\t-\t{"MEASURED" if backlog_ok and not decided_unread else "PARTIAL"}\t-\t\t{len(STALLED)}\ttask-manager\t{tsvc(decided_line)}')
     print(f'self_beat\t{tsvc(self_sid or "-")}\t{"UNMEASURED" if beat_min is None else "MEASURED"}\t-\t{"" if beat_min is None else beat_min}\t\tlast-pulse\t{tsvc(beat_line)}')
     for o in OFFERS: print('\t'.join(tsvc(x) for x in ('offer', o[2], o[4], o[0], '', '', o[1], o[3] + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))))
+    for c in sorted(REFUSED): print(f'refused\t{tsvc(c)}\tREFUSED_UNTIL\t-\t\t\trefusals\taté {iso(REFUSED[c])}')
+    for c in EPICS: print(f'epic\t{tsvc(c)}\tOPEN_SLICE\t-\t\t\ttask-manager\tépico com fatia aberta: a oferta vai à fatia')
     print(f'stale_beacons\t-\t-\t-\t\t{len(stale_traces)}\tfarol\trastro fora do TTL, sem peer')
     for e in events: print(f'change\t-\t-\t-\t\t\tsince\t{tsvc(e)}')
     for g in gaps: print(f'gap\t-\t-\t-\t\t\t-\t{tsvc(g)}')
@@ -2647,12 +2739,13 @@ if fmt != '--tsv':
     if DRAIN: print(drline(DRAIN))   # SAC-1293: junto com o DESPACHAR, antes de tudo
     if OFFLOAD: print(ofline(OFFLOAD))
     for x in LADDER_ACT: print(lline(x))
+    if refused_line and not (quiet and not changed): print(refused_line)   # KG-vps-554: na batida calada, vai na linha única
 ag_line = ('subagentes: ' + ' · '.join(f'{c} {acnt[c]}' for c in AORD)) if agents_measured else 'subagentes NÃO MEDIDOS'
 if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
-    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + (f' · {unm}' if unm else ''))
+    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + (f' · {refused_line}' if refused_line else '') + (f' · {unm}' if unm else ''))
     sys.exit(0)
 print(f'# {head}')
 print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} · transcript={"stat de " + proj_dir if proj_ok else "não medido"} · '
@@ -2660,6 +2753,7 @@ print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} �
       f'rótulos={own_p if own_rows is not None else ("derivados" if own_st == "absent" else "derivados (" + own_st + ")")} · ociosa após {idle_min}min · papel={role or "?"}')
 print(f'backlog: {sum(len(v) for v in BACKLOG.values())} card(s) pronto(s) com dono ({bl_src}{bl_local_desc}) · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)}' if backlog_ok else f'backlog: NÃO MEDIDO ({bl_src}) · espera declarada nos nós: {node_wait} · nós adiantáveis: {len(ADV)}')
 print(decided_line)
+if epic_line: print(epic_line)
 print(beat_line)
 print(slots_note)
 print(f'pastas de config extras: {len(CFG)} ({cfg_src})' + (': ' + ', '.join(tilde(c) for c, _, _ in CFG) + ' · delas só a lista de peers e o stat dos transcripts; subagentes delas NÃO lidos (conteúdo)' if CFG else ''))
@@ -2688,7 +2782,9 @@ if quiet:
     for o in OFFERS: print(f'- OFERTA ({o[4]}): {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]}' + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
     for p in prs:
         if p['ci'] == 'RED': print(f'- {p["ref"]} com CI vermelho ({p["branch"]})')
-    for a in AG:
+    _old = [a for a in AG if a['old']]   # KG-vps-554: o calado há dias não repete uma linha por agente a cada batida
+    if _old: print(f'- AGENT_SILENT há mais de 24 h: {len(_old)} (um a um no --tsv e no --markdown)')
+    for a in [x for x in AG if not x['old']]:
         if a['cls'] in AG_ALERT: print(f'- {a["cls"]}: {a["aid"]} da sessão {a["sid"][:8]} ({a["desc"] or "—"}) · {a["note"]}' + (f' · pendente: {md_code(a["cmd"])}' if a['cmd'] else ''))
     for c, p, note, cure in HY: print(f'- {c}: {note} · cura: {md_code(cure)}')
     for p in PIECES:
