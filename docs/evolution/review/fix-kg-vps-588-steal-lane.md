@@ -2,7 +2,8 @@
 branch: fix/kg-vps-588-steal-lane
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: fe376610cce4fd95de222490f11b05dbc3adb5cf2d7174534ade47c7a08e38aa
+reviewed_code_sha256: c3f5a56339296a0a6f3150398fd03257faad901c3cab2bbfb9d33c1d907991b0
 reviewed_head: 27f693100
 findings_total: 9
 findings_real: 9
