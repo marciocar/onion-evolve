@@ -78,7 +78,7 @@ também (`state-color-reused-by-station`).
 | estação `color` | `#RRGGBB`, opcional; sem ela, o visor usa a paleta própria pela ordem da estação |
 | estação `prop` | opcional: `shelf`, `camera`, `monitor`, `antenna` ou `rack` |
 | estação `about` | opcional, até 90 caracteres: o ofício da estação, lido no tour |
-| estação `function` | opcional: um slug (`graph`, `messaging`), até 40 caracteres; diz a função da estação, e o visor escolhe o objeto. Na estação descoberta ela vem de `discover.functions` |
+| estação `function` | opcional: um slug (`graph`, `messaging`), até 40 caracteres; diz a função da estação para quem lê a cena. Os visores daqui não a leem: o objeto deles segue vindo do `prop`. Na estação descoberta ela vem de `discover.functions` ([Descoberta de estações](scene-projection.md#descoberta-de-estações-discover-sac-1513)) |
 
 ### `actors[]`
 

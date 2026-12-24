@@ -362,7 +362,8 @@ discover:
   reserva. O `functions` não muda estação declarada. O campo sai em `rooms[].stations[].function` no `/api/scene` e em
   `discovered.stations[].function` no `/api/state`. Slug inválido o lint recusa (`shape`, com o caminho). Os visores
   daqui não o leem, e o tour público o descarta e o nomeia na saída. **Limite:** o lint confere o slug, não a chave:
-  chave que o YAML lê como número, booleano ou nulo, ou repo digitado errado, sai sem função e sem aviso.
+  chave que o YAML não lê como texto (número, booleano, nulo ou data), ou repo digitado errado, sai sem função e sem
+  aviso. Ponha a chave entre aspas quando ela puder ser lida assim.
 - **O manual vence:** a chave que um ator declarado já casa (`binding.kind` igual e `match[key]` igual) não é gerada.
 - **Quem sumiu:** o estado reservado `absent` traz `last_seen_at` no `/api/state` e sai depois de `absent_after`. A
   memória mora no processo do `scene_server.py`; o adaptador pela CLI e o tour, sem memória, só mostram o que está no
