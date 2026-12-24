@@ -61,3 +61,5 @@ Curados: 1, 2, 3, 5 e 6.
   pelo lint novo antes do reinício.
 - Repo com atores em dois postos não acende nenhum: o item já saía sem posto, e a mesa o lista.
 - Não medidos pelo refutador: a suíte inteira, navegador, WebGL e a factory em execução.
+- O delta posterior à 2ª rodada (duas mensagens do lint, os guias e a âncora do mutante `server-hung`) foi lido pelo core, que
+  vai mesclar, e não por um refutador isolado: nada a corrigir.
