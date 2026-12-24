@@ -2988,6 +2988,7 @@ ops/chat-runner.sh	C_TETO_OPENSANDBOX	docs/evolution/research/aaif-projects-onio
 ops/chat-runner.sh	E_VERIFY_DO_BRIDGE_SEPARA_NAO_MEDIU_DE_REPROVOU_1016	docs/evolution/research/radar-E3-2026-10-16-r12/radar-E3-2026-10-16-r12.kg.yaml
 ops/kg-gate-ci.sh	E_KG_SSOT_425_ADOTADA_1024	docs/onion/graph/sinais-de-campo-2026-09.kg.yaml
 ops/load-lease.sh	A_LOAD_LEASE	docs/onion/graph/memory-mechanisms-2026-11.kg.yaml
+ops/load-lease.sh	Q_SO_STEAL_LANE_GUARD_1224	docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml
 ops/materialize-door.sh	C_VIAJA_PARA_PORTAS_E_ADOTANTES	docs/evolution/research/guard-hooks-python-isolated-2026-11/hooks-python-isolated-2026-11.kg.yaml
 ops/materialize-door.sh	E_CUSTO_MEDIDO_REMATERIALIZAR_STANDALONE	docs/onion/graph/federation-health-2026-07.kg.yaml
 ops/materialize-door.sh	E_MATERIALIZE_DOOR_FAIL_OPEN_NO_REGEN	docs/onion/graph/federation-health-2026-07.kg.yaml
