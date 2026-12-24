@@ -1,0 +1,2133 @@
+{
+ "commit": "02416f38202b2df8aa412db882df68e379edf259",
+ "complete": true,
+ "end": "2026-12-24T11:24:40Z",
+ "env": "env-i",
+ "families": {
+  "a2a_accept": [
+   238,
+   0,
+   0
+  ],
+  "a2a_invite_live": [
+   28,
+   0,
+   0
+  ],
+  "a2a_queue_live": [
+   106,
+   0,
+   0
+  ],
+  "a2a_revocation": [
+   18,
+   0,
+   0
+  ],
+  "a2a_rt": [
+   88,
+   0,
+   0
+  ],
+  "a2a_ssrf": [
+   8,
+   0,
+   0
+  ],
+  "a2a_verify": [
+   143,
+   0,
+   0
+  ],
+  "act_signature": [
+   21,
+   0,
+   0
+  ],
+  "act_trace": [
+   5,
+   0,
+   0
+  ],
+  "adapter_enforcement": [
+   6,
+   0,
+   0
+  ],
+  "adopt_dest_guard": [
+   6,
+   0,
+   0
+  ],
+  "adopt_robust": [
+   14,
+   0,
+   0
+  ],
+  "adopt_update_source": [
+   12,
+   0,
+   0
+  ],
+  "adopted_role": [
+   2,
+   0,
+   0
+  ],
+  "adopter_gate": [
+   14,
+   0,
+   0
+  ],
+  "adopter_guard": [
+   176,
+   0,
+   0
+  ],
+  "adopter_guard_core": [
+   9,
+   0,
+   0
+  ],
+  "adopter_owner_session": [
+   52,
+   0,
+   0
+  ],
+  "adopter_shape": [
+   37,
+   0,
+   0
+  ],
+  "adopter_versions": [
+   17,
+   0,
+   0
+  ],
+  "agent_brief": [
+   12,
+   0,
+   0
+  ],
+  "agent_card": [
+   7,
+   0,
+   0
+  ],
+  "agent_color": [
+   36,
+   0,
+   0
+  ],
+  "agent_frontmatter_keys": [
+   27,
+   0,
+   0
+  ],
+  "announce_zero_claim": [
+   9,
+   0,
+   0
+  ],
+  "applied_delta": [
+   9,
+   0,
+   0
+  ],
+  "architecture_registry": [
+   35,
+   0,
+   0
+  ],
+  "aside_router": [
+   1,
+   0,
+   0
+  ],
+  "aside_router_baton": [
+   13,
+   0,
+   0
+  ],
+  "aside_router_hook": [
+   8,
+   0,
+   0
+  ],
+  "aside_router_routes": [
+   28,
+   0,
+   0
+  ],
+  "aside_router_task": [
+   16,
+   0,
+   0
+  ],
+  "assemble_plugin": [
+   14,
+   0,
+   0
+  ],
+  "background_task_probe": [
+   14,
+   0,
+   0
+  ],
+  "backlog_projection": [
+   11,
+   0,
+   0
+  ],
+  "backlog_triage": [
+   1,
+   0,
+   0
+  ],
+  "backtick_ref": [
+   2,
+   0,
+   0
+  ],
+  "baton_grant": [
+   68,
+   0,
+   0
+  ],
+  "baton_pulse": [
+   469,
+   0,
+   0
+  ],
+  "baton_stop_guard": [
+   120,
+   0,
+   0
+  ],
+  "batuta_census": [
+   14,
+   0,
+   0
+  ],
+  "bench_tmp_root": [
+   7,
+   0,
+   0
+  ],
+  "bootstrap_vertical": [
+   4,
+   0,
+   0
+  ],
+  "bridge_a2a_inbox": [
+   124,
+   0,
+   0
+  ],
+  "bridge_hardening": [
+   62,
+   0,
+   0
+  ],
+  "bundle_dep_closure": [
+   4,
+   0,
+   0
+  ],
+  "capability": [
+   11,
+   0,
+   0
+  ],
+  "cc_delta_census": [
+   25,
+   0,
+   0
+  ],
+  "census_extract": [
+   4,
+   0,
+   0
+  ],
+  "census_seal": [
+   6,
+   0,
+   0
+  ],
+  "channel_session": [
+   89,
+   0,
+   0
+  ],
+  "chat_conformance": [
+   59,
+   0,
+   0
+  ],
+  "chat_runner": [
+   140,
+   0,
+   0
+  ],
+  "ci_evidence": [
+   11,
+   0,
+   0
+  ],
+  "cited_directive": [
+   9,
+   0,
+   0
+  ],
+  "claude_md_fuse": [
+   6,
+   0,
+   0
+  ],
+  "claude_md_size": [
+   6,
+   0,
+   0
+  ],
+  "client_terms": [
+   11,
+   0,
+   0
+  ],
+  "codeliver": [
+   11,
+   0,
+   0
+  ],
+  "command_role_parity": [
+   9,
+   0,
+   0
+  ],
+  "company_brain_vendor": [
+   9,
+   0,
+   0
+  ],
+  "compose_exposure": [
+   5,
+   0,
+   0
+  ],
+  "compose_settings": [
+   4,
+   0,
+   0
+  ],
+  "constellation_map": [
+   7,
+   0,
+   0
+  ],
+  "consumed_modes": [
+   11,
+   0,
+   0
+  ],
+  "context_freshness_metric": [
+   2,
+   0,
+   0
+  ],
+  "core_only_role": [
+   3,
+   0,
+   0
+  ],
+  "corelay": [
+   46,
+   0,
+   0
+  ],
+  "corelay_spool": [
+   41,
+   0,
+   0
+  ],
+  "corpus_grep": [
+   9,
+   0,
+   0
+  ],
+  "currency_census": [
+   68,
+   0,
+   0
+  ],
+  "cycle_classify": [
+   36,
+   0,
+   0
+  ],
+  "cycle_completion": [
+   2,
+   0,
+   0
+  ],
+  "cycle_map": [
+   12,
+   0,
+   0
+  ],
+  "cycle_receipt": [
+   52,
+   0,
+   0
+  ],
+  "de_identification": [
+   5,
+   0,
+   0
+  ],
+  "decide": [
+   57,
+   0,
+   0
+  ],
+  "decide_delphi": [
+   10,
+   0,
+   0
+  ],
+  "decouple_source": [
+   3,
+   0,
+   0
+  ],
+  "deny_mirror": [
+   60,
+   0,
+   0
+  ],
+  "deploy_site": [
+   1,
+   0,
+   0
+  ],
+  "design_context": [
+   16,
+   0,
+   0
+  ],
+  "design_setup": [
+   8,
+   0,
+   0
+  ],
+  "design_tokens": [
+   21,
+   0,
+   0
+  ],
+  "destructive_git_guard": [
+   109,
+   0,
+   0
+  ],
+  "detect_transport": [
+   5,
+   0,
+   0
+  ],
+  "diary_beat": [
+   28,
+   0,
+   0
+  ],
+  "diary_crumbs": [
+   10,
+   0,
+   0
+  ],
+  "direct_provider_api": [
+   32,
+   0,
+   0
+  ],
+  "dissect": [
+   63,
+   0,
+   0
+  ],
+  "dissect_object": [
+   208,
+   0,
+   0
+  ],
+  "docker_engine_migrate": [
+   2,
+   0,
+   0
+  ],
+  "doctrine_freshness": [
+   36,
+   0,
+   0
+  ],
+  "door": [
+   16,
+   0,
+   0
+  ],
+  "door_cycle": [
+   13,
+   0,
+   0
+  ],
+  "door_leak_scan": [
+   20,
+   0,
+   0
+  ],
+  "door_mini": [
+   13,
+   0,
+   0
+  ],
+  "door_role_change_refusal": [
+   4,
+   0,
+   0
+  ],
+  "door_role_parity": [
+   27,
+   0,
+   0
+  ],
+  "door_seal_pin": [
+   14,
+   0,
+   0
+  ],
+  "door_staleness_severity": [
+   5,
+   0,
+   0
+  ],
+  "drive": [
+   25,
+   0,
+   0
+  ],
+  "drive_automate": [
+   87,
+   0,
+   0
+  ],
+  "durable_commit": [
+   13,
+   0,
+   0
+  ],
+  "ecosystem_naming": [
+   11,
+   0,
+   0
+  ],
+  "egress_uid_fence": [
+   1,
+   0,
+   0
+  ],
+  "empty_result_guard": [
+   49,
+   0,
+   0
+  ],
+  "engineer_cycle": [
+   312,
+   0,
+   0
+  ],
+  "env_exposure": [
+   66,
+   0,
+   0
+  ],
+  "eol_gitattributes": [
+   12,
+   0,
+   0
+  ],
+  "evolve_census": [
+   14,
+   0,
+   0
+  ],
+  "evolve_staleness": [
+   7,
+   0,
+   0
+  ],
+  "evolve_workflow": [
+   14,
+   0,
+   0
+  ],
+  "family_topology": [
+   3,
+   0,
+   0
+  ],
+  "federation_a2a": [
+   133,
+   0,
+   0
+  ],
+  "federation_console": [
+   3,
+   0,
+   0
+  ],
+  "federation_engagement": [
+   1,
+   0,
+   0
+  ],
+  "federation_projection": [
+   5,
+   0,
+   0
+  ],
+  "federation_radar": [
+   4,
+   0,
+   0
+  ],
+  "fixtures": [
+   147,
+   0,
+   0
+  ],
+  "forced_model": [
+   8,
+   0,
+   0
+  ],
+  "forge": [
+   10,
+   0,
+   0
+  ],
+  "forge_detector": [
+   2,
+   0,
+   0
+  ],
+  "gateway_message": [
+   54,
+   0,
+   0
+  ],
+  "generator_failure": [
+   3,
+   0,
+   0
+  ],
+  "gitattributes_eol": [
+   5,
+   0,
+   0
+  ],
+  "githook": [
+   12,
+   0,
+   0
+  ],
+  "githook_trampoline": [
+   14,
+   0,
+   0
+  ],
+  "glob_branch_parity": [
+   1,
+   0,
+   0
+  ],
+  "gokapi_oidc": [
+   6,
+   0,
+   0
+  ],
+  "gokapi_upload": [
+   8,
+   0,
+   0
+  ],
+  "golden_baton": [
+   39,
+   0,
+   0
+  ],
+  "graph": [
+   11,
+   0,
+   0
+  ],
+  "guard_forge": [
+   6,
+   0,
+   0
+  ],
+  "guard_io_classify": [
+   6,
+   0,
+   0
+  ],
+  "guardrails": [
+   2,
+   0,
+   0
+  ],
+  "harness_inventory": [
+   8,
+   0,
+   0
+  ],
+  "harvest_residue": [
+   9,
+   0,
+   0
+  ],
+  "heavy_args": [
+   47,
+   0,
+   0
+  ],
+  "hook_chain_order": [
+   3,
+   0,
+   0
+  ],
+  "hook_regen_table": [
+   21,
+   0,
+   0
+  ],
+  "hook_reviewer_context": [
+   1,
+   0,
+   0
+  ],
+  "hooks_diff": [
+   4,
+   0,
+   0
+  ],
+  "hooks_python_isolated": [
+   160,
+   0,
+   0
+  ],
+  "hookspath_reminder": [
+   21,
+   0,
+   0
+  ],
+  "house_code_gloss": [
+   47,
+   0,
+   0
+  ],
+  "house_codes_gen": [
+   8,
+   0,
+   0
+  ],
+  "hub_role_guard": [
+   3,
+   0,
+   0
+  ],
+  "identifier_language": [
+   13,
+   0,
+   0
+  ],
+  "idle_meter": [
+   37,
+   0,
+   0
+  ],
+  "image_bridge": [
+   58,
+   0,
+   1
+  ],
+  "inbound_report": [
+   18,
+   0,
+   0
+  ],
+  "injected_cut": [
+   4,
+   0,
+   0
+  ],
+  "install_caddy_config": [
+   1,
+   0,
+   0
+  ],
+  "instructions_loaded": [
+   5,
+   0,
+   0
+  ],
+  "inventory_adopter_scope": [
+   4,
+   0,
+   0
+  ],
+  "jq_raw_utf8": [
+   7,
+   0,
+   0
+  ],
+  "kb_applies_to": [
+   8,
+   0,
+   0
+  ],
+  "kb_index": [
+   10,
+   0,
+   0
+  ],
+  "kb_vendored_link": [
+   1,
+   0,
+   0
+  ],
+  "kg_backlog": [
+   8,
+   0,
+   0
+  ],
+  "kg_born_marker": [
+   8,
+   0,
+   0
+  ],
+  "kg_census_parity": [
+   29,
+   0,
+   0
+  ],
+  "kg_console": [
+   8,
+   0,
+   0
+  ],
+  "kg_contract_check": [
+   17,
+   0,
+   0
+  ],
+  "kg_coverage": [
+   22,
+   0,
+   0
+  ],
+  "kg_criterion_ci": [
+   8,
+   0,
+   0
+  ],
+  "kg_edit_confirmed": [
+   3,
+   0,
+   0
+  ],
+  "kg_fixture_paths": [
+   6,
+   0,
+   0
+  ],
+  "kg_freshness": [
+   40,
+   0,
+   0
+  ],
+  "kg_gate_ci": [
+   9,
+   0,
+   0
+  ],
+  "kg_label_collision": [
+   4,
+   0,
+   0
+  ],
+  "kg_machine_path": [
+   39,
+   0,
+   0
+  ],
+  "kg_migrate_v3": [
+   22,
+   0,
+   0
+  ],
+  "kg_narrate_validate": [
+   5,
+   0,
+   0
+  ],
+  "kg_open_queue": [
+   8,
+   0,
+   0
+  ],
+  "kg_projection": [
+   20,
+   0,
+   0
+  ],
+  "kg_proposal_mode": [
+   11,
+   0,
+   0
+  ],
+  "kg_provenance": [
+   3,
+   0,
+   0
+  ],
+  "kg_radar_contract": [
+   16,
+   0,
+   0
+  ],
+  "kg_radar_integrity": [
+   50,
+   0,
+   0
+  ],
+  "kg_ratchet_direction": [
+   22,
+   0,
+   0
+  ],
+  "kg_read_index_empty": [
+   4,
+   0,
+   0
+  ],
+  "kg_read_leg": [
+   29,
+   0,
+   0
+  ],
+  "kg_reconcile": [
+   10,
+   0,
+   0
+  ],
+  "kg_reverify_schema": [
+   3,
+   0,
+   0
+  ],
+  "kg_scope": [
+   4,
+   0,
+   0
+  ],
+  "kg_seal_check": [
+   16,
+   0,
+   0
+  ],
+  "kg_ssot_require_hashes": [
+   4,
+   0,
+   0
+  ],
+  "kg_state": [
+   4,
+   0,
+   0
+  ],
+  "kg_status_factor": [
+   8,
+   0,
+   0
+  ],
+  "kg_trace_resolve": [
+   41,
+   0,
+   0
+  ],
+  "kg_trace_root_file": [
+   10,
+   0,
+   0
+  ],
+  "kg_verification": [
+   7,
+   0,
+   0
+  ],
+  "kg_view": [
+   15,
+   0,
+   0
+  ],
+  "kg_vocab_ci": [
+   10,
+   0,
+   0
+  ],
+  "kg_writer_backup": [
+   37,
+   0,
+   0
+  ],
+  "kg_yaml_validity": [
+   16,
+   0,
+   0
+  ],
+  "kgssot_tools": [
+   35,
+   0,
+   0
+  ],
+  "ladder_integrity": [
+   1,
+   0,
+   0
+  ],
+  "license_travels": [
+   5,
+   0,
+   0
+  ],
+  "line_limits": [
+   6,
+   0,
+   0
+  ],
+  "linear_archive": [
+   8,
+   0,
+   0
+  ],
+  "lint_hard_file": [
+   4,
+   0,
+   0
+  ],
+  "lint_silent_death": [
+   6,
+   0,
+   0
+  ],
+  "lint_timing": [
+   23,
+   0,
+   0
+  ],
+  "load_lease": [
+   98,
+   0,
+   0
+  ],
+  "machine_slots": [
+   10,
+   0,
+   0
+  ],
+  "maestro_ask": [
+   18,
+   0,
+   0
+  ],
+  "mail_hook": [
+   24,
+   0,
+   0
+  ],
+  "mail_receiver": [
+   5,
+   0,
+   0
+  ],
+  "manifest_shape": [
+   1,
+   0,
+   0
+  ],
+  "market_peek": [
+   36,
+   0,
+   0
+  ],
+  "marketplace_generate": [
+   5,
+   0,
+   0
+  ],
+  "marketplace_readmes": [
+   6,
+   0,
+   0
+  ],
+  "marketplace_root_sync": [
+   6,
+   0,
+   0
+  ],
+  "materialize_repo": [
+   4,
+   0,
+   0
+  ],
+  "mcp_onion_kg": [
+   37,
+   0,
+   0
+  ],
+  "mcp_onion_kg_writer": [
+   69,
+   0,
+   0
+  ],
+  "meeting_graph": [
+   132,
+   0,
+   0
+  ],
+  "member_class": [
+   8,
+   0,
+   0
+  ],
+  "member_path": [
+   5,
+   0,
+   0
+  ],
+  "member_registered": [
+   4,
+   0,
+   0
+  ],
+  "members_registry": [
+   3,
+   0,
+   0
+  ],
+  "memory_mechanism": [
+   57,
+   0,
+   0
+  ],
+  "memory_write_guard": [
+   32,
+   0,
+   0
+  ],
+  "merge_dispensa": [
+   7,
+   0,
+   0
+  ],
+  "merge_hooks_prune": [
+   4,
+   0,
+   0
+  ],
+  "merge_precheck_stop_guard": [
+   54,
+   0,
+   0
+  ],
+  "merge_serial": [
+   26,
+   0,
+   0
+  ],
+  "merge_skip_ci": [
+   34,
+   0,
+   0
+  ],
+  "migrate_python_service": [
+   89,
+   0,
+   0
+  ],
+  "migrate_seed_graph": [
+   10,
+   0,
+   0
+  ],
+  "moat_boundary": [
+   5,
+   0,
+   0
+  ],
+  "moat_gate": [
+   432,
+   0,
+   0
+  ],
+  "model_ladder": [
+   7,
+   0,
+   0
+  ],
+  "model_ssot": [
+   4,
+   0,
+   0
+  ],
+  "mutant_leftover": [
+   7,
+   0,
+   0
+  ],
+  "mutant_positive_control": [
+   7,
+   0,
+   0
+  ],
+  "mutate_helper": [
+   31,
+   0,
+   0
+  ],
+  "onion_attach": [
+   146,
+   0,
+   0
+  ],
+  "onion_describe": [
+   22,
+   0,
+   0
+  ],
+  "onion_version": [
+   4,
+   0,
+   0
+  ],
+  "onion_version_tracked": [
+   5,
+   0,
+   0
+  ],
+  "ops_citation_travel": [
+   31,
+   0,
+   0
+  ],
+  "outbox_channel": [
+   9,
+   0,
+   0
+  ],
+  "peer_ref_check": [
+   15,
+   0,
+   0
+  ],
+  "pin_integrity": [
+   5,
+   0,
+   0
+  ],
+  "plan_contract_migration": [
+   34,
+   0,
+   0
+  ],
+  "plugin_bare_path": [
+   3,
+   0,
+   0
+  ],
+  "plugin_bundle": [
+   7,
+   0,
+   0
+  ],
+  "plugin_dead_link": [
+   3,
+   0,
+   0
+  ],
+  "plugin_deps_contract": [
+   4,
+   0,
+   0
+  ],
+  "plugin_hooks_json": [
+   2,
+   0,
+   0
+  ],
+  "plugin_hooks_resolvable": [
+   4,
+   0,
+   0
+  ],
+  "plugin_namespace": [
+   5,
+   0,
+   0
+  ],
+  "plugin_private_url": [
+   3,
+   0,
+   0
+  ],
+  "plugin_runtime": [
+   3,
+   0,
+   0
+  ],
+  "plugin_version_derived": [
+   7,
+   0,
+   0
+  ],
+  "plugin_write_guard": [
+   251,
+   0,
+   0
+  ],
+  "post_review_comment": [
+   6,
+   0,
+   0
+  ],
+  "postmerge_writer": [
+   23,
+   0,
+   0
+  ],
+  "pr_merge_verified": [
+   498,
+   0,
+   0
+  ],
+  "pr_queue": [
+   9,
+   0,
+   0
+  ],
+  "pr_queue_head": [
+   5,
+   0,
+   0
+  ],
+  "pr_ready": [
+   8,
+   0,
+   0
+  ],
+  "pre_merge_commit": [
+   36,
+   0,
+   0
+  ],
+  "pre_push": [
+   79,
+   0,
+   0
+  ],
+  "preflight_families": [
+   60,
+   0,
+   0
+  ],
+  "preflight_quick": [
+   42,
+   0,
+   0
+  ],
+  "preflight_receipt": [
+   115,
+   0,
+   0
+  ],
+  "preflight_shadow": [
+   5,
+   0,
+   0
+  ],
+  "premodelswitch_guard": [
+   29,
+   0,
+   0
+  ],
+  "pretooluse_veto": [
+   367,
+   0,
+   0
+  ],
+  "prettierignore": [
+   8,
+   0,
+   0
+  ],
+  "private_name": [
+   6,
+   0,
+   0
+  ],
+  "private_repo_cite": [
+   61,
+   0,
+   0
+  ],
+  "private_repos_port": [
+   42,
+   0,
+   0
+  ],
+  "projection_name": [
+   4,
+   0,
+   0
+  ],
+  "projection_safety": [
+   29,
+   0,
+   0
+  ],
+  "prove_gate_blocks": [
+   30,
+   0,
+   0
+  ],
+  "public_machine_data": [
+   75,
+   0,
+   0
+  ],
+  "publish": [
+   32,
+   0,
+   0
+  ],
+  "publish_release": [
+   29,
+   0,
+   0
+  ],
+  "pulse_send": [
+   31,
+   0,
+   0
+  ],
+  "pulse_setup": [
+   46,
+   0,
+   0
+  ],
+  "pulse_share": [
+   17,
+   0,
+   0
+  ],
+  "push_effective_dest": [
+   367,
+   0,
+   0
+  ],
+  "r16_table_total": [
+   12,
+   0,
+   0
+  ],
+  "r56_twin_residue": [
+   21,
+   0,
+   0
+  ],
+  "r84_pathspec": [
+   4,
+   0,
+   0
+  ],
+  "radar_aufhebung": [
+   21,
+   0,
+   0
+  ],
+  "radar_composable_modes": [
+   8,
+   0,
+   0
+  ],
+  "radar_json_format": [
+   13,
+   0,
+   0
+  ],
+  "radar_staleness": [
+   14,
+   0,
+   0
+  ],
+  "radar_validade": [
+   18,
+   0,
+   0
+  ],
+  "realign": [
+   11,
+   0,
+   0
+  ],
+  "reconcile_inputs": [
+   6,
+   0,
+   0
+  ],
+  "regen_baselines": [
+   12,
+   0,
+   0
+  ],
+  "regen_completude": [
+   2,
+   0,
+   0
+  ],
+  "regen_core_projections": [
+   5,
+   0,
+   0
+  ],
+  "regen_ensure_from": [
+   4,
+   0,
+   0
+  ],
+  "registry_pins": [
+   10,
+   0,
+   0
+  ],
+  "relay_public": [
+   38,
+   0,
+   0
+  ],
+  "remeasure_contract": [
+   27,
+   0,
+   0
+  ],
+  "remeasure_hard": [
+   4,
+   0,
+   0
+  ],
+  "rerank_service": [
+   21,
+   0,
+   0
+  ],
+  "research_lens": [
+   12,
+   0,
+   0
+  ],
+  "research_workflow": [
+   49,
+   0,
+   0
+  ],
+  "residue_schema": [
+   26,
+   0,
+   0
+  ],
+  "resolve": [
+   9,
+   0,
+   0
+  ],
+  "resolve_context_dir": [
+   9,
+   0,
+   0
+  ],
+  "resolve_production": [
+   16,
+   0,
+   0
+  ],
+  "resolve_scope_layers": [
+   3,
+   0,
+   0
+  ],
+  "resolve_target": [
+   8,
+   0,
+   0
+  ],
+  "restart_drain": [
+   54,
+   0,
+   0
+  ],
+  "review_artifact": [
+   30,
+   0,
+   0
+  ],
+  "review_cause_bands": [
+   7,
+   0,
+   0
+  ],
+  "review_ledger": [
+   4,
+   0,
+   0
+  ],
+  "review_mode": [
+   62,
+   0,
+   0
+  ],
+  "review_verdict": [
+   41,
+   0,
+   0
+  ],
+  "role_bundle": [
+   11,
+   0,
+   0
+  ],
+  "role_cut": [
+   50,
+   0,
+   0
+  ],
+  "role_promotion": [
+   7,
+   0,
+   0
+  ],
+  "role_scope": [
+   11,
+   0,
+   0
+  ],
+  "role_vocabulary": [
+   12,
+   0,
+   0
+  ],
+  "rule_title_in_prose": [
+   6,
+   0,
+   0
+  ],
+  "rules_registry": [
+   9,
+   0,
+   0
+  ],
+  "safe_count": [
+   6,
+   0,
+   0
+  ],
+  "sandbox_chardev": [
+   5,
+   0,
+   0
+  ],
+  "sandbox_gc": [
+   2,
+   0,
+   0
+  ],
+  "scaffold_book": [
+   4,
+   0,
+   0
+  ],
+  "scaffold_diagnose": [
+   7,
+   0,
+   0
+  ],
+  "scan_sanity": [
+   2,
+   0,
+   0
+  ],
+  "scene": [
+   495,
+   0,
+   0
+  ],
+  "scene_sources": [
+   40,
+   0,
+   0
+  ],
+  "scene_tour": [
+   13,
+   0,
+   0
+  ],
+  "scope_gitignore": [
+   5,
+   0,
+   0
+  ],
+  "sdaal_workflows": [
+   2,
+   0,
+   0
+  ],
+  "seal_exception": [
+   21,
+   0,
+   0
+  ],
+  "secret_gitignore": [
+   6,
+   0,
+   0
+  ],
+  "seed_adoption_graph": [
+   16,
+   0,
+   0
+  ],
+  "selector_per_file": [
+   12,
+   0,
+   0
+  ],
+  "selftest_family_merge": [
+   12,
+   0,
+   0
+  ],
+  "selftest_lanes": [
+   13,
+   0,
+   0
+  ],
+  "selftest_lanes_hermetic": [
+   18,
+   0,
+   0
+  ],
+  "selftest_map_once": [
+   10,
+   0,
+   0
+  ],
+  "selftest_outcomes": [
+   6,
+   0,
+   0
+  ],
+  "selftest_selection": [
+   16,
+   0,
+   0
+  ],
+  "selftest_selection_failsafe": [
+   3,
+   0,
+   0
+  ],
+  "selftest_series": [
+   12,
+   0,
+   0
+  ],
+  "session_beacon": [
+   25,
+   0,
+   0
+  ],
+  "session_open": [
+   188,
+   0,
+   0
+  ],
+  "session_signal": [
+   20,
+   0,
+   0
+  ],
+  "session_velocity": [
+   3,
+   0,
+   0
+  ],
+  "session_waiting": [
+   55,
+   0,
+   0
+  ],
+  "sessions_statusline": [
+   52,
+   0,
+   0
+  ],
+  "shard_plan": [
+   15,
+   0,
+   0
+  ],
+  "shared_startup": [
+   6,
+   0,
+   0
+  ],
+  "shell_pipefail_robustness": [
+   13,
+   0,
+   0
+  ],
+  "show_scope": [
+   7,
+   0,
+   0
+  ],
+  "silent_measurer": [
+   8,
+   0,
+   0
+  ],
+  "site_deeplink": [
+   2,
+   0,
+   0
+  ],
+  "site_derivation": [
+   3,
+   0,
+   0
+  ],
+  "site_inventory": [
+   2,
+   0,
+   0
+  ],
+  "slack_persona": [
+   12,
+   0,
+   0
+  ],
+  "ssot_projections": [
+   12,
+   0,
+   0
+  ],
+  "status_reverificacao": [
+   6,
+   0,
+   0
+  ],
+  "stop_peer_impasse": [
+   30,
+   0,
+   0
+  ],
+  "stop_superacao_guard": [
+   42,
+   0,
+   0
+  ],
+  "stt_service": [
+   123,
+   0,
+   0
+  ],
+  "subagent_background_wait": [
+   12,
+   0,
+   0
+  ],
+  "sweep_fixtures": [
+   5,
+   0,
+   0
+  ],
+  "sync_main_worktree": [
+   23,
+   0,
+   0
+  ],
+  "task_manager_capabilities": [
+   34,
+   0,
+   0
+  ],
+  "task_manager_card_node": [
+   1,
+   0,
+   0
+  ],
+  "task_manager_clickup": [
+   1,
+   0,
+   0
+  ],
+  "task_manager_create_search": [
+   1,
+   0,
+   0
+  ],
+  "task_manager_dispatcher": [
+   40,
+   0,
+   0
+  ],
+  "task_manager_executable": [
+   13,
+   0,
+   0
+  ],
+  "task_manager_hook": [
+   3,
+   0,
+   0
+  ],
+  "task_manager_kg": [
+   1,
+   0,
+   0
+  ],
+  "task_manager_linear_archive": [
+   1,
+   0,
+   0
+  ],
+  "task_manager_quota_fallback": [
+   2,
+   0,
+   0
+  ],
+  "task_manager_velocity": [
+   1,
+   0,
+   0
+  ],
+  "task_progress": [
+   23,
+   0,
+   0
+  ],
+  "test_workers": [
+   13,
+   0,
+   0
+  ],
+  "testing_state": [
+   10,
+   0,
+   0
+  ],
+  "transcript_search_guard": [
+   47,
+   0,
+   0
+  ],
+  "trust_topology": [
+   43,
+   0,
+   0
+  ],
+  "two_tier_bench": [
+   34,
+   0,
+   0
+  ],
+  "ufw_orphan_rules": [
+   1,
+   0,
+   0
+  ],
+  "update_base_and_deny": [
+   70,
+   0,
+   0
+  ],
+  "update_bridge": [
+   76,
+   0,
+   0
+  ],
+  "update_persona_hub": [
+   45,
+   0,
+   0
+  ],
+  "upstream_portal_fixes": [
+   8,
+   0,
+   0
+  ],
+  "vendor_baseline_removido": [
+   3,
+   0,
+   0
+  ],
+  "vendor_branch": [
+   18,
+   0,
+   0
+  ],
+  "vendor_core_removed": [
+   8,
+   0,
+   0
+  ],
+  "vendor_manifest": [
+   10,
+   0,
+   0
+  ],
+  "vendor_pin": [
+   4,
+   0,
+   0
+  ],
+  "vendor_push_trailer": [
+   39,
+   0,
+   0
+  ],
+  "vendor_scrub": [
+   6,
+   0,
+   0
+  ],
+  "vendor_scrub_form": [
+   12,
+   0,
+   0
+  ],
+  "version_drift": [
+   5,
+   0,
+   0
+  ],
+  "veto_onfailure": [
+   15,
+   0,
+   0
+  ],
+  "voice_conduct": [
+   21,
+   0,
+   0
+  ],
+  "vps_exposure": [
+   15,
+   0,
+   0
+  ],
+  "workflow_parse": [
+   4,
+   0,
+   0
+  ],
+  "workflow_syntax": [
+   10,
+   0,
+   0
+  ],
+  "worklog_capture_session": [
+   9,
+   0,
+   0
+  ],
+  "worklog_precompact_breadcrumb": [
+   10,
+   0,
+   0
+  ],
+  "workspace_adopt_sync": [
+   2,
+   0,
+   0
+  ],
+  "worktree_hooks_ready": [
+   9,
+   0,
+   0
+  ],
+  "write_stamp": [
+   15,
+   0,
+   0
+  ],
+  "zoho_adapter": [
+   19,
+   0,
+   0
+  ],
+  "zoho_token": [
+   7,
+   0,
+   0
+  ]
+ },
+ "jobs": "10",
+ "load_max": "22.64",
+ "log_sha256": "1f16da2e0a015ee4087967950be097261827b33e2d0da175fe0b720b61ffe688",
+ "log_total": [
+  12546,
+  0,
+  1
+ ],
+ "machine": "notebook",
+ "rc": 0,
+ "read_by": "notebook",
+ "receipt_sha256": "31c9d42021efd2a6c02d3466b24ad5b63f2821ed0d629a30307e1e0e82a57cfa",
+ "red_repeats": [],
+ "reds": [],
+ "requested_by": "onion-evolve",
+ "schema": "onion-preflight-receipt/1",
+ "scripts": {
+  ".claude/validation/lint-selftest.sh": "fdc1c73695349daa313556f9867f2e2f7fdeaf27191ba738755cadfb78166599",
+  "ops/testing/preflight-run.sh": "7fefa4978dbc548ede6908cd16e943216f6fb474b71b5ab34ca2d956e3bacf2b"
+ },
+ "selected": "shell_pipefail_robustness,heavy_args,load_lease,plugin_bundle,preflight_quick,selector_per_file,fixtures,sweep_fixtures,lint_hard_file",
+ "skips": [
+  "image-bridge: pwsh ausente — sintaxe do .ps1 NÃO conferida aqui (lacuna declarada)"
+ ],
+ "start": "2026-12-24T10:50:23Z",
+ "state": "limpo",
+ "total": [
+  12546,
+  0,
+  1
+ ],
+ "tree": "9fabee858a97312e2e0bd03e099fde038822bc70",
+ "tsv_sha256": "6b702efb1609149fb8068d1966071720b7287125b9f91639c9d4ed873fb04937",
+ "versions": {
+  "bash": "5.2.21(1)-release",
+  "git": "git version 2.43.0",
+  "node": "v22.14.0",
+  "python": "Python 3.15.3",
+  "pyyaml": "6.0.5"
+ }
+}
