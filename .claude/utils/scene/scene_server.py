@@ -28,7 +28,8 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     /api/state traz "discovered" e "scene_rev", e o visor recarrega a cena quando a scene_rev muda. A memória de quem
     sumiu (estado absent, last_seen_at, saída depois de absent_after) mora neste processo, nunca em disco.
   - /api/state leva "calls" (KG-vps-543): o que espera o maestro, com fonte e idade (scene_calls.py). O padrão é a visão
-    pública, sem "label"; só --operator a leva. A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
+    pública, sem "label"; só --operator a leva, e ele só rege este bloco: o resto do /api/state é igual com ou sem ele. As perguntas são
+    relidas no máximo a cada 2,5 s (scene_calls.AskCache). A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
@@ -81,6 +82,7 @@ def public_scene(scene):
 
 def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+    asks_reader = scene_calls.AskCache()
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
     def scene_json(result):
@@ -104,7 +106,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False)
             result = {"scene": scene.get("id"), "source": "baton-pulse", "status": "refused", "reason": refusal,
                       "rev": None, "at": None, "age_s": None, "attention": 0, "actors": []}
         try:
-            result["calls"] = scene_calls.project(scene, result, census, operator=operator, demo=demo)
+            result["calls"] = scene_calls.project(scene, result, census, operator=operator, demo=demo, asks_reader=asks_reader)
         except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
             result["calls"] = scene_calls.unmeasured(f"a projeção falhou ({type(exc).__name__})")
         result["scene_rev"] = scene_json(result if not refusal else None)["rev"]

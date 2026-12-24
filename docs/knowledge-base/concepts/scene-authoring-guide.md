@@ -316,7 +316,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
    {"kind": "ask", "machine": null, "status": "measured", "at": "2026-12-24T03:45:41+00:00", "age_s": 0,
     "stale_after": 1500, "reason": ""},
    {"kind": "merge", "machine": null, "status": "stale", "at": "2026-12-24T00:45:41+00:00", "age_s": 10800,
-    "stale_after": 1500, "reason": "repos medidos: 2 de 2; o censo tem 3 h 00 min"}],
+    "stale_after": 1500, "reason": "repos medidos: 2 de 2; o censo está velho"}],
  "items": [
    {"id": "528dae4ede0075d1", "kind": "ask", "station": "sessions/hub", "since": "2026-12-24T03:35:30Z", "state": "open"}]}
 ```
@@ -324,11 +324,12 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | Campo | Regra |
 |---|---|
 | `sources[].status` | `measured`, `degraded` (medido em parte), `stale` (acima do `stale_after`) ou `unmeasured`. Fonte ausente ou inválida é `unmeasured`, nunca uma lista vazia calada |
+| `sources[].reason` | o motivo em pt-BR, sem idade: ela está em `age_s`, porque o motivo entra na revisão do `?sig=` |
 | `sources[].machine` | `null` é esta máquina. A outra sai `machine-1` na visão pública e com o nome na do operador; as três classes dela saem `unmeasured` |
-| `items[].kind` | `ask` (`maestro-ask.sh`, lido na hora) ou `merge` (só a linha do censo com actor `maestro-com-!`). `session` está no contrato, e o sinal dela é a fatia 2: até lá, a fonte sai `unmeasured` |
+| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor) ou `merge` (só a linha do censo com actor `maestro-com-!`). `session` está no contrato, e o sinal dela é a fatia 2: até lá, a fonte sai `unmeasured` |
 | `items[].id` | opaco, e muda quando o servidor reinicia: não o guarde |
 | `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
-| `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null` |
+| `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo |
 | `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido |
 | `items[].label` | **só** com `--operator`. O padrão é a visão pública, sem `label` |
 
@@ -336,6 +337,10 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 - **Fonte velha mantém os itens:** é o último conhecido, com a hora em `at`.
 - **Sessão ociosa com fila pronta não entra:** despachar é da batuta. Ela segue em `needs_you` do ator.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
+- **O `--operator` só rege o `calls`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
+  sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
+- **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
+- **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.
 - **`--demo` não lê fonte real.** O tour público não leva `calls`.
 
 O servidor não roda o censo de PRs: ele lê o último arquivo gravado. Quem o grava troca o arquivo de uma vez:
@@ -346,8 +351,8 @@ bash .claude/validation/decide-census.sh . --tsv --measure --foreign-repo <dono/
 ```
 
 **LIMITES:** o agendamento desse comando ainda não existe, e sem o arquivo a fonte `merge` sai `unmeasured`. O censo só vê
-os repos pedidos em `--foreign-repo`: sem nenhum, `merge` sai `measured` com «repos medidos: 1 de 1», e o PR deste repo
-nunca entra, porque a sessão o mergeia.
+os repos pedidos em `--foreign-repo` (repetido conta uma vez, sem distinguir maiúscula). Sem nenhum, `merge` sai
+`degraded`: o PR deste repo nunca entra, porque a sessão o mergeia, e a medição não podia trazer item.
 
 ## 5. O tour congelado
 

@@ -12,12 +12,14 @@ Projeta fontes que já existem, sem fila própria e sem chamar o `gh`:
 
 Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.schema.json. As regras:
   - fonte ausente ou inválida vira `unmeasured`, sem item. Zero item só quer dizer «nada» com TODAS as fontes `measured`;
+  - o que a medição não podia trazer não sai `measured`: censo sem repo pedido e linha de actor desconhecido são `degraded`;
   - fonte velha (`stale`) mantém os itens: é o último conhecido, e a hora está em `at`;
   - pergunta vencida sai `unconfirmed`; sessão ociosa com fila pronta não entra (é da batuta);
   - `id` é opaco: HMAC com sal do processo. Um hash simples de «repo#número» se adivinha por tentativa. O id muda quando
     o servidor reinicia;
   - a visão pública é o PADRÃO: sem `label`, sem estação gerada pelo discover (o id dela é o nome do repo) e com a outra
-    máquina como `machine-1`. A do operador (`--operator`) leva os três.
+    máquina como `machine-1`. A do operador (`--operator`) leva os três. O `since` do PR sai arredondado à hora na pública:
+    ao segundo, num repo público, ele permitiria achar o PR. O `--operator` só rege este bloco, não o resto do /api/state.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
@@ -31,6 +33,8 @@ import secrets
 import stat
 import subprocess
 import sys
+import threading
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -44,6 +48,8 @@ ASK_STATES = {"viva": "open", "vencida": "unconfirmed"}
 # O cabeçalho do decide-census.sh --tsv --measure; a bancada compara os dois. Mudou lá, muda aqui no mesmo PR.
 CENSUS_HEADER = ["kind", "ref", "origin", "label", "state", "via", "options", "incoming", "actor", "action", "hint", "ask", "since"]
 MAESTRO_ACTOR = "maestro-com-!"
+MERGE_ACTORS = (MAESTRO_ACTOR, "faço-eu", "outro-dono")   # os da linha merge no decide-census.sh
+ASK_TTL_S = 2.5   # por quanto tempo o servidor reaproveita a leitura das perguntas
 CENSUS_MAX = 4 * 1024 * 1024
 ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 NO_SIGNAL = "a sessão ainda não publica o sinal de que espera resposta"
@@ -80,6 +86,9 @@ def read_asks(now):
     """(fonte, itens crus) do registro de perguntas."""
     if not os.path.isdir(ask_dir()):
         return _source("ask", "unmeasured", "o registro de perguntas não existe"), []
+    # sem ler ou atravessar a pasta, o glob do maestro-ask.sh volta vazio com rc 0: seria «nada» sem ter medido
+    if not os.access(ask_dir(), os.R_OK | os.X_OK):
+        return _source("ask", "unmeasured", "o registro de perguntas não pode ser aberto"), []
     try:
         run = subprocess.run(["bash", ASK_TOOL, "list", "--tsv"], capture_output=True, timeout=10)
         rows = _rows(run.stdout.decode("utf-8"), ASK_HEADER) if run.returncode == 0 else None
@@ -99,13 +108,38 @@ def read_asks(now):
     return _source("ask", status, reason, pulse._iso(now), 0), items
 
 
+class AskCache:
+    """Reaproveita a leitura das perguntas por ASK_TTL_S, contados do INÍCIO dela; vencida, lê de novo antes de responder.
+
+    Uma leitura por vez: quem esperou aceita a que começou depois do seu pedido, mesmo que ela tenha demorado mais que o
+    prazo. A idade e a hora são as da leitura, não as do pedido. Falha que levanta exceção não fica guardada.
+    """
+
+    def __init__(self, ttl=ASK_TTL_S, clock=time.monotonic):
+        self.ttl, self.clock, self.lock, self.started, self.value = ttl, clock, threading.Lock(), None, None
+
+    def __call__(self, now):
+        asked = self.clock()
+        with self.lock:
+            if self.started is None or (self.clock() - self.started >= self.ttl and self.started < asked):
+                started = self.clock()
+                self.value, self.started = read_asks(_dt.datetime.now(_dt.timezone.utc).timestamp()), started
+            source, items = self.value
+            age = None if source["age_s"] is None else max(0, int(self.clock() - self.started))
+            return dict(source, age_s=age), [dict(i) for i in items]
+
+
 def read_merges(path, now):
     """(fonte, itens crus) do último censo gravado."""
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
-        with os.fdopen(fd, "rb") as fh:
-            st = os.fstat(fd)
-            raw = fh.read(CENSUS_MAX + 1) if stat.S_ISREG(st.st_mode) else None
+        try:   # numa pasta o os.open passa e o os.fdopen levanta sem fechar: confere antes e fecha sempre
+            st, raw = os.fstat(fd), None
+            if stat.S_ISREG(st.st_mode):
+                with os.fdopen(fd, "rb", closefd=False) as fh:
+                    raw = fh.read(CENSUS_MAX + 1)
+        finally:
+            os.close(fd)
         rows = _rows(raw.decode("utf-8"), CENSUS_HEADER) if raw is not None and len(raw) <= CENSUS_MAX else None
     except FileNotFoundError:
         return _source("merge", "unmeasured", "o censo de PRs ainda não foi gravado"), []
@@ -118,16 +152,22 @@ def read_merges(path, now):
     if done not in ("MEASURED", "PARTIAL") or not re.fullmatch(r"[0-9]{1,4}/[0-9]{1,4}", scope):
         return _source("merge", "unmeasured", "o censo não conseguiu medir os PRs"), []
     status, reason = ("measured" if done == "MEASURED" else "degraded"), "repos medidos: " + scope.replace("/", " de ")
+    if int(scope.partition("/")[2]) < 2:   # só este repo: os PRs dele são da sessão, a medição não podia trazer item
+        status, reason = "degraded", "o censo não pediu outro repo, e só PR de outro repo espera o maestro"
+    merges = [r for r in rows if r["kind"] == "merge"]
+    unknown = sum(r["actor"] not in MERGE_ACTORS for r in merges)
+    if unknown:
+        status, reason = "degraded", f"{reason}; {unknown} PR(s) com responsável desconhecido"
     age = int(now - st.st_mtime)
     if age < -pulse.CLOCK_SKEW_S:
         status, age, reason = "degraded", None, reason + "; relógio adiantado"
     else:
         age = max(0, age)
         if age > pulse.DEFAULT_STALE_AFTER:
-            status, reason = "stale", f"{reason}; o censo tem {pulse.human_age(age)}"
+            status, reason = "stale", reason + "; o censo está velho"   # a idade vai em age_s: aqui ela mudaria a revisão a cada minuto
     items = []
-    for r in rows:
-        if r["kind"] != "merge" or r["actor"] != MAESTRO_ACTOR:
+    for r in merges:
+        if r["actor"] != MAESTRO_ACTOR:
             continue
         items.append({"kind": "merge", "ref": r["ref"], "repo": r["ref"].rpartition("#")[0].rpartition("/")[2],
                       "since": r["since"] if ISO_RE.fullmatch(r["since"]) else None, "state": "open", "label": f"{r['ref']}: {r['label']}"})
@@ -159,11 +199,11 @@ def unmeasured(reason):
     return {"sources": [_source(k, "unmeasured", reason) for k in ("session", "ask", "merge")], "items": []}
 
 
-def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT):
+def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None):
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     if demo:
         return unmeasured(DEMO)
-    asks, ask_items = read_asks(now)
+    asks, ask_items = (asks_reader or read_asks)(now)
     merges, merge_items = read_merges(census or default_census(), now)
     sources = [_source("session", "unmeasured", NO_SIGNAL), asks, merges]
     # de outra máquina nada disto chega ainda: cada classe dela é dita não medida, e a tela não pode afirmar o vazio
@@ -178,6 +218,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                "since": it["since"], "state": it["state"]}
         if operator:
             out["label"] = it["label"]
+        elif it["kind"] == "merge" and it["since"]:
+            out["since"] = it["since"][:14] + "00:00Z"
         items.append(out)
     return {"sources": sources, "items": items}
 

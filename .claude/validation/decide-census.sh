@@ -109,7 +109,8 @@ while [ $# -gt 0 ]; do
       # dono/nome, sem `-` inicial (viraria flag dentro do card), sem `..`; repetido entra uma vez
       LC_ALL=C grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$' <<< "$1" && ! LC_ALL=C grep -q '\.\.' <<< "$1" \
         || { echo "decide-census: --foreign-repo exige dono/nome (${1})" >&2; exit 2; }
-      case " ${FOREIGN} " in *" $1 "*) ;; *) FOREIGN="${FOREIGN}${FOREIGN:+ }$1" ;; esac ;;
+      case " ${FOREIGN,,} " in *" ${1,,} "*) ;;   # o GitHub não distingue maiúscula em dono/nome
+        *) FOREIGN="${FOREIGN}${FOREIGN:+ }$1" ;; esac ;;
     --*) echo "decide-census: opção desconhecida: $1" >&2; exit 2 ;;
     *) REPO="$1" ;;
   esac

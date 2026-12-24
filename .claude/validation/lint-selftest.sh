@@ -84213,6 +84213,39 @@ elif check == "invalid":   # cabeçalho de outro contrato, censo cortado, gh que
     open(census, "wb").write(b"\xe1\n"); ok = ok and src(run(), "merge")["status"] == "unmeasured"
 elif check == "invalid-ask":   # o registro que outros podem escrever o maestro-ask.sh recusa (rc 2)
     os.chmod(asks, 0o777); d = run(); ok = src(d, "ask")["status"] == "unmeasured" and items(d, "ask") == []
+elif check == "ask-noperm":   # sem ler ou atravessar a pasta, o list volta vazio com rc 0: é não medido, nunca zero
+    ok = len(items(run(), "ask")) == 2
+    for mode in (0o000, 0o100, 0o300, 0o400, 0o600):
+        os.chmod(asks, mode); d = run(); os.chmod(asks, 0o700)
+        ok = ok and src(d, "ask")["status"] == "unmeasured" and src(d, "ask")["reason"] and items(d, "ask") == []
+elif check == "fd-leak":   # --calls numa pasta: não medido, e nenhum descritor fica aberto (nem no arquivo comum)
+    count = lambda: len(os.listdir("/proc/self/fd")); C.read_merges(census, NOW); before = count()
+    got = {C.read_merges(p, NOW)[0]["status"] for p in [root] * 50}; [C.read_merges(census, NOW) for _ in range(50)]
+    ok = got == {"unmeasured"} and count() == before
+elif check == "only-own-repo":   # sem outro repo pedido, o zero não mediu nada do maestro
+    put([merge("PR#7", "faço-eu", via="gh"), end(scope="1/1")]); s = src(run(), "merge"); put([end()])
+    ok = s["status"] == "degraded" and s["reason"] and src(run(), "merge")["status"] == "measured"
+elif check == "unknown-actor":
+    put(OK + [merge("dono/demo-core#5", "ator-novo"), end()]); d = run(); s = src(d, "merge")
+    ok = s["status"] == "degraded" and "1 PR" in s["reason"] and "ator-novo" not in s["reason"] and len(items(d, "merge")) == 1
+elif check == "stable-reason":   # o tempo que passa sem dado novo não muda a revisão
+    put(OK + [end()], age=H3); a, b = run(), C.project(scene, state, now=NOW + 600)
+    ok = src(b, "merge")["age_s"] == H3 + 600 and src(b, "merge")["status"] == "stale" and C.signature(a) == C.signature(b)
+elif check == "public-since":
+    put([merge("dono/demo-core#9", "maestro-com-!", since="2025-12-23T10:42:37Z"), end()]); a, b = run(), run(operator=True)
+    ok = items(a, "merge")[0]["since"] == "2025-12-23T10:00:00Z" and items(b, "merge")[0]["since"] == "2025-12-23T10:42:37Z" \
+        and [i["since"] for i in items(a, "ask")] == [i["since"] for i in items(b, "ask")]
+elif check in ("ask-cache", "ask-cache-threads"):
+    import time
+    reads, clk, real = [], [100.0], C.read_asks
+    def counted(now): reads.append(1); time.sleep(0.2 if check == "ask-cache-threads" else 0); return real(now)
+    C.read_asks = counted; cache = C.AskCache(clock=lambda: clk[0])
+    if check == "ask-cache":   # dentro do prazo reaproveita, com a idade da leitura; no prazo, lê de novo e vê o novo
+        a = cache(NOW); a[1].clear(); ask("demo-core#Q_NEW", NOW, NOW + 60); clk[0] += 2.4; b = cache(NOW); n = len(reads); clk[0] += 0.1; c = cache(NOW)
+        ok = C.ASK_TTL_S <= 3 and n == 1 and len(b[1]) == 2 and b[0]["age_s"] == 2 and len(reads) == 2 and len(c[1]) == 3 and c[0]["age_s"] == 0
+    else:   # doze pedidos juntos: uma leitura, e todos com o mesmo dado
+        got = []; ts = [threading.Thread(target=lambda: got.append(len(cache(NOW)[1]))) for _ in range(12)]
+        [t.start() for t in ts]; [t.join() for t in ts]; ok = len(reads) == 1 and got == [2] * 12
 elif check == "stale":
     put(OK + [end()], age=H3); d = run(); s = src(d, "merge")
     ok = s["status"] == "stale" and s["age_s"] == H3 and s["at"] == A._iso(NOW - H3) and len(items(d, "merge")) == 1
@@ -84257,8 +84290,12 @@ elif check.startswith("server"):
     if check == "server-public":
         ok = len(get()["calls"]["items"]) == 2 and "label" not in json.dumps(get()["calls"]) and all(i["label"] for i in serve(operator=True)()["calls"]["items"])
     elif check == "server-rev":   # a mudança só no calls também redesenha; sem mudança, a resposta curta traz as idades
-        rev = get()["rev"]; time.sleep(1.1); same = get("?sig=" + rev); ask("demo-ops#Q_NEW", t, t + 60)
-        ok = same.get("same") is True and same["calls_ages"][:2] == [None, 0] and same["calls_ages"][2] >= 60 and len(get("?sig=" + rev).get("calls", {"items": []})["items"]) == 3
+        rev = get()["rev"]; time.sleep(C.ASK_TTL_S + 0.6); same = get("?sig=" + rev); ask("demo-ops#Q_NEW", t, t + 600); time.sleep(C.ASK_TTL_S + 0.2)
+        ok = same.get("same") is True and same["calls_ages"][0] is None and 0 <= same["calls_ages"][1] <= C.ASK_TTL_S and same["calls_ages"][2] >= 60 and len(get("?sig=" + rev).get("calls", {"items": []})["items"]) == 3
+    elif check == "server-cache":   # pedidos seguidos ao mesmo servidor não rodam o maestro-ask.sh de novo
+        n, real = [], C.read_asks
+        C.read_asks = lambda now: (n.append(1), real(now))[1]; C.AskCache.__init__.__defaults__ = (3600, time.monotonic)
+        get = serve(); got = [len(get()["calls"]["items"]) for _ in range(3)]; ok = got == [2] * 3 and len(n) == 1
     elif check == "server-demo":
         d = serve(demo=True)()["calls"]; ok = d["items"] == [] and {s["status"] for s in d["sources"]} == {"unmeasured"}
     elif check == "server-fails":
@@ -84277,7 +84314,8 @@ CALLSPY
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
   for kc_c in shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
-              expired station public public-station public-machine remote opaque server-public server-rev server-demo server-fails; do
+              expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
+              stable-reason public-since ask-cache ask-cache-threads server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
     else record_fail "scene: (kc) calls ${kc_c}" "$(_emit "${out}" | tail -3)"; fi
     python3 -I "${sb}/calls.py" "${sb}/kcclean/scene" "${kc_c}" "${sb}" >/dev/null 2>&1 || kc_ctl="${kc_ctl} ${kc_c}"
@@ -84299,11 +84337,11 @@ invalid~scene_calls.py~    if lines[0].split("\t") != header:~    if False:
 invalid~scene_calls.py~done not in ("MEASURED", "PARTIAL") or ~
 invalid-ask~scene_calls.py~"unmeasured", "o registro de perguntas não pôde ser lido"~"measured", ""
 stale~scene_calls.py~        if age > pulse.DEFAULT_STALE_AFTER:~        if False:
-stale~scene_calls.py~status, reason = "stale", f"{reason}; o censo tem {pulse.human_age(age)}"~status, reason, rows = "stale", "", []
+stale~scene_calls.py~status, reason = "stale", reason + "; o censo está velho"~status, reason, merges = "stale", "", []
 future~scene_calls.py~    if age < -pulse.CLOCK_SKEW_S:~    if False:
 partial~scene_calls.py~("measured" if done == "MEASURED" else "degraded")~"measured"
 bad-ask~scene_calls.py~ if bad else ("measured", "")~ if False else ("measured", "")
-maestro-only~scene_calls.py~ or r["actor"] != MAESTRO_ACTOR~
+maestro-only~scene_calls.py~        if r["actor"] != MAESTRO_ACTOR:~        if False:
 expired~scene_calls.py~"vencida": "unconfirmed"~"vencida": "open"
 station~scene_calls.py~m.get("repo") == repo~True
 public~scene_calls.py~        if operator:~        if True:
@@ -84311,10 +84349,23 @@ public-station~scene_calls.py~declared or operator~True
 public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
 remote~scene_calls.py~"unmeasured", NO_SIGNAL if k == "session"~"measured", NO_SIGNAL if k == "session"
 opaque~scene_calls.py~hmac.new(salt,~hmac.new(b"x",
-server-public~scene_server.py~operator=operator, demo=demo)~operator=True, demo=demo)
+ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.R_OK
+ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.X_OK
+fd-leak~scene_calls.py~            os.close(fd)~            pass
+only-own-repo~scene_calls.py~.partition("/")[2]) < 2:~.partition("/")[2]) < 1:
+unknown-actor~scene_calls.py~    if unknown:~    if False:
+stable-reason~scene_calls.py~"; o censo está velho"~f"; o censo tem {pulse.human_age(age)}"
+public-since~scene_calls.py~        elif it["kind"] == "merge" and it["since"]:~        elif False:
+ask-cache~scene_calls.py~self.clock() - self.started >= self.ttl~False
+ask-cache~scene_calls.py~self.clock() - self.started >= self.ttl~True
+ask-cache~scene_calls.py~dict(source, age_s=age)~source
+ask-cache~scene_calls.py~[dict(i) for i in items]~items
+ask-cache-threads~scene_calls.py~        with self.lock:~        if True:
+server-cache~scene_server.py~demo=demo, asks_reader=asks_reader)~demo=demo)
+server-public~scene_server.py~operator=operator, demo=demo,~operator=True, demo=demo,
 server-rev~scene_server.py~|{scene_calls.signature(result['calls'])}~
 server-rev~scene_calls.py~k != "age_s" and not (k == "at" and s["kind"] == "ask")~k != "age_s"
-server-demo~scene_server.py~operator=operator, demo=demo)~operator=operator)
+server-demo~scene_server.py~operator=operator, demo=demo,~operator=operator,
 server-fails~scene_server.py~        except Exception as exc:  # a rota~        except ZeroDivisionError as exc:  # a rota
 KC
   fi
@@ -84340,8 +84391,8 @@ KCGH
     python3 -I "${sc}/scene_calls.py" "${sc}/demo/scene.demo.yaml" --tsv "${sc}/demo/pulse-latest.demo.tsv" --calls "${sb}/kc.tsv" 2>/dev/null \
       | python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(sum(i["kind"]=="merge" and i["since"]=="2026-12-20T10:00:00Z" and i["station"]=="sessions/core" for i in d["items"]), [s["status"] for s in d["sources"] if s["kind"]=="merge"][0], sep="|")' || echo "calls-falhou"
   }
-  kc_got="$(_kc_census "${kc_dc}" --foreign-repo dono/demo-core) $(_kc_census "${kc_dc}" --foreign-repo dono/demo-core --foreign-repo dono/fora) $(_kc_census "${kc_dc}" --no-gh)"
-  if [ "${kc_got}" = "measure 2/2 MEASURED|1|measured measure 2/3 PARTIAL|1|degraded measure 0/0 UNMEASURED|0|unmeasured" ]; then record_pass "scene: (kc-e2e) do decide-census.sh real ao calls: medido, em parte e não medido"
+  kc_got="$(_kc_census "${kc_dc}" --foreign-repo dono/demo-core) $(_kc_census "${kc_dc}" --foreign-repo dono/demo-core --foreign-repo dono/fora) $(_kc_census "${kc_dc}" --no-gh) $(_kc_census "${kc_dc}") $(_kc_census "${kc_dc}" --foreign-repo dono/demo-core --foreign-repo dono/demo-core --foreign-repo Dono/Demo-Core)"
+  if [ "${kc_got}" = "measure 2/2 MEASURED|1|measured measure 2/3 PARTIAL|1|degraded measure 0/0 UNMEASURED|0|unmeasured measure 1/1 MEASURED|0|degraded measure 2/2 MEASURED|1|measured" ]; then record_pass "scene: (kc-e2e) do decide-census.sh real ao calls: medido, em parte, não medido, sem outro repo e repo repetido"
   else record_fail "scene: (kc-e2e)" "veio «${kc_got}»"; fi
   kc_h="$(DECIDE_GH="${sb}/kc-gh" bash "${kc_dc}" "${sb}/kcrepo" --tsv 2>/dev/null)"
   if ! grep -q '^measure' <<< "${kc_h}" && [ "$(head -1 <<< "${kc_h}")" = "$(printf 'kind\tref\torigin\tlabel\tstate\tvia\toptions\tincoming\tactor\taction\thint\task')" ]; then record_pass "scene: (kc-e2e) sem --measure o TSV do censo é o de antes"
@@ -84351,6 +84402,11 @@ KCGH
     if [ "${kc_got}" = "measure 2/3 MEASURED|1|measured" ]; then record_pass "scene: (kc-MUT) censo que chama de medido o que mediu em parte: o (kc-e2e) depende da regra"
     else record_fail "scene: (kc-MUT) censo" "veio «${kc_got}»"; fi
   else record_fail "scene: (kc-MUT) censo" "âncora não casou 1 vez no decide-census.sh"; fi
+  if _scene3d_mutate "${kc_dc}" "${sb}/kc-census.sh" '*" ${1,,} "*)' '*" $1 "*)'; then
+    kc_got="$(_kc_census "${sb}/kc-census.sh" --foreign-repo dono/demo-core --foreign-repo Dono/Demo-Core)"
+    if [ "${kc_got}" = "measure 2/3 PARTIAL|1|degraded" ]; then record_pass "scene: (kc-MUT) censo que conta duas vezes o repo repetido: o (kc-e2e) depende da regra"
+    else record_fail "scene: (kc-MUT) censo repetido" "veio «${kc_got}»"; fi
+  else record_fail "scene: (kc-MUT) censo repetido" "âncora não casou 1 vez no decide-census.sh"; fi
   rm -rf "${sb}"
 }
 _family run_scene_selftests
