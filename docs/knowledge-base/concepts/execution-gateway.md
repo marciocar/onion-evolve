@@ -149,7 +149,22 @@ ligam. A pergunta mostra, ao lado da recomendação, se o Arquiteto **concorda**
 uma frase. Discordância não trava a pergunta: vai junto. Sem parecer, a pergunta diz «sem parecer do Arquiteto».
 Quem decide é o maestro.
 
-## 9. O que ainda não é máquina
+## 9. O gateway puxa trabalho
+
+O maestro mandou, em 2026-12-24, que o gateway peça trabalho quando tem vaga. Ele manda uma linha («vaga, livre até
+tal hora, carga N») e o core responde com **um** item do topo da fila.
+
+- **Pode sair**: bancada num commit, card pequeno do core em ramo próprio, e revisão isolada de código que não é dele.
+- **Nunca sai**: merge, push na main, segredo, deploy, PR que afrouxa guarda, escrita em repo de outra sessão sem a
+  concessão dela, e escrita direta em nó de grafo.
+- **Um escritor por card**: só o core concede. Antes de responder, ele registra no card quem pegou, o ramo e o prazo.
+  Vencido o prazo, olha o ramo remoto antes de conceder de novo. Card que mexe em arquivo de ramo aberto não sai.
+- **Duas falhas** no mesmo item devolvem o item ao core.
+
+É a fila com consumidores que puxam e posse com prazo, padrão de mercado (a mesma família dos executores de CI). Ela
+falha com entrega repetida e prazo mal calibrado, e não cria vazão de revisão nem de merge: só tira carga da VPS.
+
+## 10. O que ainda não é máquina
 
 - A batida da batuta ainda não mostra pedido sem resposta nem devolve o trabalho à VPS sozinha.
 - O `/meta:decide` ainda não cobra o parecer do Arquiteto.

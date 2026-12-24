@@ -320,7 +320,7 @@ nodes:
     verified_at: "2026-12-24"
     verified_against: "ordem do maestro em 2026-12-24, transcrita no card SAC-1630: «faça o onion-evolve-notebook de gateway para executar e tratar com as outras sesões e dar tarefas que precisa»"
     label: "DECISÃO do maestro (2026-12-24): a sessão do core na máquina auxiliar é o gateway de execução; roda o pesado para as sessões da VPS, trata direto com elas e dá as tarefas de que precisa."
-    narrative: "Frase do maestro: «faça o onion-evolve-notebook de gateway para executar e tratar com as outras sesões e dar tarefas que precisa». Do core, e não da frase: o contrato (o que o pedido traz, o que volta, um pesado por vez, sem merge, sem segredo, sem palavra repassada, sem worktree alheia) e a volta do trabalho à VPS sob o lease de carga quando o gateway está fora. Falta: a batida mostrar o pedido sem resposta há mais de 30 min (máquina 2 do SAC-1630)."
+    narrative: "Frase do maestro: «faça o onion-evolve-notebook de gateway para executar e tratar com as outras sesões e dar tarefas que precisa». Do core, e não da frase: o contrato (o que o pedido traz, o que volta, dois ou três juntos quando a carga deixa e nunca duas bancadas completas do core, sem merge, sem segredo, sem palavra repassada, sem worktree alheia) e a volta do trabalho à VPS sob o lease de carga quando o gateway está fora. Falta: a batida mostrar o pedido sem resposta dentro do prazo dele (máquina 2 do SAC-1630)."
     trace: "docs/knowledge-base/concepts/execution-gateway.md"
     provenance:
       source: "maestro, na sessão do core"
