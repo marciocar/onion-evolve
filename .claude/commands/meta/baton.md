@@ -10,8 +10,8 @@ tags:
   - orchestration
   - sessions
   - baton
-version: "1.3.0"
-updated: "2026-12-14"
+version: "1.4.0"
+updated: "2026-12-24"
 related_commands:
   - /meta:decide
   - /meta:backlog
@@ -97,6 +97,9 @@ Por que: a tecla `←` manda a sessão ao fundo como cópia de id novo, nascida 
 flag do canal da campainha, e o daemon de fundo é transitório (sai sem clientes; aposenta sessão ociosa). Sessão de
 serviço longo fica no tmux; o fundo nativo é para tarefa curta e para trocar de terminal. Não medido no 2.1.331: que
 a retomada depois do `claude stop` mantém o mesmo id e que `stop`, `attach` e `rm` aceitam o id curto que o harness lista.
+
+Dois processos no mesmo id (KG-vps-502): a linha da sessão é a do processo que não está suspenso; no empate, a do de
+atividade mais recente. A nota diz os pids e o estado de cada um. A ordem da lista de peers não muda o resultado.
 
 Trava do ciclo (SAC-577, peça A = SAC-589, 2026-11-29): por worktree do repo, o veredito do critério ÚNICO
 `.claude/validation/cycle-classify.sh` (importante × trivial: o diff decide; `Trivial: <motivo>` no PR é o caminho
@@ -210,10 +213,25 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
   mesmo com o sha igual, e lista cada oferta (card, dono, sessão).
 - **DESPACHAR é ação exigida (SAC-584, 2026-11-29):** quando há vaga livre (a sessão ociosa dona do card, ou vaga de
   agente desta sessão), o load de 1 min está abaixo do RESUME da régua do lease (12) e o card é pronto do dono, a oferta
-  sai como `DESPACHAR: <card> …` na **primeira linha** da saída (no `--tsv`, `dispatch`), e a batida não cala enquanto ela
+  sai como `DESPACHAR: <card> …` no **topo** da saída, só atrás do DECIDIDO E PARADO (no `--tsv`, `dispatch`), e a batida não cala enquanto ela
   existir. A sessão que lê a linha despacha o card (agente nomeado ou a própria sessão) ou diz por que não; ignorar a
   linha é o defeito medido na noite de 29/11 (5 h ociosa com carga abaixo de 3). O pulso segue nível 0: ele exige, a
   sessão despacha.
+- **DECIDIDO E PARADO não cala (KG-vps-517, 2026-12-24):** a linha `DECIDIDO E PARADO: <id> «título» · decidido em <data> ·
+  parado há N h · dono <rótulo>` sai antes de tudo, com qualquer carga (no `--tsv`, `decided_stalled`). É o card que o maestro
+  decidiu ou cobrou e ninguém começou. O critério é só o que está escrito:
+  - o card está em Backlog, Todo ou Triage, e a descrição tem a linha `Origem: pedido`;
+  - uma linha **começa** por `Decisão do maestro` ou `Cobrança do maestro` (título e negrito valem; item de lista não), na
+    descrição (vale a data em que o card nasceu) ou num comentário (vale a data dele);
+  - a primeira dessas datas tem 24 h ou mais (`BATON_DECIDED_HOURS`).
+
+  O card só com pedido, sem essa linha, não entra. Ao registrar uma decisão ou cobrança dele, comece a linha assim.
+  **Sai da lista** quando vai a In Progress, ou quando a sessão dona comenta depois da decisão, nesta forma exata, numa linha
+  própria: `ADIADO até AAAA-MM-DD: <motivo>`. Sem motivo não vale; passada a data, o card volta; decisão nova depois do ADIADO
+  reabre a conta. O pulso lê os comentários de no máximo 8 cards por batida (`BATON_DECIDED_CALLS`) e guarda as datas em cache;
+  o card que passou do teto sai nomeado na lacuna. Enquanto houver comentário não lido, a batida também não cala, e o card já
+  acusado continua na lista com o aviso. ADIADO com data que não existe não segura o card, e a lacuna diz qual.
+- **A própria batida:** o relatório diz há quanto tempo a sessão `--self` rodou a batida anterior (`self_beat` no `--tsv`).
 - **No /loop o pulso também não empurra:** a oferta é informação, e a sessão `PARKED` segue sem mensagem.
 
 ## Estado declarado pelo maestro (lido, nunca escrito por este comando)
