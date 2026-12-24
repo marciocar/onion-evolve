@@ -647,8 +647,7 @@
           {
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/session-waiting.sh\"",
-            "timeout": 5,
-            "async": true
+            "timeout": 5
           }
         ]
       }

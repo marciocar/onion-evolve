@@ -9,9 +9,15 @@ nome da ferramenta (comparado, nunca gravado), o tipo do aviso e o agent_id (gra
 `waits` separa a conversa principal de cada subagente: o lote de ferramentas de um subagente termina enquanto a sessão
 ainda espera a resposta da pergunta, e não pode apagar essa espera.
 
+O que é da conversa principal só apaga a espera dela, com uma exceção: o Stop dela cuja lista `background_tasks` veio e não
+traz agente apaga todas, porque ninguém mais pode estar esperando. Interrupt e UserPromptSubmit não provam isso: segundo a
+doc, o segundo também dispara quando um subagente de fundo reporta, com outro ainda à espera. Nesses casos a espera fica, e
+quem lê a dá como `degraded` até o próximo Stop sem agente.
+
 Não há evento para «a pessoa aprovou»: a espera de permissão só some quando o lote de ferramentas termina. Quem lê
 confere com o `claude agents --json`. O registro de uma sessão que caiu fica no disco, e quem lê só olha sessão viva. A
-cada gravação saem os registros sem escrita há mais de 7 dias, só os desta pasta com nome <uuid>.json. A sessão viva que
+cada gravação saem os registros sem escrita há mais de 7 dias, só os desta pasta com nome <uuid>.json ou
+.<uuid>.tmp. A sessão viva que
 não muda de estado por 7 dias perde o dela: volta no próximo evento, e até lá só falta o desde quando.
 """
 import datetime
@@ -29,7 +35,9 @@ NOTICES = {"permission_prompt": "permission", "idle_prompt": "idle_input",
            "elicitation_dialog": "question", "elicitation_url_dialog": "question"}
 CLEARS = ("PostToolBatch", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt", "SubagentStop")
 LOCK_WAIT_S = 1.5
-RECORD_RE = re.compile(r"[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.json")
+UUID = r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}"
+RECORD_RE = re.compile(rf"{UUID}\.json|\.{UUID}\.tmp")   # o registro e o temporário dele, que um corte no meio deixa
+NOT_AGENTS = ("shell", "monitor", "MCP task", "cloud session")   # tipos de background_tasks que não pedem nada aqui
 KEEP_S = 7 * 86400
 
 
@@ -38,14 +46,22 @@ def state_dir():
     return os.environ.get("ONION_SESSION_WAIT_DIR") or os.path.join(base, "onion", "session-waiting")
 
 
+def alone(event):
+    """True se o Stop prova que nenhum agente segue vivo. Sem a lista, ou com tipo que não conheço, não prova."""
+    tasks = event.get("background_tasks")
+    return isinstance(tasks, list) and all(isinstance(t, dict) and t.get("type") in NOT_AGENTS for t in tasks)
+
+
 def next_waits(waits, event, now):
     """As esperas depois do evento."""
     name, scope = event.get("hook_event_name"), "main"
     if event.get("agent_id"):
-        scope = "agent-" + hashlib.sha256(str(event["agent_id"]).encode("utf-8")).hexdigest()[:12]
+        scope = "agent-" + hashlib.sha256(str(event["agent_id"]).encode("utf-8", "surrogatepass")).hexdigest()[:12]
     reason = None
     if name == "SessionStart":
         return waits if event.get("source") == "compact" else {}
+    if name == "Stop" and scope == "main" and alone(event):
+        return {}
     if name in CLEARS:
         return {k: v for k, v in waits.items() if k != scope}
     if name in ("PreToolUse", "PermissionRequest"):
@@ -115,9 +131,15 @@ def main():
         top = min(after.values(), key=lambda w: (w["reason"] == "idle_input", w["since"]), default=None)
         record = {"v": 1, "session_id": sid, "waiting": top is not None, "reason": top and top["reason"],
                   "since": top and top["since"], "written_at": now, "waits": after}
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(record, fh)
-        os.replace(tmp, path)
+        try:
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(record, fh)
+            os.replace(tmp, path)
+        except OSError:   # disco cheio: o registro velho mentiria, e a falta dele quem lê conta e diz
+            for p in (tmp, path):
+                if os.path.exists(p):
+                    os.unlink(p)
+            return
         prune(folder, sid + ".json")
 
 

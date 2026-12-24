@@ -84163,7 +84163,7 @@ print(",".join(sorted(k)))' "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>/
   # ── KG-vps-543 (fatia 1): o bloco `calls`, o que espera o maestro com fonte e idade. Cada caso roda na peça real, numa
   #    cópia limpa no arranjo dos mutantes (o maestro-ask.sh fica ao lado, em ../orchestration) e reprova no mutante ──
   cat > "${sb}/calls.py" <<'CALLSPY'
-import copy, http.server, json, os, re, shutil, sys, tempfile, threading, urllib.request, hashlib
+import copy, http.server, json, os, re, shutil, sys, tempfile, threading, urllib.error, urllib.request, hashlib
 sys.dont_write_bytecode = True
 scdir, check, box = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3]
 sys.path.insert(0, scdir)
@@ -84196,7 +84196,14 @@ LIST, WAITS, RUNS = os.path.join(root, "agents.json"), os.path.join(root, "waits
 def live(rows, rc=0):   # o `claude agents --json` de mentira: só responde a esses dois argumentos
     fake = os.path.join(root, "claude"); json.dump(rows, open(LIST, "w"))
     open(fake, "w").write(f'#!/bin/sh\necho x >> "{RUNS}"\n[ "$*" = "agents --json" ] || exit 9\ncat "{LIST}"\nexit {rc}\n'); os.chmod(fake, 0o755)
-    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS); C._live.clear()
+    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS)
+def hung(secs):   # um claude que é script, abre um filho e não termina
+    fake = os.path.join(root, "claude"); open(fake, "w").write(f'#!/bin/sh\necho x >> "{RUNS}"\nsleep {secs} &\necho $! > "{RUNS}.pid"\nwait\n'); os.chmod(fake, 0o755)
+    os.environ.update(ONION_SESSIONS_CMD=fake, ONION_SESSION_WAIT_DIR=WAITS)
+def runs(): return len(open(RUNS).read().split()) if os.path.exists(RUNS) else 0
+def gone(pid):   # morto, ou zumbi que o init ainda não recolheu
+    try: return open(f"/proc/{pid}/stat").read().rpartition(")")[2].split()[0] == "Z"
+    except OSError: return True
 def sess(sid, status="busy", repo="demo-hub", **kw):
     cwd = os.path.join(root, repo, "sub"); os.makedirs(cwd, exist_ok=True); os.makedirs(os.path.join(root, repo, ".git"), exist_ok=True)
     return dict({"pid": 7, "cwd": cwd, "kind": "interactive", "startedAt": 1, "sessionId": sid, "name": "nome-secreto", "status": status}, **kw)
@@ -84263,8 +84270,49 @@ elif check == "session-worktree":   # a sessão numa worktree é do repo princip
 elif check == "session-public":
     live([sess("sid-secreto", "waiting", "repo-privado")]); rec("sid-secreto", "question"); text = json.dumps(run(), ensure_ascii=False)
     ok = "secreto" not in text and "privado" not in text and len(items(run(), "session")) == 1 and [i["label"] for i in items(run(operator=True), "session")] == ["nome-secreto: pergunta"]
-elif check == "session-cache":   # a página pergunta sem parar: uma leitura da lista a cada SESSIONS_TTL
-    live([sess("s1")]); rec("s1"); [run() for _ in range(5)]; ok = len(open(RUNS).read().split()) == 1
+elif check == "session-cache":   # a página pergunta sem parar: uma leitura a cada SESSIONS_TTL, e a vencida responde enquanto a nova corre
+    import time
+    def settle():   # espera a leitura em segundo plano acabar
+        end_at = time.monotonic() + 5
+        while cache.run and time.monotonic() < end_at: time.sleep(0.02)
+    clk = [100.0]; live([sess("s1")]); cache = C.SessionCache(clock=lambda: clk[0]); vals = [(cache(NOW), settle())[0] for _ in range(5)]; n = runs()
+    clk[0] += C.SESSIONS_TTL; live([]); old = cache(NOW); settle()
+    ok = n == 1 and all(v and len(v[1]) == 1 for v in vals) and len(old[1]) == 1 and runs() == 2 and cache(NOW)[1] == []
+elif check == "session-cache-old":   # ninguém perguntou por um tempo: a leitura velha não responde no lugar da nova
+    clk = [100.0]; live([sess("s1")]); cache = C.SessionCache(clock=lambda: clk[0]); cache(NOW); clk[0] += C.SESSIONS_KEEP; live([]); ok = (cache(NOW) or (0, 0))[1] == []
+    clk[0] += C.SESSIONS_KEEP; hung(3); C.SESSIONS_WAIT = 0.2; ok = ok and cache(NOW) is None
+elif check == "session-hung":   # o claude que não termina: não medido no teto, e o filho dele não fica vivo
+    import time
+    C.SESSIONS_TIMEOUT = 0.5; hung(6); t0 = time.monotonic()
+    try: s, i = got()
+    except Exception as exc: s, i = {"status": type(exc).__name__}, None
+    took = time.monotonic() - t0; time.sleep(0.3); ok = s["status"] == "unmeasured" and i == [] and took < 4 and gone(open(RUNS + ".pid").read().strip())
+elif check == "session-hostile":   # nome e motivo com surrogate, NUL, escape e texto enorme; id e pasta com surrogate; nome que não é texto
+    bad = "nome \ud83d\x00\x1b[31m\u202e\u2028" + "x" * 5000
+    live([sess("s1", "waiting", waitingFor=bad, name=bad), sess("\ud83d", "waiting", name={"a": 1}, cwd="/\ud83d/x"), sess("s3", "waiting", cwd="/a" * 200000), sess("s4", "waiting", cwd="/a\0b")])
+    try: d = run(operator=True); labels = [i["label"] for i in items(d, "session")]
+    except Exception: d, labels = {"sources": []}, []
+    ok = len(labels) == 4 and not shape(d) and all(len(x) < 200 and x.isprintable() and x.encode("utf-8") for x in labels) and src(d, "ask")["status"] == "measured" and labels[1].startswith("sessão: ")
+elif check == "session-deep":   # JSON aninhado demais, na lista ou no registro: só a fonte session cai, ou só o registro falta
+    live([]); open(LIST, "w").write("[" * 200000)
+    try: d = run(); a = src(d, "session")["status"], src(d, "ask")["status"]; live([sess("s1")]); rec("s1", raw="[" * 60000); b = got()[0]["reason"]
+    except Exception: a = b = ""
+    ok = a == ("unmeasured", "measured") and "sem registro legível do sinal: 1" in b
+elif check == "session-link":   # atalho no lugar do registro não é seguido
+    live([sess("s1", "waiting")]); rec("s1", "question"); f = os.path.join(WAITS, "s1.json"); os.rename(f, os.path.join(root, "fora")); os.symlink(os.path.join(root, "fora"), f); s, i = got()
+    ok = "sem registro legível do sinal: 1" in s["reason"] and i == [("open", None, "sessions/hub")]
+elif check == "session-at":   # a hora e a idade são as da leitura, não as do pedido
+    live([]); s = src(run(sessions_reader=lambda now: (NOW - 7, [])), "session"); ok = s["at"] == A._iso(NOW - 7) and s["age_s"] == 7
+elif check == "session-signature":   # reler, ou trocar a ordem da lista, não muda a revisão; mudar o estado muda
+    rows = [sess("s1", "waiting"), sess("s2", "waiting", "demo-ops")]; live(rows); sig = lambda at, rs: C.signature(run(sessions_reader=lambda now: (at, rs)))
+    ok = sig(NOW - 5, rows) == sig(NOW, rows) and sig(NOW, rows) == sig(NOW, rows[::-1]) and sig(NOW, rows) != sig(NOW, rows[:1])
+elif check == "session-idle-record":   # no prompt com registro de permissão ou pergunta: discordam, e o motivo diz isso
+    ok = True
+    for why in ("permission", "question"):
+        live([sess("s1", "idle")]); rec("s1", why); s, i = got(); ok = ok and i == [] and s["status"] == "degraded" and "a lista diz parada no prompt: 1" in s["reason"] and "não contam" not in s["reason"]
+elif check == "label-clean":   # a pergunta e o título do PR passam pela mesma higiene
+    ask("demo-core#Q_ESC", NOW - 60, NOW + 60, "a\x1b[31mb" + "y" * 5000); put([merge("dono/demo-core#9", "maestro-com-!").replace("titulo-secreto", "t\x1b]0;" + "z" * 5000), end()])
+    labels = [i["label"] for i in run(operator=True)["items"]]; ok = len(labels) == 4 and all(x.isprintable() and len(x) <= C.LABEL_MAX for x in labels)
 elif check == "shape":
     two = copy.deepcopy(scene); two["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
     good = [run(), run(operator=True), run(two), C.unmeasured("x")]
@@ -84358,9 +84406,27 @@ elif check.startswith("server"):
         h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]
         h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, **kw)
         threading.Thread(target=h.serve_forever, daemon=True).start()
-        return lambda q="": json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state{q}", timeout=10))
+        return lambda q="", path="state": json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/{path}{q}", timeout=10))
+    def code(call):   # o status, ou o nome da falha: conexão fechada sem resposta é RemoteDisconnected
+        try: return 200, call()
+        except urllib.error.HTTPError as exc: return exc.code, json.load(exc)
+        except Exception as exc: return type(exc).__name__, {}
     get = serve()
-    if check == "server-public":
+    if check == "server-hostile":   # o nome com surrogate solto derrubava o /api/state do operador (KG-vps-543)
+        live([sess("s1", "waiting", name="nome \ud83d")]); got = [code(serve(operator=o)) for o in (True, False)]
+        ok = [c for c, _ in got] == [200, 200] and "nome: sem motivo publicado" in [i.get("label") for i in got[0][1]["calls"]["items"]]
+    elif check == "server-net":   # se algum texto escapar da higiene, a resposta sai assim mesmo, com os dados
+        C.clean = lambda value, limit: value or ""; live([sess("s1", "waiting", name="nome \ud83d")]); c, d = code(serve(operator=True)); ok = c == 200 and "\ud83d" in json.dumps(d["calls"], ensure_ascii=False)
+    elif check == "server-500":   # a falha que ninguém previu responde 500, nunca a conexão fechada
+        def boom(*a): raise KeyError("x")
+        C.signature = boom; c, d = code(get); ok = c == 500 and "KeyError" in d["error"]
+    elif check == "server-hung":   # com o claude pendurado o estado sai logo, sem a sessão medida, e o /api/scene nem o chama
+        hung(8); C.SESSIONS_TIMEOUT = 7; scene["discover"] = {"source": "baton-pulse", "kind": "session", "key": "repo", "map": {"ACTIVE": "working"}, "room_default": "sessions", "absent_after": 60}
+        one = serve(); c, d = code(lambda: one(path="scene")); time.sleep(0.3); n = runs(); t0 = time.monotonic(); st = one(); took = time.monotonic() - t0
+        ok = c == 200 and d["rooms"] and n == 0 and took < 5 and src(st["calls"], "session")["status"] == "unmeasured" and src(st["calls"], "ask")["status"] == "measured"
+        try: os.kill(int(open(RUNS + ".pid").read()), 9)
+        except OSError: pass
+    elif check == "server-public":
         ok = len(get()["calls"]["items"]) == 2 and "label" not in json.dumps(get()["calls"]) and all(i["label"] for i in serve(operator=True)()["calls"]["items"])
     elif check == "server-rev":   # a mudança só no calls também redesenha; sem mudança, a resposta curta traz as idades
         rev = get()["rev"]; time.sleep(C.ASK_TTL_S + 0.6); same = get("?sig=" + rev); ask("demo-ops#Q_NEW", t, t + 600); time.sleep(C.ASK_TTL_S + 0.2)
@@ -84387,7 +84453,8 @@ CALLSPY
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
   for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
-              session-list session-worktree session-public session-cache \
+              session-list session-worktree session-public session-cache session-cache-old session-hung session-hostile session-deep \
+              session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
               stable-reason public-since ask-cache ask-cache-threads server-public server-rev server-cache server-demo server-fails; do
@@ -84407,18 +84474,18 @@ CALLSPY
 shape~schema/scene-calls.v1.schema.json~"at": {"type": ["string", "null"], ~"at": {
 session-unmeasured~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
 session-list~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
-session-list~scene_calls.py~ if run.returncode == 0 else None\n            good~\n            good
+session-list~scene_calls.py~ if proc.returncode == 0 and len(raw)~ if len(raw)
 session-waiting~scene_calls.py~rec["since"] if asks else None~None
-session-missing~scene_calls.py~"degraded" if unknown or clash else~"degraded" if unknown or clash or missing else
+session-missing~scene_calls.py~"degraded" if unknown or clash or rest else~"degraded" if unknown or clash or rest or missing else
 session-missing~scene_calls.py~rec["since"] if asks else None~rec["since"] if asks else pulse._iso(at).replace("+00:00", "Z")
-session-unknown~scene_calls.py~"degraded" if unknown or clash else~"degraded" if clash else
-session-residue~scene_calls.py~"degraded" if unknown or clash else~"degraded" if unknown else
+session-unknown~scene_calls.py~"degraded" if unknown or clash or rest else~"degraded" if clash or rest else
+session-residue~scene_calls.py~"degraded" if unknown or clash or rest else~"measured" if clash else
 empty-phrase~scene_calls.py~.partition("/")[2]) < 2:~.partition("/")[2]) < 1:
 empty-phrase~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
 session-real~scene_calls.py~        if status == "waiting" or blocked:~        if r.get("waitingFor") == "permission prompt" or blocked:
 session-free-text~scene_calls.py~        if operator:~        if True:
-session-free-text~scene_calls.py~"sem motivo publicado")[:80]~"sem motivo publicado")
-session-unreadable~scene_calls.py~            os.close(fd)\n    except (OSError, ValueError):~            pass\n    except (OSError, ValueError):
+session-free-text~scene_calls.py~clean(r.get("waitingFor"), NAME_MAX)~clean(r.get("waitingFor"), 999)
+session-unreadable~scene_calls.py~            os.close(fd)\n    except BAD_JSON:~            pass\n    except BAD_JSON:
 session-missing~scene_calls.py~        if status == "waiting" or blocked:~        if (status == "waiting" and rec) or blocked:
 session-torn~scene_calls.py~ISO_RE.fullmatch(rec["since"])~True
 session-torn~scene_calls.py~ or rec.get("session_id") != sid~
@@ -84432,6 +84499,31 @@ session-blocked~scene_calls.py~r.get("state") == "blocked"~False
 session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(path)~ if False else os.path.basename(path)
 session-public~scene_calls.py~        if operator:~        if True:
 session-cache~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 0.0
+session-cache~scene_calls.py~self._old(last, SESSIONS_KEEP):\n            run~True:\n            run
+session-cache-old~scene_calls.py~return None if self._old(last, SESSIONS_KEEP) else last[1]\n~return last[1]\n
+session-cache-old~scene_calls.py~            run[1].wait(~            (lambda x: 0)(
+session-hung~scene_calls.py~communicate(timeout=SESSIONS_TIMEOUT)~communicate()
+session-hung~scene_calls.py~except subprocess.TimeoutExpired:\n                os~except ZeroDivisionError:\n                os
+session-hung~scene_calls.py~os.killpg(proc.pid, signal.SIGKILL)~proc.kill()
+session-hostile~scene_calls.py~("Cc", "Cf", "Cs", "Zl", "Zp")~("Cc", "Cf", "Zl", "Zp")
+session-hostile~scene_calls.py~("Cc", "Cf", "Cs", "Zl", "Zp")~("Cf", "Cs", "Zl", "Zp")
+session-hostile~scene_calls.py~"surrogatepass"~"strict"
+session-hostile~scene_calls.py~clean(r.get('name'), NAME_MAX)~clean(r.get('name'), 9999)
+session-deep~scene_calls.py~(OSError, ValueError, RecursionError)~(OSError, ValueError)
+session-link~scene_calls.py~ | os.O_NOFOLLOW~
+session-at~scene_calls.py~pulse._iso(at), max(0~pulse._iso(now), max(0
+session-signature~scene_calls.py~("ask", "session"))~("ask",))
+session-signature~scene_calls.py~sorted(calls["items"], key=lambda i: (i["id"], i["state"], i["since"] or ""))~calls["items"]
+session-idle-record~scene_calls.py~clash or rest else~clash else
+session-idle-record~scene_calls.py~status == "idle" and not asks)~status == "idle")
+label-clean~scene_calls.py~clean(f"{r['key']}: {r['question']}" if r.get("question") else r["key"], LABEL_MAX)~f"{r['key']}: {r['question']}"
+label-clean~scene_calls.py~clean(f"{r['ref']}: {r['label']}", LABEL_MAX)~f"{r['ref']}: {r['label']}"
+server-hostile~scene_calls.py~("Cc", "Cf", "Cs", "Zl", "Zp")~("Cc", "Cf", "Zl", "Zp")
+server-net~scene_server.py~    except UnicodeEncodeError:~    except ZeroDivisionError:
+server-net~scene_server.py~"backslashreplace"~"strict"
+server-500~scene_server.py~            except Exception as exc:  # rede~            except ZeroDivisionError as exc:  # rede
+server-hung~scene_server.py~state_payload(calls=False)~state_payload()
+server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader)~asks_reader=asks_reader)
 idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["needs_you"]]:
 missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
 missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
@@ -84462,8 +84554,8 @@ ask-cache~scene_calls.py~self.clock() - self.started >= self.ttl~False
 ask-cache~scene_calls.py~self.clock() - self.started >= self.ttl~True
 ask-cache~scene_calls.py~dict(source, age_s=age)~source
 ask-cache~scene_calls.py~[dict(i) for i in items]~items
-ask-cache-threads~scene_calls.py~        with self.lock:~        if True:
-server-cache~scene_server.py~demo=demo, asks_reader=asks_reader)~demo=demo)
+ask-cache-threads~scene_calls.py~        with self.lock:\n            if self.started~        if True:\n            if self.started
+server-cache~scene_server.py~demo=demo, asks_reader=asks_reader,~demo=demo,
 server-public~scene_server.py~operator=operator, demo=demo,~operator=True, demo=demo,
 server-rev~scene_server.py~|{scene_calls.signature(result['calls'])}~
 server-rev~scene_calls.py~k != "age_s" and not (k == "at" and s["kind"] in ("ask", "session"))~k != "age_s"
@@ -84544,11 +84636,11 @@ note = lambda t: send("Notification", notification_type=t)
 ON = {"question": ask, "permission": perm, "idle": lambda: note("idle_prompt")}
 ok = False
 if check == "on":
-    r = []
+    os.umask(0o022); r = []
     for f in (ask, perm, lambda: note("permission_prompt"), lambda: note("elicitation_dialog"), lambda: note("elicitation_url_dialog"), lambda: note("idle_prompt"), lambda: send("PermissionRequest", tool_name="AskUserQuestion")):
         send("Stop"); f(); r.append(st())
     x = rec(); Z = r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ"
-    ok = r == [(True, k) for k in ("question", "permission", "permission", "question", "question", "idle_input", "question")] and all(re.fullmatch(Z, x[k]) for k in ("since", "written_at"))
+    ok = r == [(True, k) for k in ("question", "permission", "permission", "question", "question", "idle_input", "question")] and all(re.fullmatch(Z, x[k]) for k in ("since", "written_at")) and x["since"] == x["written_at"] and os.stat(W).st_mode & 0o077 == 0
 elif check == "off":
     r = []
     for ev in ("PostToolBatch", "UserPromptSubmit", "Stop", "StopFailure", "Interrupt"):
@@ -84560,6 +84652,17 @@ elif check == "since":   # o aviso atrasado não troca o motivo nem a hora de qu
     ask(); a = rec(); time.sleep(1.1); note("permission_prompt"); ask(); ok = rec() == a
 elif check == "subagent":   # o lote do subagente termina e a pergunta da conversa principal segue de pé
     ask(); send("PostToolBatch", agent_id="ag1"); a = st(); perm(agent_id="ag1"); send("PostToolBatch"); b = st(); send("SubagentStop", agent_id="ag1"); ok = (a, b, st()) == ((True, "question"), (True, "permission"), (False, None))
+elif check == "subagent-stuck":   # só o Stop da principal que prova não haver agente vivo apaga a espera do subagente; o resto a deixa
+    T = lambda *k: [{"id": "t", "type": x, "status": "running"} for x in k]; r = []
+    for ev, kw in (("Stop", dict(background_tasks=T("subagent"))), ("Stop", dict(background_tasks=T("shell", "tipo-novo"))), ("Stop", {}), ("Interrupt", {}), ("UserPromptSubmit", {}), ("Stop", dict(background_tasks=[], agent_id="ag2"))):
+        perm(agent_id="ag1"); send(ev, **kw); r.append(st() == (True, "permission"))
+    for tasks in ([], T("shell", "monitor")): perm(agent_id="ag1"); send("Stop", background_tasks=tasks); r.append(st() == (False, None))
+    ok = all(r)
+elif check == "disk-full":   # sem espaço: nem temporário para trás, nem o registro velho afirmando a espera
+    ask(); p = subprocess.Popen(["bash", "-c", 'ulimit -f 0; exec bash "$1"', "x", hook], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+    p.stdin.write(json.dumps({"session_id": SID, "hook_event_name": "Stop"}).encode()); p.stdin.close(); end(p); ok = os.listdir(W) == [".lock"]
+elif check == "odd-id":   # agent_id com surrogate solto não perde a espera
+    perm(agent_id="\ud83d"); ok = st() == (True, "permission")
 elif check == "end": ask(); send("SessionEnd", reason="other"); ok = rec() is None and not [f for f in os.listdir(W) if SID in f]
 elif check == "restart":   # a sessão que caiu esperando volta sem a espera velha; a compactação não a apaga
     ask(); send("SessionStart", source="compact"); a = st(); send("SessionStart", source="resume"); ok = a == (True, "question") and st() == (False, None)
@@ -84568,12 +84671,13 @@ elif check == "torn":
     for raw in ('{"v": 1, "wai', "[]", '{"waits": {"main": 3}}'):
         os.makedirs(W, exist_ok=True); open(os.path.join(W, SID + ".json"), "w").write(raw); send("Stop"); ok = ok and st() == (False, None)
 elif check == "prune":   # sai só o registro velho com nome <uuid>.json; o novo, o de outro nome, o atalho e a pasta ficam
-    os.makedirs(W); U = "11111111-2222-3333-4444-55555555555"; old = time.time() - 8 * 86400
+    os.makedirs(W); U = "11111111-2222-3333-4444-55555555555"; old = time.time() - 8 * 86400; new = time.time() - 6 * 86400; TMP = [f".{U}1.tmp", f".{U}2.tmp", ".outro.tmp"]
     for n in (U + "1.json", U + "2.json", "notas.json", U + "3.txt"): open(os.path.join(W, n), "w").close()
     for n in (U + "1.json", "notas.json", U + "3.txt"): os.utime(os.path.join(W, n), (old, old))
+    for n, t in zip(TMP + [U + "2.json"], (old, new, old, new)): open(os.path.join(W, n), "a").close(); os.utime(os.path.join(W, n), (t, t))   # o temporário velho sai também
     os.symlink("notas.json", os.path.join(W, U + "4.json")); os.utime(os.path.join(W, U + "4.json"), (old, old), follow_symlinks=False)
     os.makedirs(os.path.join(W, U + "5.json")); os.utime(os.path.join(W, U + "5.json"), (old, old))
-    send("Stop"); ok = sorted(os.listdir(W)) == sorted([".lock", SID + ".json", U + "2.json", "notas.json", U + "3.txt", U + "4.json", U + "5.json"])
+    send("Stop"); ok = sorted(os.listdir(W)) == sorted([".lock", SID + ".json", U + "2.json", "notas.json", U + "3.txt", U + "4.json", U + "5.json"] + TMP[1:])
 elif check == "parallel":   # 8 subagentes pedem ao mesmo tempo: nenhum pedido se perde
     [end(p) for p in [start("PermissionRequest", tool_name="Bash", agent_id=f"a{i}") for i in range(8)]]; ok = len(rec()["waits"]) == 8
 elif check == "locked":   # com a trava tomada o hook desiste sem escrever por cima, e sai 0
@@ -84592,14 +84696,14 @@ print(f"{check}: {'ok' if ok else 'FAIL'} {bad[:2]}"); sys.exit(0 if ok else 1)
 SWPY
   _sw_copy() { rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/lib"; cp "${hk}/session-waiting.sh" "${sb}/$1/"; cp "${hk}/lib/session-waiting.py" "${sb}/$1/lib/"; }
   _sw_copy clean
-  for c in on off ignored since subagent end restart torn prune parallel locked no-text never-fails; do
+  for c in on off ignored since subagent subagent-stuck disk-full odd-id end restart torn prune parallel locked no-text never-fails; do
     if out="$(python3 -I "${sb}/probe.py" "${hk}" "${c}" "${sb}" 2>&1)"; then record_pass "session_waiting: ${c}"
     else record_fail "session_waiting: ${c}" "$(_emit "${out}" | tail -3)"; fi
     python3 -I "${sb}/probe.py" "${sb}/clean" "${c}" "${sb}" >/dev/null 2>&1 || ctl="${ctl} ${c}"
   done
   if _mutant_clean_control "session_waiting: (0) a cópia limpa do hook passa os casos" "$([ -z "${ctl}" ]; echo $?)" "${ctl}"; then
   while IFS='~' read -r c f a b; do
-    _sw_copy mut
+    _sw_copy mut; a="${a//\\n/$'\n'}"; b="${b//\\n/$'\n'}"
     if ! python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read()
 if s.count(sys.argv[2])!=1: sys.exit(3)
@@ -84616,6 +84720,18 @@ ignored~lib/session-waiting.py~        elif name == "PermissionRequest":~       
 since~lib/session-waiting.py~        if any(w["reason"] != "idle_input" for w in waits.values()):~        if False:
 since~lib/session-waiting.py~ or (waits.get(scope) or {}).get("reason") == reason:~:
 subagent~lib/session-waiting.py~    if event.get("agent_id"):~    if False:
+on~lib/session-waiting.py~"since": now}}~"since": now[:14] + "00:00Z"}}
+on~lib/session-waiting.py~mode=0o700~mode=0o755
+subagent-stuck~lib/session-waiting.py~and scope == "main" and alone(event):~and scope == "main":
+subagent-stuck~lib/session-waiting.py~and scope == "main" and alone(event):~and alone(event):
+subagent-stuck~lib/session-waiting.py~    if name == "Stop" and scope~    if False and scope
+subagent-stuck~lib/session-waiting.py~    if name == "Stop" and scope == "main" and alone(event):~    if name in CLEARS and scope == "main" and (name != "Stop" or alone(event)):
+subagent-stuck~lib/session-waiting.py~event.get("background_tasks")~event.get("background_tasks", [])
+disk-full~lib/session-waiting.py~for p in (tmp, path):\n                if~for p in (path,):\n                if
+disk-full~lib/session-waiting.py~for p in (tmp, path):\n                if~for p in (tmp,):\n                if
+odd-id~lib/session-waiting.py~"surrogatepass"~"strict"
+prune~lib/session-waiting.py~KEEP_S = 7 * 86400~KEEP_S = 60
+prune~lib/session-waiting.py~|\.{UUID}\.tmp~
 end~lib/session-waiting.py~        if event.get("hook_event_name") == "SessionEnd":~        if False:
 restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~waits
 restart~lib/session-waiting.py~waits if event.get("source") == "compact" else {}~{}
@@ -84626,12 +84742,12 @@ prune~lib/session-waiting.py~ or not RECORD_RE.fullmatch(name)~
 prune~lib/session-waiting.py~stat.S_ISREG(st.st_mode) and ~
 locked~lib/session-waiting.py~                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)~                pass
 no-text~lib/session-waiting.py~"waits": after}~"waits": after, "raw": str(event)}
-no-text~lib/session-waiting.py~hashlib.sha256(str(event["agent_id"]).encode("utf-8")).hexdigest()[:12]~str(event["agent_id"])
+no-text~lib/session-waiting.py~hashlib.sha256(str(event["agent_id"]).encode("utf-8", "surrogatepass")).hexdigest()[:12]~str(event["agent_id"])
 never-fails~lib/session-waiting.py~ or not SID_RE.fullmatch(sid)~
 never-fails~session-waiting.sh~exit 0~exit 3
 SW
   fi
-  # o registro no settings.json: os eventos que ligam e desligam, todos em async, menos o SessionEnd
+  # o registro no settings.json: os eventos que ligam e desligam, em async, menos o SessionEnd e o Interrupt (nele o Claude Code ignora o async)
   _sw_reg() { python3 -I -c 'import json,sys
 H=json.load(open(sys.argv[1],encoding="utf-8"))["hooks"]; got={}
 for ev,gs in H.items():
@@ -84639,10 +84755,10 @@ for ev,gs in H.items():
         for h in g["hooks"]:
             if "/session-waiting.sh" in h.get("command",""): got[ev]=(g.get("matcher",""), h.get("async",False), h.get("timeout",600)<=5)
 n="permission_prompt|idle_prompt|elicitation_dialog|elicitation_url_dialog"
-want={e:("",True,True) for e in ("SessionStart","UserPromptSubmit","Stop","StopFailure","Interrupt","PostToolBatch","SubagentStop","PermissionRequest")}
-want.update(PreToolUse=("AskUserQuestion",True,True), Notification=(n,True,True), SessionEnd=("",False,True))
+want={e:("",True,True) for e in ("SessionStart","UserPromptSubmit","Stop","StopFailure","PostToolBatch","SubagentStop","PermissionRequest")}
+want.update(PreToolUse=("AskUserQuestion",True,True), Notification=(n,True,True), SessionEnd=("",False,True), Interrupt=("",False,True))
 sys.exit(got!=want)' "$1"; }
-  if _sw_reg "${REPO_ROOT}/.claude/settings.json"; then record_pass "session_waiting: registrado nos 11 eventos, em async, menos o SessionEnd"
+  if _sw_reg "${REPO_ROOT}/.claude/settings.json"; then record_pass "session_waiting: registrado nos 11 eventos, em async, menos o SessionEnd e o Interrupt"
   else record_fail "session_waiting: registro" "o settings.json não registra o hook como o contrato pede"; fi
   python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); del d["hooks"]["PostToolBatch"]; json.dump(d,open(sys.argv[2],"w"))' "${REPO_ROOT}/.claude/settings.json" "${sb}/settings.json"
   if [ -s "${sb}/settings.json" ] && ! _sw_reg "${sb}/settings.json"; then record_pass "session_waiting: (MUT) registro sem PostToolBatch reprova"

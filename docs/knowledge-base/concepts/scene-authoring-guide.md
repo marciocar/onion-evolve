@@ -346,19 +346,29 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 **De onde vem `session`.** São duas leituras, e cada uma responde uma coisa:
 
 - `claude agents --json`, a forma suportada de ler as sessões vivas, diz quem está viva e quem espera agora (`status` e
-  `waitingFor`). O servidor a lê no máximo uma vez a cada 10 s. Se ela falha, a fonte sai `unmeasured`.
+  `waitingFor`). O servidor a lê em segundo plano, no máximo uma vez a cada 10 s, e responde com a última leitura enquanto
+  a nova corre. Sem leitura recente, o pedido espera no máximo 1 s. O comando tem teto de 3 s, e no teto cai o grupo de
+  processos inteiro. Se ela falha, a fonte sai `unmeasured`. O `/api/scene` não a pede.
 - O registro que o hook `session-waiting.sh` grava por sessão, em `${XDG_STATE_HOME:-~/.local/state}/onion/session-waiting/`,
   diz desde quando e por quê (`permission`, `question` ou `idle_input`). Ele nunca leva o texto da pergunta, do comando
   ou do prompt. Sem registro legível, o item sai com `since` nulo e a sessão entra na conta do `reason`; a fonte segue
-  `measured`, porque a lista basta. O hook apaga o registro sem escrita há mais de 7 dias.
+  `measured`, porque a lista basta. O hook apaga o registro, e o temporário dele, sem escrita há mais de 7 dias.
+  Com o disco cheio, ele apaga o registro que não conseguiu trocar: a falta é contada, e o velho mentiria.
 - `degraded` fica para a entrada da lista ou o estado que o leitor não conhece, e para o registro que diz que espera com a
-  lista em `busy`.
+  lista em `busy` ou `idle`.
+- **Texto de fora** (nome da sessão, `waitingFor`, pergunta, título do PR) entra no `label` sem caractere de controle, marca
+  invisível nem surrogate solto, e cortado.
 
 | Lista diz | Registro diz | Sai |
 |---|---|---|
 | `waiting` | qualquer coisa, ou nada | item `open` (`unconfirmed` quando é só um menu aberto, `dialog open`) |
 | `busy` | espera permissão ou pergunta | item `unconfirmed` e fonte `degraded`: nenhum evento avisa que a permissão foi dada, e um comando longo tem essa cara |
-| `idle` | qualquer coisa | nenhum item; se terminou o turno e está no prompt, entra na conta do `reason` |
+| `idle` | espera permissão ou pergunta | nenhum item, e fonte `degraded`: os dois discordam |
+| `idle` | outra coisa, ou nada | nenhum item; se terminou o turno e está no prompt, entra na conta do `reason` |
+
+**Espera de subagente:** só a apagam os eventos do próprio subagente e o `Stop` da conversa principal cuja lista
+`background_tasks` não traz agente. `Interrupt` e `UserPromptSubmit` da principal não a apagam: um subagente de fundo pode
+seguir esperando depois deles. Até o próximo `Stop` sem agente, a fonte fica `degraded`.
 
 **LIMITE:** a sessão que terminou o turno com uma pergunta em texto corrido conta como parada no prompt, não como
 chamada. E só aparecem as sessões da pasta de configuração do usuário que roda o servidor.

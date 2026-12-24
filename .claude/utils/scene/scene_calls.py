@@ -33,11 +33,13 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import stat
 import subprocess
 import sys
 import threading
 import time
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -54,7 +56,7 @@ MAESTRO_ACTOR = "maestro-com-!"
 MERGE_ACTORS = (MAESTRO_ACTOR, "faço-eu", "outro-dono")   # os da linha merge no decide-census.sh
 ASK_TTL_S = 2.5   # por quanto tempo o servidor reaproveita a leitura das perguntas
 CENSUS_MAX = 4 * 1024 * 1024
-ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input": "parada no prompt"}
 # Os valores que a doc do `claude agents --json` lista; outro valor degrada a fonte. Medido em 2026-12-24, 04:58 UTC, numa
 # sessão descartável com uma AskUserQuestion aberta: `busy` aos 4 s, e {"status": "waiting", "waitingFor": "input needed"}
@@ -62,7 +64,12 @@ WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input"
 # ao `label`, que a visão pública não leva.
 LIVE_STATUS = ("busy", "waiting", "idle")
 BG_STATES = ("working", "blocked", "done", "failed", "stopped")
-SESSIONS_TTL = 10.0   # segundos: cada leitura sobe um processo do claude (0,2 s medidos), e a página pergunta sem parar
+SESSIONS_TTL = 10.0       # segundos: cada leitura sobe um processo do claude, e a página pergunta sem parar
+SESSIONS_KEEP = 20.0      # leitura mais velha que isto não responde mais: o pedido espera a nova
+SESSIONS_WAIT = 1.0       # e espera no máximo isto, contado do início da leitura
+SESSIONS_TIMEOUT = 3.0    # teto do `claude agents`: medido entre 0,16 e 0,22 s com a máquina em carga 14 (2026-12-24)
+BAD_JSON = (OSError, ValueError, RecursionError)   # o json aninhado demais levanta RecursionError, que não é ValueError
+NAME_MAX, LABEL_MAX = 80, 300
 DEMO = "cena de demonstração: nenhuma fonte real é lida"
 SALT = secrets.token_bytes(16)
 
@@ -82,6 +89,12 @@ def wait_dir():
     """O mesmo caminho que o hook lib/session-waiting.py calcula."""
     state = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     return os.environ.get("ONION_SESSION_WAIT_DIR") or os.path.join(state, "onion", "session-waiting")
+
+
+def clean(value, limit):
+    """Texto de fora pronto para a tela: sem controle, NUL, marca invisível nem surrogate solto (que não vira UTF-8), e curto."""
+    text = value[:limit] if isinstance(value, str) else ""
+    return " ".join("".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") else c for c in text).split())
 
 
 def _source(kind, status, reason="", at=None, age_s=None, machine=None):
@@ -119,7 +132,7 @@ def read_asks(now):
             bad += 1
             continue
         items.append({"kind": "ask", "ref": r["key"], "repo": r["key"].partition("#")[0], "since": r["since"], "state": state,
-                      "label": f"{r['key']}: {r['question']}" if r.get("question") else r["key"]})
+                      "label": clean(f"{r['key']}: {r['question']}" if r.get("question") else r["key"], LABEL_MAX)})
     status, reason = ("degraded", f"{bad} pergunta(s) fora da forma") if bad else ("measured", "")
     return _source("ask", status, reason, pulse._iso(now), 0), items
 
@@ -186,28 +199,65 @@ def read_merges(path, now):
         if r["actor"] != MAESTRO_ACTOR:
             continue
         items.append({"kind": "merge", "ref": r["ref"], "repo": r["ref"].rpartition("#")[0].rpartition("/")[2],
-                      "since": r["since"] if ISO_RE.fullmatch(r["since"]) else None, "state": "open", "label": f"{r['ref']}: {r['label']}"})
+                      "since": r["since"] if ISO_RE.fullmatch(r["since"]) else None, "state": "open", "label": clean(f"{r['ref']}: {r['label']}", LABEL_MAX)})
     return _source("merge", status, reason, pulse._iso(st.st_mtime), age), items
 
 
-_live_lock, _live = threading.Lock(), {}
-
-
 def live_sessions(now):
-    """(hora da leitura, sessões) do `claude agents --json`, ou None. ONION_SESSIONS_CMD troca o comando (bancada)."""
+    """(hora da leitura, sessões) do `claude agents --json`, ou None. ONION_SESSIONS_CMD troca o comando (bancada).
+
+    O comando roda num grupo de processos próprio: no tempo esgotado cai o grupo, porque um `claude` que seja um script
+    deixaria os filhos dele vivos.
+    """
     cmd = os.environ.get("ONION_SESSIONS_CMD") or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    with _live_lock:
-        if _live and _live["cmd"] == cmd and time.monotonic() - _live["mono"] < SESSIONS_TTL:
-            return _live["value"]
+    try:
+        with subprocess.Popen([cmd, "agents", "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL, start_new_session=True) as proc:
+            try:
+                raw = proc.communicate(timeout=SESSIONS_TIMEOUT)[0]
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid, signal.SIGKILL)
+                return None
+        rows = json.loads(raw.decode("utf-8")) if proc.returncode == 0 and len(raw) <= CENSUS_MAX else None
+    except BAD_JSON:
+        return None
+    return (now, rows) if isinstance(rows, list) else None
+
+
+class SessionCache:
+    """A lista de sessões para o servidor: lida em segundo plano, para um `claude` pendurado não segurar o pedido.
+
+    Dentro de SESSIONS_TTL reaproveita. Vencida, dispara uma leitura (uma por vez) e responde com a anterior, com a hora
+    dela. Só sem leitura, ou com ela acima de SESSIONS_KEEP, o pedido espera a nova, até SESSIONS_WAIT; não veio, é None.
+    """
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.lock, self.last, self.run = clock, threading.Lock(), None, None
+
+    def _read(self, started, done):
+        value = None
         try:
-            run = subprocess.run([cmd, "agents", "--json"], capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
-            rows = json.loads(run.stdout.decode("utf-8")) if run.returncode == 0 else None
-            good = isinstance(rows, list)
-        except (OSError, subprocess.TimeoutExpired, ValueError):
-            good = False
-        value = (now, rows) if good else None
-        _live.update(cmd=cmd, mono=time.monotonic(), value=value)
-        return value
+            value = live_sessions(_dt.datetime.now(_dt.timezone.utc).timestamp())
+        finally:
+            with self.lock:
+                self.last, self.run = (started, value), None
+            done.set()
+
+    def _old(self, last, limit):
+        return last is None or self.clock() - last[0] >= limit
+
+    def __call__(self, now):
+        with self.lock:
+            if self.run is None and self._old(self.last, SESSIONS_TTL):
+                run = (self.clock(), threading.Event())
+                threading.Thread(target=self._read, args=run, daemon=True).start()
+                self.run = run
+            last, run = self.last, self.run
+        if run and self._old(last, SESSIONS_KEEP):
+            run[1].wait(max(0, run[0] + SESSIONS_WAIT - self.clock()))
+            with self.lock:
+                last = self.last
+        return None if self._old(last, SESSIONS_KEEP) else last[1]
 
 
 def read_wait(sid):
@@ -220,7 +270,7 @@ def read_wait(sid):
             rec = json.loads(os.read(fd, 65536).decode("utf-8")) if stat.S_ISREG(os.fstat(fd).st_mode) else None
         finally:
             os.close(fd)
-    except (OSError, ValueError):
+    except BAD_JSON:
         return None
     if not isinstance(rec, dict) or rec.get("v") != 1 or rec.get("session_id") != sid or not isinstance(rec.get("waiting"), bool):
         return None
@@ -232,7 +282,7 @@ def read_wait(sid):
 
 def repo_of(cwd):
     """O nome do checkout principal que contém a pasta (a worktree aponta para ele), ou "" se não há."""
-    path = cwd if isinstance(cwd, str) and os.path.isabs(cwd) else "/"
+    path = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and len(cwd) <= 4096 else "/"
     while path != os.path.dirname(path):
         git = os.path.join(path, ".git")
         if os.path.isdir(git):
@@ -248,18 +298,19 @@ def repo_of(cwd):
     return ""
 
 
-def read_sessions(now):
+def read_sessions(now, reader=None):
     """(fonte, itens crus) das sessões vivas desta máquina.
 
     O `claude agents` manda no «espera agora»; o registro do hook dá o desde quando e o motivo, e sem ele o item sai com
     `since` nulo. Quando o registro diz que espera e a lista diz `busy`, o item sai `unconfirmed` e a fonte `degraded`: a
-    permissão já dada a um comando longo tem essa cara. Com a lista em `idle`, o registro é resto e não vira item.
+    permissão já dada a um comando longo tem essa cara. Com a lista em `idle` não sai item, mas a fonte fica `degraded`: pode
+    ser resto, ou um subagente de fundo que ainda espera.
     """
-    live = live_sessions(now)
+    live = (reader or live_sessions)(now)
     if live is None:
         return _source("session", "unmeasured", "a lista de sessões vivas não pôde ser lida"), []
     at, rows = live
-    items, alive, missing, parked, unknown, clash = [], 0, 0, 0, 0, 0
+    items, alive, missing, parked, unknown, clash, rest = [], 0, 0, 0, 0, 0, 0
     for r in rows:
         if not isinstance(r, dict):
             unknown += 1
@@ -280,13 +331,14 @@ def read_sessions(now):
             state = "unconfirmed"
             clash += 1
         else:
-            parked += bool(rec and rec["waiting"] and status == "idle")
+            rest += asks
+            parked += bool(rec and rec["waiting"] and status == "idle" and not asks)
             continue
         repo = repo_of(r.get("cwd"))
-        why = WAIT_REASONS[rec["reason"]] if asks else str(r.get("waitingFor") or "sem motivo publicado")[:80]
+        why = WAIT_REASONS[rec["reason"]] if asks else clean(r.get("waitingFor"), NAME_MAX) or "sem motivo publicado"
         items.append({"kind": "session", "ref": str(r.get("sessionId") or r.get("id") or r.get("pid")), "repo": repo,
                       "since": rec["since"] if asks else None, "state": state,
-                      "label": f"{r.get('name') or repo or 'sessão'}: {why}"})
+                      "label": f"{clean(r.get('name'), NAME_MAX) or clean(repo, NAME_MAX) or 'sessão'}: {why}"})
     reason = f"sessões vivas: {alive}"
     if missing:
         reason += f"; sem registro legível do sinal: {missing}"
@@ -294,9 +346,11 @@ def read_sessions(now):
         reason += f"; com estado que não conheço: {unknown}"
     if clash:
         reason += f"; registro diz que espera e a lista não: {clash}"
+    if rest:
+        reason += f"; registro diz que espera e a lista diz parada no prompt: {rest}"
     if parked:
         reason += f"; paradas no prompt, que não contam como chamada: {parked}"
-    return _source("session", "degraded" if unknown or clash else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
+    return _source("session", "degraded" if unknown or clash or rest else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
 
 
 def station_of(repo, scene, result, operator):
@@ -324,13 +378,13 @@ def unmeasured(reason):
     return {"sources": [_source(k, "unmeasured", reason) for k in ("session", "ask", "merge")], "items": []}
 
 
-def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None):
+def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None, sessions_reader=None):
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     if demo:
         return unmeasured(DEMO)
     asks, ask_items = (asks_reader or read_asks)(now)
     merges, merge_items = read_merges(census or default_census(), now)
-    sessions, session_items = read_sessions(now)
+    sessions, session_items = read_sessions(now, sessions_reader)
     sources = [sessions, asks, merges]
     # de outra máquina nada disto chega ainda: cada classe dela é dita não medida, e a tela não pode afirmar o vazio
     remote = sorted({s["machine"] for s in (scene.get("sources") or {}).values() if s.get("machine") is not None})
@@ -339,7 +393,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                             machine=name if operator else f"machine-{i}") for k in ("session", "ask", "merge")]
     items = []
     for it in session_items + ask_items + merge_items:
-        out = {"id": hmac.new(salt, f"{it['kind']}|{it['ref']}".encode("utf-8"), hashlib.sha256).hexdigest()[:16],
+        out = {"id": hmac.new(salt, f"{it['kind']}|{it['ref']}".encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16],
                "kind": it["kind"], "station": station_of(it["repo"], scene, result, operator),
                "since": it["since"], "state": it["state"]}
         if operator:
@@ -351,9 +405,10 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
 
 
 def signature(calls):
-    """O que muda a revisão do /api/state: tudo, menos a idade e a hora da pergunta e da sessão (lidas na hora, mudariam sempre)."""
+    """O que muda a revisão do /api/state: tudo, menos a idade e a hora da pergunta e da sessão (lidas na hora, mudariam sempre)
+    e a ordem dos itens, que segue a de quem publicou a lista."""
     src = [{k: v for k, v in s.items() if k != "age_s" and not (k == "at" and s["kind"] in ("ask", "session"))} for s in calls["sources"]]
-    return json.dumps([src, calls["items"]], ensure_ascii=False, sort_keys=True)
+    return json.dumps([src, sorted(calls["items"], key=lambda i: (i["id"], i["state"], i["since"] or ""))], ensure_ascii=False, sort_keys=True)
 
 
 def main(argv):
