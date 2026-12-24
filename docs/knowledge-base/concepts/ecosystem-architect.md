@@ -44,6 +44,7 @@ resultado.
 - **O Arquiteto** cuida do registro: o que entra, em que anel, e o que está sem conferência.
 - **A sessão dona do repo** escreve o registro daquele repo.
 - **O maestro** decide o que muda a direção: adotar, trocar ou aposentar um padrão.
+- **Em decisão de desenho**, o Arquiteto dá parecer antes de a pergunta ir ao maestro ([a regra](execution-gateway.md#8-o-arquiteto-nas-decisões-de-desenho)).
 
 ## 4. Ler o resultado
 

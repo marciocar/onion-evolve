@@ -22,6 +22,12 @@ external_edges:
   - from: C_SO_REGRA_DO_MEDIDOR
     to: "docs/evolution/research/port-spikes-qwen-vibe-2026-11/port-spikes-qwen-vibe-2026-11.kg.yaml#C_PORT_SPIKE_CRITERIO_DA_PORTA_1103"
     edge_type: TRACES_TO
+  - from: D_SO_EXECUTION_GATEWAY_1224
+    to: "docs/evolution/research/merge-process-onion-2026-10/merge-process-onion-2026-10.kg.yaml#D_BANCADA_SEMAFORO_DA_MAQUINA_SEM_COMPLETA_LOCAL"
+    edge_type: TRACES_TO
+  - from: D_SO_ARCHITECT_IN_DESIGN_DECISIONS_1224
+    to: "docs/onion/graph/onion-worlds-map-2026-12.kg.yaml#D_ARCHITECT_IN_CORE"
+    edge_type: TRACES_TO
 nodes:
   - id: E_SO_JANELA_DE_2026_11_03
     node_type: evidence
@@ -304,7 +310,69 @@ nodes:
       locator: "bloco VAGA ÓRFÃ (_ll_slot_stale) e load_lease_acquire; ops/pr-merge-verified.sh bloco ADIADO PELA CARGA; ops/pr-finalize.sh exit 75; bancada run_load_lease_selftests (u a y) e run_pr_merge_verified_selftests (ld-a a ld-d)"
       method: "measurement: dogfood do lease antigo contra o novo e bancada com mutante, 2026-11-22"
       locality: "repo"
+  - id: D_SO_EXECUTION_GATEWAY_1224
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 5
+    confidence: 0.9
+    verified_at: "2026-12-24"
+    verified_against: "ordem do maestro em 2026-12-24, transcrita no card SAC-1630: «faça o onion-evolve-notebook de gateway para executar e tratar com as outras sesões e dar tarefas que precisa»"
+    label: "DECISÃO do maestro (2026-12-24): a sessão do core na máquina auxiliar é o gateway de execução; roda o pesado para as sessões da VPS, trata direto com elas e dá as tarefas de que precisa."
+    narrative: "Frase do maestro: «faça o onion-evolve-notebook de gateway para executar e tratar com as outras sesões e dar tarefas que precisa». Do core, e não da frase: o contrato (o que o pedido traz, o que volta, dois ou três juntos quando a carga deixa e nunca duas bancadas completas do core, sem merge, sem segredo, sem palavra repassada, sem worktree alheia) e a volta do trabalho à VPS sob o lease de carga quando o gateway está fora. Falta: a batida mostrar o pedido sem resposta dentro do prazo dele (máquina 2 do SAC-1630)."
+    trace: "docs/knowledge-base/concepts/execution-gateway.md"
+    provenance:
+      source: "maestro, na sessão do core"
+      locator: "ordem de 2026-12-24, transcrita na descrição do card SAC-1630: «faça o onion-evolve-notebook de gateway para executar e tratar com as outras sesões e dar tarefas que precisa»"
+      method: "testimony: decisão do maestro em 2026-12-24, lida no card e no brief da sessão líder do core"
+      locality: "pessoa"
+  - id: D_SO_ARCHITECT_IN_DESIGN_DECISIONS_1224
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-24"
+    verified_against: "ordem do maestro em 2026-12-24, transcrita no card SAC-1630: «precisamos do arquiteto com urgencia par aparticipar destas discussões»"
+    label: "DECISÃO do maestro (2026-12-24): o Arquiteto participa das discussões de desenho."
+    narrative: "Frase do maestro: «precisamos do arquiteto com urgencia par aparticipar destas discussões». Do core, e não da frase: a forma da participação, que é o parecer antes de a pergunta ir ao maestro, com concordância ou discordância ao lado da recomendação. Falta: o /meta:decide cobrar esse parecer (máquina 3 do SAC-1630)."
+    trace: "docs/knowledge-base/concepts/execution-gateway.md"
+    provenance:
+      source: "maestro, na sessão do core"
+      locator: "ordem de 2026-12-24, transcrita na descrição do card SAC-1630: «precisamos do arquiteto com urgencia par aparticipar destas discussões»"
+      method: "testimony: decisão do maestro em 2026-12-24, lida no card e no brief da sessão líder do core"
+      locality: "pessoa"
+  - id: A_SO_GATEWAY_MESSAGE_CHECK_1224
+    node_type: artifact
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-24"
+    verified_against: "bancada run_gateway_message_selftests, casos (a) a (f), cada regra reprovando contra o mutante dela"
+    label: "O gateway-message-check.sh recusa pedido ao gateway sem commit de 40 hex, comando ou prazo, e resposta sem rc, contagens ou segundos, com a causa em uma linha; vê a forma, não a verdade."
+    trace: ".claude/validation/gateway-message-check.sh"
+    provenance:
+      source: ".claude/validation/gateway-message-check.sh"
+      locator: "cabeçalho e bancada run_gateway_message_selftests em .claude/validation/lint-selftest.sh"
+      method: "measurement: bancada com mutante, 2026-12-24"
+      locality: "repo"
 edges:
+  - from: A_SO_GATEWAY_MESSAGE_CHECK_1224
+    to: D_SO_EXECUTION_GATEWAY_1224
+    edge_type: TRACES_TO
+  - from: D_SO_EXECUTION_GATEWAY_1224
+    to: C_SO_RODIZIO_DE_CPU_E_LOCK_SOCIAL
+    edge_type: TRACES_TO
+  - from: D_SO_EXECUTION_GATEWAY_1224
+    to: D_SO_LIMITES_DERIVADOS_DO_LEASE_1106
+    edge_type: TRACES_TO
+  - from: D_SO_ARCHITECT_IN_DESIGN_DECISIONS_1224
+    to: D_SO_EXECUTION_GATEWAY_1224
+    edge_type: TRACES_TO
   - from: C_SO_VAGA_ORFA_E_ADIADO_PELA_CARGA_1122
     to: C_SO_BATUTA_V1_1110
     edge_type: SUPPORTS

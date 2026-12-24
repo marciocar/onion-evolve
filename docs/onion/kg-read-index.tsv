@@ -593,6 +593,7 @@
 .claude/validation/fixtures/kg-reconcile/state-below-radar.kg.yaml	E_fixture_vacua_reprovou_no_mutante	docs/evolution/research/onion-refinaria-2026-08/onion-refinaria-2026-08.kg.yaml
 .claude/validation/forge-census.sh	C_MEDIDOR_QUE_CORTA_OU_ZERA_EM_SILENCIO	docs/evolution/research/medidores-silenciosos-2026-10/medidores-silenciosos-2026-10.kg.yaml
 .claude/validation/forge-census.sh	E_MAQ3_README_E_SKILL_NO_CENSO	docs/evolution/research/triagem-evolve-kgssot-2026-10/triagem-evolve-kgssot-2026-10.kg.yaml
+.claude/validation/gateway-message-check.sh	A_SO_GATEWAY_MESSAGE_CHECK_1224	docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml
 .claude/validation/graph.sh	C_FED_STRUCTURE_IS_TRIPLES	docs/onion/graph/federation-health-2026-07.kg.yaml
 .claude/validation/guard-census.sh	E_O_PROPRIO_CORTE_ME_CEGOU_NA_FORJA_CONTRA_CORTE	docs/evolution/research/guard-injected-cut-2026-10/injected-cut-2026-10.kg.yaml
 .claude/validation/guardrails/onion-effect-gate.sh	E_EFFECT_GATE_LIVE	docs/onion/graph/graduated-automation-elenxo-2026-07.kg.yaml
@@ -2792,6 +2793,8 @@ docs/knowledge-base/concepts/agent-orchestration.md	SY4_open_math_quantitativo_p
 docs/knowledge-base/concepts/agent-orchestration.md	SY4_prod_kb_dois_substratos	docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml
 docs/knowledge-base/concepts/branding-posicionamento-marca.md	C_D4_8	docs/onion/graph/onion-evolution-2026-07.kg.yaml
 docs/knowledge-base/concepts/decision-snapshot-retention.md	SY4_prod_snapshot_retention_kb	docs/onion/graph/federation-research-2026-06-reconciled.kg.yaml
+docs/knowledge-base/concepts/execution-gateway.md	D_SO_ARCHITECT_IN_DESIGN_DECISIONS_1224	docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml
+docs/knowledge-base/concepts/execution-gateway.md	D_SO_EXECUTION_GATEWAY_1224	docs/evolution/research/session-orchestration-2026-11/session-orchestration-2026-11.kg.yaml
 docs/knowledge-base/concepts/inference-mitigation.md	A_CONTRACT_KB	docs/onion/graph/inference-contract-audit-2026-07.kg.yaml
 docs/knowledge-base/concepts/inference-mitigation.md	D_ADMISSION_RULE	docs/onion/graph/inference-contract-audit-2026-07.kg.yaml
 docs/knowledge-base/concepts/inference-mitigation.md	D_CONTRACT_IS_AUTHORITY	docs/onion/graph/inference-contract-audit-2026-07.kg.yaml
