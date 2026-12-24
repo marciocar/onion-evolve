@@ -2,7 +2,7 @@
 # session-waiting.sh: publica, por sessão, se ela está parada esperando uma pessoa (KG-vps-543, fatia 2).
 #
 # POR QUÊ (2026-12-24): o bloco `calls` da cena não sabia dizer se uma sessão espera resposta, e por isso a tela nunca
-#   podia afirmar «nada precisa de você». Quem lê é o .claude/utils/scene/scene_calls.py.
+#   podia afirmar «nada precisa de você». Quem lê é o módulo scene_calls da cena.
 # O QUE GRAVA: lib/session-waiting.py diz o formato e os eventos. Nunca o texto da pergunta, do comando ou do prompt.
 # CONTRATO: sempre sai 0, sem saída, sem rede, teto de 3 s. No settings.json roda com `async: true` (não atrasa a
 #   sessão), menos em dois eventos síncronos: o SessionEnd, porque a sessão fecha logo depois, e o Interrupt, em que o
