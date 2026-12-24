@@ -2,7 +2,7 @@
 branch: fix/remeasure-named-failure
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: e1c9f69b6fd41c7d5ff6c386ddd590f663da00867e5d1f54be9333c08e2ce377
+reviewed_diff_sha256: 51f813f5ed99c8bbfcdf2a9bdbad7e3f6c8eb5c8ab71753a7ace215df604ad57
 reviewed_code_sha256: 901a86c39b3cdcce23c7b5c0ab22250edd79e418ad1100dffecb1a137f8ebb88
 reviewed_head: 686b7290c2af57defaa88206b05ae150f96ba571
 findings_total: 10
