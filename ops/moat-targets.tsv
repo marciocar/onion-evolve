@@ -101,6 +101,7 @@
 deploy	unit	onion-vps-bridge	ops/update-bridge.sh
 deploy	unit	onion-vps-mcp-kg-writer	ops/update-kg-writer.sh
 deploy	unit	caddy	ops/install-caddy-config.sh
+deploy	unit	onion-worlds-scene	ops/worlds-scene-service.sh
 deploy	unit	docker	ops/docker-engine-migrate.sh
 deploy	unit	containerd	ops/docker-engine-migrate.sh
 deploy	unit	onion-vps-docker-firewall	ops/docker-engine-migrate.sh
