@@ -133,7 +133,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if st["force"]:
             code, obj = st["force"]
             return self._reply(code, obj)
-        if self.headers.get("Authorization") != TOKEN:
+        if self.headers.get("Authorization") != st.get("auth", TOKEN):
             return self._reply(401, {"err": "Token invalid", "ECODE": "OAUTH_025"})
         if not path.startswith("/api/v2/"):
             return self._reply(404, {"err": "Route not found", "ECODE": "APP_001"})
@@ -578,7 +578,7 @@ def c_lost_reply(d, scratch):
     for name, cut in (("queda", True), ("502", (502, html, None)), ("504", (504, html, None)), ("408", (408, b"", None)),
                       ("500 cortado", (500, b"Internal\n", "900")), ("200 cortado", (200, b'{"id": "n', "omit")),
                       ("200 curto", (200, b'{"id": "n', "900")), ("html", (200, html, None)), ("vazio", (200, b"", None)),
-                      ("bytes", (200, b"\xff\xfe", None)), ("lista", (200, b"[]", None))):
+                      ("bytes", (200, b"\xff\xfe", None)), ("lista", (200, b"[]", None)), ("fundo", (200, b"[" * 200000, None))):
         with Fake() as f:
             f.store["cut"] = cut
             rc, out, err = run(d, f, "comment.add", "p0000001", "nota")
@@ -619,7 +619,23 @@ def c_token_stays(d, scratch):
                 return f"token no stderr (pad {pad}): rc={rc} {err[-120:]}"
         f.store["force"] = (200, {"err": TOKEN})
         rc, out, err = run(d, f, "item.read", "p0000001")
-    return "" if rc == 1 and TOKEN[:6] not in err else f"token no erro do corpo: rc={rc} {err[-120:]}"
+        if rc != 1 or TOKEN[:6] in err:
+            return f"token no erro do corpo: rc={rc} {err[-120:]}"
+        f.store["force"] = None
+        rc, out, err = run(d, f, "item.read", "p0000001", token=TOKEN + "\r\n")
+        if rc != 0 or not out:
+            return f"token com sobra no fim: rc={rc} {err[-120:]}"
+        f.store["auth"] = "Bearer " + TOKEN      # OAuth: o valor vai como veio
+        rc, out, err = run(d, f, "item.read", "p0000001", token="Bearer " + TOKEN)
+        if rc != 0 or not out:
+            return f"token OAuth: rc={rc} {err[-120:]}"
+        f.store["force"] = (200, {"err": TOKEN})
+        rc, out, err = run(d, f, "item.read", "p0000001", token="Bearer " + TOKEN)
+        if rc != 1 or TOKEN[:6] in err:
+            return f"token OAuth ecoado: rc={rc} {err[-120:]}"
+        f.store["force"] = None
+        rc, out, err = run(d, f, "item.read", "p0000001", token=TOKEN + "\nx")
+    return "" if rc == 2 and "nada foi enviado" in err and TOKEN[:6] not in err else f"token com quebra no meio: rc={rc} {err[-120:]}"
 
 
 def c_clear_refusal(d, scratch):
@@ -706,6 +722,11 @@ MUTANTS = [
     ("{'' if unsent else lost}", '', "lost_elsewhere"),
     ('o id da task criada{DOUBT}', 'o id da task criada', "lost_elsewhere"),
     ('build_opener(_NoRedirect)', 'build_opener()', "token_stays"),
+    ('""), key)).strip()', '""), key))', "token_stays"),
+    ('(?i:bearer )?', '', "token_stays"),
+    ('_SECRETS.update((token, token.split()[-1]))', '_SECRETS.add(token)', "token_stays"),
+    ('if not re.fullmatch(r"(?i:bearer )?[!-~]+", token):', 'if False:', "token_stays"),
+    ('    except (ValueError, RecursionError) as e:', '    except ValueError as e:', "lost_reply"),
     ('super().__init__(_scrub(str(msg)))', 'super().__init__(str(msg))', "token_stays"),
     ('_scrub(e.read().decode("utf-8", "replace"))[:500]', 'e.read().decode("utf-8", "replace")[:500]', "token_stays"),
     ('(/[!-~]*)?', '(/[ -~]*)?', "bad_endpoint"),
