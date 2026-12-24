@@ -2,7 +2,7 @@
 branch: fix/kg-vps-634-scene-idle-not-owner
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: bc54f0e5f6f314cbbe845f45ee90777334f8503eebd4cbadacd2316de6042ca3
+reviewed_diff_sha256: e031da370e2d08a2d94e67d391eed28211251b394f4a65d393e653cdaaccaf1e
 reviewed_code_sha256: f73d6fda7f246c269a284219210cf3cac414d5fe6356964948c653e9bf25e662
 reviewed_head: 2df88fe6fc17fde94bb821b794b94b10d9966c47
 findings_total: 7
