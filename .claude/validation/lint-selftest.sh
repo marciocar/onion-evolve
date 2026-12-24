@@ -28817,6 +28817,7 @@ PYCR
 open(sys.argv[1]+"/deep.kg.yaml","w").write(h % ("A","["*600+"]"*600)); open(sys.argv[1]+"/hex.kg.yaml","w").write(h % ("0x"+"F"*5000,"v"))' "$d/r/docs"
   printf "${_gh}" A ' [é?, b]' > "$d/r/docs/accent.kg.yaml"; cp "$d/r/docs/forged.kg.yaml" "$d/r/docs/visão.kg.yaml"; printf "${_gh}" A ' v' > "$d/r/x=1.kg.yaml"; printf "${_gh}" INTRUSO ' v' > "$d/stdin"
   printf "${_gh}" '"\ud800"' ' v' > "$d/r/docs/id.kg.yaml"; printf "${_gh}" A ' v' > "$d/r/docs/gone.kg.yaml"
+  printf "${_gh}" '"\udce9"' ' v' > "$d/r/docs/byte.kg.yaml"   # sai do Python como o byte cru \xe9, UTF-8 incompleto antes do NUL
   ( cd "$d/r" && git add -A && git -c user.email=t@t -c user.name=t commit -qm y && rm docs/gone.kg.yaml ) >/dev/null 2>&1
   printf '#!/bin/sh\necho x >> "%s/py"\ncase "${ONION_T_DIE:-}$2" in 1*NUL*|1*out.write*) exit 9 ;; esac\nexec "%s" "$@"\n' "$d" "$(command -v python3)" > "$d/bin/python3"; chmod +x "$d/bin/python3"
   _g_judge() {  # $1 = pasta com o helper · ecoa os casos que falharam
@@ -28834,6 +28835,8 @@ open(sys.argv[1]+"/deep.kg.yaml","w").write(h % ("A","["*600+"]"*600)); open(sys
     o="$(LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || true
     [ "$(LC_ALL=C grep -c $'^HARD\tDIVERGE\tdocs/\\(vis\|forged\).*B_ESCONDIDO' <<< "${o}")" = 2 ] || bad="${bad} locale"
     grep -q $'^HARD\tDIVERGE\tdocs/accent.kg.yaml' <<< "${o}" || bad="${bad} mensagem"
+    rc=0; o="$(LC_ALL=C.UTF-8 bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || rc=$?
+    { [ "${rc}" = 1 ] && [ "$(LC_ALL=C grep -c $'^HARD\tDIVERGE\tdocs/\(byte\|forged\)' <<< "${o}")" = 2 ]; } || bad="${bad} byte"
     rc=0; o="$(ONION_T_DIE=1 PATH="$d/bin:${PATH}" bash "$1/kg-census-parity-check.sh" "$d/r" --format tsv 2>&1 </dev/null)" || rc=$?
     { [ "${rc}" = 2 ] && grep -q 'leitor YAML caiu antes de docs/' <<< "${o}"; } || bad="${bad} morto"
     printf '%s' "${bad}"
@@ -28867,13 +28870,14 @@ apagado~e.filename = os.fsdecode(path)~pass
 locale~open(path, "rb")~open(path.decode("utf-8", "surrogateescape"), "rb")
 mensagem~        return b""~        raise
 entrada~2>/dev/null </dev/null)"~2>/dev/null)"
+byte~IFS= LC_ALL=C read~IFS= read
 forjado~|| return 0~&& return 0
 processos~_files=()~_files=(); python3 -c 1
 morto~|| { echo "kg-census-parity: o leitor YAML caiu~|| break; : || { echo "kg-census-parity: o leitor YAML caiu
 GMUT
   # um mutante que lesse a entrada do laço comeria os seguintes em silêncio (aconteceu ao escrever o caso `entrada`)
-  if [ "${_g_t}" = 13 ]; then record_pass "kg-paridade: (g) os 13 mutantes foram lidos"
-  else record_fail "kg-paridade: (g) mutantes" "lidos ${_g_t} (esperado 13)"; fi
+  if [ "${_g_t}" = 14 ]; then record_pass "kg-paridade: (g) os 14 mutantes foram lidos"
+  else record_fail "kg-paridade: (g) mutantes" "lidos ${_g_t} (esperado 14)"; fi
   rm -rf "$d"
 }
 
@@ -39047,7 +39051,8 @@ run_session_beacon_selftests() {
     # só vale como teste se o decoy REALMENTE ficou órfão de árvore (ppid=1) e o cmdline
     # dele carrega "claude" — senão não é o cenário que o bug exigia
     out="$(sed 's/.*) //' "/proc/${child_pid}/stat" 2>/dev/null | awk '{print $2}' || true)"
-    if [ -n "${child_pid}" ] && [ "${out}" = "1" ] \
+    # no WSL o órfão vai para o /init da sessão (um subreaper), nunca para o pid 1: vale igual, e sem isto o caso pulava sempre
+    if [ -n "${child_pid}" ] && { [ "${out}" = "1" ] || [ "$(tr '\0' ' ' < "/proc/${out:-0}/cmdline" 2>/dev/null)" = "/init " ]; } \
        && grep -q 'claude' <<< "$(tr '\0' ' ' < "/proc/${child_pid}/cmdline" 2>/dev/null)"; then
       ONION_BEACON_OWNER_PID="${child_pid}" bash "${sb}" up "${d}" "sess-sonda"
       if ! grep -q '^owner_pid:' "${d}/.claude/beacons/sess-sonda.beacon"; then
@@ -62500,7 +62505,7 @@ BENCH
   out="$(_q_cases "${d}/.git/clean.sh")"; n="$(grep -c '^OK ' <<< "${out}" || true)"; bad="$(sed -n 's/^BAD //p' <<< "${out}" | paste -sd, -)"
   # controle-positivo: a cópia limpa roda os 33 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
   if [ "${n}" = 33 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 33 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
-  else record_fail "preflight_quick: casos" "ok=${n} (esperado 33) ruins=${bad}"; rm -rf "${d}"; return; fi
+  else record_fail "preflight_quick: casos" "ok=${n} (esperado 33) ruins=${bad}"; rm -rf "${d}" "${Q_STRAY}"; return; fi
   # quatro filas, cada uma no próprio clone do sandbox: um mutante não vê o rastro do outro
   _q_queue() {  # $1 = fila (0 a 3) → «P texto» ou «F nome<TAB>detalhe», uma linha por mutante
     local c a z out i=-1 src="${d}"; local d="${src}.$1"

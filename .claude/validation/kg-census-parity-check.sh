@@ -202,7 +202,8 @@ _scan=""
 if [ "${#_files[@]}" -gt 0 ]; then
   exec {_yfd}< <(printf '%s\0' "${_files[@]}" | (cd "${ROOT}" && python3 -c "${_PYYAML_IDS}" 2>/dev/null))
   for _f in "${_files[@]}"; do
-    IFS= read -r -d '' -u "${_yfd}" _rec \
+    # LC_ALL=C: em locale multibyte o read engole o NUL depois de um byte UTF-8 incompleto e desloca todos os registros seguintes
+    IFS= LC_ALL=C read -r -d '' -u "${_yfd}" _rec \
       || { echo "kg-census-parity: o leitor YAML caiu antes de ${_f} — NAO MEDIDO" >&2; exit 2; }
     _scan="${_scan}$(_scan_one "${_f}" "${_rec}")"$'\n'
   done
