@@ -3,17 +3,18 @@ branch: fix/sac-1328-preflight-unknown-arg
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: pendente
-findings_total: 0
-findings_real: 0
-findings_blocking: 0
+reviewed_head: f5655dd2b1b71ea410d487b6503ab9d1dc5b294c
+findings_total: 12
+findings_real: 12
+findings_blocking: 1
 tokens: 0
 duration_min: 0
-findings_fixed: 0
-verdict: NO_FINDINGS
-elenxo: false
-reviewer: "a leitura isolada é do core; este resíduo nasce antes dela"
-nota: "0 = não medido: a passada isolada ainda não rodou"
+findings_fixed: 12
+verdict: REJECTED_AND_FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "duas leituras isoladas, pedidas pelo core: a primeira reprovou a 5fabfce2, a segunda aprovou a f5655dd2"
+nota: "tokens e duração em 0 = não informados ao notebook; as correções só de texto do resíduo não entram na conta"
 ---
 
 # Passada adversarial: `fix/sac-1328-preflight-unknown-arg`
@@ -29,20 +30,23 @@ nota: "0 = não medido: a passada isolada ainda não rodou"
   inteiro. Passou a `--only=`, e o caso segue acusando a catraca.
 - Na segunda volta, pela leitura isolada: `preflight-run.sh --stamped ''` sai 2 (o vazio virava HEAD, e o verde falava de
   outro commit); `--help x` sai 2; `lint-artifacts.sh --only=` vazio sai 2 (varria o repositório inteiro); e na bancada
-  `--jobs --help`, `--families --list` e afins saem 2 (a opção virava valor, e a completa rodava sem a vaga). Achado
-  junto, da mesma classe: `--affected -h` tomava o `-h` por arquivo e rodava uma família sem a vaga; agora é ajuda.
+  opção no lugar do valor de `--jobs`, `--families`, `--report` e `--disk-report` sai 2. Com `--jobs --help` a completa
+  rodava sem a vaga; com `--families --list` a opção virava nome de família inexistente. Achado junto, da mesma classe: `--affected -h` tomava o `-h` por arquivo e rodava uma família sem a vaga; agora é ajuda.
 - `ops/pr-finalize.sh`, o quarto que o card manda conferir, já recusava na hora (rc 1) e não muda.
 
 ## Achados
 
-Primeira leitura (`5fabfce2`, do core): REPROVADO, um bloqueante e três da mesma classe, todos curados acima; e cinco
+Primeira leitura (`5fabfce2`, do core): REPROVADO, um bloqueante e três da mesma classe, todos curados acima; e seis
 casos que faltavam, com o código já certo: a sobra depois do `--stamped`, do `--families-only` e do `--artifacts d --quick`,
-o `''` no lint, o sinal que cala o aviso «MORREU» e o `-h` da bancada. Cada um ganhou caso e mutante. A segunda leitura, só do
-delta, está pendente.
+o `''` no lint, o sinal que cala o aviso «MORREU» e o `-h` da bancada. Cada um ganhou caso e mutante.
+
+Segunda leitura (`f5655dd2`): APROVADO, sem bloqueante; em 23 formas de chamada, nenhum chamador legítimo é recusado. Ela
+deixou vivos dois mutantes, com o código já certo: `--jobs -h`, e o `--report` e o `--disk-report` fora da recusa. Os dois
+ganharam caso num commit que não toca nos scripts.
 
 ## Mutantes
 
-Dezoito na família `heavy_args`, todos reprovados: nove no pré-voo, cinco no lint e quatro na bancada. O caso de controle
+Vinte e um na família `heavy_args`, todos reprovados: nove no pré-voo, cinco no lint e sete na bancada. O caso de controle
 prova que, sem argumento, o mesmo sandbox chega à bancada.
 
 ## Limites declarados
@@ -53,3 +57,5 @@ prova que, sem argumento, o mesmo sandbox chega à bancada.
 - `lint-artifacts.sh --help` com sobra ainda mostra o uso e sai 0: nada é varrido, e nenhum verde nasce daí.
 - O rótulo do pre-commit para rc 2 do lint diz que «ele morreu antes do sumário», texto errado para argumento recusado. Hoje
   não ocorre: o hook chama o lint sem argumento.
+- Caminho que começa por hífen no `--affected` sai 2, como opção desconhecida.
+- `--families ''` segue virando a completa, com a vaga.

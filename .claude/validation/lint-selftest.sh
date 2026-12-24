@@ -62670,6 +62670,12 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   _ha_case "(bancada-h) -h é a mesma ajuda, sem vaga" bench "${me}" 0 '--families a,b,c' -h
   _ha_case "(bancada-valor) «--jobs --help» sai 2: a opção não vira valor" bench "${me}" 2 "--jobs quer um valor, e veio '--help'" --jobs --help
   _ha_case "(bancada-valor-lista) «--families --list» sai 2" bench "${me}" 2 "--families quer um valor, e veio '--list'" --families --list
+  _ha_case "(bancada-valor-h) «--jobs -h» sai 2: um hífen só também é opção" bench "${me}" 2 "--jobs quer um valor, e veio '-h'" --jobs -h
+  _ha_case "(bancada-valor-report) «--report --list» sai 2" bench "${me}" 2 "--report quer um valor, e veio '--list'" --report --list
+  _ha_case "(bancada-valor-disk) «--disk-report --list» sai 2" bench "${me}" 2 "--disk-report quer um valor, e veio '--list'" --disk-report --list
+  _ha_mut "só dois hifens contam como opção" "${me}" 'case "${_onion_a}" in -''*) echo' 'case "${_onion_a}" in --*) echo' bench 2 "--jobs quer um valor, e veio '-h'" --jobs -h
+  _ha_mut "--report fica fora da recusa" "${me}" '|--families|--report''|--disk-report) case' '|--families|--disk-report) case' bench 2 "--report quer um valor, e veio '--list'" --report --list
+  _ha_mut "--disk-report fica fora da recusa" "${me}" '|--report|--disk-report'') case' '|--report) case' bench 2 "--disk-report quer um valor, e veio '--list'" --disk-report --list
   _ha_case "(bancada-lista) «--affected -h» é ajuda, não um arquivo chamado -h" bench "${me}" 0 '--families a,b,c' --affected -h
   _ha_mut "a lista do --affected engole o -h" "${me}" '--affected) shift; while [ $# -gt 0 ]; do case "$1" in -''*) break' '--affected) shift; while [ $# -gt 0 ]; do case "$1" in --*) break' bench 0 '--families a,b,c' --affected -h
   _ha_mut "bancada pede vaga para o -h" "${me}" 'in -h|--help''|--list' 'in --help|--list' bench 0 '--families a,b,c' -h
