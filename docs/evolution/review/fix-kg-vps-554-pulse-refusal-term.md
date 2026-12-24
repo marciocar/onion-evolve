@@ -3,17 +3,17 @@ branch: fix/kg-vps-554-pulse-refusal-term
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 4ed8f9f8f
-findings_total: 11
-findings_real: 11
-findings_blocking: 4
-tokens: 0
-duration_min: 18
-findings_fixed: 11
-verdict: REJECTED
+reviewed_head: a84ac90b85383fb752341a7ce9eee96d78a14f09
+findings_total: 23
+findings_real: 23
+findings_blocking: 8
+tokens: 940666
+duration_min: 41
+findings_fixed: 21
+verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "leitura isolada, 1ª passada"
-nota: "tokens: 0 quer dizer não medido. O veredito é o da 1ª leitura, em 4ed8f9f8f. As curas vieram depois dela e esperam a releitura; findings_fixed é contagem de quem curou, não do revisor."
+reviewer: "leitura isolada, quatro rodadas: três reprovaram, a quarta aprovou"
+nota: "tokens e minutos somam as rodadas 2 a 4; os tokens da primeira não foram medidos. Depois da quarta só mudou o texto de um motivo, sugerido por ela"
 ---
 
 # Passada adversarial: `fix/kg-vps-554-pulse-refusal-term`
@@ -46,6 +46,19 @@ Não bloqueantes, todos curados:
 10. O `--self` aceitava o id de outra sessão. Agora sai com rc 2 (rf21).
 11. A documentação não dizia quando o sha muda com uma recusa. Agora diz, e o caso rf23 mede.
 
+## Leituras seguintes
+
+Segunda leitura (`6c44ddec8`): REPROVADO, três bloqueantes, todos curados: os mutantes de (cl) e (dof5) tinham perdido a âncora;
+o épico cuja fatia é de dona parada, ou recusada por ela, saía como se a fatia fosse ofertada (rf16c, rf16d); o card de dona única
+recusado sumia do texto das outras sessões (rf17d). A recusa vencida ganhou caso no hook (rf5). O `--refuse` não conferir o id
+virou limite.
+
+Terceira (`b2ee42930`): REPROVADO, um bloqueante, curado: o OFFLOAD escolhia o épico com fatia aberta (dof5b). Junto: a batida
+calada repetia os motivos e não tinha prova (rf17e, rf17f), e dois textos diziam mais que o código. O motivo repetido no card de
+duas donas virou limite.
+
+Quarta (`ccde10ba1`), só do delta: APROVADO. Ela sugeriu o texto «épico com fatia aberta», já posto.
+
 ## Mutantes
 
 A leitura plantou 6 mutantes e 4 sobreviveram. Cada um ganhou caso: trava de gravação removida (rf22), data futura aceita no
@@ -59,3 +72,7 @@ medidor (rf14), hora errada em «o primeiro volta em» (rf13c) e limiar do `AGEN
 - Sem `CLAUDE_CODE_SESSION_ID` no ambiente, o `--refuse` confia no `--self`.
 - O motivo é declaração de quem escreve: a régua barra o enfeite, não a mentira.
 - Rodaram só os casos extraídos das duas famílias. Família inteira, bancada e lint inteiros não rodaram nesta passada.
+- O `--refuse` não confere se o id existe: id errado recebe «recusado com prazo», e o card exigido segue devido.
+- No card de duas donas, a mesma recusa sai no DESPACHAR, na linha das outras sessões e na oferta.
+- Na batida que fala, os motivos das outras sessões saem inteiros, sem teto de quantidade.
+- Fatia de dona ocupada ou com fila só é ofertada na batida da própria dona.
