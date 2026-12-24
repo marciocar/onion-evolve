@@ -539,7 +539,7 @@ MUTANTS = [
     ('    if allow_open is not None:\n        base["allow_open"] = allow_open\n', '', "a-open-ok"),
     ("        if i + 1 >= len(rest) or not rest[i + 1].strip() or rest[i + 1].startswith(\"--\") or rest.count(\"--allow-open\") > 1:",
      "        if i + 1 >= len(rest):", "a-open-usage"),
-    ('    if payload.get("errors"):', '    if False:', "a-err"),
+    ('    if errors:', '    if False:', "a-err"),
     ('    if not (data.get("issueArchive") or {}).get("success"):', '    if False:', "a-false"),
     ('    if not after.get("archivedAt"):', '    if False:', "a-noop"),
     ('    except TmError as e:\n        print(f"tm (linear): {iss[\'identifier\']} arquivada (success=true), mas a releitura falhou: {e}", file=sys.stderr)\n        return {**base, "archived": True, "already_archived": False, "archivedAt": None, "verified": False}\n',
