@@ -2,7 +2,8 @@
 branch: feat/sac-1627-architect-command
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3baa139af23cb73551cf6f675eed88fd031d86984b042eb7ae8b556d272dead1
+reviewed_code_sha256: bf6fc0aa5145791fc25cbe59c99a712571034bd72ca30c54422999624b596708
 reviewed_head: 5e464bf1ccc1337e5baf7afb561f5d6b101a843f
 findings_total: 18
 findings_real: 18
