@@ -3,17 +3,17 @@ branch: feat/kg-vps-543-session-waiting
 pr: pendente
 date: 2026-12-24
 reviewed_diff_sha256: pendente
-reviewed_head: 480491d31
-findings_total: 31
-findings_real: 30
-findings_blocking: 3
-tokens: 817249
-duration_min: 42
-findings_fixed: 30
+reviewed_head: abc79fe14
+findings_total: 33
+findings_real: 32
+findings_blocking: 4
+tokens: 915467
+duration_min: 47
+findings_fixed: 32
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "três subagentes de contexto isolado, um por leitura (717295fc7, fe7a2bdc9, 480491d31)"
-nota: "Contagem: cada achado numerado e cada mutante vivo contam um. Tokens somados dos transcritos das três leituras: entrada, escrita de cache e saída, sem a leitura de cache. O código escrito depois de 480491d31 não teve leitura isolada."
+reviewer: "quatro subagentes de contexto isolado, um por leitura (717295fc7, fe7a2bdc9, 480491d31, 063f4a06c)"
+nota: "Contagem: cada achado numerado e cada mutante vivo contam um. Tokens somados dos transcritos das quatro leituras: entrada, escrita de cache e saída, sem a leitura de cache. Depois de 063f4a06c só mudou texto (docstring, guia e este arquivo), lido pelo core e não por leitor isolado."
 ---
 
 # Passada adversarial: `feat/kg-vps-543-session-waiting`
@@ -30,6 +30,7 @@ estado e idade. O hook `session-waiting.sh` grava, por sessão, desde quando e p
 | 1ª | 717295fc7 | reprovado | 2 | 7 | 20 |
 | 2ª | fe7a2bdc9 | reprovado | 1 | 6, e 8 mutantes vivos | 7 |
 | 3ª | 480491d31 | aprovado | 0 | 6 mutantes vivos e a ressalva do `resume` | 15 |
+| 4ª, só a diferença | 063f4a06c | reprovado, salvo se virar limite com o texto certo | 1 | 1 | 5 |
 
 **Bloqueantes, curados com caso e mutante**
 
@@ -46,9 +47,14 @@ o guia diz que o `--operator` só rege o `calls`.
 espera de subagente; `idle` com registro de permissão ou pergunta degrada; o `claude` pendurado tem teto e cai com o grupo;
 disco cheio não deixa registro velho; a ordem da lista não muda a revisão. Os 8 mutantes vivos ganharam caso.
 
-**Da 3ª leitura, tratados depois dela (063f4a06c), sem nova leitura isolada:** os 6 mutantes vivos, na tabela abaixo, e o
+**Da 3ª leitura, tratados em 063f4a06c, que a 4ª leu:** os 6 mutantes vivos, na tabela abaixo, e o
 `SessionStart` com `source: resume`, que apagava a espera de subagente e deixava a fonte `measured` e vazia. Agora só sai a
 espera da conversa principal. Este é o achado fora de `findings_real`: não foi medido se um subagente sobrevive ao `resume`.
+
+**Da 4ª leitura:** depois de um `resume`, com a lista em `waiting`, a espera velha de um subagente empresta o motivo e a hora à
+pergunta nova. O item aparece, e nenhum «nada espera você» falso saiu em 42 sequências. O core aceitou como limite: apagar a
+espera poderia esconder um subagente vivo, que é o erro mais caro. O texto do hook, do guia e daqui dizia `degraded` sem
+essa exceção, e foi corrigido.
 
 ## Mutantes
 
@@ -71,6 +77,8 @@ espera da conversa principal. Este é o achado fora de `findings_real`: não foi
 
 - O servidor que morre durante uma leitura pendurada deixa aquele `claude` vivo.
 - A espera nova pode aparecer só uma consulta depois, porque a lista é lida em segundo plano.
-- A espera de subagente deixa a fonte `degraded` até o próximo `Stop` sem agente, mesmo que o subagente tenha morrido.
+- A espera de subagente fica até o próximo `Stop` sem agente, mesmo que ele tenha morrido: `degraded` com a lista em `idle`
+  ou `busy`; em `waiting`, item com o motivo e a hora da espera mais antiga.
+- O hook levou até 2,92 s com a máquina em carga 20; o teto é 3 s, e além dele o evento se perde.
 - **Não medido:** a bancada e o lint inteiros; o `kc-e2e` como está escrito; o hook disparado por uma sessão real nas
   leituras; o texto real de `waitingFor` numa permissão; se o Claude Code grava sozinho um nome com surrogate solto.
