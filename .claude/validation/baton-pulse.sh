@@ -2059,16 +2059,16 @@ epic_line = ' · '.join(x for x in ((f'épicos com fatia aberta, não ofertados 
                                   (f'hierarquia NÃO MEDIDA em {_no_parent} card(s) (sem o campo parent): épico entre eles é ofertado' if _no_parent else '')) if x)
 _skip_offer = set(REFUSED) | set(EPICS)
 OFFERS = []   # (sessão, dono, card, título, via, sid). Um card sai UMA vez: a sessão ociosa vem antes da vaga de agente
-offered_cards = set()
+offered_cards = set(_skip_offer)   # o recusado com prazo e o épico contam como já ofertados: o próximo entra no lugar
 def stag(s): return f'{s["name"] or "—"}·{s["sid"][:8]}'   # nome E sid: duas sessões com o mesmo nome não se confundem
 for s in sess_sorted:
     if s['cls'] == 'IDLE_WITH_BACKLOG':
         for cid, title in s['backlog']:
-            if cid in offered_cards or cid in _skip_offer: continue
+            if cid in offered_cards: continue
             offered_cards.add(cid); OFFERS.append((stag(s), '/'.join(s['labels']), cid, title, 'IDLE_WITH_BACKLOG', s['sid'], ADV.get(cid, '')))
     if s['cls'] == 'IDLE_WITH_QUEUE':   # nó com data futura e sem espera declarada: adiantável, então é oferta (o pulso não cala)
         for nid in s.get('adv_nodes', []):
-            if nid in offered_cards or nid in _skip_offer: continue
+            if nid in offered_cards: continue
             offered_cards.add(nid); OFFERS.append((stag(s), '/'.join(s['labels']), nid, NODE_LABEL.get(nid, ''), 'IDLE_WITH_QUEUE', s['sid'], ADV[nid]))
 slots, slots_note = None, ''
 _pulse_busy_ag, _pulse_mates = None, None   # SAC-1344: as medidas vão ao histórico e ao carimbo («-» = não medido)
@@ -2100,7 +2100,7 @@ else:
     if slots is not None and slots > 0 and self_s is not None and self_s['cls'] not in ('IDLE_WITH_BACKLOG', 'PARKED', 'PARK_UNMEASURED', 'UNREACHABLE'):
         # a vaga própria vai ao card de MAIOR prioridade (o backlog vem na ordem do task manager, não da prioridade): sem
         # isto um P4 tomava a vaga e o P1 subia à escada (2ª passada do refutador isolado do SAC-599, 30/11)
-        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards and c[0] not in _skip_offer],
+        for cid, title in sorted([c for c in self_s.get('backlog', []) if c[0] not in offered_cards],
                                  key=lambda c: (CARD_PRIO.get(c[0], 0) or 9))[:slots]:
             offered_cards.add(cid); OFFERS.append((stag(self_s), '/'.join(self_s['labels']), cid, title, 'vaga de agente', self_sid, ADV.get(cid, '')))
 if slots_note.startswith('vagas de agente NÃO'): gaps.append(slots_note)
