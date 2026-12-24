@@ -2,7 +2,8 @@
 branch: fix/kg-vps-574-regen-readonly
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d8c9bbc1161b2d2728523699f99b08c8622fb0c123c6c9604900820025d37ed4
+reviewed_code_sha256: 0ea36525e9cc6794f6924bf08300fdea5f0a2f7a3ed4ae72bbe93bc344a01c74
 reviewed_head: 493f16af18dc734b43db979affa38c60a38737f8
 findings_total: 6
 findings_real: 6
