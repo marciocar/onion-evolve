@@ -3,7 +3,7 @@
 #
 # Colunas (TAB): nome no /etc/caddy/conf.d · clone local (~/ = HOME de quem invoca) · ref lida · caminho no repo · hosts permitidos (vírgula) ·
 #   upstreams permitidos (vírgula, host:porta como o reverse_proxy os escreve), ou `file:<raiz absoluta>` (vhost estático)
-#   · a ref é a do ramo padrão do repo, medida em 2026-11-22 (os repos de serviço da VPS em `master`; o onion-messaging em `main`, medido em 2026-11-23). O script lê o blob COMMITADO na ref
+#   · a ref é a do ramo padrão do repo (salvo o hooks.caddy, que lê uma etiqueta: ver abaixo), medida em 2026-11-22 (os repos de serviço da VPS em `master`; o onion-messaging em `main`, medido em 2026-11-23). O script lê o blob COMMITADO na ref
 #     do clone local e não faz fetch: rode `git -C <clone> fetch` antes do ensaio para ler o que está no GitHub;
 #   · hosts e upstreams são o limite do repo, julgado no JSON do `caddy adapt`: site fora da coluna, reverse_proxy para
 #     upstream fora da coluna (a API admin :2019, o loopback de outro serviço), e, na linha de upstreams, file_server,
@@ -14,13 +14,18 @@
 #   · em TODA linha: matcher só da allowlist do script (sem expression), nenhum {file./{env. (nem em chave), nenhum
 #     {$VAR} nem a substring import no texto, e o segredo do marcador @@X@@ no alfabeto que o caddy-site-secrets.sh gera;
 #   · fonte ausente na ref (PR do repo ainda aberto) = pendente: o vivo fica como está.
+# hooks.caddy lê a etiqueta caddy-live do repo dele, e não a main (2026-12-24). A main de lá ganhou duas rotas públicas,
+# /queue/* e /hooks/pentest, para serviços que ainda não escutam nesta VPS; fora da coluna de upstreams, elas recusavam o
+# install inteiro, com os outros sites. Quem move a etiqueta é a dona do repo. ⚠️ Mudança na main de lá, correção e
+# desligamento inclusive, só chega com a etiqueta movida e o install rodado; o --check segue verde até ela mover. Para ligar
+# as rotas: os serviços no ar, as portas na coluna 6 e a etiqueta movida (card KG-vps-629).
 # Os nomes saem do que rodava em /etc/caddy/conf.d (librechat, vault, waha), do repo do gokapi, e dos vhosts que nasceram
 # nos repos depois (hooks, ticketai, supabase-ticket e panel).
 librechat.caddy	~/onion-vps-librechat	origin/master	caddy/librechat.caddy	chat.onionevolve.com	127.0.0.1:3025,127.0.0.1:8912
 vault.caddy	~/onion-vps-vaultwarden	origin/master	caddy/vault.caddy	vault.onionevolve.com	127.0.0.1:3020
 waha.caddy	~/onion-vps-waha	origin/master	caddy/waha.caddy	waha.onionevolve.com	127.0.0.1:3999
 gokapi.caddy	~/onion-vps-gokapi	origin/master	caddy/gokapi.caddy	transfer.onionevolve.com	127.0.0.1:3050
-hooks.caddy	~/onion-messaging	origin/main	caddy/hooks.caddy	hooks.onionevolve.com	127.0.0.1:8791
+hooks.caddy	~/onion-messaging	refs/tags/caddy-live	caddy/hooks.caddy	hooks.onionevolve.com	127.0.0.1:8791
 ticketai.caddy	~/ticket-ai	origin/main	caddy/ticketai.caddy	ticket.onionevolve.com	127.0.0.1:3070
 supabase-ticket.caddy	~/onion-vps-supabase	origin/main	caddy/supabase-ticket.caddy	supabase-ticket.onionevolve.com	127.0.0.1:3071
 panel.caddy	~/onion-vps-ops	origin/main	caddy/panel.caddy	panel.onionevolve.com	file:/var/www/onion-panel
