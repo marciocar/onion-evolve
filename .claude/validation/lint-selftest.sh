@@ -75491,6 +75491,9 @@ esac
 exit 0
 BP_SC
       chmod +x "${h}/bin/systemctl"; u="${h}/cfg/systemd/user"
+      # o texto da unit é heredoc expansível: crase num comentário dele RODA o comando. Medido em 2026-12-23: 12 sessões reais do
+      # claude por rodada, gravadas no registro de sessões da árvore real. O claude falso denuncia pelo rastro.
+      printf '#!/bin/sh\n: > "%s/claude-ran"\n' "${h}" > "${h}/bin/claude"; chmod +x "${h}/bin/claude"
       # o python3 falso só falha com -I (o modo em que o pulso roda): sem -I ele «importa», e o tm2 pega o install que esquece o -I
       mkdir -p "${h}/py"; printf '#!/bin/sh\n[ "$1" = -I ] && exit %s\nexit 0\n' "${BP_PYRC:-0}" > "${h}/py/python3"; chmod +x "${h}/py/python3"
       PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log" BPT_UNIT_PATH="${h}/py" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
@@ -75498,6 +75501,7 @@ BP_SC
       if [ -n "${BP_PYRC:-}" ]; then BP_WHY="sem yaml: apply rc=${rc2} · $(tail -n1 "${h}/o2")"
         [ "${rc2}" = 2 ] && [ ! -e "${u}/onion-baton-pulse.service" ] && ! [ -s "${h}/log2" ]; return; fi
       BP_WHY="dry rc=${rc} apply rc=${rc2} · $(tail -n1 "${h}/o2") · $(tr '\n' '|' < "${h}/log2")"
+      [ ! -e "${h}/claude-ran" ] || { BP_WHY="o instalador executou o claude ao montar o texto da unit"; return 1; }
       [ "${rc}" = 0 ] && [ "${rc2}" = 0 ] && ! grep -qE '(^| )(enable|start|daemon-reload)( |$)' "${h}/log" \
         && grep -qx 'Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin' "${u}/onion-baton-pulse.service" \
         && grep -qx 'Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main' "${u}/onion-baton-pulse.service" \
@@ -75512,6 +75516,9 @@ BP_SC
     cp "${tsut}" "${kt}/m2.sh"; sed -i '/^Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main/d' "${kt}/m2.sh"; rtm=1
     if _bp_tm "${kt}/m2.sh"; then rtm=0; fi
     _prove_mutation "baton-pulse: (tm1) ato do timer sem a exigência da main na unit (MUT)" "${kt}/c.sh" "${kt}/m2.sh" "${rti}" "${rtm}"
+    cp "${tsut}" "${kt}/m5.sh"; sed -i 's/onde mora o «claude»/onde mora o `claude`/' "${kt}/m5.sh"; rtm=1
+    if _bp_tm "${kt}/m5.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm1) ato do timer com crase viva no texto da unit (MUT)" "${kt}/c.sh" "${kt}/m5.sh" "${rti}" "${rtm}"
     # (tm2) python3 da unit sem yaml: o install --apply recusa (rc 2) antes de gravar ou ligar qualquer coisa
     rti=1; rtm=1; cp "${tsut}" "${kt}/m3.sh"
     sed -i 's/(o pulso sairia rc 2); nada mudou"; exit 2; fi/(o pulso sairia rc 2); nada mudou"; fi/' "${kt}/m3.sh"
