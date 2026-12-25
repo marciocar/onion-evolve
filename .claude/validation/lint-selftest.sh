@@ -76107,7 +76107,7 @@ BP_WIP
   local _wt; for _wt in '[beta] só no local|In Progress' '[alpha] repetido no local|In Progress' '[beta] já enviado|In Progress' '[beta] pronto|Backlog'; do
     KG_TASKS_ROOT="${wtl}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title "${_wt%|*}" --priority 2 --state "${_wt#*|}" >/dev/null 2>&1; done
   printf '{"remote": "SAC-998", "status": "sent"}\n' > "${wtl}/delivery/KG-vps-3.json"
-  _bpwip() { BATON_TM_PROVIDER=linear BP_WIP="${bl}/wip.json" BP_TMLOCAL="${wtl}" _bpbl "$@"; }
+  _bpwip() { BATON_TM_PROVIDER=linear BP_WIP="${BP_WIPF:-${bl}/wip.json}" BP_TMLOCAL="${BP_WIPL:-${wtl}}" _bpbl "$@"; }
   _bpwhy() { BP_WHY="$(grep -E '^wip' <<< "$1" | tr '\t' ' ' | tr '\n' '|' | head -c 900)"; }
   _bp_wip1() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
     grep -q "^wip${T}alpha${T}MEASURED${T}-${T}28800${T}4${T}task-manager${T}sem atualização há mais de 7 d: 2 · mais antigo: SAC-802 (20 d)\$" <<< "${a}"; }
@@ -76131,6 +76131,11 @@ BP_WIP
   _bp_wip5() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
     grep -q "^wip${T}gamma${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido\$" <<< "${a}"; }
   _bpcase "(wip5) data ausente sai «não medido», nunca zero" "None if _upd is None else max(0, now - _upd)" "0 if _upd is None else max(0, now - _upd)" _bp_wip5
+  # (wip5b) data à frente do relógio não vira «0 d»: sai «não medido»
+  printf '{"issues": [{"identifier": "SAC-810", "title": "[delta] futuro", "state": {"type": "started"}, "updatedAt": "2099-01-01T00:00:00Z"}]}\n' > "${bl}/wip-future.json"
+  _bp_wip5b() { local a; a="$(BP_WIPF="${bl}/wip-future.json" _bpwip "$1" --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}delta${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido\$" <<< "${a}"; }
+  _bpcase "(wip5b) data no futuro sai «não medido», nunca «0 d»" "_upd > now + WIP_FUTURE_S: _upd = None" "_upd > now + WIP_FUTURE_S: pass" _bp_wip5b
   # (wip6) leitura do provedor que falha é lacuna dita (PARTIAL com o local, UNMEASURED sem ele), nunca zero
   _bp_wip6() { local a b m; export BP_WIPFAIL=1; a="$(_bpwip "$1" --tsv)"; m="$(_bpwip "$1" --markdown)"; b="$(BP_TMQF="${sb}/sem-quota-fallback.py" _bpwip "$1" --tsv)"; unset BP_WIPFAIL; _bpwhy "${a}
 ${b}"
@@ -76138,6 +76143,15 @@ ${b}"
       && grep -q "^wip${T}-${T}UNMEASURED${T}-${T}${T}${T}task-manager${T}em andamento: NÃO MEDIDO" <<< "${b}" \
       && grep -q '^- em andamento: 2 card(s).*lacuna: linear NÃO MEDIDO' <<< "${m}"; }
   _bpcase "(wip6) leitura dos cards em andamento que falha é lacuna, nunca zero" "([] if wip_ok else [f'" "([] if True else [f'" _bp_wip6
+  # (wip6b) provedor fora e armazém local VAZIO (o repo que nunca caiu na cota): NÃO MEDIDO com a coluna vazia, nunca «0 card(s)»;
+  #         com as duas fontes lidas e nada em andamento, aí sim é zero medido
+  mkdir -p "${sb}/tm-local-empty"
+  _bp_wip6b() { local a b; export BP_WIPFAIL=1; a="$(BP_WIPL="${sb}/tm-local-empty" _bpwip "$1" --tsv)"; unset BP_WIPFAIL
+    b="$(BP_WIPL="${sb}/tm-local-empty" BP_WIPF="${bl}/wip-none.json" _bpwip "$1" --tsv)"; _bpwhy "${a}
+${b}"
+    grep -q "^wip${T}-${T}UNMEASURED${T}-${T}${T}${T}task-manager${T}em andamento: NÃO MEDIDO · lacuna: linear NÃO MEDIDO" <<< "${a}" \
+      && grep -q "^wip${T}-${T}MEASURED${T}-${T}${T}0${T}task-manager${T}em andamento: 0 card(s)\$" <<< "${b}"; }
+  _bpcase "(wip6b) provedor fora com o armazém local vazio é NÃO MEDIDO, nunca «0 card(s)»" "if wip_miss and not WIP_CARDS else (" "if not wip_ok and bl_local_n is None else (" _bp_wip6b
   # (wip7) a medida muda e o sha não; duas batidas no mesmo estado leem o provedor uma vez; o --quiet calado traz a linha
   _bp_wip7() { local st="${sb}/st-wip7-$(date +%N)" a b q; cp -r "${sb}/state-bl" "${st}"; cp -r "${sb}/state-bl" "${st}-b"; rm -f "${bl}/calls-wip"; export BP_ISSUES="${bl}/wip-none.json"
     a="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_WIP="${bl}/wip.json" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
@@ -76145,7 +76159,7 @@ ${b}"
     [ "$(wc -l < "${bl}/calls-wip")" = 1 ] && [ "$(stat -c %a "${st}"/wip-cache-*.json)" = 600 ] || { unset BP_ISSUES; return 1; }
     b="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}-b" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; unset BP_ISSUES
     BP_WHY="sha ${a} · sem nada em andamento ${b} · quiet: $(head -c 700 <<< "${q}" | tr '\n' '|')"
-    [ -n "${a}" ] && [ "${a}" = "${b}" ] && [ "$(wc -l <<< "${q}")" = 1 ] && grep -q '· sem mudança.* · em andamento: 6 card(s) · sem atualização há mais de 7 d: 2 (1 sem data, não medido) · alpha 4' <<< "${q}"; }
+    [ -n "${a}" ] && [ "${a}" = "${b}" ] && [ "$(wc -l <<< "${q}")" = 1 ] && grep -q '· sem mudança.* · em andamento: 6 card(s) · sem atualização há mais de 7 d: 2 (1 sem data válida, não medido) · alpha 4' <<< "${q}"; }
   _bpcase "(wip7) a medida não entra no sha nem acorda a batida, e lê o provedor uma vez por cache" \
     "state = {'s': sorted(" "state = {'wip': len(WIP_CARDS), 's': sorted(" _bp_wip7
   _bpcase "(wip7b) o cache curto vale para a leitura dos cards em andamento" '$((_now - _wm)) -lt "${_bttl}"' '$((_now - _wm)) -lt 0' _bp_wip7
