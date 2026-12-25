@@ -428,6 +428,7 @@ _twin_ok() {  # rc 0 = a GUARDA aceita o resíduo da MÃE para este gêmeo (SAC-
     <<< "$(_ci bash .claude/validation/review-artifact-check.sh . --format=tsv 2>/dev/null)"
 }
 
+_BASE_OK=""
 _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo a guarda calcula o hash
   # SOBRE O ÍNDICE (--cached) e exclui o próprio resíduo — então carimbar ANTES do commit faz o
   # pre-commit já encontrar o resíduo casando. A 1ª versão commitava as projeções e SÓ DEPOIS carimbava:
@@ -480,6 +481,13 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
     else
       die "o CÓDIGO mudou depois da revisão (hash de código ${rcode:0:12} → ${code:0:12}) — re-revise e ponha 'reviewed_diff_sha256: pendente' com o reviewed_head que o refutador leu (selo da fórmula antiga: ops/residue-reseal.sh antes do rebase); o motor não recarimba revisão que não houve"
     fi
+  fi
+  # A BASE DO SELO É A DO REMOTO? (KG-vps-644.) Só o --rebase busca a main; sem ele, numa cópia com a origin/main parada, o
+  # selo contava o código de outros PRs e saía errado e calado, como no pre-commit antes da KG-vps-641. Uma vez por rodada.
+  if [ "${_BASE_OK}" != 1 ]; then
+    why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
+    [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
+    _BASE_OK=1
   fi
   sed -i "s/^reviewed_diff_sha256: .*/reviewed_diff_sha256: ${sha}/" "${RES}"
   if grep -q '^reviewed_code_sha256:' "${RES}"; then sed -i "s/^reviewed_code_sha256: .*/reviewed_code_sha256: ${code}/" "${RES}"
