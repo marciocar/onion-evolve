@@ -18428,9 +18428,20 @@ run_pre_push_selftests() {
   sed 's/^  if \[ "${_BASE_OK}" != 1 \]; then$/  if false; then/' "${pf}" > "${d}/bv-mut/ops/pr-finalize.sh"
   if cmp -s "${pf}" "${d}/bv-mut/ops/pr-finalize.sh"; then record_fail "pr-finalize: (bv-MUT)" "a âncora do mutante sumiu"
   elif _bv bvm "${d}/bv-mut/ops/pr-finalize.sh"; then
-    if [ "${_bv_rc}" = 0 ] && grep -qE '^[0-9a-f]{64}$' <<< "${_bv_sha}"; then record_pass "pr-finalize: (bv-MUT) sem a conferência a rodada sela contra a base velha — (bv1) é load-bearing"
-    else record_fail "pr-finalize: (bv-MUT)" "rc=${_bv_rc} selo=${_bv_sha:0:12}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+    # o selo que sai é o ERRADO: o da origin/main velha, diferente do que a main do remoto dá
+    local _bv_old _bv_new; _bv_old="$(cd "${sb}/w" && git -c core.abbrev=40 diff --no-ext-diff --no-color origin/main HEAD -- . ':(exclude)docs/evolution/review' | sha256sum | cut -c1-64)"
+    _bv_new="$(cd "${sb}/w" && git -c core.abbrev=40 diff --no-ext-diff --no-color main HEAD -- . ':(exclude)docs/evolution/review' | sha256sum | cut -c1-64)"
+    if [ "${_bv_rc}" = 0 ] && [ "${_bv_sha}" = "${_bv_old}" ] && [ "${_bv_old}" != "${_bv_new}" ]; then record_pass "pr-finalize: (bv-MUT) sem a conferência a rodada grava o selo da base velha — (bv1) é load-bearing"
+    else record_fail "pr-finalize: (bv-MUT)" "rc=${_bv_rc} selo=${_bv_sha:0:12} velho=${_bv_old:0:12} certo=${_bv_new:0:12}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+    # (bv3) o selo errado que JÁ está no resíduo casa com a base velha: o ✅ da guarda não pode deixar a rodada passar
+    g="$(_pf "${sb}" -m bv3)"
+    if [ "${g}" = 1 ] && grep -q 'o selo não sai: .*velha.*rode: git fetch origin main' "${sb}/out"; then record_pass "pr-finalize: (bv3) selo errado já gravado e base velha → recusa, mesmo com a guarda dizendo ✅"
+    else record_fail "pr-finalize: (bv3)" "rc=${g}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
   fi
+  # (bv4) com o fetch recém-feito e o remoto fora do ar, o --check diz o mesmo que a rodada: mede na árvore de origem
+  if _new bv4 && git -C "${sb}/w" fetch -q origin main 2>/dev/null && mv "${sb}/remote.git" "${sb}/fora.git"; then
+    g="$(_pf "${sb}" --check)"; _pfc "(bv4) --check com o fetch recente e o remoto fora do ar → não inventa recusa" 0 "${g}" "${sb}"
+  else record_fail "pr-finalize: (bv4)" "não montou o remoto fora do ar"; fi
   # B1 — o motor NÃO LAVA resíduo
   if _new b1; then
     g="$(_pf "${sb}" -m t1)"; _pfc "resíduo novo (pendente) → carimba" 0 "${g}" "${sb}"

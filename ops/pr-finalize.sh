@@ -282,6 +282,7 @@ if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256
   fi
 fi
 _PRECOMMIT=0
+_BASE_OK=""; _SRC_ROOT="${ROOT}"   # a base do selo já foi conferida nesta rodada? e onde se confere (ver _restamp)
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"
   # ÍNDICE SUJO (2026-10-18, decisão do maestro): antes o motor RECUSAVA ("commite antes"), e o commit à mão
@@ -337,6 +338,8 @@ if [ "${REBASE}" = 1 ]; then
   _OWN_REBASE=0   # o rebase terminou (ou não deixou estado): nada mais a abortar
   git merge-base --is-ancestor origin/main HEAD || die "o rebase NÃO trouxe a origin/main para baixo do HEAD — nada a enviar"
   echo "PR-FINALIZE: rebaseado sobre origin/main @ $(git rev-parse --short origin/main)"
+  # o ramo sai agora da main que ESTA rodada buscou: a base do selo é essa, e a main andar durante a espera não a muda
+  [ "$(onion_r56_base_branch)" != main ] || _BASE_OK=1
 fi
 
 _kb_counts() {
@@ -428,13 +431,12 @@ _twin_ok() {  # rc 0 = a GUARDA aceita o resíduo da MÃE para este gêmeo (SAC-
     <<< "$(_ci bash .claude/validation/review-artifact-check.sh . --format=tsv 2>/dev/null)"
 }
 
-_BASE_OK=""
 _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo a guarda calcula o hash
   # SOBRE O ÍNDICE (--cached) e exclui o próprio resíduo — então carimbar ANTES do commit faz o
   # pre-commit já encontrar o resíduo casando. A 1ª versão commitava as projeções e SÓ DEPOIS carimbava:
   # depois de um --rebase o gate do commit de projeções reprovava pela REGRA 56 (PR aberto carrega
   # RESÍDUO da passada adversarial) antes de o carimbo chegar (dogfood no PR #924, 2026-10-05).
-  local out sha decl code rcode
+  local out sha decl code rcode why
   out="$(_ci bash .claude/validation/review-artifact-check.sh . 2>&1)"
   # ISENÇÃO DECLARADA da guarda (vocabulário fechado dela): o PR que edita SÓ o workflow do revisor não é
   # gateado por ele (ovo-galinha: a action se auto-pula). A guarda sai 0 com "⊘ fora de escopo"; antes o
@@ -449,6 +451,15 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
     return 0
   fi
   [ -f "${RES}" ] || die "resíduo ausente: ${RES} — escreva a passada adversarial (REGRA 56) e rode de novo"
+  # A BASE DO SELO É A DO REMOTO? (KG-vps-644.) Só o --rebase busca a main; sem ele, numa cópia com a origin/main parada, o
+  # selo contava o código de outros PRs e saía errado e calado, como no pre-commit antes da KG-vps-641. Vem ANTES do ✅: a
+  # guarda conta da mesma base velha, e um selo já errado casaria com ela. Uma vez por rodada, e na árvore de ORIGEM: o
+  # FETCH_HEAD é por worktree, e na descartável do --check o fetch recém-feito não apareceria.
+  if [ "${_BASE_OK}" != 1 ]; then
+    why="$(cd "${_SRC_ROOT}" && onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
+    [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
+    _BASE_OK=1
+  fi
   # `die` dentro de $(...) não aborta o script (maior 3 do Elenxo 2): o rc da substituição é lido aqui
   code="$(_codehash)" || exit 1
   grep -qE '^[0-9a-f]{64}$' <<< "${code}" || die "hash de código inválido ('${code}') — não carimbo nada"
@@ -465,7 +476,6 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   # entre aspas ou com espaço no fim (4 resíduos do acervo usam aspas) caía no ramo de resíduo novo e o
   # motor recarimbava código não revisado. Só o literal `pendente` declara revisão nova.
   decl="$(_field reviewed_diff_sha256)"
-  local why
   if [ "${decl}" = pendente ]; then
     # resíduo NOVO: a declaração de quem revisou — e ela tem de dizer O QUE viu (SAC-650): o reviewed_head, cujo código
     # tem de ser o de agora (mais só projeções e o próprio resíduo). Antes o carimbo gravava o que estivesse no índice.
@@ -481,13 +491,6 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
     else
       die "o CÓDIGO mudou depois da revisão (hash de código ${rcode:0:12} → ${code:0:12}) — re-revise e ponha 'reviewed_diff_sha256: pendente' com o reviewed_head que o refutador leu (selo da fórmula antiga: ops/residue-reseal.sh antes do rebase); o motor não recarimba revisão que não houve"
     fi
-  fi
-  # A BASE DO SELO É A DO REMOTO? (KG-vps-644.) Só o --rebase busca a main; sem ele, numa cópia com a origin/main parada, o
-  # selo contava o código de outros PRs e saía errado e calado, como no pre-commit antes da KG-vps-641. Uma vez por rodada.
-  if [ "${_BASE_OK}" != 1 ]; then
-    why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
-    [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
-    _BASE_OK=1
   fi
   sed -i "s/^reviewed_diff_sha256: .*/reviewed_diff_sha256: ${sha}/" "${RES}"
   if grep -q '^reviewed_code_sha256:' "${RES}"; then sed -i "s/^reviewed_code_sha256: .*/reviewed_code_sha256: ${code}/" "${RES}"
