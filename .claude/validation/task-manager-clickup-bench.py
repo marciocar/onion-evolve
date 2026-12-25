@@ -28,6 +28,8 @@ import http.server
 import json
 import os
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -115,13 +117,23 @@ class Handler(http.server.BaseHTTPRequestHandler):
         u = urllib.parse.urlsplit(self.path)
         q = urllib.parse.parse_qs(u.query)
         n = int(self.headers.get("Content-Length") or 0)
+        if st.get("rst") and method == "POST":   # derruba a conexão com o corpo ainda a caminho: é o URLError que não é «nem abriu»
+            self.rfile.read(1000)
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            self.close_connection = True
+            return self.connection.close()
         body = json.loads(self.rfile.read(n).decode("utf-8")) if n else None
         path = u.path
+        if st.get("redir"):
+            self.send_response(302)
+            self.send_header("Location", st["redir"])
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
         st["log"].append({"method": method, "path": path, "query": q, "body": body, "auth": self.headers.get("Authorization")})
         if st["force"]:
             code, obj = st["force"]
             return self._reply(code, obj)
-        if self.headers.get("Authorization") != TOKEN:
+        if self.headers.get("Authorization") != st.get("auth", TOKEN):
             return self._reply(401, {"err": "Token invalid", "ECODE": "OAUTH_025"})
         if not path.startswith("/api/v2/"):
             return self._reply(404, {"err": "Route not found", "ECODE": "APP_001"})
@@ -149,6 +161,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             lst = st["lists"].get(parts[1])
             if not lst:
                 return self._reply(404, {"err": "List not found", "ECODE": "LIST_001"})
+            if st.get("noid"):       # criou, e a resposta não diz o id
+                return self._reply(200, {})
             return self._write(lst, None, body)
         if len(parts) == 2 and parts[0] == "task" and method == "PUT":
             t = T.get(parts[1])
@@ -174,6 +188,16 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 st["n"] += 1
                 c = {"id": f"n{st['n']}", "comment_text": body.get("comment_text"), "date": str(9000 + st["n"]), "user": {"username": "bot"}}
                 cs.append(c)
+                if st.get("cut"):      # gravou, e a conexão cai antes da resposta; ou a resposta chega estragada
+                    self.close_connection = True
+                    if st["cut"] is not True:
+                        code, raw, size = st["cut"]
+                        self.send_response(code)
+                        if size != "omit":
+                            self.send_header("Content-Length", size or str(len(raw)))
+                        self.end_headers()
+                        self.wfile.write(raw)
+                    return None
                 return self._reply(200, {"id": c["id"], "hist_id": "h", "date": int(c["date"])})
             ordered = sorted(cs, key=lambda c: int(c["date"]), reverse=True)   # mais novo primeiro
             if "start" in q:
@@ -549,6 +573,92 @@ def c_http_error(d, scratch):
     return "" if rc == 1 and out is None and "HTTP 500" in err else f"rc={rc} {err[:160]}"
 
 
+def c_lost_reply(d, scratch):
+    html = b"<html>\n<b>proxy</b>\n</html>"
+    for name, cut in (("queda", True), ("502", (502, html, None)), ("504", (504, html, None)), ("408", (408, b"", None)),
+                      ("500 cortado", (500, b"Internal\n", "900")), ("200 cortado", (200, b'{"id": "n', "omit")),
+                      ("200 curto", (200, b'{"id": "n', "900")), ("html", (200, html, None)), ("vazio", (200, b"", None)),
+                      ("bytes", (200, b"\xff\xfe", None)), ("lista", (200, b"[]", None)), ("fundo", (200, b"[" * 200000, None))):
+        with Fake() as f:
+            f.store["cut"] = cut
+            rc, out, err = run(d, f, "comment.add", "p0000001", "nota")
+            n = [c["comment_text"] for c in f.store["comments"]["p0000001"]].count("nota")
+        if not (rc == 1 and out is None and n == 1 and "PODE ter entrado" in err[:200] and "Traceback" not in err and len(err.splitlines()) == 1):
+            return f"{name}: rc={rc} gravados={n} {err[-200:]}"
+    return ""
+
+
+def c_lost_elsewhere(d, scratch):
+    """A dúvida também no envio interrompido (URLError) e no item.create sem id."""
+    big = os.path.join(scratch, "big.md")
+    with open(big, "w", encoding="utf-8") as fh:
+        fh.write("x" * 8_000_000)
+    with Fake() as f:
+        f.store["rst"] = True
+        rc, out, err = run(d, f, "comment.add", "p0000001", "--body-file", big)
+        if rc != 1 or out is not None or "falha de rede falando" not in err or "PODE ter entrado" not in err[:200]:
+            return f"envio interrompido: rc={rc} {err[-200:]}"
+    with Fake() as f:
+        f.store["noid"] = True
+        rc, out, err = run(d, f, "item.create", "--title", "t", "--list", "L1")
+    return "" if rc == 1 and out is None and "PODE ter entrado" in err else f"item.create sem id: rc={rc} {err[-200:]}"
+
+
+def c_token_stays(d, scratch):
+    """302 não leva o token a outro host, e o erro que o ecoa não o põe no stderr, nem cortado ao meio."""
+    with Fake() as f, Fake() as other:
+        f.store["redir"] = f"http://127.0.0.1:{other.port}/api/v2/task/p0000001"
+        rc, out, err = run(d, f, "item.read", "p0000001")
+        if rc != 1 or other.store["log"]:
+            return f"seguiu o 302: rc={rc} pedidos no outro host={len(other.store['log'])} {err[-160:]}"
+        f.store["redir"] = None
+        for pad in (0, 500 - len('{"err": "') - 6):
+            f.store["force"] = (500, {"err": "x" * pad + TOKEN})
+            rc, out, err = run(d, f, "item.read", "p0000001")
+            if rc != 1 or TOKEN[:6] in err:
+                return f"token no stderr (pad {pad}): rc={rc} {err[-120:]}"
+        f.store["force"] = (200, {"err": TOKEN})
+        rc, out, err = run(d, f, "item.read", "p0000001")
+        if rc != 1 or TOKEN[:6] in err:
+            return f"token no erro do corpo: rc={rc} {err[-120:]}"
+        f.store["force"] = None
+        rc, out, err = run(d, f, "item.read", "p0000001", token=TOKEN + "\r\n")
+        if rc != 0 or not out:
+            return f"token com sobra no fim: rc={rc} {err[-120:]}"
+        f.store["auth"] = "Bearer " + TOKEN      # OAuth: o valor vai como veio
+        rc, out, err = run(d, f, "item.read", "p0000001", token="Bearer " + TOKEN)
+        if rc != 0 or not out:
+            return f"token OAuth: rc={rc} {err[-120:]}"
+        f.store["force"] = (200, {"err": TOKEN})
+        rc, out, err = run(d, f, "item.read", "p0000001", token="Bearer " + TOKEN)
+        if rc != 1 or TOKEN[:6] in err:
+            return f"token OAuth ecoado: rc={rc} {err[-120:]}"
+        f.store["force"] = None
+        rc, out, err = run(d, f, "item.read", "p0000001", token=TOKEN + "\nx")
+    return "" if rc == 2 and "nada foi enviado" in err and TOKEN[:6] not in err else f"token com quebra no meio: rc={rc} {err[-120:]}"
+
+
+def c_clear_refusal(d, scratch):
+    """Recusa clara e leitura não falam em escrita que pode ter entrado."""
+    with Fake() as f:
+        f.store["cut"] = (400, b'{"err": "no"}', None)
+        rc, out, err = run(d, f, "comment.add", "p0000001", "nota")
+        if rc != 1 or out is not None or "PODE" in err or "HTTP 400" not in err:
+            return f"400: rc={rc} {err[-200:]}"
+        f.store["force"] = (502, {"err": "gateway"})
+        rc, out, err = run(d, f, "item.read", "p0000001")
+    return "" if rc == 1 and out is None and "PODE" not in err and "HTTP 502" in err else f"leitura: rc={rc} {err[-200:]}"
+
+
+def c_bad_endpoint(d, scratch):
+    dead = "http://127.0.0.1:1"     # o proxy morto impede que o mutante chegue ao ClickUp real
+    for url in ("http://localhost:9", "http://127.0.0.1:9/a b", "http://127.0.0.1:9/a\n", "http://127.0.0.1:9\n", "http://127.0.0.1:99999/"):
+        rc, out, err = run(d, None, "item.read", "p0000001", extra_env={"TM_CLICKUP_ENDPOINT": url, "https_proxy": dead, "HTTPS_PROXY": dead})
+        if rc != 2 or out is not None or "TM_CLICKUP_ENDPOINT recusado" not in err:
+            return f"{url!r}: rc={rc} {err[:160]}"
+    return ""
+
+
 def c_err_in_200(d, scratch):
     with Fake() as f:
         # com cara de task válida: só a leitura do `err` separa erro de sucesso
@@ -588,12 +698,41 @@ CASES = [
     ("project", "project.list (spaces → folders → lists + soltas) e project.read com os status", c_project),
     ("id_validate", "id.validate: nativo e custom passam, lixo reprova", c_id_validate),
     ("http_error", "HTTP 500 → rc 1, nada em stdout", c_http_error),
+    ("lost_reply", "resposta perdida do comment.add → rc 1, uma linha que diz a dúvida, sem traceback (SAC-1027)", c_lost_reply),
+    ("clear_refusal", "recusa clara (4xx) e leitura não falam em escrita que pode ter entrado", c_clear_refusal),
+    ("lost_elsewhere", "envio interrompido e item.create sem id dizem que a escrita PODE ter entrado", c_lost_elsewhere),
+    ("token_stays", "o token não segue o 302 nem sai no stderr", c_token_stays),
+    ("bad_endpoint", "TM_CLICKUP_ENDPOINT malformado é recusado, nunca cai no ClickUp real", c_bad_endpoint),
     ("err_in_200", "corpo com `err` e status 200 → rc 1, nunca sucesso", c_err_in_200),
     ("unimplemented", "verbo fora do executável (attachment.read) → rc 2", c_unimplemented_verb),
 ]
 
 # Cada mutante reverte UMA cura na CÓPIA do clickup.py e EXIGE o FAIL do caso nomeado.
 MUTANTS = [
+    ('    except (OSError, http.client.HTTPException, ValueError) as e:', '    except ZeroDivisionError as e:', "lost_reply"),
+    ('    lost = "" if method == "GET" else DOUBT', '    lost = ""', "lost_reply"),
+    ('    lost = "" if method == "GET" else DOUBT', '    lost = DOUBT', "clear_refusal"),
+    ("{'' if refused else lost}", '', "lost_reply"),
+    ("{'' if refused else lost}", '{lost}', "clear_refusal"),
+    ('400 <= e.code < 500 and e.code != 408', '400 <= e.code < 500', "lost_reply"),
+    ('        except (OSError, http.client.HTTPException) as cut:', '        except ZeroDivisionError as cut:', "lost_reply"),
+    ('sem JSON legível em {method} {path}{lost}', 'sem JSON legível em {method} {path}', "lost_reply"),
+    ('o id do comentário criado{DOUBT}', 'o id do comentário criado', "lost_reply"),
+    ('        _WROTE.append(path)', '        pass', "lost_reply"),
+    ("{'' if unsent else lost}", '', "lost_elsewhere"),
+    ('o id da task criada{DOUBT}', 'o id da task criada', "lost_elsewhere"),
+    ('build_opener(_NoRedirect)', 'build_opener()', "token_stays"),
+    ('""), key)).strip()', '""), key))', "token_stays"),
+    ('(?i:bearer )?', '', "token_stays"),
+    ('_SECRETS.update((token, token.split()[-1]))', '_SECRETS.add(token)', "token_stays"),
+    ('if not re.fullmatch(r"(?i:bearer )?[!-~]+", token):', 'if False:', "token_stays"),
+    ('    except (ValueError, RecursionError) as e:', '    except ValueError as e:', "lost_reply"),
+    ('super().__init__(_scrub(str(msg)))', 'super().__init__(str(msg))', "token_stays"),
+    ('_scrub(e.read().decode("utf-8", "replace"))[:500]', 'e.read().decode("utf-8", "replace")[:500]', "token_stays"),
+    ('(/[!-~]*)?', '(/[ -~]*)?', "bad_endpoint"),
+    ('    m = re.fullmatch(', '    m = re.match(', "bad_endpoint"),
+    ('int(m[1]) < 65536', 'True', "bad_endpoint"),
+    ('elif _override:', 'elif False:', "bad_endpoint"),
     ('headers = {"Authorization": token,', 'headers = {"Authorization": "Bearer " + token,', "auth_no_bearer"),
     ('params.update({"include_subtasks": "true",', 'params.update({"subtasks": "true",', "subtask_list"),
     ('params.update({"include_subtasks": "true",', 'params.update({"subtasks": "true",', "read_full"),

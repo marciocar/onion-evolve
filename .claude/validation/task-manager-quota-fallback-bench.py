@@ -16,12 +16,14 @@ Saída: `ok   …` por verde, `FALHA (n):` com `- …`; última linha com as con
 """
 import concurrent.futures
 import http.server
+import io
 import importlib.util
 import json
 import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -49,6 +51,7 @@ class Linear:
         self.quota_msg, self.rate_msg = "usage limit exceeded", "Rate limit exceeded"
         self.normalize = False      # o provider reescreve o markdown que recebe num issueUpdate: «* x» volta «- x»
         self.issues, self.comments, self.relations = [], [], []
+        self.garble, self.rereads, self.reads = None, [], 0   # estrago da resposta do commentCreate e de cada releitura
         self.link_fail = []  # KG-63: as próximas respostas do issueRelationCreate, uma por pedido: pass | 500 | 429 | rate |
         # ratecode (RATELIMITED com outra frase) | ratemsg (só a frase) | limit (recusa que contém «limit») | slow | quota
         self.create("11111111-1111-4111-8111-111111111111", {"title": "Card que já existia", "description": ""})
@@ -87,6 +90,46 @@ _REFUSED.bind(("127.0.0.1", 0))
 REFUSED_PORT = _REFUSED.getsockname()[1]
 
 
+def _err(msg, code_http=200, **ext):
+    return code_http, json.dumps({"errors": [{"message": msg, **({"extensions": ext} if ext else {})}]}).encode(), None
+
+
+# As respostas estragadas do SAC-1027, as mesmas no envio e na releitura: (código, corpo, Content-Length declarado)
+GARBLED = {"html": (200, b"<html>\n<b>proxy</b>\n</html>", None), "empty": (200, b"", None), "bytes": (200, b"\xff\xfe", None),
+           "list": (200, b"[]", None), "shape": (200, b'{"data": {"issue": {"comments": null}}}', None),
+           "noid": (200, b'{"data": {"commentCreate": {"success": true}}}', None),
+           "cut": (200, b'{"data": {"comm', "omit"), "short": (200, b'{"data": {"comm', "900"), "500cut": (500, b"Internal\n", "900"),
+           "502": (502, b"<html>\nbad gateway\n</html>", None), "408": (408, b"timeout", None),
+           "internal": (200, b'{"errors": [{"message": "Internal server error"}]}', None),
+           # falha interna dita por escrito, com o comentário já gravado: só o tipo decide, nunca o texto
+           "timedout": _err("Request timed out"), "ise": _err("Something went wrong", code="INTERNAL_SERVER_ERROR"),
+           "lock": _err("Lock timeout", type="lock timeout"), "unexp": _err("Unexpected error", type="internal error"),
+           "graphql": _err("Service unavailable", type="graphql error"), "ise400": _err("Bad", 400, code="INTERNAL_SERVER_ERROR"),
+           "untyped400": _err("Bad", 400), "ise401": _err("Bad", 401, type="internal error"),
+           "mixed": (200, b'{"errors": [{"message": "a", "extensions": {"type": "invalid input"}}, {"message": "b"}]}', None),
+           "partial": (200, b'{"data": {"commentCreate": {"success": true}}, "errors": [{"message": "a", "extensions": {"type": "forbidden"}}]}', None),
+           "boom": (200, b'{"errors": "boom"}', None), "five": (200, b'{"errors": 5}', None), "zero": (200, b'{"errors": 0}', None),
+           "exttext": (200, b'{"errors": [{"message": "x", "extensions": "boom"}]}', None), "strs": (200, b'{"errors": ["boom"]}', None),
+           "exttext400": (400, b'{"errors": [{"message": "x", "extensions": "boom"}]}', None), "five400": (400, b'{"errors": 5}', None),
+           "cuterr401": (401, b'{"errors": [{"mess', None), "short401": (401, b"Bad", "900"),
+           # 4xx que não é da porta (401, 403, 429) e não traz `errors`: não prova que o comentário ficou de fora
+           "html400": (400, b"<html>\nnao\n</html>", None), "json400": (400, b'{"error": "Internal server error"}', None),
+           "cut400": (400, b'{"err', "omit"), "empty400": (400, b"", None), "typed502": _err("Bad", 502, type="invalid input"),
+           "typed408": _err("Bad", 408, type="invalid input"), "contra": _err("Bad", type="invalid input", code="INTERNAL_SERVER_ERROR"),
+           "deep": (200, b"[" * 200000, None), "deep400": (400, b"[" * 200000, None)}
+# e as recusas claras: não gravam, e o erro sai como veio, sem releitura
+REFUSALS = {"no": (200, b'{"data": {"commentCreate": {"success": false}}}', None), "403": (403, b"<html>\nnao\n</html>", None),
+            "429": (429, b"", None),
+            "401": _err("Authentication required", 401), "typed400": _err("nao", 400, type="invalid input"),
+            **{t: _err("nao", type=t) for t in ("invalid input", "User Error", "authentication error", "forbidden", "feature not accessible",
+                                                "ratelimited", "usage limit exceeded")}, "ratecode": _err("nao", code="RATELIMITED"),
+            "quotaise": _err("usage limit exceeded", code="INTERNAL_SERVER_ERROR")}
+GARBLED_SIDE = {"attachstr": (200, b'{"data": {"attachmentCreate": "x"}}', None)}
+KEY = "lin_fake_bench"
+ECHO = {"echo500": (500, b"x" * 494 + KEY.encode(), None), "echo200": _err("chave " + KEY, type="forbidden"), "echobad": (200, KEY.encode(), None),
+        "echoshape": (200, json.dumps({"errors": KEY}).encode(), None), "echoshapecut": (200, json.dumps({"errors": "a" * 292 + KEY}).encode(), None)}
+
+
 def make_handler(lin):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -99,8 +142,37 @@ def make_handler(lin):
             self.end_headers()
             self.wfile.write(raw)
 
+        def garbled(self, kind):
+            code, raw, size = (302, b"", None) if kind == "302" else {**GARBLED, **GARBLED_SIDE, **REFUSALS, **ECHO}[kind]
+            self.send_response(code)
+            if kind == "302":
+                self.send_header("Location", lin.elsewhere)
+            if size != "omit":
+                self.send_header("Content-Length", size or str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+            self.close_connection = True
+
         def err(self, msg, code=200):
             self.out({"errors": [{"message": msg}]}, code)
+
+        def do_PUT(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            if lin.mode == "badput":      # resposta que não é HTTP
+                self.wfile.write(b"lixo\r\n\r\n")
+                self.close_connection = True
+                return
+            if lin.mode == "rstput":      # a conexão é cortada à força
+                self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                self.connection.shutdown(socket.SHUT_RD)
+                self.rfile.close(), self.wfile.close(), self.connection.close()
+                self.wfile = io.BytesIO()     # o http.server ainda dá flush nela
+                self.close_connection = True
+                return
+            if lin.mode == "dropput":     # a conexão cai sem resposta
+                self.close_connection = True
+                return
+            self.out({})
 
         def do_POST(self):
             req = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -116,6 +188,12 @@ def make_handler(lin):
                 full = len(lin.issues) >= lin.cap
                 if (is_issue and full) or (not is_issue and lin.mode == "quotacomment"):
                     return self.err(lin.quota_msg, 400 if lin.mode == "quota400" else 200)
+                if lin.garble in REFUSALS and not is_issue:      # recusa clara: não grava
+                    return self.garbled(lin.garble)
+                if lin.mode == "eatcomment" and not is_issue:     # a conexão cai antes de gravar
+                    lin.mode = None
+                    self.close_connection = True
+                    return None
                 uid = inp.get("id") or f"gerado-{len(lin.issues)}-{len(lin.comments)}"
                 if any(r["id"] == uid for r in lin.issues + lin.comments):
                     return self.err("Entity with this id already exists")
@@ -130,6 +208,12 @@ def make_handler(lin):
                 if lin.mode == ("dropissue" if is_issue else "dropcomment"):
                     lin.mode = None
                     self.close_connection = True      # criou lá, e a resposta nunca chega
+                    return None
+                if lin.garble and not is_issue:       # gravou, e a resposta chega estragada
+                    return self.garbled(lin.garble)
+                if lin.mode == "dropcomment-deaf" and not is_issue:   # grava, some, e a releitura também falha
+                    lin.mode = "auth"
+                    self.close_connection = True
                     return None
                 return self.out({"data": data})
             if "issueRelationCreate(" in q:
@@ -155,11 +239,15 @@ def make_handler(lin):
                     return self.err("Entity not found: Issue")
                 lin.relations.append({"id": f"rel-{len(lin.relations) + 1}", **inp})
                 return self.out({"data": {"issueRelationCreate": {"success": True, "issueRelation": {"id": f"rel-{len(lin.relations)}", "type": inp["type"]}}}})
+            if lin.mode == "strshape" and ("issueUpdate(" in q or "fileUpload(" in q):
+                return self.out({"data": {"issueUpdate": "x", "fileUpload": "x"}})
+            if "attachmentCreate(" in q:
+                return self.garbled("502" if lin.mode == "badattach" else "attachstr")
             if "issueUpdate(" in q:
                 row = lin.find(v["id"])
                 if row is None or lin.mode == "noupdate" or (lin.mode == "nostate" and "stateId" in v["in"]):
                     return self.err("Entity not found: Issue" if row is None else "Internal server error")
-                row.update({k: v["in"][k] for k in ("title", "description") if k in v["in"]})
+                row.update({k: v["in"][k] for k in ("title", "description", "dueDate") if k in v["in"]})
                 if lin.normalize and "description" in v["in"]:
                     row["description"] = row["description"].replace("* ", "- ")
                 if "stateId" in v["in"]:
@@ -167,12 +255,23 @@ def make_handler(lin):
                     row["state"] = {"id": v["in"]["stateId"], "name": "Done" if done else "Backlog",
                                     "type": "completed" if done else "backlog"}
                 return self.out({"data": {"issueUpdate": {"success": True, "issue": lin.view(row)}}})
+            if "fileUpload(" in q:
+                here = f"http://127.0.0.1:{self.server.server_address[1]}/put"
+                return self.out({"data": {"fileUpload": {"success": True, "uploadFile": {"uploadUrl": here, "assetUrl": "https://up.example/a.txt", "headers": []}}}})
             if "workflowStates(" in q:
                 return self.out({"data": {"workflowStates": {"nodes": [{"id": "s", "name": "Backlog", "type": "backlog"},
                                                                        {"id": "s-qa", "name": "QA", "type": "started"},
                                                                        {"id": "s-done", "name": "Done", "type": "completed"}]}}})
             if "issue(id" in q:
                 row = lin.find(v["id"])
+                if "IssueComments" in q:
+                    lin.reads += 1
+                    kind = lin.rereads.pop(0) if lin.rereads else None
+                    if kind in GARBLED or kind == "302":
+                        return self.garbled(kind)
+                    if kind in ("late", "trunc"):
+                        conn = {"nodes": [], "pageInfo": {"hasNextPage": kind == "trunc", "endCursor": None}}
+                        return self.out({"data": {"issue": {**lin.view(row), "comments": conn}}})
                 return self.out({"data": {"issue": lin.view(row)}}) if row else self.err("Entity not found: Issue")
             if "issues(" in q:
                 term = v["f"]["title"]["containsIgnoreCase"].lower()
@@ -367,6 +466,184 @@ def c_comment(tm=None):
     w.lin.mode = None
     rc, _, _ = w.run("sync")
     need(rc == 0 and [c["body"] for c in w.lin.comments] == [body, "segunda"], f"2º comentário: rc {rc} {w.lin.comments}")
+
+
+def c_lost_comment(tm=None):
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.mode = "dropcomment"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out.get("body") == "nota" and "entrou em SAC-1" in err, f"entrou e não foi reconhecido: rc {rc} {out} {err[:200]}")
+    need(len(w.lin.comments) == 1, f"duplicou: {w.lin.comments}")
+    w.lin.mode = "eatcomment"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")     # o comentário antigo de texto igual não conta como entrega
+    m = re.search(r"--id ([0-9a-f-]{36})", err)
+    need(rc == 1 and not out and "não aparece em SAC-1" in err and m, f"não entrou: rc {rc} {out} {err[:200]}")
+    rc, _, err = w.run("comment.add", "SAC-1", "nota", "--id", m[1])
+    need(rc == 0 and [c["body"] for c in w.lin.comments] == ["nota", "nota"], f"a repetição pedida falhou: rc {rc} {err[:200]}")
+    w.lin.mode = "dropcomment-deaf"
+    rc, out, err = w.run("comment.add", "SAC-1", "dúvida")
+    need(rc == 1 and not out and "NÃO CONFIRMADO" in err and w.lin.comments[-1]["id"] in err, f"dúvida mal dita: rc {rc} {out} {err[:200]}")
+
+
+def c_garbled_reply(tm=None):
+    """Toda resposta que não é recusa clara é perda: relê, acha pelo id e sai rc 0 com um comentário só."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    for kind in GARBLED:
+        w.lin.garble, before = kind, len(w.lin.comments)
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 0 and out and out.get("id") == w.lin.comments[-1]["id"] and "entrou em SAC-1" in err, f"{kind}: rc {rc} {err[:200]}")
+        need(len(w.lin.comments) == before + 1, f"{kind}: gravou {len(w.lin.comments) - before}")
+
+
+def c_reread(tm=None):
+    """A releitura insiste, e a que falha, vem estragada ou truncada diz «NÃO CONFIRMADO» com o --id cedo."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.garble = "502"
+    for first in ("late", "html"):       # a 1ª releitura não vê ou falha, a 2ª acha
+        w.lin.rereads = [first]
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 0 and out and out.get("id") == w.lin.comments[-1]["id"], f"desistiu na 1ª releitura ({first}): rc {rc} {err[:200]}")
+    for kind in ("html", "cut", "500cut", "list", "shape", "trunc"):
+        w.lin.rereads = [kind] * 9
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 1 and not out and "NÃO CONFIRMADO" in err[:200] and f"--id {w.lin.comments[-1]['id']}" in err[:200],
+             f"{kind}: rc {rc} {err[:300]}")
+        need(len(err.strip().splitlines()) == 1 and "Traceback" not in err, f"{kind}: mais de uma frase: {err[:400]}")
+
+
+def c_no_reread(tm=None):
+    """Recusa clara e quem trouxe o --id não releem: o erro sai como veio."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.reads = 0
+    for kind in REFUSALS:
+        if kind == "quotaise":
+            continue
+        w.lin.garble = kind
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 1 and not out and w.lin.reads == 0 and "--id" not in err, f"{kind}: rc {rc} releituras {w.lin.reads} {err[:200]}")
+    w.lin.garble = "quotaise"       # a cota vale mais que o código interno: vai para o kg local, sem releitura
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out.get("pending_sync") and w.lin.reads == 0, f"cota com código interno: rc {rc} releituras {w.lin.reads} {out} {err[:200]}")
+    for n, kind in enumerate(("502", "noid")):
+        w.lin.garble = kind
+        rc, out, err = w.run("comment.add", "SAC-1", "nota", "--id", f"00000000-0000-4000-8000-00000000000{n}")
+        need(rc == 1 and not out and w.lin.reads == 0, f"com --id, {kind}: rc {rc} releituras {w.lin.reads} {err[:200]}")
+
+
+def c_side_comments(tm=None):
+    """due_date.set e attachment.add também comentam: id próprio, a mesma releitura, e a dúvida manda repetir só o comentário."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    note = os.path.join(w.repo, "a.txt")
+    with open(note, "w", encoding="utf-8") as fh:
+        fh.write("anexo")
+    verbs = {"o prazo foi gravado": ("due_date.set", "SAC-1", "2026-12-31", "--set-by", "maestro"), "o arquivo subiu": ("attachment.add", "SAC-1", note)}
+    for done, call in verbs.items():
+        w.lin.garble, w.lin.rereads, before = "502", [], len(w.lin.comments)
+        rc, out, err = w.run(*call)
+        cid = w.lin.comments[-1]["id"] if w.lin.comments else "-"
+        need(rc == 0 and cid in json.dumps(out) and len(w.lin.comments) == before + 1, f"{call[0]}: rc {rc} {out} {err[:300]}")
+        w.lin.rereads = ["html"] * 9
+        rc, out, err = w.run(*call)
+        need(rc == 1 and not out and "NÃO CONFIRMADO" in err[:200] and f"comment.add SAC-1 --id {w.lin.comments[-1]['id']}" in err[:260]
+             and done in err and "comente antes" not in err and len(err.splitlines()) == 1, f"{call[0]}, dúvida: rc {rc} {err[:400]}")
+
+
+def c_side_shapes(tm=None):
+    """A queda no PUT e a forma estragada fora do comentário saem numa frase, e o vínculo que falha não manda repetir o anexo."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    note = os.path.join(w.repo, "a.txt")
+    with open(note, "w", encoding="utf-8") as fh:
+        fh.write("anexo")
+    add = ("attachment.add", "SAC-1", note)
+    for mode, call, want in (("dropput", add, "falha de rede no PUT"), ("badput", add, "falha de rede no PUT"), ("rstput", add, "falha de rede no PUT"), ("strshape", add, "forma inesperada"),
+                             ("strshape", ("due_date.set", "SAC-1", "2026-12-31", "--set-by", "maestro"), "forma inesperada")):
+        w.lin.mode = mode
+        rc, out, err = w.run(*call)
+        need(rc == 1 and not out and want in err and len(err.splitlines()) == 1 and not w.lin.comments, f"{mode} {call[0]}: rc {rc} {err[-300:]}")
+    w.lin.mode, w.lin.garble, w.lin.rereads = None, "502", ["html"] * 9
+    rc, out, err = w.run(*add, "--as-attachment", "yes")
+    need(rc == 1 and not out and "NÃO CONFIRMADO" in err[:200] and "o vínculo em anexos nem foi tentado" in err, f"comentário perdido com vínculo: rc {rc} {err[-300:]}")
+    w.lin.garble, w.lin.rereads = None, []
+    for mode in ("badattach", None):
+        w.lin.mode, before = mode, len(w.lin.comments)
+        rc, out, err = w.run(*add, "--as-attachment", "yes")
+        need(rc == 1 and not out and len(w.lin.comments) == before + 1 and f"comment:{w.lin.comments[-1]['id']}: não repita" in err[:200]
+             and len(err.splitlines()) == 1, f"vínculo {mode}: rc {rc} {err[:300]}")
+
+
+def c_key_shape(tm=None):
+    """A quebra de linha no fim da chave é sobra; no meio, recusa sem rede e sem mostrar a chave."""
+    w = World(tm)
+    w.extra = {"LINEAR_API_KEY": KEY + "\r\n"}
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out and len(w.lin.comments) == 1, f"sobra no fim: rc {rc} {err[-200:]}")
+    w.extra = {"LINEAR_API_KEY": "Bearer " + KEY}      # token OAuth: o valor vai como veio, e o eco sem o prefixo também não sai
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out and len(w.lin.comments) == 2, f"Bearer: rc {rc} {err[-200:]}")
+    w.lin.garble = "echo200"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota", "--id", "00000000-0000-4000-8000-000000000020")
+    need(rc == 1 and not out and KEY[:5] not in err, f"Bearer ecoado: rc {rc} {err[-200:]}")
+    w.lin.garble, before = None, len(w.lin.comments)
+    for tail in ("\nx", " x", "é"):
+        w.extra = {"LINEAR_API_KEY": KEY + tail}
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 2 and not out and "nada foi enviado" in err and KEY[:5] not in err and len(w.lin.comments) == before, f"chave {tail!r}: rc {rc} {err[-200:]}")
+
+
+def c_redirect(tm=None):
+    """302 não se segue, na escrita nem na leitura: o token não chega ao outro host."""
+    w, other = World(tm), World(tm)
+    got = []
+    class Spy(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            got.append(self.headers.get("Authorization"))
+            self.send_error(500)
+        do_POST = do_GET
+    other.srv.RequestHandlerClass = Spy
+    w.lin.elsewhere = f"http://127.0.0.1:{other.port}/x"
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    w.lin.garble = "302"
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 0 and out and not got, f"escrita: rc {rc} no outro host {got} {err[:200]}")
+    w.lin.rereads = ["302"] * 9
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 1 and "NÃO CONFIRMADO" in err and not got, f"leitura: rc {rc} no outro host {got} {err[:200]}")
+
+
+def c_echo(tm=None):
+    """Um servidor que devolve o token no erro não o põe no stderr, nem cortado ao meio."""
+    w = World(tm)
+    w.extra = {"TM_LINEAR_NO_PAUSE": "1", "TM_LINEAR_TIMEOUT": "5"}
+    for n, kind in enumerate(ECHO):
+        w.lin.garble = kind
+        rc, out, err = w.run("comment.add", "SAC-1", "nota", "--id", f"00000000-0000-4000-8000-00000000001{n}")
+        need(rc == 1 and not out and KEY[:5] not in err and "Traceback" not in err, f"{kind}: rc {rc} {err[-200:]}")
+
+
+def c_bad_endpoint(tm=None):
+    w = World(tm)
+    # sem a barra final a costura não casa; o proxy morto impede que o mutante chegue ao Linear real
+    w.extra = {"TM_LINEAR_ENDPOINT": f"http://127.0.0.1:{w.port}", **{k: f"http://127.0.0.1:{REFUSED_PORT}" for k in ("https_proxy", "HTTPS_PROXY")}}
+    rc, out, err = w.run("comment.add", "SAC-1", "nota")
+    need(rc == 2 and not out and "TM_LINEAR_ENDPOINT recusado" in err, f"costura malformada seguiu: rc {rc} {err[:200]}")
+    for tail in ("", "/a b", "/a\n"):
+        w.extra["TM_LINEAR_ENDPOINT"] = f"http://127.0.0.1:{w.port}{tail}"
+        rc, out, err = w.run("comment.add", "SAC-1", "nota")
+        need(rc == 2 and not out and "TM_LINEAR_ENDPOINT recusado" in err, f"costura {tail!r} seguiu: rc {rc} {err[:200]}")
+    del w.extra["TM_LINEAR_ENDPOINT"]
+    for tail in ("", "/a b", "/a\n"):
+        w.extra["TM_LINEAR_UPLOADS_BASE"] = f"http://127.0.0.1:{w.port}{tail}"
+        rc, out, err = w.run("item.read", "SAC-1")
+        need(rc == 2 and not out and "TM_LINEAR_UPLOADS_BASE recusado" in err, f"costura dos anexos {tail!r} seguiu: rc {rc} {err[:200]}")
 
 
 def c_gate(tm=None):
@@ -1033,6 +1310,16 @@ CASES = [
     ("crash", "queda entre criar e marcar não duplica card nem comentário", c_crash),
     ("full", "sync sem espaço para com rc 3 e nada se perde", c_sync_full),
     ("comment", "comentário recusado por cota (entrada padrão) sobe inteiro, sem criar issue", c_comment),
+    ("lostcomment", "resposta perdida do comment.add: relê e diz se entrou, se não aparece ou se não confirmou (SAC-1027)", c_lost_comment),
+    ("garbled", "resposta estragada depois do envio (HTML, vazia, cortada, 5xx, 408) é perda: relê e acha", c_garbled_reply),
+    ("reread", "a releitura insiste; a que falha ou vem truncada diz NÃO CONFIRMADO com o --id nos 200 primeiros caracteres", c_reread),
+    ("noreread", "recusa clara e --id dado não releem", c_no_reread),
+    ("sidecomments", "due_date.set e attachment.add releem pelo id próprio, e a dúvida manda repetir só o comentário", c_side_comments),
+    ("redirect", "302 não leva o token a outro host, na escrita nem na leitura", c_redirect),
+    ("echo", "o token devolvido no erro não sai no stderr", c_echo),
+    ("sideshapes", "queda no PUT e forma estragada saem numa frase; o vínculo que falha não manda repetir o anexo", c_side_shapes),
+    ("keyshape", "chave com quebra de linha: no fim é sobra, no meio recusa sem mostrar", c_key_shape),
+    ("badendpoint", "TM_LINEAR_ENDPOINT malformado é recusado, nunca cai no Linear real", c_bad_endpoint),
     ("gate", "o portão de busca vale no caminho local e enxerga os pendentes", c_gate),
     ("unrecorded", "sem conseguir gravar no local, o rc é o da recusa, nunca 0", c_not_recorded),
     ("parallel", "4 criações e 3 syncs ao mesmo tempo: nada se perde, nada duplica", c_parallel),
@@ -1071,6 +1358,66 @@ CASES = [
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
+    ("resposta perdida sem releitura", LI, "        return _comment_after_loss(iss, cid, e, verb)\n", "        raise\n", "lostcomment"),
+    ("resposta perdida vira sucesso", LI, "        if hit:\n", "        if True:\n", "lostcomment"),
+    ("releitura que falha vira «não aparece»", LI, "        raise TmError(f\"NÃO CONFIRMADO: ", "        raise TmError(f\"", "lostcomment"),
+    ("relê uma vez só", LI, "    for wait_s in REREAD_PAUSES:\n", "    for wait_s in REREAD_PAUSES[:1]:\n", "reread"),
+    ("releitura estragada escapa", LI, "        except Exception as e:\n            doubt", "        except TmError as e:\n            doubt", "reread"),
+    ("releitura truncada vira certeza", LI, '"a releitura veio truncada" if trunc else None', "None", "reread"),
+    ("o aviso de truncado fala por cima do veredito", LI, 'iss["id"], quiet=True)', 'iss["id"])', "reread"),
+    ("o --id sai tarde", LI, "; {again}. Causa: {why}\")\n    raise", ". Causa: {why}; {again}\")\n    raise", "reread"),
+    ("relê com --id dado", LI, "        if not reread or e.refused or e.rc == 2:", "        if e.refused or e.rc == 2:", "noreread"),
+    ("relê com --id dado e resposta sem comentário", LI, "        if not reread:\n            raise lost\n", "", "noreread"),
+    ("relê em qualquer erro", LI, "        if not reread or e.refused or e.rc == 2:", "        if not reread:", "noreread"),
+    ("recusa dita pelo provedor vira perda", LI, 'r.get("success") is False:', "False:", "noreread"),
+    ("5xx deixa de ser perda", LI, "clear = 400 <= e.code < 500 and e.code != 408", "clear = e.code >= 400", "garbled"),
+    ("408 deixa de ser perda", LI, "clear = 400 <= e.code < 500 and e.code != 408", "clear = 400 <= e.code < 500", "garbled"),
+    ("erro interno em 200 vira recusa", LI, "err.refused = _all_refused(errors) and ", "err.refused = ", "garbled"),
+    ("200 sem JSON escapa", LI, "    except (ValueError, RecursionError) as e:\n        raise TmError(f\"resposta do Linear sem", "    except ZeroDivisionError as e:\n        raise TmError(f\"resposta do Linear sem", "garbled"),
+    ("corpo do erro cortado escapa", LI, "        except (OSError, http.client.HTTPException) as cut:", "        except ZeroDivisionError as cut:", "garbled"),
+    ("sucesso sem comentário passa", LI, "    if not (isinstance(r, dict) and r.get(\"success\") and isinstance(r.get(\"comment\"), dict) and r[\"comment\"].get(\"id\")):", "    if False:", "garbled"),
+    ("tipo interno entra na lista de recusas", LI, 'REFUSED_TYPES = {', 'REFUSED_TYPES = {"internal error", ', "garbled"),
+    ("graphql error entra na lista de recusas", LI, 'REFUSED_TYPES = {', 'REFUSED_TYPES = {"graphql error", ', "garbled"),
+    ("tipo não nomeia recusa", LI, "str(kind).strip().lower() in REFUSED_TYPES", "False", "noreread"),
+    ("RATELIMITED não nomeia recusa", LI, 'or code == "RATELIMITED" or', "or", "noreread"),
+    ("basta o 1º erro ser recusa", LI, "    for e in errors:\n        if not isinstance(e, dict):\n            return False", "    for e in errors[:1]:\n        if not isinstance(e, dict):\n            return False", "garbled"),
+    ("401 sem tipo vira dúvida", LI, "untyped_ok=e.code in REFUSED_STATUS", "untyped_ok=False", "noreread"),
+    ("400 sem tipo vira recusa", LI, "untyped_ok=e.code in REFUSED_STATUS", "untyped_ok=clear", "garbled"),
+    ("401 com tipo interno vira recusa", LI, 'not (untyped_ok and not e.get("extensions"))', "not untyped_ok", "garbled"),
+    ("status manda no corpo", LI, "        if body_errors:       #", "        if False:       #", "noreread"),
+    ("corpo de erros cortado vira recusa", LI, """ and '"errors"' not in raw""", "", "garbled"),
+    ("corpo ilegível vira recusa", LI, "in REFUSED_STATUS and legible and", "in REFUSED_STATUS and", "garbled"),
+    ("400 sem errors vira recusa", LI, "err.refused = e.code in REFUSED_STATUS and", "err.refused = clear and", "garbled"),
+    ("403 e 429 sem errors viram dúvida", LI, "REFUSED_STATUS = (401, 403, 429)", "REFUSED_STATUS = (401,)", "noreread"),
+    ("código interno perde para o tipo", LI, 'if code == "INTERNAL_SERVER_ERROR" and not _quota_reason([e]):', "if False:", "garbled"),
+    ("JSON fundo demais escapa", LI, "    except (ValueError, RecursionError) as e:", "    except ValueError as e:", "garbled"),
+    ("JSON fundo demais no erro escapa", LI, "(ValueError, AttributeError, RecursionError)", "(ValueError, AttributeError)", "garbled"),
+    ("token OAuth recusado", LI, '(?i:bearer )?', "", "keyshape"),
+    ("token OAuth ecoado sem o prefixo escapa", LI, "_SECRETS.update((key, key.split()[-1]))", "_SECRETS.add(key)", "keyshape"),
+    ("corte à força no PUT escapa", LI, "    except (OSError, http.client.HTTPException) as e:   # queda", "    except http.client.HTTPException as e:   # queda", "sideshapes"),
+    ("resposta que não é HTTP no PUT escapa", LI, "    except (OSError, http.client.HTTPException) as e:   # queda", "    except OSError as e:   # queda", "sideshapes"),
+    ("cota com código interno vira dúvida", LI, " and not _quota_reason([e]):   # contradiz", ":   # contradiz", "noreread"),
+    ("cala o vínculo não tentado", LI, "' · o vínculo em anexos nem foi tentado' if", "'' if", "sideshapes"),
+    ("queda no PUT escapa", LI, "    except (OSError, http.client.HTTPException) as e:   # queda", "    except ZeroDivisionError as e:   # queda", "sideshapes"),
+    ("forma de texto escapa", LI, "(KeyError, TypeError, ValueError, AttributeError) as e:", "(KeyError, TypeError, ValueError) as e:", "sideshapes"),
+    ("vínculo que falha cala o comentário gravado", LI, 'raise TmError(f"{kept}. Causa: {\' \'.join(str(e).split())}", e.rc)', "raise", "sideshapes"),
+    ("chave com sobra no fim falha", LI, '""), key)).strip()', '""), key))', "keyshape"),
+    ("chave inválida chega ao http.client", LI, 'if not re.fullmatch(r"(?i:bearer )?[!-~]+", key):', "if False:", "keyshape"),
+    ("errors fora de forma cortado antes da limpeza", LI, "_scrub(str(errors))[:300]", "str(errors)[:300]", "echo"),
+    ("errors fora de forma escapa", LI, "    if errors is not None and not (", "    if False and not (", "garbled"),
+    ("extensions em texto escapa", LI, "return x if isinstance(x, dict) else {}", "return x or {}", "garbled"),
+    ("dado parcial vira recusa", LI, " and not (isinstance(data, dict) and any(data.values()))", "", "garbled"),
+    ("prazo comenta sem releitura", LI, "str(uuid.uuid4()), verb=True)\n    except", "str(uuid.uuid4()), reread=False)\n    except", "sidecomments"),
+    ("anexo comenta sem releitura", LI, "str(uuid.uuid4()), verb=True)\n        except", "str(uuid.uuid4()), reread=False)\n        except", "sidecomments"),
+    ("dúvida do prazo manda repetir o comando", LI, 'que não duplica" if verb else', 'que não duplica" if False else', "sidecomments"),
+    ("segue redirecionamento", LI, "build_opener(_NoRedirect)", "build_opener()", "redirect"),
+    ("token sai na mensagem", LI, "super().__init__(_scrub(str(msg)))", "super().__init__(str(msg))", "echo"),
+    ("token cortado ao meio escapa", LI, 'raw = _scrub(e.read().decode("utf-8", "replace"))', 'raw = str(e.read().decode("utf-8", "replace"))', "echo"),
+    ("costura aceita espaço no caminho", LI, "(/[!-~]*)?", "(/[ -~]*)?", "badendpoint"),
+    ("costura aceita sobra no fim", LI, "    m = re.fullmatch(", "    m = re.match(", "badendpoint"),
+    ("releitura por qualquer comentário", LI, 'if c["id"] == cid), None)', "if True), None)", "lostcomment"),
+    ("costura dos anexos malformada ignorada", LI, "elif _uploads_override:\n", "elif False:\n", "badendpoint"),
+    ("costura malformada ignorada", LI, "elif _override:\n", "elif False:\n", "badendpoint"),
     ("sem queda local", QF, '    return reason_of(r) == "quota"', "    return False", "local"),
     ("qualquer erro vira cota", QF,
      '        return json.loads(r.stdout).get("reason")\n    except (ValueError, AttributeError):\n        return None',
@@ -1148,7 +1495,7 @@ MUTANTS = [
     ("retentativa sem teto", QF, "            if tries[sig] >= cap:", "            if False:", "linkcap"),
     ("rede sem motivo", LI, 'falando com o Linear: {e.reason}", reason="transient")', 'falando com o Linear: {e.reason}")', "linknet"),
     ("tempo esgotado sem motivo", LI, '{type(e).__name__}: {e}", reason="transient")', '{type(e).__name__}: {e}")', "linknet"),
-    ("RATELIMITED ignorado", LI, '(e.get("extensions") or {}).get("code") == "RATELIMITED"', 'False', "linkrate"),
+    ("RATELIMITED ignorado", LI, '_ext(e).get("code") == "RATELIMITED"', 'False', "linkrate"),
     ("frase de taxa ignorada", LI, 'RATE_RE.search(str(e.get("message", "")))', 'False', "linkrate"),
     ("RATE_RE solto", LI, r'RATE_RE = re.compile(r"^\s*rate ?limit(ed)?\b", re.I)', 'RATE_RE = re.compile(r"limit", re.I)', "linkrate"),
     ("Linear duplica a simétrica", LI, 'ltype == "related" and any(', 'False and any(', "linksym"),

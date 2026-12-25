@@ -28,19 +28,30 @@
 #   · status é da LIST: resolvido contra GET /list/{id}, nunca inventado.
 # O que NÃO foi medido ao vivo por este executável está declarado no tsv (unverified) e em clickup-executavel.md.
 import datetime
+import http.client
 import json
 import os
 import re
+import socket
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 
+def _loopback(url, need_path):
+    """A costura de teste vale só assim, inteira: http://127.0.0.1:<porta> e um caminho sem espaço nem controle. O resto é recusado."""
+    m = re.fullmatch(r"http://127\.0\.0\.1:(\d{1,5})(/[!-~]*)?", url)
+    return bool(m) and int(m[1]) < 65536 and bool(m[2] or not need_path)
+
+
 API_BASE = "https://api.clickup.com/api/v2"
 # Costura de teste da bancada: TM_CLICKUP_ENDPOINT só é aceito em loopback (o token nunca sai para outro host).
 _override = os.environ.get("TM_CLICKUP_ENDPOINT", "")
-if re.match(r"^http://127\.0\.0\.1:\d+(/|$)", _override):
+if _loopback(_override, False):
     API_BASE = _override.rstrip("/")
+elif _override:
+    print("tm (clickup): TM_CLICKUP_ENDPOINT recusado: a forma é http://127.0.0.1:<porta>[/<caminho>]", file=sys.stderr)
+    sys.exit(2)
 
 # Verbos que ESTE executável implementa (ids do vocabulário de interface.md §Capacidades).
 # A declaração (clickup.capabilities.tsv) acompanha; o que nenhuma sessão mediu ao vivo fica `unverified` lá.
@@ -100,9 +111,26 @@ STATUS_SYNONYMS = {
 }
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Redirecionamento não se segue: o urllib leva o cabeçalho Authorization junto, e o token iria para outro host (medido
+    2026-12-24 com 302). O 3xx vira HTTPError e, numa escrita, dúvida."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+_SECRETS = set()   # o token lido nesta execução: um servidor que ecoa o cabeçalho não pode pô-lo no stderr
+
+
+def _scrub(text):
+    for s in _SECRETS:
+        text = text.replace(s, "[token]")
+    return text
+
+
 class TmError(Exception):
     def __init__(self, msg, rc=1):
-        super().__init__(msg)
+        super().__init__(_scrub(str(msg)))
         self.rc = rc
 
 
@@ -130,13 +158,25 @@ def _file_value(path, key):
 
 
 def _setting(key):
-    return os.environ.get(key, "") or _file_value(os.environ.get("TM_ENV_FILE", ""), key)
+    # strip: um .env com CRLF ou um segredo de CI com quebra no fim chega aqui com a sobra
+    return (os.environ.get(key, "") or _file_value(os.environ.get("TM_ENV_FILE", ""), key)).strip()
+
+
+# O ClickUp não aceita id do cliente, então a escrita não se confere sozinha: depois do envio, tudo que não for recusa clara
+# (4xx, erro no corpo) ou conexão que nem abriu diz a dúvida, em vez de mandar repetir (SAC-1027). Vem ANTES do detalhe:
+# quem chama corta o stderr em 200 caracteres.
+DOUBT = "; a escrita PODE ter entrado: confira (comment.list, item.read) antes de repetir"
+_WROTE = []   # escritas que o provedor aceitou nesta execução: a forma inesperada depois delas também é dúvida
 
 
 def api(method, path, params=None, body=None):
+    lost = "" if method == "GET" else DOUBT
     token = _setting("CLICKUP_API_TOKEN")
     if not token:
         raise TmError("CLICKUP_API_TOKEN ausente (nem no ambiente, nem no .env) — rode /meta:setup-integration", 2)
+    if not re.fullmatch(r"(?i:bearer )?[!-~]+", token):   # o prefixo é de quem usa token OAuth; o resto o http.client recusaria, com o valor na mensagem
+        raise TmError("CLICKUP_API_TOKEN tem espaço ou caractere inválido no meio; nada foi enviado", 2)
+    _SECRETS.update((token, token.split()[-1]))   # com o prefixo e sem ele
     url = API_BASE + path
     if params:
         url += "?" + urllib.parse.urlencode(params, doseq=True)
@@ -146,18 +186,31 @@ def api(method, path, params=None, body=None):
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with _OPENER.open(req, timeout=30) as resp:
             raw = resp.read().decode("utf-8")
     except urllib.error.HTTPError as e:
-        detail = e.read().decode("utf-8", "replace")[:500]
+        try:
+            detail = " ".join(_scrub(e.read().decode("utf-8", "replace"))[:500].split())   # limpa antes do corte
+        except (OSError, http.client.HTTPException) as cut:   # o corpo do erro também pode vir cortado
+            detail = f"(corpo ilegível: {type(cut).__name__})"
+        refused = 400 <= e.code < 500 and e.code != 408
         hint = " (limite de requisições: espere e repita)" if e.code == 429 else ""
-        raise TmError(f"HTTP {e.code} do ClickUp em {method} {path}{hint}: {detail}")
+        raise TmError(f"HTTP {e.code} do ClickUp em {method} {path}{hint}{'' if refused else lost}: {detail}")
     except urllib.error.URLError as e:
-        raise TmError(f"falha de rede falando com o ClickUp: {e.reason}")
-    payload = json.loads(raw) if raw.strip() else {}
+        unsent = isinstance(e.reason, (ConnectionRefusedError, socket.gaierror))
+        raise TmError(f"falha de rede falando com o ClickUp{'' if unsent else lost}: {e.reason}")
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        # a queda depois do envio (tempo esgotado, conexão cortada, bytes que não são texto) não vem em URLError
+        raise TmError(f"falha de rede ou tempo esgotado falando com o ClickUp em {method} {path}{lost}: {type(e).__name__}: {e}")
+    try:
+        payload = json.loads(raw) if raw.strip() else {}
+    except (ValueError, RecursionError) as e:
+        raise TmError(f"resposta do ClickUp sem JSON legível em {method} {path}{lost}: {e}")
     # erro no corpo com status 2xx também é ERRO, nunca sucesso parcial silencioso
     if isinstance(payload, dict) and payload.get("err"):
         raise TmError(f"ClickUp devolveu erro em {method} {path}: {payload.get('err')} ({payload.get('ECODE', 'sem ECODE')})")
+    if method != "GET":
+        _WROTE.append(path)
     return payload
 
 
@@ -517,7 +570,7 @@ def _create(o, parent=None):
     # tags FORA do corpo: aplicadas depois, pelo endpoint próprio, e conferidas na releitura
     created = api("POST", f"/list/{list_id}/task", None, body)
     if not created.get("id"):
-        raise TmError("o ClickUp não devolveu o id da task criada")
+        raise TmError(f"o ClickUp não devolveu o id da task criada{DOUBT}")
     _verify_echo(body, created)
     done, after = _apply_tags(created["id"], add=tags)
     v = _task_view(after or created)
@@ -709,7 +762,7 @@ def v_comment_add(args):
     r = api("POST", f"/task/{t['id']}/comment", None,
             {"comment_text": body, "notify_all": str(o.get("notify-all", "")).lower() in ("yes", "true", "1")})
     if not r.get("id"):
-        raise TmError("o ClickUp não devolveu o id do comentário criado")
+        raise TmError(f"o ClickUp não devolveu o id do comentário criado{DOUBT}")
     return {"task": t["id"], "id": str(r["id"]), "date": r.get("date"), "date_iso": _iso(r.get("date")), "text": body}
 
 
@@ -839,7 +892,7 @@ def main(argv):
         return e.rc
     except (KeyError, TypeError, ValueError, AttributeError) as e:
         # forma de resposta inesperada: erro do provedor nomeado, nunca traceback cru nem sucesso
-        print(f"tm (clickup): resposta do ClickUp em forma inesperada ({type(e).__name__}: {e})", file=sys.stderr)
+        print(_scrub(f"tm (clickup): resposta do ClickUp em forma inesperada{DOUBT if _WROTE else ''} ({type(e).__name__}: {e})"), file=sys.stderr)
         return 1
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0

@@ -204,7 +204,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._reply({"data": {"issueUpdate": {"success": True, "issue": row}}})
         if "commentCreate" in q:
             if s["force"] == "comment_errors":
-                return self._errors("Entity not found: Issue")
+                return self._reply({"data": None, "errors": [{"message": "Entity not found: Issue", "extensions": {"type": "invalid input"}}]})
             if s["force"] == "comment_503":
                 self.send_error(503)
                 return None
@@ -394,15 +394,16 @@ def c_set_by_clear(d):
 def c_note_fails(d):
     with Fake("comment_fail") as f:
         rc, out, err = tm(d, f, "due_date.set", "SAC-70", "2026-11-30", "--set-by", "maestro")
-        return "" if rc == 1 and "NÃO" in err else f"rc={rc} {out} {err[:120]}"
+        return "" if rc == 1 and "comente antes de seguir" in err else f"rc={rc} {out} {err[:120]}"
 
 
 def c_note_graphql_error(d):
     # medido: comentar em issue arquivada devolve errors, depois de o prazo já ter sido gravado
-    for force in ("comment_errors", "comment_503"):
+    # recusa clara manda comentar; o 503 é dúvida (SAC-1027) e manda repetir só o comentário, com o id
+    for force, says in (("comment_errors", "comente antes de seguir"), ("comment_503", "comment.add SAC-70 --id ")):
         with Fake(force) as f:
             rc, out, err = tm(d, f, "due_date.set", "SAC-70", "2026-11-30", "--set-by", "maestro")
-            if rc != 1 or "o prazo foi gravado" not in err or "NÃO" not in err or "Traceback" in err:
+            if rc != 1 or "o prazo foi gravado" not in err or says not in err or "Traceback" in err:
                 return f"{force}: rc={rc} {out} {err[:160]}"
     return ""
 
@@ -1694,12 +1695,12 @@ MUTANTS = [
     (V, '    if not this_path["measured"]:\n        warnings.append', '    if False:\n        warnings.append', "t-unm2"),
     (V, '    elif this_path["coverage"] < LOW_SERVED_COVERAGE:', "    elif False:", "t-low"),
     (L, '    if who is None:\n', "    if False:\n", "d-nuse"),
-    (L, '    except TmError as e:\n        raise TmError(f"{iss[\'identifier\']}: o prazo', '    except ZeroDivisionError as e:\n        raise TmError(f"{iss[\'identifier\']}: o prazo', "d-nerr"),
+    (L, '    except TmError as e:\n        if e.refused:\n', '    except ZeroDivisionError as e:\n        if e.refused:\n', "d-nerr"),
     (L, '    if at + 1 >= len(args) or not args[at + 1].strip():', '    if at + 1 >= len(args):', "d-nuse"),
     (L, 'body = f"Prazo {due} fixado à mão por {who}." if due', 'body = f"Prazo {due}." if due', "d-note"),
     (L, 'else f"Prazo removido por {who}."', 'else "Prazo removido."', "d-nclr"),
     (L, '    if note:\n        body += f" {note}"\n', '', "d-note"),
-    (L, 'if not (data.get("commentCreate") or {}).get("success"):\n        raise TmError(f"{iss[\'identifier\']}: o prazo', 'if False:\n        raise TmError(f"{iss[\'identifier\']}: o prazo', "d-nfail"),
+    (L, '    if isinstance(r, dict) and r.get("success") is False:', '    if False:', "d-nfail"),
     (V, '"totals": sorted(r["queue_h"] - age + r["work_h"] for r in waiting)}, detail', '"totals": sorted(r["work_h"] for r in waiting)}, detail', "t-out"),
     (V, '"queue": sorted(r["queue_h"] - age for r in waiting)', '"queue": sorted(r["queue_h"] for r in waiting)', "t-sep2"),
     (V, '    if len(waiting) >= MIN_SAMPLE:\n        return {"basis"', '    if waiting:\n        return {"basis"', "t-few"),
