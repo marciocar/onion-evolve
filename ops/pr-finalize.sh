@@ -515,8 +515,8 @@ elif [ -f .claude/validation/review-artifact-check.sh ]; then
     || { printf '%s\n' "${_sch}" >&2; die "o resíduo está fora do esquema — corrija e rode de novo (nada rodou ainda: nem pré-voo, nem lint)"; }
   # a base do selo, AQUI: antes da espera pela vez (que passa dos 15 min em que o fetch vale) e na árvore de origem (o
   # FETCH_HEAD é por worktree, e a descartável do --check não tem o seu). A main andar depois não muda o ponto de saída do
-  # ramo. LIMITE: no PR empilhado muda, se a mãe entrar durante a espera; é o mesmo que ela entrar logo depois da rodada, e
-  # quem refaz o selo é o rebase do PR que ficou atrás da main.
+  # ramo. LIMITE: no PR empilhado muda, se a mãe entrar durante a espera; é o mesmo que ela entrar logo depois da rodada. Quem
+  # barra é o merge verificado, que mede o PR atrás da base; o rebase então muda o código, e o selo pede re-revisão.
   _base_check
 fi
 
