@@ -261,7 +261,7 @@
 # Uso:  bash .claude/validation/baton-pulse.sh [<repo>] [--markdown|--tsv] [--quiet] [--since <iso|epoch>]
 #                [--last-sha <sha>] [--idle-min N] [--stall-min N] [--peers <arquivo.json|->] [--no-peers] [--no-family]
 #                [--skip-repo <caminho>]... [--no-gh] [--self <sessionId>] [--max-interactive N] [--no-backlog] [--record]
-#                [--linear-archive-apply] [--snapshot] [--diary]
+#                [--linear-archive-apply] [--snapshot] [--diary] [--pr-census]
 #       bash .claude/validation/baton-pulse.sh --refuse <card> --reason "<motivo>" [--for <N>h|<N>m] [--self <sessionId>]
 #       bash .claude/validation/baton-pulse.sh [<repo>] --check-cap   (o teto: decisão vigente × medidor × docs; rc 0|1)
 # Env (bancada; todo override ativo é DECLARADO na saída):
@@ -288,6 +288,10 @@
 #   + rename) para o painel da vps-ops; falha, saída parcial ou cabeçalho diferente não substitui o anterior. Os alarmes
 #   locais saem em «Com o maestro», no --tsv (kind alarm) e no --quiet, onde não deixam a batida calar. Detalhe no bloco
 #   do --snapshot abaixo e no leitor de alarmes do Python.
+# CENSO DE PRs PARA A MESA DO MAESTRO (KG-vps-572): --pr-census grava em ${ONION_CALLS_DIR:-$XDG_STATE_HOME/onion/calls}/
+#   decide-latest.tsv o censo DESTA batida (o mesmo decide-census, com --measure; sem 2ª rodada), que a fonte `merge` do
+#   scene_calls.py lê. Os repos de fora vêm de foreign-repos.txt na mesma pasta (um dono/nome por linha, # comenta): estado
+#   local, nunca nome no repo. Detalhe no bloco do censo abaixo. Não combina com --snapshot, --tsv nem --no-gh.
 # TETO DO LINEAR (SAC-727, 2026-12-03): no --markdown, a seção «Teto de ativos do Linear» chama o ops/linear-archive.sh (core-only;
 #   fora do core a seção não aparece). Sem --linear-archive-apply é DRY-RUN (diz quantos ativos e o que arquivaria); com
 #   ele, acima do limiar (230) faz backup integral e arquiva os concluídos e cancelados, nunca card aberto nem épico com fatia
@@ -313,7 +317,7 @@ AGENT_CAP_DEFAULT="5"
 # O único lugar dos dois números. Fase 1: só aviso.
 WIP_WARN_DEFAULT="3"
 WIP_CAP_DEFAULT="5"
-BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"; DIARY="0"
+BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"; DIARY="0"; PRC="0"
 SNAPSHOT="0"; SNAP_CONFLICT=""; SNAP_ARGS=()
 # o cabeçalho de colunas do --tsv é CONTRATO do retrato (--snapshot): o painel da vps-ops lê o pulse-latest.tsv por coluna.
 # Mudou o cabeçalho no Python, o --snapshot recusa gravar até este valor mudar junto (e o consumidor ser avisado).
@@ -347,12 +351,15 @@ while [ $# -gt 0 ]; do
     --record) RECORD="1" ;;
     --linear-archive-apply) LARCH_APPLY="1" ;;
     --diary) DIARY="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --diary" ;;
+    --pr-census) PRC="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --pr-census" ;;
     --*) echo "baton-pulse: opção desconhecida: $1" >&2; exit 2 ;;
     *) REPO="$1" ;;
   esac
   shift
 done
 [ "${DIARY}" = 1 ] && [ "${FMT}" = "--tsv" ] && { echo "baton-pulse: --diary não combina com --tsv (o diário grava a partir do pulso do relatório)" >&2; exit 2; }
+[ "${PRC}" = 1 ] && [ "${FMT}" = "--tsv" ] && { echo "baton-pulse: --pr-census não combina com --tsv" >&2; exit 2; }
+[ "${PRC}" = 1 ] && [ "${NOGH}" = 1 ] && { echo "baton-pulse: --pr-census não combina com --no-gh (sem o gh não há PR medido)" >&2; exit 2; }
 case "${STALL}" in ''|*[!0-9]*|0) echo "baton-pulse: --stall-min inválido (${STALL}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${IDLE}" in ''|*[!0-9]*|0) echo "baton-pulse: --idle-min inválido (${IDLE}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${MAXI}" in ''|*[!0-9]*|0) echo "baton-pulse: --max-interactive inválido (${MAXI}) — inteiro >= 1" >&2; exit 2 ;; esac
@@ -688,12 +695,30 @@ except OSError as e:
 PCENSUS
 PC_PID=$!
 
+# ── --pr-census (KG-vps-572): a lista dos repos de fora, lida ANTES do censo. Lista ilegível ou com linha torta não grava
+# nada: um censo que se diz completo sem um dos repos pedidos mentiria para a mesa. Sem o arquivo, só este repo.
+PRC_REPOS=(); PRC_WHY=""; PRC_MSG=""; PRC_OK=0
+_prcd="${ONION_CALLS_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/calls}"; _prcl="${_prcd}/foreign-repos.txt"
+if [ "${PRC}" = 1 ] && [ -e "${_prcl}" ]; then
+  if [ ! -f "${_prcl}" ] || [ ! -r "${_prcl}" ]; then PRC_WHY="lista ilegível: ${_prcl}"
+  else
+    _n=0
+    while IFS= read -r _l || [ -n "${_l}" ]; do
+      _n=$((_n + 1)); _l="${_l%%#*}"; _l="${_l//[[:space:]]/}"; [ -n "${_l}" ] || continue
+      # a mesma régua do --foreign-repo: valor recusado lá sairia com rc 2 e cegaria a batida inteira
+      if LC_ALL=C grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$' <<< "${_l}" && [[ "${_l}" != *..* ]]; then PRC_REPOS+=(--foreign-repo "${_l}")
+      else PRC_WHY="linha ${_n} de ${_prcl} não é dono/nome"; PRC_REPOS=(); break; fi
+    done < "${_prcl}"
+  fi
+fi
+
 # ── o que está em voo: o decide-census.sh, achado AO LADO (por referência, nunca reimplementado) ──
 DC_RC=""; DC_PID=""; DC_FILE="${TMPD}/decide.tsv"
 if [ -n "${BATON_DECIDE_TSV:-}" ]; then
   cp "${BATON_DECIDE_TSV}" "${DC_FILE}" 2>/dev/null && DC_RC="override" || DC_RC="ilegível: ${BATON_DECIDE_TSV}"
 elif [ -f "${HERE}/decide-census.sh" ]; then
   _dca=("${REPO}" --tsv); [ "${NOGH}" = 1 ] && _dca+=(--no-gh); [ -n "${SELF}" ] && _dca+=(--self "${SELF}")
+  [ "${PRC}" = 1 ] && _dca+=(--measure ${PRC_REPOS[@]+"${PRC_REPOS[@]}"})
   # EM PARALELO com as seções de shell abaixo (SAC-855): o censo é a seção mais longa do shell (~22 s) e nada até o
   # Python depende dele; o `wait` antes do Python recolhe o rc, e o rc do censo segue decidindo a lacuna como antes.
   bash "${HERE}/decide-census.sh" "${_dca[@]}" > "${DC_FILE}" 2> "${TMPD}/decide.err" & DC_PID=$!
@@ -859,7 +884,7 @@ if [ "${BACKLOG}" != 0 ]; then
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_(ASK|CALLS)_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -944,6 +969,39 @@ _diary_section() {
   printf '\n## Diário de hora em hora (diary-beat.sh, rc %s)\n%s\n' "${_dbrc}" "$(sed 's/^/- /' <<< "${_dbo}")"
 }
 
+# O CENSO DE PRs PARA A MESA (KG-vps-572): grava o censo desta batida para o scene_calls.py. A hora da medida é o mtime (o
+# que o leitor usa), copiado da saída do censo. Censo que falhou, vazio, fora do cabeçalho, sem a linha `measure` ou que
+# não mediu PR nenhum NÃO substitui o anterior. O PARTIAL entra (o leitor o mostra como degradado) e é dito.
+PR_CENSUS_HEADER=$'kind\tref\torigin\tlabel\tstate\tvia\toptions\tincoming\tactor\taction\thint\task\tsince'   # = CENSUS_HEADER do scene_calls.py
+_pr_census_write() {
+  [ "${PRC}" = 1 ] || return 0
+  _prct=""; _prcm="$(tail -n 1 "${DC_FILE}" 2>/dev/null)"
+  if [ -n "${PRC_WHY}" ]; then :
+  elif [ "${DC_RC}" = override ]; then PRC_WHY="BATON_DECIDE_TSV não é medida desta batida"
+  elif [ "${DC_RC}" != 0 ]; then PRC_WHY="decide-census.sh rc ${DC_RC}: $(tail -n 1 "${TMPD}/decide.err" 2>/dev/null | head -c 200)"
+  elif [ "$(head -n 1 "${DC_FILE}")" != "${PR_CENSUS_HEADER}" ]; then PRC_WHY="censo vazio ou com cabeçalho inesperado"
+  elif [[ "${_prcm}" != $'measure\tmerge\t'* ]]; then PRC_WHY="censo cortado (sem a linha measure)"
+  elif [ "$(cut -f5 <<< "${_prcm}")" = UNMEASURED ]; then PRC_WHY="o gh não mediu PR nenhum"
+  elif [ -d "${_prcd}/decide-latest.tsv" ]; then PRC_WHY="${_prcd}/decide-latest.tsv é um diretório"
+  elif (umask 077; mkdir -p "${_prcd}") 2>/dev/null && _prct="$(mktemp "${_prcd}/.decide-latest.tsv.XXXXXX" 2>/dev/null)" \
+    && cat "${DC_FILE}" > "${_prct}" && chmod 600 "${_prct}" && touch -r "${DC_FILE}" "${_prct}" && mv -f "${_prct}" "${_prcd}/decide-latest.tsv"; then
+    PRC_OK=1; PRC_MSG="gravado: repos medidos $(cut -f4 <<< "${_prcm}")"
+    [ "$(cut -f5 <<< "${_prcm}")" = MEASURED ] || { PRC_OK=2; PRC_MSG="${PRC_MSG} (PARCIAL: a mesa mostra a fonte degradada)"; }
+    [ "${#PRC_REPOS[@]}" -gt 0 ] || PRC_MSG="${PRC_MSG} · só este repo: sem repo em ${_prcl}"
+  else PRC_WHY="a gravação falhou em ${_prcd}"; [ -z "${_prct}" ] || rm -f "${_prct}"; fi
+  # o pulso segue igual com ou sem a flag: a linha measure e o que é de repo de fora saem da cópia que o Python lê
+  if [ "${DC_RC}" = 0 ]; then
+    LC_ALL=C awk -F'\t' '$1 == "measure" || ($1 == "merge" && $6 == "gh -R") || ($1 == "warn" && $4 ~ /^repo alheio /) { next } { print }' "${DC_FILE}" > "${DC_FILE}.own" \
+      && mv -f "${DC_FILE}.own" "${DC_FILE}"
+  fi
+}
+_pr_census_section() {
+  [ "${PRC}" = 1 ] || return 0
+  [ "${QUIET}" = 1 ] && [ "${PRC_OK}" = 1 ] && return 0
+  [ "${PRC_OK}" != 0 ] || PRC_MSG="NÃO GRAVADO, o anterior fica: ${PRC_WHY}"
+  printf '\n## Censo de PRs para a mesa do maestro (--pr-census)\n- %s\n' "${PRC_MSG}"
+}
+
 # A FILA DE PRs (SAC-626): o pulso lista TODOS os PRs abertos do core pelo ops/pr-queue.sh (core-only) — teto,
 # PR_QUEUE_OVER_CAP, PR_STALE, PR_EXTERNAL_UNTRIAGED e a ordem de drenagem. Antes, a lista vinha só do decide-census, e
 # 2 PRs ficaram esquecidos. Fora do core (sem o script) a seção não aparece; fila ilegível diz NÃO MEDIDA, nunca zero.
@@ -964,6 +1022,7 @@ _pr_queue_section() {
 
 if [ "${DIARY}" = 1 ]; then export BATON_TSV_OUT="${TMPD}/diary.tsv"; else unset BATON_TSV_OUT; fi   # só o --diary liga a gravação
 if [ -n "${DC_PID:-}" ]; then wait "${DC_PID}"; DC_RC="$?"; DC_PID=""; fi   # colhido: o trap não mata pid reusado
+_pr_census_write
 if [ -n "${PC_PID:-}" ]; then wait "${PC_PID}"; PC_RC="$?"; PC_PID=""; fi   # o censo de CPU (SAC-1137); 124 = o timeout venceu
 export BATON_PC_FILE="${PC_FILE}" BATON_PC_RC="${PC_RC}" BATON_PC_ERR="${TMPD}/proc-census.err"
 # a versão do medidor carimba o cache do parse dos transcripts: mudou o código, o cache velho não vale (SAC-855)
@@ -3148,4 +3207,4 @@ if since_ts is not None:
     if not events: print('- nenhum evento datado')
 print(f'\nsha do estado: `{sha}` (passe --last-sha {sha} na próxima batida)')
 PY
-_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _diary_section; _card_node_section; _backlog_balance_section; _linear_archive_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda
+_rc=$?; if [ "${FMT}" = "--markdown" ] && [ -f "${HERE}/memory-mechanism-check.sh" ]; then _mma=(--summary); [ "${QUIET}" = "1" ] && _mma+=(--if-changed "${_bsd}/memory-check.last"); _mm="$(bash "${HERE}/memory-mechanism-check.sh" "${_mma[@]}" 2>&1 | head -1)"; [ -n "${_mm}" ] && printf '\n## Memória que vira mecanismo (informativo, nunca bloqueio)\n- %s\n' "${_mm}"; fi; _pr_queue_section; _diary_section; _pr_census_section; _card_node_section; _backlog_balance_section; _linear_archive_section; exit "${_rc}"  # SAC-597: a batida testa o grafo dos princípios; no --quiet do /loop, só quando o resumo muda

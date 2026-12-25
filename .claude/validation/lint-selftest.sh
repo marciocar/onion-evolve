@@ -76049,6 +76049,57 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: '${sha}'" "${f}"; }
   _bpcase "(c2) --diary grava o nó do diário a partir do TSV do mesmo pulso" \
     ' _diary_section;' '' _bp_c2
+  # (pc) KG-vps-572: --pr-census grava o censo que a mesa do maestro lê. O decide-census é o de verdade (ao lado do SUT) com
+  #      um gh falso; cada caso parte de estado e pasta de chamadas novos, sem histórico. Quem julga é o read_merges.
+  printf '%s\n' '#!/usr/bin/env bash' '[ -z "${PC_GH_FAIL:-}" ] || { echo "gh falso: fora do ar" >&2; exit 1; }' \
+    'case "$*" in *"repo view"*) echo "{\"rebaseMergeAllowed\":true}" ;;' \
+    '  *"-R acme/widgets"*) echo "[{\"number\":5,\"title\":\"PR de fora\",\"headRefName\":\"f\",\"updatedAt\":\"2026-10-01T00:00:00Z\",\"statusCheckRollup\":[{\"conclusion\":\"SUCCESS\"}]}]" ;;' \
+    '  *) echo "[]" ;; esac' > "${sb}/pc-gh"; chmod +x "${sb}/pc-gh"
+  _bppc() {  # $1 = medidor, $2 = pasta de chamadas (o estado é <pasta>.st), resto = args
+    local w="$1" c="$2"; shift 2; mkdir -p "${c}"; [ -e "$(dirname "${w}")/decide-census.sh" ] || cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "$(dirname "${w}")/"
+    BP_DC="" BP_STATE="${c}.st" DECIDE_GH="${sb}/pc-gh" ONION_CALLS_DIR="${c}" _bpr "${w}" --no-backlog "$@"; }
+  _bppr() { python3 -I -B -c 'import sys, time
+sys.path.insert(0, sys.argv[1]); import scene_calls as S
+s, i = S.read_merges(sys.argv[2], time.time()); print(s["status"], ",".join(x["ref"] for x in i) or "-")' "${REPO_ROOT}/.claude/utils/scene" "$1/decide-latest.tsv" 2>&1; }
+  _bp_pc1() { local c="${sb}/pc1-$(date +%N)" a q; mkdir -p "${c}"; printf '# de fora\nacme/widgets\n' > "${c}/foreign-repos.txt"
+    a="$(_bppc "$1" "${c}" --pr-census)"; q="$(_bppc "$1" "${c}q" --quiet --last-sha 0000000000000000)"
+    BP_WHY="mesa: $(_bppr "${c}") · $(grep -A1 'Censo de PRs' <<< "${a}" | tail -1)"
+    [ "$(_bppr "${c}")" = "measured acme/widgets#5" ] && grep -q '^- gravado: repos medidos 2/2$' <<< "${a}" && ! grep -q 'acme/widgets' <<< "${a}" && [ ! -e "${c}q/decide-latest.tsv" ]; }
+  _bpcase "(pc1) depois da batida com --pr-census a fonte merge sai measured, e o PR de fora não entra no pulso" '_dca+=(--measure ' '_dca+=(' _bp_pc1
+  _bpcase "(pc1b) o PR de repo de fora não vaza para o relatório do pulso" '($1 == "merge" && $6 == "gh -R")' '0' _bp_pc1
+  # (pc2) quatro censos ruins (gh fora do ar, rc 2, vazio, outro cabeçalho): o bom fica byte a byte, a linha sai no --quiet, o rc é 0
+  _bp_pc2() { local c="${sb}/pc2-$(date +%N)" d="$(dirname "$1")" k o rc bad=""; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    _bppc "$1" "${c}" --pr-census > /dev/null; cp "${c}/decide-latest.tsv" "${c}.good" 2>/dev/null || { BP_WHY="nem o censo bom foi gravado"; return 1; }
+    for k in gh rc empty header; do rc=0
+      case "${k}" in rc) printf 'bash "%s" "$@"; echo quebrou >&2; exit 2\n' "${REPO_ROOT}/.claude/validation/decide-census.sh" ;; empty) printf 'exit 0\n' ;; header) printf 'printf "a\\tb\\nmeasure\\tmerge\\t-\\t2/2\\tMEASURED\\n"\n' ;; *) cat "${REPO_ROOT}/.claude/validation/decide-census.sh" ;; esac > "${d}/decide-census.sh"
+      o="$(PC_GH_FAIL="$([ "${k}" = gh ] && echo 1)" _bppc "$1" "${c}" --pr-census --quiet --last-sha 0000000000000000)" || rc=$?
+      cmp -s "${c}.good" "${c}/decide-latest.tsv" && [ "${rc}" = 0 ] && grep -q '^- NÃO GRAVADO, o anterior fica: ' <<< "${o}" || bad="${bad} ${k}(rc ${rc})"; done
+    cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${d}/decide-census.sh"; [ -z "$(ls -A "${c}" | grep '^\.decide')" ] || bad="${bad} temporário"
+    BP_WHY="falharam:${bad:- nenhum}"; [ -z "${bad}" ]; }
+  _bpcase "(pc2) censo sem PR medido não substitui o bom, e a falha sai no --quiet" '= UNMEASURED ]; then' '= NEVER ]; then' _bp_pc2
+  _bpcase "(pc2b) censo com rc de erro não substitui o bom" 'elif [ "${DC_RC}" != 0 ]; then PRC_WHY="decide-census.sh rc' 'elif false; then PRC_WHY="decide-census.sh rc' _bp_pc2
+  _bpcase "(pc2c) censo com outro cabeçalho não substitui o bom" '!= "${PR_CENSUS_HEADER}" ]' '= never ]' _bp_pc2
+  # (pc3) a hora é a da medida: censo parado além do limite do leitor sai stale, e a batida nova o traz de volta
+  _bp_pc3() { local c="${sb}/pc3-$(date +%N)" d="$(dirname "$1")" a b; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    # o censo termina «há 30 min»: o invólucro recua o mtime da própria saída, como um censo que esperou a batida
+    cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${d}/dc-real.sh"; printf 'bash "%s/dc-real.sh" "$@"; r=$?; touch -d "30 minutes ago" /dev/stdout; exit $r\n' "${d}" > "${d}/decide-census.sh"
+    _bppc "$1" "${c}" --pr-census > /dev/null; a="$(_bppr "${c}")"; cp "${d}/dc-real.sh" "${d}/decide-census.sh"
+    _bppc "$1" "${c}" --pr-census > /dev/null; b="$(_bppr "${c}")"; BP_WHY="velho: ${a} · novo: ${b}"
+    [ "${a%% *}" = stale ] && [ "${b%% *}" = measured ]; }
+  _bpcase "(pc3) o censo leva a hora da medida, e além do limite a mesa o dá por velho" ' && touch -r "${DC_FILE}" "${_prct}"' '' _bp_pc3
+  # (pc4) 0600, também por cima de um arquivo aberto a todos
+  _bp_pc4() { local c="${sb}/pc4-$(date +%N)"; mkdir -p "${c}"; : > "${c}/decide-latest.tsv"; chmod 644 "${c}/decide-latest.tsv"; _bppc "$1" "${c}" --pr-census > /dev/null
+    BP_WHY="modo $(stat -c %a "${c}/decide-latest.tsv") · $(wc -c < "${c}/decide-latest.tsv") bytes"; [ "$(stat -c %a "${c}/decide-latest.tsv")" = 600 ] && [ -s "${c}/decide-latest.tsv" ]; }
+  _bpcase "(pc4) o censo gravado é 0600" 'chmod 600 "${_prct}"' 'chmod 644 "${_prct}"' _bp_pc4
+  # (pc5) sem a flag nada é gravado, nem a pasta ganha arquivo
+  _bp_pc5() { local c="${sb}/pc5-$(date +%N)"; _bppc "$1" "${c}" > /dev/null; BP_WHY="pasta: $(ls -A "${c}" | tr '\n' ' ')"; [ -d "${c}.st" ] || mkdir -p "${c}.st"; [ -z "$(ls -A "${c}")" ]; }
+  _bpcase "(pc5) sem --pr-census nada é gravado" 'DIARY="0"; PRC="0"' 'DIARY="0"; PRC="1"' _bp_pc5
+  # (pc6) lista com linha torta: o anterior fica e a linha diz qual; sem lista, grava só este repo e diz
+  _bp_pc6() { local c="${sb}/pc6-$(date +%N)" a b; mkdir -p "${c}"; a="$(_bppc "$1" "${c}" --pr-census)"; cp "${c}/decide-latest.tsv" "${c}.good" 2>/dev/null
+    printf 'acme/widgets\nsem-barra\n' > "${c}/foreign-repos.txt"; b="$(_bppc "$1" "${c}" --pr-census --quiet --last-sha 0000000000000000)"
+    BP_WHY="sem lista: $(grep '^- gravado' <<< "${a}") · torta: $(grep '^- NÃO GRAVADO' <<< "${b}")"
+    grep -q '^- gravado: repos medidos 1/1 · só este repo' <<< "${a}" && grep -q '^- NÃO GRAVADO, o anterior fica: linha 2 de ' <<< "${b}" && cmp -s "${c}.good" "${c}/decide-latest.tsv"; }
+  _bpcase "(pc6) lista de repos com linha inválida não grava censo incompleto" 'if [ -n "${PRC_WHY}" ]; then :' 'if false; then :' _bp_pc6
   # (d) a fila vem SÓ de dono declarado: beta (citada na prosa de D_B, dona de D_D já done) fica sem fila; D_N sai sem sessão
   _bp_d() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|orphan_queue)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^session${T}sid-beta${T}IDLE_NO_QUEUE${T}beta${T}60${T}0${T}" <<< "${a}" && grep -q "^orphan_queue${T}nobody${T}.*${T}1${T}grafo${T}D_N\$" <<< "${a}"; }
