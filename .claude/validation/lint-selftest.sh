@@ -81299,6 +81299,123 @@ assert any("'trivial'" in c for r in d["stages"]["pre-pr"]["pr"]["refusals"] for
 _family run_cycle_map_selftests
 
 # ---------------------------------------------------------------------------
+# cycle_times — o medidor de tempo por etapa do ciclo (SAC-712). Os números do repo de brinquedo foram calculados à mão:
+# collect -> refine dá 2, 4 e 30 min (mediana 4, média 12, p90 24,8) e um card com -5, que se conta e não entra.
+# ---------------------------------------------------------------------------
+run_cycle_times_selftests() {
+  # selftest-covers: .claude/validation/cycle-times.py
+  echo ""
+  echo "▸ cycle_times — mediana, p90, full x trivial, negativo, volta e o NÃO MEDIDO do medidor do ciclo"
+  local sut="${REPO_ROOT}/.claude/validation/cycle-times.py"
+  [ -f "${sut}" ] || { record_fail "cycle_times: SUT ausente" "${sut}"; return; }
+  if ! command -v python3 >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+    record_skip "cycle_times: sem python3 ou git"; return; fi
+  local d; d="$(TMPDIR=/tmp mktemp -d)"; d="$(cd "${d}" && pwd -P)"; trap 'rm -rf "'"${d}"'"' RETURN
+  if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR python3 -I - "${d}" <<'PY'
+import json, os, subprocess, sys
+d = sys.argv[1]; r = d + '/repo'; sd = d + '/state'; st = r + '/docs/evolution/cycle'
+os.makedirs(st); os.makedirs(sd); os.makedirs(d + '/empty')
+SEQ = ['collect', 'refine', 'start', 'task', 'validate-task', 'work', 'task-check', 'pre-pr']
+def at(m): return f'2026-01-05T{10 + m // 60:02d}:{m % 60:02d}:00.000Z'
+def cycle(card, path, stages, **extra):
+    return {'card': card, 'path': path, 'began_at': at(0), 'stages': {s: {'done_at': at(m)} for s, m in stages.items()}, **extra}
+def write(folder, c):
+    with open(f'{folder}/{c["card"]}.json', 'w') as f: json.dump(c, f, indent=1)
+def git(hour, *a):
+    env = dict(os.environ, GIT_AUTHOR_DATE=f'2026-01-05T{hour}:00Z', GIT_COMMITTER_DATE=f'2026-01-05T{hour}:00Z',
+               GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_SYSTEM='/dev/null')
+    subprocess.run(['git', '-C', r, '-c', 'user.name=t', '-c', 'user.email=t@example.com', *a], check=True, env=env, capture_output=True)
+def commit(hour, msg): git(hour, 'add', '-A'); git(hour, 'commit', '-q', '-m', msg)
+def full(refine, pre): return dict(zip(SEQ, [10, 10 + refine, 41, 42, 43, 44, 45, pre]))
+git('09:00', 'init', '-q', '-b', 'main'); git('09:00', 'commit', '-q', '--allow-empty', '-m', 'root'); git('09:00', 'checkout', '-q', '-b', 'work')
+for card, refine in (('T-1', 2), ('T-2', 4), ('T-3', 30), ('T-4', -5)): write(st, cycle(card, 'full', full(refine, 55)))
+write(st, cycle('T-5', 'trivial', {'collect': 10, 'pre-pr': 20}))
+commit('11:00', 'stamps')
+write(st, cycle('T-1', 'full', full(2, 75))); commit('11:20', 'T-1 went back to pre-pr')
+git('12:00', 'checkout', '-q', 'main'); git('12:00', 'merge', '-q', '--no-ff', '-m', 'merge', 'work')
+write(st, cycle('T-1', 'full', full(2, 75), note='sweep')); commit('15:00', 'a sweep edits the stamp')
+write(sd, cycle('T-1', 'full', {**full(2, 75), 'pr': 80, 'done': 125}))
+write(sd, cycle('T-2', 'full', {**full(4, 60), 'pr': 61, 'done': 62}))  # voltou depois do carimbo
+subprocess.run(['git', 'clone', '-q', '--depth', '1', 'file://' + r, d + '/shallow'], check=True, capture_output=True)
+os.makedirs(d + '/broken/docs/evolution/cycle'); open(d + '/broken/docs/evolution/cycle/T-9.json', 'w').write('{"card": ')
+PY
+  then record_fail "cycle_times: repo de brinquedo" "a montagem falhou"; return; fi
+
+  # imprime uma linha por divergência; vazio = o medidor dado passou em tudo
+  _ct_case() { # $1=medidor $2=caso
+    local o rc=0 row
+    local -a want=()
+    case "$2" in
+      stats) o="$(CYCLE_STATE_DIR="${d}/state" python3 -I "$1" "${d}/repo" --tsv 2>&1)" || rc=$?
+        want=($'full\tcollect -> refine\tMEDIDO\t3\t4.0\t24.8\t1\t') ;;
+      paths) o="$(CYCLE_STATE_DIR="${d}/state" python3 -I "$1" "${d}/repo" --tsv 2>&1)" || rc=$?
+        want=($'full\tinício -> merge\tMEDIDO\t4\t120.0\t120.0\t0\t' $'trivial\tinício -> merge\tMEDIDO\t1\t120.0\t120.0\t0\t'
+              $'trivial\tcollect -> pre-pr\tMEDIDO\t1\t10.0\t10.0\t0\t') ;;
+      state) o="$(CYCLE_STATE_DIR="${d}/state" python3 -I "$1" "${d}/repo" --tsv 2>&1)" || rc=$?
+        want=($'full\tpre-pr -> pr\tMEDIDO\t1\t5.0\t5.0\t0\t' $'full\tpr -> done\tMEDIDO\t1\t45.0\t45.0\t0\t') ;;
+      redo) o="$(CYCLE_STATE_DIR="${d}/state" python3 -I "$1" "${d}/repo" --tsv 2>&1)" || rc=$?
+        want=($'full\ttask-check -> 1º pre-pr\tMEDIDO\t4\t10.0\t10.0\t0\t' $'all\trewind_floor_cards\tPISO\t1\t\t\t\tpre-pr 1'
+              $'all\trewind\tNÃO MEDIDO\t\t\t\t\to rewind apaga a etapa do estado e só comenta no card; para medir, o ramo `rewind` do motor do /engineer:cycle precisaria gravar hora, etapa e etapas desfeitas no estado, e o carimbo levar essa lista') ;;
+      absent) o="$(CYCLE_STATE_DIR="${d}/no-state" python3 -I "$1" "${d}/repo" --tsv 2>&1)" || rc=$?
+        want=($'full\tpre-pr -> pr\tNÃO MEDIDO\t0\t\t\t0\testado local do ciclo ausente (não vai para o git)') ;;
+      shallow) o="$(CYCLE_STATE_DIR="${d}/no-state" python3 -I "$1" "${d}/shallow" --tsv 2>&1)" || rc=$?
+        want=($'full\tinício -> merge\tNÃO MEDIDO\t0\t\t\t0\tclone raso: o commit de corte pareceria ter trazido todos os carimbos') ;;
+    esac
+    [ "${rc}" -eq 0 ] || echo "$2: rc ${rc}: $(head -c 200 <<< "${o}")"
+    for row in "${want[@]}"; do grep -qxF -- "${row}" <<< "${o}" || echo "$2: faltou «${row}»"; done
+  }
+
+  local c out rc
+  while IFS='|' read -r c out; do
+    rc="$(_ct_case "${sut}" "${c}")"
+    if [ -z "${rc}" ]; then record_pass "cycle_times: ${out}"; else record_fail "cycle_times: ${out}" "${rc}"; fi
+  done <<'CASES'
+stats|mediana e p90 batem com a conta à mão, e o negativo se conta fora deles
+paths|full e trivial saem separados, e a varredura que edita o carimbo não muda a hora do merge
+state|pr e done vêm do estado local, e o estado que voltou depois do carimbo fica fora
+redo|a volta gravada no git vira piso com a etapa, e o total sai NÃO MEDIDO com o motivo
+absent|sem estado local, pr sai NÃO MEDIDO com o motivo
+shallow|no clone raso o merge sai NÃO MEDIDO, não a hora errada
+CASES
+  rc=0; out="$(python3 -I "${sut}" "${d}/empty" 2>&1)" || rc=$?
+  if [ "${rc}" -eq 2 ] && grep -q 'nenhum carimbo' <<< "${out}"; then record_pass "cycle_times: pasta sem carimbo → rc 2"
+  else record_fail "cycle_times: pasta sem carimbo" "rc ${rc}: ${out}"; fi
+  rc=0; out="$(python3 -I "${sut}" "${d}/broken" 2>&1)" || rc=$?
+  if [ "${rc}" -eq 2 ] && grep -q 'JSON ilegível: .*T-9\.json' <<< "${out}"; then record_pass "cycle_times: JSON ilegível → rc 2 com o arquivo"
+  else record_fail "cycle_times: JSON ilegível" "rc ${rc}: $(head -c 300 <<< "${out}")"; fi
+  rc=0; out="$(CYCLE_STATE_DIR="${d}/state" python3 -I "${sut}" "${d}/repo" --since 2026-01-06 2>&1)" || rc=$?
+  if [ "${rc}" -eq 2 ] && grep -q 'nenhum carimbo com início desde 2026-01-06' <<< "${out}"; then record_pass "cycle_times: --since sem card na janela → rc 2"
+  else record_fail "cycle_times: --since" "rc ${rc}: $(head -c 300 <<< "${out}")"; fi
+
+  # mutantes numa cópia; antes, a cópia limpa passa nos mesmos casos e no mesmo lugar
+  local m="${d}/cycle-times.py" name from to
+  cp "${sut}" "${m}"
+  out="$(for c in stats paths state redo absent shallow; do _ct_case "${m}" "${c}"; done)"
+  _mutant_clean_control "cycle_times: cópia limpa" "$([ -z "${out}" ] && echo 0 || echo 1)" "${out}" || return 0
+  while IFS='~' read -r name c from to; do
+    rc=0; python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' "${sut}" "${m}" "${from}" "${to}" || rc=$?
+    if [ "${rc}" -ne 0 ]; then record_fail "cycle_times: mutante (${name})" "a âncora não casou 1 vez"; continue; fi
+    out="$(_ct_case "${m}" "${c}")"
+    # o mutante tem de RODAR e errar o número: morrer de erro de sintaxe não prova nada
+    if grep -q ': rc ' <<< "${out}"; then record_fail "cycle_times: mutante (${name})" "quebrou em vez de errar: ${out}"
+    elif [ -n "${out}" ]; then record_pass "cycle_times: mutante (${name}) é morto pelo caso ${c}"
+    else record_fail "cycle_times: mutante (${name})" "sobreviveu ao caso ${c}"; fi
+  done <<'MUT'
+o negativo entra na conta~stats~[m for m in minutes if m >= 0]~list(minutes)
+média no lugar da mediana~stats~median=quantile(good, .5)~median=sum(good) / len(good)
+full e trivial juntos~paths~for c, d in cycles.items() if d['path'] == path]~for c, d in cycles.items()]
+o NÃO MEDIDO vira zero~absent~status=UNMEASURED, median=None, p90=None~status='MEDIDO', median=0.0, p90=0.0
+a última edição vale como merge~paths~when.setdefault(card, at)~when[card] = at
+o estado de outra volta entra~state~if st['begin'] != d['begin'] or st['at'].get('pre-pr') != d['at'].get('pre-pr'):~if False:
+o clone raso é medido~shallow~.strip() == 'true'~.strip() == 'nunca'
+MUT
+}
+_family run_cycle_times_selftests
+
+# ---------------------------------------------------------------------------
 # session_open — ops/session-open.sh: o ABRIDOR ÚNICO das sessões (core-only, D_SESSION_CAP_8_AND_TMUX_MIGRATION_1116),
 # e o LEITOR ÚNICO de posse que ele lê (.claude/utils/orchestration/ownership.sh, D_SESSION_ONE_OWNERSHIP_REGISTRY_BY_NAME_1120).
 # tmux new-session -A por repo (nome = o da sessão dona), RETOMADA SÓ POR ID EXATO resolvido pelo nome no harness ou no
