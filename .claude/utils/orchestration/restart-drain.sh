@@ -33,6 +33,11 @@
 #   <sid>.md         o BILHETE de retomada: cada agente em voo (id, descrição, classe, worktree, branch, último passo),
 #                    as tarefas de fundo, o comando de retomada da sessão e o que mandar a cada agente na volta.
 #   <sid>.tsv        o mesmo bilhete para máquina (o --resume-check lê este, nunca a prosa do .md).
+#   A RAIZ (KG-106, 2026-12-25): toda receita começa por `cd <raiz do repo da sessão> && `, porque um terminal novo abre
+#   na home e lá os gates não acham o repo. A raiz é o topo git da pasta onde a sessão nasceu (o `cwd` do transcript dela
+#   que corresponde à pasta de conversas; sem correspondência, o primeiro `cwd`). Se essa pasta não existe mais ou não é
+#   git, vale o repo medido (--repo, ou o da pasta atual). Vai ao .md («raiz do repo») e à 8ª coluna da linha `session`
+#   do .tsv; o bilhete antigo, sem ela, continua sendo lido.
 #
 # Uso:
 #   restart-drain.sh [--session <sid>] [--name <nome>] [--repo <dir>] [--timeout-min N | --timeout-s N] [--poll-s N]
@@ -41,12 +46,13 @@
 #       --now pula a espera (só marcador + bilhete). Padrões: teto 15 min, sondagem 30 s, antigo além de 240 min.
 #   restart-drain.sh --resume-check [--session <sid> | --all]
 #       na volta: lista quem retomar (do .tsv), apaga o marcador e arquiva o bilhete como <sid>.<epoch>.resumed.*.
+#       Se a pasta atual não é a raiz do bilhete nem uma subpasta dela, avisa com a receita certa; o rc não muda.
 #   restart-drain.sh --status
 #       só lê: marcadores e bilhetes pendentes (TSV). Não apaga nada.
 # ── O MODO DA SESSÃO E A CÓPIA (2026-11-24, Claude Code 2.1.331) ─────────────────────────────────────
 #   A receita de retomada depende de onde a sessão roda, lido da lista de peers (`claude agents --json`, pela regra única
 #   de «viva» do session-liveness.sh, ao lado) e do ambiente do processo (a chave TMUX): tmux = a receita de sempre;
-#   fundo nativo = `claude stop <id> && bash ops/session-open.sh <nome> --resume <id>` (core-only), que volta ao tmux e
+#   fundo nativo = `cd <raiz> && claude stop <id> && bash ops/session-open.sh <nome> --resume <id>` (core-only), que volta ao tmux e
 #   recupera o canal da campainha; terminal solto = a mesma receita com o aviso de /exit antes; não medido = dito. O
 #   sufixo « (N)» que o harness põe no nome repetido sai antes de montar o comando do abridor.
 #   A tecla ← manda a sessão ao fundo como CÓPIA de id novo (fork_inherit). O --resume-check chamado da cópia, sem
@@ -55,7 +61,7 @@
 #   com agente em voo, a saída (antes do ▶) e o bilhete («Antes do /exit») listam o TaskStop de cada um, para a SESSÃO
 #   rodar antes do /exit (este script não tem TaskStop), e a cura se a cópia já nasceu (claude stop da cópia e reabrir).
 # Ambiente (bancada): ONION_RESTART_DIR · RESTART_PROJECTS_DIR (padrão ~/.claude/projects) · RESTART_PULSE ·
-#   RESTART_PROBE · RESTART_SESSION_OPEN (padrão <repo>/ops/session-open.sh, core-only) · CLAUDE_CODE_SESSION_ID (o --session padrão) ·
+#   RESTART_PROBE · RESTART_SESSION_OPEN (padrão <raiz do repo da sessão>/ops/session-open.sh, core-only) · CLAUDE_CODE_SESSION_ID (o --session padrão) ·
 #   RESTART_CLAUDE (o binário do `agents --json`) · RESTART_LIVENESS (a regra de «viva») · RESTART_PROC (um /proc falso).
 # Saída: 0 zerou ou --now (bilhete gravado) · 3 teto vencido com trabalho em curso (bilhete gravado, o que corre é dito)
 #        · 5 bilhete gravado COM LACUNA (algo NÃO MEDIDO, no --now ou numa falha durante a espera; no --resume-check,
@@ -150,6 +156,19 @@ if opt['mode'] == 'status':
 # ── --resume-check: lista quem retomar, apaga o marcador, arquiva o bilhete ──
 def transcript_of(sid):
     m = glob.glob(os.path.join(glob.escape(PROJ), '*', glob.escape(sid) + '.jsonl')); return m[0] if m else ''
+def warn_root(head, s):
+    """avisa quando a pasta atual está fora da raiz do repo do bilhete (KG-106). Só avisa: o rc não muda."""
+    root = head[7] if len(head) > 7 else ''
+    if not root: print('  bilhete sem a raiz do repo (gravado por versão antiga): não conferi a pasta desta sessão'); return
+    try: here = os.path.realpath(os.getcwd())
+    except OSError: here = ''
+    rr = os.path.realpath(root)
+    if here and os.path.commonpath([here, rr]) == rr: return
+    # o `claude stop` da receita já cumpriu o papel; e a cópia que seguiu o bilhete do ancestral reabre o PRÓPRIO id
+    cmd = re.sub(r'(^|&& )claude stop \S+ && ', r'\1', head[5])
+    if not opt['all'] and s != SID: cmd = cmd.replace(f'--resume {shlex.quote(s)}', f'--resume {shlex.quote(SID)}')
+    print(f'  ⚠️ esta sessão está em «{here or "pasta ilegível"}», fora do repo do bilhete («{root}»): os gates podem não achar o repo. '
+          f'Saia dela e reabra com: {cmd}')
 if opt['mode'] == 'resume':
     if opt['all']: sids = sorted({os.path.basename(p)[:-4] for p in glob.glob(os.path.join(glob.escape(RDIR), '*.tsv')) if '.resumed.' not in p})
     elif SID: sids = [SID]
@@ -199,6 +218,7 @@ if opt['mode'] == 'resume':
         ags = [r for r in rows if r and r[0] == 'agent']; tks = [r for r in rows if r and r[0] == 'task']
         gps = [r for r in rows if r and r[0] == 'gap']; ngaps += len(gps)
         print(f'== bilhete de {head[2] if len(head) > 2 else "?"} ({s}), gravado em {head[3] if len(head) > 3 else "?"}: {len(ags)} agente(s) a retomar, {len(tks)} tarefa(s) de fundo')
+        warn_root(head, s)
         for r in ags:
             r = r + [''] * 8
             print(f'  · SendMessage to={r[1]} — «Reinício da sessão: retome de onde parou. Último passo: {r[7] or "—"}. '
@@ -235,6 +255,27 @@ if not MAIN_T: pre_gaps.append(f'transcript da sessão {SID} não achado em {PRO
 if pre_gaps and not opt['now']:
     for g in pre_gaps: print(f'⚠️ {g}', file=sys.stderr)
     die('medição impossível: não drenei às cegas e não gravei marcador. Corrija o que está acima, ou use --now para gravar só o que se sabe')
+def session_root():
+    """→ a raiz do repo da SESSÃO: o topo git da pasta onde ela nasceu, lida do transcript; sem isso, o do repo medido."""
+    born = first = ''
+    slug = os.path.basename(os.path.dirname(MAIN_T))   # o harness nomeia a pasta de conversas pelo caminho de nascimento
+    try:
+        with open(MAIN_T, encoding='utf-8', errors='replace') as f:
+            for line in f:
+                if '"cwd"' not in line: continue
+                try: d = json.loads(line)
+                except ValueError: continue
+                c = d.get('cwd') if isinstance(d, dict) else None
+                if not isinstance(c, str) or not c: continue
+                first = first or c
+                if re.sub(r'[^A-Za-z0-9]', '-', c) == slug: born = c; break
+    except OSError: pass
+    for p in (born or first, REPO):
+        if not p or not os.path.isdir(p): continue
+        rc, out = git('rev-parse', '--show-toplevel', cwd=p)
+        if rc == 0 and out.strip(): return out.rstrip('\n')
+    return os.path.realpath(REPO)
+ROOT = session_root()
 def title_of(tp):
     """o último customTitle do transcript, lido como JSON (a linha type=custom-title), nunca por regex sobre o texto."""
     try: r = subprocess.run(['grep', '-a', '-F', 'customTitle', tp], capture_output=True, text=True, timeout=30, errors='replace')
@@ -416,7 +457,7 @@ def session_mode():
 MODE, SHORT, MODE_NOTE = session_mode()
 
 # ── bilhete ──
-SO = os.environ.get('RESTART_SESSION_OPEN') or os.path.join(REPO, 'ops', 'session-open.sh')
+SO = os.environ.get('RESTART_SESSION_OPEN') or os.path.join(ROOT, 'ops', 'session-open.sh')
 # o harness acrescenta « (N)» ao nome repetido (medido: «onion-evolve (5)»): o abridor quer o nome sem o sufixo
 OPEN_NAME = re.sub(r' \(\d+\)$', '', NAME or '')
 if os.path.isfile(SO) and OPEN_NAME and NAME_RE.fullmatch(OPEN_NAME):
@@ -425,7 +466,8 @@ else:
     resume_cmd = f'claude --resume {shlex.quote(SID)}'
     resume_note = (' (ops/session-open.sh ausente neste repo: retomada direta, sem tmux)' if not os.path.isfile(SO) else  # (core-only)
                    f' (título «{NAME or "?"}» fora do padrão de nome do ops/session-open.sh: retomada direta, sem tmux)')  # (core-only)
-BASE_RESUME = resume_cmd   # sem o prefixo do fundo nativo: é o que a cura da cópia manda rodar
+BASE_RESUME = resume_cmd   # sem o cd e sem o prefixo do fundo nativo: é o que a cura da cópia manda rodar
+CD = f'cd {shlex.quote(ROOT)} && '   # um terminal novo abre na home: sem o cd, o caminho relativo e os gates falham (KG-106)
 if MODE == 'bg':
     resume_cmd = f'claude stop {shlex.quote(SHORT)} && {resume_cmd}'
     resume_note += (' (a sessão roda no FUNDO NATIVO: o stop a para sem perder a conversa, e o abridor a reabre no tmux com o canal da '
@@ -434,13 +476,14 @@ elif MODE == 'loose':
     resume_note += ' (⚠️ a sessão roda num terminal SOLTO, fora do tmux: dê /exit nela antes; o comando a reabre no tmux)'
 elif MODE == 'unknown':
     resume_note += f' (⚠️ {MODE_NOTE}: confira se a sessão está no tmux, no fundo nativo ou num terminal solto)'
+resume_cmd = CD + resume_cmd
 # ── antes do /exit (SAC-831, medido 2x em 2026-12-05): o /exit com agente de fundo vivo NÃO fecha a sessão. O harness a
 #    manda ao fundo nativo como CÓPIA de id novo (fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim («background
 #    agents couldn't be moved and were stopped») e o abridor recusa a retomada enquanto a cópia vive. Este script não tem
 #    TaskStop: ele lista quem parar, e o /meta:restart manda a SESSÃO parar cada um depois do bilhete gravado.
 EXIT_WHY = ('o /exit com agente de fundo vivo NÃO fecha a sessão: o harness a manda ao fundo nativo como CÓPIA de id novo '
             '(fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim e o abridor recusa a retomada enquanto a cópia vive')
-EXIT_CURE = f'se a cópia já nasceu: `claude stop <cópia> && {BASE_RESUME}` (o abridor reconhece a cópia e imprime a receita pronta)'
+EXIT_CURE = f'se a cópia já nasceu: `{CD}claude stop <cópia> && {BASE_RESUME}` (o abridor reconhece a cópia e imprime a receita pronta)'
 EXIT_BLOCK = []
 # no fundo nativo não há /exit (a receita já é o claude stop da sessão; que ele leve os agentes junto é inferência, não
 # medida: eles vivem no processo): sem bloco
@@ -457,7 +500,7 @@ elif MODE != 'bg' and not agents_measured:
                   f'   {EXIT_CURE}']
 def tsvc(x): return str(x if x is not None else '').replace('\t', ' ').replace('\n', ' ')
 with open(os.path.join(RDIR, f'{SID}.tsv.tmp'), 'w', encoding='utf-8') as f:
-    f.write('\t'.join(tsvc(x) for x in ('session', SID, NAME or '?', iso(time.time()), outcome, resume_cmd, MODE)) + '\n')
+    f.write('\t'.join(tsvc(x) for x in ('session', SID, NAME or '?', iso(time.time()), outcome, resume_cmd, MODE, ROOT)) + '\n')
     for g in live: f.write('\t'.join(tsvc(x) for x in ('agent', g['aid'], g['cls'], g['desc'], g['wt'], g['br'], g['age'], g['step'])) + '\n')
     for t in tasks: f.write('\t'.join(tsvc(x) for x in ('task', t['id'], f'{t["of"]}: {t["line"]}')) + '\n')
     for g in gaps: f.write(f'gap\t{tsvc(g)}\n')
@@ -466,8 +509,9 @@ L = [f'# Bilhete de retomada · {NAME or "?"} ({SID})', '',
      f'- gravado: {iso(time.time())} · modo: {"--now" if opt["now"] else "drain"} · teto: {opt["timeout"]}s · resultado: {outcome}',
      f'- nome da sessão: {NAME or "?"} ({NAME_SRC})',
      f'- modo da sessão: {MODE}' + (f' ({MODE_NOTE})' if MODE_NOTE else ''),
+     f'- raiz do repo: {ROOT}',
      f'- retomar a sessão: `{resume_cmd}`{resume_note}',
-     f'- na volta: `bash .claude/utils/orchestration/restart-drain.sh --resume-check --session {SID}` (lista, apaga o marcador, arquiva este bilhete)', '',
+     f'- na volta: `{CD}bash .claude/utils/orchestration/restart-drain.sh --resume-check --session {SID}` (lista, apaga o marcador, arquiva este bilhete)', '',
      *((['## Antes do /exit', ''] + [('- `' + l.strip() + '`') if l.startswith('   TaskStop ') else ('- ' + l.strip()) if l.startswith('   ') else l
                                        for l in EXIT_BLOCK] + ['']) if EXIT_BLOCK else []),
      f'## Agentes em voo ({len(live) if agents_measured else "NÃO MEDIDOS"})', '']
