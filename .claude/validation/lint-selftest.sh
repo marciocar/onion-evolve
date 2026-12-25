@@ -39729,8 +39729,8 @@ _pmw_stub_repo() {  # $1=dir → repo com origin bare, geradores e lint de menti
   # (a defasagem só reprova no regime estrito, como no lint real: fora dele PMW_LINT_RC não vale)
   printf '%s\n' '#!/usr/bin/env bash' 'echo "mode=${ONION_PROJECTION_MODE:-}" >> "${PMW_LOG}"' \
     '[ "${ONION_PROJECTION_MODE:-}" = inpr ] || exit 0' '[ -f lintbad.txt ] && exit 1' 'exit "${PMW_LINT_RC:-0}"' > "${r}/.claude/validation/lint-artifacts.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo "bench=${ONION_SELFTEST_FAMILIES:-ALL}" >> "${PMW_LOG}"' 'exit "${PMW_BENCH_RC:-0}"' > "${r}/.claude/validation/lint-selftest.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo nivel=seletivo; echo familias=nucleo; echo motivo=stub' > "${r}/ops/testing/selftest-pr-selection.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "bench=${ONION_SELFTEST_FAMILIES:-ALL}" >> "${PMW_LOG}"; echo "bench-args=$*" >> "${PMW_LOG}"' 'exit "${PMW_BENCH_RC:-0}"' > "${r}/.claude/validation/lint-selftest.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo nivel=seletivo; echo "familias=${PMW_FAMS:-nucleo}"; echo motivo=stub' > "${r}/ops/testing/selftest-pr-selection.sh"
   echo "alfa" > "${r}/src.txt"; echo "ALFA" > "${r}/docs/onion/graph.md"
   git -C "${r}" add -A && git -C "${r}" commit -qm base && git -C "${r}" remote add origin "${o}" \
     && git -C "${r}" push -q origin main
@@ -40006,6 +40006,23 @@ run_postmerge_writer_selftests() {
   if [ "${g4a}/${g4b}" = "2/2" ]; then
     record_pass "postmerge-writer: (g4) uso — --deliver fora de push|pr e --deliver pr sem --repo: rc 2"
   else record_fail "postmerge-writer: (g4) uso do --deliver" "inválido=${g4a} sem-repo=${g4b}"; fi
+
+  # (d13) a bancada roda em faixas (`--jobs auto`) na seletiva e na completa. Medido em 2026-12-25 (SAC-1533): 110 famílias
+  # em série levam 3303 s; com 10 trabalhadores, 692 s
+  _pmw_jobs() {  # $1=motor $2=rótulo $3=famílias da seleção → rc 0 se a bancada foi chamada com --jobs auto
+    local rj="${d}/jobs-$2"; _pmw_stub_repo "${rj}" >/dev/null 2>&1
+    ( cd "${rj}" && echo faixas > src.txt && git commit -qam f && git push -q origin HEAD:main ) >/dev/null 2>&1
+    : > "${log}"; PMW_FAMS="$3" _pmw_run "${rj}" "$1" >/dev/null
+    grep -qx 'bench-args=--jobs auto' "${log}"
+  }
+  local jw="${d}/jmut/ops" j1=0 j2=0 j3=0 j4=0; mkdir -p "${jw}" "${d}/jmut/.claude/validation"; cp "${lib}" "${d}/jmut/.claude/validation/onion-regen-lib.sh"
+  _pmw_jobs "${sut}" sel nucleo && j1=1; _pmw_jobs "${sut}" all ALL && j2=1
+  sed '/ONION_SELFTEST_FAMILIES=/s/ --jobs auto//' "${sut}" > "${jw}/sel.sh"; sed '/"${fams}" = ALL/s/ --jobs auto//' "${sut}" > "${jw}/all.sh"
+  cmp -s "${sut}" "${jw}/sel.sh" || _pmw_jobs "${jw}/sel.sh" msel nucleo || j3=1
+  cmp -s "${sut}" "${jw}/all.sh" || _pmw_jobs "${jw}/all.sh" mall ALL || j4=1
+  if [ "${j1}${j2}${j3}${j4}" = 1111 ]; then
+    record_pass "postmerge-writer: (d13) a bancada é chamada com --jobs auto na seletiva e na completa; sem ele, em qualquer das duas, o caso reprova"
+  else record_fail "postmerge-writer: (d13) bancada em faixas" "seletiva=${j1} completa=${j2} mutante-seletiva=${j3} mutante-completa=${j4} (1 = como devia)"; fi
 
   # ── (h) o CONTRATO da entrega por PR (achados da leitura isolada do SAC-1533, 2026-12-25) ─────────────────
   # `_pmw_h <caso> <motor>` monta um repo novo e sai 0 só se o motor cumpre o caso. O mesmo caso julga o original (tem
