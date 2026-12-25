@@ -2,7 +2,8 @@
 branch: fix/sac-1366-diary-sha-text
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 60f9b02ad5a1aecc5f885293bdf753695722df090e8c0b1e3f1349360a095ea5
+reviewed_code_sha256: c78e5019d7b3fbc953a63518e0a0e172b960624cd4e0bd63c6bfd326f9a2e0b1
 reviewed_head: 8d96eca1c71ebdc5a9ab77c3975c2539b3aa6345
 findings_total: 9
 findings_real: 9
