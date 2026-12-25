@@ -9,8 +9,8 @@ tags:
   - orchestration
   - sessions
   - restart
-version: "1.2.0"
-updated: "2026-12-05"
+version: "1.3.0"
+updated: "2026-12-25"
 related_commands:
   - /meta:baton
   - /meta:cc-update
@@ -70,18 +70,25 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
      voo: id, descrição, classe, worktree, branch, último passo. O último passo é o comando pendente **como o
      baton-pulse o entrega, já com segredo trocado por `[REDACTED]`** pela lista dele; sem pendência, só o nome da
      ferramenta (e o arquivo). O texto cru do comando nunca é lido para o bilhete;
-   - (e) imprime o comando de retomada: `bash ops/session-open.sh <nome> --resume <id>` (core-only), que reabre a sessão pelo id
+   - (e) imprime o comando de retomada: `cd <raiz> && bash ops/session-open.sh <nome> --resume <id>` (core-only), que reabre a sessão pelo id
      exato dentro do tmux. O nome é o último título da sessão (`customTitle`, ou `--name`). Onde o
      `ops/session-open.sh` (core-only) não existe (fora do core), ou o título está fora do padrão de nome dele (espaço, acento,
-     parênteses), imprime `claude --resume <id>` e diz por quê. O sufixo « (N)» que o harness acrescenta ao nome
+     parênteses), imprime `cd <raiz> && claude --resume <id>` e diz por quê. O sufixo « (N)» que o harness acrescenta ao nome
      repetido (medido: `onion-evolve (5)`) sai antes.
+     **Toda receita começa pelo `cd`**, porque um terminal novo abre na home e lá os gates não acham o repo. A raiz é o
+     topo git da pasta onde a sessão nasceu, lida do transcript dela; se a pasta não existe mais ou não é git, vale o
+     repo medido (`--repo`, ou o da pasta atual). Caminho com caractere de controle (tab, quebra de linha) conta como raiz
+     não medida, e o bilhete diz. Quando a pasta de nascimento não é a raiz (subpasta, sumida, ou não gravada no
+     transcript), a receita do abridor leva também `--dir <raiz>`: ele lê a pasta no transcript, ignora o `cd` e
+     recusaria a retomada. Ela vai ao bilhete (`- raiz do repo:` no `.md`, 8ª coluna da linha
+     `session` no `.tsv`).
    - (f) a receita **depende do modo da sessão**, medido na lista de peers (`claude agents --json`, pela regra única de
      «viva» em `.claude/utils/orchestration/session-liveness.sh`) e na chave `TMUX` do ambiente do processo:
 
      | Modo | Como se reconhece | Receita |
      |---|---|---|
-     | tmux | interativa, com `TMUX` no ambiente | `bash ops/session-open.sh <nome> --resume <id>` (core-only) |
-     | fundo nativo | `kind: background` na lista de peers | `claude stop <id-curto> && bash ops/session-open.sh <nome> --resume <id>` (core-only): o stop para sem perder a conversa, e o abridor volta ao tmux e recupera o canal da campainha |
+     | tmux | interativa, com `TMUX` no ambiente | `cd <raiz> && bash ops/session-open.sh <nome> --resume <id>` (core-only) |
+     | fundo nativo | `kind: background` na lista de peers | `cd <raiz> && claude stop <id-curto> && bash ops/session-open.sh <nome> --resume <id>` (core-only): o stop para sem perder a conversa, e o abridor volta ao tmux e recupera o canal da campainha |
      | terminal solto | interativa, sem `TMUX` | a receita do tmux, com o aviso: dê `/exit` nela antes |
      | não medido | lista ou ambiente ilegíveis | a receita do tmux, com a lacuna dita |
 
@@ -106,7 +113,7 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
    agente (no bilhete, a seção «Antes do /exit»). **A sessão roda o `TaskStop` de cada um**, depois do bilhete
    gravado: o script não para nada, e o harness os pararia de todo jeito no `/exit`; o bilhete guarda worktree,
    branch e passo de cada um para a retomada. Com agentes «NÃO MEDIDOS», o bloco manda conferir antes do `/exit`.
-   Se a cópia já nasceu, a cura é `claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>` (core-only): depois do
+   Se a cópia já nasceu, a cura é `cd <raiz> && claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>` (core-only): depois do
    stop a cópia não tem pid e a regra única de «viva» já não a conta. O abridor imprime a receita pronta ao reconhecer
    a cópia do id pedido (ele nunca roda `stop` nem `rm`) e avisa que o que a cópia escreveu depois do fork fica só nela
    (`claude attach <cópia>` para continuá-la). O `claude rm <cópia>` só tira a cópia da lista e fica fora da cadeia: a
@@ -125,7 +132,10 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
 7. **Na volta, retome:**
    `bash .claude/utils/orchestration/restart-drain.sh --resume-check`
    Ele lista cada agente do bilhete com a mensagem pronta e, depois de listar, apaga o marcador e arquiva o bilhete
-   como `<sessão>.<epoch>.resumed.md`. **O bilhete segue a cópia:** mandar a sessão ao fundo nativo (a tecla `←`) cria
+   como `<sessão>.<epoch>.resumed.md`. Se a pasta atual não é a raiz do bilhete, nem subpasta dela, nem worktree do mesmo
+   repo, ele **avisa com a receita certa** para reabrir (só avisa: o `rc` não muda). Com `--all`, o bilhete de outra
+   sessão, de outro repo, traz só a receita dela. Bilhete antigo, sem a raiz, é lido e sai com a nota de que
+   a pasta não foi conferida. **O bilhete segue a cópia:** mandar a sessão ao fundo nativo (a tecla `←`) cria
    uma cópia com id novo, e o bilhete ficou no id antigo. Chamado da cópia sem bilhete do próprio id, o `--resume-check`
    segue o do **ancestral**: o bilhete pendente cujo transcript é a origem dela (1ª linha `history-suppression` com
    `cause: fork_inherit`, e um `uuid` herdado pela cópia presente na parte **própria** da origem, o que ela escreveu depois do próprio fork: a

@@ -82898,7 +82898,7 @@ RS_PY
     "${SID}" "$$" "${SID2}" "$$" "${SID3}" "$$" "${SID4}" "$$" > "${sb}/agents-tmux.json"
   printf '[{"kind":"background","id":"rsidbg01","sessionId":"%s","state":"working","pid":%s}]' "${SID}" "$$" > "${sb}/agents-bg.json"
   printf '[{"kind":"interactive","sessionId":"%s","pid":777}]' "${SID}" > "${sb}/agents-loose.json"
-  printf '#!/bin/sh\n[ "$1" = agents ] && { cat "${RS_AGENTS}"; exit 0; }\nexit 1\n' > "${sb}/claude"
+  printf '#!/bin/sh\n[ "$1" = agents ] && { cat "${RS_AGENTS}"; exit 0; }\n[ "$1" = stop ] && exit 0\nexit 1\n' > "${sb}/claude"
   printf '#!/bin/sh\nexit 1\n' > "${sb}/claude-broken"; chmod +x "${sb}/claude" "${sb}/claude-broken"
   # sessão 4: título com o sufixo « (5)» que o harness põe no nome repetido
   printf '{"type":"custom-title","customTitle":"sessao-w (5)"}\n' > "${sb}/proj/p/${SID4}.jsonl"
@@ -82911,7 +82911,7 @@ RS_PY
   _rsr() {  # $1 = SUT, resto = args; ambiente da bancada
     local s="$1"; shift
     env -u CLAUDE_CODE_SESSION_ID LC_ALL=C ONION_RESTART_DIR="${RS_DIR:-${sb}/rdir}" RESTART_PROJECTS_DIR="${sb}/proj" \
-      RESTART_PULSE="${RS_PULSE:-${pulse}}" RESTART_PROBE="${probe}" RESTART_SESSION_OPEN="${RS_SO:-${sb}/session-open.sh}" \
+      RESTART_PULSE="${RS_PULSE:-${pulse}}" RESTART_PROBE="${probe}" RESTART_SESSION_OPEN="${RS_SO-${sb}/session-open.sh}" \
       RESTART_CLAUDE="${RS_CLAUDE:-${sb}/claude}" RS_AGENTS="${RS_AGENTS:-${sb}/agents-tmux.json}" RESTART_PROC="${sb}/proc-rd" \
       RESTART_LIVENESS="${RS_LIV:-${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh}" \
       BATON_STATE_DIR="${sb}/state/baton" BATON_PROC="${sb}/proc-empty" ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" \
@@ -82963,7 +82963,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (f) o comando de retomada usa o ÚLTIMO título do transcript (lido como JSON) e o session-open.sh; sem ele, claude --resume
   _rs_f() { local o p; o="$(_rsr "$1" --session "${SID}" --now)"; p="$(RS_SO="${sb}/nao-existe.sh" _rsr "$1" --session "${SID}" --now)"
     RS_WHY="$(grep '▶' <<< "${o}") · $(grep '▶' <<< "${p}")"
-    grep -q "^▶ retomar: bash ops/session-open.sh sessao-x --resume ${SID}\$" <<< "${o}" && grep -q "^▶ retomar: claude --resume ${SID} " <<< "${p}"; }
+    grep -q "^▶ retomar: cd ${r} && bash ops/session-open.sh sessao-x --resume ${SID} --dir ${r}\$" <<< "${o}" && grep -q "^▶ retomar: cd ${r} && claude --resume ${SID} " <<< "${p}"; }
   _rscase "(f) retomada pelo nome do título via session-open.sh; sem o abridor, claude --resume" \
     "and isinstance(d.get('customTitle'), str): t = d['customTitle']" "and isinstance(d.get('customTitle'), str): t = t or d['customTitle']" _rs_f
   # (g) medidor de agentes que falha: drenagem recusa (rc 2), nunca grava bilhete «nenhum agente» às cegas
@@ -82980,7 +82980,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     RS_WHY="rc=${rc} · $(grep -E '⏹|TaskStop|▶' <<< "${o}" | tr '\n' '|' | head -c 400) · sid2: $(grep -c 'antes do /exit' <<< "${p}")"
     [ "${rc}" = 0 ] && grep -q '^⏹ antes do /exit, a sessão principal para cada agente em voo com TaskStop' <<< "${o}" \
       && grep -q '^   TaskStop arun$' <<< "${o}" && ! grep -q 'TaskStop adone' <<< "${o}" \
-      && grep -qF 'se a cópia já nasceu: `claude stop <cópia> && bash ops/session-open.sh sessao-x --resume' <<< "${o}" \
+      && grep -qF "se a cópia já nasceu: \`cd ${r} && claude stop <cópia> && bash ops/session-open.sh sessao-x --resume ${SID} --dir ${r}\`" <<< "${o}" \
       && [ "$(grep -n 'TaskStop arun' <<< "${o}" | cut -d: -f1)" -lt "$(grep -n '^▶ retomar' <<< "${o}" | cut -d: -f1)" ] \
       && grep -q '^## Antes do /exit$' "${m}" && grep -qF -- '- `TaskStop arun`' "${m}" \
       && ! grep -q 'antes do /exit' <<< "${p}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID2}.md"; }
@@ -82990,7 +82990,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   #      receita segue com um claude stop só
   _rs_g3() { local o; o="$(RS_AGENTS="${sb}/agents-bg.json" _rsr "$1" --session "${SID}" --now)" || true
     RS_WHY="$(grep -E '⏹|TaskStop|▶' <<< "${o}" | tr '\n' '|' | head -c 400)"
-    grep -q '^▶ retomar: claude stop rsidbg01 && ' <<< "${o}" && ! grep -q 'antes do /exit' <<< "${o}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID}.md"; }
+    grep -q "^▶ retomar: cd ${r} && claude stop rsidbg01 && " <<< "${o}" && ! grep -q 'antes do /exit' <<< "${o}" && ! grep -q 'Antes do /exit' "${RS_DIR}/${SID}.md"; }
   _rscase "(g3) fundo nativo: sem o bloco do /exit (o claude stop da sessão leva os agentes)" \
     "if MODE != 'bg' and agents_measured and live:" "if agents_measured and live:" _rs_g3
   # (g4) agentes NÃO MEDIDOS no --now: o bloco manda conferir antes do /exit, nunca cala
@@ -83041,7 +83041,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "if pre_gaps and not opt['now']:" "if False:" _rs_m
   # (n) título fora do padrão de nome do session-open.sh («sessao y (3)») vira claude --resume, nunca um comando quebrado
   _rs_n() { local o; o="$(_rsr "$1" --session "${SID2}" --now)"; RS_WHY="$(grep '▶' <<< "${o}")"
-    grep -q "^▶ retomar: claude --resume ${SID2} (título «sessao y (3)» fora do padrão" <<< "${o}"; }
+    grep -q "^▶ retomar: cd ${r} && claude --resume ${SID2} (título «sessao y (3)» fora do padrão" <<< "${o}"; }
   _rscase "(n) título com espaço não monta comando quebrado: retomada direta pelo id" \
     "if os.path.isfile(SO) and OPEN_NAME and NAME_RE.fullmatch(OPEN_NAME):" "if os.path.isfile(SO) and OPEN_NAME:" _rs_n
   # (o) agente NÃO MEDIDO (transcript ilegível) segura a espera até o teto: nunca «zerou» por não ter medido
@@ -83053,23 +83053,23 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # ── 2026-11-24 (fix/session-lifecycle-native-bg): o modo da sessão decide a receita, e o bilhete segue a cópia
   # (p) fundo nativo: claude stop <id curto> && o abridor; o bilhete diz o modo
   _rs_p() { local o; o="$(RS_AGENTS="${sb}/agents-bg.json" _rsr "$1" --session "${SID}" --now)"; RS_WHY="$(grep '▶' <<< "${o}")"
-    grep -q "^▶ retomar: claude stop rsidbg01 && bash ops/session-open.sh sessao-x --resume ${SID} (a sessão roda no FUNDO NATIVO" <<< "${o}" \
+    grep -q "^▶ retomar: cd ${r} && claude stop rsidbg01 && bash ops/session-open.sh sessao-x --resume ${SID} --dir ${r} (a sessão roda no FUNDO NATIVO" <<< "${o}" \
       && grep -q '^- modo da sessão: bg$' "${RS_DIR}/${SID}.md"; }
   _rscase "(p) fundo nativo: a receita é claude stop + o abridor, e o modo vai ao bilhete" \
     "if MODE == 'bg':" "if False:" _rs_p
   # (q) terminal solto (interativa sem TMUX): a mesma receita, com o aviso de /exit
   _rs_q() { local o; o="$(RS_AGENTS="${sb}/agents-loose.json" _rsr "$1" --session "${SID}" --now)"; RS_WHY="$(grep '▶' <<< "${o}")"
-    grep -q "^▶ retomar: bash ops/session-open.sh sessao-x --resume ${SID} (⚠️ a sessão roda num terminal SOLTO" <<< "${o}"; }
+    grep -q "^▶ retomar: cd ${r} && bash ops/session-open.sh sessao-x --resume ${SID} --dir ${r} (⚠️ a sessão roda num terminal SOLTO" <<< "${o}"; }
   _rscase "(q) terminal solto: a receita leva o aviso de /exit antes" \
     "    return ('tmux' if any(e.startswith(b'TMUX=') for e in env.split(b'\\0')) else 'loose'), short, ''" "    return 'tmux', short, ''" _rs_q
   # (r) a lista de peers falha: modo NÃO medido, dito na receita (nunca «tmux» por palpite)
   _rs_r() { local o; o="$(RS_CLAUDE="${sb}/claude-broken" _rsr "$1" --session "${SID}" --now)"; RS_WHY="$(grep '▶' <<< "${o}")"
-    grep -q "^▶ retomar: bash ops/session-open.sh sessao-x --resume ${SID} (⚠️ modo da sessão NÃO medido" <<< "${o}"; }
+    grep -q "^▶ retomar: cd ${r} && bash ops/session-open.sh sessao-x --resume ${SID} --dir ${r} (⚠️ modo da sessão NÃO medido" <<< "${o}"; }
   _rscase "(r) modo não medido é dito na receita" \
     "elif MODE == 'unknown':" "elif False:" _rs_r
   # (s) o sufixo « (N)» do harness sai antes do abridor: «sessao-w (5)» vira sessao-w
   _rs_s() { local o; o="$(_rsr "$1" --session "${SID4}" --now)"; RS_WHY="$(grep '▶' <<< "${o}")"
-    grep -q "^▶ retomar: bash ops/session-open.sh sessao-w --resume ${SID4}\$" <<< "${o}"; }
+    grep -q "^▶ retomar: cd ${r} && bash ops/session-open.sh sessao-w --resume ${SID4} --dir ${r}\$" <<< "${o}"; }
   _rscase "(s) o nome com o sufixo « (N)» do harness vai ao abridor sem o sufixo" \
     "OPEN_NAME = re.sub(r' \\(\\d+\\)\$', '', NAME or '')" "OPEN_NAME = NAME or ''" _rs_s
   # (t) o bilhete SEGUE A CÓPIA: chamado da cópia (fork_inherit) sem bilhete próprio, segue o do ancestral
@@ -83133,9 +83133,127 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   #     linha viva, e a receita é a do tmux, nunca claude stop numa sessão que não está no fundo
   printf '[{"kind":"background","id":"rsiddead","sessionId":"%s","state":"blocked"},{"kind":"interactive","sessionId":"%s","pid":%s}]' "${SID}" "${SID}" "$$" > "${sb}/agents-dup.json"
   _rs_u() { local o; o="$(RS_AGENTS="${sb}/agents-dup.json" _rsr "$1" --session "${SID}" --now)"; RS_WHY="$(grep '▶' <<< "${o}")"
-    grep -q "^▶ retomar: bash ops/session-open.sh sessao-x --resume ${SID}\$" <<< "${o}" && grep -q '^- modo da sessão: tmux$' "${RS_DIR}/${SID}.md"; }
+    grep -q "^▶ retomar: cd ${r} && bash ops/session-open.sh sessao-x --resume ${SID} --dir ${r}\$" <<< "${o}" && grep -q '^- modo da sessão: tmux$' "${RS_DIR}/${SID}.md"; }
   _rscase "(u) sid repetido (fundo morto + interativa viva): vale a viva, receita do tmux sem claude stop" \
     "    row = next((f for f in rows if f[6] == 'live'), rows[0] if rows else None)" "    row = rows[0] if rows else None" _rs_u
+  # ── 2026-12-25 (KG-106): a receita leva o cd para a raiz do repo da SESSÃO, e a volta confere a pasta
+  # a sessão 5 nasceu numa SUBPASTA de um repo com espaço no caminho; o --repo da bancada é outro repo (r)
+  local SID5="rsid-0000-4000-8000-eeee" rs rsd; "${G[@]}" -C "${sb}" init -q "repo com espaço"; mkdir -p "${sb}/repo com espaço/sub"
+  rs="$(cd "${sb}/repo com espaço" && pwd -P)"; "${G[@]}" -C "${rs}" init -q aninhado
+  rsd="${sb}/proj/$(python3 -c 'import re, sys; print(re.sub(r"[^A-Za-z0-9]", "-", sys.argv[1]))' "${rs}/sub")"; mkdir -p "${rsd}"
+  # o 1º cwd é de outra pasta: vale o que corresponde ao nome da pasta de conversas, não o primeiro
+  printf '{"type":"custom-title","customTitle":"sessao-e"}\n{"type":"user","cwd":"%s"}\n{"type":"user","cwd":"%s"}\n' "${r}" "${rs}/sub" > "${rsd}/${SID5}.jsonl"
+  # (v) as três receitas (abridor, claude --resume, fundo nativo) e a da volta começam pelo cd citado; a raiz vai ao .md e ao .tsv
+  printf '[{"kind":"background","id":"rsidbg05","sessionId":"%s","state":"working","pid":%s}]' "${SID5}" "$$" > "${sb}/agents-bg5.json"
+  _rs_v() { local o p q c="cd '${rs}' && "; o="$(_rsr "$1" --session "${SID5}" --now)"
+    p="$(RS_SO="${sb}/nao-existe.sh" _rsr "$1" --session "${SID5}" --now)"; q="$(RS_AGENTS="${sb}/agents-bg5.json" _rsr "$1" --session "${SID5}" --now)"
+    RS_WHY="$(grep -h '▶' <<< "${o}${p}${q}" | tr '\n' '|')"
+    grep -qF "▶ retomar: ${c}bash ops/session-open.sh sessao-e --resume ${SID5} --dir '${rs}'" <<< "${o}" && grep -qF "▶ retomar: ${c}claude --resume ${SID5}" <<< "${p}" \
+      && grep -qF "▶ retomar: ${c}claude stop rsidbg05 && bash ops/session-open.sh" <<< "${q}" \
+      && grep -qF -- "- na volta: \`${c}bash .claude/utils" "${RS_DIR}/${SID5}.md" && grep -qxF -- "- raiz do repo: ${rs}" "${RS_DIR}/${SID5}.md" \
+      && [ "$(grep '^session' "${RS_DIR}/${SID5}.tsv" | cut -f8)" = "${rs}" ]; }
+  _rscase "(v) toda receita começa pelo cd citado para a raiz do repo da sessão, com espaço no caminho" \
+    "CD = f'cd {shlex.quote(ROOT)} && ' if" "CD = f'cd {ROOT} && ' if" _rs_v
+  _rscase "(v2) a raiz é a do repo onde a sessão nasceu, não a do repo medido" \
+    "    for p in (born or first, REPO):" "    for p in (REPO,):" _rs_v
+  _rscase "(v3) a pasta de nascimento é a que corresponde à pasta de conversas, não o primeiro cwd" \
+    "    for p in (born or first, REPO):" "    for p in (first, REPO):" _rs_v
+  # (w) a volta: fora da raiz avisa com a receita (sem o claude stop); na raiz e numa subpasta, cala. O rc é 0 nos três
+  _rs_w1() { local rc=0; (cd "$2" && _rsr "$1" --resume-check --session "${SID5}") || rc=$?; echo "rc=${rc}"; }
+  _rs_w() { local o p q n; for n in o p q; do RS_AGENTS="${sb}/agents-bg5.json" _rsr "$1" --session "${SID5}" --now >/dev/null || true
+      case "${n}" in o) o="$(_rs_w1 "$1" "${sb}")";; p) p="$(_rs_w1 "$1" "${rs}")";; q) q="$(_rs_w1 "$1" "${rs}/aninhado")";; esac; done
+    RS_WHY="fora: $(head -c 500 <<< "${o}") · raiz: $(grep -c 'fora do repo' <<< "${p}") · subpasta: $(grep -c 'fora do repo' <<< "${q}")"
+    grep -qF "fora do repo do bilhete («${rs}»)" <<< "${o}" && grep -qF "reabra com: cd '${rs}' && bash ops/session-open.sh sessao-e --resume ${SID5} --dir '${rs}'" <<< "${o}" \
+      && ! grep -q 'fora do repo' <<< "${p}${q}" && grep -qx 'rc=0' <<< "${o}" && grep -qx 'rc=0' <<< "${p}" && grep -qx 'rc=0' <<< "${q}"; }
+  _rscase "(w) --resume-check fora da raiz avisa com a receita certa e não muda o rc" \
+    "        warn_root(head, s)" "        pass" _rs_w
+  _rscase "(w2) a subpasta da raiz, mesmo com repo aninhado, não gera aviso" \
+    "    if here and os.path.commonpath([here, rr]) == rr: return" "    if here == rr: return" _rs_w
+  # (x) bilhete antigo, sem a coluna da raiz: lista quem retomar, diz que não conferiu a pasta e sai rc 0
+  _rs_x() { local o; mkdir -p "${RS_DIR}"
+    printf 'session\t%s\tsessao-e\t2026-11-24T00:00:00Z\tzerou\tclaude --resume x\ttmux\nagent\tavelho\tAGENT_RUNNING\tdesc\t~/wt\tfeat/x\t3\tBash\n' "${SID5}" > "${RS_DIR}/${SID5}.tsv"
+    o="$(_rs_w1 "$1" "${sb}")"; RS_WHY="$(head -c 400 <<< "${o}")"
+    grep -qx 'rc=0' <<< "${o}" && grep -q 'SendMessage to=avelho' <<< "${o}" && grep -q 'bilhete sem a raiz do repo' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
+  _rscase "(x) bilhete antigo sem a raiz continua sendo lido, com a lacuna dita" \
+    "    root = head[7] if len(head) > 7 else ''" "    root = head[7]" _rs_x
+  # (y) a cópia que segue o bilhete do ancestral recebe a receita com o PRÓPRIO id
+  _rs_y() { local o rc=0; mkdir -p "${RS_DIR}"
+    printf 'session\t%s\tanc\t2026-11-24T00:00:00Z\tzerou\tcd %s && claude --resume %s\ttmux\t%s\n' "${SIDA}" "${r}" "${SIDA}" "${r}" > "${RS_DIR}/${SIDA}.tsv"
+    o="$(cd "${sb}" && _rsr "$1" --resume-check --session "${SIDC}")" || rc=$?; RS_WHY="rc=${rc} · $(head -c 400 <<< "${o}")"
+    [ "${rc}" = 0 ] && grep -q "reabra com: cd ${r} && claude --resume ${SIDC}\$" <<< "${o}"; }
+  _rscase "(y) a cópia recebe a receita com o próprio id, não o do ancestral" \
+    "    if s != SID: cmd" "    if False: cmd" _rs_y
+  # ── KG-106, 2ª passada: a pasta de nascimento que não é a raiz, o ambiente do git e as bordas da comparação
+  local SID6="rsid-0000-4000-8000-ffff" SID7="rsid-0000-4000-8000-9999" SID8="rsid-0000-4000-8000-8888" SID9="rsid-0000-4000-8000-7777"
+  _rs_tr() { local d; d="${sb}/proj/$(python3 -c 'import re, sys; print(re.sub(r"[^A-Za-z0-9]", "-", sys.argv[1]))' "$2")"; mkdir -p "${d}"
+    python3 -c 'import json, sys; print(json.dumps({"type": "custom-title", "customTitle": "sessao-e"})); print(json.dumps({"type": "user", "cwd": sys.argv[1]}))' "$2" > "${d}/$1.jsonl"; }
+  _rs_tr "${SID6}" "${sb}/sumida"; ln -s "${rs}" "${sb}/atalho"; _rs_tr "${SID7}" "${sb}/atalho"
+  # SID8: nenhum cwd corresponde à pasta de conversas (p); vale o primeiro
+  printf '{"type":"custom-title","customTitle":"sessao-e"}\n{"type":"user","cwd":"%s"}\n{"type":"user","cwd":"%s"}\n' "${rs}" "${r}" > "${sb}/proj/p/${SID8}.jsonl"
+  local ctl="${sb}/tab"$'\t'"nele"; "${G[@]}" init -q "${ctl}"; _rs_tr "${SID9}" "${ctl}"
+  _rs_root() { cut -f8 <<< "$(grep '^session' "${RS_DIR}/$1.tsv")"; }
+  _rs_cmd() { cut -f6 <<< "$(grep '^session' "${RS_DIR}/$1.tsv")"; }
+  # (z1) a receita gravada roda no ops/session-open.sh REAL (--dry-run): com o --dir ele aceita; sem o --dir recusa com rc 2
+  if [ -f "${REPO_ROOT}/ops/session-open.sh" ]; then
+    mkdir -p "${rs}/ops" "${r}/ops"; ln -s "${REPO_ROOT}/ops/session-open.sh" "${rs}/ops/session-open.sh"; ln -s "${REPO_ROOT}/ops/session-open.sh" "${r}/ops/session-open.sh"
+    printf '[]' > "${sb}/agents-none.json"; mkdir -p "${sb}/proc-none"; printf 'members: []\n' > "${sb}/members-none.yaml"; printf '#!/bin/sh\nexit 1\n' > "${sb}/tmux"; chmod +x "${sb}/tmux"
+    _rs_open() { (cd "${sb}" && env -u CI -u GITHUB_ACTIONS PATH="${sb}:${PATH}" RS_AGENTS="${sb}/agents-none.json" SESSION_OPEN_HOME="${sb}" SESSION_OPEN_PROC="${sb}/proc-none" \
+      SESSION_OPEN_TMUX="${sb}/tmux" SESSION_OPEN_CLAUDE="${sb}/claude" SESSION_OPEN_PROJECTS="${sb}/proj" SESSION_OPEN_MEMBERS="${sb}/members-none.yaml" ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" \
+      SESSION_OPEN_OWNERSHIP="${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" SESSION_OPEN_LIVENESS="${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" \
+      SESSION_OPEN_TRANSCRIPT="${REPO_ROOT}/ops/session-transcript.sh" LC_ALL=C bash -c "$1 --dry-run" 2>&1); }
+    _rs_z1() { local s c o x rc rx; RS_WHY=""
+      for s in "${SID5}" "${SID6}" bg; do
+        if [ "${s}" = bg ]; then s="${SID5}"; RS_AGENTS="${sb}/agents-bg5.json" _rsr "$1" --session "${s}" --now >/dev/null || true
+        else _rsr "$1" --session "${s}" --now >/dev/null || true; fi
+        c="$(_rs_cmd "${s}")"; rc=0; rx=0; o="$(_rs_open "${c}")" || rc=$?; x="$(_rs_open "${c%% --dir *}")" || rx=$?
+        RS_WHY="${RS_WHY} [${s}: ${c} → rc ${rc}, sem --dir rc ${rx}: $(tail -n 1 <<< "${o}" | head -c 200)]"
+        [ "${rc}" = 0 ] && [ "${rx}" = 2 ] && grep -q 'ensaio: .*new-session' <<< "${o}" || return 1
+      done; }
+    _rscase "(z1) nascida em subpasta ou em pasta sumida, direta ou no fundo: o abridor real aceita a receita com o --dir e a recusa sem ele" \
+      "    resume_cmd += f' --dir {shlex.quote(ROOT)}'" "    pass" _rs_z1
+    # (z2) nascida na raiz por um symlink: sem --dir, e o abridor real aceita
+    _rs_z2() { local c o rc=0; _rsr "$1" --session "${SID7}" --now >/dev/null || true; c="$(_rs_cmd "${SID7}")"; o="$(_rs_open "${c}")" || rc=$?
+      RS_WHY="${c} → rc ${rc}: $(tail -n 1 <<< "${o}" | head -c 200)"; [ "${rc}" = 0 ] && [ "${c}" = "cd '${rs}' && bash ops/session-open.sh sessao-e --resume ${SID7}" ]; }
+    _rscase "(z2) nascida na raiz por symlink: a receita não leva --dir e o abridor real a aceita" \
+      "os.path.realpath(BORN) != os.path.realpath(ROOT)" "BORN != ROOT" _rs_z2
+    rm -r "${r}/ops"
+    # (z3) o abridor é procurado na raiz da sessão (rs o tem), não no repo medido (r não o tem)
+    _rs_z3() { RS_SO="" _rsr "$1" --session "${SID5}" --now >/dev/null || true; RS_WHY="$(_rs_cmd "${SID5}")"; grep -q '&& bash ops/session-open.sh ' <<< "${RS_WHY}"; }
+    _rscase "(z3) o abridor é procurado na raiz do repo da sessão" "os.path.join(ROOT or REPO, 'ops'" "os.path.join(REPO, 'ops'" _rs_z3
+  else record_skip "restart_drain: (z1..z3) ops/session-open.sh ausente (core-only): a receita não foi rodada no abridor real"; fi
+  # (z4) pasta de nascimento sumida: vale o repo medido
+  _rs_z4() { _rsr "$1" --session "${SID6}" --now >/dev/null || true; RS_WHY="raiz: $(_rs_root "${SID6}")"; [ "$(_rs_root "${SID6}")" = "${r}" ]; }
+  _rscase "(z4) pasta de nascimento sumida: a raiz é a do repo medido" "    for p in (born or first, REPO):" "    for p in (born or first,):" _rs_z4
+  # (z5) sem cwd que corresponda à pasta de conversas, vale o PRIMEIRO, não o último
+  _rs_z5() { _rsr "$1" --session "${SID8}" --now >/dev/null || true; RS_WHY="raiz: $(_rs_root "${SID8}")"; [ "$(_rs_root "${SID8}")" = "${rs}" ]; }
+  _rscase "(z5) sem correspondência, a raiz vem do primeiro cwd" "                first = first or c" "                first = c" _rs_z5
+  # (z6) GIT_DIR e GIT_WORK_TREE no ambiente não mudam a raiz
+  _rs_z6() { GIT_DIR="${r}/.git" GIT_WORK_TREE="${r}" _rsr "$1" --session "${SID5}" --now >/dev/null || true; RS_WHY="raiz: $(_rs_root "${SID5}")"; [ "$(_rs_root "${SID5}")" = "${rs}" ]; }
+  _rscase "(z6) GIT_DIR no ambiente não troca a raiz" "cwd=cwd, env=GIT_ENV, capture" "cwd=cwd, capture" _rs_z6
+  # (z7) caractere de controle no caminho: raiz não medida, dita no bilhete; a volta não avisa em falso
+  _rs_z7() { local o m="${RS_DIR}/${SID9}.md"; _rsr "$1" --session "${SID9}" --now >/dev/null || true; RS_WHY="$(grep 'raiz' "${m}" 2>&1 | head -c 300)"
+    grep -q '^- raiz do repo: NÃO MEDIDA' "${m}" && grep -q '^- retomar a sessão: `bash ops/session-open.sh sessao-e --resume '"${SID9}"'`.*raiz do repo NÃO medida' "${m}" || return 1
+    o="$(_rs_w9 "$1")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
+  _rs_w9() { local rc=0; (cd "${ctl}" && _rsr "$1" --resume-check --session "${SID9}") || rc=$?; echo "rc=${rc}"; }
+  _rscase "(z7) caminho com caractere de controle conta como raiz não medida, sem aviso falso" "ROOT): ROOT = ''" "ROOT): pass" _rs_z7
+  # as bordas da comparação da volta: bilhete à mão com a raiz $2, chamado da pasta $3
+  _rs_back() { mkdir -p "${RS_DIR}"; printf 'session\t%s\tsessao-e\t2026-11-24T00:00:00Z\tzerou\tRECEITA\ttmux\t%s\n' "${SID5}" "$2" > "${RS_DIR}/${SID5}.tsv"; _rs_w1 "$1" "$3"; }
+  _rs_z8() { local o; o="$(_rs_back "$1" "${r}" "${w}")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
+  _rscase "(z8) worktree do mesmo repo não gera aviso" "common_dir(here) == common_dir(rr): return" "False: return" _rs_z8
+  _rs_z9() { local o; o="$(_rs_back "$1" "${sb}/atalho" "${rs}/aninhado")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
+  _rscase "(z9) raiz do bilhete que virou symlink: a comparação resolve o caminho" "    rr = os.path.realpath(root)" "    rr = root" _rs_z9
+  mkdir -p "${rs}-irmao"
+  _rs_z10() { local o; o="$(_rs_back "$1" "${rs}" "${rs}-irmao")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && grep -q 'fora do repo' <<< "${o}"; }
+  _rscase "(z10) pasta irmã de mesmo prefixo gera o aviso" "os.path.commonpath([here, rr]) == rr" "here.startswith(rr)" _rs_z10
+  _rs_z11() { local o; mkdir -p "${RS_DIR}" "${sb}/vai-sumir"; printf 'session\t%s\te\tx\tzerou\tRECEITA\ttmux\t%s\n' "${SID5}" "${rs}" > "${RS_DIR}/${SID5}.tsv"
+    o="$(cd "${sb}/vai-sumir" && rmdir "${sb}/vai-sumir" && { rc=0; _rsr "$1" --resume-check --session "${SID5}" || rc=$?; echo "rc=${rc}"; })"; RS_WHY="$(head -c 400 <<< "${o}")"
+    grep -qx 'rc=0' <<< "${o}" && grep -q 'está em «pasta ilegível».*reabra com: RECEITA$' <<< "${o}"; }
+  _rscase "(z11) pasta atual apagada: avisa e não cai" "    except OSError: here = ''" "    except ValueError: here = ''" _rs_z11
+  # (z12) --all: o bilhete de outra sessão, de outro repo, traz só a receita dela
+  _rs_z12() { local o rc=0; mkdir -p "${RS_DIR}"; printf 'session\t%s\te\tx\tzerou\tRECEITA\ttmux\t%s\n' "${SID5}" "${rs}" > "${RS_DIR}/${SID5}.tsv"
+    o="$(cd "${r}" && _rsr "$1" --resume-check --all --session "${SID}")" || rc=$?; RS_WHY="rc=${rc} · $(head -c 300 <<< "${o}")"
+    [ "${rc}" = 0 ] && grep -qx '  para reabrir essa sessão: RECEITA' <<< "${o}" && ! grep -q 'Saia dela' <<< "${o}"; }
+  _rscase "(z12) --all: bilhete de outro repo traz só a receita, sem mandar sair desta sessão" "    if opt['all'] and s != SID: print" "    if False: print" _rs_z12
   # (i) a batida lê o marcador e o bilhete: o baton-pulse.sh avisa «SEM DESPACHO NOVO» e manda o --resume-check
   mkdir -p "${sb}/rd-pulse"; printf '2026-11-21T00:00:00Z\tsessao-x\tdrain\n' > "${sb}/rd-pulse/${SID}.draining"
   printf 'session\t%s\tsessao-x\t2026-11-21T00:00:00Z\tzerou\tx\nagent\tarun\tAGENT_RUNNING\n' "${SID}" > "${sb}/rd-pulse/${SID}.tsv"
@@ -83149,7 +83267,8 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "    RS.append(('draining', k)); warns.append(" "    RS.append(('draining', k)); (lambda *x: None)(" _rs_i pulse
 
   kill "${pbg}" 2>/dev/null || true; wait "${pbg}" 2>/dev/null || true
-  unset -f _rsr _rscase _rs_a _rs_b _rs_c _rs_d _rs_e _rs_f _rs_g _rs_h _rs_i _rs_j _rs_k _rs_l _rs_m _rs_n _rs_o _rs_p _rs_q _rs_r _rs_s _rs_t _rs_t2 _rs_t3 _rs_t4 _rs_u
+  unset -f _rsr _rscase _rs_a _rs_b _rs_c _rs_d _rs_e _rs_f _rs_g _rs_h _rs_i _rs_j _rs_k _rs_l _rs_m _rs_n _rs_o _rs_p _rs_q _rs_r _rs_s _rs_t _rs_t2 _rs_t3 _rs_t4 _rs_u _rs_v _rs_w _rs_w1 _rs_x _rs_y _rs_tr _rs_root _rs_cmd _rs_back _rs_w9 _rs_z4 _rs_z5 _rs_z6 _rs_z7 _rs_z8 _rs_z9 _rs_z10 _rs_z11 _rs_z12
+  unset -f _rs_open _rs_z1 _rs_z2 _rs_z3 2>/dev/null || true
   rm -rf "${sb}"
 }
 _family run_restart_drain_selftests
