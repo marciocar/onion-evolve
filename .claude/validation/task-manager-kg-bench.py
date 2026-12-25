@@ -17,6 +17,7 @@ Três partes, no molde das bancadas do Linear e do ClickUp:
   3. MUTANTES: cada um reverte UMA cura na cópia e EXIGE que o caso dela reprove.
 Saída: `ok   …` por caso verde, `FALHA (n):` no fim com `- …` por vermelho; última linha com as contagens; rc 0 ou 1.
 """
+import concurrent.futures
 import glob
 import json
 import os
@@ -203,6 +204,36 @@ def c_roundtrip(tm):
     if doc is None or node.get("narrative") != sent["description"] or node["x_task"]["comments"][0]["body"] != body:
         return "o grafo, lido por fora do adapter, não guarda a descrição ou o comentário enviados"
     return must_ok(root)
+
+
+def c_numtext(tm):
+    """Texto com forma de número do YAML 1.2 (KG-3): título/rótulo, comentário, autor, projeto e descrição voltam texto no
+    leitor do contrato; id, datas e prioridade seguem como eram. O adapter relê pelo 1.1 e não vê a troca: quem julga é o
+    kg_validate."""
+    for v in ("1234567890e12345", "0123456789012389", "1234567890123456", "12e3", "0o17", "0x1F"):
+        root = new_root()
+        rc, _, err = run(tm, root, "item.create", "--title", v, "--project", v, "--priority", "2")
+        if rc != 0:
+            return f"item.create com título {v} saiu rc {rc}: {err[-120:]}"
+        for a in (["comment.add", "KG-1", v, "--by", v], ["item.update", "KG-1", "--title", v, "--description", v]):
+            rc, _, err = run(tm, root, *a)
+            if rc != 0:
+                return f"{a[0]} com {v} saiu rc {rc}: {err[-120:]}"
+        text = kg_store.VersionedStore(root).read("cards/kg-1.kg.yaml")
+        node = next(n for n in kg_validate.parse_v1(text)[0]["nodes"] if n["id"] == "KG_1")
+        xt = node["x_task"]
+        got = [node["label"], node["narrative"], xt["project"], xt["comments"][0]["body"], xt["comments"][0]["by"]]
+        if got != [v] * 5:
+            return f"{v} lido pelo contrato como {got!r}"
+        if "- id: KG_1\n" not in text or f"created_at: '{xt['created_at']}'" not in text or xt["priority"] != 2:
+            return f"id, data ou prioridade mudou de forma com {v}"
+        rc, out, err = run(tm, root, "item.read", "KG-1")
+        if rc != 0 or out["title"] != v or out["comments"][0]["body"] != v or out["project"]["name"] != v:
+            return f"item.read com {v}: rc {rc} {err[:100]}"
+        why = must_ok(root)
+        if why:
+            return why
+    return None
 
 
 def c_transition(tm):
@@ -597,9 +628,95 @@ def c_novendor(tm):
     return None
 
 
+SKIP = object()   # o caso não se aplica a este repo: sai «NÃO MEDIDO», nunca verde
+
+
+def is_source():
+    """Portas e plugins só se montam na fonte do framework; no adotante o caso não mede nada."""
+    p = subprocess.run(["bash", os.path.join(ROOT, ".claude", "validation", "onion-version.sh")], capture_output=True,
+                       text=True, timeout=60, cwd=ROOT)
+    return any(line.split() == ["role:", "source"] for line in p.stdout.splitlines())
+
+
+def c_minidoor(tm):
+    """A porta onion-mini com a kg-ssot vendorizada (SAC-1366): o que o manifesto dela leva basta para o provider kg criar
+    e listar. O controle tira o yaml_text.py da mesma árvore e tem de sair rc 2 nomeando-o."""
+    if not is_source():
+        return SKIP
+    p = subprocess.run(["bash", os.path.join(ROOT, ".claude", "utils", "adopt", "vendor-manifest.sh"), "--list", "mini"],
+                       capture_output=True, text=True, timeout=120, cwd=ROOT)
+    files = [f for f in p.stdout.splitlines() if f.startswith(".claude/utils/")]
+    if p.returncode != 0 or not files:
+        return f"vendor-manifest --list mini saiu rc {p.returncode} com {len(files)} arquivo(s) de utils/: {p.stderr[-100:]}"
+    dst = tempfile.mkdtemp(dir=SCRATCH)
+    for f in files:
+        os.makedirs(os.path.dirname(os.path.join(dst, f)), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, f), os.path.join(dst, f))
+    t = os.path.join(dst, ".claude", "utils", "task-manager")
+    shutil.copy2(os.path.join(tm, "adapters", "kg.py"), os.path.join(t, "adapters", "kg.py"))
+    os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
+    os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
+    root = new_root()
+    for a in (["item.create", "--title", "porta mini"], ["item.list"]):
+        rc, _, err = run(t, root, *a)
+        if rc != 0:
+            return f"{a[0]} na porta mini saiu rc {rc}: {err[-120:]}"
+    os.remove(os.path.join(dst, ".claude", "utils", "kg", "yaml_text.py"))
+    rc, _, err = run(t, root, "item.list")
+    if rc != 2 or "yaml_text" not in err:
+        return f"controle: sem o yaml_text.py o item.list saiu rc {rc} ({err[-100:]}), esperado 2 nomeando-o"
+    return None
+
+
+def one_plugin(name):
+    """Monta um plugin e devolve o que falhou nele, ou None. Montagem, armazém e controles são só deste plugin."""
+    mkt = os.path.join(ROOT, ".claude", "utils", "marketplace")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ONION_PLUGIN_")}
+    dst = tempfile.mkdtemp(dir=SCRATCH)
+    p = subprocess.run(["bash", os.path.join(mkt, "assemble-plugin.sh"), os.path.join(mkt, "verticals", f"{name}.manifest.sh"),
+                        ROOT, os.path.join(dst, name)], capture_output=True, text=True, timeout=300, env=env, cwd=ROOT)
+    t = os.path.join(dst, name, "utils", "task-manager")
+    adapter = os.path.join(t, "adapters", "kg.py")
+    if p.returncode != 0 or not os.path.isfile(adapter):
+        return f"{name}: a montagem saiu rc {p.returncode} sem o adapters/kg.py: {p.stderr[-120:]}"
+    os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
+    os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
+    root = new_root()
+    for a in (["item.create", "--title", "plugin"], ["item.list"]):
+        rc, _, err = run(t, root, *a)
+        if rc != 0:
+            return f"{name}: {a[0]} saiu rc {rc}: {err[-160:]}"
+    src = open(adapter, encoding="utf-8").read()
+    good = 'YAML_TEXT = HERE.parents[1] / "kg" / "yaml_text.py"'
+    if src.count(good) != 1:
+        return f"{name}: a âncora do mutante sumiu do adapter ({src.count(good)}×)"
+    with open(adapter, "w", encoding="utf-8") as fh:
+        fh.write(src.replace(good, 'YAML_TEXT = REPO / ".claude" / "utils" / "kg" / "yaml_text.py"'))
+    if run(t, root, "item.list")[0] == 0:
+        return f"{name}, mutante: procurar em .claude/ dentro do plugin não reprovou"
+    with open(adapter, "w", encoding="utf-8") as fh:
+        fh.write(src)
+    os.remove(os.path.join(dst, name, "utils", "kg", "yaml_text.py"))
+    rc, _, err = run(t, root, "item.list")
+    if rc != 2 or "yaml_text" not in err or "Traceback" in err:
+        return f"{name}, controle: sem o yaml_text.py saiu rc {rc} ({err[-120:]}), esperado 2 nomeando-o"
+    return None
+
+
+def c_plugin(tm):
+    """Os plugins que levam o provider (SAC-1366): montados de verdade, com a kg-ssot onde a mensagem do adapter manda,
+    criam e listam. No plugin não há .claude/, e o montador reescreve todo caminho .claude/ que o arquivo cite."""
+    if not is_source():
+        return SKIP
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        bad = [w for w in ex.map(one_plugin, ("onion", "onion-engineering", "onion-product")) if w]
+    return "; ".join(bad) or None
+
+
 CASES = [
     ("create", "item.create grava o card no grafo, lido por fora do adapter, e o armazém passa no contrato e no gate", c_create),
     ("roundtrip", "ida e volta sem perda: create + comment.add voltam iguais no item.read, no item.list e no grafo", c_roundtrip),
+    ("numtext", "título, comentário, autor, projeto e descrição com forma de número voltam texto no leitor do contrato", c_numtext),
     ("transition", "status.transition grava estado, status do contrato e histórico; estado desconhecido sai rc 2", c_transition),
     ("conflict", "sha velho no --expected-sha256 dá conflito rc 1 e nada é gravado", c_conflict),
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
@@ -615,6 +732,8 @@ CASES = [
     ("body", "comment.add por --body-file e depois de --; arquivo não UTF-8 sai rc 2 sem traceback", c_body),
     ("parity", "REGRA 104 verde para o kg (executável e declaração listam os mesmos verbos)", c_parity),
     ("novendor", "sem a kg-ssot vendorizada: --capabilities rc 0 com a lista, REGRA 104 verde, verbo real rc 2 sem traceback", c_novendor),
+    ("minidoor", "a porta onion-mini com a kg-ssot vendorizada cria e lista: o manifesto dela leva o yaml_text.py", c_minidoor),
+    ("plugin", "os plugins com o provider kg, montados e com a kg-ssot, criam e listam; sem o yaml_text.py, rc 2 sem traceback", c_plugin),
 ]
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
@@ -670,10 +789,13 @@ MUTANTS = [
     ('        print("\\n".join(CAPABILITIES))', '        print("\\n".join(CAPABILITIES + ["item.archive"]))', "parity"),
     ('               "edges": [{"from": nid, "to": f"{nid}_BOARD", "edge_type": "TRACES_TO"}]}',
      '               "edges": []}', "create"),
+    ('Dumper=yaml_text.TextSafeDumper', 'Dumper=yaml.SafeDumper', "numtext"),
+    # aspas em tudo: o texto voltaria texto, mas o id e a prioridade mudariam de forma
+    ('Dumper=yaml_text.TextSafeDumper', 'Dumper=yaml_text.TextSafeDumper, default_style="\'"', "numtext"),
     # SAC-1191: o armazém carrega depois do --capabilities. O defeito de volta (import no topo do módulo), a carga antes
     # do --capabilities e o verbo real sem carga mordem o (novendor).
-    ('kg_store = yaml = LOADER = None\n',
-     'kg_store = yaml = LOADER = None\nsys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))\nimport kg_store\n',
+    ('kg_store = yaml = yaml_text = LOADER = None\n',
+     'kg_store = yaml = yaml_text = LOADER = None\nsys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))\nimport kg_store\n',
      "novendor"),
     ('def main(argv):\n    if argv[:1] == ["--capabilities"]:',
      'def main(argv):\n    load_store()\n    if argv[:1] == ["--capabilities"]:', "novendor"),
@@ -689,18 +811,23 @@ def copy_tree(dst):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     for n in ("kg.py", "kg.capabilities.tsv"):
         shutil.copy2(os.path.join(TM_DIR, "adapters", n), os.path.join(tm, "adapters", n))
+    os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
+    shutil.copy2(os.path.join(ROOT, ".claude", "utils", "kg", "yaml_text.py"), os.path.join(dst, ".claude", "utils", "kg"))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
     return tm
 
 
 def main():
-    fails, oks, killed, clean_bad = [], 0, 0, []
+    fails, oks, skips, killed, clean_bad = [], 0, 0, 0, []
     by_id = {c[0]: c for c in CASES}
     try:
         for cid, desc, fn in CASES:
             why = fn(TM_DIR)
-            if why:
+            if why is SKIP:
+                skips += 1
+                print(f"NÃO MEDIDO ({cid}): só a fonte do framework monta portas e plugins")
+            elif why:
                 fails.append(f"({cid}) {desc}: {why}")
             else:
                 oks += 1
@@ -735,7 +862,7 @@ def main():
         shutil.rmtree(SCRATCH, ignore_errors=True)
     if fails:
         print("\nFALHA (%d):\n- %s" % (len(fails), "\n- ".join(fails)))
-    print(f"\ntask-manager-kg-bench: {oks}/{len(CASES)} caso(s) verdes; {killed}/{len(MUTANTS)} mutante(s) mordem; "
+    print(f"\ntask-manager-kg-bench: {oks}/{len(CASES) - skips} caso(s) verdes, {skips} não medido(s); {killed}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {'VERMELHA' if clean_bad else 'verde'}")
     return 1 if fails else 0
 

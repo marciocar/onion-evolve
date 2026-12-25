@@ -87,6 +87,11 @@ here = os.environ['DIARY_HERE']; members = os.environ.get('DIARY_MEMBERS', ''); 
 # caminhos absolutos: as guardas rodam de dentro do repo delas (o cd abaixo), não da pasta de quem chamou
 tsv_p, repo, out_dir, here = (os.path.abspath(x) for x in (tsv_p, repo, out_dir, here))
 if members: members = os.path.abspath(members)
+sys.path.insert(0, os.path.join(here, '..', 'utils', 'kg'))
+try:
+    import yaml_text
+except ImportError:
+    print('diary-beat: .claude/utils/kg/yaml_text.py ausente', file=sys.stderr); sys.exit(2)
 HEADER = 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail'
 # SAC-1521: a 9ª coluna opcional (host) vem no fim; o diário lê só as 8 primeiras, por posição, e aceita as duas formas
 HEADERS = (HEADER, HEADER + '\thost')
@@ -237,7 +242,7 @@ _xe = node['x_event']
 _bad = [k for k in _xe if k in ('data', 'data_base64') or (k not in _core and not re.fullmatch(r'[a-z0-9]{1,20}', k))]
 if _bad or not re.fullmatch(r'(urn:[a-z0-9][a-z0-9-]{0,31}:\S+|https?://\S+)', str(_xe.get('source', ''))):
     die(1, f'RECUSADO pelo perfil do x_event (atributos {_bad or "-"}, source {_xe.get("source")!r}); nada gravado')
-class D(yaml.SafeDumper):
+class D(yaml_text.TextSafeDumper):   # sha e texto com forma de número saem entre aspas (KG-3)
     def increase_indent(self, flow=False, indentless=False): return super().increase_indent(flow, False)
 text = yaml.dump(g, Dumper=D, allow_unicode=True, sort_keys=False, width=100000, default_flow_style=False)
 fd, tmp = tempfile.mkstemp(prefix='.diary-', suffix='.kg.yaml', dir=out_dir)

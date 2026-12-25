@@ -91,7 +91,7 @@ def kg():
         try:
             mod.load_store()
         except SystemExit:
-            raise Fail("PyYAML ou kg_store não carregou; instale o PyYAML e repita")
+            raise Fail("o adapter kg não carregou; a linha acima diz o que falta")
         kg.mod = mod
     return kg.mod
 

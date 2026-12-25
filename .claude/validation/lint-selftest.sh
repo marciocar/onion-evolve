@@ -75635,7 +75635,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     a="$(ONION_DIARY_DIR="${d}" DIARY_GATES_DIR="${REPO_ROOT}/.claude/validation" DIARY_NOW="${NOW}" _bpr "$1" --quiet --last-sha 0000000000000000 --diary)"
     f="$(ls "${d}"/*/diary-*.kg.yaml 2>/dev/null | head -1)"
     BP_WHY="sha=${sha} · arquivo=${f:-nenhum} · $(grep -A2 'Diário de hora em hora' <<< "${a}" | tr '\n' '|' | head -c 300)"
-    [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: ${sha}" "${f}"; }
+    [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: '${sha}'" "${f}"; }
   _bpcase "(c2) --diary grava o nó do diário a partir do TSV do mesmo pulso" \
     ' _diary_section;' '' _bp_c2
   # (d) a fila vem SÓ de dono declarado: beta (citada na prosa de D_B, dona de D_D já done) fica sem fila; D_N sai sem sessão
@@ -82626,7 +82626,8 @@ run_diary_beat_selftests() {
   [ -f "${sut}" ] || { record_fail "diary-beat: SUT ausente" "${sut}"; return; }
   command -v python3 >/dev/null 2>&1 && python3 -c 'import yaml' >/dev/null 2>&1 \
     || { record_skip "diary-beat: python3/PyYAML ausentes (SUT não exercido)"; return; }
-  local sb E=1797274800 G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
+  # datas fixas: o sha do commit (e a impressão digital, que o cobre) é o mesmo em toda rodada, nunca sorteado (KG-3)
+  local sb E=1797274800 G=(env GIT_AUTHOR_DATE='1797270000 +0000' GIT_COMMITTER_DATE='1797270000 +0000' git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
   sb="$(TMPDIR=/tmp mktemp -d)"
   printf 'members:\n  - id: onion-acmeco\n    kind: adopter\n' > "${sb}/m.yaml"
   _db_repo() {  # $1 = pasta do repo: git com um commit e a ref origin/main nele
@@ -82768,6 +82769,44 @@ s = open(sys.argv[1], encoding="utf-8").read(); open(sys.argv[2], "w", encoding=
     grep -q 'gravado' <<< "${a}" && [ "$(_db_q "${o}/diary-2026-12.kg.yaml" 'len(d)')" = 3 ]; }
   _dbcase "(n) a entrada anterior é a de maior x_event.time" \
     "prev = max(ds, key=lambda n: str((n.get('x_event') or {}).get('time', '')))" "prev = ds[-1]" _db_n
+  # (o) sha em qualquer forma é TEXTO para o leitor do contrato (YAML 1.2), nos quatro campos de sha, e número segue
+  #     número (KG-3). O valor entra fixo numa cópia do escritor; quem lê é o kg_validate do vendor, não o PyYAML, porque
+  #     o zero à esquerda e o expoente pequeno passavam com rc 0 já trocados por número.
+  _db_contract() {  # $1 = grafo, $2 = expressão sobre x (o x_diary da última entrada), lido pelo leitor do contrato
+    python3 -I -B -c 'import sys
+sys.path.insert(0, sys.argv[1])
+import kg_validate
+x = [n for n in kg_validate.parse_v1(open(sys.argv[2], encoding="utf-8").read())[0]["nodes"] if "x_diary" in n][-1]["x_diary"]
+print(eval(sys.argv[3]))' "${REPO_ROOT}/vendor/kg-ssot/tools" "$1" "$2" 2>&1
+  }
+  _db_sha() {  # $1 = escritor, $2 = 16 hex do pulso e da impressão digital, $3 = 40 hex do main_sha e do since_main_sha
+    local o="${sb}/oo.$RANDOM" r="${sb}/ro.$RANDOM" v="${sb}/k/v.sh" a f got; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" CI_GREEN
+    sed -i "s/^sha\t[0-9a-f]*/sha\t$2/" "${sb}/t.tsv"
+    FP="$2" MS="$3" python3 -I -c '
+import os, sys
+s = open(sys.argv[1], encoding="utf-8").read(); a = "text = yaml.dump(g, Dumper=D"
+if s.count(a) != 1: sys.exit("âncora do yaml.dump ausente")
+m, f = os.environ["MS"], os.environ["FP"]
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, f"xd.update(fingerprint={f!r}, main_sha={m!r}, since_main_sha={m!r})\n" + a))
+' "$1" "${v}" || { DB_WHY="variante não plantada"; return 1; }
+    a="$(_db_run "${v}" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; f="${o}/diary-2026-12.kg.yaml"
+    got="$(_db_contract "${f}" '[x[k] for k in ("fingerprint", "pulse_state_sha", "main_sha", "since_main_sha")] + [x["open_prs"], x["load_1m"]]')"
+    DB_WHY="$2: $(tr '\n' '|' <<< "${a}") lido: ${got}"
+    grep -q '^rc=0$' <<< "${a}" && [ "${got}" = "['$2', '$2', '$3', '$3', 1, 16.48]" ] && grep -q "^      pulse_state_sha: '$2'$" "${f}"; }
+  _db_o1() { _db_sha "$1" 1234567890e12345 1234567890123456789012345678901234e12345; }
+  _db_o2() { _db_sha "$1" 1234567890123456 1234567890123456789012345678901234567890; }
+  _db_o3() { _db_sha "$1" 0123456789012389 0000000000000000000000000000000000000e12; }
+  _db_o4() { _db_sha "$1" abcdef0123456789 abcdef0123456789abcdef0123456789abcdef01; }
+  local dbo_old="class D(yaml_text.TextSafeDumper):" dbo_plain="class D(yaml.SafeDumper):"
+  _dbcase "(o1) sha em notação científica (estouraria em infinito) é gravado e lido como texto" "${dbo_old}" "${dbo_plain}" _db_o1
+  _dbcase "(o2) sha só de dígitos é lido como texto" "${dbo_old}" "yaml_text.TextSafeDumper.add_representer(str, lambda d, s: d.represent_scalar('tag:yaml.org,2002:int' if s.isdigit() else 'tag:yaml.org,2002:str', s))"$'\n'"${dbo_old}" _db_o2
+  _dbcase "(o3) sha com zero à esquerda é lido como texto (antes: rc 0 e número, calado)" "${dbo_old}" "${dbo_plain}" _db_o3
+  _dbcase "(o4) sha comum sai entre aspas como os outros" "${dbo_old}" "yaml_text.SHA_TEXT = re.compile('(?!)')"$'\n'"${dbo_old}" _db_o4
+  # (p) a classe, não só o sha: outro texto que o 1.2 leria como número (aqui, a chave da classe de CI) segue texto
+  _db_p() { local o="${sb}/op.$RANDOM" r="${sb}/rp.$RANDOM" a; _db_repo "${r}"; _db_tsv "${sb}/t.tsv" 12e3
+    a="$(_db_run "$1" "${r}" "${o}" "${sb}/t.tsv" "${E}" --members "${sb}/m.yaml")"; DB_WHY="$(tr '\n' '|' <<< "${a}")"
+    grep -q '^rc=0$' <<< "${a}" && [ "$(_db_contract "${o}/diary-2026-12.kg.yaml" 'x["open_prs_by_ci"]')" = "{'12e3': 1}" ]; }
+  _dbcase "(p) texto curto com forma de número segue texto" "${dbo_old}" "yaml_text.NUM_12 = re.compile('(?!)')"$'\n'"${dbo_old}" _db_p
   rm -rf "${sb}"
 }
 _family run_diary_beat_selftests
