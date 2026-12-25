@@ -2,19 +2,18 @@
 branch: fix/kg-vps-644-finalize-stale-base
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: cab4b7cc478c49514c1617150ef9431fde57206b264949e6e3a89fd392f2cebe
-reviewed_code_sha256: 7bb3b85a8dee1b4e9bc8731ce225c4865e95d82a86c5869cb2f90085d3a7839c
-reviewed_head: 52f8c334d883b76e6251b142ae6d8978c4e29b3b
+reviewed_diff_sha256: pendente
+reviewed_head: 1211efeb7a29846753ba44a6425418bf5c483478
 findings_total: 24
 findings_real: 24
 findings_blocking: 4
-tokens: 603129
-duration_min: 11
+tokens: 724431
+duration_min: 12
 findings_fixed: 13
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "quatro refutadores isolados: três leituras reprovaram; o quarto reprovou, retirou o bloqueante ao ler o merge verificado e aprovou"
+reviewer: "quatro refutadores isolados: três leituras reprovaram; o quarto reprovou, retirou o bloqueante ao ler o merge verificado e aprovou; um quinto leitor conferiu o rebase sobre a main e aprovou"
 nota: "a contagem é pelas listas dos quatro relatos, mais um achado da bancada; o bloqueante retirado conta como real e virou limite. A 52f8c334 difere da 208720ab, aprovada, só em duas linhas de comentário e no lugar da função, relidos pelo mesmo leitor"
 ---
 
@@ -49,6 +48,10 @@ certa era recusado se a main andasse no meio. Daí a pergunta única, antes da e
 
 Da bancada, na gravação deste resíduo: o caso (g) da família `pr_queue` ancora em duas linhas vizinhas do motor, e a função nova
 as separava. A função mudou de lugar; o caso ficou como estava.
+
+Depois do merge da KG-vps-641, a branch foi rebaseada, e o selo antigo contava também o código dela. Um quinto leitor isolado
+comparou os dois diffs: as linhas são as mesmas, o `pr-finalize.sh` e a biblioteca são os mesmos arquivos byte a byte, e a
+KG-vps-554, que entrou no meio, não toca o que esta branch usa. APROVADO. Ele não rodou os casos; o pré-voo do fechamento os roda.
 
 ## Casos
 
