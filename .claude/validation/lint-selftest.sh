@@ -86548,10 +86548,14 @@ run_session_signal_selftests() {
                 'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|dois membros com o mesmo slug' \
                 'if "--" in actor:|if False:|RELAY=off: posto descoberto de outra máquina' \
                 'r.get("host") in (None, "", this_host())|True|dest_live não conta a sessão viva de outra máquina' \
-                '        fcntl.flock(lock, fcntl.LOCK_EX)|        pass|dois reply ao mesmo tempo' \
+                '        fcntl.flock(lock, flags)|        pass|dois reply ao mesmo tempo' \
                 '        _, led = read_ledger(a.id)|        led = _|dois reply ao mesmo tempo' \
-                'ZWJ_EMOJI.sub("", text)|text|emoji composto com ZWJ' \
-                'ZWJ_EMOJI.sub("", text)|text.replace("\u200d", "")|ZWJ solto recusa' \
+                'ZWJ_EMOJI.sub(" ", text)|text|emoji composto com ZWJ' \
+                'ZWJ_EMOJI.sub(" ", text)|text.replace("\u200d", "")|ZWJ solto recusa' \
+                'if BLANK.search(bare) or any(|if any(|caractere invisível fora da categoria' \
+                ' and not selectable(prev) for| and False for|caractere invisível fora da categoria' \
+                'return char == "\u2139" or |return |caractere invisível fora da categoria' \
+                'KEYCAP.sub(" ", ZWJ|(lambda _, t: t)(" ", ZWJ|caractere invisível fora da categoria' \
                 '"[\u2194\u2195\u2620|"[\u00a9\u2194\u2195\u2620|ZWJ solto recusa' \
                 'fromisoformat(acked_at.replace("Z", "+00:00")) <= |fromisoformat(acked_at.replace("Z", "+00:00")) < |message com ack no último segundo' \
                 ' or not ack_in_time(led, acked_at)||message com ack tardio na campainha' \
@@ -86559,8 +86563,16 @@ run_session_signal_selftests() {
                 '    if not isinstance(led, dict) or any(|    if False and any(|registro malformado: status e reply' \
                 'if led["type"] not in TYPES or|if|registro malformado: status e reply' \
                 '            answer is None or (|            True or (|registro malformado: status e reply' \
-                '    dt.datetime.strptime(led["expires_at"], "%Y-%m-%dT%H:%M:%SZ")|    pass|registro malformado: status e reply' \
-                '    json.dumps(led, ensure_ascii=False).encode("utf-8")|    pass|registro malformado: status e reply' \
+                'if not ISO_Z.fullmatch(led["expires_at"]):|if False:|registro malformado: status e reply' \
+                '    past_deadline(led)   #|    #|registro malformado: status e reply' \
+                'if not os.path.isabs(led["root"]) or |if |registro malformado: status e reply' \
+                ' or max(len(led["root"]), len(led["path"])) > 4096||registro malformado: status e reply' \
+                '        return not led.get("expired")|        return True|message movido para _processed/ depois' \
+                'return dt.datetime.fromisoformat(acked_at|return not led.get("expired") and dt.datetime.fromisoformat(acked_at|message com ack no prazo que a campainha só mostrou' \
+                'ledger_lock(path, wait=False)|ledger_lock(path)|status vencido com um reply em curso' \
+                '    as_json(led).encode("utf-8")|    pass|registro malformado: status e reply' \
+                '            fh.write(as_json(obj))|            json.dump(obj, fh, ensure_ascii=False, indent=1)|registro aninhado: o reply grava ou recusa' \
+                ', allow_nan=False)|)|registro malformado: status e reply' \
                 '(stamp, load_ledger(path))|(stamp, json.load(open(path, encoding="utf-8")))|registro malformado: o watch' \
                 '        raise Fail(4, f"pasta de registro inacessível: {type(exc).__name__}")|        raise|pasta de registro inacessível' \
                 '        raise Fail(4, f"não travei o registro: {type(exc).__name__}")|        raise|sem poder travar o registro' \

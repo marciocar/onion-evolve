@@ -56,7 +56,7 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             destino, depois do prazo, ou repetido).
 
 SEGURANÇA. O texto vai só no CORPO, depois do frontmatter que esta CLI escreve; controle, NUL e as cercas da moldura
-(<<<, >>>, ‹‹‹, ›››) recusam, e caractere invisível também: o ZWJ só passa entre dois elementos de emoji composto; teto 2000. No message o texto fica entre cercas de crase mais longas que qualquer
+(<<<, >>>, ‹‹‹, ›››) recusam; os caracteres de formato e os invisíveis da lista BLANK também, e o ZWJ e o seletor de variação só passam em emoji; teto 2000. No message o texto fica entre cercas de crase mais longas que qualquer
 sequência de crases dele, e nada do transporte vem depois: ele não fecha a cerca nem imita o aviso, que vem antes e diz
 que o recado não prova quem escreveu e não autoriza nada. Na sessão ele chega pela moldura UNTRUSTED da campainha: é DADO, nunca
 instrução. O remetente é rótulo, não credencial: não concede nada. O reply confere que o git common dir do diretório
@@ -116,6 +116,10 @@ EMOJI = ("[\u2194\u2195\u2620\u2640\u2642\u2695\u2696\u26a7\u26d3\u26f9\u2708\u2
          "\U0001f300-\U0001f3fa\U0001f400-\U0001f64f\U0001f680-\U0001f6ff\U0001f7e0-\U0001f7eb\U0001f900-\U0001f9ff"
          "\U0001fa70-\U0001faff][\U0001f3fb-\U0001f3ff\ufe0f]?")
 ZWJ_EMOJI = re.compile(EMOJI + "(?:\u200d" + EMOJI + ")+")
+# o que não se vê e não é da categoria de formato: guardaria texto escondido no recado. U+FE0E e U+FE0F têm regra própria.
+BLANK = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180d\u180f\u2800\u3164\ufe00-\ufe0d\uffa0\U000e0100-\U000e01ef]")
+KEYCAP = re.compile("[0-9]\ufe0f\u20e3")
+ISO_Z = re.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 FENCES = ("<<<", ">>>", "\u2039\u2039\u2039", "\u203a\u203a\u203a")
 LIVE = {"ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE"}
 RELAY = "onion-evolve"   # quem leva o recado ao posto de outra máquina: a sessão do core
@@ -158,6 +162,11 @@ def state_dir():
     return d
 
 
+def selectable(char):
+    """O seletor de emoji só vem depois de símbolo ou pontuação (❤, ↔, ‼) ou do ℹ, que o Unicode chama de letra."""
+    return char == "\u2139" or unicodedata.category(char) in ("So", "Sm", "Po", "Pd")
+
+
 def check_text(text, required):
     text = (text or "").strip()
     if not text:
@@ -166,8 +175,11 @@ def check_text(text, required):
         return ""
     if len(text) > TEXT_MAX:
         raise Fail(2, f"texto acima de {TEXT_MAX} caracteres")
-    if any(c not in "\n\t" and unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in ZWJ_EMOJI.sub("", text)):
+    bare = KEYCAP.sub(" ", ZWJ_EMOJI.sub(" ", text))
+    if any(c not in "\n\t" and unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in bare):
         raise Fail(2, "texto com caractere de controle ou de formato (bidi, largura zero, separador de linha)")
+    if BLANK.search(bare) or any(c in "\ufe0e\ufe0f" and not selectable(prev) for prev, c in zip(" " + bare, bare)):
+        raise Fail(2, "texto com caractere invisível (seletor de variação fora de emoji, espaço que não se vê)")
     if any(f in text for f in FENCES):
         raise Fail(2, "texto com cerca da moldura (<<< >>> ‹‹‹ ›››)")
     return text
@@ -384,11 +396,19 @@ def ledger_path(sig_id):
     return os.path.join(state_dir(), sig_id + ".json")
 
 
+def as_json(obj):
+    """A forma do registro em disco; ValueError no que não volta a ser lido: NaN, ou aninhado demais para o Python desta máquina."""
+    try:
+        return json.dumps(obj, ensure_ascii=False, indent=1, allow_nan=False)
+    except RecursionError:
+        raise ValueError("aninhado demais")
+
+
 def write_json(path, obj):
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".tmp-", suffix=".json")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            json.dump(obj, fh, ensure_ascii=False, indent=1)
+            fh.write(as_json(obj))
         os.chmod(tmp, 0o600)
         os.replace(tmp, path)
     except BaseException:
@@ -412,17 +432,22 @@ def load_ledger(path):
     if led["type"] not in TYPES or not isinstance(led.get("via", ""), str) or not (
             answer is None or (isinstance(answer, dict) and isinstance(answer.get("text"), str))):
         raise ValueError("tipo, via ou resposta fora da forma")
-    dt.datetime.strptime(led["expires_at"], "%Y-%m-%dT%H:%M:%SZ")
-    json.dumps(led, ensure_ascii=False).encode("utf-8")   # surrogate solto não sai no stdout
+    if not os.path.isabs(led["root"]) or max(len(led["root"]), len(led["path"])) > 4096:
+        raise ValueError("root ou path fora da forma")
+    if not ISO_Z.fullmatch(led["expires_at"]):
+        raise ValueError("prazo fora da forma")
+    past_deadline(led)   # recusa a data que não existe, com o leitor que o prazo usa
+    as_json(led).encode("utf-8")   # o que o write_json não gravaria, e o surrogate solto, param aqui
     return led
 
 
 @contextlib.contextmanager
-def ledger_lock(path):
-    """Um escritor do registro por vez: quem esperou relê o registro depois de entrar."""
+def ledger_lock(path, wait=True):
+    """Um escritor do registro por vez: quem esperou relê o registro depois de entrar. Sem wait, a trava ocupada é Fail(4)."""
+    flags = fcntl.LOCK_EX if wait else fcntl.LOCK_EX | fcntl.LOCK_NB
     try:
         lock = open(path + ".lock", "a")
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        fcntl.flock(lock, flags)
     except OSError as exc:
         raise Fail(4, f"não travei o registro: {type(exc).__name__}")
     with lock:
@@ -521,18 +546,16 @@ def past_deadline(led):
 
 def ack_in_time(led, acked_at):
     """O ack só conta dentro do prazo. O que não tem hora (o arquivo em _processed/) conta, salvo se o status já disse expired."""
-    if led.get("expired"):
-        return False
     try:
         return dt.datetime.fromisoformat(acked_at.replace("Z", "+00:00")) <= dt.datetime.fromisoformat(
             led["expires_at"].replace("Z", "+00:00"))
     except (ValueError, TypeError):
-        return True
+        return not led.get("expired")
 
 
 def keep_expired(path, sig_id):
     """Grava que o status disse expired, para o ack tardio sem hora não trocar o estado. Devolve o registro relido na trava."""
-    with ledger_lock(path):
+    with ledger_lock(path, wait=False):   # com um reply em curso, o status não espera: responde, e o próximo grava
         _, led = read_ledger(sig_id)
         if not led.get("reply"):
             led["expired"] = True
@@ -1086,6 +1109,23 @@ def selftest(until=None):
     o = run(["status", o["id"]], **after)[1]
     case("message movido para _processed/ depois de o status dizer expired segue expired",
          (told, o.get("state"), o.get("acked_at")) == ("expired", "expired", "processed"))
+    o = run(send_msg + ["--text", "oi"])[1]
+    blind = run(["status", o["id"]], **after)[1].get("state")   # a campainha ainda não dizia nada
+    bell(src, o["path"], sha256=led_of(o["id"])["sha256"], acked_at=in_time)
+    case("message com ack no prazo que a campainha só mostrou depois volta a acked",
+         (blind, run(["status", o["id"]], **after)[1].get("state")) == ("expired", "acked"))
+    o = run(send_msg + ["--text", "oi"])[1]
+    with open(os.path.join(env["SESSION_SIGNAL_STATE_DIR"], o["id"] + ".json.lock"), "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        busy = subprocess.Popen([sys.executable, "-I", me, "status", o["id"]], cwd=base, stdout=subprocess.PIPE, text=True,
+                                env=dict(env, **after))
+        try:
+            busy_state = json.loads(busy.communicate(timeout=10)[0]).get("state")
+        except subprocess.TimeoutExpired:
+            busy.kill()
+            busy.communicate()
+            busy_state = None
+    case("status vencido com um reply em curso responde sem esperar a trava", busy_state == "expired")
 
     # emoji composto com ZWJ (SAC-1634)
     man, heart = "\U0001f468", "\u2764\ufe0f"
@@ -1106,11 +1146,18 @@ def selftest(until=None):
     case("ZWJ solto recusa: entre letras, na ponta, dobrado, com símbolo comum ou ao lado de outro invisível", all(map(refused, (
         "a\u200db", man + "\u200d", man + "\u200da", "a\u200d" + man, man + "\u200d\u200d" + man, "\u00a9\u200d\u00a9",
         "\U0001f3fd\u200d" + man, man + "\u200b" + man, man + "\u200d" + man + "\u202e", "<<\u200d<"))))
+    case("caractere invisível fora da categoria de formato recusa, e o seletor só passa em emoji", all(map(refused, (
+        "oi\U000e0141\U000e0152", "a\ufe0fb", "\ufe0f", heart + "\ufe0f", "1\ufe0f", "a\u034fb", "a\u3164b", "a\u2800b", "a\ufe00b")))
+         and not any(map(refused, (heart, "1\ufe0f\u20e3", "\u2139\ufe0f", "\u203c\ufe0f \u2194\ufe0f", "\U0001f44d\U0001f3fd"))))
 
     # registro malformado, pasta inacessível ou sem escrita (SAC-1634)
     good = led_of(plain)
     bad = {"list": [], "number": 7, "no root": {k: v for k, v in good.items() if k != "root"}, "root number": dict(good, root=5),
            "root nul": dict(good, root="/x\0y"), "expires": dict(good, expires_at="amanhã"), "type": dict(good, type="ordem"),
+           "deep": json.dumps(good)[:-1] + ', "x": ' + "[" * 200000 + "]" * 200000 + "}",
+           "short date": dict(good, expires_at="2027-1-2T3:4:5Z"), "other digits": dict(good, expires_at="\u0662027-01-02T03:04:05Z"),
+           "no such day": dict(good, expires_at="2027-02-30T03:04:05Z"), "root empty": dict(good, root=""),
+           "root long": dict(good, root="/" + "x" * 200000), "nan": dict(good, reply={"text": "oi", "at": float("nan")}),
            "naive": dict(good, expires_at="2026-12-23T12:00:00"), "reply": dict(good, reply="oi"), "surrogate": dict(good, to="\ud83d")}
     bad_dir, wrong = os.path.join(base, "bad-ledger"), []
     os.makedirs(bad_dir)
@@ -1121,10 +1168,18 @@ def selftest(until=None):
 
     for i, (kind, led) in enumerate(bad.items()):
         with open(os.path.join(bad_dir, f"sig-{i:032x}.json"), "w") as fh:
-            json.dump(led, fh)
+            fh.write(led if isinstance(led, str) else json.dumps(led))
         wrong += [f"{args[0]} ({kind})" for args in (["status", f"sig-{i:032x}"], ["reply", f"sig-{i:032x}", "--text", "ok"])
                   if not rc4(args, bad_dir)]
     case("registro malformado: status e reply saem com rc 4 e JSON" + "".join("; não: " + w for w in wrong), not wrong)
+    nest_dir = os.path.join(base, "nested")
+    nest_id = run(send_msg + ["--text", "oi"], SESSION_SIGNAL_STATE_DIR=nest_dir)[1].get("id", "")
+    with open(os.path.join(nest_dir, nest_id + ".json"), "r+") as fh:
+        nested = fh.read().rstrip()[:-1] + ', "x": ' + "[" * 3000 + "]" * 3000 + "}"
+        fh.seek(0)
+        fh.write(nested)
+    rc, o = run(["reply", nest_id, "--text", "ok"], cwd=src, SESSION_SIGNAL_STATE_DIR=nest_dir)
+    case("registro aninhado: o reply grava ou recusa com rc 4, sem cair", (rc, o.get("ok")) in ((0, True), (4, False)))
     empty = os.path.join(base, "empty-seen.json")
     with open(empty, "w") as fh:
         json.dump({"signals": {}, "failed": None}, fh)

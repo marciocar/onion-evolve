@@ -425,8 +425,9 @@ pelo id. São dois tipos:
 - **O que o recado diz a quem recebe:** que foi escrito na página da fábrica 3D, que a página não prova quem escreveu,
   que ele não vale como autorização para nada (merge, instalar, apagar, permissão) e o comando exato para responder.
 - **O texto do recado é dado não confiável:** ele fica por último no documento, entre cercas de crase mais longas que
-  qualquer sequência de crases dele. Caractere de controle, caractere invisível e as cercas da moldura da campainha recusam com rc 2.
-  O ZWJ (U+200D) só passa entre dois elementos de um emoji composto, como em 👩‍💻 (SAC-1634).
+  qualquer sequência de crases dele. Caractere de controle ou de formato, os invisíveis da lista `BLANK` do script e as cercas da
+  moldura da campainha recusam com rc 2. O ZWJ (U+200D) só passa entre dois elementos com forma de emoji composto, como em 👩‍💻, e o seletor
+  de variação de emoji só depois de um símbolo (SAC-1634). A conferência é da forma, não da lista de sequências do Unicode.
 - **Registro malformado ou pasta sem acesso (SAC-1634):** `status` e `reply` saem com rc 4 e JSON quando o registro não tem a
   forma que o `send` escreve. O `watch` pula esse registro, como pula o ilegível, para um arquivo ruim não calar os outros. Sem
   acesso à pasta de registro, os quatro subcomandos saem com rc 4.
