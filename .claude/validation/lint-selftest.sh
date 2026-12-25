@@ -33327,6 +33327,42 @@ STUB0
   if [ "${_mv_rc}" -ne 0 ] && grep -q "bancada local rc=1" <<< "${_mv_out}" && grep -q "ops/local-gate.sh (rc 0" <<< "${_mv_out}" && ! grep -q "MERGED — provado" <<< "${_mv_out}"; then
     record_pass "pr-merge-verified: (nc13) gate declarado fora do versionamento não vence o vendorizado, e a recusa diz o caminho"
   else record_fail "pr-merge-verified: (nc13) arquivo não rastreado julgou o merge" "rc=${_mv_rc} out=${_mv_out}"; fi
+  # (nc14)-(nc17) KG-vps-652: num repo ADOTADO sem gate declarado, recusa ANTES da bancada vendorizada (medido: 567 s
+  # para chegar à mesma recusa). O gate de mentira deixa uma marca em disco: a prova é que ele não correu.
+  local nca="${d}/nca" _ncran="${d}/nca-ran"; cp -a "${nc}" "${nca}"
+  printf '#!/usr/bin/env bash\n: > "%s"\necho "Violações HARD: 0"; exit 0\n' "${_ncran}" > "${nca}/.claude/validation/lint-artifacts.sh"
+  _ncstamp() { # $1 = conteúdo do carimbo → commita na árvore nca e zera a marca
+    printf "$1" > "${nca}/.claude/.onion-version"; rm -f "${_ncran}"
+    ( cd "${nca}" && "${_ge[@]}" git add -A && "${_ge[@]}" git -c user.name=b -c user.email=b@example.invalid -c commit.gpgsign=false commit -qm stamp --allow-empty --no-verify ) >/dev/null 2>&1
+  }
+  _nc_refused() { # $1 = SUT: recusou pedindo o gate declarado, sem rodar o vendorizado e sem merge
+    rm -f "${_ncran}"; _mnc "$1" "${nca}" GH_WF_COUNT=0
+    [ "${_mv_rc}" -ne 0 ] && grep -qF "Declare o seu ops/local-gate.sh" <<< "${_mv_out}" && [ ! -e "${_ncran}" ] && ! grep -q "MERGED — provado" <<< "${_mv_out}"
+  }
+  _ncstamp 'role: adopted\n'
+  if _nc_refused "${sut}"; then record_pass "pr-merge-verified: (nc14) repo adotado sem CI e sem gate declarado ⇒ recusa na hora, sem rodar a bancada vendorizada"
+  else record_fail "pr-merge-verified: (nc14) o adotado rodou a bancada do core" "rc=${_mv_rc} rodou=$([ -e "${_ncran}" ] && echo sim) out=${_mv_out}"; fi
+  _ncstamp 'source_commit: abc\n'
+  if _nc_refused "${sut}"; then record_pass "pr-merge-verified: (nc15) carimbo sem role vale como adotado ⇒ a mesma recusa"
+  else record_fail "pr-merge-verified: (nc15) carimbo sem role rodou a bancada" "rc=${_mv_rc} out=${_mv_out}"; fi
+  local _ncr _ncbad=""
+  for _ncr in hub standalone; do _ncstamp "role: ${_ncr}\\n"; _nc_refused "${sut}" || _ncbad="${_ncbad} ${_ncr}(rc=${_mv_rc})"; done
+  if [ -z "${_ncbad}" ]; then record_pass "pr-merge-verified: (nc15b) hub e standalone sem gate declarado ⇒ a mesma recusa"
+  else record_fail "pr-merge-verified: (nc15b) papel derivado rodou a bancada" "${_ncbad}"; fi
+  _nc_ran() { rm -f "${_ncran}"; _mnc "$1" "${nca}" GH_WF_COUNT=0; [ "${_mv_rc}" -eq 0 ] && [ -e "${_ncran}" ] && grep -q "MERGED — provado" <<< "${_mv_out}"; }
+  _ncstamp 'role: source\n'
+  if _nc_ran "${sut}"; then record_pass "pr-merge-verified: (nc16) carimbo role: source ⇒ o gate vendorizado segue valendo"
+  else record_fail "pr-merge-verified: (nc16) role: source foi recusado" "rc=${_mv_rc} out=${_mv_out}"; fi
+  _ncstamp 'role: standalone\nkind: door\n'
+  if _nc_ran "${sut}"; then record_pass "pr-merge-verified: (nc16b) a porta (kind: door), projeção gerada, segue pelo gate vendorizado"
+  else record_fail "pr-merge-verified: (nc16b) a porta foi mandada declarar gate próprio" "rc=${_mv_rc} out=${_mv_out}"; fi
+  _ncstamp 'role: adopted\n'; mkdir -p "${nca}/ops"; printf '#!/usr/bin/env bash\nexit 0\n' > "${nca}/ops/local-gate.sh"; _ncstamp 'role: adopted\n'
+  _mnc "${sut}" "${nca}" GH_WF_COUNT=0
+  if [ "${_mv_rc}" -eq 0 ] && [ ! -e "${_ncran}" ] && grep -qF "ops/local-gate.sh) rc 0" "${d}/comment"; then
+    record_pass "pr-merge-verified: (nc17) o adotado que declara o gate mergeia por ele"
+  else record_fail "pr-merge-verified: (nc17) o adotado com gate declarado não mergeou" "rc=${_mv_rc} corpo=[$(cat "${d}/comment")] out=${_mv_out}"; fi
+  rm -f "${nca}/ops/local-gate.sh"; _ncstamp 'role: adopted\n'
+  _nc_kill652() { _nc_ran "$1"; }   # morto só se a bancada correu E o merge saiu
   # ── MUTANTES: cada um reintroduz um jeito de errar, e um caso acima tem de MATÁ-LO ───────────────
   _ncmut() { # $1 = rótulo, $2 = agulha (linha exata do SUT), $3 = troca, $4 = caso que deve reprovar (função), $5 = descrição
     local _m="${d}/mut-$1.sh"
@@ -33365,7 +33401,20 @@ STUB0
   _nc_kill13() { _mnc "$1" "${ncu}" GH_WF_COUNT=0; [ "${_mv_rc}" -eq 0 ] && grep -q "MERGED — provado" <<< "${_mv_out}"; }
   # (ncm7) tira a exigência de versionado ⇒ arquivo solto na árvore vence a bancada (o (nc13) o mata)
   _ncmut ncm7 '    elif [ "${3:-}" = "declared-first" ] && git' '    elif [ "${3:-}" = "declared-first" ]; then _declared=1; fi' _nc_kill13 "deixa arquivo não versionado vencer a bancada"
-  unset -f _mnc _ncmut _nc_kill2 _nc_kill2gate _nc_kill3 _nc_kill9 _nc_kill10 _nc_kill12 _nc_kill13 _nci
+  # (ncm8)-(ncm10) KG-vps-652: sem a recusa, com o carimbo sem role lido como source, e com o source recusado também
+  if ! _nc_kill652 "${d}/mut-clean.sh"; then record_pass "pr-merge-verified: (ncm8-0) cópia limpa no arranjo do adotado sobrevive ao matador"
+  else record_fail "pr-merge-verified: (ncm8-0) o arranjo do adotado mata a cópia limpa" "rc=${_mv_rc} out=${_mv_out}"; fi
+  _ncmut ncm8 '  if [ "${3:-}" = "declared-first" ] && [ "${_declared}" -eq 0 ] && [ -f "${_root}/.claude/.onion-version" ] \' '  if false \' _nc_kill652 "volta a rodar a bancada do core no adotado"
+  _ncstamp 'source_commit: abc\n'
+  _ncmut ncm9 '    [ "${_role:-adopted}" = "source" ] \' '    [ "${_role:-source}" = "source" ] \' _nc_kill652 "lê o carimbo sem role como source"
+  _ncstamp 'role: source\n'
+  _nc_kill652s() { _nc_refused "$1"; }
+  if ! _nc_kill652s "${d}/mut-clean.sh"; then record_pass "pr-merge-verified: (ncm10-0) cópia limpa no arranjo do source sobrevive ao matador"
+  else record_fail "pr-merge-verified: (ncm10-0) o arranjo do source mata a cópia limpa" "rc=${_mv_rc} out=${_mv_out}"; fi
+  _ncmut ncm10 '    [ "${_role:-adopted}" = "source" ] \' '    false \' _nc_kill652s "recusa também o repo role: source"
+  _ncstamp 'role: standalone\nkind: door\n'
+  _ncmut ncm11 "     && ! grep -qE '^kind:[[:space:]]*door'" '     ; then' _nc_kill652s "manda a porta declarar gate próprio"
+  unset -f _mnc _ncmut _nc_kill2 _nc_kill2gate _nc_kill3 _nc_kill9 _nc_kill10 _nc_kill12 _nc_kill13 _nci _ncstamp _nc_refused _nc_ran _nc_kill652 _nc_kill652s
 
   # ── (q)-(v) MODO DE MERGE E ANCESTRALIDADE (SAC-76, 2026-10-08) ──────────────────────────────
   # Defeito medido num adotante: o script só fazia --rebase (fallback --squash); o PR de update, que
