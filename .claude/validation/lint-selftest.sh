@@ -86967,6 +86967,7 @@ run_session_signal_selftests() {
                 '    out = dict(seen)|    out = {}|watch: registro cortado no meio' \
                 'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via' \
                 '**({"refs": refs} if refs else {})}|}|reply com referência: os quatro tipos' \
+                'doc=https://…|link=https://…|o recado ensina as referências' \
                 '**({"refs": refs} if refs else {})}|"refs": refs}|reply sem referência, depois das recusas' \
                 '    refs = check_refs([split_ref(raw) for raw in a.ref or []])|    refs = [split_ref(raw) for raw in a.ref or []]|reply com referência: os quatro tipos' \
                 '    refs = check_refs([split_ref(raw) for raw in a.ref or []])|    with ledger_lock(ledger_path(a.id)): refs = check_refs([split_ref(raw) for raw in a.ref or []])|referência recusada: rc 2' \
