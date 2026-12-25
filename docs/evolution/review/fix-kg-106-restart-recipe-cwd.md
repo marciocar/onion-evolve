@@ -2,7 +2,8 @@
 branch: fix/kg-106-restart-recipe-cwd
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 2c6095ffd4750e1505dbd69695bbea6d969dad8b04b33cb0e67032bc91be29f1
+reviewed_code_sha256: 00bcf5648ff2d910cfe6d68800a00ce566f19c87007b306f9453147215fafc4b
 reviewed_head: 57c42751228d9eb92c723f16dde0f3cc00c3eb2f
 findings_total: 10
 findings_real: 10
