@@ -282,14 +282,6 @@ if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256
   fi
 fi
 _PRECOMMIT=0
-_base_check() {  # recusa a rodada se a base do selo não é a do remoto
-  # KG-vps-644: numa cópia com a origin/main parada, o selo contava o código de outros PRs e saía errado e calado, como no
-  # pre-commit antes da KG-vps-641. Nem o --rebase garante: no clone de um ramo só, o fetch sai 0 e a origin/main fica
-  # velha. Sem rede e sem fetch dos últimos 15 min, recusa dizendo NÃO MEDIDO, também com o resíduo em dia: não há como saber.
-  local why
-  why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
-  [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
-}
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"
   # ÍNDICE SUJO (2026-10-18, decisão do maestro): antes o motor RECUSAVA ("commite antes"), e o commit à mão
@@ -436,6 +428,14 @@ _twin_ok() {  # rc 0 = a GUARDA aceita o resíduo da MÃE para este gêmeo (SAC-
     <<< "$(_ci bash .claude/validation/review-artifact-check.sh . --format=tsv 2>/dev/null)"
 }
 
+_base_check() {  # recusa a rodada se a base do selo não é a do remoto
+  # KG-vps-644: numa cópia com a origin/main parada, o selo contava o código de outros PRs e saía errado e calado, como no
+  # pre-commit antes da KG-vps-641. Nem o --rebase garante: no clone de um ramo só, o fetch sai 0 e a origin/main fica
+  # velha. Sem rede e sem fetch dos últimos 15 min, recusa dizendo NÃO MEDIDO, também com o resíduo em dia: não há como saber.
+  local why
+  why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
+  [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
+}
 _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo a guarda calcula o hash
   # SOBRE O ÍNDICE (--cached) e exclui o próprio resíduo — então carimbar ANTES do commit faz o
   # pre-commit já encontrar o resíduo casando. A 1ª versão commitava as projeções e SÓ DEPOIS carimbava:
