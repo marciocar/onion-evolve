@@ -2,7 +2,8 @@
 branch: perf/sac-939-fixtures-batch
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8dadb532c772e66a0956c8f738b917652c899507b30b26496ea2909d6220dec9
+reviewed_code_sha256: c0a929e813076abf134ad7e7db81c0ef608479a64cc51aaa0a1bdd24bbf03079
 reviewed_head: 9d958f7f8340ca06e4425ec48565d2f522b5221d
 findings_total: 8
 findings_real: 8
