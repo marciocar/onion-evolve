@@ -39,12 +39,13 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             com uma sessão do repo viva, false sem nenhuma, null sem retrato. Com via, ele mede a sessão do core, que
             leva o recado, e não o posto de outra máquina; o read e o ack também são os do core.
   notified  (KG-vps-631) o send diz se há sessão viva aqui que receba o aviso na hora: true com uma sessão do repo aberta com
-            o canal da campainha, false com sessão viva e nenhuma com ele, null sem sessão viva ou sem medida. Lê só o
-            cmdline e o cwd dos processos `claude` em /proc. Com via, mede a sessão do core, como o dest_live.
+            o canal da campainha e o servidor dela rodando na raiz do repo, false com sessão viva e nenhuma assim, null sem
+            sessão viva ou sem medida. Lê só o cmdline, o cwd e o pai dos processos em /proc. Com via, mede a sessão do core, como o dest_live.
   watch     (KG-vps-631) sai com rc 0 no primeiro acontecimento e imprime um JSON por linha: {"event": "new" | "replied" |
-            "failed", "id", "to", "repo", "type", "notified"}, e via quando há. O failed é o envio que a página tentou e
-            não virou sinal (id, repo e notified null): vem do registro de comandos dela, o --commands (JSONL); sem o
-            arquivo, o watch segue sem ele e diz isso no stderr. --max: 1 a 86400 s, padrão 28800; no fim, {"event":
+            "failed", "id", "to", "repo", "type", "notified"}, e via quando há. O failed é o envio que a página não
+            confirmou (id, repo e notified null, e o status HTTP dela): com 502 ou 504 ele pode ter sido entregue, então confira o
+            new. Vem do registro de comandos dela, o --commands (JSONL, que só cresce); sem o arquivo, o watch segue sem ele e diz isso
+            no stderr. --max: 1 a 86400 s, padrão 28800; no fim, {"event":
             "timeout"} e rc 0. --every: 1 a 30 s, padrão 4. Nunca imprime o texto do recado nem o da resposta. O --seen guarda o que já
             foi dito (só ids e se há resposta): a rodada seguinte com o mesmo arquivo diz na hora o que chegou entre as duas. Ele é gravado
             depois de imprimir: se a gravação falhar (rc 4), o mesmo evento sai de novo. Arquivo ilegível recusa (rc 4).
@@ -66,7 +67,9 @@ trabalho da sessão do core: o transporte não confere que ela levou, nem que o 
 do id), e o prazo conta desde o send. Sem --scene não há binding a conferir, e os outros ids valem como repo daqui; o ator de fonte local sem host no match também, mesmo que a sessão que ele
 mostra seja de fora. Dois membros com o mesmo slug: recusa. Quem escreve o reply é uma sessão do repo de destino, e a conta da máquina é a mesma: a conferência do
 repo barra o engano, não um adversário com shell. A campainha só toca em sessão aberta com o canal; sem ele, o hook de
-correio avisa no próximo prompt. O notified: true diz que a sessão foi aberta com o canal, não que ela leu (isso é o read).
+correio avisa no próximo prompt. O notified: true diz que o aviso toca na sessão, não que ela leu (isso é o read).
+A sessão aberta numa subpasta sai false: a campainha dela olha outra caixa. O registro nasce antes do arquivo na caixa: um send que
+morre entre os dois sai como new no watch.
 Processo de outro usuário não é visto, e a sessão de uma worktree não conta. Sem o --seen, o watch compara com o que havia quando
 ele começou: o que chega entre uma rodada e a seguinte não vira evento. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
 worktree tem a campainha dela na worktree e não o vê (status fica delivered e vence). O reply e o status leem o mesmo
@@ -106,7 +109,9 @@ LIVE = {"ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE"}
 RELAY = "onion-evolve"   # quem leva o recado ao posto de outra máquina: a sessão do core
 REMOTE_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$")   # <repo>--<máquina>, dois slugs
 BELL = "doorbell"
-NOT_SESSION = {"agents", "auth", "daemon", "doctor", "install", "mcp", "plugin", "plugins", "setup-token", "update"}
+BELL_SCRIPT = "/doorbell/server.ts"   # o servidor da campainha, filho direto da sessão que o abriu
+NOT_SESSION = {"accept-program", "agents", "attach", "auth", "auto-mode", "daemon", "doctor", "gateway", "import", "install", "kill", "logs", "mcp",
+               "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "ultrareview", "update", "upgrade", "--version", "-v", "--help", "-h"}
 WATCH_MAX, WATCH_EVERY = (1, 86400), (1, 30)
 COMMAND_TYPES = {"ask-status": "ask-status", "send-message": "message"}   # op da página → tipo do sinal
 DEFAULT_TEXT = "O 3D pede o seu status em até 3 linhas: o que está fazendo, o que vem a seguir e o que trava."
@@ -280,7 +285,7 @@ def session_argv(argv):
         return None
     first = argv[1] if len(argv) > 1 else ""
     if first in NOT_SESSION or first.startswith(("bg-", "--bg")) or any(
-            a in ("-p", "--print") or a.startswith("--print=") for a in argv[1:]):
+            a == "--print" or a.startswith("--print=") or re.fullmatch(r"-[A-Za-z]*p[A-Za-z]*", a) for a in argv[1:]):
         return None
     return argv
 
@@ -295,9 +300,10 @@ def in_checkout(cwd, root):
 
 
 def notified(root):
-    """True: há sessão viva deste checkout com o canal da campainha. False: há sessão viva, e nenhuma o tem. None: não há
-    sessão viva, ou não se mediu."""
-    proc, root, live = os.environ.get("SESSION_SIGNAL_PROC") or "/proc", os.path.realpath(root), False
+    """True: há sessão viva deste checkout com o canal da campainha e o servidor dela rodando na raiz. False: há sessão viva,
+    e nenhuma está assim. None: não há sessão viva, ou não se mediu."""
+    proc, root = os.environ.get("SESSION_SIGNAL_PROC") or "/proc", os.path.realpath(root)
+    sessions, bells = {}, set()
     try:
         channel = load_sibling("channel_session", "channel-session.py")
         pids = [p for p in os.listdir(proc) if p.isdigit()]
@@ -306,15 +312,19 @@ def notified(root):
     for pid in pids:
         try:
             with open(os.path.join(proc, pid, "cmdline"), "rb") as fh:
-                argv = session_argv([a.decode("utf-8", "replace") for a in fh.read().split(b"\0") if a])
-            if argv is None or not in_checkout(os.readlink(os.path.join(proc, pid, "cwd")), root):
+                raw = [a.decode("utf-8", "replace") for a in fh.read().split(b"\0") if a]
+            argv, bell = session_argv(raw), any(a.endswith(BELL_SCRIPT) for a in raw[1:3])
+            if argv is None and not bell:
                 continue
+            cwd = os.readlink(os.path.join(proc, pid, "cwd"))
+            if argv is not None and in_checkout(cwd, root):
+                sessions[pid] = channel.has_channel(argv, BELL)
+            elif bell and cwd == root:   # a flag só libera o canal: quem toca é este processo, na caixa da pasta dele
+                with open(os.path.join(proc, pid, "status"), encoding="utf-8", errors="replace") as fh:
+                    bells.update(re.findall(r"^PPid:\s*(\d+)", fh.read(), re.M))
         except OSError:   # o processo saiu no meio, ou é de outro usuário
             continue
-        if channel.has_channel(argv, BELL):
-            return True
-        live = True
-    return False if live else None
+    return any(flagged and pid in bells for pid, flagged in sessions.items()) if sessions else None
 
 
 def entry_box(root):
@@ -541,7 +551,8 @@ def scan_signals(folder, seen):
 
 
 def scan_failed(path, seen):
-    """Os envios que falharam no registro de comandos da página, contados por (at, op, session); a linha cortada espera."""
+    """Os envios que falharam no registro de comandos da página, contados por (at, op, session, status); a linha cortada
+    espera. Sem o arquivo, zero; se ele não se lê agora, vale a leitura anterior."""
     out = collections.Counter()
     try:
         with open(path, encoding="utf-8", errors="replace") as fh:
@@ -551,13 +562,21 @@ def scan_failed(path, seen):
                 except ValueError:
                     continue
                 if isinstance(cmd, dict) and cmd.get("op") in COMMAND_TYPES and cmd.get("ok") is False:
-                    out[(str(cmd.get("at")), cmd["op"], str(cmd.get("session")))] += 1
+                    status = cmd.get("status")
+                    out[(str(cmd.get("at")), cmd["op"], str(cmd.get("session")), status if type(status) is int else None)] += 1
+    except FileNotFoundError:
+        return out
     except OSError:
         return seen
     return out
 
 
-def watch_events(old, new, old_failed, new_failed):
+def fresh_failed(told, failed):
+    """O que falhou e ainda não foi dito. Compara com o dito a cada leitura: o registro que some e volta não repete nada."""
+    return {key: count - told.get(failed_id(key), 0) for key, count in failed.items()}
+
+
+def watch_events(old, new, failed):
     """O que mudou entre duas leituras. Só id, posto, repo, tipo e aviso: o texto do recado e o da resposta não saem."""
     out = []
     for sig_id, (_, led) in sorted(new.items(), key=lambda kv: (str(kv[1][1].get("delivered_at")), kv[0])):
@@ -566,12 +585,12 @@ def watch_events(old, new, old_failed, new_failed):
             ["replied"] if led.get("reply") and not (before or {}).get("reply") else [])
         if kinds:
             row = {"id": sig_id, "to": led.get("to"), "repo": led.get("repo"), "type": led.get("type"),
-                   "notified": notified(led["root"]) if led.get("root") else None,
+                   "notified": notified(led["root"]) if isinstance(led.get("root"), str) else None,
                    **{k: led[k] for k in ("via",) if led.get(k)}}
             out += [{"event": kind, **row} for kind in kinds]
-    for (_, op, session), count in (new_failed - old_failed).items():   # o posto veio da página: fora da forma, não sai
+    for (_, op, session, status), count in failed.items():   # o posto veio da página: fora da forma, não sai
         out += [{"event": "failed", "id": None, "to": session if re.fullmatch(ACTOR_RE, session) else None, "repo": None,
-                 "type": COMMAND_TYPES[op], "notified": None}] * count
+                 "type": COMMAND_TYPES[op], "notified": None, "status": status}] * count
     return out
 
 
@@ -581,12 +600,13 @@ def failed_id(key):
 
 
 def load_seen(path):
-    """O que a rodada anterior já disse: os sinais, no formato da leitura, e {failed_id: quantos}. None sem o arquivo."""
+    """O que a rodada anterior já disse: os sinais, no formato da leitura, e {failed_id: quantos}, ou None se nenhuma leu o
+    registro de comandos ainda. None sem o arquivo."""
     try:
         with open(path, encoding="utf-8") as fh:
             old = json.load(fh)
         return ({sig_id: (None, {"reply": replied}) for sig_id, replied in old["signals"].items()},
-                {key: int(count) for key, count in old["failed"].items()})
+                None if old["failed"] is None else {key: int(count) for key, count in old["failed"].items()})
     except FileNotFoundError:
         return None
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:   # calar aqui perderia recado
@@ -613,14 +633,15 @@ def cmd_watch(a):
         raise Fail(4, f"pasta de registro ilegível: {type(exc).__name__}")
     old = load_seen(a.seen) if a.seen else None
     now_failed = scan_failed(a.commands, collections.Counter()) if a.commands else collections.Counter()
-    base, told = old or (now_signals, {failed_id(key): count for key, count in now_failed.items()})
-    failed = collections.Counter({key: told.get(failed_id(key), 0) for key in now_failed})
+    base, told = old or (now_signals, None)
+    if told is None and a.commands:   # a primeira rodada que lê o registro parte do que ele já tem
+        told = {failed_id(key): count for key, count in now_failed.items()}
     if a.seen and old is None:   # já na partida: o vigia que morre no meio não leva o ponto de comparação
         save_seen(a.seen, now_signals, told)
     no_commands = not a.commands or not os.access(a.commands, os.R_OK)
     print(f"vigiando {len(now_signals)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
                                             if no_commands else ""), file=sys.stderr, flush=True)
-    while not (events := watch_events(base, now_signals, failed, now_failed)):
+    while not (events := watch_events(base, now_signals, fresh_failed(told or {}, now_failed))):
         if (left := end - time.monotonic()) <= 0:
             events = [{"event": "timeout"}]
             break
@@ -633,7 +654,9 @@ def cmd_watch(a):
     for row in events:
         print(json.dumps(row, ensure_ascii=False), flush=True)
     if a.seen:   # depois de imprimir: morrer entre os dois repete o evento, e não o perde
-        save_seen(a.seen, {**base, **now_signals}, {**told, **{failed_id(key): count for key, count in now_failed.items()}})
+        for key, count in now_failed.items():
+            told[failed_id(key)] = max(count, told.get(failed_id(key), 0))
+        save_seen(a.seen, {**base, **now_signals}, told)
     return []
 
 
@@ -973,11 +996,13 @@ def selftest():
     bell_flag = ["--dangerously-load-development-channels", "server:doorbell"]
 
     def procs(name, *rows):
-        for pid, (argv, cwd) in enumerate(rows, 100):
+        for pid, (argv, cwd, *parent) in enumerate(rows, 100):   # parent: a posição, na lista, da sessão que abriu o processo
             d = os.path.join(base, name, str(pid))
             os.makedirs(d)
             with open(os.path.join(d, "cmdline"), "wb") as fh:
                 fh.write(b"".join(a.encode("utf-8") + b"\0" for a in argv))
+            with open(os.path.join(d, "status"), "w") as fh:
+                fh.write(f"Name:\tx\nPPid:\t{100 + parent[0] if parent else 1}\n")
             os.symlink(os.path.realpath(cwd), os.path.join(d, "cwd"))
         return {"SESSION_SIGNAL_PROC": os.path.join(base, name)}
 
@@ -985,6 +1010,7 @@ def selftest():
         rc, o = run(args, **proc_env)
         return o.get("notified", "absent") if rc == 0 else f"rc {rc}"
 
+    server = ["bun", "/x/doorbell/server.ts"]
     ask_src = ["send", "--from", "a", "--to", "repo-src", "--type", "ask-status"]
     sub_dir, inner = os.path.join(src, "docs", "deep"), os.path.join(src, "trees", "one")
     twin = src + "-two"
@@ -992,19 +1018,25 @@ def selftest():
         os.makedirs(d)
     with open(os.path.join(inner, ".git"), "w") as fh:
         fh.write("gitdir: /nowhere\n")
-    rc, o = run(ask_src, **procs("proc-on", (["claude", "--resume"], src), (["/opt/bin/claude", *bell_flag, "--resume"], sub_dir)))
-    case("notified true com uma sessão do repo no canal, também numa subpasta, ao lado de outra sem ele",
+    rc, o = run(ask_src, **procs("proc-on", (["claude", "--resume"], src), (["/opt/bin/claude", *bell_flag, "--resume"], src),
+                                 ([*server], src, 1)))
+    case("notified true com uma sessão do repo no canal e a campainha dela rodando, ao lado de outra sem ele",
          rc == 0 and o.get("notified") is True)
     case("notified só acrescenta uma chave ao send", list(o) == ["ok", "id", "state", "to", "repo", "path", "dest_live", "expires_at", "notified"])
     case("notified false com sessão viva e nenhuma no canal da campainha", flag(procs(
-        "proc-off", (["claude", "--resume"], src), (["claude", bell_flag[0], "server:other"], src)), ask_src) is False)
+        "proc-off", (["claude", "--resume"], src), (["claude", bell_flag[0], "server:other"], src), (server, src, 1)), ask_src) is False)
+    case("notified false com o canal na linha de comando e sem a campainha daquela sessão rodando", flag(procs(
+        "proc-mute", (["claude", *bell_flag], src), (["claude", "--resume"], src), (server, src, 1)), ask_src) is False)
+    case("notified false com a sessão numa subpasta: a campainha dela olha outra caixa", flag(procs(
+        "proc-sub", (["claude", *bell_flag], sub_dir), (server, sub_dir, 0)), ask_src) is False)
     case("notified null sem sessão viva: o tmux, o shell, o -p e o subcomando não são sessão", flag(procs(
         "proc-idle", (["tmux", "new-session", "claude " + " ".join(bell_flag)], src), (["bash", "-c", "claude", *bell_flag], src),
-        (["claude", "-p", "oi", *bell_flag], src), (["claude", "agents", "--json"], src)), ask_src) is None)
+        (["claude", "-p", "oi", *bell_flag], src), (["claude", "agents", "--json"], src), (["claude", "-cp", "oi"], src), (["claude", "--print", "oi"], src),
+        (["claude", "upgrade"], src), (server, src, 2)), ask_src) is None)
     case("notified null com a sessão em outro repo: pasta de nome parecido ou worktree lá dentro", flag(procs(
-        "proc-else", (["claude", *bell_flag], twin), (["claude", *bell_flag], inner)), ask_src) is None)
+        "proc-else", (["claude", *bell_flag], twin), (["claude", *bell_flag], inner), (server, src, 0), (server, src, 1)), ask_src) is None)
     case("notified null quando o /proc não se lê", flag({}, ask_src) is None)
-    rc, o = far("away", *scene_args, **procs("proc-core", (["claude", *bell_flag], core)))
+    rc, o = far("away", *scene_args, **procs("proc-core", (["claude", *bell_flag], core), (server, core, 0)))
     case("com via, notified mede a sessão do core, que leva o recado", o.get("notified") is True
          and far("away", *scene_args, SESSION_SIGNAL_PROC=os.path.join(base, "proc-on"))[1].get("notified", 0) is None)
 
@@ -1054,7 +1086,7 @@ def selftest():
     case("watch: o sinal novo sai como new, com o aviso medido, e o que já havia não sai",
          got["new"][:2] == (0, [{"event": "new", "id": new_id, **row}]))
     case("watch: a resposta a um sinal que já havia sai como replied", got["replied"][:2] == (0, [{"event": "replied", "id": old_id, **row}]))
-    lost = {"event": "failed", "id": None, "repo": None, "type": "message", "notified": None}
+    lost = {"event": "failed", "id": None, "repo": None, "type": "message", "notified": None, "status": 404}
     case("watch: só o envio que falhou depois da primeira leitura sai como failed, e posto fora da forma não sai",
          got["failed"][0] == 0 and got["failed"][1] == [{**lost, "to": "repo-gone"}, {**lost, "to": None}])
     case("watch: nunca imprime o texto do recado, o da resposta nem o motivo da página",
@@ -1085,6 +1117,16 @@ def selftest():
          second == (0, [{"event": "new", "id": gap_id, **row}, {**lost, "to": "repo-gone"}])
          and fourth == (0, [{"event": "replied", "id": gap_id, **row}]))
     case("watch --seen: o que já foi dito não sai de novo", third == (0, [{"event": "timeout"}]))
+    os.rename(log, log + ".away")
+    gone = subprocess.Popen([sys.executable, "-I", me, "watch", "--max", "3", "--every", "1", *quick[5:]], cwd=base, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, env=dict(env, **on, **ledger("replied")))
+    gone.stderr.readline()
+    os.rename(log + ".away", log)
+    case("watch --seen: o registro de comandos que some e volta não repete o que já foi dito",
+         [json.loads(ln) for ln in gone.communicate(timeout=30)[0].splitlines()] == [{"event": "timeout"}])
+    late = os.path.join(base, "late.json")
+    case("watch --seen: a rodada sem --commands não faz a seguinte despejar o histórico",
+         [again_seen(*quick[:5], *args, "--seen", late)[1] for args in ([], ["--commands", log])] == [[{"event": "timeout"}]] * 2)
     with open(mark, encoding="utf-8") as fh:
         kept = fh.read()
     case("watch --seen: o arquivo não guarda texto, e é só do dono", "SEGREDO" not in kept and os.stat(mark).st_mode & 0o077 == 0)
@@ -1096,13 +1138,12 @@ def selftest():
     with open(torn, "w") as fh:
         fh.write("{")
     again = scan_signals(os.path.dirname(torn), whole)
-    none = collections.Counter()
     case("watch: registro cortado no meio da gravação vale como estava e não vira evento",
-         len(whole) == 2 and again == whole and not watch_events(whole, again, none, none))
+         len(whole) == 2 and again == whole and not watch_events(whole, again, {}))
     far_led = {"to": "x--y", "repo": RELAY, "type": "message", "via": RELAY, "reply": {"text": "SEGREDO"}}
-    events = watch_events({}, {"sig-1": (0, far_led)}, none, none)
+    events = watch_events({}, {"sig-1": (0, far_led)}, {})
     replied = {"sig-1": (0, far_led)}
-    case("watch: resposta que já havia na primeira leitura não sai de novo", not watch_events(replied, replied, none, none))
+    case("watch: resposta que já havia na primeira leitura não sai de novo", not watch_events(replied, replied, {}))
     case("watch: com via, a linha diz via; o sinal que já chega respondido sai como new e replied",
          [(e["event"], e.get("via"), e["notified"]) for e in events] == [("new", RELAY, None), ("replied", RELAY, None)])
     shutil.rmtree(base, ignore_errors=True)

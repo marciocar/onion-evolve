@@ -86537,28 +86537,35 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 '        if not here or here != there:|        if not led.get("via") and here != there:|com via, o reply de fora do core' \
                 '{"via": led["via"]} if led.get("via") else {}|{}|com via, o status também diz via' \
                 '{"via": led["via"]} if led.get("via") else {}|{"via": led.get("via")}|posto desta máquina: sem via' \
-                'if channel.has_channel(argv, BELL):|if True:|notified false com sessão viva' \
+                'sessions[pid] = channel.has_channel(argv, BELL)|sessions[pid] = True|notified false com sessão viva' \
+                'any(flagged and pid in bells for|any(flagged for|notified false com o canal na linha de comando' \
+                'elif bell and cwd == root:|elif bell:|notified false com a sessão numa subpasta' \
+                'bells.update(re.findall(|(lambda *x: x)(re.findall(|notified true com uma sessão do repo' \
+                ' or re.fullmatch(r"-[A-Za-z]*p[A-Za-z]*", a) for a in| for a in|notified null sem sessão viva' \
                 'os.environ.get("SESSION_SIGNAL_PROC") or "/proc"|"/proc"|notified true com uma sessão do repo' \
                 '    while cwd != root:|    while False:|notified null com a sessão em outro repo' \
                 ' or os.path.exists(os.path.join(cwd, ".git")):|:|notified null com a sessão em outro repo' \
-                'return False if live else None|return False|notified null sem sessão viva' \
-                'return False if live else None|return None|notified false com sessão viva' \
+                'sessions.items()) if sessions else None|sessions.items())|notified null sem sessão viva' \
+                'sessions.items()) if sessions else None|sessions.items()) or None|notified false com sessão viva' \
                 'elif name != "claude":|elif False:|notified null sem sessão viva' \
                 'if first in NOT_SESSION or|if|notified null sem sessão viva' \
-                'a in ("-p", "--print") or|False or|notified null sem sessão viva' \
+                '            a == "--print" or a.startswith("--print=") or|            False or|notified null sem sessão viva' \
                 '"notified": notified(root), **via}|"notified": notified(root), "via": None, **via}|notified só acrescenta uma chave' \
                 '"notified": notified(root), **via}|"notified": notified(HERE if via else root), **via}|com via, notified mede a sessão do core' \
                 'else ["new"])|else [])|watch: o sinal novo' \
-                'notified(led["root"]) if led.get("root") else None|None|watch: o sinal novo' \
+                'notified(led["root"]) if isinstance(led.get("root"), str) else None|None|watch: o sinal novo' \
                 ' and not (before or {}).get("reply")| and False|watch: a resposta a um sinal que já havia' \
                 ' and not (before or {}).get("reply")||watch: resposta que já havia na primeira leitura' \
-                '(new_failed - old_failed)|new_failed|watch: só o envio que falhou' \
+                'count - told.get(failed_id(key), 0) for|count for|watch: só o envio que falhou' \
                 ' and cmd.get("ok") is False||watch: só o envio que falhou' \
                 'session if re.fullmatch(ACTOR_RE, session) else None|session|watch: nunca imprime o texto' \
                 '"type": led.get("type"),|"type": led.get("type"), "reply": led.get("reply"),|watch: nunca imprime o texto' \
                 'events = [{"event": "timeout"}]|events = []|watch: no fim do prazo' \
                 '    base, told = old or (|    base, told = (|watch --seen: o que chegou entre duas rodadas' \
                 '        save_seen(a.seen, {**base|        pass; (lambda *x: x)(a.seen, {**base|watch --seen: o que já foi dito' \
+                'if told is None and a.commands:|if told is None:|watch --seen: a rodada sem --commands' \
+                '            told[failed_id(key)] = max(count, told.get(failed_id(key), 0))|            pass|watch --seen: o que já foi dito' \
+                '"notified": None, "status": status}|"notified": None}|watch: só o envio que falhou' \
                 'return hashlib.sha256(json.dumps(key).encode()).hexdigest()|return json.dumps(key)|watch --seen: o arquivo não guarda texto' \
                 'raise Fail(4, f"--seen ilegível: {type(exc).__name__}")|return None|watch --seen: arquivo ilegível' \
                 '"; sem o registro de comandos da página|"; tudo certo|watch: sem o registro de comandos' \
