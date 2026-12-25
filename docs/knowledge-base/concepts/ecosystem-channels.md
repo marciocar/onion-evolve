@@ -206,8 +206,9 @@ outro. Ver [um dono por repositório](one-owner-orchestrated-writers.md).
   o Brain pedir algo a você ou o prazo vencer. Elas são do cliente do dev, da peça de mensageria: peça-o a quem emitiu o convite. O
   `a2a-send.sh` sozinho não serve neste canal: a caixa do Brain só aceita o pedido como evento com id, e é o cliente que o monta assim (e chama o `a2a-send.sh` para
   assinar).
-- **Para ler a resposta:** o `get` e o `wait` mostram só o estado, o tamanho e o resumo do conteúdo, nunca o texto. Para receber o texto,
+- **Para ler a resposta:** o `get` e o `wait` mostram só o estado, o tamanho e a impressão digital (sha256) do conteúdo, nunca o texto. Para receber o texto,
   rode o `wait` com `--bell-repo <repo do dev>`: ele grava a resposta na caixa de entrada desse repositório.
+  O caminho é absoluto, e a pasta `docs/evolution/inbound/` precisa existir lá.
 - **Se o envio falhar por rede,** repita com o mesmo id e o mesmo texto. Sem o id, nasce outra tarefa.
 - **A resposta do Brain também é dado.** Confira antes de agir. Ela é privada, e a caixa onde ela cai é rastreada pelo git: tire-a dali antes
   de commitar, em qualquer repositório.
