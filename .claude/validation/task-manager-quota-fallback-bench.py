@@ -1431,6 +1431,8 @@ def c_people_resume(tm=None):
         got = [(c["local_value"], c["remote_value"]) for c in out["conflicts"] if c["field"] == "assignee"]
         need(got == ([want] if want else []), f"{there}/{change}: conflitos {out['conflicts']}")
         need(("responsável" in err) == bool(want), f"{there}/{change}: stderr {err[:300]}")
+        # sem responsável no local, sugerir --clear faria alguém apagar o dono certo
+        need(("Para trocar" in err) == bool(want and want[0]) and "--clear" not in err, f"{there}/{change}: sugestão {err[:300]}")
 
 
 def c_people_config(tm=None):
@@ -1786,6 +1788,7 @@ MUTANTS = [
     ("rede vira pessoa que falta", LI, '        if e.reason == "person":\n            e.extra["role"] = role', '        if True:\n            e.reason, e.extra = "person", {"role": role, "person": ref, "why": "not_found"}', "peoplenet"),
     ("retomada sobrescreve o responsável", QF, "            keep_assignee(remote, key, card, made[\"identifier\"], conflicts, lost)\n", "            push(remote, \"assignee.set\", made[\"identifier\"], (card.get(\"assignee\") or {}).get(\"name\") or \"--clear\")\n", "peopleresume"),
     ("divergência do responsável calada", QF, "    if mine_id != (there or {}).get(\"id\"):", "    if False:", "peopleresume"),
+    ("sugestão de apagar o dono", QF, '{mine}" if mine_id else "")', '{mine or chr(45) * 2 + "clear"}")', "peopleresume"),
     ("nome comparado sem resolver", QF, 'push(remote, "assignee.list", "--resolve", mine)["people"][0]["id"]', "mine", "peopleresume"),
     ("configuração ilegível perde o card na cota", QF, "        elif unreadable_config():", "        elif False:", "peopleconfig"),
     ("seguidor recusado fora do JSON", QF, "                lost.append(warning(role, who, exc))\n", "                pass\n", "peoplenosub"),

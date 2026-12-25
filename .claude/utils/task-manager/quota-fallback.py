@@ -657,8 +657,8 @@ def keep_assignee(remote, key, card, ident, conflicts, lost):
     if mine_id != (there or {}).get("id"):
         theirs = there and (there.get("email") or there.get("name"))
         conflicts.append({"field": "assignee", "local": key, "remote": ident, "local_value": mine, "remote_value": theirs})
-        say(f"o responsável de {ident} é {theirs or '(nenhum)'} e o de {key} é {mine or '(nenhum)'}: vale o do provider. "
-            f"Para trocar: tm.sh assignee.set {ident} {mine or '--clear'}")
+        say(f"o responsável de {ident} é {theirs or '(nenhum)'} e o de {key} é {mine or '(nenhum)'}: vale o do provider."
+            + (f" Para trocar: tm.sh assignee.set {ident} {mine}" if mine_id else ""))
 
 
 def say_lost(key, x):

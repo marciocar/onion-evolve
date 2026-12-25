@@ -52,7 +52,8 @@ De onde vem: sinal do hub de 08/12, 29 cards abertos em 48 h sem responsável (2
   segue pendente, com a pessoa. Seguidor recusado depois de o card subir também entra em `warnings`, e não é retentado.
 - **Envio retomado** (a resposta do create se perdeu e o card já está no Linear): vale o responsável que está lá. Se o
   local diz outro, ou foi zerado com `--clear`, nada é escrito: a divergência sai em `conflicts` com `local_value` e
-  `remote_value`, e o stderr traz o comando para trocar. Vale também quando só o local mudou. Título, descrição e estado
+  `remote_value`, e o stderr traz o comando para trocar quando o
+  responsável local existe lá. Vale também quando só o local mudou, e quando o local nunca teve responsável. Título, descrição e estado
   seguem a regra do [README](README.md) (vence o local).
 - **O medidor não vê o armazém local**: no Linear, card pendente de `sync` sem responsável fica fora da conta.
 - **O solicitante mora na descrição** (Linear e ClickUp): `item.update --description` que reescreve o corpo apaga a
