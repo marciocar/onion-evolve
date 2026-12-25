@@ -2,7 +2,8 @@
 branch: fix/kg-vps-641-stale-base-seal
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 0e1893674804efade198797fef5460985723b99e6428e4d4b655727b55999497
+reviewed_code_sha256: ef57f19f7cda508664e6d11c87b4ce96c8eace09373d08736d3f010430da8a87
 reviewed_head: 2a1e4414d01cc03da6136e2df34d853660778ce6
 findings_total: 23
 findings_real: 23
