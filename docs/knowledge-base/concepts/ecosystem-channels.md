@@ -264,7 +264,7 @@ Esta KB foi escrita lendo os arquivos do core, com a exceção dita abaixo. Os s
   `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` do grafo `a2a-backbone-product-2026-11`, core-only).
 
 O recado do 3D de ponta a ponta foi medido em 2026-12-24 (nó `Q_SSIG_END_TO_END_3D_1222` do grafo `scene-session-signal-2026-12`,
-core-only). Limite: a resposta só aparece no navegador que enviou o recado.
+core-only). Limite: a resposta só aparece no navegador que enviou o recado; desde 2026-12-25 (KG-645) ela volta depois de recarregar, por até 7 dias.
 
 ## 8. Fontes e relacionadas
 

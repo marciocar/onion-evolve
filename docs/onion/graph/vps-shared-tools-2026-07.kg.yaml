@@ -897,7 +897,7 @@ nodes:
     verified_at: "2026-12-25"
     verified_against: "fala do maestro de 2026-12-24T13:32:29Z, lida no transcrito da sessão do core: «pode fazer tudo que precisar dos servidores e serviços e dockers, incluindo o worlds.onionevolve.com e conn.onionevolve.com»"
     label: "O retorno do login do Google para o Nango passa por https://conn.onionevolve.com/oauth/callback, e não mais só pelo túnel. O endereço público deixa passar só os caminhos do consentimento; o painel e a API do Nango seguem só na própria máquina, por túnel."
-    narrative: "Refina a D_NANGO_CONNECTION_LAYER_1223, que já previa um endereço público só para a conexão e deixava DNS e Caddy como atos do maestro; ela segue valendo. O que mudou: em 24/12 o maestro autorizou o core a fazer esses atos, e em 25/12 o endereço entrou em uso (card KG-vps-537). Quem filtra os caminhos é o vhost do Caddy. A barreira onion-vps-oauth-gw é outra peça: ela guarda a chave do Nango e separa os Brains, e não fica no caminho do retorno do Google."
+    narrative: "Refina a D_NANGO_CONNECTION_LAYER_1223, que já previa um endereço público só para a conexão e deixava DNS e Caddy como atos do maestro; ela segue valendo. A fala do maestro de 24/12 autoriza os atos nos servidores e cita este endereço. A rota do retorno e o filtro de caminhos não são fala dele: são desenho da vps-ops e do core. O endereço entrou em uso em 25/12 (card KG-vps-537). Quem filtra os caminhos é o vhost do Caddy. A barreira que guarda a chave do Nango e separa os Brains é outra peça, e não fica no caminho do retorno do Google."
     x_destination: design
     x_decision:
       decided_by: "maestro"
@@ -935,10 +935,10 @@ nodes:
     verified_at: "2026-12-25"
     verified_against: "ainda não medido: nenhuma conexão nova passou pelo endereço público"
     label: "Falta provar o retorno do Google pelo endereço público: uma conexão nova, do consentimento até o token guardado no Nango."
-    narrative: "Fecha quando uma conexão nova, aberta pelo link do ops/connect.py, voltar do Google por https://conn.onionevolve.com/oauth/callback sem redirect_uri_mismatch e aparecer no Nango. O 400 sem parâmetros só prova que o caminho chega ao Nango."
+    narrative: "Fecha quando uma conexão nova, aberta pelo link de conexão que a vps-ops gera, voltar do Google por https://conn.onionevolve.com/oauth/callback sem redirect_uri_mismatch e aparecer no Nango. O 400 sem parâmetros só prova que o caminho chega ao Nango."
     provenance:
-      source: "docs/plano-b-vhost.md do onion-vps-nango"
-      locator: "seção «O 2º tempo: a subida e a volta», passo 7"
+      source: "plano da vps-ops para o endereço público do Nango"
+      locator: "o último passo da subida: a prova da conexão nova"
       method: "reading: o plano deixa a prova da conexão nova para quando houver uma"
       locality: "repo"
 edges:

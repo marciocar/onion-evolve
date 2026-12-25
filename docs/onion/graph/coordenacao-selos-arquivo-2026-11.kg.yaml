@@ -1134,13 +1134,13 @@ nodes:
     impact: 3
     confidence: 0.9
     verified_at: "2026-12-24"
-    verified_against: "decisão do maestro em 2026-12-24, por pergunta com opções (/meta:decide): escolhida «A IA interpreta, com a estratégia mais consolidada da comunidade»"
-    label: "Guardar pelo WhatsApp: a IA interpreta o pedido e o código grava; na dúvida pergunta; apagar é na hora, com desfazer; pedido claro é importante, entra na próxima subida e fica."
-    narrative: "Selado por /meta:decide em 2026-12-24: escolhida «A IA interpreta, com a estratégia mais consolidada da comunidade»; descartadas: «Frase fixa reconhecida pelo código» · «Só reação» · «Guardar tudo». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    verified_against: "falas do maestro em 2026-12-24 (UTC), lidas no transcrito da sessão do core: 03:39:00 «opçao 3 com a estrtegia mais consolidade atual da comunidade para este problema» (a opção 3 era «A IA interpreta»); 12:40:40 «Gravar já, com freio (Recomendado)»"
+    label: "Guardar pelo WhatsApp: a IA interpreta o pedido, com a estratégia mais consolidada da comunidade, e a gravação entra já, com freio."
+    narrative: "O maestro escolheu duas coisas. Às 03:39, a IA interpreta; descartadas: «Frase agora, 💾 depois» · «Só o 💾» · «Guardar tudo o que eu mandar». Às 12:40, «Gravar já, com freio»; descartadas: «Observar primeiro» · «Gravar e sugerir sozinho». O freio descrito na opção: desligar na 1ª gravação não pedida, em 2 perdidos sem aviso ou em 3 falhas nos primeiros 20. Sobre apagar na hora e esperar 24 horas, ele respondeu às 03:32 «padrao da comunidade». Sobre manter a espera, respondeu às 03:50 com uma pergunta: «o que for importante entra e fica, oq ue é o correto para isso?». É desenho do core, e não fala dele: o código é quem grava, na dúvida o assistente pergunta, apagar vale na hora e com desfazer, e o pedido claro conta como importante e entra na próxima subida."
     x_destination: design
     provenance:
       source: "maestro, na sessão do /meta:decide"
-      locator: "pergunta com opções de 2026-12-24: «Como guardar pelo WhatsApp?»"
+      locator: "perguntas com opções de 2026-12-24, respondidas às 03:32:18, 03:39:00, 03:50:18 e 12:40:40 UTC"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
       locality: "pessoa"
   - id: D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224
@@ -1158,6 +1158,23 @@ nodes:
     provenance:
       source: "maestro, na sessão do /meta:decide"
       locator: "pergunta com opções de 2026-12-24: «Aceita parar o envio de código pelo chat até existir o ajudante?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
+      locality: "pessoa"
+  - id: D_CHAT_HUB_ONE_CLICK_OUTSIDE_ISOLATION_1224
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-25"
+    verified_against: "resposta do maestro em 2026-12-24T13:24:08Z, lida no transcrito da sessão do core: «Pedir um clique só neles (Recomendado)»"
+    label: "No assistente do chat, com o isolamento ligado, os comandos que precisam sair dele (enviar código ao GitHub, comandos de nuvem, subir um app) pedem um clique; o resto roda sozinho."
+    narrative: "Pergunta literal: «O isolamento do brain no Slack passou no teste de hoje: em 10 tentativas de ler um arquivo proibido, nenhuma conseguiu. Com ele, o modo sem clique pode ser ligado amanhã. Mas alguns comandos precisam sair do isolamento, porque usam a internet ou uma senha guardada: enviar código ao GitHub, comandos de nuvem, subir um app. O que fazer só nesses casos?». Resposta: «Pedir um clique só neles (Recomendado)». Descartadas: «Nunca pedir; falhar com aviso» · «Liberar tudo, sem clique». Refina a D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224, que segue valendo enquanto o isolamento está desligado, como o core informou em 2026-12-25; quando ele ligar, vale o clique para enviar código. Não se perguntou ao maestro o que fazer com o ajudante de acesso mínimo: isso segue sem decisão."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do core"
+      locator: "pergunta com opções feita às 13:19:30 UTC e respondida às 13:24:08 UTC de 2026-12-24"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
       locality: "pessoa"
 edges:
@@ -1356,3 +1373,6 @@ edges:
   - from: D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224
     to: D_SESSION_AUTONOMY_GUARD_MERGE_1129
     edge_type: TRACES_TO
+  - from: D_CHAT_HUB_ONE_CLICK_OUTSIDE_ISOLATION_1224
+    to: D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224
+    edge_type: CONSTRAINS
