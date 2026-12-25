@@ -433,13 +433,14 @@ pelo id. São dois tipos:
 - **A sessão será avisada na hora? (`notified`, KG-vps-631):** a campainha só toca em sessão aberta com o canal dela
   (`--dangerously-load-development-channels server:doorbell`). O `send` responde `notified: true` quando há uma sessão do
   repo aberta assim nesta máquina, com o servidor da campainha rodando na raiz, `false` quando há sessão viva e nenhuma está assim, e `null` quando não há sessão viva
-  ou não deu para medir. Com `via`, a medida é da sessão do core. Limites: `true` diz que o aviso toca na sessão,
-  não que ela leu (quem diz isso é o `read`); processo de outro usuário não é visto; e a sessão que roda numa worktree não
+  ou não deu para medir. Com `via`, a medida é da sessão do core. Limites: `true` diz que a sessão tem o canal e a
+  campainha rodando, não que o aviso chegou nem que ela leu (quem diz isso é o `read`); processo de outro usuário não é visto; e a sessão que roda numa worktree não
   conta, porque a caixa dela é outra. Sem o canal, a sessão só vê o sinal pelo hook de correio, no próximo prompt.
 - **Vigiar os sinais (`watch`, KG-vps-631):** `session_signal.py watch` espera até acontecer algo, imprime um JSON por linha
   e sai com rc 0. O `event` é `new` (sinal novo), `replied` (resposta) ou `failed` (envio que a página não confirmou,
   com o `status` HTTP dela; em 502 e 504 ele pode ter sido entregue, então confira o `new`). O `failed` só aparece com
-  `--commands <arquivo>`, o registro de comandos da página, que tem de ser um arquivo que só cresce. `--max` é o prazo em segundos
+  `--commands <arquivo>`, o registro de comandos da página, que tem de ser um arquivo que só cresce; ausente na primeira rodada,
+  conta como vazio, e tudo o que ele tiver depois sai uma vez. `--max` é o prazo em segundos
   (padrão 28800; no fim sai `{"event": "timeout"}`), e `--every`, o intervalo entre leituras (padrão 4, de 1 a 30). O texto
   do recado e o da resposta nunca são impressos: para ler a resposta, use `status <id>`. Para não perder o que chega entre
   uma rodada e a seguinte, passe `--seen <arquivo>`: ele guarda o que já foi dito (ids e se há resposta, sem texto), e a próxima

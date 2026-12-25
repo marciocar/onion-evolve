@@ -67,7 +67,9 @@ trabalho da sessão do core: o transporte não confere que ela levou, nem que o 
 do id), e o prazo conta desde o send. Sem --scene não há binding a conferir, e os outros ids valem como repo daqui; o ator de fonte local sem host no match também, mesmo que a sessão que ele
 mostra seja de fora. Dois membros com o mesmo slug: recusa. Quem escreve o reply é uma sessão do repo de destino, e a conta da máquina é a mesma: a conferência do
 repo barra o engano, não um adversário com shell. A campainha só toca em sessão aberta com o canal; sem ele, o hook de
-correio avisa no próximo prompt. O notified: true diz que o aviso toca na sessão, não que ela leu (isso é o read).
+correio avisa no próximo prompt. O notified: true diz que a sessão tem o canal e a campainha rodando,
+não que o aviso chegou nem que ela leu (isso é o read). O --commands ausente ou ilegível na primeira rodada conta como vazio: quando ele
+aparecer, tudo o que tem sai como failed, uma vez.
 A sessão aberta numa subpasta sai false: a campainha dela olha outra caixa. O registro nasce antes do arquivo na caixa: um send que
 morre entre os dois sai como new no watch.
 Processo de outro usuário não é visto, e a sessão de uma worktree não conta. Sem o --seen, o watch compara com o que havia quando
@@ -561,7 +563,7 @@ def scan_failed(path, seen):
                     cmd = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(cmd, dict) and cmd.get("op") in COMMAND_TYPES and cmd.get("ok") is False:
+                if isinstance(cmd, dict) and isinstance(cmd.get("op"), str) and cmd["op"] in COMMAND_TYPES and cmd.get("ok") is False:
                     status = cmd.get("status")
                     out[(str(cmd.get("at")), cmd["op"], str(cmd.get("session")), status if type(status) is int else None)] += 1
     except FileNotFoundError:
@@ -600,8 +602,8 @@ def failed_id(key):
 
 
 def load_seen(path):
-    """O que a rodada anterior já disse: os sinais, no formato da leitura, e {failed_id: quantos}, ou None se nenhuma leu o
-    registro de comandos ainda. None sem o arquivo."""
+    """O que a rodada anterior já disse: os sinais, no formato da leitura, e {failed_id: quantos}, ou None se nenhuma rodou
+    com o --commands ainda. None sem o arquivo."""
     try:
         with open(path, encoding="utf-8") as fh:
             old = json.load(fh)
@@ -636,7 +638,7 @@ def cmd_watch(a):
     base, told = old or (now_signals, None)
     if told is None and a.commands:   # a primeira rodada que lê o registro parte do que ele já tem
         told = {failed_id(key): count for key, count in now_failed.items()}
-    if a.seen and old is None:   # já na partida: o vigia que morre no meio não leva o ponto de comparação
+    if a.seen and (old is None or (old[1] is None and a.commands)):   # já na partida: o vigia que morre no meio não leva o ponto de comparação
         save_seen(a.seen, now_signals, told)
     no_commands = not a.commands or not os.access(a.commands, os.R_OK)
     print(f"vigiando {len(now_signals)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
@@ -1124,7 +1126,17 @@ def selftest():
     os.rename(log + ".away", log)
     case("watch --seen: o registro de comandos que some e volta não repete o que já foi dito",
          [json.loads(ln) for ln in gone.communicate(timeout=30)[0].splitlines()] == [{"event": "timeout"}])
-    late = os.path.join(base, "late.json")
+    late, cut = os.path.join(base, "late.json"), os.path.join(base, "cut.json")
+    again_seen(*quick[:5], "--seen", cut)
+    dead = subprocess.Popen([sys.executable, "-I", me, *quick[:1], "--max", "9", *quick[3:7], "--seen", cut], cwd=base, stdout=subprocess.DEVNULL,
+                            stderr=subprocess.PIPE, text=True, env=dict(env, **on, **ledger("replied")))
+    dead.stderr.readline()
+    dead.kill()
+    dead.communicate()
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"op": ["x"], "ok": False}) + "\n" + failed_line("t7", "repo-gone") + "\n")
+    case("watch --seen: a primeira rodada com --commands que morre não leva a falha que chega depois",
+         again_seen(*quick[:7], "--seen", cut)[1] == [{**lost, "to": "repo-gone"}])
     case("watch --seen: a rodada sem --commands não faz a seguinte despejar o histórico",
          [again_seen(*quick[:5], *args, "--seen", late)[1] for args in ([], ["--commands", log])] == [[{"event": "timeout"}]] * 2)
     with open(mark, encoding="utf-8") as fh:
