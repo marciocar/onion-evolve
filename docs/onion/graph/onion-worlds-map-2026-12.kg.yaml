@@ -1308,13 +1308,13 @@ nodes:
     node_type: decision
     layer: audit
     plane: DEV
-    status: done
+    status: superseded
     impact: 4
     confidence: 0.9
     verified_at: "2026-12-23"
     verified_against: "decisão do maestro em 2026-12-23, por pergunta com opções (/meta:decide): escolhida «Mirante»"
     label: "A história é «Oficina das Camadas»: o notebook é a Oficina, onde se faz e testa; a VPS é o Mirante, onde se decide e integra. O nome «Sede» caiu, por decisão do maestro em 2026-12-23."
-    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Mirante»; descartadas: «Leme» · «Sala de Revisão» · «Mesa de Decisão». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    narrative: "Selado por /meta:decide em 2026-12-23: escolhida «Mirante»; descartadas: «Leme» · «Sala de Revisão» · «Mesa de Decisão». Destino: desenho (fica como texto, sem guarda a cobrar). Superado em 2026-12-24 só no nome da área da VPS; a história segue «Oficina das Camadas». Os rótulos que ainda dizem «no Mirante» esperam o nome novo."
     x_destination: design
     provenance:
       source: "maestro, na sessão do /meta:decide"
@@ -1441,6 +1441,23 @@ nodes:
       locator: "ops/caddy/conf.d/worlds.caddy; ops/worlds-scene-service.sh"
       method: "measurement: pedidos HTTP a um Caddy descartável e units transitórias do systemd de usuário"
       locality: "repo"
+  - id: D_HALL_NAME_SALAO_DA_OFICINA_1224
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-24"
+    verified_against: "decisão do maestro em 2026-12-24, por pergunta com opções (/meta:decide): escolhida «Salão da Oficina»"
+    label: "O salão principal do mundo do Onion se chama «Salão da Oficina». «Mirante» deixa de ser o nome da área da VPS, que fica sem nome novo por enquanto. A história segue «Oficina das Camadas»."
+    narrative: "Selado por /meta:decide em 2026-12-24: escolhida «Salão da Oficina»; descartadas: «Sala de controle, para a área da VPS» · «Coworking ou Colab» · «Manter Mirante». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-24: «Que nome a área da VPS e o salão devem ter? (feita pela sessão onion-factory)»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
+      locality: "pessoa"
 edges:
   - from: D_FOUR_LAYERS
     to: L1_STORY
@@ -1883,3 +1900,6 @@ edges:
   - from: E_WORLDS_DOOR_PROOF_1224
     to: D_WORLDS_PUBLIC_DOOR_1224
     edge_type: SUPPORTS
+  - from: D_HALL_NAME_SALAO_DA_OFICINA_1224
+    to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
+    edge_type: SUPERSEDES
