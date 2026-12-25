@@ -2,7 +2,8 @@
 branch: feat/kg-vps-631-signal-channel-watch
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3cd31c8bfd44d978bbbe6334c04340e4bcadf3b208456bbe55818de87e3cb80e
+reviewed_code_sha256: a272072da468d429a671b11f7259beb446cc14a682f566625664b37389e554d7
 reviewed_head: 9f09866972ca36065a3f41561226de0c23d8df5e
 findings_total: 17
 findings_real: 17
