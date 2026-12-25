@@ -228,7 +228,7 @@ A sessão prepara e explica. Quem faz, ou dá a palavra, é o maestro:
 - **WhatsApp:** confirmar a lista de grupos lidos (nó `D_WHATSAPP_GROUP_NOTICE_1112` do grafo `company-brain-non-devs-2026-11`, core-only);
 - **canal entre dev e Brain:** ligar ou desfazer a parte da ponte com `ops/bridge-a2a-inbox.sh` (core-only), reiniciar a ponte logo
   depois com `ops/update-bridge.sh --restart` (core-only) e aprovar cada ação pedida ao Brain. O primeiro não reinicia: sem o segundo, a
-  ponte segue com a configuração velha. Se houver versão nova da ponte, o segundo também a atualiza. No fim, rode
+  ponte segue com a configuração velha. Se houver versão nova da ponte, o segundo também a atualiza. Depois de ligar, rode
   `bash ops/bridge-a2a-inbox.sh verify` (core-only).
 
 ## 6. Mandei e não tive resposta
