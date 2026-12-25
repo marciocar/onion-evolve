@@ -2,7 +2,8 @@
 branch: fix/kg-306-alarm-sources
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a9847dbfcee4ec7adcb2d7d0914055c6fd4a0c127ed8f2b4fad1558a5d4ac22d
+reviewed_code_sha256: 9153128dea7478402c6278b99663e6e4e71a7beeb0365d9cdf6dcb2a75c9dd9f
 reviewed_head: 1c6c0a1263b0ceb4221c53acdb0d4001e48a2edc
 findings_total: 2
 findings_real: 2
