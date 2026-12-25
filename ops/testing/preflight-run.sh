@@ -152,14 +152,15 @@ _stamp_scan() {
   sres="docs/evolution/review/$(git branch --show-current 2>/dev/null | tr / -).md"
   cure="a cura: rode o pré-voo (bash ops/testing/preflight-run.sh, ou o pr-finalize SEM ONION_FINALIZE_SKIP_PREFLIGHT=1) neste head"
   [ -s "${smark}" ] || { echo "${label} SEM carimbo verde — nenhum pré-voo verde no cache (${smark}); ${cure}" >&2; return 1; }
-  while read -r stree sfull sfams; do   # do mais novo para o mais velho
+  while read -r stree sfull sfams sover; do   # do mais novo para o mais velho · sover: as que o teto deixou de fora (SAC-1642)
+    sover="${sover:+; PARCIAL, fora do teto: ${sover}}"
     [ -n "${stree}" ] || continue
     if [ -n "${need}" ] && [ "${sfull}" != 1 ]; then
       nf=""
       for f in ${need//,/ }; do case ",${sfams}," in *",${f},"*) ;; *) nf="${f}"; break ;; esac; done
       [ -z "${nf}" ] || continue
     fi
-    if [ "${stree}" = "${want}" ]; then echo "${label} tem carimbo verde (a árvore ${want:0:12} passou no pré-voo)"; return 0; fi
+    if [ "${stree}" = "${want}" ]; then echo "${label} tem carimbo verde (a árvore ${want:0:12} passou no pré-voo)${sover}"; return 0; fi
     # árvore que o gc levou (ou linha torta): o diff falha e a linha não vale. Árvores DIFERENTES com diff vazio são
     # impossíveis, então diff vazio aqui também é leitura que falhou — nunca «só carimbo» (achado do code-reviewer: sem
     # o `|| continue`, a árvore ilegível dava rc 0 com «0 arquivo(s)»)
@@ -171,7 +172,7 @@ _stamp_scan() {
       onion_is_stamp "${f}" "${sres}" || scode="${scode}${scode:+, }${f}"
     done <<< "${sfiles}"
     if [ -z "${scode}" ]; then
-      echo "${label} tem carimbo verde (a árvore ${stree:0:12} passou e desde ela só mudou carimbo: $(grep -c . <<< "${sfiles}") arquivo(s))"
+      echo "${label} tem carimbo verde (a árvore ${stree:0:12} passou e desde ela só mudou carimbo: $(grep -c . <<< "${sfiles}") arquivo(s))${sover}"
       return 0
     fi
     [ -n "${sfrom}" ] || { sfrom="${stree}"; sbad="${scode}"; }
@@ -351,7 +352,11 @@ PYQ
 fi
 
 [ -f ops/testing/preflight-families.sh ] || { echo "preflight-run: ops/testing/preflight-families.sh ausente" >&2; exit 2; }
-fams="$(bash ops/testing/preflight-families.sh)" || { echo "preflight-run: não descobri as famílias alteradas" >&2; exit 2; }
+# o stderr do seletor segue para a tela, e a linha «fora do teto:» dele vai também para o veredito e o carimbo (SAC-1642)
+_ferr="$(mktemp)" || exit 2
+fams="$(bash ops/testing/preflight-families.sh 2>"${_ferr}")"; _frc=$?
+cat "${_ferr}" >&2; fover="$(sed -n 's/^preflight-families: fora do teto: \([a-z0-9_,]*\) .*/\1/p' "${_ferr}")"; rm -f "${_ferr}"
+[ "${_frc}" = 0 ] || { echo "preflight-run: não descobri as famílias alteradas" >&2; exit 2; }
 full="${ONION_SELFTEST_FULL:-0}"
 # SUBIDA DE VENDOR: AS FAMÍLIAS DA KG-SSOT, E A COMPLETA É DO CI (SAC-1130, 2026-12-13; supera o SAC-647).
 # História: o SAC-647 (2026-12-02) fez a subida de vendor/kg-ssot/ comprar a bancada COMPLETA aqui, porque o seletor
@@ -379,13 +384,15 @@ if [ "${full}" != 1 ]; then
     fi
   fi
 fi
+over=""   # a completa e a subida de vendor podem rodar uma família que o teto cortou: ela sai da lista
+[ "${full}" = 1 ] || for _f in ${fover//,/ }; do case ",${fams}," in *",${_f},"*) ;; *) over="${over:+${over},}${_f}" ;; esac; done
 [ "${1:-}" = --families-only ] && { printf '%s\n' "${fams}"; exit 0; }
 tree="$(git write-tree 2>/dev/null)" || tree=""
 mark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
-key="${tree} ${full} ${fams}"
+key="${tree} ${full} ${fams}${over:+ ${over}}"
 mark_out="${mark}"; [ -z "${ART}" ] || mark=""   # --artifacts não lê o cache: pulo não deixa log; o verde dele ainda entra
 if [ -n "${tree}" ] && [ -f "${mark}" ] && grep -qxF -- "${key}" "${mark}" 2>/dev/null; then
-  echo "pré-voo: PULADO pelo cache — a árvore ${tree:0:12} já passou com estas famílias (${fams})"
+  echo "pré-voo: PULADO pelo cache — a árvore ${tree:0:12} já passou com estas famílias (${fams})${over:+; PARCIAL, fora do teto: ${over}}"
   exit 0
 fi
 # PULO PELO CARIMBO (SAC-1183, 2026-12-15): a chave acima é a árvore, e o carimbo (resíduo, projeção, carimbo do ciclo)
@@ -491,7 +498,7 @@ if [ "${rc}" != 0 ] || grep -q 'ABORTOU' <<< "${out}"; then
   echo "pré-voo reprovou no ambiente do runner (rc=${rc}) — o CI quebraria igual" >&2
   exit 1
 fi
-echo "pré-voo verde ($(grep -oE 'Passaram : [0-9]+' <<< "${out}" | tail -1))"
+echo "pré-voo verde${over:+ PARCIAL} ($(grep -oE 'Passaram : [0-9]+' <<< "${out}" | tail -1))${over:+ — fora do teto, SEM VEREDITO: ${over}}"
 # guarda as últimas chaves verdes (teto pequeno: é cache, não histórico). A CHAVE É A ÁRVORE DO ÍNDICE, mas a bancada leu
 # o DISCO: com arquivo rastreado diferente do índice, o verde é do disco e não da árvore — gravá-lo daria ao índice um
 # carimbo que ele não ganhou, e desde o SAC-1073 o carimbo libera o atalho do pr-finalize (achado do code-reviewer).
