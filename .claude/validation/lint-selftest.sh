@@ -86418,8 +86418,8 @@ run_session_signal_selftests() {
       else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
       # a máquina do ator (SAC-1528): sem cada conferência, o recado ou a leitura cairia no mesmo repo desta máquina
       local _m _from _to
-      for _m in 'if far or (host and host != this_host()):|if far:|o destino de outra máquina' \
-                'if far or (host and host != this_host()):|if host and host != this_host():|a fonte de outra máquina' \
+      for _m in 'if machine is not None or (host and host != this_host()):|if machine is not None:|o destino de outra máquina' \
+                'if machine is not None or (host and host != this_host()):|if host and host != this_host():|a fonte de outra máquina' \
                 'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|o destino ambíguo' \
                 'if "--" in actor:|if False:|o posto descoberto de outra máquina' \
                 'r.get("host") in (None, "", this_host())|True|a sessão viva de outra máquina'; do
@@ -86451,7 +86451,7 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 'if len(text) > TEXT_MAX:|if False:|message com 2001 caracteres' \
                 '("Cc", "Cf",|("Cf",|texto com controle C1' \
                 'os.environ.get("SESSION_SIGNAL_RELAY") == "off"|False|RELAY=off: ator de outra máquina' \
-                'or not git_common(root) or|or|sem quem leve (o core não é checkout git)' \
+                'or not git_common(root)|or False|sem quem leve (o core não é checkout git)' \
                 'or entry_box(root) != "inbox" or|or|sem quem leve (worktree sem carimbo' \
                 'or entry_box(CORE) != "inbox":|or False:|sem quem leve (o adotante mora numa subpasta' \
                 'if not all(station):|if False:|ator de outra máquina sem repo na cena' \
