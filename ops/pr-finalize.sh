@@ -282,7 +282,14 @@ if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256
   fi
 fi
 _PRECOMMIT=0
-_BASE_OK=""; _SRC_ROOT="${ROOT}"   # a base do selo já foi conferida nesta rodada? e onde se confere (ver _restamp)
+_BASE_OK=""; _SRC_ROOT="${ROOT}"
+_base_check() {  # recusa a rodada se a base do selo não é a do remoto; uma vez por rodada (o porquê está no _restamp)
+  local why
+  [ "${_BASE_OK}" != 1 ] || return 0
+  why="$(cd "${_SRC_ROOT}" && onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
+  [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
+  _BASE_OK=1
+}
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"
   # ÍNDICE SUJO (2026-10-18, decisão do maestro): antes o motor RECUSAVA ("commite antes"), e o commit à mão
@@ -338,8 +345,9 @@ if [ "${REBASE}" = 1 ]; then
   _OWN_REBASE=0   # o rebase terminou (ou não deixou estado): nada mais a abortar
   git merge-base --is-ancestor origin/main HEAD || die "o rebase NÃO trouxe a origin/main para baixo do HEAD — nada a enviar"
   echo "PR-FINALIZE: rebaseado sobre origin/main @ $(git rev-parse --short origin/main)"
-  # o ramo sai agora da main que ESTA rodada buscou: a base do selo é essa, e a main andar durante a espera não a muda
-  [ "$(onion_r56_base_branch)" != main ] || _BASE_OK=1
+  # a base do selo se confere já: o fetch acabou de rodar (no clone comum a resposta sai sem rede), e a main andar durante a
+  # espera pela vez não a muda. Perguntar, e não supor: no clone de um ramo só, o fetch sai 0 e a origin/main fica velha.
+  _base_check
 fi
 
 _kb_counts() {
@@ -454,12 +462,9 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   # A BASE DO SELO É A DO REMOTO? (KG-vps-644.) Só o --rebase busca a main; sem ele, numa cópia com a origin/main parada, o
   # selo contava o código de outros PRs e saía errado e calado, como no pre-commit antes da KG-vps-641. Vem ANTES do ✅: a
   # guarda conta da mesma base velha, e um selo já errado casaria com ela. Uma vez por rodada, e na árvore de ORIGEM: o
-  # FETCH_HEAD é por worktree, e na descartável do --check o fetch recém-feito não apareceria.
-  if [ "${_BASE_OK}" != 1 ]; then
-    why="$(cd "${_SRC_ROOT}" && onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
-    [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
-    _BASE_OK=1
-  fi
+  # FETCH_HEAD é por worktree, e na descartável do --check o fetch recém-feito não apareceria. Sem rede e sem fetch dos
+  # últimos 15 min a rodada recusa, dizendo NÃO MEDIDO, também com o resíduo já em dia: não dá para saber que está.
+  _base_check
   # `die` dentro de $(...) não aborta o script (maior 3 do Elenxo 2): o rc da substituição é lido aqui
   code="$(_codehash)" || exit 1
   grep -qE '^[0-9a-f]{64}$' <<< "${code}" || die "hash de código inválido ('${code}') — não carimbo nada"
