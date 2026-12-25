@@ -2,7 +2,8 @@
 branch: fix/sac-1326-preflight-libs-pin
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 528e0e99f6ce3190c22a9ee37a3fa479fb67cd491c346e796796bb73e3d72f5d
+reviewed_code_sha256: 8efb154919c1935d15215a66b636e470c9f647c4f7a1db8b3a73a8af2b4aea79
 reviewed_head: 52fd1892a680965422c686b2df4dee61c6b9b7a2
 findings_total: 6
 findings_real: 6
