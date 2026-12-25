@@ -14,7 +14,8 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
   session_signal.py send --from <remetente> --to <id do ator> --type ask-status|message [--text <t>]
                          [--scene <cena.yaml>] [--ttl <s>]
   session_signal.py status <id>
-  session_signal.py reply <id> --text <t>        (roda DENTRO do repo de destino: a sessão que recebeu responde)
+  session_signal.py reply <id> --text <t> [--ref <tipo>=<valor>[|<rótulo>]]...   (roda DENTRO do repo de destino: a sessão
+                         que recebeu responde)
   session_signal.py watch [--max <s>] [--every <s>] [--commands <arquivo>] [--seen <arquivo>]   (fica até acontecer algo e sai)
   session_signal.py --selftest
 
@@ -36,6 +37,10 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             ack sem resposta: acked; vencido o prazo, o message fica acked (foi recebido, ninguém respondeu) e o
             ask-status vira expired. Depois do prazo: o reply recusa (rc 5) nos dois tipos, mesmo com ack, e o estado
             não muda. Segunda resposta: recusa (rc 5), e a primeira fica como está.
+  referências  (KG-vps-680) o --ref leva o que o trabalho produziu, até 5: card (SAC-12, KG-vps-12), pr e doc (URL https sem
+            usuário nem senha, até 500) e result (uma linha, até 200); o rótulo é opcional, até 80, e nenhum dos dois leva `|`. Elas saem em
+            reply.refs, no registro e no status: [{"type", "value"[, "label"]}]; sem --ref, a chave não existe. Uma fora
+            da forma, repetida idêntica ou a sexta: recusa (rc 2), e nada se grava.
   fora do ar  o sinal FICA no box (durável: a sessão o vê ao abrir, pelo hook de correio) com prazo: ask-status 900 s,
             message 86400 s (--ttl de 60 a 604800). O send diz dest_live, medido no retrato (pulse-latest.tsv): true
             com uma sessão do repo viva, false sem nenhuma, null sem retrato. Com via, ele mede a sessão do core, que
@@ -63,7 +68,7 @@ instrução. O remetente é rótulo, não credencial: não concede nada. O reply
 corrente é o do repo de destino. O registro mora em ${SESSION_SIGNAL_STATE_DIR:-$XDG_STATE_HOME/onion/session-signal}
 (0700, arquivos 0600) e nunca dentro de um repo.
 
-TETO DECLARADO. O canal só escreve nesta máquina. Vão pelo core o ator com binding.match.host de outra, o ligado a
+TETO DECLARADO. A referência só tem a forma conferida: ninguém busca a URL nem confere que o card, o PR ou o documento existe. O canal só escreve nesta máquina. Vão pelo core o ator com binding.match.host de outra, o ligado a
 uma fonte com `machine` e o id descoberto de outra (`<repo>--<máquina>`), este com ou sem --scene; recusam (rc 3) com
 SESSION_SIGNAL_RELAY=off, quando a cena não diz o repo ou a máquina do ator, ou quando esta cópia não está num checkout git do core (sem carimbo ou com role: source). Levar é
 trabalho da sessão do core: o transporte não confere que ela levou, nem que o posto `<repo>--<máquina>` existe (só a forma
@@ -131,6 +136,11 @@ NOT_SESSION = {"accept-program", "agents", "attach", "auth", "auto-mode", "daemo
 WATCH_MAX, WATCH_EVERY = (1, 86400), (1, 30)
 COMMAND_TYPES = {"ask-status": "ask-status", "send-message": "message"}   # op da página → tipo do sinal
 LEDGER_TEXT = ("id", "type", "from", "to", "repo", "root", "path", "sha256", "delivered_at", "expires_at")   # texto em todo registro
+REFS_MAX, LABEL_MAX = 5, 80
+# só ASCII, com os caracteres que a RFC 3986 aceita; o host não leva @, então usuário e senha não passam
+URL_RE = re.compile(r"https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?")
+REF_FORMS = {"card": (re.compile(r"[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+"), 64), "pr": (URL_RE, 500), "doc": (URL_RE, 500),
+             "result": (re.compile(".+"), 200)}   # tipo → forma e teto do valor
 DEFAULT_TEXT = "O 3D pede o seu status em até 3 linhas: o que está fazendo, o que vem a seguir e o que trava."
 
 
@@ -167,6 +177,17 @@ def selectable(char):
     return char == "\u2139" or unicodedata.category(char) in ("So", "Sm", "Po", "Pd")
 
 
+def check_chars(text):
+    """Recusa controle, formato, invisível e cerca da moldura; a quebra de linha e a tabulação passam."""
+    bare = KEYCAP.sub(" ", ZWJ_EMOJI.sub(" ", text))
+    if any(c not in "\n\t" and unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in bare):
+        raise Fail(2, "texto com caractere de controle ou de formato (bidi, largura zero, separador de linha)")
+    if BLANK.search(bare) or any(c in "\ufe0e\ufe0f" and not selectable(prev) for prev, c in zip(" " + bare, bare)):
+        raise Fail(2, "texto com caractere invisível (seletor de variação fora de emoji, espaço que não se vê)")
+    if any(f in text for f in FENCES):
+        raise Fail(2, "texto com cerca da moldura (<<< >>> ‹‹‹ ›››)")
+
+
 def check_text(text, required):
     text = (text or "").strip()
     if not text:
@@ -175,14 +196,53 @@ def check_text(text, required):
         return ""
     if len(text) > TEXT_MAX:
         raise Fail(2, f"texto acima de {TEXT_MAX} caracteres")
-    bare = KEYCAP.sub(" ", ZWJ_EMOJI.sub(" ", text))
-    if any(c not in "\n\t" and unicodedata.category(c) in ("Cc", "Cf", "Cs", "Zl", "Zp") for c in bare):
-        raise Fail(2, "texto com caractere de controle ou de formato (bidi, largura zero, separador de linha)")
-    if BLANK.search(bare) or any(c in "\ufe0e\ufe0f" and not selectable(prev) for prev, c in zip(" " + bare, bare)):
-        raise Fail(2, "texto com caractere invisível (seletor de variação fora de emoji, espaço que não se vê)")
-    if any(f in text for f in FENCES):
-        raise Fail(2, "texto com cerca da moldura (<<< >>> ‹‹‹ ›››)")
+    check_chars(text)
     return text
+
+
+def split_ref(raw):
+    """<tipo>=<valor>[|<rótulo>] em (tipo, valor, rótulo ou None)."""
+    kind, _, rest = raw.partition("=")
+    value, bar, label = rest.partition("|")
+    return kind, value, label if bar else None
+
+
+def check_ref(kind, value, label):
+    """A referência na forma do registro. O erro não repete o que veio: pode não ser imprimível."""
+    if kind not in REF_FORMS:
+        raise Fail(2, f"tipo de referência inválido; os tipos são: {', '.join(REF_FORMS)}")
+    form, value_max = REF_FORMS[kind]
+    parts = []
+    for name, part, limit in (("valor", value, value_max), ("rótulo", label, LABEL_MAX)):
+        if name == "rótulo" and part is None:
+            continue
+        if "\n" in part:
+            raise Fail(2, f"referência {kind}: {name} com quebra de linha")
+        check_chars(part)
+        part = part.strip()
+        if not part or "|" in part or len(part) > limit:
+            raise Fail(2, f"referência {kind}: {name} vazio, com | ou acima de {limit} caracteres")
+        parts.append(part)
+    if not form.fullmatch(parts[0]):
+        raise Fail(2, f"referência {kind}: valor fora da forma (card: SAC-12; pr e doc: URL https sem usuário nem senha)")
+    return {"type": kind, "value": parts[0], **({"label": parts[1]} if len(parts) > 1 else {})}
+
+
+def check_refs(rows):
+    if len(rows) > REFS_MAX:
+        raise Fail(2, f"mais de {REFS_MAX} referências")
+    refs = [check_ref(*row) for row in rows]
+    if any(ref in refs[:i] for i, ref in enumerate(refs)):
+        raise Fail(2, "referência repetida")
+    return refs
+
+
+def stored_refs_ok(refs):
+    """As referências do registro têm a forma que o reply escreve: quem lê o status pode fazer link delas."""
+    try:
+        return bool(refs) and check_refs([(r["type"], r["value"], r.get("label")) for r in refs]) == refs
+    except (Fail, TypeError, KeyError, AttributeError):
+        return False
 
 
 def message_body(sig_id, text, command, relay_to=None):
@@ -432,6 +492,8 @@ def load_ledger(path):
     if led["type"] not in TYPES or not isinstance(led.get("via", ""), str) or not (
             answer is None or (isinstance(answer, dict) and isinstance(answer.get("text"), str))):
         raise ValueError("tipo, via ou resposta fora da forma")
+    if answer and "refs" in answer and not stored_refs_ok(answer["refs"]):
+        raise ValueError("referências fora da forma")
     if not os.path.isabs(led["root"]) or max(len(led["root"]), len(led["path"])) > 4096:
         raise ValueError("root ou path fora da forma")
     if not ISO_Z.fullmatch(led["expires_at"]):
@@ -603,6 +665,7 @@ def cmd_status(a):
 
 def cmd_reply(a):
     text = check_text(a.text, required=True)
+    refs = check_refs([split_ref(raw) for raw in a.ref or []])
     path, _ = read_ledger(a.id)
     with ledger_lock(path):
         _, led = read_ledger(a.id)
@@ -613,7 +676,8 @@ def cmd_reply(a):
             raise Fail(5, "o reply só vale rodado dentro do repo de destino do sinal")
         if past_deadline(led):   # pelo relógio, não pelo estado: o message com ack fica acked depois do prazo
             raise Fail(5, "o prazo do sinal venceu")
-        led["reply"] = {"text": text, "at": iso(now()), "by": os.environ.get("CLAUDE_CODE_SESSION_ID") or None}
+        led["reply"] = {"text": text, "at": iso(now()), "by": os.environ.get("CLAUDE_CODE_SESSION_ID") or None,
+                        **({"refs": refs} if refs else {})}
         try:
             write_json(path, led)
         except OSError as exc:
@@ -766,6 +830,7 @@ def parse(argv):
     r = sub.add_parser("reply")
     r.add_argument("id")
     r.add_argument("--text", required=True)
+    r.add_argument("--ref", action="append")
     w = sub.add_parser("watch")
     w.add_argument("--max", type=float, default=28800)
     w.add_argument("--every", type=float, default=4)
@@ -1150,6 +1215,59 @@ def selftest(until=None):
         "oi\U000e0141\U000e0152", "a\ufe0fb", "\ufe0f", heart + "\ufe0f", "1\ufe0f", "a\u034fb", "a\u3164b", "a\u2800b", "a\ufe00b")))
          and not any(map(refused, (heart, "1\ufe0f\u20e3", "\u2139\ufe0f", "\u203c\ufe0f \u2194\ufe0f", "\U0001f44d\U0001f3fd"))))
 
+    # as referências da resposta (KG-vps-680)
+    def ref_refused(*raws):
+        try:
+            check_refs([split_ref(raw) for raw in raws])
+        except Fail as f:
+            return f.rc == 2
+        return False
+
+    def ref_args(*raws):
+        return [arg for raw in raws for arg in ("--ref", raw)]
+
+    pull, page = "https://github.com/x/y/pull/7", "https://docs.example.com:8443/a?b=c&d=%20#e@f"
+    o = run(send_msg + ["--text", "oi"])[1]
+    rc, _ = run(["reply", o["id"], "--text", "feito", *ref_args(
+        "card=KG-vps-12", f"pr={pull}|o PR da peça", "doc=" + page, "result= 12 de 12 casos = ok | bancada ")], cwd=src)
+    want = [{"type": "card", "value": "KG-vps-12"}, {"type": "pr", "value": pull, "label": "o PR da peça"},
+            {"type": "doc", "value": page}, {"type": "result", "value": "12 de 12 casos = ok", "label": "bancada"}]
+    case("reply com referência: os quatro tipos chegam ao registro e ao status, com e sem rótulo", rc == 0
+         and (led_of(o["id"])["reply"] or {}).get("refs") == want and (run(["status", o["id"]])[1].get("reply") or {}).get("refs") == want)
+    o = run(send_msg + ["--text", "oi"])[1]
+    before, lock = led_of(o["id"]), os.path.join(env["SESSION_SIGNAL_STATE_DIR"], o["id"] + ".json.lock")
+    codes = [run(["reply", o["id"], "--text", "ok", *ref_args(*raws)], cwd=src)[0] for raws in (
+        ["card=SAC-1", "pr=http://x.com/1"], ["card=SAC-1", "card=SAC-1"], [f"card=SAC-{i}" for i in range(6)], ["link=x"], ["card=SAC-1\n"],
+        ["result=x\udcff"])]
+    case("referência recusada: rc 2, e o registro nem se abre", codes == [2] * 6 and led_of(o["id"]) == before and not os.path.exists(lock))
+    rc, _ = run(["reply", o["id"], "--text", "ok"], cwd=src)
+    kept_reply = {"text": "ok", "at": "2026-12-22T12:00:00Z", "by": env.get("CLAUDE_CODE_SESSION_ID") or None}
+    case("reply sem referência, depois das recusas: grava, e o JSON é o de antes, sem a chave refs", rc == 0
+         and all(json.dumps(d.get("reply")) == json.dumps(kept_reply) for d in (led_of(o["id"]), run(["status", o["id"]])[1])))
+    case("referência: http e outro esquema recusam", all(map(ref_refused, (
+        "pr=http://x.com/1", "doc=javascript:alert(1)", "doc=//x.com/1", "pr=ftp://x.com/1"))))
+    case("referência: usuário ou senha na URL recusa, e o @ no caminho passa", all(map(ref_refused, (
+        "pr=https://u:p@x.com/1", "doc=https://u@x.com/1", "doc=https://@x.com/")))
+         and not ref_refused("doc=https://x.com/@u/1"))
+    case("referência: URL sem host, com espaço ou caractere fora da RFC, ou acima de 500 recusa", all(map(ref_refused, (
+        "pr=https://", "pr=https:///1", "pr=https://x.com/a b", "pr=https://x.com/a\tb", "doc=https://x.com\\@y.com", 'doc=https://x.com/"a',
+        "doc=https://x.com:port/", "doc=https://x.com/" + "a" * 487))) and not ref_refused("doc=https://x.com/" + "a" * 482))
+    case("referência: id de card fora da forma recusa", all(map(ref_refused, (
+        "card=SAC", "card=12", "card=SAC-", "card=SAC-x", "card=SAC 12", "card=SAC-12/a", "card=-12", "card=SAC--12", "card=SAC-\u0661"))))
+    case("referência: quebra de linha recusa no valor e no rótulo, também na ponta", all(map(ref_refused, (
+        "result=a\nb", "result=a\n", "card=SAC-1|a\nb", "card=SAC-1|\na"))))
+    case("referência: cerca, controle e invisível recusam no valor e no rótulo", all(ref_refused(head + bad_part) for head in (
+        "result=a", "card=SAC-1|a") for bad_part in ("<<<", "\u203a\u203a\u203a", "\x1b[2J", "\u202e", "\u2028", "\u3164")))
+    case("referência: tipo desconhecido recusa", all(map(ref_refused, ("link=https://x.com", "Card=SAC-1", "SAC-1", "=SAC-1", ""))))
+    case("referência: valor ou rótulo vazio, e rótulo com barra vertical recusam", all(map(ref_refused, (
+        "card=", "result= ", "card=SAC-1|", "card=SAC-1| ", "card=SAC-1|a|b"))))
+    case("referência: o teto do result é 200 e o do rótulo é 80", not ref_refused("result=" + "x" * 200 + "|" + "y" * 80)
+         and ref_refused("result=" + "x" * 201) and ref_refused("card=SAC-1|" + "y" * 81))
+    case("referência: cinco passam e a sexta recusa", ref_refused(*(f"card=SAC-{i}" for i in range(6)))
+         and not ref_refused(*(f"card=SAC-{i}" for i in range(5))))
+    case("referência: a repetida idêntica recusa, e com outro rótulo passa", ref_refused("card=SAC-1|a", "card=SAC-2", "card=SAC-1|a")
+         and not ref_refused("card=SAC-1", "card=SAC-1|a"))
+
     # registro malformado, pasta inacessível ou sem escrita (SAC-1634)
     good = led_of(plain)
     bad = {"list": [], "number": 7, "no root": {k: v for k, v in good.items() if k != "root"}, "root number": dict(good, root=5),
@@ -1159,6 +1277,10 @@ def selftest(until=None):
            "no such day": dict(good, expires_at="2027-02-30T03:04:05Z"), "root empty": dict(good, root=""),
            "root long": dict(good, root="/" + "x" * 200000), "nan": dict(good, reply={"text": "oi", "at": float("nan")}),
            "naive": dict(good, expires_at="2026-12-23T12:00:00"), "reply": dict(good, reply="oi"), "surrogate": dict(good, to="\ud83d")}
+    link = {"type": "pr", "value": pull}
+    bad.update({f"refs {i}": dict(good, reply={"text": "oi", "refs": refs}) for i, refs in enumerate((
+        None, [], {}, "x", 5, [5], [{"type": "pr"}], [dict(link, value=5)], [dict(link, type=[])], [dict(link, label=None)],
+        [dict(link, value="javascript:alert(1)")], [dict(link, extra=1)], [link, link]))})
     bad_dir, wrong = os.path.join(base, "bad-ledger"), []
     os.makedirs(bad_dir)
 
