@@ -86525,56 +86525,62 @@ _family run_scene_tour_selftests
 # ---------------------------------------------------------------------------
 # session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
 # do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator, a resposta ao recado e o
-# recado levado pelo core a outra máquina (KG-vps-655), o `notified` do send e o `watch` (KG-vps-631).
+# recado levado pelo core a outra máquina (KG-vps-655), o `notified` do send e o `watch` (KG-vps-631); a corrida de dois
+# reply, o ack tardio, o emoji composto e o registro malformado (SAC-1634).
 run_session_signal_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
   if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
   if ! python3 -c 'import yaml' >/dev/null 2>&1; then record_skip "session_signal: pulado (sem PyYAML)"; return; fi
-  local _out _rc=0
-  _out="$(LC_ALL=C python3 -I "${helper}" --selftest 2>&1)" || _rc=$?
-  if [ "${_rc}" -eq 0 ]; then record_pass "session_signal: selftest ($(printf '%s\n' "${_out}" | tail -1))"
-  else record_fail "session_signal: selftest" "$(printf '%s\n' "${_out}" | grep '✗' | head -3 | tr '\n' ' ')"; fi
   local tmp; tmp="$(mktemp -d)" || { record_fail "session_signal" "mktemp falhou"; return; }
-  sed 's/^        if not here or here != there:$/        if False:/' "${helper}" > "${tmp}/session_signal.py"
-  if cmp -s "${helper}" "${tmp}/session_signal.py"; then record_fail "session_signal: mutante" "a linha-âncora do mutante não casou (o sed não mudou nada)"
-  else
-    mkdir -p "${tmp}/root/.claude/utils/scene" "${tmp}/root/.claude/utils/co-evolution"
-    cp "${REPO_ROOT}/.claude/utils/co-evolution/doorbell-state.py" "${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh" \
-      "${REPO_ROOT}/.claude/utils/co-evolution/channel-session.py" "${tmp}/root/.claude/utils/co-evolution/"
-    # a cópia LIMPA roda antes, no mesmo caminho do mutante: sem ela, um irmão ausente o "mataria" por acidente
-    cp "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py"
-    _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
-    if _mutant_clean_control "session_signal: (m0) cópia limpa na árvore do mutante" "${_rc}" "$(tail -n 2 <<< "${_out}" | tr '\n' ' ')"; then
-      mv "${tmp}/session_signal.py" "${tmp}/root/.claude/utils/scene/session_signal.py"
-      _rc=0; LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest >/dev/null 2>&1 || _rc=$?
-      if [ "${_rc}" -ne 0 ]; then record_pass "session_signal: mutante sem a conferência do repo no reply é morto pelo selftest"
-      else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
-      # a máquina do ator (SAC-1528): sem cada conferência, o recado ou a leitura cairia no mesmo repo desta máquina
-      local _m _from _to
-      for _m in 'if machine is not None or (host and str(host) != this_host()):|if machine is not None:|o destino de outra máquina' \
-                'if machine is not None or (host and str(host) != this_host()):|if host and str(host) != this_host():|a fonte de outra máquina' \
-                'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|o destino ambíguo' \
-                'if "--" in actor:|if False:|o posto descoberto de outra máquina' \
-                'r.get("host") in (None, "", this_host())|True|a sessão viva de outra máquina'; do
-        IFS='|' read -r _from _to _m <<< "${_m}"
-        if ! python3 -I -c 'import sys
-s = open(sys.argv[1], encoding="utf-8").read()
-if s.count(sys.argv[3]) != 1: sys.exit(3)
-open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
-            "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py" "${_from}" "${_to}"; then
-          record_fail "session_signal: mutante (${_m})" "a âncora não casou 1 vez"; continue
-        fi
-        _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
-        if [ "${_rc}" -ne 0 ] && grep -q '✗.*\(outra máquina\|ambíguo\)' <<< "${_out}"; then
-          record_pass "session_signal: mutante que ignora ${_m} é morto pelo selftest"
-        else record_fail "session_signal: mutante (${_m})" "rc ${_rc}: não morreu pelo caso da outra máquina"; fi
-      done
-      # a resposta ao recado (SAC-1629): cada mutante morre pelo caso que o nomeia (âncora|troca|trecho do caso)
-      local _case
-      for _m in '        if led.get("reply"):|        if led.get("reply") or led["type"] == "message":|message: reply dentro do prazo' \
+  # Os mutantes rodam em PARALELO (SAC-1634), na forma da família mcp_onion_kg_writer: cada um tem a cópia, o TMPDIR e o
+  # registro dele, e o veredito sai depois do `wait`, na ordem da lista; sem arquivo de rc (morto no meio) é FALHA. O processo
+  # passa metade do tempo esperando os vigias. São tantos quantos os núcleos, com teto de 8: a máquina é compartilhada.
+  local jobs_max; jobs_max="${ONION_SESSION_SIGNAL_MUTANT_JOBS:-$(nproc 2>/dev/null || echo 1)}"
+  case "${jobs_max}" in ''|*[!0-9]*|0) jobs_max=1 ;; esac
+  if [ "${jobs_max}" -gt 8 ]; then jobs_max=8; fi
+  # cada mutante morre pelo caso que o nomeia (âncora|troca|começo do nome do caso). O primeiro é a cópia LIMPA (m0), sem troca
+  # e com todos os casos: roda junto com os mutantes, sob a mesma carga, para nem irmão ausente nem lentidão os matar por acidente.
+  local _m _from _to _case _out _rc i d
+  local -a specs=('||' \
+                '        if not here or here != there:|        if False:|reply fora do repo de destino' \
+                'if machine is not None or (host and str(host) != this_host()):|if machine is not None:|RELAY=off: ator de outra máquina' \
+                'if machine is not None or (host and str(host) != this_host()):|if host and str(host) != this_host():|RELAY=off: ator de fonte com machine' \
+                'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|dois membros com o mesmo slug' \
+                'if "--" in actor:|if False:|RELAY=off: posto descoberto de outra máquina' \
+                'r.get("host") in (None, "", this_host())|True|dest_live não conta a sessão viva de outra máquina' \
+                '        fcntl.flock(lock, flags)|        pass|dois reply ao mesmo tempo' \
+                '        _, led = read_ledger(a.id)|        led = _|dois reply ao mesmo tempo' \
+                'ZWJ_EMOJI.sub(" ", text)|text|emoji composto com ZWJ' \
+                'ZWJ_EMOJI.sub(" ", text)|text.replace("\u200d", "")|ZWJ solto recusa' \
+                'if BLANK.search(bare) or any(|if any(|caractere invisível fora da categoria' \
+                ' and not selectable(prev) for| and False for|caractere invisível fora da categoria' \
+                'return char == "\u2139" or |return |caractere invisível fora da categoria' \
+                'KEYCAP.sub(" ", ZWJ|(lambda _, t: t)(" ", ZWJ|caractere invisível fora da categoria' \
+                '"[\u2194\u2195\u2620|"[\u00a9\u2194\u2195\u2620|ZWJ solto recusa' \
+                'fromisoformat(acked_at.replace("Z", "+00:00")) <= |fromisoformat(acked_at.replace("Z", "+00:00")) < |message com ack no último segundo' \
+                ' or not ack_in_time(led, acked_at)||message com ack tardio na campainha' \
+                '            led["expired"] = True|            pass|message movido para _processed/ depois' \
+                '    if not isinstance(led, dict) or any(|    if False and any(|registro malformado: status e reply' \
+                'if led["type"] not in TYPES or|if|registro malformado: status e reply' \
+                '            answer is None or (|            True or (|registro malformado: status e reply' \
+                'if not ISO_Z.fullmatch(led["expires_at"]):|if False:|registro malformado: status e reply' \
+                '    past_deadline(led)   #|    #|registro malformado: status e reply' \
+                'if not os.path.isabs(led["root"]) or |if |registro malformado: status e reply' \
+                ' or max(len(led["root"]), len(led["path"])) > 4096||registro malformado: status e reply' \
+                '        return not led.get("expired")|        return True|message movido para _processed/ depois' \
+                'return dt.datetime.fromisoformat(acked_at|return not led.get("expired") and dt.datetime.fromisoformat(acked_at|message com ack no prazo que a campainha só mostrou' \
+                'ledger_lock(path, wait=False)|ledger_lock(path)|status vencido com um reply em curso' \
+                '    as_json(led).encode("utf-8")|    pass|registro malformado: status e reply' \
+                '            fh.write(as_json(obj))|            json.dump(obj, fh, ensure_ascii=False, indent=1)|registro aninhado: o reply grava ou recusa' \
+                ', allow_nan=False)|)|registro malformado: status e reply' \
+                '(stamp, load_ledger(path))|(stamp, json.load(open(path, encoding="utf-8")))|registro malformado: o watch' \
+                '        raise Fail(4, f"pasta de registro inacessível: {type(exc).__name__}")|        raise|pasta de registro inacessível' \
+                '        raise Fail(4, f"não travei o registro: {type(exc).__name__}")|        raise|sem poder travar o registro' \
+                '        except (Fail, OSError):|        except ZeroDivisionError:|sem poder travar o registro' \
+                '        if led.get("reply"):|        if led.get("reply") or led["type"] == "message":|message: reply dentro do prazo' \
                 '        if past_deadline(led):|        if measure(led)[0] == "expired":|message com ack: reply depois do prazo' \
-                '(led["type"] == "ask-status" or not acked_at)|True|message com ack e sem resposta segue acked' \
-                '(led["type"] == "ask-status" or not acked_at)|led["type"] == "ask-status"|message sem ack nem resposta depois do prazo' \
+                '(led["type"] == "ask-status" or not acked_at or not ack_in_time(led, acked_at))|True|message com ack e sem resposta segue acked' \
+                '(led["type"] == "ask-status" or not acked_at or not ack_in_time(led, acked_at))|led["type"] == "ask-status"|message sem ack nem resposta depois do prazo' \
                 '        if led.get("reply"):|        if False:|message: segunda resposta' \
                 'text = check_text(a.text, required=True)|text = a.text|message: reply acima do teto' \
                 'A página não prova quem escreveu.||message: o aviso vem antes do texto' \
@@ -86644,21 +86650,42 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 '"; sem o registro de comandos da página|"; tudo certo|watch: sem o registro de comandos' \
                 'if not low <= value <= high:|if False:|watch: --every e --max fora da faixa' \
                 '    out = dict(seen)|    out = {}|watch: registro cortado no meio' \
-                'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via'; do
-        IFS='|' read -r _from _to _case <<< "${_m}"
-        if ! python3 -I -c 'import sys
+                'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via')
+  mkdir "${tmp}/base"
+  ( _rc=0; TMPDIR="${tmp}/base" LC_ALL=C python3 -I "${helper}" --selftest > "${tmp}/base/out" 2>&1 || _rc=$?; printf '%s' "${_rc}" > "${tmp}/base/rc" ) &
+  for i in "${!specs[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge "${jobs_max}" ]; do wait -n || true; done
+    IFS='|' read -r _from _to _case <<< "${specs[i]}"
+    d="${tmp}/m${i}"
+    mkdir -p "${d}/.claude/utils/scene" "${d}/.claude/utils/co-evolution"
+    cp "${REPO_ROOT}/.claude/utils/co-evolution/doorbell-state.py" "${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh" \
+      "${REPO_ROOT}/.claude/utils/co-evolution/channel-session.py" "${d}/.claude/utils/co-evolution/"
+    if [ "${i}" -eq 0 ]; then cp "${helper}" "${d}/.claude/utils/scene/session_signal.py"
+    elif ! python3 -I -c 'import sys
 s = open(sys.argv[1], encoding="utf-8").read()
 if s.count(sys.argv[3]) != 1: sys.exit(3)
 open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' \
-            "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py" "${_from}" "${_to}"; then
-          record_fail "session_signal: mutante do recado (${_case})" "a âncora não casou 1 vez"; continue
-        fi
-        _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
-        if [ "${_rc}" -ne 0 ] && grep -qF "✗ ${_case}" <<< "${_out}"; then
-          record_pass "session_signal: mutante do recado morto pelo caso «${_case}»"
-        else record_fail "session_signal: mutante do recado (${_case})" "rc ${_rc}: não morreu pelo caso que o nomeia"; fi
-      done
-    fi
+        "${helper}" "${d}/.claude/utils/scene/session_signal.py" "${_from}" "${_to}"; then : > "${d}/anchor"; continue; fi
+    # --until: o autoteste para quando o caso do mutante reprova; o mutante que não morre roda todos e sai com rc 0
+    ( _rc=0; TMPDIR="${d}" LC_ALL=C python3 -I "${d}/.claude/utils/scene/session_signal.py" --selftest ${_case:+--until "${_case}"} \
+        > "${d}/out" 2>&1 || _rc=$?; printf '%s' "${_rc}" > "${d}/rc" ) &
+  done
+  wait || true
+  _rc="$(cat "${tmp}/base/rc" 2>/dev/null || echo ausente)"
+  if [ "${_rc}" = 0 ]; then record_pass "session_signal: selftest ($(tail -n 1 "${tmp}/base/out"))"
+  else record_fail "session_signal: selftest" "rc ${_rc}: $(grep -m 3 '✗' "${tmp}/base/out" | tr '\n' ' ')"; fi
+  _rc="$(cat "${tmp}/m0/rc" 2>/dev/null || echo 99)"
+  if _mutant_clean_control "session_signal: (m0) cópia limpa na árvore do mutante" "${_rc}" "$(tail -n 2 "${tmp}/m0/out" | tr '\n' ' ')"; then
+    for i in "${!specs[@]}"; do
+      if [ "${i}" -eq 0 ]; then continue; fi
+      d="${tmp}/m${i}"; _case="${specs[i]##*|}"
+      if [ -f "${d}/anchor" ]; then record_fail "session_signal: mutante ${i} (${_case})" "a âncora não casou 1 vez"; continue; fi
+      if [ ! -f "${d}/rc" ]; then record_fail "session_signal: mutante ${i} (${_case})" "sem resultado (processo morto?)"; continue; fi
+      _rc="$(cat "${d}/rc")"; _out="$(cat "${d}/out")"
+      if [ "${_rc}" -ne 0 ] && grep -qF "✗ ${_case}" <<< "${_out}"; then
+        record_pass "session_signal: mutante ${i} morto pelo caso «${_case}»"
+      else record_fail "session_signal: mutante ${i} (${_case})" "rc ${_rc}: não morreu pelo caso que o nomeia"; fi
+    done
   fi
   rm -rf "${tmp}"
 }
