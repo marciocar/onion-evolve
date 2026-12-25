@@ -77023,6 +77023,51 @@ BP_WR
   _bpcase "(wr7) a mudança de faixa entra no sha" "'wb': sorted((w[0], wip_band(w[1])) for w in WIP_ALERT)," "" _bp_wr7
   _bpcase "(wr7b) a contagem dentro da faixa não entra no sha" "'wb': sorted((w[0], wip_band(w[1])) for w" "'wb': sorted((w[0], w[1]) for w" _bp_wr7
   _bpcase "(wr7c) a idade do card não entra no sha" "'wb': sorted((w[0], wip_band(w[1])) for w" "'wb': sorted((w[0], wip_band(w[1]), w[5]) for w" _bp_wr7
+  # (wr4c), (wr4d), (wr3c), (wr6f): os quatro mutantes que sobreviviam na 1ª leitura isolada
+  local wrc="${sb}/tm-local-wr6"; mkdir -p "${wrc}/store" "${wrc}/delivery"; for _i in 1 2 3 4 5 6; do
+    KG_TASKS_ROOT="${wrc}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title "[floor6] parcial ${_i}" --priority 2 --state 'In Progress' >/dev/null 2>&1; done
+  _bp_wr4c() { local a; export BP_WIPFAIL=1; a="$(BP_WIPL="${wrc}" _bpwr "$1" wip-none --tsv)"; unset BP_WIPFAIL; _bpwhy "${a}"
+    grep -q "^wip${T}floor6${T}PARTIAL${T}.* · pelo menos 6 · band=over · would_hold=" <<< "${a}"; }
+  _bpcase "(wr4c) medida parcial acima do teto é «over», não aviso" "if n > wip_cap: return 'over'" "if n > wip_cap and wip_cls == 'MEASURED': return 'over'" _bp_wr4c
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["truncated"]=True; json.dump(d, open(sys.argv[2],"w"))' "${bl}/wr-bands.json" "${bl}/wr-trunc.json"
+  _bp_wr4d() { local a; a="$(_bpwr "$1" wr-trunc --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}-${T}PARTIAL${T}.*a lista bateu no teto" <<< "${a}" && grep -q "^wip${T}own3${T}PARTIAL${T}.* · pelo menos 3 · band=unmeasured\$" <<< "${a}"; }
+  _bpcase "(wr4d) lista truncada é piso, nunca medida inteira" "if wip_trunc: wip_miss.append" "if False: wip_miss.append" _bp_wr4d
+  _bp_wr3c() { local h q; h="$(_bpwr "$1" wr-bands --tsv | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpwr "$1" wr-bands --quiet --last-sha "${h:-0}")"; BP_WHY="sha ${h} · $(head -c 900 <<< "${q}" | tr '\n' '|')"
+    [ "$(wc -l <<< "${q}")" = 1 ] && grep -q '· sem mudança.* · faixa de 3 a 5: own6 over (6), own5 warn (5), own4 warn (4)' <<< "${q}"; }
+  _bpcase "(wr3c) a linha única da batida calada diz a faixa" "(f' · {wip_band_short}' if wip_band_short else '')" "''" _bp_wr3c
+  _bp_wr6f() { local a; a="$(BP_ISSUES="${bl}/wr-ladder.json" BP_WIP="${bl}/wr-hold.json" BP_TMLOCAL="${sb}/tm-local-empty" BP_PROC="${m5}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(wip|escalate|offer)' <<< "${a}" | tr '\t\n' ' |' | head -c 1200)"
+    grep -q "^escalate${T}H-5${T}ESCALATE_NEW_SESSION${T}" <<< "${a}" && grep -q "^wip${T}busy${T}.* · would_hold=1 (oferta 0, DESPACHAR 0, escada 1; passariam por exceção: 0)\$" <<< "${a}"; }
+  _bpcase "(wr6f) a sessão nova da escada entra no «teria segurado»" "_wip_dest(x)) for x in LADDER_ACT]" "_wip_dest(x)) for x in LADDER_ACT if x[0] != 'ESCALATE_NEW_SESSION']" _bp_wr6f
+  # (wh1)-(wh5) o histórico da faixa (wip-history.tsv): a fase 2 se decide por ele
+  _bpwh() { local w="$1" st="$2" f="$3"; shift 3; BATON_TM_PROVIDER=linear BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" BP_WIP="${bl}/${f}.json" BP_TMLOCAL="${BP_WIPL:-${sb}/tm-local-empty}" _bpr "${w}" "$@"; }
+  _bp_wh1() { local st="${sb}/st-wh1-$(date +%N)" f; cp -r "${sb}/state-bl" "${st}"; f="${st}/wip-history.tsv"
+    printf '%s\tvelho\t9\tover\t0\t0\tMEASURED\tsid-x\n%s\trecente\t4\twarn\t0\t0\tMEASURED\tsid-x\nlixo\n' "$((NOW - 15 * 86400))" "$((NOW - 86400))" > "${f}"
+    BP_ISSUES="${bl}/wr-ready.json" _bpwh "$1" "${st}" wr-hold --tsv --self sid-beta > /dev/null; BP_WHY="modo $(stat -c %a "${f}") · $(tr '\t\n' ' |' < "${f}")"
+    [ "$(stat -c %a "${f}")" = 600 ] && [ "$(wc -l < "${f}")" = 4 ] && grep -q "^$((NOW - 86400))${T}recente${T}" "${f}" \
+      && grep -qx "${NOW}${T}beta${T}6${T}over${T}2${T}2${T}MEASURED${T}sid-beta" "${f}" && grep -qx "${NOW}${T}alpha${T}6${T}over${T}0${T}0${T}MEASURED${T}sid-beta" "${f}"; }
+  _bpcase "(wh1) a batida grava uma linha por dono com o que o teto teria segurado" "            held, _, free = wip_hold(w[0]) if b == 'over' else (0, None, 0)" "            held, _, free = (0, None, 0)" _bp_wh1
+  _bpcase "(wh1b) o histórico da faixa se poda em 14 dias" "if int(x.split('\t', 1)[0]) >= now - days * 86400] + _wip_rows()" "] + _wip_rows()" _bp_wh1
+  _bp_wh2() { local st="${sb}/st-wh2-$(date +%N)" f; cp -r "${sb}/state-bl" "${st}"; f="${st}/wip-history.tsv"; export BP_WIPFAIL=1 BP_ISSUES="${bl}/wip-none.json"
+    _bpwh "$1" "${st}" wip-none --tsv --self sid-beta > /dev/null; BP_WIPL="${wrl}" _bpwh "$1" "${st}" wip-none --tsv --self sid-beta > /dev/null; unset BP_WIPFAIL BP_ISSUES
+    BP_WHY="$(tr '\t\n' ' |' < "${f}")"; [ "$(wc -l < "${f}")" = 3 ] && [ "$(head -1 "${f}")" = "${NOW}${T}-${T}-${T}unmeasured${T}-${T}-${T}UNMEASURED${T}sid-beta" ] \
+      && grep -qx "${NOW}${T}floor1${T}1${T}unmeasured${T}-${T}-${T}PARTIAL${T}sid-beta" "${f}" && grep -qx "${NOW}${T}floor4${T}4${T}warn${T}0${T}0${T}PARTIAL${T}sid-beta" "${f}"; }
+  _bpcase "(wh2) leitura que falhou grava UNMEASURED, nunca zero" "    if wip_cls == 'UNMEASURED': rows = " "    if False: rows = " _bp_wh2
+  _bp_wh3() { local st="${sb}/st-wh3-$(date +%N)"; cp -r "${sb}/state-bl" "${st}"; BP_ISSUES="${bl}/wip-none.json" _bpwh "$1" "${st}" wr-hold --tsv > /dev/null
+    BP_WHY="$(ls "${st}" | tr '\n' ' ')"; [ -f "${st}/load-history.tsv" ] && [ ! -e "${st}/wip-history.tsv" ]; }
+  _bpcase "(wh3) a batida sem --self não grava o histórico da faixa" "    if wip_off or not self_sid: return" "    if wip_off: return
+    globals()['self_sid'] = self_sid or 'x'" _bp_wh3
+  # (wh4) gravação que falha: lacuna dita também na linha calada, rc 0 e o mesmo sha
+  _bp_wh4() { local st="${sb}/st-wh4-$(date +%N)" a h q rc; cp -r "${sb}/state-bl" "${st}"; cp -r "${st}" "${st}-ok"; mkdir "${st}/wip-history.tsv"; export BP_ISSUES="${bl}/wip-none.json"
+    a="$(_bpwh "$1" "${st}" wr-4 --tsv --self sid-gamma)"; rc=$?; h="$(_bpwh "$1" "${st}-ok" wr-4 --tsv --self sid-gamma | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(_bpwh "$1" "${st}" wr-4 --quiet --self sid-gamma --last-sha "${h:-0}")"; unset BP_ISSUES; BP_WHY="rc ${rc} · $(grep '^gap.*faixa' <<< "${a}") · ${q:0:900}"
+    [ "${rc}" = 0 ] && grep -q "^gap${T}.*histórico da faixa NÃO gravado" <<< "${a}" && grep -q '· sem mudança.*⚠️ histórico da faixa NÃO gravado' <<< "${q}"; }
+  _bpcase "(wh4) gravação que falha é lacuna dita, sem mudar rc nem sha" "        wip_hist_fail = True; gaps.append(" "        str(" _bp_wh4
+  # (wh5) trava ocupada: não grava por cima de outra batida, e diz
+  _bp_wh5() { local st="${sb}/st-wh5-$(date +%N)" a; cp -r "${sb}/state-bl" "${st}"; exec 7> "${st}/wip-history.tsv.lock"; flock -x 7
+    a="$(BP_ISSUES="${bl}/wip-none.json" _bpwh "$1" "${st}" wr-4 --tsv --self sid-beta 7>&-)"; exec 7>&-; BP_WHY="$(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^gap${T}.*histórico da faixa NÃO gravado.*trava ocupada" <<< "${a}" && [ ! -e "${st}/wip-history.tsv" ]; }
+  _bpcase "(wh5) com a trava ocupada a batida não grava por cima" "try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "try: break" _bp_wh5
   _bpcase "(dp4) carga ilegível ⇒ sem DESPACHAR, com lacuna" \
     "if _mine: gaps.append('DESPACHAR NÃO MEDIDO" "if False: gaps.append('DESPACHAR NÃO MEDIDO" _bp_dp4
   # (dp6) DESPACHAR é só da sessão que roda o pulso: o card da ociosa vizinha (SAC-901 de beta) segue OFERTA, e o card

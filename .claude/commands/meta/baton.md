@@ -304,10 +304,15 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   (`D_WIP_RANGE_3_TO_5_1225`, KG-vps-695): até 3 é livre; 4 ou 5 sai `WIP_WARN` (termine um antes de abrir outro); acima de
   5 sai `WIP_OVER`. Card «sem dono» também conta, e a cura é dar dono a ele. **A fase 1 só avisa**: a oferta, o DESPACHAR e
   a escada não mudam, e a linha `WIP_OVER` diz quantos cards o teto teria segurado naquela batida. Leitura parcial sai
-  «pelo menos N», nunca «dentro da faixa». A batida fala quando um dono entra num aviso, sai dele ou passa de um ao outro.
+  «pelo menos N», nunca «dentro da faixa». A batida fala quando um dono entra num aviso, sai dele ou passa de um ao outro;
+  a leitura que falha também faz a batida falar, na queda e na volta, se havia dono em aviso.
   Os números moram em `WIP_WARN_DEFAULT` e `WIP_CAP_DEFAULT` do `baton-pulse.sh`; `BATON_WIP_WARN` e `BATON_WIP_CAP` os
   trocam, e valor inválido sai com rc 2. A fase 2, ligar o teto, vem depois de uma semana de medida (a partir de
-  2027-01-01), com exceção para prioridade urgente e para pedido do maestro.
+  2027-01-01), com exceção para prioridade urgente e para pedido do maestro. **A medida fica gravada** em
+  `~/.local/state/onion/baton/wip-history.tsv` (0600, 14 dias), uma linha por dono e batida: `epoch<TAB>dono<TAB>total<TAB>`
+  `faixa<TAB>teria segurado<TAB>exceções<TAB>MEASURED|PARTIAL|UNMEASURED<TAB>sessão`. Leitura que falhou grava `-`, nunca
+  zero. Três limites: a batida sem `--self` não grava, porque não mede as vagas de agente; «sem dono» dá sempre zero no
+  «teria segurado», porque card sem prefixo não é ofertado; e o card de dois donos pode contar nos dois, então não some donos.
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
   confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai
   no aviso dele e não ocupa vaga: medido em 2026-11-21, a sessão do core tinha parados de dias atrás, que zerariam as

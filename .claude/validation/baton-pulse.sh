@@ -7,7 +7,7 @@
 # esperando algo mas poderiam tocar outras tarefas que são necessárias, e a batuta serviria para isso».
 # É o NÍVEL 0 da escada selada (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111): MEDE, LÊ e, desde a fase 2, OFERTA (informa
 # o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog, o histórico de carga
-# (<state>/load-history.tsv) e o cache da cabeça da fila (<state>/pr-head.*.tsv) do DRENAR (SAC-1293), o cache do parse dos
+# (<state>/load-history.tsv), a faixa por dono (<state>/wip-history.tsv, só com --self) e o cache da cabeça da fila (<state>/pr-head.*.tsv) do DRENAR (SAC-1293), o cache do parse dos
 # transcripts de subagente (<state>/agent-parse-cache.json), com --record o TSV de pulsos e, com --snapshot, o retrato
 # (<state>/pulse-latest.tsv, pulse-latest.meta, pulse-last-fail.meta), todos fora do repo. Com --diary (SAC-1261), o
 # diary-beat.sh (ao lado) grava o diário de hora em hora a partir do --tsv DESTE pulso, num grafo por mês fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
@@ -80,6 +80,11 @@
 #                    dono e, em `over`, `would_hold=N`: os cards que o teto teria segurado nesta batida (urgente e «Origem:
 #                    pedido» passariam). Medida PARTIAL é piso: «pelo menos N», e o que parece `ok` sai `unmeasured`. A mudança
 #                    de faixa de um dono entra no sha. A fase 2 (ligar o teto) vem depois de uma semana de medida.
+#                    HISTÓRICO: <estado>/wip-history.tsv (0600, 14 dias, sob trava, regravação atômica), uma linha por dono e
+#                    batida: epoch, dono, total, faixa, teria segurado, exceções, medida, sessão. «-» = não medido, nunca zero.
+#                    Limites: (1) sem --self as vagas de agente não se medem: o «teria segurado» sai por baixo e a batida não
+#                    grava; (2) «sem dono» dá sempre zero, porque card sem prefixo não é ofertado; (3) o card de dois donos conta
+#                    nos dois quando a sessão que o receberia tem os dois rótulos: não some os donos.
 #   DATA É PREVISÃO (2026-11-21, reforço do maestro: «nem toda data é espera»): card com dueDate futura e nó open com
 #                    x_due futura são trabalho PRONTO e saem como «adiantável (prevista <data>)», salvo quando a espera
 #                    está DECLARADA: no título (WAIT_TITLE: «· maestro», «bloqueado no/por», «aguarda <quem>», «esperando»,
@@ -2811,6 +2816,51 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'wb': sorted((w[0], wip_band(w[1])) for w in WIP_ALERT),
          'po': sorted(o['pid'] for o in HEAVY), 'po_m': cpu_measured}   # SAC-1137: o órfão pesado muda o sha; a % de CPU não (ruído)
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+# ── HISTÓRICO DA FAIXA (KG-vps-695): a fase 2 se decide por uma semana desta medida, então ela fica gravada. Depois do sha: a
+# falha de gravação sai como lacuna, sem mudar o sha nem o rc. A trava é própria (.lock): duas sessões batem ao mesmo tempo.
+wip_hist_p, wip_hist_fail = os.path.join(state_dir, 'wip-history.tsv'), False
+def _wip_rows():
+    clean = lambda v: ' '.join(str(v).split())
+    if wip_cls == 'UNMEASURED': rows = [('-', '-', 'unmeasured', '-', '-')]
+    elif not WIP: rows = [('-', 0, 'ok', 0, 0)]   # as duas fontes lidas e nada em andamento: zero medido
+    else:
+        rows, seen_all = [], backlog_ok and slots is not None and _l1 is not None and not ladder_note.startswith('NÃO MEDIDA')
+        for w in WIP:
+            b = wip_band(w[1])
+            held, _, free = wip_hold(w[0]) if b == 'over' else (0, None, 0)   # dentro da faixa o teto não segura nada
+            rows.append((clean(w[0]), w[1], b) + ((held, free) if b != 'unmeasured' and (b != 'over' or seen_all) else ('-', '-')))
+    return ['\t'.join(str(v) for v in (now, *x, wip_cls, self_sid)) for x in rows]
+def record_wip():
+    global wip_hist_fail
+    import fcntl
+    if wip_off or not self_sid: return
+    tmp, lk = f'{wip_hist_p}.tmp.{os.getpid()}', None
+    try:
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): raise OSError('id de sessão fora do formato')
+        os.makedirs(state_dir, exist_ok=True)
+        lk = os.open(wip_hist_p + '.lock', os.O_WRONLY | os.O_CREAT, 0o600)
+        for _try in range(30):   # até 3 s; o trecho sob a trava leva milissegundos
+            try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except BlockingIOError: time.sleep(0.1)
+        else: raise OSError('trava ocupada por mais de 3 s')
+        try:
+            with open(wip_hist_p, encoding='utf-8', errors='replace') as fh: old = [x for x in fh.read().split('\n') if x]
+        except FileNotFoundError: old = []
+        good = [x for x in old if re.fullmatch(r'[0-9]{1,12}(\t[^\t]+){7}', x)]
+        if len(good) != len(old): gaps.append(f'histórico da faixa: {len(old) - len(good)} linha(s) torta(s) em {tilde(wip_hist_p)} (a regravação as tira)')
+        try: days = max(1, int(os.environ.get('BATON_HISTORY_DAYS') or 14))
+        except ValueError: days = 14
+        keep = [x for x in good if int(x.split('\t', 1)[0]) >= now - days * 86400] + _wip_rows()
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh: fh.write('\n'.join(keep) + '\n')
+        os.replace(tmp, wip_hist_p)
+    except OSError as e:
+        wip_hist_fail = True; gaps.append(f'histórico da faixa NÃO gravado ({tilde(wip_hist_p)}): {e}')
+        try: os.unlink(tmp)
+        except OSError: pass
+    finally:
+        if lk is not None: os.close(lk)
+record_wip()
 stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não muda o sha (não cala nem acorda a batida sozinha)
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
 # ficou vermelho sem evento datado passava calado. Sem --last-sha não há base, e a batida fala.
@@ -2947,6 +2997,7 @@ if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
+    if wip_hist_fail: unm = (unm + ' · ' if unm else '') + '⚠️ histórico da faixa NÃO gravado'
     print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + ('' if wip_off else f' · {wip_line}') + (f' · {wip_band_short}' if wip_band_short else '') + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
     sys.exit(0)
 print(f'# {head}')
