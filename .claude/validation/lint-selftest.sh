@@ -86563,6 +86563,7 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 'events = [{"event": "timeout"}]|events = []|watch: no fim do prazo' \
                 '    base, told = old or (|    base, told = (|watch --seen: o que chegou entre duas rodadas' \
                 '        save_seen(a.seen, {**base|        pass; (lambda *x: x)(a.seen, {**base|watch --seen: o que já foi dito' \
+                'save_seen(a.seen, base, told)|save_seen(a.seen, now_signals, told)|watch --seen: a primeira rodada com --commands que morre' \
                 ' or (old[1] is None and a.commands)||watch --seen: a primeira rodada com --commands que morre' \
                 'isinstance(cmd.get("op"), str) and cmd["op"]|cmd.get("op")|watch --seen: a primeira rodada com --commands que morre' \
                 'if told is None and a.commands:|if told is None:|watch --seen: a rodada sem --commands' \

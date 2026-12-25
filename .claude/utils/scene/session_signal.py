@@ -639,7 +639,7 @@ def cmd_watch(a):
     if told is None and a.commands:   # a primeira rodada que lê o registro parte do que ele já tem
         told = {failed_id(key): count for key, count in now_failed.items()}
     if a.seen and (old is None or (old[1] is None and a.commands)):   # já na partida: o vigia que morre no meio não leva o ponto de comparação
-        save_seen(a.seen, now_signals, told)
+        save_seen(a.seen, base, told)   # base, e não now_signals: o que ainda não foi impresso não conta como dito
     no_commands = not a.commands or not os.access(a.commands, os.R_OK)
     print(f"vigiando {len(now_signals)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
                                             if no_commands else ""), file=sys.stderr, flush=True)
@@ -1128,15 +1128,16 @@ def selftest():
          [json.loads(ln) for ln in gone.communicate(timeout=30)[0].splitlines()] == [{"event": "timeout"}])
     late, cut = os.path.join(base, "late.json"), os.path.join(base, "cut.json")
     again_seen(*quick[:5], "--seen", cut)
-    dead = subprocess.Popen([sys.executable, "-I", me, *quick[:1], "--max", "9", *quick[3:7], "--seen", cut], cwd=base, stdout=subprocess.DEVNULL,
+    early_id = run(secret, **ledger("replied"))[1].get("id", "")   # chega antes da rodada que morre
+    full = open("/dev/full", "w")   # nada do que ela diz sai: é a rodada que morre antes de imprimir
+    dead = subprocess.Popen([sys.executable, "-I", me, *quick[:1], "--max", "9", *quick[3:7], "--seen", cut], cwd=base, stdout=full,
                             stderr=subprocess.PIPE, text=True, env=dict(env, **on, **ledger("replied")))
-    dead.stderr.readline()
-    dead.kill()
-    dead.communicate()
+    dead.communicate(timeout=30)
+    full.close()
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps({"op": ["x"], "ok": False}) + "\n" + failed_line("t7", "repo-gone") + "\n")
-    case("watch --seen: a primeira rodada com --commands que morre não leva a falha que chega depois",
-         again_seen(*quick[:7], "--seen", cut)[1] == [{**lost, "to": "repo-gone"}])
+    case("watch --seen: a primeira rodada com --commands que morre não leva o recado de antes nem a falha de depois", dead.returncode != 0
+         and again_seen(*quick[:7], "--seen", cut)[1] == [{"event": "new", "id": early_id, **row}, {**lost, "to": "repo-gone"}])
     case("watch --seen: a rodada sem --commands não faz a seguinte despejar o histórico",
          [again_seen(*quick[:5], *args, "--seen", late)[1] for args in ([], ["--commands", log])] == [[{"event": "timeout"}]] * 2)
     with open(mark, encoding="utf-8") as fh:
