@@ -18,6 +18,7 @@
 #                  por fase                                                             (/engineer:work, SAC-709)
 #   task-check     comentário do card, depois da etapa anterior, com o status IMPLEMENTADA e só ele
 #   pre-pr         a worktree está limpa, tem commit além da base e o gate (lint-artifacts.sh) sai 0; grava o HEAD
+#                  antes do gate, o selo da revisão isolada que não vale para o código de agora recusa (SAC-1635); e,
 #                  antes do lint, a projeção gerada velha recusa com o comando que cura; a recusa do gate traz as violações
 #                  HARD (até HARD_CAP linhas) e o log inteiro, em <estado>/<CARD>.pre-pr.log (KG-vps-580)
 #                  no caminho leve: o cycle-classify.sh mede o diff e ele tem de sair trivial
@@ -233,6 +234,37 @@ def projections(wt):
     stale = [v for k, v in rows if k == 'STALE']; unread = [v for k, v in rows if k == 'UNREAD']
     if r.returncode not in (0, 1, 3) or (r.returncode and not rows): unread.append(f'{REGEN} --check saiu {r.returncode}')
     return stale, unread
+
+SEAL_SH = r'''. "$1" >/dev/null 2>&1; f="$2"
+for fn in _onion_res_field onion_r56_pending_check onion_r56_reseal_legacy; do declare -F "$fn" >/dev/null || exit 4; done
+if [ "$(_onion_res_field "$f" reviewed_diff_sha256)" = pendente ]; then onion_r56_pending_check "$f" "$f"; exit; fi
+t="$(mktemp)" || exit 5; trap 'rm -f "$t"' EXIT
+cp -- "$f" "$t" || exit 5
+onion_r56_reseal_legacy "$t" "$f"; rc=$?
+[ "$rc" != 2 ] || rc=0
+exit "$rc"'''
+
+def seal(wt):
+    """(recusa, não medido) do selo da revisão isolada da branch, pela conferência do pr-finalize: o pendente pelo
+    onion_r56_pending_check, o carimbado pelo onion_r56_reseal_legacy, que grava e por isso recebe uma CÓPIA. Sem resíduo da
+    branch, ou sem essas funções na lib da worktree, não há o que conferir: (None, None) (SAC-1635)."""
+    br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip(); val = os.path.join('.claude', 'validation')
+    res = 'docs/evolution/review/' + br.replace('/', '-') + '.md'; lib = os.path.join(val, 'onion-regen-lib.sh')
+    if not os.path.isfile(os.path.join(wt, res)): return None, None
+    if not os.path.isfile(os.path.join(wt, lib)): return None, None
+    env = {**os.environ, 'GITHUB_HEAD_REF': br}
+    r = subprocess.run(['bash', '-c', SEAL_SH, '_', lib, res], capture_output=True, text=True, errors='replace', cwd=wt, env=env)
+    if r.returncode in (0, 4): return None, None
+    why = r.stdout.strip() or r.stderr.strip()[:300] or 'a conferência não disse o porquê'
+    if r.returncode != 1: return None, f'a conferência saiu {r.returncode}: {why}'
+    # como no pr-finalize, a guarda da REGRA 56 no contexto de PR fala primeiro: selo do diff exato, ou o PR que só edita
+    # o revisor, passa mesmo com o hash de código em outra fórmula. As outras isenções dela dizem «não julguei», e não valem
+    guard = os.path.join(val, 'review-artifact-check.sh')
+    if os.path.isfile(os.path.join(wt, guard)):
+        g = subprocess.run(['bash', guard, '.', '--format=tsv'], capture_output=True, text=True, errors='replace', cwd=wt,
+                           env={**env, 'GITHUB_EVENT_NAME': 'pull_request', 'GITHUB_REF_NAME': '0/merge'})
+        if g.returncode == 0 and ('\tISENCAO\t' not in g.stdout or 'ovo-galinha' in g.stdout): return None, None
+    return why, None
 
 def gh(args, cwd):
     base = shlex.split(os.environ['CYCLE_GH']) if os.environ.get('CYCLE_GH') else ['gh']
@@ -971,6 +1003,12 @@ def measure(st, stage):
                 raise Refuse(f'o caminho leve foi declarado, mas o cycle-classify mede o diff como {f[3]} ({f[-1][:160]}): '
                              f'suba para o caminho completo com «engineer-cycle.sh begin {card} --full»')
             ev['classify'] = f[3]
+        # SAC-1635: o selo vencido só aparecia no pr-finalize, depois do lint inteiro. O caminho leve e a entrega por push
+        # seguem como eram. Vem antes da projeção porque custa menos de um segundo, e a dela uns 20
+        if st['path'] != 'trivial' and not push(st):
+            why, unseen = seal(wt)
+            if unseen: print(f'pre-pr: NÃO MEDI o selo da revisão ({unseen}); sigo para o gate', file=sys.stderr)
+            if why: raise Refuse(f'o selo da revisão isolada não vale para o código de agora, medido antes do gate: {why}')
         # O gate é o lint DO REPO CONDUZIDO, rodado na worktree dele, nunca um script irmão deste: no plugin instalado
         # num adotante ele pode não existir, e aí a casa declara o seu (CYCLE_PREPR_GATE) em vez de o condutor passar.
         house = False   # True: o gate é o lint do repo, que sabe nomear as HARD

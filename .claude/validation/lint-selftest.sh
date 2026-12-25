@@ -78478,6 +78478,73 @@ LINT
   _ec_pp12() { _ec_pp "$1" "${sb}/tpo" PPN=1 PPRG=1
     [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'não medi a projeção gerada (.*--check saiu 1' <<< "${PPO}" && grep -q 'REGRA 99' <<< "${PPO}"; }
   _eccase "o --check que acusa sem dizer o quê é não medido" " or (r.returncode and not rows):" ":" _ec_pp12
+  # (se) SAC-1635: o selo da revisão isolada vencido recusa em segundos, antes do gate. Fixture tse: o gate injetado deixa a
+  #      marca lint-ran, que prova se o gate longo rodou. _ec_seal regrava o resíduo e commita; o código revisado é ${sec}
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/selo "${sb}/tse" origin/main
+  printf 'v1\n' >> "${sb}/tse/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/tse" commit -qam "feat: SAC-9"
+  local sec seh sel ser=docs/evolution/review/feat-selo.md; sec="$("${G[@]}" -C "${sb}/tse" rev-parse HEAD)"
+  mkdir -p "${sb}/tse/docs/evolution/review"
+  seh="$(cd "${sb}/tse" && . .claude/validation/onion-regen-lib.sh && onion_codehash "${ser}")"
+  sel="$(cd "${sb}/tse" && . .claude/validation/onion-regen-lib.sh && onion_codehash_legacy "${ser}")"
+  _ec_seal() {  # <linhas do selo no frontmatter> [<comando a rodar na worktree antes do commit>]: volta ao código revisado
+    "${G[@]}" -C "${sb}/tse" reset -q --hard "${sec}"; "${G[@]}" -C "${sb}/tse" clean -qfd; mkdir -p "${sb}/tse/docs/evolution/review"
+    printf -- '---\n%s\n---\n' "$1" > "${sb}/tse/${ser}"; [ -z "${2:-}" ] || ( cd "${sb}/tse" && eval "$2" )
+    "${G[@]}" -C "${sb}/tse" add -A; "${G[@]}" -C "${sb}/tse" commit -qm "docs: SAC-9 resíduo"; }
+  _ec_se() { ECGATE="touch ${sb}/lint-ran" _ec_pp "$1" "${sb}/tse"; rm -rf "${sb}/tse/docs/evolution/cycle"; }   # → PPO, PPR
+  _ec_se_ok() { _ec_se "$1"; [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ] && ! grep -q 'selo da revisão' <<< "${PPO}" \
+      && [ -z "$("${G[@]}" -C "${sb}/tse" status --porcelain)" ]; }
+  _ec_se_no() { _ec_se "$1"; [ "${PPR}" = 1 ] && [ ! -e "${sb}/lint-ran" ] && grep -q 'selo da revisão isolada não vale' <<< "${PPO}" \
+      && grep -q -- "$2" <<< "${PPO}" && [ -z "$("${G[@]}" -C "${sb}/tse" status --porcelain)" ]; }
+  local sepend; sepend="$(printf 'reviewed_diff_sha256: pendente\nreviewed_head: %s' "${sec}")"
+  local sestamp; sestamp="$(printf 'reviewed_diff_sha256: %064d\nreviewed_code_sha256: ' 0)"
+  # (se1) o código mudou depois do reviewed_head: recusa nomeando o arquivo, e o gate não roda
+  _ec_se1() { _ec_seal "${sepend}" "printf 'v2\n' >> .claude/validation/x.sh"; _ec_se_no "$1" 'mudou depois da revisão: .claude/validation/x.sh'; }
+  _eccase "código mudado depois da revisão recusa antes do gate" "            if why: raise Refuse(f'o selo" "            if False: raise Refuse(f'o selo" _ec_se1
+  # (se2) o reviewed_head que não existe nesta cópia
+  _ec_se2() { _ec_seal "$(printf 'reviewed_diff_sha256: pendente\nreviewed_head: %040d' 7)"; _ec_se_no "$1" 'não se mede nesta cópia'; }
+  _eccase "reviewed_head inexistente recusa antes do gate" ' = pendente ]; then onion_r56_pending_check' ' = nunca ]; then onion_r56_pending_check' _ec_se2
+  # (se3) o pendente que reproduz o código de agora segue para o gate
+  _ec_se3() { _ec_seal "${sepend}"; _ec_se_ok "$1"; }
+  _eccase "selo pendente em dia segue para o gate" "    if r.returncode in (0, 4): return None, None" "    if r.returncode == 4: return None, None" _ec_se3
+  # (se4) o carimbado: em dia segue; com o código mudado recusa
+  _ec_se4() { _ec_seal "${sestamp}${seh}"; _ec_se_ok "$1" || return 1
+    _ec_seal "${sestamp}${seh}" "printf 'v2\n' >> .claude/validation/x.sh"; _ec_se_no "$1" 'o código mudou depois da revisão'; }
+  _eccase "selo carimbado em dia segue e o vencido recusa" '[ "$rc" != 2 ] || rc=0' ':' _ec_se4
+  # (se5) o selo na fórmula antiga que ainda reproduz o código segue, e a conversão não toca a worktree
+  _ec_se5() { [ "${sel}" != "${seh}" ] || { EC_WHY="as duas fórmulas deram o mesmo hash"; return 1; }; _ec_seal "${sestamp}${sel}"; _ec_se_ok "$1"; }
+  _eccase "a conferência do selo não escreve na worktree" 'onion_r56_reseal_legacy "$t" "$f"' 'onion_r56_reseal_legacy "$f" "$f"' _ec_se5
+  # (se6) o diff exato conferido pela guarda no contexto de PR vale mais que o hash em outra fórmula; a isenção «não julguei», não
+  _ec_se6() { local bad g=.claude/validation/review-artifact-check.sh; bad="${sestamp}$(printf '%064d' 1)"
+    _ec_seal "${bad}" "printf '[ \"\${GITHUB_EVENT_NAME:-}\" = pull_request ] && [ \"\${GITHUB_HEAD_REF:-}\" = feat/selo ]\n' > ${g}"; _ec_se_ok "$1" || return 1
+    _ec_seal "${bad}" "printf 'printf \"SOFT\\\\tISENCAO\\\\tx\\\\tsem-merge-base\\\\n\"\n' > ${g}"; _ec_se_no "$1" 'o código mudou depois da revisão'; }
+  _eccase "a guarda que confere o diff exato aceita o selo" "        if g.returncode == 0 and (" "        if False and (" _ec_se6
+  _eccase "a guarda que não julgou não aceita o selo" "('\\tISENCAO\\t' not in g.stdout or 'ovo-galinha' in g.stdout)" "True" _ec_se6
+  # (se7) o repo sem as peças: sem resíduo da branch, e com a lib de antes destas funções, segue calado
+  _ec_se7() { _ec_seal "${sepend}" "rm ${ser}; echo z > z"; _ec_se_ok "$1"; }
+  _eccase "sem resíduo da branch nada se confere" "    if not os.path.isfile(os.path.join(wt, res)): return None, None" "    pass" _ec_se7
+  _ec_se8() { _ec_seal "${sepend}" "sed -i 's/^onion_r56_pending_check()/onion_other()/' .claude/validation/onion-regen-lib.sh"; _ec_se "$1"
+    [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ] && ! grep -q 'selo da revisão' <<< "${PPO}"; }
+  _eccase "lib sem a conferência do selo segue calada" '>/dev/null || exit 4; done' '>/dev/null || exit 1; done' _ec_se8
+  # sem a lib a etapa sai NÃO MEDI pelo carimbo do ciclo, como antes; aqui só importa que o selo não invente recusa
+  _ec_se9() { _ec_seal "${sepend}" "rm .claude/validation/onion-regen-lib.sh"; _ec_se "$1"; [ -e "${sb}/lint-ran" ] && ! grep -q 'selo da revisão' <<< "${PPO}"; }
+  _eccase "repo sem a lib não confere o selo" "    if not os.path.isfile(os.path.join(wt, lib)): return None, None" "    if not os.path.isfile(os.path.join(wt, lib)): return 'x', None" _ec_se9
+  # (se10) rc 2 da conferência: não medido é dito, e o gate decide
+  _ec_se10() { _ec_seal "${sepend}" "printf 'onion_r56_pending_check() { echo banana; return 2; }\n' >> .claude/validation/onion-regen-lib.sh"; _ec_se "$1"
+    [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ] && grep -q 'NÃO MEDI o selo da revisão (a conferência saiu 2: banana)' <<< "${PPO}"; }
+  _eccase "selo não medido é dito e o gate decide" "    if r.returncode != 1: return None, f'a conferência" "    if False: return None, f'a conferência" _ec_se10
+  # (se11) o caminho leve e a entrega por push seguem como eram, mesmo com o selo vencido
+  _ec_se11() { local o rc; _ec_seal "${sepend}" "printf 'v2\n' >> .claude/validation/x.sh"; rm -f "${sb}/lint-ran"
+    _ec_state full "${sb}/tse" collect,refine,start,task,validate-task,task-check; _ec_card "${AC}" '[]' "${T1}"
+    python3 -c 'import json,sys; p=sys.argv[1]; st=json.load(open(p)); st.update(delivery="push", target="main"); json.dump(st,open(p,"w"))' "${sb}/st/SAC-9.json"
+    o="$(ECGATE="touch ${sb}/lint-ran" _ec "$1" check SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="push: rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && [ -e "${sb}/lint-ran" ]; }
+  _eccase "a entrega por push não confere o selo" "        if st['path'] != 'trivial' and not push(st):" "        if st['path'] != 'trivial':" _ec_se11
+  _ec_se12() { local o rc; "${G[@]}" -C "${sb}/tse" reset -q --hard origin/main; mkdir -p "${sb}/tse/docs/evolution/review"; rm -f "${sb}/lint-ran"
+    printf -- '---\n%s\n---\n' "${sestamp}$(printf '%064d' 1)" > "${sb}/tse/${ser}"; printf 'e\n' >> "${sb}/tse/docs/a.md"
+    "${G[@]}" -C "${sb}/tse" add -A; "${G[@]}" -C "${sb}/tse" commit -qm "docs: SAC-9"; _ec_state trivial "${sb}/tse" collect; _ec_card "${AC}" '[]' '[]'
+    o="$(ECGATE="touch ${sb}/lint-ran" _ec "$1" check SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="trivial: rc=${rc} ${o}"
+    [ "${rc}" = 0 ] && [ -e "${sb}/lint-ran" ]; }
+  _eccase "o caminho leve não confere o selo" "        if st['path'] != 'trivial' and not push(st):" "        if not push(st):" _ec_se12
   # (pp7) o --check do regenerador: velha rc 1 sem escrever; em dia (só ela com gerador) rc 3 pelo resto não medido;
   #       papel fora do core e regime postmerge não julgam; gerador que falha sai UNREAD. Um mutante por comportamento.
   _ec_pp7() { local o rc f="${sb}/tpv/docs/onion/inventory.md" v="${sb}/tpv/.claude/.onion-version" b; b="$(cat "${f}")"
