@@ -282,16 +282,13 @@ if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256
   fi
 fi
 _PRECOMMIT=0
-_BASE_OK=""
-_base_check() {  # recusa a rodada se a base do selo não é a do remoto; uma vez por rodada
+_base_check() {  # recusa a rodada se a base do selo não é a do remoto
   # KG-vps-644: numa cópia com a origin/main parada, o selo contava o código de outros PRs e saía errado e calado, como no
   # pre-commit antes da KG-vps-641. Nem o --rebase garante: no clone de um ramo só, o fetch sai 0 e a origin/main fica
   # velha. Sem rede e sem fetch dos últimos 15 min, recusa dizendo NÃO MEDIDO, também com o resíduo em dia: não há como saber.
   local why
-  [ "${_BASE_OK}" != 1 ] || return 0
   why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
   [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
-  _BASE_OK=1
 }
 if [ "${REBASE}" = 1 ]; then
   _step "rebase sobre a origin/main"
@@ -444,7 +441,7 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   # pre-commit já encontrar o resíduo casando. A 1ª versão commitava as projeções e SÓ DEPOIS carimbava:
   # depois de um --rebase o gate do commit de projeções reprovava pela REGRA 56 (PR aberto carrega
   # RESÍDUO da passada adversarial) antes de o carimbo chegar (dogfood no PR #924, 2026-10-05).
-  local out sha decl code rcode why
+  local out sha decl code rcode
   out="$(_ci bash .claude/validation/review-artifact-check.sh . 2>&1)"
   # ISENÇÃO DECLARADA da guarda (vocabulário fechado dela): o PR que edita SÓ o workflow do revisor não é
   # gateado por ele (ovo-galinha: a action se auto-pula). A guarda sai 0 com "⊘ fora de escopo"; antes o
@@ -459,9 +456,6 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
     return 0
   fi
   [ -f "${RES}" ] || die "resíduo ausente: ${RES} — escreva a passada adversarial (REGRA 56) e rode de novo"
-  # A base do selo vem ANTES do ✅: a guarda conta da mesma origin/main, e um selo já errado casaria com ela velha. A 0a já
-  # perguntou; aqui só responde de novo a rodada que lá era isenta e deixou de ser.
-  _base_check
   # `die` dentro de $(...) não aborta o script (maior 3 do Elenxo 2): o rc da substituição é lido aqui
   code="$(_codehash)" || exit 1
   grep -qE '^[0-9a-f]{64}$' <<< "${code}" || die "hash de código inválido ('${code}') — não carimbo nada"
@@ -478,6 +472,7 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   # entre aspas ou com espaço no fim (4 resíduos do acervo usam aspas) caía no ramo de resíduo novo e o
   # motor recarimbava código não revisado. Só o literal `pendente` declara revisão nova.
   decl="$(_field reviewed_diff_sha256)"
+  local why
   if [ "${decl}" = pendente ]; then
     # resíduo NOVO: a declaração de quem revisou — e ela tem de dizer O QUE viu (SAC-650): o reviewed_head, cujo código
     # tem de ser o de agora (mais só projeções e o próprio resíduo). Antes o carimbo gravava o que estivesse no índice.
@@ -519,7 +514,9 @@ elif [ -f .claude/validation/review-artifact-check.sh ]; then
   _sch="$(bash .claude/validation/review-artifact-check.sh --schema "${RES}" 2>&1)" \
     || { printf '%s\n' "${_sch}" >&2; die "o resíduo está fora do esquema — corrija e rode de novo (nada rodou ainda: nem pré-voo, nem lint)"; }
   # a base do selo, AQUI: antes da espera pela vez (que passa dos 15 min em que o fetch vale) e na árvore de origem (o
-  # FETCH_HEAD é por worktree, e a descartável do --check não tem o seu). A main andar depois não muda o ponto de saída do ramo.
+  # FETCH_HEAD é por worktree, e a descartável do --check não tem o seu). A main andar depois não muda o ponto de saída do
+  # ramo. LIMITE: no PR empilhado muda, se a mãe entrar durante a espera; é o mesmo que ela entrar logo depois da rodada, e
+  # quem refaz o selo é o rebase do PR que ficou atrás da main.
   _base_check
 fi
 
