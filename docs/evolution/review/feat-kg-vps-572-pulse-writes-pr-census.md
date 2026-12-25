@@ -2,7 +2,8 @@
 branch: feat/kg-vps-572-pulse-writes-pr-census
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8db25e05c756c7bb985722520f1e5198c1aa4ff0dffd2de0a6e50cf5f185707c
+reviewed_code_sha256: a17201e2359fb0e36f298dfbeb886265557cb7fc61982a57272f903e273fbf2f
 reviewed_head: f661dc5ff0e7c44fa06ddb953aff01a16263adf4
 findings_total: 10
 findings_real: 10
