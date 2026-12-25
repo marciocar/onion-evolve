@@ -154,8 +154,8 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 
 1. Todo disparo do `/loop` do `/meta:baton` roda `bash .claude/validation/baton-pulse.sh . --quiet --last-sha <sha>
    --self "$CLAUDE_CODE_SESSION_ID"`. Consulta avulsa (`gh`, `ls`, leitura de arquivo) não substitui a batida. No core, a
-   batida acrescenta `--diary` (SAC-1261): o diário de hora em hora (ver «Diário de hora em hora» abaixo),
-   e `--pr-census` (KG-vps-572): o censo de PRs que a mesa do maestro lê (ver «Censo de PRs para a mesa» abaixo).
+   batida acrescenta `--diary` (SAC-1261): o diário de hora em hora (ver «Diário de hora em hora» abaixo).
+   O `--pr-census` é opcional aqui: quem grava o censo da mesa é o relógio (ver «Censo de PRs para a mesa» abaixo).
 2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
    **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
    porque …"`). Calar não é opção. **Recusou, grave também o prazo (KG-vps-554):** `bash .claude/validation/baton-pulse.sh
@@ -363,9 +363,14 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   repo privado não entra neste repo, que é público. Sem o arquivo, mede só o próprio repo, diz isso, e a mesa sai degradada.
 - **O censo ruim não troca o bom**: falha, saída vazia, cabeçalho diferente, `gh` sem medir nada ou lista com linha
   inválida deixam o anterior e saem numa linha, também no `--quiet`; o rc do pulso não muda. Censo parcial grava e avisa.
-  No `--quiet`, o sucesso cala. Arquivo `0600`, por temporário e rename. Não combina com `--tsv`, `--snapshot` nem
-  `--no-gh` (rc 2).
-- A mesa dá o censo por velho depois de 25 min: a batida precisa ser mais curta que isso.
+  No `--quiet`, o sucesso cala. Arquivo `0600`, por temporário de nome único e rename: batida e relógio podem gravar juntos.
+  Não combina com `--no-gh` (rc 2).
+- **O caminho recomendado é o relógio**: a mesa dá o censo por velho depois de 25 min, e a batida do `/loop` morre com a
+  sessão e pode levar 30. O `onion-baton-pulse.timer`, de `ops/baton-pulse-timer.sh` (core-only), roda `--snapshot --pr-census`
+  a cada 10 min. Retrato e censo não dependem um do outro: a falha do censo sai no stderr (journal da unit) e em
+  `pr_census=ok|partial|failed` no `pulse-latest.meta`, sem mudar o rc.
+- **Tetos**: 60 s somados de `gh` (`BATON_GH_BUDGET_S`; estourou, o censo anterior fica e o resto do pulso segue) e 180 s
+  para o `decide-census.sh` inteiro (`BATON_CENSUS_TIMEOUT_S`; estourou, o que está em voo sai NÃO MEDIDO).
 
 ## Retrato e alarmes locais (SAC-615, 2026-12-07)
 

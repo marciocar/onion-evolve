@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # baton-pulse-timer.sh — liga, mostra e desliga o RELÓGIO do retrato do pulso da batuta (SAC-615): um timer DE USUÁRIO
-# (systemctl --user; a conta tem linger) que a cada 10 min roda `baton-pulse.sh <core> --snapshot` e regrava
+# (systemctl --user; a conta tem linger) que a cada 10 min roda `baton-pulse.sh <core> --snapshot --pr-census` e regrava
 # ~/.local/state/onion/baton/pulse-latest.{tsv,meta}, que o painel da vps-ops (tools/panel/gen-panel.py) lê sem rodar o
-# pulso. Nível 0: só mede e grava o retrato (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111). Agendar por relógio é do
+# pulso, e o censo de PRs que a mesa do maestro no 3D lê (KG-vps-572: ~/.local/state/onion/calls/decide-latest.tsv, com os
+# repos de fora em foreign-repos.txt na mesma pasta). O uninstall não apaga o censo. Nível 0: só mede e grava o retrato (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111). Agendar por relógio é do
 # maestro (MOAT, linha `ato` em ops/moat-targets.tsv): a sessão prepara, o maestro roda pelo `!`.
 # Molde: tools/acts/panel-timer.sh do onion-vps-ops.
 #
@@ -60,7 +61,7 @@ WorkingDirectory=$REPO
 # (achado do refutador do SAC-615, medido: o retrato saía com «lista de peers NÃO MEDIDA» e rc=0)
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main
-ExecStart=/usr/bin/bash $SUT $REPO --snapshot
+ExecStart=/usr/bin/bash $SUT $REPO --snapshot --pr-census
 EOF
 }
 tmr_text() {

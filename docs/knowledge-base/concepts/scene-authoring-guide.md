@@ -378,15 +378,16 @@ subagente e não a da pergunta aberta.
 **LIMITE:** a sessão que terminou o turno com uma pergunta em texto corrido conta como parada no prompt, não como
 chamada. E só aparecem as sessões da pasta de configuração do usuário que roda o servidor.
 
-O servidor não roda o censo de PRs: ele lê o último arquivo gravado. Quem o grava é a batida da batuta com
-`--pr-census` (`baton-pulse.sh`, com os repos de fora em `foreign-repos.txt` na mesma pasta). À mão, troque o arquivo de uma vez:
+O servidor não roda o censo de PRs: ele lê o último arquivo gravado. Quem o grava é o `baton-pulse.sh`
+com `--pr-census`, pelo relógio de 10 min (`--snapshot --pr-census`) ou pela batida, com os repos de fora em
+`foreign-repos.txt` na mesma pasta. À mão, troque o arquivo de uma vez:
 
 ```bash
 d="${ONION_CALLS_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/onion/calls}"; mkdir -p "$d"
 bash .claude/validation/decide-census.sh . --tsv --measure --foreign-repo <dono/nome> > "$d/.new" && mv "$d/.new" "$d/decide-latest.tsv"
 ```
 
-**LIMITES:** sem batida com `--pr-census` o arquivo envelhece (`stale` depois de 25 min), e sem ele a fonte `merge` sai `unmeasured`. O censo só vê
+**LIMITES:** sem rodada com `--pr-census` o arquivo envelhece (`stale` depois de 25 min), e sem ele a fonte `merge` sai `unmeasured`. O censo só vê
 os repos pedidos em `--foreign-repo` (repetido conta uma vez, sem distinguir maiúscula). Sem nenhum, `merge` sai
 `degraded`: o PR deste repo nunca entra, porque a sessão o mergeia, e a medição não podia trazer item.
 

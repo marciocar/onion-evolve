@@ -291,7 +291,11 @@
 # CENSO DE PRs PARA A MESA DO MAESTRO (KG-vps-572): --pr-census grava em ${ONION_CALLS_DIR:-$XDG_STATE_HOME/onion/calls}/
 #   decide-latest.tsv o censo DESTA batida (o mesmo decide-census, com --measure; sem 2ª rodada), que a fonte `merge` do
 #   scene_calls.py lê. Os repos de fora vêm de foreign-repos.txt na mesma pasta (um dono/nome por linha, # comenta): estado
-#   local, nunca nome no repo. Detalhe no bloco do censo abaixo. Não combina com --snapshot, --tsv nem --no-gh.
+#   local, nunca nome no repo. Com --snapshot (o caminho recomendado: o relógio de 10 min) a mesma rodada grava o retrato e
+#   o censo, cada um por si; o resultado do censo sai no stderr e na chave pr_census (ok|partial|failed) do pulse-latest.meta,
+#   sem mudar o rc. Não combina com --no-gh.
+#   BATON_GH_BUDGET_S=<s> (padrão 60: teto somado do gh; estourou, o censo anterior fica e o resto do pulso segue)
+#   BATON_CENSUS_TIMEOUT_S=<s> (padrão 180: teto do decide-census inteiro, a rede de segurança)
 # TETO DO LINEAR (SAC-727, 2026-12-03): no --markdown, a seção «Teto de ativos do Linear» chama o ops/linear-archive.sh (core-only;
 #   fora do core a seção não aparece). Sem --linear-archive-apply é DRY-RUN (diz quantos ativos e o que arquivaria); com
 #   ele, acima do limiar (230) faz backup integral e arquiva os concluídos e cancelados, nunca card aberto nem épico com fatia
@@ -351,14 +355,13 @@ while [ $# -gt 0 ]; do
     --record) RECORD="1" ;;
     --linear-archive-apply) LARCH_APPLY="1" ;;
     --diary) DIARY="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --diary" ;;
-    --pr-census) PRC="1"; SNAP_CONFLICT="${SNAP_CONFLICT} --pr-census" ;;
+    --pr-census) PRC="1" ;;
     --*) echo "baton-pulse: opção desconhecida: $1" >&2; exit 2 ;;
     *) REPO="$1" ;;
   esac
   shift
 done
 [ "${DIARY}" = 1 ] && [ "${FMT}" = "--tsv" ] && { echo "baton-pulse: --diary não combina com --tsv (o diário grava a partir do pulso do relatório)" >&2; exit 2; }
-[ "${PRC}" = 1 ] && [ "${FMT}" = "--tsv" ] && { echo "baton-pulse: --pr-census não combina com --tsv" >&2; exit 2; }
 [ "${PRC}" = 1 ] && [ "${NOGH}" = 1 ] && { echo "baton-pulse: --pr-census não combina com --no-gh (sem o gh não há PR medido)" >&2; exit 2; }
 case "${STALL}" in ''|*[!0-9]*|0) echo "baton-pulse: --stall-min inválido (${STALL}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${IDLE}" in ''|*[!0-9]*|0) echo "baton-pulse: --idle-min inválido (${IDLE}) — inteiro >= 1" >&2; exit 2 ;; esac
@@ -479,6 +482,12 @@ if [ "${SNAPSHOT}" = 1 ]; then
     || { echo "baton-pulse --snapshot: mktemp falhou em ${_sd}" >&2; exit 2; }
   # o descritor 9 (a trava) NÃO vai ao filho: um neto que sobrevivesse seguraria a trava e calaria as rodadas seguintes
   bash "${BASH_SOURCE[0]}" "${SNAP_ARGS[@]}" --tsv 9>&- > "${_st}" 2> "${_se}"; _src=$?
+  # o censo de PRs (--pr-census) já foi gravado, ou não, pela rodada: o resultado sai aqui mesmo que o retrato falhe
+  _pcl=""; _pcs=""
+  if [ "${PRC}" = 1 ]; then
+    _pcl="$(LC_ALL=C grep -m1 '^baton-pulse --pr-census: ' "${_se}")" || _pcl="baton-pulse --pr-census: failed · a rodada não chegou ao censo"
+    _pcs="${_pcl#*: }"; _pcs="${_pcs%% *}"; printf '%s\n' "${_pcl}" >&2
+  fi
   _dur=$(( $(date +%s) - _t0 )); _at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   _why=""
   if [ "${_src}" != 0 ]; then _why="o --tsv saiu ${_src}"
@@ -504,6 +513,7 @@ if [ "${SNAPSHOT}" = 1 ]; then
   esac
   printf 'at=%s\nrc=%s\nsha=%s\nduration_s=%s\nstate_sha=%s\nlines=%s\ngaps=%s\n' "${_at}" "${_mrc}" "${_msha:-?}" "${_dur}" "${_ssha}" "${_lines}" "${_gaps}" > "${_sm}" \
     && { [ -z "${_deg}" ] || printf 'degraded=%s\n' "${_deg}" >> "${_sm}"; } \
+    && { [ -z "${_pcs}" ] || printf 'pr_census=%s\n' "${_pcs}" >> "${_sm}"; } \
     && chmod 600 "${_st}" "${_sm}" && mv -f "${_st}" "${_sd}/pulse-latest.tsv" && mv -f "${_sm}" "${_sd}/pulse-latest.meta" \
     || { echo "baton-pulse --snapshot: a gravação falhou em ${_sd}" >&2; exit 1; }
   echo "baton-pulse --snapshot: ${_lines} linha(s) em ${_sd}/pulse-latest.tsv · ${_dur} s · estado ${_ssha}"
@@ -564,11 +574,11 @@ command -v python3 >/dev/null 2>&1 || { echo "baton-pulse: python3 ausente — n
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMPD="$(mktemp -d)"; DC_PID=""; PC_PID=""
 # o censo roda em segundo plano (SAC-855): interrompido o pulso, ele não fica órfão escrevendo num TMPD apagado
-# o kill vai aos FILHOS primeiro: o bash do censo roda o Python em primeiro plano, e matar só o bash deixava o Python
-# órfão (apontado pelo refutador isolado, medido pelo autor: VIVO depois do kill)
+# o kill vai ao `timeout` do censo, que repassa o TERM ao grupo inteiro (bash, Python e gh). Matar só o bash dele deixaria
+# o Python órfão (medido no desenho anterior, sem o timeout)
 # INT/TERM limpam, desarmam o EXIT e re-levantam o sinal: Ctrl-C também colhe o censo (revisor do pré-PR), uma vez só
 # o censo de CPU (SAC-1137) roda sob `timeout`, que repassa o TERM ao Python: matar o timeout basta
-_bp_cleanup() { [ -n "${DC_PID:-}" ] && { pkill -TERM -P "${DC_PID}" 2>/dev/null; kill "${DC_PID}" 2>/dev/null; }; [ -n "${PC_PID:-}" ] && kill "${PC_PID}" 2>/dev/null; rm -rf "${TMPD}"; }
+_bp_cleanup() { [ -n "${DC_PID:-}" ] && kill "${DC_PID}" 2>/dev/null; [ -n "${PC_PID:-}" ] && kill "${PC_PID}" 2>/dev/null; rm -rf "${TMPD}"; }
 # o sinal limpa e se re-levanta (idioma padrão): quem chamou o pulso num laço vê a morte por SIGINT/SIGTERM, não um exit 130
 trap _bp_cleanup EXIT; trap '_bp_cleanup; trap - EXIT INT; kill -INT $$' INT; trap '_bp_cleanup; trap - EXIT TERM; kill -TERM $$' TERM
 if [ "${PEERS}" = "-" ]; then cat > "${TMPD}/peers.json"; PEERS="${TMPD}/peers.json"; fi
@@ -721,7 +731,9 @@ elif [ -f "${HERE}/decide-census.sh" ]; then
   [ "${PRC}" = 1 ] && _dca+=(--measure ${PRC_REPOS[@]+"${PRC_REPOS[@]}"})
   # EM PARALELO com as seções de shell abaixo (SAC-855): o censo é a seção mais longa do shell (~22 s) e nada até o
   # Python depende dele; o `wait` antes do Python recolhe o rc, e o rc do censo segue decidindo a lacuna como antes.
-  bash "${HERE}/decide-census.sh" "${_dca[@]}" > "${DC_FILE}" 2> "${TMPD}/decide.err" & DC_PID=$!
+  _dct="${BATON_CENSUS_TIMEOUT_S:-180}"; [[ "${_dct}" =~ ^[1-9][0-9]{0,4}$ ]] || _dct=180
+  _dcb="${BATON_GH_BUDGET_S:-60}"; [[ "${_dcb}" =~ ^[1-9][0-9]{0,4}$ ]] || _dcb=60
+  DECIDE_GH_BUDGET_S="${_dcb}" timeout -k 5 "${_dct}" bash "${HERE}/decide-census.sh" "${_dca[@]}" > "${DC_FILE}" 2> "${TMPD}/decide.err" & DC_PID=$!
 else DC_RC="ausente: ${HERE}/decide-census.sh"; fi
 
 # ── a lista de peers do harness ──
@@ -884,7 +896,7 @@ if [ "${BACKLOG}" != 0 ]; then
   fi
 fi
 
-OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_(ASK|CALLS)_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(BATON_(NOW|STATE_DIR|PROJECTS_DIR|DECIDE_TSV|CLAUDE|PROC|TOPLEVEL_TIMEOUT_S|TM|BACKLOG_TTL_S|LIVENESS|CYCLE|CYCLE_AGE_DAYS|LOADAVG|LINEAR_ARCHIVE|LINEAR_ARCHIVE_TTL_S|CARD_NODE|CARD_NODE_TTL_S|ALARM_DIR|ALARM_SOURCES|PROC_B|CPU_WINDOW_S|ORPHAN_CPU_PCT|ORPHAN_AGE_S|TMP_ROOT|TMP_OLD_DAYS|PROC_CENSUS_TIMEOUT_S|PROCSTAT|CENSUS_TIMEOUT_S|GH_BUDGET_S|PRQ_HEAD_FILE|BACKLOG_BALANCE|BACKLOG_BALANCE_TTL_S|TM_LOCAL|TM_PROVIDER)|ONION_(ASK|CALLS)_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 
 # O TETO DE ATIVOS DO LINEAR (SAC-727): o ops/linear-archive.sh (core-only) mede e, só com --linear-archive-apply, faz
 # backup integral e arquiva os concluídos e cancelados acima do limiar. Dry-run por padrão. Leitura falha = NÃO MEDIDO,
@@ -978,10 +990,10 @@ _pr_census_write() {
   _prct=""; _prcm="$(tail -n 1 "${DC_FILE}" 2>/dev/null)"
   if [ -n "${PRC_WHY}" ]; then :
   elif [ "${DC_RC}" = override ]; then PRC_WHY="BATON_DECIDE_TSV não é medida desta batida"
-  elif [ "${DC_RC}" != 0 ]; then PRC_WHY="decide-census.sh rc ${DC_RC}: $(tail -n 1 "${TMPD}/decide.err" 2>/dev/null | head -c 200)"
+  elif [ "${DC_RC}" != 0 ]; then PRC_WHY="decide-census.sh rc ${DC_RC}$([ "${DC_RC}" = 124 ] && echo " (teto de ${_dct} s)"): $(tail -n 1 "${TMPD}/decide.err" 2>/dev/null | head -c 200)"
   elif [ "$(head -n 1 "${DC_FILE}")" != "${PR_CENSUS_HEADER}" ]; then PRC_WHY="censo vazio ou com cabeçalho inesperado"
   elif [[ "${_prcm}" != $'measure\tmerge\t'* ]]; then PRC_WHY="censo cortado (sem a linha measure)"
-  elif [ "$(cut -f5 <<< "${_prcm}")" = UNMEASURED ]; then PRC_WHY="o gh não mediu PR nenhum"
+  elif [ "$(cut -f5 <<< "${_prcm}")" = UNMEASURED ]; then PRC_WHY="o gh não mediu PR nenhum, ou passou do teto de ${_dcb} s"
   elif [ -d "${_prcd}/decide-latest.tsv" ]; then PRC_WHY="${_prcd}/decide-latest.tsv é um diretório"
   elif (umask 077; mkdir -p "${_prcd}") 2>/dev/null && _prct="$(mktemp "${_prcd}/.decide-latest.tsv.XXXXXX" 2>/dev/null)" \
     && cat "${DC_FILE}" > "${_prct}" && chmod 600 "${_prct}" && touch -r "${DC_FILE}" "${_prct}" && mv -f "${_prct}" "${_prcd}/decide-latest.tsv"; then
@@ -997,6 +1009,10 @@ _pr_census_write() {
 }
 _pr_census_section() {
   [ "${PRC}" = 1 ] || return 0
+  if [ "${FMT}" = "--tsv" ]; then   # o stdout é o contrato do retrato: o resultado vai ao stderr, com o estado na frente
+    case "${PRC_OK}" in 1) _prcs=ok ;; 2) _prcs=partial ;; *) _prcs=failed; PRC_MSG="NÃO GRAVADO, o anterior fica: ${PRC_WHY}" ;; esac
+    printf 'baton-pulse --pr-census: %s · %s\n' "${_prcs}" "${PRC_MSG}" >&2; return 0
+  fi
   [ "${QUIET}" = 1 ] && [ "${PRC_OK}" = 1 ] && return 0
   [ "${PRC_OK}" != 0 ] || PRC_MSG="NÃO GRAVADO, o anterior fica: ${PRC_WHY}"
   printf '\n## Censo de PRs para a mesa do maestro (--pr-census)\n- %s\n' "${PRC_MSG}"

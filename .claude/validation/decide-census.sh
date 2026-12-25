@@ -74,6 +74,8 @@
 # Env (bancada e sandbox; NUNCA para fingir medição — todo override ativo é declarado na saída):
 #   DECIDE_TODAY=<AAAA-MM-DD>   data de referência da janela (default: date +%F)
 #   DECIDE_GH=<binário>         o `gh` a usar (default: gh)
+#   DECIDE_GH_BUDGET_S=<seg>    teto do TEMPO SOMADO das chamadas ao gh (default: sem teto, só os 45 s de cada uma). Estourou,
+#                               o que faltava sai «NÃO medido» e a linha measure sai UNMEASURED; grafos e worktrees seguem
 #   DECIDE_NOW=<epoch>          relógio da IDADE (parado), default: agora
 #   DECIDE_WT_JOBS=<n>          workers da pré-busca git por worktree (default 4; SAC-855)
 #   ONION_ASK_DIR=<dir>         registro de perguntas ao maestro (default: o do .claude/utils/orchestration/maestro-ask.sh)
@@ -120,6 +122,7 @@ done
 case "${IDLE}" in ''|*[!0-9]*|0) echo "decide-census: --idle-hours inválido (${IDLE}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${DECIDE_NOW:-0}" in *[!0-9]*) echo "decide-census: DECIDE_NOW inválido (${DECIDE_NOW}) — epoch em segundos" >&2; exit 2 ;; esac
 case "${WINDOW}" in ''|*[!0-9]*) echo "decide-census: --window inválido (${WINDOW}) — inteiro >= 0 (0 desliga a janela)" >&2; exit 2 ;; esac
+[[ "${DECIDE_GH_BUDGET_S:-1}" =~ ^[1-9][0-9]{0,4}$ ]] || { echo "decide-census: DECIDE_GH_BUDGET_S inválido (${DECIDE_GH_BUDGET_S}) — inteiro >= 1" >&2; exit 2; }
 TOP="${DECIDE_CENSUS_TOP:-40}"
 case "${TOP}" in ''|*[!0-9]*|0) echo "decide-census: DECIDE_CENSUS_TOP inválido (${TOP}) — inteiro >= 1. Recuso." >&2; exit 2 ;; esac
 REPO="${REPO:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
@@ -137,7 +140,7 @@ elif [ -n "${CITE}" ]; then
 else CITE_LABEL=""; fi
 
 # Override ativo é DECLARADO (lição do cc-delta-census, 2026-10-08: a causa herdada parecia a fonte).
-OVR="$(env | LC_ALL=C grep -oE '^(DECIDE_(TODAY|GH|CENSUS_TOP|NOW)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(DECIDE_(TODAY|GH|GH_BUDGET_S|CENSUS_TOP|NOW)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 TODAY="${DECIDE_TODAY:-$(date +%F)}"
 GH="${DECIDE_GH:-gh}"
 
@@ -417,12 +420,24 @@ VERIFIED = 'ops/pr-merge-verified.sh'   # (core-only): o caminho verificado de m
 _rcv, _ls = git('ls-files', '--', VERIFIED)
 has_verified = bool(_ls.strip()) and os.path.isfile(os.path.join(repo, VERIFIED))
 access_rows = []
+# o teto somado do gh (KG-vps-572): só o tempo gasto no gh conta, e quem chama recebe o que resta, até 45 s
+import time
+_gh_left = float(os.environ.get('DECIDE_GH_BUDGET_S') or 'inf'); gh_over = False
+def gh_run(cmd):
+    global _gh_left, gh_over
+    if _gh_left <= 0: gh_over = True; raise subprocess.TimeoutExpired(cmd, 0)
+    t0 = time.monotonic()
+    try: return subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=min(45, _gh_left))
+    except subprocess.TimeoutExpired:
+        if _gh_left < 45: gh_over = True
+        raise
+    finally: _gh_left -= time.monotonic() - t0
 def gh_prs(target):
     """→ (lista de PRs, motivo da falha). target '' = este repo; senão dono/nome."""
     cmd = [gh, 'pr', 'list', '--state', 'open', '--limit', '100', '--json', 'number,title,headRefName,isDraft,statusCheckRollup,updatedAt']
     if target: cmd += ['-R', target]
     try:
-        r = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=45)
+        r = gh_run(cmd)
         if r.returncode != 0:
             err = r.stderr or r.stdout
             if AUTH_PAT.search(err) and not access_rows:
@@ -439,7 +454,7 @@ def gh_prs(target):
         if not isinstance(prs, list): return None, 'resposta não é lista JSON'
         return prs, ''
     except FileNotFoundError: return None, f'binário ausente ({gh})'
-    except subprocess.TimeoutExpired: return None, 'timeout de 45 s'
+    except subprocess.TimeoutExpired: return None, 'teto somado do gh estourado' if gh_over else 'timeout de 45 s'
     except ValueError as e: return None, f'JSON ilegível: {clip(e, 120)}'
 BAD = {'FAILURE', 'CANCELLED', 'TIMED_OUT', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'}
 def pr_age(p):
@@ -463,8 +478,7 @@ def merge_method(target):
     """o que o repo ACEITA (gh repo view; target '' = este) → {'--rebase','--squash','--merge'}; ilegível → None."""
     if target in _mm: return _mm[target]
     try:
-        r = subprocess.run([gh, 'repo', 'view', *([target] if target else []), '--json', 'squashMergeAllowed,rebaseMergeAllowed,mergeCommitAllowed'],
-                           cwd=repo, capture_output=True, text=True, timeout=45)
+        r = gh_run([gh, 'repo', 'view', *([target] if target else []), '--json', 'squashMergeAllowed,rebaseMergeAllowed,mergeCommitAllowed'])
         d = json.loads(r.stdout or 'null') if r.returncode == 0 else None
     except (FileNotFoundError, subprocess.TimeoutExpired, ValueError): d = None
     _mm[target] = None if not isinstance(d, dict) else {f for k, f in (('rebaseMergeAllowed', '--rebase'), ('squashMergeAllowed', '--squash'), ('mergeCommitAllowed', '--merge')) if d.get(k) is True}
@@ -710,7 +724,7 @@ if fmt == '--tsv':
     for r in rows: print('\t'.join(tsvc(r.get(k, '')) for k in COLS))
     for a in avisos: print(f'warn\t-\t-\t{tsvc(a)}' + '\t' * (len(COLS) - 4))
     if measure:
-        done = 'MEASURED' if pr_repos and all(pr_repos) else 'PARTIAL' if any(pr_repos) else 'UNMEASURED'
+        done = 'UNMEASURED' if gh_over else 'MEASURED' if pr_repos and all(pr_repos) else 'PARTIAL' if any(pr_repos) else 'UNMEASURED'
         print(f'measure\tmerge\t-\t{sum(pr_repos)}/{len(pr_repos)}\t{done}' + '\t' * (len(COLS) - 5))
     sys.exit(0)
 
