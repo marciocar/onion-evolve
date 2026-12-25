@@ -18425,7 +18425,7 @@ run_pre_push_selftests() {
   fi
   # (bv-MUT) sem a conferência, o motor sela contra a base velha: é a conferência que segura o bv1
   mkdir -p "${d}/bv-mut/ops" "${d}/bv-mut/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${d}/bv-mut/.claude/validation/"
-  sed 's/^  \[ "${_BASE_OK}" != 1 \] || return 0$/  return 0/' "${pf}" > "${d}/bv-mut/ops/pr-finalize.sh"
+  sed 's/^  _base_check$/  :/' "${pf}" > "${d}/bv-mut/ops/pr-finalize.sh"
   if cmp -s "${pf}" "${d}/bv-mut/ops/pr-finalize.sh"; then record_fail "pr-finalize: (bv-MUT)" "a âncora do mutante sumiu"
   elif _bv bvm "${d}/bv-mut/ops/pr-finalize.sh"; then
     # o selo que sai é o ERRADO: o da origin/main velha, diferente do que a main do remoto dá
