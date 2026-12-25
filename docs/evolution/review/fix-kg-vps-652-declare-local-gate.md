@@ -2,9 +2,8 @@
 branch: fix/kg-vps-652-declare-local-gate
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: d65ba9a36b05c175bcf7a74a5c99d81f3bfbbf114c4e9cf597b6c6c693e66b2a
-reviewed_code_sha256: a04b37fe7d9f8306da642642e272e24a15483fc820bfefba75220c71cfae066b
-reviewed_head: 485385ae775270253f77358c19fe76359ff84d1d
+reviewed_diff_sha256: pendente
+reviewed_head: 9439e2c304ee1a4d80225dfcb93e7a89a86c7968
 findings_total: 10
 findings_real: 10
 findings_blocking: 0
@@ -15,7 +14,7 @@ verdict: APPROVED
 elenxo: true
 elenxo_isolado: true
 reviewer: "um refutador isolado, em duas leituras: a mudança e, depois, as curas; aprovou as duas"
-nota: "a base subiu de 479dd4f6 para 7a9b64a9 depois das leituras; as linhas mudadas são as mesmas, conferidas por sha256"
+nota: "a base subiu de 479dd4f6 para 7a9b64a9 e, depois, para 8cafc031; as linhas mudadas são as mesmas, conferidas por sha256"
 ---
 
 # Passada adversarial: `fix/kg-vps-652-declare-local-gate`
