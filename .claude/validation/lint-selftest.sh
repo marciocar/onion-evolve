@@ -18400,6 +18400,37 @@ run_pre_push_selftests() {
     sb="${d}/$1"; _sbmk "${sb}" || { record_fail "pr-finalize: sandbox $1" "não montou"; return 1; }
     ( cd "${sb}/w" && echo v1 > a.txt && sed -i 50s/.*/PR/ c.txt && printf -- '---\nreviewed_diff_sha256: pendente\nverdict: APPROVED\n---\n' > "${R}" && git add -A ) >/dev/null 2>&1
   }
+  # (bv) A BASE VELHA NÃO VIRA SELO (KG-vps-644): o PR de outro entra na main do remoto, o ramo sai dela, e a origin/main
+  #      desta cópia volta a apontar a main de antes. Sem o --rebase ninguém buscava, e o selo somava o código do outro.
+  _bv() {  # <nome> <motor> → rc; deixa em sb o sandbox, em _bv_sha o resíduo depois da rodada
+    local pf="$2" r
+    _new "$1" || return 1
+    ( cd "${sb}/w" && git stash -q && git switch -q main && echo alheio > outro.txt && git add outro.txt && git commit -qm "PR de outro" \
+      && git push -q origin main && git switch -q feat/x && git merge -q --ff-only main && git stash pop -q --index \
+      && git update-ref refs/remotes/origin/main HEAD~1 && rm -f "$(git rev-parse --git-path FETCH_HEAD)" ) >/dev/null 2>&1 \
+      || { record_fail "pr-finalize: sandbox $1" "não montou a base velha"; return 1; }
+    r="$(_pf "${sb}" -m bv)"; _bv_rc="${r}"; _bv_sha="$(sed -n 's/^reviewed_diff_sha256: //p' "${sb}/w/${R}")"
+  }
+  local _bv_rc="" _bv_sha=""
+  if _bv bv "${pf}"; then
+    if [ "${_bv_rc}" = 1 ] && [ "${_bv_sha}" = pendente ] && grep -q 'o selo não sai: .*velha.*rode: git fetch origin main' "${sb}/out"; then
+      record_pass "pr-finalize: (bv1) sem --rebase e com a origin/main velha → recusa, o resíduo segue pendente e a causa sai com a cura"
+    else record_fail "pr-finalize: (bv1)" "rc=${_bv_rc} selo=${_bv_sha:0:12}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+    # o conselho cura: depois do fetch a mesma rodada sela, e só com o código do ramo
+    git -C "${sb}/w" fetch -q origin main 2>/dev/null
+    g="$(_pf "${sb}" -m bv2)"; _bv_sha="$(sed -n 's/^reviewed_diff_sha256: //p' "${sb}/w/${R}")"
+    local _bv_want; _bv_want="$(cd "${sb}/w" && git -c core.abbrev=40 diff --no-ext-diff --no-color origin/main HEAD -- . ':(exclude)docs/evolution/review' | sha256sum | cut -c1-64)"
+    if [ "${g}" = 0 ] && [ "${_bv_sha}" = "${_bv_want}" ]; then record_pass "pr-finalize: (bv2) depois do git fetch do conselho a rodada sela, e só com o código do ramo"
+    else record_fail "pr-finalize: (bv2)" "rc=${g} selo=${_bv_sha:0:12} esperado=${_bv_want:0:12}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  fi
+  # (bv-MUT) sem a conferência, o motor sela contra a base velha: é a conferência que segura o bv1
+  mkdir -p "${d}/bv-mut/ops" "${d}/bv-mut/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${d}/bv-mut/.claude/validation/"
+  sed 's/^  if \[ "${_BASE_OK}" != 1 \]; then$/  if false; then/' "${pf}" > "${d}/bv-mut/ops/pr-finalize.sh"
+  if cmp -s "${pf}" "${d}/bv-mut/ops/pr-finalize.sh"; then record_fail "pr-finalize: (bv-MUT)" "a âncora do mutante sumiu"
+  elif _bv bvm "${d}/bv-mut/ops/pr-finalize.sh"; then
+    if [ "${_bv_rc}" = 0 ] && grep -qE '^[0-9a-f]{64}$' <<< "${_bv_sha}"; then record_pass "pr-finalize: (bv-MUT) sem a conferência a rodada sela contra a base velha — (bv1) é load-bearing"
+    else record_fail "pr-finalize: (bv-MUT)" "rc=${_bv_rc} selo=${_bv_sha:0:12}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  fi
   # B1 — o motor NÃO LAVA resíduo
   if _new b1; then
     g="$(_pf "${sb}" -m t1)"; _pfc "resíduo novo (pendente) → carimba" 0 "${g}" "${sb}"
