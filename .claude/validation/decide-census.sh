@@ -71,7 +71,8 @@
 #                    `measure merge … <medidos>/<pedidos> MEASURED|PARTIAL|UNMEASURED`: quem lê o arquivo (scene_calls.py,
 #                    KG-vps-543) sabe se os PRs foram medidos sem ler a prosa dos avisos, e vê o arquivo cortado
 #   --self <id>      o id de SESSÃO desta sessão (default: CLAUDE_CODE_SESSION_ID): a reserva dela vira faço-eu
-# Env (bancada e sandbox; NUNCA para fingir medição — todo override ativo é declarado na saída):
+# Env (bancada e sandbox; NUNCA para fingir medição — todo override ativo é declarado na saída, menos o DECIDE_GH_BUDGET_S,
+# que é configuração do pulso e se acusa pelo estouro):
 #   DECIDE_TODAY=<AAAA-MM-DD>   data de referência da janela (default: date +%F)
 #   DECIDE_GH=<binário>         o `gh` a usar (default: gh)
 #   DECIDE_GH_BUDGET_S=<seg>    teto do TEMPO SOMADO das chamadas ao gh (default: sem teto, só os 45 s de cada uma). Estourou,
