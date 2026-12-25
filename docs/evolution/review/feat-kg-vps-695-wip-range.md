@@ -2,20 +2,19 @@
 branch: feat/kg-vps-695-wip-range
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: 4d178d6efe50ed33685d7d280720ee9533fd3f0c0c92d6579368d79446ee9721
-reviewed_code_sha256: e6f918c55a10cd54bfc80d91a873ec7833e494effe0dc28941f35e04b75b9bf5
-reviewed_head: dc43a564701cf0c3a59ae0f748993786d277f3b2
-findings_total: 12
-findings_real: 12
+reviewed_diff_sha256: pendente
+reviewed_head: e0788eb0da7f8f08af90664005ab28cb8dd01e5f
+findings_total: 13
+findings_real: 13
 findings_blocking: 1
 tokens: 863982
-duration_min: 20
-findings_fixed: 4
+duration_min: 22
+findings_fixed: 5
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "um refutador isolado, em três leituras: a mudança (APROVADO), as curas (REPROVADO, 1 bloqueante) e a cura do bloqueante (APROVADO)"
-nota: "as leituras foram no 16536039, no 3a7e941c e no 39d6e894; o rebase para a fd6aed2b manteve as linhas de código idênticas, conferidas por sha256"
+reviewer: "um refutador isolado, em quatro leituras: a mudança (APROVADO), as curas (REPROVADO, 1 bloqueante), a cura do bloqueante (APROVADO) e a cura dos casos de teste (APROVADO)"
+nota: "as leituras foram no 16536039, no 3a7e941c, no 39d6e894 e no e0788eb0; o rebase para a fd6aed2b manteve as linhas de código idênticas, conferidas por sha256"
 ---
 
 # Passada adversarial: `feat/kg-vps-695-wip-range`
@@ -36,6 +35,9 @@ estava acima do teto. O erro iria sempre para baixo, na medida que decide a fase
 
 3ª leitura, só da cura: APROVADO.
 
+Depois dela o pré-voo reprovou os casos (wh2) a (wh5): copiavam um estado em que casos anteriores já tinham gravado o histórico. As
+rodadas parciais não viam isso. Curado só no teste, e a 4ª leitura aprovou, com o estado sujo de propósito.
+
 ## Mutantes
 
 Cada caso novo (`wr*`, `wh*`) tem o mutante dele morto, e a cópia limpa passa. O (wh2b) mata o que devolve o zero falso.
@@ -49,4 +51,5 @@ Cada caso novo (`wr*`, `wh*`) tem o mutante dele morto, e a cópia limpa passa. 
 - Com medida parcial acima do teto, a tela diz a conta daquela batida, e o histórico grava `-`.
 - Um FIFO no lugar do arquivo prende o pulso. É improvável, e não foi curado.
 - Nenhum caso cobre «acima do teto com vagas de agente não medidas»; o código grava `-`.
+- Nenhum caso cobre a leitura que falha sobre um histórico que já existia.
 - Não medidos: disco cheio de verdade e o tamanho do arquivo depois de 14 dias.
