@@ -39765,6 +39765,9 @@ case "$*" in
   "pr list"*)
     [ "${PMW_LIST:-ok}" = fail ] && { echo "HTTP 502" >&2; exit 1; }
     [ "${PMW_LIST:-ok}" = empty ] && exit 0
+    [ "${PMW_LIST:-ok}" = object ] && { echo '{}'; exit 0; }
+    [ "${PMW_LIST:-ok}" = old-fail ] && [ -z "${h}" ] && { echo "HTTP 502" >&2; exit 1; }
+    [ "${PMW_LIST:-ok}" = tip-gone ] && [ -n "${h}" ] && git -C "${PMW_ORIGIN}" update-ref -d refs/heads/main
     [ "${PMW_INTRUDE_AT:-}" = list ] && [ -n "${h}" ] && _intrude
     awk -v h="${h}" -v st="${st}" 'BEGIN{printf "["} (h=="" || $1==h) && (st=="all" || tolower($2)==st) {
       printf "%s{\"headRefName\":\"%s\",\"state\":\"%s\",\"isCrossRepository\":%s,\"baseRefName\":\"%s\",\"headRefOid\":\"%s\",\"url\":\"https://example.invalid/o/r/pull/%s\"}", s, $1, $2, $3, $4, $5, $6; s="," } END{print "]"}' "${db}"
@@ -40043,6 +40046,9 @@ run_postmerge_writer_selftests() {
                   "chore/postmerge-cccccccccccc CLOSED false main ${other} 906" "feat/x OPEN false main ${other} 907" > "${log}.prs" ;;
       list-fail)    PMW_LIST=fail ;;
       list-empty)   PMW_LIST=empty ;;
+      list-object)  PMW_LIST=object ;;
+      old-unread)   PMW_LIST=old-fail ;;
+      tip-gone)     PMW_LIST=tip-gone ;;
       create-fail)  PMW_CREATE=fail ;;
       create-empty) PMW_CREATE=empty ;;
       moved)    PMW_INTRUDE_AT=list; echo 1 > "${d}/intrude" ;;
@@ -40062,14 +40068,15 @@ run_postmerge_writer_selftests() {
                 ( cd "${hr}" && git checkout -q --detach "${ht}" ) >/dev/null 2>&1; : > "${log}" ;;
     esac
     ho="$(_pmw_run "${hr}" "${w}" --deliver pr --max-tries "${max}")"; hrc="$(cat "${d}/rc")"
-    local nc nb now; nc="$(grep -c 'gh pr create' "${log}" || true)"; now="$(git -C "${hr}.origin.git" rev-parse main)"
+    local nc nb now; nc="$(grep -c 'gh pr create' "${log}" || true)"; now="$(git -C "${hr}.origin.git" rev-parse -q --verify main || true)"
     nb="$(git -C "${hr}.origin.git" for-each-ref --format=x 'refs/heads/chore/*' | wc -l)"
     _h_out() { grep -qx "outcome=$1" <<< "${ho}" && [ "${hrc}" = "$2" ]; }
     case "${c}" in
       fork|base)    _h_out pr-aberto 0 && [ "${nc}" = 1 ] && ! grep -qE '^pr=.*/90[12]$' <<< "${ho}" && grep -qE '^pr=https://.*/pull/[0-9]+$' <<< "${ho}" ;;
       closed)       _h_out recusa 7 && [ "${nc}/${nb}" = 0/0 ] && grep -q '^pr=.*/903$' <<< "${ho}" ;;
       old)          _h_out pr-aberto 0 && grep -qx 'antigos=https://example.invalid/o/r/pull/904' <<< "${ho}" && ! grep -q 'gh pr close' "${log}" ;;
-      list-fail|list-empty) _h_out erro 9 && [ "${nc}/${nb}" = 0/0 ] && ! grep -q '^pr=' <<< "${ho}" ;;
+      old-unread)   _h_out pr-aberto 0 && grep -qx 'antigos=nao-lidos' <<< "${ho}" ;;
+      list-fail|list-empty|list-object|tip-gone) _h_out erro 9 && [ "${nc}/${nb}" = 0/0 ] && ! grep -q '^pr=' <<< "${ho}" ;;
       create-fail|create-empty) _h_out erro 9 && ! grep -q '^pr=' <<< "${ho}" ;;
       moved)        _h_out pr-aberto 0 && [ "${nc}/${nb}" = 1/1 ] && [ "${now}" != "${ht}" ] && grep -qx "branch=chore/postmerge-${now:0:12}" <<< "${ho}" ;;
       moved-late)   _h_out pr-aberto 0 && [ "${nc}" = 1 ] && [ "${now}" != "${ht}" ] && grep -qx "branch=chore/postmerge-${now:0:12}" <<< "${ho}" ;;
@@ -40082,7 +40089,8 @@ run_postmerge_writer_selftests() {
   }
   for hcase in "fork|PR de fork com o mesmo nome de branch não é o nosso: abre o próprio" "base|PR da branch contra outra base não é a entrega: abre o próprio" \
     "oid|PR aberto com a cabeça diferente da branch: erro, rc 9" "list-fail|a lista de PRs falhou: erro, rc 9, sem criar nem empurrar" \
-    "list-empty|a lista veio vazia em vez de []: erro, rc 9" "create-fail|o create falhou: erro, rc 9, nunca pr-aberto" \
+    "list-empty|a lista veio vazia em vez de []: erro, rc 9" "list-object|a lista veio como objeto: erro, rc 9" "tip-gone|a ponta da main não se lê: erro, rc 9, nada sobe" \
+    "old-unread|a lista dos velhos falhou: a entrega vale e diz antigos=nao-lidos" "create-fail|o create falhou: erro, rc 9, nunca pr-aberto" \
     "create-empty|o create saiu 0 sem URL: erro, rc 9, sem linha pr=" "moved|a main andou antes de abrir: recomeça e entrega sobre a ponta nova, um PR só" \
     "moved-late|a main andou entre o push da branch e o PR: o PR atrasado não abre" "moved-cap|a main anda sempre: corrida, rc 6, nenhum PR" \
     "old|PR velho do escritor sai em antigos=, sem fechar; o de fork e o alheio não" "closed|PR da mesma branch já fechado: recusa, rc 7, dizendo qual" \
@@ -40146,7 +40154,10 @@ fork~s/p\["isCrossRepository"\] is False and //
 base~s/ and p\["baseRefName"\] == base//
 oid~s/\[ "${oid}" = "${cand}" \] || _erro/true || _erro/
 list-fail~s/|| _erro "não deu para ler os PRs/|| : "/
-list-empty~s/in json.load(sys.stdin)/in json.loads(sys.stdin.read() or "[]")/
+list-empty~s/= json.load(sys.stdin)/= json.loads(sys.stdin.read() or "[]")/
+list-object~s/^if not isinstance(prs, list).*/pass/
+tip-gone~s/|| _erro "não li a ponta.*/|| return 1/
+old-unread~s/else old="nao-lidos"/else old=""/
 create-fail~s/_erro "a branch ${b} subiu, mas o PR não abriu: [^;]*;/url=x;/;s/\[ -n "${url}" \] || { echo/true || { echo/
 create-empty~s/\[ -n "${url}" \] || { echo/true || { echo/
 moved~s/^  if _tip_moved .*/  :/
@@ -40158,8 +40169,8 @@ parent~s/&& \[ "$(git rev-parse "FETCH_HEAD^")" = "${tip}" \]/\&\& true/
 push-no~s/elif ! out="$(git push "${remote}" "${cand}:refs\/heads\/${b}" 2>&1)"; then/elif git push "${remote}" "${cand}:refs\/heads\/${b}" >\/dev\/null 2>\&1; false; then/
 HMUT
   : > "${d}/intrude"
-  if [ "${hk}" = "${ht_n}" ] && [ "${ht_n}" = 14 ]; then
-    record_pass "postmerge-writer: (mut-h) 14/14 mutantes do contrato da entrega reprovam, cada um no seu caso (h)"
+  if [ "${hk}" = "${ht_n}" ] && [ "${ht_n}" = 17 ]; then
+    record_pass "postmerge-writer: (mut-h) 17/17 mutantes do contrato da entrega reprovam, cada um no seu caso (h)"
   else record_fail "postmerge-writer: (mut-h) mutantes do contrato da entrega" "${hk}/${ht_n} mortos:${hbad}"; fi
   local _sut_code; _sut_code="$(grep -vE '^[[:space:]]*#' "${sut}" || true)"
   if ! grep -qE 'git push[^#]*(--force|-f[[:space:]]|\+refs|\+\$)' <<< "${_sut_code}"; then

@@ -37,7 +37,7 @@
 #   com o mesmo nome de branch não conta. PR FECHADO sem merge na mesma ponta ⇒ `recusa` (rc 7), com a URL dele: quem
 #   fechou decidiu, e re-rodar não desfaz a decisão. Para entregar, reabra-o; a próxima ponta da main tem branch nova.
 #   A MAIN ANDOU antes de o PR abrir ⇒ recomeça da ponta nova, com o teto do --max-tries. Os PRs velhos do escritor
-#   ainda abertos saem em `antigos=` (URLs separadas por espaço; `nao-lidos` se a lista falhou): ninguém os fecha sozinho.
+#   ainda abertos saem em `antigos=`, só na entrega (`em-dia` e a falha não leem a lista) (URLs separadas por espaço; `nao-lidos` se a lista falhou): ninguém os fecha sozinho.
 #   O GATILHO (KG-4): o core avisa «merge <sha>» à sessão do notebook; ela roda `ops/sync-main-worktree.sh` e, num
 #   passo destacado (setsid + log em ~/.local/state/onion/work/onion-evolve/, SAC-1540: o lint estrito do repo
 #   real passa de 10 min), `bash ops/postmerge-writer.sh run --deliver pr --repo marciocar/onion-evolve` numa
@@ -51,7 +51,7 @@
 #        bash ops/postmerge-writer.sh green    --sha <sha> [--repo dono/nome]
 #        bash ops/postmerge-writer.sh --covered
 # Saída: `run` imprime `outcome=<em-dia|escrito|pr-aberto|gerador|lint|bancada|corrida|recusa|erro>` e `sha=<sha>`
-#        no stdout (prontos para o GITHUB_OUTPUT); com --deliver pr, também `branch=`, `pr=<url>` e `antigos=`. O raciocínio no stderr.
+#        no stdout (prontos para o GITHUB_OUTPUT); com --deliver pr, também `branch=` e `pr=<url>`, e `antigos=` só quando entregou e há velhos (ou `nao-lidos`). O raciocínio no stderr.
 # Exit : run → 0 em-dia/escrito/pr-aberto · 3 gerador · 4 lint · 5 bancada · 6 corrida · 7 recusa (push recusado sem ser
 #        non-FF, branch alheia, PR da ponta já fechado) · 9 erro (encanamento: fetch, checkout, add, commit, PRs ilegíveis, PR que não abriu) · 2 uso. sentinel → 0 em dia (ou defasada dentro do prazo) · 8 defasada além do prazo.
 #        alarm/green → 0 entregue · 1 forge ilegível · 2 uso.
@@ -138,7 +138,9 @@ _own_prs() {
   python3 -I -c '
 import json, sys
 base, prefix = sys.argv[1], sys.argv[2]
-for p in json.load(sys.stdin):
+prs = json.load(sys.stdin)
+if not isinstance(prs, list): sys.exit("a lista de PRs não é uma lista")
+for p in prs:
     row = (p["state"], p["url"], p["headRefOid"], p["headRefName"])
     if p["isCrossRepository"] is False and p["baseRefName"] == base and p["headRefName"].startswith(prefix):
         print(*row)
