@@ -1,19 +1,20 @@
 ---
 branch: feat/tm-assignee-verbs-1007
 pr: pendente
-date: 2026-12-08
+date: 2026-12-25
 reviewed_diff_sha256: pendente
-reviewed_head: fe89e88c3
-findings_total: 24
-findings_real: 24
-findings_blocking: 2
-tokens: 719930
-duration_min: 23
-findings_fixed: 14
+reviewed_head: e61a4981e30ff05ebdcfe24d3c9f5b5268e651fb
+findings_total: 34
+findings_real: 34
+findings_blocking: 6
+tokens: 1098047
+duration_min: 34
+findings_fixed: 22
 verdict: REJECTED_AND_FIXED
 elenxo: true
-reviewer: "refutador isolado (agente novo, sem a conclusão do autor), 6 passadas: diff inteiro em 9edc834f2, diff inteiro em 0afba1256, deltas até 4af5f7fbd, d8c364863, 0ad1e52c0 e fe89e88c3"
-nota: "tokens e duração somam as 6 passadas do refutador; os 4 revisores do pre-pr (metaspec, código, docs, testes) não entram na conta"
+reviewer: "refutadores isolados: 6 passadas em 08/12 (até fe89e88c3) e, na retomada de 25/12, 3 passadas: o diff inteiro em c78f0f361 (REPROVADO, 4 bloqueantes), o delta das curas em 64dc35f4f (APROVADO) e o último delta em e61a4981e (APROVADO)"
+nota: "tokens e duração somam as 9 passadas; o último delta não acrescentou à conta de tokens"
+elenxo_isolado: true
 ---
 
 # Passada adversarial: `feat/tm-assignee-verbs-1007`
@@ -124,3 +125,23 @@ As REGRAS 103 e 104 saíram com rc 0.
   hoje é o resumo com o link para `people.md` (um salto a mais).
 - **Folga da REGRA 5:** o `clickup.md` tem 899/900 linhas e o `linear.md` 897/900. A próxima adição fragmenta de novo.
 - **Adoção:** chegar ao hub (`/meta:adopt --update`) só depois do merge.
+
+## Retomada de 25/12/2026
+
+O ramo estava 513 commits atrás. Foi trazido para a main, e a queda por cota no armazém local, que nasceu depois dele, passou a guardar
+responsável e solicitante e a levá-los no `sync`. A passada sobre o diff inteiro achou 7, com 4 bloqueantes, todos curados com caso e mutante:
+
+1. **(bloqueia, curado)** Card local com pessoa que não existe no provider prendia a si, à filha e ao `sync`. Agora sobe sem a pessoa, com
+   aviso e o nome em `people_failed`. Falha de rede, limite ou chave segue retentável.
+2. **(bloqueia, curado)** Envio retomado trocava em silêncio o responsável alterado no provider. Agora vale o de lá, e a divergência sai em `conflicts`.
+3. **(bloqueia, curado)** Configuração ilegível dava traceback na criação sem pessoas. Agora é aviso.
+4. **(bloqueia, curado)** No ClickUp, task criada com releitura falha não dizia que existia. Agora sai id, url e `verified: false`.
+5. **(não bloqueia, curado)** Seguidor recusado no `sync` sai também em `warnings`.
+6. **(não bloqueia, curado)** UUID de usuário inativo recusa no Linear.
+7. **(não bloqueia, declarado)** `--assignee ""` cria sem responsável, com o aviso genérico.
+
+O delta das curas trouxe 3, nenhum bloqueante: a sugestão de `--clear` que apagaria o responsável certo (curada), a sugestão com pessoa inativa
+(curada) e a regra de que a troca feita só no local não sobe num envio retomado (declarada em `people.md`).
+
+Limites da retomada: Linear e ClickUp reais não foram exercitados em 25/12; a adoção pelo hub e o `--requester-origin` seguem no card; o
+medidor do Linear não conta card local pendente.
