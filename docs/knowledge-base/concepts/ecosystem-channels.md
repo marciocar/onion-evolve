@@ -100,8 +100,8 @@ outro. Ver [um dono por repositório](one-owner-orchestrated-writers.md).
 - **Como ligar:** `bash .claude/utils/co-evolution/open-channel-session.sh`, num terminal. O script exige uma pessoa para
   responder à confirmação. O repositório precisa ter o `doorbell` no `.mcp.json`.
 - **Como conferir:** `python3 -I .claude/utils/co-evolution/doorbell-state.py --repo "$PWD" --list` mostra quantos sinais **da
-  caixa de arquivos** estão sem ack. Ele não conta os sinais da fila: esses só a própria sessão vê, com a ferramenta
-  `pending_signals` da campainha. Ele sempre sai com código 0: leia a linha, não o código. `state=absent` quer dizer que não há estado da campainha.
+  caixa de arquivos** estão sem ack. Ele não conta os sinais da fila: a lista deles sai da ferramenta
+  `pending_signals` da campainha, dentro da própria sessão. Ele sempre sai com código 0: leia a linha, não o código. `state=absent` quer dizer que não há estado da campainha.
 - **Limite:** sem o canal ligado, a sessão não recebe o toque. Ela vê uma contagem no próximo pedido, se o repositório aderiu.
   Prova: `.claude/utils/co-evolution/channel-session.py` e `.claude/hooks/co-evolution-inbox-check.sh`.
 
@@ -228,12 +228,13 @@ A sessão prepara e explica. Quem faz, ou dá a palavra, é o maestro:
 - **WhatsApp:** confirmar a lista de grupos lidos (nó `D_WHATSAPP_GROUP_NOTICE_1112` do grafo `company-brain-non-devs-2026-11`, core-only);
 - **canal entre dev e Brain:** ligar ou desfazer a parte da ponte com `ops/bridge-a2a-inbox.sh` (core-only), reiniciar a ponte logo
   depois com `ops/update-bridge.sh --restart` (core-only) e aprovar cada ação pedida ao Brain. O primeiro não reinicia: sem o segundo, a
-  ponte segue com a configuração velha.
+  ponte segue com a configuração velha. Se houver versão nova da ponte, o segundo também a atualiza. No fim, rode
+  `bash ops/bridge-a2a-inbox.sh verify` (core-only).
 
 ## 6. Mandei e não tive resposta
 
 1. **Veja se chegou,** quando o canal permite. O recado do 3D mostra o estado de cada sinal; no correio por arquivo, o arquivo está na
-   caixa do outro; na campainha, veja os sinais sem ack. Nos canais A2A, Slack e WhatsApp, o «como conferir» diz se o canal está
+   caixa do outro; na campainha, quem recebe vê os sinais sem ack no próprio repositório. Nos canais A2A, Slack e WhatsApp, o «como conferir» diz se o canal está
    saudável, não se a sua mensagem chegou: pergunte a quem opera (seção 4).
 2. **Veja se a sessão está viva.** `ListAgents` mostra as que você alcança.
 3. **Não leia silêncio como «sim».** Falta de resposta não é acordo.
