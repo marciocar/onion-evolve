@@ -83323,23 +83323,23 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "${4:-${lint}}" "$
     for i in $(seq 60); do if [ -n "${n}" ] && ! kill -0 "${n}" 2>/dev/null; then alive=0; break; fi; sleep 0.1; done
     left="$(find "${sb}/tmp" -name '*.claim' | wc -l | tr -d ' ')"
     if [ "${alive}" = 0 ] && { [ "${sig}" = KILL ] || [ "${left}" = 0 ]; }; then record_pass "lint-parallel: (e) lint encerrado por SIG${sig} não deixa o juiz do trabalhador rodando"
-    else record_fail "lint-parallel: (e) SIG${sig}" "juiz pid=${n:-<não começou>} vivo=${alive} claims na pasta=${left} rc=${c} trap=[$(grep -am1 '^MORREU' "${sb}/e.o" || echo "sem a linha MORREU: o trap não chegou ao fim")] stderr=[$(tail -c 300 "${sb}/e.e")]"; [ -z "${n}" ] || kill -KILL "${n}" 2>/dev/null || true; fi
+    else record_fail "lint-parallel: (e) SIG${sig}" "juiz pid=${n:-<não começou>} vivo=${alive} claims na pasta=${left} rc=${c} trap=[$(grep -am1 '^MORREU' "${sb}/e.o" || echo "sem a linha MORREU: o trap não chegou ao fim, ou foi SIGKILL, que não o roda")] stderr=[$(tail -c 300 "${sb}/e.e")]"; [ -z "${n}" ] || kill -KILL "${n}" 2>/dev/null || true; fi
     find "${sb}/tmp" -mindepth 1 -delete
   done
   # (e2) o TERM que chega entre criar o último trabalhador e guardar o PID dele (SAC-1643): a cópia avisa que está na janela
-  # e a segura por 0,3 s; o vigia dela demora 20 s, para não esconder o trabalhador esquecido. O grupo dele tem de sumir.
+  # e a segura até a bancada confirmar o envio (teto de 20 s), sem depender do relógio; o vigia dela demora 20 s, para não esconder o trabalhador esquecido. O grupo dele tem de sumir.
   _lp_window() {  # $1 = lint com a janela → "rc=N grupo=vivo|morto pasta=N"; encerra só o grupo que esta cópia criou
-    local g="" c=0 st=vivo; rm -f "${sb}/window"
+    local g="" c=0 st=vivo; rm -f "${sb}/window" "${sb}/sent"
     (cd "${r}" && LC_ALL=C TMPDIR="${sb}/tmp" LP="${sb}" ONION_LINT_JOBS=4 exec bash "$1" >"${sb}/w.o" 2>"${sb}/w.e") & p=$!
     for i in $(seq 100); do [ -s "${sb}/window" ] && break; sleep 0.1; done
-    kill -TERM "${p}" 2>/dev/null || true; { wait "${p}" || c=$?; } 2>/dev/null
+    kill -TERM "${p}" 2>/dev/null || true; : > "${sb}/sent"; { wait "${p}" || c=$?; } 2>/dev/null
     g="$(cat "${sb}/window" 2>/dev/null || true)"; [ -n "${g}" ] || { echo "a janela não abriu"; return 0; }
     for i in $(seq 30); do if ! kill -0 -- "-${g}" 2>/dev/null; then st=morto; break; fi; sleep 0.1; done
     [ "${st}" = morto ] || kill -KILL -- "-${g}" 2>/dev/null || true
     echo "rc=${c} grupo=${st} pasta=$(find "${sb}/tmp" -mindepth 1 | wc -l | tr -d ' ')"
     find "${sb}/tmp" -mindepth 1 -delete 2>/dev/null || true
   }
-  if _lp_mut lint-w0.sh '    _PAR_PIDS[k]=$!' '    [ "${k}" -lt 3 ] || { echo "$!" > "${LP}/window"; sleep 0.3; }; _PAR_PIDS[k]=$!' \
+  if _lp_mut lint-w0.sh '    _PAR_PIDS[k]=$!' '    [ "${k}" -lt 3 ] || { echo "$!" > "${LP}/window"; for _w in $(seq 200); do [ ! -e "${LP}/sent" ] || break; sleep 0.1; done; }; _PAR_PIDS[k]=$!' \
      && _lp_mut lint-w1.sh '2>/dev/null; do sleep 2; done; kill -KILL' '2>/dev/null; do sleep 20; done; kill -KILL' "${v}/lint-w0.sh" \
      && _lp_mut lint-w2.sh "trap 'sig=TERM' TERM;" ':;' "${v}/lint-w1.sh"; then
     n="$(_lp_window "${v}/lint-w1.sh")"

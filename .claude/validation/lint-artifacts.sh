@@ -5263,7 +5263,7 @@ _par_start() {
   [ "${RULE_MAP_BUILT}" = 1 ] || _rule_map_build
   _PAR_MERGED=0; if [ /dev/stdout -ef /dev/stderr ]; then _PAR_MERGED=1; fi   # `2>&1` do chamador: mantém o intercalado
   # sinal entre criar o trabalhador e guardar o PID deixava um trabalhador que o _par_stop não conhece, gravando na pasta
-  # que o rm apaga (SAC-1643): o trap só marca, e o sinal volta a valer depois do registro, com a mesma saída de antes
+  # que o rm apaga (achado ao investigar o SAC-1643, cuja falha original não reproduziu): o trap só marca, e o sinal volta a valer depois do registro, com a mesma saída de antes
   trap 'sig=INT' INT; trap 'sig=TERM' TERM; trap 'sig=HUP' HUP
   for (( k = 1; k < jobs; k++ )); do
     # set -m dá a cada trabalhador um grupo de processos próprio: _par_stop derruba ele e os filhos, e só eles
