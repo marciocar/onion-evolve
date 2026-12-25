@@ -86418,8 +86418,8 @@ run_session_signal_selftests() {
       else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
       # a máquina do ator (SAC-1528): sem cada conferência, o recado ou a leitura cairia no mesmo repo desta máquina
       local _m _from _to
-      for _m in 'if machine is not None or (host and host != this_host()):|if machine is not None:|o destino de outra máquina' \
-                'if machine is not None or (host and host != this_host()):|if host and host != this_host():|a fonte de outra máquina' \
+      for _m in 'if machine is not None or (host and str(host) != this_host()):|if machine is not None:|o destino de outra máquina' \
+                'if machine is not None or (host and str(host) != this_host()):|if host and str(host) != this_host():|a fonte de outra máquina' \
                 'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|o destino ambíguo' \
                 'if "--" in actor:|if False:|o posto descoberto de outra máquina' \
                 'r.get("host") in (None, "", this_host())|True|a sessão viva de outra máquina'; do
@@ -86455,7 +86455,10 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 'or entry_box(root) != "inbox" or|or|sem quem leve (worktree sem carimbo' \
                 'or entry_box(CORE) != "inbox":|or False:|sem quem leve (o adotante mora numa subpasta' \
                 'if not all(station):|if False:|ator de outra máquina sem repo na cena' \
-                'slug(str(host or machine))|slug(str(host or "x"))|com via, o corpo e o registro dizem o repo e a máquina' \
+                'slug(str(host if machine is None else machine))|slug(str(host or machine))|com via, a máquina da fonte vale mais' \
+                'slug(str(repo or ""))|str(repo or "")|com via, a máquina da fonte vale mais' \
+                'str(host) != this_host()|host != this_host()|máquina de nome numérico' \
+                'slug(str(host if machine is None else machine))|slug(str(host or "x"))|com via, o corpo e o registro dizem o repo e a máquina' \
                 ': repo `{repo}`, máquina `{machine}`||com via, o corpo e o registro dizem o repo e a máquina' \
                 '{"station": {"repo": repo, "machine": machine}}|{}|com via, o corpo e o registro dizem o repo e a máquina' \
                 ' e com o "|"|com via, o corpo diz o posto' \

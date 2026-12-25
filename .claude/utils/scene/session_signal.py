@@ -183,8 +183,8 @@ def repo_of_actor(actor, scene_path):
                 match, src = bind.get("match") or {}, (scene.get("sources") or {}).get(bind.get("source"))
                 repo, host = match.get("repo"), match.get("host")
                 machine = src.get("machine") if isinstance(src, dict) else None   # a fonte lê o retrato de outra máquina
-                if machine is not None or (host and host != this_host()):   # o mesmo repo aqui é outra sessão (SAC-1528)
-                    station = slug(str(repo or "")), slug(str(host or machine))
+                if machine is not None or (host and str(host) != this_host()):   # o mesmo repo aqui é outra sessão (SAC-1528)
+                    station = slug(str(repo or "")), slug(str(host if machine is None else machine))   # a fonte manda, como no adaptador
                     if not all(station):   # quem leva precisa saber a quem
                         raise Fail(3, f"o ator {actor} é de outra máquina, e a cena não diz o repo e a máquina dele")
                     return station
@@ -510,6 +510,8 @@ def selftest():
                  "  - id: away\n    binding: {kind: session, match: {repo: repo-src, host: box-b}}\n"
                  "  - id: remote\n    binding: {source: rem, kind: session, match: {repo: repo-src}}\n"
                  "  - id: nowhere\n    binding: {kind: session, match: {host: box-b}}\n"
+                 "  - id: both\n    binding: {source: rem, kind: session, match: {repo: \"x`y z\", host: box-a}}\n"
+                 "  - id: digits\n    binding: {kind: session, match: {repo: repo-src, host: 777}}\n"
                  "sources:\n  rem: {adapter: baton-pulse, machine: oficina}\n")
     with open(os.path.join(base, "pulse-hosts.tsv"), "w") as fh:
         fh.write("kind\tref\tclass\trepo\thost\nsession\tx1\tACTIVE\trepo-src\tbox-b\n")
@@ -620,6 +622,13 @@ def selftest():
     rc, o = far("away", *scene_args, script=os.path.join(tree, rel_me))
     case("com via, o envio de uma worktree entra no checkout principal do core", rc == 0
          and os.path.isfile(os.path.join(core, o.get("path", "x"))) and not os.path.isdir(os.path.join(tree, "docs")))
+    rc, o = far("both", *scene_args)
+    with open(os.path.join(env["SESSION_SIGNAL_STATE_DIR"], o.get("id", "x") + ".json"), encoding="utf-8") as fh:
+        case("com via, a máquina da fonte vale mais que o host, e o nome da cena vira slug", rc == 0
+             and json.load(fh).get("station") == {"repo": "x-y-z", "machine": "oficina"}
+             and "repo `x-y-z`, máquina `oficina`" in fm(core, o["path"])[1])
+    case("máquina de nome numérico, sem aspas na cena, é desta",
+         run(["send", "--from", "a", "--to", "digits", *scene_args], SESSION_SIGNAL_HOST="777")[0] == 0)
     case("ator de outra máquina sem repo na cena recusa rc 3: não há a quem levar", far("nowhere", *scene_args)[0] == 3)
     case("destino com quebra de linha no fim recusa rc 2", far("repo-src--box-b\n", "--type", "ask-status")[0] == 2)
     count = len(os.listdir(core_box))
