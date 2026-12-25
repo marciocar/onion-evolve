@@ -257,6 +257,12 @@ SELFTEST_LOCAL=0; SELFTEST_FULL="${ONION_SELFTEST_FULL:-0}"; SELFTEST_LOCAL_WHY=
 # presa numa faixa só, estourou o teto de 25 min três vezes no PR #927. i/n = esta faixa roda as linhas
 # do manifest cujo índice % n == i; dentro dela, o SHARD dos workers fatia o que sobrou.
 SELFTEST_FIXTURES_LANE="${ONION_SELFTEST_FIXTURES_LANE:-}"
+# LOTE das fixtures `lint` (SAC-939): com pelo menos N linhas elegíveis na faixa, uma rodada só do lint julga todas;
+# 0 = uma rodada por fixture (a referência). 20 é o ponto de empate medido em CPU: a rodada inteira custa ~280 s e a
+# de uma fixture ~16 s.
+SELFTEST_FIXTURES_BATCH="${ONION_SELFTEST_FIXTURES_BATCH:-20}"
+[[ "${SELFTEST_FIXTURES_BATCH}" =~ ^[0-9]{1,4}$ ]] || { echo "ONION_SELFTEST_FIXTURES_BATCH='${SELFTEST_FIXTURES_BATCH}' inválido (0 a 9999): sigo uma a uma" >&2; SELFTEST_FIXTURES_BATCH=0; }
+SELFTEST_FIXTURES_BATCH=$(( 10#${SELFTEST_FIXTURES_BATCH} ))
 # papel do repo (core | adopted): lido do stamp; ausente = core. Famílias/fixtures core-only pulam com ⊘ no adotante.
 SELFTEST_ROLE="$(awk -F': *' '/^role:/{print $2; exit}' "${REPO_ROOT}/.claude/.onion-version" 2>/dev/null || true)"
 SELFTEST_CORE_ONLY_FAMILIES="public_machine_data,testing_state,ci_evidence,selftest_series,harness_inventory,resolve_target,kg_coverage,backlog_projection,radar_staleness,members_registry,research_lens,research_workflow,reconcile_inputs,regen_baselines,capability,role_bundle,outbox_channel,moat_boundary,moat_gate,baton_grant,golden_baton,a2a_invite_live,a2a_queue_live,bridge_hardening,stt_service,slack_persona,gokapi_oidc,migrate_python_service,materialize_repo,rules_registry,ops_citation_travel,gitattributes_eol,eol_gitattributes,kg_migrate_v3,act_signature,session_open,update_persona_hub,image_bridge,gokapi_upload,onion_attach,memory_mechanism,bridge_a2a_inbox,cycle_receipt,mutant_positive_control,onion_describe,adopter_versions,rerank_service"
@@ -273,7 +279,7 @@ if [ "${SELFTEST_CHILD}" = "1" ]; then
   SELFTEST_SNAPSHOT="${ONION_SELFTEST_SNAPSHOT:-}"; SELFTEST_INVENTORY_ENV="${ONION_SELFTEST_INVENTORY_ENV:-}"
   SELFTEST_DISK_REPORT="${ONION_SELFTEST_DISK_REPORT:-}"
 fi
-unset ONION_SELFTEST_CHILD ONION_SELFTEST_QUEUE ONION_SELFTEST_SHARD ONION_SELFTEST_FAMILIES ONION_SELFTEST_TIMING ONION_SELFTEST_JOBS ONION_SELFTEST_FIXTURES_LANE ONION_SELFTEST_FULL ONION_SELFTEST_SNAPSHOT ONION_SELFTEST_INVENTORY_ENV ONION_SELFTEST_DISK_REPORT
+unset ONION_SELFTEST_CHILD ONION_SELFTEST_QUEUE ONION_SELFTEST_SHARD ONION_SELFTEST_FAMILIES ONION_SELFTEST_TIMING ONION_SELFTEST_JOBS ONION_SELFTEST_FIXTURES_LANE ONION_SELFTEST_FIXTURES_BATCH ONION_SELFTEST_FULL ONION_SELFTEST_SNAPSHOT ONION_SELFTEST_INVENTORY_ENV ONION_SELFTEST_DISK_REPORT
 while [ $# -gt 0 ]; do
   case "$1" in
     --list) SELFTEST_LIST=1 ;;
@@ -1662,7 +1668,7 @@ if [ "${SELFTEST_JOBS}" -gt 1 ] && [ "${SELFTEST_CHILD}" = "0" ] && [ "${SELFTES
     for (( i=0; i<_j; i++ )); do
       TMPDIR="${BENCH_TMPBASE}" ONION_SELFTEST_CHILD=1 ONION_SELFTEST_FAMILIES="${_all_csv}" ONION_SELFTEST_STRICT="${STRICT}" \
         ONION_SELFTEST_QUEUE="${_tdir}/q" ONION_SELFTEST_SHARD="${i}/${_j}" ONION_SELFTEST_TIMING="${SELFTEST_TIMING}" \
-        ONION_SELFTEST_FIXTURES_LANE="${SELFTEST_FIXTURES_LANE}" \
+        ONION_SELFTEST_FIXTURES_LANE="${SELFTEST_FIXTURES_LANE}" ONION_SELFTEST_FIXTURES_BATCH="${SELFTEST_FIXTURES_BATCH}" \
         ONION_SELFTEST_SNAPSHOT="${SELFTEST_SNAPSHOT}" ONION_SELFTEST_INVENTORY_ENV="${SELFTEST_INVENTORY_ENV}" \
         ONION_SELFTEST_DISK_REPORT="${SELFTEST_DISK_REPORT}" \
         bash "${BASH_SOURCE[0]}" --child < /dev/null > "${_tdir}/${i}.out" 2>&1 &
@@ -1789,6 +1795,8 @@ if [ "${SELFTEST_CHILD}" = "1" ]; then
   echo "#ONION_SELFTEST_STARTUP retrato=$( [ -n "${_SNAPDIR}" ] && echo proprio || echo pai ) inventario=${_inv_from// /_}"
 fi
 _inv_get() { local v; v="$(grep "^$1=" <<< "${SELFTEST_INVENTORY_ENV}" || true)"; printf '%s' "${v#*=}"; }
+# função porque o lote (run_lint_batch) a refaz sobre o inventário do sandbox já com as fixtures dentro
+_ssot_load() {
 SSOT_CMD_TOTAL="$(_inv_get ONION_COMMANDS_TOTAL)"
 SSOT_CMD_DRIFT="$(( ${SSOT_CMD_TOTAL:-0} + 7 ))"   # offset != 0 → sempre divergente
 # __ONION_AGENTS_TOTAL__ → contagem real de agentes (usado por fixtures da frase
@@ -1808,6 +1816,8 @@ SSOT_KB_TOTAL="$(_inv_get ONION_KBS_TOTAL)"
 # feeders 'N skills' bare-ancorado, tabela invertida e 'Knowledge Bases (N documentos)').
 SSOT_SKILL_DRIFT="$(( ${SSOT_SKILL_TOTAL:-0} + 3 ))"
 SSOT_KB_DRIFT="$(( ${SSOT_KB_TOTAL:-0} + 5 ))"
+}
+_ssot_load
 
 record_pass() { PASS=$((PASS + 1)); echo "  ✓ ${1}"; }
 record_fail() { FAIL=$((FAIL + 1)); FAILED_CASES+=("${1}"); echo "  ✗ ${1} — ${2}"; }
@@ -1950,23 +1960,7 @@ _emit() { printf '%s\n' "$1" 2>/dev/null || true; }
 # ---------------------------------------------------------------------------
 # Modo lint — injeta a fixture no sandbox e assere por path
 # ---------------------------------------------------------------------------
-run_lint_fixture() {
-  local fixture="$1" target="$2" verdict="$3" keyword="$4" inject="${5:-}"
-  local src="${FIX_DIR}/${fixture}"
-  local dst_dir="${SANDBOX}/${target}"
-  # nome de injecao POR LINHA (6a coluna); vazio = o nome historico `.md`. A ancora de citacao
-  # acompanha: com nome custom ela e o nome INTEIRO (o lint imprime o path), senao segue o
-  # `INJECT_BASE` sem extensao, que e como as 110 linhas antigas casam.
-  local iname="${inject:-${INJECT_NAME}}"
-  local ianchor="${INJECT_BASE}"; [ -n "${inject}" ] && ianchor="${inject}"
-  local dst="${dst_dir}/${iname}"
-
-  if [ ! -f "${src}" ]; then
-    record_fail "${fixture}" "fixture inexistente: ${src}"
-    return
-  fi
-
-  mkdir -p "${dst_dir}"
+_fixture_render() {  # $1=origem $2=destino
   # Substitui placeholders de contagem pela SSOT derivada (ver bloco SSOT acima).
   # Fixtures sem placeholder passam intactas (sed é no-op).
   sed -e "s/__ONION_COMMANDS_TOTAL__/${SSOT_CMD_TOTAL}/g" \
@@ -1979,17 +1973,26 @@ run_lint_fixture() {
       -e "s/__ONION_KBS_DRIFT__/${SSOT_KB_DRIFT}/g" \
       -e "s/__ONION_AGENT_CATEGORIES_DRIFT__/${SSOT_AGENT_CATS_DRIFT}/g" \
       -e "s/__ONION_AGENT_CATEGORIES__/${SSOT_AGENT_CATS}/g" \
-      "${src}" > "${dst}"
+      "$1" > "$2"
+}
 
-  local out
-  out="$(bash "${SANDBOX}/.claude/validation/lint-artifacts.sh" --only="${dst}" 2>&1)" || true
+# _lint_run_complete <rc> <saída> — prova POSITIVA de que o lint chegou ao fim: rc 0 ou 1, o sumário, a linha de
+# veredito que combina com o rc, e tantas linhas VIOLATION quantas o sumário soma, nem uma a mais nem a menos. Sem a
+# prova, «nenhuma citação» de um lint morto passaria por aprovação em good/exempt. rc 1 = não provou, com o motivo.
+_lint_run_complete() {
+  local rc="$1" out="$2" total seen end
+  case "${rc}" in 0) end='^OK ✓' ;; 1) end='^FALHOU — ' ;; *) echo "rc=${rc}"; return 1 ;; esac
+  total="$(sed -n '/^=== Sumário ===$/,$ s/^  Total  *: \([0-9][0-9]*\)$/\1/p' <<< "${out}")"
+  [ -n "${total}" ] || { echo "rc=${rc} sem o sumário"; return 1; }
+  grep -qE "${end}" <<< "${out}" || { echo "rc=${rc} sem a linha de veredito"; return 1; }
+  seen="$(grep -c '^VIOLATION' <<< "${out}" || true)"
+  [ "${seen}" = "${total}" ] || { echo "o sumário soma ${total} e a saída tem ${seen} violações"; return 1; }
+}
 
-  rm -f "${dst}"
-
-  # Linhas de violação que citam o arquivo injetado (âncora-por-path)
-  local cited
-  cited="$(printf '%s\n' "${out}" | grep -F "${ianchor}" || true)"
-
+# _judge_lint_fixture <fixture> <origem> <verdict> <keyword> <saída> <linhas que citam a fixture> — o MESMO juiz para
+# a rodada de uma fixture e para o lote
+_judge_lint_fixture() {
+  local fixture="$1" src="$2" verdict="$3" keyword="$4" out="$5" cited="$6"
   case "${verdict}" in
     bad)
       if [ -z "${cited}" ]; then
@@ -2015,6 +2018,189 @@ run_lint_fixture() {
       record_fail "${fixture}" "verdict desconhecido '${verdict}'"
       ;;
   esac
+}
+
+run_lint_fixture() {
+  local fixture="$1" target="$2" verdict="$3" keyword="$4" inject="${5:-}"
+  local src="${FIX_DIR}/${fixture}"
+  fixture+="${6:-}"   # rótulo no nome do caso: a representante do lote sai como «<fixture> (--only)»
+  local dst_dir="${SANDBOX}/${target}"
+  # nome de injecao POR LINHA (6a coluna); vazio = o nome historico `.md`. A ancora de citacao
+  # acompanha: com nome custom ela e o nome INTEIRO (o lint imprime o path), senao segue o
+  # `INJECT_BASE` sem extensao, que e como as 110 linhas antigas casam.
+  local iname="${inject:-${INJECT_NAME}}"
+  local ianchor="${INJECT_BASE}"; [ -n "${inject}" ] && ianchor="${inject}"
+  local dst="${dst_dir}/${iname}"
+
+  if [ ! -f "${src}" ]; then
+    record_fail "${fixture}" "fixture inexistente: ${src}"
+    return
+  fi
+
+  mkdir -p "${dst_dir}"
+  _fixture_render "${src}" "${dst}"
+
+  local out rc=0 why
+  out="$(bash "${SANDBOX}/.claude/validation/lint-artifacts.sh" --only="${dst}" 2>&1)" || rc=$?
+
+  rm -f "${dst}"
+
+  if ! why="$(_lint_run_complete "${rc}" "${out}")"; then
+    record_fail "${fixture}" "o lint não chegou ao fim: ${why}"; return
+  fi
+  _judge_lint_fixture "${fixture}" "${src}" "${verdict}" "${keyword}" "${out}" "$(grep -F "${ianchor}" <<< "${out}" || true)"
+}
+
+# ---------------------------------------------------------------------------
+# LOTE do modo lint (SAC-939) — muitas fixtures no mesmo sandbox, UMA rodada do lint SEM --only
+# ---------------------------------------------------------------------------
+# Cada fixture entra com nome próprio e é julgada pelas linhas que citam esse nome. Três cuidados:
+#   · a âncora termina em letra (`…-b001z`), então nenhuma é prefixo de outra;
+#   · injetar agente, comando e KB MUDA as contagens da SSOT: os placeholders saem do inventário refeito com o lote
+#     já no lugar, senão toda `good` de contagem viraria divergência (8 casos, medido em 2026-12-25);
+#   · linha que cita DUAS fixtures (agregado de repo) não serve de prova para `bad`, e segue acusando `good`.
+_batch_anchor() { printf '%s-b%03dz' "${INJECT_BASE}" "$1"; }
+
+# _fixture_batchable <kind> <fixture> <inject> — 0 = entra no lote. Fora dele, com a razão:
+_fixture_batchable() {
+  [ "$1" = lint ] || return 1
+  # nome de injeção que não é o genérico pode ser justamente o que a regra julga: não se renomeia
+  case "$3" in ''|probe.*) ;; *) return 1 ;; esac
+  case "$2" in
+    # MEDIDO: sem --only a REGRA 110 (Índice da KB conta o que o disco tem) roda e cita, com razão, todo arquivo novo
+    # de concepts/ fora do índice; a rodada com --only não a exerce
+    r22-kb-links/good-valid-links.md) return 1 ;;
+  esac
+}
+
+# _batch_only_reps <lint> [cover <reps>] — quem do lote roda TAMBÉM sozinha com --only. O lote corre sem --only, então
+# não exerce o que uma regra faz com um arquivo só (mutantes de 2026-12-25, todos verdes no lote: `continue` na REGRA 71,
+# `-mindepth 1` na 1 e na 14, barra no fim da raiz na 51 e na 53, a chamada da 89 dentro de um `if` por ONLY_PATH).
+# Uma representante bad por REGRA, TODAS: adivinhar pelo código quais recortam por arquivo deixou passar a 89 e um
+# `FINDER=_find`. A regra da fixture sai do código do lint: a função chamada no nível do script cujo corpo, ou o das
+# funções que ela chama, contém o keyword.
+# LIMITE: é uma representante por regra, não por ramo. Regra com mais de um ramo (ou mais de uma raiz) que fique cega
+# em UM deles sob --only, e não no da representante, não é vista aqui; só o modo uma a uma
+# (ONION_SELFTEST_FIXTURES_BATCH=0) vê, e se houver fixture daquele ramo.
+# LIMITE 2: passa calada a bad cujo keyword só aparece no corpo de OUTRA regra, se além disso uma fixture ambígua apontar a certa.
+#   sem `cover`: entra `fixture\x1ftarget\x1fkeyword\x1finject` por linha (as bad do lote) e sai
+#     rep⇥<fixture>⇥<função[,função]|sem-regra>. Fixture que aponta várias regras, ou nenhuma, roda sempre.
+#   com `cover`: entram as linhas do lint que provaram as bad e sai, por linha, o que ficou sem representante. A regra
+#     aqui vem da CITAÇÃO («REGRA N», ou o texto da mensagem quando o lint não a numera), não do keyword; regra que
+#     não se reconhece também sai. Saída vazia = tudo coberto.
+# rc ≠ 0 = não derivou.
+_batch_only_reps() {
+  python3 -I -c '
+import re, sys
+funcs, rule_of, top, fn, pend = {}, {}, [], None, None
+for line in open(sys.argv[1], encoding="utf-8").read().split("\n"):
+    head = re.match(r"( *)([A-Za-z_]\w*)\(\) ?\{(.*)$", line)
+    rule = re.match(r"# REGRA (\d+) — ", line)
+    if rule: pend = rule[1]
+    if head and fn is None:
+        funcs[head[2]] = [head[3]]
+        rule_of[head[2]] = pend
+        if not head[3].rstrip().endswith("}"): fn, close = head[2], head[1] + "}"
+    elif fn is not None and line.startswith(close): fn = None
+    elif line.lstrip().startswith("#"): pass
+    elif fn is not None: funcs[fn].append(line)
+    else: top.append(line)
+# corpo cortado no meio vazaria para fora da função, e a regra sumiria calada
+if fn is not None or any(re.match(r"\s+local ", l) for l in top): sys.exit("não separei as funções do lint")
+body = {f: "\n".join(b) for f, b in funcs.items()}
+called = lambda text: {g for g in funcs if re.search(r"(?<![\w.\-/$])" + g + r"(?![\w\-./])", text)}
+calls = {f: called(b) for f, b in body.items()}
+def reach(f):
+    seen, stack = set(), [f]
+    while stack:
+        g = stack.pop()
+        if g in seen or g == "violation": continue
+        seen.add(g); stack += calls[g]
+    return seen
+rules = {}
+for f in {m[1] for l in top for m in [re.match(r"\s*([A-Za-z_]\w*)", l)] if m and m[1] in funcs}:
+    inside = reach(f)
+    if not any("violation" in calls[g] for g in inside): continue
+    rules[f] = "\n".join(body[g] for g in inside)
+if not rules: sys.exit("nenhuma regra achada no lint")
+lines = [l for l in sys.stdin.read().split("\n") if l]
+if sys.argv[2:3] == ["cover"]:
+    covered = {f for l in sys.argv[3].split("\n") if l.startswith("rep\t") for f in l.split("\t")[2].split(",")}
+    def fragment(call):   # o maior trecho literal da mensagem de um violation()
+        return max(re.split(r"\$\{[^}]*\}|\$\([^)]*\)|\$\w+|[\"\\]", call), key=len)
+    said = {f: {fragment(l.split("violation ", 1)[1]) for l in rules[f].split("\n") if re.search(r"\bviolation ", l)} for f in rules}
+    gaps = set()
+    for line in lines:
+        num = re.search(r": REGRA (\d+) ", line)
+        if num: hit = {f for f in rules if rule_of[f] == num[1]}
+        else: hit = {f for f in rules if any(len(x) > 7 and x in line for x in said[f])}
+        name = "REGRA " + num[1] if num else line[:120]
+        if not hit: gaps.add("regra não reconhecida: " + name)
+        elif not hit & covered: gaps.add(name + " (" + ",".join(sorted(hit)) + ")")
+    print("\n".join(sorted(gaps)))
+    sys.exit()
+rows, picked = [], {}
+for line in lines:
+    fixture, _, keyword, _ = line.split("\x1f")
+    num = re.match(r"REGRA (\d+)", keyword)
+    hit = {f for f in rules if (rule_of[f] == num[1] if num else keyword and keyword in rules[f])}
+    rows.append((fixture, hit))
+    if not hit: picked[fixture] = {"sem-regra"}
+    elif len(hit) > 1: picked[fixture] = hit
+for f in rules:   # só a fixture que aponta uma regra só a prova: a ambígua roda sozinha e não dispensa a representante de ninguém
+    first = next((x for x, hit in rows if hit == {f}), None)
+    if first: picked.setdefault(first, set()).add(f)
+for x in sorted(picked): print("rep", x, ",".join(sorted(picked[x])), sep="\t")
+' "$@"
+}
+
+LINT_BATCH_REPS=""   # a saída de _batch_only_reps para as linhas desta faixa
+LINT_BATCH_ROWS=()   # fixture, target, verdict, keyword e inject, separados por \x1f
+run_lint_batch() {
+  local row k=0 fixture target verdict keyword inject src iname why="" out="" rc=0 cited anchor proved=""
+  local -a dsts=() rows=()
+  local SELFTEST_INVENTORY_ENV="" SSOT_CMD_TOTAL="" SSOT_CMD_DRIFT="" SSOT_AGENT_TOTAL="" SSOT_AGENT_DRIFT="" \
+        SSOT_AGENT_CATS="" SSOT_AGENT_CATS_DRIFT="" SSOT_SKILL_TOTAL="" SSOT_KB_TOTAL="" SSOT_SKILL_DRIFT="" SSOT_KB_DRIFT=""
+  for row in "${LINT_BATCH_ROWS[@]}"; do
+    IFS=$'\x1f' read -r fixture target verdict keyword inject <<< "${row}"
+    src="${FIX_DIR}/${fixture}"
+    if [ ! -f "${src}" ]; then record_fail "${fixture}" "fixture inexistente: ${src}"; continue; fi
+    k=$(( k + 1 )); iname="${inject:-${INJECT_NAME}}"
+    mkdir -p "${SANDBOX}/${target}"
+    rows+=("${row}"); dsts+=("${SANDBOX}/${target}/$(_batch_anchor "${k}").${iname#*.}")
+    cp "${src}" "${dsts[-1]}"
+  done
+  [ "${#rows[@]}" -gt 0 ] || return 0
+  SELFTEST_INVENTORY_ENV="$(bash "${SANDBOX}/.claude/validation/inventory.sh" --env 2>/dev/null)" || SELFTEST_INVENTORY_ENV=""
+  _ssot_load
+  if [[ ! "${SSOT_CMD_TOTAL}" =~ ^[1-9][0-9]*$ ]]; then why="inventory.sh --env não respondeu com o lote injetado"
+  else
+    for k in "${!rows[@]}"; do _fixture_render "${FIX_DIR}/${rows[k]%%$'\x1f'*}" "${dsts[k]}"; done
+    out="$(bash "${SANDBOX}/.claude/validation/lint-artifacts.sh" 2>&1)" || rc=$?
+    why="$(_lint_run_complete "${rc}" "${out}")" || why="${why:-sem motivo declarado}"
+  fi
+  rm -f "${dsts[@]}"
+  echo "  lote: ${#rows[@]} fixtures lint numa rodada (rc=${rc})"
+  for k in "${!rows[@]}"; do
+    IFS=$'\x1f' read -r fixture target verdict keyword inject <<< "${rows[k]}"
+    if [ -n "${why}" ]; then record_fail "${fixture}" "LOTE SEM VEREDITO, o lint não chegou ao fim: ${why}"; continue; fi
+    anchor="$(_batch_anchor $(( k + 1 )))"
+    cited="$(grep -F "${anchor}" <<< "${out}" || true)"
+    [ "${verdict}" != bad ] || cited="$(awk -v own="${anchor}" -v base="${INJECT_BASE}-b" \
+      '{ rest=$0; gsub(own, "", rest); if (!index(rest, base)) print }' <<< "${cited}")"
+    _judge_lint_fixture "${fixture}" "${FIX_DIR}/${fixture}" "${verdict}" "${keyword}" "${out}" "${cited}"
+    [ "${verdict}" != bad ] || proved+="$(grep -F -- "${keyword}" <<< "${cited}" || true)"$'\n'
+  done
+  [ -n "${why}" ] || _batch_reps_cover "${proved}"
+}
+
+# _batch_reps_cover <linhas que provaram as bad> — a conferência pelo OUTRO lado, a citação do lint (ver _batch_only_reps)
+_batch_reps_cover() {
+  local gaps
+  if ! gaps="$(_batch_only_reps "${SANDBOX}/.claude/validation/lint-artifacts.sh" cover "${LINT_BATCH_REPS}" <<< "$1" 2>&1)"; then
+    record_fail "lote: representantes com --only" "não conferi: ${gaps:-sem motivo}"
+  elif [ -n "${gaps}" ]; then record_fail "lote: representantes com --only" "sem representante: ${gaps//$'\n'/ · }"
+  else record_pass "lote: toda regra citada tem representante com --only"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -40316,7 +40502,24 @@ run_fixtures_selftests() {
 local _shard_i=0 _shard_n=1 _shard_k=0 _lane_i=0 _lane_n=1 _lane_k=0
 case "${SELFTEST_SHARD:-}" in */*) _shard_i="${SELFTEST_SHARD%/*}"; _shard_n="${SELFTEST_SHARD#*/}" ;; esac
 case "${SELFTEST_FIXTURES_LANE:-}" in */*) _lane_i="${SELFTEST_FIXTURES_LANE%/*}"; _lane_n="${SELFTEST_FIXTURES_LANE#*/}" ;; esac
+local _batch=0 _in_batch=0 _eligible=0 _bad_rows="" _rep_why=""
+LINT_BATCH_ROWS=(); LINT_BATCH_REPS=""
 if [ -f "${MANIFEST}" ]; then
+  # quantas linhas da FAIXA entram no lote: a mesma leitura e o mesmo índice do laço de baixo
+  if [ "${SELFTEST_FIXTURES_BATCH}" -gt 0 ]; then
+    while IFS=$'\t' read -r kind fixture target verdict keyword inject || [ -n "${kind:-}" ]; do
+      case "${kind:-}" in ''|'#'*|kind) continue ;; esac
+      [ "${inject:-}" = "-" ] && inject=""
+      _lane_k=$(( _lane_k + 1 ))
+      [ $(( (_lane_k - 1) % _lane_n )) -eq "${_lane_i}" ] || continue
+      if _fixture_batchable "${kind}" "${fixture}" "${inject:-}"; then
+        _eligible=$(( _eligible + 1 ))
+        [ "${verdict}" != bad ] || _bad_rows+="${fixture}"$'\x1f'"${target}"$'\x1f'"${keyword:-}"$'\x1f'"${inject:-}"$'\n'
+      fi
+    done < "${MANIFEST}"
+    _lane_k=0
+    [ "${_eligible}" -lt "${SELFTEST_FIXTURES_BATCH}" ] || _batch=1
+  fi
   # 6a coluna OPCIONAL `inject` (2026-09-23): o nome do arquivo injetado era FIXO em
   # `selftest-fixture-probe.md`, e isso tornava o §11.1 de commands.md INSATISFAZIVEL para toda guarda
   # cujo universo nao seja `.md` — a REGRA 89 (Rodada de radar selada reconcilia o corpus que superou
@@ -40340,8 +40543,16 @@ if [ -f "${MANIFEST}" ]; then
     [ "${inject:-}" = "-" ] && inject=""
     _lane_k=$(( _lane_k + 1 ))
     [ $(( (_lane_k - 1) % _lane_n )) -eq "${_lane_i}" ] || continue   # faixa da matriz primeiro
-    _shard_k=$(( _shard_k + 1 ))
-    [ $(( (_shard_k - 1) % _shard_n )) -eq "${_shard_i}" ] || continue
+    # com lote, o worker 0 fica com ele inteiro e as linhas de fora se repartem entre os outros
+    _in_batch=0
+    if [ "${_batch}" -eq 1 ] && _fixture_batchable "${kind}" "${fixture}" "${inject:-}"; then
+      _in_batch=1; [ "${_shard_i}" -eq 0 ] || continue
+    else
+      _shard_k=$(( _shard_k + 1 ))
+      if [ "${_batch}" -eq 1 ] && [ "${_shard_n}" -gt 1 ]; then
+        [ $(( (_shard_k - 1) % (_shard_n - 1) + 1 )) -eq "${_shard_i}" ] || continue
+      else [ $(( (_shard_k - 1) % _shard_n )) -eq "${_shard_i}" ] || continue; fi
+    fi
     # CORE-ONLY no adotante (Q_SELFTEST_VENDORIZADO_INSATISFAZIVEL_NO_ADOTANTE, cura (a), 2026-09-03): em repo
     # derivado (role: adopted no stamp) o inventory_scope_excluded() do lint exclui tudo fora de docs/onion/, logo as
     # fixtures de contagem (r16) e de links de evolução (r22) são INSATISFAZÍVEIS lá — medido no 1º adotante
@@ -40365,7 +40576,8 @@ if [ -f "${MANIFEST}" ]; then
         record_skip "fixtures: ${fixture} — sem docs/onion/radar-baselines.yaml a REGRA 89 não tem objeto aqui"; continue; fi ;;
     esac
     case "${kind}" in
-      lint)     run_lint_fixture "${fixture}" "${target}" "${verdict}" "${keyword:-}" "${inject:-}" ;;
+      lint)     if [ "${_in_batch}" -eq 1 ]; then LINT_BATCH_ROWS+=("${fixture}"$'\x1f'"${target}"$'\x1f'"${verdict}"$'\x1f'"${keyword:-}"$'\x1f'"${inject:-}")
+                else run_lint_fixture "${fixture}" "${target}" "${verdict}" "${keyword:-}" "${inject:-}"; fi ;;
       fix)      run_fix_fixture "${fixture}" "${target}" "${verdict}" ;;
       contract) run_contract_fixture "${fixture}" "${verdict}" ;;
       members)  run_members_fixture "${fixture}" "${verdict}" ;;
@@ -40374,6 +40586,20 @@ if [ -f "${MANIFEST}" ]; then
       *)        record_fail "${fixture:-?}" "kind desconhecido '${kind}'" ;;
     esac
   done < "${MANIFEST}"
+  if [ "${_batch}" -eq 1 ]; then
+    if ! LINT_BATCH_REPS="$(_batch_only_reps "${SANDBOX}/.claude/validation/lint-artifacts.sh" <<< "${_bad_rows}" 2>&1)"; then
+      _rep_why="${LINT_BATCH_REPS:-sem motivo}"; LINT_BATCH_REPS=""
+      [ "${_shard_i}" -ne 0 ] || record_fail "lote: representantes com --only" "não derivei a lista: ${_rep_why}"
+    fi
+    # as representantes entram na repartição como linhas a mais
+    while IFS=$'\x1f' read -r fixture target keyword inject; do
+      [ -n "${fixture}" ] && grep -qF $'rep\t'"${fixture}"$'\t' <<< "${LINT_BATCH_REPS}" || continue
+      _shard_k=$(( _shard_k + 1 ))
+      if [ "${_shard_n}" -gt 1 ]; then [ $(( (_shard_k - 1) % (_shard_n - 1) + 1 )) -eq "${_shard_i}" ] || continue; fi
+      run_lint_fixture "${fixture}" "${target}" bad "${keyword}" "${inject}" " (--only)"
+    done <<< "${_bad_rows}"
+  fi
+  if [ "${#LINT_BATCH_ROWS[@]}" -gt 0 ]; then run_lint_batch; fi
 else
   record_skip "fixtures: manifest ausente → loop de fixture pulado (core-only; adotante não vendoriza fixtures/)"
 fi
@@ -44327,6 +44553,191 @@ PYMUT
   if grep -qx '#ONION_SELFTEST_COUNTS 1 0 0' <<< "${out}"; then
     record_pass "selftest-lanes: (n3) faixa 1/2 × worker 0/2 ⇒ um quarto do manifest (1 de 4)"
   else record_fail "selftest-lanes: (n3) faixa × worker" "$(printf '%s\n' "${out}" | tail -1 | cut -c1-100)"; fi
+
+  # (n4) LOTE das fixtures lint (SAC-939), com um lint FALSO: acusa cada fixture que tenha a palavra «violates».
+  #      Dez fixtures, para `b1` e `b10` existirem; a 1ª é good e a 10ª é bad (a âncora prefixo de outra).
+  local bd="${d}/zz-batch" bi bv bo
+  mkdir -p "${bd}/fx" "${bd}/sb/.claude/validation"
+  printf 'echo ONION_COMMANDS_TOTAL=5\n' > "${bd}/sb/.claude/validation/inventory.sh"
+  cat > "${bd}/sb/.claude/validation/lint-artifacts.sh" <<'FAKE'
+root="$(cd "$(dirname "$0")/../.." && pwd)"; n=0
+for f in "${root}"/docs/*.md; do
+  if grep -q violates "$f"; then echo "VIOLATION: docs/${f##*/}: regra falsa"; n=$((n+1)); fi
+  if [ "${FAKE_DIE:-}" = "$n" ]; then exit "${FAKE_RC:-2}"; fi
+done
+[ -z "${FAKE_SHARED:-}" ] || { echo "VIOLATION: docs/index.md: regra falsa em" "${root}"/docs/*.md; n=$((n+1)); }
+[ -n "${FAKE_NOSUM:-}" ] || { echo "=== Sumário ==="; echo "  Total          : $(( n + ${FAKE_LOST:-0} ))"; }
+[ -z "${FAKE_NOEND:-}" ] || exit 1
+[ "$n" -gt 0 ] || { echo "OK ✓"; exit 0; }
+echo "FALHOU — ${n}"; exit "${FAKE_ENDRC:-1}"
+FAKE
+  _batch_probe() (  # $1=fixtures com «violates» · $2=código a avaliar antes (mutante) → as linhas ✓/✗ do lote
+    _batch_reps_cover() { :; }   # a conferência das representantes tem caso próprio, o (n10)
+    SANDBOX="${bd}/sb"; FIX_DIR="${bd}/fx"; PASS=0; FAIL=0; FAILED_CASES=(); LINT_BATCH_ROWS=()
+    for bi in 1 2 3 4 5 6 7 8 9 10; do
+      case " $1 " in *" ${bi} "*) echo violates ;; *) echo clean ;; esac > "${FIX_DIR}/f${bi}.md"
+      bv=good; [ "${bi}" -lt 9 ] || bv=bad
+      LINT_BATCH_ROWS+=("f${bi}.md"$'\x1f'docs$'\x1f'"${bv}"$'\x1f'"$([ "${bv}" = good ] || echo "regra falsa")"$'\x1f')
+    done
+    eval "${2:-:}"; run_lint_batch; echo "soma ${PASS} ${FAIL}"
+  )
+  bo="$(_batch_probe "9 10")"
+  if grep -qx 'soma 10 0' <<< "${bo}" && [ -z "$(ls "${bd}/sb/docs")" ]; then record_pass "selftest-lanes: (n4) lote: 8 good e 2 bad numa rodada, 10 vereditos certos e o sandbox limpo"
+  else record_fail "selftest-lanes: (n4) lote" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+  bo="$(_batch_probe "9 10" "_batch_anchor() { printf '%s-b%d' \"\${INJECT_BASE}\" \"\$1\"; }")"
+  if grep -qx 'soma 9 1' <<< "${bo}" && grep -q '✗ f1.md' <<< "${bo}"; then record_pass "selftest-lanes: (n4-MUT) âncora sem o fecho: a f1 leva a culpa da f10, então o fecho é load-bearing"
+  else record_fail "selftest-lanes: (n4-MUT) âncora prefixo" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+  bo="$(_batch_probe "4 9 10")"
+  if grep -qx 'soma 9 1' <<< "${bo}" && grep -q '✗ f4.md' <<< "${bo}"; then record_pass "selftest-lanes: (n5) a good que passa a violar é acusada pelo nome, e só ela"
+  else record_fail "selftest-lanes: (n5) good que viola" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+  bo="$(_batch_probe "9")"
+  if grep -qx 'soma 9 1' <<< "${bo}" && grep -q '✗ f10.md' <<< "${bo}"; then record_pass "selftest-lanes: (n6) a bad que deixa de violar reprova no lote"
+  else record_fail "selftest-lanes: (n6) bad calada" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+  # (n7) a prova de fim, UMA checagem por caso: a falha dela reprova as 10 com o motivo dela, e o mutante sem aquela
+  #      linha da função perde o motivo
+  local bcase benv bwhy bcut
+  while IFS='|' read -r bcase benv bwhy bcut; do
+    [ -n "${bcase}" ] || continue
+    bo="$(_batch_probe "9 10" "export ${benv}")"
+    bi="$(_batch_probe "9 10" "export ${benv}; eval \"\$(declare -f _lint_run_complete | sed '${bcut}')\"")"
+    if grep -qx 'soma 0 10' <<< "${bo}" && [ "$(grep -cF "${bwhy}" <<< "${bo}")" -eq 10 ] \
+       && grep -q '^soma ' <<< "${bi}" && ! grep -qF "${bwhy}" <<< "${bi}"; then record_pass "selftest-lanes: (n7) ${bcase} ⇒ as 10 reprovam por isso, e o mutante sem a checagem não"
+    else record_fail "selftest-lanes: (n7) ${bcase}" "SUT: $(tail -2 <<< "${bo}" | tr '\n' '|' | cut -c1-200) · mutante: $(tail -1 <<< "${bi}")"; fi
+  done <<'N7'
+lint com sumário e veredito, mas rc 2|FAKE_ENDRC=2|chegou ao fim: rc=2|s/^ *1)$/*)/
+rc 1 sem o sumário|FAKE_NOSUM=1|rc=1 sem o sumário|/-n "${total}"/,/};*$/d
+rc 1 sem a linha de veredito|FAKE_NOEND=1|rc=1 sem a linha de veredito|/-qE "${end}"/,/};*$/d
+uma linha VIOLATION a menos que o sumário|FAKE_LOST=1|o sumário soma 3 e a saída tem 2|s/"${seen}" = "${total}"/"${seen}" -le "${total}"/
+uma linha VIOLATION a mais que o sumário|FAKE_LOST=-1|o sumário soma 1 e a saída tem 2|s/"${seen}" = "${total}"/"${seen}" -ge "${total}"/
+N7
+  # (n8) linha de agregado que cita todas: acusa as good e não serve de prova para a bad calada
+  bo="$(_batch_probe "" "export FAKE_SHARED=1")"
+  if grep -qx 'soma 0 10' <<< "${bo}"; then record_pass "selftest-lanes: (n8) linha que cita várias fixtures acusa a good e não aprova a bad"
+  else record_fail "selftest-lanes: (n8) linha agregada" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+  # (n9) representantes com --only, num lint falso: uma por regra (901 a 903), e a 904 e a 905 dividem a função que
+  #      acusa, então as duas fixtures rodam. A fixture com keyword que não aponta regra roda também
+  cat > "${bd}/rules.sh" <<'FAKE'
+violation() { echo "VIOLATION: $2"; }
+# REGRA 901 — A
+check_a() {
+  violation HARD "x" "frase alfa"
+}
+check_a
+# REGRA 902 — B
+check_b() {
+  violation HARD "x" "frase beta"
+}
+check_b
+# REGRA 903 — C
+check_c() {
+  # frase zeta só em comentário não aponta a regra
+  violation HARD "x" "frase gama"
+}
+check_c
+# REGRA 904 — D
+_shared() {
+  violation HARD "x" "frase delta ${1} quebrada"
+}
+check_d() {
+  _shared d
+}
+# REGRA 905 — E
+check_e() {
+  _shared e
+}
+check_d
+check_e
+FAKE
+  local brows
+  brows="$(printf '%s\x1fdocs\x1f%s\x1f\n' a1.md 'frase alfa' a2.md 'frase alfa' b1.md 'REGRA 902' c1.md 'frase gama' c2.md 'frase gama' d1.md 'frase delta' e1.md 'frase delta' z1.md 'frase zeta')"
+  bo="$(_batch_only_reps "${bd}/rules.sh" <<< "${brows}" 2>&1 | tr '\t\n' ':|')"
+  if [ "${bo}" = 'rep:a1.md:check_a|rep:b1.md:check_b|rep:c1.md:check_c|rep:d1.md:check_d,check_e|rep:e1.md:check_d,check_e|rep:z1.md:sem-regra|' ]; then
+    record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra, e roda a fixture ambígua e a sem regra"
+  else record_fail "selftest-lanes: (n9) representantes" "${bo:0:300}"; fi
+  # (n9b) keyword curto de outra regra (alfa) casa a mensagem da 906: a fixture vira ambígua, e a 901 e a 906 seguem com a
+  #       representante própria. O mutante devolve a derivação que dava a ambígua por prova das duas
+  { cat "${bd}/rules.sh"; printf '%s\n' '# REGRA 906 — F' 'check_f() {' '  violation HARD "x" "frase epsilon, alfa tardia"' '}' 'check_f'; } > "${bd}/rules-amb.sh"
+  local bamb bfn; bamb="$(printf '%s\x1fdocs\x1f%s\x1f\n' m1.md 'alfa' a1.md 'frase alfa' f1.md 'frase epsilon')"
+  bo="$(_batch_only_reps "${bd}/rules-amb.sh" <<< "${bamb}" 2>&1 | tr '\t\n' ':|')"
+  if [ "${bo}" = 'rep:a1.md:check_a|rep:f1.md:check_f|rep:m1.md:check_a,check_f|' ]; then
+    record_pass "selftest-lanes: (n9b) a fixture ambígua não tira a representante das regras que ela aponta"
+  else record_fail "selftest-lanes: (n9b) ambígua" "${bo:0:300}"; fi
+  bfn="$(declare -f _batch_only_reps)"
+  bo="$(eval "${bfn/for f in rules:/for f in rules.keys() - \{g for hit in picked.values() for g in hit\}:}"
+        [ "$(declare -f _batch_only_reps)" != "${bfn}" ] || { echo "mutante não aplicou"; exit 0; }
+        _batch_only_reps "${bd}/rules-amb.sh" <<< "${bamb}" 2>&1 | tr '\t\n' ':|')"
+  if [ "${bo}" = 'rep:m1.md:check_a,check_f|' ]; then record_pass "selftest-lanes: (n9b-MUT) com a ambígua contando como prova, a 901 e a 906 ficam sem representante"
+  else record_fail "selftest-lanes: (n9b-MUT)" "${bo:0:300}"; fi
+  # (n10) a conferência pela citação: cada linha sem representante sai pelo nome; coberta, não sai
+  local bbad="" bline bwant breps=$'rep\ta1.md\tcheck_a\nrep\td1.md\tcheck_d,check_e'
+  while IFS='|' read -r bline bwant; do
+    bo="$(_batch_only_reps "${bd}/rules.sh" cover "${breps}" <<< "VIOLATION: docs/x.md: ${bline}" 2>&1)" || bo="rc≠0 ${bo}"
+    [ "${bo}" = "${bwant}" ] || bbad+="[${bline}: '${bo}' em vez de '${bwant}']"
+  done <<'N10'
+REGRA 901 (A): frase alfa|
+REGRA 902 (B): frase beta|REGRA 902 (check_b)
+REGRA 999 (Z): frase|regra não reconhecida: REGRA 999
+frase gama|VIOLATION: docs/x.md: frase gama (check_c)
+frase delta d quebrada|
+texto que nenhuma regra diz|regra não reconhecida: VIOLATION: docs/x.md: texto que nenhuma regra diz
+N10
+  cp "${bd}/rules.sh" "${bd}/sb/.claude/validation/lint-artifacts.sh"
+  bo="$(SANDBOX="${bd}/sb"; LINT_BATCH_REPS="${breps}"; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
+  [[ "${bo}" == *✗*'REGRA 902 (check_b)'* ]] || bbad+="[o lote não reprovou: ${bo:0:160}]"
+  if [ -z "${bbad}" ]; then record_pass "selftest-lanes: (n10) regra citada sem representante, ou não reconhecida, reprova pelo nome"
+  else record_fail "selftest-lanes: (n10) regra sem representante" "${bbad:0:400}"; fi
+  # (n11) e (n12) o caminho inteiro (derivar, rodar a representante, rodar o lote) num lint falso que EXECUTA: a 911 usa
+  #       o _find e a 912 varre o repo sem recorte nenhum. O mutante cega a regra só sob --only: o lote segue ✓ nela e
+  #       a representante reprova
+  cat > "${bd}/only.sh" <<'FAKE'
+ONLY_PATH=""; case "${1:-}" in --only=*) ONLY_PATH="${1#--only=}" ;; esac
+root="$(cd "$(dirname "$0")/../.." && pwd)"; n=0
+_find() {
+  if [ -z "${ONLY_PATH}" ]; then printf '%s\n' "$1"/*.md; return 0; fi
+  case "${ONLY_PATH}" in "$1"/*) printf '%s\n' "${ONLY_PATH}" ;; esac
+}
+violation() { echo "VIOLATION: ${2#"${root}"/}: $3"; n=$((n+1)); }
+# REGRA 911 — G
+check_g() {
+  local f
+  while IFS= read -r f; do if grep -qs gama "$f"; then violation HARD "$f" "REGRA 911 (G): frase gama"; fi; done < <(_find "${root}/docs")
+}
+check_g
+# REGRA 912 — H
+check_h() {
+  local f
+  for f in "${root}"/docs/*.md; do if grep -qs teta "$f"; then violation HARD "$f" "REGRA 912 (H): frase teta"; fi; done
+}
+check_h
+echo "=== Sumário ==="; echo "  Total          : ${n}"
+[ "$n" -gt 0 ] || { echo "OK ✓"; exit 0; }
+echo "FALHOU — ${n}"; exit 1
+FAKE
+  printf 'gama\n' > "${bd}/fx/g.md"; printf 'teta\n' > "${bd}/fx/h.md"
+  _only_probe() (  # $1=lint → as linhas ✓/✗ das representantes e do lote
+    cp "$1" "${bd}/sb/.claude/validation/lint-artifacts.sh"
+    SANDBOX="${bd}/sb"; FIX_DIR="${bd}/fx"; PASS=0; FAIL=0; FAILED_CASES=()
+    LINT_BATCH_ROWS=(g.md$'\x1f'docs$'\x1f'bad$'\x1f''frase gama'$'\x1f' h.md$'\x1f'docs$'\x1f'bad$'\x1f''REGRA 912'$'\x1f')
+    LINT_BATCH_REPS="$(_batch_only_reps "$1" <<< $'g.md\x1fdocs\x1ffrase gama\x1f\nh.md\x1fdocs\x1fREGRA 912\x1f')"
+    if grep -q $'^rep\tg.md\t' <<< "${LINT_BATCH_REPS}"; then run_lint_fixture g.md docs bad 'frase gama' "" " (--only)"; fi
+    if grep -q $'^rep\th.md\t' <<< "${LINT_BATCH_REPS}"; then run_lint_fixture h.md docs bad 'REGRA 912' "" " (--only)"; fi
+    run_lint_batch; echo "soma ${PASS} ${FAIL}"
+  )
+  sed 's/^check_h$/if [ -z "${ONLY_PATH}" ]; then\n  check_h\nfi/' "${bd}/only.sh" > "${bd}/only-guard.sh"
+  sed -e 's/^check_g$/FINDER=_find\ncheck_g/' -e 's|_find "${root}/docs")|"${FINDER}" "${root}/docs/")|' "${bd}/only.sh" > "${bd}/only-finder.sh"
+  bo="$(_only_probe "${bd}/only.sh")"
+  if _mutant_clean_control "selftest-lanes: (n11)" "$(grep -qx 'soma 5 0' <<< "${bo}" && echo 0 || echo 1)" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; then
+    while IFS='|' read -r bcase benv bwhy; do
+      bo="$(_only_probe "${bd}/${benv}")"
+      if ! cmp -s "${bd}/only.sh" "${bd}/${benv}" && grep -qx 'soma 4 1' <<< "${bo}" && grep -qF "✗ ${bwhy} (--only)" <<< "${bo}" \
+         && grep -qx "  ✓ ${bwhy}" <<< "${bo}"; then record_pass "selftest-lanes: ${bcase} ⇒ o lote não vê, a representante reprova"
+      else record_fail "selftest-lanes: ${bcase}" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+    done <<'N11'
+(n11) a chamada da regra sem recorte dentro de um if por ONLY_PATH (o mutante da REGRA 89)|only-guard.sh|h.md
+(n12) o _find chamado por variável, com barra no fim da raiz (o mutante do FINDER)|only-finder.sh|g.md
+N11
+  fi
+  unset -f _batch_probe _only_probe; rm -rf "${d}/zz-batch"
 
   # ── (o)-(q) --report: o relatório legível por máquina não pode custar a integridade da suíte ──
   #
