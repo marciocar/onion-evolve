@@ -270,8 +270,8 @@ cmd_run() {
       fams="$(sed -n 's/^familias=//p' <<< "${sel}")"
       [ -n "${fams}" ] || { say "a seleção da bancada não respondeu — recuso publicar selftest-gate"; echo "outcome=bancada"; echo "sha=${tip}"; exit 5; }
       say "bancada: $(sed -n 's/^nivel=//p' <<< "${sel}") (${fams})"
-      if [ "${fams}" = ALL ]; then out="$(bash .claude/validation/lint-selftest.sh 2>&1)"
-      else out="$(ONION_SELFTEST_FAMILIES="${fams}" bash .claude/validation/lint-selftest.sh 2>&1)"; fi \
+      if [ "${fams}" = ALL ]; then out="$(bash .claude/validation/lint-selftest.sh --jobs auto 2>&1)"
+      else out="$(ONION_SELFTEST_FAMILIES="${fams}" bash .claude/validation/lint-selftest.sh --jobs auto 2>&1)"; fi \
         || { say "a bancada reprovou o candidato:"; grep -m5 '✗' <<< "${out}" >&2 || true; echo "outcome=bancada"; echo "sha=${tip}"; exit 5; }
     fi
     # SÓ AGORA os checks: publicar antes de provar seria o check dizendo o que ninguém mediu
