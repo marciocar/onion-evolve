@@ -83249,7 +83249,7 @@ _family run_member_class_selftests
 # veredito for o da série e se trabalhador morto NUNCA sair verde. O sandbox é um repo mínimo com juízes de fixture (os
 # de verdade têm as famílias deles): (a) limpo e (b) com violações em 3 regras paralelas e 1 em série, série e paralelo
 # dão stdout, stderr, rc e ONION_LINT_HARD_FILE iguais; (c) o «não se aplica» do papel; (d) trabalhador morto; (e) lint
-# interrompido não deixa processo nem pasta; (f) espera estourada; (g) tempo por regra; (h) valor inválido; (j) regra que
+# interrompido não deixa processo nem pasta, (e2) nem quando o sinal chega no registro do trabalhador; (f) espera estourada; (g) tempo por regra; (h) valor inválido; (j) regra que
 # morre. Roda DENTRO da família lint_timing: família própria seria a 52ª ligada ao resíduo pelo fecho do
 # lint-artifacts.sh, e o teto de 51 (selector_per_file) é catraca. Mutantes: ignorar o rc, perder a contagem, trocar a ordem de junção, trabalhador morto que passa. Controle: vizinha também lenta em (f).
 _lint_parallel_cases() {
@@ -83273,7 +83273,7 @@ _lint_parallel_cases() {
   _lp_mut() { python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a,n=sys.argv[3],sys.argv[4]
 if s.count(a)!=1: sys.exit(3)
-open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "${lint}" "${v}/$1" "$2" "$3"; }
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "${4:-${lint}}" "${v}/$1" "$2" "$3"; }   # $4 = fonte, se não for o lint
   _lp_group='pg="$(ps -o pgid= -p $$ | tr -d " ")"; echo "${pg}" > "${LP}/pgid"'
   # (a) repo sem violação plantada
   _lp_judge kg-born-marker.sh 'exit 0'
@@ -83313,19 +83313,42 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,n))' "${lint}" "${v}/$1
   else record_fail "lint-parallel: (d-MUT)" "não aplicou ou não mudou o veredito"; fi
   # (e) lint interrompido: TERM (o trap encerra) e KILL (o vigia do trabalhador encerra)
   _lp_judge kg-born-marker.sh 'echo $$ > "${LP}/judge.pid"; exec sleep 50'
-  local sig alive left
+  local sig alive left c
   for sig in TERM KILL; do
     rm -f "${sb}/judge.pid"
-    (cd "${r}" && LC_ALL=C TMPDIR="${sb}/tmp" LP="${sb}" ONION_LINT_JOBS=4 exec bash "${lint}" >/dev/null 2>&1) & p=$!
+    (cd "${r}" && LC_ALL=C TMPDIR="${sb}/tmp" LP="${sb}" ONION_LINT_JOBS=4 exec bash "${lint}" >"${sb}/e.o" 2>"${sb}/e.e") & p=$!
     for i in $(seq 100); do [ -s "${sb}/judge.pid" ] && break; sleep 0.1; done
-    kill -"${sig}" "${p}" 2>/dev/null || true; { wait "${p}" || true; } 2>/dev/null
+    kill -"${sig}" "${p}" 2>/dev/null || true; c=0; { wait "${p}" || c=$?; } 2>/dev/null
     n="$(cat "${sb}/judge.pid" 2>/dev/null || true)"; alive=1
     for i in $(seq 60); do if [ -n "${n}" ] && ! kill -0 "${n}" 2>/dev/null; then alive=0; break; fi; sleep 0.1; done
     left="$(find "${sb}/tmp" -name '*.claim' | wc -l | tr -d ' ')"
     if [ "${alive}" = 0 ] && { [ "${sig}" = KILL ] || [ "${left}" = 0 ]; }; then record_pass "lint-parallel: (e) lint encerrado por SIG${sig} não deixa o juiz do trabalhador rodando"
-    else record_fail "lint-parallel: (e) SIG${sig}" "juiz pid=${n:-<não começou>} vivo=${alive} claims na pasta=${left}"; [ -z "${n}" ] || kill -KILL "${n}" 2>/dev/null || true; fi
+    else record_fail "lint-parallel: (e) SIG${sig}" "juiz pid=${n:-<não começou>} vivo=${alive} claims na pasta=${left} rc=${c} trap=[$(grep -am1 '^MORREU' "${sb}/e.o" || echo "sem a linha MORREU: o trap não chegou ao fim")] stderr=[$(tail -c 300 "${sb}/e.e")]"; [ -z "${n}" ] || kill -KILL "${n}" 2>/dev/null || true; fi
     find "${sb}/tmp" -mindepth 1 -delete
   done
+  # (e2) o TERM que chega entre criar o último trabalhador e guardar o PID dele (SAC-1643): a cópia avisa que está na janela
+  # e a segura por 0,3 s; o vigia dela demora 20 s, para não esconder o trabalhador esquecido. O grupo dele tem de sumir.
+  _lp_window() {  # $1 = lint com a janela → "rc=N grupo=vivo|morto pasta=N"; encerra só o grupo que esta cópia criou
+    local g="" c=0 st=vivo; rm -f "${sb}/window"
+    (cd "${r}" && LC_ALL=C TMPDIR="${sb}/tmp" LP="${sb}" ONION_LINT_JOBS=4 exec bash "$1" >"${sb}/w.o" 2>"${sb}/w.e") & p=$!
+    for i in $(seq 100); do [ -s "${sb}/window" ] && break; sleep 0.1; done
+    kill -TERM "${p}" 2>/dev/null || true; { wait "${p}" || c=$?; } 2>/dev/null
+    g="$(cat "${sb}/window" 2>/dev/null || true)"; [ -n "${g}" ] || { echo "a janela não abriu"; return 0; }
+    for i in $(seq 30); do if ! kill -0 -- "-${g}" 2>/dev/null; then st=morto; break; fi; sleep 0.1; done
+    [ "${st}" = morto ] || kill -KILL -- "-${g}" 2>/dev/null || true
+    echo "rc=${c} grupo=${st} pasta=$(find "${sb}/tmp" -mindepth 1 | wc -l | tr -d ' ')"
+    find "${sb}/tmp" -mindepth 1 -delete 2>/dev/null || true
+  }
+  if _lp_mut lint-w0.sh '    _PAR_PIDS[k]=$!' '    [ "${k}" -lt 3 ] || { echo "$!" > "${LP}/window"; sleep 0.3; }; _PAR_PIDS[k]=$!' \
+     && _lp_mut lint-w1.sh '2>/dev/null; do sleep 2; done; kill -KILL' '2>/dev/null; do sleep 20; done; kill -KILL' "${v}/lint-w0.sh" \
+     && _lp_mut lint-w2.sh "trap 'sig=TERM' TERM;" ':;' "${v}/lint-w1.sh"; then
+    n="$(_lp_window "${v}/lint-w1.sh")"
+    if [ "${n}" = 'rc=143 grupo=morto pasta=0' ]; then record_pass "lint-parallel: (e2) SIGTERM entre criar o trabalhador e guardar o PID encerra também esse trabalhador, com rc 143"
+    else record_fail "lint-parallel: (e2)" "${n} stderr=[$(tail -c 300 "${sb}/w.e")]"; fi
+    n="$(_lp_window "${v}/lint-w2.sh")"
+    if [[ "${n}" == 'rc=143 grupo=vivo '* ]]; then record_pass "lint-parallel: (e2-MUT) MUTANTE que não adia o SIGTERM deixa o trabalhador vivo, e o caso (e2) o pega"
+    else record_fail "lint-parallel: (e2-MUT)" "${n}"; fi
+  else record_fail "lint-parallel: (e2) não montou" "âncora ausente ou repetida"; fi
   # (f) espera acima do teto. A regra que estoura é a PRIMEIRA esperada que demora, e check_kg_radar_integrity vem antes de
   # check_kg_born_marker: com a pausa de 0,5 s que o juiz dela herdava do (b) e o teto de 1 s (contado em segundos inteiros),
   # menos de 1 s a mais de atraso no trabalhador dela trocava o nome e o caso caía (KG-vps-621). Aqui só a born_marker demora,

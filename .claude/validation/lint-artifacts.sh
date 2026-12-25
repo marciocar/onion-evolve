@@ -5245,7 +5245,7 @@ _par_worker() {  # $1=número do trabalhador — líder do próprio grupo de pro
 }
 
 _par_start() {
-  local jobs r k def
+  local jobs r k def sig=""
   [ -z "${ONLY_PATH}" ] || return 0        # --only julga um arquivo: a rodada já é curta
   jobs="$(_par_jobs)"; [ "${jobs}" -gt 1 ] || return 0
   _PAR_DIR="$(mktemp -d)" || { _PAR_DIR=""; return 0; }
@@ -5262,11 +5262,16 @@ _par_start() {
   done
   [ "${RULE_MAP_BUILT}" = 1 ] || _rule_map_build
   _PAR_MERGED=0; if [ /dev/stdout -ef /dev/stderr ]; then _PAR_MERGED=1; fi   # `2>&1` do chamador: mantém o intercalado
+  # sinal entre criar o trabalhador e guardar o PID deixava um trabalhador que o _par_stop não conhece, gravando na pasta
+  # que o rm apaga (SAC-1643): o trap só marca, e o sinal volta a valer depois do registro, com a mesma saída de antes
+  trap 'sig=INT' INT; trap 'sig=TERM' TERM; trap 'sig=HUP' HUP
   for (( k = 1; k < jobs; k++ )); do
     # set -m dá a cada trabalhador um grupo de processos próprio: _par_stop derruba ele e os filhos, e só eles
     set -m; { _par_worker "${k}" "${BASHPID}"; } </dev/null >/dev/null 2>&1 & set +m
     _PAR_PIDS[k]=$!
   done
+  trap 'exit 130' INT; trap - TERM HUP
+  if [ -n "${sig}" ]; then kill -"${sig}" "$$"; fi
   _par_bind
 }
 
