@@ -430,6 +430,18 @@ pelo id. São dois tipos:
   sessão do core, não da de lá. O transporte não confere que o core levou o recado nem que o posto existe, e o prazo
   conta desde o envio. Com `SESSION_SIGNAL_RELAY=off`, sem um checkout do core, ou se a cena
   não diz o repo e a máquina do ator, recusa com rc 3.
+- **A sessão será avisada na hora? (`notified`, KG-vps-631):** a campainha só toca em sessão aberta com o canal dela
+  (`--dangerously-load-development-channels server:doorbell`). O `send` responde `notified: true` quando há uma sessão do
+  repo aberta assim nesta máquina, `false` quando há sessão viva e nenhuma tem o canal, e `null` quando não há sessão viva
+  ou não deu para medir. Com `via`, a medida é da sessão do core. Limites: `true` diz que a sessão foi aberta com o canal,
+  não que ela leu (quem diz isso é o `read`); processo de outro usuário não é visto; e a sessão que roda numa worktree não
+  conta, porque a caixa dela é outra. Sem o canal, a sessão só vê o sinal pelo hook de correio, no próximo prompt.
+- **Vigiar os sinais (`watch`, KG-vps-631):** `session_signal.py watch` espera até acontecer algo, imprime um JSON por linha
+  e sai com rc 0. O `event` é `new` (sinal novo), `replied` (resposta) ou `failed` (envio que a página tentou e não virou
+  sinal). O `failed` só aparece com `--commands <arquivo>`, o registro de comandos da página. `--max` é o prazo em segundos
+  (padrão 28800; no fim sai `{"event": "timeout"}`), e `--every`, o intervalo entre leituras (padrão 4, de 1 a 30). O texto
+  do recado e o da resposta nunca são impressos: para ler a resposta, use `status <id>`. Limite: ele compara com o que havia
+  quando começou, então o que chega entre uma rodada e a seguinte não aparece.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 

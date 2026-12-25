@@ -86455,7 +86455,7 @@ _family run_scene_tour_selftests
 # ---------------------------------------------------------------------------
 # session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
 # do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator, a resposta ao recado e o
-# recado levado pelo core a outra máquina (KG-vps-655).
+# recado levado pelo core a outra máquina (KG-vps-655), o `notified` do send e o `watch` (KG-vps-631).
 run_session_signal_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
   if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
@@ -86469,7 +86469,8 @@ run_session_signal_selftests() {
   if cmp -s "${helper}" "${tmp}/session_signal.py"; then record_fail "session_signal: mutante" "a linha-âncora do mutante não casou (o sed não mudou nada)"
   else
     mkdir -p "${tmp}/root/.claude/utils/scene" "${tmp}/root/.claude/utils/co-evolution"
-    cp "${REPO_ROOT}/.claude/utils/co-evolution/doorbell-state.py" "${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh" "${tmp}/root/.claude/utils/co-evolution/"
+    cp "${REPO_ROOT}/.claude/utils/co-evolution/doorbell-state.py" "${REPO_ROOT}/.claude/utils/co-evolution/member-path.sh" \
+      "${REPO_ROOT}/.claude/utils/co-evolution/channel-session.py" "${tmp}/root/.claude/utils/co-evolution/"
     # a cópia LIMPA roda antes, no mesmo caminho do mutante: sem ela, um irmão ausente o "mataria" por acidente
     cp "${helper}" "${tmp}/root/.claude/utils/scene/session_signal.py"
     _rc=0; _out="$(LC_ALL=C python3 -I "${tmp}/root/.claude/utils/scene/session_signal.py" --selftest 2>&1)" || _rc=$?
@@ -86535,7 +86536,31 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 '"to": led["to"]|"to": led["repo"]|com via, o reply no core chega ao status' \
                 '        if not here or here != there:|        if not led.get("via") and here != there:|com via, o reply de fora do core' \
                 '{"via": led["via"]} if led.get("via") else {}|{}|com via, o status também diz via' \
-                '{"via": led["via"]} if led.get("via") else {}|{"via": led.get("via")}|posto desta máquina: sem via'; do
+                '{"via": led["via"]} if led.get("via") else {}|{"via": led.get("via")}|posto desta máquina: sem via' \
+                'if channel.has_channel(argv, BELL):|if True:|notified false com sessão viva' \
+                'os.environ.get("SESSION_SIGNAL_PROC") or "/proc"|"/proc"|notified true com uma sessão do repo' \
+                '    while cwd != root:|    while False:|notified null com a sessão em outro repo' \
+                ' or os.path.exists(os.path.join(cwd, ".git")):|:|notified null com a sessão em outro repo' \
+                'return False if live else None|return False|notified null sem sessão viva' \
+                'return False if live else None|return None|notified false com sessão viva' \
+                'elif name != "claude":|elif False:|notified null sem sessão viva' \
+                'if first in NOT_SESSION or|if|notified null sem sessão viva' \
+                'a in ("-p", "--print") or|False or|notified null sem sessão viva' \
+                '"notified": notified(root), **via}|"notified": notified(root), "via": None, **via}|notified só acrescenta uma chave' \
+                '"notified": notified(root), **via}|"notified": notified(HERE if via else root), **via}|com via, notified mede a sessão do core' \
+                'else ["new"])|else [])|watch: o sinal novo' \
+                'notified(led["root"]) if led.get("root") else None|None|watch: o sinal novo' \
+                ' and not (before or {}).get("reply")| and False|watch: a resposta a um sinal que já havia' \
+                ' and not (before or {}).get("reply")||watch: resposta que já havia na primeira leitura' \
+                '(new_failed - old_failed)|new_failed|watch: só o envio que falhou' \
+                ' and cmd.get("ok") is False||watch: só o envio que falhou' \
+                'session if re.fullmatch(ACTOR_RE, session) else None|session|watch: nunca imprime o texto' \
+                '"type": led.get("type"),|"type": led.get("type"), "reply": led.get("reply"),|watch: nunca imprime o texto' \
+                'return [{"event": "timeout"}]|return []|watch: no fim do prazo' \
+                '"; sem o registro de comandos da página|"; tudo certo|watch: sem o registro de comandos' \
+                'if not low <= value <= high:|if False:|watch: --every e --max fora da faixa' \
+                '    out = dict(seen)|    out = {}|watch: registro cortado no meio' \
+                'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via'; do
         IFS='|' read -r _from _to _case <<< "${_m}"
         if ! python3 -I -c 'import sys
 s = open(sys.argv[1], encoding="utf-8").read()

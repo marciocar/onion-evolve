@@ -15,6 +15,7 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
                          [--scene <cena.yaml>] [--ttl <s>]
   session_signal.py status <id>
   session_signal.py reply <id> --text <t>        (roda DENTRO do repo de destino: a sessão que recebeu responde)
+  session_signal.py watch [--max <s>] [--every <s>] [--commands <arquivo>]   (fica até acontecer algo e sai)
   session_signal.py --selftest
 
   destino   o id do ator do scene.v1. Com --scene, o binding.match.repo do ator; sem ela, o id é o nome do repo (o
@@ -37,6 +38,14 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             message 86400 s (--ttl de 60 a 604800). O send diz dest_live, medido no retrato (pulse-latest.tsv): true
             com uma sessão do repo viva, false sem nenhuma, null sem retrato. Com via, ele mede a sessão do core, que
             leva o recado, e não o posto de outra máquina; o read e o ack também são os do core.
+  notified  (KG-vps-631) o send diz se há sessão viva aqui que receba o aviso na hora: true com uma sessão do repo aberta com
+            o canal da campainha, false com sessão viva e nenhuma com ele, null sem sessão viva ou sem medida. Lê só o
+            cmdline e o cwd dos processos `claude` em /proc. Com via, mede a sessão do core, como o dest_live.
+  watch     (KG-vps-631) sai com rc 0 no primeiro acontecimento e imprime um JSON por linha: {"event": "new" | "replied" |
+            "failed", "id", "to", "repo", "type", "notified"}, e via quando há. O failed é o envio que a página tentou e
+            não virou sinal (id, repo e notified null): vem do registro de comandos dela, o --commands (JSONL); sem o
+            arquivo, o watch segue sem ele e diz isso no stderr. --max: 1 a 86400 s, padrão 28800; no fim, {"event":
+            "timeout"} e rc 0. --every: 1 a 30 s, padrão 4. Nunca imprime o texto do recado nem o da resposta.
   rc        0 ok · 2 uso ou entrada inválida · 3 destino ou id desconhecido · 4 falha de escrita · 5 recusado (reply
             fora do repo de destino, depois do prazo, ou repetido).
 
@@ -55,12 +64,15 @@ trabalho da sessão do core: o transporte não confere que ela levou, nem que o 
 do id), e o prazo conta desde o send. Sem --scene não há binding a conferir, e os outros ids valem como repo daqui; o ator de fonte local sem host no match também, mesmo que a sessão que ele
 mostra seja de fora. Dois membros com o mesmo slug: recusa. Quem escreve o reply é uma sessão do repo de destino, e a conta da máquina é a mesma: a conferência do
 repo barra o engano, não um adversário com shell. A campainha só toca em sessão aberta com o canal; sem ele, o hook de
-correio avisa no próximo prompt. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
+correio avisa no próximo prompt. O notified: true diz que a sessão foi aberta com o canal, não que ela leu (isso é o read).
+Processo de outro usuário não é visto, e a sessão de uma worktree não conta. O watch compara com o que havia quando ele começou: o que
+chega entre uma rodada e a seguinte não vira evento. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
 worktree tem a campainha dela na worktree e não o vê (status fica delivered e vence). O reply e o status leem o mesmo
 diretório de registro: quem muda SESSION_SIGNAL_STATE_DIR ou XDG_STATE_HOME no remetente precisa do mesmo no destino. A escrita atômica usa hardlink: num sistema de arquivos sem ele (vfat) o send recusa
 com rc 4, limpo. O registro e o .lock de cada sinal ficam no diretório de registro (sem poda automática). Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona dele (I3).
 """
 import argparse
+import collections
 import datetime as dt
 import fcntl
 import hashlib
@@ -74,6 +86,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 import uuid
 
@@ -90,6 +103,10 @@ FENCES = ("<<<", ">>>", "\u2039\u2039\u2039", "\u203a\u203a\u203a")
 LIVE = {"ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE"}
 RELAY = "onion-evolve"   # quem leva o recado ao posto de outra máquina: a sessão do core
 REMOTE_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*--[a-z0-9]+(-[a-z0-9]+)*$")   # <repo>--<máquina>, dois slugs
+BELL = "doorbell"
+NOT_SESSION = {"agents", "auth", "daemon", "doctor", "install", "mcp", "plugin", "plugins", "setup-token", "update"}
+WATCH_MAX, WATCH_EVERY = (1, 86400), (1, 30)
+COMMAND_TYPES = {"ask-status": "ask-status", "send-message": "message"}   # op da página → tipo do sinal
 DEFAULT_TEXT = "O 3D pede o seu status em até 3 linhas: o que está fazendo, o que vem a seguir e o que trava."
 
 
@@ -243,6 +260,61 @@ def dest_live(repo, root):
                and r.get("host") in (None, "", this_host()) for r in rows)
 
 
+def load_sibling(name, filename):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(CORE, ".claude", "utils", "co-evolution", filename))
+    mod = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # o leitor vizinho não deixa __pycache__ na árvore do core
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def session_argv(argv):
+    """O argv a partir do `claude`, só de uma sessão que recebe aviso; None para outro programa (o tmux e o shell levam o
+    comando no texto), para subcomando e para execução sem terminal (-p)."""
+    name = os.path.basename(argv[0]) if argv else ""
+    if name in ("node", "bun") and re.search(r"claude.*/cli\.[cm]?js$", "".join(argv[1:2])):
+        argv = argv[1:]
+    elif name != "claude":
+        return None
+    first = argv[1] if len(argv) > 1 else ""
+    if first in NOT_SESSION or first.startswith(("bg-", "--bg")) or any(
+            a in ("-p", "--print") or a.startswith("--print=") for a in argv[1:]):
+        return None
+    return argv
+
+
+def in_checkout(cwd, root):
+    """O cwd é o checkout ou uma subpasta dele; outro repo ou worktree lá dentro tem a caixa própria e não conta."""
+    while cwd != root:
+        if not cwd.startswith(root.rstrip("/") + "/") or os.path.exists(os.path.join(cwd, ".git")):
+            return False
+        cwd = os.path.dirname(cwd)
+    return True
+
+
+def notified(root):
+    """True: há sessão viva deste checkout com o canal da campainha. False: há sessão viva, e nenhuma o tem. None: não há
+    sessão viva, ou não se mediu."""
+    proc, root, live = os.environ.get("SESSION_SIGNAL_PROC") or "/proc", os.path.realpath(root), False
+    try:
+        channel = load_sibling("channel_session", "channel-session.py")
+        pids = [p for p in os.listdir(proc) if p.isdigit()]
+    except (OSError, ImportError):   # o sinal já foi entregue: falta de medida não vira erro do envio
+        return None
+    for pid in pids:
+        try:
+            with open(os.path.join(proc, pid, "cmdline"), "rb") as fh:
+                argv = session_argv([a.decode("utf-8", "replace") for a in fh.read().split(b"\0") if a])
+            if argv is None or not in_checkout(os.readlink(os.path.join(proc, pid, "cwd")), root):
+                continue
+        except OSError:   # o processo saiu no meio, ou é de outro usuário
+            continue
+        if channel.has_channel(argv, BELL):
+            return True
+        live = True
+    return False if live else None
+
+
 def entry_box(root):
     """A caixa que a campainha vigia no papel do repo (ENTRY_BOXES_BY_ROLE do doorbell/server.ts): sem carimbo ou
     role: source → inbox; standalone, adopted e hub vigiam inbound; papel desconhecido vigia as duas → inbound."""
@@ -366,15 +438,11 @@ def cmd_send(a):
             except OSError:
                 pass
     return {"ok": True, "id": sig_id, "state": "delivered", "to": a.to, "repo": member, "path": rel,
-            "dest_live": dest_live(member, root), "expires_at": expires, **via}
+            "dest_live": dest_live(member, root), "expires_at": expires, "notified": notified(root), **via}
 
 
 def doorbell_signal(root, rel):
-    spec = importlib.util.spec_from_file_location(
-        "doorbell_state", os.path.join(CORE, ".claude", "utils", "co-evolution", "doorbell-state.py"))
-    mod = importlib.util.module_from_spec(spec)
-    sys.dont_write_bytecode = True  # o leitor da campainha não deixa __pycache__ na árvore do core
-    spec.loader.exec_module(mod)
+    mod = load_sibling("doorbell_state", "doorbell-state.py")
     for repo in dict.fromkeys((root, os.path.realpath(root))):
         status, signals = mod.load(repo)
         if status == "read" and isinstance(signals.get(rel), dict):
@@ -447,6 +515,92 @@ def cmd_reply(a):
     return {"ok": True, "id": led["id"], "state": "replied", "at": led["reply"]["at"]}
 
 
+def scan_signals(folder, seen):
+    """{id: (carimbo do arquivo, registro)}. O registro que não se lê agora fica como estava na leitura anterior; o que nunca
+    se leu espera a próxima. Só relê o arquivo que mudou."""
+    out = dict(seen)
+    for name in os.listdir(folder):
+        sig_id, ext = os.path.splitext(name)
+        if ext != ".json" or not ID_RE.fullmatch(sig_id):
+            continue
+        try:
+            path = os.path.join(folder, name)
+            st = os.stat(path)
+            stamp = (st.st_ino, st.st_mtime_ns, st.st_size)
+            if sig_id in seen and seen[sig_id][0] == stamp:
+                continue
+            with open(path, encoding="utf-8") as fh:
+                led = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if isinstance(led, dict):
+            out[sig_id] = (stamp, led)
+    return out
+
+
+def scan_failed(path, seen):
+    """Os envios que falharam no registro de comandos da página, contados por (at, op, session); a linha cortada espera."""
+    out = collections.Counter()
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    cmd = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(cmd, dict) and cmd.get("op") in COMMAND_TYPES and cmd.get("ok") is False:
+                    out[(str(cmd.get("at")), cmd["op"], str(cmd.get("session")))] += 1
+    except OSError:
+        return seen
+    return out
+
+
+def watch_events(old, new, old_failed, new_failed):
+    """O que mudou entre duas leituras. Só id, posto, repo, tipo e aviso: o texto do recado e o da resposta não saem."""
+    out = []
+    for sig_id, (_, led) in sorted(new.items(), key=lambda kv: (str(kv[1][1].get("delivered_at")), kv[0])):
+        before = old[sig_id][1] if sig_id in old else None
+        kinds = ([] if before is not None else ["new"]) + (
+            ["replied"] if led.get("reply") and not (before or {}).get("reply") else [])
+        if kinds:
+            row = {"id": sig_id, "to": led.get("to"), "repo": led.get("repo"), "type": led.get("type"),
+                   "notified": notified(led["root"]) if led.get("root") else None,
+                   **{k: led[k] for k in ("via",) if led.get(k)}}
+            out += [{"event": kind, **row} for kind in kinds]
+    for (_, op, session), count in (new_failed - old_failed).items():   # o posto veio da página: fora da forma, não sai
+        out += [{"event": "failed", "id": None, "to": session if re.fullmatch(ACTOR_RE, session) else None, "repo": None,
+                 "type": COMMAND_TYPES[op], "notified": None}] * count
+    return out
+
+
+def cmd_watch(a):
+    for name, value, (low, high) in (("--max", a.max, WATCH_MAX), ("--every", a.every, WATCH_EVERY)):
+        if not low <= value <= high:
+            raise Fail(2, f"{name} fora de {low}..{high}")
+    end = time.monotonic() + a.max
+    try:
+        folder = state_dir()
+        base = scan_signals(folder, {})
+    except OSError as exc:
+        raise Fail(4, f"pasta de registro ilegível: {type(exc).__name__}")
+    failed = scan_failed(a.commands, collections.Counter()) if a.commands else collections.Counter()
+    no_commands = not a.commands or not os.access(a.commands, os.R_OK)
+    print(f"vigiando {len(base)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
+                                            if no_commands else ""), file=sys.stderr, flush=True)
+    now_signals, now_failed = base, failed
+    while (left := end - time.monotonic()) > 0:
+        time.sleep(min(a.every, left))
+        try:
+            now_signals = scan_signals(folder, now_signals)
+        except OSError:   # a pasta sumiu ou não se lê agora: vale a leitura anterior
+            pass
+        now_failed = scan_failed(a.commands, now_failed) if a.commands else now_failed
+        events = watch_events(base, now_signals, failed, now_failed)
+        if events:
+            return events
+    return [{"event": "timeout"}]
+
+
 def parse(argv):
     p = argparse.ArgumentParser(prog="session_signal.py", add_help=True)
     sub = p.add_subparsers(dest="verb", required=True)
@@ -462,6 +616,10 @@ def parse(argv):
     r = sub.add_parser("reply")
     r.add_argument("id")
     r.add_argument("--text", required=True)
+    w = sub.add_parser("watch")
+    w.add_argument("--max", type=float, default=28800)
+    w.add_argument("--every", type=float, default=4)
+    w.add_argument("--commands")
     return p.parse_args(argv)
 
 
@@ -473,11 +631,12 @@ def main(argv):
     except SystemExit as exc:
         return 0 if exc.code == 0 else 2
     try:
-        out = {"send": cmd_send, "status": cmd_status, "reply": cmd_reply}[a.verb](a)
+        out = {"send": cmd_send, "status": cmd_status, "reply": cmd_reply, "watch": cmd_watch}[a.verb](a)
     except Fail as f:
         print(json.dumps({"ok": False, "rc": f.rc, "error": f.msg}, ensure_ascii=False))
         return f.rc
-    print(json.dumps(out, ensure_ascii=False))
+    for row in out if isinstance(out, list) else [out]:
+        print(json.dumps(row, ensure_ascii=False))
     return 0
 
 
@@ -528,6 +687,7 @@ def selftest():
     # todo envio a outra máquina roda por uma CÓPIA num core de mentira: a caixa do core sai do lugar do script, e o
     # script daqui escreveria na caixa real. O env leva off para o script daqui nunca chegar lá.
     env["SESSION_SIGNAL_RELAY"] = "off"
+    env["SESSION_SIGNAL_PROC"] = os.path.join(base, "proc-none")   # nenhum caso depende das sessões abertas na máquina
     core, plain_dir = os.path.join(base, "onion-evolve"), os.path.join(base, "not-git")
     rel_me = os.path.join(".claude", "utils", "scene", "session_signal.py")
     for d in (core, plain_dir):
@@ -771,6 +931,116 @@ def selftest():
     case("--ttl fora da faixa recusa rc 2", run(["send", "--from", "a", "--to", "repo-src", "--type", "ask-status", "--ttl", "5"])[0] == 2)
     mode = os.stat(os.path.join(env["SESSION_SIGNAL_STATE_DIR"], ask + ".json")).st_mode & 0o777
     case("o registro é 0600 e fica fora dos repos", mode == 0o600 and not env["SESSION_SIGNAL_STATE_DIR"].startswith(src))
+
+    # notified (KG-vps-631): um /proc de mentira por caso
+    bell_flag = ["--dangerously-load-development-channels", "server:doorbell"]
+
+    def procs(name, *rows):
+        for pid, (argv, cwd) in enumerate(rows, 100):
+            d = os.path.join(base, name, str(pid))
+            os.makedirs(d)
+            with open(os.path.join(d, "cmdline"), "wb") as fh:
+                fh.write(b"".join(a.encode("utf-8") + b"\0" for a in argv))
+            os.symlink(os.path.realpath(cwd), os.path.join(d, "cwd"))
+        return {"SESSION_SIGNAL_PROC": os.path.join(base, name)}
+
+    def flag(proc_env, args):
+        rc, o = run(args, **proc_env)
+        return o.get("notified", "absent") if rc == 0 else f"rc {rc}"
+
+    ask_src = ["send", "--from", "a", "--to", "repo-src", "--type", "ask-status"]
+    sub_dir, inner = os.path.join(src, "docs", "deep"), os.path.join(src, "trees", "one")
+    twin = src + "-two"
+    for d in (sub_dir, inner, twin):
+        os.makedirs(d)
+    with open(os.path.join(inner, ".git"), "w") as fh:
+        fh.write("gitdir: /nowhere\n")
+    rc, o = run(ask_src, **procs("proc-on", (["claude", "--resume"], src), (["/opt/bin/claude", *bell_flag, "--resume"], sub_dir)))
+    case("notified true com uma sessão do repo no canal, também numa subpasta, ao lado de outra sem ele",
+         rc == 0 and o.get("notified") is True)
+    case("notified só acrescenta uma chave ao send", list(o) == ["ok", "id", "state", "to", "repo", "path", "dest_live", "expires_at", "notified"])
+    case("notified false com sessão viva e nenhuma no canal da campainha", flag(procs(
+        "proc-off", (["claude", "--resume"], src), (["claude", bell_flag[0], "server:other"], src)), ask_src) is False)
+    case("notified null sem sessão viva: o tmux, o shell, o -p e o subcomando não são sessão", flag(procs(
+        "proc-idle", (["tmux", "new-session", "claude " + " ".join(bell_flag)], src), (["bash", "-c", "claude", *bell_flag], src),
+        (["claude", "-p", "oi", *bell_flag], src), (["claude", "agents", "--json"], src)), ask_src) is None)
+    case("notified null com a sessão em outro repo: pasta de nome parecido ou worktree lá dentro", flag(procs(
+        "proc-else", (["claude", *bell_flag], twin), (["claude", *bell_flag], inner)), ask_src) is None)
+    case("notified null quando o /proc não se lê", flag({}, ask_src) is None)
+    rc, o = far("away", *scene_args, **procs("proc-core", (["claude", *bell_flag], core)))
+    case("com via, notified mede a sessão do core, que leva o recado", o.get("notified") is True
+         and far("away", *scene_args, SESSION_SIGNAL_PROC=os.path.join(base, "proc-on"))[1].get("notified", 0) is None)
+
+    # watch (KG-vps-631): quatro vigias ao mesmo tempo, cada um com o seu registro, para a espera ser uma só
+    watchers, on = {}, {"SESSION_SIGNAL_PROC": os.path.join(base, "proc-on")}
+
+    def ledger(name):
+        return {"SESSION_SIGNAL_STATE_DIR": os.path.join(base, "watch-" + name)}
+
+    def watch(name, *args, limit="8"):
+        p = subprocess.Popen([sys.executable, "-I", me, "watch", "--max", limit, "--every", "1", *args], cwd=base,
+                             env=dict(env, **on, **ledger(name)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        watchers[name] = (p, p.stderr.readline())   # a linha sai depois da primeira leitura: dali em diante tudo é novidade
+
+    def seen(name):
+        p, first = watchers[name]
+        try:
+            out, _ = p.communicate(timeout=30)
+        except subprocess.TimeoutExpired:
+            p.kill()
+            out, _ = p.communicate()
+        try:
+            return p.returncode, [json.loads(ln) for ln in out.splitlines()], out, first
+        except ValueError:
+            return p.returncode, [], out, first
+
+    def failed_line(at, session, **extra):
+        return json.dumps({"op": "send-message", "ok": False, "session": session, "status": 404, "at": at, "reason": "SEGREDO", **extra})
+
+    secret = ["send", "--from", "a", "--to", "repo-src", "--type", "message", "--text", "SEGREDO do recado"]
+    old_id = run(secret, **ledger("replied"))[1].get("id", "")
+    run(secret, **ledger("new"))
+    os.makedirs(ledger("quiet")["SESSION_SIGNAL_STATE_DIR"])
+    with open(os.path.join(ledger("quiet")["SESSION_SIGNAL_STATE_DIR"], "sig-" + "a" * 32 + ".json"), "w") as fh:
+        fh.write('{"id": "sig-')
+    log = os.path.join(base, "commands.jsonl")
+    with open(log, "w", encoding="utf-8") as fh:
+        fh.write(failed_line("t1", "old-one") + "\n[]\n")
+    watch("new"), watch("replied"), watch("failed", "--commands", log), watch("quiet", "--commands", log + ".none", limit="1")
+    new_id = run(secret, **ledger("new"))[1].get("id", "")
+    run(["reply", old_id, "--text", "SEGREDO da resposta"], cwd=src, **ledger("replied"))
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write(failed_line("t2", "repo-gone") + "\n" + failed_line("t3", "SEGREDO solto") + "\n"
+                 + failed_line("t4", "sent", ok=True) + "\n" + failed_line("t5", "cut")[:20])
+    got = {name: seen(name) for name in watchers}
+    row = {"to": "repo-src", "repo": "repo-src", "type": "message", "notified": True}
+    case("watch: o sinal novo sai como new, com o aviso medido, e o que já havia não sai",
+         got["new"][:2] == (0, [{"event": "new", "id": new_id, **row}]))
+    case("watch: a resposta a um sinal que já havia sai como replied", got["replied"][:2] == (0, [{"event": "replied", "id": old_id, **row}]))
+    lost = {"event": "failed", "id": None, "repo": None, "type": "message", "notified": None}
+    case("watch: só o envio que falhou depois da primeira leitura sai como failed, e posto fora da forma não sai",
+         got["failed"][0] == 0 and got["failed"][1] == [{**lost, "to": "repo-gone"}, {**lost, "to": None}])
+    case("watch: nunca imprime o texto do recado, o da resposta nem o motivo da página",
+         all(g[2] and "SEGREDO" not in g[2] + g[3] for g in got.values()))
+    case("watch: no fim do prazo sai rc 0 com timeout, mesmo com um registro ilegível", got["quiet"][:2] == (0, [{"event": "timeout"}]))
+    case("watch: sem o registro de comandos, segue e diz isso no stderr",
+         all("sem o registro de comandos" in got[g][3] for g in ("new", "quiet")) and "sem o registro" not in got["failed"][3])
+    case("watch: --every e --max fora da faixa recusam rc 2",
+         all(run(["watch", *a])[0] == 2 for a in (["--every", "0.5", "--max", "1"], ["--every", "31", "--max", "1"], ["--max", "0"])))
+    whole = scan_signals(ledger("new")["SESSION_SIGNAL_STATE_DIR"], {})
+    torn = os.path.join(ledger("new")["SESSION_SIGNAL_STATE_DIR"], new_id + ".json")
+    with open(torn, "w") as fh:
+        fh.write("{")
+    again = scan_signals(os.path.dirname(torn), whole)
+    none = collections.Counter()
+    case("watch: registro cortado no meio da gravação vale como estava e não vira evento",
+         len(whole) == 2 and again == whole and not watch_events(whole, again, none, none))
+    far_led = {"to": "x--y", "repo": RELAY, "type": "message", "via": RELAY, "reply": {"text": "SEGREDO"}}
+    events = watch_events({}, {"sig-1": (0, far_led)}, none, none)
+    replied = {"sig-1": (0, far_led)}
+    case("watch: resposta que já havia na primeira leitura não sai de novo", not watch_events(replied, replied, none, none))
+    case("watch: com via, a linha diz via; o sinal que já chega respondido sai como new e replied",
+         [(e["event"], e.get("via"), e["notified"]) for e in events] == [("new", RELAY, None), ("replied", RELAY, None)])
     shutil.rmtree(base, ignore_errors=True)
     print(f"session_signal selftest: {n - len(fails)}/{n} ok" + (f"; falhou: {', '.join(fails)}" if fails else ""))
     return 1 if fails else 0
