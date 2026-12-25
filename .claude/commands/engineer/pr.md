@@ -113,9 +113,9 @@ Siga estes passos para criar o PR:
 
    Contrato de cada refutador, e cada cláusula paga por um erro real: mandato de **REFUTAR** ·
    **default REPROVADO na dúvida** · toda afirmação carrega **o comando que rodou e a saída** ·
-   `mktemp -d`, **nunca escrever no repo** · **só apaga o que ele mesmo criou**, pelo caminho literal que
-   o `mktemp -d` dele devolveu, nunca `/tmp/<nome curto>` nem curinga (o /tmp é de todas as sessões,
-   SAC-880); cópia só do necessário, até 200 MB, e no fim diz o caminho e o tamanho do que deixou, para
+   `mktemp -d`, **nunca escrever no repo** · **só apaga o que ele mesmo criou**, ou o que um agente chamado
+   por ele relatou ter deixado, pelo caminho literal do `mktemp -d`, nunca `/tmp/<nome curto>` nem curinga
+   (o /tmp é de todas as sessões, SAC-880); na dúvida, deixa e relata; cópia só do necessário, até 200 MB, e no fim diz o caminho e o tamanho do que deixou, para
    quem o chamou apagar · **"NÃO MEDIDO" com motivo** é desfecho legítimo,
    *"parece ok"* não é · **triagem em todo achado**: `(blocking)` só com cenário concreto em que o
    veredito sai diferente numa direção previsível ou ao arbítrio de quem conduz, ou em que o artefato
