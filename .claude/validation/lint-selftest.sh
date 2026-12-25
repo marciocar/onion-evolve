@@ -2146,8 +2146,8 @@ for line in lines:
     rows.append((fixture, hit))
     if not hit: picked[fixture] = {"sem-regra"}
     elif len(hit) > 1: picked[fixture] = hit
-for f in rules.keys() - {g for hit in picked.values() for g in hit}:
-    first = next((x for x, hit in rows if f in hit), None)
+for f in rules:   # só a fixture que aponta uma regra só a prova: a ambígua roda sozinha e não dispensa a representante de ninguém
+    first = next((x for x, hit in rows if hit == {f}), None)
     if first: picked.setdefault(first, set()).add(f)
 for x in sorted(picked): print("rep", x, ",".join(sorted(picked[x])), sep="\t")
 ' "$@"
@@ -44653,6 +44653,20 @@ FAKE
   if [ "${bo}" = 'rep:a1.md:check_a|rep:b1.md:check_b|rep:c1.md:check_c|rep:d1.md:check_d,check_e|rep:e1.md:check_d,check_e|rep:z1.md:sem-regra|' ]; then
     record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra, e roda a fixture ambígua e a sem regra"
   else record_fail "selftest-lanes: (n9) representantes" "${bo:0:300}"; fi
+  # (n9b) keyword curto de outra regra (alfa) casa a mensagem da 906: a fixture vira ambígua, e a 901 e a 906 seguem com a
+  #       representante própria. O mutante devolve a derivação que dava a ambígua por prova das duas
+  { cat "${bd}/rules.sh"; printf '%s\n' '# REGRA 906 — F' 'check_f() {' '  violation HARD "x" "frase epsilon, alfa tardia"' '}' 'check_f'; } > "${bd}/rules-amb.sh"
+  local bamb bfn; bamb="$(printf '%s\x1fdocs\x1f%s\x1f\n' m1.md 'alfa' a1.md 'frase alfa' f1.md 'frase epsilon')"
+  bo="$(_batch_only_reps "${bd}/rules-amb.sh" <<< "${bamb}" 2>&1 | tr '\t\n' ':|')"
+  if [ "${bo}" = 'rep:a1.md:check_a|rep:f1.md:check_f|rep:m1.md:check_a,check_f|' ]; then
+    record_pass "selftest-lanes: (n9b) a fixture ambígua não tira a representante das regras que ela aponta"
+  else record_fail "selftest-lanes: (n9b) ambígua" "${bo:0:300}"; fi
+  bfn="$(declare -f _batch_only_reps)"
+  bo="$(eval "${bfn/for f in rules:/for f in rules.keys() - \{g for hit in picked.values() for g in hit\}:}"
+        [ "$(declare -f _batch_only_reps)" != "${bfn}" ] || { echo "mutante não aplicou"; exit 0; }
+        _batch_only_reps "${bd}/rules-amb.sh" <<< "${bamb}" 2>&1 | tr '\t\n' ':|')"
+  if [ "${bo}" = 'rep:m1.md:check_a,check_f|' ]; then record_pass "selftest-lanes: (n9b-MUT) com a ambígua contando como prova, a 901 e a 906 ficam sem representante"
+  else record_fail "selftest-lanes: (n9b-MUT)" "${bo:0:300}"; fi
   # (n10) a conferência pela citação: cada linha sem representante sai pelo nome; coberta, não sai
   local bbad="" bline bwant breps=$'rep\ta1.md\tcheck_a\nrep\td1.md\tcheck_d,check_e'
   while IFS='|' read -r bline bwant; do
