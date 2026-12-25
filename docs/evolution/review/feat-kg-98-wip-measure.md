@@ -2,7 +2,8 @@
 branch: feat/kg-98-wip-measure
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 893fb0c24e25a21519c71ccba9404cd5631531c9b436f9a4c81c5d2bf714b495
+reviewed_code_sha256: 32a947ff2e72399b5a3fc5dbdcde170a493ea85ba666771fe048a1a73e406ba2
 reviewed_head: 00a60475371fb34f5a5c7e2748d6e30eff695588
 findings_total: 3
 findings_real: 3
