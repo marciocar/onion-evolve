@@ -26,9 +26,10 @@ ainda: o caminho provisório entra no backup cifrado antes da primeira escrita d
 (o teste de conexão tem esse efeito). Raiz dentro de pasta `.git` sai rc 2; um repo bare fora de `.git` não é
 detectado (o `kg_store` só reconhece worktree). Argumento que não é texto UTF-8 sai rc 2 antes de qualquer gravação.
 
-**Dependências:** `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/` (o `kg_store` e o `kg_validate`). Repo sem
-o vendor (uma porta ou um adotante que não vendoriza a kg-ssot) não roda o provider: os verbos saem com rc 2 nomeando o
-que falta. O `--capabilities` responde mesmo sem o vendor (rc 0, a lista): o armazém só carrega depois dele, para a
+**Dependências:** `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/` (o `kg_store` e o `kg_validate`). No
+repo da própria kg-ssot, que não tem o vendor, vale o `tools/` da raiz, e só quando o `spec/release.json` declara a tag
+`kg-ssot-v*` (regra única em `utils/kg/kgssot_tools.py`, SAC-1527). Repo sem nenhum dos dois (uma porta, por exemplo) não roda o provider: os verbos saem com rc 2 nomeando o
+que falta. O `--capabilities` responde mesmo sem ela (rc 0, a lista): o armazém só carrega depois dele, para a
 REGRA 104 conferir a lista também no adotante (SAC-1191). Teste de conexão: `env-check.sh --test` com `TASK_MANAGER_PROVIDER=kg` abre o armazém e lista, sem rede.
 
 ## Topologia (medida antes do código)

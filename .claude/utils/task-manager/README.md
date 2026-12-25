@@ -173,7 +173,8 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 |---|---|
 | `item.create`, `hierarchy.subtask_create` ou `comment.add` recusado **por cota** | grava pelo adapter `kg` local, **rc 0**, «gravado local, aguardando sync» no stderr, JSON com o id `KG-<n>`, `"local": true` e `"pending_sync": true` |
 | qualquer outro erro (rede, chave, uso, limite de requisições) | falha como antes; nada se grava local |
-| o local também não grava (sem a kg-ssot vendorizada, sem PyYAML, pasta sem escrita) | rc da recusa e «NÃO foi gravado em lugar nenhum»; se o card entrou e só o registro de entrega falhou, rc 0, o id `KG-<n>` e «não repita a criação» |
+| o repo não tem o `kg_store` (nem em `vendor/kg-ssot/tools`, nem no `tools/` do repo da própria kg-ssot) | **rc 2**, o que falta e o que fazer, e «NÃO foi gravado em lugar nenhum» |
+| o local também não grava (sem PyYAML, pasta sem escrita) | rc da recusa e «NÃO foi gravado em lugar nenhum»; se o card entrou e só o registro de entrega falhou, rc 0, o id `KG-<n>` e «não repita a criação» |
 | registro de entrega ilegível | os comandos que o leem falham e dizem o arquivo a consertar |
 | id `KG-<n>` ou `KG-<origem>-<n>` num verbo | pendente: opera no card local; já enviado: vira o id remoto, e o stderr manda **citar o id remoto** daqui em diante |
 | `item.read` e `hierarchy.subtask_list` da mãe remota | as subtarefas locais pendentes entram na lista, marcadas `"local": true` |
@@ -250,7 +251,7 @@ cria o nó junto com o card, sem passo a mais.
 | `--node <arquivo.kg.yaml#ID>` | confere que o nó existe, liga o card a ele e cita o nó no corpo; aceita também o nome curto do grafo |
 | nó que não existe, ou armazém que não abre | **rc 1**, com a cura; nada é criado |
 | o card foi criado e o nó falhou | **rc 0** com aviso, porque repetir duplicaria o card; cura: `card-node.py ensure <ID>` |
-| instalação sem a kg-ssot vendorizada | o card nasce, e a falta do nó sai como lacuna declarada |
+| instalação sem a kg-ssot | o card nasce, e a falta do nó sai como lacuna declarada |
 | `status.transition` | fecha, cancela ou reabre o nó |
 | card gravado local por cota | o grafo do `KG-<n>` recebe as arestas; o `tm.sh sync` as leva ao id remoto |
 

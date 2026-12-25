@@ -26,7 +26,7 @@ Uso (o tm.sh e o create-search-gate.py chamam o `run`; o resto é de operação)
   import-triage <tsv> [--apply]                 nós dos cards antigos, da triagem; sem --apply não grava nada
 
 Exit: 0 ok · 1 recusado · 2 uso ou NÃO MEDI (leitura que falhou nunca vira zero).
-Instalação sem a kg-ssot vendorizada (porta, adotante): a criação segue com a lacuna declarada, sem nó.
+Instalação sem a kg-ssot (porta, adotante): a criação segue com a lacuna declarada, sem nó.
 """
 import contextlib
 import datetime
@@ -40,7 +40,6 @@ import sys
 import tempfile
 
 HERE = pathlib.Path(__file__).resolve().parent
-VENDOR = HERE.parents[2] / "vendor" / "kg-ssot"
 FIXTURES = HERE.parent.parent / "validation" / "kg-fixture-paths.sh"
 CREATE = ("item.create", "hierarchy.subtask_create")
 LOCAL_RE = re.compile(r"^KG-(?:[a-z]{2,8}-)?[1-9][0-9]{0,8}$")   # KG-<n> ou KG-<origem>-<n> (KG-62)
@@ -84,9 +83,10 @@ def now():
 # ── armazém ──────────────────────────────────────────────────────────────────
 def kg():
     """O adapters/kg.py com o kg_store e o PyYAML carregados; é dele o dump, o LOADER e o KG_TASKS_ROOT."""
-    if not (VENDOR / "tools" / "kg_store.py").is_file():
-        raise NoVendor("esta instalação não tem a kg-ssot vendorizada (vendor/kg-ssot)")
     if not hasattr(kg, "mod"):
+        tools, why = sibling(HERE / "quota-fallback.py").store_tools()      # a mesma procura da queda por cota
+        if tools is None:
+            raise NoVendor(f"esta instalação não tem o kg_store da kg-ssot: {why}")
         mod = sibling(HERE / "adapters" / "kg.py")
         try:
             mod.load_store()
