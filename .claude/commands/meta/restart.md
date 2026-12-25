@@ -77,7 +77,10 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
      repetido (medido: `onion-evolve (5)`) sai antes.
      **Toda receita começa pelo `cd`**, porque um terminal novo abre na home e lá os gates não acham o repo. A raiz é o
      topo git da pasta onde a sessão nasceu, lida do transcript dela; se a pasta não existe mais ou não é git, vale o
-     repo medido (`--repo`, ou o da pasta atual). Ela vai ao bilhete (`- raiz do repo:` no `.md`, 8ª coluna da linha
+     repo medido (`--repo`, ou o da pasta atual). Caminho com caractere de controle (tab, quebra de linha) conta como raiz
+     não medida, e o bilhete diz. Quando a pasta de nascimento não é a raiz (subpasta, sumida, ou não gravada no
+     transcript), a receita do abridor leva também `--dir <raiz>`: ele lê a pasta no transcript, ignora o `cd` e
+     recusaria a retomada. Ela vai ao bilhete (`- raiz do repo:` no `.md`, 8ª coluna da linha
      `session` no `.tsv`).
    - (f) a receita **depende do modo da sessão**, medido na lista de peers (`claude agents --json`, pela regra única de
      «viva» em `.claude/utils/orchestration/session-liveness.sh`) e na chave `TMUX` do ambiente do processo:
@@ -129,8 +132,9 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
 7. **Na volta, retome:**
    `bash .claude/utils/orchestration/restart-drain.sh --resume-check`
    Ele lista cada agente do bilhete com a mensagem pronta e, depois de listar, apaga o marcador e arquiva o bilhete
-   como `<sessão>.<epoch>.resumed.md`. Se a pasta atual não é a raiz do bilhete nem uma subpasta dela, ele **avisa com a
-   receita certa** para reabrir (só avisa: o `rc` não muda); bilhete antigo, sem a raiz, é lido e sai com a nota de que
+   como `<sessão>.<epoch>.resumed.md`. Se a pasta atual não é a raiz do bilhete, nem subpasta dela, nem worktree do mesmo
+   repo, ele **avisa com a receita certa** para reabrir (só avisa: o `rc` não muda). Com `--all`, o bilhete de outra
+   sessão, de outro repo, traz só a receita dela. Bilhete antigo, sem a raiz, é lido e sai com a nota de que
    a pasta não foi conferida. **O bilhete segue a cópia:** mandar a sessão ao fundo nativo (a tecla `←`) cria
    uma cópia com id novo, e o bilhete ficou no id antigo. Chamado da cópia sem bilhete do próprio id, o `--resume-check`
    segue o do **ancestral**: o bilhete pendente cujo transcript é a origem dela (1ª linha `history-suppression` com

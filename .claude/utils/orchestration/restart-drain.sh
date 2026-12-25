@@ -36,7 +36,8 @@
 #   A RAIZ (KG-106, 2026-12-25): toda receita começa por `cd <raiz do repo da sessão> && `, porque um terminal novo abre
 #   na home e lá os gates não acham o repo. A raiz é o topo git da pasta onde a sessão nasceu (o `cwd` do transcript dela
 #   que corresponde à pasta de conversas; sem correspondência, o primeiro `cwd`). Se essa pasta não existe mais ou não é
-#   git, vale o repo medido (--repo, ou o da pasta atual). Vai ao .md («raiz do repo») e à 8ª coluna da linha `session`
+#   git, vale o repo medido (--repo, ou o da pasta atual); caminho com caractere de controle conta como não medido. Quando
+#   a pasta de nascimento não é a raiz, a receita do abridor leva `--dir <raiz>`: ele lê a pasta do transcript, não o cd. Vai ao .md («raiz do repo») e à 8ª coluna da linha `session`
 #   do .tsv; o bilhete antigo, sem ela, continua sendo lido.
 #
 # Uso:
@@ -46,7 +47,8 @@
 #       --now pula a espera (só marcador + bilhete). Padrões: teto 15 min, sondagem 30 s, antigo além de 240 min.
 #   restart-drain.sh --resume-check [--session <sid> | --all]
 #       na volta: lista quem retomar (do .tsv), apaga o marcador e arquiva o bilhete como <sid>.<epoch>.resumed.*.
-#       Se a pasta atual não é a raiz do bilhete nem uma subpasta dela, avisa com a receita certa; o rc não muda.
+#       Se a pasta atual não é a raiz do bilhete, nem subpasta dela, nem worktree do mesmo repo, avisa com a receita certa; o
+#       rc não muda. Com --all, o bilhete de outra sessão fora daqui só traz a receita dela.
 #   restart-drain.sh --status
 #       só lê: marcadores e bilhetes pendentes (TSV). Não apaga nada.
 # ── O MODO DA SESSÃO E A CÓPIA (2026-11-24, Claude Code 2.1.331) ─────────────────────────────────────
@@ -156,17 +158,27 @@ if opt['mode'] == 'status':
 # ── --resume-check: lista quem retomar, apaga o marcador, arquiva o bilhete ──
 def transcript_of(sid):
     m = glob.glob(os.path.join(glob.escape(PROJ), '*', glob.escape(sid) + '.jsonl')); return m[0] if m else ''
+# GIT_DIR e afins no ambiente fariam o git responder por outro repo, seja qual for a pasta
+GIT_ENV = {k: v for k, v in os.environ.items() if k not in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR')}
+def git(*args, cwd=None):
+    try: r = subprocess.run(['git', *args], cwd=cwd, env=GIT_ENV, capture_output=True, text=True, timeout=20); return r.returncode, r.stdout
+    except (OSError, subprocess.TimeoutExpired): return 1, ''
+def common_dir(p):
+    rc, out = git('rev-parse', '--path-format=absolute', '--git-common-dir', cwd=p)
+    return os.path.realpath(out.rstrip('\n')) if rc == 0 and out.strip() else ''
 def warn_root(head, s):
     """avisa quando a pasta atual está fora da raiz do repo do bilhete (KG-106). Só avisa: o rc não muda."""
     root = head[7] if len(head) > 7 else ''
-    if not root: print('  bilhete sem a raiz do repo (gravado por versão antiga): não conferi a pasta desta sessão'); return
+    if not root: print('  bilhete sem a raiz do repo (versão antiga, ou raiz não medida): não conferi a pasta desta sessão'); return
     try: here = os.path.realpath(os.getcwd())
     except OSError: here = ''
     rr = os.path.realpath(root)
     if here and os.path.commonpath([here, rr]) == rr: return
+    if here and common_dir(here) and common_dir(here) == common_dir(rr): return   # worktree do mesmo repo
+    if opt['all'] and s != SID: print(f'  para reabrir essa sessão: {head[5]}'); return   # bilhete de outra sessão: esta não tem de sair
     # o `claude stop` da receita já cumpriu o papel; e a cópia que seguiu o bilhete do ancestral reabre o PRÓPRIO id
     cmd = re.sub(r'(^|&& )claude stop \S+ && ', r'\1', head[5])
-    if not opt['all'] and s != SID: cmd = cmd.replace(f'--resume {shlex.quote(s)}', f'--resume {shlex.quote(SID)}')
+    if s != SID: cmd = cmd.replace(f'--resume {shlex.quote(s)}', f'--resume {shlex.quote(SID)}')
     print(f'  ⚠️ esta sessão está em «{here or "pasta ilegível"}», fora do repo do bilhete («{root}»): os gates podem não achar o repo. '
           f'Saia dela e reabra com: {cmd}')
 if opt['mode'] == 'resume':
@@ -238,9 +250,6 @@ if opt['mode'] == 'resume':
 
 # ── drain ──
 if not SID: die('sem id de sessão: passe --session <sid> (CLAUDE_CODE_SESSION_ID vazio)')
-def git(*args, cwd=None):
-    try: r = subprocess.run(['git', *args], cwd=cwd, capture_output=True, text=True, timeout=20); return r.returncode, r.stdout
-    except (OSError, subprocess.TimeoutExpired): return 1, ''
 REPO = opt['repo']
 if not REPO:
     rc, out = git('rev-parse', '--show-toplevel'); REPO = out.strip() if rc == 0 else ''
@@ -256,7 +265,7 @@ if pre_gaps and not opt['now']:
     for g in pre_gaps: print(f'⚠️ {g}', file=sys.stderr)
     die('medição impossível: não drenei às cegas e não gravei marcador. Corrija o que está acima, ou use --now para gravar só o que se sabe')
 def session_root():
-    """→ a raiz do repo da SESSÃO: o topo git da pasta onde ela nasceu, lida do transcript; sem isso, o do repo medido."""
+    """→ (raiz, pasta de nascimento conferida ou ''): a raiz do repo da SESSÃO: o topo git da pasta onde ela nasceu, lida do transcript; sem isso, o do repo medido."""
     born = first = ''
     slug = os.path.basename(os.path.dirname(MAIN_T))   # o harness nomeia a pasta de conversas pelo caminho de nascimento
     try:
@@ -271,11 +280,12 @@ def session_root():
                 if re.sub(r'[^A-Za-z0-9]', '-', c) == slug: born = c; break
     except OSError: pass
     for p in (born or first, REPO):
-        if not p or not os.path.isdir(p): continue
+        if not p: continue
         rc, out = git('rev-parse', '--show-toplevel', cwd=p)
-        if rc == 0 and out.strip(): return out.rstrip('\n')
-    return os.path.realpath(REPO)
-ROOT = session_root()
+        if rc == 0 and out.strip(): return out.rstrip('\n'), born
+    return '', born
+ROOT, BORN = session_root()
+if re.search(r'[\x00-\x1f\x7f]', ROOT): ROOT = ''   # quebra de linha ou tab estragaria o bilhete: vale como não medida
 def title_of(tp):
     """o último customTitle do transcript, lido como JSON (a linha type=custom-title), nunca por regex sobre o texto."""
     try: r = subprocess.run(['grep', '-a', '-F', 'customTitle', tp], capture_output=True, text=True, timeout=30, errors='replace')
@@ -457,7 +467,7 @@ def session_mode():
 MODE, SHORT, MODE_NOTE = session_mode()
 
 # ── bilhete ──
-SO = os.environ.get('RESTART_SESSION_OPEN') or os.path.join(ROOT, 'ops', 'session-open.sh')
+SO = os.environ.get('RESTART_SESSION_OPEN') or os.path.join(ROOT or REPO, 'ops', 'session-open.sh')
 # o harness acrescenta « (N)» ao nome repetido (medido: «onion-evolve (5)»): o abridor quer o nome sem o sufixo
 OPEN_NAME = re.sub(r' \(\d+\)$', '', NAME or '')
 if os.path.isfile(SO) and OPEN_NAME and NAME_RE.fullmatch(OPEN_NAME):
@@ -466,8 +476,12 @@ else:
     resume_cmd = f'claude --resume {shlex.quote(SID)}'
     resume_note = (' (ops/session-open.sh ausente neste repo: retomada direta, sem tmux)' if not os.path.isfile(SO) else  # (core-only)
                    f' (título «{NAME or "?"}» fora do padrão de nome do ops/session-open.sh: retomada direta, sem tmux)')  # (core-only)
+# o abridor relê a pasta de nascimento no transcript e ignora o cd: se ela não é a raiz (subpasta, sumida ou não conferida),
+# ele recusaria com rc 2, e no fundo nativo o stop já teria rodado. O --dir diz a pasta a ele.
+if ROOT and resume_cmd.startswith('bash ') and (not BORN or os.path.realpath(BORN) != os.path.realpath(ROOT)):
+    resume_cmd += f' --dir {shlex.quote(ROOT)}'
 BASE_RESUME = resume_cmd   # sem o cd e sem o prefixo do fundo nativo: é o que a cura da cópia manda rodar
-CD = f'cd {shlex.quote(ROOT)} && '   # um terminal novo abre na home: sem o cd, o caminho relativo e os gates falham (KG-106)
+CD = f'cd {shlex.quote(ROOT)} && ' if ROOT else ''   # um terminal novo abre na home: sem o cd, o caminho relativo e os gates falham (KG-106)
 if MODE == 'bg':
     resume_cmd = f'claude stop {shlex.quote(SHORT)} && {resume_cmd}'
     resume_note += (' (a sessão roda no FUNDO NATIVO: o stop a para sem perder a conversa, e o abridor a reabre no tmux com o canal da '
@@ -477,6 +491,7 @@ elif MODE == 'loose':
 elif MODE == 'unknown':
     resume_note += f' (⚠️ {MODE_NOTE}: confira se a sessão está no tmux, no fundo nativo ou num terminal solto)'
 resume_cmd = CD + resume_cmd
+if not ROOT: resume_note += ' (⚠️ raiz do repo NÃO medida: vá à pasta do repo antes de rodar)'
 # ── antes do /exit (SAC-831, medido 2x em 2026-12-05): o /exit com agente de fundo vivo NÃO fecha a sessão. O harness a
 #    manda ao fundo nativo como CÓPIA de id novo (fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim («background
 #    agents couldn't be moved and were stopped») e o abridor recusa a retomada enquanto a cópia vive. Este script não tem
@@ -509,7 +524,7 @@ L = [f'# Bilhete de retomada · {NAME or "?"} ({SID})', '',
      f'- gravado: {iso(time.time())} · modo: {"--now" if opt["now"] else "drain"} · teto: {opt["timeout"]}s · resultado: {outcome}',
      f'- nome da sessão: {NAME or "?"} ({NAME_SRC})',
      f'- modo da sessão: {MODE}' + (f' ({MODE_NOTE})' if MODE_NOTE else ''),
-     f'- raiz do repo: {ROOT}',
+     f'- raiz do repo: {ROOT or "NÃO MEDIDA (sem topo git, ou caminho com caractere de controle)"}',
      f'- retomar a sessão: `{resume_cmd}`{resume_note}',
      f'- na volta: `{CD}bash .claude/utils/orchestration/restart-drain.sh --resume-check --session {SID}` (lista, apaga o marcador, arquiva este bilhete)', '',
      *((['## Antes do /exit', ''] + [('- `' + l.strip() + '`') if l.startswith('   TaskStop ') else ('- ' + l.strip()) if l.startswith('   ') else l
