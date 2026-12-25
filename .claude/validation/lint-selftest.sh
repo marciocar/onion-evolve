@@ -62952,7 +62952,7 @@ PYM
   if [ "${_rr}" = 0 ] && [[ ",${_ro}," == *",scene,"* && ",${_ro}," == *",baton_pulse,"* ]]; then
     record_pass "preflight-families: (r1) o diff do #2009, com o mapa real, seleciona a scene, que lê o baton-pulse.sh"
   else record_fail "preflight-families: (r1)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
-  if _pr_mut r1-MUT '[ -z "${_in}" ] || fams="${fams},${_in}"' ':'; then
+  if _pr_mut r1-MUT 'fams="${fams},${_in}"' ':'; then
     # shellcheck disable=SC2086
     _pr_read "${_rm}" ${_r2009}
     if [ "${_rr}" = 0 ] && [[ ",${_ro}," != *",scene,"* && ",${_ro}," == *",shell_pipefail_robustness,"* ]]; then
@@ -62998,35 +62998,65 @@ PYM
     if [[ ",${_ro}," == *",cara,"* ]] && ! grep -q 'fora do teto' "${_rd}/err"; then record_pass "preflight-families: (r4-MUT) sem o teto a cara entra — (r4) é load-bearing"
     else record_fail "preflight-families: (r4-MUT)" "lista=[${_ro}]"; fi
   fi
-  if _pr_mut r4-MUT2 '[ -z "${_out}" ] || echo' 'true || echo'; then
+  if _pr_mut r4-MUT2 '[ -z "${_out}" ]' 'true'; then
     _pr_read "${_rm}" lib/a.sh
     if [[ ",${_ro}," != *",cara,"* ]] && ! grep -q 'cara' "${_rd}/err"; then record_pass "preflight-families: (r4-MUT2) sem a linha «fora do teto:» o corte é calado — (r4) é load-bearing"
     else record_fail "preflight-families: (r4-MUT2)" "stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
   fi
-  # (r5) o pré-voo REAL repete os nomes no veredito, os grava no carimbo e os diz ao pular e no --stamped
-  local _r5="${_rd}/r5" _r5a _r5b _r5c _r5m
-  (
-    mkdir -p "${_r5}/ops/testing" "${_r5}/.claude/validation" && cd "${_r5}" && git init -q -b main && git config user.email t@t && git config user.name t
-    cp "${REPO_ROOT}/ops/testing/preflight-run.sh" ops/testing/ && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
-    printf '#!/bin/bash\necho "preflight-families: fora do teto: cara,lenta (2 família(s), 900 s)" >&2\necho fam_x\n' > ops/testing/preflight-families.sh
-    printf '#!/bin/bash\necho "Passaram : 1"\n' > .claude/validation/lint-selftest.sh
-    git add -A && git commit -qm base
-  ) >/dev/null 2>&1
-  _r5a="$(cd "${_r5}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>/dev/null)" || true
-  _r5m="$(cat "${_r5}/.git/onion-preflight-ok" 2>/dev/null)" || true
-  _r5b="$(cd "${_r5}" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>/dev/null)" || true
-  _r5c="$(cd "${_r5}" && bash ops/testing/preflight-run.sh --stamped HEAD 2>&1)" || true
-  if grep -q 'pré-voo verde PARCIAL.*SEM VEREDITO: cara,lenta$' <<< "${_r5a}" && [[ "${_r5m}" == *" 0 fam_x cara,lenta" ]] \
-     && grep -q 'PULADO pelo cache.*fora do teto: cara,lenta$' <<< "${_r5b}" && grep -q 'tem carimbo verde.*fora do teto: cara,lenta$' <<< "${_r5c}"; then
-    record_pass "preflight-families: (r5) o que o teto cortou sai no veredito, no carimbo, no pulo pelo cache e no --stamped"
-  else record_fail "preflight-families: (r5)" "verde=[${_r5a}] marca=[${_r5m}] pulo=[${_r5b}] stamped=[${_r5c}]"; fi
-  sed 's/^key="${tree} ${full} ${fams}.*/key="${tree} ${full} ${fams}"/' "${REPO_ROOT}/ops/testing/preflight-run.sh" > "${_r5}/ops/testing/preflight-run.sh"
-  if cmp -s "${REPO_ROOT}/ops/testing/preflight-run.sh" "${_r5}/ops/testing/preflight-run.sh"; then record_fail "preflight-families: (r5-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
-  else
-    ( cd "${_r5}" && git add -A && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh ) >/dev/null 2>&1 || true
-    _r5c="$(cd "${_r5}" && bash ops/testing/preflight-run.sh --stamped --index 2>&1)" || true
-    if grep -q 'tem carimbo verde' <<< "${_r5c}" && ! grep -q 'cara' <<< "${_r5c}"; then record_pass "preflight-families: (r5-MUT) sem os nomes na chave o --stamped se cala — (r5) é load-bearing"
-    else record_fail "preflight-families: (r5-MUT)" "stamped=[${_r5c}]"; fi
+  # (r5) o seletor REAL e o pré-voo REAL juntos: a mensagem de um é lida pelo sed do outro, e os nomes saem no veredito, no
+  #   carimbo, no pulo pelo cache e no --stamped
+  local _r5a _r5b _r5c _r5m
+  _r5_go() {  # <seletor> <pré-voo> → roda no sandbox do (r4), com lib/a.sh mudado: _r5a verde · _r5m marca · _r5b pulo · _r5c --stamped
+    ( cd "${_rd}/r" && git reset -q --hard && cp "$1" ops/testing/preflight-families.sh && cp "$2" ops/testing/preflight-run.sh \
+      && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/ && git add -A && git commit -qm pre-voo --allow-empty \
+      && git update-ref refs/remotes/origin/main HEAD && rm -f .git/onion-preflight-ok && printf 'y\n' >> lib/a.sh && git add -A ) >/dev/null 2>&1
+    _r5a="$(cd "${_rd}/r" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>"${_rd}/err")" || true
+    _r5m="$(cat "${_rd}/r/.git/onion-preflight-ok" 2>/dev/null)" || true
+    _r5b="$(cd "${_rd}/r" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>/dev/null)" || true
+    _r5c="$(cd "${_rd}/r" && bash ops/testing/preflight-run.sh --stamped --index 2>&1)" || true
+  }
+  local _r5run="${REPO_ROOT}/ops/testing/preflight-run.sh"
+  if [ -f "${_r5run}" ]; then
+    _r5_go "${sut}" "${_r5run}"
+    if grep -q 'pré-voo verde PARCIAL.*SEM VEREDITO: cara$' <<< "${_r5a}" && [[ "${_r5m}" == *" 0 shell_pipefail_robustness,barata,nova,media cara" ]] \
+       && grep -q 'PULADO pelo cache.*fora do teto: cara$' <<< "${_r5b}" && grep -q 'tem carimbo verde.*fora do teto: cara$' <<< "${_r5c}"; then
+      record_pass "preflight-families: (r5) com o seletor real, o que o teto cortou sai no veredito, no carimbo, no pulo pelo cache e no --stamped"
+    else record_fail "preflight-families: (r5)" "verde=[${_r5a}] marca=[${_r5m}] pulo=[${_r5b}] stamped=[${_r5c}] stderr=[$(tail -3 "${_rd}/err" | tr '\n' ' ')]"; fi
+    if _pr_mut r5-MUT 'preflight-families: fora do teto: ${_out}' 'preflight-families: acima do teto: ${_out}'; then
+      _r5_go "${_rm}" "${_r5run}"
+      if grep -q 'pré-voo verde (' <<< "${_r5a}" && ! grep -q cara <<< "${_r5a}${_r5m}"; then record_pass "preflight-families: (r5-MUT) a mensagem do seletor que muda de forma cala o pré-voo — (r5) junta os dois de verdade"
+      else record_fail "preflight-families: (r5-MUT)" "verde=[${_r5a}] marca=[${_r5m}]"; fi
+    fi
+    sed 's/^key="${tree} ${full} ${fams}.*/key="${tree} ${full} ${fams}"/' "${_r5run}" > "${_rd}/run-mut.sh"
+    if cmp -s "${_r5run}" "${_rd}/run-mut.sh"; then record_fail "preflight-families: (r5-MUT2) setup" "a mutação não foi aplicada (âncora mudou?)"
+    else
+      _r5_go "${sut}" "${_rd}/run-mut.sh"
+      if grep -q 'tem carimbo verde' <<< "${_r5c}" && ! grep -q cara <<< "${_r5c}"; then record_pass "preflight-families: (r5-MUT2) sem os nomes na chave o --stamped se cala — (r5) é load-bearing"
+      else record_fail "preflight-families: (r5-MUT2)" "stamped=[${_r5c}]"; fi
+    fi
+  fi
+  unset -f _r5_go
+  # (r6) tempo que não é número conta como sem tempo (60 s), não 0: com 560 s ao lado, a de 560 não cabe
+  printf '%s\tlib/a.sh\n' torta media > "${_rd}/map.tsv"
+  ( cd "${_rd}/r" && git reset -q --hard && printf 'torta\tn/d\nmedia\t560\n' > ops/testing/selftest-family-times.tsv \
+    && git add -A && git commit -qm torta && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+  _pr_read "${sut}" lib/a.sh
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,torta" ] && grep -q 'fora do teto: media (' "${_rd}/err"; then
+    record_pass "preflight-families: (r6) tempo que não é número conta 60 s, e não fura o teto"
+  else record_fail "preflight-families: (r6)" "rc=${_rr} lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
+  if _pr_mut r6-MUT ' && $2 ~ /^[0-9]+(\.[0-9]+)?$/' ''; then
+    _pr_read "${_rm}" lib/a.sh
+    if [[ ",${_ro}," == *",media,"* ]]; then record_pass "preflight-families: (r6-MUT) sem conferir o número a torta conta 0 s e o teto fura — (r6) é load-bearing"
+    else record_fail "preflight-families: (r6-MUT)" "lista=[${_ro}]"; fi
+  fi
+  # (r7) arquivo com aspas no nome não some da conta: a pasta dele chama a leitora
+  printf 'pasta\tlib/\n' > "${_rd}/map.tsv"; _pr_read "${sut}" 'lib/a"b.sh'
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,pasta" ]; then record_pass "preflight-families: (r7) arquivo com aspas no nome seleciona quem lê a pasta dele"
+  else record_fail "preflight-families: (r7)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r7-MUT '--name-only -z "${BASE}"' '--name-only "${BASE}"'; then
+    _pr_read "${_rm}" 'lib/a"b.sh'
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness" ]; then record_pass "preflight-families: (r7-MUT) sem o -z o arquivo some calado — (r7) é load-bearing"
+    else record_fail "preflight-families: (r7-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
   rm -rf "${_rd}"; unset -f _pr_read _pr_mut
 
@@ -63368,7 +63398,7 @@ run_preflight_quick_selftests() {
     mkdir -p ops/testing .claude/validation && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
     printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\necho kg >> "${Q_LOG}"\nexit "${Q_KG:-0}"\n' > ops/kg-gate-ci.sh
     printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\necho lint >> "${Q_LOG}"\n[ -z "${Q_FIX:-}" ] || { echo ok > n.txt; git add n.txt; }\necho "VIOLATION: x: REGRA 0: [NEW] y"\nexit "${Q_LINT:-0}"\n' > .claude/validation/lint-artifacts.sh
-    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
+    printf '#!/bin/bash\n[ -z "${Q_STRAY:-}" ] || : > "${Q_STRAY}"\n[ -z "${Q_CUT:-}" ] || echo "preflight-families: fora do teto: ${Q_CUT} (2 família(s), 900 s na tabela)" >&2\n[ -z "${Q_ONLY:-}" ] || { echo touched_ok; exit 0; }\necho "touched_ok,touched_dear,touched_new"\n' > ops/testing/preflight-families.sh
     # a bancada roda sob env -i: o rc e o registro dela vêm de arquivo, não de variável
     cat > .claude/validation/lint-selftest.sh <<'BENCH'
 #!/bin/bash
@@ -63405,11 +63435,11 @@ BENCH
   # Toda chamada do script passa pela _qclean, que os limpa e troca o processo (chame num subshell). Quem escapar dela leva
   # a Q_STRAY, e o primeiro dublê que a vê deixa o rastro no arquivo: a conferência no fim da família o MEDE, seja qual for a
   # grafia da chamada. LIMITE: a que não chega a dublê nenhum (--stamped, pulo pelo cache, recusa «aninhada») não deixa rastro
-  local -x Q_KG=1 Q_LINT=1 Q_FIX=1 Q_ONLY=1 Q_STRAY="${d}.stray"
+  local -x Q_KG=1 Q_LINT=1 Q_FIX=1 Q_ONLY=1 Q_CUT=solta Q_STRAY="${d}.stray"
   local _qpid="${BASHPID}"
   _qclean() {
     if [ "${BASHPID}" = "${_qpid}" ]; then record_fail "preflight_quick: _qclean fora de subshell" "o exec trocaria a própria bancada, que sairia calada"; return 1; fi
-    exec env -u ONION_IN_PREFLIGHT -u Q_KG -u Q_LINT -u Q_FIX -u Q_ONLY -u Q_STRAY "$@"
+    exec env -u ONION_IN_PREFLIGHT -u Q_KG -u Q_LINT -u Q_FIX -u Q_ONLY -u Q_CUT -u Q_STRAY "$@"
   }
   _qk() {  # $1 = arquivo a tocar; o resto = VAR=valor → põe a saída em _qo, o rc em _qr e a ordem das chamadas em _ql
     local f="$1"; shift
@@ -63437,6 +63467,10 @@ BENCH
     rm -f "${d}/.git/q-log"; ( cd "${d}" && echo z > n.txt && git add n.txt && _qclean Q_LOG="${d}/.git/q-log" bash ops/testing/preflight-run.sh --quick ) >/dev/null 2>&1 || true
     b=0; grep -qx lint "${d}/.git/q-log" 2>/dev/null && b=1; _qv outra-arvore "${b}"
     _qk n.txt Q_ONLY=1; b=0; [ "${_qr}" = 0 ] && grep -q ' VERDE em ' <<< "$(tail -n 1 <<< "${_qo}")" && ! grep -q PARCIAL <<< "${_qo}" && b=1; _qv inteiro "${b}"
+    # o teto do seletor cortou duas: a que a rápida rodou por ler a bancada (by_file) tem veredito, a outra não
+    _qk n.txt Q_ONLY=1 Q_CUT=by_file,cortada; b=0; [ "${_qr}" = 0 ] && grep -q 'VERDE PARCIAL em .* SEM VEREDITO: cortada$' <<< "$(tail -n 1 <<< "${_qo}")" && b=1; _qv teto "${b}"
+    _qr=0; _qo="$(cd "${d}" && _qclean Q_LOG=/dev/null bash ops/testing/preflight-run.sh --quick 2>&1)" || _qr=$?
+    b=0; [ "${_qr}" = 0 ] && grep -q 'PULADA.*VERDE PARCIAL em .* SEM VEREDITO: cortada$' <<< "${_qo}" && b=1; _qv teto-cache "${b}"
     echo 1 > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
     [ "${_qr}" = 1 ] && grep -q 'fresh: caiu' <<< "${_qo}" && [ "$(_q_marks onion-preflight-quick-ok)" = 0 ] && b=1; _qv nova-reprova "${b}"
     echo kill > "${d}/.git/q-rc-fresh"; _qk n.txt Q_ONLY=1; b=0
@@ -63488,9 +63522,9 @@ BENCH
   }
   local out bad n; cp "${sut}" "${d}/.git/clean.sh"
   out="$(_q_cases "${d}/.git/clean.sh")"; n="$(grep -c '^OK ' <<< "${out}" || true)"; bad="$(sed -n 's/^BAD //p' <<< "${out}" | paste -sd, -)"
-  # controle-positivo: a cópia limpa roda os 33 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
-  if [ "${n}" = 33 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 33 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
-  else record_fail "preflight_quick: casos" "ok=${n} (esperado 33) ruins=${bad}"; rm -rf "${d}" "${Q_STRAY}"; return; fi
+  # controle-positivo: a cópia limpa roda os 35 casos no mesmo arranjo dos mutantes, logo aqui, antes deles
+  if [ "${n}" = 35 ] && [ -z "${bad}" ]; then record_pass "preflight_quick: 35 casos: ordem contrato → lint → famílias, parada no primeiro vermelho, escolha derivada do mapa, marca própria"
+  else record_fail "preflight_quick: casos" "ok=${n} (esperado 35) ruins=${bad}"; rm -rf "${d}" "${Q_STRAY}"; return; fi
   # quatro filas, cada uma no próprio clone do sandbox: um mutante não vê o rastro do outro
   _q_queue() {  # $1 = fila (0 a 3) → «P texto» ou «F nome<TAB>detalhe», uma linha por mutante
     local c a z out i=-1 src="${d}"; local d="${src}.$1"
@@ -63521,7 +63555,10 @@ nova-cita~{ [ "${_qfrc}" = 124 ] || [ "${_qfrc}" = 137 ]; } && grep -q~grep -q
 nova-estoura~[ "${_qfrc}" = 124 ] || [~[
 neto-surdo~kill -KILL -- "-${_qpids[_qi]}" 2>/dev/null; _qi=~_qi=
 nova-vazia~|ABORTOU|NENHUMA guarda~|ABORTOU
-nova-estoura~<<< "${_qpart},${_qlate}"~<<< "${_qpart}"
+nova-estoura~<<< "${_qpart},${_qlate}${_qover}"~<<< "${_qpart}${_qover}"
+teto~<<< "${_qpart},${_qlate}${_qover}"~<<< "${_qpart},${_qlate}"
+teto~case ",${_qrun},${_qran}," in *",${_qf},"*) ;; *) _qover~case x in *) _qover
+teto-cache~"${_qtree} ${_qsay}"~"${_qtree} VERDE ${_qrun}"
 estouro-sem-cache~if [ -n "${_qlate}" ]; then~if false; then
 estouro-vermelho~>> "${_qd}/bench"; then _qrc=1; fi~>> "${_qd}/bench"; then true; fi
 sinal-para-a-nova~for _qp in ${_qmap} ${_qnew}; do~for _qp in ${_qmap}; do
@@ -63714,7 +63751,7 @@ run_preflight_receipt_selftests() {
   [ -f "${st}" ] || { record_skip "preflight-receipt: ops/ ausente (adotante) → pulado"; return; }
   command -v flock >/dev/null 2>&1 || { record_skip "preflight-receipt: flock ausente → pulado"; return; }
   local mode want o rc line
-  for mode in casos:60 mutantes:53; do
+  for mode in casos:64 mutantes:63; do
     want="${mode#*:}"; mode="${mode%%:*}"
     if [ "${mode}" = casos ]; then o="$(bash "${st}" 2>&1)"; rc=$?; else o="$(bash "${st}" --mutants 2>&1)"; rc=$?; fi
     while IFS= read -r line; do

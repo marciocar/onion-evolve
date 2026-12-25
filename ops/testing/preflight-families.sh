@@ -227,18 +227,20 @@ fi
 # O TETO: a soma dos tempos (selftest-family-times.tsv) das que ENTRAM POR AQUI vai até READERS_MAX_S, da mais barata para
 # a mais cara; o resto sai nomeado na linha «fora do teto:», que o preflight-run.sh lê e grava no carimbo. Medido em 60
 # PRs: mediana 208 s, 45 cabem inteiros; o lint-artifacts.sh sozinho puxa 58 famílias (~3 h). Família sem tempo na tabela
-# conta UNTIMED_S. Sem tabela não há teto: entram todas, e isso é dito.
+# (ou com tempo que não é número) conta UNTIMED_S. Sem tabela não há teto: entram todas, e isso é dito.
 # LIMITES: pasta citada sem a / final não conta (nem no seletor da bancada); o mapa lê o DISCO, como a bancada que roda
 # depois; derivá-lo custa ~15 s, só quando o diff toca algo além da bancada.
+# O PULO PELO CARIMBO do preflight-run.sh repete o corte gravado na linha antiga, não o recalcula.
+# O --quick ganhou 22,5 s na mediana, e até 532 s (soma serial), em 60 PRs.
 READERS_MAX_S=600; UNTIMED_S=60
 TIMES_REL="ops/testing/selftest-family-times.tsv"
 if git cat-file -e ":${SUT}" 2>/dev/null; then
-  touched_m="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${BASE}" -- . ":(exclude)${SUT}")" \
+  _md="$(mktemp -d)" || exit 2
+  trap 'rm -rf "${_md}"' EXIT
+  # -z: sem ele o git devolve o nome com aspas entre aspas e escapado, e o arquivo sumia calado da conta
+  git diff --cached --no-renames --name-only -z "${BASE}" -- . ":(exclude)${SUT}" | tr '\0' '\n' > "${_md}/touched" \
     || { echo "preflight-families: não li o diff para achar quem lê os arquivos mudados — não medi" >&2; exit 2; }
-  if [ -n "${touched_m}" ]; then
-    _md="$(mktemp -d)" || exit 2
-    trap 'rm -rf "${_md}"' EXIT
-    printf '%s\n' "${touched_m}" > "${_md}/touched"
+  if [ -s "${_md}/touched" ]; then
     bash "${SUT}" --map > "${_md}/map"; _map_rc=$?
     if [ "${_map_rc}" != 0 ] || ! awk -F'\t' 'NF == 2 { ok = 1 } END { exit !ok }' "${_md}/map"; then
       echo "preflight-families: mapa família→arquivo ilegível ou vazio (rc ${_map_rc}) — não medi quem lê os arquivos mudados" >&2; exit 2
@@ -250,7 +252,7 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
     awk -F'\t' -v have="${fams}" -v untimed="${UNTIMED_S}" '
       BEGIN { n = split(have, h, ","); for (i = 1; i <= n; i++) skip[h[i]] = 1 }
       k == 1 { touched[$0] = 1; next }
-      k == 2 { if ($0 !~ /^#/ && NF == 2) sec[$1] = $2; next }
+      k == 2 { if ($0 !~ /^#/ && NF == 2 && $2 ~ /^[0-9]+(\.[0-9]+)?$/) sec[$1] = $2; next }
       NF != 2 { next }
       ($1 in skip) { next }
       {

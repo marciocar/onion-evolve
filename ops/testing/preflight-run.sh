@@ -31,7 +31,7 @@
 #        diretório fica fora do repo e tem de estar vazio. Sem a opção, nada muda.
 #        --quick → A CHECAGEM RÁPIDA (KG-vps-481): contrato KG-SSOT, lint e as famílias baratas; para no primeiro vermelho.
 #        Só antecipa a queda: o verde dela tem marcador próprio e nunca vale como verde do pré-voo (nem no --stamped).
-#        --record-green <árvore> <0|1> <famílias> → acrescenta a linha ao cache. Uso do preflight-receipt.sh import:
+#        --record-green <árvore> <0|1> <famílias> [cortadas pelo teto] → acrescenta a linha ao cache. Uso do preflight-receipt.sh import:
 #        um escritor só, sob trava, para os dois caminhos.
 #        Toda rodada, e o --families-only, confere antes as libs do python3 do PATH contra os pinos da árvore (SAC-1326).
 # EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não medi: libs fora do pino, famílias que não descobri (não chuta) ou argumento desconhecido
@@ -200,11 +200,11 @@ _mark_append() {
   ) 9>> "$1.lock"
 }
 if [ "${1:-}" = --record-green ]; then
-  if [ "$#" != 4 ] || ! [[ "$2" =~ ^[0-9a-f]{40}$ && "$3" =~ ^[01]$ && "$4" =~ ^[a-z0-9_,]+$ ]]; then
-    echo "preflight-run: --record-green quer <árvore de 40 hex> <0|1> <famílias>" >&2; exit 2
+  if { [ "$#" != 4 ] && [ "$#" != 5 ]; } || ! [[ "$2" =~ ^[0-9a-f]{40}$ && "$3" =~ ^[01]$ && "$4" =~ ^[a-z0-9_,]+$ && "${5-x}" =~ ^[a-z0-9_,]+$ ]]; then
+    echo "preflight-run: --record-green quer <árvore de 40 hex> <0|1> <famílias> [cortadas pelo teto]" >&2; exit 2
   fi
   mark="$(git rev-parse --git-common-dir 2>/dev/null)/onion-preflight-ok"
-  _mark_append "${mark}" "$2 $3 $4" || { echo "preflight-run: não gravei ${mark}" >&2; exit 2; }
+  _mark_append "${mark}" "$2 $3 $4${5:+ $5}" || { echo "preflight-run: não gravei ${mark}" >&2; exit 2; }
   exit 0
 fi
 ART=""
@@ -228,6 +228,15 @@ if [ -n "${ONION_IN_PREFLIGHT:-}" ]; then
 fi
 export ONION_IN_PREFLIGHT=1   # e o `env -i` abaixo a repassa: sem isso a bancada de dentro não a veria
 _pins_check "${1:-}"   # depois dos modos que só leem ou gravam carimbo, antes de escolher família e de pedir vaga
+
+# _pick_families — pergunta ao seletor: a lista vai em fams, e as que o teto dele cortou, em fover (SAC-1642). O stderr
+#   dele segue para a tela; a linha «fora do teto:» vai também para o veredito, o carimbo e o recibo. rc = o do seletor.
+_pick_families() {
+  local _e _rc; _e="$(mktemp)" || return 2
+  fams="$(bash ops/testing/preflight-families.sh 2>"${_e}")"; _rc=$?
+  cat "${_e}" >&2; fover="$(sed -n 's/^preflight-families: fora do teto: \([a-z0-9_,]*\) .*/\1/p' "${_e}")"; rm -f "${_e}"
+  return "${_rc}"
+}
 
 # ── --quick: A CHECAGEM RÁPIDA ANTES DO TRABALHO PESADO (KG-vps-481, 2026-12-23) ─────────────────────────────────
 # POR QUÊ: num só dia, quatro guardas completas caíram por causa barata: o lint (96 s), a mutant_positive_control (3 s) e a
@@ -256,7 +265,8 @@ if [ "${1:-}" = --quick ]; then
   # o contrato julga o grafo contra a base gravada em .kg-ssot/ com as ferramentas de vendor/kg-ssot/: os três o acionam
   git diff --cached --quiet "${_qbase}" -- '*.kg.yaml' .kg-ssot vendor/kg-ssot; _qkg=$?
   [ "${_qkg}" -le 1 ] || { _q "não li o diff — NÃO MEDI" >&2; exit 2; }
-  _qtouched="$(bash ops/testing/preflight-families.sh)" || { _q "não descobri as famílias alteradas — NÃO MEDI" >&2; exit 2; }
+  _pick_families || { _q "não descobri as famílias alteradas — NÃO MEDI" >&2; exit 2; }
+  _qtouched="${fams}"
   _qd="$(mktemp -d)" || exit 2
   _qmap=""; _qnew=""; trap 'for _qp in ${_qmap} ${_qnew}; do kill "${_qp}" 2>/dev/null; done; [ -z "${_qnew}" ] || wait ${_qnew} 2>/dev/null; for _qp in ${_qnew}; do kill -KILL -- "-${_qp}" 2>/dev/null; done; rm -rf "${_qd}"' EXIT
   _qt0=${SECONDS}
@@ -330,7 +340,9 @@ PYQ
     fi
   done
   _qnew=""
-  _qpart="$(tr ',' '\n' <<< "${_qpart},${_qlate}" | grep . | LC_ALL=C sort | paste -sd, - || true)"
+  # a que o teto do seletor cortou também fica sem veredito, salvo se rodou por ler a bancada
+  _qover=""; for _qf in ${fover//,/ }; do case ",${_qrun},${_qran}," in *",${_qf},"*) ;; *) _qover="${_qover},${_qf}" ;; esac; done
+  _qpart="$(tr ',' '\n' <<< "${_qpart},${_qlate}${_qover}" | grep . | LC_ALL=C sort -u | paste -sd, - || true)"
   _q "famílias: ${_qrun}"
   [ -z "${_qran}" ] || _q "sem tempo na tabela, rodaram com teto de ${QUICK_UNKNOWN_MAX_S} s: ${_qran}"
   [ -z "${_qlate}" ] || _q "NÃO MEDIDAS (sem tempo na tabela, passaram de ${QUICK_UNKNOWN_MAX_S} s): ${_qlate}"
@@ -352,11 +364,7 @@ PYQ
 fi
 
 [ -f ops/testing/preflight-families.sh ] || { echo "preflight-run: ops/testing/preflight-families.sh ausente" >&2; exit 2; }
-# o stderr do seletor segue para a tela, e a linha «fora do teto:» dele vai também para o veredito e o carimbo (SAC-1642)
-_ferr="$(mktemp)" || exit 2
-fams="$(bash ops/testing/preflight-families.sh 2>"${_ferr}")"; _frc=$?
-cat "${_ferr}" >&2; fover="$(sed -n 's/^preflight-families: fora do teto: \([a-z0-9_,]*\) .*/\1/p' "${_ferr}")"; rm -f "${_ferr}"
-[ "${_frc}" = 0 ] || { echo "preflight-run: não descobri as famílias alteradas" >&2; exit 2; }
+_pick_families || { echo "preflight-run: não descobri as famílias alteradas" >&2; exit 2; }
 full="${ONION_SELFTEST_FULL:-0}"
 # SUBIDA DE VENDOR: AS FAMÍLIAS DA KG-SSOT, E A COMPLETA É DO CI (SAC-1130, 2026-12-13; supera o SAC-647).
 # História: o SAC-647 (2026-12-02) fez a subida de vendor/kg-ssot/ comprar a bancada COMPLETA aqui, porque o seletor
@@ -486,6 +494,7 @@ if [ -n "${ART}" ]; then
   printf '%s\n' "${out}" > "${ART}/bench.log"
   {
     printf 'schema\tonion-preflight-run/1\nhead\t%s\ntree\t%s\nfull\t%s\nselected\t%s\nenv\tenv-i\n' "${art_head}" "${tree}" "${full}" "${fams}"
+    printf 'over\t%s\n' "${over}"
     printf 'start\t%s\nend\t%s\nrc\t%s\njobs\t%s\nload_max\t%s\n' "${art_start}" "$(date -u +%FT%TZ)" "${rc}" "${art_jobs}" "$(cat "${ART}/load" 2>/dev/null)"
     printf 'state_start\t%s\nstate_end\t%s\n' "${art_state}" "$(_art_state)"
     printf 'version.python\t%s\nversion.pyyaml\t%s\nversion.node\t%s\nversion.git\t%s\nversion.bash\t%s\n' "$(_art_version python3 -V)" \
