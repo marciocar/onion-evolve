@@ -59,7 +59,7 @@ CONTRACT_HEADER = ["kind", "ref", "class", "repo", "idle_min", "queue", "source"
 SNAPSHOT_KINDS = ("dispatch", "drain", "offload", "escalate", "session", "orphan_queue", "pr", "thread", "agent", "piece",
                   "hygiene", "cycle", "signal", "alarm", "maestro", "load", "cpu", "proc_orphan", "tmp_acc", "config_dirs",
                   "backlog", "agent_slots", "offer", "stale_beacons", "change", "gap", "warn", "measure", "sha",
-                  "decided_stalled", "decided_scan", "self_beat")
+                  "decided_stalled", "decided_scan", "refused", "epic", "self_beat")
 SESSION_CLASSES = ("ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE", "PARKED", "UNREACHABLE", "PARK_UNMEASURED")
 # colunas opcionais depois das oito do contrato (SAC-1513): a máquina da sessão, que o baton-pulse.sh escreve na linha
 # session (SAC-1521). O cabeçalho com ou sem elas é aceito; qualquer outro segue recusado.
