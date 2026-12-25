@@ -1976,10 +1976,9 @@ _fixture_render() {  # $1=origem $2=destino
       "$1" > "$2"
 }
 
-# _lint_run_complete <rc> <saída> — prova POSITIVA de que o lint chegou ao fim: rc 0 ou 1, a linha de veredito que
-# combina com ele, e pelo menos tantas linhas VIOLATION quantas o sumário soma (pode haver mais: regra que chama
-# violation() num subshell imprime a linha e perde a conta; medido, 31 linhas para total 19). Sem a prova, «nenhuma citação» de um lint morto
-# passaria por aprovação em good/exempt. rc 1 = não chegou, com o motivo no stdout.
+# _lint_run_complete <rc> <saída> — prova POSITIVA de que o lint chegou ao fim: rc 0 ou 1, o sumário, a linha de
+# veredito que combina com o rc, e tantas linhas VIOLATION quantas o sumário soma, nem uma a mais nem a menos. Sem a
+# prova, «nenhuma citação» de um lint morto passaria por aprovação em good/exempt. rc 1 = não provou, com o motivo.
 _lint_run_complete() {
   local rc="$1" out="$2" total seen end
   case "${rc}" in 0) end='^OK ✓' ;; 1) end='^FALHOU — ' ;; *) echo "rc=${rc}"; return 1 ;; esac
@@ -1987,7 +1986,7 @@ _lint_run_complete() {
   [ -n "${total}" ] || { echo "rc=${rc} sem o sumário"; return 1; }
   grep -qE "${end}" <<< "${out}" || { echo "rc=${rc} sem a linha de veredito"; return 1; }
   seen="$(grep -c '^VIOLATION' <<< "${out}" || true)"
-  [ "${seen}" -ge "${total}" ] || { echo "o sumário soma ${total} e a saída tem ${seen} violações"; return 1; }
+  [ "${seen}" = "${total}" ] || { echo "o sumário soma ${total} e a saída tem ${seen} violações"; return 1; }
 }
 
 # _judge_lint_fixture <fixture> <origem> <verdict> <keyword> <saída> <linhas que citam a fixture> — o MESMO juiz para
@@ -2024,6 +2023,7 @@ _judge_lint_fixture() {
 run_lint_fixture() {
   local fixture="$1" target="$2" verdict="$3" keyword="$4" inject="${5:-}"
   local src="${FIX_DIR}/${fixture}"
+  fixture+="${6:-}"   # rótulo no nome do caso: a representante do lote sai como «<fixture> (--only)»
   local dst_dir="${SANDBOX}/${target}"
   # nome de injecao POR LINHA (6a coluna); vazio = o nome historico `.md`. A ancora de citacao
   # acompanha: com nome custom ela e o nome INTEIRO (o lint imprime o path), senao segue o
@@ -2073,9 +2073,72 @@ _fixture_batchable() {
   esac
 }
 
+# _batch_only_reps <lint> — quem do lote roda TAMBÉM sozinha com --only. O lote corre sem --only, então não exerce o
+# desvio que uma regra faz por ONLY_PATH: um desvio que a cega passaria verde (mutante da REGRA 71, 2026-12-25).
+# Entrada: `fixture\x1ftarget\x1fkeyword\x1finject` por linha (as bad do lote). A regra da fixture sai do código do
+# lint: a função chamada no nível do script cujo corpo, ou o das funções que ela chama, contém o keyword. Saída:
+#   rep⇥<fixture>⇥<função[,função]|_find|sem-regra>   a rodar com --only
+#   own⇥<nº da REGRA>⇥<função>                        regra com desvio próprio, para a conferência do lote
+# Fixture cujo keyword não aponta regra nenhuma vira representante (na dúvida, roda). rc ≠ 0 = não derivou.
+_batch_only_reps() {
+  python3 -I -c '
+import re, sys
+funcs, rule_of, top, fn, pend = {}, {}, [], None, None
+for line in open(sys.argv[1], encoding="utf-8").read().split("\n"):
+    head = re.match(r"( *)([A-Za-z_]\w*)\(\) ?\{(.*)$", line)
+    rule = re.match(r"# REGRA (\d+) — ", line)
+    if rule: pend = rule[1]
+    if head and fn is None:
+        funcs[head[2]] = [head[3]]
+        if pend: rule_of[head[2]], pend = pend, None
+        if not head[3].rstrip().endswith("}"): fn, close = head[2], head[1] + "}"
+    elif fn is not None and line.startswith(close): fn = None
+    elif line.lstrip().startswith("#"): pass
+    elif fn is not None: funcs[fn].append(line)
+    else: top.append(line)
+# corpo cortado no meio vazaria para fora da função, e o desvio sumiria calado
+if fn is not None or any(re.match(r"\s+local ", l) for l in top): sys.exit("não separei as funções do lint")
+body = {f: "\n".join(b) for f, b in funcs.items()}
+called = lambda text: {g for g in funcs if re.search(r"(?<![\w.\-/$])" + g + r"(?![\w\-./])", text)}
+calls = {f: called(b) for f, b in body.items()}
+def reach(f):
+    seen, stack = set(), [f]
+    while stack:
+        g = stack.pop()
+        if g in seen or g in ("_find", "violation"): continue
+        seen.add(g); stack += calls[g]
+    return seen
+rules = {}
+for f in {m[1] for l in top for m in [re.match(r"\s*([A-Za-z_]\w*)", l)] if m and m[1] in funcs}:
+    inside = reach(f)
+    if not any("violation" in calls[g] for g in inside): continue
+    rules[f] = ("\n".join(body[g] for g in inside), any("ONLY_PATH" in body[g] for g in inside), any("_find" in calls[g] for g in inside))
+own = {f for f in rules if rules[f][1]}
+if not own or "_find" not in funcs: sys.exit("nenhum desvio de ONLY_PATH achado no lint")
+rows, picked = [], {}
+for line in sys.stdin.read().split("\n"):
+    if not line: continue
+    fixture, _, keyword, _ = line.split("\x1f")
+    num = re.match(r"REGRA (\d+)", keyword)
+    hit = {f for f in rules if (rule_of.get(f) == num[1] if num else keyword and keyword in rules[f][0])}
+    rows.append((fixture, hit))
+    if not hit: picked.setdefault(fixture, set()).add("sem-regra")
+# menos candidatas primeiro: a representante é a fixture que aponta a regra com menos ambiguidade
+rows.sort(key=lambda r: len(r[1]))
+for f in sorted(own):
+    first = next((x for x, hit in rows if f in hit), None)
+    if first: picked.setdefault(first, set()).add(f)
+first = next((x for x, hit in rows if hit and all(rules[f][2] and f not in own for f in hit)), None)
+if first: picked.setdefault(first, set()).add("_find")
+for x in sorted(picked): print("rep", x, ",".join(sorted(picked[x])), sep="\t")
+for f in sorted(own): print("own", rule_of.get(f, "-"), f, sep="\t")
+' "$1"
+}
+
+LINT_BATCH_REPS=""   # a saída de _batch_only_reps para as linhas desta faixa
 LINT_BATCH_ROWS=()   # fixture, target, verdict, keyword e inject, separados por \x1f
 run_lint_batch() {
-  local row k=0 fixture target verdict keyword inject src iname why="" out="" rc=0 cited anchor
+  local row k=0 fixture target verdict keyword inject src iname why="" out="" rc=0 cited anchor proved=""
   local -a dsts=() rows=()
   local SELFTEST_INVENTORY_ENV="" SSOT_CMD_TOTAL="" SSOT_CMD_DRIFT="" SSOT_AGENT_TOTAL="" SSOT_AGENT_DRIFT="" \
         SSOT_AGENT_CATS="" SSOT_AGENT_CATS_DRIFT="" SSOT_SKILL_TOTAL="" SSOT_KB_TOTAL="" SSOT_SKILL_DRIFT="" SSOT_KB_DRIFT=""
@@ -2107,7 +2170,22 @@ run_lint_batch() {
     [ "${verdict}" != bad ] || cited="$(awk -v own="${anchor}" -v base="${INJECT_BASE}-b" \
       '{ rest=$0; gsub(own, "", rest); if (!index(rest, base)) print }' <<< "${cited}")"
     _judge_lint_fixture "${fixture}" "${FIX_DIR}/${fixture}" "${verdict}" "${keyword}" "${out}" "${cited}"
+    [ "${verdict}" != bad ] || proved+="$(grep -F -- "${keyword}" <<< "${cited}" || true)"$'\n'
   done
+  [ -n "${why}" ] || _batch_reps_cover "${proved}"
+}
+
+# _batch_reps_cover <linhas que provaram as bad> — a conferência pelo OUTRO lado: toda REGRA N que o lint citou e que
+# tem desvio próprio de ONLY_PATH precisa de representante, saia ela ou não da derivação pelo keyword
+_batch_reps_cover() {
+  local kind num func missing=""
+  while IFS=$'\t' read -r kind num func; do
+    [ "${kind}" = own ] && grep -qE ": REGRA ${num} \(" <<< "$1" || continue
+    awk -F'\t' -v f="${func}" '$1 == "rep" && index("," $3 ",", "," f ",") { ok=1 } END { exit !ok }' <<< "${LINT_BATCH_REPS}" \
+      || missing+=" REGRA ${num} (${func})"
+  done <<< "${LINT_BATCH_REPS}"
+  if [ -n "${missing}" ]; then record_fail "lote: representantes com --only" "regra com desvio próprio de ONLY_PATH sem representante:${missing}"
+  else record_pass "lote: toda regra citada com desvio próprio de ONLY_PATH tem representante com --only"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -40409,8 +40487,8 @@ run_fixtures_selftests() {
 local _shard_i=0 _shard_n=1 _shard_k=0 _lane_i=0 _lane_n=1 _lane_k=0
 case "${SELFTEST_SHARD:-}" in */*) _shard_i="${SELFTEST_SHARD%/*}"; _shard_n="${SELFTEST_SHARD#*/}" ;; esac
 case "${SELFTEST_FIXTURES_LANE:-}" in */*) _lane_i="${SELFTEST_FIXTURES_LANE%/*}"; _lane_n="${SELFTEST_FIXTURES_LANE#*/}" ;; esac
-local _batch=0 _in_batch=0 _eligible=0
-LINT_BATCH_ROWS=()
+local _batch=0 _in_batch=0 _eligible=0 _bad_rows="" _rep_why=""
+LINT_BATCH_ROWS=(); LINT_BATCH_REPS=""
 if [ -f "${MANIFEST}" ]; then
   # quantas linhas da FAIXA entram no lote: a mesma leitura e o mesmo índice do laço de baixo
   if [ "${SELFTEST_FIXTURES_BATCH}" -gt 0 ]; then
@@ -40419,7 +40497,10 @@ if [ -f "${MANIFEST}" ]; then
       [ "${inject:-}" = "-" ] && inject=""
       _lane_k=$(( _lane_k + 1 ))
       [ $(( (_lane_k - 1) % _lane_n )) -eq "${_lane_i}" ] || continue
-      if _fixture_batchable "${kind}" "${fixture}" "${inject:-}"; then _eligible=$(( _eligible + 1 )); fi
+      if _fixture_batchable "${kind}" "${fixture}" "${inject:-}"; then
+        _eligible=$(( _eligible + 1 ))
+        [ "${verdict}" != bad ] || _bad_rows+="${fixture}"$'\x1f'"${target}"$'\x1f'"${keyword:-}"$'\x1f'"${inject:-}"$'\n'
+      fi
     done < "${MANIFEST}"
     _lane_k=0
     [ "${_eligible}" -lt "${SELFTEST_FIXTURES_BATCH}" ] || _batch=1
@@ -40490,6 +40571,19 @@ if [ -f "${MANIFEST}" ]; then
       *)        record_fail "${fixture:-?}" "kind desconhecido '${kind}'" ;;
     esac
   done < "${MANIFEST}"
+  if [ "${_batch}" -eq 1 ]; then
+    if ! LINT_BATCH_REPS="$(_batch_only_reps "${SANDBOX}/.claude/validation/lint-artifacts.sh" <<< "${_bad_rows}" 2>&1)"; then
+      _rep_why="${LINT_BATCH_REPS:-sem motivo}"; LINT_BATCH_REPS=""
+      [ "${_shard_i}" -ne 0 ] || record_fail "lote: representantes com --only" "não derivei a lista: ${_rep_why}"
+    fi
+    # as representantes entram na repartição como linhas a mais
+    while IFS=$'\x1f' read -r fixture target keyword inject; do
+      [ -n "${fixture}" ] && grep -qF $'rep\t'"${fixture}"$'\t' <<< "${LINT_BATCH_REPS}" || continue
+      _shard_k=$(( _shard_k + 1 ))
+      if [ "${_shard_n}" -gt 1 ]; then [ $(( (_shard_k - 1) % (_shard_n - 1) + 1 )) -eq "${_shard_i}" ] || continue; fi
+      run_lint_fixture "${fixture}" "${target}" bad "${keyword}" "${inject}" " (--only)"
+    done <<< "${_bad_rows}"
+  fi
   if [ "${#LINT_BATCH_ROWS[@]}" -gt 0 ]; then run_lint_batch; fi
 else
   record_skip "fixtures: manifest ausente → loop de fixture pulado (core-only; adotante não vendoriza fixtures/)"
@@ -44457,11 +44551,13 @@ for f in "${root}"/docs/*.md; do
   if [ "${FAKE_DIE:-}" = "$n" ]; then exit "${FAKE_RC:-2}"; fi
 done
 [ -z "${FAKE_SHARED:-}" ] || { echo "VIOLATION: docs/index.md: regra falsa em" "${root}"/docs/*.md; n=$((n+1)); }
-echo "=== Sumário ==="; echo "  Total          : $(( n + ${FAKE_LOST:-0} ))"
+[ -n "${FAKE_NOSUM:-}" ] || { echo "=== Sumário ==="; echo "  Total          : $(( n + ${FAKE_LOST:-0} ))"; }
+[ -z "${FAKE_NOEND:-}" ] || exit 1
 [ "$n" -gt 0 ] || { echo "OK ✓"; exit 0; }
-echo "FALHOU — ${n}"; exit 1
+echo "FALHOU — ${n}"; exit "${FAKE_ENDRC:-1}"
 FAKE
   _batch_probe() (  # $1=fixtures com «violates» · $2=código a avaliar antes (mutante) → as linhas ✓/✗ do lote
+    _batch_reps_cover() { :; }   # a conferência das representantes tem caso próprio, o (n10)
     SANDBOX="${bd}/sb"; FIX_DIR="${bd}/fx"; PASS=0; FAIL=0; FAILED_CASES=(); LINT_BATCH_ROWS=()
     for bi in 1 2 3 4 5 6 7 8 9 10; do
       case " $1 " in *" ${bi} "*) echo violates ;; *) echo clean ;; esac > "${FIX_DIR}/f${bi}.md"
@@ -44482,20 +44578,66 @@ FAKE
   bo="$(_batch_probe "9")"
   if grep -qx 'soma 9 1' <<< "${bo}" && grep -q '✗ f10.md' <<< "${bo}"; then record_pass "selftest-lanes: (n6) a bad que deixa de violar reprova no lote"
   else record_fail "selftest-lanes: (n6) bad calada" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
-  # (n7) lint que morre no meio (rc 2, e rc 0 ou 1 sem sumário) ou perde violação: o lote INTEIRO reprova
-  local bbad=""
-  for bi in 'FAKE_DIE=1 FAKE_RC=2' 'FAKE_DIE=1 FAKE_RC=0' 'FAKE_DIE=1 FAKE_RC=1' 'FAKE_LOST=1'; do
-    bo="$(_batch_probe "9 10" "export ${bi}")"
-    grep -qx 'soma 0 10' <<< "${bo}" || bbad="${bbad}[${bi}: $(tail -1 <<< "${bo}")]"
-  done
-  bo="$(_batch_probe "9 10" "export FAKE_DIE=1 FAKE_RC=0; _lint_run_complete() { :; }")"
-  grep -qx 'soma 0 10' <<< "${bo}" && bbad="${bbad}[mutante sem a prova de fim ainda reprova tudo]"
-  if [ -z "${bbad}" ]; then record_pass "selftest-lanes: (n7) lint morto no meio ou violação perdida ⇒ as 10 reprovam; sem a prova de fim, passariam good"
-  else record_fail "selftest-lanes: (n7) lint morto no lote" "${bbad}"; fi
+  # (n7) a prova de fim, UMA checagem por caso: a falha dela reprova as 10 com o motivo dela, e o mutante sem aquela
+  #      linha da função perde o motivo
+  local bcase benv bwhy bcut
+  while IFS='|' read -r bcase benv bwhy bcut; do
+    [ -n "${bcase}" ] || continue
+    bo="$(_batch_probe "9 10" "export ${benv}")"
+    bi="$(_batch_probe "9 10" "export ${benv}; eval \"\$(declare -f _lint_run_complete | sed '${bcut}')\"")"
+    if grep -qx 'soma 0 10' <<< "${bo}" && [ "$(grep -cF "${bwhy}" <<< "${bo}")" -eq 10 ] \
+       && grep -q '^soma ' <<< "${bi}" && ! grep -qF "${bwhy}" <<< "${bi}"; then record_pass "selftest-lanes: (n7) ${bcase} ⇒ as 10 reprovam por isso, e o mutante sem a checagem não"
+    else record_fail "selftest-lanes: (n7) ${bcase}" "SUT: $(tail -2 <<< "${bo}" | tr '\n' '|' | cut -c1-200) · mutante: $(tail -1 <<< "${bi}")"; fi
+  done <<'N7'
+lint com sumário e veredito, mas rc 2|FAKE_ENDRC=2|chegou ao fim: rc=2|s/^ *1)$/*)/
+rc 1 sem o sumário|FAKE_NOSUM=1|rc=1 sem o sumário|/-n "${total}"/,/};*$/d
+rc 1 sem a linha de veredito|FAKE_NOEND=1|rc=1 sem a linha de veredito|/-qE "${end}"/,/};*$/d
+uma linha VIOLATION a menos que o sumário|FAKE_LOST=1|o sumário soma 3 e a saída tem 2|s/"${seen}" = "${total}"/"${seen}" -le "${total}"/
+uma linha VIOLATION a mais que o sumário|FAKE_LOST=-1|o sumário soma 1 e a saída tem 2|s/"${seen}" = "${total}"/"${seen}" -ge "${total}"/
+N7
   # (n8) linha de agregado que cita todas: acusa as good e não serve de prova para a bad calada
   bo="$(_batch_probe "" "export FAKE_SHARED=1")"
   if grep -qx 'soma 0 10' <<< "${bo}"; then record_pass "selftest-lanes: (n8) linha que cita várias fixtures acusa a good e não aprova a bad"
   else record_fail "selftest-lanes: (n8) linha agregada" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+  # (n9) representantes com --only, num lint falso de 3 regras: a 901 desvia no corpo, a 902 numa função que ela chama,
+  #      a 903 só usa o _find. A 4ª fixture tem keyword que não aponta regra: roda também
+  cat > "${bd}/rules.sh" <<'FAKE'
+_find() { [ -z "${ONLY_PATH}" ] || return 0; }
+violation() { echo "VIOLATION: $2"; }
+# REGRA 901 — A
+check_a() {
+  if [ -n "${ONLY_PATH}" ]; then return 0; fi
+  violation HARD "x" "frase alfa"
+}
+check_a
+_files_b() {
+  [ -n "${ONLY_PATH}" ] || return 0
+}
+# REGRA 902 — B
+check_b() {
+  _files_b
+  violation HARD "x" "frase beta"
+}
+check_b
+# REGRA 903 — C
+check_c() {
+  # ONLY_PATH só em comentário não é desvio
+  _find x
+  violation HARD "x" "frase gama"
+}
+check_c
+FAKE
+  local brows
+  brows="$(printf '%s\x1fdocs\x1f%s\x1f\n' a1.md 'frase alfa' a2.md 'frase alfa' b1.md 'REGRA 902' c1.md 'frase gama' z1.md 'outra coisa')"
+  bo="$(_batch_only_reps "${bd}/rules.sh" <<< "${brows}" 2>&1 | tr '\t\n' ':|')"
+  if [ "${bo}" = 'rep:a1.md:check_a|rep:b1.md:check_b|rep:c1.md:_find|rep:z1.md:sem-regra|own:901:check_a|own:902:check_b|' ]; then
+    record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra com desvio próprio, uma do _find e a fixture sem regra"
+  else record_fail "selftest-lanes: (n9) representantes" "${bo:0:300}"; fi
+  # (n10) regra citada com desvio próprio e sem representante reprova pelo nome; com ela, passa
+  bo="$(LINT_BATCH_REPS=$'own\t902\tcheck_b'; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
+  bi="$(LINT_BATCH_REPS=$'rep\tb1.md\tcheck_b\nown\t902\tcheck_b'; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
+  if [[ "${bo}" == *✗*'REGRA 902 (check_b)'* && "${bi}" == *✓* ]]; then record_pass "selftest-lanes: (n10) regra com desvio próprio sem representante reprova pelo nome"
+  else record_fail "selftest-lanes: (n10) regra sem representante" "sem: ${bo:0:160} · com: ${bi:0:160}"; fi
   unset -f _batch_probe; rm -rf "${d}/zz-batch"
 
   # ── (o)-(q) --report: o relatório legível por máquina não pode custar a integridade da suíte ──
