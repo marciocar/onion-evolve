@@ -2,7 +2,8 @@
 branch: fix/sac-1635-pre-pr-names-rules
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 1e1347dd23a303d817227826fbf4aa18eb14b9bb5fab6c0efeb838713987baaa
+reviewed_code_sha256: d935255623b7b299c4cb804c9135c025e898364a2fb6f8337c74933745f4a150
 reviewed_head: 70cb7e64273585b16c09c5d711e43bbae74094dd
 findings_total: 6
 findings_real: 6
