@@ -18425,7 +18425,7 @@ run_pre_push_selftests() {
   fi
   # (bv-MUT) sem a conferência, o motor sela contra a base velha: é a conferência que segura o bv1
   mkdir -p "${d}/bv-mut/ops" "${d}/bv-mut/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${d}/bv-mut/.claude/validation/"
-  sed 's/^  if \[ "${_BASE_OK}" != 1 \]; then$/  if false; then/' "${pf}" > "${d}/bv-mut/ops/pr-finalize.sh"
+  sed 's/^  \[ "${_BASE_OK}" != 1 \] || return 0$/  return 0/' "${pf}" > "${d}/bv-mut/ops/pr-finalize.sh"
   if cmp -s "${pf}" "${d}/bv-mut/ops/pr-finalize.sh"; then record_fail "pr-finalize: (bv-MUT)" "a âncora do mutante sumiu"
   elif _bv bvm "${d}/bv-mut/ops/pr-finalize.sh"; then
     # o selo que sai é o ERRADO: o da origin/main velha, diferente do que a main do remoto dá
@@ -18442,6 +18442,15 @@ run_pre_push_selftests() {
   if _new bv4 && git -C "${sb}/w" fetch -q origin main 2>/dev/null && mv "${sb}/remote.git" "${sb}/fora.git"; then
     g="$(_pf "${sb}" --check)"; _pfc "(bv4) --check com o fetch recente e o remoto fora do ar → não inventa recusa" 0 "${g}" "${sb}"
   else record_fail "pr-finalize: (bv4)" "não montou o remoto fora do ar"; fi
+  # (bv5) clone de um ramo só, com o ramo já sobre a main nova: o fetch do --rebase sai 0 e NÃO atualiza a origin/main
+  if _new bv5 && ( cd "${sb}/w" && git stash -q && git switch -q main && echo alheio > outro.txt && git add outro.txt && git commit -qm "PR de outro" \
+      && git push -q origin main && git switch -q feat/x && git merge -q --ff-only main && git stash pop -q --index && git commit -qm "o PR" \
+      && git push -q origin feat/x && cd .. && mv w outra && git clone -q --single-branch -b feat/x remote.git w && cd w \
+      && git config user.email t@t && git config user.name t && git update-ref refs/remotes/origin/main HEAD~2 ) >/dev/null 2>&1; then
+    g="$(_pf "${sb}" --rebase -m bv5)"
+    if [ "${g}" = 1 ] && grep -q 'o selo não sai: .*velha' "${sb}/out"; then record_pass "pr-finalize: (bv5) --rebase num clone de um ramo só, com a origin/main parada → recusa"
+    else record_fail "pr-finalize: (bv5)" "rc=${g}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  else record_fail "pr-finalize: (bv5)" "não montou o clone de um ramo só"; fi
   # B1 — o motor NÃO LAVA resíduo
   if _new b1; then
     g="$(_pf "${sb}" -m t1)"; _pfc "resíduo novo (pendente) → carimba" 0 "${g}" "${sb}"
