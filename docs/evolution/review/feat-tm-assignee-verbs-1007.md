@@ -2,9 +2,8 @@
 branch: feat/tm-assignee-verbs-1007
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: fe2b180df518d3ba1a62e8a0bb15bd9fdf2f516594c9717ed29f40785a63fbfa
-reviewed_code_sha256: 90211f16f202e4cc0f9f5849d70f49aef34854ff9a4fcde1997ffcbc92c6046f
-reviewed_head: e61a4981e30ff05ebdcfe24d3c9f5b5268e651fb
+reviewed_diff_sha256: pendente
+reviewed_head: 7be066f858a5561fb4d63e95f38ed233b3e14f26
 findings_total: 34
 findings_real: 34
 findings_blocking: 6
@@ -146,3 +145,6 @@ O delta das curas trouxe 3, nenhum bloqueante: a sugestão de `--clear` que apag
 
 Limites da retomada: Linear e ClickUp reais não foram exercitados em 25/12; a adoção pelo hub e o `--requester-origin` seguem no card; o
 medidor do Linear não conta card local pendente.
+
+O pré-voo reprovou depois da passada: dois comentários do `adapters/kg.py` citavam só Linear e ClickUp, e a família `zoho_adapter` barra lista de
+providers sem o Zoho. Ficaram «adapters remotos»; nenhuma linha executável mudou, e o refutador leu esse delta.
