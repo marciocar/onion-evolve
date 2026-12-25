@@ -2074,10 +2074,14 @@ _fixture_batchable() {
 }
 
 # _batch_only_reps <lint> [cover <reps>] — quem do lote roda TAMBÉM sozinha com --only. O lote corre sem --only, então
-# não exerce o recorte por arquivo: nem o desvio que a regra faz por ONLY_PATH, nem a raiz e os filtros que ELA passa
-# ao _find (mutantes de 2026-12-25: `continue` na REGRA 71, `-mindepth 1` na 1 e na 14, barra no fim da raiz na 51 e na
-# 53, todos verdes no lote). Uma representante bad por REGRA que usa qualquer dos dois, derivada do código do lint: a
-# regra é a função chamada no nível do script cujo corpo, ou o das funções que ela chama, contém o keyword da fixture.
+# não exerce o que uma regra faz com um arquivo só (mutantes de 2026-12-25, todos verdes no lote: `continue` na REGRA 71,
+# `-mindepth 1` na 1 e na 14, barra no fim da raiz na 51 e na 53, a chamada da 89 dentro de um `if` por ONLY_PATH).
+# Uma representante bad por REGRA, TODAS: adivinhar pelo código quais recortam por arquivo deixou passar a 89 e um
+# `FINDER=_find`. A regra da fixture sai do código do lint: a função chamada no nível do script cujo corpo, ou o das
+# funções que ela chama, contém o keyword.
+# LIMITE: é uma representante por regra, não por ramo. Regra com mais de um ramo (ou mais de uma raiz) que fique cega
+# em UM deles sob --only, e não no da representante, não é vista aqui; só o modo uma a uma
+# (ONION_SELFTEST_FIXTURES_BATCH=0) vê, e se houver fixture daquele ramo.
 #   sem `cover`: entra `fixture\x1ftarget\x1fkeyword\x1finject` por linha (as bad do lote) e sai
 #     rep⇥<fixture>⇥<função[,função]|sem-regra>. Fixture que aponta várias regras, ou nenhuma, roda sempre.
 #   com `cover`: entram as linhas do lint que provaram as bad e sai, por linha, o que ficou sem representante. A regra
@@ -2100,7 +2104,7 @@ for line in open(sys.argv[1], encoding="utf-8").read().split("\n"):
     elif line.lstrip().startswith("#"): pass
     elif fn is not None: funcs[fn].append(line)
     else: top.append(line)
-# corpo cortado no meio vazaria para fora da função, e o desvio sumiria calado
+# corpo cortado no meio vazaria para fora da função, e a regra sumiria calada
 if fn is not None or any(re.match(r"\s+local ", l) for l in top): sys.exit("não separei as funções do lint")
 body = {f: "\n".join(b) for f, b in funcs.items()}
 called = lambda text: {g for g in funcs if re.search(r"(?<![\w.\-/$])" + g + r"(?![\w\-./])", text)}
@@ -2109,22 +2113,21 @@ def reach(f):
     seen, stack = set(), [f]
     while stack:
         g = stack.pop()
-        if g in seen or g in ("_find", "violation"): continue
+        if g in seen or g == "violation": continue
         seen.add(g); stack += calls[g]
     return seen
 rules = {}
 for f in {m[1] for l in top for m in [re.match(r"\s*([A-Za-z_]\w*)", l)] if m and m[1] in funcs}:
     inside = reach(f)
     if not any("violation" in calls[g] for g in inside): continue
-    rules[f] = ("\n".join(body[g] for g in inside), any("ONLY_PATH" in body[g] for g in inside), any("_find" in calls[g] for g in inside))
-scoped = {f for f in rules if rules[f][1] or rules[f][2]}
-if "_find" not in funcs or not any(rules[f][2] for f in rules): sys.exit("nenhuma regra com _find achada no lint")
+    rules[f] = "\n".join(body[g] for g in inside)
+if not rules: sys.exit("nenhuma regra achada no lint")
 lines = [l for l in sys.stdin.read().split("\n") if l]
 if sys.argv[2:3] == ["cover"]:
     covered = {f for l in sys.argv[3].split("\n") if l.startswith("rep\t") for f in l.split("\t")[2].split(",")}
     def fragment(call):   # o maior trecho literal da mensagem de um violation()
         return max(re.split(r"\$\{[^}]*\}|\$\([^)]*\)|\$\w+|[\"\\]", call), key=len)
-    said = {f: {fragment(l.split("violation ", 1)[1]) for l in rules[f][0].split("\n") if re.search(r"\bviolation ", l)} for f in rules}
+    said = {f: {fragment(l.split("violation ", 1)[1]) for l in rules[f].split("\n") if re.search(r"\bviolation ", l)} for f in rules}
     gaps = set()
     for line in lines:
         num = re.search(r": REGRA (\d+) ", line)
@@ -2132,18 +2135,18 @@ if sys.argv[2:3] == ["cover"]:
         else: hit = {f for f in rules if any(len(x) > 7 and x in line for x in said[f])}
         name = "REGRA " + num[1] if num else line[:120]
         if not hit: gaps.add("regra não reconhecida: " + name)
-        elif hit & scoped and not hit & covered: gaps.add(name + " (" + ",".join(sorted(hit & scoped)) + ")")
+        elif not hit & covered: gaps.add(name + " (" + ",".join(sorted(hit)) + ")")
     print("\n".join(sorted(gaps)))
     sys.exit()
 rows, picked = [], {}
 for line in lines:
     fixture, _, keyword, _ = line.split("\x1f")
     num = re.match(r"REGRA (\d+)", keyword)
-    hit = {f for f in rules if (rule_of[f] == num[1] if num else keyword and keyword in rules[f][0])}
+    hit = {f for f in rules if (rule_of[f] == num[1] if num else keyword and keyword in rules[f])}
     rows.append((fixture, hit))
     if not hit: picked[fixture] = {"sem-regra"}
-    elif len(hit) > 1 and hit & scoped: picked[fixture] = hit
-for f in scoped - {g for hit in picked.values() for g in hit}:
+    elif len(hit) > 1: picked[fixture] = hit
+for f in rules.keys() - {g for hit in picked.values() for g in hit}:
     first = next((x for x, hit in rows if f in hit), None)
     if first: picked.setdefault(first, set()).add(f)
 for x in sorted(picked): print("rep", x, ",".join(sorted(picked[x])), sep="\t")
@@ -2196,7 +2199,7 @@ _batch_reps_cover() {
   if ! gaps="$(_batch_only_reps "${SANDBOX}/.claude/validation/lint-artifacts.sh" cover "${LINT_BATCH_REPS}" <<< "$1" 2>&1)"; then
     record_fail "lote: representantes com --only" "não conferi: ${gaps:-sem motivo}"
   elif [ -n "${gaps}" ]; then record_fail "lote: representantes com --only" "sem representante: ${gaps//$'\n'/ · }"
-  else record_pass "lote: toda regra citada que recorta por arquivo tem representante com --only"; fi
+  else record_pass "lote: toda regra citada tem representante com --only"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -44610,37 +44613,28 @@ N7
   bo="$(_batch_probe "" "export FAKE_SHARED=1")"
   if grep -qx 'soma 0 10' <<< "${bo}"; then record_pass "selftest-lanes: (n8) linha que cita várias fixtures acusa a good e não aprova a bad"
   else record_fail "selftest-lanes: (n8) linha agregada" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
-  # (n9) representantes com --only, num lint falso: a 901 desvia no corpo, a 902 numa função que ela chama, a 903 só usa o
-  #      _find, a 904 e a 905 dividem a função que acusa (as duas fixtures rodam) e a 906 não recorta por arquivo. A
-  #      fixture com keyword que não aponta regra roda também
+  # (n9) representantes com --only, num lint falso: uma por regra (901 a 903), e a 904 e a 905 dividem a função que
+  #      acusa, então as duas fixtures rodam. A fixture com keyword que não aponta regra roda também
   cat > "${bd}/rules.sh" <<'FAKE'
-_find() { [ -z "${ONLY_PATH}" ] || return 0; }
 violation() { echo "VIOLATION: $2"; }
 # REGRA 901 — A
 check_a() {
-  if [ -n "${ONLY_PATH}" ]; then return 0; fi
   violation HARD "x" "frase alfa"
 }
 check_a
-_files_b() {
-  [ -n "${ONLY_PATH}" ] || return 0
-}
 # REGRA 902 — B
 check_b() {
-  _files_b
   violation HARD "x" "frase beta"
 }
 check_b
 # REGRA 903 — C
 check_c() {
-  # ONLY_PATH só em comentário não é desvio
-  _find x
+  # frase zeta só em comentário não aponta a regra
   violation HARD "x" "frase gama"
 }
 check_c
 # REGRA 904 — D
 _shared() {
-  _find "$1"
   violation HARD "x" "frase delta ${1} quebrada"
 }
 check_d() {
@@ -44652,19 +44646,14 @@ check_e() {
 }
 check_d
 check_e
-# REGRA 906 — F
-check_f() {
-  violation HARD "x" "frase zeta"
-}
-check_f
 FAKE
   local brows
-  brows="$(printf '%s\x1fdocs\x1f%s\x1f\n' a1.md 'frase alfa' a2.md 'frase alfa' b1.md 'REGRA 902' c1.md 'frase gama' c2.md 'frase gama' d1.md 'frase delta' e1.md 'frase delta' f1.md 'frase zeta' z1.md 'outra coisa')"
+  brows="$(printf '%s\x1fdocs\x1f%s\x1f\n' a1.md 'frase alfa' a2.md 'frase alfa' b1.md 'REGRA 902' c1.md 'frase gama' c2.md 'frase gama' d1.md 'frase delta' e1.md 'frase delta' z1.md 'frase zeta')"
   bo="$(_batch_only_reps "${bd}/rules.sh" <<< "${brows}" 2>&1 | tr '\t\n' ':|')"
   if [ "${bo}" = 'rep:a1.md:check_a|rep:b1.md:check_b|rep:c1.md:check_c|rep:d1.md:check_d,check_e|rep:e1.md:check_d,check_e|rep:z1.md:sem-regra|' ]; then
-    record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra que recorta por arquivo, e roda a fixture ambígua e a sem regra"
+    record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra, e roda a fixture ambígua e a sem regra"
   else record_fail "selftest-lanes: (n9) representantes" "${bo:0:300}"; fi
-  # (n10) a conferência pela citação: cada linha sem representante sai pelo nome; coberta ou sem recorte, não sai
+  # (n10) a conferência pela citação: cada linha sem representante sai pelo nome; coberta, não sai
   local bbad="" bline bwant breps=$'rep\ta1.md\tcheck_a\nrep\td1.md\tcheck_d,check_e'
   while IFS='|' read -r bline bwant; do
     bo="$(_batch_only_reps "${bd}/rules.sh" cover "${breps}" <<< "VIOLATION: docs/x.md: ${bline}" 2>&1)" || bo="rc≠0 ${bo}"
@@ -44675,15 +44664,65 @@ REGRA 902 (B): frase beta|REGRA 902 (check_b)
 REGRA 999 (Z): frase|regra não reconhecida: REGRA 999
 frase gama|VIOLATION: docs/x.md: frase gama (check_c)
 frase delta d quebrada|
-REGRA 906 (F): frase zeta|
 texto que nenhuma regra diz|regra não reconhecida: VIOLATION: docs/x.md: texto que nenhuma regra diz
 N10
   cp "${bd}/rules.sh" "${bd}/sb/.claude/validation/lint-artifacts.sh"
   bo="$(SANDBOX="${bd}/sb"; LINT_BATCH_REPS="${breps}"; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
   [[ "${bo}" == *✗*'REGRA 902 (check_b)'* ]] || bbad+="[o lote não reprovou: ${bo:0:160}]"
-  if [ -z "${bbad}" ]; then record_pass "selftest-lanes: (n10) regra citada que recorta por arquivo e não tem representante, ou não é reconhecida, reprova pelo nome"
+  if [ -z "${bbad}" ]; then record_pass "selftest-lanes: (n10) regra citada sem representante, ou não reconhecida, reprova pelo nome"
   else record_fail "selftest-lanes: (n10) regra sem representante" "${bbad:0:400}"; fi
-  unset -f _batch_probe; rm -rf "${d}/zz-batch"
+  # (n11) e (n12) o caminho inteiro (derivar, rodar a representante, rodar o lote) num lint falso que EXECUTA: a 911 usa
+  #       o _find e a 912 varre o repo sem recorte nenhum. O mutante cega a regra só sob --only: o lote segue ✓ nela e
+  #       a representante reprova
+  cat > "${bd}/only.sh" <<'FAKE'
+ONLY_PATH=""; case "${1:-}" in --only=*) ONLY_PATH="${1#--only=}" ;; esac
+root="$(cd "$(dirname "$0")/../.." && pwd)"; n=0
+_find() {
+  if [ -z "${ONLY_PATH}" ]; then printf '%s\n' "$1"/*.md; return 0; fi
+  case "${ONLY_PATH}" in "$1"/*) printf '%s\n' "${ONLY_PATH}" ;; esac
+}
+violation() { echo "VIOLATION: ${2#"${root}"/}: $3"; n=$((n+1)); }
+# REGRA 911 — G
+check_g() {
+  local f
+  while IFS= read -r f; do if grep -qs gama "$f"; then violation HARD "$f" "REGRA 911 (G): frase gama"; fi; done < <(_find "${root}/docs")
+}
+check_g
+# REGRA 912 — H
+check_h() {
+  local f
+  for f in "${root}"/docs/*.md; do if grep -qs teta "$f"; then violation HARD "$f" "REGRA 912 (H): frase teta"; fi; done
+}
+check_h
+echo "=== Sumário ==="; echo "  Total          : ${n}"
+[ "$n" -gt 0 ] || { echo "OK ✓"; exit 0; }
+echo "FALHOU — ${n}"; exit 1
+FAKE
+  printf 'gama\n' > "${bd}/fx/g.md"; printf 'teta\n' > "${bd}/fx/h.md"
+  _only_probe() (  # $1=lint → as linhas ✓/✗ das representantes e do lote
+    cp "$1" "${bd}/sb/.claude/validation/lint-artifacts.sh"
+    SANDBOX="${bd}/sb"; FIX_DIR="${bd}/fx"; PASS=0; FAIL=0; FAILED_CASES=()
+    LINT_BATCH_ROWS=(g.md$'\x1f'docs$'\x1f'bad$'\x1f''frase gama'$'\x1f' h.md$'\x1f'docs$'\x1f'bad$'\x1f''REGRA 912'$'\x1f')
+    LINT_BATCH_REPS="$(_batch_only_reps "$1" <<< $'g.md\x1fdocs\x1ffrase gama\x1f\nh.md\x1fdocs\x1fREGRA 912\x1f')"
+    if grep -q $'^rep\tg.md\t' <<< "${LINT_BATCH_REPS}"; then run_lint_fixture g.md docs bad 'frase gama' "" " (--only)"; fi
+    if grep -q $'^rep\th.md\t' <<< "${LINT_BATCH_REPS}"; then run_lint_fixture h.md docs bad 'REGRA 912' "" " (--only)"; fi
+    run_lint_batch; echo "soma ${PASS} ${FAIL}"
+  )
+  sed 's/^check_h$/if [ -z "${ONLY_PATH}" ]; then\n  check_h\nfi/' "${bd}/only.sh" > "${bd}/only-guard.sh"
+  sed -e 's/^check_g$/FINDER=_find\ncheck_g/' -e 's|_find "${root}/docs")|"${FINDER}" "${root}/docs/")|' "${bd}/only.sh" > "${bd}/only-finder.sh"
+  bo="$(_only_probe "${bd}/only.sh")"
+  if _mutant_clean_control "selftest-lanes: (n11)" "$(grep -qx 'soma 5 0' <<< "${bo}" && echo 0 || echo 1)" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; then
+    while IFS='|' read -r bcase benv bwhy; do
+      bo="$(_only_probe "${bd}/${benv}")"
+      if ! cmp -s "${bd}/only.sh" "${bd}/${benv}" && grep -qx 'soma 4 1' <<< "${bo}" && grep -qF "✗ ${bwhy} (--only)" <<< "${bo}" \
+         && grep -qx "  ✓ ${bwhy}" <<< "${bo}"; then record_pass "selftest-lanes: ${bcase} ⇒ o lote não vê, a representante reprova"
+      else record_fail "selftest-lanes: ${bcase}" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
+    done <<'N11'
+(n11) a chamada da regra sem recorte dentro de um if por ONLY_PATH (o mutante da REGRA 89)|only-guard.sh|h.md
+(n12) o _find chamado por variável, com barra no fim da raiz (o mutante do FINDER)|only-finder.sh|g.md
+N11
+  fi
+  unset -f _batch_probe _only_probe; rm -rf "${d}/zz-batch"
 
   # ── (o)-(q) --report: o relatório legível por máquina não pode custar a integridade da suíte ──
   #
