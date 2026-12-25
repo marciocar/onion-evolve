@@ -2,7 +2,8 @@
 branch: feat/kg-vps-655-remote-station-relay
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 1ab92d69f7776475fe3023f7302d6028c4995f80e3ef3a655cc067d95f952d43
+reviewed_code_sha256: 4ede76bfea17a417f71aee1be72fde8291fcc89b796356b3d80c949537e481a0
 reviewed_head: 6156a1d6678bee206b7ecf664ba8f6bf230995d1
 findings_total: 14
 findings_real: 14
