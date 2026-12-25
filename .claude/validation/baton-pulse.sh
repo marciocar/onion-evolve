@@ -1084,6 +1084,7 @@ def _epoch(v):
     except ValueError: return None
 # ── TRABALHO EM ANDAMENTO POR DONO (KG-98): só mede. Não recusa, não tem limite, não entra no sha nem acorda a batida ──
 WIP_STALE_DAYS = 7
+WIP_FUTURE_S = 600   # folga: o card pode mudar entre o início da batida e a leitura
 WIP_NO_OWNER = 'sem dono'
 def _wip_state(it):
     st = it.get('state')
@@ -1108,6 +1109,7 @@ for _it in _wip_prov + _wip_local:
     _m = BL_PREFIX.match(str(_it.get('title') or ''))
     _own = {o.strip().lower() for o in re.split(r'[/,]', _m.group(1)) if o.strip()} if _m else set()
     _upd = _epoch(_it.get('updatedAt'))
+    if _upd is not None and _upd > now + WIP_FUTURE_S: _upd = None   # data à frente do relógio não é «0 d»: é data que não se mede
     WIP_CARDS[str(_it.get('identifier') or _it.get('id') or '?')] = (_own or {WIP_NO_OWNER}, None if _upd is None else max(0, now - _upd))
 def _wip_stale(ages): return sum(1 for a in ages if a is not None and a > WIP_STALE_DAYS * 86400)
 WIP = []   # (dono, total, parados ou None, sem data, id do mais antigo, idade do mais antigo)
@@ -1120,12 +1122,13 @@ WIP.sort(key=lambda w: (-w[1], w[0]))
 wip_miss = ([] if wip_ok else [f'{bl_prov or "tm"} NÃO MEDIDO ({wip_src})']) + ([] if bl_local_n is not None else [f'kg-local NÃO MEDIDO ({bl_local_src or "sem leitura"})'])
 if wip_trunc: wip_miss.append(f'{bl_prov or "tm"}: a lista bateu no teto, card além dele não é visto')
 wip_off = wip_src.startswith('desligado')
-wip_cls = 'UNMEASURED' if not wip_ok and bl_local_n is None else ('PARTIAL' if wip_miss else 'MEASURED')
-def wip_stale_txt(w): return 'não medido' if w[2] is None else f'{w[2]}' + (f' ({w[3]} sem data, não medido)' if w[3] else '')
+# zero card com lacuna não é zero medido: a fonte que faltou pode ter os cards (o repo que nunca caiu na cota tem o local vazio)
+wip_cls = 'UNMEASURED' if wip_miss and not WIP_CARDS else ('PARTIAL' if wip_miss else 'MEASURED')
+def wip_stale_txt(w): return 'não medido' if w[2] is None else f'{w[2]}' + (f' ({w[3]} sem data válida, não medido)' if w[3] else '')
 def wip_old_txt(w): return 'não medido' if w[5] is None else f'{w[4]} ({w[5] // 86400} d)'
 _wip_nodate = sum(1 for _, a in WIP_CARDS.values() if a is None)
 _wip_n = f'{len(WIP_CARDS)} card(s)' + (f' · sem atualização há mais de {WIP_STALE_DAYS} d: '
-          + ('não medido' if _wip_nodate == len(WIP_CARDS) else f'{_wip_stale(a for _, a in WIP_CARDS.values())}' + (f' ({_wip_nodate} sem data, não medido)' if _wip_nodate else '')) if WIP_CARDS else '')
+          + ('não medido' if _wip_nodate == len(WIP_CARDS) else f'{_wip_stale(a for _, a in WIP_CARDS.values())}' + (f' ({_wip_nodate} sem data válida, não medido)' if _wip_nodate else '')) if WIP_CARDS else '')
 wip_line = ('em andamento: ' + ('NÃO MEDIDO' if wip_cls == 'UNMEASURED' else _wip_n + (' · ' + ', '.join(f'{w[0]} {w[1]}' for w in WIP[:3]) + (f' e mais {len(WIP) - 3} dono(s)' if len(WIP) > 3 else '') if WIP else ''))
             + (f' · lacuna: {"; ".join(wip_miss)}' if wip_miss else ''))
 def _is_date(v):
