@@ -2,7 +2,8 @@
 branch: fix/sac-1643-lint-sigterm
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8eb4aa4023a4cb6863fbd9d66bae3072040a40e119a828fbbe1b7404c7796744
+reviewed_code_sha256: 841ec4366fe37536ea101315bb75feba419cd7abb789c4faf3fa74eecd348932
 reviewed_head: 7cd93c03ece157ea4d1b8aee4112cef97bf86530
 findings_total: 5
 findings_real: 5
