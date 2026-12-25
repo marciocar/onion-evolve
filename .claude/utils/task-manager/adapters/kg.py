@@ -652,7 +652,7 @@ def v_id_validate(args):
 
 # ── pessoas: responsável, seguidor e solicitante (SAC-1007) ─────────────────────────────────────────
 # O armazém não tem diretório de pessoas: a pessoa é texto (e-mail ou nome) gravado como veio, em x_task.assignee,
-# x_task.watchers[] e x_task.requester (campo de 1ª classe aqui; no Linear e no ClickUp ele vira seguidor + linha).
+# x_task.watchers[] e x_task.requester (campo de 1ª classe aqui; nos adapters remotos ele vira seguidor + linha).
 GUARD_MODES = ("warn", "refuse", "off")
 OPEN_TYPES_EXCLUDED = ("completed", "canceled")
 
@@ -677,7 +677,7 @@ def person(raw):
         raise TmError("pessoa vazia ou com quebra de linha: passe e-mail ou nome", 2)
     if p.lower() == "me" and os.environ.get("KG_PERSON_ME") != "remote":
         # KG_PERSON_ME=remote: o quota-fallback.py guarda `me` como veio, e o provider remoto o resolve no sync
-        # no Linear e no ClickUp `me` é o dono da chave; o armazém não tem chave, e gravar o texto «me» tiraria o card do medidor
+        # nos adapters remotos `me` é o dono da chave; o armazém não tem chave, e gravar o texto «me» tiraria o card do medidor
         raise TmError("o armazém kg não tem dono de chave: `me` não resolve aqui; passe e-mail ou nome", 2)
     return p
 
