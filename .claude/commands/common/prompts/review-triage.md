@@ -78,4 +78,8 @@ trabalho de quem lê o resíduo, não de script.
 > Numa re-revisão, não reabra limite já declarado; confira só se o bloqueio anterior foi curado.
 > Opcional, só em texto que um humano lê: falha de clareza (resultado fora da 1ª linha, parágrafo com
 > dois assuntos, sigla sem explicação) entra como `(non-blocking)`, nunca como bloqueio.
+> **O /tmp é de todas as sessões.** Só apague o que você mesmo criou, ou o que um agente chamado por
+> você relatou ter deixado, pelo caminho literal do `mktemp -d`; nunca `/tmp/<nome curto>` nem curinga. Na
+> dúvida, não apague: deixe e relate. Copie só o necessário, até 200 MB, e no fim diga o caminho e o tamanho
+> do que deixou, para quem o chamou apagar.
 > Termine com a contagem `blocking=N non_blocking=M`.
