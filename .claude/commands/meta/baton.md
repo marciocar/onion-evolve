@@ -298,6 +298,9 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `[factory]` P1 nasceu ali e a sessão factory saía com «backlog: —». Card local que já subiu (tem id remoto) ou com o
   título de um card do provider não conta duas vezes. Cada oferta, DESPACHAR e degrau da escada diz a fonte
   (`fonte linear` ou `fonte kg-local`), e a prioridade segue a mesma régua. Armazém ilegível é lacuna dita, nunca zero.
+- **Em andamento por dono (KG-98).** A seção «Em andamento por dono» do `--markdown` (kind `wip` no `--tsv`, uma linha no
+  `--quiet`) conta os cards em andamento pelo mesmo prefixo de dono, quantos estão sem atualização há mais de 7 dias e o
+  mais antigo; é só medida, e **ainda não há limite**: ele se escolhe depois da linha de base (`D_BACKLOG_WIP_OPTION_DRAWER_1218`).
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
   confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai
   no aviso dele e não ocupa vaga: medido em 2026-11-21, a sessão do core tinha parados de dias atrás, que zerariam as

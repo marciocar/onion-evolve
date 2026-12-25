@@ -69,6 +69,11 @@
 #                    no sha; o stderr sai num aviso, com token mascarado), nunca «zero cards»; --no-backlog
 #                    desliga. VAGAS DE AGENTE: AGENT_CAP_DEFAULT (5, a mesma decisão do teto de sessões) menos os
 #                    AGENT_RUNNING desta sessão (--self; o STALLED sai no aviso dele, não ocupa vaga). Vaga com card pronto da própria sessão é OFERTA.
+#   EM ANDAMENTO     (KG-98, 2026-12-25) os cards `started` por dono, pelo mesmo prefixo do título («[a/b]» conta para os dois;
+#                    sem prefixo, «sem dono»), do provedor (uma leitura a mais, cache wip-cache-<repo>.json, mesmo TTL) e do
+#                    armazém local, sem repetir o que já subiu. Diz total, quantos sem atualização (updatedAt) há mais de 7
+#                    dias e o mais antigo. Só mede: não há limite, não entra no sha e não acorda a batida. Leitura que falha
+#                    é lacuna dita (PARTIAL ou UNMEASURED no kind `wip` do --tsv); card sem data sai «não medido», nunca zero.
 #   DATA É PREVISÃO (2026-11-21, reforço do maestro: «nem toda data é espera»): card com dueDate futura e nó open com
 #                    x_due futura são trabalho PRONTO e saem como «adiantável (prevista <data>)», salvo quando a espera
 #                    está DECLARADA: no título (WAIT_TITLE: «· maestro», «bloqueado no/por», «aguarda <quem>», «esperando»,
@@ -757,6 +762,15 @@ fi
 # ── backlog do task manager (fase 2, SAC-507): no máximo UMA leitura por batida, com cache curto ──
 # O tm.sh resolve o provider e lê a chave do .env como DADO (tm.sh, «Segredo»): este script nunca abre o .env.
 # Saída: BL_FILE (a lista de cards em JSON) e BL_SRC (de onde veio, ou o motivo da lacuna).
+_tm_cache_put() {  # <resposta> <cache>: as duas leituras do task manager (backlog e em andamento) gravam por aqui
+  if python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and isinstance(d.get("issues"), list) else 1)' "$1" 2>/dev/null \
+     && mkdir -p "${_bsd}" 2>/dev/null && (umask 077; cp "$1" "$2.tmp.$$") 2>/dev/null; then
+    # chmod explícito: a ACL padrão do diretório vence o umask (medido 2026-11-21: o cache nasceu 644 numa pasta com ACL)
+    chmod 600 "$2.tmp.$$" 2>/dev/null
+    [ -z "${BATON_NOW:-}" ] || touch -d "@${BATON_NOW}" "$2.tmp.$$" 2>/dev/null
+    mv -f "$2.tmp.$$" "$2" 2>/dev/null || rm -f "$2.tmp.$$"
+  fi
+}
 BL_FILE=""; BL_SRC=""; BL_ERR=""
 _tm="${BATON_TM:-$(git -C "${REPO}" rev-parse --show-toplevel 2>/dev/null)/.claude/utils/task-manager/tm.sh}"
 export BATON_TM_RUN="${_tm}" BATON_DECIDED_CACHE="${_bsd}/decided-cache-$(printf '%s' "$(git -C "${REPO}" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" | sha256sum | cut -c1-12).json"   # KG-vps-517
@@ -775,18 +789,27 @@ else
       BL_FILE="${TMPD}/backlog.json"; BL_SRC="tm.sh item.list (leitura desta batida)"
       # o cache só grava leitura que terminou E é JSON com «issues» (resposta torta não fica 300 s no cache):
       # escrita atômica, só do usuário: títulos E corpos de card (podem trazer dado pessoal) ficam fora do repo, em 0600
-      if python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); sys.exit(0 if isinstance(d, dict) and isinstance(d.get("issues"), list) else 1)' "${BL_FILE}" 2>/dev/null \
-         && mkdir -p "${_bsd}" 2>/dev/null && (umask 077; cp "${BL_FILE}" "${_bcache}.tmp.$$") 2>/dev/null; then
-        # chmod explícito: a ACL padrão do diretório vence o umask (medido 2026-11-21: o cache nasceu 644 numa pasta com ACL)
-        chmod 600 "${_bcache}.tmp.$$" 2>/dev/null
-        [ -z "${BATON_NOW:-}" ] || touch -d "@${BATON_NOW}" "${_bcache}.tmp.$$" 2>/dev/null
-        mv -f "${_bcache}.tmp.$$" "${_bcache}" 2>/dev/null || rm -f "${_bcache}.tmp.$$"
-      fi
+      _tm_cache_put "${BL_FILE}" "${_bcache}"
     else
       # só o rc entra na fonte (e por ela no sha): stderr com request-id ou hora mudaria o sha a cada batida da queda
       BL_SRC="falhou: tm.sh item.list (rc $?)"
       BL_ERR="$(head -c 200 "${TMPD}/backlog.err" | tr '\n\t' '  ')"
     fi
+  fi
+fi
+# ── os cards EM ANDAMENTO (KG-98): uma leitura a mais por batida, com o mesmo TTL e cache próprio ──
+# Leitura à parte, e não `started` somado à de cima: a oferta, os épicos e o sha seguem lendo só o que está pronto. Se a
+# leitura do backlog acabou de falhar, esta não se tenta (outro teto de 30 s contra um provedor fora do ar).
+WIP_FILE=""; WIP_SRC=""; _wcache="${_bcache/backlog-cache-/wip-cache-}"
+if [ "${BACKLOG}" = 0 ]; then WIP_SRC="desligado (--no-backlog)"
+else
+  _wm="$(stat -c %Y "${_wcache}" 2>/dev/null || echo 0)"
+  if [ -r "${_wcache}" ] && [ $((_now - _wm)) -ge 0 ] && [ $((_now - _wm)) -lt "${_bttl}" ]; then
+    WIP_FILE="${_wcache}"; WIP_SRC="cache de $((_now - _wm))s (teto ${_bttl}s)"
+  elif [ -z "${BL_FILE}" ]; then WIP_SRC="não tentado: a leitura do backlog falhou nesta batida"
+  elif (cd "${REPO}" && timeout 30 bash "${_tm}" item.list --state-type started --limit "${BATON_BACKLOG_LIMIT:-500}") > "${TMPD}/wip.json" 2>/dev/null; then
+    WIP_FILE="${TMPD}/wip.json"; WIP_SRC="tm.sh item.list (leitura desta batida)"; _tm_cache_put "${WIP_FILE}" "${_wcache}"
+  else WIP_SRC="falhou: tm.sh item.list --state-type started (rc $?)"
   fi
 fi
 # ── a outra metade do backlog (SAC-1510, 2026-12-20): o armazém LOCAL da queda por cota ───────────────────────────────
@@ -928,11 +951,11 @@ export BATON_SELF_SHA="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
-  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" <<'PY'
+  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" "${WIP_FILE}" "${WIP_SRC}" <<'PY'
 import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math, socket, unicodedata
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
  load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
- cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov) = sys.argv[1:37]
+ cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov, wip_file, wip_src) = sys.argv[1:39]
 stall_s = int(stall_min) * 60
 quiet = quiet == '1'; idle_s = int(idle_min) * 60
 self_sid = self_sid or os.environ.get('CLAUDE_CODE_SESSION_ID', '')
@@ -1059,6 +1082,55 @@ decided_h, decided_cap = _envint('BATON_DECIDED_HOURS', 24, 1), _envint('BATON_D
 def _epoch(v):
     try: return int(datetime.datetime.fromisoformat(str(v).replace('Z', '+00:00')).timestamp())
     except ValueError: return None
+# ── TRABALHO EM ANDAMENTO POR DONO (KG-98): só mede. Não recusa, não tem limite, não entra no sha nem acorda a batida ──
+WIP_STALE_DAYS = 7
+WIP_FUTURE_S = 600   # folga: o card pode mudar entre o início da batida e a leitura
+WIP_NO_OWNER = 'sem dono'
+def _wip_state(it):
+    st = it.get('state')
+    return str(st.get('type') or '').lower() if isinstance(st, dict) else ''
+wip_ok, wip_trunc, _wip_prov = False, False, []
+if wip_file:
+    try:
+        _wd = json.load(open(wip_file, encoding='utf-8'))
+        _wiss = _wd.get('issues') if isinstance(_wd, dict) else None
+        if not isinstance(_wiss, list): raise ValueError('sem a lista «issues»')
+        _wip_prov = [i for i in _wiss if isinstance(i, dict)]; wip_ok = True; wip_trunc = bool(_wd.get('truncated'))
+    except Exception as e:
+        wip_src = f'ilegível: {e}'
+_prov_all = _wip_prov + [i for i, src in BL_ISSUES if src != 'kg-local' and isinstance(i, dict)]
+_prov_ids = {str(i.get('identifier') or i.get('id') or '?') for i in _prov_all}
+_prov_titles = {str(i.get('title') or '') for i in _prov_all}
+_wip_local = [i for i, src in BL_ISSUES if src == 'kg-local' and isinstance(i, dict)
+              and str(i.get('identifier') or i.get('id') or '?') not in _prov_ids and str(i.get('title') or '') not in _prov_titles]
+WIP_CARDS = {}   # id → (donos, idade em segundos ou None quando o card não traz a data)
+for _it in _wip_prov + _wip_local:
+    if _wip_state(_it) != 'started': continue
+    _m = BL_PREFIX.match(str(_it.get('title') or ''))
+    _own = {o.strip().lower() for o in re.split(r'[/,]', _m.group(1)) if o.strip()} if _m else set()
+    _upd = _epoch(_it.get('updatedAt'))
+    if _upd is not None and _upd > now + WIP_FUTURE_S: _upd = None   # data à frente do relógio não é «0 d»: é data que não se mede
+    WIP_CARDS[str(_it.get('identifier') or _it.get('id') or '?')] = (_own or {WIP_NO_OWNER}, None if _upd is None else max(0, now - _upd))
+def _wip_stale(ages): return sum(1 for a in ages if a is not None and a > WIP_STALE_DAYS * 86400)
+WIP = []   # (dono, total, parados ou None, sem data, id do mais antigo, idade do mais antigo)
+for _o in {o for owners, _ in WIP_CARDS.values() for o in owners}:
+    _cs = [(c, age) for c, (owners, age) in WIP_CARDS.items() if _o in owners]
+    _dated = [(age, c) for c, age in _cs if age is not None]
+    _old_age, _old_id = max(_dated) if _dated else (None, '')
+    WIP.append((_o, len(_cs), _wip_stale(a for _, a in _cs) if _dated else None, len(_cs) - len(_dated), _old_id, _old_age))
+WIP.sort(key=lambda w: (-w[1], w[0]))
+wip_miss = ([] if wip_ok else [f'{bl_prov or "tm"} NÃO MEDIDO ({wip_src})']) + ([] if bl_local_n is not None else [f'kg-local NÃO MEDIDO ({bl_local_src or "sem leitura"})'])
+if wip_trunc: wip_miss.append(f'{bl_prov or "tm"}: a lista bateu no teto, card além dele não é visto')
+wip_off = wip_src.startswith('desligado')
+# zero card com lacuna não é zero medido: a fonte que faltou pode ter os cards (o repo que nunca caiu na cota tem o local vazio)
+wip_cls = 'UNMEASURED' if wip_miss and not WIP_CARDS else ('PARTIAL' if wip_miss else 'MEASURED')
+def wip_stale_txt(w): return 'não medido' if w[2] is None else f'{w[2]}' + (f' ({w[3]} sem data válida, não medido)' if w[3] else '')
+def wip_old_txt(w): return 'não medido' if w[5] is None else f'{w[4]} ({w[5] // 86400} d)'
+_wip_nodate = sum(1 for _, a in WIP_CARDS.values() if a is None)
+_wip_n = f'{len(WIP_CARDS)} card(s)' + (f' · sem atualização há mais de {WIP_STALE_DAYS} d: '
+          + ('não medido' if _wip_nodate == len(WIP_CARDS) else f'{_wip_stale(a for _, a in WIP_CARDS.values())}' + (f' ({_wip_nodate} sem data válida, não medido)' if _wip_nodate else '')) if WIP_CARDS else '')
+wip_line = ('em andamento: ' + ('NÃO MEDIDO' if wip_cls == 'UNMEASURED' else _wip_n + (' · ' + ', '.join(f'{w[0]} {w[1]}' for w in WIP[:3]) + (f' e mais {len(WIP) - 3} dono(s)' if len(WIP) > 3 else '') if WIP else ''))
+            + (f' · lacuna: {"; ".join(wip_miss)}' if wip_miss else ''))
 def _is_date(v):
     try: datetime.date.fromisoformat(v); return True
     except (TypeError, ValueError): return False
@@ -2774,6 +2846,10 @@ if fmt == '--tsv' or _tsv_out:
     print(f'config_dirs\t-\t-\t-\t\t{len(CFG)}\t{tsvc(cfg_src)}\t' + tsvc(', '.join(tilde(c) for c, _, _ in CFG) or '—'))
     print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src + bl_local_desc)}\t'
           + tsvc(f'prontos por dono: {", ".join(f"{k} {len(v)}" for k, v in sorted(BACKLOG.items())) or "—"} · fora de estado pronto: {backlog_skipped} · espera declarada: cards {backlog_wait}, nós {node_wait} · adiantáveis: {len(ADV)} · dono sem sessão: {", ".join(backlog_orphan) or "—"}'))
+    # KG-98: a linha «-» é o total de cards distintos (o de dois donos conta uma vez); as outras são por dono. idle_min = idade do mais antigo
+    print(f'wip\t-\t{wip_cls}\t-\t\t{"" if wip_cls == "UNMEASURED" else len(WIP_CARDS)}\ttask-manager\t{tsvc(wip_line)}')
+    for w in WIP: print('\t'.join(tsvc(v) for v in ('wip', w[0], wip_cls, '-', '' if w[5] is None else w[5] // 60, w[1], 'task-manager',
+                        f'sem atualização há mais de {WIP_STALE_DAYS} d: {wip_stale_txt(w)} · mais antigo: {wip_old_txt(w)}')))
     print(f'agent_slots\t{tsvc(self_sid[:8] if self_sid else "-")}\t{"MEASURED" if slots is not None else "UNMEASURED"}\t-\t\t{"" if slots is None else slots}\tAGENT_CAP_DEFAULT\t{tsvc(slots_note)}')
     print(f'decided_scan\t-\t{"MEASURED" if backlog_ok and not decided_unread else "PARTIAL"}\t-\t\t{len(STALLED)}\ttask-manager\t{tsvc(decided_line)}')
     print(f'self_beat\t{tsvc(self_sid or "-")}\t{"UNMEASURED" if beat_min is None else "MEASURED"}\t-\t{"" if beat_min is None else beat_min}\t\tlast-pulse\t{tsvc(beat_line)}')
@@ -2815,7 +2891,7 @@ if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
-    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
+    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + ('' if wip_off else f' · {wip_line}') + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
     sys.exit(0)
 print(f'# {head}')
 print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} · transcript={"stat de " + proj_dir if proj_ok else "não medido"} · '
@@ -2845,6 +2921,7 @@ if quiet:
     if not last_sha: print('- sem --last-sha: não há base de comparação, a batida fala (guarde o sha abaixo)')
     elif last_sha != sha: print(f'- o estado mudou (sha {last_sha} → {sha})')
     print(f'- sha do estado: {sha}')
+    if not wip_off: print(f'- {wip_line}')
     for s in sess_sorted:
         if s['cls'] == 'IDLE_WITH_QUEUE': print(f'- IDLE_WITH_QUEUE: {s["name"] or s["sid"][:8]} ({os.path.basename(s["cwd"])}) · {len(s["queue"])} item(ns) de fila')
     _waits = {}   # KG-vps-554: a espera sai numa linha por CAUSA (medido em 24/12: 330 das 394 linhas); a LADDER já vem por prioridade
@@ -2886,6 +2963,14 @@ print('\n## Escada de escalada (cards desta sessão: vaga própria → par dona 
 for x in LADDER: print(f'- {lline(x)}')
 if not LADDER: print(f'- {ladder_note}' if ladder_note else '- nenhum degrau além do DESPACHAR')
 if backlog_orphan: print(f'- dono com card pronto e sem sessão medida: {", ".join(backlog_orphan)}')
+print('\n## Em andamento por dono (só medida: ainda não há limite)')
+if wip_off: print(f'- {wip_src}')
+else:
+    print(f'- {wip_line}')
+    if WIP:
+        print(f'\n| dono | em andamento | sem atualização há mais de {WIP_STALE_DAYS} d | mais antigo |\n|---|---|---|---|')
+        for w in WIP: print(f'| {w[0]} | {w[1]} | {wip_stale_txt(w)} | {wip_old_txt(w)} |')
+        print('\n- o card de dois donos conta para os dois; o total conta cada card uma vez')
 # cláusula 11: ao terminar uma tarefa, a sessão revisa item a item o que tem data futura e pode ser adiantado
 print('\n## Adiantáveis (data é previsão: ao terminar uma tarefa, revise item a item se faz sentido adiantar)')
 for k, v in sorted(ADV.items(), key=lambda kv: (kv[1], kv[0])): print(f'- {k} · prevista {v}' + (f' · «{NODE_LABEL[k]}»' if k in NODE_LABEL else ''))
