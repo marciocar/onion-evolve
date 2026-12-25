@@ -3,18 +3,18 @@ branch: docs/sac-689-channels-kb
 pr: pendente
 date: 2026-12-25
 reviewed_diff_sha256: pendente
-reviewed_head: 47e5e144e46818d7d13cae756940cd23988c6f4a
-findings_total: 10
-findings_real: 10
-findings_blocking: 2
-tokens: 189741
-duration_min: 7
-findings_fixed: 10
+reviewed_head: cd8bf9a70a9cffc248a047c389106a341e01a459
+findings_total: 17
+findings_real: 17
+findings_blocking: 4
+tokens: 404221
+duration_min: 10
+findings_fixed: 17
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "um refutador isolado, em quatro passadas: a KB inteira (REPROVADO, 2 bloqueantes) e três deltas das curas (APROVADO)"
-nota: "as passadas foram no 65d1752f, e76722bb, 315bebaa e 47e5e144"
+reviewer: "um refutador isolado, em sete passadas: a KB inteira (REPROVADO, 2 bloqueantes), três deltas das curas (APROVADO), o trecho novo do cliente do dev (REPROVADO, 2 bloqueantes) e dois deltas dele (APROVADO)"
+nota: "as passadas foram no 65d1752f, e76722bb, 315bebaa, 47e5e144, 27e822e4, 6333443f e cd8bf9a7"
 ---
 
 # Passada adversarial: `docs/sac-689-channels-kb`
@@ -35,6 +35,10 @@ ganha o nó `E_ECOSYSTEM_CHANNELS_KB_1225`. Só texto: nenhum código muda.
 6. **(não bloqueia, curado)** Faltava avisar que os arquivos da federação não vão para a instalação de projeto único.
 7. **(não bloqueia, curado)** Quatro frases ficaram mais exatas nas releituras: a lista da fila, o alcance do reinício da ponte, quem vê os sinais
    sem ack e quando rodar o `verify`.
+8. **(bloqueia, curado)** O trecho novo só proibia commitar a resposta privada em repositório público. Vale para qualquer repositório.
+9. **(bloqueia, curado)** Faltava dizer que o cliente não mostra o texto da resposta e como recebê-lo. O dev seguiria a KB e não veria nada.
+10. **(não bloqueia, curado)** Cinco acertos no mesmo trecho: a quem pedir o cliente, quando o `wait` para, a fonte declarada, o que é a
+    impressão digital e o que o caminho da caixa exige.
 
 ## Mutantes
 
@@ -43,5 +47,6 @@ Nenhum: o PR só muda texto e grafo. O leitor abriu os arquivos e os nós citado
 ## Limites declarados
 
 - Nenhum serviço vivo foi medido: a KB diz isso na seção 7 dela.
-- O que se afirma de peças que moram em outros repositórios vem dos grafos do core.
+- O que se afirma de peças que moram em outros repositórios vem dos grafos do core. A exceção é o cliente do dev e a caixa da ponte, lidos na
+  origem, sem rodar.
 - Os dois HTML que o card pede ficam fora do repositório e são outra fatia.
