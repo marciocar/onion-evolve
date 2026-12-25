@@ -33,7 +33,8 @@
 #        Só antecipa a queda: o verde dela tem marcador próprio e nunca vale como verde do pré-voo (nem no --stamped).
 #        --record-green <árvore> <0|1> <famílias> → acrescenta a linha ao cache. Uso do preflight-receipt.sh import:
 #        um escritor só, sob trava, para os dois caminhos.
-# EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não descobri as famílias (não chuta) ou argumento desconhecido
+#        Toda rodada, e o --families-only, confere antes as libs do python3 do PATH contra os pinos da árvore (SAC-1326).
+# EXIT : 0 verde (ou pulado pelo cache ou pelo carimbo) · 1 reprovou · 2 não medi: libs fora do pino, famílias que não descobri (não chuta) ou argumento desconhecido
 # Bancada: run_preflight_families_selftests e run_machine_slots_selftests (g).
 # =============================================================================
 set -uo pipefail
@@ -49,6 +50,86 @@ case "${1:-}" in
   --quick|--families-only) [ "$#" = 1 ] || _bad_arg "$2" ;;
   *) [ "$#" = 0 ] || _bad_arg "$1" ;;
 esac
+# _pins_check — AS LIBS DO python3 SÃO AS DO CI? (SAC-1326, 2026-12-25). O CI instala PINS_REQ com --require-hashes antes da
+#   bancada; aqui valia o que estivesse no PATH. Medido em 2026-12-16: ~19 min com o PyYAML 6.0.1 do sistema, para reprovar
+#   num mutante que passa no CI. A régua é IGUALDADE: versão acima do pino também não é a do CI. O python roda como a bancada
+#   o verá (`env -i`, só o PATH; -I tira o site do usuário). Diferente, ausente, ou pino que não sei ler → rc 2 na hora.
+#   Árvore sem o arquivo (adotante, porta) → avisa e segue. Não compara a versão do interpretador: só as libs.
+#   O leitor aceita `nome[extras]==versão ; marcador --hash=...` com continuação por barra, e o marcador só como comparações
+#   simples ligadas por `and`; o resto (outro operador, curinga, -r, `or`, parênteses) é «não sei ler», nunca «igual».
+PINS_REQ=vendor/kg-ssot/tools/requirements.txt
+_pins_check() {  # $1 = o modo (o --families-only cala o aviso do arquivo ausente: a rodada que vem depois o diz)
+  local res prc py venv
+  if [ ! -f "${PINS_REQ}" ]; then
+    [ "${1:-}" = --families-only ] || echo "pré-voo: AVISO: sem ${PINS_REQ} nesta árvore — não conferi as libs do python3" >&2
+    return 0
+  fi
+  py="$(command -v python3)" || { echo "pré-voo: sem python3 no PATH — NÃO MEDI" >&2; exit 2; }
+  res="$(env -i PATH="${PATH}" HOME=/nonexistent LC_ALL=C python3 -I - "${PINS_REQ}" 2>&1 <<'PYV'
+import os, platform, re, sys
+from importlib import metadata
+NAME, VER = r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", r"[A-Za-z0-9][A-Za-z0-9.!+_-]*"
+PIN = re.compile(rf"({NAME})\s*(?:\[[A-Za-z0-9._,\s-]*\])?\s*==\s*({VER})\s*(?:;\s*(.+?))?((?:\s+--hash=\S+)*)")
+ENV = {"python_version": "%d.%d" % sys.version_info[:2], "python_full_version": platform.python_version(),
+       "sys_platform": sys.platform, "os_name": os.name, "platform_system": platform.system(),
+       "platform_machine": platform.machine(), "platform_python_implementation": platform.python_implementation()}
+OPS = {"==": lambda a, b: a == b, "!=": lambda a, b: a != b, "<": lambda a, b: a < b,
+       "<=": lambda a, b: a <= b, ">": lambda a, b: a > b, ">=": lambda a, b: a >= b}
+def key(v):  # 6.0 = 6.0.0 e 2025.09.1 = 2025.9.1; o que não é só número compara como texto
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", v): return v.lower()
+    n = [int(x) for x in v.split(".")]
+    while len(n) > 1 and n[-1] == 0: n.pop()
+    return tuple(n)
+def applies(marker):
+    ok = True
+    for part in re.split(r"\s+and\s+", marker.strip()):
+        m = re.fullmatch(r"""([a-z_]+)\s*(==|!=|<=|>=|<|>)\s*(?:"([^"']*)"|'([^"']*)')""", part)
+        if not m or m[1] not in ENV: raise ValueError
+        have, want = ENV[m[1]], m[3] if m[3] is not None else m[4]
+        if m[1].startswith("python_"):
+            have, want = key(have), key(want)
+            if not (isinstance(have, tuple) and isinstance(want, tuple)): raise ValueError
+        elif m[2] not in ("==", "!="): raise ValueError
+        ok = OPS[m[2]](have, want) and ok
+    return ok
+try: text = open(sys.argv[1], encoding="utf-8").read()
+except (OSError, ValueError) as e: print("não li o arquivo:", ascii(e)); sys.exit(4)
+lines, buf = [], ""
+for raw in text.splitlines():  # como o pip: a barra no fim emenda a linha seguinte, e a linha de comentário encerra a emenda
+    note = re.match(r"\s*#", raw)
+    if raw.endswith("\\") and not note: buf += raw[:-1] + " "; continue
+    lines.append(buf + ("" if note else raw)); buf = ""
+lines.append(buf)
+pins, bad, diff = 0, [], []
+for line in lines:
+    line = re.sub(r"(^|\s)#.*$", "", line).strip()
+    if not line: continue
+    m = PIN.fullmatch(line)
+    try:
+        if not m: raise ValueError
+        use = applies(m[3]) if m[3] else True
+    except ValueError: bad.append(ascii(line[:80])); continue
+    pins += 1
+    if not use: continue
+    try: have = metadata.version(m[1])
+    except metadata.PackageNotFoundError: have = None
+    if have is None or key(have) != key(m[2]): diff.append("%s %s (pino %s)" % (m[1], have or "ausente", m[2]))
+if bad or not pins: print("; ".join(bad) or "nenhum pino no arquivo"); sys.exit(4)
+if diff: print("; ".join(diff)); sys.exit(3)
+PYV
+)"; prc=$?
+  [ "${prc}" != 0 ] || return 0
+  case "${prc}" in
+    3) venv="~/.venvs/onion-pins-$(git hash-object "${PINS_REQ}" 2>/dev/null | cut -c1-8)"
+       echo "pré-voo: as libs do python3 não são as do CI — NÃO MEDI, nada rodou. python3 usado: ${py}"
+       echo "pré-voo: achado × esperado: ${res}"
+       echo "pré-voo: a cura: um venv À PARTE com o requirements desta branch (não mexa no venv em uso; de preferência com o Python do CI): python3 -m venv ${venv} && ${venv}/bin/python3 -m pip install --require-hashes -r ${PINS_REQ}"
+       echo "pré-voo: e rode com ele na frente do PATH: export PATH=${venv}/bin:\$PATH" ;;
+    4) echo "pré-voo: não sei ler pino em ${PINS_REQ}: ${res} — NÃO MEDI, nada rodou" ;;
+    *) echo "pré-voo: a conferência das libs caiu em ${py} (rc=${prc}): $(tail -n 2 <<< "${res}") — NÃO MEDI, nada rodou" ;;
+  esac >&2
+  exit 2
+}
 # --stamped [rev] — O CARIMBO VERDE DO HEAD (SAC-1073, 2026-12-10). Lê o cache abaixo (o `onion-preflight-ok`, a árvore de
 #   cada pré-voo verde) e responde se `rev` (HEAD por omissão) tem pré-voo verde: rc 0 quando uma árvore verde é a de
 #   `rev` ou difere dela SÓ por carimbo (onion_is_stamp: projeção gerada, o resíduo desta branch, o carimbo do ciclo);
@@ -145,6 +226,7 @@ if [ -n "${ONION_IN_PREFLIGHT:-}" ]; then
   exit 0
 fi
 export ONION_IN_PREFLIGHT=1   # e o `env -i` abaixo a repassa: sem isso a bancada de dentro não a veria
+_pins_check "${1:-}"   # depois dos modos que só leem ou gravam carimbo, antes de escolher família e de pedir vaga
 
 # ── --quick: A CHECAGEM RÁPIDA ANTES DO TRABALHO PESADO (KG-vps-481, 2026-12-23) ─────────────────────────────────
 # POR QUÊ: num só dia, quatro guardas completas caíram por causa barata: o lint (96 s), a mutant_positive_control (3 s) e a
