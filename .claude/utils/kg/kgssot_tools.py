@@ -43,7 +43,8 @@ def store_tools(root="."):
     """A pasta do kg_store.py, onde o task manager GRAVA card: (pasta, "vendor" | "source") ou (None, o que falta).
 
     A ordem é fixa: o vendor, depois o tools/ do próprio repo, e este só quando a raiz é o produto (a tag kg-ssot-v* no
-    spec/release.json): um tools/kg_store.py de outro projeto nunca roda. O KG_SSOT_TOOLS não vale aqui, de propósito:
+    spec/release.json): o tools/kg_store.py de outro projeto não roda por engano. A prova é a tag no texto do
+    arquivo; não é barreira contra repo hostil, que já controla os dois. O KG_SSOT_TOOLS não vale aqui, de propósito:
     ele troca a ferramenta que MEDE, e quem grava é sempre a versão que o repo carrega (SAC-1527)."""
     vendor, own = os.path.join(root, "vendor", "kg-ssot", "tools"), os.path.join(root, "tools")
     if os.path.isfile(os.path.join(vendor, "kg_store.py")):

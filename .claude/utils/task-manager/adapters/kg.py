@@ -52,12 +52,14 @@ kg_store = yaml = LOADER = None
 def store_tools():
     """(pasta do kg_store, origem) ou (None, o que falta), pela regra única do utils/kg/kgssot_tools.py (SAC-1527)."""
     rule = REPO / ".claude" / "utils" / "kg" / "kgssot_tools.py"
-    if not rule.is_file():      # cópia parcial, sem a regra que prova o tools/ do repo: só o vendor vale
-        return str(REPO / "vendor" / "kg-ssot" / "tools"), "vendor"
-    spec = importlib.util.spec_from_file_location("kgssot_tools", rule)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.store_tools(str(REPO))
+    if rule.is_file():
+        spec = importlib.util.spec_from_file_location("kgssot_tools", rule)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if hasattr(mod, "store_tools"):
+            return mod.store_tools(str(REPO))
+    # cópia parcial, sem a regra (ou com a antiga) que prova o tools/ do repo: só o vendor vale
+    return str(REPO / "vendor" / "kg-ssot" / "tools"), "vendor"
 
 
 def load_store():
@@ -66,7 +68,7 @@ def load_store():
     tools, why = store_tools()
     if tools is None:
         print(f"tm(kg): o provider kg exige o kg_store da kg-ssot: {why}. Vendorize a kg-ssot em "
-              f"{REPO / 'vendor' / 'kg-ssot'} e repita", file=sys.stderr)
+              f"{REPO / 'vendor' / 'kg-ssot'} e repita. Se o vendor já existe, ele é parcial: traga também o tools/kg_store.py", file=sys.stderr)
         sys.exit(2)
     sys.path.insert(0, tools)
     try:

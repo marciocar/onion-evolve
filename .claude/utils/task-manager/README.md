@@ -43,7 +43,7 @@ task-manager/
     ├── clickup.py     # Adapter EXECUTÁVEL do ClickUp (stdlib, REST v2) — chamado pelo tm.sh (2026-11-06)
     ├── zoho.md        # Adapter Zoho Projects (API V3 apenas — sem MCP nativo)
     ├── kg.md          # Adapter kg: a FONTE das tarefas no grafo (local, sem rede; SAC-853)
-    ├── kg.py          # Adapter EXECUTÁVEL do kg (kg_store da kg-ssot vendorizada + PyYAML) — chamado pelo tm.sh
+    ├── kg.py          # Adapter EXECUTÁVEL do kg (kg_store da kg-ssot: vendor, ou o tools/ do repo dela; + PyYAML) — chamado pelo tm.sh
     └── <p>.capabilities.tsv  # O que cada adapter implementa, não implementa e ninguém verificou, com fonte
 ```
 

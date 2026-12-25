@@ -60660,9 +60660,9 @@ run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
-  local out rc cases=57 muts=148 last
+  local out rc cases=58 muts=150 last
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
-  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (57 casos, 148 mutantes): com o
+  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (58 casos, 150 mutantes): com o
   # antigo (21 e 39), metade dela podia sumir com a família verde (KG-vps-413). Quem acrescenta caso sobe o piso junto.
   _tmq_judge() {  # <rc> <saída> <piso de casos> <piso de mutantes>
     local n_ok n_cases n_kill n_mut

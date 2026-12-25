@@ -1369,6 +1369,13 @@ def c_store_both(tm=None):
     saved_local(store_layout(tm, vendor=True, own="trap"))
 
 
+def c_store_old_rule(tm=None):
+    w = store_layout(tm, vendor=True, own=None)
+    with open(os.path.join(w.tm, RULE), "w", encoding="utf-8") as fh:
+        fh.write("def resolve(root='.'):\n    return None, None\n")
+    saved_local(w)
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -1427,6 +1434,7 @@ CASES = [
     ("storeforeign", "tools/kg_store.py de outro projeto não carrega: rc 2 dizendo por quê (SAC-1527)", c_store_foreign),
     ("storeown", "só com tools/, no repo da própria kg-ssot: grava, lê e liga o nó (SAC-1527)", c_store_own),
     ("storeboth", "com vendor e tools/, vence o vendor (SAC-1527)", c_store_both),
+    ("storeoldrule", "regra antiga, sem store_tools, com vendor: grava, sem traceback (SAC-1527)", c_store_old_rule),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
@@ -1583,6 +1591,8 @@ MUTANTS = [
     ("kg.py só olha o vendor", "adapters/kg.py", "    tools, why = store_tools()\n", '    tools, why = str(REPO / "vendor" / "kg-ssot" / "tools"), ""\n', "storeown"),
     ("card-node só olha o vendor", "card-node.py", 'sibling(HERE / "quota-fallback.py").store_tools()', '(None, "x")', "storeown"),
     ("tools/ vence o vendor", RULE, '    if os.path.isfile(os.path.join(vendor, "kg_store.py")):\n', "    if False:\n", "storeboth"),
+    ("queda quebra com a regra antiga", QF, '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
+    ("kg.py quebra com a regra antiga", "adapters/kg.py", '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]
 

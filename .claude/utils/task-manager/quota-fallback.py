@@ -100,21 +100,23 @@ def store_tools():
     pergunta aqui também (SAC-1527)."""
     repo = os.path.realpath(os.path.join(HERE, "..", "..", ".."))
     rule = os.path.join(repo, ".claude", "utils", "kg", "kgssot_tools.py")
-    if not os.path.isfile(rule):    # cópia parcial, sem a regra que prova o tools/ do repo: só o vendor vale
-        vendor = os.path.join(repo, "vendor", "kg-ssot", "tools")
-        found = os.path.isfile(os.path.join(vendor, "kg_store.py"))
-        return (vendor, "vendor") if found else (None, f"não há kg_store.py em {vendor}")
-    spec = importlib.util.spec_from_file_location("kgssot_tools", rule)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.store_tools(repo)
+    if os.path.isfile(rule):
+        spec = importlib.util.spec_from_file_location("kgssot_tools", rule)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if hasattr(mod, "store_tools"):
+            return mod.store_tools(repo)
+    # cópia parcial, sem a regra (ou com a antiga) que prova o tools/ do repo: só o vendor vale
+    vendor = os.path.join(repo, "vendor", "kg-ssot", "tools")
+    found = os.path.isfile(os.path.join(vendor, "kg_store.py"))
+    return (vendor, "vendor") if found else (None, f"não há kg_store.py em {vendor}")
 
 
 def need_store():
     tools, why = store_tools()
     if tools is None:
         raise NoStore(f"este repo não tem o kg_store da kg-ssot, que é o armazém local: {why}. Vendorize a kg-ssot em "
-                      "vendor/kg-ssot, ou libere espaço no provider, e repita o comando", 2)
+                      "vendor/kg-ssot, ou libere espaço no provider, e repita o comando. Se o vendor já existe, ele é parcial: traga também o tools/kg_store.py", 2)
 
 
 def key_num(key):
