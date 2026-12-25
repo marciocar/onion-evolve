@@ -139,8 +139,10 @@ elif [ -n "${CITE}" ]; then
   CITE_LABEL="${CITE}"
 else CITE_LABEL=""; fi
 
+# O DECIDE_GH_BUDGET_S fica FORA da lista: é o teto que o pulso passa em toda batida, não troca o que se mede, e o estouro
+# dele já sai dito (NÃO medidos + UNMEASURED). Na lista, toda batida saía com «esta NÃO é a medição de produção».
 # Override ativo é DECLARADO (lição do cc-delta-census, 2026-10-08: a causa herdada parecia a fonte).
-OVR="$(env | LC_ALL=C grep -oE '^(DECIDE_(TODAY|GH|GH_BUDGET_S|CENSUS_TOP|NOW)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+OVR="$(env | LC_ALL=C grep -oE '^(DECIDE_(TODAY|GH|CENSUS_TOP|NOW)|ONION_ASK_DIR)=.*' | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
 TODAY="${DECIDE_TODAY:-$(date +%F)}"
 GH="${DECIDE_GH:-gh}"
 
@@ -536,6 +538,7 @@ else:
             avisos.append(f'repo alheio {fr}: PRs NÃO medidos ({fwhy})'); continue
         if not fprs:
             avisos.append(f'repo alheio {fr}: 0 PRs abertos (medido)'); continue
+        if len(fprs) >= 100: avisos.append(f'repo alheio {fr}: PRs NÃO medidos (por inteiro: o limite de 100 do gh foi atingido)')
         for p in fprs:
             n = p.get('number'); ok, fail, pend, st = checks_of(p)
             if fail or pend:

@@ -360,9 +360,10 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   o arquivo que a fonte `merge` da mesa do maestro no 3D lê (`scene_calls.py`). É a mesma rodada do `decide-census.sh` que o
   pulso já faz, com os repos de fora a mais; os PRs deles não entram no relatório nem no sha do pulso.
 - **Repos de fora**: `foreign-repos.txt` na mesma pasta, um `dono/nome` por linha, `#` comenta. É estado local: nome de
-  repo privado não entra neste repo, que é público. Sem o arquivo, mede só o próprio repo, diz isso, e a mesa sai degradada.
+  repo privado não entra neste repo, que é público. Sem o arquivo, mede só o próprio repo, grava como parcial, diz isso, e a mesa sai degradada. A
+  linha com o próprio repo é pulada, com aviso: o PR daqui a sessão mergeia, não é pedido ao maestro.
 - **O censo ruim não troca o bom**: falha, saída vazia, cabeçalho diferente, `gh` sem medir nada ou lista com linha
-  inválida deixam o anterior e saem numa linha, também no `--quiet`; o rc do pulso não muda. Censo parcial grava e avisa.
+  inválida deixam o anterior e saem numa linha, também no `--quiet`; o rc do pulso não muda. Censo parcial grava e diz qual repo falhou; o mais velho nunca troca o mais novo.
   No `--quiet`, o sucesso cala. Arquivo `0600`, por temporário de nome único e rename: batida e relógio podem gravar juntos.
   Não combina com `--no-gh` (rc 2).
 - **O caminho recomendado é o relógio**: a mesa dá o censo por velho depois de 25 min, e a batida do `/loop` morre com a

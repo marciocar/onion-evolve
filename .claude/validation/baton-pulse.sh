@@ -707,7 +707,10 @@ PC_PID=$!
 
 # ── --pr-census (KG-vps-572): a lista dos repos de fora, lida ANTES do censo. Lista ilegível ou com linha torta não grava
 # nada: um censo que se diz completo sem um dos repos pedidos mentiria para a mesa. Sem o arquivo, só este repo.
-PRC_REPOS=(); PRC_WHY=""; PRC_MSG=""; PRC_OK=0
+# O próprio repo na lista viraria pedido falso ao maestro (o PR daqui, a sessão mergeia): a linha é pulada, e isso é dito.
+PRC_REPOS=(); PRC_WHY=""; PRC_MSG=""; PRC_OK=0; PRC_NOTE=""
+_prc_own="$(git -C "${REPO}" remote get-url origin 2>/dev/null)"; _prc_own="${_prc_own%/}"; _prc_own="${_prc_own%.git}"
+[[ "${_prc_own}" =~ [:/]([^:/]+/[^:/]+)$ ]] && _prc_own="${BASH_REMATCH[1],,}" || _prc_own=""
 _prcd="${ONION_CALLS_DIR:-${XDG_STATE_HOME:-${HOME}/.local/state}/onion/calls}"; _prcl="${_prcd}/foreign-repos.txt"
 if [ "${PRC}" = 1 ] && [ -e "${_prcl}" ]; then
   if [ ! -f "${_prcl}" ] || [ ! -r "${_prcl}" ]; then PRC_WHY="lista ilegível: ${_prcl}"
@@ -716,7 +719,8 @@ if [ "${PRC}" = 1 ] && [ -e "${_prcl}" ]; then
     while IFS= read -r _l || [ -n "${_l}" ]; do
       _n=$((_n + 1)); _l="${_l%%#*}"; _l="${_l//[[:space:]]/}"; [ -n "${_l}" ] || continue
       # a mesma régua do --foreign-repo: valor recusado lá sairia com rc 2 e cegaria a batida inteira
-      if LC_ALL=C grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$' <<< "${_l}" && [[ "${_l}" != *..* ]]; then PRC_REPOS+=(--foreign-repo "${_l}")
+      if LC_ALL=C grep -qE '^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$' <<< "${_l}" && [[ "${_l}" != *..* ]]; then
+        if [ "${_l,,}" = "${_prc_own}" ]; then PRC_NOTE=" · linha ${_n} de ${_prcl} pulada: é o próprio repo"; else PRC_REPOS+=(--foreign-repo "${_l}"); fi
       else PRC_WHY="linha ${_n} de ${_prcl} não é dono/nome"; PRC_REPOS=(); break; fi
     done < "${_prcl}"
   fi
@@ -983,23 +987,39 @@ _diary_section() {
 
 # O CENSO DE PRs PARA A MESA (KG-vps-572): grava o censo desta batida para o scene_calls.py. A hora da medida é o mtime (o
 # que o leitor usa), copiado da saída do censo. Censo que falhou, vazio, fora do cabeçalho, sem a linha `measure` ou que
-# não mediu PR nenhum NÃO substitui o anterior. O PARTIAL entra (o leitor o mostra como degradado) e é dito.
+# não mediu PR nenhum NÃO substitui o anterior, nem o mais velho troca o mais novo (batida e relógio gravam os dois). O
+# PARTIAL entra (o leitor o mostra como degradado) e é dito, com o repo que falhou; sem repo de fora também é parcial.
+# _pr_census_swap: rc 0 trocou · 3 o destino já tem medida mais nova · outro = falha. A trava é na própria pasta (sem arquivo
+# a mais), para a comparação e o rename valerem juntos; destino com hora no futuro não segura a troca.
+_pr_census_swap() {
+  ( if command -v flock >/dev/null 2>&1; then flock -w 10 8 || exit 1; fi
+    if [ "$2" -nt "$1" ] && [ "$(stat -c %Y "$2")" -le "$(date +%s)" ]; then rm -f "$1"; exit 3; fi
+    mv -f "$1" "$2" ) 8< "${2%/*}"
+}
 PR_CENSUS_HEADER=$'kind\tref\torigin\tlabel\tstate\tvia\toptions\tincoming\tactor\taction\thint\task\tsince'   # = CENSUS_HEADER do scene_calls.py
 _pr_census_write() {
   [ "${PRC}" = 1 ] || return 0
   _prct=""; _prcm="$(tail -n 1 "${DC_FILE}" 2>/dev/null)"
+  # quem falhou, pelo nome: a saída é local (relatório ou journal), nunca o repo
+  _prcf="$(LC_ALL=C awk -F'\t' '$1 != "warn" { next }
+    $4 ~ /^repo alheio [^ ]+: PRs NÃO medidos/ { sub(/^repo alheio /, "", $4); sub(/: PRs NÃO medidos/, "", $4) ; o = o ", " $4; next }
+    $4 ~ /^gh indisponível/ { o = o ", este repo" } $4 ~ /^100 PRs abertos/ { o = o ", este repo (100 PRs ou mais)" }
+    END { print substr(o, 3) }' "${DC_FILE}" 2>/dev/null)"; [ -z "${_prcf}" ] || _prcf=" · falhou: ${_prcf}"
   if [ -n "${PRC_WHY}" ]; then :
   elif [ "${DC_RC}" = override ]; then PRC_WHY="BATON_DECIDE_TSV não é medida desta batida"
   elif [ "${DC_RC}" != 0 ]; then PRC_WHY="decide-census.sh rc ${DC_RC}$([ "${DC_RC}" = 124 ] && echo " (teto de ${_dct} s)"): $(tail -n 1 "${TMPD}/decide.err" 2>/dev/null | head -c 200)"
   elif [ "$(head -n 1 "${DC_FILE}")" != "${PR_CENSUS_HEADER}" ]; then PRC_WHY="censo vazio ou com cabeçalho inesperado"
   elif [[ "${_prcm}" != $'measure\tmerge\t'* ]]; then PRC_WHY="censo cortado (sem a linha measure)"
-  elif [ "$(cut -f5 <<< "${_prcm}")" = UNMEASURED ]; then PRC_WHY="o gh não mediu PR nenhum, ou passou do teto de ${_dcb} s"
+  elif [ "$(cut -f5 <<< "${_prcm}")" = UNMEASURED ]; then PRC_WHY="o gh não mediu PR nenhum, ou passou do teto de ${_dcb} s${_prcf}"
   elif [ -d "${_prcd}/decide-latest.tsv" ]; then PRC_WHY="${_prcd}/decide-latest.tsv é um diretório"
   elif (umask 077; mkdir -p "${_prcd}") 2>/dev/null && _prct="$(mktemp "${_prcd}/.decide-latest.tsv.XXXXXX" 2>/dev/null)" \
-    && cat "${DC_FILE}" > "${_prct}" && chmod 600 "${_prct}" && touch -r "${DC_FILE}" "${_prct}" && mv -f "${_prct}" "${_prcd}/decide-latest.tsv"; then
-    PRC_OK=1; PRC_MSG="gravado: repos medidos $(cut -f4 <<< "${_prcm}")"
-    [ "$(cut -f5 <<< "${_prcm}")" = MEASURED ] || { PRC_OK=2; PRC_MSG="${PRC_MSG} (PARCIAL: a mesa mostra a fonte degradada)"; }
-    [ "${#PRC_REPOS[@]}" -gt 0 ] || PRC_MSG="${PRC_MSG} · só este repo: sem repo em ${_prcl}"
+    && cat "${DC_FILE}" > "${_prct}" && chmod 600 "${_prct}" && touch -r "${DC_FILE}" "${_prct}" && { _pr_census_swap "${_prct}" "${_prcd}/decide-latest.tsv"; _prcr=$?; [ "${_prcr}" = 0 ] || [ "${_prcr}" = 3 ]; }; then
+    if [ "${_prcr}" = 3 ]; then PRC_OK=1; PRC_MSG="mantido: o arquivo já tem um censo mais novo que o desta batida"
+    else
+      PRC_OK=1; PRC_MSG="gravado: repos medidos $(cut -f4 <<< "${_prcm}")"
+      if [ "$(cut -f5 <<< "${_prcm}")" != MEASURED ] || [ "${#PRC_REPOS[@]}" = 0 ]; then PRC_OK=2; PRC_MSG="${PRC_MSG} (PARCIAL: a mesa mostra a fonte degradada)${_prcf}"; fi
+      [ "${#PRC_REPOS[@]}" -gt 0 ] || PRC_MSG="${PRC_MSG} · só este repo: sem repo de fora em ${_prcl}"
+    fi
   else PRC_WHY="a gravação falhou em ${_prcd}"; [ -z "${_prct}" ] || rm -f "${_prct}"; fi
   # o pulso segue igual com ou sem a flag: a linha measure e o que é de repo de fora saem da cópia que o Python lê
   if [ "${DC_RC}" = 0 ]; then
@@ -1009,11 +1029,12 @@ _pr_census_write() {
 }
 _pr_census_section() {
   [ "${PRC}" = 1 ] || return 0
+  PRC_MSG="${PRC_MSG}${PRC_NOTE}"
   if [ "${FMT}" = "--tsv" ]; then   # o stdout é o contrato do retrato: o resultado vai ao stderr, com o estado na frente
     case "${PRC_OK}" in 1) _prcs=ok ;; 2) _prcs=partial ;; *) _prcs=failed; PRC_MSG="NÃO GRAVADO, o anterior fica: ${PRC_WHY}" ;; esac
     printf 'baton-pulse --pr-census: %s · %s\n' "${_prcs}" "${PRC_MSG}" >&2; return 0
   fi
-  [ "${QUIET}" = 1 ] && [ "${PRC_OK}" = 1 ] && return 0
+  [ "${QUIET}" = 1 ] && [ "${PRC_OK}" = 1 ] && [ -z "${PRC_NOTE}" ] && return 0
   [ "${PRC_OK}" != 0 ] || PRC_MSG="NÃO GRAVADO, o anterior fica: ${PRC_WHY}"
   printf '\n## Censo de PRs para a mesa do maestro (--pr-census)\n- %s\n' "${PRC_MSG}"
 }
