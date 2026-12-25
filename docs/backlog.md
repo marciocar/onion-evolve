@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1712 itens abertos** em 206 grafo(s) com aberto (de 268 no escopo) · 198 grupo(s), agrupados por `owner:` (110 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1712 itens abertos** em 205 grafo(s) com aberto (de 268 no escopo) · 198 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1196,7 +1196,7 @@
 | 4.5 | `C_OPCAO_B_ARCO_DIATAXIS` | deck-patterns-2026-09 | OPCAO (B): arco Diataxis — reorganizar o deck nas 4 categorias (tutorials -> how-to -> reference -> explanation) mantendo-as est |
 | 1.6 | `C_OPCAO_E_APLICAR_OS_QUATRO_ACHADOS` | deck-patterns-2026-09 | OPCAO (E): aplicar literalmente os 4 achados sobreviventes — Diataxis + teto de 2 camadas de progressive disclosure sobre o deck |
 
-## onion-factory — 12 item(ns)
+## onion-factory — 11 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1211,7 +1211,6 @@
 | 7.2 | `Q_EPIC_CREATED` | onion-worlds-map-2026-12 | O épico das quatro camadas, a cargo da factory, já foi criado? Não medido daqui. |
 | 6.0 | `Q_TWO_BUILDINGS` | onion-worlds-map-2026-12 | Fora do caminho desde que o mundo do Onion ficou num prédio só; vale para mundos futuros. Respondida em parte: o validador aceit |
 | 3.6 | `Q_SCALE_PERFORMANCE` | onion-worlds-map-2026-12 | Onde está o custo do desenho quando o prédio passa de 12 para 36 postos? Medir e curar antes de o mundo crescer para perto disso |
-| 3.6 | `Q_SSIG_END_TO_END_3D_1222` | scene-session-signal-2026-12 | Falta medir a ponta a ponta: o 3D pede status, a sessão de destino responde pelo reply e o 3D mostra a resposta. |
 
 ## contrato-kg-absorcao-2026-10 — 4 item(ns)
 
@@ -2543,11 +2542,12 @@
 |--:|---|---|---|
 | 4.2 | `Q_AGENT_SPAWN_E_O_ACOPLAMENTO_DECLARADO_E_NAO_USADO` | radar-E3-2026-10-05-r7 | A 2.1.289 adiciona agent.spawn para teammates, um id de agente unico atraves dos eventos de hook de plugin, e estados idle/waiting |
 
-## vps-shared-tools-2026-07 — 2 item(ns)
+## vps-shared-tools-2026-07 — 3 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 4.2 | `C_dissent_auth_transversal` | vps-shared-tools-2026-07 | DISSENT (sobrevivente, vigiar): auth NAO e adapter-par — e alicerce TRANSVERSAL que whatsapp/email/monitoramento assumem como da |
+| 3.6 | `Q_NANGO_GOOGLE_RETURN_UNPROVEN_1225` | vps-shared-tools-2026-07 | Falta provar o retorno do Google pelo endereço público: uma conexão nova, do consentimento até o token guardado no Nango. |
 | 2.4 | `Q_WAHA_REVISAO_MENSAL_DA_VERSAO` | vps-shared-tools-2026-07 | Revisão periódica do WAHA (mensal; a próxima em 2026-11-22): há release mais nova que a fixada (2026.9.2)? Se houver, ler o ch |
 
 ## brain — 1 item(ns)

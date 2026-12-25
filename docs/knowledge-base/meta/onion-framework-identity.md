@@ -124,7 +124,7 @@ canônica citável. Nome sem casa é órfão — entra na tabela só quando a ca
 │    onion · onion-orchestration · onion-patterns ·           │
 │    onion-validation · onion-research · language-standards · │
 │    onion-*-context · onion-wizard · onion-onboarding ·      │
-│    onion-retro · … (lista: docs/onion/inventory.md)         │
+│    onion-retro · … (contagem: docs/onion/inventory.md)      │
 ├──────────────────┬──────────────────────────────────────────┤
 │  COMMANDS         │  AGENTS (.claude/agents/)                 │
 │  (.claude/        │  especialistas, por categoria:             │
