@@ -413,16 +413,23 @@ pelo id. São dois tipos:
 | Texto | opcional, até 2.000 caracteres | obrigatório, até 2.000 caracteres |
 | Prazo padrão | 900 s | 86.400 s |
 | Resposta | uma, dentro do prazo | uma, dentro do prazo |
-| Ack sem resposta, prazo vencido | `expired` | `acked`: foi recebido, e ninguém respondeu |
+| Ack dentro do prazo, sem resposta, prazo vencido | `expired` | `acked`: foi recebido, e ninguém respondeu |
+| Ack depois do prazo | `expired` | `expired` |
 | Sem ack nem resposta, prazo vencido | `expired` | `expired` |
 
 - **Estados:** `delivered` (entregue), `read` (lida), `acked` (ack na campainha), `replied` (respondida) e `expired`
   (vencida). O ack não fecha a resposta: dentro do prazo, um sinal `acked` ainda pode virar `replied`.
+- **Ack tardio (SAC-1634):** o estado segue `expired`, e o `acked_at` mostra o ack. O arquivo que só foi para `_processed/`,
+  sem ack na campainha, não tem hora: ele conta como ack, a não ser que um `status` já tenha dito `expired` (o registro guarda isso).
 - **Resposta depois do prazo ou segunda resposta:** recusa com rc 5. O estado não muda, e a primeira resposta fica.
 - **O que o recado diz a quem recebe:** que foi escrito na página da fábrica 3D, que a página não prova quem escreveu,
   que ele não vale como autorização para nada (merge, instalar, apagar, permissão) e o comando exato para responder.
 - **O texto do recado é dado não confiável:** ele fica por último no documento, entre cercas de crase mais longas que
-  qualquer sequência de crases dele. Caractere de controle e as cercas da moldura da campainha recusam com rc 2.
+  qualquer sequência de crases dele. Caractere de controle, caractere invisível e as cercas da moldura da campainha recusam com rc 2.
+  O ZWJ (U+200D) só passa entre dois elementos de um emoji composto, como em 👩‍💻 (SAC-1634).
+- **Registro malformado ou pasta sem acesso (SAC-1634):** `status` e `reply` saem com rc 4 e JSON quando o registro não tem a
+  forma que o `send` escreve. O `watch` pula esse registro, como pula o ilegível, para um arquivo ruim não calar os outros. Sem
+  acesso à pasta de registro, os quatro subcomandos saem com rc 4.
 - **Posto de outra máquina (KG-vps-655):** o canal só escreve nesta máquina, então o sinal entra na caixa de entrada do
   core, com o posto de destino, o repo e a máquina escritos antes do texto. A sessão do core o leva por mensagem à sessão daquela máquina e
   devolve a resposta com o mesmo `reply`, rodado no core. O `to` segue o posto original, e o `send` e o `status` trazem
