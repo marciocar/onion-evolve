@@ -2,7 +2,8 @@
 branch: docs/sac-689-channels-kb
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 236d7c96a29962f0a6f8823853e2f7b6777c755c00e2db0ac60496e52748e3d3
+reviewed_code_sha256: 1672a17b9e250a11ba0dcc228100e14448838d68c758fd04607b3ee86f4c84fe
 reviewed_head: cd8bf9a70a9cffc248a047c389106a341e01a459
 findings_total: 17
 findings_real: 17
