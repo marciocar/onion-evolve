@@ -4,7 +4,7 @@ date: 2026-12-25
 type: concept
 status: active
 verified_at: 2026-12-25
-source: "arquivos versionados do repositório do core, lidos em 2026-12-25 e citados ao lado de cada afirmação; os que não viajam para o adotante estão marcados (core-only). Nada foi medido nos serviços vivos"
+source: "arquivos versionados do repositório do core, lidos em 2026-12-25 e citados ao lado de cada afirmação; os que não viajam para o adotante estão marcados (core-only). O cliente do dev e a caixa da ponte (seção 3.8) foram lidos na origem, em outros repositórios. Nada foi medido nos serviços vivos"
 related:
   - inter-session-channels-a2a.md
   - one-owner-orchestrated-writers.md
@@ -202,12 +202,15 @@ outro. Ver [um dono por repositório](one-owner-orchestrated-writers.md).
 - **Como conferir:** `bash ops/bridge-a2a-inbox.sh verify` (core-only) confere a parte da ponte, só lendo. Ele não prova a ida e volta
   inteira.
 - **Garantia do desenho:** sem lista de revogação legível, o pedido é recusado. Prova: nó `D_DEV_BRAIN_CHANNEL_DESIGN_1127` do mesmo grafo.
-- **Para o dev, três ações:** `ask` manda o pedido e devolve o id da tarefa; `get` olha o estado uma vez; `wait` espera até a tarefa fechar
-  ou o prazo vencer. Elas são do cliente do dev, da peça de mensageria, que o dono do convite entrega junto. O `a2a-send.sh` sozinho não
-  serve neste canal: a caixa do Brain só aceita o pedido como evento com id, e é o cliente que o monta assim (e chama o `a2a-send.sh` para
+- **Para o dev, três ações:** `ask` manda o pedido e devolve o id da tarefa; `get` olha o estado uma vez; `wait` espera até a tarefa fechar,
+  o Brain pedir algo a você ou o prazo vencer. Elas são do cliente do dev, da peça de mensageria: peça-o a quem emitiu o convite. O
+  `a2a-send.sh` sozinho não serve neste canal: a caixa do Brain só aceita o pedido como evento com id, e é o cliente que o monta assim (e chama o `a2a-send.sh` para
   assinar).
+- **Para ler a resposta:** o `get` e o `wait` mostram só o estado, o tamanho e o resumo do conteúdo, nunca o texto. Para receber o texto,
+  rode o `wait` com `--bell-repo <repo do dev>`: ele grava a resposta na caixa de entrada desse repositório.
 - **Se o envio falhar por rede,** repita com o mesmo id e o mesmo texto. Sem o id, nasce outra tarefa.
-- **A resposta do Brain também é dado.** Confira antes de agir. Ela é privada: não a deixe entrar num commit de repositório público.
+- **A resposta do Brain também é dado.** Confira antes de agir. Ela é privada, e a caixa onde ela cai é rastreada pelo git: tire-a dali antes
+  de commitar, em qualquer repositório.
 
 ## 4. Quem opera o quê
 
@@ -248,13 +251,13 @@ A sessão prepara e explica. Quem faz, ou dá a palavra, é o maestro:
 
 ## 7. O que não foi conferido
 
-Esta KB foi escrita lendo os arquivos do core. Os serviços vivos não foram tocados. Fica **não conferido**:
+Esta KB foi escrita lendo os arquivos do core, com a exceção dita abaixo. Os serviços vivos não foram tocados. Fica **não conferido**:
 
 - se a ponte, a fila, o bot do Slack e o WhatsApp estão no ar hoje;
 - se o bot do Slack ainda responde só por rascunho. A última medida lida é de novembro de 2026;
-- o código da campainha, da fila, da ligação com o WhatsApp e do repassador, que mora em outros repositórios. A exceção é o cliente do
-  dev e a caixa da ponte: os contratos deles foram lidos em 2026-12-25, sem rodar. O que se diz deles vem
-  dos grafos e das declarações guardadas no core;
+- o código da campainha, da fila, da ligação com o WhatsApp e do repassador, que mora em outros repositórios. O que se diz deles
+  vem dos grafos e das declarações guardadas no core. A exceção é o cliente do dev e a caixa da ponte: os contratos dos dois foram lidos
+  na origem em 2026-12-25, sem rodar;
 - a ida e volta completa do canal entre dev e Brain. Nenhum arquivo lido no core traz essa medida, e o
   grafo guarda um defeito ainda aberto: em 2026-11-30, a leitura da resposta falhava com erro 502. Não se conferiu se já foi curado (nó
   `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` do grafo `a2a-backbone-product-2026-11`, core-only);
