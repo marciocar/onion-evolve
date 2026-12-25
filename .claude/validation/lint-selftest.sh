@@ -2082,6 +2082,7 @@ _fixture_batchable() {
 # LIMITE: é uma representante por regra, não por ramo. Regra com mais de um ramo (ou mais de uma raiz) que fique cega
 # em UM deles sob --only, e não no da representante, não é vista aqui; só o modo uma a uma
 # (ONION_SELFTEST_FIXTURES_BATCH=0) vê, e se houver fixture daquele ramo.
+# LIMITE 2: passa calada a bad cujo keyword só aparece no corpo de OUTRA regra, se além disso uma fixture ambígua apontar a certa.
 #   sem `cover`: entra `fixture\x1ftarget\x1fkeyword\x1finject` por linha (as bad do lote) e sai
 #     rep⇥<fixture>⇥<função[,função]|sem-regra>. Fixture que aponta várias regras, ou nenhuma, roda sempre.
 #   com `cover`: entram as linhas do lint que provaram as bad e sai, por linha, o que ficou sem representante. A regra
