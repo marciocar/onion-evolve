@@ -1658,13 +1658,14 @@ if [ "${SELFTEST_JOBS}" -gt 1 ] && [ "${SELFTEST_CHILD}" = "0" ] && [ "${SELFTES
       SELFTEST_SNAPSHOT=""; echo "  ⚠ arranque: o pai não conseguiu o retrato — cada worker faz o seu (como antes)"
     fi
     BENCH_WORKERS_LIVE=1
+    # `< /dev/null` explícito: medido com terminal anexado, o worker em segundo plano herdava o terminal aqui (SAC-1168)
     for (( i=0; i<_j; i++ )); do
       TMPDIR="${BENCH_TMPBASE}" ONION_SELFTEST_CHILD=1 ONION_SELFTEST_FAMILIES="${_all_csv}" ONION_SELFTEST_STRICT="${STRICT}" \
         ONION_SELFTEST_QUEUE="${_tdir}/q" ONION_SELFTEST_SHARD="${i}/${_j}" ONION_SELFTEST_TIMING="${SELFTEST_TIMING}" \
         ONION_SELFTEST_FIXTURES_LANE="${SELFTEST_FIXTURES_LANE}" \
         ONION_SELFTEST_SNAPSHOT="${SELFTEST_SNAPSHOT}" ONION_SELFTEST_INVENTORY_ENV="${SELFTEST_INVENTORY_ENV}" \
         ONION_SELFTEST_DISK_REPORT="${SELFTEST_DISK_REPORT}" \
-        bash "${BASH_SOURCE[0]}" --child > "${_tdir}/${i}.out" 2>&1 &
+        bash "${BASH_SOURCE[0]}" --child < /dev/null > "${_tdir}/${i}.out" 2>&1 &
       _pids[i]=$!
     done
     for (( i=0; i<_j; i++ )); do
@@ -43870,7 +43871,7 @@ import sys; p=sys.argv[1]; s=open(p).read()
 i=s.rindex('echo "=== Sumário do auto-teste de guardas ==="')
 # insere antes do bloco list/child (que precede o cabeçalho do sumário)
 k=s.rfind('if [ "${SELFTEST_LIST}" = "1" ]; then SUMMARY_PRINTED=1; exit 0; fi', 0, i)
-syn='run_zz_ok_selftests() { record_pass "zz ok"; }\n_family run_zz_ok_selftests\nrun_zz_ok2_selftests() { record_pass "zz ok2"; }\n_family run_zz_ok2_selftests\nrun_zz_abort_selftests() { exit 3; }\n_family run_zz_abort_selftests\n'
+syn='run_zz_ok_selftests() { record_pass "zz ok"; }\n_family run_zz_ok_selftests\nrun_zz_ok2_selftests() { record_pass "zz ok2"; }\n_family run_zz_ok2_selftests\nrun_zz_abort_selftests() { exit 3; }\n_family run_zz_abort_selftests\nrun_zz_tty_selftests() { if [ -t 0 ]; then record_fail "zz tty" "terminal na entrada"; else record_pass "zz tty"; fi; }\n_family run_zz_tty_selftests\n'
 # zz_disk (caso t, sonda de disco): 2 MB no TMPDIR da família + a linha `inicio` dela lida DURANTE a família
 syn+=r'''run_zz_disk_selftests() {
   local _zzd; _zzd="$(mktemp -d)"; head -c 2097152 /dev/zero > "${_zzd}/peso"
@@ -43937,6 +43938,30 @@ PYMUT
        && grep -q 'família zz_ok rodou 2 vezes' <<< "${_om}"; then
       record_pass "selftest-lanes: (h2) mkdir não-atômico no PATH (uutils) ⇒ SUT soma 2 e exit 0; o mutante com a trava em mkdir soma $(grep -oE 'Passaram : [0-9]+' <<< "${_om}" | grep -oE '[0-9]+$') e o pai ACUSA a dupla execução (exit 1)"
     else record_fail "selftest-lanes: (h2) reivindicação não-atômica" "SUT rc=${_r2} $(grep -oE 'Passaram : [0-9]+' <<< "${_o2}"); mutante rc=${_rm} $(grep -oE 'Passaram : [0-9]+' <<< "${_om}") $(grep -oE 'família [a-z0-9_]+ rodou [0-9]+ vezes' <<< "${_om}" | head -1) — esperado SUT=2/exit 0 e mutante>2 com exit 1 nomeando a dupla execução"; fi
+  fi
+  # (h3) SAC-1168: com terminal anexado, o worker de --jobs recebe /dev/null, não o terminal. MUTANTE: sem o
+  #      redirecionamento na linha que o abre, a zz_tty acusa o terminal e o pai sai 1.
+  if ! script -qec true /dev/null < /dev/null >/dev/null 2>&1; then
+    record_skip "selftest-lanes: (h3) sem o script do util-linux (-qec) → sem terminal falso para o caso"
+  else
+    local _tmut="${d}/.claude/validation/lint-selftest-tty-mut.sh" _tm _trm
+    python3 - "${copy}" "${_tmut}" <<'PYMUT'
+import re, sys
+src, dst = sys.argv[1], sys.argv[2]
+s = open(src).read()
+rx = re.compile(r'^(        bash "\$\{BASH_SOURCE\[0\]\}" --child) < /dev/null( > .*&)$', re.M)
+if len(rx.findall(s)) != 1: sys.exit(0)   # sem a âncora o mutante não nasce, e o caso acusa abaixo
+open(dst, "w").write(rx.sub(r'\1\2', s))
+PYMUT
+    out="$(timeout -k 5 240 script -qec "bash '${copy}' --families zz_ok,zz_tty --jobs 2" /dev/null < /dev/null 2>&1)" && rc=0 || rc=$?
+    if [ ! -f "${_tmut}" ]; then record_fail "selftest-lanes: (h3) mutante" "a linha que abre o worker com < /dev/null não está UMA vez no SUT"
+    else
+      _tm="$(timeout -k 5 240 script -qec "bash '${_tmut}' --families zz_ok,zz_tty --jobs 2" /dev/null < /dev/null 2>&1)" && _trm=0 || _trm=$?
+      rm -f "${_tmut}"
+      if [ "${rc}" -eq 0 ] && grep -q 'Passaram : 2' <<< "${out}" && [ "${_trm}" -eq 1 ] && grep -q 'terminal na entrada' <<< "${_tm}"; then
+        record_pass "selftest-lanes: (h3) com terminal anexado, o worker de --jobs não o recebe; sem o < /dev/null, recebe e o pai sai 1"
+      else record_fail "selftest-lanes: (h3) entrada do worker" "SUT rc=${rc} $(grep -oE 'Passaram : [0-9]+' <<< "${out}" | tail -1); mutante rc=${_trm}: $(grep -c 'terminal na entrada' <<< "${_tm}")"; fi
+    fi
   fi
   out="$(bash "${copy}" --families zz_ok,zz_abort --jobs 2 2>&1)" && rc=0 || rc=$?
   if [ "${rc}" -eq 1 ] && grep -q 'ABORTOU sem somar' <<< "${out}"&& grep -q 'zz_abort reivindicada e NÃO concluída' <<< "${out}"&& grep -qx '   Família: zz_abort · último comando visto: exit 3' <<< "${out}"&& ! grep -q '^OK ✓' <<< "${out}"; then
@@ -51074,6 +51099,32 @@ STUB
   if [ "${_r}" -eq 0 ] && grep -q 'todo provenance.json aponta' <<< "${_o}"; then
     record_pass "publish: (q2) plugins: provenance no pin de origin/main e validate ok ⇒ ensaio passa"
   else record_fail "publish: (q2)" "rc=${_r} out=${_o:0:300}"; fi
+  # (q5) SAC-1168: o validate não herda o terminal de quem chama. Num grupo de fundo (o `timeout` do act-trace, no
+  #      tmux) o claude lia a entrada e parava por SIGTTIN até o teto. O claude de mentira só ANOTA se a entrada é
+  #      terminal, sem ler, para a bancada não travar. MUTANTE: sem o redirecionamento, ele anota «tty».
+  if ! script -qec true /dev/null < /dev/null >/dev/null 2>&1; then
+    record_skip "publish: (q5) sem o script do util-linux (-qec) → sem terminal falso para o caso"
+  else
+    local ftty="${d}/ttybin" tlog="${d}/claude-stdin.log" tmut="${core}/ops/publish-door-mut.sh"; mkdir -p "${ftty}"
+    printf '#!/usr/bin/env bash\nif [ -t 0 ]; then echo tty; else echo notty; fi >> "%s"\nexit 0\n' "${tlog}" > "${ftty}/claude"; chmod +x "${ftty}/claude"
+    _pub_tty() {  # $1 = motor → _r e _o; o ensaio roda com terminal anexado e teto curto
+      : > "${tlog}"
+      if _o="$(PATH="${ftty}:${PATH}" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \
+                 timeout -k 5 90 script -qec "bash '$1' porta-p" /dev/null < /dev/null 2>&1)"; then _r=0; else _r=$?; fi
+    }
+    _pub_tty "${core}/ops/publish-door.sh"
+    if [ "${_r}" -eq 0 ] && [ "$(LC_ALL=C sort -u "${tlog}")" = notty ]; then
+      record_pass "publish: (q5) com terminal anexado, o claude plugin validate não recebe o terminal"
+    else record_fail "publish: (q5) o validate herdou o terminal (ou não rodou)" "rc=${_r} entrada=$(sort -u "${tlog}" | tr '\n' ' ') out=${_o:0:300}"; fi
+    if python3 -I -B -c 'import sys; p,q,a,b=sys.argv[1:5]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(q,"w").write(s.replace(a,b))' \
+         "${core}/ops/publish-door.sh" "${tmut}" '"${_p%/}" < /dev/null' '"${_p%/}"'; then
+      _pub_tty "${tmut}"
+      if [ "${_r}" -eq 0 ] && [ "$(LC_ALL=C sort -u "${tlog}")" = tty ]; then
+        record_pass "publish: (q5-m) mutante: sem o < /dev/null, o validate recebe o terminal — o redirecionamento é a causa"
+      else record_fail "publish: (q5-m) mutante" "rc=${_r} entrada=$(sort -u "${tlog}" | tr '\n' ' ') out=${_o:0:300}"; fi
+    else record_fail "publish: (q5-m) mutante" "a âncora não casou exatamente uma vez"; fi
+    rm -f "${tmut}"
+  fi
   # (q3) F4 DAS PORTAS: as guardas de plugin rodam no BUNDLE MONTADO (passo 5d). Defeito de moat plantado
   #      na fonte ⇒ o checador o acusa no que foi montado, o motor recusa e o remoto NÃO anda, com --push.
   printf 'x\n' > "${core}/payload/PLANT-MOAT"; _cp planta-moat
