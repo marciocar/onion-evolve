@@ -2,7 +2,8 @@
 branch: fix/lint-lost-hard-count
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3dba9b40fa24655b997896b24dd0106a4850478bd8f7c6d8ed0ea4a236c8ed12
+reviewed_code_sha256: bbdf714486761eef6b5d35fd82b27a6ff3577b19596032d4479036f85edf5a22
 reviewed_head: 537ad8ac705aae2a0c6602395c2914308d8af1f4
 findings_total: 4
 findings_real: 4
