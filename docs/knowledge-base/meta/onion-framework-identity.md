@@ -78,7 +78,7 @@ canônica citável. Nome sem casa é órfão — entra na tabela só quando a ca
 | **Abstraction Doctrine** | **quando** algo vira SDAAL (Teste do Eixo + Teste do Gatilho) | [`onion-abstraction-doctrine.md`](../concepts/onion-abstraction-doctrine.md) | ✅ ativa (2026-07-17) |
 | **Economy of Motors** | 3 motores (Transformer · SLM-ferramenta · Shell); use o mais barato capaz | [`onion-engine-economy.md`](../concepts/onion-engine-economy.md) | ✅ ativa |
 | **SDAAL** *(Specification-Driven AI Abstraction Layer)* | uma interface, N providers; o spec é o artefato e o LLM o runtime | [KB](../concepts/specification-driven-ai-abstraction-layer.md) · [whitepaper](../../sdaal/sdaal.md) | ✅ ativa |
-| **KG SDAAL** | investigação/domínio como grafo tipado; verdades **reconciliadas** (`REFUTES`/`SUPERSEDES`), radar determinístico | [`knowledge-graph-sdaal.md`](../concepts/knowledge-graph-sdaal.md) | ✅ ativa — **é infraestrutura**: 51 grafos, `kg-radar`, `kg-console`, `/meta:kg`, `/meta:kg-freshness`, REGRAS 43/47/49/52 e regra path-scoped nativa |
+| **KG SDAAL** | investigação/domínio como grafo tipado; verdades **reconciliadas** (`REFUTES`/`SUPERSEDES`), radar determinístico | [`knowledge-graph-sdaal.md`](../concepts/knowledge-graph-sdaal.md) | ✅ ativa — **é infraestrutura**: grafos versionados no git, `kg-radar`, `kg-console`, `/meta:kg`, `/meta:kg-freshness`, REGRAS 43/47/49/52 e regra path-scoped nativa |
 | **SSOT-as-runtime** | a SSOT é o **programa que se executa**: `read→verify→act→write`; KG-first + drive-to-verify | [KG SDAAL §SSOT-as-runtime](../concepts/knowledge-graph-sdaal.md#ssot-as-runtime--o-kg-é-o-primeiro-ato-a-escrita-é-mecanismo-a-leitura-ainda-é-conselho) | ✅ ativa (cabeada nos 3 loops) |
 | **`gated-until-trigger`** | o artefato nasce do **uso que o prove**, nunca de simetria/plano | [modernization §🚦](../concepts/onion-modernization-doctrine.md) | ✅ ativa |
 | **`declarado ≠ verificado`** | carimbo/doc/branch é DEV; só o artefato vivo é PROD | [verify-read-path-first](../agentic-patterns/ai-strategies/verify-read-path-first.md) (tabela da família) | ✅ ativa |
@@ -120,24 +120,24 @@ canônica citável. Nome sem casa é órfão — entra na tabela só quando a ca
 ┌─────────────────────────────────────────────────────────────┐
 │                 Claude Code (plataforma única)                │
 ├─────────────────────────────────────────────────────────────┤
-│  SKILLS (.claude/skills/) — 11 — orquestração de alto nível    │
-│    onion · onion-orchestration · onion-patterns ·                      │
-│    onion-validation · language-standards ·                     │
-│    onion-{product,engineering,compliance}-context ·            │
-│    onion-wizard · onion-onboarding · onion-retro               │
+│  SKILLS (.claude/skills/) — orquestração de alto nível      │
+│    onion · onion-orchestration · onion-patterns ·           │
+│    onion-validation · onion-research · language-standards · │
+│    onion-*-context · onion-wizard · onion-onboarding ·      │
+│    onion-retro · … (contagem: docs/onion/inventory.md)      │
 ├──────────────────┬──────────────────────────────────────────┤
 │  COMMANDS         │  AGENTS (.claude/agents/)                 │
 │  (.claude/        │  especialistas, por categoria:             │
 │  commands/)       │    development · product · git            │
 │  workflows em     │    meta · compliance · testing             │
-│  10 categorias    │    review · research · deployment          │
+│  por categoria    │    review · research · deployment          │
 ├──────────────────┴──────────────────────────────────────────┤
 │  ABSTRAÇÕES (.claude/utils/) — padrão SDAAL                    │
-│    Task Manager (Jira · ClickUp · Asana · Linear)              │
+│    Task Manager (Jira · ClickUp · Asana · Linear · Zoho · kg)│
 │    Forge (GitHub; GitLab/Bitbucket = costura, não capability)  │
 ├─────────────────────────────────────────────────────────────┤
 │  DOCUMENTAÇÃO CONSTITUCIONAL (docs/)                           │
-│    Meta-specs L0 · Knowledge Bases (121) · Spec as Code         │
+│    Meta-specs L0 · Knowledge Bases · Spec as Code           │
 │    Sessions (.claude/sessions/) — gitignored, retomáveis       │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -147,8 +147,8 @@ canônica citável. Nome sem casa é órfão — entra na tabela só quando a ca
 1. **Comandos** (`.claude/commands/`) — arquivos Markdown invocáveis por categoria (`/product:*`, `/engineer:*`, `/git:*`, `/docs:*`, `/meta:*`, `/validate:*`, `/test:*`, `/design:*`, `/development:*`, `/quick:*`). Cada um define `allowed-tools` (escopo de permissão), `model` (tier de custo) e a lógica de orquestração. Comandos definem **o que fazer e como** — não *quem sabe fazer*.
 2. **Agentes** (`.claude/agents/`) — especialistas por categoria (development, product, git, meta, compliance, testing, review, research, deployment). Sabem **fazer**: `@jira-specialist` opera JQL+ADF, `@metaspec-gate-keeper` valida arquitetura, `@react-developer` escreve componentes.
 3. **Skills** (`.claude/skills/`) — programas de orquestração de alto nível. `onion-orchestration` é o mais poderoso: autora scripts `Workflow` nativos do Claude Code para fan-out paralelo de agentes, com tiering de modelos por tier (haiku para scan/classificação, sonnet para raciocínio, opus para julgamento adversarial — sem fixar versão exata).
-4. **Abstrações** (`.claude/utils/`) — padrão SDAAL em dois eixos: **Task Manager** (Jira/ClickUp/Asana/Linear, API-first com MCP opcional) e **Forge** (GitHub hoje, GitLab/Bitbucket com costura pronta). Comandos nunca chamam a API do provider direto — sempre via adapter, que resolve transporte, formatação e fallback.
-5. **Documentação constitucional** (`docs/`) — Meta-specs L0 (constituição), Knowledge Bases (137 documentos estruturados para consumo por IA), Business/Technical/Compliance Contexts (Spec as Code gerados por `/docs:build-*-docs`).
+4. **Abstrações** (`.claude/utils/`) — padrão SDAAL em dois eixos: **Task Manager** (Jira/ClickUp/Asana/Linear/Zoho Projects, API-first com MCP opcional; `kg` local) e **Forge** (GitHub hoje, GitLab/Bitbucket com costura pronta). Comandos nunca chamam a API do provider direto — sempre via adapter, que resolve transporte, formatação e fallback.
+5. **Documentação constitucional** (`docs/`) — Meta-specs L0 (constituição), Knowledge Bases (documentos estruturados para consumo por IA; contagem em `docs/onion/inventory.md`), Business/Technical/Compliance Contexts (Spec as Code gerados por `/docs:build-*-docs`).
 
 ### Fluxo de uma feature típica
 
@@ -292,7 +292,7 @@ canônica citável. Nome sem casa é órfão — entra na tabela só quando a ca
 | Agentes especializados (por categoria) | depende do papel — ver a SSOT | `docs/onion/inventory.md` (SSOT gerada) |
 | Skills | depende do papel — ver a SSOT | `docs/onion/inventory.md` (SSOT gerada) |
 | Knowledge Bases | depende do papel — ver a SSOT | `docs/onion/inventory.md` (SSOT gerada) |
-| Task Manager providers suportados | 4 (Jira, ClickUp, Asana, Linear) | `CLAUDE.md` §Task Manager |
+| Task Manager providers suportados | 6 (Jira, ClickUp, Asana, Linear, Zoho Projects e `kg` local) | `CLAUDE.md` §Task Manager |
 | PRs na jornada completa de auto-evolução (Agent Teams + Federation + Evolve) | 22 | ⚠️ **não-verificável** — a fonte (`.claude/sessions/INDEX.md`) é **gitignored**; número congelado-no-tempo, sem como re-medir |
 | Workers no `/meta:evolve` | 28 agentes | onion-evolution-2026-06-15.md §0 |
 | Tokens no `/meta:evolve` | 1.27M | onion-evolution-2026-06-15.md §0 |
@@ -366,7 +366,7 @@ grafo: `docs/onion/graph/onion-identity-2026-07.kg.yaml` → `C_CORE_NAO_E_FAMIL
 | Dimensão | Cursor rules / prompts ad-hoc | Sistema Onion |
 |----------|-------------------------------|---------------|
 | Escopo | Instruções para uma sessão | Framework reutilizável instalável |
-| Task Manager | Não existe | 4 providers via SDAAL (API-first) |
+| Task Manager | Não existe | 6 providers via SDAAL (API-first; o `kg` é local) |
 | Compliance | Não existe | ISO 27001, SOC2, PMBOK, ISO 22301 integrados |
 | Orquestração | Manual, caso a caso | workflows + agentes + skills (contagem na SSOT gerada) |
 | Multi-repo | Não existe | Federation v2 com topologia peer |

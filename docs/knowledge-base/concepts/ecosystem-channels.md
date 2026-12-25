@@ -261,8 +261,10 @@ Esta KB foi escrita lendo os arquivos do core, com a exceção dita abaixo. Os s
   na origem em 2026-12-25, sem rodar;
 - a ida e volta completa do canal entre dev e Brain. Nenhum arquivo lido no core traz essa medida, e o
   grafo guarda um defeito ainda aberto: em 2026-11-30, a leitura da resposta falhava com erro 502. Não se conferiu se já foi curado (nó
-  `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` do grafo `a2a-backbone-product-2026-11`, core-only);
-- o recado do 3D de ponta a ponta. O nó `Q_SSIG_END_TO_END_3D_1222` do grafo `scene-session-signal-2026-12` (core-only) segue aberto.
+  `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` do grafo `a2a-backbone-product-2026-11`, core-only).
+
+O recado do 3D de ponta a ponta foi medido em 2026-12-24 (nó `Q_SSIG_END_TO_END_3D_1222` do grafo `scene-session-signal-2026-12`,
+core-only). Limite: a resposta só aparece no navegador que enviou o recado; desde 2026-12-25 (KG-645) ela volta depois de recarregar, por até 7 dias.
 
 ## 8. Fontes e relacionadas
 

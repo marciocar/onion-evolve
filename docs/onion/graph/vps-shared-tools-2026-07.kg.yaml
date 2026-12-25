@@ -887,6 +887,60 @@ nodes:
       locator: "pergunta com opções de 2026-12-23: «Como ligamos os seus dois Gmails ao Second Brain, já que você quer o Nango como peça de conexões do ecossistema?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-23"
       locality: "pessoa"
+  - id: D_NANGO_PUBLIC_OAUTH_ADDRESS_1225
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-25"
+    verified_against: "fala do maestro de 2026-12-24T13:32:29Z, lida no transcrito da sessão do core: «pode fazer tudo que precisar dos servidores e serviços e dockers, incluindo o worlds.onionevolve.com e conn.onionevolve.com»"
+    label: "O retorno do login do Google para o Nango passa por https://conn.onionevolve.com/oauth/callback, e não mais só pelo túnel. O endereço público deixa passar só os caminhos do consentimento; o painel e a API do Nango seguem só na própria máquina, por túnel."
+    narrative: "Refina a D_NANGO_CONNECTION_LAYER_1223, que já previa um endereço público só para a conexão e deixava DNS e Caddy como atos do maestro; ela segue valendo. A fala do maestro de 24/12 autoriza os atos nos servidores e cita este endereço. A rota do retorno e o filtro de caminhos não são fala dele: são desenho da vps-ops e do core. O endereço entrou em uso em 25/12 (card KG-vps-537). Quem filtra os caminhos é o vhost do Caddy. A barreira que guarda a chave do Nango e separa os Brains é outra peça, e não fica no caminho do retorno do Google."
+    x_destination: design
+    x_decision:
+      decided_by: "maestro"
+      source_url: "https://claude.ai/code/session_01LWN73zFACqKse11G3wdvBn"
+      rejected: []
+      theme: "nango-public-address"
+    provenance:
+      source: "maestro, na sessão do core"
+      locator: "fala de 2026-12-24T13:32:29Z, «incluindo o worlds.onionevolve.com e conn.onionevolve.com»"
+      method: "testimony: decisão do maestro por autorização direta, 2026-12-24"
+      locality: "pessoa"
+  - id: E_NANGO_PUBLIC_ADDRESS_LIVE_1225
+    node_type: evidence
+    layer: audit
+    plane: PROD
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-25"
+    verified_against: "GET de fora às 19:53 UTC de 2026-12-25: / 404, /connections 404, /api/v1/meta 404, /health 404, /oauth/callback/x 404, /oauth/callback 400 com a página de retorno do Nango; docker ps: porta publicada só em 127.0.0.1:3030"
+    label: "Em 2026-12-25 o conn.onionevolve.com está no ar: o retorno do OAuth chega ao Nango (400 sem parâmetros) e os outros caminhos testados dão 404. A porta do Nango segue publicada só em 127.0.0.1:3030."
+    narrative: "O PR 9 do onion-vps-nango, que põe o endereço público no compose, foi mesclado às 18:59:15 UTC, e o contêiner subiu às 18:59:39 UTC. O vhost versionado aceita só GET em /oauth/callback e em /oauth/connect/<integração>, que exige um token de sessão de uso curto. Limite: o arquivo instalado no Caddy não foi lido (sem permissão), e nenhum login do Google foi feito nesta medida."
+    provenance:
+      source: "https://conn.onionevolve.com/oauth/callback"
+      locator: "código HTTP de cada caminho; portas e hora de início do contêiner onion-vps-nango"
+      method: "measurement: curl só com GET, docker ps e docker inspect da hora de início, 2026-12-25"
+      locality: "host"
+  - id: Q_NANGO_GOOGLE_RETURN_UNPROVEN_1225
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2026-12-25"
+    verified_against: "ainda não medido: nenhuma conexão nova passou pelo endereço público"
+    label: "Falta provar o retorno do Google pelo endereço público: uma conexão nova, do consentimento até o token guardado no Nango."
+    narrative: "Fecha quando uma conexão nova, aberta pelo link de conexão que a vps-ops gera, voltar do Google por https://conn.onionevolve.com/oauth/callback sem redirect_uri_mismatch e aparecer no Nango. O 400 sem parâmetros só prova que o caminho chega ao Nango."
+    provenance:
+      source: "plano da vps-ops para o endereço público do Nango"
+      locator: "o último passo da subida: a prova da conexão nova"
+      method: "reading: o plano deixa a prova da conexão nova para quando houver uma"
+      locality: "repo"
 edges:
   - from: E_DOCKER_VPS_MIGRADO_29_9_2_1022
     to: D_DOCKER_VPS_MIGRA_PARA_DOCKER_CE_29_9_2_1022
@@ -1070,6 +1124,15 @@ edges:
     edge_type: SUPPORTS
   - from: D_NANGO_CONNECTION_LAYER_1223
     to: D_framing_catalogo
+    edge_type: TRACES_TO
+  - from: D_NANGO_PUBLIC_OAUTH_ADDRESS_1225
+    to: D_NANGO_CONNECTION_LAYER_1223
+    edge_type: CONSTRAINS
+  - from: E_NANGO_PUBLIC_ADDRESS_LIVE_1225
+    to: D_NANGO_PUBLIC_OAUTH_ADDRESS_1225
+    edge_type: SUPPORTS
+  - from: Q_NANGO_GOOGLE_RETURN_UNPROVEN_1225
+    to: D_NANGO_PUBLIC_OAUTH_ADDRESS_1225
     edge_type: TRACES_TO
 external_edges:
   - from: C_UI_SANDBOX_ORIGIN_VERSIONED_NOT_LIVE_1022
