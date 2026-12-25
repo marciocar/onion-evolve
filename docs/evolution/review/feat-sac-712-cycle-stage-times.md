@@ -2,7 +2,8 @@
 branch: feat/sac-712-cycle-stage-times
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8a359a3fd7467a8ad978555485270fe650678e22fea14dbc0c6d09465407772c
+reviewed_code_sha256: 034a90231603705740a06e71d99b4e0c99e115f0a42f3711506351286ec06b1a
 reviewed_head: f5418c0e195f9928dffbaf463e4c135fc8d205a2
 findings_total: 9
 findings_real: 9
