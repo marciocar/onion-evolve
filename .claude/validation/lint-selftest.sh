@@ -86452,13 +86452,20 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 '("Cc", "Cf",|("Cf",|texto com controle C1' \
                 'os.environ.get("SESSION_SIGNAL_RELAY") == "off"|False|RELAY=off: ator de outra máquina' \
                 'or not git_common(root) or|or|sem quem leve (o core não é checkout git)' \
-                'or entry_box(root) != "inbox":|or False:|sem quem leve (a cópia é de um adotante)' \
+                'or entry_box(root) != "inbox" or|or|sem quem leve (worktree sem carimbo' \
+                'or entry_box(CORE) != "inbox":|or False:|sem quem leve (o adotante mora numa subpasta' \
+                'if not all(station):|if False:|ator de outra máquina sem repo na cena' \
+                'slug(str(host or machine))|slug(str(host or "x"))|com via, o corpo e o registro dizem o repo e a máquina' \
+                ': repo `{repo}`, máquina `{machine}`||com via, o corpo e o registro dizem o repo e a máquina' \
+                '{"station": {"repo": repo, "machine": machine}}|{}|com via, o corpo e o registro dizem o repo e a máquina' \
+                ' e com o "|"|com via, o corpo diz o posto' \
+                'ACTOR_RE.fullmatch(|ACTOR_RE.match(|destino com quebra de linha no fim' \
                 '    root = core_checkout()|    root = CORE|com via, o envio de uma worktree' \
-                'if not REMOTE_RE.match(actor):|if False:|id de outra máquina malformado' \
+                'if not REMOTE_RE.fullmatch(actor):|if False:|id de outra máquina malformado' \
                 '"to": a.to, "repo": member, "path"|"to": member, "repo": member, "path"|posto de outra máquina, nas três formas' \
                 'if a.type == "ask-status" and not via:|if a.type == "ask-status":|com via, o corpo diz o posto' \
-                'relay_to=a.to if via else None|relay_to=None|com via, o corpo diz o posto' \
-                'relay_to=a.to if via else None|relay_to=a.to|posto desta máquina: sem via' \
+                'relay_to=(a.to, repo, machine) if via else None|relay_to=None|com via, o corpo diz o posto' \
+                'relay_to=(a.to, repo, machine) if via else None|relay_to=(a.to, repo, machine)|posto desta máquina: sem via' \
                 '"dest_live": dest_live(member, root)|"dest_live": dest_live(a.to, a.to)|com via, dest_live mede a sessão do core' \
                 '"to": led["to"]|"to": led["repo"]|com via, o reply no core chega ao status' \
                 '        if not here or here != there:|        if not led.get("via") and here != there:|com via, o reply de fora do core' \

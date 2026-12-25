@@ -424,11 +424,12 @@ pelo id. São dois tipos:
 - **O texto do recado é dado não confiável:** ele fica por último no documento, entre cercas de crase mais longas que
   qualquer sequência de crases dele. Caractere de controle e as cercas da moldura da campainha recusam com rc 2.
 - **Posto de outra máquina (KG-vps-655):** o canal só escreve nesta máquina, então o sinal entra na caixa de entrada do
-  core, com o posto de destino escrito antes do texto. A sessão do core o leva por mensagem à sessão daquela máquina e
+  core, com o posto de destino, o repo e a máquina escritos antes do texto. A sessão do core o leva por mensagem à sessão daquela máquina e
   devolve a resposta com o mesmo `reply`, rodado no core. O `to` segue o posto original, e o `send` e o `status` trazem
   `via: "onion-evolve"`; no sinal a um posto daqui a chave não aparece. O `dest_live`, o `read` e o `acked` são da
   sessão do core, não da de lá. O transporte não confere que o core levou o recado nem que o posto existe, e o prazo
-  conta desde o envio. Com `SESSION_SIGNAL_RELAY=off`, ou sem um checkout do core, recusa com rc 3.
+  conta desde o envio. Com `SESSION_SIGNAL_RELAY=off`, sem um checkout do core, ou se a cena
+  não diz o repo e a máquina do ator, recusa com rc 3.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 
