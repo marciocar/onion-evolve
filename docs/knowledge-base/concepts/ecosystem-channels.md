@@ -23,7 +23,8 @@ related:
 > campainha, a fila, o Slack, o WhatsApp, o recado pela tela do 3D e o canal entre dev e Brain.
 
 **Como a prova aparece.** Depois de cada afirmação sobre a máquina vem o arquivo que a sustenta. «(core-only)» quer
-dizer que o arquivo existe só no repositório do core. O que não deu para conferir está na [seção 7](#7-o-que-não-foi-conferido).
+dizer que o arquivo existe só no repositório do core. Os arquivos de `.claude/utils/federation-transport/` e o comando
+`/meta:federation-a2a` também não vão para a instalação de projeto único (standalone), que não tem federação. O que não deu para conferir está na [seção 7](#7-o-que-não-foi-conferido).
 
 **Palavras, na primeira vez:**
 
@@ -98,8 +99,9 @@ outro. Ver [um dono por repositório](one-owner-orchestrated-writers.md).
 - **Quem opera:** a peça de mensageria cuida do código. Cada repositório decide se adere, e uma pessoa abre a sessão com o canal.
 - **Como ligar:** `bash .claude/utils/co-evolution/open-channel-session.sh`, num terminal. O script exige uma pessoa para
   responder à confirmação. O repositório precisa ter o `doorbell` no `.mcp.json`.
-- **Como conferir:** `python3 -I .claude/utils/co-evolution/doorbell-state.py --repo "$PWD" --list` mostra quantos sinais estão
-  sem ack. Ele sempre sai com código 0: leia a linha, não o código. `state=absent` quer dizer que não há estado da campainha.
+- **Como conferir:** `python3 -I .claude/utils/co-evolution/doorbell-state.py --repo "$PWD" --list` mostra quantos sinais **da
+  caixa de arquivos** estão sem ack. Ele não conta os sinais da fila: esses só a própria sessão vê, com a ferramenta
+  `pending_signals` da campainha. Ele sempre sai com código 0: leia a linha, não o código. `state=absent` quer dizer que não há estado da campainha.
 - **Limite:** sem o canal ligado, a sessão não recebe o toque. Ela vê uma contagem no próximo pedido, se o repositório aderiu.
   Prova: `.claude/utils/co-evolution/channel-session.py` e `.claude/hooks/co-evolution-inbox-check.sh`.
 
@@ -224,12 +226,15 @@ A sessão prepara e explica. Quem faz, ou dá a palavra, é o maestro:
   (`.claude/commands/meta/federation-a2a.md`);
 - **Slack:** guardar as credenciais com `ops/slack-persona.sh` (core-only);
 - **WhatsApp:** confirmar a lista de grupos lidos (nó `D_WHATSAPP_GROUP_NOTICE_1112` do grafo `company-brain-non-devs-2026-11`, core-only);
-- **canal entre dev e Brain:** ligar ou desfazer a parte da ponte, reiniciá-la com `ops/bridge-a2a-inbox.sh` (core-only) e aprovar
-  cada ação pedida ao Brain.
+- **canal entre dev e Brain:** ligar ou desfazer a parte da ponte com `ops/bridge-a2a-inbox.sh` (core-only), reiniciar a ponte logo
+  depois com `ops/update-bridge.sh --restart` (core-only) e aprovar cada ação pedida ao Brain. O primeiro não reinicia: sem o segundo, a
+  ponte segue com a configuração velha.
 
 ## 6. Mandei e não tive resposta
 
-1. **Veja se chegou.** Use o «como conferir» do canal.
+1. **Veja se chegou,** quando o canal permite. O recado do 3D mostra o estado de cada sinal; no correio por arquivo, o arquivo está na
+   caixa do outro; na campainha, veja os sinais sem ack. Nos canais A2A, Slack e WhatsApp, o «como conferir» diz se o canal está
+   saudável, não se a sua mensagem chegou: pergunte a quem opera (seção 4).
 2. **Veja se a sessão está viva.** `ListAgents` mostra as que você alcança.
 3. **Não leia silêncio como «sim».** Falta de resposta não é acordo.
 4. **Mande de novo pelo canal que dura.** Se era mensagem direta e o assunto importa, use o correio por arquivo.
@@ -243,7 +248,9 @@ Esta KB foi escrita lendo os arquivos do core. Os serviços vivos não foram toc
 - se o bot do Slack ainda responde só por rascunho. A última medida lida é de novembro de 2026;
 - o código da campainha, da fila, da ligação com o WhatsApp e do repassador, que mora em outros repositórios. O que se diz deles vem
   dos grafos e das declarações guardadas no core;
-- a ida e volta completa do canal entre dev e Brain. Nenhum arquivo lido no core traz essa medida;
+- a ida e volta completa do canal entre dev e Brain. Nenhum arquivo lido no core traz essa medida, e o
+  grafo guarda um defeito ainda aberto: em 2026-11-30, a leitura da resposta falhava com erro 502. Não se conferiu se já foi curado (nó
+  `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` do grafo `a2a-backbone-product-2026-11`, core-only);
 - o recado do 3D de ponta a ponta. O nó `Q_SSIG_END_TO_END_3D_1222` do grafo `scene-session-signal-2026-12` (core-only) segue aberto.
 
 ## 8. Fontes e relacionadas
