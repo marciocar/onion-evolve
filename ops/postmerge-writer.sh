@@ -27,16 +27,27 @@
 # lint e a bancada selecionada nesta árvore e publicou sucesso com esse nome» — garantia mais fraca que a do
 # workflow de PR. E a main fica com projeção defasada na janela entre o merge e o escritor (medida no dogfood).
 #
+# ENTREGA POR PR (SAC-1533, 2026-12-21, opção (a) do maestro): com o Actions travado pela cobrança, o escritor roda
+#   no notebook, disparado pelo core a cada merge (evento, nunca timer). `--deliver pr` troca o passo 5: em vez do
+#   push na main, empurra o candidato para a branch chore/postmerge-<ponta12> e abre (ou reaproveita) o PR dela
+#   contra a main. O merge segue humano. O commit sai com a identidade do git LOCAL (quem empurra é a conta do
+#   maestro, não o bot do Actions); o trailer segue marcando o escritor. Re-rodar sobre a mesma ponta é idempotente:
+#   a branch que já existe com a MESMA árvore é reaproveitada; com árvore diferente, é `recusa` (nada é forçado).
+#   O GATILHO (KG-4): o core avisa «merge <sha>» à sessão do notebook; ela roda `ops/sync-main-worktree.sh` e, num
+#   passo destacado (setsid + log em ~/.local/state/onion/work/onion-evolve/, SAC-1540: o lint estrito do repo
+#   real passa de 10 min), `bash ops/postmerge-writer.sh run --deliver pr --repo marciocar/onion-evolve` numa
+#   worktree PRÓPRIA do escritor (o motor faz checkout destacado: nunca no checkout principal nem em worktree de trabalho). Devolve ao core `outcome=` e `pr=`. Evento, nunca timer (MOAT). `em-dia` não abre nada.
+#
 # Uso  : bash ops/postmerge-writer.sh run      [--remote R] [--branch B] [--max-tries N] [--publish-checks]
-#                                                [--no-bench] [--repo dono/nome]
+#                                                [--no-bench] [--repo dono/nome] [--deliver push|pr]
 #        bash ops/postmerge-writer.sh sentinel [--max-age-min M] [--remote R] [--branch B]
 #        bash ops/postmerge-writer.sh alarm    --class <gerador|lint|bancada|corrida|sentinela|recusa|erro> --sha <sha>
 #                                                [--before <sha>] [--run-url URL] [--repo dono/nome]
 #        bash ops/postmerge-writer.sh green    --sha <sha> [--repo dono/nome]
 #        bash ops/postmerge-writer.sh --covered
-# Saída: `run` imprime `outcome=<em-dia|escrito|gerador|lint|bancada|corrida|recusa|erro>` e `sha=<sha>` no stdout
-#        (prontos para o GITHUB_OUTPUT); o raciocínio no stderr.
-# Exit : run → 0 em-dia/escrito · 3 gerador · 4 lint · 5 bancada · 6 corrida · 7 recusa (push recusado sem ser
+# Saída: `run` imprime `outcome=<em-dia|escrito|pr-aberto|gerador|lint|bancada|corrida|recusa|erro>` e `sha=<sha>`
+#        no stdout (prontos para o GITHUB_OUTPUT); com --deliver pr, também `branch=` e `pr=<url>`. O raciocínio no stderr.
+# Exit : run → 0 em-dia/escrito/pr-aberto · 3 gerador · 4 lint · 5 bancada · 6 corrida · 7 recusa (push recusado sem ser
 #        non-FF) · 9 erro (encanamento: fetch, checkout, add, commit) · 2 uso. sentinel → 0 em dia (ou defasada dentro do prazo) · 8 defasada além do prazo.
 #        alarm/green → 0 entregue · 1 forge ilegível · 2 uso.
 # =============================================================================
@@ -116,17 +127,54 @@ _check_run() {  # <repo> <sha> <name> <conclusion> <summary>
 
 _erro() { say "$1"; echo "outcome=erro"; echo "sha=${tip:-}"; exit 9; }
 
+# _deliver_pr <remote> <base> <repo> <ponta> <candidato> <bancada 0|1> — a entrega por PR (SAC-1533): a branch é do candidato
+# sobre ESSA ponta, nunca a main; a branch que já existe com a mesma árvore é reaproveitada (re-rodar é idempotente),
+# com árvore diferente é recusa; e o PR aberto da branch é reaproveitado, nunca duplicado. Sem --force em nada.
+_deliver_pr() {
+  local remote="$1" base="$2" repo="$3" tip="$4" cand="$5" ran_bench="$6" b out have url files checked
+  # o corpo diz só o que rodou: com --no-bench a bancada NÃO rodou, e o PR não pode afirmar que ela passou
+  if [ "${ran_bench}" = 1 ]; then checked="Lint estrito e bancada selecionada verdes"; else checked="Lint estrito verde (bancada NÃO rodou: --no-bench)"; fi
+  b="chore/postmerge-${tip:0:12}"
+  have="$(git ls-remote --heads "${remote}" "refs/heads/${b}" | cut -f1)" || _erro "ls-remote de ${remote} falhou"
+  if [ -n "${have}" ]; then
+    git fetch -q "${remote}" "refs/heads/${b}" || _erro "fetch da branch ${b} falhou"
+    if [ "$(git rev-parse "FETCH_HEAD^{tree}")" = "$(git rev-parse "${cand}^{tree}")" ] \
+       && [ "$(git rev-parse "FETCH_HEAD^")" = "${tip}" ]; then
+      say "a branch ${b} já existe com a mesma árvore sobre ${tip:0:12} — reaproveito (${have:0:12})"; cand="${have}"
+    else
+      say "a branch ${b} já existe com OUTRO conteúdo — não sobrescrevo (nada é forçado)"
+      echo "outcome=recusa"; echo "sha=${tip}"; echo "branch=${b}"; return 7
+    fi
+  elif ! out="$(git push "${remote}" "${cand}:refs/heads/${b}" 2>&1)"; then
+    say "o push da branch ${b} foi recusado: $(head -3 <<< "${out}" | tr '\n' ' ')"
+    echo "outcome=recusa"; echo "sha=${tip}"; echo "branch=${b}"; return 7
+  fi
+  url="$(gh pr list --repo "${repo}" --head "${b}" --state open --json url --jq '.[0].url // empty' 2>/dev/null)" || url=""
+  if [ -z "${url}" ]; then
+    files="$(git diff --name-only "${tip}" "${cand}" | sed 's/^/- `/; s/$/`/')"
+    url="$(gh pr create --repo "${repo}" --head "${b}" --base "${base}" --title "${SUBJ}" --body "$(printf '%s\n' \
+      "Projeções regeneradas pelo escritor pós-merge sobre a ponta \`${tip:0:12}\` da ${base} (entrega por PR, SAC-1533)." "" \
+      "${files}" "" "${checked} nesta árvore antes do push. O merge é humano." "" \
+      "Orquestrado com 🧅 Onion Evolve")" 2>&1 | tail -1)" \
+      || { say "a branch ${b} subiu, mas o PR não abriu: ${url}"; echo "outcome=erro"; echo "sha=${cand}"; echo "branch=${b}"; return 9; }
+  else say "o PR da branch ${b} já está aberto — reaproveito"; fi
+  say "entregue por PR: ${b} (${cand:0:12}) → ${url}"
+  echo "outcome=pr-aberto"; echo "sha=${cand}"; echo "branch=${b}"; echo "pr=${url}"; return 0
+}
+
 cmd_run() {
-  local remote=origin branch=main max=3 publish=0 bench=1 repo="${GITHUB_REPOSITORY:-}"
+  local remote=origin branch=main max=3 publish=0 bench=1 repo="${GITHUB_REPOSITORY:-}" deliver=push
   while [ $# -gt 0 ]; do
     case "$1" in
       --remote) shift; remote="${1:-}" ;; --branch) shift; branch="${1:-}" ;;
       --max-tries) shift; max="${1:-}" ;; --publish-checks) publish=1 ;; --no-bench) bench=0 ;;
-      --repo) shift; repo="${1:-}" ;;
+      --repo) shift; repo="${1:-}" ;; --deliver) shift; deliver="${1:-}" ;;
       *) say "argumento desconhecido '$1'"; exit 2 ;;
     esac; shift
   done
   case "${max}" in ''|*[!0-9]*|0) say "--max-tries precisa ser inteiro ≥ 1"; exit 2 ;; esac
+  case "${deliver}" in push|pr) : ;; *) say "--deliver precisa ser push ou pr (veio '${deliver}')"; exit 2 ;; esac
+  [ "${deliver}" = push ] || [ -n "${repo}" ] || { say "--deliver pr exige --repo (ou GITHUB_REPOSITORY): é onde o PR abre"; exit 2; }
   [ "${publish}" -eq 0 ] || [ -n "${repo}" ] || { say "--publish-checks exige --repo (ou GITHUB_REPOSITORY)"; exit 2; }
   # publicar selftest-gate sem ter rodado a bancada seria o check dizendo o que ninguém mediu
   [ "${publish}" -eq 0 ] || [ "${bench}" -eq 1 ] || { say "--publish-checks com --no-bench recusado: o selftest-gate sairia sem bancada"; exit 2; }
@@ -157,8 +205,9 @@ cmd_run() {
     fi
     # stageia SÓ o que é projeção (a lista acima já provou que é tudo)
     while IFS= read -r l; do f="${l:3}"; f="${f#\"}"; f="${f%\"}"; git add -- "${f}" || _erro "git add ${f} falhou"; done <<< "${ch}"
-    _bot_git commit -q --no-verify \
-      -m "${SUBJ}" -m "${TRAILER}: ${tip}" || _erro "commit falhou"
+    # na entrega por PR quem empurra é a conta local: o commit leva a identidade dela, não a do bot do Actions
+    if [ "${deliver}" = pr ]; then git commit -q --no-verify -m "${SUBJ}" -m "${TRAILER}: ${tip}" || _erro "commit falhou"
+    else _bot_git commit -q --no-verify -m "${SUBJ}" -m "${TRAILER}: ${tip}" || _erro "commit falhou"; fi
     cand="$(git rev-parse HEAD)"
     say "candidato ${cand:0:12}: $(git diff --name-only "${tip}" "${cand}" | paste -sd' ' -)"
 
@@ -183,6 +232,7 @@ cmd_run() {
         && _check_run "${repo}" "${cand}" selftest-gate success "Bancada selecionada (${fams:-pulada}) verde na árvore do escritor pós-merge." \
         || { say "não consegui publicar os checks exigidos — sem eles o ruleset recusa; não empurro"; echo "outcome=recusa"; echo "sha=${tip}"; exit 7; }
     fi
+    if [ "${deliver}" = pr ]; then _deliver_pr "${remote}" "${branch}" "${repo}" "${tip}" "${cand}" "${bench}"; exit $?; fi
     # fast-forward, NUNCA --force: a main que andou recusa o push, e isso é a corrida, não um erro
     if out="$(git push "${remote}" "${cand}:refs/heads/${branch}" 2>&1)"; then
       say "empurrado: ${branch} ${tip:0:12} → ${cand:0:12}"
