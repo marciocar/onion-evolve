@@ -43871,7 +43871,7 @@ import sys; p=sys.argv[1]; s=open(p).read()
 i=s.rindex('echo "=== Sumário do auto-teste de guardas ==="')
 # insere antes do bloco list/child (que precede o cabeçalho do sumário)
 k=s.rfind('if [ "${SELFTEST_LIST}" = "1" ]; then SUMMARY_PRINTED=1; exit 0; fi', 0, i)
-syn='run_zz_ok_selftests() { record_pass "zz ok"; }\n_family run_zz_ok_selftests\nrun_zz_ok2_selftests() { record_pass "zz ok2"; }\n_family run_zz_ok2_selftests\nrun_zz_abort_selftests() { exit 3; }\n_family run_zz_abort_selftests\n'
+syn='run_zz_ok_selftests() { record_pass "zz ok"; }\n_family run_zz_ok_selftests\nrun_zz_ok2_selftests() { record_pass "zz ok2"; }\n_family run_zz_ok2_selftests\nrun_zz_abort_selftests() { exit 3; }\n_family run_zz_abort_selftests\nrun_zz_tty_selftests() { if [ -t 0 ]; then record_fail "zz tty" "terminal na entrada"; else record_pass "zz tty"; fi; }\n_family run_zz_tty_selftests\n'
 # zz_disk (caso t, sonda de disco): 2 MB no TMPDIR da família + a linha `inicio` dela lida DURANTE a família
 syn+=r'''run_zz_disk_selftests() {
   local _zzd; _zzd="$(mktemp -d)"; head -c 2097152 /dev/zero > "${_zzd}/peso"
@@ -43938,6 +43938,30 @@ PYMUT
        && grep -q 'família zz_ok rodou 2 vezes' <<< "${_om}"; then
       record_pass "selftest-lanes: (h2) mkdir não-atômico no PATH (uutils) ⇒ SUT soma 2 e exit 0; o mutante com a trava em mkdir soma $(grep -oE 'Passaram : [0-9]+' <<< "${_om}" | grep -oE '[0-9]+$') e o pai ACUSA a dupla execução (exit 1)"
     else record_fail "selftest-lanes: (h2) reivindicação não-atômica" "SUT rc=${_r2} $(grep -oE 'Passaram : [0-9]+' <<< "${_o2}"); mutante rc=${_rm} $(grep -oE 'Passaram : [0-9]+' <<< "${_om}") $(grep -oE 'família [a-z0-9_]+ rodou [0-9]+ vezes' <<< "${_om}" | head -1) — esperado SUT=2/exit 0 e mutante>2 com exit 1 nomeando a dupla execução"; fi
+  fi
+  # (h3) SAC-1168: com terminal anexado, o worker de --jobs recebe /dev/null, não o terminal. MUTANTE: sem o
+  #      redirecionamento na linha que o abre, a zz_tty acusa o terminal e o pai sai 1.
+  if ! script -qec true /dev/null < /dev/null >/dev/null 2>&1; then
+    record_skip "selftest-lanes: (h3) sem o script do util-linux (-qec) → sem terminal falso para o caso"
+  else
+    local _tmut="${d}/.claude/validation/lint-selftest-tty-mut.sh" _tm _trm
+    python3 - "${copy}" "${_tmut}" <<'PYMUT'
+import re, sys
+src, dst = sys.argv[1], sys.argv[2]
+s = open(src).read()
+rx = re.compile(r'^(        bash "\$\{BASH_SOURCE\[0\]\}" --child) < /dev/null( > .*&)$', re.M)
+if len(rx.findall(s)) != 1: sys.exit(0)   # sem a âncora o mutante não nasce, e o caso acusa abaixo
+open(dst, "w").write(rx.sub(r'\1\2', s))
+PYMUT
+    out="$(timeout -k 5 240 script -qec "bash '${copy}' --families zz_ok,zz_tty --jobs 2" /dev/null < /dev/null 2>&1)" && rc=0 || rc=$?
+    if [ ! -f "${_tmut}" ]; then record_fail "selftest-lanes: (h3) mutante" "a linha que abre o worker com < /dev/null não está UMA vez no SUT"
+    else
+      _tm="$(timeout -k 5 240 script -qec "bash '${_tmut}' --families zz_ok,zz_tty --jobs 2" /dev/null < /dev/null 2>&1)" && _trm=0 || _trm=$?
+      rm -f "${_tmut}"
+      if [ "${rc}" -eq 0 ] && grep -q 'Passaram : 2' <<< "${out}" && [ "${_trm}" -eq 1 ] && grep -q 'terminal na entrada' <<< "${_tm}"; then
+        record_pass "selftest-lanes: (h3) com terminal anexado, o worker de --jobs não o recebe; sem o < /dev/null, recebe e o pai sai 1"
+      else record_fail "selftest-lanes: (h3) entrada do worker" "SUT rc=${rc} $(grep -oE 'Passaram : [0-9]+' <<< "${out}" | tail -1); mutante rc=${_trm}: $(grep -c 'terminal na entrada' <<< "${_tm}")"; fi
+    fi
   fi
   out="$(bash "${copy}" --families zz_ok,zz_abort --jobs 2 2>&1)" && rc=0 || rc=$?
   if [ "${rc}" -eq 1 ] && grep -q 'ABORTOU sem somar' <<< "${out}"&& grep -q 'zz_abort reivindicada e NÃO concluída' <<< "${out}"&& grep -qx '   Família: zz_abort · último comando visto: exit 3' <<< "${out}"&& ! grep -q '^OK ✓' <<< "${out}"; then
@@ -51078,8 +51102,8 @@ STUB
   # (q5) SAC-1168: o validate não herda o terminal de quem chama. Num grupo de fundo (o `timeout` do act-trace, no
   #      tmux) o claude lia a entrada e parava por SIGTTIN até o teto. O claude de mentira só ANOTA se a entrada é
   #      terminal, sem ler, para a bancada não travar. MUTANTE: sem o redirecionamento, ele anota «tty».
-  if ! command -v script >/dev/null 2>&1; then
-    record_skip "publish: (q5) script (util-linux) ausente → sem terminal falso para o caso"
+  if ! script -qec true /dev/null < /dev/null >/dev/null 2>&1; then
+    record_skip "publish: (q5) sem o script do util-linux (-qec) → sem terminal falso para o caso"
   else
     local ftty="${d}/ttybin" tlog="${d}/claude-stdin.log" tmut="${core}/ops/publish-door-mut.sh"; mkdir -p "${ftty}"
     printf '#!/usr/bin/env bash\nif [ -t 0 ]; then echo tty; else echo notty; fi >> "%s"\nexit 0\n' "${tlog}" > "${ftty}/claude"; chmod +x "${ftty}/claude"
