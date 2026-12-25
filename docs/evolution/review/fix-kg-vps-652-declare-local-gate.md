@@ -2,7 +2,8 @@
 branch: fix/kg-vps-652-declare-local-gate
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8a032f500e6abc88da0890d4dee187f294e30f2e00396314cf1a9967816f6892
+reviewed_code_sha256: a04b37fe7d9f8306da642642e272e24a15483fc820bfefba75220c71cfae066b
 reviewed_head: 9439e2c304ee1a4d80225dfcb93e7a89a86c7968
 findings_total: 10
 findings_real: 10
