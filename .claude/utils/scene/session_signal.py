@@ -15,7 +15,7 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
                          [--scene <cena.yaml>] [--ttl <s>]
   session_signal.py status <id>
   session_signal.py reply <id> --text <t>        (roda DENTRO do repo de destino: a sessão que recebeu responde)
-  session_signal.py watch [--max <s>] [--every <s>] [--commands <arquivo>]   (fica até acontecer algo e sai)
+  session_signal.py watch [--max <s>] [--every <s>] [--commands <arquivo>] [--seen <arquivo>]   (fica até acontecer algo e sai)
   session_signal.py --selftest
 
   destino   o id do ator do scene.v1. Com --scene, o binding.match.repo do ator; sem ela, o id é o nome do repo (o
@@ -45,7 +45,9 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             "failed", "id", "to", "repo", "type", "notified"}, e via quando há. O failed é o envio que a página tentou e
             não virou sinal (id, repo e notified null): vem do registro de comandos dela, o --commands (JSONL); sem o
             arquivo, o watch segue sem ele e diz isso no stderr. --max: 1 a 86400 s, padrão 28800; no fim, {"event":
-            "timeout"} e rc 0. --every: 1 a 30 s, padrão 4. Nunca imprime o texto do recado nem o da resposta.
+            "timeout"} e rc 0. --every: 1 a 30 s, padrão 4. Nunca imprime o texto do recado nem o da resposta. O --seen guarda o que já
+            foi dito (só ids e se há resposta): a rodada seguinte com o mesmo arquivo diz na hora o que chegou entre as duas. Ele é gravado
+            depois de imprimir: se a gravação falhar (rc 4), o mesmo evento sai de novo. Arquivo ilegível recusa (rc 4).
   rc        0 ok · 2 uso ou entrada inválida · 3 destino ou id desconhecido · 4 falha de escrita · 5 recusado (reply
             fora do repo de destino, depois do prazo, ou repetido).
 
@@ -65,8 +67,8 @@ do id), e o prazo conta desde o send. Sem --scene não há binding a conferir, e
 mostra seja de fora. Dois membros com o mesmo slug: recusa. Quem escreve o reply é uma sessão do repo de destino, e a conta da máquina é a mesma: a conferência do
 repo barra o engano, não um adversário com shell. A campainha só toca em sessão aberta com o canal; sem ele, o hook de
 correio avisa no próximo prompt. O notified: true diz que a sessão foi aberta com o canal, não que ela leu (isso é o read).
-Processo de outro usuário não é visto, e a sessão de uma worktree não conta. O watch compara com o que havia quando ele começou: o que
-chega entre uma rodada e a seguinte não vira evento. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
+Processo de outro usuário não é visto, e a sessão de uma worktree não conta. Sem o --seen, o watch compara com o que havia quando
+ele começou: o que chega entre uma rodada e a seguinte não vira evento. O sinal vai ao checkout principal do repo (local_path): uma sessão que roda numa
 worktree tem a campainha dela na worktree e não o vê (status fica delivered e vence). O reply e o status leem o mesmo
 diretório de registro: quem muda SESSION_SIGNAL_STATE_DIR ou XDG_STATE_HOME no remetente precisa do mesmo no destino. A escrita atômica usa hardlink: num sistema de arquivos sem ele (vfat) o send recusa
 com rc 4, limpo. O registro e o .lock de cada sinal ficam no diretório de registro (sem poda automática). Ninguém apaga o arquivo no repo de destino: quem processa é a sessão dona dele (I3).
@@ -573,6 +575,32 @@ def watch_events(old, new, old_failed, new_failed):
     return out
 
 
+def failed_id(key):
+    """O envio que falhou, sem o que a página escreveu: o posto dela pode ser qualquer texto."""
+    return hashlib.sha256(json.dumps(key).encode()).hexdigest()
+
+
+def load_seen(path):
+    """O que a rodada anterior já disse: os sinais, no formato da leitura, e {failed_id: quantos}. None sem o arquivo."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            old = json.load(fh)
+        return ({sig_id: (None, {"reply": replied}) for sig_id, replied in old["signals"].items()},
+                {key: int(count) for key, count in old["failed"].items()})
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:   # calar aqui perderia recado
+        raise Fail(4, f"--seen ilegível: {type(exc).__name__}")
+
+
+def save_seen(path, signals, failed):
+    try:
+        write_json(path, {"signals": {sig_id: bool(led.get("reply")) for sig_id, (_, led) in signals.items()},
+                          "failed": failed})
+    except OSError as exc:
+        raise Fail(4, f"não gravei o --seen: {type(exc).__name__}")
+
+
 def cmd_watch(a):
     for name, value, (low, high) in (("--max", a.max, WATCH_MAX), ("--every", a.every, WATCH_EVERY)):
         if not low <= value <= high:
@@ -580,25 +608,33 @@ def cmd_watch(a):
     end = time.monotonic() + a.max
     try:
         folder = state_dir()
-        base = scan_signals(folder, {})
+        now_signals = scan_signals(folder, {})
     except OSError as exc:
         raise Fail(4, f"pasta de registro ilegível: {type(exc).__name__}")
-    failed = scan_failed(a.commands, collections.Counter()) if a.commands else collections.Counter()
+    old = load_seen(a.seen) if a.seen else None
+    now_failed = scan_failed(a.commands, collections.Counter()) if a.commands else collections.Counter()
+    base, told = old or (now_signals, {failed_id(key): count for key, count in now_failed.items()})
+    failed = collections.Counter({key: told.get(failed_id(key), 0) for key in now_failed})
+    if a.seen and old is None:   # já na partida: o vigia que morre no meio não leva o ponto de comparação
+        save_seen(a.seen, now_signals, told)
     no_commands = not a.commands or not os.access(a.commands, os.R_OK)
-    print(f"vigiando {len(base)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
+    print(f"vigiando {len(now_signals)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
                                             if no_commands else ""), file=sys.stderr, flush=True)
-    now_signals, now_failed = base, failed
-    while (left := end - time.monotonic()) > 0:
+    while not (events := watch_events(base, now_signals, failed, now_failed)):
+        if (left := end - time.monotonic()) <= 0:
+            events = [{"event": "timeout"}]
+            break
         time.sleep(min(a.every, left))
         try:
             now_signals = scan_signals(folder, now_signals)
         except OSError:   # a pasta sumiu ou não se lê agora: vale a leitura anterior
             pass
         now_failed = scan_failed(a.commands, now_failed) if a.commands else now_failed
-        events = watch_events(base, now_signals, failed, now_failed)
-        if events:
-            return events
-    return [{"event": "timeout"}]
+    for row in events:
+        print(json.dumps(row, ensure_ascii=False), flush=True)
+    if a.seen:   # depois de imprimir: morrer entre os dois repete o evento, e não o perde
+        save_seen(a.seen, {**base, **now_signals}, {**told, **{failed_id(key): count for key, count in now_failed.items()}})
+    return []
 
 
 def parse(argv):
@@ -620,6 +656,7 @@ def parse(argv):
     w.add_argument("--max", type=float, default=28800)
     w.add_argument("--every", type=float, default=4)
     w.add_argument("--commands")
+    w.add_argument("--seen")
     return p.parse_args(argv)
 
 
@@ -1027,6 +1064,33 @@ def selftest():
          all("sem o registro de comandos" in got[g][3] for g in ("new", "quiet")) and "sem o registro" not in got["failed"][3])
     case("watch: --every e --max fora da faixa recusam rc 2",
          all(run(["watch", *a])[0] == 2 for a in (["--every", "0.5", "--max", "1"], ["--every", "31", "--max", "1"], ["--max", "0"])))
+    # o --seen: o que chega com o vigia fora do ar sai na rodada seguinte, na hora e uma vez só
+    mark = os.path.join(base, "seen.json")
+    quick = ["watch", "--max", "1", "--every", "1", "--commands", log, "--seen", mark]
+
+    def again_seen(*args):
+        r = subprocess.run([sys.executable, "-I", me, *(args or quick)], cwd=base, env=dict(env, **on, **ledger("replied")),
+                           capture_output=True, text=True)
+        return r.returncode, [json.loads(ln) for ln in r.stdout.splitlines()]
+
+    first_run = again_seen()
+    gap_id = run(secret, **ledger("replied"))[1].get("id", "")
+    with open(log, "a", encoding="utf-8") as fh:
+        fh.write("\n" + failed_line("t6", "repo-gone") + "\n")
+    second, third = again_seen(), again_seen()
+    run(["reply", gap_id, "--text", "SEGREDO"], cwd=src, **ledger("replied"))
+    fourth = again_seen()
+    case("watch --seen: a primeira rodada não conta o que já havia", first_run == (0, [{"event": "timeout"}]))
+    case("watch --seen: o que chegou entre duas rodadas sai na seguinte, recado, resposta e envio que falhou",
+         second == (0, [{"event": "new", "id": gap_id, **row}, {**lost, "to": "repo-gone"}])
+         and fourth == (0, [{"event": "replied", "id": gap_id, **row}]))
+    case("watch --seen: o que já foi dito não sai de novo", third == (0, [{"event": "timeout"}]))
+    with open(mark, encoding="utf-8") as fh:
+        kept = fh.read()
+    case("watch --seen: o arquivo não guarda texto, e é só do dono", "SEGREDO" not in kept and os.stat(mark).st_mode & 0o077 == 0)
+    with open(mark, "w") as fh:
+        fh.write("{")
+    case("watch --seen: arquivo ilegível recusa rc 4, não cala", again_seen()[0] == 4)
     whole = scan_signals(ledger("new")["SESSION_SIGNAL_STATE_DIR"], {})
     torn = os.path.join(ledger("new")["SESSION_SIGNAL_STATE_DIR"], new_id + ".json")
     with open(torn, "w") as fh:

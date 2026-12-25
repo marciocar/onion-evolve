@@ -86556,7 +86556,11 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 ' and cmd.get("ok") is False||watch: só o envio que falhou' \
                 'session if re.fullmatch(ACTOR_RE, session) else None|session|watch: nunca imprime o texto' \
                 '"type": led.get("type"),|"type": led.get("type"), "reply": led.get("reply"),|watch: nunca imprime o texto' \
-                'return [{"event": "timeout"}]|return []|watch: no fim do prazo' \
+                'events = [{"event": "timeout"}]|events = []|watch: no fim do prazo' \
+                '    base, told = old or (|    base, told = (|watch --seen: o que chegou entre duas rodadas' \
+                '        save_seen(a.seen, {**base|        pass; (lambda *x: x)(a.seen, {**base|watch --seen: o que já foi dito' \
+                'return hashlib.sha256(json.dumps(key).encode()).hexdigest()|return json.dumps(key)|watch --seen: o arquivo não guarda texto' \
+                'raise Fail(4, f"--seen ilegível: {type(exc).__name__}")|return None|watch --seen: arquivo ilegível' \
                 '"; sem o registro de comandos da página|"; tudo certo|watch: sem o registro de comandos' \
                 'if not low <= value <= high:|if False:|watch: --every e --max fora da faixa' \
                 '    out = dict(seen)|    out = {}|watch: registro cortado no meio' \

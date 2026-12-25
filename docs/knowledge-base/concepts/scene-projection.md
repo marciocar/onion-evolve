@@ -440,8 +440,9 @@ pelo id. São dois tipos:
   e sai com rc 0. O `event` é `new` (sinal novo), `replied` (resposta) ou `failed` (envio que a página tentou e não virou
   sinal). O `failed` só aparece com `--commands <arquivo>`, o registro de comandos da página. `--max` é o prazo em segundos
   (padrão 28800; no fim sai `{"event": "timeout"}`), e `--every`, o intervalo entre leituras (padrão 4, de 1 a 30). O texto
-  do recado e o da resposta nunca são impressos: para ler a resposta, use `status <id>`. Limite: ele compara com o que havia
-  quando começou, então o que chega entre uma rodada e a seguinte não aparece.
+  do recado e o da resposta nunca são impressos: para ler a resposta, use `status <id>`. Para não perder o que chega entre
+  uma rodada e a seguinte, passe `--seen <arquivo>`: ele guarda o que já foi dito (ids e se há resposta, sem texto), e a próxima
+  rodada diz na hora o que faltou. Sem ele, o que chega no intervalo não aparece.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 
