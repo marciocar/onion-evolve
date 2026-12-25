@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # baton-pulse-timer.sh — liga, mostra e desliga o RELÓGIO do retrato do pulso da batuta (SAC-615): um timer DE USUÁRIO
-# (systemctl --user; a conta tem linger) que a cada 10 min roda `baton-pulse.sh <core> --snapshot` e regrava
+# (systemctl --user; a conta tem linger) que a cada 10 min roda `baton-pulse.sh <core> --snapshot --pr-census` e regrava
 # ~/.local/state/onion/baton/pulse-latest.{tsv,meta}, que o painel da vps-ops (tools/panel/gen-panel.py) lê sem rodar o
-# pulso. Nível 0: só mede e grava o retrato (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111). Agendar por relógio é do
+# pulso, e o censo de PRs que a mesa do maestro no 3D lê (KG-vps-572: ~/.local/state/onion/calls/decide-latest.tsv, com os
+# repos de fora em foreign-repos.txt na mesma pasta). O uninstall não apaga o censo. Nível 0: só mede e grava o retrato (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111). Agendar por relógio é do
 # maestro (MOAT, linha `ato` em ops/moat-targets.tsv): a sessão prepara, o maestro roda pelo `!`.
 # Molde: tools/acts/panel-timer.sh do onion-vps-ops.
 #
@@ -22,7 +23,7 @@
 #     Medido em 2026-12-07: uma rodada do --snapshot leva de 40 a 81 s, e a vps-ops mediu 139 MB no --tsv;
 #   · o install termina com uma 1ª rodada na hora e confere que o pulse-latest.meta foi regravado agora.
 # BPT_* existem só para a bancada (run_baton_pulse_selftests, casos tm1/tm2): BPT_REPO (o checkout), BPT_STATE (a pasta
-# de estado), BPT_UNIT_PATH (o PATH em que se confere o python3 da unit) e o systemctl falso no PATH. Limite: uma rodada manual em curso durante o install --apply segura a trava, o
+# de estado), BPT_CALLS (a pasta do censo de PRs), BPT_UNIT_PATH (o PATH em que se confere o python3 da unit) e o systemctl falso no PATH. Limite: uma rodada manual em curso durante o install --apply segura a trava, o
 # start sai sem regravar e o ato acusa «não regravou»; rode o status de novo depois dela.
 set -uo pipefail
 CMD="${1:-}"; shift || true
@@ -37,6 +38,7 @@ else
 fi
 UNITDIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 STATE="${BPT_STATE:-${XDG_STATE_HOME:-$HOME/.local/state}/onion/baton}"
+CALLS="${BPT_CALLS:-${XDG_STATE_HOME:-$HOME/.local/state}/onion/calls}"
 SUT="$REPO/.claude/validation/baton-pulse.sh"
 SVC=onion-baton-pulse.service; TMR=onion-baton-pulse.timer
 [ -f "$SUT" ] || { echo "✗ RESULTADO: $SUT ausente"; exit 2; }
@@ -60,7 +62,7 @@ WorkingDirectory=$REPO
 # (achado do refutador do SAC-615, medido: o retrato saía com «lista de peers NÃO MEDIDA» e rc=0)
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main
-ExecStart=/usr/bin/bash $SUT $REPO --snapshot
+ExecStart=/usr/bin/bash $SUT $REPO --snapshot --pr-census
 EOF
 }
 tmr_text() {
@@ -78,8 +80,12 @@ AccuracySec=30s
 WantedBy=timers.target
 EOF
 }
+# o medidor do checkout conhece a flag que a unit passa? O velho sairia rc 2 em toda rodada, e o retrato pararia
+knows_census() { grep -qE '^[[:space:]]*--pr-census\)' "$SUT"; }
 show_state() {
   local u
+  knows_census || echo "   ✗ o medidor do checkout não conhece --pr-census: atualize o checkout antes do install"
+  grep -qsE '^[[:space:]]*[^#[:space:]]' "$CALLS/foreign-repos.txt" || echo "   ⚠️ sem repo de fora em $CALLS/foreign-repos.txt (um dono/nome por linha): o censo sai parcial e a mesa, degradada"
   for u in "$SVC" "$TMR"; do
     if [ ! -f "$UNITDIR/$u" ]; then echo "   · $u: ausente"
     elif cmp -s "$UNITDIR/$u" "$W/$u"; then echo "   ✓ $u: igual ao que o ato grava"
@@ -101,6 +107,7 @@ status)
   show_state
   echo "✓ RESULTADO: status medido" ;;
 install)
+  if ! knows_census; then echo "✗ RESULTADO: $SUT não conhece --pr-census (checkout desatualizado); nada mudou, a unit atual fica"; exit 2; fi
   echo "· vai gravar: $UNITDIR/$SVC e $UNITDIR/$TMR (0644)"
   echo "· vai rodar: systemctl --user daemon-reload; enable --now $TMR; start $SVC (a 1ª rodada, na hora, até 300 s)"
   if PATH="${BPT_UNIT_PATH:-$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin}" python3 -I -c 'import yaml' 2>/dev/null; then echo "· python3 -I da unit importa yaml"

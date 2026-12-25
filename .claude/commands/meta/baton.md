@@ -155,6 +155,7 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
 1. Todo disparo do `/loop` do `/meta:baton` roda `bash .claude/validation/baton-pulse.sh . --quiet --last-sha <sha>
    --self "$CLAUDE_CODE_SESSION_ID"`. Consulta avulsa (`gh`, `ls`, leitura de arquivo) não substitui a batida. No core, a
    batida acrescenta `--diary` (SAC-1261): o diário de hora em hora (ver «Diário de hora em hora» abaixo).
+   O `--pr-census` é opcional aqui: quem grava o censo da mesa é o relógio (ver «Censo de PRs para a mesa» abaixo).
 2. Saiu linha `DESPACHAR: <card> …`: a sessão **despacha no mesmo turno** (abre o agente nomeado para o card) ou
    **registra no card por que não despacha** (`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho
    porque …"`). Calar não é opção. **Recusou, grave também o prazo (KG-vps-554):** `bash .claude/validation/baton-pulse.sh
@@ -353,6 +354,25 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   gravada» calam. Não combina com `--tsv` nem `--snapshot` (rc 2).
 - O export de treino é a fatia 2: projeção por adapter. Doutrina: `docs/knowledge-base/concepts/hourly-diary.md`.
 
+## Censo de PRs para a mesa (KG-vps-572, 2026-12-25)
+
+- **`--pr-census`.** Grava o censo de PRs desta batida em `${ONION_CALLS_DIR:-~/.local/state/onion/calls}/decide-latest.tsv`,
+  o arquivo que a fonte `merge` da mesa do maestro no 3D lê (`scene_calls.py`). É a mesma rodada do `decide-census.sh` que o
+  pulso já faz, com os repos de fora a mais; os PRs deles não entram no relatório nem no sha do pulso.
+- **Repos de fora**: `foreign-repos.txt` na mesma pasta, um `dono/nome` por linha, `#` comenta. É estado local: nome de
+  repo privado não entra neste repo, que é público. Sem o arquivo, mede só o próprio repo, grava como parcial, diz isso, e a mesa sai degradada. A
+  linha com o próprio repo é pulada, com aviso: o PR daqui a sessão mergeia, não é pedido ao maestro.
+- **O censo ruim não troca o bom**: falha, saída vazia, cabeçalho diferente, `gh` sem medir nada ou lista com linha
+  inválida deixam o anterior e saem numa linha, também no `--quiet`; o rc do pulso não muda. Censo parcial grava e diz qual repo falhou; o mais velho nunca troca o mais novo.
+  No `--quiet`, o sucesso cala. Arquivo `0600`, por temporário de nome único e rename: batida e relógio podem gravar juntos.
+  Não combina com `--no-gh` (rc 2).
+- **O caminho recomendado é o relógio**: a mesa dá o censo por velho depois de 25 min, e a batida do `/loop` morre com a
+  sessão e pode levar 30. O `onion-baton-pulse.timer`, de `ops/baton-pulse-timer.sh` (core-only), roda `--snapshot --pr-census`
+  a cada 10 min. Retrato e censo não dependem um do outro: a falha do censo sai no stderr (journal da unit) e em
+  `pr_census=ok|partial|failed` no `pulse-latest.meta`, sem mudar o rc.
+- **Tetos**: 60 s somados de `gh` (`BATON_GH_BUDGET_S`; estourou, o censo anterior fica e o resto do pulso segue) e 180 s
+  para o `decide-census.sh` inteiro (`BATON_CENSUS_TIMEOUT_S`; estourou, o que está em voo sai NÃO MEDIDO).
+
 ## Retrato e alarmes locais (SAC-615, 2026-12-07)
 
 - **`--snapshot`.** Roda o `--tsv` uma vez e grava em `~/.local/state/onion/baton/` (ou `BATON_STATE_DIR`) o
@@ -411,7 +431,7 @@ diretório de estado com gravação, e aí a lente se deriva do caminho.
 ## O que este comando NÃO faz
 
 - Não despacha, não atribui e não manda fazer; não acorda `PARKED`; não grava grafo no repo. Estado só com `--record` (o
-  TSV de pulsos), com `--diary` (o grafo do mês do diário), o cache do backlog e o cache do parse dos subagentes, todos
+  TSV de pulsos), com `--diary` (o grafo do mês do diário), com `--pr-census` (o censo de PRs da mesa), o cache do backlog e o cache do parse dos subagentes, todos
   fora do repo.
 - Não lê transcript de sessão: o mtime é `stat`. Lê o de subagente (para o `tool_use` pendente) e guarda o resultado no
   cache do parse. Não lê `.env` nem segredo.

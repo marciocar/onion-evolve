@@ -76049,6 +76049,150 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ -n "${sha}" ] && [ -n "${f}" ] && grep -q 'diário: gravado' <<< "${a}" && grep -q "pulse_state_sha: '${sha}'" "${f}"; }
   _bpcase "(c2) --diary grava o nó do diário a partir do TSV do mesmo pulso" \
     ' _diary_section;' '' _bp_c2
+  # (pc) KG-vps-572: --pr-census grava o censo que a mesa do maestro lê. O decide-census é o de verdade (ao lado do SUT) com
+  #      um gh falso; cada caso parte de estado e pasta de chamadas novos, sem histórico. Quem julga é o read_merges.
+  printf '%s\n' '#!/usr/bin/env bash' '[ -z "${PC_GH_FAIL:-}" ] || { echo "gh falso: fora do ar" >&2; exit 1; }' \
+    'case "$*" in *"repo view"*) echo "{\"rebaseMergeAllowed\":true}"; exit 0 ;; esac' \
+    'if [[ "$*" == *"-R acme/widgets"* ]]; then case "${PC_GH_FOREIGN:-}" in fail) echo "sem acesso" >&2; exit 1 ;; slow) exec sleep 25 ;; esac; fi' \
+    'case "$*" in *"-R acme/widgets"*) echo "[{\"number\":5,\"title\":\"PR de fora\",\"headRefName\":\"f\",\"updatedAt\":\"2026-10-01T00:00:00Z\",\"statusCheckRollup\":[{\"conclusion\":\"SUCCESS\"}]}]" ;;' \
+    '  *) echo "[]" ;; esac' > "${sb}/pc-gh"; chmod +x "${sb}/pc-gh"
+  _bppc() {  # $1 = medidor, $2 = pasta de chamadas (o estado é <pasta>.st), resto = args
+    local w="$1" c="$2"; shift 2; mkdir -p "${c}"; [ -e "$(dirname "${w}")/decide-census.sh" ] || cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "$(dirname "${w}")/"
+    BP_DC="" BP_STATE="${c}.st" DECIDE_GH="${sb}/pc-gh" ONION_CALLS_DIR="${c}" _bpr "${w}" --no-backlog "$@"; }
+  _bppr() { python3 -I -B -c 'import sys, time
+sys.path.insert(0, sys.argv[1]); import scene_calls as S
+s, i = S.read_merges(sys.argv[2], time.time()); print(s["status"], ",".join(x["ref"] for x in i) or "-")' "${REPO_ROOT}/.claude/utils/scene" "$1/decide-latest.tsv" 2>&1; }
+  _bp_pc1() { local c="${sb}/pc1-$(date +%N)" a q; mkdir -p "${c}"; printf '# de fora\nacme/widgets\n' > "${c}/foreign-repos.txt"
+    a="$(_bppc "$1" "${c}" --pr-census)"; q="$(_bppc "$1" "${c}q" --quiet --last-sha 0000000000000000)"
+    BP_WHY="mesa: $(_bppr "${c}") · $(grep -A1 'Censo de PRs' <<< "${a}" | tail -1)"
+    [ "$(_bppr "${c}")" = "measured acme/widgets#5" ] && grep -q '^- gravado: repos medidos 2/2$' <<< "${a}" && ! grep -q 'acme/widgets' <<< "${a}" && [ ! -e "${c}q/decide-latest.tsv" ]; }
+  _bpcase "(pc1) depois da batida com --pr-census a fonte merge sai measured, e o PR de fora não entra no pulso" '_dca+=(--measure ' '_dca+=(' _bp_pc1
+  _bpcase "(pc1b) o PR de repo de fora não vaza para o relatório do pulso" '($1 == "merge" && $6 == "gh -R")' '0' _bp_pc1
+  # (pc2) cinco censos ruins (gh fora do ar, rc 2, vazio, outro cabeçalho, cortado sem a linha measure): o bom fica byte a byte, a linha sai no --quiet, o rc é 0
+  _bp_pc2() { local c="${sb}/pc2-$(date +%N)" d="$(dirname "$1")" k o rc bad=""; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    _bppc "$1" "${c}" --pr-census > /dev/null; cp "${c}/decide-latest.tsv" "${c}.good" 2>/dev/null || { BP_WHY="nem o censo bom foi gravado"; return 1; }
+    for k in gh rc empty header cut; do rc=0
+      case "${k}" in rc) printf 'bash "%s" "$@"; echo quebrou >&2; exit 2\n' "${REPO_ROOT}/.claude/validation/decide-census.sh" ;; empty) printf 'exit 0\n' ;; cut) printf 'bash "%s" "$@" | sed \x27$d\x27\n' "${REPO_ROOT}/.claude/validation/decide-census.sh" ;; header) printf 'printf "a\\tb\\nmeasure\\tmerge\\t-\\t2/2\\tMEASURED\\n"\n' ;; *) cat "${REPO_ROOT}/.claude/validation/decide-census.sh" ;; esac > "${d}/decide-census.sh"
+      o="$(PC_GH_FAIL="$([ "${k}" = gh ] && echo 1)" _bppc "$1" "${c}" --pr-census --quiet --last-sha 0000000000000000)" || rc=$?
+      cmp -s "${c}.good" "${c}/decide-latest.tsv" && [ "${rc}" = 0 ] && grep -q '^- NÃO GRAVADO, o anterior fica: ' <<< "${o}" || bad="${bad} ${k}(rc ${rc})"; done
+    cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${d}/decide-census.sh"; [ -z "$(ls -A "${c}" | grep '^\.decide')" ] || bad="${bad} temporário"
+    BP_WHY="falharam:${bad:- nenhum}"; [ -z "${bad}" ]; }
+  _bpcase "(pc2) censo sem PR medido não substitui o bom, e a falha sai no --quiet" '= UNMEASURED ]; then' '= NEVER ]; then' _bp_pc2
+  _bpcase "(pc2b) censo com rc de erro não substitui o bom" 'elif [ "${DC_RC}" != 0 ]; then PRC_WHY="decide-census.sh rc' 'elif false; then PRC_WHY="decide-census.sh rc' _bp_pc2
+  _bpcase "(pc2c) censo com outro cabeçalho não substitui o bom" '!= "${PR_CENSUS_HEADER}" ]' '= never ]' _bp_pc2
+  _bpcase "(pc2d) censo cortado, sem a linha measure, não substitui o bom" "!= \$'measure\\tmerge\\t'*" '!= *' _bp_pc2
+  # (pc3) a hora é a da medida: censo parado além do limite do leitor sai stale, e a batida nova o traz de volta
+  _bp_pc3() { local c="${sb}/pc3-$(date +%N)" d="$(dirname "$1")" a b; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    # o censo termina «há 30 min»: o invólucro recua o mtime da própria saída, como um censo que esperou a batida
+    cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${d}/dc-real.sh"; printf 'bash "%s/dc-real.sh" "$@"; r=$?; touch -d "30 minutes ago" /dev/stdout; exit $r\n' "${d}" > "${d}/decide-census.sh"
+    _bppc "$1" "${c}" --pr-census > /dev/null; a="$(_bppr "${c}")"; cp "${d}/dc-real.sh" "${d}/decide-census.sh"
+    _bppc "$1" "${c}" --pr-census > /dev/null; b="$(_bppr "${c}")"; BP_WHY="velho: ${a} · novo: ${b}"
+    [ "${a%% *}" = stale ] && [ "${b%% *}" = measured ]; }
+  _bpcase "(pc3) o censo leva a hora da medida, e além do limite a mesa o dá por velho" ' && touch -r "${DC_FILE}" "${_prct}"' '' _bp_pc3
+  # (pc4) 0600, também por cima de um arquivo aberto a todos
+  _bp_pc4() { local c="${sb}/pc4-$(date +%N)"; mkdir -p "${c}"; : > "${c}/decide-latest.tsv"; chmod 644 "${c}/decide-latest.tsv"; _bppc "$1" "${c}" --pr-census > /dev/null
+    BP_WHY="modo $(stat -c %a "${c}/decide-latest.tsv") · $(wc -c < "${c}/decide-latest.tsv") bytes"; [ "$(stat -c %a "${c}/decide-latest.tsv")" = 600 ] && [ -s "${c}/decide-latest.tsv" ]; }
+  _bpcase "(pc4) o censo gravado é 0600" 'chmod 600 "${_prct}"' 'chmod 644 "${_prct}"' _bp_pc4
+  # (pc5) sem a flag nada é gravado, nem a pasta ganha arquivo
+  _bp_pc5() { local c="${sb}/pc5-$(date +%N)"; _bppc "$1" "${c}" > /dev/null; BP_WHY="pasta: $(ls -A "${c}" | tr '\n' ' ')"; [ -d "${c}.st" ] || mkdir -p "${c}.st"; [ -z "$(ls -A "${c}")" ]; }
+  _bpcase "(pc5) sem --pr-census nada é gravado" 'DIARY="0"; PRC="0"' 'DIARY="0"; PRC="1"' _bp_pc5
+  # (pc6) lista com linha torta: o anterior fica e a linha diz qual; sem lista, grava só este repo e diz
+  _bp_pc6() { local c="${sb}/pc6-$(date +%N)" a b; mkdir -p "${c}"; a="$(_bppc "$1" "${c}" --pr-census)"; cp "${c}/decide-latest.tsv" "${c}.good" 2>/dev/null
+    printf 'acme/widgets\nsem-barra\n' > "${c}/foreign-repos.txt"; b="$(_bppc "$1" "${c}" --pr-census --quiet --last-sha 0000000000000000)"
+    BP_WHY="sem lista: $(grep '^- gravado' <<< "${a}") · torta: $(grep '^- NÃO GRAVADO' <<< "${b}")"
+    grep -q '^- gravado: repos medidos 1/1 (PARCIAL: .* · só este repo' <<< "${a}" && grep -q '^- NÃO GRAVADO, o anterior fica: linha 2 de ' <<< "${b}" && cmp -s "${c}.good" "${c}/decide-latest.tsv"; }
+  _bpcase "(pc6) lista de repos com linha inválida não grava censo incompleto" 'if [ -n "${PRC_WHY}" ]; then :' 'if false; then :' _bp_pc6
+  # (pc7) o relógio: --snapshot --pr-census grava os dois na mesma rodada, o meta diz ok e o rc segue 0
+  _bp_pcm() { awk -F= -v k="$2" '$1 == k { print $2 }' "$1.st/pulse-latest.meta" 2>/dev/null; }
+  _bp_pc7() { local c="${sb}/pc7-$(date +%N)" o rc=0; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"; o="$(_bppc "$1" "${c}" --snapshot --pr-census)" || rc=$?
+    BP_WHY="rc ${rc} · mesa $(_bppr "${c}") · meta rc $(_bp_pcm "${c}" rc) pr_census $(_bp_pcm "${c}" pr_census) · $(head -c 300 <<< "${o}")"
+    [ "${rc}" = 0 ] && [ "$(_bppr "${c}")" = "measured acme/widgets#5" ] && [ "$(_bp_pcm "${c}" rc)" = 0 ] && [ "$(_bp_pcm "${c}" pr_census)" = ok ] \
+      && [ "$(head -n1 "${c}.st/pulse-latest.tsv")" = "kind${T}ref${T}class${T}repo${T}idle_min${T}queue${T}source${T}detail${T}host" ] && ! grep -q 'acme/widgets' "${c}.st/pulse-latest.tsv"; }
+  _bpcase "(pc7) --snapshot --pr-census grava o retrato e o censo na mesma rodada" "printf 'pr_census=" "printf 'x=" _bp_pc7
+  # (pc8) censo que falha: o retrato novo entra com rc 0 e sem degraded, o censo bom fica, e a falha sai no stderr e no meta
+  _bp_pc8() { local c="${sb}/pc8-$(date +%N)" o rc=0; mkdir -p "${c}" "${c}.st"; printf 'BOM\n' > "${c}/decide-latest.tsv"
+    o="$(PC_GH_FAIL=1 _bppc "$1" "${c}" --snapshot --pr-census)" || rc=$?; BP_WHY="rc ${rc} · meta $(tr '\n' ' ' < "${c}.st/pulse-latest.meta") · $(head -c 300 <<< "${o}")"
+    [ "${rc}" = 0 ] && [ "$(_bp_pcm "${c}" rc)" = 0 ] && [ -z "$(_bp_pcm "${c}" degraded)" ] && [ "$(_bp_pcm "${c}" pr_census)" = failed ] \
+      && [ "$(cat "${c}/decide-latest.tsv")" = BOM ] && grep -q '^baton-pulse --pr-census: failed · NÃO GRAVADO' <<< "${o}"; }
+  _bpcase "(pc8) censo que falha não derruba nem degrada o retrato, e é dito" '"${_pcl}" >&2' '"${_pcl}" >/dev/null' _bp_pc8
+  # (pc9) retrato que falha (cabeçalho do contrato mudado) não apaga o censo: ele entra, e o retrato velho fica
+  _bp_pc9() { local c="${sb}/pc9-$(date +%N)" p="$(dirname "$1")/p9.sh" rc=0; mkdir -p "${c}" "${c}.st"; printf 'VELHO\n' > "${c}.st/pulse-latest.tsv"
+    sed "s/^SNAPSHOT_HEADER=.*/SNAPSHOT_HEADER=outro/" "$1" > "${p}"; _bppc "${p}" "${c}" --snapshot --pr-census > /dev/null || rc=$?
+    BP_WHY="rc ${rc} · mesa $(_bppr "${c}") · retrato $(head -c 20 "${c}.st/pulse-latest.tsv")"; [ "${rc}" = 1 ] && [ "$(_bppr "${c}")" = "degraded -" ] && [ "$(cat "${c}.st/pulse-latest.tsv")" = VELHO ]; }
+  _bpcase "(pc9) retrato que falha não apaga o censo" '
+_pr_census_write
+' '
+' _bp_pc9
+  # (pc10) GitHub travado: passa do teto somado, o censo bom fica e o retrato segue medido (sem a lacuna do decide-census)
+  printf '%s\n' '#!/usr/bin/env bash' 'exec sleep 25' > "${sb}/pc-slow"; chmod +x "${sb}/pc-slow"; cp "${sb}/pc-gh" "${sb}/pc-gh.keep"
+  _bp_pc10() { local c="${sb}/pc10-$(date +%N)" o t0="${SECONDS}" rc=0; mkdir -p "${c}" "${c}.st"; printf 'BOM\n' > "${c}/decide-latest.tsv"; echo acme/widgets > "${c}/foreign-repos.txt"
+    cp "${sb}/pc-slow" "${sb}/pc-gh"; o="$(BATON_GH_BUDGET_S=2 _bppc "$1" "${c}" --snapshot --pr-census)" || rc=$?; cp "${sb}/pc-gh.keep" "${sb}/pc-gh"
+    BP_WHY="$((SECONDS - t0)) s · rc ${rc} · $(head -c 300 <<< "${o}")"; [ $((SECONDS - t0)) -lt 20 ] && [ "${rc}" = 0 ] && [ "$(cat "${c}/decide-latest.tsv")" = BOM ] \
+      && grep -q 'passou do teto de 2 s' <<< "${o}" && ! grep -q 'decide-census.sh rc' "${c}.st/pulse-latest.tsv"; }
+  _bpcase "(pc10) gh travado passa do teto somado: o pulso segue e o censo bom fica" 'DECIDE_GH_BUDGET_S="${_dcb}" ' '' _bp_pc10
+  # (pc11) a rede de segurança: o decide-census inteiro travado é cortado pelo teto dele, rc 124
+  _bp_pc11() { local c="${sb}/pc11-$(date +%N)" d="$(dirname "$1")" o t0="${SECONDS}" rc=0; mkdir -p "${c}"; printf 'BOM\n' > "${c}/decide-latest.tsv"; printf 'sleep 25\n' > "${d}/decide-census.sh"
+    o="$(BATON_CENSUS_TIMEOUT_S=2 _bppc "$1" "${c}" --pr-census)" || rc=$?; cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${d}/decide-census.sh"
+    BP_WHY="$((SECONDS - t0)) s · rc ${rc} · $(grep 'NÃO GRAVADO' <<< "${o}")"; [ $((SECONDS - t0)) -lt 20 ] && [ "${rc}" = 0 ] && [ "$(cat "${c}/decide-latest.tsv")" = BOM ] && grep -q 'rc 124 (teto de 2 s)' <<< "${o}"; }
+  _bpcase "(pc11) decide-census travado é cortado pelo teto, e o censo bom fica" 'timeout -k 5 "${_dct}" bash' 'bash' _bp_pc11
+  # (pc12) batida e relógio juntos: o relógio para no MEIO da escrita do temporário (um cat falso espera o sinal), a batida grava
+  #        inteira nesse intervalo, e depois os dois terminam sem falha, sem arquivo rasgado e sem temporário
+  mkdir -p "${sb}/pc-bin"; printf '%s\n' '#!/usr/bin/env bash' 'case "${1:-}" in */decide.tsv) ;; *) exec /bin/cat "$@" ;; esac' \
+    'head -c 40 "$1"; : > "${PC_SYNC}.half"; for i in $(seq 200); do [ -e "${PC_SYNC}.go" ] && break; sleep 0.1; done; tail -c +41 "$1"' > "${sb}/pc-bin/cat"; chmod +x "${sb}/pc-bin/cat"
+  _bp_pc12() { local c="${sb}/pc12-$(date +%N)" a b m e p i; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    PC_SYNC="${c}.sync" PATH="${sb}/pc-bin:${PATH}" _bppc "$1" "${c}" --snapshot --pr-census > "${c}.a" & p=$!
+    for i in $(seq 300); do [ -e "${c}.sync.half" ] && break; sleep 0.1; done
+    b="$(_bppc "$1" "${c}" --pr-census)"; m="$(_bppr "${c}")"; : > "${c}.sync.go"; wait "${p}" || true; e="$(_bppr "${c}")"; a="$(cat "${c}.a")"
+    BP_WHY="no meio: ${m} · no fim: ${e} · relógio: $(grep 'pr-census' <<< "${a}" | head -1) · sobra: $(ls -A "${c}" | tr '\n' ' ')"
+    [ -e "${c}.sync.half" ] && [ "${m}" = "measured acme/widgets#5" ] && [ "${e}" = "${m}" ] && grep -q '^- gravado' <<< "${b}" && grep -q '^baton-pulse --pr-census: ok ' <<< "${a}" \
+      && [ "$(ls -A "${c}" | tr '\n' ' ')" = "decide-latest.tsv foreign-repos.txt " ]; }
+  _bpcase "(pc12) batida e relógio gravam ao mesmo tempo sem se rasgar" '_prct="$(mktemp "${_prcd}/.decide-latest.tsv.XXXXXX" 2>/dev/null)"' '_prct="${_prcd}/.decide-latest.tsv.new"' _bp_pc12
+  _pcdc() {  # como o _bpcase, com o mutante no decide-census.sh (ao lado de um medidor intacto): <nome> <OLD> <NEW> <função>
+    local k="${sb}/kd$(date +%N)" rc_i=1 rc_m=1 v; for v in i m; do mkdir -p "${k}/${v}/.claude/validation"; cp "${sut}" "${k}/${v}/.claude/validation/c.sh"; cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${k}/${v}/.claude/validation/"; done
+    OLD="$2" NEW="$3" python3 -c 'import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read(); open(p, "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NEW"], 1))' "${k}/m/.claude/validation/decide-census.sh"
+    if "$4" "${k}/i/.claude/validation/c.sh"; then rc_i=0; record_pass "baton-pulse: $1"; else record_fail "baton-pulse: $1" "${BP_WHY:-}"; fi
+    if "$4" "${k}/m/.claude/validation/c.sh"; then rc_m=0; fi
+    _prove_mutation "baton-pulse: $1 (MUT)" "${k}/i/.claude/validation/decide-census.sh" "${k}/m/.claude/validation/decide-census.sh" "${rc_i}" "${rc_m}"; }
+  # (pc13) ambiente de PRODUÇÃO (env -i: nenhum BATON_*, DECIDE_* nem ONION_*; o gh falso vem do PATH, o estado do XDG): o teto
+  #        padrão do gh não pode sair como «override ativo», com nem sem a flag
+  mkdir -p "${sb}/pc-path"; cp "${sb}/pc-gh.keep" "${sb}/pc-path/gh"
+  _bp_pc13() { local x="${sb}/pc13-$(date +%N)" f o="" ; mkdir -p "${x}/onion/calls"; echo acme/widgets > "${x}/onion/calls/foreign-repos.txt"
+    for f in "" --pr-census; do o="${o}$(env -i HOME="${x}" XDG_STATE_HOME="${x}" LC_ALL=C.UTF-8 PATH="${sb}/pc-path:/usr/local/bin:/usr/bin:/bin" bash "$1" "${r}" --no-family --no-peers --no-backlog ${f} 2>&1)"$'\n'; done
+    BP_WHY="$(grep -c 'override ativo' <<< "${o}") aviso(s): $(grep -m1 'override ativo' <<< "${o}") · mesa $(_bppr "${x}/onion/calls")"
+    ! grep -q 'override ativo' <<< "${o}" && [ "$(grep -c '^# baton-pulse ' <<< "${o}")" = 2 ] && [ "$(_bppr "${x}/onion/calls")" = "measured acme/widgets#5" ]; }
+  _pcdc "(pc13) o teto padrão do gh não sai como override, com nem sem a flag" 'DECIDE_(TODAY|GH|CENSUS_TOP' 'DECIDE_(TODAY|GH|GH_BUDGET_S|CENSUS_TOP' _bp_pc13
+  # (pc14) um repo de fora falha: grava parcial, diz QUAL, o meta diz partial, e o aviso dele não entra no pulso
+  _bp_pc14() { local c="${sb}/pc14-$(date +%N)" a b; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    a="$(PC_GH_FOREIGN=fail _bppc "$1" "${c}" --pr-census)"; b="$(PC_GH_FOREIGN=fail _bppc "$1" "${c}" --snapshot --pr-census)"
+    BP_WHY="$(grep '^- gravado' <<< "${a}") · $(grep 'pr-census' <<< "${b}" | head -1) · meta $(_bp_pcm "${c}" pr_census) · mesa $(_bppr "${c}")"
+    grep -q '^- gravado: repos medidos 1/2 (PARCIAL: .* · falhou: acme/widgets (rc 1: sem acesso)$' <<< "${a}" && [ "$(_bp_pcm "${c}" pr_census)" = partial ] \
+      && [ "$(_bppr "${c}")" = "degraded -" ] && ! grep -q 'repo alheio' <<< "${a}" && ! grep -q 'repo alheio' "${c}.st/pulse-latest.tsv"; }
+  _bpcase "(pc14) repo de fora que falha é dito pelo nome" ' · falhou: ${_prcf}' ' ' _bp_pc14
+  _bpcase "(pc14b) censo parcial não sai como ok" 'then PRC_OK=2;' 'then PRC_OK=1;' _bp_pc14
+  _bpcase "(pc14c) o aviso do repo de fora não vaza para o pulso" ' || ($1 == "warn" && $4 ~ /^repo alheio /)' '' _bp_pc14
+  # (pc15) este repo responde e só o de fora trava: o teto estoura no meio, e o censo bom fica
+  _bp_pc15() { local c="${sb}/pc15-$(date +%N)" o; mkdir -p "${c}"; printf 'BOM\n' > "${c}/decide-latest.tsv"; echo acme/widgets > "${c}/foreign-repos.txt"
+    o="$(PC_GH_FOREIGN=slow BATON_GH_BUDGET_S=3 _bppc "$1" "${c}" --pr-census)"; BP_WHY="$(grep -A1 'Censo de PRs' <<< "${o}" | tail -1)"
+    [ "$(cat "${c}/decide-latest.tsv")" = BOM ] && grep -q '^- NÃO GRAVADO, .* teto de 3 s · falhou: acme/widgets (teto somado do gh estourado)$' <<< "${o}"; }
+  _pcdc "(pc15) teto do gh estourado no meio do censo não substitui o bom" "'UNMEASURED' if gh_over else " "" _bp_pc15
+  # (pc16) --no-gh com --pr-census é uso errado: rc 2, nada gravado
+  _bp_pc16() { local c="${sb}/pc16-$(date +%N)" rc=0; _bppc "$1" "${c}" --pr-census --no-gh > /dev/null || rc=$?; BP_WHY="rc ${rc}"; [ "${rc}" = 2 ] && [ ! -e "${c}/decide-latest.tsv" ]; }
+  _bpcase "(pc16) --pr-census com --no-gh recusa (rc 2)" '[ "${PRC}" = 1 ] && [ "${NOGH}" = 1 ]' 'false' _bp_pc16
+  # (pc17) o próprio repo na lista (com outra caixa): a linha é pulada e dita, também no --quiet; o de fora segue
+  "${G[@]}" init -q "${sb}/pc-own"; "${G[@]}" -C "${sb}/pc-own" commit -q --allow-empty -m c; git -C "${sb}/pc-own" remote add origin https://github.com/acme/core.git
+  _bp_pc17() { local c="${sb}/pc17-$(date +%N)" o; mkdir -p "${c}"; printf 'Acme/Core\nacme/widgets\n' > "${c}/foreign-repos.txt"
+    o="$(BP_REPO="${sb}/pc-own" _bppc "$1" "${c}" --pr-census --quiet --last-sha 0000000000000000)"; BP_WHY="$(grep '^- gravado' <<< "${o}") · mesa $(_bppr "${c}")"
+    grep -q '^- gravado: repos medidos 2/2 · linha 1 de .* pulada: é o próprio repo$' <<< "${o}" && [ "$(_bppr "${c}")" = "measured acme/widgets#5" ]; }
+  _bpcase "(pc17) o próprio repo na lista é pulado, com aviso" '[ "${_l,,}" = "${_prc_own}" ]' 'false' _bp_pc17
+  # (pc18) a batida que mediu antes não troca o censo mais novo que o relógio já gravou
+  _bp_pc18() { local c="${sb}/pc18-$(date +%N)" d="$(dirname "$1")" o; mkdir -p "${c}"; echo acme/widgets > "${c}/foreign-repos.txt"
+    _bppc "$1" "${c}" --pr-census > /dev/null; cp "${c}/decide-latest.tsv" "${c}.good" 2>/dev/null
+    printf 'bash "%s" "$@"; r=$?; touch -d "10 minutes ago" /dev/stdout; exit $r\n' "${REPO_ROOT}/.claude/validation/decide-census.sh" > "${d}/decide-census.sh"
+    o="$(_bppc "$1" "${c}" --pr-census)"; cp "${REPO_ROOT}/.claude/validation/decide-census.sh" "${d}/decide-census.sh"
+    BP_WHY="$(grep -A1 'Censo de PRs' <<< "${o}" | tail -1) · idade $(( $(date +%s) - $(stat -c %Y "${c}/decide-latest.tsv") )) s"
+    [ $(( $(date +%s) - $(stat -c %Y "${c}/decide-latest.tsv") )) -lt 300 ] && cmp -s "${c}.good" "${c}/decide-latest.tsv" && grep -q '^- mantido: ' <<< "${o}" && [ "$(ls -A "${c}" | wc -l)" = 2 ]; }
+  _bpcase "(pc18) censo mais velho não troca o mais novo" 'if [ "$2" -nt "$1" ] &&' 'if false &&' _bp_pc18
   # (d) a fila vem SÓ de dono declarado: beta (citada na prosa de D_B, dona de D_D já done) fica sem fila; D_N sai sem sessão
   _bp_d() { local a; a="$(_bpr "$1" --tsv)"; BP_WHY="$(grep -E '^(session.sid-beta|orphan_queue)' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^session${T}sid-beta${T}IDLE_NO_QUEUE${T}beta${T}60${T}0${T}" <<< "${a}" && grep -q "^orphan_queue${T}nobody${T}.*${T}1${T}grafo${T}D_N\$" <<< "${a}"; }
@@ -77708,7 +77852,9 @@ BP_TX
   if [ -f "${tsut}" ]; then
     _bp_tm() {
       local h="${sb}/tm$(date +%N)" rc=0 rc2=0 u
-      mkdir -p "${h}/repo/.claude/validation" "${h}/bin" "${h}/cfg" "${h}/state"; : > "${h}/repo/.claude/validation/baton-pulse.sh"
+      mkdir -p "${h}/repo/.claude/validation" "${h}/bin" "${h}/cfg" "${h}/state"; printf '%s\n' "${BP_TMSUT-    --pr-census) PRC=1 ;;}" > "${h}/repo/.claude/validation/baton-pulse.sh"
+      mkdir -p "${h}/calls"; [ -z "${BP_TMLIST:-}" ] || printf '# de fora\n%s\n' "${BP_TMLIST}" > "${h}/calls/foreign-repos.txt"
+      if [ -n "${BP_TMOLD:-}" ]; then mkdir -p "${h}/cfg/systemd/user"; echo ANTIGA > "${h}/cfg/systemd/user/onion-baton-pulse.service"; fi
       cat > "${h}/bin/systemctl" <<'BP_SC'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${BPT_LOG}"
@@ -77727,8 +77873,11 @@ BP_SC
       printf '#!/bin/sh\n: > "%s/claude-ran"\n' "${h}" > "${h}/bin/claude"; chmod +x "${h}/bin/claude"
       # o python3 falso só falha com -I (o modo em que o pulso roda): sem -I ele «importa», e o tm2 pega o install que esquece o -I
       mkdir -p "${h}/py"; printf '#!/bin/sh\n[ "$1" = -I ] && exit %s\nexit 0\n' "${BP_PYRC:-0}" > "${h}/py/python3"; chmod +x "${h}/py/python3"
-      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log" BPT_UNIT_PATH="${h}/py" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
-      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_LOG="${h}/log2" BPT_UNIT_PATH="${h}/py" bash "$1" install --apply > "${h}/o2" 2>&1 || rc2=$?
+      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_CALLS="${h}/calls" BPT_LOG="${h}/log" BPT_UNIT_PATH="${h}/py" bash "$1" install > "${h}/o1" 2>&1 || rc=$?
+      PATH="${h}/bin:${PATH}" XDG_CONFIG_HOME="${h}/cfg" BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_CALLS="${h}/calls" BPT_LOG="${h}/log2" BPT_UNIT_PATH="${h}/py" bash "$1" install --apply > "${h}/o2" 2>&1 || rc2=$?
+      if [ -n "${BP_TMOLD:-}" ]; then BP_WHY="medidor velho: dry rc=${rc} apply rc=${rc2} · $(tail -n1 "${h}/o2")"
+        [ "${rc}" = 2 ] && [ "${rc2}" = 2 ] && [ "$(cat "${u}/onion-baton-pulse.service")" = ANTIGA ] && ! [ -s "${h}/log2" ]; return; fi
+      BP_TMWARN="$(grep -c 'sem repo de fora' "${h}/o1")/$(grep -c 'sem repo de fora' "${h}/o2")"
       if [ -n "${BP_PYRC:-}" ]; then BP_WHY="sem yaml: apply rc=${rc2} · $(tail -n1 "${h}/o2")"
         [ "${rc2}" = 2 ] && [ ! -e "${u}/onion-baton-pulse.service" ] && ! [ -s "${h}/log2" ]; return; fi
       BP_WHY="dry rc=${rc} apply rc=${rc2} · $(tail -n1 "${h}/o2") · $(tr '\n' '|' < "${h}/log2")"
@@ -77736,7 +77885,7 @@ BP_SC
       [ "${rc}" = 0 ] && [ "${rc2}" = 0 ] && ! grep -qE '(^| )(enable|start|daemon-reload)( |$)' "${h}/log" \
         && grep -qx 'Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin' "${u}/onion-baton-pulse.service" \
         && grep -qx 'Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main' "${u}/onion-baton-pulse.service" \
-        && grep -qx "ExecStart=/usr/bin/bash ${h}/repo/.claude/validation/baton-pulse.sh ${h}/repo --snapshot" "${u}/onion-baton-pulse.service" \
+        && grep -qx "ExecStart=/usr/bin/bash ${h}/repo/.claude/validation/baton-pulse.sh ${h}/repo --snapshot --pr-census" "${u}/onion-baton-pulse.service" \
         && grep -qx 'OnUnitActiveSec=10min' "${u}/onion-baton-pulse.timer" && grep -qE '(^| )enable --now onion-baton-pulse.timer' "${h}/log2"; }
     local kt="${sb}/kt$(date +%N)" rti=1 rtm=1; mkdir -p "${kt}"; cp "${tsut}" "${kt}/c.sh"; cp "${tsut}" "${kt}/m.sh"
     if _bp_tm "${kt}/c.sh"; then rti=0; record_pass "baton-pulse: (tm1) ato do timer: dry-run não liga nada; --apply grava as units com o PATH do claude"
@@ -77747,9 +77896,25 @@ BP_SC
     cp "${tsut}" "${kt}/m2.sh"; sed -i '/^Environment=BATON_SNAPSHOT_REQUIRE_BRANCH=main/d' "${kt}/m2.sh"; rtm=1
     if _bp_tm "${kt}/m2.sh"; then rtm=0; fi
     _prove_mutation "baton-pulse: (tm1) ato do timer sem a exigência da main na unit (MUT)" "${kt}/c.sh" "${kt}/m2.sh" "${rti}" "${rtm}"
+    cp "${tsut}" "${kt}/m6.sh"; sed -i 's/--snapshot --pr-census$/--snapshot/' "${kt}/m6.sh"; rtm=1
+    if _bp_tm "${kt}/m6.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm1) ato do timer sem o censo de PRs na unit (MUT)" "${kt}/c.sh" "${kt}/m6.sh" "${rti}" "${rtm}"
     cp "${tsut}" "${kt}/m5.sh"; sed -i 's/onde mora o «claude»/onde mora o `claude`/' "${kt}/m5.sh"; rtm=1
     if _bp_tm "${kt}/m5.sh"; then rtm=0; fi
     _prove_mutation "baton-pulse: (tm1) ato do timer com crase viva no texto da unit (MUT)" "${kt}/c.sh" "${kt}/m5.sh" "${rti}" "${rtm}"
+    # (tm3) medidor que não conhece --pr-census: o install recusa antes de trocar a unit (a nova sairia rc 2 a cada 10 min)
+    rti=1; rtm=1; cp "${tsut}" "${kt}/m7.sh"; sed -i 's/^  if ! knows_census; then/  if false; then/' "${kt}/m7.sh"
+    if BP_TMOLD=1 BP_TMSUT="" _bp_tm "${kt}/c.sh"; then rti=0; record_pass "baton-pulse: (tm3) medidor sem --pr-census: o install recusa e a unit antiga fica"
+    else record_fail "baton-pulse: (tm3) medidor sem --pr-census" "${BP_WHY}"; fi
+    if BP_TMOLD=1 BP_TMSUT="" _bp_tm "${kt}/m7.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm3) install sem conferir se o medidor conhece a flag (MUT)" "${kt}/c.sh" "${kt}/m7.sh" "${rti}" "${rtm}"
+    # (tm4) sem repo de fora na lista, o install avisa no ensaio e no ato; com a lista, cala
+    _bp_tm4() { local a b; _bp_tm "$1" || return 1; a="${BP_TMWARN}"; BP_TMLIST=acme/widgets _bp_tm "$1" || return 1; b="${BP_TMWARN}"; BP_WHY="sem lista ${a} · com lista ${b}"; [ "${a}" = 1/1 ] && [ "${b}" = 0/0 ]; }
+    rti=1; rtm=1; cp "${tsut}" "${kt}/m8.sh"; sed -i 's/ || echo "   ⚠️ sem repo de fora/ || : "   ⚠️ sem repo de fora/' "${kt}/m8.sh"
+    if _bp_tm4 "${kt}/c.sh"; then rti=0; record_pass "baton-pulse: (tm4) sem a lista de repos de fora, o install avisa"
+    else record_fail "baton-pulse: (tm4) aviso da lista" "${BP_WHY}"; fi
+    if _bp_tm4 "${kt}/m8.sh"; then rtm=0; fi
+    _prove_mutation "baton-pulse: (tm4) install sem o aviso da lista (MUT)" "${kt}/c.sh" "${kt}/m8.sh" "${rti}" "${rtm}"
     # (tm2) python3 da unit sem yaml: o install --apply recusa (rc 2) antes de gravar ou ligar qualquer coisa
     rti=1; rtm=1; cp "${tsut}" "${kt}/m3.sh"
     sed -i 's/(o pulso sairia rc 2); nada mudou"; exit 2; fi/(o pulso sairia rc 2); nada mudou"; fi/' "${kt}/m3.sh"
