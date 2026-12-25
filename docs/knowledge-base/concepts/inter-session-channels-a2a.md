@@ -185,7 +185,8 @@ manual não a repete.
   na ponta, cuja ferramenta de envio **só grava rascunho** (quem envia é um script que o humano roda). A peça
   existe (`a2a-rt-mcp.py` e `a2a-rt-send.sh`, em `.claude/utils/federation-transport/`), e a ida e volta entre
   a VPS e o notebook teve rodadas limpas em 2026-10-28 e 2026-11-03, com os negativos. O critério completo
-  **segue aberto**: falta o canal nativo com o destino fechado (nó `Q_IDA_E_VOLTA_VPS_NOTEBOOK_MEDIDA_1027`
+  **segue aberto**: o canal nativo com o destino fechado rodou em 2026-11-09 e não passou, e a identidade do
+  remetente depois de reiniciar está só em parte provada (nó `Q_IDA_E_VOLTA_VPS_NOTEBOOK_MEDIDA_1027`
   do grafo de sinais de campo, core-only). O que se mediu em 2026-10-25 foi outra peça, o
   interlink-mcp entre Claude e Codex, e ele mostrou o buraco que a composição precisa fechar: com o Claude
   Code em `bypassPermissions`, a ferramenta de envio manda **sem diálogo**.
