@@ -59,7 +59,8 @@ def store_tools():
         if hasattr(mod, "store_tools"):
             return mod.store_tools(str(REPO))
     # cópia parcial, sem a regra (ou com a antiga) que prova o tools/ do repo: só o vendor vale
-    return str(REPO / "vendor" / "kg-ssot" / "tools"), "vendor"
+    vendor = REPO / "vendor" / "kg-ssot" / "tools"
+    return (str(vendor), "vendor") if (vendor / "kg_store.py").is_file() else (None, f"não há kg_store.py em {vendor}")
 
 
 def load_store():
@@ -68,7 +69,7 @@ def load_store():
     tools, why = store_tools()
     if tools is None:
         print(f"tm(kg): o provider kg exige o kg_store da kg-ssot: {why}. Vendorize a kg-ssot em "
-              f"{REPO / 'vendor' / 'kg-ssot'} e repita. Se o vendor já existe, ele é parcial: traga também o tools/kg_store.py", file=sys.stderr)
+              f"{REPO / 'vendor' / 'kg-ssot'} e repita. Se o vendor já existe, ele é parcial (o perfil gate não traz o kg_store.py): refaça com kg_vendor.py update --tag <tag> --profile full, sem copiar o arquivo à mão", file=sys.stderr)
         sys.exit(2)
     sys.path.insert(0, tools)
     try:

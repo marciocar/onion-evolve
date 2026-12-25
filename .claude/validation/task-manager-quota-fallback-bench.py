@@ -1374,6 +1374,12 @@ def c_store_old_rule(tm=None):
     with open(os.path.join(w.tm, RULE), "w", encoding="utf-8") as fh:
         fh.write("def resolve(root='.'):\n    return None, None\n")
     saved_local(w)
+    # a mesma regra antiga sem vendor: o kg.py direto diz a cura, como a queda
+    os.unlink(os.path.join(w.tm, "..", "..", "..", "vendor", "kg-ssot", "tools"))
+    env = {"PATH": os.environ.get("PATH", ""), "LC_ALL": "C.UTF-8", "KG_TASKS_ROOT": os.path.join(w.state, "kg")}
+    p = subprocess.run(["python3", "-I", "-B", os.path.join(w.tm, "adapters", "kg.py"), "item.list"],
+                       capture_output=True, text=True, env=env, timeout=30)
+    need(p.returncode == 2 and "--profile full" in p.stderr, f"kg.py sem vendor e com a regra antiga: rc {p.returncode} {p.stderr[-300:]}")
 
 
 CASES = [
@@ -1592,6 +1598,7 @@ MUTANTS = [
     ("card-node só olha o vendor", "card-node.py", 'sibling(HERE / "quota-fallback.py").store_tools()', '(None, "x")', "storeown"),
     ("tools/ vence o vendor", RULE, '    if os.path.isfile(os.path.join(vendor, "kg_store.py")):\n', "    if False:\n", "storeboth"),
     ("queda quebra com a regra antiga", QF, '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
+    ("kg.py não confere o vendor com a regra antiga", "adapters/kg.py", 'if (vendor / "kg_store.py").is_file() else', "if True else", "storeoldrule"),
     ("kg.py quebra com a regra antiga", "adapters/kg.py", '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]

@@ -116,7 +116,7 @@ def need_store():
     tools, why = store_tools()
     if tools is None:
         raise NoStore(f"este repo não tem o kg_store da kg-ssot, que é o armazém local: {why}. Vendorize a kg-ssot em "
-                      "vendor/kg-ssot, ou libere espaço no provider, e repita o comando. Se o vendor já existe, ele é parcial: traga também o tools/kg_store.py", 2)
+                      "vendor/kg-ssot, ou libere espaço no provider, e repita o comando. Se o vendor já existe, ele é parcial (o perfil gate não traz o kg_store.py): refaça com kg_vendor.py update --tag <tag> --profile full, sem copiar o arquivo à mão", 2)
 
 
 def key_num(key):
