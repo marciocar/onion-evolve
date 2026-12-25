@@ -86392,7 +86392,8 @@ _family run_scene_tour_selftests
 
 # ---------------------------------------------------------------------------
 # session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
-# do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator e a resposta ao recado.
+# do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator, a resposta ao recado e o
+# recado levado pelo core a outra máquina (KG-vps-655).
 run_session_signal_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
   if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
@@ -86417,8 +86418,8 @@ run_session_signal_selftests() {
       else record_fail "session_signal: mutante" "o reply sem a conferência do repo passou verde — o selftest é enfeite"; fi
       # a máquina do ator (SAC-1528): sem cada conferência, o recado ou a leitura cairia no mesmo repo desta máquina
       local _m _from _to
-      for _m in 'if far or (host and host != this_host()):|if far:|o destino de outra máquina' \
-                'if far or (host and host != this_host()):|if host and host != this_host():|a fonte de outra máquina' \
+      for _m in 'if machine is not None or (host and str(host) != this_host()):|if machine is not None:|o destino de outra máquina' \
+                'if machine is not None or (host and str(host) != this_host()):|if host and str(host) != this_host():|a fonte de outra máquina' \
                 'if len({m["id"] for m in rows if slug(m["id"]) == repo}) > 1:|if False:|o destino ambíguo' \
                 'if "--" in actor:|if False:|o posto descoberto de outra máquina' \
                 'r.get("host") in (None, "", this_host())|True|a sessão viva de outra máquina'; do
@@ -86445,10 +86446,34 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
                 'text = check_text(a.text, required=True)|text = a.text|message: reply acima do teto' \
                 'A página não prova quem escreveu.||message: o aviso vem antes do texto' \
                 'max(3, 1 + max(map(len, re.findall("`+", text)), default=0))|3|message: crases, título e frontmatter' \
-                'reply {sig_id}")|status {sig_id}")|message: o comando escrito no recado' \
+                'reply {sig_id}",|status {sig_id}",|message: o comando escrito no recado' \
                 'if len(text) > TEXT_MAX:|if len(text) >= TEXT_MAX:|message com 2000 caracteres' \
                 'if len(text) > TEXT_MAX:|if False:|message com 2001 caracteres' \
-                '("Cc", "Cf",|("Cf",|texto com controle C1'; do
+                '("Cc", "Cf",|("Cf",|texto com controle C1' \
+                'os.environ.get("SESSION_SIGNAL_RELAY") == "off"|False|RELAY=off: ator de outra máquina' \
+                'or not git_common(root)|or False|sem quem leve (o core não é checkout git)' \
+                'or entry_box(root) != "inbox" or|or|sem quem leve (worktree sem carimbo' \
+                'or entry_box(CORE) != "inbox":|or False:|sem quem leve (o adotante mora numa subpasta' \
+                'if not all(station):|if False:|ator de outra máquina sem repo na cena' \
+                'slug(str(host if machine is None else machine))|slug(str(host or machine))|com via, a máquina da fonte vale mais' \
+                'slug(str(repo or ""))|str(repo or "")|com via, a máquina da fonte vale mais' \
+                'str(host) != this_host()|host != this_host()|máquina de nome numérico' \
+                'slug(str(host if machine is None else machine))|slug(str(host or "x"))|com via, o corpo e o registro dizem o repo e a máquina' \
+                ': repo `{repo}`, máquina `{machine}`||com via, o corpo e o registro dizem o repo e a máquina' \
+                '{"station": {"repo": repo, "machine": machine}}|{}|com via, o corpo e o registro dizem o repo e a máquina' \
+                ' e com o "|"|com via, o corpo diz o posto' \
+                'ACTOR_RE.fullmatch(|ACTOR_RE.match(|destino com quebra de linha no fim' \
+                '    root = core_checkout()|    root = CORE|com via, o envio de uma worktree' \
+                'if not REMOTE_RE.fullmatch(actor):|if False:|id de outra máquina malformado' \
+                '"to": a.to, "repo": member, "path"|"to": member, "repo": member, "path"|posto de outra máquina, nas três formas' \
+                'if a.type == "ask-status" and not via:|if a.type == "ask-status":|com via, o corpo diz o posto' \
+                'relay_to=(a.to, repo, machine) if via else None|relay_to=None|com via, o corpo diz o posto' \
+                'relay_to=(a.to, repo, machine) if via else None|relay_to=(a.to, repo, machine)|posto desta máquina: sem via' \
+                '"dest_live": dest_live(member, root)|"dest_live": dest_live(a.to, a.to)|com via, dest_live mede a sessão do core' \
+                '"to": led["to"]|"to": led["repo"]|com via, o reply no core chega ao status' \
+                '        if not here or here != there:|        if not led.get("via") and here != there:|com via, o reply de fora do core' \
+                '{"via": led["via"]} if led.get("via") else {}|{}|com via, o status também diz via' \
+                '{"via": led["via"]} if led.get("via") else {}|{"via": led.get("via")}|posto desta máquina: sem via'; do
         IFS='|' read -r _from _to _case <<< "${_m}"
         if ! python3 -I -c 'import sys
 s = open(sys.argv[1], encoding="utf-8").read()

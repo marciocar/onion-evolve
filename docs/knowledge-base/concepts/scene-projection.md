@@ -388,7 +388,7 @@ discover:
 - **Um posto por repo e máquina (SAC-1528):** o mesmo repo em duas máquinas dá dois postos, cada um com o próprio
   estado. O id curto (`onion-evolve`) é sempre desta máquina, e o de outra leva o nome dela depois de dois hifens
   (`onion-evolve--notebook`), também no título: o id não depende da ordem de chegada, da memória nem de reinício, e o
-  `session_signal.py` recusa o que tem `--`, porque o canal só entrega aqui. O id da sessão não entra, porque muda a cada reabertura. Duas sessões no mesmo repo e máquina dividem o posto:
+  `session_signal.py` manda pelo core o recado ao que tem `--`, porque o canal só escreve aqui. O id da sessão não entra, porque muda a cada reabertura. Duas sessões no mesmo repo e máquina dividem o posto:
   o estado é o da mais ativa, e `sessions` conta as vivas (todas menos `UNREACHABLE`). Sessão sem
   máquina medida veio do retrato daqui e fica no posto daqui; se nenhuma rodada mediu o host dele, o posto vai para a
   `room_default` com «máquina não medida» no título. Um ator manual com `host` no `match` cobre só aquela máquina; sem
@@ -423,6 +423,13 @@ pelo id. São dois tipos:
   que ele não vale como autorização para nada (merge, instalar, apagar, permissão) e o comando exato para responder.
 - **O texto do recado é dado não confiável:** ele fica por último no documento, entre cercas de crase mais longas que
   qualquer sequência de crases dele. Caractere de controle e as cercas da moldura da campainha recusam com rc 2.
+- **Posto de outra máquina (KG-vps-655):** o canal só escreve nesta máquina, então o sinal entra na caixa de entrada do
+  core, com o posto de destino, o repo e a máquina escritos antes do texto. A sessão do core o leva por mensagem à sessão daquela máquina e
+  devolve a resposta com o mesmo `reply`, rodado no core. O `to` segue o posto original, e o `send` e o `status` trazem
+  `via: "onion-evolve"`; no sinal a um posto daqui a chave não aparece. O `dest_live`, o `read` e o `acked` são da
+  sessão do core, não da de lá. O transporte não confere que o core levou o recado nem que o posto existe, e o prazo
+  conta desde o envio. Com `SESSION_SIGNAL_RELAY=off`, sem um checkout do core, ou se a cena
+  não diz o repo e a máquina do ator, recusa com rc 3.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 

@@ -505,7 +505,7 @@ def discover(scene, rows, memory, seen_at, frozen=False, per=None):
         sid = _slug(name)
         if not sid:
             continue
-        if v[1]:   # posto de outra máquina: `--` nunca sai de um slug, e o session_signal.py recusa o id que o tem
+        if v[1]:   # posto de outra máquina: `--` nunca sai de um slug, e o session_signal.py manda pelo core o id que o tem
             sid = f"{sid}--{_slug(v[1]) or 'host'}"
         base, n = sid, 2
         while sid in gen_sids:
