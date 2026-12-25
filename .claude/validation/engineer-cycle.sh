@@ -245,7 +245,8 @@ onion_r56_reseal_legacy "$t" "$f"; rc=$?
 exit "$rc"'''
 
 def seal(wt):
-    """(recusa, não medido) do selo da revisão isolada da branch, pela conferência do pr-finalize: o pendente pelo
+    """(recusa, não medido) do selo da revisão isolada da branch, pela mesma conta de código do pr-finalize (o esquema do
+    resíduo e a base em dia ficam com ele): o pendente pelo
     onion_r56_pending_check, o carimbado pelo onion_r56_reseal_legacy, que grava e por isso recebe uma CÓPIA. Sem resíduo da
     branch, ou sem essas funções na lib da worktree, não há o que conferir: (None, None) (SAC-1635)."""
     br = git(['rev-parse', '--abbrev-ref', 'HEAD'], wt).stdout.strip(); val = os.path.join('.claude', 'validation')
@@ -258,12 +259,13 @@ def seal(wt):
     why = r.stdout.strip() or r.stderr.strip()[:300] or 'a conferência não disse o porquê'
     if r.returncode != 1: return None, f'a conferência saiu {r.returncode}: {why}'
     # como no pr-finalize, a guarda da REGRA 56 no contexto de PR fala primeiro: selo do diff exato, ou o PR que só edita
-    # o revisor, passa mesmo com o hash de código em outra fórmula. As outras isenções dela dizem «não julguei», e não valem
+    # o revisor, passa mesmo com o hash de código em outra fórmula. No repo adotado ou hub ela diz que a regra não vale lá, e
+    # o selo não se cobra. As outras isenções dela dizem «não julguei», e não valem
     guard = os.path.join(val, 'review-artifact-check.sh')
     if os.path.isfile(os.path.join(wt, guard)):
         g = subprocess.run(['bash', guard, '.', '--format=tsv'], capture_output=True, text=True, errors='replace', cwd=wt,
                            env={**env, 'GITHUB_EVENT_NAME': 'pull_request', 'GITHUB_REF_NAME': '0/merge'})
-        if g.returncode == 0 and ('\tISENCAO\t' not in g.stdout or 'ovo-galinha' in g.stdout): return None, None
+        if g.returncode == 0 and ('\tISENCAO\t' not in g.stdout or 'ovo-galinha' in g.stdout or 'repo-derivado' in g.stdout): return None, None
     return why, None
 
 def gh(args, cwd):

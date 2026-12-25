@@ -78518,7 +78518,10 @@ LINT
     _ec_seal "${bad}" "printf '[ \"\${GITHUB_EVENT_NAME:-}\" = pull_request ] && [ \"\${GITHUB_HEAD_REF:-}\" = feat/selo ]\n' > ${g}"; _ec_se_ok "$1" || return 1
     _ec_seal "${bad}" "printf 'printf \"SOFT\\\\tISENCAO\\\\tx\\\\tsem-merge-base\\\\n\"\n' > ${g}"; _ec_se_no "$1" 'o código mudou depois da revisão'; }
   _eccase "a guarda que confere o diff exato aceita o selo" "        if g.returncode == 0 and (" "        if False and (" _ec_se6
-  _eccase "a guarda que não julgou não aceita o selo" "('\\tISENCAO\\t' not in g.stdout or 'ovo-galinha' in g.stdout)" "True" _ec_se6
+  _eccase "a guarda que não julgou não aceita o selo" "('\\tISENCAO\\t' not in g.stdout or 'ovo-galinha' in g.stdout or 'repo-derivado' in g.stdout)" "True" _ec_se6
+  # (se13) no repo adotado a REGRA 56 não vale, e ninguém carimba o reviewed_code_sha256: a guarda real isenta, e o gate decide
+  _ec_se13() { _ec_seal "$(printf 'reviewed_diff_sha256: %064d' 0)" "printf 'framework: x\nrole: adopted\n' > .claude/.onion-version; cp '${REPO_ROOT}/.claude/validation/review-artifact-check.sh' '${REPO_ROOT}/.claude/validation/onion-version.sh' .claude/validation/"; _ec_se_ok "$1"; }
+  _eccase "repo adotado não cobra o selo da revisão" " or 'repo-derivado' in g.stdout" "" _ec_se13
   # (se7) o repo sem as peças: sem resíduo da branch, e com a lib de antes destas funções, segue calado
   _ec_se7() { _ec_seal "${sepend}" "rm ${ser}; echo z > z"; _ec_se_ok "$1"; }
   _eccase "sem resíduo da branch nada se confere" "    if not os.path.isfile(os.path.join(wt, res)): return None, None" "    pass" _ec_se7
