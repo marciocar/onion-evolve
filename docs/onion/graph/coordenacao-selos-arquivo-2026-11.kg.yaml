@@ -1147,7 +1147,7 @@ nodes:
     node_type: decision
     layer: audit
     plane: DEV
-    status: done
+    status: superseded
     impact: 3
     confidence: 0.9
     verified_at: "2026-12-24"
@@ -1170,7 +1170,7 @@ nodes:
     verified_at: "2026-12-25"
     verified_against: "resposta do maestro em 2026-12-24T13:24:08Z, lida no transcrito da sessão do core: «Pedir um clique só neles (Recomendado)»"
     label: "No assistente do chat, com o isolamento ligado, os comandos que precisam sair dele (enviar código ao GitHub, comandos de nuvem, subir um app) pedem um clique; o resto roda sozinho."
-    narrative: "Pergunta literal: «O isolamento do brain no Slack passou no teste de hoje: em 10 tentativas de ler um arquivo proibido, nenhuma conseguiu. Com ele, o modo sem clique pode ser ligado amanhã. Mas alguns comandos precisam sair do isolamento, porque usam a internet ou uma senha guardada: enviar código ao GitHub, comandos de nuvem, subir um app. O que fazer só nesses casos?». Resposta: «Pedir um clique só neles (Recomendado)». Descartadas: «Nunca pedir; falhar com aviso» · «Liberar tudo, sem clique». Refina a D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224, que segue valendo enquanto o isolamento está desligado, como o core informou em 2026-12-25; quando ele ligar, vale o clique para enviar código. Não se perguntou ao maestro o que fazer com o ajudante de acesso mínimo: isso segue sem decisão."
+    narrative: "Pergunta literal: «O isolamento do brain no Slack passou no teste de hoje: em 10 tentativas de ler um arquivo proibido, nenhuma conseguiu. Com ele, o modo sem clique pode ser ligado amanhã. Mas alguns comandos precisam sair do isolamento, porque usam a internet ou uma senha guardada: enviar código ao GitHub, comandos de nuvem, subir um app. O que fazer só nesses casos?». Resposta: «Pedir um clique só neles (Recomendado)». Descartadas: «Nunca pedir; falhar com aviso» · «Liberar tudo, sem clique». Supera a D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224, do mesmo dia às 03:32 UTC, no que ela previa para quando o isolamento entrasse: em vez de parar o envio, pede-se um clique. Até o isolamento entrar em uso, nenhuma das duas muda o envio. Não se perguntou ao maestro o que fazer com o ajudante de acesso mínimo: isso segue sem decisão."
     x_destination: design
     provenance:
       source: "maestro, na sessão do core"
@@ -1375,4 +1375,4 @@ edges:
     edge_type: TRACES_TO
   - from: D_CHAT_HUB_ONE_CLICK_OUTSIDE_ISOLATION_1224
     to: D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224
-    edge_type: CONSTRAINS
+    edge_type: SUPERSEDES
