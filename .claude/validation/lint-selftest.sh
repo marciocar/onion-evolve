@@ -62742,6 +62742,100 @@ run_preflight_families_selftests() {
     fi
     rm -f "${_nmut}"
   else record_skip "preflight-families: (m) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
+  # (p) AS LIBS DO python3 SÃO AS DO PINO (SAC-1326): o preflight-run.sh REAL num repo de mentira, com um venv sem pip na frente
+  #     do PATH e dist-info falsos: a versão é a que o importlib.metadata do próprio python lê, sem rede e sem instalar nada.
+  #     Cada caso devolve "rc|quem rodou" (sel = o seletor de famílias, bench = a bancada); a saída fica em ${_pd}/out.
+  if [ -f "${_run}" ]; then
+    local _pd _psp _pr _pbad _pl _pok _pmut; _pd="$(mktemp -d)"
+    local _preq="${_pd}/w/vendor/kg-ssot/tools/requirements.txt"
+    if ! python3 -m venv --without-pip "${_pd}/v" >/dev/null 2>&1; then record_fail "preflight-pins: setup" "o python3 não montou o venv de teste"
+    else
+      _psp="$("${_pd}/v/bin/python3" -I -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
+      (
+        mkdir -p "${_pd}/w" && cd "${_pd}/w" && git init -q -b main && mkdir -p ops/testing .claude/validation "${_preq%/*}"
+        cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/
+        printf '#!/bin/bash\necho sel >> "%s/ran"\necho fam_x\n' "${_pd}" > ops/testing/preflight-families.sh
+        printf '#!/bin/bash\necho bench >> "%s/ran"\necho "Passaram : 1"\n' "${_pd}" > .claude/validation/lint-selftest.sh
+        git add -A && git -c user.email=t@t -c user.name=t commit -qm base
+      ) >/dev/null 2>&1
+      _pf_have() {  # <nome no dist-info> <versão> → troca a versão «instalada» no venv
+        rm -rf "${_psp:?}/$1"-*.dist-info; mkdir "${_psp}/$1-$2.dist-info"
+        printf 'Metadata-Version: 2.1\nName: %s\nVersion: %s\n' "$1" "$2" > "${_psp}/$1-$2.dist-info/METADATA"
+      }
+      _pf_req() {  # o arquivo bom: comentário, continuação, extras, caixa e hífen/sublinhado trocados, marcador que não vale aqui
+        printf '%s\n' '# comentário' 'PyYAML==6.0.5 \' '    --hash=sha256:aa \' '    --hash=sha256:bb' 'Rpds_Py[extra]==2026.09.1 ; python_version >= "3.0" and sys_platform != "nenhum" \' \
+          '    --hash=sha256:cc  # nota' "so-no-velho==1.0 ; python_version < '3.0' \\" '    --hash=sha256:dd' > "${_preq}"
+      }
+      _pf_pins() {  # <preflight-run.sh> [argumentos] → "rc|quem rodou"
+        local _r=0 _s="$1"; shift; rm -f "${_pd}/ran" "${_pd}/w/.git/onion-preflight-ok"; cp "${_s}" "${_pd}/w/ops/testing/preflight-run.sh"
+        ( cd "${_pd}/w" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL PATH="${_pd}/v/bin:${PATH}" bash ops/testing/preflight-run.sh "$@" ) > "${_pd}/out" 2>&1 || _r=$?
+        printf '%s|%s' "${_r}" "$(paste -sd, "${_pd}/ran" 2>/dev/null)"
+      }
+      _pf_have rpds_py 2026.9.1; _pf_req
+      # (p-a) certo → a rodada segue como antes
+      _pf_have PyYAML 6.0.5; _pr="$(_pf_pins "${_run}")"
+      if [ "${_pr}" = '0|sel,bench' ]; then record_pass "preflight-pins: (p-a) libs iguais ao pino (extras, caixa, hífen, continuação, marcador que não vale aqui) ⇒ roda a bancada"
+      else record_fail "preflight-pins: (p-a)" "[${_pr}] $(head -c 400 "${_pd}/out")"; fi
+      # (p-b) abaixo do pino → rc 2 antes do seletor, nos três modos que rodam, com python, versões e cura
+      _pf_have PyYAML 6.0.1; _pbad=""
+      for _pl in '' --families-only --quick; do
+        _pr="$(_pf_pins "${_run}" ${_pl:+"${_pl}"})"; [ "${_pr}" = '2|' ] || _pbad="${_pbad} ${_pl:-sem-argumento}=[${_pr}]"
+      done
+      for _pl in "python3 usado: ${_pd}/v/bin/python3" 'PyYAML 6.0.1 (pino 6.0.5)' '--require-hashes -r vendor/kg-ssot/tools/requirements.txt' 'export PATH='; do
+        grep -qF -- "${_pl}" "${_pd}/out" || _pbad="${_pbad} sem «${_pl}»"
+      done
+      if [ -z "${_pbad}" ]; then record_pass "preflight-pins: (p-b) lib abaixo do pino ⇒ rc 2 sem escolher família (também no --families-only e no --quick), dizendo o python, as duas versões e a cura"
+      else record_fail "preflight-pins: (p-b)" "${_pbad}"; fi
+      # (p-c) acima do pino, e ausente
+      _pf_have PyYAML 6.0.6; _pr="$(_pf_pins "${_run}")"
+      if [ "${_pr}" = '2|' ] && grep -qF 'PyYAML 6.0.6 (pino 6.0.5)' "${_pd}/out"; then record_pass "preflight-pins: (p-c) lib acima do pino ⇒ rc 2 (igualdade, não «abaixo de»)"
+      else record_fail "preflight-pins: (p-c)" "[${_pr}] $(head -c 300 "${_pd}/out")"; fi
+      rm -rf "${_psp:?}"/PyYAML-*.dist-info; _pr="$(_pf_pins "${_run}")"
+      if [ "${_pr}" = '2|' ] && grep -qF 'PyYAML ausente (pino 6.0.5)' "${_pd}/out"; then record_pass "preflight-pins: (p-c2) lib ausente ⇒ rc 2, dita ausente"
+      else record_fail "preflight-pins: (p-c2)" "[${_pr}] $(head -c 300 "${_pd}/out")"; fi
+      # (p-d) árvore sem o requirements → avisa e segue
+      rm -f "${_preq}"; _pr="$(_pf_pins "${_run}")"
+      if [ "${_pr}" = '0|sel,bench' ] && grep -q 'AVISO: sem vendor/kg-ssot/tools/requirements.txt' "${_pd}/out"; then record_pass "preflight-pins: (p-d) árvore sem o requirements.txt ⇒ avisa e segue"
+      else record_fail "preflight-pins: (p-d)" "[${_pr}] $(head -c 300 "${_pd}/out")"; fi
+      # (p-e) linha que o leitor não entende → rc 2, mesmo com a lib certa e os outros pinos iguais
+      _pf_have PyYAML 6.0.5; _pbad=""
+      for _pl in 'PyYAML>=6.0' 'PyYAML==6.*' 'PyYAML===6.0.5' 'PyYAML' '-r outro.txt' 'PyYAML==6.0.5 ; extra == "x"' 'PyYAML==6.0.5 ; python_version < "3.0" or os_name == "x"' 'PyYAML==6.0.5 lixo'; do
+        _pf_req; printf '%s\n' "${_pl}" >> "${_preq}"; _pr="$(_pf_pins "${_run}")"
+        { [ "${_pr}" = '2|' ] && grep -q 'não sei ler pino' "${_pd}/out"; } || _pbad="${_pbad} «${_pl}»=[${_pr}]"
+      done
+      printf '# só comentário\n' > "${_preq}"; _pr="$(_pf_pins "${_run}")"; [ "${_pr}" = '2|' ] || _pbad="${_pbad} vazio=[${_pr}]"
+      if [ -z "${_pbad}" ]; then record_pass "preflight-pins: (p-e) pino ilegível (8 formas) ou arquivo sem pino ⇒ rc 2, nunca «igual»"
+      else record_fail "preflight-pins: (p-e)" "${_pbad}"; fi
+      # (p-f) os modos que só leem ou gravam carimbo não passam pela conferência, nem com a lib errada
+      _pf_req; _pf_have PyYAML 6.0.1
+      _pok="$(_pf_pins "${_run}" --help) $(_pf_pins "${_run}" --record-green "$(git -C "${_pd}/w" rev-parse 'HEAD^{tree}')" 0 fam_x) $(_pf_pins "${_run}" --stamped)"
+      if [ "${_pok}" = '0| 0| 1|' ] && grep -q 'SEM carimbo verde' "${_pd}/out"; then record_pass "preflight-pins: (p-f) --help, --record-green e --stamped respondem o de sempre com a lib errada"
+      else record_fail "preflight-pins: (p-f)" "[${_pok}] $(head -c 300 "${_pd}/out")"; fi
+      # MUTANTES: um por cura; cada um tem de mudar o veredito do caso que o cobre
+      _pmut="${_pd}/mut.sh"
+      _pf_mut() {  # <rótulo> <âncora> <troca> <versão do PyYAML> <linha a mais no requirements> <esperado do mutante> [argumentos]
+        local _n="$1" _a="$2" _z="$3" _v="$4" _x="$5" _w="$6"; shift 6
+        if ! python3 -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+if s.count(sys.argv[3])!=1: sys.exit(1)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${_run}" "${_pmut}" "${_a}" "${_z}"; then record_fail "preflight-pins: (${_n}) setup" "a âncora não casa uma vez: ${_a}"; return; fi
+        _pf_req; [ -z "${_x}" ] || printf '%s\n' "${_x}" >> "${_preq}"; [ "${_x}" != SEM ] || rm -f "${_preq}"
+        _pf_have PyYAML "${_v}"; _pr="$(_pf_pins "${_pmut}" "$@")"
+        if [ "${_pr}" = "${_w}" ]; then record_pass "preflight-pins: (${_n}) o mutante muda o veredito — o caso é load-bearing"
+        else record_fail "preflight-pins: (${_n})" "o mutante deu [${_pr}], esperado [${_w}]: $(head -c 300 "${_pd}/out")"; fi
+      }
+      _pf_mut "p-b-MUT sem a comparação" 'key(have) != key(m[2])' 'False' 6.0.1 '' '0|sel,bench'
+      _pf_mut "p-c-MUT só «abaixo do pino»" 'key(have) != key(m[2])' 'key(have) < key(m[2])' 6.0.6 '' '0|sel,bench'
+      _pf_mut "p-d-MUT sem o requirements não segue" '  if [ ! -f "${PINS_REQ}" ]; then' '  if false; then' 6.0.5 SEM '2|'
+      _pf_mut "p-e-MUT linha ilegível ignorada" 'bad.append(ascii(line[:80])); continue' 'continue' 6.0.5 'PyYAML>=7' '0|sel,bench'
+      _pf_mut "p-a-MUT marcador ignorado" 'use = applies(m[3]) if m[3] else True' 'use = True' 6.0.5 '' '2|'
+      _pf_mut "p-a-MUT2 sem emendar a continuação" 'buf += raw[:-1] + " "; continue' 'raw = raw[:-1]' 6.0.5 '' '2|'
+      _pf_mut "p-f-MUT conferência antes do --stamped" 'if [ "${1:-}" = --stamped ]; then' '_pins_check; if [ "${1:-}" = --stamped ]; then' 6.0.1 '' '2|' --stamped
+      _pf_mut "p-b-MUT2 sem a chamada da conferência" '_pins_check "${1:-}"   #' ':   #' 6.0.1 '' '0|sel,bench'
+      unset -f _pf_have _pf_req _pf_pins _pf_mut
+    fi
+    rm -rf "${_pd}"
+  else record_skip "preflight-pins: (p) ops/testing/preflight-run.sh ausente (adotante) → pulado"; fi
   # (o) O CONJUNTO DA KG-SSOT É DERIVADO (SAC-1130): o preflight-families.sh --kgssot REAL lê o corpo de cada família.
   #     Fixture: alfa chama o vendor, beta o kg-radar, delta o kg-trace.sh (um kg-*.sh do core, achado da passada isolada
   #     de 13/12), eps chama o vendor DEPOIS de um heredoc com «foo() {» e «}» na coluna 0, gama nada ⇒ alfa,beta,delta,eps;
