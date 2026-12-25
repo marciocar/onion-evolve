@@ -2,7 +2,8 @@
 branch: fix/kg-vps-554-pulse-refusal-term
 pr: pendente
 date: 2026-12-24
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 986de2600cad66e926c0294847665ce5e0cef1367405ddcc3c6e15129bd607a1
+reviewed_code_sha256: 69191897c2b9397b62a88c9bf15fafa6ab20ae79e6e625770f1d7625acf12c7f
 reviewed_head: a84ac90b85383fb752341a7ce9eee96d78a14f09
 findings_total: 23
 findings_real: 23
