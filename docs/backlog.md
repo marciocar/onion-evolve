@@ -654,7 +654,7 @@
 | 38.4 | `C_OPCAO_BUILD_PRODUCT_SERVICE` | a2a-backbone-product-2026-11 | OPÇÃO A) Construir o backbone A2A agente-neutro como produto+serviço (self-hostable, governado), definitivo, agora. |
 | 16.0 | `C_OPCAO_INTERNAL_ONLY` | a2a-backbone-product-2026-11 | OPÇÃO B) Só uso interno: dogfood da camada de governança-de-grafo sobre A2A adotado, parqueando produto+serviço. |
 | 9.6 | `E_LACUNAS_A2A_BACKBONE_2026_11` | a2a-backbone-product-2026-11 | Contabilidade da rodada: 44 objeções do Elenxo SOBREVIVENTES, TODAS 44 modeladas como E_OBJECAO_ (0 não modeladas). 8 claims re |
-| 6.8 | `D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130` | a2a-backbone-product-2026-11 | A caixa por membro do onion-bridge#114 entra na ponte por um wrapper do core (ops/bridge-a2a-inbox.sh), não por bloco colado à m |
+| 9.0 | `D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130` | a2a-backbone-product-2026-11 | A caixa por membro do onion-bridge#114 entra na ponte por um wrapper do core (ops/bridge-a2a-inbox.sh), não por bloco colado à m |
 | 5.1 | `E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130` | a2a-backbone-product-2026-11 | Com o layout de hoje da vps-ops, o tasks/get do onion-bridge#114 dá 502 em toda leitura: a conta onion não atravessa done/ e rej |
 | 4.5 | `E_OBJECAO_22_100_COS_SUPPORT_A2A` | a2a-backbone-product-2026-11 | 100+ empresas apoiam A2A (AWS, Cisco, MS, Salesforce, SAP, ServiceNow na massa crítica do padrão aberto): reforça adotar sobre  |
 | 4.5 | `E_OBJECAO_23_SIGNED_AGENT_CARDS_NATIVE` | a2a-backbone-product-2026-11 | Identidade assinada (Signed Agent Cards) é nativa do A2A, logo não se constrói identidade; mas o texto não traz auditoria/cert |
