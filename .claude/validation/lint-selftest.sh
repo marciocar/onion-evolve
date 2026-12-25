@@ -39729,8 +39729,8 @@ _pmw_stub_repo() {  # $1=dir → repo com origin bare, geradores e lint de menti
   # (a defasagem só reprova no regime estrito, como no lint real: fora dele PMW_LINT_RC não vale)
   printf '%s\n' '#!/usr/bin/env bash' 'echo "mode=${ONION_PROJECTION_MODE:-}" >> "${PMW_LOG}"' \
     '[ "${ONION_PROJECTION_MODE:-}" = inpr ] || exit 0' '[ -f lintbad.txt ] && exit 1' 'exit "${PMW_LINT_RC:-0}"' > "${r}/.claude/validation/lint-artifacts.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo "bench=${ONION_SELFTEST_FAMILIES:-ALL}" >> "${PMW_LOG}"' 'exit "${PMW_BENCH_RC:-0}"' > "${r}/.claude/validation/lint-selftest.sh"
-  printf '%s\n' '#!/usr/bin/env bash' 'echo nivel=seletivo; echo familias=nucleo; echo motivo=stub' > "${r}/ops/testing/selftest-pr-selection.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo "bench=${ONION_SELFTEST_FAMILIES:-ALL}" >> "${PMW_LOG}"; echo "bench-args=$*" >> "${PMW_LOG}"' 'exit "${PMW_BENCH_RC:-0}"' > "${r}/.claude/validation/lint-selftest.sh"
+  printf '%s\n' '#!/usr/bin/env bash' 'echo nivel=seletivo; echo "familias=${PMW_FAMS:-nucleo}"; echo motivo=stub' > "${r}/ops/testing/selftest-pr-selection.sh"
   echo "alfa" > "${r}/src.txt"; echo "ALFA" > "${r}/docs/onion/graph.md"
   git -C "${r}" add -A && git -C "${r}" commit -qm base && git -C "${r}" remote add origin "${o}" \
     && git -C "${r}" push -q origin main
@@ -39741,14 +39741,39 @@ _pmw_gh_stub() {  # $1=dir → `gh` de mentira: registra a chamada; com PMW_INTR
 #!/usr/bin/env bash
 echo "gh $*" >> "${PMW_LOG}"
 case "$*" in "issue list"*) echo '[]'; exit 0 ;; esac
-if [ -n "${PMW_INTRUDE_FILE:-}" ] && [ -s "${PMW_INTRUDE_FILE}" ] && [ "$(cat "${PMW_INTRUDE_FILE}")" -gt 0 ]; then
-  case "$*" in *check-runs*selftest-gate*)
-    n="$(cat "${PMW_INTRUDE_FILE}")"; echo $((n - 1)) > "${PMW_INTRUDE_FILE}"
-    w="$(mktemp -d)"; git clone -q "${PMW_ORIGIN}" "${w}/c" && cd "${w}/c" && git config user.email i@i && git config user.name intruso \
-      && echo "intruso ${n}" >> intruso.txt && git add -A && git commit -qm "intruso ${n}" && git push -q origin HEAD:main
-    rm -rf "${w}" ;;
-  esac
-fi
+_intrude() {  # a main anda um commit, enquanto o contador do arquivo for > 0
+  [ -n "${PMW_INTRUDE_FILE:-}" ] && [ -s "${PMW_INTRUDE_FILE}" ] && [ "$(cat "${PMW_INTRUDE_FILE}")" -gt 0 ] || return 0
+  n="$(cat "${PMW_INTRUDE_FILE}")"; echo $((n - 1)) > "${PMW_INTRUDE_FILE}"
+  w="$(mktemp -d)"
+  ( git clone -q "${PMW_ORIGIN}" "${w}/c" && cd "${w}/c" && git config user.email i@i && git config user.name intruso \
+    && echo "intruso ${n}" >> intruso.txt && git add -A && git commit -qm "intruso ${n}" && git push -q origin HEAD:main )
+  rm -rf "${w}"
+}
+# os PRs da entrega por PR (SAC-1533), um por linha em ${PMW_LOG}.prs: head estado cross base oid número. O `list` responde
+# em JSON com os campos do gh; o `create` recusa o 2º PR aberto da mesma branch para a mesma base, como o GitHub.
+h=""; b=""; st=open; p=""
+for a in "$@"; do case "${p}" in --head) h="${a}" ;; --base) b="${a}" ;; --state) st="${a}" ;; esac; p="${a}"; done
+db="${PMW_LOG}.prs"; touch "${db}"
+case "$*" in
+  "pr create"*)
+    [ "${PMW_CREATE:-ok}" = fail ] && { echo "GraphQL: recusado"; exit 1; }
+    [ "${PMW_CREATE:-ok}" = empty ] && exit 0
+    awk -v h="${h}" -v b="${b}" '$1==h && $2=="OPEN" && $3=="false" && $4==b {f=1} END{exit !f}' "${db}" && { echo "a pull request already exists"; exit 1; }
+    n=$(( $(wc -l < "${db}") + 1 ))
+    echo "${h} OPEN false ${b} $(git -C "${PMW_ORIGIN}" rev-parse "refs/heads/${h}") ${n}" >> "${db}"
+    echo "https://example.invalid/o/r/pull/${n}"; exit 0 ;;
+  "pr list"*)
+    [ "${PMW_LIST:-ok}" = fail ] && { echo "HTTP 502" >&2; exit 1; }
+    [ "${PMW_LIST:-ok}" = empty ] && exit 0
+    [ "${PMW_LIST:-ok}" = object ] && { echo '{}'; exit 0; }
+    [ "${PMW_LIST:-ok}" = old-fail ] && [ -z "${h}" ] && { echo "HTTP 502" >&2; exit 1; }
+    [ "${PMW_LIST:-ok}" = tip-gone ] && [ -n "${h}" ] && git -C "${PMW_ORIGIN}" update-ref -d refs/heads/main
+    [ "${PMW_INTRUDE_AT:-}" = list ] && [ -n "${h}" ] && _intrude
+    awk -v h="${h}" -v st="${st}" 'BEGIN{printf "["} (h=="" || $1==h) && (st=="all" || tolower($2)==st) {
+      printf "%s{\"headRefName\":\"%s\",\"state\":\"%s\",\"isCrossRepository\":%s,\"baseRefName\":\"%s\",\"headRefOid\":\"%s\",\"url\":\"https://example.invalid/o/r/pull/%s\"}", s, $1, $2, $3, $4, $5, $6; s="," } END{print "]"}' "${db}"
+    exit 0 ;;
+esac
+case "$*" in *check-runs*selftest-gate*) _intrude ;; esac
 exit 0
 GH
   chmod +x "$1/gh"
@@ -39939,6 +39964,142 @@ run_postmerge_writer_selftests() {
     record_pass "postmerge-writer: (d12) alarme — antes limpo e agora quebrado: revert preparado; antes já quebrado: só avisa, sem revert"
   else record_fail "postmerge-writer: (d12) culpado provado" "revert-quando-provado=${o12} revert-quando-herdado=${o12b}"; fi
 
+  # ── (g) a ENTREGA POR PR (SAC-1533): branch do candidato, PR aberto, a main intocada, re-rodar idempotente ──
+  local rg="${d}/rg" gtip gm0 gm1 gb gsha gpar gfiles gn
+  _pmw_stub_repo "${rg}" >/dev/null 2>&1
+  ( cd "${rg}" && echo theta > src.txt && git commit -qam "fonte sem projeção" && git push -q origin HEAD:main ) >/dev/null 2>&1
+  : > "${log}"; : > "${log}.prs"; gtip="$(git -C "${rg}.origin.git" rev-parse main)"; gb="chore/postmerge-${gtip:0:12}"
+  out="$(_pmw_run "${rg}" "${sut}" --deliver pr)"; gm1="$(git -C "${rg}.origin.git" rev-parse main)"
+  gsha="$(git -C "${rg}.origin.git" rev-parse --verify -q "refs/heads/${gb}" || echo sem-branch)"
+  gpar="$(git -C "${rg}.origin.git" rev-parse -q "${gsha}^" 2>/dev/null || echo sem-pai)"
+  gfiles="$(git -C "${rg}.origin.git" diff --name-only "${gtip}" "${gsha}" 2>/dev/null | paste -sd, -)"
+  if grep -qx 'outcome=pr-aberto' <<< "${out}" && [ "$(cat "${d}/rc")" = 0 ] && [ "${gm1}" = "${gtip}" ] && [ "${gpar}" = "${gtip}" ] \
+     && [ "${gfiles}" = docs/onion/graph.md ] && grep -qx "branch=${gb}" <<< "${out}" && grep -q "^pr=https://" <<< "${out}" \
+     && grep -q "gh pr create .*--head ${gb} --base main" "${log}" && [ "$(git -C "${rg}.origin.git" log -1 --format=%an "${gsha}")" != 'github-actions[bot]' ]; then
+    record_pass "postmerge-writer: (g1) entrega por PR — branch chore/postmerge-<ponta> só com projeção sobre a ponta, PR aberto contra a main, a main não anda, o autor NÃO é o bot do Actions (é o git local; dentro de um commit o hook herda GIT_AUTHOR_NAME)"
+  else record_fail "postmerge-writer: (g1) entrega por PR" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc") main-andou=$([ "${gm1}" = "${gtip}" ] && echo não || echo sim) pai-ok=$([ "${gpar}" = "${gtip}" ] && echo s || echo n) files=${gfiles} autor=$(git -C "${rg}.origin.git" log -1 --format=%an "${gsha}" 2>/dev/null)"; fi
+  # (g2) re-rodar sobre a mesma ponta: a branch é reaproveitada (mesma árvore), o PR não duplica, nada é forçado
+  ( cd "${rg}" && git checkout -q --detach "${gtip}" ) >/dev/null 2>&1
+  : > "${log}"; out="$(_pmw_run "${rg}" "${sut}" --deliver pr)"
+  gn="$(grep -c 'gh pr create' "${log}" || true)"
+  if grep -qx 'outcome=pr-aberto' <<< "${out}" && [ "$(cat "${d}/rc")" = 0 ] && [ "${gn}" = 0 ] \
+     && [ "$(git -C "${rg}.origin.git" rev-parse "refs/heads/${gb}")" = "${gsha}" ] && grep -qx "sha=${gsha}" <<< "${out}"; then
+    record_pass "postmerge-writer: (g2) re-rodar sobre a mesma ponta — reaproveita a branch e o PR aberto: nenhum PR novo, a branch não muda"
+  else record_fail "postmerge-writer: (g2) idempotência" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc") prs-criados=${gn}"; fi
+  # (g3) a branch existe com OUTRO conteúdo: recusa (rc 7), sem sobrescrever
+  ( cd "${rg}" && git checkout -q --detach "${gtip}" && echo outro > docs/onion/graph.md && git commit -qam forasteiro \
+      && git push -q origin "HEAD:refs/heads/forasteiro" ) >/dev/null 2>&1
+  local gfor; gfor="$(git -C "${rg}.origin.git" rev-parse refs/heads/forasteiro)"
+  git -C "${rg}.origin.git" update-ref "refs/heads/${gb}" "${gfor}"; ( cd "${rg}" && git checkout -q --detach "${gtip}" ) >/dev/null 2>&1
+  out="$(_pmw_run "${rg}" "${sut}" --deliver pr)"
+  if grep -qx 'outcome=recusa' <<< "${out}" && [ "$(cat "${d}/rc")" = 7 ] && [ "$(git -C "${rg}.origin.git" rev-parse "refs/heads/${gb}")" = "${gfor}" ]; then
+    record_pass "postmerge-writer: (g3) a branch existe com outro conteúdo — outcome=recusa, rc 7, e a branch fica como estava"
+  else record_fail "postmerge-writer: (g3) branch alheia" "out=$(tr '\n' ' ' <<< "${out}") rc=$(cat "${d}/rc")"; fi
+  # (g4) o uso: --deliver inválido e --deliver pr sem --repo saem rc 2 antes de tocar em nada
+  local g4a=0 g4b=0
+  ( cd "${rg}" && bash "${sut}" run --deliver ftp >/dev/null 2>&1 ) || g4a=$?
+  ( cd "${rg}" && GITHUB_REPOSITORY= bash "${sut}" run --deliver pr >/dev/null 2>&1 ) || g4b=$?
+  # (g5) o corpo do PR diz só o que rodou: com --no-bench, nada de «bancada … verdes»
+  local rg5="${d}/rg5" g5ok=0; _pmw_stub_repo "${rg5}" >/dev/null 2>&1
+  ( cd "${rg5}" && echo omega > src.txt && git commit -qam f && git push -q origin HEAD:main ) >/dev/null 2>&1
+  : > "${log}"; : > "${log}.prs"; _pmw_run "${rg5}" "${sut}" --deliver pr --no-bench >/dev/null
+  grep -q 'gh pr create' "${log}" && grep -q 'bancada NÃO rodou' "${log}" && ! grep -q 'bancada selecionada verdes' "${log}" && g5ok=1
+  if [ "${g5ok}" = 1 ]; then record_pass "postmerge-writer: (g5) --deliver pr --no-bench — o corpo do PR declara que a bancada NÃO rodou (não afirma o que não mediu)"
+  else record_fail "postmerge-writer: (g5) corpo do PR com --no-bench" "$(grep -c 'gh pr create' "${log}") create(s); o corpo afirma bancada verde ou não diz que ela não rodou"; fi
+  if [ "${g4a}/${g4b}" = "2/2" ]; then
+    record_pass "postmerge-writer: (g4) uso — --deliver fora de push|pr e --deliver pr sem --repo: rc 2"
+  else record_fail "postmerge-writer: (g4) uso do --deliver" "inválido=${g4a} sem-repo=${g4b}"; fi
+
+  # (d13) a bancada roda em faixas (`--jobs auto`) na seletiva e na completa. Medido em 2026-12-25 (SAC-1533): 110 famílias
+  # em série levam 3303 s; com 10 trabalhadores, 692 s
+  _pmw_jobs() {  # $1=motor $2=rótulo $3=famílias da seleção → rc 0 se a bancada foi chamada com --jobs auto
+    local rj="${d}/jobs-$2"; _pmw_stub_repo "${rj}" >/dev/null 2>&1
+    ( cd "${rj}" && echo faixas > src.txt && git commit -qam f && git push -q origin HEAD:main ) >/dev/null 2>&1
+    : > "${log}"; PMW_FAMS="$3" _pmw_run "${rj}" "$1" >/dev/null
+    grep -qx 'bench-args=--jobs auto' "${log}"
+  }
+  local jw="${d}/jmut/ops" j1=0 j2=0 j3=0 j4=0; mkdir -p "${jw}" "${d}/jmut/.claude/validation"; cp "${lib}" "${d}/jmut/.claude/validation/onion-regen-lib.sh"
+  _pmw_jobs "${sut}" sel nucleo && j1=1; _pmw_jobs "${sut}" all ALL && j2=1
+  sed '/ONION_SELFTEST_FAMILIES=/s/ --jobs auto//' "${sut}" > "${jw}/sel.sh"; sed '/"${fams}" = ALL/s/ --jobs auto//' "${sut}" > "${jw}/all.sh"
+  cmp -s "${sut}" "${jw}/sel.sh" || _pmw_jobs "${jw}/sel.sh" msel nucleo || j3=1
+  cmp -s "${sut}" "${jw}/all.sh" || _pmw_jobs "${jw}/all.sh" mall ALL || j4=1
+  if [ "${j1}${j2}${j3}${j4}" = 1111 ]; then
+    record_pass "postmerge-writer: (d13) a bancada é chamada com --jobs auto na seletiva e na completa; sem ele, em qualquer das duas, o caso reprova"
+  else record_fail "postmerge-writer: (d13) bancada em faixas" "seletiva=${j1} completa=${j2} mutante-seletiva=${j3} mutante-completa=${j4} (1 = como devia)"; fi
+
+  # ── (h) o CONTRATO da entrega por PR (achados da leitura isolada do SAC-1533, 2026-12-25) ─────────────────
+  # `_pmw_h <caso> <motor>` monta um repo novo e sai 0 só se o motor cumpre o caso. O mesmo caso julga o original (tem
+  # de cumprir) e o mutante da peça que ele guarda (tem de reprovar), então caso que não morde aparece.
+  local hn=0 hr hb ht ho hrc hcase
+  _pmw_h() {
+    local c="$1" w="$2" x other max=3; hn=$((hn + 1)); hr="${d}/h${hn}"; ho=""
+    _pmw_stub_repo "${hr}" >/dev/null 2>&1
+    ( cd "${hr}" && echo "fonte ${c}" > src.txt && git commit -qam f && git push -q origin HEAD:main ) >/dev/null 2>&1
+    ht="$(git -C "${hr}.origin.git" rev-parse main)"; hb="chore/postmerge-${ht:0:12}"; other=1111111111111111111111111111111111111111
+    : > "${log}"; : > "${log}.prs"; : > "${d}/intrude"
+    local PMW_LIST=ok PMW_CREATE=ok PMW_INTRUDE_AT="" PMW_INTRUDE_FILE="${d}/intrude"; export PMW_LIST PMW_CREATE PMW_INTRUDE_AT PMW_INTRUDE_FILE
+    case "${c}" in
+      fork)     echo "${hb} OPEN true main ${other} 901" > "${log}.prs" ;;
+      base)     echo "${hb} OPEN false outra ${other} 902" > "${log}.prs" ;;
+      closed)   echo "${hb} CLOSED false main ${other} 903" > "${log}.prs" ;;
+      old)      printf '%s\n' "chore/postmerge-aaaaaaaaaaaa OPEN false main ${other} 904" "chore/postmerge-bbbbbbbbbbbb OPEN true main ${other} 905" \
+                  "chore/postmerge-cccccccccccc CLOSED false main ${other} 906" "feat/x OPEN false main ${other} 907" > "${log}.prs" ;;
+      list-fail)    PMW_LIST=fail ;;
+      list-empty)   PMW_LIST=empty ;;
+      list-object)  PMW_LIST=object ;;
+      old-unread)   PMW_LIST=old-fail ;;
+      tip-gone)     PMW_LIST=tip-gone ;;
+      create-fail)  PMW_CREATE=fail ;;
+      create-empty) PMW_CREATE=empty ;;
+      moved)    PMW_INTRUDE_AT=list; echo 1 > "${d}/intrude" ;;
+      moved-cap) PMW_INTRUDE_AT=list; echo 9 > "${d}/intrude"; max=2 ;;
+      moved-late)  # a main anda DEPOIS do push da branch: o remoto a move ao receber a 1ª branch do escritor
+        ( cd "${hr}" && echo tarde > tarde.txt && git add tarde.txt && git commit -qm tarde && git push -q origin HEAD:refs/heads/futuro \
+            && git checkout -q --detach "${ht}" ) >/dev/null 2>&1
+        printf '%s\n' '#!/bin/sh' 'while read -r o n r; do case "$r" in refs/heads/chore/*) git update-ref refs/heads/main refs/heads/futuro ;; esac; done' > "${hr}.origin.git/hooks/post-receive"
+        chmod +x "${hr}.origin.git/hooks/post-receive" ;;
+      parent)   # a branch existe com a MESMA árvore do candidato, mas o pai é outro commit
+        x="$( cd "${hr}" && tr a-z A-Z < src.txt > docs/onion/graph.md && git add -A && git commit-tree "$(git write-tree)" -p HEAD~1 -m forjado && git reset -q --hard )"
+        git -C "${hr}" push -q origin "${x}:refs/heads/${hb}" >/dev/null 2>&1 ;;
+      push-no)
+        printf '%s\n' '#!/bin/sh' 'case "$1" in refs/heads/chore/*) echo recusado; exit 1 ;; esac' > "${hr}.origin.git/hooks/update"
+        chmod +x "${hr}.origin.git/hooks/update" ;;
+      oid)      _pmw_run "${hr}" "${sut}" --deliver pr >/dev/null; sed -i "s/^\(.* main\) [0-9a-f]* /\1 ${other} /" "${log}.prs"
+                ( cd "${hr}" && git checkout -q --detach "${ht}" ) >/dev/null 2>&1; : > "${log}" ;;
+    esac
+    ho="$(_pmw_run "${hr}" "${w}" --deliver pr --max-tries "${max}")"; hrc="$(cat "${d}/rc")"
+    local nc nb now; nc="$(grep -c 'gh pr create' "${log}" || true)"; now="$(git -C "${hr}.origin.git" rev-parse -q --verify main || true)"
+    nb="$(git -C "${hr}.origin.git" for-each-ref --format=x 'refs/heads/chore/*' | wc -l)"
+    _h_out() { grep -qx "outcome=$1" <<< "${ho}" && [ "${hrc}" = "$2" ]; }
+    case "${c}" in
+      fork|base)    _h_out pr-aberto 0 && [ "${nc}" = 1 ] && ! grep -qE '^pr=.*/90[12]$' <<< "${ho}" && grep -qE '^pr=https://.*/pull/[0-9]+$' <<< "${ho}" ;;
+      closed)       _h_out recusa 7 && [ "${nc}/${nb}" = 0/0 ] && grep -q '^pr=.*/903$' <<< "${ho}" ;;
+      old)          _h_out pr-aberto 0 && grep -qx 'antigos=https://example.invalid/o/r/pull/904' <<< "${ho}" && ! grep -q 'gh pr close' "${log}" ;;
+      old-unread)   _h_out pr-aberto 0 && grep -qx 'antigos=nao-lidos' <<< "${ho}" ;;
+      list-fail|list-empty|list-object|tip-gone) _h_out erro 9 && [ "${nc}/${nb}" = 0/0 ] && ! grep -q '^pr=' <<< "${ho}" ;;
+      create-fail|create-empty) _h_out erro 9 && ! grep -q '^pr=' <<< "${ho}" ;;
+      moved)        _h_out pr-aberto 0 && [ "${nc}/${nb}" = 1/1 ] && [ "${now}" != "${ht}" ] && grep -qx "branch=chore/postmerge-${now:0:12}" <<< "${ho}" ;;
+      moved-late)   _h_out pr-aberto 0 && [ "${nc}" = 1 ] && [ "${now}" != "${ht}" ] && grep -qx "branch=chore/postmerge-${now:0:12}" <<< "${ho}" ;;
+      moved-cap)    _h_out corrida 6 && [ "${nc}/${nb}" = 0/0 ] ;;
+      parent)       _h_out recusa 7 && [ "${nc}" = 0 ] ;;
+      push-no)      _h_out recusa 7 && [ "${nc}" = 0 ] ;;
+      oid)          _h_out erro 9 && [ "${nc}" = 0 ] ;;
+      *) return 1 ;;
+    esac
+  }
+  for hcase in "fork|PR de fork com o mesmo nome de branch não é o nosso: abre o próprio" "base|PR da branch contra outra base não é a entrega: abre o próprio" \
+    "oid|PR aberto com a cabeça diferente da branch: erro, rc 9" "list-fail|a lista de PRs falhou: erro, rc 9, sem criar nem empurrar" \
+    "list-empty|a lista veio vazia em vez de []: erro, rc 9" "list-object|a lista veio como objeto: erro, rc 9" "tip-gone|a ponta da main não se lê: erro, rc 9, nada sobe" \
+    "old-unread|a lista dos velhos falhou: a entrega vale e diz antigos=nao-lidos" "create-fail|o create falhou: erro, rc 9, nunca pr-aberto" \
+    "create-empty|o create saiu 0 sem URL: erro, rc 9, sem linha pr=" "moved|a main andou antes de abrir: recomeça e entrega sobre a ponta nova, um PR só" \
+    "moved-late|a main andou entre o push da branch e o PR: o PR atrasado não abre" "moved-cap|a main anda sempre: corrida, rc 6, nenhum PR" \
+    "old|PR velho do escritor sai em antigos=, sem fechar; o de fork e o alheio não" "closed|PR da mesma branch já fechado: recusa, rc 7, dizendo qual" \
+    "parent|a branch com a mesma árvore e outro pai: recusa, rc 7" "push-no|o push da branch recusado: recusa, rc 7, sem PR"; do
+    if _pmw_h "${hcase%%|*}" "${sut}"; then record_pass "postmerge-writer: (h-${hcase%%|*}) ${hcase#*|}"
+    else record_fail "postmerge-writer: (h-${hcase%%|*}) ${hcase#*|}" "rc=${hrc} out=$(tr '\n' ' ' <<< "${ho}")"; fi
+  done
+  : > "${d}/intrude"
+
   # ── MUTANTES do motor: cada um tem de reprovar o caso que existe para pegá-lo ────────────────────────────
   local mw="${d}/mut/ops" mr ok_m=0 tot_m=0
   mkdir -p "${mw}" "${d}/mut/.claude/validation"; cp "${lib}" "${d}/mut/.claude/validation/onion-regen-lib.sh"
@@ -39968,6 +40129,49 @@ run_postmerge_writer_selftests() {
     record_pass "postmerge-writer: (mut-force) com --force o commit do intruso some da main — o (d6) pega o mutante pela história"
   else record_fail "postmerge-writer: (mut-force)" "intrusos na main com --force: ${intr} (o mutante não mudou nada, ou o stub não intrudiu)"; fi
   : > "${d}/intrude"
+  # MUTANTES da entrega por PR: a branch vira a main (o (g1) pega: a main anda)
+  local gk=0 gmo gmt
+  sed 's/b="chore\/postmerge-${tip:0:12}"/b="${base}"/' "${sut}" > "${mw}/postmerge-writer.sh"
+  mr="${d}/mpr1"; _pmw_stub_repo "${mr}" >/dev/null 2>&1
+  ( cd "${mr}" && echo iota > src.txt && git commit -qam f && git push -q origin main ) >/dev/null 2>&1
+  gmt="$(git -C "${mr}.origin.git" rev-parse main)"; : > "${log}.prs"
+  gmo="$(_pmw_run "${mr}" "${mw}/postmerge-writer.sh" --deliver pr)"
+  # morto quando o (g1) reprova: a main andou, ou a entrega não saiu como PR (a branch-main existe e recusa)
+  if ! cmp -s "${sut}" "${mw}/postmerge-writer.sh" && { [ "$(git -C "${mr}.origin.git" rev-parse main)" != "${gmt}" ] || ! grep -qx 'outcome=pr-aberto' <<< "${gmo}"; }; then gk=$((gk + 1)); fi
+  if [ "${gk}" = 1 ]; then record_pass "postmerge-writer: (mut-pr) o mutante que troca a branch da entrega pela main reprova o (g1)"
+  else record_fail "postmerge-writer: (mut-pr) branch da entrega" "o mutante sobreviveu, ou a âncora do sed morreu"; fi
+  # um mutante por peça do contrato, julgado pelo caso (h) que a guarda
+  local hk=0 ht_n=0 hm hbad=""
+  while IFS='~' read -r hcase hm; do
+    [ -n "${hcase}" ] || continue
+    ht_n=$((ht_n + 1)); sed "${hm}" "${sut}" > "${mw}/postmerge-writer.sh"
+    if cmp -s "${sut}" "${mw}/postmerge-writer.sh"; then hbad="${hbad} ${hcase}:âncora-morta"
+    elif ! bash -n "${mw}/postmerge-writer.sh" 2>/dev/null; then hbad="${hbad} ${hcase}:não-compila"
+    elif _pmw_h "${hcase}" "${mw}/postmerge-writer.sh"; then hbad="${hbad} ${hcase}:sobreviveu"
+    else hk=$((hk + 1)); fi
+  done <<'HMUT'
+fork~s/p\["isCrossRepository"\] is False and //
+base~s/ and p\["baseRefName"\] == base//
+oid~s/\[ "${oid}" = "${cand}" \] || _erro/true || _erro/
+list-fail~s/|| _erro "não deu para ler os PRs/|| : "/
+list-empty~s/= json.load(sys.stdin)/= json.loads(sys.stdin.read() or "[]")/
+list-object~s/^if not isinstance(prs, list).*/pass/
+tip-gone~s/|| _erro "não li a ponta.*/|| return 1/
+old-unread~s/else old="nao-lidos"/else old=""/
+create-fail~s/_erro "a branch ${b} subiu, mas o PR não abriu: [^;]*;/url=x;/;s/\[ -n "${url}" \] || { echo/true || { echo/
+create-empty~s/\[ -n "${url}" \] || { echo/true || { echo/
+moved~s/^  if _tip_moved .*/  :/
+moved-late~s/^    if _tip_moved .*/    :/
+moved-cap~s/\[ "${ch}" -eq 10 \] || exit "${ch}"/exit 0/
+old~s/"${base}" chore\/postmerge-)"/"${base}" zzz)"/
+closed~s/if \[ -z "${url}" \] \&\& \[ -n "${prs}" \]; then/if false; then/
+parent~s/&& \[ "$(git rev-parse "FETCH_HEAD^")" = "${tip}" \]/\&\& true/
+push-no~s/elif ! out="$(git push "${remote}" "${cand}:refs\/heads\/${b}" 2>&1)"; then/elif git push "${remote}" "${cand}:refs\/heads\/${b}" >\/dev\/null 2>\&1; false; then/
+HMUT
+  : > "${d}/intrude"
+  if [ "${hk}" = "${ht_n}" ] && [ "${ht_n}" = 17 ]; then
+    record_pass "postmerge-writer: (mut-h) 17/17 mutantes do contrato da entrega reprovam, cada um no seu caso (h)"
+  else record_fail "postmerge-writer: (mut-h) mutantes do contrato da entrega" "${hk}/${ht_n} mortos:${hbad}"; fi
   local _sut_code; _sut_code="$(grep -vE '^[[:space:]]*#' "${sut}" || true)"
   if ! grep -qE 'git push[^#]*(--force|-f[[:space:]]|\+refs|\+\$)' <<< "${_sut_code}"; then
     record_pass "postmerge-writer: (d8) o motor não tem push forçado em lugar nenhum"
