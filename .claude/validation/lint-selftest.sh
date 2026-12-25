@@ -75906,7 +75906,9 @@ PRIO = {'SAC-908': 2, 'SAC-909': 3, 'SAC-912': 1, 'SAC-913': 1}   # a escada de 
 json.dump({'query': '', 'count': len(I), 'issues': [{'identifier': i, 'title': ti, 'state': {'name': st, 'type': st}, 'priority': PRIO.get(i, 0)} for i, ti, st in I]},
           open(f'{d}/issues.json', 'w'))
 BP_BL
-  printf '#!/bin/sh\necho x >> "%s/calls"\n[ "$1 $2 $3 $4" = "item.list --state-type backlog,unstarted,triage --with-description" ] || exit 9\ncat "${BP_ISSUES:-%s/issues.json}"\n' "${bl}" "${bl}" > "${bl}/tm.sh"
+  printf '#!/bin/sh\nif [ "$1 $2 $3" = "item.list --state-type started" ]; then echo x >> "%s/calls-wip"; [ -z "${BP_WIPFAIL:-}" ] || exit 1; cat "${BP_WIP:-%s/wip-none.json}"; exit; fi\n' "${bl}" "${bl}" > "${bl}/tm.sh"
+  printf '{"issues": []}\n' > "${bl}/wip-none.json"
+  printf 'echo x >> "%s/calls"\n[ "$1 $2 $3 $4" = "item.list --state-type backlog,unstarted,triage --with-description" ] || exit 9\ncat "${BP_ISSUES:-%s/issues.json}"\n' "${bl}" "${bl}" >> "${bl}/tm.sh"
   printf '#!/bin/sh\necho "erro req-$(date +%%N) Authorization: Bearer lin_api_FAKESECRET123" >&2\nexit 1\n' > "${bl}/tm-varerr.sh"
   printf '#!/bin/sh\necho "nao e json"\n' > "${bl}/tm-junk.sh"
   printf '#!/bin/sh\necho "tm: provedor fora do ar" >&2\nexit 1\n' > "${bl}/tm-fail.sh"
@@ -75964,6 +75966,67 @@ BP_BL
       && grep -q "^gap${T}.*backlog kg-local NÃO MEDIDO (falhou: .*sem-quota-fallback.py ausente)" <<< "${b}"; }
   _bpcase "(ce2) card pronto do armazém local (kg-local) entra na oferta da sessão dona, com a fonte e sem duplicar" \
     "_before = len(CARD_SRC); _ingest(_liss, 'kg-local');" "_before = len(CARD_SRC);" _bp_ce2
+  # (wip1)-(wip7) KG-98: os cards em andamento por dono, provedor + armazém local; só medida, fora do sha
+  local wtl="${sb}/tm-local-wip"; mkdir -p "${wtl}/store" "${wtl}/delivery"
+  python3 - "${bl}" "${NOW}" <<'BP_WIP'
+import datetime, json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+def at(days): return datetime.datetime.fromtimestamp(now - days * 86400, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+def card(i, t, days, st='started'):
+    c = {'identifier': i, 'title': t, 'state': {'name': 'In Progress', 'type': st}}
+    if days is not None: c['updatedAt'] = at(days)
+    return c
+I = [card('SAC-801', '[alpha] um', 1), card('SAC-802', '[alpha] dois', 20), card('SAC-803', '[alpha/beta] de dois donos', 9),
+     card('SAC-804', 'sem prefixo', 7), card('SAC-805', '[gamma] sem data', None), card('SAC-806', '[alpha] repetido no local', 2),
+     card('SAC-807', '[alpha] já feito', 30, 'completed')]
+json.dump({'issues': I}, open(f'{d}/wip.json', 'w'))
+BP_WIP
+  # no armazém local: um em andamento só dele, um com o título de card do provedor em andamento, um já enviado e um pronto
+  local _wt; for _wt in '[beta] só no local|In Progress' '[alpha] repetido no local|In Progress' '[beta] já enviado|In Progress' '[beta] pronto|Backlog'; do
+    KG_TASKS_ROOT="${wtl}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title "${_wt%|*}" --priority 2 --state "${_wt#*|}" >/dev/null 2>&1; done
+  printf '{"remote": "SAC-998", "status": "sent"}\n' > "${wtl}/delivery/KG-vps-3.json"
+  _bpwip() { BATON_TM_PROVIDER=linear BP_WIP="${bl}/wip.json" BP_TMLOCAL="${wtl}" _bpbl "$@"; }
+  _bpwhy() { BP_WHY="$(grep -E '^wip' <<< "$1" | tr '\t' ' ' | tr '\n' '|' | head -c 900)"; }
+  _bp_wip1() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}alpha${T}MEASURED${T}-${T}28800${T}4${T}task-manager${T}sem atualização há mais de 7 d: 2 · mais antigo: SAC-802 (20 d)\$" <<< "${a}"; }
+  _bpcase "(wip1) dono único: total, parados há mais de 7 dias e o mais antigo; o concluído não conta" \
+    "if _wip_state(_it) != 'started': continue" "" _bp_wip1
+  _bpcase "(wip1b) o parado se conta acima de 7 dias" "a > WIP_STALE_DAYS * 86400" "a > 0" _bp_wip1
+  # (wip2) dois donos: conta para os dois, e uma vez no total (6 do provedor + 1 do local)
+  _bp_wip2() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}beta${T}MEASURED${T}-${T}12960${T}2${T}" <<< "${a}" && grep -q "^wip${T}-${T}MEASURED${T}-${T}${T}7${T}" <<< "${a}"; }
+  _bpcase "(wip2) card de dois donos conta para os dois e uma vez no total" \
+    "{o.strip().lower() for o in re.split(r'[/,]', _m.group(1)) if o.strip()} if _m" "{_m.group(1).lower()} if _m" _bp_wip2
+  # (wip3) sem prefixo vai para «sem dono»; 7 dias exatos não é «mais de 7»
+  _bp_wip3() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}sem dono${T}MEASURED${T}-${T}10080${T}1${T}task-manager${T}sem atualização há mais de 7 d: 0 · mais antigo: SAC-804 (7 d)\$" <<< "${a}"; }
+  _bpcase "(wip3) card sem prefixo vai para «sem dono»" "(_own or {WIP_NO_OWNER}," "(_own," _bp_wip3
+  # (wip4) o local soma o que é só dele (beta 2 na wip2) e não repete o card do provedor nem o que já subiu
+  _bpcase "(wip4) card que está no provedor e no armazém local conta uma vez" \
+    " and str(i.get('title') or '') not in _prov_titles]" "]" _bp_wip1
+  _bpcase "(wip4b) o card que só existe no armazém local soma" "for _it in _wip_prov + _wip_local:" "for _it in _wip_prov:" _bp_wip2
+  # (wip5) card sem updatedAt: «não medido», nunca zero
+  _bp_wip5() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}gamma${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido\$" <<< "${a}"; }
+  _bpcase "(wip5) data ausente sai «não medido», nunca zero" "None if _upd is None else max(0, now - _upd)" "0 if _upd is None else max(0, now - _upd)" _bp_wip5
+  # (wip6) leitura do provedor que falha é lacuna dita (PARTIAL com o local, UNMEASURED sem ele), nunca zero
+  _bp_wip6() { local a b m; export BP_WIPFAIL=1; a="$(_bpwip "$1" --tsv)"; m="$(_bpwip "$1" --markdown)"; b="$(BP_TMQF="${sb}/sem-quota-fallback.py" _bpwip "$1" --tsv)"; unset BP_WIPFAIL; _bpwhy "${a}
+${b}"
+    grep -q "^wip${T}-${T}PARTIAL${T}-${T}${T}2${T}.*lacuna: linear NÃO MEDIDO (falhou: tm.sh item.list --state-type started (rc 1))" <<< "${a}" \
+      && grep -q "^wip${T}-${T}UNMEASURED${T}-${T}${T}${T}task-manager${T}em andamento: NÃO MEDIDO" <<< "${b}" \
+      && grep -q '^- em andamento: 2 card(s).*lacuna: linear NÃO MEDIDO' <<< "${m}"; }
+  _bpcase "(wip6) leitura dos cards em andamento que falha é lacuna, nunca zero" "([] if wip_ok else [f'" "([] if True else [f'" _bp_wip6
+  # (wip7) a medida muda e o sha não; duas batidas no mesmo estado leem o provedor uma vez; o --quiet calado traz a linha
+  _bp_wip7() { local st="${sb}/st-wip7-$(date +%N)" a b q; cp -r "${sb}/state-bl" "${st}"; cp -r "${sb}/state-bl" "${st}-b"; rm -f "${bl}/calls-wip"; export BP_ISSUES="${bl}/wip-none.json"
+    a="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_WIP="${bl}/wip.json" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_WIP="${bl}/wip.json" _bpr "$1" --quiet --last-sha "${a:-0}")"; BP_WHY="chamadas $(wc -l < "${bl}/calls-wip")"
+    [ "$(wc -l < "${bl}/calls-wip")" = 1 ] && [ "$(stat -c %a "${st}"/wip-cache-*.json)" = 600 ] || { unset BP_ISSUES; return 1; }
+    b="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}-b" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; unset BP_ISSUES
+    BP_WHY="sha ${a} · sem nada em andamento ${b} · quiet: $(head -c 700 <<< "${q}" | tr '\n' '|')"
+    [ -n "${a}" ] && [ "${a}" = "${b}" ] && [ "$(wc -l <<< "${q}")" = 1 ] && grep -q '· sem mudança.* · em andamento: 6 card(s) · sem atualização há mais de 7 d: 2 (1 sem data, não medido) · alpha 4' <<< "${q}"; }
+  _bpcase "(wip7) a medida não entra no sha nem acorda a batida, e lê o provedor uma vez por cache" \
+    "state = {'s': sorted(" "state = {'wip': len(WIP_CARDS), 's': sorted(" _bp_wip7
+  _bpcase "(wip7b) o cache curto vale para a leitura dos cards em andamento" '$((_now - _wm)) -lt "${_bttl}"' '$((_now - _wm)) -lt 0' _bp_wip7
   # (cf) com oferta pendente o --quiet NÃO cala, mesmo com o sha igual, e lista card, dono e sessão
   _bp_cf() { local st="${sb}/st-cf-$(date +%N)" sha q; cp -r "${sb}/state-bl" "${st}"
     sha="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
