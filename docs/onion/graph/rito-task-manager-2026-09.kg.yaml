@@ -591,6 +591,24 @@ nodes:
       locator: "pergunta com opções de 2026-12-18: «Sobre a pesquisa KG-77 (onion-curation#D_BACKLOG_COMPLEMENTAR_20261218): conciliar medir-limitar × descartar, gaveta segura e rótulo de duas fases»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-18"
       locality: "pessoa"
+  - id: D_WIP_RANGE_3_TO_5_1225
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-25"
+    verified_against: "decisão do maestro em 2026-12-25, nas palavras dele: «limite entre 3 e 5 por dono?» e «pode fazer a faixa de 3 a 5»"
+    label: "Faixa de cards em andamento por dono, igual para todos: até 3 livre, 4 ou 5 aviso, acima de 5 o pulso não oferece card novo ao dono; a fase 1 só avisa e o teto liga depois de uma semana de medida"
+    narrative: "Linha de base medida pelo pulso em 2026-12-25T14:05Z, uma leitura: 14 em andamento (core 7, sem dono 4, factory 1, perf 1, vps-ops 1). Fase 1: o pulso avisa por dono e diz quantos cards o teto teria segurado, sem mudar oferta, DESPACHAR nem escada. Fase 2, a partir de 2027-01-01: ligar o teto nos três, com exceção para prioridade urgente e para pedido do maestro. Os dois números moram em WIP_WARN_DEFAULT e WIP_CAP_DEFAULT do baton-pulse.sh."
+    x_destination: mechanism
+    x_guard: "KG-vps-695"
+    provenance:
+      source: "maestro, na sessão do core"
+      locator: "conversa de 2026-12-25: «limite entre 3 e 5 por dono?» e «pode fazer a faixa de 3 a 5»; o card KG-vps-695 traz as duas frases e a linha de base"
+      method: "testimony: decisão do maestro, 2026-12-25"
+      locality: "pessoa"
 edges:
   # o diagnóstico sustenta as decisões
   - from: E_RITO_COMPLETO_CHAVE_QUEBRADA
@@ -693,4 +711,7 @@ edges:
     edge_type: TRACES_TO
   - from: D_BACKLOG_WIP_OPTION_DRAWER_1218
     to: D_BACKLOG_INFLOW_BRAKE_1217
+    edge_type: TRACES_TO
+  - from: D_WIP_RANGE_3_TO_5_1225
+    to: D_BACKLOG_WIP_OPTION_DRAWER_1218
     edge_type: TRACES_TO

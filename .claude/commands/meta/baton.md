@@ -300,7 +300,14 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   (`fonte linear` ou `fonte kg-local`), e a prioridade segue a mesma régua. Armazém ilegível é lacuna dita, nunca zero.
 - **Em andamento por dono (KG-98).** A seção «Em andamento por dono» do `--markdown` (kind `wip` no `--tsv`, uma linha no
   `--quiet`) conta os cards em andamento pelo mesmo prefixo de dono, quantos estão sem atualização há mais de 7 dias e o
-  mais antigo; é só medida, e **ainda não há limite**: ele se escolhe depois da linha de base (`D_BACKLOG_WIP_OPTION_DRAWER_1218`).
+  mais antigo (`D_BACKLOG_WIP_OPTION_DRAWER_1218`). Desde 2026-12-25 há uma **faixa igual para todos**
+  (`D_WIP_RANGE_3_TO_5_1225`, KG-vps-695): até 3 é livre; 4 ou 5 sai `WIP_WARN` (termine um antes de abrir outro); acima de
+  5 sai `WIP_OVER`. Card «sem dono» também conta, e a cura é dar dono a ele. **A fase 1 só avisa**: a oferta, o DESPACHAR e
+  a escada não mudam, e a linha `WIP_OVER` diz quantos cards o teto teria segurado naquela batida. Leitura parcial sai
+  «pelo menos N», nunca «dentro da faixa». A batida fala quando um dono entra num aviso, sai dele ou passa de um ao outro.
+  Os números moram em `WIP_WARN_DEFAULT` e `WIP_CAP_DEFAULT` do `baton-pulse.sh`; `BATON_WIP_WARN` e `BATON_WIP_CAP` os
+  trocam, e valor inválido sai com rc 2. A fase 2, ligar o teto, vem depois de uma semana de medida (a partir de
+  2027-01-01), com exceção para prioridade urgente e para pedido do maestro.
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
   confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai
   no aviso dele e não ocupa vaga: medido em 2026-11-21, a sessão do core tinha parados de dias atrás, que zerariam as
