@@ -4,17 +4,17 @@ pr: pendente
 date: 2026-12-25
 reviewed_diff_sha256: 1ad87728b9b58fe61d979654f3eba3d2cdefd98f31fc5bbb7fd595e8d564add7
 reviewed_code_sha256: 3a0ea9d70f808ecbfe2aa6b747d10809ed3ceb6c32533f7e4428f24d3b58c031
-reviewed_head: 7bb618636165eb29cf75d313fb05dc7f74f53c7a
-findings_total: 12
-findings_real: 12
+reviewed_head: a5160e8cc1e71420d388def8df68b2631ac8a37f
+findings_total: 13
+findings_real: 13
 findings_blocking: 4
-tokens: 287373
-duration_min: 12
+tokens: 395548
+duration_min: 14
 findings_fixed: 6
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "refutador isolado, duas leituras: a primeira reprovou, a segunda aprovou a cura"
+reviewer: "refutador isolado, três leituras: a primeira reprovou, a segunda aprovou a cura, a terceira aprovou a linha dos tipos do pulso"
 nota: "a segunda leitura foi no commit de antes do rebase; o código é o mesmo, conferido pela identidade do código"
 ---
 
@@ -33,6 +33,9 @@ cada um com caso e mutante. Mais dois não bloqueantes curados: o `status` não 
 
 2ª leitura, APROVADO, com as listas do Unicode instaladas na máquina: 0 de 1.468 sequências ZWJ recusadas.
 
+3ª leitura, só da linha nova do adaptador da cena, APROVADO: os 34 tipos do pulso e os 34 do adaptador são os mesmos, e nenhum
+leitor quebra com `refused` e `epic`. A KG-vps-554 os emitiu sem avisar a lista, e a família `scene` reprovava na main (SAC-1642).
+
 ## Mutantes
 
 Os 109 da família morrem pelo caso que os nomeia, em 3 min 42 s.
@@ -46,3 +49,4 @@ Os 109 da família morrem pelo caso que os nomeia, em 3 min 42 s.
 - Um registro feito à mão com milhares de níveis é aceito e cresce no disco; a pasta é 0700, e o `send` não escreve assim.
 - O ack sem hora conta como dado no prazo se ninguém consultou o `status` antes de o arquivo ir para `_processed/`.
 - `--until` com um caso que não existe roda todos e sai com rc 0; na família isso é falha do mutante.
+- O extrator do caso (v9) só vê o tipo escrito na forma de hoje (`print('tipo\t`); outra forma passaria calada, como antes.
