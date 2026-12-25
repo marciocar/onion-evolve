@@ -50,7 +50,9 @@ addWatcher(taskId, person) → `tm.sh watcher.add <ID> <pessoa>`: `issueSubscrib
 listUnassigned(filter) → `tm.sh assignee.unassigned`: `issues(filter:{assignee:{null:true}})` abertas; TSV, rc 0/3/1/2.
 
 - Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
-  `displayName` exato (sem diferenciar caixa), só se único. Ambíguo ou não achado: rc 1 com as opções, nada escrito.
+  `displayName` exato (sem diferenciar caixa), só se único. Ambíguo, inativo ou não achado: rc 1 com as opções, nada
+  escrito, e o motivo no JSON (`reason: "person"`). UUID ausente: reconhecido pelo erro «Entity not found: User» ou por
+  `user` nulo; a forma real desse erro **não foi medida ao vivo**, só na bancada.
 - `assignee.set`: relido com as pausas do `REREAD_PAUSES`; o responsável que não voltou é rc 1.
 - `watcher.add`: a releitura traz os 100 primeiros `subscribers`; num card com mais, pode não ver a pessoa e sair rc 1.
 - `assignee.unassigned [--team K] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`: fora de

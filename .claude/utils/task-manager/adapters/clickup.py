@@ -138,26 +138,35 @@ class TmError(Exception):
         self.rc = rc
 
 
+class Unreadable(TmError):
+    """A configuração do repo existe e não se lê. Quem lê algo opcional a trata como aviso; para o resto é rc 2, sem traceback."""
+
+
 def _file_value(path, key):
     """Valor de uma chave lido do arquivo COMO DADO (última ocorrência, `export ` e aspas fora)."""
     if not path or not os.path.isfile(path):
         return ""
     last = ""
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            line = raw.rstrip("\r\n")
-            line = re.sub(r"^\s*export\s+", "", line)
-            m = re.match(r"^\s*" + re.escape(key) + r"\s*=\s*(.*)$", line)
-            if not m:
-                continue
-            v = m.group(1)
-            if v.startswith('"'):
-                v = v[1:].split('"', 1)[0]
-            elif v.startswith("'"):
-                v = v[1:].split("'", 1)[0]
-            else:
-                v = re.sub(r"\s+#.*$", "", v).strip()
-            last = v
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError as e:
+        raise Unreadable(f"não consegui ler {key} da configuração do repo ({type(e).__name__}): confira a permissão do "
+                         "arquivo, ou declare a chave no ambiente", 2)
+    for raw in lines:
+        line = raw.rstrip("\r\n")
+        line = re.sub(r"^\s*export\s+", "", line)
+        m = re.match(r"^\s*" + re.escape(key) + r"\s*=\s*(.*)$", line)
+        if not m:
+            continue
+        v = m.group(1)
+        if v.startswith('"'):
+            v = v[1:].split('"', 1)[0]
+        elif v.startswith("'"):
+            v = v[1:].split("'", 1)[0]
+        else:
+            v = re.sub(r"\s+#.*$", "", v).strip()
+        last = v
     return last
 
 
@@ -170,6 +179,8 @@ def _setting(key):
 # (4xx, erro no corpo) ou conexão que nem abriu diz a dúvida, em vez de mandar repetir (SAC-1027). Vem ANTES do detalhe:
 # quem chama corta o stderr em 200 caracteres.
 DOUBT = "; a escrita PODE ter entrado: confira (comment.list, item.read) antes de repetir"
+# A leitura que confere uma escrita já aceita pode falhar de duas formas: erro do provedor ou resposta fora de forma.
+LOST_READ = (TmError, KeyError, TypeError, ValueError, AttributeError)
 _WROTE = []   # escritas que o provedor aceitou nesta execução: a forma inesperada depois delas também é dúvida
 
 
@@ -577,8 +588,12 @@ def _create(o, parent=None):
     created = api("POST", f"/list/{list_id}/task", None, body)
     if not created.get("id"):
         raise TmError(f"o ClickUp não devolveu o id da task criada{DOUBT}")
-    _verify_echo(body, created)
-    done, after = _apply_tags(created["id"], add=tags)
+    try:
+        _verify_echo(body, created)
+        done, after = _apply_tags(created["id"], add=tags)
+    except LOST_READ as e:
+        raise TmError(f"a task {created['id']} ({created.get('url')}) FOI criada, não repita o item.create; o resto do pedido "
+                      f"ficou sem confirmação: {e}", getattr(e, "rc", 1))
     v = _task_view(after or created)
     v["tags_applied"] = done
     return v
@@ -629,7 +644,15 @@ def v_item_create(args):
         o["_assignee_id"] = assignee["id"]
     v = _create(o, o.get("parent"))
     if assignee:
-        got = _ids(_task_raw(v["id"]).get("assignees"))
+        try:
+            got = _ids(_task_raw(v["id"]).get("assignees"))
+            v["verified"] = True
+        except LOST_READ as e:
+            v["verified"] = False
+            # a task existe: sai com id e url e rc 0, como o seguidor que faltou; quem repetisse duplicaria
+            print(f"tm (clickup): aviso: a task {v['id']} ({v.get('url')}) FOI criada, não repita o item.create; a releitura "
+                  f"falhou e o responsável ficou sem confirmação: {e}. Confira com tm.sh assignee.list {v['id']}", file=sys.stderr)
+            got = [assignee["id"]]
         if assignee["id"] not in got:
             raise TmError(f"o ClickUp criou a task {v['id']} e o responsável não voltou (pedido {_label(assignee)})"
                           + ("; o solicitante NÃO foi incluído como seguidor" if requester else "")
@@ -640,7 +663,7 @@ def v_item_create(args):
         try:
             _add_watcher(v["id"], requester)
             v["watcher_applied"] = True
-        except TmError as e:
+        except LOST_READ as e:
             # a task existe e a linha Solicitante: ficou; o seguidor que faltou é dito, nunca calado
             print(f"tm (clickup): aviso: task {v['id']} criada, mas o solicitante não virou seguidor: {e}", file=sys.stderr)
             v["watcher_applied"] = False
@@ -944,7 +967,11 @@ def _person(ref):
 
 def _assignee_guard(o):
     """Task sem responsável: aviso por padrão; recusa (rc 2, antes da rede) só com TM_ASSIGNEE_GUARD=refuse."""
-    mode = (_setting("TM_ASSIGNEE_GUARD") or "warn").strip().lower()
+    try:
+        mode = (_setting("TM_ASSIGNEE_GUARD") or "warn").strip().lower()
+    except Unreadable as e:
+        print(f"tm (clickup): aviso: {e}; a guarda de responsável vale o padrão (warn)", file=sys.stderr)
+        mode = "warn"
     if mode not in GUARD_MODES:
         raise TmError(f"TM_ASSIGNEE_GUARD inválido: '{mode}' (warn, refuse ou off)", 2)
     if o.get("assignee") or mode == "off":

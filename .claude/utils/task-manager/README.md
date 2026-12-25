@@ -188,7 +188,7 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   no local desde o envio e então marca. O portão «buscar antes de abrir» também vê os pendentes.
 - **Mesmo campo editado nos dois lados:** vence o local. Antes, o valor do Linear é guardado num arquivo 0600 em
   `overwritten/`, e o stderr e o `conflicts` do JSON dizem o campo, o id e o caminho. Sem conseguir guardar, não
-  sobrescreve: o card segue pendente, rc 1.
+  sobrescreve: o card segue pendente, rc 1. O responsável é a exceção: vence o do Linear ([`people.md`](people.md#pessoas)).
 - **A origem no id (KG-62, 2026-12-18):** cada máquina tem o próprio armazém, e um `KG-1` da VPS e um `KG-1` do
   notebook eram cards diferentes com o mesmo nome. O card local nasce `KG-<origem>-<n>` (`KG-vps-3`, `KG-nb-3`). A
   origem é um rótulo curto (2 a 8 letras minúsculas), nunca endereço nem hostname, lido de `TM_LOCAL_ORIGIN` ou do

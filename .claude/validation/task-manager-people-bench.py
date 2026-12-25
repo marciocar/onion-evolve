@@ -37,6 +37,7 @@ VENDOR = os.path.join(ROOT, "vendor", "kg-ssot", "tools")
 LIN_KEY = "lin_fake_people"
 CU_TOKEN = "pk_fake_people"
 TEAM = "00000000-0000-4000-8000-00000000000a"
+OLD_UUID = "00000000-0000-4000-8000-0000000000aa"     # usuário inativo, citado pelo id
 HEADER = "id\ttitle\tstate\tcreated_at\turl"
 
 
@@ -46,6 +47,7 @@ def lin_seed():
         {"id": "u-ana", "name": "Ana", "displayName": "ana", "email": "ana@example.com", "active": True},
         {"id": "u-bia1", "name": "Bia", "displayName": "bia", "email": "bia@example.com", "active": True},
         {"id": "u-bia2", "name": "Bia", "displayName": "bia.s", "email": "bia.s@example.com", "active": True},
+        {"id": OLD_UUID, "name": "Saiu", "displayName": "saiu", "email": "saiu@example.com", "active": False},
         {"id": "u-old", "name": "Velho", "displayName": "velho", "email": "velho@example.com", "active": False},
     ]
 
@@ -99,7 +101,9 @@ class LinHandler(http.server.BaseHTTPRequestHandler):
         if "viewer" in q:
             return self._reply({"data": {"viewer": U["u-ana"]}})
         if "user(id" in q:
-            return self._reply({"data": {"user": U.get(v.get("id"))}})
+            if v.get("id") not in U:      # o Linear responde entidade ausente com erro, não com null
+                return self._reply({"errors": [{"message": "Entity not found: User"}]})
+            return self._reply({"data": {"user": U[v["id"]]}})
         if "users(" in q:
             f = v.get("f") or {}
 
@@ -174,7 +178,8 @@ def cu_seed():
                 "tags": [], "url": f"https://app.example/t/{i}", "date_created": "1764547200000", "parent": None}
     tasks = {"t0000001": task("t0000001", (12,)), "t0000002": task("t0000002", (11,)),
              "t0000003": task("t0000003", (), "Solicitante: bia <bia@example.com>\n\ncorpo"), "t0000004": task("t0000004")}
-    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "paged": False, "n": 0}
+    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "paged": False, "n": 0,
+            "blind": False}     # blind: depois de um create, toda leitura de task volta 502
 
 
 class CuHandler(http.server.BaseHTTPRequestHandler):
@@ -207,6 +212,8 @@ class CuHandler(http.server.BaseHTTPRequestHandler):
         if parts == ["user"]:
             return self._reply(200, {"user": M[11]})
         if len(parts) == 2 and parts[0] == "task" and method == "GET":
+            if st["blind"] and st["n"]:
+                return self._reply(502, {"err": "bad gateway"})
             t = T.get(parts[1])
             return self._reply(200, t) if t else self._reply(404, {"err": "Task not found", "ECODE": "ITEM_013"})
         if len(parts) == 2 and parts[0] == "task" and method == "PUT":
@@ -456,6 +463,59 @@ def l_guard_file(d):
     return "" if rc == 2 and n == 0 else f"guarda lida da configuração do repo: rc={rc} requisições={n} {err[:100]}"
 
 
+def _unreadable(d, provider, create_calls):
+    """Configuração que existe e não se lê, com chave e destino no ambiente: a criação simples segue, com aviso."""
+    p = os.path.join(SCRATCH, "ilegivel-remoto.conf")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write("TM_ASSIGNEE_GUARD=refuse\n")
+    env = {"TM_ENV_FILE": p, "HOME": SCRATCH}
+    os.chmod(p, 0)
+    try:
+        if os.access(p, os.R_OK):
+            return "o caso não se monta como root: a configuração ilegível se lê"
+        with Fake(provider) as f:
+            rc, out, _, err = run(d, provider, f, "item.create", "--title", "X", env_extra=env)
+            rcp, _, _, ep = run(d, provider, f, "item.create", "--title", "Y", "--assignee", "ana@example.com", env_extra=env)
+            made = len(create_calls(f))
+            rcr, _, _, er = run(d, provider, f, "item.create", "--title", "Z", env_extra={**env, "TM_ASSIGNEE_GUARD": "refuse"})
+            after = len(create_calls(f))
+            key = {"linear": "LINEAR_API_KEY", "clickup": "CLICKUP_API_TOKEN"}[provider]
+            rck, _, _, ek = run(d, provider, f, "assignee.list", env_extra={**env, key: ""})
+    finally:
+        os.chmod(p, 0o600)
+    return bad([(rc == 0 and out is not None, f"criação simples: rc={rc} {err[-160:]}"),
+                ("não consegui ler" in err and "sem --assignee" in err, f"sem o aviso: {err[-160:]}"),
+                (rcp == 0 and made == 2, f"com --assignee: rc={rcp} creates={made} {ep[-120:]}"),
+                (rcr == 2 and after == made, f"refuse no ambiente: rc={rcr} creates={after} {er[-120:]}"),
+                (rck == 2 and "Traceback" not in ek, f"chave só no arquivo ilegível: rc={rck} {ek[-120:]}")])
+
+
+def l_guard_unreadable(d):
+    return _unreadable(d, "linear", lambda f: f.mutations("issueCreate"))
+
+
+def l_person_uuid(d):
+    ghost = "00000000-0000-4000-8000-0000000000bb"
+    checks = []
+    with Fake("linear") as f:
+        for ref, why in ((OLD_UUID, "inactive"), ("velho@example.com", "inactive"), (ghost, "not_found"), ("Bia", "ambiguous")):
+            rc, out, _, err = run(d, "linear", f, "item.create", "--title", "X", "--requester", ref)
+            got = {k: (out or {}).get(k) for k in ("reason", "role", "person", "why")}
+            checks.append((rc == 1 and got == {"reason": "person", "role": "requester", "person": ref, "why": why},
+                           f"{ref}: rc={rc} {got} {err[-120:]}"))
+        checks.append((not f.mutations("issueCreate"), "escreveu"))
+    return bad(checks)
+
+
+def l_resolve(d):
+    with Fake("linear") as f:
+        rc, out, _, err = run(d, "linear", f, "assignee.list", "--resolve", "me")
+        rcx, _, _, _ = run(d, "linear", f, "assignee.list", "--resolve", "ninguem@example.com")
+        rcu, _, _, _ = run(d, "linear", f, "assignee.list", "--resolve", "me", "--query", "x")
+    return bad([(rc == 0 and out and [p["id"] for p in out["people"]] == ["u-ana"], f"me: rc={rc} {out} {err[:80]}"),
+                (rcx == 1, f"inexistente rc={rcx}"), (rcu == 2, f"--resolve com --query rc={rcu}")])
+
+
 def l_create_bad_person(d):
     with Fake("linear") as f:
         rc, _, _, err = run(d, "linear", f, "item.create", "--title", "X", "--assignee", "ninguem@example.com")
@@ -539,6 +599,28 @@ def c_create_watch_refused(d):
         rc, out, _, err = run(d, "clickup", f, "item.create", "--title", "Nova", "--assignee", "me", "--requester", "bia@example.com")
     return bad([(rc == 0 and out and out.get("watcher_applied") is False, f"rc={rc} {out and out.get('watcher_applied')}"),
                 ("não virou seguidor" in err, f"sem aviso: {err[:120]}")])
+
+
+def c_guard_unreadable(d):
+    return _unreadable(d, "clickup", lambda f: f.calls("POST", "list/"))
+
+
+def c_create_blind(d):
+    with Fake("clickup") as f:
+        f.store["blind"] = True
+        rc, out, _, err = run(d, "clickup", f, "item.create", "--title", "Nova", "--assignee", "ana@example.com",
+                              "--requester", "bia@example.com")
+        posts = f.calls("POST", "list/")
+    return bad([(rc == 0 and out and out.get("id") == "k0000001" and out.get("url") == "https://app.example/t/k0000001",
+                 f"id e url: rc={rc} {out and out.get('id')} {err[:160]}"),
+                (out and out.get("verified") is False, f"verified {out and out.get('verified')}"),
+                ("não repita" in err and "k0000001" in err, f"sem o aviso: {err[:160]}"), (len(posts) == 1, f"{len(posts)} POSTs")])
+
+
+def c_create_tag_lost(d):
+    with Fake("clickup") as f:       # o falso não conhece a rota de tag: 404 depois de a task nascer
+        rc, _, _, err = run(d, "clickup", f, "item.create", "--title", "Nova", "--assignee", "me", "--tags", "x")
+    return bad([(rc == 1, f"rc={rc}"), ("https://app.example/t/k0000001" in err and "não repita" in err, f"não diz que a task existe: {err[-200:]}")])
 
 
 def c_guard_file(d):
@@ -726,6 +808,9 @@ CASES = [
     ("l_create", "linear: item.create com assigneeId, linha Solicitante: e o solicitante inscrito", l_create),
     ("l_guard", "linear: refuse rc 2 sem rede, warn avisa, valor inválido rc 2", l_guard),
     ("l_guard_file", "linear: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo recusa sem rede", l_guard_file),
+    ("l_guard_unreadable", "linear: configuração ilegível não derruba a criação simples; pessoa e guarda pedidas valem", l_guard_unreadable),
+    ("l_person_uuid", "linear: pessoa inativa (e-mail ou UUID), inexistente ou ambígua sai rc 1 com o motivo no JSON", l_person_uuid),
+    ("l_resolve", "linear: assignee.list --resolve devolve a pessoa única, sem escrever", l_resolve),
     ("l_create_bad_person", "linear: --assignee inexistente sai rc 1 sem criar card", l_create_bad_person),
     ("c_set", "clickup: assignee.set substitui por assignees {add, rem} e relê", c_set),
     ("c_unchanged", "clickup: me já responsável não faz PUT", c_unchanged),
@@ -739,6 +824,9 @@ CASES = [
     ("c_list", "clickup: assignee.list relê o solicitante da descrição e lista os membros", c_list),
     ("c_guard_modes", "clickup: warn avisa e cria; valor inválido rc 2", c_guard_modes),
     ("c_guard_file", "clickup: TM_ASSIGNEE_GUARD=refuse lido da configuração do repo recusa sem rede", c_guard_file),
+    ("c_guard_unreadable", "clickup: configuração ilegível não derruba a criação simples; pessoa e guarda pedidas valem", c_guard_unreadable),
+    ("c_create_blind", "clickup: releitura 502 depois do POST devolve id e url, verified false e «não repita»", c_create_blind),
+    ("c_create_tag_lost", "clickup: tag que falha depois do POST diz que a task existe", c_create_tag_lost),
     ("c_create_bad_person", "clickup: --assignee inexistente sai rc 1 sem criar task", c_create_bad_person),
     ("c_unassigned_incomplete", "clickup: medidor que parou no teto de páginas sem achado sai rc 1, nunca 0", c_unassigned_incomplete),
     ("k_create", "kg: item.create grava assignee, requester e o solicitante como seguidor (lido por fora)", k_create),
@@ -788,7 +876,7 @@ MUTANTS = [
     ("kg.py", '    if o.get("assignee") or mode == "off":\n        return', '    if True:\n        return', "k_guard"),
     ("kg.py", '        val = r.stdout.strip() if r.returncode == 0 else ""', '        val = ""', "k_guard_file"),
     ("env-check.sh", "|KG_TASKS_ROOT|TM_ASSIGNEE_GUARD|", "|KG_TASKS_ROOT|", "k_guard_file"),
-    ("linear.py", '    assignee = _person(o["assignee"]) if o.get("assignee") else None', '    assignee = None', "l_create_bad_person"),
+    ("linear.py", '    assignee = _person_as("assignee", o["assignee"]) if o.get("assignee") else None', '    assignee = None', "l_create_bad_person"),
     ("clickup.py", '    assignee = _person(o["assignee"]) if o.get("assignee") else None', '    assignee = None', "c_create_bad_person"),
     ("clickup.py", '    if truncated and not rows:', '    if False:', "c_unassigned_incomplete"),
     ("linear.py", '    if truncated and not nodes:', '    if False:', "l_unassigned_incomplete"),
@@ -797,6 +885,16 @@ MUTANTS = [
     ("kg.py", '            xt["watchers"] = [o["requester"]]', '            pass', "k_create"),
     ("clickup.py", '            return raw.strip()[len(REQUESTER_PREFIX):].strip() if', '            return None if', "c_list"),
     ("kg.py", '    if p.lower() == "me" and os', '    if False and os', "k_me"),
+    ("linear.py", '    except Unreadable as e:', '    except ZeroDivisionError as e:', "l_guard_unreadable"),
+    ("clickup.py", '    except Unreadable as e:', '    except ZeroDivisionError as e:', "c_guard_unreadable"),
+    ("linear.py", '    except OSError as e:\n        raise Unreadable(', '    except ZeroDivisionError as e:\n        raise Unreadable(', "l_guard_unreadable"),
+    ("clickup.py", '    except OSError as e:\n        raise Unreadable(', '    except ZeroDivisionError as e:\n        raise Unreadable(', "c_guard_unreadable"),
+    ("linear.py", '        if not u.get("active", True):', '        if False:', "l_person_uuid"),
+    ("linear.py", '            if not USER_GONE_RE.search(str(e)):', '            if True:', "l_person_uuid"),
+    ("linear.py", '            e.extra["role"] = role', '            pass', "l_person_uuid"),
+    ("linear.py", '    if "resolve" in o:', '    if False:', "l_resolve"),
+    ("clickup.py", '        except LOST_READ as e:\n            v["verified"] = False', '        except ZeroDivisionError as e:\n            v["verified"] = False', "c_create_blind"),
+    ("clickup.py", '    except LOST_READ as e:\n        raise TmError(f"a task', '    except ZeroDivisionError as e:\n        raise TmError(f"a task', "c_create_tag_lost"),
     ("kg.py", '        if r.returncode == 4:', '        if False:', "k_guard_unreadable"),
 ]
 

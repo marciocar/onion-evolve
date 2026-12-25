@@ -143,6 +143,7 @@ class TmError(Exception):
         super().__init__(_scrub(str(msg)))
         self.rc = rc
         self.reason = reason  # "quota" sai no JSON do stdout: o quota-fallback.py lê isto, nunca a prosa
+        self.extra = {}       # reason "person": papel, pessoa e motivo, que saem no mesmo JSON
         self.refused = False  # True = certeza de que a escrita NÃO entrou; na dúvida fica False (SAC-1027)
 
 
@@ -198,26 +199,35 @@ def _error_reason(errors, code=None):
     return None
 
 
+class Unreadable(TmError):
+    """A configuração do repo existe e não se lê. Quem lê algo opcional a trata como aviso; para o resto é rc 2, sem traceback."""
+
+
 def _file_value(path, key):
     """Valor de uma chave lido do arquivo COMO DADO (última ocorrência, `export ` e aspas fora)."""
     if not path or not os.path.isfile(path):
         return ""
     last = ""
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            line = raw.rstrip("\r\n")
-            line = re.sub(r"^\s*export\s+", "", line)
-            m = re.match(r"^\s*" + re.escape(key) + r"\s*=\s*(.*)$", line)
-            if not m:
-                continue
-            v = m.group(1)
-            if v.startswith('"'):
-                v = v[1:].split('"', 1)[0]
-            elif v.startswith("'"):
-                v = v[1:].split("'", 1)[0]
-            else:
-                v = re.sub(r"\s+#.*$", "", v).strip()
-            last = v
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError as e:
+        raise Unreadable(f"não consegui ler {key} da configuração do repo ({type(e).__name__}): confira a permissão do "
+                         "arquivo, ou declare a chave no ambiente", 2)
+    for raw in lines:
+        line = raw.rstrip("\r\n")
+        line = re.sub(r"^\s*export\s+", "", line)
+        m = re.match(r"^\s*" + re.escape(key) + r"\s*=\s*(.*)$", line)
+        if not m:
+            continue
+        v = m.group(1)
+        if v.startswith('"'):
+            v = v[1:].split('"', 1)[0]
+        elif v.startswith("'"):
+            v = v[1:].split("'", 1)[0]
+        else:
+            v = re.sub(r"\s+#.*$", "", v).strip()
+        last = v
     return last
 
 
@@ -888,8 +898,8 @@ def v_item_create(args):
                       "[--priority <p>] [--state <nome>] [--id <uuid>] [--assignee <pessoa>] [--requester <pessoa>]", 2)
     _assignee_guard(o)
     # pessoas resolvidas ANTES da escrita: pessoa ambígua ou inexistente não deixa card pela metade
-    assignee = _person(o["assignee"]) if o.get("assignee") else None
-    requester = _person(o["requester"]) if o.get("requester") else None
+    assignee = _person_as("assignee", o["assignee"]) if o.get("assignee") else None
+    requester = _person_as("requester", o["requester"]) if o.get("requester") else None
     description = o.get("description")
     if requester:
         description = _with_requester_line(description, requester)
@@ -1406,17 +1416,43 @@ def _people_view(u):
     return {"id": u.get("id"), "name": u.get("displayName") or u.get("name"), "email": u.get("email")} if u else None
 
 
+USER_GONE_RE = re.compile(r"Entity not found: User\b")   # o provedor nomeia a ausência com erro, não com null
+
+
+def _no_person(why, ref, msg):
+    """A pessoa pedida não serve (not_found, inactive, ambiguous). Sai no JSON: o quota-fallback.py lê o motivo, nunca a prosa."""
+    err = TmError(msg, reason="person")
+    err.extra = {"role": None, "person": ref, "why": why}
+    return err
+
+
+def _person_as(role, ref):
+    try:
+        return _person(ref)
+    except TmError as e:
+        if e.reason == "person":
+            e.extra["role"] = role
+        raise
+
+
 def _person(ref):
-    """`me`, e-mail, UUID, ou nome/displayName exato e único. Ambíguo ou não achado: rc 1 com as opções."""
+    """`me`, e-mail, UUID, ou nome/displayName exato e único. Ambíguo, inativo ou não achado: rc 1 com as opções."""
     ref = (ref or "").strip()
     if not ref:
         raise TmError("pessoa vazia: passe e-mail, id, nome ou me", 2)
     if ref.lower() == "me":
         return gql("query{ viewer { " + USER_FIELDS + " } }")["viewer"]
     if UUID_RE.match(ref):
-        u = gql("query($id:String!){ user(id:$id){ " + USER_FIELDS + " } }", {"id": ref}).get("user")
+        try:
+            u = gql("query($id:String!){ user(id:$id){ " + USER_FIELDS + " } }", {"id": ref}).get("user")
+        except TmError as e:
+            if not USER_GONE_RE.search(str(e)):
+                raise
+            u = None
         if not u:
-            raise TmError(f"pessoa não encontrada no Linear: id {ref}")
+            raise _no_person("not_found", ref, f"pessoa não encontrada no Linear: id {ref}")
+        if not u.get("active", True):
+            raise _no_person("inactive", ref, f"pessoa não encontrada entre os ativos do Linear: id {ref} está inativo")
         return u
     if "@" in ref:
         flt = {"email": {"eqIgnoreCase": ref}}
@@ -1426,15 +1462,21 @@ def _person(ref):
     active = [n for n in nodes if n.get("active", True)]
     if len(active) == 1:
         return active[0]
+    if nodes and not active:
+        raise _no_person("inactive", ref, f"pessoa não encontrada entre os ativos do Linear: '{ref}' está inativa (veja tm.sh assignee.list)")
     if not active:
-        raise TmError(f"pessoa não encontrada no Linear: '{ref}' (veja tm.sh assignee.list)")
+        raise _no_person("not_found", ref, f"pessoa não encontrada no Linear: '{ref}' (veja tm.sh assignee.list)")
     opts = "; ".join(f"{n.get('displayName') or n.get('name')} <{n.get('email')}> {n['id']}" for n in active)
-    raise TmError(f"pessoa ambígua: '{ref}' casa {len(active)} usuários ({opts}); passe o e-mail ou o id")
+    raise _no_person("ambiguous", ref, f"pessoa ambígua: '{ref}' casa {len(active)} usuários ({opts}); passe o e-mail ou o id")
 
 
 def _assignee_guard(o):
     """Card sem responsável: aviso por padrão; recusa (rc 2, antes da rede) só com TM_ASSIGNEE_GUARD=refuse."""
-    mode = (_setting("TM_ASSIGNEE_GUARD") or "warn").strip().lower()
+    try:
+        mode = (_setting("TM_ASSIGNEE_GUARD") or "warn").strip().lower()
+    except Unreadable as e:
+        print(f"tm (linear): aviso: {e}; a guarda de responsável vale o padrão (warn)", file=sys.stderr)
+        mode = "warn"
     if mode not in GUARD_MODES:
         raise TmError(f"TM_ASSIGNEE_GUARD inválido: '{mode}' (warn, refuse ou off)", 2)
     if o.get("assignee") or mode == "off":
@@ -1512,13 +1554,15 @@ def v_assignee_set(args):
 
 
 def v_assignee_list(args):
-    o, pos = _opts(args, ["query", "limit"])
-    if len(pos) > 1:
-        raise TmError("uso: tm.sh assignee.list [<ID>] [--query <texto>] [--limit N]", 2)
+    o, pos = _opts(args, ["query", "limit", "resolve"])
+    if len(pos) > 1 or ("resolve" in o and len(o) > 1):
+        raise TmError("uso: tm.sh assignee.list [<ID>] [--query <texto>] [--limit N] | assignee.list --resolve <pessoa>", 2)
     if pos:
         if o:
             raise TmError("assignee.list <ID> não aceita filtros: o card tem só as pessoas dele", 2)
         return _people_of(_issue_people(pos[0]))
+    if "resolve" in o:      # quem é a pessoa citada, pela mesma regra do assignee.set, sem escrever nada
+        return {"count": 1, "truncated": False, "people": [_people_view(_person(o["resolve"]))]}
     limit = _non_negative_int("--limit", o.get("limit", "250"))
     flt = {"active": {"eq": True}}
     if o.get("query"):
@@ -1660,7 +1704,9 @@ def main(argv):
         result = fn(argv[1:])
     except TmError as e:
         print(f"tm (linear): {e}", file=sys.stderr)
-        if (e.reason == "quota" and argv[0] in LOCAL_FALLBACK_VERBS) or (e.reason and argv[0] in REASON_VERBS):
+        if e.reason == "person":
+            print(json.dumps({"ok": False, "reason": e.reason, **e.extra}, ensure_ascii=False))
+        elif (e.reason == "quota" and argv[0] in LOCAL_FALLBACK_VERBS) or (e.reason and argv[0] in REASON_VERBS):
             print(json.dumps({"ok": False, "reason": e.reason}))  # nos outros verbos o erro segue com o stdout vazio
         return e.rc
     except (KeyError, TypeError, ValueError, AttributeError) as e:

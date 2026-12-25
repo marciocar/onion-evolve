@@ -123,4 +123,5 @@ foi medido ao vivo**, e o hub relatou em 08/12 que a inclusão de seguidor pela 
   que não seja *closed* pode entrar como aberta sem dono (o Linear e o kg excluem `completed`); conferir ao medir ao vivo.
 - `item.create --assignee --requester`: `assignees: [id]` no POST; o solicitante vira a linha `Solicitante:` no topo
   da descrição e seguidor por `PUT` depois do create (sem `watchers` no create, pela referência). Seguidor não
-  aplicado: `watcher_applied: false` e aviso em stderr, sem desfazer o card.
+  aplicado: `watcher_applied: false` e aviso em stderr, sem desfazer o card. Releitura que falha depois do POST: rc 0
+  com `id`, `url` e `verified: false`, e o aviso de não repetir.
