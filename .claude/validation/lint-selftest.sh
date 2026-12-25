@@ -39570,6 +39570,55 @@ if [ "${SELFTEST_LIST}${SELFTEST_CHILD}" = "00" ]; then echo "=== Onion Lint Sel
 
 # ── QUAIS são as HARD (2026-10-07): o lint grava em ONION_LINT_HARD_FILE só as violações HARD, sem mudar
 #    o formato da linha. O motor (pr-finalize) usa isso para nomear o que reprovou.
+# SAC-1645: `awk … | while … violation` roda o corpo num subprocesso; a violação imprime, o contador do pai não anda e o
+# lint sai verde. A REGRA 17 (HARD) viveu assim de 2026-06-19 a 2026-12-25. (e) mede o contador; (f) proíbe a forma.
+_lint_r17_count() {  # $1=lint-artifacts.sh → "<impressas> <contadas>" da REGRA 17 num frontmatter quebrado
+  local d out; d="$(mktemp -d)"; mkdir -p "${d}/c/commands"
+  printf -- '---\nname: probe\ndescription: a: b\n---\n' > "${d}/c/commands/probe.md"
+  { printf '%s\n' 'set -euo pipefail' 'N=0; violation() { echo HIT; N=$((N+1)); }' '_find() { find "$@"; }' 'mkdir -p "$1/agents"; CLAUDE_DIR="$1"'
+    sed -n '/^check_frontmatter_scalar_colon() {/,/^}/p' "$1"; printf '%s\n' 'check_frontmatter_scalar_colon; echo "N=${N}"'; } > "${d}/run.sh"
+  out="$(bash "${d}/run.sh" "${d}/c" 2>&1)" || true
+  echo "$(grep -c '^HIT$' <<< "${out}" || true) $(sed -n 's/^N=//p' <<< "${out}")"
+  rm -rf "${d}"
+}
+_lint_piped_violation() {  # $1=lint-artifacts.sh → linhas que chamam violation dentro de `| while`/`| {`/`| (`; rc 2 = nada lido
+  python3 -I - "$1" <<'PY'
+import re, sys
+lines = open(sys.argv[1], encoding="utf-8").read().split("\n")
+if sum(1 for x in lines if re.match(r"\s*violation\s", x)) < 50: sys.exit(2)
+for i, line in enumerate(lines):
+    # o pipe do shell vem com espaço dos dois lados nesta casa; `a|b)` de case e `|(` de regex não são pipe
+    m = re.search(r"(?<!\|)\s\|\s+(while|until|for|\{|\()(\s|$)", line) or re.search(r"(?<!\|)\s\|\s*(while)\s", line)
+    if line.lstrip().startswith("#") or not m: continue
+    end = {"{": r"\s*\}", "(": r"\s*\)"}.get(m.group(1), r"\s*done\b")
+    indent = len(line) - len(line.lstrip())
+    for j in range(i, len(lines)):
+        if re.search(r"(^|[;&|{(]|\bdo|\bthen|\belse)\s*violation\s", lines[j]) and not lines[j].lstrip().startswith("#"): print(j + 1)
+        if j > i and (re.match(r"}", lines[j]) or (re.match(end, lines[j]) and len(lines[j]) - len(lines[j].lstrip()) <= indent)): break
+PY
+}
+_lint_lost_count_cases() {
+  local lint="${REPO_ROOT}/.claude/validation/lint-artifacts.sh" m got bad rc=0
+  got="$(_lint_r17_count "${lint}")"
+  if [ "${got}" = "1 1" ]; then record_pass "lint-hard-file: (e) a REGRA 17 impressa também CONTA como HARD"
+  else record_fail "lint-hard-file: (e)" "impressas/contadas=${got}; esperado 1 1"; fi
+  bad="$(_lint_piped_violation "${lint}")" || rc=$?
+  if [ "${rc}" -eq 0 ] && [ -z "${bad}" ]; then record_pass "lint-hard-file: (f) nenhum violation() dentro de pipe no lint"
+  else record_fail "lint-hard-file: (f)" "rc=${rc}; linhas que imprimem e não contam: $(tr '\n' ' ' <<< "${bad}")"; fi
+  # mutante: a forma antiga da REGRA 17, com o corpo de volta no pipe — (e) e (f) têm de reprovar
+  m="$(mktemp)"
+  python3 -I - "${lint}" "${m}" <<'PY'
+import sys
+s = open(sys.argv[1], encoding="utf-8").read(); i = s.index("check_frontmatter_scalar_colon() {"); j = s.index("\n}\n", i)
+f = s[i:j]; g = f.replace('    rows="$(awk', "    awk").replace("' \"${f}\")\"\n    while IFS= read -r badln; do", "' \"${f}\" | while IFS= read -r badln; do").replace('    done <<< "${rows}"', "    done")
+assert g.count('"${f}" | while') == 1 and "rows}" not in g
+open(sys.argv[2], "w", encoding="utf-8").write(s[:i] + g + s[j:])
+PY
+  got="$(_lint_r17_count "${m}")"; bad="$(_lint_piped_violation "${m}")" || true
+  if [ "${got}" = "1 0" ] && [ "$(grep -c . <<< "${bad}")" = 1 ]; then record_pass "lint-hard-file: (g) mutante: o pipe de volta faz (e) e (f) reprovarem"
+  else record_fail "lint-hard-file: (g)" "o mutante sobreviveu: impressas/contadas=${got}, linhas=[${bad}]"; fi
+  rm -f "${m}"
+}
 run_lint_hard_file_selftests() {
   local fx="${REPO_ROOT}/.claude/validation/fixtures/r12-tool-names/bad-provider-mcp.md"
   local good="${REPO_ROOT}/.claude/validation/fixtures/r12-tool-names/good-native.md"
@@ -39595,6 +39644,7 @@ run_lint_hard_file_selftests() {
     record_pass "lint-hard-file: (d) sem a variável o lint chega ao sumário e conta a HARD (não aborta)"
   else record_fail "lint-hard-file: (d) o lint aborta sem a variável" "$(tail -2 <<< "${_noenv}" | tr '\n' ' ')"; fi
   rm -f "${dir}/zz-hard-file-probe.md" "${hf}"
+  _lint_lost_count_cases
   # (c) o motor PEDE a lista e a IMPRIME ao reprovar (registro: arquivo que ninguém lê é recurso morto)
   # (a forma mudou em 2026-10-08, SAC-66: o lint do commit virou a função _lint_in, que recebe o arquivo)
   # O ops/pr-finalize.sh é core-only (não viaja): no adotante o caso não tem objeto (medido no sge, 2026-10-28).
