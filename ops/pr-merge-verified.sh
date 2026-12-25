@@ -27,7 +27,7 @@
 #           repo) na árvore de onde o comando roda, que tem de ser o clone do repo do PR, no head do PR e
 #           limpa; registra no PR que não havia CI. Nunca vale para o core. Leitura que falha = recusa.
 #           Workflow no head com zero lido é "CI que ainda não rodou" = recusa. Neste modo o ops/local-gate.sh
-#           declarado vence o gate vendorizado.
+#           declarado vence o gate vendorizado; o repo adotado que não o declara é recusado na hora (KG-vps-652).
 #   --sync: após PROVAR o merge pelo estado, faz `git checkout main + pull --ff-only` — o sync
 #           gated que substitui o `checkout main` encadeado à mão (que me deixou em main após um
 #           merge recusado, 2026-08-26). Superação de sync-only-after-merge-succeeds, virada mecanismo.
@@ -1932,13 +1932,23 @@ _gate_log() { # $1 = rótulo, stdin = saída → anexa ao log da rodada (cria na
 }
 _gate_cite() { [ -n "${_GATE_LOG}" ] && printf ' Log inteiro do gate local: %s' "${_GATE_LOG}"; }
 _run_local_gate() {
-  local _root="$1" _px="$2" _lint_out _lint_rc _bench_out _bench_rc _bench_pass _g_out _g_rc _hint="" _declared=0
+  local _root="$1" _px="$2" _lint_out _lint_rc _bench_out _bench_rc _bench_pass _g_out _g_rc _role _hint="" _declared=0
   if [ -f "${_root}/ops/local-gate.sh" ]; then
     if [ ! -f "${_root}/.claude/validation/lint-artifacts.sh" ] || [ ! -f "${_root}/.claude/validation/lint-selftest.sh" ]; then _declared=1
     # o porcelain da árvore não vê arquivo não rastreado: só o gate VERSIONADO no head pode vencer o vendorizado
     elif [ "${3:-}" = "declared-first" ] && git -C "${_root}" ls-files --error-unmatch ops/local-gate.sh >/dev/null 2>&1; then _declared=1; fi
   fi
   [ "${3:-}" = "declared-first" ] && _hint=" Se a bancada vendorizada não é satisfazível neste repo, ele declara o próprio gate em ops/local-gate.sh (rc 0 = verde), que vale antes do vendorizado neste modo; o registro no PR diz qual rodou."
+  # (KG-vps-652) repo adotado sem gate declarado: a bancada vendorizada pede peças que só o core tem. Medido em 2026-12-24
+  # no onion-construction: 567 s até a recusa. Recusa antes de rodar; o carimbo sem role vale como adotado, a mesma
+  # leitura do onion-version.sh. Só no modo "repo sem CI"; o CI morto segue pelo gate do Onion. A porta (kind: door) é
+  # projeção gerada, onde um gate declarado à mão se perderia: segue como era.
+  if [ "${3:-}" = "declared-first" ] && [ "${_declared}" -eq 0 ] && [ -f "${_root}/.claude/.onion-version" ] \
+     && ! grep -qE '^kind:[[:space:]]*door' "${_root}/.claude/.onion-version"; then
+    _role="$(awk '/^role:/{print $2; exit}' "${_root}/.claude/.onion-version")"
+    [ "${_role:-adopted}" = "source" ] \
+      || die "${_px}: este repo é '${_role:-adopted}' (.claude/.onion-version) e não declara gate próprio; a bancada vendorizada do Onion pede peças que só o core tem, então nem a rodei. Declare o seu ops/local-gate.sh (rc 0 = verde), versionado no head do PR, e rode de novo."
+  fi
   if [ "${_declared}" -eq 0 ] && [ -f "${_root}/.claude/validation/lint-artifacts.sh" ] && [ -f "${_root}/.claude/validation/lint-selftest.sh" ]; then
     say "    rodando o gate determinístico LOCAL em ${_root} (é ele que substitui o CI; não aceito número citado)"
     _lint_out="$(LC_ALL=C bash "${_root}/.claude/validation/lint-artifacts.sh" 2>&1)"; _lint_rc=$?
