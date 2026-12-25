@@ -39,6 +39,24 @@ def resolve(root="."):
     return None, None
 
 
+def store_tools(root="."):
+    """A pasta do kg_store.py, onde o task manager GRAVA card: (pasta, "vendor" | "source") ou (None, o que falta).
+
+    A ordem é fixa: o vendor, depois o tools/ do próprio repo, e este só quando a raiz é o produto (a tag kg-ssot-v* no
+    spec/release.json): o tools/kg_store.py de outro projeto não roda por engano. A prova é a tag no texto do
+    arquivo; não é barreira contra repo hostil, que já controla os dois. O KG_SSOT_TOOLS não vale aqui, de propósito:
+    ele troca a ferramenta que MEDE, e quem grava é sempre a versão que o repo carrega (SAC-1527)."""
+    vendor, own = os.path.join(root, "vendor", "kg-ssot", "tools"), os.path.join(root, "tools")
+    if os.path.isfile(os.path.join(vendor, "kg_store.py")):
+        return vendor, "vendor"
+    if not os.path.isfile(os.path.join(own, "kg_store.py")):
+        return None, "não há kg_store.py em %s nem em %s" % (vendor, own)
+    if not _is_source_root(root):
+        return None, ("não há kg_store.py em %s, e o de %s não é o da kg-ssot (o spec/release.json da raiz não declara a "
+                      "tag kg-ssot-v*)" % (vendor, own))
+    return own, "source"
+
+
 def tool(root, name):
     """o caminho de uma ferramenta: na pasta resolvida, ou no caminho de hoje (vendor) quando nada casou —
     e aí o chamador mede a ausência como sempre mediu (rc 3 / "não medi"), com a mesma mensagem."""

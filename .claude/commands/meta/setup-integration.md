@@ -140,7 +140,7 @@ KG_TASKS_ROOT=$HOME/.local/share/onion/kg-tasks/<repo>   # absoluto (expanda o $
 - `KG_TASKS_ROOT` segue obrigatório (não há default no código): caminho **recomendado, PROVISÓRIO** `$HOME/.local/share/onion/kg-tasks/<repo>`, combinado com a vps-ops: ele ainda depende da decisão de como sessões em outras máquinas escrevem no armazém (SAC-881, a troca do Linear pelo grafo);
 o primeiro uso de verdade espera o backup cifrado desse caminho (SAC-879)
 - Sem rede e sem chave: cada card vira um grafo `cards/kg-<n>.kg.yaml` no armazém (adapter: `.claude/utils/task-manager/adapters/kg.md`)
-- Exige `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/`; o `--test` abre o armazém e lista
+- Exige `python3`, PyYAML e a kg-ssot vendorizada em `vendor/kg-ssot/` (no repo da própria kg-ssot, o `tools/` dela); o `--test` abre o armazém e lista
 
 **5.1. Modo Offline (sem gerenciador):**
 ```env

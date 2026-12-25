@@ -5,7 +5,7 @@ Executa a decisão D_ONION_TRACKER_SOURCE_WINDOW_SPLIT_1205 (opção A: fonte no
 única). Sobe do spike SAC-837 e segue a topologia MEDIDA em docs/onion/graph/tm-kg-provider-2026-12.kg.yaml
 (D_TM_KG_TOPOLOGIA_CARD_PARTITION_20261207): um armazém por instalação, UM GRAFO POR CARD.
 
-O armazém é o kg_store da kg-ssot (vendor/kg-ssot/tools/kg_store.py), backend `versioned`: a cabeça em disco mais o
+O armazém é o kg_store da kg-ssot (vendor/kg-ssot/tools; no repo da própria kg-ssot, tools/), backend `versioned`: a cabeça em disco mais o
 registro de eventos em `.kg-store/`. Toda gravação passa pelo contrato v4 (MUST) e pela trava do armazém (flock
 exclusivo, um escritor por vez para todas as sessões) com o sha otimista por grafo, logo por card. Sem rede, sem chave.
 
@@ -32,6 +32,7 @@ Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 recusado (confl
 2 uso ou configuração.
 """
 import datetime
+import importlib.util
 import json
 import os
 import pathlib
@@ -44,19 +45,38 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPO = HERE.parents[3]
 # O armazém (kg_store da kg-ssot) e o PyYAML carregam TARDE, no main() e só para os verbos reais (SAC-1191): o
 # --capabilities é a lista do executável, local e sem dependência, e a REGRA 104 o roda também no adotante e na porta
-# sem vendor/kg-ssot/tools. Carregado no topo, o --capabilities saía rc 2 lá e a REGRA 104 reprovava.
+# sem a kg-ssot. Carregado no topo, o --capabilities saía rc 2 lá e a REGRA 104 reprovava.
 kg_store = yaml = LOADER = None
 
 
+def store_tools():
+    """(pasta do kg_store, origem) ou (None, o que falta), pela regra única do utils/kg/kgssot_tools.py (SAC-1527)."""
+    rule = REPO / ".claude" / "utils" / "kg" / "kgssot_tools.py"
+    if rule.is_file():
+        spec = importlib.util.spec_from_file_location("kgssot_tools", rule)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if hasattr(mod, "store_tools"):
+            return mod.store_tools(str(REPO))
+    # cópia parcial, sem a regra (ou com a antiga) que prova o tools/ do repo: só o vendor vale
+    vendor = REPO / "vendor" / "kg-ssot" / "tools"
+    return (str(vendor), "vendor") if (vendor / "kg_store.py").is_file() else (None, f"não há kg_store.py em {vendor}")
+
+
 def load_store():
-    """Carrega kg_store e yaml nos globais; sem a kg-ssot vendorizada ou sem PyYAML sai rc 2 (configuração)."""
+    """Carrega kg_store e yaml nos globais; sem a kg-ssot ou sem PyYAML sai rc 2 (configuração)."""
     global kg_store, yaml, LOADER
-    sys.path.insert(0, str(REPO / "vendor" / "kg-ssot" / "tools"))
+    tools, why = store_tools()
+    if tools is None:
+        print(f"tm(kg): o provider kg exige o kg_store da kg-ssot: {why}. Vendorize a kg-ssot em "
+              f"{REPO / 'vendor' / 'kg-ssot'} e repita. Se o vendor já existe, ele é parcial (o perfil gate não traz o kg_store.py): refaça com kg_vendor.py update --tag <tag> --profile full --source <clone ou URL da kg-ssot>, sem copiar o arquivo à mão", file=sys.stderr)
+        sys.exit(2)
+    sys.path.insert(0, tools)
     try:
         import kg_store as _kg_store
         import yaml as _yaml
-    except ImportError as exc:  # repo sem a kg-ssot vendorizada (porta, adotante) ou sem PyYAML: configuração, rc 2
-        print(f"tm(kg): o provider kg exige a kg-ssot vendorizada em {REPO / 'vendor' / 'kg-ssot'} e o PyYAML; "
+    except ImportError as exc:  # kg-ssot incompleta ou sem PyYAML: configuração, rc 2
+        print(f"tm(kg): o provider kg exige a kg-ssot (procurei em {tools}) e o PyYAML; "
               f"faltou: {exc.name or exc}", file=sys.stderr)
         sys.exit(2)
     kg_store, yaml = _kg_store, _yaml

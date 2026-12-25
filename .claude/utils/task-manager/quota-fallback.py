@@ -8,7 +8,8 @@ ou seja, não ter espaço não é desculpa».
 Contrato (o tm.sh e o create-search-gate.py chamam `quota-fallback.py <provider> <py|sh> <executável> <verbo> [args]`):
   · item.create, hierarchy.subtask_create, comment.add: tenta o remoto. SÓ quando o executável devolve rc ≠ 0 com o JSON
     {"reason": "quota"} grava pelo adapters/kg.py, sai rc 0, avisa no stderr e devolve o id KG-<n> com "pending_sync".
-    Qualquer outro erro passa como veio. Se nem o local grava, o rc é o da recusa: nunca um rc 0 sem registro;
+    Qualquer outro erro passa como veio. Se nem o local grava, o rc é o da recusa: nunca um rc 0 sem registro. Repo sem
+    o kg_store da kg-ssot (nem no vendor, nem no tools/ do próprio produto) sai rc 2 dizendo o que falta (SAC-1527);
   · id KG-<n> do armazém local: pendente opera no local; já enviado vira o id remoto e opera no provider;
   · item.read e hierarchy.subtask_list de card remoto: as subtarefas locais pendentes entram na lista, com "local": true;
   · sync [--dry-run]: sobe os pendentes na ordem em que nasceram. rc 0 nada ficou para trás · 1 algum item falhou e
@@ -39,6 +40,7 @@ card sumir na hora em que o provider está fora. O card antigo KG-<n> segue lido
 import contextlib
 import fcntl
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -65,6 +67,10 @@ class Fail(Exception):
         self.rc = rc
 
 
+class NoStore(Fail):
+    """O repo não tem o kg_store da kg-ssot: falta de instalação (rc 2), e nada se grava até alguém a curar."""
+
+
 def say(msg):
     print(f"tm (local): {msg}", file=sys.stderr)
 
@@ -87,6 +93,30 @@ def root_dir(kind="tm-local", env="TM_LOCAL_ROOT"):
     base = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     slug = re.sub(r"[^A-Za-z0-9._-]", "_", name) or "repo"
     return os.path.join(base, "onion", kind, f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}")
+
+
+def store_tools():
+    """(pasta do kg_store, origem) ou (None, o que falta), pela regra única do utils/kg/kgssot_tools.py. O card-node.py
+    pergunta aqui também (SAC-1527)."""
+    repo = os.path.realpath(os.path.join(HERE, "..", "..", ".."))
+    rule = os.path.join(repo, ".claude", "utils", "kg", "kgssot_tools.py")
+    if os.path.isfile(rule):
+        spec = importlib.util.spec_from_file_location("kgssot_tools", rule)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        if hasattr(mod, "store_tools"):
+            return mod.store_tools(repo)
+    # cópia parcial, sem a regra (ou com a antiga) que prova o tools/ do repo: só o vendor vale
+    vendor = os.path.join(repo, "vendor", "kg-ssot", "tools")
+    found = os.path.isfile(os.path.join(vendor, "kg_store.py"))
+    return (vendor, "vendor") if found else (None, f"não há kg_store.py em {vendor}")
+
+
+def need_store():
+    tools, why = store_tools()
+    if tools is None:
+        raise NoStore(f"este repo não tem o kg_store da kg-ssot, que é o armazém local: {why}. Vendorize a kg-ssot em "
+                      "vendor/kg-ssot, ou libere espaço no provider, e repita o comando. Se o vendor já existe, ele é parcial (o perfil gate não traz o kg_store.py): refaça com kg_vendor.py update --tag <tag> --profile full --source <clone ou URL da kg-ssot>, sem copiar o arquivo à mão", 2)
 
 
 def key_num(key):
@@ -275,6 +305,7 @@ def create(local, remote, verb, args):
         raise Fail(f"{verb} exige --title", 2)
     card, tried, unsaved = None, False, None
     try:
+        need_store()
         with local.lock():
             # relê sob a trava: a mãe pode ter subido enquanto esperávamos, e o id local dela segue valendo
             pkey = parent if parent_entry else (local.mirror(parent) if parent else None)
@@ -321,6 +352,8 @@ def not_recorded(refused, exc, check):
         say(f"não sei se foi gravado no armazém local: antes de repetir, confira: se entrou, {check} ({exc})")
     else:
         say(f"NÃO foi gravado em lugar nenhum: {exc}")
+    if isinstance(exc, NoStore):
+        return exc.rc
     return max(getattr(exc, "rc", 1), 1) if refused is None else refused.returncode     # morto por sinal: rc < 0
 
 
@@ -373,6 +406,7 @@ def comment(local, remote, args):
             return replay(refused)
     check = None
     try:
+        need_store()
         with local.lock():
             key = ident if entry else local.mirror(ident)
             e = local.entry(key)

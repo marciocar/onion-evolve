@@ -60654,15 +60654,15 @@ _family run_backlog_triage_selftests
 
 # tm.sh + quota-fallback.py (2026-12-16, SAC-1294) — OFFLINE: o Linear é um GraphQL falso em loopback com teto de issues. A
 # bancada é .claude/validation/task-manager-quota-fallback-bench.py: a recusa por cota grava no kg local, outro erro não, o
-# sync sobe com mãe, relacionado e comentário, re-rodar e queda no meio não duplicam, sem espaço nada se perde; cópia limpa
-# verde e um mutante por cura.
+# sync sobe com mãe, relacionado e comentário, re-rodar e queda no meio não duplicam, sem espaço nada se perde; o kg_store
+# vem do vendor, senão do tools/ da própria kg-ssot, e sem nenhum sai rc 2 (SAC-1527); cópia limpa verde e um mutante por cura.
 run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
-  local out rc cases=51 muts=122 last
+  local out rc cases=58 muts=151 last
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
-  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (51 casos, 122 mutantes): com o
+  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (58 casos, 151 mutantes): com o
   # antigo (21 e 39), metade dela podia sumir com a família verde (KG-vps-413). Quem acrescenta caso sobe o piso junto.
   _tmq_judge() {  # <rc> <saída> <piso de casos> <piso de mutantes>
     local n_ok n_cases n_kill n_mut

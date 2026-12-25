@@ -38,6 +38,7 @@ SCRATCH = tempfile.mkdtemp(prefix="tm-quota-fallback-bench-")
 JOBS = max(1, min(4, os.cpu_count() or 1))
 TEAM = {"id": "00000000-0000-4000-8000-00000000000a", "key": "SAC", "name": "Sac"}
 AT = "2026-12-16T00:00:00.000Z"
+RULE = os.path.join("..", "kg", "kgssot_tools.py")      # a regra que acha o kg_store (SAC-1527)
 
 
 class Linear:
@@ -287,6 +288,8 @@ def build_tree(dst):
     os.makedirs(os.path.join(tm, "adapters"))
     for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py", "adapters/linear.py", "adapters/kg.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
+    os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
+    shutil.copy2(os.path.join(TM_DIR, RULE), os.path.join(tm, RULE))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(os.path.join(ROOT, "vendor", "kg-ssot", "tools"), os.path.join(dst, "vendor", "kg-ssot", "tools"))
     os.symlink(os.path.join(ROOT, ".claude", "validation"), os.path.join(dst, ".claude", "validation"))
@@ -1301,6 +1304,84 @@ def c_link_kg_provider(tm=None):
          f"o provider kg puro não grava ou não lista a relação: rc {p.returncode} {p.stderr[:200]} {rows.get('KG-1')}")
 
 
+# ── SAC-1527: onde mora o kg_store ────────────────────────────────────────────
+def store_layout(tm, vendor, own):
+    """Um repo novo com a maquinaria sob teste. vendor: tem vendor/kg-ssot/tools. own: None, "product" (a raiz é a
+    kg-ssot), "trap" (a raiz é a kg-ssot, e o kg_store do tools/ se denuncia ao carregar) ou "foreign" (o mesmo
+    kg_store que se denuncia, num repo que não é a kg-ssot)."""
+    repo = os.path.join(tempfile.mkdtemp(dir=SCRATCH), "t")
+    if tm:
+        shutil.copytree(os.path.abspath(os.path.join(tm, "..", "..", "..")), repo, symlinks=True)
+    else:
+        build_tree(repo)
+    kit = os.path.join(ROOT, "vendor", "kg-ssot")
+    if not vendor:
+        os.unlink(os.path.join(repo, "vendor", "kg-ssot", "tools"))
+    if own == "product":
+        os.symlink(os.path.join(kit, "tools"), os.path.join(repo, "tools"))
+    elif own:
+        os.makedirs(os.path.join(repo, "tools"))
+        with open(os.path.join(repo, "tools", "kg_store.py"), "w", encoding="utf-8") as fh:
+            fh.write("raise RuntimeError('ARMADILHA: o tools/ do repo carregou')\n")
+    if own in ("product", "trap"):
+        os.symlink(os.path.join(kit, "spec"), os.path.join(repo, "spec"))
+    return World(os.path.join(repo, ".claude", "utils", "task-manager"))
+
+
+def refused_without_store(w, says):
+    for args in (("item.create", "--title", "Zebra xilofone", "--related", "SAC-1"),
+                 ("hierarchy.subtask_create", "SAC-1", "--title", "Filha"), ("comment.add", "SAC-1", "nota")):
+        w.lin.mode = "quotacomment" if args[0] == "comment.add" else None
+        rc, out, err = w.run(*args)
+        need(rc == 2 and not out and "NÃO foi gravado" in err and says in err and "Vendorize a kg-ssot" in err
+             and "Traceback" not in err, f"{args[0]} sem o kg_store: rc {rc} {out} {err[-500:]}")
+    need(w.root() is None, f"a recusa deixou armazém no disco: {w.root()}")
+
+
+def c_store_none(tm=None):
+    w = store_layout(tm, vendor=False, own=None)
+    refused_without_store(w, "não há kg_store.py em")
+    kg = ["python3", "-I", "-B", os.path.join(w.tm, "adapters", "kg.py")]
+    env = {"PATH": os.environ.get("PATH", ""), "LC_ALL": "C.UTF-8", "KG_TASKS_ROOT": os.path.join(w.state, "kg")}
+    p = subprocess.run([*kg, "--capabilities"], capture_output=True, text=True, env=env, timeout=30)
+    need(p.returncode == 0 and "item.create" in p.stdout.split(), f"--capabilities sem o kg_store: rc {p.returncode} {p.stderr[:200]}")
+    p = subprocess.run([*kg, "item.list"], capture_output=True, text=True, env=env, timeout=30)
+    need(p.returncode == 2 and "Vendorize a kg-ssot" in p.stderr, f"kg.py sem o kg_store: rc {p.returncode} {p.stderr[-300:]}")
+
+
+def c_store_foreign(tm=None):
+    refused_without_store(store_layout(tm, vendor=False, own="foreign"), "não é o da kg-ssot")
+
+
+def saved_local(w):
+    rc, out, err = w.new("Zebra xilofone")
+    need(rc == 0 and out.get("pending_sync") and "ARMADILHA" not in err, f"não gravou no local: rc {rc} {out} {err[-400:]}")
+    need((out.get("node") or {}).get("id") == "KG_1", f"o card-node não achou o mesmo kg_store: {out.get('node')} {err[-300:]}")
+    rc, out, err = w.run("item.read", "KG-1")
+    need(rc == 0 and out.get("title") == "Zebra xilofone", f"o card gravado não se lê: rc {rc} {out} {err[-300:]}")
+
+
+def c_store_own(tm=None):
+    saved_local(store_layout(tm, vendor=False, own="product"))
+
+
+def c_store_both(tm=None):
+    saved_local(store_layout(tm, vendor=True, own="trap"))
+
+
+def c_store_old_rule(tm=None):
+    w = store_layout(tm, vendor=True, own=None)
+    with open(os.path.join(w.tm, RULE), "w", encoding="utf-8") as fh:
+        fh.write("def resolve(root='.'):\n    return None, None\n")
+    saved_local(w)
+    # a mesma regra antiga sem vendor: o kg.py direto diz a cura, como a queda
+    os.unlink(os.path.join(w.tm, "..", "..", "..", "vendor", "kg-ssot", "tools"))
+    env = {"PATH": os.environ.get("PATH", ""), "LC_ALL": "C.UTF-8", "KG_TASKS_ROOT": os.path.join(w.state, "kg")}
+    p = subprocess.run(["python3", "-I", "-B", os.path.join(w.tm, "adapters", "kg.py"), "item.list"],
+                       capture_output=True, text=True, env=env, timeout=30)
+    need(p.returncode == 2 and "--profile full" in p.stderr, f"kg.py sem vendor e com a regra antiga: rc {p.returncode} {p.stderr[-300:]}")
+
+
 CASES = [
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
@@ -1355,6 +1436,11 @@ CASES = [
     ("linksym", "relates simétrica não duplica (Linear e kg) e id de fora em minúscula é recusado (KG-63)", c_link_symmetric),
     ("pushjson", "resposta não-JSON do provider vira falha nomeada, nunca traceback (KG-63)", c_push_not_json),
     ("originnode", "o card local com origem ganha o nó no próprio card e sobe com ele (KG-62, curado no KG-63)", c_origin_node),
+    ("storenone", "repo sem vendor e sem tools: rc 2 com o que falta e a cura, nada no disco, --capabilities rc 0 (SAC-1527)", c_store_none),
+    ("storeforeign", "tools/kg_store.py de outro projeto não carrega: rc 2 dizendo por quê (SAC-1527)", c_store_foreign),
+    ("storeown", "só com tools/, no repo da própria kg-ssot: grava, lê e liga o nó (SAC-1527)", c_store_own),
+    ("storeboth", "com vendor e tools/, vence o vendor (SAC-1527)", c_store_both),
+    ("storeoldrule", "regra antiga, sem store_tools, com vendor: grava, sem traceback (SAC-1527)", c_store_old_rule),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
@@ -1502,6 +1588,18 @@ MUTANTS = [
     ("kg duplica a simétrica", "adapters/kg.py", 'made["created"] = not back and not any(', 'made["created"] = not any(', "linksym"),
     ("id de fora em minúscula", "adapters/kg.py", 'FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-', 'FOREIGN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{0,9}-', "linksym"),
     ("resposta não-JSON derruba o sync", QF, "    try:\n        return json.loads(r.stdout)\n    except ValueError:", "    if True:\n        return json.loads(r.stdout)\n    if False:", "pushjson"),
+    ("sem o kg_store sai o rc da recusa", QF, "    if isinstance(exc, NoStore):\n        return exc.rc\n", "", "storenone"),
+    ("criar não confere o kg_store", QF, "        need_store()\n        with local.lock():\n            # relê", "        with local.lock():\n            # relê", "storenone"),
+    ("comentar não confere o kg_store", QF, "        need_store()\n        with local.lock():\n            key = ident", "        with local.lock():\n            key = ident", "storenone"),
+    ("kg.py não diz a cura", "adapters/kg.py", "    if tools is None:\n", "    if False:\n", "storenone"),
+    ("tools/ de qualquer repo", RULE, "    if not _is_source_root(root):\n", "    if False:\n", "storeforeign"),
+    ("tools/ da kg-ssot ignorado", RULE, '    return own, "source"\n', '    return None, "x"\n', "storeown"),
+    ("kg.py só olha o vendor", "adapters/kg.py", "    tools, why = store_tools()\n", '    tools, why = str(REPO / "vendor" / "kg-ssot" / "tools"), ""\n', "storeown"),
+    ("card-node só olha o vendor", "card-node.py", 'sibling(HERE / "quota-fallback.py").store_tools()', '(None, "x")', "storeown"),
+    ("tools/ vence o vendor", RULE, '    if os.path.isfile(os.path.join(vendor, "kg_store.py")):\n', "    if False:\n", "storeboth"),
+    ("queda quebra com a regra antiga", QF, '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
+    ("kg.py não confere o vendor com a regra antiga", "adapters/kg.py", 'if (vendor / "kg_store.py").is_file() else', "if True else", "storeoldrule"),
+    ("kg.py quebra com a regra antiga", "adapters/kg.py", '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
 ]
 
