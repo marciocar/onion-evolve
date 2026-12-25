@@ -2,7 +2,8 @@
 branch: fix/sac-1592-kg-progress-points
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d8a7d5229ea415aae663112b0cd7f78f0a6691ddc5edc186643de7eac34765bf
+reviewed_code_sha256: 0524b5212f7cdf51117a0de14151dad09832f1fd60349cb7e7f90719de58351d
 reviewed_head: 19cd81dc1f934cf66a08b089046f2ee1486c3bde
 findings_total: 7
 findings_real: 7
