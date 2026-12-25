@@ -9,6 +9,7 @@ related:
   - federation-usage-modes.md
   - multi-repo-federation.md
   - onion-federation-and-adoption.md
+  - ecosystem-channels.md
 ---
 
 # Canais entre sessões e A2A
@@ -33,7 +34,7 @@ repositório de outra sem o dono pedir ou aceitar; ver [one-owner-orchestrated-w
 |---|---|---|---|---|
 | Duas sessões **na mesma máquina e no mesmo usuário do SO** | Socket local do harness (`SendMessage` + `ListAgents`) | nada além do Claude Code | **Sim**, ao vivo | não sai da máquina |
 | Sessões **em máquinas diferentes da mesma pessoa** (mesma conta do claude.ai) | Remote Control, ou sessão na nuvem | assinatura claude.ai e Remote Control ligado | Sim entre sessões com Remote Control; a sessão **na nuvem recebe e não responde** | servidores da Anthropic |
-| **Pessoas ou empresas diferentes** | A2A do Onion (HTTP A2A do bridge, com convite e chave por membro) | convite, par de chaves e pino no registro do receptor | **Ida provada** entre usuários do SO e máquinas diferentes (membro de teste); entre pessoas e empresas, não medida. A volta pela composição completa **não está provada** | o bridge do receptor, numa fila com aceite humano |
+| **Pessoas ou empresas diferentes** | A2A do Onion (HTTP A2A do bridge, com convite e chave por membro) | convite, par de chaves e pino no registro do receptor | **Ida provada** entre usuários do SO e máquinas diferentes (membro de teste); entre pessoas e empresas, não medida. A volta pela composição foi medida entre a VPS e um notebook, mas o critério completo **segue aberto** (§4) | o bridge do receptor, numa fila com aceite humano |
 | **Qualquer caso em que ninguém está online agora** | doc-bridge assíncrono (`inbox/` e `inbound/` + carteiros) | os dois repos na mesma máquina; entre máquinas, o pull autenticado dos anúncios (só core → adotante) ou alguém que transporte o arquivo | Sim, por arquivo, sem pressa | o disco (e o git de cada lado) |
 
 **Regra de bolso:** comece pelo mais próximo. Mesma máquina → socket local. Outra máquina sua → Remote
@@ -181,13 +182,17 @@ manual não a repete.
 **O que ainda NÃO está provado (e por isso não se promete).**
 
 - **A ida e volta viva pela composição do Onion**: o HTTP A2A do bridge entre máquinas **mais** um MCP local
-  na ponta, cuja ferramenta de envio **só grava rascunho** (quem envia é um script que o humano roda). Essa
-  composição está **desenhada e não construída**. O que se mediu em 2026-10-25 foi outra peça, o
+  na ponta, cuja ferramenta de envio **só grava rascunho** (quem envia é um script que o humano roda). A peça
+  existe (`a2a-rt-mcp.py` e `a2a-rt-send.sh`, em `.claude/utils/federation-transport/`), e a ida e volta entre
+  a VPS e o notebook teve rodadas limpas em 2026-10-28 e 2026-11-03, com os negativos. O critério completo
+  **segue aberto**: o canal nativo com o destino fechado rodou em 2026-11-09 e não passou, e a identidade do
+  remetente depois de reiniciar está só em parte provada (nó `Q_IDA_E_VOLTA_VPS_NOTEBOOK_MEDIDA_1027`
+  do grafo de sinais de campo, core-only). O que se mediu em 2026-10-25 foi outra peça, o
   interlink-mcp entre Claude e Codex, e ele mostrou o buraco que a composição precisa fechar: com o Claude
   Code em `bypassPermissions`, a ferramenta de envio manda **sem diálogo**.
 - O critério de aceite dessa ida e volta: com bypass fechando, sem envio automático, o *Always allow* sem
   abrir o envio, nenhuma ferramenta de aceitar exposta ao modelo e a identidade do remetente estável. Ela
-  será medida entre a VPS do core e o notebook local do maestro, em máquinas diferentes (§8).
+  é medida entre a VPS do core e o notebook local do maestro, em máquinas diferentes (§8).
 - **Conversa com fidelidade de conversa.** Com aceite humano a cada mensagem, o humano fica dentro do ciclo.
   A tese do spike, ainda aberta, é que "igual ao canal nativo" é impossível por construção até haver
   consentimento por conversa com expiração.
@@ -317,6 +322,8 @@ diferentes (reabre com a ida e volta viva da composição).
 
 ## 9. Fontes (o que este manual reusa, sem duplicar)
 
+- O mapa de todos os canais, com campainha, fila, Slack, WhatsApp, 3D e o canal entre dev e Brain:
+  [ecosystem-channels.md](ecosystem-channels.md).
 - Matriz de tipos de uso e topologias de sessão: [federation-usage-modes.md](federation-usage-modes.md).
 - Federação por contratos e ledger git: [multi-repo-federation.md](multi-repo-federation.md). Ela descreve a
   federação assíncrona como "sem conexão viva"; o A2A deste manual é a camada de sinais vivos, gated, que

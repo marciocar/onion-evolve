@@ -30,7 +30,9 @@ meta:
   # ═══ TETO anterior: 64 NÓS ═══
   #   1 question + 1 decision(OPEN) + 4 opções + 44 E_OBJECAO (17 confirmadas findings 1-17; 27 open comodismo)
   #   + 1 E_MERCADO + 1 E_LACUNAS + 12 C_SUPERACAO = 64. Nada agregado além do run de 2026-11-14.
-  # ═══ TETO: 72 NÓS (2026-11-30) ═══ +2: o wrapper do drop-in da caixa por membro na ponte (SAC-613, itens 3 e 4
+  # ═══ TETO: 73 NÓS (2026-12-25) ═══ +1: o mapa dos oito canais do ecossistema (SAC-689), ligado às decisões do canal
+  #   dev↔brain daqui. Fica aqui, e não num grafo novo, porque as decisões que ele resume já moram neste.
+  # ═══ TETO anterior: 72 NÓS (2026-11-30) ═══ +2: o wrapper do drop-in da caixa por membro na ponte (SAC-613, itens 3 e 4
   #   do MVP) e o achado de que o tasks/get do onion-bridge#114 dá 502 com done/ e rejected/ da conta da brain em 0750.
   # ═══ TETO anterior: 70 NÓS (2026-11-29) ═══ +1: o formato da lista de revogação (item 1 do MVP do canal dev↔brain),
   #   antecipado de 01/12 para 29/11 sob a batuta dourada do maestro.
@@ -40,6 +42,18 @@ meta:
   #   sessão↔sessão entre o Claude Code dos devs do hub e a brain do hub (Delphi dev-to-brain-channel-1127):
   #   etapas da conta própria da brain, 1º convite e escopo do MVP. O desenho espera a pesquisa da curadoria.
 external_edges:
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: "docs/onion/graph/coordenacao-selos-arquivo-2026-11.kg.yaml#D_SESSION_MESSAGES_BY_NAME_QUEUE_RECEIPT_1120"
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: "docs/onion/graph/coordenacao-selos-arquivo-2026-11.kg.yaml#D_WAHA_INTERNAL_ONLY_OFFICIAL_FOR_CUSTOMERS_1121"
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: "docs/onion/graph/scene-session-signal-2026-12.kg.yaml#D_SSIG_CONTRACT_FILE_LEDGER_POLL_1222"
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: "docs/onion/graph/comms-stable-2026-11.kg.yaml#D_CS_TRES_DEGRAUS_NA_SEGUNDA_1106"
+    edge_type: TRACES_TO
   - from: Q_A2A_BACKBONE_PRODUCT_2026_11
     to: "docs/evolution/research/backbone-piece-shape-2026-11/backbone-piece-shape-2026-11.kg.yaml#Q_BACKBONE_PIECE_SHAPE_2026_11"
     edge_type: TRACES_TO
@@ -1195,6 +1209,23 @@ nodes:
       locator: "onion-bridge src/a2a-member-inbox.ts readTask · onion-vps-ops tools/acts/dev-brain-relay.sh"
       method: "measurement: leitura dos dois códigos e execução do readTask real pelo refutador"
       locality: "repo"
+  - id: E_ECOSYSTEM_CHANNELS_KB_1225
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-25"
+    verified_against: "leitura, em 2026-12-25, dos arquivos versionados do core citados na KB, na base 85c885464; conformance.py capabilities do adapter de WhatsApp rodado no mesmo dia (15 de 17, --strict rc 1). Nenhum serviço vivo foi medido"
+    label: "O ecossistema tem oito canais documentados: mensagem direta, campainha, fila A2A com ponte, correio por arquivo, Slack, WhatsApp, recado pela tela do 3D e o canal dev↔brain. Em todos, mensagem de par é dado e nunca autoriza ato."
+    narrative: "Ordem do maestro (SAC-689), 1ª fatia: a KB e este nó; os dois HTML ficam para a 2ª. A KB diz para que serve cada canal, quem opera, como se confere e o que é ato do maestro. É arquivo irmão da inter-session-channels-a2a.md, que ensina a escolher e usar o canal entre duas sessões; a nova aponta para ela em vez de repetir. Refeita sobre a main: o rascunho de 2026-12-02 cobria quatro famílias e se apoiava em arquivos de outros repositórios. Não conferido: se os serviços estão no ar, o código que mora fora do core, e a ida e volta completa do canal dev↔brain e do recado do 3D."
+    trace: "https://linear.app/sacola/issue/SAC-689"
+    provenance:
+      source: "core (agente de execução do SAC-689)"
+      locator: "docs/knowledge-base/concepts/ecosystem-channels.md"
+      method: "reading: os arquivos do core citados na KB; measurement: o juiz de conformidade do contrato de conversa"
+      locality: "repo"
 edges:
   # SUPPORTS: achados confirmados 1-17 + mercado -> question
   - from: E_OBJECAO_01_CC_TEAMMATES_NATIVE_COORD
@@ -1461,3 +1492,15 @@ edges:
   - from: E_DEV_BRAIN_TASKS_GET_502_ON_BRAIN_OWNED_BOXES_1130
     to: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
     edge_type: CONSTRAINS
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: D_DEV_BRAIN_CHANNEL_DESIGN_1127
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: D_DEV_BRAIN_MVP_SCOPE_1127
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: D_DEV_BRAIN_REVOCATION_LIST_FORMAT_1129
+    edge_type: TRACES_TO
+  - from: E_ECOSYSTEM_CHANNELS_KB_1225
+    to: D_DEV_BRAIN_BRIDGE_INBOX_DROPIN_1130
+    edge_type: TRACES_TO
