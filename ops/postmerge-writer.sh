@@ -33,6 +33,11 @@
 #   contra a main. O merge segue humano. O commit sai com a identidade do git LOCAL (quem empurra é a conta do
 #   maestro, não o bot do Actions); o trailer segue marcando o escritor. Re-rodar sobre a mesma ponta é idempotente:
 #   a branch que já existe com a MESMA árvore é reaproveitada; com árvore diferente, é `recusa` (nada é forçado).
+#   O PR REAPROVEITADO é só o do próprio repo, contra a mesma base e com a cabeça igual ao commit da branch: o de fork
+#   com o mesmo nome de branch não conta. PR FECHADO sem merge na mesma ponta ⇒ `recusa` (rc 7), com a URL dele: quem
+#   fechou decidiu, e re-rodar não desfaz a decisão. Para entregar, reabra-o; a próxima ponta da main tem branch nova.
+#   A MAIN ANDOU antes de o PR abrir ⇒ recomeça da ponta nova, com o teto do --max-tries. Os PRs velhos do escritor
+#   ainda abertos saem em `antigos=` (URLs separadas por espaço; `nao-lidos` se a lista falhou): ninguém os fecha sozinho.
 #   O GATILHO (KG-4): o core avisa «merge <sha>» à sessão do notebook; ela roda `ops/sync-main-worktree.sh` e, num
 #   passo destacado (setsid + log em ~/.local/state/onion/work/onion-evolve/, SAC-1540: o lint estrito do repo
 #   real passa de 10 min), `bash ops/postmerge-writer.sh run --deliver pr --repo marciocar/onion-evolve` numa
@@ -46,9 +51,9 @@
 #        bash ops/postmerge-writer.sh green    --sha <sha> [--repo dono/nome]
 #        bash ops/postmerge-writer.sh --covered
 # Saída: `run` imprime `outcome=<em-dia|escrito|pr-aberto|gerador|lint|bancada|corrida|recusa|erro>` e `sha=<sha>`
-#        no stdout (prontos para o GITHUB_OUTPUT); com --deliver pr, também `branch=` e `pr=<url>`. O raciocínio no stderr.
+#        no stdout (prontos para o GITHUB_OUTPUT); com --deliver pr, também `branch=`, `pr=<url>` e `antigos=`. O raciocínio no stderr.
 # Exit : run → 0 em-dia/escrito/pr-aberto · 3 gerador · 4 lint · 5 bancada · 6 corrida · 7 recusa (push recusado sem ser
-#        non-FF) · 9 erro (encanamento: fetch, checkout, add, commit) · 2 uso. sentinel → 0 em dia (ou defasada dentro do prazo) · 8 defasada além do prazo.
+#        non-FF, branch alheia, PR da ponta já fechado) · 9 erro (encanamento: fetch, checkout, add, commit, PRs ilegíveis, PR que não abriu) · 2 uso. sentinel → 0 em dia (ou defasada dentro do prazo) · 8 defasada além do prazo.
 #        alarm/green → 0 entregue · 1 forge ilegível · 2 uso.
 # =============================================================================
 set -uo pipefail
@@ -127,14 +132,45 @@ _check_run() {  # <repo> <sha> <name> <conclusion> <summary>
 
 _erro() { say "$1"; echo "outcome=erro"; echo "sha=${tip:-}"; exit 9; }
 
+# _own_prs <base> [<prefixo de branch>] — lê o JSON do `gh pr list` no stdin e imprime `estado url cabeça branch`, um por
+# linha, só dos PRs do PRÓPRIO repo contra <base>. rc≠0 se o JSON não se lê ou falta campo: resposta vazia não é «sem PR».
+_own_prs() {
+  python3 -I -c '
+import json, sys
+base, prefix = sys.argv[1], sys.argv[2]
+for p in json.load(sys.stdin):
+    row = (p["state"], p["url"], p["headRefOid"], p["headRefName"])
+    if p["isCrossRepository"] is False and p["baseRefName"] == base and p["headRefName"].startswith(prefix):
+        print(*row)
+' "$1" "${2:-}"
+}
+_PR_FIELDS=state,url,headRefOid,headRefName,isCrossRepository,baseRefName
+
+# _tip_moved <remote> <base> <ponta> → rc 0 = a base andou desde a ponta; ls-remote ilegível é erro, nunca «parada»
+_tip_moved() {
+  local now; now="$(git ls-remote --heads "$1" "refs/heads/$2" | cut -f1)" && [ -n "${now}" ] || _erro "não li a ponta de $1/$2"
+  [ "${now}" != "$3" ] || return 1
+  say "a $2 andou (${3:0:12} → ${now:0:12}) antes de o PR abrir — recomeço da ponta nova"
+}
+
 # _deliver_pr <remote> <base> <repo> <ponta> <candidato> <bancada 0|1> — a entrega por PR (SAC-1533): a branch é do candidato
 # sobre ESSA ponta, nunca a main; a branch que já existe com a mesma árvore é reaproveitada (re-rodar é idempotente),
 # com árvore diferente é recusa; e o PR aberto da branch é reaproveitado, nunca duplicado. Sem --force em nada.
+# rc 10 = a main andou e o chamador recomeça. A leitura dos PRs vem ANTES do push: ilegível, nada sobe.
 _deliver_pr() {
-  local remote="$1" base="$2" repo="$3" tip="$4" cand="$5" ran_bench="$6" b out have url files checked
+  local remote="$1" base="$2" repo="$3" tip="$4" cand="$5" ran_bench="$6" b out have prs url oid files checked old
   # o corpo diz só o que rodou: com --no-bench a bancada NÃO rodou, e o PR não pode afirmar que ela passou
   if [ "${ran_bench}" = 1 ]; then checked="Lint estrito e bancada selecionada verdes"; else checked="Lint estrito verde (bancada NÃO rodou: --no-bench)"; fi
   b="chore/postmerge-${tip:0:12}"
+  prs="$(gh pr list --repo "${repo}" --head "${b}" --state all --limit 100 --json "${_PR_FIELDS}" | _own_prs "${base}")" \
+    || _erro "não deu para ler os PRs da branch ${b} — não empurro nem abro sem saber"
+  url="$(awk '$1=="OPEN"{print $2; exit}' <<< "${prs}")"; oid="$(awk '$1=="OPEN"{print $3; exit}' <<< "${prs}")"
+  if [ -z "${url}" ] && [ -n "${prs}" ]; then
+    url="$(awk 'NR==1{print $2}' <<< "${prs}")"
+    say "o PR desta ponta já foi encerrado ($(awk 'NR==1{print $1}' <<< "${prs}")): ${url} — não abro outro; reabra-o, ou espere a próxima ponta"
+    echo "outcome=recusa"; echo "sha=${tip}"; echo "branch=${b}"; echo "pr=${url}"; return 7
+  fi
+  if _tip_moved "${remote}" "${base}" "${tip}"; then return 10; fi
   have="$(git ls-remote --heads "${remote}" "refs/heads/${b}" | cut -f1)" || _erro "ls-remote de ${remote} falhou"
   if [ -n "${have}" ]; then
     git fetch -q "${remote}" "refs/heads/${b}" || _erro "fetch da branch ${b} falhou"
@@ -149,17 +185,29 @@ _deliver_pr() {
     say "o push da branch ${b} foi recusado: $(head -3 <<< "${out}" | tr '\n' ' ')"
     echo "outcome=recusa"; echo "sha=${tip}"; echo "branch=${b}"; return 7
   fi
-  url="$(gh pr list --repo "${repo}" --head "${b}" --state open --json url --jq '.[0].url // empty' 2>/dev/null)" || url=""
-  if [ -z "${url}" ]; then
+  if [ -n "${url}" ]; then
+    [ "${oid}" = "${cand}" ] || _erro "o PR ${url} está em ${oid:0:12} e a branch ${b} em ${cand:0:12} — não o anuncio como a entrega"
+    say "o PR da branch ${b} já está aberto — reaproveito"
+  else
+    # de novo, porque o push (e o hook dele) leva tempo: a branch que subiu fica, sem PR, e o recomeço usa outra
+    if _tip_moved "${remote}" "${base}" "${tip}"; then say "a branch ${b} ficou no remoto sem PR"; return 10; fi
     files="$(git diff --name-only "${tip}" "${cand}" | sed 's/^/- `/; s/$/`/')"
-    url="$(gh pr create --repo "${repo}" --head "${b}" --base "${base}" --title "${SUBJ}" --body "$(printf '%s\n' \
+    out="$(gh pr create --repo "${repo}" --head "${b}" --base "${base}" --title "${SUBJ}" --body "$(printf '%s\n' \
       "Projeções regeneradas pelo escritor pós-merge sobre a ponta \`${tip:0:12}\` da ${base} (entrega por PR, SAC-1533)." "" \
       "${files}" "" "${checked} nesta árvore antes do push. O merge é humano." "" \
-      "Orquestrado com 🧅 Onion Evolve")" 2>&1 | tail -1)" \
-      || { say "a branch ${b} subiu, mas o PR não abriu: ${url}"; echo "outcome=erro"; echo "sha=${cand}"; echo "branch=${b}"; return 9; }
-  else say "o PR da branch ${b} já está aberto — reaproveito"; fi
+      "Orquestrado com 🧅 Onion Evolve")" 2>&1)" \
+      || { echo "branch=${b}"; _erro "a branch ${b} subiu, mas o PR não abriu: $(tail -1 <<< "${out}")"; }
+    url="$(awk '/^https:\/\/[^ ]+\/pull\/[0-9]+$/{u=$0} END{print u}' <<< "${out}")"
+    [ -n "${url}" ] || { echo "branch=${b}"; _erro "o gh saiu 0 sem devolver a URL do PR da branch ${b} — confira no host antes de re-rodar"; }
+  fi
   say "entregue por PR: ${b} (${cand:0:12}) → ${url}"
-  echo "outcome=pr-aberto"; echo "sha=${cand}"; echo "branch=${b}"; echo "pr=${url}"; return 0
+  # os PRs velhos do escritor, de pontas que a main já passou: só a lista, quem fecha é gente
+  if old="$(gh pr list --repo "${repo}" --state open --limit 1000 --json "${_PR_FIELDS}" | _own_prs "${base}" chore/postmerge-)"; then
+    old="$(awk -v b="${b}" '$4!=b{print $2}' <<< "${old}" | paste -sd' ' -)"
+    [ -z "${old}" ] || say "PR(s) velho(s) do escritor ainda aberto(s), a fechar por quem decide: ${old}"
+  else old="nao-lidos"; say "⚠️  não li os PRs abertos: não sei se há velhos do escritor (a entrega vale)"; fi
+  echo "outcome=pr-aberto"; echo "sha=${cand}"; echo "branch=${b}"; echo "pr=${url}"; [ -z "${old}" ] || echo "antigos=${old}"
+  return 0
 }
 
 cmd_run() {
@@ -232,7 +280,11 @@ cmd_run() {
         && _check_run "${repo}" "${cand}" selftest-gate success "Bancada selecionada (${fams:-pulada}) verde na árvore do escritor pós-merge." \
         || { say "não consegui publicar os checks exigidos — sem eles o ruleset recusa; não empurro"; echo "outcome=recusa"; echo "sha=${tip}"; exit 7; }
     fi
-    if [ "${deliver}" = pr ]; then _deliver_pr "${remote}" "${branch}" "${repo}" "${tip}" "${cand}" "${bench}"; exit $?; fi
+    if [ "${deliver}" = pr ]; then
+      ch=0; _deliver_pr "${remote}" "${branch}" "${repo}" "${tip}" "${cand}" "${bench}" || ch=$?
+      [ "${ch}" -eq 10 ] || exit "${ch}"
+      continue
+    fi
     # fast-forward, NUNCA --force: a main que andou recusa o push, e isso é a corrida, não um erro
     if out="$(git push "${remote}" "${cand}:refs/heads/${branch}" 2>&1)"; then
       say "empurrado: ${branch} ${tip:0:12} → ${cand:0:12}"
