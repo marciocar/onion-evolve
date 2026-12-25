@@ -17,6 +17,7 @@ Três partes, no molde das bancadas do Linear e do ClickUp:
   3. MUTANTES: cada um reverte UMA cura na cópia e EXIGE que o caso dela reprove.
 Saída: `ok   …` por caso verde, `FALHA (n):` no fim com `- …` por vermelho; última linha com as contagens; rc 0 ou 1.
 """
+import concurrent.futures
 import glob
 import json
 import os
@@ -667,32 +668,49 @@ def c_minidoor(tm):
     return None
 
 
+def one_plugin(name):
+    """Monta um plugin e devolve o que falhou nele, ou None. Montagem, armazém e controles são só deste plugin."""
+    mkt = os.path.join(ROOT, ".claude", "utils", "marketplace")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ONION_PLUGIN_")}
+    dst = tempfile.mkdtemp(dir=SCRATCH)
+    p = subprocess.run(["bash", os.path.join(mkt, "assemble-plugin.sh"), os.path.join(mkt, "verticals", f"{name}.manifest.sh"),
+                        ROOT, os.path.join(dst, name)], capture_output=True, text=True, timeout=300, env=env, cwd=ROOT)
+    t = os.path.join(dst, name, "utils", "task-manager")
+    adapter = os.path.join(t, "adapters", "kg.py")
+    if p.returncode != 0 or not os.path.isfile(adapter):
+        return f"{name}: a montagem saiu rc {p.returncode} sem o adapters/kg.py: {p.stderr[-120:]}"
+    os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
+    os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
+    root = new_root()
+    for a in (["item.create", "--title", "plugin"], ["item.list"]):
+        rc, _, err = run(t, root, *a)
+        if rc != 0:
+            return f"{name}: {a[0]} saiu rc {rc}: {err[-160:]}"
+    src = open(adapter, encoding="utf-8").read()
+    good = 'YAML_TEXT = HERE.parents[1] / "kg" / "yaml_text.py"'
+    if src.count(good) != 1:
+        return f"{name}: a âncora do mutante sumiu do adapter ({src.count(good)}×)"
+    with open(adapter, "w", encoding="utf-8") as fh:
+        fh.write(src.replace(good, 'YAML_TEXT = REPO / ".claude" / "utils" / "kg" / "yaml_text.py"'))
+    if run(t, root, "item.list")[0] == 0:
+        return f"{name}, mutante: procurar em .claude/ dentro do plugin não reprovou"
+    with open(adapter, "w", encoding="utf-8") as fh:
+        fh.write(src)
+    os.remove(os.path.join(dst, name, "utils", "kg", "yaml_text.py"))
+    rc, _, err = run(t, root, "item.list")
+    if rc != 2 or "yaml_text" not in err or "Traceback" in err:
+        return f"{name}, controle: sem o yaml_text.py saiu rc {rc} ({err[-120:]}), esperado 2 nomeando-o"
+    return None
+
+
 def c_plugin(tm):
     """Os plugins que levam o provider (SAC-1366): montados de verdade, com a kg-ssot onde a mensagem do adapter manda,
     criam e listam. No plugin não há .claude/, e o montador reescreve todo caminho .claude/ que o arquivo cite."""
     if not is_source():
         return SKIP
-    mkt = os.path.join(ROOT, ".claude", "utils", "marketplace")
-    env = {k: v for k, v in os.environ.items() if not k.startswith("ONION_PLUGIN_")}
-    for name in ("onion", "onion-engineering", "onion-product"):
-        dst = tempfile.mkdtemp(dir=SCRATCH)
-        p = subprocess.run(["bash", os.path.join(mkt, "assemble-plugin.sh"), os.path.join(mkt, "verticals", f"{name}.manifest.sh"),
-                            ROOT, os.path.join(dst, name)], capture_output=True, text=True, timeout=180, env=env, cwd=ROOT)
-        t = os.path.join(dst, name, "utils", "task-manager")
-        if p.returncode != 0 or not os.path.isfile(os.path.join(t, "adapters", "kg.py")):
-            return f"{name}: a montagem saiu rc {p.returncode} sem o adapters/kg.py: {p.stderr[-120:]}"
-        os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
-        os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
-        root = new_root()
-        for a in (["item.create", "--title", "plugin"], ["item.list"]):
-            rc, _, err = run(t, root, *a)
-            if rc != 0:
-                return f"{name}: {a[0]} saiu rc {rc}: {err[-160:]}"
-        os.remove(os.path.join(dst, name, "utils", "kg", "yaml_text.py"))
-        rc, _, err = run(t, root, "item.list")
-        if rc != 2 or "yaml_text" not in err or "Traceback" in err:
-            return f"{name}, controle: sem o yaml_text.py saiu rc {rc} ({err[-120:]}), esperado 2 nomeando-o"
-    return None
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as ex:
+        bad = [w for w in ex.map(one_plugin, ("onion", "onion-engineering", "onion-product")) if w]
+    return "; ".join(bad) or None
 
 
 CASES = [
