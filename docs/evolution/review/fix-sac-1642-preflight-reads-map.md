@@ -2,7 +2,8 @@
 branch: fix/sac-1642-preflight-reads-map
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 2008e0a2dc7d06c053bc8004ce9f997434c4c713c9ad01033a211d4328ce032b
+reviewed_code_sha256: c6a32acc7ccd44a1ef166e58d2611ecbc1fd690bcf2a4cd463030ed482635533
 reviewed_head: 2ed2f4d7ee21f0a32b2f66ba0c2ff2e5d6d2d121
 findings_total: 11
 findings_real: 11
