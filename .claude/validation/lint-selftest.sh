@@ -86841,7 +86841,7 @@ _family run_scene_tour_selftests
 # session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
 # do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator, a resposta ao recado e o
 # recado levado pelo core a outra máquina (KG-vps-655), o `notified` do send e o `watch` (KG-vps-631); a corrida de dois
-# reply, o ack tardio, o emoji composto e o registro malformado (SAC-1634).
+# reply, o ack tardio, o emoji composto e o registro malformado (SAC-1634); as referências da resposta (KG-vps-680).
 run_session_signal_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
   if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
@@ -86965,7 +86965,27 @@ run_session_signal_selftests() {
                 '"; sem o registro de comandos da página|"; tudo certo|watch: sem o registro de comandos' \
                 'if not low <= value <= high:|if False:|watch: --every e --max fora da faixa' \
                 '    out = dict(seen)|    out = {}|watch: registro cortado no meio' \
-                'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via')
+                'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via' \
+                '**({"refs": refs} if refs else {})}|}|reply com referência: os quatro tipos' \
+                'doc=https://…|link=https://…|o recado ensina as referências' \
+                '**({"refs": refs} if refs else {})}|"refs": refs}|reply sem referência, depois das recusas' \
+                '    refs = check_refs([split_ref(raw) for raw in a.ref or []])|    refs = [split_ref(raw) for raw in a.ref or []]|reply com referência: os quatro tipos' \
+                '    refs = check_refs([split_ref(raw) for raw in a.ref or []])|    with ledger_lock(ledger_path(a.id)): refs = check_refs([split_ref(raw) for raw in a.ref or []])|referência recusada: rc 2' \
+                'r"https://[A-Za|r"https?://[A-Za|referência: http e outro esquema' \
+                'r"https://[A-Za|r"https://([^/@]*@)?[A-Za|referência: usuário ou senha na URL' \
+                'r"https://[A-Za|r"https://.*[A-Za|referência: URL sem host' \
+                '"doc": (URL_RE, 500)|"doc": (URL_RE, 501)|referência: URL sem host' \
+                'form.fullmatch(parts[0])|form.match(parts[0])|referência: id de card fora da forma' \
+                '        if "\n" in part:|        if False:|referência: quebra de linha recusa' \
+                '        check_chars(part)|        pass|referência: cerca, controle e invisível' \
+                'REF_FORMS = {"card"|REF_FORMS = {"link": (URL_RE, 500), "card"|referência: tipo desconhecido' \
+                '        if not part or|        if|referência: valor ou rótulo vazio' \
+                'REFS_MAX, LABEL_MAX = 5, 80|REFS_MAX, LABEL_MAX = 5, 81|referência: o teto do result é 200' \
+                'if len(rows) > REFS_MAX:|if False:|referência: cinco passam e a sexta' \
+                'if len(rows) > REFS_MAX:|if len(rows) >= REFS_MAX:|referência: cinco passam e a sexta' \
+                'if any(ref in refs[:i] for|if any(False for|referência: a repetida idêntica' \
+                'not stored_refs_ok(answer["refs"])|False|registro malformado: status e reply' \
+                ' for r in refs]) == refs| for r in refs])|registro malformado: status e reply')
   mkdir "${tmp}/base"
   ( _rc=0; TMPDIR="${tmp}/base" LC_ALL=C python3 -I "${helper}" --selftest > "${tmp}/base/out" 2>&1 || _rc=$?; printf '%s' "${_rc}" > "${tmp}/base/rc" ) &
   for i in "${!specs[@]}"; do
