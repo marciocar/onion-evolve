@@ -2,9 +2,8 @@
 branch: feat/sac-1533-postmerge-pr-delivery
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: a4b21dfb72ef7e8a28aa9f93779596a9035f7b8bb72092aa7f9f4b46ecec4d29
-reviewed_code_sha256: 08a260ccacd8417ef89edf29652b398928cf55156da9281d7bbe5cded65a9220
-reviewed_head: 1d76793d3a43279e8c768b2fc2083a84c2f441c3
+reviewed_diff_sha256: pendente
+reviewed_head: 9594e79c9fd515e22dcb19486be2959c0b656870
 findings_total: 11
 findings_real: 11
 findings_blocking: 1
@@ -15,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "dois refutadores isolados: um leu a 1ª versão (REPROVADO, 1 bloqueante); outro leu a cabeça final inteira e o delta das últimas curas (APROVADO)"
-nota: "as passadas foram no 8e5127eb, no c14ff7c4 e no 1d76793d; o rebase entre os dois últimos não mudou o motor"
+nota: "as passadas foram no 8e5127eb, no c14ff7c4 e no 1d76793d; o rebase entre os dois últimos não mudou o motor; a base subiu para ef6c7a68 com as linhas de código idênticas, e depois da leitura só entrou a contagem de Knowledge Bases em três documentos"
 ---
 
 # Passada adversarial: `feat/sac-1533-postmerge-pr-delivery`
