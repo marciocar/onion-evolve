@@ -282,11 +282,14 @@ if [ "${REBASE}" = 1 ] && [ -f "${RES}" ] && [ -n "$(_field reviewed_code_sha256
   fi
 fi
 _PRECOMMIT=0
-_BASE_OK=""; _SRC_ROOT="${ROOT}"
-_base_check() {  # recusa a rodada se a base do selo não é a do remoto; uma vez por rodada (o porquê está no _restamp)
+_BASE_OK=""
+_base_check() {  # recusa a rodada se a base do selo não é a do remoto; uma vez por rodada
+  # KG-vps-644: numa cópia com a origin/main parada, o selo contava o código de outros PRs e saía errado e calado, como no
+  # pre-commit antes da KG-vps-641. Nem o --rebase garante: no clone de um ramo só, o fetch sai 0 e a origin/main fica
+  # velha. Sem rede e sem fetch dos últimos 15 min, recusa dizendo NÃO MEDIDO, também com o resíduo em dia: não há como saber.
   local why
   [ "${_BASE_OK}" != 1 ] || return 0
-  why="$(cd "${_SRC_ROOT}" && onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
+  why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
   [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
   _BASE_OK=1
 }
@@ -345,9 +348,6 @@ if [ "${REBASE}" = 1 ]; then
   _OWN_REBASE=0   # o rebase terminou (ou não deixou estado): nada mais a abortar
   git merge-base --is-ancestor origin/main HEAD || die "o rebase NÃO trouxe a origin/main para baixo do HEAD — nada a enviar"
   echo "PR-FINALIZE: rebaseado sobre origin/main @ $(git rev-parse --short origin/main)"
-  # a base do selo se confere já: o fetch acabou de rodar (no clone comum a resposta sai sem rede), e a main andar durante a
-  # espera pela vez não a muda. Perguntar, e não supor: no clone de um ramo só, o fetch sai 0 e a origin/main fica velha.
-  _base_check
 fi
 
 _kb_counts() {
@@ -459,11 +459,8 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
     return 0
   fi
   [ -f "${RES}" ] || die "resíduo ausente: ${RES} — escreva a passada adversarial (REGRA 56) e rode de novo"
-  # A BASE DO SELO É A DO REMOTO? (KG-vps-644.) Só o --rebase busca a main; sem ele, numa cópia com a origin/main parada, o
-  # selo contava o código de outros PRs e saía errado e calado, como no pre-commit antes da KG-vps-641. Vem ANTES do ✅: a
-  # guarda conta da mesma base velha, e um selo já errado casaria com ela. Uma vez por rodada, e na árvore de ORIGEM: o
-  # FETCH_HEAD é por worktree, e na descartável do --check o fetch recém-feito não apareceria. Sem rede e sem fetch dos
-  # últimos 15 min a rodada recusa, dizendo NÃO MEDIDO, também com o resíduo já em dia: não dá para saber que está.
+  # A base do selo vem ANTES do ✅: a guarda conta da mesma origin/main, e um selo já errado casaria com ela velha. A 0a já
+  # perguntou; aqui só responde de novo a rodada que lá era isenta e deixou de ser.
   _base_check
   # `die` dentro de $(...) não aborta o script (maior 3 do Elenxo 2): o rc da substituição é lido aqui
   code="$(_codehash)" || exit 1
@@ -521,6 +518,9 @@ elif [ -f .claude/validation/review-artifact-check.sh ]; then
   fi
   _sch="$(bash .claude/validation/review-artifact-check.sh --schema "${RES}" 2>&1)" \
     || { printf '%s\n' "${_sch}" >&2; die "o resíduo está fora do esquema — corrija e rode de novo (nada rodou ainda: nem pré-voo, nem lint)"; }
+  # a base do selo, AQUI: antes da espera pela vez (que passa dos 15 min em que o fetch vale) e na árvore de origem (o
+  # FETCH_HEAD é por worktree, e a descartável do --check não tem o seu). A main andar depois não muda o ponto de saída do ramo.
+  _base_check
 fi
 
 # LEASE DE CARGA (ops/load-lease.sh, 2026-11-06): o pré-voo e o lint são o pesado desta rodada, e na VPS

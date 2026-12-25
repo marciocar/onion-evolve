@@ -18451,6 +18451,17 @@ run_pre_push_selftests() {
     if [ "${g}" = 1 ] && grep -q 'o selo não sai: .*velha' "${sb}/out"; then record_pass "pr-finalize: (bv5) --rebase num clone de um ramo só, com a origin/main parada → recusa"
     else record_fail "pr-finalize: (bv5)" "rc=${g}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
   else record_fail "pr-finalize: (bv5)" "não montou o clone de um ramo só"; fi
+  # (bv6) a espera pela vez vence o fetch e a main anda no meio: o ponto de saída do ramo é o mesmo, e a rodada sela
+  if _new bv6 && git -C "${sb}/w" fetch -q origin main 2>/dev/null; then
+    printf '%s\n' 'load_lease_acquire() {' '  touch -d "20 minutes ago" "$(git rev-parse --git-path FETCH_HEAD)"' \
+      '  ( git clone -q ../remote.git ../outro && cd ../outro && git config user.email t@t && git config user.name t \' \
+      '    && echo alheio > outro.txt && git add outro.txt && git commit -qm "PR de outro" && git push -q origin main && touch ../andou ) >/dev/null 2>&1' '}' > "${sb}/w/ops/load-lease.sh"
+    git -C "${sb}/w" add ops/load-lease.sh
+    g="$(_pf "${sb}" -m bv6)"; _bv_sha="$(sed -n 's/^reviewed_diff_sha256: //p' "${sb}/w/${R}")"
+    _bv_want="$(cd "${sb}/w" && git -c core.abbrev=40 diff --no-ext-diff --no-color origin/main HEAD -- . ':(exclude)docs/evolution/review' | sha256sum | cut -c1-64)"
+    if [ "${g}" = 0 ] && [ -e "${sb}/andou" ] && [ "${_bv_sha}" = "${_bv_want}" ]; then record_pass "pr-finalize: (bv6) o fetch vence na espera e a main anda → a rodada sela, com o ponto de saída do ramo"
+    else record_fail "pr-finalize: (bv6)" "rc=${g} andou=$([ -e "${sb}/andou" ] && echo sim || echo não) selo=${_bv_sha:0:12} esperado=${_bv_want:0:12}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  else record_fail "pr-finalize: (bv6)" "não montou a espera"; fi
   # B1 — o motor NÃO LAVA resíduo
   if _new b1; then
     g="$(_pf "${sb}" -m t1)"; _pfc "resíduo novo (pendente) → carimba" 0 "${g}" "${sb}"
