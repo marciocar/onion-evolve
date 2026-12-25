@@ -37,4 +37,8 @@ bulk.create	optional	not_implemented	1.0	kg:task-manager-vocabulario-2026-10#E_A
 bulk.update	optional	not_implemented	1.0	kg:task-manager-vocabulario-2026-10#E_ASANA_BATCH_MAX_10_ACTIONS	idem
 project.list	required	unverified	1.0	-	
 project.read	required	unverified	1.0	-	
+assignee.set	optional	not_implemented	1.0	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/asana.py que falta
+assignee.list	optional	not_implemented	1.0	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/asana.py que falta
+watcher.add	optional	not_implemented	1.0	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/asana.py que falta
+assignee.unassigned	optional	not_implemented	1.0	-	sem executável: adapter só em prosa; tm.sh sai rc 2 nomeando o adapters/asana.py que falta
 id.validate	required	implemented	1.0	local	gid numérico

@@ -46,7 +46,7 @@ card, 0-3,6%. As leituras com 250 e 775 cards (E_TM_KG_LEITURAS_20261207): o ite
 - Nó `KG_<n>` (`node_type: artifact`; `label` = título; `narrative` = descrição) e a âncora `KG_<n>_BOARD` no
   mesmo grafo (o contrato reprova nó solto: `integrity.orphan-node`).
 - `x_task` (extensão `x_*`, **fora** do contrato v4): `key`, `state`, `created_at`, `updated_at`, `priority`,
-  `project`, `parent`, `history[]`, `comments[]`.
+  `project`, `parent`, `history[]`, `comments[]` e, desde o SAC-1007, `assignee`, `watchers[]` e `requester`.
 - `status` do contrato deriva do estado: `Done` → `done`, `Canceled` → `superseded`, o resto → `open`.
 - O `state.type` devolvido segue o vocabulário do Linear (`backlog`, `unstarted`, `started`, `completed`,
   `canceled`), que o pulso da batuta e o `/engineer:cycle` já leem.
@@ -69,7 +69,16 @@ getProjectList()             → tm.sh project.list
 getProject(name)             → tm.sh project.read <nome>
 validateTaskId(id)           → tm.sh id.validate <id>
 createLink(from, to, type)   → tm.sh link.create KG-n <KG-n|ID de fora> [--type relates|blocks|blocked_by|duplicates]  (KG-63)
+setAssignee(id, person)      → tm.sh assignee.set KG-n <pessoa> | --clear   (x_task.assignee, texto livre)
+getAssignees(id?)            → tm.sh assignee.list [KG-n]   (sem id: as pessoas citadas nos cards)
+addWatcher(id, person)       → tm.sh watcher.add KG-n <pessoa>   (x_task.watchers[], idempotente)
+listUnassigned(filter)       → tm.sh assignee.unassigned [--project P] [--state-type a,b] [--limit N] [--format tsv|json]
 ```
+
+Pessoas (SAC-1007): `item.create` aceita `--assignee` e `--requester` (campo `x_task.requester` de 1ª classe). O armazém
+não tem diretório de pessoas: a pessoa é texto (e-mail ou nome) gravado como veio. Sem `--assignee`, a guarda
+`TM_ASSIGNEE_GUARD` (warn, refuse, off) decide. O medidor sai TSV e rc 0 (nenhum) ou 3 (achado); contrato em
+[`people.md`](../people.md#pessoas).
 
 Estados: `Backlog`, `Todo`, `In Progress`, `In Review`, `Done`, `Canceled` (o nome casa sem diferenciar caixa).
 Transição para o estado atual devolve `{"unchanged": true}` e não grava. Prioridade vai de 0 a 4 (a escala do Linear);
@@ -78,6 +87,10 @@ id fora da forma `KG-<n>` (inclusive com quebra de linha) e `--limit` < 1 saem r
 confere o `--expected-sha256`: sha velho é conflito. Um texto que começa com `--` vai depois do
 separador `--`. As listas usam os envelopes do adapter do Linear: `item.list` e `search.query` em `issues`,
 `comment.list` em `comments` e `hierarchy.subtask_list` em `subtasks`, todos com `count`.
+
+Pessoas (SAC-1007): a pessoa é texto (e-mail ou nome); `me` sai rc 2, porque o armazém não tem dono de chave. A guarda
+`TM_ASSIGNEE_GUARD` vem do ambiente ou da configuração do repo pelo `env-check.sh --get`; configuração ilegível sai rc 2
+sem gravar.
 
 ## Concorrência
 
@@ -110,3 +123,8 @@ SAC-853 (kg-ssot 4.66.1). A bancada `.claude/validation/task-manager-kg-bench.py
 - MEDIDO AO VIVO 2026-12-07 project.list: `tm.sh project.list` devolveu o projeto Core, o único com card.
 - MEDIDO AO VIVO 2026-12-07 project.read: `tm.sh project.read Core` devolveu 1 card, contado por estado.
 - MEDIDO AO VIVO 2026-12-18 link.create: `kg.py link.create KG-1 KG-2 --type blocks` gravou a relação em x_task.relations (created true); repetir devolveu created false sem segunda entrada; `item.read KG-2` trouxe inverseRelations blocked_by KG-1; destino de fora (SAC-9) aceito; auto-relação e tipo sem equivalente (parent) saem rc 2 (KG-63).
+- MEDIDO AO VIVO 2026-12-08 assignee.set: (SAC-1007, armazém em diretório temporário) `assignee.set KG-1 carla@example.com` gravou e voltou com `verified`; a 2ª chamada devolveu `unchanged` sem gravar; `--clear` removeu; sem pessoa, rc 2.
+- MEDIDO AO VIVO 2026-12-08 assignee.list: `assignee.list KG-2` devolveu responsável, seguidores e solicitante; sem id, as 3 pessoas citadas nos cards.
+- MEDIDO AO VIVO 2026-12-08 watcher.add: `watcher.add KG-1 bia@example.com` gravou o seguidor; a 2ª chamada devolveu `unchanged`.
+- MEDIDO AO VIVO 2026-12-08 assignee.unassigned: com KG-1 sem responsável, TSV com cabeçalho e KG-1, rc 3; com todos atribuídos, só o cabeçalho e rc 0; `--format xml` rc 2.
+- MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: KG-2 nasceu com `x_task.assignee`, `requester` e o solicitante em `watchers`, e o grafo passa no kg_validate (rc 0); sem `--assignee` avisou em stderr; com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem gravar (o card seguinte nasceu KG-2).

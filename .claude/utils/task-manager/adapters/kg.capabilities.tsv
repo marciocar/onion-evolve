@@ -35,4 +35,8 @@ bulk.create	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do S
 bulk.update	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 project.list	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 project.list:	
 project.read	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 project.read:	
+assignee.set	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-08 assignee.set:	x_task.assignee (texto livre: não há diretório de pessoas no armazém); --clear remove
+assignee.list	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-08 assignee.list:	com ID: x_task.assignee, watchers e requester; sem ID: as pessoas citadas nos cards
+watcher.add	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-08 watcher.add:	x_task.watchers[], idempotente
+assignee.unassigned	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-08 assignee.unassigned:	cards abertos (state.type fora de completed/canceled) sem x_task.assignee; TSV e rc 0/3
 id.validate	required	implemented	kg-contract v4	local	KG-<n>

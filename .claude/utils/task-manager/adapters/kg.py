@@ -85,7 +85,8 @@ def load_store():
 
 CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
                 "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
-                "project.list", "project.read", "id.validate", "link.create"]
+                "project.list", "project.read", "assignee.set", "assignee.list", "watcher.add", "assignee.unassigned",
+                "id.validate", "link.create"]
 # o vocabulário de vínculo do interface.md (LinkType); o inverso de cada tipo, para a leitura do outro lado
 LINK_TYPES = {"relates": "relates", "blocks": "blocked_by", "blocked_by": "blocks", "duplicates": "duplicated_by"}
 FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$")   # a chave de time é maiúscula (SAC-12); sac-12 é erro de digitação
@@ -252,7 +253,9 @@ def view(key, node, full=False, with_description=True):
            "team": {"key": "KG"}, "project": {"name": xt["project"]} if xt.get("project") else None,
            "parent": {"identifier": xt["parent"]} if xt.get("parent") else None, "labels": {"nodes": []},
            "relations": [{"type": r.get("type"), "identifier": r.get("to")} for r in xt.get("relations") or []
-                         if isinstance(r, dict)]}
+                         if isinstance(r, dict)],
+           "assignee": {"id": xt["assignee"], "name": xt["assignee"]} if xt.get("assignee") else None,
+           "requester": xt.get("requester"), "watchers": list(xt.get("watchers") or [])}
     if with_description:
         out["description"] = node.get("narrative", "")
     if full:
@@ -349,6 +352,11 @@ def create(o):
             xt["project"] = o["project"]
         if parent:
             xt["parent"] = parent
+        if o.get("assignee"):
+            xt["assignee"] = o["assignee"]
+        if o.get("requester"):
+            xt["requester"] = o["requester"]
+            xt["watchers"] = [o["requester"]]
         xt["history"] = [{"to": state, "at": ts}]
         xt["comments"] = []
         node["x_task"] = xt
@@ -367,11 +375,19 @@ def create(o):
 
 
 def v_item_create(args):
-    o, pos = opts(args, ["title", "description", "parent", "state", "priority", "project"])
+    o, pos = opts(args, ["title", "description", "parent", "state", "priority", "project", "assignee", "requester"])
     if pos:
         raise TmError("uso: tm.sh item.create --title T [--description D] [--parent KG-n] [--state S] "
-                      "[--priority 0-4] [--project P]", 2)
-    return create(o)
+                      "[--priority 0-4] [--project P] [--assignee PESSOA] [--requester PESSOA]", 2)
+    for k in ("assignee", "requester"):
+        if k in o:
+            o[k] = person(o[k])
+    assignee_guard(o)
+    out = create(o)
+    if o.get("requester"):
+        out["requester"] = o["requester"]
+        out["watcher_applied"] = True
+    return out
 
 
 def v_subtask_create(args):
@@ -634,12 +650,167 @@ def v_id_validate(args):
     return {"id": pos[0], "valid": bool(KEY_RE.fullmatch(pos[0])), "provider": "kg", "format": "KG-<n>"}
 
 
+# ── pessoas: responsável, seguidor e solicitante (SAC-1007) ─────────────────────────────────────────
+# O armazém não tem diretório de pessoas: a pessoa é texto (e-mail ou nome) gravado como veio, em x_task.assignee,
+# x_task.watchers[] e x_task.requester (campo de 1ª classe aqui; nos adapters remotos ele vira seguidor + linha).
+GUARD_MODES = ("warn", "refuse", "off")
+OPEN_TYPES_EXCLUDED = ("completed", "canceled")
+
+
+def setting(key):
+    """Do ambiente e, na falta, da configuração do repo lida COMO DADO pelo env-check.sh (--get), nunca executada."""
+    val = os.environ.get(key, "").strip()
+    cfg = os.environ.get("TM_ENV_FILE", "")
+    if not val and cfg:
+        r = subprocess.run(["bash", str(HERE.parent / "env-check.sh"), "--env", cfg, "--get", key],
+                           capture_output=True, text=True, timeout=15)
+        if r.returncode == 4:
+            # configuração que existe e não se lê: tratar como vazia faria um `refuse` declarado virar `warn` em silêncio
+            raise TmError(f"não dá para ler {key} da configuração do repo (arquivo ilegível): nada foi gravado", 2)
+        val = r.stdout.strip() if r.returncode == 0 else ""
+    return val
+
+
+def person(raw):
+    p = (raw or "").strip()
+    if not p or "\n" in p or "\r" in p:
+        raise TmError("pessoa vazia ou com quebra de linha: passe e-mail ou nome", 2)
+    if p.lower() == "me" and os.environ.get("KG_PERSON_ME") != "remote":
+        # KG_PERSON_ME=remote: o quota-fallback.py guarda `me` como veio, e o provider remoto o resolve no sync
+        # nos adapters remotos `me` é o dono da chave; o armazém não tem chave, e gravar o texto «me» tiraria o card do medidor
+        raise TmError("o armazém kg não tem dono de chave: `me` não resolve aqui; passe e-mail ou nome", 2)
+    return p
+
+
+def assignee_guard(o):
+    """Card sem responsável: aviso por padrão; recusa (rc 2, antes de gravar) só com TM_ASSIGNEE_GUARD=refuse."""
+    mode = (setting("TM_ASSIGNEE_GUARD") or "warn").lower()
+    if mode not in GUARD_MODES:
+        raise TmError(f"TM_ASSIGNEE_GUARD inválido: '{mode}' (warn, refuse ou off)", 2)
+    if o.get("assignee") or mode == "off":
+        return
+    if mode == "refuse":
+        raise TmError("item.create sem --assignee: este repo declara TM_ASSIGNEE_GUARD=refuse e card não nasce sem "
+                      "responsável. Passe --assignee <pessoa>; nada foi gravado", 2)
+    print("tm(kg): aviso: item.create sem --assignee, o card nasce sem responsável "
+          "(--assignee <pessoa>; TM_ASSIGNEE_GUARD=refuse recusa, off silencia)", file=sys.stderr)
+
+
+def person_view(p):
+    """A forma comum aos três executáveis: {id, name, email}; no kg a pessoa é texto, então os três vêm dele."""
+    return {"id": p, "name": p, "email": p if "@" in p else None} if p else None
+
+
+def people_of(key, node):
+    xt = node["x_task"]
+    return {"issue": key, "title": node.get("label", ""), "assignee": person_view(xt.get("assignee")),
+            "watchers": [person_view(w) for w in xt.get("watchers", [])], "requester": xt.get("requester")}
+
+
+def v_assignee_set(args):
+    o, pos = opts(args, ["expected_sha256"], flags=("clear",))
+    if len(pos) != (1 if o.get("clear") else 2):
+        raise TmError("uso: tm.sh assignee.set <KG-n> <pessoa> | assignee.set <KG-n> --clear", 2)
+    want = None if o.get("clear") else person(pos[1])
+
+    def change(node, ts):
+        xt = node["x_task"]
+        if xt.get("assignee") != want:
+            if want is None:
+                xt.pop("assignee", None)
+            else:
+                xt["assignee"] = want
+            return {"verified": True}
+        return UNCHANGED
+    out = mutate(pos[0], change, f"tm assignee.set {pos[0]}", expected=o.get("expected_sha256"))
+    doc, _ = load(store(), pos[0])
+    return {**out, **people_of(pos[0], card_node(doc, pos[0]))}
+
+
+def v_watcher_add(args):
+    _, pos = opts(args, [])
+    need(pos, 2, "watcher.add <KG-n> <pessoa>")
+    who = person(pos[1])
+
+    def change(node, ts):
+        ws = node["x_task"].setdefault("watchers", [])
+        if who not in ws:
+            ws.append(who)
+            return {"verified": True}
+        return UNCHANGED
+    out = mutate(pos[0], change, f"tm watcher.add {pos[0]}", retry=True)
+    doc, _ = load(store(), pos[0])
+    return {**out, **people_of(pos[0], card_node(doc, pos[0]))}
+
+
+def v_assignee_list(args):
+    _, pos = opts(args, [])
+    if len(pos) > 1:
+        raise TmError("uso: tm.sh assignee.list [<KG-n>]", 2)
+    if pos:
+        key = check_key(pos[0])
+        doc, _ = load(store(), key)
+        return people_of(key, card_node(doc, key))
+    seen = set()
+    for _, n in all_cards(store()):
+        xt = n["x_task"]
+        for p in [xt.get("assignee"), xt.get("requester"), *xt.get("watchers", [])]:
+            if p:
+                seen.add(p)
+    people = [person_view(p) for p in sorted(seen)]
+    return {"count": len(people), "truncated": False, "people": people,
+            "note": "o armazém não tem diretório de pessoas: estas são as citadas nos cards"}
+
+
+def v_assignee_unassigned(args):
+    o, pos = opts(args, ["project", "state_type", "limit", "format"])
+    if pos:
+        raise TmError("uso: tm.sh assignee.unassigned [--project P] [--state-type a,b] [--limit N] [--format tsv|json]", 2)
+    fmt = o.get("format", "tsv")
+    if fmt not in ("tsv", "json"):
+        raise TmError(f"--format inválido: '{fmt}' (tsv ou json)", 2)
+    try:
+        lim = int(o.get("limit", "500"))
+    except ValueError:
+        raise TmError("--limit precisa ser inteiro", 2)
+    if lim <= 0:
+        raise TmError("--limit precisa ser ≥ 1", 2)
+    known = {t for t, _ in STATES.values()} | {"triage"}
+    types = {t.strip().lower() for t in o["state_type"].split(",")} if o.get("state_type") else None
+    if types and not types <= known:
+        raise TmError(f"--state-type desconhecido: {', '.join(sorted(types - known))}", 2)
+    rows = []
+    for key, node in sorted(all_cards(store()), key=lambda kn: key_num(kn[0])):
+        xt = node["x_task"]
+        stype = STATES.get(xt["state"], ("backlog", "open"))[0]
+        if xt.get("assignee"):
+            continue
+        if (types and stype not in types) or (not types and stype in OPEN_TYPES_EXCLUDED):
+            continue
+        if o.get("project") and xt.get("project") != o["project"]:
+            continue
+        rows.append({"id": key, "title": node.get("label", ""), "state": xt["state"],
+                     "created_at": xt.get("created_at"), "url": None})
+    truncated = len(rows) > lim
+    rows = rows[:lim]
+    if truncated:
+        print(f"tm(kg): assignee.unassigned truncado em {lim} card(s); suba --limit", file=sys.stderr)
+    if fmt == "json":
+        print(json.dumps({"count": len(rows), "truncated": truncated, "issues": rows}, ensure_ascii=False))
+    else:
+        print("id\ttitle\tstate\tcreated_at\turl")
+        for r in rows:
+            print("\t".join(re.sub(r"[\t\r\n]+", " ", str(r[k] or "")) for k in ("id", "title", "state", "created_at", "url")))
+    raise SystemExit(3 if rows else 0)
+
+
 VERBS = {"item.create": v_item_create, "item.read": v_item_read, "item.update": v_item_update,
          "item.list": v_item_list, "hierarchy.subtask_create": v_subtask_create,
          "hierarchy.subtask_list": v_subtask_list, "status.transition": v_status_transition,
          "comment.add": v_comment_add, "comment.list": v_comment_list, "search.query": v_search_query,
-         "project.list": v_project_list, "project.read": v_project_read, "id.validate": v_id_validate,
-         "link.create": v_link_create}
+         "project.list": v_project_list, "project.read": v_project_read, "assignee.set": v_assignee_set,
+         "assignee.list": v_assignee_list, "watcher.add": v_watcher_add, "assignee.unassigned": v_assignee_unassigned,
+         "id.validate": v_id_validate, "link.create": v_link_create}
 assert sorted(VERBS) == sorted(CAPABILITIES)
 
 

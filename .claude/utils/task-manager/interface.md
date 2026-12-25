@@ -274,6 +274,10 @@ bulk.create	optional	remote	bulkCreate(
 bulk.update	optional	remote	bulkUpdate(
 project.list	required	remote	getProjectList(
 project.read	required	remote	getProject(
+assignee.set	optional	remote	setAssignee(
+assignee.list	optional	remote	getAssignees(
+watcher.add	optional	remote	addWatcher(
+assignee.unassigned	optional	remote	listUnassigned(
 id.validate	required	local	validateTaskId(
 ```
 <!-- capabilities:end -->
@@ -349,6 +353,15 @@ fórmula por caso de borda, saída, dependência de `estimate.points_read` e tet
 
 ---
 
+## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007) <a id="pessoas"></a>
+
+Quatro capacidades opcionais (`assignee.set`, `assignee.list`, `watcher.add` e o medidor `assignee.unassigned`, TSV e rc
+0 nenhum, 3 achado) e as flags `--assignee`/`--requester` do `item.create`, com a guarda `TM_ASSIGNEE_GUARD`
+(warn, refuse, off). O contrato inteiro (resolução da pessoa, solicitante, forma comum da saída, rc do medidor, guarda
+e tetos declarados) mora no irmão [`people.md`](people.md#pessoas), por *progressive disclosure* ([`sdaal.md` §14.5](../../../docs/sdaal/sdaal.md)).
+
+---
+
 ## 📊 Métodos por Categoria
 
 | Categoria | Métodos | Capacidades |
@@ -361,6 +374,7 @@ fórmula por caso de borda, saída, dependência de `estimate.points_read` e tet
 | **Derivação** | `progress` (sobre `getSubtasks` + `storyPoints` lido), executada por [`progress.sh`](./progress.sh) | lê `hierarchy.subtask_list` e `estimate.points_read`; não é capacidade do adapter |
 | **Comentários · Atividade · Contexto** | `addComment`, `getComments`, `getActivity?`, `getHierarchyContext?` | `comment.*`, `activity.list`, `hierarchy.context` |
 | **Anexo · Iteração · Vínculo** | `addAttachment?`, `getAttachments?`, `readAttachment?`, `getInlineRefs?`, `assignIteration?`/`listIterations?`, `createLink?` | `attachment.*`, `inline.refs`, `iteration.assign`, `link.create` |
+| **Pessoas** (SAC-1007) | `setAssignee?`, `getAssignees?`, `addWatcher?`, `listUnassigned?`; `assignee` e `requester` em CreateTaskInput | `assignee.*`, `watcher.add` |
 | **Busca** | `searchTasks`, `searchPage?` | `search.*` |
 | **Lote** | `bulkCreate?`, `bulkUpdate?` | `bulk.*` |
 | **Projetos** | `getProjectList`, `getProject` | `project.*` |

@@ -89,6 +89,10 @@ CAPABILITIES = [
     "project.list",
     "project.read",
     "link.create",
+    "assignee.set",
+    "assignee.list",
+    "watcher.add",
+    "assignee.unassigned",
     "id.validate",
 ]
 
@@ -139,6 +143,7 @@ class TmError(Exception):
         super().__init__(_scrub(str(msg)))
         self.rc = rc
         self.reason = reason  # "quota" sai no JSON do stdout: o quota-fallback.py lê isto, nunca a prosa
+        self.extra = {}       # reason "person": papel, pessoa e motivo, que saem no mesmo JSON
         self.refused = False  # True = certeza de que a escrita NÃO entrou; na dúvida fica False (SAC-1027)
 
 
@@ -194,26 +199,35 @@ def _error_reason(errors, code=None):
     return None
 
 
+class Unreadable(TmError):
+    """A configuração do repo existe e não se lê. Quem lê algo opcional a trata como aviso; para o resto é rc 2, sem traceback."""
+
+
 def _file_value(path, key):
     """Valor de uma chave lido do arquivo COMO DADO (última ocorrência, `export ` e aspas fora)."""
     if not path or not os.path.isfile(path):
         return ""
     last = ""
-    with open(path, encoding="utf-8", errors="replace") as fh:
-        for raw in fh:
-            line = raw.rstrip("\r\n")
-            line = re.sub(r"^\s*export\s+", "", line)
-            m = re.match(r"^\s*" + re.escape(key) + r"\s*=\s*(.*)$", line)
-            if not m:
-                continue
-            v = m.group(1)
-            if v.startswith('"'):
-                v = v[1:].split('"', 1)[0]
-            elif v.startswith("'"):
-                v = v[1:].split("'", 1)[0]
-            else:
-                v = re.sub(r"\s+#.*$", "", v).strip()
-            last = v
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            lines = fh.readlines()
+    except OSError as e:
+        raise Unreadable(f"não consegui ler {key} da configuração do repo ({type(e).__name__}): confira a permissão do "
+                         "arquivo, ou declare a chave no ambiente", 2)
+    for raw in lines:
+        line = raw.rstrip("\r\n")
+        line = re.sub(r"^\s*export\s+", "", line)
+        m = re.match(r"^\s*" + re.escape(key) + r"\s*=\s*(.*)$", line)
+        if not m:
+            continue
+        v = m.group(1)
+        if v.startswith('"'):
+            v = v[1:].split('"', 1)[0]
+        elif v.startswith("'"):
+            v = v[1:].split("'", 1)[0]
+        else:
+            v = re.sub(r"\s+#.*$", "", v).strip()
+        last = v
     return last
 
 
@@ -402,7 +416,8 @@ def _client_id(value):
     return value
 
 
-def _create(title, description=None, project=None, parent=None, team=None, priority=None, state=None, client_id=None):
+def _create(title, description=None, project=None, parent=None, team=None, priority=None, state=None, client_id=None,
+            assignee_id=None):
     proj = _project(project) if project else None
     par = _issue(parent) if parent else None
     team_id = par["team"]["id"] if par else _team_id(team, project=proj)
@@ -421,6 +436,8 @@ def _create(title, description=None, project=None, parent=None, team=None, prior
         inp["priority"] = _priority(priority)
     if state:
         inp["stateId"] = _state_id(team_id, state)
+    if assignee_id:
+        inp["assigneeId"] = assignee_id
     data = gql(f"mutation($in:IssueCreateInput!){{ issueCreate(input:$in){{ success issue {{ {ISSUE_FIELDS} }} }} }}", {"in": inp})
     r = data.get("issueCreate") or {}
     if not r.get("success"):
@@ -875,10 +892,33 @@ def v_attachment_add(args):
 
 
 def v_item_create(args):
-    o, _ = _opts(args, ["title", "description", "project", "parent", "team", "priority", "state", "id"])
+    o, _ = _opts(args, ["title", "description", "project", "parent", "team", "priority", "state", "assignee", "requester", "id"])
     if not o.get("title"):
-        raise TmError("uso: tm.sh item.create --title <t> [--description <d>] [--project <nome|id>] [--parent <ID>] [--team <KEY>] [--priority <p>] [--state <nome>] [--id <uuid>]", 2)
-    return _create(o["title"], o.get("description"), o.get("project"), o.get("parent"), o.get("team"), o.get("priority"), o.get("state"), o.get("id"))
+        raise TmError("uso: tm.sh item.create --title <t> [--description <d>] [--project <nome|id>] [--parent <ID>] [--team <KEY>] "
+                      "[--priority <p>] [--state <nome>] [--id <uuid>] [--assignee <pessoa>] [--requester <pessoa>]", 2)
+    _assignee_guard(o)
+    # pessoas resolvidas ANTES da escrita: pessoa ambígua ou inexistente não deixa card pela metade
+    assignee = _person_as("assignee", o["assignee"]) if o.get("assignee") else None
+    requester = _person_as("requester", o["requester"]) if o.get("requester") else None
+    description = o.get("description")
+    if requester:
+        description = _with_requester_line(description, requester)
+    iss = _create(o["title"], description, o.get("project"), o.get("parent"), o.get("team"), o.get("priority"), o.get("state"),
+                  client_id=o.get("id"), assignee_id=assignee["id"] if assignee else None)
+    if assignee and (iss.get("assignee") or {}).get("id") != assignee["id"]:
+        raise TmError(f"issueCreate criou {iss['identifier']} e o responsável não voltou (pedido {assignee['email'] or assignee['name']})"
+                      + ("; o solicitante NÃO foi inscrito como seguidor" if requester else "")
+                      + f"; confira com tm.sh assignee.list {iss['identifier']}")
+    if requester:
+        iss["requester"] = _people_view(requester)
+        try:
+            _subscribe(iss["id"], iss["identifier"], requester)
+            iss["watcher_applied"] = True
+        except TmError as e:
+            # o card existe e a linha Solicitante: ficou; o seguidor que faltou é dito, nunca calado
+            print(f"tm (linear): aviso: {iss['identifier']} criado, mas o solicitante não virou seguidor: {e}", file=sys.stderr)
+            iss["watcher_applied"] = False
+    return iss
 
 
 def v_item_update(args):
@@ -1363,6 +1403,255 @@ def v_id_validate(args):
     return {"id": args[0], "valid": True}
 
 
+# ── pessoas: responsável, seguidor e solicitante (SAC-1007) ─────────────────────────────────────────
+# Schema vivo introspectado em 2026-12-08: IssueCreateInput/IssueUpdateInput.assigneeId; issueSubscribe(id, userId);
+# users(filter: UserFilter{email, name, displayName}); IssueFilter.assignee é NullableUserFilter (com `null`).
+USER_FIELDS = "id name displayName email active"
+GUARD_MODES = ("warn", "refuse", "off")
+REQUESTER_PREFIX = "Solicitante:"
+UNASSIGNED_DEFAULT_LIMIT = 500
+
+
+def _people_view(u):
+    return {"id": u.get("id"), "name": u.get("displayName") or u.get("name"), "email": u.get("email")} if u else None
+
+
+USER_GONE_RE = re.compile(r"Entity not found: User\b")   # o provedor nomeia a ausência com erro, não com null
+
+
+def _no_person(why, ref, msg):
+    """A pessoa pedida não serve (not_found, inactive, ambiguous). Sai no JSON: o quota-fallback.py lê o motivo, nunca a prosa."""
+    err = TmError(msg, reason="person")
+    err.extra = {"role": None, "person": ref, "why": why}
+    return err
+
+
+def _person_as(role, ref):
+    try:
+        return _person(ref)
+    except TmError as e:
+        if e.reason == "person":
+            e.extra["role"] = role
+        raise
+
+
+def _person(ref):
+    """`me`, e-mail, UUID, ou nome/displayName exato e único. Ambíguo, inativo ou não achado: rc 1 com as opções."""
+    ref = (ref or "").strip()
+    if not ref:
+        raise TmError("pessoa vazia: passe e-mail, id, nome ou me", 2)
+    if ref.lower() == "me":
+        return gql("query{ viewer { " + USER_FIELDS + " } }")["viewer"]
+    if UUID_RE.match(ref):
+        try:
+            u = gql("query($id:String!){ user(id:$id){ " + USER_FIELDS + " } }", {"id": ref}).get("user")
+        except TmError as e:
+            if not USER_GONE_RE.search(str(e)):
+                raise
+            u = None
+        if not u:
+            raise _no_person("not_found", ref, f"pessoa não encontrada no Linear: id {ref}")
+        if not u.get("active", True):
+            raise _no_person("inactive", ref, f"pessoa não encontrada entre os ativos do Linear: id {ref} está inativo")
+        return u
+    if "@" in ref:
+        flt = {"email": {"eqIgnoreCase": ref}}
+    else:
+        flt = {"or": [{"name": {"eqIgnoreCase": ref}}, {"displayName": {"eqIgnoreCase": ref}}]}
+    nodes = gql("query($f:UserFilter){ users(filter:$f, first:20){ nodes { " + USER_FIELDS + " } } }", {"f": flt})["users"]["nodes"]
+    active = [n for n in nodes if n.get("active", True)]
+    if len(active) == 1:
+        return active[0]
+    if nodes and not active:
+        raise _no_person("inactive", ref, f"pessoa não encontrada entre os ativos do Linear: '{ref}' está inativa (veja tm.sh assignee.list)")
+    if not active:
+        raise _no_person("not_found", ref, f"pessoa não encontrada no Linear: '{ref}' (veja tm.sh assignee.list)")
+    opts = "; ".join(f"{n.get('displayName') or n.get('name')} <{n.get('email')}> {n['id']}" for n in active)
+    raise _no_person("ambiguous", ref, f"pessoa ambígua: '{ref}' casa {len(active)} usuários ({opts}); passe o e-mail ou o id")
+
+
+def _assignee_guard(o):
+    """Card sem responsável: aviso por padrão; recusa (rc 2, antes da rede) só com TM_ASSIGNEE_GUARD=refuse."""
+    try:
+        mode = (_setting("TM_ASSIGNEE_GUARD") or "warn").strip().lower()
+    except Unreadable as e:
+        print(f"tm (linear): aviso: {e}; a guarda de responsável vale o padrão (warn)", file=sys.stderr)
+        mode = "warn"
+    if mode not in GUARD_MODES:
+        raise TmError(f"TM_ASSIGNEE_GUARD inválido: '{mode}' (warn, refuse ou off)", 2)
+    if o.get("assignee") or mode == "off":
+        return
+    if mode == "refuse":
+        raise TmError("item.create sem --assignee: este repo declara TM_ASSIGNEE_GUARD=refuse e card não nasce sem "
+                      "responsável. Passe --assignee <pessoa> (veja tm.sh assignee.list); nada foi criado", 2)
+    print("tm (linear): aviso: item.create sem --assignee, o card nasce sem responsável "
+          "(--assignee <pessoa>; TM_ASSIGNEE_GUARD=refuse recusa, off silencia)", file=sys.stderr)
+
+
+def _with_requester_line(description, person):
+    line = f"{REQUESTER_PREFIX} {_people_view(person)['name']} <{person.get('email') or person['id']}>"
+    return line + ("\n\n" + description if description else "")
+
+
+def _requester_of(description):
+    """A linha `Solicitante:` do topo da descrição (a 1ª linha não vazia), ou None."""
+    for raw in (description or "").splitlines():
+        if raw.strip():
+            return raw.strip()[len(REQUESTER_PREFIX):].strip() if raw.strip().startswith(REQUESTER_PREFIX) else None
+    return None
+
+
+def _issue_people(ident):
+    if not (ID_RE.match(ident) or UUID_RE.match(ident)):
+        raise TmError(f"id de issue inválido: '{ident}' (forma ABC-123 ou UUID)", 2)
+    data = gql("query IssuePeople($id:String!){ issue(id:$id){ id identifier title description url "
+               "assignee { " + USER_FIELDS + " } subscribers(first:100){ nodes { " + USER_FIELDS + " } } } }", {"id": ident})
+    if not data.get("issue"):
+        raise TmError(f"issue não encontrada: {ident}")
+    return data["issue"]
+
+
+def _reread_until(ident, ok, what):
+    """Relê com as pausas do REREAD_PAUSES até `ok(issue)`; a declaração da mutação não é a prova."""
+    after = None
+    for wait in REREAD_PAUSES:
+        time.sleep(wait)
+        try:
+            after = _issue_people(ident)
+        except TmError as e:
+            raise TmError(f"{ident}: escrita enviada e a releitura falhou ({e}); confira antes de repetir")
+        if ok(after):
+            return after
+    raise TmError(f"o Linear disse success e a releitura de {ident} não mostra {what}")
+
+
+def _subscribe(issue_id, ident, person):
+    data = gql("mutation($id:String!,$u:String!){ issueSubscribe(id:$id, userId:$u){ success } }", {"id": issue_id, "u": person["id"]})
+    if not (data.get("issueSubscribe") or {}).get("success"):
+        raise TmError(f"issueSubscribe não confirmou {person.get('email') or person['id']} em {ident}")
+    return _reread_until(ident, lambda i: any(n["id"] == person["id"] for n in i["subscribers"]["nodes"]),
+                         f"{person.get('email') or person['id']} entre os seguidores")
+
+
+def _people_of(iss):
+    return {"issue": iss["identifier"], "title": iss["title"], "url": iss.get("url"),
+            "assignee": _people_view(iss.get("assignee")),
+            "watchers": [_people_view(n) for n in iss["subscribers"]["nodes"]],
+            "requester": _requester_of(iss.get("description"))}
+
+
+def v_assignee_set(args):
+    ident, raw = _single_target(args, "assignee.set <ID> <pessoa>|--clear")
+    iss = _issue_people(ident)
+    person = _person(raw) if raw is not None else None
+    want = person["id"] if person else None
+    if (iss.get("assignee") or {}).get("id") == want:
+        return {**_people_of(iss), "unchanged": True}
+    _issue_update(iss["id"], {"assigneeId": want})
+    after = _reread_until(iss["identifier"], lambda i: (i.get("assignee") or {}).get("id") == want,
+                          f"o responsável {raw if raw else '(nenhum)'}")
+    return {**_people_of(after), "verified": True}
+
+
+def v_assignee_list(args):
+    o, pos = _opts(args, ["query", "limit", "resolve"])
+    if len(pos) > 1 or ("resolve" in o and len(o) > 1):
+        raise TmError("uso: tm.sh assignee.list [<ID>] [--query <texto>] [--limit N] | assignee.list --resolve <pessoa>", 2)
+    if pos:
+        if o:
+            raise TmError("assignee.list <ID> não aceita filtros: o card tem só as pessoas dele", 2)
+        return _people_of(_issue_people(pos[0]))
+    if "resolve" in o:      # quem é a pessoa citada, pela mesma regra do assignee.set, sem escrever nada
+        return {"count": 1, "truncated": False, "people": [_people_view(_person(o["resolve"]))]}
+    limit = _non_negative_int("--limit", o.get("limit", "250"))
+    flt = {"active": {"eq": True}}
+    if o.get("query"):
+        q = o["query"]
+        flt = {"and": [flt, {"or": [{"name": {"containsIgnoreCase": q}}, {"displayName": {"containsIgnoreCase": q}},
+                                    {"email": {"containsIgnoreCase": q}}]}]}
+    nodes, cursor, truncated = [], None, False
+    for _ in range(MAX_PAGES):
+        conn = gql("query($f:UserFilter,$after:String){ users(filter:$f, first:100, after:$after){ nodes { " + USER_FIELDS +
+                   " } pageInfo { hasNextPage endCursor } } }", {"f": flt, "after": cursor})["users"]
+        nodes.extend(conn["nodes"])
+        info = conn.get("pageInfo") or {}
+        if not info.get("hasNextPage") or not info.get("endCursor"):
+            break
+        cursor = info["endCursor"]
+    else:
+        truncated = True
+    if len(nodes) > limit:
+        truncated = True
+    people = [_people_view(n) for n in nodes[:limit]]
+    return {"count": len(people), "truncated": truncated, "people": people}
+
+
+def v_watcher_add(args):
+    if len(args) != 2 or any(a.startswith("-") for a in args):
+        raise TmError("uso: tm.sh watcher.add <ID> <pessoa>", 2)
+    iss = _issue_people(args[0])
+    person = _person(args[1])
+    if any(n["id"] == person["id"] for n in iss["subscribers"]["nodes"]):
+        return {**_people_of(iss), "unchanged": True}
+    after = _subscribe(iss["id"], iss["identifier"], person)
+    return {**_people_of(after), "verified": True}
+
+
+def _tsv_cell(v):
+    return re.sub(r"[\t\r\n]+", " ", str(v if v is not None else ""))
+
+
+def _emit_unassigned(rows, fmt, extra):
+    """O medidor: TSV (padrão) ou JSON em stdout; rc 0 sem achado, 3 com achado. Sai daqui, não pelo main."""
+    if fmt == "json":
+        print(json.dumps({"count": len(rows), **extra, "issues": rows}, ensure_ascii=False, indent=2))
+    else:
+        print("id\ttitle\tstate\tcreated_at\turl")
+        for r in rows:
+            print("\t".join(_tsv_cell(x) for x in (r["id"], r["title"], r["state"], r["created_at"], r["url"])))
+    raise SystemExit(3 if rows else 0)
+
+
+def v_assignee_unassigned(args):
+    o, pos = _opts(args, ["team", "project", "state-type", "limit", "format"])
+    if pos:
+        raise TmError("uso: tm.sh assignee.unassigned [--team KEY] [--project <nome|id>] [--state-type <tipo,...>] "
+                      "[--limit N] [--format tsv|json]", 2)
+    fmt = o.get("format", "tsv")
+    if fmt not in ("tsv", "json"):
+        raise TmError(f"--format inválido: '{fmt}' (tsv ou json)", 2)
+    limit = _non_negative_int("--limit", o.get("limit", str(UNASSIGNED_DEFAULT_LIMIT)))
+    if not limit:
+        raise TmError("--limit exige ao menos 1", 2)
+    state = {"in": _state_types(o["state-type"])} if "state-type" in o else {"nin": ["completed", "canceled"]}
+    flt = {"assignee": {"null": True}, "state": {"type": state}}
+    if o.get("team"):
+        flt["team"] = {"id": {"eq": _team_id(team_hint=o["team"])}}
+    if o.get("project"):
+        flt["project"] = {"id": {"eq": _project(o["project"]).get("id")}}
+    nodes, cursor = [], None
+    while True:
+        conn = gql("query($f:IssueFilter,$n:Int!,$after:String){ issues(filter:$f, first:$n, after:$after){ "
+                   "nodes { identifier title url createdAt state { name type } } pageInfo { hasNextPage endCursor } } }",
+                   {"f": flt, "n": min(PAGE_SIZE, limit - len(nodes)), "after": cursor})["issues"]
+        nodes.extend(conn["nodes"])
+        info = conn.get("pageInfo") or {}
+        more = bool(info.get("hasNextPage"))
+        truncated = more and (len(nodes) >= limit or not info.get("endCursor"))
+        if not more or truncated:
+            break
+        cursor = info["endCursor"]
+    if truncated and not nodes:
+        # parou antes do fim sem achado: medição incompleta não é «nenhum» (a vigia lê o rc)
+        raise TmError("assignee.unassigned parou antes do fim sem achar issue sem responsável: medição incompleta, "
+                      "não é 'nenhum'. Restrinja com --team/--project ou suba --limit")
+    if truncated:
+        print(f"tm (linear): assignee.unassigned truncado em {len(nodes)} issue(s); suba --limit", file=sys.stderr)
+    rows = [{"id": n["identifier"], "title": n["title"], "state": (n.get("state") or {}).get("name"),
+             "created_at": n.get("createdAt"), "url": n.get("url")} for n in nodes]
+    _emit_unassigned(rows, fmt, {"truncated": truncated, "filter": flt})
+
+
 VERBS = {
     "item.create": v_item_create,
     "item.read": v_item_read,
@@ -1388,6 +1677,10 @@ VERBS = {
     "search.query": v_search_query,
     "project.list": v_project_list,
     "project.read": v_project_read,
+    "assignee.set": v_assignee_set,
+    "assignee.list": v_assignee_list,
+    "watcher.add": v_watcher_add,
+    "assignee.unassigned": v_assignee_unassigned,
     "id.validate": v_id_validate,
     "link.create": v_link_create,
 }
@@ -1411,7 +1704,9 @@ def main(argv):
         result = fn(argv[1:])
     except TmError as e:
         print(f"tm (linear): {e}", file=sys.stderr)
-        if (e.reason == "quota" and argv[0] in LOCAL_FALLBACK_VERBS) or (e.reason and argv[0] in REASON_VERBS):
+        if e.reason == "person":
+            print(json.dumps({"ok": False, "reason": e.reason, **e.extra}, ensure_ascii=False))
+        elif (e.reason == "quota" and argv[0] in LOCAL_FALLBACK_VERBS) or (e.reason and argv[0] in REASON_VERBS):
             print(json.dumps({"ok": False, "reason": e.reason}))  # nos outros verbos o erro segue com o stdout vazio
         return e.rc
     except (KeyError, TypeError, ValueError, AttributeError) as e:

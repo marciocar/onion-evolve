@@ -850,6 +850,15 @@ Use formatação visual Unicode para legibilidade nos feeds do ClickUp:
 
 ---
 
+## 👥 Pessoas: responsável, seguidor e solicitante (SAC-1007, 2026-12-08)
+
+Contrato em [`people.md`](../people.md#pessoas); fonte, resolução da pessoa e o que falta medir em [`clickup-executavel.md` §Pessoas](clickup-executavel.md#pessoas). **Sem medição viva** (`unverified`).
+
+setAssignee(taskId, person) → `tm.sh assignee.set <ID> <pessoa>|--clear`: `PUT /task/{id}` com `assignees {add, rem}` (substitui), relido (não voltou: rc 1). \
+getAssignees(taskId?) → `tm.sh assignee.list [<ID>] [--query T]`: `assignees`, `watchers` e `Solicitante:`; sem ID, os membros de `GET /team`. \
+addWatcher(taskId, person) → `tm.sh watcher.add <ID> <pessoa>`: `PUT /task/{id}` com `watchers {add, rem:[]}`, relido (não voltou: rc 1). \
+listUnassigned(filter) → `tm.sh assignee.unassigned`: `GET /team/{id}/task` com filtro LOCAL de `assignees` vazio; TSV, rc 0/3/1/2.
+
 ## 🔧 Operação (exemplos, bulk, hierarquia, checklists, troubleshooting)
 
 Movidos para o irmão **[`clickup-operacao.md`](clickup-operacao.md)** em 2026-10-02, por

@@ -13,7 +13,7 @@
 #   tm.sh activity.list SAC-65  ·  tm.sh hierarchy.context SAC-65  ·  tm.sh inline.refs SAC-65
 #   tm.sh comment.add SAC-65 "texto em markdown"   (ou --body-file <arquivo>)
 #   tm.sh status.transition SAC-65 <nomeDoEstado|stateId>
-#   tm.sh item.create --title T --origin pedido|achado|ideia|subtarefa [--description D] [--project P] [--parent ID] (--related <ids> | --no-match "<termos>") [--replaces <ID>] [--node <arquivo.kg.yaml#ID>]
+#   tm.sh item.create --title T --origin pedido|achado|ideia|subtarefa [--description D] [--project P] [--parent ID] [--assignee P] [--requester P] (--related <ids> | --no-match "<termos>") [--replaces <ID>] [--node <arquivo.kg.yaml#ID>]
 #     → busca antes de abrir: sem uma das duas flags, busca nos cards e nos grafos e sai rc 1 (create-search-gate.py)
 #     → a origem é obrigatória, e com saldo de 7 d positivo o card [core] de achado/ideia em P3/P4 só abre com --replaces
 #       ou prioridade 1/2 (freio de entrada, SAC-1295; o saldo é o backlog-balance.py)
@@ -24,11 +24,17 @@
 #   tm.sh estimate.points SAC-65 5|--clear   ·   tm.sh estimate.points_read SAC-65   ·   tm.sh due_date.set SAC-65 2026-11-30|--clear --set-by "quem" [--note "texto"]
 #   tm.sh sync [--dry-run]   → sobe ao provider o que ficou no kg local pela recusa por cota (quota-fallback.py); rc 3 = ficou pendência para retentar (cota ou falha transitória; a saída diz qual)
 #   tm.sh search.query "<texto>"   ·   tm.sh project.list   ·   tm.sh hierarchy.subtask_list SAC-65
+#   tm.sh assignee.set SAC-65 <e-mail|id|me>|--clear   ·   tm.sh assignee.list [SAC-65]   ·   tm.sh watcher.add SAC-65 <pessoa>
+#   tm.sh assignee.unassigned [--team KEY] [--format tsv|json]   (medidor: rc 0 nenhum, 3 achado)
+#   tm.sh item.create … --assignee <pessoa> --requester <pessoa>   (sem --assignee: aviso; TM_ASSIGNEE_GUARD=refuse recusa)
 # Os verbos são os ids do vocabulário de interface.md §Capacidades.
 #
 # Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 erro do provedor (HTTP, GraphQL com
 # `errors`, entidade não achada) ou recusa do portão de busca do item.create (JSON com "gate": "create-search"),
-# 2 uso/configuração (inclusive provider sem executável, ou cota sem o kg_store para gravar local) ou LACUNA da busca, 3 só do `sync`: ficou pendência para retentar (cota, ou falha transitória de relação; o `stopped` da saída diz qual).
+# 2 uso/configuração (inclusive provider sem executável, ou cota sem o kg_store para gravar local) ou LACUNA da busca, 3 do `sync`: ficou pendência para retentar (cota, ou falha transitória de relação; o `stopped` da saída diz qual),
+# e do medidor `assignee.unassigned` (exceção abaixo).
+# Exceção declarada: o medidor `assignee.unassigned` sai TSV por padrão (`--format json` para JSON) e rc 3 quando acha
+# item sem responsável (0 = nenhum); medição que parou antes do fim sem achado é rc 1, nunca 0 (interface.md §Pessoas).
 #
 # Teto do provider remoto (SAC-1294): no Linear, item.create, hierarchy.subtask_create e comment.add recusados por COTA
 # gravam no kg local e saem rc 0 com `"pending_sync": true` e o id KG-<n>. Outro erro segue falhando como sempre.

@@ -23,6 +23,11 @@ por repositório: o sync de um repo nunca sobe ao workspace de outro. TM_LOCAL_R
   delivery/   um KG-<n>.json por card: o uuid do envio, o estado da entrega e o id remoto
 Comentário ou subtarefa de card REMOTO mora num card-espelho (project = tm-mirror, título = id remoto), que não sobe.
 
+Pessoas (SAC-1007): --assignee e --requester ficam no card local e sobem com ele no sync; `me` se guarda como veio e quem o
+resolve é o provider. Seguidor somado no local sobe depois do card. Pessoa que o provider não acha (inexistente, ambígua,
+inativa) não prende o card: ele sobe sem ela, com aviso em `warnings` e o nome em `people_failed` no registro de entrega.
+No envio retomado o responsável do provider vence, e a divergência sai em `conflicts`.
+
 Não duplicar: o uuid do envio é gravado ANTES da chamada e vai como id da issue ou do comentário. Queda entre criar e
 marcar deixa "sending": o sync seguinte procura aquele uuid no remoto e, se achar, marca, subindo antes a edição local
 feita desde o envio, campo a campo (catch_up). Se a procura errar, o provider recusa o id repetido.
@@ -145,6 +150,18 @@ def read_origin(root):
     return tag, where
 
 
+def unreadable_config():
+    """TM_ASSIGNEE_GUARD só poderia vir do arquivo, e o arquivo existe e não se lê?"""
+    path = os.environ.get("TM_ENV_FILE", "")
+    if os.environ.get("TM_ASSIGNEE_GUARD", "").strip() or not os.path.isfile(path):
+        return False
+    try:
+        with open(path, "rb"):
+            return False
+    except OSError:
+        return True
+
+
 class Local:
     def __init__(self):
         self.root = root_dir()
@@ -181,11 +198,21 @@ class Local:
                     time.sleep(0.1)
             yield
 
-    def kg(self, *args, stdin=None):
-        env = {**os.environ, "KG_TASKS_ROOT": os.path.join(self.root, "store"), "KG_KEY_ORIGIN": self.origin}
+    def kg(self, *args, stdin=None, guard=False):
+        """guard=True só no item.create pedido por alguém: a subtarefa e o card-espelho ficam fora da guarda de
+        responsável, e um `refuse` ali perderia o card ou o comentário recusado por cota (SAC-1007)."""
+        env = {**os.environ, "KG_TASKS_ROOT": os.path.join(self.root, "store"), "KG_KEY_ORIGIN": self.origin,
+               "KG_PERSON_ME": "remote"}
+        if not guard:
+            env["TM_ASSIGNEE_GUARD"] = "off"
+        elif unreadable_config():      # o kg.py recusaria (rc 2), e o card recusado por cota não ficaria em lugar nenhum
+            say("não consegui ler a configuração do repo: a guarda de responsável vale o padrão (warn)")
+            env["TM_ASSIGNEE_GUARD"] = "warn"
         r = subprocess.run(["python3", "-I", "-B", KG, *args], capture_output=True, text=True, env=env, input=stdin)
         if r.returncode != 0:
             raise Fail(f"o adapter kg local recusou {args[0]} (rc {r.returncode}): {r.stderr.strip()[:400]}", r.returncode)
+        if guard:
+            sys.stderr.write(r.stderr)      # o aviso «sem --assignee»: a recusa por cota calou o do provider
         return json.loads(r.stdout)
 
     def entry(self, key, card=None):
@@ -240,8 +267,8 @@ class Remote:
         self.provider = provider
         self.cmd = ["python3", "-I", "-B", exe] if kind == "py" else ["bash", exe]
 
-    def call(self, *args, stdin=None):
-        return subprocess.run([*self.cmd, *args], capture_output=True, text=True, input=stdin)
+    def call(self, *args, stdin=None, env=None):
+        return subprocess.run([*self.cmd, *args], capture_output=True, text=True, input=stdin, env={**os.environ, **(env or {})})
 
     def become(self, args):
         sys.stdout.flush()
@@ -313,6 +340,7 @@ def create(local, remote, verb, args):
             prio = str(o.get("priority", "0")).lower()
             kg_args = ["--title", o["title"], "--priority", PRIORITY.get(prio, prio)]
             for name, value in (("--description", o.get("description")), ("--project", o.get("project")), ("--parent", pkey),
+                                ("--assignee", o.get("assignee")), ("--requester", o.get("requester")),
                                 ("--state", state if state and state.lower() in KG_STATES else None)):
                 if value:   # o kg.py recusa valor que começa com --; a quebra de linha antes não muda o markdown
                     kg_args += [name, "\n" + value if name == "--description" and value.startswith("--") else value]
@@ -321,7 +349,7 @@ def create(local, remote, verb, args):
             local.save("birth", {"remote": None, "status": "pending", "dirty": False, "uuid": str(uuid.uuid4()),
                                  "team": o.get("team"), "state": state})
             tried = True
-            card = local.kg("item.create", *kg_args)
+            card = local.kg("item.create", *kg_args, guard=not is_sub)
             os.replace(os.path.join(local.delivery, "birth.json"), os.path.join(local.delivery, f"{card['identifier']}.json"))
     except (Fail, OSError, subprocess.SubprocessError, ValueError) as e:
         if card is None:
@@ -489,11 +517,20 @@ class Transient(Fail):
     """Falha que passa sozinha (rede, tempo, 5xx, 429, limite de taxa): a mesma chamada vale de novo no próximo sync."""
 
 
-def push(remote, verb, *args, stdin=None):
-    r = remote.call(verb, *args, stdin=stdin)
+class PersonRefused(Fail):
+    """O provider não tem a pessoa pedida (inexistente, ambígua ou inativa): repetir a chamada não muda nada."""
+    def __init__(self, msg, info):
+        super().__init__(msg)
+        self.role, self.person, self.why = info.get("role"), info.get("person"), info.get("why")
+
+
+def push(remote, verb, *args, stdin=None, env=None):
+    r = remote.call(verb, *args, stdin=stdin, env=env)
     why = reason_of(r)
     if why == "quota":
         raise Quota()
+    if why == "person":
+        raise PersonRefused(f"{verb}: {r.stderr.strip()[-300:]}", json.loads(r.stdout))
     if r.returncode != 0:
         raise (Transient if why == "transient" else Fail)(f"{verb}: {r.stderr.strip()[:300]}")
     try:
@@ -526,6 +563,15 @@ def there(field, text):
     return digest(text.strip().lower() if field == "state" else text.strip())
 
 
+def requester_line(card, text):
+    """(linha `Solicitante:`, resto) da descrição do provider. A linha é o adapter remoto quem põe, ao criar com
+    --requester: não é edição alheia, e reescrever a descrição sem ela apagaria quem pediu."""
+    head, _, rest = text.partition("\n")
+    if card.get("requester") and head.startswith("Solicitante:"):
+        return head, rest.lstrip("\n")
+    return "", text
+
+
 def keep_remote(local, key, field, ident, text):
     """Grava num arquivo novo o valor que está no provider e vai ser trocado pelo local. Falhou, nada se sobrescreve."""
     folder = os.path.join(local.root, "overwritten")
@@ -547,6 +593,7 @@ def catch_up(local, remote, key, card, e, made, conflicts):
     "sent" = por envio incerto, [hash local, hash do que foi enviado] de cada campo. "known" = hashes de valores de lá
     que não são edição alheia por descobrir: os que este sync mandou, como o provider os devolveu, e os já guardados."""
     ident, now, found = made["identifier"], values(card), values(made)
+    line, found["description"] = requester_line(card, found["description"])
     for field, verb in FIELDS:
         mine = digest(now[field])
         if all(s[field][0] == mine for s in e["sent"]):
@@ -562,25 +609,91 @@ def catch_up(local, remote, key, card, e, made, conflicts):
                 known.append(there(field, found[field]))
             known.append(there(field, want))     # antes do envio: a resposta pode se perder
             local.save(key, e)
-            back = push(remote, verb, ident, *([want] if field == "state" else [f"--{field}", want]))
+            full = f"{line}\n\n{want}" if field == "description" and line else want
+            back = push(remote, verb, ident, *([want] if field == "state" else [f"--{field}", full]))
             if field != "state" and isinstance(back.get(field), str):
-                known.append(there(field, back[field]))
+                known.append(there(field, requester_line(card, back[field])[1] if field == "description" else back[field]))
         for s in e["sent"]:
             s[field][0] = mine
         local.save(key, e)
 
 
-def send_card(local, remote, key, card, e, conflicts):
+ROLES = {"assignee": "responsável", "requester": "solicitante", "watcher": "seguidor"}
+
+
+def warning(role, who, exc):
+    """Uma pessoa que não chegou ao provider. why: not_found, ambiguous ou inactive; None = outra falha, dita em error."""
+    return {"role": role, "person": who, "why": getattr(exc, "why", None), "error": str(exc)[:300]}
+
+
+def send_people(remote, card, ident, resumed, lost):
+    """Depois de o card existir lá: os seguidores somados no local e, quando o envio foi retomado (a resposta se perdeu),
+    também o solicitante, que pode não ter chegado. Pessoa recusada não prende o card: vai para `lost`, com a cura no stderr."""
+    known = {(x["role"], x["person"]) for x in lost}
+    for who in card.get("watchers") or []:
+        role = "requester" if who == card.get("requester") else "watcher"
+        if (role == "watcher" or resumed) and (role, who) not in known:
+            try:
+                push(remote, "watcher.add", ident, who)
+            except (Fail, Quota) as exc:
+                lost.append(warning(role, who, exc))
+                say(f"{ident} subiu, mas watcher.add de {who} falhou ({str(exc)[:160]}). Cura à mão: tm.sh watcher.add {ident} {who}")
+
+
+def keep_assignee(remote, key, card, ident, conflicts, lost):
+    """Envio retomado: o card já está lá e alguém pode ter trocado o responsável. Vale o do provider; a divergência (o
+    `--clear` local inclusive) vira conflito com os dois valores, nunca uma escrita. Falha de rede aqui deixa o envio incerto."""
+    there = push(remote, "assignee.list", ident)["assignee"]
+    mine = (card.get("assignee") or {}).get("name")
+    mine_id = None
+    if mine:
+        try:
+            mine_id = push(remote, "assignee.list", "--resolve", mine)["people"][0]["id"]
+        except PersonRefused as exc:
+            lost.append(warning("assignee", mine, exc))
+            say_lost(key, lost[-1])
+            if not there:
+                return
+    if mine_id != (there or {}).get("id"):
+        theirs = there and (there.get("email") or there.get("name"))
+        conflicts.append({"field": "assignee", "local": key, "remote": ident, "local_value": mine, "remote_value": theirs})
+        say(f"o responsável de {ident} é {theirs or '(nenhum)'} e o de {key} é {mine or '(nenhum)'}: vale o do provider."
+            + (f" Para trocar: tm.sh assignee.set {ident} {mine}" if mine_id else ""))
+
+
+def say_lost(key, x):
+    say(f"{key}: o {ROLES[x['role']]} «{x['person']}» não foi achado no provider ({x['why']}); o card sobe sem essa pessoa, e o "
+        "nome fica no registro local")
+
+
+def create_there(remote, args, lost):
+    """item.create; a pessoa que o provider não acha sai do pedido, com aviso, e o card nasce sem ela. A recusa de pessoa vem
+    antes da escrita, então repetir aqui não duplica. Qualquer outra falha sobe como veio."""
+    while True:
+        try:
+            # a guarda vale quando o card nasce, não aqui: um `refuse` deixaria o card sem dono preso no armazém
+            return push(remote, "item.create", *args, env={"TM_ASSIGNEE_GUARD": "off"})
+        except PersonRefused as exc:
+            if exc.role not in ("assignee", "requester") or f"--{exc.role}" not in args:
+                raise
+            at = args.index(f"--{exc.role}")
+            lost.append(warning(exc.role, args[at + 1], exc))
+            args = args[:at] + args[at + 2:]
+
+
+def send_card(local, remote, key, card, e, conflicts, warnings):
     parent = (card.get("parent") or {}).get("identifier")
     parent_remote = (local.entry(parent) or {}).get("remote") if parent else None
     if parent and not parent_remote:
         raise Fail(f"a mãe {parent} ainda não subiu")
-    made = None
+    made, resumed, lost = None, False, []     # lost = as pessoas que não chegaram ao provider
     if e.get("status") == "sending":       # um envio anterior não foi confirmado: já existe lá?
         r = remote.call("item.read", e["uuid"], "--lean")
         made = json.loads(r.stdout) if r.returncode == 0 else None
         if made:
+            resumed = True
             catch_up(local, remote, key, card, e, made, conflicts)
+            keep_assignee(remote, key, card, made["identifier"], conflicts, lost)
     if made is None:
         e.setdefault("uuid", str(uuid.uuid4()))
         uncertain = (e.get("sent") or []) if e.get("status") == "sending" else []
@@ -598,18 +711,30 @@ def send_card(local, remote, key, card, e, conflicts):
         for name, value in (("--description", going["description"]),
                             ("--project", (card.get("project") or {}).get("name")), ("--parent", parent_remote),
                             ("--team", None if parent_remote else e.get("team")), ("--state", state),
+                            ("--assignee", (card.get("assignee") or {}).get("name")), ("--requester", card.get("requester")),
                             ("--priority", str(card["priority"]) if card.get("priority") else None)):
             if value:
                 args += [name, value]
         try:
-            made = push(remote, "item.create", *args)
+            made = create_there(remote, args, lost)
         except Quota:
             # ESTE envio com certeza não criou; um anterior sem confirmação continua incerto
             e.update(status="sending" if uncertain else "pending", sent=uncertain)
             local.save(key, e)
             raise
+        for x in lost:
+            say_lost(key, x)
     e.update(remote=made["identifier"], url=made.get("url"), status="sent", dirty=True)
     local.save(key, e)
+    if made.get("watcher_applied") is False:
+        say(f"{made['identifier']} subiu, mas o solicitante não virou seguidor. Cura à mão: "
+            f"tm.sh watcher.add {made['identifier']} {card['requester']}")
+        lost.append(warning("requester", card["requester"], "o solicitante não virou seguidor"))
+    send_people(remote, card, made["identifier"], resumed, lost)
+    if lost:
+        e["people_failed"] = lost
+        local.save(key, e)
+        warnings += [{"local": key, "remote": made["identifier"], **x} for x in lost]
     return {"local": key, "remote": made["identifier"], "url": made.get("url")}
 
 
@@ -749,7 +874,7 @@ def sync(local, remote, args):
     cards = local.cards()
     queue = [k for k, (_, e) in cards.items() if waiting(e)]
     out = {"synced": [], "comments_sent": 0, "links_sent": 0, "links_retry": 0, "links_refused": 0, "failed": [],
-           "conflicts": [], "pending": queue, "stopped": None}
+           "conflicts": [], "warnings": [], "pending": queue, "stopped": None}
     if args:
         out["cards"] = [{"local": k, "title": cards[k][0]["title"]} for k in queue]
     if args or not queue:
@@ -761,7 +886,7 @@ def sync(local, remote, args):
             with local.lock():
                 card, e = local.cards()[key]     # relê sob a trava: outro sync pode ter acabado de enviar
                 if not e.get("remote"):
-                    out["synced"].append(send_card(local, remote, key, card, e, out["conflicts"]))
+                    out["synced"].append(send_card(local, remote, key, card, e, out["conflicts"], out["warnings"]))
                     adopt_node(e["remote"], key)
                 if e.get("dirty"):
                     out["comments_sent"] += send_comments(local, remote, key, e)

@@ -36,3 +36,35 @@ Nada foi deletado nem arquivado.
 - `--id <uuid>` em `item.create` e `comment.add` manda o id escolhido por quem chama (`IssueCreateInput.id`, `CommentCreateInput.id`, schema público lido em 2026-12-16); **não exercitado ao vivo**, só na bancada.
 - Erro HTTP: chave inválida devolve **HTTP 401** e o executável sai rc 1 com a mensagem do Linear (a chave nunca é impressa).
 - **Não exercitado:** `item.delete` — segue `unverified` e fora do executável. Arquivar é o `item.archive` (seção «Arquivar» de [`linear.md`](linear.md)).
+
+## Pessoas (SAC-1007, 2026-12-08) <a id="pessoas"></a>
+
+Contrato em [`people.md`](../people.md#pessoas). Fontes primárias:
+introspecção do schema vivo em 2026-12-08 (`IssueCreateInput`/`IssueUpdateInput` com `assigneeId` e `subscriberIds`;
+mutações `issueSubscribe(id, userId, userEmail)` e `issueUnsubscribe`; `users(filter: UserFilter)` com `email`;
+`IssueFilter.assignee` do tipo `NullableUserFilter`, com `null`).
+
+setAssignee(taskId, person) → `tm.sh assignee.set <ID> <pessoa>|--clear`: `issueUpdate(assigneeId)` (`null` no `--clear`), relido. \
+getAssignees(taskId?) → `tm.sh assignee.list [<ID>] [--query T]`: responsável, `subscribers` e `Solicitante:`; sem ID, os `users` ativos. \
+addWatcher(taskId, person) → `tm.sh watcher.add <ID> <pessoa>`: `issueSubscribe`, idempotente, relido (teto: 100 `subscribers`). \
+listUnassigned(filter) → `tm.sh assignee.unassigned`: `issues(filter:{assignee:{null:true}})` abertas; TSV, rc 0/3/1/2.
+
+- Pessoa: `me` → `viewer`; com `@` → `users(filter:{email:{eqIgnoreCase}})`; UUID → `user(id:)`; senão o nome ou o
+  `displayName` exato (sem diferenciar caixa), só se único. Ambíguo, inativo ou não achado: rc 1 com as opções, nada
+  escrito, e o motivo no JSON (`reason: "person"`). UUID ausente: reconhecido pelo erro «Entity not found: User» ou por
+  `user` nulo; a forma real desse erro **não foi medida ao vivo**, só na bancada.
+- `assignee.set`: relido com as pausas do `REREAD_PAUSES`; o responsável que não voltou é rc 1.
+- `watcher.add`: a releitura traz os 100 primeiros `subscribers`; num card com mais, pode não ver a pessoa e sair rc 1.
+- `assignee.unassigned [--team K] [--project P] [--state-type a,b] [--limit N] [--format tsv|json]`: fora de
+  `completed`/`canceled`, paginado; paginação cortada antes do fim sem achado sai rc 1, nunca 0.
+- `item.create --assignee --requester`: o `assigneeId` vai no `issueCreate`; o solicitante vira a linha `Solicitante:`
+  no topo da descrição e é inscrito por `issueSubscribe` depois do create. Sem `--assignee`, decide a guarda
+  `TM_ASSIGNEE_GUARD` (warn, refuse, off).
+
+### Medições (2026-12-08, pelo `tm.sh`, em dois cards de teste cancelados e arquivados no fim: SAC-1018 e SAC-1021)
+
+- MEDIDO AO VIVO 2026-12-08 assignee.set: `assignee.set SAC-1018 me` gravou e a releitura trouxe o responsável (`verified: true`); a 2ª chamada devolveu `unchanged` sem mutação; `--clear` zerou e foi relido; por e-mail resolveu a pessoa e gravou; e-mail inexistente saiu rc 1 sem escrita; sem pessoa, rc 2.
+- MEDIDO AO VIVO 2026-12-08 assignee.list: sem ID devolveu as 10 pessoas ativas do workspace (`truncated: false`); com ID devolveu responsável, seguidores e o solicitante relido da linha `Solicitante:` do SAC-1021.
+- MEDIDO AO VIVO 2026-12-08 watcher.add: com o único seguidor removido por `issueUnsubscribe` (0 seguidores relidos), `watcher.add SAC-1018 <e-mail>` chamou `issueSubscribe` e a releitura trouxe 1 seguidor (`verified: true`); a 2ª chamada devolveu `unchanged`.
+- MEDIDO AO VIVO 2026-12-08 assignee.unassigned: `assignee.unassigned --team SAC` devolveu TSV com cabeçalho e 169 cards abertos sem responsável, o SAC-1018 entre eles, rc 3; `--format json --limit 3` declarou `truncated: true` e saiu rc 3; `--format xml` saiu rc 2.
+- MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: o SAC-1021 nasceu com o responsável, a 1ª linha `Solicitante:` antes do corpo preservado e `watcher_applied: true`; `--assignee` inexistente saiu rc 1 sem criar card; sem `--assignee` o create avisou em stderr e com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem criar (a busca pelo título achou 0).

@@ -38,6 +38,9 @@ SCRATCH = tempfile.mkdtemp(prefix="tm-quota-fallback-bench-")
 JOBS = max(1, min(4, os.cpu_count() or 1))
 TEAM = {"id": "00000000-0000-4000-8000-00000000000a", "key": "SAC", "name": "Sac"}
 AT = "2026-12-16T00:00:00.000Z"
+PEOPLE = [{"id": f"u-{n}", "name": n, "displayName": n, "email": f"{n}@example.com", "active": n != "saiu"}
+          for n in ("dono", "ana", "bia", "caio", "saiu")]
+PEOPLE += [{**PEOPLE[1], "id": f"u-eva{n}", "name": "eva", "displayName": f"eva{n}", "email": f"eva{n}@example.com"} for n in (1, 2)]
 RULE = os.path.join("..", "kg", "kgssot_tools.py")      # a regra que acha o kg_store (SAC-1527)
 
 
@@ -62,7 +65,8 @@ class Linear:
         row = {"id": uid, "identifier": f"SAC-{n}", "title": inp["title"], "description": inp.get("description"),
                "url": f"https://app.example/SAC-{n}", "priority": inp.get("priority", 0), "createdAt": AT, "updatedAt": AT,
                "state": {"id": "s", "name": "Backlog", "type": "backlog"}, "team": TEAM, "project": None,
-               "parent_id": inp.get("parentId")}
+               "parent_id": inp.get("parentId"), "subscribers": {"nodes": []},
+               "assignee": next((u for u in PEOPLE if u["id"] == inp.get("assigneeId")), None)}
         if inp.get("stateId") == "s-done":
             row["state"] = {"id": "s-done", "name": "Done", "type": "completed"}
         self.issues.append(row)
@@ -251,6 +255,8 @@ def make_handler(lin):
                 row.update({k: v["in"][k] for k in ("title", "description", "dueDate") if k in v["in"]})
                 if lin.normalize and "description" in v["in"]:
                     row["description"] = row["description"].replace("* ", "- ")
+                if "assigneeId" in v["in"]:
+                    row["assignee"] = next((u for u in PEOPLE if u["id"] == v["in"]["assigneeId"]), None)
                 if "stateId" in v["in"]:
                     done = v["in"]["stateId"] == "s-done"
                     row["state"] = {"id": v["in"]["stateId"], "name": "Done" if done else "Backlog",
@@ -263,6 +269,21 @@ def make_handler(lin):
                 return self.out({"data": {"workflowStates": {"nodes": [{"id": "s", "name": "Backlog", "type": "backlog"},
                                                                        {"id": "s-qa", "name": "QA", "type": "started"},
                                                                        {"id": "s-done", "name": "Done", "type": "completed"}]}}})
+            if "viewer" in q:
+                return self.out({"data": {"viewer": PEOPLE[0]}})
+            if "users(" in q:
+                if lin.mode == "usersdown":
+                    return self.err("bad gateway", 502)
+                f = v["f"]
+                want = (f.get("email") or (f.get("or") or [{}])[0].get("name") or {}).get("eqIgnoreCase", "").lower()
+                return self.out({"data": {"users": {"nodes": [u for u in PEOPLE if want in (u["email"], u["name"])]}}})
+            if "issueSubscribe(" in q:
+                if lin.mode == "nosub":
+                    return self.err("Internal server error")
+                row, who = lin.find(v["id"]), next(u for u in PEOPLE if u["id"] == v["u"])
+                if who not in row["subscribers"]["nodes"]:
+                    row["subscribers"]["nodes"].append(who)
+                return self.out({"data": {"issueSubscribe": {"success": True}}})
             if "issue(id" in q:
                 row = lin.find(v["id"])
                 if "IssueComments" in q:
@@ -1305,6 +1326,143 @@ def c_link_kg_provider(tm=None):
 
 
 # ── SAC-1527: onde mora o kg_store ────────────────────────────────────────────
+def people_there(row):
+    return (row["assignee"] or {}).get("name"), sorted(u["name"] for u in row["subscribers"]["nodes"])
+
+
+def c_people(tm=None):
+    w = World(tm)
+    rc, out, err = w.new("Zebra com dono", "--description", "corpo", "--assignee", "ana@example.com", "--requester", "bia@example.com")
+    key = out.get("identifier")
+    need(rc == 0 and out.get("pending_sync"), f"rc {rc}: {err[:200]}")
+    rc, who, err = w.run("assignee.list", key)
+    need(rc == 0 and who["requester"] == "bia@example.com" and who["assignee"]["name"] == "ana@example.com", f"o local perdeu as pessoas: {who} {err[:200]}")
+    need(w.run("watcher.add", key, "caio@example.com")[0] == 0, "o seguidor não entrou no card local")
+    w.lin.cap = 9
+    rc, _, err = w.run("sync")
+    row = w.lin.issues[-1]
+    need(rc == 0 and people_there(row) == ("ana", ["bia", "caio"]), f"rc {rc}, subiu com {people_there(row)}: {err[:200]}")
+    need(row["description"].startswith("Solicitante: bia <bia@example.com>\n\ncorpo"), f"sem a linha do solicitante: {row['description'][:80]}")
+
+
+def c_people_me(tm=None):
+    w = World(tm)
+    rc, out, err = w.new("Zebra minha", "--assignee", "me", "--requester", "me")
+    need(rc == 0 and out.get("pending_sync"), f"`me` perdeu o card na cota: rc {rc} {err[:200]}")
+    w.lin.cap = 9
+    need(w.run("sync")[0] == 0 and people_there(w.lin.issues[-1]) == ("dono", ["dono"]), f"`me` não virou o dono da chave: {people_there(w.lin.issues[-1])}")
+
+
+def c_people_guard(tm=None):
+    w = World(tm)
+    rc, out, err = w.new("Zebra sem dono")
+    need(rc == 0 and "sem responsável" in err, f"o aviso da guarda calou na queda: rc {rc} {err[:200]}")
+    w.extra = {"TM_ASSIGNEE_GUARD": "refuse"}
+    rc, _, err = w.new("Girafa sem dono")
+    need(rc == 2, f"refuse não recusou: rc {rc} {err[:200]}")
+    rc, _, err = w.run("item.create", "--title", "Girafa filha", "--related", "SAC-1", "--parent", out["identifier"])
+    need(rc == 2, f"refuse não recusou o card de mãe local: rc {rc} {err[:200]}")
+    rc, sub, err = w.run("hierarchy.subtask_create", "SAC-1", "--title", "Filha")
+    need(rc == 0 and sub.get("pending_sync"), f"refuse perdeu a subtarefa na cota: rc {rc} {err[:200]}")
+    w.lin.cap = 9
+    rc, done, err = w.run("sync")
+    need(rc == 0 and len(done["synced"]) == 2 and not done["pending"], f"refuse prendeu no armazém: rc {rc} {err[:300]}")
+
+
+def c_people_lost(tm=None):
+    w = World(tm)
+    key = w.new("velho", "--description", "corpo", "--assignee", "ana", "--requester", "bia")[1]["identifier"]
+    w.lin.cap, w.lin.mode = 9, "dropissue"
+    need(w.run("sync")[0] == 1 and len(w.lin.issues) == 2, "a resposta perdida não deixou o envio incerto")
+    edit_local(w, key, "description", "corpo novo")
+    need(w.run("assignee.set", key, "caio")[0] == 0, "não troquei o responsável no local")
+    rc, out, err = w.run("sync")
+    row = w.lin.issues[-1]
+    need(rc == 0 and len(w.lin.issues) == 2 and [c["field"] for c in out["conflicts"]] == ["assignee"], f"a linha do solicitante virou edição alheia: rc {rc} {out} {err[:200]}")
+    need(row["description"] == "Solicitante: bia <bia@example.com>\n\ncorpo novo", f"a retomada perdeu o solicitante ou a edição: {row['description']}")
+    need(people_there(row) == ("ana", ["bia"]), f"na retomada vale o responsável de lá, e o solicitante segue: {people_there(row)}")
+
+
+def c_people_missing(tm=None):
+    """Pessoa que o provider não acha (inexistente, ambígua, inativa) não prende o card nem a filha."""
+    w = World(tm)
+    want = []
+    for flag, role, who, why in (("--assignee", "assignee", "ninguem@example.com", "not_found"), ("--requester", "requester", "eva", "ambiguous"),
+                                 ("--requester", "requester", "saiu@example.com", "inactive")):
+        mom = w.new(f"Mãe {why}")[1]["identifier"]
+        rc, kid, err = w.run("item.create", "--title", f"Filha {why}", "--related", "SAC-1", "--parent", mom, flag, who)
+        need(rc == 0, f"a filha não nasceu: {err[:200]}")
+        need(w.run("hierarchy.subtask_create", kid["identifier"], "--title", f"Neta {why}")[0] == 0, "a neta não nasceu")
+        want.append((kid["identifier"], role, who, why))
+    w.lin.cap = 99
+    rc, out, err = w.run("sync")
+    need(rc == 0 and not out["pending"] and len(w.lin.issues) == 10, f"pessoa que falta prendeu o card: rc {rc} {out.get('failed')} {err[:300]}")
+    need([(x["local"], x["role"], x["person"], x["why"]) for x in out["warnings"]] == want, f"avisos: {out['warnings']}")
+    for key, role, who, _ in want:
+        need(any(key in ln and who in ln and x in ln for ln in err.splitlines() for x in ("responsável", "solicitante")), f"stderr calou {key}: {err[:400]}")
+        need(delivery(w, key)["people_failed"][0]["person"] == who, f"{key} não guardou o nome")
+    need(w.run("sync")[1]["synced"] == [], "o 2º sync reenviou")
+
+
+def c_people_net(tm=None):
+    """Erro de rede ao procurar a pessoa não é «não achei»: o card espera, com a pessoa."""
+    w = World(tm)
+    key = w.new("Zebra com dono", "--assignee", "ana")[1]["identifier"]
+    w.lin.cap, w.lin.mode = 9, "usersdown"
+    rc, out, err = w.run("sync")
+    need(rc == 1 and out["pending"] == [key] and len(w.lin.issues) == 1 and not out["warnings"], f"subiu sem a pessoa por falha de rede: rc {rc} {out}")
+    w.lin.mode = None
+    need(w.run("sync")[0] == 0 and people_there(w.lin.issues[-1])[0] == "ana", "o sync seguinte perdeu a pessoa")
+
+
+def c_people_resume(tm=None):
+    """Envio retomado: o responsável que está no provider vence, e a divergência sai nos conflitos com os dois valores."""
+    for there, change, want in (("bia", None, ("ana", "bia@example.com")), ("ana", "--clear", (None, "ana@example.com")),
+                                (None, None, ("ana", None)), ("ana", "ana@example.com", None), ("dono", "me", None)):
+        w = World(tm)
+        key = w.new("Zebra", "--assignee", "ana")[1]["identifier"]
+        w.lin.cap, w.lin.mode = 9, "dropissue"
+        need(w.run("sync")[0] == 1 and len(w.lin.issues) == 2, "a resposta perdida não deixou o envio incerto")
+        if change:
+            need(w.run("assignee.set", key, change)[0] == 0, "não mudei o local")
+        w.lin.issues[-1]["assignee"] = next((u for u in PEOPLE if u["name"] == there), None)
+        rc, out, err = w.run("sync")
+        need(rc == 0 and people_there(w.lin.issues[-1])[0] == there, f"{there}/{change}: sobrescrito: rc {rc} {people_there(w.lin.issues[-1])} {err[:200]}")
+        got = [(c["local_value"], c["remote_value"]) for c in out["conflicts"] if c["field"] == "assignee"]
+        need(got == ([want] if want else []), f"{there}/{change}: conflitos {out['conflicts']}")
+        need(("responsável" in err) == bool(want), f"{there}/{change}: stderr {err[:300]}")
+        # sem responsável no local, sugerir --clear faria alguém apagar o dono certo
+        need(("Para trocar" in err) == bool(want and want[0]) and "--clear" not in err, f"{there}/{change}: sugestão {err[:300]}")
+
+
+def c_people_config(tm=None):
+    """Configuração ilegível na queda por cota: o card vai ao armazém com aviso, não some."""
+    w = World(tm)
+    conf = os.path.join(w.repo, "ilegivel.conf")
+    with open(conf, "w", encoding="utf-8") as fh:
+        fh.write("TM_ASSIGNEE_GUARD=refuse\n")
+    os.chmod(conf, 0)
+    need(not os.access(conf, os.R_OK), "o caso não se monta como root")
+    w.extra = {"TM_ENV_FILE": conf, "LINEAR_TEAM_ID": TEAM["id"]}
+    rc, out, err = w.new("Zebra")
+    need(rc == 0 and out.get("pending_sync") and "não consegui ler" in err, f"a configuração ilegível perdeu o card: rc {rc} {err[-300:]}")
+
+
+def c_people_nosub(tm=None):
+    w = World(tm)
+    w.new("Zebra calada", "--requester", "bia")
+    w.lin.cap, w.lin.mode = 9, "nosub"
+    rc, out, err = w.run("sync")
+    need(rc == 0 and out["synced"] and "não virou seguidor" in err and "watcher.add SAC-2 bia" in err, f"seguidor que faltou calou: rc {rc} {err[:300]}")
+    need([(x["remote"], x["role"], x["person"]) for x in out["warnings"]] == [("SAC-2", "requester", "bia")], f"fora do JSON: {out['warnings']}")
+    w.lin.mode, w.lin.cap = None, 1
+    key = w.new("Girafa")[1]["identifier"]
+    need(w.run("watcher.add", key, "caio")[0] == 0, "o seguidor não entrou no local")
+    w.lin.mode, w.lin.cap = "nosub", 9
+    rc, out, err = w.run("sync")
+    need(rc == 0 and [(x["local"], x["role"], x["person"]) for x in out["warnings"]] == [(key, "watcher", "caio")], f"seguidor recusado fora do JSON: rc {rc} {out['warnings']}")
+
+
 def store_layout(tm, vendor, own):
     """Um repo novo com a maquinaria sob teste. vendor: tem vendor/kg-ssot/tools. own: None, "product" (a raiz é a
     kg-ssot), "trap" (a raiz é a kg-ssot, e o kg_store do tools/ se denuncia ao carregar) ou "foreign" (o mesmo
@@ -1441,6 +1599,15 @@ CASES = [
     ("storeown", "só com tools/, no repo da própria kg-ssot: grava, lê e liga o nó (SAC-1527)", c_store_own),
     ("storeboth", "com vendor e tools/, vence o vendor (SAC-1527)", c_store_both),
     ("storeoldrule", "regra antiga, sem store_tools, com vendor: grava, sem traceback (SAC-1527)", c_store_old_rule),
+    ("people", "responsável, solicitante e seguidor sobrevivem à queda e sobem no sync (SAC-1007)", c_people),
+    ("peopleme", "`me` na queda não perde o card e vira o dono da chave no sync (SAC-1007)", c_people_me),
+    ("peopleguard", "refuse vale ao nascer: não perde subtarefa na cota nem prende o sync; o aviso sai na queda (SAC-1007)", c_people_guard),
+    ("peoplelost", "envio retomado: pessoas completas, linha do solicitante mantida, sem conflito falso (SAC-1007)", c_people_lost),
+    ("peoplemissing", "pessoa inexistente, ambígua ou inativa não prende o card nem a filha: sobe sem ela, com aviso (SAC-1007)", c_people_missing),
+    ("peoplenet", "erro de rede ao procurar a pessoa deixa o card pendente, com a pessoa (SAC-1007)", c_people_net),
+    ("peopleresume", "envio retomado: o responsável do provider vence e a divergência vai aos conflitos (SAC-1007)", c_people_resume),
+    ("peopleconfig", "configuração ilegível na queda por cota não perde o card (SAC-1007)", c_people_config),
+    ("peoplenosub", "solicitante que não virou seguidor no sync é dito com a cura (SAC-1007)", c_people_nosub),
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
@@ -1520,7 +1687,7 @@ MUTANTS = [
     ("cópia com nome fixo", QF, "{key}-{field}-{uuid.uuid4().hex[:12]}.txt", "{key}-{field}.txt", "guard"),
     ("sem cópia e sobrescreve", QF, "        raise Fail(f\"{field} de {ident} mudou", "        str(f\"{field} de {ident} mudou", "guard"),
     ("campo confirmado esquecido", QF, "            s[field][0] = mine", "            pass", "resume"),
-    ("texto devolvido esquecido", QF, "                known.append(there(field, back[field]))", "                pass", "resume"),
+    ("texto devolvido esquecido", QF, '                known.append(there(field, requester_line(card, back[field])[1] if field == "description" else back[field]))', "                pass", "resume"),
     ("dry-run sem o título", QF, "        out[\"cards\"] = [", "        _ = [", "kgkilled"),
     ("conferir comentário no lugar errado", QF, " if entry else\n", " if True else\n", "kgkilled"),
     ("perda de --state mal dita", QF, " not in KG_STATES - {\"backlog\"}:", " in KG_STATES:", "delivery"),
@@ -1555,7 +1722,7 @@ MUTANTS = [
     ("rc 0 sem registro", QF, '    return max(getattr(exc, "rc", 1), 1) if refused is None else refused.returncode', "    return 0", "unrecorded"),
     ("armazém único da máquina", QF, 'f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}"', '"todos"', "scope"),
     ("mãe não mostra a filha local", QF, "    if not kids:", "    if True:", "subtask"),
-    ("origem não passada ao kg", QF, '"KG_KEY_ORIGIN": self.origin}', '"KG_KEY_ORIGIN": ""}', "origin"),
+    ("origem não passada ao kg", QF, '"KG_KEY_ORIGIN": self.origin,', '"KG_KEY_ORIGIN": "",', "origin"),
     ("rótulo inválido derruba o card", QF, "    if not ORIGIN_RE.fullmatch(tag):", "    if False:", "noorigin"),
     ("sem aviso sem rótulo", QF, "    if not local.origin:", "    if False:", "noorigin"),
     ("alias desligado", QF, "        return legacy if os.path.isfile(", "        return key if os.path.isfile(", "alias"),
@@ -1601,6 +1768,31 @@ MUTANTS = [
     ("kg.py não confere o vendor com a regra antiga", "adapters/kg.py", 'if (vendor / "kg_store.py").is_file() else', "if True else", "storeoldrule"),
     ("kg.py quebra com a regra antiga", "adapters/kg.py", '        if hasattr(mod, "store_tools"):\n', "        if True:\n", "storeoldrule"),
     ("kg puro com origem fixa", "adapters/kg.py", '    o = os.environ.get("KG_KEY_ORIGIN", "").strip()', '    o = "kg"', "kgpure"),
+    ("a queda esquece o responsável", QF, '("--assignee", o.get("assignee")), ', "", "people"),
+    ("a queda esquece o solicitante", QF, '("--requester", o.get("requester")),\n', "\n", "people"),
+    ("o sync esquece o responsável", QF, '("--assignee", (card.get("assignee") or {}).get("name")), ', "", "people"),
+    ("o sync esquece o solicitante", QF, '("--requester", card.get("requester")),\n', "\n", "people"),
+    ("o sync esquece o seguidor", QF, '        if (role == "watcher" or resumed) and', "        if resumed and", "people"),
+    ("kg não devolve o solicitante", "adapters/kg.py", '"requester": xt.get("requester"), "watchers": list', '"watchers": list', "people"),
+    ("`me` recusado na queda", QF, '               "KG_PERSON_ME": "remote"}\n', "               }\n", "peopleme"),
+    ("refuse perde a subtarefa", QF, '            env["TM_ASSIGNEE_GUARD"] = "off"\n', "            pass\n", "peopleguard"),
+    ("refuse prende o sync", QF, ', env={"TM_ASSIGNEE_GUARD": "off"})', ")", "peopleguard"),
+    ("guarda pulada com mãe local", QF, "guard=not is_sub)", "guard=False)", "peopleguard"),
+    ("aviso da guarda calado", QF, "            sys.stderr.write(r.stderr)      # o aviso", "            pass      # o aviso", "peopleguard"),
+    ("linha do solicitante vira conflito", QF, '    if card.get("requester") and head', "    if False and head", "peoplelost"),
+    ("reescrita apaga o solicitante", QF, 'if field == "description" and line else want', "if False else want", "peoplelost"),
+    ("retomada sem as pessoas", QF, "            resumed = True\n", "", "peoplelost"),
+    ("pessoa que falta prende o card", QF, "        except PersonRefused as exc:\n            if exc.role", "        except ZeroDivisionError as exc:\n            if exc.role", "peoplemissing"),
+    ("nome que falta não fica no local", QF, "        e[\"people_failed\"] = lost", "        pass", "peoplemissing"),
+    ("motivo da pessoa calado no JSON", LI, '        if e.reason == "person":\n            print(', "        if False:\n            print(", "peoplemissing"),
+    ("rede vira pessoa que falta", LI, '        if e.reason == "person":\n            e.extra["role"] = role', '        if True:\n            e.reason, e.extra = "person", {"role": role, "person": ref, "why": "not_found"}', "peoplenet"),
+    ("retomada sobrescreve o responsável", QF, "            keep_assignee(remote, key, card, made[\"identifier\"], conflicts, lost)\n", "            push(remote, \"assignee.set\", made[\"identifier\"], (card.get(\"assignee\") or {}).get(\"name\") or \"--clear\")\n", "peopleresume"),
+    ("divergência do responsável calada", QF, "    if mine_id != (there or {}).get(\"id\"):", "    if False:", "peopleresume"),
+    ("sugestão de apagar o dono", QF, '{mine}" if mine_id else "")', '{mine or chr(45) * 2 + "clear"}")', "peopleresume"),
+    ("nome comparado sem resolver", QF, 'push(remote, "assignee.list", "--resolve", mine)["people"][0]["id"]', "mine", "peopleresume"),
+    ("configuração ilegível perde o card na cota", QF, "        elif unreadable_config():", "        elif False:", "peopleconfig"),
+    ("seguidor recusado fora do JSON", QF, "                lost.append(warning(role, who, exc))\n", "                pass\n", "peoplenosub"),
+    ("seguidor que faltou calado", QF, '    if made.get("watcher_applied") is False:', "    if False:", "peoplenosub"),
 ]
 
 

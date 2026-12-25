@@ -842,6 +842,7 @@ Medir antes de arquivar: `tm.sh item.list --state-type completed,canceled --olde
 inline; `--lean` = enxuta). Primárias, medição ao vivo (com o sha256 do round-trip) e a postura de segurança
 (quarentena, teto, allowlist de mime, chave só no host de uploads, conteúdo como DADO não confiável, imagem
 pelo Read do caminho): [`linear-leitura-completa.md`](linear-leitura-completa.md).
+#### Pessoas: `setAssignee(taskId, person)` · `getAssignees(taskId?)` · `addWatcher(taskId, person)` · `listUnassigned(filter)` · `item.create --assignee --requester` em [`linear-executavel.md`](linear-executavel.md#pessoas)
 
 ---
 
