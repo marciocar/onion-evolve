@@ -81299,6 +81299,169 @@ assert any("'trivial'" in c for r in d["stages"]["pre-pr"]["pr"]["refusals"] for
 _family run_cycle_map_selftests
 
 # ---------------------------------------------------------------------------
+# cycle_times — o medidor de tempo por etapa do ciclo (SAC-712). Os números dos repos de brinquedo foram calculados à mão:
+# collect -> refine dá 2, 4 e 30 min (mediana 4, média 12, p90 24,8) e um card com -5, que se conta e não entra. Início ->
+# merge dá 120 em quatro cards e 300 no T-6, que recomeçou (p90 228): aceitar o merge do ciclo velho dele daria 120.
+# ---------------------------------------------------------------------------
+run_cycle_times_selftests() {
+  # selftest-covers: .claude/validation/cycle-times.py
+  echo ""
+  echo "▸ cycle_times — mediana, p90, full x trivial, negativo, volta, linha principal e o NÃO MEDIDO do medidor do ciclo"
+  local sut="${REPO_ROOT}/.claude/validation/cycle-times.py"
+  [ -f "${sut}" ] || { record_fail "cycle_times: SUT ausente" "${sut}"; return; }
+  if ! command -v python3 >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
+    record_skip "cycle_times: sem python3 ou git"; return; fi
+  local d py; d="$(TMPDIR=/tmp mktemp -d)"; d="$(cd "${d}" && pwd -P)"; trap 'rm -rf "'"${d}"'"' RETURN
+  py="$(python3 -I -c 'import sys; print(sys.executable)')"
+  if ! env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR python3 -I - "${d}" <<'PY'
+import json, os, subprocess, sys
+d = sys.argv[1]; r = d + '/repo'; sd = d + '/state'; REL = '/docs/evolution/cycle'; st = r + REL
+for x in (st, sd, d + '/empty', d + '/nobin', d + '/broken' + REL, d + '/naive' + REL, d + '/trunk' + REL): os.makedirs(x)
+SEQ = ['collect', 'refine', 'start', 'task', 'validate-task', 'work', 'task-check', 'pre-pr']
+def at(m): return f'2026-01-05T{10 + m // 60:02d}:{m % 60:02d}:00.000Z'
+def cycle(card, path, stages, **extra):
+    return {'card': card, 'path': path, 'began_at': at(0), 'stages': {s: {'done_at': at(m)} for s, m in stages.items()}, **extra}
+def write(folder, c):
+    with open(f'{folder}/{c["card"]}.json', 'w') as f: json.dump(c, f, indent=1)
+def git(repo, hour, *a):
+    env = dict(os.environ, GIT_AUTHOR_DATE='2026-01-05T08:00:00Z', GIT_COMMITTER_DATE=f'2026-01-05T{hour}:00Z',
+               GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_SYSTEM='/dev/null')
+    subprocess.run(['git', '-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', *a], check=True, env=env, capture_output=True)
+def commit(repo, hour, msg): git(repo, hour, 'add', '-A'); git(repo, hour, 'commit', '-q', '-m', msg)
+def full(refine, pre): return dict(zip(SEQ, [10, 10 + refine, 41, 42, 42, 44, 45, pre]))
+git(r, '09:00', 'init', '-q', '-b', 'main'); git(r, '09:00', 'commit', '-q', '--allow-empty', '-m', 'root')
+git(r, '09:00', 'checkout', '-q', '-b', 'work')
+for card, refine in (('T-1', 2), ('T-2', 4), ('T-3', 30), ('T-4', -5)): write(st, cycle(card, 'full', full(refine, 55)))
+# 23:00 do dia 4 em -11:00 é 10:00 UTC do dia 5: o --since conta o dia em UTC
+write(st, {**cycle('T-5', 'trivial', {'collect': 10, 'pre-pr': 20}), 'began_at': '2026-01-04T23:00:00-11:00'})
+write(st, {**cycle('T-6', 'full', {'collect': 10, 'pre-pr': 50}), 'began_at': '2026-01-05T08:00:00Z'})
+write(st, cycle('T-7', 'full', {'collect': 10, 'pre-pr': 55}, delivery='push'))
+commit(r, '11:00', 'stamps')
+write(st, cycle('T-1', 'full', full(2, 75))); commit(r, '11:20', 'T-1 went back to pre-pr')
+git(r, '12:00', 'checkout', '-q', 'main'); git(r, '12:00', 'merge', '-q', '--no-ff', '-m', 'merge', 'work')
+write(st, cycle('T-1', 'full', full(2, 75), note='sweep')); write(st, cycle('T-6', 'full', {'collect': 10, 'pre-pr': 55}))
+commit(r, '15:00', 'a sweep edits T-1, and the restarted T-6 lands')
+write(sd, cycle('T-1', 'full', {**full(2, 75), 'pr': 80, 'done': 125}))
+write(sd, cycle('T-2', 'full', {**full(4, 60), 'pr': 61, 'done': 62}))  # voltou depois do carimbo
+write(sd, {**cycle('T-6', 'full', {'pre-pr': 55, 'pr': 56, 'done': 57}), 'began_at': '2026-01-05T08:00:00Z'})  # outro ciclo
+write(sd, cycle('T-20', 'full', {'collect': 10}))  # em voo, sem carimbo
+subprocess.run(['git', 'clone', '-q', '--depth', '1', 'file://' + r, d + '/shallow'], check=True, capture_output=True)
+with open(d + '/broken' + REL + '/T-9.json', 'w') as f: f.write('{"card": ')
+write(d + '/naive' + REL, {**cycle('T-9', 'full', {'collect': 10}), 'began_at': '2026-01-05T10:00:00'})
+# a linha principal se chama trunk; no clone, o ramo de trabalho tem um carimbo que não chegou a ela
+t = d + '/trunk'
+git(t, '09:00', 'init', '-q', '-b', 'trunk'); write(t + REL, cycle('T-1', 'full', {'pre-pr': 55})); commit(t, '12:00', 'landed')
+git(t, '12:00', 'clone', '-q', t, d + '/clone'); git(d + '/clone', '12:00', 'checkout', '-q', '-b', 'feat')
+write(d + '/clone' + REL, cycle('T-2', 'full', {'pre-pr': 55})); commit(d + '/clone', '12:30', 'not landed')
+PY
+  then record_fail "cycle_times: repos de brinquedo" "a montagem falhou"; return; fi
+
+  # imprime uma linha por divergência; vazio = o medidor dado passou no caso
+  _ct_case() { # $1=medidor $2=caso
+    local o rc=0 row want_rc=0 repo=repo state=state path="${PATH}"
+    local -a args=(--tsv) want=() has=()   # want = linha inteira; has = trecho
+    case "$2" in
+      stats) want=($'full\tcollect -> refine\tMEDIDO\t3\t4.0\t24.8\t1\t' $'full\ttask -> validate-task\tMEDIDO\t4\t0.0\t0.0\t0\t') ;;
+      paths) want=($'full\tinício -> merge\tMEDIDO\t5\t120.0\t228.0\t0\t' $'full\tpre-pr -> merge\tMEDIDO\t5\t65.0\t173.0\t0\t'
+              $'trivial\tinício -> merge\tMEDIDO\t1\t120.0\t120.0\t0\t'
+              $'trivial\tcollect -> pre-pr\tMEDIDO\t1\t10.0\t10.0\t0\t'); has=($'all\tdelivery_push\tFORA DO MERGE\t1\t') ;;
+      state) want=($'full\tpre-pr -> pr\tMEDIDO\t1\t5.0\t5.0\t0\t' $'full\tpr -> done\tMEDIDO\t1\t45.0\t45.0\t0\t')
+              has=($'all\tstate_without_stamp\tCONTADO\t1\t') ;;
+      redo) want=($'full\ttask-check -> 1º pre-pr\tMEDIDO\t4\t10.0\t10.0\t0\t' $'all\trewind_floor_cards\tPISO\t1\t\t\t\tpre-pr 1')
+              has=($'all\trewind\tNÃO MEDIDO\t\t\t\t\to rewind apaga a etapa do estado') ;;
+      absent) state=no-state; want=($'full\tpre-pr -> pr\tNÃO MEDIDO\t0\t\t\t0\testado local do ciclo ausente (não vai para o git)') ;;
+      text) state=no-state; args=()
+              want=('  collect -> refine            n=3    mediana      4.0   p90     24.8 · 1 negativo(s) fora da conta'
+              '  pre-pr -> pr                 NÃO MEDIDO: estado local do ciclo ausente (não vai para o git)'
+              '  com merge em main: 6' '  Só entra card com carimbo neste checkout.')
+              has=('fora das linhas de merge: 1 card(s), entrega por push' 'total: NÃO MEDIDO: o rewind') ;;
+      since) args=(--since 2026-01-05); has=('Tempo por etapa do ciclo: 7 de 7 carimbos') ;;
+      after) args=(--since 2026-01-06); want_rc=2; has=('nenhum carimbo com início desde 2026-01-06') ;;
+      shallow) repo=shallow; want=($'full\tinício -> merge\tNÃO MEDIDO\t0\t\t\t0\tclone raso: o commit de corte pareceria ter trazido todos os carimbos') ;;
+      clone) repo=clone; args=(); has=('com merge em origin/trunk: 1') ;;
+      trunk) repo=trunk; args=(); has=('merge: NÃO MEDIDO: não achei o ramo principal' 'diga qual é com --ref') ;;
+      ref) repo=trunk; args=(--ref trunk); has=('com merge em trunk: 1') ;;
+      badref) args=(--ref nope); want_rc=2; has=('--ref nope: não existe') ;;
+      nogit) path="${d}/nobin"; args=(); has=('merge: NÃO MEDIDO: git ausente ou a pasta não é um repositório') ;;
+      empty) repo=empty; want_rc=2; has=('nenhum carimbo') ;;
+      broken) repo=broken; want_rc=2; has=('JSON ilegível: ' '/T-9.json') ;;
+      naive) repo=naive; want_rc=2; has=('/T-9.json' 'hora sem fuso') ;;
+    esac
+    o="$(PATH="${path}" CYCLE_STATE_DIR="${d}/${state}" "${py}" -I "$1" "${d}/${repo}" ${args[@]+"${args[@]}"} 2>&1)" || rc=$?
+    [ "${rc}" -eq "${want_rc}" ] || echo "$2: rc ${rc}, esperava ${want_rc}: $(head -c 200 <<< "${o}")"
+    for row in ${want[@]+"${want[@]}"}; do grep -qxF -- "${row}" <<< "${o}" || echo "$2: faltou a linha «${row}»"; done
+    for row in ${has[@]+"${has[@]}"}; do grep -qF -- "${row}" <<< "${o}" || echo "$2: faltou «${row}»"; done
+  }
+
+  local c label out rc all=""
+  while IFS='|' read -r c label; do
+    all+=" ${c}"; out="$(_ct_case "${sut}" "${c}")"
+    if [ -z "${out}" ]; then record_pass "cycle_times: ${label}"; else record_fail "cycle_times: ${label}" "${out}"; fi
+  done <<'CASES'
+stats|mediana e p90 batem com a conta à mão; o negativo fica fora e o zero entra
+paths|full e trivial separados; varredura, ciclo velho do card e entrega por push não viram merge
+state|pr e done vêm do estado do mesmo ciclo e da mesma aceitação, e o estado sem carimbo se conta
+redo|a volta gravada no git vira piso com a etapa, e o total sai NÃO MEDIDO com o motivo
+absent|sem estado local, pr sai NÃO MEDIDO com o motivo
+text|a saída em texto traz os mesmos números, o NÃO MEDIDO e a população
+since|--since inclui o próprio dia, contado em UTC
+after|--since sem card na janela → rc 2
+shallow|no clone raso o merge sai NÃO MEDIDO, não a hora errada
+clone|a linha principal vem de origin/HEAD, e o ramo de trabalho não conta
+trunk|sem ramo principal conhecido, NÃO MEDIDO pedindo --ref
+ref|--ref diz a linha principal
+badref|--ref que não existe → rc 2
+nogit|sem o binário git, as etapas saem e o merge diz o motivo
+empty|pasta sem carimbo → rc 2
+broken|JSON ilegível → rc 2 com o arquivo
+naive|hora sem fuso → rc 2 com o arquivo
+CASES
+
+  # mutantes numa cópia; antes, a cópia limpa passa nos mesmos casos e no mesmo lugar
+  local m="${d}/cycle-times.py" name from to
+  cp "${sut}" "${m}"
+  out="$(for c in ${all}; do _ct_case "${m}" "${c}"; done)"
+  _mutant_clean_control "cycle_times: cópia limpa" "$([ -z "${out}" ] && echo 0 || echo 1)" "${out}" || return 0
+  while IFS='~' read -r name c from to; do
+    rc=0; python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(sys.argv[3]) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4]))' "${sut}" "${m}" "${from}" "${to}" || rc=$?
+    if [ "${rc}" -ne 0 ]; then record_fail "cycle_times: mutante (${name})" "a âncora não casou 1 vez"; continue; fi
+    out="$(_ct_case "${m}" "${c}")"
+    # o mutante tem de RODAR e errar: morrer de exceção não prova nada
+    if grep -qE 'Traceback|SyntaxError|IndentationError' <<< "${out}"; then record_fail "cycle_times: mutante (${name})" "quebrou em vez de errar: ${out}"
+    elif [ -n "${out}" ]; then record_pass "cycle_times: mutante (${name}) é morto pelo caso ${c}"
+    else record_fail "cycle_times: mutante (${name})" "sobreviveu ao caso ${c}"; fi
+  done <<'MUT'
+o negativo entra na conta~stats~[m for m in minutes if m >= 0]~list(minutes)
+o zero sai da conta~stats~if m >= 0]~if m > 0]
+média no lugar da mediana~stats~median=quantile(good, .5)~median=sum(good) / len(good)
+full e trivial juntos~paths~for c, d in cycles.items() if d['path'] == path]~for c, d in cycles.items()]
+o NÃO MEDIDO vira zero~absent~status=UNMEASURED, median=None, p90=None~status='MEDIDO', median=0.0, p90=0.0
+a última edição vale como merge~paths~when.setdefault(card, at)~when[card] = at
+o merge de outro ciclo do card vale~paths~blobs[sha]['begin'] == cycles[card]['begin']~True
+a hora do merge é a do autor~paths~--format=%x01%cI~--format=%x01%aI
+pre-pr -> merge parte do início~paths~[(d['at'].get('pre-pr'), merges.get(c))~[(d['begin'], merges.get(c))
+a entrega por push vira merge~paths~ if c not in pushed}~}
+o estado de outra volta entra~state~ or st['at'].get('pre-pr') != d['at'].get('pre-pr'):~:
+o estado de outro ciclo entra~state~if st['begin'] != d['begin'] or ~if 
+o estado sem carimbo some~state~n += started_since(read_cycle(f), since)~n += 0
+o texto troca mediana por p90~text~mediana {r["median"]:8.1f}~mediana {r["p90"]:8.1f}
+o texto põe 0 no lugar do NÃO MEDIDO~text~else f'{UNMEASURED}: {r["note"]}')~else 'n=0    mediana      0.0')
+o texto cala o negativo~text~ if r['negative'] else ''~ if False else ''
+o --since perde o próprio dia~since~.date() >= since~.date() > since
+o --since conta no fuso do carimbo~since~.astimezone(datetime.timezone.utc).date()~.date()
+o clone raso é medido~shallow~.strip() == 'true'~.strip() == 'nunca'
+o ramo atual vira linha principal~trunk~'refs/heads/main'):~'refs/heads/main', 'HEAD'):
+origin/HEAD é ignorado~clone~('refs/remotes/origin/HEAD', ~(
+o --ref ruim passa~badref~raise Unmeasured(f'--ref {wanted}: {no_git or "não existe neste repositório"}')~return None, 'ref inexistente'
+a hora sem fuso passa~naive~if t.tzinfo is None:~if False:
+MUT
+}
+_family run_cycle_times_selftests
+
+# ---------------------------------------------------------------------------
 # session_open — ops/session-open.sh: o ABRIDOR ÚNICO das sessões (core-only, D_SESSION_CAP_8_AND_TMUX_MIGRATION_1116),
 # e o LEITOR ÚNICO de posse que ele lê (.claude/utils/orchestration/ownership.sh, D_SESSION_ONE_OWNERSHIP_REGISTRY_BY_NAME_1120).
 # tmux new-session -A por repo (nome = o da sessão dona), RETOMADA SÓ POR ID EXATO resolvido pelo nome no harness ou no
