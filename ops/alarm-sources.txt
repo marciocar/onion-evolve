@@ -5,3 +5,7 @@
 offsite-vaultwarden
 # hub-dm-watch: vigia de DMs da sessão brain-granaai (o hub grava pelo contrato; volta a gravar desde 2026-12-22 13:19Z).
 hub-dm-watch
+# second-brain-capture: a captura diária do Second Brain (serviço de usuário, 17h30 de Brasília, ligado em 2026-12-25).
+second-brain-capture
+# whatsapp-intake: 24 horas úteis sem mensagem aceita na entrada do WhatsApp (SAC-1438), gravado pelo vigia da onion-messaging.
+whatsapp-intake
