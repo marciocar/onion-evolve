@@ -311,7 +311,7 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   2027-01-01), com exceção para prioridade urgente e para pedido do maestro. **A medida fica gravada** em
   `~/.local/state/onion/baton/wip-history.tsv` (0600, 14 dias), uma linha por dono e batida: `epoch<TAB>dono<TAB>total<TAB>`
   `faixa<TAB>teria segurado<TAB>exceções<TAB>MEASURED|PARTIAL|UNMEASURED<TAB>sessão`. Leitura que falhou grava `-`, nunca
-  zero. Três limites: a batida sem `--self` não grava, porque não mede as vagas de agente; «sem dono» dá sempre zero no
+  zero; com leitura parcial, o «teria segurado» e as exceções também saem `-`. Três limites: a batida sem `--self` não grava, porque não mede as vagas de agente; «sem dono» dá sempre zero no
   «teria segurado», porque card sem prefixo não é ofertado; e o card de dois donos pode contar nos dois, então não some donos.
 - **Vagas de agente.** O teto é 5 (`AGENT_CAP_DEFAULT`, da mesma `D_SESSION_CAP_10_PLUS_5_AGENTS_1119`; o `--check-cap`
   confere «5 agentes» no rótulo). As vagas da sessão `--self` são 5 menos os `AGENT_RUNNING` dela. O `AGENT_STALLED` sai

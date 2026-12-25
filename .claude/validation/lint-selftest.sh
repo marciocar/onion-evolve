@@ -77051,8 +77051,9 @@ BP_WR
   _bp_wh2() { local st="${sb}/st-wh2-$(date +%N)" f; cp -r "${sb}/state-bl" "${st}"; f="${st}/wip-history.tsv"; export BP_WIPFAIL=1 BP_ISSUES="${bl}/wip-none.json"
     _bpwh "$1" "${st}" wip-none --tsv --self sid-beta > /dev/null; BP_WIPL="${wrl}" _bpwh "$1" "${st}" wip-none --tsv --self sid-beta > /dev/null; unset BP_WIPFAIL BP_ISSUES
     BP_WHY="$(tr '\t\n' ' |' < "${f}")"; [ "$(wc -l < "${f}")" = 3 ] && [ "$(head -1 "${f}")" = "${NOW}${T}-${T}-${T}unmeasured${T}-${T}-${T}UNMEASURED${T}sid-beta" ] \
-      && grep -qx "${NOW}${T}floor1${T}1${T}unmeasured${T}-${T}-${T}PARTIAL${T}sid-beta" "${f}" && grep -qx "${NOW}${T}floor4${T}4${T}warn${T}0${T}0${T}PARTIAL${T}sid-beta" "${f}"; }
+      && grep -qx "${NOW}${T}floor1${T}1${T}unmeasured${T}-${T}-${T}PARTIAL${T}sid-beta" "${f}" && grep -qx "${NOW}${T}floor4${T}4${T}warn${T}-${T}-${T}PARTIAL${T}sid-beta" "${f}"; }
   _bpcase "(wh2) leitura que falhou grava UNMEASURED, nunca zero" "    if wip_cls == 'UNMEASURED': rows = " "    if False: rows = " _bp_wh2
+  _bpcase "(wh2b) leitura parcial não grava zero no «teria segurado»" "((held, free) if wip_cls == 'MEASURED' and" "((held, free) if b != 'unmeasured' and" _bp_wh2
   _bp_wh3() { local st="${sb}/st-wh3-$(date +%N)"; cp -r "${sb}/state-bl" "${st}"; BP_ISSUES="${bl}/wip-none.json" _bpwh "$1" "${st}" wr-hold --tsv > /dev/null
     BP_WHY="$(ls "${st}" | tr '\n' ' ')"; [ -f "${st}/load-history.tsv" ] && [ ! -e "${st}/wip-history.tsv" ]; }
   _bpcase "(wh3) a batida sem --self não grava o histórico da faixa" "    if wip_off or not self_sid: return" "    if wip_off: return

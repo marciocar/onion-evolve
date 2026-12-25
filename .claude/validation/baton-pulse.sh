@@ -81,9 +81,10 @@
 #                    pedido» passariam). Medida PARTIAL é piso: «pelo menos N», e o que parece `ok` sai `unmeasured`. A mudança
 #                    de faixa de um dono entra no sha. A fase 2 (ligar o teto) vem depois de uma semana de medida.
 #                    HISTÓRICO: <estado>/wip-history.tsv (0600, 14 dias, sob trava, regravação atômica), uma linha por dono e
-#                    batida: epoch, dono, total, faixa, teria segurado, exceções, medida, sessão. «-» = não medido, nunca zero.
+#                    batida: epoch, dono, total, faixa, teria segurado, exceções, medida, sessão. «-» = não medido, nunca zero;
+#                    com medida PARTIAL, o «teria segurado» e as exceções saem sempre «-».
 #                    Limites: (1) sem --self as vagas de agente não se medem: o «teria segurado» sai por baixo e a batida não
-#                    grava; (2) «sem dono» dá sempre zero, porque card sem prefixo não é ofertado; (3) o card de dois donos conta
+#                    grava, e a saída não avisa; na batida calada, a linha torta que a regravação tira também não sai dita; (2) «sem dono» dá sempre zero, porque card sem prefixo não é ofertado; (3) o card de dois donos conta
 #                    nos dois quando a sessão que o receberia tem os dois rótulos: não some os donos.
 #   DATA É PREVISÃO (2026-11-21, reforço do maestro: «nem toda data é espera»): card com dueDate futura e nó open com
 #                    x_due futura são trabalho PRONTO e saem como «adiantável (prevista <data>)», salvo quando a espera
@@ -2826,9 +2827,9 @@ def _wip_rows():
     else:
         rows, seen_all = [], backlog_ok and slots is not None and _l1 is not None and not ladder_note.startswith('NÃO MEDIDA')
         for w in WIP:
-            b = wip_band(w[1])
+            b = wip_band(w[1])   # leitura parcial é piso: quem parece em warn pode estar em over, e zero ali seria falso
             held, _, free = wip_hold(w[0]) if b == 'over' else (0, None, 0)   # dentro da faixa o teto não segura nada
-            rows.append((clean(w[0]), w[1], b) + ((held, free) if b != 'unmeasured' and (b != 'over' or seen_all) else ('-', '-')))
+            rows.append((clean(w[0]), w[1], b) + ((held, free) if wip_cls == 'MEASURED' and (b != 'over' or seen_all) else ('-', '-')))
     return ['\t'.join(str(v) for v in (now, *x, wip_cls, self_sid)) for x in rows]
 def record_wip():
     global wip_hist_fail
