@@ -2,7 +2,8 @@
 branch: feat/kg-vps-680-reply-refs
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 1ad6333793e6f8bcfbb568786ace2fdbcb1444719a5cfda96cf9c174b0d13a3e
+reviewed_code_sha256: de13f08aabcf9a653f6f801469b84ca7c92ded8901eda291fd28a249219a0e1b
 reviewed_head: 5670f05fcd920324b7e2c391eb8c8ef267b7dc2d
 findings_total: 4
 findings_real: 4
