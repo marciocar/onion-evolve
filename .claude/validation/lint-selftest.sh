@@ -1658,13 +1658,14 @@ if [ "${SELFTEST_JOBS}" -gt 1 ] && [ "${SELFTEST_CHILD}" = "0" ] && [ "${SELFTES
       SELFTEST_SNAPSHOT=""; echo "  ⚠ arranque: o pai não conseguiu o retrato — cada worker faz o seu (como antes)"
     fi
     BENCH_WORKERS_LIVE=1
+    # `< /dev/null` explícito: medido com terminal anexado, o worker em segundo plano herdava o terminal aqui (SAC-1168)
     for (( i=0; i<_j; i++ )); do
       TMPDIR="${BENCH_TMPBASE}" ONION_SELFTEST_CHILD=1 ONION_SELFTEST_FAMILIES="${_all_csv}" ONION_SELFTEST_STRICT="${STRICT}" \
         ONION_SELFTEST_QUEUE="${_tdir}/q" ONION_SELFTEST_SHARD="${i}/${_j}" ONION_SELFTEST_TIMING="${SELFTEST_TIMING}" \
         ONION_SELFTEST_FIXTURES_LANE="${SELFTEST_FIXTURES_LANE}" \
         ONION_SELFTEST_SNAPSHOT="${SELFTEST_SNAPSHOT}" ONION_SELFTEST_INVENTORY_ENV="${SELFTEST_INVENTORY_ENV}" \
         ONION_SELFTEST_DISK_REPORT="${SELFTEST_DISK_REPORT}" \
-        bash "${BASH_SOURCE[0]}" --child > "${_tdir}/${i}.out" 2>&1 &
+        bash "${BASH_SOURCE[0]}" --child < /dev/null > "${_tdir}/${i}.out" 2>&1 &
       _pids[i]=$!
     done
     for (( i=0; i<_j; i++ )); do
@@ -51074,6 +51075,32 @@ STUB
   if [ "${_r}" -eq 0 ] && grep -q 'todo provenance.json aponta' <<< "${_o}"; then
     record_pass "publish: (q2) plugins: provenance no pin de origin/main e validate ok ⇒ ensaio passa"
   else record_fail "publish: (q2)" "rc=${_r} out=${_o:0:300}"; fi
+  # (q5) SAC-1168: o validate não herda o terminal de quem chama. Num grupo de fundo (o `timeout` do act-trace, no
+  #      tmux) o claude lia a entrada e parava por SIGTTIN até o teto. O claude de mentira só ANOTA se a entrada é
+  #      terminal, sem ler, para a bancada não travar. MUTANTE: sem o redirecionamento, ele anota «tty».
+  if ! command -v script >/dev/null 2>&1; then
+    record_skip "publish: (q5) script (util-linux) ausente → sem terminal falso para o caso"
+  else
+    local ftty="${d}/ttybin" tlog="${d}/claude-stdin.log" tmut="${core}/ops/publish-door-mut.sh"; mkdir -p "${ftty}"
+    printf '#!/usr/bin/env bash\nif [ -t 0 ]; then echo tty; else echo notty; fi >> "%s"\nexit 0\n' "${tlog}" > "${ftty}/claude"; chmod +x "${ftty}/claude"
+    _pub_tty() {  # $1 = motor → _r e _o; o ensaio roda com terminal anexado e teto curto
+      : > "${tlog}"
+      if _o="$(PATH="${ftty}:${PATH}" GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \
+                 timeout -k 5 90 script -qec "bash '$1' porta-p" /dev/null < /dev/null 2>&1)"; then _r=0; else _r=$?; fi
+    }
+    _pub_tty "${core}/ops/publish-door.sh"
+    if [ "${_r}" -eq 0 ] && [ "$(LC_ALL=C sort -u "${tlog}")" = notty ]; then
+      record_pass "publish: (q5) com terminal anexado, o claude plugin validate não recebe o terminal"
+    else record_fail "publish: (q5) o validate herdou o terminal (ou não rodou)" "rc=${_r} entrada=$(sort -u "${tlog}" | tr '\n' ' ') out=${_o:0:300}"; fi
+    if python3 -I -B -c 'import sys; p,q,a,b=sys.argv[1:5]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(q,"w").write(s.replace(a,b))' \
+         "${core}/ops/publish-door.sh" "${tmut}" '"${_p%/}" < /dev/null' '"${_p%/}"'; then
+      _pub_tty "${tmut}"
+      if [ "${_r}" -eq 0 ] && [ "$(LC_ALL=C sort -u "${tlog}")" = tty ]; then
+        record_pass "publish: (q5-m) mutante: sem o < /dev/null, o validate recebe o terminal — o redirecionamento é a causa"
+      else record_fail "publish: (q5-m) mutante" "rc=${_r} entrada=$(sort -u "${tlog}" | tr '\n' ' ') out=${_o:0:300}"; fi
+    else record_fail "publish: (q5-m) mutante" "a âncora não casou exatamente uma vez"; fi
+    rm -f "${tmut}"
+  fi
   # (q3) F4 DAS PORTAS: as guardas de plugin rodam no BUNDLE MONTADO (passo 5d). Defeito de moat plantado
   #      na fonte ⇒ o checador o acusa no que foi montado, o motor recusa e o remoto NÃO anda, com --push.
   printf 'x\n' > "${core}/payload/PLANT-MOAT"; _cp planta-moat

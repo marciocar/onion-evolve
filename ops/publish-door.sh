@@ -882,7 +882,8 @@ if [ "${ROLE}" = "plugins" ]; then
     _bad=""
     for _p in "${DEST}" "${DEST}"/plugins/*/; do
       [ -d "${_p}" ] || continue
-      claude plugin validate --strict "${_p%/}" >/dev/null 2>&1 || _bad="${_bad} ${_p#${DEST}}"
+      # entrada de /dev/null: em grupo de fundo com terminal (um `timeout` no tmux) o claude lê a entrada e para por SIGTTIN (SAC-1168)
+      claude plugin validate --strict "${_p%/}" < /dev/null >/dev/null 2>&1 || _bad="${_bad} ${_p#${DEST}}"
     done
     if [ -z "${_bad}" ]; then echo "  (5c) claude plugin validate --strict: catálogo e plugins válidos"
     else echo "✗ (5c) claude plugin validate --strict reprovou:${_bad}" >&2; FAIL=1; fi
