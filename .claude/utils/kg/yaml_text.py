@@ -7,8 +7,9 @@ form.type, a gravação se perdia); `0123456789012389` e `0000000000000e12` volt
 Regra, para valor e para chave: todo sha (12 a 64 hex) leva aspas sempre, e qualquer outro texto que o 1.2 leria como
 número também. O resto segue o PyYAML: número é número, data sai entre aspas, id e enum saem sem elas.
 
-Uso:  sys.path.insert(0, <.claude/utils/kg>); import yaml_text; yaml.dump(doc, Dumper=yaml_text.TextSafeDumper, …)
-Usam: .claude/validation/diary-beat.sh e .claude/utils/task-manager/adapters/kg.py.
+Uso:  sys.path.insert(0, <esta pasta>); import yaml_text; yaml.dump(doc, Dumper=yaml_text.TextSafeDumper, …)
+Usam: o diary-beat.sh (o diário da batuta) e o adapter kg do task manager. Sem caminho aqui: esta pasta viaja inteira
+em plugins que não levam nenhum dos dois, e a bancada assemble_plugin reprova a citação.
 """
 import re
 
