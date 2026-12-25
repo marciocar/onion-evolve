@@ -982,6 +982,15 @@ def c_alias(tm=None):
          f"a referência pelo alias não virou o id remoto: {desc!r}")
 
 
+def c_points_pending(tm=None):
+    w = World(tm)
+    _, a, _ = w.new("Pendente com pontos")
+    rc, _, err = w.run("estimate.points", a["identifier"], "5")
+    need(rc == 2 and "tm.sh sync" in err, f"pontos no card pendente não foram recusados: rc {rc} {err[:200]}")
+    rc, r, _ = w.run("item.read", a["identifier"])
+    need(rc == 0 and r.get("estimate") is None, f"a recusa gravou os pontos no card local: {r.get('estimate')}")
+
+
 def c_cite_remote(tm=None):
     w = World(tm)
     origin_file(w, "nb\n")
@@ -1576,6 +1585,7 @@ CASES = [
     ("origin", "o card local nasce KG-<origem>-<n> pelo arquivo origin ou pelo TM_LOCAL_ORIGIN (KG-62)", c_origin),
     ("noorigin", "sem rótulo ou com rótulo inválido o card nasce KG-<n> com aviso, nunca se perde (KG-62)", c_no_origin),
     ("alias", "o KG-<n> antigo se lê, se move e se comenta por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
+    ("pointspending", "estimate.points em card pendente é recusado: o sync não leva pontos (SAC-1592)", c_points_pending),
     ("cite", "depois do sync o id local (leitura e comentário) manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
     ("linklocal", "relação entre cards locais: grava, lê dos dois lados, sobe no sync sem duplicar (KG-63)", c_link_local),
@@ -1726,6 +1736,7 @@ MUTANTS = [
     ("origem não passada ao kg", QF, '"KG_KEY_ORIGIN": self.origin,', '"KG_KEY_ORIGIN": "",', "origin"),
     ("rótulo inválido derruba o card", QF, "    if not ORIGIN_RE.fullmatch(tag):", "    if False:", "noorigin"),
     ("sem aviso sem rótulo", QF, "    if not local.origin:", "    if False:", "noorigin"),
+    ("pontos aceitos no pendente", QF, '            if verb == "estimate.points":', "            if False:", "pointspending"),
     ("alias desligado", QF, "        return legacy if os.path.isfile(", "        return key if os.path.isfile(", "alias"),
     ("referência pelo alias não trocada", QF, "        e = local.entry(local.canon(m.group(0)))", "        e = local.entry(m.group(0))", "alias"),
     ("comentário sem alias", QF, "        ident = local.canon(ident)\n", "", "alias"),

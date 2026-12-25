@@ -3,8 +3,10 @@
 # progress.sh — o % de progresso de uma task-mãe a partir das subtasks, ponderado por STORY POINTS
 #
 # A REGRA (SSOT: progress-derivation.md (irmão de interface.md); este helper é a execução dela):
-#   · entra a lista de subtasks JÁ NORMALIZADA pelo adapter: id, status canônico (TaskStatus) e
-#     storyPoints (vazio ou `-` = sem pontos). Nada de forma de provedor aqui.
+#   · entra uma linha por subtask: id, status e storyPoints (vazio ou `-` = sem pontos).
+#   · o status é o canônico (TaskStatus) ou o NOME que o adapter devolve (`Done`, `In Progress`, `In Review`): a
+#     normalização é daqui, num lugar só (SAC-1592). Caixa, espaço e hífen não contam, e três nomes da tabela de
+#     status do interface.md viram o canônico: `To Do`, `In Review` e `Cancelled`. O resto é recusado, nunca «não feito».
 #   · `done` e `closed` contam como feitas; `canceled` sai do total (numerador E denominador);
 #     `backlog`, `todo`, `in_progress` e `review` estão no total e não feitas.
 #   · TODAS as subtasks do total com pontos, e soma > 0  → método `story_points`:
@@ -38,9 +40,9 @@
 #
 # TETO (declarado): o status é binário por subtask — uma subtask meio feita conta como não feita
 #   (sem crédito fracionário); numa task-mãe de task-mãe, cada filha entra com os PRÓPRIOS pontos e o
-#   próprio status, não com o % dela. E o helper só pondera o que recebe: hoje nenhum adapter devolve
-#   storyPoints na leitura (capacidade `estimate.points_read`: desde 2026-11-08 só o Linear a implementa), então nos outros, na prática
-#   ele cai em `count` — e diz isso.
+#   próprio status, não com o % dela. E o helper só pondera o que recebe: só o Linear (2026-11-08)
+#   e o kg (2026-12-25) leem os pontos (capacidade `estimate.points_read`); nos outros, na prática, ele cai em `count`
+#   e diz isso.
 # =============================================================================
 set -uo pipefail
 export LC_ALL=C
@@ -49,6 +51,13 @@ _compute() {
   # $1 = arquivo de entrada. Imprime as 2 linhas; rc 2 em entrada inválida (mensagem em stderr).
   awk -F'\t' '
     function num(x) { return (x == int(x)) ? sprintf("%d", x) : sprintf("%.10g", x) }
+    function canon(s) {   # nome de status do adapter -> TaskStatus; o que não conhece volta como veio e reprova adiante
+      s = tolower(s); gsub(/[ -]+/, "_", s)
+      if (s == "to_do") return "todo"
+      if (s == "in_review") return "review"
+      if (s == "cancelled") return "canceled"
+      return s
+    }
     function fail(msg) { printf "progress: linha %d: %s\n", NR, msg > "/dev/stderr"; bad = 1; exit 2 }
     /^[[:space:]]*$/ || /^#[^\t]*$/ { next }   # comentário = linha que começa por # e NÃO tem TAB: id "#123" é dado
     {
@@ -58,7 +67,8 @@ _compute() {
       if (id == "") fail("id vazio")
       if (id in seen) fail("id repetido: " id)
       seen[id] = 1
-      if (st !~ /^(backlog|todo|in_progress|review|done|closed|canceled)$/) fail("status fora do vocabulário canônico: \"" st "\"")
+      raw = st; st = canon(st)
+      if (st !~ /^(backlog|todo|in_progress|review|done|closed|canceled)$/) fail("status fora do vocabulário canônico: \"" raw "\"")
       if (pt != "" && pt != "-" && pt !~ /^[0-9]{1,6}(\.[0-9]{1,6})?$/) fail("storyPoints inválido (número >= 0 até 999999, ponto decimal): \"" pt "\"")
       if (st == "canceled") { excluded++; next }
       total++
@@ -151,6 +161,12 @@ run_selftest() {
   _case "(k2) mixed com mais de 5 sem pontos diz quantos sobraram" 'a\tdone\t1\nb\ttodo\t\nc\ttodo\t\nd\ttodo\t\ne\ttodo\t\nf\ttodo\t\ng\ttodo\t\n' '^declared: .*\(b, c, d, e, f e mais 1\)'
   _case "(k3) o 99 forçado se explica na frase" 'a\tdone\t5\nb\ttodo\t0\n' '^declared: .*99, não 100: há subtask aberta de 0 ponto'
   _case "(k4) CRLF não quebra a leitura" 'a\tdone\t3\r\nb\ttodo\t1\r\n' '^percent=75	method=story_points	'
+  # (l) o nome que o adapter devolve passa pelo vocabulário canônico (SAC-1592); o desconhecido segue recusado
+  _case "(l) nomes do adapter: Done conta, Canceled sai, In Progress e In Review abertos" 'a\tDone\t5\nb\tIn Progress\t2\nc\tIn Review\t1\nd\tCanceled\t8\n' \
+        '^percent=62	method=story_points	done=1	total=3	excluded=1	done_points=5	total_points=8	'
+  _case "(l2) To Do e Cancelled são todo e canceled" 'a\tDONE\t1\nb\tTo Do\t1\nc\tCancelled\t1\n' '^percent=50	method=story_points	done=1	total=2	excluded=1	'
+  _case "(l3) nome desconhecido segue recusado, com o nome como veio" 'a\tOpen\t3\n' RC2
+  _case "(l4) status vazio (card sem estado) reprova" 'a\t\t3\n' RC2
   rm -rf "${tmp}"; echo "  selftest: $((total-fails))/${total} verdes"
   [ "${fails}" -eq 0 ]
 }

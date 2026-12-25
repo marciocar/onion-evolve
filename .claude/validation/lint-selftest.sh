@@ -60841,8 +60841,8 @@ run_task_progress_selftests() {
   local o rc
   # (a) as bordas: todas pontuadas, nenhuma, misturada, pontos 0, cancelada, sem subtasks, entrada inválida
   if o="$(LC_ALL=C bash "${h}" --selftest 2>&1)"; then rc=0; else rc=$?; fi
-  if [ "${rc}" -eq 0 ] && grep -qF 'selftest: 30/30 verdes' <<< "${o}"; then
-    record_pass "task-progress: (a) --selftest verde (30 casos: pondera, contagem declarada, mixed nomeando, pontos 0, cancelada fora, none, arredondamento, id #123, frases, 8 entradas inválidas)"
+  if [ "${rc}" -eq 0 ] && grep -qF 'selftest: 34/34 verdes' <<< "${o}"; then
+    record_pass "task-progress: (a) --selftest verde (34 casos: pondera, contagem declarada, mixed nomeando, pontos 0, cancelada fora, none, arredondamento, id #123, frases, nomes do adapter normalizados, 10 entradas inválidas)"
   else record_fail "task-progress: (a) --selftest" "rc=${rc}; $(grep '✗' <<< "${o}" | head -3 | tr '\n' '|')"; fi
   # (b) OS MODOS QUE A PRODUÇÃO CONSOME: a prosa manda `progress.sh <arquivo>`; o helper também lê a entrada padrão
   local tf; tf="$(TMPDIR=/tmp mktemp)"
@@ -60932,6 +60932,10 @@ if (id == "") fail("id vazio")@@@if (0) fail("id vazio")@@@(i7) id vazio reprova
 exc = (excluded > 0) ?@@@exc = (0) ?@@@(k) a frase diz quantas canceladas
 decl = decl " — 99, não 100: há subtask aberta de 0 ponto"@@@decl = decl@@@(k3) o 99 forçado se explica
 pt !~ /^[0-9]{1,6}(@@@pt !~ /^[0-9]+(@@@(h4) pontos acima de 999999 reprovam
+raw = st; st = canon(st)@@@raw = st@@@(l) nomes do adapter
+if (s == "in_review") return "review"@@@@@@(l) nomes do adapter
+if (s == "cancelled") return "canceled"@@@@@@(l2) To Do e Cancelled
+      return s@@@      return (s ~ /^(backlog|todo|in_progress|review|done|closed|canceled)$/) ? s : "todo"@@@(l3) nome desconhecido segue recusado
 EOF_MUT
   rm -rf "${sb}"
 }
@@ -61426,9 +61430,9 @@ run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
-  local out rc cases=67 muts=176 last
+  local out rc cases=68 muts=177 last
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
-  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (67 casos, 176 mutantes): com o
+  # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (68 casos, 177 mutantes): com o
   # antigo (21 e 39), metade dela podia sumir com a família verde (KG-vps-413). Quem acrescenta caso sobe o piso junto.
   _tmq_judge() {  # <rc> <saída> <piso de casos> <piso de mutantes>
     local n_ok n_cases n_kill n_mut

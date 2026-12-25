@@ -290,8 +290,8 @@ interface TaskOutput {
   /** Tempo gasto (minutos) */
   timeSpent?: number;
 
-  /** Story points LIDOS do provedor. Capacidade estimate.points_read (not_implemented nos 5 adapters em
-   *  2026-10-11): ausente = sem pontos, e a derivação `progress` (progress.sh) cai na contagem declarando. */
+  /** Story points LIDOS do provedor. Capacidade estimate.points_read (só o Linear e o kg a implementam,
+   *  2026-12-25): ausente = sem pontos, e a derivação `progress` (progress.sh) cai na contagem declarando. */
   storyPoints?: number;
 }
 ```

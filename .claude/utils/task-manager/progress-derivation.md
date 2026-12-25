@@ -8,11 +8,19 @@
 Desde a **Onda 3** (SAC-64, 2026-10-11). O % de progresso de uma task com subtasks (a task-mãe) é
 **derivado**, não declarado: sai das subtasks normalizadas pelo adapter, por **uma** fórmula, e sempre
 com o **método** que a produziu. Esta seção é a regra; quem a executa é o helper determinístico
-[`progress.sh`](./progress.sh) (com `--selftest` de 30 casos). Comando nenhum recalcula o % em prosa:
+[`progress.sh`](./progress.sh) (com `--selftest` de 34 casos). Comando nenhum recalcula o % em prosa:
 monta a lista e chama o helper.
 
-**Entrada** — uma linha por subtask, separada por TAB: `id`, status canônico (`TaskStatus`) e
-`storyPoints` (vazio ou `-` = sem pontos). É o que `getSubtasks(taskId)` devolve, já traduzido.
+**Entrada** — uma linha por subtask, separada por TAB: `id`, status e `storyPoints` (vazio
+ou `-` = sem pontos). O status é o canônico (`TaskStatus`) ou o nome que o adapter devolve: **quem normaliza é o
+helper**, num lugar só (SAC-1592). Caixa, espaço e hífen não contam (`In Progress` = `in_progress`), e `To Do`,
+`In Review` e `Cancelled` viram `todo`, `review` e `canceled`. Nome fora disso, como `Open`, reprova. No Linear e no kg
+a lista sai direto da leitura:
+
+```bash
+bash .claude/utils/task-manager/tm.sh hierarchy.subtask_list <ID> \
+  | jq -r '.subtasks[] | [.identifier, .state.name, .estimate] | @tsv' > subtasks.tsv
+```
 
 **A fórmula, por caso de borda:**
 
@@ -44,7 +52,7 @@ comentário de progresso**: o número sem o método é a omissão que esta deriv
 
 **A dependência, declarada:** ponderar exige **ler** os pontos, e isso é a capacidade
 `estimate.points_read` — distinta de `estimate.points` (escrever), porque um adapter pode fazer uma e
-não a outra. Desde 2026-11-08 o Linear a implementa; nos outros quatro adapters ela segue `not_implemented`,
+não a outra. O Linear a implementa desde 2026-11-08 e o kg desde 2026-12-25 (SAC-1592); nos outros quatro adapters ela segue `not_implemented`,
 e neles **o progresso sai `count`, e diz isso**. Um consumidor que passe os pontos lidos passa a ponderar
 sem tocar em comando nenhum. O `due_date.set` é irmão dela: verbo próprio para gravar o prazo, com releitura.
 Teto herdado da REGRA 103: a superfície das duas é o mesmo `field:storyPoints`, e a guarda confere só a

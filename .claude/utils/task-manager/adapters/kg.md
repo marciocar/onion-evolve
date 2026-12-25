@@ -46,7 +46,7 @@ card, 0-3,6%. As leituras com 250 e 775 cards (E_TM_KG_LEITURAS_20261207): o ite
 - Nó `KG_<n>` (`node_type: artifact`; `label` = título; `narrative` = descrição) e a âncora `KG_<n>_BOARD` no
   mesmo grafo (o contrato reprova nó solto: `integrity.orphan-node`).
 - `x_task` (extensão `x_*`, **fora** do contrato v4): `key`, `state`, `created_at`, `updated_at`, `priority`,
-  `project`, `parent`, `history[]`, `comments[]` e, desde o SAC-1007, `assignee`, `watchers[]` e `requester`.
+  `estimate` (story points, SAC-1592), `project`, `parent`, `history[]`, `comments[]` e, desde o SAC-1007, `assignee`, `watchers[]` e `requester`.
 - `status` do contrato deriva do estado: `Done` → `done`, `Canceled` → `superseded`, o resto → `open`.
 - O `state.type` devolvido segue o vocabulário do Linear (`backlog`, `unstarted`, `started`, `completed`,
   `canceled`), que o pulso da batuta e o `/engineer:cycle` já leem.
@@ -71,6 +71,8 @@ validateTaskId(id)           → tm.sh id.validate <id>
 createLink(from, to, type)   → tm.sh link.create KG-n <KG-n|ID de fora> [--type relates|blocks|blocked_by|duplicates]  (KG-63)
 setAssignee(id, person)      → tm.sh assignee.set KG-n <pessoa> | --clear   (x_task.assignee, texto livre)
 getAssignees(id?)            → tm.sh assignee.list [KG-n]   (sem id: as pessoas citadas nos cards)
+setStoryPoints (storyPoints) → tm.sh estimate.points KG-n <pontos> | --clear   (x_task.estimate, SAC-1592)
+getStoryPoints (storyPoints) → tm.sh estimate.points_read KG-n   (também em `estimate` no item.read, no item.list e no hierarchy.subtask_list)
 addWatcher(id, person)       → tm.sh watcher.add KG-n <pessoa>   (x_task.watchers[], idempotente)
 listUnassigned(filter)       → tm.sh assignee.unassigned [--project P] [--state-type a,b] [--limit N] [--format tsv|json]
 ```
@@ -92,16 +94,20 @@ Pessoas (SAC-1007): a pessoa é texto (e-mail ou nome); `me` sai rc 2, porque o 
 `TM_ASSIGNEE_GUARD` vem do ambiente ou da configuração do repo pelo `env-check.sh --get`; configuração ilegível sai rc 2
 sem gravar.
 
+Story points (SAC-1592): inteiro de 0 a 999999. Negativo, texto, decimal ou vazio sai rc 2 sem gravar. O armazém não tem
+escala de time, então `scale` sai `null` (no Linear ela vem do time). O card que espera subir ao provider remoto
+(`quota-fallback.py`) recusa `estimate.points` com rc 2: o sync não leva pontos, e aceitar os perderia em silêncio.
+
 ## Concorrência
 
 - `item.create`, `hierarchy.subtask_create` e `comment.add` relêem e tentam de novo no conflito: não dependem do que
   o outro escreveu.
-- `status.transition` e `item.update` **não** tentam de novo: gravam com o sha lido (ou o `--expected-sha256` do
+- `status.transition`, `item.update` e `estimate.points` **não** tentam de novo: gravam com o sha lido (ou o `--expected-sha256` do
   chamador). No conflito saem rc 1 com `reason: conflict` e `head_sha256` no stdout, e quem chamou relê e decide.
 
 ## Fora desta fatia
 
-Arquivar (`item.archive`), estimativa, prazo, anexos, atividade como verbo, lote e a projeção para a janela (o
+Arquivar (`item.archive`), estimativa de tempo, prazo, anexos, atividade como verbo, lote e a projeção para a janela (o
 projetor de mão única para o Linear). O servidor kg-writer (`ops/mcp-onion-kg-writer`) não escreve no armazém de
 tarefas: os escritores são as sessões, pelo `tm.sh`.
 
@@ -128,3 +134,5 @@ SAC-853 (kg-ssot 4.66.1). A bancada `.claude/validation/task-manager-kg-bench.py
 - MEDIDO AO VIVO 2026-12-08 watcher.add: `watcher.add KG-1 bia@example.com` gravou o seguidor; a 2ª chamada devolveu `unchanged`.
 - MEDIDO AO VIVO 2026-12-08 assignee.unassigned: com KG-1 sem responsável, TSV com cabeçalho e KG-1, rc 3; com todos atribuídos, só o cabeçalho e rc 0; `--format xml` rc 2.
 - MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: KG-2 nasceu com `x_task.assignee`, `requester` e o solicitante em `watchers`, e o grafo passa no kg_validate (rc 0); sem `--assignee` avisou em stderr; com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem gravar (o card seguinte nasceu KG-2).
+- MEDIDO AO VIVO 2026-12-25 estimate.points: (SAC-1592, armazém em diretório temporário) `tm.sh estimate.points KG-2 5` gravou x_task.estimate e devolveu `previous` null; o grafo passa no kg_validate (rc 0); `-3`, `tres`, vazio, `1.5` e `1000000` saíram rc 2 com o sha do arquivo igual; `--clear` tirou o campo.
+- MEDIDO AO VIVO 2026-12-25 estimate.points_read: `tm.sh estimate.points_read KG-2` devolveu 5, e o mesmo valor veio na lista de subtarefas do `item.read KG-1` e do `hierarchy.subtask_list KG-1`; o TSV montado dela deu 62% por story points no progress.sh.
