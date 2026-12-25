@@ -212,6 +212,7 @@ roles:
       # resolve-integration-branch/onion-version sao lidos pelos fluxos de versionamento.
       support:
         - utils/task-manager/
+        - utils/kg/yaml_text.py   # o adapters/kg.py grava com ele; sem ele o provider kg sai rc 2 mesmo com a kg-ssot (SAC-1366)
         - utils/forge/
         - validation/onion-version.sh
         - validation/resolve-integration-branch.sh

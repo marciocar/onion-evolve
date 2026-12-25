@@ -209,7 +209,7 @@ def c_numtext(tm):
     """Texto com forma de número do YAML 1.2 (KG-3): título/rótulo, comentário, autor, projeto e descrição voltam texto no
     leitor do contrato; id, datas e prioridade seguem como eram. O adapter relê pelo 1.1 e não vê a troca: quem julga é o
     kg_validate."""
-    for v in ("1234567890e12345", "0123456789012389", "1234567890123456", "12e3"):
+    for v in ("1234567890e12345", "0123456789012389", "1234567890123456", "12e3", "0o17", "0x1F"):
         root = new_root()
         rc, _, err = run(tm, root, "item.create", "--title", v, "--project", v, "--priority", "2")
         if rc != 0:
@@ -627,6 +627,37 @@ def c_novendor(tm):
     return None
 
 
+def c_minidoor(tm):
+    """A porta onion-mini com a kg-ssot vendorizada (SAC-1366): o que o manifesto dela leva basta para o provider kg criar
+    e listar. O controle tira o yaml_text.py da mesma árvore e tem de sair rc 2 nomeando-o."""
+    if not os.path.isfile(os.path.join(ROOT, ".claude", "utils", "marketplace", "roles.yaml")):
+        print("NÃO MEDIDO (minidoor): este repo não leva o roles.yaml, então não monta a porta mini")
+        return None
+    p = subprocess.run(["bash", os.path.join(ROOT, ".claude", "utils", "adopt", "vendor-manifest.sh"), "--list", "mini"],
+                       capture_output=True, text=True, timeout=120, cwd=ROOT)
+    files = [f for f in p.stdout.splitlines() if f.startswith(".claude/utils/")]
+    if p.returncode != 0 or not files:
+        return f"vendor-manifest --list mini saiu rc {p.returncode} com {len(files)} arquivo(s) de utils/: {p.stderr[-100:]}"
+    dst = tempfile.mkdtemp(dir=SCRATCH)
+    for f in files:
+        os.makedirs(os.path.dirname(os.path.join(dst, f)), exist_ok=True)
+        shutil.copy2(os.path.join(ROOT, f), os.path.join(dst, f))
+    t = os.path.join(dst, ".claude", "utils", "task-manager")
+    shutil.copy2(os.path.join(tm, "adapters", "kg.py"), os.path.join(t, "adapters", "kg.py"))
+    os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
+    os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
+    root = new_root()
+    for a in (["item.create", "--title", "porta mini"], ["item.list"]):
+        rc, _, err = run(t, root, *a)
+        if rc != 0:
+            return f"{a[0]} na porta mini saiu rc {rc}: {err[-120:]}"
+    os.remove(os.path.join(dst, ".claude", "utils", "kg", "yaml_text.py"))
+    rc, _, err = run(t, root, "item.list")
+    if rc != 2 or "yaml_text" not in err:
+        return f"controle: sem o yaml_text.py o item.list saiu rc {rc} ({err[-100:]}), esperado 2 nomeando-o"
+    return None
+
+
 CASES = [
     ("create", "item.create grava o card no grafo, lido por fora do adapter, e o armazém passa no contrato e no gate", c_create),
     ("roundtrip", "ida e volta sem perda: create + comment.add voltam iguais no item.read, no item.list e no grafo", c_roundtrip),
@@ -646,6 +677,7 @@ CASES = [
     ("body", "comment.add por --body-file e depois de --; arquivo não UTF-8 sai rc 2 sem traceback", c_body),
     ("parity", "REGRA 104 verde para o kg (executável e declaração listam os mesmos verbos)", c_parity),
     ("novendor", "sem a kg-ssot vendorizada: --capabilities rc 0 com a lista, REGRA 104 verde, verbo real rc 2 sem traceback", c_novendor),
+    ("minidoor", "a porta onion-mini com a kg-ssot vendorizada cria e lista: o manifesto dela leva o yaml_text.py", c_minidoor),
 ]
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
