@@ -2,7 +2,8 @@
 branch: fix/sac-1527-quota-fallback-anywhere
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f76b6d105f0ca27176b30b76386514c15313ba68bf2256e401a055393d3f2729
+reviewed_code_sha256: 6ba298a9b3b7c199aacc840bf2a504ec6f2bdfd23b2952c7b0e2b6cf5876a169
 reviewed_head: 8b82dbbbe83cccfe532a0cf0a2a522a218b4949c
 findings_total: 10
 findings_real: 10
