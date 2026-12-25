@@ -627,12 +627,21 @@ def c_novendor(tm):
     return None
 
 
+SKIP = object()   # o caso não se aplica a este repo: sai «NÃO MEDIDO», nunca verde
+
+
+def is_source():
+    """Portas e plugins só se montam na fonte do framework; no adotante o caso não mede nada."""
+    p = subprocess.run(["bash", os.path.join(ROOT, ".claude", "validation", "onion-version.sh")], capture_output=True,
+                       text=True, timeout=60, cwd=ROOT)
+    return any(line.split() == ["role:", "source"] for line in p.stdout.splitlines())
+
+
 def c_minidoor(tm):
     """A porta onion-mini com a kg-ssot vendorizada (SAC-1366): o que o manifesto dela leva basta para o provider kg criar
     e listar. O controle tira o yaml_text.py da mesma árvore e tem de sair rc 2 nomeando-o."""
-    if not os.path.isfile(os.path.join(ROOT, ".claude", "utils", "marketplace", "roles.yaml")):
-        print("NÃO MEDIDO (minidoor): este repo não leva o roles.yaml, então não monta a porta mini")
-        return None
+    if not is_source():
+        return SKIP
     p = subprocess.run(["bash", os.path.join(ROOT, ".claude", "utils", "adopt", "vendor-manifest.sh"), "--list", "mini"],
                        capture_output=True, text=True, timeout=120, cwd=ROOT)
     files = [f for f in p.stdout.splitlines() if f.startswith(".claude/utils/")]
@@ -658,6 +667,34 @@ def c_minidoor(tm):
     return None
 
 
+def c_plugin(tm):
+    """Os plugins que levam o provider (SAC-1366): montados de verdade, com a kg-ssot onde a mensagem do adapter manda,
+    criam e listam. No plugin não há .claude/, e o montador reescreve todo caminho .claude/ que o arquivo cite."""
+    if not is_source():
+        return SKIP
+    mkt = os.path.join(ROOT, ".claude", "utils", "marketplace")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ONION_PLUGIN_")}
+    for name in ("onion", "onion-engineering", "onion-product"):
+        dst = tempfile.mkdtemp(dir=SCRATCH)
+        p = subprocess.run(["bash", os.path.join(mkt, "assemble-plugin.sh"), os.path.join(mkt, "verticals", f"{name}.manifest.sh"),
+                            ROOT, os.path.join(dst, name)], capture_output=True, text=True, timeout=180, env=env, cwd=ROOT)
+        t = os.path.join(dst, name, "utils", "task-manager")
+        if p.returncode != 0 or not os.path.isfile(os.path.join(t, "adapters", "kg.py")):
+            return f"{name}: a montagem saiu rc {p.returncode} sem o adapters/kg.py: {p.stderr[-120:]}"
+        os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
+        os.symlink(VENDOR, os.path.join(dst, "vendor", "kg-ssot", "tools"))
+        root = new_root()
+        for a in (["item.create", "--title", "plugin"], ["item.list"]):
+            rc, _, err = run(t, root, *a)
+            if rc != 0:
+                return f"{name}: {a[0]} saiu rc {rc}: {err[-160:]}"
+        os.remove(os.path.join(dst, name, "utils", "kg", "yaml_text.py"))
+        rc, _, err = run(t, root, "item.list")
+        if rc != 2 or "yaml_text" not in err or "Traceback" in err:
+            return f"{name}, controle: sem o yaml_text.py saiu rc {rc} ({err[-120:]}), esperado 2 nomeando-o"
+    return None
+
+
 CASES = [
     ("create", "item.create grava o card no grafo, lido por fora do adapter, e o armazém passa no contrato e no gate", c_create),
     ("roundtrip", "ida e volta sem perda: create + comment.add voltam iguais no item.read, no item.list e no grafo", c_roundtrip),
@@ -678,6 +715,7 @@ CASES = [
     ("parity", "REGRA 104 verde para o kg (executável e declaração listam os mesmos verbos)", c_parity),
     ("novendor", "sem a kg-ssot vendorizada: --capabilities rc 0 com a lista, REGRA 104 verde, verbo real rc 2 sem traceback", c_novendor),
     ("minidoor", "a porta onion-mini com a kg-ssot vendorizada cria e lista: o manifesto dela leva o yaml_text.py", c_minidoor),
+    ("plugin", "os plugins com o provider kg, montados e com a kg-ssot, criam e listam; sem o yaml_text.py, rc 2 sem traceback", c_plugin),
 ]
 
 # (âncora no kg.py, substituição, caso que TEM de reprovar)
@@ -763,12 +801,15 @@ def copy_tree(dst):
 
 
 def main():
-    fails, oks, killed, clean_bad = [], 0, 0, []
+    fails, oks, skips, killed, clean_bad = [], 0, 0, 0, []
     by_id = {c[0]: c for c in CASES}
     try:
         for cid, desc, fn in CASES:
             why = fn(TM_DIR)
-            if why:
+            if why is SKIP:
+                skips += 1
+                print(f"NÃO MEDIDO ({cid}): só a fonte do framework monta portas e plugins")
+            elif why:
                 fails.append(f"({cid}) {desc}: {why}")
             else:
                 oks += 1
@@ -803,7 +844,7 @@ def main():
         shutil.rmtree(SCRATCH, ignore_errors=True)
     if fails:
         print("\nFALHA (%d):\n- %s" % (len(fails), "\n- ".join(fails)))
-    print(f"\ntask-manager-kg-bench: {oks}/{len(CASES)} caso(s) verdes; {killed}/{len(MUTANTS)} mutante(s) mordem; "
+    print(f"\ntask-manager-kg-bench: {oks}/{len(CASES) - skips} caso(s) verdes, {skips} não medido(s); {killed}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {'VERMELHA' if clean_bad else 'verde'}")
     return 1 if fails else 0
 
