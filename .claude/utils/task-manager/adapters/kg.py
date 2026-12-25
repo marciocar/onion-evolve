@@ -69,7 +69,7 @@ def load_store():
     tools, why = store_tools()
     if tools is None:
         print(f"tm(kg): o provider kg exige o kg_store da kg-ssot: {why}. Vendorize a kg-ssot em "
-              f"{REPO / 'vendor' / 'kg-ssot'} e repita. Se o vendor já existe, ele é parcial (o perfil gate não traz o kg_store.py): refaça com kg_vendor.py update --tag <tag> --profile full, sem copiar o arquivo à mão", file=sys.stderr)
+              f"{REPO / 'vendor' / 'kg-ssot'} e repita. Se o vendor já existe, ele é parcial (o perfil gate não traz o kg_store.py): refaça com kg_vendor.py update --tag <tag> --profile full --source <clone ou URL da kg-ssot>, sem copiar o arquivo à mão", file=sys.stderr)
         sys.exit(2)
     sys.path.insert(0, tools)
     try:
