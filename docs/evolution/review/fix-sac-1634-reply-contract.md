@@ -2,8 +2,7 @@
 branch: fix/sac-1634-reply-contract
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: 1ad87728b9b58fe61d979654f3eba3d2cdefd98f31fc5bbb7fd595e8d564add7
-reviewed_code_sha256: 3a0ea9d70f808ecbfe2aa6b747d10809ed3ceb6c32533f7e4428f24d3b58c031
+reviewed_diff_sha256: pendente
 reviewed_head: a5160e8cc1e71420d388def8df68b2631ac8a37f
 findings_total: 13
 findings_real: 13
