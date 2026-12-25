@@ -3,9 +3,9 @@ branch: feat/sac-1533-postmerge-pr-delivery
 pr: pendente
 date: 2026-12-25
 reviewed_diff_sha256: pendente
-reviewed_head: 9594e79c9fd515e22dcb19486be2959c0b656870
-findings_total: 11
-findings_real: 11
+reviewed_head: 75112e3ec5a3c2774fab2f2699ec3b0ccfec49b6
+findings_total: 12
+findings_real: 12
 findings_blocking: 1
 tokens: 287740
 duration_min: 18
@@ -14,7 +14,7 @@ verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "dois refutadores isolados: um leu a 1ª versão (REPROVADO, 1 bloqueante); outro leu a cabeça final inteira e o delta das últimas curas (APROVADO)"
-nota: "as passadas foram no 8e5127eb, no c14ff7c4 e no 1d76793d; o rebase entre os dois últimos não mudou o motor; a base subiu para ef6c7a68 com as linhas de código idênticas, e depois da leitura só entrou a contagem de Knowledge Bases em três documentos"
+nota: "as passadas foram no 8e5127eb, no c14ff7c4 e no 1d76793d; o rebase entre os dois últimos não mudou o motor; a base subiu para ef6c7a68 com as linhas de código idênticas, e depois da leitura só entrou a contagem de Knowledge Bases em três documentos, delta lido por um terceiro refutador isolado (APROVADO)"
 ---
 
 # Passada adversarial: `feat/sac-1533-postmerge-pr-delivery`
@@ -48,6 +48,8 @@ tiram o `--jobs auto`.
 
 ## Limites declarados
 
+- O diagrama de `onion-framework-identity.md` ainda traz contagens antigas («SKILLS — 11», «Knowledge Bases (121)»), fora do que o lint
+  confere. Achado pelo leitor do delta; fica para o próximo PR de documentos.
 - Nada rodou contra o GitHub real: o `gh` é de mentira na bancada. O ensaio de ponta a ponta espera a palavra do maestro.
 - Resta a janela entre a última conferência da main e a abertura do PR: o PR pode nascer um commit atrás.
 - O `--jobs auto` com várias famílias foi medido no notebook (692 s contra 3303 s), não pelo leitor.
