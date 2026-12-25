@@ -105,6 +105,16 @@ run	    flock -w 30 9 || exit 1	    true	dois-escritores
 run	  [ -z "$(ls -A "${ART}")" ] || {	  true || {	artefatos-recusas
 run	  case "${ART}/" in "$(git rev-parse --show-toplevel 2>/dev/null)"/*)	  case "${ART}/" in /nunca/*)	artefatos-recusas
 run	  [ -z "$(git ls-files -o --exclude-standard -- . ':(exclude).claude/sessions' 2>/dev/null)" ] || {	  true || {	emit-nao-rastreado
+rec	"over": over,	"over": "",	cortadas
+rec	*([over] if over else []))	*[])	cortadas
+rec	famílias{'; PARCIAL, fora do teto: ' + over if over else ''}, pedido	famílias, pedido	cortadas
+rec	cut_list(rec.get("over", ""), "recibo")	cut_list(rec["over"], "recibo")	cortadas-antigo
+rec	cut_list(meta.get("over", ""), "meta.tsv")	cut_list(meta["over"], "meta.tsv")	cortadas-antigo
+rec	cut_list(rec.get("over", ""), "recibo")	str(rec.get("over", ""))	cortadas-recibo-torto
+rec	cut_list(meta.get("over", ""), "meta.tsv")	meta.get("over", "")	cortadas-meta-torto
+run	    printf 'over\t%s\n' "${over}"	    true	cortadas
+run	"$2 $3 $4${5:+ $5}"	"$2 $3 $4"	cortadas
+run	 && "${5-x}" =~ ^[a-z0-9_,]+$ ]]	 ]]	record-green
 MUT
   finish
 fi
@@ -113,7 +123,7 @@ fi
 R="${W}/repo"; CFG="${W}/cfg"; mkdir -p "${R}/ops/testing" "${R}/.claude/validation" "${CFG}"
 cp "${RECEIPT}" "${R}/ops/testing/preflight-receipt.sh"; cp "${RUNNER}" "${R}/ops/testing/preflight-run.sh"
 cp "${HERE}/preflight-receipt-skips.tsv" "${R}/ops/testing/"; cp "${ROOT}/.claude/validation/onion-regen-lib.sh" "${R}/.claude/validation/"
-printf '#!/bin/bash\necho alfa,beta\n' > "${R}/ops/testing/preflight-families.sh"
+printf '#!/bin/bash\n[ ! -f "%s/cut" ] || echo "preflight-families: fora do teto: lenta,cara (2 família(s), 900 s na tabela)" >&2\necho alfa,beta\n' "${CFG}" > "${R}/ops/testing/preflight-families.sh"
 # a bancada de mentira: FAMS sai do commit; o arquivo ${CFG}/red a deixa vermelha, e ${CFG}/touched é o mapa do diff
 cat > "${R}/.claude/validation/lint-selftest.sh" <<EOF
 #!/bin/bash
@@ -308,6 +318,28 @@ PY
     bref rc-2-vermelho "rc 2 com 1 ✗" "recibo vermelho com rc 2 ⇒ recusa (vermelho é rc 1)" "${W}/x.json" --baseline-main; fi
   if on pr-sem-flag; then base; bref pr-sem-flag "a bancada saiu rc 1" "sem --baseline-main o recibo vermelho segue recusado" "${W}/pr.json"; fi
 fi
+# ── as cortadas pelo teto (SAC-1642): do pré-voo ao --stamped da outra máquina, por emit e import de verdade ──
+if on cortadas || on cortadas-antigo || on cortadas-recibo-torto || on cortadas-meta-torto; then
+  touch "${CFG}/cut"; FULL=0 pf --artifacts "${W}/ak" >/dev/null; rm -f "${CFG}/cut"; ck="$(em "${C1}" "${W}/ak" "${W}/cut.json")"
+  T1="$(g rev-parse 'HEAD^{tree}')"; cbase() { fresh; rcpt import "${W}/good.json" --as-base >/dev/null; }
+  if on cortadas; then cbase; o="$(rcpt import "${W}/cut.json" --baseline-main)"; rc=$?; st="$( cd "${R}" && bash ops/testing/preflight-run.sh --stamped HEAD 2>&1 )"
+    if [ "${rc}" = 0 ] && grep -q 'fora do teto: lenta,cara' <<< "${ck}" && grep -q 'recibo ACEITO: .*fora do teto: lenta,cara' <<< "${o}" \
+       && [ "$(cat "${MARK}" 2>/dev/null)" = "${T1} 0 alfa,beta lenta,cara" ] && grep -q 'tem carimbo verde.*PARCIAL, fora do teto: lenta,cara$' <<< "${st}"; then
+      ok "(cortadas) o que o teto cortou vai do meta ao recibo, à mensagem do import, ao carimbo e ao --stamped"; else bad "(cortadas)" "rc=${rc} mark=$(cat "${MARK}" 2>&1) stamped=${st} emit=${ck} ${o}"; fi; fi
+  if on cortadas-antigo; then e=""
+    # meta sem o campo, e recibo sem o campo: os dois de antes dele
+    cp -r "${W}/ak" "${W}/ako"; sed -i '/^over\t/d' "${W}/ako/meta.tsv"; em "${C1}" "${W}/ako" "${W}/x.json" >/dev/null || e+=" emit"
+    cbase; rcpt import "${W}/x.json" --baseline-main >/dev/null || e+=" import-meta"; [ "$(cat "${MARK}" 2>/dev/null)" = "${T1} 0 alfa,beta" ] || e+=" marca-meta"
+    SRC="${W}/cut.json" reseal "${W}/x.json" 'del r["over"]'; cbase; o="$(rcpt import "${W}/x.json" --baseline-main)" || e+=" import-recibo"
+    [ "$(cat "${MARK}" 2>/dev/null)" = "${T1} 0 alfa,beta" ] && ! grep -q PARCIAL <<< "${o}" || e+=" marca-recibo"
+    if [ -z "${e}" ]; then ok "(cortadas-antigo) meta e recibo sem o campo seguem aceitos: nenhuma cortada"; else bad "(cortadas-antigo)" "falhou:${e} ${o}"; fi; fi
+  if on cortadas-recibo-torto; then e=""
+    for v in '"a;b"' '["a"]' 'None'; do SRC="${W}/cut.json" reseal "${W}/x.json" "r['over'] = ${v}"; cbase; o="$(rcpt import "${W}/x.json" --baseline-main)"; rc=$?
+      [ "${rc}" = 1 ] && grep -q 'cortadas fora do formato no recibo' <<< "${o}" && [ ! -e "${MARK}" ] || e+=" ${v}(rc=${rc})"; done
+    if [ -z "${e}" ]; then ok "(cortadas-recibo-torto) campo presente e fora do formato ⇒ recusa, sem carimbo"; else bad "(cortadas-recibo-torto)" "aceitou:${e} ${o}"; fi; fi
+  if on cortadas-meta-torto; then cp -r "${W}/ak" "${W}/akt"; sed -i 's/^over\t.*/over\ta;b/' "${W}/akt/meta.tsv"; rm -f "${W}/no.json"; o="$(em "${C1}" "${W}/akt" "${W}/no.json")"; rc=$?
+    if [ "${rc}" = 1 ] && grep -q 'cortadas fora do formato no meta.tsv' <<< "${o}" && [ ! -e "${W}/no.json" ]; then ok "(cortadas-meta-torto) meta com o campo fora do formato ⇒ o emit recusa"; else bad "(cortadas-meta-torto)" "rc=${rc} ${o}"; fi; rm -f "${W}/no.json"; fi
+fi
 # ── o emit ──
 emit_no() { # caso, trecho, descrição, args do emit
   local o rc; o="$(rcpt emit "${@:4}" --out "${W}/no.json")"; rc=$?
@@ -357,6 +389,6 @@ if on dois-escritores; then
   done
   if [ "${lost}" = 0 ] && [ -z "$(ls "${MARK}".tmp* 2>/dev/null)" ]; then ok "(dois-escritores) 120 escritas de dois processos ao mesmo tempo: nenhuma linha perdida"; else bad "(dois-escritores)" "${lost} linha(s) perdida(s)"; fi; fi
 if on record-green; then
-  fresh; e=""; for a in "main 1 alfa" "$(printf '1%.0s' $(seq 40)) 2 alfa" "$(printf '1%.0s' $(seq 40)) 1 a;b"; do ( cd "${R}" && bash ops/testing/preflight-run.sh --record-green ${a} ) >/dev/null 2>&1; [ "$?" = 2 ] || e+=" [${a:0:20}]"; done
-  if [ -z "${e}" ] && [ ! -e "${MARK}" ]; then ok "(record-green) árvore, nível ou famílias fora do formato ⇒ rc 2, nada gravado"; else bad "(record-green)" "aceitou:${e}"; fi; fi
+  fresh; e=""; for a in "main 1 alfa" "$(printf '1%.0s' $(seq 40)) 2 alfa" "$(printf '1%.0s' $(seq 40)) 1 a;b" "$(printf '1%.0s' $(seq 40)) 1 alfa a;b" "$(printf '1%.0s' $(seq 40)) 1 alfa beta gama"; do ( cd "${R}" && bash ops/testing/preflight-run.sh --record-green ${a} ) >/dev/null 2>&1; [ "$?" = 2 ] || e+=" [${a:0:20}]"; done
+  if [ -z "${e}" ] && [ ! -e "${MARK}" ]; then ok "(record-green) árvore, nível, famílias ou cortadas fora do formato ⇒ rc 2, nada gravado"; else bad "(record-green)" "aceitou:${e}"; fi; fi
 finish

@@ -12,8 +12,9 @@
 # USO  : preflight-families.sh [BASE]     (BASE default: merge-base com origin/main, ou main)
 #        preflight-families.sh --kgssot   (as famílias que exercitam a kg-ssot, SAC-1130; não lê o diff)
 # SAÍDA: famílias separadas por vírgula (sempre inclui shell_pipefail_robustness; door_mini e as famílias das
-#        fixtures entram pela superfície que o diff toca, cada uma derivada no bloco dela)
-# EXIT : 0 ok · 2 sem base para comparar (não chuta)
+#        fixtures entram pela superfície que o diff toca, cada uma derivada no bloco dela; as que LEEM um arquivo mudado
+#        entram pelo --map da bancada, até um teto de tempo). STDERR nomeia as que o teto deixou de fora.
+# EXIT : 0 ok · 2 sem base para comparar, ou mapa família→arquivo ilegível ou vazio (não chuta)
 # =============================================================================
 set -uo pipefail
 SUT=".claude/validation/lint-selftest.sh"
@@ -215,6 +216,58 @@ PYRULES
       *) echo "preflight-families: não derivei a superfície das regras (diff rc ${_rr}, derivação rc ${_hit_rc}) — ${RULE_FAMS} entram" >&2
          fams="${fams},${RULE_FAMS}" ;;
     esac
+  fi
+fi
+# ── QUEM LÊ O ARQUIVO MUDADO (SAC-1642, 2026-12-25) ─────────────────────────────────────────────────
+# POR QUÊ: o PR #2009 mudou o baton-pulse.sh, a família scene compara a lista de tipos dele com a do adaptador, e ela
+# ficou vermelha na main sem ninguém ver: o pré-voo só olhava o corpo das famílias, e o CI estava parado. O --map da
+# bancada já ligava a scene ao arquivo. Somam-se as famílias de referência FORTE (linha de 2 colunas; weak, weak-named e
+# always têm a 3ª) a um arquivo do diff: o caminho exato, ou uma pasta terminada em / que o contém, fora as raízes do
+# domínio (a régua do `known` da bancada). O lint-selftest.sh fica fora: as famílias mudadas nele saem do 1º bloco.
+# O TETO: a soma dos tempos (selftest-family-times.tsv) das que ENTRAM POR AQUI vai até READERS_MAX_S, da mais barata para
+# a mais cara; o resto sai nomeado na linha «fora do teto:», que o preflight-run.sh lê e grava no carimbo. Medido em 60
+# PRs: mediana 208 s, 45 cabem inteiros; o lint-artifacts.sh sozinho puxa 58 famílias (~3 h). Família sem tempo na tabela
+# (ou com tempo que não é número) conta UNTIMED_S. Sem tabela não há teto: entram todas, e isso é dito.
+# LIMITES: pasta citada sem a / final não conta (nem no seletor da bancada); o mapa lê o DISCO, como a bancada que roda
+# depois; derivá-lo custa ~15 s, só quando o diff toca algo além da bancada.
+# O PULO PELO CARIMBO do preflight-run.sh repete o corte gravado na linha antiga, não o recalcula.
+# O --quick ganhou 22,5 s na mediana, e até 532 s (soma serial), em 60 PRs.
+READERS_MAX_S=600; UNTIMED_S=60
+TIMES_REL="ops/testing/selftest-family-times.tsv"
+if git cat-file -e ":${SUT}" 2>/dev/null; then
+  _md="$(mktemp -d)" || exit 2
+  trap 'rm -rf "${_md}"' EXIT
+  # -z: sem ele o git devolve o nome com aspas entre aspas e escapado, e o arquivo sumia calado da conta
+  git diff --cached --no-renames --name-only -z "${BASE}" -- . ":(exclude)${SUT}" | tr '\0' '\n' > "${_md}/touched" \
+    || { echo "preflight-families: não li o diff para achar quem lê os arquivos mudados — não medi" >&2; exit 2; }
+  if [ -s "${_md}/touched" ]; then
+    bash "${SUT}" --map > "${_md}/map"; _map_rc=$?
+    if [ "${_map_rc}" != 0 ] || ! awk -F'\t' 'NF == 2 { ok = 1 } END { exit !ok }' "${_md}/map"; then
+      echo "preflight-families: mapa família→arquivo ilegível ou vazio (rc ${_map_rc}) — não medi quem lê os arquivos mudados" >&2; exit 2
+    fi
+    git show ":${TIMES_REL}" > "${_md}/times" 2>/dev/null || : > "${_md}/times"
+    _cap="${READERS_MAX_S}"
+    [ -s "${_md}/times" ] || { _cap=-1; echo "preflight-families: sem ${TIMES_REL} — as leitoras entram todas, sem teto" >&2; }
+    # cada linha: segundos, família, e se o teto a deixou entrar
+    awk -F'\t' -v have="${fams}" -v untimed="${UNTIMED_S}" '
+      BEGIN { n = split(have, h, ","); for (i = 1; i <= n; i++) skip[h[i]] = 1 }
+      k == 1 { touched[$0] = 1; next }
+      k == 2 { if ($0 !~ /^#/ && NF == 2 && $2 ~ /^[0-9]+(\.[0-9]+)?$/) sec[$1] = $2; next }
+      NF != 2 { next }
+      ($1 in skip) { next }
+      {
+        hit = ($2 in touched)
+        if (!hit && $2 ~ /\/$/ && $2 !~ /^(\.claude\/|\.claude\/(validation|hooks|utils)\/|ops\/)$/)
+          for (f in touched) if (index(f, $2) == 1) hit = 1
+        if (hit) { skip[$1] = 1; print (($1 in sec) ? sec[$1] : untimed) "\t" $1 }
+      }' k=1 "${_md}/touched" k=2 "${_md}/times" k=3 "${_md}/map" \
+      | LC_ALL=C sort -k1,1n -k2,2 \
+      | awk -F'\t' -v cap="${_cap}" '{ over = (cap >= 0 && s + $1 > cap); if (!over) s += $1; print $1 "\t" $2 "\t" (over ? "out" : "in") }' > "${_md}/readers" \
+      || { echo "preflight-families: não cruzei o mapa com o diff — não medi" >&2; exit 2; }
+    _in="$(awk -F'\t' '$3 == "in" { print $2 }' "${_md}/readers" | paste -sd, -)"
+    _out="$(awk -F'\t' '$3 == "out" { print $2 }' "${_md}/readers" | paste -sd, -)"
+    [ -z "${_in}" ] || fams="${fams},${_in}"
+    [ -z "${_out}" ] || echo "preflight-families: fora do teto: ${_out} ($(awk -F'\t' '$3 == "out" { n++; s += $1 } END { printf "%d família(s), %d s na tabela", n, s }' "${_md}/readers"); leem um arquivo mudado e NÃO rodam aqui: teto de ${READERS_MAX_S} s)" >&2
   fi
 fi
 # sem repetição (a família pode vir pelos dois caminhos), na ordem em que entrou

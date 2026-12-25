@@ -54,6 +54,9 @@
 #   O NÍVEL 0 VALE PARA O --stamped SEM CONFERIR AS FAMÍLIAS: quem lê o carimbo não confere se as famílias dele cobrem o
 #   diff, e o aceita com a mesma confiança que daria ao pré-voo local de nível 0 (o parcial que a máquina daqui
 #   rodasse). O recibo do PR não dá mais garantia que esse pré-voo, nem menos; o CI segue sendo o juiz do merge.
+# AS CORTADAS PELO TETO (SAC-1642): o campo «over» do meta.tsv e do recibo traz as famílias que o seletor deixou de fora; o
+#   import as nomeia e as leva ao carimbo, e o --stamped diz PARCIAL. Meta ou recibo sem o campo (de antes dele) vale
+#   «nenhuma cortada»; campo presente e fora do formato recusa. Um import antigo aceita o recibo novo, mas não as nomeia.
 # VERMELHO REPETIDO (--repeat): fica registrado e NÃO salva o recibo. Intermitente pede rodada nova; aceitar por
 #   repetição afrouxaria a guarda, e essa decisão é do maestro.
 # Bancada: ops/testing/preflight-receipt-selftest.sh, pela família run_preflight_receipt_selftests.
@@ -74,6 +77,7 @@ SCHEMA = "onion-preflight-receipt/1"
 BENCH, RUNNER = ".claude/validation/lint-selftest.sh", "ops/testing/preflight-run.sh"
 MAX_AGE_H, FUTURE_MIN = 24, 5
 HEX40 = re.compile(r"[0-9a-f]{40}")
+FAMS_CSV = re.compile(r"[a-z0-9_,]+")      # a mesma régua do --record-green
 
 
 class Refused(Exception):
@@ -185,6 +189,13 @@ def ts(s):
         raise Refused(f"data fora do formato: {s!r}")
 
 
+def cut_list(v, where):
+    """As famílias cortadas pelo teto, conferidas; vazio = nenhuma."""
+    if not isinstance(v, str) or (v and not FAMS_CSV.fullmatch(v)):
+        raise Refused(f"famílias cortadas fora do formato no {where}: {str(v)[:120]!r}")
+    return v
+
+
 def emit(a):
     if not HEX40.fullmatch(a.commit):
         raise Refused("o commit vem inteiro, com 40 caracteres: nunca branch nem sha curto")
@@ -205,6 +216,7 @@ def emit(a):
     for p, h in scripts.items():
         if h != blob_sha(a.commit, p):
             raise Refused(f"{p} no disco não é o do commit")
+    over = cut_list(meta.get("over", ""), "meta.tsv")
     fams, reds, skips, total = parse_report(tsv)
     repeats = []
     for path in a.repeat:
@@ -213,7 +225,7 @@ def emit(a):
         repeats.append({"families": sorted(rf), "total": rt, "reds": [scrub(x) for x in rr], "tsv_sha256": sha(raw)})
     missing = sorted(set(families_of(a.commit)) ^ set(fams))
     rec = {"schema": SCHEMA, "commit": a.commit, "tree": tree, "requested_by": a.requested_by.strip(), "read_by": a.read_by.strip(),
-           "machine": a.machine, "complete": meta.get("full") == "1" and not missing, "selected": meta.get("selected", ""),
+           "machine": a.machine, "complete": meta.get("full") == "1" and not missing, "selected": meta.get("selected", ""), "over": over,
            "rc": int(meta.get("rc", "-1")), "families": {k: fams[k] for k in sorted(fams)}, "total": total, "log_total": log_counts(log),
            "reds": [scrub(x) for x in reds], "red_repeats": repeats, "skips": [scrub(x) for x in skips],
            "log_sha256": sha(log), "tsv_sha256": sha(tsv), "scripts": scripts, "start": meta.get("start"), "end": meta.get("end"),
@@ -227,7 +239,7 @@ def emit(a):
     else:
         sys.stdout.write(out)
     print(f"recibo {rec['receipt_sha256'][:12]} de {a.commit[:12]}: {'completa' if rec['complete'] else 'NÃO completa'}, rc {rec['rc']}, "
-          f"{total[0]} ✓ · {total[1]} ✗ · {total[2]} ⊘", file=sys.stderr)
+          f"{total[0]} ✓ · {total[1]} ✗ · {total[2]} ⊘{'; PARCIAL, fora do teto: ' + over if over else ''}", file=sys.stderr)
     if missing:
         print(f"recibo: famílias que faltam ou sobram: {', '.join(missing[:8])}", file=sys.stderr)
     if rec["rc"] != 0 or not rec["complete"]:
@@ -349,6 +361,7 @@ def imports(a):
     for k, t in need.items():
         if not isinstance(rec.get(k), t):
             raise Refused(f"campo ausente ou do tipo errado: {k}")
+    over = cut_list(rec.get("over", ""), "recibo")
     if not HEX40.fullmatch(rec["commit"]):
         raise Refused("o commit do recibo não é um sha inteiro")
     if not rec["requested_by"] or not rec["read_by"]:
@@ -442,7 +455,7 @@ def imports(a):
               f"{len(fams)} famílias; sem carimbo (vermelho não vira verde); ✗: {'; '.join(rec['reds'])[:600] or 'nenhum'}; guardada em {dest}")
         return
     level = "0" if mode == "pr" and not rec["complete"] else "1"
-    r = run("bash", os.path.join(SELF_DIR, "preflight-run.sh"), "--record-green", rec["tree"], level, rec["selected"])
+    r = run("bash", os.path.join(SELF_DIR, "preflight-run.sh"), "--record-green", rec["tree"], level, rec["selected"], *([over] if over else []))
     if r.returncode != 0:
         os.unlink(dest)
         raise Unmeasured(f"não carimbei o cache: {r.stderr.strip()[:200]}")
@@ -451,7 +464,7 @@ def imports(a):
     if mode == "pr":
         print(f"recibo ACEITO pela base da main {base['commit'][:12]} de {base['end'][:10]}: 0 ✗ novo, {len(inherited)} ✗ herdado(s)"
               f"{': ' + '; '.join(inherited)[:600] if inherited else ''}")
-    print(f"recibo ACEITO: {rec['commit'][:12]}, {rec['total'][0]} ✓ · {rec['total'][1]} ✗ · {rec['total'][2]} ⊘, {len(fams)} famílias, pedido por {rec['requested_by']}; "
+    print(f"recibo ACEITO: {rec['commit'][:12]}, {rec['total'][0]} ✓ · {rec['total'][1]} ✗ · {rec['total'][2]} ⊘, {len(fams)} famílias{'; PARCIAL, fora do teto: ' + over if over else ''}, pedido por {rec['requested_by']}; "
           f"referência: {label}; guardado em {dest}")
 
 
