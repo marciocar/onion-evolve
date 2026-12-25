@@ -81324,7 +81324,7 @@ def cycle(card, path, stages, **extra):
 def write(folder, c):
     with open(f'{folder}/{c["card"]}.json', 'w') as f: json.dump(c, f, indent=1)
 def git(repo, hour, *a):
-    env = dict(os.environ, GIT_AUTHOR_DATE=f'2026-01-05T{hour}:00Z', GIT_COMMITTER_DATE=f'2026-01-05T{hour}:00Z',
+    env = dict(os.environ, GIT_AUTHOR_DATE='2026-01-05T08:00:00Z', GIT_COMMITTER_DATE=f'2026-01-05T{hour}:00Z',
                GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_SYSTEM='/dev/null')
     subprocess.run(['git', '-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@example.com', *a], check=True, env=env, capture_output=True)
 def commit(repo, hour, msg): git(repo, hour, 'add', '-A'); git(repo, hour, 'commit', '-q', '-m', msg)
@@ -81362,7 +81362,8 @@ PY
     local -a args=(--tsv) want=() has=()   # want = linha inteira; has = trecho
     case "$2" in
       stats) want=($'full\tcollect -> refine\tMEDIDO\t3\t4.0\t24.8\t1\t' $'full\ttask -> validate-task\tMEDIDO\t4\t0.0\t0.0\t0\t') ;;
-      paths) want=($'full\tinício -> merge\tMEDIDO\t5\t120.0\t228.0\t0\t' $'trivial\tinício -> merge\tMEDIDO\t1\t120.0\t120.0\t0\t'
+      paths) want=($'full\tinício -> merge\tMEDIDO\t5\t120.0\t228.0\t0\t' $'full\tpre-pr -> merge\tMEDIDO\t5\t65.0\t173.0\t0\t'
+              $'trivial\tinício -> merge\tMEDIDO\t1\t120.0\t120.0\t0\t'
               $'trivial\tcollect -> pre-pr\tMEDIDO\t1\t10.0\t10.0\t0\t'); has=($'all\tdelivery_push\tFORA DO MERGE\t1\t') ;;
       state) want=($'full\tpre-pr -> pr\tMEDIDO\t1\t5.0\t5.0\t0\t' $'full\tpr -> done\tMEDIDO\t1\t45.0\t45.0\t0\t')
               has=($'all\tstate_without_stamp\tCONTADO\t1\t') ;;
@@ -81372,7 +81373,7 @@ PY
       text) state=no-state; args=()
               want=('  collect -> refine            n=3    mediana      4.0   p90     24.8 · 1 negativo(s) fora da conta'
               '  pre-pr -> pr                 NÃO MEDIDO: estado local do ciclo ausente (não vai para o git)'
-              '  com merge em main: 6' '  Só entra card com carimbo; ciclo em voo ou abandonado antes dele não aparece.')
+              '  com merge em main: 6' '  Só entra card com carimbo neste checkout.')
               has=('fora das linhas de merge: 1 card(s), entrega por push' 'total: NÃO MEDIDO: o rewind') ;;
       since) args=(--since 2026-01-05); has=('Tempo por etapa do ciclo: 7 de 7 carimbos') ;;
       after) args=(--since 2026-01-06); want_rc=2; has=('nenhum carimbo com início desde 2026-01-06') ;;
@@ -81440,6 +81441,8 @@ full e trivial juntos~paths~for c, d in cycles.items() if d['path'] == path]~for
 o NÃO MEDIDO vira zero~absent~status=UNMEASURED, median=None, p90=None~status='MEDIDO', median=0.0, p90=0.0
 a última edição vale como merge~paths~when.setdefault(card, at)~when[card] = at
 o merge de outro ciclo do card vale~paths~blobs[sha]['begin'] == cycles[card]['begin']~True
+a hora do merge é a do autor~paths~--format=%x01%cI~--format=%x01%aI
+pre-pr -> merge parte do início~paths~[(d['at'].get('pre-pr'), merges.get(c))~[(d['begin'], merges.get(c))
 a entrega por push vira merge~paths~ if c not in pushed}~}
 o estado de outra volta entra~state~ or st['at'].get('pre-pr') != d['at'].get('pre-pr'):~:
 o estado de outro ciclo entra~state~if st['begin'] != d['begin'] or ~if 

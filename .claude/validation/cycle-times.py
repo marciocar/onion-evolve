@@ -13,7 +13,7 @@ Leitura pura, sem rede e sem task manager. Três fontes, todas locais:
 A HORA É DA ÚLTIMA ACEITAÇÃO: o rewind apaga a etapa e as seguintes, e a nova aceitação grava por cima. No card com volta,
 o intervalo que chega à etapa refeita inclui o retrabalho. Início e merge não mudam com a volta.
 
-POPULAÇÃO: só entra card com carimbo; ciclo em voo ou abandonado antes dele não aparece (com estado local, a saída os conta).
+POPULAÇÃO: só entra card com carimbo neste checkout; estado local sem carimbo aqui (em voo, abandonado ou noutro ramo) só se conta.
 MERGE: o card entregue por push fica fora, contado, porque não tem PR. Nos outros, fast-forward feito fora do GitHub guarda
 a hora do commit, não a da chegada. A linha principal é a de origin/HEAD, depois origin/main e main; sem nenhuma, --ref.
 
@@ -232,8 +232,8 @@ def measure(repo, since, wanted_ref):
         before = seq[seq.index('pre-pr') - 1]
         firsts = [versions[c][0] for c, _ in group if c in versions]
         add(f'{before} -> 1º pre-pr', [(v.get(before), v['pre-pr']) for v in firsts], why)
-        if not no_git and all(c in pushed for c, _ in group):
-            why = PUSH_WHY
+        if not no_git:
+            why = PUSH_WHY if all(c in pushed for c, _ in group) else f'nenhum carimbo deste caminho entregue por PR chegou a {ref}'
         add('pre-pr -> merge', [(d['at'].get('pre-pr'), merges.get(c)) for c, d in group], why)
         add('início -> merge', [(d['begin'], merges.get(c)) for c, d in group], why)
     return {'cycles': cycles, 'total': total, 'with_state': with_state, 'diverged': diverged, 'ref': ref, 'no_git': no_git,
@@ -269,7 +269,7 @@ def main():
         if m['unstamped'] is None:
             print(f'all\tstate_without_stamp\t{UNMEASURED}\t\t\t\t\testado local do ciclo ausente')
         else:
-            print(f'all\tstate_without_stamp\tCONTADO\t{m["unstamped"]}\t\t\t\tciclo em voo ou abandonado antes do carimbo')
+            print(f'all\tstate_without_stamp\tCONTADO\t{m["unstamped"]}\t\t\t\testados locais sem carimbo neste checkout')
         print(f'all\trewind\t{UNMEASURED}\t\t\t\t\t{REWIND_WHY}')
         if redos is None:
             print(f'all\trewind_floor_cards\t{UNMEASURED}\t\t\t\t\t{m["no_git"]}')
@@ -279,8 +279,8 @@ def main():
 
     print(f'Tempo por etapa do ciclo: {len(m["cycles"])} de {m["total"]} carimbos'
           + (f', início desde {a.since}' if a.since else ''))
-    print('  Só entra card com carimbo; ciclo em voo ou abandonado antes dele não aparece'
-          + (f' (estados sem carimbo: {m["unstamped"]}).' if m['unstamped'] is not None else '.'))
+    print('  Só entra card com carimbo neste checkout'
+          + (f' (estados locais sem carimbo aqui: {m["unstamped"]}).' if m['unstamped'] is not None else '.'))
     print(f'  com estado local: {m["with_state"]} · estado que não bate com o carimbo (fora de pr e done): {len(m["diverged"])}')
     print(f'  com merge em {m["ref"]}: {m["merged"]}' if m['ref'] else f'  merge: {UNMEASURED}: {m["no_git"]}')
     print('  Fast-forward feito fora do GitHub guarda a hora do commit, não a da chegada.')
