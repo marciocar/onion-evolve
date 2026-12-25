@@ -13,8 +13,12 @@ Leitura pura, sem rede e sem task manager. Três fontes, todas locais:
 A HORA É DA ÚLTIMA ACEITAÇÃO: o rewind apaga a etapa e as seguintes, e a nova aceitação grava por cima. No card com volta,
 o intervalo que chega à etapa refeita inclui o retrabalho. Início e merge não mudam com a volta.
 
+POPULAÇÃO: só entra card com carimbo; ciclo em voo ou abandonado antes dele não aparece (com estado local, a saída os conta).
+MERGE: o card entregue por push fica fora, contado, porque não tem PR. Nos outros, fast-forward feito fora do GitHub guarda
+a hora do commit, não a da chegada. A linha principal é a de origin/HEAD, depois origin/main e main; sem nenhuma, --ref.
+
 --since filtra pelo início do ciclo (dia em UTC). Intervalo negativo se conta à parte e não entra na mediana.
-rc: 0 mediu · 2 não mediu (nenhum carimbo, JSON ilegível nomeado, argumento ruim).
+rc: 0 mediu · 2 não mediu (nenhum carimbo, JSON ilegível nomeado, --ref que não existe, argumento ruim).
 """
 import argparse, collections, datetime, glob, json, os, re, subprocess, sys
 
@@ -41,7 +45,7 @@ def parse_cycle(raw):
     d = json.loads(raw)
     if d['path'] not in PATHS:
         raise ValueError(f'caminho desconhecido: {d["path"]}')
-    return {'card': d['card'], 'path': d['path'], 'begin': parse_ts(d['began_at']),
+    return {'card': d['card'], 'path': d['path'], 'delivery': d.get('delivery'), 'begin': parse_ts(d['began_at']),
             'at': {s: parse_ts(v['done_at']) for s, v in d['stages'].items()}}
 
 
@@ -77,15 +81,20 @@ def state_dir(repo):
 
 
 def pick_ref(repo, wanted):
-    """(ref, motivo de não medir): sem histórico inteiro o git daria a hora errada, não hora nenhuma."""
-    if git(repo, 'rev-parse', '--git-dir') is None:
-        return None, 'a pasta não é um repositório git'
-    if (git(repo, 'rev-parse', '--is-shallow-repository') or '').strip() == 'true':
+    """(ref, motivo de não medir). O ramo em que se está não serve de linha principal: o commit dele não é merge."""
+    no_git = 'git ausente ou a pasta não é um repositório' if git(repo, 'rev-parse', '--git-dir') is None else None
+    if wanted is not None and (no_git or git(repo, 'rev-parse', '--verify', '--quiet', wanted + '^{commit}') is None):
+        raise Unmeasured(f'--ref {wanted}: {no_git or "não existe neste repositório"}')
+    if no_git:
+        return None, no_git
+    if git(repo, 'rev-parse', '--is-shallow-repository').strip() == 'true':
         return None, 'clone raso: o commit de corte pareceria ter trazido todos os carimbos'
-    for ref in [wanted] if wanted else ['origin/main', 'main', 'HEAD']:
+    if wanted is not None:
+        return wanted, None
+    for ref in ('refs/remotes/origin/HEAD', 'refs/remotes/origin/main', 'refs/heads/main'):
         if git(repo, 'rev-parse', '--verify', '--quiet', ref + '^{commit}'):
-            return ref, None
-    return None, f'ref inexistente: {wanted or "origin/main, main e HEAD"}'
+            return (git(repo, 'rev-parse', '--abbrev-ref', ref) or ref).strip(), None
+    return None, 'não achei o ramo principal (origin/HEAD, origin/main ou main): diga qual é com --ref'
 
 
 def stamp_history(repo, ref, cycles, how):
@@ -160,18 +169,34 @@ def summarize(path, metric, minutes, why):
     return row
 
 
+def started_since(cycle, since):
+    return not since or cycle['begin'].astimezone(datetime.timezone.utc).date() >= since
+
+
+def count_unstamped(sdir, stamped, since):
+    n = 0
+    for f in glob.glob(os.path.join(glob.escape(sdir), '*.json')):
+        if os.path.basename(f)[:-5] in stamped:
+            continue
+        try:
+            n += started_since(read_cycle(f), since)
+        except Unmeasured:
+            n += 1  # ilegível, mas é um ciclo sem carimbo; não derruba a medição dos outros
+    return n
+
+
 def measure(repo, since, wanted_ref):
     files = sorted(glob.glob(os.path.join(glob.escape(os.path.join(repo, STAMPS)), '*.json')))
     if not files:
         raise Unmeasured(f'nenhum carimbo em {os.path.join(repo, STAMPS)}')
     cycles = {os.path.basename(f)[:-5]: read_cycle(f) for f in files}
-    total = len(cycles)
-    if since:
-        cycles = {c: d for c, d in cycles.items() if d['begin'].astimezone(datetime.timezone.utc).date() >= since}
-        if not cycles:
-            raise Unmeasured(f'nenhum carimbo com início desde {since} (há {total} no total)')
+    total, stamped = len(cycles), set(cycles)
+    cycles = {c: d for c, d in cycles.items() if started_since(d, since)}
+    if not cycles:
+        raise Unmeasured(f'nenhum carimbo com início desde {since} (há {total} no total)')
 
     sdir = state_dir(repo)
+    unstamped = count_unstamped(sdir, stamped, since) if os.path.isdir(sdir) else None
     with_state, diverged = 0, []
     for card, d in cycles.items():
         p = os.path.join(sdir, card + '.json')
@@ -188,7 +213,8 @@ def measure(repo, since, wanted_ref):
                 else 'nenhum card deste caminho tem as duas etapas no estado local')
 
     ref, no_git = pick_ref(repo, wanted_ref)
-    merges = merge_times(repo, ref, cycles) if ref else {}
+    pushed = {c for c, d in cycles.items() if d['delivery'] == 'push'}
+    merges = {c: t for c, t in merge_times(repo, ref, cycles).items() if c not in pushed} if ref else {}
     versions = recorded_versions(repo, ref, cycles) if ref else {}
     rows = []
     for path, seq in PATHS.items():
@@ -206,13 +232,17 @@ def measure(repo, since, wanted_ref):
         before = seq[seq.index('pre-pr') - 1]
         firsts = [versions[c][0] for c, _ in group if c in versions]
         add(f'{before} -> 1º pre-pr', [(v.get(before), v['pre-pr']) for v in firsts], why)
+        if not no_git and all(c in pushed for c, _ in group):
+            why = PUSH_WHY
         add('pre-pr -> merge', [(d['at'].get('pre-pr'), merges.get(c)) for c, d in group], why)
         add('início -> merge', [(d['begin'], merges.get(c)) for c, d in group], why)
     return {'cycles': cycles, 'total': total, 'with_state': with_state, 'diverged': diverged, 'ref': ref, 'no_git': no_git,
             'merged': sum(c in merges for c in cycles), 'rows': rows,
+            'pushed': len(pushed), 'unstamped': unstamped,
             'redos': {c: t for c, v in versions.items() if (t := redo_targets(cycles[c]['path'], v))} if ref else None}
 
 
+PUSH_WHY = 'entrega por push não tem PR, e o git guarda a hora do commit, não a da chegada'
 # o motor não é citado pelo nome do arquivo: o seletor de famílias da bancada seguiria a citação até o resíduo do review
 REWIND_WHY = ('o rewind apaga a etapa do estado e só comenta no card; para medir, o ramo `rewind` do motor do /engineer:cycle '
               'precisaria gravar hora, etapa e etapas desfeitas no estado, e o carimbo levar essa lista')
@@ -223,7 +253,7 @@ def main():
     ap.add_argument('repo', nargs='?', default='.')
     ap.add_argument('--tsv', action='store_true')
     ap.add_argument('--since', type=datetime.date.fromisoformat, metavar='AAAA-MM-DD')
-    ap.add_argument('--ref', help='linha principal (padrão: origin/main, main ou HEAD)')
+    ap.add_argument('--ref', help='linha principal (padrão: origin/HEAD, origin/main ou main)')
     a = ap.parse_args()
     m = measure(os.path.abspath(a.repo), a.since, a.ref)
 
@@ -235,6 +265,11 @@ def main():
         for r in m['rows']:
             nums = [f'{r[k]:.1f}' if r[k] is not None else '' for k in ('median', 'p90')]
             print('\t'.join([r['path'], r['metric'], r['status'], str(r['n']), *nums, str(r['negative']), r['note']]))
+        print(f'all\tdelivery_push\tFORA DO MERGE\t{m["pushed"]}\t\t\t\t{PUSH_WHY}')
+        if m['unstamped'] is None:
+            print(f'all\tstate_without_stamp\t{UNMEASURED}\t\t\t\t\testado local do ciclo ausente')
+        else:
+            print(f'all\tstate_without_stamp\tCONTADO\t{m["unstamped"]}\t\t\t\tciclo em voo ou abandonado antes do carimbo')
         print(f'all\trewind\t{UNMEASURED}\t\t\t\t\t{REWIND_WHY}')
         if redos is None:
             print(f'all\trewind_floor_cards\t{UNMEASURED}\t\t\t\t\t{m["no_git"]}')
@@ -244,8 +279,13 @@ def main():
 
     print(f'Tempo por etapa do ciclo: {len(m["cycles"])} de {m["total"]} carimbos'
           + (f', início desde {a.since}' if a.since else ''))
+    print('  Só entra card com carimbo; ciclo em voo ou abandonado antes dele não aparece'
+          + (f' (estados sem carimbo: {m["unstamped"]}).' if m['unstamped'] is not None else '.'))
     print(f'  com estado local: {m["with_state"]} · estado que não bate com o carimbo (fora de pr e done): {len(m["diverged"])}')
     print(f'  com merge em {m["ref"]}: {m["merged"]}' if m['ref'] else f'  merge: {UNMEASURED}: {m["no_git"]}')
+    print('  Fast-forward feito fora do GitHub guarda a hora do commit, não a da chegada.')
+    if m['pushed']:
+        print(f'  fora das linhas de merge: {m["pushed"]} card(s), {PUSH_WHY}')
     print('  A hora é da ÚLTIMA aceitação: no card com volta, o intervalo até a etapa refeita inclui o retrabalho.')
     print('  «1º pre-pr» é a primeira aceitação gravada no git: tira o retrabalho que veio depois dela.')
     for path in PATHS:
