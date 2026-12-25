@@ -2,7 +2,8 @@
 branch: fix/sac-1168-plugin-validate-tty
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 7de1120ecc29fde78cd4c4d5d9316eb5eb3696cd536fae60ced5c9368b41e71b
+reviewed_code_sha256: d3b1d1ad18d2ffd1ff8f6782105d2d1b18009e01c5c29b40200c8d3c4fac5f80
 reviewed_head: 0eaf239e37b8d259ba3b811eee9f0b491978e657
 findings_total: 5
 findings_real: 5
