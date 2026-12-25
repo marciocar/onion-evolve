@@ -2,7 +2,7 @@
 branch: feat/kg-vps-695-wip-range
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: 9cd1fcc03cecc5c0b7003047798cd52f1df03a0267d4ba289dd37af0ec6bfd3d
+reviewed_diff_sha256: dced93a975343ab3f73017c2e9d519650ce42d52d96ab5a361e089eb0d229967
 reviewed_code_sha256: cd314330dd028d9aab4b091ef997c224c2158a2c8d87c4e73567c1e84895cccc
 reviewed_head: e0788eb0da7f8f08af90664005ab28cb8dd01e5f
 findings_total: 13
