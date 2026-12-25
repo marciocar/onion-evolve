@@ -2,7 +2,8 @@
 branch: fix/kg-vps-644-finalize-stale-base
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e436bc6af48cbcae0ab656c3bc4795a27e57fe7d646b1cb45e6ec9fce3634c88
+reviewed_code_sha256: 192e963302f089585912d0ac75eadc60cf5cea3324514dc4be53e224327ee09d
 reviewed_head: 1211efeb7a29846753ba44a6425418bf5c483478
 findings_total: 24
 findings_real: 24
