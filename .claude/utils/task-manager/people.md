@@ -35,6 +35,10 @@ De onde vem: sinal do hub de 08/12, 29 cards abertos em 48 h sem responsável (2
 - **Fora da guarda**: `hierarchy.subtask_create` não passa pela guarda nem aceita `--assignee` nesta fatia; a subtarefa
   sem dono aparece no medidor.
 - **`me` no kg**: o armazém não tem dono de chave, então `me` sai rc 2 (passe e-mail ou nome).
+- **Queda por cota (Linear)**: responsável, solicitante e seguidores ficam no card local e sobem no `tm.sh sync`; ali o
+  `me` se guarda como veio, porque quem o resolve é o Linear. A guarda vale quando o card nasce: o `sync` não a reaplica.
+  Com a mãe ainda local, a pessoa não é conferida ao nascer; se o Linear não a achar, o card fica pendente e o erro a nomeia.
+- **O medidor não vê o armazém local**: no Linear, card pendente de `sync` sem responsável fica fora da conta.
 - **O solicitante mora na descrição** (Linear e ClickUp): `item.update --description` que reescreve o corpo apaga a
   linha `Solicitante:`, e o `assignee.list` passa a devolver `requester: null`. O seguidor continua.
 - **Resposta malformada no Linear**: o medidor do Linear não tem teto de páginas; o rc 1 por «paginação cortada» é

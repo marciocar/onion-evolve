@@ -254,7 +254,8 @@ def view(key, node, full=False, with_description=True):
            "parent": {"identifier": xt["parent"]} if xt.get("parent") else None, "labels": {"nodes": []},
            "relations": [{"type": r.get("type"), "identifier": r.get("to")} for r in xt.get("relations") or []
                          if isinstance(r, dict)],
-           "assignee": {"id": xt["assignee"], "name": xt["assignee"]} if xt.get("assignee") else None}
+           "assignee": {"id": xt["assignee"], "name": xt["assignee"]} if xt.get("assignee") else None,
+           "requester": xt.get("requester"), "watchers": list(xt.get("watchers") or [])}
     if with_description:
         out["description"] = node.get("narrative", "")
     if full:
@@ -674,7 +675,8 @@ def person(raw):
     p = (raw or "").strip()
     if not p or "\n" in p or "\r" in p:
         raise TmError("pessoa vazia ou com quebra de linha: passe e-mail ou nome", 2)
-    if p.lower() == "me":
+    if p.lower() == "me" and os.environ.get("KG_PERSON_ME") != "remote":
+        # KG_PERSON_ME=remote: o quota-fallback.py guarda `me` como veio, e o provider remoto o resolve no sync
         # no Linear e no ClickUp `me` é o dono da chave; o armazém não tem chave, e gravar o texto «me» tiraria o card do medidor
         raise TmError("o armazém kg não tem dono de chave: `me` não resolve aqui; passe e-mail ou nome", 2)
     return p
@@ -778,7 +780,7 @@ def v_assignee_unassigned(args):
     if types and not types <= known:
         raise TmError(f"--state-type desconhecido: {', '.join(sorted(types - known))}", 2)
     rows = []
-    for key, node in sorted(all_cards(store()), key=lambda kn: int(kn[0][3:])):
+    for key, node in sorted(all_cards(store()), key=lambda kn: key_num(kn[0])):
         xt = node["x_task"]
         stype = STATES.get(xt["state"], ("backlog", "open"))[0]
         if xt.get("assignee"):

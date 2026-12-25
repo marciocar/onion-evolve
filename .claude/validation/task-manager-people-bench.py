@@ -702,6 +702,14 @@ def caps(d):
     return "; ".join(miss)
 
 
+def k_unassigned_origin(d=TM_DIR):
+    r = _kg_root()
+    env = {"KG_KEY_ORIGIN": "vps"}
+    run(d, "kg", None, "item.create", "--title", "A", env_extra=env, kg_root=r)
+    rc, _, raw, err = run(d, "kg", None, "assignee.unassigned", env_extra=env, kg_root=r)
+    return "" if rc == 3 and "\nKG-vps-1\t" in raw else f"medidor com id de origem: rc={rc} {raw[:100]} {err[-150:]}"
+
+
 CASES = [
     ("caps", "os 3 executáveis listam os 4 verbos de pessoa em --capabilities (local, sem chave)", caps),
     ("l_set", "linear: assignee.set por e-mail manda assigneeId e relê", l_set),
@@ -737,6 +745,7 @@ CASES = [
     ("k_set", "kg: assignee.set igual é unchanged; --clear remove o campo", k_set),
     ("k_watcher", "kg: watcher.add é idempotente", k_watcher),
     ("k_unassigned", "kg: medidor ignora atribuído e fechado; rc 3 e rc 0", k_unassigned),
+    ("k_unassigned_origin", "kg: medidor lê o id com origem, KG-vps-1 (KG-62)", k_unassigned_origin),
     ("k_guard", "kg: refuse rc 2 sem gravar card", k_guard),
     ("k_guard_modes", "kg: warn avisa e cria; valor inválido rc 2", k_guard_modes),
     ("k_me", "kg: `me` sai rc 2 sem gravar (o armazém não tem dono de chave)", k_me),
@@ -774,6 +783,7 @@ MUTANTS = [
     ("kg.py", '                xt.pop("assignee", None)', '                pass', "k_set"),
     ("kg.py", '        if who not in ws:\n            ws.append(who)', '        if True:\n            ws.append(who)', "k_watcher"),
     ("kg.py", '        if xt.get("assignee"):\n            continue', '        if False:\n            continue', "k_unassigned"),
+    ("kg.py", 'sorted(all_cards(store()), key=lambda kn: key_num(kn[0])):\n        xt = node["x_task"]\n        stype', 'sorted(all_cards(store()), key=lambda kn: int(kn[0][3:])):\n        xt = node["x_task"]\n        stype', "k_unassigned_origin"),
     ("kg.py", '    raise SystemExit(3 if rows else 0)', '    raise SystemExit(0)', "k_unassigned"),
     ("kg.py", '    if o.get("assignee") or mode == "off":\n        return', '    if True:\n        return', "k_guard"),
     ("kg.py", '        val = r.stdout.strip() if r.returncode == 0 else ""', '        val = ""', "k_guard_file"),
@@ -786,7 +796,7 @@ MUTANTS = [
     ("clickup.py", '            _add_watcher(v["id"], requester)', '            pass', "c_create"),
     ("kg.py", '            xt["watchers"] = [o["requester"]]', '            pass', "k_create"),
     ("clickup.py", '            return raw.strip()[len(REQUESTER_PREFIX):].strip() if', '            return None if', "c_list"),
-    ("kg.py", '    if p.lower() == "me":', '    if False:', "k_me"),
+    ("kg.py", '    if p.lower() == "me" and os', '    if False and os', "k_me"),
     ("kg.py", '        if r.returncode == 4:', '        if False:', "k_guard_unreadable"),
 ]
 
