@@ -428,6 +428,14 @@ _twin_ok() {  # rc 0 = a GUARDA aceita o resíduo da MÃE para este gêmeo (SAC-
     <<< "$(_ci bash .claude/validation/review-artifact-check.sh . --format=tsv 2>/dev/null)"
 }
 
+_base_check() {  # recusa a rodada se a base do selo não é a do remoto
+  # KG-vps-644: numa cópia com a origin/main parada, o selo contava o código de outros PRs e saía errado e calado, como no
+  # pre-commit antes da KG-vps-641. Nem o --rebase garante: no clone de um ramo só, o fetch sai 0 e a origin/main fica
+  # velha. Sem rede e sem fetch dos últimos 15 min, recusa dizendo NÃO MEDIDO, também com o resíduo em dia: não há como saber.
+  local why
+  why="$(onion_r56_base_fresh)" || die "o selo não sai: ${why}; depois rode o pr-finalize de novo"
+  [ -z "${why}" ] || echo "PR-FINALIZE: ⚠️  ${why}"
+}
 _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo a guarda calcula o hash
   # SOBRE O ÍNDICE (--cached) e exclui o próprio resíduo — então carimbar ANTES do commit faz o
   # pre-commit já encontrar o resíduo casando. A 1ª versão commitava as projeções e SÓ DEPOIS carimbava:
@@ -505,6 +513,11 @@ elif [ -f .claude/validation/review-artifact-check.sh ]; then
   fi
   _sch="$(bash .claude/validation/review-artifact-check.sh --schema "${RES}" 2>&1)" \
     || { printf '%s\n' "${_sch}" >&2; die "o resíduo está fora do esquema — corrija e rode de novo (nada rodou ainda: nem pré-voo, nem lint)"; }
+  # a base do selo, AQUI: antes da espera pela vez (que passa dos 15 min em que o fetch vale) e na árvore de origem (o
+  # FETCH_HEAD é por worktree, e a descartável do --check não tem o seu). A main andar depois não muda o ponto de saída do
+  # ramo. LIMITE: no PR empilhado muda, se a mãe entrar durante a espera; é o mesmo que ela entrar logo depois da rodada. Quem
+  # barra é o merge verificado, que mede o PR atrás da base; o rebase então muda o código, e o selo pede re-revisão.
+  _base_check
 fi
 
 # LEASE DE CARGA (ops/load-lease.sh, 2026-11-06): o pré-voo e o lint são o pesado desta rodada, e na VPS
