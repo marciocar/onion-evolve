@@ -2073,13 +2073,17 @@ _fixture_batchable() {
   esac
 }
 
-# _batch_only_reps <lint> — quem do lote roda TAMBÉM sozinha com --only. O lote corre sem --only, então não exerce o
-# desvio que uma regra faz por ONLY_PATH: um desvio que a cega passaria verde (mutante da REGRA 71, 2026-12-25).
-# Entrada: `fixture\x1ftarget\x1fkeyword\x1finject` por linha (as bad do lote). A regra da fixture sai do código do
-# lint: a função chamada no nível do script cujo corpo, ou o das funções que ela chama, contém o keyword. Saída:
-#   rep⇥<fixture>⇥<função[,função]|_find|sem-regra>   a rodar com --only
-#   own⇥<nº da REGRA>⇥<função>                        regra com desvio próprio, para a conferência do lote
-# Fixture cujo keyword não aponta regra nenhuma vira representante (na dúvida, roda). rc ≠ 0 = não derivou.
+# _batch_only_reps <lint> [cover <reps>] — quem do lote roda TAMBÉM sozinha com --only. O lote corre sem --only, então
+# não exerce o recorte por arquivo: nem o desvio que a regra faz por ONLY_PATH, nem a raiz e os filtros que ELA passa
+# ao _find (mutantes de 2026-12-25: `continue` na REGRA 71, `-mindepth 1` na 1 e na 14, barra no fim da raiz na 51 e na
+# 53, todos verdes no lote). Uma representante bad por REGRA que usa qualquer dos dois, derivada do código do lint: a
+# regra é a função chamada no nível do script cujo corpo, ou o das funções que ela chama, contém o keyword da fixture.
+#   sem `cover`: entra `fixture\x1ftarget\x1fkeyword\x1finject` por linha (as bad do lote) e sai
+#     rep⇥<fixture>⇥<função[,função]|sem-regra>. Fixture que aponta várias regras, ou nenhuma, roda sempre.
+#   com `cover`: entram as linhas do lint que provaram as bad e sai, por linha, o que ficou sem representante. A regra
+#     aqui vem da CITAÇÃO («REGRA N», ou o texto da mensagem quando o lint não a numera), não do keyword; regra que
+#     não se reconhece também sai. Saída vazia = tudo coberto.
+# rc ≠ 0 = não derivou.
 _batch_only_reps() {
   python3 -I -c '
 import re, sys
@@ -2090,7 +2094,7 @@ for line in open(sys.argv[1], encoding="utf-8").read().split("\n"):
     if rule: pend = rule[1]
     if head and fn is None:
         funcs[head[2]] = [head[3]]
-        if pend: rule_of[head[2]], pend = pend, None
+        rule_of[head[2]] = pend
         if not head[3].rstrip().endswith("}"): fn, close = head[2], head[1] + "}"
     elif fn is not None and line.startswith(close): fn = None
     elif line.lstrip().startswith("#"): pass
@@ -2113,26 +2117,37 @@ for f in {m[1] for l in top for m in [re.match(r"\s*([A-Za-z_]\w*)", l)] if m an
     inside = reach(f)
     if not any("violation" in calls[g] for g in inside): continue
     rules[f] = ("\n".join(body[g] for g in inside), any("ONLY_PATH" in body[g] for g in inside), any("_find" in calls[g] for g in inside))
-own = {f for f in rules if rules[f][1]}
-if not own or "_find" not in funcs: sys.exit("nenhum desvio de ONLY_PATH achado no lint")
+scoped = {f for f in rules if rules[f][1] or rules[f][2]}
+if "_find" not in funcs or not any(rules[f][2] for f in rules): sys.exit("nenhuma regra com _find achada no lint")
+lines = [l for l in sys.stdin.read().split("\n") if l]
+if sys.argv[2:3] == ["cover"]:
+    covered = {f for l in sys.argv[3].split("\n") if l.startswith("rep\t") for f in l.split("\t")[2].split(",")}
+    def fragment(call):   # o maior trecho literal da mensagem de um violation()
+        return max(re.split(r"\$\{[^}]*\}|\$\([^)]*\)|\$\w+|[\"\\]", call), key=len)
+    said = {f: {fragment(l.split("violation ", 1)[1]) for l in rules[f][0].split("\n") if re.search(r"\bviolation ", l)} for f in rules}
+    gaps = set()
+    for line in lines:
+        num = re.search(r": REGRA (\d+) ", line)
+        if num: hit = {f for f in rules if rule_of[f] == num[1]}
+        else: hit = {f for f in rules if any(len(x) > 7 and x in line for x in said[f])}
+        name = "REGRA " + num[1] if num else line[:120]
+        if not hit: gaps.add("regra não reconhecida: " + name)
+        elif hit & scoped and not hit & covered: gaps.add(name + " (" + ",".join(sorted(hit & scoped)) + ")")
+    print("\n".join(sorted(gaps)))
+    sys.exit()
 rows, picked = [], {}
-for line in sys.stdin.read().split("\n"):
-    if not line: continue
+for line in lines:
     fixture, _, keyword, _ = line.split("\x1f")
     num = re.match(r"REGRA (\d+)", keyword)
-    hit = {f for f in rules if (rule_of.get(f) == num[1] if num else keyword and keyword in rules[f][0])}
+    hit = {f for f in rules if (rule_of[f] == num[1] if num else keyword and keyword in rules[f][0])}
     rows.append((fixture, hit))
-    if not hit: picked.setdefault(fixture, set()).add("sem-regra")
-# menos candidatas primeiro: a representante é a fixture que aponta a regra com menos ambiguidade
-rows.sort(key=lambda r: len(r[1]))
-for f in sorted(own):
+    if not hit: picked[fixture] = {"sem-regra"}
+    elif len(hit) > 1 and hit & scoped: picked[fixture] = hit
+for f in scoped - {g for hit in picked.values() for g in hit}:
     first = next((x for x, hit in rows if f in hit), None)
     if first: picked.setdefault(first, set()).add(f)
-first = next((x for x, hit in rows if hit and all(rules[f][2] and f not in own for f in hit)), None)
-if first: picked.setdefault(first, set()).add("_find")
 for x in sorted(picked): print("rep", x, ",".join(sorted(picked[x])), sep="\t")
-for f in sorted(own): print("own", rule_of.get(f, "-"), f, sep="\t")
-' "$1"
+' "$@"
 }
 
 LINT_BATCH_REPS=""   # a saída de _batch_only_reps para as linhas desta faixa
@@ -2175,17 +2190,13 @@ run_lint_batch() {
   [ -n "${why}" ] || _batch_reps_cover "${proved}"
 }
 
-# _batch_reps_cover <linhas que provaram as bad> — a conferência pelo OUTRO lado: toda REGRA N que o lint citou e que
-# tem desvio próprio de ONLY_PATH precisa de representante, saia ela ou não da derivação pelo keyword
+# _batch_reps_cover <linhas que provaram as bad> — a conferência pelo OUTRO lado, a citação do lint (ver _batch_only_reps)
 _batch_reps_cover() {
-  local kind num func missing=""
-  while IFS=$'\t' read -r kind num func; do
-    [ "${kind}" = own ] && grep -qE ": REGRA ${num} \(" <<< "$1" || continue
-    awk -F'\t' -v f="${func}" '$1 == "rep" && index("," $3 ",", "," f ",") { ok=1 } END { exit !ok }' <<< "${LINT_BATCH_REPS}" \
-      || missing+=" REGRA ${num} (${func})"
-  done <<< "${LINT_BATCH_REPS}"
-  if [ -n "${missing}" ]; then record_fail "lote: representantes com --only" "regra com desvio próprio de ONLY_PATH sem representante:${missing}"
-  else record_pass "lote: toda regra citada com desvio próprio de ONLY_PATH tem representante com --only"; fi
+  local gaps
+  if ! gaps="$(_batch_only_reps "${SANDBOX}/.claude/validation/lint-artifacts.sh" cover "${LINT_BATCH_REPS}" <<< "$1" 2>&1)"; then
+    record_fail "lote: representantes com --only" "não conferi: ${gaps:-sem motivo}"
+  elif [ -n "${gaps}" ]; then record_fail "lote: representantes com --only" "sem representante: ${gaps//$'\n'/ · }"
+  else record_pass "lote: toda regra citada que recorta por arquivo tem representante com --only"; fi
 }
 
 # ---------------------------------------------------------------------------
@@ -44599,8 +44610,9 @@ N7
   bo="$(_batch_probe "" "export FAKE_SHARED=1")"
   if grep -qx 'soma 0 10' <<< "${bo}"; then record_pass "selftest-lanes: (n8) linha que cita várias fixtures acusa a good e não aprova a bad"
   else record_fail "selftest-lanes: (n8) linha agregada" "$(tr '\n' '|' <<< "${bo}" | cut -c1-300)"; fi
-  # (n9) representantes com --only, num lint falso de 3 regras: a 901 desvia no corpo, a 902 numa função que ela chama,
-  #      a 903 só usa o _find. A 4ª fixture tem keyword que não aponta regra: roda também
+  # (n9) representantes com --only, num lint falso: a 901 desvia no corpo, a 902 numa função que ela chama, a 903 só usa o
+  #      _find, a 904 e a 905 dividem a função que acusa (as duas fixtures rodam) e a 906 não recorta por arquivo. A
+  #      fixture com keyword que não aponta regra roda também
   cat > "${bd}/rules.sh" <<'FAKE'
 _find() { [ -z "${ONLY_PATH}" ] || return 0; }
 violation() { echo "VIOLATION: $2"; }
@@ -44626,18 +44638,51 @@ check_c() {
   violation HARD "x" "frase gama"
 }
 check_c
+# REGRA 904 — D
+_shared() {
+  _find "$1"
+  violation HARD "x" "frase delta ${1} quebrada"
+}
+check_d() {
+  _shared d
+}
+# REGRA 905 — E
+check_e() {
+  _shared e
+}
+check_d
+check_e
+# REGRA 906 — F
+check_f() {
+  violation HARD "x" "frase zeta"
+}
+check_f
 FAKE
   local brows
-  brows="$(printf '%s\x1fdocs\x1f%s\x1f\n' a1.md 'frase alfa' a2.md 'frase alfa' b1.md 'REGRA 902' c1.md 'frase gama' z1.md 'outra coisa')"
+  brows="$(printf '%s\x1fdocs\x1f%s\x1f\n' a1.md 'frase alfa' a2.md 'frase alfa' b1.md 'REGRA 902' c1.md 'frase gama' c2.md 'frase gama' d1.md 'frase delta' e1.md 'frase delta' f1.md 'frase zeta' z1.md 'outra coisa')"
   bo="$(_batch_only_reps "${bd}/rules.sh" <<< "${brows}" 2>&1 | tr '\t\n' ':|')"
-  if [ "${bo}" = 'rep:a1.md:check_a|rep:b1.md:check_b|rep:c1.md:_find|rep:z1.md:sem-regra|own:901:check_a|own:902:check_b|' ]; then
-    record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra com desvio próprio, uma do _find e a fixture sem regra"
+  if [ "${bo}" = 'rep:a1.md:check_a|rep:b1.md:check_b|rep:c1.md:check_c|rep:d1.md:check_d,check_e|rep:e1.md:check_d,check_e|rep:z1.md:sem-regra|' ]; then
+    record_pass "selftest-lanes: (n9) a derivação dá uma representante por regra que recorta por arquivo, e roda a fixture ambígua e a sem regra"
   else record_fail "selftest-lanes: (n9) representantes" "${bo:0:300}"; fi
-  # (n10) regra citada com desvio próprio e sem representante reprova pelo nome; com ela, passa
-  bo="$(LINT_BATCH_REPS=$'own\t902\tcheck_b'; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
-  bi="$(LINT_BATCH_REPS=$'rep\tb1.md\tcheck_b\nown\t902\tcheck_b'; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
-  if [[ "${bo}" == *✗*'REGRA 902 (check_b)'* && "${bi}" == *✓* ]]; then record_pass "selftest-lanes: (n10) regra com desvio próprio sem representante reprova pelo nome"
-  else record_fail "selftest-lanes: (n10) regra sem representante" "sem: ${bo:0:160} · com: ${bi:0:160}"; fi
+  # (n10) a conferência pela citação: cada linha sem representante sai pelo nome; coberta ou sem recorte, não sai
+  local bbad="" bline bwant breps=$'rep\ta1.md\tcheck_a\nrep\td1.md\tcheck_d,check_e'
+  while IFS='|' read -r bline bwant; do
+    bo="$(_batch_only_reps "${bd}/rules.sh" cover "${breps}" <<< "VIOLATION: docs/x.md: ${bline}" 2>&1)" || bo="rc≠0 ${bo}"
+    [ "${bo}" = "${bwant}" ] || bbad+="[${bline}: '${bo}' em vez de '${bwant}']"
+  done <<'N10'
+REGRA 901 (A): frase alfa|
+REGRA 902 (B): frase beta|REGRA 902 (check_b)
+REGRA 999 (Z): frase|regra não reconhecida: REGRA 999
+frase gama|VIOLATION: docs/x.md: frase gama (check_c)
+frase delta d quebrada|
+REGRA 906 (F): frase zeta|
+texto que nenhuma regra diz|regra não reconhecida: VIOLATION: docs/x.md: texto que nenhuma regra diz
+N10
+  cp "${bd}/rules.sh" "${bd}/sb/.claude/validation/lint-artifacts.sh"
+  bo="$(SANDBOX="${bd}/sb"; LINT_BATCH_REPS="${breps}"; _batch_reps_cover 'VIOLATION: docs/x.md: REGRA 902 (B): frase beta' | tr '\n' '|')"
+  [[ "${bo}" == *✗*'REGRA 902 (check_b)'* ]] || bbad+="[o lote não reprovou: ${bo:0:160}]"
+  if [ -z "${bbad}" ]; then record_pass "selftest-lanes: (n10) regra citada que recorta por arquivo e não tem representante, ou não é reconhecida, reprova pelo nome"
+  else record_fail "selftest-lanes: (n10) regra sem representante" "${bbad:0:400}"; fi
   unset -f _batch_probe; rm -rf "${d}/zz-batch"
 
   # ── (o)-(q) --report: o relatório legível por máquina não pode custar a integridade da suíte ──
