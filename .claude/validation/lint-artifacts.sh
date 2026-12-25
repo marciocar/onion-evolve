@@ -3772,9 +3772,12 @@ check_inventory_total_drift() {
 #   `claude plugin validate` (fluxo de plugin); esta regra cobre a classe que de fato bate.
 # ===========================================================================
 check_frontmatter_scalar_colon() {
+  local f badln rows
   while IFS= read -r -d '' f; do
     grep -q '^---$' <<< "$(head -1 "${f}")" || continue   # só arquivos com bloco de frontmatter
-    awk '
+    # Variável, nunca `awk | while`: no pipe o corpo roda num subprocesso, a HARD imprime e não conta (SAC-1645). E nunca
+    # `done < <(awk …)`: ali o awk que falha passa calado.
+    rows="$(awk '
       NR==1 && $0=="---" { infm=1; next }
       infm && $0=="---"  { exit }
       infm {
@@ -3786,9 +3789,11 @@ check_frontmatter_scalar_colon() {
           if (index(val, ": ") > 0) print NR
         }
       }
-    ' "${f}" | while IFS= read -r badln; do
+    ' "${f}")"
+    while IFS= read -r badln; do
+      [ -n "${badln}" ] || continue
       violation "HARD" "${f}" "frontmatter linha ${badln}: valor escalar com ': ' não-aspado (quebra o YAML → metadata dropada no Claude Code; aspe o valor)"
-    done
+    done <<< "${rows}"
   done < <(_find "${CLAUDE_DIR}/agents" "${CLAUDE_DIR}/commands" -name '*.md' ! -path '*/validation/fixtures/*' -print0 2>/dev/null)
 }
 
@@ -5623,10 +5628,10 @@ check_research_kg_review_after() {
 check_kg_source_tier_confidence() {
   local dir="${ONION_RESEARCH_KG_DIR:-${REPO_ROOT}/docs/evolution/research}"
   [ -d "${dir}" ] || return 0
-  local f
+  local f file nid conf tier kind rows
   while IFS= read -r f; do
     [ -f "${f}" ] || continue
-    awk -v F="${f}" '
+    rows="$(awk -v F="${f}" '
       function flush(){ if(id!="" && conf!="" && (tier!="" || kind!="")){
           c=conf+0; t=(tier==""?99:tier+0);
           if(c>=0.8 && (t<=3 || kind=="vendor-on-competitor")) printf "%s\t%s\t%s\t%s\t%s\n", F,id,conf,(tier==""?"-":tier),(kind==""?"-":kind) } }
@@ -5634,9 +5639,11 @@ check_kg_source_tier_confidence() {
       /^[[:space:]]*confidence:[[:space:]]*/ { conf=$0; sub(/^[[:space:]]*confidence:[[:space:]]*/,"",conf); sub(/[[:space:]]*#.*$/,"",conf) }
       /^[[:space:]]*source_tier:[[:space:]]*/ { tier=$0; sub(/^[[:space:]]*source_tier:[[:space:]]*/,"",tier); sub(/[[:space:]]*#.*$/,"",tier) }
       /^[[:space:]]*source_kind:[[:space:]]*/ { kind=$0; sub(/^[[:space:]]*source_kind:[[:space:]]*/,"",kind); sub(/[[:space:]]*#.*$/,"",kind); gsub(/["'"'"']/,"",kind) }
-      END{ flush() }' "${f}" | while IFS=$'\t' read -r file nid conf tier kind; do
-        violation "SOFT" "${file}" "REGRA 68: nó ${nid} tem confidence ${conf} com fonte fraca (source_tier ${tier}, source_kind ${kind}) — confiança alta exige fonte primária/alta autoridade ou corroboração cruzada; rebaixe a confiança ou cite a primária (doutrina: research-doctrine.md §7)"
-      done
+      END{ flush() }' "${f}")"
+    while IFS=$'\t' read -r file nid conf tier kind; do
+      [ -n "${file}" ] || continue
+      violation "SOFT" "${file}" "REGRA 68: nó ${nid} tem confidence ${conf} com fonte fraca (source_tier ${tier}, source_kind ${kind}) — confiança alta exige fonte primária/alta autoridade ou corroboração cruzada; rebaixe a confiança ou cite a primária (doutrina: research-doctrine.md §7)"
+    done <<< "${rows}"
   done < <(find "${dir}" -mindepth 2 -maxdepth 2 -name '*.kg.yaml' 2>/dev/null | sort)
 }
 
@@ -5711,8 +5718,8 @@ check_radar_aufhebung() {
 check_radar_sources_freshness() {
   local f="${ONION_RADAR_SOURCES:-${REPO_ROOT}/docs/onion/radar-sources.yaml}"
   [ -f "${f}" ] || return 0
-  local today; today=$(date +%s)
-  awk -v F="${f}" -v today="${today}" '
+  local today axis url cad age lc rows; today=$(date +%s)
+  rows="$(awk -v F="${f}" -v today="${today}" '
     function days(c){ return c=="weekly"?7:c=="monthly"?30:c=="quarterly"?90:c=="yearly"?365:45 }
     function epoch(d,  a){ split(d,a,"-"); return mktime(a[1]" "a[2]" "a[3]" 00 00 00") }
     /^[[:space:]]*-[[:space:]]*id:[[:space:]]*/ { axis=$0; sub(/^[[:space:]]*-[[:space:]]*id:[[:space:]]*/,"",axis); acad="" }
@@ -5722,9 +5729,11 @@ check_radar_sources_freshness() {
       lc=$0; sub(/.*last_checked:[[:space:]]*"?/,"",lc); sub(/"?[[:space:]]*[,}].*/,"",lc)
       cad=acad; if ($0 ~ /cadence:/) { cad=$0; sub(/.*cadence:[[:space:]]*/,"",cad); sub(/[[:space:]]*[,}].*/,"",cad) }
       if (lc ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/) { age=int((today-epoch(lc))/86400); if (age>days(cad)) printf "%s\t%s\t%s\t%d\t%s\n", axis, url, cad, age, lc }
-    }' "${f}" | while IFS=$'\t' read -r axis url cad age lc; do
-      violation "SOFT" "${f}" "REGRA 69: fonte do roster VENCIDA — eixo ${axis}, ${url} (cadência ${cad}, last_checked ${lc}, ${age}d) — re-leia na próxima rodada (/onion-research --revisit ou /meta:radar --axis ${axis}) e carimbe last_checked"
-    done
+    }' "${f}")"
+  while IFS=$'\t' read -r axis url cad age lc; do
+    [ -n "${axis}" ] || continue
+    violation "SOFT" "${f}" "REGRA 69: fonte do roster VENCIDA — eixo ${axis}, ${url} (cadência ${cad}, last_checked ${lc}, ${age}d) — re-leia na próxima rodada (/onion-research --revisit ou /meta:radar --axis ${axis}) e carimbe last_checked"
+  done <<< "${rows}"
 }
 
 # REGRA 90 — Prosa de comando conhece os papéis que o script aceita [SOFT]
