@@ -76774,7 +76774,7 @@ BP_WIP
   _bpwip() { BATON_TM_PROVIDER=linear BP_WIP="${BP_WIPF:-${bl}/wip.json}" BP_TMLOCAL="${BP_WIPL:-${wtl}}" _bpbl "$@"; }
   _bpwhy() { BP_WHY="$(grep -E '^wip' <<< "$1" | tr '\t' ' ' | tr '\n' '|' | head -c 900)"; }
   _bp_wip1() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
-    grep -q "^wip${T}alpha${T}MEASURED${T}-${T}28800${T}4${T}task-manager${T}sem atualização há mais de 7 d: 2 · mais antigo: SAC-802 (20 d)\$" <<< "${a}"; }
+    grep -q "^wip${T}alpha${T}MEASURED${T}-${T}28800${T}4${T}task-manager${T}sem atualização há mais de 7 d: 2 · mais antigo: SAC-802 (20 d) · band=warn\$" <<< "${a}"; }
   _bpcase "(wip1) dono único: total, parados há mais de 7 dias e o mais antigo; o concluído não conta" \
     "if _wip_state(_it) != 'started': continue" "" _bp_wip1
   _bpcase "(wip1b) o parado se conta acima de 7 dias" "a > WIP_STALE_DAYS * 86400" "a > 0" _bp_wip1
@@ -76785,7 +76785,7 @@ BP_WIP
     "{o.strip().lower() for o in re.split(r'[/,]', _m.group(1)) if o.strip()} if _m" "{_m.group(1).lower()} if _m" _bp_wip2
   # (wip3) sem prefixo vai para «sem dono»; 7 dias exatos não é «mais de 7»
   _bp_wip3() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
-    grep -q "^wip${T}sem dono${T}MEASURED${T}-${T}10080${T}1${T}task-manager${T}sem atualização há mais de 7 d: 0 · mais antigo: SAC-804 (7 d)\$" <<< "${a}"; }
+    grep -q "^wip${T}sem dono${T}MEASURED${T}-${T}10080${T}1${T}task-manager${T}sem atualização há mais de 7 d: 0 · mais antigo: SAC-804 (7 d) · band=ok\$" <<< "${a}"; }
   _bpcase "(wip3) card sem prefixo vai para «sem dono»" "(_own or {WIP_NO_OWNER}," "(_own," _bp_wip3
   # (wip4) o local soma o que é só dele (beta 2 na wip2) e não repete o card do provedor nem o que já subiu
   _bpcase "(wip4) card que está no provedor e no armazém local conta uma vez" \
@@ -76793,12 +76793,12 @@ BP_WIP
   _bpcase "(wip4b) o card que só existe no armazém local soma" "for _it in _wip_prov + _wip_local:" "for _it in _wip_prov:" _bp_wip2
   # (wip5) card sem updatedAt: «não medido», nunca zero
   _bp_wip5() { local a; a="$(_bpwip "$1" --tsv)"; _bpwhy "${a}"
-    grep -q "^wip${T}gamma${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido\$" <<< "${a}"; }
+    grep -q "^wip${T}gamma${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido · band=ok\$" <<< "${a}"; }
   _bpcase "(wip5) data ausente sai «não medido», nunca zero" "None if _upd is None else max(0, now - _upd)" "0 if _upd is None else max(0, now - _upd)" _bp_wip5
   # (wip5b) data à frente do relógio não vira «0 d»: sai «não medido»
   printf '{"issues": [{"identifier": "SAC-810", "title": "[delta] futuro", "state": {"type": "started"}, "updatedAt": "2099-01-01T00:00:00Z"}]}\n' > "${bl}/wip-future.json"
   _bp_wip5b() { local a; a="$(BP_WIPF="${bl}/wip-future.json" _bpwip "$1" --tsv)"; _bpwhy "${a}"
-    grep -q "^wip${T}delta${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido\$" <<< "${a}"; }
+    grep -q "^wip${T}delta${T}MEASURED${T}-${T}${T}1${T}task-manager${T}sem atualização há mais de 7 d: não medido · mais antigo: não medido · band=ok\$" <<< "${a}"; }
   _bpcase "(wip5b) data no futuro sai «não medido», nunca «0 d»" "_upd > now + WIP_FUTURE_S: _upd = None" "_upd > now + WIP_FUTURE_S: pass" _bp_wip5b
   # (wip6) leitura do provedor que falha é lacuna dita (PARTIAL com o local, UNMEASURED sem ele), nunca zero
   _bp_wip6() { local a b m; export BP_WIPFAIL=1; a="$(_bpwip "$1" --tsv)"; m="$(_bpwip "$1" --markdown)"; b="$(BP_TMQF="${sb}/sem-quota-fallback.py" _bpwip "$1" --tsv)"; unset BP_WIPFAIL; _bpwhy "${a}
@@ -76816,8 +76816,8 @@ ${b}"
     grep -q "^wip${T}-${T}UNMEASURED${T}-${T}${T}${T}task-manager${T}em andamento: NÃO MEDIDO · lacuna: linear NÃO MEDIDO" <<< "${a}" \
       && grep -q "^wip${T}-${T}MEASURED${T}-${T}${T}0${T}task-manager${T}em andamento: 0 card(s)\$" <<< "${b}"; }
   _bpcase "(wip6b) provedor fora com o armazém local vazio é NÃO MEDIDO, nunca «0 card(s)»" "if wip_miss and not WIP_CARDS else (" "if not wip_ok and bl_local_n is None else (" _bp_wip6b
-  # (wip7) a medida muda e o sha não; duas batidas no mesmo estado leem o provedor uma vez; o --quiet calado traz a linha
-  _bp_wip7() { local st="${sb}/st-wip7-$(date +%N)" a b q; cp -r "${sb}/state-bl" "${st}"; cp -r "${sb}/state-bl" "${st}-b"; rm -f "${bl}/calls-wip"; export BP_ISSUES="${bl}/wip-none.json"
+  # (wip7) a medida muda dentro da faixa (o aviso começa acima de 4 aqui) e o sha não; duas batidas no mesmo estado leem o provedor uma vez; o --quiet calado traz a linha
+  _bp_wip7() { local st="${sb}/st-wip7-$(date +%N)" a b q; cp -r "${sb}/state-bl" "${st}"; cp -r "${sb}/state-bl" "${st}-b"; rm -f "${bl}/calls-wip"; export BP_ISSUES="${bl}/wip-none.json"; local -x BATON_WIP_WARN=4
     a="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_WIP="${bl}/wip.json" _bpr "$1" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
     q="$(BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_WIP="${bl}/wip.json" _bpr "$1" --quiet --last-sha "${a:-0}")"; BP_WHY="chamadas $(wc -l < "${bl}/calls-wip")"
     [ "$(wc -l < "${bl}/calls-wip")" = 1 ] && [ "$(stat -c %a "${st}"/wip-cache-*.json)" = 600 ] || { unset BP_ISSUES; return 1; }
@@ -76942,6 +76942,135 @@ ${b}"
   _bp_l8() { local a; a="$(BP_PROC="${m4}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(dispatch|escalate|agent_slots)' <<< "${a}" | cut -f1-4 | tr '\t\n' ' |')"
     grep -q "^dispatch${T}SAC-912${T}vaga de agente${T}" <<< "${a}" && ! grep -q "^dispatch${T}SAC-908${T}" <<< "${a}"; }
   _bpcase "(L8) a vaga própria vai ao card de maior prioridade" "key=lambda c: (CARD_PRIO.get(c[0], 0) or 9))[:slots]" "key=lambda c: 0)[:slots]" _bp_l8
+  # (wr1)-(wr8) KG-vps-695, fase 1: a faixa de 3 a 5 cards em andamento por dono só AVISA; oferta, DESPACHAR e escada iguais
+  python3 - "${bl}" "${NOW}" <<'BP_WR'
+import datetime, json, sys
+d, now = sys.argv[1], int(sys.argv[2])
+def at(days): return datetime.datetime.fromtimestamp(now - days * 86400, datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+def wip(name, spec, days=1):   # spec: (prefixo, quantos)
+    I, k = [], 0
+    for pre, n in spec:
+        for _ in range(n):
+            k += 1; I.append({'identifier': f'W-{k}', 'title': f'{pre} card {k}'.strip(), 'state': {'type': 'started'}, 'updatedAt': at(days)})
+    json.dump({'issues': I}, open(f'{d}/{name}.json', 'w'))
+wip('wr-bands', [('[own3]', 3), ('[own4]', 4), ('[own5]', 5), ('[own6]', 6)])
+wip('wr-dual', [('[dua]', 3), ('[dua/dub]', 1), ('[dub]', 5)])
+wip('wr-noowner', [('', 4)])
+wip('wr-hold', [('[alpha]', 6), ('[beta]', 6), ('[busy]', 6)])
+wip('wr-4', [('[own4]', 4)]); wip('wr-4old', [('[own4]', 4)], 3); wip('wr-5', [('[own4]', 5)]); wip('wr-6', [('[own4]', 6)])
+def ready(i, t, prio=3, desc=''): return {'identifier': i, 'title': t, 'state': {'type': 'unstarted'}, 'priority': prio, 'description': desc}
+json.dump({'issues': [ready('H-1', '[beta] comum'), ready('H-2', '[beta] urgente', 1), ready('H-3', '[beta] do maestro', 3, 'texto\nOrigem: pedido'),
+                      ready('H-4', '[alpha/beta] de dois donos')]}, open(f'{d}/wr-ready.json', 'w'))
+json.dump({'issues': [ready('H-5', '[busy] da par ociosa', 2)]}, open(f'{d}/wr-ladder.json', 'w'))
+BP_WR
+  _bpwr() { local w="$1" f="$2"; shift 2; BP_WIPL="${BP_WIPL:-${sb}/tm-local-empty}" BP_WIPF="${bl}/${f}.json" BP_ISSUES="${BP_ISSUES:-${bl}/wip-none.json}" _bpwip "${w}" "$@"; }
+  _bp_wr1() { local a; a="$(_bpwr "$1" wr-bands --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}own3${T}.* · band=ok\$" <<< "${a}" && grep -q "^wip${T}own4${T}.* · band=warn\$" <<< "${a}" \
+      && grep -q "^wip${T}own5${T}.* · band=warn\$" <<< "${a}" && grep -q "^wip${T}own6${T}.* · band=over · would_hold=" <<< "${a}" \
+      && [ -z "$(awk -F'\t' '$1=="wip" && NF!=8 && NF!=9' <<< "${a}")" ]; }
+  _bpcase "(wr1) 3 cards é livre; 4 já avisa" "if n > wip_warn: return 'warn'" "if n >= wip_warn: return 'warn'" _bp_wr1
+  _bpcase "(wr1b) 5 cards ainda é aviso; 6 passou do teto" "if n > wip_cap: return 'over'" "if n >= wip_cap: return 'over'" _bp_wr1
+  _bp_wr2() { local a; a="$(_bpwr "$1" wr-dual --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}dua${T}.*${T}4${T}.* · band=warn\$" <<< "${a}" && grep -q "^wip${T}dub${T}.*${T}6${T}.* · band=over" <<< "${a}"; }
+  _bpcase "(wr2) o card de dois donos conta na faixa dos dois" "(c, age) for c, (owners, age) in WIP_CARDS.items() if _o in owners]" "(c, age) for c, (owners, age) in WIP_CARDS.items() if _o == min(owners)]" _bp_wr2
+  _bp_wr3() { local q m; q="$(_bpwr "$1" wr-noowner --quiet)"; m="$(_bpwr "$1" wr-noowner --markdown)"; BP_WHY="$(grep -E 'WIP_|sem dono' <<< "${q}${m}" | tr '\n' '|')"
+    grep -q '^- WIP_WARN: sem dono com 4 em andamento (faixa de 3 a 5) · dê dono a eles · W-1, W-2, W-3, W-4$' <<< "${q}" \
+      && grep -q '^- WIP_WARN: sem dono com 4 .*dê dono a eles' <<< "${m}" && grep -q '^| sem dono | 4 |.*| warn |$' <<< "${m}"; }
+  _bpcase "(wr3) «sem dono» entra na faixa com a cura dele" "'dê dono a eles' if w[0] == WIP_NO_OWNER else" "" _bp_wr3
+  _bpcase "(wr3b) o --quiet traz a linha do dono em aviso" "    if not wip_off: print(f'- {wip_line}')
+    for w in WIP_ALERT:" "    if not wip_off: print(f'- {wip_line}')
+    for w in ():" _bp_wr3
+  # (wr4) provedor fora: o que o armazém local mostra é piso
+  local wrl="${sb}/tm-local-wr"; mkdir -p "${wrl}/store" "${wrl}/delivery"; for _wt in floor4 floor4 floor4 floor4 floor1; do _i="$((_i + 1))"
+    KG_TASKS_ROOT="${wrl}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title "[${_wt}] parcial ${_i}" --priority 2 --state 'In Progress' >/dev/null 2>&1; done
+  _bp_wr4() { local a m; export BP_WIPFAIL=1; a="$(BP_WIPL="${wrl}" _bpwr "$1" wip-none --tsv)"; m="$(BP_WIPL="${wrl}" _bpwr "$1" wip-none --markdown)"; unset BP_WIPFAIL; _bpwhy "${a}"
+    grep -q "^wip${T}floor4${T}PARTIAL${T}.* · pelo menos 4 · band=warn\$" <<< "${a}" && grep -q "^wip${T}floor1${T}PARTIAL${T}.* · pelo menos 1 · band=unmeasured\$" <<< "${a}" \
+      && grep -q '^- WIP_WARN: floor4 com pelo menos 4 em andamento' <<< "${m}" && grep -q '^| floor1 | pelo menos 1 |.*| não medida |$' <<< "${m}"; }
+  _bpcase "(wr4) medida parcial nunca sai «ok»" "return 'ok' if wip_cls == 'MEASURED' else 'unmeasured'" "return 'ok'" _bp_wr4
+  _bpcase "(wr4b) medida parcial diz «pelo menos N»" "return f'{n}' if wip_cls == 'MEASURED' else f'pelo menos {n}'" "return f'{n}'" _bp_wr4
+  # (wr5) variável inválida recusa com rc 2 e diz qual, antes de medir
+  _bp_wr5() { local o rc c; BP_WHY=""; for c in 'WARN abc 5 inteiro' 'WARN 0 5 inteiro' 'CAP 3 x inteiro' 'CAP 3 0 inteiro' 'CAP 4 3 menor'; do set -- "$1" ${c}
+      o="$(BATON_WIP_WARN="$3" BATON_WIP_CAP="$4" _bpwr "$1" wr-bands --tsv)"; rc=$?
+      [ "${rc}" = 2 ] && grep -q "^baton-pulse: BATON_WIP_$2 inválido .* — $5" <<< "${o}" || { BP_WHY="«${c}»: rc ${rc} · $(head -c 200 <<< "${o}")"; return 1; }; done
+    o="$(BATON_WIP_WARN=6 BATON_WIP_CAP=6 _bpwr "$1" wr-bands --tsv)"; _bpwhy "${o}"; grep -q "^wip${T}own6${T}.* · band=ok\$" <<< "${o}"; }
+  _bpcase "(wr5) BATON_WIP_WARN inválida recusa com rc 2" '[[ "${WIP_WARN}" =~ ^[1-9][0-9]{0,3}$ ]] ||' 'true ||' _bp_wr5
+  _bpcase "(wr5b) BATON_WIP_CAP inválida recusa com rc 2" '[[ "${WIP_CAP}" =~ ^[1-9][0-9]{0,3}$ ]] ||' 'true ||' _bp_wr5
+  _bpcase "(wr5c) teto menor que o aviso recusa com rc 2" '[ "${WIP_CAP}" -ge "${WIP_WARN}" ] ||' 'true ||' _bp_wr5
+  # (wr6) com oferta: conta os dois cards comuns, separa urgente e «Origem: pedido», e os quatro seguem ofertados e despachados;
+  #       o card de dois donos ofertado a beta não conta para alpha
+  _bp_wr6() { local a q; export BP_ISSUES="${bl}/wr-ready.json"; a="$(BP_LOAD="${sb}/loadavg-3" _bpwr "$1" wr-hold --tsv --self sid-beta)"; q="$(BP_LOAD="${sb}/loadavg-3" _bpwr "$1" wr-hold --quiet --self sid-beta)"; unset BP_ISSUES
+    BP_WHY="$(grep -E '^(wip|offer|dispatch)' <<< "${a}" | cut -f1,2,8 | tr '\t\n' ' |' | head -c 1200)"
+    grep -q "^wip${T}beta${T}.* · band=over · would_hold=2 (oferta 2, DESPACHAR 2, escada 0; passariam por exceção: 2)\$" <<< "${a}" \
+      && grep -q "^wip${T}alpha${T}.* · would_hold=0 (" <<< "${a}" \
+      && [ "$(grep -c "^offer${T}H-[1-4]${T}" <<< "${a}")" = 4 ] && [ "$(grep -c "^dispatch${T}H-[1-4]${T}" <<< "${a}")" = 4 ] \
+      && grep -q '^- WIP_OVER: beta com 6 em andamento.*o teto teria segurado nesta batida: 2 (.*nada foi segurado, a fase 1 só avisa' <<< "${q}"; }
+  _bpcase "(wr6) «teria segurado» separa urgente e pedido do maestro" "if CARD_PRIO.get(cid, 0) == 1 or cid in _asked: free.add(cid)" "if False: free.add(cid)" _bp_wr6
+  _bpcase "(wr6b) o card conta para o dono da sessão que o receberia" "owner not in _owners_of(title) & {str(x).lower() for x in (dest or {}).get('labels', [])}" "owner not in _owners_of(title)" _bp_wr6
+  _bpcase "(wr6c) a fase 1 não segura oferta nenhuma" "offered_cards = set(_epics) " \
+    "offered_cards = set(_epics) | {c for w in WIP if wip_band(w[1]) == 'over' for c, _ in BACKLOG.get(w[0], [])} " _bp_wr6
+  # (wr6d) sem oferta o número é zero, dito; sem --self, DESPACHAR e escada saem não medidos
+  _bp_wr6d() { local a; a="$(BP_LOAD="${sb}/loadavg-3" _bpwr "$1" wr-hold --tsv --self sid-beta)"; _bpwhy "${a}"
+    grep -q "^wip${T}beta${T}.* · would_hold=0 (oferta 0, DESPACHAR 0, escada 0; passariam por exceção: 0)\$" <<< "${a}" || return 1
+    a="$(BP_LOAD="${sb}/loadavg-3" _bpwr "$1" wr-hold --tsv)"; _bpwhy "${a}"; grep -q "^wip${T}beta${T}.*(oferta 0, DESPACHAR não medido, escada não medida;" <<< "${a}"; }
+  _bpcase "(wr6d) sem oferta teria segurado zero; sem --self o resto não se mede" "'não medido' if not self_sid or _l1 is None else by['dp']" "by['dp']" _bp_wr6d
+  # (wr6e) a escada: o card de busy que sobe à par ociosa conta uma vez, na oferta e na escada
+  _bp_wr6e() { local a; a="$(BP_ISSUES="${bl}/wr-ladder.json" BP_WIP="${bl}/wr-hold.json" BP_TMLOCAL="${sb}/tm-local-empty" BP_LST="${stl}" BP_PROC="${m5}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(wip|escalate|offer)' <<< "${a}" | tr '\t\n' ' |' | head -c 1200)"
+    grep -q "^escalate${T}H-5${T}ESCALATE_PEER${T}beta${T}" <<< "${a}" && grep -q "^wip${T}busy${T}.* · would_hold=1 (oferta 1, DESPACHAR 0, escada 1; passariam por exceção: 0)\$" <<< "${a}"; }
+  _bpcase "(wr6e) o repasse da escada entra no «teria segurado», sem contar o card duas vezes" "[('esc', x[1], x[2], _wip_dest(x)) for x in LADDER_ACT]" "[]" _bp_wr6e
+  # (wr7) sha: idade e contagem dentro da mesma faixa não o mudam; a mudança de faixa muda
+  _bp_wr7() { local f o=""; for f in wr-4 wr-4old wr-5 wr-6; do o="${o}$(_bpwr "$1" "${f}" --tsv | awk -F'\t' '$1=="sha"{print $2}') "; done; BP_WHY="sha de 4, 4 mais velhos, 5 e 6: ${o}"
+    set -- ${o}; [ $# = 4 ] && [ "$1" = "$2" ] && [ "$1" = "$3" ] && [ "$1" != "$4" ]; }
+  _bpcase "(wr7) a mudança de faixa entra no sha" "'wb': sorted((w[0], wip_band(w[1])) for w in WIP_ALERT)," "" _bp_wr7
+  _bpcase "(wr7b) a contagem dentro da faixa não entra no sha" "'wb': sorted((w[0], wip_band(w[1])) for w" "'wb': sorted((w[0], w[1]) for w" _bp_wr7
+  _bpcase "(wr7c) a idade do card não entra no sha" "'wb': sorted((w[0], wip_band(w[1])) for w" "'wb': sorted((w[0], wip_band(w[1]), w[5]) for w" _bp_wr7
+  # (wr4c), (wr4d), (wr3c), (wr6f): os quatro mutantes que sobreviviam na 1ª leitura isolada
+  local wrc="${sb}/tm-local-wr6"; mkdir -p "${wrc}/store" "${wrc}/delivery"; for _i in 1 2 3 4 5 6; do
+    KG_TASKS_ROOT="${wrc}/store" KG_KEY_ORIGIN=vps python3 -I -B "${kga}" item.create --title "[floor6] parcial ${_i}" --priority 2 --state 'In Progress' >/dev/null 2>&1; done
+  _bp_wr4c() { local a; export BP_WIPFAIL=1; a="$(BP_WIPL="${wrc}" _bpwr "$1" wip-none --tsv)"; unset BP_WIPFAIL; _bpwhy "${a}"
+    grep -q "^wip${T}floor6${T}PARTIAL${T}.* · pelo menos 6 · band=over · would_hold=" <<< "${a}"; }
+  _bpcase "(wr4c) medida parcial acima do teto é «over», não aviso" "if n > wip_cap: return 'over'" "if n > wip_cap and wip_cls == 'MEASURED': return 'over'" _bp_wr4c
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); d["truncated"]=True; json.dump(d, open(sys.argv[2],"w"))' "${bl}/wr-bands.json" "${bl}/wr-trunc.json"
+  _bp_wr4d() { local a; a="$(_bpwr "$1" wr-trunc --tsv)"; _bpwhy "${a}"
+    grep -q "^wip${T}-${T}PARTIAL${T}.*a lista bateu no teto" <<< "${a}" && grep -q "^wip${T}own3${T}PARTIAL${T}.* · pelo menos 3 · band=unmeasured\$" <<< "${a}"; }
+  _bpcase "(wr4d) lista truncada é piso, nunca medida inteira" "if wip_trunc: wip_miss.append" "if False: wip_miss.append" _bp_wr4d
+  _bp_wr3c() { local h q; h="$(_bpwr "$1" wr-bands --tsv | awk -F'\t' '$1=="sha"{print $2}')"; q="$(_bpwr "$1" wr-bands --quiet --last-sha "${h:-0}")"; BP_WHY="sha ${h} · $(head -c 900 <<< "${q}" | tr '\n' '|')"
+    [ "$(wc -l <<< "${q}")" = 1 ] && grep -q '· sem mudança.* · faixa de 3 a 5: own6 over (6), own5 warn (5), own4 warn (4)' <<< "${q}"; }
+  _bpcase "(wr3c) a linha única da batida calada diz a faixa" "(f' · {wip_band_short}' if wip_band_short else '')" "''" _bp_wr3c
+  _bp_wr6f() { local a; a="$(BP_ISSUES="${bl}/wr-ladder.json" BP_WIP="${bl}/wr-hold.json" BP_TMLOCAL="${sb}/tm-local-empty" BP_PROC="${m5}" _bpld "$1" --tsv --self sid-busy)"; BP_WHY="$(grep -E '^(wip|escalate|offer)' <<< "${a}" | tr '\t\n' ' |' | head -c 1200)"
+    grep -q "^escalate${T}H-5${T}ESCALATE_NEW_SESSION${T}" <<< "${a}" && grep -q "^wip${T}busy${T}.* · would_hold=1 (oferta 0, DESPACHAR 0, escada 1; passariam por exceção: 0)\$" <<< "${a}"; }
+  _bpcase "(wr6f) a sessão nova da escada entra no «teria segurado»" "_wip_dest(x)) for x in LADDER_ACT]" "_wip_dest(x)) for x in LADDER_ACT if x[0] != 'ESCALATE_NEW_SESSION']" _bp_wr6f
+  # (wh1)-(wh5) o histórico da faixa (wip-history.tsv): a fase 2 se decide por ele. O estado-base é de todos os casos:
+  # quem veio antes já gravou nele, então a cópia nasce sem o histórico
+  _bpwst() { cp -r "${sb}/state-bl" "$1" && rm -f "$1/wip-history.tsv" "$1/wip-history.tsv.lock"; }
+  _bpwh() { local w="$1" st="$2" f="$3"; shift 3; BATON_TM_PROVIDER=linear BP_TM="${bl}/tm.sh" BP_STATE="${st}" BP_LOAD="${sb}/loadavg-3" BP_WIP="${bl}/${f}.json" BP_TMLOCAL="${BP_WIPL:-${sb}/tm-local-empty}" _bpr "${w}" "$@"; }
+  _bp_wh1() { local st="${sb}/st-wh1-$(date +%N)" f; _bpwst "${st}"; f="${st}/wip-history.tsv"
+    printf '%s\tvelho\t9\tover\t0\t0\tMEASURED\tsid-x\n%s\trecente\t4\twarn\t0\t0\tMEASURED\tsid-x\nlixo\n' "$((NOW - 15 * 86400))" "$((NOW - 86400))" > "${f}"
+    BP_ISSUES="${bl}/wr-ready.json" _bpwh "$1" "${st}" wr-hold --tsv --self sid-beta > /dev/null; BP_WHY="modo $(stat -c %a "${f}") · $(tr '\t\n' ' |' < "${f}")"
+    [ "$(stat -c %a "${f}")" = 600 ] && [ "$(wc -l < "${f}")" = 4 ] && grep -q "^$((NOW - 86400))${T}recente${T}" "${f}" \
+      && grep -qx "${NOW}${T}beta${T}6${T}over${T}2${T}2${T}MEASURED${T}sid-beta" "${f}" && grep -qx "${NOW}${T}alpha${T}6${T}over${T}0${T}0${T}MEASURED${T}sid-beta" "${f}"; }
+  _bpcase "(wh1) a batida grava uma linha por dono com o que o teto teria segurado" "            held, _, free = wip_hold(w[0]) if b == 'over' else (0, None, 0)" "            held, _, free = (0, None, 0)" _bp_wh1
+  _bpcase "(wh1b) o histórico da faixa se poda em 14 dias" "if int(x.split('\t', 1)[0]) >= now - days * 86400] + _wip_rows()" "] + _wip_rows()" _bp_wh1
+  _bp_wh2() { local st="${sb}/st-wh2-$(date +%N)" f; _bpwst "${st}"; f="${st}/wip-history.tsv"; export BP_WIPFAIL=1 BP_ISSUES="${bl}/wip-none.json"
+    _bpwh "$1" "${st}" wip-none --tsv --self sid-beta > /dev/null; BP_WIPL="${wrl}" _bpwh "$1" "${st}" wip-none --tsv --self sid-beta > /dev/null; unset BP_WIPFAIL BP_ISSUES
+    BP_WHY="$(tr '\t\n' ' |' < "${f}")"; [ "$(wc -l < "${f}")" = 3 ] && [ "$(head -1 "${f}")" = "${NOW}${T}-${T}-${T}unmeasured${T}-${T}-${T}UNMEASURED${T}sid-beta" ] \
+      && grep -qx "${NOW}${T}floor1${T}1${T}unmeasured${T}-${T}-${T}PARTIAL${T}sid-beta" "${f}" && grep -qx "${NOW}${T}floor4${T}4${T}warn${T}-${T}-${T}PARTIAL${T}sid-beta" "${f}"; }
+  _bpcase "(wh2) leitura que falhou grava UNMEASURED, nunca zero" "    if wip_cls == 'UNMEASURED': rows = " "    if False: rows = " _bp_wh2
+  _bpcase "(wh2b) leitura parcial não grava zero no «teria segurado»" "((held, free) if wip_cls == 'MEASURED' and" "((held, free) if b != 'unmeasured' and" _bp_wh2
+  _bp_wh3() { local st="${sb}/st-wh3-$(date +%N)"; _bpwst "${st}"; BP_ISSUES="${bl}/wip-none.json" _bpwh "$1" "${st}" wr-hold --tsv > /dev/null
+    BP_WHY="$(ls "${st}" | tr '\n' ' ')"; [ -f "${st}/load-history.tsv" ] && [ ! -e "${st}/wip-history.tsv" ]; }
+  _bpcase "(wh3) a batida sem --self não grava o histórico da faixa" "    if wip_off or not self_sid: return" "    if wip_off: return
+    globals()['self_sid'] = self_sid or 'x'" _bp_wh3
+  # (wh4) gravação que falha: lacuna dita também na linha calada, rc 0 e o mesmo sha
+  _bp_wh4() { local st="${sb}/st-wh4-$(date +%N)" a h q rc; _bpwst "${st}"; cp -r "${st}" "${st}-ok"; mkdir "${st}/wip-history.tsv"; export BP_ISSUES="${bl}/wip-none.json"
+    a="$(_bpwh "$1" "${st}" wr-4 --tsv --self sid-gamma)"; rc=$?; h="$(_bpwh "$1" "${st}-ok" wr-4 --tsv --self sid-gamma | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(_bpwh "$1" "${st}" wr-4 --quiet --self sid-gamma --last-sha "${h:-0}")"; unset BP_ISSUES; BP_WHY="rc ${rc} · $(grep '^gap.*faixa' <<< "${a}") · ${q:0:900}"
+    [ "${rc}" = 0 ] && grep -q "^gap${T}.*histórico da faixa NÃO gravado" <<< "${a}" && grep -q '· sem mudança.*⚠️ histórico da faixa NÃO gravado' <<< "${q}"; }
+  _bpcase "(wh4) gravação que falha é lacuna dita, sem mudar rc nem sha" "        wip_hist_fail = True; gaps.append(" "        str(" _bp_wh4
+  # (wh5) trava ocupada: não grava por cima de outra batida, e diz
+  _bp_wh5() { local st="${sb}/st-wh5-$(date +%N)" a; _bpwst "${st}"; exec 7> "${st}/wip-history.tsv.lock"; flock -x 7
+    a="$(BP_ISSUES="${bl}/wip-none.json" _bpwh "$1" "${st}" wr-4 --tsv --self sid-beta 7>&-)"; exec 7>&-; BP_WHY="$(grep '^gap' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^gap${T}.*histórico da faixa NÃO gravado.*trava ocupada" <<< "${a}" && [ ! -e "${st}/wip-history.tsv" ]; }
+  _bpcase "(wh5) com a trava ocupada a batida não grava por cima" "try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB); break" "try: break" _bp_wh5
   _bpcase "(dp4) carga ilegível ⇒ sem DESPACHAR, com lacuna" \
     "if _mine: gaps.append('DESPACHAR NÃO MEDIDO" "if False: gaps.append('DESPACHAR NÃO MEDIDO" _bp_dp4
   # (dp6) DESPACHAR é só da sessão que roda o pulso: o card da ociosa vizinha (SAC-901 de beta) segue OFERTA, e o card

@@ -7,7 +7,7 @@
 # esperando algo mas poderiam tocar outras tarefas que são necessárias, e a batuta serviria para isso».
 # É o NÍVEL 0 da escada selada (D_AUTOMATION_LEVELS_0_TO_2_SCHEDULED_1111): MEDE, LÊ e, desde a fase 2, OFERTA (informa
 # o card pronto; não despacha). Não grava grafo, não manda mensagem. Grava só o cache curto do backlog, o histórico de carga
-# (<state>/load-history.tsv) e o cache da cabeça da fila (<state>/pr-head.*.tsv) do DRENAR (SAC-1293), o cache do parse dos
+# (<state>/load-history.tsv), a faixa por dono (<state>/wip-history.tsv, só com --self) e o cache da cabeça da fila (<state>/pr-head.*.tsv) do DRENAR (SAC-1293), o cache do parse dos
 # transcripts de subagente (<state>/agent-parse-cache.json), com --record o TSV de pulsos e, com --snapshot, o retrato
 # (<state>/pulse-latest.tsv, pulse-latest.meta, pulse-last-fail.meta), todos fora do repo. Com --diary (SAC-1261), o
 # diary-beat.sh (ao lado) grava o diário de hora em hora a partir do --tsv DESTE pulso, num grafo por mês fora do repo. Quem pergunta às sessões é a sessão que roda o /meta:baton (SendMessage), nunca este script.
@@ -72,8 +72,20 @@
 #   EM ANDAMENTO     (KG-98, 2026-12-25) os cards `started` por dono, pelo mesmo prefixo do título («[a/b]» conta para os dois;
 #                    sem prefixo, «sem dono»), do provedor (uma leitura a mais, cache wip-cache-<repo>.json, mesmo TTL) e do
 #                    armazém local, sem repetir o que já subiu. Diz total, quantos sem atualização (updatedAt) há mais de 7
-#                    dias e o mais antigo. Só mede: não há limite, não entra no sha e não acorda a batida. Leitura que falha
+#                    dias e o mais antigo. A contagem e a idade não entram no sha nem acordam a batida. Leitura que falha
 #                    é lacuna dita (PARTIAL ou UNMEASURED no kind `wip` do --tsv); card sem data sai «não medido», nunca zero.
+#   FAIXA POR DONO   (KG-vps-695, fase 1, D_WIP_RANGE_3_TO_5_1225) igual para todos: até 3 `ok`, 4 ou 5 `warn`, acima de 5 `over`
+#                    (WIP_WARN_DEFAULT e WIP_CAP_DEFAULT; BATON_WIP_WARN e BATON_WIP_CAP trocam; valor inválido sai com rc 2).
+#                    SÓ AVISA: oferta, DESPACHAR e escada seguem iguais. No --tsv, `band=` no fim do detail da linha `wip` do
+#                    dono e, em `over`, `would_hold=N`: os cards que o teto teria segurado nesta batida (urgente e «Origem:
+#                    pedido» passariam). Medida PARTIAL é piso: «pelo menos N», e o que parece `ok` sai `unmeasured`. A mudança
+#                    de faixa de um dono entra no sha. A fase 2 (ligar o teto) vem depois de uma semana de medida.
+#                    HISTÓRICO: <estado>/wip-history.tsv (0600, 14 dias, sob trava, regravação atômica), uma linha por dono e
+#                    batida: epoch, dono, total, faixa, teria segurado, exceções, medida, sessão. «-» = não medido, nunca zero;
+#                    com medida PARTIAL, o «teria segurado» e as exceções saem sempre «-».
+#                    Limites: (1) sem --self as vagas de agente não se medem: o «teria segurado» sai por baixo e a batida não
+#                    grava, e a saída não avisa; na batida calada, a linha torta que a regravação tira também não sai dita; (2) «sem dono» dá sempre zero, porque card sem prefixo não é ofertado; (3) o card de dois donos conta
+#                    nos dois quando a sessão que o receberia tem os dois rótulos: não some os donos.
 #   DATA É PREVISÃO (2026-11-21, reforço do maestro: «nem toda data é espera»): card com dueDate futura e nó open com
 #                    x_due futura são trabalho PRONTO e saem como «adiantável (prevista <data>)», salvo quando a espera
 #                    está DECLARADA: no título (WAIT_TITLE: «· maestro», «bloqueado no/por», «aguarda <quem>», «esperando»,
@@ -297,6 +309,10 @@ SESSION_CAP_DEFAULT="10"
 SESSION_CAP_DECISION="D_SESSION_CAP_10_PLUS_5_AGENTS_1119"
 # As vagas de agente de execução vêm da MESMA decisão («10 sessões + 5 agentes»); o --check-cap confere as duas.
 AGENT_CAP_DEFAULT="5"
+# A FAIXA de cards em andamento por dono (D_WIP_RANGE_3_TO_5_1225, KG-vps-695): até WARN livre, até CAP aviso, acima «over».
+# O único lugar dos dois números. Fase 1: só aviso.
+WIP_WARN_DEFAULT="3"
+WIP_CAP_DEFAULT="5"
 BACKLOG="1"; RECORD="0"; LARCH_APPLY="0"; DIARY="0"
 SNAPSHOT="0"; SNAP_CONFLICT=""; SNAP_ARGS=()
 # o cabeçalho de colunas do --tsv é CONTRATO do retrato (--snapshot): o painel da vps-ops lê o pulse-latest.tsv por coluna.
@@ -340,6 +356,10 @@ done
 case "${STALL}" in ''|*[!0-9]*|0) echo "baton-pulse: --stall-min inválido (${STALL}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${IDLE}" in ''|*[!0-9]*|0) echo "baton-pulse: --idle-min inválido (${IDLE}) — inteiro >= 1" >&2; exit 2 ;; esac
 case "${MAXI}" in ''|*[!0-9]*|0) echo "baton-pulse: --max-interactive inválido (${MAXI}) — inteiro >= 1" >&2; exit 2 ;; esac
+WIP_WARN="${BATON_WIP_WARN:-${WIP_WARN_DEFAULT}}"; WIP_CAP="${BATON_WIP_CAP:-${WIP_CAP_DEFAULT}}"
+[[ "${WIP_WARN}" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "baton-pulse: BATON_WIP_WARN inválido (${WIP_WARN}) — inteiro de 1 a 9999" >&2; exit 2; }
+[[ "${WIP_CAP}" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "baton-pulse: BATON_WIP_CAP inválido (${WIP_CAP}) — inteiro de 1 a 9999" >&2; exit 2; }
+[ "${WIP_CAP}" -ge "${WIP_WARN}" ] || { echo "baton-pulse: BATON_WIP_CAP inválido (${WIP_CAP}) — menor que BATON_WIP_WARN (${WIP_WARN})" >&2; exit 2; }
 case "${BATON_NOW:-0}" in *[!0-9]*) echo "baton-pulse: BATON_NOW inválido (${BATON_NOW}) — epoch em segundos" >&2; exit 2 ;; esac
 case "${LAST}" in ''|*[!0-9a-f]*) [ -z "${LAST}" ] || { echo "baton-pulse: --last-sha inválido (${LAST}) — hexadecimal" >&2; exit 2; } ;; esac
 # --since se valida ANTES de medir (o decide-census custa ~20 s com 79 worktrees, medido em 06/12): a forma completa o Python confere de novo
@@ -951,11 +971,11 @@ export BATON_SELF_SHA="$(sha256sum "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-16)
 PYTHONDONTWRITEBYTECODE=1 python3 -I -B - "${REPO}" "${FMT}" "${QUIET}" "${SINCE}" "${LAST}" "${IDLE}" "${PEERS}" "${PEERS_SRC}" \
   "${FAMILY}" "${SKIP}" "${SELF}" "${HERE}" "${DC_FILE}" "${DC_RC}" "${LOAD_LINE}" "${OVR}" "${STALL}" "${MAXI}" \
   "${TMPD}/cfg.tsv" "${CFG_SRC}" "${SESSION_CAP_DECISION}" "${BL_FILE}" "${BL_SRC}" "${AGENT_CAP_DEFAULT}" "${RECORD}" "${BL_ERR}" "${LOAD1}" "${RESUME_RULE}" \
-  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" "${WIP_FILE}" "${WIP_SRC}" <<'PY'
+  "${CPU_TOTAL}" "${CPU_STEAL}" "${PRQ_HEAD}" "${PRQ_SRC}" "${_drain_thr}" "${BL_LOCAL_FILE}" "${BL_LOCAL_SRC}" "${BL_PROV}" "${WIP_FILE}" "${WIP_SRC}" "${WIP_WARN}" "${WIP_CAP}" <<'PY'
 import sys, os, re, json, glob, time, hashlib, subprocess, datetime, math, socket, unicodedata
 (repo, fmt, quiet, since, last_sha, idle_min, peers_file, peers_src, family, skip, self_sid, here, dc_file, dc_rc,
  load_line, ovr, stall_min, max_inter, cfg_file, cfg_src, cap_decision, bl_file, bl_src, agent_cap, record, bl_err, load1, resume_rule,
- cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov, wip_file, wip_src) = sys.argv[1:39]
+ cpu_total, cpu_steal, prq_head, prq_src, drain_thr_s, bl_local_file, bl_local_src, bl_prov, wip_file, wip_src, wip_warn, wip_cap) = sys.argv[1:41]
 stall_s = int(stall_min) * 60
 quiet = quiet == '1'; idle_s = int(idle_min) * 60
 self_sid = self_sid or os.environ.get('CLAUDE_CODE_SESSION_ID', '')
@@ -1082,7 +1102,7 @@ decided_h, decided_cap = _envint('BATON_DECIDED_HOURS', 24, 1), _envint('BATON_D
 def _epoch(v):
     try: return int(datetime.datetime.fromisoformat(str(v).replace('Z', '+00:00')).timestamp())
     except ValueError: return None
-# ── TRABALHO EM ANDAMENTO POR DONO (KG-98): só mede. Não recusa, não tem limite, não entra no sha nem acorda a batida ──
+# ── TRABALHO EM ANDAMENTO POR DONO (KG-98): só mede; a faixa por dono (KG-vps-695) só avisa ──
 WIP_STALE_DAYS = 7
 WIP_FUTURE_S = 600   # folga: o card pode mudar entre o início da batida e a leitura
 WIP_NO_OWNER = 'sem dono'
@@ -1131,6 +1151,15 @@ _wip_n = f'{len(WIP_CARDS)} card(s)' + (f' · sem atualização há mais de {WIP
           + ('não medido' if _wip_nodate == len(WIP_CARDS) else f'{_wip_stale(a for _, a in WIP_CARDS.values())}' + (f' ({_wip_nodate} sem data válida, não medido)' if _wip_nodate else '')) if WIP_CARDS else '')
 wip_line = ('em andamento: ' + ('NÃO MEDIDO' if wip_cls == 'UNMEASURED' else _wip_n + (' · ' + ', '.join(f'{w[0]} {w[1]}' for w in WIP[:3]) + (f' e mais {len(WIP) - 3} dono(s)' if len(WIP) > 3 else '') if WIP else ''))
             + (f' · lacuna: {"; ".join(wip_miss)}' if wip_miss else ''))
+# a faixa (KG-vps-695). Medida PARTIAL é piso: o que já passou do limite passou, e o que parece dentro da faixa não foi medido
+wip_warn, wip_cap = int(wip_warn), int(wip_cap)
+def wip_band(n):
+    if n > wip_cap: return 'over'
+    if n > wip_warn: return 'warn'
+    return 'ok' if wip_cls == 'MEASURED' else 'unmeasured'
+def wip_n_txt(n): return f'{n}' if wip_cls == 'MEASURED' else f'pelo menos {n}'
+WIP_ALERT = [w for w in WIP if wip_band(w[1]) in ('warn', 'over')]
+wip_band_short = f'faixa de {wip_warn} a {wip_cap}: ' + ', '.join(f'{w[0]} {wip_band(w[1])} ({wip_n_txt(w[1])})' for w in WIP_ALERT) if WIP_ALERT else ''
 def _is_date(v):
     try: datetime.date.fromisoformat(v); return True
     except (TypeError, ValueError): return False
@@ -2334,6 +2363,36 @@ if not ladder_note:
                    f'sem sessão par dona ociosa, e o card é P{prio or "-"} (sessão nova só para P1 ou P2)')
             LADDER.append(('ESCALATE_WAIT', cid, title, prio, '-', f'espera declarada: {why}'))
 LADDER_ACT = [x for x in LADDER if x[0] != 'ESCALATE_WAIT']
+# ── O QUE O TETO TERIA SEGURADO (KG-vps-695, fase 1) ── só conta, depois de tudo decidido: nada acima lê isto. O card é do dono
+# que o RECEBERIA: rótulo da sessão de destino que também está no prefixo do card. Nó do grafo não é card e fica fora.
+_asked = {str(i.get('identifier') or i.get('id') or '?') for i, _ in BL_ISSUES if isinstance(i, dict) and ORIGIN_ASKED.search(str(i.get('description') or ''))}
+def _wip_dest(x): return self_s if x[0] != 'ESCALATE_PEER' else next((p for p in sess_sorted if p['name'] == x[4]), None)
+_moves = ([('of', o[2], o[3], S.get(o[5])) for o in OFFERS] + [('dp', o[2], o[3], S.get(o[5])) for o in DISPATCH]
+          + [('esc', x[1], x[2], _wip_dest(x)) for x in LADDER_ACT])
+def wip_hold(owner):
+    """(segurados, {via: segurados}, passariam por exceção), em cards distintos."""
+    held, free = {}, set()
+    for via, cid, title, dest in _moves:
+        if cid not in CARD_SRC or owner not in _owners_of(title) & {str(x).lower() for x in (dest or {}).get('labels', [])}: continue
+        if CARD_PRIO.get(cid, 0) == 1 or cid in _asked: free.add(cid)   # as duas exceções da decisão
+        else: held.setdefault(cid, set()).add(via)
+    return len(held), {v: sum(1 for vias in held.values() if v in vias) for v in ('of', 'dp', 'esc')}, len(free)
+def wip_hold_txt(owner):
+    if not backlog_ok: return 'não medido (backlog ilegível)'
+    n, by, free = wip_hold(owner)
+    dp = 'não medido' if not self_sid or _l1 is None else by['dp']
+    esc = 'não medida' if ladder_note.startswith('NÃO MEDIDA') else by['esc']
+    return f'{n} (oferta {by["of"]}, DESPACHAR {dp}, escada {esc}; passariam por exceção: {free})'
+def wip_band_tsv(w):
+    b = wip_band(w[1])
+    return (f' · {wip_n_txt(w[1])}' if wip_cls != 'MEASURED' else '') + f' · band={b}' + (f' · would_hold={wip_hold_txt(w[0])}' if b == 'over' else '')
+def wip_band_line(w):
+    ids = [c for c, _ in sorted(((c, a) for c, (owners, a) in WIP_CARDS.items() if w[0] in owners), key=lambda t: (-(t[1] or 0), t[0]))]
+    over = wip_band(w[1]) == 'over'
+    cure = 'dê dono a eles' if w[0] == WIP_NO_OWNER else 'feche algum antes de abrir outro' if over else 'termine um antes de abrir outro'
+    return (f'{"WIP_OVER" if over else "WIP_WARN"}: {w[0]} com {wip_n_txt(w[1])} em andamento (faixa de {wip_warn} a {wip_cap}) · {cure}'
+            + (f' · o teto teria segurado nesta batida: {wip_hold_txt(w[0])}; nada foi segurado, a fase 1 só avisa' if over else '')
+            + f' · {", ".join(ids[:5])}' + (f' e mais {len(ids) - 5}' if len(ids) > 5 else ''))
 def lline(x): return f'{x[0]}: {x[1]} «{x[2]}» · P{x[3] or "-"} · {x[5]}' + fonte(x[1])
 def dline(o): return (f'DESPACHAR: {o[2]} «{o[3]}» · dono {o[1]} · sessão {o[0]} · via {o[4]} · {dispatch_note}'
                       + (f' · adiantável (prevista {o[6]})' if o[6] else '') + fonte(o[2]))
@@ -2753,8 +2812,56 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'dr': sorted(DRAIN[2]) if DRAIN else None, 'off': [OFFLOAD[0], OFFLOAD[2]] if OFFLOAD else None,
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured,
          'al': sorted((x[0], x[1]) for x in ALARM_ACT), 'al_m': alarms_measured,
+         # KG-vps-695: a FAIXA do dono entra (a batida fala quando ele muda de faixa); a contagem e a idade não, que mudam a toda
+         # hora. Só warn e over: a leitura que falha não acorda a batida por quem estava dentro da faixa.
+         'wb': sorted((w[0], wip_band(w[1])) for w in WIP_ALERT),
          'po': sorted(o['pid'] for o in HEAVY), 'po_m': cpu_measured}   # SAC-1137: o órfão pesado muda o sha; a % de CPU não (ruído)
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
+# ── HISTÓRICO DA FAIXA (KG-vps-695): a fase 2 se decide por uma semana desta medida, então ela fica gravada. Depois do sha: a
+# falha de gravação sai como lacuna, sem mudar o sha nem o rc. A trava é própria (.lock): duas sessões batem ao mesmo tempo.
+wip_hist_p, wip_hist_fail = os.path.join(state_dir, 'wip-history.tsv'), False
+def _wip_rows():
+    clean = lambda v: ' '.join(str(v).split())
+    if wip_cls == 'UNMEASURED': rows = [('-', '-', 'unmeasured', '-', '-')]
+    elif not WIP: rows = [('-', 0, 'ok', 0, 0)]   # as duas fontes lidas e nada em andamento: zero medido
+    else:
+        rows, seen_all = [], backlog_ok and slots is not None and _l1 is not None and not ladder_note.startswith('NÃO MEDIDA')
+        for w in WIP:
+            b = wip_band(w[1])   # leitura parcial é piso: quem parece em warn pode estar em over, e zero ali seria falso
+            held, _, free = wip_hold(w[0]) if b == 'over' else (0, None, 0)   # dentro da faixa o teto não segura nada
+            rows.append((clean(w[0]), w[1], b) + ((held, free) if wip_cls == 'MEASURED' and (b != 'over' or seen_all) else ('-', '-')))
+    return ['\t'.join(str(v) for v in (now, *x, wip_cls, self_sid)) for x in rows]
+def record_wip():
+    global wip_hist_fail
+    import fcntl
+    if wip_off or not self_sid: return
+    tmp, lk = f'{wip_hist_p}.tmp.{os.getpid()}', None
+    try:
+        if not re.fullmatch(r'[A-Za-z0-9_-]{1,128}', self_sid): raise OSError('id de sessão fora do formato')
+        os.makedirs(state_dir, exist_ok=True)
+        lk = os.open(wip_hist_p + '.lock', os.O_WRONLY | os.O_CREAT, 0o600)
+        for _try in range(30):   # até 3 s; o trecho sob a trava leva milissegundos
+            try: fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB); break
+            except BlockingIOError: time.sleep(0.1)
+        else: raise OSError('trava ocupada por mais de 3 s')
+        try:
+            with open(wip_hist_p, encoding='utf-8', errors='replace') as fh: old = [x for x in fh.read().split('\n') if x]
+        except FileNotFoundError: old = []
+        good = [x for x in old if re.fullmatch(r'[0-9]{1,12}(\t[^\t]+){7}', x)]
+        if len(good) != len(old): gaps.append(f'histórico da faixa: {len(old) - len(good)} linha(s) torta(s) em {tilde(wip_hist_p)} (a regravação as tira)')
+        try: days = max(1, int(os.environ.get('BATON_HISTORY_DAYS') or 14))
+        except ValueError: days = 14
+        keep = [x for x in good if int(x.split('\t', 1)[0]) >= now - days * 86400] + _wip_rows()
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh: fh.write('\n'.join(keep) + '\n')
+        os.replace(tmp, wip_hist_p)
+    except OSError as e:
+        wip_hist_fail = True; gaps.append(f'histórico da faixa NÃO gravado ({tilde(wip_hist_p)}): {e}')
+        try: os.unlink(tmp)
+        except OSError: pass
+    finally:
+        if lk is not None: os.close(lk)
+record_wip()
 stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não muda o sha (não cala nem acorda a batida sozinha)
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
 # ficou vermelho sem evento datado passava calado. Sem --last-sha não há base, e a batida fala.
@@ -2849,7 +2956,7 @@ if fmt == '--tsv' or _tsv_out:
     # KG-98: a linha «-» é o total de cards distintos (o de dois donos conta uma vez); as outras são por dono. idle_min = idade do mais antigo
     print(f'wip\t-\t{wip_cls}\t-\t\t{"" if wip_cls == "UNMEASURED" else len(WIP_CARDS)}\ttask-manager\t{tsvc(wip_line)}')
     for w in WIP: print('\t'.join(tsvc(v) for v in ('wip', w[0], wip_cls, '-', '' if w[5] is None else w[5] // 60, w[1], 'task-manager',
-                        f'sem atualização há mais de {WIP_STALE_DAYS} d: {wip_stale_txt(w)} · mais antigo: {wip_old_txt(w)}')))
+                        f'sem atualização há mais de {WIP_STALE_DAYS} d: {wip_stale_txt(w)} · mais antigo: {wip_old_txt(w)}{wip_band_tsv(w)}')))
     print(f'agent_slots\t{tsvc(self_sid[:8] if self_sid else "-")}\t{"MEASURED" if slots is not None else "UNMEASURED"}\t-\t\t{"" if slots is None else slots}\tAGENT_CAP_DEFAULT\t{tsvc(slots_note)}')
     print(f'decided_scan\t-\t{"MEASURED" if backlog_ok and not decided_unread else "PARTIAL"}\t-\t\t{len(STALLED)}\ttask-manager\t{tsvc(decided_line)}')
     print(f'self_beat\t{tsvc(self_sid or "-")}\t{"UNMEASURED" if beat_min is None else "MEASURED"}\t-\t{"" if beat_min is None else beat_min}\t\tlast-pulse\t{tsvc(beat_line)}')
@@ -2891,7 +2998,8 @@ if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
-    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + ('' if wip_off else f' · {wip_line}') + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
+    if wip_hist_fail: unm = (unm + ' · ' if unm else '') + '⚠️ histórico da faixa NÃO gravado'
+    print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + ('' if wip_off else f' · {wip_line}') + (f' · {wip_band_short}' if wip_band_short else '') + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
     sys.exit(0)
 print(f'# {head}')
 print(f'fontes: peers={peers_src} · farol={beacon_desc} · repos={len(repos)} · transcript={"stat de " + proj_dir if proj_ok else "não medido"} · '
@@ -2922,6 +3030,7 @@ if quiet:
     elif last_sha != sha: print(f'- o estado mudou (sha {last_sha} → {sha})')
     print(f'- sha do estado: {sha}')
     if not wip_off: print(f'- {wip_line}')
+    for w in WIP_ALERT: print(f'- {wip_band_line(w)}')
     for s in sess_sorted:
         if s['cls'] == 'IDLE_WITH_QUEUE': print(f'- IDLE_WITH_QUEUE: {s["name"] or s["sid"][:8]} ({os.path.basename(s["cwd"])}) · {len(s["queue"])} item(ns) de fila')
     _waits = {}   # KG-vps-554: a espera sai numa linha por CAUSA (medido em 24/12: 330 das 394 linhas); a LADDER já vem por prioridade
@@ -2963,13 +3072,15 @@ print('\n## Escada de escalada (cards desta sessão: vaga própria → par dona 
 for x in LADDER: print(f'- {lline(x)}')
 if not LADDER: print(f'- {ladder_note}' if ladder_note else '- nenhum degrau além do DESPACHAR')
 if backlog_orphan: print(f'- dono com card pronto e sem sessão medida: {", ".join(backlog_orphan)}')
-print('\n## Em andamento por dono (só medida: ainda não há limite)')
+print('\n## Em andamento por dono (faixa: só aviso, nada é segurado)')
 if wip_off: print(f'- {wip_src}')
 else:
     print(f'- {wip_line}')
     if WIP:
-        print(f'\n| dono | em andamento | sem atualização há mais de {WIP_STALE_DAYS} d | mais antigo |\n|---|---|---|---|')
-        for w in WIP: print(f'| {w[0]} | {w[1]} | {wip_stale_txt(w)} | {wip_old_txt(w)} |')
+        print(f'\n| dono | em andamento | sem atualização há mais de {WIP_STALE_DAYS} d | mais antigo | faixa ({wip_warn} a {wip_cap}) |\n|---|---|---|---|---|')
+        for w in WIP: print(f'| {w[0]} | {wip_n_txt(w[1])} | {wip_stale_txt(w)} | {wip_old_txt(w)} | {"não medida" if wip_band(w[1]) == "unmeasured" else wip_band(w[1])} |')
+        if WIP_ALERT: print()
+        for w in WIP_ALERT: print(f'- {wip_band_line(w)}')
         print('\n- o card de dois donos conta para os dois; o total conta cada card uma vez')
 # cláusula 11: ao terminar uma tarefa, a sessão revisa item a item o que tem data futura e pode ser adiantado
 print('\n## Adiantáveis (data é previsão: ao terminar uma tarefa, revise item a item se faz sentido adiantar)')
