@@ -2,7 +2,8 @@
 branch: feat/sac-1533-postmerge-pr-delivery
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f4914aabb79a64ed2d968ee03dd50ce4e6f3b7819e39aceb9db7b9c24fec5a56
+reviewed_code_sha256: 99a711a4370c11de480be02d723e9f8c8c4ef21499cdc92b6c4c6633c8fda598
 reviewed_head: 75112e3ec5a3c2774fab2f2699ec3b0ccfec49b6
 findings_total: 12
 findings_real: 12
