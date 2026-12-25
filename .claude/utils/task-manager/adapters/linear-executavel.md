@@ -29,6 +29,8 @@ Nada foi deletado nem arquivado.
 - MEDIDO AO VIVO 2026-10-11 status.transition: `issueUpdate` com `stateId` resolvido por NOME no team (Backlog → Todo → Canceled) e por stateId direto; estado inexistente sai rc 1 listando os 7 estados do team. A transição Backlog → Todo → Canceled foi livre (sem workflow que barre).
 - MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_create: `issueCreate` com `parentId` criou SAC-110; relida, `parent` = SAC-109 e o projeto herdado do pai.
 - MEDIDO AO VIVO 2026-10-11 hierarchy.subtask_list: `issue.children` devolveu exatamente SAC-110.
+  Desde o SAC-1592 (2026-12-25) a consulta traz também `estimate` e lê todas as páginas (50 por página, teto de 40,
+  2.000 subtarefas); acima do teto sai `"truncated": true` com aviso. Essa forma foi exercida só contra resposta falsa.
 - MEDIDO AO VIVO 2026-10-11 search.query: `issues(filter:{title:{containsIgnoreCase}})` achou SAC-109 e SAC-110 pelo prefixo do título, e SAC-65 por uma palavra do título.
 - MEDIDO AO VIVO 2026-10-11 project.list: `teams` + `projects` devolveram 1 team (SAC) e 6 projetos.
 - MEDIDO AO VIVO 2026-10-11 project.read: por id de projeto devolve o Project com seus teams; pela key `SAC` devolve o team.

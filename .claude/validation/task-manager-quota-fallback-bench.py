@@ -986,7 +986,7 @@ def c_points_pending(tm=None):
     w = World(tm)
     _, a, _ = w.new("Pendente com pontos")
     rc, _, err = w.run("estimate.points", a["identifier"], "5")
-    need(rc == 2 and "tm.sh sync" in err, f"pontos no card pendente não foram recusados: rc {rc} {err[:200]}")
+    need(rc == 2 and "tm.sh sync" in err and "anote os pontos na descrição" in err, f"pontos no card pendente não foram recusados: rc {rc} {err[:200]}")
     rc, r, _ = w.run("item.read", a["identifier"])
     need(rc == 0 and r.get("estimate") is None, f"a recusa gravou os pontos no card local: {r.get('estimate')}")
 

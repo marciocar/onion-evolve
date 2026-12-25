@@ -61373,8 +61373,8 @@ run_task_manager_kg_selftests() {
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-kg: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
-  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-kg-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 15 ] && [ "${n_mut}" -ge 35 ]; then
+  read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-kg-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes(, [0-9]+ não medido\(s\))?; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \4 \5#p' <<< "${out}")"
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 19 ] && [ "${n_mut}" -ge 50 ]; then
     record_pass "task-manager-kg: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-kg: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
@@ -61507,7 +61507,7 @@ run_task_manager_velocity_selftests() {
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 900 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-velocity-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 127 ] && [ "${n_mut}" -ge 191 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 130 ] && [ "${n_mut}" -ge 194 ]; then
     record_pass "task-manager-velocity: ${n_ok}/${n_cases} casos verdes contra o Linear falso, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-velocity: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"

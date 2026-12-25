@@ -348,6 +348,9 @@ def c_points(tm):
             return f"uso errado {args} não saiu rc 2"
     if kg_store.VersionedStore(root).read("cards/kg-2.kg.yaml") != before:
         return "valor inválido gravou no card"
+    rc, out, _ = run(tm, root, "estimate.points", "KG-2", "8", "--expected-sha256", "0" * 64)
+    if rc != 1 or (out or {}).get("reason") != "conflict" or kg_store.VersionedStore(root).read("cards/kg-2.kg.yaml") != before:
+        return f"sha velho não deu conflito, ou gravou: rc {rc} {str(out)[:120]}"
     rc, out, _ = run(tm, root, "estimate.points", "KG-2", "0")
     if rc != 0 or out.get("estimate") != 0 or out.get("previous") != 5:
         return f"0 ponto é valor, não ausência: rc {rc} {str(out)[:120]}"
@@ -359,6 +362,37 @@ def c_points(tm):
     if rc != 0 or out.get("estimate") is not None or doc is None or "estimate" in node["x_task"]:
         return f"--clear não removeu os pontos: rc {rc} {str(out)[:120]}"
     return must_ok(root)
+
+
+def c_recipe(tm):
+    """A receita do progress-derivation.md, extraída do texto e rodada como está: pondera, e card inexistente falha.
+    Controle: sem a linha do pipefail, a mesma receita diz «nenhuma subtask» com rc 0 (o defeito de 2026-12-25)."""
+    if not shutil.which("jq"):
+        return SKIP
+    with open(os.path.join(TM_DIR, "progress-derivation.md"), encoding="utf-8") as fh:
+        blocks = [b.split("```", 1)[0] for b in fh.read().split("```bash\n")[1:]]
+    recipe = next((b for b in blocks if "hierarchy.subtask_list <ID>" in b), None)
+    if recipe is None or "set -o pipefail\n" not in recipe:
+        return "a receita sumiu do progress-derivation.md, ou perdeu o pipefail"
+    root = new_root()
+    run(tm, root, "item.create", "--title", "Mãe")
+    for title, points in (("Filha um", "5"), ("Filha dois", "3")):
+        _, kid, _ = run(tm, root, "hierarchy.subtask_create", "KG-1", "--title", title)
+        run(tm, root, "estimate.points", kid["identifier"], points)
+    run(tm, root, "status.transition", "KG-2", "Done")
+
+    def go(text, ident):
+        p = subprocess.run(["bash", "-c", text.replace("<ID>", ident)], capture_output=True, text=True, timeout=60, cwd=ROOT,
+                           env={**_env(root), "TMPDIR": SCRATCH})
+        return p.returncode, p.stdout
+    rc, out = go(recipe, "KG-1")
+    if rc != 0 or not out.startswith("percent=62\tmethod=story_points\t"):
+        return f"a receita não ponderou: rc {rc} {out[:120]}"
+    rc, out = go(recipe, "KG-99")
+    if rc == 0 or "percent=" in out:
+        return f"card inexistente virou progresso: rc {rc} {out[:120]}"
+    rc, out = go(recipe.replace("set -o pipefail\n", ""), "KG-99")
+    return None if rc == 0 and "method=none" in out else f"o controle sem pipefail não reproduz o defeito: rc {rc} {out[:120]}"
 
 
 def stateless_child(tm):
@@ -763,6 +797,7 @@ CASES = [
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
     ("parent", "subtarefa exige mãe existente e aparece no subtask_list", c_parent),
     ("points", "estimate.points grava e volta em toda leitura; inválido sai rc 2 sem gravar; --clear remove (SAC-1592)", c_points),
+    ("recipe", "a receita do progress-derivation.md pondera, e card inexistente falha em vez de virar «nenhuma subtask» (SAC-1592)", c_recipe),
     ("stateless_read", "card sem state: no disco sai no item.read dele com state nulo, rc 0", c_stateless_read),
     ("stateless_list", "card sem state: no disco sai no item.list com state nulo, e os filtros de estado o pulam", c_stateless_list),
     ("root", "sem KG_TASKS_ROOT, ou com caminho relativo, sai rc 2 sem tocar disco", c_root),
@@ -829,6 +864,7 @@ MUTANTS = [
      '            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"]["state"]),\n', "parent"),
     ('            return UNCHANGED\n', '            pass\n', "transition"),
     # SAC-1592: os pontos
+    ('f"tm estimate.points {pos[0]}", expected=o.get("expected_sha256"))', 'f"tm estimate.points {pos[0]}")', "points"),
     ('            xt["estimate"] = points\n', '            pass\n', "points"),
     ('"estimate": xt.get("estimate"),', '"estimate": None,', "points"),
     ('             "estimate": n["x_task"].get("estimate")}\n', '             "estimate": None}\n', "points"),

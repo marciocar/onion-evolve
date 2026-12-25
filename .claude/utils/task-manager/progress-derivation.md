@@ -18,9 +18,14 @@ helper**, num lugar só (SAC-1592). Caixa, espaço e hífen não contam (`In Pro
 a lista sai direto da leitura:
 
 ```bash
+set -o pipefail
+tsv="$(mktemp)"
 bash .claude/utils/task-manager/tm.sh hierarchy.subtask_list <ID> \
-  | jq -r '.subtasks[] | [.identifier, .state.name, .estimate] | @tsv' > subtasks.tsv
+  | jq -r 'if .truncated then error("lista truncada") else .subtasks[] | [.identifier, .state.name, .estimate] | @tsv end' > "$tsv" \
+  && bash .claude/utils/task-manager/progress.sh "$tsv"
 ```
+
+Sem o `pipefail`, a leitura que falha (card inexistente) viraria lista vazia, e a conta diria «nenhuma subtask» com rc 0.
 
 **A fórmula, por caso de borda:**
 

@@ -161,6 +161,14 @@ def seed():
             "team": {"issueEstimationType": "fibonacci", "issueEstimationExtended": True, "issueEstimationAllowZero": False}}
 
 
+def kids_page(row, q, start, size, force):
+    """`children` como o provedor: só os campos pedidos na consulta, e uma página por vez (50 sem `first`)."""
+    nodes, sel = (row.get("children") or {}).get("nodes", []), q.split("children", 1)[1]
+    page = [{k: x for k, x in n.items() if k in sel} for n in nodes[start:start + size]]
+    more = start + size < len(nodes)
+    return {"nodes": page, "pageInfo": {"hasNextPage": more, "endCursor": str(start + size) if more and force != "kids_nocursor" else None}}
+
+
 def find(store, ident):
     return next((r for r in store["issues"] if ident in (r["id"], r["identifier"])), None)
 
@@ -237,6 +245,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if s["stale_n"] <= 0:
                     s["stale"] = None
                 return self._reply({"data": {"issue": stale}})
+            if row and "children" in q:
+                row = {**row, "children": kids_page(row, q, int(v.get("after") or 0), v.get("n") or 50, s["force"])}
             return self._reply({"data": {"issue": row}}) if row else self._errors("Entity not found: Issue")
         return self._errors("consulta desconhecida da bancada")
 
@@ -488,6 +498,38 @@ def c_points_read(d):
     with Fake() as f:
         rc, out, err = tm(d, f, "estimate.points_read", "SAC-1")
         return "" if rc == 0 and out["estimate"] == 2 and out["scale"]["values"][-1] == 21 else f"rc={rc} {out} {err[:120]}"
+
+
+def kids_rows(points):
+    mother = issue(500, "mãe com filhas", state=("Todo", "unstarted"))
+    mother["children"] = {"nodes": [{"id": f"uuid-{501 + k}", "identifier": f"SAC-{501 + k}", "title": f"filha {k}", "estimate": p,
+                                     "state": {"name": "Todo" if k else "Done", "type": "unstarted" if k else "completed"}}
+                                    for k, p in enumerate(points)]}
+    return [mother]
+
+
+def c_kids_points(d):
+    """SAC-1592: a lista de subtarefas traz os pontos, e o progresso sai por eles (5 de 8 = 62), não por contagem (33)."""
+    with Fake(rows=kids_rows([5, 2, 1])) as f:
+        rc, out, err = tm(d, f, "hierarchy.subtask_list", "SAC-500")
+        if rc != 0 or not out or out["truncated"] or [k.get("estimate") for k in out["subtasks"]] != [5, 2, 1]:
+            return f"rc={rc} {str(out)[:200]} {err[:120]}"
+        tsv = "".join(f"{k['identifier']}\t{k['state']['name']}\t{k['estimate']}\n" for k in out["subtasks"])
+        p = subprocess.run(["bash", os.path.join(TM_DIR, "progress.sh")], input=tsv, capture_output=True, text=True, timeout=20)
+        return "" if p.returncode == 0 and p.stdout.startswith("percent=62\tmethod=story_points\t") else f"progress rc={p.returncode} {p.stdout[:120]} {p.stderr[:120]}"
+
+
+def c_kids_pages(d):
+    with Fake(rows=kids_rows([1] * 120)) as f:
+        rc, out, err = tm(d, f, "hierarchy.subtask_list", "SAC-500")
+        ids = {k["identifier"] for k in (out or {}).get("subtasks", [])}
+        return "" if rc == 0 and out["count"] == 120 and len(ids) == 120 and out["truncated"] is False else f"rc={rc} count={(out or {}).get('count')} {err[:120]}"
+
+
+def c_kids_truncated(d):
+    with Fake("kids_nocursor", rows=kids_rows([1] * 120)) as f:
+        rc, out, err = tm(d, f, "hierarchy.subtask_list", "SAC-500")
+        return "" if rc == 0 and out["count"] == 50 and out["truncated"] is True and "truncado" in err else f"rc={rc} {str(out)[:120]} {err[:120]}"
 
 
 def c_due_write(d):
@@ -1466,6 +1508,9 @@ CASES = [
     ("e-bad", "valor não inteiro recusado sem rede", c_estimate_bad_value),
     ("usage", "uso errado sai rc 2 sem rede", c_usage),
     ("p-read", "estimate.points_read devolve pontos e escala", c_points_read),
+    ("k-points", "hierarchy.subtask_list traz os pontos, e o progresso pondera", c_kids_points),
+    ("k-pages", "hierarchy.subtask_list lê todas as páginas (120 filhas)", c_kids_pages),
+    ("k-trunc", "página seguinte sem cursor: lista declarada truncada", c_kids_truncated),
     ("d-write", "due_date.set grava", c_due_write),
     ("d-noop", "provedor que ignora o prazo vira erro", c_due_noop),
     ("d-bad", "data inválida recusada sem rede", c_due_bad_date),
@@ -1590,6 +1635,9 @@ MUTANTS = [
     (L, '    if raw is not None and not re.fullmatch(r"[0-9]+", raw):', '    if raw is not None and not re.match(r"^\\d+$", raw):', "e-bad"),
     (L, '    if len(args) != 2 or (args[1].startswith("-") and args[1] != "--clear") or args[0].startswith("-"):', "    if len(args) < 1:", "usage"),
     (L, 'return {"issue": iss["identifier"], "estimate": iss.get("estimate"), "scale"', 'return {"issue": iss["identifier"], "estimate": None, "scale"', "p-read"),
+    (L, '"children", "id identifier title estimate state { name type }")', '"children", "id identifier title state { name type }")', "k-points"),
+    (L, '    kids, trunc = _connection("IssueChildren", iss["id"], "children", "id identifier title', '    kids, trunc = iss["children"]["nodes"], False\n    _ = ("id identifier title', "k-pages"),
+    (L, '"count": len(kids), "truncated": trunc, "subtasks": kids}', '"count": len(kids), "truncated": False, "subtasks": kids}', "k-trunc"),
     (L, '        if after.get(field) == value:', "        if True:", "d-noop"),
     (L, '        datetime.date.fromisoformat(value)\n', "        pass\n", "d-bad"),
     (L, '        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):\n            raise ValueError\n', "", "d-bad"),
