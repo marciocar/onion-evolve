@@ -2,7 +2,8 @@
 branch: fix/sac-880-agent-tmp-contract
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 34f2cabbcfe48da2b0d77173e7964925f0768381ea97e3c79474baeb7902815b
+reviewed_code_sha256: db4d79ceb5e59cbfe12ade30f58109a17b907917ccd70f90b7589e81c3d6788b
 reviewed_head: eed31c37b1826887c449dce6b2c3efc1a1bfc813
 findings_total: 2
 findings_real: 2
