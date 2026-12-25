@@ -39572,6 +39572,7 @@ if [ "${SELFTEST_LIST}${SELFTEST_CHILD}" = "00" ]; then echo "=== Onion Lint Sel
 #    o formato da linha. O motor (pr-finalize) usa isso para nomear o que reprovou.
 # SAC-1645: `awk … | while … violation` roda o corpo num subprocesso; a violação imprime, o contador do pai não anda e o
 # lint sai verde. A REGRA 17 (HARD) viveu assim de 2026-06-19 a 2026-12-25. (e) mede o contador; (f) proíbe a forma.
+# LIMITE de (f): não vê o laço na linha seguinte ao pipe, `| if`, `$(violation …)`, `( violation … )` nem função auxiliar no pipe.
 _lint_r17_count() {  # $1=lint-artifacts.sh → "<impressas> <contadas>" da REGRA 17 num frontmatter quebrado
   local d out; d="$(mktemp -d)"; mkdir -p "${d}/c/commands"
   printf -- '---\nname: probe\ndescription: a: b\n---\n' > "${d}/c/commands/probe.md"
@@ -39603,7 +39604,7 @@ _lint_lost_count_cases() {
   if [ "${got}" = "1 1" ]; then record_pass "lint-hard-file: (e) a REGRA 17 impressa também CONTA como HARD"
   else record_fail "lint-hard-file: (e)" "impressas/contadas=${got}; esperado 1 1"; fi
   bad="$(_lint_piped_violation "${lint}")" || rc=$?
-  if [ "${rc}" -eq 0 ] && [ -z "${bad}" ]; then record_pass "lint-hard-file: (f) nenhum violation() dentro de pipe no lint"
+  if [ "${rc}" -eq 0 ] && [ -z "${bad}" ]; then record_pass "lint-hard-file: (f) nenhum violation() no corpo de «| while», «| {» ou «| (» da mesma linha"
   else record_fail "lint-hard-file: (f)" "rc=${rc}; linhas que imprimem e não contam: $(tr '\n' ' ' <<< "${bad}")"; fi
   # mutante: a forma antiga da REGRA 17, com o corpo de volta no pipe — (e) e (f) têm de reprovar
   m="$(mktemp)"
