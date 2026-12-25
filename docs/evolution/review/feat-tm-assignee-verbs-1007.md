@@ -2,7 +2,8 @@
 branch: feat/tm-assignee-verbs-1007
 pr: pendente
 date: 2026-12-25
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 57098019244b77a997af06abdd569a367e2927deb4a1b9d2cc1ed100544c5d7d
+reviewed_code_sha256: 8b17c9fe8908813e6f7df300199e06638dd7825b37785ba9ed852294391a4d7c
 reviewed_head: 7be066f858a5561fb4d63e95f38ed233b3e14f26
 findings_total: 34
 findings_real: 34
