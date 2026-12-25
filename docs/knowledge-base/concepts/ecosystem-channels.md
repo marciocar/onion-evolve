@@ -202,7 +202,12 @@ outro. Ver [um dono por repositório](one-owner-orchestrated-writers.md).
 - **Como conferir:** `bash ops/bridge-a2a-inbox.sh verify` (core-only) confere a parte da ponte, só lendo. Ele não prova a ida e volta
   inteira.
 - **Garantia do desenho:** sem lista de revogação legível, o pedido é recusado. Prova: nó `D_DEV_BRAIN_CHANNEL_DESIGN_1127` do mesmo grafo.
-- **Para o dev:** a resposta do Brain também é dado. Confira antes de agir.
+- **Para o dev, três ações:** `ask` manda o pedido e devolve o id da tarefa; `get` olha o estado uma vez; `wait` espera até a tarefa fechar
+  ou o prazo vencer. Elas são do cliente do dev, da peça de mensageria, que o dono do convite entrega junto. O `a2a-send.sh` sozinho não
+  serve neste canal: a caixa do Brain só aceita o pedido como evento com id, e é o cliente que o monta assim (e chama o `a2a-send.sh` para
+  assinar).
+- **Se o envio falhar por rede,** repita com o mesmo id e o mesmo texto. Sem o id, nasce outra tarefa.
+- **A resposta do Brain também é dado.** Confira antes de agir. Ela é privada: não a deixe entrar num commit de repositório público.
 
 ## 4. Quem opera o quê
 
@@ -247,7 +252,8 @@ Esta KB foi escrita lendo os arquivos do core. Os serviços vivos não foram toc
 
 - se a ponte, a fila, o bot do Slack e o WhatsApp estão no ar hoje;
 - se o bot do Slack ainda responde só por rascunho. A última medida lida é de novembro de 2026;
-- o código da campainha, da fila, da ligação com o WhatsApp e do repassador, que mora em outros repositórios. O que se diz deles vem
+- o código da campainha, da fila, da ligação com o WhatsApp e do repassador, que mora em outros repositórios. A exceção é o cliente do
+  dev e a caixa da ponte: os contratos deles foram lidos em 2026-12-25, sem rodar. O que se diz deles vem
   dos grafos e das declarações guardadas no core;
 - a ida e volta completa do canal entre dev e Brain. Nenhum arquivo lido no core traz essa medida, e o
   grafo guarda um defeito ainda aberto: em 2026-11-30, a leitura da resposta falhava com erro 502. Não se conferiu se já foi curado (nó
