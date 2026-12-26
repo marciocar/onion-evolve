@@ -1,0 +1,4 @@
+# Alcance do freio de entrada do backlog neste repo (SAC-1655, decisão do maestro em 2026-12-26).
+# `all`: vale para card de qualquer dono, e o --replaces confere e fecha o card trocado.
+# Para voltar ao freio só de [core], apague este arquivo. Lido por .claude/utils/task-manager/backlog-balance.py.
+all

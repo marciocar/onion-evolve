@@ -29,8 +29,16 @@ Contrato (o tm.sh chama `create-search-gate.py <provider> <py|sh> <executável> 
   · FREIO DE ENTRADA (SAC-1295): card de dono [core] (título começa por «[core»), sem --parent, no Backlog (--state/
     --status ausente ou «Backlog»), origem achado ou ideia e prioridade baixa (ausente, 0, 3 ou 4) só abre com o saldo
     de 7 dias ≤ 0 (backlog-balance.py, cache de 1 h). Saldo positivo sai rc 1 («gate»: «create-brake») salvo
-    `--replaces <id>` (o card que este fecha ou junta, gravado no corpo) ou prioridade 1/2. Saldo que não se mede é
-    LACUNA rc 2, nada criado (como a busca); executável sem `item.list` não mede e a lacuna vai no stderr, sem frear;
+    `--replaces <id>` (gravado no corpo) ou prioridade 1/2. Saldo que não se mede é LACUNA rc 2, nada criado (como a
+    busca); executável sem `item.list` não mede e a lacuna vai no stderr, sem frear. Cada recusa vira uma linha no
+    registro local de recusas (backlog-balance.py);
+  · A CHAVE ops/backlog-brake-owners.txt com `all` (SAC-1655) liga a regra larga, e só no repo que a tem: o arquivo não
+    viaja para adotante nem porta. Ausente, tudo fica como na linha acima e o --replaces só vai no corpo; ilegível ou com
+    outro valor, o card no alcance sai rc 2 com LACUNA. Com `all`: (a) o freio vale para card de qualquer dono e sem
+    prefixo; (b) título com palavra de segurança (SECURITY_TERMS) passa, dito no stderr; (c) o --replaces confere ANTES de
+    criar que o trocado existe, está aberto e parado, não é pedido, nem de segurança, nem mãe com subtarefa aberta
+    (recusa: rc 1, «gate»: «create-replaces»; leitura que falha: rc 2), e DEPOIS que o novo nasceu comenta o motivo nele e
+    o passa a Canceled. Fechamento que falha: rc 4, o card novo FICA (não repita a criação) e o JSON traz «replaced»;
 Fora (declarado): `hierarchy.subtask_create`, porque a mãe já é a relação; provedor `none` e provedor sem
 executável, porque o tm.sh sai rc 2 antes (nada é criado); busca semântica (embeddings): a busca é por termo.
 Saída: JSON em stdout (o do provedor quando cria; o do portão quando recusa) · prosa pt-BR em stderr.
@@ -53,6 +61,13 @@ BACKLOG_BALANCE = os.path.join(HERE, "backlog-balance.py")
 ORIGINS = ("pedido", "achado", "ideia", "subtarefa")
 BRAKE_ORIGINS = ("achado", "ideia")
 BRAKE_MAX_AGE_S = 3600
+SECURITY_TERMS = {"vazamento", "vazou", "segredo", "segredos", "credencial", "credenciais", "senha", "senhas",
+                  "vulnerabilidade", "vulnerabilidades", "cve"}   # palavra inteira do título, sem acento
+REPLACE_VERBS = ("item.read", "comment.add", "status.transition")
+REPLACEABLE_STATES = {"triage", "backlog", "unstarted", "open"}   # aberto e parado; o que não se conhece não se fecha
+CLOSED_STATES = {"completed", "canceled", "done", "closed"}
+RC_NOT_CLOSED = 4      # o card novo existe e o trocado não fechou: nem 1 nem 2, que dizem «nada criado»
+REPLACED = None        # o id do card a fechar depois que o novo nascer; só com a chave ligada
 PRIO_NAMES = {"none": 0, "urgent": 1, "high": 2, "normal": 3, "medium": 3, "low": 4}
 ORIGIN_FOOTER = None   # «Origem: <x>» (e «Substitui: <id>»), posto no corpo por create(), depois das outras linhas
 CORE_OWNER = re.compile(r"^\s*\[\s*core\b", re.I)
@@ -425,8 +440,10 @@ def main():
         os.execvp(cmd[0], cmd)
     if not title.strip() or title.startswith("--"):
         die(f"--title sem valor (veio «{title}»): o título é o que a busca usa", 2)
-    global ORIGIN_FOOTER
+    global ORIGIN_FOOTER, REPLACED
     ORIGIN_FOOTER = check_origin(origin, replaces, parent)
+    if replaces:
+        REPLACED = check_replaced(cn, provider, kind, exe, replaces[0], parent)
     brake(provider, kind, exe, title, origin[0], replaces, args, parent)
     if related:
         ids = [x for v in related for x in re.split(r"[,\s]+", v) if x]
@@ -497,16 +514,137 @@ def _prio(v):
     return int(v) if v.isdigit() else 0
 
 
+def balance_module():
+    spec = importlib.util.spec_from_file_location("backlog_balance", BACKLOG_BALANCE)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def wide_scope(bb):
+    """A chave do repo liga a regra larga? Ilegível ou com valor desconhecido: falha fechada."""
+    try:
+        return bb.brake_owners() == "all"
+    except bb.Unmeasured as e:
+        die(f"LACUNA: o alcance do freio não se leu ({e}); nada foi criado. Conserte o arquivo, ou apague-o para voltar ao "
+            "freio só de [core]", 2)
+
+
+def security_term(title):
+    return next((w for w in re.findall(r"[a-z0-9]+", fold(title)) if w in SECURITY_TERMS), None)
+
+
+def replaced_problem(cn, bb, provider, kind, exe, ident):
+    """(id do card, motivo de ele não poder ser o trocado ou None). Leitura que falha levanta RuntimeError."""
+    r = subprocess.run(cn.child(provider, kind, exe, ["item.read", ident]), capture_output=True, text=True,
+                       timeout=2 * CALL_TIMEOUT_S)
+    if r.returncode != 0:
+        raise RuntimeError(f"item.read {ident} saiu rc {r.returncode}: {' '.join(r.stderr.split())[-200:]}")
+    try:
+        card = json.loads(r.stdout)
+        key, title, state, _ = cn.facts(card)
+        kids = (card.get("hierarchy") or {}).get("subtasks") or []
+        open_kids = [k.get("identifier") or k.get("id") for k in kids
+                     if ((k.get("state") or {}).get("type") or "").lower() not in CLOSED_STATES]
+        origins = bb.origins_in(card.get("description"))
+    except (ValueError, AttributeError, TypeError) as e:
+        raise RuntimeError(f"item.read {ident} devolveu um card torto ({type(e).__name__})")
+    if not key:
+        raise RuntimeError(f"item.read {ident} devolveu um card sem id")
+    why = None
+    if state in CLOSED_STATES:
+        why = "já está fechado"
+    elif state not in REPLACEABLE_STATES:
+        why = f"está em andamento (estado {state or 'desconhecido'})"
+    elif "pedido" in origins:
+        why = "é pedido do maestro ou do adotante"
+    elif security_term(title):
+        why = f"é de segurança («{security_term(title)}» no título)"
+    elif open_kids:
+        why = f"tem subtarefa aberta ({', '.join(map(str, open_kids[:5]))})"
+    if why is None and not origins:
+        print(f"tm (troca): {key} não declara a origem; se for pedido do maestro, não o troque", file=sys.stderr)
+    return key, why
+
+
+def check_replaced(cn, provider, kind, exe, ident, parent):
+    """Com a chave ligada, confere o trocado antes de qualquer busca e devolve o id a fechar; sem ela, None (só o corpo)."""
+    bb = balance_module()
+    if not wide_scope(bb):
+        return None
+    if ident == parent:
+        die(f"--replaces {ident} é a mãe do card novo: fechá-la deixaria o novo sem mãe aberta; nada foi criado", 2)
+    missing = [v for v in REPLACE_VERBS if v not in (tm_capabilities(kind, exe) or ())]
+    if missing:
+        die(f"LACUNA: o executável de {provider} não oferece {', '.join(missing)}; não consigo fechar {ident}, e nada foi "
+            "criado", 2)
+    try:
+        key, why = replaced_problem(cn, bb, provider, kind, exe, ident)
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        die(f"o card {ident} do --replaces não existe ou não se leu ({e}); nada foi criado", 2)
+    if why:
+        print(json.dumps({"gate": "create-replaces", "created": False, "replaces": key, "reason": why}, ensure_ascii=False))
+        print(f"tm (troca): RECUSADO, nada criado: {key} não pode ser o card trocado: {why}. Escolha outro card aberto e "
+              "parado (SAC-1655)", file=sys.stderr)
+        sys.exit(1)
+    return key
+
+
+def close_replaced(cn, provider, kind, exe, old, data):
+    """O card novo já nasceu: comenta o motivo no trocado e o fecha. Devolve o rc e grava «replaced» no JSON."""
+    new, title, _, _ = cn.facts(data)
+    reopen = f"tm.sh status.transition {old} Backlog"
+    done = "nada foi feito nele"
+    try:
+        if not new:
+            raise RuntimeError("o provider não devolveu o id do card novo")
+        # de novo, agora: entre a conferência e o nascimento alguém pode ter começado o trocado
+        _, why = replaced_problem(cn, balance_module(), provider, kind, exe, old)
+        if why:
+            raise RuntimeError(f"ele {why}")
+        body = (f"Fechado por troca: {new} («{title}») entrou no lugar deste, pela regra «entra um, sai um» do backlog "
+                f"(--replaces, SAC-1655). Para reabrir: `{reopen}`")
+        steps = (("comment.add", cn.child(provider, kind, exe, ["comment.add", old, body])),
+                 # pelo card-node.py, como o tm.sh: o nó do card fecha junto
+                 ("status.transition", ["python3", "-I", "-B", CARD_NODE, "run", provider, kind, exe, "status.transition",
+                                        old, "Canceled"]))
+        for verb, cmd in steps:
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=2 * CALL_TIMEOUT_S)
+            if r.returncode != 0:
+                raise RuntimeError(f"{verb} saiu rc {r.returncode}: {' '.join(r.stderr.split())[-200:]}")
+            done = "o comentário da troca já está nele"
+        if cn.facts(json.loads(r.stdout))[2] not in CLOSED_STATES:
+            raise RuntimeError("o provider respondeu sem fechar o card")
+    except (RuntimeError, OSError, ValueError, AttributeError, subprocess.SubprocessError) as e:
+        data["replaced"] = {"id": old, "closed": False, "error": str(e)}
+        print(f"tm (troca): o card {new or 'novo'} FOI criado, mas {old} NÃO foi confirmado como fechado ({e}; {done}). Não "
+              f"repita a criação. Cura: confira com tm.sh item.read {old} e feche com tm.sh status.transition {old} Canceled",
+              file=sys.stderr)
+        return RC_NOT_CLOSED
+    data["replaced"] = {"id": old, "closed": True, "reopen": reopen}
+    print(f"tm (troca): {old} foi fechado (Canceled) porque {new} entrou no lugar. Para reabrir: {reopen}", file=sys.stderr)
+    return 0
+
+
 def brake(provider, kind, exe, title, origin, replaces, args, parent):
-    """O freio de entrada (SAC-1295): com o saldo de 7 dias positivo, card novo de backlog [core] de achado ou ideia em
-    prioridade baixa não abre, salvo --replaces ou prioridade 1/2. Só mede quando o card está no alcance do freio."""
+    """O freio de entrada (SAC-1295): com o saldo de 7 dias positivo, card novo de backlog de achado ou ideia em prioridade
+    baixa não abre, salvo --replaces ou prioridade 1/2. Vale para [core]; com a chave do repo, para todo dono (SAC-1655).
+    Só mede quando o card está no alcance do freio."""
     _, prio = opt_value(args, "--priority")
     _, state = opt_value(args, "--state")
     _, status = opt_value(args, "--status")
     st = state if state is not None else status
-    in_scope = (CORE_OWNER.match(title) and parent is None and origin in BRAKE_ORIGINS
+    in_scope = (parent is None and origin in BRAKE_ORIGINS
                 and _prio(prio) not in (1, 2) and (st is None or fold(st).strip() == "backlog"))
     if not in_scope or replaces:
+        return
+    bb = balance_module()
+    wide = wide_scope(bb)
+    if not wide and not CORE_OWNER.match(title):
+        return
+    word = security_term(title) if wide else None
+    if word:
+        print(f"tm (freio de entrada): título de segurança («{word}»): o freio não atua", file=sys.stderr)
         return
     caps = tm_capabilities(kind, exe)
     if caps is None:
@@ -515,9 +653,6 @@ def brake(provider, kind, exe, title, origin, replaces, args, parent):
         print(f"tm (freio de entrada): LACUNA declarada: o executável de {provider} não tem item.list, o saldo não se "
               "mede e o freio não atua", file=sys.stderr)
         return
-    spec = importlib.util.spec_from_file_location("backlog_balance", BACKLOG_BALANCE)
-    bb = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(bb)
     try:
         res = bb.measure(kind, exe, BRAKE_MAX_AGE_S)
     except bb.Unmeasured as e:
@@ -525,11 +660,15 @@ def brake(provider, kind, exe, title, origin, replaces, args, parent):
             "Repita quando a leitura voltar, ou use --replaces <id> / prioridade 1|2 se couber", 2)
     if res["balance_7d"] <= 0:
         return
+    try:
+        bb.log_refusal(title, origin, _prio(prio))
+    except OSError as e:
+        print(f"tm (freio de entrada): a recusa não entrou no registro ({e})", file=sys.stderr)
     print(json.dumps({"gate": "create-brake", "created": False, "balance_7d": res["balance_7d"],
                       "open_real": res["open_real"], "measured_at": res["measured_at"]}, ensure_ascii=False))
     print(f"tm (freio de entrada): RECUSADO, nada criado: o backlog abriu mais do que fechou nos últimos 7 dias (saldo "
-          f"{res['balance_7d']:+d}, {res['open_real']} abertos reais, {res.get('source', '')}). Card [core] de {origin} em "
-          "prioridade baixa só abre com saldo ≤ 0. Saídas: feche ou junte outro e passe --replaces <id>; se é urgente, "
+          f"{res['balance_7d']:+d}, {res['open_real']} abertos reais, {res.get('source', '')}). Card {'' if wide else '[core] '}de {origin} em "
+          f"prioridade baixa só abre com saldo ≤ 0. Saídas: {'passe --replaces <id>, e o tm.sh fecha aquele card' if wide else 'feche ou junte outro e passe --replaces <id>'}; se é urgente, "
           "--priority 1|2; se cabe num card aberto, comente nele (SAC-1295)", file=sys.stderr)
     sys.exit(1)
 
@@ -552,7 +691,8 @@ def create(cn, provider, kind, exe, args, nodes, related, parent, before=lambda:
             args = with_footer(args, ORIGIN_FOOTER)
         if refs:
             args = with_footer(args, f"Nó no grafo: {', '.join(ref for ref, *_ in plan[0][:len(refs)])}")
-        sys.exit(cn.create(provider, kind, exe, "item.create", args, plan))
+        after = (lambda data: close_replaced(cn, provider, kind, exe, REPLACED, data)) if REPLACED else None
+        sys.exit(cn.create(provider, kind, exe, "item.create", args, plan, after))
     except cn.Fail as exc:
         cn.say(f"{exc} (nada foi criado)")
         sys.exit(exc.rc)

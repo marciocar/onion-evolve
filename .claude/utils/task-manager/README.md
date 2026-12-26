@@ -151,17 +151,19 @@ só na memoria». O `tm.sh` passa todo `item.create` pelo `create-search-gate.py
 - **Placar:** o termo casa no início de palavra; com 1 ou 2 termos no título basta 1 casado, com 3 ou mais pedem-se 2.
   Título sem palavra de 4+ letras fora das vazias sai rc 2 até com `--no-match`: reescreva o título ou use `--related`.
 - **O rc 1 do `item.create` pode ser a recusa do portão:** diferencie pelo campo `gate` do JSON (`create-search`,
-  `create-origin` ou `create-brake`).
+  `create-origin`, `create-brake` ou `create-replaces`).
 - **Origem e freio de entrada (SAC-1295):** `--origin pedido|achado|ideia|subtarefa` é obrigatória (vai no corpo como
   «Origem: <x>»). Com o saldo de 7 dias positivo (`backlog-balance.py`, cache de 1 h), card `[core]` sem `--parent`,
   no Backlog, de `achado`/`ideia` e prioridade ausente, 0, 3 ou 4 sai rc 1 (`create-brake`), salvo `--replaces <id>`
   (gravado no corpo como «Substitui») ou prioridade 1/2. Saldo que não se mede é lacuna rc 2; executável sem
-  `item.list` declara a lacuna e não freia. Doutrina: `docs/knowledge-base/concepts/backlog-inflow-brake.md`.
+  `item.list` declara a lacuna e não freia. Repo com `all` em `ops/backlog-brake-owners.txt` (SAC-1655) estende o freio a
+  todo dono, e nele o `--replaces` confere o trocado (recusa: `create-replaces`) e o fecha depois que o novo nasce;
+  fechamento que falha sai rc 4, com o card novo criado. `backlog-balance.py daily` dá o recorte por dia. Doutrina: `docs/knowledge-base/concepts/backlog-inflow-brake.md`.
 - **Limite:** a busca é por termo, não semântica. Relacionado que não divide palavra com o título não aparece
   (medido: o SAC-767 para o título do SAC-1231). O mercado (Linear, GitHub) sugere por embeddings e não bloqueia;
   o bloqueio com escape declarado é escolha nossa, porque o chamador é agente e o conselho falhou.
 - **Bancada:** `.claude/validation/task-manager-create-search-bench.py` (família `run_task_manager_create_search_selftests`):
-  31 casos e 38 mutantes (os da origem, do freio e do saldo inclusos), cada mutante revertendo uma cura. Sem caso: a falha com rc diferente de zero do
+  52 casos e 105 mutantes (os da origem, do freio, do saldo e da troca inclusos), cada mutante revertendo uma cura. Sem caso: a falha com rc diferente de zero do
   `kg-corpus-grep` (a bancada prova o «zero grafos lidos»); fora de git, o recibo vale só para o mesmo diretório.
 
 ## Teto do provider: grava local e sincroniza depois (`tm.sh sync`)
