@@ -34,7 +34,8 @@
 #   · só o elo direto é vigiado: se morre quem chamou o git, e o git segue, o hook segue com ele;
 #   · quem nasceu E se soltou da árvore entre duas voltas (1 s) não é achado; sem /proc/<pid>/task/<tid>/children não há
 #     lista, e só a morte do dono é coberta; sem /proc não há vigia, e isso é dito;
-#   · kill -9 no próprio vigia o desliga;
+#   · kill -9 no próprio vigia o desliga; sem o comando `setsid`, ele fica no grupo do hook, e o sinal ao grupo o mata
+#     também: aí só a morte do dono é coberta;
 #   · o pre-commit do ADOTANTE (utils/adopt/githook-pre-commit-onion.tpl) ainda não liga o vigia: lá o defeito continua.
 # =============================================================================
 
