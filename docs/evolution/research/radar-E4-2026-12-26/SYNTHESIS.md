@@ -18,7 +18,7 @@ juiz_adversarial: "passada Elenxo pela curadoria; F5/Zenity confirmado em PRIMÁ
 O delta decisório: **a F5 vai comprar a Zenity por ~US$700M** (anúncio 03/12, pendente, fecha no FQ2 FY2027). A Zenity é governança/segurança de agentes, e o núcleo dela — na frase primária da própria empresa — é **"deterministically allows, modifies or blocks an action before it occurs"**: o bloqueio antes da ação, decidido pela intenção do agente. Isso **supera em parte** o nó-baseline (só a Zenity) (era "levantou US$125M").
 
 ## O que muda uma decisão da casa
-**O capital REFORÇA a aposta do gate determinístico** (eixo E5). Convergência de dois eixos nesta rodada:
+**O capital reforça o bloqueio antes da ação, não a regra fixa.** Os dois eixos concordam no momento, não no modo:
 - **E5 (padrão):** a NIST (tenet 08) diz que o determinístico é o mecanismo primário de decisão de acesso.
 - **E4 (capital):** a F5 paga ~US$700M por bloqueio antes da ação, mas a opõe a regras fixas («Instead of relying on fixed rules»); Runlayer (US$90M) e Kernel (US$60M) capitalizam camadas de controle/identidade de agentes.
 

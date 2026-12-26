@@ -6,7 +6,7 @@ meta:
   baseline: "2026-10-26"
   review_after: "2027-02-15"   # a carta do 3º trimestre foi lida em 2026-12-26; a próxima é a do 4º, prevista para fevereiro
   # kg-backlog-guard: on
-  # ═══ TETO: 5 NÓS. Triagem fechada: cresce quando a carta do 3º trimestre for lida na revisita (o 4º é a re-medida de 2026-10-27). ═══
+  # ═══ TETO: 5 NÓS. Triagem fechada: cresce quando a carta do 4º trimestre for lida (o 4º nó é a re-medida de 2026-10-27, o 5º é a carta do 3º). ═══
   #
   # TRIAGEM DO CORE de uma dissecação feita FORA dele: o adotante de curadoria dissecou o Duolingo como
   # empresa (família ator, destino panorama) e propôs COSTURAR ao panorama competitivo do core como ator

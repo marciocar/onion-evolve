@@ -96,7 +96,7 @@ nodes:
     status: open
     impact: 4
     confidence: 0.6
-    label: "Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido, e ainda não existe no repo da factory (a factory-notebook procurou em 79 refs em 2026-12-22)."
+    label: "Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido em 2026-12-22, quando ainda não existia no repo da factory; em 2026-12-26 a tela já o usa (E_S5_FUNCTIONS_LIVE_1226)."
     verified_at: "2026-12-22"
     verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23; e busca de world.story na onion-factory"
     provenance:
@@ -1482,13 +1482,13 @@ nodes:
     status: confirmed
     impact: 4
     confidence: 0.85
-    label: "Etapa 5: 14 dos 17 postos da tela têm função, e a frase e a peça de cada um vêm da história (world.story.v1), escolhidas pela função que a cena declara. Trocar a frase só no dado da história mudou a ficha do posto, sem código, depois de reiniciar o servidor. O posto da onion-construction passou de trabalhando a ociosa às 04:20:59 UTC, 23 minutos depois da última atividade da sessão (03:57:55): a casa só chama de ociosa quem passa 20 minutos sem atividade."
+    label: "Etapa 5: 14 dos 17 postos da tela têm função, e a frase e a peça de cada um vêm da história (world.story.v1), escolhidas pela função que a cena declara. Trocar a frase só no dado da história mudou a ficha do posto, sem código, depois de reiniciar o servidor. O posto da onion-construction passou de trabalhando a ociosa às 04:20:59 UTC, 23 minutos depois da última atividade da sessão (03:57:55): a casa só chama de ociosa quem passa 20 minutos sem atividade. Medida uma transição, de trabalhando a ociosa; a volta não foi medida."
     verified_at: "2026-12-26"
-    verified_against: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
+    verified_against: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC; e GET /api/plan às 03:41 UTC"
     evidence_class: measured
     provenance:
-      source: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
-      locator: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
+      source: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC; e GET /api/plan às 03:41 UTC"
+      locator: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC; e GET /api/plan às 03:41 UTC"
       method: "measured: respostas das páginas e o estado da sessão registrados por comando, com hora"
   - id: E_S6_PIECES_LIVE_1226
     node_type: evidence

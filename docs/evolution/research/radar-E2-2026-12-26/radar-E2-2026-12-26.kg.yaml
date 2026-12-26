@@ -28,7 +28,7 @@ nodes:
     impact: 4
     confidence: 0.7
     label: "Como a auto-melhoria de agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa (nascimento de peça com gate de promoção + selo humano, sem mexer em pesos)?"
-    narrative: "Rodada do eixo E2-self-improving (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Dois planos de delta: (a) nível-agente — o campo acadêmico amadureceu (Memento-Skills, SAGE, LifeSkill, ContinualSkillBench, survey); (b) governança de fronteira — a Anthropic pilotou um 'speed limit' de 14 dias na auto-melhoria. Leitura da casa: ambos VALIDAM a aposta de auto-melhoria GOVERNADA (gate + selo), sem mecanismo novo a absorver."
+    narrative: "Rodada do eixo E2-self-improving (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Dois planos de delta: (a) nível-agente — o campo acadêmico amadureceu (Memento-Skills, SAGE, LifeSkill, ContinualSkillBench, survey); (b) governança de fronteira — a Anthropic pilotou um 'speed limit' de 14 dias na auto-melhoria. Leitura da casa: ambos apoiam em parte a aposta de auto-melhoria GOVERNADA (o freio e a skill reusável, não o peso fixo), sem mecanismo novo a absorver."
     trace: "SYNTHESIS.md"
 
   - id: E_ANTHROPIC_SPEED_LIMIT_20261221

@@ -10,9 +10,6 @@
 # "sendo adquirida pela F5 por ~US$700M"). Aresta em external_edges.
 external_edges:
   - from: E_F5_ZENITY_ACQUISITION_20261203
-    to: "docs/evolution/research/radar-E5-2026-12-26/radar-E5-2026-12-26.kg.yaml#C_NIST_VALIDA_GATE_DETERMINISTICO_20261226"
-    edge_type: SUPPORTS
-  - from: E_F5_ZENITY_ACQUISITION_20261203
     to: "docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml#E_F1_E4_CAPITAL"
     edge_type: SUPERSEDES
 meta:
@@ -34,7 +31,7 @@ nodes:
     impact: 4
     confidence: 0.7
     label: "Para onde foi o capital no espaço de agentes desde a baseline de 2026-08-31, e o que isso muda para as apostas da casa (sobretudo o gate determinístico)?"
-    narrative: "Rodada do eixo E4-capital (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta decisório: a F5 vai comprar a Zenity (~US$700M) — governança/segurança de agentes com gate determinístico ANTES da ação. Megarrodadas em agentes de código (Cognition) e camadas de controle (Runlayer, Kernel). Leitura da casa: o capital REFORÇA a aposta do gate determinístico (eixo E5)."
+    narrative: "Rodada do eixo E4-capital (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta decisório: a F5 vai comprar a Zenity (~US$700M) — governança/segurança de agentes que bloqueia antes da ação, pela intenção do agente. Megarrodadas em agentes de código (Cognition) e camadas de controle (Runlayer, Kernel). Leitura da casa: o capital reforça o bloqueio antes da ação; a regra fixa tem apoio só do E5 (NIST)."
     trace: "SYNTHESIS.md"
 
   - id: E_F5_ZENITY_ACQUISITION_20261203

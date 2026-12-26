@@ -18,7 +18,7 @@ juiz_adversarial: "passada Elenxo pela curadoria; headline E FIGURAS da Anthropi
 A auto-melhoria de agentes **amadureceu e não mudou de direção** — e um evento de fronteira entra como contexto: a **Anthropic pilotou um "speed limit" de 14 dias** na auto-melhoria (sobre o Model 8; só a pesquisa de **capacidades** vedada, o resto permitido por padrão). Nenhum claim da baseline foi refutado; a rodada **acrescenta** (por isso `x_supersedes_none`, sem reabrir nós).
 
 ## O que muda uma decisão da casa
-Apoio **em parte** à aposta da casa (dois dos trabalhos lidos, SAGE e LifeSkill, mexem em pesos, e a casa não) (auto-melhoria GOVERNADA: experiência → skill/rule em markdown, com gate de promoção + selo humano, sem mexer em pesos):
+Apoio **em parte** à aposta da casa (dois dos trabalhos citados, lidos só pelo resumo, SAGE e LifeSkill, mexem em pesos, e a casa não) (auto-melhoria GOVERNADA: experiência → skill/rule em markdown, com gate de promoção + selo humano, sem mexer em pesos):
 - **Pesquisa:** Memento-Skills (mar/2026) é quase o nascimento-de-peça da casa — skills em markdown refinadas por experiência, sem atualizar pesos. O **ContinualSkillBench** (ago/2026) mede a falha que o gate existe para pegar: agentes "struggle to consolidate experience into robust and transferable skills".
 - **Fronteira:** a Anthropic adota voluntariamente um freio/gate na auto-melhoria, ecoando a postura promoção-gated + humano-no-laço — noutra escala (treino de modelo, não workflow de agente).
 
