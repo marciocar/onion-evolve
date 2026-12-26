@@ -63851,10 +63851,11 @@ PYM
   #   A bancada do sandbox: _aux é chamada pela beta através da _outer; o heredoc da gama tem um «solta() {» na coluna 0,
   #   nome que a delta cita sem chamar função nenhuma. (r8c) os tetos são por classe: quem chama não tira vaga de quem lê.
   #   (r8d) a epsilon tem «_fake() {» e «}» na coluna 0 dentro de uma string, antes de chamar a _aux (o caso real é a
-  #   a2a_verify). (r8e) a _haux tem «}» na coluna 0 dentro de um heredoc, e quem a chama é uma função de uma linha.
+  #   a2a_verify). (r8e) a _haux tem «}» na coluna 0 dentro de um heredoc, e quem a chama é uma função de uma linha. A _solo,
+  #   de uma linha com comentário depois do «}», vem antes da _aux e não pode engoli-la (o caso real é a _mpc_sig).
   _r8_bench() {  # <linha dentro da _aux> <linha dentro do heredoc> [linha do fim da _haux] → grava a bancada do sandbox
     { printf '[ "${1:-}" = --map ] && { cat "%s/map.tsv"; exit "$(cat "%s/map.rc")"; }\n' "${_rd}" "${_rd}"
-      printf '%s\n' 'run_alfa_selftests() {' '  echo a' '}' '_aux() {' "  echo $1" '}' '_outer() {' '  _aux' '}' \
+      printf '%s\n' 'run_alfa_selftests() {' '  echo a' '}' '_solo() { :; }  # comentário depois do fecho' '_aux() {' "  echo $1" '}' '_outer() {' '  _aux' '}' \
         'run_beta_selftests() {' '  _outer' '}' 'run_gama_selftests() {' '  cat <<'"'EOS'" 'solta() {' "  echo $2" '}' 'EOS' '}' \
         'run_delta_selftests() {' '  echo solta' '}' '_haux() {' "  cat <<'X'" '}' 'X' "  echo ${3:-w1}" '}' '_one() { _haux; }' \
         'run_epsilon_selftests() {' "  bash -c 'echo" '_fake() { :; }; echo' '}' "'" '  _aux' '}' \
@@ -63904,6 +63905,11 @@ PYM
     _r8_read "${_rm}" x1 y1 "" w2
     if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then record_pass "preflight-families: (r8e-MUT) sem ler a linha do cabeçalho a função de uma linha não chama ninguém — (r8e) é load-bearing"
     else record_fail "preflight-families: (r8e-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  if _pr_mut r8e-MUT2 'k == i and "}" in lines[k][m.end():]' 'k == i and lines[k].rstrip().endswith("}")'; then
+    _r8_read "${_rm}" x2 y1
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8e-MUT2) com o comentário depois do «}» a função de uma linha engole a _aux — (r8) é load-bearing"
+    else record_fail "preflight-families: (r8e-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
   printf 'cara\tlib/a.sh\njuiz\t.claude/validation/lint-selftest.sh\n' > "${_rd}/map.tsv"; _r8_read "${sut}" x2 y1 lib/a.sh
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon,beta,juiz,cara" ] && ! grep -q 'fora do teto' "${_rd}/err"; then
