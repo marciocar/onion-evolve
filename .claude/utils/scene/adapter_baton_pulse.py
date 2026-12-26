@@ -249,6 +249,7 @@ def read_snapshot(tsv_path, stale_after, now, machine=None):
     return result, rows, frozen_why, None
 
 
+LIVE_FRESH_S = 20   # duas leituras da lista (scene_calls.SESSIONS_TTL); a bancada compara os dois
 LIVE_NOTES = {"busy": BUSY_NOTE, "idle": "harness: idle", "waiting": "harness: waiting"}
 
 
@@ -293,14 +294,18 @@ def _with_status(row, status):
     return dict(row, **{"class": cls, "detail": " · ".join(parts), "_live": True})
 
 
-def _live_ready(live, snap, rows, frozen):
-    """A lista viva como vale para este retrato: `measured` só se ela se leu inteira e é mais nova que ele."""
+def _live_ready(live, rows, frozen, now):
+    """A lista viva como vale agora: `measured` só se ela se leu inteira há até LIVE_FRESH_S.
+
+    O retrato que acaba de chegar não a derruba: o pulso lê as sessões no começo da rodada e carimba no fim, dezenas de
+    segundos depois. Voltar a ele por instantes fazia o posto piscar a cada retrato.
+    """
     out = {k: live[k] for k in ("status", "at", "age_s", "reason")}
     if out["status"] == "measured":
         if rows is None or frozen:
             out.update(status="unmeasured", reason="o retrato não mediu as sessões: a lista viva não o corrige")
-        elif not snap["at"] or live["ts"] < _iso_to_ts(snap["at"]):
-            out.update(status="unmeasured", reason="a lista viva é mais velha que o retrato: vale o retrato")
+        elif now - live["ts"] > LIVE_FRESH_S:
+            out.update(status="unmeasured", reason="a lista viva venceu: vale o retrato")
     return out
 
 
@@ -367,7 +372,7 @@ def resolve(scene, tsv_path, now=None, memory=None, live=None):
 
     seen_at = _iso_to_ts(result["at"]) if result["at"] else now
     if live is not None:
-        result["live"] = _live_ready(live, snap, rows, frozen_why)
+        result["live"] = _live_ready(live, rows, frozen_why, now)
         if result["live"]["status"] == "measured":
             _remember(scene, rows, memory, seen_at)
             rows, seen_at = overlay(rows, live, _live_seats(scene, rows, memory)), live["ts"]
@@ -426,7 +431,7 @@ def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
                     "seen_at": min(now, _iso_to_ts(snap["at"])) if snap["at"] else now}
         got = got and [dict(r, _source=sid) for r in got]
         if live is not None and machine is None:   # a lista é desta máquina: a sala da outra segue o retrato dela
-            result["live"] = _live_ready(live, snap, got if per[sid]["measured"] else None, frozen)
+            result["live"] = _live_ready(live, got if per[sid]["measured"] else None, frozen, now)
             if result["live"]["status"] == "measured":
                 before.extend(got)
                 seen_before = dict(per[sid])
