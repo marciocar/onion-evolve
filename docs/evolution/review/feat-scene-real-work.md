@@ -2,7 +2,8 @@
 branch: feat/scene-real-work
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 5442ff95f9476700cd664529d3e5c1ba2f1efc89be6068604e7af487ffe6d4a2
+reviewed_code_sha256: 649bcc2c0b885337c823cf5ece0608eafe0f02a0550d9ebb4063d344616b5cac
 reviewed_head: ad00bef798459da947ec5c77c4a0587240c86cab
 findings_total: 30
 findings_real: 30
