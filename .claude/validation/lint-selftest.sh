@@ -409,7 +409,11 @@ BENCH_TMPBASE="${TMPDIR:-/tmp}"
 if git -C "${BENCH_TMPBASE}" rev-parse --git-dir >/dev/null 2>&1; then BENCH_TMPBASE=/tmp; fi
 _bench_tmp_cleanup() {
   [ "${BASHPID}" = "$$" ] || return 0
-  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then kill -TERM $(jobs -pr) 2>/dev/null || true; fi
+  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then
+    local _w _t0="${SECONDS}"; _w="$(jobs -pr)"; kill -TERM ${_w} 2>/dev/null || true
+    # espera os workers apagarem a raiz deles, com teto: se o pai saísse já, o vigia de órfão (KG-232) os mataria no meio da limpeza
+    while kill -0 ${_w} 2>/dev/null && [ "$(( SECONDS - _t0 ))" -lt 30 ]; do sleep 0.1; done
+  fi
   case "${BENCH_TMPROOT:-}" in */onion-bench.??????) ;; *) return 0 ;; esac
   cd / 2>/dev/null || true
   local _i
@@ -67679,6 +67683,8 @@ muts = {
     "noliteral": ('  mktemp() { if [ "${TMPDIR:-}" ' + '= /tmp ]; then', '  mktemp() { if false; then'),
     "normalonly": ('2>/dev/null || true; _bench_tmp_' + 'cleanup; }', '2>/dev/null || true; if [ "${SUMMARY_PRINTED}" = 1 ]; then _bench_tmp_cleanup; fi; }'),
     "orphanworkers": ('  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; ' + 'then', '  if false; then'),
+    "slow": None,
+    "slownowait": ('    while kill -0 ${_w} 2>/dev/null ' + '&& ', '    while false && '),
 }
 for name, m in muts.items():
     t = base
@@ -67689,6 +67695,10 @@ for name, m in muts.items():
         w = "\n    onion_orphan_watch_" + "start\n"
         if t.count(w) != 1: sys.exit("vigia: " + str(t.count(w)))
         t = t.replace(w, "\n    :\n")
+    if name.startswith("slow"):   # limpeza lenta de propósito no worker: a corrida com o vigia de órfão deixa de depender da sorte
+        h = "\n_bench_on_exit() { _bench_abort_" + "guard; "
+        if t.count(h) != 1: sys.exit("saida: " + str(t.count(h)))
+        t = t.replace(h, h + '[ "${SELFTEST_CHILD}" = 0 ] || sleep 1.3; ')
     open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
 PYBTR
   local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
@@ -67743,6 +67753,12 @@ PYBTR
   _btr_term sut 2
   if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (c) TERM no pai com 2 workers no ar ⇒ pai e workers limpam, 0 sobras"
   else record_fail "bench-tmp-root: (c) TERM no pai paralelo" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term slow 2
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (d) TERM com a limpeza lenta ⇒ o pai espera os workers, e o vigia de órfão não os mata no meio: 0 sobras"
+  else record_fail "bench-tmp-root: (d) TERM com a limpeza lenta" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term slownowait 2
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (d-MUT) pai que não espera deixa ${BTR_LEFT} raiz(es): (d) é load-bearing"
+  else record_fail "bench-tmp-root: (d-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT} (esperado 143 e sobras)"; fi
   _btr_term orphanworkers 2
   if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (c-MUT) pai que não avisa os workers deixa ${BTR_LEFT} raiz(es) no ar: (c) é load-bearing"
   else record_fail "bench-tmp-root: (c-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT}"; fi
