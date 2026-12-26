@@ -89420,7 +89420,8 @@ def src(d, kind): return next(s for s in d["sources"] if s["kind"] == kind)
 def url(repo, n): return f"https://github.com/dono/{repo}/pull/{n}"
 def got(d, kind, actor=None): return [(i["ref"], i["state"]) for i in d["items"] if i["kind"] == kind and actor in (None, i["actor"])]
 def tot(d, actor, key): return d["totals"][actor][key]
-def shape(d): return scene_lint.shape_errors(d, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
+# o `unseated` é de casa: o servidor o usa na revisão e o tira antes de responder (server-events confere)
+def shape(d): return scene_lint.shape_errors({k: v for k, v in d.items() if k != "unseated"}, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
 def names(d): return {i["ref"] for i in d["items"]}
 # ── a lista viva de sessões (KG-vps-746) ──
 MAP = {"ACTIVE": "working", "IDLE_WITH_QUEUE": "waiting", "IDLE_WITH_BACKLOG": "waiting", "IDLE_NO_QUEUE": "idle", "PARKED": "parked", "UNREACHABLE": "unreachable"}
@@ -89961,7 +89962,7 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-unseated":   # card ou PR sem posto não acende posto, mas muda a revisão, pela contagem e pelo dono; a visão pública não o leva
         def look(cards, prs): put("backlog-cache", cards); census([row("PR#7"), *[row(f"dono/fora#{n}") for n in range(prs)]], foreign="dono/fora\n"); return show()
         a, b, c, e = look([card("X-5", "[nada] a")], 1), look([card("X-5", "[nada] a"), card("X-6", "[nada] b")], 1), look([card("X-5", "[outro] a")], 1), look([card("X-5", "[nada] a")], 3)
-        ok = len({W.signature(x) for x in (a, b, c, e)}) == 4 and W.signature(a) == W.signature(look([card("X-5", "[nada] a")], 1)) and a["unseated"] == {"cards": 1, "owners": ["nada"], "prs": 1} and not shape({k: v for k, v in a.items() if k != "unseated"}) and "unseated" not in W.project(scene, state(), None, NOW, reader=rd, slow=slow)
+        ok = len({W.signature(x) for x in (a, b, c, e)}) == 4 and W.signature(a) == W.signature(look([card("X-5", "[nada] a")], 1)) and a["unseated"] == {"cards": 1, "owners": ["nada"], "prs": 1} and not shape(a) and "unseated" not in W.project(scene, state(), None, NOW, reader=rd, slow=slow)
         census([row("PR#7"), row("dono/fora#1")], foreign="dono/fora\n", age=7200); forge(demo_core=[gpr(7)], demo_hub=[], demo_ops=[], demo_curation=[]); show(); everyone(); d = show(); ok = ok and (src(d, "pr")["status"], src(d, "pr")["age_s"]) == ("stale", 7200) and "sem posto na cena: 1" in src(d, "pr")["reason"]   # e a contagem do censo velho leva a hora dele
     elif check == "ev-full":   # a lista de abertos defasada não passa da de mexidos; e a cada 10 min se lê tudo de novo, sem etag, mesmo com 304
         old9 = gpr(9); forge(demo_hub={"prs": [gpr(9, state="closed"), gpr(10)], "lag": [old9]}); a = poll(); ok = list(a["open"]) == [10]
