@@ -340,6 +340,9 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 - **Nunca volta ao valor antigo:** a sessão que a lista já mostrou depois do retrato, e que nenhuma leitura mostra mais sem se
   saber se saiu, fica «Não medido», com a hora em que foi vista. É o caso da última sessão de uma pasta que fecha. O estado do
   retrato só vale para ela quando chega um retrato mais novo que essa hora (com 120 s de folga, o tempo da rodada do pulso).
+- **Quem saiu não volta:** a saída que a lista confirmou fica lembrada por 2 h, com a hora. Enquanto não chega um retrato mais novo que
+  ela (com a mesma folga de 120 s), a linha velha não reaparece e o posto segue «Ausente», também com a página parada, a
+  leitura falha ou a lista vazia. O id que volta à lista sai desse registro.
 - **Limites:** o que a lista já viu fica na memória do servidor, e se perde quando ele reinicia. Um arquivo de sessão quebrado de
   forma persistente some da lista do `claude agents` sem erro, e o posto dele acaba ausente.
 - **Retrato novo** não derruba a lista fresca: o pulso lê as sessões no começo da rodada, e o que ele traz é mais velho.
@@ -405,7 +408,8 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   | dois nesta máquina, ou dois em outras e nenhum nesta | em nenhum: totais `null` e sem itens, porque não dá para saber de qual é |
 
 - **`counted_at`** é opcional: `{"<id do ator de outra máquina>": "<id do ator onde o trabalho conta>"}`. Quem não o conhece segue
-  mostrando «não medido» naquele posto. Os `owner_labels` do ator da outra máquina valem para o posto onde o trabalho conta.
+  mostrando «não medido» naquele posto. Os `owner_labels` do ator da outra máquina valem para o posto onde o
+  trabalho conta, salvo se outro posto já tem o rótulo: aí ele conta só no outro, e a fonte sai `degraded`.
 - **`sources[].machine` é quem mediu.** Aqui é sempre `null`, esta máquina, também para o posto de outra: os cards e os PRs
   vêm das mesmas fontes. O merge pede um clone do repo nesta máquina, no registro de posse; sem ele, `merged_24h` sai `null`.
   O PR de repo que o censo não mediu sai `null`. Nos dois casos o `reason` nomeia o posto.

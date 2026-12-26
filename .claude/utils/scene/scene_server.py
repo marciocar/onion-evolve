@@ -113,11 +113,12 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
 
     def state_payload(calls=True):
         try:
+            now, live = time.time(), None   # uma hora só: a lista não pode vencer entre a leitura e a resolução
             if live_reader and calls:   # fora da trava: a primeira leitura pode levar 1 s
-                last_live[0] = live_reader(time.time())
-            live = last_live[0]   # o /api/scene não lê a lista: usa a do último estado, para as duas rotas darem a mesma cena
+                live = last_live[0] = live_reader(now)
+            live = live or last_live[0]   # o /api/scene não lê a lista: usa a do último estado, para as duas rotas darem a mesma cena
             with lock:
-                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, memory=memory, live=live)
+                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, now=now, memory=memory, live=live)
         except Exception as exc:  # noqa: BLE001
             # Falha do adaptador não derruba a rota (KG-76): o .meta fora de UTF-8 levantava UnicodeDecodeError aqui e
             # o socketserver fechava a conexão sem resposta. Hoje o adaptador trata esse caso; esta rede pega o próximo

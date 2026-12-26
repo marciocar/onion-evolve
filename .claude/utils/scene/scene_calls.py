@@ -414,7 +414,8 @@ class LiveStates:
     pulse.LIVE_FRESH_S. Depois disso, ou sem leitura boa, ela vai em `lost`, com a hora em que foi vista, até a saída se confirmar.
     A leitura que falha não apaga a última boa, que vale até pulse.LIVE_FRESH_S; a pasta que não se lê é falha, não lista vazia.
     `settled` traz as listas com duas leituras próximas, as duas com alguém: só nelas faltar quer dizer que saiu. `empty` são
-    as vazias.
+    as vazias. Quem saiu fica lembrado quando a lista deixa de estar em `settled`: `gone` traz a hora em que a saída de cada id se
+    confirmou, e o repo dele, e `proved` a da última confirmação da lista e os ids que ela mostrava, ou mostrou depois. `whole` diz que todas as listas estão em `settled`.
     """
 
     WATCH = 30.0   # segundos sem pedido até o fio parar
@@ -425,6 +426,7 @@ class LiveStates:
         self.main, self.clock, self.lock, self.dirs, self.asked, self.watching = main, clock, threading.Lock(), {}, None, False
         self.dirs_at = None   # quando a lista de pastas se leu pela última vez
         self.known = {}   # {lista: {id: (acompanhada sem buraco desde, vista com estado pela última vez, repo)}}
+        self.gone, self.proved = {}, {}   # {lista: {id: (hora em que a saída se confirmou, repo)}}; {lista: (hora da última confirmação, ids vistos)}
         self.reads, self.busy = {}, {}   # {lista: [última, anterior]}, cada uma (hora, {id: [(estado, repo)]}); {id: visto ocupado}
 
     def _caches(self, now):
@@ -469,8 +471,16 @@ class LiveStates:
                 near = last and got[0] - last[0][0] <= self.NEAR
                 known, prev = self.known.get(path, {}), last[0] if last else (0, {})
                 last = self.reads[path] = [(got[0], seen), last[0] if near else None]
+                gone, proved = self.gone.get(path, {}), self.proved.get(path)
                 if near and seen and prev[1]:   # faltou nas duas: saiu
-                    known = {sid: k for sid, k in known.items() if sid in seen or sid in prev[1]}
+                    proved = (got[0], {*seen, *prev[1]})
+                    gone = {**gone, **{sid: (got[0], k[2]) for sid, k in known.items() if sid not in proved[1]}}
+                    known = {sid: k for sid, k in known.items() if sid in proved[1]}
+                elif proved:
+                    proved = (proved[0], proved[1] | set(seen))
+                self.gone[path] = {sid: g for sid, g in gone.items() if sid not in seen and got[0] - g[0] < self.BUSY_KEEP}
+                if proved:
+                    self.proved[path] = proved
                 self.known[path] = {sid: k for sid, k in known.items() if got[0] - k[1] < self.BUSY_KEEP}
                 for sid, xs in seen.items():
                     if any(x[0] for x in xs):
@@ -502,6 +512,11 @@ class LiveStates:
                     out[sid] = max(since, out.get(sid, since))
         return out
 
+    def _left(self):
+        """O que se sabe de quem saiu, pelo nome da lista."""
+        with self.lock:
+            return {"gone": {folder_label(p): dict(g) for p, g in self.gone.items()}, "proved": {folder_label(p): x for p, x in self.proved.items()}}
+
     def _lost(self, paths, rows):
         """{id: {repo, ts}} das sessões já vistas com estado que nenhuma leitura que vale mostra, e que não se sabe se saíram.
         Sem `paths`, as de todas as listas."""
@@ -515,11 +530,11 @@ class LiveStates:
 
     def __call__(self, now):
         self.asked, out = self.clock(), {"status": "unmeasured", "at": None, "age_s": None, "reason": "", "ts": None, "rows": [],
-                                         "settled": set(), "empty": set(), "blind": set(), "lost": {}}
+                                         "settled": set(), "empty": set(), "blind": set(), "lost": {}, "gone": {}, "proved": {}, "whole": False}
         try:
             caches = self._caches(now)
         except (OSError, ValueError):
-            return dict(out, reason="as pastas de config declaradas não puderam ser lidas", lost=self._lost(None, []))
+            return dict(out, reason="as pastas de config declaradas não puderam ser lidas", lost=self._lost(None, []), **self._left())
         with self.lock:
             start, self.watching = not self.watching, True
         if start:
@@ -533,7 +548,7 @@ class LiveStates:
             else:
                 takes[path] = take
         if not takes:
-            return dict(out, reason=whys[0], blind=blind, lost=self._lost(dict(caches), []))
+            return dict(out, reason=whys[0], blind=blind, lost=self._lost(dict(caches), []), **self._left())
         merged, since = {}, self._since()
         for turn in (0, 1):   # primeiro o que as leituras de agora mostram; depois quem faltou só nelas
             found = {}
@@ -548,9 +563,10 @@ class LiveStates:
                                "ts": min(x[2] for x in xs), "busy_ts": self.busy.get(sid),
                                "since": since.get(sid)}
         at = min(take[0][0] for take in takes.values())
-        return {"status": "measured", "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": list(merged.values()),
-                "lost": self._lost(dict(caches), merged.values()),
-                "settled": {folder_label(p) for p, take in takes.items() if take[1] and take[0][1] and take[1][1]}, "blind": blind, "empty": {folder_label(p) for p, take in takes.items() if not take[0][1]}}
+        settled = {p for p, take in takes.items() if take[1] and take[0][1] and take[1][1]}
+        return {"status": "measured", "whole": len(settled) == len(caches), "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": list(merged.values()),
+                "lost": self._lost(dict(caches), merged.values()), **self._left(),
+                "settled": set(map(folder_label, settled)), "blind": blind, "empty": {folder_label(p) for p, take in takes.items() if not take[0][1]}}
 
 
 def read_wait(sid):

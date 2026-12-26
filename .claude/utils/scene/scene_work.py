@@ -455,8 +455,9 @@ def seats_of(scene, result):
 def labels_of(scene, seats, core, paths, result, mirrors=None):
     """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
-    Os `owner_labels` do ator na cena, e os do espelho dele em outra máquina, se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por
-    aquela regra não se soma: fica só com ele, e entra na lista de conflitos.
+    Os `owner_labels` do ator na cena se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por aquela
+    regra não se soma: fica só com ele, e entra na lista de conflitos. Os do espelho do ator em outra máquina vêm por último, e
+    cedem a qualquer posto que já tenha o rótulo, também pelo `owner_labels` dele.
     """
     declared, ok = {}, True
     try:
@@ -477,10 +478,14 @@ def labels_of(scene, seats, core, paths, result, mirrors=None):
             labels.setdefault(name, []).append(repo)
     ruled, clash = {name: list(repos) for name, repos in labels.items()}, set()
     for repo, (_, _, ids) in seats.items():
-        for name in {n.lower() for i in [*ids, *(mirrors or {}).get(repo, [])] for n in extra.get(i, [])}:
+        for name in {n.lower() for i in ids for n in extra.get(i, [])}:
             if name not in ruled:
                 labels.setdefault(name, []).append(repo)
             elif repo not in ruled[name]:
+                clash.add(name)
+    for repo, ids in sorted((mirrors or {}).items()):
+        for name in sorted({n.lower() for i in ids for n in extra.get(i, [])}):
+            if labels.setdefault(name, [repo]) != [repo] and repo not in labels[name]:
                 clash.add(name)
     return labels, ok, sorted(clash)
 

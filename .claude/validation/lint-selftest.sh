@@ -88639,7 +88639,7 @@ def snap(rows, age=300, name="live.tsv", bad=False):   # linhas (id, classe, rep
     open(p, "w").write("\n".join(["\t".join(head), *body, "\t".join(["measure", "sessions", "DEGRADED" if bad else "MEASURED"] + [""] * 6), "\t".join(["sha", "x"] + [""] * 7)]) + "\n"); os.utime(p, (NOW - age, NOW - age)); return p
 def srow(sid, cls, repo, queue="0", source="peers", detail=None, host="vps"): return (sid, cls, repo, queue, source, detail or f"{repo} · sem atividade há 40min · backlog: —", host)
 BASE = [srow("s-core", "ACTIVE", "demo-core", detail="demo-core · harness: busy"), srow("s-hub", "IDLE_NO_QUEUE", "demo-hub"), srow("s-ops", "PARKED", "demo-ops")]
-def lst(*rows, status="measured", age=2, why="", settled=("peers",), empty=(), blind=(), lost=None): return {"status": status, "lost": lost or {}, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "settled": set(settled), "empty": set(empty), "blind": set(blind), "rows": [dict({"ts": NOW - age, "busy_ts": None, "since": NOW - 900}, ref=x[0], status=x[1], repo=x[2], **(x[3] if len(x) > 3 else {})) for x in rows]}
+def lst(*rows, status="measured", age=2, why="", settled=("peers",), empty=(), blind=(), lost=None): return {"status": status, "lost": lost or {}, "gone": {}, "proved": {}, "whole": not (empty or blind), "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "settled": set(settled), "empty": set(empty), "blind": set(blind), "rows": [dict({"ts": NOW - age, "busy_ts": None, "since": NOW - 900}, ref=x[0], status=x[1], repo=x[2], **(x[3] if len(x) > 3 else {})) for x in rows]}
 ALL = [("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub"), ("s-ops", "idle", "demo-ops")]
 def see(live, rows=BASE, sc=None, memory=None, now=NOW, **kw): d = A.resolve(sc or scene, snap(rows, **kw), now=now, memory=memory, live=live)[0]; return d, {a["id"]: a for a in d["actors"]}
 def st(acts, i): return (acts[i]["state"], acts[i]["state_from"]["source"]) if i in acts else None
@@ -88727,7 +88727,7 @@ elif check.startswith("live-seq"):   # leituras em sequência, com o relógio in
                 L(NOW + t[0])
                 while main.run: time.sleep(0.0005)
             d, a = see(L(NOW + t[0]), rows, now=NOW + t[0]); x = a[who]
-            if x["state"] != "unmeasured" and x["state_from"]["source"] == "live" and x["state_from"]["age_s"] > 20: out.append("velho")
+            if x["state"] not in ("unmeasured", "absent") and x["state_from"]["source"] == "live" and x["state_from"]["age_s"] > 20: out.append("velho")
             if not out or out[-1][1:] != st(a, who): out.append((t[0], *st(a, who)))
             t[0] = round(t[0] + step, 3)
         return out
@@ -88745,6 +88745,50 @@ elif check.startswith("live-seq"):   # leituras em sequência, com o relógio in
         feed["main"] = [[hub]]; play(200, 5); whole = mins(-70), mins(-90 + 300)   # retratos dos segundos 70 (cedo demais) e -210
         fresh = mins(-125); t[0] += 25; play(260, 5); hole = mins(-125); ok = (whole, fresh, hole) == (("", ""), "3", "")
         t[0] = 1000.0; main.last = None; feed["main"] = [[hub], [hub], [], [hub]]; play(1200, 5); ok = ok and mins(-1130) == "" and mins(-1160) == "3"
+    elif check == "live-seq-gone":   # quem saiu não volta pela linha velha do retrato: página parada, leituras falhas e uma lista vazia
+        ok = True
+        for how in ("parada", "falhas", "vazia"):
+            for hold in (L.reads, L.known, L.gone, L.proved): hold.clear()
+            t[0] = 0.0; main.last, main.fails = None, 0; feed["main"] = [[core("busy"), hub], [hub]]; got = play(40, 1); ok = ok and [x[1:] for x in got] == [("working", "live"), ("absent", "live")]
+            if how == "parada": t[0] += 120
+            else: feed["main"] = [None] if how == "falhas" else [[], [hub]]
+            got = play(t[0] + 60, 1); ok = ok and [x[1:] for x in got] == [("absent", "live")]
+        L(NOW + t[0]); feed["main"] = [None]; t[0] += 130; d, a = see(L(NOW + t[0]), now=NOW + t[0], age=-t[0]); ok = ok and st(a, "core") == ("working", "snapshot")   # o retrato mais novo que a saída decide
+        t[0] += 30; feed["main"] = [[core("idle"), hub]]; got = play(t[0] + 25, 1); ok = ok and [x[1:] for x in got][-1] == ("idle", "live") and "s-core" not in L.gone[None]   # e quem reabre com o mesmo id volta
+        d = lst(("s-hub", "idle", "demo-hub"), settled=[]); d["proved"] = {"peers": (NOW - 60, {"s-hub"})}; both = lambda age: st(see(d, age=age)[1], "core"); ok = ok and both(61) == ("absent", "live") and both(59) == ("unmeasured", "live") and both(-61) == ("working", "snapshot")   # a que a lista nunca mostrou: na folga pode ser nova
+    elif check == "live-seq-random":   # semente fixa: duas pastas, e ocupa, para, fecha, reabre, falha, esvazia, página parada, retrato novo
+        import random
+        cfg("hub-cfg"); rnd = random.Random(746); label = C.folder_label(f"{root}/hub-cfg"); posts = {"core": ("demo-core", None, "peers"), "hub": ("demo-hub", f"{root}/hub-cfg", label)}
+        past = {w: [(-1e6, "busy")] for w in posts}; ids = {w: f"s-{w}-0" for w in posts}; bad = {None: [], f"{root}/hub-cfg": []}; now_ = lambda w: past[w][-1][1]; errs, serial, steps = [], 0, 500
+        def at(w, lo, hi): return {s for i, (b, s) in enumerate(past[w]) if b <= hi and (i + 1 == len(past[w]) or past[w][i + 1][0] >= lo)}   # estados verdadeiros no intervalo
+        def live_sessions(now, config=None):
+            mode = bad[config].pop(0) if bad[config] else None
+            return None if mode == "falha" else (NOW + t[0], [] if mode == "vazia" else [proc("s-fixa", "idle", "demo-ops")] * (config is None) + [proc(ids[w], now_(w), posts[w][0]) for w in posts if posts[w][1] == config and now_(w)])
+        C.live_sessions = live_sessions; L = C.LiveStates(main, lambda: t[0]); L.watching = True
+        def rows_(): return [srow(ids[w], "ACTIVE" if now_(w) == "busy" else "IDLE_NO_QUEUE", posts[w][0], source=posts[w][2], detail=f"{posts[w][0]} · harness: {now_(w)}") for w in posts if now_(w)]
+        shot, taken, read_at, begun, seen_at = rows_(), 0, 0, None, {w: -1e6 for w in posts}; shown, tally = {}, [0, 0]; count = {}
+        for step in range(steps):
+            w = rnd.choice(list(posts)); do = rnd.choice(["busy", "idle", "fecha", "reabre", "falha", "vazia", "parada", "retrato", "nada", "nada", "nada"]); count[do] = count.get(do, 0) + 1
+            if do in ("busy", "idle") and now_(w): past[w].append((t[0], do))
+            elif do == "fecha": past[w].append((t[0], None))
+            elif do == "reabre" and not now_(w):
+                serial += 1; ids[w] = rnd.choice([ids[w], f"s-{w}-{serial}"]); past[w].append((t[0], rnd.choice(["busy", "idle"])))
+            elif do in ("falha", "vazia"): bad[posts[w][1]] += [do] * rnd.randint(1, 4)
+            elif do == "parada": t[0] += rnd.randint(25, 300)
+            elif do == "retrato": begun = begun or (rows_(), t[0], t[0] + rnd.randint(5, 90))   # a rodada lê agora e carimba depois
+            for _ in range(rnd.randint(1, 9)):
+                t[0] += 1
+                if begun and t[0] >= begun[2]: shot, read_at, taken, begun = begun[0], begun[1], begun[2], None
+                L(NOW + t[0]); [time.sleep(0.0002) for c in (main, *L.dirs.values()) for _ in range(9999) if c.run]
+                d, a = see(L(NOW + t[0]), shot, now=NOW + t[0], age=-taken)
+                for w in posts:
+                    x = a[w]; fr = x["state_from"]; when = t[0] - fr["age_s"] if fr["source"] == "live" else read_at; state_ = x["state"]; tally[state_ != "unmeasured"] += 1
+                    if state_ == "unmeasured": continue
+                    if state_ != "absent" and fr["source"] == "live" and (fr["age_s"] > 20 or {"working": "busy", "idle": "idle"}[state_] not in at(w, when - 1, when + 1)): errs.append(("velho", step, t[0], w, state_, fr))
+                    if state_ == "absent" and None not in at(w, when - 1, t[0]): errs.append(("viva ausente", step, t[0], w, fr))
+                    if when < seen_at[w] - 1 and state_ != shown[w]: errs.append(("voltou", step, t[0], w, state_, fr["source"], when, seen_at[w]))
+                    seen_at[w], shown[w] = max(seen_at[w], when), state_
+        print(len(errs), errs[:4], count, tally); ok = not errs and len(count) == 9 and tally[1] > 2 * tally[0]   # e «não medido» não é a saída para tudo
     else:   # live-seq-last: fechou a última sessão da pasta: «não medido», nunca de novo «trabalhando»; e o retrato novo decide
         feed["main"] = [[core("busy")], []]; got = play(200, 1); ok = [x[1:] for x in got] == [("working", "live"), ("unmeasured", "live")] and got[1][0] == 20
         d, a = see(L(NOW + t[0]), [], now=NOW + t[0], age=-190); ok = ok and a["core"]["state"] == "absent" and a["core"]["row"] is None
@@ -88789,6 +88833,11 @@ elif check == "live-partial":   # falta uma das listas, ou ela veio torta: só e
     fake({}); d = C.LiveStates(C.SessionCache())(NOW); ok = ok and d["status"] == "unmeasured" and d["rows"] == [] and bool(d["reason"]) and "hub-cfg" not in d["reason"]
     fake({"main": good, "sumiu": []}); open(os.path.join(baton, "config-dirs.tsv"), "w").write(f"{root}/sumiu\n"); ok = ok and C.LiveStates(C.SessionCache())(NOW)["blind"] == {C.folder_label(f"{root}/sumiu")}
     os.unlink(os.path.join(baton, "config-dirs.tsv")); os.mkfifo(os.path.join(baton, "config-dirs.tsv")); ok = ok and "declaradas" in C.LiveStates(C.SessionCache())(NOW)["reason"]
+elif check == "live-clock":   # a lista e a resolução com a mesma hora: a de 20 s não vence entre uma e outra
+    import scene_server
+    real, C.LiveStates.__call__ = C.LiveStates.__call__, lambda self, now: time.sleep(0.3) or dict(lst(*ALL), ts=now - 19.9, at=A._iso(now - 19.9), age_s=19)
+    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, snap(BASE), p, operator=True, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
+    ok = json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state", timeout=10))["live"]["status"] == "measured"
 elif check == "live-scene":   # o /api/scene não lê a lista, e dá a mesma cena que o estado
     import scene_server
     n, real = [], C.LiveStates.__call__; C.LiveStates.__call__ = lambda *a: n.append(1) or real(*a); fake({"main": [proc("s-hub", "idle", "demo-hub")]}); path = snap(BASE)
@@ -88824,6 +88873,9 @@ elif check.startswith("away"):   # postos em outra máquina (KG-vps-744): um rep
     if check == "away-mirror":   # posto aqui e lá: tudo no daqui, uma vez; o de lá só aponta, e o rótulo dele vale aqui
         a = run(); far("hub-nb", "demo-hub", owner_labels=["plano"]); d = run()
         ok = d["counted_at"] == {"hub-nb": "hub"} and "hub-nb" not in d["totals"] and a["counted_at"] == {} and tot(d, "hub", "ready") == tot(a, "hub", "ready") + 1 == 3 and (tot(d, "hub", "prs"), tot(d, "hub", "merged_24h")) == (1, 1) and once(d) and "hub-nb" not in {i["actor"] for i in d["items"]} and not shape(d) and W.signature(a) != W.signature(dict(a, counted_at={"x": "hub"}))
+    elif check == "away-label":   # o rótulo do espelho cede ao posto que já o tem, derivado ou declarado: o card conta num só, e a fonte diz
+        ops["owner_labels"] = ["plano"]; far("hub-nb", "demo-hub", owner_labels=["Plano", "demo-curation", "so-meu", "demo-hub"]); put("backlog-cache", [card("X-4", "[plano] c"), card("X-5", "[demo-curation] d"), card("X-6", "[so-meu] e")]); d = run(); s = src(d, "card")
+        ok = {i["ref"]: i["actor"] for i in d["items"] if i["ref"].startswith("X-") and i["state"] == "ready"} == {"X-4": "ops", "X-5": "curation", "X-6": "hub"} and once(d) and s["status"] == "degraded" and "contado só lá: demo-curation, plano;" in s["reason"]
     elif check == "away-only":   # só lá: cards, PRs e, com clone aqui, merges; quem mediu é esta máquina
         lone = src(run(), "card")["reason"]; far("plan-nb", "demo-plan"); clone("demo-plan"); d = run(); mine = {i["kind"]: (i["ref"], i["station"]) for i in d["items"] if i["actor"] == "plan-nb"}
         ok = d["totals"].get("plan-nb") == {"in_progress": 0, "ready": 1, "prs": 1, "merged_24h": 1} and mine == {"card": ("X-3", spots[0]), "pr": (url("demo-plan", 4), spots[0]), "merge": (url("demo-plan", 8), spots[0])} and d["counted_at"] == {} and {s["machine"] for s in d["sources"]} == {None} and "demo-plan" in lone and "demo-plan" not in src(d, "card")["reason"] and once(d) and not shape(d)
@@ -89086,9 +89138,9 @@ WORKPY
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
+              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89109,7 +89161,7 @@ kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n        
 owner-labels~scene_work.py~                labels.setdefault(name, []).append(repo)\n            elif~                pass\n            elif
 owner-clash~scene_work.py~            if name not in ruled:~            if True:
 owner-clash~scene_work.py~            elif repo not in ruled[name]:~            elif True:
-owner-clash~scene_work.py~                clash.add(name)~                pass
+owner-clash~scene_work.py~            elif repo not in ruled[name]:~            elif False:
 owner-clash~scene_work.py~ or not labels_ok or clash)~ or not labels_ok)
 owner-labels~scene_work.py~            homeless |= c["owners"] or {"sem dono"}\n~
 public~scene_work.py~    if demo or not operator:~    if demo:
@@ -89222,7 +89274,15 @@ server-rev~scene_server.py~payload["work_ages"] = work_ages\n~pass\n
 server-rev~scene_server.py~                    if operator:   #~                    if True:   #
 away-mirror~scene_work.py~            if away:\n                mirrors[repo]~            if False:\n                mirrors[repo]
 away-mirror~scene_work.py~            if away:\n                mirrors[repo]~            if away:\n                split[repo] = [i for _, i in away]\n                mirrors[repo]
-away-mirror~scene_work.py~[*ids, *(mirrors or {}).get(repo, [])]~ids
+away-mirror~scene_work.py~    for repo, ids in sorted((mirrors or {}).items()):~    for repo, ids in ():
+away-label~scene_work.py~for i in ids for n in extra.get(i, [])}:\n            if name not in ruled:~for i in [*ids, *(mirrors or {}).get(repo, [])] for n in extra.get(i, [])}:\n            if name not in ruled:
+live-clock~scene_server.py~scene, tsv_path, now=now, memory~scene, tsv_path, memory
+live-seq-gone~adapter_baton_pulse.py~        ts = max(live["gone"]~        return None\n        ts = max(live["gone"]
+live-seq-gone~scene_calls.py~if sid not in seen and got[0] - g[0]~if got[0] - g[0]
+live-seq-random~adapter_baton_pulse.py~        ts = max(live["gone"]~        return None\n        ts = max(live["gone"]
+live-seq-gone~adapter_baton_pulse.py~, ts >= taken_at or row.get("ref") in live["gone"].get(f, {})))~, True))
+live-seq-random~adapter_baton_pulse.py~        elif r.get("ref") in lost and _folders(r):~        elif False:
+live-seq-random~scene_calls.py~ if take[turn] and now - take[turn][0] <= pulse.LIVE_FRESH_S else {})~ if take[turn] else {})
 away-mirror~scene_work.py~work["totals"], work.get("counted_at")]~work["totals"]]
 away-only~scene_work.py~        elif away:~        elif False:
 away-unmeasured~scene_work.py~if blind else ""~if False else ""
@@ -89234,7 +89294,7 @@ away-discover~scene_work.py~        if a.get("discovered") and "--" in a["statio
 away-public~scene_work.py~        return unmeasured(calls.DEMO if demo else PUBLIC)~        return dict(unmeasured(calls.DEMO if demo else PUBLIC), counted_at={i: "x" for _, i in away_of("demo-hub", scene, result)})
 live-states~adapter_baton_pulse.py~    if status == "busy":\n        cls = "ACTIVE"~    if False:\n        cls = "ACTIVE"
 live-states~adapter_baton_pulse.py~    elif not cls.startswith("IDLE_"):~    elif False:
-live-states~adapter_baton_pulse.py~            if not _folders(r) or not _folders(r) <= live["settled"]:~            if True:
+live-states~adapter_baton_pulse.py~            if left is None:~            if True:
 live-states~adapter_baton_pulse.py~            entry["state_from"] = {"source": "live" if by_list else "snapshot", "at": stamp["at"]~            entry["state_from"] = {"source": "live", "at": stamp["at"]
 live-queue~adapter_baton_pulse.py~if (row.get("queue") or "0") not in ("", "0") else~if False else
 live-queue~adapter_baton_pulse.py~if backlog not in ("", "—") else~if False else
@@ -89248,10 +89308,11 @@ live-unclear~adapter_baton_pulse.py~            if row and row.get("_unclear"):~
 live-empty~adapter_baton_pulse.py~                out.update(status="degraded", reason~                out.update(status="unmeasured", reason
 live-empty~adapter_baton_pulse.py~sorted(live["empty"] & here)~sorted(live["empty"])
 live-empty~adapter_baton_pulse.py~for x in sorted(live["blind"])]~for x in ()]
-live-empty~adapter_baton_pulse.py~(result["live"]["status"] == "measured" or ~(True or
-live-empty~adapter_baton_pulse.py~                gone.add(r.get("repo"))~                pass
+live-empty~adapter_baton_pulse.py~not hits and (whole or ~not hits and (True or
+live-seq-random~scene_calls.py~"whole": len(settled) == len(caches)~"whole": True
+live-empty~adapter_baton_pulse.py~                gone[r.get("repo")] = left[0] and ago(left[0])~                pass
 server-live-folder~adapter_baton_pulse.py~                out.update(status="degraded", reason~                out.update(status="unmeasured", reason
-live-settled~adapter_baton_pulse.py~ or not _folders(r) <= live["settled"]:~:
+live-settled~adapter_baton_pulse.py~if not folders or folders <= live["settled"]:~if True:
 live-detail~adapter_baton_pulse.py~row.get("idle_min") if rested else ""~row.get("idle_min")
 live-detail~adapter_baton_pulse.py~ and (s["busy_ts"] or 0) < taken_at - PULSE_SPAN_S~
 live-detail~adapter_baton_pulse.py~cls.startswith("IDLE_") and status~status
@@ -89270,7 +89331,7 @@ live-seq-retry~scene_calls.py~SESSIONS_RETRY if self.fails == 1 else SESSIONS_TT
 live-seq-retry~scene_calls.py~0 if value and all(map(session_id, value[1])) else~0 if value else
 live-seq-rest~adapter_baton_pulse.py~ and watched and~ and
 live-seq-rest~scene_calls.py~k[0] if whole else got[0]~k[0] if k else got[0]
-live-seq-last~scene_calls.py~lost=self._lost(dict(caches), []))~lost={})
+live-seq-last~scene_calls.py~lost=self._lost(dict(caches), [])~lost={}
 live-seq-last~scene_calls.py~                "lost": self._lost(dict(caches), merged.values()),~                "lost": {},
 live-lock~scene_calls.py~merged, since = {}, self._since()~merged, since = {}, {sid: k[sid][0] for k in self.known.values() for sid in k}
 live-lock~scene_calls.py~self._lost(None, [])~self._lost(list(self.known), [])
@@ -89291,7 +89352,7 @@ live-steady~adapter_baton_pulse.py~        elif now - live["ts"] > LIVE_FRESH_S:
 live-steady~adapter_baton_pulse.py~LIVE_FRESH_S = 20 ~LIVE_FRESH_S = 9 
 live-failed~adapter_baton_pulse.py~    out = {k: live[k] for k in ("status", "at", "age_s", "reason")}~    out = dict({k: live[k] for k in ("status", "at", "age_s", "reason")}, status="measured")
 live-degraded~adapter_baton_pulse.py~        if rows is None or frozen:~        if rows is None:
-live-unclear~adapter_baton_pulse.py~            if not _folders(r) or ~            if 
+live-unclear~adapter_baton_pulse.py~        return (None, True) if folders else None~        return None, True
 live-unclear~adapter_baton_pulse.py~        elif s["status"] is None:~        elif s["status"] is None and s.update(status="idle"):
 live-machine~adapter_baton_pulse.py~        if live is not None and machine is None:~        if live is not None:
 live-machine~adapter_baton_pulse.py~        if r.get("kind") != "session" or r.get("host") not in (None, "", this_host()):~        if r.get("kind") != "session":
@@ -89308,7 +89369,7 @@ live-partial~scene_calls.py~                blind.add(folder_label(path))\n~
 live-partial~scene_calls.py~        if not takes:~        if blind:
 live-partial~scene_calls.py~            if sid is None:\n~            if not sid: continue\n            if False:\n
 live-scene~scene_server.py~            if live_reader and calls:~            if live_reader:
-live-scene~scene_server.py~            live = last_live[0] ~            live = last_live[0] if calls else None 
+live-scene~scene_server.py~live = live or last_live[0]~live = live
 live-twice~scene_calls.py~if len({x[0] for x in known}) == 1 else None~if known else None
 live-twice~scene_calls.py~known = {x[:2] for x in xs if x[0]}~known = {x[:2] for x in xs}
 live-twice~scene_calls.py~ or next((x[1] for x in xs if x[1]), "")~
