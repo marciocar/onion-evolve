@@ -94,7 +94,7 @@ também (`state-color-reused-by-station`).
 |---|---|
 | `id`, `title` | obrigatórios |
 | `station` | `sala/estação`, que tem de existir (`unknown-station`) |
-| `owner_labels` | opcional: lista dos prefixos de dono, no título do card, que também são deste ator, como `[apelido]`; só o [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) a lê |
+| `owner_labels` | opcional: lista dos prefixos de dono, no título do card, que também são deste ator, como `[apelido]`; só o [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) a lê. O mesmo rótulo em dois atores reprova (`repeated-owner-label`) |
 | `binding` | `{source, kind, match, map}`; sem ele, `actor-without-binding` |
 | `absent_sentence` | opcional, até 80 caracteres: a frase deste posto quando nenhuma linha casa. Ela diz a causa verdadeira: «Ainda sem fonte de sinal» no posto que ninguém mede, «Sem sessão aberta agora» no da sessão que só fechou |
 
@@ -353,7 +353,10 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   atrasados, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
 - **O `card` soma o provider e o armazém local** e leva o pior status dos dois. Com um deles sem leitura sai `unmeasured`:
   os itens do outro ficam, e `in_progress` e `ready` saem `null`.
-- **Um repo com dois postos na cena** não tem linha em `totals` nem itens: não dá para saber de qual é o trabalho.
+- **Um repo com dois postos na cena** sai com os totais em `null` e sem itens: não dá para saber de qual é o trabalho.
+- **Dois checkouts do mesmo remoto** contam os merges uma vez, no posto em dia ou no que tem o nome do remoto. O outro sai
+  `null`, e o `reason` diz.
+- **Fonte `stale` mantém os números:** são os últimos conhecidos. A tela mostra o estado da fonte ao lado do número.
 - **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
   página aberta. O pedido não espera: até a primeira leitura acabar, `merge` e `card` saem `unmeasured`, com o
   motivo: a leitura em curso, a que falhou ou a que venceu.

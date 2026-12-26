@@ -85758,6 +85758,7 @@ s = copy.deepcopy(base); s["actors"][0]["binding"]["map"]["ACTIVE"] = "ghost"; w
 s = copy.deepcopy(base); s["actors"][0]["station"] = "sessions/ghost"; w("unknown-station", s)
 s = copy.deepcopy(base); s["states"]["idle"]["visual"]["pose"] = "dance"; w("shape", s)
 s = copy.deepcopy(base); s["actors"].append(copy.deepcopy(s["actors"][0])); w("duplicate-id", s)
+s = copy.deepcopy(base); s["actors"][0]["owner_labels"], s["actors"][1]["owner_labels"] = ["apelido"], ["Apelido"]; w("repeated-owner-label", s)
 s = copy.deepcopy(base); s["default_state"] = "ghost"; w("unknown-default", s)
 s = copy.deepcopy(base); s["states"] = [1]; w("wrong-type", s)
 # KG-76 (achado 3 do SAC-1154): kind que o pulso nunca emite, match vazio, classe fora das de sessão, cor de estado repetida, id com \n
@@ -85773,7 +85774,7 @@ PY
   if [ "${rc}" = "0" ]; then record_pass "scene: (a) a cena da demo passa no lint (rc 0)"
   else record_fail "scene: (a)" "demo reprovou: rc=${rc} $(_emit "${out}" | head -c 300)"; fi
   # (b) cada defeito nomeado reprova com o PRÓPRIO código (rc 1)
-  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape duplicate-id unknown-kind empty-match unknown-class state-color-repeated duplicate-key; do
+  for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station shape duplicate-id repeated-owner-label unknown-kind empty-match unknown-class state-color-repeated duplicate-key; do
     _sc_lint "${sc}/scene_lint.py" "${sb}/${code}.yaml"
     if [ "${rc}" = "1" ] && grep -q "scene-lint: ${code} " <<< "${out}"; then record_pass "scene: (b) ${code} reprova com o próprio código (rc 1)"
     else record_fail "scene: (b) ${code}" "esperado rc 1 com o código, veio rc=${rc}: $(_emit "${out}" | head -c 300)"; fi
@@ -85803,10 +85804,10 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
     local survived=""
     # o lint lê os kinds e as classes do adaptador (import tardio): a cópia do mutante precisa dele ao lado
     cp "${sc}/adapter_baton_pulse.py" "${sb}/mut/"
-    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station duplicate-id unknown-kind empty-match unknown-class state-color-repeated; do
+    for code in unknown-source actor-without-binding state-without-sentence source-without-stale-after state-color-reused-by-station unknown-state unknown-station duplicate-id repeated-owner-label unknown-kind empty-match unknown-class state-color-repeated; do
       _sc_lint "${sb}/mut/scene_lint.py" "${sb}/${code}.yaml"; [ "${rc}" = "0" ] || survived="${survived} ${code}(rc=${rc})"
     done
-    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 12 defeitos: os casos (b) dependem da regra"
+    if [ -z "${survived}" ]; then record_pass "scene: (d) mutante sem as regras deixa passar os 13 defeitos: os casos (b) dependem da regra"
     else record_fail "scene: (d) mutante" "o mutante ainda reprova:${survived}"; fi
   else record_fail "scene: (d)" "âncora do mutante não casou 1 vez no scene_lint.py"; fi
   # ── adaptador baton-pulse (fase 2) ──
@@ -88639,6 +88640,16 @@ if check == "shape":   # uma fonte por tipo, com o id de ator e o posto que a ce
 elif check == "ids":   # opaco, único no bloco e o mesmo depois de reiniciar com o mesmo sal; com outro sal, outro
     commit(R["demo-hub"], pr(5, "a"), 600); commit(R["demo-hub"], "feat: b (#6)", 500); a, b, c = (run(salt=x) for x in (b"s", b"s", b"t")); ids = [i["id"] for i in a["items"]]
     ok = len(ids) == len(set(ids)) == 7 and ids == [i["id"] for i in b["items"]] and not set(ids) & {i["id"] for i in c["items"]} and not shape(a)
+elif check == "same-card":   # o card que está nos dois caches entra uma vez, na faixa em andamento
+    put("backlog-cache", [card("X-1", "[core] andando"), card("X-2", "[core] pronto")]); d = run(); ok = [i["state"] for i in d["items"] if i["ref"] == "X-1"] == ["in_progress"] and tot(d, "core", "ready") == 1 == tot(d, "core", "in_progress")
+elif check == "card-age":   # a hora do card é a da mais velha das duas leituras
+    rd = W.Reader(R["demo-core"]); go = lambda at: src(W.project(scene, state(), None, NOW, operator=True, reader=rd, slow=dict(W.read_slow(rd.core, NOW), at=at)), "card")["age_s"]; ok = go(NOW - 200) == 200 and go(NOW) == 60
+elif check == "split-repo":   # repo com dois postos: os dois atores saem com null, e o motivo o nomeia
+    ops = next(x for x in scene["actors"] if x["id"] == "ops"); twin = dict(ops, id="ops-b", station=next(x["station"] for x in scene["actors"] if x["station"] != ops["station"])); scene["actors"].append(twin); d = run()
+    ok = all(set(d["totals"].get(a, {"x": 0}).values()) == {None} for a in ("ops", "ops-b")) and "sem total: demo-ops" in src(d, "card")["reason"] and tot(d, "core", "ready") == 1
+elif check == "fifo":   # um FIFO no lugar de um arquivo do pedido não trava a rota
+    os.mkfifo(os.path.join(baton, "owners.tsv")); os.unlink(os.path.join(cdir, "foreign-repos.txt")); os.mkfifo(os.path.join(cdir, "foreign-repos.txt")); os.makedirs(os.path.join(R["demo-core"], ".claude")); os.mkfifo(os.path.join(R["demo-core"], ".claude", ".onion-version"))
+    box_, t = [], threading.Thread(target=lambda: box_.append(run()), daemon=True); t.start(); t.join(20); ok = bool(box_) and src(box_[0], "card")["status"] == "degraded" and tot(box_[0], "hub", "prs") == 1
 elif check == "unknown-state":   # estado que não conheço: o item sai, a fonte degrada e o total não se sabe; o fechado é conhecido
     put("backlog-cache", [card("X-2", "[core] a"), card("X-3", "[core] b", "completed")]); a = run(); put("backlog-cache", [card("X-2", "[core] a"), card("X-3", "[core] b", "outro")]); b = run()
     ok = src(a, "card")["status"] == "measured" and src(b, "card")["status"] == "degraded" and "X-3" not in names(a) | names(b) and tot(a, "core", "ready") == 1 and tot(b, "core", "ready") is None
@@ -88735,6 +88746,17 @@ elif check == "merge-proof":   # fetch que falhou (arquivo vazio), de outra bran
     for line in ("", MAIN.replace("'main'", "'ramo'"), MAIN.replace("dono/{}", "outro/{}")):
         fetched(R["demo-ops"], line=line); d = run(); ok = ok and tot(d, "ops", "merged_24h") is None and src(d, "merge")["status"] == "degraded"
     git(R["demo-ops"], "config", "core.logAllRefUpdates", "true"); commit(R["demo-ops"], pr(5, "t"), 300); d = run(); ok = ok and tot(d, "ops", "merged_24h") == 1 and src(d, "merge")["status"] == "measured"
+elif check == "merge-real":   # com o git de verdade: o fetch sem novidade prova; o de outra branch e o que falha, não
+    r, up = R["demo-ops"], os.path.join(root, "up"); os.makedirs(up); git(up, "init", "-q", "-b", "main"); git(up, "commit", "-q", "--allow-empty", "-m", "a (#1)", at=NOW - 9e4 // 1); git(up, "branch", "ramo")
+    git(r, "config", "remote.origin.url", up); git(r, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"); git(r, "fetch", "-q", "origin"); fetched(r, 9000); a = tot(run(), "ops", "merged_24h")
+    git(r, "fetch", "-q", "origin"); b = tot(run(), "ops", "merged_24h"); git(r, "fetch", "-q", "origin", "ramo"); c = tot(run(), "ops", "merged_24h"); git(r, "fetch", "-q", "origin"); e = tot(run(), "ops", "merged_24h")
+    os.rename(up, up + "-fora"); bad = subprocess.run(["git", "-C", r, "fetch", "-q", "origin"], capture_output=True).returncode; ok = [a, b, c, e, tot(run(), "ops", "merged_24h")] == [None, 0, None, 0, None] and bad != 0
+elif check == "merge-full":   # log cortado no teto: o total não se sabe
+    W.LOG_MAX = 3; [commit(R["demo-hub"], pr(n, "t"), 900 - n) for n in (5, 6, 7, 8)]; d = run(); ok = tot(d, "hub", "merged_24h") is None and src(d, "merge")["status"] == "degraded" and len(got(d, "merge", "hub")) == 3 and tot(d, "core", "merged_24h") == 0
+elif check == "merge-twins":   # dois checkouts do mesmo remoto contam uma vez, no posto com o nome dele; atrasado este, no outro
+    git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/dono/demo-hub.git"); hub = MAIN.replace("{}", "demo-hub"); fetched(R["demo-ops"], line=hub); [commit(R[n], pr(5, "t"), 500) for n in ("demo-hub", "demo-ops")]; d = run()
+    ok = got(d, "merge") == [(url("demo-hub", 5), "merged")] == got(d, "merge", "hub") and tot(d, "hub", "merged_24h") == 1 and tot(d, "ops", "merged_24h") is None and "contado lá: ops" in src(d, "merge")["reason"]
+    fetched(R["demo-hub"], 9000); d = run(); ok = ok and tot(d, "ops", "merged_24h") == 1 and tot(d, "hub", "merged_24h") is None and got(d, "merge", "hub") == []
 elif check == "merge-torn":   # separador de campo no texto do commit não abre registro, e um repo torto não derruba os outros
     commit(R["demo-hub"], pr(5, "t") + "\n\n\x1e%d\x1fabc\x1fa b\x1fMerge pull request #66 from x/y" % (NOW - 100), 500); d = run(); ok = got(d, "merge", "hub") == [(url("demo-hub", 5), "merged")] and tot(d, "hub", "merged_24h") == 1
     real = W.read_log
@@ -88819,7 +88841,7 @@ WORKPY
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
@@ -88905,6 +88927,16 @@ merge-proof~scene_work.py~if "\tbranch 'main' of " in ln and (~if (
 merge-proof~scene_work.py~(slug is None or re.search(re.escape(slug) + r"(?:\.git)?/?$", ln))~True
 merge-proof~scene_work.py~        stamps += [float(m.group(1))~        [float(m.group(1))
 merge-torn~scene_work.py~    except (ValueError, OverflowError):\n        return None\n\n\ndef read_slow~    except KeyError:\n        return None\n\n\ndef read_slow
+merge-real~scene_work.py~if "\tbranch 'main' of " in ln and (~if (
+merge-real~scene_work.py~                stamps.append(st.st_mtime)~                pass
+merge-full~scene_work.py~or log["plain"] or log["full"]~or log["plain"]
+merge-twins~scene_work.py~            if repo in twins:~            if False:
+merge-twins~scene_work.py~(r in late, r != ~(r != 
+same-card~scene_work.py~ or c["ref"] in refs:~:
+card-age~scene_work.py~    if card_src["at"] and local is not None and~    if False and
+split-repo~scene_work.py~ + [i for ids in split.values() for i in ids]}~}
+split-repo~scene_work.py~] if split else []~] if None else []
+fifo~scene_work.py~os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC~os.O_RDONLY | os.O_CLOEXEC
 merge-torn~scene_work.py~out.split("\0")~out.replace("\x1e", "\0").replace("\x1f", "\0").split("\0")
 merge-missing~scene_work.py~len(read) < len(seats) or slow["paths"] is None~False
 no-network~scene_work.py~    out = _run(["git", "-C", path, "log",~    _run(["git", "-C", path, "fetch"], None, 5)\n    out = _run(["git", "-C", path, "log",

@@ -164,8 +164,8 @@ class Core:
     def is_source(self):
         """Sem carimbo .onion-version, é a fonte (a convenção do pulso)."""
         try:
-            with open(os.path.join(self.checkout, ".claude", ".onion-version"), encoding="utf-8") as fh:
-                role = re.search(r'^\s*role:\s*"?([a-z-]+)', fh.read(), re.M)
+            text = _read(os.path.join(self.checkout, ".claude", ".onion-version"))[1].decode("utf-8")
+            role = re.search(r'^\s*role:\s*"?([a-z-]+)', text, re.M)
             return bool(role) and role.group(1) == "source"
         except (OSError, UnicodeDecodeError):
             return True
@@ -332,7 +332,7 @@ def read_log(path, now):
         if (number or sha) not in seen:   # dois commits com o número do mesmo PR são um merge; o log traz o mais novo antes
             seen.add(number or sha)
             merges.append({"ref": ref, "at": int(when), "title": title})
-    return {"merges": merges, "plain": plain, "full": len(records) >= LOG_MAX, "fetched": _updated(common.strip(), slug)}
+    return {"merges": merges, "plain": plain, "full": len(records) >= LOG_MAX, "fetched": _updated(common.strip(), slug), "slug": slug}
 
 
 def _safe_log(path, now):
@@ -397,17 +397,19 @@ class Reader:
 
 # ── postos ──
 def seats_of(scene, result):
-    """{repo: (posto, ator)} dos repos com um posto só nesta máquina."""
+    """({repo: (posto, ator, ids)} dos repos com um posto só nesta máquina, {repo: ids} dos que têm mais de um)."""
     repos = {((a.get("binding") or {}).get("match") or {}).get("repo") for a in scene.get("actors") or []}
     actors = (result or {}).get("actors") or []
     repos |= {a["title"][len("Sessão "):].partition(" · ")[0] for a in actors if a.get("discovered") and a["title"].startswith("Sessão ")}
     live = [a["id"] for a in actors if a.get("class") not in (None, "UNREACHABLE")]
-    seats = {}
+    seats, split = {}, {}
     for repo in sorted(r for r in repos if isinstance(r, str) and r):
         station, ids = calls.seat_of(repo, scene, result, True)
         if station and ids:   # o mesmo ator que o calls acende: o primeiro do repo com sessão viva
             seats[repo] = (station, next((i for i in live if i in ids), sorted(ids)[0]), ids)
-    return seats
+        elif found := calls.places_of(repo, scene, result):
+            split[repo] = sorted(f[2] for f in found)
+    return seats, split
 
 
 def labels_of(scene, seats, core, paths, result):
@@ -456,9 +458,9 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    seats = seats_of(scene, result)
+    seats, split = seats_of(scene, result)
     labels, labels_ok = labels_of(scene, seats, core, slow["paths"], result)
-    totals = {actor: {"in_progress": None, "ready": None, "prs": None, "merged_24h": None} for _, actor, _ in seats.values()}
+    totals = {actor: {"in_progress": None, "ready": None, "prs": None, "merged_24h": None} for actor in [s[1] for s in seats.values()] + [i for ids in split.values() for i in ids]}
     items = []
 
     def add(kind, repo, ref, label, state, since):
@@ -497,6 +499,9 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         local_why += [f"sem posto na cena: {lost} ({', '.join(sorted(homeless)[:LABELS_SHOWN])}{', …' if len(homeless) > LABELS_SHOWN else ''})"] if lost else []
         local_why += ["desde quando o card está pronto não é medido"]
         local_why += ["há card em andamento sem a hora em que começou"] if any(c["lane"] == "in_progress" and not c["since"] for c in cards + local_cards) else []
+    if card_src["at"] and local is not None and slow["at"] < _dt.datetime.fromisoformat(card_src["at"]).timestamp():   # a hora é a da mais velha
+        card_src.update(at=pulse._iso(slow["at"]), age_s=max(0, int(now - slow["at"])))
+    local_why += [f"repo com mais de um posto, sem total: {', '.join(split)}"] if split else []
     card_src["reason"] = "; ".join(x for x in (card_src["reason"], *local_why) if x)
     for repo, (_, actor, _) in seats.items():
         lanes = by_seat.get(repo, {"in_progress": [], "ready": []})
@@ -554,7 +559,14 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         partial = len(read) < len(seats) or slow["paths"] is None or late or plain or any(log["full"] for log in read.values())
         merge_src = _source("merge", "stale" if len(late) == len(read) else "degraded" if partial else "measured", "; ".join(notes),
                             pulse._iso(min(stamps)) if stamps else None, _aged(min(stamps), now)[1] if stamps else None)
+        same = {}   # dois checkouts do mesmo remoto são os mesmos merges: contam no posto em dia, ou no que tem o nome do remoto
+        for repo in sorted(read, key=lambda r: (r in late, r != (read[r]["slug"] or "").rpartition("/")[2], r)):
+            same.setdefault(read[repo]["slug"] or repo, []).append(repo)
+        twins = {repo for repos in same.values() for repo in repos[1:]}
+        merge_src["reason"] += f"; mesmo remoto de outro posto, contado lá: {', '.join(sorted(seats[r][1] for r in twins))}" if twins else ""
         for repo, log in read.items():
+            if repo in twins:
+                continue
             recent = sorted((m for m in log["merges"] if m["at"] >= now - DAY_S), key=lambda m: -m["at"])
             totals[seats[repo][1]]["merged_24h"] = None if repo in late or log["plain"] or log["full"] else len(recent)
             for m in recent[:MERGED_MAX]:

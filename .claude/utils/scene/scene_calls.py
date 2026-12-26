@@ -447,10 +447,8 @@ def read_sessions(now, reader=None):
     return _source("session", "degraded" if unknown or clash or rest else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
 
 
-def seat_of(repo, scene, result, operator):
-    """(posto, ids dos atores do repo nele) DESTA máquina, ou (None, []) sem posto ou com mais de um. O do discover só sai ao operador."""
-    if not repo:
-        return None, []
+def places_of(repo, scene, result):
+    """{(posto, declarado à mão?, id do ator)} do repo DESTA máquina."""
     srcs, found = scene.get("sources") or {}, set()
     for a in scene.get("actors") or []:
         b = a.get("binding") or {}
@@ -462,6 +460,12 @@ def seat_of(repo, scene, result, operator):
         title = f"Sessão {repo}"
         if a.get("discovered") and "--" not in a["station"] and (a["title"] == title or a["title"].startswith(title + " · ")):
             found.add((a["station"], False, a["id"]))
+    return found
+
+
+def seat_of(repo, scene, result, operator):
+    """(posto, ids dos atores do repo nele) DESTA máquina, ou (None, []) sem posto ou com mais de um. O do discover só sai ao operador."""
+    found = places_of(repo, scene, result) if repo else set()
     if len({f[:2] for f in found}) != 1:
         return None, []
     station, declared, _ = next(iter(found))
