@@ -89303,9 +89303,9 @@ def git(repo, *a, at=NOW):
     return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True, text=True, env=env).stdout.strip()
 def commit(repo, msg, age):
     git(repo, "commit", "-q", "--allow-empty", "-m", msg, at=NOW - age); git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-MAIN = "0" * 40 + "\t\tbranch 'main' of https://github.com/dono/{}\n"
-def fetched(repo, age=60, where=".git/FETCH_HEAD", line=MAIN):
-    p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(line.format(os.path.basename(repo))); os.utime(p, (NOW - age, NOW - age))
+MAIN = "{sha}\t\tbranch 'main' of https://github.com/dono/{name}\n"
+def fetched(repo, age=60, where=".git/FETCH_HEAD", line=MAIN, sha=None):
+    p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(line.format(name=os.path.basename(repo), sha=sha or git(repo, "rev-parse", "refs/remotes/origin/main"))); os.utime(p, (NOW - age, NOW - age))
 def pr(n, title): return f"Merge pull request #{n} from dono/ramo\n\n{title}"
 R = {}
 for name in ("demo-core", "demo-hub", "demo-ops", "demo-curation"):
@@ -89429,6 +89429,10 @@ elif check == "split-repo":   # repo com dois postos: os dois atores saem com nu
 elif check == "fifo":   # um FIFO no lugar de um arquivo do pedido não trava a rota
     os.mkfifo(os.path.join(baton, "owners.tsv")); os.unlink(os.path.join(cdir, "foreign-repos.txt")); os.mkfifo(os.path.join(cdir, "foreign-repos.txt")); os.makedirs(os.path.join(R["demo-core"], ".claude")); os.mkfifo(os.path.join(R["demo-core"], ".claude", ".onion-version"))
     box_, t = [], threading.Thread(target=lambda: box_.append(run()), daemon=True); t.start(); t.join(20); ok = bool(box_) and src(box_[0], "card")["status"] == "degraded" and tot(box_[0], "hub", "prs") == 1
+elif check == "owner-clash":   # owner_labels que já é de outro posto, pelo nome ou pelo owners.tsv: conta só nele, e a fonte degrada e o nomeia
+    ops = next(x for x in scene["actors"] if x["id"] == "ops"); ops["owner_labels"] = ["Demo-Hub", "demo-ops", "novo"]; put("backlog-cache", [card("X-2", "[demo-hub] a"), card("X-3", "[novo] b"), card("X-4", "[demo-ops] c")]); d = run(); s = src(d, "card")
+    ok = tot(d, "hub", "ready") == 2 and tot(d, "ops", "ready") == 2 and s["status"] == "degraded" and "contado só lá: demo-hub;" in s["reason"]
+    open(os.path.join(baton, "owners.tsv"), "w").write("demo-hub\tnovo\n"); d = run(); ok = ok and tot(d, "hub", "ready") == 1 and tot(d, "ops", "ready") == 3 and "contado só lá: novo;" in src(d, "card")["reason"]
 elif check == "unknown-state":   # estado que não conheço: o item sai, a fonte degrada e o total não se sabe; o fechado é conhecido
     put("backlog-cache", [card("X-2", "[core] a"), card("X-3", "[core] b", "completed")]); a = run(); put("backlog-cache", [card("X-2", "[core] a"), card("X-3", "[core] b", "outro")]); b = run()
     ok = src(a, "card")["status"] == "measured" and src(b, "card")["status"] == "degraded" and "X-3" not in names(a) | names(b) and tot(a, "core", "ready") == 1 and tot(b, "core", "ready") is None
@@ -89530,9 +89534,15 @@ elif check == "merge-fetch":   # a hora é a da leitura mais velha entre os post
     fetched(R["demo-ops"], 9000, ".git/worktrees/w/FETCH_HEAD"); commit(R["demo-hub"], pr(5, "t"), 500); d = run(); ok = ok and src(d, "merge")["status"] == "stale" and src(d, "merge")["age_s"] == 9000 and len(got(d, "merge")) == 1 and tot(d, "hub", "merged_24h") is None
 elif check == "merge-proof":   # fetch que falhou (arquivo vazio), de outra branch ou de outro repo não prova o main; o push, no reflog, prova
     ok = True
-    for line in ("", MAIN.replace("'main'", "'ramo'"), MAIN.replace("dono/{}", "outro/{}")):
+    for line in ("", MAIN.replace("'main'", "'ramo'"), MAIN.replace("dono/", "outro/")):
         fetched(R["demo-ops"], line=line); d = run(); ok = ok and tot(d, "ops", "merged_24h") is None and src(d, "merge")["status"] == "degraded"
     git(R["demo-ops"], "config", "core.logAllRefUpdates", "true"); commit(R["demo-ops"], pr(5, "t"), 300); d = run(); ok = ok and tot(d, "ops", "merged_24h") == 1 and src(d, "merge")["status"] == "measured"
+elif check == "merge-url":   # o fetch por URL traz o main sem mover origin/main: o sha de fora dele não prova; o ancestral prova
+    r = R["demo-ops"]; old = git(r, "rev-parse", "HEAD"); ahead = git(r, "commit-tree", git(r, "rev-parse", "HEAD^{tree}"), "-p", old, "-m", "novo (#9)"); ok = True
+    for sha in (ahead, "0" * 40, "--all"):
+        fetched(r, sha=sha); d = run(); ok = ok and tot(d, "ops", "merged_24h") is None and "atualizado há pouco: ops" in src(d, "merge")["reason"]
+    commit(r, pr(5, "t"), 300); fetched(r, sha=old); ok = ok and tot(run(), "ops", "merged_24h") == 1
+    fetched(r, 30, ".git/worktrees/w/FETCH_HEAD", sha=ahead); d = run(); ok = ok and tot(d, "ops", "merged_24h") == 1 and src(d, "merge")["age_s"] == 60
 elif check == "merge-real":   # com o git de verdade: o fetch sem novidade prova; o de outra branch e o que falha, não
     r, up = R["demo-ops"], os.path.join(root, "up"); os.makedirs(up); git(up, "init", "-q", "-b", "main"); git(up, "commit", "-q", "--allow-empty", "-m", "a (#1)", at=NOW - 9e4 // 1); git(up, "branch", "ramo")
     git(r, "config", "remote.origin.url", up); git(r, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*"); git(r, "fetch", "-q", "origin"); fetched(r, 9000); a = tot(run(), "ops", "merged_24h")
@@ -89541,7 +89551,7 @@ elif check == "merge-real":   # com o git de verdade: o fetch sem novidade prova
 elif check == "merge-full":   # log cortado no teto: o total não se sabe
     W.LOG_MAX = 3; [commit(R["demo-hub"], pr(n, "t"), 900 - n) for n in (5, 6, 7, 8)]; d = run(); ok = tot(d, "hub", "merged_24h") is None and src(d, "merge")["status"] == "degraded" and len(got(d, "merge", "hub")) == 3 and tot(d, "core", "merged_24h") == 0
 elif check == "merge-twins":   # dois checkouts do mesmo remoto contam uma vez, no posto com o nome dele; atrasado este, no outro
-    git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/dono/demo-hub.git"); hub = MAIN.replace("{}", "demo-hub"); fetched(R["demo-ops"], line=hub); [commit(R[n], pr(5, "t"), 500) for n in ("demo-hub", "demo-ops")]; d = run()
+    git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/dono/demo-hub.git"); hub = MAIN.replace("{name}", "demo-hub"); fetched(R["demo-ops"], line=hub); [commit(R[n], pr(5, "t"), 500) for n in ("demo-hub", "demo-ops")]; d = run()
     ok = got(d, "merge") == [(url("demo-hub", 5), "merged")] == got(d, "merge", "hub") and tot(d, "hub", "merged_24h") == 1 and tot(d, "ops", "merged_24h") is None and "contado lá: ops" in src(d, "merge")["reason"]
     fetched(R["demo-hub"], 9000); d = run(); ok = ok and tot(d, "ops", "merged_24h") == 1 and tot(d, "hub", "merged_24h") is None and got(d, "merge", "hub") == []
 elif check == "merge-torn":   # separador de campo no texto do commit não abre registro, e um repo torto não derruba os outros
@@ -89647,8 +89657,8 @@ WORKPY
   }
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
-  for kw_c in shape ids id-forms kind-closed owner-labels unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+  for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
+              pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
               live-states live-queue live-parked live-new live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
@@ -89668,7 +89678,11 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
   done <<'KW'
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
 kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n          "machine"~["card", "local-card", "pr", "merge"]},\n          "machine"
-owner-labels~scene_work.py~        names |= {name for i in ids for name in extra.get(i, [])}\n~
+owner-labels~scene_work.py~                labels.setdefault(name, []).append(repo)\n            elif~                pass\n            elif
+owner-clash~scene_work.py~            if name not in ruled:~            if True:
+owner-clash~scene_work.py~            elif repo not in ruled[name]:~            elif True:
+owner-clash~scene_work.py~                clash.add(name)~                pass
+owner-clash~scene_work.py~ or not labels_ok or clash)~ or not labels_ok)
 owner-labels~scene_work.py~            homeless |= c["owners"] or {"sem dono"}\n~
 public~scene_work.py~    if demo or not operator:~    if demo:
 demo~scene_work.py~    if demo or not operator:~    if not operator:
@@ -89742,7 +89756,9 @@ merge-proof~scene_work.py~(slug is None or re.search(re.escape(slug) + r"(?:\.gi
 merge-proof~scene_work.py~        stamps += [float(m.group(1))~        [float(m.group(1))
 merge-torn~scene_work.py~    except (ValueError, OverflowError):\n        return None\n\n\ndef read_slow~    except KeyError:\n        return None\n\n\ndef read_slow
 merge-real~scene_work.py~if "\tbranch 'main' of " in ln and (~if (
-merge-real~scene_work.py~                stamps.append(st.st_mtime)~                pass
+merge-real~scene_work.py~            stamps.append(mtime)~            pass
+merge-url~scene_work.py~"--is-ancestor", sha, "refs/remotes/origin/main"], None, 5) is not None:~"--is-ancestor", sha, "refs/remotes/origin/main"], None, 5) != 0:
+merge-url~scene_work.py~for mtime, sha in sorted(heads, reverse=True):~for mtime, sha in sorted(heads, reverse=True)[:1]:
 merge-full~scene_work.py~or log["plain"] or log["full"]~or log["plain"]
 merge-twins~scene_work.py~            if repo in twins:~            if False:
 merge-twins~scene_work.py~(r in late, r != ~(r != 
