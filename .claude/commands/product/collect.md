@@ -47,7 +47,8 @@ Quando o usuário apresentar uma nova task para coletar, você irá:
 - **Origem e freio de entrada** (SAC-1295): todo `item.create` leva `--origin pedido|achado|ideia|subtarefa` (sem ela,
   rc 1 e nada criado). Com o saldo de 7 dias positivo (entra mais card do que sai), card `[core]` de `achado` ou
   `ideia` em prioridade baixa só abre com `--replaces <id>` (o card que este fecha ou junta) ou prioridade 1/2. Repo com
-  a chave `ops/backlog-brake-owners.txt` freia card de todo dono, e nele o `--replaces` **fecha** o card trocado. Antes
+  a chave `ops/backlog-brake-owners.txt` (core-only) freia card de todo dono, e nele o `--replaces` **fecha** o card
+  trocado (nunca pedido do maestro; card sem origem só depois de lido inteiro, com `--replaced-read "<razão>"`). Antes
   de abrir, pergunte se cabe como comentário num card aberto. Doutrina: `docs/knowledge-base/concepts/backlog-inflow-brake.md`.
 
 Salvar a task no gerenciador de tarefas configurado (via Task Manager abstraction), com o `--related` ou o

@@ -62,7 +62,11 @@ if a[:1] == ["item.read"]:
     if a[1].startswith("KG-"):      # card local: só o armazém local o conhece
         print("tm (stub): card não encontrado", file=sys.stderr)
         sys.exit(1)
-    card = {"identifier": a[1], "title": "Card velho", "state": {"type": "backlog"}, "description": "Origem: achado"}
+    card = {"identifier": a[1], "title": "Card velho", "state": {"type": "backlog"}, "description": "Origem: achado",
+            "priority": 0, "parent": None, "comments": [], "hierarchy": {"subtasks": [], "truncated": False},
+            **json.loads(os.environ.get("STUB_CARD", "{}"))}
+    for gone in os.environ.get("STUB_CARD_DROP", "").split():
+        card.pop(gone)
     if broken == "started" and "item.read" in seen:   # alguém o começou entre a conferência e o fechamento
         card["state"] = {"type": "started"}
     print(json.dumps(card))
@@ -194,7 +198,7 @@ class World:
 
     def refusals_file(self):
         d = os.path.join(self.state, "onion", "backlog-brake")
-        names = os.listdir(d) if os.path.isdir(d) else []
+        names = [n for n in os.listdir(d) if n.endswith(".jsonl")] if os.path.isdir(d) else []
         return os.path.join(d, names[0]) if names else None
 
     def run(self, *args, direct=False, sub="", origin=True):
@@ -991,15 +995,23 @@ def c_wide_key(tm=None):
     return ""
 
 
+SECURITY_TITLES = (
+    "[factory] Vazamento no xilofone", "Credenciais do xilofone", "CVE-2026-1 no xilofone", "Falha de segurança no xilofone",
+    "[factory] Security hole in xylophone", "Token do xilofone no log", "Injeção de comando no xilofone",
+    "Chave privada do xilofone", "Chave de API do xilofone", "api_key do xilofone", "Xilofone exposto na rede",
+    "Vulnerabilidade no xilofone")
+
+
 def c_wide_security(tm=None):
     w = World(tm, stub="ok", env={"STUB_LIST": "pos"}, key=WIDE)
-    for t in ("[factory] Vazamento no xilofone", "Credenciais do xilofone expostas", "CVE-2026-1 no xilofone"):
+    for t in SECURITY_TITLES:
         rc, out, err = w.run("item.create", "--title", t, "--origin", "achado")
         if (out or {}).get("gate") != "create-search" or "título de segurança" not in err:
             return f"«{t}» é de segurança, passa e a saída diz: rc {rc}, {out} ({err[:140]})"
-    rc, out, _ = w.run("item.create", "--title", "Segredaria do xilofone", "--origin", "achado")
-    if (out or {}).get("gate") != "create-brake":
-        return f"a palavra de segurança é inteira: rc {rc}, {out}"
+    for t in ("Segredaria do xilofone", "Chave do xilofone", "Tokenizador do xilofone"):
+        rc, out, _ = w.run("item.create", "--title", t, "--origin", "achado")
+        if (out or {}).get("gate") != "create-brake":
+            return f"«{t}» não é de segurança, a palavra é inteira: rc {rc}, {out}"
     w.key = None
     rc, out, _ = w.run("item.create", "--title", "[core] Vazamento no xilofone", "--origin", "achado")
     if (out or {}).get("gate") != "create-brake":
@@ -1038,7 +1050,7 @@ def c_replaces(tm=None):
     if f"tm.sh status.transition {old} Backlog" not in err or f"Substitui: {old}" not in _kg_read(w, new)["description"]:
         return f"a saída diz como reabrir e o corpo grava «Substitui»: {err[-300:]}"
     w.key = None      # sem a chave (o adotante), o --replaces só vai no corpo, como antes
-    keep = _kg_seed(w, "Hipopótamo antigo")
+    keep = _kg_seed(w, "Hipopótamo antigo", "--description", "Pedido do maestro")
     rc, out, err = w.run("item.create", "--title", "Ornitorrinco amarelo", "--origin", "achado", "--no-match", "x",
                          "--replaces", keep)
     if rc != 0 or "replaced" in out or _kg_read(w, keep)["state"]["type"] != "backlog":
@@ -1046,28 +1058,140 @@ def c_replaces(tm=None):
     return ""
 
 
+OK_BODY = ("--description", "corpo\n\nOrigem: achado")
+NEW = ["item.create", "--title", "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra"]
+
+
+def _refused(w, key, why, *extra):
+    """A troca de `key` tem de ser recusada por `why`, sem criar nem tocar no card."""
+    before = len(w.cards())
+    rc, out, err = w.run(*NEW, "--replaces", key, *extra)
+    if rc != 1 or (out or {}).get("gate") != "create-replaces" or why not in (out or {}).get("reason", ""):
+        return f"trocar card que {why} tem de ser recusado (rc 1): rc {rc}, {out} ({err[-160:]})"
+    card = _kg_read(w, key)
+    if len(w.cards()) != before or card["state"]["type"] == "canceled" or any("troca" in c["body"] for c in card["comments"]):
+        return f"a recusa ({why}) criou card ou mexeu no trocado"
+    return ""
+
+
 def c_replaces_refused(tm=None):
     w = World(tm, key=WIDE)
-    ids = {"andamento": _kg_seed(w, "Girafa um", "--state", "In Progress"), "fechado": _kg_seed(w, "Girafa dois", "--state", "Done"),
-           "pedido": _kg_seed(w, "Girafa três", "--description", "x\n\n**Origem:** pedido"),
-           "segurança": _kg_seed(w, "Senha da girafa"), "subtarefa aberta": _kg_seed(w, "Girafa mãe")}
-    _kg_seed(w, "Girafa filha", "--parent", ids["subtarefa aberta"])
-    before = len(w.cards())
-    base = ["item.create", "--title", "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra"]
+    ids = {"está em andamento": _kg_seed(w, "Girafa um", "--state", "In Progress", *OK_BODY),
+           "já está fechado": _kg_seed(w, "Girafa dois", "--state", "Done", *OK_BODY),
+           "é de segurança": _kg_seed(w, "Falha de segurança na girafa", *OK_BODY),
+           "tem prioridade 1": _kg_seed(w, "Girafa urgente", "--priority", "1", *OK_BODY),
+           "tem prioridade 2": _kg_seed(w, "Girafa alta", "--priority", "2", *OK_BODY)}
     for why, key in ids.items():
-        rc, out, err = w.run(*base, "--replaces", key)
-        if rc != 1 or (out or {}).get("gate") != "create-replaces" or why not in (out or {}).get("reason", ""):
-            return f"trocar {why} tem de ser recusado (rc 1): rc {rc}, {out} ({err[:160]})"
-        if _kg_read(w, key)["comments"]:
-            return f"a recusa ({why}) mexeu no card"
-    rc, _, err = w.run(*base, "--replaces", "KG-99")
+        msg = _refused(w, key, why)
+        if msg:
+            return msg
+    rc, _, err = w.run(*NEW, "--replaces", "KG-99")
     if rc != 2 or "não existe ou não se leu" not in err:
         return f"trocado que não existe tem de sair rc 2: rc {rc} ({err[:160]})"
-    rc, _, err = w.run(*base, "--replaces", ids["segurança"], "--parent", ids["segurança"])
+    key = ids["é de segurança"]
+    rc, _, err = w.run(*NEW, "--replaces", key, "--parent", key)
     if rc != 2 or "mãe do card novo" not in err:
         return f"trocar a própria mãe tem de sair rc 2: rc {rc} ({err[:160]})"
-    if len(w.cards()) != before:
-        return "a recusa criou card"
+    path = w.refusals_file()
+    rows = open(path, encoding="utf-8").read().splitlines() if path else []
+    if len(rows) != 5 or json.loads(rows[0])["title"] != "Zebra xilofone quântico":
+        return f"a recusa da troca também entra no registro: {rows}"
+    return ""
+
+
+def c_replaces_request(tm=None):
+    """Pedido do maestro nunca é cancelado: pela origem, pelo texto, pelo comentário ou pela mãe; a flag não vence."""
+    w = World(tm, key=WIDE)
+    read = ("--replaced-read", "li o card inteiro, e o novo o cobre")
+    mother = _kg_seed(w, "Hiena mãe", "--description", "**Origem:** pedido")
+    told = _kg_seed(w, "Hiena avó", "--description", "Palavra do maestro em 13/12: fazer")
+    middle = _kg_seed(w, "Hiena do meio", "--parent", told, *OK_BODY)
+    noted = _kg_seed(w, "Hiena comentada", *OK_BODY)
+    w.run("comment.add", noted, "Decisão do maestro (26/12): estreita")
+    cases = [(_kg_seed(w, "Hiena pedida", "--description", "x\n\nOrigem: pedido"), "é pedido"), (mother, "é pedido"), (_kg_seed(w, "Hiena filha", "--parent", mother, *OK_BODY), "é pedido"),
+             (_kg_seed(w, "Hiena texto", "--description", "Pedido do maestro (10/12)\n\nOrigem: achado"), "cita o maestro"),
+             (_kg_seed(w, "Hiena neta", "--parent", middle, *OK_BODY), "cita o maestro"), (noted, "cita o maestro")]
+    for key, why in cases:
+        for extra in ((), read):
+            msg = _refused(w, key, why, *extra)
+            if msg:
+                return msg
+    bare = _kg_seed(w, "Hiena sem origem", "--description", "corpo")
+    msg = _refused(w, bare, "não declara a origem")
+    if msg:
+        return msg
+    for extra in (["--replaced-read"], ["--replaced-read", "--parent"], [*read, *read], ["--replaced-read", "   "]):
+        rc, _, err = w.run(*NEW, "--replaces", bare, *extra)
+        if rc != 2 or "Traceback" in err:
+            return f"--replaced-read torta {extra} tem de sair rc 2: rc {rc} ({err[-160:]})"
+    rc, _, err = w.run(*NEW, *read)
+    if rc != 2 or "só vale com --replaces" not in err:
+        return f"--replaced-read sem --replaces tem de sair rc 2: rc {rc} ({err[-160:]})"
+    rc, out, err = w.run(*NEW, "--replaces", bare, *read)
+    card = _kg_read(w, bare)
+    if rc != 0 or card["state"]["type"] != "canceled" or read[1] not in card["comments"][0]["body"]:
+        return f"sem origem, a flag solta e a razão vai no comentário: rc {rc}, {card['state']}, {card['comments']} ({err[-160:]})"
+    return ""
+
+
+def c_replaces_tree(tm=None):
+    """Subtarefa aberta em qualquer nível barra; hierarquia, comentários ou prioridade que não vieram inteiros: rc 2."""
+    w = World(tm, key=WIDE)
+    top = _kg_seed(w, "Lontra mãe", *OK_BODY)
+    mid = _kg_seed(w, "Lontra filha", "--parent", top, "--state", "Done")
+    leaf = _kg_seed(w, "Lontra neta", "--parent", mid)
+    msg = _refused(w, top, "tem subtarefa aberta (KG-3)")
+    if msg:
+        return msg
+    w.run("status.transition", leaf, "Done")
+    rc, out, err = w.run(*NEW, "--replaces", top)
+    if rc != 0 or not out["replaced"]["closed"]:
+        return f"com a neta fechada a troca passa: rc {rc}, {out} ({err[-160:]})"
+    done, todo = {"type": "completed"}, {"type": "unstarted"}
+    nested = {"subtasks": [{"identifier": "S-2", "state": done, "subtasks": [{"identifier": "S-3", "state": todo, "subtasks": []}]}],
+              "truncated": False}
+    for card, drop, want in (({"hierarchy": nested}, "", 1), ({"hierarchy": {"subtasks": [], "truncated": True}}, "", 2),
+                             ({"hierarchy": {}}, "", 2), ({}, "hierarchy", 2), ({}, "comments", 2), ({}, "priority", 2),
+                             ({"truncated": {"comments": True}}, "", 2)):
+        s = World(tm and _stub_copy(tm), stub="ok", key=WIDE,
+                  env={"STUB_LIST": "pos", "STUB_CARD": json.dumps(card), "STUB_CARD_DROP": drop})
+        rc, out, err = s.run(*NEW, "--replaces", "S-1")
+        if rc != want or s.stub_creates() or "Traceback" in err:
+            return f"card {card} sem «{drop}»: rc {rc} (esperado {want}), {out} ({err[-160:]})"
+    return ""
+
+
+def _stub_copy(tm):
+    """A mesma árvore (com o mutante, se houver) e o provider FALSO: o caso que usa os dois providers."""
+    dst = tempfile.mkdtemp(dir=SCRATCH)
+    new = build_tree(os.path.join(dst, "tree"), stub=True)
+    for n in ("create-search-gate.py", "backlog-balance.py", "card-node.py", "quota-fallback.py", "tm.sh"):
+        shutil.copy2(os.path.join(tm, n), os.path.join(new, n))
+    return new
+
+
+def c_replaces_race(tm=None):
+    w = World(tm, key=WIDE)
+    old = _kg_seed(w, "Morsa antiga", *OK_BODY)
+    w.put_key()
+    w.put_key = lambda: None      # a chave já está lá: regravá-la nas três rodadas seria outra corrida
+    words = ("Abacaxi", "Berinjela", "Caqui")
+    with concurrent.futures.ThreadPoolExecutor(3) as pool:
+        got = list(pool.map(lambda t: w.run("item.create", "--title", t, "--origin", "achado", "--no-match", "x",
+                                            "--replaces", old), words))
+    notes = _kg_read(w, old)["comments"]
+    if sorted(g[0] for g in got) != [0, 1, 1] or len(w.cards()) != 2 or len(notes) != 1:
+        return f"três trocas do mesmo card: entra uma e sai um: rc {[g[0] for g in got]}, {len(w.cards())} cards, {len(notes)} comentários"
+    return ""
+
+
+def c_replaces_owner(tm=None):
+    w = World(tm, key=WIDE)
+    for title, warns in (("[factory] Tatu velho", True), ("Tatu solto", False)):
+        old = _kg_seed(w, title, *OK_BODY)
+        rc, _, err = w.run(*NEW[:2], "Quati" if warns else "Cutia", *NEW[3:], "--replaces", old)
+        if rc != 0 or ("é de outro dono" in err) is not warns:
+            return f"trocar «{title}» {'avisa' if warns else 'não avisa'} do outro dono: rc {rc} ({err[-300:]})"
     return ""
 
 
@@ -1095,7 +1219,8 @@ def c_replaces_local(tm=None):
     w.put_key()
     old = w.seed_local(1)[0]
     rc, out, err = w.py(os.path.join(w.tm, "create-search-gate.py"), "linear", "py", w.exe, "item.create", "--title",
-                        "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra", "--replaces", old)
+                        "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra", "--replaces", old,
+                        "--replaced-read", "li o card local")
     _, raw, _ = w.py(os.path.join(w.tm, "adapters", "kg.py"), "item.read", old, KG_TASKS_ROOT=os.path.join(w.local, "store"))
     card = json.loads(raw)
     if rc != 0 or card["state"]["type"] != "canceled" or "STUB-1" not in card["comments"][0]["body"]:
@@ -1139,10 +1264,26 @@ def c_refusal_log(tm=None):
     if rc != 0 or "barrou 2 título(s)" not in out or "card de todo dono" not in out or len(out.splitlines()) != 1:
         return f"o pulso diz 2 títulos em 7 dias (repetido e velho não contam): rc {rc}, {out} ({err[:120]})"
     with open(path, "a", encoding="utf-8") as fh:
-        fh.write("{torto\n")
+        fh.write('{"at": "2026-12-26T0')      # escrita cortada no meio, sem quebra de linha
+    w.run("item.create", "--title", "Hiena", "--origin", "achado")
+    rc, out, err = _balance(w, "measure", "--pulse", *exe)
+    if rc != 0 or "barrou 3 título(s)" not in out or "1 linha(s) torta(s) pulada(s)" not in out:
+        return f"a linha cortada se conta e se pula, e a recusa seguinte não cola nela: rc {rc}, {out} ({err[:120]})"
+    with open(path, encoding="utf-8") as fh:
+        body = fh.read()
+    with open(path, "w", encoding="utf-8") as fh:      # a velha na frente, como ficaria com o tempo
+        fh.write(json.dumps(dict(rows[0], title="Muito velha", at="2026-01-01T00:00:00+00:00")) + "\n{torta velha\n" + body)
+    w.run("item.create", "--title", "Lontra", "--origin", "achado")
+    with open(path, encoding="utf-8") as fh:
+        kept = fh.read()
+    if "torta velha" in kept or kept.count("Muito velha") != 1 or "Lontra" not in kept or "quântica" not in json.loads(
+            kept.splitlines()[0])["title"] or os.stat(path).st_mode & 0o777 != 0o600:
+        return f"a poda tira o começo velho e guarda o resto, 0600: {kept[:400]}"
+    os.remove(path)
+    os.mkdir(path)
     rc, out, err = _balance(w, "measure", "--pulse", *exe)
     if rc != 0 or "NÃO MEDIDAS" not in out:
-        return f"registro torto não vira zero nem derruba o saldo: rc {rc}, {out} ({err[:120]})"
+        return f"registro que não se abre não vira zero nem derruba o saldo: rc {rc}, {out} ({err[:120]})"
     return ""
 
 
@@ -1178,13 +1319,21 @@ def c_daily(tm=None):
                 "priority": {"alta": (0, 1), "urgente": (1, 0), "sem prioridade": (1, 0)}}:
         return f"origem ou prioridade erradas no dia: {last}"
     rc, out, err = _balance(w, *base, "--refusals", names["none.jsonl"])
-    if rc != 0 or out.count("sem registro") != 3 or "+3/−2 (+1)" not in out.splitlines()[-1]:
+    if rc != 0 or "4 no provider + 1 só no armazém local" not in out:
+        return f"o recorte diz as fontes: rc {rc}, {out[:300]} ({err[:120]})"
+    if out.count("sem registro") != 3 or "+3/−2 (+1)" not in out.splitlines()[-1]:
         return f"sem registro de recusas o texto não diz zero: rc {rc}, {out[-300:]} ({err[:120]})"
     with open(names["r.jsonl"], "a", encoding="utf-8") as fh:
         fh.write("{torto\n")
     rc, out, err = _balance(w, *base, "--refusals", names["r.jsonl"])
+    if rc != 0 or "freio barrou: 1" not in out or "1 linha(s) torta(s)" not in out:
+        return f"linha torta se conta e se pula: rc {rc}, {out[-300:]} ({err[:120]})"
+    rc, out, err = _balance(w, *base, "--refusals", w.base)
     if rc != 0 or out.count("freio barrou: NÃO MEDI") != 3:
         return f"registro ilegível sai NÃO MEDI: rc {rc}, {out[-300:]} ({err[:120]})"
+    rc, out, err = _balance(w, *(base[:5] + base[7:]))
+    if rc != 0 or "armazém local não lido" not in out:
+        return f"sem o armazém local, o recorte diz que não o leu: rc {rc}, {out[:300]} ({err[:120]})"
     put({"issues": rows, "truncated": True, "include_archived": True})
     rc, _, err = _balance(w, *base)
     if rc != 2 or "NÃO MEDI" not in err:
@@ -1199,7 +1348,7 @@ def c_daily_live(tm=None):
     bb, exe = os.path.join(w.tm, "backlog-balance.py"), ["--exe-kind", "py", "--exe", w.exe]
     rc, out, err = w.py(bb, "daily", "--json", *exe, STUB_ARGS=seen)
     res = json.loads(out) if rc == 0 else {"days": []}
-    if rc != 0 or len(res["days"]) != 14 or sum(d["created"] for d in res["days"]) != 5:
+    if rc != 0 or res["sources"] != {"provider": 4, "local": 2} or len(res["days"]) != 14 or sum(d["created"] for d in res["days"]) != 5:
         return f"14 dias, 3 do provider e 2 do local: rc {rc}, {len(res['days'])} dias ({err[:160]})"
     with open(seen, encoding="utf-8") as fh:
         if "--with-description" not in fh.read():
@@ -1264,11 +1413,15 @@ CASES = [
     ("widekey", "sem a chave, só [core]; chave vazia, com outro valor, ilegível ou symlink sem destino: LACUNA rc 2", c_wide_key),
     ("widesec", "com a chave, título de segurança passa e a saída diz; palavra inteira; sem a chave nada muda", c_wide_security),
     ("replaces", "com a chave, o --replaces cria, comenta e fecha o trocado e diz como reabrir; sem ela só vai no corpo", c_replaces),
-    ("replacesno", "trocado em andamento, fechado, pedido, de segurança, com subtarefa aberta, inexistente ou mãe do novo: recusa", c_replaces_refused),
+    ("replacesno", "trocado em andamento, fechado, de segurança, prioridade 1/2, inexistente ou mãe do novo: recusa, e entra no registro", c_replaces_refused),
+    ("replacesreq", "pedido do maestro nunca é trocado (origem, texto, comentário, mãe); sem origem só com --replaced-read, e a razão vai no comentário", c_replaces_request),
+    ("replacestree", "subtarefa aberta em qualquer nível barra; hierarquia, comentários ou prioridade incompletos: rc 2", c_replaces_tree),
+    ("replacesrace", "três trocas simultâneas do mesmo card: entra uma, sai um, as outras não criam", c_replaces_race),
+    ("replacesowner", "trocar card de outro dono avisa", c_replaces_owner),
     ("replacesfail", "nada fecha antes de o novo nascer; fechamento que falha sai rc 4 com o card novo de pé", c_replaces_fails),
     ("replaceslocal", "o trocado do armazém local (KG-*) fecha lá, com o novo no provider", c_replaces_local),
-    ("refusals", "cada recusa vira uma linha 0600 com cinco campos; o pulso conta títulos distintos em 7 dias; torto = NÃO MEDIDAS", c_refusal_log),
-    ("daily", "daily: dia de Brasília, só sem mãe, origem do pé do corpo, prioridade, recusas por dia; truncada = NÃO MEDI", c_daily),
+    ("refusals", "cada recusa vira uma linha 0600 com cinco campos; o pulso conta títulos distintos em 7 dias; linha torta se conta e se pula; poda por idade", c_refusal_log),
+    ("daily", "daily: dia de Brasília, só sem mãe, origem do pé do corpo, prioridade, recusas por dia, fontes ditas; truncada = NÃO MEDI", c_daily),
     ("dailylive", "daily ao vivo soma provider e local, pede a descrição, não grava; fonte que falha = NÃO MEDI", c_daily_live),
 ]
 
@@ -1391,15 +1544,37 @@ MUTANTS = [
     ("alcance falha aberto", "create-search-gate.py", '        die(f"LACUNA: o alcance do freio não se leu',
      '        return False\n        die(f"LACUNA: o alcance do freio não se leu', "widekey"),
     ("segurança freada", "create-search-gate.py", "    if word:\n", "    if False:\n", "widesec"),
-    ("segurança por pedaço", "create-search-gate.py", "if w in SECURITY_TERMS), None)", "if any(w[:5] == s[:5] for s in SECURITY_TERMS)), None)", "widesec"),
+    ("segurança por pedaço", "create-search-gate.py", "|brechas?)(?![a-z0-9])", "|brechas?)", "widesec"),
+    ("lista curta de segurança", "create-search-gate.py", "seguranca|insegur[oa]s?|security|", "", "widesec"),
+    ("token e chave fora da lista", "create-search-gate.py", "    r\"tokens?|chaves?", "    r\"chaves?", "widesec"),
     ("segurança muda o adotante", "create-search-gate.py", "    word = security_term(title) if wide else None", "    word = security_term(title)", "widesec"),
     ("troca não fecha", "create-search-gate.py", " if REPLACED else None\n", " if False else None\n", "replaces"),
     ("troca fecha sem a chave", "create-search-gate.py", "    if not wide_scope(bb):\n        return None\n", "", "replaces"),
-    ("andamento trocado", "create-search-gate.py", "    elif state not in REPLACEABLE_STATES:", "    elif False:", "replacesno"),
-    ("fechado trocado", "create-search-gate.py", "    if state in CLOSED_STATES:\n        why", "    if False:\n        why", "replacesno"),
-    ("pedido trocado", "create-search-gate.py", '    elif "pedido" in origins:', "    elif False:", "replacesno"),
-    ("segurança trocada", "create-search-gate.py", "    elif security_term(title):", "    elif False:", "replacesno"),
-    ("mãe com filha aberta trocada", "create-search-gate.py", "    elif open_kids:", "    elif False:", "replacesno"),
+    ("andamento trocado", "create-search-gate.py", "        if state not in REPLACEABLE_STATES:", "        if False:", "replacesno"),
+    ("pedido trocado", "create-search-gate.py", '            if "pedido" in bb.origins_in(c.get("description")):', "            if False:", "replacesreq"),
+    ("a mãe não se olha", "create-search-gate.py", "        for c in lineage(read, card):", "        for c in [card]:", "replacesreq"),
+    ("só a primeira mãe", "create-search-gate.py", '    while out[-1].get("parent"):', '    while out[-1].get("parent") and len(out) < 2:', "replacesreq"),
+    ("menção ao maestro ignorada", "create-search-gate.py", "            if MAESTRO.search(text):", "            if False:", "replacesreq"),
+    ("comentário ignorado", "create-search-gate.py", ', *((n.get("body") or "") for n in c["comments"])]))', "]))", "replacesreq"),
+    ("sem origem trocado sem a flag", "create-search-gate.py", '.get("description")) and not READ_REASON:', '.get("description")) and False:', "replacesreq"),
+    ("a flag vence o pedido", "create-search-gate.py", "        for c in lineage(read, card):", "        for c in [] if READ_REASON else lineage(read, card):", "replacesreq"),
+    ("a razão não se grava", "create-search-gate.py", " if READ_REASON else ''}\"", " if False else ''}\"", "replacesreq"),
+    ("razão vazia aceita", "create-search-gate.py", '    if values[0].startswith("--") or', "    if False and", "replacesreq"),
+    ("--replaced-read solta aceita", "create-search-gate.py", "    if len(values) > 1 or not replaces:", "    if len(values) > 1:", "replacesreq"),
+    ("urgente trocado", "create-search-gate.py", "        if prio in (1, 2):", "        if False:", "replacesno"),
+    ("recusa da troca sem registro", "create-search-gate.py", "    if why:\n        log_refusal(bb, title, origin, args)\n", "    if why:\n", "replacesno"),
+    ("só o primeiro nível", "create-search-gate.py", "        out += open_below(", "        [] and open_below(", "replacestree"),
+    ("neta do kg não lida", "create-search-gate.py", 'read(key)["hierarchy"]["subtasks"] if below is None else below', "below or []", "replacestree"),
+    ("hierarquia cortada aceita", "create-search-gate.py", '        if tree.get("truncated") or cuts', "        if cuts", "replacestree"),
+    ("comentários cortados aceitos", "create-search-gate.py", 'or cuts.get("comments") or', "or", "replacestree"),
+    ("hierarquia ausente aceita", "create-search-gate.py", '        tree, cuts = card.get("hierarchy"), ', '        tree, cuts = card.setdefault("hierarchy", {"subtasks": []}), ', "replacestree"),
+    ("prioridade ausente aceita", "create-search-gate.py", ' or "priority" not in card:', ' or card.setdefault("priority", 0) is None:', "replacestree"),
+    ("troca sem trava", "create-search-gate.py", "            fcntl.flock(REPLACE_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)", "            pass", "replacesrace"),
+    ("trava sem reler", "create-search-gate.py", "            return waited", "            return False", "replacesrace"),
+    ("outro dono calado", "create-search-gate.py", '    if owner not in ("-", bb.owner_of(title)):', "    if False:", "replacesowner"),
+    ("aviso a quem não tem dono", "create-search-gate.py", '    if owner not in ("-", bb.owner_of(title)):', "    if True:", "replacesowner"),
+    ("segurança trocada", "create-search-gate.py", "            if security_term(what):", "            if False:", "replacesno"),
+    ("mãe com filha aberta trocada", "create-search-gate.py", "        if kids:", "        if False:", "replacestree"),
     ("a própria mãe trocada", "create-search-gate.py", "    if ident == parent:", "    if False:", "replacesno"),
     ("trocado inexistente aceito", "create-search-gate.py", '        die(f"o card {ident} do --replaces não existe',
      '        return ident\n        die(f"o card {ident} do --replaces não existe', "replacesno"),
@@ -1411,46 +1586,50 @@ MUTANTS = [
     ("verbo ausente descoberto tarde", "create-search-gate.py", "    if missing:\n", "    if False:\n", "replacesfail"),
     ("trocado lido fora do armazém local", "create-search-gate.py", 'cn.child(provider, kind, exe, ["item.read", ident])',
      'cn.child("none", kind, exe, ["item.read", ident])', "replaceslocal"),
-    ("recusa sem registro", "create-search-gate.py", "        bb.log_refusal(title, origin, _prio(prio))", "        pass", "refusals"),
-    ("registro aberto a todos", "backlog-balance.py", "        os.fchmod(fd, 0o600)", "        os.fchmod(fd, 0o644)", "refusals"),
+    ("recusa sem registro", "create-search-gate.py", "    log_refusal(bb, title, origin, args)\n    print(json", "    print(json", "refusals"),
+    ("registro aberto a todos", "backlog-balance.py", "    os.chmod(tmp, 0o600)", "    os.chmod(tmp, 0o644)", "refusals"),
     ("repetida conta de novo", "backlog-balance.py", "            out.setdefault(title, at)", "            out[(title, at)] = at", "refusals"),
     ("recusa velha conta", "backlog-balance.py", "        if lo < at <= hi:", "        if at <= hi:", "refusals"),
-    ("registro torto vira zero", "backlog-balance.py", "        raise Unmeasured(f\"o registro de recusas não se leu", "        return []\n        raise Unmeasured(f\"o registro de recusas não se leu", "refusals"),
+    ("registro que não se abre vira zero", "backlog-balance.py", "        raise Unmeasured(f\"o registro de recusas não se leu", "        return [], 0\n        raise Unmeasured(f\"o registro de recusas não se leu", "refusals"),
+    ("linha torta calada", "backlog-balance.py", "sum(1 for r in rows if r is None)", "0", "refusals"),
+    ("linha torta calada no daily", "backlog-balance.py", '    if res["refusals_torn"]:', "    if False:", "daily"),
+    ("registro sem poda", "backlog-balance.py", "        if any(at and at < cutoff for at in ages):", "        if False:", "refusals"),
+    ("fontes caladas no daily", "backlog-balance.py", "    out.append(f\"fontes (todos", "    str(f\"fontes (todos", "daily"),
+    ("local não lido vira zero", "backlog-balance.py", '"local": None if local is None else n}', '"local": n}', "daily"),
     ("dia em UTC", "backlog-balance.py", "dt.timezone(dt.timedelta(hours=-3))", "dt.timezone.utc", "daily"),
     ("subtarefa conta no dia", "backlog-balance.py", '            if i.get("parent"):', "            if False:", "daily"),
     ("origem citada no texto", "backlog-balance.py", "or [NO_ORIGIN])[-1]", "or [NO_ORIGIN])[0]", "daily"),
     ("dia sem registro vira zero", "backlog-balance.py", "            if d >= day(refusals[0][0]):", "            if True:", "daily"),
     ("daily aceita truncada", "backlog-balance.py", "    compute(data, now, 1)   #", "    #", "daily"),
     ("daily sem a descrição", "backlog-balance.py", "local_file, description=True)", "local_file)", "dailylive"),
-    ("daily sem o local", "backlog-balance.py", "    return compute_daily(data if local is None else merge_local(data, local),", "    return compute_daily(data,", "dailylive"),
+    ("daily sem o local", "backlog-balance.py", "    whole = data if local is None else merge_local(data, local)", "    whole = data", "dailylive"),
 ]
 
 
 def main():
     fails, ok = [], 0
-    for key, desc, fn in CASES:
+
+    def verdict(fn, *args):
         try:
-            msg = fn()
-        except Exception as exc:  # noqa: BLE001 — o caso que estoura é vermelho, nunca some
-            msg = f"exceção {type(exc).__name__}: {exc}"
+            return fn(*args)
+        except Exception as exc:  # noqa: BLE001 — o caso que estoura é vermelho (e o mutante que o estoura morde)
+            return f"exceção {type(exc).__name__}: {exc}"
+
+    # quatro por vez: em fila única a bancada passava do teto de 600 s da família (medido em 2026-12-26). Cada caso, cada
+    # cópia limpa e cada mutante tem a própria árvore e o próprio mundo
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=4)
+    for (key, desc, _), msg in zip(CASES, pool.map(lambda c: verdict(c[2]), CASES)):
         if msg:
             fails.append(f"({key}) {desc}: {msg}")
         else:
             ok += 1
             print(f"ok   ({key}) {desc}")
     by_key = {k: fn for k, _, fn in CASES}
-    clean = build_tree(os.path.join(SCRATCH, "clean"))
     targets = sorted({m[4] for m in MUTANTS})
     stub_cases = {"fails", "nosearch", "truncated", "capfail", "limitcut", "origin", "originbad", "brake", "brakescope",
                   "brakeok", "brakefail", "brakenolist", "wide", "widekey", "widesec", "replacesfail", "refusals", "daily"}
-    clean_bad = []
-    for k in targets:
-        try:
-            msg = by_key[k](None if k in stub_cases else clean)
-        except Exception as exc:  # noqa: BLE001
-            msg = f"exceção {type(exc).__name__}: {exc}"
-        if msg:
-            clean_bad.append(f"({k}) {msg}")
+    clean_bad = [f"({k}) {msg}" for k, msg in zip(targets, pool.map(
+        lambda k: verdict(by_key[k], build_tree(os.path.join(SCRATCH, f"clean-{k}"), stub=k in stub_cases)), targets)) if msg]
     kills = 0
     if clean_bad:
         fails.append("cópia limpa NÃO ficou verde no arranjo dos mutantes — nenhum mutante conta: " + "; ".join(clean_bad))
@@ -1466,20 +1645,16 @@ def main():
                 return False, f"mutante «{name}»: a âncora não está no {fname} exatamente uma vez (a cura mudou?)"
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(src.replace(old, new))
-            try:
-                msg = by_key[target](mtm)
-            except Exception as exc:  # noqa: BLE001 — caso que estoura no mutante é caso vermelho (morde)
-                msg = f"exceção {type(exc).__name__}: {exc}"
+            msg = verdict(by_key[target], mtm)
             return bool(msg), "" if msg else f"mutante «{name}» NÃO morde: o caso ({target}) ficou verde"
 
-        # dois por vez: em fila única a bancada chegava perto do teto de 600 s da família (medido em 2026-12-26)
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            for mutant, (bit, why) in zip(MUTANTS, pool.map(bite, MUTANTS)):
-                if bit:
-                    kills += 1
-                    print(f"ok   mutante «{mutant[0]}» morde ({mutant[4]})")
-                else:
-                    fails.append(why)
+        for mutant, (bit, why) in zip(MUTANTS, pool.map(bite, MUTANTS)):
+            if bit:
+                kills += 1
+                print(f"ok   mutante «{mutant[0]}» morde ({mutant[4]})")
+            else:
+                fails.append(why)
+    pool.shutdown()
     shutil.rmtree(SCRATCH, ignore_errors=True)
     if fails:
         print(f"FALHA ({len(fails)}):")
