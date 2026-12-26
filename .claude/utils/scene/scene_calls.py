@@ -297,16 +297,17 @@ def read_merges(path, now):
     return source, items
 
 
-def live_sessions(now):
-    """(hora da leitura, sessões) do `claude agents --json`, ou None. ONION_SESSIONS_CMD troca o comando (bancada).
+def live_sessions(now, config=None):
+    """(hora da leitura, sessões) do `claude agents --json`, ou None. `config` é outra pasta de config (CLAUDE_CONFIG_DIR). ONION_SESSIONS_CMD troca o comando (bancada).
 
     O comando roda num grupo de processos próprio: no tempo esgotado cai o grupo, porque um `claude` que seja um script
     deixaria os filhos dele vivos.
     """
+    env = dict(os.environ, CLAUDE_CONFIG_DIR=config) if config else None
     cmd = os.environ.get("ONION_SESSIONS_CMD") or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
     try:
         with subprocess.Popen([cmd, "agents", "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                              stderr=subprocess.DEVNULL, start_new_session=True) as proc:
+                              stderr=subprocess.DEVNULL, start_new_session=True, env=env) as proc:
             try:
                 raw = proc.communicate(timeout=SESSIONS_TIMEOUT)[0]
             except subprocess.TimeoutExpired:
@@ -325,13 +326,14 @@ class SessionCache:
     dela. Só sem leitura, ou com ela acima de SESSIONS_KEEP, o pedido espera a nova, até SESSIONS_WAIT; não veio, é None.
     """
 
-    def __init__(self, clock=time.monotonic):
-        self.clock, self.lock, self.last, self.run = clock, threading.Lock(), None, None
+    def __init__(self, clock=time.monotonic, config=None):
+        self.clock, self.lock, self.last, self.run, self.config = clock, threading.Lock(), None, None, config
 
     def _read(self, started, done):
         value = None
         try:
-            value = live_sessions(_dt.datetime.now(_dt.timezone.utc).timestamp())
+            at = _dt.datetime.now(_dt.timezone.utc).timestamp()
+            value = live_sessions(at, self.config) if self.config else live_sessions(at)
         finally:
             with self.lock:
                 self.last, self.run = (started, value), None
@@ -352,6 +354,93 @@ class SessionCache:
             with self.lock:
                 last = self.last
         return None if self._old(last, SESSIONS_KEEP) else last[1]
+
+
+def config_dirs():
+    """As pastas de config declaradas, pela regra do baton-pulse.sh (BATON_CONFIG_DIRS, senão config-dirs.tsv), sem a padrão.
+
+    OSError ou ValueError se a lista existe e não se lê.
+    """
+    if os.environ.get("BATON_CONFIG_DIRS"):
+        lines = os.environ["BATON_CONFIG_DIRS"].split(":")
+    else:
+        try:
+            fd = os.open(os.path.join(os.path.dirname(pulse.default_tsv()), "config-dirs.tsv"), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return []
+        try:
+            if not stat.S_ISREG(os.fstat(fd).st_mode):
+                raise OSError("not a regular file")
+            lines = [ln.partition("\t")[0] for ln in os.read(fd, 65536).decode("utf-8").split("\n")]
+        finally:
+            os.close(fd)
+    out, default = [], os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"))
+    for ln in lines:
+        path = re.sub(r"(^|\s)#.*$", "", ln).strip()
+        path = os.path.expanduser(path) if path == "~" or path.startswith("~/") else path
+        if path and os.path.realpath(path) not in [default, *map(os.path.realpath, out)]:
+            out.append(path)
+    return out
+
+
+class LiveStates:
+    """O estado das sessões desta máquina para o /api/state (KG-vps-746): a lista padrão mais a de cada pasta declarada.
+
+    Só é `measured` com TODAS as listas lidas e na forma: uma sessão nunca sai «ausente» por falha de leitura. Enquanto a
+    página pergunta, um fio renova as listas vencidas, para a mudança não esperar por dois pedidos.
+    """
+
+    WATCH = 30.0   # segundos sem pedido até o fio parar
+
+    def __init__(self, main, clock=time.monotonic):
+        self.main, self.clock, self.lock, self.dirs, self.asked, self.watching = main, clock, threading.Lock(), {}, None, False
+
+    def _caches(self):
+        dirs = config_dirs()
+        with self.lock:
+            self.dirs = {d: self.dirs.get(d) or SessionCache(self.clock, d) for d in dirs}
+            return [(None, self.main), *self.dirs.items()]
+
+    def _watch(self):
+        try:
+            while self.clock() - self.asked < self.WATCH:
+                time.sleep(1)
+                for _, cache in self._caches():
+                    cache(_dt.datetime.now(_dt.timezone.utc).timestamp())
+        except (OSError, ValueError):   # a lista de pastas deixou de se ler: o próximo pedido diz e religa
+            pass
+        finally:
+            self.watching = False
+
+    def __call__(self, now):
+        self.asked, out = self.clock(), {"status": "unmeasured", "at": None, "age_s": None, "reason": "", "ts": None, "rows": []}
+        try:
+            caches = self._caches()
+        except (OSError, ValueError):
+            return dict(out, reason="as pastas de config declaradas não puderam ser lidas")
+        with self.lock:
+            start, self.watching = not self.watching, True
+        if start:
+            threading.Thread(target=self._watch, daemon=True).start()
+        reads, rows = [], {}
+        for path, cache in caches:
+            got = cache(now) if path is None or os.path.isdir(path) else None
+            if got is None:   # o caminho não sai: a cena sem --operator também mostra o motivo
+                return dict(out, reason="a lista de sessões vivas não pôde ser lida" if path is None else "a lista de sessões de uma pasta de config declarada não pôde ser lida")
+            reads.append(got[0])
+            for r in got[1]:
+                sid = r.get("sessionId") or r.get("id") if isinstance(r, dict) else None
+                if not isinstance(sid, str) or not sid:
+                    return dict(out, reason="a lista de sessões vivas tem linha fora da forma")
+                status = r.get("status")
+                rows.setdefault(sid, []).append((status if status in LIVE_STATUS else None, repo_of(r.get("cwd"))))
+        merged = []
+        for sid, seen in rows.items():   # o mesmo id em duas linhas: vale o estado dito, e na contradição não se escolhe
+            known = {x for x in seen if x[0]}
+            status, repo = known.pop() if len(known) == 1 else (None, "")
+            merged.append({"ref": sid, "status": status, "repo": repo})
+        at = min(reads)
+        return {"status": "measured", "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": merged}
 
 
 def read_wait(sid):
