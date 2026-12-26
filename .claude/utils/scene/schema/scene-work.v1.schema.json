@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "onion:scene-work.v1",
+  "title": "scene-work.v1: o bloco work do /api/state (o trabalho real de cada posto, com fonte e idade)",
+  "type": "object",
+  "required": ["sources", "items", "totals"],
+  "additionalProperties": false,
+  "properties": {
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "machine", "status", "at", "age_s", "reason"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {"type": "string", "enum": ["card", "pr", "merge"]},
+          "machine": {"type": "null"},
+          "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
+          "at": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$"},
+          "age_s": {"type": ["integer", "null"], "minimum": 0},
+          "reason": {"type": "string"}
+        }
+      }
+    },
+    "items": {
+      "type": "array",
+      "description": "vazio na visão pública",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "station", "actor", "ref", "label", "state", "since"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[0-9a-f]{16}$"},
+          "kind": {"type": "string", "enum": ["card", "pr", "merge"]},
+          "station": {"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"},
+          "actor": {"type": "string"},
+          "ref": {"type": "string", "maxLength": 200},
+          "label": {"type": "string", "maxLength": 300},
+          "state": {"type": "string", "enum": ["in_progress", "ready", "open", "draft", "merged"]},
+          "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"}
+        }
+      }
+    },
+    "totals": {
+      "type": "object",
+      "description": "por id de ator; null é «não medido», nunca zero. Vazio na visão pública",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["in_progress", "ready", "prs", "merged_24h"],
+        "additionalProperties": false,
+        "properties": {
+          "in_progress": {"type": ["integer", "null"], "minimum": 0},
+          "ready": {"type": ["integer", "null"], "minimum": 0},
+          "prs": {"type": ["integer", "null"], "minimum": 0},
+          "merged_24h": {"type": ["integer", "null"], "minimum": 0}
+        }
+      }
+    },
+    "counted_at": {
+      "type": "object",
+      "description": "opcional, ausente na visão pública: o ator de outra máquina -> o ator em cujo posto o trabalho do repo dele conta",
+      "additionalProperties": {"type": "string", "minLength": 1}
+    }
+  }
+}

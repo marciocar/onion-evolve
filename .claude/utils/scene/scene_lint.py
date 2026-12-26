@@ -24,6 +24,7 @@ Três camadas:
        unknown-state                default_state, um valor do map ou uma transição nomeia um estado não declarado
        unknown-station              um ator está numa sala/estação que não existe
        duplicate-id                 duas salas, duas estações de uma sala ou dois atores com o mesmo id
+       repeated-owner-label         o mesmo owner_labels em dois atores: o card dele contaria nos dois postos (KG-vps-744)
        unknown-kind                 o binding pede um kind que o retrato da fonte nunca emite (nunca casaria)
        empty-match                  o binding tem match vazio (casaria a 1ª linha do kind, de qualquer repo)
        unknown-class                uma chave do map não é classe da linha session do retrato (nunca seria usada)
@@ -194,7 +195,7 @@ def rule_errors(scene):
                 errs.append(("state-color-reused-by-station", f"$.rooms[{ri}].stations[{si}]",
                              f"color {color} is the color of state {state_colors[color]!r}"))
 
-    actor_ids = set()
+    actor_ids, label_of = set(), {}
     for ai, actor in enumerate(scene.get("actors") or []):
         if not isinstance(actor, dict):
             continue
@@ -203,6 +204,10 @@ def rule_errors(scene):
         if aid in actor_ids:
             errs.append(("duplicate-id", p, f"actor id {aid!r} repeated"))
         actor_ids.add(aid)
+        for label in sorted({x.lower() for x in actor.get("owner_labels") or []}):
+            if label in label_of:
+                errs.append(("repeated-owner-label", f"{p}.owner_labels", f"label {label!r} is already declared by actor {label_of[label]!r}"))
+            label_of.setdefault(label, aid)
         if actor.get("station") not in stations:
             errs.append(("unknown-station", f"{p}.station", f"{actor.get('station')!r} is not a room/station of this scene"))
         b = actor.get("binding")

@@ -94,6 +94,7 @@ também (`state-color-reused-by-station`).
 |---|---|
 | `id`, `title` | obrigatórios |
 | `station` | `sala/estação`, que tem de existir (`unknown-station`) |
+| `owner_labels` | opcional: lista dos prefixos de dono, no título do card, que também são deste ator, como `[apelido]`; só o [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) a lê. O mesmo rótulo em dois atores reprova (`repeated-owner-label`) |
 | `binding` | `{source, kind, match, map}`; sem ele, `actor-without-binding` |
 | `absent_sentence` | opcional, até 80 caracteres: a frase deste posto quando nenhuma linha casa. Ela diz a causa verdadeira: «Ainda sem fonte de sinal» no posto que ninguém mede, «Sem sessão aberta agora» no da sessão que só fechou |
 
@@ -290,7 +291,7 @@ tirado da URL.
 | `/index3d.html` | 301 para `/3d`, com a query | — |
 | `/scene.js`, `/scene-core.js`, `/scene3d.js`, `/scene.css` | os arquivos do visor | ETag forte e `no-cache` |
 | `/api/scene` | a cena pública: salas, estações, estados, títulos dos atores, fontes; **sem** o binding | ETag forte e `no-cache` |
-| `/api/state` | o estado resolvido, mais `view`, `view_reason` e [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) | `no-store`, sem ETag |
+| `/api/state` | o estado resolvido, mais `view`, `view_reason`, [`live`](#o-bloco-live-o-estado-da-sessão-em-segundos-kg-vps-746), [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) e [`work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) | `no-store`, sem ETag |
 | outro caminho | 404 | — |
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
@@ -304,13 +305,123 @@ tirado da URL.
 - **ETag e gzip:** `If-None-Match` igual responde 304 sem corpo. Com `Accept-Encoding: gzip` e corpo de 256 bytes
   ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
 - **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
-  `{"same": true, "age_s": N, "calls_ages": [...]}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
-  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, e o `calls` sem as idades.
+  `{"same": true, "age_s": N, "calls_ages": [...]}`, sem corpo de estado; com `--operator`, também `work_ages` e `live_age_s`. Diferente ou ausente, vem o estado inteiro com
+  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, o estado de cada ator e a fonte dele, o `calls` sem as idades, e o `work` sem as idades nem as horas de leitura.
 - **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
   porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
 - **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
 - **Flags:** `--scene <cena>`, `--tsv <arquivo>`, `--port <N>` (0 a 65535; `0` deixa o sistema escolher), `--calls <censo.tsv>`,
-  `--operator` e `--demo`.
+  `--repo <checkout do core>`, `--operator` e `--demo`.
+
+### O bloco `live`: o estado da sessão em segundos (KG-vps-746)
+
+O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estado das sessões desta máquina com a lista viva
+(`claude agents --json`), renovada a cada 10 s enquanto a página pergunta. Só com `--operator`: sem ele, e na
+`--demo`, o estado é o do retrato, e nada deste bloco sai.
+
+| Na lista viva | O posto sai |
+|---|---|
+| ocupada | trabalhando (`ACTIVE`) |
+| ociosa, ou esperando uma resposta | ociosa, com fila ou backlog se o retrato os trouxe |
+| faltou em duas leituras seguidas | ausente; na primeira falta, fica como estava por até 20 s desde que foi vista, e depois «Não medido» |
+| nova, de repo que já tem posto | presente |
+| nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
+| parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
+| listada sem estado claro | como no retrato; se é nova, «Aberta: estado não medido» |
+| conhecida só pelo farol | como no retrato |
+
+- **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
+- **Leitura que falha** ou vem torta mantém a última boa até ela completar 20 s. Depois de uma falha, a leitura se repete em
+  2 s; da segunda falha seguida em diante, a cada 10 s. Passados os 20 s, ou se a lista de uma pasta vem
+  vazia onde o retrato tem sessão, só as sessões daquela pasta voltam ao retrato: `live.status` sai `degraded`, e o `reason`
+  diz qual lista, sem o caminho. Sem nenhuma lista boa, vale o retrato inteiro, e `live.status` sai `unmeasured`.
+- **Lista vazia sem erro:** o `claude agents` a devolve também quando não lê a pasta `sessions` da config. Por isso essa
+  pasta tem de se ler, e a lista vazia nunca prova ausência: o posto espera o próximo retrato.
+- **Nunca volta ao valor antigo:** a sessão que a lista já mostrou depois do retrato, e que nenhuma leitura mostra mais sem se
+  saber se saiu, fica «Não medido», com a hora em que foi vista. É o caso da última sessão de uma pasta que fecha. O estado do
+  retrato só vale para ela quando chega um retrato mais novo que essa hora (com 120 s de folga, o tempo da rodada do pulso).
+- **Quem saiu não volta:** a saída que a lista confirmou fica lembrada por 2 h, com a hora. Enquanto não chega um retrato mais novo que
+  ela (com a mesma folga de 120 s), a linha velha não reaparece e o posto segue «Ausente», também com a página parada, a
+  leitura falha ou a lista vazia. O id que volta à lista sai desse registro.
+- **Limites:** o que a lista já viu fica na memória do servidor, e se perde quando ele reinicia. Um arquivo de sessão quebrado de
+  forma persistente some da lista do `claude agents` sem erro, e o posto dele acaba ausente.
+- **Retrato novo** não derruba a lista fresca: o pulso lê as sessões no começo da rodada, e o que ele traz é mais velho.
+- **O detalhe acompanha o estado:** `idle_min` sai vazio e «espera o maestro» sai do texto quando a lista mostra outro
+  estado, ou quando viu a sessão ocupada desde o retrato. `idle_min` também sai vazio se a lista não acompanhou a sessão sem
+  buraco (mais de 20 s) desde 120 s antes do retrato: num buraco ela pode ter trabalhado.
+- **Outra máquina** segue o retrato dela.
+- **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
+  `live` do topo é `{"status", "at", "age_s", "reason"}`.
+- **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta. A ausência leva uma leitura a mais, e o
+  posto pode mostrar «Não medido» por cerca de 1 s antes de «Ausente»: a segunda leitura chega perto dos 20 s em que o visto vence.
+
+### O bloco `work`: o trabalho de cada posto (KG-vps-744)
+
+O `/api/state` leva `work`, projetado por `scene_work.py`, só com `--operator`. Tudo é lido desta máquina: o servidor não
+chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-work.v1.schema.json`.
+
+```json
+{"sources": [{"kind": "card", "machine": null, "status": "measured", "at": "2026-12-26T15:15:18+00:00", "age_s": 135,
+              "reason": "sem posto na cena: 2; desde quando o card está pronto não é medido"}],
+ "items": [{"id": "528dae4ede0075d1", "kind": "card", "station": "sessions/hub", "actor": "hub", "ref": "X-12",
+            "label": "[demo-hub] …", "state": "in_progress", "since": "2026-12-26T14:00:00Z"}],
+ "totals": {"hub": {"in_progress": 1, "ready": 5, "prs": 0, "merged_24h": null}},
+ "counted_at": {"hub--laptop": "hub"}}
+```
+
+| Fonte | De onde vem | O que entra em `items` |
+|---|---|---|
+| `card` | os caches do `baton-pulse.sh`, `wip-cache-<repo>.json` (em andamento) e `backlog-cache-<repo>.json` (prontos), mais os cards da queda por cota que ainda não subiram (`quota-fallback.py local.pending`); o que já está no provider (uuid, id ou título) não conta de novo | todos os `in_progress` e até 3 `ready` por posto, por prioridade |
+| `pr` | o censo que a fonte `merge` do `calls` lê, com PR de qualquer responsável | todos os abertos do repo do posto |
+| `merge` | `git log` de `origin/main` no checkout do posto, achado pelo `ownership.sh list` | os das últimas 24 h, até 3 por posto, o mais novo primeiro |
+
+- **`id`** é opaco, com o mesmo sal do `calls`: único no bloco e estável entre leituras e reinícios.
+- **`ref`** é o id do card, ou a URL https do PR (até 200 caracteres). O commit de merge sem PR leva o sha curto. O PR sem
+  URL conhecida não entra, e a fonte sai `degraded`.
+- **`state`:** card `in_progress` ou `ready`; PR `open` (`draft` está reservado: o censo não diz se é rascunho); merge
+  `merged`. Card de estado desconhecido não entra, e a fonte sai `degraded`.
+- **`since`** é desde quando o item está naquele estado, ou `null`. Hoje só o têm o merge e o card em andamento do provider.
+- **`null` em `totals` é «não medido», nunca zero.** Sai `null` o total de card sem o provider ou sem o armazém local, ou com
+  lista cortada ou torta; o de PR do repo que o censo não pediu ou não mediu; e o de merge do posto sem checkout no registro, com
+  o `origin/main` atrasado, ou com
+  commit comum em `origin/main` sem número de PR (não dá para saber se veio de um).
+- **Dono do card:** o prefixo do título, e «[a/b]» vale para os dois. O rótulo do posto segue o pulso: a linha do
+  `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. A eles se somam os
+  `owner_labels` do ator na cena. O que já é de outro posto por essa regra conta só nele, e a fonte sai `degraded` com o
+  rótulo no `reason`. «Pronto» também é o do pulso, e a
+  bancada compara as regras dos dois arquivos.
+- **Item sem posto na cena** não entra: é contado no `reason` da fonte, e o do card nomeia os donos sem posto. O merge só entra no posto de
+  mesmo repo. O PR também entra no posto da sessão dona, quando o repo dele não tem posto e o registro de posse diz de quem é;
+  o total `prs` desse posto só sai com todos os repos dele no censo. Sem o registro lido, todo `prs` sai `null`.
+- **A hora do `merge` é a da leitura mais velha entre os postos em dia.** Está em dia o posto cujo `origin/main` foi
+  confirmado há até 25 min: por um fetch que trouxe o `main` (não conta o que falhou, o de outra branch, nem o por URL que não moveu `origin/main`) ou por um fetch
+  ou push que o moveu. O atrasado fica com o total em `null`, é nomeado no `reason` e deixa a fonte `degraded`; todos
+  atrasados, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
+- **O `card` soma o provider e o armazém local** e leva o pior status dos dois. Com um deles sem leitura sai `unmeasured`:
+  os itens do outro ficam, e `in_progress` e `ready` saem `null`.
+- **Um repo conta num posto só**, e nada se soma duas vezes:
+
+  | Postos do repo | Onde o trabalho sai |
+  |---|---|
+  | um nesta máquina, e outro em outra | no desta. O ator da outra não tem linha em `totals`: `counted_at` diz o ator em que o trabalho dele conta |
+  | só um, em outra máquina | nele, com o que as fontes daqui sabem do repo |
+  | dois nesta máquina, ou dois em outras e nenhum nesta | em nenhum: totais `null` e sem itens, porque não dá para saber de qual é |
+
+- **`counted_at`** é opcional: `{"<id do ator de outra máquina>": "<id do ator onde o trabalho conta>"}`. Quem não o conhece segue
+  mostrando «não medido» naquele posto. Os `owner_labels` do ator da outra máquina valem para o posto onde o
+  trabalho conta, salvo se outro posto já tem o rótulo: aí ele conta só no outro, e a fonte sai `degraded`.
+- **`sources[].machine` é quem mediu.** Aqui é sempre `null`, esta máquina, também para o posto de outra: os cards e os PRs
+  vêm das mesmas fontes. O merge pede um clone do repo nesta máquina, no registro de posse; sem ele, `merged_24h` sai `null`.
+  O PR de repo que o censo não mediu sai `null`. Nos dois casos o `reason` nomeia o posto.
+- **Dois checkouts do mesmo remoto** contam os merges uma vez, no posto em dia ou no que tem o nome do remoto. O outro sai
+  `null`, e o `reason` diz.
+- **Fonte `stale` mantém os números:** são os últimos conhecidos. A tela mostra o estado da fonte ao lado do número.
+- **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
+  página aberta. O pedido não espera: até a primeira leitura acabar, `merge` e `card` saem `unmeasured`, com o
+  motivo: a leitura em curso, a que falhou ou a que venceu.
+- **Visão pública e `--demo`:** `items` e `totals` vazios, sem `counted_at`, as fontes `unmeasured`, e nenhuma delas é lida.
+- **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, `card` e
+  `merge` saem `unmeasured`.
 
 ### O bloco `calls`: o que espera o maestro (KG-vps-543)
 
@@ -348,7 +459,8 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   `measured` ou `degraded` (com mais de um ator do repo no posto, o primeiro com sessão viva). A frase é uma só, sem tipo, repo, número nem texto do pedido. Item `unconfirmed`, de fonte
   velha ou sem posto não acende nada. O `state` e a classe medida do ator não mudam.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
-- **O `--operator` só rege o `calls`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
+- **O estado do ator** pode vir da lista viva: veja o [bloco `live`](#o-bloco-live-o-estado-da-sessão-em-segundos-kg-vps-746).
+- **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
   sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
 - **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.
