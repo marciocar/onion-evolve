@@ -88040,9 +88040,10 @@ elif check == "partial":
     put(OK + [end("PARTIAL", "1/2")]); d = run(); ok = src(d, "merge")["status"] == "degraded" and len(items(d, "merge")) == 1
 elif check == "bad-ask":
     ask("demo-core#Q_BAD", 0, 0, raw="demo-core#Q_BAD\tdona\n"); d = run(); ok = src(d, "ask")["status"] == "degraded" and len(items(d, "ask")) == 2
-elif check == "ask-label":   # a pergunta sai sem a chave na frente; sem texto, sai a chave, e o id (o # da resposta) não depende do rótulo
+elif check == "ask-label":   # a pergunta sai sem a chave na frente; sem texto, sai a chave, e o id (o # da resposta) segue a pergunta: texto novo, id novo (KG-vps-612)
     got = {i["label"]: i["id"] for i in items(run(operator=True, salt=b"a"), "ask")}; ask("demo-hub#Q_LIVE", NOW - 600, NOW + 3600, "outra")
-    ok = set(got) == {"pergunta-secreta", "demo-ops#Q_OLD"} and got["pergunta-secreta"] in [i["id"] for i in items(run(operator=True, salt=b"a"), "ask")]
+    now = [i["id"] for i in items(run(operator=True, salt=b"a"), "ask")]
+    ok = set(got) == {"pergunta-secreta", "demo-ops#Q_OLD"} and [got["pergunta-secreta"] in now, got["demo-ops#Q_OLD"] in now] == [False, True]
 elif check in ("light", "light-stale", "light-live", "light-twice", "light-repo", "light-machine"):   # KG-vps-634: acende o ator que tem pedido aberto de fonte atual, e só ele
     st, sc, want = copy.deepcopy(state), copy.deepcopy(scene), ["core", "hub"]
     if check == "light-stale": put(OK + [end()], age=H3); want = ["hub"]
