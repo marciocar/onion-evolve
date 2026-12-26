@@ -251,12 +251,15 @@
 #   da pasta de rascunhos de cada sessão viva (<raiz>/<projeto>/<id>/, somada entre projetos: medido, 10 sessões tinham 24
 #   pastas) e das sobras de bancada (tmp.* e onion-bench.* desta conta, paradas há mais de 6 h). Só tamanho, idade e caminho:
 #   nenhum arquivo é aberto. A unidade é cada subpasta de 2º nível (uma cópia de repo por revisão), com cache em
-#   <estado>/scratch-size.json: a pasta que não cabe numa batida se completa nas seguintes. Validade de BATON_SCRATCH_TTL_S
+#   <estado>/scratch-size.json: cada batida mede as que faltam, e a subpasta que sozinha não cabe
+#   no tempo da batida fica em «pelo menos N» (a leitura recomeça do zero). Validade de BATON_SCRATCH_TTL_S
 #   (6 h); a sobra, de 7 dias se ninguém mexeu nela. O que falta medir sai «pelo menos N» ou NÃO MEDIDO, nunca 0.
-#   Limites, da linha de base de 2026-12-26 (MiB): por sessão BATON_SCRATCH_LIMIT_MB=5134, a média geométrica do maior vão entre
-#   as pastas grandes (… 195, 1301, 2564, 2682 | 9830; o incidente de 25/12 foi de 49 GB). Sobras BATON_LEFTOVER_LIMIT_MB=5327,
-#   o pior dia de sobra medido (22/12; a mediana dos 14 dias é 920 e o acumulado era 25,4 GiB): acima dele há mais de um dia ruim sem limpar.
-#   Aviso, nunca bloqueio; a cura é da dona e o pulso nunca apaga. No sha entra só quem está acima, não o tamanho nem a lacuna.
+#   Limites, da linha de base de 2026-12-26 (MiB). Por sessão BATON_SCRATCH_LIMIT_MB=5134, PROVISÓRIO: é a média geométrica do
+#   maior vão (… 195, 1301, 2564, 2682 | 9830), com uma pasta só no topo. Sobras BATON_LEFTOVER_LIMIT_MB=5327, o que o pior dia
+#   medido deixou (22/12; mediana de 14 dias 920): compara o ACÚMULO com um dia, e o acumulado medido era 25,4 GiB.
+#   O aviso entra no limite e só sai abaixo de 80% dele, com medida inteira; sem ela, fica o último aviso provado
+#   (<estado>/scratch-alert.json). No sha entra só quem está no aviso: tamanho e falta de medida ficam no texto.
+#   Hardlink se desconta dentro da subpasta; entre subpastas conta repetido. Nunca bloqueio; a cura é da dona, o pulso não apaga.
 #   Teto do que dá para medir: atividade é escrita no transcript ou prompt; uma sessão que só espera um processo
 #   longo em primeiro plano escreve no transcript ao voltar, então sai ociosa enquanto espera (o harness diz busy e
 #   isso vence, quando a lista de peers foi lida). Sem lista de peers, a classe é só pela idade do farol.
@@ -383,6 +386,9 @@ WIP_WARN="${BATON_WIP_WARN:-${WIP_WARN_DEFAULT}}"; WIP_CAP="${BATON_WIP_CAP:-${W
 [[ "${WIP_CAP}" =~ ^[1-9][0-9]{0,3}$ ]] || { echo "baton-pulse: BATON_WIP_CAP inválido (${WIP_CAP}) — inteiro de 1 a 9999" >&2; exit 2; }
 [ "${WIP_CAP}" -ge "${WIP_WARN}" ] || { echo "baton-pulse: BATON_WIP_CAP inválido (${WIP_CAP}) — menor que BATON_WIP_WARN (${WIP_WARN})" >&2; exit 2; }
 case "${BATON_NOW:-0}" in *[!0-9]*) echo "baton-pulse: BATON_NOW inválido (${BATON_NOW}) — epoch em segundos" >&2; exit 2 ;; esac
+for _v in BATON_SCRATCH_LIMIT_MB BATON_LEFTOVER_LIMIT_MB; do
+  [[ "${!_v:-1}" =~ ^[0-9]{1,9}(\.[0-9]{1,3})?$ && "${!_v:-1}" =~ [1-9] ]] || { echo "baton-pulse: ${_v} inválido (${!_v}) — MiB, número maior que 0" >&2; exit 2; }
+done
 case "${LAST}" in ''|*[!0-9a-f]*) [ -z "${LAST}" ] || { echo "baton-pulse: --last-sha inválido (${LAST}) — hexadecimal" >&2; exit 2; } ;; esac
 # --since se valida ANTES de medir (o decide-census custa ~20 s com 79 worktrees, medido em 06/12): a forma completa o Python confere de novo
 [ -z "${SINCE}" ] || LC_ALL=C grep -qE '^([0-9]+|[0-9]{4}-[0-9]{2}-[0-9]{2}([T ][0-9]{2}:[0-9]{2}(:[0-9]{2})?)?Z?)$' <<< "${SINCE}" \
@@ -796,7 +802,7 @@ done < "${TMPD}/cfg.list"
 
 # ── tamanho dos rascunhos por sessão e das sobras de bancada (SAC-1647) ── em FUNDO, depois da lista de peers (é ela que diz
 # de quem é cada pasta), com orçamento interno e o `timeout` 5 s acima dele. A batida não o espera: na
-# colheita ele recebe TERM, grava o que já mediu e sai, e a próxima batida continua do cache.
+# colheita ele recebe TERM, grava o que já mediu e sai; a próxima batida mede as subpastas que faltaram.
 SZ_FILE="${TMPD}/scratch.tsv"; SZ_RC=""
 _szb="${BATON_SCRATCH_BUDGET_S:-25}"; case "${_szb}" in ''|*[!0-9]*|0?*) _szb=25 ;; esac
 _szt="${BATON_SCRATCH_TTL_S:-21600}"; case "${_szt}" in ''|*[!0-9]*) _szt=21600 ;; esac
@@ -819,7 +825,8 @@ def du(path):
     # bytes em disco (blocos), hardlink contado uma vez, sem sair do sistema de arquivos. Só lstat: nada é aberto
     n, ok, seen, todo = 0, True, set(), [path]
     try: dev = os.lstat(path).st_dev
-    except OSError: return 0, True   # sumiu desde a listagem
+    except FileNotFoundError: return 0, True   # sumiu desde a listagem
+    except OSError: return 0, False
     while todo:
         if time.monotonic() >= deadline: return n, False
         try: it = os.scandir(todo.pop())
@@ -838,10 +845,12 @@ def du(path):
                     seen.add(st.st_ino)
                 n += st.st_blocks * 512
     return n, ok
+def valid(v):   # NaN, negativo e hora futura (folga de 5 min: outra batida grava ao mesmo tempo) não são medida
+    return isinstance(v, list) and len(v) == 4 and all(isinstance(x, (int, float)) and 0 <= x < 1e18 for x in v) and max(v[1], v[3]) <= now + 300
 def load():
     try: d = json.load(open(cache_p, encoding='utf-8'))
-    except (OSError, ValueError): return {}
-    return {k: v for k, v in d.items() if isinstance(v, list) and len(v) == 4 and all(isinstance(x, (int, float)) for x in v)} if isinstance(d, dict) else {}
+    except (OSError, ValueError, RecursionError): return {}
+    return {k: v for k, v in d.items() if valid(v)} if isinstance(d, dict) else {}
 C = load()   # caminho → [bytes, hora da medida, inteira (1|0), hora da última tentativa]
 sids = set()
 for f in sys.argv[7:]:
@@ -853,13 +862,19 @@ for f in sys.argv[7:]:
 SESS, LEFT, due = {}, {}, []
 def want(p, rank, life, mtime=0):
     v = C.get(p)
-    if v is None or now - v[3] >= (life if v[2] else RETRY) or mtime > v[1]: due.append((rank, v[3] if v else 0, p))
-try: projects = [e.path for e in os.scandir(root) if e.is_dir(follow_symlinks=False)]
+    # a incompleta volta em toda batida, mas na 1ª hora vai para o fim da fila: uma que nunca cabe não segura as outras
+    if v and not v[2] and now - v[3] < RETRY: rank = 3
+    if v is None or now - v[3] >= (life if v[2] else 0) or mtime > v[1]: due.append((rank, v[3] if v else 0, p))
+try: projects = [(e.path, e.is_symlink()) for e in os.scandir(root) if e.is_symlink() or e.is_dir(follow_symlinks=False)]
+except FileNotFoundError: projects = None; out('gap', 'scratch', f'{root} não existe'); out('gap', 'noroot', '-')
 except OSError as e: projects = None; out('gap', 'scratch', f'{root} ilegível: {e.strerror}')
 for sid in sorted(sids) if projects is not None else ():
     r = SESS[sid] = {'loose': 0, 'units': [], 'dirs': [], 'ok': True}
-    for d in (os.path.join(p, sid) for p in projects):
-        if os.path.islink(d) or not os.path.isdir(d): continue
+    for d, linked in ((os.path.join(p, sid), k) for p, k in projects):
+        try: st = os.lstat(d)
+        except (FileNotFoundError, NotADirectoryError): continue
+        except OSError: r['ok'] = False; continue   # projeto ilegível: pode haver pasta da sessão ali
+        if linked or not stat.S_ISDIR(st.st_mode): r['ok'] = False; continue   # link não se segue, e se diz
         r['dirs'].append(d); level = [d]
         for depth in (0, 1):
             nxt = []
@@ -886,10 +901,7 @@ for kind, rank in (('onion-bench.', 1), ('tmp.', 2)):
 done = {}
 for _, _, p in sorted(due):
     if time.monotonic() >= deadline: break
-    n, ok = du(p); v = C.get(p)
-    # a leitura cortada é um piso: não troca uma medida maior e recente, senão o aviso piscaria conforme a carga
-    if not ok and v and v[0] > n and now - v[1] < KEEP: done[p] = [v[0], v[1], v[2], now]
-    else: done[p] = [n, now, int(ok), now]
+    n, ok = du(p); done[p] = [n, now, int(ok), now]   # a leitura cortada é piso e se diz incompleta
 C.update(done)
 if done:
     mine = {p for r in SESS.values() for p, _ in r['units']} | {p for u in LEFT.values() for p, _ in u}
@@ -910,7 +922,7 @@ if done:
         except OSError: pass
 def total(units):
     got = [C[p] for p, _ in units if p in C]
-    return sum(v[0] for v in got), len(got), int(len(got) == len(units) and all(v[2] for v in got)), int(min((v[1] for v in got), default=now))
+    return sum(v[0] for v in got), sum(1 for v in got if v[2]), int(len(got) == len(units) and all(v[2] for v in got)), int(min((v[1] for v in got), default=now))
 for sid, r in SESS.items():
     n, got, ok, at = total(r['units']); by = {d: 0 for d in r['dirs']}
     for p, d in r['units']: by[d] += C[p][0] if p in C else 0
@@ -3057,17 +3069,41 @@ if not sz_end or _szrc != '0':
     SCR, LEFTO = {}, {}; sz_gaps['scratch'] = sz_gaps['left'] = 'o teto de tempo venceu (timeout, rc 124)' if _szrc == '124' else f'o censo saiu rc {_szrc or "?"} sem terminar'
 scr_measured, left_measured = 'scratch' not in sz_gaps, 'left' not in sz_gaps
 def szn(x): return ('' if x['ok'] else 'pelo menos ') + (f'{x["n"] / 1024:.1f} GiB' if x['n'] >= 1024 else f'{x["n"]:.0f} MiB')
-def szage(x): return f'medida há {int(mins(max(0, now - x["at"])))} min' + ('' if x['ok'] else f' (lidas {x["got"]} de {x["all"]} subpastas)')
+def szage(x): return f'medida há {int(mins(max(0, now - x["at"])))} min' + ('' if x['ok'] else f' (inteiras {x["got"]} de {x["all"]} subpastas)')
 SCR_LIVE = [(s, SCR.get(s['sid'])) for s in sorted(S.values(), key=lambda s: s['sid']) if s['cls'] != 'UNREACHABLE' and s['host'] in ('', LOCAL_HOST)]
-SCR_OVER = sorted(((s, x) for s, x in SCR_LIVE if x and x['n'] >= scr_lim), key=lambda t: -t[1]['n'])
 SCR_MISS = [s for s, x in SCR_LIVE if x is None or (not x['ok'] and x['n'] < scr_lim)]
-left_n = sum(x['n'] for x in LEFTO.values()); left_ok = all(x['ok'] for x in LEFTO.values()); left_over = left_measured and left_n >= left_lim
+left_n = sum(x['n'] for x in LEFTO.values()); left_ok = all(x['ok'] for x in LEFTO.values())
 left_root = os.environ.get('BATON_SZ_ROOT') or '/tmp'
 def scrline(s, x): return (f'SCRATCH_OVER sessão dona {stag(s)} · {szn(x)} (limite {scr_lim / 1024:.1f} GiB) · {x["path"]}' + (f' (a maior de {x["dirs"]} pastas dela)' if x['dirs'] > 1 else '')
                            + f' · {szage(x)} · cura: a dona apaga as cópias que criou e não usa mais; ninguém apaga pasta alheia (o pulso não apaga)')
-def leftparts(): return ' · '.join(f'{k}*: {x["all"]} pasta(s), ' + (szn(x) if x['got'] or not x['all'] else 'tamanho NÃO MEDIDO') + (f', a mais velha com {(now - x["old"]) / 86400:.1f} d, {szage(x)}' if x['all'] else '') for k, x in LEFTO.items())
+def leftparts(): return ' · '.join(f'{k}*: {x["all"]} pasta(s), ' + (szn(x) if x['ok'] or x['n'] else 'tamanho NÃO MEDIDO') + (f', a mais velha com {(now - x["old"]) / 86400:.1f} d, {szage(x)}' if x['all'] else '') for k, x in LEFTO.items())
 def leftline(): return (f'LEFTOVER_OVER sobras de bancada em {left_root}: {"" if left_ok else "pelo menos "}{left_n / 1024:.1f} GiB (limite {left_lim / 1024:.1f} GiB) · {leftparts()}'
                         ' · dona: o nome da pasta não diz · cura: cada sessão apaga as que a bancada dela deixou; ninguém apaga pasta alheia (o pulso não apaga)')
+# o aviso só troca com medida que prove a troca: entra com o tamanho (inteiro ou «pelo menos») no limite, sai com medida inteira
+# abaixo de 80% dele. Sem isso vale o último provado, com a hora dele. Assim censo morto e leitura cortada não mudam o sha.
+alert_p = os.path.join(state_dir, 'scratch-alert.json')
+try: _al = json.load(open(alert_p, encoding='utf-8'))
+except (OSError, ValueError, RecursionError): _al = {}
+ALERT = {k: v for k, v in _al.items() if isinstance(v, list) and len(v) == 2 and type(v[0]) is int and 0 <= v[0] <= now + 300 and type(v[1]) is str} if isinstance(_al, dict) else {}
+def alert(key, x, lim, line):
+    prev = ALERT.get(key)
+    if x and (x['n'] >= lim or (prev and x['ok'] and x['n'] >= 0.8 * lim)): ALERT[key] = [now, line()]
+    elif x and x['ok']: ALERT.pop(key, None)
+    elif prev: return f'{prev[1]} · aviso mantido de {iso(prev[0])}: falta medida inteira que prove a saída'
+    return ALERT[key][1] if key in ALERT else ''
+_gone = {'n': 0, 'ok': True} if 'noroot' in sz_gaps else None   # sem a raiz não há rascunho a avisar
+SCR_OVER = [(s['sid'], ln) for s, x in SCR_LIVE for ln in [alert(s['sid'], x or _gone, scr_lim, lambda: scrline(s, x))] if ln]
+left_over = alert('/left', {'n': left_n, 'ok': left_ok} if left_measured else None, left_lim, leftline)
+_keep = {s['sid'] for s, _ in SCR_LIVE} | {'/left'}
+ALERT = {k: v for k, v in ALERT.items() if k in _keep or v[0] > now - 14 * 86400}
+if ALERT != _al:
+    _t = f'{alert_p}.tmp.{os.getpid()}'
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+        _fd = os.open(_t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(_fd, 0o600)
+        with os.fdopen(_fd, 'w', encoding='utf-8') as fh: json.dump(ALERT, fh)
+        os.replace(_t, alert_p)
+    except OSError as e: sz_gaps['alert'] = str(e.strerror)
 state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'pr': sorted((p['ref'], p['ci'], p['stopped']) for p in prs), 'wt': sorted((t['ref'], t['path'], t['stopped']) for t in threads),
          'sig': sorted(f"{r.get('ref')}|{r.get('label')}" for r in signals), 'ask': sorted(a['key'] for a in asks if a['live']), 'busy': 'OCUPADO' in load_line,
@@ -3085,7 +3121,7 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          # hora. Só warn e over: a leitura que falha não acorda a batida por quem estava dentro da faixa.
          'wb': sorted((w[0], wip_band(w[1])) for w in WIP_ALERT),
          'po': sorted(o['pid'] for o in HEAVY), 'po_m': cpu_measured,
-         'sz': [sorted(s['sid'] for s, _ in SCR_OVER) if scr_measured else None, left_over if left_measured else None],   # SAC-1647: quem está acima, nunca o tamanho
+         'sz': [sorted(sid for sid, _ in SCR_OVER), bool(left_over)],   # SAC-1647: quem está no aviso, nunca o tamanho nem a falta de medida
          }   # SAC-1137: o órfão pesado muda o sha; a % de CPU não (ruído)
 sha = hashlib.sha256(json.dumps(state, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:16]
 # ── HISTÓRICO DA FAIXA (KG-vps-695): a fase 2 se decide por uma semana desta medida, então ela fica gravada. Depois do sha: a
@@ -3134,10 +3170,11 @@ def record_wip():
         if lk is not None: os.close(lk)
 # SAC-1647: depois do sha, porque a leitura incompleta vai e vem conforme a carga e não pode acordar a batida sozinha
 if not scr_measured: gaps.append(f'tamanho dos rascunhos por sessão NÃO MEDIDO ({sz_gaps["scratch"]}): não é «dentro do limite»')
-elif SCR_MISS: gaps.append(f'rascunhos NÃO MEDIDOS por inteiro em {len(SCR_MISS)} sessão(ões) viva(s) ({", ".join(stag(s) for s in SCR_MISS)}): não é «dentro do limite»; a próxima batida continua de onde parou')
+elif SCR_MISS: gaps.append(f'rascunhos NÃO MEDIDOS por inteiro em {len(SCR_MISS)} sessão(ões) viva(s) ({", ".join(stag(s) for s in SCR_MISS)}): não é «dentro do limite»; a próxima batida tenta de novo, e a subpasta que não cabe no tempo da batida fica em «pelo menos N»')
 if not left_measured: gaps.append(f'tamanho das sobras de bancada NÃO MEDIDO ({sz_gaps["left"]}): não é «0»')
-elif not left_ok: gaps.append('sobras de bancada medidas PELA METADE: o tamanho é um piso; a próxima batida continua de onde parou')
+elif not left_ok: gaps.append('sobras de bancada medidas PELA METADE: o tamanho é um piso; a próxima batida tenta de novo, e a pasta que não cabe no tempo da batida fica em «pelo menos N»')
 if 'cache' in sz_gaps: gaps.append(f'tamanho dos rascunhos: {sz_gaps["cache"]}; a próxima batida mede tudo de novo')
+if 'alert' in sz_gaps: gaps.append(f'aviso dos rascunhos NÃO gravado ({tilde(alert_p)}: {sz_gaps["alert"]}): sem medida nova, ele some na próxima batida')
 record_wip()
 stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não muda o sha (não cala nem acorda a batida sozinha)
 # «sem mudança» só quando o sha BATE (achado do refutador, 2026-11-12): com só --since, uma sessão que caiu ou um PR que
@@ -3229,11 +3266,14 @@ if fmt == '--tsv' or _tsv_out:
     else: print('\t'.join(tsvc(x) for x in ('tmp_acc', tmp_acc[4], 'MEASURED' if tmp_acc[3] == '1' else 'PARTIAL', '-', '', tmp_acc[1], 'diretórios ' + tmp_acc[4] + '/tmp.*', f'com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136')))
     # SAC-1647: queue = MiB; age_min = idade da medida
     if not scr_measured: print('scratch\t-\tUNMEASURED\t-\t\t\t-\t' + tsvc(sz_gaps['scratch']))
-    for s, x in SCR_LIVE if scr_measured else ():
-        c = 'UNMEASURED' if x is None or (x['all'] and not x['got']) else 'OVER' if x['n'] >= scr_lim else 'OK' if x['ok'] else 'PARTIAL'
-        print('\t'.join(tsvc(v) for v in ('scratch', s['sid'], c, os.path.basename(s['cwd']), '' if c == 'UNMEASURED' else int(mins(max(0, now - x['at']))), '' if c == 'UNMEASURED' else f'{x["n"]:.0f}',
-              x['path'] if x else '-', scrline(s, x) if c == 'OVER' else 'NÃO MEDIDO: fora da lista de peers ou do orçamento desta batida' if c == 'UNMEASURED' else f'{szn(x)} · {szage(x)}')))
-    if left_measured: print('\t'.join(tsvc(v) for v in ('leftover', left_root, 'OVER' if left_over else 'OK' if left_ok else 'PARTIAL', '-', '', f'{left_n:.0f}', 'tmp.*+onion-bench.*', leftline() if left_over else leftparts())))
+    _ov = dict(SCR_OVER)
+    for s, x in SCR_LIVE:
+        if not scr_measured and s['sid'] not in _ov: continue
+        c = 'OVER' if s['sid'] in _ov else 'UNMEASURED' if x is None or not (x['ok'] or x['n']) else 'OK' if x['ok'] else 'PARTIAL'
+        has = x is not None and (x['ok'] or x['n'] > 0)
+        print('\t'.join(tsvc(v) for v in ('scratch', s['sid'], c, os.path.basename(s['cwd']), int(mins(max(0, now - x['at']))) if has else '', f'{x["n"]:.0f}' if has else '',
+              x['path'] if x else '-', _ov[s['sid']] if c == 'OVER' else 'NÃO MEDIDO: fora da lista de peers, ilegível ou fora do tempo desta batida' if c == 'UNMEASURED' else f'{szn(x)} · {szage(x)}')))
+    if left_measured or left_over: print('\t'.join(tsvc(v) for v in ('leftover', left_root, 'OVER' if left_over else 'OK' if left_ok else 'PARTIAL', '-', '', f'{left_n:.0f}' if left_measured else '', 'tmp.*+onion-bench.*', left_over or leftparts())))
     else: print('leftover\t-\tUNMEASURED\t-\t\t\t-\t' + tsvc(sz_gaps['left']))
     print(f'config_dirs\t-\t-\t-\t\t{len(CFG)}\t{tsvc(cfg_src)}\t' + tsvc(', '.join(tilde(c) for c, _, _ in CFG) or '—'))
     print(f'backlog\t-\t{"MEASURED" if backlog_ok else "UNMEASURED"}\t-\t\t{sum(len(v) for v in BACKLOG.values())}\t{tsvc(bl_src + bl_local_desc)}\t'
@@ -3283,7 +3323,7 @@ if quiet and not changed:
     unm = ' · '.join(x for x, ok in (('⚠️ PRs NÃO medidos', prs_measured), ('⚠️ sinais NÃO medidos', signals_measured),
                                        ('⚠️ perguntas NÃO medidas', asks_measured), ('⚠️ parada NÃO medida', not park_unknown)) if not ok)
     if not backlog_ok: unm = (unm + ' · ' if unm else '') + '⚠️ backlog NÃO medido'
-    if not (scr_measured and left_measured): unm = (unm + ' · ' if unm else '') + '⚠️ tamanho dos rascunhos NÃO medido'
+    if not ((scr_measured or 'noroot' in sz_gaps) and left_measured): unm = (unm + ' · ' if unm else '') + '⚠️ tamanho dos rascunhos NÃO medido'
     if wip_hist_fail: unm = (unm + ' · ' if unm else '') + '⚠️ histórico da faixa NÃO gravado'
     print(f'{head} · sem mudança (sha igual ao --last-sha' + (f', nenhum evento desde {iso(since_ts)}' if since_ts is not None else '') + f') · {cls_line} · {ag_line} · {pc_line} · {hy_line} · {beat_line}' + ('' if wip_off else f' · {wip_line}') + (f' · {wip_band_short}' if wip_band_short else '') + (f' · {refused_line}' if refused_line else '') + (f' · {others_short}' if others_short else '') + (f' · {unm}' if unm else ''))
     sys.exit(0)
@@ -3312,8 +3352,8 @@ if quiet:
     for e in events: print(f'- {e}')
     for x in ALARM_ACT: print(f'- {aline(x)}')
     for o in HEAVY: print('- {} · cura: {}'.format(*oline(o)))
-    for t in SCR_OVER: print(f'- {scrline(*t)}')
-    if left_over: print(f'- {leftline()}')
+    for _, ln in SCR_OVER: print(f'- {ln}')
+    if left_over: print(f'- {left_over}')
     if not last_sha: print('- sem --last-sha: não há base de comparação, a batida fala (guarde o sha abaixo)')
     elif last_sha != sha: print(f'- o estado mudou (sha {last_sha} → {sha})')
     print(f'- sha do estado: {sha}')
@@ -3427,9 +3467,11 @@ if cpu_measured:
 else: print(f'- CPU por sessão e órfãos: NÃO MEDIDOS ({cpu_why})')
 if tmp_acc is None: print(f'- /tmp acumulado: NÃO MEDIDO ({tmp_why or "sem a linha do censo"})')
 else: print(f'- /tmp acumulado (diretórios {tmp_acc[4]}/tmp.*): {"" if tmp_acc[3] == "1" else "≥ "}{tmp_acc[1]} · com mais de {tmp_acc[5]} d: {tmp_acc[2]} · cura da origem: SAC-1136 (o pulso não apaga)')
-print('- rascunhos por sessão viva: ' + (f'NÃO MEDIDOS ({sz_gaps["scratch"]})' if not scr_measured else f'{len(SCR_OVER)} acima de {scr_lim / 1024:.1f} GiB · {len(SCR_LIVE) - len(SCR_OVER) - len(SCR_MISS)} dentro · {len(SCR_MISS)} sem medida inteira'))
-for t in SCR_OVER: print(f'  - {scrline(*t)}')
-print('- sobras de bancada paradas há mais de 6 h: ' + (f'NÃO MEDIDAS ({sz_gaps["left"]})' if not left_measured else leftline() if left_over else leftparts()))
+_out = {sid for sid, _ in SCR_OVER} | {s['sid'] for s in SCR_MISS}
+print('- rascunhos por sessão viva: ' + (f'NÃO MEDIDOS ({sz_gaps["scratch"]}) · ' if not scr_measured else '') + f'{len(SCR_OVER)} no aviso (limite {scr_lim / 1024:.1f} GiB)'
+      + (f' · {sum(1 for s, _ in SCR_LIVE if s["sid"] not in _out)} dentro · {len(SCR_MISS)} sem medida inteira' if scr_measured else ''))
+for _, ln in SCR_OVER: print(f'  - {ln}')
+print('- sobras de bancada paradas há mais de 6 h: ' + (left_over or (leftparts() if left_measured else f'NÃO MEDIDAS ({sz_gaps["left"]})')))
 print(f'- DRENAR (limiar {drain_thr:g}): carga alta ' + (f'há {drain_min} min' if drain_high else 'não') + f' · histórico {len(HIST)} batida(s) ({tilde(hist_p)})'
       + f' · fila parada: {" · ".join(q_sig) if q_sig else ("não" if (prs_measured or head_measured) else "NÃO MEDIDA")} · cabeça da fila: {prq_src}'
       + (f' · roubo de CPU {steal_pct:.0f}%' if steal_pct is not None else ''))

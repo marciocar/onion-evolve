@@ -78230,7 +78230,7 @@ BP_CP
     [ -n "${sha}" ] && ! grep -q 'sem mudança' <<< "${q}" && grep -q 'ORPHAN_HEAVY pid 6001 .*cura: a sessão dona confere se é passo dela (nohup legítimo); se não for, encerra: kill 6001' <<< "${q}"; }
   _bpcase "(cp5) órfão pesado não deixa a batida calar no --quiet" \
     "changed = changed or bool(HEAVY)" "changed = changed or False" _bp_cp5
-  # (sz1)-(sz8) tamanho dos rascunhos por sessão e das sobras de bancada (SAC-1647): raiz FALSA com a sessão cp-sess em dois
+  # (sz1)-(sz16) tamanho dos rascunhos por sessão e das sobras de bancada (SAC-1647): raiz FALSA com a sessão cp-sess em dois
   #     projetos (700 KiB em cada) e outra sessão que não está viva. Limite de 1 MiB: só a soma dos dois projetos o passa.
   _bp_szmk() {  # monta uma raiz nova em SZD, com estado próprio (o cache de um caso não serve a outro)
     SZD="$(mktemp -d "${sb}/szXXXXXX")"; local p
@@ -78239,11 +78239,12 @@ BP_CP
   }
   _bpsz() { BP_STATE="${SZD}/st" BP_SCR="${SZD}/scr" BP_TMP="${SZD}/tmp" BATON_SCRATCH_LIMIT_MB="${SZ_LIM:-1}" BATON_LEFTOVER_LIMIT_MB="${SZ_LLIM:-100}" _bpr "$1" --peers "${sb}/peers-cp.json" "${@:2}"; }
   _bp_szsha() { awk -F'\t' '$1=="sha"{print $2}' <<< "$1"; }
-  _bp_sz1() { local a; _bp_szmk; a="$(_bpsz "$1" --tsv)"; BP_WHY="$(grep -E '^(scratch|gap)' <<< "${a}" | tr '\t\n' ' |')"
-    grep -q "^scratch${T}sid-cp-sess${T}OVER${T}cw${T}0${T}1${T}${SZD}/scr/proj.*SCRATCH_OVER sessão dona cp-sess.* · 1 MiB (limite .*${SZD}/scr/proj[AB]/sid-cp-sess (a maior de 2 pastas dela) · medida há 0 min · cura: a dona apaga.*ninguém apaga pasta alheia (o pulso não apaga)" <<< "${a}" \
+  _bp_sz1() { local a; _bp_szmk; a="$(head -c 102400 /dev/zero > "${SZD}/scr/projB/sid-cp-sess/scratchpad/copy/g"; _bpsz "$1" --tsv)"; BP_WHY="$(grep -E '^(scratch|gap)' <<< "${a}" | tr '\t\n' ' |')"
+    grep -q "^scratch${T}sid-cp-sess${T}OVER${T}cw${T}0${T}1${T}${SZD}/scr/projB/.*SCRATCH_OVER sessão dona cp-sess.* · 1 MiB (limite .*${SZD}/scr/projB/sid-cp-sess (a maior de 2 pastas dela) · medida há 0 min · cura: a dona apaga.*ninguém apaga pasta alheia (o pulso não apaga)" <<< "${a}" \
       && ! grep -q 'sid-gone' <<< "${a}" && [ -f "${SZD}/scr/projA/sid-gone/scratchpad/copy/f" ]; }
   _bpcase "(sz1) rascunhos da sessão viva somam todos os projetos e avisam com dona, tamanho, caminho e cura (SAC-1647)" \
-    "    for d in (os.path.join(p, sid) for p in projects):" "    for d in (os.path.join(p, sid) for p in projects[:1]):" _bp_sz1
+    "((os.path.join(p, sid), k) for p, k in projects):" "((os.path.join(p, sid), k) for p, k in projects[:1]):" _bp_sz1
+  _bpcase "(sz1c) o caminho do aviso é o da maior pasta da sessão" "max(by, key=by.get)" "min(by, key=by.get)" _bp_sz1
   # (sz1b) o censo roda em prioridade ociosa: um ionice falso anota o nice e a classe com que foi chamado
   _bp_sz1b() { _bp_szmk; mkdir -p "${SZD}/bin"; printf '#!/bin/bash\necho "$(nice) $1" > "%s/prio"\nshift; exec "$@"\n' "${SZD}" > "${SZD}/bin/ionice"; chmod +x "${SZD}/bin/ionice"
     PATH="${SZD}/bin:${PATH}" _bpsz "$1" --tsv > /dev/null; BP_WHY="prio=$(cat "${SZD}/prio" 2>/dev/null)"; [ "$(cat "${SZD}/prio" 2>/dev/null)" = "19 -c3" ]; }
@@ -78255,12 +78256,12 @@ BP_CP
     grep -q "^scratch${T}sid-cp-sess${T}UNMEASURED${T}cw${T}${T}${T}" <<< "${a}" && grep -q "^gap${T}.*rascunhos NÃO MEDIDOS por inteiro em 1 sessão(ões) viva(s) (cp-sess" <<< "${a}" \
       && grep -q "^scratch${T}sid-cp-sess${T}OK${T}cw${T}0${T}1${T}" <<< "${b}" && [ -n "$(_bp_szsha "${a}")" ] && [ "$(_bp_szsha "${a}")" = "$(_bp_szsha "${b}")" ]; }
   _bpcase "(sz2) sem orçamento, o rascunho sai UNMEASURED, nunca zero" \
-    "        c = 'UNMEASURED' if x is None or (x['all'] and not x['got']) else" "        c = 'UNMEASURED' if x is None else" _bp_sz2
+    "'UNMEASURED' if x is None or not (x['ok'] or x['n']) else 'OK'" "'UNMEASURED' if x is None else 'OK'" _bp_sz2
   _bpcase "(sz2b) a leitura incompleta sai como lacuna dita" "elif SCR_MISS: gaps.append(" "elif False: gaps.append(" _bp_sz2
-  _bpcase "(sz2c) a lacuna de medida não muda o sha" "left_over if left_measured else None]," "left_over if left_measured else None, len(SCR_MISS)]," _bp_sz2
+  _bpcase "(sz2c) a lacuna de medida não muda o sha" "bool(left_over)]," "bool(left_over), len(SCR_MISS)]," _bp_sz2
   # (sz3) cópia nova que não coube no teto: o que já se mediu vale como piso, dito «pelo menos»
   _bp_sz3() { local a; _bp_szmk; _bpsz "$1" --tsv > /dev/null; mkdir -p "${SZD}/scr/projA/sid-cp-sess/scratchpad/late"; a="$(BATON_SCRATCH_BUDGET_S=0 _bpsz "$1" --tsv)"
-    BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"; grep -q "^scratch${T}sid-cp-sess${T}OVER${T}.* · pelo menos 1 MiB .*(lidas 2 de 3 subpastas)" <<< "${a}"; }
+    BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"; grep -q "^scratch${T}sid-cp-sess${T}OVER${T}.* · pelo menos 1 MiB .*(inteiras 2 de 3 subpastas)" <<< "${a}"; }
   _bpcase "(sz3) leitura incompleta acima do limite avisa com «pelo menos»" "def szn(x): return ('' if x['ok'] else 'pelo menos ')" "def szn(x): return ('')" _bp_sz3
   # (sz4) sobras: quantas, tamanho e idade da mais velha; a pasta mexida há menos de 6 h (bancada em curso) não é sobra
   _bp_sz4() { local a; _bp_szmk; mkdir -p "${SZD}/tmp/onion-bench.aaaaaa" "${SZD}/tmp/tmp.old" "${SZD}/tmp/tmp.new" "${SZD}/tmp/other"
@@ -78278,22 +78279,28 @@ BP_CP
     grep -q "^scratch${T}sid-cp-sess${T}OVER${T}cw${T}0${T}3${T}" <<< "${b}" && [ -n "$(_bp_szsha "${a}")" ] && [ "$(_bp_szsha "${a}")" = "$(_bp_szsha "${b}")" ] && [ "$(_bp_szsha "${b}")" != "$(_bp_szsha "${c}")" ] \
       && grep -q 'o estado mudou (sha' <<< "${q}" && grep -q '^- SCRATCH_OVER sessão dona cp-sess' <<< "${q}"; }
   _bpcase "(sz5) o tamanho exato não entra no sha" \
-    "sorted(s['sid'] for s, _ in SCR_OVER) if scr_measured" "sorted((s['sid'], x['n']) for s, x in SCR_OVER) if scr_measured" _bp_sz5
-  _bpcase "(sz5b) entrar no aviso e sair dele muda o sha" "sorted(s['sid'] for s, _ in SCR_OVER) if scr_measured" "[] if scr_measured" _bp_sz5
-  _bpcase "(sz5c) a batida que fala no --quiet traz o aviso" "    for t in SCR_OVER: print(f'- {scrline(*t)}')" "    pass" _bp_sz5
+    "sorted(sid for sid, _ in SCR_OVER)," "sorted(SCR_OVER)," _bp_sz5
+  _bpcase "(sz5b) entrar no aviso e sair dele muda o sha" "sorted(sid for sid, _ in SCR_OVER)," "[]," _bp_sz5
+  _bpcase "(sz5c) a batida que fala no --quiet traz o aviso" "    for _, ln in SCR_OVER: print(f'- {ln}')" "    pass" _bp_sz5
   # (sz6) o cache poupa a releitura dentro da validade, e a idade da medida sai na linha
   _bp_sz6() { local a; _bp_szmk; _bpsz "$1" --tsv > /dev/null; head -c 5000000 /dev/zero > "${SZD}/scr/projA/sid-cp-sess/scratchpad/copy/g"
     a="$(NOW=$((NOW + 7200)) _bpsz "$1" --tsv)"; BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"
     grep -q "^scratch${T}sid-cp-sess${T}OVER${T}cw${T}120${T}1${T}.*medida há 120 min" <<< "${a}"; }
-  _bpcase "(sz6) dentro da validade vale o cache, com a idade da medida dita" "now - v[3] >= (life if v[2] else RETRY)" "True" _bp_sz6
-  # (sz7) leitura cortada (aqui, uma subpasta ilegível) é piso: não troca a medida maior e recente
-  if [ "$(id -u)" = 0 ]; then record_skip "baton-pulse: (sz7) leitura cortada × medida maior (root lê a pasta sem permissão)"
+  _bpcase "(sz6) dentro da validade vale o cache, com a idade da medida dita" "now - v[3] >= (life if v[2] else 0)" "True" _bp_sz6
+  # (sz7) cache inteiro e VENCIDO, releitura incompleta (aqui, uma subpasta ilegível): sai PARTIAL com lacuna, nunca «OK» com o
+  #       número velho, e a batida seguinte tenta de novo. (sz7c) projeto ilegível: a pasta da sessão pode estar ali
+  if [ "$(id -u)" = 0 ]; then record_skip "baton-pulse: (sz7) releitura incompleta e projeto ilegível (root lê a pasta sem permissão)"
   else
-    _bp_sz7() { local a k; _bp_szmk; k="${SZD}/scr/projA/sid-cp-sess/scratchpad/copy"; mkdir "${k}/closed"; chmod 000 "${k}/closed"; mkdir -p "${SZD}/st"
-      printf '{"%s": [9437184, %s, 0, %s]}' "${k}" "$((NOW - 7200))" "$((NOW - 7200))" > "${SZD}/st/scratch-size.json"
-      a="$(_bpsz "$1" --tsv)"; chmod 700 "${k}/closed"; BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"
-      grep -q "^scratch${T}sid-cp-sess${T}OVER${T}cw${T}120${T}10${T}.*pelo menos 10 MiB" <<< "${a}"; }
-    _bpcase "(sz7) a leitura cortada não rebaixa a medida maior e recente" "    if not ok and v and v[0] > n and now - v[1] < KEEP:" "    if False:" _bp_sz7
+    _bp_sz7() { local a b k; _bp_szmk; k="${SZD}/scr/projA/sid-cp-sess/scratchpad/copy"; mkdir "${k}/closed"; chmod 000 "${k}/closed"; mkdir -p "${SZD}/st"
+      printf '{"%s": [9437184, %s, 1, %s]}' "${k}" "$((NOW - 30000))" "$((NOW - 30000))" > "${SZD}/st/scratch-size.json"
+      a="$(SZ_LIM=100 _bpsz "$1" --tsv)"; chmod 700 "${k}/closed"; b="$(SZ_LIM=100 _bpsz "$1" --tsv)"; BP_WHY="$(grep -h '^scratch' <<< "${a}"$'\n'"${b}" | cut -f3-6,8 | tr '\t\n' ' |')"
+      grep -q "^scratch${T}sid-cp-sess${T}PARTIAL${T}cw${T}0${T}1${T}.*pelo menos 1 MiB" <<< "${a}" && grep -q "^gap${T}.*rascunhos NÃO MEDIDOS por inteiro em 1 sessão" <<< "${a}" \
+        && grep -q "^scratch${T}sid-cp-sess${T}OK${T}cw${T}0${T}1${T}" <<< "${b}"; }
+    _bpcase "(sz7) releitura incompleta de cache vencido sai PARTIAL, nunca OK" "done[p] = [n, now, int(ok), now]" "done[p] = [n, now, 1, now]" _bp_sz7
+    _bpcase "(sz7b) a medida incompleta é tentada de novo na batida seguinte" "now - v[3] >= (life if v[2] else 0)" "now - v[3] >= life" _bp_sz7
+    _bp_sz7c() { local a; _bp_szmk; chmod 000 "${SZD}/scr/projB"; a="$(SZ_LIM=100 _bpsz "$1" --tsv)"; chmod 700 "${SZD}/scr/projB"
+      BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"; grep -q "^scratch${T}sid-cp-sess${T}PARTIAL${T}" <<< "${a}" && grep -q "^gap${T}.*rascunhos NÃO MEDIDOS por inteiro" <<< "${a}"; }
+    _bpcase "(sz7c) projeto ilegível é lacuna, nunca OK" "        except OSError: r['ok'] = False; continue   # projeto ilegível" "        except OSError: continue   # projeto ilegível" _bp_sz7c
   fi
   # (sz8) a batida não espera o censo: na colheita ela o encerra (aqui, um ionice falso que dormiria 20 s) e diz que não mediu
   _bp_sz8() { local a; _bp_szmk; mkdir -p "${SZD}/bin"; printf '#!/bin/bash\nsleep 20\n: > "%s/late"\nshift; exec "$@"\n' "${SZD}" > "${SZD}/bin/ionice"; chmod +x "${SZD}/bin/ionice"
@@ -78302,6 +78309,53 @@ BP_CP
   _bpcase "(sz8) o censo dos rascunhos não alonga a batida" 'kill -TERM "${SZ_PID}" 2>/dev/null
   wait' ':
   wait' _bp_sz8
+  # (sz9) censo morto antes do fim: o último aviso provado fica, com a hora, e o sha não muda; a falta de medida sai como lacuna
+  _bp_sz9() { local a b; _bp_szmk; a="$(_bpsz "$1" --tsv)"; mkdir -p "${SZD}/bin"; printf '#!/bin/bash\nexit 1\n' > "${SZD}/bin/ionice"; chmod +x "${SZD}/bin/ionice"
+    b="$(PATH="${SZD}/bin:${PATH}" _bpsz "$1" --tsv)"; BP_WHY="$(_bp_szsha "${a}") × $(_bp_szsha "${b}") · $(grep '^scratch' <<< "${b}" | tr '\t\n' ' |')"
+    grep -q "^scratch${T}sid-cp-sess${T}OVER${T}" <<< "${a}" && [ "$(_bp_szsha "${a}")" = "$(_bp_szsha "${b}")" ] && grep -q "^gap${T}.*tamanho dos rascunhos por sessão NÃO MEDIDO (o censo saiu rc 1" <<< "${b}" \
+      && grep -q "^scratch${T}sid-cp-sess${T}OVER${T}.*SCRATCH_OVER sessão dona cp-sess.*aviso mantido de .*falta medida inteira" <<< "${b}"; }
+  _bpcase "(sz9) censo morto não tira o aviso nem muda o sha" "    elif x and x['ok']: ALERT.pop(key, None)" "    elif not x or x['ok']: ALERT.pop(key, None)" _bp_sz9
+  # (sz10) OVER → leitura cortada → OVER com a pasta igual: os três com o mesmo sha
+  _bp_sz10() { local a b c; _bp_szmk; a="$(_bpsz "$1" --tsv)"; rm -f "${SZD}/st/scratch-size.json"; b="$(BATON_SCRATCH_BUDGET_S=0 _bpsz "$1" --tsv)"; c="$(_bpsz "$1" --tsv)"
+    BP_WHY="$(_bp_szsha "${a}") × $(_bp_szsha "${b}") × $(_bp_szsha "${c}") · $(grep '^scratch' <<< "${b}" | tr '\t' ' ')"
+    grep -q "^scratch${T}sid-cp-sess${T}OVER${T}.*aviso mantido" <<< "${b}" && grep -q "^gap${T}.*rascunhos NÃO MEDIDOS por inteiro" <<< "${b}" && ! grep -q 'aviso mantido' <<< "${c}" \
+      && [ "$(_bp_szsha "${a}")" = "$(_bp_szsha "${b}")" ] && [ "$(_bp_szsha "${b}")" = "$(_bp_szsha "${c}")" ]; }
+  _bpcase "(sz10) leitura cortada não tira o aviso nem muda o sha" "    elif x and x['ok']: ALERT.pop(key, None)" "    elif x: ALERT.pop(key, None)" _bp_sz10
+  # (sz11) entra no limite, só sai abaixo de 80% dele: 900 KiB de 1 MiB não entra sozinho, não tira quem entrou; 800 KiB tira
+  _bp_sz11() { local a b c d f; _bp_szmk; f="${SZD}/scr/projA/sid-cp-sess/scratchpad/copy/f"; export BATON_SCRATCH_TTL_S=0
+    a="$(_bpsz "$1" --tsv)"; head -c 204800 /dev/zero > "${f}"; b="$(_bpsz "$1" --tsv)"; head -c 102400 /dev/zero > "${f}"; c="$(_bpsz "$1" --tsv)"; head -c 204800 /dev/zero > "${f}"; d="$(_bpsz "$1" --tsv)"
+    unset BATON_SCRATCH_TTL_S; BP_WHY="$(grep -h '^scratch' <<< "${a}"$'\n'"${b}"$'\n'"${c}"$'\n'"${d}" | cut -f3 | tr '\n' ' ')"
+    [ "${BP_WHY}" = "OVER OVER OK OK " ] && [ "$(_bp_szsha "${a}")" = "$(_bp_szsha "${b}")" ] && [ "$(_bp_szsha "${c}")" = "$(_bp_szsha "${d}")" ]; }
+  _bpcase "(sz11) o aviso só sai abaixo de 80% do limite" "x['n'] >= 0.8 * lim)" "x['n'] >= lim)" _bp_sz11
+  # (sz12) as sobras no aviso entram no sha
+  _bp_sz12() { local a b; _bp_szmk; mkdir "${SZD}/tmp/tmp.old"; head -c 2097152 /dev/zero > "${SZD}/tmp/tmp.old/f"; touch -d "@$((NOW - 86400))" "${SZD}/tmp/tmp.old"
+    a="$(SZ_LLIM=1 _bpsz "$1" --tsv)"; rm -f "${SZD}/tmp/tmp.old/f"; rmdir "${SZD}/tmp/tmp.old"; b="$(SZ_LLIM=1 _bpsz "$1" --tsv)"; BP_WHY="$(_bp_szsha "${a}") × $(_bp_szsha "${b}")"
+    grep -q "^leftover${T}.*${T}OVER${T}" <<< "${a}" && grep -q "^leftover${T}.*${T}OK${T}" <<< "${b}" && [ "$(_bp_szsha "${a}")" != "$(_bp_szsha "${b}")" ]; }
+  _bpcase "(sz12) as sobras entrarem no aviso ou saírem dele muda o sha" "bool(left_over)]," "None]," _bp_sz12
+  # (sz13) pasta de sessão que é link: não se segue, e sai como lacuna
+  _bp_sz13() { local a; _bp_szmk; mv "${SZD}/scr/projA/sid-cp-sess" "${SZD}/away"; rm -rf "${SZD}/scr/projB/sid-cp-sess"; ln -s "${SZD}/away" "${SZD}/scr/projA/sid-cp-sess"; a="$(SZ_LIM=100 _bpsz "$1" --tsv)"
+    BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"; grep -q "^scratch${T}sid-cp-sess${T}UNMEASURED${T}" <<< "${a}" && grep -q "^gap${T}.*rascunhos NÃO MEDIDOS por inteiro" <<< "${a}"; }
+  _bpcase "(sz13) pasta de sessão que é link é lacuna, nunca «OK 0 MiB»" "        if linked or not stat.S_ISDIR(st.st_mode): r['ok'] = False; continue" "        if linked or not stat.S_ISDIR(st.st_mode): continue" _bp_sz13
+  # (sz14) cache envenenado: a entrada cai e se mede de novo, com rc 0
+  _bp_szbad() { local a k rc=0; _bp_szmk; k="${SZD}/scr/projA/sid-cp-sess/scratchpad/copy"; mkdir -p "${SZD}/st"
+    if [ "$2" = deep ]; then python3 -c 'print("[" * 200000)' > "${SZD}/st/scratch-size.json"; else printf '{"%s": %s}' "${k}" "$2" > "${SZD}/st/scratch-size.json"; fi
+    a="$(SZ_LIM=100 _bpsz "$1" --tsv)" || rc=$?; BP_WHY="$2: rc ${rc} · $(grep '^scratch' <<< "${a}" | tr '\t\n' ' |')"; [ "${rc}" = 0 ] && grep -q "^scratch${T}sid-cp-sess${T}OK${T}cw${T}0${T}1${T}" <<< "${a}"; }
+  _bp_sz14() { _bp_szbad "$1" "[NaN, ${NOW}, 1, ${NOW}]"; }
+  _bpcase "(sz14) cache com NaN é descartado e medido de novo" "0 <= x < 1e18" "not x < 0" _bp_sz14
+  _bp_sz14b() { _bp_szbad "$1" "[-52428800, ${NOW}, 1, ${NOW}]"; }
+  _bpcase "(sz14b) cache negativo é descartado" "0 <= x < 1e18" "x < 1e18" _bp_sz14b
+  _bp_sz14c() { _bp_szbad "$1" "[52428800, $((NOW + 999999)), 1, $((NOW + 999999))]"; }
+  _bpcase "(sz14c) cache com hora futura é descartado" " and max(v[1], v[3]) <= now + 300" "" _bp_sz14c
+  _bp_sz14d() { _bp_szbad "$1" deep; }
+  _bpcase "(sz14d) cache aninhado demais não derruba o censo" "    except (OSError, ValueError, RecursionError): return {}" "    except (OSError, ValueError): return {}" _bp_sz14d
+  # (sz15) limite que não é número maior que zero: rc 2 com a mensagem
+  _bp_sz15() { local v o rc; for v in nan inf 0 0.0 -1; do rc=0; o="$(SZ_LIM="${v}" _bpsz "$1" --tsv)" || rc=$?; BP_WHY="SCRATCH ${v}: rc ${rc}"; [ "${rc}" = 2 ] && grep -q "BATON_SCRATCH_LIMIT_MB inválido (${v})" <<< "${o}" || return 1
+      rc=0; o="$(SZ_LLIM="${v}" _bpsz "$1" --tsv)" || rc=$?; BP_WHY="LEFTOVER ${v}: rc ${rc}"; [ "${rc}" = 2 ] && grep -q "BATON_LEFTOVER_LIMIT_MB inválido (${v})" <<< "${o}" || return 1; done; }
+  _bpcase "(sz15) limite nan, inf ou não positivo sai rc 2" "for _v in BATON_SCRATCH_LIMIT_MB BATON_LEFTOVER_LIMIT_MB; do" "for _v in; do" _bp_sz15
+  # (sz16) sem a raiz (adotante): a linha única do --quiet não repete «NÃO medido»; o relatório inteiro segue dizendo a lacuna
+  _bp_sz16() { local a q; _bp_szmk; mv "${SZD}/scr" "${SZD}/away"; a="$(_bpsz "$1" --tsv)"; q="$(_bpsz "$1" --quiet --last-sha "$(_bp_szsha "${a}")")"; BP_WHY="$(head -c 900 <<< "${q}")"
+    grep -q "^gap${T}.*tamanho dos rascunhos por sessão NÃO MEDIDO (.*não existe)" <<< "${a}" && grep -q 'sem mudança' <<< "${q}" && ! grep -q 'tamanho dos rascunhos NÃO medido' <<< "${q}"; }
+  _bpcase "(sz16) sem a raiz, o --quiet não repete a falta de medida" "(scr_measured or 'noroot' in sz_gaps)" "scr_measured" _bp_sz16
   # ── DECIDIDO E PARADO (KG-vps-517) e DOIS PROCESSOS NO MESMO ID (KG-vps-502), 2026-12-24 ──────────────────────────────
   # Um tm.sh falso: item.list devolve os cards, comment.list os comentários do card, e cada comment.list é contado.
   local dd="${sb}/decided"; mkdir -p "${dd}"
