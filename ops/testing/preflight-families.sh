@@ -70,7 +70,7 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
     || { echo "preflight-families: não li o diff da bancada — não chuto" >&2; exit 2; }
   if [ -n "${changed}" ]; then
     hit="$(git show ":${SUT}" | CH="${changed}" python3 -c '
-import os, re, subprocess, sys, tempfile
+import concurrent.futures, os, re, subprocess, sys
 lines = sys.stdin.read().split("\n")
 owner, cur = {}, None
 for i, l in enumerate(lines, 1):
@@ -94,20 +94,23 @@ print(",".join(sorted(out)))
 # também conta (família a mais). O FIM DE CADA FUNÇÃO QUEM DIZ É O BASH: o primeiro «}» na coluna 0 que fecha um trecho que o
 # «bash -n» aceita. Medido em 2026-12-26: cortar no próximo «nome() {» perdia a a2a_verify, que tem um «_log_declared_veto()»
 # na coluna 0 dentro de uma string; heredoc, string e função de uma linha saem certos do mesmo jeito.
-# Um bash só lê todos os trechos, um de cada vez, dentro de um «if false» que nada executa: um «bash -n» por trecho eram 580
-# processos, de 3 s no notebook a 25 s na VPS.
+# São uns 590 processos, em 8 de cada vez. Um bash só, lendo cada trecho dentro de um «if false», era mais rápido, mas EXECUTAVA:
+# o trecho que fecha o «if» com um «fi» roda o que vem depois (medido na leitura isolada de 2026-12-26). O «-n» nunca executa.
 DEF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\(\) \{")
 FAM = re.compile(r"^run_([a-z0-9_]+)_selftests$")
-piece = tempfile.NamedTemporaryFile("w", encoding="utf-8", errors="surrogateescape")
-judge = subprocess.Popen(["bash", "--norc", "-c", "while read -r _; do if . \"$1\" 2>/dev/null; then echo 1; else echo 0; fi; done", "_", piece.name],
-                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-def parses(a, b):
-    piece.seek(0); piece.truncate()
-    piece.write("if false; then\n" + "\n".join(lines[a:b + 1]) + "\nfi\n"); piece.flush()
-    judge.stdin.write("x\n"); judge.stdin.flush()
-    said = judge.stdout.readline().strip()
-    if said not in ("0", "1"): sys.exit("o bash que julga os trechos caiu")
-    return said == "1"
+def parses(span):
+    a, b = span
+    cmd, text = ["bash", "-n"], "\n".join(lines[a:b + 1]) + "\n"
+    return subprocess.run(cmd, input=text, capture_output=True, text=True).returncode == 0
+def closers(a):   # as linhas que podem fechar a função que começa em a, na ordem
+    if "}" in lines[a][DEF.match(lines[a]).end():]: yield a
+    for k in range(a + 1, len(lines)):
+        if lines[k].startswith("}"): yield k
+        m = DEF.match(lines[k])
+        if m and FAM.match(m.group(1)): return   # sem fim legível até aqui: vale a linha antes da família seguinte
+heads = [i for i, l in enumerate(lines) if DEF.match(l)]
+first = [(i, k) for i in heads for k in list(closers(i))[:1]]
+with concurrent.futures.ThreadPoolExecutor(8) as ex: known = dict(zip(first, ex.map(parses, first)))
 touched, words = set(), {}
 rows = [r.split() for r in os.environ["CH"].split("\n") if r.strip()]
 hit = {k for r in rows for k in range(int(r[0]), int(r[0]) + max(int(r[1]) if len(r) > 1 else 1, 1))}
@@ -115,12 +118,10 @@ i = 0
 while i < len(lines):
     m = DEF.match(lines[i])
     if not m: i += 1; continue
-    name, end = m.group(1), None
-    for k in range(i, len(lines)):
-        if (k == i and "}" in lines[k][m.end():]) or (k > i and lines[k].startswith("}")):
-            if parses(i, k): end = k; break
-        if k > i and FAM.match((DEF.match(lines[k]) or [None, ""])[1]): end = k - 1; break   # sem fim legível: até a família seguinte
-    if end is None: end = len(lines) - 1
+    name = m.group(1)
+    end = next((k for k in closers(i) if known.get((i, k)) or ((i, k) not in known and parses((i, k)))), None)
+    if end is None:
+        end = next((k - 1 for k in heads if k > i and FAM.match(DEF.match(lines[k]).group(1))), len(lines) - 1)
     body = "\n".join([lines[i][m.end():]] + lines[i + 1:end + 1])
     words[name] = words.get(name, set()) | set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body))
     if not FAM.match(name) and any(i + 1 <= k <= end + 1 for k in hit): touched.add(name)
