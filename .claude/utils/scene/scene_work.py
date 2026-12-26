@@ -69,6 +69,9 @@ PUBLIC = "não é levada à visão pública"
 PENDING = "a primeira leitura ainda está em curso"
 FAILED = "a última leitura falhou"
 EXPIRED = "a última leitura já não vale, e a nova não terminou"
+LIVE_SLACK = 120.0            # a leitura do GitHub só cede à do pulso ou do git quando esta é mais nova por mais que isto: a hora do
+                              # censo é a do fim dele, e o repo pode ter sido lido bem antes
+CARD_SLACK = 30.0             # o mesmo para o cache de card: o teto do `tm.sh item.list` no pulso
 LABELS_SHOWN = 8              # rótulos sem posto nomeados no motivo
 
 # As quatro linhas abaixo são as do baton-pulse.sh, letra por letra; a bancada compara. Mudou lá, muda aqui no mesmo PR.
@@ -248,13 +251,15 @@ def _gaps(part):
                                  (part["unreadable"], f"{part['unreadable']} card(s) ilegível(is) no armazém")) if n]
 
 
-def provider_cards(core, files, now, today):
+def provider_cards(core, files, now, today, live=None):
     """(fonte, cards das duas faixas, faixas medidas por inteiro, tudo que o provider tem)."""
     if not core.common:
         return _source("card", "unmeasured", "não sei de que repo é o cache: suba com --repo"), [], set(), []
     every, whole, cards, worst, reasons, stamps = [], set(), [], [], [], []
     for name, lane, title in (("wip-cache", "in_progress", "em andamento"), ("backlog-cache", "ready", "prontos")):
         mtime, part = files(core.cache(name), today)
+        if live and (mtime is None or mtime - CARD_SLACK <= live["at"]):   # o aviso do tm.sh trouxe leitura mais nova
+            mtime, part = live["at"], live[name]
         if part is None:
             reasons.append(f"os {title} não foram medidos")
             worst.append("degraded")
@@ -407,10 +412,10 @@ class SlowCache:
 
 
 class Reader:
-    """O que o servidor guarda entre pedidos."""
+    """O que o servidor guarda entre pedidos. `live` são os avisos (scene_live.Live), que só o servidor do operador liga."""
 
     def __init__(self, repo=None):
-        self.core, self.files = Core(repo), Files()
+        self.core, self.files, self.live = Core(repo), Files(), None
         self.slow = SlowCache(lambda: read_slow(self.core))
 
 
@@ -499,6 +504,40 @@ def foreign_repos(census):
         return None
 
 
+# ── os avisos: a leitura do GitHub que é mais nova que a do pulso ou a do git ──
+def live_repos(live, slow, seats, owned):
+    """{dono/nome: leitura} dos repos que contam num posto. Diz à leitura em segundo plano quais são eles."""
+    if live is None:
+        return {}
+    mine = {repo.lower() for repo in seats} | {name for repos in owned.values() for names in repos for name in names}
+    slugs = {log["slug"] for repo, log in slow["logs"].items() if log and log["slug"] and repo.lower() in mine}
+    live.want(slugs)
+    return {slug: data for slug in sorted(slugs) if (data := live.repo(slug))}
+
+
+def live_census(fresh, core, src, rows):
+    """(linhas, {repo lido no GitHub: a lista está inteira}, hora da leitura mais velha): o censo com os repos relidos no lugar."""
+    census = _dt.datetime.fromisoformat(src["at"]).timestamp() if src["at"] else 0
+    fresh = {slug: data for slug, data in fresh.items() if data["at"] + LIVE_SLACK >= census}
+    gone = {slug.lower() for slug in fresh}
+    slug_in = lambda ref: ((core.slug or "") if ref.startswith("PR#") else ref.rpartition("#")[0]).lower()
+    rows, whole = [r for r in rows if slug_in(r["ref"]) not in gone], {}
+    for slug, data in fresh.items():
+        own = slug == core.slug
+        whole[(core.repo if own else slug.rpartition("/")[2]).lower()] = data["open_whole"]
+        rows += [{"ref": f"{'PR' if own else slug}#{n}", "label": title} for n, title in sorted(data["open"].items())]
+    return rows, whole, min((data["at"] for data in fresh.values()), default=None)
+
+
+def live_log(log, data):
+    """O `git log` do posto com os merges do GitHub no lugar, se a leitura é mais nova. O merge feito à mão, sem PR, só o git conhece."""
+    if not log or not data or (log["fetched"] or 0) > data["at"] + LIVE_SLACK:
+        return log
+    shas = [m["sha"] for m in data["merged"]]   # o merge de PR com a mensagem trocada está nos dois: conta uma vez
+    by_hand = [m for m in log["merges"] if not m["ref"].startswith("https://") and not any(sha.startswith(m["ref"]) for sha in shas)]
+    return dict(log, merges=data["merged"] + by_hand, plain=0, full=log["full"] or not data["merged_whole"], fetched=data["at"], live=True)
+
+
 # ── projeção ──
 def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None):
     """O bloco `work`. `slow` é a leitura cara já feita (linha de comando e bancada); sem ela, vale a do `reader`."""
@@ -509,6 +548,9 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     core, census = reader.core, census or calls.default_census()
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
+    if reader.live and (fresh_local := reader.live.cards()) and (slow["local"] is None or fresh_local["at"] > slow["at"]):
+        slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["at"])
+    local_at = slow.get("local_at", slow["at"])
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
     seats, split, mirrors, remote = seats_of(scene, result)
     labels, labels_ok, clash = labels_of(scene, seats, core, slow["paths"], result, mirrors)
@@ -521,7 +563,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                       "ref": calls.clean(ref, REF_MAX), "label": calls.clean(label, calls.LABEL_MAX), "state": state, "since": since})
 
     # cards: os do provider mais os locais que ainda não subiram
-    card_src, cards, whole, every = provider_cards(core, reader.files, now, today)
+    live_cards = reader.live.cards() if reader.live else None
+    card_src, cards, whole, every = provider_cards(core, reader.files, now, today, live_cards)
     seen = {c["ref"] for c in every}, set().union(*(c["uuids"] for c in every)), {c["title"] for c in every}
     local = slow["local"]
     if local is None:
@@ -543,7 +586,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         for repo in homes.values():
             by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
     if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
-        card_src.update(at=pulse._iso(slow["at"]), age_s=max(0, int(now - slow["at"])))
+        card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
     elif local_status == "unmeasured" or (card_src["status"] == "measured" and (local_status != "measured" or not labels_ok or clash)):
         card_src["status"] = "degraded" if local_status == "measured" else local_status   # o pior das duas leituras
     if card_src["at"]:
@@ -552,8 +595,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         local_why += [f"sem posto na cena: {lost} ({', '.join(sorted(homeless)[:LABELS_SHOWN])}{', …' if len(homeless) > LABELS_SHOWN else ''})"] if lost else []
         local_why += ["desde quando o card está pronto não é medido"]
         local_why += ["há card em andamento sem a hora em que começou"] if any(c["lane"] == "in_progress" and not c["since"] for c in cards + local_cards) else []
-    if card_src["at"] and local is not None and slow["at"] < _dt.datetime.fromisoformat(card_src["at"]).timestamp():   # a hora é a da mais velha
-        card_src.update(at=pulse._iso(slow["at"]), age_s=max(0, int(now - slow["at"])))
+    if card_src["at"] and local is not None and local_at < _dt.datetime.fromisoformat(card_src["at"]).timestamp():   # a hora é a da mais velha
+        card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
     local_why += [f"repo com mais de um posto, sem total: {', '.join(split)}"] if split else []
     card_src["reason"] = "; ".join(x for x in (card_src["reason"], *local_why) if x)
     for repo, (_, actor, _) in seats.items():
@@ -570,6 +613,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     pr_src, rows, scope = calls.read_census(census, now, foreign=False)
     pr_src, opened, lost, torn = _source("pr", *(pr_src[k] for k in ("status", "reason", "at", "age_s"))), {}, 0, 0
     owned = owned_repos(slow.get("owners"), seats)
+    fresh = live_repos(reader.live, slow, seats, owned)
+    rows, live_whole, live_at = live_census(fresh, core, pr_src, rows)
     home = {name: repo for repo, repos in owned.items() for names in repos for name in names}   # o repo sem posto vai ao da sessão dona
     for r in rows:
         own = r["ref"].startswith("PR#")
@@ -583,7 +628,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         elif pr_url(*ref.groups()) not in opened.setdefault(repo.lower(), set()):   # o repo pedido duas vezes não conta em dobro
             opened[repo.lower()].add(pr_url(*ref.groups()))
             add("pr", seat, pr_url(*ref.groups()), r["label"], "open", None)
-    if scope:
+    if scope or live_whole:
+        scope = scope or ("UNMEASURED", "0/0")   # sem censo, só se sabe dos repos lidos no GitHub
         asked, foreign = int(scope[1].partition("/")[2]), foreign_repos(census)
         mine = (core.repo or "").lower()
         zero = {mine} | {f.rpartition("/")[2] for f in foreign or ()}   # sem linha, só é zero o repo que o censo pediu e mediu
@@ -592,12 +638,25 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         for repo, (_, actor, _) in seats.items():
             counts = []
             for names in [{repo.lower()}, *owned.get(repo, [])]:   # o total só se sabe com todos os repos do posto medidos
+                if names & set(live_whole):   # a lista do GitHub diz se está inteira, e o zero dela é medido
+                    counts.append(sum(len(opened.get(name, ())) for name in names) if all(live_whole[x] for x in names & set(live_whole)) else None)
+                    continue
                 n = sum(len(opened.get(name, ())) for name in names)
                 counts.append(n if 0 < n < GH_PAGE or (not n and names & zero) else None)
             totals[actor]["prs"] = None if None in counts or slow.get("owners") is None else sum(counts)
-        blind = sorted(seats[r][1] for r in remote if r.lower() not in zero and not opened.get(r.lower()))
+        blind = sorted(seats[r][1] for r in remote if r.lower() not in zero | set(live_whole) and not opened.get(r.lower()))
         pr_src["reason"] += f"; posto de outra máquina com o repo fora do que o censo mediu, sem total: {', '.join(blind)}" if blind else ""
         pr_src["reason"] += "; o censo não diz se o PR é rascunho nem desde quando está aberto"
+        if live_whole:
+            pending = [r for r in seats if not all(names & set(live_whole) for names in [{r.lower()}, *owned.get(r, [])])]
+            if not pending:   # todo repo de posto foi relido: a fonte é o GitHub, e a hora é a da leitura mais velha
+                pr_src.update(_source("pr", *_aged(live_at, now)[:1], "", pulse._iso(live_at), _aged(live_at, now)[1]))
+                pr_src["status"] = "degraded" if pr_src["status"] == "measured" and not all(live_whole.values()) else pr_src["status"]
+            elif pr_src["status"] == "unmeasured":
+                pr_src.update(status="degraded", at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])
+            elif _dt.datetime.fromisoformat(pr_src["at"]).timestamp() > live_at:   # a hora é a da mais velha
+                pr_src.update(at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])
+            pr_src["reason"] += f"{'; ' if pr_src['reason'] else ''}repos lidos no GitHub: {len(live_whole)}"
     if torn:
         pr_src.update(status="stale" if pr_src["status"] == "stale" else "degraded", reason=f"{pr_src['reason']}; PR sem URL conhecida: {torn}")
         for repo in {core.repo} & set(seats):   # o PR próprio sem o remote do core cai aqui: o total dele não se sabe
@@ -609,6 +668,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
 
     # merges das últimas 24 h, como o checkout os conhece
     logs = {repo: slow["logs"].get(repo) for repo in seats}
+    logs = {repo: live_log(log, fresh.get(log["slug"]) if log else None) for repo, log in logs.items()}
     read = {repo: log for repo, log in logs.items() if log}
     if not read:
         merge_src = _source("merge", "unmeasured", slow_why or "nenhum checkout de posto pôde ser lido")
@@ -619,6 +679,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         notes += ["registro de posse não lido"] if slow["paths"] is None else []
         notes += [f"sem origin/main atualizado há pouco: {', '.join(sorted(seats[r][1] for r in late))}"] if late else []
         notes += [f"com commit sem número de PR: {plain}"] if plain else []
+        notes += ["o merge feito à mão, sem PR, só aparece depois de um fetch"] if any(log.get("live") for log in read.values()) else []
         unread = sorted(seats[r][1] for r in remote if r not in read)
         notes += [f"posto de outra máquina sem clone lido nesta, sem total: {', '.join(unread)}"] if unread else []
         stamps = [log["fetched"] for repo, log in read.items() if log["fetched"] is not None and (repo not in late or len(late) == len(read))]

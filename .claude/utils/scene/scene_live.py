@@ -1,0 +1,293 @@
+#!/usr/bin/env python3
+"""scene_live.py: os avisos do bloco `work`, para o trabalho novo aparecer em segundos (KG-vps-762).
+
+A lista completa segue a do scene_work.py (os caches e o censo do pulso, o `git log` do checkout), que é a rede. Aqui ficam os avisos,
+só no scene_server.py com --operator e só com página aberta (ASLEEP_S sem ninguém perguntar, nada se lê):
+  PR e merge  por repo com posto, uma pergunta condicional ao GitHub (`gh api` com If-None-Match) a cada INTERVAL_S, espalhadas no
+              tempo. O 304 confirma a leitura anterior e não gasta a cota. Só o 200 com PR mudado relê os abertos e os merges das 24 h
+              daquele repo;
+  card        o tm.sh toca ${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed quando muda um card; com o arquivo novo, os cards são
+              relidos pelo mesmo `tm.sh item.list` do pulso, mais o armazém local, no máximo uma vez a cada CARDS_GAP_S.
+
+As regras:
+  - conta o mesmo que o scene_work.py: todo PR aberto, com rascunho e robô, e o merge das 24 h na main. Lista que o teto cortou sai
+    marcada, e o total vira null, nunca um número menor calado;
+  - falha guarda a última leitura com a hora dela, e a espera dobra até WAIT_MAX_S. O `retry-after` e o `x-ratelimit-reset` valem para
+    todos os repos: a cota é da credencial, não do repo;
+  - nenhum nome de repo sai em log: este arquivo não escreve em lugar nenhum;
+  - close() para as duas linhas de execução e derruba o grupo de processos do que estiver rodando.
+"""
+import datetime as _dt
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.dont_write_bytecode = True
+import scene_work as work  # noqa: E402
+
+INTERVAL_S = 60.0      # segundos entre duas perguntas do mesmo repo
+WAIT_MAX_S = 600.0     # teto da espera que dobra
+HOLD_MAX_S = 7200.0    # teto do que o GitHub manda esperar: a janela da cota é de 1 h
+ASLEEP_S = 120.0       # sem página perguntando por este tempo, nada se lê (a aba escondida pergunta a cada 30 s)
+CARDS_GAP_S = 20.0     # segundos entre duas leituras de card
+GH_TIMEOUT = 15.0
+TM_TIMEOUT = 30.0      # o teto do pulso
+TICK_S = 1.0
+RECENT_PAGE, OPEN_PAGE = 30, 100
+RECENT_PAGES, OPEN_PAGES = 10, 5   # no teto de páginas a lista sai marcada como cortada
+CARD_LISTS = (("backlog-cache", ["--state-type", "backlog,unstarted,triage", "--with-description"]),   # os dois pedidos do baton-pulse.sh
+              ("wip-cache", ["--state-type", "started"]))
+
+
+class Failed(Exception):
+    """A pergunta não deu leitura. `wait` é o que o GitHub mandou esperar, ou None."""
+
+    def __init__(self, wait=None):
+        super().__init__("no reading")
+        self.wait = wait
+
+
+class Runner:
+    """Roda um comando com teto, em grupo próprio. close() derruba o que estiver rodando, e nada mais sobe."""
+
+    def __init__(self):
+        self.lock, self.procs, self.closed = threading.Lock(), set(), False
+
+    def __call__(self, cmd, cwd, timeout):
+        """(rc, stdout em texto); (None, "") se não subiu ou passou do teto."""
+        env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GH_DEBUG")}
+        env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
+        with self.lock:
+            if self.closed:
+                return None, ""
+            try:
+                proc = subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        env=env, start_new_session=True)
+            except OSError:
+                return None, ""
+            self.procs.add(proc)
+        try:
+            raw = proc.communicate(timeout=timeout)[0]
+            return proc.returncode, raw.decode("utf-8", "replace")
+        except subprocess.TimeoutExpired:
+            self._kill(proc)
+            proc.communicate()
+            return None, ""
+        finally:
+            with self.lock:
+                self.procs.discard(proc)
+
+    @staticmethod
+    def _kill(proc):
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    def close(self):
+        with self.lock:
+            self.closed = True
+            for proc in self.procs:
+                self._kill(proc)
+
+
+# ── PRs e merges ──
+def parse_response(text):
+    """(código, {cabeçalho: valor}, corpo) do `gh api -i`; código None sem linha de status."""
+    head, _, body = text.replace("\r\n", "\n").partition("\n\n")
+    lines = head.split("\n")
+    m = re.match(r"HTTP/[0-9.]+ ([0-9]{3})\b", lines[0])
+    fields = {k.strip().lower(): v.strip() for k, _, v in (ln.partition(":") for ln in lines[1:])}
+    return (int(m.group(1)) if m else None), fields, body
+
+
+def _seconds(value):
+    return int(value) if re.fullmatch(r"[0-9]{1,12}", value or "") else None
+
+
+def hold_of(code, fields, now):
+    """Quantos segundos o GitHub mandou esperar, ou None. O 403 sem esses cabeçalhos é só falta de acesso àquele repo."""
+    wait = _seconds(fields.get("retry-after"))
+    reset = _seconds(fields.get("x-ratelimit-reset"))
+    if wait is None and fields.get("x-ratelimit-remaining") == "0" and reset is not None:
+        wait = reset - now
+    if wait is None and code == 429:
+        wait = INTERVAL_S
+    return None if wait is None else min(HOLD_MAX_S, max(1.0, wait))
+
+
+def _epoch(value):
+    return int(_dt.datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp())
+
+
+class Forge:
+    """As leituras do GitHub, uma por repo. `clock` é a hora do dia; `ticks` conta as esperas, e não anda para trás."""
+
+    def __init__(self, cwd, run, clock=time.time, ticks=time.monotonic):
+        self.cwd, self.run, self.clock, self.ticks = cwd, run, clock, ticks
+        self.lock, self.repos, self.last, self.hold = threading.Lock(), {}, None, 0.0
+
+    def _get(self, slug, query, etag=None):
+        cmd = ["gh", "api", "-i"] + (["-H", f"If-None-Match: {etag}"] if etag else []) + [f"repos/{slug}/pulls?{query}"]
+        code, fields, body = parse_response(self.run(cmd, self.cwd, GH_TIMEOUT)[1])
+        if code == 304 and etag:
+            return None, etag
+        if code != 200:
+            raise Failed(hold_of(code, fields, self.clock()))
+        rows = json.loads(body)
+        if not isinstance(rows, list):
+            raise ValueError("not a list")
+        return rows, fields.get("etag")
+
+    def _read(self, slug, old, now):
+        """A leitura nova de um repo. Levanta se qualquer página falhar: meia leitura não vale."""
+        recent = f"state=all&sort=updated&direction=desc&per_page={RECENT_PAGE}"
+        rows, etag = self._get(slug, recent, old["etag"] if old else None)
+        if rows is None:
+            return dict(old, at=now)
+        seen = [(r["number"], r["state"], r["updated_at"], r["merged_at"], r["title"]) for r in rows]
+        if old and seen == old["seen"]:   # mudou só o que não é PR (estrela, push): nada a reler
+            return dict(old, at=now, etag=etag)
+        since, page, merged, whole = now - work.DAY_S, 1, {}, True
+        while True:
+            for r in rows:
+                if r["merged_at"] and r["base"]["ref"] == "main" and _epoch(r["merged_at"]) >= since:
+                    merged[r["number"]] = {"ref": work.pr_url(slug, r["number"]), "at": _epoch(r["merged_at"]), "title": r["title"], "sha": r["merge_commit_sha"] or ""}
+            # quem foi mergeado nas 24 h foi mexido nas 24 h: a lista já passou delas quando o último é mais velho
+            if len(rows) < RECENT_PAGE or _epoch(rows[-1]["updated_at"]) < since:
+                break
+            if page >= RECENT_PAGES:
+                whole = False
+                break
+            page += 1
+            rows, _ = self._get(slug, f"{recent}&page={page}")
+        opened, page, complete = {}, 1, False
+        while not complete and page <= OPEN_PAGES:
+            rows, _ = self._get(slug, f"state=open&per_page={OPEN_PAGE}&page={page}")
+            opened.update((r["number"], r["title"]) for r in rows)
+            complete, page = len(rows) < OPEN_PAGE, page + 1
+        return {"at": now, "etag": etag, "seen": seen, "open": opened, "open_whole": complete, "merged": list(merged.values()), "merged_whole": whole}
+
+    def step(self, slugs):
+        """Pergunta por no máximo um repo e devolve quantos segundos esperar até a próxima vez."""
+        now = self.ticks()
+        with self.lock:
+            due = {s: self.repos.get(s, {}).get("due", 0.0) for s in slugs}
+        if not due:
+            return TICK_S
+        slug = min(sorted(due), key=due.get)
+        turn = self.last + INTERVAL_S / len(due) if self.last is not None else 0.0   # as perguntas se espalham pelo minuto
+        wait = max(due[slug], turn, self.hold) - now
+        if wait > 0:
+            return min(wait, TICK_S)
+        self.last = now
+        entry = self.repos.get(slug, {"data": None, "wait": INTERVAL_S})
+        data, wait = entry["data"], INTERVAL_S
+        try:
+            data = self._read(slug, data, self.clock())
+        except Exception as exc:  # noqa: BLE001  (resposta torta também é falha: vale a última leitura)
+            wait = min(WAIT_MAX_S, entry["wait"] * 2)
+            asked = exc.wait if isinstance(exc, Failed) else None
+            if asked is not None:
+                self.hold = max(self.hold, now + asked)
+        with self.lock:
+            self.repos[slug] = {"data": data, "wait": wait, "due": now + wait}
+        return 0.0
+
+    def get(self, slug):
+        with self.lock:
+            return self.repos.get(slug, {}).get("data")
+
+
+# ── cards ──
+def notice_path():
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "onion", "tm", "changed")
+
+
+class Cards:
+    """A releitura dos cards quando o tm.sh avisa."""
+
+    def __init__(self, core, run, clock=time.time, ticks=time.monotonic):
+        self.core, self.run, self.clock, self.ticks = core, run, clock, ticks
+        self.path, self.seen, self.due, self.wait, self.data = notice_path(), None, 0.0, CARDS_GAP_S, None
+
+    def _read(self):
+        today = _dt.datetime.fromtimestamp(self.clock(), work._tz()).strftime("%Y-%m-%d")
+        tm = os.path.join(self.core.checkout, ".claude", "utils", "task-manager", "tm.sh")
+        limit = os.environ.get("BATON_BACKLOG_LIMIT") or "500"
+        jobs = {name: ["bash", tm, "item.list", *args, "--limit", limit] for name, args in CARD_LISTS}
+        jobs["local"] = [sys.executable, "-I", "-B", work.QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"]
+        data = {"at": self.clock()}   # a hora de antes de ler: o que mudar durante a leitura não está garantido nela
+        for name, cmd in jobs.items():
+            rc, text = self.run(cmd, self.core.checkout, TM_TIMEOUT)
+            data[name] = work.parse_cards(text, today) if rc == 0 else None
+            if data[name] is None:
+                raise Failed()
+        return data
+
+    def step(self):
+        """Relê se há aviso novo, e devolve quantos segundos esperar até a próxima olhada."""
+        now = self.ticks()
+        if now < self.due:
+            return min(self.due - now, TICK_S)
+        try:
+            stamp = os.stat(self.path).st_mtime_ns   # lido antes dos cards: o aviso que chega no meio pede outra leitura
+        except OSError:
+            return TICK_S
+        if stamp == self.seen or not self.core.checkout:
+            return TICK_S
+        try:
+            self.data, self.seen, self.wait = self._read(), stamp, CARDS_GAP_S
+        except Exception:  # noqa: BLE001  (vale a última leitura, e o aviso segue pendente)
+            self.wait = min(WAIT_MAX_S, self.wait * 2)
+        self.due = now + self.wait
+        return TICK_S
+
+
+class Live:
+    """As duas linhas de execução do servidor. Só sobem quando a página pergunta."""
+
+    def __init__(self, core):
+        self.run, self.stop, self.lock = Runner(), threading.Event(), threading.Lock()
+        self.forge, self.cards_reader = Forge(core.checkout, self.run), Cards(core, self.run)
+        self.slugs, self.asked, self.threads = (), 0.0, []
+
+    def _loop(self, step):
+        while not self.stop.is_set():
+            wait = TICK_S
+            if time.monotonic() - self.asked < ASLEEP_S:
+                try:
+                    wait = step()
+                except Exception:  # noqa: BLE001  (a linha de execução não morre calada)
+                    wait = TICK_S
+            self.stop.wait(wait)
+
+    def want(self, slugs):
+        """A página perguntou, e estes são os repos com posto. Sobe as linhas de execução na primeira vez."""
+        with self.lock:
+            self.slugs, self.asked = tuple(sorted(slugs)), time.monotonic()
+            if not self.threads and not self.stop.is_set():
+                self.threads = [threading.Thread(target=self._loop, args=(s,), daemon=True)
+                                for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]
+                for t in self.threads:
+                    t.start()
+
+    def repo(self, slug):
+        return self.forge.get(slug)
+
+    def cards(self):
+        return self.cards_reader.data
+
+    def close(self):
+        with self.lock:
+            self.stop.set()
+        self.run.close()
+        for t in self.threads:
+            t.join(2)
