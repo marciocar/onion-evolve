@@ -55,6 +55,16 @@ for _onion_a in "$@"; do
   case "${_onion_a}" in -h|--help|--list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac
   _onion_prev="${_onion_a}"
 done
+# VIGIA DE ÓRFÃO (KG-232): ligado ANTES da porta de admissão, que troca este processo pelo lease com o MESMO pid: assim o
+# dono medido é quem chamou a bancada, também durante a espera. A bancada que o lease abre liga o dela, com o lease de dono.
+_ONION_ORPHAN_WATCH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/orphan-watch.sh"
+if [ "${_onion_noexec}" = 0 ]; then
+  if [ -r "${_ONION_ORPHAN_WATCH}" ]; then
+    # shellcheck source=/dev/null
+    . "${_ONION_ORPHAN_WATCH}"
+    onion_orphan_watch_start
+  else echo "⚠️  bancada: orphan-watch.sh AUSENTE — sigo sem o vigia: se quem a chamou morrer, ela continua rodando." >&2; fi
+fi
 if [ "${_onion_noexec}" = 0 ] && [ -z "${ONION_LOAD_LEASE_HELD:-}" ] && [ -r "${_ONION_LEASE_SH}" ]; then
   # shellcheck source=/dev/null
   . "${_ONION_LEASE_SH}"
@@ -99,6 +109,7 @@ export ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD:-bench}"
 SUMMARY_PRINTED=0
 _bench_abort_guard() {
   local rc=$?
+  if declare -F onion_orphan_watch_stop >/dev/null; then onion_orphan_watch_stop; fi
   [ "${SUMMARY_PRINTED}" -eq 1 ] && return 0
   # ⚠️ MODO DE LISTAGEM NAO TEM SUMARIO POR DESENHO — e a 1a redacao so olhava `SUMMARY_PRINTED`,
   # entao ela gritava "BANCADA ABORTOU" em TODA invocacao de `--list`/`--map`/`--dry-run`, que
@@ -43172,6 +43183,222 @@ run_adopter_gate_selftests() {
   unset -f _mk_husky
   rm -rf "${d}"
 }
+
+# ---------------------------------------------------------------------------
+# orphan_watch — o passo pesado morre com o dono (KG-232)
+#
+# O hook REAL, chamado por um `git commit` REAL num repo temporário, com um lint de mentira que não acaba: filho comum,
+# neto em grupo próprio e filho que ignora o TERM. O condutor (python) vira o pai adotivo dos órfãos (subreaper): lê o rc
+# do hook depois da morte do git, e o pai novo NÃO é o 1, como nesta VPS. Os cenários rodam juntos; o tempo é o do mais longo.
+# ---------------------------------------------------------------------------
+run_orphan_watch_selftests() {
+  echo ""
+  echo "▸ orphan-watch — o pre-commit e a bancada morrem com o dono (.claude/validation/orphan-watch.sh)"
+  local ow="${REPO_ROOT}/.claude/validation/orphan-watch.sh" hook="${REPO_ROOT}/.githooks/pre-commit"
+  local pmc="${REPO_ROOT}/.githooks/pre-merge-commit" me="${REPO_ROOT}/.claude/validation/lint-selftest.sh"
+  if [ ! -f "${ow}" ] || [ ! -f "${hook}" ]; then record_fail "orphan-watch: SUT ausente" "${ow} ou ${hook} não existe"; return; fi
+  if [ ! -r /proc/self/stat ] || ! command -v python3 >/dev/null 2>&1; then record_skip "orphan-watch: sem /proc ou python3 → SUT não exercido"; return; fi
+  local d; d="$(mktemp -d)"
+  cat > "${d}/drive.py" <<'DRIVE'
+import ctypes, os, signal, subprocess, sys, time
+# uso: drive.py <cenário> <repo> [comando…] — imprime chave=valor numa linha
+mode, repo, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
+ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)          # PR_SET_CHILD_SUBREAPER
+pids = os.path.join(repo, "pids"); os.makedirs(pids, exist_ok=True)
+def stat(p):
+    try: s = open(f"/proc/{p}/stat", errors="replace").read().rsplit(") ", 1)[1].split()
+    except (OSError, IndexError): return None
+    return None if s[0] in "ZX" else (int(s[1]), s[19])
+mine = {}                                        # pid -> início: só estes o condutor pode matar no fim
+def note(p):
+    s = stat(p)
+    if s: mine[p] = s[1]
+def named():
+    out = {}
+    for n in os.listdir(pids):
+        t = open(os.path.join(pids, n)).read().strip()
+        if t: out[n] = int(t); note(out[n]) if out[n] not in mine else None
+    return out
+def live(p): s = stat(p); return bool(s and s[1] == mine.get(p))
+def watchers(root):
+    r = []
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        try: a = open(f"/proc/{p}/cmdline", "rb").read().split(b"\0")
+        except OSError: continue
+        if b"--watch" in a and str(root).encode() in a and stat(p): r.append(int(p)); note(int(p))
+    return r
+def until(f, s):
+    t = time.time()
+    while time.time() - t < s:
+        if f(): return time.time() - t
+        time.sleep(0.05)
+    return None
+rcs = {}
+def reap():
+    while True:
+        try: p, st = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError: return
+        if p == 0: return
+        rcs[p] = os.waitstatus_to_exitcode(st)
+env = dict(os.environ); out = {}
+log = open(os.path.join(repo, "log"), "w")
+if mode in ("kill", "int"):
+    # dono e vizinho no MESMO grupo, que é novo: o teste não alcança a bancada
+    own = subprocess.Popen(cmd, cwd=repo, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
+    note(own.pid)
+    want = int(os.environ.get("OW_WANT", "4"))
+    until(lambda: len(named()) >= want, 30)
+    n = named(); out["n"] = len(n) - ("neighbour" in n)
+    hook = n.get("hook"); w = watchers(hook) if hook else []
+    out["watch"] = len(w)
+    if mode == "int": os.killpg(own.pid, signal.SIGINT)
+    else:
+        victim = n.get("owner", own.pid)
+        if live(victim): os.kill(victim, signal.SIGKILL)
+    # no Ctrl-C, filho em segundo plano ignora o INT com ou sem vigia: ali só contam o hook, o lint e o vigia
+    heavy = [p for k, p in n.items() if k in (("hook", "lint") if mode == "int" else ("hook", "lint", "own-group", "term-proof"))]
+    def gone(): reap(); return not any(live(p) for p in heavy + w)
+    t = until(gone, float(os.environ.get("OW_MAX", "5")))
+    reap()
+    out["dead"] = "no" if t is None else "yes"; out["secs"] = "-" if t is None else f"{t:.1f}"
+    out["rc"] = rcs.get(hook, "-")
+    if "neighbour" in n: out["neighbour"] = "alive" if live(n["neighbour"]) else "dead"
+elif mode == "adopted":                          # pai já perdido ANTES de o hook começar: troca de pai não é morte do dono
+    if os.fork() == 0:
+        mid = os.getpid(); os.setsid()
+        if os.fork() == 0:
+            while os.getppid() == mid: time.sleep(0.01)
+            if os.environ.get("OW_LEADER"): os.setsid()
+            os.chdir(repo); os.dup2(log.fileno(), 1); os.dup2(log.fileno(), 2)
+            os.execvp(cmd[0], cmd)
+        os._exit(0)
+    def done(): reap(); return len(rcs) >= 2
+    until(done, 20); out["rc"] = sorted(rcs.values())[-1] if len(rcs) >= 2 else "-"
+for p in list(mine):
+    if live(p): os.kill(p, signal.SIGKILL)
+print(" ".join(f"{k}={v}" for k, v in out.items()))
+DRIVE
+  # _owrepo <nome> → repo com o hook e o vigia reais, num ramo que não é a main, e um lint de mentira regido por ${r}/lintmode
+  _owrepo() {
+    local r="${d}/$1"; mkdir -p "${r}/.claude/validation" "${r}/.githooks" "${r}/pids"
+    cp "${hook}" "${pmc}" "${r}/.githooks/"; cp "${ow}" "${r}/.claude/validation/"
+    cat > "${r}/.claude/validation/lint-artifacts.sh" <<'LINT'
+r="$(git rev-parse --show-toplevel)"; m="$(cat "${r}/lintmode")"
+case "${m}" in rc:*) exit "${m#rc:}" ;; slow:*) sleep "${m#slow:}"; exit 0 ;; esac
+echo "$PPID" > "${r}/pids/hook"
+set -m; ( echo "$BASHPID" > "${r}/pids/own-group"; exec sleep 90 ) & set +m
+bash -c 'trap "" TERM; echo $$ > "$1"; while :; do read -r -t 5 _ < <(exec sleep 5) || true; done' _ "${r}/pids/term-proof" &
+echo "$$" > "${r}/pids/lint"
+exec sleep 90
+LINT
+    git -C "${r}" init -q -b topic; git -C "${r}" config core.hooksPath .githooks
+    git -C "${r}" config user.email t@t; git -C "${r}" config user.name t
+    printf 'pids\nlog\nlintmode\n' > "${r}/.gitignore"; echo hang > "${r}/lintmode"
+    git -C "${r}" add -A; git -C "${r}" commit -q --no-verify -m base; echo x > "${r}/f"; git -C "${r}" add f
+  }
+  # quem chama: um shell com um vizinho no mesmo grupo do git. O git é o dono, e o shell segue vivo.
+  local caller='sleep 90 & echo $! > pids/neighbour; "$@" & echo $! > pids/owner; wait $!; exec sleep 90'
+  _owrun() {   # <saída> <cenário> <repo> [cmd…] — em segundo plano
+    local o="$1"; shift
+    env -u ONION_LOAD_LEASE_HELD -u ONION_PRE_MERGE_COMMIT python3 -I "${d}/drive.py" "$@" > "${d}/${o}.res" 2> "${d}/${o}.err" &
+  }
+  _owmut() {   # <arquivo> <OLD> <NEW>
+    OLD="$2" NEW="$3" python3 -I -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NEW"], 1))' "$1"
+  }
+  local v=.claude/validation/orphan-watch.sh r
+  for r in kill m-off m-one m-group m-term merge m-merge int adopt leader m-leader bench m-bench; do _owrepo "${r}"; done
+  _owmut "${d}/m-off/.githooks/pre-commit" $'\n  onion_orphan_watch_start\n' $'\n  :\n'
+  _owmut "${d}/m-one/${v}" '|| [ "${OW_PPID}" != "${owner}" ]' '|| [ "${OW_PPID}" = 1 ]'
+  _owmut "${d}/m-group/${v}" '  _ow_signal STOP "${root}"' '  kill -KILL -- "-$(ps -o pgid= -p "${root}" | tr -d " ")"'
+  _owmut "${d}/m-term/${v}" 'do _ow_signal KILL' 'do :'
+  _owmut "${d}/m-merge/${v}" 'links+=(' ': "${links[0]}" # ('
+  _owmut "${d}/m-leader/${v}" '[ "${OW_SID}" != "$$" ] || return 0' ':'
+  for r in kill m-off m-one m-group m-term; do OW_WANT=6 _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git commit -qm t; done
+  for r in merge m-merge; do
+    ( cd "${d}/${r}" && git commit -q --no-verify -m f && git checkout -q -b side HEAD~1 && echo y > g && git add g && git commit -q --no-verify -m g )
+    OW_WANT=6 _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git merge -q --no-edit topic
+  done
+  OW_WANT=4 _owrun int int "${d}/int" git commit -qm t
+  for r in adopt leader m-leader; do echo slow:3 > "${d}/${r}/lintmode"; done
+  _owrun adopt adopted "${d}/adopt" .githooks/pre-commit
+  # líder da própria sessão (`setsid bash x &`): o shell que o lançou acaba 1 s depois e ele segue
+  for r in leader m-leader; do ( cd "${d}/${r}" && exec bash -c 'setsid bash -c "exec .githooks/pre-commit" >/dev/null 2>&1 & sleep 1' ) & done
+  for r in leader m-leader; do echo 'sleep 3; : > "$(git rev-parse --show-toplevel)/pids/done"' > "${d}/${r}/.claude/validation/lint-artifacts.sh"; done
+  # a BANCADA real pelo caminho direto: espera a carga dentro do lease (mesmo pid, outro programa) quando o dono morre
+  for r in bench m-bench; do
+    mkdir -p "${d}/${r}/ops" "${d}/${r}/bin"; cp "${REPO_ROOT}/ops/load-lease.sh" "${REPO_ROOT}/ops/load-lease.conf" "${d}/${r}/ops/"
+    cp "${me}" "${d}/${r}/.claude/validation/"; echo '99.00 99.00 99.00 1/100 1' > "${d}/${r}/loadavg"
+    { echo '#!/usr/bin/env bash'; printf 'echo "$PPID" > %q\nexec %q 5\n' "${d}/${r}/pids/hook" "$(type -P sleep)"; } > "${d}/${r}/bin/sleep"
+    chmod +x "${d}/${r}/bin/sleep"
+  done
+  _owmut "${d}/m-bench/.claude/validation/lint-selftest.sh" $'\n    onion_orphan_watch_start\n' $'\n    :\n'
+  for r in bench m-bench; do
+    PATH="${d}/${r}/bin:${PATH}" OW_WANT=2 ONION_LOAD_SOURCE="${d}/${r}/loadavg" ONION_LOAD_LEASE_DIR="${d}/${r}/vaga" ONION_LOAD_LEASE= \
+      ONION_LOAD_LEASE_REEXEC= ONION_LOAD_STEAL_HIGH= _owrun "${r}" kill "${d}/${r}" \
+      bash -c 'bash -c "bash .claude/validation/lint-selftest.sh --families zz; :" & echo $! > pids/owner; wait; exec '"$(type -P sleep)"' 90' _
+  done
+  # (b) fim normal: rc 0 e rc do bloqueio, saída entregue na hora (o vigia não segura o pipe) e nenhum vigia para trás
+  _owrepo ok; echo rc:0 > "${d}/ok/lintmode"
+  local t0 t1 o0 o1 r0=0 r1=0 rm0=0 left=1 i p
+  t0="${EPOCHREALTIME/[.,]/}"
+  o0="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || r0=$?
+  echo rc:1 > "${d}/ok/lintmode"; o1="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || r1=$?
+  t1="${EPOCHREALTIME/[.,]/}"
+  for i in 1 2 3 4 5; do   # o vigia do fim normal some em até 0,5 s (o cmdline dele traz o caminho deste repo)
+    left=0; for p in /proc/[0-9]*/cmdline; do
+      { IFS= read -r -d '' _ && IFS= read -r -d '' om && [ "${om}" = "${d}/ok/${v}" ] && left=1; } < "${p}" 2>/dev/null || true; done
+    [ "${left}" = 0 ] && break; sleep 0.1
+  done
+  rm "${d}/ok/${v}"; echo rc:0 > "${d}/ok/lintmode"; local om; om="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || rm0=$?
+  wait
+  _owres() { cat "${d}/$1.res" 2>/dev/null; head -c 200 "${d}/$1.err" 2>/dev/null || true; }
+  _owok() {   # <cenário> <padrões…> → 0 se todos aparecem no resultado
+    local o p; o=" $(_owres "$1") "; shift
+    for p in "$@"; do [[ "${o}" == *" ${p} "* ]] || return 1; done
+  }
+  # caso do dono morto: os 4 processos caem em menos de 5 s, o hook sai por sinal e o vizinho do grupo segue vivo
+  _owkilled() { _owok "$1" n=5 dead=yes neighbour=alive && [[ " $(_owres "$1") " =~ \ rc=-(15|9)\  ]]; }
+  local c=1; _owkilled kill && c=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (a) git morto ⇒ hook, lint, neto de outro grupo e filho que ignora TERM mortos em menos de 5 s, rc de sinal, vizinho do grupo vivo ($(_owres kill))"
+  else record_fail "orphan-watch: (a) dono morto" "$(_owres kill)"; fi
+  _owmutcase() {   # <cenário> <arquivo> <intacto> <o que o mutante tira>
+    local m=1; _owkilled "$1" && m=0
+    _prove_mutation "orphan-watch: (a-MUT) $4 ($(_owres "$1"))" "$3" "${d}/$1/$2" "${c}" "${m}"
+  }
+  _owmutcase m-off .githooks/pre-commit "${hook}" "sem o vigia o hook sobrevive ao dono"
+  _owmutcase m-one "${v}" "${ow}" "comparar com o pai 1 não vê a morte quando outro processo adota o órfão"
+  _owmutcase m-group "${v}" "${ow}" "matar por grupo leva o vizinho"
+  _owmutcase m-term "${v}" "${ow}" "sem o KILL final, quem ignora o TERM fica"
+  if [ "${r0}" = 0 ] && [ "${r1}" = 1 ] && [ "${left}" = 0 ] && [ "$(( t1 - t0 ))" -lt 4000000 ] && [[ "${o1}" == *"Commit bloqueado"* ]]; then
+    record_pass "orphan-watch: (b) fim normal: rc 0 e rc 1 preservados, saída entregue em $(( (t1 - t0) / 1000 )) ms nos dois, nenhum vigia para trás"
+  else record_fail "orphan-watch: (b) fim normal" "vigia para trás: ${left}; rc ${r0}/${r1} em $(( (t1 - t0) / 1000 )) ms: ${o0:0:120} | ${o1:0:120}"; fi
+  if [ "${rm0}" = 0 ] && [[ "${om}" == *"orphan-watch.sh AUSENTE"* ]]; then record_pass "orphan-watch: (c) arquivo ausente: o hook roda como antes (rc 0) e diz"
+  else record_fail "orphan-watch: (c) arquivo ausente" "rc ${rm0}: ${om:0:200}"; fi
+  if _owok adopt rc=0; then record_pass "orphan-watch: (d) pai já trocado antes da partida: roda até o fim, rc 0"
+  else record_fail "orphan-watch: (d) pai trocado antes da partida" "$(_owres adopt)"; fi
+  for i in $(seq 1 60); do [ -e "${d}/leader/pids/done" ] && break; sleep 0.1; done
+  c=1; [ -e "${d}/leader/pids/done" ] && c=0; local m=1; [ -e "${d}/m-leader/pids/done" ] && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (e) líder da própria sessão (setsid) segue depois que o shell que o lançou acaba"
+  else record_fail "orphan-watch: (e) setsid" "o hook não chegou ao fim"; fi
+  _prove_mutation "orphan-watch: (e-MUT) sem a exceção do líder, o desligado de propósito morre" "${ow}" "${d}/m-leader/${v}" "${c}" "${m}"
+  # aqui o rc do hook é lido pelo pre-merge-commit, não pelo condutor
+  c=1; _owok merge n=5 dead=yes neighbour=alive && c=0; m=1; _owok m-merge n=5 dead=yes neighbour=alive && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (f) git merge morto: o pre-commit cai mesmo com o pre-merge-commit no meio ($(_owres merge))"
+  else record_fail "orphan-watch: (f) git merge morto" "$(_owres merge)"; fi
+  _prove_mutation "orphan-watch: (f-MUT) sem o elo do pre-merge-commit o merge morto deixa o hook vivo" "${ow}" "${d}/m-merge/${v}" "${c}" "${m}"
+  if _owok bench watch=1 dead=yes; then c=0; record_pass "orphan-watch: (g) bancada chamada direto, à espera da carga: dono morto ⇒ morta ($(_owres bench))"
+  else c=1; record_fail "orphan-watch: (g) bancada direta" "$(_owres bench)"; fi
+  m=1; _owok m-bench dead=yes && m=0
+  _prove_mutation "orphan-watch: (g-MUT) sem o vigia a bancada fica à espera sem dono" "${me}" "${d}/m-bench/.claude/validation/lint-selftest.sh" "${c}" "${m}"
+  if _owok int n=4 watch=1 dead=yes; then record_pass "orphan-watch: (h) Ctrl-C do dono: hook, lint e vigia acabam ($(_owres int))"
+  else record_fail "orphan-watch: (h) Ctrl-C" "$(_owres int)"; fi
+  unset -f _owrepo _owrun _owmut _owres _owok _owkilled _owmutcase
+  rm -rf "${d}"
+}
+_family run_orphan_watch_selftests
 
 # ---------------------------------------------------------------------------
 # sweep_fixtures — a varredura que APAGA prova o que NÃO apaga
