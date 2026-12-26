@@ -609,6 +609,38 @@ nodes:
       locator: "conversa de 2026-12-25: «limite entre 3 e 5 por dono?» e «pode fazer a faixa de 3 a 5»; o card KG-vps-695 traz as duas frases e a linha de base"
       method: "testimony: decisão do maestro, 2026-12-25"
       locality: "pessoa"
+  - id: E_BACKLOG_IN_OUT_BASELINE_1226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "tm.sh item.list --include-archived (1318 cards, sem truncar) e quota-fallback.py local.pending (676 cards), lidos em 2026-12-26 às 05:24 UTC; nenhum título repetido entre as duas listas"
+    evidence_class: measured
+    label: "Entrada contra saída de cards em 4 semanas: 1.494 criados e 1.041 fechados. Na última, 651 e 395: saldo de +256. O medidor do freio mostrava +10, porque lê só o Linear e não o armazém local. Abertos de verdade: 710, não 410."
+    narrative: |-
+      Semanas até 26/12 às 05:24 UTC, da mais antiga à mais nova, criados e fechados: 201 e 107; 323 e 225; 319 e 314; 651 e 395. Saldo: +94, +98, +5, +256.
+      Só no Linear, a última semana dá 79 e 69 (+10): desde 16/12, com a cota cheia, a maior parte dos cards nasce no armazém local (676, dos quais 300 abertos).
+      Idade dos 710 abertos: mediana de 10,2 dias, 90% com até 44,5. No Linear, mediana de 23,3; no armazém local, 3,3.
+      Por dono: 508 dos 710 são do core (72%), 83 não têm prefixo, 47 são da fábrica.
+      Nó no grafo (card-node.py measure, 521 abertos, sem os 189 arquivados): 168 sem nó.
+      Limite: o armazém local não guarda a hora do fechamento; usei a da última atualização, que pode adiantar um fechamento antigo para uma semana mais nova. O critério do freio (saldo até zero por 2 semanas e menos de 250 abertos até 31/12) não está perto de cumprir.
+    provenance:
+      source: "sessão do core, card SAC-1341"
+      locator: ".claude/utils/task-manager/backlog-balance.py (measure --weeks 4) · quota-fallback.py (local.pending) · card-node.py (measure)"
+      method: "measurement: leitura das duas listas e contagem por semana de 7 dias"
+      locality: "repo"
+  - id: C_INFLOW_BRAKE_BLIND_TO_LOCAL_STORE_1226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.9
+    owner: core
+    label: "O freio de entrada lê um saldo menor que o real, porque não conta os cards guardados fora do Linear. Pode soltar com o backlog crescendo. Cura no SAC-1653: somar o armazém local, e dizer NÃO MEDI quando ele não se lê."
 edges:
   # o diagnóstico sustenta as decisões
   - from: E_RITO_COMPLETO_CHAVE_QUEBRADA
@@ -715,3 +747,13 @@ edges:
   - from: D_WIP_RANGE_3_TO_5_1225
     to: D_BACKLOG_WIP_OPTION_DRAWER_1218
     edge_type: TRACES_TO
+  # linha de base de 26/12 (SAC-1341): a re-medição pedida no freio
+  - from: E_BACKLOG_IN_OUT_BASELINE_1226
+    to: D_BACKLOG_INFLOW_BRAKE_1217
+    edge_type: CONSTRAINS
+  - from: E_BACKLOG_IN_OUT_BASELINE_1226
+    to: C_INFLOW_BRAKE_BLIND_TO_LOCAL_STORE_1226
+    edge_type: SUPPORTS
+  - from: C_INFLOW_BRAKE_BLIND_TO_LOCAL_STORE_1226
+    to: D_BACKLOG_INFLOW_BRAKE_1217
+    edge_type: CONSTRAINS
