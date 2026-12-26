@@ -225,7 +225,7 @@ nodes:
     plane: DEV
     status: done
     verified_at: "2026-12-26"
-    verified_against: "obsoleta: a pergunta é presa à 2.1.299, e a baseline do eixo está na 2.1.352. Triagem da SAC-1651, conferida pelo core em 2026-12-26"
+    verified_against: "obsoleta: a pergunta é presa à 2.1.299, e a baseline do eixo está na 2.1.352; a sonda nunca foi feita. Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 2
     confidence: 0.5
     x_previous_check: "aberta em 2026-10-14 pelo juiz da r10; fecha quando uma sessão de teste com claude -p --plugin-dir sobre o bundle onion, num sandbox, medir o bash-empty-result-guard (PostToolUse exit 2) e o env-guard empacotados sob 2.1.299, incluindo a retenção de resultado"

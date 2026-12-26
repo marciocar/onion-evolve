@@ -7,11 +7,11 @@
 axes:
   - id: E1-kg-agente
     last_run: 2026-12-26
-    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    descartes: "0 reprovados pela curadoria; a leitura isolada do core corrigiu frases de E2, E4 e E7 e notas de E1 e E6; lacunas no nó E_LACUNAS da rodada"
     kg: docs/evolution/research/radar-E1-2026-12-26/radar-E1-2026-12-26.kg.yaml
   - id: E2-self-improving
     last_run: 2026-12-26
-    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    descartes: "0 reprovados pela curadoria; a leitura isolada do core corrigiu frases de E2, E4 e E7 e notas de E1 e E6; lacunas no nó E_LACUNAS da rodada"
     kg: docs/evolution/research/radar-E2-2026-12-26/radar-E2-2026-12-26.kg.yaml
   - id: E3-claude-code-delta
     last_run: 2026-12-18
@@ -26,11 +26,11 @@ axes:
     kg: docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml
   - id: E4-capital
     last_run: 2026-12-26
-    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    descartes: "0 reprovados pela curadoria; a leitura isolada do core corrigiu frases de E2, E4 e E7 e notas de E1 e E6; lacunas no nó E_LACUNAS da rodada"
     kg: docs/evolution/research/radar-E4-2026-12-26/radar-E4-2026-12-26.kg.yaml
   - id: E5-gates-deterministicos
     last_run: 2026-12-26
-    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    descartes: "0 reprovados pela curadoria; a leitura isolada do core corrigiu frases de E2, E4 e E7 e notas de E1 e E6; lacunas no nó E_LACUNAS da rodada"
     kg: docs/evolution/research/radar-E5-2026-12-26/radar-E5-2026-12-26.kg.yaml
   - id: E6-fronteira-modelos
     last_run: 2026-12-26
@@ -47,8 +47,8 @@ axes:
     # pelo fallback ou pelo /model (este vetava ate 2026-12-22) — e a degradacao fica VISIVEL (log
     # ladder=degraded + aviso a cada prompt). settings.json:fallbackModel e PROJECAO desta escada (REGRA 70); comandos NAO declaram model:
     # (REGRA 71) — seguem a escada. Reorganizacao = rodada E6 (REGRA 65) + ops/model-lineup-probe.sh.
-    # ⚠️ SELO DIRETO DO MAESTRO (2026-10-03), e NAO uma rodada E6 — o `last_run` acima segue 2026-09-02
-    # de proposito: carimbar rodada que nao houve e o carimbo-sem-medicao. O gatilho foi a guarda
+    # ⚠️ SELO DIRETO DO MAESTRO (2026-10-03), e NAO uma rodada E6 — o `last_run` seguiu em 2026-09-02
+    # ate a rodada de 2026-12-26: carimbar rodada que nao houve e o carimbo-sem-medicao. O gatilho foi a guarda
     # VETANDO A TROCA DO PROPRIO MAESTRO para o Opus 5.5 default, 20 minutos depois de a rodada 6 do
     # eixo E3 medir que `claude-opus-5-5` virou o Opus default na 2.1.280 e nao estava neste lineup.
     # A guarda funcionou: barrou o que nao estava declarado, em vez de deixar passar em silencio.
@@ -70,17 +70,17 @@ axes:
     # sobe de claude-sonnet-5 para claude-sonnet-5-5 (Sonnet 5.5, o Sonnet atual da plataforma). A REGRA 70
     # barrou o 1o commit, que mudava so o fallbackModel do settings.json: a projecao andou sem a fonte.
     session_floor: claude-sonnet-5-5   # piso: so por fallback; degradacao visivel (o Sonnet 5.6 subiu a secundario em 2026-12-22)
-    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    descartes: "0 reprovados pela curadoria; a leitura isolada do core corrigiu frases de E2, E4 e E7 e notas de E1 e E6; lacunas no nó E_LACUNAS da rodada"
     kg: docs/evolution/research/radar-E6-2026-12-26/radar-E6-2026-12-26.kg.yaml
   - id: E7-treino-inferencia
-    # ABERTO SEM RODAR (decisão do maestro, 2026-10-26, por pergunta com opções: «Novo eixo E7 + registrar
+    # ABERTO SEM RODAR em 2026-10-26; hoje com duas rodadas (decisão do maestro, 2026-10-26, por pergunta com opções: «Novo eixo E7 + registrar
     # o achado»). Escopo: a TRAJETÓRIA DO MERCADO de treino e inferência — treino próprio, retreino e
     # fine-tuning, APIs de ajuste que abrem e fecham, plataformas de pesos abertos, modelos pequenos,
     # inferência e custo. Fronteira contra o E6: o E6 mede o modelo da SESSÃO (lançamento, capacidade,
     # lineup, preço; guarda session_models/session_floor da PreModelSwitch); o E7 mede o mercado em volta
     # dele e não toca a escada. Origem: a curadoria mediu que o eixo de modelos tinha 0 menções a treino,
     # fine-tuning, LoRA, destilação, quantização ou inferência, e o fim do fine-tuning self-serve da OpenAI
-    # (desde 2026-05-07) passou pelo radar sem ser visto. Sem data de rodada DE PROPÓSITO: carimbar rodada
+    # (desde 2026-05-07) passou pelo radar sem ser visto. Nasceu sem data de rodada de propósito: carimbar rodada
     # que não houve é o carimbo-sem-medição. A REGRA 65 o acusa SOFT como nunca-rodado até a 1ª rodada,
     # que é do maestro; ao selar, entra a data e o kg, e sai o never_run.
     # ITEM DE ENTRADA DA 1ª RODADA (2026-10-26, sinal da curadoria da frente de IA, triado no core em
@@ -91,6 +91,7 @@ axes:
     # 1ª RODADA (2026-10-27, maestro, modo primárias, run wf_2be7b5c9-f34): selada como BASELINE DATADA, não
     # como trajetória (um ponto por série; meta.x_supersedes_none no grafo). Confirma e data o nó do corpus
     # E_OPENAI_SELF_SERVE_FINETUNE_SUNSET_2026 por quatro arestas SUPPORTS. Sai o never_run, entram a data e o kg.
+    # 2ª RODADA (2026-12-26, curadoria, KG-vps-724): a OpenAI fechou o ajuste fino em 2026-12-15, antes do previsto.
     last_run: 2026-12-26
-    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    descartes: "0 reprovados pela curadoria; a leitura isolada do core corrigiu frases de E2, E4 e E7 e notas de E1 e E6; lacunas no nó E_LACUNAS da rodada"
     kg: docs/evolution/research/radar-E7-2026-12-26/radar-E7-2026-12-26.kg.yaml

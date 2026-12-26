@@ -17,7 +17,7 @@ meta:
   x_supersedes_none: "rodada acrescenta ao eixo (campo acadêmico amadureceu + speed-limit da Anthropic); nenhum claim da baseline foi refutado ou superado, então sem SUPERSEDES/external_edges"
   # ═══ TETO: 5 NÓS ═══ (1 question + 2 evidências + 1 claim + 1 contabilidade). 0 C_SUPERACAO (0 reprovações de juiz).
   #   Passada adversarial (Elenxo) pela curadoria: headline da Anthropic confirmado por citação PRIMÁRIA (post da
-  #   própria Anthropic); FIGURAS (12%→0,3%) reportadas por secundárias citando o post, PENDENTE leitura do primário;
+  #   própria Anthropic); FIGURAS (12%→0,3%) conferidas no post primário;
   #   delta acadêmico vem de ABSTRACTS de arXiv por busca (secundário/preprint, nó aberto). Custo no SYNTHESIS.md.
 nodes:
   - id: Q_RADAR_E2_SELF_IMPROVING_2026_12_26
@@ -61,7 +61,7 @@ nodes:
     confidence: 0.6
     valid_from: "2026-12-26"
     label: "O campo de auto-melhoria de agentes amadureceu em 2026: Memento-Skills (skills em markdown refinadas por experiência, sem mexer em pesos), SAGE, LifeSkill, e o ContinualSkillBench (ago/2026), que mede a falha de consolidar experiência em skills robustas. (Detalhe na narrative.)"
-    narrative: "Fontes SECUNDÁRIAS/preprint (abstracts de arXiv/HuggingFace por busca, não lidos por inteiro). Sinal de direção: a pesquisa convergiu para o modelo da casa — converter experiência em skills reusáveis em markdown, SEM mexer em pesos. Memento-Skills é quase o nascimento-de-peça da casa. ContinualSkillBench NOMEIA a falha medida: consolidar experiência em skills ROBUSTAS e TRANSFERÍVEIS (não só adaptação local) — exatamente o que o gate de promoção + selo existe para pegar. Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) NÃO re-medidos."
+    narrative: "Fontes SECUNDÁRIAS/preprint (abstracts de arXiv/HuggingFace por busca, não lidos por inteiro). Sinal de direção: a pesquisa converge em skill reusável, não em peso fixo. Memento-Skills não mexe em pesos e é quase o nascimento-de-peça da casa; SAGE treina por reforço e LifeSkill atualiza a política durante o uso. ContinualSkillBench NOMEIA a falha medida: consolidar experiência em skills ROBUSTAS e TRANSFERÍVEIS (não só adaptação local) — exatamente o que o gate de promoção + selo existe para pegar. Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) NÃO re-medidos."
     trace: "SYNTHESIS.md"
     provenance:
       source: "abstracts de arXiv/HuggingFace (Memento-Skills, SAGE arXiv:2512.17102, LifeSkill arXiv:2606.04815, ContinualSkillBench, survey jul/2026)"
@@ -76,8 +76,8 @@ nodes:
     status: open
     impact: 4
     confidence: 0.8
-    label: "PROPOSTA (o core sela): a auto-melhoria GOVERNADA da casa (experiência → skill/rule, com gate + selo humano, sem mexer em pesos) está no caminho que pesquisa e fronteira validam. Sem mecanismo novo a absorver; medir se o gate produz skills transferíveis, não só locais."
-    narrative: "Dupla validação: (1) fronteira — a Anthropic adota voluntariamente freio/gate na auto-melhoria (speed-limit), ecoando a postura de promoção-gated + humano-no-laço da casa, noutra escala (treino de modelo, não workflow de agente); (2) pesquisa — Memento-Skills ≈ o nascimento-de-peça da casa, e ContinualSkillBench mede a falha (consolidação pobre) que o gate existe para evitar. Nada a absorver: a casa já faz. Ação proposta: medir a casa contra o problema do ContinualSkillBench — as skills nascidas pelo gate são transferíveis entre projetos/sessões, ou locais?"
+    label: "PROPOSTA (o core sela): a auto-melhoria GOVERNADA da casa (experiência → skill/rule, com gate + selo humano, sem mexer em pesos) tem apoio da fronteira no freio e de parte da pesquisa na skill reusável. Que não mexer em pesos seja o melhor caminho segue sem apoio dela. Sem mecanismo novo a absorver; medir se o gate produz skills transferíveis, não só locais."
+    narrative: "Apoio em parte: (1) fronteira — a Anthropic adota voluntariamente freio/gate na auto-melhoria (speed-limit), ecoando a postura de promoção-gated + humano-no-laço da casa, noutra escala (treino de modelo, não workflow de agente); (2) pesquisa — Memento-Skills ≈ o nascimento-de-peça da casa, e ContinualSkillBench mede a falha (consolidação pobre) que o gate existe para evitar; mas SAGE e LifeSkill mexem em pesos, caminho que a casa não segue. Nada a absorver: a casa já faz. Ação proposta: medir a casa contra o problema do ContinualSkillBench — as skills nascidas pelo gate são transferíveis entre projetos/sessões, ou locais?"
     trace: "SYNTHESIS.md"
 
   - id: E_LACUNAS_E2_20261226
@@ -88,7 +88,7 @@ nodes:
     impact: 2
     confidence: 0.8
     label: "Lacunas declaradas desta rodada do E2."
-    narrative: "(1) Figuras do piloto da Anthropic (12%→0,3%) pendentes de leitura do post PRIMÁRIO (segurei o fetch por carga alta). (2) Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) não re-medidos. (3) Papers acadêmicos vêm de abstracts por busca, não lidos por inteiro. (4) A robustez/transferibilidade das skills nascidas pelo gate da casa não foi medida contra o ContinualSkillBench — é a ação proposta, ainda não feita."
+    narrative: "(1) A política interna da Anthropic e o anúncio de 30/11 não foram lidos. (2) Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) não re-medidos. (3) Papers acadêmicos vêm de abstracts por busca, não lidos por inteiro. (4) A robustez/transferibilidade das skills nascidas pelo gate da casa não foi medida contra o ContinualSkillBench — é a ação proposta, ainda não feita."
     trace: "SYNTHESIS.md"
     provenance:
       source: "radar-E2-2026-12-26 (esta rodada)"

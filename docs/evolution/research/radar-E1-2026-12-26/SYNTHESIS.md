@@ -15,7 +15,7 @@ juiz_adversarial: "passada Elenxo pela curadoria; Graphon confirmado em primári
 # Radar E1 — kg-agente (2026-12-26)
 
 ## Resposta primeiro
-O mercado de **grafos+memória para agentes** adensou e capitalizou desde a baseline. O delta mais forte: a **Graphon saltou de seed US$8,3M ("não é player") para Série A de US$35M** (líder RRE Ventures, total US$43,3M) — confirmado no site da própria empresa. Isso **supera** o nó-baseline sobre a Graphon (Aufhebung, external_edges SUPERSEDES).
+O mercado de **grafos+memória para agentes** adensou e capitalizou desde a baseline. O delta mais forte: a **Graphon saltou de seed US$8,3M ("não é player") para Série A de US$35M** (líder RRE Ventures, total US$43,3M) — confirmado no site da própria empresa. Isso **supera em parte** o nó-baseline (só a Graphon) (Aufhebung, external_edges SUPERSEDES).
 
 ## O que muda uma decisão da casa
 - A aposta da casa num **KG GOVERNADO** (fonte única da verdade com gates HARD de escrita, leitura determinística) **não é ameaçada** — os players capitalizados fazem MEMÓRIA/BUSCA (recall episódico, ontologia multimodal), não verdade governada com gate de escrita. A distinção [kg-vs-plataforma] da baseline **sobrevive**.
@@ -37,7 +37,7 @@ O mercado de **grafos+memória para agentes** adensou e capitalizou desde a base
 - Ameaça ao grafo de GOVERNANÇA da casa (distinta de memória) segue **não medida** — lacuna herdada da baseline.
 
 ## Aufhebung (REGRA 89)
-`external_edges` SUPERSEDES: E_GRAPHON_SERIE_A_35M_20261226 → maestro-vivo-2026-08#E_F1_E1_KG_AGENTE (supera a Graphon). Alvo existe no repo do core; o `dangling-external` só aparece no scratchpad isolado.
+`external_edges` SUPERSEDES: E_GRAPHON_SERIE_A_35M_20261226 → maestro-vivo-2026-08#E_F1_E1_KG_AGENTE (supera em parte: só a Graphon). Alvo existe no repo do core; o `dangling-external` só aparece no scratchpad isolado.
 
 ## Valeu a pena
 Baixo custo (1 agente, 1 busca), um delta de capital bem fundamentado em primário que atualiza a baseline e reforça — não derruba — a tese da casa.

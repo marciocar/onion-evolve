@@ -92,7 +92,7 @@ nodes:
     source_tier: 9
     source_kind: vendor-on-self
     verified_against: "Tabela oficial de modelos + changelog ('preços inalterados vs 5.5')."
-    label: "Preço de CATÁLOGO por Mtok (não custo medido de uso): Opus 5.6 $4/$20; Sonnet 5.6 $2/$10; Haiku 5.5 a partir de $0.10/$0.50; Fable 5.2 $8/$40. Cache read $0.20; modo rápido do Opus $8/$40; inferência US-only 1.1x. Preço inalterado da geração 5.5."
+    label: "Preço de CATÁLOGO por Mtok (não custo medido de uso): Opus 5.6 $4/$20; Sonnet 5.6 $2/$10; Haiku 5.5 a partir de $0.10/$0.50; Fable 5.2 $8/$40. Leitura de cache a $0.20 (Opus 5.6 e Fable 5.2); modo rápido do Opus $8/$40; inferência US-only 1.1x. Preço inalterado da geração 5.5."
     narrative: "Tabela oficial de modelos + página do Opus + changelog (preços inalterados vs 5.5). É preço de CATÁLOGO: o custo real de uso da casa (tokens×mix de modelo) NÃO foi medido nesta rodada — mesma ressalva que a baseline do E6 fez com o Fable 5.1 ('catálogo, não medido')."
     trace: "https://platform.claude.com/docs/en/about-claude/models/overview"
     provenance:

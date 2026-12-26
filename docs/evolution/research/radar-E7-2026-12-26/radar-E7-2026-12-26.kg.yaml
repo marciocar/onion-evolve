@@ -81,7 +81,7 @@ nodes:
     impact: 3
     confidence: 0.75
     label: "PROPOSTA (o core sela): a casa NÃO treina (FT = panorama), mas é exposta ao preço de inferência de fronteira via Claude Code. O delta reforça: (a) capitalizar sempre / quem paga; (b) o valor do degrau barato na escada (E6) e da postura capacidade-local/aberta."
-    narrative: "Eixo de baixa decisão para a casa, por desenho (a casa não treina). O que toca: o custo de inferência é dado que cresce, e a casa o paga via Claude Code. Dois reforços de disciplina já selada: (1) 'capitalizar sempre' (cada estudo diz quem paga e como abre bilhetagem) — o custo subindo torna isso mais urgente, não menos; (2) a escada de modelos (eixo E6) com degraus baratos (Sonnet/Fable) e a postura 'sem dependência de serviço externo / padrões de mercado' ganham valor quando o topo encarece e os pesos abertos seguem baratos. Nada a absorver."
+    narrative: "Eixo de baixa decisão para a casa, por desenho (a casa não treina). O que toca: o custo de inferência é dado que cresce, e a casa o paga via Claude Code. Dois reforços de disciplina já selada: (1) 'capitalizar sempre' (cada estudo diz quem paga e como abre bilhetagem) — o custo subindo torna isso mais urgente, não menos; (2) a escada de modelos (eixo E6) com degrau barato (Sonnet; o Fable custa o dobro do Opus) e a postura 'sem dependência de serviço externo / padrões de mercado' ganham valor quando o topo encarece e os pesos abertos seguem baratos. Nada a absorver."
     trace: "SYNTHESIS.md"
 
   - id: E_LACUNAS_E7_20261226

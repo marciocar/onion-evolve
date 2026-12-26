@@ -48,7 +48,7 @@ nodes:
     source_kind: vendor-on-self
     verified_against: "Post do CEO (graphon.ai/blog/understanding-our-world): 'Announcing our $35 million Series A, led by RRE Ventures'; graphon.ai/about: '$43.3M raised, including a $35M Series A'."
     label: "Graphon Labs levantou Série A de US$35M (líder RRE Ventures), total US$43,3M; produto é busca/memória multimodal que constrói ontologia/grafo. Era 'seed US$8,3M, não é player' na baseline (ver narrative p/ produto e ressalvas)."
-    narrative: "Confirmado em FONTE PRIMÁRIA (site da própria empresa). SUPERA o nó-baseline E_F1_E1_KG_AGENTE, que tinha a Graphon como 'seed US$8,3M, não é player'. RESSALVAS: a data exata do anúncio NÃO foi confirmada em primário (slug de URL sugere out/2026, só secundária); os clientes 'San Francisco 49ers' e 'Hitachi Rail' relatados por secundárias NÃO constam no site (só as verticais 'Rail' e 'Sports') — descartados. valid_from aproximado (nov/2026) por não haver data primária."
+    narrative: "Confirmado em FONTE PRIMÁRIA (site da própria empresa). SUPERA EM PARTE o nó-baseline E_F1_E1_KG_AGENTE (só a Graphon), que tinha a Graphon como 'seed US$8,3M, não é player'. RESSALVAS: a data exata do anúncio NÃO foi confirmada em primário (slug de URL sugere out/2026, só secundária); os clientes 'San Francisco 49ers' e 'Hitachi Rail' relatados por secundárias NÃO constam no site (só as verticais 'Rail' e 'Sports') — descartados. valid_from aproximado (nov/2026) por não haver data primária."
     trace: "https://graphon.ai/blog/understanding-our-world"
     provenance:
       source: "https://graphon.ai/blog/understanding-our-world"

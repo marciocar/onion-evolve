@@ -206,7 +206,7 @@ nodes:
     confidence: 0.9
     status: done
     verified_at: "2026-12-26"
-    verified_against: "respondida: a doutrina cc-update-doctrine.md leva cada ação proposta a nó e card, e a superação a external_edges. Triagem da SAC-1651, conferida pelo core em 2026-12-26"
+    verified_against: "respondida para o eixo do Claude Code (os outros eixos seguem sem esse passo): a doutrina cc-update-doctrine.md leva cada ação proposta a nó e card, e a superação a external_edges. Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     label: 'BURACO DE FLUXO 3 (de 3), apontado pelo maestro e o mais consequente: a etapa 5 do /meta:radar cobre veredito que DERRUBA decisao selada (fica PROPOSTO, flip e humano), mas NAO HA PASSO PARA ABSORVER CAPACIDADE NOVA. O fluxo sabe refutar diretiva e nao sabe adotar mecanismo. Provas vivas desta mesma rodada, todas mecanismo de graca sem lugar no fluxo: a skill `verify` invocada antes do commit (2.1.286), o `/doctor prompt-audit` que mede a metade nao-medida do fosso (2.1.283), e o mod "You should know" que e um Elenxo fraco embutido (2.1.287). Os tres viram no e esperam. PERGUNTA: o passo de absorcao e do radar (que descobre) ou do /meta:dissect (que ja tem a escada de 5 niveis e os 4 vereditos)? A resposta provavel e dissect, e entao o radar precisa de UMA linha: achado de capacidade nova SAI daqui com destino nomeado. GATILHO: o re-forjar do /meta:evolve, que e onde o laço inteiro se re-desenha.'
     trace: '.claude/commands/meta/radar.md'
     x_previous_check: 'etapa 5 de radar.md cobre apenas veredito que derruba decisao selada; os tres achados de capacidade desta rodada nao tem destino no fluxo'

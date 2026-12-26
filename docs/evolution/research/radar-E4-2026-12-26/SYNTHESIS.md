@@ -15,14 +15,14 @@ juiz_adversarial: "passada Elenxo pela curadoria; F5/Zenity confirmado em PRIMÁ
 # Radar E4 — capital (2026-12-26)
 
 ## Resposta primeiro
-O delta decisório: **a F5 vai comprar a Zenity por ~US$700M** (anúncio 03/12, pendente, fecha no FQ2 FY2027). A Zenity é governança/segurança de agentes, e o núcleo dela — na frase primária da própria empresa — é **"deterministically allows, modifies or blocks an action before it occurs"**: o gate pré-execução ALLOW/MODIFY/BLOCK. Isso **supera** o nó-baseline da Zenity (era "levantou US$125M").
+O delta decisório: **a F5 vai comprar a Zenity por ~US$700M** (anúncio 03/12, pendente, fecha no FQ2 FY2027). A Zenity é governança/segurança de agentes, e o núcleo dela — na frase primária da própria empresa — é **"deterministically allows, modifies or blocks an action before it occurs"**: o bloqueio antes da ação, decidido pela intenção do agente. Isso **supera em parte** o nó-baseline (só a Zenity) (era "levantou US$125M").
 
 ## O que muda uma decisão da casa
 **O capital REFORÇA a aposta do gate determinístico** (eixo E5). Convergência de dois eixos nesta rodada:
 - **E5 (padrão):** a NIST (tenet 08) diz que o determinístico é o mecanismo primário de decisão de acesso.
-- **E4 (capital):** a F5 paga ~US$700M por exatamente isso; Runlayer (US$90M) e Kernel (US$60M) capitalizam camadas de controle/identidade de agentes.
+- **E4 (capital):** a F5 paga ~US$700M por bloqueio antes da ação, mas a opõe a regras fixas («Instead of relying on fixed rules»); Runlayer (US$90M) e Kernel (US$60M) capitalizam camadas de controle/identidade de agentes.
 
-O núcleo da Zenity **é** o PreToolUse da casa (ALLOW/ASK/DENY antes da ação). **Nada novo a absorver** — a casa já faz; o valor é a leitura follow-the-money: a aposta estrutural da casa é a direção que **padrão E capital** financiam.
+O ponto comum com a casa é o momento: bloquear antes da ação. O modo é outro: a Zenity decide por intenção e comportamento, e a casa por regra fixa. **Nada novo a absorver agora**; o capital reforça o bloqueio antes da ação e não valida a regra fixa.
 
 ## Delta sobre a baseline
 | item | baseline (2026-08-31) | agora (2026-12-26) |
@@ -42,10 +42,10 @@ Cognition ~US$3B+ a US$78B (03/12); Databricks US$4B a US$236B; Exa US$500M a US
 - "Runtime Boundaries" (secundárias) **não está** no primário — descartado.
 
 ## Aufhebung (REGRA 89)
-`external_edges` SUPERSEDES: E_F5_ZENITY_ACQUISITION_20261203 → maestro-vivo-2026-08#E_F1_E4_CAPITAL (supera a Zenity). Alvo existe no repo do core; `dangling-external` só no scratchpad isolado.
+`external_edges` SUPERSEDES: E_F5_ZENITY_ACQUISITION_20261203 → maestro-vivo-2026-08#E_F1_E4_CAPITAL (supera em parte: só a Zenity). Alvo existe no repo do core; `dangling-external` só no scratchpad isolado.
 
 ## Valeu a pena
-Custo baixo (1 agente, 2 buscas); um delta primário (F5/Zenity) que supera a baseline e, cruzado com o E5, fecha a leitura: padrão + capital sustentam o gate determinístico da casa.
+Custo baixo (1 agente, 2 buscas); um delta primário (F5/Zenity) que supera a baseline e, cruzado com o E5, dá a leitura: padrão e capital sustentam bloquear antes da ação; só o padrão sustenta a regra determinística.
 
 ## Fontes
 - F5, "F5 to acquire AI agent security leader Zenity" (f5.com, 2026-12-03) — primário

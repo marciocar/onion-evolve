@@ -71,9 +71,7 @@ nodes:
     plane: DEV
     impact: 3
     confidence: 0.7
-    status: done
-    verified_at: "2026-12-26"
-    verified_against: "respondida: SendMessage e agentes nomeados são usados todo dia na orquestração; o CLAUDE.md já corrige «zero uso em 2026-08; hoje é usado». Triagem da SAC-1651, conferida pelo core em 2026-12-26"
+    status: open
     source_tier: 10
     label: 'A 2.1.289 adiciona agent.spawn para teammates, um id de agente unico atraves dos eventos de hook de plugin, e estados idle/waiting em $.agent.list(). Isso cruza com a doutrina do CLAUDE.md, que mediu SendMessage em ZERO na maquinaria ("acoplamento declarado e nao usado e a pior categoria"). Nao medido aqui: se algum fluxo da casa (orquestracao, Elenxo, drive) ganharia com o id unico entre hooks — e o primeiro lugar onde ele pagaria e na correlacao de hook com subagente. RESSALVA DO JUIZ: "plugin hook events" e $.agent.list() sao da API de MODS (function hooks), nao necessariamente dos command hooks em shell que a casa usa — a pergunta tem de dizer de qual substrato fala antes de o gatilho disparar. SendMessage segue em zero (grep -rn SendMessage .claude). GATILHO: a proxima forja que precise correlacionar evento de hook com o agente que o disparou.'
 
