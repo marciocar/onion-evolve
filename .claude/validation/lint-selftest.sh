@@ -90220,7 +90220,7 @@ live-twice~scene_calls.py~ or next((x[1] for x in xs if x[1]), "")~
 server-live~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 15.0
 server-live~scene_server.py~                    payload.update(live_age)\n~
 server-live-slow~scene_calls.py~        if start:\n            threading~        if False:\n            threading
-server-live-demo~scene_server.py~ if operator and not demo else None   # sem~ if operator else None   # sem
+server-live-demo~scene_server.py~, core=core.checkout if core.checkout and core.is_source() else None) if operator and not demo else None~) if operator else None
 server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})
 KW
   fi
@@ -91057,7 +91057,7 @@ rev-na-hora-velha~None if v["status"] == "measured" else v["at"]]~None]
 rev-quieta~None if v["status"] == "measured" else v["at"]]~v["at"]]
 degradada~elif own and own["frozen"]:~elif False:
 others~int(others) if re.fullmatch(r"[0-9]{1,6}", others or "") else 0}~0}
-so-o-fim-de-linha~.replace("\r\n", "\n").split("\n")~.splitlines()
+so-o-fim-de-linha~errors="replace").replace("\r\n", "\n").split("\n")~errors="replace").splitlines()
 velha-nao-vira-viva~ or _slug(r.get("host")) not in machines]~ or True]
 vazios-nao-se-juntam~got = got and [dict(r, host=machine) for r in got]~pass
 campo-gigante~r"[0-9]{1,6}"~r"[0-9]+"
