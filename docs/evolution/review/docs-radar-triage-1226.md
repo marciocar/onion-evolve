@@ -2,20 +2,19 @@
 branch: docs/radar-triage-1226
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: 57982e85d9a6fa8b31a6a3ccaef6766d2fc22d03ae172508dba33fae5199268a
-reviewed_code_sha256: 4ddffb18522ebd67dff7f6ae38323c83b511903cbf4bc9a92877d219ce3bb082
-reviewed_head: 2bbbca211b68dfeaf69011140f01cbbff3261928
-findings_total: 21
-findings_real: 21
+reviewed_diff_sha256: pendente
+reviewed_head: c03762233301a636469e44eaaf049aa6cc6eefcc
+findings_total: 24
+findings_real: 24
 findings_blocking: 7
-tokens: 498298
-duration_min: 28
+tokens: 777197
+duration_min: 29
 findings_fixed: 18
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "um refutador isolado, três leituras: as duas primeiras reprovaram, a terceira aprovou"
-nota: "leituras no 3d99d463, no be5f62d6 e no 2bbbca21"
+reviewer: "um refutador isolado, quatro leituras: as duas primeiras reprovaram, as duas últimas aprovaram"
+nota: "leituras no 3d99d463, no be5f62d6, no 2bbbca21 e no c0376223"
 ---
 
 # Passada adversarial: `docs/radar-triage-1226`
@@ -36,6 +35,8 @@ registro do Arquiteto, datas de revisão novas e as etapas 4 e 5 do mapa dos mun
 
 3ª leitura, no `2bbbca21`, **APROVADO**: os cinco caíram, e três sobras de redação no E4 ficaram nos limites.
 
+4ª leitura, no `c0376223`, **APROVADO**: a reescrita de forma (códigos por extenso, rótulos no tamanho do contrato) não perdeu fato nem ressalva.
+
 ## Mutantes
 
 Não se aplica: nenhuma linha de código. Os grafos tocados passam no contrato e no radar (rc 0).
@@ -48,3 +49,6 @@ Não se aplica: nenhuma linha de código. Os grafos tocados passam no contrato e
 - Cinco revisões seguem vencidas no registro: cedar, conductor, anarlog, chatgpt-intelligent-ui e taco.
 - O id `C_CAPITAL_REFORCA_GATE_DETERMINISTICO_20261226` guarda a redação antiga; a conclusão atual é a do rótulo: o bloqueio antes da ação, não a regra fixa.
 - No texto do E4, a fonte ainda diz «frase do gate determinístico», e «supera a baseline» vale só para a Zenity.
+- Em `C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226`, o trecho entre aspas diz «neste eixo» onde a baseline diz «no E1»: sentido igual, letra diferente.
+- A empresa F5 aparece como «f5.com», porque o código curto colide com as fases da casa; o nome está em `verified_against` e na fonte.
+- O nó da auto-melhoria governada diz duas vezes que não há mecanismo a absorver.
