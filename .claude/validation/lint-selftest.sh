@@ -68107,8 +68107,11 @@ run_selector_per_file_selftests() {
   #     TETO 53 (era 52), medido em 2026-12-24 (SAC-1328): a família heavy_args exercita o mesmo preflight-run.sh e entra
   #     pelo mesmo fecho por script. Nenhuma leitura do resíduo na família em si (53 medidas; a única família nova contra
   #     a origin/main 04ef581ac).
+  #     TETO 54 (era 53), medido em 2026-12-26 (KG-vps-744): a família scene_work compara as regras copiadas com as do
+  #     baton-pulse.sh, como a scene, e entra pelo mesmo fecho por script. Nenhuma leitura do resíduo na família em si (54
+  #     medidas; a única família nova contra a origin/main b609d6cc6).
   s="$(_spf_sel --affected docs/evolution/review/zz-spf-residuo.md)"; n="$(_spf_n "${s}")"
-  if [ "${s}" != "ALL" ] && [ "${n}" -le 53 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
+  if [ "${s}" != "ALL" ] && [ "${n}" -le 54 ] && [[ "${s}" == *",review_artifact,"* ]] && [[ "${s}" == *",review_ledger,"* ]] \
      && [[ "${s}" == *",gitattributes_eol,"* ]] && [[ "${s}" != *",vendor_scrub,"* ]] && [[ "${s}" != *",plugin_bundle,"* ]] \
      && [[ "${s}" != *",durable_commit,"* ]]; then
     record_pass "selector-per-file: (a) resíduo ⇒ ${n} famílias, com review_artifact/review_ledger/núcleo, sem varredora de *.md nem quem só varre o ancestral docs/evolution/ (durable_commit)"
