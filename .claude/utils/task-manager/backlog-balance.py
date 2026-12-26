@@ -31,15 +31,16 @@ Cache: o resultado vai para ${XDG_STATE_HOME:-~/.local/state}/onion/backlog-bala
 atômica) com o instante da medida; `--max-age S` aceita o cache mais novo que S segundos (o freio usa 3600). Falha
 nunca entra no cache, e cache sem open_local (gravado antes da soma) não vale: mede de novo.
 
-O freio (SAC-1655): `brake_owners()` lê a chave ops/backlog-brake-owners.txt deste repo («all» = todo dono; ausente =
+O freio (SAC-1655): `brake_owners()` lê a chave ops/backlog-brake-owners.txt (core-only) deste repo («all» = todo dono; ausente =
 só [core]; outra coisa = não se lê), e `log_refusal()` grava cada recusa em …/onion/backlog-brake/<repo>.jsonl (0600), só
-com hora, dono, origem, prioridade e título. O measure diz em `refused_7d` quantos TÍTULOS distintos o freio barrou em 7
-dias (repetir o mesmo não conta de novo); null = registro ilegível, ou rodada por --issues, que não lê o registro real.
+com hora, dono, origem, prioridade e título; a da troca recusada (create-replaces) entra também. Linha torta se conta
+(`refusals_torn`) e se pula; linha com mais de 120 dias sai na escrita seguinte. O measure diz em `refused_7d` quantos TÍTULOS distintos o freio barrou em 7
+dias (repetir o mesmo não conta de novo); null = registro que não se abre, ou rodada por --issues, que não lê o registro real.
 
 O dia a dia: `daily` lê as mesmas duas fontes, sempre ao vivo (sem cache), e dá, por dia de Brasília (UTC−3), criados,
 fechados e saldo dos cards SEM MÃE, por origem (a linha «Origem:» do corpo) e por prioridade, e o que o freio barrou:
 cada título conta uma vez, no dia da primeira recusa da janela. Dia anterior ao começo do registro de recusas sai null
-(«sem registro»), nunca zero. Fonte que falha = NÃO MEDI, rc 2. Só leitura.
+(«sem registro»), nunca zero. `sources` diz quantos cards vieram de cada fonte. Fonte que falha = NÃO MEDI, rc 2. Só leitura.
 
 Uso:
   backlog-balance.py measure [--json|--pulse] [--max-age S] [--weeks N] [--issues F [--local-issues F]] [--now ISO] [--exe-kind py|sh --exe P]
@@ -51,6 +52,7 @@ Saída: texto curto (com --pulse, a linha do pulso da batuta, que marca «SALDO 
 Como módulo: `measure(kind, exe, max_age)` devolve o dict ou levanta Unmeasured.
 """
 import datetime as dt
+import fcntl
 import hashlib
 import json
 import os
@@ -65,6 +67,7 @@ LIST_TIMEOUT_S = 120
 LIST_LIMIT = "20000"
 QUOTA_FALLBACK = os.path.join(HERE, "quota-fallback.py")
 LOCAL_TIMEOUT_S = 60
+REFUSALS_KEEP_DAYS = 120   # mais que os 90 dias que o daily alcança
 OWNERS_KEY = os.path.normpath(os.path.join(HERE, "..", "..", "..", "ops", "backlog-brake-owners.txt"))
 BRASILIA = dt.timezone(dt.timedelta(hours=-3))   # sem horário de verão desde 2019
 ORIGIN_LINE = re.compile(r"\borigem\W{1,6}(pedido|achado|ideia|subtarefa)\b", re.I)
@@ -131,36 +134,50 @@ def origins_in(description):
 
 
 def log_refusal(title, origin, priority):
+    """Uma linha por recusa. Na mesma trava, a poda: some o começo do arquivo até a primeira linha com menos de
+    REFUSALS_KEEP_DAYS dias (a linha torta não tem idade e sai junto com as vizinhas velhas)."""
     path = state_path("backlog-brake", "jsonl")
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-    row = {"at": _now().isoformat(timespec="seconds"), "owner": owner_of(title), "origin": origin, "priority": priority,
+    now = _now()
+    row = {"at": now.isoformat(timespec="seconds"), "owner": owner_of(title), "origin": origin, "priority": priority,
            "title": title}
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with open(path + ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                lines = fh.read().splitlines()      # a linha cortada no meio ganha a quebra que lhe faltou
+        except FileNotFoundError:
+            lines = []
+        cutoff = now - dt.timedelta(days=REFUSALS_KEEP_DAYS)
+        ages = [r and r[0] for r in map(_refusal, lines)]
+        if any(at and at < cutoff for at in ages):
+            lines = lines[next((n for n, at in enumerate(ages) if at and at >= cutoff), len(lines)):]
+        _write_private(path, "".join(f"{x}\n" for x in [*lines, json.dumps(row)]))
+
+
+def _refusal(line):
+    """(instante, título normalizado) de uma linha do registro; None se ela não se lê."""
     try:
-        os.fchmod(fd, 0o600)
-        os.write(fd, (json.dumps(row) + "\n").encode())   # ASCII e uma escrita só: recusas ao mesmo tempo não se misturam
-    finally:
-        os.close(fd)
+        row = json.loads(line)
+        at = _ts(row["at"])
+        folded = unicodedata.normalize("NFKD", row["title"].lower())
+        return (at, " ".join("".join(c for c in folded if not unicodedata.combining(c)).split())) if at.tzinfo else None
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
 
 
 def read_refusals(path=None):
-    """[(instante, título normalizado)] em ordem. Sem arquivo, nenhuma recusa registrada; linha torta levanta Unmeasured."""
+    """([(instante, título normalizado)] em ordem, quantas linhas tortas foram puladas). Sem arquivo, nenhuma recusa
+    registrada; arquivo que não se abre levanta Unmeasured."""
     path = path or state_path("backlog-brake", "jsonl")
-    out = []
     try:
-        with open(path, encoding="utf-8") as fh:
-            for line in fh:
-                row = json.loads(line)
-                at = _ts(row["at"])
-                if at.tzinfo is None:
-                    raise ValueError("hora sem fuso")
-                folded = unicodedata.normalize("NFKD", row["title"].lower())
-                out.append((at, " ".join("".join(c for c in folded if not unicodedata.combining(c)).split())))
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            rows = [_refusal(line) for line in fh.read().splitlines() if line.strip()]
     except FileNotFoundError:
-        return []
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+        return [], 0
+    except OSError as e:
         raise Unmeasured(f"o registro de recusas não se leu ({type(e).__name__}): {path}")
-    return sorted(out)
+    return sorted(r for r in rows if r), sum(1 for r in rows if r is None)
 
 
 def first_refusals(rows, lo, hi):
@@ -173,13 +190,14 @@ def first_refusals(rows, lo, hi):
 
 
 def refused_7d():
-    """Quantos títulos o freio barrou em 7 dias; None (com o motivo no stderr) quando o registro não se lê."""
+    """(títulos barrados em 7 dias, linhas tortas puladas); (None, None), com o motivo no stderr, se o registro não se abre."""
     now = _now()
     try:
-        return len(first_refusals(read_refusals(), now - dt.timedelta(days=7), now))
+        rows, torn = read_refusals()
+        return len(first_refusals(rows, now - dt.timedelta(days=7), now)), torn
     except Unmeasured as e:
         print(f"backlog-balance: {e}", file=sys.stderr)
-        return None
+        return None, None
 
 
 def _list(kind, exe, description=False):
@@ -316,10 +334,15 @@ def compute_daily(data, refusals, now, days):
 
 def _write_cache(path, res):
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    _write_private(path, json.dumps(res, ensure_ascii=False))
+
+
+def _write_private(path, text):
+    """0600 e atômica: quem lê vê o arquivo antigo ou o novo, nunca a metade."""
     tmp = f"{path}.tmp.{os.getpid()}"
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(res, fh, ensure_ascii=False)
+        fh.write(text)
     os.chmod(tmp, 0o600)
     os.replace(tmp, path)
 
@@ -375,15 +398,18 @@ def _sources(kind, exe, issues_file=None, local_file=None, description=False):
 
 def daily(kind=None, exe=None, days=14, issues_file=None, now=None, local_file=None, refusals_file=None):
     data, local = _sources(kind, exe, issues_file, local_file, description=True)
-    refusals = []
+    refusals, torn = [], 0
     if refusals_file or not issues_file:
         try:
-            refusals = read_refusals(refusals_file)
+            refusals, torn = read_refusals(refusals_file)
         except Unmeasured as e:
             print(f"backlog-balance: {e}", file=sys.stderr)
             refusals = None
     # o relógio DEPOIS da leitura: card que nasce durante ela não fica no futuro
-    return compute_daily(data if local is None else merge_local(data, local), refusals, _now(now), days)
+    whole = data if local is None else merge_local(data, local)
+    res = compute_daily(whole, refusals, _now(now), days)
+    n = sum(1 for i in whole["issues"] if i.get("_local"))
+    return dict(res, sources={"provider": len(whole["issues"]) - n, "local": None if local is None else n}, refusals_torn=torn)
 
 
 def text(res, pulse=False):
@@ -398,6 +424,7 @@ def text(res, pulse=False):
         flag = f" (SALDO POSITIVO: entra mais do que sai; {holds})" if res["balance_7d"] > 0 else " (saldo ≤ 0)"
         n = res.get("refused_7d")
         flag += " · recusas do freio NÃO MEDIDAS" if n is None else f" · o freio barrou {n} título(s) em 7 d"
+        flag += f" ({res['refusals_torn']} linha(s) torta(s) pulada(s) no registro)" if res.get("refusals_torn") else ""
     local = res["open_local"]
     where = ("armazém local não lido" if local is None else
              f"fontes: {res['open_real'] - local} no provider + {local} só no armazém local")
@@ -412,6 +439,11 @@ def daily_text(res):
     origins = ("pedido", "achado", "ideia", "subtarefa", NO_ORIGIN)
     week = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
     out = [f"Backlog por dia de Brasília ({res['scope']}; criados/fechados; medido em {res['measured_at']}, hoje é parcial)"]
+    local = res["sources"]["local"]
+    out.append(f"fontes (todos os cards, com e sem mãe): {res['sources']['provider']} no provider + "
+               + ("armazém local não lido" if local is None else f"{local} só no armazém local deste repo, nesta máquina"))
+    if res["refusals_torn"]:
+        out.append(f"registro de recusas: {res['refusals_torn']} linha(s) torta(s) pulada(s)")
     for r in res["days"]:
         refused = r["refused"]
         if refused is None:
@@ -470,7 +502,8 @@ def main(argv):
             return 0
         res = measure(opts.get("--exe-kind"), opts.get("--exe"), max_age, weeks, opts.get("--issues"), opts.get("--now"),
                       opts.get("--local-issues"))
-        res["refused_7d"] = None if opts.get("--issues") else refused_7d()   # ao vivo, fora do cache
+        # ao vivo, fora do cache
+        res["refused_7d"], res["refusals_torn"] = (None, None) if opts.get("--issues") else refused_7d()
     except Unmeasured as e:
         print(f"backlog-balance: NÃO MEDI — {e}", file=sys.stderr)
         return 2
