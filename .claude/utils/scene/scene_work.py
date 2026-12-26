@@ -544,9 +544,10 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             add("pr", seat, pr_url(*ref.groups()), r["label"], "open", None)
     if scope:
         asked, foreign = int(scope[1].partition("/")[2]), foreign_repos(census)
-        zero = {core.repo.lower()} | {f.rpartition("/")[2] for f in foreign or ()}   # sem linha, só é zero o repo que o censo pediu e mediu
+        mine = (core.repo or "").lower()
+        zero = {mine} | {f.rpartition("/")[2] for f in foreign or ()}   # sem linha, só é zero o repo que o censo pediu e mediu
         if scope[0] != "MEASURED" or asked != 1 + len(foreign or ()):
-            zero = {core.repo.lower()} if scope[0] == "MEASURED" else set()
+            zero = {mine} if scope[0] == "MEASURED" else set()
         for repo, (_, actor, _) in seats.items():
             counts = []
             for names in [{repo.lower()}, *owned.get(repo, [])]:   # o total só se sabe com todos os repos do posto medidos
