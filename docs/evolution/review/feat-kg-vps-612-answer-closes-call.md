@@ -3,17 +3,17 @@ branch: feat/kg-vps-612-answer-closes-call
 pr: pendente
 date: 2026-12-26
 reviewed_diff_sha256: pendente
-reviewed_head: cd0db36401df1c2c299fe724145ae471226bc981
-findings_total: 15
-findings_real: 15
+reviewed_head: 8e461fc99895da2fcc4b1aa65dd45ca6252d6112
+findings_total: 16
+findings_real: 16
 findings_blocking: 3
-tokens: 421778
-duration_min: 14
-findings_fixed: 9
+tokens: 683853
+duration_min: 16
+findings_fixed: 10
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "agente isolado, três leituras: a primeira reprovou com 3 bloqueantes; a segunda e a terceira aprovaram"
+reviewer: "agente isolado, quatro leituras: a primeira reprovou com 3 bloqueantes; as três seguintes aprovaram"
 nota: "O autor escreveu os casos do comando; os erros plantados do leitor foram escritos à parte."
 ---
 
@@ -43,6 +43,9 @@ reinício da cena e muda quando a pergunta muda. O recado escolhe; nunca vale co
 a leitura e o fechamento (curado), e cinco limites foram para a documentação.
 
 3ª leitura, no `cd0db364`, **APROVADO**: só casos de teste e documentação mudaram, e os três erros que sobreviviam morrem.
+
+4ª leitura, no `8e461fc9`, **APROVADO**: o pré-voo achou um mutante da conferência de permissão que passou a sobreviver, porque a
+leitura nova do `resolved.log` também recusa a pasta sem acesso. O caso agora exige o motivo, e os dois mutantes morrem.
 
 ## Mutantes
 
