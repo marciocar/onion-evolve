@@ -33,7 +33,7 @@ nodes:
     confidence: 0.7
     label: "Como o mercado de grafos+memória para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa num KG GOVERNADO (SSOT com gates de escrita)?"
     narrative: "Rodada do eixo kg-agente (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a Graphon saltou de seed US$8,3M ('não é player') para Série A US$35M (total US$43,3M). A categoria de 'memória de agente' adensou (Cognee, Mem0, Zep — fontes secundárias). Leitura da casa: isso é MEMÓRIA/BUSCA, não grafo de VERDADE GOVERNADA com gate determinístico de escrita — a distinção da casa sobrevive, e o capital valida a direção KG-agente."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E1-2026-12-26/SYNTHESIS.md"
 
   - id: E_GRAPHON_SERIE_A_35M_20261226
     node_type: evidence
@@ -66,7 +66,7 @@ nodes:
     valid_from: "2026-12-26"
     label: "A categoria 'memória de agente' adensou desde a baseline: Cognee (seed ~US$7,5M, memória open-source vetor+KG), Mem0 (~US$24M seed+Série A), Zep. SECUNDÁRIO — números divergem entre fontes."
     narrative: "Fontes SECUNDÁRIAS (blogs de mercado, perfis de startup) — não confirmadas em primário nesta rodada; os agregados não batem entre si. Sinal de direção, não de número: há agora vários players capitalizados em memória para agentes, boa parte baseada em grafo. Baseline já tinha Cognee (US$7,5M seed) e Cloudflare Agent Memory; Cloudflare não foi re-medido aqui."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E1-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "múltiplas fontes secundárias (blogs de mercado; perfis de startup)"
       locator: "buscas web 2026-12-26; números divergentes entre fontes"
@@ -93,7 +93,7 @@ nodes:
     confidence: 0.8
     label: "Lacunas declaradas desta rodada."
     narrative: "(1) Data da Série A da Graphon não confirmada em primário (valid_from aproximado). (2) Clientes da Graphon relatados por secundárias não constam no primário — descartados. (3) Cognee/Mem0/Zep só em fontes secundárias, números divergentes — não ancorados. (4) Cloudflare 'Agent Memory' (baseline) não foi re-medido. (5) Ameaça ao grafo de GOVERNANÇA da casa (distinta de memória) segue não medida, como já era lacuna da baseline."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E1-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "radar-E1-2026-12-26 (esta rodada)"
       locator: "contabilidade de lacunas da própria rodada"

@@ -29,7 +29,7 @@ nodes:
     confidence: 0.7
     label: "Como a auto-melhoria de agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa (nascimento de peça com gate de promoção + selo humano, sem mexer em pesos)?"
     narrative: "Rodada do eixo self-improving (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Dois planos de delta: (a) nível-agente — o campo acadêmico amadureceu (Memento-Skills, SAGE, LifeSkill, ContinualSkillBench, survey); (b) governança de fronteira — a Anthropic pilotou um 'speed limit' de 14 dias na auto-melhoria. Leitura da casa: ambos apoiam em parte a aposta de auto-melhoria GOVERNADA (o freio e a skill reusável, não o peso fixo), sem mecanismo novo a absorver."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E2-2026-12-26/SYNTHESIS.md"
 
   - id: E_ANTHROPIC_SPEED_LIMIT_20261221
     node_type: evidence
@@ -62,7 +62,7 @@ nodes:
     valid_from: "2026-12-26"
     label: "O campo de auto-melhoria de agentes amadureceu em 2026: Memento-Skills (skills em markdown refinadas por experiência, sem mexer em pesos), SAGE, LifeSkill, e o ContinualSkillBench (ago/2026), que mede a falha de consolidar experiência em skills robustas. (Detalhe na narrative.)"
     narrative: "Fontes SECUNDÁRIAS/preprint (abstracts de arXiv/HuggingFace por busca, não lidos por inteiro). Sinal de direção: a pesquisa converge em skill reusável, não em peso fixo. Memento-Skills não mexe em pesos e é quase o nascimento-de-peça da casa; SAGE treina por reforço e LifeSkill atualiza a política durante o uso. ContinualSkillBench NOMEIA a falha medida: consolidar experiência em skills ROBUSTAS e TRANSFERÍVEIS (não só adaptação local) — exatamente o que o gate de promoção + selo existe para pegar. Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) NÃO re-medidos."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E2-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "abstracts de arXiv/HuggingFace (Memento-Skills, SAGE arXiv:2512.17102, LifeSkill arXiv:2606.04815, ContinualSkillBench, survey jul/2026)"
       locator: "busca web 2026-12-26; abstracts, não lidos por inteiro"
@@ -78,7 +78,7 @@ nodes:
     confidence: 0.8
     label: "PROPOSTA (o core sela): a auto-melhoria GOVERNADA da casa (experiência → skill/rule, com gate + selo humano, sem mexer em pesos) tem apoio da fronteira no freio e de parte da pesquisa na skill reusável. Que não mexer em pesos seja o melhor caminho segue sem apoio dela."
     narrative: "Apoio em parte: (1) fronteira — a Anthropic adota voluntariamente freio/gate na auto-melhoria (speed-limit), ecoando a postura de promoção-gated + humano-no-laço da casa, noutra escala (treino de modelo, não workflow de agente); (2) pesquisa — Memento-Skills ≈ o nascimento-de-peça da casa, e ContinualSkillBench mede a falha (consolidação pobre) que o gate existe para evitar; mas SAGE e LifeSkill mexem em pesos, caminho que a casa não segue. Nada a absorver: a casa já faz. Sem mecanismo novo a absorver. Ação proposta: medir a casa contra o problema do ContinualSkillBench — as skills nascidas pelo gate são transferíveis entre projetos/sessões, ou locais?"
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E2-2026-12-26/SYNTHESIS.md"
 
   - id: E_LACUNAS_E2_20261226
     node_type: evidence
@@ -89,7 +89,7 @@ nodes:
     confidence: 0.8
     label: "Lacunas declaradas desta rodada."
     narrative: "(1) A política interna da Anthropic e o anúncio de 30/11 não foram lidos. (2) Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) não re-medidos. (3) Papers acadêmicos vêm de abstracts por busca, não lidos por inteiro. (4) A robustez/transferibilidade das skills nascidas pelo gate da casa não foi medida contra o ContinualSkillBench — é a ação proposta, ainda não feita."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E2-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "radar-E2-2026-12-26 (esta rodada)"
       locator: "contabilidade de lacunas da própria rodada"

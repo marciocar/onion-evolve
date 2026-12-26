@@ -32,7 +32,7 @@ nodes:
     confidence: 0.7
     label: "Para onde foi o capital no espaço de agentes desde a baseline de 2026-08-31, e o que isso muda para as apostas da casa (sobretudo o gate determinístico)?"
     narrative: "Rodada do eixo capital (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta decisório: a f5.com vai comprar a Zenity (~US$700M) — governança/segurança de agentes que bloqueia antes da ação, pela intenção do agente. Megarrodadas em agentes de código (Cognition) e camadas de controle (Runlayer, Kernel). Leitura da casa: o capital reforça o bloqueio antes da ação; a regra fixa tem apoio só do eixo guardas determinísticas (NIST)."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E4-2026-12-26/SYNTHESIS.md"
 
   - id: E_F5_ZENITY_ACQUISITION_20261203
     node_type: evidence
@@ -65,7 +65,7 @@ nodes:
     valid_from: "2026-12-26"
     label: "Megarrodadas em agentes (4º trimestre de 2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$90M e Kernel US$60M (camadas de controle/identidade); Replit adquire Cline. Agentes de código são o centro do capital. (Detalhe na narrative.)"
     narrative: "Fontes SECUNDÁRIAS (trackers de funding, blogs) — números divergem, não ancorados em primário nesta rodada. Sinal de direção, não de número. Cross-ref: Graphon US$35M (medido no eixo grafo de conhecimento desta rodada, primário). Relevante à casa: Runlayer e Kernel capitalizam a 'camada de controle/governança' — mesma direção do gate da casa. Agentes de código (Cognition, Replit/Cline, Cursor) são panorama competitivo, não concorrência da casa (que roda sobre o Claude Code)."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E4-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "trackers de funding (newmarketpitch, genztech, theaiinsider) e blogs de mercado"
       locator: "buscas web 2026-12-26; números divergentes entre fontes"
@@ -81,7 +81,7 @@ nodes:
     confidence: 0.6
     label: "PROPOSTA (o core sela): o capital reforça o bloqueio ANTES da ação, não a regra fixa. A Zenity diz permitir, modificar ou bloquear antes de a ação ocorrer, mas decide por intenção e comportamento, e a f5.com a opõe a regras fixas."
     narrative: "No eixo guardas determinísticas, a NIST (princípio 08) propõe a decisão de acesso determinística como mecanismo primário. Aqui, o capital compra o bloqueio antes da ação (f5.com e Zenity, ~US$700M), mas por outro motor: a Zenity decide pela intenção do agente, e o comunicado da f5.com a opõe a regras fixas. O ponto comum com a casa é o momento do bloqueio, não o modo de decidir. Nada a absorver agora; a pergunta que fica é se regra fixa e leitura de intenção se somam."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E4-2026-12-26/SYNTHESIS.md"
 
   - id: E_LACUNAS_E4_20261226
     node_type: evidence
@@ -92,7 +92,7 @@ nodes:
     confidence: 0.8
     label: "Lacunas declaradas desta rodada."
     narrative: "(1) Só f5.com/Zenity foi confirmado em PRIMÁRIO; as megarrodadas (Cognition, Databricks, Exa, Runlayer, Kernel, Replit/Cline) vêm de TRACKERS secundários, números divergentes. (2) Valuation da Zenity não divulgada; aquisição ainda PENDENTE (não fechada). (3) Itens da baseline não re-medidos: SpaceX/Cursor (conclusão não confirmada), HappyRobot, OpenAI/Ona. (4) A Zenity não publicou nada próprio sobre a aquisição."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E4-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "radar-E4-2026-12-26 (esta rodada)"
       locator: "contabilidade de lacunas da própria rodada"

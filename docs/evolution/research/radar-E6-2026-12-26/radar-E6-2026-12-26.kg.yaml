@@ -9,10 +9,6 @@
 # atualizada por SELO DIRETO DO MAESTRO em 2026-12-22 (Opus 5.6 primário, Sonnet 5.6 secundário, Fable 5.2 degrau,
 # piso Sonnet 5.5). ESTA RODADA A CONFIRMA — ver x_supersedes_none.
 #
-external_edges:
-  - from: E_SALVAGUARDA_REDIRECIONA_MODELOS_20261221
-    to: "docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml#Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218"
-    edge_type: SUPPORTS
 meta:
   id: radar-E6-2026-12-26
   schema_version: "1"
@@ -26,6 +22,10 @@ meta:
   #   Passada adversarial (Elenxo) aplicada pela curadoria: 0 achados reprovados (todos de página oficial da
   #   Anthropic; a única lacuna — item de notícias de 26/12 sem título legível — foi resolvida por busca: não é
   #   modelo). 0 nós C_SUPERACAO porque 0 reprovações. Custo no SYNTHESIS.md (frontmatter).
+external_edges:
+  - from: E_SALVAGUARDA_REDIRECIONA_MODELOS_20261221
+    to: "docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml#Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218"
+    edge_type: SUPPORTS
 nodes:
   - id: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
     node_type: question
@@ -36,7 +36,7 @@ nodes:
     confidence: 0.7
     label: "A escada de modelos da casa (session_models/floor, selada 2026-12-22) ainda é a fronteira? O que mudou em lineup, preço, capacidade e salvaguardas desde então?"
     narrative: "Rodada do eixo fronteira-modelos (armazém local KG-vps-724, 2026-12-26). Pergunta do maestro, relayada pelo core. Mede o modelo da sessão contra a baseline do eixo (escada selada em 2026-12-22). Resposta: a escada está ATUAL — Opus 5.6/Sonnet 5.6 são o lineup mais novo e nada posterior existe. Achados novos: preço de catálogo do lineup, capacidade 3D nativa (Claude 3D Builds) e salvaguardas que redirecionam certas requisições a modelos anteriores."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E6-2026-12-26/SYNTHESIS.md"
 
   - id: E_LINEUP_OPUS_SONNET_5_6_20261221
     node_type: evidence
@@ -173,7 +173,7 @@ nodes:
     confidence: 0.85
     label: "PROPOSTA (o core/maestro sela): a escada de modelos da casa está ATUAL — manter Opus 5.6 primário, Sonnet 5.6 secundário, Fable 5.2 degrau, piso Sonnet 5.5. Nenhuma troca de modelo é exigida por esta rodada."
     narrative: "Como nada posterior ao Opus 5.6 existe e o lineup selado em 22/12 é o mais novo, a escada não muda. Resultado negativo de valor: a casa não precisa mexer na session_models/floor agora. Dois insumos para OUTRAS decisões (não desta): (1) preço de catálogo do Fable contradiz a premissa de 'Fable barato' das perguntas 42–46; (2) a capacidade 3D nativa é insumo para a frente da fábrica 3D."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E6-2026-12-26/SYNTHESIS.md"
 
   - id: E_LACUNAS_E6_20261226
     node_type: evidence
@@ -184,7 +184,7 @@ nodes:
     confidence: 0.8
     label: "Lacunas declaradas desta rodada."
     narrative: "(1) Preço é de CATÁLOGO; o custo real de uso da casa (mix de modelo × tokens) não foi medido. (2) A qualidade/ajuste da capacidade 3D nativa à fábrica da casa não foi testada. (3) Claims de liderança em benchmark são do fornecedor, não verificados por terceiro. (4) O título do item de notícias da Anthropic de 26/12 não foi lido (resolvido como 'não é modelo' por busca, não por leitura da página). (5) O adiamento do próximo frontier para jan/2027 vem de fonte secundária."
-    trace: "SYNTHESIS.md"
+    trace: "docs/evolution/research/radar-E6-2026-12-26/SYNTHESIS.md"
     provenance:
       source: "radar-E6-2026-12-26 (esta rodada)"
       locator: "contabilidade de lacunas da própria rodada"
