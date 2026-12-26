@@ -64249,12 +64249,14 @@ PYM
         'run_beta_selftests() {' '  _outer' '}' 'run_gama_selftests() {' '  cat <<'"'EOS'" 'solta() {' "  echo $2" '}' 'EOS' '}' \
         'run_delta_selftests() {' '  echo solta' '}' '_haux() {' "  cat <<'X'" '}' 'X' "  echo ${3:-w1}" '}' '_one() { _haux; }' \
         'run_epsilon_selftests() {' "  bash -c 'echo" '_fake() { :; }; echo' '}' "'" '  _aux' '}' \
-        'run_zeta_selftests() {' '  _one' '}'; } > "${_rd}/r/.claude/validation/lint-selftest.sh"
+        'run_zeta_selftests() {' '  _one' '}' 'if true; then' '_ind() {' '  :' '  }' 'fi' "touch '${_rd}/ran'" '_last() {' '}'; } > "${_rd}/r/.claude/validation/lint-selftest.sh"
   }
   _r8_read() {  # <sut> <linha da _aux> <linha do heredoc> [arquivo] [linha da _haux] → o mesmo contrato do _pr_read
     _rr=0; ( cd "${_rd}/r" && git reset -q --hard ) >/dev/null 2>&1; _r8_bench "$2" "$3" "${5:-w1}"; [ -z "${4:-}" ] || printf 'y\n' >> "${_rd}/r/$4"
     _ro="$(cd "${_rd}/r" && git add -A && bash "$1" 2>"${_rd}/err")" || _rr=$?
   }
+  # (r8f) o fim da bancada do sandbox: a _ind fecha recuada, dentro de um «if» na coluna 0, e o trecho até o «}» seguinte
+  #   traz um «fi» e um comando. O juiz só pode LER: se o comando roda, a marca nasce.
   printf 'zz\tzz\n' > "${_rd}/map.tsv"; _r8_bench x1 y1
   ( cd "${_rd}/r" && printf 'epsilon\t0\nbeta\t500\ncara\t590\njuiz\t290\n' > ops/testing/selftest-family-times.tsv && git add -A && git commit -qm aux \
     && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
@@ -64262,6 +64264,14 @@ PYM
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon,beta" ]; then
     record_pass "preflight-families: (r8) auxiliar mudada escolhe a família que a chama, por outra auxiliar inclusive e depois de string com «nome() {» (r8d), além da anterior; as demais ficam fora"
   else record_fail "preflight-families: (r8)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
+  if [ ! -e "${_rd}/ran" ]; then record_pass "preflight-families: (r8f) achar o fim das funções não executa código da bancada, nem o de um trecho com «fi» solto"
+  else record_fail "preflight-families: (r8f)" "o comando de topo do sandbox rodou"; fi
+  if _pr_mut r8f-MUT 'cmd, text = ["bash", "-n"], "\n".join(lines[a:b + 1]) + "\n"' 'cmd, text = ["bash"], "if false; then\n" + "\n".join(lines[a:b + 1]) + "\nfi\n"'; then
+    _r8_read "${_rm}" x2 y1
+    if [ -e "${_rd}/ran" ]; then record_pass "preflight-families: (r8f-MUT) o juiz do «if false» executa o comando — (r8f) é load-bearing"
+    else record_fail "preflight-families: (r8f-MUT)" "a marca não nasceu: rc=${_rr} lista=[${_ro}]"; fi
+    rm -f "${_rd}/ran"
+  fi
   if _pr_mut r8-MUT 'print(",".join(sorted(callers - out)))' 'print("")'; then
     _r8_read "${_rm}" x2 y1
     if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8-MUT) sem quem chama, só a família anterior entra e a beta fica fora — (r8) é load-bearing"
@@ -64285,7 +64295,7 @@ PYM
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta,zeta" ]; then
     record_pass "preflight-families: (r8e) «}» de heredoc na coluna 0 não encerra a auxiliar, e função de uma linha conta como quem chama"
   else record_fail "preflight-families: (r8e)" "rc=${_rr} lista=[${_ro}]"; fi
-  if _pr_mut r8d-MUT 'if parses(i, k): end = k; break' 'end = k; break'; then
+  if _pr_mut r8d-MUT 'if known.get((i, k)) or ((i, k) not in known and parses((i, k)))' ''; then
     _r8_read "${_rm}" x2 y1; _r8d="${_ro}"; _r8_read "${_rm}" x1 y1 "" w2
     if [ "${_r8d}" = "shell_pipefail_robustness,alfa,beta" ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then
       record_pass "preflight-families: (r8d-MUT) cortar no 1º «}» sem o bash perde a epsilon e a zeta — (r8), (r8d) e (r8e) são load-bearing"
@@ -64296,7 +64306,7 @@ PYM
     if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then record_pass "preflight-families: (r8e-MUT) sem ler a linha do cabeçalho a função de uma linha não chama ninguém — (r8e) é load-bearing"
     else record_fail "preflight-families: (r8e-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
-  if _pr_mut r8e-MUT2 'k == i and "}" in lines[k][m.end():]' 'k == i and lines[k].rstrip().endswith("}")'; then
+  if _pr_mut r8e-MUT2 'if "}" in lines[a][DEF.match(lines[a]).end():]' 'if lines[a].rstrip().endswith("}")'; then
     _r8_read "${_rm}" x2 y1
     if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8e-MUT2) com o comentário depois do «}» a função de uma linha engole a _aux — (r8) é load-bearing"
     else record_fail "preflight-families: (r8e-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
