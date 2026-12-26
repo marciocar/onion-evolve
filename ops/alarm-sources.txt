@@ -9,3 +9,5 @@ hub-dm-watch
 second-brain-capture
 # whatsapp-intake: 24 horas úteis sem mensagem aceita na entrada do WhatsApp (SAC-1438), gravado pelo vigia da onion-messaging.
 whatsapp-intake
+# disk-floor: pouco espaço livre no disco da VPS, gravado pelo vigia da vps-ops a cada 10 min (ligado pelo maestro em 2026-12-25).
+disk-floor
