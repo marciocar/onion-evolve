@@ -402,7 +402,7 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
 - **A hora do `merge` é a da leitura mais velha entre os postos em dia.** Está em dia o posto cujo `origin/main` foi
   confirmado há até 25 min: por um fetch que trouxe o `main` (não conta o que falhou, o de outra branch, nem o por URL que não moveu `origin/main`) ou por um fetch
   ou push que o moveu. O atrasado fica com o total em `null`, é nomeado no `reason` e deixa a fonte `degraded`; todos
-  atrasados, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
+  atrasados, `stale`. Sem a leitura do GitHub (abaixo), o merge feito no forge só aparece depois de um fetch naquele checkout.
 - **O `card` soma o provider e o armazém local** e leva o pior status dos dois. Com um deles sem leitura sai `unmeasured`:
   os itens do outro ficam, e `in_progress` e `ready` saem `null`.
 - **Um repo conta num posto só**, e nada se soma duas vezes:
@@ -425,6 +425,22 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
 - **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
   página aberta. O pedido não espera: até a primeira leitura acabar, `merge` e `card` saem `unmeasured`, com o
   motivo: a leitura em curso, a que falhou ou a que venceu.
+- **Com o servidor do operador e a página aberta, o trabalho novo não espera o pulso** (KG-vps-762, `scene_live.py`). A lista
+  completa a cada 10 min segue como rede, e dois avisos a adiantam:
+
+  | O que mudou | Como se sabe | Em quanto tempo aparece |
+  |---|---|---|
+  | PR aberto, fechado ou mesclado | uma pergunta ao GitHub por repo com posto e clone nesta máquina, a cada 60 s, com `If-None-Match`. O 304 não gasta a cota | até 90 s |
+  | card mudado pelo `tm.sh` | o `tm.sh` troca `${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed`, e os cards são relidos, no máximo a cada 20 s | até 30 s |
+  | card mudado à mão no provider | ninguém avisa | na próxima lista completa |
+
+  - Por repo, vale a leitura mais nova. O censo e o fetch só vencem a do GitHub quando são mais novos por mais de 2 min.
+  - O `at` do `pr` é o da leitura mais velha entre os repos com total. Repo que só o censo mediu segura a hora na do censo.
+  - No repo lido no GitHub, o commit comum sem PR não deixa mais `merged_24h` em `null`. O merge feito à mão, sem PR, só aparece
+    depois de um fetch, e o `reason` diz.
+  - Falha, limite de taxa ou falta de rede: vale a última leitura, com a hora dela, e a espera dobra até 10 min.
+    O `retry-after` e o `x-ratelimit-reset` param as perguntas de todos os repos.
+  - São lidas até 10 páginas de 30 PRs mexidos em 24 h, e até 5 de 100 abertos. Passou disso, o total sai `null`.
 - **Visão pública e `--demo`:** `items` e `totals` vazios, sem `counted_at`, as fontes `unmeasured`, e nenhuma delas é lida.
 - **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, `card` e
   `merge` saem `unmeasured`.

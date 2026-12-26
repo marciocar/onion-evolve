@@ -89078,7 +89078,7 @@ elif check.startswith("server"):
     shutil.rmtree(asks); os.makedirs(asks, mode=0o700); ask("demo-hub#Q_LIVE", t - 600, t + 3600, "pergunta-secreta")
     def serve(**kw):
         h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]
-        h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, **kw)
+        h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, **{"repo": root, **kw})   # fora de um git: nenhum aviso, nenhum gh
         threading.Thread(target=h.serve_forever, daemon=True).start()
         return lambda q="", path="state": json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/{path}{q}", timeout=10))
     def code(call):   # o status, ou o nome da falha: conexão fechada sem resposta é RemoteDisconnected
@@ -89328,7 +89328,7 @@ _family run_scene_selftests
 run_scene_work_selftests() {
   echo ""
   echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744); o estado da sessão pela lista viva, em segundos (KG-vps-746)"
-  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
   if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
@@ -89382,6 +89382,34 @@ def census(rows, done="MEASURED", scope="2/2", foreign="dono/demo-hub\n", age=60
     p = os.path.join(cdir, "decide-latest.tsv")
     open(p, "w").write("\n".join(["\t".join(C.CENSUS_HEADER), *rows, row("merge", kind="measure", actor="", label=scope, state=done)]) + "\n"); os.utime(p, (NOW - age, NOW - age))
     open(os.path.join(cdir, "foreign-repos.txt"), "w").write("# comentário\n" + foreign)
+# o gh da bancada: nunca há rede. Responde de forge.json e anota cada chamada em forge.log; sem o arquivo, falha
+forge_json, forge_log = os.path.join(root, "forge.json"), os.path.join(root, "forge.log"); os.makedirs(os.path.join(root, "ghbin")); open(forge_log, "w").close()
+open(os.path.join(root, "ghbin", "gh"), "w").write(f"#!{sys.executable} -I\nROOT = {root!r}\n" + r"""
+import hashlib, json, os, re, sys, time, urllib.parse
+a = sys.argv[1:]; path, q = a[-1].partition("?")[::2]; q = dict(urllib.parse.parse_qsl(q)); slug = path[6:-6]
+sent = a[a.index("-H") + 1].partition(": ")[2] if "-H" in a else ""
+def out(code, head="", body="", said=""):
+    open(ROOT + "/forge.log", "a").write(f"{slug} {q.get('state')} {q.get('page', '1')} {said or code}\n")
+    sys.stdout.write(f"HTTP/2.0 {code} X\r\nX-Ratelimit-Remaining: 9\r\n{head}\r\n{body}"); sys.exit(0 if code == 200 else 1)
+try: d = json.load(open(ROOT + "/forge.json"))
+except OSError: open(ROOT + "/forge.log", "a").write(slug + " - - none\n"); sys.exit(1)
+repo = d.get(slug) or {}
+if repo.get("hang"): open(ROOT + "/gh.pid", "w").write(str(os.getpid())); time.sleep(60)
+if "code" in repo: out(repo["code"], repo.get("head", ""), "{}")
+if repo.get("torn"): out(200, 'Etag: "t"\r\n', '[{"number":')
+prs = sorted(repo.get("prs", []), key=lambda p: p["updated_at"], reverse=True); tag = '"' + hashlib.md5(json.dumps(repo).encode()).hexdigest() + '"'
+if q["state"] == "open": prs = [p for p in prs if p["state"] == "open"]
+if sent == tag: out(304, f"Etag: {tag}\r\n")
+n, page = int(q["per_page"]), int(q.get("page", 1))
+if page == repo.get("fail_page"): out(502)
+out(200, f"Etag: {tag}\r\n", json.dumps(prs[(page - 1) * n:page * n]))
+"""); os.chmod(os.path.join(root, "ghbin", "gh"), 0o755); os.environ["PATH"] = os.path.join(root, "ghbin") + ":" + os.environ["PATH"]
+def forge(**repos):   # demo_hub=[PRs] ou {campos}
+    tmp = forge_json + ".tmp"; json.dump({"dono/" + k.replace("_", "-"): v if isinstance(v, dict) else {"prs": v} for k, v in repos.items()}, open(tmp, "w")); os.replace(tmp, forge_json)
+def gpr(n, title="t", merged=None, state=None, base="main", moved=100, sha="", **kw):
+    return dict({"number": n, "title": title, "state": state or ("closed" if merged is not None else "open"), "merged_at": None if merged is None else iso(NOW - merged), "updated_at": iso(NOW - (moved if merged is None else min(moved, merged))),
+                 "base": {"ref": base}, "draft": False, "user": {"type": "User"}, "merge_commit_sha": sha or None}, **kw)
+def asked(): return open(forge_log).read().split("\n")[:-1]
 put("wip-cache", [card("X-1", "[core] andando", "started")]); put("backlog-cache", [card("X-2", "[core] pronto", prio=2)]); local([card("K-1", "[demo-hub] local")])
 census([row("PR#7"), row("dono/demo-hub#9", "maestro-com-!")])
 def state(): return A.resolve(scene, tsv, now=NOW)[0]
@@ -89882,6 +89910,117 @@ elif check == "pending":   # antes da primeira leitura cara, a fonte diz isso e 
 elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
     a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
+elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-762)
+    import signal, scene_live as L
+    clock, ticks, REPOS = [float(NOW)], [1000.0], ("dono/demo-core", "dono/demo-hub")
+    rd = W.Reader(R["demo-core"]); rd.live = live = L.Live(rd.core); live.want = lambda slugs: setattr(live, "slugs", tuple(sorted(slugs)))   # sem linha de execução: a bancada dá os passos
+    live.forge = fg = L.Forge(R["demo-core"], live.run, lambda: clock[0], lambda: ticks[0]); live.cards_reader = cr = L.Cards(rd.core, live.run, lambda: clock[0], lambda: ticks[0]); slow = W.read_slow(rd.core, NOW)
+    def show(): return W.project(scene, state(), None, clock[0], operator=True, reader=rd, slow=dict(slow))
+    def poll(slug="dono/demo-hub"):   # uma pergunta, já na vez dela
+        ticks[0] += 7300; fg.step([slug]); return fg.get(slug)
+    def everyone(): [poll(x) for x in live.slugs]
+    tmdir = os.path.join(R["demo-core"], ".claude/utils/task-manager"); os.makedirs(tmdir); tmlog = os.path.join(root, "tm.log"); lists = os.path.join(root, "lists.json")
+    open(os.path.join(tmdir, "tm.sh"), "w").write(f'echo "$*" >> "{tmlog}"\n[ ! -e "{root}/tm-slow" ] || touch -d @5 "$XDG_STATE_HOME/onion/tm/changed"\n[ -e "{lists}" ] || exit 1\ncase "$*" in "item.list --state-type started --limit 500") k=wip ;; "item.list --state-type backlog,unstarted,triage --with-description --limit 500") k=bl ;; *) exit 2 ;; esac\npython3 -I -c "import json,sys; print(json.dumps(dict(issues=json.load(open(sys.argv[1]))[sys.argv[2]])))" "{lists}" "$k"\n')
+    def store(wip=(), bl=()): json.dump({"wip": list(wip), "bl": list(bl)}, open(lists + ".t", "w")); os.replace(lists + ".t", lists)
+    def tmruns(): return len(open(tmlog).read().split("\n")) - 1 if os.path.exists(tmlog) else 0
+    def notice(at): os.makedirs(os.path.dirname(L.notice_path()), exist_ok=True); open(L.notice_path(), "w").close(); os.utime(L.notice_path(), (at, at))
+    if check == "ev-count":   # a mesma conta de hoje: rascunho e robô entram; outra base, fechado sem merge e merge de mais de 24 h não
+        forge(demo_core=[gpr(7, "sete")], demo_hub=[gpr(11, "rasc", draft=True), gpr(12, "robô", user={"type": "Bot"}), gpr(13, "novo", 3600), gpr(14, state="closed"), gpr(15, merged=900, base="outra"), gpr(16, merged=90000, moved=5)], demo_ops=[], demo_curation=[])
+        show(); ok = live.slugs == ("dono/demo-core", "dono/demo-curation", "dono/demo-hub", "dono/demo-ops"); everyone(); d = show()
+        ok = ok and got(d, "pr", "hub") == [(url("demo-hub", 11), "open"), (url("demo-hub", 12), "open")] and tot(d, "hub", "prs") == 2 and got(d, "merge", "hub") == [(url("demo-hub", 13), "merged")] and tot(d, "hub", "merged_24h") == 1 and tot(d, "core", "prs") == 1 and tot(d, "ops", "prs") == 0 and not shape(d)
+        ok = ok and next(i for i in d["items"] if i["ref"] == url("demo-hub", 13))["since"] == iso(NOW - 3600) and src(d, "pr")["status"] == "measured" and src(d, "pr")["age_s"] == 0 and src(d, "merge")["age_s"] == 0
+    elif check == "ev-etag":   # sem mudança, uma pergunta só, com o etag, e a hora anda; mudou só o que não é PR, nada se relê
+        forge(demo_hub=[gpr(9)]); poll(); n = asked(); clock[0] += 60; a = poll(); m = asked()[len(n):]; forge(demo_hub={"prs": [gpr(9)], "stars": 5}); b = poll(); k = asked()[len(n) + len(m):]; c = poll(); e = asked()[-1]
+        ok = n == ["dono/demo-hub all 1 200", "dono/demo-hub open 1 200"] and m == ["dono/demo-hub all 1 304"] and a["at"] == NOW + 60 and list(a["open"]) == [9] and k == ["dono/demo-hub all 1 200"] and list(b["open"]) == [9] and e == "dono/demo-hub all 1 304"
+    elif check == "ev-one-repo":   # o PR novo relê só o repo dele
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(9)]); [poll(x) for x in REPOS]; n = len(asked()); forge(demo_core=[gpr(7)], demo_hub=[gpr(9, moved=50, merged=50), gpr(10, moved=40)]); [poll(x) for x in REPOS]; d = show()
+        ok = asked()[n:] == ["dono/demo-core all 1 304", "dono/demo-hub all 1 200", "dono/demo-hub open 1 200"] and tot(d, "hub", "merged_24h") == 1 and [x for x, _ in got(d, "pr", "hub")] == [url("demo-hub", 10)]
+    elif check == "ev-rhythm":   # nunca duas perguntas do mesmo repo em menos de 60 s, espalhadas, e nenhuma volta passa de 65 s
+        seen, real = [], fg._read; fg._read = lambda slug, old, now: seen.append((ticks[0], slug)) or {"at": now}; slugs = ["a/a", "b/b", "c/c", "d/d"]; end = ticks[0] + 600
+        while ticks[0] < end: ticks[0] += fg.step(slugs) or 0.01
+        each = [[t for t, s in seen if s == x] for x in slugs]; gaps = [b - a for e in each for a, b in zip(e, e[1:])]; between = [b[0] - a[0] for a, b in zip(seen, seen[1:])]
+        ok = all(len(e) >= 9 for e in each) and min(gaps) >= 60 and max(gaps) < 65 and min(between) >= 14
+    elif check == "ev-fail":   # falha: vale a última leitura com a hora dela, a espera dobra até 10 min, e o acerto a zera
+        forge(demo_hub=[gpr(9), gpr(10)]); poll(); clock[0] += 60; waits = []
+        for bad in ({"code": 500}, {"torn": True}, {"code": 404}, {"code": 500}, None, {"code": 500}):
+            os.unlink(forge_json) if bad is None else forge(demo_hub=bad); poll(); waits.append(fg.repos["dono/demo-hub"]["due"] - ticks[0])
+        d = show(); a = fg.get("dono/demo-hub"); ok = waits == [120, 240, 480, 600, 600, 600] and bool(a) and a["at"] == NOW and tot(d, "hub", "prs") == 2
+        forge(demo_hub={"prs": [gpr(n) for n in range(40)], "fail_page": 2}); poll(); ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # meia leitura não vale
+        path = os.environ["PATH"]; os.environ["PATH"] = none; poll(); os.environ["PATH"] = path; ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # sem gh
+        forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 60
+    elif check == "ev-never":   # quem nunca respondeu não vira zero: vale o censo
+        forge(demo_hub={"code": 500}); poll(); d = show(); ok = fg.get("dono/demo-hub") is None and tot(d, "hub", "prs") == 1 and "GitHub" not in src(d, "pr")["reason"]
+    elif check == "ev-limit":   # o limite de taxa vale para todos os repos pelo tempo que o GitHub disser; a falta de acesso a um, só para ele
+        def held(**bad):
+            fg.hold = 0.0; forge(demo_hub=bad, demo_core=[gpr(7)]); poll(); return round(fg.hold - ticks[0]) if fg.hold else 0
+        ok = [held(code=429, head="Retry-After: 900\r\n"), held(code=403, head=f"X-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: {NOW + 1800}\r\n"), held(code=429), held(code=403), held(code=403, head="Retry-After: 99999999\r\n")] == [900, 1800, 60, 0, 7200]
+        held(code=429, head="Retry-After: 900\r\n"); n, t = len(asked()), ticks[0]
+        while ticks[0] < t + 899: ticks[0] += fg.step(["dono/demo-core"]) or 0.01
+        ok = ok and len(asked()) == n; ticks[0] = t + 901; fg.step(["dono/demo-core"]); ok = ok and len(asked()) > n
+    elif check == "ev-pages":   # 45 merges em 24 h são 45; no teto de páginas o total é null, nunca o número menor
+        many = [gpr(n, merged=600 + n) for n in range(1, 46)]; forge(demo_hub=many + [gpr(n) for n in range(100, 220)]); poll(); d = show(); ok = tot(d, "hub", "merged_24h") == 45 and tot(d, "hub", "prs") == 120
+        L.RECENT_PAGES = L.OPEN_PAGES = 1; forge(demo_hub=many + [gpr(n) for n in range(100, 220)] + [gpr(220, moved=1)]); poll(); d = show(); ok = ok and tot(d, "hub", "merged_24h") is None and tot(d, "hub", "prs") is None and src(d, "merge")["status"] == "degraded"
+    elif check == "ev-newest":   # por repo, vale a leitura mais nova, com a folga do censo; e a hora da fonte é a dela
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(20), gpr(21, merged=60)], demo_ops=[], demo_curation=[]); clock[0] = NOW - 100; live.slugs or show(); everyone(); clock[0] = NOW; a = show()
+        census([row("PR#7"), row("dono/demo-hub#9")], age=-10); b = show(); clock[0] = NOW + 300; census([row("PR#7"), row("dono/demo-hub#9")], age=-300); [log.update(fetched=NOW + 300) for log in slow["logs"].values()]; c = show()
+        ok = [x for x, _ in got(a, "pr", "hub")] == [url("demo-hub", 20)] == [x for x, _ in got(b, "pr", "hub")] and src(a, "pr")["age_s"] == 100 == src(a, "merge")["age_s"] and [x for x, _ in got(c, "pr", "hub")] == [url("demo-hub", 9)] and tot(c, "hub", "merged_24h") == 0 and tot(a, "hub", "merged_24h") == 1 and src(c, "pr")["age_s"] == 0
+    elif check == "ev-age":   # um posto que só o censo mediu segura a hora da fonte na do censo; relido, a hora é a do GitHub
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(20)], demo_ops=[], demo_curation=[]); show(); poll("dono/demo-core"); a = show(); poll(); b = show(); ok = src(a, "pr")["age_s"] == 60 and src(b, "pr")["age_s"] == 0 and "posto sem total: curation, ops" in src(b, "pr")["reason"]
+        if ok: os.unlink(os.path.join(cdir, "decide-latest.tsv")); c = show(); ok = src(c, "pr")["status"] == "degraded" and tot(c, "hub", "prs") == 1 and tot(c, "ops", "prs") is None and src(c, "pr")["at"]
+    elif check == "ev-by-hand":   # o merge sem PR segue contado; o de PR com a mensagem trocada está no git e no GitHub, e conta uma vez
+        h = R["demo-hub"]
+        def two(msg): t = git(h, "rev-parse", "HEAD^{tree}"); side = git(h, "commit-tree", t, "-p", "HEAD", "-m", "x"); m = git(h, "commit-tree", t, "-p", "HEAD", "-p", side, "-m", msg, at=NOW - 500); git(h, "update-ref", "refs/remotes/origin/main", m); git(h, "reset", "-q", "--soft", m); return m
+        two("à mão"); sha = two("mensagem trocada"); fetched(h); slow = W.read_slow(rd.core, NOW); before = tot(show(), "hub", "merged_24h"); forge(demo_hub=[gpr(30, merged=500, sha=sha)]); poll(); ok = before == 2 == tot(show(), "hub", "merged_24h")
+    elif check == "ev-cards":   # o aviso relê os cards, e só com aviso; uma vez a cada 20 s; o que chega durante a leitura pede outra
+        cr.step(); ok = tmruns() == 0; store([card("X-9", "[core] agora", "started")], [card("X-2", "[core] pronto")]); local([card("K-2", "[demo-hub] outro")]); notice(NOW); ticks[0] += 1; cr.step(); d = show()
+        ok = ok and tmruns() == 2 and {"X-9", "X-2", "K-2"} <= names(d) and not {"X-1", "K-1"} & names(d) and src(d, "card")["age_s"] == 0; ticks[0] += 100; cr.step(); ok = ok and tmruns() == 2
+        notice(NOW + 1); cr.step(); a = tmruns(); notice(NOW + 2); ticks[0] += 19; cr.step(); b = tmruns(); ticks[0] += 1; cr.step(); ok = ok and (a, b, tmruns()) == (4, 4, 6)
+        open(os.path.join(root, "tm-slow"), "w").close(); notice(NOW + 3); ticks[0] += 20; cr.step(); os.unlink(os.path.join(root, "tm-slow")); ticks[0] += 20; cr.step(); ok = ok and tmruns() == 10
+    elif check == "ev-cards-newest":   # a mais nova vence: o cache que o pulso gravou depois, passada a folga dele
+        store([card("X-9", "[core] agora", "started")]); notice(NOW); clock[0] = NOW - 100; cr.step(); clock[0] = NOW; put("wip-cache", [card("X-1", "[core] andando", "started")], age=80); a = names(show()); put("wip-cache", [card("X-1", "[core] andando", "started")], age=10); b = names(show()); ok = "X-9" in a and "X-1" not in a and "X-1" in b and "X-9" not in b
+    elif check == "ev-cards-fail":   # a leitura que falha não apaga a última, o aviso segue pendente, e a espera dobra
+        store([card("X-9", "[core] agora", "started")]); notice(NOW); cr.step(); os.unlink(lists); notice(NOW + 1); waits = []
+        for _ in range(7): ticks[0] = max(ticks[0], cr.due); cr.step(); waits.append(cr.due - ticks[0])
+        ok = "X-9" in names(show()) and waits == [40, 80, 160, 320, 600, 600, 600]; store([card("X-8", "[core] novo", "started")]); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show()) and cr.due - ticks[0] == 20
+    elif check == "ev-asleep":   # sem página perguntando nada se lê
+        real = L.Live(rd.core); L.TICK_S = 0.05; L.INTERVAL_S = 0.2; forge(demo_hub=[gpr(9)]); real.want({"dono/demo-hub"}); t0 = time.monotonic()
+        while not asked() and time.monotonic() - t0 < 10: time.sleep(0.05)
+        L.ASLEEP_S = 0; time.sleep(0.8); n = len(asked()); time.sleep(1); ok = 0 < n == len(asked()); real.close()
+    elif check == "ev-notice":   # o tm.sh: avisa só depois do verbo que muda card e deu certo, e nunca muda o rc nem a saída
+        import shutil
+        sut, box2 = os.path.join(scdir, "..", "task-manager"), os.path.join(root, "tmbox"); os.makedirs(os.path.join(box2, "adapters")); [shutil.copy(os.path.join(sut, x), box2) for x in ("tm.sh", "env-check.sh")]
+        for x in ("adapters/kg.py", "card-node.py", "create-search-gate.py"): open(os.path.join(box2, x), "w").write("import os, sys\nprint('{\"id\": \"KG-1\"}'); print('err', file=sys.stderr); sys.exit(int(os.environ.get('RC', '0')))\n")
+        flag = os.path.join(root, "state", "onion", "tm", "changed")
+        def tm(verb, rc="0", **env):
+            if os.path.exists(flag): os.unlink(flag)
+            p = subprocess.run(["bash", os.path.join(box2, "tm.sh"), verb, "KG-1"], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none, RC=rc, **env), capture_output=True, text=True); return p.returncode, p.stdout, p.stderr.split("\n")[0], os.path.exists(flag)
+        said = '{"id": "KG-1"}\n'; writes = ("item.create", "status.transition", "item.update", "comment.add", "hierarchy.subtask_create", "item.archive", "item.unarchive")
+        ok = all(tm(v) == (0, said, "err", True) for v in writes) and all(tm(v, "1") == (1, said, "err", False) for v in writes) and tm("item.create", "4") == (4, said, "err", True) and all(tm(v) == (0, said, "err", False) for v in ("item.read", "item.list", "search.query"))
+        tm("comment.add"); ok = ok and os.stat(flag).st_mode & 0o777 == 0o600 and os.listdir(os.path.dirname(flag)) == ["changed"] and os.path.getsize(flag) == 0 and os.path.samefile(os.path.dirname(L.notice_path()), os.path.dirname(flag))
+        blocked = os.path.join(root, "blocked"); open(blocked, "w").close(); ok = ok and tm("comment.add", XDG_STATE_HOME=blocked) == (0, said, "err", False); first = os.stat(flag).st_ino if os.path.exists(flag) else None
+    elif check == "ev-close":   # o servidor encerra no SIGTERM em segundos, derruba o gh em curso, e nada do repo sai no log
+        forge(**{k: {"hang": True} for k in ("demo_core", "demo_hub", "demo_ops", "demo_curation")}); sc_file = os.path.join(demo, "scene.demo.yaml"); pidf = os.path.join(root, "gh.pid")
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(scdir, "scene_server.py"), "--scene", sc_file, "--tsv", tsv, "--repo", R["demo-core"], "--operator", "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, ONION_SCENE_LOG="1")); line = p.stdout.readline(); at = re.search(r"http://[0-9.:]+", line).group(0); t0 = time.monotonic()
+        while not (os.path.exists(pidf) and open(pidf).read()) and time.monotonic() - t0 < 30: urllib.request.urlopen(at + "/api/state", timeout=10).read(); time.sleep(0.2)
+        gh = int(open(pidf).read()); t1 = time.monotonic(); p.send_signal(signal.SIGTERM); rest = p.communicate(timeout=20)[0]; took = time.monotonic() - t1; time.sleep(0.3)
+        try: os.kill(gh, 0); gone = False; os.killpg(gh, 9)
+        except ProcessLookupError: gone = True
+        ok = gone and took < 5 and p.returncode == 0 and "dono/" not in rest and "Traceback" not in rest
+    elif check == "ev-public":   # sem --operator: nenhuma chamada, nem o módulo se carrega, e o bloco é o constante
+        code = "import json,sys; sys.path.insert(0, sys.argv[1]); import scene_server as S, scene_lint; s = scene_lint.load_yaml(sys.argv[2]); a = [S.make_handler(s, sys.argv[3], 1, repo=sys.argv[4], **k).live for k in ({}, {'demo': True, 'operator': True})]; b = 'scene_live' in sys.modules; c = S.make_handler(s, sys.argv[3], 1, repo=sys.argv[4], operator=True).live; print(a, b, c is not None)"
+        out = subprocess.run([sys.executable, "-I", "-c", code, scdir, os.path.join(demo, "scene.demo.yaml"), tsv, R["demo-core"]], capture_output=True, text=True).stdout.strip(); show(); d = W.project(scene, state(), None, NOW, reader=rd, slow=slow); ok = out == "[None, None] False True" and d == W.unmeasured(W.PUBLIC)
+    else:   # server-events: na página de verdade, o PR novo e o card novo aparecem sem o pulso
+        import scene_server
+        L.INTERVAL_S, L.CARDS_GAP_S, L.TICK_S = 1.0, 0.5, 0.1; base = {k: [] for k in ("demo_core", "demo_ops", "demo_curation")}; forge(demo_hub=[gpr(20)], **base); store([card("X-1", "[core] andando", "started")])
+        h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, operator=True, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
+        def until(ref):
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 25:
+                d = json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state", timeout=10))
+                if ref in names(d["work"]): return d
+                time.sleep(0.1)
+            return None
+        a = until(url("demo-hub", 20)); forge(demo_hub=[gpr(20), gpr(21, moved=1)], **base); b = until(url("demo-hub", 21)); store([card("X-9", "[core] agora", "started")]); notice(NOW); c = until("X-9"); ok = bool(a and b and c) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
 elif check.startswith("server-"):
     import scene_server
     def serve(**kw):
@@ -89943,7 +90082,8 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 WORKPY
   _kw_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
-    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_live.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${sb}/$1/task-manager/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
   }
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
@@ -89951,7 +90091,8 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own; do
+              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
+              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89967,6 +90108,53 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
     elif grep -qF "${kw_c}: FAIL" <<< "${out}"; then record_pass "scene_work: (MUT) ${kw_c} reprova sem a regra (${kw_a:0:60})"
     else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KW'
+ev-count~scene_live.py~ and r["base"]["ref"] == "main":~:
+ev-count~scene_live.py~for r in rows)\n            complete~for r in rows if not r["draft"])\n            complete
+ev-count~scene_live.py~for r in rows)\n            complete~for r in rows if r["user"]["type"] != "Bot")\n            complete
+ev-etag~scene_live.py~(["-H", f"If-None-Match: {etag}"] if etag else [])~[]
+ev-etag~scene_live.py~            return dict(old, at=now)\n~            return old\n
+ev-etag~scene_live.py~        if old and seen == old["seen"]:~        if False:
+ev-one-repo~scene_live.py~        if old and seen == old["seen"]:~        if old:
+ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], self.hold)
+ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(turn, self.hold) - 9
+ev-fail~scene_live.py~min(WAIT_MAX_S, entry["wait"] * 2)~entry["wait"]
+ev-fail~scene_live.py~min(WAIT_MAX_S, entry["wait"] * 2)~entry["wait"] * 2
+ev-fail~scene_live.py~            wait = min(WAIT_MAX_S, entry~            data = None\n            wait = min(WAIT_MAX_S, entry
+ev-never~scene_live.py~        if code != 200:\n            raise Failed(hold_of(code, fields, self.clock()))~        if code != 200:\n            return [], None
+ev-limit~scene_live.py~    if wait is None and fields.get("x-ratelimit-remaining") == "0"~    if False
+ev-limit~scene_live.py~_seconds(fields.get("retry-after"))~None
+ev-limit~scene_live.py~    if wait is None and code == 429:~    if wait is None:
+ev-limit~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], turn)
+ev-pages~scene_live.py~                whole = False\n~
+ev-pages~scene_live.py~"open_whole": complete~"open_whole": True
+ev-pages~scene_live.py~if len(rows) < RECENT_PAGE or~if True or
+ev-pages~scene_work.py~ if all(live_whole[x] for x in names & set(live_whole)) else None)~)
+ev-newest~scene_work.py~ if data["at"] + LIVE_SLACK >= census}~}
+ev-newest~scene_work.py~ if data["at"] + LIVE_SLACK >= census}~ if data["at"] >= census}
+ev-newest~scene_work.py~ or (log["fetched"] or 0) > data["at"] + LIVE_SLACK:~:
+ev-age~scene_work.py~            if not from_census:~            if True:
+ev-age~scene_work.py~            if not from_census:~            if False:
+ev-by-hand~scene_work.py~ and not any(sha.startswith(m["ref"]) for sha in shas)]~]
+ev-by-hand~scene_work.py~merges=data["merged"] + by_hand~merges=data["merged"]
+ev-cards~scene_live.py~        if stamp == self.seen or ~        if 
+ev-cards~scene_live.py~        if now < self.due:~        if False:
+ev-cards~scene_live.py~self._read(), stamp, CARDS_GAP_S~self._read(), os.stat(self.path).st_mtime_ns, CARDS_GAP_S
+ev-cards~scene_work.py~        slow = dict(slow, local=~        dict(slow, local=
+ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~True):
+ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~mtime <= live["at"]):
+ev-cards-fail~scene_live.py~min(WAIT_MAX_S, self.wait * 2)~self.wait * 2
+ev-cards-fail~scene_live.py~            self.wait = min(~            self.data = None\n            self.wait = min(
+ev-asleep~scene_live.py~            if time.monotonic() - self.asked < ASLEEP_S:~            if True:
+ev-notice~../task-manager/tm.sh~  [ "${rc}" -ne 0 ] || notify_changed~  notify_changed
+ev-notice~../task-manager/tm.sh~  exit "${rc}"\n}~  exit 0\n}
+ev-notice~../task-manager/tm.sh~    status.transition|item.update|comment.add|~    item.update|comment.add|
+ev-notice~../task-manager/tm.sh~  case "${rc}" in 0|4)~  case "${rc}" in 0)
+ev-notice~../task-manager/tm.sh~chmod 600 "${tmp}" &&~chmod 644 "${tmp}" &&
+ev-close~scene_server.py~            httpd.RequestHandlerClass.live.close()~            pass
+ev-close~scene_server.py~        signal.signal(signal.SIGTERM, signal.default_int_handler)~        pass
+ev-public~scene_server.py~Reader(repo) if operator and not demo else None~Reader(repo) if not demo else None
+server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (lambda: self.forge.step(self.slugs),)]
+server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (self.cards_reader.step,)]
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
 kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n          "machine"~["card", "local-card", "pr", "merge"]},\n          "machine"
 owner-labels~scene_work.py~                labels.setdefault(name, []).append(repo)\n            elif~                pass\n            elif

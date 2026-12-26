@@ -4,7 +4,7 @@
 Uso:
   python3 -I scene_work.py <cena.yaml> [--calls <censo.tsv>] [--tsv <pulse-latest.tsv>] [--repo <checkout do core>] [--operator]
 
-Projeta três fontes locais, uma por tipo, sem chamar o `gh` nem a rede:
+Projeta três fontes locais, uma por tipo, sem chamar o `gh` nem a rede (no servidor do operador, o scene_live.py adianta a leitura):
   card        os dois caches que o baton-pulse.sh grava do task manager: backlog-cache-<repo>.json (só os prontos) e
               wip-cache-<repo>.json (só os em andamento), mais os cards da queda por cota que ainda não subiram
               (`quota-fallback.py local.pending`). O <repo> do nome sai do git common dir do checkout do core;
@@ -548,7 +548,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     core, census = reader.core, census or calls.default_census()
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
-    if reader.live and (fresh_local := reader.live.cards()) and (slow["local"] is None or fresh_local["at"] > slow["at"]):
+    if reader.live and (fresh_local := reader.live.cards()) and (slow["local"] is None or fresh_local["at"] >= slow["at"]):
         slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["at"])
     local_at = slow.get("local_at", slow["at"])
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
@@ -648,12 +648,14 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         pr_src["reason"] += f"; posto de outra máquina com o repo fora do que o censo mediu, sem total: {', '.join(blind)}" if blind else ""
         pr_src["reason"] += "; o censo não diz se o PR é rascunho nem desde quando está aberto"
         if live_whole:
-            pending = [r for r in seats if not all(names & set(live_whole) for names in [{r.lower()}, *owned.get(r, [])])]
-            if not pending:   # todo repo de posto foi relido: a fonte é o GitHub, e a hora é a da leitura mais velha
-                pr_src.update(_source("pr", *_aged(live_at, now)[:1], "", pulse._iso(live_at), _aged(live_at, now)[1]))
-                pr_src["status"] = "degraded" if pr_src["status"] == "measured" and not all(live_whole.values()) else pr_src["status"]
-            elif pr_src["status"] == "unmeasured":
-                pr_src.update(status="degraded", at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])
+            from_census = [r for r, (_, actor, _) in seats.items() if totals[actor]["prs"] is not None
+                           and not all(names & set(live_whole) for names in [{r.lower()}, *owned.get(r, [])])]
+            blank = any(totals[actor]["prs"] is None for _, actor, _ in seats.values())
+            if not from_census:   # todo total que sai veio do GitHub: a hora é a da leitura mais velha dele, e não a do censo
+                state, age, _ = _aged(live_at, now)
+                torn_census = blank and pr_src["status"] in ("degraded", "unmeasured") or not all(live_whole.values())
+                notes = [f"posto sem total: {', '.join(sorted(actor for _, actor, _ in seats.values() if totals[actor]['prs'] is None))}"] if blank else []
+                pr_src.update(status="degraded" if state == "measured" and torn_census else state, at=pulse._iso(live_at), age_s=age, reason="; ".join(notes))
             elif _dt.datetime.fromisoformat(pr_src["at"]).timestamp() > live_at:   # a hora é a da mais velha
                 pr_src.update(at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])
             pr_src["reason"] += f"{'; ' if pr_src['reason'] else ''}repos lidos no GitHub: {len(live_whole)}"

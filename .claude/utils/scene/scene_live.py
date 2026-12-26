@@ -158,7 +158,7 @@ class Forge:
         since, page, merged, whole = now - work.DAY_S, 1, {}, True
         while True:
             for r in rows:
-                if r["merged_at"] and r["base"]["ref"] == "main" and _epoch(r["merged_at"]) >= since:
+                if r["merged_at"] and r["base"]["ref"] == "main":   # o recorte das 24 h é da projeção, na hora dela
                     merged[r["number"]] = {"ref": work.pr_url(slug, r["number"]), "at": _epoch(r["merged_at"]), "title": r["title"], "sha": r["merge_commit_sha"] or ""}
             # quem foi mergeado nas 24 h foi mexido nas 24 h: a lista já passou delas quando o último é mais velho
             if len(rows) < RECENT_PAGE or _epoch(rows[-1]["updated_at"]) < since:
