@@ -199,14 +199,27 @@ do registro real é symlink.
 nunca abria a primeira. No checkout principal do repo dela a guarda aceita um ato só, numa forma só:
 
 ```bash
-git -C <checkout principal> worktree add -b <ramo novo> <HOME>/worktrees/<nome do checkout>/<pasta> <ponto de partida>
+git -C <checkout principal> -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add -b <ramo novo> <HOME>/worktrees/<nome do checkout>/<pasta> <ponto de partida>
 ```
 
-Caminhos absolutos e literais, destino ainda inexistente, ponto de partida obrigatório. O ramo não pode ser `main`,
-`master`, a `integration_branch` nem começar por `origin/` ou `refs/`. Outra opção, comando encadeado, variável, aspas
-ou prefixo fazem a forma não casar, e o comando é negado como antes. `worktree remove`, `prune` e `move` seguem negados.
-Criar a worktree roda hooks do repo. Medido no git 2.43: com `core.hooksPath` **relativo**, parte deles sai da árvore
-recém-criada, ou seja, do ponto de partida escolhido no comando; esse repo é recusado, e a criação fica com o maestro.
+O que a guarda exige:
+
+- a forma ao pé da letra, nesta ordem, com caminhos absolutos e ponto de partida. Opção a mais ou a menos, comando
+  encadeado, variável, aspas ou prefixo não casam. O par `-c` é o mesmo da worktree concedida e desliga os hooks e o
+  fsmonitor do repo na criação;
+- o ramo não é `main`, `master`, `HEAD` nem a `integration_branch`, sem distinguir maiúscula, e a primeira parte dele não
+  é `refs`, `heads`, `remotes`, `tags`, `origin` nem o nome de um remoto do repo;
+- a pasta começa por letra ou dígito, usa só `[A-Za-z0-9._-]`, ainda não existe e não passa por link simbólico;
+- nenhum diretório acima do destino, até a raiz do disco, tem `.git`;
+- o `core.hooksPath` do repo não é relativo. Nesse caso a criação fica com o maestro.
+
+`worktree remove`, `prune` e `move` seguem negados. O veto mostra a forma inteira e, quando o sabe, o motivo.
+
+**O subagente da dona também pode.** A guarda não distingue a sessão dona dos subagentes dela, nem aqui nem no resto da
+posse: eles são escritores que a dona orquestra, e quem responde pelo que abrem é ela.
+
+**Limite:** o `filter` do repo (smudge) com comando de caminho relativo roda da árvore recém-criada, ou seja, do ponto de
+partida escolhido no comando. O par `-c` não o desliga, e a guarda não o vê.
 
 Tetos desta derivada:
 
