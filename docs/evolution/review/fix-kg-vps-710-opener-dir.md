@@ -2,20 +2,19 @@
 branch: fix/kg-vps-710-opener-dir
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: 268abf42f883812a617497c68b0c0f6051fbe627161544dd392e2dfb90edd87e
-reviewed_code_sha256: 55b505f803b0c8f880d201e07ed30cde9be0172a0d9242c57a0ce36b52580fe7
-reviewed_head: 6837dfffd1bd4960c58950420484a3284c9233ae
-findings_total: 14
-findings_real: 14
+reviewed_diff_sha256: pendente
+reviewed_head: 92e87243298c25334b219361d87a28166aa1a443
+findings_total: 15
+findings_real: 15
 findings_blocking: 2
 tokens: 987537
-duration_min: 31
+duration_min: 33
 findings_fixed: 7
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "três refutadores isolados: a 1ª e a 2ª leitura reprovaram (1 bloqueante cada), a 3ª aprovou"
-nota: "as leituras foram no 3e272f7a, no 05a51fa1 e no 6837dfff; a 2ª foi só por leitura do código"
+reviewer: "quatro refutadores isolados: a 1ª e a 2ª leitura reprovaram (1 bloqueante cada), a 3ª e a 4ª aprovaram"
+nota: "as leituras foram no 3e272f7a, no 05a51fa1, no 6837dfff e no 92e87243; a 2ª foi só por leitura do código"
 ---
 
 # Passada adversarial: `fix/kg-vps-710-opener-dir`
@@ -42,6 +41,9 @@ Curados sem bloquear: a janela aberta que fazia a reabertura recusar, os textos 
 
 3ª leitura, no `6837dfff`, **APROVADO**. Os cinco achados dela não bloqueiam e estão nos limites.
 
+4ª leitura, no `92e87243`, **APROVADO**: só uma linha de teste, o regex do caso z13, que usava um conjunto com caractere multibyte. Um achado
+que não bloqueia, nos limites.
+
 ## Mutantes
 
 Cada caso novo tem o seu, e todos morrem. Famílias `session_open`, `onion_attach` e `restart_drain`: 494 verdes, 0 falhas.
@@ -53,4 +55,5 @@ Cada caso novo tem o seu, e todos morrem. Famílias `session_open`, `onion_attac
 - Com a pasta de nascimento ocupada, a mensagem não cita a saída de abrir com `--dir` onde a sessão vive.
 - A receita não repete o `--mode`.
 - O caso rc24 só exige que a receita não saia.
+- O regex do z13 só vê id sem aspas; quem segura o caso é a igualdade exata do comando no bilhete de máquina.
 - NÃO MEDIDO: o `claude` e o `tmux` reais. A bancada usa falsos, em que o stop sempre funciona na hora.
