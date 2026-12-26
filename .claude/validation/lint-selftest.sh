@@ -60112,9 +60112,9 @@ run_adopter_owner_session_selftests() {
   local sb; sb="$(TMPDIR=/tmp mktemp -d)"; sb="$(cd "${sb}" && pwd -P)"
   local core="${sb}/core" dona="${sb}/dona" outra="${sb}/outra" svc="${sb}/servico" sh="${sb}/svchome"
   local wt="${sb}/servico-wt" wti="${sb}/servico-integ" wtd="${sb}/servico-solta" dwt="${sb}/dona-wt"
-  local wtms="${sb}/servico-master" wtm="${sb}/servico-main" wtx="${sb}/servico-trocada" nv="${sb}/semversao" pt="${sb}/porta" ptw="${sb}/porta-wt"
+  local wtms="${sb}/servico-master" wtm="${sb}/servico-main" wtx="${sb}/servico-trocada" nv="${sb}/semversao" pt="${sb}/porta" ptw="${sb}/porta-wt" sd="${sb}/semdona"
   _osg() { git -c user.email=t@t -c user.name=t "$@"; }
-  for _d in "${core}" "${dona}" "${outra}" "${svc}" "${sh}" "${nv}" "${pt}"; do
+  for _d in "${core}" "${dona}" "${outra}" "${svc}" "${sh}" "${nv}" "${pt}" "${sd}"; do
     git init -q -b master "${_d}" 2>/dev/null || { git init -q "${_d}"; git -C "${_d}" symbolic-ref HEAD refs/heads/master; }
     _osg -C "${_d}" commit -q --allow-empty -m base
   done
@@ -60137,13 +60137,15 @@ run_adopter_owner_session_selftests() {
     printf '  - id: svchome\n    kind: method\n    owner_session: s-dona\n    local_path: %s\n    onion_version: abc123\n' "${sh}"
     printf '  - id: semversao\n    kind: adopter\n    owner_session: s-dona\n    local_path: %s\n    onion_version: n/a\n' "${nv}"
     printf '  - id: porta\n    kind: door\n    owner_session: s-dona\n    local_path: %s\n    onion_version: abc123\n' "${pt}"
+    printf '  - id: semdona\n    kind: method\n    local_path: %s\n    onion_version: n/a\n' "${sd}"
     printf '  - id: outra\n    kind: adopter\n    owner_session: %s\n    local_path: %s\n    onion_version: abc123\n' "$1" "${outra}"
     printf '  - id: outra2\n    kind: adopter\n    owner_session: s-outra2\n    local_path: %s\n    onion_version: abc123\n' "${sb}/outra2"
   }
   _osm s-outra > "${core}/docs/evolution/federation/members.yaml"
   _osg -C "${core}" add -A; _osg -C "${core}" commit -q -m members
   git -C "${core}" update-ref refs/remotes/origin/main HEAD
-  for _d in "${dona}" "${outra}" "${sh}" "${nv}"; do
+  # a worktree da casa também leva o carimbo: sem ele o hook sai cedo e o caso (o1d) passava sem exercer a posse (SAC-1662)
+  for _d in "${dona}" "${outra}" "${sh}" "${nv}" "${dwt}"; do
     mkdir -p "${_d}/.claude"
     printf 'framework: onion-evolve\nrole: adopted\nadopted_from: https://example.invalid/onion-evolve.git\n' > "${_d}/.claude/.onion-version"
     printf 'core\t%s\n' "${core}" > "${_d}/.claude/adopter-guard.tsv"
@@ -60154,7 +60156,7 @@ run_adopter_owner_session_selftests() {
   _osx() {  # <dir dos hooks> <raiz> <ferramenta> <arg> → rc do hook (stderr em ${sb}/err)
     local a="$4"; a="${a//@WT@/${wt}}"; a="${a//@SVC@/${svc}}"; a="${a//@WTI@/${wti}}"; a="${a//@WTD@/${wtd}}"; a="${a//@S@/${S}}"; a="${a//@WTM@/${wtm}}"; a="${a//@WTX@/${wtx}}"; a="${a//@PTW@/${ptw}}"; a="${a//@WTMS@/${wtms}}"; a="${a//@CORE@/${core}}"
     T="$3" A="${a}" C="$2" python3 -I -c 'import json,os;t=os.environ["T"];a=os.environ["A"]
-print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a} if t=="Bash" else {"file_path":a,"content":"x"})}))' \
+print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a} if t=="Bash" else {"file_path":a,"content":"x"}),**({"agent_id":"a1","agent_type":"general-purpose"} if os.environ.get("AG") else {})}))' \
       | (cd "$2" && CLAUDE_PROJECT_DIR="$2" LC_ALL=C bash "$1/${A}" >/dev/null 2>"${sb}/err"); printf '%s' "$?"
   }
   _osc() {  # <nome> <esperado> <raiz> <ferramenta> <arg>
@@ -60278,6 +60280,165 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's/ || V\[h\] == "n\/a"//' 0 "${nv}" Bash "git -C ${wt} ${S} commit --allow-empty -m x"
   _osmut "(o4-MUT) sem amarrar o push à branch, o push para master passaria — o juiz é a causa" adopter-judge.py \
     's/            if norm(dst or src) not in (branch,) and not (not dst and src == "HEAD"):/            if False:/' 0 "${dona}" Bash "git -C ${wt} ${S} push origin HEAD:master"
+  # (w) A PRIMEIRA WORKTREE DA DONA (SAC-1662): no checkout principal do repo dela a dona só abre worktree, numa forma só. O
+  #     HOME do hook é a bancada (a pasta de worktrees sai dele). Cada negativa tem o mutante que ignora só aquela trava, e o
+  #     resto do comando é válido: o mutante passar prova que a trava é a causa.
+  local wb="${sb}/worktrees/servico" W="git -C ${svc} ${S} worktree add -b feat-n ${sb}/worktrees/servico/n master"
+  _osw() { HOME="${sb}" _osc "$@"; }
+  _oswm() {  # <rótulo> <raiz> <comando> <sed do mutante na adopter-scope.sh> — o caso veta, e o mutante passa
+    _osw "$1 → VETO" 2 "$2" Bash "$3"; HOME="${sb}" _osmut "$1 (MUT: a trava é a causa)" adopter-scope.sh "$4" 0 "$2" Bash "$3"
+  }
+  _oswf() {  # <rótulo> <comando> <sed que apaga do texto a parte proibida> — o mutante da FORMA ignora só aquela parte
+    local e; e="$(sed 's/[\\&]/\\&/g' <<< "$3")"   # o sed de fora come uma camada de barras e o & do de dentro
+    _oswm "$1" "${dona}" "$2" "s~^  \[\[ \"\\\$c\" =\~ \\\$re \]\] || return 1\$~  c=\"\$(sed -zE '${e}' <<< \"\$c\")\"; c=\"\${c%%\$'\\\\n'}\"; [[ \"\$c\" =\~ \$re ]] || return 1~"
+  }
+  _osw "(w1) dona: worktree add na forma exata → passa"              0 "${dona}" Bash "${W}"
+  _osw "(w1b) dona aberta numa worktree da casa → passa"             0 "${dwt}" Bash "${W}"
+  _osw "(w1c) ramo com barra e partida origin/master → passa"        0 "${dona}" Bash "git -C ${svc} ${S} worktree add -b fix/n-2 ${wb}/fix-n-2 origin/master"
+  # (w1d) o subagente da dona é escritor orquestrado por ela: o hook não o distingue, como no resto da posse
+  AG=1 _osw "(w1d) subagente da dona (agent_id no JSON) → passa"     0 "${dona}" Bash "${W}"
+  AG=1 _osw "(w1e) subagente de quem não é a dona → VETO"            2 "${outra}" Bash "${W}"
+  AG=1 HOME="${sb}" _osmut "(w1d-MUT) um hook que barrasse agent_id negaria o subagente da dona — o JSON o leva mesmo" ../pretooluse-adopter-guard.sh \
+    's/^input=\$(cat)$/input=$(cat); case "$input" in *agent_id*) exit 2 ;; esac/' 2 "${dona}" Bash "${W}"
+  HOME="${sb}" _osmut "(w1-MUT) sem a liberação, a dona volta a não abrir a primeira — a função é a causa" adopter-scope.sh \
+    's/^    ok=1; break$/    break/' 2 "${dona}" Bash "${W}"
+  # a forma: opção a mais, encadeamento, runtime, redirecionamento, prefixo e global
+  _oswf "(w2) --force"                 "${W/ -b/ --force -b}"            's/ --force//'
+  _oswf "(w2b) -f"                     "${W/ -b/ -f -b}"                 's/ -f//'
+  _oswf "(w2c) -B no lugar de -b"      "${W/ -b/ -B}"                    's/ -B/ -b/'
+  _oswf "(w2d) --detach sem ramo"      "${W/ -b feat-n/ --detach}"       's/--detach/-b feat-n/'
+  _oswf "(w2e) sem ramo nomeado"       "${W/ -b feat-n/}"                's/ add/ add -b feat-n/'
+  _oswf "(w2f) sem ponto de partida"   "${W% master}"                    's/\/n\n/\/n master\n/'
+  _oswf "(w2g) partida com sintaxe de revisão" "${W}~1"                  's/.1\n/\n/'
+  _oswf "(w2h) destino relativo"       "${W/ ${wb}/ worktrees/servico}"  's# worktrees# '"${sb}"'/worktrees#'
+  _oswf "(w3) ; outro comando"         "${W}; touch ${svc}/x"            's/;.*//'
+  _oswf "(w3b) && outro comando"       "${W} && touch ${svc}/x"          's/ \&\&.*//'
+  _oswf "(w3c) || outro comando"       "${W} || touch ${svc}/x"          's/ [|].*//'
+  _oswf "(w3d) | outro comando"        "${W} | tee ${svc}/x"             's/ [|].*//'
+  _oswf "(w3e) & no fim"               "${W} &"                          's/ \&//'
+  _oswf "(w3f) quebra de linha e outro comando" "${W}"$'\n'"touch ${svc}/x" 's/\ntouch.*//'
+  _oswf "(w4) substituição"            "${W/ master/ \$(echo master)}"   's/ .\(echo master\)/ master/'
+  _oswf "(w4b) crase"                  "${W/ master/ \`echo master\`}"   's/ .echo master./ master/'
+  _oswf "(w4c) variável"               "${W/ master/ \$B}"               's/ .B/ master/'
+  _oswf "(w4d) redirecionamento"       "${W} > ${svc}/log"               's/ >.*//'
+  _oswf "(w5) prefixo de ambiente"     "GIT_TRACE=1 ${W}"                's/^GIT_TRACE=1 //'
+  _oswf "(w5b) -c do git além do par"  "${W/ worktree/ -c core.hooksPath=${sb}/h worktree}" 's# -c core.hooksPath=[^ ]*/h##'
+  _oswf "(w5f) sem o par"              "${W/ ${S}/}"                     's# worktree add# '"${S}"' worktree add#'
+  _oswf "(w5g) sem desligar os hooks"  "${W/ -c core.hooksPath=\/dev\/null/}" 's# -c core.fsmonitor# -c core.hooksPath=/dev/null -c core.fsmonitor#'
+  _oswf "(w5h) sem desligar o fsmonitor" "${W/ -c core.fsmonitor=false/}" 's# worktree add# -c core.fsmonitor=false worktree add#'
+  _oswf "(w5i) o par fora de ordem"    "${W/${S}/-c core.fsmonitor=false -c core.hooksPath=/dev/null}" 's#-c core.fsmonitor=false (-c core.hooksPath=/dev/null)#'"${S}"'#'
+  _oswf "(w5j) hooksPath com outro valor" "${W/hooksPath=\/dev\/null/hooksPath=${sb}/h}" 's#hooksPath=[^ ]*#hooksPath=/dev/null#'
+  _oswf "(w5c) --exec-path"            "${W/git /git --exec-path=${sb} }" 's/ --exec-path=[^ ]*//'
+  _oswf "(w5d) --git-dir"              "${W/ worktree/ --git-dir=${svc}/.git worktree}" 's/ --git-dir=[^ ]*//'
+  _oswf "(w5e) --work-tree"            "${W/ worktree/ --work-tree=${svc} worktree}" 's/ --work-tree=[^ ]*//'
+  # o destino
+  local _md='s/^  \[ "\$dest" = "\${base}\/\${dest##\*\/}" \] || return 1$/  :/' _mr='s/^  \[ "\$(realpath -m -- "\$dest" 2>\/dev\/null)" = "\$dest" \] || return 1$/  :/'
+  local _ma='s/^    \[ ! -e "\$d\/.git" \] \&\& \[ ! -L "\$d\/.git" \] || return 1$/    :/' _mp='s/^  \[\[ "\${dest##\*\/}" =~ .*$/  :/'
+  mkdir -p "${wb}/vazia" "${sb}/alvo"; ln -s "${sb}/alvo" "${wb}/elo"; ln -s "${sb}/alvo/ausente" "${wb}/solto"
+  _oswm "(w6) destino fora da pasta de worktrees"      "${dona}" "${W/${wb}\/n/${sb}\/fora}" "${_md}"
+  _oswm "(w6b) destino na pasta de worktrees de outro repo" "${dona}" "${W/${wb}\/n/${sb}\/worktrees\/outro\/n}" "${_md}"
+  _oswm "(w6c) destino dentro de outra worktree"       "${dona}" "${W/${wb}\/n/${wb}\/vazia\/n}" "${_md}"
+  _oswm "(w6d) destino dentro do checkout principal"   "${dona}" "${W/${wb}\/n/${svc}\/n}" "${_md}; ${_ma}"
+  _oswm "(w6e) destino com .. (o par forma e caminho real)" "${dona}" "${W/${wb}\/n/${wb}\/x\/..\/n}" "${_md}; ${_mr}"
+  _oswm "(w6f) destino que é link simbólico solto"     "${dona}" "${W/${wb}\/n/${wb}\/solto}" "${_mr}"
+  _oswm "(w6g) destino que já existe (pasta vazia)"    "${dona}" "${W/${wb}\/n/${wb}\/vazia}" 's/^  \[ ! -e "\$dest" \] || return 1$/  :/'
+  mv "${wb}" "${sb}/alvo/wb"; ln -s "${sb}/alvo/wb" "${wb}"
+  _oswm "(w6h) pasta do repo que é link simbólico"     "${dona}" "${W}" "${_mr}"
+  rm -f "${wb}"; mv "${sb}/alvo/wb" "${wb}"
+  : > "${wb}/.git"
+  _oswm "(w6i) pasta do repo que já é um checkout"     "${dona}" "${W}" "${_ma}"
+  rm -f "${wb}/.git"
+  mkdir "${sb}/worktrees/.git"
+  _oswm "(w6k) .git (pasta) num ancestral mais alto do destino" "${dona}" "${W}" "${_ma}"
+  rmdir "${sb}/worktrees/.git"
+  ln -s "${sb}/alvo/ausente" "${sb}/.git"
+  _oswm "(w6l) .git (link solto) num ancestral mais alto do destino" "${dona}" "${W}" "${_ma}"
+  rm -f "${sb}/.git"
+  _oswm "(w6m) pasta de destino .git"   "${dona}" "${W/${wb}\/n/${wb}\/.git}" "${_mp}"
+  _oswm "(w6n) pasta de destino -f"     "${dona}" "${W/${wb}\/n/${wb}\/-f}" "${_mp}"
+  _oswm "(w6o) pasta de destino ..x"    "${dona}" "${W/${wb}\/n/${wb}\/..x}" "${_mp}"
+  # a pasta de worktrees DENTRO do checkout principal (o HOME é o próprio checkout): a trava dos ancestrais barra
+  local Wh="${W/${wb}\/n/${svc}\/worktrees\/servico\/n}"
+  HOME="${svc}" _osc "(w6j) pasta de worktrees dentro do checkout principal → VETO" 2 "${dona}" Bash "${Wh}"
+  HOME="${svc}" _osmut "(w6j) (MUT: a trava é a causa)" adopter-scope.sh "${_ma}" 0 "${dona}" Bash "${Wh}"
+  # o ramo
+  local _mb='s/^  case "\$lo" in main|master|.*$/  :/' _mx='s/^  case "\$lo" in refs.*$/  :/' _ml='s/lo="\${br,,}"/lo="$br"/'
+  _oswm "(w7) ramo main"                "${dona}" "${W/ feat-n/ main}" "${_mb}"
+  _oswm "(w7b) ramo master"             "${dona}" "${W/ feat-n/ master}" "${_mb}"
+  _oswm "(w7c) ramo de integração"      "${dona}" "${W/ feat-n/ develop}" "${_mb}"
+  _oswm "(w7d) ramo que imita ref remota" "${dona}" "${W/ feat-n/ origin/main}" "${_mx}"
+  _oswm "(w7e) ramo HEAD"               "${dona}" "${W/ feat-n/ HEAD}" "${_mb}"
+  _oswm "(w7f) ramo Main (maiúscula)"   "${dona}" "${W/ feat-n/ Main}" "${_ml}"
+  _oswm "(w7g) ramo DEVELOP (integração em maiúscula)" "${dona}" "${W/ feat-n/ DEVELOP}" "${_ml}"
+  local _p
+  for _p in heads/main remotes/origin/main tags/v1 refs/x; do
+    _oswm "(w7h) ramo ${_p}"            "${dona}" "${W/ feat-n/ ${_p}}" "${_mx}"
+  done
+  git -C "${svc}" remote add upstream "${sb}/ausente.git"
+  _oswm "(w7i) ramo que começa pelo nome de um remoto do repo" "${dona}" "${W/ feat-n/ upstream/main}" 's/^    case "\$lo" in "\${r,,}"|.*$/    :/'
+  _osw "(w7j) ramo que só se parece com o remoto → passa"            0 "${dona}" Bash "${W/ feat-n/ upstream-fix}"
+  git -C "${svc}" remote remove upstream
+  # o repo e a sessão
+  local _mo='s/i != h \&\& O\[i\] == O\[h\] \&\& /i != h \&\& /' _mc='s/^    \[ "\$lp" = "\$chk" \] || continue$/    :/'
+  _oswm "(w8) sessão que não é a dona"  "${outra}" "${W}" "${_mo}"
+  _oswm "(w8b) repo registrado sem dona" "${dona}" "git -C ${sd} ${S} worktree add -b feat-n ${sb}/worktrees/semdona/n master" "${_mo}"
+  _oswm "(w8c) a partir de outra worktree do repo" "${dona}" "git -C ${wt} ${S} worktree add -b feat-n ${sb}/worktrees/servico-wt/n master" "${_mc}; s/^    \[ -d \"\\\$lp\/.git\" \] || continue\$/    :/"
+  mv "${nv}/.git" "${sb}/nv.git"; printf 'gitdir: %s\n' "${sb}/nv.git" > "${nv}/.git"
+  _oswm "(w8d) local_path cujo .git não é diretório" "${dona}" "git -C ${nv} ${S} worktree add -b feat-n ${sb}/worktrees/semversao/n master" 's/^    \[ -d "\$lp\/.git" \] || continue$/    :/'
+  rm -f "${nv}/.git"; mv "${sb}/nv.git" "${nv}/.git"
+  # os hooks: o par os desliga, e o caminho relativo segue recusado além dele; o absoluto passa
+  git -C "${svc}" config core.hooksPath .githooks
+  _oswm "(w9) core.hooksPath relativo"  "${dona}" "${W}" 's/^  case "\$rc:\$hp" in 1:|0:\/\*) ONION_FW_WHY=""; return 0 ;; esac$/  return 0/'
+  git -C "${svc}" config core.hooksPath "${sb}/h"
+  _osw "(w9b) core.hooksPath absoluto → passa"                       0 "${dona}" Bash "${W}"
+  git -C "${svc}" config --unset core.hooksPath
+  # o resto segue negado: tirar, podar e mover worktree, e as outras escritas no checkout principal
+  local _v
+  for _v in "remove ${wt}" prune "move ${wt} ${wb}/m"; do
+    _osw "(w10) worktree ${_v%% *} → VETO"                           2 "${dona}" Bash "git -C ${svc} worktree ${_v}"
+    HOME="${sb}" _osmut "(w10) worktree ${_v%% *} (MUT: lido como leitura, passaria)" adopter-judge.py \
+      's/^    if sub == "worktree" and rest\[:1\] == \["list"\]:$/    if sub == "worktree" and rest[:1] != ["add"]:/' 0 "${dona}" Bash "git -C ${svc} worktree ${_v}"
+  done
+  _osw "(w10b) branch novo no checkout principal → VETO"             2 "${dona}" Bash "git -C ${svc} branch feat-n master"
+  # o registro ilegível: sem refs/remotes/origin/main no core a posse não se prova
+  local _om; _om="$(git -C "${core}" rev-parse refs/remotes/origin/main)"
+  git -C "${core}" update-ref -d refs/remotes/origin/main
+  _oswm "(w11) registro ilegível (sem origin/main)" "${dona}" "${W}" 's/git -c core.fsmonitor=false -C "\$core" show "refs\/remotes\/origin\/main:\${ONION_MEMBERS_REL}" 2>\/dev\/null/cat "\$core\/\${ONION_MEMBERS_REL}"/'
+  git -C "${core}" update-ref refs/remotes/origin/main "${_om}"
+  # (w13) a mensagem ao negado: a forma nova inteira e o motivo, quando conhecido; o motivo não aparece em outro veto
+  local _fm='git -C <checkout> -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add -b <ramo novo> <HOME>/worktrees/<nome do checkout>/<pasta> <ponto de partida>'
+  _osmsg() {  # <dir dos hooks> <comando> <trecho do motivo> → 0 quando a mensagem traz a forma e o motivo
+    HOME="${sb}" _osx "$1" "${dona}" Bash "$2" >/dev/null; grep -qF -- "${_fm}" "${sb}/err" && grep -qF -- "Motivo na abertura da worktree: $3" "${sb}/err"
+  }
+  local _mi _mw="há um .git em ${sb}/worktrees, acima do destino" hm="${sb}/hooks-mut" _m0=1 _m1=1
+  mkdir "${sb}/worktrees/.git"
+  _osmsg "${hd}" "${W}" "${_mw}" && _m0=0
+  rm -rf "${hm}"; cp -r "${hd}" "${hm}"; sed -i 's/\${ONION_FW_WHY:+[^}]*}\.}//' "${hm}/${A}"
+  _osmsg "${hm}" "${W}" "${_mw}" && _m1=0
+  rmdir "${sb}/worktrees/.git"
+  _prove_mutation "adopter-owner-session: (w13) o veto mostra a forma inteira e o motivo" "${hd}/${A}" "${hm}/${A}" "${_m0}" "${_m1}"
+  for _mi in "${W/ feat-n/ main}|o ramo é protegido" "${W/ feat-n/ tags/v1}|o ramo começa pelo nome" "${W/${wb}\/n/${wb}\/.git}|a pasta de destino" \
+             "${W/${wb}\/n/${wb}\/vazia}|o destino já existe" "${W/ ${S}/}|o comando não é, ao pé da letra"; do
+    if _osmsg "${hd}" "${_mi%%|*}" "${_mi#*|}"; then record_pass "adopter-owner-session: (w13b) motivo no veto: ${_mi#*|}"
+    else record_fail "adopter-owner-session: (w13b) ${_mi#*|}" "$(head -c 300 "${sb}/err")"; fi
+  done
+  HOME="${sb}" _osx "${hd}" "${dona}" Bash "git -C ${svc} commit -m x" >/dev/null || true   # o set -e da bancada pararia aqui
+  if grep -qF 'Negado.' "${sb}/err" && ! grep -qF 'Motivo na abertura' "${sb}/err"; then record_pass "adopter-owner-session: (w13c) outro veto não fala da abertura da worktree"
+  else record_fail "adopter-owner-session: (w13c)" "$(head -c 300 "${sb}/err")"; fi
+  # (w14) no git real, com um post-checkout instalado no repo: sem o par ele roda (controle); com o par, não
+  printf '#!/bin/sh\necho rodou >> "%s/hook.log"\n' "${sb}" > "${svc}/.git/hooks/post-checkout"; chmod +x "${svc}/.git/hooks/post-checkout"
+  local _h0=0 _h1=0
+  git -C "${svc}" worktree add -q -b ctl-n "${sb}/ctl-n" master >/dev/null 2>&1; [ -s "${sb}/hook.log" ] && _h0=1
+  : > "${sb}/hook.log"
+  # (w12) de ponta a ponta no git real: a forma aceita cria a worktree, e nela a posse registrada já vale
+  local _e2e; _e2e="$(HOME="${sb}" _osx "${hd}" "${dona}" Bash "${W}")"
+  if [ "${_e2e}" = 0 ] && HOME="${sb}" bash -c "${W}" >/dev/null 2>&1 && [ -f "${wb}/n/.git" ]; then
+    _osw "(w12) worktree aberta pela dona: commit nela → passa"      0 "${dona}" Bash "git -C ${wb}/n @S@ commit --allow-empty -m x"
+  else record_fail "adopter-owner-session: (w12) ponta a ponta" "rc do hook=${_e2e}, ou o git não criou ${wb}/n"; fi
+  [ -s "${sb}/hook.log" ] && _h1=1
+  if [ "${_h0}${_h1}" = 10 ] && [ -f "${wb}/n/.git" ]; then record_pass "adopter-owner-session: (w14) a forma aceita não roda o hook do repo, que sem o par roda"
+  else record_fail "adopter-owner-session: (w14)" "sem o par=${_h0} (esperado 1), com o par=${_h1} (esperado 0)"; fi
+  rm -f "${svc}/.git/hooks/post-checkout"
   # o checkout principal numa branch concedível, e um gitdir administrativo forjado que o aponta: só a exclusão dele barra
   git -C "${svc}" checkout -q -b dono-x 2>/dev/null
   mkdir -p "${svc}/.git/worktrees/forjado"; printf '%s/.git\n' "${svc}" > "${svc}/.git/worktrees/forjado/gitdir"
@@ -60287,7 +60448,7 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     's/      \[ "\$p" != "\$back" \] \&\& \[ "\$p" != "\$lp" \] \&\& \[ -f "\$p\/.git" \] \&\& IFS= read -r l < "\$p\/.git" \&\& \[ "\$l" = "gitdir: \$gd" \] || continue/      [ "$p" != "$back" ] || continue/' \
     0 "${dona}" Bash "git -C ${svc} ${S} commit --allow-empty -m x"
   rm -rf "${svc}/.git/worktrees/forjado"; git -C "${svc}" checkout -q --ignore-other-worktrees master 2>/dev/null   # a o4g também está em master
-  rm -rf "${sb}"; unset -f _osx _osc _osm _osg _osmut
+  rm -rf "${sb}"; unset -f _osx _osc _osm _osg _osmut _osw _oswm _oswf _osmsg
 }
 _family run_adopter_owner_session_selftests
 
