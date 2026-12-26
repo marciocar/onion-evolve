@@ -64,21 +64,26 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
    no corpo e permite medir de onde vem a entrada.
 4. **Freio** — com saldo de 7 dias positivo, card `[core]` de `achado` ou `ideia`, no Backlog e em prioridade baixa
    (ausente, 0, 3, 4) é recusado, salvo `--replaces <id>` (o card que este fecha ou junta, gravado no corpo) ou
-   prioridade 1/2. Pedido do maestro e subtarefa nunca são freados.
+   prioridade 1/2. Pedido do maestro e subtarefa nunca são freados. Prioridade que não se reconhece («Urgente», «P1») sai
+   rc 2, sem criar.
+   **Segurança é isenta: a lista ajuda, a declaração decide.** Quem abre um card de segurança passa `--security "<razão>"`:
+   o card entra, e a razão vai no corpo dele e no registro local. A recusa do freio lembra essa saída.
    **Alcance largo, por chave do repo** (SAC-1655): com `all` em `ops/backlog-brake-owners.txt` (core-only), a mesma regra vale para
-   card de qualquer dono e sem prefixo, e título com palavra de segurança passa (a saída diz). O arquivo não viaja: sem
+   card de qualquer dono e sem prefixo, e card com termo de segurança no título ou no corpo passa sozinho (a saída diz). O arquivo não viaja: sem
    ele, o repo segue com o freio só de `[core]`; apagá-lo é a volta atrás. Ilegível ou com outro valor, o card no alcance
    é recusado (rc 2).
    **Entra um, sai um**: com a chave, o `--replaces` lê o card trocado inteiro antes de criar e recusa o que está
-   fechado, em andamento, em prioridade 1 ou 2, é de segurança ou tem subtarefa aberta em qualquer nível. Pedido do
+   fechado, em andamento, em prioridade 1 ou 2, é de segurança (termo no título ou no corpo, dele ou das mães) ou tem subtarefa aberta em qualquer nível. Pedido do
    maestro nunca é trocado: vale a origem «pedido» ou qualquer menção ao maestro no título, no corpo ou num comentário, no
-   card ou nas mães dele. Card sem origem declarada só com `--replaced-read "<razão>"`, que diz que ele foi lido; a razão
-   vai no comentário, e a flag não vence as outras recusas. Leitura cortada é rc 2. Card de outro dono sai com aviso.
+   card ou nas mães dele. O que passa por tudo isso ainda exige, sempre, `--replaced-read "<razão>"`: quem troca declara que
+   leu o card inteiro e que ele não é de segurança nem pedido. A razão vai no comentário, e a flag não vence as outras
+   recusas. Leitura cortada é rc 2. Card de outro dono sai com aviso.
    Depois que o novo nasce, o trocado recebe o comentário do motivo e passa a Canceled. A saída diz como reabrir
    (`tm.sh status.transition <id> Backlog`). Se o fechamento falhar, o card novo fica e o rc é 4: não repita a criação,
-   feche o trocado à mão. Duas trocas do mesmo card ao mesmo tempo: a segunda espera e é recusada sem criar.
+   feche o trocado à mão. Duas trocas do mesmo card ao mesmo tempo: a segunda relê o card depois de travar, tenha esperado ou não, e é recusada sem criar
+   (vale na mesma máquina).
    **Recusas**: cada uma, do freio ou da troca, vira uma linha (hora, dono, origem, prioridade, título) num arquivo 0600
-   fora do repo, por 120 dias, e o pulso diz quantos títulos distintos foram barrados em 7 dias. Linha torta se conta e
+   fora do repo, por 120 dias (a troca que só não trouxe a declaração não entra), e o pulso diz quantos títulos distintos foram barrados em 7 dias. Linha torta se conta e
    se pula.
 5. **Não esconder aberto** — `tm.sh item.archive` recusa card aberto salvo `--allow-open "<motivo>"`.
 6. **Ver por dia** — `backlog-balance.py daily [--days 14]`: criados, fechados e saldo dos cards sem mãe em cada dia de
@@ -119,11 +124,13 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
   «Origem» no corpo, auditável. `subtarefa` exige `--parent`.
 - Provider sem `completedAt` (o kg local) conta o fechamento pela última atualização do card fechado.
 - Sem a chave, o `--replaces <id>` não se confere: o id não é lido nem fechado, e a prova é a linha «Substitui» no corpo.
-- Com ela, a troca acredita em quem declara: `--replaced-read` prova que alguém disse ter lido, não que leu. E pedido
-  escrito sem citar o maestro nem a origem só é barrado pela falta de origem.
+- Com ela, a troca acredita em quem declara: `--replaced-read` prova que alguém disse ter lido, não que leu. Pedido
+  escrito sem a origem e sem a palavra «maestro» (pelo nome da pessoa, por exemplo) só essa leitura pega.
 - Qualquer menção ao maestro barra a troca, inclusive «ato do maestro» num achado: preferimos recusar a mais.
-- «Segurança» é uma lista de termos do título: card de segurança sem eles é freado (use prioridade 1 ou 2), e título que
-  os cite por outro motivo («token» de design) passa.
+- A lista de termos de segurança sempre deixa escapar algum: ela olha título e corpo, não os comentários. Card de
+  segurança sem termo é freado até quem abre usar `--security` ou prioridade 1 ou 2, e na troca só a leitura declarada o
+  protege. Card que cite um termo por outro motivo («token» de design) passa pelo freio e não pode ser trocado.
+- `--security` também não se confere: quem declara responde pela razão, que fica no corpo e no registro local.
 - A trava da troca vale nesta máquina: duas máquinas que troquem o mesmo card ao mesmo tempo podem abrir dois.
 - O registro de recusas é desta máquina e começa na primeira recusa: dia anterior sai «sem registro», não zero.
 - Card com `--parent` ou com `--state` fora de Backlog não passa pelo freio, qualquer que seja a origem.

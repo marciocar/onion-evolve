@@ -33,7 +33,8 @@ nunca entra no cache, e cache sem open_local (gravado antes da soma) não vale: 
 
 O freio (SAC-1655): `brake_owners()` lê a chave ops/backlog-brake-owners.txt (core-only) deste repo («all» = todo dono; ausente =
 só [core]; outra coisa = não se lê), e `log_refusal()` grava cada recusa em …/onion/backlog-brake/<repo>.jsonl (0600), só
-com hora, dono, origem, prioridade e título; a da troca recusada (create-replaces) entra também. Linha torta se conta
+com hora, dono, origem, prioridade e título; a da troca recusada (create-replaces) entra também. Card
+que nasceu com --security entra com a razão no campo «security», e não conta como recusa. Linha torta se conta
 (`refusals_torn`) e se pula; linha com mais de 120 dias sai na escrita seguinte. O measure diz em `refused_7d` quantos TÍTULOS distintos o freio barrou em 7
 dias (repetir o mesmo não conta de novo); null = registro que não se abre, ou rodada por --issues, que não lê o registro real.
 
@@ -133,14 +134,14 @@ def origins_in(description):
     return [m.lower() for m in ORIGIN_LINE.findall(description or "")]
 
 
-def log_refusal(title, origin, priority):
-    """Uma linha por recusa. Na mesma trava, a poda: some o começo do arquivo até a primeira linha com menos de
+def log_refusal(title, origin, priority, security=None):
+    """Uma linha por recusa, ou por card solto com a razão declarada em `security`. Na mesma trava, a poda: some o começo do arquivo até a primeira linha com menos de
     REFUSALS_KEEP_DAYS dias (a linha torta não tem idade e sai junto com as vizinhas velhas)."""
     path = state_path("backlog-brake", "jsonl")
     os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
     now = _now()
     row = {"at": now.isoformat(timespec="seconds"), "owner": owner_of(title), "origin": origin, "priority": priority,
-           "title": title}
+           "title": title, **({"security": security} if security else {})}
     with open(path + ".lock", "w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         try:
@@ -156,12 +157,13 @@ def log_refusal(title, origin, priority):
 
 
 def _refusal(line):
-    """(instante, título normalizado) de uma linha do registro; None se ela não se lê."""
+    """(instante, título normalizado, é recusa?) de uma linha do registro; None se ela não se lê."""
     try:
         row = json.loads(line)
         at = _ts(row["at"])
         folded = unicodedata.normalize("NFKD", row["title"].lower())
-        return (at, " ".join("".join(c for c in folded if not unicodedata.combining(c)).split())) if at.tzinfo else None
+        return (at, " ".join("".join(c for c in folded if not unicodedata.combining(c)).split()),
+                "security" not in row) if at.tzinfo else None
     except (ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -177,7 +179,7 @@ def read_refusals(path=None):
         return [], 0
     except OSError as e:
         raise Unmeasured(f"o registro de recusas não se leu ({type(e).__name__}): {path}")
-    return sorted(r for r in rows if r), sum(1 for r in rows if r is None)
+    return sorted(r[:2] for r in rows if r and r[2]), sum(1 for r in rows if r is None)
 
 
 def first_refusals(rows, lo, hi):

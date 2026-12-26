@@ -20,6 +20,7 @@ Saída: `ok   …` por caso verde, `FALHA (n):` no fim com `- …` por vermelho;
 """
 import concurrent.futures
 import datetime as dt
+import importlib.util
 import json
 import os
 import shutil
@@ -67,7 +68,9 @@ if a[:1] == ["item.read"]:
             **json.loads(os.environ.get("STUB_CARD", "{}"))}
     for gone in os.environ.get("STUB_CARD_DROP", "").split():
         card.pop(gone)
-    if broken == "started" and "item.read" in seen:   # alguém o começou entre a conferência e o fechamento
+    if broken == "late" and "item.read" in seen:      # outra troca o fechou entre a leitura e a trava
+        card["state"] = {"type": "canceled"}
+    if broken == "started" and "item.create" in seen:   # alguém o começou entre a conferência e o fechamento
         card["state"] = {"type": "started"}
     print(json.dumps(card))
     sys.exit(0)
@@ -999,23 +1002,73 @@ SECURITY_TITLES = (
     "[factory] Vazamento no xilofone", "Credenciais do xilofone", "CVE-2026-1 no xilofone", "Falha de segurança no xilofone",
     "[factory] Security hole in xylophone", "Token do xilofone no log", "Injeção de comando no xilofone",
     "Chave privada do xilofone", "Chave de API do xilofone", "api_key do xilofone", "Xilofone exposto na rede",
-    "Vulnerabilidade no xilofone")
+    "Vulnerabilidade no xilofone", "Rota pública expõe o xilofone", "Expor o xilofone", "Auth bypass no xilofone",
+    "Reabre o xilofone em bypassPermissions", "Tirar o privilégio do xilofone", "Backdoor no xilofone", "Malware no xilofone",
+    "Exploit do xilofone", "Path traversal no xilofone", "SQLi no xilofone", "Execução remota no xilofone",
+    "Xilofone sem autenticação", "Falhas de seguranças do xilofone")
+PLAIN_TITLES = ("Segredaria do xilofone", "Chave do xilofone", "Tokenizador do xilofone", "Expositor do xilofone",
+                "Autenticação do xilofone", "Execução do xilofone")
+
+
+def _gate_module(tm):
+    """O portão da CÓPIA, carregado como módulo: a lista de termos se confere palavra a palavra sem um tm.sh por título."""
+    sys.dont_write_bytecode = True
+    spec = importlib.util.spec_from_file_location("gate_copy", os.path.join(tm, "create-search-gate.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 def c_wide_security(tm=None):
     w = World(tm, stub="ok", env={"STUB_LIST": "pos"}, key=WIDE)
-    for t in SECURITY_TITLES:
-        rc, out, err = w.run("item.create", "--title", t, "--origin", "achado")
-        if (out or {}).get("gate") != "create-search" or "título de segurança" not in err:
-            return f"«{t}» é de segurança, passa e a saída diz: rc {rc}, {out} ({err[:140]})"
-    for t in ("Segredaria do xilofone", "Chave do xilofone", "Tokenizador do xilofone"):
-        rc, out, _ = w.run("item.create", "--title", t, "--origin", "achado")
-        if (out or {}).get("gate") != "create-brake":
-            return f"«{t}» não é de segurança, a palavra é inteira: rc {rc}, {out}"
+    term = _gate_module(w.tm).security_term
+    missed, extra = [t for t in SECURITY_TITLES if not term(t)], [t for t in PLAIN_TITLES if term(t)]
+    if missed or extra:
+        return f"a lista de termos: de segurança e não casou {missed}; não é e casou {extra}"
+    body = ("--description", "Falha de segurança: vaza dados do cliente")
+    for t, more in ((SECURITY_TITLES[0], ()), ("[factory] Rota de exportação aberta", body)):
+        rc, out, err = w.run("item.create", "--title", t, "--origin", "achado", *more)
+        if (out or {}).get("gate") != "create-search" or "card de segurança" not in err:
+            return f"«{t}» {more} é de segurança, passa e a saída diz: rc {rc}, {out} ({err[:140]})"
+    rc, out, err = w.run("item.create", "--title", PLAIN_TITLES[0], "--origin", "achado")
+    if (out or {}).get("gate") != "create-brake" or "segurança é isento" not in err or "--security" not in err:
+        return f"a recusa diz que segurança é isenta e como declarar: rc {rc}, {out} ({err[-260:]})"
     w.key = None
-    rc, out, _ = w.run("item.create", "--title", "[core] Vazamento no xilofone", "--origin", "achado")
+    rc, out, _ = w.run("item.create", "--title", "[core] Vazamento no xilofone", "--origin", "achado", *body)
     if (out or {}).get("gate") != "create-brake":
         return f"sem a chave o freio segue como era: rc {rc}, {out}"
+    return ""
+
+
+def c_security_declared(tm=None):
+    """--security "<razão>": solta o card sem termo da lista; a razão vai no corpo e no registro, sem contar como recusa."""
+    w = World(tm, stub="ok", env={"STUB_LIST": "pos"}, key=WIDE)
+    args = ["item.create", "--title", "[factory] Porta do quintal", "--origin", "achado", "--no-match", "quintal"]
+    why = "qualquer um lê o painel do cliente"
+    for bad in (["--security", "x"], ["--security", "--parent"], ["--security", why, "--security", why]):
+        rc, _, err = w.run(*args, *bad)
+        if rc != 2 or "Traceback" in err or w.stub_creates():
+            return f"declaração torta {bad} tem de sair rc 2, sem criar: rc {rc} ({err[-160:]})"
+    rc, out, err = w.run(*args, "--security", why)
+    made = json.dumps(w.stub_creates(), ensure_ascii=False)
+    if rc != 0 or f"Segurança declarada: {why}" not in made:
+        return f"a declaração solta o card e a razão vai no corpo: rc {rc}, {made[:300]} ({err[-160:]})"
+    path = w.refusals_file()
+    rows = [json.loads(x) for x in open(path, encoding="utf-8")] if path else []
+    if [(r.get("security"), r["title"]) for r in rows] != [(why, args[2])]:
+        return f"a razão vai no registro, uma vez: {rows}"
+    rc, out, err = _balance(w, "measure", "--pulse", "--exe-kind", "py", "--exe", os.path.join(w.tm, "adapters", "kg.py"))
+    if rc != 0 or "barrou 0 título(s)" not in out or "torta" in out:
+        return f"card declarado não é título barrado nem linha torta: rc {rc}, {out} ({err[:120]})"
+    return ""
+
+
+def c_priority_unknown(tm=None):
+    w = World(tm, stub="ok", env={"STUB_LIST": "neg"}, key=WIDE)
+    for bad in ("Urgente", "P1", "7"):
+        rc, _, err = w.run(*NEW, "--priority", bad)
+        if rc != 2 or "não se reconhece" not in err or w.stub_creates():
+            return f"--priority {bad} tem de sair rc 2, sem criar: rc {rc} ({err[-160:]})"
     return ""
 
 
@@ -1040,7 +1093,7 @@ def c_replaces(tm=None):
     rc, out, err = w.run(*args)
     if (out or {}).get("gate") != "create-brake":
         return f"a semente deixa o saldo +1, e sem --replaces o freio atua: rc {rc}, {out} ({err[:140]})"
-    rc, out, err = w.run(*args, "--replaces", old)
+    rc, out, err = w.run(*args, "--replaces", old, *READ)
     new, was = (out or {}).get("identifier"), _kg_read(w, old)
     notes = [c["body"] for c in was["comments"]]
     if rc != 0 or not new or (out.get("replaced") or {}).get("closed") is not True:
@@ -1060,6 +1113,7 @@ def c_replaces(tm=None):
 
 OK_BODY = ("--description", "corpo\n\nOrigem: achado")
 NEW = ["item.create", "--title", "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra"]
+READ = ("--replaced-read", "li o card inteiro, e o novo o cobre")
 
 
 def _refused(w, key, why, *extra):
@@ -1076,61 +1130,81 @@ def _refused(w, key, why, *extra):
 
 def c_replaces_refused(tm=None):
     w = World(tm, key=WIDE)
-    ids = {"está em andamento": _kg_seed(w, "Girafa um", "--state", "In Progress", *OK_BODY),
-           "já está fechado": _kg_seed(w, "Girafa dois", "--state", "Done", *OK_BODY),
-           "é de segurança": _kg_seed(w, "Falha de segurança na girafa", *OK_BODY),
-           "tem prioridade 1": _kg_seed(w, "Girafa urgente", "--priority", "1", *OK_BODY),
-           "tem prioridade 2": _kg_seed(w, "Girafa alta", "--priority", "2", *OK_BODY)}
-    for why, key in ids.items():
-        msg = _refused(w, key, why)
+    # semeado na hora: o mutante morre no primeiro que muda, sem pagar os outros
+    for why, title, more in (("está em andamento", "Girafa um", ("--state", "In Progress", *OK_BODY)),
+                             ("é de segurança («seguranca»", "Falha de segurança na girafa", OK_BODY),
+                             ("é de segurança («token»", "Girafa do corpo", ("--description", "O token sai no log\n\nOrigem: achado")),
+                             ("tem prioridade 1", "Girafa urgente", ("--priority", "1", *OK_BODY)),
+                             ("tem prioridade 2", "Girafa alta", ("--priority", "2", *OK_BODY)),
+                             ("já está fechado", "Girafa dois", ("--state", "Done", *OK_BODY))):
+        key = _kg_seed(w, title, *more)
+        msg = _refused(w, key, why, *READ)      # com a declaração: ela não vence nenhuma destas
         if msg:
             return msg
     rc, _, err = w.run(*NEW, "--replaces", "KG-99")
     if rc != 2 or "não existe ou não se leu" not in err:
         return f"trocado que não existe tem de sair rc 2: rc {rc} ({err[:160]})"
-    key = ids["é de segurança"]
     rc, _, err = w.run(*NEW, "--replaces", key, "--parent", key)
     if rc != 2 or "mãe do card novo" not in err:
         return f"trocar a própria mãe tem de sair rc 2: rc {rc} ({err[:160]})"
     path = w.refusals_file()
     rows = open(path, encoding="utf-8").read().splitlines() if path else []
-    if len(rows) != 5 or json.loads(rows[0])["title"] != "Zebra xilofone quântico":
+    if len(rows) != 6 or json.loads(rows[0])["title"] != "Zebra xilofone quântico":
         return f"a recusa da troca também entra no registro: {rows}"
     return ""
 
 
 def c_replaces_request(tm=None):
-    """Pedido do maestro nunca é cancelado: pela origem, pelo texto, pelo comentário ou pela mãe; a flag não vence."""
+    """Pedido do maestro nunca é cancelado, pela origem do card ou de qualquer mãe; a declaração não vence."""
     w = World(tm, key=WIDE)
-    read = ("--replaced-read", "li o card inteiro, e o novo o cobre")
-    mother = _kg_seed(w, "Hiena mãe", "--description", "**Origem:** pedido")
-    told = _kg_seed(w, "Hiena avó", "--description", "Palavra do maestro em 13/12: fazer")
-    middle = _kg_seed(w, "Hiena do meio", "--parent", told, *OK_BODY)
-    noted = _kg_seed(w, "Hiena comentada", *OK_BODY)
-    w.run("comment.add", noted, "Decisão do maestro (26/12): estreita")
-    cases = [(_kg_seed(w, "Hiena pedida", "--description", "x\n\nOrigem: pedido"), "é pedido"), (mother, "é pedido"), (_kg_seed(w, "Hiena filha", "--parent", mother, *OK_BODY), "é pedido"),
-             (_kg_seed(w, "Hiena texto", "--description", "Pedido do maestro (10/12)\n\nOrigem: achado"), "cita o maestro"),
-             (_kg_seed(w, "Hiena neta", "--parent", middle, *OK_BODY), "cita o maestro"), (noted, "cita o maestro")]
-    for key, why in cases:
-        for extra in ((), read):
-            msg = _refused(w, key, why, *extra)
-            if msg:
-                return msg
-    bare = _kg_seed(w, "Hiena sem origem", "--description", "corpo")
-    msg = _refused(w, bare, "não declara a origem")
+    asked = _kg_seed(w, "Hiena mãe", "--description", "**Origem:** pedido")
+    for extra in ((), READ):
+        msg = _refused(w, asked, "é pedido", *extra)
+        if msg:
+            return msg
+    middle = _kg_seed(w, "Hiena do meio", "--parent", asked, *OK_BODY)
+    return _refused(w, _kg_seed(w, "Hiena neta", "--parent", middle, *OK_BODY), f"a mãe {asked} é pedido", *READ)
+
+
+def c_replaces_maestro(tm=None):
+    """Quem cita o maestro no corpo ou num comentário também não se troca."""
+    w = World(tm, key=WIDE)
+    said = _kg_seed(w, "Hiena texto", "--description", "Combinado com os maestros (10/12)\n\nOrigem: achado")
+    msg = _refused(w, said, "cita o maestro", *READ)
     if msg:
         return msg
-    for extra in (["--replaced-read"], ["--replaced-read", "--parent"], [*read, *read], ["--replaced-read", "   "]):
+    noted = _kg_seed(w, "Hiena comentada", *OK_BODY)
+    w.run("comment.add", noted, "Decisão do maestro (26/12): estreita")
+    return _refused(w, noted, "cita o maestro", *READ)
+
+
+def c_replaces_read(tm=None):
+    """A declaração de leitura é exigida sempre, com origem ou sem; torta sai rc 2; a razão vai no comentário."""
+    w = World(tm, key=WIDE)
+    bare = _kg_seed(w, "Hiena com origem", *OK_BODY)
+    msg = _refused(w, bare, "não é de segurança nem pedido do maestro")
+    if msg or w.refusals_file():
+        return msg or "a flag que falta não é título barrado, e entrou no registro"
+    for extra in (["--replaced-read", "--parent"], [*READ, *READ], ["--replaced-read", "ok"]):
         rc, _, err = w.run(*NEW, "--replaces", bare, *extra)
         if rc != 2 or "Traceback" in err:
             return f"--replaced-read torta {extra} tem de sair rc 2: rc {rc} ({err[-160:]})"
-    rc, _, err = w.run(*NEW, *read)
+    rc, _, err = w.run(*NEW, *READ)
     if rc != 2 or "só vale com --replaces" not in err:
         return f"--replaced-read sem --replaces tem de sair rc 2: rc {rc} ({err[-160:]})"
-    rc, out, err = w.run(*NEW, "--replaces", bare, *read)
+    rc, out, err = w.run(*NEW, "--replaces", bare, *READ)
     card = _kg_read(w, bare)
-    if rc != 0 or card["state"]["type"] != "canceled" or read[1] not in card["comments"][0]["body"]:
-        return f"sem origem, a flag solta e a razão vai no comentário: rc {rc}, {card['state']}, {card['comments']} ({err[-160:]})"
+    if rc != 0 or card["state"]["type"] != "canceled" or READ[1] not in card["comments"][0]["body"]:
+        return f"a declaração solta e a razão vai no comentário: rc {rc}, {card['state']}, {card['comments']} ({err[-160:]})"
+    return ""
+
+
+def c_replaces_late(tm=None):
+    """B lê o card aberto, A o troca e sai, B pega a trava livre: B relê e recusa sem criar."""
+    w = World(tm, stub="ok", env={"STUB_LIST": "pos", "STUB_FAIL": "late"}, key=WIDE)
+    rc, out, err = w.run(*NEW, "--replaces", "S-1", *READ)
+    if rc != 1 or (out or {}).get("gate") != "create-replaces" or "já está fechado" not in out["reason"] or w.stub_creates():
+        return f"fechado entre a leitura e a trava, recusa sem criar: rc {rc}, {out}, verbos {w.verbs()} ({err[-200:]})"
     return ""
 
 
@@ -1140,11 +1214,11 @@ def c_replaces_tree(tm=None):
     top = _kg_seed(w, "Lontra mãe", *OK_BODY)
     mid = _kg_seed(w, "Lontra filha", "--parent", top, "--state", "Done")
     leaf = _kg_seed(w, "Lontra neta", "--parent", mid)
-    msg = _refused(w, top, "tem subtarefa aberta (KG-3)")
+    msg = _refused(w, top, "tem subtarefa aberta (KG-3)", *READ)
     if msg:
         return msg
     w.run("status.transition", leaf, "Done")
-    rc, out, err = w.run(*NEW, "--replaces", top)
+    rc, out, err = w.run(*NEW, "--replaces", top, *READ)
     if rc != 0 or not out["replaced"]["closed"]:
         return f"com a neta fechada a troca passa: rc {rc}, {out} ({err[-160:]})"
     done, todo = {"type": "completed"}, {"type": "unstarted"}
@@ -1152,10 +1226,11 @@ def c_replaces_tree(tm=None):
               "truncated": False}
     for card, drop, want in (({"hierarchy": nested}, "", 1), ({"hierarchy": {"subtasks": [], "truncated": True}}, "", 2),
                              ({"hierarchy": {}}, "", 2), ({}, "hierarchy", 2), ({}, "comments", 2), ({}, "priority", 2),
+                             ({"priority": {"id": 1, "name": "urgent"}}, "", 1), ({"priority": "P1"}, "", 2),
                              ({"truncated": {"comments": True}}, "", 2)):
         s = World(tm and _stub_copy(tm), stub="ok", key=WIDE,
                   env={"STUB_LIST": "pos", "STUB_CARD": json.dumps(card), "STUB_CARD_DROP": drop})
-        rc, out, err = s.run(*NEW, "--replaces", "S-1")
+        rc, out, err = s.run(*NEW, "--replaces", "S-1", *READ)
         if rc != want or s.stub_creates() or "Traceback" in err:
             return f"card {card} sem «{drop}»: rc {rc} (esperado {want}), {out} ({err[-160:]})"
     return ""
@@ -1178,7 +1253,7 @@ def c_replaces_race(tm=None):
     words = ("Abacaxi", "Berinjela", "Caqui")
     with concurrent.futures.ThreadPoolExecutor(3) as pool:
         got = list(pool.map(lambda t: w.run("item.create", "--title", t, "--origin", "achado", "--no-match", "x",
-                                            "--replaces", old), words))
+                                            "--replaces", old, *READ), words))
     notes = _kg_read(w, old)["comments"]
     if sorted(g[0] for g in got) != [0, 1, 1] or len(w.cards()) != 2 or len(notes) != 1:
         return f"três trocas do mesmo card: entra uma e sai um: rc {[g[0] for g in got]}, {len(w.cards())} cards, {len(notes)} comentários"
@@ -1189,18 +1264,18 @@ def c_replaces_owner(tm=None):
     w = World(tm, key=WIDE)
     for title, warns in (("[factory] Tatu velho", True), ("Tatu solto", False)):
         old = _kg_seed(w, title, *OK_BODY)
-        rc, _, err = w.run(*NEW[:2], "Quati" if warns else "Cutia", *NEW[3:], "--replaces", old)
+        rc, _, err = w.run(*NEW[:2], "Quati" if warns else "Cutia", *NEW[3:], "--replaces", old, *READ)
         if rc != 0 or ("é de outro dono" in err) is not warns:
             return f"trocar «{title}» {'avisa' if warns else 'não avisa'} do outro dono: rc {rc} ({err[-300:]})"
     return ""
 
 
 def c_replaces_fails(tm=None):
-    args = ["item.create", "--title", "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra", "--replaces", "S-1"]
-    full = ["item.read", "item.create", "item.read", "comment.add", "status.transition"]
+    args = ["item.create", "--title", "Zebra xilofone quântico", "--origin", "achado", "--no-match", "zebra", "--replaces", "S-1", *READ]
+    full = ["item.read", "item.read", "item.create", "item.read", "comment.add", "status.transition"]
     # o que falha, o rc, os verbos que podem ter corrido (a ordem é a prova de que nada fecha antes de o novo nascer)
-    for broken, want, trail in (("", 0, full), ("caps", 2, []), ("item.read", 2, full[:1]), ("item.create", 1, full[:2]),
-                                ("started", 4, full[:3]), ("comment.add", 4, full[:4]), ("status.transition", 4, full),
+    for broken, want, trail in (("", 0, full), ("caps", 2, []), ("item.read", 2, full[:1]), ("item.create", 1, full[:3]),
+                                ("started", 4, full[:4]), ("comment.add", 4, full[:5]), ("status.transition", 4, full),
                                 ("noop", 4, full)):
         w = World(tm, stub="ok", env={"STUB_LIST": "pos", "STUB_FAIL": broken}, key=WIDE)
         rc, out, err = w.run(*args)
@@ -1411,10 +1486,15 @@ CASES = [
     ("localissues", "--issues não lê o armazém real; --local-issues soma um arquivo e só vale com --issues", c_local_issues),
     ("wide", "com a chave, o freio vale para todo dono e sem prefixo; pedido, P1/P2 e subtarefa seguem isentos (SAC-1655)", c_wide),
     ("widekey", "sem a chave, só [core]; chave vazia, com outro valor, ilegível ou symlink sem destino: LACUNA rc 2", c_wide_key),
-    ("widesec", "com a chave, título de segurança passa e a saída diz; palavra inteira; sem a chave nada muda", c_wide_security),
+    ("widesec", "com a chave, termo de segurança no título ou no corpo passa e a saída diz; palavra inteira; a recusa diz a isenção; sem a chave a lista não vale", c_wide_security),
+    ("security", "--security solta o card, com a razão no corpo e no registro, sem contar como recusa; torta sai rc 2", c_security_declared),
+    ("prio", "--priority que não se reconhece (Urgente, P1, 7): rc 2, nada criado", c_priority_unknown),
     ("replaces", "com a chave, o --replaces cria, comenta e fecha o trocado e diz como reabrir; sem ela só vai no corpo", c_replaces),
-    ("replacesno", "trocado em andamento, fechado, de segurança, prioridade 1/2, inexistente ou mãe do novo: recusa, e entra no registro", c_replaces_refused),
-    ("replacesreq", "pedido do maestro nunca é trocado (origem, texto, comentário, mãe); sem origem só com --replaced-read, e a razão vai no comentário", c_replaces_request),
+    ("replacesno", "trocado em andamento, fechado, de segurança (título ou corpo), prioridade 1/2, inexistente ou mãe do novo: recusa, e entra no registro", c_replaces_refused),
+    ("replacesreq", "pedido nunca é trocado, pela origem do card ou de uma mãe, nem com a declaração", c_replaces_request),
+    ("replacessaid", "card que cita o maestro (ou os maestros) no corpo ou num comentário não é trocado", c_replaces_maestro),
+    ("replacesread", "a troca exige sempre --replaced-read, torta sai rc 2, e a razão vai no comentário", c_replaces_read),
+    ("replaceslate", "trocado fechado por outra troca entre a leitura e a trava: recusa sem criar", c_replaces_late),
     ("replacestree", "subtarefa aberta em qualquer nível barra; hierarquia, comentários ou prioridade incompletos: rc 2", c_replaces_tree),
     ("replacesrace", "três trocas simultâneas do mesmo card: entra uma, sai um, as outras não criam", c_replaces_race),
     ("replacesowner", "trocar card de outro dono avisa", c_replaces_owner),
@@ -1543,26 +1623,39 @@ MUTANTS = [
     ("symlink da chave vira ausente", "backlog-balance.py", "        if os.path.islink(OWNERS_KEY):", "        if False:", "widekey"),
     ("alcance falha aberto", "create-search-gate.py", '        die(f"LACUNA: o alcance do freio não se leu',
      '        return False\n        die(f"LACUNA: o alcance do freio não se leu', "widekey"),
-    ("segurança freada", "create-search-gate.py", "    if word:\n", "    if False:\n", "widesec"),
+    ("segurança freada", "create-search-gate.py", "    if word:\n        print(", "    if False:\n        print(", "widesec"),
     ("segurança por pedaço", "create-search-gate.py", "|brechas?)(?![a-z0-9])", "|brechas?)", "widesec"),
-    ("lista curta de segurança", "create-search-gate.py", "seguranca|insegur[oa]s?|security|", "", "widesec"),
+    ("lista curta de segurança", "create-search-gate.py", "segurancas?|insegur[oa]s?|security|", "", "widesec"),
     ("token e chave fora da lista", "create-search-gate.py", "    r\"tokens?|chaves?", "    r\"chaves?", "widesec"),
-    ("segurança muda o adotante", "create-search-gate.py", "    word = security_term(title) if wide else None", "    word = security_term(title)", "widesec"),
-    ("troca não fecha", "create-search-gate.py", " if REPLACED else None\n", " if False else None\n", "replaces"),
+    ("segurança muda o adotante", "create-search-gate.py", "    word = security_term(title, opt_value(args, \"--description\")[1]) if wide else None",
+     "    word = security_term(title, opt_value(args, \"--description\")[1])", "widesec"),
+    ("corpo fora do freio", "create-search-gate.py", "security_term(title, opt_value(args, \"--description\")[1])", "security_term(title)", "widesec"),
+    ("termos novos fora da lista", "create-search-gate.py", "    r\"exp(?:oe|oem|or|ondo)|exposes?|exposing|bypass[a-z]*|privilegios?|", "    r\"", "widesec"),
+    ("recusa calada sobre segurança", "create-search-gate.py", "Card de segurança é isento: se este for", "Se for o caso", "widesec"),
+    ("--security não solta", "create-search-gate.py", "    if SECURITY_REASON:\n        print(", "    if False:\n        print(", "security"),
+    ("declaração fora do corpo", "create-search-gate.py", "        ORIGIN_FOOTER += f\"", "        str() + f\"", "security"),
+    ("declaração fora do registro", "create-search-gate.py", "                log_declared(", "                (lambda *_: None)(", "security"),
+    ("declaração conta como recusa", "backlog-balance.py", " if r and r[2])", " if r)", "security"),
+    ("prioridade desconhecida vira baixa", "create-search-gate.py", "        raise ValueError(f\"«{v}» não se reconhece\")", "        return 0", "prio"),
+    ("troca não fecha", "create-search-gate.py", " if REPLACED else 0\n", " if False else 0\n", "replaces"),
     ("troca fecha sem a chave", "create-search-gate.py", "    if not wide_scope(bb):\n        return None\n", "", "replaces"),
     ("andamento trocado", "create-search-gate.py", "        if state not in REPLACEABLE_STATES:", "        if False:", "replacesno"),
     ("pedido trocado", "create-search-gate.py", '            if "pedido" in bb.origins_in(c.get("description")):', "            if False:", "replacesreq"),
     ("a mãe não se olha", "create-search-gate.py", "        for c in lineage(read, card):", "        for c in [card]:", "replacesreq"),
     ("só a primeira mãe", "create-search-gate.py", '    while out[-1].get("parent"):', '    while out[-1].get("parent") and len(out) < 2:', "replacesreq"),
-    ("menção ao maestro ignorada", "create-search-gate.py", "            if MAESTRO.search(text):", "            if False:", "replacesreq"),
-    ("comentário ignorado", "create-search-gate.py", ', *((n.get("body") or "") for n in c["comments"])]))', "]))", "replacesreq"),
-    ("sem origem trocado sem a flag", "create-search-gate.py", '.get("description")) and not READ_REASON:', '.get("description")) and False:', "replacesreq"),
+    ("menção ao maestro ignorada", "create-search-gate.py", "            if MAESTRO.search(text):", "            if False:", "replacessaid"),
+    ("maestros no plural ignorado", "create-search-gate.py", "maestros?(?!", "maestro(?!", "replacessaid"),
+    ("comentário ignorado", "create-search-gate.py", ', *((n.get("body") or "") for n in c["comments"])]))', "]))", "replacessaid"),
+    ("trocado sem a declaração", "create-search-gate.py", "        if not READ_REASON:", "        if False:", "replacesread"),
+    ("declaração só do card sem origem", "create-search-gate.py", "        if not READ_REASON:",
+     '        if not READ_REASON and not bb.origins_in(card.get("description")):', "replacesread"),
+    ("flag que falta conta como barrado", "create-search-gate.py", "        if why != UNREAD:", "        if True:", "replacesread"),
     ("a flag vence o pedido", "create-search-gate.py", "        for c in lineage(read, card):", "        for c in [] if READ_REASON else lineage(read, card):", "replacesreq"),
-    ("a razão não se grava", "create-search-gate.py", " if READ_REASON else ''}\"", " if False else ''}\"", "replacesreq"),
-    ("razão vazia aceita", "create-search-gate.py", '    if values[0].startswith("--") or', "    if False and", "replacesreq"),
-    ("--replaced-read solta aceita", "create-search-gate.py", "    if len(values) > 1 or not replaces:", "    if len(values) > 1:", "replacesreq"),
+    ("a razão não se grava", "create-search-gate.py", " if READ_REASON else ''}\"", " if False else ''}\"", "replacesread"),
+    ("razão vazia aceita", "create-search-gate.py", '    if values[0].startswith("--") or', "    if False and", "replacesread"),
+    ("--replaced-read solta aceita", "create-search-gate.py", "    if values and not replaces:", "    if False:", "replacesread"),
     ("urgente trocado", "create-search-gate.py", "        if prio in (1, 2):", "        if False:", "replacesno"),
-    ("recusa da troca sem registro", "create-search-gate.py", "    if why:\n        log_refusal(bb, title, origin, args)\n", "    if why:\n", "replacesno"),
+    ("recusa da troca sem registro", "create-search-gate.py", "        if why != UNREAD:", "        if False:", "replacesno"),
     ("só o primeiro nível", "create-search-gate.py", "        out += open_below(", "        [] and open_below(", "replacestree"),
     ("neta do kg não lida", "create-search-gate.py", 'read(key)["hierarchy"]["subtasks"] if below is None else below', "below or []", "replacestree"),
     ("hierarquia cortada aceita", "create-search-gate.py", '        if tree.get("truncated") or cuts', "        if cuts", "replacestree"),
@@ -1570,10 +1663,12 @@ MUTANTS = [
     ("hierarquia ausente aceita", "create-search-gate.py", '        tree, cuts = card.get("hierarchy"), ', '        tree, cuts = card.setdefault("hierarchy", {"subtasks": []}), ', "replacestree"),
     ("prioridade ausente aceita", "create-search-gate.py", ' or "priority" not in card:', ' or card.setdefault("priority", 0) is None:', "replacestree"),
     ("troca sem trava", "create-search-gate.py", "            fcntl.flock(REPLACE_LOCK, fcntl.LOCK_EX | fcntl.LOCK_NB)", "            pass", "replacesrace"),
-    ("trava sem reler", "create-search-gate.py", "            return waited", "            return False", "replacesrace"),
+    ("trava sem reler", "create-search-gate.py", "            lock_replaced(key)\n            card, key, why = replaced_problem(cn, bb, provider, kind, exe, ident)\n", "            lock_replaced(key)\n", "replaceslate"),
     ("outro dono calado", "create-search-gate.py", '    if owner not in ("-", bb.owner_of(title)):', "    if False:", "replacesowner"),
     ("aviso a quem não tem dono", "create-search-gate.py", '    if owner not in ("-", bb.owner_of(title)):', "    if True:", "replacesowner"),
-    ("segurança trocada", "create-search-gate.py", "            if security_term(what):", "            if False:", "replacesno"),
+    ("segurança trocada", "create-search-gate.py", "            if word:\n", "            if False:\n", "replacesno"),
+    ("segurança do corpo trocada", "create-search-gate.py", 'security_term(what, c.get("description"))', "security_term(what)", "replacesno"),
+    ("prioridade do ClickUp não lida", "create-search-gate.py", 'prio.get("id", prio.get("priority"))', 'prio.get("priority")', "replacestree"),
     ("mãe com filha aberta trocada", "create-search-gate.py", "        if kids:", "        if False:", "replacestree"),
     ("a própria mãe trocada", "create-search-gate.py", "    if ident == parent:", "    if False:", "replacesno"),
     ("trocado inexistente aceito", "create-search-gate.py", '        die(f"o card {ident} do --replaces não existe',
@@ -1627,7 +1722,7 @@ def main():
     by_key = {k: fn for k, _, fn in CASES}
     targets = sorted({m[4] for m in MUTANTS})
     stub_cases = {"fails", "nosearch", "truncated", "capfail", "limitcut", "origin", "originbad", "brake", "brakescope",
-                  "brakeok", "brakefail", "brakenolist", "wide", "widekey", "widesec", "replacesfail", "refusals", "daily"}
+                  "brakeok", "brakefail", "brakenolist", "wide", "widekey", "widesec", "security", "prio", "replaceslate", "replacesfail", "refusals", "daily"}
     clean_bad = [f"({k}) {msg}" for k, msg in zip(targets, pool.map(
         lambda k: verdict(by_key[k], build_tree(os.path.join(SCRATCH, f"clean-{k}"), stub=k in stub_cases)), targets)) if msg]
     kills = 0
