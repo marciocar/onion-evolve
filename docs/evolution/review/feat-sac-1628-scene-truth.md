@@ -2,7 +2,8 @@
 branch: feat/sac-1628-scene-truth
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: cbcf658aa49a3a95e24431824d6bcd5e959769511f3a90c04051312879f5094f
+reviewed_code_sha256: 0ed0ef3e74d1b462d13e670426f220732c9dfd399ca5558eaf42f5f922c3499e
 reviewed_head: eb75d747b4c71d1de61fbd9018dbf91a5c2d01b2
 findings_total: 9
 findings_real: 9
