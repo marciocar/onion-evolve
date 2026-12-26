@@ -291,7 +291,7 @@ tirado da URL.
 | `/index3d.html` | 301 para `/3d`, com a query | — |
 | `/scene.js`, `/scene-core.js`, `/scene3d.js`, `/scene.css` | os arquivos do visor | ETag forte e `no-cache` |
 | `/api/scene` | a cena pública: salas, estações, estados, títulos dos atores, fontes; **sem** o binding | ETag forte e `no-cache` |
-| `/api/state` | o estado resolvido, mais `view`, `view_reason`, [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) e [`work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) | `no-store`, sem ETag |
+| `/api/state` | o estado resolvido, mais `view`, `view_reason`, [`live`](#o-bloco-live-o-estado-da-sessão-em-segundos-kg-vps-746), [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) e [`work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) | `no-store`, sem ETag |
 | outro caminho | 404 | — |
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
@@ -305,13 +305,36 @@ tirado da URL.
 - **ETag e gzip:** `If-None-Match` igual responde 304 sem corpo. Com `Accept-Encoding: gzip` e corpo de 256 bytes
   ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
 - **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
-  `{"same": true, "age_s": N, "calls_ages": [...], "work_ages": [...]}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
-  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, o `calls` sem as idades, e o `work` sem as idades nem as horas de leitura.
+  `{"same": true, "age_s": N, "calls_ages": [...], "work_ages": [...], "live_age_s": N}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
+  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, o estado de cada ator e a fonte dele, o `calls` sem as idades, e o `work` sem as idades nem as horas de leitura.
 - **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
   porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
 - **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
 - **Flags:** `--scene <cena>`, `--tsv <arquivo>`, `--port <N>` (0 a 65535; `0` deixa o sistema escolher), `--calls <censo.tsv>`,
   `--repo <checkout do core>`, `--operator` e `--demo`.
+
+### O bloco `live`: o estado da sessão em segundos (KG-vps-746)
+
+O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estado das sessões desta máquina com a lista viva
+(`claude agents --json`), renovada a cada 10 s enquanto a página pergunta. Vale com e sem `--operator`; a `--demo` não a lê.
+
+| Na lista viva | O posto sai |
+|---|---|
+| ocupada | trabalhando (`ACTIVE`) |
+| ociosa, ou esperando uma resposta | ociosa, com fila ou backlog se o retrato os trouxe |
+| saiu da lista | ausente |
+| nova, de repo que já tem posto | presente |
+| nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
+| parada por ordem (`PARKED`) | parada, listada ou não |
+| listada sem estado claro, ou conhecida só pelo farol | como no retrato |
+
+- **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
+- **Tudo ou nada:** se uma lista falha, vem torta ou é mais velha que o retrato, vale o retrato. `live.status` sai
+  `unmeasured`, e `live.reason` diz por quê. Logo depois de um retrato novo isso dura até a próxima leitura (cerca de 10 s).
+- **Outra máquina** segue o retrato dela.
+- **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
+  `live` do topo é `{"status", "at", "age_s", "reason"}`.
+- **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta.
 
 ### O bloco `work`: o trabalho de cada posto (KG-vps-744)
 
@@ -402,6 +425,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   `measured` ou `degraded` (com mais de um ator do repo no posto, o primeiro com sessão viva). A frase é uma só, sem tipo, repo, número nem texto do pedido. Item `unconfirmed`, de fonte
   velha ou sem posto não acende nada. O `state` e a classe medida do ator não mudam.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
+- **O estado do ator** pode vir da lista viva: veja o [bloco `live`](#o-bloco-live-o-estado-da-sessão-em-segundos-kg-vps-746).
 - **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
   sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.

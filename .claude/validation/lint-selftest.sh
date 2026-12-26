@@ -88565,8 +88565,8 @@ _family run_scene_selftests
 # limpa no arranjo dos mutantes, e reprova no mutante. Nada desta máquina é lido: estado, repos e armazém são inventados.
 run_scene_work_selftests() {
   echo ""
-  echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744)"
-  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py
+  echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744); o estado da sessão pela lista viva, em segundos (KG-vps-746)"
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
   if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
@@ -88631,8 +88631,72 @@ def got(d, kind, actor=None): return [(i["ref"], i["state"]) for i in d["items"]
 def tot(d, actor, key): return d["totals"][actor][key]
 def shape(d): return scene_lint.shape_errors(d, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
 def names(d): return {i["ref"] for i in d["items"]}
+# ── a lista viva de sessões (KG-vps-746) ──
+MAP = {"ACTIVE": "working", "IDLE_WITH_QUEUE": "waiting", "IDLE_WITH_BACKLOG": "waiting", "IDLE_NO_QUEUE": "idle", "PARKED": "parked", "UNREACHABLE": "unreachable"}
+def snap(rows, age=300, name="live.tsv", bad=False):   # linhas (id, classe, repo, fila, fonte, detail, host)
+    p = os.path.join(root, name); head = A.CONTRACT_HEADER + ["host"]
+    body = ["\t".join(["session", r[0], r[1], r[2], "3", r[3], r[4], r[5], r[6]]) for r in rows]
+    open(p, "w").write("\n".join(["\t".join(head), *body, "\t".join(["measure", "sessions", "DEGRADED" if bad else "MEASURED"] + [""] * 6), "\t".join(["sha", "x"] + [""] * 7)]) + "\n"); os.utime(p, (NOW - age, NOW - age)); return p
+def srow(sid, cls, repo, queue="0", source="peers", detail=None, host="vps"): return (sid, cls, repo, queue, source, detail or f"{repo} · sem atividade há 40min · backlog: —", host)
+BASE = [srow("s-core", "ACTIVE", "demo-core", detail="demo-core · harness: busy"), srow("s-hub", "IDLE_NO_QUEUE", "demo-hub"), srow("s-ops", "PARKED", "demo-ops")]
+def lst(*rows, status="measured", age=2, why=""): return {"status": status, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "rows": [{"ref": r, "status": s, "repo": p} for r, s, p in rows]}
+ALL = [("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub"), ("s-ops", "idle", "demo-ops")]
+def see(live, rows=BASE, sc=None, memory=None, **kw): d = A.resolve(sc or scene, snap(rows, **kw), now=NOW, memory=memory, live=live)[0]; return d, {a["id"]: a for a in d["actors"]}
+def st(acts, i): return (acts[i]["state"], acts[i]["state_from"]["source"]) if i in acts else None
+def disc(**kw): return dict(scene, actors=[], discover=dict({"source": "baton-pulse", "kind": "session", "key": "repo", "map": MAP, "room_default": "sessions", "absent_after": 3600}, **kw))
+def fake(lists):   # um claude falso: responde pela pasta de config; o valor é o JSON, ou None para falhar
+    p, data = os.path.join(root, "claude"), os.path.join(root, "lists.json"); open(data + ".n", "w").write(json.dumps(lists)); os.replace(data + ".n", data)
+    open(p, "w").write(f"#!{sys.executable} -I\nimport json, os, sys\nv = json.load(open({data!r})).get(os.path.basename(os.environ.get('CLAUDE_CONFIG_DIR', 'main')))\nif v is None: sys.exit(1)\nprint(v if isinstance(v, str) else json.dumps(v))\n") if not os.path.exists(p) else None; os.chmod(p, 0o755); os.environ["ONION_SESSIONS_CMD"] = p
+def proc(sid, status, repo): return {"sessionId": sid, "status": status, "cwd": R[repo], "name": "nome-da-sessão", "pid": 1}
+def cfg(*dirs): [os.makedirs(os.path.join(root, d), exist_ok=True) for d in dirs]; open(os.path.join(baton, "config-dirs.tsv"), "w").write("# pastas\n" + "".join(f"{root}/{d}\tnota # x\n" for d in dirs))
+os.environ.pop("CLAUDE_CONFIG_DIR", None); os.environ.pop("BATON_CONFIG_DIRS", None)
 ok = False
-if check == "shape":   # uma fonte por tipo, com o id de ator e o posto que a cena usa; `since` só onde a fonte o sabe, e o motivo diz onde não
+if check == "live-states":   # ocupada trabalha, parada fica ociosa, a que saiu fica ausente; cada ator diz a fonte e a idade
+    d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "busy", "demo-hub"), ("s-ops", "idle", "demo-ops"))); ok = st(a, "core") == ("idle", "live") and st(a, "hub") == ("working", "live") and a["hub"]["state_from"]["age_s"] == 2 and st(a, "ops") == ("parked", "snapshot") and a["ops"]["state_from"]["age_s"] == 300
+    d, a = see(lst(*ALL[1:])); ok = ok and st(a, "core") == ("absent", "live") and st(a, "hub") == ("idle", "live")
+    d, a = see(lst(("s-core", "waiting", "demo-core"), *ALL[1:])); ok = ok and a["core"]["class"] == "IDLE_NO_QUEUE"
+elif check == "live-queue":   # a que parou com fila sai «com fila»; com backlog, «com backlog»
+    rows_ = [srow("s-core", "ACTIVE", "demo-core", "2"), srow("s-hub", "ACTIVE", "demo-hub", detail="demo-hub · harness: busy · backlog: X-1; X-2")]; d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "idle", "demo-hub")), rows_)
+    ok = (a["core"]["class"], a["hub"]["class"]) == ("IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG")
+elif check == "live-parked":   # parada por ordem segue parada: ocupada, ociosa ou fora da lista
+    ok = all(st(see(lst(*ALL[:2], *x))[1], "ops") == ("parked", "snapshot") for x in ([("s-ops", "busy", "demo-ops")], [("s-ops", "idle", "demo-ops")], []))
+elif check == "live-new":   # a nova com posto entra; a sem posto não, nem como nome de repo
+    d, a = see(lst(*ALL, ("s-new", "busy", "demo-curation"), ("s-fora", "busy", "repo-reservado"))); ok = st(a, "curation") == ("working", "live") and "repo-reservado" not in json.dumps(d)
+    d, a = see(lst(*ALL, ("s-fora", "busy", "repo-reservado")), sc=disc()); ok = ok and "repo-reservado" not in json.dumps(d) and {x["title"] for x in d["actors"]} == {"Sessão demo-core", "Sessão demo-hub", "Sessão demo-ops"}
+elif check == "live-failed":   # lista que não se leu, ou mais velha que o retrato, não muda nada, e o motivo é dito
+    ok = True
+    for live in (lst(status="unmeasured", why="não leu"), lst(age=400), lst(*ALL[1:], age=400)):
+        d, a = see(live); ok = ok and st(a, "core") == ("working", "snapshot") and st(a, "hub") == ("idle", "snapshot") and d["live"]["status"] == "unmeasured" and bool(d["live"]["reason"])
+elif check == "live-degraded":   # o retrato que não mediu as sessões não é corrigido
+    d, a = see(lst(*ALL[1:]), bad=True); ok = st(a, "core") == ("working", "snapshot") and "não mediu" in d["live"]["reason"]
+elif check == "live-unclear":   # sem estado na lista, ou conhecida só pelo farol, vale o retrato
+    rows_ = [*BASE[:1], srow("s-hub", "UNREACHABLE", "demo-hub"), srow("s-cur", "UNREACHABLE", "demo-curation", source="farol")]; d, a = see(lst(ALL[0], ("s-hub", None, "demo-hub")), rows_); ok = st(a, "hub") == ("unreachable", "snapshot") == st(a, "curation")
+elif check == "live-machine":   # a outra máquina segue o retrato dela, com o mesmo id ou não; a daqui muda
+    os.makedirs(os.path.join(root, "state", "onion", "pulse-remote")); far = snap([srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", host="nb"), srow("s-x", "ACTIVE", "demo-ops", detail="demo-ops · harness: busy", host="nb")], name="state/onion/pulse-remote/nb.tsv")
+    sc = json.loads(json.dumps(scene)); sc["sources"]["nb"] = {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}; [x["binding"].update(source="nb") for x in sc["actors"] if x["id"] in ("hub", "ops")]
+    d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "busy", "demo-hub")), sc=sc); ok = st(a, "core") == ("idle", "live") and st(a, "hub") == ("idle", "snapshot") and st(a, "ops") == ("working", "snapshot") and d["sources"]["nb"]["status"] == "measured"
+    d, a = see(lst(*ALL), [*BASE[:1], srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", host="outra")]); ok = ok and st(a, "hub") == ("idle", "snapshot")
+elif check == "live-discover":   # o posto gerado de quem saiu fica «ausente», não some; e expira depois
+    for sc in (disc(), dict(disc(), sources={**scene["sources"], "nb": {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}})):
+        memory = {}; d, a = see(lst(*ALL[1:]), sc=sc, memory=memory); ok = st(a, "demo-core") == ("absent", "live") and "last_seen_at" in a["demo-core"] and st(a, "demo-hub") == ("idle", "live")
+        d, a = see(lst(*ALL[1:]), sc=dict(sc, discover=dict(sc["discover"], absent_after=100)), memory=memory); ok = ok and "demo-core" not in a
+        if not ok: break
+elif check == "live-rev":   # a revisão muda com o estado e com a fonte dele, não com a idade
+    r = lambda *x, **k: see(lst(*x, **k))[0]["rev"]; idle = [("s-core", "idle", "demo-core"), *ALL[1:]]; ok = r(*ALL) == r(*ALL, age=9) != r(*idle) and r(*ALL) != r(*ALL, age=400)
+elif check == "live-off":   # sem a lista (linha de comando, tour, --demo) a saída é a de antes
+    d = A.resolve(scene, snap(BASE), now=NOW)[0]; ok = "live" not in d and not any("state_from" in a for a in d["actors"])
+elif check == "live-dirs":   # a lista é a padrão mais a de cada pasta declarada, lida como no pulso
+    cfg("hub-cfg"); fake({"main": [proc("s-core", "busy", "demo-core")], "hub-cfg": [proc("s-hub", "idle", "demo-hub")]}); d = C.LiveStates(C.SessionCache())(NOW); ok = d["status"] == "measured" and {(r["ref"], r["status"], r["repo"]) for r in d["rows"]} == {("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub")}
+    os.environ["BATON_CONFIG_DIRS"] = f"{root}/hub-cfg:{root}/hub-cfg/ # nota"; ok = ok and C.config_dirs() == [f"{root}/hub-cfg"]; os.environ["CLAUDE_CONFIG_DIR"] = f"{root}/hub-cfg"; ok = ok and C.config_dirs() == []
+elif check == "live-partial":   # falta uma das listas, ou ela veio torta: não medida, sem dizer o caminho
+    good, ok = [proc("s-core", "busy", "demo-core")], True; cfg("hub-cfg")
+    for lists in ({"main": good}, {"hub-cfg": good}, {"main": good, "hub-cfg": "{"}, {"main": good, "hub-cfg": [7]}, {"main": good, "hub-cfg": [{"status": "busy"}]}):
+        fake(lists); d = C.LiveStates(C.SessionCache())(NOW); ok = ok and d["status"] == "unmeasured" and d["rows"] == [] and bool(d["reason"]) and "hub-cfg" not in d["reason"]
+    fake({"main": good, "sumiu": []}); open(os.path.join(baton, "config-dirs.tsv"), "w").write(f"{root}/sumiu\n"); ok = ok and C.LiveStates(C.SessionCache())(NOW)["status"] == "unmeasured"
+    os.unlink(os.path.join(baton, "config-dirs.tsv")); os.mkfifo(os.path.join(baton, "config-dirs.tsv")); ok = ok and "declaradas" in C.LiveStates(C.SessionCache())(NOW)["reason"]
+elif check == "live-twice":   # o mesmo id em duas linhas: vale o estado dito; na contradição, nenhum
+    fake({"main": [proc("s-a", "busy", "demo-core"), dict(proc("s-a", "x", "demo-core"), status=None), proc("s-b", "busy", "demo-hub"), proc("s-b", "idle", "demo-hub")]}); d = C.LiveStates(C.SessionCache())(NOW); ok = {r["ref"]: r["status"] for r in d["rows"]} == {"s-a": "busy", "s-b": None}
+elif check == "shape":   # uma fonte por tipo, com o id de ator e o posto que a cena usa; `since` só onde a fonte o sabe, e o motivo diz onde não
     commit(R["demo-hub"], pr(5, "novo"), 600); d = run(); where = {a["id"]: a["station"] for a in state()["actors"]}
     ok = not shape(d) and [(s["kind"], s["machine"], s["status"]) for s in d["sources"]] == [(k, None, "measured") for k in ("card", "pr", "merge")] and got(d, "card") == [("X-1", "in_progress"), ("X-2", "ready"), ("K-1", "ready")] and {i["kind"] for i in d["items"]} == {"card", "pr", "merge"} \
         and all(where[i["actor"]] == i["station"] for i in d["items"]) and set(d["totals"]) == set(where) and {i["state"]: bool(i["since"]) for i in d["items"]} == {"in_progress": True, "ready": False, "open": False, "merged": True} \
@@ -88826,7 +88890,27 @@ elif check.startswith("server-"):
             if src(d["work"], "merge")["reason"] != W.PENDING: return d
             time.sleep(0.05)
         return d
-    if check == "server-operator":
+    if check.startswith("server-live"):
+        cfg("hub-cfg"); tsv = snap(BASE); state_of = lambda status: fake({"main": [proc("s-core", status, "demo-core"), proc("s-hub", "idle", "demo-hub")], "hub-cfg": [proc("s-ops", "idle", "demo-ops")]}); core_of = lambda d: next(a for a in d["actors"] if a["id"] == "core")
+        def until(get, want, limit=16):
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < limit:
+                d = get()
+                if core_of(d)["state"] == want: return time.monotonic() - t0, d
+                time.sleep(0.2)
+            return 99, d
+    if check == "server-live":   # do estado novo na lista ao /api/state, até 12 s, no pior ponto do ciclo e com quem pergunta a cada 4 s; a curta leva a idade
+        state_of("busy"); get = serve(); t1, d = until(get, "working"); time.sleep(0.5); state_of("idle"); took, e = until(get, "idle"); short = get("?sig=" + e["rev"])
+        while short.get("same") is not True and took < 99: e = get(); short = get("?sig=" + e["rev"]); took += 0.01
+        print(f"tempo medido: {took:.1f} s"); ok = took <= 12 and core_of(d)["state_from"]["source"] == "live" and d["rev"] != e["rev"] and isinstance(short.get("live_age_s"), int) and "nome-da-sess" not in json.dumps(e)
+    elif check == "server-live-slow":   # quem pergunta de 4 em 4 s vê a mudança no primeiro pedido depois da leitura, não no segundo
+        state_of("busy"); get = serve(); until(get, "working"); get(); state_of("idle"); t0 = time.monotonic(); seen = None
+        while seen is None and time.monotonic() - t0 < 24:
+            time.sleep(4); seen = time.monotonic() - t0 if core_of(get())["state"] == "idle" else None
+        ok = seen is not None and seen <= 15
+    elif check == "server-live-demo":
+        ok = "live" not in serve(demo=True)() and "live" in serve()()
+    elif check == "server-operator":
         d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", url("demo-core", 7), url("demo-hub", 9)} and not shape(w)
     elif check == "server-public":   # nem título, nem id, nem repo, nem número: o bloco público é constante
         d = serve()(); ok = d["work"] == W.unmeasured(W.PUBLIC) and serve(demo=True, operator=True)()["work"] == W.unmeasured(C.DEMO)
@@ -88850,7 +88934,8 @@ WORKPY
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
-              server-operator server-public server-rev server-fails; do
+              server-operator server-public server-rev server-fails \
+              live-states live-queue live-parked live-new live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-partial live-twice server-live server-live-slow server-live-demo; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -88975,6 +89060,40 @@ server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo,
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt
 server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
 server-rev~scene_server.py~                    payload["work_ages"] = work_ages\n~
+live-states~adapter_baton_pulse.py~    if status == "busy":\n        cls = "ACTIVE"~    if False:\n        cls = "ACTIVE"
+live-states~adapter_baton_pulse.py~    elif not cls.startswith("IDLE_"):~    elif False:
+live-states~adapter_baton_pulse.py~            if not any(x.startswith("peers") for x in (r.get("source") or "").split("+")):~            if True:
+live-states~adapter_baton_pulse.py~            entry["state_from"] = {"source": "live" if by_list else "snapshot", "at": stamp["at"]~            entry["state_from"] = {"source": "live", "at": stamp["at"]
+live-queue~adapter_baton_pulse.py~if (row.get("queue") or "0") not in ("", "0") else~if False else
+live-queue~adapter_baton_pulse.py~if backlog not in ("", "—") else~if False else
+live-parked~adapter_baton_pulse.py~        if (r.get("class") or "").startswith("PARK"):~        if False:
+live-new~adapter_baton_pulse.py~        if s["status"] is not None and s["repo"] in seats:~        if s["status"] is not None and False:
+live-new~adapter_baton_pulse.py~        if s["status"] is not None and s["repo"] in seats:~        if s["status"] is not None:
+live-failed~adapter_baton_pulse.py~        elif not snap["at"] or live["ts"] < _iso_to_ts(snap["at"]):~        elif False:
+live-failed~adapter_baton_pulse.py~    out = {k: live[k] for k in ("status", "at", "age_s", "reason")}~    out = dict({k: live[k] for k in ("status", "at", "age_s", "reason")}, status="measured")
+live-degraded~adapter_baton_pulse.py~        if rows is None or frozen:~        if rows is None:
+live-unclear~adapter_baton_pulse.py~            if not any(x.startswith("peers") for x in (r.get("source") or "").split("+")):~            if False:
+live-unclear~adapter_baton_pulse.py~        elif s["status"] is None:~        elif s["status"] is None and s.update(status="idle"):
+live-machine~adapter_baton_pulse.py~        if live is not None and machine is None:~        if live is not None:
+live-machine~adapter_baton_pulse.py~        if r.get("kind") != "session" or r.get("host") not in (None, "", this_host()):~        if r.get("kind") != "session":
+live-discover~adapter_baton_pulse.py~            _remember(scene, rows, memory, seen_at)\n~
+live-discover~adapter_baton_pulse.py~    if before:\n~    if False:\n
+live-rev~adapter_baton_pulse.py~[[a["id"], a["station"], a["state"], a["class"], a["matches"], a.get("sessions"), a["state_from"]["source"], a["row"]] for a in result["actors"]]~[]
+live-rev~adapter_baton_pulse.py~a["state_from"]["source"], a["row"]~a["state_from"], a["row"]
+live-off~adapter_baton_pulse.py~        if "live" in result:~        result.setdefault("live", dict(result, status="unmeasured"))\n        if True:
+live-dirs~scene_calls.py~[(None, self.main), *self.dirs.items()]~[(None, self.main)]
+live-dirs~scene_calls.py~CLAUDE_CONFIG_DIR=config) if config else None~X=config) if config else None
+live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [default]:
+live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [*map(os.path.realpath, out)]:
+live-partial~scene_calls.py~            if got is None:   #~            if got is None and path: continue\n            if got is None:   #
+live-partial~scene_calls.py~if path is None or os.path.isdir(path) else None~
+live-partial~scene_calls.py~                if not isinstance(sid, str) or not sid:\n~                if not sid: continue\n                if False:\n
+live-twice~scene_calls.py~if len(known) == 1 else (None, "")~if known else (None, "")
+live-twice~scene_calls.py~            known = {x for x in seen if x[0]}~            known = set(seen)
+server-live~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 15.0
+server-live~scene_server.py~, **live_age}~}
+server-live-slow~scene_calls.py~        if start:\n            threading~        if False:\n            threading
+server-live-demo~scene_server.py~None if demo else scene_calls.LiveStates(~scene_calls.LiveStates(
 server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})
 KW
   fi

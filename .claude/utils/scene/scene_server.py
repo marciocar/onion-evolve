@@ -32,6 +32,8 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     pública, sem "label"; só --operator a leva, e ele só rege este bloco e o "work": o resto do /api/state é igual com ou sem ele. As perguntas são
     relidas no máximo a cada 2,5 s (scene_calls.AskCache). A lista de sessões é lida em segundo plano (scene_calls.SessionCache),
     e o /api/scene não a pede. A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
+  - /api/state corrige o estado das sessões desta máquina pela lista viva (KG-vps-746): "live" diz se ela valeu, e cada ator diz em
+    "state_from" de onde veio o estado. A resposta curta traz "live_age_s". A --demo não a lê;
   - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
     e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. A resposta curta traz "work_ages", na ordem
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
@@ -46,6 +48,7 @@ import json
 import os
 import sys
 import threading
+import time
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -97,6 +100,7 @@ def _json_bytes(obj, **kw):
 def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False, salt=scene_calls.SALT, repo=None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
+    live_reader = None if demo else scene_calls.LiveStates(sessions_reader)
     work_reader = scene_work.Reader(repo) if operator and not demo else None
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
@@ -108,8 +112,9 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
 
     def state_payload(calls=True):
         try:
+            live = live_reader(time.time()) if live_reader else None   # fora da trava: a primeira leitura pode levar 1 s
             with lock:
-                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, memory=memory)
+                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, memory=memory, live=live)
         except Exception as exc:  # noqa: BLE001
             # Falha do adaptador não derruba a rota (KG-76): o .meta fora de UTF-8 levantava UnicodeDecodeError aqui e
             # o socketserver fechava a conexão sem resposta. Hoje o adaptador trata esse caso; esta rede pega o próximo
@@ -274,8 +279,9 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                 if sig and sig == payload["rev"]:
                     calls_ages = [s["age_s"] for s in payload["calls"]["sources"]]
                     work_ages = [s["age_s"] for s in payload["work"]["sources"]]
+                    live_age = {"live_age_s": payload["live"]["age_s"]} if payload.get("live") else {}
                     ages = {k: v.get("age_s") for k, v in (payload.get("sources") or {}).items()}
-                    payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
+                    payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {}), **live_age}
                     payload["calls_ages"] = calls_ages
                     payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
