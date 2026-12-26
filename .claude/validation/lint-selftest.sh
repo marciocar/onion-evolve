@@ -64265,7 +64265,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
 
   # (r) QUEM LÊ O ARQUIVO MUDADO (SAC-1642, 2026-12-25): o #2009 mudou o baton-pulse.sh e a scene, que o lê, ficou vermelha
   #   na main. A bancada do sandbox só devolve o mapa de map.tsv (rc de map.rc); o helper é o REAL ou um mutante dele.
-  local _rd _rr _ro _rm; _rd="$(mktemp -d)"; _rm="${_rd}/mut.sh"
+  local _rd _rr _ro _rm _r8d; _rd="$(mktemp -d)"; _rm="${_rd}/mut.sh"
   (
     mkdir -p "${_rd}/r" && cd "${_rd}/r" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p .claude/validation .claude/commands/meta .claude/commands/common/prompts .claude/hooks docs/onion ops/testing lib
@@ -64401,22 +64401,26 @@ PYM
   # (r8) QUEM CHAMA A AUXILIAR MUDADA (KG-vps-742, 2026-12-26): a auxiliar escrita antes da sua família caía na anterior.
   #   A bancada do sandbox: _aux é chamada pela beta através da _outer; o heredoc da gama tem um «solta() {» na coluna 0,
   #   nome que a delta cita sem chamar função nenhuma. (r8c) os tetos são por classe: quem chama não tira vaga de quem lê.
-  _r8_bench() {  # <linha dentro da _aux> <linha dentro do heredoc> → grava a bancada do sandbox
+  #   (r8d) a epsilon tem «_fake() {» e «}» na coluna 0 dentro de uma string, antes de chamar a _aux (o caso real é a
+  #   a2a_verify). (r8e) a _haux tem «}» na coluna 0 dentro de um heredoc, e quem a chama é uma função de uma linha.
+  _r8_bench() {  # <linha dentro da _aux> <linha dentro do heredoc> [linha do fim da _haux] → grava a bancada do sandbox
     { printf '[ "${1:-}" = --map ] && { cat "%s/map.tsv"; exit "$(cat "%s/map.rc")"; }\n' "${_rd}" "${_rd}"
       printf '%s\n' 'run_alfa_selftests() {' '  echo a' '}' '_aux() {' "  echo $1" '}' '_outer() {' '  _aux' '}' \
         'run_beta_selftests() {' '  _outer' '}' 'run_gama_selftests() {' '  cat <<'"'EOS'" 'solta() {' "  echo $2" '}' 'EOS' '}' \
-        'run_delta_selftests() {' '  echo solta' '}'; } > "${_rd}/r/.claude/validation/lint-selftest.sh"
+        'run_delta_selftests() {' '  echo solta' '}' '_haux() {' "  cat <<'X'" '}' 'X' "  echo ${3:-w1}" '}' '_one() { _haux; }' \
+        'run_epsilon_selftests() {' "  bash -c 'echo" '_fake() { :; }; echo' '}' "'" '  _aux' '}' \
+        'run_zeta_selftests() {' '  _one' '}'; } > "${_rd}/r/.claude/validation/lint-selftest.sh"
   }
-  _r8_read() {  # <sut> <linha da _aux> <linha do heredoc> [arquivo] → o mesmo contrato do _pr_read
-    _rr=0; ( cd "${_rd}/r" && git reset -q --hard ) >/dev/null 2>&1; _r8_bench "$2" "$3"; [ -z "${4:-}" ] || printf 'y\n' >> "${_rd}/r/$4"
+  _r8_read() {  # <sut> <linha da _aux> <linha do heredoc> [arquivo] [linha da _haux] → o mesmo contrato do _pr_read
+    _rr=0; ( cd "${_rd}/r" && git reset -q --hard ) >/dev/null 2>&1; _r8_bench "$2" "$3" "${5:-w1}"; [ -z "${4:-}" ] || printf 'y\n' >> "${_rd}/r/$4"
     _ro="$(cd "${_rd}/r" && git add -A && bash "$1" 2>"${_rd}/err")" || _rr=$?
   }
   printf 'zz\tzz\n' > "${_rd}/map.tsv"; _r8_bench x1 y1
-  ( cd "${_rd}/r" && printf 'beta\t500\ncara\t590\njuiz\t290\n' > ops/testing/selftest-family-times.tsv && git add -A && git commit -qm aux \
+  ( cd "${_rd}/r" && printf 'epsilon\t0\nbeta\t500\ncara\t590\njuiz\t290\n' > ops/testing/selftest-family-times.tsv && git add -A && git commit -qm aux \
     && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
   _r8_read "${sut}" x2 y1
-  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,beta" ]; then
-    record_pass "preflight-families: (r8) auxiliar mudada escolhe a família que a chama, por outra auxiliar inclusive, além da anterior; as demais ficam fora"
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon,beta" ]; then
+    record_pass "preflight-families: (r8) auxiliar mudada escolhe a família que a chama, por outra auxiliar inclusive e depois de string com «nome() {» (r8d), além da anterior; as demais ficam fora"
   else record_fail "preflight-families: (r8)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
   if _pr_mut r8-MUT 'print(",".join(sorted(callers - out)))' 'print("")'; then
     _r8_read "${_rm}" x2 y1
@@ -64425,20 +64429,35 @@ PYM
   fi
   if _pr_mut r8-MUT2 '            else: todo.append(n)' '            else: pass'; then
     _r8_read "${_rm}" x2 y1
-    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8-MUT2) sem seguir a auxiliar que chama a auxiliar a beta some — (r8) é load-bearing"
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon" ]; then record_pass "preflight-families: (r8-MUT2) sem seguir a auxiliar que chama a auxiliar a beta some — (r8) é load-bearing"
     else record_fail "preflight-families: (r8-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
   _r8_read "${sut}" x1 y2
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,gama" ]; then
     record_pass "preflight-families: (r8b) «nome() {» dentro de heredoc não é auxiliar: só a família dona da linha entra"
   else record_fail "preflight-families: (r8b)" "rc=${_rr} lista=[${_ro}]"; fi
-  if _pr_mut r8b-MUT 'if lines[k].strip() == h.group(1): i = k; break' 'pass'; then
+  if _pr_mut r8b-MUT '    i = end + 1' '    i += 1'; then
     _r8_read "${_rm}" x1 y2
-    if [[ ",${_ro}," == *",delta,"* ]]; then record_pass "preflight-families: (r8b-MUT) sem pular o heredoc a delta, que só cita o nome, entra — (r8b) é load-bearing"
+    if [[ ",${_ro}," == *",delta,"* ]]; then record_pass "preflight-families: (r8b-MUT) sem pular o corpo já lido a delta, que só cita o nome, entra — (r8b) é load-bearing"
     else record_fail "preflight-families: (r8b-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
+  _r8_read "${sut}" x1 y1 "" w2
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta,zeta" ]; then
+    record_pass "preflight-families: (r8e) «}» de heredoc na coluna 0 não encerra a auxiliar, e função de uma linha conta como quem chama"
+  else record_fail "preflight-families: (r8e)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r8d-MUT 'if parses(i, k): end = k; break' 'end = k; break'; then
+    _r8_read "${_rm}" x2 y1; _r8d="${_ro}"; _r8_read "${_rm}" x1 y1 "" w2
+    if [ "${_r8d}" = "shell_pipefail_robustness,alfa,beta" ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then
+      record_pass "preflight-families: (r8d-MUT) cortar no 1º «}» sem o bash perde a epsilon e a zeta — (r8), (r8d) e (r8e) são load-bearing"
+    else record_fail "preflight-families: (r8d-MUT)" "epsilon=[${_r8d}] zeta=[${_ro}]"; fi
+  fi
+  if _pr_mut r8e-MUT '[lines[i][m.end():]] + ' ''; then
+    _r8_read "${_rm}" x1 y1 "" w2
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then record_pass "preflight-families: (r8e-MUT) sem ler a linha do cabeçalho a função de uma linha não chama ninguém — (r8e) é load-bearing"
+    else record_fail "preflight-families: (r8e-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
   printf 'cara\tlib/a.sh\njuiz\t.claude/validation/lint-selftest.sh\n' > "${_rd}/map.tsv"; _r8_read "${sut}" x2 y1 lib/a.sh
-  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,beta,juiz,cara" ] && ! grep -q 'fora do teto' "${_rd}/err"; then
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon,beta,juiz,cara" ] && ! grep -q 'fora do teto' "${_rd}/err"; then
     record_pass "preflight-families: (r8c) tetos por classe: 500 s de quem chama, 290 s de quem lê a bancada e 590 s de quem lê o arquivo cabem juntos"
   else record_fail "preflight-families: (r8c)" "rc=${_rr} lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
   if _pr_mut r8c-MUT 'if (!over) s[$1] += $2;' 'if (!over) { s[1] += $2; s[2] += $2; s[3] += $2 };'; then
