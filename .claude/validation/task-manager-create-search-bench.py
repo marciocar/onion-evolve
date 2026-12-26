@@ -326,6 +326,186 @@ def c_balance(tm=None):
     return ""
 
 
+class LocalWorld(World):
+    """O saldo com o armazém local (SAC-1653): provider FALSO (o STUB) num arquivo à parte e um armazém local de
+    descarte em TM_LOCAL_ROOT, semeado pelo kg.py de verdade. Nunca o armazém real nem a rede."""
+
+    def __init__(self, tm=None, provider="neg"):
+        super().__init__(tm)
+        self.tm = tm or TM_DIR
+        self.local = os.path.join(self.base, "tm-local")
+        self.exe = os.path.join(self.base, "provider.py")
+        with open(self.exe, "w", encoding="utf-8") as fh:
+            fh.write(STUB)
+        self.extra_env = {"TM_LOCAL_ROOT": self.local, "STUB_LIST": provider}
+
+    def py(self, script, *args, **env):
+        e = {k: v for k, v in os.environ.items()
+             if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_", "ONION_KG_CORPUS", "STUB_"))}
+        e.update({"TASK_MANAGER_PROVIDER": "kg", "TM_ENV_FILE": os.path.join(self.base, "sem-config"),
+                  "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": self.state, "STUB_LOG": self.log, **self.extra_env, **env})
+        p = subprocess.run(["python3", "-I", "-B", script, *args], capture_output=True, text=True, env=e, timeout=120,
+                           cwd=self.repo)
+        return p.returncode, p.stdout, p.stderr.strip()
+
+    def seed_card(self, store, title):
+        rc, out, err = self.py(os.path.join(self.tm, "adapters", "kg.py"), "item.create", "--title", title,
+                               KG_TASKS_ROOT=store)
+        if rc != 0:
+            raise RuntimeError(f"semente local rc {rc}: {err[:150]}")
+        return json.loads(out)["identifier"]
+
+    def seed_local(self, n=3, sent=0):
+        """n cards pendentes e `sent` já enviados (com o id remoto no registro de entrega)."""
+        keys = [self.seed_card(os.path.join(self.local, "store"), f"Local {i}") for i in range(n + sent)]
+        os.makedirs(os.path.join(self.local, "delivery"))
+        for k in keys[n:]:
+            with open(os.path.join(self.local, "delivery", f"{k}.json"), "w", encoding="utf-8") as fh:
+                json.dump({"remote": "S-0", "status": "sent", "dirty": False}, fh)
+        return keys
+
+    def measure(self, *args, exe=None, **env):
+        rc, out, err = self.py(os.path.join(self.tm, "backlog-balance.py"), "measure", "--exe-kind", "py", "--exe",
+                               exe or self.exe, *args, **env)
+        return rc, (json.loads(out) if rc == 0 and "--json" in args else out), err
+
+
+def _nums(res):
+    return tuple((res or {}).get(k) for k in ("open_real", "open_visible", "open_archived", "open_local", "balance_7d"))
+
+
+def c_local_sum(tm=None):
+    w = LocalWorld(tm)
+    rc, res, err = w.measure("--json")
+    if rc != 0 or _nums(res) != (3, 3, 0, 0, -2) or os.path.exists(w.local):
+        return f"sem armazém são zero cards locais, sem erro e sem criar a pasta: rc {rc}, {_nums(res)} ({err[:140]})"
+    w.seed_local(3, sent=1)
+    rc, res, err = w.measure("--json")
+    if rc != 0 or _nums(res) != (6, 6, 0, 3, 1):
+        return f"3 pendentes somam e o enviado não conta de novo: rc {rc}, {_nums(res)} ({err[:140]})"
+    for extra in ([], ["--pulse"]):
+        rc, out, err = w.measure(*extra)
+        if rc != 0 or "3 no provider + 3 só no armazém local" not in out or len(out.strip().splitlines()) != 1:
+            return f"o texto {extra} tem de dizer as duas fontes numa linha: rc {rc}, {out!r} ({err[:120]})"
+    return ""
+
+
+def c_local_brake(tm=None):
+    w = LocalWorld(tm)   # só o provider: saldo −2, o freio solta
+    w.seed_local(3)      # com o local: saldo +1, o freio segura
+    rc, out, err = w.py(os.path.join(w.tm, "create-search-gate.py"), "kg", "py", w.exe, "item.create", "--title",
+                        BRAKE_T, "--origin", "achado")
+    res = json.loads(out) if out.strip() else {}
+    if rc != 1 or res.get("gate") != "create-brake" or res.get("balance_7d") != 1 or w.stub_creates():
+        return f"o freio tem de ver o saldo com o local (+1): rc {rc}, {res} ({err[:160]})"
+    return ""
+
+
+def c_local_unreadable(tm=None):
+    def bad(w, what):
+        rc, _, err = w.measure("--json")
+        cached = os.path.isdir(os.path.join(w.state, "onion", "backlog-balance"))
+        return "" if rc == 2 and "NÃO MEDI" in err and "armazém local" in err and not cached else (
+            f"{what} tem de ser NÃO MEDI rc 2, sem cache: rc {rc}, cache {cached} ({err[:140]})")
+    w = LocalWorld(tm)
+    with open(w.local, "w", encoding="utf-8") as fh:   # um ARQUIVO onde o armazém quer uma pasta (vale até para o root)
+        fh.write("x")
+    msg = bad(w, "armazém que não se lista")
+    if msg:
+        return msg
+    w = LocalWorld(tm)
+    keys = w.seed_local(2)
+    entry = os.path.join(w.local, "delivery", f"{keys[0]}.json")
+    with open(entry, "w", encoding="utf-8") as fh:
+        fh.write("{torto")
+    msg = bad(w, "local.pending com rc ≠ 0")
+    if msg:
+        return msg
+    os.remove(entry)
+    with open(os.path.join(w.local, "store", "cards", f"{keys[0].lower()}.kg.yaml"), "w", encoding="utf-8") as fh:
+        fh.write("nodes: [")   # o item.list do kg pula este card com rc 0
+    return bad(w, "card local ilegível")
+
+
+def c_local_torn(tm=None):
+    # troca o quota-fallback.py por saídas tortas: sempre numa CÓPIA da árvore, nunca no TM_DIR do repo
+    w = LocalWorld(tm or build_tree(os.path.join(tempfile.mkdtemp(dir=SCRATCH), "tree")))
+    qf = os.path.join(w.tm, "quota-fallback.py")
+    with open(qf, encoding="utf-8") as fh:
+        saved = fh.read()
+    try:
+        for out in ("{torto", "[]", '{"issues": []}', '{"issues": {}, "unreadable": []}',
+                    '{"issues": [7], "unreadable": []}', '{"issues": [{"identifier": "KG-1"}], "unreadable": []}',
+                    '{"issues": [{"identifier": "KG-1", "createdAt": "2026-12-26T00:00:00"}], "unreadable": []}'):
+            with open(qf, "w", encoding="utf-8") as fh:
+                fh.write(f"print({out!r})\n")
+            rc, _, err = w.measure("--json")
+            if rc != 2 or "NÃO MEDI" not in err:
+                return f"local.pending torto ({out}) tem de ser NÃO MEDI rc 2: rc {rc} ({err[-140:]})"
+    finally:
+        with open(qf, "w", encoding="utf-8") as fh:
+            fh.write(saved)
+    return ""
+
+
+def c_local_cache(tm=None):
+    w = LocalWorld(tm)
+    w.seed_local(3)
+    w.measure("--json")
+    rc, res, err = w.measure("--json", "--max-age", "3600")
+    if rc != 0 or not res["source"].startswith("cache") or _nums(res) != (6, 6, 0, 3, 1):
+        return f"o cache com a soma tem de valer: rc {rc}, {res} ({err[:120]})"
+    d = os.path.join(w.state, "onion", "backlog-balance")
+    path = os.path.join(d, os.listdir(d)[0])
+    with open(path, encoding="utf-8") as fh:
+        old = json.load(fh)
+    del old["open_local"]   # a forma gravada antes da soma, ou por um checkout antigo do mesmo repo
+    old.update(open_real=3, open_visible=3, balance_7d=-2)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(old, fh)
+    rc, res, err = w.measure("--json", "--max-age", "3600")
+    if rc != 0 or res["source"] != "leitura nova" or _nums(res) != (6, 6, 0, 3, 1):
+        return f"cache sem open_local foi aceito como se tivesse a soma: rc {rc}, {_nums(res)} {res and res['source']}"
+    return ""
+
+
+def c_local_is_provider(tm=None):
+    w = LocalWorld(tm)
+    w.seed_local(3)
+    kg = os.path.join(w.tm, "adapters", "kg.py")
+    rc, res, err = w.measure("--json", exe=kg, KG_TASKS_ROOT=os.path.join(w.local, "store"))
+    if rc != 0 or _nums(res) != (3, 3, 0, 0, 3):
+        return f"o provider que lê o próprio armazém local não soma duas vezes: rc {rc}, {_nums(res)} ({err[:140]})"
+    other = os.path.join(w.base, "outro")
+    w.seed_card(other, "Outro armazém, mesmo KG-1")
+    rc, res, err = w.measure("--json", exe=kg, KG_TASKS_ROOT=other)
+    if rc != 0 or _nums(res) != (4, 4, 0, 3, 4):
+        return f"KG-1 de outro armazém é outro card e soma: rc {rc}, {_nums(res)} ({err[:140]})"
+    return ""
+
+
+def c_local_issues(tm=None):
+    w = LocalWorld(tm)
+    w.seed_local(2)
+    bb = os.path.join(w.tm, "backlog-balance.py")
+    card = {"createdAt": "2026-12-16T00:00:00Z", "state": {"type": "backlog"}}
+    files = {"i.json": {"issues": [dict(card, identifier="B-1")], "truncated": False, "include_archived": True},
+             "l.json": {"issues": [dict(card, identifier="KG-1")], "unreadable": []}}
+    for n, d in files.items():
+        with open(os.path.join(w.base, n), "w", encoding="utf-8") as fh:
+            json.dump(d, fh)
+    base = ["measure", "--json", "--issues", os.path.join(w.base, "i.json"), "--now", "2026-12-17T00:00:00Z"]
+    rc, out, err = w.py(bb, *base)
+    if rc != 0 or _nums(json.loads(out)) != (1, 1, 0, None, 1):
+        return f"--issues não lê o armazém (open_local null): rc {rc}, {out[:200]} ({err[:120]})"
+    rc, out, err = w.py(bb, *base, "--local-issues", os.path.join(w.base, "l.json"))
+    if rc != 0 or _nums(json.loads(out)) != (2, 2, 0, 1, 2):
+        return f"--local-issues soma o arquivo: rc {rc}, {out[:200]} ({err[:120]})"
+    rc, _, err = w.measure("--json", "--local-issues", os.path.join(w.base, "l.json"))
+    if rc != 2 or "--local-issues só vale com --issues" not in err:
+        return f"--local-issues ao vivo tem de recusar rc 2: rc {rc} ({err[:120]})"
+    return ""
+
 
 def c_candidate(tm=None):
     w = World(tm)
@@ -622,6 +802,13 @@ CASES = [
     ("brakefail", "saldo que não se mede (falha ou lista truncada): LACUNA rc 2, nada criado", c_brake_unmeasured),
     ("brakenolist", "executável sem item.list: lacuna declarada, sem freio", c_brake_nolist),
     ("balance", "backlog-balance.py: arquivado aberto conta, semanas e saldo certos; truncada ou sem arquivados = NÃO MEDI", c_balance),
+    ("localsum", "o saldo soma os pendentes do armazém local, o enviado não conta de novo, sem armazém é zero (SAC-1653)", c_local_sum),
+    ("localbrake", "o freio segura pelo saldo que só é positivo com o armazém local", c_local_brake),
+    ("localunread", "armazém que não se lista, rc ≠ 0 ou card local ilegível: NÃO MEDI rc 2, sem cache", c_local_unreadable),
+    ("localtorn", "saída torta do local.pending: NÃO MEDI rc 2", c_local_torn),
+    ("localcache", "cache gravado sem a soma não vale; com a soma vale", c_local_cache),
+    ("localkg", "provider que é o próprio armazém não soma duas vezes; mesmo id de outro armazém soma", c_local_is_provider),
+    ("localissues", "--issues não lê o armazém real; --local-issues soma um arquivo e só vale com --issues", c_local_issues),
 ]
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
@@ -686,6 +873,29 @@ MUTANTS = [
     ("arquivado aberto some", "backlog-balance.py",
      '    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]',
      '    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED and not i.get("archivedAt")]', "balance"),
+    ("local não soma", "backlog-balance.py", 'issues=data["issues"] + extra)', 'issues=data["issues"])', "localsum"),
+    ("freio cego ao local", "backlog-balance.py", 'issues=data["issues"] + extra)', 'issues=data["issues"])', "localbrake"),
+    ("enviado conta de novo", "quota-fallback.py", 'for c, e in cards.values() if not e.get("remote")]',
+     "for c, e in cards.values()]", "localsum"),
+    ("texto com uma fonte", "backlog-balance.py", 'f"abertos; {where})', 'f"abertos)', "localsum"),
+    ("rc do local ignorado", "backlog-balance.py", '    if r.returncode != 0:\n        raise Unmeasured(f"o armazém local',
+     '    if r.returncode != 0:\n        return {"issues": [], "unreadable": []}\n        raise Unmeasured(f"o armazém local', "localunread"),
+    ("ilegível ignorado", "backlog-balance.py", '    if local["unreadable"]:', "    if False:", "localunread"),
+    ("armazém sem acesso vira vazio", "quota-fallback.py", '            return [], [f"{self.root}: {type(e).__name__}"]',
+     "            return [], []", "localunread"),
+    ("card pulado calado", "quota-fallback.py", "unreadable + sorted(k for k in keys if k not in cards)", "unreadable", "localunread"),
+    ("JSON torto do local vira zero", "backlog-balance.py",
+     '        raise Unmeasured(f"o armazém local não se leu: local.pending devolveu',
+     '        return {"issues": [], "unreadable": []}\n        raise Unmeasured(f"o armazém local não se leu: local.pending devolveu', "localtorn"),
+    ("card torto derruba", "backlog-balance.py", "    except (ValueError, TypeError, AttributeError, KeyError) as e:",
+     "    except ImportError as e:", "localtorn"),
+    ("cache velho aceito", "backlog-balance.py", 'if isinstance(c.get("open_local"), int) and 0 <=', "if 0 <=", "localcache"),
+    ("provider kg conta duas vezes", "backlog-balance.py", ' if (c["identifier"], c["createdAt"]) not in seen]', "]", "localkg"),
+    ("deduz só pelo id", "backlog-balance.py", 'if (c["identifier"], c["createdAt"]) not in seen]',
+     'if c["identifier"] not in {i for i, _ in seen}]', "localkg"),
+    ("--issues lê o armazém real", "backlog-balance.py", "        local = None\n", "        local = _local()\n", "localissues"),
+    ("--local-issues ao vivo aceito", "backlog-balance.py",
+     '        if opts.get("--local-issues") and not opts.get("--issues"):', "        if False:", "localissues"),
 ]
 
 
