@@ -312,8 +312,8 @@ jobs:
         # SUBIDO para v1.0.298 (bbf0250c; a tag anotada é e64b670f) em 2026-12-26 (SAC-1660), por decisão do maestro: 13 commits
         # (v1.0.290..v1.0.298), CLI 2.1.332 -> 2.1.345, SDK 0.3.337. Medido no compare 4411a9e9...bbf0250c: o action.yml da raiz
         # é o mesmo byte a byte, logo entradas e saídas não mudam. O que muda: a volta da config da base ficou mais estrita e
-        # para o run se não puder voltar com segurança (#2139), e as ferramentas de arquivo não editam o ~/.mix (#2135). A prova
-        # do pin é o PR SEGUINTE (este edita o workflow e a action se auto-pula). Antes:
+        # para o run se não puder voltar com segurança (#2132 e #2139); as ferramentas de arquivo não editam o ~/.mix (#2135); e sobem
+        # dependências com aviso de segurança (#2131). A prova do pin é o PR SEGUINTE (este edita o workflow e a action se auto-pula). Antes:
         # SUBIDO para v1.0.290 (4411a9e9; a tag anotada é 7558e61c) em 2026-11-25 (SAC-432), pelo aviso do session-currency-check:
         # 6 commits (v1.0.287..v1.0.290), CLI 2.1.330 -> 2.1.332, SDK 0.3.332. Medido no compare acfe7992...4411a9e9: a seção
         # `outputs:` do action.yml não muda e nenhum input usado aqui muda. O allow_fork_prs passa a ter default "false" (#2114),
@@ -502,8 +502,8 @@ jobs:
         # SUBIDO para v1.0.298 (bbf0250c; a tag anotada é e64b670f) em 2026-12-26 (SAC-1660), por decisão do maestro: 13 commits
         # (v1.0.290..v1.0.298), CLI 2.1.332 -> 2.1.345, SDK 0.3.337. Medido no compare 4411a9e9...bbf0250c: o action.yml da raiz
         # é o mesmo byte a byte, logo entradas e saídas não mudam. O que muda: a volta da config da base ficou mais estrita e
-        # para o run se não puder voltar com segurança (#2139), e as ferramentas de arquivo não editam o ~/.mix (#2135). A prova
-        # do pin é o PR SEGUINTE (este edita o workflow e a action se auto-pula). Antes:
+        # para o run se não puder voltar com segurança (#2132 e #2139); as ferramentas de arquivo não editam o ~/.mix (#2135); e sobem
+        # dependências com aviso de segurança (#2131). A prova do pin é o PR SEGUINTE (este edita o workflow e a action se auto-pula). Antes:
         # SUBIDO para v1.0.290 (4411a9e9; a tag anotada é 7558e61c) em 2026-11-25 (SAC-432), pelo aviso do session-currency-check:
         # 6 commits (v1.0.287..v1.0.290), CLI 2.1.330 -> 2.1.332, SDK 0.3.332. Medido no compare acfe7992...4411a9e9: a seção
         # `outputs:` do action.yml não muda e nenhum input usado aqui muda. O allow_fork_prs passa a ter default "false" (#2114),
