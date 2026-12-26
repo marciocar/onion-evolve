@@ -16,7 +16,8 @@ Contrato (o tm.sh e o create-search-gate.py chamam `quota-fallback.py <provider>
     segue pendente · 3 o provider segue sem espaço (parou ali; o resto segue pendente);
   · local.pending: os cards locais ainda não enviados (o portão de busca do item.create e o saldo do backlog leem
     daqui). «unreadable» nomeia o que há no disco e a leitura não trouxe: a lista está incompleta, e quem conta não
-    pode somar (SAC-1653). Sem armazém, as duas listas vêm vazias;
+    pode somar (SAC-1653). «delivery_uuid» é o id com que o card sobe: quem soma o local ao provider reconhece por ele o
+    que já chegou lá e ainda não foi marcado aqui. Sem armazém, as duas listas vêm vazias;
   · o resto é repassado ao executável sem tocar.
 
 Onde grava: ${XDG_STATE_HOME:-~/.local/state}/onion/tm-local/<repo>-<hash do git common dir>/ (pasta 0700), um armazém
@@ -260,7 +261,7 @@ class Local:
             os.listdir(store)
             names = os.listdir(os.path.join(store, "cards"))
         except FileNotFoundError:
-            return [], []
+            return [], ([f"{self.root}: symlink sem destino"] if os.path.islink(self.root) else [])
         except OSError as e:
             return [], [f"{self.root}: {type(e).__name__}"]
         keys = [n[:-len(".kg.yaml")] for n in names if n.endswith(".kg.yaml")]
@@ -970,7 +971,7 @@ def main(argv):
         local = Local()
         keys, unreadable = local.on_disk()   # antes da leitura: card que nasce no meio não vira «ilegível»
         cards = local.cards()
-        emit({"issues": [c for c, e in cards.values() if not e.get("remote")],
+        emit({"issues": [{**c, "delivery_uuid": e.get("uuid")} for c, e in cards.values() if not e.get("remote")],
               "unreadable": unreadable + sorted(k for k in keys if k not in cards)})
         return 0
     if verb in ("item.read", "hierarchy.subtask_list") or (args and KEY_RE.match(args[0])):

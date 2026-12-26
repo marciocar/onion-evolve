@@ -24,6 +24,8 @@ Lista truncada ou sem os arquivados, armazém local ilegível, com card ilegíve
 nunca um número menor. Sem armazém (adotante novo) = zero cards locais, sem erro.
 Não conta duas vezes: o local.pending já tira o que subiu; e quando o provider ativo lê o próprio armazém (kg), o mesmo
 card sai das duas fontes com o mesmo id E o mesmo createdAt, e conta uma vez (só o id não basta: dois armazéns têm KG-1).
+Card que chegou ao provider e ainda não foi marcado no local (envio que caiu, ou sync entre as duas leituras) se reconhece
+pelo delivery_uuid, que é o id dele lá, e vale o do provider.
 
 Cache: o resultado vai para ${XDG_STATE_HOME:-~/.local/state}/onion/backlog-balance/<repo>.json (0600, escrita
 atômica) com o instante da medida; `--max-age S` aceita o cache mais novo que S segundos (o freio usa 3600). Falha
@@ -104,7 +106,8 @@ def _local():
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Unmeasured(f"o armazém local não se leu: {e}")
     if r.returncode != 0:
-        raise Unmeasured(f"o armazém local não se leu: local.pending saiu rc {r.returncode}: {r.stderr.strip()[:200]}")
+        raise Unmeasured(f"o armazém local não se leu: local.pending saiu rc {r.returncode}: "
+                         f"{' '.join(r.stderr.split())[-300:]}")   # numa linha e pelo fim: o pulso só mostra a última
     try:
         return json.loads(r.stdout)
     except ValueError as e:
@@ -125,7 +128,9 @@ def merge_local(data, local):
         if any(_ts(c["createdAt"]).tzinfo is None for c in local["issues"]):
             raise ValueError("createdAt sem fuso")
         seen = {(i.get("identifier"), i.get("createdAt")) for i in data["issues"]}
-        extra = [dict(c, _local=True) for c in local["issues"] if (c["identifier"], c["createdAt"]) not in seen]
+        there = {i["id"] for i in data["issues"] if i.get("id")}
+        extra = [dict(c, _local=True) for c in local["issues"]
+                 if (c["identifier"], c["createdAt"]) not in seen and c.get("delivery_uuid") not in there]
     except (ValueError, TypeError, AttributeError, KeyError) as e:
         raise Unmeasured(f"card torto na leitura do armazém local: {type(e).__name__}: {e}")
     return dict(data, issues=data["issues"] + extra)
@@ -139,7 +144,6 @@ def compute(data, now, weeks=4):
     if data.get("include_archived") is not True:
         raise Unmeasured("a lista veio sem os arquivados: os abertos arquivados ficariam fora")
     iss = data["issues"]
-    opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]
 
     def closed_at(i):
         # o provider que não dá completedAt/canceledAt (o kg local) fecha pela última atualização do card fechado:
@@ -150,10 +154,13 @@ def compute(data, now, weeks=4):
 
     rows = []
     try:
+        opened = [i for i in iss if ((i.get("state") or {}).get("type")) not in CLOSED]
         created_ts = [_ts(i.get("createdAt")) for i in iss]
         closed_ts = [closed_at(i) for i in iss]
+        if any(t and t.tzinfo is None for t in created_ts + closed_ts):
+            raise ValueError("data sem fuso")
     except (ValueError, TypeError, AttributeError) as e:
-        raise Unmeasured(f"data ilegível num card: {e}")
+        raise Unmeasured(f"data ou estado ilegível num card: {e}")
     for k in range(weeks):
         hi, lo = now - dt.timedelta(days=7 * k), now - dt.timedelta(days=7 * (k + 1))
         created = sum(1 for t in created_ts if t and lo < t <= hi)
@@ -187,9 +194,10 @@ def measure(kind=None, exe=None, max_age=0, weeks=4, issues_file=None, now=None,
                 c = json.load(fh)
             age = (now_dt - _ts(c["measured_at"])).total_seconds()
             # sem open_local, o cache é de antes da soma do armazém local (ou de um checkout antigo): não vale
-            if isinstance(c.get("open_local"), int) and 0 <= age < max_age and len(c.get("weeks") or []) >= min(weeks, 1):
+            sound = type(c.get("open_local")) is int and c["open_local"] >= 0 and type(c.get("balance_7d")) is int
+            if sound and 0 <= age < max_age and len(c.get("weeks") or []) >= min(weeks, 1):
                 return dict(c, source=f"cache de {int(age)} s (teto {max_age} s)")
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
     if issues_file:
         try:
@@ -205,8 +213,8 @@ def measure(kind=None, exe=None, max_age=0, weeks=4, issues_file=None, now=None,
             except (OSError, ValueError) as e:
                 raise Unmeasured(f"--local-issues ilegível: {e}")
     else:
-        # o local ANTES do provider: card que sobe entre as duas leituras conta a mais (uma vez, até a próxima medida);
-        # na ordem inversa ele sumiria das duas
+        # o local ANTES do provider: card que sobe entre as duas leituras aparece nas duas, e o delivery_uuid o conta uma
+        # vez; na ordem inversa ele sumiria das duas
         local = _local()
         data = _list(kind, exe)
     res = compute(data if local is None else merge_local(data, local), now_dt, weeks)

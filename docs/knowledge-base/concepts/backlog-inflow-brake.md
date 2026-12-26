@@ -85,8 +85,13 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 - Subtarefa (`hierarchy.subtask_create`) não passa pelo portão: a mãe é a relação, e a origem é implícita.
 - O saldo conta todos os cards do workspace, de todas as equipes e sessões, e do armazém local só o **desta máquina**
   para este repo: card preso na cota de outra máquina não aparece até subir.
-- Card local que sobe ao provider entre as duas leituras, ou cujo envio caiu antes de ser marcado, conta duas vezes até
-  a medida ou o sync seguinte. O erro fica para mais, nunca para menos.
+- Card local que sobe ao provider entre as duas leituras, ou cujo envio caiu antes de ser marcado, conta uma vez: o id
+  da entrega é o id dele no provider. Card sem registro de entrega não tem esse id: se sobe entre as duas leituras, conta duas vezes até a medida
+  seguinte: nos abertos o erro fica para mais; no saldo pode ficar para menos, quando ele nasceu há mais de 7 dias e
+  fechou nesta semana.
+- Card cujo arquivo sumiu do armazém não é detectado, mesmo com o registro de entrega pendente: o número sai menor.
+- Quem trocou de provider segue contando os pendentes antigos do armazém local, que não sobem (o `sync` só vale no
+  Linear).
 - Card que sobe passa a contar pela data de criação que o provider lhe dá, não pela do nascimento local.
 - Um card local ilegível basta para o saldo ser NÃO MEDI, e o freio recusa (rc 2) até o arquivo ser consertado.
 - A origem é declaração de quem abre: `pedido` não se confere (nada prova que o maestro pediu), e a prova é a linha
