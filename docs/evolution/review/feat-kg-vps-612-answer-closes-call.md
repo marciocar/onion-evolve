@@ -2,7 +2,8 @@
 branch: feat/kg-vps-612-answer-closes-call
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8318050d09963f14756a0ef7ab6da6cef9d87aa92ac8d1d8e35cb2ceb0e18681
+reviewed_code_sha256: a9ae2ee7361a701e5ebe5164448831f6c78b29169e64515745c13ec2c441a430
 reviewed_head: 8e461fc99895da2fcc4b1aa65dd45ca6252d6112
 findings_total: 16
 findings_real: 16
