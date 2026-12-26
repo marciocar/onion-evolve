@@ -1216,10 +1216,12 @@ nodes:
   - id: S4_PLAN
     node_type: claim
     plane: DEV
-    status: open
+    status: confirmed
     impact: 5
-    confidence: 0.6
+    confidence: 0.9
     label: "Fatia 4: a planta nasce da história: um salão com a Oficina e o Mirante em fileiras, e a sala de controle na frente, ao lado da recepção."
+    verified_at: "2026-12-26"
+    verified_against: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
     provenance:
       source: "sessão onion-evolve-notebook, 2026-12-22"
       locator: "sessão onion-evolve-notebook, 2026-12-22"
@@ -1458,6 +1460,62 @@ nodes:
       locator: "pergunta com opções feita às 23:49:53 UTC e respondida às 23:52:35 UTC de 2026-12-24: «Que nome a área da VPS e o salão devem ter?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
       locality: "pessoa"
+  - id: E_S4_PLAN_LIVE_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    label: "A planta da etapa 4 está na tela do maestro: a página serve a onion-oficina-das-camadas (plan.v2), trazida da onion-construction e presa a commit e sha256, com cinco fileiras desenhadas, nenhuma estação fora e uma sala de controle. O notebook tem a sua fileira, o celular a dele e a VPS três."
+    verified_at: "2026-12-26"
+    verified_against: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+    evidence_class: measured
+    provenance:
+      source: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+      locator: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+      method: "measured: resposta da página lida por comando, só GET"
+  - id: E_S5_FUNCTIONS_LIVE_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    label: "Etapa 5, medida em parte: 14 dos 17 postos da tela têm função, e a frase e a peça de cada um vêm da história (world.story.v1), escolhidas pela função que a cena declara. Falta registrar uma troca de frase feita só no dado, com o antes e o depois."
+    verified_at: "2026-12-26"
+    verified_against: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+    evidence_class: measured
+    provenance:
+      source: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+      locator: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+      method: "measured: resposta da página lida por comando, só GET"
+  - id: E_S6_PIECES_LIVE_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.85
+    label: "Etapa 6, medida em parte: treze peças próprias do Onion, uma por função, cobrem os 14 postos com função, com dado real. As sete últimas entraram pelos PR 153 a 159 da onion-factory. Falta o critério que fecha a etapa: o maestro ver as imagens sem placa e acertar a maioria."
+    verified_at: "2026-12-26"
+    verified_against: "página do maestro (porta 4171) fotografada em 2026-12-26, das 02:48 às 02:59 UTC, sete peças em oito postos; catálogo da onion-factory em 182da4c"
+    evidence_class: measured
+    provenance:
+      source: "página do maestro (porta 4171) fotografada em 2026-12-26, das 02:48 às 02:59 UTC, sete peças em oito postos; catálogo da onion-factory em 182da4c"
+      locator: "página do maestro (porta 4171) fotografada em 2026-12-26, das 02:48 às 02:59 UTC, sete peças em oito postos; catálogo da onion-factory em 182da4c"
+      method: "measured: fotos da página e leitura do catálogo"
+  - id: E_LEARN_PIECES_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.8
+    label: "O que a etapa 6 ensinou: (1) peça nova passa por um ajudante de teste comum, porque cinco das sete reprovaram na primeira leitura por ponto cego do próprio teste; (2) a ideia óbvia de economia, contorno e traço comuns, não tirou nenhuma chamada de desenho, então mede-se numa peça antes de levar às outras; (3) o ganho só aparece com muitos postos iguais, e a tela real tem quase uma peça de cada; (4) o posto sem quem o meça diz isso com frase própria, e não parece defeito."
+    verified_at: "2026-12-26"
+    verified_against: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
+    evidence_class: measured
+    provenance:
+      source: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
+      locator: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
+      method: "measured: testes, mutantes e fps com controle; a conclusão é leitura do notebook"
 edges:
   - from: D_FOUR_LAYERS
     to: L1_STORY
@@ -1903,3 +1961,18 @@ edges:
   - from: D_HALL_NAME_SALAO_DA_OFICINA_1224
     to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
     edge_type: SUPERSEDES
+  - from: E_S4_PLAN_LIVE_1226
+    to: S4_PLAN
+    edge_type: SUPPORTS
+  - from: E_S5_FUNCTIONS_LIVE_1226
+    to: S5_STATION
+    edge_type: SUPPORTS
+  - from: E_S6_PIECES_LIVE_1226
+    to: S6_SCENE
+    edge_type: SUPPORTS
+  - from: E_LEARN_PIECES_1226
+    to: S6_SCENE
+    edge_type: SUPPORTS
+  - from: E_LEARN_PIECES_1226
+    to: L4_SCENE
+    edge_type: SUPPORTS
