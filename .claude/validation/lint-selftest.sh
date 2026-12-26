@@ -406,16 +406,19 @@ fi
 #    a raiz nunca nasce num repositório. Por isso o PATH falso das famílias resolve binário com `type -P`, não `command -v`.
 #  · O PAI ESPERA os workers limparem, até 30 s (SAC-1673): saindo já, ele os deixaria órfãos, e o vigia de órfão (KG-232)
 #    os mataria no meio do rm. Enquanto limpa, a bancada ignora TERM, HUP e INT: com worker surdo, só o kill -9 encurta.
+#    Se o dono da bancada também morre, o vigia corta a limpeza em até 2,5 s, e uma limpeza lenta de worker deixa sobra.
 #  ⚠️ LIMITES: kill -9 não roda trap (a raiz sobra, com nome próprio: onion-bench.*); SUT sob `env -i` usa /tmp direto.
 unset BENCH_TMPROOT; BENCH_WORKERS_LIVE=0
 BENCH_TMPBASE="${TMPDIR:-/tmp}"
 if git -C "${BENCH_TMPBASE}" rev-parse --git-dir >/dev/null 2>&1; then BENCH_TMPBASE=/tmp; fi
 _bench_tmp_cleanup() {
   [ "${BASHPID}" = "$$" ] || return 0
-  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then
-    local _w _t0="${SECONDS}"; _w="$(jobs -pr)"; kill -TERM ${_w} 2>/dev/null || true
-    while kill -0 ${_w} 2>/dev/null && [ "$(( SECONDS - _t0 ))" -lt 30 ]; do sleep 0.1; done
-  fi
+  local _w="" _t0="${SECONDS}"
+  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then _w="$(jobs -pr)"; kill -TERM ${_w} 2>/dev/null || true; fi
+  _bench_tmp_root_rm   # a do pai primeiro: se o dono dele também morreu, o vigia só dá 1,5 s
+  while [ -n "${_w}" ] && kill -0 ${_w} 2>/dev/null && [ "$(( SECONDS - _t0 ))" -lt 30 ]; do sleep 0.1; done
+}
+_bench_tmp_root_rm() {
   case "${BENCH_TMPROOT:-}" in */onion-bench.??????) ;; *) return 0 ;; esac
   cd / 2>/dev/null || true
   local _i
@@ -67687,7 +67690,7 @@ muts = {
     "orphanworkers": ('  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; ' + 'then', '  if false; then'),
     "slow": None,
     "slownoshield": ("  trap '' TERM HUP " + 'INT', '  :'),
-    "slownowait": ('    while kill -0 ${_w} 2>/dev/null ' + '&& ', '    while false && '),
+    "slownowait": ('  while [ -n "${_w}" ] ' + '&& ', '  while false && '),
 }
 for name, m in muts.items():
     t = base
@@ -67701,7 +67704,7 @@ for name, m in muts.items():
     if name.startswith("slow"):   # limpeza lenta de propósito no worker: a corrida com o vigia de órfão deixa de depender da sorte
         h = "\n_bench_on_exit() { _bench_abort_" + "guard; "
         if t.count(h) != 1: sys.exit("saida: " + str(t.count(h)))
-        t = t.replace(h, h + '[ "${SELFTEST_CHILD}" = 0 ] || sleep 2.5; ')
+        t = t.replace(h, h + '[ "${SELFTEST_CHILD}" = 0 ] || sleep 5; ')
     open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
 PYBTR
   local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
@@ -67735,7 +67738,7 @@ PYBTR
     kill -TERM "${pid}" 2>/dev/null || true
     if [ -n "${3:-}" ]; then sleep 0.5; kill -TERM "${pid}" $(cat "${BTR_M}"/bench*.pid) 2>/dev/null || true; fi
     wait "${pid}" 2>/dev/null || BTR_RC=$?
-    # o worker limpa a raiz dele DEPOIS que o pai saiu: espera com teto, e o mutante gasta o teto inteiro
+    # sem a espera do pai, o worker limpa a raiz DEPOIS que ele saiu: espera com teto, e o mutante gasta o teto inteiro
     i=0; _btr_left; while [ "${BTR_LEFT}" -gt 0 ] && [ "${i}" -lt 50 ]; do sleep 0.2; i=$((i + 1)); _btr_left; done
     BTR_OUT="durante=${during} $(tail -3 "${BTR_M}/out" | tr '\n' '|' | cut -c1-160)"
     [ "${during}" -ge "$2" ] || BTR_RC="sem-raiz-durante"

@@ -11,3 +11,5 @@ second-brain-capture
 whatsapp-intake
 # disk-floor: pouco espaço livre no disco da VPS, gravado pelo vigia da vps-ops a cada 10 min (ligado pelo maestro em 2026-12-25).
 disk-floor
+# whatsapp-recording: a gravação do Second Brain pelo WhatsApp está ligada e não guarda nada há mais de 24 h, com gente da casa escrevendo (onion-messaging#172, instalado em 2026-12-26).
+whatsapp-recording
