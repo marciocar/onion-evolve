@@ -94,6 +94,7 @@ também (`state-color-reused-by-station`).
 |---|---|
 | `id`, `title` | obrigatórios |
 | `station` | `sala/estação`, que tem de existir (`unknown-station`) |
+| `owner_labels` | opcional: lista dos prefixos de dono, no título do card, que também são deste ator, como `[apelido]`; só o [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) a lê |
 | `binding` | `{source, kind, match, map}`; sem ele, `actor-without-binding` |
 | `absent_sentence` | opcional, até 80 caracteres: a frase deste posto quando nenhuma linha casa. Ela diz a causa verdadeira: «Ainda sem fonte de sinal» no posto que ninguém mede, «Sem sessão aberta agora» no da sessão que só fechou |
 
@@ -338,17 +339,24 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   `merged`. Card de estado desconhecido não entra, e a fonte sai `degraded`.
 - **`since`** é desde quando o item está naquele estado, ou `null`. Hoje só o têm o merge e o card em andamento do provider.
 - **`null` em `totals` é «não medido», nunca zero.** Sai `null` o total de card sem o provider ou sem o armazém local, ou com
-  lista cortada ou torta; o de PR do repo que o censo não pediu ou não mediu; e o de merge do posto sem checkout no registro, ou com
+  lista cortada ou torta; o de PR do repo que o censo não pediu ou não mediu; e o de merge do posto sem checkout no registro, com
+  o `origin/main` atrasado, ou com
   commit comum em `origin/main` sem número de PR (não dá para saber se veio de um).
 - **Dono do card:** o prefixo do título, e «[a/b]» vale para os dois. O rótulo do posto segue o pulso: a linha do
-  `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. «Pronto» também é o do pulso, e a
+  `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. A eles se somam os
+  `owner_labels` do ator na cena. «Pronto» também é o do pulso, e a
   bancada compara as regras dos dois arquivos.
-- **Item sem posto na cena** não entra: é contado no `reason` da fonte. PR e merge só entram no posto de mesmo repo.
-- **A hora do `merge` é a do fetch mais antigo** entre os postos. Posto com fetch velho (acima de 25 min) deixa a fonte
-  `degraded`; todos velhos, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
+- **Item sem posto na cena** não entra: é contado no `reason` da fonte, e o do card nomeia os donos sem posto. PR e merge só entram no posto de mesmo repo.
+- **A hora do `merge` é a da leitura mais velha entre os postos em dia.** Está em dia o posto cujo `origin/main` foi
+  confirmado há até 25 min: por um fetch que trouxe o `main` (o que falhou ou o de outra branch não conta) ou por um fetch
+  ou push que o moveu. O atrasado fica com o total em `null`, é nomeado no `reason` e deixa a fonte `degraded`; todos
+  atrasados, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
+- **O `card` soma o provider e o armazém local** e leva o pior status dos dois. Com um deles sem leitura sai `unmeasured`:
+  os itens do outro ficam, e `in_progress` e `ready` saem `null`.
+- **Um repo com dois postos na cena** não tem linha em `totals` nem itens: não dá para saber de qual é o trabalho.
 - **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
-  página aberta. O pedido não espera: até a primeira leitura acabar, `merge` sai `unmeasured` e `card` sai `degraded`,
-  com o motivo.
+  página aberta. O pedido não espera: até a primeira leitura acabar, `merge` e `card` saem `unmeasured`, com o
+  motivo: a leitura em curso, a que falhou ou a que venceu.
 - **Visão pública e `--demo`:** `items` e `totals` vazios, as fontes `unmeasured`, e nenhuma delas é lida.
 - **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, `card` e
   `merge` saem `unmeasured`.

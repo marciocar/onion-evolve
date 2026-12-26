@@ -89302,12 +89302,13 @@ def git(repo, *a, at=NOW):
     return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True, text=True, env=env).stdout.strip()
 def commit(repo, msg, age):
     git(repo, "commit", "-q", "--allow-empty", "-m", msg, at=NOW - age); git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-def fetched(repo, age=60, where=".git/FETCH_HEAD"):
-    p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").close(); os.utime(p, (NOW - age, NOW - age))
+MAIN = "0" * 40 + "\t\tbranch 'main' of https://github.com/dono/{}\n"
+def fetched(repo, age=60, where=".git/FETCH_HEAD", line=MAIN):
+    p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(line.format(os.path.basename(repo))); os.utime(p, (NOW - age, NOW - age))
 def pr(n, title): return f"Merge pull request #{n} from dono/ramo\n\n{title}"
 R = {}
 for name in ("demo-core", "demo-hub", "demo-ops", "demo-curation"):
-    R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); git(R[name], "config", "remote.origin.url", f"https://usuario:segredo@github.com/dono/{name}.git"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
+    R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); git(R[name], "config", "core.logAllRefUpdates", "false"); git(R[name], "config", "remote.origin.url", f"https://usuario:segredo@github.com/dono/{name}.git"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
 fed = os.path.join(R["demo-core"], "docs/evolution/federation"); os.makedirs(fed)
 open(os.path.join(fed, "members.yaml"), "w").write("members:\n" + "".join(
     f"  - id: {n}\n    kind: adopter\n    owner_session: {n}\n    remote: github.com/dono/{n}\n    local_path: {R[n]}\n" for n in ("demo-hub", "demo-ops", "demo-curation")))
@@ -89355,6 +89356,11 @@ elif check == "since-local":   # o armazém local não guarda a hora de início:
     local([card("K-1", "[core] a", "started", startedAt=None)]); d = run(); ok = [i["since"] for i in d["items"] if i["ref"] == "K-1"] == [None] and "sem a hora em que começou" in src(d, "card")["reason"]
 elif check == "id-forms":   # id fora da forma reprova no contrato
     d = run(); d["items"][0]["id"] = "X-1"; ok = bool(shape(d))
+elif check == "kind-closed":   # só card, pr e merge: outro tipo de fonte reprova no contrato
+    d = run(); ok = not shape(d) and [s["kind"] for s in d["sources"]] == ["card", "pr", "merge"]; d["sources"][0]["kind"] = "local-card"; ok = ok and bool(shape(d))
+elif check == "owner-labels":   # o rótulo declarado no ator soma aos derivados; sem posto, o rótulo é nomeado no motivo
+    put("backlog-cache", [card("X-2", "[demo-ops] a"), card("X-3", "[Apelido] b"), card("X-4", "[fora] c"), card("X-5", "d")]); a = run(); next(x for x in scene["actors"] if x["id"] == "ops")["owner_labels"] = ["apelido"]; d = run()
+    ok = tot(a, "ops", "ready") == 1 and "sem posto na cena: 3 (apelido, fora, sem dono)" in src(a, "card")["reason"] and tot(d, "ops", "ready") == 2 and "sem posto na cena: 2 (fora, sem dono)" in src(d, "card")["reason"] and not scene_lint.shape_errors(scene, json.load(open(os.path.join(scdir, "schema", "scene.v1.schema.json"), encoding="utf-8")))
 elif check == "public":   # o padrão: nada, e nenhuma fonte é lida
     calls = []; real = W.Files.__call__; W.Files.__call__ = lambda *a: calls.append(1) or real(*a); d = run(operator=False)
     ok = d["items"] == [] and d["totals"] == {} and {(s["status"], s["reason"], s["at"], s["age_s"]) for s in d["sources"]} == {("unmeasured", W.PUBLIC, None, None)} and not calls and not shape(d)
@@ -89384,12 +89390,12 @@ elif check == "sent":   # o card local que já subiu, pelo uuid ou pelo título,
     d = run(); ok = names(d) & {"K-1", "K-2", "K-3", "K-4"} == {"K-3"} and tot(d, "core", "ready") == 2
 elif check == "card-missing":   # só um dos caches: parcial, e o total do outro vale; nenhum: ficam os do armazém local; sem ele também, não medido
     os.unlink(cache("wip-cache")); d = run(); ok = src(d, "card")["status"] == "degraded" and tot(d, "core", "in_progress") is None and tot(d, "core", "ready") == 1
-    os.unlink(cache("backlog-cache")); d = run(); ok = ok and src(d, "card")["status"] == "degraded" and src(d, "card")["at"] and tot(d, "core", "ready") is None and names(d) & {"X-1", "X-2", "K-1"} == {"K-1"}
+    os.unlink(cache("backlog-cache")); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and src(d, "card")["at"] and tot(d, "core", "ready") is None and names(d) & {"X-1", "X-2", "K-1"} == {"K-1"}
     local([], raw="{"); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and got(d, "card") == []
 elif check == "card-shape":   # forma desconhecida é não medido; linha torta degrada, e o total dela é null
     ok = True
     for raw in ("{", "[]", '{"issues": {}}', "[" * 200000):
-        put("wip-cache", [], raw=raw); put("backlog-cache", [], raw=raw); local([], raw="{"); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and not names(d) & {"X-1", "X-2"}
+        put("wip-cache", [], raw=raw); put("backlog-cache", [], raw=raw); local([]); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and not names(d) & {"X-1", "X-2"}
     local([]); put("wip-cache", []); put("backlog-cache", [card("X-2", "[core] a"), 7, {"identifier": "X-9"}]); d = run()
     ok = ok and src(d, "card")["status"] == "degraded" and "2 card(s) fora da forma" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") == 0 and "X-2" in names(d)
 elif check == "card-stale":   # velha mantém os itens, com a hora da mais antiga; a do futuro não é fresca
@@ -89398,7 +89404,7 @@ elif check == "card-stale":   # velha mantém os itens, com a hora da mais antig
 elif check == "card-truncated":
     put("backlog-cache", [card("X-2", "[core] a")], truncated=True); d = run(); ok = src(d, "card")["status"] == "degraded" and tot(d, "core", "ready") is None and "X-2" in names(d)
 elif check == "local-fails":   # sem o armazém local, o total de cards não se sabe, mas os do provider ficam
-    local([], raw="{"); d = run(); ok = src(d, "card")["status"] == "degraded" and "armazém local: não pôde ser lido" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") is None and "X-2" in names(d)
+    local([], raw="{"); d = run(); ok = src(d, "card")["status"] == "unmeasured" and "armazém local: não pôde ser lido" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") is None and "X-2" in names(d)
     local([card("K-1", "[core] a")], unreadable=["K-9"]); d = run(); ok = ok and src(d, "card")["status"] == "degraded" and "armazém local: 1 card" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and "K-1" in names(d)
 elif check == "pr-any":   # de qualquer responsável, no posto do repo; o repo que o censo não pediu é null, e o pedido sem linha é 0
     d = run(); ok = sorted(got(d, "pr")) == [(url("demo-core", 7), "open"), (url("demo-hub", 9), "open")] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 1 and tot(d, "ops", "prs") is None
@@ -89417,11 +89423,11 @@ elif check == "pr-missing":
     os.unlink(os.path.join(cdir, "decide-latest.tsv")); d = run(); ok = src(d, "pr")["status"] == "unmeasured" and tot(d, "core", "prs") is None and got(d, "pr") == []
     census([row("PR#7")], age=9000); d = run(); ok = ok and src(d, "pr")["status"] == "stale" and len(got(d, "pr")) == 1
 elif check == "merge-top":   # 3 por posto, o mais novo primeiro, só das últimas 24 h; o total diz todos, squash incluso
-    for n, age in ((2, 90000), (3, 5000), (4, 4000), (5, 3000)): commit(R["demo-hub"], pr(n, f"t{n}"), age)
+    for n, age in ((2, 90000), (7, 85500), (3, 5000), (4, 4000), (5, 3000)): commit(R["demo-hub"], pr(n, f"t{n}"), age)
     commit(R["demo-hub"], "feat: junto (#6)", 2000); d = run(); m = [i for i in d["items"] if i["kind"] == "merge"]
-    ok = [i["ref"] for i in m] == [url("demo-hub", n) for n in (6, 5, 4)] and [i["label"] for i in m] == ["feat: junto", "t5", "t4"] and tot(d, "hub", "merged_24h") == 4 and tot(d, "ops", "merged_24h") == 0 and m[0]["since"] == iso(NOW - 2000)
-    rd = W.Reader(R["demo-core"]); late = W.project(scene, state(), None, NOW + 84000, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW))   # a leitura guardada envelhece: a janela é a do pedido
-    ok = ok and got(late, "merge") == [(url("demo-hub", 6), "merged")] and tot(late, "hub", "merged_24h") == 1
+    ok = [i["ref"] for i in m] == [url("demo-hub", n) for n in (6, 5, 4)] and [i["label"] for i in m] == ["feat: junto", "t5", "t4"] and tot(d, "hub", "merged_24h") == 5 and tot(d, "ops", "merged_24h") == 0 and m[0]["since"] == iso(NOW - 2000)
+    rd = W.Reader(R["demo-core"]); late = W.project(scene, state(), None, NOW + 1200, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW))   # a leitura guardada envelhece: a janela é a do pedido
+    ok = ok and len(got(late, "merge")) == 3 and tot(late, "hub", "merged_24h") == 4
 elif check == "merge-ref":   # o merge à mão entra pelo sha curto; dois commits do mesmo PR são um; sem remote, o sha
     r = R["demo-hub"]; commit(r, pr(5, "t"), 900); tree, top = git(r, "rev-parse", "HEAD^{tree}"), git(r, "rev-parse", "HEAD"); hand = git(r, "commit-tree", tree, "-p", top, "-p", git(r, "rev-parse", "HEAD~1"), "-m", "Merge branch x", at=NOW - 800)
     git(r, "reset", "-q", "--hard", hand); commit(r, "fix: de novo (#5)", 700); d = run(); short = git(r, "rev-parse", "--short", hand)
@@ -89429,11 +89435,25 @@ elif check == "merge-ref":   # o merge à mão entra pelo sha curto; dois commit
     git(r, "config", "remote.origin.url", "/srv/x.git"); ok = ok and got(run(), "merge", "hub")[0][0] == git(r, "rev-parse", "--short", "HEAD")
 elif check == "merge-plain":   # commit sem número: não dá para saber se veio de um PR, o total é null e a fonte degrada
     commit(R["demo-hub"], pr(5, "t"), 500); commit(R["demo-hub"], "docs: direto", 400); commit(R["demo-ops"], "docs: antigo", 2 * 86400); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "hub", "merged_24h") is None and len(got(d, "merge", "hub")) == 1 and tot(d, "ops", "merged_24h") == 0
-elif check == "merge-fetch":   # a hora é a do fetch mais antigo; o fetch de uma worktree conta; um velho degrada, todos velhos é stale
-    fetched(R["demo-ops"], 9000); d = run(); s = src(d, "merge"); ok = s["status"] == "degraded" and s["age_s"] == 9000 and tot(d, "ops", "merged_24h") == 0
+elif check == "merge-fetch":   # a hora é a da leitura mais velha entre os postos que valem; o atrasado fica null e nomeado; o fetch de uma worktree conta; todos atrasados é stale
+    fetched(R["demo-ops"], 9000); fetched(R["demo-hub"], 300); d = run(); s = src(d, "merge"); ok = s["status"] == "degraded" and s["age_s"] == 300 and tot(d, "ops", "merged_24h") is None and tot(d, "hub", "merged_24h") == 0 and "atualizado há pouco: ops" in s["reason"]
     fetched(R["demo-ops"], 60, ".git/worktrees/w/FETCH_HEAD"); ok = ok and src(run(), "merge")["status"] == "measured"
     for r in R.values(): fetched(r, 9000)
-    fetched(R["demo-ops"], 9000, ".git/worktrees/w/FETCH_HEAD"); commit(R["demo-hub"], pr(5, "t"), 500); d = run(); ok = ok and src(d, "merge")["status"] == "stale" and len(got(d, "merge")) == 1
+    fetched(R["demo-ops"], 9000, ".git/worktrees/w/FETCH_HEAD"); commit(R["demo-hub"], pr(5, "t"), 500); d = run(); ok = ok and src(d, "merge")["status"] == "stale" and src(d, "merge")["age_s"] == 9000 and len(got(d, "merge")) == 1 and tot(d, "hub", "merged_24h") is None
+elif check == "merge-proof":   # fetch que falhou (arquivo vazio), de outra branch ou de outro repo não prova o main; o push, no reflog, prova
+    ok = True
+    for line in ("", MAIN.replace("'main'", "'ramo'"), MAIN.replace("dono/{}", "outro/{}")):
+        fetched(R["demo-ops"], line=line); d = run(); ok = ok and tot(d, "ops", "merged_24h") is None and src(d, "merge")["status"] == "degraded"
+    git(R["demo-ops"], "config", "core.logAllRefUpdates", "true"); commit(R["demo-ops"], pr(5, "t"), 300); d = run(); ok = ok and tot(d, "ops", "merged_24h") == 1 and src(d, "merge")["status"] == "measured"
+elif check == "merge-torn":   # separador de campo no texto do commit não abre registro, e um repo torto não derruba os outros
+    commit(R["demo-hub"], pr(5, "t") + "\n\n\x1e%d\x1fabc\x1fa b\x1fMerge pull request #66 from x/y" % (NOW - 100), 500); d = run(); ok = got(d, "merge", "hub") == [(url("demo-hub", 5), "merged")] and tot(d, "hub", "merged_24h") == 1
+    real = W.read_log
+    def torn(path, now):
+        if path == R["demo-ops"]: raise ValueError("x")
+        return real(path, now)
+    W.read_log = torn
+    try: d = run(); ok = ok and tot(d, "hub", "merged_24h") == 1 and tot(d, "ops", "merged_24h") is None
+    except ValueError: ok = False
 elif check == "merge-missing":   # sem origin/main, ou sem checkout no registro: null e parcial; nenhum: não medido
     git(R["demo-ops"], "update-ref", "-d", "refs/remotes/origin/main"); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "ops", "merged_24h") is None and "postos lidos: 3 de 4" in src(d, "merge")["reason"]
     os.unlink(os.path.join(fed, "members.yaml")); d = run(); ok = ok and src(d, "merge")["status"] == "degraded" and "registro de posse não lido" in src(d, "merge")["reason"] and tot(d, "hub", "merged_24h") is None and tot(d, "core", "merged_24h") == 0
@@ -89465,10 +89485,12 @@ elif check == "slow-cache":   # uma leitura por vez, sem segurar o pedido; a vel
     def settle():
         while c.busy: time.sleep(0.01)
     settle(); b = c(); one = len(n); t[0] += W.SLOW_TTL; old = c(); settle(); new = c(); t[0] += W.SLOW_KEEP; gate.clear(); gone = c(); gate.set(); settle()
-    ok = a == [None, None] and took < 1 and b == 1 and one == 1 and old == 1 and new == 2 and gone is None and len(n) == 3
+    c.reader = lambda: None; t[0] += W.SLOW_TTL; c(); settle(); bad = c()
+    ok = a == [(None, W.PENDING)] * 2 and took < 1 and b == old == (1, "") and one == 1 and new == (2, "") and gone == (None, W.EXPIRED) and len(n) == 3 and bad == (None, W.FAILED)
 elif check == "pending":   # antes da primeira leitura cara, a fonte diz isso e o total é null
-    rd = W.Reader(R["demo-core"]); rd.slow = lambda: None; d = W.project(scene, state(), None, NOW, operator=True, reader=rd)
-    ok = W.PENDING in src(d, "card")["reason"] and src(d, "card")["status"] == "degraded" and src(d, "merge")["reason"] == W.PENDING and tot(d, "core", "ready") is None and tot(d, "core", "merged_24h") is None and "X-1" in names(d)
+    rd = W.Reader(R["demo-core"]); rd.slow = lambda: (None, W.PENDING); d = W.project(scene, state(), None, NOW, operator=True, reader=rd)
+    ok = W.PENDING in src(d, "card")["reason"] and src(d, "card")["status"] == "unmeasured" and src(d, "merge")["reason"] == W.PENDING and tot(d, "core", "ready") is None and tot(d, "core", "merged_24h") is None and "X-1" in names(d)
+    rd.slow = lambda: (None, W.FAILED); d = W.project(scene, state(), None, NOW, operator=True, reader=rd); ok = ok and W.FAILED in src(d, "card")["reason"] and src(d, "merge")["reason"] == W.FAILED
 elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
     a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
@@ -89506,8 +89528,8 @@ WORKPY
   }
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
-  for kw_c in shape ids id-forms unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+  for kw_c in shape ids id-forms kind-closed owner-labels unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
+              pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
@@ -89525,6 +89547,9 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
     else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KW'
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
+kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n          "machine"~["card", "local-card", "pr", "merge"]},\n          "machine"
+owner-labels~scene_work.py~        names |= {name for i in ids for name in extra.get(i, [])}\n~
+owner-labels~scene_work.py~            homeless |= c["owners"] or {"sem dono"}\n~
 public~scene_work.py~    if demo or not operator:~    if demo:
 demo~scene_work.py~    if demo or not operator:~    if not operator:
 ready-top~scene_work.py~, ("ready", READY_MAX))~, ("ready", None))
@@ -89533,7 +89558,7 @@ wip-all~scene_work.py~(("in_progress", None)~(("in_progress", 3)
 waits~scene_work.py~BL_READY_TYPES and not waits~BL_READY_TYPES
 waits~scene_work.py~_future(it.get("dueDate"), today) and~True and
 two-owners~scene_work.py~f"{ref}|{actor}"~ref
-two-owners~scene_work.py~        lost += not homes\n~
+two-owners~scene_work.py~            lost += 1\n            homeless~            homeless
 shape~scene_work.py~"machine": None, ~
 shape~scene_work.py~["desde quando o card está pronto não é medido"]~[]
 shape~scene_work.py~"since": _iso_z(it.get("startedAt")) if kind == "started" else None~"since": _iso_z(it.get("startedAt") or it.get("createdAt"))
@@ -89556,6 +89581,7 @@ core-label~scene_work.py~if source and repo == core.repo~if repo == core.repo
 sent~scene_work.py~ and not c["uuids"] & seen[1]~
 sent~scene_work.py~ and c["title"] not in seen[2]~
 card-missing~scene_work.py~            worst.append("degraded")\n~
+card-missing~scene_work.py~    if local_status != "unmeasured" and card_src["status"] == "unmeasured":~    if False:
 card-missing~scene_work.py~            if lane in whole and labels_ok:~            if labels_ok:
 card-shape~scene_work.py~ or not isinstance(data.get("issues"), list):\n        return None~:\n        return None\n    if not isinstance(data.get("issues"), list): data["issues"] = []\n    if False: return None
 card-shape~scene_work.py~            bad += 1\n            continue\n        kind, title~            continue\n        kind, title
@@ -89563,6 +89589,7 @@ card-stale~scene_work.py~("stale" if age > pulse.DEFAULT_STALE_AFTER else "measu
 card-stale~scene_work.py~    if age < -pulse.CLOCK_SKEW_S:~    if False:
 card-truncated~scene_work.py~"truncated": bool(data.get("truncated"))~"truncated": False
 local-fails~scene_work.py~'não pôde ser lido'}"], [], set()~'não pôde ser lido'}"], [], whole
+local-fails~scene_work.py~ else local_status   # o pior~ else "degraded"   # o pior
 local-fails~scene_work.py~        whole = set() if gaps else whole\n~
 pr-any~scene_work.py~            lost += 1\n        elif~            pass\n        elif
 pr-any~scene_work.py~0 < n < GH_PAGE or (not n and repo in zero)~n < GH_PAGE
@@ -89576,11 +89603,19 @@ merge-top~scene_work.py~key=lambda m: -m["at"])~key=lambda m: m["at"])
 merge-top~scene_work.py~ if m["at"] >= now - DAY_S)~)
 merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
 merge-top~scene_work.py~        elif squash:~        elif None:
-merge-plain~scene_work.py~None if log["plain"] or log["full"]~None if log["full"]
-merge-plain~scene_work.py~or old or plain or any~or old or any
-merge-fetch~scene_work.py~ + glob.glob(os.path.join(root, "worktrees", "*", "FETCH_HEAD"))~
-merge-fetch~scene_work.py~"stale" if old == len(read) else "degraded"~"degraded"
-merge-fetch~scene_work.py~or slow["paths"] is None or old or plain~or slow["paths"] is None or plain
+merge-plain~scene_work.py~in late or log["plain"] or log["full"]~in late or log["full"]
+merge-plain~scene_work.py~or late or plain or any~or late or any
+merge-fetch~scene_work.py~, *glob.glob(os.path.join(root, "worktrees", "*", "FETCH_HEAD"))]~]
+merge-fetch~scene_work.py~"stale" if len(late) == len(read) else~"stale" if False else
+merge-fetch~scene_work.py~or slow["paths"] is None or late or plain~or slow["paths"] is None or plain
+merge-fetch~scene_work.py~None if repo in late or log["plain"]~None if log["plain"]
+merge-fetch~scene_work.py~ and (repo not in late or len(late) == len(read))]~]
+merge-fetch~scene_work.py~há pouco: {', '.join(sorted(seats[r][1] for r in late))}~há pouco: {len(late)}
+merge-proof~scene_work.py~if "\tbranch 'main' of " in ln and (~if (
+merge-proof~scene_work.py~(slug is None or re.search(re.escape(slug) + r"(?:\.git)?/?$", ln))~True
+merge-proof~scene_work.py~        stamps += [float(m.group(1))~        [float(m.group(1))
+merge-torn~scene_work.py~    except (ValueError, OverflowError):\n        return None\n\n\ndef read_slow~    except KeyError:\n        return None\n\n\ndef read_slow
+merge-torn~scene_work.py~out.split("\0")~out.replace("\x1e", "\0").replace("\x1f", "\0").split("\0")
 merge-missing~scene_work.py~len(read) < len(seats) or slow["paths"] is None~False
 no-network~scene_work.py~    out = _run(["git", "-C", path, "log",~    _run(["git", "-C", path, "fetch"], None, 5)\n    out = _run(["git", "-C", path, "log",
 clean~scene_work.py~calls.clean(label, calls.LABEL_MAX)~label
@@ -89589,10 +89624,12 @@ pulse-rules~scene_work.py~hexdigest()[:12]~hexdigest()[:8]
 memo~scene_work.py~[0] != key:~[0] != 1:
 memo~scene_work.py~self.memo.get(path, (None,))[0] != key:~path not in self.memo:
 slow-cache~scene_work.py~if not self.busy and (~if (
-slow-cache~scene_work.py~ - self.last[0] < SLOW_KEEP else~ - self.last[0] < 9e9 else
+slow-cache~scene_work.py~ - self.last[0] >= SLOW_KEEP:~ - self.last[0] >= 9e9:
+slow-cache~scene_work.py~"" if self.last[1] else FAILED~"" if self.last[1] else PENDING
 slow-cache~scene_work.py~ - self.last[0] >= SLOW_TTL):~ - self.last[0] >= 9e9):
 slow-cache~scene_work.py~args=(now,), daemon=True).start()~args=(now,), daemon=True).start(); self.lock.release(); time.sleep(1.2); self.lock.acquire()
-pending~scene_work.py~{PENDING if pending else 'não~{'' if pending else 'não
+pending~scene_work.py~{slow_why or 'não~{'' or 'não
+pending~scene_work.py~slow_why or "nenhum checkout~"nenhum checkout
 signature~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 server-rev~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 signature~scene_work.py~[src, work["items"]~[work["items"]
