@@ -83563,7 +83563,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (z13) KG-vps-710: fundo nativo com a raiz não medida: a receita não encadeia o claude stop, e a nota diz o que fazer
   printf '[{"kind":"background","id":"rsidbg09","sessionId":"%s","state":"working","pid":%s}]' "${SID9}" "$$" > "${sb}/agents-bg9.json"
   _rs_z13() { local o; o="$(RS_AGENTS="${sb}/agents-bg9.json" _rsr "$1" --session "${SID9}" --now)" || true; RS_WHY="$(grep '▶' <<< "${o}" | head -c 500)"
-    [ "$(_rs_cmd "${SID9}")" = "bash ops/session-open.sh sessao-e --resume ${SID9}" ] && ! grep -q 'claude stop [^»]*&&' "${RS_DIR}/${SID9}.md" \
+    [ "$(_rs_cmd "${SID9}")" = "bash ops/session-open.sh sessao-e --resume ${SID9}" ] && ! grep -qE 'claude stop [A-Za-z0-9-]+ *&&' "${RS_DIR}/${SID9}.md" \
       && grep -q '^▶ retomar: .*raiz do repo NÃO foi medida.*«claude stop rsidbg09»' <<< "${o}"; }
   _rscase "(z13) fundo nativo com raiz não medida: a receita não encadeia o claude stop" "if MODE == 'bg' and not ROOT:" "if False:" _rs_z13
   # (z14) a cura da cópia, no bilhete com agente em voo e raiz não medida, também não encadeia
