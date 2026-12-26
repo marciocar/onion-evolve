@@ -81712,7 +81712,9 @@ SO_TMUX
     printf '%s\t%s' "${rc}" "$(tr '\n' '|' <<< "${o}")"
   }
   _so_mutate() { cp "$1" "$2" && python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p).read(); sys.exit(3) if s.count(a)!=1 else open(p,"w").write(s.replace(a,b))' "$2" "$3" "$4"; }
-  local mt="${sb}/mut.sh" mo="${sb}/own-mut.sh"
+  # o mutante mora em <raiz>/ops/session-open.sh, como o de verdade: a receita leva o cd à raiz do repo do abridor que a imprime
+  local mt="${sb}/mut/ops/session-open.sh" mo="${sb}/own-mut.sh"; mkdir -p "${sb}/mut/ops"
+  _so_root() { cd "$(dirname "$1")/.." && pwd; }
   _so_case() {  # <nome> <fn> <OLD> <NEW>: fn(SUT) 0 ⇒ caso vale; muta o session-open e exige o mutante derrubar o caso
     local name="$1" fn="$2" old="$3" new="$4" ri rm_
     if "${fn}" "${sut}"; then ri=0; else ri=1; fi
@@ -82152,7 +82154,7 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   printf '[{"kind":"background","id":"livebg01","sessionId":"livebg01-bbbb-cccc","name":"myrepo (5)","state":"working","pid":%s,"cwd":"%s/myrepo"}]' "$$" "${HM}" > "${sb}/agents-livebg.json"
   _so_v() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-livebg.json" _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'claude attach livebg01' <<< "${r}" \
-      && grep -qF 'claude stop livebg01 && bash ops/session-open.sh myrepo --resume livebg01-bbbb-cccc' <<< "${r}" && ! grep -q 'new-session' "${sb}/tlog"; }
+      && grep -qF "campainha): cd $(_so_root "$1") && claude stop livebg01 && bash ops/session-open.sh myrepo --resume livebg01-bbbb-cccc --dir ${HM}/myrepo|" <<< "${r}" && ! grep -q 'new-session' "${sb}/tlog"; }
   _so_case "(v) sessão de fundo viva no checkout: recusa com a receita do fundo nativo" _so_v \
     'já está viva neste checkout (${dir}): nunca duas sessões no mesmo checkout. $(if [ "${k}" = background ]; then' 'já está viva neste checkout (${dir}): nunca duas sessões no mesmo checkout. $(if false; then'
   # (w) a CÓPIA (fork_inherit) do id pedido está viva noutra pasta: recusa rc 3 «a conversa já vive como <id>»
@@ -82167,7 +82169,7 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   printf '[{"kind":"background","id":"other000","sessionId":"other000-3333","name":"outra","state":"working","pid":%s,"cwd":"/x/outra-pasta"}]' "$$" > "${sb}/agents-other.json"
   _so_w() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-copy.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'a conversa orig0000-1111 já vive como copy0000-2222' <<< "${r}" \
-      && grep -qF 'claude stop copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
+      && grep -qF "id pedido: cd $(_so_root "$1") && claude stop copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111 --dir ${HM}/myrepo (ato seu" <<< "${r}" && ! grep -q 'ensaio:' <<< "${r}"; }
   _so_case "(w) a cópia viva do id pedido (fork_inherit): recusa, a conversa já vive como <id>" _so_w \
     '      [ "${frc}" -eq 0 ] || continue' '      continue'
   # (w12) SAC-831 (medido 2x em 2026-12-05): o /exit com agente de fundo vivo manda a sessão ao fundo como CÓPIA de id
@@ -82177,7 +82179,7 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   printf '[{"kind":"background","id":"copy0000","sessionId":"copy0000-2222","name":"orig (2)","state":"idle","pid":%s,"cwd":"%s/myrepo"}]' "$$" "${HM}" > "${sb}/agents-copy-here.json"
   _so_w12() { local r; r="$(SO_TSESS="" SO_AGENTS="${sb}/agents-copy-here.json" _so_run "$1" myrepo --resume orig0000-1111 --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF "neste checkout (${HM}/myrepo) é CÓPIA de fundo da conversa orig0000-1111" <<< "${r}" \
-      && grep -qF 'claude stop copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111' <<< "${r}" \
+      && grep -qF "id pedido: cd $(_so_root "$1") && claude stop copy0000 && bash ops/session-open.sh myrepo --resume orig0000-1111 --dir ${HM}/myrepo (ato seu" <<< "${r}" \
       && ! grep -qF 'claude rm copy0000 &&' <<< "${r}" \
       && ! grep -q 'ensaio:' <<< "${r}" && ! grep -qE '(^|[|])(claude|tmux).* (stop|rm) ' "${sb}/tlog"; }
   _so_case "(w12) a cópia de fundo do id pedido NO MESMO checkout: recusa com stop da cópia e reabrir o id pedido, rm fora da cadeia" _so_w12 \
@@ -82197,13 +82199,13 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   _so_case_liv "(w3) cópia de outra origem (uuid ausente na origem) não barra" _so_w3 \
     'sys.exit(0 if r.returncode == 0 else (1 if r.returncode == 1 else 2))' 'sys.exit(0)'
   # (x) a janela `claude attach <id>` (um claude com o cwd na pasta, fora do tmux) é reconhecida pelo cmdline: a recusa
-  #     dá a receita do fundo, não «dê /exit»
+  #     manda fechar a janela antes de parar a sessão, não «dê /exit»
   mkdir -p "${sb}/proc-attach/4343"; printf 'claude\n' > "${sb}/proc-attach/4343/comm"; ln -sfn "${HM}/myrepo" "${sb}/proc-attach/4343/cwd"
   printf 'HOME=/x\0' > "${sb}/proc-attach/4343/environ"; printf '/home/u/.local/bin/claude\0attach\0livebg01\0' > "${sb}/proc-attach/4343/cmdline"
   _so_x() { local r; r="$(SO_TSESS="" SO_PROC="${sb}/proc-attach" SO_AGENTS="${sb}/agents-livebg.json" _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'é a janela «claude attach livebg01»' <<< "${r}" \
-      && grep -qF 'claude stop livebg01 && bash ops/session-open.sh myrepo --resume livebg01-bbbb-cccc' <<< "${r}" && ! grep -qF 'dê /exit' <<< "${r}"; }
-  _so_case "(x) a janela claude attach é reconhecida: receita do fundo, nunca «dê /exit»" _so_x \
+      && grep -qF 'claude attach livebg01' <<< "${r}" && grep -qF 'feche a janela antes' <<< "${r}" && ! grep -qF 'claude stop' <<< "${r}" && ! grep -qF 'dê /exit' <<< "${r}"; }
+  _so_case "(x) a janela claude attach é reconhecida: fechar a janela antes, nunca «dê /exit»" _so_x \
     '        for ap in ${o2}; do at="$(attach_target "${ap}")" && break; done' '        :'
   # (x2) a janela attach SOBROU (a sessão dela não está viva na lista, ex.: depois de um claude stop): a recusa manda
   #      fechar a janela, nunca repete a receita do fundo (que viraria laço stop → abridor → a mesma recusa)
@@ -82211,6 +82213,157 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
     [ "${r%%$'\t'*}" = 3 ] && grep -qF 'não dá essa sessão como viva: feche a janela' <<< "${r}" && ! grep -qF 'claude stop' <<< "${r}"; }
   _so_case "(x2) janela attach de sessão que não está viva: fechar a janela, nunca a receita em laço" _so_x2 \
     '[ -n "${arow}" ] && [ "${alv}" = live ] || die' 'true || die'
+  # ── KG-vps-710: a receita que para e reabre leva o cd e o --dir em TODO lugar que a imprime (v, w, w12 e x a conferem
+  #    inteira), e, colada num shell, para a sessão e reabre o id pedido
+  _so_case "(rc1) a sessão de fundo no checkout: a receita leva a pasta" _so_v \
+    'nunca duas sessões no mesmo checkout. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}" "$(recipe_dir "${s}" "${cw}" "${dir}")"' 'nunca duas sessões no mesmo checkout. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}" ""'
+  _so_case "(rc2) a cópia viva noutra pasta: a receita leva a pasta" _so_w '"${n}" "${RID}" "$(recipe_dir "${RID}" "${rcw}" "${dir}")"' '"${n}" "${RID}" ""'
+  _so_case "(rc3) a cópia viva no checkout: a receita leva a pasta" _so_w12 '"${n}" "${RESUME}" "$(recipe_dir "${RESUME}" "${dir}" "${dir}")"' '"${n}" "${RESUME}" ""'
+  _so_case "(rc4) a janela claude attach: a receita leva a pasta" _so_x '"${n}" "$(recipe_dir "${afull}" "${acw}" "${dir}")"' '"${n}" ""'
+  # o ensaio: `claude` e `tmux` de mentira no PATH, HOME de mentira; depois do stop, só a sessão parada sai da lista de peers
+  local rq rqid="rcpt0000-1111-2222" rqn; rqn='a b'\''c"d$(touch PWNED);e & f'; rq="${HM}/${rqn}"; _so_repo "${rqn}"; mkdir -p "${rq}/sub" "${sb}/bin" "${sb}/cwd"
+  cp "${sb}/tmux" "${sb}/bin/tmux"
+  printf '#!/usr/bin/env bash\ncase "$1" in\n  agents) if [ -e "${SO_STOPPED}" ]; then python3 -I -c "import json, sys; print(json.dumps([o for o in json.load(open(sys.argv[1])) if o.get(\\"id\\") != open(sys.argv[2]).read().strip()]))" "${SO_AGENTS}" "${SO_STOPPED}"; else cat "${SO_AGENTS}"; fi ;;\n  stop) printf "%%s\\n" "$2" > "${SO_STOPPED}" ;;\nesac\nexit 0\n' > "${sb}/bin/claude"; chmod +x "${sb}/bin/claude"
+  # $1 arquivo de peers · $2 id · $3 nome · $4 cwd | $5 id de uma conversa a gravar · $6 pasta onde ela nasceu
+  _so_rq() { python3 -I -B - "$@" "$$" "${PJ}" <<'SO_RQ'
+import json, os, re, sys
+out, sid, name, cwd, tid, born, pid, pj = sys.argv[1:]
+json.dump([{"kind": "background", "id": sid[:8], "sessionId": sid, "name": name, "state": "idle", "pid": int(pid), "cwd": cwd}], open(out, "w"))
+d = os.path.join(pj, re.sub(r"[^A-Za-z0-9-]", "-", born)); os.makedirs(d, exist_ok=True)
+open(os.path.join(d, tid + ".jsonl"), "w").write(json.dumps({"type": "user", "uuid": "u-" + tid, "timestamp": "2026-11-24T09:00:00Z", "cwd": born}, separators=(",", ":")) + "\n")
+SO_RQ
+  }
+  _so_paste() {  # $1 receita, $2 lista de peers: roda-a como quem cola num terminal novo; os registros ficam em stopped e tlog
+    rm -f "${sb}/stopped" "${sb}/cwd/PWNED"; : > "${sb}/tlog"
+    ( cd "${sb}/cwd" && env -u CI -u GITHUB_ACTIONS -u TMUX HOME="${HM}" PATH="${sb}/bin:${PATH}" SO_STOPPED="${sb}/stopped" SO_AGENTS="$2" SO_TLOG="${sb}/tlog" \
+      SESSION_OPEN_HOME="${HM}" SESSION_OPEN_PROC="${SO_PROC:-${sb}/proc-empty}" SESSION_OPEN_TMUX="${sb}/bin/tmux" SESSION_OPEN_CLAUDE="${sb}/bin/claude" SESSION_OPEN_PROJECTS="${PJ}" \
+      SESSION_OPEN_MEMBERS="${sb}/members.yaml" SESSION_OPEN_OWNERSHIP="${own}" SESSION_OPEN_LIVENESS="${liv}" SESSION_OPEN_TRANSCRIPT="${REPO_ROOT}/ops/session-transcript.sh" \
+      ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" ONION_OWNERSHIP_CORE=onion-bancada/core LC_ALL=C bash -c "$1" 2>&1 )
+  }
+  # $1 id parado, $2 id reaberto, $3 pasta: o que a colagem tem de ter feito
+  _so_reopened() { [ "$(cat "${sb}/stopped" 2>/dev/null)" = "$1" ] && grep -qF -- "new-session -d -s esquisita -c $3 ${sb}/bin/claude --resume $2" "${sb}/tlog" && [ ! -e "${sb}/cwd/PWNED" ]; }
+  # (rc5) fundo nativo com --dir, nascida em pasta que sumiu: o --dir recebido, que é onde ela vive, se repete, inerte
+  _so_rq "${sb}/agents-rq.json" "${rqid}" esquisita "${rq}" "${rqid}" "${rq}/sumida"
+  _so_rc5() { local r c o; r="$(SO_AGENTS="${sb}/agents-rq.json" _so_run "$1" esquisita --dir "${rq}")"; c="${r#*campainha): }"; c="${c%%|*}"
+    o="$(_so_paste "${c}" "${sb}/agents-rq.json")"; SO_WHY="receita: ${c} · colada: $(tr '\n' '|' <<< "${o}" | tail -c 300)"
+    [ "${r%%$'\t'*}" = 3 ] && _so_reopened rcpt0000 "${rqid}" "${rq}"; }
+  _so_case "(rc5) colada num shell, a receita com --dir para a sessão e reabre o id pedido, com espaço, aspas, \$ e ; na pasta" _so_rc5 \
+    ' --dir %s'\'' "$(sq "${OPENER_ROOT}")" "$(sq "$1")" "$2" "$(sq "$3")" "$(sq "$4")"' ''\'' "$(sq "${OPENER_ROOT}")" "$(sq "$1")" "$2" "$(sq "$3")"'
+  _so_case "(rc6) a receita começa pelo cd: vale de qualquer pasta" _so_rc5 "  printf 'cd %s && claude stop" "  printf 'true %s && claude stop"
+  _so_case "(rc7) a pasta sai entre aspas" _so_rc5 "else printf \"'%s'\" \"\${1//\\'/\${q}}\"; fi" "else printf '%s' \"\$1\"; fi"
+  # (rc8) a cópia viva, com o id pedido nascido em pasta que sumiu e --dir: para a CÓPIA e reabre o id PEDIDO
+  _so_rq "${sb}/agents-rqc.json" rcptcopy-3333 "esquisita (2)" "${rq}" "${rqid}" "${rq}/sumida"; mkdir -p "${PJ}/-rcptcopy"
+  printf '{"type":"history-suppression","sessionId":"rcptcopy-3333","cause":"fork_inherit","ts":"2026-11-24T10:00:00Z"}\n{"type":"system","uuid":"u-%s","timestamp":"2026-11-24T09:00:00Z"}\n' "${rqid}" > "${PJ}/-rcptcopy/rcptcopy-3333.jsonl"
+  _so_rc8() { local r c o; r="$(SO_AGENTS="${sb}/agents-rqc.json" _so_run "$1" esquisita --resume "${rqid}" --dir "${rq}")"; c="${r#*id pedido: }"; c="${c%% (ato seu*}"
+    o="$(_so_paste "${c}" "${sb}/agents-rqc.json")"; SO_WHY="receita: ${c} · colada: $(tr '\n' '|' <<< "${o}" | tail -c 300)"
+    [ "${r%%$'\t'*}" = 3 ] && _so_reopened rcptcopy "${rqid}" "${rq}"; }
+  _so_case "(rc8) colada num shell, a receita da cópia para a cópia e reabre o id pedido" _so_rc8 \
+    '"$(reopen_recipe "${c}" "$3" "$4" "$5" "$2")"' '"$(reopen_recipe "${c}" "$3" "$2" "$5" "$2")"'
+  # (rc9) sem --dir, a sessão vive noutra pasta: a pasta é a raiz de onde a conversa nasceu (aqui, numa subpasta)
+  _so_rq "${sb}/agents-rq9.json" rcpt9999-1111 esquisita /x/sumiu rcpt9999-1111 "${rq}/sub"; _so_repo esquisita
+  _so_rc9() { local r c o; r="$(SO_AGENTS="${sb}/agents-rq9.json" _so_run "$1" esquisita)"; c="${r#*campainha): }"; c="${c%%|*}"
+    o="$(_so_paste "${c}" "${sb}/agents-rq9.json")"; SO_WHY="receita: ${c} · colada: $(tr '\n' '|' <<< "${o}" | tail -c 300)"
+    [ "${r%%$'\t'*}" = 3 ] && _so_reopened rcpt9999 rcpt9999-1111 "${rq}"; }
+  _so_case "(rc9) sem --dir, a receita leva a raiz do repo onde a conversa nasceu" _so_rc9 \
+    ' && repo_top "$(cut -f3 <<< "${row}")" && return 0' ' && false && return 0'
+  _so_case "(rc10) sem --dir, subpasta vira a raiz do repo" _so_rc9 '  until is_repo "${p}"; do' '  until true; do'
+  _so_case "(rc11) a sessão com o nome viva noutra pasta: a receita leva a pasta" _so_rc9 \
+    'não abro outra cópia. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}" "$(recipe_dir "${s}" "${cw}" "${dir}")"' 'não abro outra cópia. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}" ""'
+  # (rc12) sem --dir e com a pasta de nascimento sumida, vale a raiz de onde a sessão está
+  _so_rq "${sb}/agents-rq12.json" rcpt1212-1111 esquisita "${rq}/sub" rcpt1212-1111 "${rq}/sumida"
+  _so_rc12() { local r; r="$(SO_AGENTS="${sb}/agents-rq12.json" _so_run "$1" esquisita)"; r="${r#*campainha): }"; r="${r%%|*}"; _so_paste "${r}" "${sb}/agents-rq12.json" >/dev/null
+    SO_WHY="receita: ${r}"; _so_reopened rcpt1212 rcpt1212-1111 "${rq}"; }
+  _so_case "(rc12) sem --dir e sem a pasta de nascimento, vale a raiz de onde a sessão está" _so_rc12 '  repo_top "$2"' '  false'
+  # (rc13) o --dir aponta OUTRO checkout que não o da sessão viva: a receita reabre onde ela vive, nunca no --dir
+  _so_rq "${sb}/agents-rq13.json" rcpt1313-1111 outro-nome "${rq}/sub" rcpt1313-1111 "${rq}/sumida"
+  _so_rc13() { local r c o; r="$(SO_AGENTS="${sb}/agents-rq13.json" _so_run "$1" esquisita --resume rcpt1313-1111 --dir "${HM}/esquisita")"; c="${r#*campainha): }"; c="${c%%|*}"
+    o="$(_so_paste "${c}" "${sb}/agents-rq13.json")"; SO_WHY="receita: ${c} · colada: $(tr '\n' '|' <<< "${o}" | tail -c 300)"
+    grep -qF 'o id rcpt1313-1111 já está vivo' <<< "${r}" && _so_reopened rcpt1313 rcpt1313-1111 "${rq}"; }
+  _so_case "(rc13) --dir de outro checkout: a receita reabre a sessão onde ela vive" _so_rc13 ' && [ "$(repo_top "$2")" = "$3" ] && {' ' && {'
+  # (rc17) o --dir é onde a sessão vive, e ela nasceu noutro repo: vale o recebido
+  _so_rq "${sb}/agents-rq17.json" rcpt1717-1111 esquisita "${rq}/sub" rcpt1717-1111 "${HM}/esquisita"
+  _so_rc17() { local r; r="$(SO_AGENTS="${sb}/agents-rq17.json" _so_run "$1" esquisita --dir "${rq}")"; r="${r#*campainha): }"; r="${r%%|*}"; _so_paste "${r}" "${sb}/agents-rq17.json" >/dev/null
+    SO_WHY="receita: ${r}"; _so_reopened rcpt1717 rcpt1717-1111 "${rq}"; }
+  _so_case "(rc17) --dir igual à pasta da sessão viva: vale o recebido, não a de nascimento" _so_rc17 '  [ -n "${DIR_ARG}" ] && [ "$(repo_top "$2")"' '  false && [ "$(repo_top "$2")"'
+  # (rc18) a cópia viva noutra pasta, com --dir de um terceiro checkout e sem a pasta de nascimento: vale a da cópia
+  _so_rq "${sb}/agents-rq18.json" rcptcopy-3333 "esquisita (2)" "${rq}" "${rqid}" "${rq}/sumida"
+  _so_rc18() { local r c; r="$(SO_AGENTS="${sb}/agents-rq18.json" _so_run "$1" esquisita --resume "${rqid}" --dir "${HM}/esquisita")"; c="${r#*id pedido: }"; c="${c%% (ato seu*}"
+    _so_paste "${c}" "${sb}/agents-rq18.json" >/dev/null; SO_WHY="receita: ${c}"; _so_reopened rcptcopy "${rqid}" "${rq}"; }
+  _so_case "(rc18) cópia viva noutra pasta: o --dir de outro checkout não entra na receita" _so_rc18 '[ -z "${DIR_ARG}" ] || rcw="${cw}"' ':'
+  # (rc19) o abridor numa pasta com espaço e aspa: a receita entra nela
+  _so_rc19() { local r c d="${sb}/raiz d'água"; mkdir -p "${d}/ops"; cp "$1" "${d}/ops/session-open.sh"
+    r="$(SO_AGENTS="${sb}/agents-rq.json" _so_run "${d}/ops/session-open.sh" esquisita --dir "${rq}")"; c="${r#*campainha): }"; c="${c%%|*}"
+    _so_paste "${c}" "${sb}/agents-rq.json" >/dev/null; SO_WHY="receita: ${c}"; _so_reopened rcpt0000 "${rqid}" "${rq}"; }
+  _so_case "(rc19) a raiz do abridor sai entre aspas" _so_rc19 '"$(sq "${OPENER_ROOT}")" "$(sq "$1")"' '"${OPENER_ROOT}" "$(sq "$1")"'
+  # ── o critério da receita: colada, ou reabre a sessão na pasta certa, ou nunca a parou
+  _so_safe() {  # $1 saída do abridor, $2 peers, $3 id parado, $4 id reaberto, $5 pasta: 0 reabriu · 1 parou sem reabrir · 2 não há receita
+    local c="${1#*campainha): }"; [ "${c}" != "$1" ] || c="${1#*id pedido: }"; c="${c%%|*}"; c="${c%% (ato seu*}"; SO_WHY="receita: ${c}"
+    case "${c}" in "cd "*) ;; *) ! grep -q 'claude stop [^|]*&&' <<< "$1" && return 2; return 1 ;; esac
+    SO_WHY="${SO_WHY} · colada: $(_so_paste "${c}" "$2" | tr '\n' '|' | tail -c 300)"; _so_reopened "$3" "$4" "$5"
+  }
+  _so_join() { python3 -I -c 'import json, sys; json.dump(sum((json.load(open(p)) for p in sys.argv[2:]), []), open(sys.argv[1], "w"))' "$@"; }
+  # (rc20) a janela claude attach aberta na pasta: «feche a janela antes», sem receita; fechada, a receita sai inteira
+  _so_rc20() { local r q rc; r="$(SO_PROC="${sb}/proc-attach" SO_AGENTS="${sb}/agents-livebg.json" _so_run "$1" myrepo)"; q="$(SO_AGENTS="${sb}/agents-livebg.json" _so_run "$1" myrepo)"
+    SO_WHY="$(tr '\t' ' ' <<< "${r}")"; grep -qF 'feche a janela antes' <<< "${r}" && ! grep -qF 'há outra sessão viva ali' <<< "${r}" && ! grep -qF 'claude stop livebg01 &&' <<< "${r}" \
+      && grep -qF 'claude stop livebg01 &&' <<< "${q}" && ! grep -qF 'feche a janela antes' <<< "${q}"; }
+  _so_case "(rc20) janela claude attach na pasta: manda fechá-la, sem parar a sessão" _so_rc20 'attach_target "${o}" >/dev/null || other=' 'other='
+  # (rc21) um claude que NÃO é janela de attach na pasta: «há outra sessão viva ali», sem encadear o stop
+  _so_proc "${sb}/proc-rq" "${rq}" in
+  _so_rc21() { local r rc=0; r="$(SO_PROC="${sb}/proc-rq" SO_AGENTS="${sb}/agents-rq18.json" _so_run "$1" esquisita --resume "${rqid}" --dir "${HM}/esquisita")"
+    SO_PROC="${sb}/proc-rq" _so_safe "${r}" "${sb}/agents-rq18.json" rcptcopy "${rqid}" "${rq}" || rc=$?
+    [ "${rc}" = 2 ] && grep -qF 'há outra sessão viva ali (pid 4242)' <<< "${r}" && ! grep -qF 'feche a janela' <<< "${r}"; }
+  _so_case "(rc21) outro claude na pasta de reabertura: dito, sem parar a sessão" _so_rc21 'pids="$(claude_pids "$3" any)"' 'pids=""'
+  # (rc22) A nasceu em rq e vive noutro checkout; B, de fundo, vive em rq: a reabertura de A em rq seria recusada com A parada
+  _so_repo wt-a; _so_rq "${sb}/a22.json" rcpt2222-1111 esquisita "${HM}/wt-a" rcpt2222-1111 "${rq}"; _so_rq "${sb}/b22.json" vizi2222-1111 vizinha "${rq}" vizi2222-1111 "${rq}"
+  _so_join "${sb}/agents-rq22.json" "${sb}/a22.json" "${sb}/b22.json"
+  _so_rc22() { local r rc=0; r="$(SO_AGENTS="${sb}/agents-rq22.json" _so_run "$1" esquisita --resume rcpt2222-1111 --dir "${HM}/esquisita")"
+    _so_safe "${r}" "${sb}/agents-rq22.json" rcpt2222 rcpt2222-1111 "${rq}" || rc=$?; [ "${rc}" = 2 ] && grep -qF '«vizinha» (id vizi2222-1111' <<< "${r}"; }
+  _so_case "(rc22) outra sessão de fundo viva na pasta de reabertura: nomeada, sem parar a primeira" _so_rc22 '[ "$(realpath -m -- "${cw}")" = "$3" ]; then' 'false; then'
+  # (rc23) uma cópia da conversa viva noutra pasta também faria a reabertura ser recusada
+  _so_rq "${sb}/a23.json" "${rqid}" esquisita "${rq}" "${rqid}" "${rq}/sumida"; _so_rq "${sb}/b23.json" rcptcopy-3333 "esquisita (2)" "${HM}/wt-a" nada2323-1111 "${HM}/wt-a"
+  _so_join "${sb}/agents-rq23.json" "${sb}/a23.json" "${sb}/b23.json"
+  _so_rc23() { local r rc=0; r="$(SO_AGENTS="${sb}/agents-rq23.json" _so_run "$1" esquisita --dir "${rq}")"
+    _so_safe "${r}" "${sb}/agents-rq23.json" rcpt0000 "${rqid}" "${rq}" || rc=$?; [ "${rc}" = 2 ] && grep -qF 'é cópia viva' <<< "${r}"; }
+  _so_case "(rc23) cópia da conversa viva noutra pasta: nomeada, sem parar a sessão" _so_rc23 'fork-of "${ct}" "${rt}" 2>/dev/null; then' 'fork-of "${ct}" "${rt}" 2>/dev/null && false; then'
+  # (rc24) a mesma conversa viva em duas linhas (de fundo e interativa): parar a de fundo não basta
+  _so_rq "${sb}/b24.json" rcpt0000-1111-2222 esquisita "${HM}/wt-a" nada2424-1111 "${HM}/wt-a"; sed -i 's/"background"/"interactive"/; s/"id": "rcpt0000", //' "${sb}/b24.json"
+  _so_join "${sb}/agents-rq24.json" "${sb}/a23.json" "${sb}/b24.json"
+  _so_rc24() { local r rc=0; r="$(SO_AGENTS="${sb}/agents-rq24.json" _so_run "$1" esquisita --dir "${rq}")"
+    _so_safe "${r}" "${sb}/agents-rq24.json" rcpt0000 "${rqid}" "${rq}" || rc=$?; [ "${rc}" = 2 ]; }
+  _so_case "(rc24) a mesma conversa também viva fora do fundo: sem parar a de fundo" _so_rc24 'if [ "${s}" = "$2" ]; then' 'if false; then'
+  # (rc25) as formas do --dir (pasta-mãe, symlink, barra final, relativo): a sessão que vive na pasta reabre nela, também quando
+  #        nasceu noutro repo. Os mutantes deixam o --dir como foi digitado
+  ln -s "${rq}" "${HM}/atalho-rq"; _so_rq "${sb}/agents-rq25.json" rcpt2525-1111 esquisita "${HM}/esquisita" rcpt2525-1111 "${HM}/esquisita/sumida"
+  _so_dirform() {  # $1 SUT, $2 --dir, $3 peers, $4 curto, $5 id, $6 pasta
+    local r; r="$(cd "${HM}" && SO_AGENTS="$3" _so_run "$1" esquisita --dir "$2")"; _so_safe "${r}" "$3" "$4" "$5" "$6"; }
+  _so_rc25a() { _so_dirform "$1" "${HM}" "${sb}/agents-rq25.json" rcpt2525 rcpt2525-1111 "${HM}/esquisita"; }
+  _so_rc25b() { _so_dirform "$1" "${HM}/atalho-rq" "${sb}/agents-rq17.json" rcpt1717 rcpt1717-1111 "${rq}"; }
+  _so_rc25c() { _so_dirform "$1" "${rq}/" "${sb}/agents-rq17.json" rcpt1717 rcpt1717-1111 "${rq}"; }
+  _so_rc25d() { _so_dirform "$1" "./${rqn}" "${sb}/agents-rq.json" rcpt0000 "${rqid}" "${rq}"; }
+  local canon='  dir="$(realpath -m -- "${dir}")"   # o /proc'
+  _so_case "(rc25a) --dir com a pasta-mãe: reabre no repo de dentro" _so_rc25a 'is_repo "${DIR_ARG}/${c}" && { printf' 'false && { printf'
+  _so_case "(rc25b) --dir por symlink: reabre na pasta real" _so_rc25b "${canon}" '  :   # o /proc'
+  _so_case "(rc25c) --dir com barra final: reabre na pasta" _so_rc25c "${canon}" '  :   # o /proc'
+  _so_case "(rc25d) --dir relativo: a receita vale de outra pasta" _so_rc25d '= "$3" ] && { printf '\''%s'\'' "$3"' '= "$3" ] && { printf '\''%s'\'' "${DIR_ARG}"'
+  # (rc26) a janela attach está nesta pasta, mas a sessão reabre noutra: a receita sai inteira
+  _so_rq "${sb}/agents-rq26.json" livebg01-2626 esquisita "${rq}" livebg01-2626 "${rq}/sumida"; _so_proc "${sb}/proc-at2" "${HM}/esquisita" out; printf 'claude\0attach\0livebg01\0' > "${sb}/proc-at2/4242/cmdline"
+  _so_rc26() { local r; r="$(SO_PROC="${sb}/proc-at2" SO_AGENTS="${sb}/agents-rq26.json" _so_run "$1" esquisita)"; grep -qF 'é a janela «claude attach livebg01»' <<< "${r}" || { SO_WHY="${r}"; return 1; }
+    SO_PROC="${sb}/proc-at2" _so_safe "${r}" "${sb}/agents-rq26.json" livebg01 livebg01-2626 "${rq}"; }
+  _so_case "(rc26) janela attach numa pasta e sessão noutra: a receita reabre onde a sessão vive" _so_rc26 '"$(recipe_dir "${afull}" "${acw}" "${dir}")"' '"${dir}"'
+  _so_case "(rc13b) o id pedido vivo noutro lugar: a receita leva a pasta" _so_rc13 \
+    'printf '\'' '\''; bg_recipe "${sh}" "${s}" "${n}" "$(recipe_dir "${s}" "${cw}" "${dir}")"' 'printf '\'' '\''; bg_recipe "${sh}" "${s}" "${n}" ""'
+  # (rc14) nada medido (pasta de nascimento e atual sumidas), (rc15) abridor fora de um ops/, (rc16) caractere de controle:
+  #        diz que não mediu e não encadeia o stop
+  _so_nochain() { SO_WHY="$(tr '\t' ' ' <<< "$1")"; [ "${1%%$'\t'*}" = 3 ] && grep -qF 'não medi a raiz do repo' <<< "$1" && grep -qF 'claude stop rcpt' <<< "$1" && ! grep -qE 'claude stop [^|]*&&' <<< "$1"; }
+  _so_rq "${sb}/agents-rq14.json" rcpt1414-1111 esquisita /x/sumiu rcpt1414-1111 "${rq}/sumida"
+  _so_rc14() { _so_nochain "$(SO_AGENTS="${sb}/agents-rq14.json" _so_run "$1" esquisita)"; }
+  _so_case "(rc14) pasta da sessão não medida: dito, sem encadear o stop" _so_rc14 ' || [ -z "$4" ] || ' ' || '
+  _so_rc15() { cp "$1" "${sb}/cwd/solto.sh"; _so_nochain "$(SO_AGENTS="${sb}/agents-rq.json" _so_run "${sb}/cwd/solto.sh" esquisita --dir "${rq}")"; }
+  _so_case "(rc15) raiz do abridor não medida: dito, sem encadear o stop" _so_rc15 'if [ -z "${OPENER_ROOT}" ] || ' 'if '
+  local rqc="${HM}/sino"$'\a'"nele"; _so_repo "sino"$'\a'"nele"
+  _so_rq "${sb}/agents-rq16.json" rcpt1616-1111 esquisita /x/sumiu rcpt1616-1111 "${rqc}"
+  _so_rc16() { _so_nochain "$(SO_AGENTS="${sb}/agents-rq16.json" _so_run "$1" esquisita)"; }
+  _so_case "(rc16) caractere de controle na pasta: conta como não medida" _so_rc16 ' || [[ "${OPENER_ROOT}$4" =~ [[:cntrl:]] ]]; then' '; then'
   # (w4) a cópia do id resolvido PELO NOME (sem --resume) também barra: repoB resolve pelo título e a cópia vive noutra pasta
   printf '{"type":"user","uuid":"u-b-0001","timestamp":"2026-11-24T09:00:00Z"}\n' >> "${PJ}/$(sed 's#[^A-Za-z0-9-]#-#g' <<< "${HM}/repoB")/66666666-b.jsonl"
   printf '{"type":"history-suppression","sessionId":"copyb000-4444","cause":"fork_inherit","ts":"2026-11-24T10:00:00Z"}\n{"type":"system","uuid":"u-b-0001","timestamp":"2026-11-24T09:00:00Z"}\n' > "${PJ}/-copia/copyb000-4444.jsonl"
@@ -83407,10 +83560,30 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     o="$(_rs_w9 "$1")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
   _rs_w9() { local rc=0; (cd "${ctl}" && _rsr "$1" --resume-check --session "${SID9}") || rc=$?; echo "rc=${rc}"; }
   _rscase "(z7) caminho com caractere de controle conta como raiz não medida, sem aviso falso" "ROOT): ROOT = ''" "ROOT): pass" _rs_z7
+  # (z13) KG-vps-710: fundo nativo com a raiz não medida: a receita não encadeia o claude stop, e a nota diz o que fazer
+  printf '[{"kind":"background","id":"rsidbg09","sessionId":"%s","state":"working","pid":%s}]' "${SID9}" "$$" > "${sb}/agents-bg9.json"
+  _rs_z13() { local o; o="$(RS_AGENTS="${sb}/agents-bg9.json" _rsr "$1" --session "${SID9}" --now)" || true; RS_WHY="$(grep '▶' <<< "${o}" | head -c 500)"
+    [ "$(_rs_cmd "${SID9}")" = "bash ops/session-open.sh sessao-e --resume ${SID9}" ] && ! grep -qE 'claude stop [A-Za-z0-9-]+ *&&' "${RS_DIR}/${SID9}.md" \
+      && grep -q '^▶ retomar: .*raiz do repo NÃO foi medida.*«claude stop rsidbg09»' <<< "${o}"; }
+  _rscase "(z13) fundo nativo com raiz não medida: a receita não encadeia o claude stop" "if MODE == 'bg' and not ROOT:" "if False:" _rs_z13
+  # (z14) a cura da cópia, no bilhete com agente em voo e raiz não medida, também não encadeia
+  mkdir -p "$(dirname "$(ls "${sb}/proj"/*/"${SID9}.jsonl")")/${SID9}/subagents"; cp "${ag}/agent-arun.jsonl" "${ag}/agent-arun.meta.json" "$(dirname "$(ls "${sb}/proj"/*/"${SID9}.jsonl")")/${SID9}/subagents/"
+  _rs_z14() { local o; o="$(_rsr "$1" --session "${SID9}" --now)" || true; RS_WHY="$(grep 'já nasceu' <<< "${o}" | head -c 400)"
+    grep -q 'se a cópia já nasceu: ache a pasta do repo' <<< "${o}" && ! grep -q 'claude stop <cópia> &&' "${RS_DIR}/${SID9}.md"; }
+  _rscase "(z14) a cura da cópia com raiz não medida não encadeia o claude stop" "imprime a receita pronta)' if ROOT else" "imprime a receita pronta)' if True else" _rs_z14
+  # (z15) quebra de linha no FIM do nome da pasta: raiz não medida, nunca a pasta vizinha sem a quebra
+  local SIDN="rsid-0000-4000-8000-6666" nl="${sb}/fim"$'\n'; "${G[@]}" init -q "${nl}"; _rs_tr "${SIDN}" "${nl}"
+  _rs_z15() { _rsr "$1" --session "${SIDN}" --now >/dev/null || true; RS_WHY="raiz: «$(_rs_root "${SIDN}")»"
+    [ -f "${RS_DIR}/${SIDN}.tsv" ] && [ -z "$(_rs_root "${SIDN}")" ] && grep -q '^- raiz do repo: NÃO MEDIDA' "${RS_DIR}/${SIDN}.md"; }
+  _rscase "(z15) quebra de linha no fim do nome da pasta conta como raiz não medida" "return out.removesuffix('\\n'), born" "return out.rstrip('\\n'), born" _rs_z15
   # as bordas da comparação da volta: bilhete à mão com a raiz $2, chamado da pasta $3
   _rs_back() { mkdir -p "${RS_DIR}"; printf 'session\t%s\tsessao-e\t2026-11-24T00:00:00Z\tzerou\tRECEITA\ttmux\t%s\n' "${SID5}" "$2" > "${RS_DIR}/${SID5}.tsv"; _rs_w1 "$1" "$3"; }
   _rs_z8() { local o; o="$(_rs_back "$1" "${r}" "${w}")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
   _rscase "(z8) worktree do mesmo repo não gera aviso" "common_dir(here) == common_dir(rr): return" "False: return" _rs_z8
+  # (z16) as duas pastas fora de repo: o git-common-dir vazio dos dois lados não faz delas «o mesmo repo»
+  mkdir -p "${sb}/solta-a" "${sb}/solta-b"
+  _rs_z16() { local o; o="$(_rs_back "$1" "${sb}/solta-a" "${sb}/solta-b")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && grep -q 'fora do repo' <<< "${o}"; }
+  _rscase "(z16) git-common-dir vazio nos dois lados não conta como o mesmo repo" "if here and common_dir(here) and common_dir(here) ==" "if here and common_dir(here) ==" _rs_z16
   _rs_z9() { local o; o="$(_rs_back "$1" "${sb}/atalho" "${rs}/aninhado")"; RS_WHY="$(head -c 300 <<< "${o}")"; grep -qx 'rc=0' <<< "${o}" && ! grep -q 'fora do repo' <<< "${o}"; }
   _rscase "(z9) raiz do bilhete que virou symlink: a comparação resolve o caminho" "    rr = os.path.realpath(root)" "    rr = root" _rs_z9
   mkdir -p "${rs}-irmao"
@@ -83438,7 +83611,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "    RS.append(('draining', k)); warns.append(" "    RS.append(('draining', k)); (lambda *x: None)(" _rs_i pulse
 
   kill "${pbg}" 2>/dev/null || true; wait "${pbg}" 2>/dev/null || true
-  unset -f _rsr _rscase _rs_a _rs_b _rs_c _rs_d _rs_e _rs_f _rs_g _rs_h _rs_i _rs_j _rs_k _rs_l _rs_m _rs_n _rs_o _rs_p _rs_q _rs_r _rs_s _rs_t _rs_t2 _rs_t3 _rs_t4 _rs_u _rs_v _rs_w _rs_w1 _rs_x _rs_y _rs_tr _rs_root _rs_cmd _rs_back _rs_w9 _rs_z4 _rs_z5 _rs_z6 _rs_z7 _rs_z8 _rs_z9 _rs_z10 _rs_z11 _rs_z12
+  unset -f _rsr _rscase _rs_a _rs_b _rs_c _rs_d _rs_e _rs_f _rs_g _rs_h _rs_i _rs_j _rs_k _rs_l _rs_m _rs_n _rs_o _rs_p _rs_q _rs_r _rs_s _rs_t _rs_t2 _rs_t3 _rs_t4 _rs_u _rs_v _rs_w _rs_w1 _rs_x _rs_y _rs_tr _rs_root _rs_cmd _rs_back _rs_w9 _rs_z4 _rs_z5 _rs_z6 _rs_z7 _rs_z8 _rs_z9 _rs_z10 _rs_z11 _rs_z12 _rs_z13 _rs_z14 _rs_z15 _rs_z16
   unset -f _rs_open _rs_z1 _rs_z2 _rs_z3 2>/dev/null || true
   rm -rf "${sb}"
 }

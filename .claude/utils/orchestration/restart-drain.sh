@@ -54,8 +54,8 @@
 # ── O MODO DA SESSÃO E A CÓPIA (2026-11-24, Claude Code 2.1.331) ─────────────────────────────────────
 #   A receita de retomada depende de onde a sessão roda, lido da lista de peers (`claude agents --json`, pela regra única
 #   de «viva» do session-liveness.sh, ao lado) e do ambiente do processo (a chave TMUX): tmux = a receita de sempre;
-#   fundo nativo = `cd <raiz> && claude stop <id> && bash ops/session-open.sh <nome> --resume <id>` (core-only), que volta ao tmux e
-#   recupera o canal da campainha; terminal solto = a mesma receita com o aviso de /exit antes; não medido = dito. O
+#   fundo nativo = `cd <raiz> && claude stop <id> && bash ops/session-open.sh <nome> --resume <id> [--dir <raiz>]` (core-only), que volta ao tmux e
+#   recupera o canal da campainha (com a raiz não medida, sem cd e sem o stop encadeado: a nota diz como parar a sessão); terminal solto = a mesma receita com o aviso de /exit antes; não medido = dito. O
 #   sufixo « (N)» que o harness põe no nome repetido sai antes de montar o comando do abridor.
 #   A tecla ← manda a sessão ao fundo como CÓPIA de id novo (fork_inherit). O --resume-check chamado da cópia, sem
 #   bilhete do próprio id, segue o bilhete do ANCESTRAL: o pendente cujo transcript é a origem dela (fork-of).
@@ -282,7 +282,7 @@ def session_root():
     for p in (born or first, REPO):
         if not p: continue
         rc, out = git('rev-parse', '--show-toplevel', cwd=p)
-        if rc == 0 and out.strip(): return out.rstrip('\n'), born
+        if rc == 0 and out.strip(): return out.removesuffix('\n'), born   # só a quebra que o git põe: a do nome da pasta fica, e a raiz vale como não medida
     return '', born
 ROOT, BORN = session_root()
 if re.search(r'[\x00-\x1f\x7f]', ROOT): ROOT = ''   # quebra de linha ou tab estragaria o bilhete: vale como não medida
@@ -482,7 +482,10 @@ if ROOT and resume_cmd.startswith('bash ') and (not BORN or os.path.realpath(BOR
     resume_cmd += f' --dir {shlex.quote(ROOT)}'
 BASE_RESUME = resume_cmd   # sem o cd e sem o prefixo do fundo nativo: é o que a cura da cópia manda rodar
 CD = f'cd {shlex.quote(ROOT)} && ' if ROOT else ''   # um terminal novo abre na home: sem o cd, o caminho relativo e os gates falham (KG-106)
-if MODE == 'bg':
+if MODE == 'bg' and not ROOT:   # sem a raiz, a reabertura pode recusar com a sessão já parada: o stop não vai encadeado (KG-vps-710)
+    resume_note += (f' (⚠️ a sessão roda no FUNDO NATIVO e a raiz do repo NÃO foi medida: a receita não leva a parada. Ache antes a pasta do repo, '
+                    f'rode «claude stop {shlex.quote(SHORT)}» e só então o comando; para só entrar nela, claude attach {SHORT})')
+elif MODE == 'bg':
     resume_cmd = f'claude stop {shlex.quote(SHORT)} && {resume_cmd}'
     resume_note += (' (a sessão roda no FUNDO NATIVO: o stop a para sem perder a conversa, e o abridor a reabre no tmux com o canal da '
                     'campainha; para só entrar nela, claude attach ' + SHORT + ')')
@@ -498,7 +501,8 @@ if not ROOT: resume_note += ' (⚠️ raiz do repo NÃO medida: vá à pasta do 
 #    TaskStop: ele lista quem parar, e o /meta:restart manda a SESSÃO parar cada um depois do bilhete gravado.
 EXIT_WHY = ('o /exit com agente de fundo vivo NÃO fecha a sessão: o harness a manda ao fundo nativo como CÓPIA de id novo '
             '(fork_inherit, nome «<nome> (N)»), para os agentes mesmo assim e o abridor recusa a retomada enquanto a cópia vive')
-EXIT_CURE = f'se a cópia já nasceu: `{CD}claude stop <cópia> && {BASE_RESUME}` (o abridor reconhece a cópia e imprime a receita pronta)'
+EXIT_CURE = (f'se a cópia já nasceu: `{CD}claude stop <cópia> && {BASE_RESUME}` (o abridor reconhece a cópia e imprime a receita pronta)' if ROOT else
+             f'se a cópia já nasceu: ache a pasta do repo (raiz NÃO medida), pare a cópia com claude stop e, naquela pasta, rode `{BASE_RESUME}`')
 EXIT_BLOCK = []
 # no fundo nativo não há /exit (a receita já é o claude stop da sessão; que ele leve os agentes junto é inferência, não
 # medida: eles vivem no processo): sem bloco

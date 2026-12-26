@@ -87,8 +87,8 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
 
      | Modo | Como se reconhece | Receita |
      |---|---|---|
-     | tmux | interativa, com `TMUX` no ambiente | `cd <raiz> && bash ops/session-open.sh <nome> --resume <id>` (core-only) |
-     | fundo nativo | `kind: background` na lista de peers | `cd <raiz> && claude stop <id-curto> && bash ops/session-open.sh <nome> --resume <id>` (core-only): o stop para sem perder a conversa, e o abridor volta ao tmux e recupera o canal da campainha |
+     | tmux | interativa, com `TMUX` no ambiente | `cd <raiz> && bash ops/session-open.sh <nome> --resume <id> [--dir <raiz>]` (core-only); o `--dir` entra quando a pasta de nascimento não é a raiz |
+     | fundo nativo | `kind: background` na lista de peers | `cd <raiz> && claude stop <id-curto> && bash ops/session-open.sh <nome> --resume <id> [--dir <raiz>]` (core-only): o stop para sem perder a conversa, e o abridor volta ao tmux e recupera o canal da campainha. Raiz não medida: a receita sai sem o `cd` e sem o `claude stop`, e a nota diz como parar a sessão |
      | terminal solto | interativa, sem `TMUX` | a receita do tmux, com o aviso: dê `/exit` nela antes |
      | não medido | lista ou ambiente ilegíveis | a receita do tmux, com a lacuna dita |
 
@@ -113,7 +113,7 @@ agente não terminado sem escrita há mais que isso é resto de vida anterior e 
    agente (no bilhete, a seção «Antes do /exit»). **A sessão roda o `TaskStop` de cada um**, depois do bilhete
    gravado: o script não para nada, e o harness os pararia de todo jeito no `/exit`; o bilhete guarda worktree,
    branch e passo de cada um para a retomada. Com agentes «NÃO MEDIDOS», o bloco manda conferir antes do `/exit`.
-   Se a cópia já nasceu, a cura é `cd <raiz> && claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>` (core-only): depois do
+   Se a cópia já nasceu, a cura é `cd <raiz> && claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id> [--dir <raiz>]` (core-only; com a raiz não medida, o bilhete dá os passos separados, sem encadear o stop): depois do
    stop a cópia não tem pid e a regra única de «viva» já não a conta. O abridor imprime a receita pronta ao reconhecer
    a cópia do id pedido (ele nunca roda `stop` nem `rm`) e avisa que o que a cópia escreveu depois do fork fica só nela
    (`claude attach <cópia>` para continuá-la). O `claude rm <cópia>` só tira a cópia da lista e fica fora da cadeia: a

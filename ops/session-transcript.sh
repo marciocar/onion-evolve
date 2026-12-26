@@ -5,13 +5,15 @@
 #
 # Por que existe (2026-11-25): o session-open.sh tirava a pasta do registro de posse, e o registro é AMBÍGUO para a
 # sessão dona de várias peças (a sessão de serviços casa 6 membros): o abridor recusava mesmo com --resume <id>. A pasta
-# certa de uma retomada não é a do registro, é a do TRANSCRIPT: o `claude --resume <id>` acha a conversa pela pasta
-# codificada em ~/.claude/projects/<pasta codificada>/<id>.jsonl, e essa pasta é a de ONDE a sessão foi lançada.
+# certa de uma retomada não é a do registro, é a do TRANSCRIPT: a conversa mora em
+# ~/.claude/projects/<pasta codificada>/<id>.jsonl, e essa pasta é a de ONDE a sessão foi lançada. O `claude --resume <id>`
+# a acha de qualquer pasta (projeto atual e worktrees dele, depois os outros projetos, se só UM tiver o id: https://code.claude.com/docs/en/sessions,
+# lida em 2026-12-26), mas a doc não diz em que pasta a retomada por id roda: abrir na de nascimento evita a dúvida.
 #
 # Como se acha a pasta: a codificação do harness troca todo caractere fora de [A-Za-z0-9-] por «-» e por isso não se
 # desfaz (/a/b.c e /a/b-c dão o mesmo nome). Então a pasta é o primeiro `cwd` gravado no transcript cuja codificação
 # é IGUAL ao nome da pasta do transcript. O `cwd` mais recente (a worktree em que a sessão entrou depois) é só dito,
-# em LAST_CWD: retomar de lá procuraria a conversa noutra pasta codificada.
+# em LAST_CWD: retomar de lá abriria o tmux noutro checkout.
 #
 # Uso:
 #   session-transcript.sh by-id <id>          → TSV: mtime id pasta caminho último-cwd título (rc 1 nenhum · 5 mais de um)
