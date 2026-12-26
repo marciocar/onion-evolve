@@ -306,7 +306,7 @@ tirado da URL.
   ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
 - **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
   `{"same": true, "age_s": N, "calls_ages": [...]}`, sem corpo de estado; com `--operator`, também `work_ages` e `live_age_s`. Diferente ou ausente, vem o estado inteiro com
-  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, o estado de cada ator e a fonte dele, o `calls` sem as idades, e o `work` sem as idades nem as horas de leitura.
+  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, o estado de cada ator e a fonte dele, o `calls` sem as idades, e o `work` sem as idades, as horas de leitura e o motivo da fonte medida: reler os mesmos números não muda a revisão, e o motivo novo aparece na mudança seguinte.
 - **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
   porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
 - **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
@@ -434,8 +434,14 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   | card mudado pelo `tm.sh` | o `tm.sh` troca `${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed`, e os cards são relidos, no máximo a cada 20 s | até 30 s |
   | card mudado à mão no provider | ninguém avisa | na próxima lista completa |
 
-  - Por repo, vale a leitura mais nova. O censo e o fetch só vencem a do GitHub quando são mais novos por mais de 2 min.
-  - O `at` do `pr` é o da leitura mais velha entre os repos com total. Repo que só o censo mediu segura a hora na do censo.
+  - Avisam os verbos que mudam o que a cena mostra: criar card ou subtarefa, mudar estado, texto, prioridade ou prazo, arquivar,
+    desarquivar e `sync`. Comentário não avisa.
+  - Por repo, vale a leitura mais nova. O censo e o fetch só vencem a do GitHub quando são mais novos por mais de 2 min. O merge
+    não se desfaz: os do git e os do GitHub se somam, um por PR.
+  - A cada 10 min o repo é relido por inteiro, sem `If-None-Match`: o 304 fala da lista de PRs mexidos, não da de abertos. Medido com
+    14 repos: 28 pedidos por volta, até 168 por hora de uma cota de 5.000, mais os dos PRs que mudarem.
+  - Repo renomeado conta uma vez, com a URL do nome de hoje.
+  - O `at` do `pr` é o da leitura mais velha entre as que estão na tela. Se sobrou item ou total do censo, valem a hora e o estado dele.
   - No repo lido no GitHub, o commit comum sem PR não deixa mais `merged_24h` em `null`. O merge feito à mão, sem PR, só aparece
     depois de um fetch, e o `reason` diz.
   - Falha, limite de taxa ou falta de rede: vale a última leitura, com a hora dela, e a espera dobra até 10 min.
