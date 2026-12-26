@@ -331,7 +331,8 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | conhecida só pelo farol | como no retrato |
 
 - **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
-- **Tudo ou nada:** se uma lista falha, vem torta, tem mais de 20 s, ou vem vazia onde o retrato tem sessão, vale o retrato.
+- **Tudo ou nada:** a leitura que falha ou vem torta mantém a última boa até ela completar 20 s. Depois disso, ou se uma
+  lista vem vazia onde o retrato tem sessão, vale o retrato.
   A pasta `sessions` de cada config também tem de se ler: sem isso o `claude agents` devolve uma lista vazia sem erro. `live.status` sai
   `unmeasured`, e `live.reason` diz por quê. O retrato que acaba de
   chegar não derruba a lista fresca: o pulso lê as sessões no começo da rodada, e o que ele traz é mais velho.
