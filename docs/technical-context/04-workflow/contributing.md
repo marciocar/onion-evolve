@@ -307,6 +307,11 @@ O core usa **git hooks nativos** via `core.hooksPath`, não Husky (decisão regi
 git config core.hooksPath .githooks
 ```
 
+O `core.hooksPath` é config local e não viaja no clone, então um clone novo nasce com o gate desligado.
+Quando o `.githooks/pre-commit` do Onion está no repo e o git não o roda, a sessão do Claude Code abre com
+uma linha que diz isso e traz o comando da cura (`.claude/hooks/session-plugin-write-scan.sh`, no core e no
+adotante). O aviso só lê: não liga nada, e mede a ligação, não se o gate funciona.
+
 Desativar temporariamente um commit: `git commit --no-verify` (`.githooks/pre-commit:15`).
 
 `.githooks/pre-commit` roda:
