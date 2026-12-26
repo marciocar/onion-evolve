@@ -9933,6 +9933,7 @@ nodes:
     status: confirmed
     impact: 2
     confidence: 0.9
+  - {id: D_ONE, node_type: decision, label: "dois nomes a conferir", status: confirmed}
 edges:
   - {from: E_ONE, to: Q_ONE, edge_type: SUPPORTS}
 YAML
@@ -9947,15 +9948,16 @@ YAML
   git -C "${d}/c" init -q . && git -C "${d}/c" add -A && _cgr_commit "${d}" one
 }
 _cgr_commit() { git -C "$1/c" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m "$2"; }
-# _cgr_run <dir> <args…>: o SUT da instalação de mentira, sobre o corpus e o cache dela
+# _cgr_run <dir> <args…>: o SUT da instalação de mentira, sobre o corpus e o cache dela, a partir de <dir>. CGR_ENV
+# (vetor de quem chama) entra por último no env: VAR=valor troca, e `-u VAR` tira.
 _cgr_run() {
   local d="$1"; shift
-  env -u KG_SSOT_TOOLS -u ONION_KG_CORPUS_FILES ONION_KG_CORPUS_ROOT="${d}/c" XDG_CACHE_HOME="${d}/xdg" \
-    timeout 60 bash "${d}/inst/.claude/validation/kg-corpus-grep.sh" "$@"
+  (cd "${d}" && env -u KG_SSOT_TOOLS -u ONION_KG_CORPUS_FILES ONION_KG_CORPUS_ROOT="${d}/c" XDG_CACHE_HOME="${d}/xdg" \
+    env ${CGR_ENV[@]+"${CGR_ENV[@]}"} timeout 60 bash "${d}/inst/.claude/validation/kg-corpus-grep.sh" "$@")
 }
 # _cgr_case <caso> [mutante-sed]: monta tudo do zero e imprime «ok» ou o que falhou. O mutante que não muda o SUT é falha.
 _cgr_case() {
-  local d o rc=0 why="" sut n; local -a words; d="$(mktemp -d)"; sut="${d}/inst/.claude/validation/kg-corpus-grep.sh"
+  local d o rc=0 why="" sut n p; local -a words CGR_ENV=(); d="$(mktemp -d)"; sut="${d}/inst/.claude/validation/kg-corpus-grep.sh"
   if ! _cgr_setup "${d}"; then rm -rf "${d}"; echo "montagem da fixture falhou"; return; fi
   if [ -n "${2:-}" ]; then
     cp "${sut}" "${d}/before.sh"; sed -i "$2" "${sut}"
@@ -9971,9 +9973,40 @@ _cgr_case() {
     engine)  # o motor muda ⇒ remonta
       _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; echo '# outra versao' >> "${d}/inst/vendor/kg-ssot/tools/kg_index.py"
       o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'montado agora' <<< "${o}" || why="motor mudou e o índice velho respondeu: ${o}" ;;
-    head)    # o commit que o JSON declara é o HEAD de agora
+    spec)    # o spec do motor muda ⇒ remonta
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; echo >> "${d}/inst/vendor/kg-ssot/spec/kg-query-recipes.json"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'montado agora' <<< "${o}" || why="spec mudou e o índice velho respondeu: ${o}" ;;
+    rename)  # grafo renomeado ⇒ a resposta traz o nome novo
+      _cgr_run "${d}" --recipe open-by-review-date >/dev/null 2>&1 || true; git -C "${d}/c" mv b.kg.yaml c.kg.yaml
+      o="$(_cgr_run "${d}" --recipe open-by-review-date 2>&1 || true)"; { grep -q 'file=c\.kg\.yaml' <<< "${o}" && ! grep -q 'file=b\.kg' <<< "${o}"; } || why="responde com o nome velho: ${o}" ;;
+    race)    # grafo que muda DURANTE a montagem (o build de mentira mexe nele ao sair, uma vez) ⇒ remonta
+      python3 - "${d}" <<'PY'
+import sys
+d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
+hook = f"""def _touch():
+    if "build" in sys.argv and not os.path.exists({d!r} + "/once"):
+        open({d!r} + "/once", "w").close(); open({d!r} + "/c/b.kg.yaml", "a").write("  - {{id: Q_NEW, node_type: question, label: nova, status: open}}\\n")
+import atexit; atexit.register(_touch)
+if __name__ == "__main__":"""
+assert s.count('if __name__ == "__main__":') == 1
+open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
+PY
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
+      { [ -f "${d}/once" ] && grep -q 'total 3 ' <<< "${o}"; } || why="grafo mudou na montagem e o retrato velho respondeu: ${o}" ;;
+    head)    # commit sem grafo mexido: vem do cache e declara o HEAD de agora; grafo diferente do HEAD: null
       _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; _cgr_commit "${d}" two; n="$(git -C "${d}/c" rev-parse HEAD)"
-      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="o JSON declara um commit que não é o HEAD" ;;
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="o JSON não declara o HEAD"
+      o="$(find "${d}/xdg/onion/kg-corpus" -name '*.db' | wc -l)"; [ "${o}" -eq 1 ] || why="${why} commit sem grafo mexido remontou o índice (${o} retratos)"
+      echo '# nota' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF '"commit": null' <<< "${o}" || why="${why} grafo difere do HEAD e o JSON declara commit"
+      git -C "${d}/c" add -A; _cgr_commit "${d}" three; n="$(git -C "${d}/c" rev-parse HEAD)"
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="${why} grafo commitado e o JSON não declara o HEAD" ;;
+    gitdir)  # GIT_DIR herdado de um hook aponta para outro repo: não troca o corpus nem esconde a mudança
+      git init -q "${d}/other"; CGR_ENV=("GIT_DIR=${d}/other/.git"); _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
+      printf '  - {id: Q_NEW, node_type: question, label: nova, status: open}\n' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 3 ' <<< "${o}" || why="com GIT_DIR alheio: ${o}" ;;
+    space)   # o valor com espaço chega inteiro
+      o="$(_cgr_run "${d}" --recipe pending-decisions "MARK=dois nomes" 2>&1 || true)"; { grep -q 'total 1 ' <<< "${o}" && grep -q '^D_ONE' <<< "${o}"; } || why="valor com espaço: ${o}" ;;
     damage)  # retrato 0600, e o adulterado não responde
       _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; o="$(find "${d}/xdg/onion/kg-corpus" -name '*.db' -perm 600)"
       if [ -z "${o}" ]; then why="sem retrato 0600 no cache"; else
@@ -9985,9 +10018,47 @@ _cgr_case() {
       o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'NÃO se leu.*b\.kg\.yaml' <<< "${o}" || why="grafo ilegível sumiu calado: ${o}"
       o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>/dev/null || true)"
       python3 -c 'import json,sys; sys.exit([u["file"] for u in json.load(sys.stdin)["unreadable"]]!=["b.kg.yaml"])' <<< "${o}" 2>/dev/null || why="${why} o JSON não traz o ilegível" ;;
-    gone)    # rastreado que falta no disco também é nomeado
-      rm "${d}/c/b.kg.yaml"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 >/dev/null || true)"
-      grep -q 'faltam no disco.*b\.kg\.yaml' <<< "${o}" || why="grafo rastreado e ausente sumiu calado: ${o}" ;;
+    gone)    # rastreado que não é arquivo comum é nomeado, na saída curta e no JSON, e o stderr fica vazio
+      mkdir -p "${d}/c/sub" "${d}/c/__fixtures__"
+      for n in dir.kg.yaml loop.kg.yaml sub/under.kg.yaml __fixtures__/f.kg.yaml; do printf 'meta: {title: X}\nnodes: []\n' > "${d}/c/${n}"; done
+      git -C "${d}/c" add -A
+      rm -r "${d}/c/b.kg.yaml" "${d}/c/dir.kg.yaml" "${d}/c/loop.kg.yaml" "${d}/c/sub" "${d}/c/__fixtures__"
+      mkdir "${d}/c/dir.kg.yaml"; ln -s loop.kg.yaml "${d}/c/loop.kg.yaml"; : > "${d}/c/sub"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>"${d}/err" || true)"
+      for n in b.kg.yaml dir.kg.yaml loop.kg.yaml sub/under.kg.yaml __fixtures__/f.kg.yaml; do grep -qF "resposta: ${n} (" <<< "${o}" || why="${why} ${n} sumiu calado;"; done
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>>"${d}/err" || true)"
+      python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["missing"]!=["__fixtures__/f.kg.yaml","b.kg.yaml","dir.kg.yaml","loop.kg.yaml","sub/under.kg.yaml"])' <<< "${o}" 2>/dev/null || why="${why} o JSON não traz os faltantes"
+      [ ! -s "${d}/err" ] || why="${why} stderr sujo: $(head -c 200 "${d}/err")" ;;
+    notool)  # sem PyYAML, sem git e sem HOME: rc 3 e frase que nomeia o que falta, nunca traceback
+      mkdir "${d}/noyaml" "${d}/nogit"; p="$(command -v python3)"
+      printf '#!/bin/sh\nexec "%s" -S "$@"\n' "${p}" > "${d}/noyaml/python3"; printf '#!/bin/sh\nexec "%s" "$@"\n' "${p}" > "${d}/nogit/python3"
+      chmod +x "${d}/noyaml/python3" "${d}/nogit/python3"
+      for n in bash dirname grep sed timeout env; do ln -s "$(type -P "${n}")" "${d}/nogit/${n}"; done
+      for n in "PyYAML|PATH=${d}/noyaml:${PATH}" "git|PATH=${d}/nogit" 'HOME|-u XDG_CACHE_HOME -u HOME'; do
+        case "${n#*|}" in -u*) read -r -a CGR_ENV <<< "${n#*|}" ;; *) CGR_ENV=("${n#*|}") ;; esac
+        rc=0; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+        { [ "${rc}" = 3 ] && grep -q "^kg-corpus-grep: .*${n%%|*}" <<< "${o}" && ! grep -q Traceback <<< "${o}"; } || why="${why} sem ${n%%|*}: rc=${rc} $(tail -c 160 <<< "${o}")"
+      done ;;
+    prune)   # a poda: só o velho com a forma do nome deste script; o recente e o alheio ficam
+      p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"
+      for n in 1 2 3 4 5 6; do o="$(printf '%032d.%064d.db' "${n}" "${n}")"; : > "${p}/${o}"; touch -d '3 hours ago' "${p}/${o}"; done
+      for n in 1 2 3 4 5; do : > "${p}/$(printf '%032d.%064d.db' "9${n}" "${n}")"; done
+      : > "${p}/alheio.db"; touch -d '9 hours ago' "${p}/alheio.db"; mkdir "${p}/build-alheia-de-outro"; touch -d '9 hours ago' "${p}/build-alheia-de-outro"
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || why="rc $?"
+      o="$(find "${p}" -name '0*.db' -mmin +60 | wc -l)"; [ "${o}" -eq 0 ] || why="${why} ${o} retratos velhos ficaram"
+      o="$(find "${p}" -name '0*9[1-5].*.db' | wc -l)"; [ "${o}" -eq 5 ] || why="${why} de 5 retratos recentes, ficaram ${o}"
+      { [ -e "${p}/alheio.db" ] && [ -d "${p}/build-alheia-de-outro" ]; } || why="${why} apagou o que não é do script" ;;
+    link)    # pasta de cache que é link: recusa, sem chmod no alvo
+      mkdir -p "${d}/xdg/onion" "${d}/alheia"; chmod 755 "${d}/alheia"; ln -s "${d}/alheia" "${d}/xdg/onion/kg-corpus"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 3 ] && [ -n "$(find "${d}/alheia" -maxdepth 0 -perm 755 -empty)" ]; } || why="rc=${rc}, alvo mexido ou resposta dada: ${o}" ;;
+    list)    # a lista avisa o que não roda aqui, e o aviso é verdade
+      o="$(_cgr_run "${d}" --recipe list 2>&1 || true)"; o="$(grep '^# não rodam aqui' <<< "${o}" || true)"
+      for n in changed-since diff-between; do grep -q "${n}" <<< "${o}" || why="${why} a lista não avisa de ${n}"
+        rc=0; _cgr_run "${d}" --recipe "${n}" FROM=HEAD TO=HEAD >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} ${n} rc=${rc}"; done ;;
+    pipe)    # leitor que fecha cedo não vê traceback
+      { _cgr_run "${d}" --recipe open-by-owner --json 2>"${d}/err" || true; } | true
+      [ ! -s "${d}/err" ] || why="stderr: $(tail -c 200 "${d}/err")" ;;
     empty)   # corpus sem grafo recusa, também na 2ª vez
       git -C "${d}/c" rm -q --cached a.kg.yaml b.kg.yaml
       for n in 1 2; do rc=0; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
@@ -9999,9 +10070,10 @@ _cgr_case() {
       o="$(_cgr_run "${d}" --recipe no-such-recipe 2>&1)" || rc=$?; n="$(find "${d}/xdg" -name '*.db' | wc -l)"
       { [ "${rc}" = 2 ] && grep -q 'no-such-recipe' <<< "${o}" && [ "${n}" -eq 0 ]; } || why="rc=${rc}, retratos=${n}, saída=${o}" ;;
     mixed)     # busca de texto e receita não se misturam; opção solta não chega ao motor
-      for n in 'cache --recipe list' '--recipe open-by-owner --top 3' '--recipe open-by-owner --format=json'; do
+      for n in 'cache --recipe list' '--recipe open-by-owner --top 3' '--recipe open-by-owner --format=json' '--recipe open-by-owner --recipe list' '--recipe open-by-owner --phrase'; do
         rc=0; read -r -a words <<< "${n}"; _cgr_run "${d}" "${words[@]}" >/dev/null 2>"${d}/err" || rc=$?
-        { [ "${rc}" = 2 ] && grep -q '^kg-corpus-grep: ' "${d}/err"; } || why="${why} «${n}» rc=${rc}"; done ;;
+        { [ "${rc}" = 2 ] && grep -q '^kg-corpus-grep: ' "${d}/err"; } || why="${why} «${n}» rc=${rc}"; done
+      CGR_ENV=("ONION_KG_CORPUS_FILES=${d}/c/a.kg.yaml"); rc=0; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} lista de arquivos ignorada, rc=${rc}" ;;
     parity)    # as receitas batem com o kg_query sobre o mesmo corpus
       python3 - "${d}" "${sut}" <<'PY' >"${d}/par" 2>&1 || why="$(tail -c 300 "${d}/par")"
 import json, os, subprocess, sys
@@ -10031,52 +10103,117 @@ run_corpus_recipe_selftests() {
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "corpus-recipe: PyYAML ausente, o motor do kg-ssot não roda"; return; fi
   if [ ! -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_index.py" ]; then record_skip "corpus-recipe: vendor/kg-ssot sem kg_index.py"; return; fi
   local c m o got
-  # três linhas por caso: o nome, a regra em prosa e o mutante (sed que reverte a regra)
-  while IFS= read -r c && IFS= read -r o && IFS= read -r m; do
+  # por bloco: o nome do caso, a regra em prosa e um mutante (sed que reverte a regra) por linha; a linha vazia fecha
+  while IFS= read -r c && IFS= read -r o; do
     got="$(_cgr_case "${c}")"
     if [ "${got}" = "ok" ]; then record_pass "corpus-recipe: (${c}) ${o}"; else record_fail "corpus-recipe: (${c}) ${o}" "${got}"; fi
-    got="$(_cgr_case "${c}" "${m}")"
-    case "${got}" in
-      ok*|montagem*) record_fail "corpus-recipe: (${c}) mutante" "a regra revertida não reprovou: ${got}" ;;
-      *) record_pass "corpus-recipe: (${c}) mutante reprova"; [ -z "${CGR_SHOW:-}" ] || printf '      %s\n' "${got:0:200}" ;;
-    esac
+    while IFS= read -r m && [ -n "${m}" ]; do
+      got="$(_cgr_case "${c}" "${m}")"
+      case "${got}" in
+        ok*|montagem*) record_fail "corpus-recipe: (${c}) mutante ${m}" "a regra revertida não reprovou: ${got}" ;;
+        *) record_pass "corpus-recipe: (${c}) mutante reprova"; [ -z "${CGR_SHOW:-}" ] || printf '      %s\n' "${got:0:200}" ;;
+      esac
+    done
   done <<'CASES'
 graph
 grafo que muda troca a chave do cache
-s/put(b"graph", n, fh.read())/put(b"graph", n)/
+s/put(b"graph", os.fsencode(n), fh.read())/put(b"graph", os.fsencode(n))/
+
+rename
+grafo renomeado troca a chave do cache
+s/put(b"graph", os.fsencode(n), fh.read())/put(b"graph", fh.read())/
+
 engine
 motor que muda troca a chave do cache
 s/put(b"engine", f.name.encode(), f.read_bytes())/pass/
+
+spec
+spec do motor que muda troca a chave do cache
+s/, \*(base.parent \/ "spec").glob("\*.json")//
+
+race
+grafo que muda durante a montagem não deixa retrato velho
+/if before != key: continue/d
+
 head
-o commit declarado é o HEAD de agora
-/put(b"head"/d
+commit não invalida o cache, e o JSON declara o HEAD ou null
+/res\["index"\]\["commit"\] = commit/d
+s/^    commit = head if diff .*/    commit = head or None/
+s/put(b"kg-corpus\/2",/put(head.encode(),/
+
+gitdir
+GIT_DIR herdado não troca o corpus
+/^for var in ("GIT_DIR"/d
+
+space
+valor de parâmetro com espaço chega inteiro
+s/^  python3 -I - .*/  python3 -I - "${KGSSOT_TOOLS}" "${ROOT}" "${JSON}" "${RECIPE}" ${PARAMS[*]} <<'PY'/
+
 damage
 retrato 0600, e o adulterado é remontado
 s/if file_sha(f) == .*:$/if True:/
+
 unread
 grafo ilegível é nomeado
-/^for u in res\["unreadable"\]/d
+s/for u in res\["unreadable"\]\]/for u in []]/
+
 gone
-grafo rastreado que falta no disco é nomeado
-s/^    if gone: say(.*/    pass/
+rastreado que não é arquivo comum é nomeado, fora do stderr
+s/if not os.path.isfile(f):/if not os.path.lexists(f):/
+s/if not os.path.isfile(f):/if not os.path.isfile(f) and "__fixtures__" not in n:/
+/res\["missing"\] = missing/d
+s/ for n in missing\]/ for n in []]/
+
 empty
 corpus vazio recusa com rc 2
 s/if report\["counts"\]\["graphs"\].*/if False:/
+
 noengine
 sem o motor sai rc 3 e diz o que falta
 s/^  kgssot_tools_resolve .*/  kgssot_tools_resolve "${_HOME_ROOT}" || exit 0/
+
+notool
+sem PyYAML, git ou HOME sai rc 3 e diz o que falta
+s/^except ImportError as exc: .*/except ZeroDivisionError: pass/
+/^if not shutil.which("git")/d
+/^if not os.path.isabs(xdg): die/d
+
+prune
+a poda poupa o retrato recente e o arquivo alheio
+s/if p in stale: os.unlink(p)/os.unlink(p)/
+s/if re.fullmatch(shape, e.name)/if e.name.endswith(".db") == shape.endswith("db")/
+/if p in stale: os.unlink(p)/s/if .*/pass/
+
+link
+pasta de cache que é link se recusa, sem chmod
+/^if os.path.islink(folder)/d
+
 unknown
 receita inexistente sai rc 2 sem montar o índice
 /if os.fsencode(ghost) not in r.stderr/d
+
 mixed
-receita não se mistura com a busca de texto
+uma receita por vez, sem busca de texto nem lista de arquivos
 s/^  if \[ "${#TERMS\[@\]}" -gt 0 \] || .*/  if false; then/
+s/^  -\*) printf .*/  -*) :;;/
+/^  \[ -z "${ONION_KG_CORPUS_FILES:-}" \]/d
+
+list
+a lista avisa quais receitas não rodam aqui
+s/if r.returncode == 0 and not as_json:/if False:/
+
+pipe
+saída cortada não solta traceback
+/^if hasattr(signal, "SIGPIPE")/d
+
 parity
 as receitas batem com o kg_query
 s/snap, name, \*params, "--format", "json")/snap, "open-by-owner", "--format", "json")/
+
 text
 busca de texto igual à de antes, também sem o motor
-s/^  \*) \[ -z "${RECIPE}" \] ||/  *)/
+s/^if \[ -n "${RECIPE}" \]; then case "$1" in/if true; then case "$1" in/
+
 CASES
 }
 
