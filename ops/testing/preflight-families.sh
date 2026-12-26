@@ -63,19 +63,20 @@ BASE="${1:-$(git merge-base origin/main HEAD 2>/dev/null || git merge-base main 
 # adversarial, 2026-11-22): recusa aqui, uma vez, para os três.
 git rev-parse -q --verify "${BASE}^{commit}" >/dev/null || { echo "preflight-families: BASE '${BASE}' não é um commit que o git resolve — não chuto" >&2; exit 2; }
 
-fams="shell_pipefail_robustness"
+fams="shell_pipefail_robustness"; callers=""
 if git cat-file -e ":${SUT}" 2>/dev/null; then
   # linhas do arquivo STAGEADO tocadas pelo diff (lado +, com -U0) → a função run_*_selftests que as contém
   changed="$(git diff --cached -U0 "${BASE}" -- "${SUT}" | sed -n 's/^@@ -[0-9,]* +\([0-9]*\)\(,\([0-9]*\)\)\{0,1\} @@.*/\1 \3/p')" \
     || { echo "preflight-families: não li o diff da bancada — não chuto" >&2; exit 2; }
   if [ -n "${changed}" ]; then
     hit="$(git show ":${SUT}" | CH="${changed}" python3 -c '
-import os, re, sys
+import os, re, subprocess, sys
 lines = sys.stdin.read().split("\n")
 owner, cur = {}, None
 for i, l in enumerate(lines, 1):
     # a família vai até o próximo cabeçalho run_*_selftests (o mesmo corte do --kgssot): nem «}» nem «nome() {» de
-    # heredoc na coluna 0 cortam a atribuição; linha de topo entre famílias fica com a anterior (família a mais, nunca a menos)
+    # heredoc na coluna 0 cortam a atribuição; linha de topo entre famílias fica com a anterior, o que sozinho dá família
+    # A MENOS quando a linha é de uma auxiliar que outra família chama: quem chama entra pelo bloco seguinte
     m = re.match(r"^run_([a-z0-9_]+)_selftests\(\) \{", l)
     if m: cur = m.group(1)
     if cur: owner[i] = cur
@@ -87,7 +88,45 @@ for row in os.environ["CH"].split("\n"):
     for k in range(start, start + max(n, 1)):
         if k in owner: out.add(owner[k])
 print(",".join(sorted(out)))
+# QUEM CHAMA A AUXILIAR MUDADA (KG-vps-742, 2026-12-26): a auxiliar de topo escrita antes da sua família caía na família
+# ANTERIOR. Medido: mudar a _pw_githook_notice_cases escolhia a meeting_graph, e a plugin_write_guard, que é quem a chama,
+# ficava fora. Aqui quem cita o nome da auxiliar no corpo a chama, direto ou por outra; nome citado em comentário ou texto
+# também conta (família a mais). O FIM DE CADA FUNÇÃO QUEM DIZ É O BASH: o primeiro «}» na coluna 0 que fecha um trecho que o
+# «bash -n» aceita. Medido em 2026-12-26: cortar no próximo «nome() {» perdia a a2a_verify, que tem um «_log_declared_veto()»
+# na coluna 0 dentro de uma string; heredoc, string e função de uma linha saem certos do mesmo jeito (563 funções, ~3 s).
+DEF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\(\) \{")
+FAM = re.compile(r"^run_([a-z0-9_]+)_selftests$")
+def parses(a, b):
+    return subprocess.run(["bash", "-n"], input="\n".join(lines[a:b + 1]) + "\n", capture_output=True, text=True).returncode == 0
+touched, words = set(), {}
+rows = [r.split() for r in os.environ["CH"].split("\n") if r.strip()]
+hit = {k for r in rows for k in range(int(r[0]), int(r[0]) + max(int(r[1]) if len(r) > 1 else 1, 1))}
+i = 0
+while i < len(lines):
+    m = DEF.match(lines[i])
+    if not m: i += 1; continue
+    name, end = m.group(1), None
+    for k in range(i, len(lines)):
+        if (k == i and lines[k].rstrip().endswith("}")) or (k > i and lines[k].startswith("}")):
+            if parses(i, k): end = k; break
+        if k > i and FAM.match((DEF.match(lines[k]) or [None, ""])[1]): end = k - 1; break   # sem fim legível: até a família seguinte
+    if end is None: end = len(lines) - 1
+    body = "\n".join([lines[i][m.end():]] + lines[i + 1:end + 1])
+    words[name] = words.get(name, set()) | set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body))
+    if not FAM.match(name) and any(i + 1 <= k <= end + 1 for k in hit): touched.add(name)
+    i = end + 1
+callers, seen, todo = set(), set(touched), list(touched)
+while todo:
+    x = todo.pop()
+    for n, w in words.items():
+        if x in w and n not in seen:
+            seen.add(n)
+            m = FAM.match(n)
+            if m: callers.add(m.group(1))
+            else: todo.append(n)
+print(",".join(sorted(callers - out)))
 ')" || { echo "preflight-families: não mapeei as linhas mudadas da bancada às famílias (o python3 caiu) — não chuto" >&2; exit 2; }
+    callers="$(sed -n 2p <<< "${hit}")"; hit="$(sed -n 1p <<< "${hit}")"
     [ -n "${hit}" ] && fams="${fams},${hit}"
   fi
 fi
@@ -223,22 +262,26 @@ fi
 # ficou vermelha na main sem ninguém ver: o pré-voo só olhava o corpo das famílias, e o CI estava parado. O --map da
 # bancada já ligava a scene ao arquivo. Somam-se as famílias de referência FORTE (linha de 2 colunas; weak, weak-named e
 # always têm a 3ª) a um arquivo do diff: o caminho exato, ou uma pasta terminada em / que o contém, fora as raízes do
-# domínio (a régua do `known` da bancada). O lint-selftest.sh fica fora: as famílias mudadas nele saem do 1º bloco.
-# O TETO: a soma dos tempos (selftest-family-times.tsv) das que ENTRAM POR AQUI vai até READERS_MAX_S, da mais barata para
-# a mais cara; o resto sai nomeado na linha «fora do teto:», que o preflight-run.sh lê e grava no carimbo. Medido em 60
+# domínio (a régua do `known` da bancada).
+# A BANCADA TAMBÉM É ARQUIVO LIDO (KG-vps-742, 2026-12-26): até aqui ela ficava fora desta conta, e a mutant_positive_control,
+# que a lê inteira como dado, não entrava quando um caso dela mudava. Quem a lê sai do mesmo --map, sem lista de nomes.
+# O TETO: a soma dos tempos (selftest-family-times.tsv) das que ENTRAM POR AQUI vai até o teto da classe, da mais barata
+# para a mais cara. São três classes, cada uma com o seu, para uma não tirar a vaga da outra: quem chama a auxiliar mudada
+# (CALLERS_MAX_S), quem lê a bancada (BENCH_MAX_S: as 18 somam ~50 min, e quase todo PR de maquinaria muda a bancada) e quem
+# lê outro arquivo do diff (READERS_MAX_S); o resto sai nomeado na linha «fora do teto:», que o preflight-run.sh lê e grava no carimbo. Medido em 60
 # PRs: mediana 208 s, 45 cabem inteiros; o lint-artifacts.sh sozinho puxa 58 famílias (~3 h). Família sem tempo na tabela
 # (ou com tempo que não é número) conta UNTIMED_S. Sem tabela não há teto: entram todas, e isso é dito.
 # LIMITES: pasta citada sem a / final não conta (nem no seletor da bancada); o mapa lê o DISCO, como a bancada que roda
-# depois; derivá-lo custa ~15 s, só quando o diff toca algo além da bancada.
+# depois; derivá-lo custa ~15 s.
 # O PULO PELO CARIMBO do preflight-run.sh repete o corte gravado na linha antiga, não o recalcula.
 # O --quick ganhou 22,5 s na mediana, e até 532 s (soma serial), em 60 PRs.
-READERS_MAX_S=600; UNTIMED_S=60
+READERS_MAX_S=600; CALLERS_MAX_S=600; BENCH_MAX_S=300; UNTIMED_S=60
 TIMES_REL="ops/testing/selftest-family-times.tsv"
 if git cat-file -e ":${SUT}" 2>/dev/null; then
   _md="$(mktemp -d)" || exit 2
   trap 'rm -rf "${_md}"' EXIT
   # -z: sem ele o git devolve o nome com aspas entre aspas e escapado, e o arquivo sumia calado da conta
-  git diff --cached --no-renames --name-only -z "${BASE}" -- . ":(exclude)${SUT}" | tr '\0' '\n' > "${_md}/touched" \
+  git diff --cached --no-renames --name-only -z "${BASE}" -- . | tr '\0' '\n' > "${_md}/touched" \
     || { echo "preflight-families: não li o diff para achar quem lê os arquivos mudados — não medi" >&2; exit 2; }
   if [ -s "${_md}/touched" ]; then
     bash "${SUT}" --map > "${_md}/map"; _map_rc=$?
@@ -246,28 +289,32 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
       echo "preflight-families: mapa família→arquivo ilegível ou vazio (rc ${_map_rc}) — não medi quem lê os arquivos mudados" >&2; exit 2
     fi
     git show ":${TIMES_REL}" > "${_md}/times" 2>/dev/null || : > "${_md}/times"
-    _cap="${READERS_MAX_S}"
-    [ -s "${_md}/times" ] || { _cap=-1; echo "preflight-families: sem ${TIMES_REL} — as leitoras entram todas, sem teto" >&2; }
-    # cada linha: segundos, família, e se o teto a deixou entrar
-    awk -F'\t' -v have="${fams}" -v untimed="${UNTIMED_S}" '
+    _cap="${CALLERS_MAX_S} ${BENCH_MAX_S} ${READERS_MAX_S}"
+    [ -s "${_md}/times" ] || { _cap="-1 -1 -1"; echo "preflight-families: sem ${TIMES_REL} — as leitoras entram todas, sem teto" >&2; }
+    printf '%s\n' "${callers}" | tr ',' '\n' > "${_md}/callers"
+    # cada linha: classe (1 chama, 2 lê a bancada, 3 lê outro arquivo), segundos, família, e se o teto a deixou entrar
+    awk -F'\t' -v have="${fams}" -v untimed="${UNTIMED_S}" -v sut="${SUT}" '
       BEGIN { n = split(have, h, ","); for (i = 1; i <= n; i++) skip[h[i]] = 1 }
       k == 1 { touched[$0] = 1; next }
       k == 2 { if ($0 !~ /^#/ && NF == 2 && $2 ~ /^[0-9]+(\.[0-9]+)?$/) sec[$1] = $2; next }
+      k == 3 { if ($0 != "" && !($0 in skip)) { skip[$0] = 1; print 1 "\t" (($0 in sec) ? sec[$0] : untimed) "\t" $0 }; next }
       NF != 2 { next }
       ($1 in skip) { next }
       {
         hit = ($2 in touched)
         if (!hit && $2 ~ /\/$/ && $2 !~ /^(\.claude\/|\.claude\/(validation|hooks|utils)\/|ops\/)$/)
           for (f in touched) if (index(f, $2) == 1) hit = 1
-        if (hit) { skip[$1] = 1; print (($1 in sec) ? sec[$1] : untimed) "\t" $1 }
-      }' k=1 "${_md}/touched" k=2 "${_md}/times" k=3 "${_md}/map" \
-      | LC_ALL=C sort -k1,1n -k2,2 \
-      | awk -F'\t' -v cap="${_cap}" '{ over = (cap >= 0 && s + $1 > cap); if (!over) s += $1; print $1 "\t" $2 "\t" (over ? "out" : "in") }' > "${_md}/readers" \
+        if (hit) best[$1] = ($2 != sut || best[$1] == 3) ? 3 : 2   # lê os dois: vale a classe do outro arquivo
+      }
+      END { for (f in best) print best[f] "\t" ((f in sec) ? sec[f] : untimed) "\t" f }' \
+      k=1 "${_md}/touched" k=2 "${_md}/times" k=3 "${_md}/callers" k=4 "${_md}/map" \
+      | LC_ALL=C sort -k1,1n -k2,2n -k3,3 \
+      | awk -F'\t' -v caps="${_cap}" 'BEGIN { split(caps, cap, " ") } { over = (cap[$1] >= 0 && s[$1] + $2 > cap[$1]); if (!over) s[$1] += $2; print $2 "\t" $3 "\t" (over ? "out" : "in") }' > "${_md}/readers" \
       || { echo "preflight-families: não cruzei o mapa com o diff — não medi" >&2; exit 2; }
     _in="$(awk -F'\t' '$3 == "in" { print $2 }' "${_md}/readers" | paste -sd, -)"
     _out="$(awk -F'\t' '$3 == "out" { print $2 }' "${_md}/readers" | paste -sd, -)"
     [ -z "${_in}" ] || fams="${fams},${_in}"
-    [ -z "${_out}" ] || echo "preflight-families: fora do teto: ${_out} ($(awk -F'\t' '$3 == "out" { n++; s += $1 } END { printf "%d família(s), %d s na tabela", n, s }' "${_md}/readers"); leem um arquivo mudado e NÃO rodam aqui: teto de ${READERS_MAX_S} s)" >&2
+    [ -z "${_out}" ] || echo "preflight-families: fora do teto: ${_out} ($(awk -F'\t' '$3 == "out" { n++; s += $1 } END { printf "%d família(s), %d s na tabela", n, s }' "${_md}/readers"); leem um arquivo mudado ou chamam a auxiliar mudada e NÃO rodam aqui: teto de ${CALLERS_MAX_S} s para quem chama, ${BENCH_MAX_S} s para quem lê a bancada, ${READERS_MAX_S} s para quem lê outro arquivo)" >&2
   fi
 fi
 # sem repetição (a família pode vir pelos dois caminhos), na ordem em que entrou
