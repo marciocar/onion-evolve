@@ -32,7 +32,7 @@ nodes:
     impact: 4
     confidence: 0.7
     label: "Como o mercado de grafos+memória para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa num KG GOVERNADO (SSOT com gates de escrita)?"
-    narrative: "Rodada do eixo E1-kg-agente (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a Graphon saltou de seed US$8,3M ('não é player') para Série A US$35M (total US$43,3M). A categoria de 'memória de agente' adensou (Cognee, Mem0, Zep — fontes secundárias). Leitura da casa: isso é MEMÓRIA/BUSCA, não grafo de VERDADE GOVERNADA com gate determinístico de escrita — a distinção da casa sobrevive, e o capital valida a direção KG-agente."
+    narrative: "Rodada do eixo kg-agente (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a Graphon saltou de seed US$8,3M ('não é player') para Série A US$35M (total US$43,3M). A categoria de 'memória de agente' adensou (Cognee, Mem0, Zep — fontes secundárias). Leitura da casa: isso é MEMÓRIA/BUSCA, não grafo de VERDADE GOVERNADA com gate determinístico de escrita — a distinção da casa sobrevive, e o capital valida a direção KG-agente."
     trace: "SYNTHESIS.md"
 
   - id: E_GRAPHON_SERIE_A_35M_20261226
@@ -81,7 +81,7 @@ nodes:
     impact: 4
     confidence: 0.8
     label: "PROPOSTA (o core sela): o capital em memória de agente VALIDA a direção KG-agente, mas não ameaça a aposta da casa — KG GOVERNADO (SSOT, gates HARD de escrita) ≠ memória episódica/busca. A distinção [kg-vs-plataforma] da baseline sobrevive, atualizada (ver narrative)."
-    narrative: "A tese da baseline dizia 'a absorção-como-feature come a MEMÓRIA, não o GRAFO; no E1 o único player de plataforma (Cloudflare) faz memória sem KG'. Delta: agora há players capitalizados fazendo memória BASEADA EM GRAFO (Graphon US$35M; Cognee vetor+KG). Isso ERODE o 'único player' e mostra que grafo-para-agente é categoria fundada — mas todos fazem MEMÓRIA/BUSCA, não VERDADE GOVERNADA com gate de escrita determinístico (o diferencial medido da casa: REGRAs HARD guardam a escrita). Mecanismos a observar/absorver: construção automática de ontologia e a compressão 'graphon' para guiar busca. Não medimos ameaça ao grafo de GOVERNANÇA — segue como lacuna da baseline."
+    narrative: "A tese da baseline dizia 'a absorção-como-feature come a MEMÓRIA, não o GRAFO; neste eixo o único player de plataforma (Cloudflare) faz memória sem KG'. Delta: agora há players capitalizados fazendo memória BASEADA EM GRAFO (Graphon US$35M; Cognee vetor+KG). Isso ERODE o 'único player' e mostra que grafo-para-agente é categoria fundada — mas todos fazem MEMÓRIA/BUSCA, não VERDADE GOVERNADA com gate de escrita determinístico (o diferencial medido da casa: REGRAs HARD guardam a escrita). Mecanismos a observar/absorver: construção automática de ontologia e a compressão 'graphon' para guiar busca. Não medimos ameaça ao grafo de GOVERNANÇA — segue como lacuna da baseline."
     trace: "https://graphon.ai/about"
 
   - id: E_LACUNAS_E1_20261226
@@ -91,7 +91,7 @@ nodes:
     status: open
     impact: 2
     confidence: 0.8
-    label: "Lacunas declaradas desta rodada do E1."
+    label: "Lacunas declaradas desta rodada."
     narrative: "(1) Data da Série A da Graphon não confirmada em primário (valid_from aproximado). (2) Clientes da Graphon relatados por secundárias não constam no primário — descartados. (3) Cognee/Mem0/Zep só em fontes secundárias, números divergentes — não ancorados. (4) Cloudflare 'Agent Memory' (baseline) não foi re-medido. (5) Ameaça ao grafo de GOVERNANÇA da casa (distinta de memória) segue não medida, como já era lacuna da baseline."
     trace: "SYNTHESIS.md"
     provenance:

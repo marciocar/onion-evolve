@@ -31,7 +31,7 @@ nodes:
     impact: 4
     confidence: 0.7
     label: "Para onde foi o capital no espaço de agentes desde a baseline de 2026-08-31, e o que isso muda para as apostas da casa (sobretudo o gate determinístico)?"
-    narrative: "Rodada do eixo E4-capital (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta decisório: a F5 vai comprar a Zenity (~US$700M) — governança/segurança de agentes que bloqueia antes da ação, pela intenção do agente. Megarrodadas em agentes de código (Cognition) e camadas de controle (Runlayer, Kernel). Leitura da casa: o capital reforça o bloqueio antes da ação; a regra fixa tem apoio só do E5 (NIST)."
+    narrative: "Rodada do eixo capital (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta decisório: a f5.com vai comprar a Zenity (~US$700M) — governança/segurança de agentes que bloqueia antes da ação, pela intenção do agente. Megarrodadas em agentes de código (Cognition) e camadas de controle (Runlayer, Kernel). Leitura da casa: o capital reforça o bloqueio antes da ação; a regra fixa tem apoio só do eixo guardas determinísticas (NIST)."
     trace: "SYNTHESIS.md"
 
   - id: E_F5_ZENITY_ACQUISITION_20261203
@@ -46,8 +46,8 @@ nodes:
     source_tier: 9
     source_kind: vendor-on-self
     verified_against: "Comunicado F5 'F5 to acquire AI agent security leader Zenity' (2026-12-03): 'acquire Zenity for approximately $700 million ... cash-free debt-free'; pendente, fecha no FQ2 FY2027. Zenity (press release próprio 2026-08-03): 'deterministically allows, modifies or blocks an action before it occurs by understanding an agent's intent'."
-    label: "F5 anunciou (2026-12-03) intenção de adquirir a Zenity (segurança/governança de agentes) por ~US$700M; PENDENTE, fecha no FQ2 FY2027. Núcleo da Zenity: permitir/modificar/bloquear a ação do agente DETERMINISTICAMENTE antes de ocorrer. (Detalhe na narrative.)"
-    narrative: "Confirmado em PRIMÁRIO (comunicado da F5 + press release da própria Zenity de ago/2026). SUPERA EM PARTE o nó-baseline (só a Zenity) (era 'levantou US$125M Série C', agora 'sendo adquirida pela F5 ~US$700M'). A F5 descreve a Zenity como 'AI security and governance platform purpose-built to secure AI agents across SaaS, homegrown platforms and endpoints' e fala em 'enforce each agent's boundaries both where it reasons and where it acts'. CORREÇÃO: o termo 'Runtime Boundaries' que secundárias usavam NÃO aparece no primário — descartado. Financiado por caixa + term loan sênior até US$500M. Contraponto na mesma fonte: a F5 opõe a Zenity a regras fixas ('Instead of relying on fixed rules, its purpose-built platform takes a behavioral, intent-based approach')."
+    label: "A f5.com anunciou (2026-12-03) intenção de adquirir a Zenity (segurança/governança de agentes) por ~US$700M; PENDENTE, fecha no 2º trimestre fiscal de 2027. Núcleo da Zenity: permitir/modificar/bloquear a ação do agente DETERMINISTICAMENTE antes de ocorrer."
+    narrative: "Confirmado em PRIMÁRIO (comunicado da f5.com + press release da própria Zenity de ago/2026). SUPERA EM PARTE o nó-baseline (só a Zenity) (era 'levantou US$125M Série C', agora 'sendo adquirida pela f5.com ~US$700M'). A f5.com descreve a Zenity como 'AI security and governance platform purpose-built to secure AI agents across SaaS, homegrown platforms and endpoints' e fala em 'enforce each agent's boundaries both where it reasons and where it acts'. CORREÇÃO: o termo 'Runtime Boundaries' que secundárias usavam NÃO aparece no primário — descartado. Financiado por caixa + term loan sênior até US$500M. Contraponto na mesma fonte: a f5.com opõe a Zenity a regras fixas ('Instead of relying on fixed rules, its purpose-built platform takes a behavioral, intent-based approach')."
     trace: "https://www.f5.com/company/news/press-releases/f5-to-acquire-ai-agent-security-leader-zenity"
     provenance:
       source: "F5, 'F5 to acquire AI agent security leader Zenity' (f5.com/company/news) + Zenity press release 2026-08-03 (zenity.io)"
@@ -63,8 +63,8 @@ nodes:
     impact: 3
     confidence: 0.5
     valid_from: "2026-12-26"
-    label: "Megarrodadas em agentes (Q4/2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$90M e Kernel US$60M (camadas de controle/identidade); Replit adquire Cline. Agentes de código são o centro do capital. (Detalhe na narrative.)"
-    narrative: "Fontes SECUNDÁRIAS (trackers de funding, blogs) — números divergem, não ancorados em primário nesta rodada. Sinal de direção, não de número. Cross-ref: Graphon US$35M (medido no eixo E1 desta rodada, primário). Relevante à casa: Runlayer e Kernel capitalizam a 'camada de controle/governança' — mesma direção do gate da casa. Agentes de código (Cognition, Replit/Cline, Cursor) são panorama competitivo, não concorrência da casa (que roda sobre o Claude Code)."
+    label: "Megarrodadas em agentes (4º trimestre de 2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$90M e Kernel US$60M (camadas de controle/identidade); Replit adquire Cline. Agentes de código são o centro do capital. (Detalhe na narrative.)"
+    narrative: "Fontes SECUNDÁRIAS (trackers de funding, blogs) — números divergem, não ancorados em primário nesta rodada. Sinal de direção, não de número. Cross-ref: Graphon US$35M (medido no eixo grafo de conhecimento desta rodada, primário). Relevante à casa: Runlayer e Kernel capitalizam a 'camada de controle/governança' — mesma direção do gate da casa. Agentes de código (Cognition, Replit/Cline, Cursor) são panorama competitivo, não concorrência da casa (que roda sobre o Claude Code)."
     trace: "SYNTHESIS.md"
     provenance:
       source: "trackers de funding (newmarketpitch, genztech, theaiinsider) e blogs de mercado"
@@ -79,8 +79,8 @@ nodes:
     status: open
     impact: 4
     confidence: 0.6
-    label: "PROPOSTA (o core sela): o capital reforça o bloqueio ANTES da ação, não a regra fixa. A Zenity diz permitir, modificar ou bloquear antes de a ação ocorrer, mas decide por intenção e comportamento, e a F5 a opõe a regras fixas."
-    narrative: "No E5, a NIST (princípio 08) propõe a decisão de acesso determinística como mecanismo primário. Aqui, o capital compra o bloqueio antes da ação (F5 e Zenity, ~US$700M), mas por outro motor: a Zenity decide pela intenção do agente, e o comunicado da F5 a opõe a regras fixas. O ponto comum com a casa é o momento do bloqueio, não o modo de decidir. Nada a absorver agora; a pergunta que fica é se regra fixa e leitura de intenção se somam."
+    label: "PROPOSTA (o core sela): o capital reforça o bloqueio ANTES da ação, não a regra fixa. A Zenity diz permitir, modificar ou bloquear antes de a ação ocorrer, mas decide por intenção e comportamento, e a f5.com a opõe a regras fixas."
+    narrative: "No eixo guardas determinísticas, a NIST (princípio 08) propõe a decisão de acesso determinística como mecanismo primário. Aqui, o capital compra o bloqueio antes da ação (f5.com e Zenity, ~US$700M), mas por outro motor: a Zenity decide pela intenção do agente, e o comunicado da f5.com a opõe a regras fixas. O ponto comum com a casa é o momento do bloqueio, não o modo de decidir. Nada a absorver agora; a pergunta que fica é se regra fixa e leitura de intenção se somam."
     trace: "SYNTHESIS.md"
 
   - id: E_LACUNAS_E4_20261226
@@ -90,8 +90,8 @@ nodes:
     status: open
     impact: 2
     confidence: 0.8
-    label: "Lacunas declaradas desta rodada do E4."
-    narrative: "(1) Só F5/Zenity foi confirmado em PRIMÁRIO; as megarrodadas (Cognition, Databricks, Exa, Runlayer, Kernel, Replit/Cline) vêm de TRACKERS secundários, números divergentes. (2) Valuation da Zenity não divulgada; aquisição ainda PENDENTE (não fechada). (3) Itens da baseline não re-medidos: SpaceX/Cursor (conclusão não confirmada), HappyRobot, OpenAI/Ona. (4) A Zenity não publicou nada próprio sobre a aquisição."
+    label: "Lacunas declaradas desta rodada."
+    narrative: "(1) Só f5.com/Zenity foi confirmado em PRIMÁRIO; as megarrodadas (Cognition, Databricks, Exa, Runlayer, Kernel, Replit/Cline) vêm de TRACKERS secundários, números divergentes. (2) Valuation da Zenity não divulgada; aquisição ainda PENDENTE (não fechada). (3) Itens da baseline não re-medidos: SpaceX/Cursor (conclusão não confirmada), HappyRobot, OpenAI/Ona. (4) A Zenity não publicou nada próprio sobre a aquisição."
     trace: "SYNTHESIS.md"
     provenance:
       source: "radar-E4-2026-12-26 (esta rodada)"

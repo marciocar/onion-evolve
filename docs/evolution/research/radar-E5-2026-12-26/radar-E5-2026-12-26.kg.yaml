@@ -31,7 +31,7 @@ nodes:
     impact: 4
     confidence: 0.7
     label: "Como a aplicação DETERMINÍSTICA de política para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa em gates determinísticos (hooks exit-2, REGRAs HARD)?"
-    narrative: "Rodada do eixo E5-gates-deterministicos (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a NIST publicou 10 design tenets propostos para identidade/autorização de agentes (2026-10-27), com o tenet 07 (separar política de raciocínio; 'guardrails alone are insufficient') e o tenet 08 (decisões de acesso determinísticas como mecanismo primário). Leitura da casa: validação externa citável da arquitetura de gate determinístico fora do modelo."
+    narrative: "Rodada do eixo gates-deterministicos (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a NIST publicou 10 design tenets propostos para identidade/autorização de agentes (2026-10-27), com o tenet 07 (separar política de raciocínio; 'guardrails alone are insufficient') e o tenet 08 (decisões de acesso determinísticas como mecanismo primário). Leitura da casa: validação externa citável da arquitetura de gate determinístico fora do modelo."
     trace: "SYNTHESIS.md"
 
   - id: E_NIST_10_TENETS_20261027
@@ -90,7 +90,7 @@ nodes:
     status: open
     impact: 2
     confidence: 0.8
-    label: "Lacunas declaradas desta rodada do E5."
+    label: "Lacunas declaradas desta rodada."
     narrative: "(1) Os tenets são PROPOSTOS, não padrão final — podem mudar. (2) Deriva de nome na baseline: CAISI → CAISSI (vale corrigir no registro). (3) PDF do concept paper do NCCoE não lido — OAuth 2.1 e OIDC não confirmados por nome. (4) As ferramentas da baseline (Sponsio, Statewright, FailproofAI) não foram re-medidas nesta rodada (contagem de estrelas/estado). (5) 'Política fora do agente' e 'risk score' são paráfrase da CSA (secundária), não literal da NIST."
     trace: "SYNTHESIS.md"
     provenance:
