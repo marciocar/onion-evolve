@@ -2,7 +2,8 @@
 branch: docs/backlog-baseline-1226
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 12aa41389a5ce47d18f539692946d419d42207ace337cd8b9a522d7aa59c6b20
+reviewed_code_sha256: 697f84f6f8e2a32452ec1bd12fd34193923397951eb220647da2953fee3ce5ca
 reviewed_head: c74095911a8fb68aa95bca802cc42e5270656351
 findings_total: 6
 findings_real: 6
