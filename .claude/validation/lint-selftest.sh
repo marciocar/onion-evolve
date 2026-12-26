@@ -30940,6 +30940,7 @@ run_regen_ensure_from_selftests() {
 echo "baixe com «bash x --emit-baseline > demo-baseline.txt»; uso: [--emit-baseline]"
 echo "a catraca não está armada (emita com --emit-baseline)"
 echo "NO-BASELINE (emita com --emit-baseline) e siga"
+echo "se [ modo = --emit-baseline ] emite"
 MODE=--emit-baseline
 [ -n "${1:-}" ] && MODE=--emit-baseline
 out="$(bash x --emit-baseline)"
@@ -30962,21 +30963,26 @@ case "${1:-}" in "--emit-baseline") echo z ;; esac
 case "$1" in\n  '--emit-baseline' ) echo z ;;\nesac
 case "$1" in\n  --emit | "--emit-baseline" | -e) echo z ;;\nesac
 case "$1" in\n  (--emit-baseline) echo z ;;\nesac
+case "${1:-}" in ""|--emit-baseline) echo z ;; esac
 if [ "${1#x}" = '--emit-baseline' ]; then echo z; fi
 [[ $1 == --emit-baseline ]] && echo z
 [ --emit-baseline = "$1" ] && echo z
 if test "$1" = --emit-baseline; then echo z; fi
 for a in "$@"; do [ -n "$a" -a "$a" = --emit-baseline ] && echo z; done
 FORMS
-  if [ "${_gn}" -eq 9 ] && [ -z "${_gmiss}" ]; then
-    record_pass "regen-ensure-from: (g2b) ${_gn} formas de tratar a flag (aspas, espaço, |, [, [[, test, flag à esquerda) acham o emissor, e só ele"
+  if [ "${_gn}" -eq 10 ] && [ -z "${_gmiss}" ]; then
+    record_pass "regen-ensure-from: (g2b) ${_gn} formas de tratar a flag (aspas, espaço, |, vazia, [, [[, test, flag à esquerda) acham o emissor, e só ele"
   else record_fail "regen-ensure-from: (g2b) forma perdida" "n=${_gn}${_gmiss}"; fi
   # (g2c) o que o critério perde não escolhe outro: 0 candidatos, rc 3, e o baseline do alvo fica como estava
   rm -rf "${_gd}/one"; _g_adopter "${_gd}/one"
-  printf '#!/usr/bin/env bash\nB=demo-baseline.txt\npython3 -c "import sys; print(sys.argv)" "$@" # in sys.argv\n' > "${_gd}/one/.claude/validation/demo-check.sh"
+  cat > "${_gd}/one/.claude/validation/demo-check.sh" <<'UNREAD'
+#!/usr/bin/env bash
+B=demo-baseline.txt
+python3 -c "import sys; '--emit-baseline' in sys.argv and print('meu/alvo.sh 1')" "$@"
+UNREAD
   _grc=0; _gout="$(bash "${regen}" "${_gd}/one" --emit 2>&1)" || _grc=$?
   if [ "${_grc}" -eq 3 ] && grep -qF 'NÃO resolvido (0 candidatos)' <<< "${_gout}" && grep -qF 'core/only.sh' "${_gd}/one/.claude/validation/demo-baseline.txt"; then
-    record_pass "regen-ensure-from: (g2c) emissor numa forma que o critério não lê: 0 candidatos e rc 3, nunca o script que só cita"
+    record_pass "regen-ensure-from: (g2c) emissor que trata a flag numa forma que o critério não lê (in sys.argv): 0 candidatos e rc 3, nunca o script que só cita"
   else record_fail "regen-ensure-from: (g2c)" "rc=${_grc} ${_gout}"; fi
   for _gform in 'case "${1:-}" in --selftest|--emit-baseline) echo z ;; esac' '[ "${1:-}" = "--emit-baseline" ] && echo z'; do
     rm -rf "${_gd}/two"; _g_adopter "${_gd}/two"
@@ -31002,6 +31008,12 @@ FORMS
   if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'talker.sh' <<< "${_gout}" && grep -qF 'demo-check.sh' <<< "${_gout}"; then
     record_pass "regen-ensure-from: (g-MUT2) rótulo aceito fora do começo da linha: a mensagem vira 2º emissor — (g2) é load-bearing"
   else record_fail "regen-ensure-from: (g-MUT2)" "a mutação não mordeu [${_gout}]"; fi
+  # (g-MUT3) a comparação aceita depois de qualquer espaço, fora da posição de comando: a string do echo volta a contar
+  sed "s/^  cmd='.*/  cmd='(^|[[:space:]])'/" "${_gf}" > "${_gd}/resolver-mut.sh"
+  _gout="$(bash -c '. "$1"; _emitters_of "$2" demo-baseline.txt' _ "${_gd}/resolver-mut.sh" "${_gd}/mut/.claude/validation")" || true
+  if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'talker.sh' <<< "${_gout}" && grep -qF 'demo-check.sh' <<< "${_gout}"; then
+    record_pass "regen-ensure-from: (g-MUT3) igualdade aceita fora da posição de comando: a string do echo vira 2º emissor — (g2) é load-bearing"
+  else record_fail "regen-ensure-from: (g-MUT3)" "a mutação não mordeu [${_gout}]"; fi
   unset -f _g_unresolved _g_adopter
   rm -rf "${_gd}"
 }
