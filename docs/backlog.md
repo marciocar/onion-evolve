@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1712 itens abertos** em 205 grafo(s) com aberto (de 268 no escopo) · 198 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1711 itens abertos** em 205 grafo(s) com aberto (de 268 no escopo) · 197 grupo(s), agrupados por `owner:` (108 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -890,7 +890,7 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 45.6 | `L2_ARCHITECT` | onion-worlds-map-2026-12 | Camada 2, o arquiteto: sítio, prédio, salas e planta derivados da história. Existem plan.v2 e as peças de sítio e prédio; fa |
-| 28.8 | `L4_SCENE` | onion-worlds-map-2026-12 | Camada 4, a cena da estação: objetos, robôs, falas, som e animação, por domínio, como peça trocável do Mercado. |
+| 31.2 | `L4_SCENE` | onion-worlds-map-2026-12 | Camada 4, a cena da estação: objetos, robôs, falas, som e animação, por domínio, como peça trocável do Mercado. |
 | 21.6 | `L1_STORY` | onion-worlds-map-2026-12 | Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido, e ainda não existe |
 | 19.2 | `L3_STATION` | onion-worlds-map-2026-12 | Camada 3, a estação: domínio, narrativa própria, vocabulário e papel no fluxo. |
 | 12.0 | `Q_PUBLIC_PRIVACY` | onion-worlds-map-2026-12 | A tela mostra nomes reais de sessões, inclusive de cliente (SAC-1511). Enquanto só o maestro vê, não trava; antes da segunda p |
@@ -1201,10 +1201,10 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 33.0 | `S3_STORY` | onion-worlds-map-2026-12 | Fatia 3: a história do mundo do Onion, no contrato world.story.v1. |
+| 18.0 | `S5_STATION` | onion-worlds-map-2026-12 | Fatia 5: cada estação ganha domínio, atividade e narrativa, com herança da história e estado da sessão real. |
+| 18.0 | `S6_SCENE` | onion-worlds-map-2026-12 | Fatia 6: peças próprias do Onion por estação, trocáveis na tela. |
 | 18.0 | `S8_CONTROL_ROOM` | onion-worlds-map-2026-12 | Fatia 8, para entrar logo depois do mapa: a sala de controle, só leitura, desenhada a partir deste grafo e do pulso das sessões. |
 | 15.0 | `S2_HONEST_SCREEN` | onion-worlds-map-2026-12 | Fatia 2 (card KG-vps-415): a tela diz a verdade em português: selo de dado real, painéis e balões sem inglês, área com o tít |
-| 15.0 | `S5_STATION` | onion-worlds-map-2026-12 | Fatia 5: cada estação ganha domínio, atividade e narrativa, com herança da história e estado da sessão real. |
-| 12.0 | `S6_SCENE` | onion-worlds-map-2026-12 | Fatia 6: peças próprias do Onion por estação, trocáveis na tela. |
 | 9.0 | `S10_PLAN_CONTRACT` | onion-worlds-map-2026-12 | Fatia 10, depois da planta: encaixe por ambiente, para a sala de controle ficar no centro, entre as duas áreas. |
 | 9.0 | `S7_TOUR` | onion-worlds-map-2026-12 | Fatia 7: o Tour conta a história do Onion em português. |
 | 9.0 | `S9_SWAP_PIECE` | onion-worlds-map-2026-12 | Fatia 9: o botão de trocar a peça de uma estação na vitrine. A escolha já existe na API, sem botão. |
@@ -1671,12 +1671,6 @@
 | 5.1 | `Q_docker_cgroup_driver` | m2-bridge-logto-2026-07 | FIX L2: a semântica de cgroup_parent depende do cgroup driver do docker. Medido: driver = systemd (há system.slice/docker-<hash> |
 | 4.8 | `Q_signup_close_not_via_api` | m2-bridge-logto-2026-07 | DIVIDA NOMEADA: o fechamento do registro do tenant `admin` (sign_up identifiers -> []) foi feito por SQL direto, nao pela API nem  |
 | 3.6 | `Q_gated_m3` | m2-bridge-logto-2026-07 | GATED (não neste flip): RBAC MULTI-OPERADOR / plataforma admin M3 (Logto Organizations só no gatilho 1º role:consumer real) — |
-
-## onion-construction — 1 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 18.0 | `S4_PLAN` | onion-worlds-map-2026-12 | Fatia 4: a planta nasce da história: um salão com a Oficina e o Mirante em fileiras, e a sala de controle na frente, ao lado da  |
 
 ## ops-citation-travel-2026-10 — 5 item(ns)
 
