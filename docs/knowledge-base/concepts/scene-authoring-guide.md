@@ -445,7 +445,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `sources[].status` | `measured`, `degraded` (medido em parte), `stale` (acima do `stale_after`) ou `unmeasured`. Fonte ausente ou inválida é `unmeasured`, nunca uma lista vazia calada |
 | `sources[].reason` | o motivo em pt-BR, sem idade: ela está em `age_s`, porque o motivo entra na revisão do `?sig=` |
 | `sources[].machine` | `null` é esta máquina. A outra sai `machine-1` na visão pública e com o nome na do operador; as três classes dela saem `unmeasured` |
-| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor), `merge` (só a linha do censo com actor `maestro-com-!`) ou `session` (a sessão viva parada numa pergunta ou permissão; veja abaixo) |
+| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor), `merge` (só a linha do censo com actor `maestro-com-!`, e só dos repos cujo merge é do maestro; veja abaixo) ou `session` (a sessão viva parada numa pergunta ou permissão; veja abaixo) |
 | `items[].id` | opaco, e diferente na visão pública, cujo id não fecha nada. O mesmo pedido mantém o id depois de o servidor reiniciar (KG-vps-612); a pergunta que muda de texto ou de opções, ou é solta e refeita, ganha outro: o sal fica em `call-id-salt`, 0600, na pasta do censo. Se o arquivo não serve (permissão frouxa, link, conteúdo torto), o servidor avisa no stderr e o id volta a durar só até reiniciar. Na `--demo` é sempre assim |
 | `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
 | `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo. Na sessão, desde quando ela espera, ou `null` sem registro |
@@ -463,6 +463,15 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 - **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
   sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
+- **De quem é o merge (SAC-1670):** o censo diz que o PR de outro repo está verde, não quem o mescla. O arquivo
+  `maestro-merge-repos.txt`, na pasta do censo, diz em que repos o merge é do maestro: um `dono/nome` por linha, sem
+  distinguir maiúscula, `#` comenta. Só o PR desses repos vira pedido e acende o posto. O dos outros é contado no
+  `reason` da fonte e segue no [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) do posto. O arquivo só com
+  comentário, ou vazio, quer dizer nenhum repo.
+  - **Sem o arquivo**, todo PR verde de outro repo é pedido, e o `reason` diz que ele falta.
+  - **Arquivo que não se lê, ou com linha fora da forma:** todo PR verde de outro repo é pedido, e a fonte sai `degraded`
+    com o motivo. O pedido a mais se vê na tela; o que falta, não.
+  - **Limite:** o nome bem formado e digitado errado não é percebido. O PR do repo certo só aparece na contagem do `reason`.
 - **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.
 - **`--demo` não lê fonte real.** O tour público não leva `calls`.
 

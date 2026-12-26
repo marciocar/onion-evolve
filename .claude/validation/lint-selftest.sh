@@ -89020,6 +89020,28 @@ elif check in ("light", "light-stale", "light-live", "light-twice", "light-repo"
         and hub["next"]["who"] == "you" and hub["state"] == "waiting" and hub["class"] == "IDLE_WITH_QUEUE"
 elif check == "maestro-only":
     d = run(operator=True); ok = [i["label"] for i in items(d, "merge")] == ["dono/demo-core#9: titulo-secreto"] and items(d, "merge")[0]["since"] == "2025-12-23T10:00:00Z"
+elif check.startswith("merge-list"):   # de quem é o merge (SAC-1670): só o PR de repo da lista do maestro vira pedido
+    his = os.path.join(os.path.dirname(census), "maestro-merge-repos.txt")
+    put([merge("dono/demo-core#9", "maestro-com-!"), merge("Dono/demo-ops#4", "maestro-com-!"), end()])
+    def asked(raw=None, **kw):
+        if raw is not None: open(his, "wb").write(raw)
+        seats = set(); d = run(operator=True, seats=seats, **kw); s = src(d, "merge"); return sorted(i["label"].partition(":")[0] for i in items(d, "merge")), s["status"], s["reason"], seats & {"core", "ops"}
+    both, name = ["Dono/demo-ops#4", "dono/demo-core#9"], "maestro-merge-repos.txt"
+    if check == "merge-list":   # o de fora da lista não é pedido, não acende o posto e é contado no motivo; a caixa não conta
+        refs, status, why, lit = asked("\ufeff# meus\r\ndono/Demo-Ops  # nota\r\n\r\n".encode()); ok = (refs, status, lit) == (["Dono/demo-ops#4"], "measured", {"ops"}) and why.endswith("fora dos pedidos: 1") and "demo" not in why
+        refs, status, why, lit = asked(b"# nenhum\n"); ok = ok and (refs, status, lit) == ([], "measured", set()) and why.endswith("fora dos pedidos: 2")
+    elif check == "merge-list-missing":   # sem a lista, tudo como antes, e a fonte o diz
+        refs, status, why, lit = asked(); ok = (refs, status, lit) == (both, "measured", {"core", "ops"}) and f"sem {name}" in why
+    elif check == "merge-list-torn":   # linha torta: na dúvida mostra todos, e degrada com a conta
+        ok = True
+        for raw in (b"dono/demo-ops\ndemo-core\n", b"dono/demo-ops\nhttps://github.com/dono/demo-core\n", b"dono/demo-ops dono/demo-core\n"):
+            refs, status, why, lit = asked(raw); ok = ok and (refs, status, lit) == (both, "degraded", {"core", "ops"}) and f"{name} tem 1 linha(s)" in why
+        put([merge("dono/demo-core#9", "maestro-com-!"), end()], age=H3); ok = ok and asked()[1] == "stale"   # o censo velho segue velho
+    else:   # merge-list-unreadable: fora de UTF-8, grande demais, pasta, fifo e link em laço
+        ok = True
+        def bad(): refs, status, why, lit = asked(); return (refs, status, lit) == (both, "degraded", {"core", "ops"}) and f"{name} não pôde ser lido" in why
+        for raw in (b"dono/demo-ops\n\xe1\n", b"#" * 70000): open(his, "wb").write(raw); ok = ok and bad()
+        os.unlink(his); os.mkdir(his); ok = ok and bad(); os.rmdir(his); os.mkfifo(his); ok = ok and bad(); os.unlink(his); os.symlink(his, his); ok = ok and bad()
 elif check == "expired":
     ok = {i["label"].partition(":")[0]: i["state"] for i in items(run(operator=True), "ask")} == {"pergunta-secreta": "open", "demo-ops#Q_OLD": "unconfirmed"}
 elif check == "station":
@@ -89104,7 +89126,7 @@ CALLSPY
   for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
-              shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only \
+              shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-missing merge-list-torn merge-list-unreadable \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
               stable-reason public-since ask-cache ask-cache-threads ask-label light light-stale light-live light-twice light-repo light-machine server-light server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
@@ -89203,6 +89225,16 @@ future~scene_calls.py~    if age < -pulse.CLOCK_SKEW_S:~    if False:
 partial~scene_calls.py~("measured" if done == "MEASURED" else "degraded")~"measured"
 bad-ask~scene_calls.py~ if bad else ("measured", "")~ if False else ("measured", "")
 maestro-only~scene_calls.py~        if r["actor"] != MAESTRO_ACTOR:~        if False:
+merge-list~scene_calls.py~        if his is not None and ~        if False and 
+merge-list~scene_calls.py~.rpartition("#")[0].lower() not in his:~.rpartition("#")[0] not in his:
+merge-list~scene_calls.py~    if others:~    if False:
+merge-list-missing~scene_calls.py~        return None, f"sem {MAESTRO_MERGES}~        return set(), f"sem {MAESTRO_MERGES}
+merge-list-missing~scene_calls.py~for x in (source["reason"], why) if x)~for x in (source["reason"],) if x)
+merge-list-torn~scene_calls.py~    if bad:\n~    if False:\n
+merge-list-torn~scene_calls.py~    if broken and source["status"] == "measured":~    if False:
+merge-list-torn~scene_calls.py~    if broken and source["status"] == "measured":~    if broken:
+merge-list-unreadable~scene_calls.py~    except (OSError, ValueError):\n        return None, f"{MAESTRO_MERGES}~    except (OSError, ValueError):\n        return set(), f"{MAESTRO_MERGES}
+merge-list-unreadable~scene_calls.py~    except OSError:\n        return None, f"{MAESTRO_MERGES}~    except OSError:\n        return set(), f"{MAESTRO_MERGES}
 expired~scene_calls.py~"vencida": "unconfirmed"~"vencida": "open"
 station~scene_calls.py~m.get("repo") == repo~True
 public~scene_calls.py~        if operator:~        if True:
@@ -89672,6 +89704,9 @@ elif check == "local-fails":   # sem o armazém local, o total de cards não se 
 elif check == "pr-any":   # de qualquer responsável, no posto do repo; o repo que o censo não pediu é null, e o pedido sem linha é 0
     d = run(); ok = sorted(got(d, "pr")) == [(url("demo-core", 7), "open"), (url("demo-hub", 9), "open")] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 1 and tot(d, "ops", "prs") is None
     census([row("dono/fora#1")], foreign="dono/demo-hub\n"); d = run(); ok = ok and got(d, "pr") == [] and "sem posto na cena: 1" in src(d, "pr")["reason"] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 0
+elif check == "pr-not-asked":   # o PR que a lista do maestro tira dos pedidos segue contado no posto (SAC-1670)
+    open(os.path.join(cdir, "maestro-merge-repos.txt"), "w").write("dono/outro\n"); p = os.path.join(cdir, "decide-latest.tsv"); d = run()
+    ok = C.read_merges(p, NOW)[1] == [] and (url("demo-hub", 9), "open") in got(d, "pr", "hub") and tot(d, "hub", "prs") == 1
 elif check == "pr-owner":   # o PR de repo sem posto vai ao da sessão dona, pelo id ou pela pasta; sem dona segue contado, e o total só se sabe com todos medidos
     open(os.path.join(fed, "members.yaml"), "a").write("".join(f"  - id: {i}\n    kind: adopter\n    owner_session: {o}\n    remote: github.com/dono/{i}\n    local_path: {root}/{p}\n" for i, o, p in (("demo-ponte", "demo-hub", "demo-ponte-dev"), ("demo-cofre", "demo-ops", "cofre"), ("demo-solto", "ninguem", "solto"))))
     rows_ = [row("dono/demo-ponte#3"), row("dono/cofre#4"), row("dono/demo-solto#5"), row("dono/demo-hub#9")]; asked = "dono/demo-hub\ndono/demo-ponte\ndono/cofre\ndono/demo-solto\n"; census(rows_, scope="5/5", foreign=asked); d = run()
@@ -89848,7 +89883,7 @@ WORKPY
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
               live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
@@ -89915,6 +89950,7 @@ card-truncated~scene_work.py~"truncated": bool(data.get("truncated"))~"truncated
 local-fails~scene_work.py~'não pôde ser lido'}"], [], set()~'não pôde ser lido'}"], [], whole
 local-fails~scene_work.py~ else local_status   # o pior~ else "degraded"   # o pior
 local-fails~scene_work.py~        whole = set() if gaps else whole\n~
+pr-not-asked~scene_work.py~    pr_src, rows, scope = calls.read_census(census, now, foreign=False)~    pr_src, rows, scope = calls.read_census(census, now, foreign=False); rows = [r for r in rows if r["actor"] != calls.MAESTRO_ACTOR or r["ref"] in {i["ref"] for i in calls.read_merges(census, now)[1]}]
 pr-any~scene_work.py~            lost += 1\n        elif~            pass\n        elif
 pr-any~scene_work.py~0 < n < GH_PAGE or (not n and names & zero)~n < GH_PAGE
 pr-owner~scene_work.py~ else home.get((repo or "").lower())~ else None

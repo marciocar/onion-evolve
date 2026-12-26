@@ -7,7 +7,8 @@ Uso:
 Projeta fontes que já existem, sem fila própria e sem chamar o `gh`:
   ask      `maestro-ask.sh list --tsv`, lido na hora (o registro das perguntas ao maestro desta máquina);
   merge    o arquivo que `decide-census.sh --tsv --measure` gravou (padrão: ${ONION_CALLS_DIR:-$XDG_STATE_HOME/onion/calls}/
-           decide-latest.tsv). Só entra a linha cujo `actor` é maestro-com-!: o PR que a sessão mergeia não é do maestro;
+           decide-latest.tsv). Só entra a linha cujo `actor` é maestro-com-!: o PR que a sessão mergeia não é do maestro.
+           Com maestro-merge-repos.txt na mesma pasta, só os repos dele viram pedido (SAC-1670);
   session  `claude agents --json` (a forma suportada de ler o estado das sessões vivas) cruzado com o registro que o hook
            session-waiting.sh grava por sessão. A lista basta para «measured»; o registro só acrescenta desde quando e o
            motivo, e a falta dele vira contagem no motivo da fonte. A sessão que terminou o turno e está no prompt é contada no motivo e não vira item.
@@ -286,15 +287,56 @@ def read_census(path, now, foreign=True):
     return _source("merge", status, reason, pulse._iso(st.st_mtime), age), merges, (done, scope)
 
 
+MAESTRO_MERGES = "maestro-merge-repos.txt"
+OWNER_NAME_RE = re.compile(r"[A-Za-z0-9-]+/[A-Za-z0-9._-]+")
+
+
+def maestro_repos(census):
+    """(os repos cujo merge é do maestro, ou None se valem todos; o motivo do None; o arquivo tem defeito?) (SAC-1670).
+
+    Um dono/nome por linha, ao lado do censo, `#` comenta. Na dúvida valem todos: uma linha torta podia ser qualquer repo, e
+    o pedido a mais se vê na tela, o que falta não.
+    """
+    try:
+        fd = os.open(os.path.join(os.path.dirname(census), MAESTRO_MERGES), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return None, f"sem {MAESTRO_MERGES}, todo PR verde de outro repo conta como pedido", False
+    except OSError:
+        return None, f"{MAESTRO_MERGES} não pôde ser lido: todo PR verde de outro repo conta como pedido", True
+    try:
+        raw = os.read(fd, 65537) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+        if raw is None or len(raw) > 65536:
+            raise ValueError("not a list")
+        lines = [re.sub(r"(^|\s)#.*$", "", ln).strip() for ln in raw.decode("utf-8-sig").split("\n")]
+    except (OSError, ValueError):
+        return None, f"{MAESTRO_MERGES} não pôde ser lido: todo PR verde de outro repo conta como pedido", True
+    finally:
+        os.close(fd)
+    bad = sum(bool(ln) and not OWNER_NAME_RE.fullmatch(ln) for ln in lines)
+    if bad:
+        return None, f"{MAESTRO_MERGES} tem {bad} linha(s) fora da forma dono/nome: todo PR verde de outro repo conta como pedido", True
+    return {ln.lower() for ln in lines if ln}, "", False
+
+
 def read_merges(path, now):
-    """(fonte, itens crus) dos PRs do último censo que esperam o maestro."""
+    """(fonte, itens crus) dos PRs do último censo que esperam o maestro. O PR fora da lista dele é contado no motivo."""
     source, merges, _ = read_census(path, now)
-    items = []
+    if source["status"] == "unmeasured":
+        return source, []
+    items, (his, why, broken), others = [], maestro_repos(path), 0
     for r in merges:
         if r["actor"] != MAESTRO_ACTOR:
             continue
+        if his is not None and r["ref"].rpartition("#")[0].lower() not in his:
+            others += 1
+            continue
         items.append({"kind": "merge", "ref": r["ref"], "repo": r["ref"].rpartition("#")[0].rpartition("/")[2],
                       "since": r["since"] if ISO_RE.fullmatch(r["since"]) else None, "state": "open", "label": clean(f"{r['ref']}: {r['label']}", LABEL_MAX)})
+    if others:
+        why = f"PR(s) verde(s) de repo cujo merge não é do maestro, fora dos pedidos: {others}"
+    if broken and source["status"] == "measured":
+        source["status"] = "degraded"
+    source["reason"] = "; ".join(x for x in (source["reason"], why) if x)
     return source, items
 
 
