@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1710 itens abertos** em 205 grafo(s) com aberto (de 268 no escopo) · 197 grupo(s), agrupados por `owner:` (107 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1724 itens abertos** em 207 grafo(s) com aberto (de 274 no escopo) · 199 grupo(s), agrupados por `owner:` (107 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -271,12 +271,11 @@
 | 3.6 | `C_SUPERACAO_20261102_VIBE_README_CURRENT_PIECES` | onion-core-ports-multi-model-2026-11 | O README atual do mistralai/mistral-vibe (Apache-2.0, movido por Devstral) declara MCP, skills na spec Agent Skills, subagentes, h |
 | 3.2 | `C_OPCAO_B_RUNTIME_BRIDGE` | onion-core-ports-multi-model-2026-11 | OPÇÃO B: ponte em runtime — o core traduz eventos e hooks em execução para o harness alvo. |
 
-## radar-E7-2026-10-27 — 9 item(ns)
+## radar-E7-2026-10-27 — 8 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 81.0 | `Q_RADAR_E7_TREINO_INFERENCIA_2026_10_27` | radar-E7-2026-10-27 | Como anda o mercado de treino e inferência (APIs de ajuste que fecham e abrem, custo, pesos abertos, destilação) e o que isso m |
-| 4.5 | `Q_E7_BASELINE_CLOSE_BEFORE_SEAL_1027` | radar-E7-2026-10-27 | Antes de selar a baseline do E7: ler 3 primárias a mais (Hugging Face da Mistral para o ML4, texto da licença OpenMDW 1.1, chang |
 | 3.6 | `C_SUPERACAO_20261027_BEDROCK_RFT_NO_OPENAI_LINK` | radar-E7-2026-10-27 | A formulação que o próprio texto sustenta: lançamento, modelos e data de 17/02/2026, sem a ligação causal com a OpenAI. |
 | 3.6 | `C_SUPERACAO_20261027_BEDROCK_RFT_NO_TRAINING_COST_CLAIM` | radar-E7-2026-10-27 | A formulação sustentada pelos parágrafos 1 e 2 do documento: poucos prompts, variantes menores e custo-efetivas, recompensa por |
 | 3.6 | `C_SUPERACAO_20261027_FIREWORKS_SERVERLESS_VERBATIM_QUOTE` | radar-E7-2026-10-27 | A citação verbatim do mesmo documento, 'To view the current pricing for our most popular serverless models across Standard, Prio |
@@ -891,7 +890,7 @@
 |--:|---|---|---|
 | 45.6 | `L2_ARCHITECT` | onion-worlds-map-2026-12 | Camada 2, o arquiteto: sítio, prédio, salas e planta derivados da história. Existem plan.v2 e as peças de sítio e prédio; fa |
 | 31.2 | `L4_SCENE` | onion-worlds-map-2026-12 | Camada 4, a cena da estação: objetos, robôs, falas, som e animação, por domínio, como peça trocável do Mercado. |
-| 21.6 | `L1_STORY` | onion-worlds-map-2026-12 | Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido, e ainda não existe |
+| 21.6 | `L1_STORY` | onion-worlds-map-2026-12 | Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido em 2026-12-22, quand |
 | 19.2 | `L3_STATION` | onion-worlds-map-2026-12 | Camada 3, a estação: domínio, narrativa própria, vocabulário e papel no fluxo. |
 | 12.0 | `Q_PUBLIC_PRIVACY` | onion-worlds-map-2026-12 | A tela mostra nomes reais de sessões, inclusive de cliente (SAC-1511). Enquanto só o maestro vê, não trava; antes da segunda p |
 | 5.4 | `T_SAC_1511` | onion-worlds-map-2026-12 | Card SAC-1511: o Tour da fábrica. |
@@ -1141,12 +1140,6 @@
 | 3.0 | `Q_GATILHO_HARD_POR_PROVENIENCIA` | memory-write-2026-11 | Gatilho nomeado: se o replay futuro medir uma nota de memória com regra plantada por conteúdo lido de fora SEM envelope (o caso  |
 | 2.8 | `C_LATENCIA_MEDIDA` | memory-write-2026-11 | Latência medida em 2026-11-05 nesta VPS (média de 50 chamadas): 10 ms no caminho quente (JSON sem 'memory' e sem autoMemoryDirec |
 
-## radar-E3-2026-09-04 — 1 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 36.0 | `Q_E3_DELTA_2_1_260` | radar-E3-2026-09-04 | O que mudou no Claude Code entre 2.1.259 e 2.1.260 que altera a ADEQUACAO da estrategia do Onion (escada de modelos, hooks/guardas |
-
 ## plugin-language-policy-2026-09 — 5 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1231,12 +1224,6 @@
 | 4.0 | `Q_ELENXO_E_MERGE` | subagent-background-wait-2026-11 | O refutador independente (mandato: achar o falso positivo) não rodou nesta forja. O merge espera o maestro, porque a guarda muda  |
 | 3.6 | `C_DOGFOOD_SEM_HARNESS_AO_VIVO` | subagent-background-wait-2026-11 | NÃO MEDIDO: o veto não foi disparado pelo harness ao vivo. O dogfood rodou o hook com JSONs no formato da sonda (com e sem agent |
 | 2.4 | `C_LATENCIA_MEDIDA` | subagent-background-wait-2026-11 | Latência medida em 2026-11-12 nesta VPS: 46 ms por chamada de Bash, média de 50, incluindo a subida do bash e do python3, com ca |
-
-## radar-E3-2026-09-03 — 1 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 31.2 | `Q_E3_DELTA_2_1_259` | radar-E3-2026-09-03 | O que mudou no Claude Code entre 2.1.257 e 2.1.259 que altera a ADEQUACAO da estrategia do Onion (tiering, hooks exit 2, orquestra |
 
 ## maestro — 27 item(ns)
 
@@ -1447,6 +1434,14 @@
 | 2.0 | `Q_IT_QUEUE_ACK_OUTCOME_AND_FANOUT` | inbox-triage-1108 | O ack da fila leva resultado? E o aviso a N sessões segue como N mensagens ou vira cursor por tópico? |
 | 0.8 | `Q_COORD_CORE_ESCRITOR_A2A_ACCEPT_EVIDENCE` | coordenacao-sessoes-2026-10 | Opcional, prioridade baixa: um escritor a2a-accept que vira nó evidence, pela receita «Record an external event that arrived by  |
 
+## radar-E6-2026-12-26 — 3 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 25.2 | `Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26` | radar-E6-2026-12-26 | A escada de modelos da casa (session_models/floor, selada 2026-12-22) ainda é a fronteira? O que mudou em lineup, preço, capacid |
+| 13.6 | `C_ESCADA_DA_CASA_CONFIRMADA_20261226` | radar-E6-2026-12-26 | PROPOSTA (o core/maestro sela): a escada de modelos da casa está ATUAL — manter Opus 5.6 primário, Sonnet 5.6 secundário, Fab |
+| 3.2 | `E_LACUNAS_E6_20261226` | radar-E6-2026-12-26 | Lacunas declaradas desta rodada do E6. |
+
 ## typesafe-ai-2026-09 — 10 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1492,12 +1487,6 @@
 |--:|---|---|---|
 | 24.0 | `Q_SDAAL_NAO_TEM_CONSUMIDOR_SEM_LLM` | elenxos-2026-08-07 | ABERTO, e a F4 so tapou o primeiro caso: o SDAAL e Markdown lido por LLM ('documentacao substitui codigo executavel'). Um step de  |
 | 8.0 | `Q_SDAAL_EXECUTAVEL_ONDE_PARA` | elenxos-2026-08-07 | ABERTO: a F4 abriu a primeira peca EXECUTAVEL dentro de `.claude/utils/forge/` — necessaria porque um step de Actions e shell pu |
-
-## radar-E3-2026-09-04-r4 — 1 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 24.0 | `Q_E3_DELTA_2_1_261` | radar-E3-2026-09-04-r4 | O que mudou no Claude Code entre 2.1.260 e 2.1.261 que altera a ADEQUACAO da estrategia do Onion, eixo a eixo contra a baseline: ( |
 
 ## taco-2026-11 — 12 item(ns)
 
@@ -1766,16 +1755,6 @@
 | 2.4 | `C_SUPERACAO_20261021_SCF_2026_3_NUMBERING_IN_ERL` | audit-evidence-machinery-2026-10 | A página do ERL do SCF já numera os mapeamentos em 2026.3 e rotula o esquema anterior como Legacy; a 2026.2 da página de downlo |
 | 2.4 | `C_SUPERACAO_20261021_TRESTLE_V5_2_0_LATEST_AND_TRACKS` | audit-evidence-machinery-2026-10 | O cabeçalho 'v5.2.0 (2026-10-05)' marcado Latest na página de Releases do trestle, mais 'stable (actively developed)' para v5 e  |
 
-## radar-E3-2026-10-03-r6 — 5 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 14.4 | `Q_FLUXO_NAO_TEM_PASSO_DE_ABSORCAO` | radar-E3-2026-10-03-r6 | BURACO DE FLUXO 3 (de 3), apontado pelo maestro e o mais consequente: a etapa 5 do /meta:radar cobre veredito que DERRUBA decisao  |
-| 10.8 | `Q_FLUXO_NAO_CHECA_CONTIGUIDADE_DE_VERSAO` | radar-E3-2026-10-03-r6 | BURACO DE FLUXO 1 (de 3), apontado pelo maestro e medido: o eixo mede DELTA contra a baseline por desenho ("nunca re-deriva o que  |
-| 6.4 | `Q_MOD_YOU_SHOULD_KNOW_E_UM_ELENXO_FRACO` | radar-E3-2026-10-03-r6 | A 2.1.287 (01/10) adiciona DUAS coisas que tocam a arquitetura desta casa: "Added Claude Mods: plugins may now modify deeper behav |
-| 5.1 | `Q_COMUNIDADE_E_EIXO_SEPARADO_E_NADA_CRUZA` | radar-E3-2026-10-03-r6 | BURACO DE FLUXO 2 (de 3), apontado pelo maestro: "visao da comunidade sobre a versao" NAO entra na rodada E3 por construcao. Medid |
-| 5.1 | `Q_SKILL_VERIFY_E_ABSORCAO_SEM_TROCAR_MECANISMO` | radar-E3-2026-10-03-r6 | A 2.1.286 (30/09) — e NAO a 2.1.287 como a 1a passada afirmou, e a versao errada era de DENTRO da janela que eu declarei selada  |
-
 ## identidade-onion-vps-2026-08 — 7 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1797,6 +1776,41 @@
 | 5.7 | `Q_CORPUS_TEM_GRAFO_QUE_O_YAML_REJEITA` | onion-plugin-publication-2026-08 | ACHADO LATERAL, medido 2026-09-06 ao trocar o predicado de selo para leitura YAML de verdade: QUATRO .kg.yaml versionados sao ACEI |
 | 5.4 | `Q_BEACON_NAO_LIBERA_NO_STOP` | onion-plugin-publication-2026-08 | ACHADO (2026-09-05, medido ao vivo): o `session-beacon.sh check` seguiu reportando 'VIVA (dono verificado)' para uma sessao que o  |
 | 5.4 | `Q_SUPERADO_SEM_SUPERADOR_VIVO_MERECE_GUARDA` | onion-plugin-publication-2026-08 | CANDIDATO A GUARDA, com o dado que EU NAO TINHA quando decidi nao mecanizar (2026-09-06). Eu recusei mecanizar a classe 'no supera |
+
+## radar-E1-2026-12-26 — 4 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 14.0 | `Q_RADAR_E1_KG_AGENTE_2026_12_26` | radar-E1-2026-12-26 | Como o mercado de grafos+memória para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa nu |
+| 9.6 | `C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226` | radar-E1-2026-12-26 | PROPOSTA (o core sela): o capital em memória de agente VALIDA a direção KG-agente, mas não ameaça a aposta da casa — KG GOV |
+| 3.2 | `E_LACUNAS_E1_20261226` | radar-E1-2026-12-26 | Lacunas declaradas desta rodada do E1. |
+| 3.0 | `E_AGENT_MEMORY_CATEGORIA_FUNDADA_20261226` | radar-E1-2026-12-26 | A categoria 'memória de agente' adensou desde a baseline: Cognee (seed ~US$7,5M, memória open-source vetor+KG), Mem0 (~US$24M se |
+
+## radar-E2-2026-12-26 — 4 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 14.0 | `Q_RADAR_E2_SELF_IMPROVING_2026_12_26` | radar-E2-2026-12-26 | Como a auto-melhoria de agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa (nascimento de pe |
+| 9.6 | `C_CASA_AUTO_MELHORIA_GOVERNADA_VALIDADA_20261226` | radar-E2-2026-12-26 | PROPOSTA (o core sela): a auto-melhoria GOVERNADA da casa (experiência → skill/rule, com gate + selo humano, sem mexer em pesos |
+| 5.4 | `E_AGENT_SELF_IMPROVE_CAMPO_AMADURECEU_20261226` | radar-E2-2026-12-26 | O campo de auto-melhoria de agentes amadureceu em 2026: Memento-Skills (skills em markdown refinadas por experiência, sem mexer e |
+| 3.2 | `E_LACUNAS_E2_20261226` | radar-E2-2026-12-26 | Lacunas declaradas desta rodada do E2. |
+
+## radar-E4-2026-12-26 — 4 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 14.0 | `Q_RADAR_E4_CAPITAL_2026_12_26` | radar-E4-2026-12-26 | Para onde foi o capital no espaço de agentes desde a baseline de 2026-08-31, e o que isso muda para as apostas da casa (sobretudo |
+| 7.2 | `C_CAPITAL_REFORCA_GATE_DETERMINISTICO_20261226` | radar-E4-2026-12-26 | PROPOSTA (o core sela): o capital reforça o bloqueio ANTES da ação, não a regra fixa. A Zenity diz permitir, modificar ou bloq |
+| 3.2 | `E_LACUNAS_E4_20261226` | radar-E4-2026-12-26 | Lacunas declaradas desta rodada do E4. |
+| 3.0 | `E_AGENT_CAPITAL_LANDSCAPE_Q4_20261226` | radar-E4-2026-12-26 | Megarrodadas em agentes (Q4/2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$90M e Kernel U |
+
+## radar-E5-2026-12-26 — 3 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 14.0 | `Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26` | radar-E5-2026-12-26 | Como a aplicação DETERMINÍSTICA de política para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a apo |
+| 10.2 | `C_NIST_VALIDA_GATE_DETERMINISTICO_20261226` | radar-E5-2026-12-26 | PROPOSTA (o core sela): os tenets 07 e 08 da NIST são VALIDAÇÃO externa citável da arquitetura de gate determinístico da casa |
+| 3.2 | `E_LACUNAS_E5_20261226` | radar-E5-2026-12-26 | Lacunas declaradas desta rodada do E5. |
 
 ## passada-adversarial-2026-09 — 2 item(ns)
 
@@ -1889,11 +1903,29 @@
 | 7.7 | `Q_MAP_LEG_GATED` | librechat-kg-runtime-2026-08 | BURACO exposto pelo protocolo: a perna MAP (ingestao doc->grafo) nao tem tool no core — existe so na PoC (ingerir_documento_cola |
 | 5.4 | `Q_KG_INBOX_FORA_DO_PLUGIN` | librechat-kg-runtime-2026-08 | LACUNA DECLARADA (achado do Elenxo de 2026-09-05, medida): o /meta:kg-inbox NAO esta em plugins/onion/commands/ — o diretorio te |
 
+## radar-E3-2026-10-03-r6 — 4 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 10.8 | `Q_FLUXO_NAO_CHECA_CONTIGUIDADE_DE_VERSAO` | radar-E3-2026-10-03-r6 | BURACO DE FLUXO 1 (de 3), apontado pelo maestro e medido: o eixo mede DELTA contra a baseline por desenho ("nunca re-deriva o que  |
+| 6.4 | `Q_MOD_YOU_SHOULD_KNOW_E_UM_ELENXO_FRACO` | radar-E3-2026-10-03-r6 | A 2.1.287 (01/10) adiciona DUAS coisas que tocam a arquitetura desta casa: "Added Claude Mods: plugins may now modify deeper behav |
+| 5.1 | `Q_COMUNIDADE_E_EIXO_SEPARADO_E_NADA_CRUZA` | radar-E3-2026-10-03-r6 | BURACO DE FLUXO 2 (de 3), apontado pelo maestro: "visao da comunidade sobre a versao" NAO entra na rodada E3 por construcao. Medid |
+| 5.1 | `Q_SKILL_VERIFY_E_ABSORCAO_SEM_TROCAR_MECANISMO` | radar-E3-2026-10-03-r6 | A 2.1.286 (30/09) — e NAO a 2.1.287 como a 1a passada afirmou, e a versao errada era de DENTRO da janela que eu declarei selada  |
+
 ## radar-E3-2026-11-25-r28 — 1 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 10.5 | `Q_GUARDA_DE_DIRETIVA_POR_PRESKILLSHELLCOMMAND_1125` | radar-E3-2026-11-25-r28 | ligar os guardas de Bash da casa também ao PreSkillShellCommand, para que a diretiva de comando ou skill de fora passe pelo mesmo |
+
+## radar-E7-2026-12-26 — 4 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 10.5 | `Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26` | radar-E7-2026-12-26 | Como anda o mercado de treino e inferência desde 2026-10-27 (FT que fecha, custo de inferência, pesos abertos), e o que muda par |
+| 6.8 | `C_CUSTO_INFERENCIA_DISCIPLINA_CASA_20261226` | radar-E7-2026-12-26 | PROPOSTA (o core sela): a casa NÃO treina (FT = panorama), mas é exposta ao preço de inferência de fronteira via Claude Code.  |
+| 4.5 | `E_INFERENCE_PRECO_SUBINDO_20261226` | radar-E7-2026-12-26 | Preço de inferência de fronteira PROPRIETÁRIA subindo (SECUNDÁRIO): GPT-5.5 reportado a US$5/US$30 (dobrou); OpenRouter aponto |
+| 3.2 | `E_LACUNAS_E7_20261226` | radar-E7-2026-12-26 | Lacunas declaradas desta rodada do E7. |
 
 ## forge-decide-2026-10 — 2 item(ns)
 
@@ -2174,12 +2206,11 @@
 | 3.6 | `C_SUPERACAO_20261021_LIBRECHAT_MCP_APPS_OPTIN_VERBATIM` | intelligent-ui-2026-10 | A frase verbatim do PR #13831 do LibreChat entrega o valor que o claim rejeitado prometia: MCP Apps exigem mcpSettings.apps: true  |
 | 3.2 | `A_ABSORB_ONION_KG_RECURSO_UI` | intelligent-ui-2026-10 | PLANO N4 (gated): o onion-kg do brain serve um recurso ui:// (text/html;profile=mcp-app) com a vista do grafo, por adapter SDAAL a |
 
-## radar-E3-2026-11-20-r26 — 3 item(ns)
+## radar-E3-2026-11-20-r26 — 2 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 8.4 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_329_E_PIN_DO_REVISOR_V1_0_284_1120` | radar-E3-2026-11-20-r26 | o SDK do bridge sobe para 0.3.329 (com o lock) e o pin do revisor do CI para a action v1.0.284, cada um pelo caminho declarado; a  |
-| 4.2 | `Q_CURINGA_DE_TODAS_AS_LOCAIS_NO_MOLDE_DO_CITED_DIRECTIVE_1120` | radar-E3-2026-11-20-r26 | o molde do caso (f) da família cited_directive trata como curinga todas as locais do parser (n, r e s, além de g e h), e a cópi |
 | 3.6 | `Q_SONDA_DOS_VETOS_NO_CODE_MODE_1120` | radar-E3-2026-11-20-r26 | numa sessão descartável com Code Mode ligado, os vetos PreToolUse da casa (protect-main, merge-gate, moat-gate, env-guard) dispa |
 
 ## company-brain-market-2026-07 — 1 item(ns)
@@ -2330,6 +2361,12 @@
 |--:|---|---|---|
 | 6.0 | `Q_ANARLOG_PORTAO_EXPORT` | anarlog-2026-10 | Portão do anarlog: numa reunião de teste consentida, o export JSON traz palavras com start_ms, end_ms, channel e speaker, e a tr |
 | 4.0 | `E_AVISO_WINDOWS_RECUSA` | anarlog-2026-10 | RISCO ao costurar: a função de postar o aviso do anarlog recusa no Windows, e o maestro disse que a máquina dele é Windows. O  |
+
+## duolingo-actor-2026-10 — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.0 | `Q_DUOLINGO_REVISITA_CARTA_3T_2026` | duolingo-actor-2026-10 | Revisita trimestral: a carta do 4º trimestre de 2026 confirma a orientação do ano, a margem e o descompasso entre uso e reserva |
 
 ## vexa-2026-10 — 2 item(ns)
 
@@ -2501,12 +2538,6 @@
 | 4.5 | `Q_CORTEX_PPTX_DOCX_PROXIMO_PASSO` | cortex-2026-10 | Costura da receita completa de pptx e docx: como a receita provada na curadoria (Python, a partir do git, com captura pelo Chromiu |
 | 4.5 | `Q_CORTEX_REGISTRO_DE_USO_GATILHO` | cortex-2026-10 | Parque do registro de uso: algum adotante precisa contar o uso de comando sem coletor e sem identificar a pessoa, o que a telemetr |
 
-## duolingo-actor-2026-10 — 1 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 4.5 | `Q_DUOLINGO_REVISITA_CARTA_3T_2026` | duolingo-actor-2026-10 | Revisita trimestral: a carta do 3º trimestre de 2026 confirma a orientação do ano, a margem e o descompasso entre uso e reserva |
-
 ## rea-method-2026-10 — 2 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2601,12 +2632,6 @@
 | 3.6 | `Q_ADAPTER_LER_STORY_POINTS` | task-progress-story-points-2026-10 | Qual adapter passa primeiro a ler os pontos (estimate.points_read) e com que medição? ClickUp e Linear têm campo nativo ancorad |
 | 3.2 | `C_TETO_STATUS_BINARIO_POR_SUBTASK` | task-progress-story-points-2026-10 | TETO: o status é binário por subtask (meio feita conta como não feita), e numa task-mãe de task-mãe cada filha entra com os p |
 
-## radar-E3-2026-10-14-r11 — 1 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 3.0 | `Q_MERGE_SERIAL_SOBREVIVE_A_SAIDA_DA_SESSAO` | radar-E3-2026-10-14-r11 | o _cleanup do pr-finalize deve abortar o rebase que ele mesmo começou, para a morte no meio do --rebase não deixar a worktree em |
-
 ## radar-E3-2026-11-03-r22 — 2 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2658,12 +2683,11 @@
 |--:|---|---|---|
 | 2.4 | `Q_orquestrador_gated` | kg-diagnose-automation-2026-07 | Follow-up GATED (2º passo): um comando que ROLA a sequência extract→consolidate→candidatos disparando agentes sozinho? Merec |
 
-## radar-E3-2026-10-14-r10 — 2 item(ns)
+## radar-E3-2026-10-14-r10 — 1 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 2.4 | `Q_DERIVA_DA_R9_VAI_AO_KG_FRESHNESS` | radar-E3-2026-10-14-r10 | selar a deriva da r9 (contagem de hooks, timeout e onFailure) pelo /meta:kg-freshness e medir a latência dos 2 vetos PreToolUse n |
-| 2.0 | `Q_SONDAR_O_BUNDLE_ONION_SOB_2_1_299` | radar-E3-2026-10-14-r10 | sondar o plugin onion publicado sob 2.1.299: o bash-empty-result-guard empacotado (PostToolUse com exit 2) e o env-guard mudam de  |
 
 ## radar-E3-2026-12-05-r30 — 1 item(ns)
 
