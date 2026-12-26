@@ -309,6 +309,11 @@ jobs:
         # SUBIDO para v1.0.269 (61a9c274; a tag anotada é 402b5b79) em 2026-11-06, pelo aviso do session-currency-check: 4 commits,
         # um por release (1.0.266 a 1.0.269), todos "bump Claude Code to 2.1.31x and Agent SDK to 0.3.31x", nos mesmos 6 arquivos;
         # as notas das 4 releases só trazem o link do changelog. O action.yml da raiz não muda: nenhum input nem output usado aqui muda.
+        # SUBIDO para v1.0.298 (bbf0250c; a tag anotada é e64b670f) em 2026-12-26 (SAC-1660), por decisão do maestro: 13 commits
+        # (v1.0.290..v1.0.298), CLI 2.1.332 -> 2.1.345, SDK 0.3.337. Medido no compare 4411a9e9...bbf0250c: o action.yml da raiz
+        # é o mesmo byte a byte, logo entradas e saídas não mudam. O que muda: a volta da config da base ficou mais estrita e
+        # para o run se não puder voltar com segurança (#2132 e #2139); as ferramentas de arquivo não editam o ~/.mix (#2135); e sobem
+        # dependências com aviso de segurança (#2131). A prova do pin é o PR SEGUINTE (este edita o workflow e a action se auto-pula). Antes:
         # SUBIDO para v1.0.290 (4411a9e9; a tag anotada é 7558e61c) em 2026-11-25 (SAC-432), pelo aviso do session-currency-check:
         # 6 commits (v1.0.287..v1.0.290), CLI 2.1.330 -> 2.1.332, SDK 0.3.332. Medido no compare acfe7992...4411a9e9: a seção
         # `outputs:` do action.yml não muda e nenhum input usado aqui muda. O allow_fork_prs passa a ter default "false" (#2114),
@@ -346,7 +351,7 @@ jobs:
         # Contrato verificado antes de trocar: `execution_file` segue existindo como output e
         # segue sendo array JSON (`JSON.stringify(messages, null, 2)`), e prompt/anthropic_api_key/
         # claude_args seguem válidos — o review-verdict.sh depende dos três.
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
@@ -494,6 +499,11 @@ jobs:
         # SUBIDO para v1.0.269 (61a9c274; a tag anotada é 402b5b79) em 2026-11-06, pelo aviso do session-currency-check: 4 commits,
         # um por release (1.0.266 a 1.0.269), todos "bump Claude Code to 2.1.31x and Agent SDK to 0.3.31x", nos mesmos 6 arquivos;
         # as notas das 4 releases só trazem o link do changelog. O action.yml da raiz não muda: nenhum input nem output usado aqui muda.
+        # SUBIDO para v1.0.298 (bbf0250c; a tag anotada é e64b670f) em 2026-12-26 (SAC-1660), por decisão do maestro: 13 commits
+        # (v1.0.290..v1.0.298), CLI 2.1.332 -> 2.1.345, SDK 0.3.337. Medido no compare 4411a9e9...bbf0250c: o action.yml da raiz
+        # é o mesmo byte a byte, logo entradas e saídas não mudam. O que muda: a volta da config da base ficou mais estrita e
+        # para o run se não puder voltar com segurança (#2132 e #2139); as ferramentas de arquivo não editam o ~/.mix (#2135); e sobem
+        # dependências com aviso de segurança (#2131). A prova do pin é o PR SEGUINTE (este edita o workflow e a action se auto-pula). Antes:
         # SUBIDO para v1.0.290 (4411a9e9; a tag anotada é 7558e61c) em 2026-11-25 (SAC-432), pelo aviso do session-currency-check:
         # 6 commits (v1.0.287..v1.0.290), CLI 2.1.330 -> 2.1.332, SDK 0.3.332. Medido no compare acfe7992...4411a9e9: a seção
         # `outputs:` do action.yml não muda e nenhum input usado aqui muda. O allow_fork_prs passa a ter default "false" (#2114),
@@ -531,7 +541,7 @@ jobs:
         # Contrato verificado antes de trocar: `execution_file` segue existindo como output e
         # segue sendo array JSON (`JSON.stringify(messages, null, 2)`), e prompt/anthropic_api_key/
         # claude_args seguem válidos — o review-verdict.sh depende dos três.
-        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23
         with:
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           prompt: |
