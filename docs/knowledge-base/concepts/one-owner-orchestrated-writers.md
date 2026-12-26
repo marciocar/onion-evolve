@@ -195,6 +195,19 @@ para um adotante **fora** do registro, a cadeia de dois passos segue aberta até
 o registro guarda o caminho literal, então ele se comporta como fora do registro); medido em 07/12, nenhum `local_path`
 do registro real é symlink.
 
+**A primeira worktree** (SAC-1662, 2026-12-26). A posse só valia dentro de uma worktree que já existia, então a dona
+nunca abria a primeira. No checkout principal do repo dela a guarda aceita um ato só, numa forma só:
+
+```bash
+git -C <checkout principal> worktree add -b <ramo novo> <HOME>/worktrees/<nome do checkout>/<pasta> <ponto de partida>
+```
+
+Caminhos absolutos e literais, destino ainda inexistente, ponto de partida obrigatório. O ramo não pode ser `main`,
+`master`, a `integration_branch` nem começar por `origin/` ou `refs/`. Outra opção, comando encadeado, variável, aspas
+ou prefixo fazem a forma não casar, e o comando é negado como antes. `worktree remove`, `prune` e `move` seguem negados.
+Criar a worktree roda hooks do repo. Medido no git 2.43: com `core.hooksPath` **relativo**, parte deles sai da árvore
+recém-criada, ou seja, do ponto de partida escolhido no comando; esse repo é recusado, e a criação fica com o maestro.
+
 Tetos desta derivada:
 
 - **A `owner_session` virou concessão de escrita.** Um PR que muda `owner_session` no `members.yaml` amplia o alcance
