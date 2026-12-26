@@ -90,6 +90,7 @@ fi
 notify_changed() {
   local dir tmp
   [ -n "${XDG_STATE_HOME:-}${HOME:-}" ] || return 0
+  [ -z "${TM_CARD_NODES_ROOT:-}" ] || return 0   # nós noutra pasta (bancada): o card não é o que a cena real mostra
   dir="${XDG_STATE_HOME:-${HOME:-}/.local/state}/onion/tm"
   { mkdir -p "${dir}" && tmp="$(mktemp "${dir}/.changed.XXXXXX")"; } 2>/dev/null || return 0
   { chmod 600 "${tmp}" && mv -fT "${tmp}" "${dir}/changed"; } 2>/dev/null || rm -f "${tmp}" 2>/dev/null

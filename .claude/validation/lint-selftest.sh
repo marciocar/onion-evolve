@@ -10178,6 +10178,7 @@ PY
   rm -rf "${d}"; printf '%s\n' "${why:-ok}"
 }
 run_corpus_recipe_selftests() {
+  # selftest-covers: .claude/validation/kg-corpus-grep.sh vendor/kg-ssot/tools/kg_index.py vendor/kg-ssot/tools/kg_query.py
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "corpus-recipe: PyYAML ausente, o motor do kg-ssot não roda"; return; fi
   if [ ! -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_index.py" ]; then record_skip "corpus-recipe: vendor/kg-ssot sem kg_index.py"; return; fi
   local c m o got
