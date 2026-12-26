@@ -158,19 +158,20 @@ key_origin() {   # $1 = baseline → imprime o sufixo do relatório
 # 8 dos 10 baselines, e em 2026-12-26 uma do `engineer-cycle.sh` («baixe com … --emit-baseline > …») o fez 2º emissor
 # do pipe-verdict. Cada vez o adotante voltava a nascer com o passivo do core. Agora só contam duas formas:
 #   · rótulo de `case` no começo da linha, ou logo depois de um «case … in» que começa a linha; com ou sem aspas, com
-#     espaço antes do «)» e com alternativas por «|»;
+#     espaço antes do «)» e com alternativas por «|», a vazia ("") inclusive;
 #   · igualdade (= ou ==) dentro de «[», «[[» ou «test» em posição de comando, com a flag de qualquer lado.
 # A frase «(emita com --emit-baseline)», a atribuição MODE=--emit-baseline e a chamada $(bash x --emit-baseline) não contam.
 #
 # A bancada segue fora pelo nome: as fixtures dela escrevem emissores de mentira. TETO: é leitura de linha, não do shell.
-#   · Perde (0 candidatos, e o helper reprova com rc 3): `in sys.argv`, regex, rótulo depois de outro na mesma linha,
+#   · Perde (0 candidatos, e o helper reprova com rc 3), entre outras: `in sys.argv`, regex, rótulo depois de outro na mesma linha,
 #     «case» depois de outro comando na linha, sujeito de `case` com espaço, comparação partida em duas linhas.
-#   · Aceita a mais: texto (heredoc, string) que traga uma dessas duas formas inteira, no começo da linha ou, na
-#     comparação, depois de «;», «(», «|», «&» ou de uma palavra como `if`.
+#   · Aceita a mais, entre outras: chamada quebrada em duas linhas cuja segunda começa por «--emit-baseline)»; e texto
+#     (heredoc, string) que traga uma dessas duas formas inteira, no começo da linha ou, na comparação, depois de «;»,
+#     «(», «|», «&» ou de uma palavra como `if`.
 # <vdir> <nome do baseline> → um caminho por linha
 _emitters_of() {
   local s q f alt label cmd eq
-  q='["'"'"']?'; f="${q}--emit-baseline${q}"; alt="${q}[A-Za-z0-9_*?.-]+${q}"
+  q='["'"'"']?'; f="${q}--emit-baseline${q}"; alt="(${q}[A-Za-z0-9_*?.-]+${q}|\"\"|'')"
   label="^[[:space:]]*(case[[:space:]]+[^[:space:]]+[[:space:]]+in[[:space:]]+)?\\(?(${alt}[[:space:]]*\\|[[:space:]]*)*${f}([[:space:]]*\\|[[:space:]]*${alt})*[[:space:]]*\\)([[:space:]]|\$)"
   cmd='^(([^#]|[^[:space:]]#)*([;&|({!]|[[:space:]](if|elif|while|until|then|else|do)[[:space:]])|(if|elif|while|until|then|else|do)[[:space:]])?[[:space:]]*'
   eq="(\\[\\[?[[:space:]]([^]]*[[:space:]])?|test[[:space:]]([^];&|]*[[:space:]])?)(==?[[:space:]]+${f}([[:space:];]|\$)|${f}[[:space:]]+==?[[:space:]])"
