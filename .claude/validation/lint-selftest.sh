@@ -61600,7 +61600,7 @@ PYSRV
     SRV_PORT="$(cat "${d}/port" 2>/dev/null)"
   }
   _fake() {  # roda o verbo contra o loopback com chave falsa
-    env -u LINEAR_TEAM_ID TM_ENV_FILE="${d}/nao-existe" TASK_MANAGER_PROVIDER=linear LINEAR_API_KEY=lin_fake \
+    env -u LINEAR_TEAM_ID XDG_STATE_HOME="${d}/state" TM_ENV_FILE="${d}/nao-existe" TASK_MANAGER_PROVIDER=linear LINEAR_API_KEY=lin_fake \
       TM_LINEAR_ENDPOINT="http://127.0.0.1:${SRV_PORT}/graphql" bash "${1}" "${@:2}" >"${d}/out" 2>"${d}/err"
   }
   # (f) GraphQL 200 com `errors` → rc 1, stderr nomeia o erro, stdout vazio (o defeito clássico: tratar como sucesso)
@@ -89398,7 +89398,8 @@ if repo.get("hang"): open(ROOT + "/gh.pid", "w").write(str(os.getpid())); time.s
 if "code" in repo: out(repo["code"], repo.get("head", ""), "{}")
 if repo.get("torn"): out(200, 'Etag: "t"\r\n', '[{"number":')
 prs = sorted(repo.get("prs", []), key=lambda p: p["updated_at"], reverse=True); tag = '"' + hashlib.md5(json.dumps(repo).encode()).hexdigest() + '"'
-if q["state"] == "open": prs = [p for p in prs if p["state"] == "open"]
+for p in prs: p["base"]["repo"] = {"full_name": repo.get("name", slug)}
+if q["state"] == "open": prs = [p for p in repo.get("lag", prs) if p["state"] == "open"]
 if sent == tag: out(304, f"Etag: {tag}\r\n")
 n, page = int(q["per_page"]), int(q.get("page", 1))
 if page == repo.get("fail_page"): out(502)
@@ -89919,13 +89920,14 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     def poll(slug="dono/demo-hub"):   # uma pergunta, já na vez dela
         ticks[0] += 7300; fg.step([slug]); return fg.get(slug)
     def everyone(): [poll(x) for x in live.slugs]
+    def refs(d, kind, actor="hub"): return [x for x, _ in got(d, kind, actor)]
     tmdir = os.path.join(R["demo-core"], ".claude/utils/task-manager"); os.makedirs(tmdir); tmlog = os.path.join(root, "tm.log"); lists = os.path.join(root, "lists.json")
-    open(os.path.join(tmdir, "tm.sh"), "w").write(f'echo "$*" >> "{tmlog}"\n[ ! -e "{root}/tm-slow" ] || touch -d @5 "$XDG_STATE_HOME/onion/tm/changed"\n[ -e "{lists}" ] || exit 1\ncase "$*" in "item.list --state-type started --limit 500") k=wip ;; "item.list --state-type backlog,unstarted,triage --with-description --limit 500") k=bl ;; *) exit 2 ;; esac\npython3 -I -c "import json,sys; print(json.dumps(dict(issues=json.load(open(sys.argv[1]))[sys.argv[2]])))" "{lists}" "$k"\n')
+    open(os.path.join(tmdir, "tm.sh"), "w").write(f'echo "$*" >> "{tmlog}"\n[ ! -e "{root}/tm-slow" ] || touch -d @5 "$XDG_STATE_HOME/onion/tm/changed"\n[ -e "{lists}" ] || exit 1\ncase "$*" in "item.list --state-type started --limit 500") k=wip ;; "item.list --state-type backlog,unstarted,triage --with-description --limit 500") k=bl ;; *) exit 2 ;; esac\npython3 -I -c "import json,sys; print(json.dumps(dict(issues=json.load(open(sys.argv[1]))[sys.argv[2]])))" "{lists}" "$k"\n[ ! -e "{root}/tm-bad" ]\n')
     def store(wip=(), bl=()): json.dump({"wip": list(wip), "bl": list(bl)}, open(lists + ".t", "w")); os.replace(lists + ".t", lists)
     def tmruns(): return len(open(tmlog).read().split("\n")) - 1 if os.path.exists(tmlog) else 0
     def notice(at): os.makedirs(os.path.dirname(L.notice_path()), exist_ok=True); open(L.notice_path(), "w").close(); os.utime(L.notice_path(), (at, at))
     if check == "ev-count":   # a mesma conta de hoje: rascunho e robô entram; outra base, fechado sem merge e merge de mais de 24 h não
-        forge(demo_core=[gpr(7, "sete")], demo_hub=[gpr(11, "rasc", draft=True), gpr(12, "robô", user={"type": "Bot"}), gpr(13, "novo", 3600), gpr(14, state="closed"), gpr(15, merged=900, base="outra"), gpr(16, merged=90000, moved=5)], demo_ops=[], demo_curation=[])
+        forge(demo_core=[gpr(7, "sete")], demo_hub=[gpr(11, "rasc", draft=True, moved=2e5), gpr(12, "robô", user={"type": "Bot"}, moved=2e5), *[gpr(n, state="closed", moved=95000) for n in range(40, 75)], gpr(13, "novo", 3600), gpr(14, state="closed"), gpr(15, merged=900, base="outra"), gpr(16, merged=90000, moved=5)], demo_ops=[], demo_curation=[])
         show(); ok = live.slugs == ("dono/demo-core", "dono/demo-curation", "dono/demo-hub", "dono/demo-ops"); everyone(); d = show()
         ok = ok and got(d, "pr", "hub") == [(url("demo-hub", 11), "open"), (url("demo-hub", 12), "open")] and tot(d, "hub", "prs") == 2 and got(d, "merge", "hub") == [(url("demo-hub", 13), "merged")] and tot(d, "hub", "merged_24h") == 1 and tot(d, "core", "prs") == 1 and tot(d, "ops", "prs") == 0 and not shape(d)
         ok = ok and next(i for i in d["items"] if i["ref"] == url("demo-hub", 13))["since"] == iso(NOW - 3600) and src(d, "pr")["status"] == "measured" and src(d, "pr")["age_s"] == 0 and src(d, "merge")["age_s"] == 0
@@ -89948,6 +89950,37 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         forge(demo_hub={"prs": [gpr(n) for n in range(40)], "fail_page": 2}); poll(); ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # meia leitura não vale
         path = os.environ["PATH"]; os.environ["PATH"] = none; poll(); os.environ["PATH"] = path; ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # sem gh
         forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 60
+    elif check == "ev-renamed":   # o repo trocou de dono: o remoto diz o nome velho, o censo o novo, e o PR e o merge contam uma vez, com a URL de hoje
+        census([row("PR#7"), row("novo/demo-hub#9"), row("novo/demo-hub#12")], foreign="novo/demo-hub\n"); before = tot(show(), "hub", "prs") - 1; commit(R["demo-hub"], pr(8, "oito"), 500); fetched(R["demo-hub"]); slow = W.read_slow(rd.core, NOW)
+        forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9), gpr(8, merged=500)]}); poll(); d = show(); ok = before == 1 == tot(d, "hub", "prs") == tot(d, "hub", "merged_24h") and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"] and refs(d, "merge") == ["https://github.com/novo/demo-hub/pull/8"]
+        census([row("PR#7"), row("dono/demo-hub#9")]); d = show(); ok = ok and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"]   # o censo ainda com o nome velho
+        git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/novo/demo-hub.git"); slow = W.read_slow(rd.core, NOW); forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9)]}, **{"demo_core": []}); fg.repos["novo/demo-hub"] = fg.repos["dono/demo-curation"] = dict(fg.repos["dono/demo-hub"]); d = show(); ok = ok and [i["ref"] for i in d["items"] if i["kind"] == "pr" and "demo-hub" in i["ref"]] == ["https://github.com/novo/demo-hub/pull/9"]
+    elif check == "ev-full":   # a lista de abertos defasada não passa da de mexidos; e a cada 10 min se lê tudo de novo, sem etag, mesmo com 304
+        old9 = gpr(9); forge(demo_hub={"prs": [gpr(9, state="closed"), gpr(10)], "lag": [old9]}); a = poll(); ok = list(a["open"]) == [10]
+        n = len(asked()); clock[0] += 599; b = poll(); ok = ok and [x.split(" ", 1)[1] for x in asked()[n:]] == ["all 1 304"] and (b["at"], b["full_at"]) == (NOW + 599, NOW); n = len(asked()); clock[0] += 1; c = poll()
+        ok = ok and [x.split(" ", 1)[1] for x in asked()[n:]] == ["all 1 200", "open 1 200"] and c["full_at"] == NOW + 600
+        many = [gpr(n, moved=n) for n in range(100, 140)]; quiet = gpr(9, moved=9e4); forge(demo_hub={"prs": many + [quiet], "lag": many + [quiet]}); poll(); forge(demo_hub={"prs": many, "lag": many}); d = poll(); clock[0] += 600; f = poll(); ok = ok and 9 in d["open"] and 9 not in f["open"]   # o que a 1ª página não mostra, a completa corrige
+    elif check == "ev-kept":   # linha do censo velho que ficou na tela leva a idade e o estado do censo, mesmo com o total do posto em null
+        open(os.path.join(fed, "members.yaml"), "a").write("".join(f"  - id: {n}\n    kind: adopter\n    owner_session: demo-hub\n    remote: github.com/dono/{n}\n    local_path: {none}/{n}\n" for n in ("extra-a", "extra-b"))); slow = W.read_slow(rd.core, NOW)
+        census([row("PR#7"), row("dono/extra-a#5", title="velho")], scope="3/4", done="PARTIAL", foreign="dono/demo-hub\ndono/extra-a\ndono/extra-b\n", age=7200); forge(demo_core=[gpr(7)], demo_hub=[], demo_ops=[], demo_curation=[]); show(); everyone(); d = show()
+        ok = tot(d, "hub", "prs") is None and refs(d, "pr") == [url("extra-a", 5)] and src(d, "pr")["status"] == "stale" and src(d, "pr")["age_s"] == 7200
+    elif check == "ev-union":   # o merge que o git já sabe não some porque a leitura do GitHub é de antes dele
+        forge(demo_hub=[gpr(21, merged=900)]); poll(); commit(R["demo-hub"], pr(21, "t"), 900); commit(R["demo-hub"], pr(22, "novo"), 30); fetched(R["demo-hub"], 0); slow = W.read_slow(rd.core, NOW); a = show(); clock[0] = NOW + 1200; b = show()
+        ok = tot(a, "hub", "merged_24h") == 2 == tot(b, "hub", "merged_24h") and refs(a, "merge") == [url("demo-hub", 22), url("demo-hub", 21)]
+    elif check == "ev-git-fails":   # o git log que falha uma vez não descarta o que o GitHub disse
+        forge(demo_hub=[gpr(20), gpr(24), gpr(21, merged=60)]); show(); poll(); a = show(); slow["logs"] = dict(slow["logs"], **{"demo-hub": None}); b = show(); ok = tot(a, "hub", "prs") == 2 == tot(b, "hub", "prs") and tot(b, "hub", "merged_24h") == 1 and "dono/demo-hub" in live.slugs
+    elif check == "ev-same":   # reler os mesmos números, do censo ou do GitHub, não muda a revisão; um número novo muda
+        commit(R["demo-hub"], pr(21, "t"), 901); fetched(R["demo-hub"]); [commit(R[n], pr(3, "t"), 800) for n in ("demo-ops", "demo-curation")]; [fetched(R[n]) for n in ("demo-ops", "demo-curation")]; slow = W.read_slow(rd.core, NOW)
+        census([row("PR#7", title="t"), row("dono/demo-hub#9", title="t"), row("dono/demo-hub#8", title="t")], foreign="dono/demo-hub\ndono/demo-ops\ndono/demo-curation\n", scope="4/4"); w0 = show(); two = [gpr(8), gpr(9), gpr(21, merged=900)]
+        live.slugs or show(); forge(demo_core=[gpr(7)], demo_hub=two, demo_ops=[gpr(3, merged=800)], demo_curation=[gpr(3, merged=800)]); seq = [w0]
+        for x in live.slugs: poll(x); seq.append(show())
+        clock[0] += 30; store([card("X-1", "[core] andando", "started", startedAt=iso(NOW - 500))], [card("X-2", "[core] pronto", prio=2)]); notice(NOW); cr.step(); seq.append(show()); clock[0] += 700; everyone(); seq.append(show()); same = {W.signature(x) for x in seq}
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(8), gpr(9), gpr(10, moved=1), gpr(21, merged=900)], demo_ops=[], demo_curation=[]); poll(); ok = len(same) == 1 and W.signature(show()) not in same and src(seq[-1], "pr")["at"] != src(w0, "pr")["at"]
+    elif check == "ev-runner":   # passou do teto: cai o grupo inteiro, e a chamada volta logo
+        f = os.path.join(root, "kid"); t0 = time.monotonic(); got_ = L.Runner()(["bash", "-c", f"sleep 30 & echo $! > {f}; wait"], root, 1.0); took = time.monotonic() - t0; time.sleep(0.3)
+        try: os.kill(int(open(f).read()), 0); alive = open(f"/proc/{open(f).read().strip()}/stat").read().split()[2] != "Z"
+        except (ProcessLookupError, FileNotFoundError): alive = False
+        ok = got_ == (None, "") and took < 5 and not alive
     elif check == "ev-never":   # quem nunca respondeu não vira zero: vale o censo
         forge(demo_hub={"code": 500}); poll(); d = show(); ok = fg.get("dono/demo-hub") is None and tot(d, "hub", "prs") == 1 and "GitHub" not in src(d, "pr")["reason"]
     elif check == "ev-limit":   # o limite de taxa vale para todos os repos pelo tempo que o GitHub disser; a falta de acesso a um, só para ele
@@ -89958,30 +89991,33 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         while ticks[0] < t + 899: ticks[0] += fg.step(["dono/demo-core"]) or 0.01
         ok = ok and len(asked()) == n; ticks[0] = t + 901; fg.step(["dono/demo-core"]); ok = ok and len(asked()) > n
     elif check == "ev-pages":   # 45 merges em 24 h são 45; no teto de páginas o total é null, nunca o número menor
-        many = [gpr(n, merged=600 + n) for n in range(1, 46)]; forge(demo_hub=many + [gpr(n) for n in range(100, 220)]); poll(); d = show(); ok = tot(d, "hub", "merged_24h") == 45 and tot(d, "hub", "prs") == 120
+        many = [gpr(n, merged=1000 * n, moved=99999) for n in range(1, 46)]; forge(demo_hub=many + [gpr(n) for n in range(100, 220)]); poll(); d = show(); ok = tot(d, "hub", "merged_24h") == 45 and tot(d, "hub", "prs") == 120
         L.RECENT_PAGES = L.OPEN_PAGES = 1; forge(demo_hub=many + [gpr(n) for n in range(100, 220)] + [gpr(220, moved=1)]); poll(); d = show(); ok = ok and tot(d, "hub", "merged_24h") is None and tot(d, "hub", "prs") is None and src(d, "merge")["status"] == "degraded"
     elif check == "ev-newest":   # por repo, vale a leitura mais nova, com a folga do censo; e a hora da fonte é a dela
         forge(demo_core=[gpr(7)], demo_hub=[gpr(20), gpr(21, merged=60)], demo_ops=[], demo_curation=[]); clock[0] = NOW - 100; live.slugs or show(); everyone(); clock[0] = NOW; a = show()
         census([row("PR#7"), row("dono/demo-hub#9")], age=-10); b = show(); clock[0] = NOW + 300; census([row("PR#7"), row("dono/demo-hub#9")], age=-300); [log.update(fetched=NOW + 300) for log in slow["logs"].values()]; c = show()
-        ok = [x for x, _ in got(a, "pr", "hub")] == [url("demo-hub", 20)] == [x for x, _ in got(b, "pr", "hub")] and src(a, "pr")["age_s"] == 100 == src(a, "merge")["age_s"] and [x for x, _ in got(c, "pr", "hub")] == [url("demo-hub", 9)] and tot(c, "hub", "merged_24h") == 0 and tot(a, "hub", "merged_24h") == 1 and src(c, "pr")["age_s"] == 0
+        ok = [x for x, _ in got(a, "pr", "hub")] == [url("demo-hub", 20)] == [x for x, _ in got(b, "pr", "hub")] and src(a, "pr")["age_s"] == 100 == src(a, "merge")["age_s"] and [x for x, _ in got(c, "pr", "hub")] == [url("demo-hub", 9)] and src(c, "merge")["age_s"] == 0 and tot(c, "hub", "merged_24h") == 1 == tot(a, "hub", "merged_24h") and src(c, "pr")["age_s"] == 0
     elif check == "ev-age":   # um posto que só o censo mediu segura a hora da fonte na do censo; relido, a hora é a do GitHub
         forge(demo_core=[gpr(7)], demo_hub=[gpr(20)], demo_ops=[], demo_curation=[]); show(); poll("dono/demo-core"); a = show(); poll(); b = show(); ok = src(a, "pr")["age_s"] == 60 and src(b, "pr")["age_s"] == 0 and "posto sem total: curation, ops" in src(b, "pr")["reason"]
+        clock[0] += 90; poll(); os.utime(os.path.join(cdir, "decide-latest.tsv"), (NOW + 80, NOW + 80)); live.known.clear(); c = W.project(scene, state(), None, clock[0], operator=True, reader=rd, slow=dict(slow, logs={"demo-core": slow["logs"]["demo-core"]})); ok = ok and tot(c, "hub", "prs") == 1 and src(c, "pr")["age_s"] == 90; clock[0] = NOW; os.utime(os.path.join(cdir, "decide-latest.tsv"), (NOW - 60, NOW - 60))   # a do GitHub, de 90 s, é mais velha que o censo de 10 s
         if ok: os.unlink(os.path.join(cdir, "decide-latest.tsv")); c = show(); ok = src(c, "pr")["status"] == "degraded" and tot(c, "hub", "prs") == 1 and tot(c, "ops", "prs") is None and src(c, "pr")["at"]
     elif check == "ev-by-hand":   # o merge sem PR segue contado; o de PR com a mensagem trocada está no git e no GitHub, e conta uma vez
         h = R["demo-hub"]
         def two(msg): t = git(h, "rev-parse", "HEAD^{tree}"); side = git(h, "commit-tree", t, "-p", "HEAD", "-m", "x"); m = git(h, "commit-tree", t, "-p", "HEAD", "-p", side, "-m", msg, at=NOW - 500); git(h, "update-ref", "refs/remotes/origin/main", m); git(h, "reset", "-q", "--soft", m); return m
         two("à mão"); sha = two("mensagem trocada"); fetched(h); slow = W.read_slow(rd.core, NOW); before = tot(show(), "hub", "merged_24h"); forge(demo_hub=[gpr(30, merged=500, sha=sha)]); poll(); ok = before == 2 == tot(show(), "hub", "merged_24h")
     elif check == "ev-cards":   # o aviso relê os cards, e só com aviso; uma vez a cada 20 s; o que chega durante a leitura pede outra
-        cr.step(); ok = tmruns() == 0; store([card("X-9", "[core] agora", "started")], [card("X-2", "[core] pronto")]); local([card("K-2", "[demo-hub] outro")]); notice(NOW); ticks[0] += 1; cr.step(); d = show()
+        cr.step(); ok = tmruns() == 0; store([card("X-9", "[core] agora", "started")], [card("X-2", "[core] pronto")]); local([card("K-2", "[demo-hub] outro")]); notice(NOW); ticks[0] += 1; cr.step(); d = show(); ok = ok and live.cards()["at"] == clock[0]
         ok = ok and tmruns() == 2 and {"X-9", "X-2", "K-2"} <= names(d) and not {"X-1", "K-1"} & names(d) and src(d, "card")["age_s"] == 0; ticks[0] += 100; cr.step(); ok = ok and tmruns() == 2
         notice(NOW + 1); cr.step(); a = tmruns(); notice(NOW + 2); ticks[0] += 19; cr.step(); b = tmruns(); ticks[0] += 1; cr.step(); ok = ok and (a, b, tmruns()) == (4, 4, 6)
         open(os.path.join(root, "tm-slow"), "w").close(); notice(NOW + 3); ticks[0] += 20; cr.step(); os.unlink(os.path.join(root, "tm-slow")); ticks[0] += 20; cr.step(); ok = ok and tmruns() == 10
     elif check == "ev-cards-newest":   # a mais nova vence: o cache que o pulso gravou depois, passada a folga dele
         store([card("X-9", "[core] agora", "started")]); notice(NOW); clock[0] = NOW - 100; cr.step(); clock[0] = NOW; put("wip-cache", [card("X-1", "[core] andando", "started")], age=80); a = names(show()); put("wip-cache", [card("X-1", "[core] andando", "started")], age=10); b = names(show()); ok = "X-9" in a and "X-1" not in a and "X-1" in b and "X-9" not in b
+        local([card("K-7", "[demo-hub] depois")]); slow = W.read_slow(rd.core, NOW); c = names(show()); ok = ok and "K-7" in c and "K-1" not in c   # e o armazém local lido depois do aviso
     elif check == "ev-cards-fail":   # a leitura que falha não apaga a última, o aviso segue pendente, e a espera dobra
         store([card("X-9", "[core] agora", "started")]); notice(NOW); cr.step(); os.unlink(lists); notice(NOW + 1); waits = []
         for _ in range(7): ticks[0] = max(ticks[0], cr.due); cr.step(); waits.append(cr.due - ticks[0])
         ok = "X-9" in names(show()) and waits == [40, 80, 160, 320, 600, 600, 600]; store([card("X-8", "[core] novo", "started")]); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show()) and cr.due - ticks[0] == 20
+        open(os.path.join(root, "tm-bad"), "w").close(); store([]); notice(NOW + 2); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show())   # rc de falha com JSON inteiro não é leitura
     elif check == "ev-asleep":   # sem página perguntando nada se lê
         real = L.Live(rd.core); L.TICK_S = 0.05; L.INTERVAL_S = 0.2; forge(demo_hub=[gpr(9)]); real.want({"dono/demo-hub"}); t0 = time.monotonic()
         while not asked() and time.monotonic() - t0 < 10: time.sleep(0.05)
@@ -89989,15 +90025,21 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-notice":   # o tm.sh: avisa só depois do verbo que muda card e deu certo, e nunca muda o rc nem a saída
         import shutil
         sut, box2 = os.path.join(scdir, "..", "task-manager"), os.path.join(root, "tmbox"); os.makedirs(os.path.join(box2, "adapters")); [shutil.copy(os.path.join(sut, x), box2) for x in ("tm.sh", "env-check.sh")]
-        for x in ("adapters/kg.py", "card-node.py", "create-search-gate.py"): open(os.path.join(box2, x), "w").write("import os, sys\nprint('{\"id\": \"KG-1\"}'); print('err', file=sys.stderr); sys.exit(int(os.environ.get('RC', '0')))\n")
+        for x in ("adapters/kg.py", "adapters/linear.py", "quota-fallback.py", "card-node.py", "create-search-gate.py"): open(os.path.join(box2, x), "w").write("import os, sys\nprint('{\"id\": \"KG-1\"}'); print('err', file=sys.stderr); sys.exit(int(os.environ.get('RC', '0')))\n")
         flag = os.path.join(root, "state", "onion", "tm", "changed")
         def tm(verb, rc="0", **env):
             if os.path.exists(flag): os.unlink(flag)
-            p = subprocess.run(["bash", os.path.join(box2, "tm.sh"), verb, "KG-1"], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none, RC=rc, **env), capture_output=True, text=True); return p.returncode, p.stdout, p.stderr.split("\n")[0], os.path.exists(flag)
-        said = '{"id": "KG-1"}\n'; writes = ("item.create", "status.transition", "item.update", "comment.add", "hierarchy.subtask_create", "item.archive", "item.unarchive")
-        ok = all(tm(v) == (0, said, "err", True) for v in writes) and all(tm(v, "1") == (1, said, "err", False) for v in writes) and tm("item.create", "4") == (4, said, "err", True) and all(tm(v) == (0, said, "err", False) for v in ("item.read", "item.list", "search.query"))
-        tm("comment.add"); ok = ok and os.stat(flag).st_mode & 0o777 == 0o600 and os.listdir(os.path.dirname(flag)) == ["changed"] and os.path.getsize(flag) == 0 and os.path.samefile(os.path.dirname(L.notice_path()), os.path.dirname(flag))
-        blocked = os.path.join(root, "blocked"); open(blocked, "w").close(); ok = ok and tm("comment.add", XDG_STATE_HOME=blocked) == (0, said, "err", False); first = os.stat(flag).st_ino if os.path.exists(flag) else None
+            p = subprocess.run(["bash", os.path.join(box2, "tm.sh"), verb, "KG-1"], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="linear" if verb == "sync" else "kg", TM_ENV_FILE=none, RC=rc, **env), capture_output=True, text=True); return p.returncode, p.stdout, p.stderr.split("\n")[0], os.path.exists(flag)
+        said = '{"id": "KG-1"}\n'; writes = ("item.create", "status.transition", "item.update", "priority.set", "due_date.set", "sync", "hierarchy.subtask_create", "item.archive", "item.unarchive")
+        ok = all(tm(v) == (0, said, "err", True) for v in writes) and all(tm(v, "1") == (1, said, "err", v == "sync") for v in writes) and tm("sync", "3") == (3, said, "err", True) and tm("item.create", "4") == (4, said, "err", True) and all(tm(v) == (0, said, "err", False) for v in ("item.read", "item.list", "search.query", "comment.add"))
+        tm("item.update"); ok = ok and os.stat(flag).st_mode & 0o777 == 0o600 and os.listdir(os.path.dirname(flag)) == ["changed"] and os.path.getsize(flag) == 0 and os.path.samefile(os.path.dirname(L.notice_path()), os.path.dirname(flag))
+        blocked = os.path.join(root, "blocked"); open(blocked, "w").close(); ok = ok and tm("item.update", XDG_STATE_HOME=blocked) == (0, said, "err", False)
+        open(os.path.join(box2, "adapters/kg.py"), "w").write("import sys, time\nx = sys.stdin.read(); open(sys.argv[-1] + '.on', 'w').close(); time.sleep(2); open(sys.argv[-1], 'w').write(x)\n")
+        for sig in (signal.SIGTERM, signal.SIGKILL):   # matar só o tm.sh para o verbo, como no exec de antes; e a entrada padrão chega a ele
+            out = os.path.join(root, f"wrote-{int(sig)}"); p = subprocess.Popen(["bash", os.path.join(box2, "tm.sh"), "item.update", out], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none), stdin=subprocess.PIPE); p.stdin.write(b"corpo"); p.stdin.close(); t0 = time.monotonic()
+            while not os.path.exists(out + ".on") and time.monotonic() - t0 < 10: time.sleep(0.05)
+            p.send_signal(sig); p.wait(); time.sleep(2.6); ok = ok and os.path.exists(out + ".on") and not os.path.exists(out)
+        out = os.path.join(root, "wrote"); subprocess.run(["bash", os.path.join(box2, "tm.sh"), "item.update", out], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none), input=b"corpo"); ok = ok and open(out).read() == "corpo"
     elif check == "ev-close":   # o servidor encerra no SIGTERM em segundos, derruba o gh em curso, e nada do repo sai no log
         forge(**{k: {"hang": True} for k in ("demo_core", "demo_hub", "demo_ops", "demo_curation")}); sc_file = os.path.join(demo, "scene.demo.yaml"); pidf = os.path.join(root, "gh.pid")
         p = subprocess.Popen([sys.executable, "-I", os.path.join(scdir, "scene_server.py"), "--scene", sc_file, "--tsv", tsv, "--repo", R["demo-core"], "--operator", "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, ONION_SCENE_LOG="1")); line = p.stdout.readline(); at = re.search(r"http://[0-9.:]+", line).group(0); t0 = time.monotonic()
@@ -90092,7 +90134,7 @@ WORKPY
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
               live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
-              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public server-events; do
+              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -90131,11 +90173,11 @@ ev-pages~scene_live.py~if len(rows) < RECENT_PAGE or~if True or
 ev-pages~scene_work.py~ if all(live_whole[x] for x in names & set(live_whole)) else None)~)
 ev-newest~scene_work.py~ if data["at"] + LIVE_SLACK >= census}~}
 ev-newest~scene_work.py~ if data["at"] + LIVE_SLACK >= census}~ if data["at"] >= census}
-ev-newest~scene_work.py~ or (log["fetched"] or 0) > data["at"] + LIVE_SLACK:~:
-ev-age~scene_work.py~            if not from_census:~            if True:
-ev-age~scene_work.py~            if not from_census:~            if False:
-ev-by-hand~scene_work.py~ and not any(sha.startswith(m["ref"]) for sha in shas)]~]
-ev-by-hand~scene_work.py~merges=data["merged"] + by_hand~merges=data["merged"]
+ev-newest~scene_work.py~    if (log["fetched"] or 0) > data["at"] + LIVE_SLACK:~    if False:
+ev-age~scene_work.py~            if not from_census and not kept:~            if True:
+ev-age~scene_work.py~            if not from_census and not kept:~            if False:
+ev-by-hand~scene_work.py~else not any(sha.startswith(m["ref"]) for sha in shas))]~else True)]
+ev-by-hand~scene_work.py~merges=data["merged"] + only_git~merges=data["merged"]
 ev-cards~scene_live.py~        if stamp == self.seen or ~        if 
 ev-cards~scene_live.py~        if now < self.due:~        if False:
 ev-cards~scene_live.py~self._read(), stamp, CARDS_GAP_S~self._read(), os.stat(self.path).st_mtime_ns, CARDS_GAP_S
@@ -90145,14 +90187,45 @@ ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~mtime <= live["
 ev-cards-fail~scene_live.py~min(WAIT_MAX_S, self.wait * 2)~self.wait * 2
 ev-cards-fail~scene_live.py~            self.wait = min(~            self.data = None\n            self.wait = min(
 ev-asleep~scene_live.py~            if time.monotonic() - self.asked < ASLEEP_S:~            if True:
-ev-notice~../task-manager/tm.sh~  [ "${rc}" -ne 0 ] || notify_changed~  notify_changed
+ev-notice~../task-manager/tm.sh~  case "${verb}:${rc}" in *:0|sync:*)~  case "${verb}:${rc}" in *)
+ev-notice~../task-manager/tm.sh~ in *:0|sync:*)~ in *:0)
+ev-notice~../task-manager/tm.sh~item.update|priority.set|~item.update|
+ev-notice~../task-manager/tm.sh~|due_date.set|~|
+ev-notice~../task-manager/tm.sh~|sync|hierarchy~|hierarchy
+ev-notice~../task-manager/tm.sh~|item.update|priority~|item.update|comment.add|priority
+ev-notice~../task-manager/tm.sh~ && tie=(setpriv --pdeathsig KILL)~
+ev-notice~../task-manager/tm.sh~ && tie=(setpriv --pdeathsig KILL)~; trap 'kill "$(jobs -p)"' TERM
 ev-notice~../task-manager/tm.sh~  exit "${rc}"\n}~  exit 0\n}
-ev-notice~../task-manager/tm.sh~    status.transition|item.update|comment.add|~    item.update|comment.add|
+ev-notice~../task-manager/tm.sh~    status.transition|item.update|~    item.update|
 ev-notice~../task-manager/tm.sh~  case "${rc}" in 0|4)~  case "${rc}" in 0)
 ev-notice~../task-manager/tm.sh~chmod 600 "${tmp}" &&~chmod 644 "${tmp}" &&
 ev-close~scene_server.py~            httpd.RequestHandlerClass.live.close()~            pass
 ev-close~scene_server.py~        signal.signal(signal.SIGTERM, signal.default_int_handler)~        pass
 ev-public~scene_server.py~Reader(repo) if operator and not demo else None~Reader(repo) if not demo else None
+ev-renamed~scene_work.py~for name in (slug, data["name"])}~for name in (slug,)}
+ev-renamed~scene_work.py~for name in (slug, data["name"])}~for name in (data["name"],)}
+ev-renamed~scene_work.py~        if data["name"].lower() in told:~        if False:
+ev-renamed~scene_work.py~{m["ref"].rpartition("/")[2] for m in data["merged"]}~{m["ref"] for m in data["merged"]}
+ev-renamed~scene_live.py~rows[0]["base"]["repo"]["full_name"] if rows else slug~slug
+ev-full~scene_live.py~        if old and now - old["full_at"] >= FULL_S:~        if False:
+ev-full~scene_live.py~            return dict(old, at=now)\n~            return dict(old, at=now, full_at=now)\n
+ev-full~scene_live.py~ if state.get(n, ("open",))[0] == "open"}~}
+ev-full~scene_live.py~        opened.update((n, title) for n, (st, title) in state.items() if st == "open")\n~
+ev-kept~scene_work.py~            if not from_census and not kept:~            if not from_census:
+ev-union~scene_work.py~merges=data["merged"] + only_git~merges=data["merged"]
+ev-union~scene_work.py~(m["ref"].rpartition("/")[2] not in urls if~(True if
+ev-git-fails~scene_work.py~    live.known.update({~    live.known = ({
+ev-git-fails~scene_work.py~    log = log or {"merges"~    if not log: return log\n    log = log or {"merges"
+ev-same~scene_work.py~ and (k != "reason" or s["status"] == "unmeasured")}~}
+ev-same~scene_work.py~ if k != "since"} for i in~} for i in
+ev-same~scene_work.py~key=lambda i: (i["ref"], i["id"]))~key=lambda i: 0)
+ev-same~scene_work.py~if k not in ("age_s", "at") and~if k not in ("age_s",) and
+ev-runner~scene_live.py~            self._kill(proc)\n            proc.communicate()~            proc.kill()\n            proc.communicate()
+ev-pages~scene_live.py~now - work.DAY_S, 1,~now - 700, 1,
+ev-age~scene_work.py~                pr_src.update(at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])~                pass
+ev-cards~scene_live.py~        data = {"at": self.clock()}~        data = {"at": self.clock() + 25}
+ev-cards-fail~scene_live.py~ if rc == 0 else None~
+ev-cards-newest~scene_work.py~ and (slow["local"] is None or fresh_local["at"] >= slow["at"]):~:
 server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (lambda: self.forge.step(self.slugs),)]
 server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (self.cards_reader.step,)]
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
@@ -90264,8 +90337,8 @@ pending~scene_work.py~armazém local: {slow_why or 'não~armazém local: {'' or 
 pending~scene_work.py~slow_why or "nenhum checkout~"nenhum checkout
 signature~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 server-rev~scene_work.py~k not in ("age_s", "at")~k != "age_s"
-signature~scene_work.py~[src, work["items"]~[work["items"]
-signature~scene_work.py~work["items"], work["totals"],~work["items"],
+signature~scene_work.py~[src, cards, rest,~[cards, rest,
+signature~scene_work.py~cards, rest, work["totals"],~cards, rest,
 server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operator
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo, operator=True, salt=salt
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt

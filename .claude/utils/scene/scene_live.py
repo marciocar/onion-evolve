@@ -5,7 +5,7 @@ A lista completa segue a do scene_work.py (os caches e o censo do pulso, o `git 
 só no scene_server.py com --operator e só com página aberta (ASLEEP_S sem ninguém perguntar, nada se lê):
   PR e merge  por repo com posto, uma pergunta condicional ao GitHub (`gh api` com If-None-Match) a cada INTERVAL_S, espalhadas no
               tempo. O 304 confirma a leitura anterior e não gasta a cota. Só o 200 com PR mudado relê os abertos e os merges das 24 h
-              daquele repo;
+              daquele repo. A cada FULL_S a leitura é completa, sem ETag: o 304 fala da lista de mexidos, não da de abertos;
   card        o tm.sh toca ${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed quando muda um card; com o arquivo novo, os cards são
               relidos pelo mesmo `tm.sh item.list` do pulso, mais o armazém local, no máximo uma vez a cada CARDS_GAP_S.
 
@@ -33,6 +33,7 @@ sys.dont_write_bytecode = True
 import scene_work as work  # noqa: E402
 
 INTERVAL_S = 60.0      # segundos entre duas perguntas do mesmo repo
+FULL_S = 600.0         # idade da última leitura completa que pede outra: é a rede, no passo do pulso
 WAIT_MAX_S = 600.0     # teto da espera que dobra
 HOLD_MAX_S = 7200.0    # teto do que o GitHub manda esperar: a janela da cota é de 1 h
 ASLEEP_S = 120.0       # sem página perguntando por este tempo, nada se lê (a aba escondida pergunta a cada 30 s)
@@ -62,7 +63,7 @@ class Runner:
 
     def __call__(self, cmd, cwd, timeout):
         """(rc, stdout em texto); (None, "") se não subiu ou passou do teto."""
-        env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GH_DEBUG")}
+        env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
         env.update(GH_PROMPT_DISABLED="1", GH_NO_UPDATE_NOTIFIER="1")
         with self.lock:
             if self.closed:
@@ -149,17 +150,21 @@ class Forge:
     def _read(self, slug, old, now):
         """A leitura nova de um repo. Levanta se qualquer página falhar: meia leitura não vale."""
         recent = f"state=all&sort=updated&direction=desc&per_page={RECENT_PAGE}"
+        if old and now - old["full_at"] >= FULL_S:
+            old = None
         rows, etag = self._get(slug, recent, old["etag"] if old else None)
         if rows is None:
             return dict(old, at=now)
         seen = [(r["number"], r["state"], r["updated_at"], r["merged_at"], r["title"]) for r in rows]
         if old and seen == old["seen"]:   # mudou só o que não é PR (estrela, push): nada a reler
             return dict(old, at=now, etag=etag)
-        since, page, merged, whole = now - work.DAY_S, 1, {}, True
+        name = rows[0]["base"]["repo"]["full_name"] if rows else slug   # o repo renomeado responde pelo nome velho: vale o de hoje
+        since, page, merged, whole, state = now - work.DAY_S, 1, {}, True, {}
         while True:
             for r in rows:
+                state.setdefault(r["number"], (r["state"], r["title"]))
                 if r["merged_at"] and r["base"]["ref"] == "main":   # o recorte das 24 h é da projeção, na hora dela
-                    merged[r["number"]] = {"ref": work.pr_url(slug, r["number"]), "at": _epoch(r["merged_at"]), "title": r["title"], "sha": r["merge_commit_sha"] or ""}
+                    merged[r["number"]] = {"ref": work.pr_url(name, r["number"]), "at": _epoch(r["merged_at"]), "title": r["title"], "sha": r["merge_commit_sha"] or ""}
             # quem foi mergeado nas 24 h foi mexido nas 24 h: a lista já passou delas quando o último é mais velho
             if len(rows) < RECENT_PAGE or _epoch(rows[-1]["updated_at"]) < since:
                 break
@@ -173,7 +178,10 @@ class Forge:
             rows, _ = self._get(slug, f"state=open&per_page={OPEN_PAGE}&page={page}")
             opened.update((r["number"], r["title"]) for r in rows)
             complete, page = len(rows) < OPEN_PAGE, page + 1
-        return {"at": now, "etag": etag, "seen": seen, "open": opened, "open_whole": complete, "merged": list(merged.values()), "merged_whole": whole}
+        # as duas listas podem discordar por um instante: a de mexidos diz quem fechou e quem abriu
+        opened.update((n, title) for n, (st, title) in state.items() if st == "open")
+        opened = {n: title for n, title in opened.items() if state.get(n, ("open",))[0] == "open"}
+        return {"at": now, "full_at": now, "name": name, "etag": etag, "seen": seen, "open": opened, "open_whole": complete, "merged": list(merged.values()), "merged_whole": whole}
 
     def step(self, slugs):
         """Pergunta por no máximo um repo e devolve quantos segundos esperar até a próxima vez."""
@@ -196,7 +204,7 @@ class Forge:
             wait = min(WAIT_MAX_S, entry["wait"] * 2)
             asked = exc.wait if isinstance(exc, Failed) else None
             if asked is not None:
-                self.hold = max(self.hold, now + asked)
+                self.hold = now + asked
         with self.lock:
             self.repos[slug] = {"data": data, "wait": wait, "due": now + wait}
         return 0.0
@@ -258,15 +266,13 @@ class Live:
         self.run, self.stop, self.lock = Runner(), threading.Event(), threading.Lock()
         self.forge, self.cards_reader = Forge(core.checkout, self.run), Cards(core, self.run)
         self.slugs, self.asked, self.threads = (), 0.0, []
+        self.known = {}   # {pasta do repo: último dono/nome lido do remoto}: o git log que falha uma vez não o apaga
 
     def _loop(self, step):
         while not self.stop.is_set():
             wait = TICK_S
             if time.monotonic() - self.asked < ASLEEP_S:
-                try:
-                    wait = step()
-                except Exception:  # noqa: BLE001  (a linha de execução não morre calada)
-                    wait = TICK_S
+                wait = step()
             self.stop.wait(wait)
 
     def want(self, slugs):

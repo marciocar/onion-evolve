@@ -95,15 +95,19 @@ notify_changed() {
   { chmod 600 "${tmp}" && mv -fT "${tmp}" "${dir}/changed"; } 2>/dev/null || rm -f "${tmp}" 2>/dev/null
   return 0
 }
-# Troca de processo, como sempre foi; o verbo que muda card fica como filho, para avisar depois que ele termina bem.
+# Troca de processo, como sempre foi; o verbo que muda o que a cena mostra fica como filho, para avisar depois que ele termina.
+# Matar o tm.sh tem de parar o verbo, como no exec: o setpriv faz o núcleo matar o filho quando o pai morre, até por SIGKILL.
+# Limite: onde não há setpriv com --pdeathsig (fora do Linux), o verbo em curso termina sozinho.
 run_verb() {  # <verbo> <comando...>
   local verb="$1" rc=0; shift
+  local -a tie=()
   case "${verb}" in
-    status.transition|item.update|comment.add|hierarchy.subtask_create|item.archive|item.unarchive) ;;
+    status.transition|item.update|priority.set|due_date.set|sync|hierarchy.subtask_create|item.archive|item.unarchive) ;;
     *) exec "$@" ;;
   esac
-  "$@" || rc=$?
-  [ "${rc}" -ne 0 ] || notify_changed
+  setpriv --pdeathsig KILL true 2>/dev/null && tie=(setpriv --pdeathsig KILL)
+  ${tie[@]+"${tie[@]}"} "$@" || rc=$?
+  case "${verb}:${rc}" in *:0|sync:*) notify_changed ;; esac   # o sync que parou no meio já subiu parte dos cards
   exit "${rc}"
 }
 

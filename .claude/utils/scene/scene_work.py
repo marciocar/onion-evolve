@@ -506,36 +506,45 @@ def foreign_repos(census):
 
 # ── os avisos: a leitura do GitHub que é mais nova que a do pulso ou a do git ──
 def live_repos(live, slow, seats, owned):
-    """{dono/nome: leitura} dos repos que contam num posto. Diz à leitura em segundo plano quais são eles."""
+    """({dono/nome: leitura}, {pasta: dono/nome}) dos repos que contam num posto. Diz à leitura em segundo plano quais são eles."""
     if live is None:
-        return {}
+        return {}, {}
     mine = {repo.lower() for repo in seats} | {name for repos in owned.values() for names in repos for name in names}
-    slugs = {log["slug"] for repo, log in slow["logs"].items() if log and log["slug"] and repo.lower() in mine}
+    live.known.update({repo: log["slug"] for repo, log in slow["logs"].items() if log and log["slug"]})
+    slugs = {slug for repo, slug in live.known.items() if repo.lower() in mine}
     live.want(slugs)
-    return {slug: data for slug in sorted(slugs) if (data := live.repo(slug))}
+    return {slug: data for slug in sorted(slugs) if (data := live.repo(slug))}, live.known
 
 
 def live_census(fresh, core, src, rows):
     """(linhas, {repo lido no GitHub: a lista está inteira}, hora da leitura mais velha): o censo com os repos relidos no lugar."""
     census = _dt.datetime.fromisoformat(src["at"]).timestamp() if src["at"] else 0
     fresh = {slug: data for slug, data in fresh.items() if data["at"] + LIVE_SLACK >= census}
-    gone = {slug.lower() for slug in fresh}
+    gone = {name.lower() for slug, data in fresh.items() for name in (slug, data["name"])}   # o nome do remoto e o de hoje
     slug_in = lambda ref: ((core.slug or "") if ref.startswith("PR#") else ref.rpartition("#")[0]).lower()
-    rows, whole = [r for r in rows if slug_in(r["ref"]) not in gone], {}
-    for slug, data in fresh.items():
-        own = slug == core.slug
-        whole[(core.repo if own else slug.rpartition("/")[2]).lower()] = data["open_whole"]
-        rows += [{"ref": f"{'PR' if own else slug}#{n}", "label": title} for n, title in sorted(data["open"].items())]
+    rows, whole, told = [r for r in rows if slug_in(r["ref"]) not in gone], {}, set()
+    for slug, data in sorted(fresh.items(), key=lambda x: (x[0] != core.slug, x[0] != x[1]["name"], x[0])):
+        if data["name"].lower() in told:   # dois checkouts do mesmo repo, um com o remoto velho: conta uma vez
+            continue
+        told.add(data["name"].lower())
+        repo = core.repo if slug == core.slug else slug.rpartition("/")[2]
+        whole[repo.lower()] = data["open_whole"]
+        rows += [{"ref": f"{data['name']}#{n}", "repo": repo, "label": title} for n, title in sorted(data["open"].items())]
     return rows, whole, min((data["at"] for data in fresh.values()), default=None)
 
 
 def live_log(log, data):
-    """O `git log` do posto com os merges do GitHub no lugar, se a leitura é mais nova. O merge feito à mão, sem PR, só o git conhece."""
-    if not log or not data or (log["fetched"] or 0) > data["at"] + LIVE_SLACK:
+    """O `git log` do posto somado aos merges do GitHub: merge não se desfaz, e cada um conta uma vez. A hora é a da leitura mais nova."""
+    if not data:
         return log
-    shas = [m["sha"] for m in data["merged"]]   # o merge de PR com a mensagem trocada está nos dois: conta uma vez
-    by_hand = [m for m in log["merges"] if not m["ref"].startswith("https://") and not any(sha.startswith(m["ref"]) for sha in shas)]
-    return dict(log, merges=data["merged"] + by_hand, plain=0, full=log["full"] or not data["merged_whole"], fetched=data["at"], live=True)
+    log = log or {"merges": [], "plain": 0, "full": False, "fetched": None}
+    urls, shas = {m["ref"].rpartition("/")[2] for m in data["merged"]}, [m["sha"] for m in data["merged"]]
+    only_git = [m for m in log["merges"] if (m["ref"].rpartition("/")[2] not in urls if m["ref"].startswith("https://")
+                                             else not any(sha.startswith(m["ref"]) for sha in shas))]   # a mensagem trocada só tem o sha
+    log = dict(log, merges=data["merged"] + only_git, slug=data["name"])
+    if (log["fetched"] or 0) > data["at"] + LIVE_SLACK:
+        return log
+    return dict(log, plain=0, full=not data["merged_whole"], fetched=data["at"], live=True)
 
 
 # ── projeção ──
@@ -613,13 +622,14 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     pr_src, rows, scope = calls.read_census(census, now, foreign=False)
     pr_src, opened, lost, torn = _source("pr", *(pr_src[k] for k in ("status", "reason", "at", "age_s"))), {}, 0, 0
     owned = owned_repos(slow.get("owners"), seats)
-    fresh = live_repos(reader.live, slow, seats, owned)
+    fresh, known = live_repos(reader.live, slow, seats, owned)
     rows, live_whole, live_at = live_census(fresh, core, pr_src, rows)
+    kept = 0   # linhas do censo que ficaram na tela
     home = {name: repo for repo, repos in owned.items() for names in repos for name in names}   # o repo sem posto vai ao da sessão dona
     for r in rows:
         own = r["ref"].startswith("PR#")
         ref = PR_REF.fullmatch(f"{core.slug}{r['ref'][2:]}" if own else r["ref"])
-        repo = core.repo if own else ref and ref.group(1).rpartition("/")[2]
+        repo = r["repo"] if "repo" in r else core.repo if own else ref and ref.group(1).rpartition("/")[2]
         seat = repo if repo in seats else home.get((repo or "").lower())
         if not ref:
             torn += 1
@@ -628,6 +638,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         elif pr_url(*ref.groups()) not in opened.setdefault(repo.lower(), set()):   # o repo pedido duas vezes não conta em dobro
             opened[repo.lower()].add(pr_url(*ref.groups()))
             add("pr", seat, pr_url(*ref.groups()), r["label"], "open", None)
+            kept += "repo" not in r
     if scope or live_whole:
         scope = scope or ("UNMEASURED", "0/0")   # sem censo, só se sabe dos repos lidos no GitHub
         asked, foreign = int(scope[1].partition("/")[2]), foreign_repos(census)
@@ -651,7 +662,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             from_census = [r for r, (_, actor, _) in seats.items() if totals[actor]["prs"] is not None
                            and not all(names & set(live_whole) for names in [{r.lower()}, *owned.get(r, [])])]
             blank = any(totals[actor]["prs"] is None for _, actor, _ in seats.values())
-            if not from_census:   # todo total que sai veio do GitHub: a hora é a da leitura mais velha dele, e não a do censo
+            if not from_census and not kept:   # tudo que sai, item ou total, veio do GitHub: a hora é a da leitura mais velha dele
                 state, age, _ = _aged(live_at, now)
                 torn_census = blank and pr_src["status"] in ("degraded", "unmeasured") or not all(live_whole.values())
                 notes = [f"posto sem total: {', '.join(sorted(actor for _, actor, _ in seats.values() if totals[actor]['prs'] is None))}"] if blank else []
@@ -670,7 +681,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
 
     # merges das últimas 24 h, como o checkout os conhece
     logs = {repo: slow["logs"].get(repo) for repo in seats}
-    logs = {repo: live_log(log, fresh.get(log["slug"]) if log else None) for repo, log in logs.items()}
+    logs = {repo: live_log(log, fresh.get(known.get(repo))) for repo, log in logs.items()}
     read = {repo: log for repo, log in logs.items() if log}
     if not read:
         merge_src = _source("merge", "unmeasured", slow_why or "nenhum checkout de posto pôde ser lido")
@@ -705,9 +716,15 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
 
 
 def signature(work):
-    """O que muda a revisão do /api/state: tudo, menos a idade e a hora de cada fonte. Reler o mesmo dado não redesenha."""
-    src = [{k: v for k, v in s.items() if k not in ("age_s", "at")} for s in work["sources"]]
-    return json.dumps([src, work["items"], work["totals"], work.get("counted_at")], ensure_ascii=False, sort_keys=True)
+    """O que muda a revisão do /api/state: tudo, menos a idade e a hora de cada fonte. Reler o mesmo dado não redesenha.
+
+    Trocar a fonte (o censo pelo GitHub) com os mesmos números também não: o motivo só conta na fonte não medida, e no PR e no
+    merge não contam a ordem nem a hora, que o git e o GitHub dão com um segundo de diferença.
+    """
+    src = [{k: v for k, v in s.items() if k not in ("age_s", "at") and (k != "reason" or s["status"] == "unmeasured")} for s in work["sources"]]
+    cards = [i for i in work["items"] if i["kind"] == "card"]
+    rest = sorted(({k: v for k, v in i.items() if k != "since"} for i in work["items"] if i["kind"] != "card"), key=lambda i: (i["ref"], i["id"]))
+    return json.dumps([src, cards, rest, work["totals"], work.get("counted_at")], ensure_ascii=False, sort_keys=True)
 
 
 def main(argv):
