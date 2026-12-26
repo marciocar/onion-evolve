@@ -109,6 +109,7 @@ export ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD:-bench}"
 SUMMARY_PRINTED=0
 _bench_abort_guard() {
   local rc=$?
+  trap '' TERM HUP INT   # a saída já começou: um 2º sinal (o `timeout` manda dois) mataria a bancada no meio da limpeza
   # só a saída projetada para o vigia de órfão; morta por sinal, ele fica para recolher os filhos
   if [ "${SUMMARY_PRINTED}${SELFTEST_EXPECTED_EXIT:-0}" != 00 ] && declare -F onion_orphan_watch_stop >/dev/null; then onion_orphan_watch_stop; fi
   [ "${SUMMARY_PRINTED}" -eq 1 ] && return 0
@@ -403,6 +404,8 @@ fi
 #    que sai com worker vivo manda TERM a ele, e cada um limpa a própria raiz.
 #  · `TMPDIR=/tmp mktemp` (a família que não pode cair DENTRO de um repositório) também vem para cá, pela função abaixo:
 #    a raiz nunca nasce num repositório. Por isso o PATH falso das famílias resolve binário com `type -P`, não `command -v`.
+#  · O PAI ESPERA os workers limparem, até 30 s (SAC-1673): saindo já, ele os deixaria órfãos, e o vigia de órfão (KG-232)
+#    os mataria no meio do rm. Enquanto limpa, a bancada ignora TERM, HUP e INT: com worker surdo, só o kill -9 encurta.
 #  ⚠️ LIMITES: kill -9 não roda trap (a raiz sobra, com nome próprio: onion-bench.*); SUT sob `env -i` usa /tmp direto.
 unset BENCH_TMPROOT; BENCH_WORKERS_LIVE=0
 BENCH_TMPBASE="${TMPDIR:-/tmp}"
@@ -411,7 +414,6 @@ _bench_tmp_cleanup() {
   [ "${BASHPID}" = "$$" ] || return 0
   if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then
     local _w _t0="${SECONDS}"; _w="$(jobs -pr)"; kill -TERM ${_w} 2>/dev/null || true
-    # espera os workers apagarem a raiz deles, com teto: se o pai saísse já, o vigia de órfão (KG-232) os mataria no meio da limpeza
     while kill -0 ${_w} 2>/dev/null && [ "$(( SECONDS - _t0 ))" -lt 30 ]; do sleep 0.1; done
   fi
   case "${BENCH_TMPROOT:-}" in */onion-bench.??????) ;; *) return 0 ;; esac
@@ -67684,6 +67686,7 @@ muts = {
     "normalonly": ('2>/dev/null || true; _bench_tmp_' + 'cleanup; }', '2>/dev/null || true; if [ "${SUMMARY_PRINTED}" = 1 ]; then _bench_tmp_cleanup; fi; }'),
     "orphanworkers": ('  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; ' + 'then', '  if false; then'),
     "slow": None,
+    "slownoshield": ("  trap '' TERM HUP " + 'INT', '  :'),
     "slownowait": ('    while kill -0 ${_w} 2>/dev/null ' + '&& ', '    while false && '),
 }
 for name, m in muts.items():
@@ -67698,7 +67701,7 @@ for name, m in muts.items():
     if name.startswith("slow"):   # limpeza lenta de propósito no worker: a corrida com o vigia de órfão deixa de depender da sorte
         h = "\n_bench_on_exit() { _bench_abort_" + "guard; "
         if t.count(h) != 1: sys.exit("saida: " + str(t.count(h)))
-        t = t.replace(h, h + '[ "${SELFTEST_CHILD}" = 0 ] || sleep 1.3; ')
+        t = t.replace(h, h + '[ "${SELFTEST_CHILD}" = 0 ] || sleep 2.5; ')
     open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
 PYBTR
   local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
@@ -67720,15 +67723,18 @@ PYBTR
     BTR_OUT="$(TMPDIR="${BTR_ISO}" ZZ_MARK="${BTR_M}" bash "${d}/.claude/validation/btr-$1.sh" --families zz_leak 2>&1)" || BTR_RC=$?
     _btr_left; _btr_sweep
   }
-  _btr_term() {   # $1 = variante · $2 = nº de workers (1 = serial): TERM só no processo de topo, com a família no ar
+  _btr_term() {   # $1 = variante · $2 = nº de workers (1 = serial): TERM no processo de topo, com a família no ar · $3 = again: 0,5 s
+                  # depois, outro TERM no topo e nos workers, como faz o `timeout`
     local i=0 j fams=zz_hold1 pid; [ "$2" = 1 ] || fams=zz_hold1,zz_hold2
-    _btr_prep "t$2-$1"
+    _btr_prep "t$2-$1${3:-}"
     TMPDIR="${BTR_ISO}" ZZ_MARK="${BTR_M}" bash "${d}/.claude/validation/btr-$1.sh" --families "${fams}" --jobs "$2" > "${BTR_M}/out" 2>&1 & pid=$!
     for (( j=1; j<=$2; j++ )); do
       while [ ! -s "${BTR_M}/child${j}.pid" ] && [ "${i}" -lt 600 ] && kill -0 "${pid}" 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
     done
     _btr_left; local during="${BTR_LEFT}"
-    kill -TERM "${pid}" 2>/dev/null || true; wait "${pid}" 2>/dev/null || BTR_RC=$?
+    kill -TERM "${pid}" 2>/dev/null || true
+    if [ -n "${3:-}" ]; then sleep 0.5; kill -TERM "${pid}" $(cat "${BTR_M}"/bench*.pid) 2>/dev/null || true; fi
+    wait "${pid}" 2>/dev/null || BTR_RC=$?
     # o worker limpa a raiz dele DEPOIS que o pai saiu: espera com teto, e o mutante gasta o teto inteiro
     i=0; _btr_left; while [ "${BTR_LEFT}" -gt 0 ] && [ "${i}" -lt 50 ]; do sleep 0.2; i=$((i + 1)); _btr_left; done
     BTR_OUT="durante=${during} $(tail -3 "${BTR_M}/out" | tr '\n' '|' | cut -c1-160)"
@@ -67759,6 +67765,12 @@ PYBTR
   _btr_term slownowait 2
   if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (d-MUT) pai que não espera deixa ${BTR_LEFT} raiz(es): (d) é load-bearing"
   else record_fail "bench-tmp-root: (d-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT} (esperado 143 e sobras)"; fi
+  _btr_term slow 2 again
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (e) segundo TERM no meio da limpeza ⇒ ela termina, 0 sobras"
+  else record_fail "bench-tmp-root: (e) segundo TERM no meio da limpeza" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term slownoshield 2 again
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (e-MUT) sem ignorar o segundo sinal sobram ${BTR_LEFT} raiz(es): (e) é load-bearing"
+  else record_fail "bench-tmp-root: (e-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT} (esperado 143 e sobras)"; fi
   _btr_term orphanworkers 2
   if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (c-MUT) pai que não avisa os workers deixa ${BTR_LEFT} raiz(es) no ar: (c) é load-bearing"
   else record_fail "bench-tmp-root: (c-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT}"; fi
