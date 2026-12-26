@@ -85968,8 +85968,8 @@ print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(ge
       # (m) polling por revisão (KG-116): ?sig=<a mesma> devolve só {same, age_s, calls_ages, work_ages}, sem corpo de estado; ?sig ausente e
       #     ?sig diferente devolvem o estado inteiro com a rev; e a cena pública não leva o binding
       local body; body="$(_sc_sig_probe "${u}")"
-      if [ "${body}" = "age_s,calls_ages,same,work_ages|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
-      else record_fail "scene: (m)" "esperado «age_s,calls_ages,same,work_ages|full|full», veio «${body}»"; fi
+      if [ "${body}" = "age_s,calls_ages,same|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
+      else record_fail "scene: (m)" "esperado «age_s,calls_ages,same|full|full», veio «${body}»"; fi
       body="$(curl -s -m 5 "${u}/api/scene")"
       if grep -q 'binding\|demo-core' <<< "${body}"; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
       else record_pass "scene: (m) /api/scene não leva o binding nem o nome do repo"; fi
@@ -86167,7 +86167,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
       rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
         _sc_srv_up "${sb}/mutsig/scene_server.py"; mgot="$(_sc_sig_probe "$(cat "${sb}/url")")"; _sc_srv_down
-        if [ "${mgot}" != "age_s,calls_ages,same,work_ages|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
+        if [ "${mgot}" != "age_s,calls_ages,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
         else record_fail "scene: (${mid}) mutante" "sobreviveu ou não subiu: «${mgot}»"; fi
       else record_fail "scene: (${mid})" "âncora do mutante não casou 1 vez no scene_server.py"; fi
     done
@@ -88639,7 +88639,7 @@ def snap(rows, age=300, name="live.tsv", bad=False):   # linhas (id, classe, rep
     open(p, "w").write("\n".join(["\t".join(head), *body, "\t".join(["measure", "sessions", "DEGRADED" if bad else "MEASURED"] + [""] * 6), "\t".join(["sha", "x"] + [""] * 7)]) + "\n"); os.utime(p, (NOW - age, NOW - age)); return p
 def srow(sid, cls, repo, queue="0", source="peers", detail=None, host="vps"): return (sid, cls, repo, queue, source, detail or f"{repo} · sem atividade há 40min · backlog: —", host)
 BASE = [srow("s-core", "ACTIVE", "demo-core", detail="demo-core · harness: busy"), srow("s-hub", "IDLE_NO_QUEUE", "demo-hub"), srow("s-ops", "PARKED", "demo-ops")]
-def lst(*rows, status="measured", age=2, why="", settled=("peers",), empty=()): return {"status": status, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "settled": set(settled), "empty": set(empty), "rows": [dict({"ts": NOW - age, "busy_ts": None}, ref=x[0], status=x[1], repo=x[2], **(x[3] if len(x) > 3 else {})) for x in rows]}
+def lst(*rows, status="measured", age=2, why="", settled=("peers",), empty=(), blind=()): return {"status": status, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "settled": set(settled), "empty": set(empty), "blind": set(blind), "rows": [dict({"ts": NOW - age, "busy_ts": None}, ref=x[0], status=x[1], repo=x[2], **(x[3] if len(x) > 3 else {})) for x in rows]}
 ALL = [("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub"), ("s-ops", "idle", "demo-ops")]
 def see(live, rows=BASE, sc=None, memory=None, now=NOW, **kw): d = A.resolve(sc or scene, snap(rows, **kw), now=now, memory=memory, live=live)[0]; return d, {a["id"]: a for a in d["actors"]}
 def st(acts, i): return (acts[i]["state"], acts[i]["state_from"]["source"]) if i in acts else None
@@ -88682,8 +88682,10 @@ elif check == "live-unclear":   # sem estado na lista, ou conhecida só pelo far
     rows_ = [*BASE[:1], srow("s-hub", "UNREACHABLE", "demo-hub"), srow("s-cur", "UNREACHABLE", "demo-curation", source="farol")]; d, a = see(lst(ALL[0], ("s-hub", None, "demo-hub")), rows_); ok = st(a, "hub") == ("unreachable", "snapshot") == st(a, "curation")
     d, a = see(lst(ALL[0], ("s-novo", None, "demo-hub"), ("s-outro", None, "demo-curation")), BASE[:2]); ok = ok and st(a, "hub") == ("unmeasured", "live") == st(a, "curation") and a["hub"]["class"] is None and a["hub"]["sentence"] == "Aberta: estado não medido"
 elif check == "live-empty":   # lista vazia onde o retrato tem sessão daquela pasta não prova nada; onde não tem, é só vazia
-    far = [*BASE[:1], srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", source="peers@~/outra+farol")]; d, a = see(lst(empty=["peers"])); ok = st(a, "core") == ("working", "snapshot") and "vazia" in d["live"]["reason"]
-    d, a = see(lst(ALL[0], settled=["peers", "peers@~/outra"], empty=["peers@~/outra"]), far); ok = ok and st(a, "hub") == ("idle", "snapshot") and d["live"]["status"] == "unmeasured"
+    far = [*BASE[:1], srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", source="peers@~/outra+farol")]; d, a = see(lst(settled=[], empty=["peers"])); ok = d["live"]["status"] == "degraded" and st(a, "core") == ("working", "snapshot") and "vazia" in d["live"]["reason"]
+    for part in ({"empty": ["peers@~/outra"]}, {"blind": ["peers@~/outra"]}):   # só o posto daquela pasta fica no retrato; o vazio que a lista não viu sair, também
+        d, a = see(lst(("s-core", "idle", "demo-core"), **part), far); ok = ok and st(a, "core") == ("idle", "live") and st(a, "hub") == st(a, "hub") == ("idle", "snapshot") and st(a, "curation") == ("absent", "snapshot") and d["live"]["status"] == "degraded" and "pasta de config declarada" in d["live"]["reason"] and "outra" not in d["live"]["reason"]
+        d, a = see(lst(("s-x", "busy", "repo-x"), **part), far); ok = ok and st(a, "core") == ("absent", "live")
     d, a = see(lst(*ALL, empty=["peers@~/outra"])); ok = ok and d["live"]["status"] == "measured"
 elif check == "live-settled":   # a ausência pede a segunda leitura daquela lista
     a = see(lst(*ALL[1:], settled=[]))[1]; b = see(lst(*ALL[1:], settled=["peers@~/outra"]))[1]; ok = st(a, "core") == st(b, "core") == ("working", "snapshot") and st(see(lst(*ALL[1:]))[1], "core") == ("absent", "live")
@@ -88698,7 +88700,7 @@ elif check == "live-reads":   # quem falta numa leitura só segue com o estado e
         while main.run: time.sleep(0.01)
         d = L(NOW); return d, {r["ref"]: r for r in d["rows"]}
     a, x = step(proc("s-a", "busy", "demo-core"), proc("s-b", "idle", "demo-hub")); b, y = step(proc("s-b", "idle", "demo-hub")); c, z = step(proc("s-b", "idle", "demo-hub")); e, w = step(proc("s-a", "idle", "demo-core"))
-    ok = a["settled"] == set() and b["settled"] == c["settled"] == {"peers"} and y.get("s-a") == x["s-a"] and x["s-a"]["ts"] < y["s-b"]["ts"] and set(z) == {"s-b"} and w["s-a"]["busy_ts"] == x["s-a"]["ts"] and a["empty"] == set() and step()[0]["empty"] == {"peers"}
+    ok = a["settled"] == set() and b["settled"] == c["settled"] == {"peers"} and y.get("s-a") == x["s-a"] and x["s-a"]["ts"] < y["s-b"]["ts"] and set(z) == {"s-b"} and w["s-a"]["busy_ts"] == x["s-a"]["ts"] and a["empty"] == set() and (lambda d: d["empty"] == {"peers"} and d["settled"] == set())(step()[0])
     L.NEAR = 0; ok = ok and step(proc("s-b", "idle", "demo-hub"))[0]["settled"] == set() and set(step()[1]) == set()   # leituras distantes não são seguidas
 elif check == "live-hold":   # a leitura que falha mantém a última boa até 20 s, com a hora dela; depois, não medida, com o motivo; e a volta cura
     good, sess, dirs = [proc("s-a", "busy", "demo-core")], os.path.join(root, ".claude", "sessions"), os.path.join(baton, "config-dirs.tsv"); ok = True
@@ -88714,10 +88716,10 @@ elif check == "live-hold":   # a leitura que falha mantém a última boa até 20
         while main.run: time.sleep(0.01)
         ok = ok and L(time.time())["status"] == "measured"
 elif check == "live-folder":   # a pasta de sessões que falta ou não se lê, na padrão e na declarada
-    cfg("hub-cfg"); fake({"main": [], "hub-cfg": []}); go = lambda: C.LiveStates(C.SessionCache())(NOW)["status"]; ok = go() == "measured"
+    cfg("hub-cfg"); fake({"main": [], "hub-cfg": []}); go = lambda: C.LiveStates(C.SessionCache())(NOW)["blind"]; ok = go() == set()
     for d in (".claude", "hub-cfg"):
-        p = os.path.join(root, d, "sessions"); os.rename(p, p + "-fora"); ok = ok and go() == "unmeasured"; os.rename(p + "-fora", p)
-        if os.geteuid(): os.chmod(p, 0); ok = ok and go() == "unmeasured"; os.chmod(p, 0o700)
+        p = os.path.join(root, d, "sessions"); os.rename(p, p + "-fora"); ok = ok and go() == {C.folder_label(None if d == ".claude" else os.path.join(root, d))}; os.rename(p + "-fora", p)
+        if os.geteuid(): os.chmod(p, 0); ok = ok and len(go()) == 1; os.chmod(p, 0o700)
     ok = ok and C.folder_label("/home/alguem/.claude-x") == "peers@~/.claude-x" and C.folder_label() == "peers"
 elif check == "live-machine":   # a outra máquina segue o retrato dela, com o mesmo id ou não; a daqui muda
     os.makedirs(os.path.join(root, "state", "onion", "pulse-remote")); far = snap([srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", host="nb"), srow("s-x", "ACTIVE", "demo-ops", detail="demo-ops · harness: busy", host="nb")], name="state/onion/pulse-remote/nb.tsv")
@@ -88736,11 +88738,12 @@ elif check == "live-off":   # sem a lista (linha de comando, tour, --demo) a sa�
 elif check == "live-dirs":   # a lista é a padrão mais a de cada pasta declarada, lida como no pulso
     cfg("hub-cfg"); fake({"main": [proc("s-core", "busy", "demo-core")], "hub-cfg": [proc("s-hub", "idle", "demo-hub")]}); d = C.LiveStates(C.SessionCache())(NOW); ok = d["status"] == "measured" and {(r["ref"], r["status"], r["repo"]) for r in d["rows"]} == {("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub")}
     os.environ["BATON_CONFIG_DIRS"] = f"{root}/hub-cfg:{root}/hub-cfg/ # nota"; ok = ok and C.config_dirs() == [f"{root}/hub-cfg"]; os.environ["CLAUDE_CONFIG_DIR"] = f"{root}/hub-cfg"; ok = ok and C.config_dirs() == []
-elif check == "live-partial":   # falta uma das listas, ou ela veio torta: não medida, sem dizer o caminho
+elif check == "live-partial":   # falta uma das listas, ou ela veio torta: só ela fica de fora; sem nenhuma, não medida; nunca o caminho
     good, ok = [proc("s-core", "busy", "demo-core")], True; cfg("hub-cfg")
-    for lists in ({"main": good}, {"hub-cfg": good}, {"main": good, "hub-cfg": "{"}, {"main": good, "hub-cfg": [7]}, {"main": good, "hub-cfg": [{"status": "busy"}]}):
-        fake(lists); d = C.LiveStates(C.SessionCache())(NOW); ok = ok and d["status"] == "unmeasured" and d["rows"] == [] and bool(d["reason"]) and "hub-cfg" not in d["reason"]
-    fake({"main": good, "sumiu": []}); open(os.path.join(baton, "config-dirs.tsv"), "w").write(f"{root}/sumiu\n"); ok = ok and C.LiveStates(C.SessionCache())(NOW)["status"] == "unmeasured"
+    for lists, out_ in (({"main": good}, 1), ({"hub-cfg": good}, 0), ({"main": good, "hub-cfg": "{"}, 1), ({"main": good, "hub-cfg": [7]}, 1), ({"main": good, "hub-cfg": [{"status": "busy"}]}, 1)):
+        fake(lists); d = C.LiveStates(C.SessionCache())(NOW); ok = ok and d["status"] == "measured" and [r["ref"] for r in d["rows"]] == ["s-core"] and d["blind"] == {C.folder_label(f"{root}/hub-cfg" if out_ else None)}
+    fake({}); d = C.LiveStates(C.SessionCache())(NOW); ok = ok and d["status"] == "unmeasured" and d["rows"] == [] and bool(d["reason"]) and "hub-cfg" not in d["reason"]
+    fake({"main": good, "sumiu": []}); open(os.path.join(baton, "config-dirs.tsv"), "w").write(f"{root}/sumiu\n"); ok = ok and C.LiveStates(C.SessionCache())(NOW)["blind"] == {C.folder_label(f"{root}/sumiu")}
     os.unlink(os.path.join(baton, "config-dirs.tsv")); os.mkfifo(os.path.join(baton, "config-dirs.tsv")); ok = ok and "declaradas" in C.LiveStates(C.SessionCache())(NOW)["reason"]
 elif check == "live-scene":   # o /api/scene não lê a lista, e dá a mesma cena que o estado
     import scene_server
@@ -88972,6 +88975,10 @@ elif check.startswith("server-"):
         state_of("busy"); get = serve(operator=True); t1, d = until(get, "working"); time.sleep(0.5); state_of("idle"); took, e = until(get, "idle"); short = get("?sig=" + e["rev"])
         while short.get("same") is not True and took < 99: e = get(); short = get("?sig=" + e["rev"]); took += 0.01
         print(f"tempo medido: {took:.1f} s"); ok = took <= 12 and core_of(d)["state_from"]["source"] == "live" and d["rev"] != e["rev"] and isinstance(short.get("live_age_s"), int) and "nome-da-sess" not in json.dumps(e)
+    elif check == "server-live-folder":   # duas pastas, a declarada vazia: o posto dela fica no retrato, e o da outra muda em segundos
+        tsv = snap([BASE[0], srow("s-cur", "ACTIVE", "demo-curation", source=C.folder_label(f"{root}/hub-cfg"), detail="demo-curation · harness: busy")])
+        two = lambda status: fake({"main": [proc("s-core", status, "demo-core")], "hub-cfg": []}); two("busy"); get = serve(operator=True); until(get, "working"); two("idle"); took, d = until(get, "idle"); a = {x["id"]: x for x in d["actors"]}
+        ok = took <= 12 and st(a, "core") == ("idle", "live") and st(a, "curation") == ("working", "snapshot") and d["live"]["status"] == "degraded" and "vazia" in d["live"]["reason"] and "hub-cfg" not in d["live"]["reason"]
     elif check == "server-live-slow":   # quem pergunta de 4 em 4 s vê a mudança no primeiro pedido depois da leitura, não no segundo
         state_of("busy"); get = serve(operator=True); until(get, "working"); get(); state_of("idle"); t0 = time.monotonic(); seen = None
         while seen is None and time.monotonic() - t0 < 24:
@@ -88981,14 +88988,14 @@ elif check.startswith("server-"):
         ok = "live" not in serve(demo=True, operator=True)() and "live" in serve(operator=True)()
     elif check == "server-live-public":   # sem --operator, só o retrato: nem a lista, nem a fonte, nem o motivo
         state_of("idle"); n, real = [], C.LiveStates.__call__; C.LiveStates.__call__ = lambda *a: n.append(1) or real(*a); get = serve(); get(); time.sleep(0.5); d = get(); short = get("?sig=" + d["rev"]); base = A.resolve(scene, tsv)[0]
-        ok = not n and set(d) - set(base) == {"calls", "work", "scene_rev", "view", "view_reason"} and [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in d["actors"]] == [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in base["actors"]] and set(short) == {"same", "age_s", "calls_ages", "work_ages"}
+        ok = not n and set(d) - set(base) == {"calls", "work", "scene_rev", "view", "view_reason"} and [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in d["actors"]] == [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in base["actors"]] and set(short) == {"same", "age_s", "calls_ages"}
     elif check == "server-operator":
         d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", url("demo-core", 7), url("demo-hub", 9)} and not shape(w)
     elif check == "server-public":   # nem título, nem id, nem repo, nem número: o bloco público é constante
         d = serve()(); ok = d["work"] == W.unmeasured(W.PUBLIC) and serve(demo=True, operator=True)()["work"] == W.unmeasured(C.DEMO)
     elif check == "server-rev":   # card novo redesenha; o mesmo dado regravado não; a resposta curta traz as idades, na ordem das fontes
         get = serve(operator=True); rev = full(get)["rev"]; put("wip-cache", [card("X-1", "[core] andando", "started")], age=400); same = get("?sig=" + rev); put("wip-cache", [card("X-8", "[core] novo", "started")], age=30); d = get("?sig=" + rev); pub = serve(); short = pub("?sig=" + pub()["rev"])
-        ok = same.get("same") is True and len(same.get("work_ages", [])) == 3 and same["work_ages"][0] >= 400 and "X-8" in names(d.get("work", {"items": []})) and short.get("same") is True and short["work_ages"] == [None] * 3
+        ok = same.get("same") is True and len(same.get("work_ages", [])) == 3 and same["work_ages"][0] >= 400 and "X-8" in names(d.get("work", {"items": []})) and short.get("same") is True and "work_ages" not in short
     elif check == "server-fails":
         def boom(*a, **k): raise KeyError("texto-secreto")
         W.seats_of = boom
@@ -89007,7 +89014,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo server-live-public; do
+              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89137,7 +89144,8 @@ server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operato
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo, operator=True, salt=salt
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt
 server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
-server-rev~scene_server.py~                    payload["work_ages"] = work_ages\n~
+server-rev~scene_server.py~payload["work_ages"] = work_ages\n~pass\n
+server-rev~scene_server.py~                    if operator:   #~                    if True:   #
 live-states~adapter_baton_pulse.py~    if status == "busy":\n        cls = "ACTIVE"~    if False:\n        cls = "ACTIVE"
 live-states~adapter_baton_pulse.py~    elif not cls.startswith("IDLE_"):~    elif False:
 live-states~adapter_baton_pulse.py~            if not _folders(r) or not _folders(r) <= live["settled"]:~            if True:
@@ -89151,8 +89159,12 @@ live-parked~adapter_baton_pulse.py~ or (s["repo"] in parked and s["status"] != "
 live-parked~adapter_baton_pulse.py~ and s["status"] != "busy"):~):
 live-unclear~adapter_baton_pulse.py~ if s["status"] else dict(new, _live=s["ts"], _unclear=True))~ if s["status"] else dict(r, kind="nada"))
 live-unclear~adapter_baton_pulse.py~            if row and row.get("_unclear"):~            if False:
-live-empty~adapter_baton_pulse.py~ and _folders(r) & live["empty"] for r~ and False for r
-live-empty~adapter_baton_pulse.py~ and _folders(r) & live["empty"] for r~ and live["empty"] for r
+live-empty~adapter_baton_pulse.py~                out.update(status="degraded", reason~                out.update(status="unmeasured", reason
+live-empty~adapter_baton_pulse.py~sorted(live["empty"] & here)~sorted(live["empty"])
+live-empty~adapter_baton_pulse.py~for x in sorted(live["blind"])]~for x in ()]
+live-empty~adapter_baton_pulse.py~(result["live"]["status"] == "measured" or ~(True or
+live-empty~adapter_baton_pulse.py~                gone.add(r.get("repo"))~                pass
+server-live-folder~adapter_baton_pulse.py~                out.update(status="degraded", reason~                out.update(status="unmeasured", reason
 live-settled~adapter_baton_pulse.py~ or not _folders(r) <= live["settled"]:~:
 live-detail~adapter_baton_pulse.py~row.get("idle_min") if rested else ""~row.get("idle_min")
 live-detail~adapter_baton_pulse.py~ and (s["busy_ts"] or 0) < taken_at - PULSE_SPAN_S~
@@ -89161,7 +89173,8 @@ live-detail~adapter_baton_pulse.py~    if status != "waiting":~    if False:
 live-detail~adapter_baton_pulse.py~    if status != "waiting":~    if True:
 live-reads~scene_calls.py~        for turn in (0, 1):~        for turn in (0,):
 live-reads~scene_calls.py~ if near else None]~ if last else None]
-live-reads~scene_calls.py~for p, take in takes.items() if take[1]}~for p, take in takes.items()}
+live-reads~scene_calls.py~if take[1] and take[0][1]}~if take[0][1]}
+live-reads~scene_calls.py~if take[1] and take[0][1]}~if take[1]}
 live-reads~scene_calls.py~"busy_ts": self.busy.get(sid)}~"busy_ts": None}
 live-hold~scene_calls.py~            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:~            if False:
 live-hold~scene_calls.py~            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:~            if last:
@@ -89192,7 +89205,8 @@ live-dirs~scene_calls.py~[(None, self.main), *self.dirs.items()]~[(None, self.ma
 live-dirs~scene_calls.py~CLAUDE_CONFIG_DIR=config) if config else None~X=config) if config else None
 live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [default]:
 live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [*map(os.path.realpath, out)]:
-live-partial~scene_calls.py~            if takes[path] is None:~            if takes[path] is None and path: takes.pop(path); continue\n            if takes[path] is None:
+live-partial~scene_calls.py~                blind.add(folder_label(path))\n~
+live-partial~scene_calls.py~        if not takes:~        if blind:
 live-partial~scene_calls.py~            if not isinstance(sid, str) or not sid:\n~            if not sid: continue\n            if False:\n
 live-scene~scene_server.py~            if live_reader and calls:~            if live_reader:
 live-scene~scene_server.py~            live = last_live[0] ~            live = last_live[0] if calls else None 
@@ -90052,6 +90066,7 @@ topo-mais-velho~, sources[k]["age_s"] or 0))~, 0))
 ages~**({"ages": ages} if ages else {})~**{}
 envelhece-sozinha~read_snapshot(path, limit, now, machine)~read_snapshot(path, limit, now if now < 1e9 else globals().setdefault("_first", now), machine)
 curta-de-uma-maquina~**({"ages": ages} if ages else {})~"ages": ages
+curta-de-uma-maquina~payload["calls_ages"] = calls_ages~payload["calls_ages"], payload["work_ages"] = calls_ages, work_ages
 maquina-repetida~        errs.append(("repeated-machine",~        [].append(("repeated-machine",
 casa-so-a-fonte~and (per is None or r["_source"] == b.get("source"))~and True
 recusada~if top["status"] == "refused" and any(~if False and any(

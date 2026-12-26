@@ -261,14 +261,14 @@ def _folders(row):
 
 
 def overlay(rows, live, seats, taken_at, source=None):
-    """As linhas do retrato DESTA máquina (tirado em `taken_at`) com o estado da lista viva de sessões (KG-vps-746).
+    """(linhas, repos de quem saiu): as do retrato DESTA máquina, tirado em `taken_at`, com o estado da lista viva (KG-vps-746).
 
     Listada e ocupada, trabalha; listada e parada, ociosa. A que o retrato tirou de uma lista só sai daqui com duas leituras
     seguidas dessa lista sem ela (`settled`). A nova entra só se o repo dela já tem posto (`seats`), e sem estado claro entra
     como presente, para o posto não sair ausente. A parada por ordem fica como está, e vale para o id novo e ocioso do mesmo
-    repo. Ficam como no retrato a que só o farol conhece, a de outra máquina e a que a lista mostra sem estado claro.
+    repo. Ficam como no retrato a que veio de uma pasta sem leitura boa ou vazia, a que só o farol conhece, a de outra máquina e a que a lista mostra sem estado claro.
     """
-    listed, out, parked = {s["ref"]: s for s in live["rows"]}, [], set()
+    listed, out, parked, gone = {s["ref"]: s for s in live["rows"]}, [], set(), set()
     for r in rows:
         if r.get("kind") != "session" or r.get("host") not in (None, "", this_host()):
             out.append(r)
@@ -280,6 +280,8 @@ def overlay(rows, live, seats, taken_at, source=None):
         elif s is None:
             if not _folders(r) or not _folders(r) <= live["settled"]:
                 out.append(r)
+            else:
+                gone.add(r.get("repo"))
         elif s["status"] is None:
             out.append(r)
         else:
@@ -291,7 +293,7 @@ def overlay(rows, live, seats, taken_at, source=None):
                "detail": s["repo"], "host": this_host()}   # sem o nome da sessão: o retrato é que decide se ele aparece
         new = new if source is None else dict(new, _source=source)
         out.append(_with_status(new, s, taken_at) if s["status"] else dict(new, _live=s["ts"], _unclear=True))
-    return out
+    return out, gone
 
 
 def _with_status(row, s, taken_at):
@@ -310,8 +312,15 @@ def _with_status(row, s, taken_at):
     return dict(row, **{"class": cls, "idle_min": row.get("idle_min") if rested else "", "detail": " · ".join(parts), "_live": s["ts"]})
 
 
+LIVE_USED = ("measured", "degraded")
+
+
+def _which(label):   # o caminho da pasta não sai
+    return "a lista padrão de sessões" if label == "peers" else "a lista de uma pasta de config declarada"
+
+
 def _live_ready(live, rows, frozen, now):
-    """A lista viva como vale agora: `measured` só se ela se leu inteira há até LIVE_FRESH_S.
+    """A lista viva como vale agora: `measured` se ela se leu inteira há até LIVE_FRESH_S, `degraded` se falta uma pasta.
 
     O retrato que acaba de chegar não a derruba: o pulso lê as sessões no começo da rodada e carimba no fim, dezenas de
     segundos depois. Voltar a ele por instantes fazia o posto piscar a cada retrato.
@@ -322,9 +331,11 @@ def _live_ready(live, rows, frozen, now):
             out.update(status="unmeasured", reason="o retrato não mediu as sessões: a lista viva não o corrige")
         elif now - live["ts"] > LIVE_FRESH_S:
             out.update(status="unmeasured", reason="a lista viva venceu: vale o retrato")
-        elif any(r.get("kind") == "session" and r.get("host") in (None, "", this_host()) and _folders(r) & live["empty"] for r in rows):
-            # o `claude agents` devolve lista vazia, com rc 0, também quando não consegue ler a pasta
-            out.update(status="unmeasured", reason="uma lista de sessões veio vazia onde o retrato tem sessão: vale o retrato")
+        else:   # a pasta sem leitura boa, ou vazia onde o retrato tem sessão, só tira da lista viva as sessões dela
+            here = set().union(*(_folders(r) for r in rows if r.get("kind") == "session" and r.get("host") in (None, "", this_host())))
+            why = [f"{_which(x)} não pôde ser lida" for x in sorted(live["blind"])] + [f"{_which(x)} veio vazia" for x in sorted(live["empty"] & here)]
+            if why:
+                out.update(status="degraded", reason="; ".join(dict.fromkeys(why)) + ": as sessões dela seguem o retrato")
     return out
 
 
@@ -390,16 +401,17 @@ def resolve(scene, tsv_path, now=None, memory=None, live=None):
     result.update(snap)
 
     seen_at = _iso_to_ts(result["at"]) if result["at"] else now
+    gone = set()
     if live is not None:
         result["live"] = _live_ready(live, rows, frozen_why, now)
-        if result["live"]["status"] == "measured":
+        if result["live"]["status"] in LIVE_USED:
             _remember(scene, rows, memory, seen_at)
-            rows, seen_at = overlay(rows, live, _live_seats(scene, rows, memory), seen_at), live["ts"]
+            (rows, gone), seen_at = overlay(rows, live, _live_seats(scene, rows, memory), seen_at), live["ts"]
     gen_rooms, gen_stations, gen_actors = discover(scene, rows, memory, seen_at, frozen=bool(frozen_why))
     if isinstance(scene.get("discover"), dict):   # cena sem discover sai igual a antes (SAC-1513)
         result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
                                 "frozen": bool(frozen_why), "frozen_reason": frozen_why}
-    _resolve_actors(scene, states, pulse, rows, gen_actors, result, sessions_measured=not frozen_why)
+    _resolve_actors(scene, states, pulse, rows, gen_actors, result, sessions_measured=not frozen_why, gone=gone)
     if live is not None:
         _sign_live(result)
     return result, None
@@ -415,7 +427,7 @@ def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
     na memória, marcadas com a fonte (`_source`), e cada ator casa apenas com as da dele: a VPS parada envelhece a sala
     dela, e só ela. Retrato recusado também não derruba as outras."""
     room_ids = {r.get("id") for r in scene.get("rooms") or [] if isinstance(r, dict)}
-    rows, sources, per, before, seen_before = [], {}, {}, [], None
+    rows, sources, per, before, seen_before, gone = [], {}, {}, [], None, set()
     if live is not None:   # numa cena só de outras máquinas a lista daqui não vale para ninguém
         result["live"] = {"status": "unmeasured", "at": None, "age_s": None, "reason": "a cena não tem sessão desta máquina"}
     machines, me = {src.get("machine") for src in pulse.values()} - {None}, this_host()
@@ -451,10 +463,10 @@ def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
         got = got and [dict(r, _source=sid) for r in got]
         if live is not None and machine is None:   # a lista é desta máquina: a sala da outra segue o retrato dela
             result["live"] = _live_ready(live, got if per[sid]["measured"] else None, frozen, now)
-            if result["live"]["status"] == "measured":
+            if result["live"]["status"] in LIVE_USED:
                 before.extend(got)
                 seen_before = dict(per[sid])
-                got, per[sid]["seen_at"] = overlay(got, live, _live_seats(scene, got, memory, sid), seen_before["seen_at"], sid), min(now, live["ts"])
+                (got, gone), per[sid]["seen_at"] = overlay(got, live, _live_seats(scene, got, memory, sid), seen_before["seen_at"], sid), min(now, live["ts"])
         rows += got or []
     worst = max(sources, key=lambda k: (STATUS_ORDER.index(sources[k]["status"]), sources[k]["age_s"] or 0))
     top = sources[worst]
@@ -475,7 +487,7 @@ def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
         why = "; ".join(k for k in asked if per[k]["frozen"])
         result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
                                 "frozen": bool(why), "frozen_reason": f"sessões não medidas em: {why}" if why else ""}
-    _resolve_actors(scene, scene.get("states") or {}, pulse, rows, gen_actors, result, per)
+    _resolve_actors(scene, scene.get("states") or {}, pulse, rows, gen_actors, result, per, gone=gone)
     # e os atores: um posto que expira não muda os bytes de retrato nenhum
     sig.append([[a["id"], a["station"], a["state"], a["class"]] for a in result["actors"]])
     result["rev"] = hashlib.sha256(json.dumps(sig).encode("utf-8")).hexdigest()
@@ -489,7 +501,7 @@ def _disc_sources(d):
     return src if isinstance(src, list) else [src]
 
 
-def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, sessions_measured=True):
+def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, sessions_measured=True, gone=()):
     for actor in list(scene.get("actors") or []) + gen_actors:
         b = actor.get("binding") or {}
         entry = {"id": actor.get("id"), "title": actor.get("title"), "station": actor.get("station"),
@@ -543,7 +555,9 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, se
                 st = {**st, "sentence": actor["absent_sentence"]}
         if "live" in result:   # sem linha, quem diz «ausente» é a lista, se ela valeu nesta máquina
             here = b.get("kind") == "session" and not (own and own["machine"])
-            by_list = here and result["live"]["status"] == "measured" and (bool(row.get("_live")) if row else not hits)
+            # com uma pasta de fora, o posto vazio só é ausência da lista se foi ela que viu a sessão sair
+            empty = not hits and (result["live"]["status"] == "measured" or (b.get("match") or {}).get("repo") in gone)
+            by_list = here and result["live"]["status"] in LIVE_USED and (bool(row.get("_live")) if row else empty)
             stamp = result["live"] if by_list else (result.get("sources") or {}).get(b.get("source")) or result
             if by_list and row:   # a hora é a da leitura que trouxe esta sessão
                 stamp = {"at": _iso(row["_live"]), "age_s": max(0, stamp["age_s"] + round(_iso_to_ts(stamp["at"]) - row["_live"]))}

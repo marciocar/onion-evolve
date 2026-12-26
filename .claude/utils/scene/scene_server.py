@@ -35,7 +35,7 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - /api/state corrige o estado das sessões desta máquina pela lista viva (KG-vps-746): "live" diz se ela valeu, e cada ator diz em
     "state_from" de onde veio o estado. A resposta curta traz "live_age_s". Só com --operator: sem ele, vale o retrato;
   - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
-    e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. A resposta curta traz "work_ages", na ordem
+    e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. Com --operator, a resposta curta traz "work_ages", na ordem
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
@@ -287,7 +287,8 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                     payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
                     payload.update(live_age)
                     payload["calls_ages"] = calls_ages
-                    payload["work_ages"] = work_ages
+                    if operator:   # sem ele, a resposta curta é a que o visor já lia
+                        payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

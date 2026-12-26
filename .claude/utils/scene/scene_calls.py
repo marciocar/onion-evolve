@@ -399,12 +399,13 @@ def folder_readable(path=None):
 class LiveStates:
     """O estado das sessões desta máquina para o /api/state (KG-vps-746): a lista padrão mais a de cada pasta declarada.
 
-    Só é `measured` com TODAS as listas lidas e na forma: uma sessão nunca sai «ausente» por falha de leitura. Enquanto a
-    página pergunta, um fio renova as listas vencidas, para a mudança não esperar por dois pedidos.
+    A pasta sem leitura boa entra em `blind`, e as sessões dela seguem o retrato: nenhuma sai «ausente» por falha de leitura.
+    Sem nenhuma lista boa, `unmeasured`. Enquanto a página pergunta, um fio renova as listas vencidas, para a mudança não esperar por dois pedidos.
 
     De cada lista ficam as duas últimas leituras. A sessão que faltou só na última segue com o estado e a hora da anterior;
     A leitura que falha não apaga a última boa, que vale até pulse.LIVE_FRESH_S; a pasta que não se lê é falha, não lista vazia.
-    `settled` traz as listas com duas leituras próximas, as únicas em que faltar quer dizer que saiu, e `empty` as vazias.
+    `settled` traz as listas com duas leituras próximas, a última com alguém: só nelas faltar quer dizer que saiu. `empty` são
+    as vazias.
     """
 
     WATCH = 30.0   # segundos sem pedido até o fio parar
@@ -473,7 +474,7 @@ class LiveStates:
 
     def __call__(self, now):
         self.asked, out = self.clock(), {"status": "unmeasured", "at": None, "age_s": None, "reason": "", "ts": None, "rows": [],
-                                         "settled": set(), "empty": set()}
+                                         "settled": set(), "empty": set(), "blind": set()}
         try:
             caches = self._caches(now)
         except (OSError, ValueError):
@@ -482,11 +483,16 @@ class LiveStates:
             start, self.watching = not self.watching, True
         if start:
             threading.Thread(target=self._watch, daemon=True).start()
-        takes = {}
+        takes, blind, whys = {}, set(), []
         for path, cache in caches:
-            takes[path], why = self._take(path, cache, now)
-            if takes[path] is None:
-                return dict(out, reason=why)
+            take, why = self._take(path, cache, now)
+            if take is None:
+                blind.add(folder_label(path))
+                whys.append(why)
+            else:
+                takes[path] = take
+        if not takes:
+            return dict(out, reason=whys[0], blind=blind)
         merged = {}
         for turn in (0, 1):   # primeiro o que as leituras de agora mostram; depois quem faltou só nelas
             found = {}
@@ -501,7 +507,7 @@ class LiveStates:
                                "ts": min(x[2] for x in xs), "busy_ts": self.busy.get(sid)}
         at = min(take[0][0] for take in takes.values())
         return {"status": "measured", "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": list(merged.values()),
-                "settled": {folder_label(p) for p, take in takes.items() if take[1]}, "empty": {folder_label(p) for p, take in takes.items() if not take[0][1]}}
+                "settled": {folder_label(p) for p, take in takes.items() if take[1] and take[0][1]}, "blind": blind, "empty": {folder_label(p) for p, take in takes.items() if not take[0][1]}}
 
 
 def read_wait(sid):
