@@ -70,7 +70,7 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
     || { echo "preflight-families: não li o diff da bancada — não chuto" >&2; exit 2; }
   if [ -n "${changed}" ]; then
     hit="$(git show ":${SUT}" | CH="${changed}" python3 -c '
-import os, re, sys
+import os, re, subprocess, sys
 lines = sys.stdin.read().split("\n")
 owner, cur = {}, None
 for i, l in enumerate(lines, 1):
@@ -90,39 +90,38 @@ for row in os.environ["CH"].split("\n"):
 print(",".join(sorted(out)))
 # QUEM CHAMA A AUXILIAR MUDADA (KG-vps-742, 2026-12-26): a auxiliar de topo escrita antes da sua família caía na família
 # ANTERIOR. Medido: mudar a _pw_githook_notice_cases escolhia a meeting_graph, e a plugin_write_guard, que é quem a chama,
-# ficava fora. Aqui o corpo de cada função vai até o cabeçalho seguinte, e quem cita o nome dela a chama, direto ou por
-# outra auxiliar; nome citado em comentário ou texto também conta (família a mais). «nome() {» dentro de heredoc não é
-# auxiliar: o heredoc só vale se fecha antes da família seguinte, para um «<<» solto em texto não engolir o arquivo.
-FAM = re.compile(r"^run_([a-z0-9_]+)_selftests\(\) \{")
-nextfam, nf = [0] * (len(lines) + 1), len(lines)
-for i in range(len(lines) - 1, -1, -1):
-    nextfam[i] = nf
-    if FAM.match(lines[i]): nf = i
-defs, i = [], 0
-while i < len(lines):
-    m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\(\) \{", lines[i])
-    if m: defs.append((i, m.group(1)))
-    h = re.search(r"(?<!<)<<-?\s*[\x22\x27\\]?([A-Za-z_][A-Za-z0-9_]*)", lines[i])
-    if h and not lines[i].lstrip().startswith("#"):
-        for k in range(i + 1, nextfam[i]):
-            if lines[k].strip() == h.group(1): i = k; break
-    i += 1
+# ficava fora. Aqui quem cita o nome da auxiliar no corpo a chama, direto ou por outra; nome citado em comentário ou texto
+# também conta (família a mais). O FIM DE CADA FUNÇÃO QUEM DIZ É O BASH: o primeiro «}» na coluna 0 que fecha um trecho que o
+# «bash -n» aceita. Medido em 2026-12-26: cortar no próximo «nome() {» perdia a a2a_verify, que tem um «_log_declared_veto()»
+# na coluna 0 dentro de uma string; heredoc, string e função de uma linha saem certos do mesmo jeito (563 funções, ~3 s).
+DEF = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\(\) \{")
+FAM = re.compile(r"^run_([a-z0-9_]+)_selftests$")
+def parses(a, b):
+    return subprocess.run(["bash", "-n"], input="\n".join(lines[a:b + 1]) + "\n", capture_output=True, text=True).returncode == 0
 touched, words = set(), {}
 rows = [r.split() for r in os.environ["CH"].split("\n") if r.strip()]
 hit = {k for r in rows for k in range(int(r[0]), int(r[0]) + max(int(r[1]) if len(r) > 1 else 1, 1))}
-for d, (at, name) in enumerate(defs):
-    end = defs[d + 1][0] if d + 1 < len(defs) else len(lines)
-    words[name] = words.get(name, set()) | set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", "\n".join(lines[at + 1:end])))
-    last = next((k for k in range(at, end) if lines[k] == "}"), end - 1)   # o que vem depois do «}» não é da auxiliar
-    if lines[at].rstrip().endswith("}"): last = at
-    if not FAM.match(lines[at]) and any(at + 1 <= k <= last + 1 for k in hit): touched.add(name)
+i = 0
+while i < len(lines):
+    m = DEF.match(lines[i])
+    if not m: i += 1; continue
+    name, end = m.group(1), None
+    for k in range(i, len(lines)):
+        if (k == i and lines[k].rstrip().endswith("}")) or (k > i and lines[k].startswith("}")):
+            if parses(i, k): end = k; break
+        if k > i and FAM.match((DEF.match(lines[k]) or [None, ""])[1]): end = k - 1; break   # sem fim legível: até a família seguinte
+    if end is None: end = len(lines) - 1
+    body = "\n".join([lines[i][m.end():]] + lines[i + 1:end + 1])
+    words[name] = words.get(name, set()) | set(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", body))
+    if not FAM.match(name) and any(i + 1 <= k <= end + 1 for k in hit): touched.add(name)
+    i = end + 1
 callers, seen, todo = set(), set(touched), list(touched)
 while todo:
     x = todo.pop()
     for n, w in words.items():
         if x in w and n not in seen:
             seen.add(n)
-            m = re.match(r"^run_([a-z0-9_]+)_selftests$", n)
+            m = FAM.match(n)
             if m: callers.add(m.group(1))
             else: todo.append(n)
 print(",".join(sorted(callers - out)))
