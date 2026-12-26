@@ -3,7 +3,7 @@ branch: feat/kg-vps-762-scene-events
 pr: pendente
 date: 2026-12-26
 reviewed_diff_sha256: pendente
-reviewed_head: 6c8e3600f01ae3f3141f62ce92f8eefb6ad94299
+reviewed_head: 42f5bd796f5091057974ad9eadf4db15e2c0c5e7
 findings_total: 41
 findings_real: 41
 findings_blocking: 13
@@ -38,6 +38,10 @@ Bloqueantes, todos curados:
 A bancada achou dois depois das leituras, os dois curados: a busca nova não declarava o que cobre e rodaria em todo PR; e o
 aviso de card do `tm.sh`, chamado por uma bancada, gravava na pasta de estado do usuário e faria a cena real reler. Com
 `TM_CARD_NODES_ROOT` trocado, o `tm.sh` não avisa mais. Essa cura foi lida pelo core.
+
+Dois casos antigos da bancada reprovavam só com a máquina cheia: o do neto órfão das vagas, que o vigia de órfão às vezes
+matava antes, e o da troca de estado sobreposta a um comentário, em que os dois processos nem se cruzavam. O primeiro agora
+solta o neto na hora; o segundo repete com pausa maior.
 
 O core achou mais um antes de servir: um campo novo no bloco do trabalho faria a página da fábrica recusar tudo, porque ela tem o contrato fechado. Ele agora fica dentro do servidor.
 
