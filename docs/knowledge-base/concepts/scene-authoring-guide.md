@@ -346,7 +346,9 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. A eles se somam os
   `owner_labels` do ator na cena. «Pronto» também é o do pulso, e a
   bancada compara as regras dos dois arquivos.
-- **Item sem posto na cena** não entra: é contado no `reason` da fonte, e o do card nomeia os donos sem posto. PR e merge só entram no posto de mesmo repo.
+- **Item sem posto na cena** não entra: é contado no `reason` da fonte, e o do card nomeia os donos sem posto. O merge só entra no posto de
+  mesmo repo. O PR também entra no posto da sessão dona, quando o repo dele não tem posto e o registro de posse diz de quem é;
+  o total `prs` desse posto só sai com todos os repos dele no censo.
 - **A hora do `merge` é a da leitura mais velha entre os postos em dia.** Está em dia o posto cujo `origin/main` foi
   confirmado há até 25 min: por um fetch que trouxe o `main` (o que falhou ou o de outra branch não conta) ou por um fetch
   ou push que o moveu. O atrasado fica com o total em `null`, é nomeado no `reason` e deixa a fonte `degraded`; todos
