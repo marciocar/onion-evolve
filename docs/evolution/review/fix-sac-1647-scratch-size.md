@@ -3,18 +3,18 @@ branch: fix/sac-1647-scratch-size
 pr: pendente
 date: 2026-12-26
 reviewed_diff_sha256: pendente
-reviewed_head: 4f791bc3136450d016340d8af1c02ce9a432482d
-findings_total: 16
-findings_real: 16
+reviewed_head: 3c7f53abd8d0f83c1ed00cb207fbf172d529e109
+findings_total: 18
+findings_real: 18
 findings_blocking: 3
-tokens: 537390
-duration_min: 27
-findings_fixed: 11
+tokens: 748412
+duration_min: 30
+findings_fixed: 12
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "um refutador isolado, duas leituras: a primeira reprovou com 3 bloqueantes, a segunda aprovou"
-nota: "leituras no dc30f1bc e no 4f791bc3; a duração não conta 37 min em que o leitor ficou parado num comando"
+reviewer: "um refutador isolado, três leituras: a primeira reprovou com 3 bloqueantes, a segunda e a terceira aprovaram"
+nota: "leituras no dc30f1bc, no 4f791bc3 e no 3c7f53ab; a duração não conta 37 min em que o leitor ficou parado num comando"
 ---
 
 # Passada adversarial: `fix/sac-1647-scratch-size`
@@ -36,6 +36,8 @@ calado; sem a raiz, a linha curta repetia a lacuna; oscilação em volta do limi
 
 2ª leitura, no `4f791bc3`, **APROVADO**: os três bloqueantes caíram nos mesmos cenários, e cinco achados novos ficaram nos limites.
 
+3ª leitura, no `3c7f53ab`, **APROVADO**: o pré-voo mostrou que a cena 3D não conhecia as linhas `scratch` e `leftover`; as duas foram declaradas.
+
 ## Mutantes
 
 27 casos `sz`, um mutante cada, todos mortos. O leitor plantou 3 erros na segunda leitura; os 2 vivos estão nos limites.
@@ -47,5 +49,6 @@ calado; sem a raiz, a linha curta repetia a lacuna; oscilação em volta do limi
 - Aviso ilegível se perde sem lacuna própria, até a próxima medida.
 - Dois erros plantados sem caso: a pasta incompleta que não vai ao fim da fila, e a validação do `scratch-alert.json` desligada.
 - Hardlink entre subpastas conta repetido.
+- Ligar um ator da cena a `scratch` ou `leftover` publica caminho e nome de sessão, como já acontece com `session`; não use em cena pública.
 - O limite por sessão é provisório: há uma pasta só no topo da medida. O das sobras compara o acúmulo com o pior dia medido, e o aviso já nasce ligado.
 - NÃO MEDIDO: batida real com cache vazio nesta versão, host sem `ionice`, gravações concorrentes com vereditos diferentes.
