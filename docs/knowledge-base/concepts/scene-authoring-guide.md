@@ -323,7 +323,7 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 |---|---|
 | ocupada | trabalhando (`ACTIVE`) |
 | ociosa, ou esperando uma resposta | ociosa, com fila ou backlog se o retrato os trouxe |
-| faltou em duas leituras seguidas | ausente; na primeira falta, fica como estava |
+| faltou em duas leituras seguidas | ausente; na primeira falta, fica como estava por até 20 s desde que foi vista, e depois «Não medido» |
 | nova, de repo que já tem posto | presente |
 | nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
 | parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
@@ -331,14 +331,21 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | conhecida só pelo farol | como no retrato |
 
 - **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
-- **Leitura que falha** ou vem torta mantém a última boa até ela completar 20 s. Depois disso, ou se a lista de uma pasta vem
+- **Leitura que falha** ou vem torta mantém a última boa até ela completar 20 s. Depois de uma falha, a leitura se repete em
+  2 s; da segunda falha seguida em diante, a cada 10 s. Passados os 20 s, ou se a lista de uma pasta vem
   vazia onde o retrato tem sessão, só as sessões daquela pasta voltam ao retrato: `live.status` sai `degraded`, e o `reason`
   diz qual lista, sem o caminho. Sem nenhuma lista boa, vale o retrato inteiro, e `live.status` sai `unmeasured`.
 - **Lista vazia sem erro:** o `claude agents` a devolve também quando não lê a pasta `sessions` da config. Por isso essa
   pasta tem de se ler, e a lista vazia nunca prova ausência: o posto espera o próximo retrato.
+- **Nunca volta ao valor antigo:** a sessão que a lista já mostrou depois do retrato, e que nenhuma leitura mostra mais sem se
+  saber se saiu, fica «Não medido», com a hora em que foi vista. É o caso da última sessão de uma pasta que fecha. O estado do
+  retrato só vale para ela quando chega um retrato mais novo que essa hora (com 120 s de folga, o tempo da rodada do pulso).
+- **Limites:** o que a lista já viu fica na memória do servidor, e se perde quando ele reinicia. Um arquivo de sessão quebrado de
+  forma persistente some da lista do `claude agents` sem erro, e o posto dele acaba ausente.
 - **Retrato novo** não derruba a lista fresca: o pulso lê as sessões no começo da rodada, e o que ele traz é mais velho.
 - **O detalhe acompanha o estado:** `idle_min` sai vazio e «espera o maestro» sai do texto quando a lista mostra outro
-  estado, ou quando viu a sessão ocupada desde o retrato.
+  estado, ou quando viu a sessão ocupada desde o retrato. `idle_min` também sai vazio se a lista não acompanhou a sessão sem
+  buraco (mais de 20 s) desde 120 s antes do retrato: num buraco ela pode ter trabalhado.
 - **Outra máquina** segue o retrato dela.
 - **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
   `live` do topo é `{"status", "at", "age_s", "reason"}`.
