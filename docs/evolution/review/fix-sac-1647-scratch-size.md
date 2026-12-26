@@ -2,7 +2,8 @@
 branch: fix/sac-1647-scratch-size
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e679bbc139d3ac99d6a474d7535c807ce17503c9f5e3b0577a18ac6f48e77c6f
+reviewed_code_sha256: 7d150f9d55ff58461ea4de93281d4d00bcbf67799e0843eb3622cb093271083e
 reviewed_head: 3c7f53abd8d0f83c1ed00cb207fbf172d529e109
 findings_total: 18
 findings_real: 18
