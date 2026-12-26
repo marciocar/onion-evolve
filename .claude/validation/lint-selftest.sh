@@ -87998,11 +87998,11 @@ elif check == "invalid":   # cabeçalho de outro contrato, censo cortado, gh que
     open(census, "wb").write(b"\xe1\n"); ok = ok and src(run(), "merge")["status"] == "unmeasured"
 elif check == "invalid-ask":   # o registro que outros podem escrever o maestro-ask.sh recusa (rc 2)
     os.chmod(asks, 0o777); d = run(); ok = src(d, "ask")["status"] == "unmeasured" and items(d, "ask") == []
-elif check == "ask-noperm":   # sem ler ou atravessar a pasta, o list volta vazio com rc 0: é não medido, nunca zero
+elif check == "ask-noperm":   # sem ler ou atravessar a pasta, o list volta vazio com rc 0: é não medido, nunca zero. O motivo é o da permissão
     ok = len(items(run(), "ask")) == 2
     for mode in (0o000, 0o100, 0o300, 0o400, 0o600):
         os.chmod(asks, mode); d = run(); os.chmod(asks, 0o700)
-        ok = ok and src(d, "ask")["status"] == "unmeasured" and src(d, "ask")["reason"] and items(d, "ask") == []
+        ok = ok and src(d, "ask")["status"] == "unmeasured" and src(d, "ask")["reason"] == "o registro de perguntas não pode ser aberto" and items(d, "ask") == []
 elif check == "fd-leak":   # --calls numa pasta: não medido, e nenhum descritor fica aberto (nem no arquivo comum)
     count = lambda: len(os.listdir("/proc/self/fd")); C.read_merges(census, NOW); before = count()
     got = {C.read_merges(p, NOW)[0]["status"] for p in [root] * 50}; [C.read_merges(census, NOW) for _ in range(50)]
@@ -88040,9 +88040,10 @@ elif check == "partial":
     put(OK + [end("PARTIAL", "1/2")]); d = run(); ok = src(d, "merge")["status"] == "degraded" and len(items(d, "merge")) == 1
 elif check == "bad-ask":
     ask("demo-core#Q_BAD", 0, 0, raw="demo-core#Q_BAD\tdona\n"); d = run(); ok = src(d, "ask")["status"] == "degraded" and len(items(d, "ask")) == 2
-elif check == "ask-label":   # a pergunta sai sem a chave na frente; sem texto, sai a chave, e o id (o # da resposta) não depende do rótulo
+elif check == "ask-label":   # a pergunta sai sem a chave na frente; sem texto, sai a chave, e o id (o # da resposta) segue a pergunta: texto novo, id novo (KG-vps-612)
     got = {i["label"]: i["id"] for i in items(run(operator=True, salt=b"a"), "ask")}; ask("demo-hub#Q_LIVE", NOW - 600, NOW + 3600, "outra")
-    ok = set(got) == {"pergunta-secreta", "demo-ops#Q_OLD"} and got["pergunta-secreta"] in [i["id"] for i in items(run(operator=True, salt=b"a"), "ask")]
+    now = [i["id"] for i in items(run(operator=True, salt=b"a"), "ask")]
+    ok = set(got) == {"pergunta-secreta", "demo-ops#Q_OLD"} and [got["pergunta-secreta"] in now, got["demo-ops#Q_OLD"] in now] == [False, True]
 elif check in ("light", "light-stale", "light-live", "light-twice", "light-repo", "light-machine"):   # KG-vps-634: acende o ator que tem pedido aberto de fonte atual, e só ele
     st, sc, want = copy.deepcopy(state), copy.deepcopy(scene), ["core", "hub"]
     if check == "light-stale": put(OK + [end()], age=H3); want = ["hub"]
