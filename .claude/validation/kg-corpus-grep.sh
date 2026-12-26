@@ -10,11 +10,11 @@
 # Consultas prontas (SAC-1542): bash .claude/validation/kg-corpus-grep.sh --recipe list [--json]
 #                               bash .claude/validation/kg-corpus-grep.sh --recipe <nome> [CHAVE=valor ...] [--json]
 #   Quem responde é o motor do kg-ssot (kg_index sobre um retrato do corpus); --json devolve o JSON dele, com
-#   dois campos deste script: `missing` (rastreado que não é arquivo no disco) e `index.commit` (o HEAD, ou null se
-#   algum grafo difere dele). O retrato fica em ${XDG_CACHE_HOME:-~/.cache}/onion/kg-corpus e se refaz quando um
-#   grafo ou o motor muda.
+#   dois campos deste script: `missing` (rastreado que não é arquivo no disco) e `index.commit` (o HEAD, ou null sem
+#   git, sem commit ou com algum grafo diferente do HEAD). O retrato fica em ${XDG_CACHE_HOME:-~/.cache}/onion/kg-corpus
+#   e se refaz quando um grafo ou o motor muda; ficam os 4 mais novos e os usados há menos de 10 min, até 12.
 #   O corpus é o do motor: lê também .kg.json, e das convenções de fixture só deixa de fora fixtures/, vendor e
-#   docs/materials/. Grafo que não se lê é sempre nomeado. rc 2 = pedido ou corpus que não serve; rc 3 = não deu
+#   docs/materials/. Grafo que não se lê é nomeado (a saída curta para em 20; o --json traz todos). rc 2 = pedido ou corpus que não serve; rc 3 = não deu
 #   para consultar: falta o motor (vendor/kg-ssot), o PyYAML ou o git, ou o cache não se usa.
 #
 # Por que existe (medido 2026-09-02, meta-research-lens): 27 grafos de pesquisa guardados e NENHUMA
@@ -76,6 +76,7 @@ case "$1" in
   #    aqui dentro conta o total antes de cortar; `head` nunca sabe o que descartou.
   --top) shift; TOP="${1:-}";;
   --recipe) shift; RECIPE="${1:-}"
+            case "${RECIPE}" in -*) printf 'kg-corpus-grep: «%s» não é nome de receita — use --recipe list.\n' "${RECIPE}" >&2; exit 2;; esac
             [ -n "${RECIPE}" ] || { echo "kg-corpus-grep: --recipe sem nome — use --recipe list para ver as consultas prontas." >&2; exit 2; };;
   *) case "$1" in
        *[[:space:]]*) read -r -a _p <<< "$1"
@@ -115,7 +116,7 @@ if [ -n "${RECIPE}" ]; then
   python3 -I - "${KGSSOT_TOOLS}" "${ROOT}" "${JSON}" "${RECIPE}" ${PARAMS[@]+"${PARAMS[@]}"} <<'PY'
 import glob, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, time
 tools, root, as_json, name, params = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4], sys.argv[5:]
-KEEP, FRESH = 4, 600   # retratos guardados (~48 MB cada um no core); o usado há menos de FRESH segundos nunca sai
+KEEP, FRESH, CEILING = 4, 600, 12   # retratos guardados (~48 MB cada no core); o usado há menos de FRESH s fica, até CEILING
 if hasattr(signal, "SIGPIPE"): signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # `| head` corta sem traceback
 
 def die(text, rc): print("kg-corpus-grep: " + text, file=sys.stderr); sys.exit(rc)
@@ -144,14 +145,15 @@ if not os.path.isdir(root): die(f"a raiz do corpus não é uma pasta: {root}", 2
 
 def names_of(out): return [n for n in out.stdout.decode("utf-8", "surrogateescape").split("\0") if n]
 def corpus_state():
-    """(chave, rastreados que não são arquivo no disco, commit). Na chave entra o que muda a resposta: o motor (código e
-    spec), os nomes e os bytes dos grafos do corpus. O commit fica fora dela: é o HEAD se nenhum grafo difere dele."""
+    """(chave, carimbos, rastreados que não são arquivo no disco, commit). Na chave entra o que muda a resposta: o motor (código e
+    spec), os nomes e os bytes dos grafos do corpus. O commit fica fora dela: é o HEAD se nenhum grafo difere dele.
+    Os carimbos também ficam fora: só acusam, na montagem, o grafo que saiu e voltou com os mesmos bytes."""
     vendors = kg_query.kg_validate.find_vendor_dirs(root)
     def kept(n): return n.endswith(kg_query.GRAPH_SUFFIXES) and kg_query.file_kept(n, kg_query.DEFAULT_EXCLUDE, vendors)
     head = git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.decode().strip()
     diff = git("diff", "--name-only", "-z", "--no-renames", "--relative", "--ignore-submodules", head, "--", ".") if head else None
     commit = head if diff and diff.returncode == 0 and not any(map(kept, names_of(diff))) else None
-    h = hashlib.sha256(); missing = []
+    h = hashlib.sha256(); missing, stamps = [], []
     def put(*parts):
         for p in parts: h.update(str(len(p)).encode() + b":" + p)
     put(b"kg-corpus/2", sys.version.encode())
@@ -160,13 +162,17 @@ def corpus_state():
         if f.is_file(): put(b"engine", f.name.encode(), f.read_bytes())
     out = git("ls-files", "-z", "--", "*.kg.yaml", "*.kg.json")
     names = names_of(out) if out.returncode == 0 else [str(p.relative_to(root)) for p in pathlib.Path(root).rglob("*.kg.*") if ".git" not in p.relative_to(root).parts]
+    odd = [n for n in names if any("\ud800" <= c <= "\udfff" for c in n)]
+    if odd: die(f"nome de grafo fora do UTF-8, que o motor não lê: {os.fsencode(odd[0])!r}", 2)
     for n in sorted(filter(kept, set(names))):
         f = os.path.join(root, n)
-        if not os.path.isfile(f): missing.append(n)   # o motor pula em silêncio o que não é arquivo
+        if not os.path.isfile(f):   # o motor pula em silêncio o que não é arquivo; aqui nem se abre (um FIFO travaria)
+            missing.append(n); put(b"gone", os.fsencode(n)); continue
         try:
+            st = os.stat(f); stamps.append((n, st.st_ino, st.st_mtime_ns, st.st_ctime_ns))
             with open(f, "rb") as fh: put(b"graph", os.fsencode(n), fh.read())
         except OSError as exc: put(b"unread", os.fsencode(n), type(exc).__name__.encode())
-    return h.hexdigest()[:32], missing, commit
+    return h.hexdigest()[:32], stamps, missing, commit
 
 def file_sha(path):
     h = hashlib.sha256()
@@ -185,14 +191,14 @@ def cached(key):
     return None
 
 def prune():
-    """Só o que este script grava (pela forma do nome), e nunca o que acabou de ser usado: outro processo pode estar lendo."""
+    """Só o que este script grava (pela forma do nome), e o que acabou de ser usado só sai pelo teto: outro processo pode estar lendo."""
     def old(shape, seconds):
         found = [(e.stat(follow_symlinks=False).st_mtime, e.path) for e in os.scandir(folder) if re.fullmatch(shape, e.name)]
         return {p for t, p in found if time.time() - t > seconds}, [p for _, p in sorted(found, reverse=True)]
     try:
         stale, newest = old(r"[0-9a-f]{32}\.[0-9a-f]{64}\.db", FRESH)
-        for p in newest[KEEP:]:
-            if p in stale: os.unlink(p)
+        for i, p in enumerate(newest):
+            if i >= CEILING or (i >= KEEP and p in stale): os.unlink(p)
         for p in old(r"build-\w{8}", 3600)[0]: shutil.rmtree(p, ignore_errors=True)   # sobra de montagem interrompida
     except OSError: pass   # outro processo podou primeiro
 
@@ -204,7 +210,7 @@ if os.path.islink(folder): die(f"a pasta de cache {folder} é um link; recuso, p
 os.umask(0o077)
 
 def main():
-    key, missing, commit = corpus_state()
+    key, stamps, missing, commit = corpus_state()
     snap = cached(key); built = snap is None
     if built:
         # o pedido é conferido ANTES de montar: contra um retrato que não existe, o motor só reclama do arquivo se o resto serve
@@ -218,10 +224,13 @@ def main():
                 r = engine("kg_index.py", "build", "--root", root, "--out", new)
                 if r.returncode != 0: relay(r)
                 report = json.loads(r.stdout)
-                if report["counts"]["graphs"] + report["unreadable"] == 0:
-                    die(f"FAIL-LOUD — nenhum grafo no corpus ({root}); não devolvo resposta vazia por corpus vazio", 2)
-                before, (key, missing, commit) = key, corpus_state()
-                if before != key: continue   # um grafo mudou durante a montagem: o retrato não é o desta chave
+                before, read = (key, stamps), report["counts"]["graphs"] + report["unreadable"]
+                key, stamps, missing, commit = corpus_state()
+                # um grafo mudou, ou saiu e voltou, durante a montagem: o retrato não é o desta chave. A conta pega a
+                # pasta que saiu e voltou, que não mexe no carimbo dos arquivos de dentro
+                if before != (key, stamps): continue
+                if read != len(stamps): continue
+                if read == 0: die(f"FAIL-LOUD — nenhum grafo no corpus ({root}); não devolvo resposta vazia por corpus vazio", 2)
                 os.chmod(new, 0o600)
                 snap = os.path.join(folder, f"{key}.{file_sha(new)}.db")
                 os.replace(new, snap); break

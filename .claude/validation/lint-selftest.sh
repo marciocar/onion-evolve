@@ -9953,7 +9953,7 @@ _cgr_commit() { git -C "$1/c" -c user.name=t -c user.email=t@example.invalid -c 
 _cgr_run() {
   local d="$1"; shift
   (cd "${d}" && env -u KG_SSOT_TOOLS -u ONION_KG_CORPUS_FILES ONION_KG_CORPUS_ROOT="${d}/c" XDG_CACHE_HOME="${d}/xdg" \
-    env ${CGR_ENV[@]+"${CGR_ENV[@]}"} timeout 60 bash "${d}/inst/.claude/validation/kg-corpus-grep.sh" "$@")
+    env ${CGR_ENV[@]+"${CGR_ENV[@]}"} timeout "${CGR_LIMIT:-60}" bash "${d}/inst/.claude/validation/kg-corpus-grep.sh" "$@")
 }
 # _cgr_case <caso> [mutante-sed]: monta tudo do zero e imprime «ok» ou o que falhou. O mutante que não muda o SUT é falha.
 _cgr_case() {
@@ -9993,10 +9993,39 @@ open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hoo
 PY
       o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
       { [ -f "${d}/once" ] && grep -q 'total 3 ' <<< "${o}"; } || why="grafo mudou na montagem e o retrato velho respondeu: ${o}" ;;
+    blink)   # grafo que sai e volta IGUAL durante a montagem: arquivo, pasta inteira e conteúdo trocado por outro
+      mkdir "${d}/c/sub"; printf 'meta: {title: S}\nnodes:\n  - {id: Q_SUB, node_type: question, label: sub, status: open}\n' > "${d}/c/sub/s.kg.yaml"
+      git -C "${d}/c" add -A
+      python3 - "${d}" <<'PY'
+import sys
+d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
+hook = f"""import atexit
+D, WHAT = {d!r}, os.environ.get("CGR_BLINK", "")
+if __name__ == "__main__" and "build" in sys.argv and not os.path.exists(D + "/once-" + WHAT):
+    open(D + "/once-" + WHAT, "w").close(); path = D + "/c/" + ("sub" if WHAT == "dir" else "b.kg.yaml")
+    os.rename(path, D + "/away"); atexit.register(os.replace, D + "/away", path)
+    if WHAT == "swap": open(path, "w").write("nodes: []\\n")
+if __name__ == "__main__":"""
+assert s.count('if __name__ == "__main__":') == 1
+open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
+PY
+      for n in file dir swap; do
+        rm -rf "${d}/xdg"; CGR_ENV=("CGR_BLINK=${n}"); o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
+        { [ -f "${d}/once-${n}" ] && grep -q '3 grafos · total 3 ' <<< "${o}"; } || why="${why} ${n}: grafo saiu e voltou e a resposta ficou sem ele: ${o}"
+      done ;;
+    fifo)    # grafo trocado por FIFO ou por link para dispositivo: nomeado, sem travar
+      rm "${d}/c/b.kg.yaml"; mkfifo "${d}/c/b.kg.yaml"; ln -s /dev/zero "${d}/c/z.kg.yaml"; git -C "${d}/c" add z.kg.yaml
+      o="$(CGR_LIMIT=20 _cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 0 ] && grep -qF 'resposta: b.kg.yaml (' <<< "${o}" && grep -qF 'resposta: z.kg.yaml (' <<< "${o}"; } || why="rc=${rc} (124 = travou): ${o}" ;;
+    badname) # nome fora do UTF-8: rc 2 e o nome com escape
+      : > "${d}/c/"$'x\xff.kg.yaml'; git -C "${d}/c" add -A; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 2 ] && grep -qF 'x\xff.kg.yaml' <<< "${o}"; } || why="rc=${rc}: ${o}" ;;
     head)    # commit sem grafo mexido: vem do cache e declara o HEAD de agora; grafo diferente do HEAD: null
       _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; _cgr_commit "${d}" two; n="$(git -C "${d}/c" rev-parse HEAD)"
       o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="o JSON não declara o HEAD"
       o="$(find "${d}/xdg/onion/kg-corpus" -name '*.db' | wc -l)"; [ "${o}" -eq 1 ] || why="${why} commit sem grafo mexido remontou o índice (${o} retratos)"
+      echo x > "${d}/c/note.txt"; git -C "${d}/c" add -A   # arquivo comum fora do commit não anula
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="${why} arquivo comum sujo anulou o commit"
       echo '# nota' >> "${d}/c/b.kg.yaml"
       o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF '"commit": null' <<< "${o}" || why="${why} grafo difere do HEAD e o JSON declara commit"
       git -C "${d}/c" add -A; _cgr_commit "${d}" three; n="$(git -C "${d}/c" rev-parse HEAD)"
@@ -10004,7 +10033,9 @@ PY
     gitdir)  # GIT_DIR herdado de um hook aponta para outro repo: não troca o corpus nem esconde a mudança
       git init -q "${d}/other"; CGR_ENV=("GIT_DIR=${d}/other/.git"); _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
       printf '  - {id: Q_NEW, node_type: question, label: nova, status: open}\n' >> "${d}/c/b.kg.yaml"
-      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 3 ' <<< "${o}" || why="com GIT_DIR alheio: ${o}" ;;
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 3 ' <<< "${o}" || why="com GIT_DIR alheio: ${o}"
+      CGR_ENV=("GIT_INDEX_FILE=${d}/no-index"); printf '  - {id: Q_NEW2, node_type: question, label: nova, status: open}\n' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 4 ' <<< "${o}" || why="${why} com GIT_INDEX_FILE alheio: ${o}" ;;
     space)   # o valor com espaço chega inteiro
       o="$(_cgr_run "${d}" --recipe pending-decisions "MARK=dois nomes" 2>&1 || true)"; { grep -q 'total 1 ' <<< "${o}" && grep -q '^D_ONE' <<< "${o}"; } || why="valor com espaço: ${o}" ;;
     damage)  # retrato 0600, e o adulterado não responde
@@ -10048,6 +10079,19 @@ PY
       o="$(find "${p}" -name '0*.db' -mmin +60 | wc -l)"; [ "${o}" -eq 0 ] || why="${why} ${o} retratos velhos ficaram"
       o="$(find "${p}" -name '0*9[1-5].*.db' | wc -l)"; [ "${o}" -eq 5 ] || why="${why} de 5 retratos recentes, ficaram ${o}"
       { [ -e "${p}/alheio.db" ] && [ -d "${p}/build-alheia-de-outro" ]; } || why="${why} apagou o que não é do script" ;;
+    keep)    # a conta: dos velhos ficam 4 com o novo, e o velho que foi CONSULTADO é um deles
+      p="${d}/xdg/onion/kg-corpus"; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; n="$(find "${p}" -name '*.db')"
+      for o in 1 2 3 4 5 6; do o="${p}/$(printf '%032d.%064d.db' "${o}" "${o}")"; : > "${o}"; touch -d '2 hours ago' "${o}"; done
+      touch -d '5 hours ago' "${n}"; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
+      echo '# nota' >> "${d}/c/b.kg.yaml"; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
+      [ -f "${n}" ] || why="o retrato velho recém-consultado saiu"
+      o="$(find "${p}" -name '*.db' | wc -l)"; [ "${o}" -eq 4 ] || why="${why} ficaram ${o} retratos, não 4" ;;
+    ceiling) # o teto vence a carência: 15 recentes e o novo ⇒ ficam 12, com o novo
+      p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"
+      for n in {1..15}; do o="${p}/$(printf '%032d.%064d.db' "${n}" "${n}")"; : > "${o}"; touch -d '2 minutes ago' "${o}"; done
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || why="rc $?"
+      o="$(find "${p}" -name '*.db' | wc -l)"; [ "${o}" -eq 12 ] || why="${why} ficaram ${o} retratos, não 12"
+      [ -n "$(find "${p}" -name '*.db' -size +0)" ] || why="${why} o retrato novo saiu" ;;
     link)    # pasta de cache que é link: recusa, sem chmod no alvo
       mkdir -p "${d}/xdg/onion" "${d}/alheia"; chmod 755 "${d}/alheia"; ln -s "${d}/alheia" "${d}/xdg/onion/kg-corpus"
       o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
@@ -10055,7 +10099,8 @@ PY
     list)    # a lista avisa o que não roda aqui, e o aviso é verdade
       o="$(_cgr_run "${d}" --recipe list 2>&1 || true)"; o="$(grep '^# não rodam aqui' <<< "${o}" || true)"
       for n in changed-since diff-between; do grep -q "${n}" <<< "${o}" || why="${why} a lista não avisa de ${n}"
-        rc=0; _cgr_run "${d}" --recipe "${n}" FROM=HEAD TO=HEAD >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} ${n} rc=${rc}"; done ;;
+        rc=0; _cgr_run "${d}" --recipe "${n}" FROM=HEAD TO=HEAD >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} ${n} rc=${rc}"; done
+      _cgr_run "${d}" --recipe list --json 2>&1 | python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin)["recipes"])' 2>/dev/null || why="${why} --recipe list --json não é JSON" ;;
     pipe)    # leitor que fecha cedo não vê traceback
       { _cgr_run "${d}" --recipe open-by-owner --json 2>"${d}/err" || true; } | true
       [ ! -s "${d}/err" ] || why="stderr: $(tail -c 200 "${d}/err")" ;;
@@ -10070,7 +10115,7 @@ PY
       o="$(_cgr_run "${d}" --recipe no-such-recipe 2>&1)" || rc=$?; n="$(find "${d}/xdg" -name '*.db' | wc -l)"
       { [ "${rc}" = 2 ] && grep -q 'no-such-recipe' <<< "${o}" && [ "${n}" -eq 0 ]; } || why="rc=${rc}, retratos=${n}, saída=${o}" ;;
     mixed)     # busca de texto e receita não se misturam; opção solta não chega ao motor
-      for n in 'cache --recipe list' '--recipe open-by-owner --top 3' '--recipe open-by-owner --format=json' '--recipe open-by-owner --recipe list' '--recipe open-by-owner --phrase'; do
+      for n in 'cache --recipe list' '--recipe open-by-owner --top 3' '--recipe open-by-owner --format=json' '--recipe open-by-owner --recipe list' '--recipe open-by-owner --phrase' '--recipe -h'; do
         rc=0; read -r -a words <<< "${n}"; _cgr_run "${d}" "${words[@]}" >/dev/null 2>"${d}/err" || rc=$?
         { [ "${rc}" = 2 ] && grep -q '^kg-corpus-grep: ' "${d}/err"; } || why="${why} «${n}» rc=${rc}"; done
       CGR_ENV=("ONION_KG_CORPUS_FILES=${d}/c/a.kg.yaml"); rc=0; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} lista de arquivos ignorada, rc=${rc}" ;;
@@ -10105,6 +10150,7 @@ run_corpus_recipe_selftests() {
   local c m o got
   # por bloco: o nome do caso, a regra em prosa e um mutante (sed que reverte a regra) por linha; a linha vazia fecha
   while IFS= read -r c && IFS= read -r o; do
+    if [ -n "${CGR_ONLY:-}" ] && [[ " ${CGR_ONLY} " != *" ${c} "* ]]; then while IFS= read -r m && [ -n "${m}" ]; do :; done; continue; fi
     got="$(_cgr_case "${c}")"
     if [ "${got}" = "ok" ]; then record_pass "corpus-recipe: (${c}) ${o}"; else record_fail "corpus-recipe: (${c}) ${o}" "${got}"; fi
     while IFS= read -r m && [ -n "${m}" ]; do
@@ -10133,17 +10179,32 @@ s/, \*(base.parent \/ "spec").glob("\*.json")//
 
 race
 grafo que muda durante a montagem não deixa retrato velho
-/if before != key: continue/d
+s/if before != (key, stamps): continue/pass/
+
+blink
+grafo que sai e volta igual durante a montagem não some da resposta
+s/if before != (key, stamps): continue/if before[0] != key: continue/
+/if read != len(stamps): continue/d
+
+fifo
+FIFO e dispositivo no lugar do grafo não travam
+s/put(b"gone", os.fsencode(n)); continue/pass/
+
+badname
+nome fora do UTF-8 sai rc 2 e nomeado
+/^    if odd: die/d
 
 head
 commit não invalida o cache, e o JSON declara o HEAD ou null
 /res\["index"\]\["commit"\] = commit/d
 s/^    commit = head if diff .*/    commit = head or None/
+s/any(map(kept, names_of(diff)))/names_of(diff)/
 s/put(b"kg-corpus\/2",/put(head.encode(),/
 
 gitdir
 GIT_DIR herdado não troca o corpus
 /^for var in ("GIT_DIR"/d
+s/^\(for var in .*\), "GIT_INDEX_FILE")/\1)/
 
 space
 valor de parâmetro com espaço chega inteiro
@@ -10166,7 +10227,7 @@ s/ for n in missing\]/ for n in []]/
 
 empty
 corpus vazio recusa com rc 2
-s/if report\["counts"\]\["graphs"\].*/if False:/
+s/if read == 0: die.*/pass/
 
 noengine
 sem o motor sai rc 3 e diz o que falta
@@ -10180,9 +10241,18 @@ s/^except ImportError as exc: .*/except ZeroDivisionError: pass/
 
 prune
 a poda poupa o retrato recente e o arquivo alheio
-s/if p in stale: os.unlink(p)/os.unlink(p)/
+s/(i >= KEEP and p in stale)/i >= KEEP/
 s/if re.fullmatch(shape, e.name)/if e.name.endswith(".db") == shape.endswith("db")/
-/if p in stale: os.unlink(p)/s/if .*/pass/
+s/(i >= KEEP and p in stale)/False/
+
+keep
+ficam 4 retratos, e o consultado conta como novo
+s/os.utime(f); return f/return f/
+s/KEEP, FRESH, CEILING = 4,/KEEP, FRESH, CEILING = 6,/
+
+ceiling
+o teto de 12 retratos vence a carência
+s/if i >= CEILING or /if /
 
 link
 pasta de cache que é link se recusa, sem chmod
@@ -10196,11 +10266,13 @@ mixed
 uma receita por vez, sem busca de texto nem lista de arquivos
 s/^  if \[ "${#TERMS\[@\]}" -gt 0 \] || .*/  if false; then/
 s/^  -\*) printf .*/  -*) :;;/
+s/case "${RECIPE}" in -\*) printf .*/:/
 /^  \[ -z "${ONION_KG_CORPUS_FILES:-}" \]/d
 
 list
 a lista avisa quais receitas não rodam aqui
 s/if r.returncode == 0 and not as_json:/if False:/
+s/if r.returncode == 0 and not as_json:/if r.returncode == 0:/
 
 pipe
 saída cortada não solta traceback
