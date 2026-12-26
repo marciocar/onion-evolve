@@ -10,10 +10,11 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["kind", "status", "at", "age_s", "reason"],
+        "required": ["kind", "machine", "status", "at", "age_s", "reason"],
         "additionalProperties": false,
         "properties": {
-          "kind": {"type": "string", "enum": ["card", "local-card", "pr", "merge"]},
+          "kind": {"type": "string", "enum": ["card", "pr", "merge"]},
+          "machine": {"type": "null"},
           "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
           "at": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|\\+00:00)$"},
           "age_s": {"type": ["integer", "null"], "minimum": 0},
@@ -33,9 +34,9 @@
           "kind": {"type": "string", "enum": ["card", "pr", "merge"]},
           "station": {"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"},
           "actor": {"type": "string"},
-          "ref": {"type": "string"},
-          "label": {"type": "string"},
-          "state": {"type": "string", "enum": ["in_progress", "ready", "open", "merged"]},
+          "ref": {"type": "string", "maxLength": 200},
+          "label": {"type": "string", "maxLength": 300},
+          "state": {"type": "string", "enum": ["in_progress", "ready", "open", "draft", "merged"]},
           "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"}
         }
       }

@@ -33,8 +33,8 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     relidas no máximo a cada 2,5 s (scene_calls.AskCache). A lista de sessões é lida em segundo plano (scene_calls.SessionCache),
     e o /api/scene não a pede. A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
   - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
-    e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. A resposta curta traz "work_ages"
-    só com --operator. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
+    e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. A resposta curta traz "work_ages", na ordem
+    de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
@@ -277,8 +277,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                     ages = {k: v.get("age_s") for k, v in (payload.get("sources") or {}).items()}
                     payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
                     payload["calls_ages"] = calls_ages
-                    if operator:
-                        payload["work_ages"] = work_ages
+                    payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

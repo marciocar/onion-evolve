@@ -4,10 +4,10 @@
 Uso:
   python3 -I scene_work.py <cena.yaml> [--calls <censo.tsv>] [--tsv <pulse-latest.tsv>] [--repo <checkout do core>] [--operator]
 
-Projeta quatro fontes locais, sem chamar o `gh` nem a rede:
+Projeta três fontes locais, uma por tipo, sem chamar o `gh` nem a rede:
   card        os dois caches que o baton-pulse.sh grava do task manager: backlog-cache-<repo>.json (só os prontos) e
-              wip-cache-<repo>.json (só os em andamento). O <repo> do nome sai do git common dir do checkout do core;
-  local-card  os cards da queda por cota que ainda não subiram (`quota-fallback.py local.pending`);
+              wip-cache-<repo>.json (só os em andamento), mais os cards da queda por cota que ainda não subiram
+              (`quota-fallback.py local.pending`). O <repo> do nome sai do git common dir do checkout do core;
   pr          o último censo do decide-census.sh, com PR de qualquer responsável (o bloco calls só leva os do maestro);
   merge       `git log` de origin/main no checkout de cada posto, SEM fetch: a hora da fonte é a do fetch mais antigo. O
               caminho sai do leitor de posse (ownership.sh list), o mesmo que o pulso usa, mais o checkout do core.
@@ -15,8 +15,11 @@ Projeta quatro fontes locais, sem chamar o `gh` nem a rede:
 Saída: {"sources": [...], "items": [...], "totals": {...}}, na forma de schema/scene-work.v1.schema.json. As regras:
   - fonte ausente, ilegível ou de forma desconhecida é `unmeasured`, sem item; velha é `stale` e mantém os itens; lida em
     parte é `degraded`. No merge, um posto com o fetch velho degrada a fonte, e todos com o fetch velho a deixam `stale`;
-  - total que não pôde ser medido é null, nunca 0. Lista cortada no teto, falha de uma das duas fontes de card, repo que o
-    censo não mediu e commit em origin/main sem número de PR (não dá para saber se veio de um) deixam o total em null;
+  - total que não pôde ser medido é null, nunca 0. Lista cortada no teto, falha do provider ou do armazém local, repo que o
+    censo não mediu e commit comum em origin/main sem número de PR (não dá para saber se veio de um) deixam o total em null;
+  - `ref` é o id do card, ou a URL https do PR; o commit de merge sem PR leva o sha curto. O PR sem URL conhecida não entra;
+  - `since` é desde quando o item está naquele estado. A fonte não guarda isso para o card pronto nem para o PR aberto: sai
+    null, e o motivo diz. O censo também não diz se o PR é rascunho: sai `open`. Estado que não conheço não vira item;
   - item sem posto nesta cena não entra: é contado no `reason` da fonte;
   - o dono do card é o prefixo do título («[a/b]» vale para os dois) e o rótulo do posto segue a regra do pulso
     (owners.tsv, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte). «Pronto» também é o do pulso;
@@ -47,10 +50,11 @@ import scene_lint  # noqa: E402
 
 OWNERSHIP = os.path.join(HERE, "..", "orchestration", "ownership.sh")
 QUOTA_FALLBACK = os.path.join(HERE, "..", "task-manager", "quota-fallback.py")
-KINDS = ("card", "local-card", "pr", "merge")
+KINDS = ("card", "pr", "merge")
 READY_MAX = MERGED_MAX = 3    # por posto; o total diz o resto
 DAY_S = 86400
 FILE_MAX = 16 * 1024 * 1024
+REF_MAX = 200
 LOG_MAX = 500                 # commits por repo nas 24 h; no teto, o total do repo é null
 GH_PAGE = 100                 # o decide-census.sh lê até 100 PRs por repo: no teto, pode haver mais
 SLOW_TTL = 60.0               # segundos entre leituras em segundo plano (medido em 2026-12-26: o local.pending leva 1,4 s)
@@ -65,11 +69,14 @@ WAIT_TITLE = re.compile(r'·\s*maestro\b|bloqueado (?:no|por)\b|\baguard(?:a|am|
 WAIT_DECL = re.compile(r'^\s*(?:[-*]\s*)?(?:aguarda|espera|bloqueado (?:no|por)[^:\n]*|pr[ée]-?registro|janela\s+de\s+observa[cç][aã]o|gatilho)\s*:', re.I | re.M)
 
 MERGE_PR = re.compile(r"Merge pull request #([0-9]{1,9}) from ")
+CLOSED_TYPES = ("completed", "canceled")
+REMOTE = re.compile(r"(?:https?://(?:[^/@]*@)?|ssh://git@|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.ASCII)
+PR_REF = re.compile(r"([\w.-]+/[\w.-]+)#([0-9]{1,9})", re.ASCII)
 SQUASH_PR = re.compile(r"(.*\S)\s+\(#([0-9]{1,9})\)")
 
 
 def _source(kind, status, reason="", at=None, age_s=None):
-    return {"kind": kind, "status": status, "at": at, "age_s": age_s, "reason": reason}
+    return {"kind": kind, "machine": None, "status": status, "at": at, "age_s": age_s, "reason": reason}
 
 
 def unmeasured(reason):
@@ -122,6 +129,16 @@ def _run(cmd, cwd, timeout):
         return None
 
 
+def slug_of(path):
+    """O dono/repo do remote origin no GitHub, ou None. Credencial na URL do remote nunca sai daqui."""
+    m = REMOTE.fullmatch((_run(["git", "-C", path, "config", "--get", "remote.origin.url"], None, 5) or "").strip())
+    return m.group(1) if m else None
+
+
+def pr_url(slug, number):
+    return f"https://github.com/{slug}/pull/{number}"
+
+
 # ── o checkout do core: dele saem o nome dos caches, o armazém local e o registro de posse ──
 class Core:
     """O repo cujo pulso gravou os caches. Sem `path`, o repo onde este arquivo mora; fora de um git, tudo None."""
@@ -131,6 +148,7 @@ class Core:
         self.common = (out or "").strip() or None
         self.checkout = os.path.realpath(os.path.dirname(self.common)) if self.common else None
         self.repo = os.path.basename(self.checkout) if self.checkout else None
+        self.slug = slug_of(self.checkout) if self.checkout else None
 
     def cache(self, name):
         """O caminho que o baton-pulse.sh dá ao cache: <estado>/<name>-<12 do sha256 do git common dir>.json."""
@@ -182,13 +200,16 @@ def parse_cards(raw, today):
             bad += 1
             continue
         kind, title, owner = kind.lower(), it["title"], BL_PREFIX.match(it["title"])
+        if kind != "started" and kind not in BL_READY_TYPES + CLOSED_TYPES:   # estado desconhecido não vira item
+            bad += 1
+            continue
         waits = WAIT_TITLE.search(title) or (_future(it.get("dueDate"), today) and WAIT_DECL.search(str(it.get("description") or "")))
         lane = "in_progress" if kind == "started" else "ready" if kind in BL_READY_TYPES and not waits else None
         prio = it.get("priority")
         cards.append({"ref": ref, "uuids": {u for u in (it.get("id"), it.get("delivery_uuid")) if isinstance(u, str)}, "title": title,
                       "owners": {o.strip().lower() for o in re.split(r"[/,]", owner.group(1)) if o.strip()} if owner else set(),
                       "lane": lane, "prio": prio if isinstance(prio, int) and 1 <= prio <= 4 else 5,   # 0 é «sem prioridade»
-                      "since": _iso_z(it.get("startedAt") if kind == "started" else it.get("createdAt"))})
+                      "since": _iso_z(it.get("startedAt")) if kind == "started" else None, "born": _iso_z(it.get("createdAt")) or "~"})
     return {"cards": cards, "bad": bad, "truncated": bool(data.get("truncated")), "unreadable": len(data.get("unreadable") or [])}
 
 
@@ -259,21 +280,27 @@ def read_registry(core):
 def read_log(path, now):
     """Os PRs mergeados nas últimas 24 h em origin/main, e o que não se soube ler; None se não há git ou origin/main."""
     out = _run(["git", "-C", path, "log", "--first-parent", f"--since=@{int(now) - DAY_S}", f"--max-count={LOG_MAX}",
-                "--format=%x1e%ct%x1f%s%x1f%b", "refs/remotes/origin/main", "--"], None, 5)
+                "--format=%x1e%ct%x1f%h%x1f%p%x1f%s%x1f%b", "refs/remotes/origin/main", "--"], None, 5)
     common = _run(["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"], None, 5)
     if out is None or not common:
         return None
-    merges, plain, records = [], 0, out.split("\x1e")[1:]
+    merges, plain, records, slug, seen = [], 0, out.split("\x1e")[1:], slug_of(path), set()
     for rec in records:
-        when, subject, body = (rec.split("\x1f", 2) + ["", ""])[:3]
+        when, sha, parents, subject, body = (rec.split("\x1f", 4) + [""] * 4)[:5]
         merge, squash = MERGE_PR.match(subject), SQUASH_PR.fullmatch(subject)
         if merge:
-            title = next((ln for ln in body.splitlines() if ln.strip()), subject)
-            merges.append({"number": merge.group(1), "at": int(when), "title": title})
+            number, title = merge.group(1), next((ln for ln in body.splitlines() if ln.strip()), subject)
         elif squash:
-            merges.append({"number": squash.group(2), "at": int(when), "title": squash.group(1)})
+            number, title = squash.group(2), squash.group(1)
+        elif len(parents.split()) > 1:   # merge feito à mão, sem PR
+            number, title = None, subject
         else:
             plain += 1
+            continue
+        ref = pr_url(slug, number) if slug and number else sha
+        if (number or sha) not in seen:   # dois commits com o número do mesmo PR são um merge; o log traz o mais novo antes
+            seen.add(number or sha)
+            merges.append({"ref": ref, "at": int(when), "title": title})
     fetched = []   # o fetch feito numa worktree grava o FETCH_HEAD na pasta dela
     root = glob.escape(common.strip())
     for name in glob.glob(os.path.join(root, "FETCH_HEAD")) + glob.glob(os.path.join(root, "worktrees", "*", "FETCH_HEAD")):
@@ -396,39 +423,42 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     def add(kind, repo, ref, label, state, since):
         station, actor, _ = seats[repo]
         items.append({"id": calls.call_id(salt, f"work-{kind}", f"{ref}|{actor}"), "kind": kind, "station": station, "actor": actor,
-                      "ref": calls.clean(ref, calls.NAME_MAX), "label": calls.clean(label, calls.LABEL_MAX), "state": state, "since": since})
+                      "ref": calls.clean(ref, REF_MAX), "label": calls.clean(label, calls.LABEL_MAX), "state": state, "since": since})
 
     # cards: os do provider mais os locais que ainda não subiram
     card_src, cards, whole, every = provider_cards(core, reader.files, now, today)
     seen = {c["ref"] for c in every}, set().union(*(c["uuids"] for c in every)), {c["title"] for c in every}
     local = slow["local"]
     if local is None:
-        local_src, local_cards, whole = _source("local-card", "unmeasured", PENDING if pending else "o armazém local não pôde ser lido"), [], set()
+        local_status, local_why, local_cards, whole = "unmeasured", [f"armazém local: {PENDING if pending else 'não pôde ser lido'}"], [], set()
     else:
         gaps = _gaps(local)
-        local_src = _source("local-card", "degraded" if gaps else "measured", "; ".join(gaps), pulse._iso(slow["at"]), max(0, int(now - slow["at"])))
+        local_status, local_why = "degraded" if gaps else "measured", [f"armazém local: {g}" for g in gaps]
         local_cards = [c for c in local["cards"] if c["ref"] not in seen[0] and not c["uuids"] & seen[1] and c["title"] not in seen[2]]
         whole = set() if gaps else whole
-    by_seat, refs = {}, set()
-    for src, group in ((card_src, cards), (local_src, local_cards)):
-        lost = 0
-        for c in group:
-            if not c["lane"] or c["ref"] in refs:   # o card que mudou de faixa entre os dois caches vale pela em andamento, lida antes
-                continue
-            refs.add(c["ref"])
-            homes = {seats[r][1]: r for o in c["owners"] for r in labels.get(o, [])}
-            lost += not homes
-            for repo in homes.values():
-                by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
-        notes = [f"sem posto na cena: {lost}"] if lost else []
-        if not labels_ok and src["status"] != "unmeasured":
-            notes.append("os rótulos declarados não foram lidos")
-            src["status"] = "degraded" if src["status"] == "measured" else src["status"]
-        src["reason"] = "; ".join([x for x in (src["reason"], *notes) if x])
+    by_seat, refs, lost = {}, set(), 0
+    for c in cards + local_cards:
+        if not c["lane"] or c["ref"] in refs:   # o card que mudou de faixa entre os dois caches vale pela em andamento, lida antes
+            continue
+        refs.add(c["ref"])
+        homes = {seats[r][1]: r for o in c["owners"] for r in labels.get(o, [])}
+        lost += not homes
+        for repo in homes.values():
+            by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
+    if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
+        card_src.update(status="degraded", at=pulse._iso(slow["at"]), age_s=max(0, int(now - slow["at"])))
+    elif card_src["status"] == "measured" and (local_status != "measured" or not labels_ok):
+        card_src["status"] = "degraded"
+    if card_src["status"] != "unmeasured":
+        local_why += [] if labels_ok else ["os rótulos declarados não foram lidos"]
+        local_why += [f"sem posto na cena: {lost}"] if lost else []
+        local_why += ["desde quando o card está pronto não é medido"]
+        local_why += ["há card em andamento sem a hora em que começou"] if any(c["lane"] == "in_progress" and not c["since"] for c in cards + local_cards) else []
+    card_src["reason"] = "; ".join(x for x in (card_src["reason"], *local_why) if x)
     for repo, (_, actor, _) in seats.items():
         lanes = by_seat.get(repo, {"in_progress": [], "ready": []})
         lanes["in_progress"].sort(key=lambda c: (c["since"] or "~", c["ref"]))
-        lanes["ready"].sort(key=lambda c: (c["prio"], c["since"] or "~", c["ref"]))
+        lanes["ready"].sort(key=lambda c: (c["prio"], c["born"], c["ref"]))
         for lane, shown in (("in_progress", None), ("ready", READY_MAX)):
             if lane in whole and labels_ok:
                 totals[actor][lane] = len(lanes[lane])
@@ -437,15 +467,18 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
 
     # PRs abertos, de qualquer responsável
     pr_src, rows, scope = calls.read_census(census, now, foreign=False)
-    pr_src, opened, lost = {k: pr_src[k] for k in ("status", "at", "age_s", "reason")}, {}, 0
+    pr_src, opened, lost, torn = _source("pr", *(pr_src[k] for k in ("status", "reason", "at", "age_s"))), {}, 0, 0
     for r in rows:
-        slug, _, number = r["ref"].rpartition("#")
-        repo = core.repo if slug == "PR" else slug.rpartition("/")[2]
-        if repo in seats:
-            opened.setdefault(repo, []).append(r)
-            add("pr", repo, f"{repo}#{number}", r["label"], "open", r["since"] if calls.ISO_RE.fullmatch(r["since"]) else None)
-        else:
+        own = r["ref"].startswith("PR#")
+        ref = PR_REF.fullmatch(f"{core.slug}{r['ref'][2:]}" if own else r["ref"])
+        repo = core.repo if own else ref and ref.group(1).rpartition("/")[2]
+        if not ref:
+            torn += 1
+        elif repo not in seats:
             lost += 1
+        elif pr_url(*ref.groups()) not in opened.setdefault(repo, set()):   # o repo pedido duas vezes não conta em dobro
+            opened[repo].add(pr_url(*ref.groups()))
+            add("pr", repo, pr_url(*ref.groups()), r["label"], "open", None)
     if scope:
         asked, foreign = int(scope[1].partition("/")[2]), foreign_repos(census)
         zero = {core.repo} | {f.rpartition("/")[2] for f in foreign or ()}   # sem linha, só é zero o repo que o censo pediu e mediu
@@ -454,6 +487,11 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         for repo, (_, actor, _) in seats.items():
             n = len(opened.get(repo, []))
             totals[actor]["prs"] = n if 0 < n < GH_PAGE or (not n and repo in zero) else None
+        pr_src["reason"] += "; o censo não diz se o PR é rascunho nem desde quando está aberto"
+    if torn:
+        pr_src.update(status="stale" if pr_src["status"] == "stale" else "degraded", reason=f"{pr_src['reason']}; PR sem URL conhecida: {torn}")
+        for repo in {core.repo} & set(seats):   # o PR próprio sem o remote do core cai aqui: o total dele não se sabe
+            totals[seats[repo][1]]["prs"] = None
     if lost:
         pr_src["reason"] += f"; sem posto na cena: {lost}"
 
@@ -467,7 +505,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         old, plain = sum(a != "measured" for a in ages.values()), sum(bool(log["plain"]) for log in read.values())
         notes = [f"postos lidos: {len(read)} de {len(seats)}"]
         notes += ["registro de posse não lido"] if slow["paths"] is None else []
-        notes += [f"com o último fetch velho: {old}"] if old else []
+        notes += ["há posto com o último fetch velho"] if old else []
         notes += [f"com commit sem número de PR: {plain}"] if plain else []
         stamps = [log["fetched"] for log in read.values() if log["fetched"] is not None]
         partial = len(read) < len(seats) or slow["paths"] is None or old or plain or any(log["full"] for log in read.values())
@@ -477,13 +515,13 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             recent = sorted((m for m in log["merges"] if m["at"] >= now - DAY_S), key=lambda m: -m["at"])
             totals[seats[repo][1]]["merged_24h"] = None if log["plain"] or log["full"] else len(recent)
             for m in recent[:MERGED_MAX]:
-                add("merge", repo, f"{repo}#{m['number']}", m["title"], "merged", pulse._iso(m["at"]).replace("+00:00", "Z"))
-    return {"sources": [card_src, local_src, {"kind": "pr", **pr_src}, merge_src], "items": items, "totals": totals}
+                add("merge", repo, m["ref"], m["title"], "merged", pulse._iso(m["at"]).replace("+00:00", "Z"))
+    return {"sources": [card_src, pr_src, merge_src], "items": items, "totals": totals}
 
 
 def signature(work):
-    """O que muda a revisão do /api/state: tudo, menos as idades e a hora da leitura do armazém local, que muda a cada minuto."""
-    src = [{k: v for k, v in s.items() if k != "age_s" and not (k == "at" and s["kind"] == "local-card")} for s in work["sources"]]
+    """O que muda a revisão do /api/state: tudo, menos a idade e a hora de cada fonte. Reler o mesmo dado não redesenha."""
+    src = [{k: v for k, v in s.items() if k not in ("age_s", "at")} for s in work["sources"]]
     return json.dumps([src, work["items"], work["totals"]], ensure_ascii=False, sort_keys=True)
 
 

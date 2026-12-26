@@ -85964,11 +85964,11 @@ print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(ge
       local got="$(_sc_code "${u}/") $(_sc_code -H "Host: evil.example:${p}" "${u}/") $(_sc_code -X POST "${u}/api/state") $(_sc_code -X PUT "${u}/") $(_sc_code -X DELETE "${u}/") $(_sc_code --path-as-is "${u}/../scene_lint.py")"
       if [ "${got}" = "200 403 405 405 405 404" ]; then record_pass "scene: (l) visor: GET 200, Host estranho 403, POST/PUT/DELETE 405, caminho fora da lista 404"
       else record_fail "scene: (l)" "esperado «200 403 405 405 405 404», veio «${got}»"; fi
-      # (m) polling por revisão (KG-116): ?sig=<a mesma> devolve só {same, age_s, calls_ages}, sem corpo de estado; ?sig ausente e
+      # (m) polling por revisão (KG-116): ?sig=<a mesma> devolve só {same, age_s, calls_ages, work_ages}, sem corpo de estado; ?sig ausente e
       #     ?sig diferente devolvem o estado inteiro com a rev; e a cena pública não leva o binding
       local body; body="$(_sc_sig_probe "${u}")"
-      if [ "${body}" = "age_s,calls_ages,same|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
-      else record_fail "scene: (m)" "esperado «age_s,calls_ages,same|full|full», veio «${body}»"; fi
+      if [ "${body}" = "age_s,calls_ages,same,work_ages|full|full" ]; then record_pass "scene: (m) /api/state: sig igual dá {same:true} sem corpo; sig ausente e sig diferente dão o estado inteiro"
+      else record_fail "scene: (m)" "esperado «age_s,calls_ages,same,work_ages|full|full», veio «${body}»"; fi
       body="$(curl -s -m 5 "${u}/api/scene")"
       if grep -q 'binding\|demo-core' <<< "${body}"; then record_fail "scene: (m) cena pública" "/api/scene vaza binding ou repo"
       else record_pass "scene: (m) /api/scene não leva o binding nem o nome do repo"; fi
@@ -86166,7 +86166,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
       rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
         _sc_srv_up "${sb}/mutsig/scene_server.py"; mgot="$(_sc_sig_probe "$(cat "${sb}/url")")"; _sc_srv_down
-        if [ "${mgot}" != "age_s,calls_ages,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
+        if [ "${mgot}" != "age_s,calls_ages,same,work_ages|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
         else record_fail "scene: (${mid}) mutante" "sobreviveu ou não subiu: «${mgot}»"; fi
       else record_fail "scene: (${mid})" "âncora do mutante não casou 1 vez no scene_server.py"; fi
     done
@@ -88597,7 +88597,7 @@ def fetched(repo, age=60, where=".git/FETCH_HEAD"):
 def pr(n, title): return f"Merge pull request #{n} from dono/ramo\n\n{title}"
 R = {}
 for name in ("demo-core", "demo-hub", "demo-ops", "demo-curation"):
-    R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
+    R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); git(R[name], "config", "remote.origin.url", f"https://usuario:segredo@github.com/dono/{name}.git"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
 fed = os.path.join(R["demo-core"], "docs/evolution/federation"); os.makedirs(fed)
 open(os.path.join(fed, "members.yaml"), "w").write("members:\n" + "".join(
     f"  - id: {n}\n    kind: adopter\n    owner_session: {n}\n    remote: github.com/dono/{n}\n    local_path: {R[n]}\n" for n in ("demo-hub", "demo-ops", "demo-curation")))
@@ -88624,15 +88624,25 @@ def state(): return A.resolve(scene, tsv, now=NOW)[0]
 def run(**kw):
     rd = W.Reader(R["demo-core"]); return W.project(scene, state(), None, NOW, **{"operator": True, "reader": rd, "slow": W.read_slow(rd.core, NOW), **kw})
 def src(d, kind): return next(s for s in d["sources"] if s["kind"] == kind)
+def url(repo, n): return f"https://github.com/dono/{repo}/pull/{n}"
 def got(d, kind, actor=None): return [(i["ref"], i["state"]) for i in d["items"] if i["kind"] == kind and actor in (None, i["actor"])]
 def tot(d, actor, key): return d["totals"][actor][key]
 def shape(d): return scene_lint.shape_errors(d, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
 def names(d): return {i["ref"] for i in d["items"]}
 ok = False
-if check == "shape":   # as quatro fontes medidas, com o id de ator e o posto que a cena usa
+if check == "shape":   # uma fonte por tipo, com o id de ator e o posto que a cena usa; `since` só onde a fonte o sabe, e o motivo diz onde não
     commit(R["demo-hub"], pr(5, "novo"), 600); d = run(); where = {a["id"]: a["station"] for a in state()["actors"]}
-    ok = not shape(d) and [s["status"] for s in d["sources"]] == ["measured"] * 4 and got(d, "card") == [("X-1", "in_progress"), ("X-2", "ready"), ("K-1", "ready")] and {i["kind"] for i in d["items"]} == {"card", "pr", "merge"} \
-        and all(where[i["actor"]] == i["station"] for i in d["items"]) and set(d["totals"]) == set(where) and all(i["since"] for i in d["items"])
+    ok = not shape(d) and [(s["kind"], s["machine"], s["status"]) for s in d["sources"]] == [(k, None, "measured") for k in ("card", "pr", "merge")] and got(d, "card") == [("X-1", "in_progress"), ("X-2", "ready"), ("K-1", "ready")] and {i["kind"] for i in d["items"]} == {"card", "pr", "merge"} \
+        and all(where[i["actor"]] == i["station"] for i in d["items"]) and set(d["totals"]) == set(where) and {i["state"]: bool(i["since"]) for i in d["items"]} == {"in_progress": True, "ready": False, "open": False, "merged": True} \
+        and "está pronto não é medido" in src(d, "card")["reason"] and "rascunho nem desde quando" in src(d, "pr")["reason"] and "segredo" not in json.dumps(d)
+elif check == "ids":   # opaco, único no bloco e o mesmo depois de reiniciar com o mesmo sal; com outro sal, outro
+    commit(R["demo-hub"], pr(5, "a"), 600); commit(R["demo-hub"], "feat: b (#6)", 500); a, b, c = (run(salt=x) for x in (b"s", b"s", b"t")); ids = [i["id"] for i in a["items"]]
+    ok = len(ids) == len(set(ids)) == 7 and ids == [i["id"] for i in b["items"]] and not set(ids) & {i["id"] for i in c["items"]} and not shape(a)
+elif check == "unknown-state":   # estado que não conheço: o item sai, a fonte degrada e o total não se sabe; o fechado é conhecido
+    put("backlog-cache", [card("X-2", "[core] a"), card("X-3", "[core] b", "completed")]); a = run(); put("backlog-cache", [card("X-2", "[core] a"), card("X-3", "[core] b", "outro")]); b = run()
+    ok = src(a, "card")["status"] == "measured" and src(b, "card")["status"] == "degraded" and "X-3" not in names(a) | names(b) and tot(a, "core", "ready") == 1 and tot(b, "core", "ready") is None
+elif check == "since-local":   # o armazém local não guarda a hora de início: null, dito no motivo
+    local([card("K-1", "[core] a", "started", startedAt=None)]); d = run(); ok = [i["since"] for i in d["items"] if i["ref"] == "K-1"] == [None] and "sem a hora em que começou" in src(d, "card")["reason"]
 elif check == "id-forms":   # id fora da forma reprova no contrato
     d = run(); d["items"][0]["id"] = "X-1"; ok = bool(shape(d))
 elif check == "public":   # o padrão: nada, e nenhuma fonte é lida
@@ -88650,7 +88660,7 @@ elif check == "waits":   # espera declarada não é pronto, como no pulso
     d = run(); ok = [r for r, s in got(d, "card", "core") if s == "ready"] == ["X-4"]
 elif check == "two-owners":   # «[a/b]» vale para os dois, com ids diferentes; sem dono ou sem posto só conta no motivo
     put("backlog-cache", [card("X-2", "[demo-hub/demo-ops] dois"), card("X-3", "sem dono"), card("X-4", "[fora] outro")]); d = run(); two = [i for i in d["items"] if i["ref"] == "X-2"]
-    ok = sorted(i["actor"] for i in two) == ["hub", "ops"] and len({i["id"] for i in two}) == 2 and not names(d) & {"X-3", "X-4"} and src(d, "card")["reason"] == "sem posto na cena: 2"
+    ok = sorted(i["actor"] for i in two) == ["hub", "ops"] and len({i["id"] for i in two}) == 2 and not names(d) & {"X-3", "X-4"} and "sem posto na cena: 2" in src(d, "card")["reason"]
 elif check == "owners-tsv":   # a linha do owners.tsv vence o rótulo derivado; ilegível degrada e deixa o total em null
     open(os.path.join(baton, "owners.tsv"), "w").write("demo-ops\toperação\n# x\n"); put("backlog-cache", [card("X-2", "[demo-ops] a"), card("X-3", "[operação] b")])
     open(os.path.join(baton, "owners.tsv"), "w").write("demo-ops\tops-desk\n"); put("backlog-cache", [card("X-2", "[demo-ops] a"), card("X-3", "[ops-desk] b")]); d = run(); ok = got(d, "card", "ops") == [("X-3", "ready")]
@@ -88662,14 +88672,15 @@ elif check == "sent":   # o card local que já subiu, pelo uuid ou pelo título,
     put("backlog-cache", [card("X-2", "[core] pronto"), card("X-5", "[core] espera · maestro")])
     local([card("K-1", "[core] renomeado", delivery_uuid="uuid-X-2"), card("K-2", "[core] andando"), card("K-3", "[core] espera · maestro".replace(" · maestro", "")), card("K-4", "[core] pronto")])
     d = run(); ok = names(d) & {"K-1", "K-2", "K-3", "K-4"} == {"K-3"} and tot(d, "core", "ready") == 2
-elif check == "card-missing":   # sem cache nenhum: não medido, total null; só um deles: parcial, e o total do outro vale
+elif check == "card-missing":   # só um dos caches: parcial, e o total do outro vale; nenhum: ficam os do armazém local; sem ele também, não medido
     os.unlink(cache("wip-cache")); d = run(); ok = src(d, "card")["status"] == "degraded" and tot(d, "core", "in_progress") is None and tot(d, "core", "ready") == 1
-    os.unlink(cache("backlog-cache")); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and tot(d, "core", "ready") is None and names(d) & {"X-1", "X-2"} == set()
+    os.unlink(cache("backlog-cache")); d = run(); ok = ok and src(d, "card")["status"] == "degraded" and src(d, "card")["at"] and tot(d, "core", "ready") is None and names(d) & {"X-1", "X-2", "K-1"} == {"K-1"}
+    local([], raw="{"); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and got(d, "card") == []
 elif check == "card-shape":   # forma desconhecida é não medido; linha torta degrada, e o total dela é null
     ok = True
     for raw in ("{", "[]", '{"issues": {}}', "[" * 200000):
-        put("wip-cache", [], raw=raw); put("backlog-cache", [], raw=raw); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and not names(d) & {"X-1", "X-2"}
-    put("wip-cache", []); put("backlog-cache", [card("X-2", "[core] a"), 7, {"identifier": "X-9"}]); d = run()
+        put("wip-cache", [], raw=raw); put("backlog-cache", [], raw=raw); local([], raw="{"); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and not names(d) & {"X-1", "X-2"}
+    local([]); put("wip-cache", []); put("backlog-cache", [card("X-2", "[core] a"), 7, {"identifier": "X-9"}]); d = run()
     ok = ok and src(d, "card")["status"] == "degraded" and "2 card(s) fora da forma" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") == 0 and "X-2" in names(d)
 elif check == "card-stale":   # velha mantém os itens, com a hora da mais antiga; a do futuro não é fresca
     put("wip-cache", [card("X-1", "[core] a", "started")], age=9000); d = run(); s = src(d, "card"); ok = s["status"] == "stale" and s["age_s"] == 9000 and "X-1" in names(d)
@@ -88677,11 +88688,15 @@ elif check == "card-stale":   # velha mantém os itens, com a hora da mais antig
 elif check == "card-truncated":
     put("backlog-cache", [card("X-2", "[core] a")], truncated=True); d = run(); ok = src(d, "card")["status"] == "degraded" and tot(d, "core", "ready") is None and "X-2" in names(d)
 elif check == "local-fails":   # sem o armazém local, o total de cards não se sabe, mas os do provider ficam
-    local([], raw="{"); d = run(); ok = src(d, "local-card")["status"] == "unmeasured" and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") is None and "X-2" in names(d)
-    local([card("K-1", "[core] a")], unreadable=["K-9"]); d = run(); ok = ok and src(d, "local-card")["status"] == "degraded" and tot(d, "core", "ready") is None and "K-1" in names(d)
+    local([], raw="{"); d = run(); ok = src(d, "card")["status"] == "degraded" and "armazém local: não pôde ser lido" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") is None and "X-2" in names(d)
+    local([card("K-1", "[core] a")], unreadable=["K-9"]); d = run(); ok = ok and src(d, "card")["status"] == "degraded" and "armazém local: 1 card" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and "K-1" in names(d)
 elif check == "pr-any":   # de qualquer responsável, no posto do repo; o repo que o censo não pediu é null, e o pedido sem linha é 0
-    d = run(); ok = sorted(got(d, "pr")) == [("demo-core#7", "open"), ("demo-hub#9", "open")] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 1 and tot(d, "ops", "prs") is None
+    d = run(); ok = sorted(got(d, "pr")) == [(url("demo-core", 7), "open"), (url("demo-hub", 9), "open")] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 1 and tot(d, "ops", "prs") is None
     census([row("dono/fora#1")], foreign="dono/demo-hub\n"); d = run(); ok = ok and got(d, "pr") == [] and "sem posto na cena: 1" in src(d, "pr")["reason"] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 0
+elif check == "pr-url":   # o repo pedido duas vezes conta uma; sem o remote do core, o PR próprio não tem URL, não entra, e o total é null
+    census([row("PR#7"), row("dono/demo-core#7", "maestro-com-!"), row("dono/demo-hub#9")]); d = run(); ok = tot(d, "core", "prs") == 1 and len(got(d, "pr")) == 2
+    git(R["demo-core"], "config", "remote.origin.url", "/srv/demo-core.git"); census([row("PR#7"), row("dono/demo-hub#9")]); d = run()
+    ok = ok and got(d, "pr") == [(url("demo-hub", 9), "open")] and src(d, "pr")["status"] == "degraded" and "PR sem URL conhecida: 1" in src(d, "pr")["reason"] and tot(d, "core", "prs") is None and tot(d, "hub", "prs") == 1
 elif check == "pr-partial":   # em parte: degradada, e quem não tem linha não é zero
     census([row("PR#7")], done="PARTIAL", scope="1/2"); d = run(); ok = src(d, "pr")["status"] == "degraded" and tot(d, "core", "prs") == 1 and tot(d, "hub", "prs") is None
     census([row("PR#7")], scope="3/3"); d = run(); ok = ok and tot(d, "hub", "prs") is None
@@ -88694,9 +88709,14 @@ elif check == "pr-missing":
 elif check == "merge-top":   # 3 por posto, o mais novo primeiro, só das últimas 24 h; o total diz todos, squash incluso
     for n, age in ((2, 90000), (3, 5000), (4, 4000), (5, 3000)): commit(R["demo-hub"], pr(n, f"t{n}"), age)
     commit(R["demo-hub"], "feat: junto (#6)", 2000); d = run(); m = [i for i in d["items"] if i["kind"] == "merge"]
-    ok = [i["ref"] for i in m] == ["demo-hub#6", "demo-hub#5", "demo-hub#4"] and [i["label"] for i in m] == ["feat: junto", "t5", "t4"] and tot(d, "hub", "merged_24h") == 4 and tot(d, "ops", "merged_24h") == 0 and m[0]["since"] == iso(NOW - 2000)
+    ok = [i["ref"] for i in m] == [url("demo-hub", n) for n in (6, 5, 4)] and [i["label"] for i in m] == ["feat: junto", "t5", "t4"] and tot(d, "hub", "merged_24h") == 4 and tot(d, "ops", "merged_24h") == 0 and m[0]["since"] == iso(NOW - 2000)
     rd = W.Reader(R["demo-core"]); late = W.project(scene, state(), None, NOW + 84000, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW))   # a leitura guardada envelhece: a janela é a do pedido
-    ok = ok and got(late, "merge") == [("demo-hub#6", "merged")] and tot(late, "hub", "merged_24h") == 1
+    ok = ok and got(late, "merge") == [(url("demo-hub", 6), "merged")] and tot(late, "hub", "merged_24h") == 1
+elif check == "merge-ref":   # o merge à mão entra pelo sha curto; dois commits do mesmo PR são um; sem remote, o sha
+    r = R["demo-hub"]; commit(r, pr(5, "t"), 900); tree, top = git(r, "rev-parse", "HEAD^{tree}"), git(r, "rev-parse", "HEAD"); hand = git(r, "commit-tree", tree, "-p", top, "-p", git(r, "rev-parse", "HEAD~1"), "-m", "Merge branch x", at=NOW - 800)
+    git(r, "reset", "-q", "--hard", hand); commit(r, "fix: de novo (#5)", 700); d = run(); short = git(r, "rev-parse", "--short", hand)
+    ok = got(d, "merge", "hub") == [(url("demo-hub", 5), "merged"), (short, "merged")] and tot(d, "hub", "merged_24h") == 2 and src(d, "merge")["status"] == "measured"
+    git(r, "config", "remote.origin.url", "/srv/x.git"); ok = ok and got(run(), "merge", "hub")[0][0] == git(r, "rev-parse", "--short", "HEAD")
 elif check == "merge-plain":   # commit sem número: não dá para saber se veio de um PR, o total é null e a fonte degrada
     commit(R["demo-hub"], pr(5, "t"), 500); commit(R["demo-hub"], "docs: direto", 400); commit(R["demo-ops"], "docs: antigo", 2 * 86400); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "hub", "merged_24h") is None and len(got(d, "merge", "hub")) == 1 and tot(d, "ops", "merged_24h") == 0
 elif check == "merge-fetch":   # a hora é a do fetch mais antigo; o fetch de uma worktree conta; um velho degrada, todos velhos é stale
@@ -88717,7 +88737,7 @@ elif check == "clean":   # título de fora: sem controle nem invisível, e corta
     put("wip-cache", [card("X-1", "[core] a\x1b[31m\u202eb\ud83d " + "x" * 900, "started")]); census([row("PR#7", title="t\u202e" + "y" * 900)]); d = run()
     text = json.dumps(d, ensure_ascii=False); ok = not any(c in "\x1b\u202e" or "\ud800" <= c <= "\udfff" for c in text) and max(len(i["label"]) for i in d["items"]) <= C.LABEL_MAX
 elif check == "no-core":   # fora de um repo não se adivinha o cache
-    rd = W.Reader(root); d = W.project(scene, state(), None, NOW, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW)); ok = {s["kind"]: s["status"] for s in d["sources"]} == {"card": "unmeasured", "local-card": "unmeasured", "pr": "measured", "merge": "unmeasured"}
+    rd = W.Reader(root); d = W.project(scene, state(), None, NOW, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW)); ok = {s["kind"]: s["status"] for s in d["sources"]} == {"card": "unmeasured", "pr": "degraded", "merge": "unmeasured"}
 elif check == "pulse-rules":   # as regras copiadas são as do baton-pulse.sh, e o nome do cache é o que ele dá
     sh, py = open(pulse_sh, encoding="utf-8").read().split("\n"), open(os.path.join(scdir, "scene_work.py"), encoding="utf-8").read().split("\n")
     pick = lambda lines, v: [ln for ln in lines if ln.startswith(v + " = ")]
@@ -88738,9 +88758,9 @@ elif check == "slow-cache":   # uma leitura por vez, sem segurar o pedido; a vel
     ok = a == [None, None] and took < 1 and b == 1 and one == 1 and old == 1 and new == 2 and gone is None and len(n) == 3
 elif check == "pending":   # antes da primeira leitura cara, a fonte diz isso e o total é null
     rd = W.Reader(R["demo-core"]); rd.slow = lambda: None; d = W.project(scene, state(), None, NOW, operator=True, reader=rd)
-    ok = [src(d, k)["reason"] for k in ("local-card", "merge")] == [W.PENDING] * 2 and tot(d, "core", "ready") is None and tot(d, "core", "merged_24h") is None and "X-1" in names(d)
-elif check == "signature":   # a idade e a hora do armazém local não mudam a revisão; um total muda
-    a, b, c, e = run(), run(), run(), run(); src(b, "local-card").update(at="x", age_s=9); src(c, "card")["at"] = "x"; e["totals"]["core"]["ready"] = 99; s = W.signature
+    ok = W.PENDING in src(d, "card")["reason"] and src(d, "card")["status"] == "degraded" and src(d, "merge")["reason"] == W.PENDING and tot(d, "core", "ready") is None and tot(d, "core", "merged_24h") is None and "X-1" in names(d)
+elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
+    a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
 elif check.startswith("server-"):
     import scene_server
@@ -88755,12 +88775,12 @@ elif check.startswith("server-"):
             time.sleep(0.05)
         return d
     if check == "server-operator":
-        d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", "demo-core#7", "demo-hub#9"} and not shape(w)
+        d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", url("demo-core", 7), url("demo-hub", 9)} and not shape(w)
     elif check == "server-public":   # nem título, nem id, nem repo, nem número: o bloco público é constante
         d = serve()(); ok = d["work"] == W.unmeasured(W.PUBLIC) and serve(demo=True, operator=True)()["work"] == W.unmeasured(C.DEMO)
-    elif check == "server-rev":   # card novo redesenha; sem mudança, a resposta curta traz as idades só ao operador
-        get = serve(operator=True); rev = full(get)["rev"]; same = get("?sig=" + rev); put("wip-cache", [card("X-8", "[core] novo", "started")], age=30); d = get("?sig=" + rev); pub = serve(); short = pub("?sig=" + pub()["rev"])
-        ok = same.get("same") is True and len(same["work_ages"]) == 4 and "X-8" in names(d.get("work", {"items": []})) and short.get("same") is True and "work_ages" not in short
+    elif check == "server-rev":   # card novo redesenha; o mesmo dado regravado não; a resposta curta traz as idades, na ordem das fontes
+        get = serve(operator=True); rev = full(get)["rev"]; put("wip-cache", [card("X-1", "[core] andando", "started")], age=400); same = get("?sig=" + rev); put("wip-cache", [card("X-8", "[core] novo", "started")], age=30); d = get("?sig=" + rev); pub = serve(); short = pub("?sig=" + pub()["rev"])
+        ok = same.get("same") is True and len(same.get("work_ages", [])) == 3 and same["work_ages"][0] >= 400 and "X-8" in names(d.get("work", {"items": []})) and short.get("same") is True and short["work_ages"] == [None] * 3
     elif check == "server-fails":
         def boom(*a, **k): raise KeyError("texto-secreto")
         W.seats_of = boom
@@ -88776,7 +88796,7 @@ WORKPY
   }
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
-  for kw_c in shape id-forms public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
+  for kw_c in shape ids id-forms unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
@@ -88803,7 +88823,22 @@ wip-all~scene_work.py~(("in_progress", None)~(("in_progress", 3)
 waits~scene_work.py~BL_READY_TYPES and not waits~BL_READY_TYPES
 waits~scene_work.py~_future(it.get("dueDate"), today) and~True and
 two-owners~scene_work.py~f"{ref}|{actor}"~ref
-two-owners~scene_work.py~            lost += not homes\n~
+two-owners~scene_work.py~        lost += not homes\n~
+shape~scene_work.py~"machine": None, ~
+shape~scene_work.py~["desde quando o card está pronto não é medido"]~[]
+shape~scene_work.py~"since": _iso_z(it.get("startedAt")) if kind == "started" else None~"since": _iso_z(it.get("startedAt") or it.get("createdAt"))
+shape~scene_work.py~"; o censo não diz se o PR é rascunho nem desde quando está aberto"~""
+ids~scene_work.py~calls.call_id(salt,~calls.call_id(os.urandom(8),
+ids~scene_work.py~calls.call_id(salt,~calls.call_id(b"x",
+unknown-state~scene_work.py~    if kind != "started" and kind not in BL_READY_TYPES + CLOSED_TYPES:~    if False:
+unknown-state~scene_work.py~BL_READY_TYPES + CLOSED_TYPES:~BL_READY_TYPES:
+since-local~scene_work.py~["há card em andamento sem a hora em que começou"]~[]
+pr-url~scene_work.py~            torn += 1\n~            pass\n
+pr-url~scene_work.py~        elif pr_url(*ref.groups()) not in opened.setdefault(repo, set()):~        elif opened.setdefault(repo, set()) is not None:
+pr-url~scene_work.py~            totals[seats[repo][1]]["prs"] = None~            pass
+merge-ref~scene_work.py~        if (number or sha) not in seen:~        if True:
+merge-ref~scene_work.py~        elif len(parents.split()) > 1:~        elif False:
+merge-ref~scene_work.py~if slug and number else sha~if number else sha
 two-owners~scene_work.py~re.split(r"[/,]", owner.group(1))~[owner.group(1)]
 owners-tsv~scene_work.py~{own} if own else~{own, repo} if own else
 owners-tsv~scene_work.py~        ok = False\n    sids~        pass\n    sids
@@ -88813,13 +88848,13 @@ sent~scene_work.py~ and c["title"] not in seen[2]~
 card-missing~scene_work.py~            worst.append("degraded")\n~
 card-missing~scene_work.py~            if lane in whole and labels_ok:~            if labels_ok:
 card-shape~scene_work.py~ or not isinstance(data.get("issues"), list):\n        return None~:\n        return None\n    if not isinstance(data.get("issues"), list): data["issues"] = []\n    if False: return None
-card-shape~scene_work.py~            bad += 1\n~
+card-shape~scene_work.py~            bad += 1\n            continue\n        kind, title~            continue\n        kind, title
 card-stale~scene_work.py~("stale" if age > pulse.DEFAULT_STALE_AFTER else "measured")~"measured"
 card-stale~scene_work.py~    if age < -pulse.CLOCK_SKEW_S:~    if False:
 card-truncated~scene_work.py~"truncated": bool(data.get("truncated"))~"truncated": False
-local-fails~scene_work.py~"o armazém local não pôde ser lido"), [], set()~"o armazém local não pôde ser lido"), [], whole
+local-fails~scene_work.py~'não pôde ser lido'}"], [], set()~'não pôde ser lido'}"], [], whole
 local-fails~scene_work.py~        whole = set() if gaps else whole\n~
-pr-any~scene_work.py~            lost += 1\n~            pass\n
+pr-any~scene_work.py~            lost += 1\n        elif~            pass\n        elif
 pr-any~scene_work.py~0 < n < GH_PAGE or (not n and repo in zero)~n < GH_PAGE
 pr-partial~scene_work.py~scope[0] != "MEASURED" or asked~False or asked
 pr-partial~scene_work.py~ or asked != 1 + len(foreign or ())~
@@ -88830,7 +88865,7 @@ merge-top~scene_work.py~recent[:MERGED_MAX]~recent
 merge-top~scene_work.py~key=lambda m: -m["at"])~key=lambda m: m["at"])
 merge-top~scene_work.py~ if m["at"] >= now - DAY_S)~)
 merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
-merge-top~scene_work.py~        elif squash:~        elif False:
+merge-top~scene_work.py~        elif squash:~        elif None:
 merge-plain~scene_work.py~None if log["plain"] or log["full"]~None if log["full"]
 merge-plain~scene_work.py~or old or plain or any~or old or any
 merge-fetch~scene_work.py~ + glob.glob(os.path.join(root, "worktrees", "*", "FETCH_HEAD"))~
@@ -88847,14 +88882,16 @@ slow-cache~scene_work.py~if not self.busy and (~if (
 slow-cache~scene_work.py~ - self.last[0] < SLOW_KEEP else~ - self.last[0] < 9e9 else
 slow-cache~scene_work.py~ - self.last[0] >= SLOW_TTL):~ - self.last[0] >= 9e9):
 slow-cache~scene_work.py~args=(now,), daemon=True).start()~args=(now,), daemon=True).start(); self.lock.release(); time.sleep(1.2); self.lock.acquire()
-pending~scene_work.py~PENDING if pending else "o armazém~"" if pending else "o armazém
-signature~scene_work.py~ and not (k == "at" and s["kind"] == "local-card")~
+pending~scene_work.py~{PENDING if pending else 'não~{'' if pending else 'não
+signature~scene_work.py~k not in ("age_s", "at")~k != "age_s"
+server-rev~scene_work.py~k not in ("age_s", "at")~k != "age_s"
+signature~scene_work.py~[src, work["items"]~[work["items"]
 signature~scene_work.py~work["items"], work["totals"]]~work["items"]]
 server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operator
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo, operator=True, salt=salt
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt
 server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
-server-rev~scene_server.py~                    if operator:\n                        payload["work_ages"]~                    if True:\n                        payload["work_ages"]
+server-rev~scene_server.py~                    payload["work_ages"] = work_ages\n~
 server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})
 KW
   fi

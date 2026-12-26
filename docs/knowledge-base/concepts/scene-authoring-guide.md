@@ -304,8 +304,8 @@ tirado da URL.
 - **ETag e gzip:** `If-None-Match` igual responde 304 sem corpo. Com `Accept-Encoding: gzip` e corpo de 256 bytes
   ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
 - **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
-  `{"same": true, "age_s": N, "calls_ages": [...]}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
-  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, e o `calls` e o `work` sem as idades. Com `--operator`, a resposta curta traz também `work_ages`.
+  `{"same": true, "age_s": N, "calls_ages": [...], "work_ages": [...]}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
+  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, o `calls` sem as idades, e o `work` sem as idades nem as horas de leitura.
 - **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
   porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
 - **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
@@ -318,7 +318,8 @@ O `/api/state` leva `work`, projetado por `scene_work.py`, só com `--operator`.
 chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-work.v1.schema.json`.
 
 ```json
-{"sources": [{"kind": "card", "status": "measured", "at": "2026-12-26T15:15:18+00:00", "age_s": 135, "reason": "sem posto na cena: 2"}],
+{"sources": [{"kind": "card", "machine": null, "status": "measured", "at": "2026-12-26T15:15:18+00:00", "age_s": 135,
+              "reason": "sem posto na cena: 2; desde quando o card está pronto não é medido"}],
  "items": [{"id": "528dae4ede0075d1", "kind": "card", "station": "sessions/hub", "actor": "hub", "ref": "X-12",
             "label": "[demo-hub] …", "state": "in_progress", "since": "2026-12-26T14:00:00Z"}],
  "totals": {"hub": {"in_progress": 1, "ready": 5, "prs": 0, "merged_24h": null}}}
@@ -326,14 +327,19 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
 
 | Fonte | De onde vem | O que entra em `items` |
 |---|---|---|
-| `card` | os caches do `baton-pulse.sh`: `wip-cache-<repo>.json` (em andamento) e `backlog-cache-<repo>.json` (prontos) | todos os `in_progress` e até 3 `ready` por posto, por prioridade |
-| `local-card` | `quota-fallback.py local.pending`: os cards da queda por cota que ainda não subiram | o mesmo, com `kind: card`; o que já está no provider (uuid, id ou título) não conta de novo |
+| `card` | os caches do `baton-pulse.sh`, `wip-cache-<repo>.json` (em andamento) e `backlog-cache-<repo>.json` (prontos), mais os cards da queda por cota que ainda não subiram (`quota-fallback.py local.pending`); o que já está no provider (uuid, id ou título) não conta de novo | todos os `in_progress` e até 3 `ready` por posto, por prioridade |
 | `pr` | o censo que a fonte `merge` do `calls` lê, com PR de qualquer responsável | todos os abertos do repo do posto |
 | `merge` | `git log` de `origin/main` no checkout do posto, achado pelo `ownership.sh list` | os das últimas 24 h, até 3 por posto, o mais novo primeiro |
 
-- **`null` em `totals` é «não medido», nunca zero.** Sai `null` o total de card sem uma das duas fontes, ou com lista cortada
-  ou torta; o de PR do repo que o censo não pediu ou não mediu; e o de merge do posto sem checkout no registro, ou com
-  commit em `origin/main` sem número de PR (não dá para saber se veio de um).
+- **`id`** é opaco, com o mesmo sal do `calls`: único no bloco e estável entre leituras e reinícios.
+- **`ref`** é o id do card, ou a URL https do PR (até 200 caracteres). O commit de merge sem PR leva o sha curto. O PR sem
+  URL conhecida não entra, e a fonte sai `degraded`.
+- **`state`:** card `in_progress` ou `ready`; PR `open` (`draft` está reservado: o censo não diz se é rascunho); merge
+  `merged`. Card de estado desconhecido não entra, e a fonte sai `degraded`.
+- **`since`** é desde quando o item está naquele estado, ou `null`. Hoje só o têm o merge e o card em andamento do provider.
+- **`null` em `totals` é «não medido», nunca zero.** Sai `null` o total de card sem o provider ou sem o armazém local, ou com
+  lista cortada ou torta; o de PR do repo que o censo não pediu ou não mediu; e o de merge do posto sem checkout no registro, ou com
+  commit comum em `origin/main` sem número de PR (não dá para saber se veio de um).
 - **Dono do card:** o prefixo do título, e «[a/b]» vale para os dois. O rótulo do posto segue o pulso: a linha do
   `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. «Pronto» também é o do pulso, e a
   bancada compara as regras dos dois arquivos.
@@ -341,10 +347,11 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
 - **A hora do `merge` é a do fetch mais antigo** entre os postos. Posto com fetch velho (acima de 25 min) deixa a fonte
   `degraded`; todos velhos, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
 - **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
-  página aberta. O pedido não espera: até a primeira leitura acabar, a fonte sai `unmeasured` e diz isso.
+  página aberta. O pedido não espera: até a primeira leitura acabar, `merge` sai `unmeasured` e `card` sai `degraded`,
+  com o motivo.
 - **Visão pública e `--demo`:** `items` e `totals` vazios, as fontes `unmeasured`, e nenhuma delas é lida.
-- **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, as fontes `card`,
-  `local-card` e `merge` saem `unmeasured`.
+- **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, `card` e
+  `merge` saem `unmeasured`.
 
 ### O bloco `calls`: o que espera o maestro (KG-vps-543)
 
