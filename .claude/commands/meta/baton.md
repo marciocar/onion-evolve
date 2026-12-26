@@ -414,6 +414,21 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `PARTIAL`. Variáveis: `BATON_CPU_WINDOW_S` (10), `BATON_ORPHAN_CPU_PCT` (50), `BATON_ORPHAN_AGE_S` (600),
   `BATON_TMP_ROOT` (`/tmp`), `BATON_TMP_OLD_DAYS` (3), `BATON_PROC_CENSUS_TIMEOUT_S` (40) e, na bancada, `BATON_PROC_B`
   (a 2ª foto, lida sem dormir).
+- **Rascunhos por sessão e sobras de bancada (SAC-1647).** Outro censo em fundo, em prioridade ociosa, mede a pasta de
+  rascunhos de cada sessão viva (`/tmp/claude-<uid>/<projeto>/<id>/`, somada entre projetos) e as sobras `tmp.*` e
+  `onion-bench.*` desta conta paradas há mais de 6 h. Só tamanho, idade e caminho: nenhum arquivo é aberto. Cada subpasta
+  de 2º nível tem medida própria em `<estado>/scratch-size.json`, válida por 6 h (a sobra em que ninguém mexeu, 7 dias). O
+  censo não alonga a batida: na colheita ele grava e sai, e a batida seguinte mede as subpastas que faltaram. A subpasta que
+  não cabe no tempo da batida fica em «pelo menos N», porque a leitura recomeça do zero. Hardlink entre subpastas conta
+  repetido. O aviso é `SCRATCH_OVER` (sessão dona, tamanho, caminho, idade da medida) ou `LEFTOVER_OVER` (quantas, tamanho,
+  idade da mais velha), em «Carga», no `--tsv` (kinds `scratch` e `leftover`) e no `--quiet`. Ele entra no limite e só sai
+  com medida inteira abaixo de 80% dele; sem ela, fica o último aviso provado, com a hora (`<estado>/scratch-alert.json`).
+  Só entrar ou sair muda o sha; a falta de medida é lacuna no texto, nunca zero. A cura é texto: quem roda a batida avisa a
+  dona, e a dona limpa o que criou; ninguém apaga pasta alheia e o pulso nunca apaga. Limites, da linha de base de
+  2026-12-26: 5.134 MiB por sessão, provisório (a média geométrica do vão entre 2.682 e 9.830 MiB, com uma pasta só no topo),
+  e 5.327 MiB de sobras (o que o pior dia medido deixou; compara o acúmulo com um dia). Variáveis: `BATON_SCRATCH_ROOT`,
+  `BATON_SCRATCH_BUDGET_S` (25), `BATON_SCRATCH_TTL_S` (21600), `BATON_SCRATCH_LIMIT_MB` (5134), `BATON_LEFTOVER_LIMIT_MB`
+  (5327; limite que não é número maior que 0 sai rc 2) e, na bancada, `BATON_SCRATCH_WAIT`.
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 
