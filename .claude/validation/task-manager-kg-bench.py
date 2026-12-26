@@ -924,7 +924,7 @@ def lanes():
 
 def die_with_parent(parent):
     """A faixa morre com o pai, até no SIGKILL dele: o SIGTERM só no pai deixava 4 processos vivos (medido em 2026-12-26).
-    É do Linux (prctl); fora dele a faixa órfã ainda termina, quando a fila fecha."""
+    É do Linux (prctl); fora dele a faixa órfã fica, e este caso não está curado."""
     if not sys.platform.startswith("linux"):
         return
     ctypes.CDLL(None).prctl(1, signal.SIGKILL)   # 1 = PR_SET_PDEATHSIG
@@ -932,11 +932,39 @@ def die_with_parent(parent):
         os._exit(1)
 
 
+def my_children():
+    """Os filhos diretos deste processo, pelo /proc: o 2º campo do stat pode ter espaço e parêntese, por isso o rsplit."""
+    kids, me = [], str(os.getpid())
+    for f in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                if fh.read().rsplit(")", 1)[1].split()[1] == me:
+                    kids.append(int(f.split("/")[2]))
+        except (OSError, IndexError):
+            continue
+    return kids
+
+
 def stop(signum, _frame):
-    """SIGTERM no pai: mata as faixas, apaga a pasta temporária e sai como quem morreu do sinal. O finally não roda aqui."""
-    for lane in multiprocessing.active_children():
-        lane.kill()
-        lane.join(5)
+    """SIGTERM no pai: mata as faixas E o que elas lançaram, apaga a pasta temporária e sai como quem morreu do sinal.
+    Sem os netos (tm.sh, assemble-plugin.sh) a pasta sobrava: eles seguiam escrevendo durante o rmtree. O finally não roda aqui."""
+    if sys.platform.startswith("linux"):
+        ctypes.CDLL(None).prctl(36, 1)   # 36 = PR_SET_CHILD_SUBREAPER: morta a faixa, os filhos dela passam a ser meus
+        limit = time.monotonic() + 10
+        while time.monotonic() < limit:
+            kids = my_children()
+            for pid in kids:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+                except (ProcessLookupError, ChildProcessError):
+                    pass
+            if not kids:
+                break
+    else:
+        for lane in multiprocessing.active_children():
+            lane.kill()
+            lane.join(5)
     shutil.rmtree(SCRATCH, ignore_errors=True)
     os._exit(128 + signum)
 
