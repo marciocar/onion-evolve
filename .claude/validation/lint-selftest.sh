@@ -66798,6 +66798,10 @@ for name, m in muts.items():
     if m:
         if t.count(m[0]) != 1: sys.exit(name + ": " + str(t.count(m[0])))
         t = t.replace(*m)
+    if name == "orphanworkers":   # o vigia de órfão (KG-232) também derruba o worker sem pai: sai junto, para julgar só o aviso
+        w = "\n    onion_orphan_watch_" + "start\n"
+        if t.count(w) != 1: sys.exit("vigia: " + str(t.count(w)))
+        t = t.replace(w, "\n    :\n")
     open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
 PYBTR
   local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
