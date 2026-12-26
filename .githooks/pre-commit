@@ -95,6 +95,20 @@ LINT="${REPO_ROOT}/.claude/validation/lint-artifacts.sh"
 # Sem o linter no repo (ex.: projeto-alvo sem .claude/validation) → não bloqueia.
 [ -f "${LINT}" ] || exit 0
 
+# ── VIGIA DE ÓRFÃO (KG-232, 2026-12-26) ──────────────────────────────────────────────────────
+# Em 21/12 um `git commit` foi encerrado e este hook seguiu sozinho por mais de 1 h, a 308% de CPU. Se o git que o chamou
+# morre, o hook e tudo abaixo dele terminam em menos de 5 s, com rc diferente de 0. O critério de dono e o que pode
+# morrer (nunca o grupo de processos) estão no cabeçalho do arquivo.
+_ORPHAN_WATCH="${REPO_ROOT}/.claude/validation/orphan-watch.sh"
+if [ -r "${_ORPHAN_WATCH}" ]; then
+  # shellcheck source=/dev/null
+  . "${_ORPHAN_WATCH}"
+  trap onion_orphan_watch_stop EXIT
+  onion_orphan_watch_start
+else
+  echo "⚠️  orphan-watch.sh AUSENTE — sigo sem o vigia: se o git morrer, este hook continua rodando." >&2
+fi
+
 # ── (APOSENTADO na F4 das portas, 2026-10-10, SAC-93) AUTO-REGENERAÇÃO DE PLUGINS ─────────────────
 # Aqui morava o auto-fix da REGRA 19 (Plugins de vertical sincronizados com as fontes): fonte bundlada no commit ⇒ remontar plugins/<vertical> e o
 # marketplace.json e stagear. Era a cura MECÂNICA de um atrito que a F4 tirou pela raiz: o `plugins/`
