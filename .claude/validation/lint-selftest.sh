@@ -61884,6 +61884,38 @@ run_task_manager_kg_selftests() {
   else
     record_fail "task-manager-kg: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
   fi
+  # (lanes) SIGTERM ou SIGKILL só no pai não deixa faixa órfã; no SIGTERM a pasta temporária também some (KG-vps-740).
+  # Os dois mutantes, cada um sem uma metade: sem o prctl o SIGKILL deixa órfãs; sem o tratador a pasta fica.
+  if [ "$(uname -s)" != Linux ]; then record_skip "task-manager-kg: (lanes) o prctl é do Linux"; return; fi
+  local ld lp lk n0 born left got sig py; ld="$(mktemp -d)"
+  sed 's/^    die_with_parent(pid)$/    pass/' "${bench}" > "${ld}/no-prctl.py"
+  sed 's/^        signal.signal(signal.SIGTERM, stop)$/        pass/' "${bench}" > "${ld}/no-handler.py"
+  _tmkg_stop() {  # <bancada> <sinal> → «faixas nascidas/vivas depois/pasta que sobrou»
+    mkdir -p "${ld}/t"; TMPDIR="${ld}/t" TM_KG_BENCH_LANES=3 env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER python3 -I -B "$1" "${REPO_ROOT}" >/dev/null 2>&1 &
+    lp=$!; lk=""; born=0
+    for _ in $(seq 100); do   # até 10 s: as três faixas já com a pasta delas, logo depois do prctl
+      born="$(find "${ld}/t" -mindepth 2 -maxdepth 2 -name 'lane-*' | wc -l)"; [ "${born}" -ge 3 ] && break; sleep 0.1
+    done
+    lk="$(ps -o pid= --ppid "${lp}" | tr '\n' ' ')"
+    kill "-$2" "${lp}" 2>/dev/null || true; wait "${lp}" 2>/dev/null || true; sleep 0.5; left=0
+    for py in ${lk}; do if kill -0 "${py}" 2>/dev/null; then left=$((left + 1)); kill -KILL "${py}" 2>/dev/null || true; fi; done
+    got="${born}/${left}/$(find "${ld}/t" -mindepth 1 -maxdepth 1 -name 'tm-kg-bench-*' | wc -l)"; rm -rf "${ld}/t"; }
+  for sig in TERM KILL; do
+    _tmkg_stop "${bench}" "${sig}"
+    case "${sig}:${got}" in
+      TERM:3/0/0|KILL:3/0/1) record_pass "task-manager-kg: (lanes) SIG${sig} só no pai mata as 3 faixas (nascidas/vivas/pasta: ${got})" ;;
+      *) record_fail "task-manager-kg: (lanes) SIG${sig} só no pai" "nascidas/vivas/pasta=${got}" ;;
+    esac
+  done
+  cp "${bench}" "${ld}/clean.py"; _tmkg_stop "${ld}/clean.py" KILL; n0="${got}"; _tmkg_stop "${ld}/clean.py" TERM
+  _mutant_clean_control "task-manager-kg: (lanes-MUT0) cópia limpa da bancada no lugar dos mutantes" "$([ "${n0} ${got}" = "3/0/1 3/0/0" ]; echo $?)" "KILL=${n0} TERM=${got}" || true
+  _tmkg_stop "${ld}/no-prctl.py" KILL
+  if ! cmp -s "${bench}" "${ld}/no-prctl.py" && [ "${got}" = 3/3/1 ]; then record_pass "task-manager-kg: (lanes-MUT) sem o prctl o SIGKILL no pai deixa as 3 faixas vivas"
+  else record_fail "task-manager-kg: (lanes-MUT)" "nascidas/vivas/pasta=${got}"; fi
+  _tmkg_stop "${ld}/no-handler.py" TERM
+  if ! cmp -s "${bench}" "${ld}/no-handler.py" && [ "${got}" = 3/0/1 ]; then record_pass "task-manager-kg: (lanes-MUT2) sem o tratador o SIGTERM deixa a pasta temporária para trás"
+  else record_fail "task-manager-kg: (lanes-MUT2)" "nascidas/vivas/pasta=${got}"; fi
+  unset -f _tmkg_stop; rm -rf "${ld}"
 }
 _family run_task_manager_kg_selftests
 
