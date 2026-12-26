@@ -30908,55 +30908,52 @@ run_regen_ensure_from_selftests() {
   unset -f _mk_preca
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 
-  # ── (g) CONSUMIDOR UNIVERSAL NÃO É EMISSOR — a rede que substitui a lista ──────────────────
-  # Defeito MEDIDO em 2026-09-14: uma mensagem de remediação nova pôs a string `--emit-baseline`
-  # no `lint-artifacts.sh` pela primeira vez. Como o LINT cita TODO baseline (ao dizer como
-  # consertá-lo), aquela linha o tornou candidato a emissor de 8 dos 10 de uma vez: cada
-  # `emitter_count` virou 2, nada foi regenerado, e o adotante voltaria a nascer com o passivo
-  # do core. Nenhuma guarda viu — o `regen-baselines` falha RUIDOSAMENTE, mas só quando rodado.
-  #
-  # Este caso é a rede: ele prova que a exclusão dos consumidores universais é LOAD-BEARING, e
-  # qualquer consumidor futuro que ganhe a string reprova aqui, na adoção simulada.
-  local _gd _gv _gcount
+  # ── (g) CITAR O BASELINE NÃO É EMITI-LO ──────────────────────────────────────────────────
+  # Medido em 2026-09-14 (lint-artifacts.sh) e em 2026-12-26 (engineer-cycle.sh): uma mensagem «regenere com …
+  # --emit-baseline > …» fazia do script que FALA do baseline um 2º emissor, e a adoção deixava o passivo do core no
+  # alvo. O resolvedor é o do helper, extraído dele: o caso não copia o critério.
+  local _gd _gv _gf _gout _gbad _grc
   _gd="$(mktemp -d)"; git -C "${_gd}" init -q 2>/dev/null
   _archive_staged "${_gd}" .claude/validation
-  _gv="${_gd}/.claude/validation"
-  # conta, com o MESMO predicado do helper, quantos emissores cada baseline resolve
-  _gcount=0
-  for _gb in "${_gv}"/*-baseline.txt; do
-    [ -e "${_gb}" ] || continue
-    local _gn _gi=0
-    _gn="$(basename "${_gb}")"
-    for _gs in "${_gv}"/*.sh; do
-      case "$(basename "${_gs}")" in lint-selftest.sh|lint-artifacts.sh|regen-baselines.sh) continue ;; esac
-      grep -q -- '--emit-baseline' "${_gs}" 2>/dev/null || continue
-      grep -q "${_gn}" "${_gs}" 2>/dev/null || continue
-      _gi=$((_gi + 1))
-    done
-    [ "${_gi}" -eq 1 ] || _gcount=$((_gcount + 1))
-  done
-  if [ "${_gcount}" -eq 0 ]; then
-    record_pass "regen-ensure-from: (g) todo baseline resolve EXATAMENTE 1 emissor (consumidor universal excluído)"
-  else record_fail "regen-ensure-from: (g) emissor ambíguo" "${_gcount} baseline(s) não resolvem 1 emissor — um consumidor universal (lint/bancada) ganhou a string --emit-baseline, ou um emissor sumiu"; fi
+  _gv="${_gd}/.claude/validation"; _gf="${_gd}/resolver.sh"
+  sed -n '/^_emitters_of() {/,/^}/p' "${regen}" > "${_gf}"
+  _g_unresolved() {  # <resolvedor> → os baselines que não resolvem exatamente 1 emissor, com a contagem
+    bash -c '. "$1" || exit 9; for b in "$2"/*-baseline.txt; do n="$(_emitters_of "$2" "${b##*/}" | grep -c .)" || true
+      [ "${n}" = 1 ] || printf "%s=%s " "${b##*/}" "${n}"; done' _ "$1" "${_gv}"; }
+  _grc=0; _gbad="$(_g_unresolved "${_gf}")" || _grc=$?
+  if [ -s "${_gf}" ] && [ "${_grc}" -eq 0 ] && [ -z "${_gbad}" ] && [ -n "$(find "${_gv}" -maxdepth 1 -name '*-baseline.txt' -print -quit)" ]; then
+    record_pass "regen-ensure-from: (g) todo baseline resolve EXATAMENTE 1 emissor"
+  else record_fail "regen-ensure-from: (g) emissor ambíguo" "rc=${_grc} [${_gbad}] — um script passou a tratar --emit-baseline e citar o baseline de outro, ou um emissor sumiu"; fi
 
-  # (g-MUT) a exclusão é load-bearing: sem `lint-artifacts.sh` na lista, o lint volta a contar
-  #         como emissor e a ambiguidade reaparece. Se este mutante NÃO acusar, (g) é vacuidade.
-  _gcount=0
-  for _gb in "${_gv}"/*-baseline.txt; do
-    [ -e "${_gb}" ] || continue
-    local _gn2 _gi2=0
-    _gn2="$(basename "${_gb}")"
-    for _gs in "${_gv}"/*.sh; do
-      case "$(basename "${_gs}")" in lint-selftest.sh|regen-baselines.sh) continue ;; esac   # ← lint NÃO excluído
-      grep -q -- '--emit-baseline' "${_gs}" 2>/dev/null || continue
-      grep -q "${_gn2}" "${_gs}" 2>/dev/null || continue
-      _gi2=$((_gi2 + 1))
-    done
-    [ "${_gi2}" -eq 1 ] || _gcount=$((_gcount + 1))
+  # (g2) o helper inteiro num adotante mínimo: quem só cita não atrapalha; um emissor DE VERDADE a mais ainda reprova
+  _g_adopter() {  # <pasta> → adotante com um emissor e um script que só cita, nas formas de mensagem e de comentário
+    local v="$1/.claude/validation"; mkdir -p "${v}"
+    printf 'source_commit: x\nrole: adopted\n' > "$1/.claude/.onion-version"; printf 'core/only.sh\t1\n' > "${v}/demo-baseline.txt"
+    printf '#!/usr/bin/env bash\nB=demo-baseline.txt\ncase "${1:-}" in --emit-baseline) echo "meu/alvo.sh 1" ;; esac\n' > "${v}/demo-check.sh"
+    printf '#!/usr/bin/env bash\n# --emit-baseline) em comentario\necho "baixe com «bash x --emit-baseline > demo-baseline.txt»; uso: [--emit-baseline]"\n' > "${v}/talker.sh"; }
+  _g_adopter "${_gd}/one"; _grc=0; _gout="$(bash "${regen}" "${_gd}/one" --emit 2>&1)" || _grc=$?
+  if [ "${_grc}" -eq 0 ] && grep -qF 'meu/alvo.sh' "${_gd}/one/.claude/validation/demo-baseline.txt"; then
+    record_pass "regen-ensure-from: (g2) script que só cita o baseline não é emissor: o do alvo é emitido, rc 0"
+  else record_fail "regen-ensure-from: (g2) script que só cita" "rc=${_grc} ${_gout}"; fi
+  local _gform
+  for _gform in 'case "${1:-}" in --selftest|--emit-baseline) echo z ;; esac' '[ "${1:-}" = "--emit-baseline" ] && echo z'; do
+    rm -rf "${_gd}/two"; _g_adopter "${_gd}/two"
+    printf '#!/usr/bin/env bash\nB=demo-baseline.txt\n%s\n' "${_gform}" > "${_gd}/two/.claude/validation/second-check.sh"
+    _grc=0; _gout="$(bash "${regen}" "${_gd}/two" --emit 2>&1)" || _grc=$?
+    if [ "${_grc}" -eq 3 ] && grep -qF 'NÃO resolvido (2 candidatos)' <<< "${_gout}" && grep -qF 'core/only.sh' "${_gd}/two/.claude/validation/demo-baseline.txt"; then
+      record_pass "regen-ensure-from: (g3) emissor de verdade a mais ainda reprova, rc 3: ${_gform:0:44}"
+    else record_fail "regen-ensure-from: (g3) emissor de verdade a mais" "rc=${_grc} ${_gout}"; fi
   done
-  if [ "${_gcount}" -gt 0 ]; then
-    record_pass "regen-ensure-from: (g-MUT) sem a exclusão do lint a ambiguidade volta (${_gcount} baselines) — (g) é load-bearing"
-  else record_fail "regen-ensure-from: (g-MUT)" "sem a exclusão nada mudou — o caso (g) não prova nada"; fi
+
+  # (g-MUT) o critério antigo (basta a string) volta: a ambiguidade reaparece nos baselines de verdade
+  cp "${_gf}" "${_gd}/resolver-mut.sh"; _grc=0; _gbad="$(_g_unresolved "${_gd}/resolver-mut.sh")" || _grc=$?
+  _mutant_clean_control "regen-ensure-from: (g-MUT0) resolvedor limpo no arquivo do mutante" "$([ "${_grc}" -eq 0 ] && [ -z "${_gbad}" ]; echo $?)" "rc=${_grc} ${_gbad}" || true
+  sed 's/^  local dispatch=.*/  local dispatch=--emit-baseline/' "${_gf}" > "${_gd}/resolver-mut.sh"
+  _gbad="$(_g_unresolved "${_gd}/resolver-mut.sh")" || true
+  if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'pipe-verdict-baseline.txt=' <<< "${_gbad}"; then
+    record_pass "regen-ensure-from: (g-MUT) com o critério «cita a string» a ambiguidade volta — (g) é load-bearing"
+  else record_fail "regen-ensure-from: (g-MUT)" "o critério antigo não mudou o veredito [${_gbad}]"; fi
+  unset -f _g_unresolved _g_adopter
   rm -rf "${_gd}"
 }
 
@@ -73304,26 +73301,17 @@ EOF_GN
   else record_fail "${L}4c) orçamento de tempo" "os tetos somam 5 s ou mais, ou o mutante passou"; fi
 
   # (gn-MUT) cada linha: caso | o que o caso exige (cala|<texto>) | âncora | troca. O mutante tem de QUEBRAR o caso
-  local m="${d}/mut.sh" old neu envx ok
-  while IFS=$'\037' read -r c want old neu; do
-    if ! python3 -I - "${hello}" "${m}" "${old}" "${neu}" <<'PYGN'
-import sys
-src, dst, a, b = sys.argv[1:5]
-s = open(src, encoding="utf-8").read()
-assert s.count(a) == 1, "âncora %d vezes" % s.count(a)
-open(dst, "w", encoding="utf-8").write(s.replace(a, b))
-PYGN
-    then record_fail "${L}-MUT) âncora" "${old}"; continue; fi
-    bash -n "${m}" 2>/dev/null || { record_fail "${L}-MUT) mutante mal formado" "${old} → ${neu}"; continue; }   # erro de sintaxe não é morte
-    envx="PATH=${PATH}"; case "${c}" in *:*) envx="PATH=${d}/bin-${c#*:}:${PATH}"; c="${c%%:*}" ;; esac
-    rc=0; out="$(_gn_run "${m}" "${d}/${c}" "${envx}")" || rc=$?
-    ok=0
-    if [ "${want}" = config ]; then cfg1="$(cat "${d}/fresh/.git/config")"; [ "${cfg0}" = "${cfg1}" ] && ok=1; _gn_git -C "${d}/fresh" config --unset core.hooksPath || true
-    elif [ "${want}" = cala ]; then [ "${rc}" -eq 0 ] && [ -z "${out}" ] && ok=1
-    else [ "${rc}" -eq 0 ] && grep -qF -- "${want}" <<< "${out}" && ok=1; fi
-    if [ "${ok}" -eq 0 ]; then record_pass "${L}-MUT) morto em ${c}: ${old:0:60}"
-    else record_fail "${L}-MUT) VIVO em ${c}" "${old} → ${neu}"; fi
-  done < <(printf '%s\037%s\037%s\037%s\n' \
+  local m="${d}/mut.sh" old neu ctl_bad="" seen=" "
+  _gn_holds() {  # <hook> <caso[:bin]> <exigência> → 0 se o caso cumpre a exigência
+    local c="$2" envx="PATH=${PATH}" out rc=0 same=1
+    case "${c}" in *:*) envx="PATH=${d}/bin-${c#*:}:${PATH}"; c="${c%%:*}" ;; esac
+    out="$(_gn_run "$1" "${d}/${c}" "${envx}")" || rc=$?
+    case "$3" in
+      config) [ "${cfg0}" = "$(cat "${d}/fresh/.git/config")" ] || same=0; _gn_git -C "${d}/fresh" config --unset core.hooksPath || true; [ "${same}" = 1 ] ;;
+      cala) [ "${rc}" -eq 0 ] && [ -z "${out}" ] ;;
+      *) [ "${rc}" -eq 0 ] && grep -qF -- "$3" <<< "${out}" ;;
+    esac; }
+  printf '%s\037%s\037%s\037%s\n' \
     fresh 'não está ligado' 'githook_notice || true' ':' \
     fresh config 'githook_notice || true' 'githook_notice || true; git -C "${root}" config core.hooksPath .githooks' \
     fresh 'Medi só a ligação' ' (Medi só a ligação, não o gate.)' '' \
@@ -73357,7 +73345,27 @@ PYGN
     bare.git cala '[ -n "${d}" ] && cites '"'lint-artifacts\.sh'"' "${d}/.githooks/pre-commit"' ':' \
     fresh:fail 'Não medi' 'hooks 2>/dev/null)" || not_measured' 'hooks 2>/dev/null)" || exit 0' \
     fresh/sub:hang 'Não medi' 'd="${d%/*}" ;;' 'd="" ;;' \
-    fresh:hang 'Não medi' 'lim=(timeout 0.4)' 'lim=()')
+    fresh:hang 'Não medi' 'lim=(timeout 0.4)' 'lim=()' > "${d}/muts"
+  # controle positivo: a cópia LIMPA, no arquivo dos mutantes, cumpre cada exigência deles
+  cp "${hello}" "${m}"
+  while IFS=$'\037' read -r c want old neu; do
+    case "${seen}" in *" ${c}=${want} "*) continue ;; esac; seen="${seen}${c}=${want} "
+    _gn_holds "${m}" "${c}" "${want}" || ctl_bad="${ctl_bad}${c}=${want}; "
+  done < "${d}/muts"
+  _mutant_clean_control "${L}-MUT0) cópia limpa cumpre os casos dos mutantes" "$([ -z "${ctl_bad}" ] && [ "${seen}" != " " ]; echo $?)" "${ctl_bad}" || return 0
+  while IFS=$'\037' read -r c want old neu; do
+    if ! python3 -I - "${hello}" "${m}" "${old}" "${neu}" <<'PYGN'
+import sys
+src, dst, a, b = sys.argv[1:5]
+s = open(src, encoding="utf-8").read()
+assert s.count(a) == 1, "âncora %d vezes" % s.count(a)
+open(dst, "w", encoding="utf-8").write(s.replace(a, b))
+PYGN
+    then record_fail "${L}-MUT) âncora" "${old}"; continue; fi
+    bash -n "${m}" 2>/dev/null || { record_fail "${L}-MUT) mutante mal formado" "${old} → ${neu}"; continue; }   # erro de sintaxe não é morte
+    if ! _gn_holds "${m}" "${c}" "${want}"; then record_pass "${L}-MUT) morto em ${c%%:*}: ${old:0:60}"
+    else record_fail "${L}-MUT) VIVO em ${c%%:*}" "${old} → ${neu}"; fi
+  done < "${d}/muts"
 }
 
 # Modo plugin-write-guard — o veto à escrita de plugin em .claude/skills e a varredura do disco (REGRA 114).
