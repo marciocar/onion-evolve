@@ -2,7 +2,8 @@
 branch: fix/sac-1655-brake-all-owners
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: dff7e868dd1b38be0592ff4a2843a7a4d269a973e16458741e09a7edb921634b
+reviewed_code_sha256: bb441b075a2ebc77b2fd8d3c510e61fad83c8ba39fc18191a376669a892c2c31
 reviewed_head: 4fbd828356ce9f64f5d5faa10126ca56bfc486ca
 findings_total: 21
 findings_real: 21
