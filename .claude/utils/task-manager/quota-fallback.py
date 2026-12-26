@@ -14,7 +14,10 @@ Contrato (o tm.sh e o create-search-gate.py chamam `quota-fallback.py <provider>
   · item.read e hierarchy.subtask_list de card remoto: as subtarefas locais pendentes entram na lista, com "local": true;
   · sync [--dry-run]: sobe os pendentes na ordem em que nasceram. rc 0 nada ficou para trás · 1 algum item falhou e
     segue pendente · 3 o provider segue sem espaço (parou ali; o resto segue pendente);
-  · local.pending: os cards locais ainda não enviados (o portão de busca do item.create lê daqui);
+  · local.pending: os cards locais ainda não enviados (o portão de busca do item.create e o saldo do backlog leem
+    daqui). «unreadable» nomeia o que há no disco e a leitura não trouxe: a lista está incompleta, e quem conta não
+    pode somar (SAC-1653). «delivery_uuid» é o id com que o card sobe: quem soma o local ao provider reconhece por ele o
+    que já chegou lá e ainda não foi marcado aqui. Sem armazém, as duas listas vêm vazias;
   · o resto é repassado ao executável sem tocar.
 
 Onde grava: ${XDG_STATE_HOME:-~/.local/state}/onion/tm-local/<repo>-<hash do git common dir>/ (pasta 0700), um armazém
@@ -248,6 +251,21 @@ class Local:
         rows = self.kg("item.list", "--with-description", "--limit", "1000000")["issues"]
         return {c["identifier"]: (c, self.entry(c["identifier"], c))
                 for c in sorted(rows, key=lambda c: key_num(c["identifier"]))}
+
+    def on_disk(self):
+        """(ids dos cards que há no disco, motivo de não conseguir listar). O exists() diz «não» também para pasta sem
+        permissão, e o item.list do kg pula o card ilegível com rc 0: sem isto os dois viravam contagem menor, calada."""
+        try:
+            os.stat(self.root)
+            store = os.path.join(self.root, "store")
+            os.listdir(store)
+            names = os.listdir(os.path.join(store, "cards"))
+        except FileNotFoundError:
+            return [], ([f"{self.root}: symlink sem destino"] if os.path.islink(self.root) else [])
+        except OSError as e:
+            return [], [f"{self.root}: {type(e).__name__}"]
+        keys = [n[:-len(".kg.yaml")] for n in names if n.endswith(".kg.yaml")]
+        return [k.upper()[:3] + k[3:] for k in keys if KEY_RE.match(k.upper()[:3] + k[3:])], []
 
     def by_remote(self, remote):
         return next((k for k, (_, e) in self.cards().items() if e.get("remote") == remote), None)
@@ -950,7 +968,11 @@ def main(argv):
     if verb == "sync":
         return sync(Local(), remote, args)
     if verb == "local.pending":
-        emit({"issues": [c for c, e in Local().cards().values() if not e.get("remote")]})
+        local = Local()
+        keys, unreadable = local.on_disk()   # antes da leitura: card que nasce no meio não vira «ilegível»
+        cards = local.cards()
+        emit({"issues": [{**c, "delivery_uuid": e.get("uuid")} for c, e in cards.values() if not e.get("remote")],
+              "unreadable": unreadable + sorted(k for k in keys if k not in cards)})
         return 0
     if verb in ("item.read", "hierarchy.subtask_list") or (args and KEY_RE.match(args[0])):
         local = Local()

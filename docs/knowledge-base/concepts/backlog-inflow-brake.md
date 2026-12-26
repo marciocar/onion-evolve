@@ -1,6 +1,6 @@
 # Freio de entrada do backlog — medir o saldo e segurar o que entra
 
-> **Versão**: 1.0.0 | **Última atualização**: 2026-12-17 | **Categoria**: Conceitos
+> **Versão**: 1.1.0 | **Última atualização**: 2026-12-26 | **Categoria**: Conceitos
 > Um backlog que recebe mais cards do que fecha cresce sem fim, e nenhuma triagem dá conta. A cura é de
 > fluxo: medir **entrada contra saída**, contar os abertos **de verdade** e frear a entrada de baixo valor
 > enquanto o saldo for positivo.
@@ -11,7 +11,7 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-12-17 |
 | **Categoria** | Conceitos |
 | **Origem** | Pedido do maestro em 2026-12-17 (SAC-1295), citado abaixo |
@@ -54,7 +54,11 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 ## O mecanismo
 
 1. **Contar de verdade** — `backlog-balance.py measure`: abertos reais (visíveis + arquivados ainda abertos) e
-   criados/fechados por semana, de `item.list --include-archived`. Lista truncada ou sem arquivados é NÃO MEDI.
+   criados/fechados por semana, de **duas fontes** somadas: o provider (`item.list --include-archived`) e o armazém
+   local da queda por cota (`quota-fallback.py … local.pending`, só o que ainda não subiu). `open_local` diz quantos dos
+   abertos só existem no local, e o texto diz as duas. Lista truncada ou sem arquivados, ou armazém local ilegível, é
+   NÃO MEDI. Quem não tem armazém local tem zero cards locais. Até 2026-12-26 só o provider contava: com a cota do Linear
+   cheia, o saldo saía +10 quando o real era +256, e os abertos 410 quando eram 710 (SAC-1653).
 2. **Ver no pulso** — o `/meta:baton` mostra a linha «Saldo do backlog» (cache de 1 h).
 3. **Origem obrigatória** — `tm.sh item.create --origin pedido|achado|ideia|subtarefa`; sem ela, rc 1. A origem vai
    no corpo e permite medir de onde vem a entrada.
@@ -79,11 +83,22 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 - O dono vem do título (`[core…]`): o adapter não escreve label.
 - O freio só vê o `tm.sh`: card aberto pela interface do Linear não passa por ele (o pulso mostra o saldo mesmo assim).
 - Subtarefa (`hierarchy.subtask_create`) não passa pelo portão: a mãe é a relação, e a origem é implícita.
-- O saldo conta todos os cards do workspace, de todas as equipes e sessões.
+- O saldo conta todos os cards do workspace, de todas as equipes e sessões, e do armazém local só o **desta máquina**
+  para este repo: card preso na cota de outra máquina não aparece até subir.
+- Card local que sobe ao provider entre as duas leituras, ou cujo envio caiu antes de ser marcado, conta uma vez: o id
+  da entrega é o id dele no provider. Card sem registro de entrega não tem esse id: se sobe entre as duas leituras, conta duas vezes até a medida
+  seguinte: nos abertos o erro fica para mais; no saldo pode ficar para menos, quando ele nasceu há mais de 7 dias e
+  fechou nesta semana.
+- Card cujo arquivo sumiu do armazém não é detectado, mesmo com o registro de entrega pendente: o número sai menor.
+- Quem trocou de provider segue contando os pendentes antigos do armazém local, que não sobem (o `sync` só vale no
+  Linear).
+- Card que sobe passa a contar pela data de criação que o provider lhe dá, não pela do nascimento local.
+- Um card local ilegível basta para o saldo ser NÃO MEDI, e o freio recusa (rc 2) até o arquivo ser consertado.
 - A origem é declaração de quem abre: `pedido` não se confere (nada prova que o maestro pediu), e a prova é a linha
   «Origem» no corpo, auditável. `subtarefa` exige `--parent`.
 - Provider sem `completedAt` (o kg local) conta o fechamento pela última atualização do card fechado.
 - O `--replaces <id>` não se confere: o id não é lido nem fechado, e a prova é a linha «Substitui» no corpo.
 - Card com `--parent` ou com `--state` fora de Backlog não passa pelo freio, qualquer que seja a origem.
-- O cache de 1 h não distingue o provider: trocar de provider serve o saldo antigo até o cache vencer.
+- O cache de 1 h não distingue o provider: trocar de provider serve o saldo antigo até o cache vencer. Cache gravado
+  antes da soma do armazém local (sem `open_local`) não vale: mede de novo.
 - A bancada prova a seção do pulso isolada, não que o pulso a chama.
