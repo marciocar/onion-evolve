@@ -87839,6 +87839,12 @@ elif check.startswith("recent-"):
                                              "n · harness: busy?", "n · atividade há 2min · fila: harness: busy", "n · x · harness: busy"))
     elif check == "recent-same-post":   # duas ativas no mesmo posto: a ocupada diz o estado, na ordem que vier
         ok = all(post(*o)["state"] == mp["ACTIVE"] for o in (("n · x", busy), (busy, "n · x"))) and quiet(post("n · x", "m · x"))
+    elif check == "recent-manual-post":   # o posto escrito à mão na cena com duas sessões: a ocupada também vence
+        def manual(*details):
+            rows = [f"session\tz-{i}\tACTIVE\t{manual_repo}\t0\t0\tdemo\t{t}" for i, t in enumerate(details)]
+            r, _ = A.resolve(scene, snap(rows, 1000), now=1000)
+            return next(a["state"] for a in r["actors"] if not a.get("discovered") and a["matches"] == 2)
+        ok = manual("n · x", busy) == manual(busy, "n · x") == mp["ACTIVE"] and manual("n · x", "m · x") == "recent"
     elif check == "recent-own-words":   # o estado que não diz que trabalha é da cena; o que diz, só pelo próximo passo, não
         s3 = copy.deepcopy(scene); w = s3["states"][mp["ACTIVE"]]; w["visual"]["pose"] = "rest"; a = post("n · x", sc=s3)
         s4 = copy.deepcopy(s3); s4["states"][mp["ACTIVE"]].pop("next", None); b = post("n · x", sc=s4)
@@ -87982,7 +87988,7 @@ id-host-gap|adapter_baton_pulse.py| or bool((memory.get(v) or {}).get("hosted"))
 id-host-gap|adapter_baton_pulse.py|hits = actor["rows"] if actor.get("discovered") else [|hits = [
 id-unknown-host|adapter_baton_pulse.py|if has_host and not host else|if False else
 id-unknown-host|adapter_baton_pulse.py|if has_host and not host else|if not host else
-id-same-post|adapter_baton_pulse.py|                    row = _busiest(hits)|                    pass
+id-same-post|adapter_baton_pulse.py|row = _busiest(hits) if b.get("kind") == "session" else hits[0]|row = hits[0]
 id-same-post|adapter_baton_pulse.py|if h.get("class") != "UNREACHABLE")|)
 id-manual-host|adapter_baton_pulse.py|manual = {(m.get(key), m.get("host"), b.get|manual = {(m.get(key), None, b.get
 stale-old|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else float("inf") for x in pool]
@@ -87998,6 +88004,7 @@ recent-doubt|adapter_baton_pulse.py|return len(parts) > 1 and parts[1] == BUSY_N
 recent-doubt|adapter_baton_pulse.py|return len(parts) > 1 and parts[1] == BUSY_NOTE|return BUSY_NOTE in parts
 recent-doubt|adapter_baton_pulse.py|parts[1] == BUSY_NOTE|parts[1].startswith(BUSY_NOTE)
 recent-doubt|adapter_baton_pulse.py|"visual": {"pose": "rest", "color": "#6E93A8"|"visual": {"pose": "work", "color": "#6E93A8"
+recent-manual-post|adapter_baton_pulse.py|if b.get("kind") == "session" else hits[0]|if actor.get("discovered") else hits[0]
 recent-same-post|adapter_baton_pulse.py|len(rank)), not is_busy(r)))|len(rank)), False))
 recent-own-words|adapter_baton_pulse.py| and _says_working(st) and not| and not
 recent-own-words|adapter_baton_pulse.py| or nxt.get("who") == "agent"|

@@ -3,8 +3,8 @@
 Três blocos de colar, **do maestro**. Nenhuma sessão roda estes comandos: criar acesso e agendar são atos dele. Core-only.
 
 O notebook manda à VPS, a cada 10 minutos e quando uma sessão muda de estado, um retrato mínimo: a hora da medida e, por
-sessão de `onion-evolve`, `onion-factory` e `onion-construction`, o estado e há quantos minutos está parada. As outras
-sessões viram só um número. Quem recebe é um usuário da VPS que não faz mais nada.
+sessão de `onion-evolve`, `onion-factory` e `onion-construction`, o estado, há quantos minutos está parada e
+se está ocupada agora (sim ou não, desde 2026-12-26). As outras sessões viram só um número. Quem recebe é um usuário da VPS que não faz mais nada.
 
 | Peça | Onde | Dono |
 |---|---|---|
@@ -84,5 +84,8 @@ Ficam no notebook, sem efeito: a pasta `~/.local/state/onion/pulse-share/` (hora
 identidade da VPS no `~/.ssh/known_hosts` e a cópia `~/.ssh/config.bak-onion-pulse`.
 
 ## Trocar a chave ou o recebedor
+
+Enquanto o recebedor da VPS for anterior ao campo «ocupada», o envio sai sem ele. Para a tela mostrar quem está ocupado,
+repita o bloco 2 na VPS.
 
 Mudou o `ops/pulse-share.py`? Repita o bloco 2, com a mesma chave. Para trocar a chave, desfaça os dois lados e recomece.
