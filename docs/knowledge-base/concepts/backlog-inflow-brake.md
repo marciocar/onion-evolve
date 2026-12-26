@@ -1,6 +1,6 @@
 # Freio de entrada do backlog — medir o saldo e segurar o que entra
 
-> **Versão**: 1.1.0 | **Última atualização**: 2026-12-26 | **Categoria**: Conceitos
+> **Versão**: 1.2.0 | **Última atualização**: 2026-12-26 | **Categoria**: Conceitos
 > Um backlog que recebe mais cards do que fecha cresce sem fim, e nenhuma triagem dá conta. A cura é de
 > fluxo: medir **entrada contra saída**, contar os abertos **de verdade** e frear a entrada de baixo valor
 > enquanto o saldo for positivo.
@@ -11,10 +11,10 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.1.0 |
+| **Versão** | 1.2.0 |
 | **Data de Criação** | 2026-12-17 |
 | **Categoria** | Conceitos |
-| **Origem** | Pedido do maestro em 2026-12-17 (SAC-1295), citado abaixo |
+| **Origem** | Pedido do maestro em 2026-12-17 (SAC-1295), citado abaixo; alcance largo decidido em 2026-12-26 (SAC-1655) |
 | **Grafo** | `docs/onion/graph/rito-task-manager-2026-09.kg.yaml` (decisão `D_BACKLOG_INFLOW_BRAKE_1217`) |
 | **Mecanismo** | `.claude/utils/task-manager/backlog-balance.py` (o saldo) · `create-search-gate.py` (origem e freio) · `adapters/linear.py` (guarda do arquivamento) · `baton-pulse.sh` (a linha no pulso) |
 | **Triagem** | o script de triagem e o relatório de 17/12 ficam só no repo do core (não viajam) |
@@ -64,9 +64,33 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
    no corpo e permite medir de onde vem a entrada.
 4. **Freio** — com saldo de 7 dias positivo, card `[core]` de `achado` ou `ideia`, no Backlog e em prioridade baixa
    (ausente, 0, 3, 4) é recusado, salvo `--replaces <id>` (o card que este fecha ou junta, gravado no corpo) ou
-   prioridade 1/2. Pedido do maestro e subtarefa nunca são freados.
+   prioridade 1/2. Pedido do maestro e subtarefa nunca são freados. Prioridade que não se reconhece («Urgente», «P1») sai
+   rc 2, sem criar.
+   **Segurança é isenta: a lista ajuda, a declaração decide.** Quem abre um card de segurança passa `--security "<razão>"`:
+   o card entra, e a razão vai no corpo dele e no registro local. A recusa do freio lembra essa saída.
+   **Alcance largo, por chave do repo** (SAC-1655): com `all` em `ops/backlog-brake-owners.txt` (core-only), a mesma regra vale para
+   card de qualquer dono e sem prefixo, e card com termo de segurança no título ou no corpo passa sozinho (a saída diz). O arquivo não viaja: sem
+   ele, o repo segue com o freio só de `[core]`; apagá-lo é a volta atrás. Ilegível ou com outro valor, o card no alcance
+   é recusado (rc 2).
+   **Entra um, sai um**: com a chave, o `--replaces` lê o card trocado inteiro antes de criar e recusa o que está
+   fechado, em andamento, em prioridade 1 ou 2, é de segurança (termo no título ou no corpo, dele ou das mães) ou tem subtarefa aberta em qualquer nível. Pedido do
+   maestro nunca é trocado: vale a origem «pedido» ou qualquer menção ao maestro no título, no corpo ou num comentário, no
+   card ou nas mães dele. O que passa por tudo isso ainda exige, sempre, `--replaced-read "<razão>"`: quem troca declara que
+   leu o card inteiro e que ele não é de segurança nem pedido. A razão vai no comentário, e a flag não vence as outras
+   recusas. Leitura cortada é rc 2. Card de outro dono sai com aviso.
+   Depois que o novo nasce, o trocado recebe o comentário do motivo e passa a Canceled. A saída diz como reabrir
+   (`tm.sh status.transition <id> Backlog`). Se o fechamento falhar, o card novo fica e o rc é 4: não repita a criação,
+   feche o trocado à mão. Duas trocas do mesmo card ao mesmo tempo: a segunda relê o card depois de travar, tenha esperado ou não, e é recusada sem criar
+   (vale na mesma máquina).
+   **Recusas**: cada uma, do freio ou da troca, vira uma linha (hora, dono, origem, prioridade, título) num arquivo 0600
+   fora do repo, por 120 dias (a troca que só não trouxe a declaração não entra), e o pulso diz quantos títulos distintos foram barrados em 7 dias. Linha torta se conta e
+   se pula.
 5. **Não esconder aberto** — `tm.sh item.archive` recusa card aberto salvo `--allow-open "<motivo>"`.
-6. **Triar com leitura** — um classificador determinístico (na fonte do Onion) propõe candidatos; a classe final é de quem leu o card inteiro, e
+6. **Ver por dia** — `backlog-balance.py daily [--days 14]`: criados, fechados e saldo dos cards sem mãe em cada dia de
+   Brasília, por origem e por prioridade, com o que o freio barrou. Lê as mesmas duas fontes, sempre ao vivo, e diz
+   quantos cards vieram de cada uma: de outro clone o armazém local é outro. Ninguém o chama sozinho: a batida da batuta
+   ainda não o roda, e quem quer a análise do dia roda o comando.
+7. **Triar com leitura** — um classificador determinístico (na fonte do Onion) propõe candidatos; a classe final é de quem leu o card inteiro, e
    um refutador separado confere uma amostra. Fechar é selo do maestro.
 
 ## Critério e re-medição
@@ -81,6 +105,8 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 ## Limites declarados
 
 - O dono vem do título (`[core…]`): o adapter não escreve label.
+- A chave vale para a **cópia** do `tm.sh` que roda: sessão de outro repo que grava no mesmo armazém pela cópia dela não
+  passa por este freio, até atualizar a cópia e ter a chave.
 - O freio só vê o `tm.sh`: card aberto pela interface do Linear não passa por ele (o pulso mostra o saldo mesmo assim).
 - Subtarefa (`hierarchy.subtask_create`) não passa pelo portão: a mãe é a relação, e a origem é implícita.
 - O saldo conta todos os cards do workspace, de todas as equipes e sessões, e do armazém local só o **desta máquina**
@@ -97,7 +123,16 @@ condicional ao saldo medido, tem escape declarado e grava no corpo do card o mot
 - A origem é declaração de quem abre: `pedido` não se confere (nada prova que o maestro pediu), e a prova é a linha
   «Origem» no corpo, auditável. `subtarefa` exige `--parent`.
 - Provider sem `completedAt` (o kg local) conta o fechamento pela última atualização do card fechado.
-- O `--replaces <id>` não se confere: o id não é lido nem fechado, e a prova é a linha «Substitui» no corpo.
+- Sem a chave, o `--replaces <id>` não se confere: o id não é lido nem fechado, e a prova é a linha «Substitui» no corpo.
+- Com ela, a troca acredita em quem declara: `--replaced-read` prova que alguém disse ter lido, não que leu. Pedido
+  escrito sem a origem e sem a palavra «maestro» (pelo nome da pessoa, por exemplo) só essa leitura pega.
+- Qualquer menção ao maestro barra a troca, inclusive «ato do maestro» num achado: preferimos recusar a mais.
+- A lista de termos de segurança sempre deixa escapar algum: ela olha título e corpo, não os comentários. Card de
+  segurança sem termo é freado até quem abre usar `--security` ou prioridade 1 ou 2, e na troca só a leitura declarada o
+  protege. Card que cite um termo por outro motivo («token» de design) passa pelo freio e não pode ser trocado.
+- `--security` também não se confere: quem declara responde pela razão, que fica no corpo e no registro local.
+- A trava da troca vale nesta máquina: duas máquinas que troquem o mesmo card ao mesmo tempo podem abrir dois.
+- O registro de recusas é desta máquina e começa na primeira recusa: dia anterior sai «sem registro», não zero.
 - Card com `--parent` ou com `--state` fora de Backlog não passa pelo freio, qualquer que seja a origem.
 - O cache de 1 h não distingue o provider: trocar de provider serve o saldo antigo até o cache vencer. Cache gravado
   antes da soma do armazém local (sem `open_local`) não vale: mede de novo.

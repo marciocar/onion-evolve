@@ -195,7 +195,10 @@ Sequência (idêntica em todos os provedores, variando só o adapter):
    `--no-match "<termos>"`. Sem uma das duas o `tm.sh` recusa; busca que falha sai rc 2 (nada criado). As
    subtasks ficam fora do portão: a mãe é a relação. Todo `item.create` leva `--origin pedido|achado|ideia|subtarefa`
    (SAC-1295); com saldo de 7 dias positivo, card `[core]` de achado/ideia em prioridade baixa só abre com
-   `--replaces <id>` ou prioridade 1/2 (freio de entrada, `gate: create-brake`).
+   `--replaces <id>`, prioridade 1/2 ou, se é de segurança, `--security "<razão>"` (freio de entrada, `gate: create-brake`). Repo com a chave
+   `ops/backlog-brake-owners.txt` (core-only) freia card de todo dono, e nele o `--replaces` **fecha** o card trocado
+   (nunca pedido do maestro nem card de segurança; sempre com `--replaced-read "<razão>"`, depois de lido inteiro); rc 4 = o card
+   novo foi criado e o trocado não fechou (não repita a criação).
 1. **Criar task principal** → extrair `id`/`gid` e `url`.
 2. **Criar cada subtask** com `parent` = id da task principal.
 3. **Adicionar comentário inicial** com o resumo de estimativas (template abaixo).

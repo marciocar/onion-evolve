@@ -408,18 +408,21 @@ def facts(data):
     return key, data.get("title") or data.get("name") or "", (kind or "").lower(), data.get("url")
 
 
-def create(provider, kind, exe, verb, args, plan):
+def create(provider, kind, exe, verb, args, plan, after=None):
+    """`after(data)` corre com o card já criado, antes de o JSON sair; o que devolve é o rc (SAC-1655: fechar o trocado)."""
     links, gap = plan
+    after = after or (lambda _data: 0)
     rc, raw, data = call(child(provider, kind, exe, [verb, *args]))
     if rc != 0 or data is None:
         sys.stdout.write(raw)
-        return rc if rc >= 0 else 1
+        return after({}) if rc == 0 else (rc if rc > 0 else 1)
     key, title, state, url = facts(data)
     relate(provider, kind, exe, key, links, data)   # o --related vira relação estruturada, com ou sem o nó (KG-63)
     if gap:
         data["node"] = {"error": gap}
+        rc = after(data)
         emit(data)
-        return 0
+        return rc
     try:
         if not key or not CARD_RE.match(str(key)):
             raise Fail("o provider não devolveu o id do card criado")
@@ -437,8 +440,9 @@ def create(provider, kind, exe, verb, args, plan):
         cure = f"card-node.py ensure {key}"
         data["node"] = {"error": str(exc), "cure": cure}
         say(f"o card {key} FOI criado, mas o nó não: {exc}. Não repita a criação; cura: {cure}")
+    rc = after(data)
     emit(data)
-    return 0
+    return rc
 
 
 LINKING = ("kg", "linear")   # os providers com link.create no executável (KG-63)
