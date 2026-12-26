@@ -459,6 +459,12 @@ def c_root(tm):
         rc, _, _ = run(tm, root, *args)
         if rc != 2:
             return f"{why} saiu rc {rc}, esperado 2"
+    # o portão do item.create também recusa a prioridade 9, antes do adaptador, e escondia a recusa DELE (o mutante ficou
+    # verde na bancada completa de 2026-12-26). Por isso o adaptador é chamado direto, e diz o motivo
+    p = subprocess.run(["python3", "-I", "-B", os.path.join(tm, "adapters", "kg.py"), "item.create", "--title", "x", "--priority", "9"],
+                       capture_output=True, text=True, env=_env(root), timeout=60, cwd=SCRATCH)
+    if p.returncode != 2 or "--priority precisa ser" not in p.stderr:
+        return f"o adaptador, chamado direto, aceitou a prioridade 9: rc {p.returncode} ({p.stderr[-80:]}), esperado 2"
     return None
 
 
