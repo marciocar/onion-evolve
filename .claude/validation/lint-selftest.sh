@@ -88694,6 +88694,11 @@ elif check == "live-partial":   # falta uma das listas, ou ela veio torta: não 
         fake(lists); d = C.LiveStates(C.SessionCache())(NOW); ok = ok and d["status"] == "unmeasured" and d["rows"] == [] and bool(d["reason"]) and "hub-cfg" not in d["reason"]
     fake({"main": good, "sumiu": []}); open(os.path.join(baton, "config-dirs.tsv"), "w").write(f"{root}/sumiu\n"); ok = ok and C.LiveStates(C.SessionCache())(NOW)["status"] == "unmeasured"
     os.unlink(os.path.join(baton, "config-dirs.tsv")); os.mkfifo(os.path.join(baton, "config-dirs.tsv")); ok = ok and "declaradas" in C.LiveStates(C.SessionCache())(NOW)["reason"]
+elif check == "live-scene":   # o /api/scene não lê a lista, e dá a mesma cena que o estado
+    import scene_server
+    n, real = [], C.LiveStates.__call__; C.LiveStates.__call__ = lambda *a: n.append(1) or real(*a); fake({"main": [proc("s-hub", "idle", "demo-hub")]}); path = snap(BASE)
+    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; sc = disc(absent_after=100); h.RequestHandlerClass = scene_server.make_handler(sc, path, p, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
+    get = lambda q: json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/{q}", timeout=10)); get("scene"); quiet = not n; d = get("state"); ok = quiet and len(n) == 1 and get("scene")["rev"] == d["scene_rev"] and len(n) == 1
 elif check == "live-twice":   # o mesmo id em duas linhas: vale o estado dito; na contradição, nenhum
     fake({"main": [proc("s-a", "busy", "demo-core"), dict(proc("s-a", "x", "demo-core"), status=None), proc("s-b", "busy", "demo-hub"), proc("s-b", "idle", "demo-hub")]}); d = C.LiveStates(C.SessionCache())(NOW); ok = {r["ref"]: r["status"] for r in d["rows"]} == {"s-a": "busy", "s-b": None}
 elif check == "shape":   # uma fonte por tipo, com o id de ator e o posto que a cena usa; `since` só onde a fonte o sabe, e o motivo diz onde não
@@ -88935,7 +88940,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-partial live-twice server-live server-live-slow server-live-demo; do
+              live-states live-queue live-parked live-new live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89088,10 +89093,12 @@ live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [
 live-partial~scene_calls.py~            if got is None:   #~            if got is None and path: continue\n            if got is None:   #
 live-partial~scene_calls.py~if path is None or os.path.isdir(path) else None~
 live-partial~scene_calls.py~                if not isinstance(sid, str) or not sid:\n~                if not sid: continue\n                if False:\n
+live-scene~scene_server.py~            if live_reader and calls:~            if live_reader:
+live-scene~scene_server.py~            live = last_live[0] ~            live = last_live[0] if calls else None 
 live-twice~scene_calls.py~if len(known) == 1 else (None, "")~if known else (None, "")
 live-twice~scene_calls.py~            known = {x for x in seen if x[0]}~            known = set(seen)
 server-live~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 15.0
-server-live~scene_server.py~, **live_age}~}
+server-live~scene_server.py~                    payload.update(live_age)\n~
 server-live-slow~scene_calls.py~        if start:\n            threading~        if False:\n            threading
 server-live-demo~scene_server.py~None if demo else scene_calls.LiveStates(~scene_calls.LiveStates(
 server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})

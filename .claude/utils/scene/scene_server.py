@@ -102,6 +102,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
     asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
     live_reader = None if demo else scene_calls.LiveStates(sessions_reader)
     work_reader = scene_work.Reader(repo) if operator and not demo else None
+    last_live = [None]
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
     def scene_json(result):
@@ -112,7 +113,9 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
 
     def state_payload(calls=True):
         try:
-            live = live_reader(time.time()) if live_reader else None   # fora da trava: a primeira leitura pode levar 1 s
+            if live_reader and calls:   # fora da trava: a primeira leitura pode levar 1 s
+                last_live[0] = live_reader(time.time())
+            live = last_live[0]   # o /api/scene não lê a lista: usa a do último estado, para as duas rotas darem a mesma cena
             with lock:
                 result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, memory=memory, live=live)
         except Exception as exc:  # noqa: BLE001
@@ -281,7 +284,8 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                     work_ages = [s["age_s"] for s in payload["work"]["sources"]]
                     live_age = {"live_age_s": payload["live"]["age_s"]} if payload.get("live") else {}
                     ages = {k: v.get("age_s") for k, v in (payload.get("sources") or {}).items()}
-                    payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {}), **live_age}
+                    payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
+                    payload.update(live_age)
                     payload["calls_ages"] = calls_ages
                     payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
