@@ -2,7 +2,8 @@
 branch: fix/kg-vps-710-opener-dir
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 268abf42f883812a617497c68b0c0f6051fbe627161544dd392e2dfb90edd87e
+reviewed_code_sha256: 55b505f803b0c8f880d201e07ed30cde9be0172a0d9242c57a0ce36b52580fe7
 reviewed_head: 6837dfffd1bd4960c58950420484a3284c9233ae
 findings_total: 14
 findings_real: 14
