@@ -65,6 +65,10 @@ SESSION_CLASSES = ("ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QU
 # session (SAC-1521). O cabeçalho com ou sem elas é aceito; qualquer outro segue recusado.
 OPTIONAL_COLUMNS = ("host",)
 ABSENT = {"sentence": "Ausente: sumiu do retrato", "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}}
+# A classe ACTIVE cobre a sessão ocupada e a que parou há menos que o limiar do pulso. Só a prova de ocupada diz que
+# trabalha: o campo BUSY_NOTE, que o baton-pulse.sh escreve logo depois do nome (a bancada o tira do pulso de verdade).
+BUSY_NOTE = "harness: busy"
+RECENT = {"sentence": "Ativa há pouco", "visual": {"pose": "rest", "color": "#6E93A8", "badge": "none"}}
 META_NOT_UTF8 = object()  # sentinela: o .meta existe e não é UTF-8 (lacuna declarada, nunca exceção)
 UNMEASURED = {"sentence": "Não medido: sem retrato do pulso", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
 
@@ -277,7 +281,7 @@ def resolve(scene, tsv_path, now=None, memory=None):
     if isinstance(scene.get("discover"), dict):   # cena sem discover sai igual a antes (SAC-1513)
         result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
                                 "frozen": bool(frozen_why), "frozen_reason": frozen_why}
-    _resolve_actors(scene, states, pulse, rows, gen_actors, result)
+    _resolve_actors(scene, states, pulse, rows, gen_actors, result, sessions_measured=not frozen_why)
     return result, None
 
 
@@ -352,7 +356,7 @@ def _disc_sources(d):
     return src if isinstance(src, list) else [src]
 
 
-def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
+def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, sessions_measured=True):
     for actor in list(scene.get("actors") or []) + gen_actors:
         b = actor.get("binding") or {}
         entry = {"id": actor.get("id"), "title": actor.get("title"), "station": actor.get("station"),
@@ -371,11 +375,10 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
                     and all(r.get(k) == v for k, v in (b.get("match") or {}).items())]
             entry["matches"] = len(hits)
             if hits:
-                row = hits[0]
+                # o posto é repo e máquina, e pode ter mais de uma sessão (SAC-1528): o estado é o da mais ativa. No posto
+                # descoberto, `sessions` conta as vivas, para nenhuma sumir calada dentro da outra
+                row = _busiest(hits) if b.get("kind") == "session" else hits[0]
                 if actor.get("discovered"):
-                    # o posto é repo e máquina, e pode ter mais de uma sessão (SAC-1528): o estado é o da mais ativa, e
-                    # `sessions` conta as vivas, para nenhuma sumir calada dentro da outra
-                    row = _busiest(hits)
                     entry["sessions"] = sum(1 for h in hits if h.get("class") != "UNREACHABLE")
                 entry["class"] = row.get("class")
                 # a linha dispatch traz o título do card no detail, e o título pode ter nome de cliente: não sai (KG-130)
@@ -383,6 +386,7 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
                                 "detail": None if row.get("kind") == "dispatch" else row.get("detail")}
                 st_id = (b.get("map") or {}).get(row.get("class"), scene.get("default_state"))
             elif actor.get("last_class"):   # descoberta congelada: fica o último estado conhecido, nunca absent
+                row = None
                 entry["class"], entry["frozen"] = actor["last_class"], True
                 st_id = (b.get("map") or {}).get(actor["last_class"], scene.get("default_state"))
             elif own and own["frozen"]:   # as sessões desta fonte não foram medidas: não medido, nunca ausente
@@ -394,6 +398,14 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
             st = states.get(st_id) or (UNMEASURED if st_id == "unmeasured" and own else ABSENT if actor.get("discovered") else
                                        {"sentence": "Sem linha no retrato para este ator",
                                         "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}})
+            # na dúvida, «ativa há pouco»: nem a frase, nem a pose, nem o próximo passo dizem que trabalha
+            if entry["class"] == "ACTIVE" and b.get("kind") == "session" and _says_working(st) and not is_busy(row):
+                st_id, st = "recent", RECENT
+            # o posto que ainda não tem quem o meça diz isso; nunca sobre linha casada nem sobre sessões não medidas: ali a
+            # frase afirmaria uma ausência que ninguém mediu
+            if st_id == "absent" and not hits and sessions_measured and isinstance(actor.get("absent_sentence"), str) \
+                    and actor["absent_sentence"].strip():
+                st = {**st, "sentence": actor["absent_sentence"]}
         nxt = st.get("next") if isinstance(st.get("next"), dict) else None
         # needsYou nasce do dado (next.who == you), nunca do visor: 2D e 3D só leem este campo (KG-114)
         entry.update({"state": st_id, "sentence": st.get("sentence", ""), "attention": bool(st.get("attention")),
@@ -419,9 +431,23 @@ def _ts_to_iso(ts):
 
 
 def _busiest(rows):
-    """A linha da sessão mais ativa, na ordem de SESSION_CLASSES (ACTIVE primeiro); classe desconhecida vai ao fim."""
+    """A linha da sessão mais ativa, na ordem de SESSION_CLASSES (ACTIVE primeiro, e a ocupada antes da que só esteve
+    ativa há pouco); classe desconhecida vai ao fim."""
     rank = {c: i for i, c in enumerate(SESSION_CLASSES)}
-    return min(rows, key=lambda r: rank.get(r.get("class"), len(rank)))
+    return min(rows, key=lambda r: (rank.get(r.get("class"), len(rank)), not is_busy(r)))
+
+
+def is_busy(row):
+    """A sessão está ocupada agora? Só o segundo campo do detail diz: `<nome> · harness: busy · …`. O texto solto noutro
+    lugar (a fila, o rótulo) não prova nada. Limite: um nome de sessão com ` · harness: busy` dentro passaria por prova, e um
+    nome com outro ` · ` empurra o campo e a ocupada sai «Ativa há pouco»."""
+    parts = ((row or {}).get("detail") or "").split(" · ")
+    return len(parts) > 1 and parts[1] == BUSY_NOTE
+
+
+def _says_working(st):
+    nxt = st.get("next") if isinstance(st.get("next"), dict) else {}
+    return (st.get("visual") or {}).get("pose") == "work" or nxt.get("who") == "agent"
 
 
 def this_host():

@@ -85868,6 +85868,54 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   j="$(_sc_j '",".join(a["id"]+"="+str(a["state"])+":"+str(a["matches"]) for a in d["actors"] if a["id"] in ("core","hub"))')"
   if [ "${rc}" = "0" ] && [ "${j}" = "core=unknown:1,hub=absent:0" ]; then record_pass "scene: (i5) sem linha = absent; classe fora do mapa = default_state"
   else record_fail "scene: (i5)" "rc=${rc} lido=${j}"; fi
+  # (i6) a absent_sentence do ator: vale só para quem a declara e só no absent; com linha casada ou retrato não medido, não aparece
+  _sc_abs() {  # $1 = adaptador · «frase do hub|frase da curation (sem linha, não declara)|hub sem retrato|hub com linha|estado do hub sem linha»
+    python3 -I -c 'import copy,sys
+sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a, scene_lint as l
+s=l.load_yaml(sys.argv[2]); s=s[0] if isinstance(s,tuple) else s
+h=next(x for x in s["actors"] if x["id"]=="hub"); h["absent_sentence"]="Ainda sem fonte de sinal"
+def one(tsv,i):
+    r=a.resolve(copy.deepcopy(s),tsv)[0]; x=next(x for x in r["actors"] if x["id"]==i); return x["sentence"],x["state"]
+t="Ainda sem fonte de sinal"; gone,full,none,deg,cut=sys.argv[3:8]
+s2=copy.deepcopy(s); h2=next(x for x in s2["actors"] if x["id"]=="hub"); s2["states"]["absent"]={"sentence":"casou","visual":{"pose":"away","color":"#5A5F66","badge":"none"}}; h2["binding"]["map"]={k:"absent" for k in a.SESSION_CLASSES}
+mapped=next(x for x in a.resolve(s2,full)[0]["actors"] if x["id"]=="hub")
+print("|".join(str(v) for v in (one(gone,"hub")[0]==t, one(gone,"curation")[0]==t, one(none,"hub")[0]==t, one(full,"hub")[0]==t, one(gone,"hub")[1], one(gone,"curation")[1], one(deg,"hub")[0]==t, one(cut,"hub")[0]==t, mapped["state"], mapped["sentence"])))' \
+      "$1" "${sc}/demo/scene.demo.yaml" "${sb}/gone.tsv" "${demo_tsv}" "${sb}/nao-existe.tsv" "${sb}/gone-deg.tsv" "${sb}/gone-cut.tsv" 2>&1 || true
+  }
+  grep -v -e 'demo-hub' -e 'demo-curation' "${demo_tsv}" > "${sb}/gone.tsv"
+  # sessões não medidas numa cena de fonte única: a linha measure diz DEGRADED, ou sumiu
+  sed 's/^measure\tsessions\tMEASURED/measure\tsessions\tDEGRADED/' "${sb}/gone.tsv" > "${sb}/gone-deg.tsv"
+  grep -v -P '^measure\tsessions\t' "${sb}/gone.tsv" > "${sb}/gone-cut.tsv"
+  j="$(_sc_abs "${sc}")"
+  if [ "${j}" = "True|False|False|False|absent|absent|False|False|absent|casou" ]; then record_pass "scene: (i6) a frase própria sai só no posto que a declara, com as sessões medidas e nenhuma linha casada"
+  else record_fail "scene: (i6)" "lido=${j}"; fi
+  # (i6-MUT) sem a conferência do absent, a frase cobre o posto medido e o não medido; sem o campo, ninguém a diz
+  local am ax ay; mkdir -p "${sb}/mutabs"; cp "${sc}/scene_lint.py" "${sb}/mutabs/"; cp -r "${sc}/schema" "${sb}/mutabs/"
+  for am in 'fora do absent~if st_id == "absent" and not hits and sessions_measured and isinstance(~if isinstance(' \
+            'sobre linha casada~and not hits and sessions_measured~and sessions_measured' \
+            'sobre sessões não medidas~and not hits and sessions_measured~and not hits' \
+            'frase ignorada~st = {**st, "sentence": actor["absent_sentence"]}~pass'; do
+    ax="${am#*~}"; ay="${ax#*~}"; ax="${ax%%~*}"
+    if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+if s.count(sys.argv[3])!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${ad}" "${sb}/mutabs/adapter_baton_pulse.py" "${ax}" "${ay}"; then
+      j="$(_sc_abs "${sb}/mutabs")"
+      case "${j}" in
+        "True|False|False|False|absent|absent|False|False|absent|casou") record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante passou" ;;
+        True\|*\|absent\|*|False\|*\|absent\|*) record_pass "scene: (i6-MUT) ${am%%~*}: reprova o caso (i6)" ;;
+        *) record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante não rodou: ${j}" ;;
+      esac
+    else record_fail "scene: (i6-MUT) ${am%%~*}" "a âncora não casou 1 vez"; fi
+  done
+  # (i7) o lint aceita a frase curta e recusa a vazia e a de 81 caracteres
+  j="$(python3 -I -c 'import copy,json,sys
+sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import scene_lint as l
+s=l.load_yaml(sys.argv[1]+"/demo/scene.demo.yaml"); s=s[0] if isinstance(s,tuple) else s; k=json.load(open(sys.argv[1]+"/schema/scene.v1.schema.json",encoding="utf-8"))
+def n(v): c=copy.deepcopy(s); c["actors"][1]["absent_sentence"]=v; return len(l.shape_errors(c,k))
+print(n("Ainda sem fonte de sinal"),n("x"*80),n(" "),n("x"*81),n(3))' "${sc}" 2>&1 || true)"
+  if [ "${j}" = "0 0 1 1 1" ]; then record_pass "scene: (i7) a absent_sentence vai de 1 a 80 caracteres; vazia, longa ou número reprova"
+  else record_fail "scene: (i7)" "lido=${j}"; fi
   # (k) MUTANTE: sem a conferência do cabeçalho, o retrato de cabeçalho errado passaria (rc 0). Prova que (f) depende dela.
   mkdir -p "${sb}/mutad"; cp "${sc}/scene_lint.py" "${sb}/mutad/"; cp -r "${sc}/schema" "${sb}/mutad/"
   if python3 -I -c 'import sys
@@ -87526,6 +87574,41 @@ PY
       else record_fail "scene: (${mid})" "âncora não casou 1 vez no adapter_baton_pulse.py"; fi
     done
   fi
+  # (rp) a frase do posto sai do retrato que o baton-pulse.sh DE VERDADE escreve: uma sessão ocupada e uma parada há 2 min,
+  #      as duas ACTIVE. Se o pulso mudar o texto que prova a ocupada (ou o lugar dele), a ocupada deixa de trabalhar aqui.
+  local rp="${sb}/rp" rp_now rp_want="demo-core|ACTIVE|Trabalhando agora|work;demo-hub|ACTIVE|Ativa há pouco|rest"
+  rp_now="$(date +%s)"
+  mkdir -p "${rp}/r" "${rp}/state" "${rp}/asks" "${rp}/proj/p" "${rp}/w/demo-core" "${rp}/w/demo-hub" "${rp}/v"
+  chmod 700 "${rp}/asks"; git -C "${rp}/r" init -q
+  git -C "${rp}/r" -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m c1
+  : > "${rp}/proj/p/sid-busy.jsonl"; : > "${rp}/proj/p/sid-recent.jsonl"
+  touch -d "@$((rp_now - 3600))" "${rp}/proj/p/sid-busy.jsonl"; touch -d "@$((rp_now - 120))" "${rp}/proj/p/sid-recent.jsonl"
+  python3 -I -c 'import json, sys
+w, pid = sys.argv[1], int(sys.argv[2])
+print(json.dumps([{"pid": pid, "cwd": f"{w}/{d}", "kind": "interactive", "sessionId": f"sid-{i}", "name": f"sessao-{i}", "status": s}
+                  for d, i, s in (("demo-core", "busy", "busy"), ("demo-hub", "recent", "idle"))]))' "${rp}/w" "$$" > "${rp}/peers.json"
+  cp "${REPO_ROOT}/.claude/validation/session-beacon.sh" "${rp}/v/"
+  _sc_real_pulse() {  # $1 = medidor · escreve o retrato em rp/real.tsv e imprime «repo|classe|frase|pose» dos dois postos
+    env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS -u CLAUDE_CONFIG_DIR LC_ALL=C BATON_AGENT_CACHE=0 BATON_NOW="${rp_now}" \
+      BATON_STATE_DIR="${rp}/state" BATON_PROJECTS_DIR="${rp}/proj" BATON_PROC="${rp}/none" BATON_TM="${rp}/none.sh" \
+      BATON_OWNERSHIP="${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" BATON_LIVENESS="${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" \
+      BATON_LOADAVG="${rp}/none" BATON_CPU_WINDOW_S=0 BATON_TMP_ROOT="${rp}/none" BATON_PROCSTAT="${rp}/none" ONION_LOAD_LEASE_DIR="${rp}/none" \
+      ONION_PRIVATE_OWNERS_FILE="${rp}/none.tsv" TM_LOCAL_ROOT="${rp}/none" BATON_ALARM_DIR="${rp}/none" BATON_DECIDE_TSV="${rp}/none.tsv" \
+      ONION_ASK_DIR="${rp}/asks" bash "$1" "${rp}/r" --no-family --peers "${rp}/peers.json" --tsv > "${rp}/real.tsv" 2> "${rp}/real.err" || true
+    _sc_ad "${ad}" "${rp}/real.tsv"
+    _sc_j '";".join("|".join(("demo-" + a["id"], str(a["class"]), a["sentence"], str(a["visual"].get("pose")))) for a in d["actors"] if a["id"] in ("core", "hub"))'; }
+  cp "${bp}" "${rp}/v/baton-pulse.sh"; j="$(_sc_real_pulse "${rp}/v/baton-pulse.sh")" || j="sem leitura"
+  if [ "${j}" = "${rp_want}" ]; then record_pass "scene: (rp) do retrato real do baton-pulse, a ocupada sai «Trabalhando agora» e a parada há 2 min sai «Ativa há pouco»"
+  else record_fail "scene: (rp)" "lido=«${j}» · $(head -c 200 "${rp}/real.err")"; fi
+  for mut in "rpa~cls, note = 'ACTIVE', 'harness: busy'~cls, note = 'ACTIVE', 'harness: ocupada'~o pulso com outro texto para a ocupada" \
+             "rpb~f'{s[\"name\"]} · {s[\"note\"]} · rótulo~f'{s[\"name\"]} · rótulo · {s[\"note\"]} · rótulo~o pulso com o texto noutro campo"; do
+    IFS='~' read -r mid anc sub why <<< "${mut}"
+    if _scene3d_mutate "${bp}" "${rp}/v/baton-pulse.sh" "${anc}" "${sub}"; then
+      j="$(_sc_real_pulse "${rp}/v/baton-pulse.sh")" || j="sem leitura"
+      if [ "${j}" = "${rp_want/Trabalhando agora|work/Ativa há pouco|rest}" ]; then record_pass "scene: (${mid}) mutante: ${why} reprova, e o posto cai em «Ativa há pouco»"
+      else record_fail "scene: (${mid})" "lido=«${j}»"; fi
+    else record_fail "scene: (${mid})" "âncora não casou 1 vez no baton-pulse.sh"; fi
+  done
   # (z3) guarda shared-verb: o viewer real passa (caso p); cada mutante reprova com o código. O 3D sem lightOf, o 2D sem
   #      guide, a luz feita à mão no 3D, o diff de cards à mão no 3D, o teto cortado à mão no 2D, o card que voa com
   #      movimento reduzido, o caminho animado com movimento reduzido e o 2D que rola animado com movimento reduzido; desde a
@@ -87709,7 +87792,8 @@ def snap(lines, t, header=H, measured="MEASURED", rc=None):
     open(p, "w", encoding="utf-8").write("\n".join([header] + lines + meas + ["sha\tx"]) + "\n"); os.utime(p, (t, t)); return p
 def disc_actors(res): return {a["id"]: a for a in res["actors"] if a.get("discovered")}
 manual_repo = base["actors"][0]["binding"]["match"].get("repo")
-row_new = "session\tz-0001\tACTIVE\tnova-sessao\t0\t0\tdemo\tx"
+busy = "n · harness: busy"
+row_new = f"session\tz-0001\tACTIVE\tnova-sessao\t0\t0\tdemo\t{busy}"
 ok = False
 if check == "new-actor":
     r, _ = A.resolve(scene, snap([row_new], 1000), now=1000)
@@ -87741,8 +87825,30 @@ elif check == "frozen":
         r2, _ = A.resolve(scene, snap([], 1300, **kw), now=1300, memory=mem)
         r3, _ = A.resolve(scene, snap([], 1700, **kw), now=1700, memory=mem)
         a2, a3 = disc_actors(r2).get("nova-sessao"), disc_actors(r3).get("nova-sessao")
-        ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == mp["ACTIVE"] and a3.get("class") == "ACTIVE" \
+        ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == "recent" and a3.get("class") == "ACTIVE" \
             and r3["discovered"]["frozen"]
+elif check.startswith("recent-"):
+    # a frase «Ativa há pouco»: só o campo que o pulso escreve logo depois do nome prova que a sessão trabalha
+    def post(*details, sc=scene):
+        rows = [f"session\tz-{i}\tACTIVE\tnova-sessao\t0\t0\tdemo\t{t}" for i, t in enumerate(details)]
+        return disc_actors(A.resolve(sc, snap(rows, 1000), now=1000)[0])["nova-sessao"]
+    def quiet(a): return (a["state"], a["sentence"], a["class"], a["next"], a["visual"]["pose"]) == ("recent", "Ativa há pouco", "ACTIVE", None, "rest")
+    if check == "recent-doubt":
+        ok = post(busy)["state"] == mp["ACTIVE"] and post(busy + " · rótulo n · fila: —")["visual"]["pose"] == "work" \
+            and all(quiet(post(t)) for t in ("", "n", "n · atividade há 2min (transcript.mtime)", "harness: busy", "n · Harness: Busy",
+                                             "n · harness: busy?", "n · atividade há 2min · fila: harness: busy", "n · x · harness: busy"))
+    elif check == "recent-same-post":   # duas ativas no mesmo posto: a ocupada diz o estado, na ordem que vier
+        ok = all(post(*o)["state"] == mp["ACTIVE"] for o in (("n · x", busy), (busy, "n · x"))) and quiet(post("n · x", "m · x"))
+    elif check == "recent-manual-post":   # o posto escrito à mão na cena com duas sessões: a ocupada também vence
+        def manual(*details):
+            rows = [f"session\tz-{i}\tACTIVE\t{manual_repo}\t0\t0\tdemo\t{t}" for i, t in enumerate(details)]
+            r, _ = A.resolve(scene, snap(rows, 1000), now=1000)
+            return next(a["state"] for a in r["actors"] if not a.get("discovered") and a["matches"] == 2)
+        ok = manual("n · x", busy) == manual(busy, "n · x") == mp["ACTIVE"] and manual("n · x", "m · x") == "recent"
+    elif check == "recent-own-words":   # o estado que não diz que trabalha é da cena; o que diz, só pelo próximo passo, não
+        s3 = copy.deepcopy(scene); w = s3["states"][mp["ACTIVE"]]; w["visual"]["pose"] = "rest"; a = post("n · x", sc=s3)
+        s4 = copy.deepcopy(s3); s4["states"][mp["ACTIVE"]].pop("next", None); b = post("n · x", sc=s4)
+        ok = quiet(a) and b["state"] == mp["ACTIVE"]
 elif check == "collide":
     # SAC-1513, achado do refutador: repos cujos slugs colidem (foo_bar, foo-bar, foo.bar) ganham id único
     rows = [row_new.replace("nova-sessao", r).replace("z-0001", f"z-000{i}") for i, r in enumerate(["foo_bar", "foo-bar", "foo.bar"], 2)]
@@ -87763,7 +87869,7 @@ elif check.startswith("id-"):
     os.environ["SESSION_SIGNAL_HOST"] = "vps"   # esta máquina: o id curto é só dela
     HH, idle = H + "\thost", next(c for c in base["states"] if c != mp["ACTIVE"])
     sc2 = copy.deepcopy(scene); sc2["discover"]["map"]["IDLE_NO_QUEUE"] = idle
-    def row(ref, cls, host, repo="nova-sessao"): return f"session\t{ref}\t{cls}\t{repo}\t0\t0\tdemo\tx\t{host}"
+    def row(ref, cls, host, repo="nova-sessao"): return f"session\t{ref}\t{cls}\t{repo}\t0\t0\tdemo\t{busy}\t{host}"
     core, note = row("c", "ACTIVE", "vps"), row("n", "IDLE_NO_QUEUE", "notebook")
     def run(lines, mem=None, sc=sc2, now=1000): return disc_actors(A.resolve(sc, snap(lines, now, HH), now=now, memory=mem)[0])
     if check == "id-two-hosts":
@@ -87882,7 +87988,7 @@ id-host-gap|adapter_baton_pulse.py| or bool((memory.get(v) or {}).get("hosted"))
 id-host-gap|adapter_baton_pulse.py|hits = actor["rows"] if actor.get("discovered") else [|hits = [
 id-unknown-host|adapter_baton_pulse.py|if has_host and not host else|if False else
 id-unknown-host|adapter_baton_pulse.py|if has_host and not host else|if not host else
-id-same-post|adapter_baton_pulse.py|                    row = _busiest(hits)|                    pass
+id-same-post|adapter_baton_pulse.py|row = _busiest(hits) if b.get("kind") == "session" else hits[0]|row = hits[0]
 id-same-post|adapter_baton_pulse.py|if h.get("class") != "UNREACHABLE")|)
 id-manual-host|adapter_baton_pulse.py|manual = {(m.get(key), m.get("host"), b.get|manual = {(m.get(key), None, b.get
 stale-old|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else float("inf") for x in pool]
@@ -87892,6 +87998,16 @@ stale-mixed|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else 
 stale-nosource|adapter_baton_pulse.py|min(pool) if pool else DEFAULT_STALE_AFTER|min(pool) if pool else 10**9
 absent|adapter_baton_pulse.py|entry["last_seen_at"] = _ts_to_iso(actor["last_seen"])|pass
 expire|adapter_baton_pulse.py|                del memory[v]|                pass
+recent-doubt|adapter_baton_pulse.py| and not is_busy(row):| and False:
+recent-doubt|adapter_baton_pulse.py| and not is_busy(row):|:
+recent-doubt|adapter_baton_pulse.py|return len(parts) > 1 and parts[1] == BUSY_NOTE|return BUSY_NOTE in ((row or {}).get("detail") or "")
+recent-doubt|adapter_baton_pulse.py|return len(parts) > 1 and parts[1] == BUSY_NOTE|return BUSY_NOTE in parts
+recent-doubt|adapter_baton_pulse.py|parts[1] == BUSY_NOTE|parts[1].startswith(BUSY_NOTE)
+recent-doubt|adapter_baton_pulse.py|"visual": {"pose": "rest", "color": "#6E93A8"|"visual": {"pose": "work", "color": "#6E93A8"
+recent-manual-post|adapter_baton_pulse.py|if b.get("kind") == "session" else hits[0]|if actor.get("discovered") else hits[0]
+recent-same-post|adapter_baton_pulse.py|len(rank)), not is_busy(r)))|len(rank)), False))
+recent-own-words|adapter_baton_pulse.py| and _says_working(st) and not| and not
+recent-own-words|adapter_baton_pulse.py| or nxt.get("who") == "agent"|
 host|adapter_baton_pulse.py|header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):])|header != CONTRACT_HEADER
 lint-unknown-room|scene_lint.py|if disc.get("room_default") not in room_ids:|if False:
 lint-unknown-source|scene_lint.py|if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":|if False:
@@ -89118,7 +89234,7 @@ def snap(p,rows,at,measure="MEASURED",sha=True):
     ls=[H]+["\t".join(r) for r in rows]+["\t".join(("measure","sessions",measure,"-","","","-","",""))]
     if sha: ls.append("sha\tx\t-\t-\t\t\t-\t\t")
     open(p,"w").write("\n".join(ls)+"\n"); os.utime(p,(at,at))
-S=lambda i,c,r,h:("session",i,c,r,"0","","t","",h)
+S=lambda i,c,r,h:("session",i,c,r,"0","","t","n · harness: busy",h)
 G=("gap","other-sessions","-","-","","2","share","","notebook")
 m={"ACTIVE":"working","IDLE_NO_QUEUE":"idle","UNREACHABLE":"away"}
 def act(i,st,src,repo,host): return {"id":i,"title":i,"station":st,"binding":{"source":src,"kind":"session","match":{"repo":repo,"host":host},"map":m}}
@@ -89307,6 +89423,11 @@ run_pulse_share_selftests() {
   _out="$(LC_ALL=C python3 -I "${helper}" --selftest 2>&1)" || _rc=$?
   if [ "${_rc}" -eq 0 ]; then record_pass "pulse_share: selftest ($(printf '%s\n' "${_out}" | tail -1))"
   else record_fail "pulse_share: selftest" "$(grep -m3 '✗' <<< "${_out}" | tr '\n' ' ')"; fi
+  # a prova de ocupada é um texto só: se o envio e a cena divergirem, o posto da outra máquina nunca diria que trabalha
+  if [ -n "$(sed -n 's/^BUSY_NOTE = \("[^"]*"\).*/\1/p' "${helper}")" ] && [ "$(sed -n 's/^BUSY_NOTE = \("[^"]*"\).*/\1/p' "${helper}")" = \
+       "$(sed -n 's/^BUSY_NOTE = \("[^"]*"\).*/\1/p' "${REPO_ROOT}/.claude/utils/scene/adapter_baton_pulse.py")" ]; then
+    record_pass "pulse_share: o texto que prova a ocupada é o mesmo no envio e na cena"
+  else record_fail "pulse_share: BUSY_NOTE" "o envio e a cena leem textos diferentes"; fi
   tmp="$(mktemp -d)" || { record_fail "pulse_share" "mktemp falhou"; return; }
   while IFS='~' read -r _name _case _from _to; do
     [ -n "${_name}" ] || continue
@@ -89338,6 +89459,11 @@ o aviso de sessões não medidas~DEGRADED, a palavra que a cena lê~if d["measur
 o modo legível do retrato~consegue ler o retrato~os.chmod(tmp, 0o644)~pass
 a recusa de sessões num retrato não medido~se diz não medido: schema~if not d["measured"] and (d["sessions"] or d["others"]):~if False:
 o filtro da máquina de origem~só as sessões desta máquina~ or r.get("host") != host:~:
+o campo ocupada desligado~sem --busy o campo não sai~        if busy:~        if True:
+a prova no lugar certo~na dúvida não~.split(" · ")[1:2] == [BUSY_NOTE]~.count(BUSY_NOTE) > 0
+a recusa do que não é sim ou não~recusa busy que não é~if type(s.get("busy", False)) is not bool:~if False:
+o retrato antigo aceito~o que o pack escreve o receive aceita~set(s) - {"busy"} != {"repo", "class", "idle_min"}~set(s) != {"repo", "class", "idle_min", "busy"}
+a dúvida do retrato antigo~entra e fica na dúvida~if s.get("busy") else ""~if s.get("busy", True) else ""
 MUT
   rm -r -- "${tmp}"
 }
@@ -89356,7 +89482,7 @@ run_pulse_send_selftests() {
 echo x >> "${FK}/pulses"; mkdir -p "${XDG_STATE_HOME}/onion/baton"
 { printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost\n'
   printf 'measure\tsessions\tMEASURED\t\t\t\t\t\t\n'
-  printf 'session\ts1\tACTIVE\tonion-evolve\t1\t\t\tSEGREDO-DETALHE\t%s\n' "$(python3 -I -c 'import socket; print(socket.gethostname())')"
+  printf 'session\ts1\tACTIVE\tonion-evolve\t1\t\t\tSEGREDO-DETALHE · harness: busy\t%s\n' "$(python3 -I -c 'import socket; print(socket.gethostname())')"
 } > "${XDG_STATE_HOME}/onion/baton/pulse-latest.tsv"
 SH
   cat > "${d}/bin/ssh" <<'SH'
@@ -89364,6 +89490,7 @@ SH
 printf '%s\n' "$*" >> "${FK}/ssh-args"
 [ ! -e "${FK}/net-down" ] || exit 255
 [ ! -e "${FK}/refuse" ] || { echo "refused schema"; exit 3; }
+if [ -e "${FK}/old" ]; then tee -a "${FK}/tries" > "${FK}/wire"; ! grep -q busy "${FK}/wire" || { echo "refused schema"; exit 3; }; echo ok; exit 0; fi
 [ ! -e "${FK}/raw" ] || { printf 'refused x\033[2Jevil\nrc=0\n'; exit 3; }
 [ ! -e "${FK}/banner" ] || { echo "Welcome"; exit 0; }
 tee "${FK}/wire" | python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box"
@@ -89383,7 +89510,7 @@ SH
   _ps_env() { env -u PULSE_SEND_TO HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
     PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PATH="${d}/bin:${PATH}" "$@"; }
   _ps_state() { printf '{"pid":%s,"sessionId":"s1","status":"%s"}\n' "$$" "$1" > "${d}/ses/1.json"; }
-  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail}; _ps_state idle; }
+  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail,old,tries}; _ps_state idle; }
   _ps_n() { if [ -f "${d}/pulses" ]; then wc -l < "${d}/pulses"; else echo 0; fi; }
   # cada caso devolve vazio quando passa; os mutantes abaixo chamam os mesmos casos
   _ps_case() {
@@ -89393,7 +89520,11 @@ SH
     envia)
       o="$(_ps_env bash "${s}")" || c=$?
       [ "${c}" = 0 ] && [ -s "${d}/box/notebook.tsv" ] && [ -s "${d}/st/onion/pulse-share/last-ok" ] || echo "rc ${c}: ${o}"
-      ! grep -q SEGREDO "${d}/wire" || echo "o detalhe viajou" ;;
+      ! grep -q SEGREDO "${d}/wire" || echo "o detalhe viajou"
+      grep -q '"busy":true' "${d}/wire" || echo "a ocupada não viajou" ;;
+    antigo)
+      touch "${d}/old"; o="$(_ps_env bash "${s}")" || c=$?
+      [ "${c}" = 0 ] && ! grep -q busy "${d}/wire" && [ "$(grep -o '"v":1' "${d}/tries" | wc -l)" = 2 ] && grep -q 'sem o campo ocupada' <<< "${o}" || echo "rc ${c}: ${o}" ;;
     chave)
       _ps_env bash "${s}" >/dev/null
       for o in BatchMode=yes StrictHostKeyChecking=yes ClearAllForwardings=yes '-- onion-pulse'; do
@@ -89452,7 +89583,7 @@ SH
   if grep -qF "SUM=$(sha256sum < "${REPO_ROOT}/ops/pulse-share.py" | cut -d' ' -f1) " "${REPO_ROOT}/ops/pulse-share-setup.sh"; then
     record_pass "pulse_send: a soma do instalador é a do recebedor"
   else record_fail "pulse_send: soma" "ops/pulse-share-setup.sh traz outra soma no SUM="; fi
-  for _case in envia chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
+  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
     _out="$(_ps_case "${_case}" 2>&1)"
     if [ -z "${_out}" ]; then record_pass "pulse_send: (${_case})"; else record_fail "pulse_send: (${_case})" "$(tr '\n' ' ' <<< "${_out}")"; fi
   done
@@ -89471,6 +89602,8 @@ a comparação da assinatura~mesma~pulse-send.sh~if [ "$sig" = "$(cat "$DIR/sign
 o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
 a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
 a espera entre medidas~espera~pulse-send.sh~sleep "$wait_s"~true
+o campo ocupada no envio~envia~pulse-send.sh~for with_busy in --busy "";~for with_busy in "";
+a segunda tentativa sem o campo~antigo~pulse-send.sh~for with_busy in --busy "";~for with_busy in --busy;
 a exigência da resposta ok~banner~pulse-send.sh~  0:ok) ;;~  0:*) ;;
 a parada quando o pulso falha~pulso~pulse-send.sh~[ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"~true
 a conferência do destino~destino~pulse-send.sh~""|-*|*[!A-Za-z0-9._-]*)~"")

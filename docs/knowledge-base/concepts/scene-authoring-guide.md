@@ -66,6 +66,14 @@ O nome da fonte é livre. O adaptador acha a fonte pelo `adapter`, não pelo nom
 | `next` | `{who, kind, label}`: `who` em `you`, `agent` ou `system`; `kind` é um slug; `label` não vazio. `who: you` exige `attention: true` (`needs-you-without-attention`) e reprova em qualquer estado (`owner-state-from-measure`): só um pedido na mesa chama o dono, e o servidor é quem o põe. `who: agent` só no estado da classe `ACTIVE` (`idle-state-as-working`) |
 | `visual` | obrigatório: `pose` em `work`, `wave`, `rest`, `blocked`, `pass`, `fail` ou `away`; `color` `#RRGGBB`; `badge` opcional em `none`, `attention` ou `alarm` |
 
+**«Ativa há pouco».** A classe `ACTIVE` do pulso cobre duas sessões diferentes: a que o harness diz ocupada e a que só mexeu no
+transcript há menos de 20 minutos. O estado que diz que trabalha (`pose: work` ou `next.who: agent`) só aparece com a prova da
+primeira, o campo `harness: busy` que o `baton-pulse.sh` escreve no detalhe da sessão. Sem a prova, ou na dúvida, o motor mostra
+«Ativa há pouco» (estado `recent`, em descanso e sem próximo passo), e a cena não precisa declarar nada. O retrato que vem de outra
+máquina pelo `ops/pulse-share.py` (core-only) traz só um sim ou não por
+sessão, e só se o recebedor de cá já aceita o campo; sem ele, os postos dela dizem «Ativa há pouco» mesmo ocupados. Uma sessão que passa
+de ocupada a ociosa costuma passar por «Ativa há pouco», e a transição declarada de `working` para `idle` pode não piscar.
+
 Duas cores de estado iguais reprovam (`state-color-repeated`). A cor de uma estação igual à de um estado
 também (`state-color-reused-by-station`).
 
@@ -87,6 +95,7 @@ também (`state-color-reused-by-station`).
 | `id`, `title` | obrigatórios |
 | `station` | `sala/estação`, que tem de existir (`unknown-station`) |
 | `binding` | `{source, kind, match, map}`; sem ele, `actor-without-binding` |
+| `absent_sentence` | opcional, até 80 caracteres: a frase deste posto quando nenhuma linha casa. Ela diz a causa verdadeira: «Ainda sem fonte de sinal» no posto que ninguém mede, «Sem sessão aberta agora» no da sessão que só fechou |
 
 - `source` tem de existir em `sources` (`unknown-source`).
 - `kind` é o valor da coluna `kind` do retrato. Para `baton-pulse`, só os kinds que o pulso escreve
@@ -157,7 +166,7 @@ iguais. Usa a primeira que casar.
 
 - Casou: o estado é `map[classe da linha]`; classe fora do `map` cai no `default_state`.
 - Não casou: o estado é `absent`, com a frase «Sem linha no retrato para este ator». Se a cena declarar um
-  estado chamado `absent`, ele vale.
+  estado chamado `absent`, ele vale; e a `absent_sentence` do ator troca só a frase, só neste caso.
 - Sem retrato: todo ator fica `unmeasured`, «Não medido: sem retrato do pulso».
 
 ## 2. Escrever um adaptador novo
