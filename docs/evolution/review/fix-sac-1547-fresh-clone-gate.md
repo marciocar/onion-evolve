@@ -2,7 +2,8 @@
 branch: fix/sac-1547-fresh-clone-gate
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 070017183110ab81a245bfc4f85aef2b1e59af373df205e8803d36541a97df18
+reviewed_code_sha256: db2a500ce942b7f4afe9dc3f992e6d7c7790963c932c82d2824c47b41904e04a
 reviewed_head: 87ff474bf0475dd65487c44eb7780d20aa47035d
 findings_total: 15
 findings_real: 15
