@@ -2,7 +2,8 @@
 branch: docs/radar-triage-1226
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d4314b6f02d6fd1e12239dab8a8a7086ec631951403a0972fe147e5ac7d4783f
+reviewed_code_sha256: 51b814616d14acde12e047cd3eab5a2ca9b62d2e9ff523d500c48cdea8c4b1b0
 reviewed_head: be94981335a81978e83f5877a4f43ed35de82d29
 findings_total: 27
 findings_real: 27
