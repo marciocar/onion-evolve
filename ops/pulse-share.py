@@ -9,8 +9,8 @@ Este arquivo não abre rede, não usa chave e não agenda nada: quem liga as dua
 
 O QUE VIAJA: a hora da medida, se as sessões foram medidas, e por sessão {repo, classe, minutos parada}; das que estão
 fora da lista REPOS, só a contagem. Nome e id de sessão, fila, detalhe, caminho, PR e nome da máquina não saem.
-O campo `busy` (sim ou não: ocupada agora) está pronto e DESLIGADO: só `pack --busy` o escreve, e nada aqui o chama assim.
-Ligar aumenta o que viaja: é decisão do maestro. O recebedor já o aceita; sem o campo, a cena fica na dúvida.
+Com `pack --busy` vai também, por sessão, `busy` (sim ou não: ocupada agora). O maestro liberou esse campo em 2026-12-26
+(SAC-1628). Quem envia escolhe a opção; sem ela o campo não sai, e a cena fica na dúvida.
 
 QUEM MANDA EM QUÊ. --machine e --dir vêm da linha da chave na máquina de destino, nunca do conteúdo nem do comando que
 o cliente pede. O recebedor recusa inteiro, nunca corta nem conserta: o último retrato bom fica e envelhece sozinho.
@@ -196,7 +196,7 @@ def main(argv):
     a.add_argument("--tsv", default=os.path.join(os.environ.get("BATON_STATE_DIR") or os.path.join(state_home(), "baton"),
                                                  "pulse-latest.tsv"))
     a.add_argument("--host", default=socket.gethostname())
-    a.add_argument("--busy", action="store_true", help="manda também se a sessão está ocupada (desligado: ver o cabeçalho)")
+    a.add_argument("--busy", action="store_true", help="manda também se a sessão está ocupada (ver o cabeçalho)")
     a = sub.add_parser("receive")
     a.add_argument("--machine", required=True)
     a.add_argument("--dir", default=os.path.join(state_home(), "pulse-remote"))

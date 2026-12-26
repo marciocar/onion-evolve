@@ -14,7 +14,7 @@
 # rc  0 ok · 1 um passo falhou · 2 uso · 3 conferência recusou, nada foi mudado
 set -uo pipefail
 U=onion-pulse
-SUM=7d18a36998b2c9cfa5d3d757aa067acbf06748e57ceca2f52ae199df96e4ea1c   # ops/pulse-share.py; a bancada cobra a igualdade
+SUM=4ec57b34fef09adb7ba836cd134bd26d1c269ca1d4a3c8a453c23c95b9699751   # ops/pulse-share.py; a bancada cobra a igualdade
 SRC="$(cd "$(dirname "$0")" && pwd)/pulse-share.py"
 APPLY=0 UNDO=0 KEY="" HOST="" PORT=""
 CMD="${1:-}"; [ $# -eq 0 ] || shift
