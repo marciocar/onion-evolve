@@ -151,6 +151,38 @@ key_origin() {   # $1 = baseline → imprime o sufixo do relatório
   printf '}'
 }
 
+# Resolve o EMISSOR de um baseline: o script que (a) TRATA --emit-baseline como argumento e (b) cita este baseline.
+#
+# Citar não é emitir. Até 2026-12-26 bastava o script conter a string, e uma lista de nomes excluía os consumidores.
+# Falhou duas vezes do mesmo jeito: em 2026-09-14 uma mensagem de remediação do `lint-artifacts.sh` o fez candidato de
+# 8 dos 10 baselines, e em 2026-12-26 uma do `engineer-cycle.sh` («baixe com … --emit-baseline > …») o fez 2º emissor
+# do pipe-verdict. Cada vez o adotante voltava a nascer com o passivo do core. Agora só contam duas formas:
+#   · rótulo de `case` no começo da linha, ou logo depois de um «case … in» que começa a linha; com ou sem aspas, com
+#     espaço antes do «)» e com alternativas por «|», a vazia ("") inclusive;
+#   · igualdade (= ou ==) dentro de «[», «[[» ou «test» em posição de comando, com a flag de qualquer lado.
+# A frase «(emita com --emit-baseline)», a atribuição MODE=--emit-baseline e a chamada $(bash x --emit-baseline) não contam.
+#
+# A bancada segue fora pelo nome: as fixtures dela escrevem emissores de mentira. TETO: é leitura de linha, não do shell.
+#   · Perde (0 candidatos, e o helper reprova com rc 3), entre outras: `in sys.argv`, regex, rótulo depois de outro na mesma linha,
+#     «case» depois de outro comando na linha, sujeito de `case` com espaço, comparação partida em duas linhas.
+#   · Aceita a mais, entre outras: chamada quebrada em duas linhas cuja segunda começa por «--emit-baseline)»; e texto
+#     (heredoc, string) que traga uma dessas duas formas inteira, no começo da linha ou, na comparação, depois de «;»,
+#     «(», «|», «&» ou de uma palavra como `if`.
+# <vdir> <nome do baseline> → um caminho por linha
+_emitters_of() {
+  local s q f alt label cmd eq
+  q='["'"'"']?'; f="${q}--emit-baseline${q}"; alt="(${q}[A-Za-z0-9_*?.-]+${q}|\"\"|'')"
+  label="^[[:space:]]*(case[[:space:]]+[^[:space:]]+[[:space:]]+in[[:space:]]+)?\\(?(${alt}[[:space:]]*\\|[[:space:]]*)*${f}([[:space:]]*\\|[[:space:]]*${alt})*[[:space:]]*\\)([[:space:]]|\$)"
+  cmd='^(([^#]|[^[:space:]]#)*([;&|({!]|[[:space:]](if|elif|while|until|then|else|do)[[:space:]])|(if|elif|while|until|then|else|do)[[:space:]])?[[:space:]]*'
+  eq="(\\[\\[?[[:space:]]([^]]*[[:space:]])?|test[[:space:]]([^];&|]*[[:space:]])?)(==?[[:space:]]+${f}([[:space:];]|\$)|${f}[[:space:]]+==?[[:space:]])"
+  for s in "$1"/*.sh; do
+    [ "${s##*/}" = lint-selftest.sh ] && continue
+    grep -qE -e "${label}" -e "${cmd}${eq}" -- "${s}" 2>/dev/null || continue
+    grep -qF -- "$2" "${s}" 2>/dev/null || continue
+    printf '%s\n' "${s}"
+  done
+}
+
 unresolved=0
 regenerated=0
 
@@ -229,36 +261,8 @@ for bpath in "${VDIR}"/*-baseline.txt; do
     continue
   fi
 
-  # Resolve o EMISSOR: script que (a) aceita --emit-baseline e (b) menciona este baseline.
-  #
-  # ── OS TRÊS QUE NÃO SÃO EMISSORES, E A REGRA QUE OS UNE ─────────────────────────────────
-  # `lint-selftest.sh` é a BANCADA — ela cita todos os baselines por exercitá-los, e tomá-la
-  # por emissor faria o helper regenerar cinco arquivos com a saída da suíte de testes.
-  #
-  # `lint-artifacts.sh` é o LINT, e entrou nesta lista em 2026-09-14 por um defeito MEDIDO:
-  # uma mensagem de remediação nova — *"regenere: bash ... --emit-baseline > ...baseline.txt"* —
-  # pôs a string `--emit-baseline` no lint pela PRIMEIRA VEZ (`grep -c` era 0, virou 1). Como o
-  # lint cita TODO baseline nas mensagens de como consertá-lo, aquela única linha o tornou
-  # candidato a emissor de **8 dos 10** baselines de uma vez, `emitter_count` virou 2 em todos, e
-  # a adoção parou de regenerar qualquer um. O adotante voltaria a nascer com o passivo do core.
-  #
-  # A REGRA, e ela é o que impede a próxima recorrência: **quem FALA de todos os baselines não é
-  # emissor de nenhum.** Emissor é o script de UMA guarda, que emite O SEU baseline. Bancada e
-  # lint são consumidores universais — citam por ofício, não por emitir.
-  #
-  # ⚠️ TETO DECLARADO: isto continua sendo uma LISTA, e nesta casa guarda de lista falha pelo
-  # VOCABULÁRIO. O critério robusto seria "implementa `--emit-baseline` num dispatch de
-  # argumento" em vez de "menciona a string", mas distinguir isso em shell é frágil. A rede que
-  # substitui a lista é o caso de bancada com mutante: qualquer consumidor universal futuro
-  # reprova o `regen-baselines` inteiro, ruidosamente, na primeira adoção simulada.
-  emitter=""
-  emitter_count=0
-  for s in "${VDIR}"/*.sh; do
-    case "$(basename "${s}")" in lint-selftest.sh|lint-artifacts.sh|regen-baselines.sh) continue ;; esac
-    grep -q -- '--emit-baseline' "${s}" 2>/dev/null || continue
-    grep -q "${bname}" "${s}" 2>/dev/null || continue
-    emitter="${s}"; emitter_count=$((emitter_count + 1))
-  done
+  emitter="$(_emitters_of "${VDIR}" "${bname}")"
+  emitter_count="$(grep -c . <<< "${emitter}")" || true
 
   if [ "${emitter_count}" -ne 1 ]; then
     printf '  ✗ %-38s emissor NÃO resolvido (%d candidatos) — baseline mantido COMO VEIO DO CORE\n' \
