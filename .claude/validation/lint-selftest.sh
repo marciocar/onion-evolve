@@ -61848,6 +61848,14 @@ EOF_MUT
 }
 _family run_task_manager_dispatcher_selftests
 
+# Os arquivos que TODO item.create pelo tm.sh atravessa. Cada família cuja bancada passa por eles os cita por extenso na chamada:
+# é o que o --map lê, e é por aí que o pré-voo a escolhe. Em 2026-12-26 o portão mudou, a task_manager_kg não entrou, e a main
+# ficou vermelha. A quota_fallback também passa por eles e fica fora: ela levava ~23 min no notebook em 2026-12-21 e a tabela de tempos
+# não a traz, então ela entraria contada como 60 s e tiraria a vaga da task_manager_kg. <1> rótulo · <2..> arquivos → 0 se todos existem
+_tm_chain() {
+  local _who="$1" _f; shift
+  for _f in "$@"; do [ -f "${_f}" ] || { record_fail "${_who}" "falta ${_f##*/}, por onde o tm.sh passa"; return 1; }; done
+}
 # tm.sh + adapters/clickup.py (2026-11-06) — o 2º executável de provider, OFFLINE: o ClickUp trocado por um servidor
 # FALSO em loopback (costura TM_CLICKUP_ENDPOINT, só 127.0.0.1) que reproduz as armadilhas medidas ao vivo em 2026-10-02
 # (priority string → 400, data sem a flag → dia anterior, tags no corpo → 200 sem efeito, include_subtasks, markdown_content,
@@ -61857,6 +61865,7 @@ _family run_task_manager_dispatcher_selftests
 run_task_manager_clickup_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-clickup-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/clickup.py" ] || { record_fail "task-manager-clickup" "bancada ou adapters/clickup.py ausente"; return; }
+  _tm_chain "task-manager-clickup" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-clickup: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u CLICKUP_API_TOKEN -u CLICKUP_WORKSPACE_ID -u CLICKUP_DEFAULT_LIST_ID timeout 300 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -61876,6 +61885,7 @@ _family run_task_manager_clickup_selftests
 run_task_manager_linear_archive_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-linear-archive-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/linear.py" ] || { record_fail "task-manager-linear-archive" "bancada ou adapters/linear.py ausente"; return; }
+  _tm_chain "task-manager-linear-archive" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-linear-archive: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 300 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -61896,6 +61906,7 @@ _family run_task_manager_linear_archive_selftests
 run_task_manager_kg_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-kg-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/kg.py" ] || { record_fail "task-manager-kg" "bancada ou adapters/kg.py ausente"; return; }
+  _tm_chain "task-manager-kg" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-kg: python3 ausente"; return; }
   local out rc n_ok n_cases n_skip n_kill n_mut skip_max=3
   # na fonte nada fica sem medir; no adotante podem faltar os plugins, a porta mini e o jq (3 casos)
@@ -61966,6 +61977,7 @@ _family run_task_manager_kg_selftests
 run_task_manager_create_search_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-create-search-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" ] || { record_fail "task-manager-create-search" "bancada ou create-search-gate.py ausente"; return; }
+  _tm_chain "task-manager-create-search" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-create-search: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -62041,6 +62053,7 @@ _family run_task_manager_quota_fallback_selftests
 run_task_manager_card_node_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-card-node-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" ] || { record_fail "task-manager-card-node" "bancada ou card-node.py ausente"; return; }
+  _tm_chain "task-manager-card-node" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-card-node: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && timeout 900 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -62061,6 +62074,7 @@ _family run_task_manager_card_node_selftests
 run_task_manager_people_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-people-bench.py"
   [ -f "${bench}" ] || { record_fail "task-manager-people" "bancada ausente"; return; }
+  _tm_chain "task-manager-people" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-people: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID -u CLICKUP_API_TOKEN -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER -u TM_ASSIGNEE_GUARD timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -64325,6 +64339,23 @@ PYM
       record_pass "preflight-families: (r1-MUT) sem somar as leitoras a scene some — (r1) é load-bearing"
     else record_fail "preflight-families: (r1-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
+  # (r9) o diff do SAC-1655 (o portão, o saldo e o nó do card), com o mapa e a tabela REAIS: a task_manager_kg entra, dentro do teto
+  local _r9d=.claude/utils/task-manager _r9f
+  _r9f="${_r9d}/create-search-gate.py ${_r9d}/backlog-balance.py ${_r9d}/card-node.py"
+  # shellcheck disable=SC2086
+  (cd "${_rd}/r" && git reset -q --hard && mkdir -p "${_r9d}" && touch ${_r9f} && git add -A && git commit -qm tm && git update-ref refs/remotes/origin/main HEAD) >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086
+  _pr_read "${sut}" ${_r9f}
+  if [ "${_rr}" = 0 ] && [[ ",${_ro}," == *",task_manager_kg,"* && ",${_ro}," == *",task_manager_card_node,"* && ",${_ro}," == *",task_manager_create_search,"* ]]; then
+    record_pass "preflight-families: (r9) mudar o portão, o saldo e o nó do card seleciona quem os roda pelo tm.sh, a task_manager_kg inclusive"
+  else record_fail "preflight-families: (r9)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
+  # o mutante é o mapa de antes: a família não citava os três arquivos
+  cp "${_rd}/map.tsv" "${_rd}/map.real"; awk -F'\t' '!($1 == "task_manager_kg" && $2 ~ /(create-search-gate|backlog-balance|card-node)[.]py$/)' "${_rd}/map.real" > "${_rd}/map.tsv"
+  # shellcheck disable=SC2086
+  _pr_read "${sut}" ${_r9f}
+  if [ "${_rr}" = 0 ] && ! cmp -s "${_rd}/map.real" "${_rd}/map.tsv" && [[ ",${_ro}," != *",task_manager_kg,"* && ",${_ro}," == *",task_manager_create_search,"* ]]; then
+    record_pass "preflight-families: (r9-MUT) sem citar os três arquivos a task_manager_kg some, como no SAC-1655 — (r9) é load-bearing"
+  else record_fail "preflight-families: (r9-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   # (r2) só a referência forte entra: exata ou pasta com /; fraca, só nomeada e raiz do domínio, não.
   #   Quem lê a bancada (juiz) entra desde o KG-vps-742: a mutant_positive_control a lê inteira e não era escolhida
   printf '%s\t%s\n' forte .claude/validation/baton-pulse.sh pasta .claude/commands/meta/ raiz .claude/validation/ juiz .claude/validation/lint-selftest.sh > "${_rd}/map.tsv"
