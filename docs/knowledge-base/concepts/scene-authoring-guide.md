@@ -87,7 +87,7 @@ também (`state-color-reused-by-station`).
 | `id`, `title` | obrigatórios |
 | `station` | `sala/estação`, que tem de existir (`unknown-station`) |
 | `binding` | `{source, kind, match, map}`; sem ele, `actor-without-binding` |
-| `absent_sentence` | opcional, até 80 caracteres: a frase deste posto quando nenhuma linha casa. Use no posto que ainda não tem quem o meça («Ainda sem fonte de sinal»), nunca no de uma sessão que só fechou |
+| `absent_sentence` | opcional, até 80 caracteres: a frase deste posto quando nenhuma linha casa. Ela diz a causa verdadeira: «Ainda sem fonte de sinal» no posto que ninguém mede, «Sem sessão aberta agora» no da sessão que só fechou |
 
 - `source` tem de existir em `sources` (`unknown-source`).
 - `kind` é o valor da coluna `kind` do retrato. Para `baton-pulse`, só os kinds que o pulso escreve
