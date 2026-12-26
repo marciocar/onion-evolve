@@ -16,9 +16,11 @@
 #     fecha, e a pergunta que volta se reserva de novo.
 #
 # Uso:
-#   bash .claude/utils/orchestration/maestro-ask.sh claim <chave> --owner <nome> [--session <id>] [--ttl-hours H] [--question "texto"] [--takeover]
+#   bash .claude/utils/orchestration/maestro-ask.sh claim <chave> --owner <nome> [--session <id>] [--ttl-hours H] [--question "texto" [--options "A|B"]] [--takeover]
 #       rc 0 RESERVADA (nova), RENOVADA (mesma dona) ou ASSUMIDA (vencida, com --takeover)
 #       rc 3 JÁ TEM DONA (viva, ou vencida sem --takeover): a saída diz quem e desde quando — leve só o id
+#       --options: de 2 a 9 opções, que entram no fim da pergunta como « [opções: A | B]». É o que a tela 3D mostra e o que o
+#       `session_signal.py answer` aceita como escolha (KG-vps-612); a pergunta inteira cabe em 300, o corte da tela
 #   bash .claude/utils/orchestration/maestro-ask.sh release <chave> --owner <nome> [--session <id>] [--resolution "texto"]
 #       rc 0 fechada (vai para o resolved.log) · rc 3 de outra dona · rc 4 não reservada
 #   bash .claude/utils/orchestration/maestro-ask.sh list [--tsv]      as reservas abertas: chave, dona, desde, prazo, viva|vencida, pergunta
@@ -82,13 +84,14 @@ cmd="${1:-}"; shift || true
 case "${cmd}" in
   claim|release)
     key="${1:-}"; shift || true; [ -n "${key}" ] || die2 "${cmd} sem chave"; _key "${key}"
-    owner=""; session="${CLAUDE_CODE_SESSION_ID:-}"; ttl=24; question=""; resolution=""; takeover=0
+    owner=""; session="${CLAUDE_CODE_SESSION_ID:-}"; ttl=24; question=""; options=""; resolution=""; takeover=0
     while [ $# -gt 0 ]; do
       case "$1" in
         --owner) owner="${2:-}"; shift ;;
         --session) session="${2:-}"; shift ;;
         --ttl-hours) ttl="${2:-}"; shift ;;
         --question) question="${2:-}"; shift ;;
+        --options) options="${2:-}"; [ -n "${options}" ] || die2 "--options vazio"; shift ;;
         --resolution) resolution="${2:-}"; shift ;;
         --takeover) takeover=1 ;;
         *) die2 "opção desconhecida: $1" ;;
@@ -100,6 +103,13 @@ case "${cmd}" in
     [ -n "${session}" ] || die2 "${cmd} sem id de sessão: passe --session <id> (fora do Claude Code não há CLAUDE_CODE_SESSION_ID) — o nome sozinho não distingue duas sessões"
     printf '%s' "${session}" | LC_ALL=C grep -qE '^[A-Za-z0-9._:-]{1,128}$' || die2 "id de sessão fora do alfabeto [A-Za-z0-9._:-] (${session})"
     case "${ttl}" in ''|*[!0-9]*|0) die2 "--ttl-hours inválido (${ttl}) — inteiro ≥ 1" ;; esac
+    if [ -n "${options}" ]; then
+      [ -n "${question}" ] || die2 "--options exige --question: as opções entram no texto dela"
+      opt_re='^[^][| ][^][|]{0,39}([|][^][| ][^][|]{0,39}){1,8}$'; options="$(one "${options}")"
+      [[ "${options}" =~ ${opt_re} ]] || die2 "--options inválido: de 2 a 9, separadas por |, até 40 cada, sem colchete nem espaço no começo"
+      question="${question} [opções: ${options//|/ | }]"
+      [ "${#question}" -le 300 ] || die2 "pergunta com as opções acima de 300: a tela cortaria as opções"
+    fi
     _dir
     exec 9>>"${ASK_DIR}/.lock" || die2 "não abri ${ASK_DIR}/.lock"
     flock -w 10 9 || die2 "o registro está travado há 10 s por outra sessão — tente de novo"
@@ -151,5 +161,5 @@ case "${cmd}" in
     done
     [ "${tsv}" = 1 ] || echo "maestro-ask: ${n} reserva(s) aberta(s) em ${ASK_DIR}"
     exit 0 ;;
-  *) sed -n '18,25p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '18,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

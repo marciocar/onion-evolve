@@ -17,14 +17,16 @@ Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.sc
   - o que a medição não podia trazer não sai `measured`: censo sem repo pedido e linha de actor desconhecido são `degraded`;
   - fonte velha (`stale`) mantém os itens: é o último conhecido, e a hora está em `at`;
   - pergunta vencida sai `unconfirmed`; sessão ociosa com fila pronta não entra (é da batuta);
-  - `id` é opaco: HMAC com sal do processo. Um hash simples de «repo#número» se adivinha por tentativa. O id muda quando
-    o servidor reinicia;
+  - `id` é opaco: HMAC com sal. Um hash simples de «repo#número» se adivinha por tentativa. No servidor o sal é o do arquivo
+    call-id-salt (0600, na pasta do censo), e o mesmo pedido mantém o id depois de reiniciar (KG-vps-612). Sem poder usar o
+    arquivo, o servidor diz isso no stderr e usa um sal do processo, como este comando sempre faz: aí o id não dura;
   - a visão pública é o PADRÃO: sem `label`, sem estação gerada pelo discover (o id dela é o nome do repo) e com a outra
     máquina como `machine-1`. A do operador (`--operator`) leva os três. O `since` do PR sai arredondado à hora na pública:
     ao segundo, num repo público, ele permitiria achar o PR. O `--operator` só rege este bloco, não o resto do /api/state.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
+import contextlib
 import copy
 import datetime as _dt
 import hashlib
@@ -38,6 +40,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unicodedata
@@ -73,11 +76,70 @@ BAD_JSON = (OSError, ValueError, RecursionError)   # o json aninhado demais leva
 NAME_MAX, LABEL_MAX = 80, 300
 DEMO = "cena de demonstração: nenhuma fonte real é lida"
 SALT = secrets.token_bytes(16)
+SALT_RE = re.compile(rb"[0-9a-f]{64}\n")
 
 
 def default_census():
     state = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
     return os.path.join(os.environ.get("ONION_CALLS_DIR") or os.path.join(state, "onion", "calls"), "decide-latest.tsv")
+
+
+def salt_path():
+    return os.path.join(os.path.dirname(default_census()), "call-id-salt")
+
+
+def read_salt():
+    """O sal do arquivo. ValueError diz por que ele não serve; FileNotFoundError, que ainda não existe."""
+    try:
+        fd = os.open(salt_path(), os.O_NOFOLLOW | os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        raise
+    except OSError as exc:   # o symlink cai aqui (ELOOP)
+        raise ValueError(f"não abre, ou é um link ({type(exc).__name__})")
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid():
+            raise ValueError("não é um arquivo comum do dono")
+        if stat.S_IMODE(st.st_mode) & 0o177:
+            raise ValueError("a permissão é mais aberta que 0600")
+        raw = os.read(fd, 66)
+    except OSError as exc:
+        raise ValueError(f"não se lê ({type(exc).__name__})")
+    finally:
+        os.close(fd)
+    if not SALT_RE.fullmatch(raw):
+        raise ValueError("o conteúdo está fora da forma")
+    return bytes.fromhex(raw.decode("ascii"))
+
+
+def shared_salt():
+    """O sal do servidor: o do arquivo, criado na primeira subida. Não deu, avisa no stderr e devolve o do processo.
+
+    O arquivo nasce inteiro noutro nome, e o link dá o nome final sem sobrescrever: de duas cenas subindo juntas, uma cria e
+    as duas leem o mesmo.
+    """
+    try:
+        try:
+            return read_salt()
+        except FileNotFoundError:
+            pass
+        folder = os.path.dirname(salt_path())
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=folder, prefix=".call-id-salt-")   # o mkstemp já cria 0600
+        try:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(secrets.token_hex(32).encode("ascii") + b"\n")
+                fh.flush()
+                os.fsync(fh.fileno())
+            with contextlib.suppress(FileExistsError):
+                os.link(tmp, salt_path())
+        finally:
+            os.unlink(tmp)
+        return read_salt()
+    except (OSError, ValueError) as exc:
+        print(f"scene-calls: o sal guardado não serve: {exc if isinstance(exc, ValueError) else type(exc).__name__} "
+              f"({salt_path()}); o # de cada pedido vale só até este servidor reiniciar", file=sys.stderr, flush=True)
+        return SALT
 
 
 def ask_dir():
@@ -375,6 +437,10 @@ def seat_of(repo, scene, result, operator):
     return (station, [f[2] for f in found]) if declared or operator else (None, [])
 
 
+def call_id(salt, kind, ref):
+    return hmac.new(salt, f"{kind}|{ref}".encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16]
+
+
 def unmeasured(reason):
     return {"sources": [_source(k, "unmeasured", reason) for k in ("session", "ask", "merge")], "items": []}
 
@@ -402,7 +468,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         if seats is not None and it["kind"] in fresh and it["state"] == "open":
             here = [i for i in by_id if i in ids]   # um ator por pedido: o primeiro do repo com sessão viva
             seats.update([next((i for i in here if by_id[i].get("class") not in (None, "UNREACHABLE")), here[0])] if here else [])
-        out = {"id": hmac.new(salt, f"{it['kind']}|{it['ref']}".encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16],
+        out = {"id": call_id(salt, it["kind"], it["ref"]),
                "kind": it["kind"], "station": station,
                "since": it["since"], "state": it["state"]}
         if operator:

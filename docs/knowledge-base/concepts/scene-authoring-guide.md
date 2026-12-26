@@ -326,7 +326,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `sources[].reason` | o motivo em pt-BR, sem idade: ela está em `age_s`, porque o motivo entra na revisão do `?sig=` |
 | `sources[].machine` | `null` é esta máquina. A outra sai `machine-1` na visão pública e com o nome na do operador; as três classes dela saem `unmeasured` |
 | `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor), `merge` (só a linha do censo com actor `maestro-com-!`) ou `session` (a sessão viva parada numa pergunta ou permissão; veja abaixo) |
-| `items[].id` | opaco, e muda quando o servidor reinicia: não o guarde |
+| `items[].id` | opaco. O mesmo pedido mantém o id depois de o servidor reiniciar (KG-vps-612): o sal fica em `call-id-salt`, 0600, na pasta do censo. Se o arquivo não serve (permissão frouxa, link, conteúdo torto), o servidor avisa no stderr e o id volta a durar só até reiniciar. Na `--demo` é sempre assim |
 | `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
 | `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo. Na sessão, desde quando ela espera, ou `null` sem registro |
 | `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido e na sessão em que o registro e a lista discordam |

@@ -453,6 +453,18 @@ pelo id. São dois tipos:
   do recado e o da resposta nunca são impressos: para ler a resposta, use `status <id>`. Para não perder o que chega entre
   uma rodada e a seguinte, passe `--seen <arquivo>`: ele guarda o que já foi dito (ids e se há resposta, sem texto), e a próxima
   rodada diz na hora o que faltou. Sem ele, o que chega no intervalo não aparece.
+- **A resposta fecha a pergunta (`answer`, KG-vps-612):** a sessão reserva a pergunta com as opções, a tela manda o recado com
+  `#<id do pedido>` na 1ª linha e só a opção na seguinte, e a sessão dona fecha a reserva:
+
+  ```bash
+  bash .claude/utils/orchestration/maestro-ask.sh claim <repo>#<nó> --owner core --question "Qual vem primeiro?" --options "A|B"
+  python3 -I .claude/utils/scene/session_signal.py answer <id do sinal> --owner core
+  ```
+
+  A escolha vai ao `resolved.log`. Ela **não vale como autorização**: o comando não sela grafo nem executa ato. Recado sem `#`
+  só avisa (rc 0, `closed: false`). As recusas não mudam nada: 6 `#` desconhecido, 7 reserva de outra sessão ou de outro
+  nome, 8 pergunta já fechada (ou reservada de novo depois do recado), 9 texto que não é, sozinho, uma das opções, ou
+  pergunta sem `--options`. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 

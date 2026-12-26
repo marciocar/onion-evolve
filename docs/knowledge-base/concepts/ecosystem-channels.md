@@ -179,6 +179,7 @@ outro. Ver [um dono por repositório](one-owner-orchestrated-writers.md).
 - **Para que serve:** só para conversa ou para dizer uma escolha. **Nunca autoriza ato.** A página não prova quem escreveu, e o próprio
   recado avisa isso a quem recebe: não vale para merge, instalar, apagar nem mudar permissão.
 - **Se a escolha levar a um ato do maestro,** a sessão confirma com ele na própria sessão antes de agir.
+- **Se o recado responde a uma pergunta** (1ª linha com `#`), a sessão dona fecha a reserva com `session_signal.py answer <id> --owner <nome>`.
 - **Quem opera:** a página manda, a sessão do posto responde. Se o posto fica em outra máquina, o recado vai para o core, que o leva.
 - **Como conferir:** `python3 -I .claude/utils/scene/session_signal.py status <id>`. Os estados são entregue, lido, com ack,
   respondido e vencido. O pedido de status vence em 15 minutos, e o recado, em 24 horas.

@@ -8,7 +8,8 @@ Uso:
 Garantias (cada uma tem um caso em run_scene_selftests):
   - escuta só em 127.0.0.1 (não há opção para mudar);
   - recusa com 403 um Host que não seja 127.0.0.1:<porta> ou localhost:<porta> (DNS rebinding);
-  - aceita só GET e HEAD; todo outro método recebe 405, e nada é escrito em lugar nenhum;
+  - aceita só GET e HEAD; todo outro método recebe 405. A única escrita é na subida, fora da --demo: o sal dos ids do calls,
+    se ainda não existe (scene_calls.shared_salt, KG-vps-612);
   - serve uma lista fixa de arquivos de viewer/, nunca um caminho tirado da URL;
   - /api/state?sig=<rev> responde {"same": true, "age_s": N} sem corpo de estado quando nada mudou (polling condicional,
     KG-116); sig diferente ou ausente recebe o estado inteiro;
@@ -89,7 +90,7 @@ def _json_bytes(obj, **kw):
         return json.dumps(obj, **kw).encode("ascii")
 
 
-def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False):
+def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False, salt=scene_calls.SALT):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
@@ -118,7 +119,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False)
             return result
         seats = set()
         try:
-            result["calls"] = scene_calls.project(scene, result, census, operator=operator, demo=demo, asks_reader=asks_reader,
+            result["calls"] = scene_calls.project(scene, result, census, salt=salt, operator=operator, demo=demo, asks_reader=asks_reader,
                                                   sessions_reader=sessions_reader, seats=seats)
             scene_calls.light(result, seats)
         except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
@@ -323,7 +324,8 @@ def main(argv):
               "escolha outra com --port", file=sys.stderr)
         return 2
     # --port 0 deixa o sistema escolher (a bancada usa); a lista de Host tem de nomear a porta de fato aberta
-    httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1], census, operator, demo)
+    httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1], census, operator, demo,
+                                             scene_calls.SALT if demo else scene_calls.shared_salt())
     print(f"scene-server: http://{BIND}:{httpd.server_address[1]}/ (read only; snapshot {tsv})", flush=True)
     try:
         httpd.serve_forever()
