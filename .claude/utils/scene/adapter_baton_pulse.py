@@ -287,8 +287,12 @@ def _declared(name):
     try:
         if not os.path.isfile(path):   # um fifo prenderia o pedido
             return None
-        with open(path, encoding="utf-8") as fh:
-            return [ln.rstrip("\n").split("\t") for ln in fh if ln.strip() and not ln.startswith("#")]
+        with open(path, "rb") as fh:
+            raw = fh.read(65537)
+        if len(raw) > 65536:   # lida a cada pedido: o teto é o das outras listas
+            return None
+        lines = raw.decode("utf-8").replace("\r\n", "\n").split("\n")
+        return [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
     except (OSError, UnicodeDecodeError):
         return None
 
@@ -358,7 +362,8 @@ def overlay(rows, live, seats, taken_at, now, source=None):
             else:
                 out.append(unseen(r, {"ts": left[0]}))
         elif s["status"] is None:
-            out.append(r)
+            stop = halted(s)   # sem saber da parada, só a que o retrato já dava fora do ar fica como está, como no pulso
+            out.append(r if stop is False or (stop is None and r.get("class") == "UNREACHABLE") else _with_status(r, s, taken_at, halted))
         else:
             out.append(_with_status(r, s, taken_at, halted))
     known = {r.get("ref") for r in rows}
@@ -694,9 +699,9 @@ def _ts_to_iso(ts):
 
 def _busiest(rows):
     """A linha da sessão mais ativa, na ordem de SESSION_CLASSES (ACTIVE primeiro, e a ocupada antes da que só esteve
-    ativa há pouco); classe desconhecida vai ao fim."""
+    ativa há pouco); classe desconhecida vai ao fim. A aberta sem estado (`_unclear`) vem antes da parada por ordem."""
     rank = {c: i for i, c in enumerate(SESSION_CLASSES)}
-    return min(rows, key=lambda r: (rank.get(r.get("class"), len(rank)), not is_busy(r)))
+    return min(rows, key=lambda r: (rank["PARKED"] - 0.5 if r.get("_unclear") else rank.get(r.get("class"), len(rank)), not is_busy(r)))
 
 
 def is_busy(row):

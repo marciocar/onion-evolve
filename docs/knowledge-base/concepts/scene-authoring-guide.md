@@ -327,10 +327,10 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | nova, de repo que já tem posto | presente: o repo de um ator declarado, o que o retrato trouxe, o que a descoberta já viu ou o que a cena nomeia em `discover.functions` |
 | nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
 | parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
-| parada no `parked.tsv` da pasta do pulso, e não ocupada | parada, sem esperar o retrato; a chave e o prazo valem como no pulso |
-| ociosa, com o `parked.tsv` ilegível | «Aberta: estado não medido» |
+| parada no `parked.tsv` da pasta do pulso, e não ocupada (com ou sem estado claro) | parada, sem esperar o retrato; a chave e o prazo valem como no pulso. Outra sessão aberta no mesmo posto vence a parada |
+| não ocupada, com o `parked.tsv` ilegível ou acima de 64 KB | «Aberta: estado não medido»; a sem estado que o retrato dava fora do ar continua fora do ar |
 | de fundo, terminada (`done`, `failed` ou `stopped`, sem `status`) | como se não estivesse na lista |
-| listada sem estado claro | como no retrato; se é nova, «Aberta: estado não medido» |
+| listada sem estado claro, com o `parked.tsv` lido e sem parada dela | como no retrato; se é nova, «Aberta: estado não medido» |
 | conhecida só pelo farol | como no retrato |
 
 - **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
@@ -469,6 +469,8 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 - **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
   sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
+- **O que a SAC-1670 muda na visão pública** é só este bloco: quais PRs são pedido, o posto que eles acendem e o `reason` da
+  fonte. O estado das sessões lá segue o retrato, sem a lista viva e sem o `parked.tsv`.
 - **De quem é o merge (SAC-1670):** o censo diz que o PR de outro repo está verde, não quem o mescla. O arquivo
   `maestro-merge-repos.txt`, na pasta do censo, diz em que repos o merge é do maestro: um `dono/nome` por linha, sem
   distinguir maiúscula, `#` comenta. Só o PR desses repos vira pedido e acende o posto. O dos outros é contado no

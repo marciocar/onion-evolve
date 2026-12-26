@@ -89449,12 +89449,20 @@ elif check.startswith("live-halted"):   # o parked.tsv vale já, sem esperar o r
         day = lambda d: time.strftime("%Y-%m-%d", time.gmtime(NOW + d * 86400)); ok = True
         for until, want in (("", P), ("-", P), ("amanhã", P), ("2026-13-45", P), (day(2), P), (iso(NOW + 90), P), (str(NOW + 90), P), (day(-2), I), (iso(NOW - 90), I), (day(0) + " 00:00", I), (str(NOW - 90), I)): here("parked.tsv", f"s-new\tx\t{until}\n"); ok = ok and one_()[0] == want
         here("parked.tsv", f"s-new\tx\t{day(-2)}\nnome-dela\tx\t-\n"); ok = ok and one_()[0] == I; here("parked.tsv", "s-new\n"); ok = ok and one_()[0] == P
+        here("parked.tsv", f"s-new\tx\t {day(-2)} \r\n"); ok = ok and one_()[0] == I; here("parked.tsv", "s-new\tx\t-\n#" + "x" * 65000); ok = ok and one_()[0] == P   # o espaço não torna o prazo ilegível; até 64 KB vale
+    elif check == "live-halted-seen":   # a que o retrato já tem, listada sem estado: a parada vale; sem ela, fica o retrato
+        rows_ = [*BASE, srow("s-new", "IDLE_NO_QUEUE", "demo-curation")]; ok = one_(None, rows=rows_)[:2] == (I, "snapshot"); here("parked.tsv", "s-new\tx\t-\n"); ok = ok and one_(None, rows=rows_)[:2] == (P, "live")
+    elif check == "live-halted-beside":   # uma parada e outra aberta sem estado no mesmo posto: não diz «Parada»
+        here("parked.tsv", "s-new\tx\t-\n"); two_ = lambda *st_: see(lst(*ALL[:2], ("s-new", "idle", "demo-curation"), *((f"s-{n}", x, "demo-curation") for n, x in enumerate(st_))), sc=sc, memory={})[1]["demo-curation"]; ok = (two_(None)["sentence"], two_("idle")["state"], two_("busy")["state"], two_(None, "busy")["state"], two_(None, "idle")["state"]) == (N, I, W_, W_, I)
     elif check == "live-halted-owners":   # o rótulo declarado troca os derivados
         here("owners.tsv", "/x/onion-demo-curation\ttriagem\n"); here("parked.tsv", "triagem\tx\t-\n"); ok = one_()[0] == P; here("parked.tsv", "demo-curation\tx\t-\n"); ok = ok and one_()[0] == I
+        for rows_, want in (("/x/onion-demo-curation\tda-pasta\nnome-dela\tdo-nome\ns-new\tdo-id\n", "do-id"), ("/x/onion-demo-curation\tda-pasta\nnome-dela\tdo-nome\n", "do-nome")):   # o id vence o nome, que vence a pasta
+            here("owners.tsv", rows_)
+            for key in ("do-id", "do-nome", "da-pasta"): here("parked.tsv", f"{key}\tx\t-\n"); ok = ok and one_()[0] == (P if key == want else I)
     else:   # live-halted-unreadable: ilegível não é «ninguém parado»; a que trabalha trabalha
         p, ok = os.path.join(baton, "parked.tsv"), True; rows_ = [*BASE, srow("s-new", "IDLE_NO_QUEUE", "demo-curation")]
-        for make in (lambda: os.mkdir(p), lambda: (os.rmdir(p), os.mkfifo(p)), lambda: (os.unlink(p), open(p, "wb").write(b"\xe1\n")), lambda: (os.unlink(p), os.symlink(p + ".sumiu", p))):
-            make(); ok = ok and one_() == ("unmeasured", "live", N) == one_(rows=rows_) and one_("busy")[0] == W_
+        for make in (lambda: os.mkdir(p), lambda: (os.rmdir(p), os.mkfifo(p)), lambda: (os.unlink(p), open(p, "wb").write(b"\xe1\n")), lambda: (os.unlink(p), os.symlink(p + ".sumiu", p)), lambda: (os.unlink(p), here("parked.tsv", "#" * 65535 + "\n\n"))):
+            make(); ok = ok and one_(None, rows=rows_) == ("unmeasured", "live", N) and one_(None, rows=[*BASE, srow("s-new", "UNREACHABLE", "demo-curation")])[:2] == ("unreachable", "snapshot") and one_() == ("unmeasured", "live", N) == one_(rows=rows_) and one_("busy")[0] == W_
 elif check == "live-ended":   # a de fundo terminada segue na lista do harness, e não acende posto (SAC-1670)
     end_ = lambda state, sid="s-fim", repo="demo-curation": dict({k: v for k, v in proc(sid, None, repo).items() if k != "status"}, state=state); cache = lambda *r: C.LiveStates(C.SessionCache())(NOW) if not fake({"main": [proc("s-core", "busy", "demo-core"), *r]}) else None
     ok = all([r["ref"] for r in cache(end_(x))["rows"]] == ["s-core"] for x in ("done", "failed", "stopped")) and {r["ref"]: r["status"] for r in cache(end_("working"), end_("blocked", "s-b"))["rows"]} == {"s-core": "busy", "s-fim": None, "s-b": None}
@@ -89910,6 +89918,7 @@ elif check.startswith("server-"):
         ok = seen is not None and seen <= 15
     elif check == "server-live-core":   # a sessão no checkout da fonte atende pelo rótulo `core`; a de outro repo não
         state_of("idle"); open(os.path.join(baton, "parked.tsv"), "w").write("core\tx\t-\n"); get = serve(operator=True); get(); time.sleep(0.5); a = {x["id"]: x["state"] for x in get()["actors"]}; ok = (a["core"], a["hub"]) == ("parked", "idle")
+        os.makedirs(os.path.join(R["demo-core"], ".claude")); open(os.path.join(R["demo-core"], ".claude", ".onion-version"), "w").write("role: adopter\n"); get = serve(operator=True); get(); time.sleep(0.5); ok = ok and core_of(get())["state"] == "idle"   # adotante não é a fonte
     elif check == "server-live-demo":
         ok = "live" not in serve(demo=True, operator=True)() and "live" in serve(operator=True)()
     elif check == "server-live-public":   # sem --operator, só o retrato: nem a lista, nem a fonte, nem o motivo
@@ -89942,7 +89951,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own; do
+              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -90121,6 +90130,16 @@ live-halted-until~adapter_baton_pulse.py~(ends is None or ends > now)~True
 live-halted-until~adapter_baton_pulse.py~(ends is None or ends > now)~(ends is not None and ends > now)
 live-halted-until~adapter_baton_pulse.py~int(text) if re.fullmatch(r"[0-9]+", text) else ~
 live-halted-until~adapter_baton_pulse.py~next((r for r in rows if r[0] and r[0] in keys), None)~next((r for r in rows[::-1] if r[0] and r[0] in keys), None)
+live-halted-until~adapter_baton_pulse.py~_until(line[2].strip())~_until(line[2])
+live-halted-seen~adapter_baton_pulse.py~            out.append(r if stop is False or~            out.append(r if True or
+live-halted-seen~adapter_baton_pulse.py~            out.append(r if stop is False or~            out.append(r if False or
+live-halted-unreadable~adapter_baton_pulse.py~            out.append(r if stop is False or~            out.append(r if not stop or
+live-halted-unreadable~adapter_baton_pulse.py~stop is None and r.get("class") == "UNREACHABLE"~False
+live-halted-unreadable~adapter_baton_pulse.py~        if len(raw) > 65536:~        if False:
+live-halted-beside~adapter_baton_pulse.py~rank["PARKED"] - 0.5 if r.get("_unclear") else ~
+live-halted-beside~adapter_baton_pulse.py~rank["PARKED"] - 0.5 if~-1 if
+live-halted-owners~adapter_baton_pulse.py~for k in (s["ref"], name, cwd) if k and~for k in (cwd, name, s["ref"]) if k and
+server-live-core~scene_server.py~core.checkout and core.is_source() else~core.checkout else
 live-halted-owners~adapter_baton_pulse.py~            keys |= {name, said} if said is not None else own~            keys |= own
 live-halted-unreadable~adapter_baton_pulse.py~        if rows is None:\n            return None\n        keys~        if rows is None:\n            return False\n        keys
 live-halted-unreadable~adapter_baton_pulse.py~    if not os.path.lexists(path):\n        return []~    if not os.path.exists(path):\n        return []
