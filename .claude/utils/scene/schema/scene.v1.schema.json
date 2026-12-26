@@ -94,6 +94,7 @@
           "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
           "title": {"type": "string"},
           "station": {"type": "string", "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"},
+          "absent_sentence": {"type": "string", "minLength": 1, "maxLength": 80},
           "binding": {
             "type": "object",
             "required": ["source", "kind", "match", "map"],

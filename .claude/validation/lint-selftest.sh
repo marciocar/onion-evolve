@@ -85401,6 +85401,47 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(a,"        pass"))' "${sc
   j="$(_sc_j '",".join(a["id"]+"="+str(a["state"])+":"+str(a["matches"]) for a in d["actors"] if a["id"] in ("core","hub"))')"
   if [ "${rc}" = "0" ] && [ "${j}" = "core=unknown:1,hub=absent:0" ]; then record_pass "scene: (i5) sem linha = absent; classe fora do mapa = default_state"
   else record_fail "scene: (i5)" "rc=${rc} lido=${j}"; fi
+  # (i6) a absent_sentence do ator: vale só para quem a declara e só no absent; com linha casada ou retrato não medido, não aparece
+  _sc_abs() {  # $1 = adaptador · «frase do hub|frase da curation (sem linha, não declara)|hub sem retrato|hub com linha|estado do hub sem linha»
+    python3 -I -c 'import copy,sys
+sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import adapter_baton_pulse as a, scene_lint as l
+s=l.load_yaml(sys.argv[2]); s=s[0] if isinstance(s,tuple) else s
+h=next(x for x in s["actors"] if x["id"]=="hub"); h["absent_sentence"]="Ainda sem fonte de sinal"
+def one(tsv,i):
+    r=a.resolve(copy.deepcopy(s),tsv)[0]; x=next(x for x in r["actors"] if x["id"]==i); return x["sentence"],x["state"]
+t="Ainda sem fonte de sinal"; gone,full,none=sys.argv[3:6]
+print("|".join(str(v) for v in (one(gone,"hub")[0]==t, one(gone,"curation")[0]==t, one(none,"hub")[0]==t, one(full,"hub")[0]==t, one(gone,"hub")[1], one(gone,"curation")[1])))' \
+      "$1" "${sc}/demo/scene.demo.yaml" "${sb}/gone.tsv" "${demo_tsv}" "${sb}/nao-existe.tsv" 2>&1 || true
+  }
+  grep -v -e 'demo-hub' -e 'demo-curation' "${demo_tsv}" > "${sb}/gone.tsv"
+  j="$(_sc_abs "${sc}")"
+  if [ "${j}" = "True|False|False|False|absent|absent" ]; then record_pass "scene: (i6) a frase própria sai só no posto que a declara, e só quando nenhuma linha casa"
+  else record_fail "scene: (i6)" "lido=${j}"; fi
+  # (i6-MUT) sem a conferência do absent, a frase cobre o posto medido e o não medido; sem o campo, ninguém a diz
+  local am ax ay; mkdir -p "${sb}/mutabs"; cp "${sc}/scene_lint.py" "${sb}/mutabs/"; cp -r "${sc}/schema" "${sb}/mutabs/"
+  for am in 'fora do absent~if st_id == "absent" and isinstance(actor.get("absent_sentence")~if isinstance(actor.get("absent_sentence")' \
+            'frase ignorada~st = {**st, "sentence": actor["absent_sentence"]}~pass'; do
+    ax="${am#*~}"; ay="${ax#*~}"; ax="${ax%%~*}"
+    if python3 -I -c 'import sys
+s=open(sys.argv[1],encoding="utf-8").read()
+if s.count(sys.argv[3])!=1: sys.exit(3)
+open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${ad}" "${sb}/mutabs/adapter_baton_pulse.py" "${ax}" "${ay}"; then
+      j="$(_sc_abs "${sb}/mutabs")"
+      case "${j}" in
+        "True|False|False|False|absent|absent") record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante passou" ;;
+        True\|*\|absent|False\|*\|absent) record_pass "scene: (i6-MUT) ${am%%~*}: reprova o caso (i6)" ;;
+        *) record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante não rodou: ${j}" ;;
+      esac
+    else record_fail "scene: (i6-MUT) ${am%%~*}" "a âncora não casou 1 vez"; fi
+  done
+  # (i7) o lint aceita a frase curta e recusa a vazia e a de 81 caracteres
+  j="$(python3 -I -c 'import copy,json,sys
+sys.dont_write_bytecode=True; sys.path.insert(0, sys.argv[1]); import scene_lint as l
+s=l.load_yaml(sys.argv[1]+"/demo/scene.demo.yaml"); s=s[0] if isinstance(s,tuple) else s; k=json.load(open(sys.argv[1]+"/schema/scene.v1.schema.json",encoding="utf-8"))
+def n(v): c=copy.deepcopy(s); c["actors"][1]["absent_sentence"]=v; return len(l.shape_errors(c,k))
+print(n("Ainda sem fonte de sinal"),n("x"*80),n(" "),n("x"*81),n(3))' "${sc}" 2>&1 || true)"
+  if [ "${j}" = "0 0 1 1 1" ]; then record_pass "scene: (i7) a absent_sentence vai de 1 a 80 caracteres; vazia, longa ou número reprova"
+  else record_fail "scene: (i7)" "lido=${j}"; fi
   # (k) MUTANTE: sem a conferência do cabeçalho, o retrato de cabeçalho errado passaria (rc 0). Prova que (f) depende dela.
   mkdir -p "${sb}/mutad"; cp "${sc}/scene_lint.py" "${sb}/mutad/"; cp -r "${sc}/schema" "${sb}/mutad/"
   if python3 -I -c 'import sys

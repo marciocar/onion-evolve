@@ -394,6 +394,9 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
             st = states.get(st_id) or (UNMEASURED if st_id == "unmeasured" and own else ABSENT if actor.get("discovered") else
                                        {"sentence": "Sem linha no retrato para este ator",
                                         "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}})
+            # o posto que ainda não tem quem o meça diz isso; só no absent, nunca sobre linha casada nem sobre retrato não medido
+            if st_id == "absent" and isinstance(actor.get("absent_sentence"), str) and actor["absent_sentence"].strip():
+                st = {**st, "sentence": actor["absent_sentence"]}
         nxt = st.get("next") if isinstance(st.get("next"), dict) else None
         # needsYou nasce do dado (next.who == you), nunca do visor: 2D e 3D só leem este campo (KG-114)
         entry.update({"state": st_id, "sentence": st.get("sentence", ""), "attention": bool(st.get("attention")),

@@ -284,6 +284,7 @@ python3 -I .claude/utils/scene/scene_tour.py --scene <cena.yaml> --tsv <pulse-la
 | «Não medido: a cena não carregou (…)» | o visor não leu `/api/scene` | confira se o servidor está no ar; o 3D tenta de novo sozinho |
 | «Recusado · cabeçalho do retrato fora do contrato» | o retrato tem outra forma | atualize o Onion: o pulso e a cena mudam juntos |
 | Atores com «Sem linha no retrato para este ator» | o retrato foi lido, mas nenhuma linha casou com o ator | confira o `binding.match` do ator na cena |
+| Ator com «Ainda sem fonte de sinal» | a cena declara, na `absent_sentence` do ator, que ninguém mede este posto ainda | nada: ele muda quando ganhar uma fonte |
 | Cena sem atores | a cena não declara atores | veja o manual de criação |
 
 O servidor já diz o estado da tela em `/api/state`, no campo `view` (`ready`, `empty` ou `error`, com o motivo em
