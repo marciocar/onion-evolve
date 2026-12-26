@@ -14,8 +14,8 @@
 #   git, sem commit ou com algum grafo diferente do HEAD). O retrato fica em ${XDG_CACHE_HOME:-~/.cache}/onion/kg-corpus
 #   e se refaz quando um grafo ou o motor muda; ficam os 4 mais novos e os usados há menos de 10 min, até 12.
 #   O corpus é o do motor: lê também .kg.json, e das convenções de fixture só deixa de fora fixtures/, vendor e
-#   docs/materials/. Grafo que não se lê é nomeado (a saída curta para em 20; o --json traz todos). rc 2 = pedido ou corpus que não serve; rc 3 = não deu
-#   para consultar: falta o motor (vendor/kg-ssot), o PyYAML ou o git, ou o cache não se usa.
+#   docs/materials/. Grafo que não se lê é nomeado (a saída curta para em 20; o --json traz todos).
+#   rc 2 = pedido ou corpus que não serve; rc 3 = não deu para consultar: falta o motor (vendor/kg-ssot), o PyYAML ou o git, ou o cache não se usa.
 #
 # Por que existe (medido 2026-09-02, meta-research-lens): 27 grafos de pesquisa guardados e NENHUMA
 # pesquisa os lia antes de buscar fora — o único reuso era por eixo do radar. Custo: 0 tokens.
