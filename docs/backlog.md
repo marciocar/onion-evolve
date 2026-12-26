@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1711 itens abertos** em 205 grafo(s) com aberto (de 268 no escopo) · 197 grupo(s), agrupados por `owner:` (108 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1710 itens abertos** em 205 grafo(s) com aberto (de 268 no escopo) · 197 grupo(s), agrupados por `owner:` (107 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1196,12 +1196,11 @@
 | 4.5 | `C_OPCAO_B_ARCO_DIATAXIS` | deck-patterns-2026-09 | OPCAO (B): arco Diataxis — reorganizar o deck nas 4 categorias (tutorials -> how-to -> reference -> explanation) mantendo-as est |
 | 1.6 | `C_OPCAO_E_APLICAR_OS_QUATRO_ACHADOS` | deck-patterns-2026-09 | OPCAO (E): aplicar literalmente os 4 achados sobreviventes — Diataxis + teto de 2 camadas de progressive disclosure sobre o deck |
 
-## onion-factory — 11 item(ns)
+## onion-factory — 10 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 33.0 | `S3_STORY` | onion-worlds-map-2026-12 | Fatia 3: a história do mundo do Onion, no contrato world.story.v1. |
-| 18.0 | `S5_STATION` | onion-worlds-map-2026-12 | Fatia 5: cada estação ganha domínio, atividade e narrativa, com herança da história e estado da sessão real. |
 | 18.0 | `S6_SCENE` | onion-worlds-map-2026-12 | Fatia 6: peças próprias do Onion por estação, trocáveis na tela. |
 | 18.0 | `S8_CONTROL_ROOM` | onion-worlds-map-2026-12 | Fatia 8, para entrar logo depois do mapa: a sala de controle, só leitura, desenhada a partir deste grafo e do pulso das sessões. |
 | 15.0 | `S2_HONEST_SCREEN` | onion-worlds-map-2026-12 | Fatia 2 (card KG-vps-415): a tela diz a verdade em português: selo de dado real, painéis e balões sem inglês, área com o tít |
