@@ -570,7 +570,7 @@ MUTANTS = [
     ("nó não conferido", CN, "    if nid not in graph_ids(root / hits[0]):", "    if False:", "missing"),
     ("recibo gasto antes", GATE, PLAN + "        before()\n", "        before()\n" + PLAN, "missing"),
     ("armazém sem conferência", CN, "            open_store(nodes_root())\n    except NoVendor", "            pass\n    except NoVendor", "closed"),
-    ("falha do nó vira rc 1", CN, 'cura: {cure}")\n    emit(data)', 'cura: {cure}")\n        return 1\n    emit(data)', "after"),
+    ("falha do nó vira rc 1", CN, 'cura: {cure}")\n    rc = after(data)', 'cura: {cure}")\n        return 1\n    rc = after(data)', "after"),
     ("sem kg-ssot recusa", CN, '        return links, str(exc)\n', '        raise Fail(str(exc))\n', "novendor"),
     ("referência fantasma conta", CN, ' and not n.get("x_unresolved")}', "}", "unresolved"),
     ("sync sem o nó", QF, '                    adopt_node(e["remote"], key)\n', "", "quota"),
