@@ -414,6 +414,17 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `PARTIAL`. Variáveis: `BATON_CPU_WINDOW_S` (10), `BATON_ORPHAN_CPU_PCT` (50), `BATON_ORPHAN_AGE_S` (600),
   `BATON_TMP_ROOT` (`/tmp`), `BATON_TMP_OLD_DAYS` (3), `BATON_PROC_CENSUS_TIMEOUT_S` (40) e, na bancada, `BATON_PROC_B`
   (a 2ª foto, lida sem dormir).
+- **Rascunhos por sessão e sobras de bancada (SAC-1647).** Outro censo em fundo, em prioridade ociosa, mede a pasta de
+  rascunhos de cada sessão viva (`/tmp/claude-<uid>/<projeto>/<id>/`, somada entre projetos) e as sobras `tmp.*` e
+  `onion-bench.*` desta conta paradas há mais de 6 h. Só tamanho, idade e caminho: nenhum arquivo é aberto. Cada subpasta
+  de 2º nível tem medida própria em `<estado>/scratch-size.json`, válida por 6 h (a sobra em que ninguém mexeu, 7 dias), e o
+  que não coube numa batida se completa nas seguintes (o censo não alonga a batida: na colheita ele grava e sai). Acima do limite sai `SCRATCH_OVER` (sessão dona, tamanho, caminho,
+  idade da medida) ou `LEFTOVER_OVER` (quantas, tamanho, idade da mais velha) em «Carga», no `--tsv` (kinds `scratch` e
+  `leftover`) e no `--quiet`, onde só entrar ou sair do aviso muda o sha. A cura é texto: quem roda a batida avisa a dona, e a
+  dona limpa o que criou; ninguém apaga pasta alheia e o pulso nunca apaga. Leitura incompleta sai «pelo menos N» ou lacuna,
+  nunca zero. Os limites vêm da linha de base de 2026-12-26: 5.134 MiB por sessão, o meio (média geométrica) do maior vão
+  entre as pastas grandes (2.682 e 9.830 MiB); e 5.327 MiB de sobras, o pior dia medido. Variáveis: `BATON_SCRATCH_ROOT`, `BATON_SCRATCH_BUDGET_S`
+  (25), `BATON_SCRATCH_TTL_S` (21600), `BATON_SCRATCH_LIMIT_MB` (5134), `BATON_LEFTOVER_LIMIT_MB` (5327) e, na bancada, `BATON_SCRATCH_WAIT`.
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 
