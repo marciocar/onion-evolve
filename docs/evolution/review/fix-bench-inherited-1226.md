@@ -2,7 +2,8 @@
 branch: fix/bench-inherited-1226
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8a7b003150f09613e084b5142031b90378679ff4f0ba12deb426d633632fcb20
+reviewed_code_sha256: f647d209e1f5757093a97005271f2334f5130a8c8ca78dd4f1a770819d9582f6
 reviewed_head: 3308d36ca9b3dd1ac8a4ce1d385bb61aec70c4f7
 findings_total: 38
 findings_real: 38
