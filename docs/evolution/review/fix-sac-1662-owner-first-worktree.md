@@ -3,7 +3,7 @@ branch: fix/sac-1662-owner-first-worktree
 pr: pendente
 date: 2026-12-26
 reviewed_diff_sha256: pendente
-reviewed_head: f972fb316ec0e5c3b479298f0e825ce01f76257b
+reviewed_head: b91475b93e2d107bb9ce57165fe4ba006b86f312
 findings_total: 13
 findings_real: 13
 findings_blocking: 4
