@@ -15,13 +15,19 @@ Três partes, no molde das bancadas do Linear e do ClickUp:
   1. CASOS: pelo tm.sh, um por comportamento;
   2. CÓPIA LIMPA: a árvore copiada roda os casos-alvo dos mutantes e TEM de ficar verde antes de qualquer mutante contar;
   3. MUTANTES: cada um reverte UMA cura na cópia e EXIGE que o caso dela reprove.
+As três rodam em faixas paralelas (KG-vps-740 mediu 300 s em série, metade do teto da família): cada faixa é um processo
+com pasta temporária própria, e cada lote de mutantes tem a SUA cópia, provada limpa antes. TM_KG_BENCH_LANES muda o
+número de faixas (padrão: até 4, nunca mais que os núcleos dados); 1 é a ordem em série.
 Saída: `ok   …` por caso verde, `FALHA (n):` no fim com `- …` por vermelho; última linha com as contagens; rc 0 ou 1.
 """
 import concurrent.futures
+import ctypes
 import glob
 import json
+import multiprocessing
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -453,6 +459,12 @@ def c_root(tm):
         rc, _, _ = run(tm, root, *args)
         if rc != 2:
             return f"{why} saiu rc {rc}, esperado 2"
+    # o portão do item.create também recusa a prioridade 9, antes do adaptador, e escondia a recusa DELE (o mutante ficou
+    # verde na bancada completa de 2026-12-26). Por isso o adaptador é chamado direto, e diz o motivo
+    p = subprocess.run(["python3", "-I", "-B", os.path.join(tm, "adapters", "kg.py"), "item.create", "--title", "x", "--priority", "9"],
+                       capture_output=True, text=True, env=_env(root), timeout=60, cwd=SCRATCH)
+    if p.returncode != 2 or "--priority precisa ser" not in p.stderr:
+        return f"o adaptador, chamado direto, aceitou a prioridade 9: rc {p.returncode} ({p.stderr[-80:]}), esperado 2"
     return None
 
 
@@ -903,46 +915,142 @@ def copy_tree(dst):
     return tm
 
 
+BATCH = 4   # mutantes por lote: o caso com muitos mutantes se reparte entre as faixas
+
+
+def lanes():
+    raw = os.environ.get("TM_KG_BENCH_LANES", "")
+    if raw:
+        if not raw.isdigit() or not 1 <= int(raw) <= 16:
+            sys.exit(f"task-manager-kg-bench: TM_KG_BENCH_LANES inválido: {raw!r} (1 a 16)")
+        return int(raw)
+    cores = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return max(1, min(4, cores))
+
+
+def die_with_parent(parent):
+    """A faixa morre com o pai, até no SIGKILL dele: o SIGTERM só no pai deixava 4 processos vivos (medido em 2026-12-26).
+    É do Linux (prctl); fora dele a faixa órfã fica, e este caso não está curado."""
+    if not sys.platform.startswith("linux"):
+        return
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL)   # 1 = PR_SET_PDEATHSIG
+    if os.getppid() != parent:                   # o pai morreu antes do prctl
+        os._exit(1)
+
+
+def my_children():
+    """Os filhos diretos deste processo, pelo /proc: o 2º campo do stat pode ter espaço e parêntese, por isso o rsplit."""
+    kids, me = [], str(os.getpid())
+    for f in glob.glob("/proc/[0-9]*/stat"):
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                if fh.read().rsplit(")", 1)[1].split()[1] == me:
+                    kids.append(int(f.split("/")[2]))
+        except (OSError, IndexError):
+            continue
+    return kids
+
+
+def stop(signum, _frame):
+    """SIGTERM no pai: mata as faixas E o que elas lançaram, apaga a pasta temporária e sai como quem morreu do sinal.
+    Sem os netos (tm.sh, assemble-plugin.sh) a pasta sobrava: eles seguiam escrevendo durante o rmtree. O finally não roda aqui."""
+    if sys.platform.startswith("linux"):
+        ctypes.CDLL(None).prctl(36, 1)   # 36 = PR_SET_CHILD_SUBREAPER: morta a faixa, os filhos dela passam a ser meus
+        limit = time.monotonic() + 10
+        while time.monotonic() < limit:
+            kids = my_children()
+            for pid in kids:
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                    os.waitpid(pid, 0)
+                except (ProcessLookupError, ChildProcessError):
+                    pass
+            if not kids:
+                break
+    else:
+        for lane in multiprocessing.active_children():
+            lane.kill()
+            lane.join(5)
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    os._exit(128 + signum)
+
+
+def lane_start(parent, pid):
+    """Cada faixa escreve só na pasta dela: os casos usam nomes fixos (corpo.md, card-nodes) dentro do SCRATCH."""
+    global SCRATCH
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)   # o fork herda o tratador do pai, que apagaria a pasta de todos
+    die_with_parent(pid)
+    SCRATCH = tempfile.mkdtemp(prefix="lane-", dir=parent)
+
+
+def lane_case(i):
+    began = time.monotonic()
+    why = CASES[i][2](TM_DIR)
+    return ("skip" if why is SKIP else why), time.monotonic() - began   # o SKIP não atravessa processos: vira texto
+
+
+def lane_batch(job):
+    """Um lote de mutantes do mesmo caso, na cópia dele → (o que reprovou na cópia limpa, [(índice, matou, linha)])."""
+    want, idx = job
+    fn = next(c[2] for c in CASES if c[0] == want)
+    cp = copy_tree(os.path.join(tempfile.mkdtemp(dir=SCRATCH), "copy"))
+    dirty = fn(cp)
+    if dirty:
+        return f"({want}) {dirty}", []
+    target, rows = os.path.join(cp, "adapters", "kg.py"), []
+    with open(target, encoding="utf-8") as fh:
+        src = fh.read()
+    for i in idx:
+        old, new, _ = MUTANTS[i]
+        if src.count(old) != 1:
+            rows.append((i, False, f"mutante não aplicou (âncora {src.count(old)}×): {old.strip()[:60]!r} → ({want})"))
+            continue
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(src.replace(old, new))
+        why = fn(cp)
+        if not why:
+            rows.append((i, False, f"mutante NÃO morde: ({want}) segue verde com a cura revertida: {' '.join(old.split())[:70]}"))
+            continue
+        note = ""
+        if want == "create" and "write" in old and not c_parity(cp):
+            note = " — e a REGRA 104 segue VERDE nele: a paridade não vê o card que não nasce"
+        rows.append((i, True, f"ok   mutante morde → ({want}) reprova [{' '.join(old.split())[:50]}]: {' '.join(why.split())[:90]}{note}"))
+    return None, rows
+
+
 def main():
-    fails, oks, skips, killed, clean_bad = [], 0, 0, 0, []
-    by_id = {c[0]: c for c in CASES}
+    fails, oks, skips, killed, clean_bad, cost = [], 0, 0, 0, [], {}
     try:
-        for cid, desc, fn in CASES:
-            why = fn(TM_DIR)
-            if why is SKIP:
-                skips += 1
-                print(f"NÃO MEDIDO ({cid}): só a fonte do framework monta portas e plugins")
-            elif why:
-                fails.append(f"({cid}) {desc}: {why}")
-            else:
-                oks += 1
-                print(f"ok   ({cid}) {desc}")
-        cp = copy_tree(os.path.join(SCRATCH, "copy"))
-        target_cases = sorted({m[2] for m in MUTANTS})
-        clean_bad = [f"({c}) {w}" for c in target_cases if (w := by_id[c][2](cp))]
+        n = lanes()
+        signal.signal(signal.SIGTERM, stop)
+        with concurrent.futures.ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("fork"),
+                                                    initializer=lane_start, initargs=(SCRATCH, os.getpid())) as ex:
+            for (cid, desc, _), (why, took) in zip(CASES, ex.map(lane_case, range(len(CASES)))):
+                cost[cid] = took
+                if why == "skip":
+                    skips += 1
+                    print(f"NÃO MEDIDO ({cid}): só a fonte do framework monta portas e plugins")
+                elif why:
+                    fails.append(f"({cid}) {desc}: {why}")
+                else:
+                    oks += 1
+                    print(f"ok   ({cid}) {desc}")
+            jobs = []
+            for want in dict.fromkeys(m[2] for m in MUTANTS):
+                idx = [i for i, m in enumerate(MUTANTS) if m[2] == want]
+                jobs += [(want, idx[k:k + BATCH]) for k in range(0, len(idx), BATCH)]
+            jobs.sort(key=lambda j: -cost[j[0]] * (len(j[1]) + 1))   # o lote mais caro primeiro, pelo tempo medido agora
+            rows = []
+            for dirty, got in ex.map(lane_batch, jobs):
+                clean_bad += [dirty] if dirty else []
+                rows += got
         if clean_bad:
             fails.append("cópia limpa NÃO ficou verde no arranjo dos mutantes — nenhum mutante conta: " + "; ".join(clean_bad))
         else:
-            print(f"ok   cópia limpa verde nos {len(target_cases)} casos-alvo dos mutantes")
-        target = os.path.join(cp, "adapters", "kg.py")
-        src = open(target, encoding="utf-8").read()
-        for old, new, want in MUTANTS:
-            if src.count(old) != 1:
-                fails.append(f"mutante não aplicou (âncora {src.count(old)}×): {old.strip()[:60]!r} → ({want})")
-                continue
-            with open(target, "w", encoding="utf-8") as fh:
-                fh.write(src.replace(old, new))
-            why = by_id[want][2](cp)
-            if why and not clean_bad:
-                killed += 1
-                note = ""
-                if want == "create" and "write" in old and not c_parity(cp):
-                    note = " — e a REGRA 104 segue VERDE nele: a paridade não vê o card que não nasce"
-                print(f"ok   mutante morde → ({want}) reprova [{' '.join(old.split())[:50]}]: {' '.join(why.split())[:90]}{note}")
-            elif not clean_bad:
-                fails.append(f"mutante NÃO morde: ({want}) segue verde com a cura revertida: {' '.join(old.split())[:70]}")
-        with open(target, "w", encoding="utf-8") as fh:
-            fh.write(src)
+            print(f"ok   cópia limpa verde nos {len(jobs)} lotes de mutantes, em {n} faixa(s)")
+            for _, dead, line in sorted(rows):
+                killed += dead
+                print(line) if dead else fails.append(line)
     finally:
         shutil.rmtree(SCRATCH, ignore_errors=True)
     if fails:

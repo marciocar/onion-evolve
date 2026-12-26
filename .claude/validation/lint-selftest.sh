@@ -55,6 +55,16 @@ for _onion_a in "$@"; do
   case "${_onion_a}" in -h|--help|--list|--map|--dry-run|--checkpoint|--blocks-pair) _onion_noexec=1 ;; esac
   _onion_prev="${_onion_a}"
 done
+# VIGIA DE ÓRFÃO (KG-232): ligado ANTES da porta de admissão, que troca este processo pelo lease com o MESMO pid: assim o
+# dono medido é quem chamou a bancada, também durante a espera. A bancada que o lease abre liga o dela, com o lease de dono.
+_ONION_ORPHAN_WATCH="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/orphan-watch.sh"
+if [ "${_onion_noexec}" = 0 ]; then
+  if [ -r "${_ONION_ORPHAN_WATCH}" ]; then
+    # shellcheck source=/dev/null
+    . "${_ONION_ORPHAN_WATCH}"
+    onion_orphan_watch_start
+  else echo "⚠️  bancada: orphan-watch.sh AUSENTE — sigo sem o vigia: se quem a chamou morrer, ela continua rodando." >&2; fi
+fi
 if [ "${_onion_noexec}" = 0 ] && [ -z "${ONION_LOAD_LEASE_HELD:-}" ] && [ -r "${_ONION_LEASE_SH}" ]; then
   # shellcheck source=/dev/null
   . "${_ONION_LEASE_SH}"
@@ -99,6 +109,8 @@ export ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD:-bench}"
 SUMMARY_PRINTED=0
 _bench_abort_guard() {
   local rc=$?
+  # só a saída projetada para o vigia de órfão; morta por sinal, ele fica para recolher os filhos
+  if [ "${SUMMARY_PRINTED}${SELFTEST_EXPECTED_EXIT:-0}" != 00 ] && declare -F onion_orphan_watch_stop >/dev/null; then onion_orphan_watch_stop; fi
   [ "${SUMMARY_PRINTED}" -eq 1 ] && return 0
   # ⚠️ MODO DE LISTAGEM NAO TEM SUMARIO POR DESENHO — e a 1a redacao so olhava `SUMMARY_PRINTED`,
   # entao ela gritava "BANCADA ABORTOU" em TODA invocacao de `--list`/`--map`/`--dry-run`, que
@@ -30908,55 +30920,113 @@ run_regen_ensure_from_selftests() {
   unset -f _mk_preca
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
 
-  # ── (g) CONSUMIDOR UNIVERSAL NÃO É EMISSOR — a rede que substitui a lista ──────────────────
-  # Defeito MEDIDO em 2026-09-14: uma mensagem de remediação nova pôs a string `--emit-baseline`
-  # no `lint-artifacts.sh` pela primeira vez. Como o LINT cita TODO baseline (ao dizer como
-  # consertá-lo), aquela linha o tornou candidato a emissor de 8 dos 10 de uma vez: cada
-  # `emitter_count` virou 2, nada foi regenerado, e o adotante voltaria a nascer com o passivo
-  # do core. Nenhuma guarda viu — o `regen-baselines` falha RUIDOSAMENTE, mas só quando rodado.
-  #
-  # Este caso é a rede: ele prova que a exclusão dos consumidores universais é LOAD-BEARING, e
-  # qualquer consumidor futuro que ganhe a string reprova aqui, na adoção simulada.
-  local _gd _gv _gcount
+  # ── (g) CITAR O BASELINE NÃO É EMITI-LO ──────────────────────────────────────────────────
+  # Medido em 2026-09-14 (lint-artifacts.sh) e em 2026-12-26 (engineer-cycle.sh): uma mensagem «regenere com …
+  # --emit-baseline > …» fazia do script que FALA do baseline um 2º emissor, e a adoção deixava o passivo do core no
+  # alvo. O resolvedor é o do helper, extraído dele: o caso não copia o critério.
+  local _gd _gv _gf _gout _gbad _grc
   _gd="$(mktemp -d)"; git -C "${_gd}" init -q 2>/dev/null
   _archive_staged "${_gd}" .claude/validation
-  _gv="${_gd}/.claude/validation"
-  # conta, com o MESMO predicado do helper, quantos emissores cada baseline resolve
-  _gcount=0
-  for _gb in "${_gv}"/*-baseline.txt; do
-    [ -e "${_gb}" ] || continue
-    local _gn _gi=0
-    _gn="$(basename "${_gb}")"
-    for _gs in "${_gv}"/*.sh; do
-      case "$(basename "${_gs}")" in lint-selftest.sh|lint-artifacts.sh|regen-baselines.sh) continue ;; esac
-      grep -q -- '--emit-baseline' "${_gs}" 2>/dev/null || continue
-      grep -q "${_gn}" "${_gs}" 2>/dev/null || continue
-      _gi=$((_gi + 1))
-    done
-    [ "${_gi}" -eq 1 ] || _gcount=$((_gcount + 1))
-  done
-  if [ "${_gcount}" -eq 0 ]; then
-    record_pass "regen-ensure-from: (g) todo baseline resolve EXATAMENTE 1 emissor (consumidor universal excluído)"
-  else record_fail "regen-ensure-from: (g) emissor ambíguo" "${_gcount} baseline(s) não resolvem 1 emissor — um consumidor universal (lint/bancada) ganhou a string --emit-baseline, ou um emissor sumiu"; fi
+  _gv="${_gd}/.claude/validation"; _gf="${_gd}/resolver.sh"
+  sed -n '/^_emitters_of() {/,/^}/p' "${regen}" > "${_gf}"
+  # QUAL script saiu, não só quantos: a prova é o cabeçalho «Gerado por» do próprio baseline, escrito pelo emissor; o que
+  # não o traz (compose-exposure) segue o nome <x>-baseline.txt → <x>-check.sh.
+  _g_unresolved() {  # <resolvedor> → os baselines cujo emissor não é exatamente o esperado, com o que saiu
+    bash -c '. "$1" || exit 9; for b in "$2"/*-baseline.txt; do
+      want="$(sed -nE "1,12s#.*[/ ]([a-z-]+[.]sh)[^>]*--emit-baseline.*#\\1#p" "${b}")"; want="${want%%$'"'\\n'"'*}"; n="${b##*/}"
+      [ -n "${want}" ] || want="${n%-baseline.txt}-check.sh"
+      got="$(_emitters_of "$2" "${n}")"; [ "${got}" = "$2/${want}" ] || printf "%s=[%s] " "${n}" "$(sed "s#.*/##" <<< "${got}" | paste -sd, -)"; done' _ "$1" "${_gv}"; }
+  _grc=0; _gbad="$(_g_unresolved "${_gf}")" || _grc=$?
+  if [ -s "${_gf}" ] && [ "${_grc}" -eq 0 ] && [ -z "${_gbad}" ] && [ -n "$(find "${_gv}" -maxdepth 1 -name '*-baseline.txt' -print -quit)" ]; then
+    record_pass "regen-ensure-from: (g) todo baseline resolve EXATAMENTE 1 emissor, e é o script que o cabeçalho do baseline nomeia"
+  else record_fail "regen-ensure-from: (g) emissor ambíguo" "rc=${_grc} [${_gbad}] — um script passou a tratar --emit-baseline e citar o baseline de outro, ou um emissor sumiu"; fi
 
-  # (g-MUT) a exclusão é load-bearing: sem `lint-artifacts.sh` na lista, o lint volta a contar
-  #         como emissor e a ambiguidade reaparece. Se este mutante NÃO acusar, (g) é vacuidade.
-  _gcount=0
-  for _gb in "${_gv}"/*-baseline.txt; do
-    [ -e "${_gb}" ] || continue
-    local _gn2 _gi2=0
-    _gn2="$(basename "${_gb}")"
-    for _gs in "${_gv}"/*.sh; do
-      case "$(basename "${_gs}")" in lint-selftest.sh|regen-baselines.sh) continue ;; esac   # ← lint NÃO excluído
-      grep -q -- '--emit-baseline' "${_gs}" 2>/dev/null || continue
-      grep -q "${_gn2}" "${_gs}" 2>/dev/null || continue
-      _gi2=$((_gi2 + 1))
-    done
-    [ "${_gi2}" -eq 1 ] || _gcount=$((_gcount + 1))
+  # (g2) o helper inteiro num adotante mínimo: quem só cita não atrapalha; um emissor DE VERDADE a mais ainda reprova
+  _g_adopter() {  # <pasta> → adotante com um emissor e um script que só cita, nas formas de mensagem e de comentário
+    local v="$1/.claude/validation"; mkdir -p "${v}"
+    printf 'source_commit: x\nrole: adopted\n' > "$1/.claude/.onion-version"; printf 'core/only.sh\t1\n' > "${v}/demo-baseline.txt"
+    printf '#!/usr/bin/env bash\nB=demo-baseline.txt\ncase "${1:-}" in --emit-baseline) echo "meu/alvo.sh 1" ;; esac\n' > "${v}/demo-check.sh"
+    cat > "${v}/talker.sh" <<'TALK'
+#!/usr/bin/env bash
+# --emit-baseline) em comentario; [ "$1" = --emit-baseline ] tambem
+echo "baixe com «bash x --emit-baseline > demo-baseline.txt»; uso: [--emit-baseline]"
+echo "a catraca não está armada (emita com --emit-baseline)"
+echo "NO-BASELINE (emita com --emit-baseline) e siga"
+echo "se [ modo = --emit-baseline ] emite"
+MODE=--emit-baseline
+[ -n "${1:-}" ] && MODE=--emit-baseline
+out="$(bash x --emit-baseline)"
+new=$(bash x --emit-baseline) || exit 2
+TALK
+  }
+  _g_adopter "${_gd}/one"; _grc=0; _gout="$(bash "${regen}" "${_gd}/one" --emit 2>&1)" || _grc=$?
+  if [ "${_grc}" -eq 0 ] && grep -qF 'meu/alvo.sh' "${_gd}/one/.claude/validation/demo-baseline.txt"; then
+    record_pass "regen-ensure-from: (g2) script que só cita o baseline não é emissor: o do alvo é emitido, rc 0"
+  else record_fail "regen-ensure-from: (g2) script que só cita" "rc=${_grc} ${_gout}"; fi
+  # cada forma aceita, no emissor ÚNICO: o talker está ao lado, e perder a forma o deixaria escolhido ou daria rc 3
+  local _gform _gn=0 _gmiss=""
+  while IFS= read -r _gform; do
+    [ -n "${_gform}" ] || continue; _gn=$((_gn + 1)); rm -rf "${_gd}/one"; _g_adopter "${_gd}/one"
+    printf '#!/usr/bin/env bash\nB=demo-baseline.txt\n%b\n' "${_gform}" > "${_gd}/one/.claude/validation/demo-check.sh"
+    _gout="$(bash -c '. "$1"; _emitters_of "$2" demo-baseline.txt' _ "${_gf}" "${_gd}/one/.claude/validation")" || true
+    [ "${_gout}" = "${_gd}/one/.claude/validation/demo-check.sh" ] || _gmiss="${_gmiss} «${_gform}»=[${_gout##*/}]"
+  done <<'FORMS'
+case "${1:-}" in "--emit-baseline") echo z ;; esac
+case "$1" in\n  '--emit-baseline' ) echo z ;;\nesac
+case "$1" in\n  --emit | "--emit-baseline" | -e) echo z ;;\nesac
+case "$1" in\n  (--emit-baseline) echo z ;;\nesac
+case "${1:-}" in ""|--emit-baseline) echo z ;; esac
+if [ "${1#x}" = '--emit-baseline' ]; then echo z; fi
+[[ $1 == --emit-baseline ]] && echo z
+[ --emit-baseline = "$1" ] && echo z
+if test "$1" = --emit-baseline; then echo z; fi
+for a in "$@"; do [ -n "$a" -a "$a" = --emit-baseline ] && echo z; done
+FORMS
+  if [ "${_gn}" -eq 10 ] && [ -z "${_gmiss}" ]; then
+    record_pass "regen-ensure-from: (g2b) ${_gn} formas de tratar a flag (aspas, espaço, |, vazia, [, [[, test, flag à esquerda) acham o emissor, e só ele"
+  else record_fail "regen-ensure-from: (g2b) forma perdida" "n=${_gn}${_gmiss}"; fi
+  # (g2c) o que o critério perde não escolhe outro: 0 candidatos, rc 3, e o baseline do alvo fica como estava
+  rm -rf "${_gd}/one"; _g_adopter "${_gd}/one"
+  cat > "${_gd}/one/.claude/validation/demo-check.sh" <<'UNREAD'
+#!/usr/bin/env bash
+B=demo-baseline.txt
+python3 -c "import sys; '--emit-baseline' in sys.argv and print('meu/alvo.sh 1')" "$@"
+UNREAD
+  _grc=0; _gout="$(bash "${regen}" "${_gd}/one" --emit 2>&1)" || _grc=$?
+  if [ "${_grc}" -eq 3 ] && grep -qF 'NÃO resolvido (0 candidatos)' <<< "${_gout}" && grep -qF 'core/only.sh' "${_gd}/one/.claude/validation/demo-baseline.txt"; then
+    record_pass "regen-ensure-from: (g2c) emissor que trata a flag numa forma que o critério não lê (in sys.argv): 0 candidatos e rc 3, nunca o script que só cita"
+  else record_fail "regen-ensure-from: (g2c)" "rc=${_grc} ${_gout}"; fi
+  for _gform in 'case "${1:-}" in --selftest|--emit-baseline) echo z ;; esac' '[ "${1:-}" = "--emit-baseline" ] && echo z'; do
+    rm -rf "${_gd}/two"; _g_adopter "${_gd}/two"
+    printf '#!/usr/bin/env bash\nB=demo-baseline.txt\n%s\n' "${_gform}" > "${_gd}/two/.claude/validation/second-check.sh"
+    _grc=0; _gout="$(bash "${regen}" "${_gd}/two" --emit 2>&1)" || _grc=$?
+    if [ "${_grc}" -eq 3 ] && grep -qF 'NÃO resolvido (2 candidatos)' <<< "${_gout}" && grep -qF 'core/only.sh' "${_gd}/two/.claude/validation/demo-baseline.txt"; then
+      record_pass "regen-ensure-from: (g3) emissor de verdade a mais ainda reprova, rc 3: ${_gform:0:44}"
+    else record_fail "regen-ensure-from: (g3) emissor de verdade a mais" "rc=${_grc} ${_gout}"; fi
   done
-  if [ "${_gcount}" -gt 0 ]; then
-    record_pass "regen-ensure-from: (g-MUT) sem a exclusão do lint a ambiguidade volta (${_gcount} baselines) — (g) é load-bearing"
-  else record_fail "regen-ensure-from: (g-MUT)" "sem a exclusão nada mudou — o caso (g) não prova nada"; fi
+
+  # (g-MUT) o critério antigo (basta a string) volta: a ambiguidade reaparece nos baselines de verdade
+  cp "${_gf}" "${_gd}/resolver-mut.sh"; _grc=0; _gbad="$(_g_unresolved "${_gd}/resolver-mut.sh")" || _grc=$?
+  _mutant_clean_control "regen-ensure-from: (g-MUT0) resolvedor limpo no arquivo do mutante" "$([ "${_grc}" -eq 0 ] && [ -z "${_gbad}" ]; echo $?)" "rc=${_grc} ${_gbad}" || true
+  sed 's/^    grep -qE -e .* || continue$/    grep -qF -e --emit-baseline -- "${s}" || continue/' "${_gf}" > "${_gd}/resolver-mut.sh"
+  _gbad="$(_g_unresolved "${_gd}/resolver-mut.sh")" || true
+  if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'pipe-verdict-baseline.txt=' <<< "${_gbad}"; then
+    record_pass "regen-ensure-from: (g-MUT) com o critério «cita a string» a ambiguidade volta — (g) é load-bearing"
+  else record_fail "regen-ensure-from: (g-MUT)" "o critério antigo não mudou o veredito [${_gbad}]"; fi
+  # (g-MUT2) o rótulo depois de qualquer espaço (a 1ª cura de 26/12, reprovada na leitura isolada): a frase volta a contar
+  _g_adopter "${_gd}/mut"
+  sed 's/^  label="^\[\[:space:\]\]\*/  label="(^|[[:space:]])/' "${_gf}" > "${_gd}/resolver-mut.sh"
+  _gout="$(bash -c '. "$1"; _emitters_of "$2" demo-baseline.txt' _ "${_gd}/resolver-mut.sh" "${_gd}/mut/.claude/validation")" || true
+  if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'talker.sh' <<< "${_gout}" && grep -qF 'demo-check.sh' <<< "${_gout}"; then
+    record_pass "regen-ensure-from: (g-MUT2) rótulo aceito fora do começo da linha: a mensagem vira 2º emissor — (g2) é load-bearing"
+  else record_fail "regen-ensure-from: (g-MUT2)" "a mutação não mordeu [${_gout}]"; fi
+  # (g-MUT3) a comparação aceita depois de qualquer espaço, fora da posição de comando: a string do echo volta a contar
+  sed "s/^  cmd='.*/  cmd='(^|[[:space:]])'/" "${_gf}" > "${_gd}/resolver-mut.sh"
+  _gout="$(bash -c '. "$1"; _emitters_of "$2" demo-baseline.txt' _ "${_gd}/resolver-mut.sh" "${_gd}/mut/.claude/validation")" || true
+  if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'talker.sh' <<< "${_gout}" && grep -qF 'demo-check.sh' <<< "${_gout}"; then
+    record_pass "regen-ensure-from: (g-MUT3) igualdade aceita fora da posição de comando: a string do echo vira 2º emissor — (g2) é load-bearing"
+  else record_fail "regen-ensure-from: (g-MUT3)" "a mutação não mordeu [${_gout}]"; fi
+  unset -f _g_unresolved _g_adopter
   rm -rf "${_gd}"
 }
 
@@ -41062,7 +41132,7 @@ run_pre_merge_commit_selftests() {
     git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?; [ "${rc}" != 0 ] && grep -q 'não é executável' "${r}.out"; }
   local ri rm_
   _pmc_m1 "${hook}" i && ri=0 || ri=1
-  sed 's|^ONION_PRE_MERGE_COMMIT=1 "${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
+  sed 's|^ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER="$$:${PPID}" "${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m1) merge sem conflito com gate falho aborta antes do commit" "${hook}" "${base}/mut1" "${ri}" "${rm_}"
   _pmc_m2 "${hook}" i && ri=0 || ri=1
   printf '#!/usr/bin/env bash\nexit 1\n' > "${base}/mut2"; _pmc_m2 "${base}/mut2" m && rm_=0 || rm_=1
@@ -43174,6 +43244,278 @@ run_adopter_gate_selftests() {
 }
 
 # ---------------------------------------------------------------------------
+# orphan_watch — o passo pesado morre com o dono (KG-232)
+#
+# O hook REAL, chamado por um `git commit` REAL num repo temporário, com um lint de mentira que não acaba: filho comum,
+# neto em grupo próprio e filho que ignora o TERM. O condutor (python) vira o pai adotivo dos órfãos (subreaper): lê o rc
+# do hook depois da morte do git, e o pai novo NÃO é o 1, como nesta VPS. Os cenários rodam juntos; o tempo é o do mais longo.
+# ---------------------------------------------------------------------------
+run_orphan_watch_selftests() {
+  echo ""
+  echo "▸ orphan-watch — o pre-commit e a bancada morrem com o dono (.claude/validation/orphan-watch.sh)"
+  local ow="${REPO_ROOT}/.claude/validation/orphan-watch.sh" hook="${REPO_ROOT}/.githooks/pre-commit"
+  local pmc="${REPO_ROOT}/.githooks/pre-merge-commit" me="${REPO_ROOT}/.claude/validation/lint-selftest.sh"
+  if [ ! -f "${ow}" ] || [ ! -f "${hook}" ]; then record_fail "orphan-watch: SUT ausente" "${ow} ou ${hook} não existe"; return; fi
+  if [ ! -r /proc/self/stat ] || ! command -v python3 >/dev/null 2>&1; then record_skip "orphan-watch: sem /proc ou python3 → SUT não exercido"; return; fi
+  local d; d="$(mktemp -d)"
+  cat > "${d}/drive.py" <<'DRIVE'
+import ctypes, os, signal, subprocess, sys, time
+# uso: drive.py <cenário> <repo> [comando…] — imprime chave=valor numa linha
+mode, repo, cmd = sys.argv[1], sys.argv[2], sys.argv[3:]
+ctypes.CDLL(None).prctl(36, 1, 0, 0, 0)          # PR_SET_CHILD_SUBREAPER
+pids = os.path.join(repo, "pids"); os.makedirs(pids, exist_ok=True)
+def stat(p):
+    try: s = open(f"/proc/{p}/stat", errors="replace").read().rsplit(") ", 1)[1].split()
+    except (OSError, IndexError): return None
+    return None if s[0] in "ZX" else (int(s[1]), s[19])
+mine = {}                                        # pid -> início: só estes o condutor pode matar no fim
+def note(p):
+    s = stat(p)
+    if s: mine[p] = s[1]
+def named():
+    out = {}
+    for n in os.listdir(pids):
+        t = open(os.path.join(pids, n)).read().strip()
+        if t: out[n] = int(t); note(out[n]) if out[n] not in mine else None
+    return out
+def live(p): s = stat(p); return bool(s and s[1] == mine.get(p))
+def watchers(root):
+    r = []
+    for p in filter(str.isdigit, os.listdir("/proc")):
+        try: a = open(f"/proc/{p}/cmdline", "rb").read().split(b"\0")
+        except OSError: continue
+        if b"--watch" in a and str(root).encode() in a and stat(p): r.append(int(p)); note(int(p))
+    return r
+def until(f, s):
+    t = time.time()
+    while time.time() - t < s:
+        if f(): return time.time() - t
+        time.sleep(0.05)
+    return None
+rcs = {}
+def reap():
+    while True:
+        try: p, st = os.waitpid(-1, os.WNOHANG)
+        except ChildProcessError: return
+        if p == 0: return
+        rcs[p] = os.waitstatus_to_exitcode(st)
+env = dict(os.environ); out = {}
+log = open(os.path.join(repo, "log"), "w")
+if mode in ("kill", "int", "term", "hup", "root"):
+    # dono e vizinho no MESMO grupo, que é novo: o teste não alcança a bancada
+    own = subprocess.Popen(cmd, cwd=repo, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
+    note(own.pid)
+    want = int(os.environ.get("OW_WANT", "4"))
+    until(lambda: len(named()) >= want, 30)
+    n = named(); out["n"] = len(n) - ("neighbour" in n)
+    hook = n.get("hook"); w = watchers(hook) if hook else []
+    out["watch"] = len(w)
+    if mode != "kill": time.sleep(1.5)            # a lista do vigia é de 1 em 1 s: o que nasceu depois da última volta é limite declarado
+    if mode == "int": os.killpg(own.pid, signal.SIGINT)
+    elif mode == "term": os.killpg(own.pid, signal.SIGTERM)
+    elif mode == "hup": os.killpg(own.pid, signal.SIGHUP)       # o que o terminal perdido manda
+    elif mode == "root": live(hook) and os.kill(hook, signal.SIGKILL)
+    else:
+        victim = n.get("owner", own.pid)
+        if live(victim): os.kill(victim, signal.SIGKILL)
+    # os nomes são relidos: o que nasceu DEPOIS da morte do dono também conta
+    def gone():
+        reap(); n.update(named())
+        if any(live(p) for p in [p for k, p in n.items() if k not in ("neighbour", "owner")] + w): return False
+        return not (hook and watchers(hook))     # por último: varre o /proc inteiro
+    t = until(gone, float(os.environ.get("OW_MAX", "5")))
+    reap()
+    out["dead"] = "no" if t is None else "yes"; out["secs"] = "-" if t is None else f"{t:.1f}"
+    out["rc"] = rcs.get(hook, "-")
+    if "neighbour" in n: out["neighbour"] = "alive" if live(n["neighbour"]) else "dead"
+elif mode == "adopted":                          # pai já perdido ANTES de o hook começar: troca de pai não é morte do dono
+    if os.fork() == 0:
+        mid = os.getpid(); os.setsid()
+        if os.fork() == 0:
+            while os.getppid() == mid: time.sleep(0.01)
+            if os.environ.get("OW_LEADER"): os.setsid()
+            os.chdir(repo); os.dup2(log.fileno(), 1); os.dup2(log.fileno(), 2)
+            os.execvp(cmd[0], cmd)
+        os._exit(0)
+    def done(): reap(); return len(rcs) >= 2
+    until(done, 20); out["rc"] = sorted(rcs.values())[-1] if len(rcs) >= 2 else "-"
+named()
+for p in list(mine):
+    if live(p): os.kill(p, signal.SIGKILL)
+print(" ".join(f"{k}={v}" for k, v in out.items()))
+DRIVE
+  # _owrepo <nome> → repo com o hook e o vigia reais, num ramo que não é a main, e um lint de mentira regido por ${r}/lintmode
+  _owrepo() {
+    local r="${d}/$1"; mkdir -p "${r}/.claude/validation" "${r}/.githooks" "${r}/pids"
+    cp "${hook}" "${pmc}" "${r}/.githooks/"; cp "${ow}" "${r}/.claude/validation/"
+    cat > "${r}/.claude/validation/lint-artifacts.sh" <<'LINT'
+r="$(git rev-parse --show-toplevel)"; m="$(cat "${r}/lintmode")"
+case "${m}" in rc:*) exit "${m#rc:}" ;; slow:*) sleep "${m#slow:}"; exit 0 ;; esac
+echo "$PPID" > "${r}/pids/hook"
+set -m; ( echo "$BASHPID" > "${r}/pids/own-group"; exec sleep 90 ) & set +m
+bash -c 'trap "" TERM HUP; echo $$ > "$1"; while :; do read -r -t 5 _ < <(exec sleep 5) || true; done' _ "${r}/pids/term-proof" &
+echo "$$" > "${r}/pids/lint"
+exec sleep 90
+LINT
+    git -C "${r}" init -q -b topic; git -C "${r}" config core.hooksPath .githooks
+    git -C "${r}" config user.email t@t; git -C "${r}" config user.name t
+    printf 'pids\nlog\nlintmode\n' > "${r}/.gitignore"; echo hang > "${r}/lintmode"
+    git -C "${r}" add -A; git -C "${r}" commit -q --no-verify -m base; echo x > "${r}/f"; git -C "${r}" add f
+  }
+  # quem chama: um shell com um vizinho no mesmo grupo do git. O git é o dono, e o shell segue vivo.
+  local caller='sleep 90 & echo $! > pids/neighbour; "$@" & echo $! > pids/owner; wait $!; exec sleep 90'
+  _owrun() {   # <saída> <cenário> <repo> [cmd…] — em segundo plano
+    local o="$1"; shift
+    env -u ONION_LOAD_LEASE_HELD -u ONION_PRE_MERGE_COMMIT python3 -I "${d}/drive.py" "$@" > "${d}/${o}.res" 2> "${d}/${o}.err" &
+  }
+  _owmut() {   # <arquivo> <OLD> <NEW>
+    OLD="$2" NEW="$3" python3 -I -c '
+import os, sys
+p = sys.argv[1]; s = open(p, encoding="utf-8").read()
+open(p, "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NEW"], 1))' "$1"
+  }
+  local v=.claude/validation/orphan-watch.sh r i
+  for r in kill m-off m-one m-group m-term merge m-merge early m-early forged m-forged term m-term-session hup root m-root int adopt leader m-leader bench m-bench; do _owrepo "${r}"; done
+  _owmut "${d}/m-off/.githooks/pre-commit" $'\n  onion_orphan_watch_start\n' $'\n  :\n'
+  _owmut "${d}/m-one/${v}" '|| [ "${OW_PPID}" != "${owner}" ]' '|| [ "${OW_PPID}" = 1 ]'
+  _owmut "${d}/m-group/${v}" '  _ow_freeze
+  for p in' '  kill -KILL -- "-$(ps -o pgid= -p "${root}" | tr -d " ")"; for p in'
+  _owmut "${d}/m-term/${v}" 'do _ow_signal KILL' 'do :'
+  _owmut "${d}/m-merge/${v}" 'links+=(' ': "${links[0]}" # ('
+  _owmut "${d}/m-leader/${v}" '[ "${OW_SID}" != "$$" ] || return 0' ':'
+  for r in kill m-off m-one m-group m-term; do OW_WANT=6 _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git commit -qm t; done
+  # git morto ANTES de o vigia ligar: a varredura do começo do hook demora 2 s, e o git cai nela
+  for r in early m-early; do
+    printf 'r="$(git rev-parse --show-toplevel)"; echo "$PPID" > "${r}/pids/hook"; echo "$$" > "${r}/pids/sweep"; sleep 2\n' > "${d}/${r}/.claude/validation/sweep-orphan-fixtures.sh"
+  done
+  _owmut "${d}/m-early/${v}" '=~ ^${PPID}:' '=~ ^nunca:'
+  for r in merge m-merge early m-early; do
+    ( cd "${d}/${r}" && git commit -q --no-verify -m f && git checkout -q -b side HEAD~1 && echo y > g && git add g && git commit -q --no-verify -m g )
+    case "${r}" in *early) i=4 ;; *) i=6 ;; esac
+    OW_WANT="${i}" _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git merge -q --no-edit topic
+  done
+  # valor herdado e FORJADO: diz que o dono é o pid 1. Não pode derrubar o commit são nem desligar o vigia
+  _owmut "${d}/m-forged/${v}" '=~ ^${PPID}:' '=~ ^[0-9]+:'
+  for r in forged m-forged; do
+    echo slow:2 > "${d}/${r}/lintmode"
+    ( cd "${d}/${r}" && ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER=1:1 git commit -qm t > log 2>&1; echo "rc=$?" > "${d}/${r}.res" ) &
+  done
+  _owrepo forged-kill
+  OW_WANT=6 _owrun forged-kill kill "${d}/forged-kill" env ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER=1:1 bash -c "${caller}" _ git commit -qm t
+  # a raiz some sem parada declarada: sinal ao grupo inteiro, terminal perdido, kill -9 só no hook
+  _owmut "${d}/m-term-session/${v}" 'detach=(setsid)' 'detach=()'
+  _owmut "${d}/m-root/${v}" '|| _ow_reap "${root}"' '|| :'
+  for r in term m-term-session; do OW_WANT=4 _owrun "${r}" term "${d}/${r}" git commit -qm t; done
+  OW_WANT=4 _owrun hup hup "${d}/hup" git commit -qm t
+  for r in root m-root; do OW_WANT=4 _owrun "${r}" root "${d}/${r}" git commit -qm t; done
+  OW_WANT=4 _owrun int int "${d}/int" git commit -qm t
+  for r in adopt leader m-leader; do echo slow:3 > "${d}/${r}/lintmode"; done
+  _owrun adopt adopted "${d}/adopt" .githooks/pre-commit
+  # líder da própria sessão (`setsid bash x &`): o shell que o lançou acaba 1 s depois e ele segue
+  for r in leader m-leader; do ( cd "${d}/${r}" && exec bash -c 'setsid bash -c "exec .githooks/pre-commit" >/dev/null 2>&1 & sleep 1' ) & done
+  for r in leader m-leader; do echo 'sleep 3; : > "$(git rev-parse --show-toplevel)/pids/done"' > "${d}/${r}/.claude/validation/lint-artifacts.sh"; done
+  # a BANCADA real pelo caminho direto: espera a carga dentro do lease (mesmo pid, outro programa) quando o dono morre
+  for r in bench m-bench; do
+    mkdir -p "${d}/${r}/ops" "${d}/${r}/bin"; cp "${REPO_ROOT}/ops/load-lease.sh" "${REPO_ROOT}/ops/load-lease.conf" "${d}/${r}/ops/"
+    cp "${me}" "${d}/${r}/.claude/validation/"; echo '99.00 99.00 99.00 1/100 1' > "${d}/${r}/loadavg"
+    { echo '#!/usr/bin/env bash'; printf 'echo "$PPID" > %q\nexec %q 5\n' "${d}/${r}/pids/hook" "$(type -P sleep)"; } > "${d}/${r}/bin/sleep"
+    chmod +x "${d}/${r}/bin/sleep"
+  done
+  _owmut "${d}/m-bench/.claude/validation/lint-selftest.sh" $'\n    onion_orphan_watch_start\n' $'\n    :\n'
+  for r in bench m-bench; do
+    PATH="${d}/${r}/bin:${PATH}" OW_WANT=2 ONION_LOAD_SOURCE="${d}/${r}/loadavg" ONION_LOAD_LEASE_DIR="${d}/${r}/vaga" ONION_LOAD_LEASE= \
+      ONION_LOAD_LEASE_REEXEC= ONION_LOAD_STEAL_HIGH= _owrun "${r}" kill "${d}/${r}" \
+      bash -c 'bash -c "bash .claude/validation/lint-selftest.sh --families zz; :" & echo $! > pids/owner; wait; exec '"$(type -P sleep)"' 90' _
+  done
+  # (b) fim normal: rc 0 e rc do bloqueio, saída entregue na hora (o vigia não segura o pipe) e nenhum vigia para trás
+  _owrepo ok; echo rc:0 > "${d}/ok/lintmode"
+  local t0 t1 o0 o1 r0=0 r1=0 rm0=0 left=1 p
+  t0="${EPOCHREALTIME/[.,]/}"
+  o0="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || r0=$?
+  echo rc:1 > "${d}/ok/lintmode"; o1="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || r1=$?
+  t1="${EPOCHREALTIME/[.,]/}"
+  for i in 1 2 3 4 5; do   # o vigia do fim normal some em até 0,5 s (o cmdline dele traz o caminho deste repo)
+    left=0; for p in /proc/[0-9]*/cmdline; do
+      { IFS= read -r -d '' _ && IFS= read -r -d '' om && [ "${om}" = "${d}/ok/${v}" ] && left=1; } 2>/dev/null < "${p}" || true; done
+    [ "${left}" = 0 ] && break; sleep 0.1
+  done
+  rm "${d}/ok/${v}"; echo rc:0 > "${d}/ok/lintmode"; local om; om="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || rm0=$?
+  wait
+  _owres() { cat "${d}/$1.res" 2>/dev/null; head -c 200 "${d}/$1.err" 2>/dev/null || true; }
+  _owok() {   # <cenário> <padrões…> → 0 se todos aparecem no resultado
+    local o p; o=" $(_owres "$1") "; shift
+    for p in "$@"; do [[ "${o}" == *" ${p} "* ]] || return 1; done
+  }
+  # caso do dono morto: os 4 processos caem em menos de 5 s, o hook sai por sinal e o vizinho do grupo segue vivo
+  _owkilled() { _owok "$1" n=5 dead=yes neighbour=alive && [[ " $(_owres "$1") " =~ \ rc=-(15|9)\  ]]; }
+  local c=1; _owkilled kill && c=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (a) git morto ⇒ hook, lint, neto de outro grupo e filho que ignora TERM mortos em menos de 5 s, rc de sinal, vizinho do grupo vivo ($(_owres kill))"
+  else record_fail "orphan-watch: (a) dono morto" "$(_owres kill)"; fi
+  _owmutcase() {   # <cenário> <arquivo> <intacto> <o que o mutante tira>
+    local m=1; _owkilled "$1" && m=0
+    _prove_mutation "orphan-watch: (a-MUT) $4 ($(_owres "$1"))" "$3" "${d}/$1/$2" "${c}" "${m}"
+  }
+  _owmutcase m-off .githooks/pre-commit "${hook}" "sem o vigia o hook sobrevive ao dono"
+  _owmutcase m-one "${v}" "${ow}" "comparar com o pai 1 não vê a morte quando outro processo adota o órfão"
+  _owmutcase m-group "${v}" "${ow}" "matar por grupo leva o vizinho"
+  _owmutcase m-term "${v}" "${ow}" "sem o KILL final, quem ignora o TERM fica"
+  if [ "${r0}" = 0 ] && [ "${r1}" = 1 ] && [ "${left}" = 0 ] && [ "$(( t1 - t0 ))" -lt 4000000 ] && [[ "${o1}" == *"Commit bloqueado"* ]]; then
+    record_pass "orphan-watch: (b) fim normal: rc 0 e rc 1 preservados, saída entregue em $(( (t1 - t0) / 1000 )) ms nos dois, nenhum vigia para trás"
+  else record_fail "orphan-watch: (b) fim normal" "vigia para trás: ${left}; rc ${r0}/${r1} em $(( (t1 - t0) / 1000 )) ms: ${o0:0:120} | ${o1:0:120}"; fi
+  if [ "${rm0}" = 0 ] && [[ "${om}" == *"orphan-watch.sh AUSENTE"* ]]; then record_pass "orphan-watch: (c) arquivo ausente: o hook roda como antes (rc 0) e diz"
+  else record_fail "orphan-watch: (c) arquivo ausente" "rc ${rm0}: ${om:0:200}"; fi
+  if _owok adopt rc=0; then record_pass "orphan-watch: (d) pai já trocado antes da partida: roda até o fim, rc 0"
+  else record_fail "orphan-watch: (d) pai trocado antes da partida" "$(_owres adopt)"; fi
+  for i in $(seq 1 60); do [ -e "${d}/leader/pids/done" ] && break; sleep 0.1; done
+  c=1; [ -e "${d}/leader/pids/done" ] && c=0; local m=1; [ -e "${d}/m-leader/pids/done" ] && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (e) líder da própria sessão (setsid) segue depois que o shell que o lançou acaba"
+  else record_fail "orphan-watch: (e) setsid" "o hook não chegou ao fim"; fi
+  _prove_mutation "orphan-watch: (e-MUT) sem a exceção do líder, o desligado de propósito morre" "${ow}" "${d}/m-leader/${v}" "${c}" "${m}"
+  # aqui o rc do hook é lido pelo pre-merge-commit, não pelo condutor
+  c=1; _owok merge n=5 dead=yes neighbour=alive && c=0; m=1; _owok m-merge n=5 dead=yes neighbour=alive && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (f) git merge morto: o pre-commit cai mesmo com o pre-merge-commit no meio ($(_owres merge))"
+  else record_fail "orphan-watch: (f) git merge morto" "$(_owres merge)"; fi
+  _prove_mutation "orphan-watch: (f-MUT) sem o elo do pre-merge-commit o merge morto deixa o hook vivo" "${ow}" "${d}/m-merge/${v}" "${c}" "${m}"
+  if _owok bench watch=1 dead=yes; then c=0; record_pass "orphan-watch: (g) bancada chamada direto, à espera da carga: dono morto ⇒ morta ($(_owres bench))"
+  else c=1; record_fail "orphan-watch: (g) bancada direta" "$(_owres bench)"; fi
+  m=1; _owok m-bench dead=yes && m=0
+  _prove_mutation "orphan-watch: (g-MUT) sem o vigia a bancada fica à espera sem dono" "${me}" "${d}/m-bench/.claude/validation/lint-selftest.sh" "${c}" "${m}"
+  if _owok int n=4 watch=1 dead=yes; then record_pass "orphan-watch: (h) Ctrl-C do dono: hook, lint e vigia acabam ($(_owres int))"
+  else record_fail "orphan-watch: (h) Ctrl-C" "$(_owres int)"; fi
+  c=1; _owok early dead=yes neighbour=alive && c=0; m=1; _owok m-early dead=yes neighbour=alive && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (i) git merge morto antes de o vigia ligar: o hook cai assim que ele liga ($(_owres early))"
+  else record_fail "orphan-watch: (i) git merge morto cedo" "$(_owres early)"; fi
+  _prove_mutation "orphan-watch: (i-MUT) sem o dono exportado pelo pre-merge-commit, o vigia toma o pai adotivo por dono ($(_owres m-early))" "${ow}" "${d}/m-early/${v}" "${c}" "${m}"
+  c=1; _owok forged rc=0 && _owkilled forged-kill && c=0; m=1; _owok m-forged rc=0 && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (j) dono forjado no ambiente: o commit são chega ao fim e o git morto ainda derruba o hook ($(_owres forged-kill))"
+  else record_fail "orphan-watch: (j) dono forjado" "são: $(_owres forged) · morto: $(_owres forged-kill)"; fi
+  _prove_mutation "orphan-watch: (j-MUT) aceitar o valor sem conferir o pid derruba o commit são" "${ow}" "${d}/m-forged/${v}" "${c}" "${m}"
+  local ct=1 cr=1; _owok term n=4 watch=1 dead=yes && ct=0; _owok root n=4 watch=1 dead=yes && cr=0
+  if [ "${ct}${cr}" = 00 ] && _owok hup n=4 watch=1 dead=yes; then
+    record_pass "orphan-watch: (k) TERM ou HUP no grupo e kill -9 só no hook: nada fica, nem o vigia (term $(_owres term) · hup $(_owres hup) · root $(_owres root))"
+  else record_fail "orphan-watch: (k) raiz morta por fora" "term $(_owres term) · hup $(_owres hup) · root $(_owres root)"; fi
+  m=1; _owok m-term-session dead=yes && m=0
+  _prove_mutation "orphan-watch: (k-MUT) sem sessão própria o sinal ao grupo leva o vigia e sobra filho" "${ow}" "${d}/m-term-session/${v}" "${ct}" "${m}"
+  m=1; _owok m-root dead=yes && m=0
+  _prove_mutation "orphan-watch: (k-MUT) sem recolher a lista guardada, o kill -9 no hook deixa o lint" "${ow}" "${d}/m-root/${v}" "${cr}" "${m}"
+  # (l) pid reciclado: o pai conhecido tem outro início ⇒ o filho dele é de um processo alheio e não entra na lista
+  _owreuse() {   # <cópia do vigia> → 0 se o filho do pid reciclado não é tocado
+    bash -c '. "$1"; bash -c "sleep 20 & echo \$! > \"\$1\"; wait" _ "$2" & par=$!
+      for _ in $(seq 1 50); do [ -s "$2" ] && break; sleep 0.1; done; kid="$(cat "$2")"
+      declare -A OW_KNOWN=(["${par}"]=1); OW_ORDER=("${par}"); OW_CHILDREN="$3"; _ow_walk STOP
+      n="${OW_GREW}"; _ow_stat "${kid}"; st="${OW_STATE}"; kill -CONT "${kid}"; kill -KILL "${kid}" "${par}"
+      [ "${n}" = 0 ] && [ "${st}" != T ]' _ "$1" "${d}/reuse.$2" "$3" 2>/dev/null; }
+  cp "${ow}" "${d}/m-reuse.sh"; _owmut "${d}/m-reuse.sh" '|| [ "${OW_START}" != "${OW_KNOWN["${p}"]:-}" ]; then' '; then'
+  c=1; _owreuse "${ow}" a 1 && _owreuse "${ow}" b 0 && c=0; m=1; _owreuse "${d}/m-reuse.sh" c 1 && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (l) pid reciclado: filho de processo alheio não é congelado nem listado"
+  else record_fail "orphan-watch: (l) pid reciclado" "o filho do pid com outro início entrou na lista"; fi
+  _prove_mutation "orphan-watch: (l-MUT) sem conferir o início do pai, o filho alheio é congelado" "${ow}" "${d}/m-reuse.sh" "${c}" "${m}"
+  unset -f _owreuse _owrepo _owrun _owmut _owres _owok _owkilled _owmutcase
+  rm -rf "${d}"
+}
+_family run_orphan_watch_selftests
+
+# ---------------------------------------------------------------------------
 # sweep_fixtures — a varredura que APAGA prova o que NÃO apaga
 #
 # Ferramenta que remove arquivo precisa provar as recusas, não os acertos: acertar é o caso fácil.
@@ -44242,6 +44584,33 @@ _family run_kb_vendored_link_selftests
 # --affected (mapa derivado + failsafe)/--jobs (pai agrega trailers; worker sem soma = FALHA). Inclui a guarda
 # que teria pego a família-fantasma `vendor_pin` (invocação dentro do próprio corpo por 44 dias): toda família
 # DEFINIDA tem de aparecer no --list.
+# as âncoras `sed -n '/^X` da bancada <1> → 1ª linha: quantas; 2ª: as que não existem em nenhum .sh das pastas <2..>
+_sl_anchors() {
+  local _bench="$1"; shift
+  local _anchor _dead="" _n=0 _found _cand _pool=() _dir
+  for _dir in "$@"; do _pool+=("${_dir}"/*.sh); done
+  while IFS= read -r _anchor; do
+    [ -n "${_anchor}" ] || continue
+    case "${_anchor}" in ''|X|*[!_A-Za-z0-9]*) continue ;; esac
+    _n=$((_n+1))
+    # ⚠️ EXCLUI ESTE ARQUIVO DO POTE, e a razao e que a 1a versao era TAUTOLOGICA: a propria linha
+    #    da ancora contem o simbolo, entao procura-lo em `*.sh` (que inclui `lint-selftest.sh`)
+    #    sempre acha — o mutante aplicou e a guarda passou. Achado pelo mutante, nao por leitura.
+    _found=0
+    # o pote inclui os hooks (2026-10-14): o caso (i) do diary_crumbs extrai `count_overdue_diary` do hook
+    # SessionStart, e a guarda o acusava de morto por só olhar .claude/validation/. Os da adoção entraram em 2026-12-26: o
+    # caso (g) extrai `_emitters_of` do regen-baselines.sh
+    for _cand in "${_pool[@]}"; do
+      case "${_cand##*/}" in lint-selftest.sh) continue ;; esac
+      if LC_ALL=C grep -qw -- "${_anchor}" "${_cand}" 2>/dev/null; then _found=1; break; fi
+    done
+    [ "${_found}" -eq 1 ] || _dead="${_dead} ${_anchor}"
+    # ⚠️ SO LINHA DE CODIGO: o `grep -v '^[[:space:]]*#'` tira os exemplos da PROSA. Sem ele, o
+    #    placeholder `/^SIMBOLO/` deste proprio comentario entrava como ancora e a guarda reprovava
+    #    a si mesma — falso-positivo achado na 2a rodada do mutante.
+  done <<< "$(LC_ALL=C grep -v '^[[:space:]]*#' "${_bench}" | LC_ALL=C grep -oE "sed -n '/\^[_a-zA-Z][_a-zA-Z0-9]*" | sed -E "s|.*/\^||" | sort -u)"
+  printf '%s\n%s\n' "${_n}" "${_dead}"
+}
 run_selftest_lanes_selftests() {
   # (0) TODA ANCORA `sed -n '/^SIMBOLO/'` DESTE ARQUIVO RESOLVE NUM SIMBOLO QUE EXISTE.
   #     POR QUE EXISTE (medido 2026-09-20, TRES vezes no MESMO PR): a bancada extrai predicados do
@@ -44253,31 +44622,27 @@ run_selftest_lanes_selftests() {
   #     `${VAR}`), so exige que o simbolo exista em ALGUM `.sh` de `.claude/validation/` — que e o
   #     pote de onde a bancada extrai. Cobre exatamente o modo de falha (renomeou no runner, esqueceu
   #     no harness) sem prometer mais do que mede.
-  local _anchor _dead="" _n=0 _found _cand
-  while IFS= read -r _anchor; do
-    [ -n "${_anchor}" ] || continue
-    case "${_anchor}" in ''|X|*[!_A-Za-z0-9]*) continue ;; esac
-    _n=$((_n+1))
-    # ⚠️ EXCLUI ESTE ARQUIVO DO POTE, e a razao e que a 1a versao era TAUTOLOGICA: a propria linha
-    #    da ancora contem o simbolo, entao procura-lo em `*.sh` (que inclui `lint-selftest.sh`)
-    #    sempre acha — o mutante aplicou e a guarda passou. Achado pelo mutante, nao por leitura.
-    _found=0
-    # o pote inclui os hooks (2026-10-14): o caso (i) do diary_crumbs extrai `count_overdue_diary` do hook
-    # SessionStart, e a guarda o acusava de morto por só olhar .claude/validation/
-    for _cand in "${SCRIPT_DIR}"/*.sh "${SCRIPT_DIR}/../hooks"/*.sh; do
-      case "${_cand##*/}" in lint-selftest.sh) continue ;; esac
-      if LC_ALL=C grep -qw -- "${_anchor}" "${_cand}" 2>/dev/null; then _found=1; break; fi
-    done
-    [ "${_found}" -eq 1 ] || _dead="${_dead} ${_anchor}"
-    # ⚠️ SO LINHA DE CODIGO: o `grep -v '^[[:space:]]*#'` tira os exemplos da PROSA. Sem ele, o
-    #    placeholder `/^SIMBOLO/` deste proprio comentario entrava como ancora e a guarda reprovava
-    #    a si mesma — falso-positivo achado na 2a rodada do mutante.
-  done <<< "$(LC_ALL=C grep -v '^[[:space:]]*#' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" | LC_ALL=C grep -oE "sed -n '/\^[_a-zA-Z][_a-zA-Z0-9]*" | sed -E "s|.*/\^||" | sort -u)"
+  local _dead="" _n=0 _slo _sld _sl_pool=("${SCRIPT_DIR}" "${SCRIPT_DIR}/../hooks" "${SCRIPT_DIR}/../utils/adopt")
+  _slo="$(_sl_anchors "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${_sl_pool[@]}")"
+  { read -r _n; IFS= read -r _dead; } <<< "${_slo}" || true
   if [ "${_n}" -eq 0 ]; then
     record_fail "selftest-lanes: (0) ancoras" "ZERO ancoras extraidas — o proprio extrator quebrou (nao ha como isto ser conformidade)"
   elif [ -z "${_dead}" ]; then
     record_pass "selftest-lanes: (0) as ${_n} ancoras de sed do harness resolvem em simbolo VIVO do runner"
-  else record_fail "selftest-lanes: (0) ancora morta" "simbolo(s) citado(s) por \`sed -n '/^X/'\` que nao existem em .claude/validation/*.sh nem .claude/hooks/*.sh:${_dead} — renomeou no runner e esqueceu no harness"; fi
+  else record_fail "selftest-lanes: (0) ancora morta" "simbolo(s) citado(s) por \`sed -n '/^X/'\` que nao existem em .claude/{validation,hooks,utils/adopt}/*.sh:${_dead} — renomeou no runner e esqueceu no harness"; fi
+
+  # (0b) o pote com as pastas de verdade da chamada acima: a âncora só do utils/adopt vive, a que não existe é acusada
+  # controle-positivo: o (0b) é a rodada limpa do (0b-MUT): mesmo sandbox e mesma função, muda só a lista de pastas
+  _sld="$(mktemp -d)"; mkdir -p "${_sld}/v" "${_sld}/hooks" "${_sld}/utils/adopt"
+  printf "%s -n '/^%s() {/p' x\n" sed _sl_alive sed _sl_gone > "${_sld}/bench.sh"
+  echo '_sl_alive() { :; }' > "${_sld}/utils/adopt/a.sh"; : > "${_sld}/v/v.sh"; : > "${_sld}/hooks/h.sh"
+  _slo="$(_sl_anchors "${_sld}/bench.sh" "${_sl_pool[@]/#"${SCRIPT_DIR}"/"${_sld}/v"}")"
+  if [ "${_slo}" = $'2\n _sl_gone' ]; then record_pass "selftest-lanes: (0b) a âncora de função do utils/adopt vive, e a que não existe em pasta nenhuma é acusada"
+  else record_fail "selftest-lanes: (0b)" "esperava 2 âncoras e só a _sl_gone morta: [${_slo}]"; fi
+  _slo="$(_sl_anchors "${_sld}/bench.sh" "${_sld}/v" "${_sld}/hooks")"
+  if [ "${_slo}" = $'2\n _sl_gone _sl_alive' ] || [ "${_slo}" = $'2\n _sl_alive _sl_gone' ]; then record_pass "selftest-lanes: (0b-MUT) sem o utils/adopt no pote a âncora viva é dada por morta — (0b) é load-bearing"
+  else record_fail "selftest-lanes: (0b-MUT)" "[${_slo}]"; fi
+  rm -rf "${_sld}"
 
   local sut="${REPO_ROOT}/.claude/validation/lint-selftest.sh"
   if [ ! -f "${sut}" ]; then record_fail "selftest-lanes" "bancada ausente: ${sut}"; return; fi
@@ -61483,6 +61848,14 @@ EOF_MUT
 }
 _family run_task_manager_dispatcher_selftests
 
+# Os arquivos que TODO item.create pelo tm.sh atravessa. Cada família cuja bancada passa por eles os cita por extenso na chamada:
+# é o que o --map lê, e é por aí que o pré-voo a escolhe. Em 2026-12-26 o portão mudou, a task_manager_kg não entrou, e a main
+# ficou vermelha. A quota_fallback também passa por eles e fica fora: ela levava ~23 min no notebook em 2026-12-21 e a tabela de tempos
+# não a traz, então ela entraria contada como 60 s e tiraria a vaga da task_manager_kg. <1> rótulo · <2..> arquivos → 0 se todos existem
+_tm_chain() {
+  local _who="$1" _f; shift
+  for _f in "$@"; do [ -f "${_f}" ] || { record_fail "${_who}" "falta ${_f##*/}, por onde o tm.sh passa"; return 1; }; done
+}
 # tm.sh + adapters/clickup.py (2026-11-06) — o 2º executável de provider, OFFLINE: o ClickUp trocado por um servidor
 # FALSO em loopback (costura TM_CLICKUP_ENDPOINT, só 127.0.0.1) que reproduz as armadilhas medidas ao vivo em 2026-10-02
 # (priority string → 400, data sem a flag → dia anterior, tags no corpo → 200 sem efeito, include_subtasks, markdown_content,
@@ -61492,6 +61865,7 @@ _family run_task_manager_dispatcher_selftests
 run_task_manager_clickup_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-clickup-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/clickup.py" ] || { record_fail "task-manager-clickup" "bancada ou adapters/clickup.py ausente"; return; }
+  _tm_chain "task-manager-clickup" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-clickup: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u CLICKUP_API_TOKEN -u CLICKUP_WORKSPACE_ID -u CLICKUP_DEFAULT_LIST_ID timeout 300 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -61511,6 +61885,7 @@ _family run_task_manager_clickup_selftests
 run_task_manager_linear_archive_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-linear-archive-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/linear.py" ] || { record_fail "task-manager-linear-archive" "bancada ou adapters/linear.py ausente"; return; }
+  _tm_chain "task-manager-linear-archive" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-linear-archive: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 300 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -61531,6 +61906,7 @@ _family run_task_manager_linear_archive_selftests
 run_task_manager_kg_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-kg-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/adapters/kg.py" ] || { record_fail "task-manager-kg" "bancada ou adapters/kg.py ausente"; return; }
+  _tm_chain "task-manager-kg" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-kg: python3 ausente"; return; }
   local out rc n_ok n_cases n_skip n_kill n_mut skip_max=3
   # na fonte nada fica sem medir; no adotante podem faltar os plugins, a porta mini e o jq (3 casos)
@@ -61542,6 +61918,54 @@ run_task_manager_kg_selftests() {
   else
     record_fail "task-manager-kg: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
   fi
+  # (lanes) SIGTERM ou SIGKILL só no pai não deixa faixa órfã; no SIGTERM a pasta temporária também some (KG-vps-740).
+  # Os dois mutantes, cada um sem uma metade: sem o prctl o SIGKILL deixa órfãs; sem o tratador a pasta fica.
+  if [ "$(uname -s)" != Linux ]; then record_skip "task-manager-kg: (lanes) o prctl é do Linux"; return; fi
+  local tree ld lp lk n0 born left got sig py; ld="$(mktemp -d)"
+  sed 's/^    die_with_parent(pid)$/    pass/' "${bench}" > "${ld}/no-prctl.py"
+  sed 's/^        signal.signal(signal.SIGTERM, stop)$/        pass/' "${bench}" > "${ld}/no-handler.py"
+  _tmkg_tree() { ps -eo pid=,ppid=,args= | awk -v r="$1" '{ p[$1] = $2; pid[NR] = $1; $1 = ""; $2 = ""; a[pid[NR]] = $0 }
+    END { own[r] = 1; for (again = 1; again;) { again = 0; for (i = 1; i <= NR; i++) if (!(pid[i] in own) && (p[pid[i]] in own)) { own[pid[i]] = 1; again = 1 } }
+          for (i = 1; i <= NR; i++) if (pid[i] != r && (pid[i] in own)) print pid[i] a[pid[i]] }'; }
+  _tmkg_stop() {  # <bancada> <sinal> [late] → «faixas nascidas/vivas depois/pasta que sobrou»; late: o plugin já em curso, e vivas conta os netos
+    mkdir -p "${ld}/t"; TMPDIR="${ld}/t" TM_KG_BENCH_LANES=3 env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER python3 -I -B "$1" "${REPO_ROOT}" >/dev/null 2>&1 &
+    lp=$!; lk=""; born=0
+    for _ in $(seq 100); do   # até 10 s: as três faixas já com a pasta delas, logo depois do prctl
+      born="$(find "${ld}/t" -mindepth 2 -maxdepth 2 -name 'lane-*' | wc -l)"; [ "${born}" -ge 3 ] && break; sleep 0.1
+    done
+    lk="$(ps -o pid= --ppid "${lp}" | tr '\n' ' ')"
+    if [ -n "${3:-}" ]; then   # até 60 s: o assemble-plugin.sh na árvore de processos desta bancada, e não na de outra
+      for _ in $(seq 600); do tree="$(_tmkg_tree "${lp}")"; grep -qF assemble-plugin.sh <<< "${tree}" && break; sleep 0.1; done
+      sleep 0.3; tree="$(_tmkg_tree "${lp}")"; lk="$(sed 's/ .*//' <<< "${tree}" | tr '\n' ' ')"
+      grep -qF assemble-plugin.sh <<< "${tree}" || born=sem-plugin
+    fi
+    kill "-$2" "${lp}" 2>/dev/null || true; wait "${lp}" 2>/dev/null || true; sleep 0.5; left=0
+    for py in ${lk}; do if kill -0 "${py}" 2>/dev/null; then left=$((left + 1)); kill -KILL "${py}" 2>/dev/null || true; fi; done
+    got="${born}/${left}/$(find "${ld}/t" -mindepth 1 -maxdepth 1 -name 'tm-kg-bench-*' | wc -l)"; rm -rf "${ld}/t"; }
+  for sig in TERM KILL; do
+    _tmkg_stop "${bench}" "${sig}"
+    case "${sig}:${got}" in
+      TERM:3/0/0|KILL:3/0/1) record_pass "task-manager-kg: (lanes) SIG${sig} só no pai mata as 3 faixas (nascidas/vivas/pasta: ${got})" ;;
+      *) record_fail "task-manager-kg: (lanes) SIG${sig} só no pai" "nascidas/vivas/pasta=${got}" ;;
+    esac
+  done
+  cp "${bench}" "${ld}/clean.py"; _tmkg_stop "${ld}/clean.py" KILL; n0="${got}"; _tmkg_stop "${ld}/clean.py" TERM
+  _mutant_clean_control "task-manager-kg: (lanes-MUT0) cópia limpa da bancada no lugar dos mutantes" "$([ "${n0} ${got}" = "3/0/1 3/0/0" ]; echo $?)" "KILL=${n0} TERM=${got}" || true
+  # (lanes-late) o sinal que chega com o assemble-plugin.sh em curso: os netos morrem antes de a pasta ser apagada
+  sed 's/^            kids = my_children()$/            kids = [c.pid for c in multiprocessing.active_children()]/' "${bench}" > "${ld}/no-grandkids.py"
+  _tmkg_stop "${ld}/clean.py" TERM late
+  if [ "${got}" = 3/0/0 ]; then record_pass "task-manager-kg: (lanes-late) SIGTERM só no pai com um plugin em curso: nenhum neto vivo e nenhuma pasta"
+  else record_fail "task-manager-kg: (lanes-late)" "nascidas/vivas/pasta=${got}"; fi
+  _tmkg_stop "${ld}/no-grandkids.py" TERM late
+  if ! cmp -s "${bench}" "${ld}/no-grandkids.py" && [[ "${got}" == 3/* && "${got}" != 3/0/* ]]; then record_pass "task-manager-kg: (lanes-late-MUT) sem os netos na conta eles seguem vivos depois do pai (${got})"
+  else record_fail "task-manager-kg: (lanes-late-MUT)" "nascidas/vivas/pasta=${got}"; fi
+  _tmkg_stop "${ld}/no-prctl.py" KILL
+  if ! cmp -s "${bench}" "${ld}/no-prctl.py" && [ "${got}" = 3/3/1 ]; then record_pass "task-manager-kg: (lanes-MUT) sem o prctl o SIGKILL no pai deixa as 3 faixas vivas"
+  else record_fail "task-manager-kg: (lanes-MUT)" "nascidas/vivas/pasta=${got}"; fi
+  _tmkg_stop "${ld}/no-handler.py" TERM
+  if ! cmp -s "${bench}" "${ld}/no-handler.py" && [ "${got}" = 3/0/1 ]; then record_pass "task-manager-kg: (lanes-MUT2) sem o tratador o SIGTERM deixa a pasta temporária para trás"
+  else record_fail "task-manager-kg: (lanes-MUT2)" "nascidas/vivas/pasta=${got}"; fi
+  unset -f _tmkg_stop _tmkg_tree; rm -rf "${ld}"
 }
 _family run_task_manager_kg_selftests
 
@@ -61553,6 +61977,7 @@ _family run_task_manager_kg_selftests
 run_task_manager_create_search_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-create-search-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" ] || { record_fail "task-manager-create-search" "bancada ou create-search-gate.py ausente"; return; }
+  _tm_chain "task-manager-create-search" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-create-search: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -61628,6 +62053,7 @@ _family run_task_manager_quota_fallback_selftests
 run_task_manager_card_node_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-card-node-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" ] || { record_fail "task-manager-card-node" "bancada ou card-node.py ausente"; return; }
+  _tm_chain "task-manager-card-node" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-card-node: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && timeout 900 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -61648,6 +62074,7 @@ _family run_task_manager_card_node_selftests
 run_task_manager_people_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-people-bench.py"
   [ -f "${bench}" ] || { record_fail "task-manager-people" "bancada ausente"; return; }
+  _tm_chain "task-manager-people" "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/create-search-gate.py" "${REPO_ROOT}/.claude/utils/task-manager/backlog-balance.py" "${REPO_ROOT}/.claude/utils/task-manager/card-node.py" || return 0
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-people: python3 ausente"; return; }
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID -u CLICKUP_API_TOKEN -u KG_TASKS_ROOT -u TASK_MANAGER_PROVIDER -u TM_ASSIGNEE_GUARD timeout 600 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
@@ -63397,7 +63824,7 @@ run_preflight_families_selftests() {
   (
     cd "${d}" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p .claude/validation
-    printf 'run_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  echo b\n}\n' > .claude/validation/lint-selftest.sh
+    printf '[ "${1:-}" = --map ] && { printf "zz\\tzz\\n"; exit 0; }\nrun_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  echo b\n}\n' > .claude/validation/lint-selftest.sh
     git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
     git checkout -qb pr && sed -i 's/echo b/echo B mudou/' .claude/validation/lint-selftest.sh && git add -A
   ) >/dev/null 2>&1
@@ -63853,7 +64280,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   _pf_a2() {  # <sut> → a saída do seletor no fixture
     local dd; dd="$(mktemp -d)"
     ( cd "${dd}" && git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p .claude/validation \
-      && printf 'run_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  echo b\n}\n' > .claude/validation/lint-selftest.sh \
+      && printf '[ "${1:-}" = --map ] && { printf "zz\\tzz\\n"; exit 0; }\nrun_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  echo b\n}\n' > .claude/validation/lint-selftest.sh \
       && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD \
       && git checkout -qb pr && sed -i 's/echo b/echo B mudou/' .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
     (cd "${dd}" && bash "$1" 2>&1) || true; rm -rf "${dd}"
@@ -63875,7 +64302,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
 
   # (r) QUEM LÊ O ARQUIVO MUDADO (SAC-1642, 2026-12-25): o #2009 mudou o baton-pulse.sh e a scene, que o lê, ficou vermelha
   #   na main. A bancada do sandbox só devolve o mapa de map.tsv (rc de map.rc); o helper é o REAL ou um mutante dele.
-  local _rd _rr _ro _rm; _rd="$(mktemp -d)"; _rm="${_rd}/mut.sh"
+  local _rd _rr _ro _rm _r8d; _rd="$(mktemp -d)"; _rm="${_rd}/mut.sh"
   (
     mkdir -p "${_rd}/r" && cd "${_rd}/r" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p .claude/validation .claude/commands/meta .claude/commands/common/prompts .claude/hooks docs/onion ops/testing lib
@@ -63912,26 +64339,49 @@ PYM
       record_pass "preflight-families: (r1-MUT) sem somar as leitoras a scene some — (r1) é load-bearing"
     else record_fail "preflight-families: (r1-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
-  # (r2) só a referência forte entra: exata ou pasta com /; fraca, só nomeada, raiz do domínio e a própria bancada, não
+  # (r9) o diff do SAC-1655 (o portão, o saldo e o nó do card), com o mapa e a tabela REAIS: a task_manager_kg entra, dentro do teto
+  local _r9d=.claude/utils/task-manager _r9f
+  _r9f="${_r9d}/create-search-gate.py ${_r9d}/backlog-balance.py ${_r9d}/card-node.py"
+  # shellcheck disable=SC2086
+  (cd "${_rd}/r" && git reset -q --hard && mkdir -p "${_r9d}" && touch ${_r9f} && git add -A && git commit -qm tm && git update-ref refs/remotes/origin/main HEAD) >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086
+  _pr_read "${sut}" ${_r9f}
+  if [ "${_rr}" = 0 ] && [[ ",${_ro}," == *",task_manager_kg,"* && ",${_ro}," == *",task_manager_card_node,"* && ",${_ro}," == *",task_manager_create_search,"* ]]; then
+    record_pass "preflight-families: (r9) mudar o portão, o saldo e o nó do card seleciona quem os roda pelo tm.sh, a task_manager_kg inclusive"
+  else record_fail "preflight-families: (r9)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
+  # o mutante é o mapa de antes: a família não citava os três arquivos
+  cp "${_rd}/map.tsv" "${_rd}/map.real"; awk -F'\t' '!($1 == "task_manager_kg" && $2 ~ /(create-search-gate|backlog-balance|card-node)[.]py$/)' "${_rd}/map.real" > "${_rd}/map.tsv"
+  # shellcheck disable=SC2086
+  _pr_read "${sut}" ${_r9f}
+  if [ "${_rr}" = 0 ] && ! cmp -s "${_rd}/map.real" "${_rd}/map.tsv" && [[ ",${_ro}," != *",task_manager_kg,"* && ",${_ro}," == *",task_manager_create_search,"* ]]; then
+    record_pass "preflight-families: (r9-MUT) sem citar os três arquivos a task_manager_kg some, como no SAC-1655 — (r9) é load-bearing"
+  else record_fail "preflight-families: (r9-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  # (r2) só a referência forte entra: exata ou pasta com /; fraca, só nomeada e raiz do domínio, não.
+  #   Quem lê a bancada (juiz) entra desde o KG-vps-742: a mutant_positive_control a lê inteira e não era escolhida
   printf '%s\t%s\n' forte .claude/validation/baton-pulse.sh pasta .claude/commands/meta/ raiz .claude/validation/ juiz .claude/validation/lint-selftest.sh > "${_rd}/map.tsv"
   printf '%s\t%s\t%s\n' fraca .claude/validation/baton-pulse.sh weak nomeada .claude/validation/baton-pulse.sh weak-named >> "${_rd}/map.tsv"
   _pr_read "${sut}" .claude/validation/baton-pulse.sh .claude/commands/meta/baton.md .claude/validation/lint-selftest.sh
   _ro="$(tr ',' '\n' <<< "${_ro}" | LC_ALL=C sort | paste -sd, -)"
-  if [ "${_rr}" = 0 ] && [ "${_ro}" = "alfa,forte,pasta,shell_pipefail_robustness" ]; then
-    record_pass "preflight-families: (r2) entra a referência forte (arquivo ou pasta); fraca, só nomeada, raiz do domínio e quem cita a bancada ficam fora"
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "alfa,forte,juiz,pasta,shell_pipefail_robustness" ]; then
+    record_pass "preflight-families: (r2) entra a referência forte (arquivo ou pasta); quem lê a bancada também; fraca, só nomeada e raiz do domínio ficam fora"
   else record_fail "preflight-families: (r2)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r2-MUT2 '-z "${BASE}" -- . | tr' '-z "${BASE}" -- . ":(exclude)${SUT}" | tr'; then
+    _pr_read "${_rm}" .claude/validation/baton-pulse.sh .claude/validation/lint-selftest.sh
+    if [ "${_rr}" = 0 ] && [[ ",${_ro}," == *",forte,"* && ",${_ro}," != *",juiz,"* ]]; then record_pass "preflight-families: (r2-MUT2) com a bancada fora da conta quem a lê some — (r2) é load-bearing"
+    else record_fail "preflight-families: (r2-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
   if _pr_mut r2-MUT '      NF != 2 { next }' '      NF < 2 { next }'; then
     _pr_read "${_rm}" .claude/validation/baton-pulse.sh
     if [[ ",${_ro}," == *",fraca,"* ]]; then record_pass "preflight-families: (r2-MUT) sem olhar a 3ª coluna a fraca entra — (r2) é load-bearing"
     else record_fail "preflight-families: (r2-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
-  # (r3) mapa que falha, mesmo com saída parcial, e mapa vazio ⇒ rc 2, «não medi» e lista nenhuma; o diff só da bancada não o pede
+  # (r3) mapa que falha, mesmo com saída parcial, e mapa vazio ⇒ rc 2, «não medi» e lista nenhuma; o diff só da bancada também o pede (quem a lê sai dele)
   local _r3=""
   echo 1 > "${_rd}/map.rc"; _pr_read "${sut}" lib/a.sh; [ "${_rr}" = 2 ] && [ -z "${_ro}" ] && grep -q 'não medi' "${_rd}/err" || _r3="${_r3} falho(rc=${_rr},[${_ro}])"
-  _pr_read "${sut}" .claude/validation/lint-selftest.sh; [ "${_rr}" = 0 ] || _r3="${_r3} só-bancada(rc=${_rr})"
+  _pr_read "${sut}" .claude/validation/lint-selftest.sh; [ "${_rr}" = 2 ] && [ -z "${_ro}" ] || _r3="${_r3} só-bancada(rc=${_rr})"
   echo 0 > "${_rd}/map.rc"; cp "${_rd}/map.tsv" "${_rd}/map.ok"; : > "${_rd}/map.tsv"
   _pr_read "${sut}" lib/a.sh; [ "${_rr}" = 2 ] && [ -z "${_ro}" ] && grep -q 'não medi' "${_rd}/err" || _r3="${_r3} vazio(rc=${_rr},[${_ro}])"
-  if [ -z "${_r3}" ]; then record_pass "preflight-families: (r3) mapa que falha ou vem vazio ⇒ rc 2, «não medi», sem lista; diff só da bancada não pede o mapa"
+  if [ -z "${_r3}" ]; then record_pass "preflight-families: (r3) mapa que falha ou vem vazio ⇒ rc 2, «não medi», sem lista, inclusive no diff só da bancada"
   else record_fail "preflight-families: (r3)" "${_r3}"; fi
   if _pr_mut r3-MUT 'não medi quem lê os arquivos mudados" >&2; exit 2' 'não medi quem lê os arquivos mudados" >&2'; then
     _pr_read "${_rm}" lib/a.sh
@@ -63946,7 +64396,7 @@ PYM
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,barata,nova,media" ] && grep -q '^preflight-families: fora do teto: cara (1 família(s), 590 s' "${_rd}/err"; then
     record_pass "preflight-families: (r4) 10 + 60 (sem tempo) + 500 cabem nos 600 s; a de 590 sai nomeada em «fora do teto:»"
   else record_fail "preflight-families: (r4)" "rc=${_rr} lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
-  if _pr_mut r4-MUT 'over = (cap >= 0 && s + $1 > cap)' 'over = 0'; then
+  if _pr_mut r4-MUT 'over = (cap[$1] >= 0 && s[$1] + $2 > cap[$1])' 'over = 0'; then
     _pr_read "${_rm}" lib/a.sh
     if [[ ",${_ro}," == *",cara,"* ]] && ! grep -q 'fora do teto' "${_rd}/err"; then record_pass "preflight-families: (r4-MUT) sem o teto a cara entra — (r4) é load-bearing"
     else record_fail "preflight-families: (r4-MUT)" "lista=[${_ro}]"; fi
@@ -64002,6 +64452,90 @@ PYM
     if [[ ",${_ro}," == *",media,"* ]]; then record_pass "preflight-families: (r6-MUT) sem conferir o número a torta conta 0 s e o teto fura — (r6) é load-bearing"
     else record_fail "preflight-families: (r6-MUT)" "lista=[${_ro}]"; fi
   fi
+  # (r8) QUEM CHAMA A AUXILIAR MUDADA (KG-vps-742, 2026-12-26): a auxiliar escrita antes da sua família caía na anterior.
+  #   A bancada do sandbox: _aux é chamada pela beta através da _outer; o heredoc da gama tem um «solta() {» na coluna 0,
+  #   nome que a delta cita sem chamar função nenhuma. (r8c) os tetos são por classe: quem chama não tira vaga de quem lê.
+  #   (r8d) a epsilon tem «_fake() {» e «}» na coluna 0 dentro de uma string, antes de chamar a _aux (o caso real é a
+  #   a2a_verify). (r8e) a _haux tem «}» na coluna 0 dentro de um heredoc, e quem a chama é uma função de uma linha. A _solo,
+  #   de uma linha com comentário depois do «}», vem antes da _aux e não pode engoli-la (o caso real é a _mpc_sig).
+  _r8_bench() {  # <linha dentro da _aux> <linha dentro do heredoc> [linha do fim da _haux] → grava a bancada do sandbox
+    { printf '[ "${1:-}" = --map ] && { cat "%s/map.tsv"; exit "$(cat "%s/map.rc")"; }\n' "${_rd}" "${_rd}"
+      printf '%s\n' 'run_alfa_selftests() {' '  echo a' '}' '_solo() { :; }  # comentário depois do fecho' '_aux() {' "  echo $1" '}' '_outer() {' '  _aux' '}' \
+        'run_beta_selftests() {' '  _outer' '}' 'run_gama_selftests() {' '  cat <<'"'EOS'" 'solta() {' "  echo $2" '}' 'EOS' '}' \
+        'run_delta_selftests() {' '  echo solta' '}' '_haux() {' "  cat <<'X'" '}' 'X' "  echo ${3:-w1}" '}' '_one() { _haux; }' \
+        'run_epsilon_selftests() {' "  bash -c 'echo" '_fake() { :; }; echo' '}' "'" '  _aux' '}' \
+        'run_zeta_selftests() {' '  _one' '}' 'if true; then' '_ind() {' '  :' '  }' 'fi' "touch '${_rd}/ran'" '_last() {' '}'; } > "${_rd}/r/.claude/validation/lint-selftest.sh"
+  }
+  _r8_read() {  # <sut> <linha da _aux> <linha do heredoc> [arquivo] [linha da _haux] → o mesmo contrato do _pr_read
+    _rr=0; ( cd "${_rd}/r" && git reset -q --hard ) >/dev/null 2>&1; _r8_bench "$2" "$3" "${5:-w1}"; [ -z "${4:-}" ] || printf 'y\n' >> "${_rd}/r/$4"
+    _ro="$(cd "${_rd}/r" && git add -A && bash "$1" 2>"${_rd}/err")" || _rr=$?
+  }
+  # (r8f) o fim da bancada do sandbox: a _ind fecha recuada, dentro de um «if» na coluna 0, e o trecho até o «}» seguinte
+  #   traz um «fi» e um comando. O juiz só pode LER: se o comando roda, a marca nasce.
+  printf 'zz\tzz\n' > "${_rd}/map.tsv"; _r8_bench x1 y1
+  ( cd "${_rd}/r" && printf 'epsilon\t0\nbeta\t500\ncara\t590\njuiz\t290\n' > ops/testing/selftest-family-times.tsv && git add -A && git commit -qm aux \
+    && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+  _r8_read "${sut}" x2 y1
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon,beta" ]; then
+    record_pass "preflight-families: (r8) auxiliar mudada escolhe a família que a chama, por outra auxiliar inclusive e depois de string com «nome() {» (r8d), além da anterior; as demais ficam fora"
+  else record_fail "preflight-families: (r8)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
+  if [ ! -e "${_rd}/ran" ]; then record_pass "preflight-families: (r8f) achar o fim das funções não executa código da bancada, nem o de um trecho com «fi» solto"
+  else record_fail "preflight-families: (r8f)" "o comando de topo do sandbox rodou"; fi
+  if _pr_mut r8f-MUT 'cmd, text = ["bash", "-n"], "\n".join(lines[a:b + 1]) + "\n"' 'cmd, text = ["bash"], "if false; then\n" + "\n".join(lines[a:b + 1]) + "\nfi\n"'; then
+    _r8_read "${_rm}" x2 y1
+    if [ -e "${_rd}/ran" ]; then record_pass "preflight-families: (r8f-MUT) o juiz do «if false» executa o comando — (r8f) é load-bearing"
+    else record_fail "preflight-families: (r8f-MUT)" "a marca não nasceu: rc=${_rr} lista=[${_ro}]"; fi
+    rm -f "${_rd}/ran"
+  fi
+  if _pr_mut r8-MUT 'print(",".join(sorted(callers - out)))' 'print("")'; then
+    _r8_read "${_rm}" x2 y1
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8-MUT) sem quem chama, só a família anterior entra e a beta fica fora — (r8) é load-bearing"
+    else record_fail "preflight-families: (r8-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  if _pr_mut r8-MUT2 '            else: todo.append(n)' '            else: pass'; then
+    _r8_read "${_rm}" x2 y1
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon" ]; then record_pass "preflight-families: (r8-MUT2) sem seguir a auxiliar que chama a auxiliar a beta some — (r8) é load-bearing"
+    else record_fail "preflight-families: (r8-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  _r8_read "${sut}" x1 y2
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,gama" ]; then
+    record_pass "preflight-families: (r8b) «nome() {» dentro de heredoc não é auxiliar: só a família dona da linha entra"
+  else record_fail "preflight-families: (r8b)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r8b-MUT '    i = end + 1' '    i += 1'; then
+    _r8_read "${_rm}" x1 y2
+    if [[ ",${_ro}," == *",delta,"* ]]; then record_pass "preflight-families: (r8b-MUT) sem pular o corpo já lido a delta, que só cita o nome, entra — (r8b) é load-bearing"
+    else record_fail "preflight-families: (r8b-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  _r8_read "${sut}" x1 y1 "" w2
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta,zeta" ]; then
+    record_pass "preflight-families: (r8e) «}» de heredoc na coluna 0 não encerra a auxiliar, e função de uma linha conta como quem chama"
+  else record_fail "preflight-families: (r8e)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r8d-MUT 'if known.get((i, k)) or ((i, k) not in known and parses((i, k)))' ''; then
+    _r8_read "${_rm}" x2 y1; _r8d="${_ro}"; _r8_read "${_rm}" x1 y1 "" w2
+    if [ "${_r8d}" = "shell_pipefail_robustness,alfa,beta" ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then
+      record_pass "preflight-families: (r8d-MUT) cortar no 1º «}» sem o bash perde a epsilon e a zeta — (r8), (r8d) e (r8e) são load-bearing"
+    else record_fail "preflight-families: (r8d-MUT)" "epsilon=[${_r8d}] zeta=[${_ro}]"; fi
+  fi
+  if _pr_mut r8e-MUT '[lines[i][m.end():]] + ' ''; then
+    _r8_read "${_rm}" x1 y1 "" w2
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,delta" ]; then record_pass "preflight-families: (r8e-MUT) sem ler a linha do cabeçalho a função de uma linha não chama ninguém — (r8e) é load-bearing"
+    else record_fail "preflight-families: (r8e-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  if _pr_mut r8e-MUT2 'if "}" in lines[a][DEF.match(lines[a]).end():]' 'if lines[a].rstrip().endswith("}")'; then
+    _r8_read "${_rm}" x2 y1
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8e-MUT2) com o comentário depois do «}» a função de uma linha engole a _aux — (r8) é load-bearing"
+    else record_fail "preflight-families: (r8e-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  printf 'cara\tlib/a.sh\njuiz\t.claude/validation/lint-selftest.sh\n' > "${_rd}/map.tsv"; _r8_read "${sut}" x2 y1 lib/a.sh
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,epsilon,beta,juiz,cara" ] && ! grep -q 'fora do teto' "${_rd}/err"; then
+    record_pass "preflight-families: (r8c) tetos por classe: 500 s de quem chama, 290 s de quem lê a bancada e 590 s de quem lê o arquivo cabem juntos"
+  else record_fail "preflight-families: (r8c)" "rc=${_rr} lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
+  if _pr_mut r8c-MUT 'if (!over) s[$1] += $2;' 'if (!over) { s[1] += $2; s[2] += $2; s[3] += $2 };'; then
+    _r8_read "${_rm}" x2 y1 lib/a.sh
+    if [[ ",${_ro}," != *",cara,"* ]] && grep -q 'fora do teto: .*cara' "${_rd}/err"; then record_pass "preflight-families: (r8c-MUT) com um teto só a cara perde a vaga — (r8c) é load-bearing"
+    else record_fail "preflight-families: (r8c-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  unset -f _r8_bench _r8_read
   # (r7) arquivo com aspas no nome não some da conta: a pasta dele chama a leitora
   printf 'pasta\tlib/\n' > "${_rd}/map.tsv"; _pr_read "${sut}" 'lib/a"b.sh'
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,pasta" ]; then record_pass "preflight-families: (r7) arquivo com aspas no nome seleciona quem lê a pasta dele"
@@ -66732,6 +67266,10 @@ for name, m in muts.items():
     if m:
         if t.count(m[0]) != 1: sys.exit(name + ": " + str(t.count(m[0])))
         t = t.replace(*m)
+    if name == "orphanworkers":   # o vigia de órfão (KG-232) também derruba o worker sem pai: sai junto, para julgar só o aviso
+        w = "\n    onion_orphan_watch_" + "start\n"
+        if t.count(w) != 1: sys.exit("vigia: " + str(t.count(w)))
+        t = t.replace(w, "\n    :\n")
     open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
 PYBTR
   local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
@@ -73304,26 +73842,17 @@ EOF_GN
   else record_fail "${L}4c) orçamento de tempo" "os tetos somam 5 s ou mais, ou o mutante passou"; fi
 
   # (gn-MUT) cada linha: caso | o que o caso exige (cala|<texto>) | âncora | troca. O mutante tem de QUEBRAR o caso
-  local m="${d}/mut.sh" old neu envx ok
-  while IFS=$'\037' read -r c want old neu; do
-    if ! python3 -I - "${hello}" "${m}" "${old}" "${neu}" <<'PYGN'
-import sys
-src, dst, a, b = sys.argv[1:5]
-s = open(src, encoding="utf-8").read()
-assert s.count(a) == 1, "âncora %d vezes" % s.count(a)
-open(dst, "w", encoding="utf-8").write(s.replace(a, b))
-PYGN
-    then record_fail "${L}-MUT) âncora" "${old}"; continue; fi
-    bash -n "${m}" 2>/dev/null || { record_fail "${L}-MUT) mutante mal formado" "${old} → ${neu}"; continue; }   # erro de sintaxe não é morte
-    envx="PATH=${PATH}"; case "${c}" in *:*) envx="PATH=${d}/bin-${c#*:}:${PATH}"; c="${c%%:*}" ;; esac
-    rc=0; out="$(_gn_run "${m}" "${d}/${c}" "${envx}")" || rc=$?
-    ok=0
-    if [ "${want}" = config ]; then cfg1="$(cat "${d}/fresh/.git/config")"; [ "${cfg0}" = "${cfg1}" ] && ok=1; _gn_git -C "${d}/fresh" config --unset core.hooksPath || true
-    elif [ "${want}" = cala ]; then [ "${rc}" -eq 0 ] && [ -z "${out}" ] && ok=1
-    else [ "${rc}" -eq 0 ] && grep -qF -- "${want}" <<< "${out}" && ok=1; fi
-    if [ "${ok}" -eq 0 ]; then record_pass "${L}-MUT) morto em ${c}: ${old:0:60}"
-    else record_fail "${L}-MUT) VIVO em ${c}" "${old} → ${neu}"; fi
-  done < <(printf '%s\037%s\037%s\037%s\n' \
+  local m="${d}/mut.sh" old neu ctl_bad="" seen=" "
+  _gn_holds() {  # <hook> <caso[:bin]> <exigência> → 0 se o caso cumpre a exigência
+    local c="$2" envx="PATH=${PATH}" out rc=0 same=1
+    case "${c}" in *:*) envx="PATH=${d}/bin-${c#*:}:${PATH}"; c="${c%%:*}" ;; esac
+    out="$(_gn_run "$1" "${d}/${c}" "${envx}")" || rc=$?
+    case "$3" in
+      config) [ "${cfg0}" = "$(cat "${d}/fresh/.git/config")" ] || same=0; _gn_git -C "${d}/fresh" config --unset core.hooksPath || true; [ "${same}" = 1 ] ;;
+      cala) [ "${rc}" -eq 0 ] && [ -z "${out}" ] ;;
+      *) [ "${rc}" -eq 0 ] && grep -qF -- "$3" <<< "${out}" ;;
+    esac; }
+  printf '%s\037%s\037%s\037%s\n' \
     fresh 'não está ligado' 'githook_notice || true' ':' \
     fresh config 'githook_notice || true' 'githook_notice || true; git -C "${root}" config core.hooksPath .githooks' \
     fresh 'Medi só a ligação' ' (Medi só a ligação, não o gate.)' '' \
@@ -73357,7 +73886,27 @@ PYGN
     bare.git cala '[ -n "${d}" ] && cites '"'lint-artifacts\.sh'"' "${d}/.githooks/pre-commit"' ':' \
     fresh:fail 'Não medi' 'hooks 2>/dev/null)" || not_measured' 'hooks 2>/dev/null)" || exit 0' \
     fresh/sub:hang 'Não medi' 'd="${d%/*}" ;;' 'd="" ;;' \
-    fresh:hang 'Não medi' 'lim=(timeout 0.4)' 'lim=()')
+    fresh:hang 'Não medi' 'lim=(timeout 0.4)' 'lim=()' > "${d}/muts"
+  # controle positivo: a cópia LIMPA, no arquivo dos mutantes, cumpre cada exigência deles
+  cp "${hello}" "${m}"
+  while IFS=$'\037' read -r c want old neu; do
+    case "${seen}" in *" ${c}=${want} "*) continue ;; esac; seen="${seen}${c}=${want} "
+    _gn_holds "${m}" "${c}" "${want}" || ctl_bad="${ctl_bad}${c}=${want}; "
+  done < "${d}/muts"
+  _mutant_clean_control "${L}-MUT0) cópia limpa cumpre os casos dos mutantes" "$([ -z "${ctl_bad}" ] && [ "${seen}" != " " ]; echo $?)" "${ctl_bad}" || return 0
+  while IFS=$'\037' read -r c want old neu; do
+    if ! python3 -I - "${hello}" "${m}" "${old}" "${neu}" <<'PYGN'
+import sys
+src, dst, a, b = sys.argv[1:5]
+s = open(src, encoding="utf-8").read()
+assert s.count(a) == 1, "âncora %d vezes" % s.count(a)
+open(dst, "w", encoding="utf-8").write(s.replace(a, b))
+PYGN
+    then record_fail "${L}-MUT) âncora" "${old}"; continue; fi
+    bash -n "${m}" 2>/dev/null || { record_fail "${L}-MUT) mutante mal formado" "${old} → ${neu}"; continue; }   # erro de sintaxe não é morte
+    if ! _gn_holds "${m}" "${c}" "${want}"; then record_pass "${L}-MUT) morto em ${c%%:*}: ${old:0:60}"
+    else record_fail "${L}-MUT) VIVO em ${c%%:*}" "${old} → ${neu}"; fi
+  done < "${d}/muts"
 }
 
 # Modo plugin-write-guard — o veto à escrita de plugin em .claude/skills e a varredura do disco (REGRA 114).
