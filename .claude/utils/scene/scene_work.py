@@ -12,7 +12,7 @@ Projeta três fontes locais, uma por tipo, sem chamar o `gh` nem a rede:
   merge       `git log` de origin/main no checkout de cada posto, SEM fetch: a hora da fonte é a da atualização mais antiga entre os postos em dia. O
               caminho sai do leitor de posse (ownership.sh list), o mesmo que o pulso usa, mais o checkout do core.
 
-Saída: {"sources": [...], "items": [...], "totals": {...}}, na forma de schema/scene-work.v1.schema.json. As regras:
+Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}, na forma de schema/scene-work.v1.schema.json. As regras:
   - fonte ausente, ilegível ou de forma desconhecida é `unmeasured`, sem item; velha é `stale` e mantém os itens; lida em
     parte é `degraded`. O card soma duas leituras e leva o pior status delas: com uma só, sai `unmeasured`, com os itens
     da que foi lida e os totais em null. No merge, o posto cujo origin/main não foi atualizado há pouco degrada a fonte, é nomeado no motivo
@@ -23,6 +23,8 @@ Saída: {"sources": [...], "items": [...], "totals": {...}}, na forma de schema/
   - `since` é desde quando o item está naquele estado. A fonte não guarda isso para o card pronto nem para o PR aberto: sai
     null, e o motivo diz. O censo também não diz se o PR é rascunho: sai `open`. Estado que não conheço não vira item;
   - o PR de repo sem posto vai ao posto da sessão dona registrada (ownership.sh); os outros itens, só ao posto do repo;
+  - um repo conta num posto só. Com posto aqui e em outra máquina, vale o daqui, e `counted_at` leva o ator de lá ao daqui; só com
+    posto em outra máquina, vale esse, com o que as fontes DESTA máquina sabem do repo (`machine` null é quem mediu);
   - item sem posto nesta cena não entra: é contado no `reason` da fonte;
   - o dono do card é o prefixo do título («[a/b]» vale para os dois) e o rótulo do posto segue a regra do pulso
     (owners.tsv, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte), mais os `owner_labels` que o
@@ -413,26 +415,47 @@ class Reader:
 
 
 # ── postos ──
+def away_of(repo, scene, result):
+    """{(posto, id do ator)} do repo em outra máquina."""
+    here, found = {f[2] for f in calls.places_of(repo, scene, result)}, set()
+    for a in scene.get("actors") or []:
+        b = a.get("binding") or {}
+        if b.get("kind") == "session" and (b.get("match") or {}).get("repo") == repo and a.get("id") not in here:
+            found.add((a.get("station"), a.get("id")))
+    for a in (result or {}).get("actors") or []:   # o discover põe `--<máquina>` no posto de fora, e a máquina no título
+        if a.get("discovered") and "--" in a["station"] and a["title"].startswith(f"Sessão {repo} · "):
+            found.add((a["station"], a["id"]))
+    return found
+
+
 def seats_of(scene, result):
-    """({repo: (posto, ator, ids)} dos repos com um posto só nesta máquina, {repo: ids} dos que têm mais de um)."""
+    """(postos, divididos, espelhos, de fora): {repo: (posto, ator, ids)} do posto único em que o repo conta, {repo: ids} dos
+    que têm mais de um, {repo: ids} dos atores de outra máquina cujo repo conta num posto desta, e os repos que só têm posto lá."""
     repos = {((a.get("binding") or {}).get("match") or {}).get("repo") for a in scene.get("actors") or []}
     actors = (result or {}).get("actors") or []
     repos |= {a["title"][len("Sessão "):].partition(" · ")[0] for a in actors if a.get("discovered") and a["title"].startswith("Sessão ")}
     live = [a["id"] for a in actors if a.get("class") not in (None, "UNREACHABLE")]
-    seats, split = {}, {}
+    seats, split, mirrors, remote = {}, {}, {}, set()
     for repo in sorted(r for r in repos if isinstance(r, str) and r):
         station, ids = calls.seat_of(repo, scene, result, True)
+        away = away_of(repo, scene, result)
         if station and ids:   # o mesmo ator que o calls acende: o primeiro do repo com sessão viva
             seats[repo] = (station, next((i for i in live if i in ids), sorted(ids)[0]), ids)
-        elif found := calls.places_of(repo, scene, result):
-            split[repo] = sorted(f[2] for f in found)
-    return seats, split
+            if away:
+                mirrors[repo] = sorted(i for _, i in away)
+        elif (found := calls.places_of(repo, scene, result)) or len({s for s, _ in away}) > 1:
+            split[repo] = sorted({f[2] for f in found} | {i for _, i in away})
+        elif away:
+            ids = sorted(i for _, i in away)
+            seats[repo] = (next(iter(away))[0], next((i for i in live if i in ids), ids[0]), ids)
+            remote.add(repo)
+    return seats, split, mirrors, remote
 
 
-def labels_of(scene, seats, core, paths, result):
+def labels_of(scene, seats, core, paths, result, mirrors=None):
     """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
-    Os `owner_labels` do ator na cena se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por
+    Os `owner_labels` do ator na cena, e os do espelho dele em outra máquina, se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por
     aquela regra não se soma: fica só com ele, e entra na lista de conflitos.
     """
     declared, ok = {}, True
@@ -454,7 +477,7 @@ def labels_of(scene, seats, core, paths, result):
             labels.setdefault(name, []).append(repo)
     ruled, clash = {name: list(repos) for name, repos in labels.items()}, set()
     for repo, (_, _, ids) in seats.items():
-        for name in {n.lower() for i in ids for n in extra.get(i, [])}:
+        for name in {n.lower() for i in [*ids, *(mirrors or {}).get(repo, [])] for n in extra.get(i, [])}:
             if name not in ruled:
                 labels.setdefault(name, []).append(repo)
             elif repo not in ruled[name]:
@@ -482,8 +505,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    seats, split = seats_of(scene, result)
-    labels, labels_ok, clash = labels_of(scene, seats, core, slow["paths"], result)
+    seats, split, mirrors, remote = seats_of(scene, result)
+    labels, labels_ok, clash = labels_of(scene, seats, core, slow["paths"], result, mirrors)
     totals = {actor: {"in_progress": None, "ready": None, "prs": None, "merged_24h": None} for actor in [s[1] for s in seats.values()] + [i for ids in split.values() for i in ids]}
     items = []
 
@@ -567,6 +590,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                 n = sum(len(opened.get(name, ())) for name in names)
                 counts.append(n if 0 < n < GH_PAGE or (not n and names & zero) else None)
             totals[actor]["prs"] = None if None in counts or slow.get("owners") is None else sum(counts)
+        blind = sorted(seats[r][1] for r in remote if r.lower() not in zero and not opened.get(r.lower()))
+        pr_src["reason"] += f"; posto de outra máquina com o repo fora do que o censo mediu, sem total: {', '.join(blind)}" if blind else ""
         pr_src["reason"] += "; o censo não diz se o PR é rascunho nem desde quando está aberto"
     if torn:
         pr_src.update(status="stale" if pr_src["status"] == "stale" else "degraded", reason=f"{pr_src['reason']}; PR sem URL conhecida: {torn}")
@@ -589,6 +614,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         notes += ["registro de posse não lido"] if slow["paths"] is None else []
         notes += [f"sem origin/main atualizado há pouco: {', '.join(sorted(seats[r][1] for r in late))}"] if late else []
         notes += [f"com commit sem número de PR: {plain}"] if plain else []
+        unread = sorted(seats[r][1] for r in remote if r not in read)
+        notes += [f"posto de outra máquina sem clone lido nesta, sem total: {', '.join(unread)}"] if unread else []
         stamps = [log["fetched"] for repo, log in read.items() if log["fetched"] is not None and (repo not in late or len(late) == len(read))]
         partial = len(read) < len(seats) or slow["paths"] is None or late or plain or any(log["full"] for log in read.values())
         merge_src = _source("merge", "stale" if len(late) == len(read) else "degraded" if partial else "measured", "; ".join(notes),
@@ -605,13 +632,14 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             totals[seats[repo][1]]["merged_24h"] = None if repo in late or log["plain"] or log["full"] else len(recent)
             for m in recent[:MERGED_MAX]:
                 add("merge", repo, m["ref"], m["title"], "merged", pulse._iso(m["at"]).replace("+00:00", "Z"))
-    return {"sources": [card_src, pr_src, merge_src], "items": items, "totals": totals}
+    return {"sources": [card_src, pr_src, merge_src], "items": items, "totals": totals,
+            "counted_at": {i: seats[repo][1] for repo, ids in mirrors.items() for i in ids}}
 
 
 def signature(work):
     """O que muda a revisão do /api/state: tudo, menos a idade e a hora de cada fonte. Reler o mesmo dado não redesenha."""
     src = [{k: v for k, v in s.items() if k not in ("age_s", "at")} for s in work["sources"]]
-    return json.dumps([src, work["items"], work["totals"]], ensure_ascii=False, sort_keys=True)
+    return json.dumps([src, work["items"], work["totals"], work.get("counted_at")], ensure_ascii=False, sort_keys=True)
 
 
 def main(argv):

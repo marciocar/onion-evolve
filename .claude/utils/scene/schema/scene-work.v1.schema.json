@@ -55,6 +55,11 @@
           "merged_24h": {"type": ["integer", "null"], "minimum": 0}
         }
       }
+    },
+    "counted_at": {
+      "type": "object",
+      "description": "opcional, ausente na visão pública: o ator de outra máquina -> o ator em cujo posto o trabalho do repo dele conta",
+      "additionalProperties": {"type": "string", "minLength": 1}
     }
   }
 }

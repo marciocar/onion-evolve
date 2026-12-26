@@ -89513,6 +89513,36 @@ elif check == "card-age":   # a hora do card é a da mais velha das duas leitura
 elif check == "split-repo":   # repo com dois postos: os dois atores saem com null, e o motivo o nomeia
     ops = next(x for x in scene["actors"] if x["id"] == "ops"); twin = dict(ops, id="ops-b", station=next(x["station"] for x in scene["actors"] if x["station"] != ops["station"])); scene["actors"].append(twin); d = run()
     ok = all(set(d["totals"].get(a, {"x": 0}).values()) == {None} for a in ("ops", "ops-b")) and "sem total: demo-ops" in src(d, "card")["reason"] and tot(d, "core", "ready") == 1
+elif check.startswith("away"):   # postos em outra máquina (KG-vps-744): um repo conta num posto só
+    spots = [f"{r['id']}/{s['id']}" for r in scene["rooms"] for s in r["stations"]]; scene["sources"]["nb"] = {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}; ops = next(x for x in scene["actors"] if x["id"] == "ops")
+    def far(i, repo, station=0, **kw): scene["actors"].append(dict(ops, id=i, station=spots[station], binding=dict(ops["binding"], source="nb", match={"repo": repo}), **kw))
+    put("backlog-cache", [card("X-2", "[demo-hub] a"), card("X-3", "[demo-plan] b"), card("X-4", "[plano] c")]); census([row("PR#7"), row("dono/demo-hub#9"), row("dono/demo-plan#4")], scope="3/3", foreign="dono/demo-hub\ndono/demo-plan\n"); commit(R["demo-hub"], pr(5, "novo"), 600)
+    once = lambda d: len({(i["kind"], i["ref"]) for i in d["items"]}) == len(d["items"]); NULL = {"in_progress": None, "ready": None, "prs": None, "merged_24h": None}
+    def clone(name):
+        p = os.path.join(root, name); os.makedirs(p); git(p, "init", "-q"); git(p, "config", "core.logAllRefUpdates", "false"); git(p, "config", "remote.origin.url", f"https://github.com/dono/{name}.git"); commit(p, pr(1, "antigo"), 3 * 86400); commit(p, pr(8, "dali"), 600); fetched(p)
+        open(os.path.join(fed, "members.yaml"), "a").write(f"  - id: {name}\n    kind: adopter\n    owner_session: {name}\n    remote: github.com/dono/{name}\n    local_path: {p}\n")
+    if check == "away-mirror":   # posto aqui e lá: tudo no daqui, uma vez; o de lá só aponta, e o rótulo dele vale aqui
+        a = run(); far("hub-nb", "demo-hub", owner_labels=["plano"]); d = run()
+        ok = d["counted_at"] == {"hub-nb": "hub"} and "hub-nb" not in d["totals"] and a["counted_at"] == {} and tot(d, "hub", "ready") == tot(a, "hub", "ready") + 1 == 3 and (tot(d, "hub", "prs"), tot(d, "hub", "merged_24h")) == (1, 1) and once(d) and "hub-nb" not in {i["actor"] for i in d["items"]} and not shape(d) and W.signature(a) != W.signature(dict(a, counted_at={"x": "hub"}))
+    elif check == "away-only":   # só lá: cards, PRs e, com clone aqui, merges; quem mediu é esta máquina
+        lone = src(run(), "card")["reason"]; far("plan-nb", "demo-plan"); clone("demo-plan"); d = run(); mine = {i["kind"]: (i["ref"], i["station"]) for i in d["items"] if i["actor"] == "plan-nb"}
+        ok = d["totals"].get("plan-nb") == {"in_progress": 0, "ready": 1, "prs": 1, "merged_24h": 1} and mine == {"card": ("X-3", spots[0]), "pr": (url("demo-plan", 4), spots[0]), "merge": (url("demo-plan", 8), spots[0])} and d["counted_at"] == {} and {s["machine"] for s in d["sources"]} == {None} and "demo-plan" in lone and "demo-plan" not in src(d, "card")["reason"] and once(d) and not shape(d)
+    elif check == "away-unmeasured":   # sem clone aqui e fora do censo: null, nunca 0, com o motivo; o card segue medido
+        far("plan-nb", "demo-plan"); census([row("PR#7")]); d = run(); ok = d["totals"]["plan-nb"] == {"in_progress": 0, "ready": 1, "prs": None, "merged_24h": None} and "fora do que o censo mediu, sem total: plan-nb" in src(d, "pr")["reason"] and "sem clone lido nesta, sem total: plan-nb" in src(d, "merge")["reason"]
+        census([row("PR#7")], scope="3/3", foreign="dono/demo-hub\ndono/demo-plan\n"); d = run(); ok = ok and tot(d, "plan-nb", "prs") == 0 and "fora do que o censo" not in src(d, "pr")["reason"]
+    elif check == "away-split":   # dois postos lá e nenhum aqui: de nenhum; dois aqui e um lá: idem
+        far("p1", "demo-plan"); far("p2", "demo-plan", 1); scene["actors"].append(dict(ops, id="ops-b", station=spots[0])); far("ops-nb", "demo-ops", 1); d = run()
+        ok = all(d["totals"].get(i) == NULL for i in ("p1", "p2", "ops", "ops-b", "ops-nb")) and d["counted_at"] == {} and not {"p1", "p2", "ops-nb"} & {i["actor"] for i in d["items"]} and "sem total: demo-ops, demo-plan" in src(d, "card")["reason"]
+    elif check == "away-discover":   # os postos gerados: o de lá tem `--<máquina>` no id
+        os.makedirs(os.path.join(root, "state", "onion", "pulse-remote")); snap([srow("n1", "ACTIVE", "demo-hub", host="nb"), srow("n2", "ACTIVE", "demo-plan", host="nb")], name="state/onion/pulse-remote/nb.tsv"); sc = disc(source=["baton-pulse", "nb"], room_by="host"); scene, tsv = sc, snap(BASE); d = run()
+        ok = d["counted_at"] == {"demo-hub--nb": "demo-hub"} and tot(d, "demo-hub", "ready") == 2 and (d["totals"].get("demo-plan--nb") or {}).get("ready") == 1 and "demo-hub--nb" not in d["totals"] and once(d) and not shape(d)
+    else:   # away-public: sem --operator nem o apontador, nem o nome, nem o título saem no bloco, pela função e pelo servidor
+        import scene_server
+        far("hub-nb", "demo-hub"); far("plan-nb", "demo-plan"); full_ = run(); seen = []
+        for kw in ({}, {"operator": True}):
+            h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, repo=R["demo-core"], **kw); threading.Thread(target=h.serve_forever, daemon=True).start()
+            seen.append(json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state", timeout=10)))
+        ok = full_["counted_at"] == {"hub-nb": "hub"} == seen[1]["work"]["counted_at"] and run(operator=False) == seen[0]["work"] == W.unmeasured(W.PUBLIC) and "counted_at" not in json.dumps(seen[0]) and not any(x in json.dumps(seen[0]["work"]) for x in ("demo-", "-nb", "X-"))
 elif check == "fifo":   # um FIFO no lugar de um arquivo do pedido não trava a rota
     os.mkfifo(os.path.join(baton, "owners.tsv")); os.unlink(os.path.join(cdir, "foreign-repos.txt")); os.mkfifo(os.path.join(cdir, "foreign-repos.txt")); os.makedirs(os.path.join(R["demo-core"], ".claude")); os.mkfifo(os.path.join(R["demo-core"], ".claude", ".onion-version"))
     box_, t = [], threading.Thread(target=lambda: box_.append(run()), daemon=True); t.start(); t.join(20); ok = bool(box_) and src(box_[0], "card")["status"] == "degraded" and tot(box_[0], "hub", "prs") == 1
@@ -89756,7 +89786,7 @@ WORKPY
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
               live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
@@ -89883,13 +89913,25 @@ pending~scene_work.py~slow_why or "nenhum checkout~"nenhum checkout
 signature~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 server-rev~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 signature~scene_work.py~[src, work["items"]~[work["items"]
-signature~scene_work.py~work["items"], work["totals"]]~work["items"]]
+signature~scene_work.py~work["items"], work["totals"],~work["items"],
 server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operator
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo, operator=True, salt=salt
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt
 server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
 server-rev~scene_server.py~payload["work_ages"] = work_ages\n~pass\n
 server-rev~scene_server.py~                    if operator:   #~                    if True:   #
+away-mirror~scene_work.py~            if away:\n                mirrors[repo]~            if False:\n                mirrors[repo]
+away-mirror~scene_work.py~            if away:\n                mirrors[repo]~            if away:\n                split[repo] = [i for _, i in away]\n                mirrors[repo]
+away-mirror~scene_work.py~[*ids, *(mirrors or {}).get(repo, [])]~ids
+away-mirror~scene_work.py~work["totals"], work.get("counted_at")]~work["totals"]]
+away-only~scene_work.py~        elif away:~        elif False:
+away-unmeasured~scene_work.py~if blind else ""~if False else ""
+away-unmeasured~scene_work.py~] if unread else []~] if False else []
+away-unmeasured~scene_work.py~(not n and names & zero)~not n
+away-split~scene_work.py~ or len({s for s, _ in away}) > 1:~:
+away-split~scene_work.py~{f[2] for f in found} | {i for _, i in away}~{f[2] for f in found}
+away-discover~scene_work.py~        if a.get("discovered") and "--" in a["station"] and~        if False and
+away-public~scene_work.py~        return unmeasured(calls.DEMO if demo else PUBLIC)~        return dict(unmeasured(calls.DEMO if demo else PUBLIC), counted_at={i: "x" for _, i in away_of("demo-hub", scene, result)})
 live-states~adapter_baton_pulse.py~    if status == "busy":\n        cls = "ACTIVE"~    if False:\n        cls = "ACTIVE"
 live-states~adapter_baton_pulse.py~    elif not cls.startswith("IDLE_"):~    elif False:
 live-states~adapter_baton_pulse.py~            if not _folders(r) or not _folders(r) <= live["settled"]:~            if True:

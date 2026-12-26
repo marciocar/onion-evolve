@@ -361,7 +361,8 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
               "reason": "sem posto na cena: 2; desde quando o card está pronto não é medido"}],
  "items": [{"id": "528dae4ede0075d1", "kind": "card", "station": "sessions/hub", "actor": "hub", "ref": "X-12",
             "label": "[demo-hub] …", "state": "in_progress", "since": "2026-12-26T14:00:00Z"}],
- "totals": {"hub": {"in_progress": 1, "ready": 5, "prs": 0, "merged_24h": null}}}
+ "totals": {"hub": {"in_progress": 1, "ready": 5, "prs": 0, "merged_24h": null}},
+ "counted_at": {"hub--laptop": "hub"}}
 ```
 
 | Fonte | De onde vem | O que entra em `items` |
@@ -394,14 +395,26 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   atrasados, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
 - **O `card` soma o provider e o armazém local** e leva o pior status dos dois. Com um deles sem leitura sai `unmeasured`:
   os itens do outro ficam, e `in_progress` e `ready` saem `null`.
-- **Um repo com dois postos na cena** sai com os totais em `null` e sem itens: não dá para saber de qual é o trabalho.
+- **Um repo conta num posto só**, e nada se soma duas vezes:
+
+  | Postos do repo | Onde o trabalho sai |
+  |---|---|
+  | um nesta máquina, e outro em outra | no desta. O ator da outra não tem linha em `totals`: `counted_at` diz o ator em que o trabalho dele conta |
+  | só um, em outra máquina | nele, com o que as fontes daqui sabem do repo |
+  | dois nesta máquina, ou dois em outras e nenhum nesta | em nenhum: totais `null` e sem itens, porque não dá para saber de qual é |
+
+- **`counted_at`** é opcional: `{"<id do ator de outra máquina>": "<id do ator onde o trabalho conta>"}`. Quem não o conhece segue
+  mostrando «não medido» naquele posto. Os `owner_labels` do ator da outra máquina valem para o posto onde o trabalho conta.
+- **`sources[].machine` é quem mediu.** Aqui é sempre `null`, esta máquina, também para o posto de outra: os cards e os PRs
+  vêm das mesmas fontes. O merge pede um clone do repo nesta máquina, no registro de posse; sem ele, `merged_24h` sai `null`.
+  O PR de repo que o censo não mediu sai `null`. Nos dois casos o `reason` nomeia o posto.
 - **Dois checkouts do mesmo remoto** contam os merges uma vez, no posto em dia ou no que tem o nome do remoto. O outro sai
   `null`, e o `reason` diz.
 - **Fonte `stale` mantém os números:** são os últimos conhecidos. A tela mostra o estado da fonte ao lado do número.
 - **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
   página aberta. O pedido não espera: até a primeira leitura acabar, `merge` e `card` saem `unmeasured`, com o
   motivo: a leitura em curso, a que falhou ou a que venceu.
-- **Visão pública e `--demo`:** `items` e `totals` vazios, as fontes `unmeasured`, e nenhuma delas é lida.
+- **Visão pública e `--demo`:** `items` e `totals` vazios, sem `counted_at`, as fontes `unmeasured`, e nenhuma delas é lida.
 - **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, `card` e
   `merge` saem `unmeasured`.
 
