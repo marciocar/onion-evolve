@@ -2,7 +2,8 @@
 branch: fix/kg-vps-623-prepr-quick-checks
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 31e4eadabea7def53ca439d15068ecd20ef2a9e95c63d510a32fa994e1be67a7
+reviewed_code_sha256: 5c15fa41867180bae17a9e65983beb90d326acb504eaa482f9de77383d740e19
 reviewed_head: 2808cf7a3d527ec8897f44e8d1f45bb20b68a538
 findings_total: 20
 findings_real: 20
