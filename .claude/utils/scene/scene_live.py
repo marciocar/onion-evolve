@@ -149,7 +149,7 @@ class Forge:
 
     def _read(self, slug, old, now):
         """A leitura nova de um repo. Levanta se qualquer página falhar: meia leitura não vale."""
-        recent = f"state=all&sort=updated&direction=desc&per_page={RECENT_PAGE}"
+        recent = "&".join(("state=all", "sort=updated", "direction=desc", f"per_page={RECENT_PAGE}"))
         if old and now - old["full_at"] >= FULL_S:
             old = None
         rows, etag = self._get(slug, recent, old["etag"] if old else None)
@@ -175,7 +175,7 @@ class Forge:
             rows, _ = self._get(slug, f"{recent}&page={page}")
         opened, page, complete = {}, 1, False
         while not complete and page <= OPEN_PAGES:
-            rows, _ = self._get(slug, f"state=open&per_page={OPEN_PAGE}&page={page}")
+            rows, _ = self._get(slug, "&".join(("state=open", f"per_page={OPEN_PAGE}", f"page={page}")))
             opened.update((r["number"], r["title"]) for r in rows)
             complete, page = len(rows) < OPEN_PAGE, page + 1
         # as duas listas podem discordar por um instante: a de mexidos diz quem fechou e quem abriu
