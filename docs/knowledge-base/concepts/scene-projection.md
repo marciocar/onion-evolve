@@ -462,13 +462,20 @@ pelo id. São dois tipos:
   ```
 
   A escolha vai ao `resolved.log`. Ela **não vale como autorização**: o comando não sela grafo nem executa ato. Recado sem `#`
-  só avisa (rc 0, `closed: false`). As recusas não mudam nada: 6 `#` desconhecido, 7 reserva de outra sessão ou de outro
+  só avisa (rc 0, `closed: false`). As recusas não fecham a reserva: 6 `#` desconhecido, 7 reserva de outra sessão ou de outro
   nome, 8 pergunta já fechada (mesmo que a chave esteja reservada de novo), 9 texto que não é, sozinho, uma das opções, ou
   pergunta sem `--options`, 10 recado vencido, 4 registro ou log que não se lê ou não se grava. O `#` muda se o texto ou as
   opções mudam e se a pergunta é solta e refeita; renovar só o prazo não o muda. O `#` da visão pública (sem `--operator`)
   não fecha nada. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
 - **Limites do `answer`:** quem apaga o `resolved.log` zera a conta que separa uma pergunta da anterior de mesmo texto. O sal com
   outro nome apontando para ele (hardlink), ou numa pasta aberta a outros usuários, é aceito sem aviso.
+  - **Só a cena com `--operator` serve para responder.** O `#` das outras não fecha nada.
+  - **`[opções: …]` escrito à mão** no fim do `--question` vale como declaração e pula a conferência do `--options`: opção única,
+    repetida ou invisível passa, e a tela corta a pergunta acima de 300. Use sempre o `--options`.
+  - **Soltar e refazer a mesma pergunta,** com o mesmo texto, entre a leitura e o fechamento do `answer`: o recado fecha a refeita.
+  - **Linha cortada no fim do `resolved.log`,** sem quebra, pode mudar o `#` da pergunta aberta, e o recado recusa com rc 6. O
+    fechamento seguinte gruda nela e não conta: o `#` pode se repetir numa pergunta refeita com o mesmo texto.
+  - **Log gravado e reserva que não sai** (pasta sem escrita): rc 4. A reserva segue aberta, mas o log já diz `fechada`.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 

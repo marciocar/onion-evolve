@@ -1132,6 +1132,28 @@ def answer_cases(case, base, base_vars):
         args = ("release", key, "--owner", "core", "--session", "s-me", "--if-question")
         return b.ask(*args, "outra?") == 5 and b.is_open() and not b.log() and b.ask(*args, "qual? [opções: A | B]") == 0
 
+    def window(act, rc, stays):
+        """Um `bash` falso no PATH faz `act` logo antes do release do answer: a janela entre a leitura e o fechamento, sem sorte."""
+        def check(root):
+            b = ready(root)
+            sig = b.send(f"#{cid}\nA")
+            fake, real = os.path.join(b.dir, "bin"), shlex.quote(shutil.which("bash"))
+            os.mkdir(fake)
+            with open(os.path.join(fake, "bash"), "w", encoding="utf-8") as fh:
+                fh.write(f'#!/bin/sh\nif [ "$2" = release ]; then {act.replace("@ask", real + ' "$1"').replace("@key", shlex.quote(key))} >/dev/null || exit 99; fi\n'
+                         f'exec {real} "$@"\n')
+            os.chmod(os.path.join(fake, "bash"), 0o755)
+            b.vars["PATH"] = fake + os.pathsep + os.environ["PATH"]
+            got = b.signal("answer", sig, "--owner", "core")
+            return got[0] == rc and "não fechou" in got[1]["error"] and b.is_open() is stays and "escolha pela tela" not in b.log()
+        return check
+
+    def taken(root):
+        b = ready(root)
+        sig = b.send(f"#{cid}\nA")
+        late = b.ask("claim", key, "--owner", "nova", "--session", "s-new", "--takeover", ONION_ASK_NOW=str(t0 + 10**6))
+        return late == 0 and "\tescalada\t" in b.log() and b.signal("answer", sig, "--owner", "nova", sid="s-new")[0] == 0 and not b.is_open()
+
     def unwritten(root):
         b = ready(root)
         os.symlink("/dev/full", os.path.join(b.asks, "resolved.log"))
@@ -1297,7 +1319,16 @@ def answer_cases(case, base, base_vars):
         ("renovada com outro texto ou outras opções: o recado antigo recusa rc 6", reworded,
          [(calls_py, "json.dumps([key, question, closed])", 'json.dumps([key, "", closed])')]),
         ("renovar só o prazo mantém o #", renewed, [(ask_sh, '"${question:-${QUESTION}}"\n          echo "maestro-ask: RENOVADA', '"${question}"\n          echo "maestro-ask: RENOVADA')]),
-        ("a pergunta que muda entre a leitura e o fechamento não fecha: release rc 5", swapped, [(ask_sh, '[ "${QUESTION}" != "${only}" ]', "false")]),
+        ("a pergunta que muda entre a leitura e o fechamento não fecha: release rc 5", swapped,
+         [(ask_sh, '[ "${QUESTION}" != "${only}" ]', "false"), (ask_sh, "nada fechado\" >&2; exit 5", "nada fechado\" >&2; exit 4")]),
+        ("renovada com outro texto na janela do answer: rc 6, e a nova fica aberta",
+         window("@ask claim @key --owner core --session s-me --question 'PRODUÇÃO?' --options 'A|B'", 6, True),
+         [(sig_py, '"--if-question", ask["question"], ', ""), (sig_py, "4: 8, 5: 6}", "4: 8}")]),
+        ("solta na janela do answer: rc 8", window("@ask release @key --owner core --session s-me", 8, False), [(sig_py, "{3: 7, 4: 8,", "{3: 7,")]),
+        ("assumida por outra na janela do answer: rc 7, e a nova dona fica",
+         window("ONION_ASK_NOW=9999999999 @ask claim @key --owner nova --session s-new --takeover", 7, True), [(sig_py, "{3: 7, 4: 8,", "{4: 8,")]),
+        ("assumir a vencida não conta como fechar: o # é o mesmo, e a nova dona fecha", taken,
+         [(calls_py, 'r[1] == "fechada"', 'r[1] in ("fechada", "escalada")')]),
         ("release sem gravar o log recusa rc 2, e a reserva fica", unwritten,
          [(ask_sh, '|| die2 "não gravei no resolved.log (E/S) — ${key} segue reservada"', "|| true")]),
         ("answer com o log sem escrita recusa rc 4, nunca closed", unlogged, [(sig_py, "if done.returncode:", "if False:")]),
