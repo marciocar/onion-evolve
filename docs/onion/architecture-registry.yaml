@@ -267,11 +267,11 @@ items:
     evidence: docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml#D_CEDAR_1001
     last_verified: 2026-12-24
   - id: conductor
-    kind: tool
-    ring: emerging
+    kind: pattern
+    ring: in_use
     owner: core
-    what: Conductor; veredito absorver, e a absorção espera o selo do maestro.
-    evidence: docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml#D_CONDUCTOR_1011
+    what: Conceito absorvido do Conductor (selado em 2026-10-11, SAC-108); o motor de pesquisa confere o grafo por um agente separado e conta as tentativas em código.
+    evidence: docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml#A_PLAN_VERIFICACAO_PELO_MOTOR
     last_verified: 2026-12-26
   - id: anarlog
     kind: tool
