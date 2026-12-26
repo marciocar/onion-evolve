@@ -79882,6 +79882,67 @@ LINT
   _ec_pp12() { _ec_pp "$1" "${sb}/tpo" PPN=1 PPRG=1
     [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'não medi a projeção gerada (.*--check saiu 1' <<< "${PPO}" && grep -q 'REGRA 99' <<< "${PPO}"; }
   _eccase "o --check que acusa sem dizer o quê é não medido" " or (r.returncode and not rows):" ":" _ec_pp12
+  # (qk) KG-vps-623: o veredito por cano e a sigla sem termo recusam em segundos, antes do lint inteiro, e só quando o diff
+  #      toca shell ou grafo. Fixture tqk: as ferramentas REAIS na base (qkb), cada caso é um commit sobre ela, e a marca
+  #      lint-ran prova se o lint rodou. O texto do cano sai montado, para a varredura desta casa não o contar aqui
+  "${G[@]}" -C "${sb}/r" worktree add -q -b feat/rapida "${sb}/tqk" feat/ppre
+  local qkb qkp=.claude/validation/pipe-verdict-check.sh qkn=ops/kg-vocab-ci.sh qkl; qkl="$(printf 'if ls %s grep -q x; then :; fi' '|')"
+  mkdir -p "${sb}/tqk/ops" "${sb}/tqk/g"; cp "${REPO_ROOT}/${qkp}" "${sb}/tqk/${qkp}"; printf '%s\n' "${qkl}" > "${sb}/tqk/ops/velho.sh"
+  printf 'meta: {id: g, title: g}\nnodes:\n  - {id: N_A, type: claim, label: "sem sigla"}\nedges: []\n' > "${sb}/tqk/g/a.kg.yaml"
+  local qkreal=0
+  if [ -f "${REPO_ROOT}/${qkn}" ] && [ -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_vocab.py" ]; then
+    qkreal=1; mkdir -p "${sb}/tqk/vendor/kg-ssot/tools" "${sb}/tqk/.kg-ssot"; cp "${REPO_ROOT}/${qkn}" "${sb}/tqk/${qkn}"
+    cp "${REPO_ROOT}"/vendor/kg-ssot/tools/*.py "${sb}/tqk/vendor/kg-ssot/tools/"; printf '# nenhuma\n' > "${sb}/tqk/.kg-ssot/vocab-externals.tsv"
+    ( cd "${sb}/tqk" && env -u KG_SSOT_TOOLS bash "${qkn}" --update ) > "${sb}/qk.upd" 2>&1 || record_fail "engineer_cycle: a base do lint de nomes da fixture não se gravou" "$(tail -n 3 "${sb}/qk.upd")"
+  else printf 'exit 0\n' > "${sb}/tqk/${qkn}"; fi
+  bash "${sb}/tqk/${qkp}" --emit-baseline > "${sb}/tqk/.claude/validation/pipe-verdict-baseline.txt"
+  "${G[@]}" -C "${sb}/tqk" add -A; "${G[@]}" -C "${sb}/tqk" commit -qm "feat: SAC-9 base"; qkb="$("${G[@]}" -C "${sb}/tqk" rev-parse HEAD)"
+  # _ec_qk <SUT> <comando na base> <comando no diff do card> [VAR=valor…]: as ferramentas mudadas na base não contam como diff
+  _ec_qk() { local k="$1" pre="$2" chg="$3" b; shift 3; "${G[@]}" -C "${sb}/tqk" reset -q --hard "${qkb}"; "${G[@]}" -C "${sb}/tqk" clean -qfd
+    ( cd "${sb}/tqk" && eval "${pre}" ); "${G[@]}" -C "${sb}/tqk" add -A; "${G[@]}" -C "${sb}/tqk" commit -q --allow-empty -m "base"; b="$("${G[@]}" -C "${sb}/tqk" rev-parse HEAD)"
+    ( cd "${sb}/tqk" && eval "${chg}" ); "${G[@]}" -C "${sb}/tqk" add -A; "${G[@]}" -C "${sb}/tqk" commit -qm "feat: SAC-9 caso"
+    rm -f "${sb}/qk-ran"; _ec_pp "${k}" "${sb}/tqk" KG_SSOT_TOOLS= CYCLE_BASE="${b}" "$@"; }
+  local qkpipe='printf "%s\n" "${qkl}" > ops/novo.sh' qkok='echo ":" > ops/novo.sh' qkgr='sed -i "s/sem sigla/com sigla/" g/a.kg.yaml' qksig='sed -i "s/sem sigla/a sigla Q77 nova/" g/a.kg.yaml'
+  # (qk1) o cano novo num .sh: recusa com o arquivo, e o lint não começa
+  _ec_qk1() { _ec_qk "$1" : "${qkpipe}"; [ "${PPR}" = 1 ] && [ ! -e "${sb}/lint-ran" ] && grep -q '^  ops/novo.sh: 1 veredito' <<< "${PPO}"; }
+  _eccase "cano novo no veredito recusa antes do lint inteiro" "    if shell:" "    if False:" _ec_qk1
+  # (qk2) a sigla sem termo num grafo, medida pelo lint de nomes real
+  _ec_qk2() { _ec_qk "$1" : "${qksig}"; [ "${PPR}" = 1 ] && [ ! -e "${sb}/lint-ran" ] && grep -q 'g/a.kg.yaml#N_A.*Q77' <<< "${PPO}"; }
+  if [ "${qkreal}" = 1 ]; then _eccase "sigla sem termo no grafo recusa antes do lint inteiro" "            if r.returncode == 1 and hits:" "            if False:" _ec_qk2
+  else record_skip "engineer_cycle: sigla sem termo no grafo (sem ${qkn} ou vendor/kg-ssot neste repo)"; fi
+  # (qk3) o diff sem shell nem grafo não chama nenhuma: as duas, trocadas por uma que deixa marca, não rodam
+  local qkmark="printf 'touch \"\${PPD}/qk-ran\"; exit 2\n' | tee ${qkp} > ${qkn}"
+  _ec_qk3() { _ec_qk "$1" "${qkmark}" 'echo z >> docs/a.md'
+    [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ] && [ ! -e "${sb}/qk-ran" ] && ! grep -q 'checagem rápida' <<< "${PPO}"; }
+  _eccase "diff sem shell não chama a checagem do cano" "    if shell:" "    if True:" _ec_qk3
+  _eccase "diff sem grafo não chama a checagem da sigla" "    if any(f.endswith('.kg.yaml') for f in files):" "    if True:" _ec_qk3
+  # (qk4) ferramenta ausente: dito numa linha, e o lint inteiro roda e decide
+  _ec_qk4() { _ec_qk "$1" "rm ${qkp} ${qkn}" "${qkok}; ${qkgr}" PPN=1; [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'REGRA 99' <<< "${PPO}" \
+      && grep -q "não medi a checagem rápida (${qkp} ausente; ${qkn} ausente)" <<< "${PPO}"; }
+  _eccase "checagem do cano ausente é dita e o lint inteiro decide" "        if lost: unread" "        if lost: pass
+        elif False: unread" _ec_qk4
+  _eccase "checagem da sigla ausente é dita e o lint inteiro decide" "unread.append(f'{NAMES} ausente')" "pass" _ec_qk4
+  # (qk5) ferramenta que sai «não medi» (rc 2), a do cano que se cala com a base povoada, e a da sigla que sai 1 sem achado
+  _ec_qk5() { _ec_qk "$1" "${qkmark}" "${qkok}; ${qkgr}" PPN=1; [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && [ -e "${sb}/qk-ran" ] && grep -q 'REGRA 99' <<< "${PPO}" \
+      && grep -q "${qkp} saiu 2 sem contagem" <<< "${PPO}" && grep -q "${qkn} saiu 2" <<< "${PPO}"; }
+  _eccase "a checagem do cano que não mediu é dita e o lint inteiro decide" "if r.returncode != 0 or None in now or (held and not now): unread" "if False: unread" _ec_qk5
+  _eccase "a checagem da sigla que não mediu é dita e o lint inteiro decide" "elif r.returncode != 0: unread" "elif False: unread" _ec_qk5
+  _ec_qk6() { _ec_qk "$1" "echo 'exit 0' > ${qkp}; echo 'exit 1' > ${qkn}" "${qkok}; ${qkgr}"; [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ] \
+      && grep -q "${qkp} saiu 0 sem contagem" <<< "${PPO}" && grep -q "${qkn} saiu 1" <<< "${PPO}"; }
+  _eccase "a checagem do cano calada não passa por limpo" " or (held and not now)" "" _ec_qk6
+  _eccase "a checagem da sigla que sai 1 sem achado não é recusa" "if r.returncode == 1 and hits:" "if r.returncode == 1:
+                bad.append(NAMES)
+            elif False:" _ec_qk6
+  # (qk7) as duas verdes, com o cano que a base tolera num arquivo do diff: o lint inteiro roda igual e decide
+  _ec_qk7() { _ec_qk "$1" : "echo : >> ops/velho.sh; ${qkgr}" PPN=1; [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'REGRA 99' <<< "${PPO}" \
+      && ! grep -q 'checagem rápida' <<< "${PPO}"; }
+  _eccase "cano que a base tolera segue para o lint inteiro" "int(m[2]) > int(held" "int(m[2]) >= int(held" _ec_qk7
+  # (qk8) o passivo de arquivo que o diff não toca não é deste card
+  _ec_qk8() { _ec_qk "$1" "${qkpipe}" 'echo : > ops/outro.sh'; [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ]; }
+  _eccase "cano em arquivo fora do diff não recusa" "if m[1] in shell and " "if " _ec_qk8
+  # (qk9) o gate declarado pela casa segue como está: nenhuma das duas roda com ele
+  _ec_qk9() { ECGATE=true _ec_qk "$1" "${qkmark}" "${qkpipe}; ${qksig}"; [ "${PPR}" = 0 ] && [ ! -e "${sb}/qk-ran" ] && ! grep -q 'checagem rápida' <<< "${PPO}"; }
+  _eccase "gate customizado não roda as checagens rápidas" "        if os.environ.get('CYCLE_PREPR_GATE'):" "        if False:" _ec_qk9
   # (se) SAC-1635: o selo da revisão isolada vencido recusa em segundos, antes do gate. Fixture tse: o gate injetado deixa a
   #      marca lint-ran, que prova se o gate longo rodou. _ec_seal regrava o resíduo e commita; o código revisado é ${sec}
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/selo "${sb}/tse" origin/main

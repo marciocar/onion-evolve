@@ -235,6 +235,42 @@ def projections(wt):
     if r.returncode not in (0, 1, 3) or (r.returncode and not rows): unread.append(f'{REGEN} --check saiu {r.returncode}')
     return stale, unread
 
+# as duas checagens de segundos do pre-pr (KG-vps-623), também da worktree conduzida
+PIPES = os.path.join('.claude', 'validation', 'pipe-verdict-check.sh'); PIPES_BASE = os.path.join('.claude', 'validation', 'pipe-verdict-baseline.txt')
+NAMES = os.path.join('ops', 'kg-vocab-ci.sh')
+
+def quick_checks(wt, base):
+    """(recusas, não medidas) das duas checagens que só apareciam no fechamento do PR, depois do lint inteiro (KG-vps-623):
+    o veredito por cano, quando o diff toca shell, e a sigla sem termo, quando toca grafo. Quem mede são as ferramentas; o
+    que elas não medem volta na segunda lista, e o lint inteiro roda igual. O pipe-verdict-check.sh só conta (sai 0 mesmo
+    com sítio): a régua é a base dele, como na bancada, e aqui só para os arquivos que o diff toca."""
+    def run(cmd): return subprocess.run(cmd, capture_output=True, text=True, errors='replace', cwd=wt)
+    d = run(['git', 'diff', '--name-only', '--no-renames', '-z', f'{base}...HEAD'])
+    if d.returncode != 0: return [], [f'o diff contra {base} não se leu']
+    files = [f for f in d.stdout.split('\0') if f]; bad, unread = [], []
+    shell = [f for f in files if f.endswith('.sh') or f.startswith('.githooks/')]
+    if shell:
+        lost = [f for f in (PIPES, PIPES_BASE) if not os.path.isfile(os.path.join(wt, f))]
+        if lost: unread.append(f'{", ".join(lost)} ausente')
+        else:
+            r = run(['bash', PIPES, '.']); row = re.compile(r'([^\t]+)\t(\d+)')
+            now = [row.fullmatch(l) for l in r.stdout.splitlines()]
+            held = dict(m.groups() for m in map(row.fullmatch, read_lines(os.path.join(wt, PIPES_BASE))) if m)
+            # a ferramenta cala o erro de leitura: nenhuma linha com a base povoada não é «limpo»
+            if r.returncode != 0 or None in now or (held and not now): unread.append(f'{PIPES} saiu {r.returncode} sem contagem legível')
+            else:
+                bad += [f'{m[1]}: {m[2]} veredito(s) por «| grep -q», a base tolera {held.get(m[1], 0)} (troque por: grep -q PAD <<< "$var")'
+                        for m in now if m[1] in shell and int(m[2]) > int(held.get(m[1], 0))]
+    if any(f.endswith('.kg.yaml') for f in files):
+        if not os.path.isfile(os.path.join(wt, NAMES)): unread.append(f'{NAMES} ausente')
+        else:
+            r = run(['bash', NAMES]); hits = [l.strip() for l in r.stdout.splitlines() if l.startswith('  ✗ ')]
+            if r.returncode == 1 and hits:
+                more = len(hits) - HARD_CAP
+                bad += [f'{NAMES}: {h}' for h in hits[:HARD_CAP]] + ([f'{NAMES}: … e mais {more}'] if more > 0 else [])
+            elif r.returncode != 0: unread.append(f'{NAMES} saiu {r.returncode}: {r.stderr.strip()[:200]}')
+    return bad, unread
+
 SEAL_SH = r'''. "$1" >/dev/null 2>&1; f="$2"
 for fn in _onion_res_field onion_r56_pending_check onion_r56_reseal_legacy; do declare -F "$fn" >/dev/null || exit 4; done
 if [ "$(_onion_res_field "$f" reviewed_diff_sha256)" = pendente ]; then onion_r56_pending_check "$f" "$f"; exit; fi
@@ -1025,6 +1061,10 @@ def measure(st, stage):
                 raise Unmeasured(f'a worktree não tem {repo_gate}: declare o gate de pre-pr desta casa em CYCLE_PREPR_GATE')
             gate = ['bash', repo_gate]
             house = True
+            # KG-vps-623: antes da projeção, que custa mais. Com CYCLE_PREPR_GATE não rodam, como a projeção: a casa declarou o gate dela
+            bad, unseen = quick_checks(wt, base)
+            if unseen: print(f'pre-pr: não medi a checagem rápida ({"; ".join(unseen)}); sigo para o lint inteiro', file=sys.stderr)
+            if bad: raise Refuse('checagem rápida reprovada, medida antes do lint inteiro:\n  ' + '\n  '.join(bad))
             # KG-vps-580: sem isto a projeção velha só aparecia depois do lint inteiro (40 min em 24/12). Medido, com as
             # onze projeções: 19 s com carga 1,7 e 37 a 47 s com carga 9
             stale, unread = projections(wt)
