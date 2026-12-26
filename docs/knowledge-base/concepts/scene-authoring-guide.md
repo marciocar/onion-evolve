@@ -70,7 +70,7 @@ O nome da fonte é livre. O adaptador acha a fonte pelo `adapter`, não pelo nom
 transcript há menos de 20 minutos. O estado que diz que trabalha (`pose: work` ou `next.who: agent`) só aparece com a prova da
 primeira, o campo `harness: busy` que o `baton-pulse.sh` escreve no detalhe da sessão. Sem a prova, ou na dúvida, o motor mostra
 «Ativa há pouco» (estado `recent`, em descanso e sem próximo passo), e a cena não precisa declarar nada. O retrato que vem de outra
-máquina pelo `ops/pulse-share.py` (core-only) não traz esse campo, então os postos dela dizem «Ativa há pouco» mesmo ocupados.
+máquina pelo `ops/pulse-share.py` (core-only) ainda não traz esse campo (há um pronto, desligado, à espera da decisão do maestro), então os postos dela dizem «Ativa há pouco» mesmo ocupados.
 
 Duas cores de estado iguais reprovam (`state-color-repeated`). A cor de uma estação igual à de um estado
 também (`state-color-reused-by-station`).
