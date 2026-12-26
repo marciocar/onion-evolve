@@ -227,43 +227,69 @@ onion_adopter_owner_grants() {
 # ── A PRIMEIRA WORKTREE DA DONA (SAC-1662, 2026-12-26) ────────────────────────────────────────────────────────────────
 # Defeito medido: a posse registrada só vale DENTRO de uma worktree que já existe, e o `git worktree add` no checkout
 # principal era negado também à dona; ela nunca abria a primeira. O maestro liberou só esse ato, para a sessão registrada.
-# onion_adopter_owner_first_worktree <raiz> <comando> — sai 0 só quando o comando INTEIRO é esta forma, e 1 em tudo o mais:
-#   git -C <checkout principal> worktree add -b <ramo novo> <destino> <ponto de partida>
+# onion_adopter_owner_first_worktree <raiz> <comando> — sai 0 só quando o comando INTEIRO é esta forma, e 1 em tudo o mais
+# (com o motivo em ONION_FW_WHY, que a mensagem do veto repete):
+#   git -C <checkout principal> -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add -b <ramo novo> <destino> <ponto de partida>
 #   · o texto cru casa por inteiro, com um espaço entre as palavras e um alfabeto sem aspas, variável, operador nem quebra
-#     de linha: opção a mais, comando encadeado ou prefixo não casa, e o comando segue para o juiz de sempre, que o nega;
+#     de linha: opção a mais, a menos ou fora de ordem, comando encadeado ou prefixo não casa, e o juiz de sempre nega;
+#   · o par `-c` é o mesmo que a posse exige na worktree concedida: hooks e fsmonitor desligados no próprio comando;
 #   · o checkout é, letra por letra, o local_path de um alvo da posse registrada, com o .git em diretório;
-#   · o ramo não é main, master nem a integration_branch (a posse não valeria na worktree criada), nem imita uma ref remota;
-#   · o destino é <HOME>/worktrees/<nome do checkout>/<uma pasta> (a convenção de worktrees da casa), ainda inexistente,
-#     sem link simbólico no caminho, fora do checkout principal e fora de outra worktree;
-#   · o core.hooksPath do repo não é relativo (o porquê está abaixo).
-# O QUE O GIT EXECUTA AO CRIAR (medido no 2.43, em repos descartáveis): reference-transaction, post-index-change e
-# post-checkout. Com os hooks no .git comum ou em caminho absoluto, roda o código que o dono já instalou, com o usuário
-# da sessão: não muda o risco. Com core.hooksPath RELATIVO muda: o post-index-change e o reference-transaction saem da
-# árvore recém-criada, isto é, do ponto de partida que o comando escolheu; por isso esse repo é recusado.
-# TETO: o hook instalado que chama por si um arquivo da worktree, o filter do dono com comando relativo, e a troca do
-# destino entre este teste e o git. Conformidade, não fronteira, como o resto da posse.
+#   · o ramo não é, sem distinguir maiúscula, main, master, HEAD nem a integration_branch, nem tem como primeira parte
+#     refs, heads, remotes, tags, origin ou o nome de um remoto do repo (o nome curto ficaria ambíguo com outra ref);
+#   · o destino é <HOME>/worktrees/<nome do checkout>/<pasta> (a convenção de worktrees da casa), com a pasta começando por
+#     letra ou dígito, ainda inexistente e sem link simbólico no caminho;
+#   · nenhum ancestral do destino, até a raiz do disco, tem .git: ele fica fora do checkout principal e de qualquer outro;
+#   · o core.hooksPath do repo não é relativo (recusa mantida além do par: na dúvida, nega).
+# QUEM: a sessão aberta na casa da dona, com os subagentes dela. O hook não os distingue de propósito, como no resto da
+# posse: a doutrina os trata como escritores que a dona orquestra.
+# O QUE O GIT EXECUTA AO CRIAR: sem o par rodariam reference-transaction, post-index-change e post-checkout do repo; com
+# ele, nenhum hook. TETO: o `filter` do repo com comando relativo roda da árvore recém-criada, isto é, do ponto de partida
+# que o comando escolheu, e o par não o desliga; e a troca do destino entre este teste e o git. Conformidade, não
+# fronteira, como o resto da posse.
+ONION_FW_WHY=""
 onion_adopter_owner_first_worktree() {
-  local LC_ALL=C c="$2" re chk br dest lp ib base ok="" hp rc
-  re='^git -C (/[A-Za-z0-9._/-]+) worktree add -b ([A-Za-z0-9][A-Za-z0-9._/-]*) (/[A-Za-z0-9._/-]+) [A-Za-z0-9][A-Za-z0-9._/-]*$'
+  local LC_ALL=C c="$2" re chk br lo dest lp ib="" base d r rems ok="" hp rc
+  ONION_FW_WHY=""
+  case "$c" in *"worktree add"*) ONION_FW_WHY="o comando não é, ao pé da letra, a forma aceita" ;; esac
+  re='^git -C (/[A-Za-z0-9._/-]+) -c core\.hooksPath=/dev/null -c core\.fsmonitor=false worktree add -b ([A-Za-z0-9][A-Za-z0-9._/-]*) (/[A-Za-z0-9._/-]+) [A-Za-z0-9][A-Za-z0-9._/-]*$'
   [[ "$c" =~ $re ]] || return 1
-  chk="${BASH_REMATCH[1]}"; br="${BASH_REMATCH[2]}"; dest="${BASH_REMATCH[3]}"
+  chk="${BASH_REMATCH[1]}"; br="${BASH_REMATCH[2]}"; dest="${BASH_REMATCH[3]}"; lo="${br,,}"
   while IFS=$'\t' read -r lp ib; do
     [ "$lp" != HOME ] || continue
     [ "$lp" = "$chk" ] || continue
     [ -d "$lp/.git" ] || continue
     ok=1; break
   done <<< "$(onion_adopter_owner_targets "${1:-.}")"
+  ONION_FW_WHY="o registro lido não dá a esta sessão a posse desse checkout principal"
   [ -n "$ok" ] || return 1
-  case "$br" in main|master|"$ib"|origin/*|refs/*) return 1 ;; esac
+  ONION_FW_WHY="o ramo é protegido"
+  case "$lo" in main|master|head|"${ib,,}") return 1 ;; esac
+  ONION_FW_WHY="o ramo começa pelo nome de um remoto ou de uma família de refs"
+  case "$lo" in refs/*|heads/*|remotes/*|tags/*|origin/*) return 1 ;; esac
+  rems="$(git -c core.fsmonitor=false -C "$chk" remote 2>/dev/null)" || return 1
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    case "$lo" in "${r,,}"|"${r,,}"/*) return 1 ;; esac
+  done <<< "$rems"
+  ONION_FW_WHY="a pasta de destino tem de começar por letra ou dígito"
+  [[ "${dest##*/}" =~ ^[A-Za-z0-9] ]] || return 1
+  ONION_FW_WHY="o destino não é uma pasta direta de <HOME>/worktrees/${chk##*/}, ou passa por link simbólico"
   [ -n "${HOME:-}" ] || return 1
   base="$(realpath -m -- "$HOME" 2>/dev/null)/worktrees/${chk##*/}"
   [ "$dest" = "${base}/${dest##*/}" ] || return 1
   [ "$(realpath -m -- "$dest" 2>/dev/null)" = "$dest" ] || return 1
+  ONION_FW_WHY="o destino já existe"
   [ ! -e "$dest" ] || return 1
-  [ ! -e "$base/.git" ] || return 1
-  case "$dest" in "$(realpath -m -- "$chk" 2>/dev/null)"/*) return 1 ;; esac
+  d="${dest%/*}"
+  while :; do
+    ONION_FW_WHY="há um .git em ${d:-/}, acima do destino"
+    [ ! -e "$d/.git" ] && [ ! -L "$d/.git" ] || return 1
+    [ -n "$d" ] || break
+    d="${d%/*}"
+  done
+  ONION_FW_WHY="o core.hooksPath desse repo é relativo ou não se leu; a criação fica com o maestro"
   hp="$(git -c core.fsmonitor=false -C "$chk" config --type=path --get core.hooksPath 2>/dev/null)"; rc=$?
-  case "$rc:$hp" in 1:|0:/*) return 0 ;; esac
+  case "$rc:$hp" in 1:|0:/*) ONION_FW_WHY=""; return 0 ;; esac
   return 1
 }
 
