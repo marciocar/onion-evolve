@@ -73021,13 +73021,18 @@ _family run_meeting_graph_selftests
 _pw_githook_notice_cases() {
   local hello="$1" d="$2" L="plugin-write-guard: (gn" out rc=0 cure
   if ! command -v git >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1; then record_skip "${L}) git ou timeout ausente → pulado"; return; fi
-  mkdir -p "${d}/home" "${d}/src/.githooks" "${d}/bin-fail" "${d}/bin-hang" "${d}/bin-count"; : > "${d}/gcfg"
+  mkdir -p "${d}/home" "${d}/src/.githooks" "${d}/bin-fail" "${d}/bin-hang" "${d}/bin-count" "${d}/bin-lsfail"; : > "${d}/gcfg"
   _gn_git() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE HOME="${d}/home" GIT_CONFIG_GLOBAL="${d}/gcfg" GIT_CONFIG_NOSYSTEM=1 \
     git -c user.name=bench -c user.email=bench@example.invalid -c init.defaultBranch=main "$@"; }
-  _gn_run() {  # <hook> <projeto> [VAR=val…] → saída; rc do hook
-    local h="$1" p="$2"; shift 2
-    env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE HOME="${d}/home" GIT_CONFIG_GLOBAL="${d}/gcfg" GIT_CONFIG_NOSYSTEM=1 \
-      GIT_CEILING_DIRECTORIES="${d}" LC_ALL=C CLAUDE_PROJECT_DIR="${p}" "$@" timeout 6 bash "${h}" 2>&1 </dev/null; }
+  _gn_run() {  # <hook> <projeto> [VAR=val…] → saída; rc do hook. Repete até 3× o «Não medi»: máquina carregada estoura o teto de 0,4 s
+    local h="$1" p="$2" o r i; shift 2
+    for i in 1 2 3; do
+      r=0; o="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE HOME="${d}/home" GIT_CONFIG_GLOBAL="${d}/gcfg" GIT_CONFIG_NOSYSTEM=1 \
+        GIT_CEILING_DIRECTORIES="${d}" LC_ALL=C CLAUDE_PROJECT_DIR="${p}" "$@" timeout 6 bash "${h}" 2>&1 </dev/null)" || r=$?
+      case "${o}" in *'Não medi'*) ;; *) break ;; esac
+    done
+    [ -z "${o}" ] || printf '%s\n' "${o}"
+    return "${r}"; }
   # o gate de mentira cita o lint, como o de verdade, e deixa marca quando roda
   printf '#!/usr/bin/env bash\nLINT=.claude/validation/lint-artifacts.sh\n: > "$(git rev-parse --git-common-dir)/gate-ran"\n' > "${d}/src/.githooks/pre-commit"
   chmod +x "${d}/src/.githooks/pre-commit"
@@ -73038,14 +73043,26 @@ _pw_githook_notice_cases() {
   _gn_clone fresh
   _gn_clone rel;  _gn_git -C "${d}/rel" config core.hooksPath .githooks; _gn_git -C "${d}/rel" worktree add -q -b wt "${d}/rel-wt"
   _gn_clone abs;  _gn_git -C "${d}/abs" config core.hooksPath "${d}/abs/.githooks"; _gn_git -C "${d}/abs" worktree add -q -b wt "${d}/abs-wt"
-  _gn_clone husky; mkdir -p "${d}/husky/.husky/_"; printf '. "$(dirname "$0")/h"\n' > "${d}/husky/.husky/_/pre-commit"; chmod +x "${d}/husky/.husky/_/pre-commit"
-  printf 'bash .githooks/pre-commit\n' > "${d}/husky/.husky/pre-commit"; _gn_git -C "${d}/husky" config core.hooksPath .husky/_
-  _gn_clone lefthook; printf '#!/bin/sh\nlefthook run pre-commit\n' > "${d}/lefthook/.git/hooks/pre-commit"; chmod +x "${d}/lefthook/.git/hooks/pre-commit"
-  printf 'pre-commit:\n  jobs:\n    - run: bash .githooks/pre-commit\n' > "${d}/lefthook/lefthook.yml"
-  _gn_clone own; printf '#!/bin/sh\n.githooks/pre-commit "$@"\n' > "${d}/own/.git/hooks/pre-commit"; chmod +x "${d}/own/.git/hooks/pre-commit"
-  _gn_clone other; printf '#!/bin/sh\n# antes: .githooks/pre-commit\nnpm test\n' > "${d}/other/.git/hooks/pre-commit"; chmod +x "${d}/other/.git/hooks/pre-commit"
-  _gn_clone huskynew; mkdir "${d}/huskynew/.husky"; printf 'bash .githooks/pre-commit\n' > "${d}/huskynew/.husky/pre-commit"
-  _gn_clone lfs; printf '#!/bin/sh\nexit 0\n' > "${d}/lfs/.git/hooks/pre-push"; chmod +x "${d}/lfs/.git/hooks/pre-push"
+  _gn_hook() { printf '#!/bin/sh\n%b\n' "$3" > "${d}/$1/$2"; chmod +x "${d}/$1/$2"; }   # <clone> <caminho> <corpo>
+  # gestor instalado que chama o gate
+  _gn_clone husky; mkdir -p "${d}/husky/.husky/_"; _gn_hook husky .husky/_/pre-commit '. "$(dirname "$0")/h"'
+  _gn_hook husky .husky/pre-commit 'bash .githooks/pre-commit'; _gn_git -C "${d}/husky" config core.hooksPath .husky/_
+  local lh='pre-commit:\n  jobs:\n    - run: bash .githooks/pre-commit\n' pc='repos:\n  - hooks:\n      - entry: bash .githooks/pre-commit\n'
+  _gn_clone lefthook; _gn_hook lefthook .git/hooks/pre-commit 'call_lefthook run "pre-commit" "$@"'; printf "${lh}" > "${d}/lefthook/lefthook.yml"
+  _gn_clone precommit; _gn_hook precommit .git/hooks/pre-commit 'exec python3 -mpre_commit hook-impl'; printf "${pc}" > "${d}/precommit/.pre-commit-config.yaml"
+  _gn_clone own; _gn_hook own .git/hooks/pre-commit '.githooks/pre-commit "$@" || exit 1'
+  # outro hook ativo que não chama o gate; a config de um gestor que ele não invoca não vale
+  _gn_clone other; _gn_hook other .git/hooks/pre-commit '# antes: .githooks/pre-commit\nnpm test'
+  _gn_clone lhidle; _gn_hook lhidle .git/hooks/pre-commit 'npm test'; printf "${lh}" > "${d}/lhidle/lefthook.yml"
+  _gn_clone pcidle; _gn_hook pcidle .git/hooks/pre-commit 'npm test'; printf "${pc}" > "${d}/pcidle/.pre-commit-config.yaml"
+  _gn_clone pkg; _gn_hook pkg .git/hooks/pre-commit 'npm test'; printf '{"scripts":{"lint:onion":"bash .claude/validation/lint-artifacts.sh"}}\n' > "${d}/pkg/package.json"
+  # nenhum pre-commit ativo, com outros hooks ou gestor por instalar
+  _gn_clone huskynew; mkdir "${d}/huskynew/.husky"; _gn_hook huskynew .husky/pre-commit 'bash .githooks/pre-commit'
+  _gn_clone huskyoth; mkdir "${d}/huskyoth/.husky"; _gn_hook huskyoth .husky/pre-commit 'npm test'
+  _gn_clone lhnew; printf "${lh}" > "${d}/lhnew/lefthook.yml"
+  _gn_clone pcnew; printf "${pc}" > "${d}/pcnew/.pre-commit-config.yaml"
+  _gn_clone lfs; _gn_hook lfs .git/hooks/pre-push 'exit 0'
+  _gn_clone modenew; chmod -x "${d}/modenew/.githooks/pre-commit"; mkdir "${d}/modenew/sub" "${d}/fresh/sub"
   _gn_clone noexec; chmod -x "${d}/noexec/.githooks/pre-commit"; _gn_git -C "${d}/noexec" config core.hooksPath .githooks
   _gn_clone third; printf '#!/bin/sh\n# sem lint-artifacts.sh aqui\nnpm test\n' > "${d}/third/.githooks/pre-commit"; _gn_add third
   _gn_clone without; rm "${d}/without/.githooks/pre-commit"; _gn_add without
@@ -73053,6 +73070,7 @@ _pw_githook_notice_cases() {
   mkdir -p "${d}/nogit/.githooks"; cp "${d}/src/.githooks/pre-commit" "${d}/nogit/.githooks/"
   _gn_git clone -q --bare "${d}/src" "${d}/bare.git"
   printf '#!/bin/sh\nexit 128\n' > "${d}/bin-fail/git"; printf '#!/bin/sh\nexec sleep 20\n' > "${d}/bin-hang/git"
+  printf '#!/bin/sh\ncase " $* " in *" ls-files "*) exit 128 ;; esac\nexec "%s" "$@"\n' "$(type -P git)" > "${d}/bin-lsfail/git"
   printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "${d}/calls" "$(type -P git)" > "${d}/bin-count/git"; chmod +x "${d}"/bin-*/git
 
   # (gn1) o clone novo: UMA linha com o comando literal, só leitura; a cura COLADA liga o gate, e aí cala
@@ -73067,18 +73085,23 @@ _pw_githook_notice_cases() {
   if grep -qF 'Medi só a ligação, não o gate' <<< "${out}" && ! grep -qF -e 'ops/' -e "${d}" <<< "${out}"; then
     record_pass "${L}1c) a linha diz só o que mediu, sem ops/ nem caminho da máquina"
   else record_fail "${L}1c) texto do aviso" "${out}"; fi
-  cure="${out#*Para ligar: }"; cure="${cure%%. Ligar é ato*}"
-  ( cd "${d}/fresh" && HOME="${d}/home" GIT_CONFIG_GLOBAL="${d}/gcfg" GIT_CONFIG_NOSYSTEM=1 bash -c "${cure}" ) >/dev/null 2>&1 || true
-  _gn_git -C "${d}/fresh" commit -q --allow-empty -m depois >/dev/null 2>&1 || true
-  rc=0; out="$(_gn_run "${hello}" "${d}/fresh")" || rc=$?
-  if [ "${rc}" -eq 0 ] && [ -z "${out}" ] && [ -e "${d}/fresh/.git/gate-ran" ]; then record_pass "${L}1d) a cura colada: o commit roda o gate e o aviso cala"
-  else record_fail "${L}1d) a cura colada" "cura=[${cure}] rc=${rc} out=${out}"; fi
-  _gn_git -C "${d}/fresh" config --unset core.hooksPath || true
-
-  # (gn2)/(gn3) os que calam
+  # a cura COLADA numa subpasta: o commit roda o gate, e aí o aviso cala
   local c
+  for c in fresh modenew; do
+    out="$(_gn_run "${hello}" "${d}/${c}")" || true
+    cure="${out#*Para ligar: }"; cure="${cure%%. Ligar é ato*}"
+    ( cd "${d}/${c}/sub" && HOME="${d}/home" GIT_CONFIG_GLOBAL="${d}/gcfg" GIT_CONFIG_NOSYSTEM=1 bash -c "${cure}" ) >/dev/null 2>&1 || true
+    _gn_git -C "${d}/${c}" commit -q --allow-empty -m depois >/dev/null 2>&1 || true
+    rc=0; out="$(_gn_run "${hello}" "${d}/${c}")" || rc=$?
+    if [ "${rc}" -eq 0 ] && [ -z "${out}" ] && [ -e "${d}/${c}/.git/gate-ran" ]; then record_pass "${L}1d) ${c}: a cura colada numa subpasta: o commit roda o gate e o aviso cala"
+    else record_fail "${L}1d) ${c}: a cura colada" "cura=[${cure}] rc=${rc} out=${out}"; fi
+    _gn_git -C "${d}/${c}" config --unset core.hooksPath || true
+  done
+  chmod -x "${d}/modenew/.githooks/pre-commit"
+
+  # (gn2) os que calam
   mkdir "${d}/rel/sub"
-  for c in rel rel/sub rel-wt abs abs-wt husky lefthook own third without loose nogit bare.git; do
+  for c in rel rel/sub rel-wt abs abs-wt husky lefthook precommit own third without loose nogit bare.git; do
     rc=0; out="$(_gn_run "${hello}" "${d}/${c}")" || rc=$?
     if [ "${rc}" -eq 0 ] && [ -z "${out}" ]; then record_pass "${L}2) cala: ${c}"; else record_fail "${L}2) cala: ${c}" "rc=${rc} out=${out}"; fi
   done
@@ -73089,19 +73112,35 @@ _pw_githook_notice_cases() {
     if [ "${rc}" -eq 0 ] && [ "$(grep -c . <<< "${out}")" = 1 ] && grep -qF -- "${want}" <<< "${out}"; then record_pass "${L}3) ${c}: ${want}"
     else record_fail "${L}3) ${c}" "queria [${want}] rc=${rc} out=${out}"; fi
   done <<'EOF_GN'
-other|a linha: bash .githooks/pre-commit
+other|/other/.git/hooks/pre-commit), e não vi nele a chamada
+lhidle|não vi nele a chamada
+pcidle|não vi nele a chamada
+pkg|não vi nele a chamada
 huskynew|instale as dependências do projeto
-lfs|os hooks de .githooks/, e este clone tem outros
-noexec|Para ligar: chmod +x .githooks/pre-commit. Ligar
+huskyoth|tem outros hooks ou um gestor
+lhnew|tem outros hooks ou um gestor
+pcnew|tem outros hooks ou um gestor
+lfs|tem outros hooks ou um gestor
+noexec|Para ligar: chmod +x "$(git rev-parse --show-toplevel)/.githooks/pre-commit". Ligar
+modenew|/.githooks/pre-commit" && git config core.hooksPath .githooks. Ligar
 EOF_GN
-  # (gn4) a falha da medida: diz que não mediu, rc 0, sem travar; e o teto de processos git (a medida é barata)
-  for c in fail hang; do
-    rc=0; out="$(_gn_run "${hello}" "${d}/fresh" PATH="${d}/bin-${c}:${PATH}")" || rc=$?
-    if [ "${rc}" -eq 0 ] && grep -qF 'Não medi se o pre-commit' <<< "${out}"; then record_pass "${L}4) git ${c}: não mediu, rc 0, sem travar"
-    else record_fail "${L}4) git ${c}" "rc=${rc} out=${out}"; fi
+  # com outro hook ativo não há comando para colar
+  out="$(_gn_run "${hello}" "${d}/other")" || true
+  if [ -n "${out}" ] && ! grep -qF -e 'Para ligar' -e 'bash .githooks' -e 'git config' <<< "${out}"; then record_pass "${L}3b) outro hook ativo: sem comando para colar"
+  else record_fail "${L}3b) outro hook ativo" "${out}"; fi
+  # (gn4) a falha da medida diz que não mediu, com rc 0 e sem travar, também numa subpasta e só no ls-files; e a medida é barata
+  for c in fresh:fail fresh:hang fresh/sub:hang fresh:lsfail; do
+    rc=0; out="$(_gn_run "${hello}" "${d}/${c%%:*}" PATH="${d}/bin-${c#*:}:${PATH}")" || rc=$?
+    if [ "${rc}" -eq 0 ] && grep -qF 'Não medi se o pre-commit' <<< "${out}"; then record_pass "${L}4) ${c}: não mediu, rc 0, sem travar"
+    else record_fail "${L}4) ${c}" "rc=${rc} out=${out}"; fi
   done
   : > "${d}/calls"; _gn_run "${hello}" "${d}/fresh" PATH="${d}/bin-count:${PATH}" >/dev/null || true; c="$(grep -c . "${d}/calls" || true)"
   if [ "${c}" -eq 2 ]; then record_pass "${L}4b) medida barata: ${c} chamadas de git"; else record_fail "${L}4b) medida barata" "${c} chamadas de git"; fi
+  # o orçamento, lido do arquivo: as 2 chamadas de git mais a varredura cabem no timeout de 5 s do registro
+  _gn_budget() { awk '/lim=\(timeout /{t=$0; sub(/.*lim=\(timeout /,"",t); a=t+0} /timeout [0-9]+ bash "\$\{check\}"/{t=$0; sub(/.* timeout /,"",t); b=t+0} END{exit !(a>0 && b>0 && 2*a+b<5)}' "$1"; }
+  sed 's/lim=(timeout 0.4)/lim=(timeout 1)/' "${hello}" > "${d}/mut.sh"
+  if _gn_budget "${hello}" && ! _gn_budget "${d}/mut.sh"; then record_pass "${L}4c) o pior caso cabe nos 5 s do hook, e o teto antigo de 1 s reprova"
+  else record_fail "${L}4c) orçamento de tempo" "os tetos somam 5 s ou mais, ou o mutante passou"; fi
 
   # (gn-MUT) cada linha: caso | o que o caso exige (cala|<texto>) | âncora | troca. O mutante tem de QUEBRAR o caso
   local m="${d}/mut.sh" old neu envx ok
@@ -73129,23 +73168,35 @@ PYGN
     fresh 'Medi só a ligação' ' (Medi só a ligação, não o gate.)' '' \
     fresh 'do Onion (.githooks/pre-commit) não está' 'do Onion (.githooks/pre-commit) não está' 'do Onion (${onion}) não está' \
     rel cala '--git-path hooks 2>' '--git-common-dir 2>' \
-    rel-wt cala '*) hooks="${root}/${hooks}" ;; esac' '*) hooks="/nonexistent/${hooks}" ;; esac' \
+    rel/sub cala '*) hooks="${root}/${hooks}" ;; esac' '*) hooks="${top}/${hooks}" ;; esac' \
     abs-wt cala 'case "${hooks}" in /*) ;;' 'case "${hooks}" in //*) ;;' \
-    husky cala '"${hooks%/_}/pre-commit"' '' \
-    lefthook cala '"${top}"/{,.}lefthook.{yml,yaml,toml,json}' '' \
+    husky cala '"${active}" "${real}" && exit 0' '"${active}" && exit 0' \
+    lefthook cala 'cites lefthook "${active}" &&' 'false &&' \
+    lhidle 'não vi nele' 'cites lefthook "${active}" &&' '' \
+    precommit cala 'cites pre_commit "${active}" &&' 'false &&' \
+    pcidle 'não vi nele' 'cites pre_commit "${active}" &&' '' \
+    pkg 'não vi nele' '"${active}" "${real}" && exit 0' '"${active}" "${real}" "${top}/package.json" && exit 0' \
     own cala '([^#[:space:]].*)?(' '[^#[:space:]].*(' \
-    other 'a linha: bash' '([^#[:space:]].*)?(' '.*(' \
-    huskynew 'instale as dependências' 'elif calls_gate "${top}/.husky/pre-commit"' 'elif false' \
+    other 'não vi nele' '([^#[:space:]].*)?(' '.*(' \
+    other '/other/.git/hooks/pre-commit)' 'outro pre-commit (${real})' 'outro pre-commit' \
+    huskynew 'instale as dependências' 'elif cites "${gate}" "${top}/.husky/pre-commit"' 'elif false' \
+    huskyoth 'tem outros' 'for f in "${top}/.husky" ' 'for f in ' \
+    lhnew 'tem outros' ' "${top}"/{,.}lefthook.* "${top}/.pre' ' "${top}/.pre' \
+    pcnew 'tem outros' ' "${top}/.pre-commit-config.yaml"; do' '; do' \
     lfs 'tem outros' '&& others=1 ;; esac' '&& : ;; esac' \
-    noexec 'Para ligar: chmod +x .githooks/pre-commit. Ligar' 'if [ "${active}" -ef "${onion}" ]' 'if false' \
-    third cala '[^#[:space:]].*lint-artifacts' '.*lint-artifacts' \
-    third cala 'is_onion "${onion}" || exit 0' ':' \
+    fresh 'core.hooksPath .githooks. Ligar' '*.sample) ;;' '*.nada) ;;' \
+    noexec '/.githooks/pre-commit". Ligar' 'if [ "${active}" -ef "${onion}" ]' 'if false' \
+    modenew 'chmod +x' '[ -x "${onion}" ] || cure=' 'true || cure=' \
+    third cala '([^#[:space:]].*)?(' '.*(' \
+    third cala '"${onion}" || exit 0' '"${onion}" || :' \
     without cala 'githook_notice || true' 'echo "🪝 aviso sem medir"' \
-    loose cala '>/dev/null 2>&1 || exit 0' '>/dev/null 2>&1 || :' \
-    nogit cala '[ -e "${root}/.git" ] && is_onion' 'is_onion' \
-    bare.git cala '[ -e "${root}/.git" ] && is_onion "${root}/.githooks/pre-commit"' ':' \
+    loose cala '1) exit 0 ;;' '1) ;;' \
+    fresh:lsfail 'Não medi' '*) not_measured ;; esac' '*) exit 0 ;; esac' \
+    nogit cala '[ -n "${d}" ] && cites' 'd="${root}"; cites' \
+    bare.git cala '[ -n "${d}" ] && cites '"'lint-artifacts\.sh'"' "${d}/.githooks/pre-commit"' ':' \
     fresh:fail 'Não medi' 'hooks 2>/dev/null)" || not_measured' 'hooks 2>/dev/null)" || exit 0' \
-    fresh:hang 'Não medi' 'lim=(timeout 1)' 'lim=()')
+    fresh/sub:hang 'Não medi' 'd="${d%/*}" ;;' 'd="" ;;' \
+    fresh:hang 'Não medi' 'lim=(timeout 0.4)' 'lim=()')
 }
 
 # Modo plugin-write-guard — o veto à escrita de plugin em .claude/skills e a varredura do disco (REGRA 114).
