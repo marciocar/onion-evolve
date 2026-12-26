@@ -329,8 +329,9 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | listada sem estado claro, ou conhecida só pelo farol | como no retrato |
 
 - **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
-- **Tudo ou nada:** se uma lista falha, vem torta ou é mais velha que o retrato, vale o retrato. `live.status` sai
-  `unmeasured`, e `live.reason` diz por quê. Logo depois de um retrato novo isso dura até a próxima leitura (cerca de 10 s).
+- **Tudo ou nada:** se uma lista falha, vem torta ou tem mais de 20 s, vale o retrato. `live.status` sai
+  `unmeasured`, e `live.reason` diz por quê. O retrato que acaba de
+  chegar não derruba a lista fresca: o pulso lê as sessões no começo da rodada, e o que ele traz é mais velho.
 - **Outra máquina** segue o retrato dela.
 - **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
   `live` do topo é `{"status", "at", "age_s", "reason"}`.

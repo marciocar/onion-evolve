@@ -88641,7 +88641,7 @@ def srow(sid, cls, repo, queue="0", source="peers", detail=None, host="vps"): re
 BASE = [srow("s-core", "ACTIVE", "demo-core", detail="demo-core · harness: busy"), srow("s-hub", "IDLE_NO_QUEUE", "demo-hub"), srow("s-ops", "PARKED", "demo-ops")]
 def lst(*rows, status="measured", age=2, why=""): return {"status": status, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "rows": [{"ref": r, "status": s, "repo": p} for r, s, p in rows]}
 ALL = [("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub"), ("s-ops", "idle", "demo-ops")]
-def see(live, rows=BASE, sc=None, memory=None, **kw): d = A.resolve(sc or scene, snap(rows, **kw), now=NOW, memory=memory, live=live)[0]; return d, {a["id"]: a for a in d["actors"]}
+def see(live, rows=BASE, sc=None, memory=None, now=NOW, **kw): d = A.resolve(sc or scene, snap(rows, **kw), now=now, memory=memory, live=live)[0]; return d, {a["id"]: a for a in d["actors"]}
 def st(acts, i): return (acts[i]["state"], acts[i]["state_from"]["source"]) if i in acts else None
 def disc(**kw): return dict(scene, actors=[], discover=dict({"source": "baton-pulse", "kind": "session", "key": "repo", "map": MAP, "room_default": "sessions", "absent_after": 3600}, **kw))
 def fake(lists):   # um claude falso: responde pela pasta de config; o valor é o JSON, ou None para falhar
@@ -88663,7 +88663,15 @@ elif check == "live-parked":   # parada por ordem segue parada: ocupada, ociosa 
 elif check == "live-new":   # a nova com posto entra; a sem posto não, nem como nome de repo
     d, a = see(lst(*ALL, ("s-new", "busy", "demo-curation"), ("s-fora", "busy", "repo-reservado"))); ok = st(a, "curation") == ("working", "live") and "repo-reservado" not in json.dumps(d)
     d, a = see(lst(*ALL, ("s-fora", "busy", "repo-reservado")), sc=disc()); ok = ok and "repo-reservado" not in json.dumps(d) and {x["title"] for x in d["actors"]} == {"Sessão demo-core", "Sessão demo-hub", "Sessão demo-ops"}
-elif check == "live-failed":   # lista que não se leu, ou mais velha que o retrato, não muda nada, e o motivo é dito
+elif check == "live-steady":   # o retrato novo, com outro estado, não derruba a lista fresca: 20 s de leituras, com o relógio injetado, sem o ator mudar
+    old, new, seen = BASE, [srow("s-core", "IDLE_NO_QUEUE", "demo-core"), srow("s-hub", "ACTIVE", "demo-hub", detail="demo-hub · harness: busy"), BASE[2]], set()
+    far = dict(scene, sources={**scene["sources"], "nb": {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}})
+    for sc in (scene, far):
+        for k in range(21):   # a lista é relida a cada 10 s; o retrato novo chega no segundo 3
+            live = dict(lst(*ALL), ts=NOW + k // 10 * 10 - 5); d, a = see(live, new if k >= 3 else old, sc=sc, now=NOW + k, age=-3 if k >= 3 else 300); seen.add((st(a, "core"), st(a, "hub"), st(a, "ops"), d["live"]["status"]))
+    ok = seen == {(("working", "live"), ("idle", "live"), ("parked", "snapshot"), "measured")} and A.LIVE_FRESH_S == 2 * C.SESSIONS_TTL
+    ok = ok and [see(lst(*ALL, age=n), new)[0]["live"]["status"] for n in (20, 21)] == ["measured", "unmeasured"]
+elif check == "live-failed":   # lista que não se leu, ou que venceu, não muda nada, e o motivo é dito
     ok = True
     for live in (lst(status="unmeasured", why="não leu"), lst(age=400), lst(*ALL[1:], age=400)):
         d, a = see(live); ok = ok and st(a, "core") == ("working", "snapshot") and st(a, "hub") == ("idle", "snapshot") and d["live"]["status"] == "unmeasured" and bool(d["live"]["reason"])
@@ -88950,7 +88958,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo; do
+              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89090,7 +89098,9 @@ live-queue~adapter_baton_pulse.py~if backlog not in ("", "—") else~if False el
 live-parked~adapter_baton_pulse.py~        if (r.get("class") or "").startswith("PARK"):~        if False:
 live-new~adapter_baton_pulse.py~        if s["status"] is not None and s["repo"] in seats:~        if s["status"] is not None and False:
 live-new~adapter_baton_pulse.py~        if s["status"] is not None and s["repo"] in seats:~        if s["status"] is not None:
-live-failed~adapter_baton_pulse.py~        elif not snap["at"] or live["ts"] < _iso_to_ts(snap["at"]):~        elif False:
+live-failed~adapter_baton_pulse.py~        elif now - live["ts"] > LIVE_FRESH_S:~        elif False:
+live-steady~adapter_baton_pulse.py~        elif now - live["ts"] > LIVE_FRESH_S:~        elif rows and live["ts"] < os.stat(os.path.join(os.environ["BATON_STATE_DIR"], "..", "live.tsv")).st_mtime:
+live-steady~adapter_baton_pulse.py~LIVE_FRESH_S = 20 ~LIVE_FRESH_S = 9 
 live-failed~adapter_baton_pulse.py~    out = {k: live[k] for k in ("status", "at", "age_s", "reason")}~    out = dict({k: live[k] for k in ("status", "at", "age_s", "reason")}, status="measured")
 live-degraded~adapter_baton_pulse.py~        if rows is None or frozen:~        if rows is None:
 live-unclear~adapter_baton_pulse.py~            if not any(x.startswith("peers") for x in (r.get("source") or "").split("+")):~            if False:
