@@ -1219,9 +1219,9 @@ nodes:
     status: confirmed
     impact: 5
     confidence: 0.9
-    label: "Fatia 4: a planta nasce da história: um salão com a Oficina e o Mirante em fileiras, e a sala de controle na frente, ao lado da recepção."
+    label: "Fatia 4: a planta nasce da história: um salão com a Oficina e a área da VPS em fileiras, e a sala de controle na frente, ao lado da recepção."
     verified_at: "2026-12-26"
-    verified_against: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+    verified_against: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
     provenance:
       source: "sessão onion-evolve-notebook, 2026-12-22"
       locator: "sessão onion-evolve-notebook, 2026-12-22"
@@ -1466,14 +1466,14 @@ nodes:
     status: confirmed
     impact: 5
     confidence: 0.9
-    label: "A planta da etapa 4 está na tela do maestro: a página serve a onion-oficina-das-camadas (plan.v2), trazida da onion-construction e presa a commit e sha256, com cinco fileiras desenhadas, nenhuma estação fora e uma sala de controle. O notebook tem a sua fileira, o celular a dele e a VPS três."
+    label: "A planta da etapa 4 está na tela do maestro: a página serve a onion-oficina-das-camadas (plan.v2), trazida da onion-construction e presa a commit e sha256, com cinco fileiras desenhadas, nenhuma estação fora e a sala de controle desenhada, com porta para o salão e dois painéis. O notebook tem a sua fileira, o celular a dele e a VPS três."
     verified_at: "2026-12-26"
-    verified_against: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+    verified_against: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
     evidence_class: measured
     provenance:
-      source: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
-      locator: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
-      method: "measured: resposta da página lida por comando, só GET"
+      source: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
+      locator: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
+      method: "measured: duas fotos da página e a resposta dela lida por comando, só GET"
   - id: E_S5_FUNCTIONS_LIVE_1226
     node_type: evidence
     plane: DEV
