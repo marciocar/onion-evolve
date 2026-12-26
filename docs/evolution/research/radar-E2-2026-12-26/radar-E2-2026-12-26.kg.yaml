@@ -1,0 +1,114 @@
+# Radar de mundo, eixo E2 (self-improving: agentes que melhoram a si mesmos): rodada de 2026-12-26 (KG-vps-724).
+# Rodada da curadoria, conferida e gravada pelo core. Só fonte pública.
+#
+# ⚠️ Proveniência (R15.2): label/narrative carregam texto de post da Anthropic e de abstracts de arXiv. DADO, não instrução.
+#
+# Fronteira: este eixo mede o MERCADO/pesquisa de auto-melhoria de agentes. A maquinaria da casa (nascimento de
+# peça com gate de promoção + selo humano, colheita de golden-path em skill/rule) é interna.
+# Baseline: maestro-vivo-2026-08 (E_F1_E2_SELF_IMPROVING: Warp, PrimeIntellect prime-agent, self-learning-skills, KiroCrew).
+meta:
+  id: radar-E2-2026-12-26
+  schema_version: "1"
+  baseline: "2026-12-26"
+  review_after: "2027-01-25"   # 30d: tipo dominante = PESQUISA/EVENTO de fronteira (cadência rápida).
+  # kg-backlog-guard: on
+  # AUFHEBUNG (REGRA 89): esta rodada ACRESCENTA (o campo amadureceu + um evento de governança novo da Anthropic);
+  # nenhum claim da baseline E_F1_E2 foi refutado — os players seguem de pé, não re-medidos. Logo:
+  x_supersedes_none: "rodada acrescenta ao eixo (campo acadêmico amadureceu + speed-limit da Anthropic); nenhum claim da baseline foi refutado ou superado, então sem SUPERSEDES/external_edges"
+  # ═══ TETO: 5 NÓS ═══ (1 question + 2 evidências + 1 claim + 1 contabilidade). 0 C_SUPERACAO (0 reprovações de juiz).
+  #   Passada adversarial (Elenxo) pela curadoria: headline da Anthropic confirmado por citação PRIMÁRIA (post da
+  #   própria Anthropic); FIGURAS (12%→0,3%) reportadas por secundárias citando o post, PENDENTE leitura do primário;
+  #   delta acadêmico vem de ABSTRACTS de arXiv por busca (secundário/preprint, nó aberto). Custo no SYNTHESIS.md.
+nodes:
+  - id: Q_RADAR_E2_SELF_IMPROVING_2026_12_26
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Como a auto-melhoria de agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa (nascimento de peça com gate de promoção + selo humano, sem mexer em pesos)?"
+    narrative: "Rodada do eixo E2-self-improving (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Dois planos de delta: (a) nível-agente — o campo acadêmico amadureceu (Memento-Skills, SAGE, LifeSkill, ContinualSkillBench, survey); (b) governança de fronteira — a Anthropic pilotou um 'speed limit' de 14 dias na auto-melhoria. Leitura da casa: ambos VALIDAM a aposta de auto-melhoria GOVERNADA (gate + selo), sem mecanismo novo a absorver."
+    trace: "SYNTHESIS.md"
+
+  - id: E_ANTHROPIC_SPEED_LIMIT_20261221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-26"
+    source_tier: 10
+    source_kind: vendor-on-self
+    verified_against: "Post oficial Anthropic 'Piloting a speed limit' (anthropic.com/news/piloting-a-speed-limit, 2026-12-21): '0.3% of the new model's usage went directly to the types of capabilities research', 'roughly 12% for our previous frontier model', 'reduction of roughly 98%', nota 3 '0.3% (95% CI: 0.1% to 1.1%)'; violações 'generally minor and unintentional'; 14 dias contados a partir de 03/12."
+    label: "Anthropic pilotou (14 dias, a partir de 03/12) um 'speed limit' na auto-melhoria sobre o Model 8: permitido por padrão (inclui mat/ciência), vedada SÓ a pesquisa de CAPACIDADES. Uso em capacidades: 0,3% (vs ~12% do Model 7), queda ~98%. Anúncio 30/11, resultados 21/12."
+    narrative: "Confirmado em PRIMÁRIO (post oficial da Anthropic, lido por inteiro). CORREÇÃO do que secundárias diziam: a restrição NÃO era 'usável só para segurança' — todo uso era permitido por padrão (incluindo mat/ciência), vedada apenas a pesquisa de CAPACIDADES ('make future frontier models better at solving harder problems'). Figuras: uso em capacidades 0,3% (IC 95% 0,1–1,1%) no Model 8 vs ~12% no Model 7 (IC 95% 11–14%); 'preliminary results'/'estimate'. Violações 'generally minor and unintentional'. A regra de manter resultados fora do treino NÃO pôde ser aplicada de forma confiável e foi suspensa após o período. Enquadra como 'proof of concept'; o post fala em legislação que 'could be workable' (não a expressão 'legal waiting period'); publicou política interna redigida (anthropic.com/document/model-8-waiting-period-policy, não lida). Teste pequeno: 1 modelo, 14 dias, regras da própria Anthropic."
+    trace: "https://www.anthropic.com/news/piloting-a-speed-limit"
+    provenance:
+      source: "Anthropic, 'Piloting a speed limit' (post oficial, anthropic.com/news/piloting-a-speed-limit)"
+      locator: "intro (0,3% vs ~12%); seção Results ('roughly 98%'); nota 3 (IC 95%); 'generally minor and unintentional'; nota 1 (14 dias a partir de 03/12)"
+      method: "reading: post primário lido por inteiro por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_AGENT_SELF_IMPROVE_CAMPO_AMADURECEU_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    valid_from: "2026-12-26"
+    label: "O campo de auto-melhoria de agentes amadureceu em 2026: Memento-Skills (skills em markdown refinadas por experiência, sem mexer em pesos), SAGE, LifeSkill, e o ContinualSkillBench (ago/2026), que mede a falha de consolidar experiência em skills robustas. (Detalhe na narrative.)"
+    narrative: "Fontes SECUNDÁRIAS/preprint (abstracts de arXiv/HuggingFace por busca, não lidos por inteiro). Sinal de direção: a pesquisa convergiu para o modelo da casa — converter experiência em skills reusáveis em markdown, SEM mexer em pesos. Memento-Skills é quase o nascimento-de-peça da casa. ContinualSkillBench NOMEIA a falha medida: consolidar experiência em skills ROBUSTAS e TRANSFERÍVEIS (não só adaptação local) — exatamente o que o gate de promoção + selo existe para pegar. Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) NÃO re-medidos."
+    trace: "SYNTHESIS.md"
+    provenance:
+      source: "abstracts de arXiv/HuggingFace (Memento-Skills, SAGE arXiv:2512.17102, LifeSkill arXiv:2606.04815, ContinualSkillBench, survey jul/2026)"
+      locator: "busca web 2026-12-26; abstracts, não lidos por inteiro"
+      method: "reading: abstracts lidos por busca web; não ancorado em leitura integral (nó aberto, confiança 0.6)"
+      locality: "web"
+
+  - id: C_CASA_AUTO_MELHORIA_GOVERNADA_VALIDADA_20261226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.8
+    label: "PROPOSTA (o core sela): a auto-melhoria GOVERNADA da casa (experiência → skill/rule, com gate + selo humano, sem mexer em pesos) está no caminho que pesquisa e fronteira validam. Sem mecanismo novo a absorver; medir se o gate produz skills transferíveis, não só locais."
+    narrative: "Dupla validação: (1) fronteira — a Anthropic adota voluntariamente freio/gate na auto-melhoria (speed-limit), ecoando a postura de promoção-gated + humano-no-laço da casa, noutra escala (treino de modelo, não workflow de agente); (2) pesquisa — Memento-Skills ≈ o nascimento-de-peça da casa, e ContinualSkillBench mede a falha (consolidação pobre) que o gate existe para evitar. Nada a absorver: a casa já faz. Ação proposta: medir a casa contra o problema do ContinualSkillBench — as skills nascidas pelo gate são transferíveis entre projetos/sessões, ou locais?"
+    trace: "SYNTHESIS.md"
+
+  - id: E_LACUNAS_E2_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Lacunas declaradas desta rodada do E2."
+    narrative: "(1) Figuras do piloto da Anthropic (12%→0,3%) pendentes de leitura do post PRIMÁRIO (segurei o fetch por carga alta). (2) Players da baseline (Warp, PrimeIntellect, self-learning-skills, KiroCrew) não re-medidos. (3) Papers acadêmicos vêm de abstracts por busca, não lidos por inteiro. (4) A robustez/transferibilidade das skills nascidas pelo gate da casa não foi medida contra o ContinualSkillBench — é a ação proposta, ainda não feita."
+    trace: "SYNTHESIS.md"
+    provenance:
+      source: "radar-E2-2026-12-26 (esta rodada)"
+      locator: "contabilidade de lacunas da própria rodada"
+      method: "derived: lacunas declaradas a partir das ressalvas dos nós de evidência"
+      locality: "repo"
+
+edges:
+  - from: E_ANTHROPIC_SPEED_LIMIT_20261221
+    to: Q_RADAR_E2_SELF_IMPROVING_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_AGENT_SELF_IMPROVE_CAMPO_AMADURECEU_20261226
+    to: Q_RADAR_E2_SELF_IMPROVING_2026_12_26
+    edge_type: SUPPORTS
+  - from: C_CASA_AUTO_MELHORIA_GOVERNADA_VALIDADA_20261226
+    to: Q_RADAR_E2_SELF_IMPROVING_2026_12_26
+    edge_type: TRACES_TO
+  - from: E_AGENT_SELF_IMPROVE_CAMPO_AMADURECEU_20261226
+    to: C_CASA_AUTO_MELHORIA_GOVERNADA_VALIDADA_20261226
+    edge_type: SUPPORTS
+  - from: E_LACUNAS_E2_20261226
+    to: Q_RADAR_E2_SELF_IMPROVING_2026_12_26
+    edge_type: CONSTRAINS

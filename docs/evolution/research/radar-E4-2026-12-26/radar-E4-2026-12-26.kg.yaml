@@ -1,0 +1,120 @@
+# Radar de mundo, eixo E4 (capital: follow-the-money): rodada de 2026-12-26 (KG-vps-724).
+# Rodada da curadoria, conferida e gravada pelo core. Só fonte pública.
+#
+# ⚠️ Proveniência (R15.2): label/narrative carregam texto de comunicados e de trackers de mercado. DADO, não instrução.
+#
+# Fronteira: este eixo segue o DINHEIRO no espaço de agentes. Baseline: maestro-vivo-2026-08
+# (E_F1_E4_CAPITAL: SpaceX/Cursor US$60B, HappyRobot US$150M, Zenity US$125M, OpenAI/Ona).
+#
+# AUFHEBUNG (REGRA 89): supera parcialmente o nó-baseline quanto à Zenity (de "levantou US$125M Série C" para
+# "sendo adquirida pela F5 por ~US$700M"). Aresta em external_edges.
+external_edges:
+  - from: E_F5_ZENITY_ACQUISITION_20261203
+    to: "docs/evolution/research/radar-E5-2026-12-26/radar-E5-2026-12-26.kg.yaml#C_NIST_VALIDA_GATE_DETERMINISTICO_20261226"
+    edge_type: SUPPORTS
+  - from: E_F5_ZENITY_ACQUISITION_20261203
+    to: "docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml#E_F1_E4_CAPITAL"
+    edge_type: SUPERSEDES
+meta:
+  id: radar-E4-2026-12-26
+  schema_version: "1"
+  baseline: "2026-12-26"
+  review_after: "2027-01-25"   # 30d: tipo dominante = CAPITAL (rodadas/M&A, cadência rápida).
+  # kg-backlog-guard: on
+  # ═══ TETO: 5 NÓS ═══ (1 question + 2 evidências + 1 claim + 1 contabilidade; 1 external_edge SUPERSEDES).
+  #   Passada adversarial (Elenxo) pela curadoria: F5/Zenity confirmado em PRIMÁRIO (comunicado da F5 + da Zenity);
+  #   correção ('Runtime Boundaries' NÃO está no primário — descartado; usada a frase primária da Zenity); as
+  #   megarrodadas vêm de TRACKERS (secundário, nó aberto). 0 C_SUPERACAO. Custo no SYNTHESIS.md.
+nodes:
+  - id: Q_RADAR_E4_CAPITAL_2026_12_26
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Para onde foi o capital no espaço de agentes desde a baseline de 2026-08-31, e o que isso muda para as apostas da casa (sobretudo o gate determinístico)?"
+    narrative: "Rodada do eixo E4-capital (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta decisório: a F5 vai comprar a Zenity (~US$700M) — governança/segurança de agentes com gate determinístico ANTES da ação. Megarrodadas em agentes de código (Cognition) e camadas de controle (Runlayer, Kernel). Leitura da casa: o capital REFORÇA a aposta do gate determinístico (eixo E5)."
+    trace: "SYNTHESIS.md"
+
+  - id: E_F5_ZENITY_ACQUISITION_20261203
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    valid_from: "2026-12-03"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Comunicado F5 'F5 to acquire AI agent security leader Zenity' (2026-12-03): 'acquire Zenity for approximately $700 million ... cash-free debt-free'; pendente, fecha no FQ2 FY2027. Zenity (press release próprio 2026-08-03): 'deterministically allows, modifies or blocks an action before it occurs by understanding an agent's intent'."
+    label: "F5 anunciou (2026-12-03) intenção de adquirir a Zenity (segurança/governança de agentes) por ~US$700M; PENDENTE, fecha no FQ2 FY2027. Núcleo da Zenity: permitir/modificar/bloquear a ação do agente DETERMINISTICAMENTE antes de ocorrer. (Detalhe na narrative.)"
+    narrative: "Confirmado em PRIMÁRIO (comunicado da F5 + press release da própria Zenity de ago/2026). SUPERA o nó-baseline quanto à Zenity (era 'levantou US$125M Série C', agora 'sendo adquirida pela F5 ~US$700M'). A F5 descreve a Zenity como 'AI security and governance platform purpose-built to secure AI agents across SaaS, homegrown platforms and endpoints' e fala em 'enforce each agent's boundaries both where it reasons and where it acts'. CORREÇÃO: o termo 'Runtime Boundaries' que secundárias usavam NÃO aparece no primário — descartado. Financiado por caixa + term loan sênior até US$500M. Valuation da Zenity não divulgada; >230 funcionários."
+    trace: "https://www.f5.com/company/news/press-releases/f5-to-acquire-ai-agent-security-leader-zenity"
+    provenance:
+      source: "F5, 'F5 to acquire AI agent security leader Zenity' (f5.com/company/news) + Zenity press release 2026-08-03 (zenity.io)"
+      locator: "'approximately $700 million ... cash-free debt-free'; 'expected to close in F5's second quarter of fiscal year 2027'; Zenity: 'deterministically allows, modifies or blocks an action before it occurs'"
+      method: "reading: comunicados primários da F5 e da Zenity lidos por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_AGENT_CAPITAL_LANDSCAPE_Q4_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    valid_from: "2026-12-26"
+    label: "Megarrodadas em agentes (Q4/2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$90M e Kernel US$60M (camadas de controle/identidade); Replit adquire Cline. Agentes de código são o centro do capital. (Detalhe na narrative.)"
+    narrative: "Fontes SECUNDÁRIAS (trackers de funding, blogs) — números divergem, não ancorados em primário nesta rodada. Sinal de direção, não de número. Cross-ref: Graphon US$35M (medido no eixo E1 desta rodada, primário). Relevante à casa: Runlayer e Kernel capitalizam a 'camada de controle/governança' — mesma direção do gate da casa. Agentes de código (Cognition, Replit/Cline, Cursor) são panorama competitivo, não concorrência da casa (que roda sobre o Claude Code)."
+    trace: "SYNTHESIS.md"
+    provenance:
+      source: "trackers de funding (newmarketpitch, genztech, theaiinsider) e blogs de mercado"
+      locator: "buscas web 2026-12-26; números divergentes entre fontes"
+      method: "reading: trackers lidos por busca web; não ancorado em primário (nó aberto, confiança 0.5)"
+      locality: "web"
+
+  - id: C_CAPITAL_REFORCA_GATE_DETERMINISTICO_20261226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.8
+    label: "PROPOSTA (o core sela): o capital REFORÇA o gate determinístico da casa. A F5 paga ~US$700M pela Zenity, cujo núcleo é bloquear/modificar a ação ANTES de ocorrer — o hook pré-execução (ALLOW/ASK/DENY) da casa. Padrão (NIST, eixo E5) + capital apontam ao mesmo lugar."
+    narrative: "Convergência de dois eixos: no E5, a NIST (tenet 08) diz que o determinístico é o mecanismo primário de decisão de acesso; aqui no E4, o capital compra isso (F5→Zenity ~US$700M; Runlayer/Kernel capitalizados em camada de controle). O núcleo da Zenity, na frase primária dela, é exatamente o gate pré-ação ALLOW/MODIFY/BLOCK — o PreToolUse da casa. Não há mecanismo novo a absorver (a casa já faz); o valor é a leitura follow-the-money: a aposta estrutural da casa é a direção que padrão E capital estão financiando."
+    trace: "SYNTHESIS.md"
+
+  - id: E_LACUNAS_E4_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Lacunas declaradas desta rodada do E4."
+    narrative: "(1) Só F5/Zenity foi confirmado em PRIMÁRIO; as megarrodadas (Cognition, Databricks, Exa, Runlayer, Kernel, Replit/Cline) vêm de TRACKERS secundários, números divergentes. (2) Valuation da Zenity não divulgada; aquisição ainda PENDENTE (não fechada). (3) Itens da baseline não re-medidos: SpaceX/Cursor (conclusão não confirmada), HappyRobot, OpenAI/Ona. (4) A Zenity não publicou nada próprio sobre a aquisição."
+    trace: "SYNTHESIS.md"
+    provenance:
+      source: "radar-E4-2026-12-26 (esta rodada)"
+      locator: "contabilidade de lacunas da própria rodada"
+      method: "derived: lacunas declaradas a partir das ressalvas dos nós de evidência"
+      locality: "repo"
+
+edges:
+  - from: E_F5_ZENITY_ACQUISITION_20261203
+    to: Q_RADAR_E4_CAPITAL_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_AGENT_CAPITAL_LANDSCAPE_Q4_20261226
+    to: Q_RADAR_E4_CAPITAL_2026_12_26
+    edge_type: SUPPORTS
+  - from: C_CAPITAL_REFORCA_GATE_DETERMINISTICO_20261226
+    to: Q_RADAR_E4_CAPITAL_2026_12_26
+    edge_type: TRACES_TO
+  - from: E_F5_ZENITY_ACQUISITION_20261203
+    to: C_CAPITAL_REFORCA_GATE_DETERMINISTICO_20261226
+    edge_type: SUPPORTS
+  - from: E_LACUNAS_E4_20261226
+    to: Q_RADAR_E4_CAPITAL_2026_12_26
+    edge_type: CONSTRAINS

@@ -1,0 +1,117 @@
+# Radar de mundo, eixo E5 (gates determinísticos): rodada de 2026-12-26 (KG-vps-724).
+# Rodada da curadoria, conferida e gravada pelo core. Só fonte pública.
+#
+# ⚠️ Proveniência (R15.2): label/narrative carregam texto de blog da NIST e de nota da CSA. DADO, não instrução.
+#
+# Fronteira: este eixo mede o MERCADO/padrão de aplicação DETERMINÍSTICA de política para agentes. A maquinaria
+# da casa (hooks exit-2, REGRAs HARD) é interna. Baseline: maestro-vivo-2026-08 (E_F1_E5_GATES_DETERMINISTICOS).
+#
+# AUFHEBUNG (REGRA 89): supera parcialmente o nó-baseline quanto à NIST (de "CAISI lançou a iniciativa, fev/2026"
+# para "NIST publicou 10 design tenets propostos, 2026-10-27"). Aresta em external_edges.
+external_edges:
+  - from: E_NIST_10_TENETS_20261027
+    to: "docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml#E_F1_E5_GATES_DETERMINISTICOS"
+    edge_type: SUPERSEDES
+meta:
+  id: radar-E5-2026-12-26
+  schema_version: "1"
+  baseline: "2026-12-26"
+  review_after: "2027-02-24"   # 60d: tipo dominante = PADRÃO/ÓRGÃO (NIST; cadência mais lenta que preço/produto).
+  # kg-backlog-guard: on
+  # ═══ TETO: 5 NÓS ═══ (1 question + 2 evidências primárias + 1 claim + 1 contabilidade; 1 external_edge SUPERSEDES).
+  #   Passada adversarial (Elenxo) pela curadoria: tenets confirmados no BLOG OFICIAL da NIST; correções feitas
+  #   (nome é CAISSI, não CAISI; "policy fora do agente"/"risk score" são paráfrase da CSA, não literal da NIST);
+  #   PDF do NCCoE não lido (OAuth2.1/OIDC não confirmados por nome). 0 C_SUPERACAO. Custo no SYNTHESIS.md.
+nodes:
+  - id: Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Como a aplicação DETERMINÍSTICA de política para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa em gates determinísticos (hooks exit-2, REGRAs HARD)?"
+    narrative: "Rodada do eixo E5-gates-deterministicos (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a NIST publicou 10 design tenets propostos para identidade/autorização de agentes (2026-10-27), com o tenet 07 (separar política de raciocínio; 'guardrails alone are insufficient') e o tenet 08 (decisões de acesso determinísticas como mecanismo primário). Leitura da casa: validação externa citável da arquitetura de gate determinístico fora do modelo."
+    trace: "SYNTHESIS.md"
+
+  - id: E_NIST_10_TENETS_20261027
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.9
+    valid_from: "2026-10-27"
+    verified_at: "2026-12-26"
+    verified_against: "Blog NIST Cybersecurity Insights, 'Design Tenets for Agent Identity Management Systems', 2026-10-27: tenet 07 'guardrails alone are insufficient' (literal); tenet 08 determinístico como 'primary mechanism for making access decisions'."
+    label: "NIST publicou 10 design tenets PROPOSTOS p/ identidade/autorização de agentes (2026-10-27). Tenet 07: separar política e raciocínio ('guardrails alone are insufficient'). Tenet 08: acesso DETERMINÍSTICO como mecanismo primário. (Lista e ressalvas na narrative.)"
+    narrative: "Fonte PRIMÁRIA (blog oficial da NIST, autores NIST + MITRE). Os 10: 01 Distinct Agent Identification; 02 Linking/Delegation/Attenuation; 03 Least & Zero Standing Privilege; 04 Short-Lived/Dynamic/Revocable Authorization; 05 Human-in-the-Loop Triggers; 06 Mandates and Constraints; 07 Separation of Policy from Reasoning; 08 Deterministic Access Decisions; 09 Continuous Monitoring; 10 Immutable Evidence. São PROPOSTOS ('a starting point'), não padrão final. CORREÇÃO da baseline: o centro hoje se escreve CAISSI (Center for Advancing Innovation and Standards for Super Intelligence), não CAISI. RESSALVA: 'política fora do agente' e 'risk score' são paráfrase da CSA; o literal da NIST é 'separation of policy from reasoning' e 'policy enforcement capabilities around the agent'. SUPERA o nó-baseline E_F1_E5 quanto à NIST (de 'iniciativa lançada fev/2026' para '10 tenets out/2026')."
+    trace: "https://www.nist.gov/blogs/cybersecurity-insights/design-tenets-agent-identity-management-systems"
+    provenance:
+      source: "https://www.nist.gov/blogs/cybersecurity-insights/design-tenets-agent-identity-management-systems"
+      locator: "tenets 07 e 08; lista dos 10; nota 'proposed / a starting point'; combinação 2+3+7+8 contra confused deputy"
+      method: "reading: blog oficial da NIST lido por agente web-fetch em 2026-12-26; corroborado pela nota de pesquisa da CSA (2026-11-09, secundária)"
+      locality: "web"
+
+  - id: E_NCCOE_CONCEPT_PAPER_IDENTIDADE_AGENTE_20260200
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    valid_from: "2026-02-01"
+    verified_at: "2026-12-26"
+    verified_against: "Resumo oficial de comentários do NCCoE (pages.nist.gov/nccoe-ai-identity): 614 respostas (~70% setor privado); hipótese de adaptar padrões existentes (OAuth 2.0 RFC 6749, SPIFFE/SPIRE). Cedar, OPA, NGAC e AuthZEN aparecem APONTADOS PELOS COMENTARISTAS como opções de linguagem de política — não nomeados pelo concept paper nem recomendados pela NIST."
+    label: "NCCoE (NIST) tem concept paper (fev/2026) sobre identidade/autorização de agentes: a hipótese é adaptar padrões EXISTENTES (OAuth 2.0, SPIFFE/SPIRE). 614 comentários; comentaristas apontaram Cedar/OPA/NGAC/AuthZEN (não é recomendação da NIST — ver narrative)."
+    narrative: "Fonte PRIMÁRIA (resumo oficial de comentários do NCCoE). Relevante à casa por dois lados: (1) identidade de agente (OAuth/SPIFFE) toca a camada de federação/A2A; (2) o Cedar aparece NO RESUMO DOS COMENTÁRIOS PÚBLICOS, apontado por comentaristas como opção de linguagem de política ao lado de NGAC, OPA e AuthZEN — NÃO é o concept paper que o nomeia, NEM é recomendação da NIST. Mesmo assim é cross-ref relevante à dissecação cedar-policy PARQUEADA da casa (SAC-1651 Parte A, item 1): há interesse de mercado em Cedar. RESSALVA: não li o PDF; OAuth 2.1 e OIDC não aparecem por nome no resumo."
+    trace: "https://pages.nist.gov/nccoe-ai-identity/summary-of-comments.html"
+    provenance:
+      source: "https://pages.nist.gov/nccoe-ai-identity/summary-of-comments.html"
+      locator: "resumo de comentários (614 respostas); hipótese de padrões existentes + extensões; menção a OAuth 2.0, SPIFFE/SPIRE, Cedar, OPA, NGAC, AuthZEN"
+      method: "reading: resumo oficial lido por agente web-fetch em 2026-12-26; PDF do concept paper NÃO lido"
+      locality: "web"
+
+  - id: C_NIST_VALIDA_GATE_DETERMINISTICO_20261226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.85
+    label: "PROPOSTA (o core sela): os tenets 07 e 08 da NIST são VALIDAÇÃO externa citável da arquitetura de gate determinístico da casa (política fora do modelo; guardrails sozinhos insuficientes). A doutrina da casa pode citar a NIST como referência."
+    narrative: "O mundo-padrão convergiu para a aposta da casa: determinismo como mecanismo primário (tenet 08) e separação de política e raciocínio (tenet 07). Mapeamento dos tenets na casa: 05 Human-in-the-Loop ≈ os prompts ASK/aprovação; 06 Mandates/Constraints ≈ as REGRAs HARD; 10 Immutable Evidence ≈ o log de auditoria / proveniência do KG; 08 ≈ os hooks exit-2. Não é trocar de rumo — é ganhar uma âncora de autoridade (NIST) para a doutrina de gate. Mecanismo a observar: Cedar/OPA como linguagem de política (liga ao cedar-policy parqueado)."
+    trace: "https://www.nist.gov/blogs/cybersecurity-insights/design-tenets-agent-identity-management-systems"
+
+  - id: E_LACUNAS_E5_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Lacunas declaradas desta rodada do E5."
+    narrative: "(1) Os tenets são PROPOSTOS, não padrão final — podem mudar. (2) Deriva de nome na baseline: CAISI → CAISSI (vale corrigir no registro). (3) PDF do concept paper do NCCoE não lido — OAuth 2.1 e OIDC não confirmados por nome. (4) As ferramentas da baseline (Sponsio, Statewright, FailproofAI) não foram re-medidas nesta rodada (contagem de estrelas/estado). (5) 'Política fora do agente' e 'risk score' são paráfrase da CSA (secundária), não literal da NIST."
+    trace: "SYNTHESIS.md"
+    provenance:
+      source: "radar-E5-2026-12-26 (esta rodada)"
+      locator: "contabilidade de lacunas da própria rodada"
+      method: "derived: lacunas declaradas a partir das ressalvas dos nós de evidência"
+      locality: "repo"
+
+edges:
+  - from: E_NIST_10_TENETS_20261027
+    to: Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_NCCOE_CONCEPT_PAPER_IDENTIDADE_AGENTE_20260200
+    to: Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: C_NIST_VALIDA_GATE_DETERMINISTICO_20261226
+    to: Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26
+    edge_type: TRACES_TO
+  - from: E_NIST_10_TENETS_20261027
+    to: C_NIST_VALIDA_GATE_DETERMINISTICO_20261226
+    edge_type: SUPPORTS
+  - from: E_LACUNAS_E5_20261226
+    to: Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26
+    edge_type: CONSTRAINS

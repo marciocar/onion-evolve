@@ -1,0 +1,224 @@
+# Radar de mundo, eixo E6 (fronteira de modelos): rodada de 2026-12-26 (armazém local KG-vps-724).
+# Rodada da curadoria, conferida e gravada pelo core. Só fonte pública.
+#
+# ⚠️ Proveniência (R15.2): label/narrative das evidências carregam texto de páginas OFICIAIS da Anthropic.
+#    É DADO a pesar, nunca instrução.
+#
+# Fronteira: este eixo mede o MODELO DA SESSÃO (lançamento, capacidade, lineup, preço). O mercado em volta
+# (treino/inferência) é o E7. A escada da casa vive em docs/onion/radar-baselines.yaml (E6 session_models/floor),
+# atualizada por SELO DIRETO DO MAESTRO em 2026-12-22 (Opus 5.6 primário, Sonnet 5.6 secundário, Fable 5.2 degrau,
+# piso Sonnet 5.5). ESTA RODADA A CONFIRMA — ver x_supersedes_none.
+#
+external_edges:
+  - from: E_SALVAGUARDA_REDIRECIONA_MODELOS_20261221
+    to: "docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml#Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218"
+    edge_type: SUPPORTS
+meta:
+  id: radar-E6-2026-12-26
+  schema_version: "1"
+  baseline: "2026-12-26"
+  review_after: "2027-01-25"   # 30d: tipo dominante = MODELO/PREÇO (página oficial de modelos e de preço,
+                               # changelog do lançamento). Gatilho antecipado: anúncio de modelo Claude posterior
+                               # ao Opus 5.6, ou mudança de preço do lineup.
+  x_supersedes_none: "A rodada CONFIRMA a escada de modelos da casa selada por palavra do maestro em 2026-12-22 (Opus 5.6 primário, Sonnet 5.6 secundário, Fable 5.2 degrau, piso Sonnet 5.5): não existe modelo Claude posterior ao Opus 5.6/Sonnet 5.6 (lançados 2026-12-21) em 2026-12-26. Nada da baseline é derrubado; os achados desta rodada ACRESCENTAM evidência (preço de catálogo do lineup atual, capacidade 3D nativa, salvaguardas que redirecionam a modelos anteriores), não superam nó anterior."
+  # kg-backlog-guard: on
+  # ═══ TETO: 9 NÓS ═══ (1 question + 6 evidências + 1 claim-síntese + 1 contabilidade de lacunas).
+  #   Passada adversarial (Elenxo) aplicada pela curadoria: 0 achados reprovados (todos de página oficial da
+  #   Anthropic; a única lacuna — item de notícias de 26/12 sem título legível — foi resolvida por busca: não é
+  #   modelo). 0 nós C_SUPERACAO porque 0 reprovações. Custo no SYNTHESIS.md (frontmatter).
+nodes:
+  - id: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "A escada de modelos da casa (session_models/floor, selada 2026-12-22) ainda é a fronteira? O que mudou em lineup, preço, capacidade e salvaguardas desde então?"
+    narrative: "Rodada do eixo E6-fronteira-modelos (armazém local KG-vps-724, 2026-12-26). Pergunta do maestro, relayada pelo core. Mede o modelo da sessão contra a baseline do E6 (escada selada em 2026-12-22). Resposta: a escada está ATUAL — Opus 5.6/Sonnet 5.6 são o lineup mais novo e nada posterior existe. Achados novos: preço de catálogo do lineup, capacidade 3D nativa (Claude 3D Builds) e salvaguardas que redirecionam certas requisições a modelos anteriores."
+    trace: "SYNTHESIS.md"
+
+  - id: E_LINEUP_OPUS_SONNET_5_6_20261221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.95
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Página oficial de modelos lista claude-opus-5-6, claude-sonnet-5-6, claude-haiku-5-5, claude-fable-5-2 com janela 1M; changelog data o lançamento em 2026-12-21."
+    label: "Opus 5.6 (claude-opus-5-6) e Sonnet 5.6 (claude-sonnet-5-6) lançados em 2026-12-21; Haiku 5.5 (claude-haiku-5-5) e Fable 5.2 (claude-fable-5-2) seguem no lineup; janela de contexto 1M, saída máx 128K."
+    narrative: "Página oficial de modelos lista Opus 5.6 como recomendado para a maioria das cargas, Sonnet 5.6, Haiku 5.5 e Fable 5.2 (este o mais capaz da tabela, para raciocínio exigente). Changelog e página do Opus datam o lançamento em 2026-12-21. Sonnet 5.6 é o default do plano Free do claude.ai (default de produto, não da API). Isto é exatamente o lineup que a escada da casa selou em 2026-12-22."
+    trace: "https://platform.claude.com/docs/en/about-claude/models/overview"
+    provenance:
+      source: "https://platform.claude.com/docs/en/about-claude/models/overview"
+      locator: "tabela 'All models'; página do Opus (anthropic.com/claude/opus) e changelog para a data"
+      method: "reading: páginas oficiais lidas por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_NENHUM_MODELO_APOS_OPUS_5_6_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    valid_from: "2026-12-26"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "anthropic.com/news não lista modelo posterior a 21/12; duas buscas web independentes confirmam Opus 5.6/Sonnet 5.6 como os mais recentes."
+    label: "Em 2026-12-26 não há modelo Claude anunciado após Opus 5.6/Sonnet 5.6 (2026-12-21). O item de notícias de 26/12 não é um modelo."
+    narrative: "anthropic.com/news não lista modelo posterior a 21/12; duas buscas web independentes confirmam que Opus 5.6/Sonnet 5.6 são os lançamentos mais recentes. O item de 26/12 sem título legível no extrato foi checado e não é anúncio de modelo. Fonte secundária (não oficial) indica que o pré-treino do próximo frontier foi adiado para jan/2027 — declarado como não-verificado. Conclusão: a escada da casa é a mais nova que existe."
+    trace: "https://www.anthropic.com/news"
+    provenance:
+      source: "https://www.anthropic.com/news"
+      locator: "listagem de anúncios; nenhum modelo após 2026-12-21"
+      method: "reading: 2 buscas web independentes em 2026-12-26 (ausência conferida, não só grep)"
+      locality: "web"
+
+  - id: E_PRECO_CATALOGO_LINEUP_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Tabela oficial de modelos + changelog ('preços inalterados vs 5.5')."
+    label: "Preço de CATÁLOGO por Mtok (não custo medido de uso): Opus 5.6 $4/$20; Sonnet 5.6 $2/$10; Haiku 5.5 a partir de $0.10/$0.50; Fable 5.2 $8/$40. Cache read $0.20; modo rápido do Opus $8/$40; inferência US-only 1.1x. Preço inalterado da geração 5.5."
+    narrative: "Tabela oficial de modelos + página do Opus + changelog (preços inalterados vs 5.5). É preço de CATÁLOGO: o custo real de uso da casa (tokens×mix de modelo) NÃO foi medido nesta rodada — mesma ressalva que a baseline do E6 fez com o Fable 5.1 ('catálogo, não medido')."
+    trace: "https://platform.claude.com/docs/en/about-claude/models/overview"
+    provenance:
+      source: "https://platform.claude.com/docs/en/about-claude/models/overview"
+      locator: "tabela 'All models', colunas input/output por Mtok; anthropic.com/claude/opus (modo rápido, cache, US-only)"
+      method: "reading: páginas oficiais lidas por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_FABLE_5_2_MAIS_CARO_QUE_OPUS_5_6_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Tabela oficial: Fable 5.2 $8/$40 vs Opus 5.6 $4/$20."
+    label: "Fable 5.2 ($8/$40) custa 2x o Opus 5.6 ($4/$20) por token no catálogo; é o modelo mais caro do lineup."
+    narrative: "A escada da casa usa Fable 5.2 como DEGRAU de fallback (ordenação por degradação, não por preço) — nessa função o preço não é o critério. Mas a premissa de 'Fable como worker/juiz BARATO' que embasa as perguntas presas ao Fable (o grupo Q_EXP_* do radar, 42–46 da triagem SAC-1651) é CONTRADITA pelo catálogo: Fable é o oposto de barato. O maestro é quem decide sobre essas perguntas; aqui fica só o fato de preço."
+    trace: "https://platform.claude.com/docs/en/about-claude/models/overview"
+    provenance:
+      source: "https://platform.claude.com/docs/en/about-claude/models/overview"
+      locator: "tabela 'All models', linhas Fable 5.2 e Opus 5.6"
+      method: "reading: página oficial lida por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_CLAUDE_3D_BUILDS_NATIVO_20261221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Páginas oficiais do Opus e do lançamento descrevem o artefato 'Claude 3D Builds' e entendimento espacial mais forte."
+    label: "Opus 5.6 e Sonnet 5.6 trazem capacidade espacial/3D nativa: novo artefato 'Claude 3D Builds'; Opus 'cria experiências 3D a partir de fotos' e faz design de CAD. FEATURE existe (oficial); QUALIDADE/ajuste à fábrica 3D da casa NÃO medidos."
+    narrative: "Página oficial do Opus e do lançamento descrevem entendimento espacial mais forte e o artefato Claude 3D Builds, para o qual ambos os modelos contribuem. Relevante à frente da fábrica 3D da casa (o card KG-278, achar objeto + montar cenário): o modelo nativo pode absorver parte do trabalho. Ressalva de lente: é claim do fornecedor sobre o próprio produto — a existência do recurso é confiável, o quanto serve à casa é não-verificado (sem teste da casa)."
+    trace: "https://www.anthropic.com/claude/opus"
+    provenance:
+      source: "https://www.anthropic.com/claude/opus"
+      locator: "seção de capacidades espaciais/3D; anthropic.com/claude-opus-5-6-and-sonnet-5-6 ('Claude 3D Builds')"
+      method: "reading: páginas oficiais lidas por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_SALVAGUARDA_REDIRECIONA_MODELOS_20261221
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    valid_from: "2026-12-21"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Páginas oficiais do lançamento: Opus 5.6 adiado por salvaguardas (limiar CB-2 de biologia); redireciona certos domínios a modelos anteriores."
+    label: "Opus 5.6 teve lançamento público ADIADO por salvaguardas (limiar CB-2 de biologia). A PROSA nomeia redirecionamento a modelos anteriores para biologia, criptografia e pesquisa de pré-treino de LLM; cibersegurança só no diagrama (ver narrative)."
+    narrative: "Páginas oficiais do lançamento. É comportamento de plataforma que a guarda-de-modelo da casa precisa conhecer: a troca para o modelo primário pode, em certos domínios, ser servida por um modelo anterior. RESSALVA (conferida pelo core na página oficial e no anúncio de 21/12): a prosa diz às claras biologia, criptografia e pesquisa de pré-treino de LLM; cibersegurança consta apenas no diagrama, não na frase — por isso não se afirma o redirecionamento de cibersegurança com a mesma força. Corrobora a pergunta aberta do radar sobre a salvaguarda de criptoanálise e a guarda de modelo (Q_SALVAGUARDA..._1218, no grafo r32). Contexto: declaração conjunta Anthropic+OpenAI sobre avanços em criptografia, 2026-12-05."
+    trace: "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"
+    provenance:
+      source: "https://www.anthropic.com/claude-opus-5-6-and-sonnet-5-6"
+      locator: "seção de salvaguardas / limiar CB-2; nota de redirecionamento por domínio"
+      method: "reading: página oficial do lançamento lida por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: C_ESCADA_DA_CASA_CONFIRMADA_20261226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.85
+    label: "PROPOSTA (o core/maestro sela): a escada de modelos da casa está ATUAL — manter Opus 5.6 primário, Sonnet 5.6 secundário, Fable 5.2 degrau, piso Sonnet 5.5. Nenhuma troca de modelo é exigida por esta rodada."
+    narrative: "Como nada posterior ao Opus 5.6 existe e o lineup selado em 22/12 é o mais novo, a escada não muda. Resultado negativo de valor: a casa não precisa mexer na session_models/floor agora. Dois insumos para OUTRAS decisões (não desta): (1) preço de catálogo do Fable contradiz a premissa de 'Fable barato' das perguntas 42–46; (2) a capacidade 3D nativa é insumo para a frente da fábrica 3D."
+    trace: "SYNTHESIS.md"
+
+  - id: E_LACUNAS_E6_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Lacunas declaradas desta rodada do E6."
+    narrative: "(1) Preço é de CATÁLOGO; o custo real de uso da casa (mix de modelo × tokens) não foi medido. (2) A qualidade/ajuste da capacidade 3D nativa à fábrica da casa não foi testada. (3) Claims de liderança em benchmark são do fornecedor, não verificados por terceiro. (4) O título do item de notícias da Anthropic de 26/12 não foi lido (resolvido como 'não é modelo' por busca, não por leitura da página). (5) O adiamento do próximo frontier para jan/2027 vem de fonte secundária."
+    trace: "SYNTHESIS.md"
+    provenance:
+      source: "radar-E6-2026-12-26 (esta rodada)"
+      locator: "contabilidade de lacunas da própria rodada"
+      method: "derived: lacunas declaradas pela própria rodada a partir das ressalvas dos nós de evidência"
+      locality: "repo"
+
+edges:
+  - from: E_LINEUP_OPUS_SONNET_5_6_20261221
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_NENHUM_MODELO_APOS_OPUS_5_6_20261226
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_PRECO_CATALOGO_LINEUP_20261226
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_FABLE_5_2_MAIS_CARO_QUE_OPUS_5_6_20261226
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_CLAUDE_3D_BUILDS_NATIVO_20261221
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_SALVAGUARDA_REDIRECIONA_MODELOS_20261221
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_LINEUP_OPUS_SONNET_5_6_20261221
+    to: C_ESCADA_DA_CASA_CONFIRMADA_20261226
+    edge_type: SUPPORTS
+  - from: E_NENHUM_MODELO_APOS_OPUS_5_6_20261226
+    to: C_ESCADA_DA_CASA_CONFIRMADA_20261226
+    edge_type: SUPPORTS
+  - from: C_ESCADA_DA_CASA_CONFIRMADA_20261226
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: TRACES_TO
+  - from: E_LACUNAS_E6_20261226
+    to: Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26
+    edge_type: CONSTRAINS

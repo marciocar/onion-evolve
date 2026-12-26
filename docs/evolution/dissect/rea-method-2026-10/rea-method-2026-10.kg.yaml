@@ -6,7 +6,7 @@ meta:
   x_dissect_scope: ".claude/commands/meta/dissect.md,.claude/commands/meta/forge.md,.claude/commands/meta/drive.md,.claude/commands/meta/kg-freshness.md,.claude/validation/dissect-plans.sh"
   x_dissect_family: B
   baseline: "2026-10-16"
-  review_after: "2026-11-15"   # 30d: ferramenta (cadência da doutrina), o MESMO prazo da dissecação de origem
+  review_after: "2027-01-25"   # gatilhos medidos em 2026-12-26: o critério segue em 2 planos, os mesmos de 16/11, e nenhum worker devolve probe
   # kg-backlog-guard: on
   # ═══ TETO: 4 NÓS. Triagem fechada: cresce só quando um dos dois gatilhos disparar e reabrir a dissecação. ═══
   #

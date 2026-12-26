@@ -3,7 +3,7 @@ meta:
   schema_version: "1"
   x_dissect_tool: superpowers
   baseline: "2026-11-04"
-  review_after: "2026-12-04"   # 30d: ferramenta/licenca; revisao por delta na curadoria em 2026-11-04
+  review_after: "2027-01-25"   # gatilhos medidos em 2026-12-26: o critério dá 0, e nenhum worker devolve probe
   # kg-backlog-guard: on
   # ═══ TETO: 5 NÓS. Triagem fechada: cresce só quando um dos dois gatilhos disparar e reabrir a dissecação (o 5º é a re-medida da superação, 2026-10-27). ═══
   #

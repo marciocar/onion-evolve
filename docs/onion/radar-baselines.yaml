@@ -6,12 +6,13 @@
 # `descartes:` = findings reprovados pelo juiz na rodada (lacuna com granularidade por eixo).
 axes:
   - id: E1-kg-agente
-    last_run: 2026-08-31
-    descartes: "3/9"
-    kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
+    last_run: 2026-12-26
+    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    kg: docs/evolution/research/radar-E1-2026-12-26/radar-E1-2026-12-26.kg.yaml
   - id: E2-self-improving
-    last_run: 2026-08-31
-    kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
+    last_run: 2026-12-26
+    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    kg: docs/evolution/research/radar-E2-2026-12-26/radar-E2-2026-12-26.kg.yaml
   - id: E3-claude-code-delta
     last_run: 2026-12-18
     cc_version: "2.1.352"   # versão do Claude Code na rodada (processo E disco) — instalada ≠ esta ⇒ SOFT "estratégia pode ter drift"
@@ -24,13 +25,15 @@ axes:
                             # do SDK do bridge segue na SAC-628. Três SUPERSEDES sobre a r30.
     kg: docs/evolution/research/radar-E3-2026-12-18-r32/radar-E3-2026-12-18-r32.kg.yaml
   - id: E4-capital
-    last_run: 2026-08-31
-    kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
+    last_run: 2026-12-26
+    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    kg: docs/evolution/research/radar-E4-2026-12-26/radar-E4-2026-12-26.kg.yaml
   - id: E5-gates-deterministicos
-    last_run: 2026-08-31
-    kg: docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml
+    last_run: 2026-12-26
+    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    kg: docs/evolution/research/radar-E5-2026-12-26/radar-E5-2026-12-26.kg.yaml
   - id: E6-fronteira-modelos
-    last_run: 2026-09-02
+    last_run: 2026-12-26
     cc_version: "2.1.257"
     # Modelos da escada da SESSAO — lido pela guarda PreModelSwitch (premodelswitch-guard.sh). Desde 2026-12-22
     # (KG-365, palavra do maestro «Libera e corrige») a guarda NAO VETA: toda troca passa e fica no log. Modelo
@@ -67,8 +70,8 @@ axes:
     # sobe de claude-sonnet-5 para claude-sonnet-5-5 (Sonnet 5.5, o Sonnet atual da plataforma). A REGRA 70
     # barrou o 1o commit, que mudava so o fallbackModel do settings.json: a projecao andou sem a fonte.
     session_floor: claude-sonnet-5-5   # piso: so por fallback; degradacao visivel (o Sonnet 5.6 subiu a secundario em 2026-12-22)
-    descartes: "4/25 estratégias reprovadas pelo juiz Elenxo (itens 1, 3, 18, 25) + 3 contagens corrigidas; preço do Fable 5.1 = catálogo, não medido"
-    kg: docs/evolution/research/fable-5-1-superacao-2026-09/fable-5-1-superacao-2026-09.kg.yaml
+    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    kg: docs/evolution/research/radar-E6-2026-12-26/radar-E6-2026-12-26.kg.yaml
   - id: E7-treino-inferencia
     # ABERTO SEM RODAR (decisão do maestro, 2026-10-26, por pergunta com opções: «Novo eixo E7 + registrar
     # o achado»). Escopo: a TRAJETÓRIA DO MERCADO de treino e inferência — treino próprio, retreino e
@@ -88,6 +91,6 @@ axes:
     # 1ª RODADA (2026-10-27, maestro, modo primárias, run wf_2be7b5c9-f34): selada como BASELINE DATADA, não
     # como trajetória (um ponto por série; meta.x_supersedes_none no grafo). Confirma e data o nó do corpus
     # E_OPENAI_SELF_SERVE_FINETUNE_SUNSET_2026 por quatro arestas SUPPORTS. Sai o never_run, entram a data e o kg.
-    last_run: 2026-10-27
-    descartes: "8/38 afirmações rejeitadas na ancoragem (7 exageradas, 1 não encontrada), 7 delas com superação; 15/31 objeções do Elenxo sobrevivem"
-    kg: docs/evolution/research/radar-E7-2026-10-27/radar-E7-2026-10-27.kg.yaml
+    last_run: 2026-12-26
+    descartes: "0 reprovados na passada da própria curadoria (não houve juiz separado); lacunas no nó E_LACUNAS da rodada"
+    kg: docs/evolution/research/radar-E7-2026-12-26/radar-E7-2026-12-26.kg.yaml

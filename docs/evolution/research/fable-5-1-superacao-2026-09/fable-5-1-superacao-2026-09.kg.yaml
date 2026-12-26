@@ -339,7 +339,9 @@ nodes:
   - id: Q_READONLY_CLAUSE_E_DEFEITO_DE_ESPEC
     node_type: question
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "respondida: a cláusula em .claude/commands/meta/kg-freshness.md hoje diz «chamar endpoint que muda estado». Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 3
     confidence: 0.75
     label: 'NAO E CASO DE MODELO: a clausula READ-ONLY do kg-freshness confunde POST com MUTACAO (pedir token por client_credentials e leitura semantica) — 2 de 4 nos parciais travaram assim (kg-freshness-dogfood:142). Cura = reescrever a clausula ("muda estado duravel" != "usa verbo POST"), nao trocar tier. Prova: re-rodar E_pull_endpoint_works e E_p9_complete com a clausula reescrita e o MESMO tier — se destravarem, a causa era espec. GATILHO: proximo PR que tocar kg-freshness.md.'

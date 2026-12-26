@@ -266,3 +266,45 @@ items:
     what: Linguagem de política Cedar; dissecada, com proposta de parquear ainda aberta e revisão vencida em 2026-10-31.
     evidence: docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml#D_CEDAR_1001
     last_verified: 2026-12-24
+  - id: conductor
+    kind: tool
+    ring: emerging
+    owner: core
+    what: Conductor; veredito absorver, e a absorção espera o selo do maestro.
+    evidence: docs/evolution/dissect/conductor-2026-10/conductor-2026-10.kg.yaml#D_CONDUCTOR_1011
+    last_verified: 2026-12-26
+  - id: anarlog
+    kind: tool
+    ring: emerging
+    owner: core
+    what: Captura local de reunião; veredito costurar, à espera do teste de export consentido.
+    evidence: docs/evolution/dissect/anarlog-2026-10/anarlog-2026-10.kg.yaml#D_ANARLOG_2610
+    last_verified: 2026-12-26
+  - id: vexa
+    kind: tool
+    ring: emerging
+    owner: core
+    what: Transcrição de reunião com nome de quem fala; veredito costurar, Meet por teste consentido e Teams parado na issue 1795 do projeto.
+    evidence: docs/evolution/dissect/vexa-2026-10/vexa-2026-10.kg.yaml#D_VEXA_2610
+    last_verified: 2026-12-26
+  - id: chatgpt-intelligent-ui
+    kind: pattern
+    ring: emerging
+    owner: core
+    what: Painel interativo do /meta:decide como Artifact; veredito costurar, peça já feita e revisão do mercado vencida.
+    evidence: docs/evolution/dissect/intelligent-ui-2026-10/intelligent-ui-2026-10.kg.yaml#D_INTELLIGENT_UI_1021
+    last_verified: 2026-12-26
+  - id: cortex
+    kind: tool
+    ring: emerging
+    owner: core
+    what: Peças do Cortex; três a costurar, três em espera e três rejeitadas, pelo selo de 2026-10-27.
+    evidence: docs/evolution/dissect/cortex-2026-10/cortex-2026-10.kg.yaml#D_CORTEX_PECAS_SELADAS_COMO_MEDIDO_1027
+    last_verified: 2026-12-26
+  - id: duolingo-actor
+    kind: pattern
+    ring: emerging
+    owner: core
+    what: O Duolingo como ator de mercado, acompanhado a cada trimestre; nada dele roda aqui.
+    evidence: docs/evolution/dissect/duolingo-actor-2026-10/duolingo-actor-2026-10.kg.yaml#Q_DUOLINGO_REVISITA_CARTA_3T_2026
+    last_verified: 2026-12-26
