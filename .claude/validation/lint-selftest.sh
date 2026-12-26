@@ -88941,6 +88941,11 @@ run_pulse_share_selftests() {
   _out="$(LC_ALL=C python3 -I "${helper}" --selftest 2>&1)" || _rc=$?
   if [ "${_rc}" -eq 0 ]; then record_pass "pulse_share: selftest ($(printf '%s\n' "${_out}" | tail -1))"
   else record_fail "pulse_share: selftest" "$(grep -m3 '✗' <<< "${_out}" | tr '\n' ' ')"; fi
+  # a prova de ocupada é um texto só: se o envio e a cena divergirem, o posto da outra máquina nunca diria que trabalha
+  if [ -n "$(sed -n 's/^BUSY_NOTE = \("[^"]*"\).*/\1/p' "${helper}")" ] && [ "$(sed -n 's/^BUSY_NOTE = \("[^"]*"\).*/\1/p' "${helper}")" = \
+       "$(sed -n 's/^BUSY_NOTE = \("[^"]*"\).*/\1/p' "${REPO_ROOT}/.claude/utils/scene/adapter_baton_pulse.py")" ]; then
+    record_pass "pulse_share: o texto que prova a ocupada é o mesmo no envio e na cena"
+  else record_fail "pulse_share: BUSY_NOTE" "o envio e a cena leem textos diferentes"; fi
   tmp="$(mktemp -d)" || { record_fail "pulse_share" "mktemp falhou"; return; }
   while IFS='~' read -r _name _case _from _to; do
     [ -n "${_name}" ] || continue
@@ -88972,6 +88977,11 @@ o aviso de sessões não medidas~DEGRADED, a palavra que a cena lê~if d["measur
 o modo legível do retrato~consegue ler o retrato~os.chmod(tmp, 0o644)~pass
 a recusa de sessões num retrato não medido~se diz não medido: schema~if not d["measured"] and (d["sessions"] or d["others"]):~if False:
 o filtro da máquina de origem~só as sessões desta máquina~ or r.get("host") != host:~:
+o campo ocupada desligado~sem --busy o campo não sai~        if busy:~        if True:
+a prova no lugar certo~na dúvida não~.split(" · ")[1:2] == [BUSY_NOTE]~.count(BUSY_NOTE) > 0
+a recusa do que não é sim ou não~recusa busy que não é~if type(s.get("busy", False)) is not bool:~if False:
+o retrato antigo aceito~o que o pack escreve o receive aceita~set(s) - {"busy"} != {"repo", "class", "idle_min"}~set(s) != {"repo", "class", "idle_min", "busy"}
+a dúvida do retrato antigo~entra e fica na dúvida~if s.get("busy") else ""~if s.get("busy", True) else ""
 MUT
   rm -r -- "${tmp}"
 }

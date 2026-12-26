@@ -9,6 +9,8 @@ Este arquivo não abre rede, não usa chave e não agenda nada: quem liga as dua
 
 O QUE VIAJA: a hora da medida, se as sessões foram medidas, e por sessão {repo, classe, minutos parada}; das que estão
 fora da lista REPOS, só a contagem. Nome e id de sessão, fila, detalhe, caminho, PR e nome da máquina não saem.
+O campo `busy` (sim ou não: ocupada agora) está pronto e DESLIGADO: só `pack --busy` o escreve, e nada aqui o chama assim.
+Ligar aumenta o que viaja: é decisão do maestro. O recebedor já o aceita; sem o campo, a cena fica na dúvida.
 
 QUEM MANDA EM QUÊ. --machine e --dir vêm da linha da chave na máquina de destino, nunca do conteúdo nem do comando que
 o cliente pede. O recebedor recusa inteiro, nunca corta nem conserta: o último retrato bom fica e envelhece sozinho.
@@ -35,6 +37,7 @@ import time
 REPOS = {"onion-evolve": "onion-evolve", "onion-factory-viz": "onion-factory", "onion-factory": "onion-factory",
          "onion-construction": "onion-construction"}
 CLASSES = ("ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QUEUE", "PARKED", "UNREACHABLE", "PARK_UNMEASURED")
+BUSY_NOTE = "harness: busy"   # o campo do baton-pulse.sh que prova a ocupada; a cena lê o mesmo (adapter_baton_pulse.py)
 MAX_BYTES, MAX_SESSIONS, MAX_COUNT, FUTURE_S = 16384, 50, 1_000_000, 120
 MACHINE_RE = re.compile(r"(?=.{1,63}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")   # a mesma régua do adaptador da cena: vira nome de arquivo
 HEAD = "kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost"
@@ -50,7 +53,7 @@ def state_home():
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "onion")
 
 
-def pack(tsv, host):
+def pack(tsv, host, busy=False):
     # só o \n separa linhas: splitlines() também parte em U+2028 e \x85, que o nome de uma sessão pode trazer, e a
     # sessão partida sumia sem ser contada
     with open(tsv, encoding="utf-8", newline="\n") as fh:
@@ -74,6 +77,8 @@ def pack(tsv, host):
             continue
         idle = r.get("idle_min") or ""
         sessions.append({"repo": name, "class": r["class"], "idle_min": min(int(idle), MAX_COUNT) if re.fullmatch(r"[0-9]{1,9}", idle) else None})
+        if busy:
+            sessions[-1]["busy"] = (r.get("detail") or "").split(" · ")[1:2] == [BUSY_NOTE]
     return {"v": 1, "measured_at": measured_at, "measured": measured, "sessions": sessions, "others": others}
 
 
@@ -104,13 +109,15 @@ def check(raw, now):
     if not d["measured"] and (d["sessions"] or d["others"]):
         raise Refused("schema")
     for s in d["sessions"]:
-        if not isinstance(s, dict) or set(s) != {"repo", "class", "idle_min"}:
+        if not isinstance(s, dict) or set(s) - {"busy"} != {"repo", "class", "idle_min"}:
             raise Refused("schema")
         if not isinstance(s["repo"], str) or s["repo"] not in REPOS.values():   # a lista fechada vale nos dois lados
             raise Refused("repo-name")
         if s["class"] not in CLASSES if isinstance(s["class"], str) else True:
             raise Refused("class")
         if s["idle_min"] is not None and not _is_count(s["idle_min"]):
+            raise Refused("schema")
+        if type(s.get("busy", False)) is not bool:
             raise Refused("schema")
     if d["measured_at"] > now + FUTURE_S:
         raise Refused("future")
@@ -121,7 +128,8 @@ def to_tsv(d, machine):
     out = [HEAD]
     for i, s in enumerate(d["sessions"], 1):
         idle = "" if s["idle_min"] is None else str(s["idle_min"])
-        out.append("\t".join(("session", f"{machine}-{i}", s["class"], s["repo"], idle, "", "share", "", machine)))
+        out.append("\t".join(("session", f"{machine}-{i}", s["class"], s["repo"], idle, "", "share",
+                              f"sessão · {BUSY_NOTE}" if s.get("busy") else "", machine)))
     if d["others"]:
         out.append("\t".join(("gap", "other-sessions", "-", "-", "", str(d["others"]), "share", "outras sessões", machine)))
     out.append("\t".join(("measure", "sessions", "MEASURED" if d["measured"] else "DEGRADED", "-", "", "", "-", "—", machine)))
@@ -188,13 +196,14 @@ def main(argv):
     a.add_argument("--tsv", default=os.path.join(os.environ.get("BATON_STATE_DIR") or os.path.join(state_home(), "baton"),
                                                  "pulse-latest.tsv"))
     a.add_argument("--host", default=socket.gethostname())
+    a.add_argument("--busy", action="store_true", help="manda também se a sessão está ocupada (desligado: ver o cabeçalho)")
     a = sub.add_parser("receive")
     a.add_argument("--machine", required=True)
     a.add_argument("--dir", default=os.path.join(state_home(), "pulse-remote"))
     o = p.parse_args(argv)
     try:
         if o.cmd == "pack":
-            text = json.dumps(pack(o.tsv, o.host), separators=(",", ":"))
+            text = json.dumps(pack(o.tsv, o.host, o.busy), separators=(",", ":"))
             check(text.encode(), time.time())   # não manda o que o outro lado recusaria
             print(text)
         else:
@@ -264,15 +273,20 @@ def selftest():
         case("nada de id, nome, detalhe, PR ou máquina", not any(w in text for w in ("secreto", "box-a", "#1", "fila")))
         case("a hora é a da medida", d.get("measured_at") == now - 90)
         case("o que o pack escreve o receive aceita", send(text.encode())[0] == 0 and "outras sessões" in read(out))
-        def packed(*lines):
+        def packed(*lines, flags=()):
             with open(tsv, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("\n".join((HEAD,) + lines + ("\t".join(rows[-1]),)) + "\n")
-            code, text = run(["pack", "--tsv", tsv, "--host", "box-a"])
+            code, text = run(["pack", "--tsv", tsv, "--host", "box-a", *flags])
             return (code, json.loads(text)) if code == 0 else (code, text)
 
         odd = [packed("\t".join(rows[0]).replace("fila", f"a{c}b")) for c in ("\x85", "\r", "\x0c", "\u2028")]
         case("separador de linha exótico no detalhe não some com a sessão",
              all(code == 0 and len(p["sessions"]) == 1 and p["others"] == 0 for code, p in odd))
+        told = ["\t".join(rows[0]).replace("nome-secreto · fila", t) for t in
+                (f"n · {BUSY_NOTE} · fila", "n · atividade há 2min", f"n · x · {BUSY_NOTE}", BUSY_NOTE, "")]
+        case("sem --busy o campo não sai, nem da sessão ocupada", all("busy" not in x for x in packed(*told)[1]["sessions"]))
+        case("com --busy sai só sim ou não, e na dúvida não",
+             [x["busy"] for x in packed(*told, flags=("--busy",))[1]["sessions"]] == [True, False, False, False, False])
         case("linha de sessão com coluna a menos recusa", packed("session\tx\tACTIVE") == (3, "refused bad-row"))
         case("o pack não manda o que o receive recusaria", packed(*["\t".join(rows[0])] * (MAX_SESSIONS + 1)) == (3, "refused too-many"))
         case("minutos demais ficam no teto", packed("\t".join(rows[0]).replace("\t3\t", "\t2000000\t"))[1]["sessions"][0]["idle_min"] == MAX_COUNT)
@@ -316,11 +330,21 @@ def selftest():
                 ("hora do futuro", "future", msg(measured_at=now + 3600))):
             case(f"recusa {name}: {code}, e o último bom fica",
                  send(data) == (3, f"refused {code}") and read(out) == good and int(os.stat(out).st_mtime) == now - 50)
+        for bad in ("true", 1, 0, None, [], {}):
+            case(f"recusa busy que não é sim ou não ({bad!r})",
+                 send(msg(measured_at=now - 40, sessions=[dict(one, busy=bad)])) == (3, "refused schema") and read(out) == good)
         lines = read(log).splitlines()
-        case("o log da recusa tem só hora e código", len(lines) == 18
+        case("o log da recusa tem só hora e código", len(lines) == 24
              and all(re.fullmatch(r"\d+ [a-z-]+", ln) for ln in lines))
         case("sessões não medidas chegam como DEGRADED, a palavra que a cena lê",
              send(msg(measured_at=now - 35, measured=False, sessions=[]))[0] == 0 and "measure\tsessions\tDEGRADED\t" in read(out))
+        cell = {}
+        for i, (key, extra) in enumerate((("antigo", {}), ("sim", {"busy": True}), ("não", {"busy": False}))):
+            code = send(msg(measured_at=now - 34 + i, sessions=[dict(one, **extra)]))[0]
+            cell[key] = (code, read(out).splitlines()[1].split("\t")[7])
+        case("o retrato antigo, sem o campo, entra e fica na dúvida", cell["antigo"] == (0, ""))
+        case("o sim chega como a prova que a cena lê, e o não chega vazio",
+             cell["sim"] == (0, f"sessão · {BUSY_NOTE}") and cell["não"] == (0, ""))
         os.utime(out, (now + 9000, now + 9000))
         case("arquivo com hora do futuro não trava o próximo envio", send(msg(measured_at=now - 30))[0] == 0)
         mute = subprocess.Popen([sys.executable, "-I", me, "receive", "--machine", "notebook", "--dir", box], stdin=subprocess.PIPE,
