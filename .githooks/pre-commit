@@ -103,7 +103,9 @@ _ORPHAN_WATCH="${REPO_ROOT}/.claude/validation/orphan-watch.sh"
 if [ -r "${_ORPHAN_WATCH}" ]; then
   # shellcheck source=/dev/null
   . "${_ORPHAN_WATCH}"
-  trap onion_orphan_watch_stop EXIT
+  # A parada é DECLARADA pelo `exit` deste script, e não por um trap EXIT: o bash roda o trap também quando morre por
+  # sinal, e aí o vigia tem de ficar para recolher os filhos. Subshell não declara nada.
+  exit() { local rc=$?; [ "${BASHPID}" != "$$" ] || onion_orphan_watch_stop; builtin exit "${1:-${rc}}"; }
   onion_orphan_watch_start
 else
   echo "⚠️  orphan-watch.sh AUSENTE — sigo sem o vigia: se o git morrer, este hook continua rodando." >&2
@@ -401,3 +403,4 @@ elif [ -f "${SELFTEST}" ] && _bench_touched; then
     exit 1
   fi
 fi
+exit 0   # o fim normal também passa pelo `exit` que declara a parada do vigia

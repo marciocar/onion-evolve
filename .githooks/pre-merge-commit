@@ -63,7 +63,8 @@ fi
 # write-tree que falha (índice ilegível) deixaria a comparação muda: falha FECHADO, nunca pula a checagem calado.
 _onion_t0="$(git write-tree 2>/dev/null)" || { echo "Onion: git write-tree falhou antes do gate: o merge não segue sem a checagem do índice." >&2; exit 1; }
 # No pre-merge-commit o git ainda NÃO gravou o MERGE_HEAD (medido): o pre-commit sabe que é merge por esta variável
-ONION_PRE_MERGE_COMMIT=1 "${_onion_pc}" "$@" || exit $?
+# e, por ONION_PRE_MERGE_OWNER, quem é o git deste merge: o vigia de órfão (orphan-watch.sh) o confere (KG-232)
+ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER="$$:${PPID}" "${_onion_pc}" "$@" || exit $?
 _onion_t1="$(git write-tree 2>/dev/null)" || _onion_t1=""
 if [ "${_onion_t0}" != "${_onion_t1}" ]; then
   echo "Onion: o gate corrigiu o índice durante o merge (o git gravaria a árvore de antes). Confira com 'git status' e conclua com 'git commit'." >&2

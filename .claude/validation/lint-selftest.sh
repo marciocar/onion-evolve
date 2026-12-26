@@ -109,7 +109,8 @@ export ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD:-bench}"
 SUMMARY_PRINTED=0
 _bench_abort_guard() {
   local rc=$?
-  if declare -F onion_orphan_watch_stop >/dev/null; then onion_orphan_watch_stop; fi
+  # só a saída projetada para o vigia de órfão; morta por sinal, ele fica para recolher os filhos
+  if [ "${SUMMARY_PRINTED}${SELFTEST_EXPECTED_EXIT:-0}" != 00 ] && declare -F onion_orphan_watch_stop >/dev/null; then onion_orphan_watch_stop; fi
   [ "${SUMMARY_PRINTED}" -eq 1 ] && return 0
   # ⚠️ MODO DE LISTAGEM NAO TEM SUMARIO POR DESENHO — e a 1a redacao so olhava `SUMMARY_PRINTED`,
   # entao ela gritava "BANCADA ABORTOU" em TODA invocacao de `--list`/`--map`/`--dry-run`, que
@@ -43300,7 +43301,7 @@ def reap():
         rcs[p] = os.waitstatus_to_exitcode(st)
 env = dict(os.environ); out = {}
 log = open(os.path.join(repo, "log"), "w")
-if mode in ("kill", "int"):
+if mode in ("kill", "int", "term", "hup", "root"):
     # dono e vizinho no MESMO grupo, que é novo: o teste não alcança a bancada
     own = subprocess.Popen(cmd, cwd=repo, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True, env=env)
     note(own.pid)
@@ -43309,13 +43310,19 @@ if mode in ("kill", "int"):
     n = named(); out["n"] = len(n) - ("neighbour" in n)
     hook = n.get("hook"); w = watchers(hook) if hook else []
     out["watch"] = len(w)
+    if mode != "kill": time.sleep(1.5)            # a lista do vigia é de 1 em 1 s: o que nasceu depois da última volta é limite declarado
     if mode == "int": os.killpg(own.pid, signal.SIGINT)
+    elif mode == "term": os.killpg(own.pid, signal.SIGTERM)
+    elif mode == "hup": os.killpg(own.pid, signal.SIGHUP)       # o que o terminal perdido manda
+    elif mode == "root": live(hook) and os.kill(hook, signal.SIGKILL)
     else:
         victim = n.get("owner", own.pid)
         if live(victim): os.kill(victim, signal.SIGKILL)
-    # no Ctrl-C, filho em segundo plano ignora o INT com ou sem vigia: ali só contam o hook, o lint e o vigia
-    heavy = [p for k, p in n.items() if k in (("hook", "lint") if mode == "int" else ("hook", "lint", "own-group", "term-proof"))]
-    def gone(): reap(); return not any(live(p) for p in heavy + w)
+    # os nomes são relidos: o que nasceu DEPOIS da morte do dono também conta
+    def gone():
+        reap(); n.update(named())
+        if any(live(p) for p in [p for k, p in n.items() if k not in ("neighbour", "owner")] + w): return False
+        return not (hook and watchers(hook))     # por último: varre o /proc inteiro
     t = until(gone, float(os.environ.get("OW_MAX", "5")))
     reap()
     out["dead"] = "no" if t is None else "yes"; out["secs"] = "-" if t is None else f"{t:.1f}"
@@ -43332,6 +43339,7 @@ elif mode == "adopted":                          # pai já perdido ANTES de o ho
         os._exit(0)
     def done(): reap(); return len(rcs) >= 2
     until(done, 20); out["rc"] = sorted(rcs.values())[-1] if len(rcs) >= 2 else "-"
+named()
 for p in list(mine):
     if live(p): os.kill(p, signal.SIGKILL)
 print(" ".join(f"{k}={v}" for k, v in out.items()))
@@ -43345,7 +43353,7 @@ r="$(git rev-parse --show-toplevel)"; m="$(cat "${r}/lintmode")"
 case "${m}" in rc:*) exit "${m#rc:}" ;; slow:*) sleep "${m#slow:}"; exit 0 ;; esac
 echo "$PPID" > "${r}/pids/hook"
 set -m; ( echo "$BASHPID" > "${r}/pids/own-group"; exec sleep 90 ) & set +m
-bash -c 'trap "" TERM; echo $$ > "$1"; while :; do read -r -t 5 _ < <(exec sleep 5) || true; done' _ "${r}/pids/term-proof" &
+bash -c 'trap "" TERM HUP; echo $$ > "$1"; while :; do read -r -t 5 _ < <(exec sleep 5) || true; done' _ "${r}/pids/term-proof" &
 echo "$$" > "${r}/pids/lint"
 exec sleep 90
 LINT
@@ -43366,19 +43374,40 @@ import os, sys
 p = sys.argv[1]; s = open(p, encoding="utf-8").read()
 open(p, "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NEW"], 1))' "$1"
   }
-  local v=.claude/validation/orphan-watch.sh r
-  for r in kill m-off m-one m-group m-term merge m-merge int adopt leader m-leader bench m-bench; do _owrepo "${r}"; done
+  local v=.claude/validation/orphan-watch.sh r i
+  for r in kill m-off m-one m-group m-term merge m-merge early m-early forged m-forged term m-term-session hup root m-root int adopt leader m-leader bench m-bench; do _owrepo "${r}"; done
   _owmut "${d}/m-off/.githooks/pre-commit" $'\n  onion_orphan_watch_start\n' $'\n  :\n'
   _owmut "${d}/m-one/${v}" '|| [ "${OW_PPID}" != "${owner}" ]' '|| [ "${OW_PPID}" = 1 ]'
-  _owmut "${d}/m-group/${v}" '  _ow_signal STOP "${root}"' '  kill -KILL -- "-$(ps -o pgid= -p "${root}" | tr -d " ")"'
+  _owmut "${d}/m-group/${v}" '  _ow_freeze
+  for p in' '  kill -KILL -- "-$(ps -o pgid= -p "${root}" | tr -d " ")"; for p in'
   _owmut "${d}/m-term/${v}" 'do _ow_signal KILL' 'do :'
   _owmut "${d}/m-merge/${v}" 'links+=(' ': "${links[0]}" # ('
   _owmut "${d}/m-leader/${v}" '[ "${OW_SID}" != "$$" ] || return 0' ':'
   for r in kill m-off m-one m-group m-term; do OW_WANT=6 _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git commit -qm t; done
-  for r in merge m-merge; do
-    ( cd "${d}/${r}" && git commit -q --no-verify -m f && git checkout -q -b side HEAD~1 && echo y > g && git add g && git commit -q --no-verify -m g )
-    OW_WANT=6 _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git merge -q --no-edit topic
+  # git morto ANTES de o vigia ligar: a varredura do começo do hook demora 2 s, e o git cai nela
+  for r in early m-early; do
+    printf 'r="$(git rev-parse --show-toplevel)"; echo "$PPID" > "${r}/pids/hook"; echo "$$" > "${r}/pids/sweep"; sleep 2\n' > "${d}/${r}/.claude/validation/sweep-orphan-fixtures.sh"
   done
+  _owmut "${d}/m-early/${v}" '=~ ^${PPID}:' '=~ ^nunca:'
+  for r in merge m-merge early m-early; do
+    ( cd "${d}/${r}" && git commit -q --no-verify -m f && git checkout -q -b side HEAD~1 && echo y > g && git add g && git commit -q --no-verify -m g )
+    case "${r}" in *early) i=4 ;; *) i=6 ;; esac
+    OW_WANT="${i}" _owrun "${r}" kill "${d}/${r}" bash -c "${caller}" _ git merge -q --no-edit topic
+  done
+  # valor herdado e FORJADO: diz que o dono é o pid 1. Não pode derrubar o commit são nem desligar o vigia
+  _owmut "${d}/m-forged/${v}" '=~ ^${PPID}:' '=~ ^[0-9]+:'
+  for r in forged m-forged; do
+    echo slow:2 > "${d}/${r}/lintmode"
+    ( cd "${d}/${r}" && ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER=1:1 git commit -qm t > log 2>&1; echo "rc=$?" > "${d}/${r}.res" ) &
+  done
+  _owrepo forged-kill
+  OW_WANT=6 _owrun forged-kill kill "${d}/forged-kill" env ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER=1:1 bash -c "${caller}" _ git commit -qm t
+  # a raiz some sem parada declarada: sinal ao grupo inteiro, terminal perdido, kill -9 só no hook
+  _owmut "${d}/m-term-session/${v}" 'detach=(setsid)' 'detach=()'
+  _owmut "${d}/m-root/${v}" '|| _ow_reap "${root}"' '|| :'
+  for r in term m-term-session; do OW_WANT=4 _owrun "${r}" term "${d}/${r}" git commit -qm t; done
+  OW_WANT=4 _owrun hup hup "${d}/hup" git commit -qm t
+  for r in root m-root; do OW_WANT=4 _owrun "${r}" root "${d}/${r}" git commit -qm t; done
   OW_WANT=4 _owrun int int "${d}/int" git commit -qm t
   for r in adopt leader m-leader; do echo slow:3 > "${d}/${r}/lintmode"; done
   _owrun adopt adopted "${d}/adopt" .githooks/pre-commit
@@ -43400,14 +43429,14 @@ open(p, "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NE
   done
   # (b) fim normal: rc 0 e rc do bloqueio, saída entregue na hora (o vigia não segura o pipe) e nenhum vigia para trás
   _owrepo ok; echo rc:0 > "${d}/ok/lintmode"
-  local t0 t1 o0 o1 r0=0 r1=0 rm0=0 left=1 i p
+  local t0 t1 o0 o1 r0=0 r1=0 rm0=0 left=1 p
   t0="${EPOCHREALTIME/[.,]/}"
   o0="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || r0=$?
   echo rc:1 > "${d}/ok/lintmode"; o1="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || r1=$?
   t1="${EPOCHREALTIME/[.,]/}"
   for i in 1 2 3 4 5; do   # o vigia do fim normal some em até 0,5 s (o cmdline dele traz o caminho deste repo)
     left=0; for p in /proc/[0-9]*/cmdline; do
-      { IFS= read -r -d '' _ && IFS= read -r -d '' om && [ "${om}" = "${d}/ok/${v}" ] && left=1; } < "${p}" 2>/dev/null || true; done
+      { IFS= read -r -d '' _ && IFS= read -r -d '' om && [ "${om}" = "${d}/ok/${v}" ] && left=1; } 2>/dev/null < "${p}" || true; done
     [ "${left}" = 0 ] && break; sleep 0.1
   done
   rm "${d}/ok/${v}"; echo rc:0 > "${d}/ok/lintmode"; local om; om="$(cd "${d}/ok" && .githooks/pre-commit 2>&1)" || rm0=$?
@@ -43453,7 +43482,35 @@ open(p, "w", encoding="utf-8").write(s.replace(os.environ["OLD"], os.environ["NE
   _prove_mutation "orphan-watch: (g-MUT) sem o vigia a bancada fica à espera sem dono" "${me}" "${d}/m-bench/.claude/validation/lint-selftest.sh" "${c}" "${m}"
   if _owok int n=4 watch=1 dead=yes; then record_pass "orphan-watch: (h) Ctrl-C do dono: hook, lint e vigia acabam ($(_owres int))"
   else record_fail "orphan-watch: (h) Ctrl-C" "$(_owres int)"; fi
-  unset -f _owrepo _owrun _owmut _owres _owok _owkilled _owmutcase
+  c=1; _owok early dead=yes neighbour=alive && c=0; m=1; _owok m-early dead=yes neighbour=alive && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (i) git merge morto antes de o vigia ligar: o hook cai assim que ele liga ($(_owres early))"
+  else record_fail "orphan-watch: (i) git merge morto cedo" "$(_owres early)"; fi
+  _prove_mutation "orphan-watch: (i-MUT) sem o dono exportado pelo pre-merge-commit, o vigia toma o pai adotivo por dono ($(_owres m-early))" "${ow}" "${d}/m-early/${v}" "${c}" "${m}"
+  c=1; _owok forged rc=0 && _owkilled forged-kill && c=0; m=1; _owok m-forged rc=0 && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (j) dono forjado no ambiente: o commit são chega ao fim e o git morto ainda derruba o hook ($(_owres forged-kill))"
+  else record_fail "orphan-watch: (j) dono forjado" "são: $(_owres forged) · morto: $(_owres forged-kill)"; fi
+  _prove_mutation "orphan-watch: (j-MUT) aceitar o valor sem conferir o pid derruba o commit são" "${ow}" "${d}/m-forged/${v}" "${c}" "${m}"
+  local ct=1 cr=1; _owok term n=4 watch=1 dead=yes && ct=0; _owok root n=4 watch=1 dead=yes && cr=0
+  if [ "${ct}${cr}" = 00 ] && _owok hup n=4 watch=1 dead=yes; then
+    record_pass "orphan-watch: (k) TERM ou HUP no grupo e kill -9 só no hook: nada fica, nem o vigia (term $(_owres term) · hup $(_owres hup) · root $(_owres root))"
+  else record_fail "orphan-watch: (k) raiz morta por fora" "term $(_owres term) · hup $(_owres hup) · root $(_owres root)"; fi
+  m=1; _owok m-term-session dead=yes && m=0
+  _prove_mutation "orphan-watch: (k-MUT) sem sessão própria o sinal ao grupo leva o vigia e sobra filho" "${ow}" "${d}/m-term-session/${v}" "${ct}" "${m}"
+  m=1; _owok m-root dead=yes && m=0
+  _prove_mutation "orphan-watch: (k-MUT) sem recolher a lista guardada, o kill -9 no hook deixa o lint" "${ow}" "${d}/m-root/${v}" "${cr}" "${m}"
+  # (l) pid reciclado: o pai conhecido tem outro início ⇒ o filho dele é de um processo alheio e não entra na lista
+  _owreuse() {   # <cópia do vigia> → 0 se o filho do pid reciclado não é tocado
+    bash -c '. "$1"; bash -c "sleep 20 & echo \$! > \"\$1\"; wait" _ "$2" & par=$!
+      for _ in $(seq 1 50); do [ -s "$2" ] && break; sleep 0.1; done; kid="$(cat "$2")"
+      declare -A OW_KNOWN=(["${par}"]=1); OW_ORDER=("${par}"); OW_CHILDREN="$3"; _ow_walk STOP
+      n="${OW_GREW}"; _ow_stat "${kid}"; st="${OW_STATE}"; kill -CONT "${kid}"; kill -KILL "${kid}" "${par}"
+      [ "${n}" = 0 ] && [ "${st}" != T ]' _ "$1" "${d}/reuse.$2" "$3" 2>/dev/null; }
+  cp "${ow}" "${d}/m-reuse.sh"; _owmut "${d}/m-reuse.sh" '|| [ "${OW_START}" != "${OW_KNOWN["${p}"]:-}" ]; then' '; then'
+  c=1; _owreuse "${ow}" a 1 && _owreuse "${ow}" b 0 && c=0; m=1; _owreuse "${d}/m-reuse.sh" c 1 && m=0
+  if [ "${c}" = 0 ]; then record_pass "orphan-watch: (l) pid reciclado: filho de processo alheio não é congelado nem listado"
+  else record_fail "orphan-watch: (l) pid reciclado" "o filho do pid com outro início entrou na lista"; fi
+  _prove_mutation "orphan-watch: (l-MUT) sem conferir o início do pai, o filho alheio é congelado" "${ow}" "${d}/m-reuse.sh" "${c}" "${m}"
+  unset -f _owreuse _owrepo _owrun _owmut _owres _owok _owkilled _owmutcase
   rm -rf "${d}"
 }
 _family run_orphan_watch_selftests
