@@ -2,7 +2,7 @@
 branch: chore/reviewer-pin-298
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: bccbae0dbbe831c0a4ffc7597f2c35df736a7dc3c93ff9df879242425860e010
+reviewed_diff_sha256: 0357c4c94c55ccaedcd83f780497220cdae3dfbbca4aa95d7e108fee8988f43d
 reviewed_code_sha256: fd2b30763669ac73c58daa712c0cc947d243e40de0bba9fa0b9e424cc0fd6f75
 reviewed_head: 3d516e918a261f476e7fcd0b96b23552d850eb4a
 findings_total: 5
