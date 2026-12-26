@@ -403,6 +403,7 @@ class LiveStates:
     página pergunta, um fio renova as listas vencidas, para a mudança não esperar por dois pedidos.
 
     De cada lista ficam as duas últimas leituras. A sessão que faltou só na última segue com o estado e a hora da anterior;
+    A leitura que falha não apaga a última boa, que vale até pulse.LIVE_FRESH_S; a pasta que não se lê é falha, não lista vazia.
     `settled` traz as listas com duas leituras próximas, as únicas em que faltar quer dizer que saiu, e `empty` as vazias.
     """
 
@@ -412,18 +413,34 @@ class LiveStates:
 
     def __init__(self, main, clock=time.monotonic):
         self.main, self.clock, self.lock, self.dirs, self.asked, self.watching = main, clock, threading.Lock(), {}, None, False
+        self.dirs_at = None   # quando a lista de pastas se leu pela última vez
         self.reads, self.busy = {}, {}   # {lista: [última, anterior]}, cada uma (hora, {id: [(estado, repo)]}); {id: visto ocupado}
 
-    def _caches(self):
-        dirs = config_dirs()
+    def _caches(self, now):
+        try:
+            dirs = config_dirs()
+        except (OSError, ValueError):
+            if self.dirs_at is None or now - self.dirs_at > pulse.LIVE_FRESH_S:
+                raise
+            dirs = None
         with self.lock:
-            self.dirs = {d: self.dirs.get(d) or SessionCache(self.clock, d) for d in dirs}
+            if dirs is not None:
+                self.dirs, self.dirs_at = {d: self.dirs.get(d) or SessionCache(self.clock, d) for d in dirs}, now
             return [(None, self.main), *self.dirs.items()]
 
-    def _take(self, path, cache):
-        """A última leitura da lista e a anterior, se próxima; ou o motivo de não valer."""
+    def _take(self, path, cache, now):
+        """A última leitura boa da lista e a anterior, se próxima; ou (None, o motivo) se a de agora falhou e a boa venceu."""
+        take, why = self._read(path, cache, now)
+        if take is None:
+            with self.lock:
+                last = self.reads.get(path)
+            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:
+                return list(last), ""
+        return take, why
+
+    def _read(self, path, cache, now):
         which = "a lista de sessões vivas" if path is None else "a lista de sessões de uma pasta de config declarada"
-        got = cache(_dt.datetime.now(_dt.timezone.utc).timestamp()) if folder_readable(path) else None
+        got = cache(now) if folder_readable(path) else None
         if got is None:
             return None, which + " não pôde ser lida"
         seen = {}
@@ -446,8 +463,9 @@ class LiveStates:
         try:
             while self.clock() - self.asked < self.WATCH:
                 time.sleep(1)
-                for path, cache in self._caches():
-                    self._take(path, cache)
+                now = _dt.datetime.now(_dt.timezone.utc).timestamp()
+                for path, cache in self._caches(now):
+                    self._take(path, cache, now)
         except (OSError, ValueError):   # a lista de pastas deixou de se ler: o próximo pedido diz e religa
             pass
         finally:
@@ -457,7 +475,7 @@ class LiveStates:
         self.asked, out = self.clock(), {"status": "unmeasured", "at": None, "age_s": None, "reason": "", "ts": None, "rows": [],
                                          "settled": set(), "empty": set()}
         try:
-            caches = self._caches()
+            caches = self._caches(now)
         except (OSError, ValueError):
             return dict(out, reason="as pastas de config declaradas não puderam ser lidas")
         with self.lock:
@@ -466,7 +484,7 @@ class LiveStates:
             threading.Thread(target=self._watch, daemon=True).start()
         takes = {}
         for path, cache in caches:
-            takes[path], why = self._take(path, cache)
+            takes[path], why = self._take(path, cache, now)
             if takes[path] is None:
                 return dict(out, reason=why)
         merged = {}

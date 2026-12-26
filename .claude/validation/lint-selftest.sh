@@ -89410,6 +89410,19 @@ elif check == "live-reads":   # quem falta numa leitura só segue com o estado e
     a, x = step(proc("s-a", "busy", "demo-core"), proc("s-b", "idle", "demo-hub")); b, y = step(proc("s-b", "idle", "demo-hub")); c, z = step(proc("s-b", "idle", "demo-hub")); e, w = step(proc("s-a", "idle", "demo-core"))
     ok = a["settled"] == set() and b["settled"] == c["settled"] == {"peers"} and y.get("s-a") == x["s-a"] and x["s-a"]["ts"] < y["s-b"]["ts"] and set(z) == {"s-b"} and w["s-a"]["busy_ts"] == x["s-a"]["ts"] and a["empty"] == set() and step()[0]["empty"] == {"peers"}
     L.NEAR = 0; ok = ok and step(proc("s-b", "idle", "demo-hub"))[0]["settled"] == set() and set(step()[1]) == set()   # leituras distantes não são seguidas
+elif check == "live-hold":   # a leitura que falha mantém a última boa até 20 s, com a hora dela; depois, não medida, com o motivo; e a volta cura
+    good, sess, dirs = [proc("s-a", "busy", "demo-core")], os.path.join(root, ".claude", "sessions"), os.path.join(baton, "config-dirs.tsv"); ok = True
+    def unread(): os.rename(sess, sess + "-fora"); fake({"main": []})   # sem a pasta, o claude devolve [] com rc 0
+    def lost(): cfg(); os.unlink(dirs); os.mkfifo(dirs)
+    for breaks in (lambda: fake({}), lambda: fake({"main": [7]}), unread, lost):
+        t = [0.0]; main = C.SessionCache(lambda: t[0]); L = C.LiveStates(main, lambda: t[0]); L.watching = True; fake({"main": good}); a = L(time.time()); breaks(); t[0] += 0 if breaks is lost else 10; L(a["ts"] + 1)
+        while main.run: time.sleep(0.01)
+        b, c = L(a["ts"] + 19), L(a["ts"] + 22); ok = ok and a["status"] == b["status"] == "measured" and b["rows"] == a["rows"] and b["ts"] == a["ts"] and b["empty"] == set() and b["age_s"] in (18, 19) and c["status"] == "unmeasured" and bool(c["reason"]) and c["rows"] == []
+        if os.path.exists(sess + "-fora"): os.rename(sess + "-fora", sess)
+        if os.path.exists(dirs): os.unlink(dirs)
+        fake({"main": good}); t[0] += 10; L(time.time())
+        while main.run: time.sleep(0.01)
+        ok = ok and L(time.time())["status"] == "measured"
 elif check == "live-folder":   # a pasta de sessões que falta ou não se lê, na padrão e na declarada
     cfg("hub-cfg"); fake({"main": [], "hub-cfg": []}); go = lambda: C.LiveStates(C.SessionCache())(NOW)["status"]; ok = go() == "measured"
     for d in (".claude", "hub-cfg"):
@@ -89704,7 +89717,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo server-live-public; do
+              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89860,6 +89873,11 @@ live-reads~scene_calls.py~        for turn in (0, 1):~        for turn in (0,):
 live-reads~scene_calls.py~ if near else None]~ if last else None]
 live-reads~scene_calls.py~for p, take in takes.items() if take[1]}~for p, take in takes.items()}
 live-reads~scene_calls.py~"busy_ts": self.busy.get(sid)}~"busy_ts": None}
+live-hold~scene_calls.py~            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:~            if False:
+live-hold~scene_calls.py~            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:~            if last:
+live-hold~scene_calls.py~            if self.dirs_at is None or now - self.dirs_at > pulse.LIVE_FRESH_S:~            if True:
+live-hold~scene_calls.py~            if self.dirs_at is None or now - self.dirs_at > pulse.LIVE_FRESH_S:~            if False:
+live-hold~scene_calls.py~ if folder_readable(path) else None~ if True else None
 live-folder~scene_calls.py~ if folder_readable(path) else None~ if path is None or folder_readable(path) else None
 live-folder~scene_calls.py~ if folder_readable(path) else None~ if path is not None or os.path.isdir(folder_label()) or folder_readable() else None
 live-folder~scene_calls.py~    return os.path.isdir(folder) and os.access(folder, os.R_OK | os.X_OK)~    return os.path.isdir(folder)
