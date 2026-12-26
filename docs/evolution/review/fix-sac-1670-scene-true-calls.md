@@ -2,8 +2,7 @@
 branch: fix/sac-1670-scene-true-calls
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: 139be6ac1c512cd1634f017474e4f9cce9602b5516d072afc9d6ab2a46a2df32
-reviewed_code_sha256: c5c00d1ad9a3647c38f099ac8daaa6e54db142d8531dfd7c4607a5197b1814ff
+reviewed_diff_sha256: pendente
 reviewed_head: bda4dc6618b3baebf8881ccbee4aab0eeba48b5a
 findings_total: 13
 findings_real: 13
