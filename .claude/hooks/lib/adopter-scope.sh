@@ -169,8 +169,10 @@ _onion_owner_targets() {
           for (i = 1; i <= n; i++) if (i != h && O[i] == O[h] && K[i] != "source" && K[i] != "door" && P[i] != P[h]) t = t P[i] "\t" B[i] "\n"
           if (t != "") printf "HOME\t%s\n%s", P[h], t; else print "SELF" }'
 }
-onion_adopter_owner_grants() {
-  local root="${1:-.}" core rr reg out home lp ib p br l gd back
+# onion_adopter_owner_targets <raiz> — os repos que o registro dá a esta sessão, pelas condições acima: «HOME<TAB>casa» e,
+# por linha, «<checkout principal><TAB><integration_branch>»; nada quando a posse não se prova (registro ilegível incluso)
+onion_adopter_owner_targets() {
+  local root="${1:-.}" core rr reg out home
   core="$(onion_adopter_core "$root")" || return 0
   rr="$(cd -P -- "$root" 2>/dev/null && pwd)" || return 0
   # o registro é lido UMA vez por chamada (revisão do pre-pr: a raiz que é worktree da casa lia duas), pela ref
@@ -194,6 +196,12 @@ onion_adopter_owner_grants() {
     out="$(_onion_owner_targets "$home" <<< "$reg")"
   fi
   [ -n "$out" ] && [ "$out" != SELF ] || return 0
+  printf '%s\n' "$out"
+}
+onion_adopter_owner_grants() {
+  local out home lp ib p br l gd back
+  out="$(onion_adopter_owner_targets "${1:-.}")"
+  [ -n "$out" ] || return 0
   home="${out%%$'\n'*}"; home="${home#HOME$'\t'}"
   # NENHUM processo por repo-alvo nem por worktree: os gitdirs administrativos (<lp>/.git/worktrees/<nome>, os mesmos
   # arquivos de que o `git worktree list` sai) são lidos pelo `read` do bash. Revisão do pre-pr: um rev-parse por
@@ -214,6 +222,49 @@ onion_adopter_owner_grants() {
       printf '%s\t%s\n' "$p" "$br"
     done
   done <<< "$out"
+}
+
+# ── A PRIMEIRA WORKTREE DA DONA (SAC-1662, 2026-12-26) ────────────────────────────────────────────────────────────────
+# Defeito medido: a posse registrada só vale DENTRO de uma worktree que já existe, e o `git worktree add` no checkout
+# principal era negado também à dona; ela nunca abria a primeira. O maestro liberou só esse ato, para a sessão registrada.
+# onion_adopter_owner_first_worktree <raiz> <comando> — sai 0 só quando o comando INTEIRO é esta forma, e 1 em tudo o mais:
+#   git -C <checkout principal> worktree add -b <ramo novo> <destino> <ponto de partida>
+#   · o texto cru casa por inteiro, com um espaço entre as palavras e um alfabeto sem aspas, variável, operador nem quebra
+#     de linha: opção a mais, comando encadeado ou prefixo não casa, e o comando segue para o juiz de sempre, que o nega;
+#   · o checkout é, letra por letra, o local_path de um alvo da posse registrada, com o .git em diretório;
+#   · o ramo não é main, master nem a integration_branch (a posse não valeria na worktree criada), nem imita uma ref remota;
+#   · o destino é <HOME>/worktrees/<nome do checkout>/<uma pasta> (a convenção de worktrees da casa), ainda inexistente,
+#     sem link simbólico no caminho, fora do checkout principal e fora de outra worktree;
+#   · o core.hooksPath do repo não é relativo (o porquê está abaixo).
+# O QUE O GIT EXECUTA AO CRIAR (medido no 2.43, em repos descartáveis): reference-transaction, post-index-change e
+# post-checkout. Com os hooks no .git comum ou em caminho absoluto, roda o código que o dono já instalou, com o usuário
+# da sessão: não muda o risco. Com core.hooksPath RELATIVO muda: o post-index-change e o reference-transaction saem da
+# árvore recém-criada, isto é, do ponto de partida que o comando escolheu; por isso esse repo é recusado.
+# TETO: o hook instalado que chama por si um arquivo da worktree, o filter do dono com comando relativo, e a troca do
+# destino entre este teste e o git. Conformidade, não fronteira, como o resto da posse.
+onion_adopter_owner_first_worktree() {
+  local LC_ALL=C c="$2" re chk br dest lp ib base ok="" hp rc
+  re='^git -C (/[A-Za-z0-9._/-]+) worktree add -b ([A-Za-z0-9][A-Za-z0-9._/-]*) (/[A-Za-z0-9._/-]+) [A-Za-z0-9][A-Za-z0-9._/-]*$'
+  [[ "$c" =~ $re ]] || return 1
+  chk="${BASH_REMATCH[1]}"; br="${BASH_REMATCH[2]}"; dest="${BASH_REMATCH[3]}"
+  while IFS=$'\t' read -r lp ib; do
+    [ "$lp" != HOME ] || continue
+    [ "$lp" = "$chk" ] || continue
+    [ -d "$lp/.git" ] || continue
+    ok=1; break
+  done <<< "$(onion_adopter_owner_targets "${1:-.}")"
+  [ -n "$ok" ] || return 1
+  case "$br" in main|master|"$ib"|origin/*|refs/*) return 1 ;; esac
+  [ -n "${HOME:-}" ] || return 1
+  base="$(realpath -m -- "$HOME" 2>/dev/null)/worktrees/${chk##*/}"
+  [ "$dest" = "${base}/${dest##*/}" ] || return 1
+  [ "$(realpath -m -- "$dest" 2>/dev/null)" = "$dest" ] || return 1
+  [ ! -e "$dest" ] || return 1
+  [ ! -e "$base/.git" ] || return 1
+  case "$dest" in "$(realpath -m -- "$chk" 2>/dev/null)"/*) return 1 ;; esac
+  hp="$(git -c core.fsmonitor=false -C "$chk" config --type=path --get core.hooksPath 2>/dev/null)"; rc=$?
+  case "$rc:$hp" in 1:|0:/*) return 0 ;; esac
+  return 1
 }
 
 # _onion_adopter_file_grants <raiz> [repos] — as concessões por LINHA (owner-grants.tsv), ainda no prazo. O caminho

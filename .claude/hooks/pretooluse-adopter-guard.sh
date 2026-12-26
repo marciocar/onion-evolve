@@ -73,6 +73,13 @@
 #    roda `git worktree repair` na raiz herda a posse, até o SAC-915 (o git da raiz é julgado pelo cwd). As travas de
 #    concessão viva (config global do git, perfil do shell) ficam permanentes na casa dona. Os demais tetos: a KB
 #    one-owner-orchestrated-writers §6.2.
+#  · A PRIMEIRA WORKTREE DA DONA (2026-12-26, card SAC-1662): a posse registrada só valia dentro de uma worktree que já
+#    existia, e a dona nunca abria a primeira. No checkout principal do repo de que é dona, a sessão pode UM ato, numa
+#    forma só, reconhecida por inteiro no texto cru: `git -C <checkout> worktree add -b <ramo novo> <destino> <ponto de
+#    partida>`, com o destino em <HOME>/worktrees/<nome do checkout>/<uma pasta>, ainda inexistente. Qualquer outra grafia
+#    e qualquer outra escrita ali seguem para o juiz, que nega. Criar a worktree roda hooks do repo: com os do .git comum
+#    ou de caminho absoluto o risco não muda (é código que o dono instalou); com core.hooksPath relativo o git rodaria o
+#    código do ponto de partida, e a guarda nega (medição e tetos em lib/adopter-scope.sh, onion_adopter_owner_first_worktree).
 #  · Escape = o maestro roda fora da sessão (`!` no prompt). Não há variável de bypass por desenho.
 input=$(cat)
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null)}"
@@ -112,7 +119,7 @@ fi
 [ -d "$hcwd" ] || hcwd=$PWD
 
 deny() {
-  echo "GUARDA-PRETOOLUSE (adotante/repo alheio): $2 — ${1} é um repo registrado e não é este projeto (I3: um dono por repo; a sessão do adotante escreve fora do próprio repo só numa worktree que o dono concedeu, pelo .claude/owner-grants.tsv dele, com prazo, ou numa worktree de repo cuja owner_session no members.yaml é a da casa dela; o host não protege a main). Negado. O que deve mudar no core vai como sinal pelo /meta:co-relay (entrega no inbox dele, sem commit); o resto é da sessão daquele repo, ou do maestro, fora da sessão (\`!\` no prompt)." >&2
+  echo "GUARDA-PRETOOLUSE (adotante/repo alheio): $2 — ${1} é um repo registrado e não é este projeto (I3: um dono por repo; a sessão do adotante escreve fora do próprio repo só numa worktree que o dono concedeu, pelo .claude/owner-grants.tsv dele, com prazo, ou numa worktree de repo cuja owner_session no members.yaml é a da casa dela; no checkout principal desse repo a dona só abre worktree, na forma git -C <checkout> worktree add -b <ramo novo> <HOME>/worktrees/<nome do checkout>/<pasta> <ponto de partida>; o host não protege a main). Negado. O que deve mudar no core vai como sinal pelo /meta:co-relay (entrega no inbox dele, sem commit); o resto é da sessão daquele repo, ou do maestro, fora da sessão (\`!\` no prompt)." >&2
   exit 2
 }
 deny_list() {
@@ -167,6 +174,8 @@ case "$tool" in
     exit 0 ;;
 esac
 [ -z "$cmd" ] && exit 0
+# a dona registrada abre a primeira worktree do repo dela: uma forma só, o comando inteiro (SAC-1662)
+[ "$nopy" = 0 ] && onion_adopter_owner_first_worktree "$root" "$cmd" && exit 0
 
 # ── Bash: pré-filtro sem python (o caminho quente) ─────────────────────────────────────────────────────
 # SUPERCONJUNTO do que o juiz pode vetar: o comando cita um repo registrado (caminho, `~/…` ou o nome do
