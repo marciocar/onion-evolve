@@ -1,5 +1,5 @@
 kind	ref	class	repo	idle_min	queue	source	detail
-session	demo-0001	ACTIVE	demo-core	0	3	demo	sintético: trabalhando no card DEMO-1
+session	demo-0001	ACTIVE	demo-core	0	3	demo	demo-core · harness: busy · sintético: trabalhando no card DEMO-1
 session	demo-0002	IDLE_WITH_QUEUE	demo-hub	34	2	demo	sintético: fila pronta de dono declarado
 session	demo-0003	IDLE_NO_QUEUE	demo-curation	51	0	demo	sintético: sem fila
 session	demo-0004	UNREACHABLE	demo-ops		0	demo	sintético: processo não encontrado

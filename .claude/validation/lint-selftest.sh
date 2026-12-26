@@ -87100,6 +87100,41 @@ PY
       else record_fail "scene: (${mid})" "âncora não casou 1 vez no adapter_baton_pulse.py"; fi
     done
   fi
+  # (rp) a frase do posto sai do retrato que o baton-pulse.sh DE VERDADE escreve: uma sessão ocupada e uma parada há 2 min,
+  #      as duas ACTIVE. Se o pulso mudar o texto que prova a ocupada (ou o lugar dele), a ocupada deixa de trabalhar aqui.
+  local rp="${sb}/rp" rp_now rp_want="demo-core|ACTIVE|Trabalhando agora|work;demo-hub|ACTIVE|Ativa há pouco|rest"
+  rp_now="$(date +%s)"
+  mkdir -p "${rp}/r" "${rp}/state" "${rp}/asks" "${rp}/proj/p" "${rp}/w/demo-core" "${rp}/w/demo-hub" "${rp}/v"
+  chmod 700 "${rp}/asks"; git -C "${rp}/r" init -q
+  git -C "${rp}/r" -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false commit -q --allow-empty -m c1
+  : > "${rp}/proj/p/sid-busy.jsonl"; : > "${rp}/proj/p/sid-recent.jsonl"
+  touch -d "@$((rp_now - 3600))" "${rp}/proj/p/sid-busy.jsonl"; touch -d "@$((rp_now - 120))" "${rp}/proj/p/sid-recent.jsonl"
+  python3 -I -c 'import json, sys
+w, pid = sys.argv[1], int(sys.argv[2])
+print(json.dumps([{"pid": pid, "cwd": f"{w}/{d}", "kind": "interactive", "sessionId": f"sid-{i}", "name": f"sessao-{i}", "status": s}
+                  for d, i, s in (("demo-core", "busy", "busy"), ("demo-hub", "recent", "idle"))]))' "${rp}/w" "$$" > "${rp}/peers.json"
+  cp "${REPO_ROOT}/.claude/validation/session-beacon.sh" "${rp}/v/"
+  _sc_real_pulse() {  # $1 = medidor · escreve o retrato em rp/real.tsv e imprime «repo|classe|frase|pose» dos dois postos
+    env -u CLAUDE_CODE_SESSION_ID -u BATON_CONFIG_DIRS -u CLAUDE_CONFIG_DIR LC_ALL=C BATON_AGENT_CACHE=0 BATON_NOW="${rp_now}" \
+      BATON_STATE_DIR="${rp}/state" BATON_PROJECTS_DIR="${rp}/proj" BATON_PROC="${rp}/none" BATON_TM="${rp}/none.sh" \
+      BATON_OWNERSHIP="${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" BATON_LIVENESS="${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" \
+      BATON_LOADAVG="${rp}/none" BATON_CPU_WINDOW_S=0 BATON_TMP_ROOT="${rp}/none" BATON_PROCSTAT="${rp}/none" ONION_LOAD_LEASE_DIR="${rp}/none" \
+      ONION_PRIVATE_OWNERS_FILE="${rp}/none.tsv" TM_LOCAL_ROOT="${rp}/none" BATON_ALARM_DIR="${rp}/none" BATON_DECIDE_TSV="${rp}/none.tsv" \
+      ONION_ASK_DIR="${rp}/asks" bash "$1" "${rp}/r" --no-family --peers "${rp}/peers.json" --tsv > "${rp}/real.tsv" 2> "${rp}/real.err" || true
+    _sc_ad "${ad}" "${rp}/real.tsv"
+    _sc_j '";".join("|".join(("demo-" + a["id"], str(a["class"]), a["sentence"], str(a["visual"].get("pose")))) for a in d["actors"] if a["id"] in ("core", "hub"))'; }
+  cp "${bp}" "${rp}/v/baton-pulse.sh"; j="$(_sc_real_pulse "${rp}/v/baton-pulse.sh")" || j="sem leitura"
+  if [ "${j}" = "${rp_want}" ]; then record_pass "scene: (rp) do retrato real do baton-pulse, a ocupada sai «Trabalhando agora» e a parada há 2 min sai «Ativa há pouco»"
+  else record_fail "scene: (rp)" "lido=«${j}» · $(head -c 200 "${rp}/real.err")"; fi
+  for mut in "rpa~cls, note = 'ACTIVE', 'harness: busy'~cls, note = 'ACTIVE', 'harness: ocupada'~o pulso com outro texto para a ocupada" \
+             "rpb~f'{s[\"name\"]} · {s[\"note\"]} · rótulo~f'{s[\"name\"]} · rótulo · {s[\"note\"]} · rótulo~o pulso com o texto noutro campo"; do
+    IFS='~' read -r mid anc sub why <<< "${mut}"
+    if _scene3d_mutate "${bp}" "${rp}/v/baton-pulse.sh" "${anc}" "${sub}"; then
+      j="$(_sc_real_pulse "${rp}/v/baton-pulse.sh")" || j="sem leitura"
+      if [ "${j}" = "${rp_want/Trabalhando agora|work/Ativa há pouco|rest}" ]; then record_pass "scene: (${mid}) mutante: ${why} reprova, e o posto cai em «Ativa há pouco»"
+      else record_fail "scene: (${mid})" "lido=«${j}»"; fi
+    else record_fail "scene: (${mid})" "âncora não casou 1 vez no baton-pulse.sh"; fi
+  done
   # (z3) guarda shared-verb: o viewer real passa (caso p); cada mutante reprova com o código. O 3D sem lightOf, o 2D sem
   #      guide, a luz feita à mão no 3D, o diff de cards à mão no 3D, o teto cortado à mão no 2D, o card que voa com
   #      movimento reduzido, o caminho animado com movimento reduzido e o 2D que rola animado com movimento reduzido; desde a
@@ -87283,7 +87318,8 @@ def snap(lines, t, header=H, measured="MEASURED", rc=None):
     open(p, "w", encoding="utf-8").write("\n".join([header] + lines + meas + ["sha\tx"]) + "\n"); os.utime(p, (t, t)); return p
 def disc_actors(res): return {a["id"]: a for a in res["actors"] if a.get("discovered")}
 manual_repo = base["actors"][0]["binding"]["match"].get("repo")
-row_new = "session\tz-0001\tACTIVE\tnova-sessao\t0\t0\tdemo\tx"
+busy = "n · harness: busy"
+row_new = f"session\tz-0001\tACTIVE\tnova-sessao\t0\t0\tdemo\t{busy}"
 ok = False
 if check == "new-actor":
     r, _ = A.resolve(scene, snap([row_new], 1000), now=1000)
@@ -87315,8 +87351,24 @@ elif check == "frozen":
         r2, _ = A.resolve(scene, snap([], 1300, **kw), now=1300, memory=mem)
         r3, _ = A.resolve(scene, snap([], 1700, **kw), now=1700, memory=mem)
         a2, a3 = disc_actors(r2).get("nova-sessao"), disc_actors(r3).get("nova-sessao")
-        ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == mp["ACTIVE"] and a3.get("class") == "ACTIVE" \
+        ok = ok and bool(a2) and bool(a3) and a2["state"] == a3["state"] == "recent" and a3.get("class") == "ACTIVE" \
             and r3["discovered"]["frozen"]
+elif check.startswith("recent-"):
+    # a frase «Ativa há pouco»: só o campo que o pulso escreve logo depois do nome prova que a sessão trabalha
+    def post(*details, sc=scene):
+        rows = [f"session\tz-{i}\tACTIVE\tnova-sessao\t0\t0\tdemo\t{t}" for i, t in enumerate(details)]
+        return disc_actors(A.resolve(sc, snap(rows, 1000), now=1000)[0])["nova-sessao"]
+    def quiet(a): return (a["state"], a["sentence"], a["class"], a["next"], a["visual"]["pose"]) == ("recent", "Ativa há pouco", "ACTIVE", None, "rest")
+    if check == "recent-doubt":
+        ok = post(busy)["state"] == mp["ACTIVE"] and post(busy + " · rótulo n · fila: —")["visual"]["pose"] == "work" \
+            and all(quiet(post(t)) for t in ("", "n", "n · atividade há 2min (transcript.mtime)", "harness: busy", "n · Harness: Busy",
+                                             "n · harness: busy?", "n · atividade há 2min · fila: harness: busy", "n · x · harness: busy"))
+    elif check == "recent-same-post":   # duas ativas no mesmo posto: a ocupada diz o estado, na ordem que vier
+        ok = all(post(*o)["state"] == mp["ACTIVE"] for o in (("n · x", busy), (busy, "n · x"))) and quiet(post("n · x", "m · x"))
+    elif check == "recent-own-words":   # o estado que não diz que trabalha é da cena; o que diz, só pelo próximo passo, não
+        s3 = copy.deepcopy(scene); w = s3["states"][mp["ACTIVE"]]; w["visual"]["pose"] = "rest"; a = post("n · x", sc=s3)
+        s4 = copy.deepcopy(s3); s4["states"][mp["ACTIVE"]].pop("next", None); b = post("n · x", sc=s4)
+        ok = quiet(a) and b["state"] == mp["ACTIVE"]
 elif check == "collide":
     # SAC-1513, achado do refutador: repos cujos slugs colidem (foo_bar, foo-bar, foo.bar) ganham id único
     rows = [row_new.replace("nova-sessao", r).replace("z-0001", f"z-000{i}") for i, r in enumerate(["foo_bar", "foo-bar", "foo.bar"], 2)]
@@ -87337,7 +87389,7 @@ elif check.startswith("id-"):
     os.environ["SESSION_SIGNAL_HOST"] = "vps"   # esta máquina: o id curto é só dela
     HH, idle = H + "\thost", next(c for c in base["states"] if c != mp["ACTIVE"])
     sc2 = copy.deepcopy(scene); sc2["discover"]["map"]["IDLE_NO_QUEUE"] = idle
-    def row(ref, cls, host, repo="nova-sessao"): return f"session\t{ref}\t{cls}\t{repo}\t0\t0\tdemo\tx\t{host}"
+    def row(ref, cls, host, repo="nova-sessao"): return f"session\t{ref}\t{cls}\t{repo}\t0\t0\tdemo\t{busy}\t{host}"
     core, note = row("c", "ACTIVE", "vps"), row("n", "IDLE_NO_QUEUE", "notebook")
     def run(lines, mem=None, sc=sc2, now=1000): return disc_actors(A.resolve(sc, snap(lines, now, HH), now=now, memory=mem)[0])
     if check == "id-two-hosts":
@@ -87466,6 +87518,15 @@ stale-mixed|adapter_baton_pulse.py|else DEFAULT_STALE_AFTER for x in pool]|else 
 stale-nosource|adapter_baton_pulse.py|min(pool) if pool else DEFAULT_STALE_AFTER|min(pool) if pool else 10**9
 absent|adapter_baton_pulse.py|entry["last_seen_at"] = _ts_to_iso(actor["last_seen"])|pass
 expire|adapter_baton_pulse.py|                del memory[v]|                pass
+recent-doubt|adapter_baton_pulse.py| and not is_busy(row):| and False:
+recent-doubt|adapter_baton_pulse.py| and not is_busy(row):|:
+recent-doubt|adapter_baton_pulse.py|return len(parts) > 1 and parts[1] == BUSY_NOTE|return BUSY_NOTE in ((row or {}).get("detail") or "")
+recent-doubt|adapter_baton_pulse.py|return len(parts) > 1 and parts[1] == BUSY_NOTE|return BUSY_NOTE in parts
+recent-doubt|adapter_baton_pulse.py|parts[1] == BUSY_NOTE|parts[1].startswith(BUSY_NOTE)
+recent-doubt|adapter_baton_pulse.py|"visual": {"pose": "rest", "color": "#6E93A8"|"visual": {"pose": "work", "color": "#6E93A8"
+recent-same-post|adapter_baton_pulse.py|len(rank)), not is_busy(r)))|len(rank)), False))
+recent-own-words|adapter_baton_pulse.py| and _says_working(st) and not| and not
+recent-own-words|adapter_baton_pulse.py| or nxt.get("who") == "agent"|
 host|adapter_baton_pulse.py|header[:len(CONTRACT_HEADER)] != CONTRACT_HEADER or any(c not in OPTIONAL_COLUMNS for c in header[len(CONTRACT_HEADER):])|header != CONTRACT_HEADER
 lint-unknown-room|scene_lint.py|if disc.get("room_default") not in room_ids:|if False:
 lint-unknown-source|scene_lint.py|if not isinstance(src, dict) or src.get("adapter") != "baton-pulse":|if False:
@@ -88691,7 +88752,7 @@ def snap(p,rows,at,measure="MEASURED",sha=True):
     ls=[H]+["\t".join(r) for r in rows]+["\t".join(("measure","sessions",measure,"-","","","-","",""))]
     if sha: ls.append("sha\tx\t-\t-\t\t\t-\t\t")
     open(p,"w").write("\n".join(ls)+"\n"); os.utime(p,(at,at))
-S=lambda i,c,r,h:("session",i,c,r,"0","","t","",h)
+S=lambda i,c,r,h:("session",i,c,r,"0","","t","n · harness: busy",h)
 G=("gap","other-sessions","-","-","","2","share","","notebook")
 m={"ACTIVE":"working","IDLE_NO_QUEUE":"idle","UNREACHABLE":"away"}
 def act(i,st,src,repo,host): return {"id":i,"title":i,"station":st,"binding":{"source":src,"kind":"session","match":{"repo":repo,"host":host},"map":m}}
