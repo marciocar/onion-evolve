@@ -33,7 +33,7 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     relidas no máximo a cada 2,5 s (scene_calls.AskCache). A lista de sessões é lida em segundo plano (scene_calls.SessionCache),
     e o /api/scene não a pede. A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
   - /api/state corrige o estado das sessões desta máquina pela lista viva (KG-vps-746): "live" diz se ela valeu, e cada ator diz em
-    "state_from" de onde veio o estado. A resposta curta traz "live_age_s". A --demo não a lê;
+    "state_from" de onde veio o estado. A resposta curta traz "live_age_s". Só com --operator: sem ele, vale o retrato;
   - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
     e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. A resposta curta traz "work_ages", na ordem
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
@@ -100,7 +100,7 @@ def _json_bytes(obj, **kw):
 def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False, salt=scene_calls.SALT, repo=None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
-    live_reader = None if demo else scene_calls.LiveStates(sessions_reader)
+    live_reader = scene_calls.LiveStates(sessions_reader) if operator and not demo else None   # sem --operator, só o retrato
     work_reader = scene_work.Reader(repo) if operator and not demo else None
     last_live = [None]
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo

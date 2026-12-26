@@ -566,12 +566,14 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             for names in [{repo.lower()}, *owned.get(repo, [])]:   # o total só se sabe com todos os repos do posto medidos
                 n = sum(len(opened.get(name, ())) for name in names)
                 counts.append(n if 0 < n < GH_PAGE or (not n and names & zero) else None)
-            totals[actor]["prs"] = None if None in counts else sum(counts)
+            totals[actor]["prs"] = None if None in counts or slow.get("owners") is None else sum(counts)
         pr_src["reason"] += "; o censo não diz se o PR é rascunho nem desde quando está aberto"
     if torn:
         pr_src.update(status="stale" if pr_src["status"] == "stale" else "degraded", reason=f"{pr_src['reason']}; PR sem URL conhecida: {torn}")
         for repo in {core.repo} & set(seats):   # o PR próprio sem o remote do core cai aqui: o total dele não se sabe
             totals[seats[repo][1]]["prs"] = None
+    if slow.get("owners") is None and pr_src["status"] != "unmeasured":   # sem ele não se sabe que outros repos são do posto
+        pr_src.update(status="stale" if pr_src["status"] == "stale" else "degraded", reason=f"{pr_src['reason']}; registro de posse: {slow_why or 'não pôde ser lido'}")
     if lost:
         pr_src["reason"] += f"; sem posto na cena: {lost}"
 

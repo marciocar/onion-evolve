@@ -88639,7 +88639,7 @@ def snap(rows, age=300, name="live.tsv", bad=False):   # linhas (id, classe, rep
     open(p, "w").write("\n".join(["\t".join(head), *body, "\t".join(["measure", "sessions", "DEGRADED" if bad else "MEASURED"] + [""] * 6), "\t".join(["sha", "x"] + [""] * 7)]) + "\n"); os.utime(p, (NOW - age, NOW - age)); return p
 def srow(sid, cls, repo, queue="0", source="peers", detail=None, host="vps"): return (sid, cls, repo, queue, source, detail or f"{repo} · sem atividade há 40min · backlog: —", host)
 BASE = [srow("s-core", "ACTIVE", "demo-core", detail="demo-core · harness: busy"), srow("s-hub", "IDLE_NO_QUEUE", "demo-hub"), srow("s-ops", "PARKED", "demo-ops")]
-def lst(*rows, status="measured", age=2, why=""): return {"status": status, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "rows": [{"ref": r, "status": s, "repo": p} for r, s, p in rows]}
+def lst(*rows, status="measured", age=2, why="", settled=("peers",), empty=()): return {"status": status, "at": A._iso(NOW - age), "ts": NOW - age, "age_s": age, "reason": why, "settled": set(settled), "empty": set(empty), "rows": [dict({"ts": NOW - age, "busy_ts": None}, ref=x[0], status=x[1], repo=x[2], **(x[3] if len(x) > 3 else {})) for x in rows]}
 ALL = [("s-core", "busy", "demo-core"), ("s-hub", "idle", "demo-hub"), ("s-ops", "idle", "demo-ops")]
 def see(live, rows=BASE, sc=None, memory=None, now=NOW, **kw): d = A.resolve(sc or scene, snap(rows, **kw), now=now, memory=memory, live=live)[0]; return d, {a["id"]: a for a in d["actors"]}
 def st(acts, i): return (acts[i]["state"], acts[i]["state_from"]["source"]) if i in acts else None
@@ -88648,8 +88648,8 @@ def fake(lists):   # um claude falso: responde pela pasta de config; o valor é 
     p, data = os.path.join(root, "claude"), os.path.join(root, "lists.json"); open(data + ".n", "w").write(json.dumps(lists)); os.replace(data + ".n", data)
     open(p, "w").write(f"#!{sys.executable} -I\nimport json, os, sys\nv = json.load(open({data!r})).get(os.path.basename(os.environ.get('CLAUDE_CONFIG_DIR', 'main')))\nif v is None: sys.exit(1)\nprint(v if isinstance(v, str) else json.dumps(v))\n") if not os.path.exists(p) else None; os.chmod(p, 0o755); os.environ["ONION_SESSIONS_CMD"] = p
 def proc(sid, status, repo): return {"sessionId": sid, "status": status, "cwd": R[repo], "name": "nome-da-sessão", "pid": 1}
-def cfg(*dirs): [os.makedirs(os.path.join(root, d), exist_ok=True) for d in dirs]; open(os.path.join(baton, "config-dirs.tsv"), "w").write("# pastas\n" + "".join(f"{root}/{d}\tnota # x\n" for d in dirs))
-os.environ.pop("CLAUDE_CONFIG_DIR", None); os.environ.pop("BATON_CONFIG_DIRS", None)
+def cfg(*dirs): [os.makedirs(os.path.join(root, d, "sessions"), exist_ok=True) for d in dirs]; open(os.path.join(baton, "config-dirs.tsv"), "w").write("# pastas\n" + "".join(f"{root}/{d}\tnota # x\n" for d in dirs))
+os.environ.pop("CLAUDE_CONFIG_DIR", None); os.environ.pop("BATON_CONFIG_DIRS", None); os.environ["HOME"] = root; os.makedirs(os.path.join(root, ".claude", "sessions"))
 ok = False
 if check == "live-states":   # ocupada trabalha, parada fica ociosa, a que saiu fica ausente; cada ator diz a fonte e a idade
     d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "busy", "demo-hub"), ("s-ops", "idle", "demo-ops"))); ok = st(a, "core") == ("idle", "live") and st(a, "hub") == ("working", "live") and a["hub"]["state_from"]["age_s"] == 2 and st(a, "ops") == ("parked", "snapshot") and a["ops"]["state_from"]["age_s"] == 300
@@ -88659,7 +88659,8 @@ elif check == "live-queue":   # a que parou com fila sai «com fila»; com backl
     rows_ = [srow("s-core", "ACTIVE", "demo-core", "2"), srow("s-hub", "ACTIVE", "demo-hub", detail="demo-hub · harness: busy · backlog: X-1; X-2")]; d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "idle", "demo-hub")), rows_)
     ok = (a["core"]["class"], a["hub"]["class"]) == ("IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG")
 elif check == "live-parked":   # parada por ordem segue parada: ocupada, ociosa ou fora da lista
-    ok = all(st(see(lst(*ALL[:2], *x))[1], "ops") == ("parked", "snapshot") for x in ([("s-ops", "busy", "demo-ops")], [("s-ops", "idle", "demo-ops")], []))
+    ok = all(st(see(lst(*ALL[:2], *x))[1], "ops") == ("parked", "snapshot") for x in ([("s-ops", "busy", "demo-ops")], [("s-ops", "idle", "demo-ops")], [], [("s-novo", "idle", "demo-ops")], [("s-novo", "waiting", "demo-ops")], [("s-novo", None, "demo-ops")]))
+    ok = ok and st(see(lst(*ALL, ("s-novo", "busy", "demo-ops")))[1], "ops") == ("working", "live")   # o id novo que trabalha não está parado
 elif check == "live-new":   # a nova com posto entra; a sem posto não, nem como nome de repo
     d, a = see(lst(*ALL, ("s-new", "busy", "demo-curation"), ("s-fora", "busy", "repo-reservado"))); ok = st(a, "curation") == ("working", "live") and "repo-reservado" not in json.dumps(d)
     d, a = see(lst(*ALL, ("s-fora", "busy", "repo-reservado")), sc=disc()); ok = ok and "repo-reservado" not in json.dumps(d) and {x["title"] for x in d["actors"]} == {"Sessão demo-core", "Sessão demo-hub", "Sessão demo-ops"}
@@ -88679,6 +88680,32 @@ elif check == "live-degraded":   # o retrato que não mediu as sessões não é 
     d, a = see(lst(*ALL[1:]), bad=True); ok = st(a, "core") == ("working", "snapshot") and "não mediu" in d["live"]["reason"]
 elif check == "live-unclear":   # sem estado na lista, ou conhecida só pelo farol, vale o retrato
     rows_ = [*BASE[:1], srow("s-hub", "UNREACHABLE", "demo-hub"), srow("s-cur", "UNREACHABLE", "demo-curation", source="farol")]; d, a = see(lst(ALL[0], ("s-hub", None, "demo-hub")), rows_); ok = st(a, "hub") == ("unreachable", "snapshot") == st(a, "curation")
+    d, a = see(lst(ALL[0], ("s-novo", None, "demo-hub"), ("s-outro", None, "demo-curation")), BASE[:2]); ok = ok and st(a, "hub") == ("unmeasured", "live") == st(a, "curation") and a["hub"]["class"] is None and a["hub"]["sentence"] == "Aberta: estado não medido"
+elif check == "live-empty":   # lista vazia onde o retrato tem sessão daquela pasta não prova nada; onde não tem, é só vazia
+    far = [*BASE[:1], srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", source="peers@~/outra+farol")]; d, a = see(lst(empty=["peers"])); ok = st(a, "core") == ("working", "snapshot") and "vazia" in d["live"]["reason"]
+    d, a = see(lst(ALL[0], settled=["peers", "peers@~/outra"], empty=["peers@~/outra"]), far); ok = ok and st(a, "hub") == ("idle", "snapshot") and d["live"]["status"] == "unmeasured"
+    d, a = see(lst(*ALL, empty=["peers@~/outra"])); ok = ok and d["live"]["status"] == "measured"
+elif check == "live-settled":   # a ausência pede a segunda leitura daquela lista
+    a = see(lst(*ALL[1:], settled=[]))[1]; b = see(lst(*ALL[1:], settled=["peers@~/outra"]))[1]; ok = st(a, "core") == st(b, "core") == ("working", "snapshot") and st(see(lst(*ALL[1:]))[1], "core") == ("absent", "live")
+elif check == "live-detail":   # ao mudar o estado, some o que o retrato dizia do anterior
+    note = "demo-hub · sem atividade há 40min · espera o maestro · backlog: —"; go = lambda cls, status, **k: see(lst(("s-hub", status, "demo-hub", k)), [srow("s-hub", cls, "demo-hub", detail=note)])[1]["hub"]["row"]
+    busy, rest, was, long, wait, recent = go("IDLE_NO_QUEUE", "busy"), go("IDLE_NO_QUEUE", "idle"), go("IDLE_NO_QUEUE", "idle", busy_ts=NOW - 100), go("IDLE_NO_QUEUE", "idle", busy_ts=NOW - 900), go("IDLE_NO_QUEUE", "waiting"), go("ACTIVE", "idle")
+    ok = [x["idle_min"] for x in (busy, rest, was, long, wait, recent)] == ["", "3", "", "3", "3", ""] and ["maestro" in x["detail"] for x in (busy, rest, wait)] == [False, False, True]
+elif check == "live-reads":   # quem falta numa leitura só segue com o estado e a hora da anterior; na segunda, sai; e fica o visto ocupado
+    t = [0.0]; main = C.SessionCache(lambda: t[0]); L = C.LiveStates(main, lambda: t[0]); L.watching = True
+    def step(*rows):
+        fake({"main": list(rows)}); t[0] += 10; L(NOW)
+        while main.run: time.sleep(0.01)
+        d = L(NOW); return d, {r["ref"]: r for r in d["rows"]}
+    a, x = step(proc("s-a", "busy", "demo-core"), proc("s-b", "idle", "demo-hub")); b, y = step(proc("s-b", "idle", "demo-hub")); c, z = step(proc("s-b", "idle", "demo-hub")); e, w = step(proc("s-a", "idle", "demo-core"))
+    ok = a["settled"] == set() and b["settled"] == c["settled"] == {"peers"} and y.get("s-a") == x["s-a"] and x["s-a"]["ts"] < y["s-b"]["ts"] and set(z) == {"s-b"} and w["s-a"]["busy_ts"] == x["s-a"]["ts"] and a["empty"] == set() and step()[0]["empty"] == {"peers"}
+    L.NEAR = 0; ok = ok and step(proc("s-b", "idle", "demo-hub"))[0]["settled"] == set() and set(step()[1]) == set()   # leituras distantes não são seguidas
+elif check == "live-folder":   # a pasta de sessões que falta ou não se lê, na padrão e na declarada
+    cfg("hub-cfg"); fake({"main": [], "hub-cfg": []}); go = lambda: C.LiveStates(C.SessionCache())(NOW)["status"]; ok = go() == "measured"
+    for d in (".claude", "hub-cfg"):
+        p = os.path.join(root, d, "sessions"); os.rename(p, p + "-fora"); ok = ok and go() == "unmeasured"; os.rename(p + "-fora", p)
+        if os.geteuid(): os.chmod(p, 0); ok = ok and go() == "unmeasured"; os.chmod(p, 0o700)
+    ok = ok and C.folder_label("/home/alguem/.claude-x") == "peers@~/.claude-x" and C.folder_label() == "peers"
 elif check == "live-machine":   # a outra máquina segue o retrato dela, com o mesmo id ou não; a daqui muda
     os.makedirs(os.path.join(root, "state", "onion", "pulse-remote")); far = snap([srow("s-hub", "IDLE_NO_QUEUE", "demo-hub", host="nb"), srow("s-x", "ACTIVE", "demo-ops", detail="demo-ops · harness: busy", host="nb")], name="state/onion/pulse-remote/nb.tsv")
     sc = json.loads(json.dumps(scene)); sc["sources"]["nb"] = {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}; [x["binding"].update(source="nb") for x in sc["actors"] if x["id"] in ("hub", "ops")]
@@ -88705,10 +88732,12 @@ elif check == "live-partial":   # falta uma das listas, ou ela veio torta: não 
 elif check == "live-scene":   # o /api/scene não lê a lista, e dá a mesma cena que o estado
     import scene_server
     n, real = [], C.LiveStates.__call__; C.LiveStates.__call__ = lambda *a: n.append(1) or real(*a); fake({"main": [proc("s-hub", "idle", "demo-hub")]}); path = snap(BASE)
-    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; sc = disc(absent_after=100); h.RequestHandlerClass = scene_server.make_handler(sc, path, p, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
-    get = lambda q: json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/{q}", timeout=10)); get("scene"); quiet = not n; d = get("state"); ok = quiet and len(n) == 1 and get("scene")["rev"] == d["scene_rev"] and len(n) == 1
+    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; sc = disc(absent_after=0); h.RequestHandlerClass = scene_server.make_handler(sc, path, p, operator=True, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
+    get = lambda q: json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/{q}", timeout=10)); C.SESSIONS_TTL = 0.2; get("scene"); quiet = not n
+    for _ in range(6): d = get("state"); time.sleep(0.2)
+    k = len(n); gone = {a["id"]: a["state"] for a in d["actors"]}; ok = quiet and k == 6 and "demo-core" not in gone and get("scene")["rev"] == d["scene_rev"] and len(n) == k
 elif check == "live-twice":   # o mesmo id em duas linhas: vale o estado dito; na contradição, nenhum
-    fake({"main": [proc("s-a", "busy", "demo-core"), dict(proc("s-a", "x", "demo-core"), status=None), proc("s-b", "busy", "demo-hub"), proc("s-b", "idle", "demo-hub")]}); d = C.LiveStates(C.SessionCache())(NOW); ok = {r["ref"]: r["status"] for r in d["rows"]} == {"s-a": "busy", "s-b": None}
+    fake({"main": [proc("s-a", "busy", "demo-core"), dict(proc("s-a", "x", "demo-core"), status=None), proc("s-b", "busy", "demo-hub"), proc("s-b", "idle", "demo-hub")]}); d = C.LiveStates(C.SessionCache())(NOW); ok = {r["ref"]: (r["status"], r["repo"]) for r in d["rows"]} == {"s-a": ("busy", "demo-core"), "s-b": (None, "demo-hub")}
 elif check == "shape":   # uma fonte por tipo, com o id de ator e o posto que a cena usa; `since` só onde a fonte o sabe, e o motivo diz onde não
     commit(R["demo-hub"], pr(5, "novo"), 600); d = run(); where = {a["id"]: a["station"] for a in state()["actors"]}
     ok = not shape(d) and [(s["kind"], s["machine"], s["status"]) for s in d["sources"]] == [(k, None, "measured") for k in ("card", "pr", "merge")] and got(d, "card") == [("X-1", "in_progress"), ("X-2", "ready"), ("K-1", "ready")] and {i["kind"] for i in d["items"]} == {"card", "pr", "merge"} \
@@ -88797,6 +88826,10 @@ elif check == "pr-owner":   # o PR de repo sem posto vai ao da sessão dona, pel
     ok = sorted(got(d, "pr", "hub")) == [(url("demo-hub", 9), "open"), (url("demo-ponte", 3), "open")] and got(d, "pr", "ops") == [(url("cofre", 4), "open")] and "sem posto na cena: 1" in src(d, "pr")["reason"] and tot(d, "hub", "prs") == 2 and tot(d, "ops", "prs") is None
     census([row("dono/demo-hub#9")], foreign="dono/demo-hub\n"); d = run(); ok = ok and tot(d, "hub", "prs") is None and got(d, "pr", "hub") == [(url("demo-hub", 9), "open")]
     census([row("dono/demo-hub#9")], scope="3/3", foreign="dono/demo-hub\ndono/demo-ponte\n"); ok = ok and tot(run(), "hub", "prs") == 1
+elif check == "pr-registry":   # sem o registro de posse, ou antes da primeira leitura, nenhum total de PR se sabe; os itens ficam
+    rd = W.Reader(R["demo-core"]); full_ = W.read_slow(rd.core, NOW); ok = tot(run(), "core", "prs") == 1
+    d = run(slow=dict(full_, paths=None, owners=None)); s = src(d, "pr"); ok = ok and {x["prs"] for x in d["totals"].values()} == {None} and s["status"] == "degraded" and "registro de posse: não pôde ser lido" in s["reason"] and len(got(d, "pr")) == 2
+    rd.slow = lambda: (None, W.PENDING); d = W.project(scene, state(), None, NOW, operator=True, reader=rd); ok = ok and {x["prs"] for x in d["totals"].values()} == {None} and W.PENDING in src(d, "pr")["reason"]
 elif check == "pr-owner-doubt":   # duas donas para o mesmo repo: não se escolhe
     d = W.owned_repos([({"x"}, "demo-hub"), ({"x"}, "demo-ops"), ({"y"}, "demo-ops"), ({"demo-hub"}, "demo-ops")], {"demo-hub": 1, "demo-ops": 1}); ok = d == {"demo-ops": [{"y"}]}
 elif check == "pr-url":   # o repo pedido duas vezes conta uma; sem o remote do core, o PR próprio não tem URL, não entra, e o total é null
@@ -88923,16 +88956,19 @@ elif check.startswith("server-"):
                 time.sleep(0.2)
             return 99, d
     if check == "server-live":   # do estado novo na lista ao /api/state, até 12 s, no pior ponto do ciclo e com quem pergunta a cada 4 s; a curta leva a idade
-        state_of("busy"); get = serve(); t1, d = until(get, "working"); time.sleep(0.5); state_of("idle"); took, e = until(get, "idle"); short = get("?sig=" + e["rev"])
+        state_of("busy"); get = serve(operator=True); t1, d = until(get, "working"); time.sleep(0.5); state_of("idle"); took, e = until(get, "idle"); short = get("?sig=" + e["rev"])
         while short.get("same") is not True and took < 99: e = get(); short = get("?sig=" + e["rev"]); took += 0.01
         print(f"tempo medido: {took:.1f} s"); ok = took <= 12 and core_of(d)["state_from"]["source"] == "live" and d["rev"] != e["rev"] and isinstance(short.get("live_age_s"), int) and "nome-da-sess" not in json.dumps(e)
     elif check == "server-live-slow":   # quem pergunta de 4 em 4 s vê a mudança no primeiro pedido depois da leitura, não no segundo
-        state_of("busy"); get = serve(); until(get, "working"); get(); state_of("idle"); t0 = time.monotonic(); seen = None
+        state_of("busy"); get = serve(operator=True); until(get, "working"); get(); state_of("idle"); t0 = time.monotonic(); seen = None
         while seen is None and time.monotonic() - t0 < 24:
             time.sleep(4); seen = time.monotonic() - t0 if core_of(get())["state"] == "idle" else None
         ok = seen is not None and seen <= 15
     elif check == "server-live-demo":
-        ok = "live" not in serve(demo=True)() and "live" in serve()()
+        ok = "live" not in serve(demo=True, operator=True)() and "live" in serve(operator=True)()
+    elif check == "server-live-public":   # sem --operator, só o retrato: nem a lista, nem a fonte, nem o motivo
+        state_of("idle"); n, real = [], C.LiveStates.__call__; C.LiveStates.__call__ = lambda *a: n.append(1) or real(*a); get = serve(); get(); time.sleep(0.5); d = get(); short = get("?sig=" + d["rev"]); base = A.resolve(scene, tsv)[0]
+        ok = not n and set(d) - set(base) == {"calls", "work", "scene_rev", "view", "view_reason"} and [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in d["actors"]] == [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in base["actors"]] and set(short) == {"same", "age_s", "calls_ages", "work_ages"}
     elif check == "server-operator":
         d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", url("demo-core", 7), url("demo-hub", 9)} and not shape(w)
     elif check == "server-public":   # nem título, nem id, nem repo, nem número: o bloco público é constante
@@ -88956,9 +88992,9 @@ WORKPY
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo; do
+              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89078,7 +89114,7 @@ slow-cache~scene_work.py~ - self.last[0] >= SLOW_KEEP:~ - self.last[0] >= 9e9:
 slow-cache~scene_work.py~"" if self.last[1] else FAILED~"" if self.last[1] else PENDING
 slow-cache~scene_work.py~ - self.last[0] >= SLOW_TTL):~ - self.last[0] >= 9e9):
 slow-cache~scene_work.py~args=(now,), daemon=True).start()~args=(now,), daemon=True).start(); self.lock.release(); time.sleep(1.2); self.lock.acquire()
-pending~scene_work.py~{slow_why or 'não~{'' or 'não
+pending~scene_work.py~armazém local: {slow_why or 'não~armazém local: {'' or 'não
 pending~scene_work.py~slow_why or "nenhum checkout~"nenhum checkout
 signature~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 server-rev~scene_work.py~k not in ("age_s", "at")~k != "age_s"
@@ -89091,19 +89127,41 @@ server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
 server-rev~scene_server.py~                    payload["work_ages"] = work_ages\n~
 live-states~adapter_baton_pulse.py~    if status == "busy":\n        cls = "ACTIVE"~    if False:\n        cls = "ACTIVE"
 live-states~adapter_baton_pulse.py~    elif not cls.startswith("IDLE_"):~    elif False:
-live-states~adapter_baton_pulse.py~            if not any(x.startswith("peers") for x in (r.get("source") or "").split("+")):~            if True:
+live-states~adapter_baton_pulse.py~            if not _folders(r) or not _folders(r) <= live["settled"]:~            if True:
 live-states~adapter_baton_pulse.py~            entry["state_from"] = {"source": "live" if by_list else "snapshot", "at": stamp["at"]~            entry["state_from"] = {"source": "live", "at": stamp["at"]
 live-queue~adapter_baton_pulse.py~if (row.get("queue") or "0") not in ("", "0") else~if False else
 live-queue~adapter_baton_pulse.py~if backlog not in ("", "—") else~if False else
 live-parked~adapter_baton_pulse.py~        if (r.get("class") or "").startswith("PARK"):~        if False:
-live-new~adapter_baton_pulse.py~        if s["status"] is not None and s["repo"] in seats:~        if s["status"] is not None and False:
-live-new~adapter_baton_pulse.py~        if s["status"] is not None and s["repo"] in seats:~        if s["status"] is not None:
+live-new~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if True or 
+live-new~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if 
+live-parked~adapter_baton_pulse.py~ or (s["repo"] in parked and s["status"] != "busy"):~:
+live-parked~adapter_baton_pulse.py~ and s["status"] != "busy"):~):
+live-unclear~adapter_baton_pulse.py~ if s["status"] else dict(new, _live=s["ts"], _unclear=True))~ if s["status"] else dict(r, kind="nada"))
+live-unclear~adapter_baton_pulse.py~            if row and row.get("_unclear"):~            if False:
+live-empty~adapter_baton_pulse.py~ and _folders(r) & live["empty"] for r~ and False for r
+live-empty~adapter_baton_pulse.py~ and _folders(r) & live["empty"] for r~ and live["empty"] for r
+live-settled~adapter_baton_pulse.py~ or not _folders(r) <= live["settled"]:~:
+live-detail~adapter_baton_pulse.py~row.get("idle_min") if rested else ""~row.get("idle_min")
+live-detail~adapter_baton_pulse.py~ and (s["busy_ts"] or 0) < taken_at - PULSE_SPAN_S~
+live-detail~adapter_baton_pulse.py~cls.startswith("IDLE_") and status~status
+live-detail~adapter_baton_pulse.py~    if status != "waiting":~    if False:
+live-detail~adapter_baton_pulse.py~    if status != "waiting":~    if True:
+live-reads~scene_calls.py~        for turn in (0, 1):~        for turn in (0,):
+live-reads~scene_calls.py~ if near else None]~ if last else None]
+live-reads~scene_calls.py~for p, take in takes.items() if take[1]}~for p, take in takes.items()}
+live-reads~scene_calls.py~"busy_ts": self.busy.get(sid)}~"busy_ts": None}
+live-folder~scene_calls.py~ if folder_readable(path) else None~ if path is None or folder_readable(path) else None
+live-folder~scene_calls.py~ if folder_readable(path) else None~ if path is not None or os.path.isdir(folder_label()) or folder_readable() else None
+live-folder~scene_calls.py~    return os.path.isdir(folder) and os.access(folder, os.R_OK | os.X_OK)~    return os.path.isdir(folder)
+pr-registry~scene_work.py~ or slow.get("owners") is None else~ else
+pr-registry~scene_work.py~    if slow.get("owners") is None and~    if False and
+server-live-public~scene_server.py~ if operator and not demo else None   # sem~ if not demo else None   # sem
 live-failed~adapter_baton_pulse.py~        elif now - live["ts"] > LIVE_FRESH_S:~        elif False:
 live-steady~adapter_baton_pulse.py~        elif now - live["ts"] > LIVE_FRESH_S:~        elif rows and live["ts"] < os.stat(os.path.join(os.environ["BATON_STATE_DIR"], "..", "live.tsv")).st_mtime:
 live-steady~adapter_baton_pulse.py~LIVE_FRESH_S = 20 ~LIVE_FRESH_S = 9 
 live-failed~adapter_baton_pulse.py~    out = {k: live[k] for k in ("status", "at", "age_s", "reason")}~    out = dict({k: live[k] for k in ("status", "at", "age_s", "reason")}, status="measured")
 live-degraded~adapter_baton_pulse.py~        if rows is None or frozen:~        if rows is None:
-live-unclear~adapter_baton_pulse.py~            if not any(x.startswith("peers") for x in (r.get("source") or "").split("+")):~            if False:
+live-unclear~adapter_baton_pulse.py~            if not _folders(r) or ~            if 
 live-unclear~adapter_baton_pulse.py~        elif s["status"] is None:~        elif s["status"] is None and s.update(status="idle"):
 live-machine~adapter_baton_pulse.py~        if live is not None and machine is None:~        if live is not None:
 live-machine~adapter_baton_pulse.py~        if r.get("kind") != "session" or r.get("host") not in (None, "", this_host()):~        if r.get("kind") != "session":
@@ -89116,17 +89174,17 @@ live-dirs~scene_calls.py~[(None, self.main), *self.dirs.items()]~[(None, self.ma
 live-dirs~scene_calls.py~CLAUDE_CONFIG_DIR=config) if config else None~X=config) if config else None
 live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [default]:
 live-dirs~scene_calls.py~not in [default, *map(os.path.realpath, out)]:~not in [*map(os.path.realpath, out)]:
-live-partial~scene_calls.py~            if got is None:   #~            if got is None and path: continue\n            if got is None:   #
-live-partial~scene_calls.py~if path is None or os.path.isdir(path) else None~
-live-partial~scene_calls.py~                if not isinstance(sid, str) or not sid:\n~                if not sid: continue\n                if False:\n
+live-partial~scene_calls.py~            if takes[path] is None:~            if takes[path] is None and path: takes.pop(path); continue\n            if takes[path] is None:
+live-partial~scene_calls.py~            if not isinstance(sid, str) or not sid:\n~            if not sid: continue\n            if False:\n
 live-scene~scene_server.py~            if live_reader and calls:~            if live_reader:
 live-scene~scene_server.py~            live = last_live[0] ~            live = last_live[0] if calls else None 
-live-twice~scene_calls.py~if len(known) == 1 else (None, "")~if known else (None, "")
-live-twice~scene_calls.py~            known = {x for x in seen if x[0]}~            known = set(seen)
+live-twice~scene_calls.py~if len({x[0] for x in known}) == 1 else None~if known else None
+live-twice~scene_calls.py~known = {x[:2] for x in xs if x[0]}~known = {x[:2] for x in xs}
+live-twice~scene_calls.py~ or next((x[1] for x in xs if x[1]), "")~
 server-live~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 15.0
 server-live~scene_server.py~                    payload.update(live_age)\n~
 server-live-slow~scene_calls.py~        if start:\n            threading~        if False:\n            threading
-server-live-demo~scene_server.py~None if demo else scene_calls.LiveStates(~scene_calls.LiveStates(
+server-live-demo~scene_server.py~ if operator and not demo else None   # sem~ if operator else None   # sem
 server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})
 KW
   fi
