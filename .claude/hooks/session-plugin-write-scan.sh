@@ -11,6 +11,8 @@
 # LIMITES: mede a LIGAÇÃO, nunca se o gate funciona (isso é o prove-gate-blocks.sh). Outro pre-commit ativo conta como ligado
 # quando ele, ou o arquivo do gestor que ele invoca, CITA o gate fora de comentário: é texto, não execução. Gate chamado por
 # caminho indireto (script do package.json, por exemplo) sai como «não vi»: na dúvida, avisa.
+# `core.hooksPath` errado no config.worktree vence a cura, e o aviso continua até alguém corrigi-lo ali; raiz com quebra de linha no
+# nome não é medida. Git mais lento que o teto (disco de rede, máquina carregada) sai como «não medi».
 root="${CLAUDE_PROJECT_DIR:-$(git rev-parse --show-toplevel 2>/dev/null || pwd)}"
 
 githook_notice() (  # subshell: o unset e o exit não saem daqui
