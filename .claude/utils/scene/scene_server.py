@@ -155,6 +155,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         # com mais de uma fonte, a rev do adaptador já cobre o estado e a hora de cada uma
         own = "" if result.get("sources") else f"|{result['status']}|{result.get('at')}"
         result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}|{scene_calls.signature(result['calls'])}|{scene_work.signature(result['work'])}".encode("utf-8", "backslashreplace")).hexdigest()[:32]
+        result["work"].pop("unseated", None)   # só a revisão o usa: quem lê o bloco tem o contrato fechado, e um campo novo o derruba
         return result
 
     def view_of(result):

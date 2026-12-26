@@ -56,17 +56,6 @@
         }
       }
     },
-    "unseated": {
-      "type": "object",
-      "description": "opcional, ausente na visão pública: o que as fontes trazem e nenhum posto da cena recebe; owners são os donos desses cards",
-      "required": ["cards", "owners", "prs"],
-      "additionalProperties": false,
-      "properties": {
-        "cards": {"type": "integer", "minimum": 0},
-        "owners": {"type": "array", "items": {"type": "string"}},
-        "prs": {"type": "integer", "minimum": 0}
-      }
-    },
     "counted_at": {
       "type": "object",
       "description": "opcional, ausente na visão pública: o ator de outra máquina -> o ator em cujo posto o trabalho do repo dele conta",

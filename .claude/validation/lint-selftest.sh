@@ -89961,7 +89961,7 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-unseated":   # card ou PR sem posto não acende posto, mas muda a revisão, pela contagem e pelo dono; a visão pública não o leva
         def look(cards, prs): put("backlog-cache", cards); census([row("PR#7"), *[row(f"dono/fora#{n}") for n in range(prs)]], foreign="dono/fora\n"); return show()
         a, b, c, e = look([card("X-5", "[nada] a")], 1), look([card("X-5", "[nada] a"), card("X-6", "[nada] b")], 1), look([card("X-5", "[outro] a")], 1), look([card("X-5", "[nada] a")], 3)
-        ok = len({W.signature(x) for x in (a, b, c, e)}) == 4 and W.signature(a) == W.signature(look([card("X-5", "[nada] a")], 1)) and a["unseated"] == {"cards": 1, "owners": ["nada"], "prs": 1} and not shape(a) and "unseated" not in W.project(scene, state(), None, NOW, reader=rd, slow=slow)
+        ok = len({W.signature(x) for x in (a, b, c, e)}) == 4 and W.signature(a) == W.signature(look([card("X-5", "[nada] a")], 1)) and a["unseated"] == {"cards": 1, "owners": ["nada"], "prs": 1} and not shape({k: v for k, v in a.items() if k != "unseated"}) and "unseated" not in W.project(scene, state(), None, NOW, reader=rd, slow=slow)
         census([row("PR#7"), row("dono/fora#1")], foreign="dono/fora\n", age=7200); forge(demo_core=[gpr(7)], demo_hub=[], demo_ops=[], demo_curation=[]); show(); everyone(); d = show(); ok = ok and (src(d, "pr")["status"], src(d, "pr")["age_s"]) == ("stale", 7200) and "sem posto na cena: 1" in src(d, "pr")["reason"]   # e a contagem do censo velho leva a hora dele
     elif check == "ev-full":   # a lista de abertos defasada não passa da de mexidos; e a cada 10 min se lê tudo de novo, sem etag, mesmo com 304
         old9 = gpr(9); forge(demo_hub={"prs": [gpr(9, state="closed"), gpr(10)], "lag": [old9]}); a = poll(); ok = list(a["open"]) == [10]
@@ -90072,7 +90072,7 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
                 if ref in names(d["work"]): return d
                 time.sleep(0.1)
             return None
-        a = until(url("demo-hub", 20)); forge(demo_hub=[gpr(20), gpr(21, moved=1)], **base); b = until(url("demo-hub", 21)); store([card("X-9", "[core] agora", "started")]); notice(NOW); c = until("X-9"); ok = bool(a and b and c) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
+        a = until(url("demo-hub", 20)); forge(demo_hub=[gpr(20), gpr(21, moved=1)], **base); b = until(url("demo-hub", 21)); store([card("X-9", "[core] agora", "started")]); notice(NOW); c = until("X-9"); ok = bool(a and b and c) and "unseated" not in c["work"] and not shape(c["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
 elif check.startswith("server-"):
     import scene_server
     def serve(**kw):
@@ -90251,6 +90251,7 @@ ev-cards-fail~scene_live.py~ if rc == 0 else None~
 ev-cards-newest~scene_work.py~ and (slow["local"] is None or fresh_local["at"] >= slow["at"]):~:
 server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (lambda: self.forge.step(self.slugs),)]
 server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (self.cards_reader.step,)]
+server-events~scene_server.py~        result["work"].pop("unseated", None)~        pass
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
 kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n          "machine"~["card", "local-card", "pr", "merge"]},\n          "machine"
 owner-labels~scene_work.py~                labels.setdefault(name, []).append(repo)\n            elif~                pass\n            elif

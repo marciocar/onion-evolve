@@ -413,8 +413,6 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   | só um, em outra máquina | nele, com o que as fontes daqui sabem do repo |
   | dois nesta máquina, ou dois em outras e nenhum nesta | em nenhum: totais `null` e sem itens, porque não dá para saber de qual é |
 
-- **`unseated`** é opcional: `{"cards": 3, "owners": ["viz"], "prs": 1}`, o que as fontes trazem e nenhum posto recebe. Mudou, a revisão
-  muda.
 - **`counted_at`** é opcional: `{"<id do ator de outra máquina>": "<id do ator onde o trabalho conta>"}`. Quem não o conhece segue
   mostrando «não medido» naquele posto. Os `owner_labels` do ator da outra máquina valem para o posto onde o
   trabalho conta, salvo se outro posto já tem o rótulo: aí ele conta só no outro, e a fonte sai `degraded`.
@@ -449,7 +447,7 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   - Falha, limite de taxa ou falta de rede: vale a última leitura, com a hora dela, e a espera dobra até 10 min.
     O `retry-after` e o `x-ratelimit-reset` param as perguntas de todos os repos.
   - São lidas até 10 páginas de 30 PRs mexidos em 24 h, e até 5 de 100 abertos. Passou disso, o total sai `null`.
-- **Visão pública e `--demo`:** `items` e `totals` vazios, sem `counted_at` nem `unseated`, as fontes `unmeasured`, e nenhuma delas é lida.
+- **Visão pública e `--demo`:** `items` e `totals` vazios, sem `counted_at`, as fontes `unmeasured`, e nenhuma delas é lida.
 - **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, `card` e
   `merge` saem `unmeasured`.
 
