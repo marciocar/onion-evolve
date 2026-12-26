@@ -238,6 +238,7 @@ def projections(wt):
 # as duas checagens de segundos do pre-pr (KG-vps-623), também da worktree conduzida
 PIPES = os.path.join('.claude', 'validation', 'pipe-verdict-check.sh'); PIPES_BASE = os.path.join('.claude', 'validation', 'pipe-verdict-baseline.txt')
 NAMES = os.path.join('ops', 'kg-vocab-ci.sh')
+NAMES_OWN = (NAMES, '.kg-ssot/', 'vendor/kg-ssot/')   # a ferramenta dos nomes, a base dela e o kg_vocab.py que ela chama
 QUICK_MAX_S = 60   # teto de cada chamada
 
 def timed(cmd, wt):
@@ -298,6 +299,7 @@ def quick_pipes(wt, files):
     # a ferramenta corta o nome no espaço e no dois-pontos: o nome que não existe é sítio de um arquivo que não sei qual
     cut = [f for f in now if not os.path.isfile(os.path.join(wt, f))]
     if PIPES in files or PIPES_BASE in files: mine = sorted({*mine, *now, *held})
+    mine = [f for f in mine if f not in cut]   # já dito como nome que não existe: não é também recusa
     bad = []
     for f in mine:
         n, tol = now.get(f, 0), held.get(f, 0)
@@ -316,7 +318,7 @@ def quick_names(wt, base, files, graphs):
     d = subprocess.run(['git', 'diff', '-U0', '--no-renames', f'{base}...HEAD', '--', '*.kg.yaml'], capture_output=True, text=True, errors='replace', cwd=wt)
     if d.returncode != 0: raise Unmeasured(f'o diff dos grafos contra {base} não se leu')
     moved = set(re.findall(r'\w+', '\n'.join(l for l in d.stdout.splitlines() if l[:1] in '+-')))
-    whole = any(f == NAMES or f.startswith('.kg-ssot/') for f in files)
+    whole = any(f.startswith(NAMES_OWN) for f in files)
     def own(h):
         if whole: return True
         if h.startswith('✗ ilegível'): return any(f in h for f in graphs)
@@ -337,7 +339,7 @@ def quick_checks(wt, base):
     files = [f for f in d.stdout.split('\0') if f]; graphs = [f for f in files if f.endswith('.kg.yaml')]; bad, unread, past = [], [], []
     try: b, unread = quick_pipes(wt, files); bad += b
     except Unmeasured as e: unread = [str(e)]
-    if graphs:
+    if graphs or any(f.startswith(NAMES_OWN) for f in files):
         try: b, past = quick_names(wt, base, files, graphs); bad += b
         except Unmeasured as e: unread.append(str(e))
     return bad, ([f'não medi a checagem rápida: {"; ".join(unread)}'] if unread else []) + past
