@@ -89,7 +89,7 @@ command -v python3 >/dev/null 2>&1 || { echo "engineer-cycle: python3 ausente" >
 export CYCLE_HERE="${HERE}"
 
 PYSRC="$(cat <<'PY'
-import datetime, json, os, re, shlex, stat, subprocess, sys, tempfile
+import datetime, json, os, re, shlex, signal, stat, subprocess, sys, tempfile
 
 HERE = os.environ['CYCLE_HERE']
 # a chave ABC-123 (a forma de chave legível, em qualquer provider que a use) ou o id nativo do ClickUp (5 a 15 de [a-z0-9] com letra e dígito, a
@@ -238,38 +238,81 @@ def projections(wt):
 # as duas checagens de segundos do pre-pr (KG-vps-623), também da worktree conduzida
 PIPES = os.path.join('.claude', 'validation', 'pipe-verdict-check.sh'); PIPES_BASE = os.path.join('.claude', 'validation', 'pipe-verdict-baseline.txt')
 NAMES = os.path.join('ops', 'kg-vocab-ci.sh')
+QUICK_MAX_S = 60   # teto de cada chamada
+
+def timed(cmd, wt):
+    """(rc, stdout, stderr), com teto de QUICK_MAX_S. No estouro, ou no Ctrl-C, para o grupo inteiro: o filho da ferramenta não
+    fica rodando sozinho."""
+    p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors='replace', cwd=wt, start_new_session=True)
+    try: out, err = p.communicate(timeout=QUICK_MAX_S)
+    except BaseException as e:
+        try: os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError: pass
+        p.wait()
+        if isinstance(e, subprocess.TimeoutExpired): raise Unmeasured(f'{cmd[1]} passou de {QUICK_MAX_S} s')
+        raise
+    return p.returncode, out, err
+
+def quick_pipes(wt, files):
+    """(recusas, não medidas) do veredito por cano. O pipe-verdict-check.sh só conta (sai 0 mesmo com sítio): a régua é a base
+    dele, nos dois sentidos, como na bancada, e aqui só para os arquivos do diff. As pastas que ele varre se leem dele."""
+    lost = [f for f in (PIPES, PIPES_BASE) if not os.path.isfile(os.path.join(wt, f))]
+    if lost: raise Unmeasured(f'{", ".join(lost)} ausente')
+    row = re.compile(r'([^\t]+)\t(\d+)')
+    try:
+        dirs = re.search(r'^ *for d in ([^;$]+); do \[ -d ', '\n'.join(read_lines(os.path.join(wt, PIPES))), re.M)
+        held = {m[1]: int(m[2]) for m in map(row.fullmatch, read_lines(os.path.join(wt, PIPES_BASE))) if m}
+    except OSError as e: raise Unmeasured(f'{PIPES} ou a base dela não se leu: {e.strerror}')
+    if not dirs: raise Unmeasured(f'não achei no {PIPES} as pastas que ele varre')
+    mine = [f for f in files if any(f.startswith(d + '/') for d in dirs[1].split())]
+    if not mine: return [], []
+    # sem sítio nenhum a contagem sai vazia: quem prova que a ferramenta está inteira é o selftest dela, como na bancada
+    rc, out, _ = timed(['bash', PIPES, '--selftest'], wt)
+    if rc != 0 or 'pipe-verdict-check selftest: OK' not in out.splitlines(): raise Unmeasured(f'{PIPES} --selftest saiu {rc} sem o OK')
+    rc, out, _ = timed(['bash', PIPES, '.'], wt); rows = [row.fullmatch(l) for l in out.splitlines()]
+    if rc != 0 or None in rows: raise Unmeasured(f'{PIPES} saiu {rc} sem contagem legível')
+    now = {m[1]: int(m[2]) for m in rows}
+    # a ferramenta corta o nome no espaço e no dois-pontos: o nome que não existe é sítio de um arquivo que não sei qual
+    cut = [f for f in now if not os.path.isfile(os.path.join(wt, f))]
+    bad = []
+    for f in mine:
+        n, tol = now.get(f, 0), held.get(f, 0)
+        if n > tol: bad.append(f'{f}: {n} veredito(s) por «| grep -q», a base tolera {tol} (troque por: grep -q PAD <<< "$var")')
+        elif n < tol: bad.append(f'{f}: {n} veredito(s) por «| grep -q» e a base ainda tolera {tol}: baixe com «bash {PIPES} --emit-baseline > {PIPES_BASE}»')
+    return bad, [f'{PIPES} contou um nome que não existe na worktree: {f}' for f in cut]
+
+def quick_names(wt, base, graphs):
+    """(recusas, avisos) da sigla sem termo. O lint de nomes julga o corpus inteiro: recusa o achado em grafo do diff, ou de
+    sigla que o diff tirou ou pôs numa linha de grafo (o termo que saiu daqui deixa sem nome a sigla de outro grafo)."""
+    if not os.path.isfile(os.path.join(wt, NAMES)): raise Unmeasured(f'{NAMES} ausente')
+    rc, out, err = timed(['bash', NAMES], wt); hits = [l.strip() for l in out.splitlines() if l.startswith('  ✗ ')]
+    if rc == 0 and re.search(r'^codigos=\d+ .*\bnovos=0\b', out, re.M) and not hits: return [], []
+    if rc != 1 or not hits: raise Unmeasured(f'{NAMES} saiu {rc} sem o resultado esperado: {err.strip()[:200]}')
+    d = subprocess.run(['git', 'diff', '-U0', '--no-renames', f'{base}...HEAD', '--', '*.kg.yaml'], capture_output=True, text=True, errors='replace', cwd=wt)
+    if d.returncode != 0: raise Unmeasured(f'o diff dos grafos contra {base} não se leu')
+    moved = set(re.findall(r'\w+', '\n'.join(l for l in d.stdout.splitlines() if l[:1] in '+-')))
+    def own(h):
+        if h.startswith('✗ ilegível'): return any(f in h for f in graphs)
+        m = re.match(r'✗ \S+ (.+?)#\S+ \S+ (\S+)', h)
+        return not m or m[1] in graphs or m[2] in moved   # a linha que não sei ler não vira «da base»
+    mine = [h for h in hits if own(h)]; past = [h for h in hits if h not in mine]; more = len(mine) - HARD_CAP
+    bad = [f'{NAMES}: {h}' for h in mine[:HARD_CAP]] + ([f'{NAMES}: … e mais {more}'] if more > 0 else [])
+    if bad: bad.append(err.strip()[:400])   # a cura, na frase da ferramenta
+    return bad, [f'sigla fora do seu diff, veio da base ({len(past)}): ' + '; '.join(past[:3])] if past else []
 
 def quick_checks(wt, base):
-    """(recusas, não medidas) das duas checagens que só apareciam no fechamento do PR, depois do lint inteiro (KG-vps-623):
-    o veredito por cano, quando o diff toca shell, e a sigla sem termo, quando toca grafo. Quem mede são as ferramentas; o
-    que elas não medem volta na segunda lista, e o lint inteiro roda igual. O pipe-verdict-check.sh só conta (sai 0 mesmo
-    com sítio): a régua é a base dele, como na bancada, e aqui só para os arquivos que o diff toca."""
-    def run(cmd): return subprocess.run(cmd, capture_output=True, text=True, errors='replace', cwd=wt)
-    d = run(['git', 'diff', '--name-only', '--no-renames', '-z', f'{base}...HEAD'])
-    if d.returncode != 0: return [], [f'o diff contra {base} não se leu']
-    files = [f for f in d.stdout.split('\0') if f]; bad, unread = [], []
-    shell = [f for f in files if f.endswith('.sh') or f.startswith('.githooks/')]
-    if shell:
-        lost = [f for f in (PIPES, PIPES_BASE) if not os.path.isfile(os.path.join(wt, f))]
-        if lost: unread.append(f'{", ".join(lost)} ausente')
-        else:
-            r = run(['bash', PIPES, '.']); row = re.compile(r'([^\t]+)\t(\d+)')
-            now = [row.fullmatch(l) for l in r.stdout.splitlines()]
-            held = dict(m.groups() for m in map(row.fullmatch, read_lines(os.path.join(wt, PIPES_BASE))) if m)
-            # a ferramenta cala o erro de leitura: nenhuma linha com a base povoada não é «limpo»
-            if r.returncode != 0 or None in now or (held and not now): unread.append(f'{PIPES} saiu {r.returncode} sem contagem legível')
-            else:
-                bad += [f'{m[1]}: {m[2]} veredito(s) por «| grep -q», a base tolera {held.get(m[1], 0)} (troque por: grep -q PAD <<< "$var")'
-                        for m in now if m[1] in shell and int(m[2]) > int(held.get(m[1], 0))]
-    if any(f.endswith('.kg.yaml') for f in files):
-        if not os.path.isfile(os.path.join(wt, NAMES)): unread.append(f'{NAMES} ausente')
-        else:
-            r = run(['bash', NAMES]); hits = [l.strip() for l in r.stdout.splitlines() if l.startswith('  ✗ ')]
-            if r.returncode == 1 and hits:
-                more = len(hits) - HARD_CAP
-                bad += [f'{NAMES}: {h}' for h in hits[:HARD_CAP]] + ([f'{NAMES}: … e mais {more}'] if more > 0 else [])
-            elif r.returncode != 0: unread.append(f'{NAMES} saiu {r.returncode}: {r.stderr.strip()[:200]}')
-    return bad, unread
+    """(recusas, avisos) das duas checagens que só apareciam no fechamento do PR, depois do lint inteiro (KG-vps-623). Quem mede
+    são as ferramentas; o que elas não medem é dito, e o lint inteiro roda igual."""
+    d = subprocess.run(['git', 'diff', '--name-only', '--no-renames', '-z', f'{base}...HEAD'], capture_output=True, text=True, errors='replace', cwd=wt)
+    if d.returncode != 0: return [], [f'não medi a checagem rápida: o diff contra {base} não se leu']
+    files = [f for f in d.stdout.split('\0') if f]; graphs = [f for f in files if f.endswith('.kg.yaml')]; bad, notes = [], []
+    try:
+        b, cut = quick_pipes(wt, files); bad += b; notes += [f'não medi a checagem rápida: {c}' for c in cut]
+    except Unmeasured as e: notes.append(f'não medi a checagem rápida: {e}')
+    if graphs:
+        try: b, past = quick_names(wt, base, graphs); bad += b; notes += past
+        except Unmeasured as e: notes.append(f'não medi a checagem rápida: {e}')
+    return bad, notes
 
 SEAL_SH = r'''. "$1" >/dev/null 2>&1; f="$2"
 for fn in _onion_res_field onion_r56_pending_check onion_r56_reseal_legacy; do declare -F "$fn" >/dev/null || exit 4; done
@@ -1062,8 +1105,8 @@ def measure(st, stage):
             gate = ['bash', repo_gate]
             house = True
             # KG-vps-623: antes da projeção, que custa mais. Com CYCLE_PREPR_GATE não rodam, como a projeção: a casa declarou o gate dela
-            bad, unseen = quick_checks(wt, base)
-            if unseen: print(f'pre-pr: não medi a checagem rápida ({"; ".join(unseen)}); sigo para o lint inteiro', file=sys.stderr)
+            bad, notes = quick_checks(wt, base)
+            for n in notes: print(f'pre-pr: {n}; quem decide é o lint inteiro', file=sys.stderr)
             if bad: raise Refuse('checagem rápida reprovada, medida antes do lint inteiro:\n  ' + '\n  '.join(bad))
             # KG-vps-580: sem isto a projeção velha só aparecia depois do lint inteiro (40 min em 24/12). Medido, com as
             # onze projeções: 19 s com carga 1,7 e 37 a 47 s com carga 9
