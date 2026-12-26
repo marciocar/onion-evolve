@@ -89406,6 +89406,16 @@ elif check == "live-parked":   # parada por ordem segue parada: ocupada, ociosa 
 elif check == "live-new":   # a nova com posto entra; a sem posto não, nem como nome de repo
     d, a = see(lst(*ALL, ("s-new", "busy", "demo-curation"), ("s-fora", "busy", "repo-reservado"))); ok = st(a, "curation") == ("working", "live") and "repo-reservado" not in json.dumps(d)
     d, a = see(lst(*ALL, ("s-fora", "busy", "repo-reservado")), sc=disc()); ok = ok and "repo-reservado" not in json.dumps(d) and {x["title"] for x in d["actors"]} == {"Sessão demo-core", "Sessão demo-hub", "Sessão demo-ops"}
+elif check == "live-named":   # o repo que a cena nomeia em functions entra pela lista viva, sem esperar o retrato (SAC-1670)
+    two, new, old = {**scene["sources"], "nb": {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}}, ("s-new", "busy", "demo-curation"), srow("s-new", "IDLE_NO_QUEUE", "demo-curation")
+    named, me = lambda **kw: disc(functions={"demo-curation": "triage"}, **kw), lambda d: [(a["id"], a["title"], a["station"], a["matches"], a["sessions"]) for a in d["actors"] if "curation" in a["id"]]; ok = True
+    for sc in (named(), dict(named(source=["baton-pulse", "nb"]), sources=two)):
+        mem = {}; d, a = see(lst(*ALL, new, ("s-fora", "busy", "repo-reservado")), sc=sc, memory=mem); seat = me(d); ok = ok and st(a, "demo-curation") == ("working", "live") and len(seat) == 1 and seat[0][3:] == (1, 1) and "repo-reservado" not in json.dumps(d)
+        d, a = see(lst(*ALL, new), [*BASE, old], sc=sc, memory=mem, age=1); ok = ok and me(d) == seat and st(a, "demo-curation") == ("working", "live")   # o retrato chega: o mesmo ator, um só
+        d, a = see(lst(*ALL), sc=sc, memory=mem); ok = ok and st(a, "demo-curation") == ("absent", "live")   # saiu: ausente, não some
+        d, a = see(lst(*ALL, ("s-new", "idle", "demo-curation")), [*BASE, srow("s-velha", "PARKED", "demo-curation")], sc=sc, memory={}); ok = ok and st(a, "demo-curation") == ("parked", "snapshot")
+        d, a = see(None, sc=sc, memory={}); ok = ok and not me(d) and "curation" not in json.dumps(d)   # sem --operator não há lista: a saída é a de antes
+    ok = ok and not me(see(lst(*ALL, new), sc=dict(named(source="nb"), sources=two), memory={})[0]) and A._live_seats(named(key="ref"), [], {}) == A._live_seats(named(source="nb"), [], {}, "baton-pulse") == set()   # nomeado só para outra máquina, ou por outra chave
 elif check == "live-steady":   # o retrato novo, com outro estado, não derruba a lista fresca: 20 s de leituras, com o relógio injetado, sem o ator mudar
     old, new, seen = BASE, [srow("s-core", "IDLE_NO_QUEUE", "demo-core"), srow("s-hub", "ACTIVE", "demo-hub", detail="demo-hub · harness: busy"), BASE[2]], set()
     far = dict(scene, sources={**scene["sources"], "nb": {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}})
@@ -89885,7 +89895,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
+              live-states live-queue live-parked live-new live-named live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -90045,6 +90055,11 @@ live-states~adapter_baton_pulse.py~            entry["state_from"] = {"source": 
 live-queue~adapter_baton_pulse.py~if (row.get("queue") or "0") not in ("", "0") else~if False else
 live-queue~adapter_baton_pulse.py~if backlog not in ("", "—") else~if False else
 live-parked~adapter_baton_pulse.py~        if (r.get("class") or "").startswith("PARK"):~        if False:
+live-named~adapter_baton_pulse.py~            seats |= set(scene["discover"].get("functions") or {})~            pass
+live-named~adapter_baton_pulse.py~        if scene["discover"].get("key", "repo") == "repo":~        if True:
+live-named~adapter_baton_pulse.py~if isinstance(scene.get("discover"), dict) and (source is None or source in~if isinstance(scene.get("discover"), dict) and (True or source in
+live-named~adapter_baton_pulse.py~ or (s["repo"] in parked and s["status"] != "busy"):~:
+live-named~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if 
 live-new~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if True or 
 live-new~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if 
 live-parked~adapter_baton_pulse.py~ or (s["repo"] in parked and s["status"] != "busy"):~:

@@ -324,7 +324,7 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | ocupada | trabalhando (`ACTIVE`) |
 | ociosa, ou esperando uma resposta | ociosa, com fila ou backlog se o retrato os trouxe |
 | faltou em duas leituras seguidas | ausente; na primeira falta, fica como estava por até 20 s desde que foi vista, e depois «Não medido» |
-| nova, de repo que já tem posto | presente |
+| nova, de repo que já tem posto | presente: o repo de um ator declarado, o que o retrato trouxe, o que a descoberta já viu ou o que a cena nomeia em `discover.functions` |
 | nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
 | parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
 | listada sem estado claro | como no retrato; se é nova, «Aberta: estado não medido» |
@@ -350,6 +350,9 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
   estado, ou quando viu a sessão ocupada desde o retrato. `idle_min` também sai vazio se a lista não acompanhou a sessão sem
   buraco (mais de 20 s) desde 120 s antes do retrato: num buraco ela pode ter trabalhado.
 - **Outra máquina** segue o retrato dela.
+- **Para o posto descoberto nascer em segundos, nomeie o repo em `discover.functions` (SAC-1670).** Sem isso, a sessão que abre
+  depois do retrato espera o seguinte, até 10 min, se o servidor reiniciou ou se o posto dela já expirou (`absent_after`). O
+  ator tem o mesmo `id` e a mesma estação pelas duas fontes.
 - **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
   `live` do topo é `{"status", "at", "age_s", "reason"}`.
 - **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta. A ausência leva uma leitura a mais, e o

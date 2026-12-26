@@ -380,7 +380,8 @@ def _only_lost(live):
 
 
 def _live_seats(scene, rows, memory, source=None):
-    """Os repos com posto nesta máquina: os dos atores declarados, os que o retrato trouxe e os que o discover já viu."""
+    """Os repos com posto nesta máquina: os dos atores declarados, os que o retrato trouxe, os que o discover já viu e os que
+    a cena nomeia em `discover.functions`: sem estes, quem abrisse depois do retrato só entrava no seguinte (SAC-1670)."""
     me, seats = this_host(), set()
     for a in scene.get("actors") or []:
         b = a.get("binding") or {}
@@ -390,6 +391,8 @@ def _live_seats(scene, rows, memory, source=None):
     if isinstance(scene.get("discover"), dict) and (source is None or source in _disc_sources(scene["discover"])):
         seats |= {r.get("repo") for r in rows if r.get("kind") == "session" and r.get("host") in (None, "", me)}
         seats |= {name for name, host in memory or {} if host == ""}
+        if scene["discover"].get("key", "repo") == "repo":
+            seats |= set(scene["discover"].get("functions") or {})
     return seats - {None, ""}
 
 

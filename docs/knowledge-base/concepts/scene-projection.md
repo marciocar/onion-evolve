@@ -368,7 +368,7 @@ discover:
   (`^[a-z0-9][a-z0-9-]*$`, até 40 caracteres); quem lê a cena decide o objeto e a frase. A estação declarada leva
   `function`; a descoberta a recebe do mapa `functions`, pela chave exata (o repo), e o mesmo repo em duas máquinas
   recebe a mesma. Fora do mapa, a estação sai **sem** o campo: ele nunca é inventado, e o `prop` do rodízio segue como
-  reserva. O `functions` não muda estação declarada. O campo sai em `rooms[].stations[].function` no `/api/scene` e em
+  reserva. O `functions` não muda estação declarada, e com `--operator` a sessão viva de um repo nomeado nele entra sem esperar o retrato (SAC-1670). O campo sai em `rooms[].stations[].function` no `/api/scene` e em
   `discovered.stations[].function` no `/api/state`. Slug inválido o lint recusa (`shape`, com o caminho). Os visores
   daqui não o leem, e o tour público o descarta e o nomeia na saída. **Limite:** o lint confere o slug, não a chave:
   chave que o YAML não lê como texto (número, booleano, nulo ou data), ou repo digitado errado, sai sem função e sem
