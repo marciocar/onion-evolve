@@ -79906,7 +79906,7 @@ LINT
     [ ! -f "${sb}/qk-base" ] || b="$(cat "${sb}/qk-base")"
     _ec_pp "${k}" "${sb}/tqk" KG_SSOT_TOOLS= CYCLE_BASE="${b}" "$@"; }
   _ec_qkno() { [ "${PPR}" = 1 ] && [ ! -e "${sb}/lint-ran" ] && grep -q -- "$1" <<< "${PPO}"; }                  # recusou antes do lint
-  _ec_qkgo() { [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'REGRA 99' <<< "${PPO}" && grep -qF -- "$1" <<< "${PPO}"; }   # disse, e o lint decidiu
+  _ec_qkgo() { [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'REGRA 99' <<< "${PPO}" && grep -qF -- "$1" <<< "${PPO}"; }   # disse, e seguiu para o lint
   local qkpipe='printf "%s\n" "${qkl}" > ops/novo.sh' qkok='echo ":" > ops/novo.sh' qkgr='sed -i "s/sem sigla/com sigla/" g/a.kg.yaml' qksig='sed -i "s/sem sigla/a sigla Q77 nova/" g/a.kg.yaml'
   local qkpb=.claude/validation/pipe-verdict-baseline.txt
   # qktool <corpo>: põe no lugar da checagem do cano uma que diz as mesmas pastas, passa no selftest e roda <corpo>
@@ -79918,20 +79918,29 @@ LINT
     _ec_qkno '^  ops/ferramenta: 1 veredito' && grep -q '^  .claude/utils/x.tpl: 1 veredito' <<< "${PPO}"; }
   _eccase "cano em shell sem a extensão .sh recusa" "    mine = [f for f in files if " "    mine = [f for f in files if f.endswith('.sh') and " _ec_qk1b
   _ec_qk1c() { _ec_qk "$1" : 'mkdir -p .githooks; printf "%s\n" "${qkl}" > .githooks/pre-x'; _ec_qkno '^  .githooks/pre-x: 1 veredito'; }
-  _eccase "cano em gancho do git recusa" "for d in dirs[1].split())" "for d in dirs[1].split() if d != '.githooks')" _ec_qk1c
+  _eccase "cano em gancho do git recusa" "for d in dirs)]" "for d in dirs if d != '.githooks')]" _ec_qk1c
   # (qk2) a sigla sem termo num grafo, medida pelo lint de nomes real, com a cura que ele diz
   _ec_qk2() { _ec_qk "$1" : "${qksig}"; _ec_qkno 'g/a.kg.yaml#N_A.*Q77' && grep -q 'dê-lhe um x_term' <<< "${PPO}"; }
-  # (qk2b) a sigla que já estava na base, em grafo fora do diff: avisa e o lint decide; no grafo do diff, segue recusa
+  # (qk2b) a sigla que já estava na base, em grafo fora do diff: avisa e segue; no grafo do diff, segue recusa
   _ec_qk2b() { _ec_qk "$1" 'sed "s/N_A/N_B/; s/id: g,/id: h,/; s/sem sigla/a sigla Q88/" g/a.kg.yaml > g/b.kg.yaml' "${qkgr}" PPN=1; _ec_qkgo 'sigla fora do seu diff, veio da base (1): ✗' \
       && grep -q 'g/b.kg.yaml#N_B' <<< "${PPO}"; }
   # (qk2c) o termo que o diff tirou deixa sem nome a sigla de um grafo que ele não toca: é deste card
   _ec_qk2c() { _ec_qk "$1" 'sed "s/N_A/N_B/; s/id: g,/id: h,/; s/sem sigla/a sigla Q88/" g/a.kg.yaml > g/b.kg.yaml
       sed "s/N_A/N_C/; s/id: g,/id: t,/; s/label: \"sem sigla\"/label: \"termo\", x_term: {notation: Q88, pref: \"o caso\", scheme: caso}/" g/a.kg.yaml > g/c.kg.yaml' 'rm g/c.kg.yaml'; _ec_qkno 'g/b.kg.yaml#N_B.*Q88'; }
+  # (qk2d) o segundo termo que o diff põe torna ambígua a sigla de um grafo que ele não toca: também é deste card
+  _ec_qk2d() { _ec_qk "$1" 'sed "s/N_A/N_B/; s/id: g,/id: h,/; s/sem sigla/a sigla Q88/" g/a.kg.yaml > g/b.kg.yaml
+      sed "s/N_A/N_C/; s/id: g,/id: t,/; s/label: \"sem sigla\"/label: \"termo\", x_term: {notation: Q88, pref: \"o caso\", scheme: caso}/" g/a.kg.yaml > g/c.kg.yaml' \
+      'sed "s/N_C/N_D/; s/id: t,/id: u,/; s/o caso/a etapa/; s/scheme: caso/scheme: etapa/" g/c.kg.yaml > g/d.kg.yaml'; _ec_qkno 'g/b.kg.yaml#N_B.*Q88'; }
+  # (qk2e) o diff que tira da base dos nomes a sigla tolerada de um grafo que ele não toca
+  _ec_qk2e() { _ec_qk "$1" "sed 's/N_A/N_B/; s/id: g,/id: h,/; s/sem sigla/a sigla Q88/' g/a.kg.yaml > g/b.kg.yaml; git add -A; KG_SSOT_TOOLS= bash ${qkn} --update > ${sb}/qk.upd 2>&1" \
+      "git checkout -q HEAD~1 -- .kg-ssot; ${qkgr}"; _ec_qkno 'g/b.kg.yaml#N_B.*Q88'; }
   if [ "${qkreal}" = 1 ]; then
     _eccase "sigla sem termo no grafo recusa antes do lint inteiro" "    mine = [h for h in hits if own(h)]" "    mine = []" _ec_qk2
     _eccase "a recusa da sigla diz a cura da ferramenta" "    if bad: bad.append(err" "    if False: bad.append(err" _ec_qk2
     _eccase "sigla da base fora do diff avisa e não recusa" "if own(h)]" "if True]" _ec_qk2b
     _eccase "sigla que perdeu o termo neste diff recusa" " or m[2] in moved" "" _ec_qk2c
+    _eccase "sigla que ganhou um segundo termo neste diff recusa" "if l[:1] in '+-'" "if l[:1] == '-'" _ec_qk2d
+    _eccase "diff que muda a base dos nomes julga todos os grafos" "        if whole: return True" "        pass" _ec_qk2e
   else record_skip "engineer_cycle: sigla sem termo no grafo (sem ${qkn} ou vendor/kg-ssot neste repo)"; fi
   # (qk3) o diff fora das pastas varridas e sem grafo não chama nenhuma: as duas, trocadas por uma que deixa marca, não rodam
   local qkmark="${qktool} 'touch \"\${PPD}/qk-ran\"; exit 2'; sed 's/ || { echo.*/ || touch \"\${PPD}\/qk-ran\"/' ${qkp} > ${qkn}"
@@ -79939,15 +79948,22 @@ LINT
     [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ] && [ ! -e "${sb}/qk-ran" ] && ! grep -q 'checagem rápida' <<< "${PPO}"; }
   _eccase "diff sem shell não chama a checagem do cano" "    if not mine: return [], []" "    pass" _ec_qk3
   _eccase "diff sem grafo não chama a checagem da sigla" "    if graphs:" "    if True:" _ec_qk3
-  # (qk4) ferramenta ausente: dito numa linha, e o lint inteiro roda e decide
-  _ec_qk4() { _ec_qk "$1" "rm ${qkp} ${qkn}" "${qkok}; ${qkgr}" PPN=1; _ec_qkgo "não medi a checagem rápida: ${qkp} ausente" && grep -q "não medi a checagem rápida: ${qkn} ausente" <<< "${PPO}"; }
-  _eccase "checagem do cano ausente é dita e o lint inteiro decide" "    if lost: raise Unmeasured" "    if lost: return [], []
-    if False: raise Unmeasured" _ec_qk4
-  _eccase "checagem da sigla ausente é dita e o lint inteiro decide" "raise Unmeasured(f'{NAMES} ausente')" "return [], []" _ec_qk4
+  # (qk4) ferramenta ausente: uma linha só, sem prometer que o lint julga, e o pre-pr segue para o lint
+  _ec_qk4() { _ec_qk "$1" "rm ${qkp} ${qkn}" "${qkok}; ${qkgr}" PPN=1; _ec_qkgo "não medi a checagem rápida: ${qkp} ausente; ${qkn} ausente. O lint inteiro não julga isto" \
+      && [ "$(grep -c 'checagem rápida' <<< "${PPO}")" = 1 ]; }
+  _eccase "checagem do cano ausente é dita e o pre-pr segue" "raise Unmeasured(f'{PIPES} ausente')" "return [], []" _ec_qk4
+  _eccase "checagem da sigla ausente é dita e o pre-pr segue" "raise Unmeasured(f'{NAMES} ausente')" "return [], []" _ec_qk4
+  # (qk4b) ausentes as duas, o diff que não as pediria fica calado; o script sem extensão, que pediria a do cano, a nomeia
+  _ec_qk4b() { _ec_qk "$1" "rm ${qkp} ${qkn}" 'echo z >> docs/a.md' PPN=1; [ -e "${sb}/lint-ran" ] && ! grep -q 'checagem rápida' <<< "${PPO}"; }
+  _eccase "checagem ausente que o diff não pediria não é dita" "        if any(is_shell(wt, f) for f in files): raise" "        if True: raise" _ec_qk4b
+  _ec_qk4c() { _ec_qk "$1" "rm ${qkp}" 'printf "#!/usr/bin/env bash\n:\n" > ops/ferramenta' PPN=1; _ec_qkgo "não medi a checagem rápida: ${qkp} ausente."; }
+  _eccase "script sem extensão pede a checagem do cano ausente" "return bool(re.match(rb'#!.*sh\\b', h.readline(200)))" "return False" _ec_qk4c
+  _ec_qk4d() { _ec_qk "$1" "rm ${qkpb}" "${qkok}" PPN=1; _ec_qkgo "não medi a checagem rápida: ${qkpb} ausente."; }
+  _eccase "base do cano ausente é dita e o pre-pr segue" "raise Unmeasured(f'{PIPES_BASE} ausente')" "return [], []" _ec_qk4d
   # (qk5) ferramenta que sai «não medi» (rc 2)
   _ec_qk5() { _ec_qk "$1" "${qkmark}" "${qkok}; ${qkgr}" PPN=1; _ec_qkgo "${qkp} saiu 2 sem contagem" && [ -e "${sb}/qk-ran" ] && grep -q "${qkn} saiu 2" <<< "${PPO}"; }
-  _eccase "a checagem do cano que não mediu é dita e o lint inteiro decide" "    if rc != 0 or None in rows: raise" "    if False: raise" _ec_qk5
-  _eccase "a checagem da sigla que não mediu é dita e o lint inteiro decide" "    if rc != 1 or not hits: raise" "    if rc != 1 or not hits: return [], []
+  _eccase "a checagem do cano que não mediu é dita e o pre-pr segue" "    if rc != 0 or None in rows: raise" "    if False: raise" _ec_qk5
+  _eccase "a checagem da sigla que não mediu é dita e o pre-pr segue" "    if rc != 1 or not hits: raise" "    if rc != 1 or not hits: return [], []
     if False: raise" _ec_qk5
   # (qk6) sair 0 sem a linha de resultado não é aprovação, e sair 1 sem achado não é recusa
   _ec_qk6() { _ec_qk "$1" "${qktool} 'exit 0'; sed -i 's/selftest: OK/selftest: mudo/' ${qkp}; echo 'exit 0' > ${qkn}" "${qkok}; ${qkgr}" PPN=1
@@ -79957,9 +79973,14 @@ LINT
   _ec_qk6b() { _ec_qk "$1" "echo 'exit 1' > ${qkn}" "${qkgr}" PPN=1; _ec_qkgo "${qkn} saiu 1 sem o resultado"; }
   _eccase "a checagem da sigla que sai 1 sem achado não é recusa" "    if rc != 1 or not hits: raise" "    if rc != 1: raise" _ec_qk6b
   _ec_qk6c() { _ec_qk "$1" "sed -i 's/for d in /for pasta in /' ${qkp}" "${qkok}" PPN=1; _ec_qkgo 'as pastas que ele varre'; }
-  _eccase "sem as pastas da ferramenta a checagem do cano diz que não mediu" "    if not dirs: raise" "    if not dirs: return [], []
-    if False: raise" _ec_qk6c
-  # (qk7) as duas verdes, com o cano que a base tolera num arquivo do diff: o lint inteiro roda igual e decide
+  _eccase "sem as pastas da ferramenta a checagem do cano diz que não mediu" "    dirs = dirs[1].split() if dirs else []" "    if not dirs: return [], []
+    dirs = dirs[1].split()" _ec_qk6c
+  # (qk6d) lista com item que não é caminho simples, ou sem a pasta da própria ferramenta, não é a lista
+  _ec_qk6d() { _ec_qk "$1" "sed -i 's/for d in /for d in \"ops\" /' ${qkp}" "${qkok}" PPN=1; _ec_qkgo 'as pastas que ele varre'; }
+  _eccase "pasta com caractere estranho vira não medi" " or not all(re.fullmatch(" " or False and not all(re.fullmatch(" _ec_qk6d
+  _ec_qk6e() { _ec_qk "$1" "sed -i 's/for d in .claude.validation /for d in /' ${qkp}" "${qkok}" PPN=1; _ec_qkgo 'as pastas que ele varre'; }
+  _eccase "lista sem a pasta da própria ferramenta vira não medi" "    if '.claude/validation' not in dirs or " "    if " _ec_qk6e
+  # (qk7) as duas verdes, com o cano que a base tolera num arquivo do diff: o lint inteiro roda igual
   _ec_qk7() { _ec_qk "$1" : "echo : >> ops/velho.sh; ${qkgr}" PPN=1; [ "${PPR}" = 1 ] && [ -e "${sb}/lint-ran" ] && grep -q 'REGRA 99' <<< "${PPO}" \
       && ! grep -q 'checagem rápida' <<< "${PPO}"; }
   _eccase "cano que a base tolera segue para o lint inteiro" "        if n > tol:" "        if n >= tol:" _ec_qk7
@@ -79968,6 +79989,9 @@ LINT
       _ec_qk "$1" : "${c}"; _ec_qkno "^  ops/velho.sh: 0 veredito.*pipe-verdict-check.sh --emit-baseline > ${qkpb}" || return 1; done
     _ec_qk "$1" : "echo : > ops/velho.sh; bash ${qkp} --emit-baseline > ${sb}/qk-pb; cp ${sb}/qk-pb ${qkpb}"; [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ]; }
   _eccase "cano curado sem baixar a base recusa com o comando" "        elif n < tol:" "        elif False:" _ec_qk7b
+  # (qk7c) o diff que mexe só na base é julgado por inteiro: o sítio tolerado que ele tira dela recusa, em arquivo que não tocou
+  _ec_qk7c() { _ec_qk "$1" : "sed -i '/velho.sh/d' ${qkpb}"; _ec_qkno '^  ops/velho.sh: 1 veredito'; }
+  _eccase "diff que muda a base do cano julga todos os arquivos" "    if PIPES in files or PIPES_BASE in files:" "    if False:" _ec_qk7c
   # (qk8) o passivo de arquivo que o diff não toca não é deste card, nem o que a main curou depois do ponto de saída
   _ec_qk8() { _ec_qk "$1" "${qkpipe}" 'echo : > ops/outro.sh'; [ "${PPR}" = 0 ] && [ -e "${sb}/lint-ran" ]; }
   _eccase "cano em arquivo fora do diff não recusa" "    for f in mine:" "    for f in now:" _ec_qk8
@@ -79979,19 +80003,23 @@ LINT
   _eccase "gate customizado não roda as checagens rápidas" "        if os.environ.get('CYCLE_PREPR_GATE'):" "        if False:" _ec_qk9
   # (qk10) o nome que a ferramenta corta (espaço, dois-pontos) é dito, nunca calado
   _ec_qk10() { _ec_qk "$1" : 'printf "%s\n" "${qkl}" > "ops/com espaco.sh"; printf "%s\n" "${qkl}" > "ops/dois:pontos.sh"' PPN=1
-    _ec_qkgo 'contou um nome que não existe na worktree: ops/com;' && grep -q 'não existe na worktree: ops/dois;' <<< "${PPO}"; }
-  _eccase "nome cortado pela ferramenta é dito e o lint inteiro decide" "for f in cut]" "for f in []]" _ec_qk10
+    _ec_qkgo 'contou um nome que não existe na worktree: ops/com;' && grep -q 'não existe na worktree: ops/dois[.]' <<< "${PPO}"; }
+  _eccase "nome cortado pela ferramenta é dito e o pre-pr segue" "for f in cut]" "for f in []]" _ec_qk10
   # (qk11) a base que existe e não se lê (o /proc/self/mem abre e falha na leitura, até para o root)
   if [ -f /proc/self/mem ]; then
-    _ec_qk11() { _ec_qk "$1" "ln -sf /proc/self/mem ${qkpb}" "${qkpipe}" PPN=1; _ec_qkgo 'ou a base dela não se leu'; }
-    _eccase "base do cano ilegível é dita e o lint inteiro decide" "    except OSError as e: raise Unmeasured(f'{PIPES}" "    except KeyError as e: raise Unmeasured(f'{PIPES}" _ec_qk11
+    _ec_qk11() { _ec_qk "$1" "ln -sf /proc/self/mem ${qkpb}" "${qkpipe}" PPN=1; _ec_qkgo "${qkpb} não se leu"; }
+    _eccase "base do cano ilegível é dita e o pre-pr segue" "    except OSError as e: raise Unmeasured(f'{PIPES_BASE}" "    except KeyError as e: raise Unmeasured(f'{PIPES_BASE}" _ec_qk11
   else record_skip "engineer_cycle: base do cano ilegível (sem /proc/self/mem nesta máquina)"; fi
   # (qk12) o teto de tempo, baixado a 1 s numa cópia do condutor: cada chamada para, e o neto dela não sobra para deixar marca
   _ec_qk12() { mkdir -p "$1/t"; cp "$1/cycle-classify.sh" "$1/t/"; sed 's/^QUICK_MAX_S = 60 /QUICK_MAX_S = 1 /' "$1/engineer-cycle.sh" > "$1/t/engineer-cycle.sh"
     _ec_qk "$1/t" "${qktool} '(sleep 3; touch \"\${PPD}/qk-ran\") & wait; exit 2'; echo 'sleep 3; exit 2' > ${qkn}" "${qkok}; ${qkgr}" PPN=1; sleep 2.5
-    _ec_qkgo "não medi a checagem rápida: ${qkp} passou de 1 s" && [ "$(grep -c 'passou de 1 s' <<< "${PPO}")" = 2 ] && [ ! -e "${sb}/qk-ran" ]; }
-  _eccase "a checagem rápida que passa do teto é dita e o lint inteiro decide" "p.communicate(timeout=QUICK_MAX_S)" "p.communicate()" _ec_qk12
+    _ec_qkgo "não medi a checagem rápida: ${qkp} passou de 1 s" && grep -q "; ${qkn} passou de 1 s" <<< "${PPO}" && [ ! -e "${sb}/qk-ran" ]; }
+  _eccase "a checagem rápida que passa do teto é dita e o pre-pr segue" "p.communicate(timeout=QUICK_MAX_S)" "p.communicate()" _ec_qk12
   _eccase "o teto para também o neto da ferramenta" "os.killpg(p.pid, signal.SIGKILL)" "p.kill()" _ec_qk12
+  # (qk13) o SIGTERM no condutor, que a própria ferramenta manda ao pai: ele sai 143, sem lint, e o grupo dela para junto
+  _ec_qk13() { _ec_qk "$1" "${qktool} '(sleep 2; touch \"\${PPD}/qk-ran\") & kill -TERM \"\${PPID}\"; wait'" "${qkok}"; sleep 2.5
+    [ "${PPR}" = 143 ] && [ ! -e "${sb}/lint-ran" ] && [ ! -e "${sb}/qk-ran" ]; }
+  _eccase "o SIGTERM no condutor para o grupo da ferramenta" "for n in (signal.SIGTERM, signal.SIGHUP)" "for n in ()" _ec_qk13
   # (se) SAC-1635: o selo da revisão isolada vencido recusa em segundos, antes do gate. Fixture tse: o gate injetado deixa a
   #      marca lint-ran, que prova se o gate longo rodou. _ec_seal regrava o resíduo e commita; o código revisado é ${sec}
   "${G[@]}" -C "${sb}/r" worktree add -q -b feat/selo "${sb}/tse" origin/main
