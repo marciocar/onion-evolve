@@ -2,7 +2,7 @@
 """scene_server.py: visor local, só leitura, de uma projeção scene.v1 (SAC-1154).
 
 Uso:
-  python3 -I scene_server.py --scene <cena.yaml> [--tsv <pulse-latest.tsv>] [--calls <censo.tsv>] [--operator] [--port 4180]
+  python3 -I scene_server.py --scene <cena.yaml> [--tsv <pulse-latest.tsv>] [--calls <censo.tsv>] [--repo <checkout do core>] [--operator] [--port 4180]
   python3 -I scene_server.py --demo [--port 4180]        (cena e retrato sintéticos de demo/)
 
 Garantias (cada uma tem um caso em run_scene_selftests):
@@ -29,9 +29,12 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     /api/state traz "discovered" e "scene_rev", e o visor recarrega a cena quando a scene_rev muda. A memória de quem
     sumiu (estado absent, last_seen_at, saída depois de absent_after) mora neste processo, nunca em disco.
   - /api/state leva "calls" (KG-vps-543): o que espera o maestro, com fonte e idade (scene_calls.py). O padrão é a visão
-    pública, sem "label"; só --operator a leva, e ele só rege este bloco: o resto do /api/state é igual com ou sem ele. As perguntas são
+    pública, sem "label"; só --operator a leva, e ele só rege este bloco e o "work": o resto do /api/state é igual com ou sem ele. As perguntas são
     relidas no máximo a cada 2,5 s (scene_calls.AskCache). A lista de sessões é lida em segundo plano (scene_calls.SessionCache),
     e o /api/scene não a pede. A resposta curta do ?sig= traz "calls_ages", na ordem de calls.sources.
+  - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
+    e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. A resposta curta traz "work_ages"
+    só com --operator. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
@@ -51,6 +54,7 @@ sys.dont_write_bytecode = True  # importar os vizinhos não cria __pycache__: na
 import adapter_baton_pulse  # noqa: E402
 import scene_calls  # noqa: E402
 import scene_lint  # noqa: E402
+import scene_work  # noqa: E402
 
 BIND = "127.0.0.1"
 VIEWER = os.path.join(HERE, "viewer")
@@ -90,9 +94,10 @@ def _json_bytes(obj, **kw):
         return json.dumps(obj, **kw).encode("ascii")
 
 
-def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False, salt=scene_calls.SALT):
+def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False, salt=scene_calls.SALT, repo=None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
+    work_reader = scene_work.Reader(repo) if operator and not demo else None
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
     def scene_json(result):
@@ -124,12 +129,16 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
             scene_calls.light(result, seats)
         except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
             result["calls"] = scene_calls.unmeasured(f"a projeção falhou ({type(exc).__name__})")
+        try:
+            result["work"] = scene_work.project(scene, result, census, operator=operator, demo=demo, salt=salt, reader=work_reader)
+        except Exception as exc:  # como no calls (noqa: BLE001)
+            result["work"] = scene_work.unmeasured(f"a projeção do trabalho falhou ({type(exc).__name__})")
         result["scene_rev"] = scene_json(result if not refusal else None)["rev"]
         result["view"], result["view_reason"] = view_of(result)
         # a revisão cobre os bytes do retrato E o veredito sobre eles (um arquivo que envelhece muda a rev)
         # com mais de uma fonte, a rev do adaptador já cobre o estado e a hora de cada uma
         own = "" if result.get("sources") else f"|{result['status']}|{result.get('at')}"
-        result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}|{scene_calls.signature(result['calls'])}".encode("utf-8", "backslashreplace")).hexdigest()[:32]
+        result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}|{scene_calls.signature(result['calls'])}|{scene_work.signature(result['work'])}".encode("utf-8", "backslashreplace")).hexdigest()[:32]
         return result
 
     def view_of(result):
@@ -264,9 +273,12 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                 sig = urllib.parse.parse_qs(url.query).get("sig", [""])[0]
                 if sig and sig == payload["rev"]:
                     calls_ages = [s["age_s"] for s in payload["calls"]["sources"]]
+                    work_ages = [s["age_s"] for s in payload["work"]["sources"]]
                     ages = {k: v.get("age_s") for k, v in (payload.get("sources") or {}).items()}
                     payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}
                     payload["calls_ages"] = calls_ages
+                    if operator:
+                        payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 
@@ -274,7 +286,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
 
 
 def main(argv):
-    scene_path, tsv, port, demo, census, operator = None, None, 4180, False, None, False
+    scene_path, tsv, port, demo, census, operator, repo = None, None, 4180, False, None, False, None
     it = iter(argv)
     try:
         for a in it:
@@ -284,6 +296,8 @@ def main(argv):
                 tsv = next(it)
             elif a == "--calls":
                 census = next(it)
+            elif a == "--repo":
+                repo = next(it)
             elif a == "--operator":
                 operator = True
             elif a == "--port":
@@ -325,7 +339,7 @@ def main(argv):
         return 2
     # --port 0 deixa o sistema escolher (a bancada usa); a lista de Host tem de nomear a porta de fato aberta
     httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1], census, operator, demo,
-                                             scene_calls.SALT if demo else scene_calls.shared_salt())
+                                             scene_calls.SALT if demo else scene_calls.shared_salt(), repo)
     print(f"scene-server: http://{BIND}:{httpd.server_address[1]}/ (read only; snapshot {tsv})", flush=True)
     try:
         httpd.serve_forever()

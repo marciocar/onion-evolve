@@ -290,7 +290,7 @@ tirado da URL.
 | `/index3d.html` | 301 para `/3d`, com a query | — |
 | `/scene.js`, `/scene-core.js`, `/scene3d.js`, `/scene.css` | os arquivos do visor | ETag forte e `no-cache` |
 | `/api/scene` | a cena pública: salas, estações, estados, títulos dos atores, fontes; **sem** o binding | ETag forte e `no-cache` |
-| `/api/state` | o estado resolvido, mais `view`, `view_reason` e [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) | `no-store`, sem ETag |
+| `/api/state` | o estado resolvido, mais `view`, `view_reason`, [`calls`](#o-bloco-calls-o-que-espera-o-maestro-kg-vps-543) e [`work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) | `no-store`, sem ETag |
 | outro caminho | 404 | — |
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
@@ -305,12 +305,46 @@ tirado da URL.
   ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary: Accept-Encoding`.
 - **`?sig` e `same: true`:** o visor manda `GET /api/state?sig=<rev>`. Igual à revisão atual, a resposta é
   `{"same": true, "age_s": N, "calls_ages": [...]}`, sem corpo de estado. Diferente ou ausente, vem o estado inteiro com
-  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, e o `calls` sem as idades.
+  a `rev` nova. A revisão cobre a rev, o status e a hora do retrato, e o `calls` e o `work` sem as idades. Com `--operator`, a resposta curta traz também `work_ages`.
 - **Falhas:** o adaptador que falha vira «não medido» em 200; arquivo do visor ausente vira 500 com JSON curto;
   porta ocupada sai rc 2 com `NOT MEASURED`; cena com defeito no lint sai rc 1 sem subir.
 - **Log:** calado por padrão. `ONION_SCENE_LOG=1` liga o log no stderr.
 - **Flags:** `--scene <cena>`, `--tsv <arquivo>`, `--port <N>` (0 a 65535; `0` deixa o sistema escolher), `--calls <censo.tsv>`,
-  `--operator` e `--demo`.
+  `--repo <checkout do core>`, `--operator` e `--demo`.
+
+### O bloco `work`: o trabalho de cada posto (KG-vps-744)
+
+O `/api/state` leva `work`, projetado por `scene_work.py`, só com `--operator`. Tudo é lido desta máquina: o servidor não
+chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-work.v1.schema.json`.
+
+```json
+{"sources": [{"kind": "card", "status": "measured", "at": "2026-12-26T15:15:18+00:00", "age_s": 135, "reason": "sem posto na cena: 2"}],
+ "items": [{"id": "528dae4ede0075d1", "kind": "card", "station": "sessions/hub", "actor": "hub", "ref": "X-12",
+            "label": "[demo-hub] …", "state": "in_progress", "since": "2026-12-26T14:00:00Z"}],
+ "totals": {"hub": {"in_progress": 1, "ready": 5, "prs": 0, "merged_24h": null}}}
+```
+
+| Fonte | De onde vem | O que entra em `items` |
+|---|---|---|
+| `card` | os caches do `baton-pulse.sh`: `wip-cache-<repo>.json` (em andamento) e `backlog-cache-<repo>.json` (prontos) | todos os `in_progress` e até 3 `ready` por posto, por prioridade |
+| `local-card` | `quota-fallback.py local.pending`: os cards da queda por cota que ainda não subiram | o mesmo, com `kind: card`; o que já está no provider (uuid, id ou título) não conta de novo |
+| `pr` | o censo que a fonte `merge` do `calls` lê, com PR de qualquer responsável | todos os abertos do repo do posto |
+| `merge` | `git log` de `origin/main` no checkout do posto, achado pelo `ownership.sh list` | os das últimas 24 h, até 3 por posto, o mais novo primeiro |
+
+- **`null` em `totals` é «não medido», nunca zero.** Sai `null` o total de card sem uma das duas fontes, ou com lista cortada
+  ou torta; o de PR do repo que o censo não pediu ou não mediu; e o de merge do posto sem checkout no registro, ou com
+  commit em `origin/main` sem número de PR (não dá para saber se veio de um).
+- **Dono do card:** o prefixo do título, e «[a/b]» vale para os dois. O rótulo do posto segue o pulso: a linha do
+  `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. «Pronto» também é o do pulso, e a
+  bancada compara as regras dos dois arquivos.
+- **Item sem posto na cena** não entra: é contado no `reason` da fonte. PR e merge só entram no posto de mesmo repo.
+- **A hora do `merge` é a do fetch mais antigo** entre os postos. Posto com fetch velho (acima de 25 min) deixa a fonte
+  `degraded`; todos velhos, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
+- **O armazém local, o registro de posse e o `git log` são lidos em segundo plano**, no máximo uma vez por minuto e só com
+  página aberta. O pedido não espera: até a primeira leitura acabar, a fonte sai `unmeasured` e diz isso.
+- **Visão pública e `--demo`:** `items` e `totals` vazios, as fontes `unmeasured`, e nenhuma delas é lida.
+- **`--repo`** diz de que checkout são os caches. O padrão é o repo onde o servidor mora; fora de um git, as fontes `card`,
+  `local-card` e `merge` saem `unmeasured`.
 
 ### O bloco `calls`: o que espera o maestro (KG-vps-543)
 
@@ -348,7 +382,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   `measured` ou `degraded` (com mais de um ator do repo no posto, o primeiro com sessão viva). A frase é uma só, sem tipo, repo, número nem texto do pedido. Item `unconfirmed`, de fonte
   velha ou sem posto não acende nada. O `state` e a classe medida do ator não mudam.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
-- **O `--operator` só rege o `calls`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
+- **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
   sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
 - **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.

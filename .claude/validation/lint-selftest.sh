@@ -86448,6 +86448,8 @@ run_scene_selftests() {
   # o servidor da cena lê o registro de perguntas, o censo de PRs e as sessões vivas: a bancada nunca lê os desta máquina
   # (KG-vps-543)
   local -x ONION_ASK_DIR="${sb}/no-asks" ONION_CALLS_DIR="${sb}/no-calls" ONION_SESSIONS_CMD="${sb}/no-claude" ONION_SESSION_WAIT_DIR="${sb}/no-waits"
+  # nem os caches da batuta e o armazém local que o bloco work do operador lê (KG-vps-744)
+  local -x BATON_STATE_DIR="${sb}/no-baton" TM_LOCAL_ROOT="${sb}/no-tm" ONION_PRIVATE_OWNERS_FILE="${sb}/no-owners"
   _sc_lint() { if out="$(python3 -I "$1" "$2" 2>&1)"; then rc=0; else rc=$?; fi; }
   # fixtures: cada uma é a cena da demo com UM defeito injetado (o resto da cena segue válida)
   python3 -I - "${sc}/demo/scene.demo.yaml" "${sb}" <<'PY'
@@ -86714,7 +86716,7 @@ print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(ge
     else record_fail "scene: (n4)" "lido=${j}"; fi
     _sc_srv_down
     # (o) MUTANTE: sem a checagem de Host, o Host estranho passa (200). Prova que (l) depende dela.
-    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
+    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
     if python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a="            if self.headers.get(\"Host\", \"\") not in allowed_hosts:"
 if s.count(a)!=1: sys.exit(3)
@@ -86751,7 +86753,7 @@ print(ask(ok), ask(""), ask(ok + f"Host: evil.example:{u.port}\r\n"))
 ' "$1" 2>/dev/null || echo down; }
     local h_real h_mut
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; h_real="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
-    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
+    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
     if python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a="            if len(self.headers.get_all(\"Host\") or []) != 1:"
 if s.count(a)!=1: sys.exit(3)
@@ -86853,7 +86855,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     r3d="$(curl -s -m 5 -o "${sb}/3d.html" -w '%{http_code} %{content_type}' "${u}/3d" || true)"
     rjs="$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' "${u}/scene3d.js" || true)"; _sc_srv_down
     b3d="$(cat "${sb}/3d.html" 2>/dev/null || true)"
-    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
+    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutroute/scene_server.py" '    "/3d": ("index3d.html", "text/html; charset=utf-8"),
 ' ''; then
       _sc_srv_up "${sb}/mutroute/scene_server.py"; u="$(cat "${sb}/url")"; rmut="$(_sc_code "${u}/3d")"; _sc_srv_down
@@ -86868,7 +86870,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
                'm2b~.get("sig", [""])[0]~.get("rev", [""])[0]~lê ?rev em vez de ?sig' \
                'm2c~payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
       IFS='~' read -r mid manc msub _ <<< "${mut}"
-      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
+      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
         _sc_srv_up "${sb}/mutsig/scene_server.py"; mgot="$(_sc_sig_probe "$(cat "${sb}/url")")"; _sc_srv_down
         if [ "${mgot}" != "age_s,calls_ages,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
@@ -87287,7 +87289,7 @@ PY
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; csp_real="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
     if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, no 403, 404, 405 e HEAD, e nos erros da biblioteca por socket cru (400, 505, HTTP/0.9, 414, 431, e HEAD 505 (também com tab e com branco inicial) e 431 sem corpo), todos com Connection: close"
     else record_fail "scene: (u)" "CSP divergente: «${csp_real}»"; fi
-    rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
+    rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
     # o mutante «sem connect-src» saiu: o default-src 'self' cobre a conexão e ele não mudava a semântica; o que
     # afrouxa a barreira é o default-src *
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "CSP = \"default-src 'self';" "CSP = \"default-src *;"; then
@@ -87342,7 +87344,7 @@ PY
     local dom_real dom_mut
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
     dom_real="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
-    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
+    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
     if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mut3d/viewer/scene3d.js" "${fb_anchor}" "if (!gl) { return; }"; then
       _sc_srv_up "${sb}/mut3d/scene_server.py"; u="$(cat "${sb}/url")"
       dom_mut="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
@@ -87497,7 +87499,7 @@ K7
     local -x K7_DIR="${sc}" K7_ASK_TOOL="${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" K7_ASKS="${sb}/k7asks"
     _sc_srv_up "${sb}/k7srv.py"; u="$(cat "${sb}/url")"
     dom2="$(_scene3d_dom "${u}/")"; dom3="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
-    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
+    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutk7/viewer/scene-core.js" "String(m.count)" "'0'"; then
       K7_DIR="${sb}/mutk7"; _sc_srv_up "${sb}/k7srv.py"; u="$(cat "${sb}/url")"; domm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${dom2}" ]; then record_skip "scene: (k7) o navegador (${br##*/}) não devolveu DOM: a cápsula não foi medida"
@@ -87794,7 +87796,7 @@ d = json.load(urllib.request.urlopen(sys.argv[1] + "/api/state", timeout=5)); pr
                 'JSON do 301|json.dumps({"moved": moved}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
                 'q=0|                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))|                    return True'; do
       IFS='|' read -r yname yold ynew <<< "${yrow}"
-      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
+      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcache/scene_server.py" "${yold}" "${ynew}"; then
         _sc_srv_up "${sb}/mutcache/scene_server.py"; ym="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
         if [ "${ym}" != "${want_cache}" ] && [ "${ym}" != "down" ]; then record_pass "scene: (y1m) mutante sem o ${yname}: a sonda vê a diferença"
@@ -87818,7 +87820,7 @@ PY
     if [ "${yv}" = "ready False;error True;empty True;empty True;" ]; then record_pass "scene: (y2) /api/state diz a tela: ready na demo, error no retrato recusado, empty sem ator e sem casamento, com o motivo"
     else record_fail "scene: (y2)" "esperado «ready False;error True;empty True;empty True;», veio «${yv}»"; fi
     # (y2m) MUTANTE: o servidor que diz sempre ready; o retrato recusado deixa de ser error
-    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
+    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutview/scene_server.py" '        result["view"], result["view_reason"] = view_of(result)' '        result["view"], result["view_reason"] = "ready", ""'; then
       _sc_srv_with "${sb}/mutview/scene_server.py" "${sc}/demo/scene.demo.yaml" "${sb}/bad-header.tsv"; ym="$(_sc_view "$(cat "${sb}/url")")"; _sc_srv_down
       if [ "${ym}" = "ready False" ]; then record_pass "scene: (y2m) mutante que diz sempre ready: o retrato recusado deixa de ser error, e o (y2) o pega"
@@ -87826,7 +87828,7 @@ PY
     else record_fail "scene: (y2m)" "âncora não casou 1 vez no scene_server.py"; fi
     # (y3) arquivo do visor que sumiu responde 500 com JSON e o CSP, nunca a conexão fechada; o MUTANTE sem a captura cai na
     #      rede geral do do_GET, que também dá 500 mas não nomeia o arquivo: quem os separa é o corpo, não o código
-    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
+    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
     rm -f "${sb}/gone/viewer/scene.css"
     _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"
     j="$(curl -s -m 5 -D - -o "${sb}/gone.body" "${u}/scene.css" | grep -ciE '^(HTTP/1.0 500|content-security-policy:)' || true)|$(grep -c 'viewer file unreadable: scene.css' "${sb}/gone.body" 2>/dev/null || true)"; _sc_srv_down
@@ -87855,7 +87857,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   else
     local la lm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; la=""; [ -n "${u}" ] && la="$(_scene3d_listen_addr "${u##*:}")"; _sc_srv_down
-    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
+    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutbind/scene_server.py" 'BIND = "127.0.0.1"' 'BIND = "127.0.0.2"'; then
       # o mutante imprime o endereço que escuta (127.0.0.2), não o 127.0.0.1: lê a porta de qualquer host impresso
       : > "${sb}/srv.log"; python3 -I "${sb}/mutbind/scene_server.py" --demo --port 0 > "${sb}/srv.log" 2>&1 &
@@ -88010,7 +88012,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
     local st_real st_net st_mut
     _sc_srv_tsv "${sc}/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
     st_real="$(curl -s -m 5 -w ' %{http_code}' "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; b,c=sys.stdin.read().rsplit(" ",1); print(json.loads(b)["status"], c)' 2>/dev/null || true)"; _sc_srv_down
-    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_server.py" "${sb}/mutnet/"
+    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/mutnet/"
     cp "${sb}/mututf/adapter_baton_pulse.py" "${sb}/mutnet/" 2>/dev/null || true
     _sc_srv_tsv "${sb}/mutnet/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
     st_net="$(curl -s -m 5 "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(d["status"], "falhou" in d["reason"])' 2>/dev/null || true)"; _sc_srv_down
@@ -88091,7 +88093,7 @@ TWOEOF
   else record_fail "scene: (v12m)" "mutação não aplicada: o min do stale_after não casou 1 vez no adapter_baton_pulse.py"; fi
   # (v11) porta fora de 0–65535: uso errado, rc 2 sem traceback; o MUTANTE sem a conferência da faixa cai no OverflowError
   if out="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port 70000 2>&1)"; then rc=0; else rc=$?; fi
-  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
+  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
   if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutrange/scene_server.py" '                if not 0 <= port <= 65535:' '                if False:'; then
     if mout="$(timeout 10 python3 -I "${sb}/mutrange/scene_server.py" --demo --port 70000 2>&1)"; then mrc=0; else mrc=$?; fi
     if [ "${rc}" = "2" ] && ! grep -q Traceback <<< "${out}" && grep -q Traceback <<< "${mout}"; then record_pass "scene: (v11) porta 70000 sai rc 2 sem traceback; o mutante sem a conferência da faixa cai com traceback"
@@ -88127,7 +88129,7 @@ TWOEOF
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; busy_port="${u##*:}"
     if [ -n "${busy_port}" ]; then
       if out_busy="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port "${busy_port}" 2>&1)"; then rc_busy=0; else rc_busy=$?; fi
-      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
+      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutport/scene_server.py" '    except OSError as exc:
         # porta ocupada' '    except ZeroDivisionError as exc:
         # porta ocupada'; then
@@ -88359,7 +88361,7 @@ print(json.dumps([{"pid": pid, "cwd": f"{w}/{d}", "kind": "interactive", "sessio
   else
     local domz domzm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domz="$(_scene3d_dom "${u}/")"; _sc_srv_down
-    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
+    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz5/viewer/scene-core.js" "LIGHT_STALE = 0.4" "LIGHT_STALE = 1"; then
       _sc_srv_up "${sb}/mutz5/scene_server.py"; u="$(cat "${sb}/url")"; domzm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${domz}" ]; then record_skip "scene: (z5) o navegador (${br##*/}) não devolveu DOM: a luz não foi medida"
@@ -88465,7 +88467,7 @@ JS
     local domm dommm
     _sc_mob_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"; timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --window-size=390,844 --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true; rm -rf "${prof}"; }
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
-    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
+    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz8/viewer/scene-core.js" "line: \`Atrasada · \${src} das \${at}\`," "line: \`Atrasada · \${src} das \${at}; \${why}\`,"; then
       _sc_srv_up "${sb}/mutz8/scene_server.py"; u="$(cat "${sb}/url")"; dommm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
       if [ -z "${domm}" ]; then record_skip "scene: (z8) o navegador (${br##*/}) não devolveu DOM: a faixa não foi medida"
@@ -88677,7 +88679,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 DISCPY
   local dz_c dz_f dz_a dz_r
   while IFS='|' read -r dz_c dz_f dz_a dz_r; do
-    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
+    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
     if ! python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_fail "scene: (dz) ${dz_c}" "a cópia real reprovou"; continue; fi
     if ! python3 -I - "${sb}/mutdz/${dz_f}" "${dz_a}" "${dz_r}" <<'MUT'
 import sys
@@ -89090,7 +89092,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 CALLSPY
   _kc_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
-    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
@@ -89265,6 +89267,304 @@ KCGH
   rm -rf "${sb}"
 }
 _family run_scene_selftests
+# Bloco `work` da cena (KG-vps-744): os cards, os PRs e os merges de cada posto. Cada caso roda na peça real e numa cópia
+# limpa no arranjo dos mutantes, e reprova no mutante. Nada desta máquina é lido: estado, repos e armazém são inventados.
+run_scene_work_selftests() {
+  echo ""
+  echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744)"
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py
+  local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
+  if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
+  if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
+  sb="$(TMPDIR=/tmp mktemp -d)"
+  cat > "${sb}/work.py" <<'WORKPY'
+import http.server, json, os, re, subprocess, sys, tempfile, threading, time, urllib.request
+sys.dont_write_bytecode = True
+scdir, check, box, pulse_sh = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
+sys.path.insert(0, scdir)
+root = os.path.realpath(tempfile.mkdtemp(dir=box))
+NOW, baton, cdir = int(time.time()), os.path.join(root, "baton"), os.path.join(root, "calls")
+none = os.path.join(root, "none")
+os.environ.update(BATON_STATE_DIR=baton, ONION_CALLS_DIR=cdir, XDG_STATE_HOME=os.path.join(root, "state"), SESSION_SIGNAL_HOST="vps", BATON_TZ="UTC",
+                  ONION_ASK_DIR=none, ONION_SESSIONS_CMD=none, ONION_SESSION_WAIT_DIR=none, ONION_PRIVATE_OWNERS_FILE=none,
+                  GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"): os.environ.pop(k, None)
+os.makedirs(baton); os.makedirs(cdir)
+import adapter_baton_pulse as A, scene_calls as C, scene_lint, scene_work as W
+demo = os.path.join(scdir, "demo"); tsv = os.path.join(demo, "pulse-latest.demo.tsv")
+scene = scene_lint.load_yaml(os.path.join(demo, "scene.demo.yaml"))
+def iso(t): return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t))
+def git(repo, *a, at=NOW):
+    env = dict(os.environ, GIT_AUTHOR_DATE=f"@{at} +0000", GIT_COMMITTER_DATE=f"@{at} +0000")
+    return subprocess.run(["git", "-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com", *a], check=True, capture_output=True, text=True, env=env).stdout.strip()
+def commit(repo, msg, age):
+    git(repo, "commit", "-q", "--allow-empty", "-m", msg, at=NOW - age); git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+def fetched(repo, age=60, where=".git/FETCH_HEAD"):
+    p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").close(); os.utime(p, (NOW - age, NOW - age))
+def pr(n, title): return f"Merge pull request #{n} from dono/ramo\n\n{title}"
+R = {}
+for name in ("demo-core", "demo-hub", "demo-ops", "demo-curation"):
+    R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
+fed = os.path.join(R["demo-core"], "docs/evolution/federation"); os.makedirs(fed)
+open(os.path.join(fed, "members.yaml"), "w").write("members:\n" + "".join(
+    f"  - id: {n}\n    kind: adopter\n    owner_session: {n}\n    remote: github.com/dono/{n}\n    local_path: {R[n]}\n" for n in ("demo-hub", "demo-ops", "demo-curation")))
+pend = os.path.join(root, "pending.json"); W.QUOTA_FALLBACK = os.path.join(root, "qf.py")
+open(W.QUOTA_FALLBACK, "w").write(f"import sys\nassert sys.argv[1:] == ['none', 'py', '/dev/null', 'local.pending']\nprint(open({pend!r}).read())\n")
+def card(n, title, state="backlog", prio=0, **kw):
+    return dict({"id": f"uuid-{n}", "identifier": n, "title": title, "priority": prio, "state": {"type": state}, "createdAt": iso(NOW - 9000) if state != "started" else None,
+                 "startedAt": iso(NOW - 500) if state == "started" else None, "dueDate": None, "description": ""}, **kw)
+def common(): return git(R["demo-core"], "rev-parse", "--path-format=absolute", "--git-common-dir")
+def cache(name): return W.Core(R["demo-core"]).cache(name)
+def put(name, cards, age=60, raw=None, **kw):
+    p = cache(name); open(p, "w").write(raw if raw is not None else json.dumps(dict({"count": len(cards), "truncated": False, "issues": cards}, **kw))); os.utime(p, (NOW - age, NOW - age))
+def local(cards, raw=None, **kw): open(pend, "w").write(raw if raw is not None else json.dumps(dict({"issues": cards, "unreadable": []}, **kw)))
+def row(ref, actor="faço-eu", title="título", kind="merge", state="", label=None, since=None):
+    d = {"kind": kind, "ref": ref, "label": label or title, "actor": actor, "state": state, "since": since or iso(NOW - 700)}
+    return "\t".join(d.get(k, "") for k in C.CENSUS_HEADER)
+def census(rows, done="MEASURED", scope="2/2", foreign="dono/demo-hub\n", age=60):
+    p = os.path.join(cdir, "decide-latest.tsv")
+    open(p, "w").write("\n".join(["\t".join(C.CENSUS_HEADER), *rows, row("merge", kind="measure", actor="", label=scope, state=done)]) + "\n"); os.utime(p, (NOW - age, NOW - age))
+    open(os.path.join(cdir, "foreign-repos.txt"), "w").write("# comentário\n" + foreign)
+put("wip-cache", [card("X-1", "[core] andando", "started")]); put("backlog-cache", [card("X-2", "[core] pronto", prio=2)]); local([card("K-1", "[demo-hub] local")])
+census([row("PR#7"), row("dono/demo-hub#9", "maestro-com-!")])
+def state(): return A.resolve(scene, tsv, now=NOW)[0]
+def run(**kw):
+    rd = W.Reader(R["demo-core"]); return W.project(scene, state(), None, NOW, **{"operator": True, "reader": rd, "slow": W.read_slow(rd.core, NOW), **kw})
+def src(d, kind): return next(s for s in d["sources"] if s["kind"] == kind)
+def got(d, kind, actor=None): return [(i["ref"], i["state"]) for i in d["items"] if i["kind"] == kind and actor in (None, i["actor"])]
+def tot(d, actor, key): return d["totals"][actor][key]
+def shape(d): return scene_lint.shape_errors(d, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
+def names(d): return {i["ref"] for i in d["items"]}
+ok = False
+if check == "shape":   # as quatro fontes medidas, com o id de ator e o posto que a cena usa
+    commit(R["demo-hub"], pr(5, "novo"), 600); d = run(); where = {a["id"]: a["station"] for a in state()["actors"]}
+    ok = not shape(d) and [s["status"] for s in d["sources"]] == ["measured"] * 4 and got(d, "card") == [("X-1", "in_progress"), ("X-2", "ready"), ("K-1", "ready")] and {i["kind"] for i in d["items"]} == {"card", "pr", "merge"} \
+        and all(where[i["actor"]] == i["station"] for i in d["items"]) and set(d["totals"]) == set(where) and all(i["since"] for i in d["items"])
+elif check == "id-forms":   # id fora da forma reprova no contrato
+    d = run(); d["items"][0]["id"] = "X-1"; ok = bool(shape(d))
+elif check == "public":   # o padrão: nada, e nenhuma fonte é lida
+    calls = []; real = W.Files.__call__; W.Files.__call__ = lambda *a: calls.append(1) or real(*a); d = run(operator=False)
+    ok = d["items"] == [] and d["totals"] == {} and {(s["status"], s["reason"], s["at"], s["age_s"]) for s in d["sources"]} == {("unmeasured", W.PUBLIC, None, None)} and not calls and not shape(d)
+elif check == "demo":
+    d = run(demo=True); ok = d["items"] == [] and d["totals"] == {} and {(s["status"], s["reason"]) for s in d["sources"]} == {("unmeasured", C.DEMO)}
+elif check == "ready-top":   # 3 prontos por posto, por prioridade, com o sem prioridade no fim; o total diz todos
+    put("backlog-cache", [card("X-0", "[core] sem", prio=0), card("X-4", "[core] baixa", prio=4), card("X-3", "[core] normal", prio=3), card("X-1U", "[core] urgente", "triage", 1)])
+    d = run(); ok = [r for r, s in got(d, "card", "core") if s == "ready"] == ["X-1U", "X-3", "X-4"] and tot(d, "core", "ready") == 4
+elif check == "wip-all":   # em andamento entram todos
+    put("wip-cache", [card(f"X-{n}", "[core] a", "started") for n in range(10, 17)]); d = run(); ok = sum(s == "in_progress" for _, s in got(d, "card")) == 7 == tot(d, "core", "in_progress")
+elif check == "waits":   # espera declarada não é pronto, como no pulso
+    put("backlog-cache", [card("X-2", "[core] a · maestro"), card("X-3", "[core] b", dueDate="2999-01-01", description="Aguarda: x"), card("X-4", "[core] c", dueDate="2000-01-01", description="Aguarda: x")])
+    d = run(); ok = [r for r, s in got(d, "card", "core") if s == "ready"] == ["X-4"]
+elif check == "two-owners":   # «[a/b]» vale para os dois, com ids diferentes; sem dono ou sem posto só conta no motivo
+    put("backlog-cache", [card("X-2", "[demo-hub/demo-ops] dois"), card("X-3", "sem dono"), card("X-4", "[fora] outro")]); d = run(); two = [i for i in d["items"] if i["ref"] == "X-2"]
+    ok = sorted(i["actor"] for i in two) == ["hub", "ops"] and len({i["id"] for i in two}) == 2 and not names(d) & {"X-3", "X-4"} and src(d, "card")["reason"] == "sem posto na cena: 2"
+elif check == "owners-tsv":   # a linha do owners.tsv vence o rótulo derivado; ilegível degrada e deixa o total em null
+    open(os.path.join(baton, "owners.tsv"), "w").write("demo-ops\toperação\n# x\n"); put("backlog-cache", [card("X-2", "[demo-ops] a"), card("X-3", "[operação] b")])
+    open(os.path.join(baton, "owners.tsv"), "w").write("demo-ops\tops-desk\n"); put("backlog-cache", [card("X-2", "[demo-ops] a"), card("X-3", "[ops-desk] b")]); d = run(); ok = got(d, "card", "ops") == [("X-3", "ready")]
+    open(os.path.join(baton, "owners.tsv"), "wb").write(b"\xff\n"); d = run(); ok = ok and src(d, "card")["status"] == "degraded" and tot(d, "ops", "ready") is None
+elif check == "core-label":   # «core» é o checkout da fonte; num adotante não
+    a = got(run(), "card", "core"); os.makedirs(os.path.join(R["demo-core"], ".claude")); open(os.path.join(R["demo-core"], ".claude", ".onion-version"), "w").write("role: adopter\n")
+    ok = len(a) == 2 and got(run(), "card", "core") == []
+elif check == "sent":   # o card local que já subiu, pelo uuid ou pelo título, não conta duas vezes, nem com o do provider parado
+    put("backlog-cache", [card("X-2", "[core] pronto"), card("X-5", "[core] espera · maestro")])
+    local([card("K-1", "[core] renomeado", delivery_uuid="uuid-X-2"), card("K-2", "[core] andando"), card("K-3", "[core] espera · maestro".replace(" · maestro", "")), card("K-4", "[core] pronto")])
+    d = run(); ok = names(d) & {"K-1", "K-2", "K-3", "K-4"} == {"K-3"} and tot(d, "core", "ready") == 2
+elif check == "card-missing":   # sem cache nenhum: não medido, total null; só um deles: parcial, e o total do outro vale
+    os.unlink(cache("wip-cache")); d = run(); ok = src(d, "card")["status"] == "degraded" and tot(d, "core", "in_progress") is None and tot(d, "core", "ready") == 1
+    os.unlink(cache("backlog-cache")); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and tot(d, "core", "ready") is None and names(d) & {"X-1", "X-2"} == set()
+elif check == "card-shape":   # forma desconhecida é não medido; linha torta degrada, e o total dela é null
+    ok = True
+    for raw in ("{", "[]", '{"issues": {}}', "[" * 200000):
+        put("wip-cache", [], raw=raw); put("backlog-cache", [], raw=raw); d = run(); ok = ok and src(d, "card")["status"] == "unmeasured" and not names(d) & {"X-1", "X-2"}
+    put("wip-cache", []); put("backlog-cache", [card("X-2", "[core] a"), 7, {"identifier": "X-9"}]); d = run()
+    ok = ok and src(d, "card")["status"] == "degraded" and "2 card(s) fora da forma" in src(d, "card")["reason"] and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") == 0 and "X-2" in names(d)
+elif check == "card-stale":   # velha mantém os itens, com a hora da mais antiga; a do futuro não é fresca
+    put("wip-cache", [card("X-1", "[core] a", "started")], age=9000); d = run(); s = src(d, "card"); ok = s["status"] == "stale" and s["age_s"] == 9000 and "X-1" in names(d)
+    put("wip-cache", [], age=-9000); d = run(); ok = ok and src(d, "card")["status"] == "degraded"
+elif check == "card-truncated":
+    put("backlog-cache", [card("X-2", "[core] a")], truncated=True); d = run(); ok = src(d, "card")["status"] == "degraded" and tot(d, "core", "ready") is None and "X-2" in names(d)
+elif check == "local-fails":   # sem o armazém local, o total de cards não se sabe, mas os do provider ficam
+    local([], raw="{"); d = run(); ok = src(d, "local-card")["status"] == "unmeasured" and tot(d, "core", "ready") is None and tot(d, "core", "in_progress") is None and "X-2" in names(d)
+    local([card("K-1", "[core] a")], unreadable=["K-9"]); d = run(); ok = ok and src(d, "local-card")["status"] == "degraded" and tot(d, "core", "ready") is None and "K-1" in names(d)
+elif check == "pr-any":   # de qualquer responsável, no posto do repo; o repo que o censo não pediu é null, e o pedido sem linha é 0
+    d = run(); ok = sorted(got(d, "pr")) == [("demo-core#7", "open"), ("demo-hub#9", "open")] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 1 and tot(d, "ops", "prs") is None
+    census([row("dono/fora#1")], foreign="dono/demo-hub\n"); d = run(); ok = ok and got(d, "pr") == [] and "sem posto na cena: 1" in src(d, "pr")["reason"] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 0
+elif check == "pr-partial":   # em parte: degradada, e quem não tem linha não é zero
+    census([row("PR#7")], done="PARTIAL", scope="1/2"); d = run(); ok = src(d, "pr")["status"] == "degraded" and tot(d, "core", "prs") == 1 and tot(d, "hub", "prs") is None
+    census([row("PR#7")], scope="3/3"); d = run(); ok = ok and tot(d, "hub", "prs") is None
+    census([row(f"dono/demo-hub#{n}") for n in range(1, 101)]); ok = ok and tot(run(), "hub", "prs") is None
+elif check == "pr-own":   # censo só do próprio repo: medido, e só ele tem total
+    census([], scope="1/1", foreign=""); d = run(); ok = src(d, "pr")["status"] == "measured" and tot(d, "core", "prs") == 0 and tot(d, "hub", "prs") is None
+elif check == "pr-missing":
+    os.unlink(os.path.join(cdir, "decide-latest.tsv")); d = run(); ok = src(d, "pr")["status"] == "unmeasured" and tot(d, "core", "prs") is None and got(d, "pr") == []
+    census([row("PR#7")], age=9000); d = run(); ok = ok and src(d, "pr")["status"] == "stale" and len(got(d, "pr")) == 1
+elif check == "merge-top":   # 3 por posto, o mais novo primeiro, só das últimas 24 h; o total diz todos, squash incluso
+    for n, age in ((2, 90000), (3, 5000), (4, 4000), (5, 3000)): commit(R["demo-hub"], pr(n, f"t{n}"), age)
+    commit(R["demo-hub"], "feat: junto (#6)", 2000); d = run(); m = [i for i in d["items"] if i["kind"] == "merge"]
+    ok = [i["ref"] for i in m] == ["demo-hub#6", "demo-hub#5", "demo-hub#4"] and [i["label"] for i in m] == ["feat: junto", "t5", "t4"] and tot(d, "hub", "merged_24h") == 4 and tot(d, "ops", "merged_24h") == 0 and m[0]["since"] == iso(NOW - 2000)
+elif check == "merge-plain":   # commit sem número: não dá para saber se veio de um PR, o total é null e a fonte degrada
+    commit(R["demo-hub"], pr(5, "t"), 500); commit(R["demo-hub"], "docs: direto", 400); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "hub", "merged_24h") is None and len(got(d, "merge", "hub")) == 1
+elif check == "merge-fetch":   # a hora é a do fetch mais antigo; o fetch de uma worktree conta; um velho degrada, todos velhos é stale
+    fetched(R["demo-ops"], 9000); d = run(); s = src(d, "merge"); ok = s["status"] == "degraded" and s["age_s"] == 9000 and tot(d, "ops", "merged_24h") == 0
+    fetched(R["demo-ops"], 60, ".git/worktrees/w/FETCH_HEAD"); ok = ok and src(run(), "merge")["status"] == "measured"
+    for r in R.values(): fetched(r, 9000)
+    fetched(R["demo-ops"], 9000, ".git/worktrees/w/FETCH_HEAD"); commit(R["demo-hub"], pr(5, "t"), 500); d = run(); ok = ok and src(d, "merge")["status"] == "stale" and len(got(d, "merge")) == 1
+elif check == "merge-missing":   # sem origin/main, ou sem checkout no registro: null e parcial; nenhum: não medido
+    git(R["demo-ops"], "update-ref", "-d", "refs/remotes/origin/main"); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "ops", "merged_24h") is None and "postos lidos: 3 de 4" in src(d, "merge")["reason"]
+    os.unlink(os.path.join(fed, "members.yaml")); d = run(); ok = ok and src(d, "merge")["status"] == "degraded" and "registro de posse não lido" in src(d, "merge")["reason"] and tot(d, "hub", "merged_24h") is None and tot(d, "core", "merged_24h") == 0
+    git(R["demo-core"], "update-ref", "-d", "refs/remotes/origin/main"); d = run(); ok = ok and src(d, "merge")["status"] == "unmeasured"
+elif check == "no-network":   # nem fetch, nem gh: o git que roda só lê
+    log, fake = os.path.join(root, "log"), os.path.join(root, "bin"); os.makedirs(fake); real = subprocess.run(["bash", "-c", "command -v git"], capture_output=True, text=True).stdout.strip()
+    for tool, end in (("git", f'exec "{real}" "$@"'), ("gh", "exit 1"), ("curl", "exit 1")):
+        p = os.path.join(fake, tool); open(p, "w").write(f'#!/bin/sh\necho "{tool} $*" >> "{log}"\n{end}\n'); os.chmod(p, 0o755)
+    os.environ["PATH"] = fake + ":" + os.environ["PATH"]; run(); seen = open(log).read(); ok = " log " in seen and not re.search(r"^(gh|curl) |\b(fetch|pull|ls-remote|remote update)\b", seen, re.M)
+elif check == "clean":   # título de fora: sem controle nem invisível, e cortado
+    put("wip-cache", [card("X-1", "[core] a\x1b[31m\u202eb\ud83d " + "x" * 900, "started")]); census([row("PR#7", title="t\u202e" + "y" * 900)]); d = run()
+    text = json.dumps(d, ensure_ascii=False); text.encode("utf-8"); ok = not any(c in text for c in "\x1b\u202e") and max(len(i["label"]) for i in d["items"]) <= C.LABEL_MAX
+elif check == "no-core":   # fora de um repo não se adivinha o cache
+    rd = W.Reader(root); d = W.project(scene, state(), None, NOW, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW)); ok = {s["kind"]: s["status"] for s in d["sources"]} == {"card": "unmeasured", "local-card": "unmeasured", "pr": "measured", "merge": "unmeasured"}
+elif check == "pulse-rules":   # as regras copiadas são as do baton-pulse.sh, e o nome do cache é o que ele dá
+    sh, py = open(pulse_sh, encoding="utf-8").read().split("\n"), open(os.path.join(scdir, "scene_work.py"), encoding="utf-8").read().split("\n")
+    pick = lambda lines, v: [ln for ln in lines if ln.startswith(v + " = ")]
+    ok = all(len(pick(sh, v)) == 1 and pick(sh, v) == pick(py, v) for v in ("BL_PREFIX", "BL_READY_TYPES", "WAIT_TITLE", "WAIT_DECL"))
+    lines = [ln for ln in sh if ln.startswith('_bcache="')] + [re.search(r'_wcache="[^"]*"', ln).group(0) for ln in sh if ln.startswith('WIP_FILE=""')]
+    out = subprocess.run(["bash", "-c", "\n".join(lines) + '\nprintf "%s\\n%s" "${_bcache}" "${_wcache}"'], env=dict(os.environ, _bsd=baton, REPO=R["demo-core"]), capture_output=True, text=True).stdout.split("\n")
+    ok = ok and len(lines) == 2 and out == [cache("backlog-cache"), cache("wip-cache")]
+elif check == "memo":   # o cache só se relê quando muda
+    n, real = [], W.parse_cards; W.parse_cards = lambda *a: n.append(1) or real(*a); rd = W.Reader(R["demo-core"]); go = lambda: names(W.project(scene, state(), None, NOW, operator=True, reader=rd, slow={"at": NOW, "paths": {}, "local": None, "logs": {}}))
+    go(); go(); a = len(n); put("wip-cache", [card("X-8", "[core] novo", "started")], age=30); ok = a == 2 and "X-8" in go() and len(n) == 3
+elif check == "slow-cache":   # uma leitura por vez, sem segurar o pedido; a velha demais não responde, e a que falhou também não
+    t, gate, n = [100.0], threading.Event(), []
+    def read(): n.append(1); gate.wait(5); return len(n)
+    c = W.SlowCache(read, clock=lambda: t[0]); t0 = time.monotonic(); a = [c(), c()]; took = time.monotonic() - t0; gate.set()
+    def settle():
+        while c.busy: time.sleep(0.01)
+    settle(); b = c(); one = len(n); t[0] += W.SLOW_TTL; old = c(); settle(); new = c(); t[0] += W.SLOW_KEEP; gate.clear(); gone = c(); gate.set(); settle()
+    ok = a == [None, None] and took < 1 and b == 1 and one == 1 and old == 1 and new == 2 and gone is None and len(n) == 3
+elif check == "pending":   # antes da primeira leitura cara, a fonte diz isso e o total é null
+    rd = W.Reader(R["demo-core"]); rd.slow = lambda: None; d = W.project(scene, state(), None, NOW, operator=True, reader=rd)
+    ok = [src(d, k)["reason"] for k in ("local-card", "merge")] == [W.PENDING] * 2 and tot(d, "core", "ready") is None and tot(d, "core", "merged_24h") is None and "X-1" in names(d)
+elif check == "signature":   # a idade e a hora do armazém local não mudam a revisão; um total muda
+    a, b, c, e = run(), run(), run(), run(); src(b, "local-card").update(at="x", age_s=9); src(c, "card")["at"] = "x"; e["totals"]["core"]["ready"] = 99; s = W.signature
+    ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
+elif check.startswith("server-"):
+    import scene_server
+    def serve(**kw):
+        h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]
+        h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, **{"repo": R["demo-core"], **kw}); threading.Thread(target=h.serve_forever, daemon=True).start()
+        return lambda q="": json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state{q}", timeout=10))
+    def full(get):
+        for _ in range(200):
+            d = get()
+            if src(d["work"], "merge")["reason"] != W.PENDING: return d
+            time.sleep(0.05)
+        return d
+    if check == "server-operator":
+        d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", "demo-core#7", "demo-hub#9"} and not shape(w)
+    elif check == "server-public":   # nem título, nem id, nem repo, nem número: o bloco público é constante
+        d = serve()(); ok = d["work"] == W.unmeasured(W.PUBLIC) and serve(demo=True, operator=True)()["work"] == W.unmeasured(C.DEMO)
+    elif check == "server-rev":   # card novo redesenha; sem mudança, a resposta curta traz as idades só ao operador
+        get = serve(operator=True); rev = full(get)["rev"]; same = get("?sig=" + rev); put("wip-cache", [card("X-8", "[core] novo", "started")], age=30); d = get("?sig=" + rev); pub = serve(); short = pub("?sig=" + pub()["rev"])
+        ok = same.get("same") is True and len(same["work_ages"]) == 4 and "X-8" in names(d.get("work", {"items": []})) and short.get("same") is True and "work_ages" not in short
+    elif check == "server-fails":
+        def boom(*a, **k): raise KeyError("texto-secreto")
+        W.seats_of = boom
+        try: w = serve(operator=True)()["work"]
+        except Exception: w = {"items": ["sem resposta"], "sources": []}
+        ok = w["items"] == [] and {s["status"] for s in w["sources"]} == {"unmeasured"} and "secreto" not in json.dumps(w)
+print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
+WORKPY
+  _kw_copy() {  # $1 = pasta do arranjo
+    rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
+  }
+  _kw_run() { python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
+  _kw_copy clean
+  for kw_c in shape id-forms public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
+              pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              server-operator server-public server-rev server-fails; do
+    if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
+    else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
+    _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
+  done
+  if _mutant_clean_control "scene_work: a cópia limpa passa os casos" "$([ -z "${kw_ctl}" ]; echo $?)" "${kw_ctl}"; then
+  while IFS='~' read -r kw_c kw_f kw_a kw_r; do
+    _kw_copy mut
+    if ! python3 -I -c 'import sys
+s, a, r = open(sys.argv[1], encoding="utf-8").read(), *(x.replace("\\n", "\n") for x in sys.argv[2:4])
+if s.count(a) != 1: sys.exit(3)
+open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scene/${kw_f}" "${kw_a}" "${kw_r}"; then record_fail "scene_work: (MUT) ${kw_c}" "âncora não casou 1 vez em ${kw_f}: ${kw_a}"; continue; fi
+    if out="$(_kw_run "${sb}/mut/scene" "${kw_c}")"; then record_fail "scene_work: (MUT) ${kw_c}" "o mutante passou: ${kw_a}"
+    elif grep -qF "${kw_c}: FAIL" <<< "${out}"; then record_pass "scene_work: (MUT) ${kw_c} reprova sem a regra (${kw_a:0:60})"
+    else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
+  done <<'KW'
+id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
+public~scene_work.py~    if demo or not operator:~    if demo:
+demo~scene_work.py~    if demo or not operator:~    if not operator:
+ready-top~scene_work.py~, ("ready", READY_MAX))~, ("ready", None))
+ready-top~scene_work.py~<= 4 else 5~<= 4 else 0
+wip-all~scene_work.py~(("in_progress", None)~(("in_progress", 3)
+waits~scene_work.py~BL_READY_TYPES and not waits~BL_READY_TYPES
+waits~scene_work.py~_future(it.get("dueDate"), today) and~True and
+two-owners~scene_work.py~f"{ref}|{actor}"~ref
+two-owners~scene_work.py~            lost += not homes\n~
+two-owners~scene_work.py~re.split(r"[/,]", owner.group(1))~[owner.group(1)]
+owners-tsv~scene_work.py~{own} if own else~{own, repo} if own else
+owners-tsv~scene_work.py~        ok = False\n    sids~        pass\n    sids
+core-label~scene_work.py~if source and repo == core.repo~if repo == core.repo
+sent~scene_work.py~ and not c["uuids"] & seen[1]~
+sent~scene_work.py~ and c["title"] not in seen[2]~
+card-missing~scene_work.py~            worst.append("degraded")\n~
+card-missing~scene_work.py~            if lane in whole and labels_ok:~            if labels_ok:
+card-shape~scene_work.py~ or not isinstance(data.get("issues"), list):\n        return None~:\n        return None\n    if not isinstance(data.get("issues"), list): data["issues"] = []\n    if False: return None
+card-shape~scene_work.py~            bad += 1\n~
+card-stale~scene_work.py~("stale" if age > pulse.DEFAULT_STALE_AFTER else "measured")~"measured"
+card-stale~scene_work.py~    if age < -pulse.CLOCK_SKEW_S:~    if False:
+card-truncated~scene_work.py~"truncated": bool(data.get("truncated"))~"truncated": False
+local-fails~scene_work.py~"o armazém local não pôde ser lido"), [], set()~"o armazém local não pôde ser lido"), [], whole
+local-fails~scene_work.py~        whole = set() if gaps else whole\n~
+pr-any~scene_work.py~            lost += 1\n~            pass\n
+pr-any~scene_work.py~0 < n < GH_PAGE or (not n and repo in zero)~n < GH_PAGE
+pr-partial~scene_work.py~scope[0] != "MEASURED" or asked~False or asked
+pr-partial~scene_work.py~ or asked != 1 + len(foreign or ())~
+pr-partial~scene_work.py~0 < n < GH_PAGE~0 < n
+pr-own~scene_work.py~read_census(census, now, foreign=False)~read_census(census, now)
+pr-own~scene_calls.py~    if foreign and int(~    if int(
+merge-top~scene_work.py~recent[:MERGED_MAX]~recent
+merge-top~scene_work.py~key=lambda m: -m["at"])~key=lambda m: m["at"])
+merge-top~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
+merge-top~scene_work.py~        elif squash:~        elif False:
+merge-plain~scene_work.py~None if log["plain"] or log["full"]~None if log["full"]
+merge-plain~scene_work.py~or old or plain or any~or old or any
+merge-fetch~scene_work.py~ + glob.glob(os.path.join(root, "worktrees", "*", "FETCH_HEAD"))~
+merge-fetch~scene_work.py~"stale" if old == len(read) else "degraded"~"degraded"
+merge-fetch~scene_work.py~or slow["paths"] is None or old or plain~or slow["paths"] is None or plain
+merge-missing~scene_work.py~len(read) < len(seats) or slow["paths"] is None~False
+no-network~scene_work.py~    out = _run(["git", "-C", path, "log",~    _run(["git", "-C", path, "fetch"], None, 5)\n    out = _run(["git", "-C", path, "log",
+clean~scene_work.py~calls.clean(label, calls.LABEL_MAX)~label
+pulse-rules~scene_work.py~'unstarted', 'triage')~'unstarted')
+pulse-rules~scene_work.py~hexdigest()[:12]~hexdigest()[:8]
+memo~scene_work.py~[0] != key:~[0] != 1:
+memo~scene_work.py~[0] != key:~is None:
+slow-cache~scene_work.py~if not self.busy and (~if (
+slow-cache~scene_work.py~ - self.last[0] < SLOW_KEEP else~ - self.last[0] < 9e9 else
+slow-cache~scene_work.py~ - self.last[0] >= SLOW_TTL):~ - self.last[0] >= 9e9):
+slow-cache~scene_work.py~args=(now,), daemon=True).start()~args=(now,), daemon=True).run()
+pending~scene_work.py~PENDING if pending else "o armazém~"" if pending else "o armazém
+signature~scene_work.py~ and not (k == "at" and s["kind"] == "local-card")~
+signature~scene_work.py~work["items"], work["totals"]]~work["items"]]
+server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operator
+server-public~scene_server.py~project(scene, result, census, operator=operator,~project(scene, result, census, operator=True,
+server-public~scene_server.py~operator=operator, demo=demo, salt=salt, reader=work_reader~operator=operator, salt=salt, reader=work_reader
+server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
+server-rev~scene_server.py~                    if operator:\n                        payload["work_ages"]~                    if True:\n                        payload["work_ages"]
+server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})
+KW
+  fi
+  rm -rf "${sb}"
+}
+_family run_scene_work_selftests
 # ---------------------------------------------------------------------------
 # Modo session-waiting — o hook que publica «esta sessão espera uma pessoa» (KG-vps-543, fatia 2). Cada caso manda ao
 # hook real, pelo stdin, o payload no formato da doc oficial; o mutante roda numa cópia do par hook + lib.

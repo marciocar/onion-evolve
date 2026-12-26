@@ -243,8 +243,11 @@ class AskCache:
             return dict(source, age_s=age), [dict(i) for i in items]
 
 
-def read_merges(path, now):
-    """(fonte, itens crus) do último censo gravado."""
+def read_census(path, now, foreign=True):
+    """(fonte, linhas `merge`, (veredito, "medidos/pedidos")) do último censo gravado; o terceiro é None se nada foi medido.
+
+    `foreign` diz se quem lê só aproveita PR de outro repo: aí o censo que não pediu nenhum sai `degraded`.
+    """
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
         try:   # numa pasta o os.open passa e o os.fdopen levanta sem fechar: confere antes e fecha sempre
@@ -256,17 +259,17 @@ def read_merges(path, now):
             os.close(fd)
         rows = _rows(raw.decode("utf-8"), CENSUS_HEADER) if raw is not None and len(raw) <= CENSUS_MAX else None
     except FileNotFoundError:
-        return _source("merge", "unmeasured", "o censo de PRs ainda não foi gravado"), []
+        return _source("merge", "unmeasured", "o censo de PRs ainda não foi gravado"), [], None
     except (OSError, UnicodeDecodeError):
         rows = None
     # a linha measure fecha o censo: sem ela o arquivo foi cortado, ou é de um censo sem --measure
     if not rows or rows[-1]["kind"] != "measure" or rows[-1]["ref"] != "merge":
-        return _source("merge", "unmeasured", "o censo de PRs está fora do contrato ou cortado"), []
+        return _source("merge", "unmeasured", "o censo de PRs está fora do contrato ou cortado"), [], None
     done, scope = rows[-1]["state"], rows[-1]["label"]
     if done not in ("MEASURED", "PARTIAL") or not re.fullmatch(r"[0-9]{1,4}/[0-9]{1,4}", scope):
-        return _source("merge", "unmeasured", "o censo não conseguiu medir os PRs"), []
+        return _source("merge", "unmeasured", "o censo não conseguiu medir os PRs"), [], None
     status, reason = ("measured" if done == "MEASURED" else "degraded"), "repos medidos: " + scope.replace("/", " de ")
-    if int(scope.partition("/")[2]) < 2:   # só este repo: os PRs dele são da sessão, a medição não podia trazer item
+    if foreign and int(scope.partition("/")[2]) < 2:   # só este repo: os PRs dele são da sessão, a medição não podia trazer item
         status, reason = "degraded", "o censo não pediu outro repo, e só PR de outro repo espera o maestro"
     merges = [r for r in rows if r["kind"] == "merge"]
     unknown = sum(r["actor"] not in MERGE_ACTORS for r in merges)
@@ -279,13 +282,19 @@ def read_merges(path, now):
         age = max(0, age)
         if age > pulse.DEFAULT_STALE_AFTER:
             status, reason = "stale", reason + "; o censo está velho"   # a idade vai em age_s: aqui ela mudaria a revisão a cada minuto
+    return _source("merge", status, reason, pulse._iso(st.st_mtime), age), merges, (done, scope)
+
+
+def read_merges(path, now):
+    """(fonte, itens crus) dos PRs do último censo que esperam o maestro."""
+    source, merges, _ = read_census(path, now)
     items = []
     for r in merges:
         if r["actor"] != MAESTRO_ACTOR:
             continue
         items.append({"kind": "merge", "ref": r["ref"], "repo": r["ref"].rpartition("#")[0].rpartition("/")[2],
                       "since": r["since"] if ISO_RE.fullmatch(r["since"]) else None, "state": "open", "label": clean(f"{r['ref']}: {r['label']}", LABEL_MAX)})
-    return _source("merge", status, reason, pulse._iso(st.st_mtime), age), items
+    return source, items
 
 
 def live_sessions(now):
