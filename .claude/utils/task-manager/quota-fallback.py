@@ -485,6 +485,10 @@ def on_local_card(local, remote, verb, args):
     with local.lock():      # a mesma trava do sync: a edição não cai entre ele ler o card e marcar o envio
         entry = local.entry(key)
         if not entry or not entry.get("remote"):
+            if verb == "estimate.points":   # o sync não leva pontos: aceitar aqui os perderia em silêncio (SAC-1592)
+                raise Fail(f"{key} ainda não subiu ao provider, e o sync não leva story points: rode `tm.sh sync` e "
+                           "grave os pontos no id remoto. Enquanto o provider não tem espaço, anote os pontos na descrição "
+                           f"(`tm.sh item.update {key} --description \"...\"`), que sobe com o card; nada gravado", 2)
             out = local.kg(verb, *args)
             emit({**out, "local": True, "pending_sync": True} if isinstance(out, dict) else out)
             return 0

@@ -40,7 +40,7 @@ soma dos **story points** das subtasks feitas sobre o total; sem pontos, cai na 
 Quem calcula é o helper determinístico — o comando não refaz a conta em prosa:
 
 ```bash
-# uma linha por subtask (de getSubtasks): id<TAB>status canônico<TAB>storyPoints (vazio = sem pontos)
+# uma linha por subtask (de getSubtasks): id<TAB>status<TAB>storyPoints (vazio = sem pontos; o helper normaliza o status)
 bash .claude/utils/task-manager/progress.sh subtasks.tsv
 # percent=62  method=story_points  done=2  total=3  excluded=0  done_points=5  total_points=8  unpointed=0
 # declared: progresso por story points: 5 de 8 pontos (2 de 3 subtasks feitas)
@@ -51,7 +51,7 @@ bash .claude/utils/task-manager/progress.sh subtasks.tsv
   (sem subtasks no total: vale o status da própria task).
 - rc 2 = entrada inválida (status fora do vocabulário, pontos negativos ou não numéricos): **não**
   grave % nenhum; corrija a lista.
-- Hoje nenhum adapter lê os pontos (`estimate.points_read` é `not_implemented` nos cinco), então o
+- Só o Linear e o kg leem os pontos (`estimate.points_read`); nos outros quatro adapters o
   método sai `count` — e o comentário diz isso, em vez de apresentar contagem como se fosse ponderação.
 
 ## 📝 Requisitos de todo comentário

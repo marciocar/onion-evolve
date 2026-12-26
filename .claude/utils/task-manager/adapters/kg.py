@@ -15,7 +15,7 @@ executado. Sem ele o adapter sai com rc 2: nunca cai num default dentro do repo.
 
 Modelo do card (cunhagem do Onion, extensão x_* FORA do contrato v4; o perfil de tarefa no contrato é da kg-ssot):
   cards/kg-<n>.kg.yaml  · nó KG_<n> (node_type artifact; label = título; narrative = descrição) + âncora KG_<n>_BOARD
-  x_task: {key, state, created_at, updated_at, priority, project?, parent?, relations[]?, history[], comments[]}
+  x_task: {key, state, created_at, updated_at, priority, estimate?, project?, parent?, relations[]?, history[], comments[]}
   `status` do contrato deriva do estado: Done → done, Canceled → superseded, o resto → open.
   A mãe de uma subtarefa vai em x_task.parent (chave KG-<n>), nunca em aresta entre grafos.
   As relações (KG-63) vão em x_task.relations [{type, to, at}], pelo mesmo motivo: o vocabulário é o do Linear e do
@@ -25,7 +25,7 @@ Modelo do card (cunhagem do Onion, extensão x_* FORA do contrato v4; o perfil d
 Concorrência:
   item.create, hierarchy.subtask_create, comment.add  relêem e tentam de novo no conflito (até KG_TASKS_RETRIES,
       default 20): não dependem do que o outro escreveu.
-  status.transition, item.update  NÃO tentam de novo: gravam com o sha lido (ou o --expected-sha256 do chamador); no
+  status.transition, item.update, estimate.points  NÃO tentam de novo: gravam com o sha lido (ou o --expected-sha256 do chamador); no
       conflito saem rc 1 com reason conflict e a cabeça atual, e quem chamou relê e decide.
 
 Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 recusado (conflito, contrato, não achado),
@@ -89,7 +89,7 @@ def load_store():
 CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
                 "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
                 "project.list", "project.read", "assignee.set", "assignee.list", "watcher.add", "assignee.unassigned",
-                "id.validate", "link.create"]
+                "id.validate", "link.create", "estimate.points", "estimate.points_read"]
 # o vocabulário de vínculo do interface.md (LinkType); o inverso de cada tipo, para a leitura do outro lado
 LINK_TYPES = {"relates": "relates", "blocks": "blocked_by", "blocked_by": "blocks", "duplicates": "duplicated_by"}
 FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$")   # a chave de time é maiúscula (SAC-12); sac-12 é erro de digitação
@@ -98,6 +98,7 @@ STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Pro
           "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 NUM_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+POINTS_RE = re.compile(r"[0-9]{1,6}")   # inteiro de 0 a 999999, o mesmo teto do progress.sh
 # KG-<n>, ou KG-<origem>-<n> no armazém do fallback de cota (KG-62): a origem é um rótulo curto da máquina (vps, nb),
 # nunca endereço nem hostname, e entra só pelo KG_KEY_ORIGIN que o quota-fallback.py passa. O provider kg puro segue KG-<n>.
 ORIGIN_RE = re.compile(r"^[a-z]{2,8}$")
@@ -250,7 +251,7 @@ def sub_state(name):
 def view(key, node, full=False, with_description=True):
     xt = node["x_task"]
     out = {"id": key, "identifier": key, "title": node.get("label", ""), "url": None,
-           "priority": xt.get("priority", 0), "estimate": None,
+           "priority": xt.get("priority", 0), "estimate": xt.get("estimate"),
            "createdAt": xt.get("created_at"), "updatedAt": xt.get("updated_at"),
            "dueDate": None, "archivedAt": None,
            "state": sub_state(xt.get("state")),  # card sem `state:` no disco: state nulo, nunca KeyError (KG-6)
@@ -414,7 +415,8 @@ def v_item_read(args):
         # Subtarefa sem `state:` no disco entra com state nulo: uma filha torta não derruba a leitura da mãe.
         subs = [(k, n) for k, n in all_cards(st) if n["x_task"].get("parent") == key]
         out["hierarchy"] = {"parent": node["x_task"].get("parent"), "subtasks": [
-            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state"))}
+            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state")),
+             "estimate": n["x_task"].get("estimate")}
             for k, n in sorted(subs, key=lambda kn: key_num(kn[0]))]}
         # o outro lado de cada relação: quem gravou «KG-2 blocks KG-5» faz o KG-5 ler «blocked_by KG-2»
         out["inverseRelations"] = [{"type": LINK_TYPES.get(r.get("type"), r.get("type")), "identifier": k}
@@ -530,6 +532,35 @@ def v_item_update(args):
             else:
                 node.pop("narrative", None)
     return mutate(pos[0], change, f"tm item.update {pos[0]}", expected=o.get("expected_sha256"))
+
+
+def v_estimate_points(args):
+    """Story points em x_task.estimate. A mesma linha de comando do linear.py; o armazém não tem escala de time."""
+    o, pos = opts(args, ["expected_sha256"], flags=("clear",))
+    if len(pos) != (1 if o.get("clear") else 2):
+        raise TmError("uso: tm.sh estimate.points <KG-n> <pontos> | estimate.points <KG-n> --clear", 2)
+    if not o.get("clear") and not POINTS_RE.fullmatch(pos[1]):
+        raise TmError(f"pontos têm de ser inteiro de 0 a 999999: '{pos[1]}'; nada gravado", 2)
+    points = None if o.get("clear") else int(pos[1])
+    seen = {}
+
+    def change(node, ts):
+        xt = node["x_task"]
+        seen["previous"] = xt.get("estimate")
+        if points is None:
+            xt.pop("estimate", None)
+        else:
+            xt["estimate"] = points
+        return UNCHANGED if seen["previous"] == points else None   # mesmo valor: nada a gravar
+    out = mutate(pos[0], change, f"tm estimate.points {pos[0]}", expected=o.get("expected_sha256"))
+    return {"issue": pos[0], "estimate": out["estimate"], "previous": seen["previous"], "scale": None, "sha256": out["sha256"]}
+
+
+def v_estimate_points_read(args):
+    _, pos = opts(args, [])
+    need(pos, 1, "estimate.points_read <KG-n>")
+    key = check_key(pos[0])
+    return {"issue": key, "estimate": card_node(load(store(), key)[0], key)["x_task"].get("estimate"), "scale": None}
 
 
 def v_comment_add(args):
@@ -814,7 +845,8 @@ VERBS = {"item.create": v_item_create, "item.read": v_item_read, "item.update": 
          "comment.add": v_comment_add, "comment.list": v_comment_list, "search.query": v_search_query,
          "project.list": v_project_list, "project.read": v_project_read, "assignee.set": v_assignee_set,
          "assignee.list": v_assignee_list, "watcher.add": v_watcher_add, "assignee.unassigned": v_assignee_unassigned,
-         "id.validate": v_id_validate, "link.create": v_link_create}
+         "id.validate": v_id_validate, "link.create": v_link_create,
+         "estimate.points": v_estimate_points, "estimate.points_read": v_estimate_points_read}
 assert sorted(VERBS) == sorted(CAPABILITIES)
 
 

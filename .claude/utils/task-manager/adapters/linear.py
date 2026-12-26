@@ -1085,8 +1085,9 @@ def v_subtask_create(args):
 def v_subtask_list(args):
     _need(args, 1, "hierarchy.subtask_list <ID>")
     iss = _issue(args[0])
-    kids = iss.get("children", {}).get("nodes", [])
-    return {"parent": iss["identifier"], "count": len(kids), "subtasks": kids}
+    # o children do _issue não traz os pontos e vem só na 1ª página do provedor: aqui se leem todas (SAC-1592)
+    kids, trunc = _connection("IssueChildren", iss["id"], "children", "id identifier title estimate state { name type }")
+    return {"parent": iss["identifier"], "count": len(kids), "truncated": trunc, "subtasks": kids}
 
 
 def v_status_transition(args):

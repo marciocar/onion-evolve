@@ -14,8 +14,8 @@ hierarchy.subtask_list	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO
 hierarchy.epic	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 status.transition	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 status.transition:	sem retry: conflito sai rc 1 com reason conflict
 priority.set	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
-estimate.points	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
-estimate.points_read	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
+estimate.points	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-25 estimate.points:	SAC-1592: x_task.estimate, inteiro de 0 a 999999; --clear remove; sem escala de time (scale null)
+estimate.points_read	optional	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-25 estimate.points_read:	SAC-1592: estimate em item.read, item.list, hierarchy.subtask_list e no verbo próprio
 estimate.time	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 due_date.set	optional	not_implemented	kg-contract v4	-	fora da fatia mínima do SAC-853
 comment.add	required	implemented	kg-contract v4	adapter:kg.md§MEDIDO AO VIVO 2026-12-07 comment.add:	relê e tenta de novo no conflito
