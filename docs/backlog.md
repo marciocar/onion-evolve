@@ -1440,7 +1440,7 @@
 |--:|---|---|---|
 | 25.2 | `Q_RADAR_E6_FRONTEIRA_MODELOS_2026_12_26` | radar-E6-2026-12-26 | A escada de modelos da casa (session_models/floor, selada 2026-12-22) ainda é a fronteira? O que mudou em lineup, preço, capacid |
 | 13.6 | `C_ESCADA_DA_CASA_CONFIRMADA_20261226` | radar-E6-2026-12-26 | PROPOSTA (o core/maestro sela): a escada de modelos da casa está ATUAL — manter Opus 5.6 primário, Sonnet 5.6 secundário, Fab |
-| 3.2 | `E_LACUNAS_E6_20261226` | radar-E6-2026-12-26 | Lacunas declaradas desta rodada do E6. |
+| 3.2 | `E_LACUNAS_E6_20261226` | radar-E6-2026-12-26 | Lacunas declaradas desta rodada. |
 
 ## typesafe-ai-2026-09 — 10 item(ns)
 
@@ -1783,7 +1783,7 @@
 |--:|---|---|---|
 | 14.0 | `Q_RADAR_E1_KG_AGENTE_2026_12_26` | radar-E1-2026-12-26 | Como o mercado de grafos+memória para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa nu |
 | 9.6 | `C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226` | radar-E1-2026-12-26 | PROPOSTA (o core sela): o capital em memória de agente VALIDA a direção KG-agente, mas não ameaça a aposta da casa — KG GOV |
-| 3.2 | `E_LACUNAS_E1_20261226` | radar-E1-2026-12-26 | Lacunas declaradas desta rodada do E1. |
+| 3.2 | `E_LACUNAS_E1_20261226` | radar-E1-2026-12-26 | Lacunas declaradas desta rodada. |
 | 3.0 | `E_AGENT_MEMORY_CATEGORIA_FUNDADA_20261226` | radar-E1-2026-12-26 | A categoria 'memória de agente' adensou desde a baseline: Cognee (seed ~US$7,5M, memória open-source vetor+KG), Mem0 (~US$24M se |
 
 ## radar-E2-2026-12-26 — 4 item(ns)
@@ -1793,7 +1793,7 @@
 | 14.0 | `Q_RADAR_E2_SELF_IMPROVING_2026_12_26` | radar-E2-2026-12-26 | Como a auto-melhoria de agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa (nascimento de pe |
 | 9.6 | `C_CASA_AUTO_MELHORIA_GOVERNADA_VALIDADA_20261226` | radar-E2-2026-12-26 | PROPOSTA (o core sela): a auto-melhoria GOVERNADA da casa (experiência → skill/rule, com gate + selo humano, sem mexer em pesos |
 | 5.4 | `E_AGENT_SELF_IMPROVE_CAMPO_AMADURECEU_20261226` | radar-E2-2026-12-26 | O campo de auto-melhoria de agentes amadureceu em 2026: Memento-Skills (skills em markdown refinadas por experiência, sem mexer e |
-| 3.2 | `E_LACUNAS_E2_20261226` | radar-E2-2026-12-26 | Lacunas declaradas desta rodada do E2. |
+| 3.2 | `E_LACUNAS_E2_20261226` | radar-E2-2026-12-26 | Lacunas declaradas desta rodada. |
 
 ## radar-E4-2026-12-26 — 4 item(ns)
 
@@ -1801,8 +1801,8 @@
 |--:|---|---|---|
 | 14.0 | `Q_RADAR_E4_CAPITAL_2026_12_26` | radar-E4-2026-12-26 | Para onde foi o capital no espaço de agentes desde a baseline de 2026-08-31, e o que isso muda para as apostas da casa (sobretudo |
 | 7.2 | `C_CAPITAL_REFORCA_GATE_DETERMINISTICO_20261226` | radar-E4-2026-12-26 | PROPOSTA (o core sela): o capital reforça o bloqueio ANTES da ação, não a regra fixa. A Zenity diz permitir, modificar ou bloq |
-| 3.2 | `E_LACUNAS_E4_20261226` | radar-E4-2026-12-26 | Lacunas declaradas desta rodada do E4. |
-| 3.0 | `E_AGENT_CAPITAL_LANDSCAPE_Q4_20261226` | radar-E4-2026-12-26 | Megarrodadas em agentes (Q4/2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$90M e Kernel U |
+| 3.2 | `E_LACUNAS_E4_20261226` | radar-E4-2026-12-26 | Lacunas declaradas desta rodada. |
+| 3.0 | `E_AGENT_CAPITAL_LANDSCAPE_Q4_20261226` | radar-E4-2026-12-26 | Megarrodadas em agentes (4º trimestre de 2026, TRACKERS): Cognition ~US$3B+ a US$78B; Databricks US$4B; Exa US$500M; Runlayer US$ |
 
 ## radar-E5-2026-12-26 — 3 item(ns)
 
@@ -1810,7 +1810,7 @@
 |--:|---|---|---|
 | 14.0 | `Q_RADAR_E5_GATES_DETERMINISTICOS_2026_12_26` | radar-E5-2026-12-26 | Como a aplicação DETERMINÍSTICA de política para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a apo |
 | 10.2 | `C_NIST_VALIDA_GATE_DETERMINISTICO_20261226` | radar-E5-2026-12-26 | PROPOSTA (o core sela): os tenets 07 e 08 da NIST são VALIDAÇÃO externa citável da arquitetura de gate determinístico da casa |
-| 3.2 | `E_LACUNAS_E5_20261226` | radar-E5-2026-12-26 | Lacunas declaradas desta rodada do E5. |
+| 3.2 | `E_LACUNAS_E5_20261226` | radar-E5-2026-12-26 | Lacunas declaradas desta rodada. |
 
 ## passada-adversarial-2026-09 — 2 item(ns)
 
@@ -1925,7 +1925,7 @@
 | 10.5 | `Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26` | radar-E7-2026-12-26 | Como anda o mercado de treino e inferência desde 2026-10-27 (FT que fecha, custo de inferência, pesos abertos), e o que muda par |
 | 6.8 | `C_CUSTO_INFERENCIA_DISCIPLINA_CASA_20261226` | radar-E7-2026-12-26 | PROPOSTA (o core sela): a casa NÃO treina (FT = panorama), mas é exposta ao preço de inferência de fronteira via Claude Code.  |
 | 4.5 | `E_INFERENCE_PRECO_SUBINDO_20261226` | radar-E7-2026-12-26 | Preço de inferência de fronteira PROPRIETÁRIA subindo (SECUNDÁRIO): GPT-5.5 reportado a US$5/US$30 (dobrou); OpenRouter aponto |
-| 3.2 | `E_LACUNAS_E7_20261226` | radar-E7-2026-12-26 | Lacunas declaradas desta rodada do E7. |
+| 3.2 | `E_LACUNAS_E7_20261226` | radar-E7-2026-12-26 | Lacunas declaradas desta rodada. |
 
 ## forge-decide-2026-10 — 2 item(ns)
 
