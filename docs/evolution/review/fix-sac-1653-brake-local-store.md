@@ -2,7 +2,8 @@
 branch: fix/sac-1653-brake-local-store
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: a5986a7463e171f0b3d7d64684a06acd220d981717b04a28130cdad96b22f846
+reviewed_code_sha256: e1b061dd42568ae72f65b4f1e8a37ae3c4059d05c13089199802e0f844797175
 reviewed_head: f48a5a4f2755cd525ee7c4415e8ddb97f752c341
 findings_total: 12
 findings_real: 12
