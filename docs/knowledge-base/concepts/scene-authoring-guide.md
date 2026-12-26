@@ -296,8 +296,8 @@ tirado da URL.
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
 - **Host:** recusa com 403 o `Host` que não seja `127.0.0.1:<porta>` ou `localhost:<porta>` (DNS rebinding).
-  O servidor **não** confere o `Origin` (LIMITE: a barreira é o Host, só GET e HEAD, sem cabeçalho CORS). Com dois
-  cabeçalhos `Host`, vale o primeiro (o navegador não manda dois).
+  O servidor **não** confere o `Origin` (LIMITE: a barreira é o Host, só GET e HEAD, sem cabeçalho CORS). Pedido com zero
+  ou dois cabeçalhos `Host` recebe 400 (KG-159).
 - **Threads:** `ThreadingHTTPServer` sem teto de threads (LIMITE; só escuta no loopback).
 - **Métodos:** só GET e HEAD; o resto recebe 405 com `Allow: GET, HEAD`.
 - **CSP** em toda resposta, os erros inclusos:
@@ -466,8 +466,9 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   velha ou sem posto não acende nada. O `state` e a classe medida do ator não mudam.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
 - **O estado do ator** pode vir da lista viva: veja o [bloco `live`](#o-bloco-live-o-estado-da-sessão-em-segundos-kg-vps-746).
-- **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
-  sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
+- **O `--operator` rege o `calls`, o `work` e o `live`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai com ou
+  sem ele; o que muda é o estado das sessões, que com ele vem da lista viva. Por isso a visão pública do `calls` não torna
+  pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
 - **O que a SAC-1670 muda na visão pública** é só este bloco: quais PRs são pedido, o posto que eles acendem e o `reason` da
   fonte. O estado das sessões lá segue o retrato, sem a lista viva e sem o `parked.tsv`.

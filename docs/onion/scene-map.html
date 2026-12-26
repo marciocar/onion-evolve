@@ -36,10 +36,12 @@ footer{margin-top:40px;color:var(--muted);font-size:.85rem}
 <body>
 <main>
 <h1>Mapa da cena do Onion</h1>
-<p class="muted">O contrato <code>scene.v1</code> e as peças de <code>.claude/utils/scene/</code>. Conferido no código em 2026-12-20 (card KG-157).</p>
+<p class="muted">O contrato <code>scene.v1</code> e as peças de <code>.claude/utils/scene/</code>. Conferido no código em 2026-12-20 (card KG-157); as fontes ao vivo, em 2026-12-26 (KG-vps-744, KG-vps-746 e SAC-1670).</p>
 <div class="note">A cena é uma projeção <b>só leitura</b>: ela lê o retrato que o pulso da batuta já gravou e desenha um lugar com
-salas, estações e atores. Nenhuma peça escreve no repo, chama serviço externo ou roda o pulso. O tour é a única peça que
-escreve, e só na pasta <code>--out</code>.</div>
+salas, estações e atores. Com <code>--operator</code>, soma o que esta máquina já sabe: a lista viva de sessões, os cards, os PRs e o git.
+Nenhuma peça do visor escreve no repo, usa a rede ou roda o pulso. O tour escreve só na pasta <code>--out</code>; o servidor
+grava uma vez, ao subir, o sal dos ids dos pedidos, na pasta do censo; o <code>session_signal.py</code>, que é o transporte de
+recados e não o visor, grava o recado na caixa do destino.</div>
 
 <h2>O fluxo</h2>
 <div class="flow" role="group" aria-label="Fluxo da cena, da fonte ao visor">
@@ -51,6 +53,14 @@ escreve, e só na pasta <code>--out</code>.</div>
     <div class="box run"><b>Servidor local</b><small><code>scene_server.py</code>, só <code>127.0.0.1</code>, só GET e HEAD</small></div>
     <span class="arrow" aria-hidden="true">→</span>
     <div class="box view"><b>Visor 2D e 3D</b><small><code>/</code> (SVG) e <code>/3d</code> (WebGL), com o <code>scene-core.js</code> em comum</small></div>
+  </div>
+  <div class="row">
+    <div class="box src"><b>Lista viva</b><small><code>claude agents --json</code>, a cada 10 s: o estado das sessões</small></div>
+    <div class="box src"><b>Task manager</b><small>caches do pulso (<code>wip-cache</code>, <code>backlog-cache</code>) e cards locais: os cards</small></div>
+    <div class="box src"><b>Censo de PRs</b><small><code>decide-latest.tsv</code>, do pulso com <code>--pr-census</code>: PRs abertos e pedidos de merge</small></div>
+    <div class="box src"><b>Git</b><small><code>git log</code> de <code>origin/main</code>, sem fetch: as entregas de 24 h</small></div>
+    <span class="arrow" aria-hidden="true">→</span>
+    <div class="box run"><b><code>/api/state</code></b><small><code>live</code>, <code>work</code> e <code>calls</code>; o <code>live</code> e o <code>work</code> só com <code>--operator</code></small></div>
   </div>
   <div class="row">
     <div class="box src"><b>Demo sintética</b><small><code>demo/scene.demo.yaml</code> e <code>demo/pulse-latest.demo.tsv</code> (<code>--demo</code>)</small></div>
@@ -73,6 +83,22 @@ escreve, e só na pasta <code>--out</code>.</div>
   </div>
 </div>
 
+<h2>De onde vem cada dado, e de quanto em quanto tempo</h2>
+<table>
+<thead><tr><th scope="col">Fonte</th><th scope="col">O que dá</th><th scope="col">Quando se renova</th><th scope="col">Quem vê</th></tr></thead>
+<tbody>
+<tr><td><b>Retrato do pulso</b><br><code>pulse-latest.tsv</code></td><td>os postos e o estado de cada sessão</td><td>quando o pulso grava; no core, a cada 10 min</td><td><span class="tag ok">todos</span></td></tr>
+<tr><td><b>Lista viva</b><br><code>claude agents --json</code></td><td>o estado das sessões desta máquina, por cima do retrato. Ausente só depois de duas leituras boas sem ela</td><td>a cada 10 s, com a página aberta; a última boa vale até 20 s</td><td><span class="tag warn">só --operator</span></td></tr>
+<tr><td><b>Paradas por ordem</b><br><code>parked.tsv</code></td><td>a sessão parada por ordem, se não está trabalhando</td><td>lido a cada pedido</td><td><span class="tag warn">só --operator</span> sem ele, vale o que o retrato já trouxe</td></tr>
+<tr><td><b>Task manager</b><br>caches do pulso e cards locais</td><td>cards em andamento e prontos</td><td>os caches, na rodada do pulso; os locais, no máximo 1 vez por minuto</td><td><span class="tag warn">só --operator</span></td></tr>
+<tr><td><b>Censo de PRs</b><br><code>decide-latest.tsv</code></td><td>PRs abertos por posto</td><td>na rodada do pulso com <code>--pr-census</code></td><td><span class="tag warn">só --operator</span></td></tr>
+<tr><td><b>Git</b><br><code>origin/main</code> de cada checkout</td><td>entregas das últimas 24 h</td><td>lido no máximo 1 vez por minuto; só sabe o que o último fetch trouxe, e mais de 25 min sem ele dá «não medido»</td><td><span class="tag warn">só --operator</span></td></tr>
+<tr><td><b>Pedidos</b><br>perguntas, sessões que esperam e PRs verdes de outro repo</td><td>acendem o posto. Com <code>maestro-merge-repos.txt</code>, só contam os PRs dos repos dele</td><td>perguntas a cada 2,5 s; sessões a cada 10 s; PRs na rodada do pulso; a lista de repos, a cada pedido</td><td><span class="tag ok">todos</span> que há um pedido<br><span class="tag warn">só --operator</span> o texto dele</td></tr>
+</tbody>
+</table>
+<p class="small muted">«Todos» é quem abre a página do servidor, que só escuta em <code>127.0.0.1</code>. A resposta sem <code>--operator</code> ainda traz os nomes das sessões: para publicar, use o tour. A <code>--demo</code> não lê fonte real.</p>
+<div class="note">Número que não foi medido sai <code>null</code>, nunca zero. Fonte com mais de 25 min sai <span class="tag warn">stale</span> e mantém os últimos números. O 2D e o 3D daqui ainda não desenham o bloco <code>work</code>: ele sai no <code>/api/state</code>.</div>
+
 <h2>Arquivos e papéis</h2>
 <table>
 <thead><tr><th scope="col">Arquivo</th><th scope="col">Papel</th><th scope="col">Saída</th></tr></thead>
@@ -80,7 +106,10 @@ escreve, e só na pasta <code>--out</code>.</div>
 <tr><td><code>schema/scene.v1.schema.json</code></td><td>a forma da cena, fonte única (o lint lê este arquivo)</td><td>—</td></tr>
 <tr><td><code>scene_lint.py &lt;cena&gt; [--json]</code></td><td>chave repetida, forma e as regras nomeadas</td><td>0 ok · 1 defeito · 2 não mediu</td></tr>
 <tr><td><code>adapter_baton_pulse.py &lt;cena&gt; [--tsv F]</code></td><td>lê o retrato do pulso e resolve estado, próxima ação, «sua vez» e ofertas de card</td><td>0 medido (ou degradado, stale, não medido, no JSON) · 1 recusa · 2 não mediu</td></tr>
-<tr><td><code>scene_server.py --scene &lt;cena&gt; | --demo [--tsv F] [--port N]</code></td><td>serve o visor e as rotas <code>/api/scene</code> e <code>/api/state</code> no loopback (porta padrão 4180)</td><td>1 cena com defeito · 2 porta que não abre ou uso errado</td></tr>
+<tr><td><code>scene_calls.py &lt;cena&gt; [--calls F] [--operator]</code></td><td>o bloco <code>calls</code>: o que espera o maestro; e o leitor da lista viva que o servidor usa</td><td>0 projetado · 2 não mediu</td></tr>
+<tr><td><code>scene_work.py &lt;cena&gt; [--calls F] [--repo D] [--operator]</code></td><td>o bloco <code>work</code>: cards, PRs abertos e entregas de 24 h de cada posto; um repo conta num posto só (<code>counted_at</code>)</td><td>0 projetado · 2 não mediu</td></tr>
+<tr><td><code>session_signal.py</code></td><td>o transporte do recado do 3D até uma sessão, e a volta da resposta</td><td>0 · 2 · 3 · 4 · 5</td></tr>
+<tr><td><code>scene_server.py --scene &lt;cena&gt; | --demo [--tsv F] [--calls F] [--repo D] [--operator] [--port N]</code></td><td>serve o visor e as rotas <code>/api/scene</code> e <code>/api/state</code> no loopback (porta padrão 4180)</td><td>1 cena com defeito · 2 porta que não abre ou uso errado</td></tr>
 <tr><td><code>viewer/index.html</code> + <code>viewer/scene.js</code></td><td>o visor 2D em SVG, rota <code>/</code></td><td>—</td></tr>
 <tr><td><code>viewer/index3d.html</code> + <code>viewer/scene3d.js</code></td><td>o visor 3D em WebGL cru, rota <code>/3d</code>; cai no 2D sem WebGL, com shader falho ou contexto perdido</td><td>—</td></tr>
 <tr><td><code>viewer/scene-core.js</code></td><td><code>window.SceneCore</code>: a conta que os dois visores fazem igual (descrição, «sua vez», teclas, minimapa, tour, som, luz, ofertas, foco guiado, faixa, gesto)</td><td>—</td></tr>
@@ -100,7 +129,7 @@ escreve, e só na pasta <code>--out</code>.</div>
 <tr><td>Lint</td><td>
 <ul>
 <li>forma pelo schema (o <code>$</code> do pattern é o do JSON Schema)</li>
-<li>códigos: <code>duplicate-key</code>, <code>unknown-source</code>, <code>actor-without-binding</code>, <code>state-without-sentence</code>, <code>source-without-stale-after</code>, <code>state-color-reused-by-station</code>, <code>state-color-repeated</code>, <code>unknown-state</code>, <code>unknown-station</code>, <code>duplicate-id</code>, <code>unknown-kind</code>, <code>empty-match</code>, <code>unknown-class</code>, <code>attention-without-next</code>, <code>needs-you-without-attention</code></li>
+<li>códigos: <code>duplicate-key</code>, <code>unknown-source</code>, <code>actor-without-binding</code>, <code>state-without-sentence</code>, <code>source-without-stale-after</code>, <code>state-color-reused-by-station</code>, <code>state-color-repeated</code>, <code>unknown-state</code>, <code>unknown-station</code>, <code>duplicate-id</code>, <code>unknown-kind</code>, <code>empty-match</code>, <code>unknown-class</code>, <code>attention-without-next</code>, <code>needs-you-without-attention</code>, <code>owner-state-from-measure</code>, <code>idle-state-as-working</code>, <code>absent-reserved</code>, <code>repeated-owner-label</code>, <code>unknown-room</code>, <code>invalid-machine</code>, <code>repeated-machine</code></li>
 </ul></td><td><code>empty-match</code> só pega o match vazio; <code>unknown-class</code> só confere o <code>kind: session</code></td></tr>
 <tr><td>Adaptador</td><td>
 <ul>
@@ -108,16 +137,27 @@ escreve, e só na pasta <code>--out</code>.</div>
 <li>retrato ausente: todo ator <span class="tag">não medido</span>, nunca cena vazia</li>
 <li>truncado, <code>.meta</code> em rc 3 ou fora de UTF-8, <code>measure/sessions</code> DEGRADED: <span class="tag warn">degradado</span></li>
 <li>o velho vence o degradado: passou do <code>stale_after</code>, <span class="tag warn">stale</span></li>
-<li><code>needs_you</code> derivado do <code>next.who</code>; ofertas só com o id do card</li>
+<li>ofertas só com o id do card; <code>needs_you</code> só nasce de um pedido aberto, posto pelo servidor</li>
+<li>com a lista viva: cada ator diz em <code>state_from</code> se o estado veio dela ou do retrato; quem saiu não volta por um retrato mais velho</li>
 </ul></td><td>corte dentro da linha <code>sha</code> não é visto; as ofertas do retrato agendado ficam «não medidas»</td></tr>
 <tr><td>Servidor</td><td>
 <ul>
-<li>só <code>127.0.0.1</code>; Host fora do loopback dá 403; método fora de GET e HEAD dá 405</li>
+<li>só <code>127.0.0.1</code>; Host fora do loopback dá 403; zero ou dois <code>Host</code> dão 400; método fora de GET e HEAD dá 405</li>
 <li>CSP exato em toda resposta, erros inclusos</li>
 <li><code>/api/state</code> sempre responde; <code>?sig</code> igual devolve <code>{"same": true, "age_s": N}</code></li>
 <li>ETag forte, 304 e gzip no visor e no <code>/api/scene</code>; <code>/api/state</code> em <code>no-store</code></li>
 <li><code>view</code>: <code>ready</code>, <code>empty</code> ou <code>error</code>, com <code>view_reason</code></li>
-</ul></td><td>não confere o <code>Origin</code> (sem CORS, Host conferido); com dois <code>Host</code> vale o primeiro; <code>ThreadingHTTPServer</code> sem teto de threads (só loopback); o HEAD de uma 414 leva corpo; o motivo fica fora da revisão</td></tr>
+</ul></td><td>não confere o <code>Origin</code> (sem CORS, Host conferido); <code>ThreadingHTTPServer</code> sem teto de threads (só loopback); o HEAD de uma 414 leva corpo; o motivo fica fora da revisão</td></tr>
+<tr><td>Trabalho do posto</td><td>
+<ul>
+<li>cada fonte sai com hora, idade, estado e motivo; total não medido é <code>null</code></li>
+<li>nada é somado duas vezes; item sem posto é contado no motivo</li>
+<li>sem <code>--operator</code>, vazio, e nenhuma fonte é lida</li>
+</ul></td><td>não sabe se o PR é rascunho nem desde quando o card está pronto; commit no <code>main</code> sem número de PR deixa as entregas em <code>null</code>; card <code>[a/b]</code> aparece nos dois donos</td></tr>
+<tr><td>Pedidos</td><td>
+<ul>
+<li>só fonte com até 25 min acende posto; na dúvida sobre a lista de repos, o pedido aparece, e a fonte sai <span class="tag warn">degradado</span></li>
+</ul></td><td>sem <code>maestro-merge-repos.txt</code>, todo PR verde de outro repo vira pedido; os pedidos de outra máquina saem «não medidos»</td></tr>
 <tr><td>Visores</td><td>
 <ul>
 <li>a aparência vem só do <code>visual</code> do ator; a mesma função nos dois</li>
@@ -142,8 +182,9 @@ escreve, e só na pasta <code>--out</code>.</div>
 <table>
 <thead><tr><th scope="col">Comando</th><th scope="col">O que mede</th></tr></thead>
 <tbody>
-<tr><td><code>LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour</code></td><td>as DUAS famílias da cena; no sha c4f24cd6a, <code>scene</code> 281 e <code>scene_tour</code> 11</td></tr>
+<tr><td><code>LC_ALL=C bash .claude/validation/lint-selftest.sh --families scene,scene_tour</code></td><td>duas famílias da cena; no sha c4f24cd6a, <code>scene</code> 281 e <code>scene_tour</code> 11</td></tr>
 <tr><td>família <code>scene</code></td><td><code>run_scene_selftests</code>: lint, adaptador, servidor, CSP, guarda do visor, funções do <code>scene-core.js</code> no node e casos de navegador headless; «Passaram : 281» em 2026-12-20</td></tr>
+<tr><td>família <code>scene_work</code></td><td><code>run_scene_work_selftests</code>: o bloco <code>work</code>, com mutantes</td></tr>
 <tr><td>família <code>scene_tour</code></td><td>a família <code>run_scene_tour_selftests</code>: casos t1 a t10 e t3b do tour</td></tr>
 <tr><td><code>python3 -I .claude/utils/scene/scene_lint.py &lt;cena&gt;</code></td><td>uma cena</td></tr>
 <tr><td><code>python3 -I .claude/utils/scene/scene_viewer_check.py</code></td><td>os visores de <code>viewer/</code></td></tr>

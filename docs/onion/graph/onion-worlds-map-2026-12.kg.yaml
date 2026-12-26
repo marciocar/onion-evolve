@@ -1521,6 +1521,60 @@ nodes:
       source: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
       locator: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
       method: "measurement: testes, mutantes e fps com controle; a conclusão é leitura do notebook"
+  - id: E_SCENE_WORK_BLOCK_1226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    label: "O /api/state leva o trabalho real de cada posto (KG-vps-744): cards em andamento e prontos, PRs abertos e entregas de 24 h, cada fonte com hora, idade e motivo. O que não foi medido sai null, nunca zero, e um repo conta num posto só."
+    narrative: "Só com --operator; sem ele o bloco sai vazio e nenhuma fonte é lida. Os cards vêm dos caches do pulso e do armazém local, os PRs do censo, as entregas do git log de origin/main, sem rede e sem fetch. Limites: os visores 2D e 3D deste repo ainda não desenham o bloco; o PR não diz se é rascunho; commit em origin/main sem número de PR, checkout com mais de 25 min sem fetch e repo fora do censo deixam o total em null; o card com dois donos no título aparece nos dois postos. O repo com posto aqui e em outra máquina conta no daqui, e counted_at diz onde."
+    verified_at: "2026-12-26"
+    verified_against: ".claude/utils/scene/scene_work.py em 5e2e963fc: lido, e o servidor rodado em 2026-12-26 com dois repos sintéticos (um card em andamento, dois prontos, dois PRs, uma entrega medida e uma em null por commit sem PR); a visão pública e a demo saíram vazias"
+    evidence_class: measured
+    trace: ".claude/utils/scene/scene_work.py"
+    provenance:
+      source: ".claude/utils/scene/scene_work.py@5e2e963fc"
+      locator: "project, seats_of, labels_of, read_log; schema/scene-work.v1.schema.json"
+      method: "measurement: servidor local com dados sintéticos e leitura do código; counted_at e o posto de outra máquina só por leitura"
+      locality: "repo"
+  - id: E_SCENE_LIVE_STATE_SECONDS_1226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    label: "O estado das sessões desta máquina muda em segundos (KG-vps-746): a lista viva, lida a cada 10 s, corrige o retrato de 10 min, só com --operator. Ausente só depois de duas leituras boas sem a sessão."
+    narrative: "Medido com sessões sintéticas: a troca de ociosa para trabalhando apareceu em 5 s, e a sessão que saiu da lista ficou ausente em 20 s, sem passar por estado falso. A lista ilegível deixou live em unmeasured, e a sessão que tinha saído não voltou. A parada do parked.tsv valeu no pedido seguinte. Limites: outra máquina segue o retrato dela; a memória do que a lista viu se perde quando o servidor reinicia; sem retrato com as sessões medidas a lista não corrige nada; arquivo de sessão quebrado de forma persistente acaba como ausente."
+    verified_at: "2026-12-26"
+    verified_against: ".claude/utils/scene/scene_calls.py e adapter_baton_pulse.py em 48251338b: servidor rodado em 2026-12-26 com lista de sessões sintética, estado lido a cada 1 s nas três trocas (ocupada, saiu, lista ilegível) e com um parked.tsv de exemplo"
+    evidence_class: measured
+    trace: ".claude/utils/scene/scene_calls.py"
+    provenance:
+      source: ".claude/utils/scene/scene_calls.py@48251338b"
+      locator: "LiveStates, SessionCache; adapter_baton_pulse.py: overlay, halted_by_order, _left"
+      method: "measurement: /api/state lido a cada 1 s, uma rodada por troca; os limites por leitura do código"
+      locality: "repo"
+  - id: E_SCENE_MAESTRO_CALLS_RULE_1226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    label: "Só vira pedido ao maestro o PR verde de repo listado em maestro-merge-repos.txt (SAC-1670). O dos outros é contado no motivo e segue no trabalho do posto."
+    narrative: "Medido com um PR sintético: sem a lista, o posto acendeu e o motivo disse que ela falta; com outro repo na lista, ou só comentário, apagou; com o repo dele, acendeu de novo, no pedido seguinte. Limites: sem a lista, ou com ela ilegível ou torta, todo PR verde de outro repo é pedido, de propósito: o pedido a mais se vê, o que falta não. O repo listado precisa estar também em foreign-repos.txt, senão o censo não o mede. Censo com mais de 25 min não acende posto. A regra vale também sem --operator, sem o texto do pedido."
+    verified_at: "2026-12-26"
+    verified_against: ".claude/utils/scene/scene_calls.py em 48251338b: servidor rodado em 2026-12-26 com um PR sintético e quatro estados da lista (ausente, com outro repo, com o repo do PR, só comentário); lista ilegível ou torta só por leitura do código"
+    evidence_class: measured
+    trace: ".claude/utils/scene/scene_calls.py"
+    provenance:
+      source: ".claude/utils/scene/scene_calls.py@48251338b"
+      locator: "maestro_repos, read_merges, project, light"
+      method: "measurement: /api/state lido depois de cada troca da lista; o caso ilegível por leitura"
+      locality: "repo"
 edges:
   - from: D_FOUR_LAYERS
     to: L1_STORY
@@ -1981,3 +2035,21 @@ edges:
   - from: E_LEARN_PIECES_1226
     to: L4_SCENE
     edge_type: SUPPORTS
+  - from: E_SCENE_WORK_BLOCK_1226
+    to: D_LIVE_ECOSYSTEM_FIRST
+    edge_type: SUPPORTS
+  - from: E_SCENE_WORK_BLOCK_1226
+    to: E_CONTROL_ROOM
+    edge_type: TRACES_TO
+  - from: E_SCENE_LIVE_STATE_SECONDS_1226
+    to: D_MOTION_REAL_ONLY
+    edge_type: SUPPORTS
+  - from: E_SCENE_LIVE_STATE_SECONDS_1226
+    to: D_STORY_POSTS_ARE_SESSIONS
+    edge_type: SUPPORTS
+  - from: E_SCENE_MAESTRO_CALLS_RULE_1226
+    to: D_STORY_WOW_GLANCE
+    edge_type: SUPPORTS
+  - from: E_SCENE_MAESTRO_CALLS_RULE_1226
+    to: E_SCENE_WORK_BLOCK_1226
+    edge_type: TRACES_TO

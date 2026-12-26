@@ -9,8 +9,8 @@ O padrão, o agendamento do retrato e as garantias estão em
 | `scene_lint.py` | lint: forma + regras nomeadas (rc 0/1/2) |
 | `adapter_baton_pulse.py` | lê o `pulse-latest.tsv` do `baton-pulse.sh --snapshot` |
 | `scene_server.py` | visor local, só 127.0.0.1, só GET/HEAD |
-| `scene_calls.py` + `schema/scene-calls.v1.schema.json` | o bloco `calls` do `/api/state`: o que espera o maestro, com fonte e idade; sem `label` fora do `--operator` (KG-vps-543) |
-| `scene_work.py` + `schema/scene-work.v1.schema.json` | o bloco `work` do `/api/state`: os cards, os PRs abertos e os merges das últimas 24 h de cada posto, com fonte e idade; vazio fora do `--operator` (KG-vps-744) |
+| `scene_calls.py` + `schema/scene-calls.v1.schema.json` | o bloco `calls` do `/api/state`: o que espera o maestro, com fonte e idade; sem `label` fora do `--operator` (KG-vps-543); com `maestro-merge-repos.txt` na pasta do censo, só o PR dos repos dele vira pedido (SAC-1670). Traz também o leitor da lista viva, que corrige o estado das sessões a cada 10 s, só com `--operator` (KG-vps-746) |
+| `scene_work.py` + `schema/scene-work.v1.schema.json` | o bloco `work` do `/api/state`: os cards, os PRs abertos e os merges das últimas 24 h de cada posto, com fonte e idade; vazio fora do `--operator`; os visores desta pasta ainda não o desenham (KG-vps-744) |
 | `viewer/` | 2D em SVG (`/`) e 3D em WebGL cru (`/3d`, cai no 2D sem WebGL, com shader falho ou com contexto perdido) |
 | `scene_viewer_check.py` | guarda do visor: sem URL externa (lê o valor inteiro entre aspas, sem tab e com entidade decodificada; esquema ou «//» fora do loopback reprova, a autoridade falha fechado, nenhum WebSocket/EventSource nos visores; a barreira de fato é o CSP do servidor, que a bancada confere), o 3D só lê a função de estado, queda para o 2D presente e com motivo próprio por shader e por contexto perdido (rc 0/1/2) |
 | `scene_tour.py` + `tour/tour-shim.js` | tour público estático por retrato congelado e higienizado (KG-123): GET pelo retrato, todo outro método `{ok:false}`, EventSource stub, `connect-src 'none'`, lista de permissão do retrato, varredura das portas (sub,word,home) antes de publicar, escrita atômica |
@@ -20,6 +20,7 @@ O padrão, o agendamento do retrato e as garantias estão em
 ```bash
 python3 -I .claude/utils/scene/scene_lint.py .claude/utils/scene/demo/scene.demo.yaml
 python3 -I .claude/utils/scene/scene_server.py --demo        # 2D em /, 3D em /3d
+python3 -I .claude/utils/scene/scene_server.py --scene <cena.yaml> --operator   # a cena do dono: trabalho, estado em segundos e texto dos pedidos
 python3 -I .claude/utils/scene/scene_viewer_check.py
 python3 -I .claude/utils/scene/scene_work.py <cena.yaml> --operator   # o trabalho de cada posto, em JSON
 ```
