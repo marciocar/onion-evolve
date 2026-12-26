@@ -89420,6 +89420,14 @@ elif check == "local-fails":   # sem o armazém local, o total de cards não se 
 elif check == "pr-any":   # de qualquer responsável, no posto do repo; o repo que o censo não pediu é null, e o pedido sem linha é 0
     d = run(); ok = sorted(got(d, "pr")) == [(url("demo-core", 7), "open"), (url("demo-hub", 9), "open")] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 1 and tot(d, "ops", "prs") is None
     census([row("dono/fora#1")], foreign="dono/demo-hub\n"); d = run(); ok = ok and got(d, "pr") == [] and "sem posto na cena: 1" in src(d, "pr")["reason"] and tot(d, "core", "prs") == tot(d, "hub", "prs") == 0
+elif check == "pr-owner":   # o PR de repo sem posto vai ao da sessão dona, pelo id ou pela pasta; sem dona segue contado, e o total só se sabe com todos medidos
+    open(os.path.join(fed, "members.yaml"), "a").write("".join(f"  - id: {i}\n    kind: adopter\n    owner_session: {o}\n    remote: github.com/dono/{i}\n    local_path: {root}/{p}\n" for i, o, p in (("demo-ponte", "demo-hub", "demo-ponte-dev"), ("demo-cofre", "demo-ops", "cofre"), ("demo-solto", "ninguem", "solto"))))
+    rows_ = [row("dono/demo-ponte#3"), row("dono/cofre#4"), row("dono/demo-solto#5"), row("dono/demo-hub#9")]; asked = "dono/demo-hub\ndono/demo-ponte\ndono/cofre\ndono/demo-solto\n"; census(rows_, scope="5/5", foreign=asked); d = run()
+    ok = sorted(got(d, "pr", "hub")) == [(url("demo-hub", 9), "open"), (url("demo-ponte", 3), "open")] and got(d, "pr", "ops") == [(url("cofre", 4), "open")] and "sem posto na cena: 1" in src(d, "pr")["reason"] and tot(d, "hub", "prs") == 2 and tot(d, "ops", "prs") is None
+    census([row("dono/demo-hub#9")], foreign="dono/demo-hub\n"); d = run(); ok = ok and tot(d, "hub", "prs") is None and got(d, "pr", "hub") == [(url("demo-hub", 9), "open")]
+    census([row("dono/demo-hub#9")], scope="3/3", foreign="dono/demo-hub\ndono/demo-ponte\n"); ok = ok and tot(run(), "hub", "prs") == 1
+elif check == "pr-owner-doubt":   # duas donas para o mesmo repo: não se escolhe
+    d = W.owned_repos([({"x"}, "demo-hub"), ({"x"}, "demo-ops"), ({"y"}, "demo-ops"), ({"demo-hub"}, "demo-ops")], {"demo-hub": 1, "demo-ops": 1}); ok = d == {"demo-ops": [{"y"}]}
 elif check == "pr-url":   # o repo pedido duas vezes conta uma; sem o remote do core, o PR próprio não tem URL, não entra, e o total é null
     census([row("PR#7"), row("dono/demo-core#7", "maestro-com-!"), row("dono/demo-hub#9")]); d = run(); ok = tot(d, "core", "prs") == 1 and len(got(d, "pr")) == 2
     git(R["demo-core"], "config", "remote.origin.url", "/srv/demo-core.git"); census([row("PR#7"), row("dono/demo-hub#9")]); d = run()
@@ -89551,7 +89559,7 @@ WORKPY
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
-              pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              pr-any pr-owner pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-real merge-full merge-twins same-card card-age split-repo fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
@@ -89591,7 +89599,7 @@ unknown-state~scene_work.py~    if kind != "started" and kind not in BL_READY_TY
 unknown-state~scene_work.py~BL_READY_TYPES + CLOSED_TYPES:~BL_READY_TYPES:
 since-local~scene_work.py~["há card em andamento sem a hora em que começou"]~[]
 pr-url~scene_work.py~            torn += 1\n~            pass\n
-pr-url~scene_work.py~        elif pr_url(*ref.groups()) not in opened.setdefault(repo, set()):~        elif opened.setdefault(repo, set()) is not None:
+pr-url~scene_work.py~            add("pr", seat, pr~            opened[repo.lower()].add(r["ref"])\n            add("pr", seat, pr
 pr-url~scene_work.py~            totals[seats[repo][1]]["prs"] = None~            pass
 merge-ref~scene_work.py~        if (number or sha) not in seen:~        if True:
 merge-ref~scene_work.py~        elif len(parents.split()) > 1:~        elif False:
@@ -89614,7 +89622,13 @@ local-fails~scene_work.py~'não pôde ser lido'}"], [], set()~'não pôde ser li
 local-fails~scene_work.py~ else local_status   # o pior~ else "degraded"   # o pior
 local-fails~scene_work.py~        whole = set() if gaps else whole\n~
 pr-any~scene_work.py~            lost += 1\n        elif~            pass\n        elif
-pr-any~scene_work.py~0 < n < GH_PAGE or (not n and repo in zero)~n < GH_PAGE
+pr-any~scene_work.py~0 < n < GH_PAGE or (not n and names & zero)~n < GH_PAGE
+pr-owner~scene_work.py~ else home.get((repo or "").lower())~ else None
+pr-owner~scene_work.py~{r[0].lower(), folder(r).lower()}~{r[0].lower()}
+pr-owner~scene_work.py~{r[0].lower(), folder(r).lower()}~{folder(r).lower()}
+pr-owner~scene_work.py~[{repo.lower()}, *owned.get(repo, [])]~[{repo.lower()}]
+pr-owner-doubt~scene_work.py~ and len(sessions) == 1~
+pr-owner-doubt~scene_work.py~ and not names & set(by_name)~
 pr-partial~scene_work.py~scope[0] != "MEASURED" or asked~False or asked
 pr-partial~scene_work.py~ or asked != 1 + len(foreign or ())~
 pr-partial~scene_work.py~0 < n < GH_PAGE~0 < n

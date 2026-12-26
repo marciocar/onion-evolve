@@ -22,6 +22,7 @@ Saída: {"sources": [...], "items": [...], "totals": {...}}, na forma de schema/
   - `ref` é o id do card, ou a URL https do PR; o commit de merge sem PR leva o sha curto. O PR sem URL conhecida não entra;
   - `since` é desde quando o item está naquele estado. A fonte não guarda isso para o card pronto nem para o PR aberto: sai
     null, e o motivo diz. O censo também não diz se o PR é rascunho: sai `open`. Estado que não conheço não vira item;
+  - o PR de repo sem posto vai ao posto da sessão dona registrada (ownership.sh); os outros itens, só ao posto do repo;
   - item sem posto nesta cena não entra: é contado no `reason` da fonte;
   - o dono do card é o prefixo do título («[a/b]» vale para os dois) e o rótulo do posto segue a regra do pulso
     (owners.tsv, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte), mais os `owner_labels` que o
@@ -299,12 +300,23 @@ def _updated(common, slug):
 
 # ── o que custa caro e roda em segundo plano: posse, armazém local e git log ──
 def read_registry(core):
-    """{nome da pasta: caminho} dos checkouts do registro de posse, ou None."""
+    """({nome da pasta: caminho}, [(nomes do repo, sessão dona)]) do registro de posse, ou (None, None)."""
     out = _run(["bash", OWNERSHIP, "list", "--members", os.path.join(core.checkout, "docs/evolution/federation/members.yaml")], None, 10)
     if out is None:
-        return None
-    rows = [ln.split("\t") for ln in out.splitlines()]
-    return {os.path.basename(r[2].rstrip("/")): r[2] for r in rows if len(r) >= 4 and r[2].startswith("/")}
+        return None, None
+    rows = [r for r in (ln.split("\t") for ln in out.splitlines()) if len(r) >= 4]
+    folder = lambda r: os.path.basename(r[2].rstrip("/"))
+    return {folder(r): r[2] for r in rows if r[2].startswith("/")}, [({r[0].lower(), folder(r).lower()} - {""}, r[1]) for r in rows]
+
+
+def owned_repos(owners, seats):
+    """{posto: [nomes de cada repo dele]}: os repos sem posto cuja sessão dona registrada tem um. Dona ambígua não vale."""
+    own, by_name = {}, {name.lower(): name for name in seats}
+    for names, session in owners or []:
+        sessions = {s for other, s in owners if other & names}
+        if session.lower() in by_name and len(sessions) == 1 and not names & set(by_name):
+            own.setdefault(by_name[session.lower()], []).append(names)
+    return own
 
 
 def read_log(path, now):
@@ -344,15 +356,15 @@ def _safe_log(path, now):
 
 
 def read_slow(core, now=None):
-    """O que não cabe num pedido: {"at", "paths", "local", "logs"}. Cada parte que falha sai None."""
+    """O que não cabe num pedido: {"at", "paths", "owners", "local", "logs"}. Cada parte que falha sai None."""
     now = now if now is not None else time.time()
     if not core.common:
         return {"at": now, "paths": None, "local": None, "logs": {}}
-    paths = read_registry(core)
+    paths, owners = read_registry(core)
     known = {**(paths or {}), core.repo: core.checkout}
     raw = _run([sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    return {"at": now, "paths": paths, "local": parse_cards(raw, today) if raw is not None else None,
+    return {"at": now, "paths": paths, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
             "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
 
 
@@ -516,25 +528,31 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     # PRs abertos, de qualquer responsável
     pr_src, rows, scope = calls.read_census(census, now, foreign=False)
     pr_src, opened, lost, torn = _source("pr", *(pr_src[k] for k in ("status", "reason", "at", "age_s"))), {}, 0, 0
+    owned = owned_repos(slow.get("owners"), seats)
+    home = {name: repo for repo, repos in owned.items() for names in repos for name in names}   # o repo sem posto vai ao da sessão dona
     for r in rows:
         own = r["ref"].startswith("PR#")
         ref = PR_REF.fullmatch(f"{core.slug}{r['ref'][2:]}" if own else r["ref"])
         repo = core.repo if own else ref and ref.group(1).rpartition("/")[2]
+        seat = repo if repo in seats else home.get((repo or "").lower())
         if not ref:
             torn += 1
-        elif repo not in seats:
+        elif not seat:
             lost += 1
-        elif pr_url(*ref.groups()) not in opened.setdefault(repo, set()):   # o repo pedido duas vezes não conta em dobro
-            opened[repo].add(pr_url(*ref.groups()))
-            add("pr", repo, pr_url(*ref.groups()), r["label"], "open", None)
+        elif pr_url(*ref.groups()) not in opened.setdefault(repo.lower(), set()):   # o repo pedido duas vezes não conta em dobro
+            opened[repo.lower()].add(pr_url(*ref.groups()))
+            add("pr", seat, pr_url(*ref.groups()), r["label"], "open", None)
     if scope:
         asked, foreign = int(scope[1].partition("/")[2]), foreign_repos(census)
-        zero = {core.repo} | {f.rpartition("/")[2] for f in foreign or ()}   # sem linha, só é zero o repo que o censo pediu e mediu
+        zero = {core.repo.lower()} | {f.rpartition("/")[2] for f in foreign or ()}   # sem linha, só é zero o repo que o censo pediu e mediu
         if scope[0] != "MEASURED" or asked != 1 + len(foreign or ()):
-            zero = {core.repo} if scope[0] == "MEASURED" else set()
+            zero = {core.repo.lower()} if scope[0] == "MEASURED" else set()
         for repo, (_, actor, _) in seats.items():
-            n = len(opened.get(repo, []))
-            totals[actor]["prs"] = n if 0 < n < GH_PAGE or (not n and repo in zero) else None
+            counts = []
+            for names in [{repo.lower()}, *owned.get(repo, [])]:   # o total só se sabe com todos os repos do posto medidos
+                n = sum(len(opened.get(name, ())) for name in names)
+                counts.append(n if 0 < n < GH_PAGE or (not n and names & zero) else None)
+            totals[actor]["prs"] = None if None in counts else sum(counts)
         pr_src["reason"] += "; o censo não diz se o PR é rascunho nem desde quando está aberto"
     if torn:
         pr_src.update(status="stale" if pr_src["status"] == "stale" else "degraded", reason=f"{pr_src['reason']}; PR sem URL conhecida: {torn}")
