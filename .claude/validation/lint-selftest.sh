@@ -67455,7 +67455,7 @@ syn = textwrap.dedent(r'''
     run_zz_hold_selftests() {
       local m="${ZZ_SLOT_MARK:?}"
       echo "${BASHPID}" > "${m}/holder.pid"
-      sleep 120 & echo "$!" > "${m}/orphan.pid"
+      ( sleep 120 & echo "$!" > "${m}/orphan.pid" )   # solto na hora: filho direto, o vigia de órfão o mataria com o worker
       : > "${m}/holding"
       # segura até o caso mandar soltar (arquivo release) ou o teto ZZ_HOLD_SECS — o relógio não decide o caso
       local t=0

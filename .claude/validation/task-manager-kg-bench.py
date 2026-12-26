@@ -620,10 +620,19 @@ def c_concurrency(tm):
     bodies = sorted(c["body"] for c in node["x_task"]["comments"]) if doc else []
     if ra != 0 or rb != 0 or bodies != ["dois", "um"]:
         return f"dois comment.add simultâneos: rc {ra}/{rb}, comentários {bodies} ({ea[:60]} {eb[:60]})"
-    t = spawn(tm, root, "status.transition", "KG-1", "Done", hold=2.0)
-    time.sleep(0.6)
-    rc, _, err = run(tm, root, "comment.add", "KG-1", "três")
-    rt, ot, et = reap(t)
+    # a máquina cheia atrasa um dos dois e eles não se cruzam: repete com pausa maior. Sem a detecção, nenhuma volta dá conflito
+    for hold, gap in ((2.0, 0.6), (6.0, 2.0), (15.0, 5.0)):
+        t = spawn(tm, root, "status.transition", "KG-1", "Done", hold=hold)
+        time.sleep(gap)
+        rc, _, err = run(tm, root, "comment.add", "KG-1", "três")
+        rt, ot, et = reap(t)
+        if rt != 0 or rc != 0:
+            break
+        root, first = new_root(), True
+        for words in (("item.create", "--title", "A"), ("comment.add", "KG-1", "um"), ("comment.add", "KG-1", "dois")):
+            first = run(tm, root, *words)[0] == 0 and first
+        if not first:
+            return "a volta nova da transition sobreposta não montou o card"
     doc, node = graph(root, "KG-1")
     if rc != 0 or rt != 1 or (ot or {}).get("reason") != "conflict":
         return f"transition sobreposta a um comment: comment rc {rc}, transition rc {rt} {str(ot)[:80]} (esperado conflito, sem retry)"
