@@ -10,7 +10,7 @@ Este arquivo não abre rede, não usa chave e não agenda nada: quem liga as dua
 O QUE VIAJA: a hora da medida, se as sessões foram medidas, e por sessão {repo, classe, minutos parada}; das que estão
 fora da lista REPOS, só a contagem. Nome e id de sessão, fila, detalhe, caminho, PR e nome da máquina não saem.
 Com `pack --busy` vai também, por sessão, `busy` (sim ou não: ocupada agora). O maestro liberou esse campo em 2026-12-26
-(SAC-1628). Quem envia escolhe a opção; sem ela o campo não sai, e a cena fica na dúvida.
+(SAC-1628). O pulse-send.sh usa a opção; sem ela o campo não sai, e a cena fica na dúvida.
 
 QUEM MANDA EM QUÊ. --machine e --dir vêm da linha da chave na máquina de destino, nunca do conteúdo nem do comando que
 o cliente pede. O recebedor recusa inteiro, nunca corta nem conserta: o último retrato bom fica e envelhece sozinho.

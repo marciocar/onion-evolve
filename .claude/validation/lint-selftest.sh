@@ -85876,17 +85876,24 @@ s=l.load_yaml(sys.argv[2]); s=s[0] if isinstance(s,tuple) else s
 h=next(x for x in s["actors"] if x["id"]=="hub"); h["absent_sentence"]="Ainda sem fonte de sinal"
 def one(tsv,i):
     r=a.resolve(copy.deepcopy(s),tsv)[0]; x=next(x for x in r["actors"] if x["id"]==i); return x["sentence"],x["state"]
-t="Ainda sem fonte de sinal"; gone,full,none=sys.argv[3:6]
-print("|".join(str(v) for v in (one(gone,"hub")[0]==t, one(gone,"curation")[0]==t, one(none,"hub")[0]==t, one(full,"hub")[0]==t, one(gone,"hub")[1], one(gone,"curation")[1])))' \
-      "$1" "${sc}/demo/scene.demo.yaml" "${sb}/gone.tsv" "${demo_tsv}" "${sb}/nao-existe.tsv" 2>&1 || true
+t="Ainda sem fonte de sinal"; gone,full,none,deg,cut=sys.argv[3:8]
+s2=copy.deepcopy(s); h2=next(x for x in s2["actors"] if x["id"]=="hub"); s2["states"]["absent"]={"sentence":"casou","visual":{"pose":"away","color":"#5A5F66","badge":"none"}}; h2["binding"]["map"]={k:"absent" for k in a.SESSION_CLASSES}
+mapped=next(x for x in a.resolve(s2,full)[0]["actors"] if x["id"]=="hub")
+print("|".join(str(v) for v in (one(gone,"hub")[0]==t, one(gone,"curation")[0]==t, one(none,"hub")[0]==t, one(full,"hub")[0]==t, one(gone,"hub")[1], one(gone,"curation")[1], one(deg,"hub")[0]==t, one(cut,"hub")[0]==t, mapped["state"], mapped["sentence"])))' \
+      "$1" "${sc}/demo/scene.demo.yaml" "${sb}/gone.tsv" "${demo_tsv}" "${sb}/nao-existe.tsv" "${sb}/gone-deg.tsv" "${sb}/gone-cut.tsv" 2>&1 || true
   }
   grep -v -e 'demo-hub' -e 'demo-curation' "${demo_tsv}" > "${sb}/gone.tsv"
+  # sessões não medidas numa cena de fonte única: a linha measure diz DEGRADED, ou sumiu
+  sed 's/^measure\tsessions\tMEASURED/measure\tsessions\tDEGRADED/' "${sb}/gone.tsv" > "${sb}/gone-deg.tsv"
+  grep -v -P '^measure\tsessions\t' "${sb}/gone.tsv" > "${sb}/gone-cut.tsv"
   j="$(_sc_abs "${sc}")"
-  if [ "${j}" = "True|False|False|False|absent|absent" ]; then record_pass "scene: (i6) a frase própria sai só no posto que a declara, e só quando nenhuma linha casa"
+  if [ "${j}" = "True|False|False|False|absent|absent|False|False|absent|casou" ]; then record_pass "scene: (i6) a frase própria sai só no posto que a declara, com as sessões medidas e nenhuma linha casada"
   else record_fail "scene: (i6)" "lido=${j}"; fi
   # (i6-MUT) sem a conferência do absent, a frase cobre o posto medido e o não medido; sem o campo, ninguém a diz
   local am ax ay; mkdir -p "${sb}/mutabs"; cp "${sc}/scene_lint.py" "${sb}/mutabs/"; cp -r "${sc}/schema" "${sb}/mutabs/"
-  for am in 'fora do absent~if st_id == "absent" and isinstance(actor.get("absent_sentence")~if isinstance(actor.get("absent_sentence")' \
+  for am in 'fora do absent~if st_id == "absent" and not hits and sessions_measured and isinstance(~if isinstance(' \
+            'sobre linha casada~and not hits and sessions_measured~and sessions_measured' \
+            'sobre sessões não medidas~and not hits and sessions_measured~and not hits' \
             'frase ignorada~st = {**st, "sentence": actor["absent_sentence"]}~pass'; do
     ax="${am#*~}"; ay="${ax#*~}"; ax="${ax%%~*}"
     if python3 -I -c 'import sys
@@ -85895,8 +85902,8 @@ if s.count(sys.argv[3])!=1: sys.exit(3)
 open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))' "${ad}" "${sb}/mutabs/adapter_baton_pulse.py" "${ax}" "${ay}"; then
       j="$(_sc_abs "${sb}/mutabs")"
       case "${j}" in
-        "True|False|False|False|absent|absent") record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante passou" ;;
-        True\|*\|absent|False\|*\|absent) record_pass "scene: (i6-MUT) ${am%%~*}: reprova o caso (i6)" ;;
+        "True|False|False|False|absent|absent|False|False|absent|casou") record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante passou" ;;
+        True\|*\|absent\|*|False\|*\|absent\|*) record_pass "scene: (i6-MUT) ${am%%~*}: reprova o caso (i6)" ;;
         *) record_fail "scene: (i6-MUT) ${am%%~*}" "o mutante não rodou: ${j}" ;;
       esac
     else record_fail "scene: (i6-MUT) ${am%%~*}" "a âncora não casou 1 vez"; fi
@@ -89468,7 +89475,7 @@ run_pulse_send_selftests() {
 echo x >> "${FK}/pulses"; mkdir -p "${XDG_STATE_HOME}/onion/baton"
 { printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost\n'
   printf 'measure\tsessions\tMEASURED\t\t\t\t\t\t\n'
-  printf 'session\ts1\tACTIVE\tonion-evolve\t1\t\t\tSEGREDO-DETALHE\t%s\n' "$(python3 -I -c 'import socket; print(socket.gethostname())')"
+  printf 'session\ts1\tACTIVE\tonion-evolve\t1\t\t\tSEGREDO-DETALHE · harness: busy\t%s\n' "$(python3 -I -c 'import socket; print(socket.gethostname())')"
 } > "${XDG_STATE_HOME}/onion/baton/pulse-latest.tsv"
 SH
   cat > "${d}/bin/ssh" <<'SH'
@@ -89476,6 +89483,7 @@ SH
 printf '%s\n' "$*" >> "${FK}/ssh-args"
 [ ! -e "${FK}/net-down" ] || exit 255
 [ ! -e "${FK}/refuse" ] || { echo "refused schema"; exit 3; }
+if [ -e "${FK}/old" ]; then tee -a "${FK}/tries" > "${FK}/wire"; ! grep -q busy "${FK}/wire" || { echo "refused schema"; exit 3; }; echo ok; exit 0; fi
 [ ! -e "${FK}/raw" ] || { printf 'refused x\033[2Jevil\nrc=0\n'; exit 3; }
 [ ! -e "${FK}/banner" ] || { echo "Welcome"; exit 0; }
 tee "${FK}/wire" | python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box"
@@ -89495,7 +89503,7 @@ SH
   _ps_env() { env -u PULSE_SEND_TO HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
     PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PATH="${d}/bin:${PATH}" "$@"; }
   _ps_state() { printf '{"pid":%s,"sessionId":"s1","status":"%s"}\n' "$$" "$1" > "${d}/ses/1.json"; }
-  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail}; _ps_state idle; }
+  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail,old,tries}; _ps_state idle; }
   _ps_n() { if [ -f "${d}/pulses" ]; then wc -l < "${d}/pulses"; else echo 0; fi; }
   # cada caso devolve vazio quando passa; os mutantes abaixo chamam os mesmos casos
   _ps_case() {
@@ -89505,7 +89513,11 @@ SH
     envia)
       o="$(_ps_env bash "${s}")" || c=$?
       [ "${c}" = 0 ] && [ -s "${d}/box/notebook.tsv" ] && [ -s "${d}/st/onion/pulse-share/last-ok" ] || echo "rc ${c}: ${o}"
-      ! grep -q SEGREDO "${d}/wire" || echo "o detalhe viajou" ;;
+      ! grep -q SEGREDO "${d}/wire" || echo "o detalhe viajou"
+      grep -q '"busy":true' "${d}/wire" || echo "a ocupada não viajou" ;;
+    antigo)
+      touch "${d}/old"; o="$(_ps_env bash "${s}")" || c=$?
+      [ "${c}" = 0 ] && ! grep -q busy "${d}/wire" && [ "$(grep -o '"v":1' "${d}/tries" | wc -l)" = 2 ] && grep -q 'sem o campo ocupada' <<< "${o}" || echo "rc ${c}: ${o}" ;;
     chave)
       _ps_env bash "${s}" >/dev/null
       for o in BatchMode=yes StrictHostKeyChecking=yes ClearAllForwardings=yes '-- onion-pulse'; do
@@ -89564,7 +89576,7 @@ SH
   if grep -qF "SUM=$(sha256sum < "${REPO_ROOT}/ops/pulse-share.py" | cut -d' ' -f1) " "${REPO_ROOT}/ops/pulse-share-setup.sh"; then
     record_pass "pulse_send: a soma do instalador é a do recebedor"
   else record_fail "pulse_send: soma" "ops/pulse-share-setup.sh traz outra soma no SUM="; fi
-  for _case in envia chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
+  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
     _out="$(_ps_case "${_case}" 2>&1)"
     if [ -z "${_out}" ]; then record_pass "pulse_send: (${_case})"; else record_fail "pulse_send: (${_case})" "$(tr '\n' ' ' <<< "${_out}")"; fi
   done
@@ -89583,6 +89595,8 @@ a comparação da assinatura~mesma~pulse-send.sh~if [ "$sig" = "$(cat "$DIR/sign
 o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
 a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
 a espera entre medidas~espera~pulse-send.sh~sleep "$wait_s"~true
+o campo ocupada no envio~envia~pulse-send.sh~for with_busy in --busy "";~for with_busy in "";
+a segunda tentativa sem o campo~antigo~pulse-send.sh~for with_busy in --busy "";~for with_busy in --busy;
 a exigência da resposta ok~banner~pulse-send.sh~  0:ok) ;;~  0:*) ;;
 a parada quando o pulso falha~pulso~pulse-send.sh~[ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"~true
 a conferência do destino~destino~pulse-send.sh~""|-*|*[!A-Za-z0-9._-]*)~"")

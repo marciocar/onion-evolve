@@ -81,11 +81,16 @@ out="$(mktemp "$DIR/.payload.XXXXXX")" || fail 4 "mktemp falhou"
 trap 'rm -f -- "$out"' EXIT
 bash "$REPO/.claude/validation/baton-pulse.sh" "$REPO" --snapshot >/dev/null; rc=$?
 [ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"
-python3 -I "$REPO/ops/pulse-share.py" pack > "$out"; rc=$?
-[ "$rc" -eq 0 ] || fail 4 "o retrato não foi empacotado (rc $rc)"
+# o campo «ocupada» vai junto (liberado pelo maestro em 2026-12-26, SAC-1628); o recebedor antigo o recusa com «schema»,
+# e aí o retrato vai uma vez sem ele: a cena fica na dúvida, em vez de parada
+for with_busy in --busy ""; do
+  python3 -I "$REPO/ops/pulse-share.py" pack $with_busy > "$out"; rc=$?
+  [ "$rc" -eq 0 ] || fail 4 "o retrato não foi empacotado (rc $rc)"
 
-ans="$(timeout 40 ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ClearAllForwardings=yes \
-  -- "$TO" < "$out")"; rc=$?
+  ans="$(timeout 40 ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ClearAllForwardings=yes \
+    -- "$TO" < "$out")"; rc=$?
+  [ "$rc:$ans" = "3:refused schema" ] || break
+done
 [[ "$ans" =~ ^(ok|refused\ [a-z-]{1,30})$ ]] || ans="resposta estranha"   # o texto do outro lado não vai cru à tela nem ao last-fail
 case "$rc:$ans" in
   0:ok) ;;
@@ -95,4 +100,4 @@ esac
 # a assinatura é a de ANTES da medida, e só fica depois do envio: mudança no meio, ou envio que falhou, dispara de novo
 printf '%s\n' "$sig" > "$DIR/signature"
 date +%s > "$DIR/last-ok"
-echo "✓ enviado ($(wc -c < "$out") bytes)"
+echo "✓ enviado ($(wc -c < "$out") bytes$([ -n "$with_busy" ] || echo ", sem o campo ocupada: o recebedor de lá é antigo"))"

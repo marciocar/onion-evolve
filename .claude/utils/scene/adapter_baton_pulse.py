@@ -281,7 +281,7 @@ def resolve(scene, tsv_path, now=None, memory=None):
     if isinstance(scene.get("discover"), dict):   # cena sem discover sai igual a antes (SAC-1513)
         result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
                                 "frozen": bool(frozen_why), "frozen_reason": frozen_why}
-    _resolve_actors(scene, states, pulse, rows, gen_actors, result)
+    _resolve_actors(scene, states, pulse, rows, gen_actors, result, sessions_measured=not frozen_why)
     return result, None
 
 
@@ -356,7 +356,7 @@ def _disc_sources(d):
     return src if isinstance(src, list) else [src]
 
 
-def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
+def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, sessions_measured=True):
     for actor in list(scene.get("actors") or []) + gen_actors:
         b = actor.get("binding") or {}
         entry = {"id": actor.get("id"), "title": actor.get("title"), "station": actor.get("station"),
@@ -375,11 +375,10 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
                     and all(r.get(k) == v for k, v in (b.get("match") or {}).items())]
             entry["matches"] = len(hits)
             if hits:
-                row = hits[0]
+                # o posto é repo e máquina, e pode ter mais de uma sessão (SAC-1528): o estado é o da mais ativa. No posto
+                # descoberto, `sessions` conta as vivas, para nenhuma sumir calada dentro da outra
+                row = _busiest(hits) if b.get("kind") == "session" else hits[0]
                 if actor.get("discovered"):
-                    # o posto é repo e máquina, e pode ter mais de uma sessão (SAC-1528): o estado é o da mais ativa, e
-                    # `sessions` conta as vivas, para nenhuma sumir calada dentro da outra
-                    row = _busiest(hits)
                     entry["sessions"] = sum(1 for h in hits if h.get("class") != "UNREACHABLE")
                 entry["class"] = row.get("class")
                 # a linha dispatch traz o título do card no detail, e o título pode ter nome de cliente: não sai (KG-130)
@@ -402,8 +401,10 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
             # na dúvida, «ativa há pouco»: nem a frase, nem a pose, nem o próximo passo dizem que trabalha
             if entry["class"] == "ACTIVE" and b.get("kind") == "session" and _says_working(st) and not is_busy(row):
                 st_id, st = "recent", RECENT
-            # o posto que ainda não tem quem o meça diz isso; só no absent, nunca sobre linha casada nem sobre retrato não medido
-            if st_id == "absent" and isinstance(actor.get("absent_sentence"), str) and actor["absent_sentence"].strip():
+            # o posto que ainda não tem quem o meça diz isso; nunca sobre linha casada nem sobre sessões não medidas: ali a
+            # frase afirmaria uma ausência que ninguém mediu
+            if st_id == "absent" and not hits and sessions_measured and isinstance(actor.get("absent_sentence"), str) \
+                    and actor["absent_sentence"].strip():
                 st = {**st, "sentence": actor["absent_sentence"]}
         nxt = st.get("next") if isinstance(st.get("next"), dict) else None
         # needsYou nasce do dado (next.who == you), nunca do visor: 2D e 3D só leem este campo (KG-114)
@@ -438,7 +439,8 @@ def _busiest(rows):
 
 def is_busy(row):
     """A sessão está ocupada agora? Só o segundo campo do detail diz: `<nome> · harness: busy · …`. O texto solto noutro
-    lugar (a fila, o rótulo) não prova nada. Limite: um nome de sessão com ` · harness: busy` dentro passaria por prova."""
+    lugar (a fila, o rótulo) não prova nada. Limite: um nome de sessão com ` · harness: busy` dentro passaria por prova, e um
+    nome com outro ` · ` empurra o campo e a ocupada sai «Ativa há pouco»."""
     parts = ((row or {}).get("detail") or "").split(" · ")
     return len(parts) > 1 and parts[1] == BUSY_NOTE
 
