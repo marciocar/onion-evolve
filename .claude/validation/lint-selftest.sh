@@ -10034,10 +10034,10 @@ PY
       printf '#!/bin/sh\nexec "%s" -S "$@"\n' "${p}" > "${d}/noyaml/python3"; printf '#!/bin/sh\nexec "%s" "$@"\n' "${p}" > "${d}/nogit/python3"
       chmod +x "${d}/noyaml/python3" "${d}/nogit/python3"
       for n in bash dirname grep sed timeout env; do ln -s "$(type -P "${n}")" "${d}/nogit/${n}"; done
-      for n in "PyYAML|PATH=${d}/noyaml:${PATH}" "git|PATH=${d}/nogit" 'HOME|-u XDG_CACHE_HOME -u HOME'; do
+      for n in "precisa do módulo.*PyYAML|PATH=${d}/noyaml:${PATH}" "precisa do git|PATH=${d}/nogit" 'sem HOME|-u XDG_CACHE_HOME -u HOME'; do
         case "${n#*|}" in -u*) read -r -a CGR_ENV <<< "${n#*|}" ;; *) CGR_ENV=("${n#*|}") ;; esac
         rc=0; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
-        { [ "${rc}" = 3 ] && grep -q "^kg-corpus-grep: .*${n%%|*}" <<< "${o}" && ! grep -q Traceback <<< "${o}"; } || why="${why} sem ${n%%|*}: rc=${rc} $(tail -c 160 <<< "${o}")"
+        { [ "${rc}" = 3 ] && grep -q "^kg-corpus-grep: .*${n%%|*}" <<< "${o}" && ! grep -q Traceback <<< "${o}"; } || why="${why} «${n%%|*}»: rc=${rc} $(tail -c 160 <<< "${o}")"
       done ;;
     prune)   # a poda: só o velho com a forma do nome deste script; o recente e o alheio ficam
       p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"

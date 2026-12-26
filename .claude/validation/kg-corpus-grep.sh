@@ -246,7 +246,7 @@ def main():
 try:
     os.makedirs(folder, exist_ok=True); os.chmod(folder, 0o700)
     main()
-except OSError as exc: die(f"não consigo usar o cache em {folder} ({exc}); aponte XDG_CACHE_HOME para uma pasta gravável", 3)
+except OSError as exc: die(f"a consulta parou: {exc}. Se foi a pasta de cache ({folder}), aponte XDG_CACHE_HOME para uma gravável.", 3)
 PY
   exit $?
 fi
