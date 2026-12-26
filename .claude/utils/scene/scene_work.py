@@ -274,13 +274,14 @@ def provider_cards(core, files, now, today):
     return _source("card", status, "; ".join(reasons), pulse._iso(min(stamps)), _aged(min(stamps), now)[1]), cards, whole, every
 
 
-def _updated(common, slug):
+def _updated(path, common, slug):
     """Quando se soube, pela última vez, onde o main do origin estava; None se nada prova.
 
     Prova é a linha do main num FETCH_HEAD (o git regrava o arquivo também no fetch que falha e no de outra branch) ou a
-    última entrada do reflog de origin/main (fetch ou push que o moveu).
+    última entrada do reflog de origin/main (fetch ou push que o moveu). O sha da linha tem de estar em origin/main: o fetch
+    por URL traz o main sem mover origin/main.
     """
-    root, stamps = glob.escape(common), []
+    root, stamps, heads = glob.escape(common), [], []
     for name in [os.path.join(common, "FETCH_HEAD"), *glob.glob(os.path.join(root, "worktrees", "*", "FETCH_HEAD"))]:
         try:
             st, raw = _read(name)
@@ -288,8 +289,12 @@ def _updated(common, slug):
             continue
         for ln in raw.decode("utf-8", "replace").splitlines():
             if "\tbranch 'main' of " in ln and (slug is None or re.search(re.escape(slug) + r"(?:\.git)?/?$", ln)):
-                stamps.append(st.st_mtime)
+                heads.append((st.st_mtime, ln.split("\t", 1)[0]))
                 break
+    for mtime, sha in sorted(heads, reverse=True):   # do mais novo ao mais velho: basta o primeiro que prova
+        if re.fullmatch(r"[0-9a-f]{40,64}", sha) and _run(["git", "-C", path, "merge-base", "--is-ancestor", sha, "refs/remotes/origin/main"], None, 5) is not None:
+            stamps.append(mtime)
+            break
     try:
         last = _read(os.path.join(common, "logs", "refs", "remotes", "origin", "main"))[1].decode("utf-8", "replace").splitlines()[-1:]
         stamps += [float(m.group(1)) for ln in last for m in [re.search(r"> ([0-9]{9,11}) [+-][0-9]{4}(?:\t|$)", ln)] if m]
@@ -344,7 +349,7 @@ def read_log(path, now):
         if (number or sha) not in seen:   # dois commits com o número do mesmo PR são um merge; o log traz o mais novo antes
             seen.add(number or sha)
             merges.append({"ref": ref, "at": int(when), "title": title})
-    return {"merges": merges, "plain": plain, "full": len(records) >= LOG_MAX, "fetched": _updated(common.strip(), slug), "slug": slug}
+    return {"merges": merges, "plain": plain, "full": len(records) >= LOG_MAX, "fetched": _updated(path, common.strip(), slug), "slug": slug}
 
 
 def _safe_log(path, now):
@@ -425,9 +430,10 @@ def seats_of(scene, result):
 
 
 def labels_of(scene, seats, core, paths, result):
-    """({rótulo: [repos]}, o owners.tsv foi lido?), pela regra do pulso: a linha do owners.tsv vence os derivados.
+    """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
-    Os `owner_labels` do ator na cena se somam: o owners.tsv guarda um rótulo só por sessão.
+    Os `owner_labels` do ator na cena se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por
+    aquela regra não se soma: fica só com ele, e entra na lista de conflitos.
     """
     declared, ok = {}, True
     try:
@@ -444,10 +450,16 @@ def labels_of(scene, seats, core, paths, result):
     for repo, (_, _, ids) in seats.items():
         own = next((declared[k] for k in [*(sids.get(i) for i in ids), repo, (paths or {}).get(repo)] if k and k in declared), None)
         names = {own} if own else {repo, repo.removeprefix("onion-")} | ({"core"} if source and repo == core.repo else set())
-        names |= {name for i in ids for name in extra.get(i, [])}
         for name in {n.lower() for n in names}:
             labels.setdefault(name, []).append(repo)
-    return labels, ok
+    ruled, clash = {name: list(repos) for name, repos in labels.items()}, set()
+    for repo, (_, _, ids) in seats.items():
+        for name in {n.lower() for i in ids for n in extra.get(i, [])}:
+            if name not in ruled:
+                labels.setdefault(name, []).append(repo)
+            elif repo not in ruled[name]:
+                clash.add(name)
+    return labels, ok, sorted(clash)
 
 
 def foreign_repos(census):
@@ -471,7 +483,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
     seats, split = seats_of(scene, result)
-    labels, labels_ok = labels_of(scene, seats, core, slow["paths"], result)
+    labels, labels_ok, clash = labels_of(scene, seats, core, slow["paths"], result)
     totals = {actor: {"in_progress": None, "ready": None, "prs": None, "merged_24h": None} for actor in [s[1] for s in seats.values()] + [i for ids in split.values() for i in ids]}
     items = []
 
@@ -504,10 +516,11 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
     if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
         card_src.update(at=pulse._iso(slow["at"]), age_s=max(0, int(now - slow["at"])))
-    elif local_status == "unmeasured" or (card_src["status"] == "measured" and (local_status != "measured" or not labels_ok)):
+    elif local_status == "unmeasured" or (card_src["status"] == "measured" and (local_status != "measured" or not labels_ok or clash)):
         card_src["status"] = "degraded" if local_status == "measured" else local_status   # o pior das duas leituras
     if card_src["at"]:
         local_why += [] if labels_ok else ["os rótulos declarados não foram lidos"]
+        local_why += [f"owner_labels que já é de outro posto, contado só lá: {', '.join(clash)}"] if clash else []
         local_why += [f"sem posto na cena: {lost} ({', '.join(sorted(homeless)[:LABELS_SHOWN])}{', …' if len(homeless) > LABELS_SHOWN else ''})"] if lost else []
         local_why += ["desde quando o card está pronto não é medido"]
         local_why += ["há card em andamento sem a hora em que começou"] if any(c["lane"] == "in_progress" and not c["since"] for c in cards + local_cards) else []

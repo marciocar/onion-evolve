@@ -367,13 +367,14 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   commit comum em `origin/main` sem número de PR (não dá para saber se veio de um).
 - **Dono do card:** o prefixo do título, e «[a/b]» vale para os dois. O rótulo do posto segue o pulso: a linha do
   `owners.tsv`, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte. A eles se somam os
-  `owner_labels` do ator na cena. «Pronto» também é o do pulso, e a
+  `owner_labels` do ator na cena. O que já é de outro posto por essa regra conta só nele, e a fonte sai `degraded` com o
+  rótulo no `reason`. «Pronto» também é o do pulso, e a
   bancada compara as regras dos dois arquivos.
 - **Item sem posto na cena** não entra: é contado no `reason` da fonte, e o do card nomeia os donos sem posto. O merge só entra no posto de
   mesmo repo. O PR também entra no posto da sessão dona, quando o repo dele não tem posto e o registro de posse diz de quem é;
   o total `prs` desse posto só sai com todos os repos dele no censo.
 - **A hora do `merge` é a da leitura mais velha entre os postos em dia.** Está em dia o posto cujo `origin/main` foi
-  confirmado há até 25 min: por um fetch que trouxe o `main` (o que falhou ou o de outra branch não conta) ou por um fetch
+  confirmado há até 25 min: por um fetch que trouxe o `main` (não conta o que falhou, o de outra branch, nem o por URL que não moveu `origin/main`) ou por um fetch
   ou push que o moveu. O atrasado fica com o total em `null`, é nomeado no `reason` e deixa a fonte `degraded`; todos
   atrasados, `stale`. O merge feito no forge só aparece depois de um fetch naquele checkout.
 - **O `card` soma o provider e o armazém local** e leva o pior status dos dois. Com um deles sem leitura sai `unmeasured`:
