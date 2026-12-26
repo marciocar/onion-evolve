@@ -2,7 +2,8 @@
 branch: feat/kg-vps-762-scene-events
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: de058ad7cdce4ebd0edbd26c6f53cbdd01278ef6b53d0c132d57c863bc7c1743
+reviewed_code_sha256: 3809ae334ffa5b0c847e1e89e66aa86dff8f2813e342a3b9ecc6420184897c7c
 reviewed_head: 42f5bd796f5091057974ad9eadf4db15e2c0c5e7
 findings_total: 41
 findings_real: 41
