@@ -60144,7 +60144,8 @@ run_adopter_owner_session_selftests() {
   _osm s-outra > "${core}/docs/evolution/federation/members.yaml"
   _osg -C "${core}" add -A; _osg -C "${core}" commit -q -m members
   git -C "${core}" update-ref refs/remotes/origin/main HEAD
-  for _d in "${dona}" "${outra}" "${sh}" "${nv}"; do
+  # a worktree da casa também leva o carimbo: sem ele o hook sai cedo e o caso (o1d) passava sem exercer a posse (SAC-1662)
+  for _d in "${dona}" "${outra}" "${sh}" "${nv}" "${dwt}"; do
     mkdir -p "${_d}/.claude"
     printf 'framework: onion-evolve\nrole: adopted\nadopted_from: https://example.invalid/onion-evolve.git\n' > "${_d}/.claude/.onion-version"
     printf 'core\t%s\n' "${core}" > "${_d}/.claude/adopter-guard.tsv"
@@ -60288,7 +60289,8 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
     _osw "$1 → VETO" 2 "$2" Bash "$3"; HOME="${sb}" _osmut "$1 (MUT: a trava é a causa)" adopter-scope.sh "$4" 0 "$2" Bash "$3"
   }
   _oswf() {  # <rótulo> <comando> <sed que apaga do texto a parte proibida> — o mutante da FORMA ignora só aquela parte
-    _oswm "$1" "${dona}" "$2" "s~^  \[\[ \"\\\$c\" =\~ \\\$re \]\] || return 1\$~  c=\"\$(sed -zE '$3' <<< \"\$c\")\"; c=\"\${c%%\$'\\\\n'}\"; [[ \"\$c\" =\~ \$re ]] || return 1~"
+    local e; e="$(sed 's/[\\&]/\\&/g' <<< "$3")"   # o sed de fora come uma camada de barras e o & do de dentro
+    _oswm "$1" "${dona}" "$2" "s~^  \[\[ \"\\\$c\" =\~ \\\$re \]\] || return 1\$~  c=\"\$(sed -zE '${e}' <<< \"\$c\")\"; c=\"\${c%%\$'\\\\n'}\"; [[ \"\$c\" =\~ \$re ]] || return 1~"
   }
   _osw "(w1) dona: worktree add na forma exata → passa"              0 "${dona}" Bash "${W}"
   _osw "(w1b) dona aberta numa worktree da casa → passa"             0 "${dwt}" Bash "${W}"
@@ -60301,8 +60303,8 @@ print(json.dumps({"tool_name":t,"cwd":os.environ["C"],"tool_input":({"command":a
   _oswf "(w2c) -B no lugar de -b"      "${W/ -b/ -B}"                    's/ -B/ -b/'
   _oswf "(w2d) --detach sem ramo"      "${W/ -b feat-n/ --detach}"       's/--detach/-b feat-n/'
   _oswf "(w2e) sem ramo nomeado"       "${W/ -b feat-n/}"                's/ add/ add -b feat-n/'
-  _oswf "(w2f) sem ponto de partida"   "${W% master}"                    's/\/n/\/n master/'
-  _oswf "(w2g) partida com sintaxe de revisão" "${W}~1"                  's/.1//'
+  _oswf "(w2f) sem ponto de partida"   "${W% master}"                    's/\/n\n/\/n master\n/'
+  _oswf "(w2g) partida com sintaxe de revisão" "${W}~1"                  's/.1\n/\n/'
   _oswf "(w2h) destino relativo"       "${W/ ${wb}/ worktrees/servico}"  's# worktrees# '"${sb}"'/worktrees#'
   _oswf "(w3) ; outro comando"         "${W}; touch ${svc}/x"            's/;.*//'
   _oswf "(w3b) && outro comando"       "${W} && touch ${svc}/x"          's/ \&\&.*//'
