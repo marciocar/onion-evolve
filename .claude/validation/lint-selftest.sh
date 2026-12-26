@@ -44584,6 +44584,33 @@ _family run_kb_vendored_link_selftests
 # --affected (mapa derivado + failsafe)/--jobs (pai agrega trailers; worker sem soma = FALHA). Inclui a guarda
 # que teria pego a família-fantasma `vendor_pin` (invocação dentro do próprio corpo por 44 dias): toda família
 # DEFINIDA tem de aparecer no --list.
+# as âncoras `sed -n '/^X` da bancada <1> → 1ª linha: quantas; 2ª: as que não existem em nenhum .sh das pastas <2..>
+_sl_anchors() {
+  local _bench="$1"; shift
+  local _anchor _dead="" _n=0 _found _cand _pool=() _dir
+  for _dir in "$@"; do _pool+=("${_dir}"/*.sh); done
+  while IFS= read -r _anchor; do
+    [ -n "${_anchor}" ] || continue
+    case "${_anchor}" in ''|X|*[!_A-Za-z0-9]*) continue ;; esac
+    _n=$((_n+1))
+    # ⚠️ EXCLUI ESTE ARQUIVO DO POTE, e a razao e que a 1a versao era TAUTOLOGICA: a propria linha
+    #    da ancora contem o simbolo, entao procura-lo em `*.sh` (que inclui `lint-selftest.sh`)
+    #    sempre acha — o mutante aplicou e a guarda passou. Achado pelo mutante, nao por leitura.
+    _found=0
+    # o pote inclui os hooks (2026-10-14): o caso (i) do diary_crumbs extrai `count_overdue_diary` do hook
+    # SessionStart, e a guarda o acusava de morto por só olhar .claude/validation/. Os da adoção entraram em 2026-12-26: o
+    # caso (g) extrai `_emitters_of` do regen-baselines.sh
+    for _cand in "${_pool[@]}"; do
+      case "${_cand##*/}" in lint-selftest.sh) continue ;; esac
+      if LC_ALL=C grep -qw -- "${_anchor}" "${_cand}" 2>/dev/null; then _found=1; break; fi
+    done
+    [ "${_found}" -eq 1 ] || _dead="${_dead} ${_anchor}"
+    # ⚠️ SO LINHA DE CODIGO: o `grep -v '^[[:space:]]*#'` tira os exemplos da PROSA. Sem ele, o
+    #    placeholder `/^SIMBOLO/` deste proprio comentario entrava como ancora e a guarda reprovava
+    #    a si mesma — falso-positivo achado na 2a rodada do mutante.
+  done <<< "$(LC_ALL=C grep -v '^[[:space:]]*#' "${_bench}" | LC_ALL=C grep -oE "sed -n '/\^[_a-zA-Z][_a-zA-Z0-9]*" | sed -E "s|.*/\^||" | sort -u)"
+  printf '%s\n%s\n' "${_n}" "${_dead}"
+}
 run_selftest_lanes_selftests() {
   # (0) TODA ANCORA `sed -n '/^SIMBOLO/'` DESTE ARQUIVO RESOLVE NUM SIMBOLO QUE EXISTE.
   #     POR QUE EXISTE (medido 2026-09-20, TRES vezes no MESMO PR): a bancada extrai predicados do
@@ -44595,31 +44622,27 @@ run_selftest_lanes_selftests() {
   #     `${VAR}`), so exige que o simbolo exista em ALGUM `.sh` de `.claude/validation/` — que e o
   #     pote de onde a bancada extrai. Cobre exatamente o modo de falha (renomeou no runner, esqueceu
   #     no harness) sem prometer mais do que mede.
-  local _anchor _dead="" _n=0 _found _cand
-  while IFS= read -r _anchor; do
-    [ -n "${_anchor}" ] || continue
-    case "${_anchor}" in ''|X|*[!_A-Za-z0-9]*) continue ;; esac
-    _n=$((_n+1))
-    # ⚠️ EXCLUI ESTE ARQUIVO DO POTE, e a razao e que a 1a versao era TAUTOLOGICA: a propria linha
-    #    da ancora contem o simbolo, entao procura-lo em `*.sh` (que inclui `lint-selftest.sh`)
-    #    sempre acha — o mutante aplicou e a guarda passou. Achado pelo mutante, nao por leitura.
-    _found=0
-    # o pote inclui os hooks (2026-10-14): o caso (i) do diary_crumbs extrai `count_overdue_diary` do hook
-    # SessionStart, e a guarda o acusava de morto por só olhar .claude/validation/
-    for _cand in "${SCRIPT_DIR}"/*.sh "${SCRIPT_DIR}/../hooks"/*.sh; do
-      case "${_cand##*/}" in lint-selftest.sh) continue ;; esac
-      if LC_ALL=C grep -qw -- "${_anchor}" "${_cand}" 2>/dev/null; then _found=1; break; fi
-    done
-    [ "${_found}" -eq 1 ] || _dead="${_dead} ${_anchor}"
-    # ⚠️ SO LINHA DE CODIGO: o `grep -v '^[[:space:]]*#'` tira os exemplos da PROSA. Sem ele, o
-    #    placeholder `/^SIMBOLO/` deste proprio comentario entrava como ancora e a guarda reprovava
-    #    a si mesma — falso-positivo achado na 2a rodada do mutante.
-  done <<< "$(LC_ALL=C grep -v '^[[:space:]]*#' "${REPO_ROOT}/.claude/validation/lint-selftest.sh" | LC_ALL=C grep -oE "sed -n '/\^[_a-zA-Z][_a-zA-Z0-9]*" | sed -E "s|.*/\^||" | sort -u)"
+  local _dead="" _n=0 _slo _sld _sl_pool=("${SCRIPT_DIR}" "${SCRIPT_DIR}/../hooks" "${SCRIPT_DIR}/../utils/adopt")
+  _slo="$(_sl_anchors "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${_sl_pool[@]}")"
+  { read -r _n; IFS= read -r _dead; } <<< "${_slo}" || true
   if [ "${_n}" -eq 0 ]; then
     record_fail "selftest-lanes: (0) ancoras" "ZERO ancoras extraidas — o proprio extrator quebrou (nao ha como isto ser conformidade)"
   elif [ -z "${_dead}" ]; then
     record_pass "selftest-lanes: (0) as ${_n} ancoras de sed do harness resolvem em simbolo VIVO do runner"
-  else record_fail "selftest-lanes: (0) ancora morta" "simbolo(s) citado(s) por \`sed -n '/^X/'\` que nao existem em .claude/validation/*.sh nem .claude/hooks/*.sh:${_dead} — renomeou no runner e esqueceu no harness"; fi
+  else record_fail "selftest-lanes: (0) ancora morta" "simbolo(s) citado(s) por \`sed -n '/^X/'\` que nao existem em .claude/{validation,hooks,utils/adopt}/*.sh:${_dead} — renomeou no runner e esqueceu no harness"; fi
+
+  # (0b) o pote com as pastas de verdade da chamada acima: a âncora só do utils/adopt vive, a que não existe é acusada
+  # controle-positivo: o (0b) é a rodada limpa do (0b-MUT): mesmo sandbox e mesma função, muda só a lista de pastas
+  _sld="$(mktemp -d)"; mkdir -p "${_sld}/v" "${_sld}/hooks" "${_sld}/utils/adopt"
+  printf "%s -n '/^%s() {/p' x\n" sed _sl_alive sed _sl_gone > "${_sld}/bench.sh"
+  echo '_sl_alive() { :; }' > "${_sld}/utils/adopt/a.sh"; : > "${_sld}/v/v.sh"; : > "${_sld}/hooks/h.sh"
+  _slo="$(_sl_anchors "${_sld}/bench.sh" "${_sl_pool[@]/#"${SCRIPT_DIR}"/"${_sld}/v"}")"
+  if [ "${_slo}" = $'2\n _sl_gone' ]; then record_pass "selftest-lanes: (0b) a âncora de função do utils/adopt vive, e a que não existe em pasta nenhuma é acusada"
+  else record_fail "selftest-lanes: (0b)" "esperava 2 âncoras e só a _sl_gone morta: [${_slo}]"; fi
+  _slo="$(_sl_anchors "${_sld}/bench.sh" "${_sld}/v" "${_sld}/hooks")"
+  if [ "${_slo}" = $'2\n _sl_gone _sl_alive' ] || [ "${_slo}" = $'2\n _sl_alive _sl_gone' ]; then record_pass "selftest-lanes: (0b-MUT) sem o utils/adopt no pote a âncora viva é dada por morta — (0b) é load-bearing"
+  else record_fail "selftest-lanes: (0b-MUT)" "[${_slo}]"; fi
+  rm -rf "${_sld}"
 
   local sut="${REPO_ROOT}/.claude/validation/lint-selftest.sh"
   if [ ! -f "${sut}" ]; then record_fail "selftest-lanes" "bancada ausente: ${sut}"; return; fi
