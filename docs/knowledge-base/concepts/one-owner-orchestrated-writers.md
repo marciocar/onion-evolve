@@ -195,6 +195,32 @@ para um adotante **fora** do registro, a cadeia de dois passos segue aberta até
 o registro guarda o caminho literal, então ele se comporta como fora do registro); medido em 07/12, nenhum `local_path`
 do registro real é symlink.
 
+**A primeira worktree** (SAC-1662, 2026-12-26). A posse só valia dentro de uma worktree que já existia, então a dona
+nunca abria a primeira. No checkout principal do repo dela a guarda aceita um ato só, numa forma só:
+
+```bash
+git -C <checkout principal> -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree add -b <ramo novo> <HOME>/worktrees/<nome do checkout>/<pasta> <ponto de partida>
+```
+
+O que a guarda exige:
+
+- a forma ao pé da letra, nesta ordem, com caminhos absolutos e ponto de partida. Opção a mais ou a menos, comando
+  encadeado, variável, aspas ou prefixo não casam. O par `-c` é o mesmo da worktree concedida e desliga os hooks e o
+  fsmonitor do repo na criação;
+- o ramo não é `main`, `master`, `HEAD` nem a `integration_branch`, sem distinguir maiúscula, e a primeira parte dele não
+  é `refs`, `heads`, `remotes`, `tags`, `origin` nem o nome de um remoto do repo;
+- a pasta começa por letra ou dígito, usa só `[A-Za-z0-9._-]`, ainda não existe e não passa por link simbólico;
+- nenhum diretório acima do destino, até a raiz do disco, tem `.git`;
+- o `core.hooksPath` do repo não é relativo. Nesse caso a criação fica com o maestro.
+
+`worktree remove`, `prune` e `move` seguem negados. O veto mostra a forma inteira e, quando o sabe, o motivo.
+
+**O subagente da dona também pode.** A guarda não distingue a sessão dona dos subagentes dela, nem aqui nem no resto da
+posse: eles são escritores que a dona orquestra, e quem responde pelo que abrem é ela.
+
+**Limite:** o `filter` do repo (smudge) com comando de caminho relativo roda da árvore recém-criada, ou seja, do ponto de
+partida escolhido no comando. O par `-c` não o desliga, e a guarda não o vê.
+
 Tetos desta derivada:
 
 - **A `owner_session` virou concessão de escrita.** Um PR que muda `owner_session` no `members.yaml` amplia o alcance
