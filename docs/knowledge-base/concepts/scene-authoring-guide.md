@@ -316,26 +316,31 @@ tirado da URL.
 ### O bloco `live`: o estado da sessão em segundos (KG-vps-746)
 
 O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estado das sessões desta máquina com a lista viva
-(`claude agents --json`), renovada a cada 10 s enquanto a página pergunta. Vale com e sem `--operator`; a `--demo` não a lê.
+(`claude agents --json`), renovada a cada 10 s enquanto a página pergunta. Só com `--operator`: sem ele, e na
+`--demo`, o estado é o do retrato, e nada deste bloco sai.
 
 | Na lista viva | O posto sai |
 |---|---|
 | ocupada | trabalhando (`ACTIVE`) |
 | ociosa, ou esperando uma resposta | ociosa, com fila ou backlog se o retrato os trouxe |
-| saiu da lista | ausente |
+| faltou em duas leituras seguidas | ausente; na primeira falta, fica como estava |
 | nova, de repo que já tem posto | presente |
 | nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
-| parada por ordem (`PARKED`) | parada, listada ou não |
-| listada sem estado claro, ou conhecida só pelo farol | como no retrato |
+| parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
+| listada sem estado claro | como no retrato; se é nova, «Aberta: estado não medido» |
+| conhecida só pelo farol | como no retrato |
 
 - **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
-- **Tudo ou nada:** se uma lista falha, vem torta ou tem mais de 20 s, vale o retrato. `live.status` sai
+- **Tudo ou nada:** se uma lista falha, vem torta, tem mais de 20 s, ou vem vazia onde o retrato tem sessão, vale o retrato.
+  A pasta `sessions` de cada config também tem de se ler: sem isso o `claude agents` devolve uma lista vazia sem erro. `live.status` sai
   `unmeasured`, e `live.reason` diz por quê. O retrato que acaba de
   chegar não derruba a lista fresca: o pulso lê as sessões no começo da rodada, e o que ele traz é mais velho.
+- **O detalhe acompanha o estado:** `idle_min` sai vazio e «espera o maestro» sai do texto quando a lista mostra outro
+  estado, ou quando viu a sessão ocupada desde o retrato.
 - **Outra máquina** segue o retrato dela.
 - **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
   `live` do topo é `{"status", "at", "age_s", "reason"}`.
-- **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta.
+- **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta. A ausência leva uma leitura a mais.
 
 ### O bloco `work`: o trabalho de cada posto (KG-vps-744)
 
@@ -373,7 +378,7 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   bancada compara as regras dos dois arquivos.
 - **Item sem posto na cena** não entra: é contado no `reason` da fonte, e o do card nomeia os donos sem posto. O merge só entra no posto de
   mesmo repo. O PR também entra no posto da sessão dona, quando o repo dele não tem posto e o registro de posse diz de quem é;
-  o total `prs` desse posto só sai com todos os repos dele no censo.
+  o total `prs` desse posto só sai com todos os repos dele no censo. Sem o registro lido, todo `prs` sai `null`.
 - **A hora do `merge` é a da leitura mais velha entre os postos em dia.** Está em dia o posto cujo `origin/main` foi
   confirmado há até 25 min: por um fetch que trouxe o `main` (não conta o que falhou, o de outra branch, nem o por URL que não moveu `origin/main`) ou por um fetch
   ou push que o moveu. O atrasado fica com o total em `null`, é nomeado no `reason` e deixa a fonte `degraded`; todos

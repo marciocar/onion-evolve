@@ -383,17 +383,36 @@ def config_dirs():
     return out
 
 
+def folder_label(path=None):
+    """O nome da lista de uma pasta de config, como o pulso o escreve na coluna `source` da sessão."""
+    if path is None:
+        return "peers"
+    return "peers@" + re.sub(r'^/home/[^/]+|^/root(?=/|$)', '~', os.path.realpath(path))   # a regra do `tilde` de lá
+
+
+def folder_readable(path=None):
+    """A pasta `sessions` se lê? Sem isso o `claude agents` devolve `[]` com rc 0, e a lista vazia passaria por «nenhuma»."""
+    folder = os.path.join(path or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "sessions")
+    return os.path.isdir(folder) and os.access(folder, os.R_OK | os.X_OK)
+
+
 class LiveStates:
     """O estado das sessões desta máquina para o /api/state (KG-vps-746): a lista padrão mais a de cada pasta declarada.
 
     Só é `measured` com TODAS as listas lidas e na forma: uma sessão nunca sai «ausente» por falha de leitura. Enquanto a
     página pergunta, um fio renova as listas vencidas, para a mudança não esperar por dois pedidos.
+
+    De cada lista ficam as duas últimas leituras. A sessão que faltou só na última segue com o estado e a hora da anterior;
+    `settled` traz as listas com duas leituras próximas, as únicas em que faltar quer dizer que saiu, e `empty` as vazias.
     """
 
     WATCH = 30.0   # segundos sem pedido até o fio parar
+    NEAR = 40.0    # duas leituras mais distantes que isto não são seguidas: ninguém perguntou no meio
+    BUSY_KEEP = 7200.0
 
     def __init__(self, main, clock=time.monotonic):
         self.main, self.clock, self.lock, self.dirs, self.asked, self.watching = main, clock, threading.Lock(), {}, None, False
+        self.reads, self.busy = {}, {}   # {lista: [última, anterior]}, cada uma (hora, {id: [(estado, repo)]}); {id: visto ocupado}
 
     def _caches(self):
         dirs = config_dirs()
@@ -401,19 +420,42 @@ class LiveStates:
             self.dirs = {d: self.dirs.get(d) or SessionCache(self.clock, d) for d in dirs}
             return [(None, self.main), *self.dirs.items()]
 
+    def _take(self, path, cache):
+        """A última leitura da lista e a anterior, se próxima; ou o motivo de não valer."""
+        which = "a lista de sessões vivas" if path is None else "a lista de sessões de uma pasta de config declarada"
+        got = cache(_dt.datetime.now(_dt.timezone.utc).timestamp()) if folder_readable(path) else None
+        if got is None:
+            return None, which + " não pôde ser lida"
+        seen = {}
+        for r in got[1]:
+            sid = r.get("sessionId") or r.get("id") if isinstance(r, dict) else None
+            if not isinstance(sid, str) or not sid:
+                return None, which + " tem linha fora da forma"
+            status = r.get("status")
+            seen.setdefault(sid, []).append((status if status in LIVE_STATUS else None, repo_of(r.get("cwd"))))
+        with self.lock:
+            last = self.reads.get(path)
+            if not last or got[0] > last[0][0]:
+                near = last and got[0] - last[0][0] <= self.NEAR
+                last = self.reads[path] = [(got[0], seen), last[0] if near else None]
+                self.busy = {k: t for k, t in self.busy.items() if got[0] - t < self.BUSY_KEEP}
+                self.busy.update({sid: got[0] for sid, xs in seen.items() if any(x[0] == "busy" for x in xs)})
+            return list(last), ""
+
     def _watch(self):
         try:
             while self.clock() - self.asked < self.WATCH:
                 time.sleep(1)
-                for _, cache in self._caches():
-                    cache(_dt.datetime.now(_dt.timezone.utc).timestamp())
+                for path, cache in self._caches():
+                    self._take(path, cache)
         except (OSError, ValueError):   # a lista de pastas deixou de se ler: o próximo pedido diz e religa
             pass
         finally:
             self.watching = False
 
     def __call__(self, now):
-        self.asked, out = self.clock(), {"status": "unmeasured", "at": None, "age_s": None, "reason": "", "ts": None, "rows": []}
+        self.asked, out = self.clock(), {"status": "unmeasured", "at": None, "age_s": None, "reason": "", "ts": None, "rows": [],
+                                         "settled": set(), "empty": set()}
         try:
             caches = self._caches()
         except (OSError, ValueError):
@@ -422,25 +464,26 @@ class LiveStates:
             start, self.watching = not self.watching, True
         if start:
             threading.Thread(target=self._watch, daemon=True).start()
-        reads, rows = [], {}
+        takes = {}
         for path, cache in caches:
-            got = cache(now) if path is None or os.path.isdir(path) else None
-            if got is None:   # o caminho não sai: a cena sem --operator também mostra o motivo
-                return dict(out, reason="a lista de sessões vivas não pôde ser lida" if path is None else "a lista de sessões de uma pasta de config declarada não pôde ser lida")
-            reads.append(got[0])
-            for r in got[1]:
-                sid = r.get("sessionId") or r.get("id") if isinstance(r, dict) else None
-                if not isinstance(sid, str) or not sid:
-                    return dict(out, reason="a lista de sessões vivas tem linha fora da forma")
-                status = r.get("status")
-                rows.setdefault(sid, []).append((status if status in LIVE_STATUS else None, repo_of(r.get("cwd"))))
-        merged = []
-        for sid, seen in rows.items():   # o mesmo id em duas linhas: vale o estado dito, e na contradição não se escolhe
-            known = {x for x in seen if x[0]}
-            status, repo = known.pop() if len(known) == 1 else (None, "")
-            merged.append({"ref": sid, "status": status, "repo": repo})
-        at = min(reads)
-        return {"status": "measured", "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": merged}
+            takes[path], why = self._take(path, cache)
+            if takes[path] is None:
+                return dict(out, reason=why)
+        merged = {}
+        for turn in (0, 1):   # primeiro o que as leituras de agora mostram; depois quem faltou só nelas
+            found = {}
+            for take in takes.values():
+                for sid, xs in (take[turn][1] if take[turn] else {}).items():
+                    if sid not in merged:
+                        found.setdefault(sid, []).extend((*x, take[turn][0]) for x in xs)
+            for sid, xs in found.items():   # o mesmo id em duas linhas: vale o estado dito, e na contradição não se escolhe
+                known = {x[:2] for x in xs if x[0]}
+                status = known.pop()[0] if len({x[0] for x in known}) == 1 else None
+                merged[sid] = {"ref": sid, "status": status, "repo": next((x[1] for x in xs if x[1] and x[0] == status), "") or next((x[1] for x in xs if x[1]), ""),
+                               "ts": min(x[2] for x in xs), "busy_ts": self.busy.get(sid)}
+        at = min(take[0][0] for take in takes.values())
+        return {"status": "measured", "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": list(merged.values()),
+                "settled": {folder_label(p) for p, take in takes.items() if take[1]}, "empty": {folder_label(p) for p, take in takes.items() if not take[0][1]}}
 
 
 def read_wait(sid):
