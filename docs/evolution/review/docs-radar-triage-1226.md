@@ -2,20 +2,19 @@
 branch: docs/radar-triage-1226
 pr: pendente
 date: 2026-12-26
-reviewed_diff_sha256: 1ade09fa3987cf169c7f6b5255af39ad29adedfae09cc600784d5ad0e6b974b5
-reviewed_code_sha256: 780eafbdac0af709f1182cceea522de1b29325d8eaa14b4155e7ec9e8dfb52fc
-reviewed_head: c03762233301a636469e44eaaf049aa6cc6eefcc
-findings_total: 24
-findings_real: 24
+reviewed_diff_sha256: pendente
+reviewed_head: be94981335a81978e83f5877a4f43ed35de82d29
+findings_total: 27
+findings_real: 27
 findings_blocking: 7
-tokens: 777197
-duration_min: 29
+tokens: 1071402
+duration_min: 32
 findings_fixed: 18
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "um refutador isolado, quatro leituras: as duas primeiras reprovaram, as duas últimas aprovaram"
-nota: "leituras no 3d99d463, no be5f62d6, no 2bbbca21 e no c0376223"
+reviewer: "um refutador isolado, cinco leituras: as duas primeiras reprovaram, as três últimas aprovaram"
+nota: "leituras no 3d99d463, no be5f62d6, no 2bbbca21, no c0376223 e no be949813"
 ---
 
 # Passada adversarial: `docs/radar-triage-1226`
@@ -38,6 +37,8 @@ registro do Arquiteto, datas de revisão novas e as etapas 4 e 5 do mapa dos mun
 
 4ª leitura, no `c0376223`, **APROVADO**: a reescrita de forma (códigos por extenso, rótulos no tamanho do contrato) não perdeu fato nem ressalva.
 
+5ª leitura, no `be949813`, **APROVADO**: só mudaram os `trace:` e a ordem de um bloco. As dissecações editadas não contrariam os nós confirmados delas (`E_CURADORIA_DUOLINGO_1026`, `E_REMEDIDA_DUOLINGO_1027`).
+
 ## Mutantes
 
 Não se aplica: nenhuma linha de código. Os grafos tocados passam no contrato e no radar (rc 0).
@@ -53,3 +54,5 @@ Não se aplica: nenhuma linha de código. Os grafos tocados passam no contrato e
 - Em `C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226`, o trecho entre aspas diz «neste eixo» onde a baseline diz «no E1»: sentido igual, letra diferente.
 - A empresa F5 aparece como «f5.com», porque o código curto colide com as fases da casa; o nome está em `verified_against` e na fonte.
 - O nó da auto-melhoria governada diz duas vezes que não há mecanismo a absorver.
+- Duolingo: o cabeçalho ainda diz que a próxima carta sai antes de 2027-01-24, e ela é esperada em fevereiro. A nota 7 não foi recalculada; o veredito de costurar segue valendo.
+- `E_CORE_JA_SUPERA_REA_1016` diz que há um só plano de absorção; são dois desde 2026-11-16. Defasagem anterior a este ramo.
