@@ -57,12 +57,12 @@
 #     (transcript com history-suppression/fork_inherit na 1ª linha) e o processo antigo morre. Se uma sessão viva é cópia
 #     do id pedido, a recusa diz que a conversa já vive como <id> e não abre outra. Se a sessão viva é de fundo, a recusa
 #     dá a receita: `claude attach <id>`, ou, para voltar ao tmux com o canal da campainha (a cópia de fundo nasce de um
-#     `claude bg-spare` sem a flag do canal), `claude stop <id> && bash ops/session-open.sh <nome> --resume <id>`. A janela
+#     `claude bg-spare` sem a flag do canal), `cd <raiz> && claude stop <id> && bash ops/session-open.sh <nome> --resume <id> --dir <pasta>`. A janela
 #     `claude attach <id>` é um `claude` com o cwd na pasta: o abridor a reconhece pelo cmdline e dá a mesma receita.
 #   · A CÓPIA DO /exit (SAC-831, medido 2x em 2026-12-05, Claude Code 2.1.337): o /exit com agente de fundo vivo também
 #     manda a sessão ao fundo como cópia de id novo, e ela fica NO MESMO CHECKOUT. Com --resume <id>, a sessão de fundo
 #     viva no checkout que é cópia (fork-of) do id pedido não cai mais na recusa genérica: a recusa dá o caminho exato,
-#     `claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id>`, que reabre o id PEDIDO, e o `claude rm` da
+#     `cd <raiz> && claude stop <cópia> && bash ops/session-open.sh <nome> --resume <id> --dir <pasta>`, que reabre o id PEDIDO, e o `claude rm` da
 #     cópia só como passo opcional à parte (ele apaga a worktree da sessão, pela ajuda do claude)
 #     (a mesma receita vale para a cópia de fundo do id que vive noutra pasta). O /meta:restart evita a cópia: lista o
 #     TaskStop de cada agente em voo para a sessão rodar antes do /exit. Sem --resume (id pelo nome), a cópia no checkout
@@ -189,10 +189,45 @@ peers_tsv() {
 peer_live() { [ "$1" = live ]; }
 # o transcript de um id, em qualquer pasta de projeto (o id é único); rc 1 = não achado
 transcript_of() { local f; for f in "${PROJECTS_DIR}"/*/"$1".jsonl; do [ -f "${f}" ] && { printf '%s' "${f}"; return 0; }; done; return 1; }
+# ── A RECEITA QUE PARA E REABRE (KG-vps-710) ── para a sessão com `claude stop` e a reabre por aqui. Se a reabertura
+# recusa, quem a seguiu fica sem as duas: por isso ela leva o cd (o caminho ops/ é relativo) e o --dir (sem ele, a pasta
+# vem do transcript, e a de nascimento pode ter sumido ou ser subpasta). O cd vai à raiz do repo DESTE abridor, que pode
+# não ser o da sessão; a pasta da sessão vai no --dir. É a forma do bilhete do restart-drain.sh, com as mesmas aspas.
+OPENER_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)"
+[ -f "${OPENER_ROOT}/ops/session-open.sh" ] || OPENER_ROOT=""
+# aspas como as do shlex.quote: o que não é liso sai entre aspas simples, inerte em qualquer shell
+sq() {
+  local q="'\"'\"'"
+  if [[ "$1" =~ ^[A-Za-z0-9@%+=:,./_-]+$ ]]; then printf '%s' "$1"; else printf "'%s'" "${1//\'/${q}}"; fi
+}
+# a raiz do repo que contém a pasta $1, que tem de existir; rc 1 = não medida
+repo_top() {
+  local p
+  [[ "$1" = /* ]] && p="$(cd -- "$1" 2>/dev/null && pwd -P)" || return 1
+  until is_repo "${p}"; do [ "${p}" != / ] || return 1; p="$(dirname -- "${p}")"; done
+  printf '%s' "${p}"
+}
+# a pasta do --dir da receita: com --dir, a recebida (já resolvida em $3); sem ele, a raiz de onde a conversa $1 nasceu, e,
+# se ela sumiu, a da pasta $2, onde a sessão está. Vazia = não medida
+recipe_dir() {
+  local row
+  [ -z "${DIR_ARG}" ] || { printf '%s' "$3"; return 0; }
+  row="$(bash "${TRANSCRIPT}" by-id "$1" --projects "${PROJECTS_DIR}" 2>/dev/null)" && repo_top "$(cut -f3 <<< "${row}")" && return 0
+  repo_top "$2"
+}
+# $1 id a parar, $2 nome, $3 id a reabrir, $4 pasta. Raiz ou pasta não medida, ou com caractere de controle: não encadeia
+reopen_recipe() {
+  if [ -z "${OPENER_ROOT}" ] || [ -z "$4" ] || [[ "${OPENER_ROOT}$4" =~ [[:cntrl:]] ]]; then
+    printf '⚠️ não medi a raiz do repo, então não dou a parada e a reabertura numa linha só (a reabertura poderia recusar com a sessão já parada). Ache antes a pasta do repo da sessão; depois rode «claude stop %s» e, na pasta do repo deste abridor, «bash ops/session-open.sh %s --resume %s --dir <pasta do repo>»' "$(sq "$1")" "$2" "$(sq "$3")"
+    return 0
+  fi
+  printf 'cd %s && claude stop %s && bash ops/session-open.sh %s --resume %s --dir %s' "$(sq "${OPENER_ROOT}")" "$(sq "$1")" "$2" "$(sq "$3")" "$(sq "$4")"
+}
 # a receita da sessão de FUNDO NATIVO: entrar nela, ou trazê-la de volta ao tmux pelo abridor (que põe o canal da
-# campainha: a cópia de fundo nasce de um `claude bg-spare` genérico, sem a flag do canal). $1 id curto, $2 sessionId, $3 nome
+# campainha: a cópia de fundo nasce de um `claude bg-spare` genérico, sem a flag do canal). $1 id curto, $2 sessionId, $3 nome,
+# $4 pasta para o --dir (vazia = não medida)
 bg_recipe() {
-  printf 'É sessão de fundo nativo: entre nela com «claude attach %s»; para voltar ao tmux (e recuperar o canal da campainha): claude stop %s && bash ops/session-open.sh %s --resume %s' "$1" "$1" "$3" "$2"
+  printf 'É sessão de fundo nativo: entre nela com «claude attach %s»; para voltar ao tmux (e recuperar o canal da campainha): %s' "$(sq "$1")" "$(reopen_recipe "$1" "$3" "$2" "$4")"
 }
 
 # a receita da CÓPIA DE FUNDO do id pedido (SAC-831): o `/exit` com agente de fundo vivo (ou a tecla ←) manda a sessão
@@ -202,10 +237,10 @@ bg_recipe() {
 # a worktree da sessão: encadeado antes da reabertura, poderia apagar o checkout que se vai abrir (revisão isolada de
 # 2026-12-06). Fica como passo opcional, à parte, com o risco dito. O que a cópia escreveu depois do fork fica só nela: a
 # receita diz isso e dá o `attach` para quem quer continuar a cópia. $1 id curto da cópia, $2 sessionId dela, $3 nome,
-# $4 id pedido. O id curto vem da lista do harness: fora da forma de id, vale o sessionId (que a lista também dá).
+# $4 id pedido, $5 pasta para o --dir (vazia = não medida). O id curto vem da lista do harness: fora da forma de id, vale o sessionId (que a lista também dá).
 copy_recipe() {
   local c="$1"; [[ "${c}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{3,63}$ ]] || c="$2"
-  printf 'Para voltar ao tmux pelo id pedido: claude stop %s && bash ops/session-open.sh %s --resume %s (ato seu: este abridor não roda stop; pela ajuda do claude, o stop guarda a conversa da cópia). Para tirar a cópia da lista depois, à parte: claude rm %s (a ajuda diz que ele apaga a worktree da sessão: confira antes que a cópia não divide a worktree que você vai usar). O que a cópia escreveu depois do fork fica só nela: para continuar a cópia em vez da original, claude attach %s.' "${c}" "$3" "$4" "${c}" "${c}"
+  printf 'Para voltar ao tmux pelo id pedido: %s (ato seu: este abridor não roda stop; pela ajuda do claude, o stop guarda a conversa da cópia). Para tirar a cópia da lista depois, à parte: claude rm %s (a ajuda diz que ele apaga a worktree da sessão: confira antes que a cópia não divide a worktree que você vai usar). O que a cópia escreveu depois do fork fica só nela: para continuar a cópia em vez da original, claude attach %s.' "$(reopen_recipe "${c}" "$3" "$4" "$5")" "${c}" "${c}"
 }
 # o peer $1 é cópia (fork_inherit) do id do --resume? rc 0 é · 1 não é (ou sem --resume, ou transcript ausente) · 2 não medido
 copy_of_resume() {
@@ -239,18 +274,18 @@ resolve_id() {
     if [ "${k}" = background ]; then
       copy_of_resume "${s}"; frc=$?
       if [ "${frc}" -eq 0 ]; then
-        say "session-open: a sessão viva «${nm}» (id ${s}, ${k}/${st}) neste checkout (${dir}) é CÓPIA de fundo da conversa ${RESUME} (fork_inherit: o /exit com agente de fundo vivo, ou a tecla ←, manda a sessão ao fundo com id novo). Não abro a 2ª sessão no checkout. $(copy_recipe "${sh}" "${s}" "${n}" "${RESUME}")" >&2; return 3
+        say "session-open: a sessão viva «${nm}» (id ${s}, ${k}/${st}) neste checkout (${dir}) é CÓPIA de fundo da conversa ${RESUME} (fork_inherit: o /exit com agente de fundo vivo, ou a tecla ←, manda a sessão ao fundo com id novo). Não abro a 2ª sessão no checkout. $(copy_recipe "${sh}" "${s}" "${n}" "${RESUME}" "$(recipe_dir "${RESUME}" "${dir}" "${dir}")")" >&2; return 3
       fi
       [ "${frc}" -eq 2 ] && say "session-open: ⚠️ não medi se a sessão viva ${s} é cópia de ${RESUME} (o fork-of não mediu: transcript ilegível, ou cópia ainda sem mensagem herdada); sigo a recusa do checkout." >&2
     fi
-    { say "session-open: a sessão «${nm}» (id ${s}, ${k}/${st}: ${wy}) já está viva neste checkout (${dir}): nunca duas sessões no mesmo checkout. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}"; else printf 'Entre nela, ou abra a 2ª numa worktree (claude --worktree).'; fi)" >&2; return 3; }
+    { say "session-open: a sessão «${nm}» (id ${s}, ${k}/${st}: ${wy}) já está viva neste checkout (${dir}): nunca duas sessões no mesmo checkout. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}" "$(recipe_dir "${s}" "${cw}" "${dir}")"; else printf 'Entre nela, ou abra a 2ª numa worktree (claude --worktree).'; fi)" >&2; return 3; }
   done <<< "${PEERS}"
   if [ -n "${RESUME}" ]; then RID="${RESUME}"; RID_SRC="--resume"
   else
     hits="$(awk -F'\t' -v n="${n}" '$5 == n' <<< "${PEERS}")"
     if [ -n "${hits}" ]; then
       while IFS=$'\t' read -r s k st p nm cw lv sh wy; do
-        peer_live "${lv}" && { say "session-open: a sessão «${n}» já está viva (id ${s}, ${k}${st:+/${st}}, cwd ${cw}): não abro outra cópia. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}"; else printf 'Entre nela: %s' "$(attach_hint "${n}")"; fi)" >&2; return 3; }
+        peer_live "${lv}" && { say "session-open: a sessão «${n}» já está viva (id ${s}, ${k}${st:+/${st}}, cwd ${cw}): não abro outra cópia. $(if [ "${k}" = background ]; then bg_recipe "${sh}" "${s}" "${n}" "$(recipe_dir "${s}" "${cw}" "${dir}")"; else printf 'Entre nela: %s' "$(attach_hint "${n}")"; fi)" >&2; return 3; }
       done <<< "${hits}"
       ids="$(cut -f1 <<< "${hits}" | sort -u)"; cnt="$(wc -l <<< "${ids}")"
       if [ "${cnt}" -gt 1 ]; then say "session-open: o harness lista ${cnt} sessões paradas com o nome «${n}» ($(tr '\n' ' ' <<< "${ids}")): ambíguo, não escolho. Diga o id com --resume." >&2; return 5; fi
@@ -291,7 +326,7 @@ resolve_id() {
   hits="$(awk -F'\t' -v s="${RID}" '$1 == s' <<< "${PEERS}")"
   if [ -n "${hits}" ]; then
     while IFS=$'\t' read -r s k st p nm cw lv sh wy; do
-      peer_live "${lv}" && { say "session-open: o id ${RID} já está vivo (nome «${nm}», ${k}${st:+/${st}}, cwd ${cw}): não abro outra cópia do mesmo histórico.$(if [ "${k}" = background ]; then printf ' '; bg_recipe "${sh}" "${s}" "${n}"; fi)" >&2; return 3; }
+      peer_live "${lv}" && { say "session-open: o id ${RID} já está vivo (nome «${nm}», ${k}${st:+/${st}}, cwd ${cw}): não abro outra cópia do mesmo histórico.$(if [ "${k}" = background ]; then printf ' '; bg_recipe "${sh}" "${s}" "${n}" "$(recipe_dir "${s}" "${cw}" "${dir}")"; fi)" >&2; return 3; }
     done <<< "${hits}"
   fi
   # a CÓPIA do id escolhido (por --resume ou pelo nome) está viva (fork_inherit): mandar a sessão ao fundo nativo dá a
@@ -306,7 +341,7 @@ resolve_id() {
       bash "${LIVENESS}" fork-of "${ct}" "${rt}" 2>/dev/null; frc=$?
       [ "${frc}" -eq 2 ] && { say "session-open: ⚠️ não medi se a sessão viva ${s} é cópia de ${RID} (o fork-of não mediu: transcript ilegível, ou cópia ainda sem mensagem herdada)." >&2; continue; }
       [ "${frc}" -eq 0 ] || continue
-      say "session-open: a conversa ${RID} já vive como ${s} («${nm}», ${k}${st:+/${st}}, cwd ${cw}): é cópia dela (fork_inherit; a sessão mandada ao fundo ganha id novo). Não abro outra cópia. $(if [ "${k}" = background ]; then copy_recipe "${sh}" "${s}" "${n}" "${RID}"; else printf 'Entre nela.'; fi)" >&2; return 3
+      say "session-open: a conversa ${RID} já vive como ${s} («${nm}», ${k}${st:+/${st}}, cwd ${cw}): é cópia dela (fork_inherit; a sessão mandada ao fundo ganha id novo). Não abro outra cópia. $(if [ "${k}" = background ]; then copy_recipe "${sh}" "${s}" "${n}" "${RID}" "$(recipe_dir "${RID}" "${dir}" "${dir}")"; else printf 'Entre nela.'; fi)" >&2; return 3
     done <<< "${PEERS}"
   fi
   return 0
@@ -475,12 +510,12 @@ open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a 
         local ap at; at=""
         for ap in ${o2}; do at="$(attach_target "${ap}")" && break; done
         if [ -n "${at}" ]; then
-          local arow afull alv _pt; _pt="$(peers_tsv)"; arow="$(awk -F'\t' -v x="${at}" '$8 == x || $1 == x { print $1 "\t" $7; exit }' <<< "${_pt}")"
-          afull="${arow%%$'\t'*}"; alv="${arow#*$'\t'}"
+          local arow afull alv acw _pt; _pt="$(peers_tsv)"; arow="$(awk -F'\t' -v x="${at}" '$8 == x || $1 == x { print $1 "\t" $7 "\t" $6; exit }' <<< "${_pt}")"
+          IFS=$'\t' read -r afull alv acw <<< "${arow}"
           # a janela pode sobrar depois de um `claude stop`: se a lista não dá a sessão como VIVA, a receita do fundo
           # viraria laço (stop → abridor → a mesma recusa). Aí o que sobra é fechar a janela.
           [ -n "${arow}" ] && [ "${alv}" = live ] || die "o claude em ${dir} fora do tmux (pid ${ap}) é a janela «claude attach ${at}», mas a lista de peers não dá essa sessão como viva: feche a janela (Ctrl+C ou /exit nela) e rode este comando de novo." 3
-          die "o claude vivo em ${dir} fora do tmux (pid ${ap}) é a janela «claude attach ${at}» de uma sessão de fundo nativo: a sessão vive no fundo, não ali. $(bg_recipe "${at}" "${afull:-<id completo de ${at} no claude agents>}" "${n}")" 3
+          die "o claude vivo em ${dir} fora do tmux (pid ${ap}) é a janela «claude attach ${at}» de uma sessão de fundo nativo: a sessão vive no fundo, não ali. $(bg_recipe "${at}" "${afull}" "${n}" "$(recipe_dir "${afull}" "${acw}" "${dir}")")" 3
         fi
         die "já há um claude vivo em ${dir} FORA do tmux (pid ${o2}). Abrir outro duplica a sessão no checkout. Vá à janela dele, dê /exit, e rode este comando de novo." 3
       fi
