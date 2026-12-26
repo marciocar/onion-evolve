@@ -21,11 +21,13 @@ número de faixas (padrão: até 4, nunca mais que os núcleos dados); 1 é a or
 Saída: `ok   …` por caso verde, `FALHA (n):` no fim com `- …` por vermelho; última linha com as contagens; rc 0 ou 1.
 """
 import concurrent.futures
+import ctypes
 import glob
 import json
 import multiprocessing
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -920,9 +922,30 @@ def lanes():
     return max(1, min(4, cores))
 
 
-def lane_start(parent):
+def die_with_parent(parent):
+    """A faixa morre com o pai, até no SIGKILL dele: o SIGTERM só no pai deixava 4 processos vivos (medido em 2026-12-26).
+    É do Linux (prctl); fora dele a faixa órfã ainda termina, quando a fila fecha."""
+    if not sys.platform.startswith("linux"):
+        return
+    ctypes.CDLL(None).prctl(1, signal.SIGKILL)   # 1 = PR_SET_PDEATHSIG
+    if os.getppid() != parent:                   # o pai morreu antes do prctl
+        os._exit(1)
+
+
+def stop(signum, _frame):
+    """SIGTERM no pai: mata as faixas, apaga a pasta temporária e sai como quem morreu do sinal. O finally não roda aqui."""
+    for lane in multiprocessing.active_children():
+        lane.kill()
+        lane.join(5)
+    shutil.rmtree(SCRATCH, ignore_errors=True)
+    os._exit(128 + signum)
+
+
+def lane_start(parent, pid):
     """Cada faixa escreve só na pasta dela: os casos usam nomes fixos (corpo.md, card-nodes) dentro do SCRATCH."""
     global SCRATCH
+    signal.signal(signal.SIGTERM, signal.SIG_DFL)   # o fork herda o tratador do pai, que apagaria a pasta de todos
+    die_with_parent(pid)
     SCRATCH = tempfile.mkdtemp(prefix="lane-", dir=parent)
 
 
@@ -965,8 +988,9 @@ def main():
     fails, oks, skips, killed, clean_bad, cost = [], 0, 0, 0, [], {}
     try:
         n = lanes()
+        signal.signal(signal.SIGTERM, stop)
         with concurrent.futures.ProcessPoolExecutor(n, mp_context=multiprocessing.get_context("fork"),
-                                                    initializer=lane_start, initargs=(SCRATCH,)) as ex:
+                                                    initializer=lane_start, initargs=(SCRATCH, os.getpid())) as ex:
             for (cid, desc, _), (why, took) in zip(CASES, ex.map(lane_case, range(len(CASES)))):
                 cost[cid] = took
                 if why == "skip":
