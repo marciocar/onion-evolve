@@ -493,11 +493,21 @@ class LiveStates:
         finally:
             self.watching = False
 
+    def _since(self):
+        """{id: desde quando a lista a acompanha sem buraco}. Sob a trava: o fio que renova pode acrescentar uma lista."""
+        out = {}
+        with self.lock:
+            for k in self.known.values():
+                for sid, (since, _ts, _repo) in k.items():
+                    out[sid] = max(since, out.get(sid, since))
+        return out
+
     def _lost(self, paths, rows):
-        """{id: {repo, ts}} das sessões já vistas com estado que nenhuma leitura que vale mostra, e que não se sabe se saíram."""
+        """{id: {repo, ts}} das sessões já vistas com estado que nenhuma leitura que vale mostra, e que não se sabe se saíram.
+        Sem `paths`, as de todas as listas."""
         shown, out = {r["ref"] for r in rows if r["status"]}, {}
         with self.lock:
-            for path in paths:
+            for path in list(self.known) if paths is None else paths:
                 for sid, (_since, ts, repo) in self.known.get(path, {}).items():
                     if sid not in shown and ts > out.get(sid, {"ts": 0})["ts"]:
                         out[sid] = {"repo": repo, "ts": ts}
@@ -509,7 +519,7 @@ class LiveStates:
         try:
             caches = self._caches(now)
         except (OSError, ValueError):
-            return dict(out, reason="as pastas de config declaradas não puderam ser lidas", lost=self._lost(list(self.known), []))
+            return dict(out, reason="as pastas de config declaradas não puderam ser lidas", lost=self._lost(None, []))
         with self.lock:
             start, self.watching = not self.watching, True
         if start:
@@ -524,7 +534,7 @@ class LiveStates:
                 takes[path] = take
         if not takes:
             return dict(out, reason=whys[0], blind=blind, lost=self._lost(dict(caches), []))
-        merged = {}
+        merged, since = {}, self._since()
         for turn in (0, 1):   # primeiro o que as leituras de agora mostram; depois quem faltou só nelas
             found = {}
             for take in takes.values():
@@ -536,7 +546,7 @@ class LiveStates:
                 status = known.pop()[0] if len({x[0] for x in known}) == 1 else None
                 merged[sid] = {"ref": sid, "status": status, "repo": next((x[1] for x in xs if x[1] and x[0] == status), "") or next((x[1] for x in xs if x[1]), ""),
                                "ts": min(x[2] for x in xs), "busy_ts": self.busy.get(sid),
-                               "since": max((k[sid][0] for k in self.known.values() if sid in k), default=None)}
+                               "since": since.get(sid)}
         at = min(take[0][0] for take in takes.values())
         return {"status": "measured", "at": pulse._iso(at), "age_s": max(0, int(now - at)), "reason": "", "ts": at, "rows": list(merged.values()),
                 "lost": self._lost(dict(caches), merged.values()),

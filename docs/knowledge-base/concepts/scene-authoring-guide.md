@@ -349,7 +349,8 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 - **Outra máquina** segue o retrato dela.
 - **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
   `live` do topo é `{"status", "at", "age_s", "reason"}`.
-- **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta. A ausência leva uma leitura a mais.
+- **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta. A ausência leva uma leitura a mais, e o
+  posto pode mostrar «Não medido» por cerca de 1 s antes de «Ausente»: a segunda leitura chega perto dos 20 s em que o visto vence.
 
 ### O bloco `work`: o trabalho de cada posto (KG-vps-744)
 
