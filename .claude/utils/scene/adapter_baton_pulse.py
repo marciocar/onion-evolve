@@ -65,6 +65,10 @@ SESSION_CLASSES = ("ACTIVE", "IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG", "IDLE_NO_QU
 # session (SAC-1521). O cabeçalho com ou sem elas é aceito; qualquer outro segue recusado.
 OPTIONAL_COLUMNS = ("host",)
 ABSENT = {"sentence": "Ausente: sumiu do retrato", "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}}
+# A classe ACTIVE cobre a sessão ocupada e a que parou há menos que o limiar do pulso. Só a prova de ocupada diz que
+# trabalha: o campo BUSY_NOTE, que o baton-pulse.sh escreve logo depois do nome (a bancada o tira do pulso de verdade).
+BUSY_NOTE = "harness: busy"
+RECENT = {"sentence": "Ativa há pouco", "visual": {"pose": "rest", "color": "#6E93A8", "badge": "none"}}
 META_NOT_UTF8 = object()  # sentinela: o .meta existe e não é UTF-8 (lacuna declarada, nunca exceção)
 UNMEASURED = {"sentence": "Não medido: sem retrato do pulso", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
 
@@ -383,6 +387,7 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
                                 "detail": None if row.get("kind") == "dispatch" else row.get("detail")}
                 st_id = (b.get("map") or {}).get(row.get("class"), scene.get("default_state"))
             elif actor.get("last_class"):   # descoberta congelada: fica o último estado conhecido, nunca absent
+                row = None
                 entry["class"], entry["frozen"] = actor["last_class"], True
                 st_id = (b.get("map") or {}).get(actor["last_class"], scene.get("default_state"))
             elif own and own["frozen"]:   # as sessões desta fonte não foram medidas: não medido, nunca ausente
@@ -394,6 +399,9 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None):
             st = states.get(st_id) or (UNMEASURED if st_id == "unmeasured" and own else ABSENT if actor.get("discovered") else
                                        {"sentence": "Sem linha no retrato para este ator",
                                         "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}})
+            # na dúvida, «ativa há pouco»: nem a frase, nem a pose, nem o próximo passo dizem que trabalha
+            if entry["class"] == "ACTIVE" and b.get("kind") == "session" and _says_working(st) and not is_busy(row):
+                st_id, st = "recent", RECENT
             # o posto que ainda não tem quem o meça diz isso; só no absent, nunca sobre linha casada nem sobre retrato não medido
             if st_id == "absent" and isinstance(actor.get("absent_sentence"), str) and actor["absent_sentence"].strip():
                 st = {**st, "sentence": actor["absent_sentence"]}
@@ -422,9 +430,22 @@ def _ts_to_iso(ts):
 
 
 def _busiest(rows):
-    """A linha da sessão mais ativa, na ordem de SESSION_CLASSES (ACTIVE primeiro); classe desconhecida vai ao fim."""
+    """A linha da sessão mais ativa, na ordem de SESSION_CLASSES (ACTIVE primeiro, e a ocupada antes da que só esteve
+    ativa há pouco); classe desconhecida vai ao fim."""
     rank = {c: i for i, c in enumerate(SESSION_CLASSES)}
-    return min(rows, key=lambda r: rank.get(r.get("class"), len(rank)))
+    return min(rows, key=lambda r: (rank.get(r.get("class"), len(rank)), not is_busy(r)))
+
+
+def is_busy(row):
+    """A sessão está ocupada agora? Só o segundo campo do detail diz: `<nome> · harness: busy · …`. O texto solto noutro
+    lugar (a fila, o rótulo) não prova nada. Limite: um nome de sessão com ` · harness: busy` dentro passaria por prova."""
+    parts = ((row or {}).get("detail") or "").split(" · ")
+    return len(parts) > 1 and parts[1] == BUSY_NOTE
+
+
+def _says_working(st):
+    nxt = st.get("next") if isinstance(st.get("next"), dict) else {}
+    return (st.get("visual") or {}).get("pose") == "work" or nxt.get("who") == "agent"
 
 
 def this_host():
