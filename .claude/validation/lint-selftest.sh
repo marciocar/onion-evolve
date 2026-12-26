@@ -41074,7 +41074,7 @@ run_pre_merge_commit_selftests() {
     git -C "${r}" merge -q --no-edit main >"${r}.out" 2>&1 || rc=$?; [ "${rc}" != 0 ] && grep -q 'não é executável' "${r}.out"; }
   local ri rm_
   _pmc_m1 "${hook}" i && ri=0 || ri=1
-  sed 's|^ONION_PRE_MERGE_COMMIT=1 "${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
+  sed 's|^ONION_PRE_MERGE_COMMIT=1 ONION_PRE_MERGE_OWNER="$$:${PPID}" "${_onion_pc}" "$@" \|\| exit $?$|true|' "${hook}" > "${base}/mut1"; _pmc_m1 "${base}/mut1" m && rm_=0 || rm_=1
   _prove_mutation "pre-merge-commit: (m1) merge sem conflito com gate falho aborta antes do commit" "${hook}" "${base}/mut1" "${ri}" "${rm_}"
   _pmc_m2 "${hook}" i && ri=0 || ri=1
   printf '#!/usr/bin/env bash\nexit 1\n' > "${base}/mut2"; _pmc_m2 "${base}/mut2" m && rm_=0 || rm_=1
