@@ -16,7 +16,8 @@
 #   tm.sh item.create --title T --origin pedido|achado|ideia|subtarefa [--description D] [--project P] [--parent ID] [--assignee P] [--requester P] (--related <ids> | --no-match "<termos>") [--replaces <ID>] [--node <arquivo.kg.yaml#ID>]
 #     → busca antes de abrir: sem uma das duas flags, busca nos cards e nos grafos e sai rc 1 (create-search-gate.py)
 #     → a origem é obrigatória, e com saldo de 7 d positivo o card [core] de achado/ideia em P3/P4 só abre com --replaces
-#       ou prioridade 1/2 (freio de entrada, SAC-1295; o saldo é o backlog-balance.py)
+#       ou prioridade 1/2 (freio de entrada, SAC-1295; o saldo é o backlog-balance.py). Repo com ops/backlog-brake-owners.txt
+#       freia todo dono, e o --replaces fecha o card trocado depois que o novo nasce (SAC-1655)
 #     → o card nasce com nó no grafo (card-node.py, SAC-1244); --node liga ao nó que o gerou e vale no subtask_create
 #   tm.sh item.archive SAC-65 [--dry-run] [--allow-open "<motivo>"]   (idempotente; card aberto recusa sem --allow-open, SAC-1295)
 #   tm.sh item.unarchive SAC-65 [--dry-run] (desfaz o arquivamento; idempotente)
@@ -32,7 +33,7 @@
 # Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 erro do provedor (HTTP, GraphQL com
 # `errors`, entidade não achada) ou recusa do portão de busca do item.create (JSON com "gate": "create-search"),
 # 2 uso/configuração (inclusive provider sem executável, ou cota sem o kg_store para gravar local) ou LACUNA da busca, 3 do `sync`: ficou pendência para retentar (cota, ou falha transitória de relação; o `stopped` da saída diz qual),
-# e do medidor `assignee.unassigned` (exceção abaixo).
+# e do medidor `assignee.unassigned` (exceção abaixo), 4 do `item.create --replaces`: o card novo FOI criado e o trocado não fechou.
 # Exceção declarada: o medidor `assignee.unassigned` sai TSV por padrão (`--format json` para JSON) e rc 3 quando acha
 # item sem responsável (0 = nenhum); medição que parou antes do fim sem achado é rc 1, nunca 0 (interface.md §Pessoas).
 #
