@@ -21,8 +21,9 @@
 #       rc 3 JÁ TEM DONA (viva, ou vencida sem --takeover): a saída diz quem e desde quando — leve só o id
 #       --options: de 2 a 9 opções, que entram no fim da pergunta como « [opções: A | B]». É o que a tela 3D mostra e o que o
 #       `session_signal.py answer` aceita como escolha (KG-vps-612); a pergunta inteira cabe em 300, o corte da tela
-#   bash .claude/utils/orchestration/maestro-ask.sh release <chave> --owner <nome> [--session <id>] [--resolution "texto"]
-#       rc 0 fechada (vai para o resolved.log) · rc 3 de outra dona · rc 4 não reservada
+#   bash .claude/utils/orchestration/maestro-ask.sh release <chave> --owner <nome> [--session <id>] [--resolution "texto"] [--if-question "texto"]
+#       rc 0 fechada (vai para o resolved.log) · rc 3 de outra dona · rc 4 não reservada · rc 5 a pergunta não é mais a do --if-question
+#       rc 2 se o resolved.log não grava: a reserva fica aberta
 #   bash .claude/utils/orchestration/maestro-ask.sh list [--tsv]      as reservas abertas: chave, dona, desde, prazo, viva|vencida, pergunta
 #   rc 2 = entrada quebrada (chave fora do alfabeto, dona vazia, sem id de sessão, diretório inseguro, flock ausente).
 #
@@ -80,11 +81,23 @@ _write() {  # chave dona sessão desde prazo pergunta
     || { rm -f "${f}.tmp" 2>/dev/null; die2 "não gravei a reserva ${f} (E/S) — nada reservado"; }
 }
 
+# as opções que a tela mostra e o maestro consegue devolver tal e qual; o lower do bash não cobre acento em LC_ALL=C
+OPTIONS_PY='
+import re, sys, unicodedata
+question, options = sys.argv[1], sys.argv[2].split("|")
+hidden = re.compile("[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2800\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
+if not 2 <= len(options) <= 9: sys.exit("são de 2 a 9, separadas por |")
+if any(not o or len(o) > 40 or o != o.strip() or "  " in o or "[" in o or "]" in o for o in options): sys.exit("cada uma tem de 1 a 40 caracteres, sem colchete, espaço nas pontas ou espaço duplo")
+if not (question + "".join(options)).isprintable() or hidden.search("".join(options)): sys.exit("há caractere de controle ou invisível")
+if len({unicodedata.normalize("NFKC", o).casefold() for o in options}) != len(options): sys.exit("há opção repetida")
+if len(question + " [opções: " + " | ".join(options) + "]") > 300: sys.exit("a pergunta com elas passa de 300, e a tela as cortaria")
+'
+
 cmd="${1:-}"; shift || true
 case "${cmd}" in
   claim|release)
     key="${1:-}"; shift || true; [ -n "${key}" ] || die2 "${cmd} sem chave"; _key "${key}"
-    owner=""; session="${CLAUDE_CODE_SESSION_ID:-}"; ttl=24; question=""; options=""; resolution=""; takeover=0
+    owner=""; session="${CLAUDE_CODE_SESSION_ID:-}"; ttl=24; question=""; options=""; resolution=""; only=""; takeover=0
     while [ $# -gt 0 ]; do
       case "$1" in
         --owner) owner="${2:-}"; shift ;;
@@ -93,6 +106,7 @@ case "${cmd}" in
         --question) question="${2:-}"; shift ;;
         --options) options="${2:-}"; [ -n "${options}" ] || die2 "--options vazio"; shift ;;
         --resolution) resolution="${2:-}"; shift ;;
+        --if-question) only="${2:-}"; shift ;;
         --takeover) takeover=1 ;;
         *) die2 "opção desconhecida: $1" ;;
       esac
@@ -105,11 +119,13 @@ case "${cmd}" in
     case "${ttl}" in ''|*[!0-9]*|0) die2 "--ttl-hours inválido (${ttl}) — inteiro ≥ 1" ;; esac
     if [ -n "${options}" ]; then
       [ -n "${question}" ] || die2 "--options exige --question: as opções entram no texto dela"
-      opt_re='^[^][| ][^][|]{0,39}([|][^][| ][^][|]{0,39}){1,8}$'; options="$(one "${options}")"
-      [[ "${options}" =~ ${opt_re} ]] || die2 "--options inválido: de 2 a 9, separadas por |, até 40 cada, sem colchete nem espaço no começo"
+      command -v python3 >/dev/null 2>&1 || die2 "--options exige python3 para conferir as opções"
+      question="$(one "${question}")"
+      why="$(python3 -I -c "${OPTIONS_PY}" "${question}" "${options}" 2>&1)" || die2 "--options inválido: ${why}"
       question="${question} [opções: ${options//|/ | }]"
-      [ "${#question}" -le 300 ] || die2 "pergunta com as opções acima de 300: a tela cortaria as opções"
     fi
+    question="$(one "${question}")"
+    [[ "${question}" != *[[:cntrl:]]* ]] || die2 "pergunta com caractere de controle"
     _dir
     exec 9>>"${ASK_DIR}/.lock" || die2 "não abri ${ASK_DIR}/.lock"
     flock -w 10 9 || die2 "o registro está travado há 10 s por outra sessão — tente de novo"
@@ -132,7 +148,8 @@ case "${cmd}" in
         if [ "${takeover}" != 1 ]; then
           echo "maestro-ask: VENCIDA — ${key} é de ${OWNER} desde $(iso "${SINCE}") e o prazo passou em $(iso "${DEADLINE}"). Confira com a dona; para assumir: --takeover" >&2; exit 3
         fi
-        printf '%s\tescalada\t%s\t%s (%s)\t%s\tassumida por %s (%s)\n' "$(iso "${NOW}")" "${key}" "${OWNER}" "${SESSION}" "$(one "${QUESTION}")" "${owner}" "${session}" >> "${ASK_DIR}/resolved.log"
+        printf '%s\tescalada\t%s\t%s (%s)\t%s\tassumida por %s (%s)\n' "$(iso "${NOW}")" "${key}" "${OWNER}" "${SESSION}" "$(one "${QUESTION}")" "${owner}" "${session}" >> "${ASK_DIR}/resolved.log" \
+          || die2 "não gravei no resolved.log (E/S) — a reserva segue com ${OWNER}"
         _write "${key}" "${owner}" "${session}" "${NOW}" "${dl}" "${question:-${QUESTION}}"
         echo "maestro-ask: ASSUMIDA — ${key} era de ${OWNER} (vencida em $(iso "${DEADLINE}")); agora ${owner}, prazo $(iso "${dl}")"; exit 0
       fi
@@ -142,8 +159,10 @@ case "${cmd}" in
     # release
     if ! _read "${key}"; then echo "maestro-ask: ${key} não está reservada — nada a fechar" >&2; exit 4; fi
     if [ "${SESSION}" != "${session}" ] || [ "${OWNER}" != "${owner}" ]; then echo "maestro-ask: ${key} é de ${OWNER} (sessão ${SESSION}), não de ${owner} (sessão ${session}) — só a dona fecha, com o mesmo nome e a mesma sessão" >&2; exit 3; fi
-    printf '%s\tfechada\t%s\t%s\t%s\t%s\n' "$(iso "${NOW}")" "${key}" "${OWNER}" "$(one "${QUESTION}")" "$(one "${resolution}")" >> "${ASK_DIR}/resolved.log"
-    rm -f -- "${f}"
+    if [ -n "${only}" ] && [ "${QUESTION}" != "${only}" ]; then echo "maestro-ask: a pergunta de ${key} mudou — nada fechado" >&2; exit 5; fi
+    printf '%s\tfechada\t%s\t%s\t%s\t%s\n' "$(iso "${NOW}")" "${key}" "${OWNER}" "$(one "${QUESTION}")" "$(one "${resolution}")" >> "${ASK_DIR}/resolved.log" \
+      || die2 "não gravei no resolved.log (E/S) — ${key} segue reservada"
+    rm -f -- "${f}" || die2 "não removi ${f} (E/S)"
     echo "maestro-ask: FECHADA — ${key} (${OWNER})"; exit 0 ;;
   list)
     tsv=0; [ "${1:-}" = "--tsv" ] && tsv=1
@@ -161,5 +180,5 @@ case "${cmd}" in
     done
     [ "${tsv}" = 1 ] || echo "maestro-ask: ${n} reserva(s) aberta(s) em ${ASK_DIR}"
     exit 0 ;;
-  *) sed -n '18,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '18,28p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

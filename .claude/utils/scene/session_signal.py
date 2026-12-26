@@ -66,7 +66,7 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
   rc        0 ok · 2 uso ou entrada inválida · 3 destino ou id desconhecido · 4 falha de escrita, pasta de registro inacessível
             ou registro ilegível ou malformado (o watch pula esse registro e segue) · 5 recusado (reply fora do repo de
             destino, depois do prazo, ou repetido). Só do answer: 6 # desconhecido · 7 a reserva é de outra sessão ou de outro
-            nome · 8 a pergunta já fechou (ou a de agora é posterior ao recado) · 9 o texto não é uma das opções, ou a pergunta não as declarou.
+            nome · 8 a pergunta já fechou (mesmo que a chave esteja reservada de novo) · 10 o recado venceu · 9 o texto não é uma das opções, ou a pergunta não as declarou.
 
 SEGURANÇA. O texto vai só no CORPO, depois do frontmatter que esta CLI escreve; controle, NUL e as cercas da moldura
 (<<<, >>>, ‹‹‹, ›››) recusam; os caracteres de formato e os invisíveis da lista BLANK também, e o ZWJ e o seletor de variação só passam em emoji; teto 2000. No message o texto fica entre cercas de crase mais longas que qualquer
@@ -730,6 +730,8 @@ def cmd_answer(a):
     if not found:
         return {"ok": True, "id": led["id"], "closed": False, "note": NOT_AUTHORIZATION,
                 "warning": "o recado não começa com o # de um pedido: é conversa, e nenhuma reserva mudou"}
+    if past_deadline(led):
+        raise Fail(10, f"o recado venceu em {led['expires_at']}: a escolha dele não vale mais, peça outra")
     sys.path.insert(0, HERE)
     import scene_calls   # só aqui: os outros subcomandos não dependem da cena
     try:
@@ -743,27 +745,28 @@ def cmd_answer(a):
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Fail(4, f"o registro de perguntas não respondeu: {type(exc).__name__}")
 
-    def is_call(key):
-        return scene_calls.call_id(salt, "ask", key) == found[1]
+    def is_call(key, question, closed):
+        return scene_calls.call_id(salt, "ask", scene_calls.ask_ref(key, question, closed)) == found[1]
 
     listed = ask_tool("list", "--tsv")
     rows = scene_calls._rows(listed.stdout.decode("utf-8", "replace"), scene_calls.ASK_HEADER) if listed.returncode == 0 else None
-    if rows is None:
+    try:
+        log = scene_calls.closures()
+    except OSError:
+        log = None
+    if rows is None or log is None:
         raise Fail(4, "o registro de perguntas não pôde ser lido")
-    ask = next((r for r in rows if is_call(r["key"])), None)
+    closed, past = collections.Counter(), False
+    for key, question in log:   # cada fechada tinha o id das que vieram antes dela
+        past = past or is_call(key, question, closed[key])
+        closed[key] += 1
+    ask = next((r for r in rows if is_call(r["key"], r["question"], closed[r["key"]])), None)
+    if ask is None and past:
+        raise Fail(8, "a pergunta deste # já fechou; se a chave foi reservada de novo, o # é outro: nada mudou")
     if ask is None:
-        try:
-            with open(os.path.join(scene_calls.ask_dir(), "resolved.log"), encoding="utf-8", errors="replace") as fh:
-                log = [ln.split("\t") for ln in fh]
-        except OSError:
-            log = []
-        if any(len(ln) > 2 and ln[1] == "fechada" and is_call(ln[2]) for ln in log):
-            raise Fail(8, "a pergunta deste # já fechou: nada mudou")
-        raise Fail(6, "# desconhecido: nenhuma pergunta desta máquina tem esse id")
+        raise Fail(6, "# desconhecido: a pergunta mudou de texto ou de opções, o # é da visão pública ou não é desta máquina")
     if (ask["session"], ask["owner"]) != (me, a.owner):
         raise Fail(7, f"a pergunta {ask['key']} é de {ask['owner']} (sessão {ask['session']}): leve o id do sinal a ela")
-    if led["delivered_at"] < ask["since"]:   # a chave que fechou e foi reservada de novo tem o mesmo #
-        raise Fail(8, f"o recado é anterior à reserva de agora de {ask['key']}: ele responde à que já fechou")
     declared = OPTIONS_RE.search(ask["question"])
     if not declared:
         raise Fail(9, f"a pergunta {ask['key']} não declarou opções (claim --options): leia o recado e feche com o release")
@@ -771,10 +774,10 @@ def cmd_answer(a):
     chosen = next((o for o in options if o.casefold() == (found[2] or "").strip().casefold()), None)
     if chosen is None:   # o erro não repete o texto do recado
         raise Fail(9, f"o texto não é, sozinho, uma das opções de {ask['key']} ({' | '.join(options)}): leia o recado")
-    done = ask_tool("release", ask["key"], "--owner", a.owner, "--session", me, "--resolution",
+    done = ask_tool("release", ask["key"], "--owner", a.owner, "--session", me, "--if-question", ask["question"], "--resolution",
                     f"escolha pela tela 3D: {chosen} ({led['id']}); não vale como autorização")
     if done.returncode:   # outra chamada fechou ou assumiu entre a leitura e aqui
-        raise Fail({3: 7, 4: 8}.get(done.returncode, 4), f"a reserva de {ask['key']} não fechou: ela mudou de dona, já fechou ou não se grava")
+        raise Fail({3: 7, 4: 8, 5: 6}.get(done.returncode, 4), f"a reserva de {ask['key']} não fechou: mudou de dona ou de texto, já fechou ou o log não grava")
     return {"ok": True, "id": led["id"], "closed": True, "key": ask["key"], "choice": chosen, "note": NOT_AUTHORIZATION}
 
 
@@ -959,7 +962,12 @@ def answer_cases(case, base, base_vars):
     utils, key = os.path.join(CORE, ".claude", "utils"), "repo-src#Q_X"
     t0 = int(dt.datetime(2026, 12, 22, 12, tzinfo=dt.timezone.utc).timestamp())   # a hora do SESSION_SIGNAL_NOW da bancada
     good = "5a" * 32
-    cid = hmac.new(bytes.fromhex(good), f"ask|{key}".encode(), hashlib.sha256).hexdigest()[:16]
+
+    def call(question="qual? [opções: A | B]", closed=0, view=""):
+        """O # da pergunta, recalculado sem o código da cena."""
+        return hmac.new(bytes.fromhex(good), f"{view}ask|{json.dumps([key, question, closed])}".encode(), hashlib.sha256).hexdigest()[:16]
+
+    cid = call()
 
     def tree(name, file=None, old="", new=""):
         root = os.path.join(base, "answer-" + name)
@@ -1027,8 +1035,14 @@ def answer_cases(case, base, base_vars):
             try:
                 with open(os.path.join(self.asks, "resolved.log"), encoding="utf-8") as fh:
                     return fh.read()
-            except FileNotFoundError:
+            except OSError:
                 return ""
+
+        def code_id(self):
+            """O # da pergunta de ready(), pelo código desta árvore: no mutante, é o que a cena dele mostraria."""
+            return self.run(sys.executable, "-I", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import scene_calls as C\n"
+                            "print(C.call_id(C.read_salt(), 'ask', C.ask_ref(*sys.argv[2:4], 0)), end='')",
+                            os.path.join(self.utils, "scene"), key, "qual? [opções: A | B]").stdout
 
         def shared(self, before=""):
             """O sal que uma cena usaria, noutro processo: (é o do arquivo?, o sal, o stderr)."""
@@ -1036,11 +1050,11 @@ def answer_cases(case, base, base_vars):
                          + "s = C.shared_salt(); print(s is not C.SALT, s.hex())", os.path.join(self.utils, "scene"))
             return (*r.stdout.split(), r.stderr)
 
-        def served_ids(self):
+        def served_ids(self, *flags):
             """Os ids das perguntas no /api/state de um servidor de verdade, que sobe e cai aqui."""
             scene = os.path.join(self.utils, "scene")
             srv = subprocess.Popen([sys.executable, "-I", os.path.join(scene, "scene_server.py"), "--scene", os.path.join(scene, "demo", "scene.demo.yaml"),
-                                    "--tsv", os.path.join(scene, "demo", "pulse-latest.demo.tsv"), "--port", "0"],
+                                    "--tsv", os.path.join(scene, "demo", "pulse-latest.demo.tsv"), "--port", "0", *flags],
                                    env=self.vars, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
             try:
                 url = re.search(r"http://127\.0\.0\.1:\d+/", srv.stdout.readline())[0]
@@ -1091,8 +1105,75 @@ def answer_cases(case, base, base_vars):
         return first[0] == 0 and again[0] == 8 and "já fechou" in again[1]["error"] and b.log().count("fechada") == 1
 
     def reopened(root):
-        b = ready(root, ONION_ASK_NOW=str(t0 + 60))
-        return refused(b, b.answer(f"#{cid}\nA"), 8, "anterior")
+        b = ready(root)   # tudo no mesmo segundo do relógio da bancada, e com o mesmo texto
+        old = b.send(f"#{cid}\nA")
+        shut = b.ask("release", key, "--owner", "core", "--session", "s-me")
+        again = b.claim()
+        got = b.signal("answer", old, "--owner", "core")
+        return shut == again == 0 and got[0] == 8 and "já fechou" in got[1]["error"] and b.is_open() and b.log().count("fechada") == 1 \
+            and b.answer(f"#{call(closed=1)}\nA")[0] == 0
+
+    def reworded(root):
+        for more in (("--question", "Apagar a PRODUÇÃO?", "--options", "A|B"), ("--options", "A|C")):
+            b = ready(root)
+            old = b.send(f"#{b.code_id()}\nA")
+            if b.claim(*more) != 0 or not refused(b, b.signal("answer", old, "--owner", "core"), 6, "mudou de texto"):
+                return False
+        return True
+
+    def renewed(root):
+        b = ready(root)
+        old = b.send(f"#{cid}\nA")
+        return b.ask("claim", key, "--owner", "core", "--session", "s-me", "--ttl-hours", "48", ONION_ASK_NOW=str(t0 + 600)) == 0 \
+            and b.signal("answer", old, "--owner", "core")[0] == 0
+
+    def swapped(root):
+        b = ready(root)
+        args = ("release", key, "--owner", "core", "--session", "s-me", "--if-question")
+        return b.ask(*args, "outra?") == 5 and b.is_open() and not b.log() and b.ask(*args, "qual? [opções: A | B]") == 0
+
+    def unwritten(root):
+        b = ready(root)
+        os.symlink("/dev/full", os.path.join(b.asks, "resolved.log"))
+        full = b.ask("release", key, "--owner", "core", "--session", "s-me") == 2 and b.is_open()
+        os.unlink(os.path.join(b.asks, "resolved.log"))
+        return full
+
+    def unlogged(root):
+        b = ready(root)
+        with open(os.path.join(b.asks, "resolved.log"), "w"):
+            pass
+        os.chmod(os.path.join(b.asks, "resolved.log"), 0o400)
+        return refused(b, b.answer(f"#{cid}\nA"), 4, "o log não grava")
+
+    def untaken(root):
+        b = ready(root)
+        os.symlink("/dev/full", os.path.join(b.asks, "resolved.log"))
+        late = b.ask("claim", key, "--owner", "x", "--session", "s-x", "--takeover", ONION_ASK_NOW=str(t0 + 10**6))
+        with open(os.path.join(b.asks, key + ".ask"), encoding="utf-8") as fh:
+            return late == 2 and "\ts-me\t" in fh.read()
+
+    def blind_log(root):
+        b = ready(root)
+        os.mkdir(os.path.join(b.asks, "resolved.log"))   # não se lê: a conta de fechadas é desconhecida, não zero
+        return refused(b, b.answer(f"#{cid}\nA"), 4, "não pôde ser lido") and b.served_ids() == []
+
+    def public(root):
+        b = ready(root)
+        b.ask("claim", "demo-hub#Q_X", "--owner", "core", "--session", "s-me", "--question", "qual?", "--options", "A|B")
+        seen, op = b.served_ids(), b.served_ids("--operator")
+        return len(seen) == len(op) == 2 and not set(seen) & set(op) and call(view="public|") in seen and cid in op \
+            and all(refused(b, b.answer(f"#{i}\nA"), 6, "visão pública") for i in seen)
+
+    def expired(root):
+        b = ready(root)
+        sig = b.send(f"#{cid}\nA")
+        b.vars["SESSION_SIGNAL_NOW"] = "2026-12-23T13:00:00Z"
+        return refused(b, b.signal("answer", sig, "--owner", "core"), 10, "venceu")
+
+    def demo_dry(root):
+        b = Box(root)
+        return b.served_ids("--demo") == [] and not os.path.exists(b.calls)
 
     def option(root):
         b = ready(root)
@@ -1104,7 +1185,9 @@ def answer_cases(case, base, base_vars):
 
     def undeclared(root):
         b = ready(root, "--ttl-hours", "1")
-        return refused(b, b.answer(f"#{cid}\nA"), 9, "não declarou opções")
+        c = ready(root, "--question", "[opções: A | B] foi o que sobrou?")
+        return refused(b, b.answer(f"#{call('qual?')}\nA"), 9, "não declarou opções") \
+            and refused(c, c.answer(f"#{call('[opções: A | B] foi o que sobrou?')}\nA"), 9, "não declarou opções")
 
     def no_hash(root):
         b = ready(root)
@@ -1148,6 +1231,18 @@ def answer_cases(case, base, base_vars):
                 and "o sal guardado não serve" in err and (before.st_ino, before.st_mode, before.st_mtime_ns) == (after.st_ino, after.st_mode, after.st_mtime_ns)
         return check
 
+    def alien_salt(root):
+        b = Box(root).put_salt()
+        own, value, err = b.shared("C.os.geteuid = lambda: 1\n")
+        return own == "False" and value != good and "comum do dono" in err
+
+    def odd_salt(root):
+        b = Box(root).put_salt()
+        os.unlink(b.salt)
+        os.mkfifo(b.salt, 0o600)
+        own, _, err = b.shared()
+        return own == "False" and "comum do dono" in err
+
     def two_scenes(root):
         b = Box(root)
         with ThreadPoolExecutor(6) as pool:
@@ -1165,13 +1260,23 @@ def answer_cases(case, base, base_vars):
     def restart(root):
         b = Box(root)
         b.ask("claim", "demo-hub#Q_X", "--owner", "core", "--session", "s-me", "--question", "qual?", "--options", "A|B")
-        first, second = b.served_ids(), b.served_ids()
+        first, second = b.served_ids("--operator"), b.served_ids("--operator")
         return len(first) == 1 and first == second and b.answer(f"#{first[0]}\nA")[1].get("key") == "demo-hub#Q_X"
 
     def options_form(root):
         b = Box(root)
-        bad = [("--options", o) for o in ("A", "A|", "A|[B]", "|".join("ABCDEFGHIJ"), "")]
+        bad = [("--options", o) for o in ("A", "A|", "A|[B]", "|".join("ABCDEFGHIJ"), "", " A|B")]
         return all(b.claim(*more) == 2 for more in bad) and not b.is_open() and b.claim("--options", "Sim, já|Não") == 0
+
+    def bad_options(*bad):
+        def check(root):
+            b = Box(root)
+            return all(b.claim("--options", o, LC_ALL="C") == 2 for o in bad) and not b.is_open()
+        return check
+
+    def control(root):
+        b = Box(root)
+        return b.claim("--question", "a\x1b[31m?") == 2 and not b.is_open() and b.claim("--question", "a\nb?") == 0
 
     def options_long(root):
         b = Box(root)
@@ -1183,16 +1288,32 @@ def answer_cases(case, base, base_vars):
         ("a escolha fecha a reserva e vai ao log, sem valer como autorização", closes,
          [(sig_py, "({led['id']}); não vale como autorização", "({led['id']})"), (sig_py, '"choice": chosen, "note": NOT_AUTHORIZATION', '"choice": chosen, "note": ""')]),
         ("o sinal já em _processed/ também se lê", processed, [(sig_py, 'os.path.join(folder, "_processed", name)', "os.path.join(folder, name)")]),
-        ("# desconhecido recusa rc 6", unknown, [(sig_py, 'if is_call(r["key"])), None)', "if True), None)")]),
+        ("# desconhecido recusa rc 6", unknown, [(sig_py, 'if is_call(r["key"], r["question"], closed[r["key"]])), None)', "if True), None)")]),
         ("reserva de outra sessão recusa rc 7 e diz a dona", foreign, [(sig_py, "!= (me, a.owner):", '!= (ask["session"], a.owner):')]),
         ("outro nome na mesma sessão recusa rc 7", other_name, [(sig_py, "!= (me, a.owner):", '!= (me, ask["owner"]):')]),
-        ("pergunta já fechada recusa rc 8, e o log fica com uma linha", closed, [(sig_py, 'ln[1] == "fechada"', 'ln[1] == "x"')]),
-        ("recado anterior à reserva de agora recusa rc 8", reopened, [(sig_py, 'if led["delivered_at"] < ask["since"]:', "if False:")]),
+        ("pergunta já fechada recusa rc 8, e o log fica com uma linha", closed, [(sig_py, "if ask is None and past:", "if False:")]),
+        ("solta e refeita no mesmo segundo, com o mesmo texto: o recado antigo recusa rc 8, e o # novo fecha", reopened,
+         [(calls_py, "json.dumps([key, question, closed])", "json.dumps([key, question, 0])")]),
+        ("renovada com outro texto ou outras opções: o recado antigo recusa rc 6", reworded,
+         [(calls_py, "json.dumps([key, question, closed])", 'json.dumps([key, "", closed])')]),
+        ("renovar só o prazo mantém o #", renewed, [(ask_sh, '"${question:-${QUESTION}}"\n          echo "maestro-ask: RENOVADA', '"${question}"\n          echo "maestro-ask: RENOVADA')]),
+        ("a pergunta que muda entre a leitura e o fechamento não fecha: release rc 5", swapped, [(ask_sh, '[ "${QUESTION}" != "${only}" ]', "false")]),
+        ("release sem gravar o log recusa rc 2, e a reserva fica", unwritten,
+         [(ask_sh, '|| die2 "não gravei no resolved.log (E/S) — ${key} segue reservada"', "|| true")]),
+        ("answer com o log sem escrita recusa rc 4, nunca closed", unlogged, [(sig_py, "if done.returncode:", "if False:")]),
+        ("takeover sem gravar o log recusa rc 2, e a dona fica", untaken,
+         [(ask_sh, '|| die2 "não gravei no resolved.log (E/S) — a reserva segue com ${OWNER}"', "|| true")]),
+        ("log que não se lê: nem # na cena nem fechamento", blind_log,
+         [(sig_py, "    except OSError:\n        log = None", "    except OSError:\n        log = []"),
+          (calls_py, "for key, _ in closures())", "for key, _ in (closures() if os.path.isfile(os.path.join(ask_dir(), 'resolved.log')) else []))")]),
+        ("o # da visão pública é outro e não fecha nada", public, [(calls_py, "public=not operator", "public=False")]),
+        ("recado vencido recusa rc 10", expired, [(sig_py, "    if past_deadline(led):\n        raise Fail(10,", "    if False:\n        raise Fail(10,")]),
+        ("a cena --demo não grava sal", demo_dry, [(srv_py, "scene_calls.SALT if demo else scene_calls.shared_salt()", "scene_calls.shared_salt()")]),
         ("opção inexistente, ou só o #, recusa rc 9", option, [(sig_py, "if chosen is None:", "if False:")]),
         ("opção com ressalva recusa rc 9: não é a escolha", option_only,
          [(sig_py, 'if o.casefold() == (found[2] or "").strip().casefold())', 'if (found[2] or "").strip().casefold().startswith(o.casefold()))')]),
         ("pergunta sem opções declaradas recusa rc 9", undeclared,
-         [(sig_py, 'OPTIONS_RE.search(ask["question"])', 'OPTIONS_RE.search(ask["question"]) or ("", "A|B")')]),
+         [(sig_py, 'OPTIONS_RE.search(ask["question"])', 'OPTIONS_RE.search(ask["question"]) or ("", "A|B")'), (sig_py, '([^\\[\\]]+)\\]$")', '([^\\[\\]]+)\\]")')]),
         ("recado sem # no começo só avisa, e nada muda", no_hash, [(sig_py, 'r"#([0-9a-f]{16})', 'r"#?([0-9a-f]{16})')]),
         ("texto hostil não vira comando, caminho nem opção, e não volta no erro", hostile,
          [(sig_py, "({' | '.join(options)}): leia o recado", "({found[2]}): leia o recado")]),
@@ -1201,11 +1322,18 @@ def answer_cases(case, base, base_vars):
         ("sal com permissão frouxa não é usado nem trocado, e a cena avisa", bad_salt("loose"), [(calls_py, "stat.S_IMODE(st.st_mode) & 0o177", "False")]),
         ("sal que é symlink não é usado nem trocado, e a cena avisa", bad_salt("link"), [(calls_py, "os.O_NOFOLLOW | os.O_RDONLY", "os.O_RDONLY")]),
         ("sal de conteúdo torto não é usado nem trocado, e a cena avisa", bad_salt("torn"), [(calls_py, "if not SALT_RE.fullmatch(raw):", "if False:")]),
+        ("sal de outro dono não é usado, e a cena avisa", alien_salt, [(calls_py, " or st.st_uid != os.geteuid()", "")]),
+        ("sal que não é arquivo comum não é usado, e a cena avisa", odd_salt, [(calls_py, "not stat.S_ISREG(st.st_mode) or st.st_uid", "st.st_uid")]),
         ("cenas que sobem juntas ficam com o mesmo sal, 0600, sem resto", two_scenes, [(calls_py, "os.link(tmp, salt_path())", "os.replace(tmp, salt_path())")]),
         ("o mesmo pedido mantém o id depois de a cena reiniciar, e o answer o fecha", restart,
          [(srv_py, "scene_calls.SALT if demo else scene_calls.shared_salt()", "scene_calls.SALT")]),
-        ("--options fora da forma recusa rc 2", options_form, [(ask_sh, '[[ "${options}" =~ ${opt_re} ]] || die2', "true || die2")]),
-        ("--options que a tela cortaria recusa rc 2", options_long, [(ask_sh, '[ "${#question}" -le 300 ]', "true")]),
+        ("--options fora da forma recusa rc 2", options_form, [(ask_sh, "if not 2 <= len(options) <= 9:", "if False:"), (ask_sh, "o != o.strip() or ", "")]),
+        ("--options repetida, mesmo só na caixa, recusa rc 2", bad_options("A|A", "Não|NÃO|C"), [(ask_sh, ".casefold() for o in", " for o in")]),
+        ("--options com espaço duplo recusa rc 2", bad_options("A  x|B"), [(ask_sh, ' or "  " in o', "")]),
+        ("--options com controle ou invisível recusa rc 2", bad_options("A\x1b|B", "A\u200b|B", "A\u3164|B"),
+         [(ask_sh, 'if not (question + "".join(options)).isprintable() or ', "if "), (ask_sh, ' or hidden.search("".join(options))', "")]),
+        ("pergunta com caractere de controle recusa rc 2", control, [(ask_sh, '[[ "${question}" != *[[:cntrl:]]* ]]', "true")]),
+        ("--options que a tela cortaria recusa rc 2", options_long, [(ask_sh, '+ "]") > 300', '+ "]") > 9999')]),
     ]
     if os.geteuid():   # o root lê tudo
         table.append(("sal que não se pode ler não é usado, e a cena avisa", bad_salt("closed"),

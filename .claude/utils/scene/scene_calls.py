@@ -19,13 +19,16 @@ Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.sc
   - pergunta vencida sai `unconfirmed`; sessão ociosa com fila pronta não entra (é da batuta);
   - `id` é opaco: HMAC com sal. Um hash simples de «repo#número» se adivinha por tentativa. No servidor o sal é o do arquivo
     call-id-salt (0600, na pasta do censo), e o mesmo pedido mantém o id depois de reiniciar (KG-vps-612). Sem poder usar o
-    arquivo, o servidor diz isso no stderr e usa um sal do processo, como este comando sempre faz: aí o id não dura;
+    arquivo, o servidor diz isso no stderr e usa um sal do processo, como este comando sempre faz: aí o id não dura. O id da
+    pergunta sai do texto dela e de quantas vezes a chave já fechou: muda se o texto ou as opções mudam, e se ela é solta e
+    refeita; renovar só o prazo não o muda. O da visão pública é outro, e não fecha nada (session_signal.py answer);
   - a visão pública é o PADRÃO: sem `label`, sem estação gerada pelo discover (o id dela é o nome do repo) e com a outra
     máquina como `machine-1`. A do operador (`--operator`) leva os três. O `since` do PR sai arredondado à hora na pública:
     ao segundo, num repo público, ele permitiria achar o PR. O `--operator` só rege este bloco, não o resto do /api/state.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
+import collections
 import contextlib
 import copy
 import datetime as _dt
@@ -148,6 +151,24 @@ def ask_dir():
     return os.environ.get("ONION_ASK_DIR") or os.path.join(state, "onion", "maestro-asks")
 
 
+def closures():
+    """As perguntas já fechadas, em ordem: (chave, pergunta) de cada linha «fechada» do resolved.log. OSError se ele não se lê."""
+    try:
+        fd = os.open(os.path.join(ask_dir(), "resolved.log"), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return []
+    with os.fdopen(fd, encoding="utf-8", errors="replace", newline="\n") as fh:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("not a regular file")
+        rows = [ln.rstrip("\n").split("\t") for ln in fh]
+    return [(r[2], r[4]) for r in rows if len(r) > 4 and r[1] == "fechada"]
+
+
+def ask_ref(key, question, closed):
+    """O que identifica uma pergunta: a chave, o texto com as opções e quantas vezes a chave já tinha fechado."""
+    return json.dumps([key, question, closed])
+
+
 def wait_dir():
     """O mesmo caminho que o hook lib/session-waiting.py calcula."""
     state = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
@@ -184,6 +205,7 @@ def read_asks(now):
     try:
         run = subprocess.run(["bash", ASK_TOOL, "list", "--tsv"], capture_output=True, timeout=10)
         rows = _rows(run.stdout.decode("utf-8"), ASK_HEADER) if run.returncode == 0 else None
+        closed = collections.Counter(key for key, _ in closures())
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         rows = None
     if rows is None:
@@ -194,7 +216,7 @@ def read_asks(now):
         if state is None or not ISO_RE.fullmatch(r["since"]) or not ISO_RE.fullmatch(r["deadline"]):
             bad += 1
             continue
-        items.append({"kind": "ask", "ref": r["key"], "repo": r["key"].partition("#")[0], "since": r["since"], "state": state,
+        items.append({"kind": "ask", "ref": ask_ref(r["key"], r["question"], closed[r["key"]]), "repo": r["key"].partition("#")[0], "since": r["since"], "state": state,
                       "label": clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)})   # a pergunta sem a chave: ela não diz nada a quem responde
     status, reason = ("degraded", f"{bad} pergunta(s) fora da forma") if bad else ("measured", "")
     return _source("ask", status, reason, pulse._iso(now), 0), items
@@ -437,8 +459,8 @@ def seat_of(repo, scene, result, operator):
     return (station, [f[2] for f in found]) if declared or operator else (None, [])
 
 
-def call_id(salt, kind, ref):
-    return hmac.new(salt, f"{kind}|{ref}".encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16]
+def call_id(salt, kind, ref, public=False):
+    return hmac.new(salt, f"{'public|' if public else ''}{kind}|{ref}".encode("utf-8", "surrogatepass"), hashlib.sha256).hexdigest()[:16]
 
 
 def unmeasured(reason):
@@ -468,7 +490,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         if seats is not None and it["kind"] in fresh and it["state"] == "open":
             here = [i for i in by_id if i in ids]   # um ator por pedido: o primeiro do repo com sessão viva
             seats.update([next((i for i in here if by_id[i].get("class") not in (None, "UNREACHABLE")), here[0])] if here else [])
-        out = {"id": call_id(salt, it["kind"], it["ref"]),
+        out = {"id": call_id(salt, it["kind"], it["ref"], public=not operator),
                "kind": it["kind"], "station": station,
                "since": it["since"], "state": it["state"]}
         if operator:

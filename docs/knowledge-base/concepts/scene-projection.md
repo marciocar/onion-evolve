@@ -463,8 +463,12 @@ pelo id. São dois tipos:
 
   A escolha vai ao `resolved.log`. Ela **não vale como autorização**: o comando não sela grafo nem executa ato. Recado sem `#`
   só avisa (rc 0, `closed: false`). As recusas não mudam nada: 6 `#` desconhecido, 7 reserva de outra sessão ou de outro
-  nome, 8 pergunta já fechada (ou reservada de novo depois do recado), 9 texto que não é, sozinho, uma das opções, ou
-  pergunta sem `--options`. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
+  nome, 8 pergunta já fechada (mesmo que a chave esteja reservada de novo), 9 texto que não é, sozinho, uma das opções, ou
+  pergunta sem `--options`, 10 recado vencido, 4 registro ou log que não se lê ou não se grava. O `#` muda se o texto ou as
+  opções mudam e se a pergunta é solta e refeita; renovar só o prazo não o muda. O `#` da visão pública (sem `--operator`)
+  não fecha nada. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
+- **Limites do `answer`:** quem apaga o `resolved.log` zera a conta que separa uma pergunta da anterior de mesmo texto. O sal com
+  outro nome apontando para ele (hardlink), ou numa pasta aberta a outros usuários, é aceito sem aviso.
 - **Limite:** o sinal vai à caixa do repo. Com duas sessões abertas no mesmo repo, as duas podem vê-lo, e vale a
   primeira resposta.
 
@@ -475,7 +479,7 @@ Uma cena com salas de máquinas diferentes declara uma fonte por máquina. A que
 
 ```yaml
 sources:
-  local:    {adapter: baton-pulse, stale_after: 1500, title: "Mirante"}
+  local:    {adapter: baton-pulse, stale_after: 1500, title: "Área da VPS"}
   notebook: {adapter: baton-pulse, stale_after: 1500, title: "Oficina", machine: notebook}
 discover: {source: [local, notebook], kind: session, key: repo, room_by: host, ...}
 ```
