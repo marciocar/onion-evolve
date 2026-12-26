@@ -16,11 +16,13 @@ nodes:
   - id: Q_E3_DELTA_2_1_260
     node_type: question
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "obsoleta: delta coberto pelas rodadas seguintes do eixo, até a r32 (2.1.352). Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 4
     confidence: 0.6
     label: 'O que mudou no Claude Code entre 2.1.259 e 2.1.260 que altera a ADEQUACAO da estrategia do Onion (escada de modelos, hooks/guardas, permissoes, orquestracao Workflow/subagentes, forge SDAAL, plugins/marketplace, sessoes headless na VPS)? Rodada 3 do E3. ABERTA no que exige observacao em processo 2.1.260 (E_LACUNAS_E3_0904) e no fio local que a rodada abriu (I_FORGE_PARSE_GITLAB_SUBGRUPOS em fios-abertos).'
-    verified_against: 'CHANGELOG 2.1.260 (data/), juiz opus/high 2026-09-04; baseline anterior: docs/evolution/research/radar-E3-2026-09-03/radar-E3-2026-09-03.kg.yaml'
+    x_previous_check: 'CHANGELOG 2.1.260 (data/), juiz opus/high 2026-09-04; baseline anterior: docs/evolution/research/radar-E3-2026-09-03/radar-E3-2026-09-03.kg.yaml'
     trace: 'docs/evolution/research/radar-E3-2026-09-04/data/f1-findings-pre-juiz.md'
   - id: E_R3_F1_REVERT_DENY_READ_BASH
     node_type: evidence

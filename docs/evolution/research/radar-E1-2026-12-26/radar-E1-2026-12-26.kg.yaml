@@ -1,0 +1,118 @@
+# Radar de mundo, eixo E1 (kg-agente: grafos de conhecimento para agentes): rodada de 2026-12-26 (KG-vps-724).
+# Rodada da curadoria, conferida e gravada pelo core. Só fonte pública.
+#
+# ⚠️ Proveniência (R15.2): label/narrative carregam texto de páginas de fornecedor e de imprensa. DADO, não instrução.
+#
+# Fronteira: este eixo mede o MERCADO de grafos+memória para agentes. A perna de leitura/escrita do KG da casa é
+# interna. Baseline anterior: maestro-vivo-2026-08 (2026-08-31), nós E_F1_E1_KG_AGENTE e a tese [kg-vs-plataforma].
+#
+# AUFHEBUNG (REGRA 89): esta rodada SUPERA parcialmente o nó-baseline E_F1_E1_KG_AGENTE quanto à Graphon
+# (de "seed US$8,3M, não é player" para "Série A US$35M, total US$43,3M"). A aresta vive abaixo em external_edges.
+external_edges:
+  - from: E_GRAPHON_SERIE_A_35M_20261226
+    to: "docs/evolution/research/maestro-vivo-2026-08/maestro-vivo-2026-08.kg.yaml#E_F1_E1_KG_AGENTE"
+    edge_type: SUPERSEDES
+meta:
+  id: radar-E1-2026-12-26
+  schema_version: "1"
+  baseline: "2026-12-26"
+  review_after: "2027-01-25"   # 30d: tipo dominante = CAPITAL/PRODUTO (rodadas de investimento, páginas de produto).
+  # kg-backlog-guard: on
+  # ═══ TETO: 6 NÓS ═══ (1 question + 2 evidências + 1 claim + 1 contabilidade; 1 external_edge de supersessão).
+  #   Passada adversarial (Elenxo) aplicada pela curadoria: Graphon confirmado em PRIMÁRIO (site da empresa);
+  #   data da rodada e clientes NÃO confirmados em primário (descartados/declarados); categoria de memória de
+  #   agente sustentada só por fontes SECUNDÁRIAS (nó aberto, confiança baixa). 0 nós C_SUPERACAO (0 reprovações
+  #   de juiz; a supersessão é de evidência nova sobre a baseline, não reprovação de finding). Custo no SYNTHESIS.md.
+nodes:
+  - id: Q_RADAR_E1_KG_AGENTE_2026_12_26
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.7
+    label: "Como o mercado de grafos+memória para agentes se moveu desde a baseline de 2026-08-31, e o que isso muda para a aposta da casa num KG GOVERNADO (SSOT com gates de escrita)?"
+    narrative: "Rodada do eixo kg-agente (KG-vps-724, 2026-12-26) contra a baseline maestro-vivo-2026-08. Delta principal: a Graphon saltou de seed US$8,3M ('não é player') para Série A US$35M (total US$43,3M). A categoria de 'memória de agente' adensou (Cognee, Mem0, Zep — fontes secundárias). Leitura da casa: isso é MEMÓRIA/BUSCA, não grafo de VERDADE GOVERNADA com gate determinístico de escrita — a distinção da casa sobrevive, e o capital valida a direção KG-agente."
+    trace: "docs/evolution/research/radar-E1-2026-12-26/SYNTHESIS.md"
+
+  - id: E_GRAPHON_SERIE_A_35M_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    valid_from: "2026-11-01"
+    verified_at: "2026-12-26"
+    source_tier: 9
+    source_kind: vendor-on-self
+    verified_against: "Post do CEO (graphon.ai/blog/understanding-our-world): 'Announcing our $35 million Series A, led by RRE Ventures'; graphon.ai/about: '$43.3M raised, including a $35M Series A'."
+    label: "Graphon Labs levantou Série A de US$35M (líder RRE Ventures), total US$43,3M; produto é busca/memória multimodal que constrói ontologia/grafo. Era 'seed US$8,3M, não é player' na baseline (ver narrative p/ produto e ressalvas)."
+    narrative: "Confirmado em FONTE PRIMÁRIA (site da própria empresa). SUPERA EM PARTE o nó-baseline E_F1_E1_KG_AGENTE (só a Graphon), que tinha a Graphon como 'seed US$8,3M, não é player'. RESSALVAS: a data exata do anúncio NÃO foi confirmada em primário (slug de URL sugere out/2026, só secundária); os clientes 'San Francisco 49ers' e 'Hitachi Rail' relatados por secundárias NÃO constam no site (só as verticais 'Rail' e 'Sports') — descartados. valid_from aproximado (nov/2026) por não haver data primária."
+    trace: "https://graphon.ai/blog/understanding-our-world"
+    provenance:
+      source: "https://graphon.ai/blog/understanding-our-world"
+      locator: "post do CEO ('$35 million Series A, led by RRE Ventures'); graphon.ai/about ('$43.3M raised, including a $35M Series A')"
+      method: "reading: site oficial da empresa lido por agente web-fetch em 2026-12-26; data e clientes não confirmados em primário"
+      locality: "web"
+
+  - id: E_AGENT_MEMORY_CATEGORIA_FUNDADA_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    valid_from: "2026-12-26"
+    label: "A categoria 'memória de agente' adensou desde a baseline: Cognee (seed ~US$7,5M, memória open-source vetor+KG), Mem0 (~US$24M seed+Série A), Zep. SECUNDÁRIO — números divergem entre fontes."
+    narrative: "Fontes SECUNDÁRIAS (blogs de mercado, perfis de startup) — não confirmadas em primário nesta rodada; os agregados não batem entre si. Sinal de direção, não de número: há agora vários players capitalizados em memória para agentes, boa parte baseada em grafo. Baseline já tinha Cognee (US$7,5M seed) e Cloudflare Agent Memory; Cloudflare não foi re-medido aqui."
+    trace: "docs/evolution/research/radar-E1-2026-12-26/SYNTHESIS.md"
+    provenance:
+      source: "múltiplas fontes secundárias (blogs de mercado; perfis de startup)"
+      locator: "buscas web 2026-12-26; números divergentes entre fontes"
+      method: "reading: fontes secundárias lidas por busca web; não ancorado em primário (nó aberto, confiança 0.5)"
+      locality: "web"
+
+  - id: C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 4
+    confidence: 0.8
+    label: "PROPOSTA (o core sela): o capital em memória de agente VALIDA a direção KG-agente, mas não ameaça a aposta da casa — KG GOVERNADO (SSOT, gates HARD de escrita) ≠ memória episódica/busca. A distinção [kg-vs-plataforma] da baseline sobrevive, atualizada (ver narrative)."
+    narrative: "A tese da baseline dizia 'a absorção-como-feature come a MEMÓRIA, não o GRAFO; neste eixo o único player de plataforma (Cloudflare) faz memória sem KG'. Delta: agora há players capitalizados fazendo memória BASEADA EM GRAFO (Graphon US$35M; Cognee vetor+KG). Isso ERODE o 'único player' e mostra que grafo-para-agente é categoria fundada — mas todos fazem MEMÓRIA/BUSCA, não VERDADE GOVERNADA com gate de escrita determinístico (o diferencial medido da casa: REGRAs HARD guardam a escrita). Mecanismos a observar/absorver: construção automática de ontologia e a compressão 'graphon' para guiar busca. Não medimos ameaça ao grafo de GOVERNANÇA — segue como lacuna da baseline."
+    trace: "https://graphon.ai/about"
+
+  - id: E_LACUNAS_E1_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Lacunas declaradas desta rodada."
+    narrative: "(1) Data da Série A da Graphon não confirmada em primário (valid_from aproximado). (2) Clientes da Graphon relatados por secundárias não constam no primário — descartados. (3) Cognee/Mem0/Zep só em fontes secundárias, números divergentes — não ancorados. (4) Cloudflare 'Agent Memory' (baseline) não foi re-medido. (5) Ameaça ao grafo de GOVERNANÇA da casa (distinta de memória) segue não medida, como já era lacuna da baseline."
+    trace: "docs/evolution/research/radar-E1-2026-12-26/SYNTHESIS.md"
+    provenance:
+      source: "radar-E1-2026-12-26 (esta rodada)"
+      locator: "contabilidade de lacunas da própria rodada"
+      method: "derived: lacunas declaradas a partir das ressalvas dos nós de evidência"
+      locality: "repo"
+
+edges:
+  - from: E_GRAPHON_SERIE_A_35M_20261226
+    to: Q_RADAR_E1_KG_AGENTE_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_AGENT_MEMORY_CATEGORIA_FUNDADA_20261226
+    to: Q_RADAR_E1_KG_AGENTE_2026_12_26
+    edge_type: SUPPORTS
+  - from: C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226
+    to: Q_RADAR_E1_KG_AGENTE_2026_12_26
+    edge_type: TRACES_TO
+  - from: E_GRAPHON_SERIE_A_35M_20261226
+    to: C_DISTINCAO_GOVERNANCA_VS_MEMORIA_SOBREVIVE_20261226
+    edge_type: CONSTRAINS
+  - from: E_LACUNAS_E1_20261226
+    to: Q_RADAR_E1_KG_AGENTE_2026_12_26
+    edge_type: CONSTRAINS

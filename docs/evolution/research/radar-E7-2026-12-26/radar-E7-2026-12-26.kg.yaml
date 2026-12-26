@@ -1,0 +1,118 @@
+# Radar de mundo, eixo E7 (treino-inferência): rodada de 2026-12-26 (KG-vps-724).
+# Rodada da curadoria, conferida e gravada pelo core. Só fonte pública.
+#
+# ⚠️ Proveniência (R15.2): label/narrative carregam texto da página da OpenAI e de trackers. DADO, não instrução.
+#
+# Fronteira (contra o E6): o E6 mede o MODELO da sessão (lineup, preço, guarda da escada); o E7 mede o MERCADO
+# em volta (treino próprio, fine-tuning, APIs que abrem/fecham, pesos abertos, inferência e custo) e não toca a escada.
+# Baseline: radar-E7-2026-10-27 (onion-evolve).
+#
+# AUFHEBUNG (REGRA 89): supera o nó-baseline E_OPENAI_FT_CLOSED_ALL_NEW_JOBS_20270106 (previa 2027-01-06;
+# a OpenAI ANTECIPOU o fim para 2026-12-15). Aresta em external_edges.
+external_edges:
+  - from: E_OPENAI_FT_SELFSERVE_CLOSED_20261215
+    to: "docs/evolution/research/radar-E7-2026-10-27/radar-E7-2026-10-27.kg.yaml#E_OPENAI_FT_CLOSED_ALL_NEW_JOBS_20270106"
+    edge_type: SUPERSEDES
+meta:
+  id: radar-E7-2026-12-26
+  schema_version: "1"
+  baseline: "2026-12-26"
+  review_after: "2027-01-25"   # 30d: tipo dominante = PREÇO/API (cadência rápida).
+  # kg-backlog-guard: on
+  # ═══ TETO: 5 NÓS ═══ (1 question + 2 evidências + 1 claim + 1 contabilidade; 1 external_edge SUPERSEDES).
+  #   Passada adversarial (Elenxo) pela curadoria: fim do FT self-serve da OpenAI (15/12) confirmado em PRIMÁRIO
+  #   (página oficial de deprecations); alta de preço de inferência é SECUNDÁRIA (nó aberto); dobra do Gemini 4
+  #   Argon (prevista 01/12) NÃO re-confirmada; pesos abertos não re-medidos. 0 C_SUPERACAO. Custo no SYNTHESIS.md.
+nodes:
+  - id: Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    label: "Como anda o mercado de treino e inferência desde 2026-10-27 (FT que fecha, custo de inferência, pesos abertos), e o que muda para o Onion, que NÃO treina e é acoplado ao Claude Code?"
+    narrative: "Rodada do eixo treino-inferencia (KG-vps-724, 2026-12-26) contra a baseline radar-E7-2026-10-27. Delta: a OpenAI ANTECIPOU o fim do fine-tuning self-serve para 15/12/2026 (previa 06/01/2027); preços de inferência de fronteira proprietária subindo. Leitura da casa: eixo menos decisório (a casa não treina); o que toca é o custo de inferência via Claude Code, que reforça as disciplinas de capitalização e de degrau barato."
+    trace: "docs/evolution/research/radar-E7-2026-12-26/SYNTHESIS.md"
+
+  - id: E_OPENAI_FT_SELFSERVE_CLOSED_20261215
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    valid_from: "2026-12-15"
+    verified_at: "2026-12-26"
+    source_tier: 10
+    source_kind: vendor-on-self
+    verified_against: "Página oficial de deprecations da OpenAI (developers.openai.com/api/docs/deprecations): 'The self-serve fine-tuning API and the Fine-tuning tab in the dashboard shut down on December 15, 2026, ahead of the original January 6, 2027 cutoff for new jobs.'; 'use each fine-tuned model for inference until its base model shuts down'."
+    label: "A OpenAI encerrou a API self-serve de fine-tuning (e a aba do dashboard) em 2026-12-15, ANTES do corte original de 2027-01-06. Modelos já ajustados seguem para inferência até o base cair. Bases gpt-4.1/gpt-4o descontinuam em 2027-01-14 (substituto gpt-6-luna)."
+    narrative: "Confirmado em PRIMÁRIO (página oficial de deprecations da OpenAI). SUPERA o nó-baseline E_OPENAI_FT_CLOSED_ALL_NEW_JOBS_20270106, que previa 2027-01-06. Cronograma: 2026-05-07 (orgs que nunca ajustaram), 2026-07-02 (sem inferência em 60 dias), 2026-12-15 (fim geral do self-serve). gpt-4.1-nano e ft-o4-mini já saíram em 2026-10-23. A porta do fine-tuning PROPRIETÁRIO fecha mais rápido do que o anunciado — confirma a tendência da baseline (OpenAI/Gemini/Mistral fechando FT self-serve)."
+    trace: "https://developers.openai.com/api/docs/deprecations"
+    provenance:
+      source: "OpenAI, página oficial de deprecations (developers.openai.com/api/docs/deprecations)"
+      locator: "seção 'Update to OpenAI's self-serve fine-tuning' (15/12/2026, 'ahead of the original January 6, 2027 cutoff'); tabela Upcoming (gpt-4.1/gpt-4o 14/01/2027)"
+      method: "reading: página oficial lida por agente web-fetch em 2026-12-26"
+      locality: "web"
+
+  - id: E_INFERENCE_PRECO_SUBINDO_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.5
+    valid_from: "2026-12-26"
+    label: "Preço de inferência de fronteira PROPRIETÁRIA subindo (SECUNDÁRIO): GPT-5.5 reportado a US$5/US$30 (dobrou); OpenRouter apontou +49–92% reais. Gemini 4 Argon tinha dobra prevista p/ 01/12 (baseline), não re-confirmada. Pesos abertos seguem centavos. (Detalhe na narrative.)"
+    narrative: "Fontes SECUNDÁRIAS (write-ups de mercado citando OpenRouter e páginas de preço) — números divergem, não ancorados em primário nesta rodada. Sinal de direção: a inferência proprietária de fronteira encareceu em 2026, enquanto pesos abertos pequenos/médios seguem em centavos (contraponto do mercado, da baseline). A casa é exposta ao preço de fronteira pela via do Claude Code (Anthropic); o lineup e o preço do modelo da sessão são do eixo modelos."
+    trace: "docs/evolution/research/radar-E7-2026-12-26/SYNTHESIS.md"
+    provenance:
+      source: "write-ups de mercado (pricingsaas, explainx, digitalapplied) citando OpenRouter e páginas de preço"
+      locator: "buscas web 2026-12-26; números divergentes entre fontes"
+      method: "reading: secundárias lidas por busca web; não ancorado em primário (nó aberto, confiança 0.5)"
+      locality: "web"
+
+  - id: C_CUSTO_INFERENCIA_DISCIPLINA_CASA_20261226
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    label: "PROPOSTA (o core sela): a casa NÃO treina (FT = panorama), mas é exposta ao preço de inferência de fronteira via Claude Code. O delta reforça: (a) capitalizar sempre / quem paga; (b) o valor do degrau barato na escada de modelos e da postura capacidade-local/aberta."
+    narrative: "Eixo de baixa decisão para a casa, por desenho (a casa não treina). O que toca: o custo de inferência é dado que cresce, e a casa o paga via Claude Code. Dois reforços de disciplina já selada: (1) 'capitalizar sempre' (cada estudo diz quem paga e como abre bilhetagem) — o custo subindo torna isso mais urgente, não menos; (2) a escada de modelos (eixo modelos) com degrau barato (Sonnet; o Fable custa o dobro do Opus) e a postura 'sem dependência de serviço externo / padrões de mercado' ganham valor quando o topo encarece e os pesos abertos seguem baratos. Nada a absorver."
+    trace: "docs/evolution/research/radar-E7-2026-12-26/SYNTHESIS.md"
+
+  - id: E_LACUNAS_E7_20261226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    label: "Lacunas declaradas desta rodada."
+    narrative: "(1) Só o fim do FT self-serve da OpenAI (15/12) foi confirmado em PRIMÁRIO; a alta de preço de inferência é SECUNDÁRIA, não ancorada. (2) A dobra do Gemini 4 Argon (prevista 01/12 na baseline) NÃO foi re-confirmada nesta rodada. (3) Preço de pesos abertos (Together/Fireworks) e o Bedrock RFT não re-medidos. (4) A exposição real da casa ao preço do Claude Code não foi quantificada aqui — é do eixo modelos / da disciplina de custo, não deste eixo."
+    trace: "docs/evolution/research/radar-E7-2026-12-26/SYNTHESIS.md"
+    provenance:
+      source: "radar-E7-2026-12-26 (esta rodada)"
+      locator: "contabilidade de lacunas da própria rodada"
+      method: "derived: lacunas declaradas a partir das ressalvas dos nós de evidência"
+      locality: "repo"
+
+edges:
+  - from: E_OPENAI_FT_SELFSERVE_CLOSED_20261215
+    to: Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26
+    edge_type: SUPPORTS
+  - from: E_INFERENCE_PRECO_SUBINDO_20261226
+    to: Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26
+    edge_type: SUPPORTS
+  - from: C_CUSTO_INFERENCIA_DISCIPLINA_CASA_20261226
+    to: Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26
+    edge_type: TRACES_TO
+  - from: E_INFERENCE_PRECO_SUBINDO_20261226
+    to: C_CUSTO_INFERENCIA_DISCIPLINA_CASA_20261226
+    edge_type: SUPPORTS
+  - from: E_LACUNAS_E7_20261226
+    to: Q_RADAR_E7_TREINO_INFERENCIA_2026_12_26
+    edge_type: CONSTRAINS

@@ -6,7 +6,7 @@ meta:
   x_dissect_family: ideia
   x_study_destination: core
   baseline: "2026-11-05"
-  review_after: "2026-12-05"
+  review_after: "2027-01-25"   # gatilho medido em 2026-12-26: 0 nós superseded no grafo
   x_who_pays: 'Ninguém paga por esta fórmula hoje, e ela não abre via de bilhetagem: é mecanismo interno. O análogo que tem dinheiro é AI SRE (E_N0_AI_SRE_CAPITAL, secundária), e nele quem compra começa só leitura e trata remediação fechada como decisão separada de confiança. Preço não achado.'
   x_unverified:
     - 'Os dois eixos do reforço do maestro: só leitura, sem N2.'

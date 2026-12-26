@@ -96,7 +96,7 @@ nodes:
     status: open
     impact: 4
     confidence: 0.6
-    label: "Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido, e ainda não existe no repo da factory (a factory-notebook procurou em 79 refs em 2026-12-22)."
+    label: "Camada 1, a história do mundo: público, arco, tom e critério de «uau». Contrato world.story.v1: decidido em 2026-12-22, quando ainda não existia no repo da factory; em 2026-12-26 a tela já o usa (E_S5_FUNCTIONS_LIVE_1226)."
     verified_at: "2026-12-22"
     verified_against: "Claude Doc «Personalização total da fábrica: da história ao objeto» (artifact XYsRaYvtdm4hyNU1eCp2Hn, privado do maestro), lido inteiro em 2026-12-22, rev 23; e busca de world.story na onion-factory"
     provenance:
@@ -1216,10 +1216,12 @@ nodes:
   - id: S4_PLAN
     node_type: claim
     plane: DEV
-    status: open
+    status: confirmed
     impact: 5
-    confidence: 0.6
-    label: "Fatia 4: a planta nasce da história: um salão com a Oficina e o Mirante em fileiras, e a sala de controle na frente, ao lado da recepção."
+    confidence: 0.9
+    label: "Fatia 4: a planta nasce da história: um salão com a Oficina e a área da VPS em fileiras, e a sala de controle na frente, ao lado da recepção."
+    verified_at: "2026-12-26"
+    verified_against: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
     provenance:
       source: "sessão onion-evolve-notebook, 2026-12-22"
       locator: "sessão onion-evolve-notebook, 2026-12-22"
@@ -1229,10 +1231,12 @@ nodes:
   - id: S5_STATION
     node_type: claim
     plane: DEV
-    status: open
+    status: confirmed
     impact: 5
-    confidence: 0.6
+    confidence: 0.9
     label: "Fatia 5: cada estação ganha domínio, atividade e narrativa, com herança da história e estado da sessão real."
+    verified_at: "2026-12-26"
+    verified_against: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
     provenance:
       source: "sessão onion-evolve-notebook, 2026-12-22"
       locator: "sessão onion-evolve-notebook, 2026-12-22"
@@ -1458,6 +1462,65 @@ nodes:
       locator: "pergunta com opções feita às 23:49:53 UTC e respondida às 23:52:35 UTC de 2026-12-24: «Que nome a área da VPS e o salão devem ter?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
       locality: "pessoa"
+  - id: E_S4_PLAN_LIVE_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.9
+    label: "A planta da etapa 4 está na tela do maestro: a página serve a onion-oficina-das-camadas (plan.v2), com cinco fileiras desenhadas, nenhuma estação fora e a sala de controle desenhada."
+    narrative: "A planta veio da onion-construction, presa a commit e sha256. A sala de controle tem porta para o salão e dois painéis. O notebook tem a sua fileira, o celular a dele e a VPS três."
+    verified_at: "2026-12-26"
+    verified_against: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
+    evidence_class: measured
+    provenance:
+      source: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
+      locator: "página do maestro (porta 4171) fotografada em 2026-12-26 03:47 UTC, a sala de controle e as cinco fileiras; /api/plan às 03:41 UTC; onion-factory em 687fadf"
+      method: "measurement: duas fotos da página e a resposta dela lida por comando, só GET"
+  - id: E_S5_FUNCTIONS_LIVE_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.85
+    label: "Etapa 5: 14 dos 17 postos da tela têm função, e a frase e a peça de cada um vêm da história (world.story.v1), escolhidas pela função que a cena declara. O texto mudou só no dado, sem código, e o estado de um posto seguiu a sessão real."
+    narrative: "Trocar a frase só no dado da história mudou a ficha do posto, sem código, depois de reiniciar o servidor. O posto da onion-construction passou de trabalhando a ociosa às 04:20:59 UTC, 23 minutos depois da última atividade da sessão (03:57:55): a casa só chama de ociosa quem passa 20 minutos sem atividade. Medida uma transição, de trabalhando a ociosa; a volta não foi medida."
+    verified_at: "2026-12-26"
+    verified_against: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC; e GET /api/plan às 03:41 UTC"
+    evidence_class: measured
+    provenance:
+      source: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC; e GET /api/plan às 03:41 UTC"
+      locator: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC; e GET /api/plan às 03:41 UTC"
+      method: "measurement: respostas das páginas e o estado da sessão registrados por comando, com hora"
+  - id: E_S6_PIECES_LIVE_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 5
+    confidence: 0.85
+    label: "Etapa 6, medida em parte: treze peças próprias do Onion, uma por função, cobrem os 14 postos com função, com dado real. As sete últimas entraram pelos PR 153 a 159 da onion-factory. Falta o critério que fecha a etapa: o maestro ver as imagens sem placa e acertar a maioria."
+    verified_at: "2026-12-26"
+    verified_against: "página do maestro (porta 4171) fotografada em 2026-12-26, das 02:48 às 02:59 UTC, sete peças em oito postos; catálogo da onion-factory em 182da4c"
+    evidence_class: measured
+    provenance:
+      source: "página do maestro (porta 4171) fotografada em 2026-12-26, das 02:48 às 02:59 UTC, sete peças em oito postos; catálogo da onion-factory em 182da4c"
+      locator: "página do maestro (porta 4171) fotografada em 2026-12-26, das 02:48 às 02:59 UTC, sete peças em oito postos; catálogo da onion-factory em 182da4c"
+      method: "measurement: fotos da página e leitura do catálogo"
+  - id: E_LEARN_PIECES_1226
+    node_type: evidence
+    plane: DEV
+    status: confirmed
+    impact: 4
+    confidence: 0.8
+    label: "O que a etapa 6 ensinou: peça nova passa por um ajudante de teste comum; economia se mede numa peça antes de levar às outras; o ganho só aparece com muitos postos iguais; e o posto sem quem o meça diz isso com frase própria."
+    narrative: "(1) Cinco das sete peças reprovaram na primeira leitura por ponto cego do próprio teste, daí o ajudante comum. (2) A ideia óbvia de economia, contorno e traço comuns, não tirou nenhuma chamada de desenho. (3) A tela real tem quase uma peça de cada, então o ganho de postos iguais não aparece nela. (4) Com a frase própria, o posto sem medidor não parece defeito."
+    verified_at: "2026-12-26"
+    verified_against: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
+    evidence_class: measured
+    provenance:
+      source: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
+      locator: "PR 153 a 159 da onion-factory e medidas da onion-factory-notebook no notebook, 2026-12-25 e 2026-12-26 (4 rodadas, 36 postos)"
+      method: "measurement: testes, mutantes e fps com controle; a conclusão é leitura do notebook"
 edges:
   - from: D_FOUR_LAYERS
     to: L1_STORY
@@ -1903,3 +1966,18 @@ edges:
   - from: D_HALL_NAME_SALAO_DA_OFICINA_1224
     to: D_STORY_VPS_AREA_NAME_MIRANTE_1223
     edge_type: SUPERSEDES
+  - from: E_S4_PLAN_LIVE_1226
+    to: S4_PLAN
+    edge_type: SUPPORTS
+  - from: E_S5_FUNCTIONS_LIVE_1226
+    to: S5_STATION
+    edge_type: SUPPORTS
+  - from: E_S6_PIECES_LIVE_1226
+    to: S6_SCENE
+    edge_type: SUPPORTS
+  - from: E_LEARN_PIECES_1226
+    to: S6_SCENE
+    edge_type: SUPPORTS
+  - from: E_LEARN_PIECES_1226
+    to: L4_SCENE
+    edge_type: SUPPORTS

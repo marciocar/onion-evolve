@@ -4,7 +4,7 @@ meta:
   x_dissect_tool: vexa
   x_dissect_against: onion
   baseline: "2026-10-16"
-  review_after: "2026-11-15"   # 30d: ferramenta (cadência da doutrina), o MESMO prazo da dissecação de origem
+  review_after: "2027-01-25"   # gatilho do Teams medido em 2026-12-26: a issue 1795 segue aberta; o portão do Meet espera teste consentido
   # kg-backlog-guard: on
   # ═══ TETO: 4 NÓS. Triagem fechada: cresce quando o portão do Meet for medido ou o gatilho do Teams disparar. ═══
   #

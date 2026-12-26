@@ -18,11 +18,13 @@ nodes:
   - id: Q_E3_DELTA_2_1_259
     node_type: question
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "obsoleta: delta coberto pelas rodadas seguintes do eixo, até a r32 (2.1.352). Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 4
     confidence: 0.6
     label: 'O que mudou no Claude Code entre 2.1.257 e 2.1.259 que altera a ADEQUACAO da estrategia do Onion (tiering, hooks exit 2, orquestracao, forge, MCP, segredos, headless)? Rodada 2 do E3. ABERTA no que depende de medicao humana: o veto do frontmatter model: em sessao interativa NOVA (ver E_LACUNAS).'
-    verified_against: 'CHANGELOG 2.1.258-259 (data/), juiz opus/high 2026-09-03; baseline anterior: docs/evolution/research/radar-E3-2026-09-02/radar-E3-2026-09-02.kg.yaml'
+    x_previous_check: 'CHANGELOG 2.1.258-259 (data/), juiz opus/high 2026-09-03; baseline anterior: docs/evolution/research/radar-E3-2026-09-02/radar-E3-2026-09-02.kg.yaml'
     trace: 'docs/evolution/research/radar-E3-2026-09-03/data/f1-findings-pre-juiz.md'
   - id: E_F1_MODEL_FRONTMATTER_VALE_INTERATIVO
     node_type: evidence

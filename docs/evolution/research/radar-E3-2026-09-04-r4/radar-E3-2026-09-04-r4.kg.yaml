@@ -17,11 +17,13 @@ nodes:
   - id: Q_E3_DELTA_2_1_261
     node_type: question
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "obsoleta: delta coberto pelas rodadas seguintes do eixo, até a r32 (2.1.352). Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 4
     confidence: 0.6
     label: 'O que mudou no Claude Code entre 2.1.260 e 2.1.261 que altera a ADEQUACAO da estrategia do Onion, eixo a eixo contra a baseline: (1) hooks e o exit 2 que compra o acoplamento, (2) plugins/marketplace, (3) escada de modelos, (4) orquestracao, (5) permissoes/seguranca, (6) sessao/contexto, (7) forge/CI e o gate mecanico? Rodada 4 do E3. VEREDITO: o delta e PEQUENO e nao toca evento, matcher, payload nem semantica de exit code de hook — 7 achados, nenhuma acao HARD no core. Fica ABERTA no que exige observacao em processo 2.1.261 e no eixo mercado, que veio sem sinal (E_MERCADO_E3_R4_SEM_SINAL, E_LACUNAS_E3_R4_0904).'
-    verified_against: 'GitHub compare v2.1.260...v2.1.261 + code.claude.com/docs/en/changelog, 2026-09-04; baseline anterior: docs/evolution/research/radar-E3-2026-09-04/radar-E3-2026-09-04.kg.yaml; baseline do eixo: docs/onion/radar-baselines.yaml (E3-claude-code-delta, cc_version 2.1.260)'
+    x_previous_check: 'GitHub compare v2.1.260...v2.1.261 + code.claude.com/docs/en/changelog, 2026-09-04; baseline anterior: docs/evolution/research/radar-E3-2026-09-04/radar-E3-2026-09-04.kg.yaml; baseline do eixo: docs/onion/radar-baselines.yaml (E3-claude-code-delta, cc_version 2.1.260)'
     trace: 'https://github.com/anthropics/claude-code/compare/v2.1.260...v2.1.261 · projeção: docs/evolution/research/radar-E3-2026-09-04-r4/SYNTHESIS.md'
   - id: E_R4_F1_SAIDA_DE_HOOK_PERDIDA_NO_RESUME_CURADA
     node_type: evidence

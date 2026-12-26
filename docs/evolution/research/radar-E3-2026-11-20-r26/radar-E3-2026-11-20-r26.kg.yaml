@@ -99,11 +99,12 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "obsoleta: o binário virou só bytecode na 2.1.339 e o molde do caso (f) não roda nele; o que sobra vive em Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218 (rodada 32). Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 2
     confidence: 0.7
-    verified_at: "2026-11-20"
-    verified_against: "aberta em 2026-11-20 a partir de E_DERIVA_DO_CITED_DIRECTIVE_TROCA_TODAS_AS_LOCAIS_NA_2_1_329_1120"
+    x_previous_check: "aberta em 2026-11-20 a partir de E_DERIVA_DO_CITED_DIRECTIVE_TROCA_TODAS_AS_LOCAIS_NA_2_1_329_1120"
     label: "o molde do caso (f) da família cited_directive trata como curinga todas as locais do parser (n, r e s, além de g e h), e a cópia da guarda é re-carimbada com a extração da 2.1.329"
     narrative: "Issue no Linear: SAC-433 (projeto Onion — core: próximas levas), comentada: o escopo passa de r e s para todas as locais."
   - id: E_CHANNEL_SESSION_VERDE_NA_2_1_329_1120

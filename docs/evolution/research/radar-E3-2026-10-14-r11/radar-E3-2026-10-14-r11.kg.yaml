@@ -113,11 +113,12 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "respondida: _abort_own_rebase em ops/pr-finalize.sh desfaz o rebase que o próprio motor começou (SAC-136). Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 3
     confidence: 0.5
-    verified_at: "2026-10-14"
-    verified_against: "reescopada em 2026-10-14 pelo juiz da r11: lock, merge e sync já respondidos pela leitura do código; fecha quando o _cleanup abortar o rebase em curso, com caso de bancada que mate o pr-finalize --rebase no meio e exija a worktree limpa, e o mutante revertendo a cura"
+    x_previous_check: "reescopada em 2026-10-14 pelo juiz da r11: lock, merge e sync já respondidos pela leitura do código; fecha quando o _cleanup abortar o rebase em curso, com caso de bancada que mate o pr-finalize --rebase no meio e exija a worktree limpa, e o mutante revertendo a cura"
     label: "o _cleanup do pr-finalize deve abortar o rebase que ele mesmo começou, para a morte no meio do --rebase não deixar a worktree em rebase; as demais fases (espera de CI, lock, merge do forge, sync) já se recuperam sozinhas"
     narrative: "Issue SAC-136 no Linear, criada pelo tm.sh em 2026-10-14."
   - id: E_TRANSCRIPT_GRANDE_E_OS_HOOKS_STOP

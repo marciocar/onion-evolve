@@ -4,9 +4,9 @@ meta:
   x_dissect_tool: duolingo-actor
   x_dissect_against: onion-curation
   baseline: "2026-10-26"
-  review_after: "2026-11-15"   # a revisita é a carta do 3º trimestre de 2026, prevista para o início de novembro; depois, trimestral
+  review_after: "2027-02-15"   # a carta do 3º trimestre foi lida em 2026-12-26; a próxima é a do 4º, prevista para fevereiro
   # kg-backlog-guard: on
-  # ═══ TETO: 4 NÓS. Triagem fechada: cresce quando a carta do 3º trimestre for lida na revisita (o 4º é a re-medida de 2026-10-27). ═══
+  # ═══ TETO: 5 NÓS. Triagem fechada: cresce quando a carta do 4º trimestre for lida (o 4º nó é a re-medida de 2026-10-27, o 5º é a carta do 3º). ═══
   #
   # TRIAGEM DO CORE de uma dissecação feita FORA dele: o adotante de curadoria dissecou o Duolingo como
   # empresa (família ator, destino panorama) e propôs COSTURAR ao panorama competitivo do core como ator
@@ -48,8 +48,8 @@ nodes:
     impact: 3
     confidence: 0.5
     x_dissect_level: 3
-    label: "Revisita trimestral: a carta do 3º trimestre de 2026 confirma a orientação do ano, a margem e o descompasso entre uso e reservas, ou a nota cai abaixo do limite e o Duolingo sai do panorama para o parque?"
-    x_gatilho: "reabrir quando a lista de documentos da empresa na SEC (data.sec.gov/submissions/CIK0001562088.json) trouxer um 8-K com o item 2.02 datado depois de 2026-10-01, que é a carta do 3º trimestre; prevista para o início de novembro de 2026. Depois dela, a mesma leitura a cada trimestre."
+    label: "Revisita trimestral: a carta do 4º trimestre de 2026 confirma a orientação do ano, a margem e o descompasso entre uso e reservas, ou a nota cai abaixo do limite e o Duolingo sai do panorama para o parque?"
+    x_gatilho: "reabrir quando a lista de documentos da empresa na SEC (data.sec.gov/submissions/CIK0001562088.json) trouxer um 8-K com o item 2.02 datado depois de 2027-01-01, que é a carta do 4º trimestre; prevista para fevereiro de 2027 (a do 3º foi lida em 2026-12-26). Depois dela, a mesma leitura a cada trimestre."
     trace: "docs/evolution/inbox/_processed/2026-10-26-proposal-duolingo-actor.md"
   - id: D_DUOLINGO_ACTOR_TRIAGEM_1026
     node_type: decision
@@ -91,7 +91,26 @@ nodes:
       method: "measurement: peer-ref-check.sh na origin/main do par e o grafo dela lido por parser, em 2026-10-27"
       locality: "repo"
 
+  - id: E_DUOLINGO_Q3_2026_SEC_1226
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.85
+    valid_from: "2026-11-03"
+    verified_at: "2026-12-26"
+    verified_against: "anexo 99.2 do 8-K de 2026-11-03 (item 2.02), lido pela curadoria em 2026-12-26; a 2ª leitura levou 403 da SEC e bateu os números só por resumo de busca"
+    label: "3º trimestre de 2026 do Duolingo: receita de US$ 309,0 mi (+14%), usuários diários 64,9 mi (+29%), assinantes 13,1 mi (+14%). A margem de EBITDA ajustado caiu de 29,5% para 25,5%. O uso segue crescendo mais que as reservas (+12%); o ator fica no panorama."
+    trace: "https://www.sec.gov/Archives/edgar/data/0001562088/000162828026069474/q3fy26duolingo9-30x26share.htm"
+    provenance:
+      source: "https://www.sec.gov/Archives/edgar/data/0001562088/000162828026069474/q3fy26duolingo9-30x26share.htm"
+      locator: "anexo 99.2, p. 2 e p. 8 (destaques e métricas), p. 20 (reconciliação do EBITDA)"
+      method: "reading: carta aos acionistas lida na SEC pela curadoria"
 edges:
+  - from: E_DUOLINGO_Q3_2026_SEC_1226
+    to: Q_DUOLINGO_REVISITA_CARTA_3T_2026
+    edge_type: SUPPORTS
 
   - from: E_REMEDIDA_DUOLINGO_1027
     to: E_CURADORIA_DUOLINGO_1026

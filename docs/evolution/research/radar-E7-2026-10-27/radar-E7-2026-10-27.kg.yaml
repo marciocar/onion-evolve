@@ -1048,7 +1048,9 @@ nodes:
     node_type: question
     layer: audit
     plane: DEV
-    status: open
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "obsoleta: a baseline foi selada em 2026-10-27 e a rodada de 2026-12-26 já a sucede; as três leituras seguem não feitas. Triagem da SAC-1651, conferida pelo core em 2026-12-26"
     impact: 3
     confidence: 0.5
     label: "Antes de selar a baseline do E7: ler 3 primárias a mais (Hugging Face da Mistral para o ML4, texto da licença OpenMDW 1.1, changelog da Mistral) e escrever, por fonte, a linha medida do que muda para o Onion?"
