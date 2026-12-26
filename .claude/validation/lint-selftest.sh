@@ -63787,7 +63787,7 @@ run_preflight_families_selftests() {
   (
     cd "${d}" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p .claude/validation
-    printf 'run_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  echo b\n}\n' > .claude/validation/lint-selftest.sh
+    printf '[ "${1:-}" = --map ] && { printf "zz\\tzz\\n"; exit 0; }\nrun_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  echo b\n}\n' > .claude/validation/lint-selftest.sh
     git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD
     git checkout -qb pr && sed -i 's/echo b/echo B mudou/' .claude/validation/lint-selftest.sh && git add -A
   ) >/dev/null 2>&1
@@ -64243,7 +64243,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   _pf_a2() {  # <sut> → a saída do seletor no fixture
     local dd; dd="$(mktemp -d)"
     ( cd "${dd}" && git init -q -b main && git config user.email t@t && git config user.name t && mkdir -p .claude/validation \
-      && printf 'run_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  echo b\n}\n' > .claude/validation/lint-selftest.sh \
+      && printf '[ "${1:-}" = --map ] && { printf "zz\\tzz\\n"; exit 0; }\nrun_alfa_selftests() {\n  echo a\n}\nrun_beta_selftests() {\n  cat <<EOF\nfoo() {\n}\nEOF\n  echo b\n}\n' > .claude/validation/lint-selftest.sh \
       && git add -A && git commit -qm base && git update-ref refs/remotes/origin/main HEAD \
       && git checkout -qb pr && sed -i 's/echo b/echo B mudou/' .claude/validation/lint-selftest.sh && git add -A ) >/dev/null 2>&1
     (cd "${dd}" && bash "$1" 2>&1) || true; rm -rf "${dd}"
@@ -64302,26 +64302,32 @@ PYM
       record_pass "preflight-families: (r1-MUT) sem somar as leitoras a scene some — (r1) é load-bearing"
     else record_fail "preflight-families: (r1-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
-  # (r2) só a referência forte entra: exata ou pasta com /; fraca, só nomeada, raiz do domínio e a própria bancada, não
+  # (r2) só a referência forte entra: exata ou pasta com /; fraca, só nomeada e raiz do domínio, não.
+  #   Quem lê a bancada (juiz) entra desde o KG-vps-742: a mutant_positive_control a lê inteira e não era escolhida
   printf '%s\t%s\n' forte .claude/validation/baton-pulse.sh pasta .claude/commands/meta/ raiz .claude/validation/ juiz .claude/validation/lint-selftest.sh > "${_rd}/map.tsv"
   printf '%s\t%s\t%s\n' fraca .claude/validation/baton-pulse.sh weak nomeada .claude/validation/baton-pulse.sh weak-named >> "${_rd}/map.tsv"
   _pr_read "${sut}" .claude/validation/baton-pulse.sh .claude/commands/meta/baton.md .claude/validation/lint-selftest.sh
   _ro="$(tr ',' '\n' <<< "${_ro}" | LC_ALL=C sort | paste -sd, -)"
-  if [ "${_rr}" = 0 ] && [ "${_ro}" = "alfa,forte,pasta,shell_pipefail_robustness" ]; then
-    record_pass "preflight-families: (r2) entra a referência forte (arquivo ou pasta); fraca, só nomeada, raiz do domínio e quem cita a bancada ficam fora"
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "alfa,forte,juiz,pasta,shell_pipefail_robustness" ]; then
+    record_pass "preflight-families: (r2) entra a referência forte (arquivo ou pasta); quem lê a bancada também; fraca, só nomeada e raiz do domínio ficam fora"
   else record_fail "preflight-families: (r2)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r2-MUT2 '-z "${BASE}" -- . | tr' '-z "${BASE}" -- . ":(exclude)${SUT}" | tr'; then
+    _pr_read "${_rm}" .claude/validation/baton-pulse.sh .claude/validation/lint-selftest.sh
+    if [ "${_rr}" = 0 ] && [[ ",${_ro}," == *",forte,"* && ",${_ro}," != *",juiz,"* ]]; then record_pass "preflight-families: (r2-MUT2) com a bancada fora da conta quem a lê some — (r2) é load-bearing"
+    else record_fail "preflight-families: (r2-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
   if _pr_mut r2-MUT '      NF != 2 { next }' '      NF < 2 { next }'; then
     _pr_read "${_rm}" .claude/validation/baton-pulse.sh
     if [[ ",${_ro}," == *",fraca,"* ]]; then record_pass "preflight-families: (r2-MUT) sem olhar a 3ª coluna a fraca entra — (r2) é load-bearing"
     else record_fail "preflight-families: (r2-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   fi
-  # (r3) mapa que falha, mesmo com saída parcial, e mapa vazio ⇒ rc 2, «não medi» e lista nenhuma; o diff só da bancada não o pede
+  # (r3) mapa que falha, mesmo com saída parcial, e mapa vazio ⇒ rc 2, «não medi» e lista nenhuma; o diff só da bancada também o pede (quem a lê sai dele)
   local _r3=""
   echo 1 > "${_rd}/map.rc"; _pr_read "${sut}" lib/a.sh; [ "${_rr}" = 2 ] && [ -z "${_ro}" ] && grep -q 'não medi' "${_rd}/err" || _r3="${_r3} falho(rc=${_rr},[${_ro}])"
-  _pr_read "${sut}" .claude/validation/lint-selftest.sh; [ "${_rr}" = 0 ] || _r3="${_r3} só-bancada(rc=${_rr})"
+  _pr_read "${sut}" .claude/validation/lint-selftest.sh; [ "${_rr}" = 2 ] && [ -z "${_ro}" ] || _r3="${_r3} só-bancada(rc=${_rr})"
   echo 0 > "${_rd}/map.rc"; cp "${_rd}/map.tsv" "${_rd}/map.ok"; : > "${_rd}/map.tsv"
   _pr_read "${sut}" lib/a.sh; [ "${_rr}" = 2 ] && [ -z "${_ro}" ] && grep -q 'não medi' "${_rd}/err" || _r3="${_r3} vazio(rc=${_rr},[${_ro}])"
-  if [ -z "${_r3}" ]; then record_pass "preflight-families: (r3) mapa que falha ou vem vazio ⇒ rc 2, «não medi», sem lista; diff só da bancada não pede o mapa"
+  if [ -z "${_r3}" ]; then record_pass "preflight-families: (r3) mapa que falha ou vem vazio ⇒ rc 2, «não medi», sem lista, inclusive no diff só da bancada"
   else record_fail "preflight-families: (r3)" "${_r3}"; fi
   if _pr_mut r3-MUT 'não medi quem lê os arquivos mudados" >&2; exit 2' 'não medi quem lê os arquivos mudados" >&2'; then
     _pr_read "${_rm}" lib/a.sh
@@ -64336,7 +64342,7 @@ PYM
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,barata,nova,media" ] && grep -q '^preflight-families: fora do teto: cara (1 família(s), 590 s' "${_rd}/err"; then
     record_pass "preflight-families: (r4) 10 + 60 (sem tempo) + 500 cabem nos 600 s; a de 590 sai nomeada em «fora do teto:»"
   else record_fail "preflight-families: (r4)" "rc=${_rr} lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
-  if _pr_mut r4-MUT 'over = (cap >= 0 && s + $1 > cap)' 'over = 0'; then
+  if _pr_mut r4-MUT 'over = (cap[$1] >= 0 && s[$1] + $2 > cap[$1])' 'over = 0'; then
     _pr_read "${_rm}" lib/a.sh
     if [[ ",${_ro}," == *",cara,"* ]] && ! grep -q 'fora do teto' "${_rd}/err"; then record_pass "preflight-families: (r4-MUT) sem o teto a cara entra — (r4) é load-bearing"
     else record_fail "preflight-families: (r4-MUT)" "lista=[${_ro}]"; fi
@@ -64392,6 +64398,55 @@ PYM
     if [[ ",${_ro}," == *",media,"* ]]; then record_pass "preflight-families: (r6-MUT) sem conferir o número a torta conta 0 s e o teto fura — (r6) é load-bearing"
     else record_fail "preflight-families: (r6-MUT)" "lista=[${_ro}]"; fi
   fi
+  # (r8) QUEM CHAMA A AUXILIAR MUDADA (KG-vps-742, 2026-12-26): a auxiliar escrita antes da sua família caía na anterior.
+  #   A bancada do sandbox: _aux é chamada pela beta através da _outer; o heredoc da gama tem um «solta() {» na coluna 0,
+  #   nome que a delta cita sem chamar função nenhuma. (r8c) os tetos são por classe: quem chama não tira vaga de quem lê.
+  _r8_bench() {  # <linha dentro da _aux> <linha dentro do heredoc> → grava a bancada do sandbox
+    { printf '[ "${1:-}" = --map ] && { cat "%s/map.tsv"; exit "$(cat "%s/map.rc")"; }\n' "${_rd}" "${_rd}"
+      printf '%s\n' 'run_alfa_selftests() {' '  echo a' '}' '_aux() {' "  echo $1" '}' '_outer() {' '  _aux' '}' \
+        'run_beta_selftests() {' '  _outer' '}' 'run_gama_selftests() {' '  cat <<'"'EOS'" 'solta() {' "  echo $2" '}' 'EOS' '}' \
+        'run_delta_selftests() {' '  echo solta' '}'; } > "${_rd}/r/.claude/validation/lint-selftest.sh"
+  }
+  _r8_read() {  # <sut> <linha da _aux> <linha do heredoc> [arquivo] → o mesmo contrato do _pr_read
+    _rr=0; ( cd "${_rd}/r" && git reset -q --hard ) >/dev/null 2>&1; _r8_bench "$2" "$3"; [ -z "${4:-}" ] || printf 'y\n' >> "${_rd}/r/$4"
+    _ro="$(cd "${_rd}/r" && git add -A && bash "$1" 2>"${_rd}/err")" || _rr=$?
+  }
+  printf 'zz\tzz\n' > "${_rd}/map.tsv"; _r8_bench x1 y1
+  ( cd "${_rd}/r" && printf 'beta\t500\ncara\t590\njuiz\t290\n' > ops/testing/selftest-family-times.tsv && git add -A && git commit -qm aux \
+    && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+  _r8_read "${sut}" x2 y1
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,beta" ]; then
+    record_pass "preflight-families: (r8) auxiliar mudada escolhe a família que a chama, por outra auxiliar inclusive, além da anterior; as demais ficam fora"
+  else record_fail "preflight-families: (r8)" "rc=${_rr} lista=[${_ro}] stderr=[$(tail -2 "${_rd}/err" | tr '\n' ' ')]"; fi
+  if _pr_mut r8-MUT 'print(",".join(sorted(callers - out)))' 'print("")'; then
+    _r8_read "${_rm}" x2 y1
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8-MUT) sem quem chama, só a família anterior entra e a beta fica fora — (r8) é load-bearing"
+    else record_fail "preflight-families: (r8-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  if _pr_mut r8-MUT2 '            else: todo.append(n)' '            else: pass'; then
+    _r8_read "${_rm}" x2 y1
+    if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa" ]; then record_pass "preflight-families: (r8-MUT2) sem seguir a auxiliar que chama a auxiliar a beta some — (r8) é load-bearing"
+    else record_fail "preflight-families: (r8-MUT2)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  _r8_read "${sut}" x1 y2
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,gama" ]; then
+    record_pass "preflight-families: (r8b) «nome() {» dentro de heredoc não é auxiliar: só a família dona da linha entra"
+  else record_fail "preflight-families: (r8b)" "rc=${_rr} lista=[${_ro}]"; fi
+  if _pr_mut r8b-MUT 'if lines[k].strip() == h.group(1): i = k; break' 'pass'; then
+    _r8_read "${_rm}" x1 y2
+    if [[ ",${_ro}," == *",delta,"* ]]; then record_pass "preflight-families: (r8b-MUT) sem pular o heredoc a delta, que só cita o nome, entra — (r8b) é load-bearing"
+    else record_fail "preflight-families: (r8b-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  printf 'cara\tlib/a.sh\njuiz\t.claude/validation/lint-selftest.sh\n' > "${_rd}/map.tsv"; _r8_read "${sut}" x2 y1 lib/a.sh
+  if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,alfa,beta,juiz,cara" ] && ! grep -q 'fora do teto' "${_rd}/err"; then
+    record_pass "preflight-families: (r8c) tetos por classe: 500 s de quem chama, 290 s de quem lê a bancada e 590 s de quem lê o arquivo cabem juntos"
+  else record_fail "preflight-families: (r8c)" "rc=${_rr} lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
+  if _pr_mut r8c-MUT 'if (!over) s[$1] += $2;' 'if (!over) { s[1] += $2; s[2] += $2; s[3] += $2 };'; then
+    _r8_read "${_rm}" x2 y1 lib/a.sh
+    if [[ ",${_ro}," != *",cara,"* ]] && grep -q 'fora do teto: .*cara' "${_rd}/err"; then record_pass "preflight-families: (r8c-MUT) com um teto só a cara perde a vaga — (r8c) é load-bearing"
+    else record_fail "preflight-families: (r8c-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  unset -f _r8_bench _r8_read
   # (r7) arquivo com aspas no nome não some da conta: a pasta dele chama a leitora
   printf 'pasta\tlib/\n' > "${_rd}/map.tsv"; _pr_read "${sut}" 'lib/a"b.sh'
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "shell_pipefail_robustness,pasta" ]; then record_pass "preflight-families: (r7) arquivo com aspas no nome seleciona quem lê a pasta dele"
