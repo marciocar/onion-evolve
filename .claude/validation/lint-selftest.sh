@@ -30917,12 +30917,16 @@ run_regen_ensure_from_selftests() {
   _archive_staged "${_gd}" .claude/validation
   _gv="${_gd}/.claude/validation"; _gf="${_gd}/resolver.sh"
   sed -n '/^_emitters_of() {/,/^}/p' "${regen}" > "${_gf}"
-  _g_unresolved() {  # <resolvedor> → os baselines que não resolvem exatamente 1 emissor, com a contagem
-    bash -c '. "$1" || exit 9; for b in "$2"/*-baseline.txt; do n="$(_emitters_of "$2" "${b##*/}" | grep -c .)" || true
-      [ "${n}" = 1 ] || printf "%s=%s " "${b##*/}" "${n}"; done' _ "$1" "${_gv}"; }
+  # QUAL script saiu, não só quantos: a prova é o cabeçalho «Gerado por» do próprio baseline, escrito pelo emissor; o que
+  # não o traz (compose-exposure) segue o nome <x>-baseline.txt → <x>-check.sh.
+  _g_unresolved() {  # <resolvedor> → os baselines cujo emissor não é exatamente o esperado, com o que saiu
+    bash -c '. "$1" || exit 9; for b in "$2"/*-baseline.txt; do
+      want="$(sed -nE "1,12s#.*[/ ]([a-z-]+[.]sh)[^>]*--emit-baseline.*#\\1#p" "${b}")"; want="${want%%$'"'\\n'"'*}"; n="${b##*/}"
+      [ -n "${want}" ] || want="${n%-baseline.txt}-check.sh"
+      got="$(_emitters_of "$2" "${n}")"; [ "${got}" = "$2/${want}" ] || printf "%s=[%s] " "${n}" "$(sed "s#.*/##" <<< "${got}" | paste -sd, -)"; done' _ "$1" "${_gv}"; }
   _grc=0; _gbad="$(_g_unresolved "${_gf}")" || _grc=$?
   if [ -s "${_gf}" ] && [ "${_grc}" -eq 0 ] && [ -z "${_gbad}" ] && [ -n "$(find "${_gv}" -maxdepth 1 -name '*-baseline.txt' -print -quit)" ]; then
-    record_pass "regen-ensure-from: (g) todo baseline resolve EXATAMENTE 1 emissor"
+    record_pass "regen-ensure-from: (g) todo baseline resolve EXATAMENTE 1 emissor, e é o script que o cabeçalho do baseline nomeia"
   else record_fail "regen-ensure-from: (g) emissor ambíguo" "rc=${_grc} [${_gbad}] — um script passou a tratar --emit-baseline e citar o baseline de outro, ou um emissor sumiu"; fi
 
   # (g2) o helper inteiro num adotante mínimo: quem só cita não atrapalha; um emissor DE VERDADE a mais ainda reprova
@@ -30930,12 +30934,50 @@ run_regen_ensure_from_selftests() {
     local v="$1/.claude/validation"; mkdir -p "${v}"
     printf 'source_commit: x\nrole: adopted\n' > "$1/.claude/.onion-version"; printf 'core/only.sh\t1\n' > "${v}/demo-baseline.txt"
     printf '#!/usr/bin/env bash\nB=demo-baseline.txt\ncase "${1:-}" in --emit-baseline) echo "meu/alvo.sh 1" ;; esac\n' > "${v}/demo-check.sh"
-    printf '#!/usr/bin/env bash\n# --emit-baseline) em comentario\necho "baixe com «bash x --emit-baseline > demo-baseline.txt»; uso: [--emit-baseline]"\n' > "${v}/talker.sh"; }
+    cat > "${v}/talker.sh" <<'TALK'
+#!/usr/bin/env bash
+# --emit-baseline) em comentario; [ "$1" = --emit-baseline ] tambem
+echo "baixe com «bash x --emit-baseline > demo-baseline.txt»; uso: [--emit-baseline]"
+echo "a catraca não está armada (emita com --emit-baseline)"
+echo "NO-BASELINE (emita com --emit-baseline) e siga"
+MODE=--emit-baseline
+[ -n "${1:-}" ] && MODE=--emit-baseline
+out="$(bash x --emit-baseline)"
+new=$(bash x --emit-baseline) || exit 2
+TALK
+  }
   _g_adopter "${_gd}/one"; _grc=0; _gout="$(bash "${regen}" "${_gd}/one" --emit 2>&1)" || _grc=$?
   if [ "${_grc}" -eq 0 ] && grep -qF 'meu/alvo.sh' "${_gd}/one/.claude/validation/demo-baseline.txt"; then
     record_pass "regen-ensure-from: (g2) script que só cita o baseline não é emissor: o do alvo é emitido, rc 0"
   else record_fail "regen-ensure-from: (g2) script que só cita" "rc=${_grc} ${_gout}"; fi
-  local _gform
+  # cada forma aceita, no emissor ÚNICO: o talker está ao lado, e perder a forma o deixaria escolhido ou daria rc 3
+  local _gform _gn=0 _gmiss=""
+  while IFS= read -r _gform; do
+    [ -n "${_gform}" ] || continue; _gn=$((_gn + 1)); rm -rf "${_gd}/one"; _g_adopter "${_gd}/one"
+    printf '#!/usr/bin/env bash\nB=demo-baseline.txt\n%b\n' "${_gform}" > "${_gd}/one/.claude/validation/demo-check.sh"
+    _gout="$(bash -c '. "$1"; _emitters_of "$2" demo-baseline.txt' _ "${_gf}" "${_gd}/one/.claude/validation")" || true
+    [ "${_gout}" = "${_gd}/one/.claude/validation/demo-check.sh" ] || _gmiss="${_gmiss} «${_gform}»=[${_gout##*/}]"
+  done <<'FORMS'
+case "${1:-}" in "--emit-baseline") echo z ;; esac
+case "$1" in\n  '--emit-baseline' ) echo z ;;\nesac
+case "$1" in\n  --emit | "--emit-baseline" | -e) echo z ;;\nesac
+case "$1" in\n  (--emit-baseline) echo z ;;\nesac
+if [ "${1#x}" = '--emit-baseline' ]; then echo z; fi
+[[ $1 == --emit-baseline ]] && echo z
+[ --emit-baseline = "$1" ] && echo z
+if test "$1" = --emit-baseline; then echo z; fi
+for a in "$@"; do [ -n "$a" -a "$a" = --emit-baseline ] && echo z; done
+FORMS
+  if [ "${_gn}" -eq 9 ] && [ -z "${_gmiss}" ]; then
+    record_pass "regen-ensure-from: (g2b) ${_gn} formas de tratar a flag (aspas, espaço, |, [, [[, test, flag à esquerda) acham o emissor, e só ele"
+  else record_fail "regen-ensure-from: (g2b) forma perdida" "n=${_gn}${_gmiss}"; fi
+  # (g2c) o que o critério perde não escolhe outro: 0 candidatos, rc 3, e o baseline do alvo fica como estava
+  rm -rf "${_gd}/one"; _g_adopter "${_gd}/one"
+  printf '#!/usr/bin/env bash\nB=demo-baseline.txt\npython3 -c "import sys; print(sys.argv)" "$@" # in sys.argv\n' > "${_gd}/one/.claude/validation/demo-check.sh"
+  _grc=0; _gout="$(bash "${regen}" "${_gd}/one" --emit 2>&1)" || _grc=$?
+  if [ "${_grc}" -eq 3 ] && grep -qF 'NÃO resolvido (0 candidatos)' <<< "${_gout}" && grep -qF 'core/only.sh' "${_gd}/one/.claude/validation/demo-baseline.txt"; then
+    record_pass "regen-ensure-from: (g2c) emissor numa forma que o critério não lê: 0 candidatos e rc 3, nunca o script que só cita"
+  else record_fail "regen-ensure-from: (g2c)" "rc=${_grc} ${_gout}"; fi
   for _gform in 'case "${1:-}" in --selftest|--emit-baseline) echo z ;; esac' '[ "${1:-}" = "--emit-baseline" ] && echo z'; do
     rm -rf "${_gd}/two"; _g_adopter "${_gd}/two"
     printf '#!/usr/bin/env bash\nB=demo-baseline.txt\n%s\n' "${_gform}" > "${_gd}/two/.claude/validation/second-check.sh"
@@ -30948,11 +30990,18 @@ run_regen_ensure_from_selftests() {
   # (g-MUT) o critério antigo (basta a string) volta: a ambiguidade reaparece nos baselines de verdade
   cp "${_gf}" "${_gd}/resolver-mut.sh"; _grc=0; _gbad="$(_g_unresolved "${_gd}/resolver-mut.sh")" || _grc=$?
   _mutant_clean_control "regen-ensure-from: (g-MUT0) resolvedor limpo no arquivo do mutante" "$([ "${_grc}" -eq 0 ] && [ -z "${_gbad}" ]; echo $?)" "rc=${_grc} ${_gbad}" || true
-  sed 's/^  local dispatch=.*/  local dispatch=--emit-baseline/' "${_gf}" > "${_gd}/resolver-mut.sh"
+  sed 's/^    grep -qE -e .* || continue$/    grep -qF -e --emit-baseline -- "${s}" || continue/' "${_gf}" > "${_gd}/resolver-mut.sh"
   _gbad="$(_g_unresolved "${_gd}/resolver-mut.sh")" || true
   if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'pipe-verdict-baseline.txt=' <<< "${_gbad}"; then
     record_pass "regen-ensure-from: (g-MUT) com o critério «cita a string» a ambiguidade volta — (g) é load-bearing"
   else record_fail "regen-ensure-from: (g-MUT)" "o critério antigo não mudou o veredito [${_gbad}]"; fi
+  # (g-MUT2) o rótulo depois de qualquer espaço (a 1ª cura de 26/12, reprovada na leitura isolada): a frase volta a contar
+  _g_adopter "${_gd}/mut"
+  sed 's/^  label="^\[\[:space:\]\]\*/  label="(^|[[:space:]])/' "${_gf}" > "${_gd}/resolver-mut.sh"
+  _gout="$(bash -c '. "$1"; _emitters_of "$2" demo-baseline.txt' _ "${_gd}/resolver-mut.sh" "${_gd}/mut/.claude/validation")" || true
+  if ! cmp -s "${_gf}" "${_gd}/resolver-mut.sh" && grep -qF 'talker.sh' <<< "${_gout}" && grep -qF 'demo-check.sh' <<< "${_gout}"; then
+    record_pass "regen-ensure-from: (g-MUT2) rótulo aceito fora do começo da linha: a mensagem vira 2º emissor — (g2) é load-bearing"
+  else record_fail "regen-ensure-from: (g-MUT2)" "a mutação não mordeu [${_gout}]"; fi
   unset -f _g_unresolved _g_adopter
   rm -rf "${_gd}"
 }
