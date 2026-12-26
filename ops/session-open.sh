@@ -35,7 +35,9 @@
 #   · PREFLIGHT na abertura: «este repo merja sozinho? sim|não, e por quê», pela parte estática da catraca do
 #     ops/pr-merge-verified.sh, lida pelo ownership.sh (sem reimplementar aqui).
 #   · COM --resume <id>, A PASTA VEM DO TRANSCRIPT daquele id (ou de --dir), nunca do registro de posse (2026-11-25):
-#     o `claude --resume` acha a conversa pela pasta codificada do transcript, e o registro é ambíguo para a sessão dona
+#     é ali que a sessão trabalhava. O `claude --resume <id>` aceita qualquer pasta (procura no projeto atual e nas
+#     worktrees dele, depois nos outros projetos, e só resolve se UM deles tiver o id: https://code.claude.com/docs/en/sessions,
+#     lida em 2026-12-26), mas a doc não diz em que pasta a retomada por id roda: abrir na de nascimento evita a dúvida. E o registro é ambíguo para a sessão dona
 #     de várias peças (a sessão de serviços casa 6 membros, e o abridor recusava). Sem --resume, o registro segue mandando;
 #     quando ele não responde (rc 2: ambíguo ou ilegível), a pasta vem da conversa mais recente com o título, DITA.
 #     O leitor do transcript é o ops/session-transcript.sh (o mesmo que o ops/onion-attach.sh usa).
@@ -192,7 +194,9 @@ transcript_of() { local f; for f in "${PROJECTS_DIR}"/*/"$1".jsonl; do [ -f "${f
 # ── A RECEITA QUE PARA E REABRE (KG-vps-710) ── para a sessão com `claude stop` e a reabre por aqui. Se a reabertura
 # recusa, quem a seguiu fica sem as duas: por isso ela leva o cd (o caminho ops/ é relativo) e o --dir (sem ele, a pasta
 # vem do transcript, e a de nascimento pode ter sumido ou ser subpasta). O cd vai à raiz do repo DESTE abridor, que pode
-# não ser o da sessão; a pasta da sessão vai no --dir. É a forma do bilhete do restart-drain.sh, com as mesmas aspas.
+# não ser o da sessão; a pasta da sessão vai no --dir. As aspas são as do bilhete do restart-drain.sh; a forma difere: lá o
+# cd vai à raiz do repo da sessão e o --dir só entra quando a pasta de nascimento não é essa raiz; aqui o --dir vai sempre.
+# Nas duas, raiz não medida = o stop não vai encadeado.
 OPENER_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd)"
 [ -f "${OPENER_ROOT}/ops/session-open.sh" ] || OPENER_ROOT=""
 # aspas como as do shlex.quote: o que não é liso sai entre aspas simples, inerte em qualquer shell
@@ -207,11 +211,12 @@ repo_top() {
   until is_repo "${p}"; do [ "${p}" != / ] || return 1; p="$(dirname -- "${p}")"; done
   printf '%s' "${p}"
 }
-# a pasta do --dir da receita: com --dir, a recebida (já resolvida em $3); sem ele, a raiz de onde a conversa $1 nasceu, e,
-# se ela sumiu, a da pasta $2, onde a sessão está. Vazia = não medida
+# a pasta do --dir da receita. O --dir recebido (já resolvido em $3) só vale se é onde a sessão viva está (pasta $2): senão
+# a receita pararia a sessão de um checkout e a reabriria em outro. Fora disso, a raiz de onde a conversa $1 nasceu e, se
+# ela sumiu, a da pasta $2. Vazia = não medida
 recipe_dir() {
   local row
-  [ -z "${DIR_ARG}" ] || { printf '%s' "$3"; return 0; }
+  [ -n "${DIR_ARG}" ] && [ "$(repo_top "$2")" = "$3" ] && { printf '%s' "$3"; return 0; }
   row="$(bash "${TRANSCRIPT}" by-id "$1" --projects "${PROJECTS_DIR}" 2>/dev/null)" && repo_top "$(cut -f3 <<< "${row}")" && return 0
   repo_top "$2"
 }
@@ -223,10 +228,17 @@ reopen_recipe() {
   fi
   printf 'cd %s && claude stop %s && bash ops/session-open.sh %s --resume %s --dir %s' "$(sq "${OPENER_ROOT}")" "$(sq "$1")" "$2" "$(sq "$3")" "$(sq "$4")"
 }
+# um claude aberto na pasta $1 (a janela `claude attach` que sobra depois do stop, por exemplo) faz este abridor recusar com
+# a sessão já parada: a receita manda fechá-lo antes
+window_note() {
+  local o; [ -n "$1" ] && o="$(claude_pids "$1" any)" && [ -n "${o}" ] || return 0
+  printf '⚠️ Há um claude aberto em %s (pid %s): feche a janela antes, senão este abridor recusa com a sessão já parada. ' "$1" "${o}"
+}
 # a receita da sessão de FUNDO NATIVO: entrar nela, ou trazê-la de volta ao tmux pelo abridor (que põe o canal da
 # campainha: a cópia de fundo nasce de um `claude bg-spare` genérico, sem a flag do canal). $1 id curto, $2 sessionId, $3 nome,
 # $4 pasta para o --dir (vazia = não medida)
 bg_recipe() {
+  window_note "$4"
   printf 'É sessão de fundo nativo: entre nela com «claude attach %s»; para voltar ao tmux (e recuperar o canal da campainha): %s' "$(sq "$1")" "$(reopen_recipe "$1" "$3" "$2" "$4")"
 }
 
@@ -240,6 +252,7 @@ bg_recipe() {
 # $4 id pedido, $5 pasta para o --dir (vazia = não medida). O id curto vem da lista do harness: fora da forma de id, vale o sessionId (que a lista também dá).
 copy_recipe() {
   local c="$1"; [[ "${c}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{3,63}$ ]] || c="$2"
+  window_note "$5"
   printf 'Para voltar ao tmux pelo id pedido: %s (ato seu: este abridor não roda stop; pela ajuda do claude, o stop guarda a conversa da cópia). Para tirar a cópia da lista depois, à parte: claude rm %s (a ajuda diz que ele apaga a worktree da sessão: confira antes que a cópia não divide a worktree que você vai usar). O que a cópia escreveu depois do fork fica só nela: para continuar a cópia em vez da original, claude attach %s.' "$(reopen_recipe "${c}" "$3" "$4" "$5")" "${c}" "${c}"
 }
 # o peer $1 é cópia (fork_inherit) do id do --resume? rc 0 é · 1 não é (ou sem --resume, ou transcript ausente) · 2 não medido
@@ -265,7 +278,7 @@ resolve_id() {
   fi
   # nunca duas sessões no mesmo checkout: peer VIVO (qualquer nome) com o cwd nesta pasta. A sessão de fundo não aparece
   # no /proc como `claude` (o processo leva o nome da versão), então o /proc sozinho não a vê.
-  local s k st p nm cw lv sh wy rt ct frc
+  local s k st p nm cw lv sh wy rt ct frc rcw
   while IFS=$'\t' read -r s k st p nm cw lv sh wy; do
     [ -n "${s}" ] && [ "${cw}" != "-" ] || continue
     [ "$(realpath -m -- "${cw}")" = "${dir}" ] || continue
@@ -341,7 +354,9 @@ resolve_id() {
       bash "${LIVENESS}" fork-of "${ct}" "${rt}" 2>/dev/null; frc=$?
       [ "${frc}" -eq 2 ] && { say "session-open: ⚠️ não medi se a sessão viva ${s} é cópia de ${RID} (o fork-of não mediu: transcript ilegível, ou cópia ainda sem mensagem herdada)." >&2; continue; }
       [ "${frc}" -eq 0 ] || continue
-      say "session-open: a conversa ${RID} já vive como ${s} («${nm}», ${k}${st:+/${st}}, cwd ${cw}): é cópia dela (fork_inherit; a sessão mandada ao fundo ganha id novo). Não abro outra cópia. $(if [ "${k}" = background ]; then copy_recipe "${sh}" "${s}" "${n}" "${RID}" "$(recipe_dir "${RID}" "${dir}" "${dir}")"; else printf 'Entre nela.'; fi)" >&2; return 3
+      # sem --dir, $dir é a pasta da conversa pedida; com ele, só o que se mede da conversa e da cópia
+      rcw="${dir}"; [ -z "${DIR_ARG}" ] || rcw="${cw}"
+      say "session-open: a conversa ${RID} já vive como ${s} («${nm}», ${k}${st:+/${st}}, cwd ${cw}): é cópia dela (fork_inherit; a sessão mandada ao fundo ganha id novo). Não abro outra cópia. $(if [ "${k}" = background ]; then copy_recipe "${sh}" "${s}" "${n}" "${RID}" "$(recipe_dir "${RID}" "${rcw}" "${dir}")"; else printf 'Entre nela.'; fi)" >&2; return 3
     done <<< "${PEERS}"
   fi
   return 0
@@ -424,8 +439,8 @@ Se o repo não estiver na pasta do usuário logado, acrescente --dir e a pasta d
   esac
   IFS=$'\t' read -r m _id d tpath last _t <<< "${row}"
   # transcript sem `cwd` compatível com a pasta dele: tenta a pasta que o nome dá (registro de posse, conversa com o
-  # título, ou o palpite ~/<nome>), mas SÓ a aceita se a codificação dela for a pasta do transcript (o lugar onde o
-  # `claude --resume` procura a conversa). Senão, recusa e pede --dir: nunca abre noutra pasta com rc 0.
+  # título, ou o palpite ~/<nome>), mas SÓ a aceita se a codificação dela for a pasta do transcript (onde a sessão
+  # nasceu; o `claude --resume <id>` acharia a conversa de outra pasta, mas o tmux abriria nela). Senão, recusa e pede --dir: nunca abre noutra pasta com rc 0.
   if [ "${d}" = "-" ]; then
     local loc ld tf; tf="$(basename "$(dirname "${tpath}")")"
     loc="$(locate "${n}" 2>/dev/null)" || die "o transcript do id ${RESUME} não grava a pasta onde a sessão nasceu, e o nome «${n}» não dá uma pasta: passe a pasta com --dir" 5
@@ -434,7 +449,7 @@ Se o repo não estiver na pasta do usuário logado, acrescente --dir e a pasta d
     say "session-open: o transcript do id ${RESUME} não grava a pasta onde a sessão nasceu; uso ${ld}, conferida: a codificação dela é a pasta do transcript (${tf})." >&2
     printf '%s\n' "${loc}"; return 0
   fi
-  say "session-open: a pasta da retomada vem do transcript do id ${RESUME}: ${d}$([ "${last}" = "${d}" ] || [ "${last}" = "-" ] || printf ' (o último cwd foi %s; a conversa se acha pela pasta onde nasceu)' "${last}")." >&2
+  say "session-open: a pasta da retomada vem do transcript do id ${RESUME}: ${d}$([ "${last}" = "${d}" ] || [ "${last}" = "-" ] || printf ' (o último cwd foi %s; retomo na pasta onde a conversa nasceu)' "${last}")." >&2
   printf '%s\t%s\t%s\n' "${sn}" "${d}" "${n}"
 }
 

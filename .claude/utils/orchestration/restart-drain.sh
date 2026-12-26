@@ -54,8 +54,8 @@
 # ── O MODO DA SESSÃO E A CÓPIA (2026-11-24, Claude Code 2.1.331) ─────────────────────────────────────
 #   A receita de retomada depende de onde a sessão roda, lido da lista de peers (`claude agents --json`, pela regra única
 #   de «viva» do session-liveness.sh, ao lado) e do ambiente do processo (a chave TMUX): tmux = a receita de sempre;
-#   fundo nativo = `cd <raiz> && claude stop <id> && bash ops/session-open.sh <nome> --resume <id>` (core-only), que volta ao tmux e
-#   recupera o canal da campainha; terminal solto = a mesma receita com o aviso de /exit antes; não medido = dito. O
+#   fundo nativo = `cd <raiz> && claude stop <id> && bash ops/session-open.sh <nome> --resume <id> [--dir <raiz>]` (core-only), que volta ao tmux e
+#   recupera o canal da campainha (com a raiz não medida, sem cd e sem o stop encadeado: a nota diz como parar a sessão); terminal solto = a mesma receita com o aviso de /exit antes; não medido = dito. O
 #   sufixo « (N)» que o harness põe no nome repetido sai antes de montar o comando do abridor.
 #   A tecla ← manda a sessão ao fundo como CÓPIA de id novo (fork_inherit). O --resume-check chamado da cópia, sem
 #   bilhete do próprio id, segue o bilhete do ANCESTRAL: o pendente cujo transcript é a origem dela (fork-of).
