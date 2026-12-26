@@ -88749,6 +88749,16 @@ elif check.startswith("live-seq"):   # leituras em sequência, com o relógio in
         feed["main"] = [[core("busy")], []]; got = play(200, 1); ok = [x[1:] for x in got] == [("working", "live"), ("unmeasured", "live")] and got[1][0] == 20
         d, a = see(L(NOW + t[0]), [], now=NOW + t[0], age=-190); ok = ok and a["core"]["state"] == "absent" and a["core"]["row"] is None
         feed["main"] = [None]; got = play(260, 1); ok = ok and [x[1:] for x in got] == [("unmeasured", "live")]   # nem quando nenhuma lista se lê
+elif check == "live-lock":   # o que o fio que renova escreve só se percorre sob a trava
+    fake({"main": [proc("s-a", "idle", "demo-core")]}); L = C.LiveStates(C.SessionCache()); L.watching = True; bare = []
+    class Known(dict):
+        def look(self, how): bare.append(1) if not L.lock.locked() else None; return how(self)
+        def __iter__(self): return self.look(dict.__iter__)
+        def values(self): return self.look(dict.values)
+        def items(self): return self.look(dict.items)
+        def keys(self): return self.look(dict.keys)
+    L.known = Known(); a = L(time.time()); os.mkfifo(os.path.join(baton, "config-dirs.tsv")); L.dirs_at = None; b = L(time.time())
+    ok = not bare and a["rows"][0]["since"] is not None and "declaradas" in b["reason"] and set(b["lost"]) == {"s-a"}
 elif check == "live-folder":   # a pasta de sessões que falta ou não se lê, na padrão e na declarada
     cfg("hub-cfg"); fake({"main": [], "hub-cfg": []}); go = lambda: C.LiveStates(C.SessionCache())(NOW)["blind"]; ok = go() == set()
     for d in (".claude", "hub-cfg"):
@@ -89078,7 +89088,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
+              live-states live-queue live-parked live-new live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89262,6 +89272,8 @@ live-seq-rest~adapter_baton_pulse.py~ and watched and~ and
 live-seq-rest~scene_calls.py~k[0] if whole else got[0]~k[0] if k else got[0]
 live-seq-last~scene_calls.py~lost=self._lost(dict(caches), []))~lost={})
 live-seq-last~scene_calls.py~                "lost": self._lost(dict(caches), merged.values()),~                "lost": {},
+live-lock~scene_calls.py~merged, since = {}, self._since()~merged, since = {}, {sid: k[sid][0] for k in self.known.values() for sid in k}
+live-lock~scene_calls.py~self._lost(None, [])~self._lost(list(self.known), [])
 live-seq-last~adapter_baton_pulse.py~if x["ts"] >= taken_at - PULSE_SPAN_S}~}
 live-hold~scene_calls.py~            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:~            if False:
 live-hold~scene_calls.py~            if last and now - last[0][0] <= pulse.LIVE_FRESH_S:~            if last:
