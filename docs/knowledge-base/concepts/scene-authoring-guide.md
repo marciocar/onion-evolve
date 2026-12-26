@@ -327,6 +327,9 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | nova, de repo que já tem posto | presente: o repo de um ator declarado, o que o retrato trouxe, o que a descoberta já viu ou o que a cena nomeia em `discover.functions` |
 | nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
 | parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
+| parada no `parked.tsv` da pasta do pulso, e não ocupada | parada, sem esperar o retrato; a chave e o prazo valem como no pulso |
+| ociosa, com o `parked.tsv` ilegível | «Aberta: estado não medido» |
+| de fundo, terminada (`done`, `failed` ou `stopped`, sem `status`) | como se não estivesse na lista |
 | listada sem estado claro | como no retrato; se é nova, «Aberta: estado não medido» |
 | conhecida só pelo farol | como no retrato |
 
@@ -470,11 +473,13 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   `maestro-merge-repos.txt`, na pasta do censo, diz em que repos o merge é do maestro: um `dono/nome` por linha, sem
   distinguir maiúscula, `#` comenta. Só o PR desses repos vira pedido e acende o posto. O dos outros é contado no
   `reason` da fonte e segue no [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) do posto. O arquivo só com
-  comentário, ou vazio, quer dizer nenhum repo.
+  comentário, ou vazio, quer dizer nenhum repo. Grave em outro nome na mesma pasta e renomeie (`mv`): a cena lê o arquivo a
+  cada pedido, e um escrito pela metade esconderia pedidos.
   - **Sem o arquivo**, todo PR verde de outro repo é pedido, e o `reason` diz que ele falta.
-  - **Arquivo que não se lê, ou com linha fora da forma:** todo PR verde de outro repo é pedido, e a fonte sai `degraded`
+  - **Repo que o censo não pede** em `foreign-repos.txt`, e que não é o próprio, nunca casa um PR: é contado no `reason`, e a
+    fonte sai `degraded`. Os outros seguem valendo. Sem o `foreign-repos.txt`, nada é conferido.
+  - **Arquivo que não se lê (link pendente também), ou com linha fora da forma** (`.git` no fim, comentário colado): todo PR verde de outro repo é pedido, e a fonte sai `degraded`
     com o motivo. O pedido a mais se vê na tela; o que falta, não.
-  - **Limite:** o nome bem formado e digitado errado não é percebido. O PR do repo certo só aparece na contagem do `reason`.
 - **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.
 - **`--demo` não lê fonte real.** O tour público não leva `calls`.
 

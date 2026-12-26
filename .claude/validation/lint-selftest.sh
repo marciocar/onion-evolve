@@ -89030,11 +89030,19 @@ elif check.startswith("merge-list"):   # de quem é o merge (SAC-1670): só o PR
     if check == "merge-list":   # o de fora da lista não é pedido, não acende o posto e é contado no motivo; a caixa não conta
         refs, status, why, lit = asked("\ufeff# meus\r\ndono/Demo-Ops  # nota\r\n\r\n".encode()); ok = (refs, status, lit) == (["Dono/demo-ops#4"], "measured", {"ops"}) and why.endswith("fora dos pedidos: 1") and "demo" not in why
         refs, status, why, lit = asked(b"# nenhum\n"); ok = ok and (refs, status, lit) == ([], "measured", set()) and why.endswith("fora dos pedidos: 2")
+        ok = ok and asked(b"outro/demo-ops\n")[0] == []   # o dono também conta
+        os.unlink(census); shutil.rmtree(asks); _, status, why, _ = asked(b"torta\n"); ok = ok and (status, why) == ("unmeasured", "o censo de PRs ainda não foi gravado")   # sem censo, só o motivo dele
+    elif check == "merge-list-unasked":   # o repo que o censo não pede nunca casaria: contado, sem nome; o próprio não conta, e os que casam seguem
+        want = os.path.join(os.path.dirname(census), "foreign-repos.txt"); raw = b"dono/demo-ops\ndono/demo-cor\neu/Meu\n"; both_ = lambda own=None: asked(raw, own=own)
+        refs, status, why, _ = both_(); ok = (refs, status) == (["Dono/demo-ops#4"], "measured") and "não pede" not in why   # sem a lista do censo, não confere
+        open(want, "w").write("Dono/Demo-Ops # nota\ndono/demo-core#x\n"); refs, status, why, lit = both_("Eu/meu"); ok = ok and (refs, status, lit) == (["Dono/demo-ops#4"], "degraded", {"ops"}) and "o censo não pede: 1" in why and "fora dos pedidos: 1" in why and "demo" not in why
+        ok = ok and "o censo não pede: 2" in both_()[2]; raw = b"dono/demo-ops\neu/meu\n"; ok = ok and both_("eu/meu")[1] == "measured"
+        os.unlink(want); os.mkdir(want); refs, status, why, _ = both_("eu/meu"); ok = ok and (refs, status) == (["Dono/demo-ops#4"], "degraded") and "não foi conferido" in why
     elif check == "merge-list-missing":   # sem a lista, tudo como antes, e a fonte o diz
         refs, status, why, lit = asked(); ok = (refs, status, lit) == (both, "measured", {"core", "ops"}) and f"sem {name}" in why
     elif check == "merge-list-torn":   # linha torta: na dúvida mostra todos, e degrada com a conta
         ok = True
-        for raw in (b"dono/demo-ops\ndemo-core\n", b"dono/demo-ops\nhttps://github.com/dono/demo-core\n", b"dono/demo-ops dono/demo-core\n"):
+        for raw in (b"dono/demo-ops\ndemo-core\n", b"dono/demo-ops\nhttps://github.com/dono/demo-core\n", b"dono/demo-ops dono/demo-core\n", b"dono/demo-ops#nota\n", b"dono/demo-ops\ndono/demo-core.git\n", b"dono/demo-ops\ndono/demo-core.GIT\n", b"dono/..\n"):
             refs, status, why, lit = asked(raw); ok = ok and (refs, status, lit) == (both, "degraded", {"core", "ops"}) and f"{name} tem 1 linha(s)" in why
         put([merge("dono/demo-core#9", "maestro-com-!"), end()], age=H3); ok = ok and asked()[1] == "stale"   # o censo velho segue velho
     else:   # merge-list-unreadable: fora de UTF-8, grande demais, pasta, fifo e link em laço
@@ -89042,6 +89050,8 @@ elif check.startswith("merge-list"):   # de quem é o merge (SAC-1670): só o PR
         def bad(): refs, status, why, lit = asked(); return (refs, status, lit) == (both, "degraded", {"core", "ops"}) and f"{name} não pôde ser lido" in why
         for raw in (b"dono/demo-ops\n\xe1\n", b"#" * 70000): open(his, "wb").write(raw); ok = ok and bad()
         os.unlink(his); os.mkdir(his); ok = ok and bad(); os.rmdir(his); os.mkfifo(his); ok = ok and bad(); os.unlink(his); os.symlink(his, his); ok = ok and bad()
+        os.unlink(his); os.symlink(his + ".sumiu", his); ok = ok and bad()   # link pendente: a lista foi posta ali, não é «ausente»
+        os.unlink(his); os.mkdir(his); C.read_merges(census, NOW); n = len(os.listdir("/proc/self/fd")); [C.read_merges(census, NOW) for _ in range(5)]; ok = ok and len(os.listdir("/proc/self/fd")) == n
 elif check == "expired":
     ok = {i["label"].partition(":")[0]: i["state"] for i in items(run(operator=True), "ask")} == {"pergunta-secreta": "open", "demo-ops#Q_OLD": "unconfirmed"}
 elif check == "station":
@@ -89126,7 +89136,7 @@ CALLSPY
   for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
-              shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-missing merge-list-torn merge-list-unreadable \
+              shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-unasked merge-list-missing merge-list-torn merge-list-unreadable \
               expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
               stable-reason public-since ask-cache ask-cache-threads ask-label light light-stale light-live light-twice light-repo light-machine server-light server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
@@ -89212,7 +89222,7 @@ server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error"
 server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error": f"internal: {type(exc).__name__}", "scene": scene}
 server-fails~scene_server.py~a projeção falhou ({type(exc).__name__})~a projeção falhou ({exc})
 server-hung~scene_server.py~state_payload(calls=False)~state_payload()
-server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader, seats=seats)~asks_reader=asks_reader, seats=seats)
+server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader, seats=seats, own=core and core.slug)~asks_reader=asks_reader, seats=seats, own=core and core.slug)
 idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["class"] == "IDLE_WITH_QUEUE"]:
 missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
 missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
@@ -89234,7 +89244,17 @@ merge-list-torn~scene_calls.py~    if bad:\n~    if False:\n
 merge-list-torn~scene_calls.py~    if broken and source["status"] == "measured":~    if False:
 merge-list-torn~scene_calls.py~    if broken and source["status"] == "measured":~    if broken:
 merge-list-unreadable~scene_calls.py~    except (OSError, ValueError):\n        return None, f"{MAESTRO_MERGES}~    except (OSError, ValueError):\n        return set(), f"{MAESTRO_MERGES}
-merge-list-unreadable~scene_calls.py~    except OSError:\n        return None, f"{MAESTRO_MERGES}~    except OSError:\n        return set(), f"{MAESTRO_MERGES}
+merge-list-unreadable~scene_calls.py~        if os.path.lexists(path):~        if False:
+merge-list-unreadable~scene_calls.py~    finally:\n        os.close(fd)\n    if raw is None~    finally:\n        pass\n    if raw is None
+merge-list-torn~scene_calls.py~(?!.*\.git$)~
+merge-list-torn~scene_calls.py~(?!.*\.\.)~
+merge-list-torn~scene_calls.py~re.sub(r"(^|\s)#.*$", "", ln).strip() for ln in lines]~re.sub(r"#.*$", "", ln).strip() for ln in lines]
+merge-list~scene_calls.py~r["ref"].rpartition("#")[0].lower() not in his:~r["ref"].rpartition("#")[0].lower().partition("/")[2] not in {x.partition("/")[2] for x in his}:
+merge-list~scene_calls.py~    if source["status"] == "unmeasured":\n        return source, []\n~
+merge-list-unasked~scene_calls.py~    lost = 0 if asked is None else~    lost = 0 if True else
+merge-list-unasked~scene_calls.py~ - {(own or "").lower()})~)
+merge-list-unasked~scene_calls.py~    lost = 0 if asked is None else len(his - {"".join(ln.partition("#")[0].split()).lower() for ln in asked}~    lost = len(his - {"".join(ln.partition("#")[0].split()).lower() for ln in asked or ()}
+merge-list-unasked~scene_calls.py~        return his, f"{FOREIGN}~        return his, "" and f"{FOREIGN}
 expired~scene_calls.py~"vencida": "unconfirmed"~"vencida": "open"
 station~scene_calls.py~m.get("repo") == repo~True
 public~scene_calls.py~        if operator:~        if True:
@@ -89416,6 +89436,29 @@ elif check == "live-named":   # o repo que a cena nomeia em functions entra pela
         d, a = see(lst(*ALL, ("s-new", "idle", "demo-curation")), [*BASE, srow("s-velha", "PARKED", "demo-curation")], sc=sc, memory={}); ok = ok and st(a, "demo-curation") == ("parked", "snapshot")
         d, a = see(None, sc=sc, memory={}); ok = ok and not me(d) and "curation" not in json.dumps(d)   # sem --operator não há lista: a saída é a de antes
     ok = ok and not me(see(lst(*ALL, new), sc=dict(named(source="nb"), sources=two), memory={})[0]) and A._live_seats(named(key="ref"), [], {}) == A._live_seats(named(source="nb"), [], {}, "baton-pulse") == set()   # nomeado só para outra máquina, ou por outra chave
+elif check.startswith("live-halted"):   # o parked.tsv vale já, sem esperar o retrato (SAC-1670): a regra é a do parked_of do pulso
+    here = lambda name, text: open(os.path.join(baton, name), "w").write(text); sc, WHO = disc(functions={"demo-curation": "triage"}), ("nome-dela", "/x/onion-demo-curation", False)
+    def one_(status="idle", who=WHO, repo="demo-curation", rows=BASE): a = see(lst(*ALL[:2], ("s-new", status, repo, {"who": {who}})), rows, sc=sc, memory={})[1]["demo-curation"]; return a["state"], a["state_from"]["source"], a["sentence"]
+    P, I, W_, N = "parked", "idle", "working", "Aberta: estado não medido"
+    if check == "live-halted":
+        ok = one_()[:2] == (I, "live")   # sem o arquivo, ninguém está parado
+        for key in ("s-new", "nome-dela", "onion-demo-curation", "demo-curation"): here("parked.tsv", f"# nota\n{key}\tmotivo-secreto\t-\n"); ok = ok and one_()[:2] == (P, "live") == one_("waiting")[:2] == one_(None)[:2] and one_("busy")[0] == W_
+        here("parked.tsv", "core\tx\t\n"); ok = ok and one_()[0] == I and one_(who=(*WHO[:2], True))[0] == P; here("parked.tsv", "\tx\t-\noutra\tx\t-\n"); ok = ok and one_(who=("", "", False))[0] == I
+        rows_ = [*BASE, srow("s-new", "IDLE_NO_QUEUE", "demo-curation")]; here("parked.tsv", "s-new\tmotivo-secreto\t-\n"); ok = ok and one_(rows=rows_)[0] == P and "secreto" not in json.dumps(see(lst(*ALL, ("s-new", "idle", "demo-curation")), sc=sc, memory={})[0])   # parada depois do retrato
+    elif check == "live-halted-until":   # vencida não vale; vazio, «-» e prazo que não se lê valem; a primeira linha da chave decide
+        day = lambda d: time.strftime("%Y-%m-%d", time.gmtime(NOW + d * 86400)); ok = True
+        for until, want in (("", P), ("-", P), ("amanhã", P), ("2026-13-45", P), (day(2), P), (iso(NOW + 90), P), (str(NOW + 90), P), (day(-2), I), (iso(NOW - 90), I), (day(0) + " 00:00", I), (str(NOW - 90), I)): here("parked.tsv", f"s-new\tx\t{until}\n"); ok = ok and one_()[0] == want
+        here("parked.tsv", f"s-new\tx\t{day(-2)}\nnome-dela\tx\t-\n"); ok = ok and one_()[0] == I; here("parked.tsv", "s-new\n"); ok = ok and one_()[0] == P
+    elif check == "live-halted-owners":   # o rótulo declarado troca os derivados
+        here("owners.tsv", "/x/onion-demo-curation\ttriagem\n"); here("parked.tsv", "triagem\tx\t-\n"); ok = one_()[0] == P; here("parked.tsv", "demo-curation\tx\t-\n"); ok = ok and one_()[0] == I
+    else:   # live-halted-unreadable: ilegível não é «ninguém parado»; a que trabalha trabalha
+        p, ok = os.path.join(baton, "parked.tsv"), True; rows_ = [*BASE, srow("s-new", "IDLE_NO_QUEUE", "demo-curation")]
+        for make in (lambda: os.mkdir(p), lambda: (os.rmdir(p), os.mkfifo(p)), lambda: (os.unlink(p), open(p, "wb").write(b"\xe1\n")), lambda: (os.unlink(p), os.symlink(p + ".sumiu", p))):
+            make(); ok = ok and one_() == ("unmeasured", "live", N) == one_(rows=rows_) and one_("busy")[0] == W_
+elif check == "live-ended":   # a de fundo terminada segue na lista do harness, e não acende posto (SAC-1670)
+    end_ = lambda state, sid="s-fim", repo="demo-curation": dict({k: v for k, v in proc(sid, None, repo).items() if k != "status"}, state=state); cache = lambda *r: C.LiveStates(C.SessionCache())(NOW) if not fake({"main": [proc("s-core", "busy", "demo-core"), *r]}) else None
+    ok = all([r["ref"] for r in cache(end_(x))["rows"]] == ["s-core"] for x in ("done", "failed", "stopped")) and {r["ref"]: r["status"] for r in cache(end_("working"), end_("blocked", "s-b"))["rows"]} == {"s-core": "busy", "s-fim": None, "s-b": None}
+    d, a = see(cache(end_("done")), BASE[:1], sc=disc(functions={"demo-curation": "triage"}), memory={}); ok = ok and "demo-curation" not in a and [r["ref"] for r in cache(dict(end_("done"), status="busy"))["rows"]] == ["s-core", "s-fim"]
 elif check == "live-steady":   # o retrato novo, com outro estado, não derruba a lista fresca: 20 s de leituras, com o relógio injetado, sem o ator mudar
     old, new, seen = BASE, [srow("s-core", "IDLE_NO_QUEUE", "demo-core"), srow("s-hub", "ACTIVE", "demo-hub", detail="demo-hub · harness: busy"), BASE[2]], set()
     far = dict(scene, sources={**scene["sources"], "nb": {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}})
@@ -89865,11 +89908,15 @@ elif check.startswith("server-"):
         while seen is None and time.monotonic() - t0 < 24:
             time.sleep(4); seen = time.monotonic() - t0 if core_of(get())["state"] == "idle" else None
         ok = seen is not None and seen <= 15
+    elif check == "server-live-core":   # a sessão no checkout da fonte atende pelo rótulo `core`; a de outro repo não
+        state_of("idle"); open(os.path.join(baton, "parked.tsv"), "w").write("core\tx\t-\n"); get = serve(operator=True); get(); time.sleep(0.5); a = {x["id"]: x["state"] for x in get()["actors"]}; ok = (a["core"], a["hub"]) == ("parked", "idle")
     elif check == "server-live-demo":
         ok = "live" not in serve(demo=True, operator=True)() and "live" in serve(operator=True)()
     elif check == "server-live-public":   # sem --operator, só o retrato: nem a lista, nem a fonte, nem o motivo
         state_of("idle"); n, real = [], C.LiveStates.__call__; C.LiveStates.__call__ = lambda *a: n.append(1) or real(*a); get = serve(); get(); time.sleep(0.5); d = get(); short = get("?sig=" + d["rev"]); base = A.resolve(scene, tsv)[0]
         ok = not n and set(d) - set(base) == {"calls", "work", "scene_rev", "view", "view_reason"} and [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in d["actors"]] == [(a["id"], a["state"], a["class"], a["row"], set(a)) for a in base["actors"]] and set(short) == {"same", "age_s", "calls_ages"}
+    elif check == "server-own":   # o próprio repo na lista do maestro não é «repo que o censo não pede»
+        lst_ = os.path.join(cdir, "maestro-merge-repos.txt"); open(lst_, "w").write("dono/demo-hub\ndono/demo-core\n"); m = src(serve(operator=True)()["calls"], "merge"); open(lst_, "a").write("dono/x\n"); n_ = src(serve(operator=True)()["calls"], "merge"); ok = m["status"] == "measured" and n_["status"] == "degraded"
     elif check == "server-operator":
         d = full(serve(operator=True)); w = d["work"]; ok = names(w) == {"X-1", "X-2", "K-1", url("demo-core", 7), url("demo-hub", 9)} and not shape(w)
     elif check == "server-public":   # nem título, nem id, nem repo, nem número: o bloco público é constante
@@ -89895,7 +89942,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-named live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public; do
+              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -90064,7 +90111,24 @@ live-new~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if
 live-new~adapter_baton_pulse.py~        if s["repo"] not in seats or ~        if 
 live-parked~adapter_baton_pulse.py~ or (s["repo"] in parked and s["status"] != "busy"):~:
 live-parked~adapter_baton_pulse.py~ and s["status"] != "busy"):~):
-live-unclear~adapter_baton_pulse.py~ if s["status"] else dict(new, _live=s["ts"], _unclear=True))~ if s["status"] else dict(r, kind="nada"))
+live-unclear~adapter_baton_pulse.py~"_unclear": not stop}~"_unclear": False}
+live-halted~adapter_baton_pulse.py~    stop = status != "busy" and halted(s)~    stop = False
+live-halted~adapter_baton_pulse.py~    stop = status != "busy" and halted(s)~    stop = halted(s)
+live-halted~adapter_baton_pulse.py~ if x.startswith("onion-")}~ if False}
+live-halted~adapter_baton_pulse.py~ | ({"core"} if core else set())~ | {"core"}
+live-halted~adapter_baton_pulse.py~if r[0] and r[0] in keys~if r[0] in keys
+live-halted-until~adapter_baton_pulse.py~(ends is None or ends > now)~True
+live-halted-until~adapter_baton_pulse.py~(ends is None or ends > now)~(ends is not None and ends > now)
+live-halted-until~adapter_baton_pulse.py~int(text) if re.fullmatch(r"[0-9]+", text) else ~
+live-halted-until~adapter_baton_pulse.py~next((r for r in rows if r[0] and r[0] in keys), None)~next((r for r in rows[::-1] if r[0] and r[0] in keys), None)
+live-halted-owners~adapter_baton_pulse.py~            keys |= {name, said} if said is not None else own~            keys |= own
+live-halted-unreadable~adapter_baton_pulse.py~        if rows is None:\n            return None\n        keys~        if rows is None:\n            return False\n        keys
+live-halted-unreadable~adapter_baton_pulse.py~    if not os.path.lexists(path):\n        return []~    if not os.path.exists(path):\n        return []
+live-ended~scene_calls.py~            if not status and r.get("state") in BG_ENDED:~            if False:
+live-ended~scene_calls.py~            if not status and r.get("state") in BG_ENDED:~            if not status:
+live-ended~scene_calls.py~            if not status and r.get("state") in BG_ENDED:~            if r.get("state") in BG_ENDED:
+server-live-core~scene_server.py~ if core.checkout and core.is_source() else None)~ if False else None)
+server-own~scene_server.py~seats=seats, own=core and core.slug)~seats=seats)
 live-unclear~adapter_baton_pulse.py~            if row and row.get("_unclear"):~            if False:
 live-empty~adapter_baton_pulse.py~                out.update(status="degraded", reason~                out.update(status="unmeasured", reason
 live-empty~adapter_baton_pulse.py~sorted(live["empty"] & here)~sorted(live["empty"])
