@@ -130,7 +130,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
             result["calls"] = scene_calls.unmeasured(f"a projeção falhou ({type(exc).__name__})")
         try:
-            result["work"] = scene_work.project(scene, result, census, operator=operator, demo=demo, salt=salt, reader=work_reader)
+            result["work"] = scene_work.project(scene, result, census, demo=demo, operator=operator, salt=salt, reader=work_reader)
         except Exception as exc:  # como no calls (noqa: BLE001)
             result["work"] = scene_work.unmeasured(f"a projeção do trabalho falhou ({type(exc).__name__})")
         result["scene_rev"] = scene_json(result if not refusal else None)["rev"]

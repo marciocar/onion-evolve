@@ -89402,8 +89402,10 @@ elif check == "merge-top":   # 3 por posto, o mais novo primeiro, só das últim
     for n, age in ((2, 90000), (3, 5000), (4, 4000), (5, 3000)): commit(R["demo-hub"], pr(n, f"t{n}"), age)
     commit(R["demo-hub"], "feat: junto (#6)", 2000); d = run(); m = [i for i in d["items"] if i["kind"] == "merge"]
     ok = [i["ref"] for i in m] == ["demo-hub#6", "demo-hub#5", "demo-hub#4"] and [i["label"] for i in m] == ["feat: junto", "t5", "t4"] and tot(d, "hub", "merged_24h") == 4 and tot(d, "ops", "merged_24h") == 0 and m[0]["since"] == iso(NOW - 2000)
+    rd = W.Reader(R["demo-core"]); late = W.project(scene, state(), None, NOW + 84000, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW))   # a leitura guardada envelhece: a janela é a do pedido
+    ok = ok and got(late, "merge") == [("demo-hub#6", "merged")] and tot(late, "hub", "merged_24h") == 1
 elif check == "merge-plain":   # commit sem número: não dá para saber se veio de um PR, o total é null e a fonte degrada
-    commit(R["demo-hub"], pr(5, "t"), 500); commit(R["demo-hub"], "docs: direto", 400); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "hub", "merged_24h") is None and len(got(d, "merge", "hub")) == 1
+    commit(R["demo-hub"], pr(5, "t"), 500); commit(R["demo-hub"], "docs: direto", 400); commit(R["demo-ops"], "docs: antigo", 2 * 86400); d = run(); ok = src(d, "merge")["status"] == "degraded" and tot(d, "hub", "merged_24h") is None and len(got(d, "merge", "hub")) == 1 and tot(d, "ops", "merged_24h") == 0
 elif check == "merge-fetch":   # a hora é a do fetch mais antigo; o fetch de uma worktree conta; um velho degrada, todos velhos é stale
     fetched(R["demo-ops"], 9000); d = run(); s = src(d, "merge"); ok = s["status"] == "degraded" and s["age_s"] == 9000 and tot(d, "ops", "merged_24h") == 0
     fetched(R["demo-ops"], 60, ".git/worktrees/w/FETCH_HEAD"); ok = ok and src(run(), "merge")["status"] == "measured"
@@ -89420,7 +89422,7 @@ elif check == "no-network":   # nem fetch, nem gh: o git que roda só lê
     os.environ["PATH"] = fake + ":" + os.environ["PATH"]; run(); seen = open(log).read(); ok = " log " in seen and not re.search(r"^(gh|curl) |\b(fetch|pull|ls-remote|remote update)\b", seen, re.M)
 elif check == "clean":   # título de fora: sem controle nem invisível, e cortado
     put("wip-cache", [card("X-1", "[core] a\x1b[31m\u202eb\ud83d " + "x" * 900, "started")]); census([row("PR#7", title="t\u202e" + "y" * 900)]); d = run()
-    text = json.dumps(d, ensure_ascii=False); text.encode("utf-8"); ok = not any(c in text for c in "\x1b\u202e") and max(len(i["label"]) for i in d["items"]) <= C.LABEL_MAX
+    text = json.dumps(d, ensure_ascii=False); ok = not any(c in "\x1b\u202e" or "\ud800" <= c <= "\udfff" for c in text) and max(len(i["label"]) for i in d["items"]) <= C.LABEL_MAX
 elif check == "no-core":   # fora de um repo não se adivinha o cache
     rd = W.Reader(root); d = W.project(scene, state(), None, NOW, operator=True, reader=rd, slow=W.read_slow(rd.core, NOW)); ok = {s["kind"]: s["status"] for s in d["sources"]} == {"card": "unmeasured", "local-card": "unmeasured", "pr": "measured", "merge": "unmeasured"}
 elif check == "pulse-rules":   # as regras copiadas são as do baton-pulse.sh, e o nome do cache é o que ele dá
@@ -89479,7 +89481,7 @@ WORKPY
     cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
   }
-  _kw_run() { python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
+  _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape id-forms public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
@@ -89533,7 +89535,8 @@ pr-own~scene_work.py~read_census(census, now, foreign=False)~read_census(census,
 pr-own~scene_calls.py~    if foreign and int(~    if int(
 merge-top~scene_work.py~recent[:MERGED_MAX]~recent
 merge-top~scene_work.py~key=lambda m: -m["at"])~key=lambda m: m["at"])
-merge-top~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
+merge-top~scene_work.py~ if m["at"] >= now - DAY_S)~)
+merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
 merge-top~scene_work.py~        elif squash:~        elif False:
 merge-plain~scene_work.py~None if log["plain"] or log["full"]~None if log["full"]
 merge-plain~scene_work.py~or old or plain or any~or old or any
@@ -89546,17 +89549,17 @@ clean~scene_work.py~calls.clean(label, calls.LABEL_MAX)~label
 pulse-rules~scene_work.py~'unstarted', 'triage')~'unstarted')
 pulse-rules~scene_work.py~hexdigest()[:12]~hexdigest()[:8]
 memo~scene_work.py~[0] != key:~[0] != 1:
-memo~scene_work.py~[0] != key:~is None:
+memo~scene_work.py~self.memo.get(path, (None,))[0] != key:~path not in self.memo:
 slow-cache~scene_work.py~if not self.busy and (~if (
 slow-cache~scene_work.py~ - self.last[0] < SLOW_KEEP else~ - self.last[0] < 9e9 else
 slow-cache~scene_work.py~ - self.last[0] >= SLOW_TTL):~ - self.last[0] >= 9e9):
-slow-cache~scene_work.py~args=(now,), daemon=True).start()~args=(now,), daemon=True).run()
+slow-cache~scene_work.py~args=(now,), daemon=True).start()~args=(now,), daemon=True).start(); self.lock.release(); time.sleep(1.2); self.lock.acquire()
 pending~scene_work.py~PENDING if pending else "o armazém~"" if pending else "o armazém
 signature~scene_work.py~ and not (k == "at" and s["kind"] == "local-card")~
 signature~scene_work.py~work["items"], work["totals"]]~work["items"]]
 server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operator
-server-public~scene_server.py~project(scene, result, census, operator=operator,~project(scene, result, census, operator=True,
-server-public~scene_server.py~operator=operator, demo=demo, salt=salt, reader=work_reader~operator=operator, salt=salt, reader=work_reader
+server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo, operator=True, salt=salt
+server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt
 server-rev~scene_server.py~|{scene_work.signature(result['work'])}~
 server-rev~scene_server.py~                    if operator:\n                        payload["work_ages"]~                    if True:\n                        payload["work_ages"]
 server-fails~scene_server.py~do trabalho falhou ({type(exc).__name__})~do trabalho falhou ({exc})
