@@ -69,8 +69,8 @@ garantias por peça e onde ficam os testes, está em `docs/onion/scene-map.html`
 | `scene_lint.py <cena> [--json]` | chave YAML repetida (`duplicate-key`), forma (o `$` do pattern é o do JSON Schema: id com `\n` final reprova) + regras nomeadas (`unknown-source`, `actor-without-binding`, `state-without-sentence`, `source-without-stale-after`, `state-color-reused-by-station`, `state-color-repeated`, `unknown-state`, `unknown-station`, `duplicate-id`, `unknown-kind`, `empty-match`, `unknown-class`, `attention-without-next`, `needs-you-without-attention`, `owner-state-from-measure`, `idle-state-as-working`); flag desconhecida é uso errado | 0 ok · 1 defeito · 2 não mediu |
 | `adapter_baton_pulse.py <cena> [--tsv F]` | lê o `pulse-latest.tsv` com o cabeçalho conferido contra o `SNAPSHOT_HEADER` do `baton-pulse.sh`; sai degradado com a linha `measure/sessions` DEGRADED, com o `.meta` em rc=3, com o retrato truncado (sem a linha final `sha`) e com o `.meta` fora de UTF-8 (ignorado, a lacuna no motivo); um `.meta` de outra rodada (`state_sha` diferente) é ignorado; entrega por ator `next` e `needs_you`, o total `needs_you` e as ofertas de card | 0 (medido, degradado, stale ou não medido, no JSON) · 1 recusa de cabeçalho · 2 não mediu |
 | `scene_server.py --scene <cena> [--tsv F] [--port N] \| --demo` | serve o visor em `127.0.0.1` (fixo; porta padrão 4180), recusa Host fora do loopback (403), pedido com zero ou dois cabeçalhos Host (400, KG-159) e todo método que não é GET/HEAD (405); o `/api/state` sempre responde (falha do adaptador vira «não medido» com o motivo); porta ocupada sai rc 2 com «NOT MEASURED»; cena com defeito no lint sai rc 1 | — · 1 cena com defeito · 2 porta que não abre ou uso errado |
-| `scene_calls.py <cena> [--calls F] [--operator]` | o bloco `calls` do `/api/state`: o que espera o maestro, com fonte e idade (KG-vps-543); a visão pública é o padrão, sem `label`; o `--operator` só rege este bloco e o `work`, não o resto do `/api/state` | 0 projetado · 2 não mediu |
-| `scene_work.py <cena> [--calls F] [--repo D] [--operator]` | o bloco `work` do `/api/state`: os cards, os PRs abertos e os merges das últimas 24 h de cada posto, com fonte e idade (KG-vps-744); sem `--operator` sai vazio e não lê fonte nenhuma |
+| `scene_calls.py <cena> [--calls F] [--operator]` | o bloco `calls` do `/api/state`: o que espera o maestro, com fonte e idade (KG-vps-543); a visão pública é o padrão, sem `label`; o `--operator` rege este bloco, o `work` e o estado das sessões pela lista viva (KG-vps-746); com `maestro-merge-repos.txt` na pasta do censo, só o PR dos repos dele vira pedido (SAC-1670) | 0 projetado · 2 não mediu |
+| `scene_work.py <cena> [--calls F] [--repo D] [--operator]` | o bloco `work` do `/api/state`: os cards, os PRs abertos e os merges das últimas 24 h de cada posto, com fonte e idade (KG-vps-744); sem `--operator` sai vazio e não lê fonte nenhuma; os visores desta pasta ainda não o desenham | 0 projetado · 2 não mediu |
 | `viewer/` | o 2D em SVG (`/`), o 3D em WebGL (`/3d`) e o `scene-core.js` que os dois carregam | — |
 | `scene_viewer_check.py [viewer/]` | guarda estática do visor: `external-url`, `core-own-state`, `3d-own-state`, `shared-describe`, `shared-nav`, `shared-verb`, `mobile-touch`, `3d-no-fallback` (o que cada uma pega está em «Garantias e limites») | 0 ok · 1 defeito · 2 não mediu |
 | `scene_tour.py --demo \| --scene <cena> --tsv <F>`, `--out <pasta>` `[--members F]` + `tour/tour-shim.js` | o tour público por retrato congelado e higienizado | 0 pronto e varrido · 1 recusado · 2 não mediu |
@@ -368,7 +368,7 @@ discover:
   (`^[a-z0-9][a-z0-9-]*$`, até 40 caracteres); quem lê a cena decide o objeto e a frase. A estação declarada leva
   `function`; a descoberta a recebe do mapa `functions`, pela chave exata (o repo), e o mesmo repo em duas máquinas
   recebe a mesma. Fora do mapa, a estação sai **sem** o campo: ele nunca é inventado, e o `prop` do rodízio segue como
-  reserva. O `functions` não muda estação declarada. O campo sai em `rooms[].stations[].function` no `/api/scene` e em
+  reserva. O `functions` não muda estação declarada, e com `--operator` a sessão viva de um repo nomeado nele entra sem esperar o retrato (SAC-1670). O campo sai em `rooms[].stations[].function` no `/api/scene` e em
   `discovered.stations[].function` no `/api/state`. Slug inválido o lint recusa (`shape`, com o caminho). Os visores
   daqui não o leem, e o tour público o descarta e o nomeia na saída. **Limite:** o lint confere o slug, não a chave:
   chave que o YAML não lê como texto (número, booleano, nulo ou data), ou repo digitado errado, sai sem função e sem
@@ -572,7 +572,7 @@ discover: {source: [local, notebook], kind: session, key: repo, room_by: host, .
 - **Só o loopback, só leitura:** escuta em `127.0.0.1` fixo (não há opção para mudar), recusa com 403 um Host que não
   seja `127.0.0.1:<porta>` ou `localhost:<porta>` (DNS rebinding) e responde 405 a todo método que não é GET ou HEAD.
   **LIMITE:** o servidor não confere o cabeçalho `Origin`; a barreira é o Host conferido, só GET e HEAD, nenhum
-  cabeçalho CORS e nenhuma rota que escreva. Com dois cabeçalhos `Host`, vale o primeiro (o navegador não manda dois).
+  cabeçalho CORS e nenhuma rota que escreva. Pedido com zero ou dois cabeçalhos `Host` recebe 400 (KG-159).
 - **LIMITE das threads:** o servidor usa `ThreadingHTTPServer` sem teto de threads; o que o limita é escutar só no loopback.
 - **Mutante de bind fica no loopback:** o caso (s) sobe o mutante em 127.0.0.2, nunca em 0.0.0.0. Na 1ª versão, três
   suítes interrompidas deixaram mutantes órfãos escutando em 0.0.0.0 (achados pelo revisor do pre-pr e derrubados).
@@ -748,6 +748,9 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 12 | KG-130 | #1952 | o verbo do 3D: luz, ofertas de card e foco guiado |
 | 13 | SAC-1513 | — | descoberta de estações: `discover`, estado `absent` e coluna `host` |
 | 14 | KG-vps-543 | — | o bloco `calls`: perguntas, PRs e sessões que esperam o maestro, com fonte e idade |
+| 15 | KG-vps-744 | #2050 | o bloco `work`: cards, PRs abertos e entregas de 24 h por posto, com fonte e idade |
+| 16 | KG-vps-746 | #2050 | o estado das sessões pela lista viva, em segundos, só com `--operator` |
+| 17 | SAC-1670 | — | só o PR de repo do maestro vira pedido; o repo nomeado e a parada por ordem valem sem esperar o retrato |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 

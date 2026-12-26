@@ -296,8 +296,8 @@ tirado da URL.
 
 - **Loopback:** escuta só em `127.0.0.1`. Não há opção para mudar.
 - **Host:** recusa com 403 o `Host` que não seja `127.0.0.1:<porta>` ou `localhost:<porta>` (DNS rebinding).
-  O servidor **não** confere o `Origin` (LIMITE: a barreira é o Host, só GET e HEAD, sem cabeçalho CORS). Com dois
-  cabeçalhos `Host`, vale o primeiro (o navegador não manda dois).
+  O servidor **não** confere o `Origin` (LIMITE: a barreira é o Host, só GET e HEAD, sem cabeçalho CORS). Pedido com zero
+  ou dois cabeçalhos `Host` recebe 400 (KG-159).
 - **Threads:** `ThreadingHTTPServer` sem teto de threads (LIMITE; só escuta no loopback).
 - **Métodos:** só GET e HEAD; o resto recebe 405 com `Allow: GET, HEAD`.
 - **CSP** em toda resposta, os erros inclusos:
@@ -324,10 +324,13 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
 | ocupada | trabalhando (`ACTIVE`) |
 | ociosa, ou esperando uma resposta | ociosa, com fila ou backlog se o retrato os trouxe |
 | faltou em duas leituras seguidas | ausente; na primeira falta, fica como estava por até 20 s desde que foi vista, e depois «Não medido» |
-| nova, de repo que já tem posto | presente |
+| nova, de repo que já tem posto | presente: o repo de um ator declarado, o que o retrato trouxe, o que a descoberta já viu ou o que a cena nomeia em `discover.functions` |
 | nova, de repo sem posto | nada: ela só entra com o próximo retrato, e o nome do repo não sai antes |
 | parada por ordem (`PARKED`) | parada, listada ou não; o id novo e ocioso do mesmo repo também |
-| listada sem estado claro | como no retrato; se é nova, «Aberta: estado não medido» |
+| parada no `parked.tsv` da pasta do pulso, e não ocupada (com ou sem estado claro) | parada, sem esperar o retrato; a chave e o prazo valem como no pulso. Outra sessão aberta no mesmo posto vence a parada |
+| não ocupada, com o `parked.tsv` ilegível ou acima de 64 KB | «Aberta: estado não medido»; a sem estado que o retrato dava fora do ar continua fora do ar |
+| de fundo, terminada (`done`, `failed` ou `stopped`, sem `status`) | como se não estivesse na lista |
+| listada sem estado claro, com o `parked.tsv` lido e sem parada dela | como no retrato; se é nova, «Aberta: estado não medido» |
 | conhecida só pelo farol | como no retrato |
 
 - **As listas lidas** são a padrão e a de cada pasta de config declarada em `config-dirs.tsv`, na pasta de estado do pulso.
@@ -350,6 +353,9 @@ O retrato é refeito a cada 10 min. Entre um e outro, o servidor corrige o estad
   estado, ou quando viu a sessão ocupada desde o retrato. `idle_min` também sai vazio se a lista não acompanhou a sessão sem
   buraco (mais de 20 s) desde 120 s antes do retrato: num buraco ela pode ter trabalhado.
 - **Outra máquina** segue o retrato dela.
+- **Para o posto descoberto nascer em segundos, nomeie o repo em `discover.functions` (SAC-1670).** Sem isso, a sessão que abre
+  depois do retrato espera o seguinte, até 10 min, se o servidor reiniciou ou se o posto dela já expirou (`absent_after`). O
+  ator tem o mesmo `id` e a mesma estação pelas duas fontes.
 - **`actors[].state_from`** é `{"source": "live" | "snapshot", "at", "age_s"}`: de onde o estado veio e com que idade. O
   `live` do topo é `{"status", "at", "age_s", "reason"}`.
 - **A mudança chega ao `/api/state` em até 12 s**, mais o intervalo de quem pergunta. A ausência leva uma leitura a mais, e o
@@ -445,7 +451,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `sources[].status` | `measured`, `degraded` (medido em parte), `stale` (acima do `stale_after`) ou `unmeasured`. Fonte ausente ou inválida é `unmeasured`, nunca uma lista vazia calada |
 | `sources[].reason` | o motivo em pt-BR, sem idade: ela está em `age_s`, porque o motivo entra na revisão do `?sig=` |
 | `sources[].machine` | `null` é esta máquina. A outra sai `machine-1` na visão pública e com o nome na do operador; as três classes dela saem `unmeasured` |
-| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor), `merge` (só a linha do censo com actor `maestro-com-!`) ou `session` (a sessão viva parada numa pergunta ou permissão; veja abaixo) |
+| `items[].kind` | `ask` (`maestro-ask.sh`, relido no máximo a cada 2,5 s no servidor), `merge` (só a linha do censo com actor `maestro-com-!`, e só dos repos cujo merge é do maestro; veja abaixo) ou `session` (a sessão viva parada numa pergunta ou permissão; veja abaixo) |
 | `items[].id` | opaco, e diferente na visão pública, cujo id não fecha nada. O mesmo pedido mantém o id depois de o servidor reiniciar (KG-vps-612); a pergunta que muda de texto ou de opções, ou é solta e refeita, ganha outro: o sal fica em `call-id-salt`, 0600, na pasta do censo. Se o arquivo não serve (permissão frouxa, link, conteúdo torto), o servidor avisa no stderr e o id volta a durar só até reiniciar. Na `--demo` é sempre assim |
 | `items[].station` | o posto desta máquina com o mesmo repo, ou `null`. O posto gerado pelo `discover` só sai ao operador, porque o id dele é o nome do repo |
 | `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo. Na sessão, desde quando ela espera, ou `null` sem registro |
@@ -460,9 +466,23 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
   velha ou sem posto não acende nada. O `state` e a classe medida do ator não mudam.
 - **As idades entre redesenhos** vêm na resposta curta do `?sig=`, em `calls_ages`, na ordem de `sources`.
 - **O estado do ator** pode vir da lista viva: veja o [bloco `live`](#o-bloco-live-o-estado-da-sessão-em-segundos-kg-vps-746).
-- **O `--operator` só rege o `calls` e o `work`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai igual com ou
-  sem ele: a visão pública do `calls` não torna pública a resposta inteira. Para publicar, use o tour congelado (§5).
+- **O `--operator` rege o `calls`, o `work` e o `live`.** O resto do `/api/state` (títulos, estações e linhas dos atores) sai com ou
+  sem ele; o que muda é o estado das sessões, que com ele vem da lista viva. Por isso a visão pública do `calls` não torna
+  pública a resposta inteira. Para publicar, use o tour congelado (§5).
 - **Linha `merge` com `actor` desconhecido** deixa a fonte `degraded`, com a contagem no motivo; o PR não vira item.
+- **O que a SAC-1670 muda na visão pública** é só este bloco: quais PRs são pedido, o posto que eles acendem e o `reason` da
+  fonte. O estado das sessões lá segue o retrato, sem a lista viva e sem o `parked.tsv`.
+- **De quem é o merge (SAC-1670):** o censo diz que o PR de outro repo está verde, não quem o mescla. O arquivo
+  `maestro-merge-repos.txt`, na pasta do censo, diz em que repos o merge é do maestro: um `dono/nome` por linha, sem
+  distinguir maiúscula, `#` comenta. Só o PR desses repos vira pedido e acende o posto. O dos outros é contado no
+  `reason` da fonte e segue no [bloco `work`](#o-bloco-work-o-trabalho-de-cada-posto-kg-vps-744) do posto. O arquivo só com
+  comentário, ou vazio, quer dizer nenhum repo. Grave em outro nome na mesma pasta e renomeie (`mv`): a cena lê o arquivo a
+  cada pedido, e um escrito pela metade esconderia pedidos.
+  - **Sem o arquivo**, todo PR verde de outro repo é pedido, e o `reason` diz que ele falta.
+  - **Repo que o censo não pede** em `foreign-repos.txt`, e que não é o próprio, nunca casa um PR: é contado no `reason`, e a
+    fonte sai `degraded`. Os outros seguem valendo. Sem o `foreign-repos.txt`, nada é conferido.
+  - **Arquivo que não se lê (link pendente também), ou com linha fora da forma** (`.git` no fim, comentário colado): todo PR verde de outro repo é pedido, e a fonte sai `degraded`
+    com o motivo. O pedido a mais se vê na tela; o que falta, não.
 - **Pasta de perguntas que o dono não pode abrir** (sem leitura ou sem execução) é `unmeasured`, nunca zero pergunta.
 - **`--demo` não lê fonte real.** O tour público não leva `calls`.
 

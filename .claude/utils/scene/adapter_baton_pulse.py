@@ -279,16 +279,66 @@ def _left(row, live, taken_at):
     return min(ts for ts, _ in known), all(sure for _, sure in known)
 
 
+def _declared(name):
+    """As linhas de um arquivo da pasta de estado do pulso, pela regra do `read_tsv` dele: [] se falta, None se existe e não se lê."""
+    path = os.path.join(os.path.dirname(default_tsv()), name)
+    if not os.path.lexists(path):
+        return []
+    try:
+        if not os.path.isfile(path):   # um fifo prenderia o pedido
+            return None
+        with open(path, "rb") as fh:
+            raw = fh.read(65537)
+        if len(raw) > 65536:   # lida a cada pedido: o teto é o das outras listas
+            return None
+        lines = raw.decode("utf-8").replace("\r\n", "\n").split("\n")
+        return [ln.split("\t") for ln in lines if ln.strip() and not ln.startswith("#")]
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _until(text):
+    """O prazo de uma parada em segundos; None se é até nova ordem, ou se não se lê: nos dois a parada vale."""
+    m = re.fullmatch(r"(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}(?::\d{2})?))?Z?", text, re.ASCII)
+    try:
+        return int(text) if re.fullmatch(r"[0-9]+", text) else _dt.datetime.fromisoformat(f"{m[1]}T{m[2] or '00:00'}+00:00").timestamp() if m else None
+    except ValueError:
+        return None
+
+
+def halted_by_order(now):
+    """Função (sessão da lista viva) -> parada por ordem? None se o parked.tsv existe e não se lê (SAC-1670).
+
+    É o `parked_of` do baton-pulse.sh: a primeira linha que casa o id, o nome ou um rótulo decide. Sem rótulo no owners.tsv,
+    valem o nome e a pasta, com e sem `onion-`, e `core` no checkout da fonte.
+    """
+    rows, owners = _declared("parked.tsv"), {r[0]: r[1] for r in _declared("owners.tsv") or [] if len(r) >= 2}
+
+    def halted(s):
+        if rows is None:
+            return None
+        keys = {s["ref"]}
+        for name, cwd, core in s.get("who") or ():
+            said = next((owners[k] for k in (s["ref"], name, cwd) if k and k in owners), None)
+            own = {name, os.path.basename(cwd)}
+            keys |= {name, said} if said is not None else own | {x[6:] for x in own if x.startswith("onion-")} | ({"core"} if core else set())
+        line = next((r for r in rows if r[0] and r[0] in keys), None)
+        ends = _until(line[2].strip()) if line and len(line) > 2 else None
+        return line is not None and (ends is None or ends > now)
+    return halted
+
+
 def overlay(rows, live, seats, taken_at, now, source=None):
     """(linhas, {repo de quem saiu: (quando se soube, há quanto tempo), ou None se é a lista de agora}): as do retrato DESTA máquina, tirado em `taken_at`, com o estado da lista viva (KG-vps-746).
 
     Listada e ocupada, trabalha; listada e parada, ociosa. A que o retrato tirou de uma lista só sai daqui com duas leituras
     seguidas dessa lista sem ela (`settled`), e não volta por um retrato mais velho que essa saída (`_left`). A nova entra só se o repo dela já tem posto (`seats`), e sem estado claro entra
     como presente, para o posto não sair ausente. A parada por ordem fica como está, e vale para o id novo e ocioso do mesmo
-    repo. Ficam como no retrato a que veio de uma pasta sem leitura boa ou vazia, a que só o farol conhece, a de outra máquina
+    repo; a que o parked.tsv nomeia sai parada sem esperar o retrato (`halted_by_order`). Ficam como no retrato a que veio de uma pasta sem leitura boa ou vazia, a que só o farol conhece, a de outra máquina
     e a que a lista mostra sem estado claro. Mas a que a lista já mostrou com estado depois do retrato, e deixou de mostrar sem se
     saber se saiu (`lost`), sai «não medido»: o retrato diria um estado mais velho que o já visto.
     """
+    halted = halted_by_order(now)
     lost = {ref: x for ref, x in live["lost"].items() if x["ts"] >= taken_at - PULSE_SPAN_S}
     unseen = lambda r, x: dict(r, **{"class": "", "idle_min": "", "detail": r.get("repo") or "", "_lost": ago(x["ts"])})
     listed, out, parked, gone = {s["ref"]: s for s in live["rows"]}, [], set(), {}
@@ -312,9 +362,10 @@ def overlay(rows, live, seats, taken_at, now, source=None):
             else:
                 out.append(unseen(r, {"ts": left[0]}))
         elif s["status"] is None:
-            out.append(r)
+            stop = halted(s)   # sem saber da parada, só a que o retrato já dava fora do ar fica como está, como no pulso
+            out.append(r if stop is False or (stop is None and r.get("class") == "UNREACHABLE") else _with_status(r, s, taken_at, halted))
         else:
-            out.append(_with_status(r, s, taken_at))
+            out.append(_with_status(r, s, taken_at, halted))
     known = {r.get("ref") for r in rows}
     for ref, s in [*listed.items(), *((k, dict(x, status=None)) for k, x in lost.items() if k not in listed and k not in known)]:
         if s["repo"] not in seats or (s["repo"] in parked and s["status"] != "busy"):
@@ -322,16 +373,22 @@ def overlay(rows, live, seats, taken_at, now, source=None):
         new = {"kind": "session", "ref": ref, "class": "", "repo": s["repo"], "idle_min": "", "queue": "0", "source": "live",
                "detail": s["repo"], "host": this_host()}   # sem o nome da sessão: o retrato é que decide se ele aparece
         new = new if source is None else dict(new, _source=source)
-        out.append(unseen(new, lost[ref]) if ref in lost else _with_status(new, s, taken_at) if s["status"] else dict(new, _live=s["ts"], _unclear=True))
+        out.append(unseen(new, lost[ref]) if ref in lost else _with_status(new, s, taken_at, halted))
     for ts, repo in sorted(x for ids in live["gone"].values() for x in ids.values()):   # a que o retrato nem traz
         if ts >= taken_at - PULSE_SPAN_S and gone.get(repo, (0,)) is not None:
             gone[repo] = ago(max(ts, gone.get(repo, (0,))[0]))
     return out, gone
 
 
-def _with_status(row, s, taken_at):
-    """A linha com o estado da lista. O que o retrato dizia do estado anterior sai: «ociosa há» e «espera o maestro»."""
+def _with_status(row, s, taken_at, halted):
+    """A linha com o estado da lista. O que o retrato dizia do estado anterior sai: «ociosa há» e «espera o maestro».
+
+    A que não trabalha e o parked.tsv nomeia sai parada. Sem saber se ela está parada, ou sem estado claro, sai como presente:
+    nunca «sem trabalho»."""
     cls, parts, status = row.get("class") or "", (row.get("detail") or "").split(" · "), s["status"]
+    stop = status != "busy" and halted(s)
+    if stop or stop is None or status is None:
+        return dict(row, **{"class": "PARKED" if stop else "", "idle_min": "", "detail": parts[0], "_live": s["ts"], "_unclear": not stop})
     # o pulso mede no começo da rodada e carimba no fim: a folga cobre a sessão vista ocupada no meio dela
     # e «ociosa há» só vale se a lista acompanhou a sessão sem buraco desde o retrato: num buraco ela pode ter trabalhado
     watched = s["since"] is not None and s["since"] <= taken_at - PULSE_SPAN_S
@@ -380,7 +437,8 @@ def _only_lost(live):
 
 
 def _live_seats(scene, rows, memory, source=None):
-    """Os repos com posto nesta máquina: os dos atores declarados, os que o retrato trouxe e os que o discover já viu."""
+    """Os repos com posto nesta máquina: os dos atores declarados, os que o retrato trouxe, os que o discover já viu e os que
+    a cena nomeia em `discover.functions`: sem estes, quem abrisse depois do retrato só entrava no seguinte (SAC-1670)."""
     me, seats = this_host(), set()
     for a in scene.get("actors") or []:
         b = a.get("binding") or {}
@@ -390,6 +448,8 @@ def _live_seats(scene, rows, memory, source=None):
     if isinstance(scene.get("discover"), dict) and (source is None or source in _disc_sources(scene["discover"])):
         seats |= {r.get("repo") for r in rows if r.get("kind") == "session" and r.get("host") in (None, "", me)}
         seats |= {name for name, host in memory or {} if host == ""}
+        if scene["discover"].get("key", "repo") == "repo":
+            seats |= set(scene["discover"].get("functions") or {})
     return seats - {None, ""}
 
 
@@ -639,9 +699,9 @@ def _ts_to_iso(ts):
 
 def _busiest(rows):
     """A linha da sessão mais ativa, na ordem de SESSION_CLASSES (ACTIVE primeiro, e a ocupada antes da que só esteve
-    ativa há pouco); classe desconhecida vai ao fim."""
+    ativa há pouco); classe desconhecida vai ao fim. A aberta sem estado (`_unclear`) vem antes da parada por ordem."""
     rank = {c: i for i, c in enumerate(SESSION_CLASSES)}
-    return min(rows, key=lambda r: (rank.get(r.get("class"), len(rank)), not is_busy(r)))
+    return min(rows, key=lambda r: (rank["PARKED"] - 0.5 if r.get("_unclear") else rank.get(r.get("class"), len(rank)), not is_busy(r)))
 
 
 def is_busy(row):

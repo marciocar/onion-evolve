@@ -100,7 +100,8 @@ def _json_bytes(obj, **kw):
 def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False, salt=scene_calls.SALT, repo=None):
     allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     asks_reader, sessions_reader = scene_calls.AskCache(), scene_calls.SessionCache()
-    live_reader = scene_calls.LiveStates(sessions_reader) if operator and not demo else None   # sem --operator, só o retrato
+    core = None if demo else scene_work.Core(repo)
+    live_reader = scene_calls.LiveStates(sessions_reader, core=core.checkout if core.checkout and core.is_source() else None) if operator and not demo else None   # sem --operator, só o retrato
     work_reader = scene_work.Reader(repo) if operator and not demo else None
     last_live = [None]
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
@@ -134,7 +135,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         seats = set()
         try:
             result["calls"] = scene_calls.project(scene, result, census, salt=salt, operator=operator, demo=demo, asks_reader=asks_reader,
-                                                  sessions_reader=sessions_reader, seats=seats)
+                                                  sessions_reader=sessions_reader, seats=seats, own=core and core.slug)
             scene_calls.light(result, seats)
         except Exception as exc:  # a rota sempre responde (noqa: BLE001; e a falha nunca passa por «nada espera você»)
             result["calls"] = scene_calls.unmeasured(f"a projeção falhou ({type(exc).__name__})")

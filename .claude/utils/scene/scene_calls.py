@@ -7,7 +7,8 @@ Uso:
 Projeta fontes que já existem, sem fila própria e sem chamar o `gh`:
   ask      `maestro-ask.sh list --tsv`, lido na hora (o registro das perguntas ao maestro desta máquina);
   merge    o arquivo que `decide-census.sh --tsv --measure` gravou (padrão: ${ONION_CALLS_DIR:-$XDG_STATE_HOME/onion/calls}/
-           decide-latest.tsv). Só entra a linha cujo `actor` é maestro-com-!: o PR que a sessão mergeia não é do maestro;
+           decide-latest.tsv). Só entra a linha cujo `actor` é maestro-com-!: o PR que a sessão mergeia não é do maestro.
+           Com maestro-merge-repos.txt na mesma pasta, só os repos dele viram pedido (SAC-1670);
   session  `claude agents --json` (a forma suportada de ler o estado das sessões vivas) cruzado com o registro que o hook
            session-waiting.sh grava por sessão. A lista basta para «measured»; o registro só acrescenta desde quando e o
            motivo, e a falta dele vira contagem no motivo da fonte. A sessão que terminou o turno e está no prompt é contada no motivo e não vira item.
@@ -70,7 +71,8 @@ WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input"
 # aos 8 s; fora da espera a chave waitingFor não vem. O texto dela para permissão não foi medido: é texto livre, e só vai
 # ao `label`, que a visão pública não leva.
 LIVE_STATUS = ("busy", "waiting", "idle")
-BG_STATES = ("working", "blocked", "done", "failed", "stopped")
+BG_ENDED = ("done", "failed", "stopped")
+BG_STATES = ("working", "blocked", *BG_ENDED)
 SESSIONS_TTL = 10.0       # segundos: cada leitura sobe um processo do claude, e a página pergunta sem parar
 SESSIONS_RETRY = 2.0       # depois de UMA leitura que falhou; a segunda falha seguida volta ao passo normal
 SESSIONS_KEEP = 20.0      # leitura mais velha que isto não responde mais: o pedido espera a nova
@@ -286,15 +288,73 @@ def read_census(path, now, foreign=True):
     return _source("merge", status, reason, pulse._iso(st.st_mtime), age), merges, (done, scope)
 
 
-def read_merges(path, now):
-    """(fonte, itens crus) dos PRs do último censo que esperam o maestro."""
+MAESTRO_MERGES, FOREIGN = "maestro-merge-repos.txt", "foreign-repos.txt"
+OWNER_NAME_RE = re.compile(r"(?!.*\.\.)(?!.*\.git$)[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+", re.I)   # a régua do baton-pulse.sh, sem o .git no fim
+
+
+def list_lines(path):
+    """As linhas de uma lista ao lado do censo, ou None se ela não existe. OSError ou ValueError se existe e não se lê."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        if os.path.lexists(path):   # link pendente: alguém pôs a lista ali
+            raise ValueError("dangling link")
+        return None
+    try:
+        raw = os.read(fd, 65537) if stat.S_ISREG(os.fstat(fd).st_mode) else None
+    finally:
+        os.close(fd)
+    if raw is None or len(raw) > 65536:
+        raise ValueError("not a list")
+    return raw.decode("utf-8-sig").split("\n")
+
+
+def maestro_repos(census, own=None):
+    """(os repos cujo merge é do maestro, ou None se valem todos; o motivo; a lista tem defeito?) (SAC-1670).
+
+    Um dono/nome por linha, ao lado do censo, `#` comenta. Na dúvida valem todos: uma linha torta podia ser qualquer repo, e
+    o pedido a mais se vê na tela, o que falta não. O repo que o censo não pede (foreign-repos.txt), e que não é o próprio
+    (`own`), nunca casaria um PR: é contado, e os outros valem.
+    """
+    folder, every = os.path.dirname(census), "todo PR verde de outro repo conta como pedido"
+    try:
+        lines = list_lines(os.path.join(folder, MAESTRO_MERGES))
+    except (OSError, ValueError):
+        return None, f"{MAESTRO_MERGES} não pôde ser lido: {every}", True
+    if lines is None:
+        return None, f"sem {MAESTRO_MERGES}, {every}", False
+    lines = [re.sub(r"(^|\s)#.*$", "", ln).strip() for ln in lines]
+    bad = sum(bool(ln) and not OWNER_NAME_RE.fullmatch(ln) for ln in lines)
+    if bad:
+        return None, f"{MAESTRO_MERGES} tem {bad} linha(s) fora da forma dono/nome: {every}", True
+    his = {ln.lower() for ln in lines if ln}
+    try:
+        asked = list_lines(os.path.join(folder, FOREIGN))
+    except (OSError, ValueError):
+        return his, f"{FOREIGN} não pôde ser lido: {MAESTRO_MERGES} não foi conferido", True
+    lost = 0 if asked is None else len(his - {"".join(ln.partition("#")[0].split()).lower() for ln in asked} - {(own or "").lower()})
+    return his, f"{MAESTRO_MERGES} tem repo(s) que o censo não pede: {lost}" if lost else "", bool(lost)
+
+
+def read_merges(path, now, own=None):
+    """(fonte, itens crus) dos PRs do último censo que esperam o maestro. O PR fora da lista dele é contado no motivo."""
     source, merges, _ = read_census(path, now)
-    items = []
+    if source["status"] == "unmeasured":
+        return source, []
+    items, (his, why, broken), others = [], maestro_repos(path, own), 0
     for r in merges:
         if r["actor"] != MAESTRO_ACTOR:
             continue
+        if his is not None and r["ref"].rpartition("#")[0].lower() not in his:
+            others += 1
+            continue
         items.append({"kind": "merge", "ref": r["ref"], "repo": r["ref"].rpartition("#")[0].rpartition("/")[2],
                       "since": r["since"] if ISO_RE.fullmatch(r["since"]) else None, "state": "open", "label": clean(f"{r['ref']}: {r['label']}", LABEL_MAX)})
+    if others:
+        why = "; ".join(x for x in (f"PR(s) verde(s) de repo cujo merge não é do maestro, fora dos pedidos: {others}", why) if x)
+    if broken and source["status"] == "measured":
+        source["status"] = "degraded"
+    source["reason"] = "; ".join(x for x in (source["reason"], why) if x)
     return source, items
 
 
@@ -422,12 +482,13 @@ class LiveStates:
     NEAR = 40.0    # duas leituras mais distantes que isto não são seguidas: ninguém perguntou no meio
     BUSY_KEEP = 7200.0
 
-    def __init__(self, main, clock=time.monotonic):
+    def __init__(self, main, clock=time.monotonic, core=None):
+        self.core = core   # o checkout da fonte: a sessão nele também atende pelo rótulo `core`, como no pulso
         self.main, self.clock, self.lock, self.dirs, self.asked, self.watching = main, clock, threading.Lock(), {}, None, False
         self.dirs_at = None   # quando a lista de pastas se leu pela última vez
         self.known = {}   # {lista: {id: (acompanhada sem buraco desde, vista com estado pela última vez, repo)}}
         self.gone, self.proved = {}, {}   # {lista: {id: (hora em que a saída se confirmou, repo)}}; {lista: (hora da última confirmação, ids vistos)}
-        self.reads, self.busy = {}, {}   # {lista: [última, anterior]}, cada uma (hora, {id: [(estado, repo)]}); {id: visto ocupado}
+        self.reads, self.busy = {}, {}   # {lista: [última, anterior]}, cada uma (hora, {id: [(estado, repo, (nome, pasta, é o core?))]}); {id: visto ocupado}
 
     def _caches(self, now):
         try:
@@ -464,7 +525,11 @@ class LiveStates:
             if sid is None:
                 return None, which + " tem linha fora da forma"
             status = r.get("status")
-            seen.setdefault(sid, []).append((status if status in LIVE_STATUS else None, repo_of(r.get("cwd"))))
+            if not status and r.get("state") in BG_ENDED:
+                continue   # de fundo, terminada: a lista a guarda, mas ela já não está aberta (SAC-1670)
+            name, cwd = (x if isinstance(x, str) else "" for x in (r.get("name"), r.get("cwd")))
+            real = os.path.realpath(cwd) if os.path.isabs(cwd) and "\0" not in cwd else ""
+            seen.setdefault(sid, []).append((status if status in LIVE_STATUS else None, repo_of(r.get("cwd")), (name, real, bool(real) and real == self.core)))
         with self.lock:
             last = self.reads.get(path)
             if not last or got[0] > last[0][0]:
@@ -560,7 +625,7 @@ class LiveStates:
                 known = {x[:2] for x in xs if x[0]}
                 status = known.pop()[0] if len({x[0] for x in known}) == 1 else None
                 merged[sid] = {"ref": sid, "status": status, "repo": next((x[1] for x in xs if x[1] and x[0] == status), "") or next((x[1] for x in xs if x[1]), ""),
-                               "ts": min(x[2] for x in xs), "busy_ts": self.busy.get(sid),
+                               "ts": min(x[-1] for x in xs), "who": {x[2] for x in xs}, "busy_ts": self.busy.get(sid),
                                "since": since.get(sid)}
         at = min(take[0][0] for take in takes.values())
         settled = {p for p, take in takes.items() if take[1] and take[0][1] and take[1][1]}
@@ -696,13 +761,13 @@ def unmeasured(reason):
 
 
 def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None, sessions_reader=None,
-            seats=None):
-    """O bloco `calls`. Em `seats` (um conjunto de quem chama) entram os ids dos atores com pedido ABERTO de fonte atual, para o light()."""
+            seats=None, own=None):
+    """O bloco `calls`. `own` é o dono/nome deste repo, que o censo nunca pede como de fora. Em `seats` (um conjunto de quem chama) entram os ids dos atores com pedido ABERTO de fonte atual, para o light()."""
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     if demo:
         return unmeasured(DEMO)
     asks, ask_items = (asks_reader or read_asks)(now)
-    merges, merge_items = read_merges(census or default_census(), now)
+    merges, merge_items = read_merges(census or default_census(), now, own)
     sessions, session_items = read_sessions(now, sessions_reader)
     sources = [sessions, asks, merges]
     # de outra máquina nada disto chega ainda: cada classe dela é dita não medida, e a tela não pode afirmar o vazio
@@ -785,7 +850,8 @@ def main(argv):
         print(f"scene-calls: NOT MEASURED: the scene has {len(defects)} defect(s); run scene_lint.py", file=sys.stderr)
         return 2
     result, _ = pulse.resolve(scene, tsv or pulse.default_tsv())
-    print(json.dumps(project(scene, result, census, operator=operator), ensure_ascii=False))
+    import scene_work   # só aqui: ele importa este módulo
+    print(json.dumps(project(scene, result, census, operator=operator, own=scene_work.Core().slug), ensure_ascii=False))
     return 0
 
 
