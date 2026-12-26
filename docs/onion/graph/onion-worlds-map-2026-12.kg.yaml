@@ -1231,10 +1231,12 @@ nodes:
   - id: S5_STATION
     node_type: claim
     plane: DEV
-    status: open
+    status: confirmed
     impact: 5
-    confidence: 0.6
+    confidence: 0.9
     label: "Fatia 5: cada estação ganha domínio, atividade e narrativa, com herança da história e estado da sessão real."
+    verified_at: "2026-12-26"
+    verified_against: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
     provenance:
       source: "sessão onion-evolve-notebook, 2026-12-22"
       locator: "sessão onion-evolve-notebook, 2026-12-22"
@@ -1480,14 +1482,14 @@ nodes:
     status: confirmed
     impact: 4
     confidence: 0.85
-    label: "Etapa 5, medida em parte: 14 dos 17 postos da tela têm função, e a frase e a peça de cada um vêm da história (world.story.v1), escolhidas pela função que a cena declara. Falta registrar uma troca de frase feita só no dado, com o antes e o depois."
+    label: "Etapa 5: 14 dos 17 postos da tela têm função, e a frase e a peça de cada um vêm da história (world.story.v1), escolhidas pela função que a cena declara. Trocar a frase só no dado da história mudou a ficha do posto, sem código, depois de reiniciar o servidor. O posto da onion-construction passou de trabalhando a ociosa às 04:20:59 UTC, 23 minutos depois da última atividade da sessão (03:57:55): a casa só chama de ociosa quem passa 20 minutos sem atividade."
     verified_at: "2026-12-26"
-    verified_against: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
+    verified_against: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
     evidence_class: measured
     provenance:
-      source: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
-      locator: "GET /api/plan e /api/conveyor da página do maestro (porta 4171), 2026-12-26 03:41 UTC; onion-factory em 182da4c"
-      method: "measured: resposta da página lida por comando, só GET"
+      source: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
+      locator: "dois servidores de teste em 687fadf, só a história trocada, 2026-12-26; e a página do maestro (porta 4171) contra o estado da sessão no Claude Code, 2026-12-26 03:54 a 04:21 UTC"
+      method: "measured: respostas das páginas e o estado da sessão registrados por comando, com hora"
   - id: E_S6_PIECES_LIVE_1226
     node_type: evidence
     plane: DEV
