@@ -9979,40 +9979,64 @@ _cgr_case() {
     rename)  # grafo renomeado ⇒ a resposta traz o nome novo
       _cgr_run "${d}" --recipe open-by-review-date >/dev/null 2>&1 || true; git -C "${d}/c" mv b.kg.yaml c.kg.yaml
       o="$(_cgr_run "${d}" --recipe open-by-review-date 2>&1 || true)"; { grep -q 'file=c\.kg\.yaml' <<< "${o}" && ! grep -q 'file=b\.kg' <<< "${o}"; } || why="responde com o nome velho: ${o}" ;;
-    race)    # grafo que muda DURANTE a montagem (o build de mentira mexe nele ao sair, uma vez) ⇒ remonta
-      python3 - "${d}" <<'PY'
-import sys
-d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
-hook = f"""def _touch():
-    if "build" in sys.argv and not os.path.exists({d!r} + "/once"):
-        open({d!r} + "/once", "w").close(); open({d!r} + "/c/b.kg.yaml", "a").write("  - {{id: Q_NEW, node_type: question, label: nova, status: open}}\\n")
-import atexit; atexit.register(_touch)
-if __name__ == "__main__":"""
-assert s.count('if __name__ == "__main__":') == 1
-open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
-PY
-      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
-      { [ -f "${d}/once" ] && grep -q 'total 3 ' <<< "${o}"; } || why="grafo mudou na montagem e o retrato velho respondeu: ${o}" ;;
-    blink)   # grafo que sai e volta IGUAL durante a montagem: arquivo, pasta inteira e conteúdo trocado por outro
+    race)    # o corpus muda DURANTE a montagem: a resposta é a dos bytes lidos antes, e a consulta seguinte vê o novo
       mkdir "${d}/c/sub"; printf 'meta: {title: S}\nnodes:\n  - {id: Q_SUB, node_type: question, label: sub, status: open}\n' > "${d}/c/sub/s.kg.yaml"
-      git -C "${d}/c" add -A
+      git -C "${d}/c" add -A; _cgr_commit "${d}" sub; mkdir "${d}/alt"; printf 'nodes: []\n' > "${d}/alt/s.kg.yaml"; cp -r "${d}/c" "${d}/c2"; printf 'nodes: []\n' > "${d}/c2/b.kg.yaml"
+      ln -s c "${d}/live"
       python3 - "${d}" <<'PY'
 import sys
 d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
 hook = f"""import atexit
-D, WHAT = {d!r}, os.environ.get("CGR_BLINK", "")
+D, WHAT = {d!r}, os.environ.get("CGR_RACE", "")
 if __name__ == "__main__" and "build" in sys.argv and not os.path.exists(D + "/once-" + WHAT):
-    open(D + "/once-" + WHAT, "w").close(); path = D + "/c/" + ("sub" if WHAT == "dir" else "b.kg.yaml")
-    os.rename(path, D + "/away"); atexit.register(os.replace, D + "/away", path)
-    if WHAT == "swap": open(path, "w").write("nodes: []\\n")
+    open(D + "/once-" + WHAT, "w").close(); sub, b = D + "/c/sub", D + "/c/b.kg.yaml"
+    def mv(*pairs):
+        for x, y in pairs: os.rename(x, y)
+    def link(to): os.unlink(D + "/live"); os.symlink(to, D + "/live")
+    def g(*a): subprocess.run(["git", "-C", D + "/c", *a], check=True)
+    if WHAT == "file": mv((b, D + "/away")); atexit.register(mv, (D + "/away", b))
+    if WHAT == "dir": mv((sub, D + "/away")); atexit.register(mv, (D + "/away", sub))
+    if WHAT == "swap": mv((sub, D + "/keep"), (D + "/alt", sub)); atexit.register(mv, (sub, D + "/alt"), (D + "/keep", sub))
+    if WHAT == "root": link("c2"); atexit.register(link, "c")
+    if WHAT == "index": open(D + "/c/z.kg.yaml", "w").write("nodes: []\\n"); g("rm", "-q", "--cached", "b.kg.yaml"); g("add", "z.kg.yaml"); atexit.register(g, "reset", "-q")
+    if WHAT == "edit": open(b, "a").write("  - {{id: Q_NEW, node_type: question, label: nova, status: open}}\\n")
 if __name__ == "__main__":"""
 assert s.count('if __name__ == "__main__":') == 1
 open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
 PY
-      for n in file dir swap; do
-        rm -rf "${d}/xdg"; CGR_ENV=("CGR_BLINK=${n}"); o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
-        { [ -f "${d}/once-${n}" ] && grep -q '3 grafos · total 3 ' <<< "${o}"; } || why="${why} ${n}: grafo saiu e voltou e a resposta ficou sem ele: ${o}"
-      done ;;
+      for n in file dir swap root index edit; do
+        rm -rf "${d}/xdg"; CGR_ENV=("CGR_RACE=${n}" "ONION_KG_CORPUS_ROOT=${d}/live"); o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
+        { [ -f "${d}/once-${n}" ] && grep -q '3 grafos · total 3 · índice montado' <<< "${o}"; } || why="${why} ${n}: ${o};"
+      done
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'total 4 ' <<< "${o}" || why="${why} a consulta seguinte não viu a edição: ${o}" ;;
+    conflict) # em conflito de merge o ls-files lista o caminho três vezes: ilegível ou ausente, é nomeado uma vez
+      n="$(git -C "${d}/c" hash-object -w b.kg.yaml)"
+      printf '0 %040d\tb.kg.yaml\n100644 %s 1\tb.kg.yaml\n100644 %s 2\tb.kg.yaml\n100644 %s 3\tb.kg.yaml\n' 0 "${n}" "${n}" "${n}" | git -C "${d}/c" update-index --index-info
+      [ "$(git -C "${d}/c" ls-files -- b.kg.yaml | wc -l)" -eq 3 ] || why="a fixture não ficou em conflito"
+      printf '<<<<<<< a\nnodes: [\n' > "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?; { [ "${rc}" = 0 ] && [ "$(grep -cF 'resposta: b.kg.yaml (' <<< "${o}")" = 1 ]; } || why="${why} ilegível: rc=${rc} ${o}"
+      rm "${d}/c/b.kg.yaml"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 0 ] && [ "$(grep -cF 'resposta: b.kg.yaml (' <<< "${o}")" = 1 ]; } || why="${why} ausente: rc=${rc} ${o}" ;;
+    denied)  # grafo sem permissão de leitura (ou que o root lê mesmo assim) nunca some calado
+      chmod 000 "${d}/c/b.kg.yaml"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
+      { grep -qF 'resposta: b.kg.yaml (io.PermissionError)' <<< "${o}" || { [ "$(id -u)" = 0 ] && grep -q 'total 2 ' <<< "${o}"; }; } || why="sem permissão: ${o}" ;;
+    ingit)   # pasta de cache dentro de um repo git: a cópia não é tomada por ele
+      git init -q "${d}/xdg"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 2 ' <<< "${o}" || why="cache dentro de um repo: ${o}" ;;
+    vanish)  # o retrato some entre a montagem e a leitura (outro processo podou): remonta uma vez e responde
+      python3 - "${d}" <<'PY'
+import sys
+d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
+hook = f"""if __name__ == "__main__" and sys.argv[1] == "recipe" and os.path.exists(sys.argv[2]) and not os.path.exists({d!r} + "/once"):
+    open({d!r} + "/once", "w").close(); os.unlink(sys.argv[2])
+if __name__ == "__main__":"""
+open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
+PY
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?; { [ -f "${d}/once" ] && [ "${rc}" = 0 ] && grep -q 'total 2 ' <<< "${o}"; } || why="rc=${rc}: ${o}" ;;
+    own)     # 15 retratos mais novos que o desta execução: ele não é podado antes de ser lido
+      p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"
+      for n in {1..15}; do o="${p}/$(printf '%032d.%064d.db' "${n}" "${n}")"; : > "${o}"; touch -d '1 hour' "${o}"; done
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?; n="$(find "${p}" -name '*.db' -size +0 | wc -l)"
+      { [ "${rc}" = 0 ] && [ "${n}" -eq 1 ]; } || why="rc=${rc}, retratos próprios=${n}: ${o}" ;;
     fifo)    # grafo trocado por FIFO ou por link para dispositivo: nomeado, sem travar
       rm "${d}/c/b.kg.yaml"; mkfifo "${d}/c/b.kg.yaml"; ln -s /dev/zero "${d}/c/z.kg.yaml"; git -C "${d}/c" add z.kg.yaml
       o="$(CGR_LIMIT=20 _cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
@@ -10163,11 +10187,11 @@ run_corpus_recipe_selftests() {
   done <<'CASES'
 graph
 grafo que muda troca a chave do cache
-s/put(b"graph", os.fsencode(n), fh.read())/put(b"graph", os.fsencode(n))/
+s/put(b"graph", os.fsencode(n), graphs\[n\])/put(b"graph", os.fsencode(n))/
 
 rename
 grafo renomeado troca a chave do cache
-s/put(b"graph", os.fsencode(n), fh.read())/put(b"graph", fh.read())/
+s/put(b"graph", os.fsencode(n), graphs\[n\])/put(b"graph", graphs[n])/
 
 engine
 motor que muda troca a chave do cache
@@ -10178,17 +10202,32 @@ spec do motor que muda troca a chave do cache
 s/, \*(base.parent \/ "spec").glob("\*.json")//
 
 race
-grafo que muda durante a montagem não deixa retrato velho
-s/if before != (key, stamps): continue/pass/
+o que muda no corpus durante a montagem não entra no retrato
+s/"--root", tree, "--out"/"--root", root, "--out"/
 
-blink
-grafo que sai e volta igual durante a montagem não some da resposta
-s/if before != (key, stamps): continue/if before[0] != key: continue/
-/if read != len(stamps): continue/d
+conflict
+grafo em conflito de merge é nomeado uma vez
+s/filter(kept, set(names))/filter(kept, names)/
+
+denied
+grafo sem permissão de leitura é nomeado
+/res\["unreadable"\] += unread/d
+
+ingit
+cache dentro de um repo git não esvazia a cópia
+/os.environ\["GIT_CEILING_DIRECTORIES"\]/d
+
+vanish
+retrato podado por outro antes da leitura é remontado
+s/if r.returncode != 0 and not os.path.exists(snap):/if False:/
+
+own
+a poda nunca tira o retrato da própria execução
+s/for p in newest if p != own\]/for p in newest]/
 
 fifo
 FIFO e dispositivo no lugar do grafo não travam
-s/put(b"gone", os.fsencode(n)); continue/pass/
+s/missing.append(n); continue/missing.append(n)/
 
 badname
 nome fora do UTF-8 sai rc 2 e nomeado
@@ -10197,9 +10236,9 @@ nome fora do UTF-8 sai rc 2 e nomeado
 head
 commit não invalida o cache, e o JSON declara o HEAD ou null
 /res\["index"\]\["commit"\] = commit/d
-s/^    commit = head if diff .*/    commit = head or None/
-s/any(map(kept, names_of(diff)))/names_of(diff)/
-s/put(b"kg-corpus\/2",/put(head.encode(),/
+s/ missing, head if same else None/ missing, head or None/
+s/for n, meta in tree.items() if kept(n)}/for n, meta in tree.items()}/
+s/put(b"kg-corpus\/3",/put(git("rev-parse", "HEAD").stdout,/
 
 gitdir
 GIT_DIR herdado não troca o corpus
@@ -10220,14 +10259,14 @@ s/for u in res\["unreadable"\]\]/for u in []]/
 
 gone
 rastreado que não é arquivo comum é nomeado, fora do stderr
-s/if not os.path.isfile(f):/if not os.path.lexists(f):/
-s/if not os.path.isfile(f):/if not os.path.isfile(f) and "__fixtures__" not in n:/
+s/missing.append(n); continue/continue/
+s/missing.append(n); continue/missing.extend([n] * ("__fixtures__" not in n)); continue/
 /res\["missing"\] = missing/d
 s/ for n in missing\]/ for n in []]/
 
 empty
 corpus vazio recusa com rc 2
-s/if read == 0: die.*/pass/
+/if not graphs and not unread: die/d
 
 noengine
 sem o motor sai rc 3 e diz o que falta
