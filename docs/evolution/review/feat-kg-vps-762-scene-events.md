@@ -3,13 +3,13 @@ branch: feat/kg-vps-762-scene-events
 pr: pendente
 date: 2026-12-26
 reviewed_diff_sha256: pendente
-reviewed_head: 5d793ed671907a3e0f8122298131dc5cc3f7311c
-findings_total: 39
-findings_real: 39
-findings_blocking: 11
+reviewed_head: 6c8e3600f01ae3f3141f62ce92f8eefb6ad94299
+findings_total: 41
+findings_real: 41
+findings_blocking: 13
 tokens: 1312313
 duration_min: 67
-findings_fixed: 38
+findings_fixed: 40
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
@@ -34,6 +34,10 @@ Bloqueantes, todos curados:
 2. **Cena, 2ª leitura (3):** card sem posto não mudava a revisão; renomear com a página aberta ainda dobrava; um `git log` que falhava derrubava o total com a fonte dita medida.
 3. **Bancada (1):** um segundo sinal durante a espera deixava a raiz do pai no disco.
 4. **Busca (3):** grafo rastreado sumia da resposta; grafo que saía e voltava durante a montagem ficava de fora; a primeira cura contava grafos em vez de os comparar.
+
+A bancada achou dois depois das leituras, os dois curados: a busca nova não declarava o que cobre e rodaria em todo PR; e o
+aviso de card do `tm.sh`, chamado por uma bancada, gravava na pasta de estado do usuário e faria a cena real reler. Com
+`TM_CARD_NODES_ROOT` trocado, o `tm.sh` não avisa mais. Essa cura foi lida pelo core.
 
 O core achou mais um antes de servir: um campo novo no bloco do trabalho faria a página da fábrica recusar tudo, porque ela tem o contrato fechado. Ele agora fica dentro do servidor.
 
