@@ -252,6 +252,7 @@ def read_snapshot(tsv_path, stale_after, now, machine=None):
 LIVE_FRESH_S = 20   # duas leituras da lista (scene_calls.SESSIONS_TTL); a bancada compara os dois
 PULSE_SPAN_S = 120   # folga da rodada do pulso, que dura dezenas de segundos
 PRESENT = {"sentence": "Aberta: estado não medido", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
+LOST = {"sentence": "Não medido: sem leitura recente da sessão", "visual": UNMEASURED["visual"]}
 LIVE_NOTES = {"busy": BUSY_NOTE, "idle": "harness: idle", "waiting": "harness: waiting"}
 
 
@@ -260,14 +261,18 @@ def _folders(row):
     return {x for x in (row.get("source") or "").split("+") if x.startswith("peers")}
 
 
-def overlay(rows, live, seats, taken_at, source=None):
+def overlay(rows, live, seats, taken_at, now, source=None):
     """(linhas, repos de quem saiu): as do retrato DESTA máquina, tirado em `taken_at`, com o estado da lista viva (KG-vps-746).
 
     Listada e ocupada, trabalha; listada e parada, ociosa. A que o retrato tirou de uma lista só sai daqui com duas leituras
     seguidas dessa lista sem ela (`settled`). A nova entra só se o repo dela já tem posto (`seats`), e sem estado claro entra
     como presente, para o posto não sair ausente. A parada por ordem fica como está, e vale para o id novo e ocioso do mesmo
-    repo. Ficam como no retrato a que veio de uma pasta sem leitura boa ou vazia, a que só o farol conhece, a de outra máquina e a que a lista mostra sem estado claro.
+    repo. Ficam como no retrato a que veio de uma pasta sem leitura boa ou vazia, a que só o farol conhece, a de outra máquina
+    e a que a lista mostra sem estado claro. Mas a que a lista já mostrou com estado depois do retrato, e deixou de mostrar sem se
+    saber se saiu (`lost`), sai «não medido»: o retrato diria um estado mais velho que o já visto.
     """
+    lost = {ref: x for ref, x in live["lost"].items() if x["ts"] >= taken_at - PULSE_SPAN_S}
+    unseen = lambda r, x: dict(r, **{"class": "", "idle_min": "", "detail": r.get("repo") or "", "_lost": (x["ts"], max(0, int(now - x["ts"])))})
     listed, out, parked, gone = {s["ref"]: s for s in live["rows"]}, [], set(), set()
     for r in rows:
         if r.get("kind") != "session" or r.get("host") not in (None, "", this_host()):
@@ -277,6 +282,8 @@ def overlay(rows, live, seats, taken_at, source=None):
         if (r.get("class") or "").startswith("PARK"):
             parked.add(r.get("repo"))
             out.append(r)
+        elif r.get("ref") in lost and _folders(r):
+            out.append(unseen(r, lost[r["ref"]]))
         elif s is None:
             if not _folders(r) or not _folders(r) <= live["settled"]:
                 out.append(r)
@@ -286,13 +293,14 @@ def overlay(rows, live, seats, taken_at, source=None):
             out.append(r)
         else:
             out.append(_with_status(r, s, taken_at))
-    for ref, s in listed.items():
+    known = {r.get("ref") for r in rows}
+    for ref, s in [*listed.items(), *((k, dict(x, status=None)) for k, x in lost.items() if k not in listed and k not in known)]:
         if s["repo"] not in seats or (s["repo"] in parked and s["status"] != "busy"):
             continue
         new = {"kind": "session", "ref": ref, "class": "", "repo": s["repo"], "idle_min": "", "queue": "0", "source": "live",
                "detail": s["repo"], "host": this_host()}   # sem o nome da sessão: o retrato é que decide se ele aparece
         new = new if source is None else dict(new, _source=source)
-        out.append(_with_status(new, s, taken_at) if s["status"] else dict(new, _live=s["ts"], _unclear=True))
+        out.append(unseen(new, lost[ref]) if ref in lost else _with_status(new, s, taken_at) if s["status"] else dict(new, _live=s["ts"], _unclear=True))
     return out, gone
 
 
@@ -300,7 +308,9 @@ def _with_status(row, s, taken_at):
     """A linha com o estado da lista. O que o retrato dizia do estado anterior sai: «ociosa há» e «espera o maestro»."""
     cls, parts, status = row.get("class") or "", (row.get("detail") or "").split(" · "), s["status"]
     # o pulso mede no começo da rodada e carimba no fim: a folga cobre a sessão vista ocupada no meio dela
-    rested = cls.startswith("IDLE_") and status != "busy" and (s["busy_ts"] or 0) < taken_at - PULSE_SPAN_S
+    # e «ociosa há» só vale se a lista acompanhou a sessão sem buraco desde o retrato: num buraco ela pode ter trabalhado
+    watched = s["since"] is not None and s["since"] <= taken_at - PULSE_SPAN_S
+    rested = cls.startswith("IDLE_") and status != "busy" and watched and (s["busy_ts"] or 0) < taken_at - PULSE_SPAN_S
     if status == "busy":
         cls = "ACTIVE"
     elif not cls.startswith("IDLE_"):
@@ -335,8 +345,13 @@ def _live_ready(live, rows, frozen, now):
             here = set().union(*(_folders(r) for r in rows if r.get("kind") == "session" and r.get("host") in (None, "", this_host())))
             why = [f"{_which(x)} não pôde ser lida" for x in sorted(live["blind"])] + [f"{_which(x)} veio vazia" for x in sorted(live["empty"] & here)]
             if why:
-                out.update(status="degraded", reason="; ".join(dict.fromkeys(why)) + ": as sessões dela seguem o retrato")
+                out.update(status="degraded", reason="; ".join(dict.fromkeys(why)) + ": as sessões dela seguem o retrato, ou saem não medidas se a lista já as viu depois dele")
     return out
+
+
+def _only_lost(live):
+    """A lista que não vale: dela só fica quais sessões ela já viu."""
+    return dict(live, rows=[], settled=set())
 
 
 def _live_seats(scene, rows, memory, source=None):
@@ -404,9 +419,12 @@ def resolve(scene, tsv_path, now=None, memory=None, live=None):
     gone = set()
     if live is not None:
         result["live"] = _live_ready(live, rows, frozen_why, now)
-        if result["live"]["status"] in LIVE_USED:
+        used = result["live"]["status"] in LIVE_USED
+        if used:
             _remember(scene, rows, memory, seen_at)
-            (rows, gone), seen_at = overlay(rows, live, _live_seats(scene, rows, memory), seen_at), live["ts"]
+        if rows is not None and not frozen_why:
+            rows, gone = overlay(rows, live if used else _only_lost(live), _live_seats(scene, rows, memory), seen_at, now)
+            seen_at = live["ts"] if used else seen_at
     gen_rooms, gen_stations, gen_actors = discover(scene, rows, memory, seen_at, frozen=bool(frozen_why))
     if isinstance(scene.get("discover"), dict):   # cena sem discover sai igual a antes (SAC-1513)
         result["discovered"] = {"rooms": gen_rooms, "stations": gen_stations, "actors": len(gen_actors),
@@ -463,10 +481,13 @@ def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
         got = got and [dict(r, _source=sid) for r in got]
         if live is not None and machine is None:   # a lista é desta máquina: a sala da outra segue o retrato dela
             result["live"] = _live_ready(live, got if per[sid]["measured"] else None, frozen, now)
-            if result["live"]["status"] in LIVE_USED:
+            used, taken_at = result["live"]["status"] in LIVE_USED, per[sid]["seen_at"]
+            if used:
                 before.extend(got)
                 seen_before = dict(per[sid])
-                (got, gone), per[sid]["seen_at"] = overlay(got, live, _live_seats(scene, got, memory, sid), seen_before["seen_at"], sid), min(now, live["ts"])
+                per[sid]["seen_at"] = min(now, live["ts"])
+            if got is not None and per[sid]["measured"] and not frozen:
+                got, gone = overlay(got, live if used else _only_lost(live), _live_seats(scene, got, memory, sid), taken_at, now, sid)
         rows += got or []
     worst = max(sources, key=lambda k: (STATUS_ORDER.index(sources[k]["status"]), sources[k]["age_s"] or 0))
     top = sources[worst]
@@ -545,6 +566,8 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, se
                                         "visual": {"pose": "away", "color": "#5A5F66", "badge": "none"}})
             if row and row.get("_unclear"):   # a lista mostra a sessão, sem dizer se trabalha
                 entry["class"], st_id, st = None, "unmeasured", PRESENT
+            if row and row.get("_lost"):
+                entry["class"], st_id, st = None, "unmeasured", LOST
             # na dúvida, «ativa há pouco»: nem a frase, nem a pose, nem o próximo passo dizem que trabalha
             if entry["class"] == "ACTIVE" and b.get("kind") == "session" and _says_working(st) and not is_busy(row):
                 st_id, st = "recent", RECENT
@@ -561,6 +584,8 @@ def _resolve_actors(scene, states, pulse, rows, gen_actors, result, per=None, se
             stamp = result["live"] if by_list else (result.get("sources") or {}).get(b.get("source")) or result
             if by_list and row:   # a hora é a da leitura que trouxe esta sessão
                 stamp = {"at": _iso(row["_live"]), "age_s": max(0, stamp["age_s"] + round(_iso_to_ts(stamp["at"]) - row["_live"]))}
+            if row and row.get("_lost"):   # a hora é a de quando a lista a viu pela última vez
+                by_list, stamp = True, {"at": _iso(row["_lost"][0]), "age_s": row["_lost"][1]}
             entry["state_from"] = {"source": "live" if by_list else "snapshot", "at": stamp["at"], "age_s": stamp["age_s"]}
         nxt = st.get("next") if isinstance(st.get("next"), dict) else None
         # needsYou nasce do dado (next.who == you), nunca do visor: 2D e 3D só leem este campo (KG-114)
