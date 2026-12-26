@@ -155,14 +155,14 @@ class Forge:
         rows, etag = self._get(slug, recent, old["etag"] if old else None)
         if rows is None:
             return dict(old, at=now)
-        seen = [(r["number"], r["state"], r["updated_at"], r["merged_at"], r["title"]) for r in rows]
+        seen = [(r["number"], r["state"], r["updated_at"], r["merged_at"], r["title"], r["base"]["repo"]["full_name"]) for r in rows]
         if old and seen == old["seen"]:   # mudou só o que não é PR (estrela, push): nada a reler
             return dict(old, at=now, etag=etag)
         name = rows[0]["base"]["repo"]["full_name"] if rows else slug   # o repo renomeado responde pelo nome velho: vale o de hoje
         since, page, merged, whole, state = now - work.DAY_S, 1, {}, True, {}
         while True:
             for r in rows:
-                state.setdefault(r["number"], (r["state"], r["title"]))
+                state[r["number"]] = r["state"], r["title"]
                 if r["merged_at"] and r["base"]["ref"] == "main":   # o recorte das 24 h é da projeção, na hora dela
                     merged[r["number"]] = {"ref": work.pr_url(name, r["number"]), "at": _epoch(r["merged_at"]), "title": r["title"], "sha": r["merge_commit_sha"] or ""}
             # quem foi mergeado nas 24 h foi mexido nas 24 h: a lista já passou delas quando o último é mais velho

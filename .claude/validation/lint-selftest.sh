@@ -89954,7 +89954,15 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         census([row("PR#7"), row("novo/demo-hub#9"), row("novo/demo-hub#12")], foreign="novo/demo-hub\n"); before = tot(show(), "hub", "prs") - 1; commit(R["demo-hub"], pr(8, "oito"), 500); fetched(R["demo-hub"]); slow = W.read_slow(rd.core, NOW)
         forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9), gpr(8, merged=500)]}); poll(); d = show(); ok = before == 1 == tot(d, "hub", "prs") == tot(d, "hub", "merged_24h") and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"] and refs(d, "merge") == ["https://github.com/novo/demo-hub/pull/8"]
         census([row("PR#7"), row("dono/demo-hub#9")]); d = show(); ok = ok and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"]   # o censo ainda com o nome velho
-        git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/novo/demo-hub.git"); slow = W.read_slow(rd.core, NOW); forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9)]}, **{"demo_core": []}); fg.repos["novo/demo-hub"] = fg.repos["dono/demo-curation"] = dict(fg.repos["dono/demo-hub"]); d = show(); ok = ok and [i["ref"] for i in d["items"] if i["kind"] == "pr" and "demo-hub" in i["ref"]] == ["https://github.com/novo/demo-hub/pull/9"]
+        git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/novo/demo-hub.git"); slow = W.read_slow(rd.core, NOW); forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9)]}, **{"demo_core": []}); fg.repos["novo/demo-hub"] = fg.repos["dono/demo-curation"] = dict(fg.repos["dono/demo-hub"]); d = show(); at_ = lambda k: [(i["actor"] if k == "pr" else "", i["ref"]) for i in d["items"] if i["kind"] == k and "demo-hub" in i["ref"]]
+        ok = ok and at_("pr") == [("hub", "https://github.com/novo/demo-hub/pull/9")] and at_("merge") == [("", "https://github.com/novo/demo-hub/pull/8")]
+    elif check == "ev-renamed-open":   # o nome trocou com a página aberta, sem PR mexido: vale na pergunta seguinte
+        forge(demo_hub=[gpr(9)]); poll(); clock[0] += 60; forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9)]}); poll(); census([row("PR#7"), row("novo/demo-hub#9")], foreign="novo/demo-hub\n"); d = show(); ok = tot(d, "hub", "prs") == 1 and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"]
+    elif check == "ev-unseated":   # card ou PR sem posto não acende posto, mas muda a revisão, pela contagem e pelo dono; a visão pública não o leva
+        def look(cards, prs): put("backlog-cache", cards); census([row("PR#7"), *[row(f"dono/fora#{n}") for n in range(prs)]], foreign="dono/fora\n"); return show()
+        a, b, c, e = look([card("X-5", "[nada] a")], 1), look([card("X-5", "[nada] a"), card("X-6", "[nada] b")], 1), look([card("X-5", "[outro] a")], 1), look([card("X-5", "[nada] a")], 3)
+        ok = len({W.signature(x) for x in (a, b, c, e)}) == 4 and W.signature(a) == W.signature(look([card("X-5", "[nada] a")], 1)) and a["unseated"] == {"cards": 1, "owners": ["nada"], "prs": 1} and not shape(a) and "unseated" not in W.project(scene, state(), None, NOW, reader=rd, slow=slow)
+        census([row("PR#7"), row("dono/fora#1")], foreign="dono/fora\n", age=7200); forge(demo_core=[gpr(7)], demo_hub=[], demo_ops=[], demo_curation=[]); show(); everyone(); d = show(); ok = ok and (src(d, "pr")["status"], src(d, "pr")["age_s"]) == ("stale", 7200) and "sem posto na cena: 1" in src(d, "pr")["reason"]   # e a contagem do censo velho leva a hora dele
     elif check == "ev-full":   # a lista de abertos defasada não passa da de mexidos; e a cada 10 min se lê tudo de novo, sem etag, mesmo com 304
         old9 = gpr(9); forge(demo_hub={"prs": [gpr(9, state="closed"), gpr(10)], "lag": [old9]}); a = poll(); ok = list(a["open"]) == [10]
         n = len(asked()); clock[0] += 599; b = poll(); ok = ok and [x.split(" ", 1)[1] for x in asked()[n:]] == ["all 1 304"] and (b["at"], b["full_at"]) == (NOW + 599, NOW); n = len(asked()); clock[0] += 1; c = poll()
@@ -89967,8 +89975,9 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-union":   # o merge que o git já sabe não some porque a leitura do GitHub é de antes dele
         forge(demo_hub=[gpr(21, merged=900)]); poll(); commit(R["demo-hub"], pr(21, "t"), 900); commit(R["demo-hub"], pr(22, "novo"), 30); fetched(R["demo-hub"], 0); slow = W.read_slow(rd.core, NOW); a = show(); clock[0] = NOW + 1200; b = show()
         ok = tot(a, "hub", "merged_24h") == 2 == tot(b, "hub", "merged_24h") and refs(a, "merge") == [url("demo-hub", 22), url("demo-hub", 21)]
-    elif check == "ev-git-fails":   # o git log que falha uma vez não descarta o que o GitHub disse
-        forge(demo_hub=[gpr(20), gpr(24), gpr(21, merged=60)]); show(); poll(); a = show(); slow["logs"] = dict(slow["logs"], **{"demo-hub": None}); b = show(); ok = tot(a, "hub", "prs") == 2 == tot(b, "hub", "prs") and tot(b, "hub", "merged_24h") == 1 and "dono/demo-hub" in live.slugs
+    elif check == "ev-git-fails":   # o git log que falha uma vez não descarta o que o GitHub disse; mas o total de merges não se sabe, e o posto não conta como lido
+        forge(demo_hub=[gpr(20), gpr(24), gpr(21, merged=60)]); show(); poll(); a = show(); slow["logs"] = dict(slow["logs"], **{"demo-hub": None}); b = show(); ok = tot(a, "hub", "prs") == 2 == tot(b, "hub", "prs") and "dono/demo-hub" in live.slugs
+        m = src(b, "merge"); ok = ok and tot(a, "hub", "merged_24h") == 1 and tot(b, "hub", "merged_24h") is None and refs(b, "merge") == refs(a, "merge") == [url("demo-hub", 21)] and m["status"] == "degraded" and "postos lidos: 3 de 4" in m["reason"] and "sem número" not in m["reason"]
     elif check == "ev-same":   # reler os mesmos números, do censo ou do GitHub, não muda a revisão; um número novo muda
         commit(R["demo-hub"], pr(21, "t"), 901); fetched(R["demo-hub"]); [commit(R[n], pr(3, "t"), 800) for n in ("demo-ops", "demo-curation")]; [fetched(R[n]) for n in ("demo-ops", "demo-curation")]; slow = W.read_slow(rd.core, NOW)
         census([row("PR#7", title="t"), row("dono/demo-hub#9", title="t"), row("dono/demo-hub#8", title="t")], foreign="dono/demo-hub\ndono/demo-ops\ndono/demo-curation\n", scope="4/4"); w0 = show(); two = [gpr(8), gpr(9), gpr(21, merged=900)]
@@ -90033,6 +90042,7 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         said = '{"id": "KG-1"}\n'; writes = ("item.create", "status.transition", "item.update", "priority.set", "due_date.set", "sync", "hierarchy.subtask_create", "item.archive", "item.unarchive")
         ok = all(tm(v) == (0, said, "err", True) for v in writes) and all(tm(v, "1") == (1, said, "err", v == "sync") for v in writes) and tm("sync", "3") == (3, said, "err", True) and tm("item.create", "4") == (4, said, "err", True) and all(tm(v) == (0, said, "err", False) for v in ("item.read", "item.list", "search.query", "comment.add"))
         tm("item.update"); ok = ok and os.stat(flag).st_mode & 0o777 == 0o600 and os.listdir(os.path.dirname(flag)) == ["changed"] and os.path.getsize(flag) == 0 and os.path.samefile(os.path.dirname(L.notice_path()), os.path.dirname(flag))
+        old = os.path.join(root, "oldbin"); os.makedirs(old); open(os.path.join(old, "setpriv"), "w").write("#!/bin/sh\nexit 1\n"); os.chmod(os.path.join(old, "setpriv"), 0o755); ok = ok and tm("item.update", PATH=old + ":" + os.environ["PATH"]) == (0, said, "err", True)   # setpriv que não serve: o verbo roda igual
         blocked = os.path.join(root, "blocked"); open(blocked, "w").close(); ok = ok and tm("item.update", XDG_STATE_HOME=blocked) == (0, said, "err", False)
         open(os.path.join(box2, "adapters/kg.py"), "w").write("import sys, time\nx = sys.stdin.read(); open(sys.argv[-1] + '.on', 'w').close(); time.sleep(2); open(sys.argv[-1], 'w').write(x)\n")
         for sig in (signal.SIGTERM, signal.SIGKILL):   # matar só o tm.sh para o verbo, como no exec de antes; e a entrada padrão chega a ele
@@ -90134,7 +90144,7 @@ WORKPY
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
               live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
-              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
+              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -90215,7 +90225,20 @@ ev-kept~scene_work.py~            if not from_census and not kept:~            i
 ev-union~scene_work.py~merges=data["merged"] + only_git~merges=data["merged"]
 ev-union~scene_work.py~(m["ref"].rpartition("/")[2] not in urls if~(True if
 ev-git-fails~scene_work.py~    live.known.update({~    live.known = ({
-ev-git-fails~scene_work.py~    log = log or {"merges"~    if not log: return log\n    log = log or {"merges"
+ev-git-fails~scene_work.py~    if not log:   # não ler~    if not log: return log\n    if not log:   # não ler
+ev-git-fails~scene_work.py~"plain": 0, "full": True,~"plain": 0, "full": False,
+ev-git-fails~scene_work.py~"plain": 0, "full": True,~"plain": 1, "full": True,
+ev-git-fails~scene_work.py~, "unread": True}~}
+ev-renamed~scene_work.py~merges=data["merged"] + only_git, slug=data["name"])~merges=data["merged"] + only_git)
+ev-renamed~scene_work.py~key=lambda x: x[0] != x[1]["name"])~key=lambda x: 0)
+ev-renamed-open~scene_live.py~r["title"], r["base"]["repo"]["full_name"])~r["title"])
+ev-unseated~scene_work.py~work["totals"], work.get("unseated"),~work["totals"],
+ev-unseated~scene_work.py~"owners": sorted(homeless)~"owners": []
+ev-unseated~scene_work.py~{"cards": lost,~{"cards": 0,
+ev-unseated~scene_work.py~    unseated["prs"] = lost\n~
+ev-unseated~scene_work.py~sum("repo" not in r for r in rows)~sum("repo" not in r and r["ref"] != "dono/fora#1" for r in rows)
+ev-age~scene_work.py~sum("repo" not in r for r in rows)~len(rows)
+ev-notice~../task-manager/tm.sh~setpriv --pdeathsig KILL true 2>/dev/null && tie=~tie=
 ev-same~scene_work.py~ and (k != "reason" or s["status"] == "unmeasured")}~}
 ev-same~scene_work.py~ if k != "since"} for i in~} for i in
 ev-same~scene_work.py~key=lambda i: (i["ref"], i["id"]))~key=lambda i: 0)
@@ -90321,7 +90344,7 @@ split-repo~scene_work.py~ + [i for ids in split.values() for i in ids]}~}
 split-repo~scene_work.py~] if split else []~] if None else []
 fifo~scene_work.py~os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC~os.O_RDONLY | os.O_CLOEXEC
 merge-torn~scene_work.py~out.split("\0")~out.replace("\x1e", "\0").replace("\x1f", "\0").split("\0")
-merge-missing~scene_work.py~len(read) < len(seats) or slow["paths"] is None~False
+merge-missing~scene_work.py~len(cloned) < len(seats) or slow["paths"] is None~False
 no-network~scene_work.py~    out = _run(["git", "-C", path, "log",~    _run(["git", "-C", path, "fetch"], None, 5)\n    out = _run(["git", "-C", path, "log",
 clean~scene_work.py~calls.clean(label, calls.LABEL_MAX)~label
 pulse-rules~scene_work.py~'unstarted', 'triage')~'unstarted')
@@ -90356,7 +90379,7 @@ live-seq-random~adapter_baton_pulse.py~        ts = max(live["gone"]~        ret
 live-seq-gone~adapter_baton_pulse.py~, ts >= taken_at or row.get("ref") in live["gone"].get(f, {})))~, True))
 live-seq-random~adapter_baton_pulse.py~        elif r.get("ref") in lost and _folders(r):~        elif False:
 live-seq-random~scene_calls.py~ if take[turn] and now - take[turn][0] <= pulse.LIVE_FRESH_S else {})~ if take[turn] else {})
-away-mirror~scene_work.py~work["totals"], work.get("counted_at")]~work["totals"]]
+away-mirror~scene_work.py~work.get("unseated"), work.get("counted_at")]~work.get("unseated")]
 away-only~scene_work.py~        elif away:~        elif False:
 away-unmeasured~scene_work.py~if blind else ""~if False else ""
 away-unmeasured~scene_work.py~] if unread else []~] if False else []

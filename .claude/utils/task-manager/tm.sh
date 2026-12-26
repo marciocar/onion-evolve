@@ -97,7 +97,8 @@ notify_changed() {
 }
 # Troca de processo, como sempre foi; o verbo que muda o que a cena mostra fica como filho, para avisar depois que ele termina.
 # Matar o tm.sh tem de parar o verbo, como no exec: o setpriv faz o núcleo matar o filho quando o pai morre, até por SIGKILL.
-# Limite: onde não há setpriv com --pdeathsig (fora do Linux), o verbo em curso termina sozinho.
+# Limites: onde não há setpriv com --pdeathsig (fora do Linux), o verbo em curso termina sozinho. INT ou QUIT mandado só ao pid do
+# tm.sh não para o verbo: o bash espera o filho, e sai com o rc dele. Ctrl+C e `timeout -s INT` vão ao grupo, e param.
 run_verb() {  # <verbo> <comando...>
   local verb="$1" rc=0; shift
   local -a tie=()
