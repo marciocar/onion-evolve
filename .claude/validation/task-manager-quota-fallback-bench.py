@@ -1071,6 +1071,20 @@ def c_dependencies_gap(tm=None):
     with open(hits[0], "w", encoding="utf-8") as fh:
         fh.write("{torto")
     need(deps(a)[0] is None, f"card local ilegível: {deps(a)}")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(hits[0])))      # <raiz>/store/cards/<card>
+    os.rename(root, root + ".fora")
+    need(deps(a) == (False, False), f"sem armazém local, nada falta: {deps(a)}")
+    os.symlink(root + ".sumiu", root)
+    need(deps(a)[0] is None, f"armazém que é link sem destino: {deps(a)}")
+    os.unlink(root)
+    os.rename(root + ".fora", root)
+    for shut in (root, os.path.join(root, "store")) if os.geteuid() else ():
+        os.chmod(shut, 0)
+        try:
+            got = deps(a)[0]
+        finally:
+            os.chmod(shut, 0o700)
+        need(got is None, f"pasta local sem permissão: {got}")
     w.run("link.create", a, "SAC-1", "--type", "blocked_by")
     w.lin.view = lambda row: more(row)
     need(deps(a) == (True, True), f"o que se achou vale, mesmo com página a mais: {deps(a)}")
@@ -1689,6 +1703,7 @@ MUTANTS = [
     ("sem gravação, diz gravada", LI, '"recorded": True if on or by else None if partial else False}', '"recorded": True}', "depends"),
     ("leitura parcial vale por inteira", LI, "None if partial else False}", "False}", "dependsgap"),
     ("relações nulas valem vazio", LI, 'not isinstance(c.get("nodes"), list) or ', "", "dependsgap"),
+    ("pasta sem permissão calada", QF, "lost = bool(unread or ", "lost = bool(", "dependsgap"),
     ("card local ilegível calado", QF, "    if lost and isinstance(deps, dict)", "    if False and isinstance(deps, dict)", "dependsgap"),
     ("a que espera o sync some", QF, "isinstance(deps, dict) and pending_dependencies(cards, ident, deps)", "False", "depends"),
     ("a recusada entra", QF, ' or f"{kind}|{other}" in settled:', ":", "depends"),

@@ -496,8 +496,9 @@ def transition(provider, kind, exe, args):
             pass
         except (Fail, OSError) as exc:
             say(f"{key} mudou de estado, mas o nó não: {exc}. Cura: card-node.py reconcile --apply")
-    sys.stdout.write(raw)
-    sys.stdout.flush()      # a resposta sai antes da cortesia: nada na declaração a atrasa nem a perde
+    with contextlib.suppress(OSError):      # quem lia fechou: o card já mudou, declara; na saída o Python refaz o flush e dá o rc 120
+        sys.stdout.write(raw)
+        sys.stdout.flush()      # a resposta sai antes da cortesia: nada na declaração a atrasa nem a perde
     if rc == 0 and state and key:
         declare_now(key, state, args[0])
     return rc if rc >= 0 else 1

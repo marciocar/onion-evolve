@@ -499,9 +499,9 @@ def with_local_children(local, remote, verb, args):
     data = json.loads(r.stdout)
     ident = data.get("identifier") if verb == "item.read" else data.get("parent")
     try:
-        on_disk = local.on_disk()[0]
+        on_disk, unread = local.on_disk()
         cards = local.cards()
-        lost = bool(set(on_disk) - set(cards))
+        lost = bool(unread or set(on_disk) - set(cards))      # pasta sem permissão não é pasta vazia
     except (Fail, OSError, ValueError) as e:     # o armazém local com defeito não derruba a leitura do remoto
         say(f"lacuna: não li as subtarefas locais pendentes ({e})")
         cards, lost = {}, True
@@ -1014,7 +1014,7 @@ def main(argv):
             args = [local.canon(args[0]), *args[1:]]
         if args and KEY_RE.match(args[0]) and local.entry(args[0]):
             return on_local_card(local, remote, verb, args)
-        if verb in ("item.read", "hierarchy.subtask_list") and local.exists():
+        if verb in ("item.read", "hierarchy.subtask_list") and (local.exists() or local.on_disk()[1]):
             return with_local_children(local, remote, verb, args)
     remote.become([verb, *args])
 

@@ -406,6 +406,23 @@ def c_declare_fifo(tm=None):
     return ""
 
 
+def c_declare_pipe(tm=None):
+    """Quem lia a saída fechou o pipe: o card já mudou, então declara e tira do mesmo jeito, com o rc 120 de sempre."""
+    w = World(tm)
+    w.new()
+
+    def closed(state, sid):
+        r, out = os.pipe()
+        os.close(r)
+        try:
+            return subprocess.run(["bash", os.path.join(w.tm, "tm.sh"), "status.transition", "SAC-1", state], cwd=w.repo, stdout=out,
+                                  stderr=subprocess.DEVNULL, env=w.environ({"CLAUDE_CODE_SESSION_ID": sid}), timeout=60).returncode
+        finally:
+            os.close(out)
+    got = [closed("In Progress", ""), closed("In Progress", SID), now_of(w), closed("Done", SID), now_of(w)]
+    return "" if got == [120, 120, [("SAC-1", "repo", "status.transition")], 120, None] else f"pipe fechado: {got}"
+
+
 def c_declare_wait(tm=None):
     """A trava presa por outro: a resposta sai antes da espera, e o teto de 1 s vale para as duas escritas e para o sync inteiro."""
     w = World(tm)
@@ -799,6 +816,7 @@ CASES = [
     ("declare", "status.transition declara e tira o card da sessão (SAC-1692)", c_declare),
     ("declarefail", "declaração que falha: rc e saída iguais, aviso de uma linha", c_declare_fails),
     ("declarefifo", "registro que é FIFO ou link: mesmo rc, mesma saída, sem prender", c_declare_fifo),
+    ("declarepipe", "pipe de saída fechado: declara e tira do mesmo jeito, rc 120", c_declare_pipe),
     ("declarewait", "trava presa: a resposta sai antes, e a espera soma no máximo 1 s", c_declare_wait),
     ("declaresync", "o card local que sobe leva a declaração ao id remoto", c_declare_sync),
     ("depends", "link.create: DEPENDS_ON no nó de quem depende, e dependencies nos dois sentidos no kg", c_depends),
@@ -858,7 +876,8 @@ MUTANTS = [
     ("FIFO prende", WN, " | os.O_NONBLOCK", "", "declarefifo"),
     ("FIFO vale registro", WN, "if stat.S_ISREG(os.fstat(fd).st_mode) else None", "", "declarefifo"),
     ("link vale registro", WN, " | os.O_NOFOLLOW", "", "declarefifo"),
-    ("resposta depois da espera", CN, "    sys.stdout.flush()      # a resposta", "    # a resposta", "declarewait"),
+    ("pipe fechado perde a declaração", CN, "    with contextlib.suppress(OSError):      # quem lia", "    if True:      # quem lia", "declarepipe"),
+    ("resposta depois da espera", CN, "        sys.stdout.flush()      # a resposta", "        # a resposta", "declarewait"),
     ("cada escrita com a sua espera", CN, "work.clear(session, given, until)", "work.clear(session, given, time.monotonic() + 1.0)", "declarewait"),
     ("espera de 3 s no automático", CN, "until = time.monotonic() + 1.0", "until = time.monotonic() + 3.0", "declarewait"),
     ("a espera ignora o teto recebido", WN, " if until is None else until\n        while", "\n        while", "declarewait"),
