@@ -1974,12 +1974,44 @@ for s in S.values():
     else:
         cls = 'IDLE_WITH_QUEUE' if q else ('IDLE_WITH_BACKLOG' if s['backlog'] else 'IDLE_NO_QUEUE')
         note = (f'sem atividade há {mins(idle_for)}min ({s["act_src"]})' if idle_for is not None else 'ociosa pelo harness; duração NÃO medida')
-        if s['state'] == 'blocked' or s['status'] == 'waiting': note += ' · espera o maestro'
     if len(s.get('procs', {})) > 1:
         _st = {True: 'suspenso', False: 'não suspenso', None: 'estado não medido'}
         note += (f' · {len(s["procs"])} processos neste id: vale o pid {s["pid"]} ({_st[s["procs"].get(s["pid"])]}); fora: '
                  + ', '.join(f'{p} ({_st[v]})' for p, v in sorted(s['procs'].items()) if p != s['pid']))
     s['cls'], s['note'] = cls, note
+
+# ── SESSÃO PRESA NUMA PERGUNTA AO MAESTRO (SAC-1685): o harness diz `waiting` (ou `blocked`), mas não desde quando; e a
+# mensagem que chega durante a espera renova o transcript e a faz sair ACTIVE (medido em 2026-12-27: a fábrica ficou 6 h
+# assim e o --quiet calou). Vale a hora da 1ª batida que a viu, gravada em <estado>/waiting-since.json: é um PISO («há pelo
+# menos»). TETO: duas perguntas seguidas sem batida no meio contam como uma só.
+WAIT_ALERT_S = 600
+_wait_p = os.path.join(state_dir, 'waiting-since.json')
+try:
+    with open(_wait_p, encoding='utf-8') as fh: _wold = json.load(fh)
+    if not isinstance(_wold, dict): raise ValueError('não é objeto')
+    _wold = {k: v for k, v in _wold.items() if type(v) is int and 0 < v <= now + 60}
+except FileNotFoundError: _wold = {}
+except (OSError, ValueError) as e: _wold = {}; gaps.append(f'espera pelo maestro: {tilde(_wait_p)} ilegível ({one_line(e)}); a conta recomeça nesta batida')
+WAITING = sorted(((s, min(now, _wold.get(s['sid'], now))) for s in S.values()
+                  if (s['status'] == 'waiting' or s['state'] == 'blocked') and s['cls'] not in ('PARKED', 'UNREACHABLE') and s['sid'] != self_sid),
+                 key=lambda x: (x[1], x[0]['sid']))
+_wnew = {s['sid']: t for s, t in WAITING}
+if peers_ok and _wnew != _wold:   # sem a lista de peers não se sabe quem parou de esperar: a hora gravada fica
+    _t = f'{_wait_p}.tmp.{os.getpid()}'
+    try:
+        os.makedirs(state_dir, exist_ok=True)
+        _fd = os.open(_t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(_fd, 0o600)
+        with os.fdopen(_fd, 'w', encoding='utf-8') as fh: json.dump(_wnew, fh)
+        os.replace(_t, _wait_p)
+    except OSError as e: gaps.append(f'espera pelo maestro NÃO gravada ({tilde(_wait_p)}: {e.strerror}): o tempo dito é só o desta batida')
+WAIT_ACT = [x for x in WAITING if now - x[1] >= WAIT_ALERT_S]
+# no --tsv vai na linha `session`, com o texto EXATO que o adapter_baton_pulse.py sabe tirar, e sem kind novo: a cena 3D já
+# no ar recusa o retrato com kind que não conhece. O tempo de espera fica só na linha do topo.
+for _s, _ in WAITING: _s['note'] += ' · espera o maestro'
+def wline(x):
+    s, t = x; d = mins(now - t)
+    return (f'ESPERA O MAESTRO: {one_line(s["name"]) or "—"}·{s["sid"][:8]} · ' + (f'presa numa pergunta há pelo menos {d // 60} h {d % 60:02d} min' if d else 'presa numa pergunta, vista agora')
+            + ' · enquanto ele não responde NELA, a sessão não lê mensagem nenhuma')
 
 # farol STALE sem peer é rastro velho (fora do TTL do farol), não sessão: sai da tabela e da contagem, e vira uma linha
 stale_traces = sorted(s['sid'] for s in S.values() if not in_peers(s) and s['beacon'] == 'stale' and s['cls'] == 'UNREACHABLE')
@@ -3117,6 +3149,7 @@ state = {'s': sorted((s['sid'], s['cls'], len(s['queue'])) for s in S.values()),
          'dr': sorted(DRAIN[2]) if DRAIN else None, 'off': [OFFLOAD[0], OFFLOAD[2]] if OFFLOAD else None,
          'cyc': sorted((c[0], c[1], c[2]) for c in CYC), 'cyc_m': cyc_measured,
          'al': sorted((x[0], x[1]) for x in ALARM_ACT), 'al_m': alarms_measured,
+         'wm': sorted(s['sid'] for s, _ in WAIT_ACT),   # SAC-1685: quem espera; o tempo de espera não entra, que muda toda batida
          # KG-vps-695: a FAIXA do dono entra (a batida fala quando ele muda de faixa); a contagem e a idade não, que mudam a toda
          # hora. Só warn e over: a leitura que falha não acorda a batida por quem estava dentro da faixa.
          'wb': sorted((w[0], wip_band(w[1])) for w in WIP_ALERT),
@@ -3183,6 +3216,8 @@ stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não 
 changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS) or bool(LADDER_ACT)   # a escada exigida acorda a batida como a oferta
 # alarme local aberto também não deixa a batida calar (SAC-615): enquanto ele existir, a batida fala, também no --quiet
 changed = changed or bool(ALARM_ACT)
+# sessão presa numa pergunta ao maestro também não deixa a batida calar (SAC-1685)
+changed = changed or bool(WAIT_ACT)
 # órfão pesado também não deixa a batida calar (SAC-1137): enquanto ele comer CPU, a batida fala
 changed = changed or bool(HEAVY)
 # o DRENAR (e o OFFLOAD, que só sai com ele) também não deixa a batida calar (SAC-1293)
@@ -3308,6 +3343,7 @@ head = f'baton-pulse · {iso(now)} · sha {sha}'
 cls_line = (' · '.join(f'{c} {cnt[c]}' for c in CLASSES)) if sessions_measured else 'sessões NÃO MEDIDAS (nenhuma fonte legível): não é zero'
 # DESPACHAR vem no topo, em todo formato; só o DECIDIDO E PARADO sai antes dele (SAC-584, KG-vps-517)
 if fmt != '--tsv':
+    for x in WAIT_ACT: print(wline(x))   # SAC-1685: antes de tudo, porque só ele destrava
     _held = [x for x in STALLED if quiet and refused_by(x[0], self_sid)]   # KG-vps-554: já tem dono e prazo no registro; resume, não cala
     if _held: print(f'DECIDIDO E PARADO, com prazo no registro: {len(_held)} ({", ".join(x[0] for x in _held)}) · o primeiro volta em {iso(min(REF[(x[0].upper(), self_sid)][0] for x in _held))}')
     for x in STALLED:
