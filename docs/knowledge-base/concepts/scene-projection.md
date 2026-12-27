@@ -318,10 +318,14 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   {"rev": "…", "as_of": "2026-12-27T17:24:24Z", "total": 1, "truncated": false,
    "sources": [{"id": "linear", "status": "measured", "as_of": "2026-12-27T17:24:24Z"},
                {"id": "kg", "status": "measured", "as_of": "2026-12-27T17:31:44Z"},
-               {"id": "seats", "status": "measured", "as_of": "2026-12-27T17:31:44Z"}],
+               {"id": "seats", "status": "measured", "as_of": "2026-12-27T17:31:44Z"},
+               {"id": "cycle", "status": "degraded", "as_of": "2026-12-27T17:31:50Z", "unreadable": 1}],
    "items": [{"ref": "SAC-1", "title": "[core] exemplo", "state": "in_progress", "priority": 2, "station": "sala/posto",
-              "since": "2026-12-27T15:00:00Z", "url": "https://linear.app/…"}]}
+              "since": "2026-12-27T15:00:00Z", "url": "https://linear.app/…", "stage": "work"}]}
   ```
+
+  A forma está em `schema/scene-work.v1.schema.json`, em `$defs.card_list`. A lista é aberta: campo ou fonte nova é aditiva, e quem
+  não a conhece a ignora.
 
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
   - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
@@ -347,11 +351,20 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     | `owner_labels` que já é de outro posto | o desse dono |
 
     A lista de sessões e a posse são lidas em segundo plano: até a primeira leitura chegar, valem as linhas delas.
+  - **`stage` (opcional, SAC-1704):** a etapa do ciclo que o card **deve** agora, a primeira ainda não aceita: `collect`, `refine`,
+    `start`, `task`, `validate-task`, `work`, `task-check`, `pre-pr`, `pr` ou `done`. É a lista do `engineer-cycle.sh`, e a bancada a
+    compara com o `describe-json` dele. Vem do estado que o motor grava no checkout principal (`.claude/sessions/_cycle/<CARD>.json`),
+    e só o nome da etapa sai dali. Card sem ciclo gravado não leva o campo, que nunca é suposto.
+    **`done` tem duas leituras:** o PR foi aceito e falta o merge, ou o ciclo já fechou e o card segue aberto. O campo não as separa.
+    A conta mora numa função só, `cycle_stage` (`scene_work.py`).
+  - **A fonte `cycle`:** `degraded` com `unreadable`, o número de cards da lista cujo ciclo gravado não se lê ou tem forma
+    desconhecida (eles saem sem `stage`); `unmeasured` se a pasta dos ciclos não existe ou não se lê. Não mexe no `total` nem no
+    `as_of` de fora.
   - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https`, no endereço do provider ativo e sem aspas, `<`, `>`, espaço ou barra invertida; senão `null`.
   - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
     leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura de cards mais velha.
   - **`total`** é `null` quando falta, falhou ou veio em parte alguma leitura; `truncated` diz que o teto cortou a lista do provider.
-  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N}}`. A hora da leitura não muda a `rev`.
+  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N, "cycle": N}}`. A hora da leitura não muda a `rev`.
   - **Leituras:** as mesmas do `work`. A rota não pergunta ao provider nem acorda os avisos: quem os mantém é a página que lê o `/api/state`.
   - **Limite:** o posto que só a lista viva conhece (sessão aberta depois do último retrato) aparece depois do primeiro `/api/state`;
     quem pede só esta rota o vê sem posto até o retrato seguinte.
@@ -852,6 +865,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 17 | SAC-1670 | — | só o PR de repo do maestro vira pedido; o repo nomeado e a parada por ordem valem sem esperar o retrato |
 | 18 | SAC-1692 | — | o card que cada sessão viva declara (`work_now.py`), no posto dela, com o campo `declared`; sem declaração, o posto diz «sem card declarado», e a vencida (24 h sem renovação) sai como `expired`, sem virar trabalho em curso |
 | 19 | SAC-1696 | — | a lista única dos cards abertos em `/api/work/cards`, com ou sem posto, só com `--operator` |
+| 20 | SAC-1704 | — | a etapa do ciclo (`stage`) em cada card da lista única |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 

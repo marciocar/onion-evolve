@@ -38,6 +38,7 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
     sessões ou um registro), `expired` (só há vencida) ou `undeclared` (sem card declarado). Nunca se adivinha por ramo, pasta ou ciclo. Fica num campo próprio, e não no item, porque quem lê recusa item com campo que não conhece;
   - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo;
   - a lista única dos cards abertos (`card_list`, SAC-1696) sai da mesma leitura e da mesma regra de posto, sem o corte por posto.
+    Cada card leva `stage`, a etapa do ciclo (`cycle_stage`, SAC-1704), quando há ciclo gravado e ele se lê; senão o campo não sai.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
@@ -74,6 +75,12 @@ CARD_HOSTS = {"linear": "linear.app", "clickup": "app.clickup.com"}   # onde mor
 URL_MAX = 500
 SOON_S, SOON_WAIT = 2.0, 0.15   # segundos: a lista única relê as sessões vivas depois do 1º, e espera a primeira leitura até o 2º
 LANES = ("in_progress", "ready", "waiting")
+# As réguas do engineer-cycle.sh, com os nomes do `describe-json` dele; a bancada compara. Mudou lá, muda aqui e no schema no mesmo PR.
+CYCLE_PATHS = {
+    "full": ("collect", "refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done"),
+    "legacy": ("collect", "refine", "start", "task", "validate-task", "task-check", "pre-pr", "pr", "done"),
+    "light": ("collect", "pre-pr", "pr", "done"),
+}
 _clean = functools.lru_cache(8192)(calls.clean)   # a lista única limpa centenas de títulos a cada pedido, quase sempre os mesmos
 KINDS = ("card", "pr", "merge")
 READY_MAX = MERGED_MAX = 3    # por posto; o total diz o resto
@@ -488,12 +495,56 @@ class Soon:
             return self.last[1] if self.last and self.clock() - self.last[0] < SLOW_TTL else ({}, False)
 
 
+# ── a etapa do ciclo de cada card (SAC-1704) ──
+def cycle_stage(state, card):
+    """A etapa devida, a primeira da régua que ainda não foi aceita; `done` também com o ciclo fechado. None se a forma não é a que se conhece.
+
+    É a única dona desta conta: quem mostrar a etapa de um card noutro lugar chama esta função.
+    """
+    if not isinstance(state, dict) or state.get("card") != card or "schema" in state or state.get("path") not in ("full", "trivial") \
+            or state.get("receipt_policy") not in (None, "required"):
+        return None
+    done = state.get("stages")
+    if not isinstance(done, dict) or not set(done) <= set(CYCLE_PATHS["full"]):
+        return None
+    path = "light" if state["path"] == "trivial" else "full" if state.get("receipt_policy") else "legacy"
+    return next((s for s in CYCLE_PATHS[path] if s not in done), "done")
+
+
+class Cycles:
+    """Os estados que o engineer-cycle.sh grava, um arquivo por card, relidos só quando o arquivo muda."""
+
+    def __init__(self, core):
+        self.folder = os.environ.get("CYCLE_STATE_DIR") or (core.checkout and os.path.join(core.checkout, ".claude", "sessions", "_cycle"))
+        self.lock, self.memo = threading.Lock(), {}
+
+    def cards(self):
+        """Os cards com ciclo gravado, ou None se a pasta não existe ou não se lê."""
+        try:
+            return {n[:-5] for n in os.listdir(self.folder) if n.endswith(".json")} if self.folder else None
+        except OSError:
+            return None
+
+    def stage(self, card):
+        """A etapa do card, ou None se o arquivo não se lê. `card` sai de cards(): texto de fora nunca vira caminho."""
+        path = os.path.join(self.folder, card + ".json")
+        try:
+            st = os.stat(path)
+            key = (st.st_ino, st.st_mtime_ns, st.st_size)
+            with self.lock:
+                if self.memo.get(card, (None,))[0] != key:
+                    self.memo[card] = key, cycle_stage(json.loads(_read(path)[1]), card)
+                return self.memo[card][1]
+        except (OSError, *calls.BAD_JSON):
+            return None
+
+
 class Reader:
     """O que o servidor guarda entre pedidos. `live` são os avisos (scene_live.Live), que só o servidor do operador liga."""
 
     def __init__(self, repo=None):
         self.core, self.files, self.live = Core(repo), Files(), None
-        self.slow = SlowCache(lambda: read_slow(self.core))
+        self.slow, self.cycles = SlowCache(lambda: read_slow(self.core)), Cycles(self.core)
         self.good, self.soon, self.provider = {}, Soon(self.alive), None   # da lista única: a última leitura boa de cada parte, e o nome do provider
         self.heard, self.unnamed = None, False   # a hora da última leitura inteira das sessões vivas; ela trouxe linha sem id?
         self.sessions, self.judged = None, {}   # o scene_calls.LiveStates do servidor; {pasta de config: (hora da lista, vivas)}
@@ -769,9 +820,9 @@ def card_list(scene, result, reader, now=None, notes=None):
     try:
         out = project(scene, result, None, now, operator=True, reader=quick, listing=True, notes=notes)
     except Exception:  # noqa: BLE001  (como no work: a falha nunca passa por «zero cards»)
-        out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats")],
+        out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats", "cycle")],
                "items": [], "total": None, "truncated": False}
-    seen = [[(s["id"], s["status"]) for s in out["sources"]], out["items"], out["total"], out["truncated"]]
+    seen = [[(s["id"], s["status"]) for s in out["sources"]], out["items"], out["total"], out["truncated"], [s.get("unreadable") for s in out["sources"]]]
     return {"rev": hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:32], **out}
 
 
@@ -887,15 +938,21 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
     for c in every + fresh:   # a lista em andamento vem antes: o card que mudou de faixa entre as duas vale por ela
         if not c["closed"]:
             rows.setdefault(card_key(c["ref"], core.repo), c)
+    cycles, torn = places.reader.cycles.cards(), 0
     for key, c in rows.items():   # o card só declarado, que nenhuma das duas fontes trouxe, não é desta lista
+        ran = next((ref for ref in [key[0], *sorted(ref for ref, _ in names.get(key, ()))] if ref in (cycles or ())), None)   # o ciclo pode ter corrido pelo id local
+        stage = places.reader.cycles.stage(ran) if ran else None
+        torn += bool(ran) and stage is None
         stations, told, known = places.of({key} | names.get(key, set()), c)
         items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
                       "priority": c["priority"], "station": stations[0] if len(stations) == 1 else None, "since": told or c["since"], "url": card_url(c["url"], provider),
-                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True})})
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage} if stage else {})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
-    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader)], "items": items,
+    cycle = {"id": "cycle", "status": "unmeasured" if cycles is None else "degraded" if torn else "measured",
+             "as_of": None if cycles is None else pulse._iso(now).replace("+00:00", "Z"), **({"unreadable": torn} if torn else {})}
+    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader), cycle], "items": items,
             "total": len(items) if main_whole and kg_whole else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
 
 

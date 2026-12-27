@@ -86,5 +86,54 @@
       "description": "opcional, ausente na visão pública: o ator de outra máquina -> o ator em cujo posto o trabalho do repo dele conta",
       "additionalProperties": {"type": "string", "minLength": 1}
     }
+  },
+  "$defs": {
+    "card_list": {
+      "title": "a resposta de GET /api/work/cards (só com --operator): a lista única dos cards abertos",
+      "type": "object",
+      "required": ["rev", "as_of", "sources", "items", "total", "truncated"],
+      "properties": {
+        "rev": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "as_of": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "as_of"],
+            "properties": {
+              "id": {"type": "string", "enum": ["linear", "clickup", "provider", "kg", "seats", "cycle"]},
+              "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
+              "as_of": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "unreadable": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo gravado que não se lê"}
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ref", "title", "state", "priority", "station", "since", "url"],
+            "properties": {
+              "ref": {"type": "string", "maxLength": 200},
+              "title": {"type": "string", "maxLength": 300},
+              "state": {"type": "string", "enum": ["in_progress", "ready", "waiting"]},
+              "priority": {"type": ["integer", "null"], "minimum": 0},
+              "station": {"type": ["string", "null"]},
+              "stations": {"type": "array", "items": {"type": "string"}},
+              "seat_unmeasured": {"type": "boolean"},
+              "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "url": {"type": ["string", "null"], "maxLength": 500},
+              "stage": {
+                "type": "string",
+                "description": "opcional: a etapa devida do ciclo do card. Ausente se não há ciclo gravado ou se ele não se lê",
+                "enum": ["collect", "refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done"]
+              }
+            }
+          }
+        },
+        "total": {"type": ["integer", "null"], "minimum": 0},
+        "truncated": {"type": "boolean"}
+      }
+    }
   }
 }
