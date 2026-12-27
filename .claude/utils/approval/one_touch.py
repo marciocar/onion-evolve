@@ -42,8 +42,11 @@
 #   one_touch.py request --act merge --repo R --ref REF --sha SHA [--pr N] --session SID --run CMD --script S [--level 1]
 #        forma INTERNA do executor: a sessão pede por `bash ops/pr-merge-verified.sh <N> --one-touch-request`, que roda  (core-only)
 #        os gates e resolve repo, ref, sha e script sozinho (SAC-917). O --run tem de ser o `--one-touch` do executor.  (core-only)
+#   one_touch.py request --act baton-pulse-timer --verb install|uninstall --repo R --content SHA256 --session SID --run CMD --script S
+#        o segundo ato (2026-12-27): forma interna do próprio ops/baton-pulse-timer.sh; --content cobre o que ele instala  (core-only)
 #   one_touch.py hook            < payload UserPromptSubmit (stdout: JSON additionalContext; exit 0 sempre)
 #   one_touch.py verify  --act merge --repo R --ref REF --sha SHA [--pr N] --session SID
+#   one_touch.py verify  --act baton-pulse-timer --verb V --repo R --content SHA256 --session SID --script S
 #        exit 0 viva · 3 viva mas o alvo mudou (o executor consome e recusa) · 1 não há/recusada
 #   one_touch.py consume --session SID [--pr N] --outcome TEXTO   (grava o hash no livro do executor; exit 1 se já usada)
 #   one_touch.py canon < json    (imprime o hash canônico; para a bancada e para quem adotar o esquema)
@@ -93,7 +96,19 @@ DECLARED_CHANNELS = {"prompt": 1, "slack-signed": 2, "passkey": 3}
 # effect: read (leitura pura NUNCA pede aprovação) · write · external. `plan` (aprovação por lote, N passos, um «pode
 # rodar» com escopo e prazo, cada passo conferido pelo hash) está declarado no esquema e fora da v1.
 ACT_POLICY = {"merge": {"level": 1, "effect": "external",
-                        "approvals_required": [{"role": "maestro", "scope": "execution", "min_level": 1}]}}
+                        "approvals_required": [{"role": "maestro", "scope": "execution", "min_level": 1}]},
+              "baton-pulse-timer": {"level": 1, "effect": "write",
+                                    "approvals_required": [{"role": "maestro", "scope": "execution", "min_level": 1}]}}
+# ATO COM VERBO (2026-12-27): LISTA FECHADA de executores que não são o merge. O texto que o maestro lê (o que vai acontecer
+# e o desfazer) mora AQUI, nunca vem de quem pede; o comando é um só por verbo (act_run) e nada mais entra nele. Ato novo
+# entra por PR, com os requisitos do README («Como levar outro ato para o pode rodar»).
+VERB_ACTS = {"baton-pulse-timer": {
+    "script": "ops/baton-pulse-timer.sh",  # (core-only)
+    "verbs": {
+        "install": {"does": "liga o relógio do pulso da batuta (grava 2 units de usuário, ativa o timer de 10 min e roda a 1ª medição)",
+                    "undo": "uninstall", "note": "A 1ª medição leva até 5 min: dê 6 min de prazo ao comando"},
+        "uninstall": {"does": "desliga o relógio do pulso da batuta (para o timer e apaga as 2 units; o último retrato fica)",
+                      "undo": "install", "note": ""}}}}
 OUT_OF_V1 = {"deploy", "firewall", "secret", "publish"}
 # (SAC-917, medido no merge do #1857 em 07/12) o hook ecoava o `run` do pedido, texto livre de quem pediu: o pedido feito à
 # mão com `--run "… --maestro"` virou «Rode agora: … --maestro», e o veto do MOAT nega isso à sessão. O comando que a
@@ -155,8 +170,36 @@ def run_problem(run, target=None):
     return ""
 
 
+def act_run(act, verb):
+    """O comando canônico, único, do ato com verbo: o executor deste checkout, o verbo e --one-touch."""
+    return "bash %s %s --one-touch" % (shlex.quote(os.path.join(ENGINE_ROOT, VERB_ACTS[act]["script"])), verb)
+
+
+def how_to_ask(act, verb=""):
+    if act not in VERB_ACTS:
+        return HOW_TO_ASK
+    v = verb if verb in VERB_ACTS[act]["verbs"] else "|".join(sorted(VERB_ACTS[act]["verbs"]))
+    return "peça pelo executor: bash %s %s --one-touch-request (ele ensaia e confere antes de pedir)" % (VERB_ACTS[act]["script"], v)
+
+
+def act_problem(req):
+    """'' se o ato do pedido tem executor registrado; senão o porquê (o pedido escrito à mão não passa pelo cmd_request)."""
+    act = req.get("act")
+    if act not in ACT_POLICY:
+        return "o ato '%s' não tem executor registrado" % act
+    if act in VERB_ACTS and (req.get("target") or {}).get("verb") not in VERB_ACTS[act]["verbs"]:
+        return "verbo desconhecido em '%s'" % act
+    return ""
+
+
 def session_run(req):
     """O comando que a sessão roda depois da palavra: o `run` do pedido quando coerente; senão o canônico do executor."""
+    if req.get("act") in VERB_ACTS:
+        verb = req["target"]["verb"]
+        canon = act_run(req["act"], verb)
+        if (req.get("executor") or {}).get("run") == canon:
+            return canon, VERB_ACTS[req["act"]]["verbs"][verb]["note"]
+        return canon, "o comando gravado no pedido não é o deste checkout; se o executor recusar, %s" % how_to_ask(req["act"], verb)
     ex = req.get("executor") or {}
     run = ex.get("run", "")
     if not run_problem(run, req.get("target")):
@@ -302,6 +345,8 @@ def usage(event, act, level, secs, target, outcome):
 
 def short_target(req):
     t = req.get("target", {})
+    if req.get("act") in VERB_ACTS:
+        return "%s %s @%s" % (t.get("verb", "?"), t.get("repo", "?"), str(t.get("content_sha256", ""))[:7])
     pr = ("#%s" % t["pr"]) if t.get("pr") else ""
     return "%s%s @%s" % (t.get("repo", "?"), pr, str(t.get("sha", ""))[:7])
 
@@ -321,7 +366,7 @@ def get_args(argv, names):
 
 # ── request ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def cmd_request(argv):
-    a = get_args(argv, {"act", "repo", "ref", "sha", "pr", "session", "run", "level", "script", "requires-tty"})
+    a = get_args(argv, {"act", "repo", "ref", "sha", "pr", "session", "run", "level", "script", "requires-tty", "verb", "content"})
     if a.get("requires-tty", "false") != "false":
         print("✗ ato que pede TTY (senha, GPG) nunca é autorizável por palavra: o maestro o roda no terminal dele.")
         return 1
@@ -330,7 +375,7 @@ def cmd_request(argv):
         print("✗ a aprovação por plano (um «pode rodar» para N passos) está declarada no esquema e não implementada na v1: peça o merge sozinho.")
         return 1
     if act in OUT_OF_V1 or act not in ACT_POLICY:
-        print("✗ o ato '%s' não está na v1 do «pode rodar» (só merge); deploy, firewall, segredo e publicação seguem do maestro." % act)
+        print("✗ o ato '%s' não está na v1 do «pode rodar» (só merge e baton-pulse-timer); deploy, firewall, segredo e publicação seguem do maestro." % act)
         return 1
     pol = ACT_POLICY[act]
     level = int(a.get("level", pol["level"]))
@@ -345,6 +390,8 @@ def cmd_request(argv):
     except ValueError:
         print("✗ sem o id da sessão (CLAUDE_CODE_SESSION_ID): a palavra só vale na sessão que pediu, e não sei qual é.")
         return 1
+    if act in VERB_ACTS:
+        return request_verb_act(a, act, pol, level, sid)
     sha, repo, ref = a.get("sha", ""), a.get("repo", "").lower(), a.get("ref", "")
     if not re.fullmatch(r"[0-9a-f]{40}", sha) or not re.fullmatch(r"[a-z0-9._-]+/[a-z0-9._-]+", repo) or not ref.startswith("refs/"):
         print("✗ alvo ilegível (repo '%s', ref '%s', sha '%s'): o pedido precisa de repo + ref completo + sha; %s." % (repo, ref, sha, HOW_TO_ASK))
@@ -368,6 +415,14 @@ def cmd_request(argv):
     if not req["executor"]["script_sha256"]:
         print("✗ não li o script do executor (--script): o hash do pedido cobre o conteúdo dele; %s." % HOW_TO_ASK)
         return 1
+    save_request(req, sid, ["alvo %s %s" % (short_target(req), ref)])
+    print("⏸ %s %s (%s) — responda: pode rodar" % (act, short_target(req), ref.replace("refs/heads/", "")))
+    return 0
+
+
+def save_request(req, sid, lines):
+    """Grava o pedido (um por sessão: o novo substitui o anterior, de qualquer ato), com log e medida de uso."""
+    act, level = req["act"], req["level"]
     req["hash"] = digest(req)
     root = ensure_dirs()
     write_atomic(os.path.join(root, "requests", sid + ".json"), req)
@@ -375,10 +430,33 @@ def cmd_request(argv):
         os.unlink(os.path.join(root, "approvals", sid + ".json"))
     except FileNotFoundError:
         pass
-    act_log("request", ["pedido %s" % req["hash"], "alvo %s %s" % (short_target(req), ref)], True,
+    act_log("request", ["pedido %s" % req["hash"]] + lines, True,
             "pedido · act=%s level=%d target=%s" % (act, level, short_target(req)))
     usage("request", act, level, 0, short_target(req), "pending")
-    print("⏸ %s %s (%s) — responda: pode rodar" % (act, short_target(req), ref.replace("refs/heads/", "")))
+
+
+def request_verb_act(a, act, pol, level, sid):
+    """O pedido do ato com verbo: verbo da lista, conteúdo por sha256, o executor deste checkout e o comando canônico exato."""
+    verb, repo, content = a.get("verb", ""), slug_norm(a.get("repo", "")), a.get("content", "")
+    if verb not in VERB_ACTS[act]["verbs"] or not repo or not re.fullmatch(r"[0-9a-f]{64}", content):
+        print("✗ alvo ilegível (verbo '%s', repo '%s'): o pedido precisa de verbo da lista, repo e sha256 do conteúdo; %s." % (verb, repo, how_to_ask(act, verb)))
+        return 1
+    if a.get("run", "") != act_run(act, verb):
+        print("✗ --run recusado: o comando não é, exatamente, o canônico do ato; %s." % how_to_ask(act, verb))
+        return 1
+    if os.path.realpath(a.get("script", "")) != os.path.join(ENGINE_ROOT, VERB_ACTS[act]["script"]) or not script_sha(a["script"]):
+        print("✗ --script não é o executor registrado deste checkout; %s." % how_to_ask(act, verb))
+        return 1
+    req = {
+        "schema": "onion.act-request/1", "act": act, "target": {"repo": repo, "verb": verb, "content_sha256": content},
+        "level": level, "effect": pol["effect"], "approvals_required": pol["approvals_required"],
+        "requested_by": {"kind": "claude-session", "id": sid},
+        "created_at": utc(), "nonce": secrets.token_hex(16), "requires_tty": False,
+        "executor": {"name": act, "run": act_run(act, verb), "script_sha256": script_sha(a["script"]), "args": [act, verb, repo, content]},
+    }
+    save_request(req, sid, ["alvo %s" % short_target(req)])
+    v = VERB_ACTS[act]["verbs"][verb]
+    print("⏸ %s em %s · desfazer: %s — responda: pode rodar" % (v["does"], repo, v["undo"]))
     return 0
 
 
@@ -578,9 +656,11 @@ def cmd_hook(_argv):
             raise ValueError("hash do pedido não bate")
         if (req.get("requested_by") or {}).get("id") != sid:
             raise ValueError("o pedido é de outra sessão")
+        if act_problem(req):
+            raise ValueError(act_problem(req))
         age = time.time() - parse_utc(req["created_at"])
         if age > REQUEST_MAX_AGE_S or age < -60:
-            hook_say("✗ não autorizei: o pedido de %s caducou (30 min sem a palavra). A sessão prepara de novo: %s." % (req["created_at"][11:16], HOW_TO_ASK))
+            hook_say("✗ não autorizei: o pedido de %s caducou (30 min sem a palavra). A sessão prepara de novo: %s." % (req["created_at"][11:16], how_to_ask(req["act"], (req.get("target") or {}).get("verb", ""))))
             act_log("grant", ["pedido %s velho (%ds)" % (req.get("hash", "?")[:12], age)], False, "recusado · pedido caducou")
             return 0
         now = time.time()
@@ -799,7 +879,7 @@ def transcript_human(appr, req):
 
 
 def cmd_verify(argv):
-    a = get_args(argv, {"act", "repo", "ref", "sha", "pr", "session", "script"})
+    a = get_args(argv, {"act", "repo", "ref", "sha", "pr", "session", "script", "verb", "content"})
     try:
         sid = safe_sid(a.get("session", ""))
         appr, req = load_live(sid, a.get("pr"))
@@ -828,10 +908,17 @@ def cmd_verify(argv):
         if (req.get("executor") or {}).get("script_sha256") != script_sha(a.get("script", "")) or req.get("requires_tty") is not False:
             raise LookupError("o executor mudou desde o pedido (sha256 do script; rode do MESMO checkout em que pediu): peça de novo")
         t = req["target"]
-        if req.get("act") != a.get("act") or t.get("repo") != a.get("repo", "").lower() \
+        repo = slug_norm(a.get("repo", "")) if a.get("act") in VERB_ACTS else a.get("repo", "").lower()
+        if req.get("act") != a.get("act") or t.get("repo") != repo \
                 or (a.get("pr") and str(t.get("pr")) != a.get("pr")):
             raise LookupError("a autorização é de outro ato (%s %s), não deste" % (req.get("act"), short_target(req)))
-        if t.get("sha") != a.get("sha") or t.get("ref") != a.get("ref"):
+        if req["act"] in VERB_ACTS:
+            if t.get("verb") != a.get("verb"):
+                raise LookupError("a autorização é do verbo '%s', não de '%s'" % (t.get("verb"), a.get("verb")))
+            if t.get("content_sha256") != a.get("content"):
+                print("✗ o que o ato instala ou encontra mudou desde o pedido: a autorização foi gasta; peça de novo.")
+                return 3
+        elif t.get("sha") != a.get("sha") or t.get("ref") != a.get("ref"):
             print("✗ o sha mudou (%s → %s): a autorização foi gasta; peça de novo depois do verde." % (t.get("sha", "")[:7], a.get("sha", "")[:7]))
             return 3
     except (LookupError, ValueError, KeyError, TypeError, OSError) as e:
