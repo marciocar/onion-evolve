@@ -526,7 +526,8 @@ pelo id. São dois tipos:
   rc, de 6 a 10. A recusa pode virar `closed: true`, e o contrário nunca acontece. **Sem a chave, a sessão ainda não rodou o
   `answer`**, ou nenhum veredito foi gravado: falha técnica (rc 2 e 4) e recado sem `#` não gravam. Se só a gravação falha, o rc
   não muda e a saída do `answer` traz `warning`; se o `answer` cai logo depois de fechar, a chave fica ausente. Nos dois casos, rodar
-  de novo grava `closed: true`, que ele acha no `resolved.log`. A recusa rc 9 continua no `status` se a dona ler o recado e fechar a
+  de novo grava `closed: true`, que ele acha no `resolved.log`. Se o `resolved.log` não se lê, a recusa sai com `warning` e não
+  grava veredito: ninguém sabe se este recado já fechou a pergunta. A recusa rc 9 continua no `status` se a dona ler o recado e fechar a
   pergunta com o `release` dela.
 - **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
   recomendada:
