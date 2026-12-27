@@ -77156,14 +77156,14 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     'if [ "${SESSION}" != "${session}" ] || [ "${OWNER}" != "${owner}" ]; then echo' 'if [ "${SESSION}" != "${session}" ]; then echo' _ma_h
   # (i) opções estruturadas (SAC-1691): a 1ª linha da reserva e o list --tsv seguem os de antes, e a coluna options só sai pedida.
   #     As recusas do arquivo e o id do pedido estão na bancada do session_signal.py (answer_cases)
-  printf '%s' '{"card":"SAC-9","options":[{"label":"Já","effect":"sai hoje","recommended":true},{"label":"Depois","effect":"espera"}]}' > "${d}/o.json"
+  printf '%s' '{"card":"SAC-9","recommended":"ja","options":[{"label":"Já","effect":"sai hoje"},{"label":"Depois","effect":"espera"}]}' > "${d}/o.json"
   _ma_i() { local a b c l t; t="$(printf '\t')"
     a="$(_mar "$1" claim "${K}" --owner core --session s-um --question 'quando?' --options-file "${d}/o.json")"
     l="$(head -1 "${d}/a/${K}.ask")"; b="$(_mar "$1" list --tsv)"; c="$(_mar "$1" list --tsv --options)"
     MA_WHY="${a} · ${l} · ${b} · ${c}"
     [ "${a%%|*}" = 0 ] && [ "$(awk -F'\t' '{print NF}' <<< "${l}")" = 6 ] && [ "${l##*"${t}"}" = 'quando?' ] \
       && [[ "${b}" == *"${t}state${t}question"*"${t}viva${t}quando?" ]] && [[ "${b}" != *'sai hoje'* ]] \
-      && [[ "${c}" == *"${t}state${t}options${t}question"*"${t}viva${t}{\"options\":[{\"label\":\"Já\",\"effect\":\"sai hoje\",\"recommended\":true},"*"\"card\":\"SAC-9\"}${t}quando?" ]]; }
+      && [[ "${c}" == *"${t}state${t}options${t}question"*"${t}viva${t}{\"options\":[{\"key\":\"ja\",\"label\":\"Já\",\"effect\":\"sai hoje\"},"*"\"recommended\":\"ja\",\"card\":\"SAC-9\"}${t}quando?" ]]; }
   _macase "(i) as opções vão na 2ª linha, e a leitura antiga da reserva não muda" '\n%s'"'"' "$1" "$2"' '%s'"'"' "$1" "$2"' _ma_i
   _macase "(i) o list --tsv sem --options é o de antes" 'col=""; [ "${1:-}"' 'col="options${TAB}"; [ "${1:-}"' _ma_i
   # (j) as opções trocadas depois da leitura não fecham: release --if-options rc 5
@@ -89604,20 +89604,20 @@ elif check == "label-clean":   # a pergunta e o título do PR passam pela mesma 
     ask("demo-core#Q_ESC", NOW - 60, NOW + 60, "a\x1b[31mb" + "y" * 5000); put([merge("dono/demo-core#9", "maestro-com-!").replace("titulo-secreto", "t\x1b]0;" + "z" * 5000), end()])
     labels = [i["label"] for i in run(operator=True)["items"]]; ok = len(labels) == 4 and all(x.isprintable() and len(x) <= C.LABEL_MAX for x in labels)
 elif check.startswith("ask-options"):   # SAC-1691: opções estruturadas e card, só ao operador; a visão pública é a mesma, campo a campo
-    DOC = {"options": [{"label": "Já", "effect": "efeito-secreto", "recommended": True}, {"label": "Depois", "effect": "espera", "recommended": False}], "card": "SAC-9"}
+    DOC = {"options": [{"key": "now", "label": "Já", "effect": "efeito-secreto"}, {"key": "wait", "label": "Depois", "effect": "espera"}], "recommended": "now", "card": "SAC-9"}
     def opts(doc): ask("demo-hub#Q_LIVE", 0, 0, raw=f"demo-hub#Q_LIVE\tdona\tsid-1\t{NOW - 600}\t{NOW + 3600}\tpergunta-secreta\n" + (json.dumps(doc, ensure_ascii=False) + "\n" if doc else ""))
     pub = lambda d: [{k: v for k, v in i.items() if k != "id"} for i in d["items"]]
     opts(None); plain, plain_op = run(), run(operator=True); opts(DOC); d, op = run(), run(operator=True); hub = items(op, "ask")[0]
     if check == "ask-options":
-        ok = hub["label"] == "pergunta-secreta" and hub.get("card") == "SAC-9" and hub.get("options") == [dict(id=f"opt-{n}", **o) for n, o in enumerate(DOC["options"], 1)] and not shape(op) \
-            and not any("options" in i or "card" in i for i in items(plain_op, "ask") + [items(op, "ask")[1]] + items(op, "merge"))
+        ok = hub["label"] == "pergunta-secreta" and {k: hub.get(k) for k in DOC} == DOC and not shape(op) \
+            and not any(set(DOC) & set(i) for i in items(plain_op, "ask") + [items(op, "ask")[1]] + items(op, "merge"))
     elif check == "ask-options-public":
-        text = json.dumps(d, ensure_ascii=False); ok = pub(d) == pub(plain) and d["sources"] == plain["sources"] and len(d["items"]) == 3 and not any(x in text for x in ("secret", "options", "opt-", "SAC-9", "Depois", "recommended"))
+        text = json.dumps(d, ensure_ascii=False); ok = pub(d) == pub(plain) and d["sources"] == plain["sources"] and len(d["items"]) == 3 and not any(x in text for x in ("secret", "options", "now", "wait", "SAC-9", "Depois", "recommended"))
     else:   # ask-options-signature: o efeito e a recomendada mudam a revisão, mesmo com o id parado
         real, C.call_id = C.call_id, lambda salt, kind, ref, public=False: hashlib.sha256(ref.partition("[{")[0].encode()).hexdigest()[:16]
         sigs = {C.signature(run(operator=True))}
-        for n, change in ((0, {"effect": "outro"}), (0, {"recommended": False}), (1, {"label": "Nunca"})):
-            other = copy.deepcopy(DOC); other["options"][n].update(change); opts(other); sigs.add(C.signature(run(operator=True)))
+        for n, change in ((0, {"effect": "outro"}), (None, {"recommended": "wait"}), (1, {"label": "Nunca"})):
+            other = copy.deepcopy(DOC); (other if n is None else other["options"][n]).update(change); opts(other); sigs.add(C.signature(run(operator=True)))
         C.call_id = real; ok = len(sigs) == 4
 elif check == "shape":
     two = copy.deepcopy(scene); two["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
@@ -89933,10 +89933,11 @@ session-idle-record~scene_calls.py~status == "idle" and not asks)~status == "idl
 label-clean~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~r["question"] or r["key"]
 ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(f"{r['key']}: {r['question']}", LABEL_MAX)
 ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(r["question"], LABEL_MAX)
-ask-options~scene_calls.py~            out.update({k: it[k] for k in ("options", "card") if k in it})~            pass
-ask-options~schema/scene-calls.v1.schema.json~"pattern": "^opt-[1-4]$"~"pattern": "^x$"
-ask-options-public~scene_calls.py~        out = {"id": call_id(~        out = {**{k: it[k] for k in ("options", "card") if k in it}, "id": call_id(
+ask-options~scene_calls.py~            out.update({k: it[k] for k in ("options", "recommended", "card") if k in it})~            pass
+ask-options~schema/scene-calls.v1.schema.json~"key": {"type": "string",~"key": {"type": "integer",
+ask-options-public~scene_calls.py~        out = {"id": call_id(~        out = {**{k: it[k] for k in ("options", "recommended", "card") if k in it}, "id": call_id(
 ask-options-signature~scene_calls.py~sorted(calls["items"], key=~sorted([{k: v for k, v in i.items() if k != "options"} for i in calls["items"]], key=
+ask-options-signature~scene_calls.py~sorted(calls["items"], key=~sorted([{k: v for k, v in i.items() if k != "recommended"} for i in calls["items"]], key=
 light~scene_calls.py~ and (far or it["kind"] in fresh) and it["state"] == "open":~ and it["kind"] in fresh:
 light-stale~scene_calls.py~ and (far or it["kind"] in fresh) and it["state"] == "open":~ and it["state"] == "open":
 light-live~scene_calls.py~if by_id[i].get("class") not in (None, "UNREACHABLE")~if True

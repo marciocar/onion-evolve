@@ -776,8 +776,8 @@ def cmd_answer(a):
         raise Fail(9, f"a pergunta {ask['key']} não declarou opções (claim --options): leia o recado e feche com o release")
     options = [c["label"] for c in choices] if choices else [o.strip() for o in declared[1].split("|")]
     chosen = next((o for o in options if o.casefold() == (found[2] or "").strip().casefold()), None)
-    if choices and chosen is None:   # a tela pode devolver o id da opção; nenhum rótulo tem essa forma
-        chosen = next((c["label"] for c in choices if c["id"] == (found[2] or "").strip()), None)
+    if choices and chosen is None:   # a tela pode devolver a key da opção; o claim recusa key igual ao rótulo de outra
+        chosen = next((c["label"] for c in choices if c["key"] == (found[2] or "").strip()), None)
     if chosen is None:   # o erro não repete o texto do recado
         raise Fail(9, f"o texto não é, sozinho, uma das opções de {ask['key']} ({' | '.join(options)}): leia o recado")
     done = ask_tool("release", ask["key"], "--owner", a.owner, "--session", me, "--if-question", ask["question"], "--if-options", ask["options"], "--resolution",
@@ -1310,13 +1310,17 @@ def answer_cases(case, base, base_vars):
         b = Box(root)
         return b.claim("--question", "q" * 295, "--options", "A|B") == 2 and not b.is_open()
 
-    base_doc = {"card": "SAC-9", "options": [{"label": "Já", "effect": "Sai hoje, com risco médio", "recommended": True}, {"label": "Depois", "effect": "Espera a revisão"}]}
+    base_doc = {"card": "SAC-9", "recommended": "ja", "options": [{"label": "Já", "effect": "Sai hoje, com risco médio"}, {"key": "wait", "label": "Depois", "effect": "Espera a revisão"}]}
 
     def doc_with(at=None, **change):
         """A pergunta estruturada do caso, com um campo trocado: numa opção (at) ou no documento."""
         doc = json.loads(json.dumps(base_doc))
         (doc if at is None else doc["options"][at]).update(change)
         return doc
+
+    def bare_doc(at, **change):
+        """O doc_with sem recommended: a recusa tem de vir do campo trocado, não da key que a recomendada deixou de achar."""
+        return {k: v for k, v in doc_with(at, **change).items() if k != "recommended"}
 
     def claim_doc(b, doc=None, *more, raw=None, **extra):
         path = os.path.join(b.dir, "options.json")
@@ -1331,16 +1335,16 @@ def answer_cases(case, base, base_vars):
         return json.loads(r.stdout)[0]
 
     def structured(root):
-        for text in ("opt-2", "depois"):   # pelo id e pelo rótulo, sem distinguir a caixa
+        for text in ("wait", "depois"):   # pela key e pelo rótulo, sem distinguir a caixa
             b = Box(root).put_salt()
             if claim_doc(b, LC_ALL="C") != 0:
                 return False
             item = shown(b)
             rc, out = b.answer(f"#{item['id']}\n{text}")
             if rc or out["choice"] != "Depois" or "não vale como autorização" not in out["note"] or b.is_open() or "escolha pela tela 3D: Depois" not in b.log() \
-                    or "não vale como autorização" not in b.log() or item["label"] != "qual?" or item["card"] != "SAC-9" or item["options"] != [
-                        {"id": "opt-1", "label": "Já", "effect": "Sai hoje, com risco médio", "recommended": True},
-                        {"id": "opt-2", "label": "Depois", "effect": "Espera a revisão", "recommended": False}]:
+                    or "não vale como autorização" not in b.log() or item["label"] != "qual?" or (item["card"], item["recommended"]) != ("SAC-9", "ja") or item["options"] != [
+                        {"key": "ja", "label": "Já", "effect": "Sai hoje, com risco médio"},
+                        {"key": "wait", "label": "Depois", "effect": "Espera a revisão"}]:
                 return False
         return True
 
@@ -1348,14 +1352,14 @@ def answer_cases(case, base, base_vars):
         b = Box(root).put_salt()
         claim_doc(b)
         cid_now = shown(b)["id"]
-        return all(refused(b, b.answer(f"#{cid_now}\n{t}"), 9, "uma das opções") for t in ("opt-3", "opt-1 e opt-2", "Espera a revisão", ""))
+        return all(refused(b, b.answer(f"#{cid_now}\n{t}"), 9, "uma das opções") for t in ("opt-1", "wait e ja", "Espera a revisão", ""))
 
     def structured_changed(root):
         swapped_order = dict(base_doc, options=base_doc["options"][::-1])
-        for doc in (doc_with(0, label="Agora"), doc_with(1, effect="Apaga a produção"), doc_with(0, recommended=False), doc_with(card="SAC-10"), swapped_order):
+        for doc in (doc_with(0, label="Agora", key="ja"), doc_with(1, effect="Apaga a produção"), doc_with(recommended="wait"), doc_with(1, key="later"), doc_with(card="SAC-10"), swapped_order):
             b = Box(root).put_salt()
             claim_doc(b)
-            old = b.send(f"#{shown(b)['id']}\nopt-1")
+            old = b.send(f"#{shown(b)['id']}\nja")
             if claim_doc(b, doc) != 0 or not refused(b, b.signal("answer", old, "--owner", "core"), 6, "mudou de texto"):
                 return False
         return True
@@ -1365,7 +1369,7 @@ def answer_cases(case, base, base_vars):
             b = Box(root).put_salt()
             claim_doc(b)
             before = shown(b)
-            old = b.send(f"#{before['id']}\nopt-1")
+            old = b.send(f"#{before['id']}\nja")
             if b.ask("claim", key, "--owner", owner, "--session", sid, *more, ONION_ASK_NOW=str(t0 + (10**6 if more else 60))) != 0 \
                     or shown(b)["options"] != before["options"] or b.signal("answer", old, "--owner", owner, sid=sid)[0] != 0:
                 return False
@@ -1376,7 +1380,7 @@ def answer_cases(case, base, base_vars):
                       lambda b: b.ask("release", key, "--owner", "core", "--session", "s-me") or b.claim("--ttl-hours", "2")):
             b = Box(root).put_salt()
             claim_doc(b)
-            if again(b) != 0 or "options" in shown(b) or "card" in shown(b) or sorted(os.listdir(b.asks)) not in ([".lock", key + ".ask"], [".lock", key + ".ask", "resolved.log"]):
+            if again(b) != 0 or {"options", "recommended", "card"} & set(shown(b)) or sorted(os.listdir(b.asks)) not in ([".lock", key + ".ask"], [".lock", key + ".ask", "resolved.log"]):
                 return False
         return True
 
@@ -1384,14 +1388,14 @@ def answer_cases(case, base, base_vars):
         b = Box(root).put_salt()
         claim_doc(b)
         cid_now = shown(b)["id"]
-        first, again = b.answer(f"#{cid_now}\nopt-1"), b.answer(f"#{cid_now}\nopt-2")
+        first, again = b.answer(f"#{cid_now}\nja"), b.answer(f"#{cid_now}\nwait")
         return first[0] == 0 and again[0] == 8 and "já fechou" in again[1]["error"] and b.log().count("fechada") == 1
 
     def structured_window(root):
         """O efeito muda entre a leitura do answer e o fechamento: nada fecha."""
         b = Box(root).put_salt()
         claim_doc(b)
-        sig = b.send(f"#{shown(b)['id']}\nopt-1")
+        sig = b.send(f"#{shown(b)['id']}\nja")
         path = os.path.join(b.dir, "late.json")
         with open(path, "w", encoding="utf-8") as fh:
             json.dump(doc_with(0, effect="Apaga a produção"), fh)
@@ -1411,7 +1415,7 @@ def answer_cases(case, base, base_vars):
         item, path = shown(b), os.path.join(b.asks, key + ".ask")
         with open(path, encoding="utf-8") as fh:
             first = fh.readline()
-        for bad in ("{", "[]", '{"options":[]}', '{"options":[{"label":"A"},{"label":"B"}]}', json.dumps(doc_with(1, effect="x" * 201, recommended=False))):
+        for bad in ("{", "[]", '{"options":[]}', '{"options":[{"label":"A"},{"label":"B"}]}', *(json.dumps(dict(doc_with(1, **c), options=[dict({"key": "ja"}, **o) for o in doc_with(1, **c)["options"]], recommended=r)) for c, r in (({"effect": "x" * 201}, "ja"), ({"key": "ja"}, "ja"), ({"key": "X"}, "ja"), ({}, "outra")))):
             with open(path, "w", encoding="utf-8") as fh:
                 fh.write(first + bad + "\n")
             r = b.run(sys.executable, "-I", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import scene_calls as C; s, i = C.read_asks(0); print(s['status'], len(i))",
@@ -1487,27 +1491,34 @@ def answer_cases(case, base, base_vars):
         ("--options com controle ou invisível recusa rc 2", bad_options("A\x1b|B", "A\u200b|B", "A\u3164|B"),
          [(ask_sh, 'if not (question + "".join(options)).isprintable() or ', "if "), (ask_sh, ' or hidden.search("".join(options))', "")]),
         ("pergunta com caractere de controle recusa rc 2", control, [(ask_sh, '[[ "${question}" != *[[:cntrl:]]* ]]', "true")]),
-        ("opções estruturadas chegam inteiras à cena, e o id ou o rótulo fecha a pergunta", structured,
-         [(sig_py, 'if c["id"] == (found[2] or "").strip()', "if False"), (sig_py, 'options = [c["label"] for c in choices] if choices else', 'options = [c["effect"] for c in choices] if choices else'),
-          (sig_py, "if not choices and not declared:", "if not declared:"), (calls_py, '"effect": ef, "recommended": r}', '"effect": "", "recommended": r}'),
-          (calls_py, '**({"card": card} if card else {})}', "}")]),
-        ("fora do id e do rótulo, a escolha estruturada recusa rc 9", structured_other, [(sig_py, 'if c["id"] == (found[2] or "").strip()', 'if (found[2] or "").startswith(c["id"])')]),
-        ("mudou rótulo, efeito, recomendada, card ou ordem: o recado antigo recusa rc 6", structured_changed, [(calls_py, "([options] if options else [])", "[]")]),
+        ("opções estruturadas chegam inteiras à cena, e a key ou o rótulo fecha a pergunta", structured,
+         [(sig_py, 'if c["key"] == (found[2] or "").strip()', "if False"), (sig_py, 'options = [c["label"] for c in choices] if choices else', 'options = [c["effect"] for c in choices] if choices else'),
+          (sig_py, "if not choices and not declared:", "if not declared:"), (calls_py, '"effect": o["effect"]}', '"effect": "."}'),
+          (calls_py, 'for f in ("recommended", "card") if f in doc', 'for f in ("card",) if f in doc'), (calls_py, 'for f in ("recommended", "card") if f in doc', 'for f in ("recommended",) if f in doc')]),
+        ("fora da key e do rótulo, a escolha estruturada recusa rc 9", structured_other, [(sig_py, 'if c["key"] == (found[2] or "").strip()', 'if (found[2] or "").startswith(c["key"])')]),
+        ("mudou key, rótulo, efeito, recomendada, card ou ordem: o recado antigo recusa rc 6", structured_changed, [(calls_py, "([options] if options else [])", "[]")]),
         ("renovar ou assumir sem pergunta nova mantém as opções e o #", structured_kept, [(ask_sh, '[ -n "${question}" ] || extra="${EXTRA}"', "true")]),
         ("pergunta nova, assumida ou refeita sem opções não herda as antigas, nem deixa arquivo", structured_gone, [(ask_sh, '[ -n "${question}" ] || extra="${EXTRA}"', 'extra="${EXTRA}"')]),
         ("a pergunta estruturada já fechada recusa rc 8", structured_closed,
          [(ask_sh, '"${EXTRA:+${TAB}${EXTRA}}"', '""'), (calls_py, 'r[6] if len(r) > 6 else ""', '""')]),
         ("opções trocadas na janela do answer: rc 6, e nada fecha", structured_window,
          [(sig_py, '"--if-options", ask["options"], ', ""), (ask_sh, '[ "${EXTRA}" != "${only_extra}" ]', "false")]),
-        ("opções fora da forma no registro: a fonte degrada, e o item não sai", structured_torn, [(calls_py, "clean(ef, 200) == ef", "True")]),
+        ("opções fora da forma no registro: a fonte degrada, e o item não sai", structured_torn, [(calls_py, "clean(o[f], most) == o[f]", "True"), (calls_py, "len(set(keys)) == len(keys)", "True"), (calls_py, "KEY_RE.fullmatch(k)", "True"), (calls_py, 'more["recommended"] in keys', "True")]),
         ("--options-file com 1, 5 ou chave a mais recusa rc 2", bad_doc({"options": [opt(1)]}, {"options": [opt(i) for i in range(5)]}, doc_with(title="x"), doc_with(0, id="x"), {"card": "SAC-1"}),
-         [(ask_sh, "not 2 <= len(rows) <= 4", "False"), (ask_sh, 'set(doc) <= {"card", "options"}', "True"), (ask_sh, ' <= {"label", "effect", "recommended"}', "")]),
-        ("--options-file com duas recomendadas, ou recomendada que não é booleana, recusa rc 2", bad_doc(doc_with(1, recommended=True), doc_with(0, recommended=1), doc_with(0, recommended="sim")),
-         [(ask_sh, 'if sum(r.get("recommended", False) for r in rows) > 1:', "if False:"), (ask_sh, ' or type(r.get("recommended", False)) is not bool', "")]),
+         [(ask_sh, "not 2 <= len(rows) <= 4", "False"), (ask_sh, 'set(doc) <= {"card", "options", "recommended"}', "True"), (ask_sh, ' <= {"key", "label", "effect"}', "")]),
+        ("--options-file com recommended que não é a key de uma opção recusa rc 2", bad_doc(doc_with(recommended="Já"), doc_with(recommended=True), doc_with(recommended=None), doc_with(0, recommended=True)),
+         [(ask_sh, 'if "recommended" in doc and doc["recommended"] not in keys:', "if False:")]),
+        ("--options-file com key fora da forma, repetida, sem como derivar ou igual ao rótulo de outra recusa rc 2",
+         bad_doc(*(bare_doc(0, key=k) for k in ("A", "a_b", "-a", "", "x" * 65, "ja\n", "wait", "depois", 7)), bare_doc(0, label="Wait!"), bare_doc(0, label="はい")),
+         [(ask_sh, 'if any(len(k) > 64 or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", k) for k in keys):', "if False:"), (ask_sh, "if len(set(keys)) != len(keys):", "if False:"),
+          (ask_sh, "if any(k == o.casefold() for", "if any(False for")]),
+        ("--options-file com key ou effect ausente: a key sai do rótulo, e o effect é obrigatório", lambda root: (lambda b: claim_doc(b, {"options": [{"label": "A"}, opt(2)]}) == 2 and claim_doc(b, {"options": [
+            {"label": "Só leitura", "effect": "e"}, {"label": "Ação & revisão", "effect": "e"}]}, LC_ALL="C") == 0 and [o["key"] for o in shown(b)["options"]] == ["so-leitura", "acao-revisao"] and "recommended" not in shown(b))(Box(root).put_salt()),
+         [(ask_sh, "if not unicodedata.combining(c)", "")]),
         ("--options-file com efeito vazio, longo, com controle ou invisível recusa rc 2", bad_doc(*(doc_with(0, effect=e) for e in ("", "x" * 201, "a  b", "a\nb", "a\x1b[31m", "a\u202eb", "a\u3164b"))),
          [(ask_sh, "not e or len(e) > 200 or ", ""), (ask_sh, 'not "".join(effects).isprintable() or ', ""), (ask_sh, ' or hidden.search(question + "".join(effects))', "")]),
-        ("--options-file com rótulo longo, repetido ou na forma do id recusa rc 2", bad_doc(doc_with(0, label="x" * 41), doc_with(0, label="DEPOIS"), doc_with(0, label="Opt-2")),
-         [(ask_sh, 're.fullmatch("opt-[0-9]", o.casefold())', "False"), (ask_sh, "len(o) > 40", "False")]),
+        ("--options-file com rótulo longo, repetido, com «», | ou (Recomendado) recusa rc 2", bad_doc(bare_doc(0, label="x" * 41), doc_with(0, label="DEPOIS", key="ja"), *(doc_with(0, label=lb, key="ja") for lb in ("«Já»", "A|B", "Já (Recomendado)"))),
+         [(ask_sh, 're.search("[«»|]|\\\\(recomendad[oa]\\\\)", o.casefold())', "False"), (ask_sh, "len(o) > 40", "False")]),
         ("--options-file com card torto recusa rc 2", bad_doc(doc_with(card="SAC"), doc_with(card=7), doc_with(card=None), doc_with(card="SAC-1\n")), [(ask_sh, 'if "card" in doc and not (', 'if False and not (')]),
         ("--options-file que não é JSON em UTF-8 recusa rc 2", bad_doc(raws=(b"", b"{", b"\xe1", b"[" * 9000, b" " * 20000)), [(ask_sh, 'sys.exit("o arquivo não se lê como JSON em UTF-8")', 'doc = {"options": [{"label": "A", "effect": "a"}, {"label": "B", "effect": "b"}]}')]),
         ("--options-file com pergunta longa, com opções no texto, ou junto do --options recusa rc 2", lambda root: (lambda b: claim_doc(b, None, "--question", "q" * 301) == claim_doc(b, None, "--question", "q? [opções: A | B]")

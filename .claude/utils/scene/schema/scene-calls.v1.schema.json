@@ -37,18 +37,18 @@
           "state": {"type": "string", "enum": ["open", "unconfirmed"]},
           "label": {"type": "string", "description": "só na visão do operador (--operator)"},
           "card": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+$", "description": "só no kind ask com options, na visão do operador: o card a que a pergunta se refere"},
+          "recommended": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "a key da opção recomendada; ausente, não há"},
           "options": {
             "type": "array",
-            "description": "só no kind ask, na visão do operador: de 2 a 4 opções, no máximo uma recomendada; sem opções estruturadas, o campo não sai",
+            "description": "só no kind ask, na visão do operador: de 2 a 4 opções; sem opções estruturadas, o campo não sai",
             "items": {
               "type": "object",
-              "required": ["id", "label", "effect", "recommended"],
+              "required": ["key", "label", "effect"],
               "additionalProperties": false,
               "properties": {
-                "id": {"type": "string", "pattern": "^opt-[1-4]$"},
+                "key": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"},
                 "label": {"type": "string"},
-                "effect": {"type": "string"},
-                "recommended": {"type": "boolean"}
+                "effect": {"type": "string"}
               }
             }
           }

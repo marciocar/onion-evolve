@@ -473,25 +473,27 @@ pelo id. São dois tipos:
   recomendada:
 
   ```json
-  {"card": "SAC-9", "options": [
-    {"label": "Publicar já", "effect": "Sai hoje, sem a revisão", "recommended": true},
-    {"label": "Esperar", "effect": "Sai amanhã, depois da revisão"}]}
+  {"card": "SAC-9", "recommended": "publish-now", "options": [
+    {"key": "publish-now", "label": "Publicar já", "effect": "Sai hoje, sem a revisão"},
+    {"key": "wait", "label": "Esperar", "effect": "Sai amanhã, depois da revisão"}]}
   ```
 
-  São de 2 a 4 opções e no máximo uma recomendada. O rótulo vai até 40 caracteres, o efeito até 200 e a pergunta até 300, sem
-  controle nem invisível. `card` e `recommended` são opcionais, e chave a mais é recusada (rc 2). Na visão do operador, o item
-  `ask` ganha `options`, na ordem do arquivo, e `card`:
+  São de 2 a 4 opções, cada uma com efeito. O rótulo vai até 40 caracteres, o efeito até 200 e a pergunta até 300, sem
+  controle nem invisível. A `key` é única, em minúsculas, dígitos e hífen, até 64; ausente, sai do rótulo («Só leitura» dá
+  `so-leitura`), e colisão é recusada. `recommended` é a `key` de uma opção. O rótulo não leva `«»`, `|`, colchete nem
+  «(Recomendado)», que a tela acrescenta. `card` e `recommended` são opcionais, e campo a mais é recusado (rc 2). Na visão do
+  operador, o item `ask` ganha `options`, na ordem do arquivo, `recommended` e `card`:
 
   ```json
   {"id": "528dae4ede0075d1", "kind": "ask", "station": "sessions/hub", "since": "2026-12-27T15:00:00Z", "state": "open",
-   "label": "Quando publicar?", "card": "SAC-9", "options": [
-     {"id": "opt-1", "label": "Publicar já", "effect": "Sai hoje, sem a revisão", "recommended": true},
-     {"id": "opt-2", "label": "Esperar", "effect": "Sai amanhã, depois da revisão", "recommended": false}]}
+   "label": "Quando publicar?", "card": "SAC-9", "recommended": "publish-now", "options": [
+     {"key": "publish-now", "label": "Publicar já", "effect": "Sai hoje, sem a revisão"},
+     {"key": "wait", "label": "Esperar", "effect": "Sai amanhã, depois da revisão"}]}
   ```
 
-  - **Ausência:** sem opções estruturadas, `options` e `card` não saem. A visão pública nunca os leva. O leitor que recusa campo
-    desconhecido precisa aceitar os dois **antes** de alguém usar o `--options-file`.
-  - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, o `id` da opção (`opt-1`) ou o rótulo. O `#` cobre a pergunta, os
+  - **Ausência:** sem opções estruturadas, nenhum dos três sai. A visão pública nunca os leva. O leitor que recusa campo
+    desconhecido precisa aceitar os três **antes** de alguém usar o `--options-file`.
+  - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, a `key` da opção ou o rótulo. O `#` cobre a pergunta, as keys, os
     rótulos, os efeitos, a recomendada, o card e a ordem: mudou um deles, a resposta antiga é recusada.
   - **Onde fica:** na 2ª linha do arquivo da reserva, que some com ela. No fechamento, vai à 7ª coluna do `resolved.log`.
     Renovar ou assumir sem `--question` mantém as opções; com pergunta nova, valem só as novas.
