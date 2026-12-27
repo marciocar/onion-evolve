@@ -87523,7 +87523,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     #      corpo de estado no same:true; cada um tem de mudar a assinatura da sonda (m)
     local mut mid manc msub mgot
     for mut in 'm2a~if sig and sig == payload["rev"]:~if False:~ignora o sig' \
-               'm2b~.get("sig", [""])[0]~.get("rev", [""])[0]~lê ?rev em vez de ?sig' \
+               'm2b~sig = urllib.parse.parse_qs(url.query).get("sig", [""])[0]~sig = urllib.parse.parse_qs(url.query).get("rev", [""])[0]~lê ?rev em vez de ?sig' \
                'm2c~payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
       IFS='~' read -r mid manc msub _ <<< "${mut}"
       rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
