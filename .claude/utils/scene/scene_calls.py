@@ -59,8 +59,6 @@ ASK_TOOL = os.path.join(HERE, "..", "orchestration", "maestro-ask.sh")
 LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")   # a regra única de «sessão viva»
 ASK_LIST = ("list", "--tsv", "--options")
 ASK_HEADER = ["key", "owner", "session", "since", "deadline", "state", "options", "question"]
-KEY_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-CARD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+")
 ASK_STATES = {"viva": "open", "vencida": "unconfirmed"}
 # O cabeçalho do decide-census.sh --tsv --measure; a bancada compara os dois. Mudou lá, muda aqui no mesmo PR.
 CENSUS_HEADER = ["kind", "ref", "origin", "label", "state", "via", "options", "incoming", "actor", "action", "hint", "ask", "since"]
@@ -177,21 +175,11 @@ def ask_ref(key, question, closed, options=""):
 
 
 def read_choices(raw):
-    """{"options": [{key, label, effect}], "recommended"?, "card"?} da reserva, ou {} sem opções estruturadas. ValueError se fora da forma."""
-    if not raw:
-        return {}
-    try:
-        doc = json.loads(raw)
-        rows = [{"key": o["key"], "label": o["label"], "effect": o["effect"]} for o in doc["options"]]
-        keys, more = [o["key"] for o in rows], {f: doc[f] for f in ("recommended", "card") if f in doc}
-        ok = 2 <= len(rows) <= 4 and len(set(keys)) == len(keys) and all(len(k) <= 64 and KEY_RE.fullmatch(k) for k in keys) \
-            and all(o[f] and clean(o[f], most) == o[f] for o in rows for f, most in (("label", 40), ("effect", 200))) \
-            and ("recommended" not in more or more["recommended"] in keys) and ("card" not in more or len(more["card"]) <= 64 and CARD_RE.fullmatch(more["card"]))
-    except (AttributeError, KeyError, TypeError, RecursionError) as exc:
-        raise ValueError("out of shape") from exc
-    if not ok:
-        raise ValueError("out of shape")
-    return {"options": rows, **more}
+    """{"options": [{key, label, effect}], "recommended"?, "card"?} da reserva, ou {} sem opções estruturadas.
+
+    ValueError se fora da forma: quem julga é a régua do claim, no `list --options`, que manda `invalid` no lugar do JSON.
+    """
+    return json.loads(raw) if raw else {}
 
 
 def wait_dir():

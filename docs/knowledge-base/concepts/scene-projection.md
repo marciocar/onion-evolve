@@ -493,6 +493,10 @@ pelo id. São dois tipos:
 
   - **Ausência:** sem opções estruturadas, nenhum dos três sai. A visão pública nunca os leva. O leitor que recusa campo
     desconhecido precisa aceitar os três **antes** de alguém usar o `--options-file`.
+  - **Republique a cena antes de usar:** a cena servida tem de rodar este código. A antiga mostra a pergunta sem as opções, e a
+    resposta dela é recusada (rc 6), porque o `#` dela não as cobre.
+  - **2ª linha mexida à mão,** fora da forma que o `claim` grava: a fonte `ask` degrada, a pergunta não sai na cena e o `answer` a
+    recusa. A dona ainda a fecha com o `release`.
   - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, a `key` da opção ou o rótulo (na mesma linha, depois de um espaço, também vale). O `#` cobre a pergunta, as keys, os
     rótulos, os efeitos, a recomendada, o card e a ordem: mudou um deles, a resposta antiga é recusada.
   - **Onde fica:** na 2ª linha do arquivo da reserva, que some com ela. No fechamento, vai à 7ª coluna do `resolved.log`.

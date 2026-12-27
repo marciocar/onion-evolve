@@ -301,7 +301,8 @@ A pergunta aberta no terminal trava a sessão, e só se responde lá. Por isso, 
 está usando a tela 3D (SAC-1691):
 1. **Reserve com as opções ANTES de abrir o `AskUserQuestion`:** `maestro-ask.sh claim <repo>#<nó> --owner <sessão> --question "…"
    --options-file <json>`, com rótulo, efeito (o que muda se ele escolher) e a recomendada primeiro. Forma do JSON:
-   [scene-projection.md](../../../../docs/knowledge-base/concepts/scene-projection.md).
+   [scene-projection.md](../../../../docs/knowledge-base/concepts/scene-projection.md). A cena servida
+   tem de estar **republicada** com este código: a antiga mostra a pergunta sem opções, e a resposta dela é recusada (rc 6).
 2. **Siga com o que não depende da resposta,** sem abrir a mesma pergunta no terminal.
 3. **Leia a resposta** com `session_signal.py answer <id do sinal> --owner <sessão>`: ele confere a pergunta e fecha a reserva.
 4. **Sele o mesmo nó** da chave, com a escolha devolvida: `kg-decide-seal.sh <grafo> <nó> --chosen "<rótulo>" --rejected "<os

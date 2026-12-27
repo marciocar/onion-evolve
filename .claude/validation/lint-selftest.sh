@@ -89605,7 +89605,7 @@ elif check == "label-clean":   # a pergunta e o título do PR passam pela mesma 
     labels = [i["label"] for i in run(operator=True)["items"]]; ok = len(labels) == 4 and all(x.isprintable() and len(x) <= C.LABEL_MAX for x in labels)
 elif check.startswith("ask-options"):   # SAC-1691: opções estruturadas e card, só ao operador; a visão pública é a mesma, campo a campo
     DOC = {"options": [{"key": "now", "label": "Já", "effect": "efeito-secreto"}, {"key": "wait", "label": "Depois", "effect": "espera"}], "recommended": "now", "card": "SAC-9"}
-    def opts(doc): ask("demo-hub#Q_LIVE", 0, 0, raw=f"demo-hub#Q_LIVE\tdona\tsid-1\t{NOW - 600}\t{NOW + 3600}\tpergunta-secreta\n" + (json.dumps(doc, ensure_ascii=False) + "\n" if doc else ""))
+    def opts(doc): ask("demo-hub#Q_LIVE", 0, 0, raw=f"demo-hub#Q_LIVE\tdona\tsid-1\t{NOW - 600}\t{NOW + 3600}\tpergunta-secreta\n" + (json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n" if doc else ""))
     pub = lambda d: [{k: v for k, v in i.items() if k != "id"} for i in d["items"]]
     opts(None); plain, plain_op = run(), run(operator=True); opts(DOC); d, op = run(), run(operator=True); hub = items(op, "ask")[0]
     if check == "ask-options":
