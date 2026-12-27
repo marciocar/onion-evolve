@@ -2,7 +2,8 @@
 branch: feat/sac-1698-answer-result
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: c95aa755f6f19f93cda8fe10491851ab4c1fa2a787a7f0363b84dfa4484fba72
+reviewed_code_sha256: d38e6c1248feddb36ab97ac11807b6e54f8e4e31f825ae738b821a95679c769e
 reviewed_head: 869da7f1760936786d4c9cac12c8db9ec1fa04d5
 findings_total: 7
 findings_real: 7
