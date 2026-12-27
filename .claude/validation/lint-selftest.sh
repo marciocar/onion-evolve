@@ -80302,7 +80302,7 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
   _bt_quiet() { ! grep -qE '(^| )(enable|disable|start|daemon-reload|reset-failed)( |$)' "${h}/log"; }       # nenhum efeito
   _bt_refused() { [ "${rc}" = 2 ] && grep -qF -- "$1" <<< "${out}" && _bt_quiet; }
   _bt_unit() { printf '%s' "${h}/cfg/systemd/user/onion-baton-pulse.service"; }
-  _bt_rows() { wc -l < "${h}/xdg/onion/approvals/ledger/merge-executor.tsv" 2>/dev/null || echo 0; }
+  _bt_rows() { cat "${h}/xdg/onion/approvals/ledger/merge-executor.tsv" 2>/dev/null | wc -l; }
   _btcase() { # $1=rótulo $2=função do caso; depois trios: S|E, sed -E do mutante, o que o mutante tira
     local label="$1" fn="$2" ri=1 rm m t; shift 2; S="${S0}"; E="${E0}"; why=""
     if "${fn}"; then ri=0; record_pass "baton-timer-one-touch: ${label}"; else record_fail "baton-timer-one-touch: ${label}" "${why}"; fi
@@ -80402,7 +80402,7 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
 
   # ── as precondições do pedido ──
   _bt_g1() { _bt_new; "${G[@]}" -C "${h}/repo" checkout -q -b feat/x; _bt install --one-touch-request; _bt_refused "não está na main" && [ ! -e "${h}/xdg/onion/approvals/requests/${SID}.json" ]; }
-  _btcase "(o15) checkout fora da main: não pede" _bt_g1 S 's/^    \[ "\$\(git -C "\$REPO" symbolic-ref .*nada?.*$|^    \[ "\$\(git -C "\$REPO" symbolic-ref .*sairia rc 4"$/    :/' "a branch"
+  _btcase "(o15) checkout fora da main: não pede" _bt_g1 S 's/^    \[ "\$\(git -C "\$REPO" symbolic-ref .*sairia rc 4"$/    :/' "a branch"
   _bt_g2() { _bt_new; echo "#" >> "${h}/repo/.claude/validation/baton-pulse.sh"; _bt install --one-touch-request; _bt_refused "mudança não commitada"; }
   _btcase "(o15b) medidor com mudança não commitada: não pede" _bt_g2 S 's/^    git -C "\$REPO" diff --quiet HEAD .*$/    true \\/' "a árvore limpa"
   _bt_g3() { _bt_new; _bt uninstall --one-touch-request; _bt_refused "não há relógio instalado"; }
