@@ -75,7 +75,8 @@
 #
 # Estado: um JSON por card em CYCLE_STATE_DIR (padrão: <checkout principal>/.claude/sessions/_cycle/, gitignorado e
 # comum a todas as worktrees do repo). Injeção para a bancada: CYCLE_TM (o tm.sh), CYCLE_GH (o gh), CYCLE_PREPR_GATE
-# (o gate do pre-pr), CYCLE_CLASSIFY (o cycle-classify.sh), CYCLE_NOW (relógio ISO), CYCLE_RECEIPT_DIR (os recibos).
+# (o gate do pre-pr), CYCLE_CLASSIFY (o cycle-classify.sh), CYCLE_NOW (relógio ISO), CYCLE_RECEIPT_DIR (os recibos),
+# CYCLE_WORK_NOW (o work_now.py, que grava o card que a sessão está fazendo: begin e advance declaram, done tira; SAC-1692).
 # RECIBOS (SAC-708): o --status lê os recibos que o hook posttooluse-cycle-receipt.sh grava em
 # ${XDG_STATE_HOME:-~/.local/state}/onion/cycle/receipts/ (credita só o card PRINCIPAL dos args; sem card, casa pela worktree)
 # e mostra, por etapa, «recibo: sim/não». EXIGE (SAC-709, fatia 2 do SAC-707): no ciclo aberto por esta versão
@@ -1259,6 +1260,14 @@ def transition(st, stage, ev):
         raise Refuse(f'o comentário no card falhou: {r.stderr.strip()[:200]} (etapa NÃO gravada{undo})')
     return ev
 
+def declare(st, verb):
+    """O card do ciclo é o que esta sessão faz agora (SAC-1692): begin e advance declaram, done tira. Falha só avisa."""
+    exe = os.environ.get('CYCLE_WORK_NOW') or os.path.join(HERE, '..', 'utils', 'task-manager', 'work_now.py')
+    if not os.environ.get('CLAUDE_CODE_SESSION_ID') or not os.path.isfile(exe): return
+    try: subprocess.run([sys.executable, '-I', '-B', exe, verb, st['card'], '--wait', '1'] + (['--via', 'cycle'] if verb == 'set' else []),
+                        cwd=st['worktree'], stdout=subprocess.DEVNULL, timeout=15)
+    except (OSError, subprocess.SubprocessError) as e: print(f'engineer-cycle: não gravei o card desta sessão ({type(e).__name__})', file=sys.stderr)
+
 def lock(card):
     """Trava exclusiva por card: dois advance no mesmo card não transicionam nem comentam em dobro."""
     import fcntl
@@ -1538,12 +1547,14 @@ def main(argv):
                 keep = {k: v for k, v in st['stages'].items() if k == 'collect'}
                 st.update(path='full', trivial_reason=None, stages=keep); save(st)
                 print(f'{card}: subiu para o caminho completo; devida: {due(st)} → {cmd_of(due(st), card, st)}'); return 0
-            du = due(st); print(f'{card}: retomado ({st["path"]}); devida: {du or "FECHADO"}' + (f' → {cmd_of(du, card, st)}' if du else '')); return 0
+            du = due(st)
+            if du: declare(st, 'set')
+            print(f'{card}: retomado ({st["path"]}); devida: {du or "FECHADO"}' + (f' → {cmd_of(du, card, st)}' if du else '')); return 0
         wt = os.path.abspath(opts.get('--worktree') or (git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd()))
         st = {'card': card, 'path': 'trivial' if '--trivial' in opts else 'full', 'trivial_reason': opts.get('--trivial'),
               'worktree': wt, 'began_at': now(), 'receipt_policy': 'required', 'delivery': dlv or 'pr', 'target': tgt, 'stages': {}}
         ev = measure(st, 'collect'); ev = transition(st, 'collect', ev)
-        st['stages']['collect'] = {'done_at': now(), 'evidence': ev}; save(st)
+        st['stages']['collect'] = {'done_at': now(), 'evidence': ev}; save(st); declare(st, 'set')
         print(f'{card}: ciclo aberto ({st["path"]}' + (f': {st["trivial_reason"]}' if st['trivial_reason'] else '') +
               (f'; entrega por push em {tgt}' if dlv == 'push' else '') +
               f'); collect aceita; devida: {due(st)} → {cmd_of(due(st), card, st)}'); return 0
@@ -1581,7 +1592,7 @@ def main(argv):
     st['stages'][stage] = {'done_at': now(), 'evidence': ev}
     # o carimbo ANTES do save: se a escrita falha, a etapa não fica gravada e o advance seguinte a refaz (C1)
     rel = write_stamp(st, cid) if stage == 'pre-pr' else None
-    save(st)
+    save(st); declare(st, 'clear' if stage == 'done' else 'set')
     nx = due(st); print(f'{card} {stage}: ACEITA; devida: {nx or "FECHADO"}' + (f' → {cmd_of(nx, card, st)}' if nx else ''))
     if rel and push(st):
         # no push não há PR: nem pr-finalize nem a REGRA 125 entram (A3 do refutador)

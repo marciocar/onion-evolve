@@ -293,7 +293,7 @@ def run(tm_dir, fake, *args, token=TOKEN, stdin=None, extra_env=None):
         args = (*args, "--related", "BENCH-0")
     if args[:1] == ("item.create",) and "--origin" not in args:
         args = (*args, "--origin", "pedido")   # a origem é obrigatória (SAC-1295); esta bancada mede outra coisa e declara «pedido»
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLICKUP_", "TM_", "LINEAR_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLICKUP_", "TM_", "LINEAR_", "CLAUDE_CODE_SESSION"))}   # sem sessão, nada se declara (SAC-1692)
     env.update({"TM_CARD_NODES_ROOT": NODES, "TASK_MANAGER_PROVIDER": "clickup", "TM_ENV_FILE": os.path.join(tm_dir, "nao-existe.env"),
                 "TM_CLICKUP_COMMENT_PAGE": str(COMMENT_PAGE), "LC_ALL": "C.UTF-8"})
     if token is not None:

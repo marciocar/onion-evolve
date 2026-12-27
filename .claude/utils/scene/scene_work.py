@@ -30,6 +30,12 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
     (owners.tsv, senão o nome do repo com e sem `onion-`, e `core` no checkout da fonte), mais os `owner_labels` que o
     ator declara na cena. «Pronto» também é o do pulso;
   - card local com o uuid, o id ou o título de um card do provider já subiu, e não conta duas vezes;
+  - o card que uma sessão VIVA declarou (work_now.py, SAC-1692) sai no posto dela, em andamento, com o `since` da declaração, e
+    deixa o posto do dono do título; em dois postos, sai nos dois. Viva é o que o session-liveness.sh diz. `declared.items` traz
+    {id do item: {since}}. O card que já não está aberto não sai; o que não se conhece sai com a ref no lugar do título. A
+    declaração sem renovação há mais de 24 h venceu: não é trabalho em curso, e o card fica com o dono do título.
+    `declared.seats` diz, por ator com sessão viva nesta máquina, `declared` (há uma em dia), `unmeasured` (faltou ler uma lista de
+    sessões ou um registro), `expired` (só há vencida) ou `undeclared` (sem card declarado). Nunca se adivinha por ramo, pasta ou ciclo. Fica num campo próprio, e não no item, porque quem lê recusa item com campo que não conhece;
   - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
@@ -37,6 +43,7 @@ Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) 
 import datetime as _dt
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -56,6 +63,8 @@ import scene_lint  # noqa: E402
 
 OWNERSHIP = os.path.join(HERE, "..", "orchestration", "ownership.sh")
 QUOTA_FALLBACK = os.path.join(HERE, "..", "task-manager", "quota-fallback.py")
+WORK_NOW = os.path.join(HERE, "..", "task-manager", "work_now.py")
+LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")
 KINDS = ("card", "pr", "merge")
 READY_MAX = MERGED_MAX = 3    # por posto; o total diz o resto
 DAY_S = 86400
@@ -218,7 +227,7 @@ def parse_cards(raw, today):
         waits = WAIT_TITLE.search(title) or (_future(it.get("dueDate"), today) and WAIT_DECL.search(str(it.get("description") or "")))
         lane = "in_progress" if kind == "started" else "ready" if kind in BL_READY_TYPES and not waits else None
         prio = it.get("priority")
-        cards.append({"ref": ref, "uuids": {u for u in (it.get("id"), it.get("delivery_uuid")) if isinstance(u, str)}, "title": title,
+        cards.append({"ref": ref, "uuids": {u for u in (it.get("id"), it.get("delivery_uuid")) if isinstance(u, str)}, "title": title, "closed": kind in CLOSED_TYPES,
                       "owners": {o.strip().lower() for o in re.split(r"[/,]", owner.group(1)) if o.strip()} if owner else set(),
                       "lane": lane, "prio": prio if isinstance(prio, int) and 1 <= prio <= 4 else 5,   # 0 é «sem prioridade»
                       "since": _iso_z(it.get("startedAt")) if kind == "started" else None, "born": _iso_z(it.get("createdAt")) or "~"})
@@ -417,6 +426,79 @@ class Reader:
     def __init__(self, repo=None):
         self.core, self.files, self.live = Core(repo), Files(), None
         self.slow = SlowCache(lambda: read_slow(self.core))
+        self.sessions, self.judged = None, {}   # o scene_calls.LiveStates do servidor; {pasta de config: (hora da lista, vivas)}
+
+    def alive(self, now):
+        """({id: pasta} das sessões vivas desta máquina, todas as listas foram lidas?)."""
+        try:
+            lists = self.sessions._caches(now) if self.sessions else \
+                [(d, lambda at, d=d: calls.live_sessions(at, d)) for d in (None, *calls.config_dirs())]
+        except (OSError, ValueError):
+            return {}, False
+        found, whole = {}, True
+        for path, read in lists:
+            got = read(now) if calls.folder_readable(path) else None
+            if got and self.judged.get(path, (None,))[0] != got[0]:   # a mesma lista não se julga duas vezes
+                self.judged[path] = got[0], judge(got[1])
+            live = self.judged[path][1] if got else None
+            whole = whole and live is not None
+            found.update(live or {})
+        return found, whole
+
+
+# ── o card que cada sessão declarou (SAC-1692) ──
+def judge(rows):
+    """{id: pasta} das sessões vivas de uma lista do harness, pela regra única do session-liveness.sh; None se ela não respondeu."""
+    try:
+        r = subprocess.run(["bash", LIVENESS, "classify", "-"], input=json.dumps(rows), capture_output=True, text=True, timeout=10)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    live = {c[0] for c in (ln.split("\t") for ln in r.stdout.splitlines()) if len(c) > 6 and c[6] == "live"}
+    return {sid: row.get("cwd") for row in rows if (sid := calls.session_id(row)) in live}
+
+
+def registry():
+    """O módulo work_now.py, dono da forma e do lugar do registro; None se esta instalação não o tem."""
+    if not hasattr(registry, "mod"):
+        registry.mod = None
+        if os.path.isfile(WORK_NOW):
+            spec = importlib.util.spec_from_file_location("work_now", WORK_NOW)
+            registry.mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(registry.mod)
+    return registry.mod
+
+
+def card_key(ref, repo):
+    """O KG-<n> é numerado por repositório; a ref do provider vale em todos."""
+    return ref, repo if ref.startswith("KG-") else None
+
+
+def declarations(reader, here, now):
+    """({chave do card: {repo: {since, renewed, late}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`."""
+    work, (alive, whole) = registry(), reader.alive(now)
+    cards, manned, blind = {}, set(), set() if whole and work else set(here)
+    limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    for sid, cwd in alive.items():
+        repo = calls.repo_of(cwd)
+        if repo not in here:
+            continue
+        manned.add(repo)
+        try:
+            mine = work.read(work.path_of(sid)) if work else None
+        except (OSError, work.Fail):
+            mine = None
+        if mine is None:
+            blind.add(repo)
+        for c in mine or []:
+            late, homes = c["renewed_at"] < limit, cards.setdefault(card_key(c["ref"], c["repo"]), {})
+            old = homes.get(repo)
+            if old is None or old["late"] and not late:      # a vencida não empresta o `since` à que está em dia
+                homes[repo] = {"since": c["since"], "renewed": c["renewed_at"], "late": late}
+            elif old["late"] == late:      # duas sessões do posto no mesmo card
+                old.update(since=min(old["since"], c["since"]), renewed=max(old["renewed"], c["renewed_at"]))
+    return cards, manned, blind
 
 
 # ── postos ──
@@ -565,11 +647,11 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     seats, split, mirrors, remote = seats_of(scene, result)
     labels, labels_ok, clash = labels_of(scene, seats, core, slow["paths"], result, mirrors)
     totals = {actor: {"in_progress": None, "ready": None, "prs": None, "merged_24h": None} for actor in [s[1] for s in seats.values()] + [i for ids in split.values() for i in ids]}
-    items = []
+    items, told = [], {}
 
-    def add(kind, repo, ref, label, state, since):
+    def add(kind, repo, ref, label, state, since, mark=""):
         station, actor, _ = seats[repo]
-        items.append({"id": calls.call_id(salt, f"work-{kind}", f"{ref}|{actor}"), "kind": kind, "station": station, "actor": actor,
+        items.append({"id": calls.call_id(salt, f"work-{kind}", f"{mark}{ref}|{actor}"), "kind": kind, "station": station, "actor": actor,
                       "ref": calls.clean(ref, REF_MAX), "label": calls.clean(label, calls.LABEL_MAX), "state": state, "since": since})
 
     # cards: os do provider mais os locais que ainda não subiram
@@ -577,6 +659,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     card_src, cards, whole, every = provider_cards(core, reader.files, now, today, live_cards)
     seen = {c["ref"] for c in every}, set().union(*(c["uuids"] for c in every)), {c["title"] for c in every}
     local = slow["local"]
+    read_at = _dt.datetime.fromisoformat(card_src["at"]).timestamp() - CARD_SLACK if len(whole) == 2 else None   # só a lista inteira prova ausência
     if local is None:
         local_status, local_why, local_cards, whole = "unmeasured", [f"armazém local: {slow_why or 'não pôde ser lido'}"], [], set()
     else:
@@ -585,6 +668,30 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         local_cards = [c for c in local["cards"] if c["ref"] not in seen[0] and not c["uuids"] & seen[1] and c["title"] not in seen[2]]
         whole = set() if gaps else whole
     by_seat, refs, lost, homeless = {}, set(), 0, set()
+    declared, manned, blind = declarations(reader, set(seats) - remote, now)
+    known, doing, expired, untitled = {}, set(), set(), 0
+    for c in every + (local["cards"] if local else []):
+        known.setdefault(card_key(c["ref"], core.repo), c)
+    teams = {c["ref"].rpartition("-")[0] for c in every}
+    for (ref, repo), homes in declared.items():
+        c = known.get((ref, repo))
+        if repo is None:   # aberto, o provider o teria na lista; de um time que ela não traz, não se sabe
+            seen_at = read_at if ref.rpartition("-")[0] in teams else None
+        else:
+            seen_at = local_at if repo == core.repo and local is not None and not _gaps(local) else None
+        for home, d in homes.items():
+            if c["closed"] if c else seen_at is not None and _dt.datetime.fromisoformat(d["renewed"]).timestamp() < seen_at:
+                continue
+            if d["late"]:
+                expired.add(home)
+                continue
+            untitled += c is None
+            doing.add(home)
+            by_seat.setdefault(home, {"in_progress": [], "ready": []})["in_progress"].append({"ref": ref, "title": c["title"] if c else ref, "since": d["since"], "declared": True,
+                                                                                               "mark": f"{repo}:" if repo not in (None, core.repo) else ""})
+            if repo in (None, core.repo):
+                refs.add(ref)   # sai do posto do dono do título
+    at_seats = {seats[r][1]: "declared" if r in doing else "unmeasured" if r in blind else "expired" if r in expired else "undeclared" for r in manned | doing | blind}
     for c in cards + local_cards:
         if not c["lane"] or c["ref"] in refs:   # o card que mudou de faixa entre os dois caches vale pela em andamento, lida antes
             continue
@@ -607,6 +714,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         local_why += ["há card em andamento sem a hora em que começou"] if any(c["lane"] == "in_progress" and not c["since"] for c in cards + local_cards) else []
     if card_src["at"] and local is not None and local_at < _dt.datetime.fromisoformat(card_src["at"]).timestamp():   # a hora é a da mais velha
         card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
+    local_why += [f"card declarado sem título conhecido: {untitled}"] if untitled else []
     local_why += [f"repo com mais de um posto, sem total: {', '.join(split)}"] if split else []
     card_src["reason"] = "; ".join(x for x in (card_src["reason"], *local_why) if x)
     for repo, (_, actor, _) in seats.items():
@@ -617,7 +725,9 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             if lane in whole and labels_ok:
                 totals[actor][lane] = len(lanes[lane])
             for c in lanes[lane][:shown]:
-                add("card", repo, c["ref"], c["title"], lane, c["since"])
+                add("card", repo, c["ref"], c["title"], lane, c["since"], c.get("mark", ""))
+                if "declared" in c:
+                    told[items[-1]["id"]] = {"since": c["since"]}
 
     unseated = {"cards": lost, "owners": sorted(homeless), "prs": 0}
     # PRs abertos, de qualquer responsável
@@ -715,6 +825,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             for m in recent[:MERGED_MAX]:
                 add("merge", repo, m["ref"], m["title"], "merged", pulse._iso(m["at"]).replace("+00:00", "Z"))
     return {"sources": [card_src, pr_src, merge_src], "items": items, "totals": totals, "unseated": unseated,
+            "declared": {"items": told, "seats": at_seats},
             "counted_at": {i: seats[repo][1] for repo, ids in mirrors.items() for i in ids}}
 
 
@@ -727,7 +838,7 @@ def signature(work):
     src = [{k: v for k, v in s.items() if k not in ("age_s", "at") and (k != "reason" or s["status"] == "unmeasured")} for s in work["sources"]]
     cards = [i for i in work["items"] if i["kind"] == "card"]
     rest = sorted(({k: v for k, v in i.items() if k != "since"} for i in work["items"] if i["kind"] != "card"), key=lambda i: (i["ref"], i["id"]))
-    return json.dumps([src, cards, rest, work["totals"], work.get("unseated"), work.get("counted_at")], ensure_ascii=False, sort_keys=True)
+    return json.dumps([src, cards, rest, work["totals"], work.get("unseated"), work.get("counted_at"), work.get("declared")], ensure_ascii=False, sort_keys=True)
 
 
 def main(argv):

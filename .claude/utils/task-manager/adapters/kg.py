@@ -418,10 +418,16 @@ def v_item_read(args):
             {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state")),
              "estimate": n["x_task"].get("estimate")}
             for k, n in sorted(subs, key=lambda kn: key_num(kn[0]))]}
+        rows = all_cards(st)
+        whole = len(rows) == sum(1 for n in st.list() if NAME_RE.match(n))      # card ilegível pode ter a relação
         # o outro lado de cada relação: quem gravou «KG-2 blocks KG-5» faz o KG-5 ler «blocked_by KG-2»
         out["inverseRelations"] = [{"type": LINK_TYPES.get(r.get("type"), r.get("type")), "identifier": k}
-                                   for k, n in sorted(all_cards(st), key=lambda kn: key_num(kn[0])) if k != key
+                                   for k, n in sorted(rows, key=lambda kn: key_num(kn[0])) if k != key
                                    for r in n["x_task"].get("relations") or [] if isinstance(r, dict) and r.get("to") == key]
+        # a mesma forma do linear.py (SAC-1692); recorded false é «ninguém registrou», e null é «não li tudo»
+        both = out["relations"] + out["inverseRelations"]
+        on, by = (list(dict.fromkeys(r["identifier"] for r in both if r["type"] == t)) for t in ("blocked_by", "blocks"))
+        out["dependencies"] = {"depends_on": on, "needed_by": by, "recorded": True if on or by else False if whole else None}
     return out
 
 

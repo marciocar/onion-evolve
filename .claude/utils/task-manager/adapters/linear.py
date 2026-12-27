@@ -618,12 +618,29 @@ def _attachments(issue_id):
     return nodes, trunc
 
 
+def _dependencies(issue_id):
+    """De quem o card depende e quem depende dele (SAC-1692), pelas relações `blocks` nos dois sentidos. `recorded`: true, há
+    alguma; false, li tudo e não há; null, não achei e a leitura não foi completa. Devolve (dependências, incompleta?)."""
+    data = gql("query IssueDependencies($id:String!){ issue(id:$id){"
+               " relations(first:250){ nodes { type relatedIssue { identifier } } pageInfo { hasNextPage } }"
+               " inverseRelations(first:250){ nodes { type issue { identifier } } pageInfo { hasNextPage } } } }", {"id": issue_id})
+    iss = data.get("issue") or {}
+    ahead, back = iss.get("relations") or {}, iss.get("inverseRelations") or {}
+    partial = any(not isinstance(c.get("nodes"), list) or (c.get("pageInfo") or {}).get("hasNextPage") for c in (ahead, back))
+
+    def refs(conn, side):
+        return list(dict.fromkeys(n[side]["identifier"] for n in conn.get("nodes") or [] if n.get("type") == "blocks" and n.get(side)))
+    on, by = refs(back, "issue"), refs(ahead, "relatedIssue")
+    return {"depends_on": on, "needed_by": by, "recorded": True if on or by else None if partial else False}, bool(partial)
+
+
 def _full_read(ident):
     iss = _issue(ident)
     comments, c_trunc = _all_comments(iss["id"])
     activity, a_trunc = _all_activity(iss["id"])
     attachments, at_trunc = _attachments(iss["id"])
     hierarchy = _hierarchy(iss)
+    dependencies, d_trunc = _dependencies(iss["id"])
     refs = _inline_refs(iss.get("description"), comments)
     iss.pop("children", None)  # a hierarquia completa substitui o children de 1 nível
     iss.update({
@@ -631,11 +648,13 @@ def _full_read(ident):
         "comments": comments,
         "activity": activity,
         "hierarchy": hierarchy,
+        "dependencies": dependencies,
         "attachments": attachments,
         "inline_refs": refs,
         "counts": {"comments": len(comments), "activity": len(activity), "attachments": len(attachments),
                    "inline_refs": len(refs), "subtasks": len(hierarchy["subtasks"]), "siblings": len(hierarchy["siblings"])},
-        "truncated": {"comments": c_trunc, "activity": a_trunc, "attachments": at_trunc, "hierarchy": hierarchy["truncated"]},
+        "truncated": {"comments": c_trunc, "activity": a_trunc, "attachments": at_trunc, "hierarchy": hierarchy["truncated"],
+                      "dependencies": d_trunc},
         "untrusted": {"content": True, "fragment": UNTRUSTED_FRAGMENT, "note": UNTRUSTED_NOTE},
     })
     return iss

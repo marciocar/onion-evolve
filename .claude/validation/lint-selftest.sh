@@ -62167,13 +62167,14 @@ def conn(op, field, nodes, nxt=None, once=False):
     return r
 png = "\x89PNG\r\n\x1a\n" + "x" * 92            # 100 bytes com a assinatura PNG
 up = "http://127.0.0.1:{PORT}/uploads/org/a/b"
+deps = {"match": "IssueDependencies", "body": {"data": {"issue": {"relations": {"nodes": []}, "inverseRelations": {"nodes": []}}}}}
 rules = []
 if case in ("full", "page2"):
     rules = [base(),
              conn("IssueComments", "comments", [{"id": "c-1", "body": "primeiro", "createdAt": "2026-01-01T00:00:00Z"}], nxt="cur1", once=True),
              conn("IssueComments", "comments", [{"id": "c-2", "body": "segundo", "createdAt": "2026-01-02T00:00:00Z"}]),
              conn("IssueHistory", "history", [{"id": "h1", "createdAt": "2026-01-01T00:00:00Z", "toState": {"name": "Done"}, "fromState": {"name": "Todo"}}]),
-             conn("IssueAttachments", "attachments", []), conn("IssueChildren", "children", [])]
+             conn("IssueAttachments", "attachments", []), conn("IssueChildren", "children", []), deps]
 elif case in ("subtask", "siblings"):
     rules = [base(parent={"id": "p1", "identifier": "SAC-0", "title": "mãe"}),
              conn("IssueComments", "comments", []), conn("IssueHistory", "history", []), conn("IssueAttachments", "attachments", []),
@@ -62182,7 +62183,7 @@ elif case in ("subtask", "siblings"):
                  "description": "OBJETIVO DA MAE", "state": {"name": "In Progress", "type": "started"}, "estimate": 5}}}},
              conn("IssueChildren", "children", [
                  {"id": "u1", "identifier": "SAC-1", "title": "eu", "description": "", "state": {"name": "Todo", "type": "unstarted"}, "estimate": None},
-                 {"id": "u2", "identifier": "SAC-2", "title": "irmã", "description": "x", "state": {"name": "Done", "type": "completed"}, "estimate": 3}])]
+                 {"id": "u2", "identifier": "SAC-2", "title": "irmã", "description": "x", "state": {"name": "Done", "type": "completed"}, "estimate": 3}]), deps]
 else:  # attachment.read: ok | cap_header | cap_bytes | mime | magic | redirect
     get = {"match": "/uploads/org/a/b", "ct": "image/png", "raw": png}
     if case == "redirect":
@@ -62487,7 +62488,7 @@ run_task_manager_card_node_selftests() {
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && timeout 900 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-card-node-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 18 ] && [ "${n_mut}" -ge 29 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 30 ] && [ "${n_mut}" -ge 63 ]; then
     record_pass "task-manager-card-node: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-card-node: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"
@@ -81187,7 +81188,8 @@ GH
   printf 'b\n' >> "${sb}/ti/.claude/validation/x.sh"; "${G[@]}" -C "${sb}/ti" commit -qam "feat: SAC-9"
   local tdh; tdh="$("${G[@]}" -C "${sb}/td" rev-parse HEAD)"
   _ec_env() { env CYCLE_TM="bash ${sb}/tm.sh" CYCLE_GH="bash ${sb}/gh.sh" CYCLE_PREPR_GATE="${ECGATE-true}" CYCLE_STATE_DIR="${sb}/st" \
-      CYCLE_RECEIPT_DIR="${sb}/rc" TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" GHVIEW="${sb}/view.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" "$@"; }
+      CYCLE_RECEIPT_DIR="${sb}/rc" TMLOG="${sb}/log" TMFIX="${sb}/card.json" GHFIX="${sb}/prs.json" GHVIEW="${sb}/view.json" CYCLE_NOW="2026-12-02T10:00:00.000Z" \
+      XDG_STATE_HOME="${sb}/xdg" "$@"; }
   _ec() { local k="$1"; shift; _ec_env bash "${k}/engineer-cycle.sh" "$@"; }
   # estado de fixture: o card com as etapas dadas já aceitas (done_at 09:00)
   _ec_state() {  # <caminho full|trivial> <worktree> <etapas separadas por vírgula> [<head do pre-pr>]
@@ -81255,6 +81257,26 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     _ec_state full "${sb}/td" collect; f="$(TMFAIL=Todo _ec "$1" advance SAC-9 refine 2>&1)"; rc=$?
     EC_WHY="falha: ${rc} ${f}"; [ "${rc}" = 1 ] && ! grep -q '"refine"' "${sb}/st/SAC-9.json"; }
   _eccase "transição e comentário chamados; TM recusando não grava" "    if stage in smap:" "    if False:" _ec_d
+  # (d2) SAC-1692: begin, retomada e advance declaram o card da sessão; sem ela, nada; a falha não muda rc nem saída
+  _ec_d2() { local o p rc wn="${REPO_ROOT}/.claude/utils/task-manager/work_now.py" f="${sb}/xdg/onion/work-now/sessao-da-bancada.json"
+    rm -rf "${sb}/st" "${sb}/xdg"; : > "${sb}/log"; _ec_card "${AC}" '[]' '[]'
+    o="$(CLAUDE_CODE_SESSION_ID= CYCLE_WORK_NOW="${wn}" _ec "$1" begin SAC-9 --worktree "${sb}/td" 2>&1)" || return 1; [ ! -e "${f}" ] || return 1; rm -rf "${sb}/st"
+    o="$(CLAUDE_CODE_SESSION_ID=sessao-da-bancada CYCLE_WORK_NOW="${wn}" _ec "$1" begin SAC-9 --worktree "${sb}/td" 2>&1)"; rc=$?; EC_WHY="begin: ${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -q '"ref": "SAC-9".*"via": "cycle"' "${f}" || return 1; rm -f "${f}"
+    CLAUDE_CODE_SESSION_ID=sessao-da-bancada CYCLE_WORK_NOW="${wn}" _ec "$1" begin SAC-9 >/dev/null 2>&1; EC_WHY="a retomada não declarou"; [ -e "${f}" ] || return 1
+    _ec_state full "${sb}/td" collect; rm -f "${f}"; CLAUDE_CODE_SESSION_ID=sessao-da-bancada CYCLE_WORK_NOW="${wn}" _ec "$1" advance SAC-9 refine >/dev/null 2>&1; EC_WHY="o advance não declarou"; [ -e "${f}" ] || return 1
+    _ec_state full "${sb}/td" collect; p="$(CLAUDE_CODE_SESSION_ID= _ec "$1" advance SAC-9 refine 2>/dev/null)"
+    _ec_state full "${sb}/td" collect; rm -rf "${sb}/xdg"; : > "${sb}/xdg"; o="$(CLAUDE_CODE_SESSION_ID=sessao-da-bancada CYCLE_WORK_NOW="${wn}" _ec "$1" advance SAC-9 refine 2>/dev/null)"; rc=$?; rm -f "${sb}/xdg"
+    EC_WHY="falha: ${rc} ${o} × ${p}"; [ "${rc}" = 0 ] && [ "${o}" = "${p}" ]; }
+  # (d3) a espera pela trava no caminho automático é de 1 s, não os 3 s do uso à mão
+  _ec_d3() { rm -rf "${sb}/st"; : > "${sb}/log"; _ec_card "${AC}" '[]' '[]'; rm -f "${sb}/wn.args"
+    printf 'import sys\nopen(%s, "a").write(" ".join(sys.argv[1:]) + "\\n")\n' "'${sb}/wn.args'" > "${sb}/wn.py"
+    CLAUDE_CODE_SESSION_ID=sessao-da-bancada CYCLE_WORK_NOW="${sb}/wn.py" _ec "$1" begin SAC-9 --worktree "${sb}/td" >/dev/null 2>&1
+    EC_WHY="args: $(cat "${sb}/wn.args" 2>&1)"; [ "$(cat "${sb}/wn.args")" = "set SAC-9 --wait 1 --via cycle" ]; }
+  _eccase "o ciclo espera no máximo 1 s pelo registro" "st['card'], '--wait', '1']" "st['card']]" _ec_d3
+  _eccase "o begin declara o card da sessão" "save(st); declare(st, 'set')" "save(st)" _ec_d2
+  _eccase "a retomada declara o card da sessão" "            if du: declare(st, 'set')" "            pass" _ec_d2
+  _eccase "o advance declara o card da sessão" "declare(st, 'clear' if stage == 'done' else 'set')" "None" _ec_d2
   # (e) validate-task: veredito ambíguo (molde não preenchido) e REQUER_AJUSTES recusam; APROVADA sozinho aceita
   local T1='[{"identifier":"SAC-10"}]'
   _ec_e() { local a b c ra rb rc; _ec_state full "${sb}/td" collect,refine,start,task
@@ -81325,6 +81347,11 @@ c = os.environ["C"]; json.dump({"schema": "onion.cycle-receipt/v1", "stage": os.
     printf '{"state":"MERGED","mergedAt":"x","headRefOid":"%s"}' "${tdh}" > "${sb}/view.json"
     b="$(_ec "$1" advance SAC-9 done 2>&1)"; rb=$?; EC_WHY="outra: ${ra} ${a} | certa: ${rb} ${b}"
     [ "${ra}" = 1 ] && [ "${rb}" = 0 ] && grep -q 'status.transition SAC-9 Done' "${sb}/log"; }
+  # (l2) SAC-1692: o done aceito tira o card da sessão
+  _ec_l2() { local f="${sb}/xdg/onion/work-now/sessao-da-bancada.json" wn="${REPO_ROOT}/.claude/utils/task-manager/work_now.py"
+    rm -rf "${sb}/xdg"; (cd "${sb}/td" && XDG_STATE_HOME="${sb}/xdg" CLAUDE_CODE_SESSION_ID=sessao-da-bancada python3 -I -B "${wn}" set SAC-9); [ -e "${f}" ] || return 1
+    CLAUDE_CODE_SESSION_ID=sessao-da-bancada CYCLE_WORK_NOW="${wn}" _ec_l "$1" && [ ! -e "${f}" ]; }
+  _eccase "o done tira o card da sessão" "'clear' if stage == 'done' else 'set'" "'set'" _ec_l2
   _eccase "done confere a cabeça mergeada" "        why = None if v.get('headRefOid') == want else" "        why = None if True else" _ec_l
   # (m) rótulo em negrito encerra a seção de critérios: a lista de outra seção não conta
   _ec_m() { local o rc; _ec_state full "${sb}/td" collect
@@ -90010,7 +90037,7 @@ _family run_scene_selftests
 run_scene_work_selftests() {
   echo ""
   echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744); o estado da sessão pela lista viva, em segundos (KG-vps-746)"
-  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/task-manager/work_now.py .claude/utils/orchestration/session-liveness.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
   if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
@@ -90598,6 +90625,72 @@ elif check == "pending":   # antes da primeira leitura cara, a fonte diz isso e 
     rd = W.Reader(R["demo-core"]); rd.slow = lambda: (None, W.PENDING); d = W.project(scene, state(), None, NOW, operator=True, reader=rd)
     ok = W.PENDING in src(d, "card")["reason"] and src(d, "card")["status"] == "unmeasured" and src(d, "merge")["reason"] == W.PENDING and tot(d, "core", "ready") is None and tot(d, "core", "merged_24h") is None and "X-1" in names(d)
     rd.slow = lambda: (None, W.FAILED); d = W.project(scene, state(), None, NOW, operator=True, reader=rd); ok = ok and W.FAILED in src(d, "card")["reason"] and src(d, "merge")["reason"] == W.FAILED
+elif check.startswith("dec-") or check == "server-declared":   # o card que a sessão viva declarou (SAC-1692)
+    CLI, HOME_ = os.path.join(scdir, "..", "task-manager", "work_now.py"), os.path.join(root, "state", "onion", "work-now"); os.makedirs(HOME_)
+    HUB, CORE, OPS = "s-hub-0001", "s-core-0001", "s-ops-0001"
+    def says(sid, *refs, since=600, renewed=None, repo="demo-core", raw=None): open(os.path.join(HOME_, sid + ".json"), "w").write(raw if raw is not None else json.dumps({"cards": [{"ref": r, "repo": repo, "since": iso(NOW - since), "renewed_at": iso(NOW - (since if renewed is None else renewed)), "via": "manual"} for r in refs]}))
+    def alive(*rows, **more): fake({"main": [dict(proc(s, "busy", r), **kw) for s, r, kw in rows], **more})
+    def item(d, ref, actor): return next((i for i in d["items"] if (i["ref"], i["actor"]) == (ref, actor)), None)
+    def at(d, actor): return d["declared"]["seats"].get(actor)
+    both = ((HUB, "demo-hub", {}), (CORE, "demo-core", {})); alive(*both)
+    put("wip-cache", [card("SAC-1", "[core] andando", "started")]); put("backlog-cache", [card("SAC-2", "[core] pronto", prio=2)]); local([])
+    if check == "dec-seat":   # o card vai ao posto de quem o declarou, em andamento, com a hora da declaração; quem não declarou o diz
+        says(HUB, "SAC-2"); d = run(); i = item(d, "SAC-2", "hub"); ok = bool(i) and (i["state"], i["since"], i["label"]) == ("in_progress", iso(NOW - 600), "[core] pronto") and d["declared"]["items"] == {i["id"]: {"since": iso(NOW - 600)}} and not item(d, "SAC-2", "core") and item(d, "SAC-1", "core")
+        ok = ok and d["declared"]["seats"] == {"hub": "declared", "core": "undeclared"} and (tot(d, "hub", "in_progress"), tot(d, "core", "ready"), tot(d, "core", "in_progress")) == (1, 0, 1) and not shape(d)
+    elif check == "dec-dead":   # sessão morta não conta, nem a que saiu da lista
+        says(HUB, "SAC-2"); says(OPS, "SAC-1"); alive((HUB, "demo-hub", {"pid": 99999999}), (CORE, "demo-core", {})); d = run(); ok = not d["declared"]["items"] and d["declared"]["seats"] == {"core": "undeclared"} and item(d, "SAC-2", "core")["state"] == "ready"
+    elif check == "dec-stale":   # 24 h sem renovação: venceu, não é trabalho em curso, e o card fica com o dono; a renovada segue de pé
+        says(HUB, "SAC-2", since=90000); says(CORE, "SAC-1", since=90000, renewed=80000); d = run(); ok = not item(d, "SAC-2", "hub") and tot(d, "hub", "in_progress") == 0 and item(d, "SAC-2", "core")["state"] == "ready" and tot(d, "core", "ready") == 1
+        ok = ok and d["declared"] == {"items": {item(d, "SAC-1", "core")["id"]: {"since": iso(NOW - 90000)}}, "seats": {"hub": "expired", "core": "declared"}} and not shape(d)
+        old = W.signature(d); d["declared"]["seats"]["hub"] = "undeclared"; ok = ok and W.signature(d) != old   # vencer redesenha
+        two = "s-hub-0002"; alive(*both, (two, "demo-hub", {})); says(two, "SAC-1"); ok = ok and at(run(), "hub") == "declared"   # outra em dia no mesmo posto
+        says(two, "SAC-2"); i = item(run(), "SAC-2", "hub"); ok = ok and i and i["since"] == iso(NOW - 600)   # a vencida não empresta a hora
+        says(two, raw="{"); ok = ok and at(run(), "hub") == "unmeasured"; says(two, "SAC-3", since=90000); says(HUB); ok = ok and at(run(), "hub") == "undeclared"   # vencida de card fechado
+    elif check == "dec-since":   # duas sessões do posto no mesmo card: a hora é a da primeira
+        two = "s-hub-0002"; alive(*both, (two, "demo-hub", {})); ok = True
+        for a, b in ((600, 5000), (5000, 600)): says(HUB, "SAC-2", since=a); says(two, "SAC-2", since=b); d = run(); ok = ok and item(d, "SAC-2", "hub")["since"] == iso(NOW - 5000) and tot(d, "hub", "in_progress") == 1
+    elif check == "dec-away":   # o repo que só tem posto em outra máquina não ganha declaração daqui
+        scene["sources"]["nb"] = {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}; next(x for x in scene["actors"] if x["id"] == "ops")["binding"]["source"] = "nb"
+        alive(*both, (OPS, "demo-ops", {})); says(OPS, "SAC-2"); d = run(); ok = "ops" in d["totals"] and "ops" not in d["declared"]["seats"] and not item(d, "SAC-2", "ops") and item(d, "SAC-2", "core")["state"] == "ready"
+    elif check == "dec-done":   # o que já não está aberto não sai, e só a leitura inteira e mais nova prova isso
+        says(HUB, "SAC-3"); d = run(); ok = not item(d, "SAC-3", "hub") and at(d, "hub") == "undeclared"
+        says(HUB, "SAC-3", since=70); i = item(run(), "SAC-3", "hub"); ok = ok and i and i["label"] == "SAC-3" and "sem título conhecido: 1" in src(run(), "card")["reason"]   # o cache é de 60 s, com 30 s de folga
+        says(HUB, "ABC-3"); ok = ok and item(run(), "ABC-3", "hub"); says(HUB, "SAC-3"); put("wip-cache", [card("SAC-1", "[core] andando", "started")], truncated=True); ok = ok and item(run(), "SAC-3", "hub")
+        says(HUB, "KG-1", "KG-2", "KG-3"); local([card("KG-1", "[core] fechado", "completed"), card("KG-2", "[core] aberto")]); d = run(); ok = ok and names(d) & {"KG-1", "KG-2", "KG-3"} == {"KG-2"}
+        local([card("KG-2", "[core] aberto")], unreadable=["KG-3"]); ok = bool(ok and item(run(), "KG-3", "hub"))
+    elif check == "dec-kg":   # o KG-1 de outro repo não é o KG-1 do core: sai sem o título dele, e os dois convivem no posto
+        local([card("KG-1", "[demo-hub] do core")]); says(HUB, "KG-1", repo="demo-hub"); d = run(); two = [i for i in d["items"] if i["ref"] == "KG-1"]; ok = sorted((i["label"], i["state"]) for i in two) == [("KG-1", "in_progress"), ("[demo-hub] do core", "ready")] and len({i["id"] for i in d["items"]}) == len(d["items"])
+    elif check == "dec-many":   # mais de um card por sessão, e o mesmo card em dois postos
+        says(HUB, "SAC-1", "SAC-2"); says(CORE, "SAC-1"); d = run(); ok = sorted((i["ref"], i["actor"]) for i in d["items"] if i["kind"] == "card") == [("SAC-1", "core"), ("SAC-1", "hub"), ("SAC-2", "hub")] and len(d["declared"]["items"]) == 3 and tot(d, "hub", "in_progress") == 2
+    elif check == "dec-blind":   # lista ou registro que não se lê é «não medido», nunca «sem card declarado»
+        says(HUB, "SAC-2"); cfg("outra-cfg"); alive(*both, **{"outra-cfg": None}); d = run(); ok = at(d, "hub") == "declared" and at(d, "core") == "unmeasured"; alive(*both, **{"outra-cfg": []}); ok = ok and at(run(), "core") == "undeclared"
+        for raw in ("{", '{"cards": [{"ref": "SAC-2"}]}', '{"cards": {}}'): says(CORE, raw=raw); d = run(); ok = ok and at(d, "core") == "unmeasured" and item(d, "SAC-2", "hub")
+        good = {"ref": "SAC-3", "repo": "demo-core", "since": iso(NOW - 600), "renewed_at": iso(NOW - 600), "via": "manual"}; commit(R["demo-hub"], pr(5, "novo"), 600)
+        for bad in ({"renewed_at": "2026-13-45T00:00:00Z"}, {"since": "2026-02-30T00:00:00Z"}, {"since": "٢٠٢٦-12-01T00:00:00Z"}, {"ref": "KG-1", "repo": "\ud800"}):   # torto num posto não derruba os outros
+            says(CORE, raw=json.dumps({"cards": [dict(good, **bad)]}))
+            try: d = run()
+            except Exception as e: print(f"o registro torto derrubou a cena: {e!r}"); ok = False; break
+            ok = ok and at(d, "core") == "unmeasured" and at(d, "hub") == "declared" and item(d, "SAC-2", "hub") and item(d, "SAC-1", "core") and tot(d, "hub", "merged_24h") == 1
+        ok = ok and not W.registry().TIME_RE.fullmatch("٢٠٢٦-12-01T00:00:00Z")
+        p = os.path.join(HOME_, CORE + ".json"); os.unlink(p); os.symlink(os.path.join(HOME_, HUB + ".json"), p); ok = ok and at(run(), "core") == "unmeasured"; os.unlink(p); os.mkfifo(p); ok = ok and at(run(), "core") == "unmeasured"; os.unlink(p)
+        ok = bool(ok); fake({"main": None, "outra-cfg": None}); d = run(); ok = ok and set(d["declared"]["seats"].values()) == {"unmeasured"} and not d["declared"]["items"] and not shape(d)
+    elif check == "dec-public":   # a visão pública é a mesma com e sem declaração, e não lê sessão nem registro
+        says(HUB, "SAC-2"); n, real = [], W.Reader.alive; W.Reader.alive = lambda *a: n.append(1) or real(*a); d = run(operator=False); ok = d == W.unmeasured(W.PUBLIC) and not n and "SAC-" not in json.dumps(d); ok = ok and "SAC-2" in names(run()) and bool(n)
+    else:   # server-declared: na página, a declaração feita pelo work_now.py chega e sai em segundos; sem --operator, nada dela
+        import scene_server
+        def serve(**kw):
+            h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, repo=R["demo-core"], **kw); threading.Thread(target=h.serve_forever, daemon=True).start()
+            return h, lambda: urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state", timeout=10).read().decode("utf-8")
+        def cli(*a): subprocess.run([sys.executable, "-I", "-B", CLI, *a], check=True, cwd=R["demo-core"], env=dict(os.environ, CLAUDE_CODE_SESSION_ID=HUB))
+        def until(want):
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 10:
+                d = json.loads(get()); w = d["work"]
+                if w.get("declared", {}).get("seats", {}).get("hub") == want: return d
+                time.sleep(0.1)
+            return None
+        h, get = serve(operator=True); a = until("undeclared"); cli("set", "SAC-2"); b = until("declared"); cli("clear", "SAC-2"); c = until("undeclared"); cli("set", "SAC-2"); ok = bool(a and b and c) and item(b["work"], "SAC-2", "hub")["state"] == "in_progress" and not shape(b["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
+        pub = serve()[1](); ok = ok and "SAC-" not in pub and "declared" not in json.loads(pub)["work"]
 elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
     a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
@@ -90825,13 +90918,14 @@ WORKPY
   _kw_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
     cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_live.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
-    mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${sb}/$1/task-manager/"
-    cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
+    mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${REPO_ROOT}/.claude/utils/task-manager/work_now.py" "${sb}/$1/task-manager/"
+    cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" "${sb}/$1/orchestration/"
   }
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
+              dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -90850,6 +90944,37 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
     elif grep -qF "${kw_c}: FAIL" <<< "${out}"; then record_pass "scene_work: (MUT) ${kw_c} reprova sem a regra (${kw_a:0:60})"
     else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KW'
+dec-seat~scene_work.py~                refs.add(ref)   # sai~                pass   # sai
+dec-seat~scene_work.py~            by_seat.setdefault(home, {"in_progress"~            by_seat.setdefault(core.repo, {"in_progress"
+dec-seat~scene_work.py~"undeclared" for r in manned~"declared" for r in manned
+dec-dead~../orchestration/session-liveness.sh~    if ps is False: return False,~    if ps is False: return True,
+dec-dead~scene_work.py~ and c[6] == "live"}~}
+dec-stale~scene_work.py~            late, homes = c["renewed_at"] < limit,~            late, homes = False,
+dec-stale~scene_work.py~            late, homes = c["renewed_at"] < limit,~            late, homes = c["since"] < limit,
+dec-stale~scene_work.py~                expired.add(home)\n~                pass\n
+dec-stale~scene_work.py~ or old["late"] and not late:~:
+dec-stale~scene_work.py~"unmeasured" if r in blind else "expired" if r in expired~"expired" if r in expired else "unmeasured" if r in blind
+dec-since~scene_work.py~since=min(old["since"], c["since"])~since=max(old["since"], c["since"])
+dec-away~scene_work.py~declarations(reader, set(seats) - remote, now)~declarations(reader, set(seats), now)
+dec-blind~../task-manager/work_now.py~            datetime.datetime.fromisoformat(c["since"]), datetime.datetime.fromisoformat(c["renewed_at"])~            pass
+dec-blind~../task-manager/work_now.py~TIME_RE = re.compile(r"[0-9]{4}~TIME_RE = re.compile(r"\d{4}
+dec-blind~../task-manager/work_now.py~c["repo"].isprintable()~isinstance(c["repo"], str)
+dec-blind~../task-manager/work_now.py~ | os.O_NOFOLLOW~
+dec-done~scene_work.py~            if c["closed"] if c else~            if False if c else
+dec-done~scene_work.py~            if c["closed"] if c else seen_at is not None and~            if c["closed"] if c else False and
+dec-done~scene_work.py~timestamp() < seen_at:~timestamp() < seen_at + 60:
+dec-done~scene_work.py~ if ref.rpartition("-")[0] in teams else None~
+dec-done~scene_work.py~ if len(whole) == 2 else None~ if card_src["at"] else None
+dec-done~scene_work.py~local is not None and not _gaps(local) else~local is not None else
+dec-kg~scene_work.py~    return ref, repo if ref.startswith("KG-") else None~    return ref, None
+dec-kg~scene_work.py~f"{repo}:" if repo not in (None, core.repo) else ""~""
+dec-many~scene_work.py~        for home, d in homes.items():~        for home, d in list(homes.items())[:1]:
+dec-blind~scene_work.py~            whole = whole and live is not None~            whole = True
+dec-blind~scene_work.py~        if mine is None:~        if False:
+dec-blind~../task-manager/work_now.py~    return cards if ok and isinstance(cards, list) else None~    return cards
+dec-public~scene_work.py~    if demo or not operator:\n~    if demo:\n
+dec-stale~scene_work.py~, work.get("declared")]~]
+server-declared~scene_server.py~        work_reader.sessions = live_reader ~        work_reader.sessions = lambda: None 
 ev-count~scene_live.py~ and r["base"]["ref"] == "main":~:
 ev-count~scene_live.py~for r in rows)\n            complete~for r in rows if not r["draft"])\n            complete
 ev-count~scene_live.py~for r in rows)\n            complete~for r in rows if r["user"]["type"] != "Bot")\n            complete
@@ -90959,7 +91084,7 @@ ready-top~scene_work.py~<= 4 else 5~<= 4 else 0
 wip-all~scene_work.py~(("in_progress", None)~(("in_progress", 3)
 waits~scene_work.py~BL_READY_TYPES and not waits~BL_READY_TYPES
 waits~scene_work.py~_future(it.get("dueDate"), today) and~True and
-two-owners~scene_work.py~f"{ref}|{actor}"~ref
+two-owners~scene_work.py~f"{mark}{ref}|{actor}"~ref
 two-owners~scene_work.py~            lost += 1\n            homeless~            homeless
 shape~scene_work.py~"machine": None, ~
 shape~scene_work.py~["desde quando o card está pronto não é medido"]~[]
@@ -91072,7 +91197,7 @@ live-seq-random~adapter_baton_pulse.py~        ts = max(live["gone"]~        ret
 live-seq-gone~adapter_baton_pulse.py~, ts >= taken_at or row.get("ref") in live["gone"].get(f, {})))~, True))
 live-seq-random~adapter_baton_pulse.py~        elif r.get("ref") in lost and _folders(r):~        elif False:
 live-seq-random~scene_calls.py~ if take[turn] and now - take[turn][0] <= pulse.LIVE_FRESH_S else {})~ if take[turn] else {})
-away-mirror~scene_work.py~work.get("unseated"), work.get("counted_at")]~work.get("unseated")]
+away-mirror~scene_work.py~work.get("unseated"), work.get("counted_at"), ~work.get("unseated"), 
 away-only~scene_work.py~        elif away:~        elif False:
 away-unmeasured~scene_work.py~if blind else ""~if False else ""
 away-unmeasured~scene_work.py~] if unread else []~] if False else []
