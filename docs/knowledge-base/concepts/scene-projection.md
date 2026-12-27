@@ -525,7 +525,9 @@ pelo id. São dois tipos:
   `choice` é o rótulo da opção, mesmo quando a tela mandou a `key`. Na recusa, `closed` é `false`, `choice` é `null` e `refused` é o
   rc, de 6 a 10. A recusa pode virar `closed: true`, e o contrário nunca acontece. **Sem a chave, a sessão ainda não rodou o
   `answer`**, ou nenhum veredito foi gravado: falha técnica (rc 2 e 4) e recado sem `#` não gravam. Se só a gravação falha, o rc
-  não muda e a saída do `answer` traz `warning`; rodar de novo depois de fechar grava `refused: 8`, porque a pergunta já fechou.
+  não muda e a saída do `answer` traz `warning`; se o `answer` cai logo depois de fechar, a chave fica ausente. Nos dois casos, rodar
+  de novo grava `closed: true`, que ele acha no `resolved.log`. A recusa rc 9 continua no `status` se a dona ler o recado e fechar a
+  pergunta com o `release` dela.
 - **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
   recomendada:
 

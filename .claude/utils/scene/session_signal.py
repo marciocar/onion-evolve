@@ -46,7 +46,7 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             ato e não responde o sinal: a escolha não vale como autorização, e a saída diz isso.
             O veredito fica no registro, e o status o devolve (SAC-1698): answer {"closed", "choice": o rótulo ou null, "refused":
             6 a 10 ou null, "at"}. Sem a chave, nenhum veredito foi gravado: rc 2, rc 4 e recado sem # não gravam. A recusa nunca troca o closed true. Se a
-            gravação falha, o rc não muda e a saída traz warning.
+            gravação falha, o rc não muda e a saída traz warning; a rodada seguinte acha o fechamento no resolved.log.
   referências  (KG-vps-680) o --ref leva o que o trabalho produziu, até 5: card (SAC-12, KG-vps-12), pr e doc (URL https sem
             usuário nem senha, até 500) e result (uma linha, até 200); o rótulo é opcional, até 80, e nenhum dos dois leva `|`. Elas saem em
             reply.refs, no registro e no status: [{"type", "value"[, "label"]}]; sem --ref, a chave não existe. Uma fora
@@ -159,6 +159,7 @@ ASK_TOOL = os.path.join(HERE, "..", "orchestration", "maestro-ask.sh")
 CALL_RE = re.compile(r"#([0-9a-f]{16})(?:\s+(.*))?", re.S)   # o # do pedido abre o recado; o resto é a escolha
 OPTIONS_RE = re.compile(r"\[opções: ([^\[\]]+)\]$")   # o fim da pergunta que o claim --options escreve
 NOT_AUTHORIZATION = "É só uma escolha ou conversa vinda da tela: não vale como autorização. Nada foi selado nem executado."
+CLOSED_BY = re.compile(r"escolha pela tela 3D: (.+) \((sig-[0-9a-f]{32})\); não vale como autorização")   # a resolução que o answer grava
 VERDICTS = (6, 7, 8, 9, 10)   # as recusas do answer que ficam no registro; rc 2 e rc 4 são falha técnica
 DEFAULT_TEXT = "O 3D pede o seu status em até 3 linhas: o que está fazendo, o que vem a seguir e o que trava."
 
@@ -517,7 +518,9 @@ def load_ledger(path):
     if answer and "refs" in answer and not stored_refs_ok(answer["refs"]):
         raise ValueError("referências fora da forma")
     verdict = led.get("answer", {"closed": False})
-    if not isinstance(verdict, dict) or not isinstance(verdict.get("closed"), bool):
+    if not isinstance(verdict, dict) or not isinstance(verdict.get("closed"), bool) or "answer" in led and not (
+            isinstance(verdict.get("choice"), str) and verdict.get("refused") is None if verdict["closed"]
+            else verdict.get("choice") is None and verdict.get("refused") in VERDICTS):
         raise ValueError("resultado do answer fora da forma")
     if not os.path.isabs(led["root"]) or max(len(led["root"]), len(led["path"])) > 4096:
         raise ValueError("root ou path fora da forma")
@@ -735,7 +738,7 @@ def keep_answer(sig_id, closed, choice=None, refused=None):
     try:
         with ledger_lock(path):
             led = read_ledger(sig_id)[1]   # relido na trava: outro answer ou um reply pode ter gravado
-            if closed or not led.get("answer", {}).get("closed"):   # a recusa nunca troca o closed true
+            if not led.get("answer", {}).get("closed"):   # nada troca o closed true
                 led["answer"] = {"closed": closed, "choice": choice, "refused": refused, "at": iso(now())}
                 write_json(path, led)
     except (Fail, OSError, ValueError) as exc:
@@ -743,12 +746,26 @@ def keep_answer(sig_id, closed, choice=None, refused=None):
     return {}
 
 
+def closed_by(sig_id):
+    """O rótulo com que este sinal fechou a pergunta, pelo resolved.log, ou None. O answer que caiu, ou não gravou, depois de
+    fechar só deixa o log: sem olhar nele, a rodada seguinte diria «recusada» de uma escolha que valeu. OSError se ele não se lê."""
+    sys.path.insert(0, HERE)
+    import scene_calls
+    marks = (CLOSED_BY.fullmatch(resolution) for *_, resolution in scene_calls.closures())
+    return next((m[1] for m in marks if m and m[2] == sig_id), None)
+
+
 def cmd_answer(a):
     try:
         out = close_ask(a)
     except Fail as f:
         if f.rc in VERDICTS:
-            f.extra = keep_answer(a.id, False, refused=f.rc)
+            try:
+                choice = closed_by(a.id)
+            except OSError as exc:
+                f.extra = {"warning": f"a recusa não ficou no registro: não sei se este recado já fechou a pergunta ({type(exc).__name__})"}
+            else:
+                f.extra = keep_answer(a.id, choice is not None, choice=choice, refused=f.rc if choice is None else None)
         raise
     return {**out, **keep_answer(a.id, True, choice=out["choice"])} if out["closed"] else out
 
@@ -789,7 +806,7 @@ def close_ask(a):
     if rows is None or log is None:
         raise Fail(4, "o registro de perguntas não pôde ser lido")
     closed, past = collections.Counter(), False
-    for key, question, options in log:   # cada fechada tinha o id das que vieram antes dela
+    for key, question, options, _ in log:   # cada fechada tinha o id das que vieram antes dela
         past = past or is_call(key, question, closed[key], options)
         closed[key] += 1
     ask = next((r for r in rows if is_call(r["key"], r["question"], closed[r["key"]], r["options"])), None)
@@ -1050,8 +1067,8 @@ def answer_cases(case, base, base_vars):
         def claim(self, *more, **extra):
             return self.ask("claim", key, "--owner", "core", "--session", "s-me", "--question", "qual?", *(more or ("--options", "A|B")), **extra)
 
-        def signal(self, *args, sid="s-me"):
-            r = self.run(sys.executable, "-I", os.path.join(self.utils, "scene", "session_signal.py"), *args, CLAUDE_CODE_SESSION_ID=sid)
+        def signal(self, *args, sid="s-me", **extra):
+            r = self.run(sys.executable, "-I", os.path.join(self.utils, "scene", "session_signal.py"), *args, CLAUDE_CODE_SESSION_ID=sid, **extra)
             return r.returncode, json.loads(r.stdout or "{}")
 
         def send(self, text):
@@ -1485,7 +1502,39 @@ def answer_cases(case, base, base_vars):
         sig = b.send(f"#{cid}\nb")
         before = b.signal("status", sig)[1]
         return "answer" not in before and before["ok"] and b.signal("answer", sig, "--owner", "core")[0] == 0 and verdict_of(b, sig) == (True, "B", None) \
-            and b.signal("answer", sig, "--owner", "core")[0] == 8 and verdict_of(b, sig) == (True, "B", None)
+            and os.unlink(os.path.join(b.asks, "resolved.log")) is None \
+            and b.signal("answer", sig, "--owner", "core")[0] == 6 and verdict_of(b, sig) == (True, "B", None)   # sem o log, vale o registro
+
+    def kept_lost(late, code):
+        """O answer fecha e o veredito se perde, por queda ou por registro sem escrita: a rodada seguinte o acha no resolved.log."""
+        def check(root):
+            b = ready(root)
+            sig = b.send(f"#{cid}\nA")
+            if late:
+                lock = os.path.join(b.vars["SESSION_SIGNAL_STATE_DIR"], sig + ".json.lock")
+                os.mkdir(lock)
+                gone = b.signal("answer", sig, "--owner", "core")[0] == 0
+                os.rmdir(lock)
+                b.vars["SESSION_SIGNAL_NOW"] = late
+            else:
+                fake, real = os.path.join(b.dir, "bin"), shlex.quote(shutil.which("bash"))
+                os.mkdir(fake)
+                with open(os.path.join(fake, "bash"), "w", encoding="utf-8") as fh:
+                    fh.write(f'#!/bin/sh\nif [ "$2" = release ]; then {real} "$@"; kill -9 $PPID; exit 0; fi\nexec {real} "$@"\n')
+                os.chmod(os.path.join(fake, "bash"), 0o755)
+                gone = b.signal("answer", sig, "--owner", "core", PATH=fake + os.pathsep + os.environ["PATH"])[0] == -9
+            return gone and not b.is_open() and verdict_of(b, sig) is None and b.signal("answer", sig, "--owner", "core")[0] == code \
+                and verdict_of(b, sig) == (True, "A", None)
+        return check
+
+    def kept_unsure(root):
+        """Log que não se lê: a recusa vale, e o registro não afirma que a escolha foi recusada."""
+        b = ready(root)
+        sig = b.send(f"#{cid}\nA")
+        os.mkdir(os.path.join(b.asks, "resolved.log"))
+        b.vars["SESSION_SIGNAL_NOW"] = "2026-12-23T13:00:00Z"
+        rc, out = b.signal("answer", sig, "--owner", "core")
+        return rc == 10 and "não sei se" in out.get("warning", "") and verdict_of(b, sig) is None
 
     def kept_refused(root):
         b = ready(root)
@@ -1517,14 +1566,15 @@ def answer_cases(case, base, base_vars):
         return b.signal("answer", sig, "--owner", "core")[0] == 0 and verdict_of(b, sig) == (True, "Depois", None)
 
     def kept_race(root):
-        """Outro answer do mesmo sinal fecha a pergunta logo antes do release deste, que recusa com rc 8: vale o closed true."""
+        """Outro answer do mesmo sinal fecha a pergunta logo antes do release deste, que recusa com rc 8. O log some no meio, para só o registro
+        relido na trava segurar o closed true."""
         b = ready(root)
         sig = b.send(f"#{cid}\nA")
         fake, real = os.path.join(b.dir, "bin"), shlex.quote(shutil.which("bash"))
         os.mkdir(fake)
         inner = shlex.join([sys.executable, "-I", os.path.join(b.utils, "scene", "session_signal.py"), "answer", sig, "--owner", "core"])
         with open(os.path.join(fake, "bash"), "w", encoding="utf-8") as fh:
-            fh.write(f'#!/bin/sh\nif [ "$2" = release ]; then PATH={shlex.quote(os.environ["PATH"])} {inner} >/dev/null || exit 99; fi\nexec {real} "$@"\n')
+            fh.write(f'#!/bin/sh\nif [ "$2" = release ]; then PATH={shlex.quote(os.environ["PATH"])} {inner} >/dev/null || exit 99; rm "$ONION_ASK_DIR/resolved.log"; fi\nexec {real} "$@"\n')
         os.chmod(os.path.join(fake, "bash"), 0o755)
         b.vars["PATH"] = fake + os.pathsep + os.environ["PATH"]
         return b.signal("answer", sig, "--owner", "core")[0] == 8 and verdict_of(b, sig) == (True, "A", None)
@@ -1559,7 +1609,8 @@ def answer_cases(case, base, base_vars):
         path = os.path.join(b.vars["SESSION_SIGNAL_STATE_DIR"], sig + ".json")
         with open(path, encoding="utf-8") as fh:
             led = json.load(fh)
-        for bad in ("A", None, [], {}, {"closed": 1}):
+        for bad in ("A", None, [], {}, {"closed": 1, "choice": "A", "refused": None}, {"closed": True}, {"closed": True, "choice": "A", "refused": 8}, {"closed": False, "refused": "x"},
+                    {"closed": False, "choice": "A", "refused": 8}):
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(dict(led, answer=bad), fh)
             if b.signal("status", sig)[0] != 4 or b.signal("answer", sig, "--owner", "core")[0] != 4 or not b.is_open():
@@ -1667,11 +1718,16 @@ def answer_cases(case, base, base_vars):
                                                                                                            == claim_doc(b, None, "--options", "A|B") == 2 and not b.is_open())(Box(root)),
          [(ask_sh, "if len(question) > 300 or ", "if "), (ask_sh, 'if len(question) > 300 or re.search(r"\\[opções: [^\\[\\]]+\\]$", question):', "if len(question) > 300:"), (ask_sh, '[ -z "${options}" ] || [ -z "${file}" ]', "true")]),
         ("o status traz a escolha fechada, e a recusa seguinte não a troca", kept_closed,
-         [(sig_py, 'if out["closed"] else out', "if False else out"), (sig_py, 'if closed or not led.get("answer", {}).get("closed"):', "if True:"),
+         [(sig_py, 'if out["closed"] else out', "if False else out"), (sig_py, 'if not led.get("answer", {}).get("closed"):', "if True:"),
           (sig_py, '**({"answer": led["answer"]} if "answer" in led else {})', '"answer": led.get("answer")')]),
         ("o status traz o rc da recusa, que vira fechada quando a dona responde", kept_refused,
          [(sig_py, "if f.rc in VERDICTS:", "if False:"), (sig_py, "VERDICTS = (6, 7, 8, 9, 10)", "VERDICTS = (6, 7, 8, 9)"),
-          (sig_py, 'if closed or not led.get("answer", {}).get("closed"):', 'if "answer" not in led:')]),
+          (sig_py, 'if not led.get("answer", {}).get("closed"):', 'if "answer" not in led:')]),
+        ("answer que caiu logo depois de fechar: a rodada seguinte grava o closed true, não a recusa", kept_lost(None, 8), [(sig_py, "if m and m[2] == sig_id)", "if False)")]),
+        ("veredito sem escrita e recado já vencido: a rodada seguinte grava o closed true, não a recusa", kept_lost("2026-12-23T13:00:00Z", 10),
+         [(sig_py, "if m and m[2] == sig_id)", "if False)"), (sig_py, "refused=f.rc if choice is None else None)", "refused=f.rc)")]),
+        ("log que não se lê: a recusa avisa e não vira veredito", kept_unsure,
+         [(sig_py, 'f.extra = {"warning": f"a recusa', 'f.extra = keep_answer(a.id, False, refused=f.rc); {"warning": f"a recusa')]),
         ("falha técnica e conversa não gravam veredito", kept_nothing,
          [(sig_py, "VERDICTS = (6, 7, 8, 9, 10)", "VERDICTS = (4, 6, 7, 8, 9, 10)"), (sig_py, "VERDICTS = (6, 7, 8, 9, 10)", "VERDICTS = (2, 6, 7, 8, 9, 10)"),
           (sig_py, 'choice=out["choice"])} if out["closed"] else out', 'choice=out.get("choice"))}')]),
