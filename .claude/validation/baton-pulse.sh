@@ -1542,7 +1542,7 @@ except OSError: role = 'source'   # sem carimbo .onion-version = o core (a conve
 # ── sessões: peers do harness ───────────────────────────────────────────────────────────
 S = {}   # sid → dict
 def sess(sid):
-    return S.setdefault(sid, {'sid': sid, 'name': '', 'cwd': '', 'pid': None, 'status': '', 'state': '', 'kind': '',
+    return S.setdefault(sid, {'sid': sid, 'name': '', 'cwd': '', 'pid': None, 'status': '', 'state': '', 'kind': '', 'wfor': '',
                               'beacon': '', 'branch': '', 'host': '', 'started': None, 'act': None, 'act_src': '', 'src': []})
 # SAC-1521: o host de cada sessão é MEDIDO, nunca inventado. A lista de peers vem do `claude agents` DESTA máquina, e a
 # prova de que o processo é daqui é o pid vivo em /proc; o peer que traz o próprio `host` vale o que ele declara; o
@@ -1554,6 +1554,7 @@ def peer_host(x):
     pid = x.get('pid')
     return LOCAL_HOST if str(pid).isdigit() and int(pid) > 0 and os.path.isdir(f'/proc/{int(pid)}') else ''
 peers_ok = False; PROCS = []
+lists_ok = True   # toda lista de sessões declarada foi lida? (SAC-1685: só com todas lidas a ausência é prova)
 def in_peers(s):   # a lista padrão ('peers') ou a de uma pasta de config declarada ('peers@<pasta>')
     return any(x == 'peers' or x.startswith('peers@') for x in s['src'])
 if peers_file and not peers_src.startswith(('falhou', 'ausente', 'desligada')):
@@ -1567,7 +1568,7 @@ if peers_file and not peers_src.startswith(('falhou', 'ausente', 'desligada')):
             if not sid: continue
             s = sess(sid); s['src'].append('peers')
             s['name'] = str(x.get('name') or ''); s['cwd'] = real(str(x['cwd'])) if x.get('cwd') else ''
-            s['pid'] = x.get('pid'); s['status'] = str(x.get('status') or ''); s['state'] = str(x.get('state') or '')
+            s['pid'] = x.get('pid'); s['status'] = str(x.get('status') or ''); s['state'] = str(x.get('state') or ''); s['wfor'] = str(x.get('waitingFor') or '')
             s['kind'] = str(x.get('kind') or ''); s['host'] = peer_host(x)
             if x.get('startedAt'): s['started'] = int(x['startedAt']) // (1000 if int(x['startedAt']) > 10**11 else 1)
     except Exception as e:
@@ -1577,22 +1578,22 @@ else:
 
 # ── pastas de config declaradas (SAC-484): peers de cada uma e o diretório de transcripts dela (só stat) ──────
 CFG = []   # (pasta, rótulo, projects ou None)
-if cfg_src.startswith('ilegível'): gaps.append(f'pastas de config declaradas NÃO MEDIDAS: {cfg_src}')
+if cfg_src.startswith('ilegível'): lists_ok = False; gaps.append(f'pastas de config declaradas NÃO MEDIDAS: {cfg_src}')
 for ln in open(cfg_file, encoding='utf-8', errors='replace').read().splitlines():
     cd, cf, cs = (ln.split('\t') + ['', ''])[:3]
     cdr = real(cd); lab = tilde(cdr)   # o caminho, não o basename: /a/.claude e /b/.claude não se confundem
     if cdr in (real(default_cfg), real(os.path.dirname(proj_dir))): continue   # a pasta padrão já é medida
-    if not os.path.isdir(cdr): gaps.append(f'pasta de config declarada {tilde(cd)} {cs}: as sessões dela ficam invisíveis, não «zero»'); continue
+    if not os.path.isdir(cdr): lists_ok = False; gaps.append(f'pasta de config declarada {tilde(cd)} {cs}: as sessões dela ficam invisíveis, não «zero»'); continue
     pj = os.path.join(cdr, 'projects')
     CFG.append((cdr, lab, pj if os.path.isdir(pj) else None))
     if not os.path.isdir(pj): gaps.append(f'transcripts de {tilde(cd)} não medidos: {tilde(pj)} ausente (a atividade cai na lista de peers)')
     if not cf:
-        gaps.append(f'lista de peers de {tilde(cd)} NÃO MEDIDA ({cs}): as sessões dessa pasta ficam invisíveis, não «zero»'); continue
+        lists_ok = False; gaps.append(f'lista de peers de {tilde(cd)} NÃO MEDIDA ({cs}): as sessões dessa pasta ficam invisíveis, não «zero»'); continue
     try:
         data = json.load(open(cf, encoding='utf-8'))
         if not isinstance(data, list): raise ValueError('não é lista')
     except Exception as e:
-        gaps.append(f'lista de peers de {tilde(cd)} ilegível: {e}'); continue
+        lists_ok = False; gaps.append(f'lista de peers de {tilde(cd)} ilegível: {e}'); continue
     seen_proc = {(str(p.get('pid')), str(p.get('sessionId') or p.get('id') or '')) for p in PROCS}
     for x in data:
         if not isinstance(x, dict): continue
@@ -1606,7 +1607,7 @@ for ln in open(cfg_file, encoding='utf-8', errors='replace').read().splitlines()
         s = sess(sid); s['src'].append(f'peers@{lab}')
         if fresh or not s['name']:
             s['name'] = str(x.get('name') or ''); s['cwd'] = real(str(x['cwd'])) if x.get('cwd') else ''
-            s['pid'] = x.get('pid'); s['status'] = str(x.get('status') or ''); s['state'] = str(x.get('state') or '')
+            s['pid'] = x.get('pid'); s['status'] = str(x.get('status') or ''); s['state'] = str(x.get('state') or ''); s['wfor'] = str(x.get('waitingFor') or '')
             s['kind'] = str(x.get('kind') or ''); s['host'] = peer_host(x)
             if x.get('startedAt'): s['started'] = int(x['startedAt']) // (1000 if int(x['startedAt']) > 10**11 else 1)
 
@@ -1935,6 +1936,7 @@ for _sid, _v in LIVE.items():
         S[_sid]['cwd'] = real(_v[6]) if _v[6] else ''
         if len(S[_sid].get('procs', {})) > 1:   # só com dois processos: o estado também é o do que venceu
             _x = WIN[_sid][1]; S[_sid]['status'], S[_sid]['state'] = str(_x.get('status') or ''), str(_x.get('state') or '')
+            S[_sid]['wfor'] = str(_x.get('waitingFor') or '')
             S[_sid]['host'] = peer_host(_x) or S[_sid]['host']
             if isinstance(_x.get('startedAt'), int): S[_sid]['started'] = _x['startedAt'] // (1000 if _x['startedAt'] > 10**11 else 1)
 def peer_dead(s): return in_peers(s) and s['sid'] in LIVE and not LIVE[s['sid']][0]
@@ -1980,38 +1982,47 @@ for s in S.values():
                  + ', '.join(f'{p} ({_st[v]})' for p, v in sorted(s['procs'].items()) if p != s['pid']))
     s['cls'], s['note'] = cls, note
 
-# ── SESSÃO PRESA NUMA PERGUNTA AO MAESTRO (SAC-1685): o harness diz `waiting` (ou `blocked`), mas não desde quando; e a
+# ── SESSÃO PRESA À ESPERA DO MAESTRO (SAC-1685): o harness diz `waiting` (ou `blocked`), mas não desde quando; e a
 # mensagem que chega durante a espera renova o transcript e a faz sair ACTIVE (medido em 2026-12-27: a fábrica ficou 6 h
 # assim e o --quiet calou). Vale a hora da 1ª batida que a viu, gravada em <estado>/waiting-since.json: é um PISO («há pelo
-# menos»). TETO: duas perguntas seguidas sem batida no meio contam como uma só.
+# menos»). A hora só sai do arquivo quando a sessão foi VISTA sem esperar, ou quando toda lista foi lida e ela não está em
+# nenhuma. TETOS: duas esperas seguidas sem batida no meio contam como uma; a hora de quem sumiu com lista não lida se
+# guarda por 7 dias; a hora gravada até 1 dia no futuro (relógio que voltou) se mantém e sai como «vista agora».
 WAIT_ALERT_S = 600
 _wait_p = os.path.join(state_dir, 'waiting-since.json')
 try:
     with open(_wait_p, encoding='utf-8') as fh: _wold = json.load(fh)
     if not isinstance(_wold, dict): raise ValueError('não é objeto')
-    _wold = {k: v for k, v in _wold.items() if type(v) is int and 0 < v <= now + 60}
+    _wold = {k: v for k, v in _wold.items() if type(v) is int and 0 < v <= now + 86400}
 except FileNotFoundError: _wold = {}
-except (OSError, ValueError) as e: _wold = {}; gaps.append(f'espera pelo maestro: {tilde(_wait_p)} ilegível ({one_line(e)}); a conta recomeça nesta batida')
-WAITING = sorted(((s, min(now, _wold.get(s['sid'], now))) for s in S.values()
-                  if (s['status'] == 'waiting' or s['state'] == 'blocked') and s['cls'] not in ('PARKED', 'UNREACHABLE') and s['sid'] != self_sid),
+except (OSError, ValueError, RecursionError) as e: _wold = {}; gaps.append(f'espera pelo maestro: {tilde(_wait_p)} ilegível ({one_line(e)}); a conta recomeça nesta batida')
+WAITING = sorted(((s, _wold.get(s['sid'], now)) for s in S.values()
+                  if (s['status'] == 'waiting' or s['state'] == 'blocked') and s['cls'] not in ('PARKED', 'UNREACHABLE')),
                  key=lambda x: (x[1], x[0]['sid']))
-_wnew = {s['sid']: t for s, t in WAITING}
-if peers_ok and _wnew != _wold:   # sem a lista de peers não se sabe quem parou de esperar: a hora gravada fica
+_seen_now = {s['sid'] for s in S.values() if in_peers(s)}
+_wnew = {} if peers_ok and lists_ok else {k: v for k, v in _wold.items() if k not in _seen_now and now - v < 7 * 86400}
+_wnew.update({s['sid']: t for s, t in WAITING})
+if _wnew != _wold:
     _t = f'{_wait_p}.tmp.{os.getpid()}'
     try:
         os.makedirs(state_dir, exist_ok=True)
         _fd = os.open(_t, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600); os.fchmod(_fd, 0o600)
         with os.fdopen(_fd, 'w', encoding='utf-8') as fh: json.dump(_wnew, fh)
         os.replace(_t, _wait_p)
-    except OSError as e: gaps.append(f'espera pelo maestro NÃO gravada ({tilde(_wait_p)}: {e.strerror}): o tempo dito é só o desta batida')
-WAIT_ACT = [x for x in WAITING if now - x[1] >= WAIT_ALERT_S]
+    except OSError as e:
+        gaps.append(f'espera pelo maestro NÃO gravada ({tilde(_wait_p)}: {e.strerror}): o tempo dito é só o desta batida')
+        try: os.unlink(_t)
+        except OSError: pass
 # no --tsv vai na linha `session`, com o texto EXATO que o adapter_baton_pulse.py sabe tirar, e sem kind novo: a cena 3D já
 # no ar recusa o retrato com kind que não conhece. O tempo de espera fica só na linha do topo.
 for _s, _ in WAITING: _s['note'] += ' · espera o maestro'
+WAIT_ACT = [x for x in WAITING if now - x[1] >= WAIT_ALERT_S and x[0]['sid'] != self_sid]   # quem roda a batida não está presa
 def wline(x):
-    s, t = x; d = mins(now - t)
-    return (f'ESPERA O MAESTRO: {one_line(s["name"]) or "—"}·{s["sid"][:8]} · ' + (f'presa numa pergunta há pelo menos {d // 60} h {d % 60:02d} min' if d else 'presa numa pergunta, vista agora')
-            + ' · enquanto ele não responde NELA, a sessão não lê mensagem nenhuma')
+    s, t = x; d = mins(now - t); nm = re.sub(r'[\x00-\x1f\x7f]', '', one_line(s['name'])) or '—'
+    # «dialog open» pode ser um menu que a própria pessoa abriu (o mesmo juízo do scene_calls.py)
+    how = 'com um diálogo aberto (pode ser um menu dele)' if s['wfor'] == 'dialog open' else 'presa à espera de uma resposta dele'
+    return (f'ESPERA O MAESTRO: {nm}·{s["sid"][:8]} · {how} há pelo menos {d // 60} h {d % 60:02d} min'
+            ' · até ele responder NELA, a sessão não lê mensagem nenhuma')
 
 # farol STALE sem peer é rastro velho (fora do TTL do farol), não sessão: sai da tabela e da contagem, e vira uma linha
 stale_traces = sorted(s['sid'] for s in S.values() if not in_peers(s) and s['beacon'] == 'stale' and s['cls'] == 'UNREACHABLE')
@@ -3216,7 +3227,7 @@ stamp_pulse(sha)   # depois do sha: a lacuna do carimbo sai na saída, mas não 
 changed = (not last_sha) or last_sha != sha or bool(events) or bool(OFFERS) or bool(LADDER_ACT)   # a escada exigida acorda a batida como a oferta
 # alarme local aberto também não deixa a batida calar (SAC-615): enquanto ele existir, a batida fala, também no --quiet
 changed = changed or bool(ALARM_ACT)
-# sessão presa numa pergunta ao maestro também não deixa a batida calar (SAC-1685)
+# sessão presa à espera do maestro também não deixa a batida calar (SAC-1685)
 changed = changed or bool(WAIT_ACT)
 # órfão pesado também não deixa a batida calar (SAC-1137): enquanto ele comer CPU, a batida fala
 changed = changed or bool(HEAVY)
