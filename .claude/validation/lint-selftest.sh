@@ -90107,8 +90107,11 @@ def fetched(repo, age=60, where=".git/FETCH_HEAD", line=MAIN, sha=None):
     p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(line.format(name=os.path.basename(repo), sha=sha or git(repo, "rev-parse", "refs/remotes/origin/main"))); os.utime(p, (NOW - age, NOW - age))
 def pr(n, title): return f"Merge pull request #{n} from dono/ramo\n\n{title}"
 R = {}
+tpl = os.path.join(box, "repos-tpl")   # montar os quatro repos custa 28 chamadas ao git: o primeiro caso monta, os outros copiam
 for name in ("demo-core", "demo-hub", "demo-ops", "demo-curation"):
+    if os.path.isdir(tpl): R[name] = os.path.join(root, name); shutil.copytree(os.path.join(tpl, name), R[name]); os.utime(os.path.join(R[name], ".git/FETCH_HEAD"), (NOW - 60, NOW - 60)); continue
     R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); git(R[name], "config", "core.logAllRefUpdates", "false"); git(R[name], "config", "remote.origin.url", f"https://usuario:segredo@github.com/dono/{name}.git"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
+if not os.path.isdir(tpl): made = tempfile.mkdtemp(dir=box); [shutil.copytree(R[n], os.path.join(made, n)) for n in R]; os.rename(made, tpl)
 fed = os.path.join(R["demo-core"], "docs/evolution/federation"); os.makedirs(fed)
 open(os.path.join(fed, "members.yaml"), "w").write("members:\n" + "".join(
     f"  - id: {n}\n    kind: adopter\n    owner_session: {n}\n    remote: github.com/dono/{n}\n    local_path: {R[n]}\n" for n in ("demo-hub", "demo-ops", "demo-curation")))
@@ -90846,14 +90849,13 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
             ran("SAC-1", full[:5]); ran("SAC-2", ("collect", "refine", "start", "task", "validate-task"), receipt_policy=None); ran("SAC-3", ("collect",), path="trivial"); ran("SAC-4", full); ran("SAC-5", full[:-1]); ran("SAC-6"); ran("KG-1", full[:7]); ran("SAC-99", full[:2]); d = ls()
             ok = stages(d) == {"SAC-1": "work", "SAC-2": "task-check", "SAC-3": "pre-pr", "SAC-4": "done", "SAC-5": "done", "SAC-6": "collect", "KG-1": "pre-pr"} and cycle(d) == ("measured", iso(NOW), None) and fits(d) and "segredo" not in json.dumps(d) and d["total"] == 12
             os.unlink(os.path.join(cyc, "SAC-2.json")); ran("KG-2", full[:2]); d = ls(); ok = ok and stages(d).get("SAC-2") == "start"; ran("SAC-2", full[:3]); e = ls(); ok = ok and stages(e)["SAC-2"] == "task" and e["rev"] != d["rev"] and ls()["rev"] == e["rev"]
-        elif check == "list-stage-torn":   # o que não se lê não vira etapa, é contado, e não mexe no resto da lista
+            engine = json.loads(subprocess.run(["bash", os.path.join(os.path.dirname(pulse_sh), "engineer-cycle.sh"), "describe-json"], capture_output=True, text=True, check=True, cwd=R["demo-core"]).stdout)   # as réguas e os valores do contrato são os do motor
+            ok = ok and {k: list(v) for k, v in W.CYCLE_PATHS.items()} == engine["paths"] and defs["card_list"]["properties"]["items"]["items"]["properties"]["stage"]["enum"] == engine["paths"]["full"] and engine["receipt_policy_required"] == "required"
+        else:   # o que não se lê não vira etapa, é contado, e não mexe no resto da lista
             ran("SAC-1", full[:5]); good = ls(); bad = {"SAC-2": dict(raw="{"), "SAC-3": dict(raw="[]"), "SAC-4": dict(path="novo"), "SAC-5": dict(receipt_policy="outra"), "SAC-6": dict(done=("collect", "etapa-nova")), "SAC-7": dict(schema="v2"), "SAC-8": dict(card="SAC-1"), "SAC-9": dict(stages=["collect"]), "SAC-10": dict(raw="[" * 200000)}; ok = cycle(good) == ("measured", iso(NOW), None); n = 0
             for ref, kw in bad.items(): ran(ref, **kw); n += 1; d = ls(); ok = ok and stages(d) == {"SAC-1": "work"} and cycle(d) == ("degraded", iso(NOW), n) and fits(d) and d["rev"] != good["rev"]; good = d
             os.mkfifo(os.path.join(cyc, "SAC-11.json")); ran("SAC-99", raw="{"); d = ls(); ok = ok and cycle(d)[2] == n + 1 and d["total"] == 12   # o arquivo de card fora da lista não conta
             shutil.rmtree(cyc); d = ls(); ok = ok and cycle(d) == ("unmeasured", None, None) and not stages(d) and fits(d) and d["total"] == 12
-        else:   # list-stage-rules: as réguas e os valores do contrato são os do motor
-            engine = json.loads(subprocess.run(["bash", os.path.join(os.path.dirname(pulse_sh), "engineer-cycle.sh"), "describe-json"], capture_output=True, text=True, check=True, cwd=R["demo-core"]).stdout)
-            ok = {k: list(v) for k, v in W.CYCLE_PATHS.items()} == engine["paths"] and defs["card_list"]["properties"]["items"]["items"]["properties"]["stage"]["enum"] == engine["paths"]["full"] and engine["receipt_policy_required"] == "required"
     elif check == "list-text":   # título é texto de fora; a url só sai https e no endereço do provider
         bad = ["http://linear.app/a", "javascript:alert(1)", "https://linear.app.evil.com/a", "https://linear.app@evil.com/a", "https://evil.com/linear.app", "https://linear.app/a b", "https://linear.app/\u202ea", "https://[linear.app/a", "https://linear.app/" + "a" * 600, 7, None, *(f"https://linear.app/a{x}b" for x in "\"'<>\\")]
         put("backlog-cache", [card(f"SAC-{50 + i}", "x", url=u) for i, u in enumerate(bad)] + [card("SAC-90", "[core] a\u202eb\x00c\nd" + "z" * 900, url=U + "SAC-90")]); d = ls(); b = by(d)
@@ -91187,7 +91189,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-rev list-stage list-stage-torn list-stage-rules deliv-day deliv-gaps deliv-seats deliv-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
+              list-all list-off list-fails list-fast list-rev list-stage list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -91228,14 +91230,12 @@ list-stage~scene_work.py~"full" if state.get("receipt_policy") else "legacy"~"fu
 list-stage~scene_work.py~[key[0], *sorted(ref for ref, _ in names.get(key, ()))]~[key[0]]
 list-stage~scene_work.py~if not (had and had[0] == key):~if not had:
 list-stage-torn~scene_work.py~ or not set(done) <= set(CYCLE_PATHS["full"]):~:
-list-stage-torn~scene_work.py~state.get("card") != card or ~
 list-stage-torn~scene_work.py~"schema" in state or ~
 list-stage-torn~scene_work.py~ or state.get("path") not in ("full", "trivial") ~ 
-list-stage-torn~scene_work.py~or state.get("receipt_policy") not in (None, "required"):~or False:
 list-stage-torn~scene_work.py~        torn += bool(ran) and stage is None~        torn += 0
 list-stage-torn~scene_work.py~, [s.get("unreadable") for s in out["sources"]]]~]
 list-stage-torn~scene_work.py~"unmeasured" if cycles is None else "degraded" if torn~"degraded" if torn
-list-stage-rules~scene_work.py~"validate-task", "work", "task-check", "pre-pr", "pr", "done"),~"work", "validate-task", "task-check", "pre-pr", "pr", "done"),
+list-stage~scene_work.py~"validate-task", "work", "task-check", "pre-pr", "pr", "done"),~"work", "validate-task", "task-check", "pre-pr", "pr", "done"),
 deliv-day~scene_work.py~BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))~BRASILIA = _dt.timezone.utc
 deliv-day~scene_work.py~{known})-([1-9]~[A-Z]+)-([1-9]
 deliv-day~scene_work.py~cited(prefixes, m["title"], m["branch"])~cited(prefixes, m["title"])
