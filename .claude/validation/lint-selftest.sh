@@ -77399,7 +77399,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     sed "s/\"name\": \"busy\", \"status\": \"busy\"/\"name\": \"busy\", \"status\": \"${q}\"/" "${sb}/peers.json" > "${st}/peers.json"
     grep -q "\"name\": \"busy\", \"status\": \"${q}\"" "${st}/peers.json" || { echo "FIXTURE-QUEBRADA"; return 3; }
     NOW="${at}" BP_STATE="${st}" _bpr "${w}" --peers "${st}/peers.json" "$@"; }
-  _bp_wm1() { local st="${sb}/wm1-$(date +%N)" a q t; _bpwm "$1" "${st}" waiting "${NOW}" --tsv > /dev/null
+  _bp_wm1() { local st="${sb}/wm1-$(date +%N)" a q t; _bpwm "$1" "${st}" waiting "${NOW}" --tsv > /dev/null; _bpwm "$1" "${st}" waiting "$((NOW + 3600))" --tsv > /dev/null
     touch -d "@$((NOW + 7200))" "${sb}/proj/p/sid-busy.jsonl"   # chegou mensagem: a sessão sai ACTIVE, e a espera segue
     q="$(_bpwm "$1" "${st}" waiting "$((NOW + 7260))" --quiet --last-sha 0000000000000000)"; t="$(_bpwm "$1" "${st}" waiting "$((NOW + 7260))" --tsv)"
     touch -d "@$((NOW - 3600))" "${sb}/proj/p/sid-busy.jsonl"; BP_WHY="$(head -2 <<< "${q}" | tr '\n' '|' | head -c 300) · $(grep 'session.sid-busy' <<< "${t}" | tr '\t\n' ' |' | head -c 300)"
