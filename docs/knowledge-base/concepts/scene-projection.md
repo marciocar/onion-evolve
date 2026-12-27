@@ -356,13 +356,14 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     compara com o `describe-json` dele. Vem do estado que o motor grava em `.claude/sessions/_cycle/<CARD>.json`,
     no checkout do core ou no de outro repo do registro de posse, e só o nome da etapa sai dali. A worktree conta como o checkout
     principal dela. Com ciclo em mais de um repo, vale o do repo do posto do card; se o posto não aponta um só, o campo não sai.
-    Card sem ciclo gravado não leva o campo, que nunca é suposto. Com ciclo num repo só, vale esse, também para o `KG-<n>`, que cada
-    armazém numera por si: o mesmo número noutro repo pode ser outro card.
+    Card sem ciclo gravado não leva o campo, que nunca é suposto. Com ciclo num repo só, vale esse. A exceção é o
+    `KG-<n>`, que cada armazém numera por si: se o único ciclo está num repo que não é o core nem o do posto do card, pode ser outro
+    card, e o campo não sai. Limite: sem posto único não há o que contradizer, e o ciclo achado vale.
     **`done` sozinho** diz que o PR foi aceito e falta o merge. **Com `cycle_closed: true`** (opcional, ausente nos outros casos), o
     ciclo todo foi aceito e o card segue aberto.
     A conta mora numa função só, `cycle_stage`, e a escolha da pasta noutra, `CycleHomes.of` (`scene_work.py`).
   - **A fonte `cycle`:** `degraded` com `unreadable`, o número de cards da lista cujo ciclo gravado não se lê ou tem forma
-    desconhecida (eles saem sem `stage`), ou com `ambiguous`, o número de cards com ciclo em mais de um repo e sem posto que decida. Também
+    desconhecida (eles saem sem `stage`), ou com `ambiguous`, o número de cards com ciclo em mais de um repo e sem posto que decida, ou com o `KG-<n>` contradito pelo posto. Também
     `degraded` se uma pasta de ciclos existe e não se lê, ou se o registro de posse não se leu inteiro; `unmeasured` se nenhuma se
     lê. Checkout sem a pasta não é falha. Não mexe no `total` nem no
     `as_of` de fora.

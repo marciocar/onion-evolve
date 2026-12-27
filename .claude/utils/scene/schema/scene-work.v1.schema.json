@@ -105,7 +105,7 @@
               "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
               "as_of": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
               "unreadable": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo gravado que não se lê"},
-              "ambiguous": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo em mais de um repo, sem posto que diga qual vale"}
+              "ambiguous": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo em mais de um repo, sem posto que diga qual vale, ou são um KG-<n> cujo único ciclo está em repo que contradiz o posto"}
             }
           }
         },

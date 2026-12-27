@@ -549,10 +549,13 @@ class CycleHomes:
         """(pasta, id, False) do ciclo do card, que responde por qualquer das `refs`, na ordem; (None, None, False) sem ciclo.
 
         Em duas casas ou mais vale a do posto; se ele não aponta uma só, (None, None, True): não se adivinha.
+        O mesmo vale para o KG-<n> cuja única casa, fora a do core, contradiz o posto.
         O id sai da listagem da pasta: texto de fora nunca vira caminho.
         """
         found = {home: ref for ref in reversed(refs) for home in self.cards.get(ref, ())}   # a primeira das `refs` vence
-        if len(found) > 1:
+        # cada armazém numera o KG-<n> por si, e o da lista é o do core: noutra casa, que não a do posto, pode ser outro card
+        alien = station and any(ref.startswith("KG-") and home != self.core.checkout for home, ref in found.items())
+        if len(found) > 1 or alien:
             mine = {self.homes.get(repo) for repo, stations in self.spots.items() if station in stations} & set(found)
             if len(mine) != 1:
                 return None, None, True

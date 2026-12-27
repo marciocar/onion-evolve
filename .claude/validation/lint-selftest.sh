@@ -90855,13 +90855,14 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
         elif check == "list-stage-homes":   # o ciclo pode estar no checkout de outro posto; em mais de um, vale o do posto do card, e sem ele não se adivinha
             HUB_, OPS_ = box_of(R["demo-hub"]), box_of(R["demo-ops"])
             def doubt(d): s = next(s for s in d["sources"] if s["id"] == "cycle"); return s["status"], s.get("ambiguous"), s.get("unreadable")
-            ran("KG-1", full[:5], cyc=HUB_); ran("SAC-9", full[:7], cyc=OPS_); ran("SAC-1", full[:2]); d = ls(); ok = stages(d) == {"KG-1": "work", "SAC-9": "pre-pr", "SAC-1": "start"} and doubt(d) == ("measured", None, None) and fits(d)
+            ran("KG-1", full[:5], cyc=OPS_); d = ls(); apart = stages(d) == {} and doubt(d) == ("degraded", 1, None) and fits(d); os.unlink(os.path.join(OPS_, "KG-1.json"))   # o KG-1 de outro armazém não é este
+            ran("KG-1", full[:5], cyc=HUB_); ran("SAC-9", full[:7], cyc=OPS_); ran("SAC-1", full[:2]); d = ls(); ok = apart and stages(d) == {"KG-1": "work", "SAC-9": "pre-pr", "SAC-1": "start"} and doubt(d) == ("measured", None, None) and fits(d)
             ran("KG-1", full[:1], cyc=OPS_); ran("SAC-2", full[:3]); ran("SAC-2", full[:8], cyc=HUB_); d = ls(); ok = ok and (stages(d).get("KG-1"), stages(d).get("SAC-2")) == ("work", "task") and doubt(d) == ("measured", None, None)
             for n, (ref, a, b) in enumerate((("SAC-8", CYC, HUB_), ("SAC-11", CYC, HUB_), ("SAC-3", HUB_, OPS_)), 1): ran(ref, cyc=a); ran(ref, full[:4], cyc=b); was, d = d["rev"], ls(); ok = ok and ref not in stages(d) and doubt(d) == ("degraded", n, None) and fits(d) and d["rev"] != was and d["total"] == 12   # sem posto, com dois, e o posto sem ciclo
             for ref in ("SAC-8", "SAC-11", "SAC-3"): [os.unlink(os.path.join(x, ref + ".json")) for x in (CYC, HUB_, OPS_) if os.path.exists(os.path.join(x, ref + ".json"))]
             tree = os.path.join(root, "demo-tree"); git(R["demo-hub"], "worktree", "add", "-q", "--detach", tree); ran("SAC-9", full[:1], cyc=box_of(tree)); m = os.path.join(fed, "members.yaml"); t = open(m).read(); open(m, "w").write(t.replace(R["demo-curation"], tree)); reread(); d = ls()
             ok = ok and "demo-tree" in held[0][0]["paths"] and stages(d) == {"KG-1": "work", "SAC-9": "pre-pr", "SAC-1": "start", "SAC-2": "task"} and doubt(d) == ("measured", None, None); open(m, "w").write(t); reread()   # a worktree não é outra casa
-            shutil.rmtree(HUB_); ok = ok and doubt(ls()) == ("measured", None, None); open(HUB_, "w").close(); d = ls(); ok = ok and doubt(d) == ("degraded", None, None) and stages(d)["SAC-1"] == "start"; os.unlink(HUB_)
+            os.unlink(os.path.join(OPS_, "KG-1.json")); shutil.rmtree(HUB_); ok = ok and doubt(ls()) == ("measured", None, None); open(HUB_, "w").close(); d = ls(); ok = ok and doubt(d) == ("degraded", None, None) and stages(d)["SAC-1"] == "start"; os.unlink(HUB_)
             held[0] = (dict(held[0][0], paths=None, homes={}), ""); d = ls(); ok = ok and doubt(d) == ("degraded", None, None) and stages(d) == {"SAC-1": "start", "SAC-2": "task"}
         else:   # o que não se lê não vira etapa, é contado, e não mexe no resto da lista
             ran("SAC-1", full[:5]); good = ls(); bad = {"SAC-2": dict(raw="{"), "SAC-3": dict(raw="[]"), "SAC-4": dict(path="novo"), "SAC-5": dict(receipt_policy="outra"), "SAC-6": dict(done=("collect", "etapa-nova")), "SAC-7": dict(schema="v2"), "SAC-8": dict(card="SAC-1"), "SAC-9": dict(stages=["collect"]), "SAC-10": dict(raw="[" * 200000)}; ok = cycle(good) == ("measured", iso(NOW), None); n = 0
@@ -91248,6 +91249,8 @@ list-stage-torn~scene_work.py~ or state.get("path") not in ("full", "trivial") ~
 list-stage-torn~scene_work.py~torn + (bool(ran) and stage is None)~torn
 list-stage-torn~scene_work.py~, [(s.get("unreadable"), s.get("ambiguous")) for s in out["sources"]]]~]
 list-stage-homes~scene_work.py~dict(slow.get("homes") or {}), spots~{}, spots
+list-stage-homes~scene_work.py~len(found) > 1 or alien:~len(found) > 1:
+list-stage~scene_work.py~ and home != self.core.checkout for~ for
 list-stage-homes~scene_work.py~            if len(mine) != 1:~            if len(mine) != 1 and not (mine := set(sorted(found)[:1])):
 list-stage-homes~scene_work.py~if station in stations} & set(found)~} & set(found)
 list-stage-homes~scene_work.py~os.path.realpath(os.path.dirname(common) if common else path)~os.path.realpath(path)
