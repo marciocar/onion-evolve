@@ -2,7 +2,8 @@
 branch: fix/baton-waiting-maestro
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: b0605ef33bf2b64e191edb068dc33c8de2e791c69de3393cc22cd766561bc9a8
+reviewed_code_sha256: 775bf27b2ac14cc91ff90a00755132fecc5ddd944b15830c5371994fc2a1022b
 reviewed_head: 577b6e731ba844e34725d5287323b0a5d3d5ff57
 findings_total: 19
 findings_real: 19
