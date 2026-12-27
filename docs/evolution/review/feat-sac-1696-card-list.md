@@ -2,7 +2,8 @@
 branch: feat/sac-1696-card-list
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: ef2dffe4194e2302aa8d96d93fc5ff74d2c1844c12f5dceed3e1e631ee6d15bc
+reviewed_code_sha256: a424cad8b870a9edae026716a355196704ecfad800be6731bf4662b37ef0ffc3
 reviewed_head: 514688e25ee47bac2f1ab13e945362e458ffc0e9
 findings_total: 12
 findings_real: 12
