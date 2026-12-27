@@ -77472,7 +77472,7 @@ print(json.dumps(r))' "$$" "${sb}/alpha" "$1" "$2" > "${st}/l.json"; }
     a="$(_bpwm "$1" "${st}" waiting "${NOW}" --tsv)"; _bpwm "$1" "${st}" waiting "$((NOW - 1800))" --tsv > /dev/null; b="$(_bpwm "$1" "${st}" waiting "$((NOW + 700))" --quiet --last-sha 0000000000000000 | head -1)"
     BP_WHY="$(tail -1 <<< "${a}" | tr '\t' ' ' | head -c 160) · ${b}"
     grep -q "^sha${T}" <<< "${a}" && grep -q "^gap${T}.*espera pelo maestro: .*ilegível" <<< "${a}" && grep -q 'há pelo menos 0 h 11 min' <<< "${b}"; }
-  _bpcase "(wm6) arquivo de estado torto não derruba a batida" "except (OSError, ValueError, RecursionError) as e: _wold" "except OSError as e: _wold" _bp_wm6
+  _bpcase "(wm6) arquivo de estado torto não derruba a batida" "except (OSError, ValueError, RecursionError) as e: _wraw = None; _wold" "except OSError as e: _wraw = None; _wold" _bp_wm6
   _bpcase "(wm6b) relógio que volta não regrava a hora da espera" "0 < t <= now + 3600 for" "0 < t <= now + 60 for" _bp_wm6
   # (c2) SAC-1261: com --diary, a batida grava o diário a partir do TSV DESTE pulso (o sha do estado no nó é o do --tsv
   #      na mesma hora) e diz numa linha; sem a chamada ao escritor, nada é gravado

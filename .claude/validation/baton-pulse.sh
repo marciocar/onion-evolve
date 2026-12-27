@@ -1994,18 +1994,18 @@ for s in S.values():
 WAIT_ALERT_S = 600; WAIT_KEEP_S = 7200
 _wait_p = os.path.join(state_dir, 'waiting-since.json')
 try:
-    with open(_wait_p, encoding='utf-8') as fh: _wold = json.load(fh)
-    if not isinstance(_wold, dict): raise ValueError('não é objeto')
-    _wold = {k: v for k, v in _wold.items() if isinstance(v, list) and len(v) == 2 and all(type(t) is int and 0 < t <= now + 3600 for t in v) and now - v[1] < WAIT_KEEP_S}
-except FileNotFoundError: _wold = {}
-except (OSError, ValueError, RecursionError) as e: _wold = {}; gaps.append(f'espera pelo maestro: {tilde(_wait_p)} ilegível ({one_line(e)}); a conta recomeça nesta batida')
+    with open(_wait_p, encoding='utf-8') as fh: _wraw = json.load(fh)
+    if not isinstance(_wraw, dict): raise ValueError('não é objeto')
+    _wold = {k: v for k, v in _wraw.items() if isinstance(v, list) and len(v) == 2 and all(type(t) is int and 0 < t <= now + 3600 for t in v) and now - v[1] < WAIT_KEEP_S}
+except FileNotFoundError: _wraw = _wold = {}
+except (OSError, ValueError, RecursionError) as e: _wraw = None; _wold = {}; gaps.append(f'espera pelo maestro: {tilde(_wait_p)} ilegível ({one_line(e)}); a conta recomeça nesta batida')
 _seen_now = [s for s in S.values() if in_peers(s) and s['cls'] != 'UNREACHABLE']
 _wait_all = [(s, _wold.get(s['sid'], [now])[0]) for s in _seen_now if s['status'] == 'waiting' or s['state'] == 'blocked']
 WAITING = sorted((x for x in _wait_all if x[0]['cls'] != 'PARKED'), key=lambda x: (x[1], x[0]['sid']))
 _sids_now = {s['sid'] for s in _seen_now}
 _wnew = {k: v for k, v in _wold.items() if k not in _sids_now}
 _wnew.update({s['sid']: [t, now] for s, t in _wait_all})
-if _wnew != _wold:
+if _wnew != _wraw:
     _t = f'{_wait_p}.tmp.{os.getpid()}'
     try:
         os.makedirs(state_dir, exist_ok=True)
