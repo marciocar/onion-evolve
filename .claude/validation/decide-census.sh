@@ -682,7 +682,7 @@ if os.path.isdir(_ask_dir):
     try:
         for fn in sorted(os.listdir(_ask_dir)):
             if not fn.endswith('.ask'): continue
-            try: f5 = open(os.path.join(_ask_dir, fn), encoding='utf-8').read().rstrip('\n').split('\t')
+            try: f5 = open(os.path.join(_ask_dir, fn), encoding='utf-8').read().partition('\n')[0].split('\t')   # a 2ª linha são as opções estruturadas
             except OSError: avisos.append(f'pergunta reservada ilegível: {fn}'); continue
             if len(f5) < 5 or not f5[3].isdigit() or not f5[4].isdigit():
                 avisos.append(f'pergunta reservada fora da forma (chave, dona, sessão, desde, prazo): {fn}'); continue

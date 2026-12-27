@@ -35,7 +35,23 @@
           "station": {"type": ["string", "null"], "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"},
           "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
           "state": {"type": "string", "enum": ["open", "unconfirmed"]},
-          "label": {"type": "string", "description": "só na visão do operador (--operator)"}
+          "label": {"type": "string", "description": "só na visão do operador (--operator)"},
+          "card": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+$", "description": "só no kind ask com options, na visão do operador: o card a que a pergunta se refere"},
+          "options": {
+            "type": "array",
+            "description": "só no kind ask, na visão do operador: de 2 a 4 opções, no máximo uma recomendada; sem opções estruturadas, o campo não sai",
+            "items": {
+              "type": "object",
+              "required": ["id", "label", "effect", "recommended"],
+              "additionalProperties": false,
+              "properties": {
+                "id": {"type": "string", "pattern": "^opt-[1-4]$"},
+                "label": {"type": "string"},
+                "effect": {"type": "string"},
+                "recommended": {"type": "boolean"}
+              }
+            }
+          }
         }
       }
     }

@@ -745,10 +745,10 @@ def cmd_answer(a):
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise Fail(4, f"o registro de perguntas não respondeu: {type(exc).__name__}")
 
-    def is_call(key, question, closed):
-        return scene_calls.call_id(salt, "ask", scene_calls.ask_ref(key, question, closed)) == found[1]
+    def is_call(key, question, closed, options):
+        return scene_calls.call_id(salt, "ask", scene_calls.ask_ref(key, question, closed, options)) == found[1]
 
-    listed = ask_tool("list", "--tsv")
+    listed = ask_tool(*scene_calls.ASK_LIST)
     rows = scene_calls._rows(listed.stdout.decode("utf-8", "replace"), scene_calls.ASK_HEADER) if listed.returncode == 0 else None
     try:
         log = scene_calls.closures()
@@ -757,24 +757,30 @@ def cmd_answer(a):
     if rows is None or log is None:
         raise Fail(4, "o registro de perguntas não pôde ser lido")
     closed, past = collections.Counter(), False
-    for key, question in log:   # cada fechada tinha o id das que vieram antes dela
-        past = past or is_call(key, question, closed[key])
+    for key, question, options in log:   # cada fechada tinha o id das que vieram antes dela
+        past = past or is_call(key, question, closed[key], options)
         closed[key] += 1
-    ask = next((r for r in rows if is_call(r["key"], r["question"], closed[r["key"]])), None)
+    ask = next((r for r in rows if is_call(r["key"], r["question"], closed[r["key"]], r["options"])), None)
     if ask is None and past:
         raise Fail(8, "a pergunta deste # já fechou; se a chave foi reservada de novo, o # é outro: nada mudou")
     if ask is None:
         raise Fail(6, "# desconhecido: a pergunta mudou de texto ou de opções, o # é da visão pública ou não é desta máquina")
     if (ask["session"], ask["owner"]) != (me, a.owner):
         raise Fail(7, f"a pergunta {ask['key']} é de {ask['owner']} (sessão {ask['session']}): leve o id do sinal a ela")
+    try:
+        choices = scene_calls.read_choices(ask["options"]).get("options")
+    except ValueError:
+        raise Fail(4, f"as opções da reserva de {ask['key']} estão fora da forma")
     declared = OPTIONS_RE.search(ask["question"])
-    if not declared:
+    if not choices and not declared:
         raise Fail(9, f"a pergunta {ask['key']} não declarou opções (claim --options): leia o recado e feche com o release")
-    options = [o.strip() for o in declared[1].split("|")]
+    options = [c["label"] for c in choices] if choices else [o.strip() for o in declared[1].split("|")]
     chosen = next((o for o in options if o.casefold() == (found[2] or "").strip().casefold()), None)
+    if choices and chosen is None:   # a tela pode devolver o id da opção; nenhum rótulo tem essa forma
+        chosen = next((c["label"] for c in choices if c["id"] == (found[2] or "").strip()), None)
     if chosen is None:   # o erro não repete o texto do recado
         raise Fail(9, f"o texto não é, sozinho, uma das opções de {ask['key']} ({' | '.join(options)}): leia o recado")
-    done = ask_tool("release", ask["key"], "--owner", a.owner, "--session", me, "--if-question", ask["question"], "--resolution",
+    done = ask_tool("release", ask["key"], "--owner", a.owner, "--session", me, "--if-question", ask["question"], "--if-options", ask["options"], "--resolution",
                     f"escolha pela tela 3D: {chosen} ({led['id']}); não vale como autorização")
     if done.returncode:   # outra chamada fechou ou assumiu entre a leitura e aqui
         raise Fail({3: 7, 4: 8, 5: 6}.get(done.returncode, 4), f"a reserva de {ask['key']} não fechou: mudou de dona ou de texto, já fechou ou o log não grava")
@@ -1304,20 +1310,137 @@ def answer_cases(case, base, base_vars):
         b = Box(root)
         return b.claim("--question", "q" * 295, "--options", "A|B") == 2 and not b.is_open()
 
+    base_doc = {"card": "SAC-9", "options": [{"label": "Já", "effect": "Sai hoje, com risco médio", "recommended": True}, {"label": "Depois", "effect": "Espera a revisão"}]}
+
+    def doc_with(at=None, **change):
+        """A pergunta estruturada do caso, com um campo trocado: numa opção (at) ou no documento."""
+        doc = json.loads(json.dumps(base_doc))
+        (doc if at is None else doc["options"][at]).update(change)
+        return doc
+
+    def claim_doc(b, doc=None, *more, raw=None, **extra):
+        path = os.path.join(b.dir, "options.json")
+        with open(path, "wb") as fh:
+            fh.write(raw if raw is not None else json.dumps(doc or base_doc).encode())
+        return b.claim("--options-file", path, *more, **extra)
+
+    def shown(b):
+        """(id, campos) da pergunta como a cena do operador desta árvore a mostraria."""
+        r = b.run(sys.executable, "-I", "-B", "-c", "import json, sys; sys.path.insert(0, sys.argv[1]); import scene_calls as C\n"
+                  "print(json.dumps([dict(i, id=C.call_id(C.read_salt(), 'ask', i['ref'])) for i in C.read_asks(0)[1]]))", os.path.join(b.utils, "scene"))
+        return json.loads(r.stdout)[0]
+
+    def structured(root):
+        for text in ("opt-2", "depois"):   # pelo id e pelo rótulo, sem distinguir a caixa
+            b = Box(root).put_salt()
+            if claim_doc(b, LC_ALL="C") != 0:
+                return False
+            item = shown(b)
+            rc, out = b.answer(f"#{item['id']}\n{text}")
+            if rc or out["choice"] != "Depois" or "não vale como autorização" not in out["note"] or b.is_open() or "escolha pela tela 3D: Depois" not in b.log() \
+                    or "não vale como autorização" not in b.log() or item["label"] != "qual?" or item["card"] != "SAC-9" or item["options"] != [
+                        {"id": "opt-1", "label": "Já", "effect": "Sai hoje, com risco médio", "recommended": True},
+                        {"id": "opt-2", "label": "Depois", "effect": "Espera a revisão", "recommended": False}]:
+                return False
+        return True
+
+    def structured_other(root):
+        b = Box(root).put_salt()
+        claim_doc(b)
+        cid_now = shown(b)["id"]
+        return all(refused(b, b.answer(f"#{cid_now}\n{t}"), 9, "uma das opções") for t in ("opt-3", "opt-1 e opt-2", "Espera a revisão", ""))
+
+    def structured_changed(root):
+        swapped_order = dict(base_doc, options=base_doc["options"][::-1])
+        for doc in (doc_with(0, label="Agora"), doc_with(1, effect="Apaga a produção"), doc_with(0, recommended=False), doc_with(card="SAC-10"), swapped_order):
+            b = Box(root).put_salt()
+            claim_doc(b)
+            old = b.send(f"#{shown(b)['id']}\nopt-1")
+            if claim_doc(b, doc) != 0 or not refused(b, b.signal("answer", old, "--owner", "core"), 6, "mudou de texto"):
+                return False
+        return True
+
+    def structured_kept(root):
+        for more, sid, owner in (((), "s-me", "core"), (("--takeover",), "s-new", "nova")):   # renovar e assumir sem pergunta nova
+            b = Box(root).put_salt()
+            claim_doc(b)
+            before = shown(b)
+            old = b.send(f"#{before['id']}\nopt-1")
+            if b.ask("claim", key, "--owner", owner, "--session", sid, *more, ONION_ASK_NOW=str(t0 + (10**6 if more else 60))) != 0 \
+                    or shown(b)["options"] != before["options"] or b.signal("answer", old, "--owner", owner, sid=sid)[0] != 0:
+                return False
+        return True
+
+    def structured_gone(root):
+        for again in (lambda b: b.claim("--ttl-hours", "2"), lambda b: b.ask("claim", key, "--owner", "nova", "--session", "s-new", "--question", "qual?", "--takeover", ONION_ASK_NOW=str(t0 + 10**6)),
+                      lambda b: b.ask("release", key, "--owner", "core", "--session", "s-me") or b.claim("--ttl-hours", "2")):
+            b = Box(root).put_salt()
+            claim_doc(b)
+            if again(b) != 0 or "options" in shown(b) or "card" in shown(b) or sorted(os.listdir(b.asks)) not in ([".lock", key + ".ask"], [".lock", key + ".ask", "resolved.log"]):
+                return False
+        return True
+
+    def structured_closed(root):
+        b = Box(root).put_salt()
+        claim_doc(b)
+        cid_now = shown(b)["id"]
+        first, again = b.answer(f"#{cid_now}\nopt-1"), b.answer(f"#{cid_now}\nopt-2")
+        return first[0] == 0 and again[0] == 8 and "já fechou" in again[1]["error"] and b.log().count("fechada") == 1
+
+    def structured_window(root):
+        """O efeito muda entre a leitura do answer e o fechamento: nada fecha."""
+        b = Box(root).put_salt()
+        claim_doc(b)
+        sig = b.send(f"#{shown(b)['id']}\nopt-1")
+        path = os.path.join(b.dir, "late.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(doc_with(0, effect="Apaga a produção"), fh)
+        fake, real = os.path.join(b.dir, "bin"), shlex.quote(shutil.which("bash"))
+        os.mkdir(fake)
+        with open(os.path.join(fake, "bash"), "w", encoding="utf-8") as fh:
+            fh.write(f'#!/bin/sh\nif [ "$2" = release ]; then {real} "$1" claim {shlex.quote(key)} --owner core --session s-me --question "qual?" '
+                     f'--options-file {shlex.quote(path)} >/dev/null || exit 99; fi\nexec {real} "$@"\n')
+        os.chmod(os.path.join(fake, "bash"), 0o755)
+        b.vars["PATH"] = fake + os.pathsep + os.environ["PATH"]
+        got = b.signal("answer", sig, "--owner", "core")
+        return refused(b, got, 6, "não fechou")
+
+    def structured_torn(root):
+        b = Box(root).put_salt()
+        claim_doc(b)
+        item, path = shown(b), os.path.join(b.asks, key + ".ask")
+        with open(path, encoding="utf-8") as fh:
+            first = fh.readline()
+        for bad in ("{", "[]", '{"options":[]}', '{"options":[{"label":"A"},{"label":"B"}]}', json.dumps(doc_with(1, effect="x" * 201, recommended=False))):
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(first + bad + "\n")
+            r = b.run(sys.executable, "-I", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import scene_calls as C; s, i = C.read_asks(0); print(s['status'], len(i))",
+                      os.path.join(b.utils, "scene"))
+            if r.stdout.split() != ["degraded", "0"]:
+                return False
+        return bool(item)
+
+    def bad_doc(*docs, raws=()):
+        def check(root):
+            b = Box(root)
+            return all(claim_doc(b, d) == 2 for d in docs) and all(claim_doc(b, raw=r) == 2 for r in raws) and not b.is_open() and claim_doc(b) == 0
+        return check
+
+    opt = lambda n: {"label": f"L{n}", "effect": "e"}
     sig_py, calls_py, srv_py, ask_sh = "scene/session_signal.py", "scene/scene_calls.py", "scene/scene_server.py", "orchestration/maestro-ask.sh"
     # (caso, conferência, mutantes: arquivo, âncora, troca)
     table = [
         ("a escolha fecha a reserva e vai ao log, sem valer como autorização", closes,
          [(sig_py, "({led['id']}); não vale como autorização", "({led['id']})"), (sig_py, '"choice": chosen, "note": NOT_AUTHORIZATION', '"choice": chosen, "note": ""')]),
         ("o sinal já em _processed/ também se lê", processed, [(sig_py, 'os.path.join(folder, "_processed", name)', "os.path.join(folder, name)")]),
-        ("# desconhecido recusa rc 6", unknown, [(sig_py, 'if is_call(r["key"], r["question"], closed[r["key"]])), None)', "if True), None)")]),
+        ("# desconhecido recusa rc 6", unknown, [(sig_py, 'if is_call(r["key"], r["question"], closed[r["key"]], r["options"])), None)', "if True), None)")]),
         ("reserva de outra sessão recusa rc 7 e diz a dona", foreign, [(sig_py, "!= (me, a.owner):", '!= (ask["session"], a.owner):')]),
         ("outro nome na mesma sessão recusa rc 7", other_name, [(sig_py, "!= (me, a.owner):", '!= (me, ask["owner"]):')]),
         ("pergunta já fechada recusa rc 8, e o log fica com uma linha", closed, [(sig_py, "if ask is None and past:", "if False:")]),
         ("solta e refeita no mesmo segundo, com o mesmo texto: o recado antigo recusa rc 8, e o # novo fecha", reopened,
-         [(calls_py, "json.dumps([key, question, closed])", "json.dumps([key, question, 0])")]),
+         [(calls_py, "json.dumps([key, question, closed]", "json.dumps([key, question, 0]")]),
         ("renovada com outro texto ou outras opções: o recado antigo recusa rc 6", reworded,
-         [(calls_py, "json.dumps([key, question, closed])", 'json.dumps([key, "", closed])')]),
+         [(calls_py, "json.dumps([key, question, closed]", 'json.dumps([key, "", closed]')]),
         ("renovar só o prazo mantém o #", renewed, [(ask_sh, '"${question:-${QUESTION}}"\n          echo "maestro-ask: RENOVADA', '"${question}"\n          echo "maestro-ask: RENOVADA')]),
         ("a pergunta que muda entre a leitura e o fechamento não fecha: release rc 5", swapped,
          [(ask_sh, '[ "${QUESTION}" != "${only}" ]', "false"), (ask_sh, "nada fechado\" >&2; exit 5", "nada fechado\" >&2; exit 4")]),
@@ -1336,7 +1459,7 @@ def answer_cases(case, base, base_vars):
          [(ask_sh, '|| die2 "não gravei no resolved.log (E/S) — a reserva segue com ${OWNER}"', "|| true")]),
         ("log que não se lê: nem # na cena nem fechamento", blind_log,
          [(sig_py, "    except OSError:\n        log = None", "    except OSError:\n        log = []"),
-          (calls_py, "for key, _ in closures())", "for key, _ in (closures() if os.path.isfile(os.path.join(ask_dir(), 'resolved.log')) else []))")]),
+          (calls_py, "for row in closures())", "for row in (closures() if os.path.isfile(os.path.join(ask_dir(), 'resolved.log')) else []))")]),
         ("o # da visão pública é outro e não fecha nada", public, [(calls_py, "public=not operator", "public=False")]),
         ("recado vencido recusa rc 10", expired, [(sig_py, "    if past_deadline(led):\n        raise Fail(10,", "    if False:\n        raise Fail(10,")]),
         ("a cena --demo não grava sal", demo_dry, [(srv_py, "scene_calls.SALT if demo else scene_calls.shared_salt()", "scene_calls.shared_salt()")]),
@@ -1364,6 +1487,32 @@ def answer_cases(case, base, base_vars):
         ("--options com controle ou invisível recusa rc 2", bad_options("A\x1b|B", "A\u200b|B", "A\u3164|B"),
          [(ask_sh, 'if not (question + "".join(options)).isprintable() or ', "if "), (ask_sh, ' or hidden.search("".join(options))', "")]),
         ("pergunta com caractere de controle recusa rc 2", control, [(ask_sh, '[[ "${question}" != *[[:cntrl:]]* ]]', "true")]),
+        ("opções estruturadas chegam inteiras à cena, e o id ou o rótulo fecha a pergunta", structured,
+         [(sig_py, 'if c["id"] == (found[2] or "").strip()', "if False"), (sig_py, 'options = [c["label"] for c in choices] if choices else', 'options = [c["effect"] for c in choices] if choices else'),
+          (sig_py, "if not choices and not declared:", "if not declared:"), (calls_py, '"effect": ef, "recommended": r}', '"effect": "", "recommended": r}'),
+          (calls_py, '**({"card": card} if card else {})}', "}")]),
+        ("fora do id e do rótulo, a escolha estruturada recusa rc 9", structured_other, [(sig_py, 'if c["id"] == (found[2] or "").strip()', 'if (found[2] or "").startswith(c["id"])')]),
+        ("mudou rótulo, efeito, recomendada, card ou ordem: o recado antigo recusa rc 6", structured_changed, [(calls_py, "([options] if options else [])", "[]")]),
+        ("renovar ou assumir sem pergunta nova mantém as opções e o #", structured_kept, [(ask_sh, '[ -n "${question}" ] || extra="${EXTRA}"', "true")]),
+        ("pergunta nova, assumida ou refeita sem opções não herda as antigas, nem deixa arquivo", structured_gone, [(ask_sh, '[ -n "${question}" ] || extra="${EXTRA}"', 'extra="${EXTRA}"')]),
+        ("a pergunta estruturada já fechada recusa rc 8", structured_closed,
+         [(ask_sh, '"${EXTRA:+${TAB}${EXTRA}}"', '""'), (calls_py, 'r[6] if len(r) > 6 else ""', '""')]),
+        ("opções trocadas na janela do answer: rc 6, e nada fecha", structured_window,
+         [(sig_py, '"--if-options", ask["options"], ', ""), (ask_sh, '[ "${EXTRA}" != "${only_extra}" ]', "false")]),
+        ("opções fora da forma no registro: a fonte degrada, e o item não sai", structured_torn, [(calls_py, "clean(ef, 200) == ef", "True")]),
+        ("--options-file com 1, 5 ou chave a mais recusa rc 2", bad_doc({"options": [opt(1)]}, {"options": [opt(i) for i in range(5)]}, doc_with(title="x"), doc_with(0, id="x"), {"card": "SAC-1"}),
+         [(ask_sh, "not 2 <= len(rows) <= 4", "False"), (ask_sh, 'set(doc) <= {"card", "options"}', "True"), (ask_sh, ' <= {"label", "effect", "recommended"}', "")]),
+        ("--options-file com duas recomendadas, ou recomendada que não é booleana, recusa rc 2", bad_doc(doc_with(1, recommended=True), doc_with(0, recommended=1), doc_with(0, recommended="sim")),
+         [(ask_sh, 'if sum(r.get("recommended", False) for r in rows) > 1:', "if False:"), (ask_sh, ' or type(r.get("recommended", False)) is not bool', "")]),
+        ("--options-file com efeito vazio, longo, com controle ou invisível recusa rc 2", bad_doc(*(doc_with(0, effect=e) for e in ("", "x" * 201, "a  b", "a\nb", "a\x1b[31m", "a\u202eb", "a\u3164b"))),
+         [(ask_sh, "not e or len(e) > 200 or ", ""), (ask_sh, 'not "".join(effects).isprintable() or ', ""), (ask_sh, ' or hidden.search(question + "".join(effects))', "")]),
+        ("--options-file com rótulo longo, repetido ou na forma do id recusa rc 2", bad_doc(doc_with(0, label="x" * 41), doc_with(0, label="DEPOIS"), doc_with(0, label="Opt-2")),
+         [(ask_sh, 're.fullmatch("opt-[0-9]", o.casefold())', "False"), (ask_sh, "len(o) > 40", "False")]),
+        ("--options-file com card torto recusa rc 2", bad_doc(doc_with(card="SAC"), doc_with(card=7), doc_with(card=None), doc_with(card="SAC-1\n")), [(ask_sh, 'if "card" in doc and not (', 'if False and not (')]),
+        ("--options-file que não é JSON em UTF-8 recusa rc 2", bad_doc(raws=(b"", b"{", b"\xe1", b"[" * 9000, b" " * 20000)), [(ask_sh, 'sys.exit("o arquivo não se lê como JSON em UTF-8")', 'doc = {"options": [{"label": "A", "effect": "a"}, {"label": "B", "effect": "b"}]}')]),
+        ("--options-file com pergunta longa, com opções no texto, ou junto do --options recusa rc 2", lambda root: (lambda b: claim_doc(b, None, "--question", "q" * 301) == claim_doc(b, None, "--question", "q? [opções: A | B]")
+                                                                                                           == claim_doc(b, None, "--options", "A|B") == 2 and not b.is_open())(Box(root)),
+         [(ask_sh, "if len(question) > 300 or ", "if "), (ask_sh, 'if len(question) > 300 or re.search(r"\\[opções: [^\\[\\]]+\\]$", question):', "if len(question) > 300:"), (ask_sh, '[ -z "${options}" ] || [ -z "${file}" ]', "true")]),
         ("--options que a tela cortaria recusa rc 2", options_long, [(ask_sh, '+ "]") > 300', '+ "]") > 9999')]),
     ]
     if os.geteuid():   # o root lê tudo

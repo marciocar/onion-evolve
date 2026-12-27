@@ -469,6 +469,32 @@ pelo id. São dois tipos:
   pergunta sem `--options`, 10 recado vencido, 4 registro ou log que não se lê ou não se grava. O `#` muda se o texto ou as
   opções mudam e se a pergunta é solta e refeita; renovar só o prazo não o muda. O `#` da visão pública (sem `--operator`)
   não fecha nada. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
+- **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
+  recomendada:
+
+  ```json
+  {"card": "SAC-9", "options": [
+    {"label": "Publicar já", "effect": "Sai hoje, sem a revisão", "recommended": true},
+    {"label": "Esperar", "effect": "Sai amanhã, depois da revisão"}]}
+  ```
+
+  São de 2 a 4 opções e no máximo uma recomendada. O rótulo vai até 40 caracteres, o efeito até 200 e a pergunta até 300, sem
+  controle nem invisível. `card` e `recommended` são opcionais, e chave a mais é recusada (rc 2). Na visão do operador, o item
+  `ask` ganha `options`, na ordem do arquivo, e `card`:
+
+  ```json
+  {"id": "528dae4ede0075d1", "kind": "ask", "station": "sessions/hub", "since": "2026-12-27T15:00:00Z", "state": "open",
+   "label": "Quando publicar?", "card": "SAC-9", "options": [
+     {"id": "opt-1", "label": "Publicar já", "effect": "Sai hoje, sem a revisão", "recommended": true},
+     {"id": "opt-2", "label": "Esperar", "effect": "Sai amanhã, depois da revisão", "recommended": false}]}
+  ```
+
+  - **Ausência:** sem opções estruturadas, `options` e `card` não saem. A visão pública nunca os leva. O leitor que recusa campo
+    desconhecido precisa aceitar os dois **antes** de alguém usar o `--options-file`.
+  - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, o `id` da opção (`opt-1`) ou o rótulo. O `#` cobre a pergunta, os
+    rótulos, os efeitos, a recomendada, o card e a ordem: mudou um deles, a resposta antiga é recusada.
+  - **Onde fica:** na 2ª linha do arquivo da reserva, que some com ela. No fechamento, vai à 7ª coluna do `resolved.log`.
+    Renovar ou assumir sem `--question` mantém as opções; com pergunta nova, valem só as novas.
 - **Limites do `answer`:** quem apaga o `resolved.log` zera a conta que separa uma pergunta da anterior de mesmo texto. O sal com
   outro nome apontando para ele (hardlink), ou numa pasta aberta a outros usuários, é aceito sem aviso.
   - **Só a cena com `--operator` serve para responder.** O `#` das outras não fecha nada.
