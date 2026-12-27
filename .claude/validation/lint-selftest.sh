@@ -91250,9 +91250,9 @@ list-stage-homes~scene_work.py~dict(slow.get("homes") or {}), spots~{}, spots
 list-stage-homes~scene_work.py~            if len(mine) != 1:~            if len(mine) != 1 and not (mine := set(sorted(found)[:1])):
 list-stage-homes~scene_work.py~if station in stations} & set(found)~} & set(found)
 list-stage-homes~scene_work.py~os.path.realpath(os.path.dirname(common) if common else path)~os.path.realpath(path)
-list-stage-homes~scene_work.py~            except OSError:\n                self.blind += 1~            except OSError:\n                pass
+list-stage-homes~scene_work.py~                self.blind += 1~                pass
 list-stage-homes~scene_work.py~self.blind = 0 if whole else 1~self.blind = 0
-list-stage-torn~scene_work.py~"unmeasured" if not cycles.cards else ~
+list-stage-torn~scene_work.py~"unmeasured" if not cycles.read else ~
 list-stage~scene_work.py~"validate-task", "work", "task-check", "pre-pr", "pr", "done"),~"work", "validate-task", "task-check", "pre-pr", "pr", "done"),
 deliv-day~scene_work.py~BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))~BRASILIA = _dt.timezone.utc
 deliv-day~scene_work.py~{known})-([1-9]~[A-Z]+)-([1-9]

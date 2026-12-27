@@ -524,22 +524,25 @@ class CycleHomes:
     é uma casa; a worktree conta como o checkout principal dela (`read_slow`). Casa sem a pasta `_cycle` é casa sem ciclo."""
 
     def __init__(self, core, slow, spots, whole):
-        self.homes, self.spots, self.cards = dict(slow.get("homes") or {}), spots, {}
+        self.core, self.homes, self.spots, self.read, self.cards = core, dict(slow.get("homes") or {}), spots, 0, {}   # cards: {id: [casas]}
         if core.checkout:
             self.homes[core.repo] = core.checkout
         self.blind = 0 if whole else 1   # sem o registro inteiro, pode haver casa que não se viu
         for home in set(self.homes.values()):
             try:
-                self.cards[home] = {n[:-5] for n in os.listdir(self.folder(home, core)) if n.endswith(".json")}
+                names = os.listdir(self.folder(home))
             except FileNotFoundError:
-                self.cards[home] = set()
+                names = ()
             except OSError:
                 self.blind += 1
-        self.core = core
+                continue
+            self.read += 1
+            for name in names:
+                if name.endswith(".json"):
+                    self.cards.setdefault(name[:-5], []).append(home)
 
-    @staticmethod
-    def folder(home, core):
-        return home == core.checkout and os.environ.get("CYCLE_STATE_DIR") or os.path.join(home, ".claude", "sessions", "_cycle")
+    def folder(self, home):
+        return home == self.core.checkout and os.environ.get("CYCLE_STATE_DIR") or os.path.join(home, ".claude", "sessions", "_cycle")
 
     def of(self, refs, station):
         """(pasta, id, False) do ciclo do card, que responde por qualquer das `refs`, na ordem; (None, None, False) sem ciclo.
@@ -547,13 +550,13 @@ class CycleHomes:
         Em duas casas ou mais vale a do posto; se ele não aponta uma só, (None, None, True): não se adivinha.
         O id sai da listagem da pasta: texto de fora nunca vira caminho.
         """
-        found = {home: ref for home, names in self.cards.items() if (ref := next((r for r in refs if r in names), None))}
+        found = {home: ref for ref in reversed(refs) for home in self.cards.get(ref, ())}   # a primeira das `refs` vence
         if len(found) > 1:
             mine = {self.homes.get(repo) for repo, stations in self.spots.items() if station in stations} & set(found)
             if len(mine) != 1:
                 return None, None, True
             found = {home: found[home] for home in mine}
-        return next(((self.folder(home, self.core), ref, False) for home, ref in found.items()), (None, None, False))
+        return next(((self.folder(home), ref, False) for home, ref in found.items()), (None, None, False))
 
 
 class Cycles:
@@ -1057,17 +1060,18 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
     cycles, torn, doubt = places.cycles, 0, 0
     for key, c in rows.items():   # o card só declarado, que nenhuma das duas fontes trouxe, não é desta lista
         stations, told, known = places.of({key} | names.get(key, set()), c)
-        folder, ran, unsure = cycles.of([key[0], *sorted(ref for ref, _ in names.get(key, ()))], stations[0] if len(stations) == 1 else None)   # o ciclo pode ter corrido pelo id local
+        station = stations[0] if len(stations) == 1 else None
+        folder, ran, unsure = cycles.of([key[0], *sorted(ref for ref, _ in names.get(key, ()))], station)   # o ciclo pode ter corrido pelo id local
         stage = places.reader.cycles.stage(folder, ran) if ran else None
         torn, doubt = torn + (bool(ran) and stage is None), doubt + unsure
         items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
-                      "priority": c["priority"], "station": stations[0] if len(stations) == 1 else None, "since": told or c["since"], "url": card_url(c["url"], provider),
+                      "priority": c["priority"], "station": station, "since": told or c["since"], "url": card_url(c["url"], provider),
                       **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage} if stage else {})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
-    cycle = {"id": "cycle", "status": "unmeasured" if not cycles.cards else "degraded" if torn or doubt or cycles.blind else "measured",
-             "as_of": pulse._iso(now).replace("+00:00", "Z") if cycles.cards else None,
+    cycle = {"id": "cycle", "status": "unmeasured" if not cycles.read else "degraded" if torn or doubt or cycles.blind else "measured",
+             "as_of": pulse._iso(now).replace("+00:00", "Z") if cycles.read else None,
              **({"unreadable": torn} if torn else {}), **({"ambiguous": doubt} if doubt else {})}
     return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader), cycle], "items": items,
             "total": len(items) if main_whole and kg_whole else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
