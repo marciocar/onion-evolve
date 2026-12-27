@@ -353,12 +353,17 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     A lista de sessões e a posse são lidas em segundo plano: até a primeira leitura chegar, valem as linhas delas.
   - **`stage` (opcional, SAC-1704):** a etapa do ciclo que o card **deve** agora, a primeira ainda não aceita: `collect`, `refine`,
     `start`, `task`, `validate-task`, `work`, `task-check`, `pre-pr`, `pr` ou `done`. É a lista do `engineer-cycle.sh`, e a bancada a
-    compara com o `describe-json` dele. Vem do estado que o motor grava no checkout principal (`.claude/sessions/_cycle/<CARD>.json`),
-    e só o nome da etapa sai dali. Card sem ciclo gravado não leva o campo, que nunca é suposto.
+    compara com o `describe-json` dele. Vem do estado que o motor grava em `.claude/sessions/_cycle/<CARD>.json`,
+    no checkout do core ou no de outro repo do registro de posse, e só o nome da etapa sai dali. A worktree conta como o checkout
+    principal dela. Com ciclo em mais de um repo, vale o do repo do posto do card; se o posto não aponta um só, o campo não sai.
+    Card sem ciclo gravado não leva o campo, que nunca é suposto. Com ciclo num repo só, vale esse, também para o `KG-<n>`, que cada
+    armazém numera por si: o mesmo número noutro repo pode ser outro card.
     **`done` tem duas leituras:** o PR foi aceito e falta o merge, ou o ciclo já fechou e o card segue aberto. O campo não as separa.
-    A conta mora numa função só, `cycle_stage` (`scene_work.py`).
+    A conta mora numa função só, `cycle_stage`, e a escolha da pasta noutra, `CycleHomes.of` (`scene_work.py`).
   - **A fonte `cycle`:** `degraded` com `unreadable`, o número de cards da lista cujo ciclo gravado não se lê ou tem forma
-    desconhecida (eles saem sem `stage`); `unmeasured` se a pasta dos ciclos não existe ou não se lê. Não mexe no `total` nem no
+    desconhecida (eles saem sem `stage`), ou com `ambiguous`, o número de cards com ciclo em mais de um repo e sem posto que decida. Também
+    `degraded` se uma pasta de ciclos existe e não se lê, ou se o registro de posse não se leu inteiro; `unmeasured` se nenhuma se
+    lê. Checkout sem a pasta não é falha. Não mexe no `total` nem no
     `as_of` de fora.
   - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https`, no endereço do provider ativo e sem aspas, `<`, `>`, espaço ou barra invertida; senão `null`.
   - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
