@@ -46,7 +46,7 @@
 # Saída: 0 entrou/listou/ensaiou · 2 uso, ou pasta de conversas ilegível · 3 não entra daqui (interativa fora do tmux, mais de um terminal na sessão
 # tmux atual, link
 # alheio no --install; no --install-tmux, as recusas do instalador) · 4 tmux
-# ou claude ausente · 5 nada achado, ou ambíguo. Na reabertura, o rc é o do session-open.
+# ou claude ausente, ou a sessão reaberta morreu ao nascer · 5 nada achado, ou ambíguo. Na reabertura, o rc é o do session-open.
 # Para achar e entrar, só lê o estado: `tmux -L <s> ls|has-session` e `claude agents --json`. Escreve só nas instalações
 # (o link em ~/.local/bin; uma linha a mais no ~/.tmux.conf e o source-file nos servidores vivos). Nunca mata nada, nunca para sessão.
 # Bancada: run_onion_attach_selftests (lint-selftest.sh).

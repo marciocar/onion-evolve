@@ -83412,8 +83412,13 @@ SO_TMUX
   _so_cap7() { local r; r="$(_so_run "$1" myrepo --no-attach)"; SO_WHY="$(tr '\t' ' ' <<< "${r}") · $(tr '\n' '|' < "${sb}/tlog")"
     [ "${r%%$'\t'*}" = 0 ] && grep -qF 'sem teto de memória' <<< "${r}" && ! grep -qF 'teto de memória da sessão' <<< "${r}" \
       && grep -qF -- "-c ${HM}/myrepo ${sb}/claude --resume 11111111-aaaa" "${sb}/tlog"; }
-  _so_case "(cap7) sem systemd de usuário: abre sem o prefixo e diz" _so_cap7 'if ! timeout 10 "${run[@]}" true >/dev/null 2>&1; then' 'if false; then'
+  _so_case "(cap7) sem systemd de usuário: abre sem o prefixo e diz" _so_cap7 'if ! timeout 10 "${run[@]}"' 'if false && ! timeout 10 "${run[@]}"'
   _so_case "(cap8) a falta de teto sai dita" _so_cap7 '    say "session-open: ⚠️ sem teto' '    : "session-open: ⚠️ sem teto'
+  # (cap8b) o systemd diz sim, mas o limite não vale (controlador de memória ausente): abre sem teto e diz
+  mkdir -p "${sb}/sd-fake"; printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "${sb}/sd-fake/systemd-run"; chmod +x "${sb}/sd-fake/systemd-run"
+  _so_cap8b() { local r; r="$(SO_SD="${sb}/sd-fake" SO_MEM=1234M _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'sem teto de memória' <<< "${r}" && ! grep -qF 'MemoryMax=' <<< "${r}"; }
+  _so_case "(cap8b) escopo que nasce sem o limite valer: diz que não há teto" _so_cap8b '&& [ "$m" = "$1" ]' '&& true'
   # (cap10) a sessão que morre ao nascer não é «criada»: rc 4 e o comando para ver o erro
   _so_cap10() { local r; r="$(SO_TDIE=1 _so_run "$1" myrepo --no-attach)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
     [ "${r%%$'\t'*}" = 4 ] && grep -qF 'morreu ao nascer' <<< "${r}" && ! grep -qF 'criada a sessão' <<< "${r}"; }
@@ -83438,7 +83443,7 @@ SO_BIG
     _so_case "(cap9) prova real: o processo que estoura morre e a sessão segue" _so_cap9 ' -p OOMPolicy=continue --)' ' -p OOMPolicy=stop --)'
     mv "${sb}/claude-bak" "${sb}/claude"
   # NÃO É SKIP: sem systemd de usuário não há escopo a provar, e o que o abridor faz ali é (cap7)
-  else record_pass "session-open: (cap9) sem systemd de usuário aqui: o abridor abre sem teto e diz, provado em (cap7)"; fi
+  else record_pass "session-open: (cap9) PROVA REAL NÃO RODOU, sem systemd de usuário aqui: só vale o (cap7), o abridor abre sem teto e diz"; fi
   rm -f "${HM}/myrepo/.mcp.json"
   # (a3) dois transcripts com o nome, bem separados no tempo: escolhe o MAIS RECENTE e diz qual
   _so_a3() { local r; r="$(SO_TSESS="" _so_run "$1" repoA --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
