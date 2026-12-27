@@ -2,7 +2,8 @@
 branch: feat/sac-1671-session-memory-cap
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 3728a4c92290b26e622567ae2e806c180a6a65ef51f51e35674d79ac1772bf67
+reviewed_code_sha256: d3b8191d4ef26440560b4b30b0e2b981fdd3f87f58f1a3a5fba3e150e15bc6f9
 reviewed_head: d91759f53d91e683c41e9b0ecdee9e335dba0a7b
 findings_total: 19
 findings_real: 19
