@@ -95,7 +95,7 @@ def pack(tsv, host, busy=False):
 
 def waiting_of(rows, repo_of):
     """[{repo, waiting}] das sessões vivas da lista REPOS, ou None sem leitura. Quem diz é o harness: `waiting`, ou a de fundo
-    `blocked`. Sem processo e sem espera não é sessão viva. Estado desconhecido é não medida: «não espera» seria invenção."""
+    `blocked`; `rows` já vem sem as mortas (drop_dead). Estado desconhecido é não medida: «não espera» seria invenção."""
     if not isinstance(rows, list) or not rows:   # quem roda isto é uma sessão ou o relógio dela: lista vazia é leitura ruim
         return None
     out = []
@@ -119,10 +119,13 @@ def waits(now):
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "utils", "scene"))
     import scene_calls   # só na origem: o recebedor é uma cópia sozinha deste arquivo
     live = scene_calls.live_sessions(now)
+    rows, torn = scene_calls.drop_dead(live[1]) if live else (None, 0)
+    if torn:      # uma espera que não deu para julgar: a leitura inteira é não medida
+        rows = None
     source, items = scene_calls.read_asks(now)
     # vencida também está sem resposta; a leitura com pergunta torta não serve de conta
     asks = len(items) if source["status"] == "measured" and len(items) <= MAX_ASKS else None
-    return {"v": 1, "kind": "waits", "measured_at": int(now), "sessions": waiting_of(live and live[1], scene_calls.repo_of), "asks": asks}
+    return {"v": 1, "kind": "waits", "measured_at": int(now), "sessions": waiting_of(rows, scene_calls.repo_of), "asks": asks}
 
 
 def on_time(d, now):

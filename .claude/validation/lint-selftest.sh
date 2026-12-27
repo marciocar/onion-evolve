@@ -89468,9 +89468,25 @@ elif check == "session-residue":   # permissão já dada a comando longo (busy) 
     live([sess("s1"), sess("s2", "idle", "demo-ops")]); rec("s1", "permission"); rec("s2", "question"); s, i = got(); ok = i == [("unconfirmed", SINCE, "sessions/hub")] and s["status"] == "degraded" and "a lista não: 1" in s["reason"]
 elif check == "session-dialog":   # menu aberto pela própria pessoa: a confirmar
     live([sess("s1", "waiting", waitingFor="dialog open")]); rec("s1"); ok = got()[1] == [("unconfirmed", None, "sessions/hub")]
-elif check == "session-blocked":   # a de fundo sem processo que espera entra; a que segue sozinha não; nenhuma conta como viva
-    a, b = sess("s1", state="blocked"), sess("s2", state="working"); del a["status"], b["status"]; live([a, b]); s, i = got()
-    ok = s["status"] == "measured" and "vivas: 0" in s["reason"] and i == [("open", None, "sessions/hub")]
+elif check.startswith("session-blocked"):   # a de fundo `blocked`: com processo vivo entra; sem processo é resto; processo ilegível não é resposta
+    def bg(sid="s1", **kw): r = sess(sid, kind="background", **dict({"state": "blocked", "pid": os.getpid()}, **kw)); del r["status"]; return r
+    HERE_ = [("open", None, "sessions/hub")]
+    if check == "session-blocked":
+        live([bg(), bg("s2", state="working")]); s, i = got(); ok = s["status"] == "measured" and "vivas: 0" in s["reason"] and i == HERE_
+    elif check == "session-blocked-dead":
+        import subprocess; z = subprocess.Popen(["true"]); z.wait(); none_ = bg("s3"); del none_["pid"]; live([none_, bg("s4", pid=None), bg("s5", pid=z.pid), sess("s2")]); s, i = got()
+        ok = s["status"] == "measured" and i == [] and "vivas: 1" in s["reason"]; live([none_, bg()]); ok = ok and got()[1] == HERE_
+    else:   # session-blocked-torn
+        ok = True
+        for bad in ("x", "", 0, -1, True, 1.5, [1]):
+            live([bg(pid=bad)]); s, i = got(); ok = ok and s["status"] == "degraded" and "não conheço: 1" in s["reason"] and i == []
+        real = C.LIVENESS
+        for text in (None, "exit 2", "echo x", "exit 0", "printf 'n0\\tb\\tb\\t1\\tn\\tc\\ttalvez\\n'"):   # a regra que falta, falha ou responde fora da forma
+            C.LIVENESS = os.path.join(root, "regra.sh"); os.path.exists(C.LIVENESS) and os.unlink(C.LIVENESS); text and open(C.LIVENESS, "w").write(text + "\n")
+            live([bg()]); s, i = got(); ok = ok and s["status"] == "degraded" and i == []
+        C.LIVENESS = real
+elif check == "session-shell":   # parada no prompt com comando em segundo plano: estado conhecido, viva, e não espera ninguém
+    live([sess("s1", "shell")]); rec("s1"); s, i = got(); ok = s["status"] == "measured" and "vivas: 1" in s["reason"] and i == []
 elif check == "session-list":   # a lista que falha é não medida, nunca «nenhuma sessão»
     ok = True
     for rows, rc in (([sess("s1")], 1), ({"a": 1}, 0), (None, 0)):
@@ -89772,11 +89788,11 @@ CALLSPY
   _kc_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
     cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
-    cp "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
+    cp "${REPO_ROOT}/.claude/utils/orchestration/"{maestro-ask,session-liveness}.sh "${sb}/$1/orchestration/"
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
-  for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
+  for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked session-blocked-dead session-blocked-torn session-shell \
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-unasked merge-list-missing merge-list-torn merge-list-unreadable \
@@ -89819,7 +89835,13 @@ session-residue~scene_calls.py~        elif asks and status != "idle":~        e
 session-residue~scene_calls.py~        elif asks and status != "idle":~        elif False:
 session-dialog~scene_calls.py~"unconfirmed" if r.get("waitingFor")~"open" if r.get("waitingFor")
 session-blocked~scene_calls.py~        if status:\n            alive~        if True:\n            alive
-session-blocked~scene_calls.py~r.get("state") == "blocked"~False
+session-blocked~scene_calls.py~r.get("state") == "blocked"\n        unknown~False\n        unknown
+session-blocked~scene_calls.py~    return [r for i, r in enumerate(rows) if i not in out], len(torn)~    return [r for i, r in enumerate(rows) if i not in ask], len(torn)
+session-blocked-dead~scene_calls.py~torn | {i for i, s in zip(ask, said) if s == ["dead"]}~torn
+session-blocked-torn~scene_calls.py~    if rc or len(said)~    if False and len(said)
+session-blocked-torn~scene_calls.py~not (type(pid) is int and pid > 0)~False
+session-blocked-torn~scene_calls.py~    rows, unknown = drop_dead(rows)~    rows, unknown = drop_dead(rows)[0], 0
+session-shell~scene_calls.py~"idle", "shell")~"idle")
 session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(path)~ if False else os.path.basename(path)
 session-public~scene_calls.py~        if operator:~        if True:
 session-cache~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 0.0
@@ -92214,6 +92236,13 @@ SH
       touch "${d}/agents-fail"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && [ "$(_ps_said '"sessions":null')" -ge 1 ] || echo "rc ${c}: lista que falhou não saiu como null"
       rm -f "${d}/agents-fail" "${d}/wire-waits"; echo '[]' > "${d}/agents.json"; sleep 1.1; _ps_env bash "${s}" >/dev/null
       [ "$(_ps_said '"sessions":\[\]')" = 0 ] || echo "lista vazia saiu como «ninguém espera»" ;;
+    w-morta)    # a de fundo que parou sem processo fica dias na lista do harness: não espera ninguém. A viva espera
+      printf '[{"kind":"background","sessionId":"s0","cwd":"%s","state":"blocked"},{"kind":"interactive","pid":1,"sessionId":"s1","cwd":"%s","status":"idle"}]\n' "${d}/SEGREDO-PASTA/onion-evolve" "${d}/SEGREDO-PASTA/onion-evolve" > "${d}/agents.json"
+      _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && grep -q '"sessions":\[{"repo":"onion-evolve","waiting":false}\]' "${d}/box/notebook.waits.json" || echo "rc ${c}, sessão morta: $(cat "${d}/wire-waits" 2>&1)"
+      printf '[{"kind":"background","pid":%s,"sessionId":"s0","cwd":"%s","state":"blocked"},{"kind":"interactive","pid":1,"sessionId":"s1","cwd":"%s","status":"idle"}]\n' "$$" "${d}/SEGREDO-PASTA/onion-evolve" "${d}/SEGREDO-PASTA/onion-evolve" > "${d}/agents.json"; sleep 1.1; _ps_env bash "${s}" >/dev/null
+      grep -q '"waiting":true' "${d}/box/notebook.waits.json" || echo "a de fundo viva deixou de esperar"
+      rm -f "${r}/.claude/utils/orchestration/session-liveness.sh"; sleep 1.1; _ps_env bash "${s}" >/dev/null; cp "${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" "${r}/.claude/utils/orchestration/"
+      grep -q '"sessions":null' "${d}/box/notebook.waits.json" || echo "sem a regra da casa, a leitura não saiu como null" ;;
     w-antigo)   # o recebedor sem o recado: o retrato segue, e o recado só é tentado de novo na rodada do relógio
       touch "${d}/old"; _ps_env bash "${s}" >/dev/null || c=$?; _ps_env bash "${s}" --event >/dev/null
       [ "${c}" = 0 ] && [ -s "${d}/wire" ] && [ "$(_ps_said waits)" = 1 ] || echo "rc ${c}, $(_ps_said waits) recados"
@@ -92259,7 +92288,7 @@ SH
   if grep -qF "SUM=$(sha256sum < "${REPO_ROOT}/ops/pulse-share.py" | cut -d' ' -f1) " "${REPO_ROOT}/ops/pulse-share-setup.sh"; then
     record_pass "pulse_send: a soma do instalador é a do recebedor"
   else record_fail "pulse_send: soma" "ops/pulse-share-setup.sh traz outra soma no SUM="; fi
-  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha w-envia w-espera w-pulso w-igual w-nulo w-antigo w-rede; do
+  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha w-envia w-espera w-pulso w-igual w-nulo w-morta w-antigo w-rede; do
     _out="$(_ps_case "${_case}" 2>&1)"
     if [ -z "${_out}" ]; then record_pass "pulse_send: (${_case})"; else record_fail "pulse_send: (${_case})" "$(tr '\n' ' ' <<< "${_out}")"; fi
   done
@@ -92282,6 +92311,8 @@ o recado durante a espera~w-espera~pulse-send.sh~WAITS_EVERY ))"; waits_now~WAIT
 o recado durante o pulso~w-pulso~pulse-send.sh~while kill -0 "$pulse" 2>/dev/null; do~while false; do
 o silêncio sem mudança~w-igual~pulse-send.sh~  [ "$said" != "$prev" ] ||~  true ||
 a renovação do recado~w-igual~pulse-send.sh~ || [ $(( $(date +%s) - at )) -ge "$WAITS_RENEW" ]~
+a sessão morta~w-morta~pulse-share.py~scene_calls.drop_dead(live[1]) if live~(live[1], 0) if live
+a espera sem julgamento~w-morta~pulse-share.py~    if torn:~    if False:
 a memória do recebedor antigo~w-antigo~pulse-send.sh~: > "$DIR/waits-old"~:
 a nova tentativa no relógio~w-antigo~pulse-send.sh~[ "$EVENT" = 1 ] || rm -f -- "$DIR/waits-old"~true
 o recado que não chegou~w-rede~pulse-send.sh~    0:ok) printf~    *) printf

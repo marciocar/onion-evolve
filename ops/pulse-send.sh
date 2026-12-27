@@ -95,7 +95,8 @@ if [ "$EVENT" = 1 ]; then flock 9; else flock -n 9 || { echo "· já há uma rod
 # O relógio só roda código revisado. O pulso confere a branch e as peças dele; as do envio são conferidas aqui: sem mudança
 # por commitar, e nenhum commit que a origin/main não tenha.
 if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then
-  git -C "$REPO" diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh .claude/utils/scene .claude/utils/orchestration/maestro-ask.sh \
+  git -C "$REPO" diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh .claude/utils/scene \
+    .claude/utils/orchestration/maestro-ask.sh .claude/utils/orchestration/session-liveness.sh \
     || fail 4 "peça do envio com mudança por commitar"
   git -C "$REPO" merge-base --is-ancestor HEAD "origin/$BATON_SNAPSHOT_REQUIRE_BRANCH" || fail 4 "há commit fora da origin/$BATON_SNAPSHOT_REQUIRE_BRANCH"
 fi

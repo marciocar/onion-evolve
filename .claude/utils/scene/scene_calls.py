@@ -56,6 +56,7 @@ import adapter_baton_pulse as pulse  # noqa: E402
 import scene_lint  # noqa: E402
 
 ASK_TOOL = os.path.join(HERE, "..", "orchestration", "maestro-ask.sh")
+LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")   # a regra única de «sessão viva»
 ASK_HEADER = ["key", "owner", "session", "since", "deadline", "state", "question"]
 ASK_STATES = {"viva": "open", "vencida": "unconfirmed"}
 # O cabeçalho do decide-census.sh --tsv --measure; a bancada compara os dois. Mudou lá, muda aqui no mesmo PR.
@@ -70,7 +71,7 @@ WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input"
 # sessão descartável com uma AskUserQuestion aberta: `busy` aos 4 s, e {"status": "waiting", "waitingFor": "input needed"}
 # aos 8 s; fora da espera a chave waitingFor não vem. O texto dela para permissão não foi medido: é texto livre, e só vai
 # ao `label`, que a visão pública não leva.
-LIVE_STATUS = ("busy", "waiting", "idle")
+LIVE_STATUS = ("busy", "waiting", "idle", "shell")   # shell: parada no prompt, com comando dela em segundo plano (visto em 2026-12-27)
 BG_ENDED = ("done", "failed", "stopped")
 BG_STATES = ("working", "blocked", *BG_ENDED)
 SESSIONS_TTL = 10.0       # segundos: cada leitura sobe um processo do claude, e a página pergunta sem parar
@@ -380,6 +381,27 @@ def live_sessions(now, config=None):
     return (now, rows) if isinstance(rows, list) else None
 
 
+def drop_dead(rows):
+    """(as linhas sem as mortas, quantas não deu para julgar). O harness guarda por dias a de fundo `blocked` cujo processo já
+    saiu, e ela não espera ninguém. Quem decide é a regra única da casa; pid ilegível, ou a regra ausente, não é resposta."""
+    ask = [i for i, r in enumerate(rows) if isinstance(r, dict) and not r.get("status") and r.get("state") == "blocked"]
+    if not ask:
+        return rows, 0
+    pids = [rows[i].get("pid") for i in ask]
+    torn = {i for i, pid in zip(ask, pids) if pid is not None and not (type(pid) is int and pid > 0)}
+    said, rc = [], 1
+    try:
+        p = subprocess.run(["bash", LIVENESS, "classify", "-"], capture_output=True, text=True, timeout=SESSIONS_TIMEOUT, input=json.dumps(
+            [{"sessionId": f"n{i}", "kind": str(rows[i].get("kind")), "state": "blocked", "pid": pid} for i, pid in zip(ask, pids)]))
+        said, rc = [ln.split("\t")[6:7] for ln in p.stdout.splitlines()], p.returncode
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    if rc or len(said) != len(ask) or any(s not in (["live"], ["dead"]) for s in said):
+        torn = set(ask)
+    out = torn | {i for i, s in zip(ask, said) if s == ["dead"]}
+    return [r for i, r in enumerate(rows) if i not in out], len(torn)
+
+
 def session_id(row):
     sid = row.get("sessionId") or row.get("id") if isinstance(row, dict) else None
     return sid if isinstance(sid, str) and sid else None
@@ -684,7 +706,8 @@ def read_sessions(now, reader=None):
     if live is None:
         return _source("session", "unmeasured", "a lista de sessões vivas não pôde ser lida"), []
     at, rows = live
-    items, alive, missing, parked, unknown, clash, rest = [], 0, 0, 0, 0, 0, 0
+    rows, unknown = drop_dead(rows)
+    items, alive, missing, parked, clash, rest = [], 0, 0, 0, 0, 0
     for r in rows:
         if not isinstance(r, dict):
             unknown += 1
