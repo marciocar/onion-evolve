@@ -39,9 +39,12 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
   - com --operator e página aberta, o "work" não espera o pulso (KG-vps-762, scene_live.py): o GitHub é perguntado a cada 30 s por repo com
     posto, com If-None-Match, e os cards são relidos quando o tm.sh avisa. Sem --operator, nenhuma chamada externa.
+  - /api/work/cards[?sig=<rev>] (SAC-1696) traz a lista única dos cards abertos, com ou sem posto, das leituras que o "work" já faz: aqui
+    nada pergunta ao provider. Com a sig igual, sai {"same": true, "age_s": N, "ages": {fonte: N}}. Sem --operator, e na --demo, a rota
+    não existe: é o 404 de qualquer caminho desconhecido, e nada é lido.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
-/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
+/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards (só com --operator); qualquer outro caminho dá 404.
 """
 import gzip
 import hashlib
@@ -110,6 +113,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         import scene_live   # só aqui: sem --operator, nem o módulo que chama o GitHub é carregado
         work_reader.live = scene_live.Live(work_reader.core)
     if work_reader:
+        work_reader.provider = scene_work.provider_id(work_reader.core)
         work_reader.sessions = live_reader   # o card declarado só conta com a sessão viva: as mesmas listas, sem outra leitura
     last_live = [None]
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
@@ -120,14 +124,14 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         body["rev"] = hashlib.sha256(_json_bytes(body, sort_keys=True)).hexdigest()[:16]
         return body
 
-    def state_payload(calls=True):
+    def state_payload(calls=True, notes=None):
         try:
             now, live = time.time(), None   # uma hora só: a lista não pode vencer entre a leitura e a resolução
             if live_reader and calls:   # fora da trava: a primeira leitura pode levar 1 s
                 live = last_live[0] = live_reader(now)
             live = live or last_live[0]   # o /api/scene não lê a lista: usa a do último estado, para as duas rotas darem a mesma cena
             with lock:
-                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, now=now, memory=memory, live=live)
+                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, now=now, memory=memory, live=live, notes=notes)
         except Exception as exc:  # noqa: BLE001
             # Falha do adaptador não derruba a rota (KG-76): o .meta fora de UTF-8 levantava UnicodeDecodeError aqui e
             # o socketserver fechava a conexão sem resposta. Hoje o adaptador trata esse caso; esta rede pega o próximo
@@ -301,6 +305,13 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                     payload["calls_ages"] = calls_ages
                     if operator:   # sem ele, a resposta curta é a que o visor já lia
                         payload["work_ages"] = work_ages
+                return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
+            if url.path == "/api/work/cards" and work_reader:   # sem --operator, cai no 404 de qualquer caminho
+                now, notes = time.time(), []
+                payload = scene_work.card_list(scene, state_payload(False, notes), work_reader, now, notes)
+                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
+                    payload = {"same": True, "age_s": scene_work.list_age(payload["as_of"], now),
+                               "ages": {s["id"]: scene_work.list_age(s["as_of"], now) for s in payload["sources"]}}
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

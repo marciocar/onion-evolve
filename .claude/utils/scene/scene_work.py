@@ -36,11 +36,14 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
     declaração sem renovação há mais de 24 h venceu: não é trabalho em curso, e o card fica com o dono do título.
     `declared.seats` diz, por ator com sessão viva nesta máquina, `declared` (há uma em dia), `unmeasured` (faltou ler uma lista de
     sessões ou um registro), `expired` (só há vencida) ou `undeclared` (sem card declarado). Nunca se adivinha por ramo, pasta ou ciclo. Fica num campo próprio, e não no item, porque quem lê recusa item com campo que não conhece;
-  - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo.
+  - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo;
+  - a lista única dos cards abertos (`card_list`, SAC-1696) sai da mesma leitura e da mesma regra de posto, sem o corte por posto.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
+import copy
 import datetime as _dt
+import functools
 import glob
 import hashlib
 import importlib.util
@@ -53,6 +56,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -65,6 +69,12 @@ OWNERSHIP = os.path.join(HERE, "..", "orchestration", "ownership.sh")
 QUOTA_FALLBACK = os.path.join(HERE, "..", "task-manager", "quota-fallback.py")
 WORK_NOW = os.path.join(HERE, "..", "task-manager", "work_now.py")
 LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")
+ENV_CHECK = os.path.join(HERE, "..", "task-manager", "env-check.sh")
+CARD_HOSTS = {"linear": "linear.app", "clickup": "app.clickup.com"}   # onde mora o card de cada provider que lista cards
+URL_MAX = 500
+SOON_S, SOON_WAIT = 2.0, 0.15   # segundos: a lista única relê as sessões vivas depois do 1º, e espera a primeira leitura até o 2º
+LANES = ("in_progress", "ready", "waiting")
+_clean = functools.lru_cache(8192)(calls.clean)   # a lista única limpa centenas de títulos a cada pedido, quase sempre os mesmos
 KINDS = ("card", "pr", "merge")
 READY_MAX = MERGED_MAX = 3    # por posto; o total diz o resto
 DAY_S = 86400
@@ -178,12 +188,18 @@ class Core:
 
     def is_source(self):
         """Sem carimbo .onion-version, é a fonte (a convenção do pulso)."""
+        return self.role()[0]
+
+    def role(self):
+        """(é a fonte?, o carimbo se leu ou não existe?)."""
         try:
             text = _read(os.path.join(self.checkout, ".claude", ".onion-version"))[1].decode("utf-8")
             role = re.search(r'^\s*role:\s*"?([a-z-]+)', text, re.M)
-            return bool(role) and role.group(1) == "source"
-        except (OSError, UnicodeDecodeError):
-            return True
+            return bool(role) and role.group(1) == "source", bool(role)
+        except FileNotFoundError:
+            return True, True
+        except (OSError, UnicodeDecodeError, TypeError):   # TypeError: sem checkout
+            return True, False
 
 
 # ── cards ──
@@ -229,6 +245,7 @@ def parse_cards(raw, today):
         prio = it.get("priority")
         cards.append({"ref": ref, "uuids": {u for u in (it.get("id"), it.get("delivery_uuid")) if isinstance(u, str)}, "title": title, "closed": kind in CLOSED_TYPES,
                       "owners": {o.strip().lower() for o in re.split(r"[/,]", owner.group(1)) if o.strip()} if owner else set(),
+                      "url": it.get("url"), "priority": prio if type(prio) is int and 0 <= prio <= 4 else None,
                       "lane": lane, "prio": prio if isinstance(prio, int) and 1 <= prio <= 4 else 5,   # 0 é «sem prioridade»
                       "since": _iso_z(it.get("startedAt")) if kind == "started" else None, "born": _iso_z(it.get("createdAt")) or "~"})
     return {"cards": cards, "bad": bad, "truncated": bool(data.get("truncated")), "unreadable": len(data.get("unreadable") or [])}
@@ -260,15 +277,23 @@ def _gaps(part):
                                  (part["unreadable"], f"{part['unreadable']} card(s) ilegível(is) no armazém")) if n]
 
 
-def provider_cards(core, files, now, today, live=None):
+def provider_parts(core, files, today, live=None):
+    """[(faixa, título, hora, leitura)] das duas listas do provider, cada uma do cache do pulso ou do aviso; a leitura é None se faltou."""
+    parts = []
+    for name, lane, title in (("wip-cache", "in_progress", "em andamento"), ("backlog-cache", "ready", "prontos")) if core.common else ():
+        mtime, part = files(core.cache(name), today)
+        if live and (mtime is None or mtime - CARD_SLACK <= live["at"]):   # o aviso do tm.sh trouxe leitura mais nova
+            mtime, part = live["at"], live[name]
+        parts.append((lane, title, mtime, part))
+    return parts
+
+
+def provider_cards(core, parts, now):
     """(fonte, cards das duas faixas, faixas medidas por inteiro, tudo que o provider tem)."""
     if not core.common:
         return _source("card", "unmeasured", "não sei de que repo é o cache: suba com --repo"), [], set(), []
     every, whole, cards, worst, reasons, stamps = [], set(), [], [], [], []
-    for name, lane, title in (("wip-cache", "in_progress", "em andamento"), ("backlog-cache", "ready", "prontos")):
-        mtime, part = files(core.cache(name), today)
-        if live and (mtime is None or mtime - CARD_SLACK <= live["at"]):   # o aviso do tm.sh trouxe leitura mais nova
-            mtime, part = live["at"], live[name]
+    for lane, title, mtime, part in parts:
         if part is None:
             reasons.append(f"os {title} não foram medidos")
             worst.append("degraded")
@@ -330,6 +355,18 @@ def read_registry(core):
     return {folder(r): r[2] for r in rows if r[2].startswith("/")}, [({r[0].lower(), folder(r).lower()} - {""}, r[1]) for r in rows]
 
 
+def members_whole(core):
+    """O members.yaml se lê e tem membros, e a lista privada, se existe, é das que o ownership.sh aceita? Ele responde rc 0 sem elas."""
+    private = os.environ.get("ONION_PRIVATE_OWNERS_FILE") or os.path.expanduser("~/.config/onion/private-owner-sessions.tsv")
+    try:
+        if os.path.exists(private) and (not os.path.isfile(private) or not os.access(private, os.R_OK) or os.stat(private).st_mode & 0o077):
+            return False
+        data = scene_lint.load_yaml(os.path.join(core.checkout, "docs/evolution/federation/members.yaml"))
+        return isinstance(data, dict) and isinstance(data.get("members"), list) and bool(data["members"])
+    except Exception:  # noqa: BLE001  (o erro do YAML é de outro módulo; aqui só interessa que não se leu)
+        return False
+
+
 def owned_repos(owners, seats):
     """{posto: [nomes de cada repo dele]}: os repos sem posto cuja sessão dona registrada tem um. Dona ambígua não vale."""
     own, by_name = {}, {name.lower(): name for name in seats}
@@ -381,11 +418,12 @@ def read_slow(core, now=None):
     now = now if now is not None else time.time()
     if not core.common:
         return {"at": now, "paths": None, "local": None, "logs": {}}
+    whole = members_whole(core)   # antes de ler: o arquivo que se estraga no meio não passa por inteiro
     paths, owners = read_registry(core)
     known = {**(paths or {}), core.repo: core.checkout}
     raw = _run([sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    return {"at": now, "paths": paths, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
+    return {"at": now, "paths": paths, "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
             "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
 
 
@@ -420,13 +458,52 @@ class SlowCache:
             return self.last[1], "" if self.last[1] else FAILED
 
 
+class Soon:
+    """As sessões vivas para a lista única: relidas em segundo plano, porque julgar uma lista nova sobe um processo.
+
+    Responde com a última leitura. Sem nenhuma, ou acima de SLOW_TTL, espera a nova até SOON_WAIT; não veio, é «não li».
+    """
+
+    def __init__(self, read, clock=time.monotonic):
+        self.read, self.clock, self.lock, self.last, self.run = read, clock, threading.Lock(), None, None
+
+    def _read(self, started, done):
+        value = {}, False
+        try:
+            value = self.read(time.time())
+        finally:
+            with self.lock:
+                self.last, self.run = (started, value), None
+            done.set()
+
+    def __call__(self, now=None):
+        with self.lock:
+            if self.run is None and (self.last is None or self.clock() - self.last[0] >= SOON_S):
+                self.run = threading.Event()
+                threading.Thread(target=self._read, args=(self.clock(), self.run), daemon=True).start()
+            run, old = self.run, self.last is None or self.clock() - self.last[0] >= SLOW_TTL
+        if run and old:
+            run.wait(SOON_WAIT)
+        with self.lock:
+            return self.last[1] if self.last and self.clock() - self.last[0] < SLOW_TTL else ({}, False)
+
+
 class Reader:
     """O que o servidor guarda entre pedidos. `live` são os avisos (scene_live.Live), que só o servidor do operador liga."""
 
     def __init__(self, repo=None):
         self.core, self.files, self.live = Core(repo), Files(), None
         self.slow = SlowCache(lambda: read_slow(self.core))
+        self.good, self.soon, self.provider = {}, Soon(self.alive), None   # da lista única: a última leitura boa de cada parte, e o nome do provider
+        self.heard, self.unnamed = None, False   # a hora da última leitura inteira das sessões vivas; ela trouxe linha sem id?
         self.sessions, self.judged = None, {}   # o scene_calls.LiveStates do servidor; {pasta de config: (hora da lista, vivas)}
+
+    def keep(self, name, at, value):
+        """(hora, leitura, falhou?): a leitura de agora, ou a última boa se ela faltou."""
+        if value is not None:
+            self.good[name] = at, value
+            return at, value, False
+        return (*self.good.get(name, (None, None)), True)
 
     def alive(self, now):
         """({id: pasta} das sessões vivas desta máquina, todas as listas foram lidas?)."""
@@ -435,7 +512,7 @@ class Reader:
                 [(d, lambda at, d=d: calls.live_sessions(at, d)) for d in (None, *calls.config_dirs())]
         except (OSError, ValueError):
             return {}, False
-        found, whole = {}, True
+        found, whole, hours, unnamed = {}, True, [], False
         for path, read in lists:
             got = read(now) if calls.folder_readable(path) else None
             if got and self.judged.get(path, (None,))[0] != got[0]:   # a mesma lista não se julga duas vezes
@@ -443,6 +520,11 @@ class Reader:
             live = self.judged[path][1] if got else None
             whole = whole and live is not None
             found.update(live or {})
+            hours += [got[0]] if live is not None else []
+            unnamed = unnamed or bool(got) and not all(map(calls.session_id, got[1]))
+        self.unnamed = unnamed
+        if whole and hours:
+            self.heard = min(hours)
         return found, whole
 
 
@@ -475,14 +557,16 @@ def card_key(ref, repo):
     return ref, repo if ref.startswith("KG-") else None
 
 
-def declarations(reader, here, now):
-    """({chave do card: {repo: {since, renewed, late}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`."""
+def declarations(reader, here, now, reads=None):
+    """({chave do card: {repo: {since, renewed, late}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`.
+
+    Com `here` None (a lista única), os de todas as sessões vivas; o repo None é o da sessão cuja pasta não se leu."""
     work, (alive, whole) = registry(), reader.alive(now)
-    cards, manned, blind = {}, set(), set() if whole and work else set(here)
+    cards, manned, blind = {}, set(), set() if whole and work else set(here or ())
     limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for sid, cwd in alive.items():
-        repo = calls.repo_of(cwd)
-        if repo not in here:
+        repo = calls.repo_of(cwd) if here is not None else calls.repo_read(cwd)
+        if here is not None and repo not in here:
             continue
         manned.add(repo)
         try:
@@ -498,6 +582,10 @@ def declarations(reader, here, now):
                 homes[repo] = {"since": c["since"], "renewed": c["renewed_at"], "late": late}
             elif old["late"] == late:      # duas sessões do posto no mesmo card
                 old.update(since=min(old["since"], c["since"]), renewed=max(old["renewed"], c["renewed_at"]))
+    if reads:
+        reads.told("sessions", whole and not reader.unnamed, reader.heard)
+        reads.told("records", bool(work) and not blind, now)
+        reads.told("folders", None not in manned, now)
     return cards, manned, blind
 
 
@@ -515,7 +603,7 @@ def away_of(repo, scene, result):
     return found
 
 
-def seats_of(scene, result):
+def seats_of(scene, result, reads=None, notes=None):
     """(postos, divididos, espelhos, de fora): {repo: (posto, ator, ids)} do posto único em que o repo conta, {repo: ids} dos
     que têm mais de um, {repo: ids} dos atores de outra máquina cujo repo conta num posto desta, e os repos que só têm posto lá."""
     repos = {((a.get("binding") or {}).get("match") or {}).get("repo") for a in scene.get("actors") or []}
@@ -536,21 +624,30 @@ def seats_of(scene, result):
             ids = sorted(i for _, i in away)
             seats[repo] = (next(iter(away))[0], next((i for i in live if i in ids), ids[0]), ids)
             remote.add(repo)
+    if reads:
+        shots = [(s["machine"], s["status"], "") for s in result["sources"].values()] if (result or {}).get("sources") else \
+            [(None, (result or {}).get("status"), ((result or {}).get("discovered") or {}).get("frozen_reason"))]
+        shots += notes or []   # o que o resolve anotou soma, não troca: ele pode ter lido bem e falhado depois
+        at = pulse._iso_to_ts(result["at"]) if (result or {}).get("at") else None
+        for name, far in (("snapshot", False), ("far-snapshot", True)):   # sem fonte desta máquina na cena, não há retrato daqui a ler
+            reads.told(name, all(status in ("measured", "stale") and not frozen for machine, status, frozen in shots if (machine is not None) == far), at)
+        reads.stale = any(status == "stale" for _, status, _ in shots)
     return seats, split, mirrors, remote
 
 
-def labels_of(scene, seats, core, paths, result, mirrors=None):
+def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False, reads=None):
     """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
     Os `owner_labels` do ator na cena se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por aquela
     regra não se soma: fica só com ele, e entra na lista de conflitos. Os do espelho do ator em outra máquina vêm por último, e
-    cedem a qualquer posto que já tenha o rótulo, também pelo `owner_labels` dele.
+    cedem a qualquer posto que já tenha o rótulo, também pelo `owner_labels` dele. Com `guess`, a linha do owners.tsv por caminho vale
+    pelo nome da pasta: é o que o registro de posse poderia ter dito, e serve só para saber que rótulos dependem dele.
     """
-    declared, ok = {}, True
+    declared, ok, torn = {}, True, False
     try:
         text = _read(os.path.join(os.path.dirname(pulse.default_tsv()), "owners.tsv"))[1].decode("utf-8")
         rows = [ln.split("\t") for ln in text.split("\n") if ln.strip() and not ln.startswith("#")]
-        declared = {r[0]: r[1] for r in rows if len(r) >= 2}
+        declared, torn = {r[0]: r[1] for r in rows if len(r) >= 2}, any(len(r) < 2 for r in rows)
     except FileNotFoundError:
         pass
     except (OSError, UnicodeDecodeError):
@@ -558,6 +655,8 @@ def labels_of(scene, seats, core, paths, result, mirrors=None):
     sids = {a["id"]: (a.get("row") or {}).get("ref") for a in (result or {}).get("actors") or []}
     extra = {a.get("id"): a.get("owner_labels") or [] for a in scene.get("actors") or []}
     source, labels = bool(core.common) and core.is_source(), {}
+    if guess:
+        paths = {os.path.basename(k): k for k in declared if k.startswith("/")}
     for repo, (_, _, ids) in seats.items():
         own = next((declared[k] for k in [*(sids.get(i) for i in ids), repo, (paths or {}).get(repo)] if k and k in declared), None)
         names = {own} if own else {repo, repo.removeprefix("onion-")} | ({"core"} if source and repo == core.repo else set())
@@ -574,6 +673,10 @@ def labels_of(scene, seats, core, paths, result, mirrors=None):
         for name in sorted({n.lower() for i in ids for n in extra.get(i, [])}):
             if labels.setdefault(name, [repo]) != [repo] and repo not in labels[name]:
                 clash.add(name)
+    if reads:
+        reads.told("labels", ok and not torn, time.time())
+        reads.told("role", bool(core.common) and core.role()[1], time.time())
+        reads.told("dispute", not clash, time.time())
     return labels, ok, sorted(clash)
 
 
@@ -631,8 +734,173 @@ def live_log(log, data):
 
 
 # ── projeção ──
-def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None):
-    """O bloco `work`. `slow` é a leitura cara já feita (linha de comando e bancada); sem ela, vale a do `reader`."""
+def homes_of(card, labels, seats):
+    """{ator: repo} dos postos do dono que o título do card nomeia."""
+    return {seats[r][1]: r for o in card["owners"] for r in labels.get(o, [])}
+
+
+def provider_id(core):
+    """O provider ativo, pelo env-check.sh (que só diz o nome); «provider» se ele não é um dos que listam cards."""
+    out = (_run(["bash", ENV_CHECK, "--provider"], core.checkout, 5) or "").strip() if core.checkout else ""
+    return out if out in CARD_HOSTS else "provider"
+
+
+def card_url(value, provider):
+    """A URL do card, só https, no endereço do provider ativo e sem aspas, «<», «>», espaço nem barra invertida; senão None."""
+    try:
+        parts = urllib.parse.urlsplit(value) if isinstance(value, str) and re.fullmatch(r"[!#-&(-;=?-\[\]-~]{1,%d}" % URL_MAX, value) else None
+        return value if parts and parts.scheme == "https" and parts.netloc == CARD_HOSTS.get(provider) else None
+    except ValueError:
+        return None
+
+
+def card_list(scene, result, reader, now=None, notes=None):
+    """A lista única dos cards abertos (SAC-1696), com ou sem posto e dono: {"rev", "as_of", "sources", "items", "total", "truncated"}.
+
+    Usa as leituras que o bloco `work` já faz: aqui nada pergunta ao provider. A fonte que falhou segue com a última leitura boa e
+    a hora dela, `degraded` (ou `stale`, se velha); sem nenhuma, `unmeasured`. O `total` é null se falta, falhou ou veio em parte
+    alguma leitura: nunca um número menor calado. O `rev` não conta a hora de leitura nenhuma. A fonte `seats` diz se o posto se sabe
+    (SeatReads). O card cujo posto a falha pode mudar sai com `station` null e `seat_unmeasured`. `notes` é o que o resolve anotou.
+    """
+    now = now if now is not None else time.time()
+    alive = reader.soon(now)   # as sessões vivas não se julgam dentro do pedido; uma leitura só, para a lista e o status falarem da mesma
+    quick = copy.copy(reader)
+    quick.alive = lambda _now: alive
+    try:
+        out = project(scene, result, None, now, operator=True, reader=quick, listing=True, notes=notes)
+    except Exception:  # noqa: BLE001  (como no work: a falha nunca passa por «zero cards»)
+        out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats")],
+               "items": [], "total": None, "truncated": False}
+    seen = [[(s["id"], s["status"]) for s in out["sources"]], out["items"], out["total"], out["truncated"]]
+    return {"rev": hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:32], **out}
+
+
+def list_age(as_of, now):
+    return None if as_of is None else max(0, int(now - _dt.datetime.fromisoformat(as_of.replace("Z", "+00:00")).timestamp()))
+
+
+def _list_source(name, reads, asked, failed, now):
+    """(fonte, está inteira?) de uma fonte da lista: `reads` são as (hora, leitura) que há, de `asked` pedidas."""
+    if not reads:
+        return {"id": name, "status": "unmeasured", "as_of": None}, False
+    torn = failed or len(reads) < asked or any(_gaps(part) for _, part in reads)
+    ages = {_aged(at, now)[0] for at, _ in reads} | ({"degraded"} if torn else set())
+    return {"id": name, "status": next(s for s in ("stale", "degraded", "measured") if s in ages),
+            "as_of": pulse._iso(min(at for at, _ in reads)).replace("+00:00", "Z")}, not torn
+
+
+class SeatReads:
+    """As leituras que decidem o posto de um card. O posto nasce NÃO medido: `seats` só é `measured` com todas as de NEEDED ditas
+    boas e nenhuma ruim. Quem lê algo novo em seats_of, labels_of ou declarations o diz aqui, com `told`: o nome que ninguém
+    conhece, se ruim, tira o posto de todo card com dono."""
+
+    NEEDED = ("snapshot", "sessions", "folders", "records", "labels", "role", "dispute", "registry")
+    NARROW = ("far-snapshot", "sessions", "folders", "records", "role", "dispute", "registry")   # o Places sabe que cards cada uma atinge
+
+    def __init__(self):
+        self.good, self.bad, self.stale = {}, set(), False
+
+    def told(self, name, ok, at=None):
+        if ok:
+            self.good[name] = at
+        else:
+            self.bad.add(name)
+
+    def everyone(self):
+        """A falha pode mudar o posto de qualquer card com dono?"""
+        return bool((self.bad | set(self.NEEDED) - set(self.good)) - set(self.NARROW))
+
+    def source(self, reader):
+        """A fonte `seats`; a leitura que falhou leva a hora da última boa."""
+        good = set(self.good) - self.bad
+        hours = [reader.keep(f"seats-{name}", self.good.get(name), name in good or None)[0] for name in {*self.NEEDED, *self.good, *self.bad}]
+        status = ("stale" if self.stale else "measured") if not self.bad and good >= set(self.NEEDED) else "degraded" if good & {"snapshot", "sessions", "labels", "registry"} else "unmeasured"
+        oldest = min((h for h in hours if h is not None), default=None)
+        return {"id": "seats", "status": status, "as_of": pulse._iso(oldest).replace("+00:00", "Z") if oldest is not None else None}
+
+
+class Places:
+    """O posto de cada card da lista única, e o que não se sabe dele. Aqui o repo com dois postos conta nos dois."""
+
+    def __init__(self, scene, result, reader, core, slow, now, notes=None):
+        self.reads, self.reader = SeatReads(), reader
+        reads = self.reads
+        seats, split, mirrors, remote = seats_of(scene, result, reads, notes)
+        self.spots = {repo: [seat[0]] for repo, seat in seats.items()}
+        self.spots.update({repo: sorted({f[0] for f in calls.places_of(repo, scene, result)} | {s for s, _ in away_of(repo, scene, result)}) for repo in split})
+        wide = {**seats, **{repo: (None, ids[0], ids) for repo, ids in split.items()}}
+        self.remote, self.repos = remote, {}
+        labels, _, clash = labels_of(scene, wide, core, slow["paths"], result, mirrors, reads=reads)
+        self.labels, self.doubted = labels, set(clash) | ({"core"} if "role" in reads.bad else set())
+        whole = slow["paths"] is not None and bool(slow.get("members_whole"))
+        reads.told("registry", whole, slow["at"])
+        if not whole:   # o rótulo que o owners.tsv dá pelo caminho da pasta depende do registro
+            guessed = labels_of(scene, wide, core, None, result, mirrors, guess=True)[0]
+            blank = labels_of(scene, wide, core, None, result, mirrors)[0]
+            self.doubted |= {name for name in {*guessed, *blank} if guessed.get(name) != blank.get(name)}
+        cards, _, _ = declarations(reader, None, now, reads)
+        self.told = {key: {repo: d for repo, d in homes.items() if not d["late"]} for key, homes in cards.items()}
+        self.unsure = self._unsure(reader, now) if "sessions" in reads.bad else set()
+        self.unseen = bool(scene.get("discover")) and "snapshot" not in reads.good   # o posto que o retrato traria pode existir
+
+    @staticmethod
+    def _unsure(reader, now):
+        """As chaves de card declaradas há menos de 24 h por sessão que não se sabe se vive."""
+        alive, work, keys = reader.alive(now)[0], registry(), set()
+        limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        try:
+            sids = set(work.sessions()) - set(alive) if work else ()
+        except (OSError, work.Fail):   # sem a lista de registros não se sabe que card é: só a fonte o diz
+            return keys
+        for sid in sids:
+            try:
+                keys |= {card_key(c["ref"], c["repo"]) for c in work.read(work.path_of(sid)) if c["renewed_at"] >= limit}
+            except (OSError, work.Fail):
+                pass
+        return keys
+
+    def of(self, keys, card):
+        """(postos, `since` da declaração ou None, o posto se sabe?) do card, que responde por qualquer das `keys`."""
+        if self.unsure & keys:
+            return [], None, False
+        told = [(repo, d["since"]) for key in keys for repo, d in self.told.get(key, {}).items()]
+        if told:
+            spots = {s for repo, _ in told if repo not in self.remote for s in self.spots.get(repo, ())}
+            known = bool(spots) or not (self.unseen or any(repo is None for repo, _ in told))
+            return sorted(spots), min(since for _, since in told), known
+        homes = {repo for owner in card["owners"] for repo in self.labels.get(owner, ())}
+        lost = "far-snapshot" in self.reads.bad and not homes - self.remote   # o dono pode ter posto na máquina que não se leu
+        if card["owners"] and (self.reads.everyone() or card["owners"] & self.doubted or lost):
+            return [], None, False
+        return sorted({s for repo in homes for s in self.spots[repo]}), None, True
+
+
+def _listed(core, provider, parts, every, local, local_at, failed, places, now):
+    """A lista, a partir do que o project() já juntou: os cards das duas fontes sem repetição, e o posto de cada um."""
+    rows, twins, names, items = {}, {}, {}, []
+    marks = {u: card_key(c["ref"], core.repo) for c in every for u in c["uuids"]}   # só o id em comum funde: título igual não prova nada
+    for c in local["cards"] if local else []:   # o local que já subiu é o do provider, também quando a sessão o declarou pelo id local
+        twins.update({card_key(c["ref"], core.repo): marks[u] for u in c["uuids"] if u in marks})
+    for key, twin in twins.items():
+        names.setdefault(twin, set()).add(key)
+    fresh = [c for c in (local["cards"] if local else []) if card_key(c["ref"], core.repo) not in twins]
+    for c in every + fresh:   # a lista em andamento vem antes: o card que mudou de faixa entre as duas vale por ela
+        if not c["closed"]:
+            rows.setdefault(card_key(c["ref"], core.repo), c)
+    for key, c in rows.items():   # o card só declarado, que nenhuma das duas fontes trouxe, não é desta lista
+        stations, told, known = places.of({key} | names.get(key, set()), c)
+        items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
+                      "priority": c["priority"], "station": stations[0] if len(stations) == 1 else None, "since": told or c["since"], "url": card_url(c["url"], provider),
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True})})
+    items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
+    main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
+    kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
+    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader)], "items": items,
+            "total": len(items) if main_whole and kg_whole else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
+
+
+def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None, listing=False, notes=None):
+    """O bloco `work`; com `listing`, só a lista única dos cards (quem a pede é o card_list). `slow` é a leitura cara já feita (linha de comando e bancada); sem ela, vale a do `reader`."""
     if demo or not operator:
         return unmeasured(calls.DEMO if demo else PUBLIC)
     now = now if now is not None else time.time()
@@ -642,7 +910,10 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
     if reader.live and (fresh_local := reader.live.cards()) and (slow["local"] is None or fresh_local["at"] >= slow["at"]):
         slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["at"])
-    local_at = slow.get("local_at", slow["at"])
+    local_at, failed = slow.get("local_at", slow["at"]), {}
+    if listing:
+        local_at, kept, failed["kg"] = reader.keep("local", local_at, slow["local"])
+        slow = {**slow, "local": kept}
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
     seats, split, mirrors, remote = seats_of(scene, result)
     labels, labels_ok, clash = labels_of(scene, seats, core, slow["paths"], result, mirrors)
@@ -656,7 +927,11 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
 
     # cards: os do provider mais os locais que ainda não subiram
     live_cards = reader.live.cards() if reader.live else None
-    card_src, cards, whole, every = provider_cards(core, reader.files, now, today, live_cards)
+    parts = provider_parts(core, reader.files, today, live_cards)
+    if listing:
+        kept = [(*p[:2], *reader.keep(p[0], *p[2:])) for p in parts]
+        parts, failed["provider"] = [p[:4] for p in kept], any(p[4] for p in kept)
+    card_src, cards, whole, every = provider_cards(core, parts, now)
     seen = {c["ref"] for c in every}, set().union(*(c["uuids"] for c in every)), {c["title"] for c in every}
     local = slow["local"]
     read_at = _dt.datetime.fromisoformat(card_src["at"]).timestamp() - CARD_SLACK if len(whole) == 2 else None   # só a lista inteira prova ausência
@@ -696,12 +971,14 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         if not c["lane"] or c["ref"] in refs:   # o card que mudou de faixa entre os dois caches vale pela em andamento, lida antes
             continue
         refs.add(c["ref"])
-        homes = {seats[r][1]: r for o in c["owners"] for r in labels.get(o, [])}
+        homes = homes_of(c, labels, seats)
         if not homes:
             lost += 1
             homeless |= c["owners"] or {"sem dono"}
         for repo in homes.values():
             by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
+    if listing:
+        return _listed(core, reader.provider or "provider", parts, every, local, local_at, failed, Places(scene, result, reader, core, slow, now, notes), now)
     if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
         card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
     elif local_status == "unmeasured" or (card_src["status"] == "measured" and (local_status != "measured" or not labels_ok or clash)):

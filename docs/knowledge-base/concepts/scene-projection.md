@@ -308,6 +308,53 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   (sem `q=0`) e corpo de 256 bytes ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary:
   Accept-Encoding`. O `/api/state` segue `no-store` e sem ETag: o polling condicional dele é o `?sig=`.
 - **Atalho.** `/index3d.html` responde 301 para `/3d`, com a query, para o link antigo não dar 404.
+- **A lista única dos cards (`GET /api/work/cards`, SAC-1696).** Só com `--operator`: sem ele, e na `--demo`, a resposta é a de rota
+  desconhecida, byte a byte, e nada é lido. Traz todos os cards abertos do provider e do armazém local (`kg`), com ou sem posto,
+  com ou sem dono. O card local que já subiu sai uma vez, pelo id do provider: só o id em comum os funde, e título igual não (o
+  `/api/state` ainda funde por título). O card só declarado por uma sessão, que nenhuma das duas fontes trouxe (o `KG-5` de outro
+  repo, por exemplo), **não** entra aqui, e segue no `/api/state`.
+
+  ```json
+  {"rev": "…", "as_of": "2026-12-27T17:24:24Z", "total": 1, "truncated": false,
+   "sources": [{"id": "linear", "status": "measured", "as_of": "2026-12-27T17:24:24Z"},
+               {"id": "kg", "status": "measured", "as_of": "2026-12-27T17:31:44Z"},
+               {"id": "seats", "status": "measured", "as_of": "2026-12-27T17:31:44Z"}],
+   "items": [{"ref": "SAC-1", "title": "[core] exemplo", "state": "in_progress", "priority": 2, "station": "sala/posto",
+              "since": "2026-12-27T15:00:00Z", "url": "https://linear.app/…"}]}
+  ```
+
+  - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
+  - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
+    donos, o repo com dois postos, duas sessões) sai `null`, e `stations` traz todos; fora disso, `stations` não sai. O card declarado
+    por sessão viva de repo sem posto na cena sai `in_progress`, com `station` null e sem marca.
+  - **`seat_unmeasured: true`:** a falha de leitura, ou a disputa, pode mudar o posto deste card. Sai com `station` null e com o estado e
+    a hora que o provider diz; nos outros cards o campo não aparece. Sem ele e sem `stations`, `station` null quer dizer «sem posto na cena».
+  - **A fonte `seats`:** o posto nasce não medido. Ela só é `measured` quando todas as leituras da tabela terminaram bem, e `stale` se
+    um retrato está velho e o resto foi lido. Com alguma falha é `degraded`, e `unmeasured` se nem retrato, nem sessões, nem rótulos,
+    nem posse se leram. Não mexe no `total` nem no `as_of` de fora. Tudo mora na classe `SeatReads` (`scene_work.py`): leitura nova
+    que decida posto se anota ali, e a que falha sem regra própria tira o posto de todo card com dono.
+
+    | O que falhou | Card que sai com `seat_unmeasured` |
+    |---|---|
+    | retrato desta máquina: ausente, recusado, cortado ou sem as sessões medidas | todo card com dono, menos o declarado por sessão viva; com `discover`, também o declarado cujo repo ficou sem posto (segue `in_progress`) |
+    | retrato de outra máquina | o do dono sem posto nesta |
+    | lista de sessões vivas | o declarado há menos de 24 h por sessão que não se sabe se vive |
+    | registro de card, ou a lista deles | nenhum: não se sabe que card é, e só a fonte o diz |
+    | pasta de uma sessão viva (o `.git` não se lê) | o declarado por ela |
+    | `owners.tsv`, inteiro ou uma linha | todo card com dono, menos o declarado por sessão viva |
+    | registro de posse (`members.yaml`, lista privada) | o do dono cujo rótulo o `owners.tsv` dá pelo caminho da pasta |
+    | `.onion-version` | o do dono `core` |
+    | `owner_labels` que já é de outro posto | o desse dono |
+
+    A lista de sessões e a posse são lidas em segundo plano: até a primeira leitura chegar, valem as linhas delas.
+  - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https`, no endereço do provider ativo e sem aspas, `<`, `>`, espaço ou barra invertida; senão `null`.
+  - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
+    leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura de cards mais velha.
+  - **`total`** é `null` quando falta, falhou ou veio em parte alguma leitura; `truncated` diz que o teto cortou a lista do provider.
+  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N}}`. A hora da leitura não muda a `rev`.
+  - **Leituras:** as mesmas do `work`. A rota não pergunta ao provider nem acorda os avisos: quem os mantém é a página que lê o `/api/state`.
+  - **Limite:** o posto que só a lista viva conhece (sessão aberta depois do último retrato) aparece depois do primeiro `/api/state`;
+    quem pede só esta rota o vê sem posto até o retrato seguinte.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
   pt-BR em `view_reason`. O `error` vence o `empty`. O «carregando» é do visor (antes da 1ª resposta). Os visores ainda
@@ -791,6 +838,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 16 | KG-vps-746 | #2050 | o estado das sessões pela lista viva, em segundos, só com `--operator` |
 | 17 | SAC-1670 | — | só o PR de repo do maestro vira pedido; o repo nomeado e a parada por ordem valem sem esperar o retrato |
 | 18 | SAC-1692 | — | o card que cada sessão viva declara (`work_now.py`), no posto dela, com o campo `declared`; sem declaração, o posto diz «sem card declarado», e a vencida (24 h sem renovação) sai como `expired`, sem virar trabalho em curso |
+| 19 | SAC-1696 | — | a lista única dos cards abertos em `/api/work/cards`, com ou sem posto, só com `--operator` |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 
