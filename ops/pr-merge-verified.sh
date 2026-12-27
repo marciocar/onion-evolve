@@ -963,7 +963,7 @@ _ratchet_hits() { grep -xE 'docs/evolution/federation/members\.yaml|ops/pr-merge
 # A BATUTA NÃO MEXE NA CATRACA (SAC-671): com --baton, o PR que toca a catraca ou a maquinaria da batuta é recusado antes
 # de qualquer efeito; o resto do gate de guarda o --maestro pula, como sempre (o diário da batuta é o registro).
 # (SAC-1515) o helper e o gancho da batuta dourada absoluta também são a maquinaria da batuta
-_baton_paths() { grep -xE '\.claude/utils/approval/baton_grant\.py|\.claude/hooks/pretooluse-baton-grant-guard\.sh|\.claude/hooks/userprompt-one-touch-approval\.sh|\.claude/utils/orchestration/golden-baton\.sh|\.claude/hooks/lib/golden-baton-arm\.sh'; }
+_baton_paths() { grep -xE '\.claude/utils/approval/.+|\.claude/hooks/pretooluse-baton-grant-guard\.sh|\.claude/hooks/userprompt-one-touch-approval\.sh|\.claude/utils/orchestration/golden-baton\.sh|\.claude/hooks/lib/golden-baton-arm\.sh'; }
 _baton_gate() {
   [ "${BATON}" -eq 1 ] || return 0
   [ "${MAESTRO}" -eq 1 ] || die "--baton só acompanha o --maestro (a forma da batuta: <N> --maestro --baton). Nada foi feito."
@@ -989,7 +989,7 @@ _guard_pr_gate() {
   # dono por repo), as guardas de segredo e de .env ou a dispensa de CI segue pedindo a palavra dele, mesmo com
   # refutador isolado aprovando. Pelo arquivo não se distingue afrouxar de apertar: a lista é conservadora (tocou, pede).
   local _w; _w="$(_word_only_hits)"
-  [ -z "${_w}" ] || die "o PR #${PR} toca GUARDA que pode afrouxar a proteção (${_w% }): afrouxar o I3, as guardas de segredo ou a dispensa de CI segue com a palavra do maestro, mesmo com refutador isolado (D_SESSION_AUTONOMY_GUARD_MERGE_1129, exceção confirmada). Peça com --one-touch-request e ele responde «pode rodar». Nada foi feito."
+  [ -z "${_w}" ] || die "o PR #${PR} toca GUARDA que pode afrouxar a proteção (${_w% }): afrouxar o I3, as guardas de segredo, a dispensa de CI ou a maquinaria da aprovação segue com a palavra do maestro, mesmo com refutador isolado (D_SESSION_AUTONOMY_GUARD_MERGE_1129, exceção confirmada). Peça com --one-touch-request e ele responde «pode rodar». Nada foi feito."
   local _g; _g="$(_guard_hits <<< "${_PR_FILES}" | head -5 | tr '\n' ' ')"
   [ -z "${_g}" ] && return 0
   # (M1 da revisão de 2026-11-18) os três arquivos que SÃO a catraca: com o resíduo auto-atestado a sessão poderia se dar
@@ -1023,7 +1023,9 @@ _guard_pr_gate() {
 # carregam, a lista local do adotante, e o merge verificado INTEIRO (a dispensa de CI mora nele, e o grep por palavra não
 # pegava mudança de lógica sem a palavra), e o hook do MOAT com a tabela de alvos (revisão de código do pre-pr: são eles
 # que vetam à sessão o --maestro, a --dispensa e o --ci-inoperante). No members.yaml, só as linhas que ampliam.
-_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh|\.claude/settings(\.local)?\.json|\.claude/adopter-guard\.tsv|ops/pr-merge-verified\.sh|\.claude/hooks/pretooluse-moat-gate\.sh|ops/moat-targets\.tsv)$'
+# (2026-12-27) a maquinaria da aprovação pede a palavra: a pasta .claude/utils/approval/ inteira, o hook da
+# palavra e a batuta (a guarda da concessão, o golden-baton.sh e a lib que o arma).
+_WORD_ONLY_RE='^(\.claude/hooks/pretooluse-adopter-guard\.sh|\.claude/hooks/lib/adopter-(judge\.py|scope\.sh)|\.claude/hooks/lib/moat-judge\.py|\.claude/hooks/lib/invocation-lines\.sh|\.claude/hooks/pretooluse-env-guard\.sh|\.claude/hooks/pretooluse-deny-mirror\.sh|\.claude/settings(\.local)?\.json|\.claude/adopter-guard\.tsv|ops/pr-merge-verified\.sh|\.claude/utils/approval/.+|\.claude/hooks/userprompt-one-touch-approval\.sh|\.claude/hooks/pretooluse-baton-grant-guard\.sh|\.claude/utils/orchestration/golden-baton\.sh|\.claude/hooks/lib/golden-baton-arm\.sh|\.claude/hooks/pretooluse-moat-gate\.sh|ops/moat-targets\.tsv)$'
 _word_only_hits() {
   local _h _pt _slug="${_PMV_CORE_SLUG}"
   _h="$(LC_ALL=C grep -E "${_WORD_ONLY_RE}" <<< "${_PR_FILES}" | head -3 | tr '\n' ' ')"

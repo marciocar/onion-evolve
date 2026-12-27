@@ -69,7 +69,7 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
    vale também para o PR que toca a própria catraca** (members.yaml, o merge verificado, o `moat-targets.tsv`, o hook
    do MOAT e o settings): julgado pelo script de origin/main, com o refutador isolado aprovando ou curando, e com o
    registro no PR (marca `onion-autonomous-guard-merge` e rótulo `maestro-review`) para o maestro revisar depois. A
-   batuta não espera a palavra para esses merges; `--dispensa`, `--ci-inoperante` e `--maestro` seguem dele. O mapa
+   batuta não espera a palavra para esses merges, salvo na lista que a pede sempre, no mapa abaixo; `--dispensa`, `--ci-inoperante` e `--maestro` seguem dele. O mapa
    por sessão está em `docs/onion/session-merge-autonomy.md` (core-only).
 
 7. **O pulso da batuta (baton) mede quem está parado com trabalho pronto, e fala só quando muda.** Pedido do maestro
