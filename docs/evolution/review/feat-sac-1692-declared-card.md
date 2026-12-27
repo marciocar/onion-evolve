@@ -2,7 +2,8 @@
 branch: feat/sac-1692-declared-card
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f97480c67ecda4adcf3a231f689d81e3bd1fa5734e025065cf35e0fb8b4ae9ac
+reviewed_code_sha256: c9917e63f3d8d88359213a8f34e24b5774f6b66e88007868e4b5664e3ec00c9d
 reviewed_head: 9cbebcd1eafca4909753ca803ff7711902f39000
 findings_total: 10
 findings_real: 10
