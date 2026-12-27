@@ -128,7 +128,8 @@
                 "type": "string",
                 "description": "opcional: a etapa devida do ciclo do card. Ausente se não há ciclo gravado ou se ele não se lê",
                 "enum": ["collect", "refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done"]
-              }
+              },
+              "cycle_closed": {"type": "boolean", "description": "opcional, sempre true e só com stage done: o ciclo todo foi aceito e o card segue aberto. Sem ele, done é o merge que falta", "enum": [true]}
             }
           }
         },

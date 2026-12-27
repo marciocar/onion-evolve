@@ -90848,7 +90848,7 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
         defs = json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8"))["$defs"]
         if check == "list-stage":   # a devida, em cada régua; sem ciclo gravado não há campo; o ciclo corrido pelo id local vale para o card que já subiu
             ran("SAC-1", full[:5]); ran("SAC-2", ("collect", "refine", "start", "task", "validate-task"), receipt_policy=None); ran("SAC-3", ("collect",), path="trivial"); ran("SAC-4", full); ran("SAC-5", full[:-1]); ran("SAC-6"); ran("KG-1", full[:7]); ran("SAC-99", full[:2]); d = ls()
-            ok = stages(d) == {"SAC-1": "work", "SAC-2": "task-check", "SAC-3": "pre-pr", "SAC-4": "done", "SAC-5": "done", "SAC-6": "collect", "KG-1": "pre-pr"} and cycle(d) == ("measured", iso(NOW), None) and fits(d) and "segredo" not in json.dumps(d) and d["total"] == 12
+            ok = stages(d) == {"SAC-1": "work", "SAC-2": "task-check", "SAC-3": "pre-pr", "SAC-4": "done", "SAC-5": "done", "SAC-6": "collect", "KG-1": "pre-pr"} and {i["ref"]: i["cycle_closed"] for i in d["items"] if "cycle_closed" in i} == {"SAC-4": True} and cycle(d) == ("measured", iso(NOW), None) and fits(d) and "segredo" not in json.dumps(d) and d["total"] == 12
             os.unlink(os.path.join(CYC, "SAC-2.json")); ran("KG-2", full[:2]); d = ls(); ok = ok and stages(d).get("SAC-2") == "start"; ran("SAC-2", full[:3]); e = ls(); ok = ok and stages(e)["SAC-2"] == "task" and e["rev"] != d["rev"] and ls()["rev"] == e["rev"]
             engine = json.loads(subprocess.run(["bash", os.path.join(os.path.dirname(pulse_sh), "engineer-cycle.sh"), "describe-json"], capture_output=True, text=True, check=True, cwd=R["demo-core"]).stdout)   # as réguas e os valores do contrato são os do motor
             ok = ok and {k: list(v) for k, v in W.CYCLE_PATHS.items()} == engine["paths"] and defs["card_list"]["properties"]["items"]["items"]["properties"]["stage"]["enum"] == engine["paths"]["full"] and engine["receipt_policy_required"] == "required"
@@ -91236,7 +91236,8 @@ list-fast~scene_work.py~    alive = reader.soon(now)~    reader.live and reader.
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[(s["id"], s["status"], s["as_of"]) for s in out["sources"]]
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]], out["items"]~[(s["id"], s["status"]) for s in out["sources"]], [i["ref"] for i in out["items"]]
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[s["id"] for s in out["sources"]]
-list-stage~scene_work.py~ if s not in done), "done")~ if s not in done), None)
+list-stage~scene_work.py~return due or "done", due~return due, due
+list-stage~scene_work.py~, due is None ~, due in (None, "done") 
 list-stage~scene_work.py~"light" if state["path"] == "trivial" else ~
 list-stage~scene_work.py~"full" if state.get("receipt_policy") else "legacy"~"full"
 list-stage~scene_work.py~[key[0], *sorted(ref for ref, _ in names.get(key, ()))]~[key[0]]

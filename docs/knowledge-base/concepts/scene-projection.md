@@ -358,7 +358,8 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     principal dela. Com ciclo em mais de um repo, vale o do repo do posto do card; se o posto não aponta um só, o campo não sai.
     Card sem ciclo gravado não leva o campo, que nunca é suposto. Com ciclo num repo só, vale esse, também para o `KG-<n>`, que cada
     armazém numera por si: o mesmo número noutro repo pode ser outro card.
-    **`done` tem duas leituras:** o PR foi aceito e falta o merge, ou o ciclo já fechou e o card segue aberto. O campo não as separa.
+    **`done` sozinho** diz que o PR foi aceito e falta o merge. **Com `cycle_closed: true`** (opcional, ausente nos outros casos), o
+    ciclo todo foi aceito e o card segue aberto.
     A conta mora numa função só, `cycle_stage`, e a escolha da pasta noutra, `CycleHomes.of` (`scene_work.py`).
   - **A fonte `cycle`:** `degraded` com `unreadable`, o número de cards da lista cujo ciclo gravado não se lê ou tem forma
     desconhecida (eles saem sem `stage`), ou com `ambiguous`, o número de cards com ciclo em mais de um repo e sem posto que decida. Também

@@ -505,7 +505,7 @@ class Soon:
 
 # ── a etapa do ciclo de cada card (SAC-1704) ──
 def cycle_stage(state, card):
-    """A etapa devida, a primeira da régua que ainda não foi aceita; `done` também com o ciclo fechado. None se a forma não é a que se conhece.
+    """(a etapa devida, o ciclo fechou?): a primeira da régua que ainda não foi aceita, ou (`done`, True) com todas aceitas. None se a forma não é a que se conhece.
 
     É a única dona desta conta: quem mostrar a etapa de um card noutro lugar chama esta função.
     """
@@ -516,7 +516,8 @@ def cycle_stage(state, card):
     if not isinstance(done, dict) or not set(done) <= set(CYCLE_PATHS["full"]):
         return None
     path = "light" if state["path"] == "trivial" else "full" if state.get("receipt_policy") else "legacy"
-    return next((s for s in CYCLE_PATHS[path] if s not in done), "done")
+    due = next((s for s in CYCLE_PATHS[path] if s not in done), None)
+    return due or "done", due is None   # `done` devido é o merge que falta; fechado, não falta nada
 
 
 class CycleHomes:
@@ -566,7 +567,7 @@ class Cycles:
         self.lock, self.memo = threading.Lock(), {}
 
     def stage(self, folder, card):
-        """A etapa do card, ou None se o arquivo não se lê. A pasta e o id são os que o CycleHomes.of deu."""
+        """O que o cycle_stage diz do card, ou None se o arquivo não se lê. A pasta e o id são os que o CycleHomes.of deu."""
         path = os.path.join(folder, card + ".json")
         try:
             st = os.stat(path)
@@ -1066,7 +1067,7 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
         torn, doubt = torn + (bool(ran) and stage is None), doubt + unsure
         items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
                       "priority": c["priority"], "station": station, "since": told or c["since"], "url": card_url(c["url"], provider),
-                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage} if stage else {})})
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage[0]} if stage else {}), **({"cycle_closed": True} if stage and stage[1] else {})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
