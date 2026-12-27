@@ -154,7 +154,7 @@ O `onion-attach <nome>` acha a sessão onde ela estiver:
 
 | Sintoma | O que fazer |
 |---|---|
-| «a sessão sumiu» | `onion-attach` lista o que está vivo. Se ela não aparece, `onion-attach <nome>` a reabre pela conversa. |
+| «a sessão sumiu» | `onion-attach` lista o que está vivo. Se ela não aparece, `onion-attach <nome>` a reabre pela conversa. A causa pode ser o teto de memória: a sessão aberta pelo `session-open.sh` nasce com 10 GB (`SESSION_OPEN_MEMORY_MAX` troca), e se a soma dos processos dela estoura, o próprio Claude pode morrer. |
 | «estou em outra máquina» | O repo é procurado na pasta do usuário logado, não na da VPS. Na 1ª vez não há conversa para reabrir: o `onion-attach <nome>` diz isso e dá o comando de sessão nova (`bash ~/onion-evolve/ops/session-open.sh <nome> --new`), já com o `--dir <pasta>` que você passou. |
 | «não sei o id» | Não precisa saber: `onion-attach <nome>` acha o id pelo nome da conversa. |
 | «ele disse ambíguo» | Há duas conversas com o mesmo nome que mudaram quase juntas, ou em pastas diferentes. Ele lista as duas, com data; escolha com `onion-attach <nome> --resume <id>`. |

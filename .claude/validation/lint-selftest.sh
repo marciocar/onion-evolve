@@ -83290,16 +83290,20 @@ run_session_open_selftests() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${SO_TLOG}"
 list="${SO_TSESS:-}"
-if [ "$1" = "-L" ]; then list="${SO_TSESS_L:-}"; shift 2; fi
+own=0; if [ "$1" = "-L" ]; then own=1; list="${SO_TSESS_L:-}"; shift 2; fi
 [ "$1" = "display-message" ] && { printf '%s\n' "${SO_TPATH:-}"; exit 0; }
 if [ "$1" = "has-session" ]; then
-  want="${3#=}"; for s in ${list}; do [ "${s}" = "${want}" ] && exit 0; done; exit 1
+  want="${3#=}"; for s in ${list}; do [ "${s}" = "${want}" ] && exit 0; done
+  [ "${own}" = 1 ] && [ -z "${SO_TDIE:-}" ] && grep -qF -- "new-session -d -s ${want} " "${SO_TLOG}" && exit 0; exit 1   # a que nasceu nesta rodada
 fi
 exit 0
 SO_TMUX
   # claude de mentira: só `agents --json`, lido de SO_AGENTS (lista vazia por padrão); nunca abre sessão (tudo é --dry-run)
   printf '#!/usr/bin/env bash\n[ "$1" = agents ] && { cat "${SO_AGENTS:-/dev/null}"; exit 0; }\nexit 0\n' > "${sb}/claude"
   chmod +x "${sb}/tmux" "${sb}/claude"
+  # systemd-run de mentira no PATH: por padrão não há systemd de usuário (sd-none); em sd-ok o escopo nasce
+  mkdir -p "${sb}/sd-none" "${sb}/sd-ok"; printf '#!/bin/sh\nexit 1\n' > "${sb}/sd-none/systemd-run"; printf '#!/bin/sh\nexit 0\n' > "${sb}/sd-ok/systemd-run"
+  chmod +x "${sb}/sd-none/systemd-run" "${sb}/sd-ok/systemd-run"
   local HM="${sb}/home" PJ="${sb}/projects"; mkdir -p "${HM}" "${sb}/proc-empty" "${PJ}"
   printf '[]' > "${sb}/agents-empty.json"
   _so_repo() { mkdir -p "${HM}/$1"; ( cd "${HM}/$1" && git init -q -b main ) >/dev/null 2>&1; }
@@ -83339,6 +83343,7 @@ SO_TMUX
             ONION_OWNERSHIP_CORE=onion-bancada/core SO_AGENTS="${SO_AGENTS:-${sb}/agents-empty.json}" \
             SESSION_OPEN_TRANSCRIPT="${REPO_ROOT}/ops/session-transcript.sh" \
             SO_TLOG="${sb}/tlog" SO_TSESS="${SO_TSESS:-}" SO_TSESS_L="${SO_TSESS_L:-}" SESSION_OPEN_UID="${SO_UID:-}" \
+            PATH="${SO_SD:-${sb}/sd-none}:${PATH}" SESSION_OPEN_MEMORY_MAX="${SO_MEM:-}" SESSION_OPEN_MEMORY_FLOOR="${SO_FLOOR:-}" SO_TDIE="${SO_TDIE:-}" \
             LC_ALL=C bash "${w}" "$@" 2>&1)"; then rc=0; else rc=$?; fi
     printf '%s\t%s' "${rc}" "$(tr '\n' '|' <<< "${o}")"
   }
@@ -83375,6 +83380,70 @@ SO_TMUX
     [ "${r%%$'\t'*}" = 0 ] && grep -q 'server:doorbell' <<< "${r}"; }
   _so_case "(a2) repo com .mcp.json doorbell: o ensaio carrega o canal server:doorbell" _so_a2 \
     'cmd="${cmd} --dangerously-load-development-channels server:doorbell"' 'cmd="${cmd}"'
+  # (cap) SAC-1671: a sessão nasce num escopo com teto. (cap1) o comando inteiro, com --resume, --mode e o canal intactos
+  local capx="-p MemoryMax=10G -p MemorySwapMax=1024M -p OOMPolicy=continue --"
+  _so_cap1() { local r; r="$(SO_SD="${sb}/sd-ok" _so_run "$1" myrepo --dry-run --mode plan)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'teto de memória da sessão: 10G' <<< "${r}" \
+      && grep -qF "'systemd-run --user --scope --quiet --collect ${capx} ${sb}/claude --resume 11111111-aaaa --permission-mode plan --dangerously-load-development-channels server:doorbell'" <<< "${r}"; }
+  _so_case "(cap1) a sessão nasce num escopo com teto, dito, e as opções seguem iguais" _so_cap1 'cmd="${CAP}${cmd}"' ':'
+  _so_case "(cap2) o escopo leva OOMPolicy=continue: sem ela o systemd fecha a sessão inteira" _so_cap1 ' -p OOMPolicy=continue --)' ' --)'
+  _so_case "(cap3) o teto sai dito em uma linha" _so_cap1 '  say "session-open: teto de memória' '  : "session-open: teto de memória'
+  # (cap4) a variável troca o teto, e o swap acompanha
+  _so_cap4() { local r; r="$(SO_SD="${sb}/sd-ok" SO_MEM=2048M _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    grep -qF -- '-p MemoryMax=2048M -p MemorySwapMax=204M ' <<< "${r}" && grep -qF 'da sessão: 2048M' <<< "${r}" && ! grep -qF 'passa da RAM' <<< "${r}"; }
+  _so_case "(cap4) SESSION_OPEN_MEMORY_MAX troca o teto" _so_cap4 'MEM_MAX="${SESSION_OPEN_MEMORY_MAX:-10G}"' 'MEM_MAX=10G'
+  _so_case "(cap5) o teto em M não se multiplica como G no swap" _so_cap4 '[ "${MEM_MAX}" = "${mb}M" ] || mb=' 'mb='
+  # (cap6) valor inválido ou abaixo do piso: rc 2 com o valor dito, sem criar a sessão
+  _so_cap6() { local v r; for v in ${SO_VALS:-10 0G 10GB -5G 1.5G 10G-p infinity}; do r="$(SO_SD="${sb}/sd-ok" SO_MEM="${v}" _so_run "$1" myrepo --no-attach)"; SO_WHY="«${v}»: $(tr '\t' ' ' <<< "${r}")"
+      [ "${r%%$'\t'*}" = 2 ] && grep -qF "SESSION_OPEN_MEMORY_MAX inválido: «${v}»" <<< "${r}" && ! grep -q new-session "${sb}/tlog" || return 1; done; }
+  _so_case "(cap6) teto inválido: rc 2 antes de abrir" _so_cap6 '=~ ^[1-9][0-9]{0,5}[MG]$ ]] ||' '=~ ^[1-9] ]] ||'
+  _so_cap6b() { SO_VALS="1M 1023M" _so_cap6 "$1"; }
+  _so_case "(cap6b) teto abaixo de 1G: rc 2 antes de abrir" _so_cap6b '[ "${mb}" -ge "${MEM_FLOOR}" ] ||' 'true ||'
+  # (cap6c) o valor só se confere onde é usado: --list e a sessão que já existe não falham por ele
+  _so_cap6c() { local r r2; r="$(SO_MEM=lixo _so_run "$1" --list)"; r2="$(SO_MEM=lixo SO_TSESS_L=myrepo _so_run "$1" myrepo --no-attach)"; SO_WHY="$(tr '\t' ' ' <<< "${r} || ${r2}")"
+    [ "${r%%$'\t'*}" = 0 ] && [ "${r2%%$'\t'*}" = 0 ] && grep -qF 'já existe' <<< "${r2}"; }
+  _so_case "(cap6c) --list e anexar não falham por um teto inválido" _so_cap6c 'valid_name() { [[' '[[ "${MEM_MAX}" =~ ^[1-9][0-9]*[MG]$ ]] || die "teto inválido"; valid_name() { [['
+  # (cap6d) teto maior que a RAM: abre e avisa
+  mkdir -p "${sb}/proc-ram"; printf 'MemTotal:        4096000 kB\n' > "${sb}/proc-ram/meminfo"
+  _so_cap6d() { local r; r="$(SO_SD="${sb}/sd-ok" SO_PROC="${sb}/proc-ram" _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'passa da RAM (4000M)' <<< "${r}"; }
+  _so_case "(cap6d) teto acima da RAM: avisa" _so_cap6d '[ "${mb}" -le "${ram}" ] ||' 'true ||'
+  # (cap7) sem systemd de usuário: abre como antes, sem o prefixo, e diz que não há teto
+  _so_cap7() { local r; r="$(_so_run "$1" myrepo --no-attach)"; SO_WHY="$(tr '\t' ' ' <<< "${r}") · $(tr '\n' '|' < "${sb}/tlog")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'sem teto de memória' <<< "${r}" && ! grep -qF 'teto de memória da sessão' <<< "${r}" \
+      && grep -qF -- "-c ${HM}/myrepo ${sb}/claude --resume 11111111-aaaa" "${sb}/tlog"; }
+  _so_case "(cap7) sem systemd de usuário: abre sem o prefixo e diz" _so_cap7 'if ! timeout 10 "${run[@]}"' 'if false && ! timeout 10 "${run[@]}"'
+  _so_case "(cap8) a falta de teto sai dita" _so_cap7 '    say "session-open: ⚠️ sem teto' '    : "session-open: ⚠️ sem teto'
+  # (cap8b) o systemd diz sim, mas o limite não vale (controlador de memória ausente): abre sem teto e diz
+  mkdir -p "${sb}/sd-fake"; printf '#!/bin/sh\nwhile [ "$1" != -- ]; do shift; done; shift; exec "$@"\n' > "${sb}/sd-fake/systemd-run"; chmod +x "${sb}/sd-fake/systemd-run"
+  _so_cap8b() { local r; r="$(SO_SD="${sb}/sd-fake" SO_MEM=1234M _so_run "$1" myrepo --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 0 ] && grep -qF 'sem teto de memória' <<< "${r}" && ! grep -qF 'MemoryMax=' <<< "${r}"; }
+  _so_case "(cap8b) escopo que nasce sem o limite valer: diz que não há teto" _so_cap8b '&& [ "$m" = "$1" ]' '&& true'
+  # (cap10) a sessão que morre ao nascer não é «criada»: rc 4 e o comando para ver o erro
+  _so_cap10() { local r; r="$(SO_TDIE=1 _so_run "$1" myrepo --no-attach)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
+    [ "${r%%$'\t'*}" = 4 ] && grep -qF 'morreu ao nascer' <<< "${r}" && ! grep -qF 'criada a sessão' <<< "${r}"; }
+  _so_case "(cap10) a sessão que morre ao nascer: rc 4, nunca «criada»" _so_cap10 'has-session -t "=${n}" 2>/dev/null || die "a sessão' 'has-session -t "=${n}" 2>/dev/null || : "a sessão'
+  # (cap9) PROVA REAL em escopo pequeno: um filho de 400 MB num teto de 200M morre, e o claude de mentira segue
+  if timeout 10 systemd-run --user --scope --quiet --collect -p MemoryMax=200M -p MemorySwapMax=20M -p OOMPolicy=continue -- true >/dev/null 2>&1; then
+    mkdir -p "${sb}/sd-real"; cp "${sb}/claude" "${sb}/claude-bak"
+    cat > "${sb}/claude" <<'SO_BIG'
+#!/usr/bin/env python3
+import os, subprocess, sys, time
+if sys.argv[1:2] == ["agents"]:
+    print(open(os.environ["SO_AGENTS"]).read()); sys.exit(0)
+kid = subprocess.run([sys.executable, "-I", "-c", "b = bytearray(400 << 20); print(len(b))"])
+print("mortos:", int(kid.returncode == -9), flush=True)
+time.sleep(3)   # com OOMPolicy=stop é aqui que o systemd fecha o escopo
+print("sessao viva", flush=True); sys.exit(7)
+SO_BIG
+    _so_cap9() {
+      local c o rc=0; SO_SD="${sb}/sd-real" SO_FLOOR=1 SO_MEM=200M _so_run "$1" myrepo --no-attach >/dev/null; c="$(sed -n "s#^.*new-session .* -c ${HM}/myrepo ##p" "${sb}/tlog")"
+      o="$(timeout 60 sh -c "${c}" 2>&1)" || rc=$?; SO_WHY="${c} → rc ${rc}: $(tr '\n' '|' <<< "${o}")"
+      [ "${rc}" = 7 ] && grep -q 'mortos: 1' <<< "${o}" && grep -q 'sessao viva' <<< "${o}"; }
+    _so_case "(cap9) prova real: o processo que estoura morre e a sessão segue" _so_cap9 ' -p OOMPolicy=continue --)' ' -p OOMPolicy=stop --)'
+    mv "${sb}/claude-bak" "${sb}/claude"
+  # NÃO É SKIP: sem systemd de usuário não há escopo a provar, e o que o abridor faz ali é (cap7)
+  else record_pass "session-open: (cap9) PROVA REAL NÃO RODOU, sem systemd de usuário aqui: só vale o (cap7), o abridor abre sem teto e diz"; fi
   rm -f "${HM}/myrepo/.mcp.json"
   # (a3) dois transcripts com o nome, bem separados no tempo: escolhe o MAIS RECENTE e diz qual
   _so_a3() { local r; r="$(SO_TSESS="" _so_run "$1" repoA --dry-run)"; SO_WHY="$(tr '\t' ' ' <<< "${r}")"
@@ -83853,7 +83922,7 @@ print(s[a:b].replace("'"'"'\"'"'"'\"'"'"'", "'"'"'"))' "${pmv}")" || { SO_WHY="n
   _so_case "(rc4) a janela claude attach: a receita leva a pasta" _so_x '"${n}" "$(recipe_dir "${afull}" "${acw}" "${dir}")"' '"${n}" ""'
   # o ensaio: `claude` e `tmux` de mentira no PATH, HOME de mentira; depois do stop, só a sessão parada sai da lista de peers
   local rq rqid="rcpt0000-1111-2222" rqn; rqn='a b'\''c"d$(touch PWNED);e & f'; rq="${HM}/${rqn}"; _so_repo "${rqn}"; mkdir -p "${rq}/sub" "${sb}/bin" "${sb}/cwd"
-  cp "${sb}/tmux" "${sb}/bin/tmux"
+  cp "${sb}/tmux" "${sb}/bin/tmux"; cp "${sb}/sd-none/systemd-run" "${sb}/bin/systemd-run"
   printf '#!/usr/bin/env bash\ncase "$1" in\n  agents) if [ -e "${SO_STOPPED}" ]; then python3 -I -c "import json, sys; print(json.dumps([o for o in json.load(open(sys.argv[1])) if o.get(\\"id\\") != open(sys.argv[2]).read().strip()]))" "${SO_AGENTS}" "${SO_STOPPED}"; else cat "${SO_AGENTS}"; fi ;;\n  stop) printf "%%s\\n" "$2" > "${SO_STOPPED}" ;;\nesac\nexit 0\n' > "${sb}/bin/claude"; chmod +x "${sb}/bin/claude"
   # $1 arquivo de peers · $2 id · $3 nome · $4 cwd | $5 id de uma conversa a gravar · $6 pasta onde ela nasceu
   _so_rq() { python3 -I -B - "$@" "$$" "${PJ}" <<'SO_RQ'
@@ -85152,6 +85221,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   if [ -f "${REPO_ROOT}/ops/session-open.sh" ]; then
     mkdir -p "${rs}/ops" "${r}/ops"; ln -s "${REPO_ROOT}/ops/session-open.sh" "${rs}/ops/session-open.sh"; ln -s "${REPO_ROOT}/ops/session-open.sh" "${r}/ops/session-open.sh"
     printf '[]' > "${sb}/agents-none.json"; mkdir -p "${sb}/proc-none"; printf 'members: []\n' > "${sb}/members-none.yaml"; printf '#!/bin/sh\nexit 1\n' > "${sb}/tmux"; chmod +x "${sb}/tmux"
+    cp "${sb}/tmux" "${sb}/systemd-run"   # sem systemd de usuário: o ensaio sai igual em toda máquina
     _rs_open() { (cd "${sb}" && env -u CI -u GITHUB_ACTIONS PATH="${sb}:${PATH}" RS_AGENTS="${sb}/agents-none.json" SESSION_OPEN_HOME="${sb}" SESSION_OPEN_PROC="${sb}/proc-none" \
       SESSION_OPEN_TMUX="${sb}/tmux" SESSION_OPEN_CLAUDE="${sb}/claude" SESSION_OPEN_PROJECTS="${sb}/proj" SESSION_OPEN_MEMBERS="${sb}/members-none.yaml" ONION_PRIVATE_OWNERS_FILE="${sb}/sem-lista.tsv" \
       SESSION_OPEN_OWNERSHIP="${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" SESSION_OPEN_LIVENESS="${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" \

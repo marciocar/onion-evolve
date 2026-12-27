@@ -71,9 +71,18 @@
 #     TaskStop de cada agente em voo para a sessão rodar antes do /exit. Sem --resume (id pelo nome), a cópia no checkout
 #     ainda cai na recusa genérica (o id não está resolvido naquele laço): passe o id com --resume.
 #     Este abridor nunca roda stop, attach nem rm: só os imprime.
+#   · TETO DE MEMÓRIA (SAC-1671, 2026-12-26: um teste chegou a 27 GB e o systemd fechou o escopo do tmux, com a sessão):
+#     a sessão criada roda num escopo próprio (`systemd-run --user --scope`) com MemoryMax de 10G, mais 10% de swap; o cache
+#     conta, mas o kernel o devolve antes de matar. SESSION_OPEN_MEMORY_MAX troca o teto (inteiro com M ou G, piso de 1G).
+#     OOMPolicy=continue: no estouro morre um processo, não o escopo (só vale na criação dele: por isso não é o do tmux).
+#     QUEM MORRE: o kernel escolhe o maior processo. Um comando que cresce sozinho morre, e a sessão segue; a soma de muitos
+#     filhos pequenos pode levar o próprio claude. Aí a sessão fecha, e se reabre pelo --resume. Uma sessão que
+#     estoura sozinha não derruba a máquina nem as outras; a soma dos tetos passa da RAM, e isso nada aqui limita. Marcar os comandos para morrerem antes do claude foi tentado e tirado: alcança também
+#     os hooks, e hook que morre no meio não julga.
+#     Sem systemd de usuário, ou se o teto não vale no escopo de teste, abre sem teto e diz. O --dry-run também cria esse escopo.
 #
 # Saída: 0 abriu/anexou/ensaiou · 2 uso, pasta inválida ou pasta de conversas ilegível (também com --new) · 3 recusa (sessão viva: duplicaria) · 4 tmux ou claude
-# ausente · 5 id não resolvido (ambíguo, ou nenhum sem --new).
+# ausente, o tmux não criou a sessão, ou ela morreu ao nascer · 5 id não resolvido (ambíguo, ou nenhum sem --new).
 # Este script só abre terminal: não lê .env, não toca serviço, não decide permissão (o modo vem de --mode, senão do
 # que o Claude Code já tem configurado). Do transcript lê só a linha do título (customTitle), nunca a conversa.
 # ===========================================================================
@@ -97,6 +106,9 @@ OWN_ARGS+=(--home "${HOME_DIR}")
 MY_UID="${SESSION_OPEN_UID:-$(id -u)}"
 # janela, em segundos, em que dois transcripts com o mesmo nome contam como simultâneos (ambíguo)
 AMBIG_SECS="${SESSION_OPEN_AMBIG_SECS:-120}"
+
+MEM_MAX="${SESSION_OPEN_MEMORY_MAX:-10G}"
+MEM_FLOOR="${SESSION_OPEN_MEMORY_FLOOR:-1024}"   # em M; só a bancada o baixa
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'session-open: %s\n' "$1" >&2; exit "${2:-2}"; }
@@ -502,6 +514,25 @@ pick_dir() {
   printf '%s' "${DIR_ARG}"
 }
 
+# o prefixo que põe a sessão num escopo com teto, em CAP; vazio (e dito) quando um escopo de teste igual não nasce
+CAP=""
+memory_cap() {
+  local mb="${MEM_MAX%[MG]}" run ram
+  [[ "${MEM_MAX}" =~ ^[1-9][0-9]{0,5}[MG]$ ]] || die "SESSION_OPEN_MEMORY_MAX inválido: «${MEM_MAX}» (inteiro com M ou G, como 10G)"
+  [ "${MEM_MAX}" = "${mb}M" ] || mb=$((mb * 1024))
+  [ "${mb}" -ge "${MEM_FLOOR}" ] || die "SESSION_OPEN_MEMORY_MAX inválido: «${MEM_MAX}» fica abaixo do piso de ${MEM_FLOOR}M"
+  ram="$(awk '/^MemTotal:/ { print int($2 / 1024) }' "${PROC_DIR}/meminfo" 2>/dev/null)"
+  CAP=""
+  run=(systemd-run --user --scope --quiet --collect -p "MemoryMax=${MEM_MAX}" -p "MemorySwapMax=$((mb / 10))M" -p OOMPolicy=continue --)
+  # o systemd aceita calado o limite que o cgroup não aplica: quem prova é o memory.max do próprio escopo
+  if ! timeout 10 "${run[@]}" sh -c 'read -r m < "/sys/fs/cgroup$(sed -n s/^0:://p /proc/self/cgroup)/memory.max" && [ "$m" = "$1" ]' _ $((mb * 1048576)) >/dev/null 2>&1; then
+    say "session-open: ⚠️ sem teto de memória: o systemd de usuário não respondeu, ou o limite não vale no escopo dele (systemd-run --user --scope)."
+    return 0
+  fi
+  CAP="${run[*]} "
+  say "session-open: teto de memória da sessão: ${MEM_MAX} (SESSION_OPEN_MEMORY_MAX troca). No estouro morre o maior processo dela; se for o claude, reabra com --resume."
+  [ -z "${ram}" ] || [ "${mb}" -le "${ram}" ] || say "session-open: ⚠️ o teto ${MEM_MAX} passa da RAM (${ram}M): ele não protege a máquina."
+}
 open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a sabe)
   local n="$1" attach="$2" dir="${3:-}" key cmd out rc loc
   valid_name "${n}" || die "nome inválido: «${n}» (letras, dígitos, ponto, hífen e sublinhado)"
@@ -575,11 +606,14 @@ open_one() {  # $1 = nome, $2 = anexar (1|0), $3 = pasta (opcional: --all já a 
     if [ -f "${dir}/.mcp.json" ] && grep -q '"doorbell"' "${dir}/.mcp.json"; then
       cmd="${cmd} --dangerously-load-development-channels server:doorbell"
     fi
+    memory_cap; cmd="${CAP}${cmd}"
     TMUX_SRV="${n}"
     if [ "${DRY}" -eq 1 ]; then
       say "ensaio: ${TMUX_BIN} -L ${n} new-session -d -s ${n} -c ${dir} '${cmd}'"
     else
       "${TMUX_BIN}" -L "${n}" new-session -d -s "${n}" -c "${dir}" "${cmd}" || die "o tmux não criou a sessão «${n}»" 4
+      sleep 1   # o new-session dá 0 mesmo quando o comando morre ao nascer; aqui só se vê a morte no 1º segundo
+      "${TMUX_BIN}" -L "${n}" has-session -t "=${n}" 2>/dev/null || die "a sessão «${n}» morreu ao nascer. Veja o erro rodando à mão, em ${dir}: ${cmd}" 4
       say "session-open: criada a sessão tmux «${n}» em ${dir}, no servidor próprio (-L ${n})."
     fi
   fi
