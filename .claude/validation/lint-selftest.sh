@@ -90729,6 +90729,74 @@ elif check.startswith("dec-") or check == "server-declared":   # o card que a se
             return None
         h, get = serve(operator=True); a = until("undeclared"); cli("set", "SAC-2"); b = until("declared"); cli("clear", "SAC-2"); c = until("undeclared"); cli("set", "SAC-2"); ok = bool(a and b and c) and item(b["work"], "SAC-2", "hub")["state"] == "in_progress" and not shape(b["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
         pub = serve()[1](); ok = ok and "SAC-" not in pub and "declared" not in json.loads(pub)["work"]
+elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
+    os.environ["TASK_MANAGER_PROVIDER"] = "linear"
+    import scene_server
+    U = "https://linear.app/x/issue/"
+    rd = W.Reader(R["demo-core"]); rd.provider = W.provider_id(rd.core); rd.soon = rd.alive   # as sessões, lidas na hora; o list-fast usa a de verdade
+    held = [None]; rd.slow = lambda: held[0]
+    def reread(): held[0] = (W.read_slow(rd.core, NOW), "")
+    def ls(now=NOW): return W.card_list(scene, state(), rd, now)
+    def by(d): return {i["ref"]: i for i in d["items"]}
+    def srcs(d): return {x["id"]: (x["status"], x["as_of"]) for x in d["sources"]}
+    def serve(**kw):
+        h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, repo=R["demo-core"], **kw); threading.Thread(target=h.serve_forever, daemon=True).start()
+        def raw(path):
+            import socket
+            with socket.create_connection(("127.0.0.1", p), timeout=20) as c:
+                c.sendall(f"GET {path} HTTP/1.0\r\nHost: 127.0.0.1:{p}\r\n\r\n".encode()); return re.sub(rb"\r\nDate: [^\r]*", b"", b"".join(iter(lambda: c.recv(65536), b"")))
+        return h, raw, lambda path="/api/work/cards": json.loads(raw(path).partition(b"\r\n\r\n")[2])
+    put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")])
+    put("backlog-cache", [card(f"SAC-{n}", "[core] pronto", prio=2) for n in range(2, 8)] + [card("SAC-8", "sem dono"), card("SAC-9", "[ninguem] sem posto"), card("SAC-10", "[demo-hub] coisa · maestro"), card("SAC-11", "[core/demo-hub] dois")])
+    local([card("KG-1", "[demo-hub] local"), card("KG-2", "[core] subiu", delivery_uuid="uuid-SAC-2"), card("KG-3", "[core] fechado", "completed")]); reread()
+    if check == "list-all":   # as duas fontes, todos os abertos, e o que está nas duas sai uma vez
+        d = ls(); b = by(d); ok = sorted(b) == sorted(["KG-1", *(f"SAC-{n}" for n in range(1, 12))]) and len(d["items"]) == d["total"] == 12 and d["truncated"] is False and set(d) == {"rev", "as_of", "sources", "items", "total", "truncated"}
+        ok = ok and srcs(d) == {"linear": ("measured", iso(NOW - 60)), "kg": ("measured", iso(NOW))} and d["as_of"] == iso(NOW - 60)
+        w = run(); seat = {i["ref"]: i["station"] for i in w["items"] if i["kind"] == "card"}; ok = ok and all(b[x]["station"] == seat[x] for x in ("SAC-1", "SAC-2", "KG-1")) and b["SAC-1"]["station"] != b["KG-1"]["station"]
+        ok = ok and b["SAC-1"] == {"ref": "SAC-1", "title": "[core] andando", "state": "in_progress", "priority": 1, "station": seat["SAC-1"], "since": iso(NOW - 500), "url": U + "SAC-1"} and (b["SAC-8"]["station"], b["SAC-9"]["station"], b["SAC-8"]["priority"], b["SAC-8"]["state"], b["SAC-8"]["since"]) == (None, None, 0, "ready", None)
+        ok = ok and b["SAC-10"]["state"] == "waiting" and b["SAC-10"]["station"] == b["KG-1"]["station"] and sorted(b["SAC-11"]["stations"]) == sorted({b["SAC-1"]["station"], b["KG-1"]["station"]}) and [i["ref"] for i in d["items"]][0] == "SAC-1" and "stations" not in b["SAC-1"]
+        put("backlog-cache", [card("SAC-1", "[core] andando")]); ok = ok and by(ls())["SAC-1"]["state"] == "in_progress"   # nas duas listas do provider, vale a em andamento
+    elif check == "list-off":   # sem --operator e na demo, é a rota desconhecida, byte a byte, e nada é lido
+        n = []; real = (W.Files.__call__, W.read_slow, W.Reader.alive); W.Files.__call__ = lambda *a: n.append(1) or (None, None); W.read_slow = lambda *a: n.append(1); W.Reader.alive = lambda *a: n.append(1) or ({}, False)
+        ok = True
+        for kw in ({}, {"demo": True}, {"demo": True, "operator": True}):
+            _, raw, _ = serve(**kw); a, b, c = raw("/api/work/cards"), raw("/api/work/cardz"), raw("/api/work/cards?sig=x"); ok = ok and a == b == c and b" 404 " in a.partition(b"\r\n")[0]
+        ok = ok and not n; W.Files.__call__, W.read_slow, W.Reader.alive = real; h, raw, _ = serve(operator=True); ok = ok and b" 200 " in raw("/api/work/cards").partition(b"\r\n")[0]
+    elif check == "list-fails":   # a fonte que falha diz isso e a hora da última boa; o que falta nunca passa por inteiro nem por zero
+        good, held[0] = held[0], (None, W.PENDING); d = ls(); ok = srcs(d)["kg"] == ("unmeasured", None) and d["total"] is None and "SAC-1" in by(d) and "KG-1" not in by(d)
+        held[0] = good; ok = ok and ls()["total"] == 12; held[0] = (None, W.FAILED); d = ls(); ok = ok and srcs(d)["kg"] == ("degraded", iso(NOW)) and "KG-1" in by(d) and d["total"] is None
+        d = ls(NOW + 7200); ok = ok and srcs(d)["kg"] == ("stale", iso(NOW)); held[0] = good
+        put("wip-cache", [], raw="{"); d = ls(); ok = ok and srcs(d)["linear"] == ("degraded", iso(NOW - 60)) and "SAC-1" in by(d) and d["total"] is None
+        rd.good.clear(); d = ls(); ok = ok and srcs(d)["linear"][0] == "degraded" and "SAC-1" not in by(d) and "SAC-3" in by(d) and d["total"] is None and d["truncated"] is False
+        put("wip-cache", [card("SAC-1", "[core] andando", "started")]); put("backlog-cache", [card("SAC-3", "[core] pronto")], truncated=True); d = ls(); ok = ok and d["truncated"] is True and d["total"] is None and srcs(d)["linear"][0] == "degraded"
+        for x in ("wip-cache", "backlog-cache"): os.unlink(cache(x))
+        rd.good.clear(); held[0] = (None, W.FAILED); d = ls(); ok = ok and d["items"] == [] and d["total"] is None and d["as_of"] is None and set(srcs(d).values()) == {("unmeasured", None)}
+        def boom(*a, **k): raise KeyError("texto-secreto")
+        W.seats_of = boom; d = ls(); ok = ok and d["total"] is None and set(srcs(d).values()) == {("unmeasured", None)} and "secreto" not in json.dumps(d)
+    elif check == "list-fast":   # com o `claude` pendurado o pedido não espera por ele, e o provider não é perguntado nem uma vez a mais
+        slowcmd = os.path.join(root, "claude-slow"); open(slowcmd, "w").write("#!/bin/sh\nexec sleep 2.5\n"); os.chmod(slowcmd, 0o755); os.environ["ONION_SESSIONS_CMD"] = slowcmd
+        h, raw, get = serve(operator=True); t0 = time.monotonic(); d = get(); first = time.monotonic() - t0; t0 = time.monotonic()
+        while d["total"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
+        ok = first < 0.8 and d["total"] == 12 and h.RequestHandlerClass.live.threads == [] and asked() == []
+        if first >= 0.8: print(f"primeiro pedido: {first:.2f} s")
+    elif check == "list-rev":   # a hora da leitura não muda a rev; o que a tela mostra muda; a resposta com a sig igual é curta
+        a = ls(); put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")], age=20); held[0] = (dict(held[0][0], at=NOW - 30), ""); b = ls(NOW + 5); ok = a["rev"] == b["rev"] and a["as_of"] == b["as_of"] and srcs(a) != srcs(b)
+        for kw in (dict(prio=3, url=U + "SAC-1"), dict(prio=1, url=U + "SAC-0")): put("wip-cache", [card("SAC-1", "[core] andando", "started", **kw)]); ok = ok and ls()["rev"] != a["rev"]
+        put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")], age=5000); ok = ok and ls()["rev"] != a["rev"]; put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")])
+        _, raw, get = serve(operator=True); t0 = time.monotonic(); d = get()
+        while d["total"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
+        e = get("/api/work/cards?sig=" + d["rev"]); f = get("/api/work/cards?sig=x"); ok = ok and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {"linear", "kg"} and e["age_s"] >= 60 and f["rev"] == d["rev"] and len(f["items"]) == 12
+    elif check == "list-text":   # título é texto de fora; a url só sai https e no endereço do provider
+        bad = ["http://linear.app/a", "javascript:alert(1)", "https://linear.app.evil.com/a", "https://linear.app@evil.com/a", "https://evil.com/linear.app", "https://linear.app/a b", "https://linear.app/\u202ea", "https://[linear.app/a", "https://linear.app/" + "a" * 600, 7, None]
+        put("backlog-cache", [card(f"SAC-{50 + i}", "x", url=u) for i, u in enumerate(bad)] + [card("SAC-90", "[core] a\u202eb\x00c\nd" + "z" * 900, url=U + "SAC-90")]); d = ls(); b = by(d)
+        ok = [b[f"SAC-{50 + i}"]["url"] for i in range(len(bad))] == [None] * len(bad) and b["SAC-90"]["url"] == U + "SAC-90" and b["SAC-90"]["title"] == C.clean("[core] a\u202eb\x00c\nd" + "z" * 900, C.LABEL_MAX) and "\u202e" not in json.dumps(d, ensure_ascii=False) and len(b["SAC-90"]["title"]) <= C.LABEL_MAX
+        rd.provider = "provider"; ok = ok and by(ls())["SAC-90"]["url"] is None
+    elif check == "list-declared":   # o card declarado sai no posto da sessão, igual ao /api/state, também pelo id local do que já subiu
+        HOME_ = os.path.join(root, "state", "onion", "work-now"); os.makedirs(HOME_); fake({"main": [proc("s-hub-0001", "busy", "demo-hub")]})
+        def says(*refs): open(os.path.join(HOME_, "s-hub-0001.json"), "w").write(json.dumps({"cards": [{"ref": x, "repo": "demo-core", "since": iso(NOW - 600), "renewed_at": iso(NOW - 10), "via": "manual"} for x in refs]}))
+        plain = by(ls()); hub = plain["KG-1"]["station"]; says("SAC-3", "SAC-8", "ABC-7"); d = ls(); b = by(d); w = {i["ref"]: i for i in run()["items"] if i["kind"] == "card" and i["actor"] == "hub"}
+        ok = plain["SAC-3"]["station"] != hub and all((b[x]["station"], b[x]["state"], b[x]["since"]) == (w[x]["station"], w[x]["state"], w[x]["since"]) == (hub, "in_progress", iso(NOW - 600)) for x in ("SAC-3", "SAC-8", "ABC-7")) and b["ABC-7"]["title"] == "ABC-7" and d["total"] == 13
+        says("KG-2"); d = ls(); b = by(d); ok = ok and "KG-2" not in b and b["SAC-2"]["station"] == hub and b["SAC-2"]["state"] == "in_progress" and d["total"] == 12
 elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
     a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
@@ -90964,6 +91032,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
+              list-all list-off list-fails list-fast list-rev list-text list-declared \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -90982,6 +91051,27 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
     elif grep -qF "${kw_c}: FAIL" <<< "${out}"; then record_pass "scene_work: (MUT) ${kw_c} reprova sem a regra (${kw_a:0:60})"
     else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KW'
+list-all~scene_work.py~    for c in every + local_cards:   # a lista~    for c in every + (local["cards"] if local else []):   # a lista
+list-all~scene_work.py~    for c in every + local_cards:   # a lista~    for c in every:   # a lista
+list-all~scene_work.py~"state": c["lane"] or "waiting", "since"~"state": c["lane"] or "ready", "since"
+list-all~scene_work.py~            rows.setdefault(card_key(c["ref"], core.repo), {"card": c, "homes"~            rows[card_key(c["ref"], core.repo)] = dict({"card": c, "homes"
+list-off~scene_server.py~"/api/work/cards" and work_reader:~"/api/work/cards":
+list-off~scene_server.py~scene_work.Reader(repo) if operator and not demo else None~scene_work.Reader(repo) if operator else None
+list-fails~scene_work.py~"total": len(items) if main_whole and kg_whole else None~"total": len(items)
+list-fails~scene_work.py~    torn = failed or len(reads) < asked or~    torn = len(reads) < asked or
+list-fails~scene_work.py~    torn = failed or len(reads) < asked or~    torn = failed and len(reads) == asked or
+list-fails~scene_work.py~        return (*self.good.get(name, (None, None)), True)~        return None, None, True
+list-fails~scene_work.py~"truncated": any(p[3]["truncated"] for p in parts if p[3])~"truncated": False
+list-fast~scene_work.py~    quick.alive = reader.soon ~    quick.alive = reader.alive 
+list-fast~scene_work.py~    quick.alive = reader.soon ~    reader.live and reader.live.want(()); quick.alive = reader.soon 
+list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[(s["id"], s["status"], s["as_of"]) for s in out["sources"]]
+list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]], out["items"]~[(s["id"], s["status"]) for s in out["sources"]], [i["ref"] for i in out["items"]]
+list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[s["id"] for s in out["sources"]]
+list-text~scene_work.py~"title": _clean(c["title"], calls.LABEL_MAX), "state": row~"title": c["title"], "state": row
+list-text~scene_work.py~parts.scheme == "https" and parts.netloc~parts.netloc
+list-text~scene_work.py~ and parts.netloc == CARD_HOSTS.get(provider) else None~ else None
+list-declared~scene_work.py~told.setdefault(twins.get(c["key"], c["key"]), [])~told.setdefault(c["key"], [])
+list-declared~scene_work.py~        row.update(homes=[home for home, _ in homes], state~        row.setdefault("homes", [home for home, _ in homes]); row.update(state
 dec-seat~scene_work.py~                refs.add(ref)   # sai~                pass   # sai
 dec-seat~scene_work.py~            by_seat.setdefault(home, {"in_progress"~            by_seat.setdefault(core.repo, {"in_progress"
 dec-seat~scene_work.py~"undeclared" for r in manned~"declared" for r in manned
