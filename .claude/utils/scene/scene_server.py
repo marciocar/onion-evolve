@@ -42,9 +42,11 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - /api/work/cards[?sig=<rev>] (SAC-1696) traz a lista única dos cards abertos, com ou sem posto, das leituras que o "work" já faz: aqui
     nada pergunta ao provider. Com a sig igual, sai {"same": true, "age_s": N, "ages": {fonte: N}}. Sem --operator, e na --demo, a rota
     não existe: é o 404 de qualquer caminho desconhecido, e nada é lido.
+  - /api/work/deliveries[?sig=<rev>] (SAC-1704) traz os PRs mesclados hoje (dia de Brasília) nos repos dos postos, do git desta máquina, sem
+    rede. Como a de cima, só existe com --operator; com a sig igual, sai {"same": true, "age_s": N, "ages": {posto: N}}.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
-/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards (só com --operator); qualquer outro caminho dá 404.
+/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards e /api/work/deliveries (só com --operator); qualquer outro caminho dá 404.
 """
 import gzip
 import hashlib
@@ -312,6 +314,12 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                 if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
                     payload = {"same": True, "age_s": scene_work.list_age(payload["as_of"], now),
                                "ages": {s["id"]: scene_work.list_age(s["as_of"], now) for s in payload["sources"]}}
+                return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
+            if url.path == "/api/work/deliveries" and work_reader:
+                now, notes = time.time(), []
+                payload = scene_work.deliveries(scene, state_payload(False, notes), work_reader, now, notes)
+                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
+                    payload = {"same": True, "age_s": scene_work.list_age(payload["measured_at"], now), "ages": {s["station"]: s["age_s"] for s in payload["sources"]}}
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

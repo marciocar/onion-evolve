@@ -38,6 +38,8 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
     sessões ou um registro), `expired` (só há vencida) ou `undeclared` (sem card declarado). Nunca se adivinha por ramo, pasta ou ciclo. Fica num campo próprio, e não no item, porque quem lê recusa item com campo que não conhece;
   - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo;
   - a lista única dos cards abertos (`card_list`, SAC-1696) sai da mesma leitura e da mesma regra de posto, sem o corte por posto.
+    Cada card leva `stage`, a etapa do ciclo (`cycle_stage`, SAC-1704), quando há ciclo gravado e ele se lê; senão o campo não sai.
+  - as entregas de hoje (`deliveries`, SAC-1704) saem do mesmo `git log`, sem o corte por posto e sem o GitHub.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
@@ -74,6 +76,12 @@ CARD_HOSTS = {"linear": "linear.app", "clickup": "app.clickup.com"}   # onde mor
 URL_MAX = 500
 SOON_S, SOON_WAIT = 2.0, 0.15   # segundos: a lista única relê as sessões vivas depois do 1º, e espera a primeira leitura até o 2º
 LANES = ("in_progress", "ready", "waiting")
+# As réguas do engineer-cycle.sh, com os nomes do `describe-json` dele; a bancada compara. Mudou lá, muda aqui e no schema no mesmo PR.
+CYCLE_PATHS = {
+    "full": ("collect", "refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done"),
+    "legacy": ("collect", "refine", "start", "task", "validate-task", "task-check", "pre-pr", "pr", "done"),
+    "light": ("collect", "pre-pr", "pr", "done"),
+}
 _clean = functools.lru_cache(8192)(calls.clean)   # a lista única limpa centenas de títulos a cada pedido, quase sempre os mesmos
 KINDS = ("card", "pr", "merge")
 READY_MAX = MERGED_MAX = 3    # por posto; o total diz o resto
@@ -99,7 +107,8 @@ BL_READY_TYPES = ('backlog', 'unstarted', 'triage')
 WAIT_TITLE = re.compile(r'·\s*maestro\b|bloqueado (?:no|por)\b|\baguard(?:a|am|amos|ando|ar)\b|\besperando\b|janela\s+de\s+observa[cç][aã]o', re.I)
 WAIT_DECL = re.compile(r'^\s*(?:[-*]\s*)?(?:aguarda|espera|bloqueado (?:no|por)[^:\n]*|pr[ée]-?registro|janela\s+de\s+observa[cç][aã]o|gatilho)\s*:', re.I | re.M)
 
-MERGE_PR = re.compile(r"Merge pull request #([0-9]{1,9}) from ")
+MERGE_PR = re.compile(r"Merge pull request #([0-9]{1,9}) from (\S*)")
+BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))   # o dia das entregas, qualquer que seja o fuso da batuta
 CLOSED_TYPES = ("completed", "canceled")
 REMOTE = re.compile(r"(?:https?://(?:[^/@]*@)?|ssh://git@|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.ASCII)
 PR_REF = re.compile(r"([\w.-]+/[\w.-]+)#([0-9]{1,9})", re.ASCII)
@@ -158,6 +167,12 @@ def _run(cmd, cwd, timeout):
         return raw.decode("utf-8", "replace") if proc.returncode == 0 else None
     except OSError:
         return None
+
+
+def main_checkout(path):
+    """O checkout principal do repo, também a partir de uma worktree dele; o próprio caminho se o git não responde."""
+    common = (_run(["git", "-C", path, "rev-parse", "--path-format=absolute", "--git-common-dir"], None, 5) or "").strip()
+    return os.path.realpath(os.path.dirname(common) if common else path)
 
 
 def slug_of(path):
@@ -386,7 +401,7 @@ def read_log(path, now):
         return None
     cells = out.split("\0")   # mensagem de commit não leva NUL: nenhum texto de fora abre registro novo
     records = [cells[i:i + 5] for i in range(0, len(cells) - 4, 5)]
-    merges, plain, slug, seen = [], 0, slug_of(path), set()
+    merges, plain, slug, seen, loose = [], 0, slug_of(path), set(), None
     for when, sha, parents, subject, body in records:
         merge, squash = MERGE_PR.match(subject), SQUASH_PR.fullmatch(subject)
         if merge:
@@ -394,15 +409,15 @@ def read_log(path, now):
         elif squash:
             number, title = squash.group(2), squash.group(1)
         elif len(parents.split()) > 1:   # merge feito à mão, sem PR
-            number, title = None, subject
+            number, title, loose = None, subject, max(loose or 0, int(when))
         else:
-            plain += 1
+            plain, loose = plain + 1, max(loose or 0, int(when))   # `loose` é a hora do mais novo sem número de PR
             continue
         ref = pr_url(slug, number) if slug and number else sha
         if (number or sha) not in seen:   # dois commits com o número do mesmo PR são um merge; o log traz o mais novo antes
             seen.add(number or sha)
-            merges.append({"ref": ref, "at": int(when), "title": title})
-    return {"merges": merges, "plain": plain, "full": len(records) >= LOG_MAX, "fetched": _updated(path, common.strip(), slug), "slug": slug}
+            merges.append({"ref": ref, "at": int(when), "title": title, "number": number and int(number), "branch": merge.group(2) if merge else ""})
+    return {"merges": merges, "plain": plain, "loose": loose, "full": len(records) >= LOG_MAX, "fetched": _updated(path, common.strip(), slug), "slug": slug}
 
 
 def _safe_log(path, now):
@@ -414,7 +429,7 @@ def _safe_log(path, now):
 
 
 def read_slow(core, now=None):
-    """O que não cabe num pedido: {"at", "paths", "owners", "local", "logs"}. Cada parte que falha sai None."""
+    """O que não cabe num pedido: {"at", "paths", "homes", "owners", "local", "logs"}. Cada parte que falha sai None."""
     now = now if now is not None else time.time()
     if not core.common:
         return {"at": now, "paths": None, "local": None, "logs": {}}
@@ -423,7 +438,7 @@ def read_slow(core, now=None):
     known = {**(paths or {}), core.repo: core.checkout}
     raw = _run([sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    return {"at": now, "paths": paths, "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
+    return {"at": now, "paths": paths, "homes": {repo: main_checkout(path) for repo, path in known.items()}, "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
             "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
 
 
@@ -488,12 +503,98 @@ class Soon:
             return self.last[1] if self.last and self.clock() - self.last[0] < SLOW_TTL else ({}, False)
 
 
+# ── a etapa do ciclo de cada card (SAC-1704) ──
+def cycle_stage(state, card):
+    """(a etapa devida, o ciclo fechou?): a primeira da régua que ainda não foi aceita, ou (`done`, True) com todas aceitas. None se a forma não é a que se conhece.
+
+    É a única dona desta conta: quem mostrar a etapa de um card noutro lugar chama esta função.
+    """
+    if not isinstance(state, dict) or state.get("card") != card or "schema" in state or state.get("path") not in ("full", "trivial") \
+            or state.get("receipt_policy") not in (None, "required"):
+        return None
+    done = state.get("stages")
+    if not isinstance(done, dict) or not set(done) <= set(CYCLE_PATHS["full"]):
+        return None
+    path = "light" if state["path"] == "trivial" else "full" if state.get("receipt_policy") else "legacy"
+    due = next((s for s in CYCLE_PATHS[path] if s not in done), None)
+    return due or "done", due is None   # `done` devido é o merge que falta; fechado, não falta nada
+
+
+class CycleHomes:
+    """De que pasta sai o ciclo de um card: este é o único lugar que o diz. Cada checkout que o registro de posse conhece, e o do core,
+    é uma casa; a worktree conta como o checkout principal dela (`read_slow`). Casa sem a pasta `_cycle` é casa sem ciclo."""
+
+    def __init__(self, core, slow, spots, whole):
+        self.core, self.homes, self.spots, self.read, self.cards = core, dict(slow.get("homes") or {}), spots, 0, {}   # cards: {id: [casas]}
+        if core.checkout:
+            self.homes[core.repo] = core.checkout
+        self.blind = 0 if whole else 1   # sem o registro inteiro, pode haver casa que não se viu
+        for home in set(self.homes.values()):
+            try:
+                names = os.listdir(self.folder(home))
+            except FileNotFoundError:
+                names = ()
+            except OSError:
+                self.blind += 1
+                continue
+            self.read += 1
+            for name in names:
+                if name.endswith(".json"):
+                    self.cards.setdefault(name[:-5], []).append(home)
+
+    def folder(self, home):
+        return home == self.core.checkout and os.environ.get("CYCLE_STATE_DIR") or os.path.join(home, ".claude", "sessions", "_cycle")
+
+    def of(self, refs, station):
+        """(pasta, id, False) do ciclo do card; (None, None, False) sem ciclo. `refs` é o id do card e, depois, os locais dele.
+
+        O id próprio vale em qualquer casa e vem primeiro. O local só responde quando ele não tem ciclo, e só na casa do core, que
+        é quem o numera: noutra casa o mesmo KG-<n> é outro card.
+
+        Em duas casas ou mais vale a do posto; se ele não aponta uma só, (None, None, True): não se adivinha.
+        O mesmo vale para o KG-<n> cuja única casa, fora a do core, contradiz o posto.
+        O id sai da listagem da pasta: texto de fora nunca vira caminho.
+        """
+        found = dict.fromkeys(self.cards.get(refs[0], ()), refs[0])
+        if not found:
+            found = {home: ref for ref in reversed(refs[1:]) for home in self.cards.get(ref, ()) if home == self.core.checkout}
+        # cada armazém numera o KG-<n> por si, e o da lista é o do core: noutra casa, que não a do posto, pode ser outro card
+        alien = station and any(ref.startswith("KG-") and home != self.core.checkout for home, ref in found.items())
+        if len(found) > 1 or alien:
+            mine = {self.homes.get(repo) for repo, stations in self.spots.items() if station in stations} & set(found)
+            if len(mine) != 1:
+                return None, None, True
+            found = {home: found[home] for home in mine}
+        return next(((self.folder(home), ref, False) for home, ref in found.items()), (None, None, False))
+
+
+class Cycles:
+    """Os estados que o engineer-cycle.sh grava, um arquivo por card, relidos só quando o arquivo muda."""
+
+    def __init__(self):
+        self.lock, self.memo = threading.Lock(), {}
+
+    def stage(self, folder, card):
+        """O que o cycle_stage diz do card, ou None se o arquivo não se lê. A pasta e o id são os que o CycleHomes.of deu."""
+        path = os.path.join(folder, card + ".json")
+        try:
+            st = os.stat(path)
+            key = (st.st_ino, st.st_mtime_ns, st.st_size)
+            with self.lock:
+                had = self.memo.get(path)
+                if not (had and had[0] == key):   # a chave inteira: o motor troca o arquivo, e o tamanho pode ser o mesmo
+                    had = self.memo[path] = key, cycle_stage(json.loads(_read(path)[1]), card)
+                return had[1]
+        except (OSError, *calls.BAD_JSON):
+            return None
+
+
 class Reader:
     """O que o servidor guarda entre pedidos. `live` são os avisos (scene_live.Live), que só o servidor do operador liga."""
 
     def __init__(self, repo=None):
         self.core, self.files, self.live = Core(repo), Files(), None
-        self.slow = SlowCache(lambda: read_slow(self.core))
+        self.slow, self.cycles = SlowCache(lambda: read_slow(self.core)), Cycles()
         self.good, self.soon, self.provider = {}, Soon(self.alive), None   # da lista única: a última leitura boa de cada parte, e o nome do provider
         self.heard, self.unnamed = None, False   # a hora da última leitura inteira das sessões vivas; ela trouxe linha sem id?
         self.sessions, self.judged = None, {}   # o scene_calls.LiveStates do servidor; {pasta de config: (hora da lista, vivas)}
@@ -635,6 +736,12 @@ def seats_of(scene, result, reads=None, notes=None):
     return seats, split, mirrors, remote
 
 
+def spots_of(scene, result, seats, split):
+    """{repo: [postos]}: o repo com dois postos conta nos dois."""
+    return {**{repo: [seat[0]] for repo, seat in seats.items()},
+            **{repo: sorted({f[0] for f in calls.places_of(repo, scene, result)} | {s for s, _ in away_of(repo, scene, result)}) for repo in split}}
+
+
 def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False, reads=None):
     """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
@@ -769,14 +876,87 @@ def card_list(scene, result, reader, now=None, notes=None):
     try:
         out = project(scene, result, None, now, operator=True, reader=quick, listing=True, notes=notes)
     except Exception:  # noqa: BLE001  (como no work: a falha nunca passa por «zero cards»)
-        out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats")],
+        out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats", "cycle")],
                "items": [], "total": None, "truncated": False}
-    seen = [[(s["id"], s["status"]) for s in out["sources"]], out["items"], out["total"], out["truncated"]]
+    seen = [[(s["id"], s["status"]) for s in out["sources"]], out["items"], out["total"], out["truncated"], [(s.get("unreadable"), s.get("ambiguous")) for s in out["sources"]]]
     return {"rev": hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:32], **out}
 
 
 def list_age(as_of, now):
     return None if as_of is None else max(0, int(now - _dt.datetime.fromisoformat(as_of.replace("Z", "+00:00")).timestamp()))
+
+
+# ── as entregas de hoje (SAC-1704) ──
+def cited(prefixes, *texts):
+    """O primeiro card que os textos citam, de um prefixo que as listas de cards conhecem (o UTF-8 não é um), ou None."""
+    known = "|".join(sorted(map(re.escape, prefixes), key=len, reverse=True))
+    for text in texts:
+        if m := re.search(rf"(?<![A-Za-z0-9])({known})-([1-9][0-9]{{0,8}})(?![0-9])", text, re.I) if known else None:
+            return f"{next(p for p in prefixes if p.lower() == m.group(1).lower())}-{m.group(2)}"
+    return None
+
+
+def deliveries(scene, result, reader, now=None, notes=None):
+    """Os PRs mesclados hoje, dia de Brasília, nos repos dos postos: {"rev", "day", "utc_offset", "measured_at", "seats_known", "sources", "items", "total"}.
+
+    Só o git desta máquina, pela leitura em segundo plano que o bloco `work` já faz: nem rede, nem GitHub, nem fetch. Uma fonte por
+    posto. O que falta nela é dito em `reason` e deixa em null o total dela e o de fora: nunca um zero que não se mediu.
+    """
+    now = now if now is not None else time.time()
+    try:
+        out = _deliveries(scene, result, reader, now, notes)
+    except Exception:  # noqa: BLE001  (como no card_list: a falha nunca passa por «nada foi entregue»)
+        out = {"measured_at": None, "seats_known": False, "sources": [], "items": [], "total": None}
+    out = {"day": _dt.datetime.fromtimestamp(now, BRASILIA).strftime("%Y-%m-%d"), "utc_offset": "-03:00", **out}
+    seen = [out["day"], out["seats_known"], [(s["station"], s["status"], s["reason"], s["total"]) for s in out["sources"]], out["items"], out["total"]]
+    return {"rev": hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:32], **out}
+
+
+def _deliveries(scene, result, reader, now, notes):
+    slow, why = reader.slow()
+    start = _dt.datetime.fromtimestamp(now, BRASILIA).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    reads, stations, found = SeatReads(), {}, {}
+    seats, split, _, _ = seats_of(scene, result, reads, notes)
+    for repo, spots in spots_of(scene, result, seats, split).items():
+        for station in spots:
+            stations.setdefault(station, []).append(repo)
+    today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
+    lists = [p[3] for p in provider_parts(reader.core, reader.files, today)] + [slow and slow["local"]]
+    prefixes = {c["ref"].rpartition("-")[0] for part in lists if part for c in part["cards"]} - {""}
+    sources = []
+    for station, repos in sorted(stations.items()):
+        gaps, stamps, stale, mine, read = [], [], False, set(), 0
+        for repo in repos:
+            log = slow["logs"].get(repo) if slow else None
+            if not log:
+                gaps.append(why or ("o origin/main do checkout não pôde ser lido" if repo in slow["logs"] else "nenhum checkout nesta máquina, no registro de posse"))
+                continue
+            read += 1
+            state = _aged(log["fetched"], now)[0] if log["fetched"] is not None else "stale"
+            stale = stale or state == "stale"
+            stamps += [log["fetched"]] if log["fetched"] is not None else []
+            gaps += ["origin/main sem atualização há pouco"] if state == "stale" else ["relógio adiantado"] if state == "degraded" else []
+            gaps += ["sem leitura do origin/main no dia de hoje"] if log["fetched"] is not None and log["fetched"] < start else []   # o zero da madrugada
+            gaps += ["commit sem número de PR"] if (log["loose"] or 0) >= start else []
+            gaps += [f"mais de {LOG_MAX} commits em 24 h"] if log["full"] else []
+            for m in log["merges"]:
+                if m["number"] and start <= m["at"] < start + DAY_S:
+                    key = m["ref"] if log["slug"] else (repo, m["number"])   # dois checkouts do mesmo remoto são o mesmo PR
+                    found.setdefault(key, (m, log["slug"], set()))[2].add(station)
+                    mine.add(key)
+        sources.append({"station": station, "status": "unmeasured" if not read else "stale" if stale else "degraded" if gaps else "measured",
+                        "as_of": pulse._iso(min(stamps)).replace("+00:00", "Z") if stamps else None, "age_s": _aged(min(stamps), now)[1] if stamps else None,
+                        "total": None if gaps else len(mine), "reason": "; ".join(dict.fromkeys(gaps))})
+    items = []
+    for m, slug, spots in found.values():
+        card = cited(prefixes, m["title"], m["branch"])
+        items.append({"station": min(spots) if len(spots) == 1 else None, "number": m["number"], "title": _clean(m["title"], calls.LABEL_MAX),
+                      "at": pulse._iso(m["at"]).replace("+00:00", "Z"), "url": m["ref"] if slug else None,
+                      **({"stations": sorted(spots)} if len(spots) > 1 else {}), **({"card": card} if card else {})})
+    items.sort(key=lambda i: (i["at"], i["number"], i["url"] or ""), reverse=True)
+    whole = not reads.bad and bool(sources) and all(s["total"] is not None for s in sources)
+    return {"measured_at": pulse._iso(slow["at"]).replace("+00:00", "Z") if slow else None, "seats_known": not reads.bad, "sources": sources,
+            "items": items, "total": len(items) if whole else None}
 
 
 def _list_source(name, reads, asked, failed, now):
@@ -826,14 +1006,14 @@ class Places:
         self.reads, self.reader = SeatReads(), reader
         reads = self.reads
         seats, split, mirrors, remote = seats_of(scene, result, reads, notes)
-        self.spots = {repo: [seat[0]] for repo, seat in seats.items()}
-        self.spots.update({repo: sorted({f[0] for f in calls.places_of(repo, scene, result)} | {s for s, _ in away_of(repo, scene, result)}) for repo in split})
+        self.spots = spots_of(scene, result, seats, split)
         wide = {**seats, **{repo: (None, ids[0], ids) for repo, ids in split.items()}}
         self.remote, self.repos = remote, {}
         labels, _, clash = labels_of(scene, wide, core, slow["paths"], result, mirrors, reads=reads)
         self.labels, self.doubted = labels, set(clash) | ({"core"} if "role" in reads.bad else set())
         whole = slow["paths"] is not None and bool(slow.get("members_whole"))
         reads.told("registry", whole, slow["at"])
+        self.cycles = CycleHomes(core, slow, self.spots, whole)
         if not whole:   # o rótulo que o owners.tsv dá pelo caminho da pasta depende do registro
             guessed = labels_of(scene, wide, core, None, result, mirrors, guess=True)[0]
             blank = labels_of(scene, wide, core, None, result, mirrors)[0]
@@ -887,15 +1067,23 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
     for c in every + fresh:   # a lista em andamento vem antes: o card que mudou de faixa entre as duas vale por ela
         if not c["closed"]:
             rows.setdefault(card_key(c["ref"], core.repo), c)
+    cycles, torn, doubt = places.cycles, 0, 0
     for key, c in rows.items():   # o card só declarado, que nenhuma das duas fontes trouxe, não é desta lista
         stations, told, known = places.of({key} | names.get(key, set()), c)
+        station = stations[0] if len(stations) == 1 else None
+        folder, ran, unsure = cycles.of([key[0], *sorted(ref for ref, _ in names.get(key, ()))], station)   # o ciclo pode ter corrido pelo id local
+        stage = places.reader.cycles.stage(folder, ran) if ran else None
+        torn, doubt = torn + (bool(ran) and stage is None), doubt + unsure
         items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
-                      "priority": c["priority"], "station": stations[0] if len(stations) == 1 else None, "since": told or c["since"], "url": card_url(c["url"], provider),
-                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True})})
+                      "priority": c["priority"], "station": station, "since": told or c["since"], "url": card_url(c["url"], provider),
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage[0]} if stage else {}), **({"cycle_closed": True} if stage and stage[1] else {})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
-    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader)], "items": items,
+    cycle = {"id": "cycle", "status": "unmeasured" if not cycles.read else "degraded" if torn or doubt or cycles.blind else "measured",
+             "as_of": pulse._iso(now).replace("+00:00", "Z") if cycles.read else None,
+             **({"unreadable": torn} if torn else {}), **({"ambiguous": doubt} if doubt else {})}
+    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader), cycle], "items": items,
             "total": len(items) if main_whole and kg_whole else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
 
 
