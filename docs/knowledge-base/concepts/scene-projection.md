@@ -517,6 +517,11 @@ discover: {source: [local, notebook], kind: session, key: repo, room_by: host, .
 - **O retrato de outra máquina é lido com desconfiança**: quem o grava é um usuário só para isso (`onion-pulse`). A
   pasta `pulse-remote` pode ser um atalho, mas o arquivo tem de ser comum e ter até 64 KB: atalho, FIFO ou arquivo
   maior deixam a fonte «não medida». Um `.meta` ao lado dele é ignorado, e o conteúdo recusado nunca aparece na tela.
+- **Quem espera o maestro na outra máquina (SAC-1688)** vem num recado à parte, `<máquina>.waits.json`, ao lado do
+  retrato: por sessão dos repos liberados, `espera` sim ou não, e o número de perguntas abertas, sem texto. Vale só na visão do
+  operador. O que a outra máquina não leu chega como `null` e sai «não medida»; recado ausente ou fora da forma, também; com
+  mais de 25 min, sai `stale`, os itens ficam a confirmar e nenhum posto acende. A pergunta sai sem posto. O PR não tem linha
+  por máquina: o censo daqui o lê no GitHub. O recado é medido e mandado em segundos, sem esperar o pulso.
 - **Transição**: o `status` do topo é o pior das fontes. O visor desta pasta ainda o usa, e por isso escurece a tela
   toda quando uma máquina para. O critério «só a sala dela fica velha» depende de o visor ler `sources`.
 - Cena com uma fonte só, sem `machine`, responde sem `sources`, na forma de antes.

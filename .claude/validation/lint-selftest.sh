@@ -89680,6 +89680,38 @@ elif check == "remote":   # da outra máquina, as sessões e as perguntas dizem 
     prs = lambda d: [(s["machine"], s["status"]) for s in d["sources"] if s["kind"] == "merge"]
     ok = all(far(run(sc, operator=o)) == [("ask", "unmeasured"), ("session", "unmeasured")] and prs(run(sc, operator=o)) == [(None, "measured")] for o in (False, True))
     os.unlink(census); ok = ok and prs(run(sc)) == [(None, "unmeasured")]   # sem censo, a linha única segue dizendo que não mediu
+elif check.startswith("waits"):   # o recado da outra máquina (SAC-1688): quem espera lá, e quantas perguntas
+    sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
+    st = copy.deepcopy(state); base = [a for a in st["actors"] if a["id"] == "hub"][0]
+    for i in ("demo-hub--caderno", "demo-hub"): st["actors"].append(dict(copy.deepcopy(base), id="d-" + i, station="caderno/" + i, discovered=True))
+    note = os.path.join(root, "caderno.waits.json")
+    def far(d=None, operator=True, raw=None, age=60, seats=None, sc=sc):
+        body = {"v": 1, "kind": "waits", "measured_at": NOW - age, "sessions": [{"repo": "demo-hub", "waiting": True}, {"repo": "demo-hub", "waiting": False}], "asks": 2}
+        body.update(d or {}); open(note, "wb").write(raw if raw is not None else json.dumps(body).encode())
+        d = run(sc, st, operator=operator, seats=seats, waits_reader=lambda m, now: C.read_waits(m, now, note))
+        ids = {i["id"] for i in run(sc, st, operator=operator, waits_reader=lambda m, now: C.read_waits(m, now, note + ".sumiu"))["items"]}
+        return d, {s["kind"]: s["status"] for s in d["sources"] if s["machine"]}, sorted((i["kind"], i["station"], i["state"]) for i in d["items"] if i["id"] not in ids)
+    ALL = [("ask", None, "open")] * 2 + [("session", "caderno/demo-hub--caderno", "open")]
+    if check == "waits":
+        lit = set(); d, got, new = far(seats=lit); ok = got == {"session": "measured", "ask": "measured"} and new == ALL and "d-demo-hub--caderno" in lit and "d-demo-hub" not in lit and not shape(d)
+        ok = ok and far({"sessions": [], "asks": 0})[1:] == ({"session": "measured", "ask": "measured"}, [])
+    elif check == "waits-null":   # não lido e ausente são não medida, nunca «ninguém espera»
+        ok = far({"sessions": None})[1:] == ({"session": "unmeasured", "ask": "measured"}, ALL[:2]) and far({"asks": None})[1:] == ({"session": "measured", "ask": "unmeasured"}, ALL[2:])
+        d = run(sc, st, operator=True, waits_reader=lambda m, now: C.read_waits(m, now, note + ".sumiu")); ok = ok and [(s["status"], s["reason"]) for s in d["sources"] if s["machine"]] == [("unmeasured", "esta fonte não chega da outra máquina")] * 2
+    elif check == "waits-old":   # o recado velho não acende nada, e a revisão não muda só porque o tempo passou
+        lit = set(); _, got, new = far(age=C.pulse.DEFAULT_STALE_AFTER + 1, seats=lit); ok = got == {"session": "stale", "ask": "stale"} and {n[2] for n in new} == {"unconfirmed"} and "d-demo-hub--caderno" not in lit
+        ok = ok and far(age=C.pulse.DEFAULT_STALE_AFTER)[1]["session"] == "measured" and C.signature(far(age=5)[0]) == C.signature(far(age=500)[0])
+    elif check == "waits-shape":   # a pasta é de um usuário menos confiável: a forma é conferida de novo, e o conteúdo não sai na tela
+        one = {"repo": "demo-hub", "waiting": True}; ok = True
+        for d, raw in (({"texto": "SEGREDO"}, None), ({"sessions": [dict(one, name="SEGREDO")]}, None), ({"sessions": [dict(one, waiting=1)]}, None), ({"sessions": [dict(one, repo="a\nSEGREDO")]}, None),
+                       ({"asks": -1}, None), ({"asks": True}, None), ({"asks": 101}, None), ({"measured_at": NOW + 9000}, None), (None, b"[" * 60000), (None, b"[]"), (None, b"\xff"), (None, b"")):
+            out, got, new = far(d, raw=raw); ok = ok and got == {"session": "unmeasured", "ask": "unmeasured"} and new == [] and "SEGREDO" not in json.dumps(out)
+        os.unlink(note); os.mkfifo(note); r = C.read_waits("caderno", NOW, note); ok = ok and r[0]["status"] == "unmeasured" and r[2] == []
+    elif check == "waits-public":   # a visão pública não muda: nada do recado, nem a contagem, nem a luz
+        lit = set(); d, got, new = far(operator=False, seats=lit); ok = got == {"session": "unmeasured", "ask": "unmeasured"} and new == [] and not {x for x in lit if x.startswith("d-")} and "caderno" not in json.dumps(d)
+    else:   # waits-seat: o posto é o daquela máquina, declarado à mão ou descoberto, nunca o de mesmo repo daqui
+        ok = far({"asks": 0})[2] == ALL[2:]; sc2 = copy.deepcopy(sc); a = copy.deepcopy([a for a in sc["actors"] if a["id"] == "hub"][0]); a["id"] = "longe"; a["station"] = "sessions/core"; a["binding"]["source"] = "nb"
+        sc2["actors"].append(a); st["actors"] = [x for x in st["actors"] if not x["id"].startswith("d-")]; ok = ok and far({"asks": 0}, sc=sc2)[2] == [("session", "sessions/core", "open")]
 elif check == "opaque":
     a, b, c = run(salt=b"a"), run(salt=b"a"), run(salt=b"b"); ids = [i["id"] for i in a["items"]]
     ok = ids == [i["id"] for i in b["items"]] and not set(ids) & {i["id"] for i in c["items"]} and len(set(ids)) == 3
@@ -89748,7 +89780,7 @@ CALLSPY
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-unasked merge-list-missing merge-list-torn merge-list-unreadable \
-              expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
+              expired station public public-station public-machine remote waits waits-null waits-old waits-shape waits-public waits-seat opaque ask-noperm fd-leak only-own-repo unknown-actor \
               stable-reason public-since ask-cache ask-cache-threads ask-label light light-stale light-live light-twice light-repo light-machine server-light server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
     else record_fail "scene: (kc) calls ${kc_c}" "$(_emit "${out}" | tail -3)"; fi
@@ -89816,8 +89848,8 @@ session-idle-record~scene_calls.py~status == "idle" and not asks)~status == "idl
 label-clean~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~r["question"] or r["key"]
 ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(f"{r['key']}: {r['question']}", LABEL_MAX)
 ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(r["question"], LABEL_MAX)
-light~scene_calls.py~ and it["kind"] in fresh and it["state"] == "open":~ and it["kind"] in fresh:
-light-stale~scene_calls.py~ and it["kind"] in fresh and it["state"] == "open":~ and it["state"] == "open":
+light~scene_calls.py~ and (far or it["kind"] in fresh) and it["state"] == "open":~ and it["kind"] in fresh:
+light-stale~scene_calls.py~ and (far or it["kind"] in fresh) and it["state"] == "open":~ and it["state"] == "open":
 light-live~scene_calls.py~if by_id[i].get("class") not in (None, "UNREACHABLE")~if True
 light-twice~scene_calls.py~                result[field] = result.get(field, 0) + 1~                result[field] = result.get(field, 0) + 2
 light-repo~scene_calls.py~for i in by_id if i in ids]~for i in by_id if by_id[i]["station"] == station]
@@ -89834,7 +89866,7 @@ server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error"
 server-fails~scene_server.py~a projeção falhou ({type(exc).__name__})~a projeção falhou ({exc})
 server-hung~scene_server.py~state_payload(calls=False)~state_payload()
 server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader, seats=seats, own=core and core.slug)~asks_reader=asks_reader, seats=seats, own=core and core.slug)
-idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["class"] == "IDLE_WITH_QUEUE"]:
+idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items + far_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["class"] == "IDLE_WITH_QUEUE"]:
 missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
 missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
 invalid~scene_calls.py~    if lines[0].split("\t") != header:~    if False:
@@ -89870,7 +89902,19 @@ expired~scene_calls.py~"vencida": "unconfirmed"~"vencida": "open"
 station~scene_calls.py~m.get("repo") == repo~True
 public~scene_calls.py~        if operator:~        if True:
 public-station~scene_calls.py~declared or operator~True
-public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
+public-machine~scene_calls.py~machine=f"machine-{i}"~machine=name
+waits~scene_calls.py~ if r["waiting"])\n~)\n
+waits~scene_calls.py~for i in range(asks or 0)]~for i in range(0)]
+waits-null~scene_calls.py~        if told is None:~        if False:
+waits-null~scene_calls.py~    except FileNotFoundError:\n        return gone("esta fonte~    except ZeroDivisionError:\n        return gone("esta fonte
+waits-old~scene_calls.py~"stale" if old else "measured"~"measured"
+waits-old~scene_calls.py~"unconfirmed" if old else "open"~"open"
+waits-shape~scene_calls.py~ or set(d) != WAITS_KEYS~ or not set(d) >= WAITS_KEYS
+waits-shape~scene_calls.py~set(r) != {"repo", "waiting"}~not set(r) >= {"repo", "waiting"}
+waits-shape~scene_calls.py~    if ran < -pulse.CLOCK_SKEW_S:~    if False:
+waits-public~scene_calls.py~(name, now) if operator else None~(name, now)
+waits-seat~scene_calls.py~.get("machine") == machine:~.get("machine") != "x":
+waits-seat~scene_calls.py~--{pulse._slug(machine)}"~"
 remote~scene_calls.py~"unmeasured", "esta fonte não chega da outra máquina"~"measured", ""
 remote~scene_calls.py~for k in ("session", "ask")]~for k in ("session", "ask", "merge")]
 remote~scene_calls.py~for k in ("session", "ask")]~for k in ("session",)]
@@ -92021,8 +92065,8 @@ a recusa da máquina no conteúdo~máquina vinda do conteúdo~set(d) != {"v", "m
 a lista fechada de repos~repo fora da lista~name = REPOS.get(r.get("repo"))~name = REPOS.get(r.get("repo"), r.get("repo"))
 só o fim de linha separa~separador de linha exótico~fh.read().split("\n")~fh.read().splitlines()
 a recusa da linha torta~coluna a menos~if any(c[0] == "session" and len(c) != len(head) for c in cells):~if False:
-a conferência da própria saída~não manda o que o receive~            check(text.encode(), time.time())~            pass
-a lista fechada no recebedor~repo fora da lista fechada~s["repo"] not in REPOS.values()~False
+a conferência da própria saída~não manda o que o receive~            check(text.encode(), time.time())   # não~            pass   # não
+a lista fechada no recebedor~repo fora da lista fechada~s["repo"] not in REPOS.values():   # a lista~False:   # a lista
 o teto da leitura~teto de tempo~signal.alarm(READ_S)~signal.alarm(0)
 a recusa da hora repetida~hora repetida~d["measured_at"] <= last <=~d["measured_at"] < last <=
 a recusa da hora do futuro~hora do futuro: future~if d["measured_at"] > now + FUTURE_S:~if False:
@@ -92035,6 +92079,15 @@ o campo ocupada desligado~sem --busy o campo não sai~        if busy:~        i
 a prova no lugar certo~na dúvida não~.split(" · ")[1:2] == [BUSY_NOTE]~.count(BUSY_NOTE) > 0
 a recusa do que não é sim ou não~recusa busy que não é~if type(s.get("busy", False)) is not bool:~if False:
 o retrato antigo aceito~o que o pack escreve o receive aceita~set(s) - {"busy"} != {"repo", "class", "idle_min"}~set(s) != {"repo", "class", "idle_min", "busy"}
+o arquivo próprio do recado~em arquivo próprio~(".waits.json" if note else ".tsv")~".tsv"
+a forma fechada do recado~com texto a mais~set(d) != {"v", "kind", "measured_at", "sessions", "asks"}~not set(d) >= {"v", "kind", "measured_at", "sessions", "asks"}
+a forma fechada da sessão do recado~com nome na sessão~set(s) != {"repo", "waiting"}~not set(s) >= {"repo", "waiting"}
+o sim ou não da espera~que não é sim ou não: schema~ or type(s["waiting"]) is not bool:~:
+o teto das perguntas~com perguntas demais~0 <= d["asks"] <= MAX_ASKS)~0 <= d["asks"])
+a lista fechada na origem do recado~só nos repos da lista~name = REPOS.get(repo_of(r.get("cwd")))~name = repo_of(r.get("cwd"))
+a lista vazia como não lida~veio vazia é não lida~ or not rows:   #~:   #
+o estado desconhecido como não lido~estado desconhecido do harness~if status and status not in LIVE:~if False:
+a de fundo bloqueada~espera quem o harness diz~"waiting": status == "waiting" or blocked}~"waiting": status == "waiting"}
 a dúvida do retrato antigo~entra e fica na dúvida~if s.get("busy") else ""~if s.get("busy", True) else ""
 MUT
   rm -r -- "${tmp}"
@@ -92047,10 +92100,19 @@ run_pulse_send_selftests() {
   local d r _out _o2 _m _from _to _case t0 _n=onion-pulse-share
   if [ ! -f "${REPO_ROOT}/ops/pulse-send.sh" ]; then record_skip "pulse_send: ops/pulse-send.sh ausente (core-only)"; return; fi
   d="$(mktemp -d)" || { record_fail "pulse_send" "mktemp falhou"; return; }
-  r="${d}/r"; mkdir -p "${r}/ops" "${r}/.claude/validation" "${d}/bin" "${d}/ses" "${d}/home"
+  r="${d}/r"; mkdir -p "${r}/ops" "${r}/.claude/validation" "${r}/.claude/utils/orchestration" "${d}/bin" "${d}/ses" "${d}/home"
+  cp -r "${REPO_ROOT}/.claude/utils/scene" "${r}/.claude/utils/"; cp "${REPO_ROOT}"/.claude/utils/orchestration/*.sh "${r}/.claude/utils/orchestration/"
+  # a lista viva do harness, falsa: o que estiver em agents.json, com o nome e a pasta que não podem viajar
+  mkdir -p "${d}/SEGREDO-PASTA/onion-evolve/.git"
+  cat > "${d}/bin/agents" <<'SH'
+#!/usr/bin/env bash
+[ ! -e "${FK}/agents-fail" ] || exit 1
+cat "${FK}/agents.json"
+SH
   cp "${REPO_ROOT}/ops/pulse-send.sh" "${REPO_ROOT}/ops/pulse-share.py" "${REPO_ROOT}/ops/pulse-share-timer.sh" "${r}/ops/"
   cat > "${r}/.claude/validation/baton-pulse.sh" <<'SH'
 [ ! -e "${FK}/pulse-fail" ] || exit 4
+[ ! -e "${FK}/pulse-slow" ] || sleep 5
 echo x >> "${FK}/pulses"; mkdir -p "${XDG_STATE_HOME}/onion/baton"
 { printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost\n'
   printf 'measure\tsessions\tMEASURED\t\t\t\t\t\t\n'
@@ -92061,11 +92123,18 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${FK}/ssh-args"
 [ ! -e "${FK}/net-down" ] || exit 255
+p="${FK}/in.$$"; cat > "${p}"; trap 'rm -f "${p}"' EXIT
+recv() { python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box" < "${p}"; }
+if grep -q '"kind":"waits"' "${p}"; then
+  cat "${p}" >> "${FK}/wire-waits"
+  if [ -e "${FK}/old" ] || [ -e "${FK}/refuse" ]; then echo "refused schema"; exit 3; fi
+  recv; exit
+fi
 [ ! -e "${FK}/refuse" ] || { echo "refused schema"; exit 3; }
-if [ -e "${FK}/old" ]; then tee -a "${FK}/tries" > "${FK}/wire"; ! grep -q busy "${FK}/wire" || { echo "refused schema"; exit 3; }; echo ok; exit 0; fi
+if [ -e "${FK}/old" ]; then tee -a "${FK}/tries" < "${p}" > "${FK}/wire"; ! grep -q busy "${FK}/wire" || { echo "refused schema"; exit 3; }; echo ok; exit 0; fi
 [ ! -e "${FK}/raw" ] || { printf 'refused x\033[2Jevil\nrc=0\n'; exit 3; }
 [ ! -e "${FK}/banner" ] || { echo "Welcome"; exit 0; }
-tee "${FK}/wire" | python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box"
+cp "${p}" "${FK}/wire"; recv
 SH
   cat > "${d}/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
@@ -92078,11 +92147,15 @@ case "$1" in
   is-active) if [ -e "${FK}/on" ]; then echo active; else echo inactive; exit 3; fi ;;
 esac
 SH
-  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl"
+  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl" "${d}/bin/agents"
   _ps_env() { env -u PULSE_SEND_TO HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
-    PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PATH="${d}/bin:${PATH}" "$@"; }
+    PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PULSE_SEND_WAITS_EVERY=1 ONION_SESSIONS_CMD="${d}/bin/agents" \
+    ONION_ASK_DIR="${d}/asks" PATH="${d}/bin:${PATH}" "$@"; }
   _ps_state() { printf '{"pid":%s,"sessionId":"s1","status":"%s"}\n' "$$" "$1" > "${d}/ses/1.json"; }
-  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail,old,tries}; _ps_state idle; }
+  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail,pulse-slow,agents-fail,old,tries,wire-waits}; mkdir -p -m 700 "${d}/asks"; _ps_state idle; _ps_live idle; }
+  _ps_live() { printf '[{"pid":1,"sessionId":"s1","name":"SEGREDO-NOME","cwd":"%s","status":"%s"}]\n' "${d}/SEGREDO-PASTA/onion-evolve" "$1" > "${d}/agents.json"; }
+  _ps_said() { [ -e "${d}/wire-waits" ] || { echo 0; return 0; }; grep -c "$1" "${d}/wire-waits" || true; }   # quantos recados com isto saíram
+  _ps_until() { local i; for (( i = 0; i < $1 * 5; i++ )); do [ "$(_ps_said "$2")" -lt 1 ] || return 0; sleep 0.2; done; return 1; }
   _ps_n() { if [ -f "${d}/pulses" ]; then wc -l < "${d}/pulses"; else echo 0; fi; }
   # cada caso devolve vazio quando passa; os mutantes abaixo chamam os mesmos casos
   _ps_case() {
@@ -92116,11 +92189,40 @@ SH
     banner) touch "${d}/banner"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 4 ] || echo "rc ${c}" ;;
     pulso)
       touch "${d}/pulse-fail"; _ps_env bash "${s}" >/dev/null || c=$?
-      [ "${c}" = 4 ] && [ ! -e "${d}/ssh-args" ] || echo "rc ${c}, ou enviou sem medir" ;;
+      [ "${c}" = 4 ] && [ ! -e "${d}/wire" ] || echo "rc ${c}, ou enviou sem medir" ;;
+    w-envia)
+      _ps_live waiting; _ps_env bash "${s}" >/dev/null || c=$?
+      [ "${c}" = 0 ] && grep -q '"sessions":\[{"repo":"onion-evolve","waiting":true}\],"asks":0}' "${d}/box/notebook.waits.json" || echo "rc ${c}: $(cat "${d}/wire-waits" 2>&1)"
+      ! grep -q SEGREDO "${d}/wire-waits" || echo "nome ou pasta viajou" ;;
+    w-espera)   # quem entra em espera durante os 180 s não aguarda o pulso; e a saída da espera também vai
+      _ps_env bash "${s}" --event >/dev/null; _ps_state busy
+      GAP=9 _ps_env bash "${s}" --event >/dev/null & o=$!
+      sleep 1; _ps_live waiting; _ps_until 4 '"waiting":true' && [ "$(_ps_n)" = 1 ] || echo "a espera não chegou antes do pulso"
+      _ps_live idle; rm -f "${d}/wire-waits"; _ps_until 4 '"waiting":false' && [ "$(_ps_n)" = 1 ] || echo "a saída da espera não chegou antes do pulso"
+      wait "${o}" || echo "a rodada falhou" ;;
+    w-pulso)    # nem o pulso, que leva perto de um minuto
+      touch "${d}/pulse-slow"; _ps_env bash "${s}" >/dev/null & o=$!
+      sleep 1.5; _ps_live waiting; _ps_until 3 '"waiting":true' && [ ! -e "${d}/pulses" ] || echo "o recado esperou o pulso"
+      wait "${o}" || echo "a rodada falhou" ;;
+    w-igual)
+      _ps_env bash "${s}" --event >/dev/null; sleep 1.1; _ps_env bash "${s}" --event >/dev/null; [ "$(_ps_said waits)" = 1 ] || echo "sem mudança, mandou $(_ps_said waits)"
+      touch -d '-301 seconds' "${d}/st/onion/pulse-share/waits-said"; sleep 1.1; _ps_env bash "${s}" --event >/dev/null
+      [ "$(_ps_said waits)" = 2 ] || echo "o recado de 5 minutos não foi renovado: $(_ps_said waits)" ;;
+    w-nulo)
+      touch "${d}/agents-fail"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && [ "$(_ps_said '"sessions":null')" -ge 1 ] || echo "rc ${c}: lista que falhou não saiu como null"
+      rm -f "${d}/agents-fail" "${d}/wire-waits"; echo '[]' > "${d}/agents.json"; sleep 1.1; _ps_env bash "${s}" >/dev/null
+      [ "$(_ps_said '"sessions":\[\]')" = 0 ] || echo "lista vazia saiu como «ninguém espera»" ;;
+    w-antigo)   # o recebedor sem o recado: o retrato segue, e o recado só é tentado de novo na rodada do relógio
+      touch "${d}/old"; _ps_env bash "${s}" >/dev/null || c=$?; _ps_env bash "${s}" --event >/dev/null
+      [ "${c}" = 0 ] && [ -s "${d}/wire" ] && [ "$(_ps_said waits)" = 1 ] || echo "rc ${c}, $(_ps_said waits) recados"
+      rm -f "${d}/old"; sleep 1.1; _ps_env bash "${s}" >/dev/null; [ -s "${d}/box/notebook.waits.json" ] || echo "o recebedor novo não recebeu o recado" ;;
+    w-rede)
+      _ps_live waiting; touch "${d}/net-down"; _ps_env bash "${s}" --event >/dev/null; rm -f "${d}/net-down"
+      _ps_env bash "${s}" --event >/dev/null; [ -s "${d}/box/notebook.waits.json" ] || echo "o recado que não chegou foi esquecido" ;;
     espera)
       _ps_env bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"; t0="$(date +%s)"
-      GAP=4 _ps_env bash "${s}" --event >/dev/null || c=$?
-      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( $(date +%s) - t0 )) -ge 2 ] || echo "rc ${c}, $(_ps_n) medidas em $(( $(date +%s) - t0 )) s" ;;
+      GAP=8 _ps_env bash "${s}" --event >/dev/null || c=$?
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( $(date +%s) - t0 )) -ge 5 ] || echo "rc ${c}, $(_ps_n) medidas em $(( $(date +%s) - t0 )) s" ;;
     revisado)
       _ps_git() { git -C "${r}" -c user.name=b -c user.email=b@b -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
       _ps_git init -b main; _ps_git add ops; _ps_git commit -m a; _ps_git update-ref refs/remotes/origin/main HEAD
@@ -92155,7 +92257,7 @@ SH
   if grep -qF "SUM=$(sha256sum < "${REPO_ROOT}/ops/pulse-share.py" | cut -d' ' -f1) " "${REPO_ROOT}/ops/pulse-share-setup.sh"; then
     record_pass "pulse_send: a soma do instalador é a do recebedor"
   else record_fail "pulse_send: soma" "ops/pulse-share-setup.sh traz outra soma no SUM="; fi
-  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
+  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha w-envia w-espera w-pulso w-igual w-nulo w-antigo w-rede; do
     _out="$(_ps_case "${_case}" 2>&1)"
     if [ -z "${_out}" ]; then record_pass "pulse_send: (${_case})"; else record_fail "pulse_send: (${_case})" "$(tr '\n' ' ' <<< "${_out}")"; fi
   done
@@ -92173,14 +92275,21 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
 a comparação da assinatura~mesma~pulse-send.sh~if [ "$sig" = "$(cat "$DIR/signature" 2>/dev/null)" ]; then~if false; then
 o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
 a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
-a espera entre medidas~espera~pulse-send.sh~sleep "$wait_s"~true
+a espera entre medidas~espera~pulse-send.sh~|| waits_until "$(( $(date +%s) + wait_s ))"~|| true
+o recado durante a espera~w-espera~pulse-send.sh~WAITS_EVERY ))"; waits_now~WAITS_EVERY ))"
+o recado durante o pulso~w-pulso~pulse-send.sh~while kill -0 "$pulse" 2>/dev/null; do~while false; do
+o silêncio sem mudança~w-igual~pulse-send.sh~  [ "$said" != "$prev" ] ||~  true ||
+a renovação do recado~w-igual~pulse-send.sh~ || [ $(( $(date +%s) - at )) -ge "$WAITS_RENEW" ]~
+a memória do recebedor antigo~w-antigo~pulse-send.sh~: > "$DIR/waits-old"~:
+a nova tentativa no relógio~w-antigo~pulse-send.sh~[ "$EVENT" = 1 ] || rm -f -- "$DIR/waits-old"~true
+o recado que não chegou~w-rede~pulse-send.sh~    0:ok) printf~    *) printf
 o campo ocupada no envio~envia~pulse-send.sh~for with_busy in --busy "";~for with_busy in "";
 a segunda tentativa sem o campo~antigo~pulse-send.sh~for with_busy in --busy "";~for with_busy in --busy;
 a exigência da resposta ok~banner~pulse-send.sh~  0:ok) ;;~  0:*) ;;
 a parada quando o pulso falha~pulso~pulse-send.sh~[ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"~true
 a conferência do destino~destino~pulse-send.sh~""|-*|*[!A-Za-z0-9._-]*)~"")
 a conferência da máquina de lá~chave~pulse-send.sh~StrictHostKeyChecking=yes~StrictHostKeyChecking=no
-a recusa da mudança por commitar~revisado~pulse-send.sh~ diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh ||~ rev-parse ||
+a recusa da mudança por commitar~revisado~pulse-send.sh~ diff --quiet HEAD --~ rev-parse -q --verify HEAD #~
 a recusa do commit só daqui~revisado~pulse-send.sh~ merge-base --is-ancestor HEAD "origin/$BATON_SNAPSHOT_REQUIRE_BRANCH" ||~ rev-parse ||
 a limpeza da resposta~cru~pulse-send.sh~|| ans="resposta estranha"~|| true
 a exigência de desligado explícito~solto~pulse-share-timer.sh~inactive|failed|unknown) ;;~*) ;;

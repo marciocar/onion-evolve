@@ -13,6 +13,11 @@
 # Entre duas medidas passam ao menos PULSE_SEND_GAP segundos (180): a rodada ESPERA o que falta e mede no fim, então a
 # última mudança nunca se perde. Um pulso leva perto de um minuto.
 #
+# O RECADO DA ESPERA (SAC-1688): quem espera o maestro, sim ou não por sessão, e o número de perguntas. A medida leva menos de
+# um segundo, então ele não espera o pulso: sai no começo da rodada e, a cada WAITS_EVERY segundos, durante a espera e durante
+# o pulso, sempre que a resposta mudou; sem mudança, é renovado depois de WAITS_RENEW. Falha dele não derruba a rodada: o de lá
+# envelhece e vira «não medida». O recebedor antigo o recusa, e aí ele só é tentado de novo na rodada do relógio.
+#
 # rc  0 enviado, ou nada a fazer (o motivo sai no stdout) · 2 uso · 3 o destino recusou · 4 falhou aqui ou na rede
 # Falha não apaga nada do outro lado: o último retrato fica lá e envelhece à vista. A última falha fica em last-fail.
 set -uo pipefail
@@ -25,8 +30,10 @@ STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/onion"
 DIR="$STATE_HOME/pulse-share"
 TO="${PULSE_SEND_TO:-onion-pulse}"
 GAP="${PULSE_SEND_GAP:-180}"
+WAITS_EVERY="${PULSE_SEND_WAITS_EVERY:-5}" WAITS_RENEW=300
 SESSIONS="${PULSE_SEND_SESSIONS:-$HOME/.claude/sessions}"
 case "$TO" in ""|-*|*[!A-Za-z0-9._-]*) echo "✗ apelido de destino inválido"; exit 2 ;; esac
+case "$WAITS_EVERY" in ""|0|*[!0-9]*) echo "✗ PULSE_SEND_WAITS_EVERY inválido"; exit 2 ;; esac
 case "$GAP" in ""|*[!0-9]*) echo "✗ PULSE_SEND_GAP inválido"; exit 2 ;; esac
 
 umask 077
@@ -55,14 +62,54 @@ print(hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest())
 PY
 }
 
+send_to() { # <arquivo> <segundos>
+  timeout "$2" ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ClearAllForwardings=yes -- "$TO" < "$1"
+}
+
+waits_now() { # manda o recado se a resposta mudou, se é hora de renovar ou se não se sabe o que foi mandado
+  local said prev at=0 ans rc
+  [ ! -e "$DIR/waits-old" ] || return 0
+  python3 -I "$REPO/ops/pulse-share.py" waits > "$note" 2>/dev/null || return 0      # não mediu: não manda, e o de lá envelhece
+  said="$(sed -E 's/"measured_at":[0-9]+,//' "$note")"
+  prev="$(cat "$DIR/waits-said" 2>/dev/null)"
+  [ ! -e "$DIR/waits-said" ] || at="$(stat -c %Y "$DIR/waits-said")"
+  [ "$said" != "$prev" ] || [ $(( $(date +%s) - at )) -ge "$WAITS_RENEW" ] || return 0
+  ans="$(send_to "$note" 20)"; rc=$?
+  case "$rc:$ans" in
+    0:ok) printf '%s\n' "$said" > "$DIR/waits-said"; echo "✓ recado da espera enviado" ;;
+    "3:refused schema") : > "$DIR/waits-old"; echo "· o recebedor de lá não conhece o recado da espera" ;;
+    *) rm -f -- "$DIR/waits-said" ;;      # não se sabe se chegou: a próxima volta manda de novo
+  esac
+}
+
+waits_until() { # <hora>: espera até ela, atenta ao recado
+  local left
+  while left=$(( $1 - $(date +%s) )); [ "$left" -gt 0 ]; do
+    sleep "$(( left < WAITS_EVERY ? left : WAITS_EVERY ))"; waits_now
+  done
+}
+
 exec 9>>"$DIR/.lock" || fail 4 "não abri a trava"
 if [ "$EVENT" = 1 ]; then flock 9; else flock -n 9 || { echo "· já há uma rodada em curso"; exit 0; }; fi
+
+# O relógio só roda código revisado. O pulso confere a branch e as peças dele; as do envio são conferidas aqui: sem mudança
+# por commitar, e nenhum commit que a origin/main não tenha.
+if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then
+  git -C "$REPO" diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh .claude/utils/scene .claude/utils/orchestration/maestro-ask.sh \
+    || fail 4 "peça do envio com mudança por commitar"
+  git -C "$REPO" merge-base --is-ancestor HEAD "origin/$BATON_SNAPSHOT_REQUIRE_BRANCH" || fail 4 "há commit fora da origin/$BATON_SNAPSHOT_REQUIRE_BRANCH"
+fi
+
+out="$(mktemp "$DIR/.payload.XXXXXX")" && note="$(mktemp "$DIR/.payload.XXXXXX")" || fail 4 "mktemp falhou"
+trap 'rm -f -- "$out" "$note"' EXIT
+[ "$EVENT" = 1 ] || rm -f -- "$DIR/waits-old"      # a cada rodada do relógio, o recebedor de lá pode já ser o novo
+waits_now
 
 if [ "$EVENT" = 1 ]; then
   last="$(cat "$DIR/last-try" 2>/dev/null)"; case "$last" in ""|*[!0-9]*) last=0 ;; esac
   wait_s=$(( last + GAP - $(date +%s) ))
   [ "$wait_s" -le "$GAP" ] || wait_s="$GAP"      # relógio que andou para trás não prende a rodada
-  [ "$wait_s" -le 0 ] || sleep "$wait_s"
+  [ "$wait_s" -le 0 ] || waits_until "$(( $(date +%s) + wait_s ))"
   sig="$(signature)" || fail 4 "não li o estado das sessões"
   if [ "$sig" = "$(cat "$DIR/signature" 2>/dev/null)" ]; then echo "· nenhuma sessão mudou de estado"; exit 0; fi
 else
@@ -70,16 +117,12 @@ else
 fi
 date +%s > "$DIR/last-try"
 
-# O relógio só roda código revisado. O pulso confere a branch e as peças dele; as do envio são conferidas aqui: sem mudança
-# por commitar, e nenhum commit que a origin/main não tenha.
-if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then
-  git -C "$REPO" diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh || fail 4 "peça do envio com mudança por commitar"
-  git -C "$REPO" merge-base --is-ancestor HEAD "origin/$BATON_SNAPSHOT_REQUIRE_BRANCH" || fail 4 "há commit fora da origin/$BATON_SNAPSHOT_REQUIRE_BRANCH"
-fi
-
-out="$(mktemp "$DIR/.payload.XXXXXX")" || fail 4 "mktemp falhou"
-trap 'rm -f -- "$out"' EXIT
-bash "$REPO/.claude/validation/baton-pulse.sh" "$REPO" --snapshot >/dev/null; rc=$?
+bash "$REPO/.claude/validation/baton-pulse.sh" "$REPO" --snapshot >/dev/null & pulse=$!
+while kill -0 "$pulse" 2>/dev/null; do
+  for (( i = 0; i < WAITS_EVERY; i++ )); do kill -0 "$pulse" 2>/dev/null || break; sleep 1; done
+  waits_now
+done
+wait "$pulse"; rc=$?
 [ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"
 # o campo «ocupada» vai junto (liberado pelo maestro em 2026-12-26, SAC-1628); o recebedor antigo o recusa com «schema»,
 # e aí o retrato vai uma vez sem ele: a cena fica na dúvida, em vez de parada
@@ -87,8 +130,7 @@ for with_busy in --busy ""; do
   python3 -I "$REPO/ops/pulse-share.py" pack $with_busy > "$out"; rc=$?
   [ "$rc" -eq 0 ] || fail 4 "o retrato não foi empacotado (rc $rc)"
 
-  ans="$(timeout 40 ssh -T -o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=yes -o ClearAllForwardings=yes \
-    -- "$TO" < "$out")"; rc=$?
+  ans="$(send_to "$out" 40)"; rc=$?
   [ "$rc:$ans" = "3:refused schema" ] || break
 done
 [[ "$ans" =~ ^(ok|refused\ [a-z-]{1,30})$ ]] || ans="resposta estranha"   # o texto do outro lado não vai cru à tela nem ao last-fail
@@ -100,4 +142,5 @@ esac
 # a assinatura é a de ANTES da medida, e só fica depois do envio: mudança no meio, ou envio que falhou, dispara de novo
 printf '%s\n' "$sig" > "$DIR/signature"
 date +%s > "$DIR/last-ok"
+waits_now      # o que mudou enquanto o retrato ia
 echo "✓ enviado ($(wc -c < "$out") bytes$([ -n "$with_busy" ] || echo ", sem o campo ocupada: o recebedor de lá é antigo"))"

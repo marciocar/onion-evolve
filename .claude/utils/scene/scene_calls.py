@@ -727,6 +727,64 @@ def read_sessions(now, reader=None):
     return _source("session", "degraded" if unknown or clash or rest else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
 
 
+WAITS_KEYS = {"v", "kind", "measured_at", "sessions", "asks"}
+
+
+def read_waits(machine, now, path=None):
+    """(fonte session, fonte ask, itens crus) do recado de outra máquina (`<máquina>.waits.json`, ao lado do retrato dela; SAC-1688).
+
+    Ausente, fora da forma, com hora do futuro ou com null é não medida, nunca zero. O velho segue na lista como `unconfirmed`, e
+    não acende posto. A hora é a que o recado diz, conferida contra o relógio daqui. A pasta é de um usuário menos confiável
+    do que quem roda a cena: a forma é conferida de novo, e nada do conteúdo sai no motivo.
+    """
+    def gone(why):
+        return _source("session", "unmeasured", why, machine=machine), _source("ask", "unmeasured", why, machine=machine), []
+    path = path or os.path.splitext(pulse.machine_tsv(machine) or "")[0] + ".waits.json"
+    try:
+        d = json.loads(pulse._read_remote(path)[0].decode("utf-8"))
+    except FileNotFoundError:
+        return gone("esta fonte não chega da outra máquina")
+    except BAD_JSON:
+        return gone("o recado da outra máquina não pôde ser lido")
+    rows, asks = (d.get("sessions"), d.get("asks")) if isinstance(d, dict) else (None, None)
+    if not isinstance(d, dict) or set(d) != WAITS_KEYS or d["kind"] != "waits" or type(d["v"]) is not int or d["v"] != 1 \
+            or type(d["measured_at"]) is not int or d["measured_at"] < 0 \
+            or not (asks is None or type(asks) is int and 0 <= asks <= 100) or not (rows is None or isinstance(rows, list) and len(rows) <= 50) \
+            or any(not isinstance(r, dict) or set(r) != {"repo", "waiting"} or type(r["waiting"]) is not bool
+                   or not isinstance(r["repo"], str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", r["repo"]) for r in rows or []):
+        return gone("o recado da outra máquina está fora da forma")
+    ran = int(now - d["measured_at"])
+    if ran < -pulse.CLOCK_SKEW_S:
+        return gone("o recado da outra máquina tem hora do futuro")
+    at, age, old = pulse._iso(d["measured_at"]), max(0, ran), ran > pulse.DEFAULT_STALE_AFTER
+    out, items, state = [], [], "unconfirmed" if old else "open"
+    for kind, told, why in (("session", rows, "só as sessões dos repos liberados"), ("ask", asks, "só o número; o texto fica na outra máquina")):
+        if told is None:
+            out.append(_source(kind, "unmeasured", "a outra máquina não conseguiu ler esta fonte", at, age, machine))
+        else:
+            out.append(_source(kind, "stale" if old else "measured", why + ("; o recado está velho" if old else ""), at, age, machine))
+    waiting = collections.Counter(r["repo"] for r in rows or [] if r["waiting"])
+    for repo, n in sorted(waiting.items()):
+        items += [{"kind": "session", "ref": f"{machine}|{repo}|{i}", "repo": repo, "since": None, "state": state,
+                   "label": f"{repo}: uma sessão espera você"} for i in range(n)]
+    items += [{"kind": "ask", "ref": f"{machine}|ask|{i}", "repo": "", "since": None, "state": state,
+               "label": "Pergunta aberta na outra máquina, com o texto só lá"} for i in range(asks or 0)]
+    return out[0], out[1], [dict(i, machine=machine) for i in items]
+
+
+def far_seat(machine, repo, scene, result):
+    """(posto, ids dos atores) do repo na OUTRA máquina; (None, []) sem posto ou com mais de um. O do discover traz `--` no id."""
+    srcs, found = scene.get("sources") or {}, set()
+    for a in scene.get("actors") or []:
+        b = a.get("binding") or {}
+        if b.get("kind") == "session" and (b.get("match") or {}).get("repo") == repo and (srcs.get(b.get("source")) or {}).get("machine") == machine:
+            found.add((a.get("station"), a.get("id")))
+    for a in (result or {}).get("actors") or []:
+        if a.get("discovered") and a["station"].endswith(f"/{pulse._slug(repo)}--{pulse._slug(machine)}"):
+            found.add((a["station"], a["id"]))
+    return (next(iter(found))[0], sorted(f[1] for f in found)) if repo and len({f[0] for f in found}) == 1 else (None, [])
+
+
 def places_of(repo, scene, result):
     """{(posto, declarado à mão?, id do ator)} do repo DESTA máquina."""
     srcs, found = scene.get("sources") or {}, set()
@@ -761,7 +819,7 @@ def unmeasured(reason):
 
 
 def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None, sessions_reader=None,
-            seats=None, own=None):
+            seats=None, own=None, waits_reader=None):
     """O bloco `calls`. `own` é o dono/nome deste repo, que o censo nunca pede como de fora. Em `seats` (um conjunto de quem chama) entram os ids dos atores com pedido ABERTO de fonte atual, para o light()."""
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     if demo:
@@ -770,18 +828,25 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     merges, merge_items = read_merges(census or default_census(), now, own)
     sessions, session_items = read_sessions(now, sessions_reader)
     sources = [sessions, asks, merges]
-    # as sessões e as perguntas de outra máquina não chegam ainda: cada classe dela é dita não medida, e a tela não pode afirmar o
-    # vazio. O merge não tem linha por máquina: o PR mora no GitHub, e a do censo daqui, sem máquina, vale para todas (SAC-1688)
+    # as sessões e as perguntas de outra máquina vêm do recado dela, e só na visão do operador; sem ele, cada classe é dita não
+    # medida, e a tela não pode afirmar o vazio. O merge não tem linha por máquina: o PR mora no GitHub, e a do censo daqui, sem máquina, vale para todas (SAC-1688)
     remote = sorted({s["machine"] for s in (scene.get("sources") or {}).values() if s.get("machine") is not None})
+    far_items = []
     for i, name in enumerate(remote, 1):
+        told = (waits_reader or read_waits)(name, now) if operator else None
+        if told:
+            s, a, more = told
+            sources, far_items = sources + [s, a], far_items + more
+            continue
         sources += [_source(k, "unmeasured", "esta fonte não chega da outra máquina",
-                            machine=name if operator else f"machine-{i}") for k in ("session", "ask")]
+                            machine=f"machine-{i}") for k in ("session", "ask")]
     fresh = {s["kind"] for s in (sessions, asks, merges) if s["status"] in ("measured", "degraded")}
     by_id = {a["id"]: a for a in (result or {}).get("actors") or []}
     items = []
-    for it in session_items + ask_items + merge_items:
-        station, ids = seat_of(it["repo"], scene, result, operator)
-        if seats is not None and it["kind"] in fresh and it["state"] == "open":
+    for it in session_items + ask_items + merge_items + far_items:
+        far = it.get("machine")
+        station, ids = far_seat(far, it["repo"], scene, result) if far else seat_of(it["repo"], scene, result, operator)
+        if seats is not None and (far or it["kind"] in fresh) and it["state"] == "open":
             here = [i for i in by_id if i in ids]   # um ator por pedido: o primeiro do repo com sessão viva
             seats.update([next((i for i in here if by_id[i].get("class") not in (None, "UNREACHABLE")), here[0])] if here else [])
         out = {"id": call_id(salt, it["kind"], it["ref"], public=not operator),
