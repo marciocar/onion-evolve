@@ -430,7 +430,7 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
 
   | O que mudou | Como se sabe | Em quanto tempo aparece |
   |---|---|---|
-  | PR aberto, fechado ou mesclado | uma pergunta ao GitHub por repo com posto e clone nesta máquina, a cada 60 s, com `If-None-Match`. O 304 não gasta a cota | até 90 s |
+  | PR aberto, fechado ou mesclado | uma pergunta ao GitHub por repo com posto e clone nesta máquina, a cada 30 s, com `If-None-Match`. O 304 não gasta a cota | até 60 s |
   | card mudado pelo `tm.sh` | o `tm.sh` troca `${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed`, e os cards são relidos, no máximo a cada 20 s | até 30 s |
   | card mudado à mão no provider | ninguém avisa | na próxima lista completa |
 
@@ -444,7 +444,8 @@ chama o `gh`, não faz fetch e não usa a rede. A forma está em `schema/scene-w
   - O `at` do `pr` é o da leitura mais velha entre as que estão na tela. Se sobrou item ou total do censo, valem a hora e o estado dele.
   - No repo lido no GitHub, o commit comum sem PR não deixa mais `merged_24h` em `null`. O merge feito à mão, sem PR, só aparece
     depois de um fetch, e o `reason` diz.
-  - Falha, limite de taxa ou falta de rede: vale a última leitura, com a hora dela, e a espera dobra até 10 min.
+  - Falha, limite de taxa ou falta de rede: vale a última leitura, com a hora dela, e a espera dobra até 10 min. No limite de
+    taxa sem prazo no cabeçalho, ninguém pergunta por 1 min, o mínimo que o GitHub pede.
     O `retry-after` e o `x-ratelimit-reset` param as perguntas de todos os repos.
   - São lidas até 10 páginas de 30 PRs mexidos em 24 h, e até 5 de 100 abertos. Passou disso, o total sai `null`.
 - **Visão pública e `--demo`:** `items` e `totals` vazios, sem `counted_at`, as fontes `unmeasured`, e nenhuma delas é lida.

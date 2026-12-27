@@ -32,7 +32,8 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import scene_work as work  # noqa: E402
 
-INTERVAL_S = 60.0      # segundos entre duas perguntas do mesmo repo
+INTERVAL_S = 30.0      # segundos entre duas perguntas do mesmo repo
+LIMIT_WAIT_S = 60.0    # limite de taxa sem prazo no cabeçalho: o GitHub pede ao menos um minuto
 FULL_S = 600.0         # idade da última leitura completa que pede outra: é a rede, no passo do pulso
 WAIT_MAX_S = 600.0     # teto da espera que dobra
 HOLD_MAX_S = 7200.0    # teto do que o GitHub manda esperar: a janela da cota é de 1 h
@@ -120,7 +121,7 @@ def hold_of(code, fields, now):
     if wait is None and fields.get("x-ratelimit-remaining") == "0" and reset is not None:
         wait = reset - now
     if wait is None and code == 429:
-        wait = INTERVAL_S
+        wait = LIMIT_WAIT_S
     return None if wait is None else min(HOLD_MAX_S, max(1.0, wait))
 
 
@@ -191,7 +192,7 @@ class Forge:
         if not due:
             return TICK_S
         slug = min(sorted(due), key=due.get)
-        turn = self.last + INTERVAL_S / len(due) if self.last is not None else 0.0   # as perguntas se espalham pelo minuto
+        turn = self.last + INTERVAL_S / len(due) if self.last is not None else 0.0   # as perguntas se espalham pelo intervalo
         wait = max(due[slug], turn, self.hold) - now
         if wait > 0:
             return min(wait, TICK_S)

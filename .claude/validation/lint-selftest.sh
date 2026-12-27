@@ -90595,19 +90595,19 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-one-repo":   # o PR novo relê só o repo dele
         forge(demo_core=[gpr(7)], demo_hub=[gpr(9)]); [poll(x) for x in REPOS]; n = len(asked()); forge(demo_core=[gpr(7)], demo_hub=[gpr(9, moved=50, merged=50), gpr(10, moved=40)]); [poll(x) for x in REPOS]; d = show()
         ok = asked()[n:] == ["dono/demo-core all 1 304", "dono/demo-hub all 1 200", "dono/demo-hub open 1 200"] and tot(d, "hub", "merged_24h") == 1 and [x for x, _ in got(d, "pr", "hub")] == [url("demo-hub", 10)]
-    elif check == "ev-rhythm":   # nunca duas perguntas do mesmo repo em menos de 60 s, espalhadas, e nenhuma volta passa de 65 s
+    elif check == "ev-rhythm":   # nunca duas perguntas do mesmo repo em menos de 30 s, espalhadas, e nenhuma volta passa de 35 s
         seen, real = [], fg._read; fg._read = lambda slug, old, now: seen.append((ticks[0], slug)) or {"at": now}; slugs = ["a/a", "b/b", "c/c", "d/d"]; end = ticks[0] + 600
         while ticks[0] < end: ticks[0] += fg.step(slugs) or 0.01
         each = [[t for t, s in seen if s == x] for x in slugs]; gaps = [b - a for e in each for a, b in zip(e, e[1:])]; between = [b[0] - a[0] for a, b in zip(seen, seen[1:])]
-        ok = all(len(e) >= 9 for e in each) and min(gaps) >= 60 and max(gaps) < 65 and min(between) >= 14
+        ok = all(len(e) >= 18 for e in each) and min(gaps) >= 30 and max(gaps) < 35 and min(between) >= 7
     elif check == "ev-fail":   # falha: vale a última leitura com a hora dela, a espera dobra até 10 min, e o acerto a zera
         forge(demo_hub=[gpr(9), gpr(10)]); poll(); clock[0] += 60; waits = []
         for bad in ({"code": 500}, {"torn": True}, {"code": 404}, {"code": 500}, None, {"code": 500}):
             os.unlink(forge_json) if bad is None else forge(demo_hub=bad); poll(); waits.append(fg.repos["dono/demo-hub"]["due"] - ticks[0])
-        d = show(); a = fg.get("dono/demo-hub"); ok = waits == [120, 240, 480, 600, 600, 600] and bool(a) and a["at"] == NOW and tot(d, "hub", "prs") == 2
+        d = show(); a = fg.get("dono/demo-hub"); ok = waits == [60, 120, 240, 480, 600, 600] and bool(a) and a["at"] == NOW and tot(d, "hub", "prs") == 2
         forge(demo_hub={"prs": [gpr(n) for n in range(40)], "fail_page": 2}); poll(); ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # meia leitura não vale
         path = os.environ["PATH"]; os.environ["PATH"] = none; poll(); os.environ["PATH"] = path; ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # sem gh
-        forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 60
+        forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 30
     elif check == "ev-renamed":   # o repo trocou de dono: o remoto diz o nome velho, o censo o novo, e o PR e o merge contam uma vez, com a URL de hoje
         census([row("PR#7"), row("novo/demo-hub#9"), row("novo/demo-hub#12")], foreign="novo/demo-hub\n"); before = tot(show(), "hub", "prs") - 1; commit(R["demo-hub"], pr(8, "oito"), 500); fetched(R["demo-hub"]); slow = W.read_slow(rd.core, NOW)
         forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9), gpr(8, merged=500)]}); poll(); d = show(); ok = before == 1 == tot(d, "hub", "prs") == tot(d, "hub", "merged_24h") and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"] and refs(d, "merge") == ["https://github.com/novo/demo-hub/pull/8"]
@@ -90825,6 +90825,7 @@ ev-etag~scene_live.py~(["-H", f"If-None-Match: {etag}"] if etag else [])~[]
 ev-etag~scene_live.py~            return dict(old, at=now)\n~            return old\n
 ev-etag~scene_live.py~        if old and seen == old["seen"]:~        if False:
 ev-one-repo~scene_live.py~        if old and seen == old["seen"]:~        if old:
+ev-rhythm~scene_live.py~INTERVAL_S = 30.0~INTERVAL_S = 60.0
 ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], self.hold)
 ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(turn, self.hold) - 9
 ev-fail~scene_live.py~min(WAIT_MAX_S, entry["wait"] * 2)~entry["wait"]
@@ -90833,6 +90834,7 @@ ev-fail~scene_live.py~            wait = min(WAIT_MAX_S, entry~            data 
 ev-never~scene_live.py~        if code != 200:\n            raise Failed(hold_of(code, fields, self.clock()))~        if code != 200:\n            return [], None
 ev-limit~scene_live.py~    if wait is None and fields.get("x-ratelimit-remaining") == "0"~    if False
 ev-limit~scene_live.py~_seconds(fields.get("retry-after"))~None
+ev-limit~scene_live.py~        wait = LIMIT_WAIT_S~        wait = INTERVAL_S
 ev-limit~scene_live.py~    if wait is None and code == 429:~    if wait is None:
 ev-limit~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], turn)
 ev-pages~scene_live.py~                whole = False\n~
