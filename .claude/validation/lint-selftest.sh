@@ -77458,6 +77458,12 @@ print(json.dumps(r))' "$$" "${sb}/alpha" "$1" "$2" > "${st}/l.json"; }
     _wm7l idle blocked; _wm7r "$1" "$((NOW + 3720))" > /dev/null; b="$(_wm7r "$1" "$((NOW + 7000))")"
     BP_WHY="viva esperando: $(head -1 <<< "${a}" | head -c 160) · viva ociosa: $(head -1 <<< "${b}" | head -c 160)"
     grep -q '^ESPERA O MAESTRO: q·sid-q · .*há pelo menos 1 h 01 min' <<< "${a}" && ! grep -q '^ESPERA O MAESTRO: z' <<< "${a}" && [ -n "${b}" ] && ! grep -q '^ESPERA O MAESTRO' <<< "${b}"; }
+  # (wm7c) o motivo da espera também é o da linha viva
+  _bp_wm7c() { local st="${sb}/wm7c-$(date +%N)" a t; mkdir -p "${st}"
+    printf '[{"pid":%s,"cwd":"%s","kind":"interactive","sessionId":"sid-q","name":"q","status":"waiting","waitingFor":"dialog open"},{"cwd":"%s","kind":"background","sessionId":"sid-q","name":"q","state":"done"}]' "$$" "${sb}/alpha" "${sb}/alpha" > "${st}/l.json"
+    for t in "${NOW}" "$((NOW + 700))"; do a="$(NOW="${t}" BP_STATE="${st}" _bpr "$1" --peers "${st}/l.json" --quiet --last-sha 0000000000000000)"; done
+    BP_WHY="$(head -1 <<< "${a}" | head -c 200)"; grep -q '^ESPERA O MAESTRO: q·sid-q · com um diálogo aberto (pode ser um menu dele) há pelo menos 0 h 11 min' <<< "${a}"; }
+  _bpcase "(wm7c) id repetido: o motivo da espera é o da linha viva" "('state', 'state'), ('wfor', 'waitingFor'))" "('state', 'state'))" _bp_wm7c
   _bpcase "(wm7) id repetido: vale o estado da linha viva" "        if _sid in WIN:   #" "        if False:   #" _bp_wm7
   _bpcase "(wm7b) sessão de pid morto não sai como espera" "if in_peers(s) and s['cls'] != 'UNREACHABLE']" "if in_peers(s)]" _bp_wm7
   # (wm5) a própria sessão da batida não sai no topo, mas a hora dela fica; e o diálogo aberto não é chamado de pergunta

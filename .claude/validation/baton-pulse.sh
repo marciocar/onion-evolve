@@ -1987,10 +1987,11 @@ for s in S.values():
 # assim e o --quiet calou). Vale a hora da 1ª batida que a viu, gravada em <estado>/waiting-since.json: é um PISO («há pelo
 # menos»). Guarda-se [1ª vez, última vez vista]. A hora sai quando a sessão foi VISTA sem esperar, ou depois de WAIT_KEEP_S
 # sem ninguém a ver: a ausência numa batida nunca a apaga, porque a lista pode ter falhado ou ser a de outra pasta de config
-# (o estado é um só para todas). A PARADA por ordem não sai na lista, mas a hora dela corre. TETOS: duas esperas seguidas sem
-# batida no meio contam como uma, e também a da sessão que saiu e voltou esperando em menos de WAIT_KEEP_S; com o relógio que
-# voltou até 1 h, a hora gravada fica e o aviso cala até o relógio passar dela; mais que isso, a conta recomeça na hora atrasada,
-# e o tempo dito passa do real até a resposta. Duas batidas ao mesmo tempo: a última gravação vence.
+# (o estado é um só para todas). A PARADA por ordem não sai na lista, mas a hora dela corre. TETOS: em menos de WAIT_KEEP_S,
+# duas esperas seguidas sem batida no meio contam como uma, e também a da sessão que saiu e voltou esperando; o aviso pede
+# batidas a menos de WAIT_KEEP_S uma da outra (o relógio bate de 10 em 10 min), senão a conta recomeça em cada uma; com o
+# relógio que voltou até 1 h, a hora gravada fica e o aviso cala até o relógio passar dela; mais que isso, a conta recomeça na
+# hora atrasada, e o tempo dito passa do real até a resposta. Duas batidas ao mesmo tempo: a última gravação vence.
 WAIT_ALERT_S = 600; WAIT_KEEP_S = 7200
 _wait_p = os.path.join(state_dir, 'waiting-since.json')
 try:

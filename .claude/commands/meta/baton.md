@@ -240,8 +240,8 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
   ou `blocked`) há 10 min ou mais sai na 1ª linha: `ESPERA O MAESTRO: <sessão> · presa à espera de uma resposta dele há pelo
   menos N h`. Leve a ele, no mesmo turno, a pergunta e o comando para entrar na sessão; nunca responda por ele. Enquanto
   espera, ela não lê mensagem, então mandar outra não adianta. O «diálogo aberto» pode ser um menu que ele mesmo abriu. O
-  tempo conta da 1ª batida que a viu (`<estado>/waiting-since.json`): é um piso, e duas esperas seguidas sem batida no meio
-  contam como uma. A ausência numa lista não apaga a hora; ela sai quando a sessão é vista sem esperar ou depois de 2 h sem
+  tempo conta da 1ª batida que a viu (`<estado>/waiting-since.json`): é um piso, e duas esperas em menos de 2 h, sem batida
+  no meio, contam como uma. A ausência numa lista não apaga a hora; ela sai quando a sessão é vista sem esperar ou depois de 2 h sem
   ninguém a ver. No `--tsv` o aviso vai na linha `session`.
 - **DECIDIDO E PARADO não cala (KG-vps-517, 2026-12-24):** a linha `DECIDIDO E PARADO: <id> «título» · decidido em <data> ·
   parado há N h · dono <rótulo>` sai antes de tudo, com qualquer carga (no `--tsv`, `decided_stalled`). É o card que o maestro
