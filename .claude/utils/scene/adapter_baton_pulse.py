@@ -470,11 +470,13 @@ def _sign_live(result):
     result["rev"] = hashlib.sha256(f"{result['rev']}|{json.dumps(sig)}".encode("utf-8")).hexdigest()
 
 
-def resolve(scene, tsv_path, now=None, memory=None, live=None):
+def resolve(scene, tsv_path, now=None, memory=None, live=None, notes=None):
     """`memory` (dict, do processo vivo) guarda a última vez em que cada chave descoberta apareceu (SAC-1513).
 
     `live` é a leitura da lista viva de sessões (scene_calls.LiveStates): corrige o estado das sessões desta máquina, e cada
     ator passa a dizer em `state_from` de onde o estado dele veio e com que idade. Sem `live`, nada disso existe na saída.
+    Em `notes` (uma lista de quem chama) entra, por retrato, (máquina, estado, motivo de não trazer as sessões medidas): o estado
+    sozinho não o diz, e um campo novo na saída mudaria o /api/state.
     """
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     states = scene.get("states") or {}
@@ -495,8 +497,10 @@ def resolve(scene, tsv_path, now=None, memory=None, live=None):
               "age_s": None, "reason": "", "stale_after": stale_after, "attention": 0, "needs_you": 0, "actors": []}
 
     if any(v.get("machine") is not None for v in pulse.values()):
-        return _resolve_sources(scene, pulse, tsv_path, now, memory, result, live)
+        return _resolve_sources(scene, pulse, tsv_path, now, memory, result, live, notes)
     snap, rows, frozen_why, refusal = read_snapshot(tsv_path, stale_after, now)
+    if notes is not None:
+        notes.append((None, "refused" if refusal else snap["status"], frozen_why))
     if refusal:
         return None, refusal
     result.update(snap)
@@ -525,7 +529,7 @@ CLOCK_SKEW_S = 120   # hora adiantada até aqui é folga de relógio (idade 0); 
 STATUS_ORDER = ("measured", "degraded", "stale", "unmeasured", "refused")
 
 
-def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
+def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None, notes=None):
     """Um retrato por máquina (KG-vps-451): cada fonte com o próprio arquivo, estado, idade e prazo. As linhas se juntam só
     na memória, marcadas com a fonte (`_source`), e cada ator casa apenas com as da dele: a VPS parada envelhece a sala
     dela, e só ela. Retrato recusado também não derruba as outras."""
@@ -553,6 +557,8 @@ def _resolve_sources(scene, pulse, tsv_path, now, memory, result, live=None):
         elif snap["at"] and _iso_to_ts(snap["at"]) - now > CLOCK_SKEW_S:   # o futuro não é dado fresco
             snap.update(status="degraded", age_s=None, reason="; ".join(x for x in (snap["reason"], "relógio adiantado") if x))
             frozen, ahead = frozen or "relógio adiantado", True   # hora desconhecida: nenhum posto dela diz que trabalha
+        if notes is not None:
+            notes.append((machine, snap["status"], frozen))
         if machine is not None:   # a máquina de uma fonte é a declarada, não a que o retrato diz
             got = got and [dict(r, host=machine) for r in got]
         else:   # farol de outra máquina visto daqui: quem fala dela é o retrato dela

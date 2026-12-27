@@ -691,7 +691,12 @@ def read_wait(sid):
 
 
 def repo_of(cwd):
-    """O nome do checkout principal que contém a pasta (a worktree aponta para ele), ou "" se não há."""
+    """O nome do checkout principal que contém a pasta (a worktree aponta para ele), ou "" se não há ou não se leu."""
+    return repo_read(cwd) or ""
+
+
+def repo_read(cwd):
+    """O mesmo que o repo_of, com None no lugar do "" quando a pasta não é de git, mas o `.git` dela não se leu."""
     path = cwd if isinstance(cwd, str) and os.path.isabs(cwd) and len(cwd) <= 4096 else "/"
     while path != os.path.dirname(path):
         git = os.path.join(path, ".git")
@@ -702,7 +707,7 @@ def repo_of(cwd):
                 with open(git, encoding="utf-8") as fh:
                     target = fh.read(4096).partition("gitdir:")[2].strip()
             except (OSError, ValueError):
-                return ""
+                return None
             return os.path.basename(target.partition("/.git/")[0]) if "/.git/" in target else os.path.basename(path)
         path = os.path.dirname(path)
     return ""

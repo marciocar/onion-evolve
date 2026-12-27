@@ -188,12 +188,18 @@ class Core:
 
     def is_source(self):
         """Sem carimbo .onion-version, é a fonte (a convenção do pulso)."""
+        return self.role()[0]
+
+    def role(self):
+        """(é a fonte?, o carimbo se leu ou não existe?)."""
         try:
             text = _read(os.path.join(self.checkout, ".claude", ".onion-version"))[1].decode("utf-8")
             role = re.search(r'^\s*role:\s*"?([a-z-]+)', text, re.M)
-            return bool(role) and role.group(1) == "source"
-        except (OSError, UnicodeDecodeError):
-            return True
+            return bool(role) and role.group(1) == "source", bool(role)
+        except FileNotFoundError:
+            return True, True
+        except (OSError, UnicodeDecodeError, TypeError):   # TypeError: sem checkout
+            return True, False
 
 
 # ── cards ──
@@ -349,6 +355,18 @@ def read_registry(core):
     return {folder(r): r[2] for r in rows if r[2].startswith("/")}, [({r[0].lower(), folder(r).lower()} - {""}, r[1]) for r in rows]
 
 
+def members_whole(core):
+    """O members.yaml se lê e tem membros, e a lista privada, se existe, é das que o ownership.sh aceita? Ele responde rc 0 sem elas."""
+    private = os.environ.get("ONION_PRIVATE_OWNERS_FILE") or os.path.expanduser("~/.config/onion/private-owner-sessions.tsv")
+    try:
+        if os.path.exists(private) and (not os.path.isfile(private) or not os.access(private, os.R_OK) or os.stat(private).st_mode & 0o077):
+            return False
+        data = scene_lint.load_yaml(os.path.join(core.checkout, "docs/evolution/federation/members.yaml"))
+        return isinstance(data, dict) and isinstance(data.get("members"), list) and bool(data["members"])
+    except Exception:  # noqa: BLE001  (o erro do YAML é de outro módulo; aqui só interessa que não se leu)
+        return False
+
+
 def owned_repos(owners, seats):
     """{posto: [nomes de cada repo dele]}: os repos sem posto cuja sessão dona registrada tem um. Dona ambígua não vale."""
     own, by_name = {}, {name.lower(): name for name in seats}
@@ -400,11 +418,12 @@ def read_slow(core, now=None):
     now = now if now is not None else time.time()
     if not core.common:
         return {"at": now, "paths": None, "local": None, "logs": {}}
+    whole = members_whole(core)   # antes de ler: o arquivo que se estraga no meio não passa por inteiro
     paths, owners = read_registry(core)
     known = {**(paths or {}), core.repo: core.checkout}
     raw = _run([sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    return {"at": now, "paths": paths, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
+    return {"at": now, "paths": paths, "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
             "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
 
 
@@ -476,7 +495,7 @@ class Reader:
         self.core, self.files, self.live = Core(repo), Files(), None
         self.slow = SlowCache(lambda: read_slow(self.core))
         self.good, self.soon, self.provider = {}, Soon(self.alive), None   # da lista única: a última leitura boa de cada parte, e o nome do provider
-        self.heard = None   # a hora da última leitura inteira das sessões vivas
+        self.heard, self.unnamed = None, False   # a hora da última leitura inteira das sessões vivas; ela trouxe linha sem id?
         self.sessions, self.judged = None, {}   # o scene_calls.LiveStates do servidor; {pasta de config: (hora da lista, vivas)}
 
     def keep(self, name, at, value):
@@ -493,7 +512,7 @@ class Reader:
                 [(d, lambda at, d=d: calls.live_sessions(at, d)) for d in (None, *calls.config_dirs())]
         except (OSError, ValueError):
             return {}, False
-        found, whole, hours = {}, True, []
+        found, whole, hours, unnamed = {}, True, [], False
         for path, read in lists:
             got = read(now) if calls.folder_readable(path) else None
             if got and self.judged.get(path, (None,))[0] != got[0]:   # a mesma lista não se julga duas vezes
@@ -502,6 +521,8 @@ class Reader:
             whole = whole and live is not None
             found.update(live or {})
             hours += [got[0]] if live is not None else []
+            unnamed = unnamed or bool(got) and not all(map(calls.session_id, got[1]))
+        self.unnamed = unnamed
         if whole and hours:
             self.heard = min(hours)
         return found, whole
@@ -536,14 +557,16 @@ def card_key(ref, repo):
     return ref, repo if ref.startswith("KG-") else None
 
 
-def declarations(reader, here, now):
-    """({chave do card: {repo: {since, renewed, late}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`."""
+def declarations(reader, here, now, reads=None):
+    """({chave do card: {repo: {since, renewed, late}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`.
+
+    Com `here` None (a lista única), os de todas as sessões vivas; o repo None é o da sessão cuja pasta não se leu."""
     work, (alive, whole) = registry(), reader.alive(now)
-    cards, manned, blind = {}, set(), set() if whole and work else set(here)
+    cards, manned, blind = {}, set(), set() if whole and work else set(here or ())
     limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for sid, cwd in alive.items():
-        repo = calls.repo_of(cwd)
-        if repo not in here:
+        repo = calls.repo_of(cwd) if here is not None else calls.repo_read(cwd)
+        if here is not None and repo not in here:
             continue
         manned.add(repo)
         try:
@@ -559,6 +582,10 @@ def declarations(reader, here, now):
                 homes[repo] = {"since": c["since"], "renewed": c["renewed_at"], "late": late}
             elif old["late"] == late:      # duas sessões do posto no mesmo card
                 old.update(since=min(old["since"], c["since"]), renewed=max(old["renewed"], c["renewed_at"]))
+    if reads:
+        reads.told("sessions", whole and not reader.unnamed, reader.heard)
+        reads.told("records", bool(work) and not blind, now)
+        reads.told("folders", None not in manned, now)
     return cards, manned, blind
 
 
@@ -576,7 +603,7 @@ def away_of(repo, scene, result):
     return found
 
 
-def seats_of(scene, result):
+def seats_of(scene, result, reads=None, notes=None):
     """(postos, divididos, espelhos, de fora): {repo: (posto, ator, ids)} do posto único em que o repo conta, {repo: ids} dos
     que têm mais de um, {repo: ids} dos atores de outra máquina cujo repo conta num posto desta, e os repos que só têm posto lá."""
     repos = {((a.get("binding") or {}).get("match") or {}).get("repo") for a in scene.get("actors") or []}
@@ -597,10 +624,18 @@ def seats_of(scene, result):
             ids = sorted(i for _, i in away)
             seats[repo] = (next(iter(away))[0], next((i for i in live if i in ids), ids[0]), ids)
             remote.add(repo)
+    if reads:
+        shots = [(s["machine"], s["status"], "") for s in result["sources"].values()] if (result or {}).get("sources") else \
+            [(None, (result or {}).get("status"), ((result or {}).get("discovered") or {}).get("frozen_reason"))]
+        shots += notes or []   # o que o resolve anotou soma, não troca: ele pode ter lido bem e falhado depois
+        at = pulse._iso_to_ts(result["at"]) if (result or {}).get("at") else None
+        for name, far in (("snapshot", False), ("far-snapshot", True)):   # sem fonte desta máquina na cena, não há retrato daqui a ler
+            reads.told(name, all(status in ("measured", "stale") and not frozen for machine, status, frozen in shots if (machine is not None) == far), at)
+        reads.stale = any(status == "stale" for _, status, _ in shots)
     return seats, split, mirrors, remote
 
 
-def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False):
+def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False, reads=None):
     """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
     Os `owner_labels` do ator na cena se somam: o owners.tsv guarda um rótulo só por sessão. O que já é de outro posto por aquela
@@ -608,11 +643,11 @@ def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False):
     cedem a qualquer posto que já tenha o rótulo, também pelo `owner_labels` dele. Com `guess`, a linha do owners.tsv por caminho vale
     pelo nome da pasta: é o que o registro de posse poderia ter dito, e serve só para saber que rótulos dependem dele.
     """
-    declared, ok = {}, True
+    declared, ok, torn = {}, True, False
     try:
         text = _read(os.path.join(os.path.dirname(pulse.default_tsv()), "owners.tsv"))[1].decode("utf-8")
         rows = [ln.split("\t") for ln in text.split("\n") if ln.strip() and not ln.startswith("#")]
-        declared = {r[0]: r[1] for r in rows if len(r) >= 2}
+        declared, torn = {r[0]: r[1] for r in rows if len(r) >= 2}, any(len(r) < 2 for r in rows)
     except FileNotFoundError:
         pass
     except (OSError, UnicodeDecodeError):
@@ -638,6 +673,10 @@ def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False):
         for name in sorted({n.lower() for i in ids for n in extra.get(i, [])}):
             if labels.setdefault(name, [repo]) != [repo] and repo not in labels[name]:
                 clash.add(name)
+    if reads:
+        reads.told("labels", ok and not torn, time.time())
+        reads.told("role", bool(core.common) and core.role()[1], time.time())
+        reads.told("dispute", not clash, time.time())
     return labels, ok, sorted(clash)
 
 
@@ -715,20 +754,20 @@ def card_url(value, provider):
         return None
 
 
-def card_list(scene, result, reader, now=None):
+def card_list(scene, result, reader, now=None, notes=None):
     """A lista única dos cards abertos (SAC-1696), com ou sem posto e dono: {"rev", "as_of", "sources", "items", "total", "truncated"}.
 
     Usa as leituras que o bloco `work` já faz: aqui nada pergunta ao provider. A fonte que falhou segue com a última leitura boa e
     a hora dela, `degraded` (ou `stale`, se velha); sem nenhuma, `unmeasured`. O `total` é null se falta, falhou ou veio em parte
-    alguma leitura: nunca um número menor calado. O `rev` não conta a hora de leitura nenhuma. A fonte `seats` diz se o posto se sabe:
-    sessões vivas, rótulos e registro de posse. O card cujo posto a falha pode mudar sai com `station` null e `seat_unmeasured`.
+    alguma leitura: nunca um número menor calado. O `rev` não conta a hora de leitura nenhuma. A fonte `seats` diz se o posto se sabe
+    (SeatReads). O card cujo posto a falha pode mudar sai com `station` null e `seat_unmeasured`. `notes` é o que o resolve anotou.
     """
     now = now if now is not None else time.time()
     alive = reader.soon(now)   # as sessões vivas não se julgam dentro do pedido; uma leitura só, para a lista e o status falarem da mesma
     quick = copy.copy(reader)
     quick.alive = lambda _now: alive
     try:
-        out = project(scene, result, None, now, operator=True, reader=quick, listing=True)
+        out = project(scene, result, None, now, operator=True, reader=quick, listing=True, notes=notes)
     except Exception:  # noqa: BLE001  (como no work: a falha nunca passa por «zero cards»)
         out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats")],
                "items": [], "total": None, "truncated": False}
@@ -750,62 +789,117 @@ def _list_source(name, reads, asked, failed, now):
             "as_of": pulse._iso(min(at for at, _ in reads)).replace("+00:00", "Z")}, not torn
 
 
-def _seat_doubt(reader, now, blind, slow, labels, labels_ok, clash, guessed):
-    """(fonte `seats`, {chave de card}, {dono} ou None para todos): o que a falha de leitura, ou a disputa, deixa sem posto certo."""
-    alive, whole = reader.alive(now)
-    good = {"sessions": whole and not blind, "labels": labels_ok, "registry": slow["paths"] is not None}
-    at = {"sessions": reader.heard, "labels": now, "registry": slow["at"]}
-    hours = [reader.keep(f"seats-{k}", at[k], ok or None)[0] for k, ok in good.items()]
-    status = "measured" if all(good.values()) and not clash else "degraded" if any(good.values()) else "unmeasured"
-    oldest = min((h for h in hours if h is not None), default=None)
-    keys, owners, work = set(), set(clash) if labels_ok else None, registry()
-    if not whole and work:   # o card de sessão que não se sabe se vive; a vencida não conta, viva ou não
+class SeatReads:
+    """As leituras que decidem o posto de um card. O posto nasce NÃO medido: `seats` só é `measured` com todas as de NEEDED ditas
+    boas e nenhuma ruim. Quem lê algo novo em seats_of, labels_of ou declarations o diz aqui, com `told`: o nome que ninguém
+    conhece, se ruim, tira o posto de todo card com dono."""
+
+    NEEDED = ("snapshot", "sessions", "folders", "records", "labels", "role", "dispute", "registry")
+    NARROW = ("far-snapshot", "sessions", "folders", "records", "role", "dispute", "registry")   # o Places sabe que cards cada uma atinge
+
+    def __init__(self):
+        self.good, self.bad, self.stale = {}, set(), False
+
+    def told(self, name, ok, at=None):
+        if ok:
+            self.good[name] = at
+        else:
+            self.bad.add(name)
+
+    def everyone(self):
+        """A falha pode mudar o posto de qualquer card com dono?"""
+        return bool((self.bad | set(self.NEEDED) - set(self.good)) - set(self.NARROW))
+
+    def source(self, reader):
+        """A fonte `seats`; a leitura que falhou leva a hora da última boa."""
+        good = set(self.good) - self.bad
+        hours = [reader.keep(f"seats-{name}", self.good.get(name), name in good or None)[0] for name in {*self.NEEDED, *self.good, *self.bad}]
+        status = ("stale" if self.stale else "measured") if not self.bad and good >= set(self.NEEDED) else "degraded" if good & {"snapshot", "sessions", "labels", "registry"} else "unmeasured"
+        oldest = min((h for h in hours if h is not None), default=None)
+        return {"id": "seats", "status": status, "as_of": pulse._iso(oldest).replace("+00:00", "Z") if oldest is not None else None}
+
+
+class Places:
+    """O posto de cada card da lista única, e o que não se sabe dele. Aqui o repo com dois postos conta nos dois."""
+
+    def __init__(self, scene, result, reader, core, slow, now, notes=None):
+        self.reads, self.reader = SeatReads(), reader
+        reads = self.reads
+        seats, split, mirrors, remote = seats_of(scene, result, reads, notes)
+        self.spots = {repo: [seat[0]] for repo, seat in seats.items()}
+        self.spots.update({repo: sorted({f[0] for f in calls.places_of(repo, scene, result)} | {s for s, _ in away_of(repo, scene, result)}) for repo in split})
+        wide = {**seats, **{repo: (None, ids[0], ids) for repo, ids in split.items()}}
+        self.remote, self.repos = remote, {}
+        labels, _, clash = labels_of(scene, wide, core, slow["paths"], result, mirrors, reads=reads)
+        self.labels, self.doubted = labels, set(clash) | ({"core"} if "role" in reads.bad else set())
+        whole = slow["paths"] is not None and bool(slow.get("members_whole"))
+        reads.told("registry", whole, slow["at"])
+        if not whole:   # o rótulo que o owners.tsv dá pelo caminho da pasta depende do registro
+            guessed = labels_of(scene, wide, core, None, result, mirrors, guess=True)[0]
+            blank = labels_of(scene, wide, core, None, result, mirrors)[0]
+            self.doubted |= {name for name in {*guessed, *blank} if guessed.get(name) != blank.get(name)}
+        cards, _, _ = declarations(reader, None, now, reads)
+        self.told = {key: {repo: d for repo, d in homes.items() if not d["late"]} for key, homes in cards.items()}
+        self.unsure = self._unsure(reader, now) if "sessions" in reads.bad else set()
+        self.unseen = bool(scene.get("discover")) and "snapshot" not in reads.good   # o posto que o retrato traria pode existir
+
+    @staticmethod
+    def _unsure(reader, now):
+        """As chaves de card declaradas há menos de 24 h por sessão que não se sabe se vive."""
+        alive, work, keys = reader.alive(now)[0], registry(), set()
         limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        for sid in set(work.sessions()) - set(alive):
+        try:
+            sids = set(work.sessions()) - set(alive) if work else ()
+        except (OSError, work.Fail):   # sem a lista de registros não se sabe que card é: só a fonte o diz
+            return keys
+        for sid in sids:
             try:
                 keys |= {card_key(c["ref"], c["repo"]) for c in work.read(work.path_of(sid)) if c["renewed_at"] >= limit}
-            except (OSError, work.Fail):   # sem ler, não se sabe que card é: só a fonte o diz
+            except (OSError, work.Fail):
                 pass
-    if labels_ok and slow["paths"] is None:
-        owners |= {name for name in {*labels, *guessed} if labels.get(name) != guessed.get(name)}
-    return {"id": "seats", "status": status, "as_of": pulse._iso(oldest).replace("+00:00", "Z") if oldest is not None else None}, keys, owners
+        return keys
+
+    def of(self, keys, card):
+        """(postos, `since` da declaração ou None, o posto se sabe?) do card, que responde por qualquer das `keys`."""
+        if self.unsure & keys:
+            return [], None, False
+        told = [(repo, d["since"]) for key in keys for repo, d in self.told.get(key, {}).items()]
+        if told:
+            spots = {s for repo, _ in told if repo not in self.remote for s in self.spots.get(repo, ())}
+            known = bool(spots) or not (self.unseen or any(repo is None for repo, _ in told))
+            return sorted(spots), min(since for _, since in told), known
+        homes = {repo for owner in card["owners"] for repo in self.labels.get(owner, ())}
+        lost = "far-snapshot" in self.reads.bad and not homes - self.remote   # o dono pode ter posto na máquina que não se leu
+        if card["owners"] and (self.reads.everyone() or card["owners"] & self.doubted or lost):
+            return [], None, False
+        return sorted({s for repo in homes for s in self.spots[repo]}), None, True
 
 
-def _listed(core, provider, parts, every, local, local_at, failed, by_seat, seats, labels, doubt, now):
+def _listed(core, provider, parts, every, local, local_at, failed, places, now):
     """A lista, a partir do que o project() já juntou: os cards das duas fontes sem repetição, e o posto de cada um."""
-    rows, twins, told, items = {}, {}, {}, []
+    rows, twins, names, items = {}, {}, {}, []
     marks = {u: card_key(c["ref"], core.repo) for c in every for u in c["uuids"]}   # só o id em comum funde: título igual não prova nada
     for c in local["cards"] if local else []:   # o local que já subiu é o do provider, também quando a sessão o declarou pelo id local
         twins.update({card_key(c["ref"], core.repo): marks[u] for u in c["uuids"] if u in marks})
+    for key, twin in twins.items():
+        names.setdefault(twin, set()).add(key)
     fresh = [c for c in (local["cards"] if local else []) if card_key(c["ref"], core.repo) not in twins]
     for c in every + fresh:   # a lista em andamento vem antes: o card que mudou de faixa entre as duas vale por ela
         if not c["closed"]:
             rows.setdefault(card_key(c["ref"], core.repo), c)
-    for home, lanes in by_seat.items():
-        for c in lanes["in_progress"]:
-            if "declared" in c:
-                told.setdefault(twins.get(c["key"], c["key"]), []).append((home, c))
-    seat_src, keys, owners = doubt
-    unsure = {twins.get(k, k) for k in keys}
     for key, c in rows.items():   # o card só declarado, que nenhuma das duas fontes trouxe, não é desta lista
-        homes, state, since = homes_of(c, labels, seats).values(), c["lane"] or "waiting", c["since"]
-        blurred = key in unsure or key not in told and bool(c["owners"] if owners is None else c["owners"] & owners)
-        if blurred:
-            homes = ()
-        elif key in told:
-            homes, state, since = [home for home, _ in told[key]], "in_progress", min(d["since"] for _, d in told[key])
-        stations = list(dict.fromkeys(seats[r][0] for r in seats if r in homes))
-        items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": state, "priority": c["priority"],
-                      "station": stations[0] if stations else None, "since": since, "url": card_url(c["url"], provider),
-                      **({"stations": stations} if len(stations) > 1 else {}), **({"seat_unmeasured": True} if blurred else {})})
+        stations, told, known = places.of({key} | names.get(key, set()), c)
+        items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
+                      "priority": c["priority"], "station": stations[0] if len(stations) == 1 else None, "since": told or c["since"], "url": card_url(c["url"], provider),
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
-    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, seat_src], "items": items,
+    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader)], "items": items,
             "total": len(items) if main_whole and kg_whole else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
 
 
-def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None, listing=False):
+def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None, listing=False, notes=None):
     """O bloco `work`; com `listing`, só a lista única dos cards (quem a pede é o card_list). `slow` é a leitura cara já feita (linha de comando e bancada); sem ela, vale a do `reader`."""
     if demo or not operator:
         return unmeasured(calls.DEMO if demo else PUBLIC)
@@ -868,7 +962,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                 continue
             untitled += c is None
             doing.add(home)
-            by_seat.setdefault(home, {"in_progress": [], "ready": []})["in_progress"].append({"ref": ref, "title": c["title"] if c else ref, "since": d["since"], "declared": True, "key": (ref, repo),
+            by_seat.setdefault(home, {"in_progress": [], "ready": []})["in_progress"].append({"ref": ref, "title": c["title"] if c else ref, "since": d["since"], "declared": True,
                                                                                                "mark": f"{repo}:" if repo not in (None, core.repo) else ""})
             if repo in (None, core.repo):
                 refs.add(ref)   # sai do posto do dono do título
@@ -884,9 +978,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         for repo in homes.values():
             by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
     if listing:
-        guessed = labels_of(scene, seats, core, None, result, mirrors, guess=True)[0] if slow["paths"] is None else labels
-        doubt = _seat_doubt(reader, now, blind, slow, labels, labels_ok, clash, guessed)
-        return _listed(core, reader.provider or "provider", parts, every, local, local_at, failed, by_seat, seats, labels, doubt, now)
+        return _listed(core, reader.provider or "provider", parts, every, local, local_at, failed, Places(scene, result, reader, core, slow, now, notes), now)
     if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
         card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
     elif local_status == "unmeasured" or (card_src["status"] == "measured" and (local_status != "measured" or not labels_ok or clash)):

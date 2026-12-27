@@ -90734,12 +90734,12 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
     import scene_server
     U = "https://linear.app/x/issue/"
     rd = W.Reader(R["demo-core"]); rd.provider = W.provider_id(rd.core); rd.soon = rd.alive   # as sessões, lidas na hora; o list-fast usa a de verdade
-    held = [None]; rd.slow = lambda: held[0]; fake({"main": []}); HOME_ = os.path.join(root, "state", "onion", "work-now"); os.makedirs(HOME_); HUB = "s-hub-0001"
+    held = [None]; rd.slow = lambda: held[0]; tsv = snap(BASE); fake({"main": []}); HOME_ = os.path.join(root, "state", "onion", "work-now"); os.makedirs(HOME_); HUB = "s-hub-0001"
     def says(*refs, sid=HUB, repo="demo-core", age=10): open(os.path.join(HOME_, sid + ".json"), "w").write(json.dumps({"cards": [{"ref": x, "repo": repo, "since": iso(NOW - age - 590), "renewed_at": iso(NOW - age), "via": "manual"} for x in refs]}))
     def blur(d): return {i["ref"] for i in d["items"] if "seat_unmeasured" in i and i["seat_unmeasured"] is True and i["station"] is None and "stations" not in i}
     def same_but(d, was, gone): return {r for r, i in by(d).items() if i != by(was)[r]} == set(gone) == blur(d)   # só o item atingido muda
     def reread(): held[0] = (W.read_slow(rd.core, NOW), "")
-    def ls(now=NOW): rd.judged.clear(); return W.card_list(scene, state(), rd, now)   # a hora da bancada não anda: sem limpar, a lista nova passaria pela já julgada
+    def ls(now=NOW, notes=None): rd.judged.clear(); return W.card_list(scene, state(), rd, now, notes)   # a hora da bancada não anda: sem limpar, a lista nova passaria pela já julgada
     def by(d): return {i["ref"]: i for i in d["items"]}
     def srcs(d): return {x["id"]: (x["status"], x["as_of"]) for x in d["sources"]}
     def serve(**kw):
@@ -90754,10 +90754,10 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
     local([card("KG-1", "[demo-hub] local"), card("KG-2", "[core] subiu", delivery_uuid="uuid-SAC-2"), card("KG-3", "[core] fechado", "completed")]); reread()
     if check == "list-all":   # as duas fontes, todos os abertos, e o que está nas duas sai uma vez
         d = ls(); b = by(d); ok = sorted(b) == sorted(["KG-1", *(f"SAC-{n}" for n in range(1, 12))]) and len(d["items"]) == d["total"] == 12 and d["truncated"] is False and set(d) == {"rev", "as_of", "sources", "items", "total", "truncated"}
-        ok = ok and srcs(d) == {"linear": ("measured", iso(NOW - 60)), "kg": ("measured", iso(NOW)), "seats": ("measured", iso(NOW))} and d["as_of"] == iso(NOW - 60)
+        ok = ok and srcs(d) == {"linear": ("measured", iso(NOW - 60)), "kg": ("measured", iso(NOW)), "seats": ("measured", iso(NOW - 300))} and d["as_of"] == iso(NOW - 60)
         w = run(); seat = {i["ref"]: i["station"] for i in w["items"] if i["kind"] == "card"}; ok = ok and all(b[x]["station"] == seat[x] for x in ("SAC-1", "SAC-2", "KG-1")) and b["SAC-1"]["station"] != b["KG-1"]["station"]
         ok = ok and b["SAC-1"] == {"ref": "SAC-1", "title": "[core] andando", "state": "in_progress", "priority": 1, "station": seat["SAC-1"], "since": iso(NOW - 500), "url": U + "SAC-1"} and (b["SAC-8"]["station"], b["SAC-9"]["station"], b["SAC-8"]["priority"], b["SAC-8"]["state"], b["SAC-8"]["since"]) == (None, None, 0, "ready", None)
-        ok = ok and b["SAC-10"]["state"] == "waiting" and b["SAC-10"]["station"] == b["KG-1"]["station"] and sorted(b["SAC-11"]["stations"]) == sorted({b["SAC-1"]["station"], b["KG-1"]["station"]}) and [i["ref"] for i in d["items"]][0] == "SAC-1" and "stations" not in b["SAC-1"]
+        ok = ok and b["SAC-10"]["state"] == "waiting" and b["SAC-10"]["station"] == b["KG-1"]["station"] and b["SAC-11"]["station"] is None and "seat_unmeasured" not in b["SAC-11"] and sorted(b["SAC-11"]["stations"]) == sorted({b["SAC-1"]["station"], b["KG-1"]["station"]}) and [i["ref"] for i in d["items"]][0] == "SAC-1" and "stations" not in b["SAC-1"]
         put("backlog-cache", [card("SAC-1", "[core] andando")]); ok = ok and by(ls())["SAC-1"]["state"] == "in_progress"   # nas duas listas do provider, vale a em andamento
     elif check == "list-off":   # sem --operator e na demo, é a rota desconhecida, byte a byte, e nada é lido
         n = []; real = (W.Files.__call__, W.read_slow, W.Reader.alive); W.Files.__call__ = lambda *a: n.append(1) or (None, None); W.read_slow = lambda *a: n.append(1); W.Reader.alive = lambda *a: n.append(1) or ({}, False)
@@ -90813,9 +90813,80 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
     elif check == "list-seat-registry":   # sem o registro de posse, só muda o rótulo que o owners.tsv dá pelo caminho
         open(os.path.join(baton, "owners.tsv"), "w").write(f"{R['demo-ops']}\tops-desk\n"); put("backlog-cache", [card("SAC-20", "[ops-desk] a"), card("SAC-21", "[demo-ops] b"), card("SAC-22", "[core] c")]); plain = ls(); ok = by(plain)["SAC-20"]["station"] and not by(plain)["SAC-21"]["station"] and srcs(plain)["seats"][0] == "measured"
         held[0] = (dict(held[0][0], paths=None), ""); d = ls(); ok = ok and same_but(d, plain, ["SAC-20", "SAC-21"]) and srcs(d)["seats"][0] == "degraded" and d["rev"] != plain["rev"]
-        fake({"main": None}); open(os.path.join(baton, "owners.tsv"), "wb").write(b"\xff\n"); ok = ok and srcs(ls())["seats"][0] == "unmeasured"
+        fake({"main": None}); open(os.path.join(baton, "owners.tsv"), "wb").write(b"\xff\n"); tsv = none; ok = ok and srcs(ls())["seats"][0] == "unmeasured"
     elif check == "list-seat-clash":   # o rótulo em disputa: só os cards dele ficam sem posto
         plain = ls(); next(x for x in scene["actors"] if x["id"] == "ops")["owner_labels"] = ["demo-hub"]; d = ls(); ok = same_but(d, plain, ["KG-1", "SAC-10", "SAC-11"]) and srcs(d)["seats"][0] == "degraded" and d["rev"] != plain["rev"]
+    elif check == "list-seat-snapshot":   # sem o retrato (ausente ou recusado), o card com dono sai marcado, nas duas cenas; o velho conta como lido
+        put("backlog-cache", [card("SAC-20", "[ops-desk] a"), card("SAC-21", "sem dono"), card("SAC-22", "[core] b"), card("SAC-23", "sem dono")]); open(os.path.join(baton, "owners.tsv"), "w").write("s-ops\tops-desk\n"); fake({"main": [proc(HUB, "busy", "demo-hub")]}); says("SAC-22", "SAC-23"); ok, declared = True, scene
+        for sc in (declared, disc()):
+            scene = sc; tsv = snap(BASE); plain = ls(); b = by(plain); ok = ok and b["SAC-20"]["station"] and b["SAC-1"]["station"] and b["SAC-22"]["station"] and srcs(plain)["seats"][0] == "measured" and not blur(plain)
+            for bad in ("absent", "refused"):
+                tsv = os.path.join(root, bad); bad == "refused" and open(tsv, "w").write("outra\tcoisa\n")
+                r, why = A.resolve(scene, tsv, now=NOW); r = r or {"status": "refused", "actors": [], "at": None}; rd.judged.clear(); d = W.card_list(scene, r, rd, NOW); b2 = by(d); want = {"SAC-1", "SAC-20", "KG-1", "KG-2"} | ({"SAC-22", "SAC-23"} if sc is not declared else set())
+                ok = ok and blur(d) == want and srcs(d)["seats"][0] == "degraded" and b2["SAC-21"] == b["SAC-21"] and b2["SAC-22"]["state"] == b2["SAC-23"]["state"] == "in_progress" and (sc is not declared or b2["SAC-22"] == b["SAC-22"]) and d["rev"] != plain["rev"] and d["total"] == plain["total"]
+            tsv = snap(BASE, age=5000); d = ls(); ok = ok and srcs(d)["seats"] == ("stale", iso(NOW - 5000)) and by(d) == b
+            notes = []; tsv = snap(BASE, bad=True); A.resolve(scene, tsv, now=NOW, notes=notes); d = ls(notes=notes); ok = ok and srcs(d)["seats"][0] == "degraded" and "SAC-20" in blur(d)
+        scene = declared; tsv = os.path.join(root, "absent"); h, raw, get = serve(operator=True); d = get(); ok = ok and srcs(d)["seats"][0] != "measured" and "SAC-1" in blur(d)
+    elif check == "list-seat-far":   # o retrato da outra máquina falta: só fica em dúvida o dono sem posto daqui
+        os.makedirs(os.path.join(root, "state", "onion", "pulse-remote")); far = os.path.join(root, "state/onion/pulse-remote/nb.tsv"); snap([srow("n2", "ACTIVE", "demo-plan", host="nb")], name="state/onion/pulse-remote/nb.tsv")
+        scene["sources"]["nb"] = {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}; scene, tsv = disc(source=["baton-pulse", "nb"], room_by="host"), snap(BASE); put("backlog-cache", [card("SAC-20", "[demo-plan] a"), card("SAC-22", "[core] b")]); plain = ls(); ok = by(plain)["SAC-20"]["station"] and srcs(plain)["seats"][0] == "measured"
+        os.unlink(far); d = ls(); ok = ok and same_but(d, plain, ["SAC-20"]) and srcs(d)["seats"][0] == "degraded"
+    elif check == "list-unseated":   # sessão viva de repo sem posto: em curso, sem posto e sem marca; repo com dois postos: `stations` com os dois
+        R["fora"] = os.path.join(root, "fora"); os.makedirs(R["fora"]); git(R["fora"], "init", "-q"); fake({"main": [proc(HUB, "busy", "fora")]}); says("SAC-3"); i = by(ls())["SAC-3"]; ok = (i["state"], i["station"], i["since"]) == ("in_progress", None, iso(NOW - 600)) and not {"stations", "seat_unmeasured"} & set(i) and srcs(ls())["seats"][0] == "measured"
+        ops = next(x for x in scene["actors"] if x["id"] == "ops"); other = next(x["station"] for x in scene["actors"] if x["station"] != ops["station"]); scene["actors"].append(dict(ops, id="ops-b", station=other)); two = sorted([ops["station"], other])
+        put("backlog-cache", [card("SAC-3", "[core] pronto"), card("SAC-20", "[demo-ops] a")]); fake({"main": [proc(HUB, "busy", "demo-ops")]}); b = by(ls()); ok = ok and all((b[x]["station"], b[x].get("stations"), "seat_unmeasured" in b[x]) == (None, two, False) for x in ("SAC-3", "SAC-20")) and b["SAC-3"]["state"] == "in_progress" and "demo-ops" in src(run(), "card")["reason"]
+    elif check == "list-seat-records":   # a lista de registros que não se lê degrada a fonte, e os cards lidos ficam
+        plain = ls(); says("SAC-3"); fake({"main": None}); os.chmod(HOME_, 0); 
+        try: d = ls(); ok = os.geteuid() == 0 or by(d) == by(plain) and d["total"] == 12 and srcs(d)["seats"][0] == "degraded" and srcs(d)["linear"][0] == "measured"
+        finally: os.chmod(HOME_, 0o700)
+        def boom(): raise PermissionError("x")
+        W.registry().sessions = boom; d = ls(); ok = ok and by(d) == by(plain) and d["total"] == 12 and srcs(d)["seats"][0] == "degraded"
+    elif check == "list-kg-other":   # o KG-5 do hub não é o KG-5 do core: nem a declaração nem a dúvida passam de um ao outro
+        local([card("KG-5", "[core] do core")]); reread(); fake({"main": [proc(HUB, "busy", "demo-hub")]}); plain = by(ls())["KG-5"]; says("KG-5", repo="demo-hub"); ok = plain["state"] == "ready" and plain["station"] and by(ls())["KG-5"] == plain
+        fake({"main": None}); ok = ok and by(ls())["KG-5"] == plain; says("KG-5"); ok = ok and "KG-5" in blur(ls())
+    elif check == "list-soon":   # as sessões vivas: reaproveita, relê depois de SOON_S, e a velha demais não responde
+        t, gate, n = [100.0], threading.Event(), []; gate.set()
+        def read(_now): n.append(1); gate.wait(5); return {"s": str(len(n))}, True
+        c = W.Soon(read, clock=lambda: t[0])
+        def settle():
+            while c.run: time.sleep(0.01)
+        a = c(); settle(); b = c(); one = len(n); t[0] += W.SOON_S; c(); settle(); new = c(); gate.clear(); t[0] += W.SLOW_TTL; t0 = time.monotonic(); gone = c(); took = time.monotonic() - t0; gate.set(); settle()
+        ok = b == ({"s": "1"}, True) and one == 1 and new == ({"s": "2"}, True) and gone == ({}, False) and took < 2 and c() == ({"s": "3"}, True)
+    elif check == "list-seat-sweep":   # a varredura: cada entrada que decide posto cai, uma por vez, nas duas cenas, e `seats` deixa de ser measured
+        own, vers, mem, dirs_ = os.path.join(baton, "owners.tsv"), os.path.join(R["demo-core"], ".claude", ".onion-version"), os.path.join(R["demo-core"], "docs/evolution/federation/members.yaml"), os.path.join(baton, "config-dirs.tsv")
+        os.makedirs(os.path.dirname(vers)); rec, wt = os.path.join(HOME_, HUB + ".json"), os.path.join(root, "wt"); os.makedirs(wt); R["wt"] = wt; people = [proc(HUB, "busy", "demo-hub")]; text = open(mem).read(); paths_ = (W.LIVENESS, W.OWNERSHIP, A.LIVE_FRESH_S)
+        def wr(p, s): os.path.isdir(p) and os.rmdir(p); open(p, "wb").write(s.encode() if isinstance(s, str) else s)
+        def asdir(p): os.path.exists(p) and os.unlink(p); os.makedirs(p)
+        def reset():
+            global tsv
+            for p in (own, vers, dirs_, priv): os.path.isdir(p) and os.rmdir(p); os.path.exists(p) and os.unlink(p)
+            tsv = snap(BASE); wr(mem, text); fake({"main": people}); says("SAC-3"); W.LIVENESS, W.OWNERSHIP = paths_[:2]; W.registry.mod = work_; os.path.exists(os.path.join(wt, ".git")) and os.unlink(os.path.join(wt, ".git")); scene.pop("sources"); scene["sources"] = dict(srcs_); rd.core = core_; [x.pop("owner_labels", None) for x in scene["actors"]]
+            os.environ["CLAUDE_CONFIG_DIR"] = os.path.join(root, "cc"); os.makedirs(os.path.join(root, "cc", "sessions"), exist_ok=True); fake({"cc": people}); meta = os.path.join(root, "live.meta"); os.path.exists(meta) and os.unlink(meta)
+        work_, srcs_, core_ = W.registry(), dict(scene["sources"]), rd.core
+        def cut(p): wr(p, open(p).read().rsplit("sha\t", 1)[0])
+        def snapto(p): global tsv; tsv = p
+        def label_twice(): next(x for x in scene["actors"] if x["id"] == "ops")["owner_labels"] = ["demo-hub"]
+        priv = os.path.join(root, "priv.tsv"); os.environ["ONION_PRIVATE_OWNERS_FILE"] = priv; reads = W.SeatReads(); st_ = lambda: reads.source(rd)["status"]; ok = st_() == "unmeasured" and reads.everyone()   # nasce não medido, e o nome novo que falha tira o posto de todos
+        for x in reads.NEEDED: ok = ok and st_() != "measured"; reads.told(x, True, NOW)
+        ok = ok and st_() == "measured" and not reads.everyone(); reads.told("leitura-nova", False); ok = ok and st_() == "degraded" and reads.everyone()
+        drops = {"retrato: ausente": lambda: snapto(none), "retrato: pasta no lugar": lambda: snapto(root), "retrato: cabeçalho de outra forma": lambda: wr(tsv, "a\tb\n"), "retrato: cortado": lambda: cut(tsv), "retrato: sem a linha measure": lambda: wr(tsv, re.sub("measure.*\n", "", open(tsv).read())),
+                 "retrato: .meta com rc 1": lambda: wr(os.path.join(root, "live.meta"), "rc=1\n"), "retrato: o adaptador falha depois de ler": "raise", "retrato de outra máquina: ausente": lambda: scene["sources"].update(nb={"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}),
+                 "sessões: claude com rc 1": lambda: fake({"cc": None}), "sessões: resposta que não é lista": lambda: fake({"cc": "{"}), "sessões: linha sem id": lambda: fake({"cc": people + [{"status": "busy"}]}), "sessões: pasta sessions ausente": lambda: os.rmdir(os.path.join(root, "cc", "sessions")),
+                 "sessões: config-dirs.tsv ilegível": lambda: asdir(dirs_), "sessões: pasta declarada sem lista": lambda: wr(dirs_, none + "\n"), "sessões: session-liveness.sh falha": lambda: setattr(W, "LIVENESS", none), "sessões: primeira leitura ainda em curso": "soon",
+                 "declaração: registro torto": lambda: wr(rec, "{"), "declaração: registro ilegível": lambda: (os.unlink(rec), os.makedirs(rec)), "declaração: work_now.py ausente": lambda: setattr(W.registry, "mod", None), "declaração: .git da sessão ilegível": lambda: (wr(os.path.join(wt, ".git"), b"\xff"), fake({"cc": [proc(HUB, "busy", "wt")]})),
+                 "rótulos: owners.tsv fora de UTF-8": lambda: wr(own, b"\xff\n"), "rótulos: owners.tsv é pasta": lambda: asdir(own), "rótulos: linha torta": lambda: wr(own, "demo-ops\n"), "rótulos: disputa": label_twice, "papel: .onion-version ilegível": lambda: asdir(vers), "papel: .onion-version sem role": lambda: wr(vers, "x: 1\n"),
+                 "posse: ownership.sh falha": lambda: setattr(W, "OWNERSHIP", none), "posse: members.yaml ausente": lambda: os.unlink(mem), "posse: members.yaml torto": lambda: wr(mem, "members: [\n  - {"), "posse: members.yaml sem membros": lambda: wr(mem, "members:\n"), "posse: lista privada ilegível": lambda: asdir(priv), "posse: lista privada com modo aberto": lambda: (wr(priv, "x\n"), os.chmod(priv, 0o644)), "posse: leitura cara ainda em curso": "slow", "núcleo: fora de um git": lambda: setattr(rd, "core", W.Core(none))}
+        declared, soon_ = scene, rd.soon
+        for label, sc in (("declarada", declared), ("discover", disc())):
+            scene = sc
+            for name, drop in {"(nada cai)": lambda: None, **drops, "(nada cai, no fim)": lambda: None}.items():
+                if name == "rótulos: disputa" and not scene["actors"]: continue   # o rótulo a mais é do ator declarado: na outra cena não há disputa
+                rec_dir = os.path.isdir(rec) and os.rmdir(rec); acts = list(scene["actors"]); reset(); rd.soon = soon_; callable(drop) and drop(); rd.judged.clear(); rd.good.clear(); notes = []
+                r = A.resolve(scene, tsv, now=NOW, notes=notes)[0] or {"status": "refused", "actors": [], "at": None}
+                if drop == "raise": r = {"status": "unmeasured", "actors": [], "at": None}
+                if drop == "soon": rd.soon = lambda now: ({}, False)
+                held[0] = (None, W.PENDING) if drop == "slow" else (W.read_slow(rd.core, NOW), ""); got_ = next(s["status"] for s in W.card_list(scene, r, rd, NOW, notes)["sources"] if s["id"] == "seats"); good = (got_ == "measured") == name.startswith("(nada cai"); ok = ok and good; scene["actors"][:] = acts
+                if not good or os.environ.get("SWEEP"): print(f"{label} | {name} | {got_}{'' if good else ' <<<'}")
 elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
     a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
@@ -91051,7 +91122,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-rev list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash \
+              list-all list-off list-fails list-fast list-rev list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -91072,7 +91143,7 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
   done <<'KW'
 list-all~scene_work.py~    for c in every + fresh:   # a lista~    for c in every + (local["cards"] if local else []):   # a lista
 list-all~scene_work.py~    for c in every + fresh:   # a lista~    for c in every:   # a lista
-list-all~scene_work.py~c["lane"] or "waiting", c["since"]~c["lane"] or "ready", c["since"]
+list-all~scene_work.py~ else c["lane"] or "waiting",~ else c["lane"] or "ready",
 list-all~scene_work.py~            rows.setdefault(card_key(c["ref"], core.repo), c)~            rows[card_key(c["ref"], core.repo)] = c
 list-off~scene_server.py~"/api/work/cards" and work_reader:~"/api/work/cards":
 list-off~scene_server.py~scene_work.Reader(repo) if operator and not demo else None~scene_work.Reader(repo) if operator else None
@@ -91086,27 +91157,54 @@ list-fast~scene_work.py~    alive = reader.soon(now)~    reader.live and reader.
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[(s["id"], s["status"], s["as_of"]) for s in out["sources"]]
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]], out["items"]~[(s["id"], s["status"]) for s in out["sources"]], [i["ref"] for i in out["items"]]
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[s["id"] for s in out["sources"]]
-list-text~scene_work.py~"title": _clean(c["title"], calls.LABEL_MAX), "state": state~"title": c["title"], "state": state
+list-text~scene_work.py~"title": _clean(c["title"], calls.LABEL_MAX), "state"~"title": c["title"], "state"
 list-text~scene_work.py~parts.scheme == "https" and parts.netloc~parts.netloc
 list-text~scene_work.py~ and parts.netloc == CARD_HOSTS.get(provider) else None~ else None
-list-declared~scene_work.py~told.setdefault(twins.get(c["key"], c["key"]), [])~told.setdefault(c["key"], [])
-list-declared~scene_work.py~            homes, state, since = [home for home, _ in told[key]], ~            state, since = 
-list-declared~scene_work.py~    for key, c in rows.items():   # o card~    for key, c in {**{k: dict(v[0][1], owners=set(), lane=None, priority=None, url=None) for k, v in told.items()}, **rows}.items():   # o card
 list-titles~scene_work.py~for c in every for u in c["uuids"]}   # só~for c in every for u in [*c["uuids"], c["title"]]}\n    local = local and dict(local, cards=[dict(c, uuids=c["uuids"] | {c["title"]}) for c in local["cards"]])   # só
 list-text~scene_work.py~r"[!#-&(-;=?-\[\]-~r"[!-
-list-seat-sessions~scene_work.py~    if not whole and work:~    if False:
-list-seat-sessions~scene_work.py~ if c["renewed_at"] >= limit}~}
-list-seat-sessions~scene_work.py~"sessions": whole and not blind,~"sessions": whole,
-list-seat-sessions~scene_work.py~"sessions": whole and not blind,~"sessions": True,
-list-seat-sessions~scene_work.py~    unsure = {twins.get(k, k) for k in keys}~    unsure = keys
-list-seat-labels~scene_work.py~set(clash) if labels_ok else None, registry()~set(clash), registry()
-list-seat-labels~scene_work.py~"labels": labels_ok,~"labels": True,
-list-seat-labels~scene_work.py~ or key not in told and bool(~ or bool(
-list-seat-registry~scene_work.py~    if labels_ok and slow["paths"] is None:~    if False:
-list-seat-registry~scene_work.py~"registry": slow["paths"] is not None}~"registry": True}
-list-seat-clash~scene_work.py~set(clash) if labels_ok else None, registry()~set() if labels_ok else None, registry()
-list-seat-clash~scene_work.py~if all(good.values()) and not clash else~if all(good.values()) else
-list-seat-clash~scene_work.py~, **({"seat_unmeasured": True} if blurred else {})~
+list-declared~scene_work.py~    for key, twin in twins.items():~    for key, twin in ():
+list-declared~scene_work.py~            return sorted(spots), min(~            return [], min(
+list-declared~scene_work.py~    for key, c in rows.items():   # o card~    for key, c in {**{k: {"ref": k[0], "title": k[0], "owners": set(), "lane": None, "since": None, "priority": None, "url": None} for k in places.told}, **rows}.items():   # o card
+list-unseated~scene_work.py~            known = bool(spots) or not (~            known = bool(spots) and not (
+list-unseated~scene_work.py~stations[0] if len(stations) == 1 else None~stations[0] if stations else None
+list-unseated~scene_work.py~self.spots.update({repo: sorted(~self.spots.update({repo: [] and sorted(
+list-kg-other~scene_work.py~cards.setdefault(card_key(c["ref"], c["repo"]), {})~cards.setdefault(card_key(c["ref"], "demo-core"), {})
+list-kg-other~scene_work.py~                keys |= {card_key(c["ref"], c["repo"])~                keys |= {card_key(c["ref"], "demo-core")
+list-soon~scene_work.py~            return self.last[1] if self.last and self.clock() - self.last[0] < SLOW_TTL else ({}, False)~            return self.last[1] if self.last else ({}, False)
+list-soon~scene_work.py~(self.last is None or self.clock() - self.last[0] >= SOON_S)~self.last is None
+list-soon~scene_work.py~(self.last is None or self.clock() - self.last[0] >= SOON_S)~True
+list-seat-records~scene_work.py~        except (OSError, work.Fail):   # sem a lista~        except ZeroDivisionError:   # sem a lista
+list-seat-snapshot~scene_work.py~            reads.told(name, all(status in ("measured", "stale")~            reads.told(name, all(status in ("measured", "stale", "unmeasured")
+list-seat-snapshot~scene_work.py~            reads.told(name, all(status in ("measured", "stale")~            reads.told(name, all(status in ("measured", "stale", "refused")
+list-seat-snapshot~scene_work.py~            reads.told(name, all(status in ("measured", "stale")~            reads.told(name, all(status in ("measured",)
+list-seat-sweep~scene_work.py~ and not frozen for machine,~ for machine,
+list-seat-snapshot~scene_work.py~(self.unseen or any(~(any(
+list-seat-snapshot~scene_work.py~(self.reads.everyone() or card~(card
+list-seat-snapshot~scene_work.py~        reads.stale = any(~        reads.stale = False and any(
+list-seat-far~scene_work.py~self.doubted or lost):~self.doubted):
+list-seat-far~scene_work.py~NARROW = ("far-snapshot", ~NARROW = (
+list-seat-sweep~scene_work.py~ if not self.bad and good >= set(self.NEEDED) else~ if not self.bad else
+list-seat-sweep~scene_work.py~ if not self.bad and good >= set(self.NEEDED) else~ if good >= set(self.NEEDED) else
+list-seat-sweep~scene_work.py~(self.bad | set(self.NEEDED) - set(self.good)) - set(self.NARROW)~set(self.NEEDED) - set(self.good) - set(self.NARROW)
+list-seat-sweep~scene_work.py~whole and not reader.unnamed, reader.heard~whole, reader.heard
+list-seat-sweep~scene_work.py~reads.told("records", bool(work) and not blind, now)~reads.told("records", True, now)
+list-seat-sweep~scene_work.py~reads.told("folders", None not in manned, now)~reads.told("folders", True, now)
+list-seat-sweep~scene_work.py~reads.told("labels", ok and not torn,~reads.told("labels", ok,
+list-seat-sweep~scene_work.py~bool(core.common) and core.role()[1]~bool(core.common)
+list-seat-sweep~scene_work.py~ and bool(slow.get("members_whole"))~
+list-seat-sweep~scene_work.py~            return False\n        data~            pass\n        data
+list-seat-sweep~scene_work.py~    shots += notes or []~    shots += []
+list-seat-sweep~scene_calls.py~                return None\n            return os.path.basename(target~                return ""\n            return os.path.basename(target
+list-seat-sessions~scene_work.py~ if "sessions" in reads.bad else set()\n        self.unseen~ if False else set()\n        self.unseen
+list-seat-sessions~scene_work.py~ for c in work.read(work.path_of(sid)) if c["renewed_at"] >= limit}~ for c in work.read(work.path_of(sid))}
+list-seat-sessions~scene_work.py~reads.told("sessions", whole and~reads.told("sessions", True or
+list-seat-labels~scene_work.py~reads.told("labels", ok and~reads.told("labels", True or ok and
+list-seat-labels~scene_work.py~        if told:\n~        if False:\n
+list-seat-registry~scene_work.py~            self.doubted |= {name for name in {*guessed~            {name for name in {*guessed
+list-seat-registry~scene_work.py~        reads.told("registry", whole, slow["at"])~        reads.told("registry", True, slow["at"])
+list-seat-clash~scene_work.py~self.doubted = labels, set(clash)~self.doubted = labels, set()
+list-seat-clash~scene_work.py~reads.told("dispute", not clash,~reads.told("dispute", True,
+list-seat-clash~scene_work.py~**({} if known else {"seat_unmeasured": True})~
 dec-seat~scene_work.py~                refs.add(ref)   # sai~                pass   # sai
 dec-seat~scene_work.py~            by_seat.setdefault(home, {"in_progress"~            by_seat.setdefault(core.repo, {"in_progress"
 dec-seat~scene_work.py~"undeclared" for r in manned~"declared" for r in manned
