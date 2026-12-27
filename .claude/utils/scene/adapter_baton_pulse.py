@@ -253,7 +253,8 @@ LIVE_FRESH_S = 20   # duas leituras da lista (scene_calls.SESSIONS_TTL); a banca
 PULSE_SPAN_S = 120   # folga da rodada do pulso, que dura dezenas de segundos
 PRESENT = {"sentence": "Aberta: estado não medido", "visual": {"pose": "away", "color": "#9AA0A8", "badge": "none"}}
 LOST = {"sentence": "Não medido: sem leitura recente da sessão", "visual": UNMEASURED["visual"]}
-LIVE_NOTES = {"busy": BUSY_NOTE, "idle": "harness: idle", "waiting": "harness: waiting"}
+LIVE_NOTES = {"busy": BUSY_NOTE, "idle": "harness: idle", "waiting": "harness: waiting",
+              "shell": "harness: shell"}   # todo scene_calls.LIVE_STATUS tem de estar aqui; a bancada compara
 
 
 def _folders(row):

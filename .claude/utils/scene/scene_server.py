@@ -37,7 +37,7 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
     e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. Com --operator, a resposta curta traz "work_ages", na ordem
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
-  - com --operator e página aberta, o "work" não espera o pulso (KG-vps-762, scene_live.py): o GitHub é perguntado a cada 60 s por repo com
+  - com --operator e página aberta, o "work" não espera o pulso (KG-vps-762, scene_live.py): o GitHub é perguntado a cada 30 s por repo com
     posto, com If-None-Match, e os cards são relidos quando o tm.sh avisa. Sem --operator, nenhuma chamada externa.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,

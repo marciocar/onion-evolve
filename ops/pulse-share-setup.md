@@ -4,14 +4,18 @@ Três blocos de colar, **do maestro**. Nenhuma sessão roda estes comandos: cria
 
 O notebook manda à VPS, a cada 10 minutos e quando uma sessão muda de estado, um retrato mínimo: a hora da medida e, por
 sessão de `onion-evolve`, `onion-factory` e `onion-construction`, o estado, há quantos minutos está parada e
-se está ocupada agora (sim ou não, desde 2026-12-26). As outras sessões viram só um número. Quem recebe é um usuário da VPS que não faz mais nada.
+se está ocupada agora (sim ou não, desde 2026-12-26). As outras sessões viram só um número. Desde 2026-12-27
+vai também, num recado à parte, se cada sessão daqueles repos espera você (sim ou não) e o número de perguntas abertas,
+sem texto. A mudança de estado de uma sessão da pasta padrão o manda em segundos. Pergunta aberta ou respondida sem
+mudança de estado, e sessão de outra pasta de config, esperam a próxima rodada: até 10 minutos. A dúvida, como um menu
+que você mesmo abriu, vai como «não». Quem recebe é um usuário da VPS que não faz mais nada.
 
 | Peça | Onde | Dono |
 |---|---|---|
 | chave só para isto, sem senha | notebook, `~/.ssh/onion-pulse` | você |
 | usuário `onion-pulse`, sem senha e sem grupo extra | VPS | root |
 | recebedor e linha da chave | VPS, `/usr/local/lib/onion-pulse/` | root |
-| retrato | VPS, `/var/lib/onion-pulse/notebook.tsv` | `onion-pulse`; os outros só leem |
+| retrato e recado da espera | VPS, `/var/lib/onion-pulse/notebook.tsv` e `notebook.waits.json` | `onion-pulse`; os outros só leem |
 
 **Antes de começar:** este PR na main dos dois lados. Rode cada bloco na pasta principal do core.
 
@@ -85,7 +89,7 @@ identidade da VPS no `~/.ssh/known_hosts` e a cópia `~/.ssh/config.bak-onion-pu
 
 ## Trocar a chave ou o recebedor
 
-Enquanto o recebedor da VPS for anterior ao campo «ocupada», o envio sai sem ele. Para a tela mostrar quem está ocupado,
-repita o bloco 2 na VPS.
+Enquanto o recebedor da VPS for anterior ao campo «ocupada» ou ao recado da espera, o envio sai sem eles. Para a tela
+mostrar quem está ocupado e quem espera você, repita o bloco 2 na VPS.
 
 Mudou o `ops/pulse-share.py`? Repita o bloco 2, com a mesma chave. Para trocar a chave, desfaça os dois lados e recomece.

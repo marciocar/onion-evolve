@@ -89468,9 +89468,25 @@ elif check == "session-residue":   # permissão já dada a comando longo (busy) 
     live([sess("s1"), sess("s2", "idle", "demo-ops")]); rec("s1", "permission"); rec("s2", "question"); s, i = got(); ok = i == [("unconfirmed", SINCE, "sessions/hub")] and s["status"] == "degraded" and "a lista não: 1" in s["reason"]
 elif check == "session-dialog":   # menu aberto pela própria pessoa: a confirmar
     live([sess("s1", "waiting", waitingFor="dialog open")]); rec("s1"); ok = got()[1] == [("unconfirmed", None, "sessions/hub")]
-elif check == "session-blocked":   # a de fundo sem processo que espera entra; a que segue sozinha não; nenhuma conta como viva
-    a, b = sess("s1", state="blocked"), sess("s2", state="working"); del a["status"], b["status"]; live([a, b]); s, i = got()
-    ok = s["status"] == "measured" and "vivas: 0" in s["reason"] and i == [("open", None, "sessions/hub")]
+elif check.startswith("session-blocked"):   # a de fundo `blocked`: com processo vivo entra; sem processo é resto; processo ilegível não é resposta
+    def bg(sid="s1", **kw): r = sess(sid, kind="background", **dict({"state": "blocked", "pid": os.getpid()}, **kw)); del r["status"]; return r
+    HERE_ = [("open", None, "sessions/hub")]
+    if check == "session-blocked":
+        live([bg(), bg("s2", state="working")]); s, i = got(); ok = s["status"] == "measured" and "vivas: 0" in s["reason"] and i == HERE_
+    elif check == "session-blocked-dead":
+        import subprocess; z = subprocess.Popen(["true"]); z.wait(); none_ = bg("s3"); del none_["pid"]; live([none_, bg("s4", pid=None), bg("s5", pid=z.pid), sess("s2")]); s, i = got()
+        ok = s["status"] == "measured" and i == [] and "vivas: 1" in s["reason"]; live([none_, bg()]); ok = ok and got()[1] == HERE_
+    else:   # session-blocked-torn
+        ok = True
+        for bad in ("x", "", 0, -1, True, 1.5, [1]):
+            live([bg(pid=bad)]); s, i = got(); ok = ok and s["status"] == "degraded" and "não conheço: 1" in s["reason"] and i == []
+        real = C.LIVENESS
+        for text in (None, "exit 2", "echo x", "exit 0", "printf 'n0\\tb\\tb\\t1\\tn\\tc\\ttalvez\\n'"):   # a regra que falta, falha ou responde fora da forma
+            C.LIVENESS = os.path.join(root, "regra.sh"); os.path.exists(C.LIVENESS) and os.unlink(C.LIVENESS); text and open(C.LIVENESS, "w").write(text + "\n")
+            live([bg()]); s, i = got(); ok = ok and s["status"] == "degraded" and i == []
+        C.LIVENESS = real
+elif check == "session-shell":   # parada no prompt com comando em segundo plano: estado conhecido, viva, e não espera ninguém
+    live([sess("s1", "shell")]); rec("s1"); s, i = got(); ok = s["status"] == "measured" and "vivas: 1" in s["reason"] and i == []
 elif check == "session-list":   # a lista que falha é não medida, nunca «nenhuma sessão»
     ok = True
     for rows, rc in (([sess("s1")], 1), ({"a": 1}, 0), (None, 0)):
@@ -89674,9 +89690,45 @@ elif check in ("public", "public-station", "public-machine"):
     if check == "public": ok = len(pub["items"]) == 4 and not any("label" in i for i in pub["items"]) and all(i["label"] for i in op["items"]) and "secret" not in text and "dono" not in text
     if check == "public-station": ok = "repo-privado" not in text and "sessions/repo-privado" in [i["station"] for i in op["items"]] and "sessions/hub" in text
     if check == "public-machine": ok = "caderno" not in text and src(pub, "ask", "machine-1") and src(op, "ask", "caderno")
-elif check == "remote":   # da outra máquina nada chega: as três classes dela dizem não medido
+elif check == "remote":   # da outra máquina, as sessões e as perguntas dizem não medido; o PR é do GitHub e tem uma linha só, a do censo (SAC-1688)
     sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
-    ok = [src(run(sc), k, "machine-1")["status"] for k in ("session", "ask", "merge")] == ["unmeasured"] * 3
+    far = lambda d: sorted((s["kind"], s["status"]) for s in d["sources"] if s["machine"] is not None)
+    prs = lambda d: [(s["machine"], s["status"]) for s in d["sources"] if s["kind"] == "merge"]
+    ok = all(far(run(sc, operator=o)) == [("ask", "unmeasured"), ("session", "unmeasured")] and prs(run(sc, operator=o)) == [(None, "measured")] for o in (False, True))
+    os.unlink(census); ok = ok and prs(run(sc)) == [(None, "unmeasured")]   # sem censo, a linha única segue dizendo que não mediu
+elif check.startswith("waits"):   # o recado da outra máquina (SAC-1688): quem espera lá, e quantas perguntas
+    sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
+    st = copy.deepcopy(state); base = [a for a in st["actors"] if a["id"] == "hub"][0]
+    for i in ("demo-hub--caderno", "demo-hub"): st["actors"].append(dict(copy.deepcopy(base), id="d-" + i, station="caderno/" + i, discovered=True))
+    note = os.path.join(root, "caderno.waits.json")
+    def far(d=None, operator=True, raw=None, age=60, seats=None, sc=sc):
+        body = {"v": 1, "kind": "waits", "measured_at": NOW - age, "sessions": [{"repo": "demo-hub", "waiting": True}, {"repo": "demo-hub", "waiting": False}], "asks": 2}
+        body.update(d or {}); open(note, "wb").write(raw if raw is not None else json.dumps(body).encode())
+        d = run(sc, st, operator=operator, seats=seats, waits_reader=lambda m, now: C.read_waits(m, now, note))
+        ids = {i["id"] for i in run(sc, st, operator=operator, waits_reader=lambda m, now: C.read_waits(m, now, note + ".sumiu"))["items"]}
+        return d, {s["kind"]: s["status"] for s in d["sources"] if s["machine"]}, sorted((i["kind"], i["station"], i["state"]) for i in d["items"] if i["id"] not in ids)
+    ALL = [("ask", None, "open")] * 2 + [("session", "caderno/demo-hub--caderno", "open")]
+    if check == "waits":
+        lit = set(); d, got, new = far(seats=lit); ok = got == {"session": "measured", "ask": "measured"} and new == ALL and "d-demo-hub--caderno" in lit and "d-demo-hub" not in lit and not shape(d)
+        ok = ok and far({"sessions": [], "asks": 0})[1:] == ({"session": "measured", "ask": "measured"}, [])
+    elif check == "waits-null":   # não lido e ausente são não medida, nunca «ninguém espera»
+        ok = far({"sessions": None})[1:] == ({"session": "unmeasured", "ask": "measured"}, ALL[:2]) and far({"asks": None})[1:] == ({"session": "measured", "ask": "unmeasured"}, ALL[2:])
+        d = run(sc, st, operator=True, waits_reader=lambda m, now: C.read_waits(m, now, note + ".sumiu")); ok = ok and [(s["status"], s["reason"]) for s in d["sources"] if s["machine"]] == [("unmeasured", "esta fonte não chega da outra máquina")] * 2
+    elif check == "waits-old":   # o recado velho não acende nada, e a revisão não muda só porque o tempo passou
+        lit = set(); _, got, new = far(age=C.pulse.DEFAULT_STALE_AFTER + 1, seats=lit); ok = got == {"session": "stale", "ask": "stale"} and {n[2] for n in new} == {"unconfirmed"} and "d-demo-hub--caderno" not in lit
+        ok = ok and far(age=C.pulse.DEFAULT_STALE_AFTER)[1]["session"] == "measured" and C.signature(far(age=5)[0]) == C.signature(far(age=500)[0])
+    elif check == "waits-shape":   # a pasta é de um usuário menos confiável: a forma é conferida de novo, e o conteúdo não sai na tela
+        one = {"repo": "demo-hub", "waiting": True}; ok = True
+        for d, raw in (({"texto": "SEGREDO"}, None), ({"sessions": [dict(one, name="SEGREDO")]}, None), ({"sessions": [dict(one, waiting=1)]}, None), ({"sessions": [dict(one, repo="a\nSEGREDO")]}, None),
+                       ({"asks": -1}, None), ({"asks": True}, None), ({"asks": 101}, None), ({"measured_at": NOW + 9000}, None), (None, b"[" * 60000), (None, b"[]"), (None, b"\xff"), (None, b"")):
+            out, got, new = far(d, raw=raw); ok = ok and got == {"session": "unmeasured", "ask": "unmeasured"} and new == [] and "SEGREDO" not in json.dumps(out)
+        os.unlink(note); os.mkfifo(note); r = C.read_waits("caderno", NOW, note); ok = ok and r[0]["status"] == "unmeasured" and r[2] == []
+        here = os.getcwd(); os.chdir(root); open(".waits.json", "w").write(json.dumps({"v": 1, "kind": "waits", "measured_at": int(NOW), "sessions": [], "asks": 3})); r = C.read_waits("../x", NOW); os.chdir(here); ok = ok and r[0]["status"] == r[1]["status"] == "unmeasured" and r[2] == []
+    elif check == "waits-public":   # a visão pública não muda: nada do recado, nem a contagem, nem a luz
+        lit = set(); d, got, new = far(operator=False, seats=lit); ok = got == {"session": "unmeasured", "ask": "unmeasured"} and new == [] and not {x for x in lit if x.startswith("d-")} and "caderno" not in json.dumps(d)
+    else:   # waits-seat: o posto é o daquela máquina, declarado à mão ou descoberto, nunca o de mesmo repo daqui
+        ok = far({"asks": 0})[2] == ALL[2:]; sc2 = copy.deepcopy(sc); a = copy.deepcopy([a for a in sc["actors"] if a["id"] == "hub"][0]); a["id"] = "longe"; a["station"] = "sessions/core"; a["binding"]["source"] = "nb"
+        sc2["actors"].append(a); st["actors"] = [x for x in st["actors"] if not x["id"].startswith("d-")]; ok = ok and far({"asks": 0}, sc=sc2)[2] == [("session", "sessions/core", "open")]
 elif check == "opaque":
     a, b, c = run(salt=b"a"), run(salt=b"a"), run(salt=b"b"); ids = [i["id"] for i in a["items"]]
     ok = ids == [i["id"] for i in b["items"]] and not set(ids) & {i["id"] for i in c["items"]} and len(set(ids)) == 3
@@ -89737,15 +89789,15 @@ CALLSPY
   _kc_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
     cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
-    cp "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
+    cp "${REPO_ROOT}/.claude/utils/orchestration/"{maestro-ask,session-liveness}.sh "${sb}/$1/orchestration/"
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
-  for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked \
+  for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked session-blocked-dead session-blocked-torn session-shell \
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-unasked merge-list-missing merge-list-torn merge-list-unreadable \
-              expired station public public-station public-machine remote opaque ask-noperm fd-leak only-own-repo unknown-actor \
+              expired station public public-station public-machine remote waits waits-null waits-old waits-shape waits-public waits-seat opaque ask-noperm fd-leak only-own-repo unknown-actor \
               stable-reason public-since ask-cache ask-cache-threads ask-label light light-stale light-live light-twice light-repo light-machine server-light server-public server-rev server-cache server-demo server-fails; do
     if out="$(python3 -I "${sb}/calls.py" "${sc}" "${kc_c}" "${sb}" 2>&1)"; then record_pass "scene: (kc) calls ${kc_c}"
     else record_fail "scene: (kc) calls ${kc_c}" "$(_emit "${out}" | tail -3)"; fi
@@ -89771,20 +89823,28 @@ session-unknown~scene_calls.py~"degraded" if unknown or clash or rest else~"degr
 session-residue~scene_calls.py~"degraded" if unknown or clash or rest else~"measured" if clash else
 empty-phrase~scene_calls.py~.partition("/")[2]) < 2:~.partition("/")[2]) < 1:
 empty-phrase~scene_calls.py~"unmeasured", "a lista de sessões vivas não pôde ser lida"~"measured", ""
-session-real~scene_calls.py~        if status == "waiting" or blocked:~        if r.get("waitingFor") == "permission prompt" or blocked:
+session-real~scene_calls.py~    if status == "waiting" or row~    if row.get("waitingFor") == "permission prompt" or row
 session-free-text~scene_calls.py~        if operator:~        if True:
 session-free-text~scene_calls.py~clean(r.get("waitingFor"), NAME_MAX)~clean(r.get("waitingFor"), 999)
 session-unreadable~scene_calls.py~            os.close(fd)\n    except BAD_JSON:~            pass\n    except BAD_JSON:
-session-missing~scene_calls.py~        if status == "waiting" or blocked:~        if (status == "waiting" and rec) or blocked:
+session-missing~scene_calls.py~    if status == "waiting" or row~    if (status == "waiting" and rec) or row
+session-blocked~scene_calls.py~ or row.get("state") == "blocked":~:
+waits-shape~scene_calls.py~    if base is None:~    base = base or ""\n    if False:
 session-torn~scene_calls.py~ISO_RE.fullmatch(rec["since"])~True
 session-torn~scene_calls.py~ or rec.get("session_id") != sid~
 session-dead~scene_calls.py~    for r in rows:\n        if not isinstance~    for r in rows + [{"sessionId": f[:-5], "status": "busy"} for f in os.listdir(wait_dir())]:\n        if not isinstance
 session-parked~scene_calls.py~ and rec["reason"] != "idle_input")~)
-session-residue~scene_calls.py~        elif asks and status != "idle":~        elif asks:
-session-residue~scene_calls.py~        elif asks and status != "idle":~        elif False:
-session-dialog~scene_calls.py~"unconfirmed" if r.get("waitingFor")~"open" if r.get("waitingFor")
+session-residue~scene_calls.py~if asks and status != "idle" else~if asks else
+session-residue~scene_calls.py~if asks and status != "idle" else~if False else
+session-dialog~scene_calls.py~"unconfirmed" if row.get("waitingFor")~"open" if row.get("waitingFor")
 session-blocked~scene_calls.py~        if status:\n            alive~        if True:\n            alive
-session-blocked~scene_calls.py~r.get("state") == "blocked"~False
+session-blocked~scene_calls.py~r.get("state") == "blocked"\n        unknown~False\n        unknown
+session-blocked~scene_calls.py~    return [r for i, r in enumerate(rows) if i not in out], len(torn)~    return [r for i, r in enumerate(rows) if i not in ask], len(torn)
+session-blocked-dead~scene_calls.py~torn | {i for i, s in zip(ask, said) if s == ["dead"]}~torn
+session-blocked-torn~scene_calls.py~    if rc or len(said)~    if False and len(said)
+session-blocked-torn~scene_calls.py~not (type(pid) is int and pid > 0)~False
+session-blocked-torn~scene_calls.py~    rows, unknown = drop_dead(rows)~    rows, unknown = drop_dead(rows)[0], 0
+session-shell~scene_calls.py~"idle", "shell")~"idle")
 session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(path)~ if False else os.path.basename(path)
 session-public~scene_calls.py~        if operator:~        if True:
 session-cache~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 0.0
@@ -89813,8 +89873,8 @@ session-idle-record~scene_calls.py~status == "idle" and not asks)~status == "idl
 label-clean~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~r["question"] or r["key"]
 ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(f"{r['key']}: {r['question']}", LABEL_MAX)
 ask-label~scene_calls.py~clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)~clean(r["question"], LABEL_MAX)
-light~scene_calls.py~ and it["kind"] in fresh and it["state"] == "open":~ and it["kind"] in fresh:
-light-stale~scene_calls.py~ and it["kind"] in fresh and it["state"] == "open":~ and it["state"] == "open":
+light~scene_calls.py~ and (far or it["kind"] in fresh) and it["state"] == "open":~ and it["kind"] in fresh:
+light-stale~scene_calls.py~ and (far or it["kind"] in fresh) and it["state"] == "open":~ and it["state"] == "open":
 light-live~scene_calls.py~if by_id[i].get("class") not in (None, "UNREACHABLE")~if True
 light-twice~scene_calls.py~                result[field] = result.get(field, 0) + 1~                result[field] = result.get(field, 0) + 2
 light-repo~scene_calls.py~for i in by_id if i in ids]~for i in by_id if by_id[i]["station"] == station]
@@ -89831,7 +89891,7 @@ server-500~scene_server.py~{"error": f"internal: {type(exc).__name__}"}~{"error"
 server-fails~scene_server.py~a projeção falhou ({type(exc).__name__})~a projeção falhou ({exc})
 server-hung~scene_server.py~state_payload(calls=False)~state_payload()
 server-hung~scene_server.py~asks_reader=asks_reader,\n                                                  sessions_reader=sessions_reader, seats=seats, own=core and core.slug)~asks_reader=asks_reader, seats=seats, own=core and core.slug)
-idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["class"] == "IDLE_WITH_QUEUE"]:
+idle-queue~scene_calls.py~    for it in session_items + ask_items + merge_items + far_items:~    for it in session_items + ask_items + merge_items + [{"kind": "session", "ref": a["id"], "repo": "", "since": None, "state": "open", "label": ""} for a in result["actors"] if a["class"] == "IDLE_WITH_QUEUE"]:
 missing~scene_calls.py~"unmeasured", "o censo de PRs ainda não foi gravado"~"measured", ""
 missing-ask~scene_calls.py~"unmeasured", "o registro de perguntas não existe"~"measured", ""
 invalid~scene_calls.py~    if lines[0].split("\t") != header:~    if False:
@@ -89867,8 +89927,22 @@ expired~scene_calls.py~"vencida": "unconfirmed"~"vencida": "open"
 station~scene_calls.py~m.get("repo") == repo~True
 public~scene_calls.py~        if operator:~        if True:
 public-station~scene_calls.py~declared or operator~True
-public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
+public-machine~scene_calls.py~machine=f"machine-{i}"~machine=name
+waits~scene_calls.py~ if r["waiting"])\n~)\n
+waits~scene_calls.py~for i in range(asks or 0)]~for i in range(0)]
+waits-null~scene_calls.py~        if told is None:~        if False:
+waits-null~scene_calls.py~    except FileNotFoundError:\n        return gone("esta fonte~    except ZeroDivisionError:\n        return gone("esta fonte
+waits-old~scene_calls.py~"stale" if old else "measured"~"measured"
+waits-old~scene_calls.py~"unconfirmed" if old else "open"~"open"
+waits-shape~scene_calls.py~ or set(d) != WAITS_KEYS~ or not set(d) >= WAITS_KEYS
+waits-shape~scene_calls.py~set(r) != {"repo", "waiting"}~not set(r) >= {"repo", "waiting"}
+waits-shape~scene_calls.py~    if ran < -pulse.CLOCK_SKEW_S:~    if False:
+waits-public~scene_calls.py~(name, now) if operator else None~(name, now)
+waits-seat~scene_calls.py~.get("machine") == machine:~.get("machine") != "x":
+waits-seat~scene_calls.py~--{pulse._slug(machine)}"~"
 remote~scene_calls.py~"unmeasured", "esta fonte não chega da outra máquina"~"measured", ""
+remote~scene_calls.py~for k in ("session", "ask")]~for k in ("session", "ask", "merge")]
+remote~scene_calls.py~for k in ("session", "ask")]~for k in ("session",)]
 opaque~scene_calls.py~hmac.new(salt,~hmac.new(b"x",
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.R_OK
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.X_OK
@@ -90055,6 +90129,13 @@ if check == "live-states":   # ocupada trabalha, parada fica ociosa, a que saiu 
     d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "busy", "demo-hub"), ("s-ops", "idle", "demo-ops"))); ok = st(a, "core") == ("idle", "live") and st(a, "hub") == ("working", "live") and a["hub"]["state_from"]["age_s"] == 2 and st(a, "ops") == ("parked", "snapshot") and a["ops"]["state_from"]["age_s"] == 300
     d, a = see(lst(*ALL[1:])); ok = ok and st(a, "core") == ("absent", "live") and st(a, "hub") == ("idle", "live")
     d, a = see(lst(("s-core", "waiting", "demo-core"), *ALL[1:])); ok = ok and a["core"]["class"] == "IDLE_NO_QUEUE"
+elif check == "live-shell":   # todo estado que a lista viva deixa passar tem texto no adaptador; a parada com comando em segundo plano sai ociosa, como no pulso
+    ok = set(C.LIVE_STATUS) == set(A.LIVE_NOTES)
+    for s_ in C.LIVE_STATUS:
+        fake({"main": [proc("s-core", s_, "demo-core"), *(proc(*x) for x in ALL[1:])]}); d = C.LiveStates(C.SessionCache())(NOW)
+        try: a = see(d)[1]
+        except KeyError: a = {}
+        ok = ok and st(a, "core") == ("working" if s_ == "busy" else "idle", "live")
 elif check == "live-queue":   # a que parou com fila sai «com fila»; com backlog, «com backlog»
     rows_ = [srow("s-core", "ACTIVE", "demo-core", "2"), srow("s-hub", "ACTIVE", "demo-hub", detail="demo-hub · harness: busy · backlog: X-1; X-2")]; d, a = see(lst(("s-core", "idle", "demo-core"), ("s-hub", "idle", "demo-hub")), rows_)
     ok = (a["core"]["class"], a["hub"]["class"]) == ("IDLE_WITH_QUEUE", "IDLE_WITH_BACKLOG")
@@ -90546,19 +90627,19 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-one-repo":   # o PR novo relê só o repo dele
         forge(demo_core=[gpr(7)], demo_hub=[gpr(9)]); [poll(x) for x in REPOS]; n = len(asked()); forge(demo_core=[gpr(7)], demo_hub=[gpr(9, moved=50, merged=50), gpr(10, moved=40)]); [poll(x) for x in REPOS]; d = show()
         ok = asked()[n:] == ["dono/demo-core all 1 304", "dono/demo-hub all 1 200", "dono/demo-hub open 1 200"] and tot(d, "hub", "merged_24h") == 1 and [x for x, _ in got(d, "pr", "hub")] == [url("demo-hub", 10)]
-    elif check == "ev-rhythm":   # nunca duas perguntas do mesmo repo em menos de 60 s, espalhadas, e nenhuma volta passa de 65 s
+    elif check == "ev-rhythm":   # nunca duas perguntas do mesmo repo em menos de 30 s, espalhadas, e nenhuma volta passa de 35 s
         seen, real = [], fg._read; fg._read = lambda slug, old, now: seen.append((ticks[0], slug)) or {"at": now}; slugs = ["a/a", "b/b", "c/c", "d/d"]; end = ticks[0] + 600
         while ticks[0] < end: ticks[0] += fg.step(slugs) or 0.01
         each = [[t for t, s in seen if s == x] for x in slugs]; gaps = [b - a for e in each for a, b in zip(e, e[1:])]; between = [b[0] - a[0] for a, b in zip(seen, seen[1:])]
-        ok = all(len(e) >= 9 for e in each) and min(gaps) >= 60 and max(gaps) < 65 and min(between) >= 14
+        ok = all(len(e) >= 18 for e in each) and min(gaps) >= 30 and max(gaps) < 35 and min(between) >= 7
     elif check == "ev-fail":   # falha: vale a última leitura com a hora dela, a espera dobra até 10 min, e o acerto a zera
         forge(demo_hub=[gpr(9), gpr(10)]); poll(); clock[0] += 60; waits = []
         for bad in ({"code": 500}, {"torn": True}, {"code": 404}, {"code": 500}, None, {"code": 500}):
             os.unlink(forge_json) if bad is None else forge(demo_hub=bad); poll(); waits.append(fg.repos["dono/demo-hub"]["due"] - ticks[0])
-        d = show(); a = fg.get("dono/demo-hub"); ok = waits == [120, 240, 480, 600, 600, 600] and bool(a) and a["at"] == NOW and tot(d, "hub", "prs") == 2
+        d = show(); a = fg.get("dono/demo-hub"); ok = waits == [60, 120, 240, 480, 600, 600] and bool(a) and a["at"] == NOW and tot(d, "hub", "prs") == 2
         forge(demo_hub={"prs": [gpr(n) for n in range(40)], "fail_page": 2}); poll(); ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # meia leitura não vale
         path = os.environ["PATH"]; os.environ["PATH"] = none; poll(); os.environ["PATH"] = path; ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # sem gh
-        forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 60
+        forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 30
     elif check == "ev-renamed":   # o repo trocou de dono: o remoto diz o nome velho, o censo o novo, e o PR e o merge contam uma vez, com a URL de hoje
         census([row("PR#7"), row("novo/demo-hub#9"), row("novo/demo-hub#12")], foreign="novo/demo-hub\n"); before = tot(show(), "hub", "prs") - 1; commit(R["demo-hub"], pr(8, "oito"), 500); fetched(R["demo-hub"]); slow = W.read_slow(rd.core, NOW)
         forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9), gpr(8, merged=500)]}); poll(); d = show(); ok = before == 1 == tot(d, "hub", "prs") == tot(d, "hub", "merged_24h") and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"] and refs(d, "merge") == ["https://github.com/novo/demo-hub/pull/8"]
@@ -90752,7 +90833,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
+              live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
@@ -90776,6 +90857,7 @@ ev-etag~scene_live.py~(["-H", f"If-None-Match: {etag}"] if etag else [])~[]
 ev-etag~scene_live.py~            return dict(old, at=now)\n~            return old\n
 ev-etag~scene_live.py~        if old and seen == old["seen"]:~        if False:
 ev-one-repo~scene_live.py~        if old and seen == old["seen"]:~        if old:
+ev-rhythm~scene_live.py~INTERVAL_S = 30.0~INTERVAL_S = 60.0
 ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], self.hold)
 ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(turn, self.hold) - 9
 ev-fail~scene_live.py~min(WAIT_MAX_S, entry["wait"] * 2)~entry["wait"]
@@ -90784,6 +90866,7 @@ ev-fail~scene_live.py~            wait = min(WAIT_MAX_S, entry~            data 
 ev-never~scene_live.py~        if code != 200:\n            raise Failed(hold_of(code, fields, self.clock()))~        if code != 200:\n            return [], None
 ev-limit~scene_live.py~    if wait is None and fields.get("x-ratelimit-remaining") == "0"~    if False
 ev-limit~scene_live.py~_seconds(fields.get("retry-after"))~None
+ev-limit~scene_live.py~        wait = LIMIT_WAIT_S~        wait = INTERVAL_S
 ev-limit~scene_live.py~    if wait is None and code == 429:~    if wait is None:
 ev-limit~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], turn)
 ev-pages~scene_live.py~                whole = False\n~
@@ -91002,6 +91085,7 @@ live-states~adapter_baton_pulse.py~    if status == "busy":\n        cls = "ACTI
 live-states~adapter_baton_pulse.py~    elif not cls.startswith("IDLE_"):~    elif False:
 live-states~adapter_baton_pulse.py~            if left is None:~            if True:
 live-states~adapter_baton_pulse.py~            entry["state_from"] = {"source": "live" if by_list else "snapshot", "at": stamp["at"]~            entry["state_from"] = {"source": "live", "at": stamp["at"]
+live-shell~adapter_baton_pulse.py~"shell": "harness: shell"}~}
 live-queue~adapter_baton_pulse.py~if (row.get("queue") or "0") not in ("", "0") else~if False else
 live-queue~adapter_baton_pulse.py~if backlog not in ("", "—") else~if False else
 live-parked~adapter_baton_pulse.py~        if (r.get("class") or "").startswith("PARK"):~        if False:
@@ -92016,8 +92100,8 @@ a recusa da máquina no conteúdo~máquina vinda do conteúdo~set(d) != {"v", "m
 a lista fechada de repos~repo fora da lista~name = REPOS.get(r.get("repo"))~name = REPOS.get(r.get("repo"), r.get("repo"))
 só o fim de linha separa~separador de linha exótico~fh.read().split("\n")~fh.read().splitlines()
 a recusa da linha torta~coluna a menos~if any(c[0] == "session" and len(c) != len(head) for c in cells):~if False:
-a conferência da própria saída~não manda o que o receive~            check(text.encode(), time.time())~            pass
-a lista fechada no recebedor~repo fora da lista fechada~s["repo"] not in REPOS.values()~False
+a conferência da própria saída~não manda o que o receive~            check(text.encode(), time.time())   # não~            pass   # não
+a lista fechada no recebedor~repo fora da lista fechada~s["repo"] not in REPOS.values():   # a lista~False:   # a lista
 o teto da leitura~teto de tempo~signal.alarm(READ_S)~signal.alarm(0)
 a recusa da hora repetida~hora repetida~d["measured_at"] <= last <=~d["measured_at"] < last <=
 a recusa da hora do futuro~hora do futuro: future~if d["measured_at"] > now + FUTURE_S:~if False:
@@ -92030,6 +92114,15 @@ o campo ocupada desligado~sem --busy o campo não sai~        if busy:~        i
 a prova no lugar certo~na dúvida não~.split(" · ")[1:2] == [BUSY_NOTE]~.count(BUSY_NOTE) > 0
 a recusa do que não é sim ou não~recusa busy que não é~if type(s.get("busy", False)) is not bool:~if False:
 o retrato antigo aceito~o que o pack escreve o receive aceita~set(s) - {"busy"} != {"repo", "class", "idle_min"}~set(s) != {"repo", "class", "idle_min", "busy"}
+o arquivo próprio do recado~em arquivo próprio~(".waits.json" if note else ".tsv")~".tsv"
+a forma fechada do recado~com texto a mais~set(d) != {"v", "kind", "measured_at", "sessions", "asks"}~not set(d) >= {"v", "kind", "measured_at", "sessions", "asks"}
+a forma fechada da sessão do recado~com nome na sessão~set(s) != {"repo", "waiting"}~not set(s) >= {"repo", "waiting"}
+o sim ou não da espera~que não é sim ou não: schema~ or type(s["waiting"]) is not bool:~:
+o teto das perguntas~com perguntas demais~0 <= d["asks"] <= MAX_ASKS)~0 <= d["asks"])
+a lista fechada na origem do recado~só nos repos da lista~name = REPOS.get(desk.repo_of(r.get("cwd")))~name = desk.repo_of(r.get("cwd"))
+a lista vazia como não lida~veio vazia é não lida~ or not rows:   #~:   #
+o estado desconhecido como não lido~estado desconhecido do harness~if not desk.knows_state(r):~if False:
+a dúvida que não é espera~a dúvida da mesa não é espera~r.get("sessionId"))) == "open"}~r.get("sessionId"))) is not None}
 a dúvida do retrato antigo~entra e fica na dúvida~if s.get("busy") else ""~if s.get("busy", True) else ""
 MUT
   rm -r -- "${tmp}"
@@ -92042,10 +92135,19 @@ run_pulse_send_selftests() {
   local d r _out _o2 _m _from _to _case t0 _n=onion-pulse-share
   if [ ! -f "${REPO_ROOT}/ops/pulse-send.sh" ]; then record_skip "pulse_send: ops/pulse-send.sh ausente (core-only)"; return; fi
   d="$(mktemp -d)" || { record_fail "pulse_send" "mktemp falhou"; return; }
-  r="${d}/r"; mkdir -p "${r}/ops" "${r}/.claude/validation" "${d}/bin" "${d}/ses" "${d}/home"
+  r="${d}/r"; mkdir -p "${r}/ops" "${r}/.claude/validation" "${r}/.claude/utils/orchestration" "${d}/bin" "${d}/ses" "${d}/home"
+  cp -r "${REPO_ROOT}/.claude/utils/scene" "${r}/.claude/utils/"; cp "${REPO_ROOT}"/.claude/utils/orchestration/*.sh "${r}/.claude/utils/orchestration/"
+  # a lista viva do harness, falsa: o que estiver em agents.json, com o nome e a pasta que não podem viajar
+  mkdir -p "${d}/SEGREDO-PASTA/onion-evolve/.git"
+  cat > "${d}/bin/agents" <<'SH'
+#!/usr/bin/env bash
+[ ! -e "${FK}/agents-fail" ] || exit 1
+cat "${CLAUDE_CONFIG_DIR:-${FK}}/agents.json"
+SH
   cp "${REPO_ROOT}/ops/pulse-send.sh" "${REPO_ROOT}/ops/pulse-share.py" "${REPO_ROOT}/ops/pulse-share-timer.sh" "${r}/ops/"
   cat > "${r}/.claude/validation/baton-pulse.sh" <<'SH'
 [ ! -e "${FK}/pulse-fail" ] || exit 4
+echo "$$" > "${FK}/pulse-pid"; [ ! -e "${FK}/pulse-slow" ] || sleep 5
 echo x >> "${FK}/pulses"; mkdir -p "${XDG_STATE_HOME}/onion/baton"
 { printf 'kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost\n'
   printf 'measure\tsessions\tMEASURED\t\t\t\t\t\t\n'
@@ -92056,11 +92158,18 @@ SH
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "${FK}/ssh-args"
 [ ! -e "${FK}/net-down" ] || exit 255
+p="${FK}/in.$$"; cat > "${p}"; trap 'rm -f "${p}"' EXIT
+recv() { python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box" < "${p}"; }
+if grep -q '"kind":"waits"' "${p}"; then
+  cat "${p}" >> "${FK}/wire-waits"
+  if [ -e "${FK}/old" ] || [ -e "${FK}/refuse" ]; then echo "refused schema"; exit 3; fi
+  recv; exit
+fi
 [ ! -e "${FK}/refuse" ] || { echo "refused schema"; exit 3; }
-if [ -e "${FK}/old" ]; then tee -a "${FK}/tries" > "${FK}/wire"; ! grep -q busy "${FK}/wire" || { echo "refused schema"; exit 3; }; echo ok; exit 0; fi
+if [ -e "${FK}/old" ]; then tee -a "${FK}/tries" < "${p}" > "${FK}/wire"; ! grep -q busy "${FK}/wire" || { echo "refused schema"; exit 3; }; echo ok; exit 0; fi
 [ ! -e "${FK}/raw" ] || { printf 'refused x\033[2Jevil\nrc=0\n'; exit 3; }
 [ ! -e "${FK}/banner" ] || { echo "Welcome"; exit 0; }
-tee "${FK}/wire" | python3 -I "${FK}/r/ops/pulse-share.py" receive --machine notebook --dir "${FK}/box"
+cp "${p}" "${FK}/wire"; recv
 SH
   cat > "${d}/bin/systemctl" <<'SH'
 #!/usr/bin/env bash
@@ -92073,11 +92182,15 @@ case "$1" in
   is-active) if [ -e "${FK}/on" ]; then echo active; else echo inactive; exit 3; fi ;;
 esac
 SH
-  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl"
-  _ps_env() { env -u PULSE_SEND_TO HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
-    PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PATH="${d}/bin:${PATH}" "$@"; }
+  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl" "${d}/bin/agents"
+  _ps_env() { env -u PULSE_SEND_TO -u CLAUDE_CONFIG_DIR -u BATON_CONFIG_DIRS HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
+    PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PULSE_SEND_WAITS_EVERY=1 ONION_SESSIONS_CMD="${d}/bin/agents" \
+    ONION_ASK_DIR="${d}/asks" PATH="${d}/bin:${PATH}" "$@"; }
   _ps_state() { printf '{"pid":%s,"sessionId":"s1","status":"%s"}\n' "$$" "$1" > "${d}/ses/1.json"; }
-  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail,old,tries}; _ps_state idle; }
+  _ps_reset() { rm -rf "${d}/st" "${d}/cfg" "${d}/box"; rm -f "${d}"/{pulses,ssh-args,wire,ctl,on,net-down,refuse,raw,mudo,banner,pulse-fail,pulse-slow,agents-fail,old,tries,wire-waits,pulse-pid}; mkdir -p -m 700 "${d}/asks"; _ps_state idle; _ps_live idle; }
+  _ps_live() { printf '[{"pid":1,"sessionId":"s1","name":"SEGREDO-NOME","cwd":"%s","status":"%s"}]\n' "${d}/SEGREDO-PASTA/onion-evolve" "$1" > "${d}/agents.json"; }
+  _ps_said() { [ -e "${d}/wire-waits" ] || { echo 0; return 0; }; grep -c "$1" "${d}/wire-waits" || true; }   # quantos recados com isto saíram
+  _ps_until() { local i; for (( i = 0; i < $1 * 5; i++ )); do [ "$(_ps_said "$2")" -lt 1 ] || return 0; sleep 0.2; done; return 1; }
   _ps_n() { if [ -f "${d}/pulses" ]; then wc -l < "${d}/pulses"; else echo 0; fi; }
   # cada caso devolve vazio quando passa; os mutantes abaixo chamam os mesmos casos
   _ps_case() {
@@ -92111,11 +92224,69 @@ SH
     banner) touch "${d}/banner"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 4 ] || echo "rc ${c}" ;;
     pulso)
       touch "${d}/pulse-fail"; _ps_env bash "${s}" >/dev/null || c=$?
-      [ "${c}" = 4 ] && [ ! -e "${d}/ssh-args" ] || echo "rc ${c}, ou enviou sem medir" ;;
+      [ "${c}" = 4 ] && [ ! -e "${d}/wire" ] || echo "rc ${c}, ou enviou sem medir" ;;
+    w-envia)
+      _ps_live waiting; _ps_env bash "${s}" >/dev/null || c=$?
+      [ "${c}" = 0 ] && grep -q '"sessions":\[{"repo":"onion-evolve","waiting":true}\],"asks":0}' "${d}/box/notebook.waits.json" || echo "rc ${c}: $(cat "${d}/wire-waits" 2>&1)"
+      ! grep -q SEGREDO "${d}/wire-waits" || echo "nome ou pasta viajou" ;;
+    w-espera)   # quem entra em espera durante os 180 s não aguarda o pulso; e a saída da espera também vai
+      _ps_env bash "${s}" --event >/dev/null; _ps_state busy
+      GAP=9 _ps_env bash "${s}" --event >/dev/null & o=$!
+      sleep 1; _ps_live waiting; _ps_until 4 '"waiting":true' && [ "$(_ps_n)" = 1 ] || echo "a espera não chegou antes do pulso"
+      _ps_live idle; rm -f "${d}/wire-waits"; _ps_until 4 '"waiting":false' && [ "$(_ps_n)" = 1 ] || echo "a saída da espera não chegou antes do pulso"
+      wait "${o}" || echo "a rodada falhou" ;;
+    w-pulso)    # nem o pulso, que leva perto de um minuto
+      touch "${d}/pulse-slow"; _ps_env bash "${s}" >/dev/null & o=$!
+      sleep 1.5; _ps_live waiting; _ps_until 3 '"waiting":true' && [ ! -e "${d}/pulses" ] || echo "o recado esperou o pulso"
+      wait "${o}" || echo "a rodada falhou" ;;
+    w-igual)
+      _ps_env bash "${s}" --event >/dev/null; sleep 1.1; _ps_env bash "${s}" --event >/dev/null; [ "$(_ps_said waits)" = 1 ] || echo "sem mudança, mandou $(_ps_said waits)"
+      touch -d '-301 seconds' "${d}/st/onion/pulse-share/waits-said"; sleep 1.1; _ps_env bash "${s}" --event >/dev/null
+      [ "$(_ps_said waits)" = 2 ] || echo "o recado de 5 minutos não foi renovado: $(_ps_said waits)" ;;
+    w-nulo)
+      touch "${d}/agents-fail"; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && [ "$(_ps_said '"sessions":null')" -ge 1 ] || echo "rc ${c}: lista que falhou não saiu como null"
+      rm -f "${d}/agents-fail" "${d}/wire-waits"; echo '[]' > "${d}/agents.json"; sleep 1.1; _ps_env bash "${s}" >/dev/null
+      [ "$(_ps_said '"sessions":\[\]')" = 0 ] || echo "lista vazia saiu como «ninguém espera»" ;;
+    w-morta)    # a de fundo que parou sem processo fica dias na lista do harness: não espera ninguém. A viva espera
+      printf '[{"kind":"background","sessionId":"s0","cwd":"%s","state":"blocked"},{"kind":"interactive","pid":1,"sessionId":"s1","cwd":"%s","status":"idle"}]\n' "${d}/SEGREDO-PASTA/onion-evolve" "${d}/SEGREDO-PASTA/onion-evolve" > "${d}/agents.json"
+      _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && grep -q '"sessions":\[{"repo":"onion-evolve","waiting":false}\]' "${d}/box/notebook.waits.json" || echo "rc ${c}, sessão morta: $(cat "${d}/wire-waits" 2>&1)"
+      printf '[{"kind":"background","pid":%s,"sessionId":"s0","cwd":"%s","state":"blocked"},{"kind":"interactive","pid":1,"sessionId":"s1","cwd":"%s","status":"idle"}]\n' "$$" "${d}/SEGREDO-PASTA/onion-evolve" "${d}/SEGREDO-PASTA/onion-evolve" > "${d}/agents.json"; sleep 1.1; _ps_env bash "${s}" >/dev/null
+      grep -q '"waiting":true' "${d}/box/notebook.waits.json" || echo "a de fundo viva deixou de esperar"
+      rm -f "${r}/.claude/utils/orchestration/session-liveness.sh"; sleep 1.1; _ps_env bash "${s}" >/dev/null; cp "${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" "${r}/.claude/utils/orchestration/"
+      grep -q '"sessions":null' "${d}/box/notebook.waits.json" || echo "sem a regra da casa, a leitura não saiu como null" ;;
+    w-dialogo)  # a mesma régua da mesa: menu aberto pela própria pessoa é dúvida, e não acende posto na outra máquina
+      _ps_live 'waiting","waitingFor":"dialog open'; _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && grep -q '"sessions":\[{"repo":"onion-evolve","waiting":false}\]' "${d}/box/notebook.waits.json" || echo "rc ${c}, menu: $(cat "${d}/wire-waits" 2>&1)"
+      _ps_live 'waiting","waitingFor":"permission prompt'; sleep 1.1; _ps_env bash "${s}" >/dev/null; grep -q '"waiting":true' "${d}/box/notebook.waits.json" || echo "a permissão deixou de esperar" ;;
+    w-estranha) # a de fundo com estado que ninguém conhece: a leitura é não medida
+      printf '[{"kind":"background","sessionId":"s0","cwd":"%s","state":"novo"},{"pid":1,"sessionId":"s1","cwd":"%s","status":"idle"}]\n' "${d}/SEGREDO-PASTA/onion-evolve" "${d}/SEGREDO-PASTA/onion-evolve" > "${d}/agents.json"
+      _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && grep -q '"sessions":null' "${d}/box/notebook.waits.json" || echo "rc ${c}: $(cat "${d}/wire-waits" 2>&1)" ;;
+    w-pastas)   # a sessão de uma pasta de config declarada também conta, uma vez; a pasta que não se lê torna tudo não medido
+      rm -rf "${d}/outra"; mkdir -p "${d}/outra/sessions" "${d}/st/onion/baton"; printf '%s\n' "${d}/outra" > "${d}/st/onion/baton/config-dirs.tsv"
+      sed 's/"s1"/"s2"/; s/"idle"/"waiting"/; s/^\[/['"$(sed 's/^\[//; s/\]$//; s/[&/]/\\&/g' "${d}/agents.json")"',/' "${d}/agents.json" > "${d}/outra/agents.json"
+      _ps_env bash "${s}" >/dev/null || c=$?; [ "${c}" = 0 ] && grep -q '"sessions":\[{"repo":"onion-evolve","waiting":true},{"repo":"onion-evolve","waiting":false}\]' "${d}/box/notebook.waits.json" || echo "rc ${c}: $(cat "${d}/wire-waits" 2>&1)"
+      rm -rf "${d}/outra"; sleep 1.1; _ps_env bash "${s}" >/dev/null; grep -q '"sessions":null' "${d}/box/notebook.waits.json" || echo "a pasta que não se lê não saiu como null" ;;
+    interrompe) # Ctrl+C no meio do pulso: ele morre junto e a trava solta. Morto sem aviso, o pulso que sobra não a segura
+      for o in INT KILL; do
+        touch "${d}/pulse-slow"; rm -f "${d}/pulse-pid"
+        _ps_env python3 -I -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); print(os.getpid(), file=open(sys.argv[2], "w")); os.execvp("bash", ["bash", sys.argv[1]])' "${s}" "${d}/round-pid" >/dev/null 2>&1 & c=$!
+        for t0 in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do [ ! -s "${d}/pulse-pid" ] || break; sleep 0.2; done
+        t0="$(cat "${d}/pulse-pid" 2>/dev/null)"; [ -n "${t0}" ] || { echo "o pulso não começou"; kill "$(cat "${d}/round-pid")" || true; break; }
+        kill "-${o}" "$(cat "${d}/round-pid")"; wait "${c}" 2>/dev/null || true; kill -0 "${t0}" 2>/dev/null || [ "${o}" = INT ] || echo "o ensaio não provou nada: o pulso já tinha acabado"
+        flock -w 2 "${d}/st/onion/pulse-share/.lock" true || echo "${o}: a trava ficou presa"
+        [ "${o}" = KILL ] || ! kill -0 "${t0}" 2>/dev/null || echo "o pulso ficou órfão"
+        kill -- "-${t0}" 2>/dev/null || kill "${t0}" 2>/dev/null || true
+      done ;;
+    w-antigo)   # o recebedor sem o recado: o retrato segue, e o recado só é tentado de novo na rodada do relógio
+      touch "${d}/old"; _ps_env bash "${s}" >/dev/null || c=$?; _ps_env bash "${s}" --event >/dev/null
+      [ "${c}" = 0 ] && [ -s "${d}/wire" ] && [ "$(_ps_said waits)" = 1 ] || echo "rc ${c}, $(_ps_said waits) recados"
+      rm -f "${d}/old"; sleep 1.1; _ps_env bash "${s}" >/dev/null; [ -s "${d}/box/notebook.waits.json" ] || echo "o recebedor novo não recebeu o recado" ;;
+    w-rede)
+      _ps_live waiting; touch "${d}/net-down"; _ps_env bash "${s}" --event >/dev/null; rm -f "${d}/net-down"
+      _ps_env bash "${s}" --event >/dev/null; [ -s "${d}/box/notebook.waits.json" ] || echo "o recado que não chegou foi esquecido" ;;
     espera)
       _ps_env bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"; t0="$(date +%s)"
-      GAP=4 _ps_env bash "${s}" --event >/dev/null || c=$?
-      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( $(date +%s) - t0 )) -ge 2 ] || echo "rc ${c}, $(_ps_n) medidas em $(( $(date +%s) - t0 )) s" ;;
+      GAP=8 _ps_env bash "${s}" --event >/dev/null || c=$?
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( $(date +%s) - t0 )) -ge 5 ] || echo "rc ${c}, $(_ps_n) medidas em $(( $(date +%s) - t0 )) s" ;;
     revisado)
       _ps_git() { git -C "${r}" -c user.name=b -c user.email=b@b -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
       _ps_git init -b main; _ps_git add ops; _ps_git commit -m a; _ps_git update-ref refs/remotes/origin/main HEAD
@@ -92150,7 +92321,7 @@ SH
   if grep -qF "SUM=$(sha256sum < "${REPO_ROOT}/ops/pulse-share.py" | cut -d' ' -f1) " "${REPO_ROOT}/ops/pulse-share-setup.sh"; then
     record_pass "pulse_send: a soma do instalador é a do recebedor"
   else record_fail "pulse_send: soma" "ops/pulse-share-setup.sh traz outra soma no SUM="; fi
-  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha; do
+  for _case in envia antigo chave mesma mudou rede recusa banner pulso espera destino revisado cru solto seco liga falha w-envia w-espera w-pulso w-igual w-nulo w-morta w-dialogo w-estranha w-pastas interrompe w-antigo w-rede; do
     _out="$(_ps_case "${_case}" 2>&1)"
     if [ -z "${_out}" ]; then record_pass "pulse_send: (${_case})"; else record_fail "pulse_send: (${_case})" "$(tr '\n' ' ' <<< "${_out}")"; fi
   done
@@ -92168,14 +92339,30 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
 a comparação da assinatura~mesma~pulse-send.sh~if [ "$sig" = "$(cat "$DIR/signature" 2>/dev/null)" ]; then~if false; then
 o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
 a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
-a espera entre medidas~espera~pulse-send.sh~sleep "$wait_s"~true
+a espera entre medidas~espera~pulse-send.sh~|| waits_until "$(( $(date +%s) + wait_s ))"~|| true
+o recado durante a espera~w-espera~pulse-send.sh~WAITS_EVERY ))"; waits_now~WAITS_EVERY ))"
+o recado durante o pulso~w-pulso~pulse-send.sh~while kill -0 "$pulse" 2>/dev/null; do~while false; do
+o silêncio sem mudança~w-igual~pulse-send.sh~  [ "$said" != "$prev" ] ||~  true ||
+a renovação do recado~w-igual~pulse-send.sh~ || [ $(( $(date +%s) - at )) -ge "$WAITS_RENEW" ]~
+a sessão morta~w-morta~pulse-share.py~scene_calls.drop_dead(rows) if rows~(rows, 0) if rows
+a dúvida da mesa~w-dialogo~pulse-share.py~r.get("sessionId"))) == "open"}~r.get("sessionId"))) is not None}
+o estado de fundo desconhecido~w-estranha~pulse-share.py~if not desk.knows_state(r):~if False:
+as pastas declaradas~w-pastas~pulse-share.py~(None, *folders)~(None,)
+a pasta que não se lê~w-pastas~pulse-share.py~folder_readable(folder) else None~folder_readable(folder) else (now, [])
+a lista repetida~w-pastas~pulse-share.py~ if r not in rows]~]
+o fim do pulso com a rodada~interrompe~pulse-send.sh~trap finish EXIT~trap 'rm -f -- "$out" "$note"' EXIT
+a trava só da rodada~interrompe~pulse-send.sh~ 9>&- &~ &
+a espera sem julgamento~w-morta~pulse-share.py~    if torn:~    if False:
+a memória do recebedor antigo~w-antigo~pulse-send.sh~: > "$DIR/waits-old"~:
+a nova tentativa no relógio~w-antigo~pulse-send.sh~[ "$EVENT" = 1 ] || rm -f -- "$DIR/waits-old"~true
+o recado que não chegou~w-rede~pulse-send.sh~    0:ok) printf~    *) printf
 o campo ocupada no envio~envia~pulse-send.sh~for with_busy in --busy "";~for with_busy in "";
 a segunda tentativa sem o campo~antigo~pulse-send.sh~for with_busy in --busy "";~for with_busy in --busy;
 a exigência da resposta ok~banner~pulse-send.sh~  0:ok) ;;~  0:*) ;;
 a parada quando o pulso falha~pulso~pulse-send.sh~[ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"~true
 a conferência do destino~destino~pulse-send.sh~""|-*|*[!A-Za-z0-9._-]*)~"")
 a conferência da máquina de lá~chave~pulse-send.sh~StrictHostKeyChecking=yes~StrictHostKeyChecking=no
-a recusa da mudança por commitar~revisado~pulse-send.sh~ diff --quiet HEAD -- ops/pulse-share.py ops/pulse-send.sh ||~ rev-parse ||
+a recusa da mudança por commitar~revisado~pulse-send.sh~ diff --quiet HEAD --~ rev-parse -q --verify HEAD #~
 a recusa do commit só daqui~revisado~pulse-send.sh~ merge-base --is-ancestor HEAD "origin/$BATON_SNAPSHOT_REQUIRE_BRANCH" ||~ rev-parse ||
 a limpeza da resposta~cru~pulse-send.sh~|| ans="resposta estranha"~|| true
 a exigência de desligado explícito~solto~pulse-share-timer.sh~inactive|failed|unknown) ;;~*) ;;

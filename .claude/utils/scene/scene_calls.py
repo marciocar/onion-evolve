@@ -56,6 +56,7 @@ import adapter_baton_pulse as pulse  # noqa: E402
 import scene_lint  # noqa: E402
 
 ASK_TOOL = os.path.join(HERE, "..", "orchestration", "maestro-ask.sh")
+LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")   # a regra única de «sessão viva»
 ASK_HEADER = ["key", "owner", "session", "since", "deadline", "state", "question"]
 ASK_STATES = {"viva": "open", "vencida": "unconfirmed"}
 # O cabeçalho do decide-census.sh --tsv --measure; a bancada compara os dois. Mudou lá, muda aqui no mesmo PR.
@@ -70,7 +71,7 @@ WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input"
 # sessão descartável com uma AskUserQuestion aberta: `busy` aos 4 s, e {"status": "waiting", "waitingFor": "input needed"}
 # aos 8 s; fora da espera a chave waitingFor não vem. O texto dela para permissão não foi medido: é texto livre, e só vai
 # ao `label`, que a visão pública não leva.
-LIVE_STATUS = ("busy", "waiting", "idle")
+LIVE_STATUS = ("busy", "waiting", "idle", "shell")   # shell: parada no prompt, com comando dela em segundo plano (visto em 2026-12-27)
 BG_ENDED = ("done", "failed", "stopped")
 BG_STATES = ("working", "blocked", *BG_ENDED)
 SESSIONS_TTL = 10.0       # segundos: cada leitura sobe um processo do claude, e a página pergunta sem parar
@@ -380,6 +381,27 @@ def live_sessions(now, config=None):
     return (now, rows) if isinstance(rows, list) else None
 
 
+def drop_dead(rows):
+    """(as linhas sem as mortas, quantas não deu para julgar). O harness guarda por dias a de fundo `blocked` cujo processo já
+    saiu, e ela não espera ninguém. Quem decide é a regra única da casa; pid ilegível, ou a regra ausente, não é resposta."""
+    ask = [i for i, r in enumerate(rows) if isinstance(r, dict) and not r.get("status") and r.get("state") == "blocked"]
+    if not ask:
+        return rows, 0
+    pids = [rows[i].get("pid") for i in ask]
+    torn = {i for i, pid in zip(ask, pids) if pid is not None and not (type(pid) is int and pid > 0)}
+    said, rc = [], 1
+    try:
+        p = subprocess.run(["bash", LIVENESS, "classify", "-"], capture_output=True, text=True, timeout=SESSIONS_TIMEOUT, input=json.dumps(
+            [{"sessionId": f"n{i}", "kind": str(rows[i].get("kind")), "state": "blocked", "pid": pid} for i, pid in zip(ask, pids)]))
+        said, rc = [ln.split("\t")[6:7] for ln in p.stdout.splitlines()], p.returncode
+    except (OSError, ValueError, subprocess.SubprocessError):
+        pass
+    if rc or len(said) != len(ask) or any(s not in (["live"], ["dead"]) for s in said):
+        torn = set(ask)
+    out = torn | {i for i, s in zip(ask, said) if s == ["dead"]}
+    return [r for i, r in enumerate(rows) if i not in out], len(torn)
+
+
 def session_id(row):
     sid = row.get("sessionId") or row.get("id") if isinstance(row, dict) else None
     return sid if isinstance(sid, str) and sid else None
@@ -672,6 +694,26 @@ def repo_of(cwd):
     return ""
 
 
+def knows_state(row):
+    """O estado da linha do `claude agents` é um dos que a doc lista? A que não tem `status` é a de fundo, e vale o `state`."""
+    return row.get("status") in LIVE_STATUS if row.get("status") else row.get("state") in BG_STATES
+
+
+def asking(rec):
+    """O registro do hook diz que a sessão pediu algo? Parada no prompt não é pedido."""
+    return bool(rec and rec["waiting"] and rec["reason"] != "idle_input")
+
+
+def wait_state(row, rec):
+    """A régua única do «espera você», para a mesa e para o recado da outra máquina (ops, core-only): `open` espera,
+    `unconfirmed` é dúvida, None não espera. `row` já passou por drop_dead e knows_state; `rec` é o read_wait dela."""
+    status, asks = row.get("status"), asking(rec)
+    if status == "waiting" or row.get("state") == "blocked":
+        # «dialog open» pode ser um menu que a própria pessoa abriu
+        return "unconfirmed" if row.get("waitingFor") == "dialog open" and not asks else "open"
+    return "unconfirmed" if asks and status != "idle" else None
+
+
 def read_sessions(now, reader=None):
     """(fonte, itens crus) das sessões vivas desta máquina.
 
@@ -684,27 +726,23 @@ def read_sessions(now, reader=None):
     if live is None:
         return _source("session", "unmeasured", "a lista de sessões vivas não pôde ser lida"), []
     at, rows = live
-    items, alive, missing, parked, unknown, clash, rest = [], 0, 0, 0, 0, 0, 0
+    rows, unknown = drop_dead(rows)
+    items, alive, missing, parked, clash, rest = [], 0, 0, 0, 0, 0
     for r in rows:
         if not isinstance(r, dict):
             unknown += 1
             continue
         status, blocked = r.get("status"), r.get("state") == "blocked"
-        unknown += status not in LIVE_STATUS if status else r.get("state") not in BG_STATES
+        unknown += not knows_state(r)
         if not status and not blocked:
             continue   # sem processo e sem espera: não é sessão viva
         rec = read_wait(r.get("sessionId"))
         if status:
             alive += 1
             missing += rec is None
-        asks = bool(rec and rec["waiting"] and rec["reason"] != "idle_input")
-        if status == "waiting" or blocked:
-            # «dialog open» pode ser um menu que a própria pessoa abriu
-            state = "unconfirmed" if r.get("waitingFor") == "dialog open" and not asks else "open"
-        elif asks and status != "idle":
-            state = "unconfirmed"
-            clash += 1
-        else:
+        asks, state = asking(rec), wait_state(r, rec)
+        clash += state is not None and status != "waiting" and not blocked
+        if state is None:
             rest += asks
             parked += bool(rec and rec["waiting"] and status == "idle" and not asks)
             continue
@@ -725,6 +763,67 @@ def read_sessions(now, reader=None):
     if parked:
         reason += f"; paradas no prompt, que não contam como chamada: {parked}"
     return _source("session", "degraded" if unknown or clash or rest else "measured", reason, pulse._iso(at), max(0, int(now - at))), items
+
+
+WAITS_KEYS = {"v", "kind", "measured_at", "sessions", "asks"}
+
+
+def read_waits(machine, now, path=None):
+    """(fonte session, fonte ask, itens crus) do recado de outra máquina (`<máquina>.waits.json`, ao lado do retrato dela; SAC-1688).
+
+    Ausente, fora da forma, com hora do futuro ou com null é não medida, nunca zero. O velho segue na lista como `unconfirmed`, e
+    não acende posto. A hora é a que o recado diz, conferida contra o relógio daqui. A pasta é de um usuário menos confiável
+    do que quem roda a cena: a forma é conferida de novo, e nada do conteúdo sai no motivo.
+    """
+    def gone(why):
+        return _source("session", "unmeasured", why, machine=machine), _source("ask", "unmeasured", why, machine=machine), []
+    base = path or pulse.machine_tsv(machine)
+    if base is None:   # sem isto leria um .waits.json da pasta corrente
+        return gone("o nome da outra máquina não serve")
+    path = path or os.path.splitext(base)[0] + ".waits.json"
+    try:
+        d = json.loads(pulse._read_remote(path)[0].decode("utf-8"))
+    except FileNotFoundError:
+        return gone("esta fonte não chega da outra máquina")
+    except BAD_JSON:
+        return gone("o recado da outra máquina não pôde ser lido")
+    rows, asks = (d.get("sessions"), d.get("asks")) if isinstance(d, dict) else (None, None)
+    if not isinstance(d, dict) or set(d) != WAITS_KEYS or d["kind"] != "waits" or type(d["v"]) is not int or d["v"] != 1 \
+            or type(d["measured_at"]) is not int or d["measured_at"] < 0 \
+            or not (asks is None or type(asks) is int and 0 <= asks <= 100) or not (rows is None or isinstance(rows, list) and len(rows) <= 50) \
+            or any(not isinstance(r, dict) or set(r) != {"repo", "waiting"} or type(r["waiting"]) is not bool
+                   or not isinstance(r["repo"], str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", r["repo"]) for r in rows or []):
+        return gone("o recado da outra máquina está fora da forma")
+    ran = int(now - d["measured_at"])
+    if ran < -pulse.CLOCK_SKEW_S:
+        return gone("o recado da outra máquina tem hora do futuro")
+    at, age, old = pulse._iso(d["measured_at"]), max(0, ran), ran > pulse.DEFAULT_STALE_AFTER
+    out, items, state = [], [], "unconfirmed" if old else "open"
+    for kind, told, why in (("session", rows, "só as sessões dos repos liberados"), ("ask", asks, "só o número; o texto fica na outra máquina")):
+        if told is None:
+            out.append(_source(kind, "unmeasured", "a outra máquina não conseguiu ler esta fonte", at, age, machine))
+        else:
+            out.append(_source(kind, "stale" if old else "measured", why + ("; o recado está velho" if old else ""), at, age, machine))
+    waiting = collections.Counter(r["repo"] for r in rows or [] if r["waiting"])
+    for repo, n in sorted(waiting.items()):
+        items += [{"kind": "session", "ref": f"{machine}|{repo}|{i}", "repo": repo, "since": None, "state": state,
+                   "label": f"{repo}: uma sessão espera você"} for i in range(n)]
+    items += [{"kind": "ask", "ref": f"{machine}|ask|{i}", "repo": "", "since": None, "state": state,
+               "label": "Pergunta aberta na outra máquina, com o texto só lá"} for i in range(asks or 0)]
+    return out[0], out[1], [dict(i, machine=machine) for i in items]
+
+
+def far_seat(machine, repo, scene, result):
+    """(posto, ids dos atores) do repo na OUTRA máquina; (None, []) sem posto ou com mais de um. O do discover traz `--` no id."""
+    srcs, found = scene.get("sources") or {}, set()
+    for a in scene.get("actors") or []:
+        b = a.get("binding") or {}
+        if b.get("kind") == "session" and (b.get("match") or {}).get("repo") == repo and (srcs.get(b.get("source")) or {}).get("machine") == machine:
+            found.add((a.get("station"), a.get("id")))
+    for a in (result or {}).get("actors") or []:
+        if a.get("discovered") and a["station"].endswith(f"/{pulse._slug(repo)}--{pulse._slug(machine)}"):
+            found.add((a["station"], a["id"]))
+    return (next(iter(found))[0], sorted(f[1] for f in found)) if repo and len({f[0] for f in found}) == 1 else (None, [])
 
 
 def places_of(repo, scene, result):
@@ -761,7 +860,7 @@ def unmeasured(reason):
 
 
 def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=SALT, asks_reader=None, sessions_reader=None,
-            seats=None, own=None):
+            seats=None, own=None, waits_reader=None):
     """O bloco `calls`. `own` é o dono/nome deste repo, que o censo nunca pede como de fora. Em `seats` (um conjunto de quem chama) entram os ids dos atores com pedido ABERTO de fonte atual, para o light()."""
     now = now if now is not None else _dt.datetime.now(_dt.timezone.utc).timestamp()
     if demo:
@@ -770,17 +869,25 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     merges, merge_items = read_merges(census or default_census(), now, own)
     sessions, session_items = read_sessions(now, sessions_reader)
     sources = [sessions, asks, merges]
-    # de outra máquina nada disto chega ainda: cada classe dela é dita não medida, e a tela não pode afirmar o vazio
+    # as sessões e as perguntas de outra máquina vêm do recado dela, e só na visão do operador; sem ele, cada classe é dita não
+    # medida, e a tela não pode afirmar o vazio. O merge não tem linha por máquina: o PR mora no GitHub, e a do censo daqui, sem máquina, vale para todas (SAC-1688)
     remote = sorted({s["machine"] for s in (scene.get("sources") or {}).values() if s.get("machine") is not None})
+    far_items = []
     for i, name in enumerate(remote, 1):
+        told = (waits_reader or read_waits)(name, now) if operator else None
+        if told:
+            s, a, more = told
+            sources, far_items = sources + [s, a], far_items + more
+            continue
         sources += [_source(k, "unmeasured", "esta fonte não chega da outra máquina",
-                            machine=name if operator else f"machine-{i}") for k in ("session", "ask", "merge")]
+                            machine=f"machine-{i}") for k in ("session", "ask")]
     fresh = {s["kind"] for s in (sessions, asks, merges) if s["status"] in ("measured", "degraded")}
     by_id = {a["id"]: a for a in (result or {}).get("actors") or []}
     items = []
-    for it in session_items + ask_items + merge_items:
-        station, ids = seat_of(it["repo"], scene, result, operator)
-        if seats is not None and it["kind"] in fresh and it["state"] == "open":
+    for it in session_items + ask_items + merge_items + far_items:
+        far = it.get("machine")
+        station, ids = far_seat(far, it["repo"], scene, result) if far else seat_of(it["repo"], scene, result, operator)
+        if seats is not None and (far or it["kind"] in fresh) and it["state"] == "open":
             here = [i for i in by_id if i in ids]   # um ator por pedido: o primeiro do repo com sessão viva
             seats.update([next((i for i in here if by_id[i].get("class") not in (None, "UNREACHABLE")), here[0])] if here else [])
         out = {"id": call_id(salt, it["kind"], it["ref"], public=not operator),

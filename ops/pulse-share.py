@@ -2,7 +2,9 @@
 """O retrato mínimo das sessões de uma máquina, para a cena de outra (nó Q_VPS_PULSE do mapa dos mundos 3D). Core-only.
 
   pulse-share.py pack    [--tsv <retrato>]                       escreve o JSON mínimo no stdout (na máquina de origem)
-  pulse-share.py receive --machine <nome> [--dir <pasta>]        lê o JSON do stdin e grava <pasta>/<nome>.tsv
+  pulse-share.py waits                                           escreve o recado da espera no stdout (na máquina de origem)
+  pulse-share.py receive --machine <nome> [--dir <pasta>]        lê o JSON do stdin e grava <pasta>/<nome>.tsv, ou
+                                                                 <nome>.waits.json quando é o recado
   pulse-share.py --selftest
 
 Este arquivo não abre rede, não usa chave e não agenda nada: quem liga as duas pontas é decisão do maestro.
@@ -11,6 +13,11 @@ O QUE VIAJA: a hora da medida, se as sessões foram medidas, e por sessão {repo
 fora da lista REPOS, só a contagem. Nome e id de sessão, fila, detalhe, caminho, PR e nome da máquina não saem.
 Com `pack --busy` vai também, por sessão, `busy` (sim ou não: ocupada agora). O maestro liberou esse campo em 2026-12-26
 (SAC-1628). O pulse-send.sh usa a opção; sem ela o campo não sai, e a cena fica na dúvida.
+
+O RECADO DA ESPERA (`waits`, SAC-1688, liberado pelo maestro em 2026-12-27) leva só a hora, por sessão da lista REPOS
+{repo, espera sim ou não} e o NÚMERO de perguntas abertas. É mensagem à parte porque a medida dele leva menos de um
+segundo e o retrato inteiro leva perto de um minuto. O que não foi lido vai como null, nunca como zero ou lista vazia. O
+recebedor anterior a ele o recusa com «schema» e o retrato segue como antes.
 
 QUEM MANDA EM QUÊ. --machine e --dir vêm da linha da chave na máquina de destino, nunca do conteúdo nem do comando que
 o cliente pede. O recebedor recusa inteiro, nunca corta nem conserta: o último retrato bom fica e envelhece sozinho.
@@ -31,6 +38,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 
 # Nome exato da pasta -> nome que viaja. Lista fechada: o prefixo onion- não serve de filtro (há pasta onion-… com nome
 # de terceiros). Repo novo entra só com a palavra do maestro.
@@ -43,6 +51,9 @@ MACHINE_RE = re.compile(r"(?=.{1,63}\Z)[a-z0-9]+(?:-[a-z0-9]+)*")   # a mesma r�
 HEAD = "kind\tref\tclass\trepo\tidle_min\tqueue\tsource\tdetail\thost"
 LOG_MAX = 65536
 READ_S = 30
+
+
+MAX_ASKS = 100
 
 
 class Refused(Exception):
@@ -82,6 +93,80 @@ def pack(tsv, host, busy=False):
     return {"v": 1, "measured_at": measured_at, "measured": measured, "sessions": sessions, "others": others}
 
 
+def waiting_of(rows, desk):
+    """[{repo, waiting}] das sessões vivas da lista REPOS, ou None sem leitura. Quem diz é a régua da mesa (`desk`, scene_calls.py):
+    só `open` é sim. `rows` já vem sem as mortas (drop_dead). Estado desconhecido é não medida: «não espera» seria invenção."""
+    if not isinstance(rows, list) or not rows:   # lista vazia é leitura ruim
+        return None
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            return None
+        name = REPOS.get(desk.repo_of(r.get("cwd")))
+        if name is None:
+            continue
+        if not desk.knows_state(r):
+            return None
+        if not r.get("status") and r.get("state") != "blocked":
+            continue
+        out.append({"repo": name, "waiting": desk.wait_state(r, desk.read_wait(r.get("sessionId"))) == "open"})
+    return sorted(out, key=lambda s: (s["repo"], not s["waiting"]))
+
+
+def every_session(now, desk):
+    """As linhas da lista padrão e das pastas de config declaradas, as mesmas que o pulso lê. None se uma delas não se leu."""
+    rows = []
+    try:
+        folders = desk.config_dirs()
+    except (OSError, ValueError):
+        return None
+    for folder in (None, *folders):
+        live = desk.live_sessions(now, folder) if folder is None or desk.folder_readable(folder) else None
+        if live is None or folder is None and not live[1]:   # quem roda isto está na padrão: vazia é leitura ruim
+            return None
+        rows += [r for r in live[1] if r not in rows]        # duas pastas podem dividir a mesma lista
+    return rows
+
+
+def waits(now):
+    """O recado. A leitura é a mesma da mesa do maestro desta máquina (scene_calls.py): uma régua só para «espera»."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "utils", "scene"))
+    import scene_calls   # só na origem: o recebedor é uma cópia sozinha deste arquivo
+    rows = every_session(now, scene_calls)
+    rows, torn = scene_calls.drop_dead(rows) if rows else (None, 0)
+    if torn:      # uma espera que não deu para julgar: a leitura inteira é não medida
+        rows = None
+    source, items = scene_calls.read_asks(now)
+    # vencida também está sem resposta; a leitura com pergunta torta não serve de conta
+    asks = len(items) if source["status"] == "measured" and len(items) <= MAX_ASKS else None
+    return {"v": 1, "kind": "waits", "measured_at": int(now), "sessions": waiting_of(rows, scene_calls), "asks": asks}
+
+
+def on_time(d, now):
+    if d["measured_at"] > now + FUTURE_S:
+        raise Refused("future")
+    return d
+
+
+def check_waits(d, now):
+    if set(d) != {"v", "kind", "measured_at", "sessions", "asks"} or type(d["v"]) is not int or d["v"] != 1 \
+            or type(d["measured_at"]) is not int or d["measured_at"] < 0:
+        raise Refused("schema")
+    if d["asks"] is not None and (type(d["asks"]) is not int or not 0 <= d["asks"] <= MAX_ASKS):
+        raise Refused("schema")
+    if d["sessions"] is not None:
+        if not isinstance(d["sessions"], list):
+            raise Refused("schema")
+        if len(d["sessions"]) > MAX_SESSIONS:
+            raise Refused("too-many")
+        for s in d["sessions"]:
+            if not isinstance(s, dict) or set(s) != {"repo", "waiting"} or type(s["waiting"]) is not bool:
+                raise Refused("schema")
+            if not isinstance(s["repo"], str) or s["repo"] not in REPOS.values():
+                raise Refused("repo-name")
+    return on_time(d, now)
+
+
 def _is_count(x):
     return type(x) is int and 0 <= x <= MAX_COUNT
 
@@ -99,6 +184,8 @@ def check(raw, now):
         d = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_dup)
     except (ValueError, RecursionError):
         raise Refused("not-json") from None
+    if isinstance(d, dict) and d.get("kind") == "waits":
+        return check_waits(d, now)
     if not isinstance(d, dict) or set(d) != {"v", "measured_at", "measured", "sessions", "others"}:
         raise Refused("schema")
     if type(d["v"]) is not int or d["v"] != 1 or type(d["measured_at"]) is not int or d["measured_at"] < 0 \
@@ -119,9 +206,7 @@ def check(raw, now):
             raise Refused("schema")
         if type(s.get("busy", False)) is not bool:
             raise Refused("schema")
-    if d["measured_at"] > now + FUTURE_S:
-        raise Refused("future")
-    return d
+    return on_time(d, now)
 
 
 def to_tsv(d, machine):
@@ -151,7 +236,6 @@ def _late(*_):
 
 def receive(stream, machine, folder, now):
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, machine + ".tsv")
     # lê ANTES da trava e com teto: uma conexão muda (o notebook que dormiu no meio) prenderia os envios seguintes
     raw = None
     signal.signal(signal.SIGALRM, _late)
@@ -168,6 +252,8 @@ def receive(stream, machine, folder, now):
             if raw is None:
                 raise Refused("timeout")
             d = check(raw, now)
+            note = d.get("kind") == "waits"
+            path = os.path.join(folder, machine + (".waits.json" if note else ".tsv"))
             last = os.stat(path).st_mtime if os.path.exists(path) else -1
             # um arquivo gravado com o relógio daqui errado (no futuro) não pode travar os próximos
             if d["measured_at"] <= last <= now + FUTURE_S:
@@ -178,7 +264,7 @@ def receive(stream, machine, folder, now):
         fd, tmp = tempfile.mkstemp(dir=folder, prefix=".tmp-")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(to_tsv(d, machine))
+                fh.write(json.dumps(d, separators=(",", ":")) + "\n" if note else to_tsv(d, machine))
             os.chmod(tmp, 0o644)
             os.utime(tmp, (d["measured_at"], d["measured_at"]))
             os.replace(tmp, path)
@@ -197,6 +283,7 @@ def main(argv):
                                                  "pulse-latest.tsv"))
     a.add_argument("--host", default=socket.gethostname())
     a.add_argument("--busy", action="store_true", help="manda também se a sessão está ocupada (ver o cabeçalho)")
+    sub.add_parser("waits")
     a = sub.add_parser("receive")
     a.add_argument("--machine", required=True)
     a.add_argument("--dir", default=os.path.join(state_home(), "pulse-remote"))
@@ -205,6 +292,10 @@ def main(argv):
         if o.cmd == "pack":
             text = json.dumps(pack(o.tsv, o.host, o.busy), separators=(",", ":"))
             check(text.encode(), time.time())   # não manda o que o outro lado recusaria
+            print(text)
+        elif o.cmd == "waits":
+            text = json.dumps(waits(time.time()), separators=(",", ":"))
+            check(text.encode(), time.time())
             print(text)
         else:
             if not MACHINE_RE.fullmatch(o.machine):
@@ -345,6 +436,46 @@ def selftest():
         case("o retrato antigo, sem o campo, entra e fica na dúvida", cell["antigo"] == (0, ""))
         case("o sim chega como a prova que a cena lê, e o não chega vazio",
              cell["sim"] == (0, f"sessão · {BUSY_NOTE}") and cell["não"] == (0, ""))
+        note = os.path.join(box, "notebook.waits.json")
+        def said(at=now - 60, **kw):
+            d = {"v": 1, "kind": "waits", "measured_at": at, "sessions": [{"repo": "onion-evolve", "waiting": True}], "asks": 2}
+            d.update(kw)
+            return json.dumps(d).encode()
+
+        before = read(out)
+        case("o recado da espera entra em arquivo próprio, com a hora da medida, e o retrato fica como está",
+             send(said())[0] == 0 and json.loads(read(note)) == json.loads(said()) and int(os.stat(note).st_mtime) == now - 60
+             and read(out) == before)
+        case("o recado que não leu nada entra com null", send(said(now - 50, sessions=None, asks=None))[0] == 0
+             and json.loads(read(note))["sessions"] is None and json.loads(read(note))["asks"] is None)
+        kept, ses = read(note), {"repo": "onion-evolve", "waiting": True}
+        for name, code, data in (
+                ("com texto a mais", "schema", said(now - 40, text="oi")),
+                ("com nome na sessão", "schema", said(now - 40, sessions=[dict(ses, name="x")])),
+                ("com espera que não é sim ou não", "schema", said(now - 40, sessions=[dict(ses, waiting=1)])),
+                ("com repo fora da lista", "repo-name", said(now - 40, sessions=[dict(ses, repo="cliente-x")])),
+                ("com pergunta negativa", "schema", said(now - 40, asks=-1)),
+                ("com perguntas demais", "schema", said(now - 40, asks=MAX_ASKS + 1)),
+                ("com sim ou não no lugar da conta", "schema", said(now - 40, asks=True)),
+                ("com sessões demais", "too-many", said(now - 40, sessions=[ses] * (MAX_SESSIONS + 1))),
+                ("mais velho que o último", "not-newer", said(now - 55)),
+                ("com hora do futuro", "future", said(now + 3600))):
+            case(f"recusa o recado {name}: {code}, e o último fica", send(data) == (3, f"refused {code}") and read(note) == kept)
+        # a mesa daqui é de mentira: a régua de verdade é a do scene_calls.py, e quem a liga a esta peça é a bancada pulse_send
+        where = types.SimpleNamespace(repo_of={"/a": "onion-evolve", "/b": "onion-factory-viz", "/c": "onion-cliente"}.get, read_wait=lambda sid: sid,
+                                      knows_state=lambda r: "novo" not in (r.get("status"), r.get("state")),
+                                      wait_state=lambda r, rec: "unconfirmed" if rec else "open" if "waiting" in r.values() or "blocked" in r.values() else None)
+        live = [{"cwd": "/a", "status": "waiting", "name": "secreto"}, {"cwd": "/a", "status": "busy"}, {"cwd": "/b", "status": "idle"},
+                {"cwd": "/b", "state": "blocked"}, {"cwd": "/c", "status": "waiting"}, {"cwd": "/a", "state": "done"}]
+        case("a dúvida da mesa não é espera", waiting_of([{"cwd": "/a", "status": "waiting", "sessionId": "menu"}], where)
+             == [{"repo": "onion-evolve", "waiting": False}])
+        case("espera quem a mesa diz, só nos repos da lista, e só com repo e sim ou não", waiting_of(live, where) == [
+            {"repo": "onion-evolve", "waiting": True}, {"repo": "onion-evolve", "waiting": False},
+            {"repo": "onion-factory", "waiting": True}, {"repo": "onion-factory", "waiting": False}])
+        case("lista que falhou ou veio vazia é não lida, nunca «ninguém espera»", waiting_of(None, where) is None and waiting_of([], where) is None)
+        case("estado desconhecido do harness torna a leitura não medida",
+             waiting_of(live + [{"cwd": "/a", "status": "novo"}], where) is None and waiting_of(live + ["x"], where) is None
+             and waiting_of(live + [{"cwd": "/a", "state": "novo"}], where) is None)
         os.utime(out, (now + 9000, now + 9000))
         case("arquivo com hora do futuro não trava o próximo envio", send(msg(measured_at=now - 30))[0] == 0)
         mute = subprocess.Popen([sys.executable, "-I", me, "receive", "--machine", "notebook", "--dir", box], stdin=subprocess.PIPE,
