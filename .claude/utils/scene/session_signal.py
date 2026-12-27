@@ -1335,12 +1335,12 @@ def answer_cases(case, base, base_vars):
         return json.loads(r.stdout)[0]
 
     def structured(root):
-        for text in ("wait", "depois"):   # pela key e pelo rótulo, sem distinguir a caixa
+        for text in ("\nwait", " wait", "\ndepois"):   # pela key, na linha seguinte ou na mesma, e pelo rótulo, sem distinguir a caixa
             b = Box(root).put_salt()
             if claim_doc(b, LC_ALL="C") != 0:
                 return False
             item = shown(b)
-            rc, out = b.answer(f"#{item['id']}\n{text}")
+            rc, out = b.answer(f"#{item['id']}{text}")
             if rc or out["choice"] != "Depois" or "não vale como autorização" not in out["note"] or b.is_open() or "escolha pela tela 3D: Depois" not in b.log() \
                     or "não vale como autorização" not in b.log() or item["label"] != "qual?" or (item["card"], item["recommended"]) != ("SAC-9", "ja") or item["options"] != [
                         {"key": "ja", "label": "Já", "effect": "Sai hoje, com risco médio"},
@@ -1515,7 +1515,7 @@ def answer_cases(case, base, base_vars):
         ("--options-file com key ou effect ausente: a key sai do rótulo, e o effect é obrigatório", lambda root: (lambda b: claim_doc(b, {"options": [{"label": "A"}, opt(2)]}) == 2 and claim_doc(b, {"options": [
             {"label": "Só leitura", "effect": "e"}, {"label": "Ação & revisão", "effect": "e"}]}, LC_ALL="C") == 0 and [o["key"] for o in shown(b)["options"]] == ["so-leitura", "acao-revisao"] and "recommended" not in shown(b))(Box(root).put_salt()),
          [(ask_sh, "if not unicodedata.combining(c)", "")]),
-        ("--options-file com efeito vazio, longo, com controle ou invisível recusa rc 2", bad_doc(*(doc_with(0, effect=e) for e in ("", "x" * 201, "a  b", "a\nb", "a\x1b[31m", "a\u202eb", "a\u3164b"))),
+        ("--options-file com efeito vazio, longo, com controle ou invisível recusa rc 2", bad_doc(*(doc_with(0, effect=e) for e in ("", "x" * 201, "a  b", "a\nb", "a\x1b[31m", "a\u202eb", "a\u3164b", "⚠️ sai já"))),
          [(ask_sh, "not e or len(e) > 200 or ", ""), (ask_sh, 'not "".join(effects).isprintable() or ', ""), (ask_sh, ' or hidden.search(question + "".join(effects))', "")]),
         ("--options-file com rótulo longo, repetido, com «», | ou (Recomendado) recusa rc 2", bad_doc(bare_doc(0, label="x" * 41), doc_with(0, label="DEPOIS", key="ja"), *(doc_with(0, label=lb, key="ja") for lb in ("«Já»", "A|B", "Já (Recomendado)"))),
          [(ask_sh, 're.search("[«»|]|\\\\(recomendad[oa]\\\\)", o.casefold())', "False"), (ask_sh, "len(o) > 40", "False")]),

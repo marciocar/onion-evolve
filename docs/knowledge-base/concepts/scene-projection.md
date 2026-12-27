@@ -493,7 +493,7 @@ pelo id. São dois tipos:
 
   - **Ausência:** sem opções estruturadas, nenhum dos três sai. A visão pública nunca os leva. O leitor que recusa campo
     desconhecido precisa aceitar os três **antes** de alguém usar o `--options-file`.
-  - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, a `key` da opção ou o rótulo. O `#` cobre a pergunta, as keys, os
+  - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, a `key` da opção ou o rótulo (na mesma linha, depois de um espaço, também vale). O `#` cobre a pergunta, as keys, os
     rótulos, os efeitos, a recomendada, o card e a ordem: mudou um deles, a resposta antiga é recusada.
   - **Onde fica:** na 2ª linha do arquivo da reserva, que some com ela. No fechamento, vai à 7ª coluna do `resolved.log`.
     Renovar ou assumir sem `--question` mantém as opções; com pergunta nova, valem só as novas.
