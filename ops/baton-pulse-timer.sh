@@ -34,7 +34,7 @@
 #     MemoryMax=512M, TimeoutStartSec=300) e onion-baton-pulse.timer (3 min depois do boot e a cada 10 min).
 #     Medido em 2026-12-07: uma rodada do --snapshot leva de 40 a 81 s, e a vps-ops mediu 139 MB no --tsv;
 #   · o install termina com uma 1ª rodada na hora e confere que o pulse-latest.meta foi regravado agora.
-# BPT_* existem só para a bancada (run_baton_pulse_selftests, casos tm1/tm2): BPT_REPO (o checkout), BPT_STATE (a pasta
+# BPT_* existem só para a bancada (run_baton_pulse_selftests, casos tm1/tm2, e run_baton_timer_one_touch_selftests): BPT_REPO (o checkout), BPT_STATE (a pasta
 # de estado), BPT_CALLS (a pasta do censo de PRs), BPT_UNIT_PATH (o PATH em que se confere o python3 da unit) e o systemctl falso no PATH. Limite: uma rodada manual em curso durante o install --apply segura a trava, o
 # start sai sem regravar e o ato acusa «não regravou»; rode o status de novo depois dela.
 set -uo pipefail

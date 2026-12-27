@@ -918,7 +918,7 @@ def cmd_verify(argv):
             if t.get("content_sha256") != a.get("content"):
                 print("✗ o que o ato instala ou encontra mudou desde o pedido: a autorização foi gasta; peça de novo.")
                 return 3
-        elif t.get("sha") != a.get("sha") or t.get("ref") != a.get("ref"):
+        if t.get("sha") != a.get("sha") or t.get("ref") != a.get("ref"):
             print("✗ o sha mudou (%s → %s): a autorização foi gasta; peça de novo depois do verde." % (t.get("sha", "")[:7], a.get("sha", "")[:7]))
             return 3
     except (LookupError, ValueError, KeyError, TypeError, OSError) as e:
