@@ -2,7 +2,8 @@
 branch: fix/approval-word-list
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 96b69522267819d44b3f62d5a2c63e2d70ee6303e140ece043ec1157b3ad284c
+reviewed_code_sha256: 0ff4898da6f1319c08b4ef387daa254c9bb94fabbc6dbac04206c0c00ef731b9
 reviewed_head: 841aa1e98aadd9c2ff30b8fb7b64a168e1837508
 findings_total: 6
 findings_real: 6
