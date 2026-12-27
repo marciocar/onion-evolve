@@ -520,10 +520,13 @@ def body_substitutions(ln):
     return out
 
 
+NOTE_OPENER = re.compile(r"^\s*(git\s+(commit|tag)|gh\s+(pr|issue|release)\s+(create|edit|comment))\s")
+
+
 def heredocs(text):
     """Corpos de heredoc: inerte → some; expansível → só as substituições; lido por SHELL → código."""
     lines, out, i, pend = text.split("\n"), [], 0, []
-    swallowed = []
+    swallowed, loadable, note = [], [], False              # `note`: o corpo é mensagem de commit ou texto de PR, que nada carrega
     # função definida na string que RECEBE o heredoc (`run <<EOF`): o corpo pode virar código lá dentro (refutador)
     fnames = set(re.findall(r"(?:^|[;&|({\s])([A-Za-z_][A-Za-z0-9_:.-]*)\s*\(\s*\)", text)) | \
         set(re.findall(r"\bfunction\s+([A-Za-z_][A-Za-z0-9_:.-]*)", text))
@@ -540,9 +543,12 @@ def heredocs(text):
             elif not inert:
                 out.extend(body_substitutions(ln))
             swallowed.append(ln)
+            if "GIT_" in ln and not note:
+                loadable.append(ln.rstrip())
             i += 1
             continue
         out.append(ln)
+        note = bool(NOTE_OPENER.match(re.split(r"&&|\|\||;", ln)[-1])) and not re.search(r"[>|]", ln)
         for term, inert in find_heredoc_openers(ln, qstate):
             # um SHELL como comando na linha do opener (`bash -s -- x <<E`, `bash /dev/stdin <<E`,
             # `cat <<E | bash`) faz do corpo CÓDIGO; a 1ª regex só aceitava `-letras` (Elenxo, B5)
@@ -552,6 +558,7 @@ def heredocs(text):
             bare = re.sub(r"(^|\s)#.*$", " ", bare)       # nem em comentário (`<<'EOF'  # sobre bash`)
             pend.append((term, inert, bool(SHELL_ON_LINE.search(bare)) or bool(fn_on_line and fn_on_line.search(bare))))
         i += 1
+    LOADED.extend(loadable)
     if pend and relevant(swallowed):
         # heredoc sem terminador: o que sumiu como corpo tem a forma do que os vetos guardam — fechado
         OUT.append("__ONION_UNANALYZABLE__ merge=1 main=1 :: heredoc sem terminador engole: " + " ".join(swallowed)[:300])
@@ -709,7 +716,7 @@ def extract_substitutions(text):
         if (text.startswith("$(", i) and not text.startswith("$((", i)) or \
                 (quote is None and (text.startswith("<(", i) or text.startswith(">(", i))):
             j = scan_close(text, i + 2)
-            inner.append(text[i + 2:j - 1])
+            inner.append(text[i + 2:j - 1]); LOADED.append(text[i + 2:j - 1])
             # o marcador entra SEM espaços: `pulls/$(echo 12)/merge` continua UMA palavra (com espaços o
             # caminho se partia e o merge escapava — Elenxo); `<(…)` vira palavra própria
             if text[i] == "$":
@@ -721,7 +728,7 @@ def extract_substitutions(text):
             j = text.find("`", i + 1)
             if j < 0:
                 raise Unanalyzable("crase sem fechar")
-            inner.append(text[i + 1:j]); out.append(subst_marker(text[i + 1:j]))
+            inner.append(text[i + 1:j]); LOADED.append(text[i + 1:j]); out.append(subst_marker(text[i + 1:j]))
             i = j + 1; continue
         out.append(c); i += 1
     return "".join(out), inner
@@ -971,6 +978,134 @@ class Chain:
         self.op = op
 
 
+# ── QUAL REPOSITÓRIO O GIT USA (2026-12-27) ──────────────────────────────────────────────────────────────────────────
+# O juiz recusa o push e o fetch de destino que só se conhece na hora (`$B`, `$(…)`) quando a linha troca o repositório ou a
+# config do git: a branch sai de uma pasta e o push de outra. Por extenso, segue o juízo de sempre.
+# Contam as variáveis do `git help git` que levam o git a outro repositório, outras refs ou outra config. Ficam de fora:
+# GIT_CEILING_DIRECTORIES e GIT_DISCOVERY_ACROSS_FILESYSTEM (só dizem até onde procurar para cima), GIT_CONFIG_NOSYSTEM e
+# GIT_CONFIG_GLOBAL|SYSTEM=/dev/null (só tiram config), GIT_INDEX_FILE e GIT_OBJECT_DIRECTORY (não mudam branch nem remoto).
+# A atribuição simples conta mesmo sem `set -a` à vista: a variável pode já estar exportada. O `-C` não entra: o destino por
+# `$(…)` sai da pasta da sessão, e é ela que o juiz lê.
+# TETO: lê o texto da linha, não o que ela carrega ao rodar. É camada de conformidade, não fronteira de segurança.
+REPO_VAR = r"GIT_(?:DIR|WORK_TREE|COMMON_DIR|NAMESPACE|CONFIG_(?:GLOBAL|SYSTEM|COUNT|PARAMETERS|KEY_\d+|VALUE_\d+))"
+REPO_SET = re.compile(r"(?<![\w$])(" + REPO_VAR + r")(?:\[[^\]]*\])?(\+?)=(.*)", re.S)
+REPO_BARE = re.compile(r"^(?:\w+=)?(" + REPO_VAR + r")$")
+REPO_NAMED = re.compile(r"(?<![\w$])(" + REPO_VAR + r")(?!\w)")
+REPO_OPTS = {"--git-dir": "GIT_DIR", "--work-tree": "GIT_WORK_TREE", "--namespace": "GIT_NAMESPACE"}
+REPO_ENV = {}                    # variável → valor literal; None = foi mexida e o valor não se prova
+REPO_SCOPE = []                  # o mesmo, só enquanto dura o comando que a recebe (`GIT_DIR=x bash -c '…'`)
+READERS = {"read", "mapfile", "readarray", "getopts", "for", "select"}
+
+
+REPO_CITED = re.compile(r"(?<![\w$])(" + REPO_VAR + r")(?:\[[^\]]*\])?:?\+?=(?!/dev/null)")
+REPO_DEFAULT = re.compile(r"\$\{(" + REPO_VAR + r"):?=")     # `${GIT_DIR:=x}` também atribui
+REPO_PREFIXED = re.compile(r"(?:^|[;&|(\n]|\benv\s)[ \t]*(?:\w+=[^\s;&|]*[ \t]+)*" + REPO_VAR + r"=[^\s;&|]*[ \t]+\w")   # vale só para o comando que a recebe
+VALUES = []                      # valor que a linha guarda em variável ou posicional e que cita a atribuição
+LOADED = []                      # texto que a linha pode carregar: o das substituições e o dos corpos de heredoc
+
+
+def name_forms(w):
+    """A palavra com as chaves do NOME expandidas (`{GIT_DIR,X}=v`); o valor nunca se expande."""
+    head, eq, val = w.partition("=")
+    if "{" not in head or not re.match(r"^[\w{},.$\[\]+]+$", head):
+        return [w]
+    forms = brace_expand(head)
+    return ["GIT_DIR=$_"] if SUBST in forms[0] else [f + eq + val for f in forms]
+
+
+def from_line(w):
+    """A palavra dinâmica pode trazer texto desta linha? Substituição e posicional, sim; variável, só se a linha também a nomeia."""
+    names = re.findall(r"\$\{?[!#]?(\w+|[@*])", w)
+    return SUBST in w or PSUBST in w or "`" in w or any(not n[0].isalpha() and n[0] != "_" or re.search(r"(?<![\w${])" + n + r"(?!\w)", raw) for n in names)
+
+
+def loaded_names(args):
+    """As variáveis de repositório que o texto carregado por `args` pode atribuir: mexidas, de valor que não se prova."""
+    args = [a for a in args if a.startswith(("<<", "/dev/", "/proc/")) or from_line(a)]
+    texts = [t for t in LOADED if "GIT_" in t and not REPO_PREFIXED.search(t)] if args else []
+    if any("$" in a for a in args):
+        texts += VALUES + [v for v in SOFT.values() if "GIT_" in v]
+    return {n: None for t in texts for n in REPO_CITED.findall(t)}
+
+
+def file_of_line(a):
+    """O arquivo do `source` também é citado em outro ponto da linha, que pode tê-lo escrito."""
+    plain = lambda t: re.sub(r"\$\{(\w+)\}", r"$\1", re.sub(r"[\"']", "", t))
+    return len(a) > 1 and not a.startswith(("/dev/", "<<")) and plain(raw).count(plain(a)) > 1
+
+
+def note_repo_env(seg, cond):
+    """Anota em REPO_ENV o que o comando deixa valendo na linha; devolve o que só vale para ele."""
+    words = [resolve(w) for w in seg]
+    if not REPO_ENV and not LOADED and not any("GIT" in w or "{" in w or w in DECLARERS for w in words):
+        return {}
+    words = [e for w in words for e in name_forms(w)]
+    REPO_ENV.update((n, None) for w in words if "${GIT_" in w for n in REPO_DEFAULT.findall(w))
+    k = 0
+    while k < len(words) and (words[k] in KEYWORDS or words[k].startswith("-") or re.match(r"^[A-Za-z_]\w*(\[[^\]]*\])?\+?=", words[k])
+                              or os.path.basename(words[k].lstrip("\\")) in SIMPLE_WRAPPERS | {"env"} | set(WRAPPER_ARG_OPTS)):
+        k += 1
+    head = os.path.basename(words[k].lstrip("\\")) if k < len(words) else ""
+    found, sure = {}, not cond and seg[0] not in KEYWORDS
+    if head in ("", "set") or head in DECLARERS or words[k:k + 2] == ["printf", "-v"]:
+        VALUES.extend(w for w in words if "GIT_" in w and (head in ("set", "printf") or not REPO_SET.match(w)))
+    for w in words[:k] if head in TEXT_SINKS or head in ("git", "gh") else words:
+        m = REPO_SET.search(w) if head == "eval" else REPO_SET.match(w)
+        if m and not (m.group(1) in ("GIT_CONFIG_GLOBAL", "GIT_CONFIG_SYSTEM") and m.group(3) in ("", "/dev/null")) \
+                and (m.group(3) or m.group(2) or m.group(1) != "GIT_DIR"):      # com `GIT_DIR=` vazio o git não acha repositório
+            found[m.group(1)] = m.group(3) if sure and head != "eval" and not m.group(2) and not re.search(r"[{}]", m.group(3)) \
+                and not DYNAMIC.search(m.group(3)) else None
+    if head in DECLARERS or head in READERS or words[k:k + 2] == ["printf", "-v"]:
+        for w in words[k + 1:]:
+            m = REPO_BARE.match(w)
+            if m:
+                found.setdefault(m.group(1), REPO_ENV.get(m.group(1)) if head in DECLARERS else None)
+            elif head in DECLARERS and DYNAMIC.search(w.split("=", 1)[0]):
+                found.update(loaded_names([w]))
+        REPO_ENV.update(found)
+        return {}
+    if head == "eval":
+        found.update(loaded_names(words[k + 1:]))
+    if head in ("source", "."):
+        REPO_ENV.update(loaded_names(words[k + 1:]))
+        REPO_ENV.update((n, None) for w in words[k + 1:] for n in REPO_CITED.findall(w))
+        if any(file_of_line(w) for w in words[k + 1:] + list(seg)[1:]):
+            REPO_ENV.update((n, None) for n in REPO_CITED.findall(raw))
+        return {}
+    if head in ("", "eval"):
+        REPO_ENV.update(found)
+        return {}
+    if head == "unset":
+        REPO_ENV.update((w, None) for w in words[k + 1:] if w in REPO_ENV)
+    if any(os.path.basename(w) == "env" for w in words[:k]) and DYNAMIC.search(head):
+        found.update(loaded_names([head]))                 # `env $(…) git …`: a substituição pode trazer a atribuição
+    if any(os.path.basename(w) == "env" for w in words[:k]) and any(re.match(r"^-(u|i|$)|^--(unset|ignore)", w) for w in words[:k]):
+        found = {**{n: None for n in REPO_ENV}, **found}
+    return found
+
+
+def repo_switch(words, env):
+    """O que troca o repositório ou a config deste git: nome → valor literal, ou None quando o valor não se prova."""
+    out = dict(REPO_ENV)
+    for d in REPO_SCOPE:
+        out.update(d)
+    seen = env.get("GIT_DIR", ASSIGN.get("GIT_DIR"))
+    if (seen or "GIT_DIR" in out) and out.get("GIT_DIR") != seen:
+        out["GIT_DIR"] = None                              # o `git_target` leria outro valor
+    i, end = 1, git_globals(words)[0]
+    while i < end:
+        name, eq, val = words[i].partition("=")
+        if name in REPO_OPTS:
+            val = val if eq else words[i + 1] if i + 1 < len(words) else ""
+            out[name] = None if DYNAMIC.search(val) else val
+            if name == "--git-dir":
+                out.pop("GIT_DIR", None)                   # a opção vence a variável
+        elif words[i] == "--bare":
+            out["--bare"] = ""
+        i += 2 if not eq and (name in REPO_OPTS or name in ("-C", "-c", "--config-env", "--attr-source", "--super-prefix")) else 1
+    return out
+
+
 def git_target(words, env):
     """Repositório que o git vai operar. `--git-dir`/`GIT_DIR` DECIDEM (relativos ao `-C`/cwd); `-C` e o
     `cd` dão o cwd; `--work-tree` NÃO muda o repositório (a 1ª versão o tratava como alvo e isentava
@@ -1012,14 +1147,21 @@ def git_target(words, env):
     return cwd
 
 
+BRACE_MAX = 256                  # além disto não se enumera: a palavra volta marcada como só conhecida na hora
+
+
 def brace_expand(word):
-    m = re.search(r"\{([^{}]*)\}", word)
-    if not m or ("," not in m.group(1) and ".." not in m.group(1)):
-        return [word]
-    parts = m.group(1).split(",") if "," in m.group(1) else [m.group(1)]
-    out = []
-    for p in parts:
-        out.extend(brace_expand(word[:m.start()] + p + word[m.end():]))
+    out, todo = [], [word]
+    while todo:
+        w = todo.pop()
+        m = re.search(r"\{([^{}]*)\}", w)
+        if not m or ("," not in m.group(1) and ".." not in m.group(1)):
+            out.append(w); continue
+        parts = m.group(1).split(",") if "," in m.group(1) else [m.group(1)]
+        size = len(out) + len(todo) + len(parts)
+        if size > BRACE_MAX or size * len(w) > 4000000:
+            return [word + SUBST]
+        todo.extend(w[:m.start()] + p + w[m.end():] for p in reversed(parts))
     return out
 
 
@@ -1432,7 +1574,8 @@ NET_VERBS = ("push", "fetch", "pull", "remote", "send-pack")
 def settle_verb(words):
     """O verbo e os argumentos de rede como o bash os entrega: valor literal com espaço se parte (`V="push origin x"; git $V`),
     e verbo só conhecido em runtime se julga como push, que é o pior que ele pode ser."""
-    soft = soften(words)
+    # `V="push origin $(…)"; git $V`: a variável sem aspas se parte em palavras, como o bash faz
+    soft = [p for w, v in zip(words, soften(words)) for p in ((v.split() or [v]) if v != w and re.match(r"^\$(\w+|\{\w+\})$", w) else [v])]
     i = git_globals(soft)[0]
     if i >= len(soft):
         return words
@@ -1651,6 +1794,9 @@ def note_branch_change(rest, where):
         SIMCUR[key] = new or (pos[0] if pos and "-" not in args else None)
 
 
+LAST_SPECS = [[]]                # os refspecs do último push analisado, como a linha os escreve
+
+
 def canonical_git(words, where, env=None, shaky=False, torn=""):
     """-> (linha canônica, remoto, é-push?); a config de `-c` fica em LAST_CFG para a isenção. `shaky`: a pasta saiu de um
     `cd` que não se prova (a produção pode ser a de outro repo); `torn`: a causa, quando há mais de uma pasta possível."""
@@ -1784,6 +1930,7 @@ def canonical_git(words, where, env=None, shaky=False, torn=""):
         j += 1
     pos = [e for s in pos for e in brace_expand(s)]       # `{main,feat}`, `{origin,feat}`: o bash EXPANDE
     remote, specs = (pos[0], pos[1:]) if pos and pos[0] != "__ALL__" else ("", pos)
+    LAST_SPECS[0] = specs
     remote = remote or repo_opt                            # `--repo=x` vale quando não há remoto posicional
     dsts, why = [], []
     pc = PushCfg(where, inline)
@@ -2151,8 +2298,13 @@ def analyze(text, depth=0, pos=None):
         raise Unanalyzable("aninhamento além do teto")
     text = prepass(text)
     text, inners = extract_substitutions(text)
-    for inn in inners:
-        scoped(inn, depth + 1)
+    # a substituição se julga antes do resto do texto: o que ele troca no repositório do git já conta para ela
+    REPO_SCOPE.append({n: None for n in REPO_NAMED.findall(text) if re.search(n + r"(\[[^\]]*\])?\+?=(?!/dev/null)", text)} if inners else {})
+    try:
+        for inn in inners:
+            scoped(inn, depth + 1)
+    finally:
+        REPO_SCOPE.pop()
     lex = shlex.shlex(text, posix=True, punctuation_chars=";&|()\n")
     lex.whitespace = " \t\r"; lex.whitespace_split = True; lex.commenters = ""
     try:
@@ -2233,10 +2385,11 @@ def run_tokens(tokens, depth, stdin_from=None):
             for ch in re.findall(r"&&|\|\||\|&|[()|&]|[;\n]+", t):
                 if ch == "(":
                     CWD.append(CWD[-1]); opened += 1
-                    saved.append((PLACE[:], chain.op)); chain.both(places()); chain.op = ";"
+                    saved.append((PLACE[:], chain.op, dict(REPO_ENV))); chain.both(places()); chain.op = ";"
                 elif ch == ")" and opened:
                     CWD.pop(); opened -= 1
-                    PLACE[:], chain.op = saved.pop()
+                    PLACE[:], chain.op, was = saved.pop()
+                    REPO_ENV.update((n, None) for n in list(REPO_ENV) if n not in was or was[n] != REPO_ENV[n])
                 elif ch == ")" or ch.strip("\n") == "" and fresh and chain.op != ";":
                     continue                               # padrão do `case`; quebra depois de `&&` continua a linha
                 else:
@@ -2246,15 +2399,36 @@ def run_tokens(tokens, depth, stdin_from=None):
             seg.append(t)
 
 
-def scoped(text, depth, pos=None):
-    """Subshell, substituição e `sh -c` têm escopo PRÓPRIO de diretório."""
-    base, place = len(CWD), PLACE[:]
+TRAPS = []                       # texto de `trap` e de executor: roda depois, com o que a linha já tiver trocado
+
+
+def run_traps(since, depth):
+    """Só importa quando a linha troca o repositório do git; texto que não é shell não se lê daqui."""
+    while len(TRAPS) > since:
+        text = TRAPS.pop()
+        if REPO_ENV or any(REPO_SCOPE):
+            try:
+                scoped(text, depth + 1)
+            except Unanalyzable:
+                pass
+
+
+def scoped(text, depth, pos=None, own_env=True):
+    """Subshell, substituição e `sh -c` têm escopo PRÓPRIO de diretório, e de variável que troca o repositório (o `eval` não)."""
+    base, place, repo, gitdir, traps = len(CWD), PLACE[:], dict(REPO_ENV), ASSIGN.get("GIT_DIR"), len(TRAPS)
     CWD.append(CWD[-1])
     PLACE[1] = PLACE[0]
     try:
         analyze(text, depth, pos)
+        if own_env:
+            run_traps(traps, depth)
     finally:
         del CWD[base:]                  # restaura o TAMANHO, nunca `pop` às cegas
+        if own_env:
+            REPO_ENV.clear(); REPO_ENV.update(repo)
+            ASSIGN.pop("GIT_DIR", None)
+            if gitdir is not None:
+                ASSIGN["GIT_DIR"] = gitdir
         PLACE[:] = place
 
 
@@ -2280,15 +2454,57 @@ def git_command(words, env):
     verb = words[i].lower() if i < len(words) else ""
     if verb in GIT_KNOWN and verb not in NET_VERBS + ("config", "switch", "checkout", "branch", "worktree", "subtree"):
         spots = spots[:1]
+    switch = repo_switch(settle_verb(words), env)
+    late = [late_dest(words[i:], False), late_dest(words[i:], True)] if switch else [False, False]
     try:
         for n, spot in enumerate(spots):
             PLACE[:] = [[spot], [spot]]
-            git_at(settle_verb(words), env, spot, n == 0, len(spots) > 1, UNKNOWN in spots)
+            git_at(settle_verb(words), env, spot, n == 0, len(spots) > 1, UNKNOWN in spots, switch, late)
     finally:
         PLACE[:] = keep
 
 
-def git_at(words, env, spot, first, torn, blind):
+def late_dest(rest, fetch):
+    """O remoto ou o refspec do push (no fetch, só o refspec) está escrito com o que só se conhece na hora? Valor de opção não conta."""
+    if not rest or DYNAMIC.search(rest[0]):
+        return bool(rest)
+    pos, j = [], 1
+    while j < len(rest):
+        a = rest[j]
+        name, eq, val = a.partition("=")
+        if a == "--":
+            pos += rest[j + 1:]; break
+        if a.startswith("--"):
+            opt = fetch_long_opt(a)[0] if fetch else push_long_opt(name)[2:]
+            decides = opt in ("refmap", "repo")
+            if not eq and (opt in FETCH_VALUED if fetch else opt in ("push-option", "repo", "receive-pack", "exec", "recurse-submodules")):
+                j += 1
+                val = rest[j] if j < len(rest) else ""
+            if DYNAMIC.search(name) or decides and DYNAMIC.search(val):
+                return True
+        elif a.startswith("-") and len(a) > 1:
+            m = re.match(r"^-[A-Za-z0-9]*?[%s](.*)$" % ("josX" if fetch else "o"), a, re.S)
+            if m and not m.group(1):
+                j += 1                                     # o valor é a palavra seguinte
+            elif not m and DYNAMIC.search(a):
+                return True
+        else:
+            pos.append(a)
+        j += 1
+    if fetch and pos and not re.search(r"\s", soften(pos[:1])[0]):
+        pos = pos[1:]
+    return any(DYNAMIC.search(a) for a in pos)
+
+
+def refuse_switch(switch, verb, line=""):
+    """O destino de `verb` só se conhece na hora e a linha troca o repositório do git: não se prova, e os hooks recusam."""
+    msg = "__ONION_REPOSWITCH__ force=%d :: a linha cita a troca do repositório ou da config que o git usa (%s), e não consigo provar para onde este %s vai" % (
+        " --force" in line, ", ".join(sorted(switch)), verb)
+    if msg not in OUT:
+        OUT.append(msg)
+
+
+def git_at(words, env, spot, first, torn, blind, switch, late):
     known = git_target(words, env)                          # o que as outras guardas sempre viram: decide a isenção
     top, CWD[-1] = CWD[-1], spot
     where = git_target(words, env)
@@ -2305,7 +2521,15 @@ def git_at(words, env, spot, first, torn, blind):
         forged = fetch_forgery(words, where, env)
         if forged:
             OUT.append("__ONION_FETCHFORGE__ " + " ".join(forged.split()))
+    unproven = any(v is None and n not in ("GIT_WORK_TREE", "GIT_NAMESPACE", "--work-tree", "--namespace") for n, v in switch.items())
+    verb = "".join(expand_git_alias(words, where)[git_globals(words)[0]:][:1])
+    if switch and late[1] and verb in ("fetch", "pull") and (unproven or own_checkout(where)):
+        refuse_switch(switch, verb)
     if is_push:
+        implicit = not LAST_SPECS[0] or any(dst_of(x.lstrip("+"), False) in ("", "HEAD", "@") for x in LAST_SPECS[0])
+        if switch and (late[0] or (unproven and implicit)) and "(inerte)" not in (line or "") and (
+                unproven or known is None or push_dest_ours(known if known == UNKNOWN else where, remote, LAST_CFG[0])):
+            refuse_switch(switch, "push", line or "")
         # isenção pelo DESTINO do push, nunca pelo `origin` do diretório (Elenxo, 2ª passada, B1)
         # ...MENOS a força DURA: reescrever a história de um remoto é irreversível em qualquer projeto, e o deny
         # deixou de barrar o `+ref` fora de `origin +` (fix/deny-field-notes-1124, revisão isolada, bloqueio 1)
@@ -2320,6 +2544,14 @@ def git_at(words, env, spot, first, torn, blind):
 
 
 def command(seg, depth, cond=False, piped=False, stdin_from=None):
+    REPO_SCOPE.append(note_repo_env(seg, cond) if seg else {})
+    try:
+        run_command(seg, depth, cond, piped, stdin_from)
+    finally:
+        REPO_SCOPE.pop()
+
+
+def run_command(seg, depth, cond=False, piped=False, stdin_from=None):
     if seg[:1] == ["for"] or (seg[:1] and os.path.basename(seg[0]) in ("read", "mapfile", "readarray")):
         for w in seg[1:]:
             ASSIGN.pop(w, None); SOFT.pop(w, None)     # a variável do laço ou da leitura já não vale o que valia
@@ -2414,6 +2646,9 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
             moat_unanalyzable(seg, "nome de comando só conhecido em runtime", whole=True)
         if name.endswith("/ops/pr-merge-verified.sh"):
             return                                      # o caminho verificado, chamado por $(…)/ops/…
+        at = next((k for k, w in enumerate(words) if os.path.basename(w) == "git"), 0)
+        if at and (REPO_SCOPE[-1] or REPO_ENV):
+            command(words[at:], depth)                  # `env $(…) git …`, com a atribuição dentro da substituição
         if relevant_loose(seg):
             emit_unanalyzable(seg, CWD[-1])
         return
@@ -2454,6 +2689,8 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
             if wb in ("git", "gh") or wb in SHELLS:
                 command(words[k:], depth)
                 break
+        if base != "ssh":
+            TRAPS.extend(w for w in words[1:] if re.search(r"\bgit\b.*\S", w, re.S) and re.search(r"\s", w))
         if any(relevant([w]) for w in words[1:]):
             emit_unanalyzable(seg, CWD[-1])             # código embutido como texto num executor
         return
@@ -2518,7 +2755,7 @@ def command(seg, depth, cond=False, piped=False, stdin_from=None):
         # (alvo fora da main) e `eval "git clean -fdx"` passavam todos os vetos com rc 0 (SAC-551, medido 2026-11-25)
         txt = " ".join(words[1:])
         if txt and not DYNAMIC.search(txt):
-            scoped(txt, depth + 1)
+            scoped(txt, depth + 1, own_env=False)
             return
         if relevant_tokens(words) or relevant([" ".join(words)]) or relevant_mirror(words):
             emit_unanalyzable(words, CWD[-1])
@@ -2595,6 +2832,7 @@ if raw.endswith("\n"):
     raw = raw[:-1]
 try:
     analyze(heredocs(raw))
+    run_traps(0, 0)
 except Exception as e:
     if os.environ.get("ONION_INVOCATION_STRICT") == "1" and not isinstance(e, Unanalyzable):
         print("__ONION_BUG__ %s: %s" % (type(e).__name__, e))

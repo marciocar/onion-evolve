@@ -12,6 +12,11 @@
 # a MESMA conferência (live: esquema, hash, sessão, prazo, transcript humano) e exige `kind == "batuta dourada"`.
 # A «batuta» simples segue valendo só para o --maestro do merge verificado (o escopo antigo, no moat-judge).
 #
+# SÓ COM PAPEL `source` (dito pelo onion-version.sh, que lê repo sem carimbo como source): com carimbo adopted, hub ou
+# standalone a concessão válida não libera nada, e papel que não se lê conta como não sendo source. O papel é o do repo da SESSÃO (CLAUDE_PROJECT_DIR, que o Claude
+# Code dá ao hook) e o do repo onde este helper mora; a pasta do comando não entra. A conferência vem depois da concessão:
+# sem concessão ativa ela não roda.
+#
 # Uso:
 #   golden-baton.sh active --session SID [--agent AID]  rc 0 só com a concessão DOURADA válida para a sessão principal SID
 #   golden-baton.sh release --hook NOME  < payload PreToolUse   rc 0: gravou o ledger e imprime o additionalContext
@@ -37,8 +42,8 @@ case "${sub}" in
   active|release|ledger-path) ;;
   *) echo "uso: golden-baton.sh active --session SID [--agent AID] | release --hook NOME < payload | ledger-path" >&2; exit 64 ;;
 esac
-SUB="${sub}" ENGINE="${engine}" python3 -I - "$@" 3<&0 <<'PY'
-import importlib.util, json, os, re, stat, sys, time
+SUB="${sub}" ENGINE="${engine}" HOME_REPO="${here}/../../.." python3 -I - "$@" 3<&0 <<'PY'
+import importlib.util, json, os, re, stat, subprocess, sys, time
 
 sub = os.environ["SUB"]
 args = sys.argv[1:]
@@ -59,6 +64,18 @@ def ledger_path(m):
     return os.path.join(m.state_dir(), "golden-ledger.tsv")
 
 
+def source_role(root):
+    """O repo em `root` é a fonte do Onion? Qualquer dúvida (sem o script, carimbo que não é arquivo legível, erro) é não."""
+    stamp, script = (os.path.join(root, ".claude", *p) for p in ((".onion-version",), ("validation", "onion-version.sh")))
+    if os.path.lexists(stamp) and not (os.path.isfile(stamp) and os.access(stamp, os.R_OK)):
+        return False
+    try:
+        r = subprocess.run(["bash", script, "--json"], capture_output=True, text=True, timeout=10, stdin=subprocess.DEVNULL)
+        return r.returncode == 0 and json.loads(r.stdout).get("role") == "source"
+    except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+        return False
+
+
 def golden(m, sid, agent):
     """-> (concessão, '') ou (None, porquê). A mesma conferência do motor, mais o tipo dourado e a sessão principal."""
     if agent:
@@ -68,6 +85,9 @@ def golden(m, sid, agent):
         return None, why
     if g.get("kind") != "batuta dourada":
         return None, "a batuta desta sessão não é dourada (%s)" % g.get("kind")
+    roots = {os.path.realpath(p) for p in (os.environ["HOME_REPO"], os.environ.get("CLAUDE_PROJECT_DIR")) if p}
+    if not all(source_role(p) for p in roots):
+        return None, "a batuta dourada só vale no repo-fonte (role: source), e este não é, ou o papel não se leu"
     return g, ""
 
 

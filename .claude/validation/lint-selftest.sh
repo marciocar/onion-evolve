@@ -13147,10 +13147,11 @@ run_golden_baton_selftests() {
   # _gbw <mundo> [hook-a-mutar nome] → ${d}/<mundo>/proj: o projeto com os hooks, o helper, o motor e os stubs
   _gbw() {
     local w="${d}/$1/proj"
-    rm -rf "${d:?}/$1"; mkdir -p "${w}/.claude/utils/orchestration" "${w}/.claude/utils/approval" "${w}/.claude/utils/task-manager/adapters" "${w}/ops"
+    rm -rf "${d:?}/$1"; mkdir -p "${w}/.claude/utils/orchestration" "${w}/.claude/utils/approval" "${w}/.claude/utils/task-manager/adapters" "${w}/.claude/validation" "${w}/ops"
     cp -r "${hk}" "${w}/.claude/hooks"
     cp "${gb}" "${w}/.claude/utils/orchestration/"
     cp "${eng}" "${w}/.claude/utils/approval/"
+    cp "${REPO_ROOT}/.claude/validation/onion-version.sh" "${w}/.claude/validation/"
     cp "${hosts}" "${w}/.claude/utils/task-manager/"
     : > "${w}/.claude/utils/task-manager/adapters/linear.py"
     printf '#!/usr/bin/env bash\necho "${TASK_MANAGER_PROVIDER:-linear}"\n' > "${w}/.claude/utils/task-manager/env-check.sh"
@@ -13281,6 +13282,68 @@ PY2
   _gbh w0 pretooluse-merge-gate.sh Bash command "curl -H 'Authorization: Token abc123def' -u admin:hunter2 x; mysql -phunter9 db; gh pr merge 13" >/dev/null
   if grep -q 'gh pr merge 13' "${LEDGER}" 2>/dev/null && ! grep -Eq 'abc123def|hunter2|hunter9' "${LEDGER}"; then record_pass "golden-baton: o ledger redige Authorization, -u e -p"
   else record_fail "golden-baton: ledger redige Authorization/-u/-p" "$(tail -1 "${LEDGER}" 2>/dev/null)"; fi
+  # ── só na FONTE: o mesmo veto e a mesma dourada válida, com o papel do repo da sessão trocado ──
+  # _gbrole <mundo> <papel|sem-script|link|sem-campo> → o mundo com o papel dito pelo carimbo
+  _gbrole() {
+    _gbw "$1"; local s="${d}/$1/proj/.claude/.onion-version"
+    case "$2" in
+      sem-script) rm -f "${d}/$1/proj/.claude/validation/onion-version.sh" ;;
+      link) ln -s /nao-existe "${s}" ;;
+      sem-campo) printf 'framework: x\n' > "${s}" ;;
+      *) printf 'role: %s\n' "$2" > "${s}" ;;
+    esac
+  }
+  local role rel_gb=.claude/utils/orchestration/golden-baton.sh
+  for role in adopted hub standalone sem-campo sem-script link; do
+    _gbrole wr "${role}"; _gbgrant "batuta dourada" -10 14400
+    rc="$(_gbh wr pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash")"
+    if [ "${rc}" = 2 ] && [ ! -e "${LEDGER}" ]; then record_pass "golden-baton: papel ${role} → a dourada válida não libera"
+    else record_fail "golden-baton: papel ${role} → a dourada válida não libera" "rc=${rc}"; fi
+  done
+  _gbrole wr source; _gbgrant "batuta dourada" -10 14400
+  rc="$(_gbh wr pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash")"
+  if [ "${rc}" = 0 ]; then record_pass "golden-baton: papel source por carimbo libera"; else record_fail "golden-baton: papel source por carimbo libera" "rc=${rc}"; fi
+  # o cd do comando não troca o papel: da adotada para a fonte segue vetado, da fonte para a adotada segue liberado
+  _gbrole wr adopted; _gbgrant "batuta dourada" -10 14400
+  rc="$(_gbh wr pretooluse-merge-gate.sh Bash command "cd ${d}/w0/proj && gh pr merge 12 --squash")"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: cd para a fonte não troca o papel da sessão"; else record_fail "golden-baton: cd para a fonte" "rc=${rc}"; fi
+  rc="$(_gbh w0 pretooluse-protect-main.sh Bash command "cd ${d}/wr/proj && git push --force-with-lease origin main")"
+  if [ "${rc}" = 0 ]; then record_pass "golden-baton: cd para a adotada não troca o papel da fonte"; else record_fail "golden-baton: cd para a adotada" "rc=${rc}"; fi
+  # os hooks da fonte servindo uma sessão de repo adotado (CLAUDE_PROJECT_DIR é o da sessão)
+  _gbx() {  # <mundo dos hooks> → rc com a sessão em wr
+    local rc=0
+    W="${d}/wr/proj" S="${SID}" python3 -c 'import json,os
+print(json.dumps({"session_id":os.environ["S"],"cwd":os.environ["W"],"tool_name":"Bash","tool_input":{"command":"gh pr merge 12 --squash"}}))' \
+      | (cd "${d}/wr/proj" && XDG_STATE_HOME="${d}/state" CLAUDE_CONFIG_DIR="${d}/cc" CLAUDE_PROJECT_DIR="${d}/wr/proj" LC_ALL=C \
+           bash "${d}/$1/proj/.claude/hooks/pretooluse-merge-gate.sh" >/dev/null 2>&1) || rc=$?
+    echo "${rc}"
+  }
+  rc="$(_gbx w0)"
+  if [ "${rc}" = 2 ]; then record_pass "golden-baton: vale o papel do repo da sessão, não só o dos hooks"; else record_fail "golden-baton: papel do repo da sessão" "rc=${rc}"; fi
+  # MUTANTES do papel: a conferência inteira, o repo da sessão e o carimbo ilegível
+  # _gbrm <nome> <papel> <OLD> <NEW> [x: hooks do mundo mutado, sessão em wr]
+  _gbrm() {
+    local a b ra=1 rb=1 n
+    for n in w0 wm; do
+      _gbrole wr "$2"; [ -n "${5:-}" ] && _gbw wm || _gbrole wm "$2"
+      if [ "${n}" = wm ]; then
+        OLD="$3" NEW="$4" python3 -I -c 'import os,sys
+p=sys.argv[1]; s=open(p,encoding="utf-8").read(); o=os.environ["OLD"]
+if s.count(o)==1: open(p,"w",encoding="utf-8").write(s.replace(o,os.environ["NEW"]))' "${d}/wm/proj/${rel_gb}"
+      fi
+      _gbgrant "batuta dourada" -10 14400
+      if [ -n "${5:-}" ]; then a="$(_gbx wm)"; else a="$(_gbh wm pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash")"; fi
+      if [ "${n}" = w0 ]; then [ "${a}" = 2 ] && ra=0; else [ "${a}" = 2 ] && rb=0; fi
+    done
+    _prove_mutation "golden-baton: $1 (MUT)" "${d}/w0/proj/${rel_gb}" "${d}/wm/proj/${rel_gb}" "${ra}" "${rb}"
+  }
+  _gbrm "repo adotado não libera" adopted '    if not all(source_role(p) for p in roots):' '    if False:'
+  _gbrm "papel do repo da sessão" adopted ', os.environ.get("CLAUDE_PROJECT_DIR")) if p}' ',) if p}' x
+  _gbrm "carimbo ilegível não é fonte" link '    if os.path.lexists(stamp) and not (' '    if False and not ('
+  # sem concessão ativa o papel não se lê: o script do papel não roda
+  _gbw wr; printf '#!/usr/bin/env bash\n: > "%s/papel-lido"\nexit 1\n' "${d}" > "${d}/wr/proj/.claude/validation/onion-version.sh"
+  _gbnone; _gbh wr pretooluse-merge-gate.sh Bash command "gh pr merge 12 --squash" >/dev/null
+  if [ ! -e "${d}/papel-lido" ]; then record_pass "golden-baton: sem concessão, o papel não se lê (custo zero)"; else record_fail "golden-baton: sem concessão, o papel não se lê" "o script do papel rodou"; fi
   rm -rf "${d:?}"
 }
 
@@ -60492,7 +60555,7 @@ run_push_effective_dest_selftests() {
   _pdrc() {  # <dir dos hooks> <merge-gate|adopter-guard> <comando> → rc (stderr em ${sb}/err)
     local rc=0
     printf '%s' "$3" | C="${casa}" python3 -I -c 'import json,os,sys;print(json.dumps({"tool_name":"Bash","cwd":os.environ["C"],"tool_input":{"command":sys.stdin.read()}}))' \
-      | (cd "${casa}" && HOME="${sb}/home" GIT_CONFIG_NOSYSTEM=1 CLAUDE_PROJECT_DIR="${casa}" LC_ALL=C bash "$1/pretooluse-$2.sh" >/dev/null 2>"${sb}/err") || rc=$?
+      | ([ -z "${_pdt:-}" ] || ulimit -v 2000000; cd "${casa}" && HOME="${sb}/home" GIT_CONFIG_NOSYSTEM=1 CLAUDE_PROJECT_DIR="${casa}" LC_ALL=C ${_pdt:+timeout -k 1 "${_pdt}"} bash "$1/pretooluse-$2.sh" >/dev/null 2>"${sb}/err") || rc=$?
     printf '%s' "${rc}"
   }
   _pdc() {  # <nome> <esperado> <hook> <comando>
@@ -60914,6 +60977,103 @@ EOF_MSG
   _pdb "(v2) de outro remoto, destino origin/feat → passa" 0 "${M}" '' "git fetch x +refs/heads/master:${RO}/feat" "${L}" "${LIT}" 'True):'
   _pdb "(v3) destino por extenso na produção → VETO" 2 "${M}" '' "git fetch origin feat:${RO}/master" "${L}" "${LIT}" 'False):'
   _pdb "(v4) destino que é ponteiro para a produção → VETO" 2 "${M}" pt-origin "git fetch origin feat:${RO}/pt" "${L}" '        right = (_git(' '        right = right or (_git('
+
+  # R — a linha troca o repositório ou a config do git, e o destino só se conhece na hora: recusa. Por extenso, o juízo de sempre
+  local CB='$(git branch --show-current)' G2="${sb}/casa/.git" _n=0 _c
+  local SW='        if switch and (late[0] or (unproven and implicit))' SWN='        if False and (late[0] or (unproven and implicit))'
+  _pdb "(gd0) push da branch atual, sem troca → passa" 0 "${M}" '' "git push origin ${CB}"
+  while IFS= read -r _c; do
+    [ -n "${_c}" ] || continue; _n=$((_n + 1))
+    _pdb "(gd1.${_n}) ${_c//${sb}/<sb>} → VETO" 2 "${M}" '' "${_c}"
+  done <<EOF_SW
+declare -x GIT_DIR=${G2}; git push origin ${CB}
+typeset -x GIT_WORK_TREE=${casa}; git push origin ${CB}
+set -a; GIT_DIR=${G2}; git push origin ${CB}
+GIT_DIR=${G2} git push origin ${CB}
+env GIT_DIR=${G2} git push origin ${CB}
+git --git-dir ${G2} push origin ${CB}
+git --work-tree=${casa} push origin ${CB}
+(export GIT_DIR=${G2}; git push origin ${CB})
+{ export GIT_DIR=${G2}; }; git push origin ${CB}
+B=${CB}; export GIT_COMMON_DIR=${G2}; git push origin "feat:\$B"
+export GIT_NAMESPACE=x; git push origin ${CB}
+B=${CB}; export GIT_CONFIG_GLOBAL=${sb}/home2/.gitconfig; git push origin "feat:\$B"
+B=${CB}; export GIT_DIR=${G2}; git push origin \$B
+command export GIT_DIR=${G2}; git push origin ${CB}
+if true; then export GIT_DIR=${G2}; fi; git push origin HEAD
+EOF_SW
+  _pdb "(gd2) export GIT_DIR → VETO" 2 "${M}" '' "export GIT_DIR=${G2}; git push origin ${CB}" "${L}" "${SW}" "${SWN}"
+  _pdb "(gd2a) export em linha anterior → VETO" 2 "${M}" '' "export GIT_WORK_TREE=${casa}"$'\nls\n'"git push origin ${CB}" "${L}" '    if head in DECLARERS or head in READERS' '    if head in READERS'
+  _pdb "(gd2b) atribuição simples → VETO" 2 "${M}" '' "GIT_WORK_TREE=${casa}; git push origin ${CB}" "${L}" '    if head in ("", "eval"):' '    if head in ("eval",):'
+  _pdb "(gd2c) eval com export → VETO" 2 "${M}" '' "eval \"export GIT_DIR=\$X\"; git push origin ${CB}" "${L}" '    if head in ("", "eval"):' '    if head in ("",):'
+  _pdb "(gd2d) chaves no nome da variável → VETO" 2 "${M}" '' "export {GIT_DIR,FOO}=${G2}; git push origin ${CB}" "${L}" 'for w in words for e in name_forms(w)]' 'for w in words for e in [w]]'
+  _pdb "(gd2e) nome lido na hora → VETO" 2 "${M}" '' "export \$(echo GIT_DIR=${G2}); git push origin ${CB}" "${L}" '                found.update(loaded_names([w]))' '                pass'
+  _pdb "(gd2f) read da variável → VETO" 2 "${M}" '' "read GIT_DIR < f; git push origin ${CB}" "${L}" 'or head in READERS or' 'or'
+  _pdb "(gd3) --git-dir → VETO" 2 "${M}" '' "git --git-dir=${G2} push origin ${CB}" "${L}" '        if name in REPO_OPTS:' '        if False:'
+  _pdb "(gd3a) --bare → VETO" 2 "${M}" '' "git --bare push origin ${CB}" "${L}" '        elif words[i] == "--bare":' '        elif False:'
+  _pdb "(gd4) o prefixo vale para o bash -c → VETO" 2 "${M}" '' "GIT_DIR=${G2} bash -c 'git push origin \$(git branch --show-current)'" "${L}" '    for d in REPO_SCOPE:' '    for d in []:'
+  _pdb "(gd4a) push dentro da substituição → VETO" 2 "${M}" '' "export GIT_DIR=${G2}; echo \"\$(git push origin ${CB})\"" "${L}" 'text)} if inners else {})' 'text)} if False else {})'
+  _pdb "(gd5) push nu com GIT_DIR que só se conhece na hora → VETO" 2 "${M}" '' 'export GIT_DIR=$X; git push' "${L}" '(late[0] or (unproven and implicit))' '(late[0])'
+  _pdb "(gd5a) push nu com o export num if → VETO" 2 "${M}" '' "if true; then :; export GIT_DIR=${G2}; fi; git push" "${L}" 'not cond and seg[0] not in KEYWORDS' 'True'
+  _pdb "(gd5b) push nu depois de export em subshell → VETO" 2 "${M}" '' "(export GIT_DIR=${G2}); git push" "${L}" '                    REPO_ENV.update((n, None) for n in list(REPO_ENV)' '                    dict((n, None) for n in list(REPO_ENV)'
+  _pdb "(gd6) fetch de refspec dinâmico → VETO" 2 "${M}" '' "export GIT_WORK_TREE=${casa}; git fetch origin ${CB}" "${L}" '    if switch and late[1] and' '    if False and'
+  _pdb "(gd7) protect-main: force-with-lease → VETO" 2 protect-main '' "export GIT_DIR=${G2}; git push --force-with-lease origin ${CB}" pretooluse-protect-main.sh 's/^__ONION_REPOSWITCH__ force=1 :: //p' 's/^__ONION_NADA__ //p'
+  _pdb "(gd7a) merge-gate lê a recusa → VETO" 2 "${M}" '' "GIT_DIR=${G2} git push origin ${CB}" pretooluse-merge-gate.sh 's/^__ONION_REPOSWITCH__ force=[01] :: //p' 's/^__ONION_NADA__ //p'
+  _pdb "(gd7b) protect-main: force-with-lease sem troca → passa" 0 protect-main '' "git push --force-with-lease origin ${CB}"
+  if [ -z "${_refs}" ]; then
+    _pdrc "${H}" "${M}" "export GIT_DIR=${G2}; git push origin ${CB}" >/dev/null
+    if LC_ALL=C.UTF-8 grep -q 'não consigo provar para onde este push vai.*Escreva a branch por extenso' "${sb}/err"; then record_pass "push-dest: (r8) a recusa diz a causa e o jeito certo"
+    else record_fail "push-dest: (r8) mensagem" "$(head -c 400 "${sb}/err")"; fi
+  fi
+  # o que segue como era
+  _pdb "(gd9a) por extenso, com GIT_DIR → passa" 0 "${M}" '' "export GIT_DIR=${G2}; git push origin feat:feat"
+  _pdb "(gd9b) por extenso à produção, com GIT_DIR → VETO" 2 "${M}" '' "export GIT_DIR=${G2}; git push origin feat:master"
+  _pdb "(gd9c) git -C com a branch atual → passa" 0 "${M}" '' "git -C ${casa} push origin ${CB}"
+  _pdb "(gd9d) prefixo num git anterior não vale para o push → passa" 0 "${M}" '' "GIT_DIR=${G2} git log -1; git push origin ${CB}" "${L}" '    return found' '    REPO_ENV.update(found); return found'
+  _pdb "(gd9e) troca dentro de substituição ou de bash -c não vale fora → passa" 0 "${M}" '' "S=\$(export GIT_DIR=${G2}; git rev-parse HEAD); git push origin ${CB}" "${L}" $'        if own_env:\n            REPO_ENV.clear()' $'        if False:\n            REPO_ENV.clear()'
+  _pdb "(gd9f) GIT_CONFIG_GLOBAL=/dev/null → passa" 0 "${M}" '' "GIT_CONFIG_GLOBAL=/dev/null git fetch origin ${CB}" "${L}" 'm.group(3) in ("", "/dev/null")' 'False'
+  _pdb "(gd9g) a variável citada em texto → passa" 0 "${M}" '' "echo GIT_DIR=x; git push origin ${CB}"
+
+  # texto que a própria linha carrega (substituição, source, trap, verbo em variável) também troca o repositório
+  _pdb "(gd10) \${GIT_DIR:=…} → VETO" 2 "${M}" '' "set -a; : \"\${GIT_DIR:=${G2}}\"; git push origin ${CB}" "${L}" 'for w in words if "${GIT_" in w for n' 'for w in [] for n'
+  _pdb "(gd10a) env com a atribuição numa substituição → VETO" 2 "${M}" '' "env \$(echo GIT_DIR=${G2}) git push origin ${CB}" "${L}" '        if at and (REPO_SCOPE[-1] or REPO_ENV):' '        if False:'
+  _pdb "(gd10b) source da entrada padrão → VETO" 2 "${M}" '' $'source /dev/stdin <<E\nexport GIT_DIR='"${G2}"$'\nE\n'"git push origin ${CB}" "${L}" '    LOADED.extend(loadable)' '    pass'
+  _pdb "(gd10c) source de <(…) → VETO" 2 "${M}" '' "source <(echo export GIT_DIR=${G2}); git push origin ${CB}" "${L}" '    if head in ("source", "."):' '    if False:'
+  _pdb "(gd10d) source de arquivo escrito na linha → VETO" 2 "${M}" '' "echo 'export GIT_DIR=${G2}' > ./e1; . ./e1; git push origin ${CB}" "${L}" '        if any(file_of_line(w) for w in' '        if any(False for w in'
+  _pdb "(gd10e) trap → VETO" 2 "${M}" '' "trap 'git push origin ${CB}' EXIT; export GIT_DIR=${G2}" "${L}" $'    analyze(heredocs(raw))\n    run_traps(0, 0)' '    analyze(heredocs(raw))'
+  _pdb "(gd10f) verbo em variável → VETO" 2 "${M}" '' "export GIT_DIR=${G2}; V=\"push origin ${CB}\"; git \$V" "${L}" '((v.split() or [v]) if v != w and' '([v] if v != w and'
+  _pdb "(gd10g) eval de substituição → VETO" 2 "${M}" '' "eval \"\$(echo export GIT_DIR=${G2})\"; git push origin ${CB}" "${L}" '    if head == "eval":' '    if False:'
+  _pdb "(gd10h) export de variável que guarda a atribuição → VETO" 2 "${M}" '' "V=\"GIT_DIR=\$D\"; export \"\$V\"; git push origin ${CB}" "${L}" '        VALUES.extend(' '        list('
+  _pdb "(gd10i) printf -v e export → VETO" 2 "${M}" '' "printf -v V 'GIT_DIR=%s' ${G2}; export \"\$V\"; git push origin ${CB}"
+  _pdb "(gd10j) set -- e export do posicional → VETO" 2 "${M}" '' "set -- GIT_DIR=${G2}; export \"\$1\"; git push origin ${CB}"
+  # o que não decide o destino, ou não troca nada, passa
+  _pdb "(gd11) valor de -o só conhecido na hora, refspec por extenso → passa" 0 "${M}" '' "git --git-dir=${G2} push -o \"a=\$X\" origin feat:feat" "${L}" '                j += 1                                     # o valor é a palavra seguinte' '                pass'
+  _pdb "(gd11a) GIT_DIR vazio → passa" 0 "${M}" '' "GIT_DIR= git push origin ${CB}" "${L}" 'or m.group(1) != "GIT_DIR")' 'or True)'
+  _pdb "(gd11b) trap sem git push → passa" 0 "${M}" '' "export GIT_WORK_TREE=${casa}; trap 'rm -rf \$T' EXIT; git push origin feat:feat"
+  _pdb "(gd11c) a variável citada só num texto gravado → passa" 0 "${M}" '' $'cat > n.md <<E\nexport GIT_DIR=x\nE\n'"git push origin ${CB}"
+  _pdb "(gd11d) eval alheio e a variável num git de leitura → passa" 0 "${M}" '' "S=\$(GIT_DIR=${G2} git rev-parse HEAD); eval \"\$(ssh-agent)\"; git push origin ${CB}" "${L}" 'and not REPO_PREFIXED.search(t)' ''
+  _pdb "(gd11e) env com substituição, sem a variável → passa" 0 "${M}" '' "env \$(cat vars.txt) git push origin feat:feat"
+  _pdb "(gd11f) texto gravado que cita a variável, e source de fora → passa" 0 "${M}" '' $'cat > n.md <<E\nfix: export GIT_DIR=/x\nE\nsource "$HOME/.x"; '"git push origin ${CB}" "${L}" 'for a in args if a.startswith(("<<", "/dev/", "/proc/")) or from_line(a)]' 'for a in args]'
+  _pdb "(gd11g) a mesma mensagem, e eval de substituição → passa" 0 "${M}" '' $'git commit -F - <<E\nfix: export GIT_DIR=/x\nE\neval "$(ssh-agent)"; '"git push origin ${CB}" "${L}" '            if "GIT_" in ln and not note:' '            if "GIT_" in ln:'
+  # chaves: nem o valor nem o texto se enumeram, e o nome tem teto. O caso corre com 15 s e 2 GB
+  local BR JS CAP='        if size > BRACE_MAX or size * len(w) > 4000000:'
+  printf -v BR '{a,b}%.0s' {1..26}; printf -v JS '{"a": 1, "b": 2} %.0s' {1..26}
+  local _pdt=15
+  _pdb "(gd12) GITHUB e 26 objetos JSON numa palavra → passa no tempo" 0 "${M}" '' "gh pr create --title x --body 'GITHUB_TOKEN ${JS}'" "${L}" '    words = [e for w in words for e in name_forms(w)]' $'    def _all(w):\n        m = re.search(r"\\{([^{}]*)\\}", w)\n        return [w] if not m or "," not in m.group(1) else [y for p in m.group(1).split(",") for y in _all(w[:m.start()] + p + w[m.end():])]\n    words = [e for w in words for e in (_all(w) if "GIT" in w else [w])]'
+  _pdb "(gd12a) o mesmo no protect-main → passa no tempo" 0 protect-main '' "python3 -c 'GIT = [${JS}]'"
+  _pdb "(gd12b) laço sobre JSON → passa no tempo" 0 "${M}" '' "for j in '${JS}'; do git status; done" "${L}" "${CAP}" '        if False:'
+  _pdb "(gd12c) nome com chaves além do teto → VETO no tempo" 2 "${M}" '' "export ${BR}GIT_DIR=${G2}; git push origin ${CB}" "${L}" "${CAP}" '        if False:'
+  printf -v JS '%60000s' ''
+  _pdb "(gd12d) linha de heredoc com 60 mil espaços → passa no tempo" 0 "${M}" '' "cat > n.txt <<E"$'\n'"GIT_X${JS}x"$'\nE\nls' "${L}" 'loadable.append(ln.rstrip())' 'loadable.append(re.sub(r"\s+$", "", ln))'
+  _pdt=''
+  if [ -z "${_refs}" ]; then
+    local _v
+    for _v in fetch pull; do
+      _pdrc "${H}" "${M}" "export GIT_WORK_TREE=${casa}; git ${_v} origin ${CB}" >/dev/null
+      if LC_ALL=C.UTF-8 grep -q "este ${_v} vai.*git ${_v} origin <branch>" "${sb}/err" && ! grep -q 'git push origin' "${sb}/err"; then record_pass "push-dest: (gd13) a recusa do ${_v} ensina o ${_v}"
+      else record_fail "push-dest: (gd13) mensagem do ${_v}" "$(head -c 400 "${sb}/err")"; fi
+    done
+  fi
 
   _pdreset ''
   # ── latência, por pedido: ONION_PUSH_DEST_LATENCY_BASE=<ref> compara os hooks de <ref> com os daqui. Só informa: tempo não reprova ──
