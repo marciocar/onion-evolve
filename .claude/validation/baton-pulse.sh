@@ -1933,9 +1933,10 @@ for _sid, _v in LIVE.items():
         S[_sid]['pid'] = int(_v[4]) if str(_v[4] or '').isdigit() else _v[4]
         S[_sid]['name'] = _v[5]   # o rótulo (derivado do nome e da pasta) também sai da linha viva
         S[_sid]['cwd'] = real(_v[6]) if _v[6] else ''
-        if len(S[_sid].get('procs', {})) > 1:   # só com dois processos: o estado também é o do que venceu
-            _x = WIN[_sid][1]; S[_sid]['status'], S[_sid]['state'] = str(_x.get('status') or ''), str(_x.get('state') or '')
-            S[_sid]['wfor'] = str(_x.get('waitingFor') or '')
+        if _sid in WIN:   # o estado também é o da linha que venceu, senão o registro morto cala a viva ou espera por ela (SAC-1685)
+            _x = WIN[_sid][1]
+            for _k, _f in (('status', 'status'), ('state', 'state'), ('wfor', 'waitingFor')): S[_sid][_k] = str(_x.get(_f) or '')
+        if len(S[_sid].get('procs', {})) > 1:
             S[_sid]['host'] = peer_host(_x) or S[_sid]['host']
             if isinstance(_x.get('startedAt'), int): S[_sid]['started'] = _x['startedAt'] // (1000 if _x['startedAt'] > 10**11 else 1)
 def peer_dead(s): return in_peers(s) and s['sid'] in LIVE and not LIVE[s['sid']][0]
@@ -1988,20 +1989,21 @@ for s in S.values():
 # sem ninguém a ver: a ausência numa batida nunca a apaga, porque a lista pode ter falhado ou ser a de outra pasta de config
 # (o estado é um só para todas). A PARADA por ordem não sai na lista, mas a hora dela corre. TETOS: duas esperas seguidas sem
 # batida no meio contam como uma, e também a da sessão que saiu e voltou esperando em menos de WAIT_KEEP_S; com o relógio que
-# voltou até 1 h, a hora gravada fica e o aviso cala até o relógio passar dela; adiante de 1 h, a conta recomeça.
+# voltou até 1 h, a hora gravada fica e o aviso cala até o relógio passar dela; mais que isso, a conta recomeça na hora atrasada,
+# e o tempo dito passa do real até a resposta. Duas batidas ao mesmo tempo: a última gravação vence.
 WAIT_ALERT_S = 600; WAIT_KEEP_S = 7200
 _wait_p = os.path.join(state_dir, 'waiting-since.json')
 try:
     with open(_wait_p, encoding='utf-8') as fh: _wold = json.load(fh)
     if not isinstance(_wold, dict): raise ValueError('não é objeto')
-    _wold = {k: v for k, v in _wold.items() if isinstance(v, list) and len(v) == 2 and all(type(t) is int and 0 < t <= now + 3600 for t in v)}
+    _wold = {k: v for k, v in _wold.items() if isinstance(v, list) and len(v) == 2 and all(type(t) is int and 0 < t <= now + 3600 for t in v) and now - v[1] < WAIT_KEEP_S}
 except FileNotFoundError: _wold = {}
 except (OSError, ValueError, RecursionError) as e: _wold = {}; gaps.append(f'espera pelo maestro: {tilde(_wait_p)} ilegível ({one_line(e)}); a conta recomeça nesta batida')
 _seen_now = [s for s in S.values() if in_peers(s) and s['cls'] != 'UNREACHABLE']
 _wait_all = [(s, _wold.get(s['sid'], [now])[0]) for s in _seen_now if s['status'] == 'waiting' or s['state'] == 'blocked']
 WAITING = sorted((x for x in _wait_all if x[0]['cls'] != 'PARKED'), key=lambda x: (x[1], x[0]['sid']))
 _sids_now = {s['sid'] for s in _seen_now}
-_wnew = {k: v for k, v in _wold.items() if k not in _sids_now and now - v[1] < WAIT_KEEP_S}
+_wnew = {k: v for k, v in _wold.items() if k not in _sids_now}
 _wnew.update({s['sid']: [t, now] for s, t in _wait_all})
 if _wnew != _wold:
     _t = f'{_wait_p}.tmp.{os.getpid()}'
