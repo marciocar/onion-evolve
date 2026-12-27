@@ -908,8 +908,9 @@ def cmd_verify(argv):
         if (req.get("executor") or {}).get("script_sha256") != script_sha(a.get("script", "")) or req.get("requires_tty") is not False:
             raise LookupError("o executor mudou desde o pedido (sha256 do script; rode do MESMO checkout em que pediu): peça de novo")
         t = req["target"]
-        repo = slug_norm(a.get("repo", "")) if a.get("act") in VERB_ACTS else a.get("repo", "").lower()
-        if req.get("act") != a.get("act") or t.get("repo") != repo \
+        if a.get("act") in VERB_ACTS:              # o script passa a URL do origin; o merge passa o repo já normalizado
+            a["repo"] = slug_norm(a.get("repo", ""))
+        if req.get("act") != a.get("act") or t.get("repo") != a.get("repo", "").lower() \
                 or (a.get("pr") and str(t.get("pr")) != a.get("pr")):
             raise LookupError("a autorização é de outro ato (%s %s), não deste" % (req.get("act"), short_target(req)))
         if req["act"] in VERB_ACTS:
