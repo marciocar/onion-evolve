@@ -884,6 +884,9 @@ def adopt_node(ident, key):
                        capture_output=True, text=True)
     if r.returncode != 0:
         say(f"{ident} subiu sem nó no grafo: {r.stderr.strip()[:300]} (cura: card-node.py ensure {ident})")
+    work = os.path.join(HERE, "work_now.py")     # a sessão que declarou o KG-<n> passa a declarar o id remoto (SAC-1692)
+    if os.path.isfile(work):
+        subprocess.run(["python3", "-I", "-B", work, "rename", key, ident], stdout=subprocess.DEVNULL)
 
 
 def waiting(e):

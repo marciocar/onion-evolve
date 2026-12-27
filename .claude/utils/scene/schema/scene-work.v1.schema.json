@@ -56,6 +56,32 @@
         }
       }
     },
+    "declared": {
+      "type": "object",
+      "description": "opcional, ausente na visão pública: o card que a sessão viva declarou estar fazendo (SAC-1692)",
+      "required": ["items", "seats"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "object",
+          "description": "id do item -> desde quando a sessão o declarou, e se a declaração está sem renovação há mais de 24 h",
+          "additionalProperties": {
+            "type": "object",
+            "required": ["since", "stale"],
+            "additionalProperties": false,
+            "properties": {
+              "since": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "stale": {"type": "boolean"}
+            }
+          }
+        },
+        "seats": {
+          "type": "object",
+          "description": "id do ator -> o que se sabe das sessões vivas dele; sem sessão viva, o ator não aparece",
+          "additionalProperties": {"type": "string", "enum": ["declared", "undeclared", "unmeasured"]}
+        }
+      }
+    },
     "counted_at": {
       "type": "object",
       "description": "opcional, ausente na visão pública: o ator de outra máquina -> o ator em cujo posto o trabalho do repo dele conta",

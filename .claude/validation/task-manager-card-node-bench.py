@@ -11,6 +11,7 @@ que o caso dela reprove. Última linha com as contagens; rc 0 ou 1. `--only a,b`
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -77,7 +78,7 @@ bye("verbo fora", 2)
 def build_tree(dst, vendor=True):
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "quota-fallback.py", "card-node.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "quota-fallback.py", "card-node.py", "work_now.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     shutil.copy2(os.path.join(TM_DIR, "adapters", "kg.py"), os.path.join(tm, "adapters", "kg.py"))
     os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
@@ -125,12 +126,13 @@ class World:
         with open(self.db, "w", encoding="utf-8") as fh:
             json.dump(db, fh)
 
-    def exec(self, cmd, cwd=None, drop=()):
+    def exec(self, cmd, cwd=None, drop=(), env=None):
+        more = env or {}
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_"))}
         env.update({"TASK_MANAGER_PROVIDER": self.provider, "TM_ENV_FILE": os.path.join(self.base, "nao-existe.env"),
                     "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": os.path.join(self.base, "state"), "FAKE_DB": self.db,
                     "TM_CARD_NODES_ROOT": self.nodes, "KG_TASKS_ROOT": os.path.join(self.base, "kgstore"),
-                    "TM_LOCAL_ROOT": os.path.join(self.base, "local")})
+                    "TM_LOCAL_ROOT": os.path.join(self.base, "local"), **more})
         for k in drop:
             env.pop(k, None)
         p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120, cwd=cwd or self.repo)
@@ -140,10 +142,10 @@ class World:
             out = p.stdout.strip()
         return p.returncode, out, p.stderr.strip()
 
-    def run(self, *args):
+    def run(self, *args, env=None):
         if args[:1] == ("item.create",) and "--origin" not in args:
             args = (*args, "--origin", "pedido")   # a origem é obrigatória (SAC-1295); esta bancada mede outra coisa e declara «pedido»
-        return self.exec(["bash", os.path.join(self.tm, "tm.sh"), *args])
+        return self.exec(["bash", os.path.join(self.tm, "tm.sh"), *args], env=env)
 
     def cn(self, *args):
         return self.exec(["python3", "-I", "-B", os.path.join(self.tm, "card-node.py"), *args])
@@ -303,6 +305,117 @@ def c_close(tm=None):
             return f"{state}: rc {rc}, nó {w.node('SAC-1')['status']}, esperado {want} ({err[:200]})"
     rc, _, _ = w.run("status.transition", "SAC-1", "Inexistente")
     return "" if rc == 1 and w.node("SAC-1")["status"] == "superseded" else f"transição recusada: rc {rc}"
+
+
+SID = "sessao-da-bancada-1"
+
+
+def now_of(w, sid=SID):
+    """[(ref, repo, via)] do registro da sessão, conferindo a forma e as permissões; None sem registro."""
+    p = os.path.join(w.base, "state", "onion", "work-now", sid + ".json")
+    if not os.path.exists(p):
+        return None
+    with open(p, encoding="utf-8") as fh:
+        d = json.load(fh)
+    loose = [x for x in (p, os.path.dirname(p)) if os.stat(x).st_mode & 0o77]
+    if loose or (d["schema"], d["session"], d["repo"]) != ("onion.work-now/v1", sid, "repo") or \
+            any(set(c) != {"ref", "repo", "since", "renewed_at", "via"} for c in d["cards"]):
+        return f"registro fora da forma: {d} {loose}"
+    return [(c["ref"], c["repo"], c["via"]) for c in d["cards"]]
+
+
+def c_declare(tm=None):
+    """status.transition: em andamento declara; fila, concluído e cancelado tiram; sem sessão nada se grava."""
+    w = World(tm)
+    w.new()
+    w.new("Outro")
+    env = {"CLAUDE_CODE_SESSION_ID": SID}
+    for state in ("Done", "Canceled", "Backlog"):
+        w.run("status.transition", "SAC-1", "In Progress", env=env)
+        w.run("status.transition", "SAC-2", "In Progress", env=env)
+        if now_of(w) != [("SAC-1", "repo", "status.transition"), ("SAC-2", "repo", "status.transition")]:
+            return f"pôr em andamento não declarou os dois: {now_of(w)}"
+        w.run("status.transition", "SAC-1", state, env=env)
+        if now_of(w) != [("SAC-2", "repo", "status.transition")]:
+            return f"{state} não tirou só o SAC-1: {now_of(w)}"
+        w.run("status.transition", "SAC-2", state, env=env)
+        if now_of(w) is not None:
+            return f"sem card, o registro devia sumir: {now_of(w)}"
+    w.run("status.transition", "SAC-1", "Inexistente", env=env)
+    w.run("status.transition", "SAC-1", "In Progress", env={"CLAUDE_CODE_SESSION_ID": ""})
+    return "" if now_of(w) is None else "gravou sem sessão ou sem transição"
+
+
+def c_declare_fails(tm=None):
+    """A declaração que falha não muda o rc nem a saída do status.transition, e avisa em uma linha."""
+    w = World(tm)
+    w.new()
+    want = w.run("status.transition", "SAC-1", "In Progress", env={"CLAUDE_CODE_SESSION_ID": ""})
+    os.makedirs(os.path.join(w.base, "state", "onion"), exist_ok=True)
+    with open(os.path.join(w.base, "state", "onion", "work-now"), "w", encoding="utf-8") as fh:
+        fh.write("x")
+    rc, out, err = w.run("status.transition", "SAC-1", "In Progress", env={"CLAUDE_CODE_SESSION_ID": SID})
+    if (rc, out) != want[:2] or rc != 0:
+        return f"a falha mudou o rc ou a saída: {rc} {out}"
+    return "" if "não gravei que SAC-1" in err and len(err.splitlines()) == 1 else f"aviso esperado em uma linha: {err[:300]}"
+
+
+def c_declare_sync(tm=None):
+    """O card local que sobe leva a declaração para o id remoto."""
+    w = World(tm)
+    w.new("Semente")
+    w.mode("quota")
+    w.new("Local um")
+    w.run("status.transition", "KG-1", "In Progress", env={"CLAUDE_CODE_SESSION_ID": SID})
+    before = now_of(w)
+    w.mode("")
+    w.run("sync")
+    want = [("KG-1", "repo", "status.transition")], [("SAC-2", "repo", "status.transition")]
+    return "" if (before, now_of(w)) == want else f"{before} -> {now_of(w)}"
+
+
+def c_work_now(tm=None):
+    """work_now.py à mão: refs e sessão estritas, renovação sem mexer no since, KG por repo, registro torto preservado."""
+    w = World(tm)
+
+    def wn(*a, sid=SID, cwd=None):
+        return w.exec(["python3", "-I", "-B", os.path.join(w.tm, "work_now.py"), *a], cwd=cwd, env={"CLAUDE_CODE_SESSION_ID": sid})
+    for ref in ("sac-1", "SAC-0", "SAC-1\n", "SAC-1 ", "../SAC-1", "KG-VPS-1", "KG-v-1", "SAC", "86adfe9eb", ""):
+        if wn("set", ref)[0] != 2 or now_of(w) is not None:
+            return f"ref aceita: {ref!r}"
+    for sid in ("", "curto", "../../../fora-da-pasta", "a/b/c/d/e/f"):
+        if wn("set", "SAC-1", sid=sid)[0] != 2:
+            return f"sessão aceita: {sid!r}"
+    for ref in ("SAC-1", "KG-7", "KG-vps-7"):
+        if wn("set", ref)[0] != 0:
+            return f"ref recusada: {ref}"
+    path = os.path.join(w.base, "state", "onion", "work-now", SID + ".json")
+    with open(path, encoding="utf-8") as fh:
+        old = fh.read()
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write(re.sub(r"20[0-9]{2}-", "2001-", old))
+    wn("set", "SAC-1")
+    with open(path, encoding="utf-8") as fh:
+        c = json.load(fh)["cards"][0]
+    if c["since"][:4] != "2001" or c["renewed_at"][:4] == "2001":
+        return f"renovar mudou o since, ou não renovou: {c}"
+    other = os.path.join(w.base, "outro")
+    os.makedirs(other)
+    wn("set", "KG-7", cwd=other)
+    wn("clear", "KG-7")
+    rows = [(x["ref"], x["repo"]) for x in wn("list", "--json")[1]["sessions"][0]["cards"]]
+    if rows != [("SAC-1", "repo"), ("KG-vps-7", "repo"), ("KG-7", "outro")]:
+        return f"o KG de um repo não é o do outro: {rows}"
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write("{torto")
+    rc = wn("set", "SAC-2")[0]
+    with open(path, encoding="utf-8") as fh:
+        kept = fh.read()
+    if rc != 1 or kept != "{torto":
+        return "registro ilegível tem de recusar, sem apagar o que estava lá"
+    if wn("clear", "--all")[0] != 0 or sorted(os.listdir(os.path.dirname(path))) != [".lock"]:
+        return "clear --all não limpou, ou sobrou temporário"
+    return ""
 
 
 def c_provider_kg(tm=None):
@@ -538,6 +651,10 @@ CASES = [
     ("quota", "card local por cota: arestas no grafo dele; o sync as leva ao id remoto", c_quota),
     ("subtask", "subtarefa nasce com nó e aresta para a mãe", c_subtask),
     ("close", "status.transition fecha, reabre e cancela o nó", c_close),
+    ("declare", "status.transition declara e tira o card da sessão (SAC-1692)", c_declare),
+    ("declarefail", "declaração que falha: rc e saída iguais, aviso de uma linha", c_declare_fails),
+    ("declaresync", "o card local que sobe leva a declaração ao id remoto", c_declare_sync),
+    ("worknow", "work_now.py: refs estritas, since que fica, KG por repo, registro torto preservado", c_work_now),
     ("kg", "provider kg: aresta no grafo do card, sem segundo nó; Done fecha", c_provider_kg),
     ("measure", "medidor: com nó, citado, sem nó, aresta para fora e divergente", c_measure),
     ("notmeasured", "lista que falha, truncada ou grafo ilegível: NÃO MEDI, nunca zero", c_not_measured),
@@ -553,7 +670,7 @@ CASES = [
 ]
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
-CN, GATE, QF = "card-node.py", "create-search-gate.py", "quota-fallback.py"
+CN, GATE, QF, WN = "card-node.py", "create-search-gate.py", "quota-fallback.py", "work_now.py"
 PLAN = "        plan = cn.preflight(provider, refs, related, parent)\n"
 MUTANTS = [
     ("card sem nó", CN, '    if gap:\n        data["node"]', '    if True:\n        data["node"]', "node"),
@@ -578,6 +695,17 @@ MUTANTS = [
     ("subtarefa sem a mãe", CN, "    if parent:\n        links.append", "    if False:\n        links.append", "subtask"),
     ("subtarefa fora do mecanismo", "tm.sh", 'if [ "$1" = "hierarchy.subtask_create" ] || ', "if ", "subtask"),
     ("fechar não fecha o nó", CN, "    if rc == 0 and state and key and not", "    if False and not", "close"),
+    ("transição não declara", CN, "        declare_now(key, state, args[0])", "        pass", "declare"),
+    ("fechar não tira", CN, "        elif state in CLOSED or", "        elif False or", "declare"),
+    ("voltar à fila não tira", CN, ' or state in OPEN_TYPES.split(","):\n            work', ":\n            work", "declare"),
+    ("falha da declaração sobe", CN, "    except Exception as exc:  # noqa: BLE001 — cortesia", "    except KeyError as exc:  # cortesia", "declarefail"),
+    ("sync sem o id remoto", QF, 'work, "rename", key, ident]', 'work, "list"]', "declaresync"),
+    ("ref frouxa", WN, "    if not REF_RE.fullmatch(ref):", "    if not REF_RE.match(ref):", "worknow"),
+    ("sessão frouxa", WN, '    if not SESSION_RE.fullmatch(session or ""):', "    if not session:", "worknow"),
+    ("renovar troca o since", WN, "old.update(renewed_at=now", "old.update(since=now, renewed_at=now", "worknow"),
+    ("KG igual em todo repo", WN, ' and (not ref.startswith("KG-") or card["repo"] == repo)', "", "worknow"),
+    ("registro torto vira vazio", WN, '        raise Fail(f"registro ilegível: {path}")', "        return []", "worknow"),
+    ("registro aberto", WN, "    os.chmod(folder(), 0o700)", "    os.chmod(folder(), 0o755)", "declare"),
     ("cancelado vira done", CN, '"canceled": "superseded"', '"canceled": "done"', "close"),
     ("citado conta como sem nó", CN, "if k not in own and k not in cited]", "if k not in own]", "measure"),
     ("divergência calada", CN, 'not in live and node["status"]', 'in live and node["status"]', "measure"),

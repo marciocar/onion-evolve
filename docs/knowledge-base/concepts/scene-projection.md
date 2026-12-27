@@ -758,6 +758,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 15 | KG-vps-744 | #2050 | o bloco `work`: cards, PRs abertos e entregas de 24 h por posto, com fonte e idade |
 | 16 | KG-vps-746 | #2050 | o estado das sessões pela lista viva, em segundos, só com `--operator` |
 | 17 | SAC-1670 | — | só o PR de repo do maestro vira pedido; o repo nomeado e a parada por ordem valem sem esperar o retrato |
+| 18 | SAC-1692 | — | o card que cada sessão viva declara (`work_now.py`), no posto dela, com o campo `declared`; sem declaração, o posto diz «sem card declarado» |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 

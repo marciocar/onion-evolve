@@ -109,6 +109,8 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
     if work_reader and work_reader.core.checkout:
         import scene_live   # só aqui: sem --operator, nem o módulo que chama o GitHub é carregado
         work_reader.live = scene_live.Live(work_reader.core)
+    if work_reader:
+        work_reader.sessions = live_reader   # o card declarado só conta com a sessão viva: as mesmas listas, sem outra leitura
     last_live = [None]
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 

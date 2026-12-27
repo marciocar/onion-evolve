@@ -132,7 +132,8 @@ if [ "$1" = "item.create" ]; then
 fi
 
 # Todo card tem nó (SAC-1244): a subtarefa nasce com nó, e a troca de estado chega ao nó do card. O item.create faz o
-# mesmo por dentro do portão acima. Contrato no cabeçalho do card-node.py.
+# mesmo por dentro do portão acima. Contrato no cabeçalho do card-node.py. A troca de estado também declara ou tira o card
+# que a sessão está fazendo (SAC-1692); o registro e a declaração à mão são do work_now.py.
 if [ "$1" = "hierarchy.subtask_create" ] || [ "$1" = "status.transition" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o nó do card exige python3" >&2; exit 2; }
   run_verb "$1" python3 -I -B "${HERE}/card-node.py" run "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"

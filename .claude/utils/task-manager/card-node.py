@@ -464,6 +464,23 @@ def relate(provider, kind, exe, key, links, data):
     data["relations"] = made
 
 
+def declare_now(key, state, given):
+    """A sessão declara o card que pôs em andamento e o tira quando ele fecha ou volta à fila (SAC-1692). Falha só avisa."""
+    path, session = HERE / "work_now.py", os.environ.get("CLAUDE_CODE_SESSION_ID", "")
+    if not session or not path.is_file():
+        return
+    try:
+        work = sibling(path)
+        if state == "started":
+            work.declare(session, key, "status.transition")
+        elif state in CLOSED or state in OPEN_TYPES.split(","):
+            work.clear(session, key)
+        if given != key and LOCAL_RE.match(given):     # o KG-<n> que já subiu responde pelo id remoto
+            work.clear(session, given)
+    except Exception as exc:  # noqa: BLE001 — cortesia: o card já mudou, e nada aqui muda o rc nem a saída
+        say(f"não gravei que {key} é o card desta sessão: {exc}")
+
+
 def transition(provider, kind, exe, args):
     rc, raw, data = call(child(provider, kind, exe, ["status.transition", *args]))
     key, _, state, _ = facts(data) if data else (None, None, "", None)
@@ -477,6 +494,8 @@ def transition(provider, kind, exe, args):
             pass
         except (Fail, OSError) as exc:
             say(f"{key} mudou de estado, mas o nó não: {exc}. Cura: card-node.py reconcile --apply")
+    if rc == 0 and state and key:
+        declare_now(key, state, args[0])
     sys.stdout.write(raw)
     return rc if rc >= 0 else 1
 
