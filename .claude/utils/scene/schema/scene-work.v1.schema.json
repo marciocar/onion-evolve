@@ -86,5 +86,104 @@
       "description": "opcional, ausente na visão pública: o ator de outra máquina -> o ator em cujo posto o trabalho do repo dele conta",
       "additionalProperties": {"type": "string", "minLength": 1}
     }
+  },
+  "$defs": {
+    "card_list": {
+      "title": "a resposta de GET /api/work/cards (só com --operator): a lista única dos cards abertos",
+      "type": "object",
+      "required": ["rev", "as_of", "sources", "items", "total", "truncated"],
+      "properties": {
+        "rev": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "as_of": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["id", "status", "as_of"],
+            "properties": {
+              "id": {"type": "string", "enum": ["linear", "clickup", "provider", "kg", "seats", "cycle"]},
+              "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
+              "as_of": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "unreadable": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo gravado que não se lê"},
+              "ambiguous": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo em mais de um repo, sem posto que diga qual vale, ou são um KG-<n> cujo único ciclo está em repo que contradiz o posto"}
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["ref", "title", "state", "priority", "station", "since", "url"],
+            "properties": {
+              "ref": {"type": "string", "maxLength": 200},
+              "title": {"type": "string", "maxLength": 300},
+              "state": {"type": "string", "enum": ["in_progress", "ready", "waiting"]},
+              "priority": {"type": ["integer", "null"], "minimum": 0},
+              "station": {"type": ["string", "null"]},
+              "stations": {"type": "array", "items": {"type": "string"}},
+              "seat_unmeasured": {"type": "boolean"},
+              "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "url": {"type": ["string", "null"], "maxLength": 500},
+              "stage": {
+                "type": "string",
+                "description": "opcional: a etapa devida do ciclo do card. Ausente se não há ciclo gravado ou se ele não se lê",
+                "enum": ["collect", "refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done"]
+              },
+              "cycle_closed": {"type": "boolean", "description": "opcional, sempre true e só com stage done: o ciclo todo foi aceito e o card segue aberto. Sem ele, done é o merge que falta", "enum": [true]}
+            }
+          }
+        },
+        "total": {"type": ["integer", "null"], "minimum": 0},
+        "truncated": {"type": "boolean"}
+      }
+    },
+    "deliveries": {
+      "title": "a resposta de GET /api/work/deliveries (só com --operator): os PRs mesclados hoje nos repos dos postos",
+      "type": "object",
+      "required": ["rev", "day", "utc_offset", "measured_at", "seats_known", "sources", "items", "total"],
+      "additionalProperties": false,
+      "properties": {
+        "rev": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "day": {"type": "string", "description": "o dia de Brasília", "pattern": "^\\d{4}-\\d{2}-\\d{2}$"},
+        "utc_offset": {"type": "string", "enum": ["-03:00"]},
+        "measured_at": {"type": ["string", "null"], "description": "quando o git foi lido; null se ainda não foi", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+        "seats_known": {"type": "boolean", "description": "false: um retrato não se leu, e pode faltar posto"},
+        "sources": {
+          "type": "array",
+          "description": "uma por posto",
+          "items": {
+            "type": "object",
+            "required": ["station", "status", "as_of", "age_s", "total", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "station": {"type": "string"},
+              "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
+              "as_of": {"type": ["string", "null"], "description": "quando o origin/main do posto foi confirmado pela última vez", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "age_s": {"type": ["integer", "null"], "minimum": 0},
+              "total": {"type": ["integer", "null"], "description": "null é «não medido», nunca zero", "minimum": 0},
+              "reason": {"type": "string"}
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["station", "number", "title", "at", "url"],
+            "additionalProperties": false,
+            "properties": {
+              "station": {"type": ["string", "null"], "description": "null com mais de um posto: veja stations"},
+              "stations": {"type": "array", "items": {"type": "string"}},
+              "number": {"type": "integer", "minimum": 1},
+              "title": {"type": "string", "maxLength": 300},
+              "at": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+              "url": {"type": ["string", "null"]},
+              "card": {"type": "string", "description": "opcional: o primeiro card citado no título, senão no ramo", "maxLength": 200}
+            }
+          }
+        },
+        "total": {"type": ["integer", "null"], "minimum": 0}
+      }
+    }
   }
 }
