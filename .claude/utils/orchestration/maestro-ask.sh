@@ -27,7 +27,7 @@
 #       rc 0 fechada (vai para o resolved.log) · rc 3 de outra dona · rc 4 não reservada · rc 5 a pergunta, ou as opções, não são mais as do --if-question e --if-options
 #       rc 2 se o resolved.log não grava: a reserva fica aberta
 #   bash .claude/utils/orchestration/maestro-ask.sh list [--tsv [--options]]   as reservas abertas: chave, dona, desde, prazo, viva|vencida, pergunta
-#       --options põe a coluna options (o JSON da 2ª linha, ou vazio) antes da pergunta
+#       --options põe a coluna options antes da pergunta: o JSON da 2ª linha, vazio, ou `invalid` se ela não é o que o claim grava
 #   rc 2 = entrada quebrada (chave fora do alfabeto, dona vazia, sem id de sessão, diretório inseguro, flock ausente).
 #
 # IDENTIDADE = o ID DA SESSÃO, não o nome (achado da revisão independente de 2026-11-10): com o nome livre, duas sessões
@@ -204,13 +204,17 @@ case "${cmd}" in
     [ -d "${ASK_DIR}" ] || { [ "${tsv}" = 1 ] && printf 'key\towner\tsession\tsince\tdeadline\tstate\t%squestion\n' "${col}"; echo "maestro-ask: registro vazio (${ASK_DIR} não existe)" >&2; exit 0; }
     _dir
     [ "${tsv}" = 1 ] && printf 'key\towner\tsession\tsince\tdeadline\tstate\t%squestion\n' "${col}"
-    n=0
+    n=0; opts=""
     for f in "${ASK_DIR}"/*.ask; do
       [ -f "${f}" ] || continue
       k="$(basename "${f}" .ask)"; _read "${k}" || continue
       st=viva; [ "${DEADLINE:-0}" -gt "${NOW}" ] 2>/dev/null || st=vencida
       n=$((n + 1))
-      if [ "${tsv}" = 1 ]; then printf '%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n' "${k}" "${OWNER}" "${SESSION}" "$(iso "${SINCE}")" "$(iso "${DEADLINE}")" "${st}" "${col:+${EXTRA}${TAB}}" "${QUESTION}"
+      if [ -n "${col}" ]; then
+        # a régua do claim julga de novo o que está gravado: quem lê não repete a regra, e um TAB à mão não desloca a pergunta (SAC-1691)
+        opts="${EXTRA}"; [ -z "${EXTRA}" ] || [ "$(python3 -I -c "${OPTIONS_PY}" "${QUESTION}" "" /dev/stdin <<< "${EXTRA}" 2>/dev/null)" = "${EXTRA}" ] || opts=invalid
+      fi
+      if [ "${tsv}" = 1 ]; then printf '%s\t%s\t%s\t%s\t%s\t%s\t%s%s\n' "${k}" "${OWNER}" "${SESSION}" "$(iso "${SINCE}")" "$(iso "${DEADLINE}")" "${st}" "${col:+${opts}${TAB}}" "${QUESTION}"
       else echo "- ${k} — ${OWNER} (sessão ${SESSION}) desde $(iso "${SINCE}") · prazo $(iso "${DEADLINE}") · ${st}${QUESTION:+ · ${QUESTION}}${EXTRA:+ · ${EXTRA}}"; fi
     done
     [ "${tsv}" = 1 ] || echo "maestro-ask: ${n} reserva(s) aberta(s) em ${ASK_DIR}"

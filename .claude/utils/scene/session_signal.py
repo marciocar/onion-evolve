@@ -1409,20 +1409,30 @@ def answer_cases(case, base, base_vars):
         got = b.signal("answer", sig, "--owner", "core")
         return refused(b, got, 6, "não fechou")
 
-    def structured_torn(root):
-        b = Box(root).put_salt()
-        claim_doc(b)
-        item, path = shown(b), os.path.join(b.asks, key + ".ask")
-        with open(path, encoding="utf-8") as fh:
-            first = fh.readline()
-        for bad in ("{", "[]", '{"options":[]}', '{"options":[{"label":"A"},{"label":"B"}]}', *(json.dumps(dict(doc_with(1, **c), options=[dict({"key": "ja"}, **o) for o in doc_with(1, **c)["options"]], recommended=r)) for c, r in (({"effect": "x" * 201}, "ja"), ({"key": "ja"}, "ja"), ({"key": "X"}, "ja"), ({}, "outra")))):
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(first + bad + "\n")
-            r = b.run(sys.executable, "-I", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import scene_calls as C; s, i = C.read_asks(0); print(s['status'], len(i))",
-                      os.path.join(b.utils, "scene"))
-            if r.stdout.split() != ["degraded", "0"]:
+    def torn(*bads):
+        """2ª linha escrita à mão: a fonte degrada, o item não sai, o answer recusa, e a dona ainda fecha com o release."""
+        def check(root):
+            b = Box(root).put_salt()
+            claim_doc(b)
+            sig, path = b.send(f"#{shown(b)['id']}\nja"), os.path.join(b.asks, key + ".ask")
+            with open(path, encoding="utf-8") as fh:
+                first, good_line = fh.readline(), fh.readline()
+            good_doc = {"options": [dict({"key": "ja"}, **base_doc["options"][0]), base_doc["options"][1]], "recommended": "ja", "card": "SAC-9"}
+            line = lambda doc: json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
+            if line(good_doc) + "\n" != good_line:   # senão o caso reprovaria pela escrita dele, não pela regra
                 return False
-        return bool(item)
+            for bad in bads:
+                if callable(bad):
+                    doc = json.loads(line(good_doc))
+                    bad = bad(doc) or line(doc)
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(first + bad + "\n")
+                r = b.run(sys.executable, "-I", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import scene_calls as C; s, i = C.read_asks(0); print(s['status'], len(i))",
+                          os.path.join(b.utils, "scene"))
+                if r.stdout.split() != ["degraded", "0"] or b.signal("answer", sig, "--owner", "core")[0] not in (4, 6) or not b.is_open():
+                    return False
+            return b.ask("release", key, "--owner", "core", "--session", "s-me") == 0 and not b.is_open()
+        return check
 
     def bad_doc(*docs, raws=()):
         def check(root):
@@ -1493,8 +1503,8 @@ def answer_cases(case, base, base_vars):
         ("pergunta com caractere de controle recusa rc 2", control, [(ask_sh, '[[ "${question}" != *[[:cntrl:]]* ]]', "true")]),
         ("opções estruturadas chegam inteiras à cena, e a key ou o rótulo fecha a pergunta", structured,
          [(sig_py, 'if c["key"] == (found[2] or "").strip()', "if False"), (sig_py, 'options = [c["label"] for c in choices] if choices else', 'options = [c["effect"] for c in choices] if choices else'),
-          (sig_py, "if not choices and not declared:", "if not declared:"), (calls_py, '"effect": o["effect"]}', '"effect": "."}'),
-          (calls_py, 'for f in ("recommended", "card") if f in doc', 'for f in ("card",) if f in doc'), (calls_py, 'for f in ("recommended", "card") if f in doc', 'for f in ("recommended",) if f in doc')]),
+          (sig_py, "if not choices and not declared:", "if not declared:"), (ask_sh, '"effect": r["effect"]}', '"effect": "."}'),
+          (ask_sh, 'for f in ("recommended", "card") if f in doc', 'for f in ("card",) if f in doc'), (ask_sh, 'for f in ("recommended", "card") if f in doc', 'for f in ("recommended",) if f in doc')]),
         ("fora da key e do rótulo, a escolha estruturada recusa rc 9", structured_other, [(sig_py, 'if c["key"] == (found[2] or "").strip()', 'if (found[2] or "").startswith(c["key"])')]),
         ("mudou key, rótulo, efeito, recomendada, card ou ordem: o recado antigo recusa rc 6", structured_changed, [(calls_py, "([options] if options else [])", "[]")]),
         ("renovar ou assumir sem pergunta nova mantém as opções e o #", structured_kept, [(ask_sh, '[ -n "${question}" ] || extra="${EXTRA}"', "true")]),
@@ -1503,7 +1513,13 @@ def answer_cases(case, base, base_vars):
          [(ask_sh, '"${EXTRA:+${TAB}${EXTRA}}"', '""'), (calls_py, 'r[6] if len(r) > 6 else ""', '""')]),
         ("opções trocadas na janela do answer: rc 6, e nada fecha", structured_window,
          [(sig_py, '"--if-options", ask["options"], ', ""), (ask_sh, '[ "${EXTRA}" != "${only_extra}" ]', "false")]),
-        ("opções fora da forma no registro: a fonte degrada, e o item não sai", structured_torn, [(calls_py, "clean(o[f], most) == o[f]", "True"), (calls_py, "len(set(keys)) == len(keys)", "True"), (calls_py, "KEY_RE.fullmatch(k)", "True"), (calls_py, 'more["recommended"] in keys', "True")]),
+        ("2ª linha que não é a forma do claim: a fonte degrada, e o item não sai",
+         torn("{", "[]", '{"options":[]}', lambda d: d["options"][0].update(effect="x" * 201), lambda d: d["options"][0].update(key="wait"), lambda d: d.update(recommended="outra")), [(ask_sh, '" = "${EXTRA}" ] || opts=invalid', '" = "${EXTRA}" ] || true')]),
+        ("2ª linha com rótulo invisível: fora da forma", torn(lambda d: d["options"][0].update(label="J\u3164")), [(ask_sh, ' or hidden.search("".join(options))', "")]),
+        ("2ª linha com rótulo repetido: fora da forma", torn(lambda d: d["options"][0].update(label="DEPOIS")), [(ask_sh, ".casefold() for o in", " for o in")]),
+        ("2ª linha com key igual ao rótulo de outra: fora da forma", torn(lambda d: (d["options"][0].update(key="depois"), d.update(recommended="depois"))[0]), [(ask_sh, "if any(k == o.casefold() for", "if any(False for")]),
+        ("2ª linha com TAB: fora da forma, e a dona ainda a fecha", torn(lambda d: json.dumps(d, ensure_ascii=False, separators=(",", ":")) + "\t"),
+         [(ask_sh, '<<< "${EXTRA}" 2>/dev/null)" = "${EXTRA}" ]', '<<< "${EXTRA}" 2>/dev/null)" ]')]),
         ("--options-file com 1, 5 ou chave a mais recusa rc 2", bad_doc({"options": [opt(1)]}, {"options": [opt(i) for i in range(5)]}, doc_with(title="x"), doc_with(0, id="x"), {"card": "SAC-1"}),
          [(ask_sh, "not 2 <= len(rows) <= 4", "False"), (ask_sh, 'set(doc) <= {"card", "options", "recommended"}', "True"), (ask_sh, ' <= {"key", "label", "effect"}', "")]),
         ("--options-file com recommended que não é a key de uma opção recusa rc 2", bad_doc(doc_with(recommended="Já"), doc_with(recommended=True), doc_with(recommended=None), doc_with(0, recommended=True)),
