@@ -16,7 +16,7 @@ um nó-referência REF_* com x_ref (o card ou `<arquivo>#<nó>`) e a aresta card
 contrato só aceita aresta entre nós do mesmo armazém. x_unresolved: true = a referência não foi achada.
 
 Uso (o tm.sh e o create-search-gate.py chamam o `run`; o resto é de operação):
-  run <provider> <py|sh> <exe> <verbo> [args]   item.create | hierarchy.subtask_create | status.transition. Na criação
+  run <provider> <py|sh> <exe> <verbo> [args]   item.create | hierarchy.subtask_create | status.transition | link.create. Na criação
         aceita --node <arquivo.kg.yaml#ID> (repetível; confere que existe). ANTES de criar confere referência e armazém:
         falhou, rc 1, nada criado. DEPOIS de criado, falha do nó sai rc 0 com aviso: rc 1 faria repetir e duplicar.
   ensure <ID> [--node R] [--related IDs]        cria o nó de um card que já existe, ou acrescenta arestas
@@ -500,12 +500,36 @@ def transition(provider, kind, exe, args):
     return rc if rc >= 0 else 1
 
 
+def link(provider, kind, exe, args):
+    """link.create: a dependência gravada (blocked_by, ou blocks do outro lado) vira aresta DEPENDS_ON no nó de quem
+    depende (SAC-1692). A relação é a fonte; falha no nó só avisa, com a cura."""
+    rc, raw, data = call(child(provider, kind, exe, ["link.create", *args]))
+    a, b, how = (str((data or {}).get(k) or "") for k in ("from", "to", "type"))
+    if rc == 0 and how in ("blocks", "blocked_by") and CARD_RE.match(a) and CARD_RE.match(b):
+        key, other = (a, b) if how == "blocked_by" else (b, a)
+        links = [link_of(other, "DEPENDS_ON", "depende-de")]
+        try:
+            local = bool(LOCAL_RE.match(key))
+            store = local_store(provider) if local else open_store(nodes_root()) if (nodes_root() / "store").is_dir() else None
+            if store is None or save(store, key, lambda d: add_edges(d, key, links)) is None:
+                cure = f"card-node.py ensure {key}, e repita o link.create"
+                say(f"{key} depende de {other}: a relação está gravada, e o card não tem nó para a aresta. Cura: {cure}")
+        except NoVendor:
+            pass
+        except (Fail, OSError) as exc:
+            say(f"{key} depende de {other}: a relação está gravada, e a aresta do nó não: {exc}")
+    sys.stdout.write(raw)
+    return rc if rc >= 0 else 1
+
+
 def v_run(argv):
     if len(argv) < 4:
         raise Fail("uso interno: card-node.py run <provider> <py|sh> <executável> <verbo> [args]", 2)
     provider, kind, exe, verb, args = argv[0], argv[1], argv[2], argv[3], argv[4:]
     if verb == "status.transition":
         return transition(provider, kind, exe, args)
+    if verb == "link.create":
+        return link(provider, kind, exe, args)
     if verb not in CREATE:
         raise Fail(f"run não serve o verbo {verb}", 2)
     nodes, args = pop_nodes(args)

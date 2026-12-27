@@ -422,6 +422,10 @@ def v_item_read(args):
         out["inverseRelations"] = [{"type": LINK_TYPES.get(r.get("type"), r.get("type")), "identifier": k}
                                    for k, n in sorted(all_cards(st), key=lambda kn: key_num(kn[0])) if k != key
                                    for r in n["x_task"].get("relations") or [] if isinstance(r, dict) and r.get("to") == key]
+        # a mesma forma do linear.py (SAC-1692); nada gravado é recorded false, nunca «não depende de nada»
+        both = out["relations"] + out["inverseRelations"]
+        on, by = (list(dict.fromkeys(r["identifier"] for r in both if r["type"] == t)) for t in ("blocked_by", "blocks"))
+        out["dependencies"] = {"depends_on": on, "needed_by": by, "recorded": bool(on or by)}
     return out
 
 

@@ -199,6 +199,12 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   como antes, com aviso: o fallback nunca perde card por configuração. O card antigo `KG-<n>` segue lido por `KG-<n>`
   e também por `KG-<origem>-<n>` (alias na leitura; nada é renomeado no disco), e o `sync` troca as duas formas pelo id
   remoto. O provider `kg` puro segue `KG-<n>`.
+- **Dependência (SAC-1692):** «A depende de B» se grava só por `tm.sh link.create A B --type blocked_by` (ou, do outro
+  lado, `B A --type blocks`): a relação vai ao provider e o nó de A ganha a aresta `DEPENDS_ON`. O `item.read` completo do
+  `linear` e do `kg` devolve `dependencies: {depends_on, needed_by, recorded}`, com a que ainda espera o `sync`;
+  `recorded: false` quer dizer que ninguém registrou, nunca que o card não depende de nada.
+- **Card da sessão (SAC-1692):** o `status.transition` declara no `work_now.py` o card que a sessão pôs em andamento, e o tira
+  quando ele fecha ou volta à fila; `work_now.py set|clear|list` faz o mesmo à mão.
 - **Relações (KG-63, 2026-12-18):** `tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]`. No
   `kg`, a relação fica em `x_task.relations` do card de origem; o `item.read` devolve `relations` e `inverseRelations`, e
   o `item.list` devolve `relations`. O `--related` do `item.create` grava a relação `relates` além do texto no corpo

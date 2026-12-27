@@ -471,6 +471,27 @@ def comment(local, remote, args):
 
 
 # ── ler ──────────────────────────────────────────────────────────────────────
+def pending_dependencies(cards, ident, box):
+    """Junta às dependências lidas no remoto as que esperam o sync no armazém local (SAC-1692). True se juntou alguma."""
+    def name(key):
+        return (cards[key][1].get("remote") if key in cards else None) or key
+    added = False
+    for key, (card, e) in cards.items():
+        if e.get("remote") and not e.get("links"):
+            continue      # tudo o que este card tinha a dizer já subiu
+        settled = {*(e.get("links_sent") or []), *(f.get("rel") for f in e.get("links_failed") or [])}   # subiu ou foi recusada
+        for r in card.get("relations") or []:
+            kind, me, other = r["type"], name(key), name(r["identifier"])
+            if kind not in ("blocks", "blocked_by") or ident not in (me, other) or f"{kind}|{other}" in settled:
+                continue
+            side = "depends_on" if (kind == "blocked_by") == (me == ident) else "needed_by"
+            ref = other if me == ident else me
+            if ref not in box[side]:
+                box[side].append(ref)
+                box["recorded"] = added = True
+    return added
+
+
 def with_local_children(local, remote, verb, args):
     r = remote.call(verb, *args)
     if r.returncode != 0:
@@ -485,10 +506,10 @@ def with_local_children(local, remote, verb, args):
     keys = {k for k, (_, e) in cards.items() if e.get("remote") == ident}
     kids = [{"identifier": c["identifier"], "title": c["title"], "state": c["state"], "local": True, "pending_sync": True}
             for c, e in cards.values() if not e.get("remote") and (c.get("parent") or {}).get("identifier") in keys]
-    if not kids:
-        return replay(r)
+    deps = data.get("dependencies") if verb == "item.read" else None
+    linked = isinstance(deps, dict) and pending_dependencies(cards, ident, deps)
     box = data.get("hierarchy") if verb == "item.read" else data
-    if not isinstance(box, dict):     # item.read --lean não traz a hierarquia
+    if not isinstance(box, dict) or not (kids or linked):     # item.read --lean não traz a hierarquia
         return replay(r)
     box["subtasks"] = list(box.get("subtasks") or []) + kids
     if "count" in box:

@@ -62167,13 +62167,14 @@ def conn(op, field, nodes, nxt=None, once=False):
     return r
 png = "\x89PNG\r\n\x1a\n" + "x" * 92            # 100 bytes com a assinatura PNG
 up = "http://127.0.0.1:{PORT}/uploads/org/a/b"
+deps = {"match": "IssueDependencies", "body": {"data": {"issue": {"relations": {"nodes": []}, "inverseRelations": {"nodes": []}}}}}
 rules = []
 if case in ("full", "page2"):
     rules = [base(),
              conn("IssueComments", "comments", [{"id": "c-1", "body": "primeiro", "createdAt": "2026-01-01T00:00:00Z"}], nxt="cur1", once=True),
              conn("IssueComments", "comments", [{"id": "c-2", "body": "segundo", "createdAt": "2026-01-02T00:00:00Z"}]),
              conn("IssueHistory", "history", [{"id": "h1", "createdAt": "2026-01-01T00:00:00Z", "toState": {"name": "Done"}, "fromState": {"name": "Todo"}}]),
-             conn("IssueAttachments", "attachments", []), conn("IssueChildren", "children", [])]
+             conn("IssueAttachments", "attachments", []), conn("IssueChildren", "children", []), deps]
 elif case in ("subtask", "siblings"):
     rules = [base(parent={"id": "p1", "identifier": "SAC-0", "title": "mãe"}),
              conn("IssueComments", "comments", []), conn("IssueHistory", "history", []), conn("IssueAttachments", "attachments", []),
@@ -62182,7 +62183,7 @@ elif case in ("subtask", "siblings"):
                  "description": "OBJETIVO DA MAE", "state": {"name": "In Progress", "type": "started"}, "estimate": 5}}}},
              conn("IssueChildren", "children", [
                  {"id": "u1", "identifier": "SAC-1", "title": "eu", "description": "", "state": {"name": "Todo", "type": "unstarted"}, "estimate": None},
-                 {"id": "u2", "identifier": "SAC-2", "title": "irmã", "description": "x", "state": {"name": "Done", "type": "completed"}, "estimate": 3}])]
+                 {"id": "u2", "identifier": "SAC-2", "title": "irmã", "description": "x", "state": {"name": "Done", "type": "completed"}, "estimate": 3}]), deps]
 else:  # attachment.read: ok | cap_header | cap_bytes | mime | magic | redirect
     get = {"match": "/uploads/org/a/b", "ct": "image/png", "raw": png}
     if case == "redirect":
@@ -62487,7 +62488,7 @@ run_task_manager_card_node_selftests() {
   local out rc n_ok n_cases n_kill n_mut
   if out="$(cd "${REPO_ROOT}" && timeout 900 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   read -r n_ok n_cases n_kill n_mut <<< "$(sed -nE 's#^task-manager-card-node-bench: ([0-9]+)/([0-9]+) caso\(s\) verdes; ([0-9]+)/([0-9]+) mutante\(s\) mordem; cópia limpa verde$#\1 \2 \3 \4#p' <<< "${out}")"
-  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 26 ] && [ "${n_mut}" -ge 46 ]; then
+  if [ "${rc}" -eq 0 ] && [ -n "${n_cases:-}" ] && [ "${n_ok}" = "${n_cases}" ] && [ "${n_kill}" = "${n_mut}" ] && [ "${n_cases}" -ge 27 ] && [ "${n_mut}" -ge 52 ]; then
     record_pass "task-manager-card-node: ${n_ok}/${n_cases} casos verdes pelo tm.sh, cópia limpa verde, ${n_kill}/${n_mut} mutantes mordem"
   else
     record_fail "task-manager-card-node: bancada" "rc=${rc} $(grep -E '^- |^FALHA|bench:' <<< "${out}" | head -4 | tr '\n' '|')"

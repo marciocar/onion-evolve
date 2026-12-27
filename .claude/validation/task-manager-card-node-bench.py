@@ -70,6 +70,9 @@ if v == "item.list":
     want = r[r.index("--state-type") + 1].split(",")
     rows = [view(k) for k in db["cards"] if view(k)["state"]["type"] in want]
     out({"count": len(rows), "truncated": db["mode"] == "truncated", "issues": rows})
+if v == "link.create" and db["cards"].keys() >= {"SAC-1"} and "--type" in r and r[3] != "relates":
+    if r[1] not in db["cards"]: bye("não achado")
+    out({"from": r[0], "to": r[1], "type": r[3], "created": True})
 if v == "comment.list": out({"comments": []})
 bye("verbo fora", 2)
 '''
@@ -374,6 +377,43 @@ def c_declare_sync(tm=None):
     return "" if (before, now_of(w)) == want else f"{before} -> {now_of(w)}"
 
 
+def c_depends(tm=None):
+    """link.create: a dependência vira DEPENDS_ON no nó de quem depende, pelos dois tipos; sem nó, avisa com a cura; saída crua."""
+    w = World(tm)
+    for t in ("A", "B", "C"):
+        w.new(t)
+    dep = ("DEPENDS_ON", "depende-de")
+    rc, out, err = w.run("link.create", "SAC-1", "SAC-2", "--type", "blocked_by")
+    if rc or out != {"from": "SAC-1", "to": "SAC-2", "type": "blocked_by", "created": True} or (*dep, "SAC-2") not in w.edges("SAC-1"):
+        return f"blocked_by não gravou a aresta: rc {rc} {out} {w.edges('SAC-1')} ({err[:200]})"
+    w.run("link.create", "SAC-1", "SAC-3", "--type", "blocks")
+    w.run("link.create", "SAC-1", "SAC-3", "--type", "blocks")
+    w.run("link.create", "SAC-2", "SAC-3", "--type", "relates")
+    got = [[e for e in w.edges(k) if e[0] == "DEPENDS_ON"] for k in ("SAC-1", "SAC-2", "SAC-3")]
+    if got != [[(*dep, "SAC-2")], [], [(*dep, "SAC-1")]]:
+        return f"a aresta foi ao nó errado, repetiu, ou nasceu de um relates: {got}"
+    w.put(SAC_8="Backlog")
+    rc, _, err = w.run("link.create", "SAC-8", "SAC-1", "--type", "blocked_by")
+    if rc != 0 or "ensure SAC-8" not in err or w.graph("SAC-8"):
+        return f"card sem nó: rc {rc} ({err[:200]})"
+    rc, _, err = w.run("link.create", "SAC-1", "SAC-77", "--type", "blocked_by")
+    if rc != 1 or (*dep, "SAC-77") in w.edges("SAC-1"):
+        return f"relação recusada pelo provider não pode deixar aresta: rc {rc}"
+    k = World(tm, provider="kg")
+    k.new("A")
+    k.new("B")
+    rc, _, err = k.run("link.create", "KG-1", "KG-2", "--type", "blocked_by")
+    a, b = (k.run("item.read", x)[1]["dependencies"] for x in ("KG-1", "KG-2"))
+    k.new("C")
+    none = k.run("item.read", "KG-3")[1]["dependencies"]
+    if rc or (*dep, "KG-2") not in k.edges("KG-1", os.path.join(k.base, "kgstore")) or \
+            a != {"depends_on": ["KG-2"], "needed_by": [], "recorded": True} or \
+            b != {"depends_on": [], "needed_by": ["KG-1"], "recorded": True} or \
+            none != {"depends_on": [], "needed_by": [], "recorded": False}:
+        return f"provider kg: rc {rc} {a} {b} {none} ({err[:200]})"
+    return ""
+
+
 def c_work_now(tm=None):
     """work_now.py à mão: refs e sessão estritas, renovação sem mexer no since, KG por repo, registro torto preservado."""
     w = World(tm)
@@ -654,6 +694,7 @@ CASES = [
     ("declare", "status.transition declara e tira o card da sessão (SAC-1692)", c_declare),
     ("declarefail", "declaração que falha: rc e saída iguais, aviso de uma linha", c_declare_fails),
     ("declaresync", "o card local que sobe leva a declaração ao id remoto", c_declare_sync),
+    ("depends", "link.create: DEPENDS_ON no nó de quem depende, e dependencies nos dois sentidos no kg", c_depends),
     ("worknow", "work_now.py: refs estritas, since que fica, KG por repo, registro torto preservado", c_work_now),
     ("kg", "provider kg: aresta no grafo do card, sem segundo nó; Done fecha", c_provider_kg),
     ("measure", "medidor: com nó, citado, sem nó, aresta para fora e divergente", c_measure),
@@ -671,6 +712,7 @@ CASES = [
 
 # Cada mutante reverte UMA cura na cópia (arquivo, trecho original, trecho mutado) e exige que o caso dele reprove.
 CN, GATE, QF, WN = "card-node.py", "create-search-gate.py", "quota-fallback.py", "work_now.py"
+KGA = os.path.join("adapters", "kg.py")
 PLAN = "        plan = cn.preflight(provider, refs, related, parent)\n"
 MUTANTS = [
     ("card sem nó", CN, '    if gap:\n        data["node"]', '    if True:\n        data["node"]', "node"),
@@ -700,6 +742,11 @@ MUTANTS = [
     ("voltar à fila não tira", CN, ' or state in OPEN_TYPES.split(","):\n            work', ":\n            work", "declare"),
     ("falha da declaração sobe", CN, "    except Exception as exc:  # noqa: BLE001 — cortesia", "    except KeyError as exc:  # cortesia", "declarefail"),
     ("sync sem o id remoto", QF, 'work, "rename", key, ident]', 'work, "list"]', "declaresync"),
+    ("dependência sem aresta", CN, 'if rc == 0 and how in ("blocks", "blocked_by")', "if False", "depends"),
+    ("aresta do lado errado", CN, '(a, b) if how == "blocked_by" else (b, a)', '(b, a) if how == "blocked_by" else (a, b)', "depends"),
+    ("sem nó, calado", CN, "is None:\n                cure", "is False:\n                cure", "depends"),
+    ("kg troca os lados", KGA, 'for t in ("blocked_by", "blocks"))', 'for t in ("blocks", "blocked_by"))', "depends"),
+    ("kg diz gravada sem nada", KGA, '"needed_by": by, "recorded": bool(on or by)}', '"needed_by": by, "recorded": True}', "depends"),
     ("ref frouxa", WN, "    if not REF_RE.fullmatch(ref):", "    if not REF_RE.match(ref):", "worknow"),
     ("sessão frouxa", WN, '    if not SESSION_RE.fullmatch(session or ""):', "    if not session:", "worknow"),
     ("renovar troca o since", WN, "old.update(renewed_at=now", "old.update(since=now, renewed_at=now", "worknow"),

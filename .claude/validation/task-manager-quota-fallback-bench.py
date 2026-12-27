@@ -1045,6 +1045,35 @@ def c_link_local(tm=None):
     need(rc == 0 and len(w.lin.relations) == n, f"o 2º sync duplicou relação: {rels(w)}")
 
 
+def c_dependencies(tm=None):
+    """SAC-1692: o item.read traz as dependências nos dois sentidos; a que espera o sync entra, a recusada não."""
+    def deps(ident):
+        rc, out, err = w.run("item.read", ident)
+        need(rc == 0, f"item.read {ident}: rc {rc} {err[:200]}")
+        return tuple(out["dependencies"][k] for k in ("depends_on", "needed_by", "recorded"))
+    w = World(tm, cap=3)
+    a, b = w.new("Remoto A")[1]["identifier"], w.new("Remoto B")[1]["identifier"]
+    need(deps(a) == ([], [], False), f"só «related» não é dependência: {deps(a)}")
+    w.run("link.create", a, b, "--type", "blocked_by")
+    need((deps(a), deps(b)) == (([b], [], True), ([], [a], True)), f"os dois sentidos no Linear: {deps(a)} {deps(b)}")
+    k = w.new("Local que espera")[1]["identifier"]
+    need(k.startswith("KG-"), f"a cota não derrubou para o local: {k}")
+    w.run("link.create", k, a, "--type", "blocked_by")
+    need((deps(k), deps(a)) == (([a], [], True), ([b], [k], True)), f"a que espera o sync não entrou: {deps(k)} {deps(a)}")
+    w.lin.cap = 9
+    w.run("sync")
+    up = w.lin.issues[-1]["identifier"]
+    need(deps(a) == ([b], [up], True), f"depois do sync, só o id remoto: {deps(a)}")
+    w.lin.cap = len(w.lin.issues)
+    k = w.new("Local com uma recusada")[1]["identifier"]
+    w.run("link.create", k, a, "--type", "blocks")
+    w.run("link.create", k, b, "--type", "blocks")
+    w.lin.cap, w.lin.link_fail = 9, ["pass", "limit", "500"]      # a do --related passa, a do A é recusada, a do B fica para o próximo sync
+    w.run("sync")
+    up2 = w.lin.issues[-1]["identifier"]
+    need((deps(a), deps(b)) == (([b], [up], True), ([up2], [a], True)), f"recusada não entra, pendente entra: {deps(a)} {deps(b)}")
+
+
 def c_related_structured(tm=None):
     w = World(tm)
     rc, a, err = w.new("Nasce relacionado")
@@ -1588,6 +1617,7 @@ CASES = [
     ("pointspending", "estimate.points em card pendente é recusado: o sync não leva pontos (SAC-1592)", c_points_pending),
     ("cite", "depois do sync o id local (leitura e comentário) manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
+    ("depends", "dependências nos dois sentidos no item.read, com a que espera o sync (SAC-1692)", c_dependencies),
     ("linklocal", "relação entre cards locais: grava, lê dos dois lados, sobe no sync sem duplicar (KG-63)", c_link_local),
     ("related", "o --related vira relação estruturada no card local e no remoto, e o sync a leva (KG-63)", c_related_structured),
     ("linkremote", "link.create no Linear: não duplica, traduz duplicates e blocked_by, recusa tipo sem equivalente (KG-63)", c_link_remote),
@@ -1622,6 +1652,12 @@ CASES = [
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
+    ("dependência com os lados trocados", LI, 'refs(back, "issue"), refs(ahead, "relatedIssue")', 'refs(ahead, "relatedIssue"), refs(back, "issue")', "depends"),
+    ("related vira dependência", LI, 'if n.get("type") == "blocks" and n.get(side)', "if n.get(side)", "depends"),
+    ("sem gravação, diz gravada", LI, '"needed_by": by, "recorded": bool(on or by)}', '"needed_by": by, "recorded": True}', "depends"),
+    ("a que espera o sync some", QF, "isinstance(deps, dict) and pending_dependencies(cards, ident, deps)", "False", "depends"),
+    ("a recusada entra", QF, ' or f"{kind}|{other}" in settled:', ":", "depends"),
+    ("a pendente do lado errado", QF, '(kind == "blocked_by") == (me == ident)', '(kind == "blocked_by") != (me == ident)', "depends"),
     ("resposta perdida sem releitura", LI, "        return _comment_after_loss(iss, cid, e, verb)\n", "        raise\n", "lostcomment"),
     ("resposta perdida vira sucesso", LI, "        if hit:\n", "        if True:\n", "lostcomment"),
     ("releitura que falha vira «não aparece»", LI, "        raise TmError(f\"NÃO CONFIRMADO: ", "        raise TmError(f\"", "lostcomment"),
@@ -1732,7 +1768,7 @@ MUTANTS = [
      "        tm = search_tm(", "gate"),
     ("rc 0 sem registro", QF, '    return max(getattr(exc, "rc", 1), 1) if refused is None else refused.returncode', "    return 0", "unrecorded"),
     ("armazém único da máquina", QF, 'f"{slug}-{hashlib.sha256(home.encode()).hexdigest()[:8]}"', '"todos"', "scope"),
-    ("mãe não mostra a filha local", QF, "    if not kids:", "    if True:", "subtask"),
+    ("mãe não mostra a filha local", QF, " or not (kids or linked):", " or True:", "subtask"),
     ("origem não passada ao kg", QF, '"KG_KEY_ORIGIN": self.origin,', '"KG_KEY_ORIGIN": "",', "origin"),
     ("rótulo inválido derruba o card", QF, "    if not ORIGIN_RE.fullmatch(tag):", "    if False:", "noorigin"),
     ("sem aviso sem rótulo", QF, "    if not local.origin:", "    if False:", "noorigin"),
