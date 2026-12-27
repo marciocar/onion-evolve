@@ -18,10 +18,12 @@
 #   bash ops/baton-pulse-timer.sh install|uninstall --one-touch           confere a palavra, gasta-a no livro, executa e prova
 #   A palavra amarra a sessão, o verbo, o repo, este script e o conteúdo: as units, os caminhos, o medidor e as units
 #   que estavam instaladas na hora do pedido. Vale 10 min e um uso. O uso vai ao livro ANTES do efeito: se a sessão cair
-#   no meio, a palavra já foi gasta e nada se repete sozinho. A prova é um `status` à parte, lido pelas linhas `state=` e
-#   `snapshot_epoch=`: PROVADO (rc 0), FALHOU (rc 1) ou DESCONHECIDO (rc 3: meça com o status antes de pedir de novo).
+#   no meio, a palavra já foi gasta e nada se repete sozinho. A prova é um `status` à parte, lido pelas linhas `state=`,
+#   `snapshot_epoch=` e `snapshot_rc=`: PROVADO (rc 0; «com medição degradada» se o retrato saiu com rc diferente de 0), FALHOU (rc 1) ou DESCONHECIDO (rc 3: meça com o status antes de pedir de novo).
 #   A 1ª medição leva até 300 s: rode o install com prazo maior que isso.
 #   Aqui o checkout fora da main, ou com mudança não commitada no que a rodada executa, RECUSA (no --apply só avisa).
+#   Este script e o motor têm de ser os de origin/main, byte a byte, no pedido e no uso. BPT_* recusa, salvo com a marca de
+#   bancada ONION_BATON_TIMER_TEST=1, que sai escrita no pedido.
 #   É conformidade, não fronteira de segurança (README do motor).
 #
 # Desenho:
@@ -47,6 +49,9 @@ for a in "$@"; do case "$a" in --apply) APPLY=1 ;;
 case "$CMD" in install|uninstall|status) ;; *) echo "uso: $0 status | install [--apply] | uninstall [--apply] (ou --one-touch-request / --one-touch)"; exit 2 ;; esac
 [ -z "$MODE" ] || { [ "$APPLY" = 0 ] && [ "$CMD" != status ]; } || { echo "✗ o «pode rodar» vale só para install e uninstall, sem --apply; nada mudou"; exit 2; }
 
+# «pode rodar» de verdade não aceita desvio: BPT_* só com a marca de bancada, que aparece no texto do pedido
+BENCH="${ONION_BATON_TIMER_TEST:-}"
+[ -z "$MODE" ] || [ "$BENCH" = 1 ] || [ -z "$(compgen -v BPT_)" ] || { echo "✗ RESULTADO: BPT_* é só da bancada (ONION_BATON_TIMER_TEST=1): o «pode rodar» não aceita; nada mudou"; exit 2; }
 SELF="$(cd "$(dirname "$0")" && pwd -P)/$(basename "$0")"
 ENGINE="$(dirname "$(dirname "$SELF")")/.claude/utils/approval/one_touch.py"
 if [ -n "${BPT_REPO:-}" ]; then REPO="$BPT_REPO"
@@ -118,6 +123,7 @@ show_state() {
   else echo "   · última rodada: — (unit ausente)"; fi
   echo "   state=$(measure_state)"
   echo "   snapshot_epoch=$(stat -c %Y "$STATE/pulse-latest.meta" 2>/dev/null || echo 0)"
+  echo "   snapshot_rc=$(awk -F= '$1 == "rc" { print $2; exit }' "$STATE/pulse-latest.meta" 2>/dev/null)"
 }
 # o estado inteiro numa palavra: on (as 2 units iguais às do ato, timer ligado e ativo) · off (nenhuma unit, timer inativo)
 # · partial (o resto) · unknown (o systemctl não respondeu: não sei, e não digo que falhou)
@@ -138,7 +144,7 @@ measure_state() {
 no() { echo "✗ RESULTADO: $1; nada mudou"; exit 2; }
 # o que a palavra autoriza, em um hash: os caminhos, as units que o ato grava, o medidor que elas rodam e as units de agora
 content_sha() {
-  { printf '%s\n' "$REPO" "$UNITDIR" "$STATE" "$CALLS"
+  { printf '%s\n' "$REPO" "$UNITDIR" "$STATE" "$CALLS" "bench=$BENCH"
     sha256sum < "$W/$SVC"; sha256sum < "$W/$TMR"; sha256sum < "$SUT"
     for u in "$SVC" "$TMR"; do if [ -e "$UNITDIR/$u" ]; then sha256sum < "$UNITDIR/$u" || echo ilegível; else echo ausente; fi; done
   } | sha256sum | cut -d' ' -f1
@@ -148,9 +154,18 @@ engine() {   # $1 = request | verify; o resto = argumentos a mais
   python3 -I "$ENGINE" "$sub" --act baton-pulse-timer --verb "$CMD" --repo "$(git -C "$REPO" remote get-url origin 2>/dev/null)" \
     --content "$(content_sha)" --session "${CLAUDE_CODE_SESSION_ID:-}" --script "$SELF" "$@"
 }
+# o arquivo que roda é o de origin/main, byte a byte (a mesma régua do merge alheio delegado): a cópia editada na árvore não é
+# a revisada. $1 = arquivo; $2 = caminho no repo
+is_main() {
+  local mine main d; d="$(dirname "$SELF")"
+  mine="$(git -C "$d" hash-object -- "$1" 2>/dev/null)"; main="$(git -C "$d" rev-parse -q --verify "origin/main:$2" 2>/dev/null)"
+  [ -n "$mine" ] && [ "$mine" = "$main" ]
+}
 one_touch_ready() {   # as precondições a mais do «pode rodar»; valem no pedido e de novo no uso
   [ -f "$ENGINE" ] || no "sem o motor da autorização (.claude/utils/approval/one_touch.py)"
   [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] || no "sem CLAUDE_CODE_SESSION_ID não sei qual sessão pede (no seu terminal, use --apply)"
+  is_main "$SELF" ops/baton-pulse-timer.sh || no "este ops/baton-pulse-timer.sh difere do de origin/main: rode de um checkout em dia com origin/main (git fetch e git pull)"
+  is_main "$ENGINE" .claude/utils/approval/one_touch.py || no "o motor da autorização (one_touch.py) difere do de origin/main: rode de um checkout em dia com origin/main (git fetch e git pull)"
   if [ "$CMD" = install ]; then
     [ "$(git -C "$REPO" symbolic-ref -q --short HEAD 2>/dev/null)" = main ] || no "o checkout não está na main: a 1ª medição sairia rc 4"
     git -C "$REPO" diff --quiet HEAD -- .claude/validation .claude/utils ops/load-lease.sh 2>/dev/null \
@@ -160,12 +175,15 @@ one_touch_ready() {   # as precondições a mais do «pode rodar»; valem no ped
   fi
 }
 one_touch_request() {
-  one_touch_ready; local o
-  o="$(engine request --run "bash $(printf '%q' "$SELF") $CMD --one-touch")" || no "não gravei o pedido: ${o#✗ }"
+  one_touch_ready; local o co="$REPO" old=false
+  # o maestro lê qual checkout o relógio vai rodar; no uninstall, qual a unit gravada roda hoje
+  if [ "$CMD" = uninstall ]; then co="$(sed -n 's/^WorkingDirectory=//p' "$UNITDIR/$SVC" 2>/dev/null | head -n1)"
+  elif [ -e "$UNITDIR/$SVC" ] || [ -e "$UNITDIR/$TMR" ]; then old=true; fi
+  o="$(engine request --checkout "$co" --replaces "$old" --bench "$BENCH" --run "bash $(printf '%q' "$SELF") $CMD --one-touch")" || no "não gravei o pedido: ${o#✗ }"
   printf '%s\n' "$o"; exit 0
 }
 one_touch_run() {
-  one_touch_ready; local o rc t0 seen st at
+  one_touch_ready; local o rc t0 seen st at mrc
   o="$(engine verify)"; rc=$?
   [ "$rc" != 3 ] || python3 -I "$ENGINE" consume --session "$CLAUDE_CODE_SESSION_ID" --outcome "refused: content changed" >/dev/null
   [ "$rc" = 0 ] || no "«pode rodar» recusado: ${o#✗ } Antes de pedir de novo, meça com o status"
@@ -177,6 +195,7 @@ one_touch_run() {
   echo "· prova: status à parte"
   seen="$(bash "$SELF" status)"
   st="$(awk -F= '$1 ~ /^ *state$/ { print $2 }' <<< "$seen")"; at="$(awk -F= '$1 ~ /^ *snapshot_epoch$/ { print $2 }' <<< "$seen")"
+  mrc="$(awk -F= '$1 ~ /^ *snapshot_rc$/ { print $2 }' <<< "$seen")"
   case "$CMD:$st" in
     install:on) [ "${at:-0}" -ge "$t0" ] || { echo "✗ RESULTADO: FALHOU: o timer está ligado, mas a 1ª medição não gravou o retrato"; exit 1; } ;;
     uninstall:off) ;;
@@ -184,6 +203,7 @@ one_touch_run() {
     *) echo "✗ RESULTADO: DESCONHECIDO: a leitura à parte não respondeu; não repita, meça com o status"; exit 3 ;;
   esac
   [ "$rc" = 0 ] || { echo "✗ RESULTADO: DESCONHECIDO: o ato saiu rc $rc, mas a leitura à parte viu state=$st; não repita, meça com o status"; exit 3; }
+  [ "$CMD" != install ] || [ "$mrc" = 0 ] || { echo "✓ RESULTADO: PROVADO com medição degradada (rc ${mrc:-ausente}): o relógio está ligado; o motivo está no retrato, acima"; exit 0; }
   echo "✓ RESULTADO: PROVADO: state=$st pela leitura à parte"; exit 0
 }
 

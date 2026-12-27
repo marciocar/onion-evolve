@@ -163,7 +163,7 @@
               "description": "ato com verbo: sha256 do que o ato instala e do que ele encontra instalado."
             }
           },
-          "description": "NEUTRO: sem hostname, IP nem caminho de máquina. Para o merge, repo + ref completo + sha (+ PR). Para o ato com verbo, repo + verbo + sha256 do conteúdo."
+          "description": "NEUTRO: sem hostname, IP nem caminho de máquina (o caminho local mora só em executor.run e executor.checkout, também cobertos pelo hash). Para o merge, repo + ref completo + sha (+ PR). Para o ato com verbo, repo + verbo + sha256 do conteúdo."
         },
         "level": {
           "$ref": "#/$defs/level"
@@ -226,6 +226,18 @@
                 "type": "string"
               },
               "description": "os argumentos do ato, sem segredo"
+            },
+            "checkout": {
+              "type": "string",
+              "description": "ato com verbo: o checkout que o ato põe para rodar (ou que roda hoje, ao desligar), mostrado ao maestro antes da palavra."
+            },
+            "replaces": {
+              "type": "boolean",
+              "description": "ato com verbo: há peça instalada que o ato substitui."
+            },
+            "bench": {
+              "type": "boolean",
+              "description": "pedido feito com a marca de bancada; sai escrito na linha que pede a palavra."
             }
           }
         },

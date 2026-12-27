@@ -80,7 +80,7 @@ generalização («a regra mais estrita do repo vence») vem da síntese do Delp
 
 | força | o que prova | estado |
 |---|---|---|
-| **1** | a frase foi **digitada** na sessão, como prompt inteiro | existe (só para merge, por enquanto) |
+| **1** | a frase foi **digitada** na sessão, como prompt inteiro | existe (merge e, desde 27/12/2026, o relógio do pulso da batuta) |
 | **2** | aprovação **fora da banda**: um canal com identidade conferida (por exemplo, o evento de um chat conferido pelo portão e atestado com assinatura) | em desenho |
 | **3** | prova física ou de duas pessoas (chave de acesso, segunda pessoa) | não desenhado |
 
@@ -243,7 +243,7 @@ E um **controle vivo**: o caso honesto tem de passar.
 
 **Já roda:**
 
-- o «pode rodar» de força 1, **só para merge**, no script de merge verificado (`ops/pr-merge-verified.sh --one-touch`) (core-only);
+- o «pode rodar» de força 1, para **dois atos**: o merge, no script de merge verificado (`ops/pr-merge-verified.sh --one-touch`) (core-only), e, desde 27/12/2026, ligar e desligar o relógio do pulso da batuta (`ops/baton-pulse-timer.sh --one-touch`) (core-only);
 - o portão de repo próprio: sessão sem o maestro só merja o repo da própria sessão (salvo o core, que merja repo da família com flag explícita), e repo de outro dono é sempre recusado;
 - a tabela de atos do maestro (`ops/moat-targets.tsv`) (core-only), que vai receber a coluna da classe;
 - o portão de efeito (`.claude/validation/guardrails/onion-effect-gate.sh`): ato derivado de conteúdo não confiável sempre passa por gate.

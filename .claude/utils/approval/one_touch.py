@@ -366,7 +366,7 @@ def get_args(argv, names):
 
 # ── request ─────────────────────────────────────────────────────────────────────────────────────────────────────
 def cmd_request(argv):
-    a = get_args(argv, {"act", "repo", "ref", "sha", "pr", "session", "run", "level", "script", "requires-tty", "verb", "content"})
+    a = get_args(argv, {"act", "repo", "ref", "sha", "pr", "session", "run", "level", "script", "requires-tty", "verb", "content", "checkout", "replaces", "bench"})
     if a.get("requires-tty", "false") != "false":
         print("✗ ato que pede TTY (senha, GPG) nunca é autorizável por palavra: o maestro o roda no terminal dele.")
         return 1
@@ -435,6 +435,19 @@ def save_request(req, sid, lines):
     usage("request", act, level, 0, short_target(req), "pending")
 
 
+def other_pending(sid, act):
+    """O alvo do pedido de OUTRO ato que ainda pode receber ou usar a palavra; '' se não há (caducou, venceu ou foi usado)."""
+    try:
+        old = read_json(os.path.join(state_dir(), "requests", sid + ".json"))
+        if old["act"] == act or time.time() - parse_utc(old["created_at"]) > REQUEST_MAX_AGE_S:
+            return ""
+        if os.path.isfile(approval_path(sid)) and read_json(approval_path(sid)).get("request_hash") == old["hash"] and numbered_dead(approval_path(sid)):
+            return ""
+        return "%s %s" % (old["act"], short_target(old))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return ""                                  # ilegível: o hook também não o aceitaria
+
+
 def request_verb_act(a, act, pol, level, sid):
     """O pedido do ato com verbo: verbo da lista, conteúdo por sha256, o executor deste checkout e o comando canônico exato."""
     verb, repo, content = a.get("verb", ""), slug_norm(a.get("repo", "")), a.get("content", "")
@@ -447,16 +460,28 @@ def request_verb_act(a, act, pol, level, sid):
     if os.path.realpath(a.get("script", "")) != os.path.join(ENGINE_ROOT, VERB_ACTS[act]["script"]) or not script_sha(a["script"]):
         print("✗ --script não é o executor registrado deste checkout; %s." % how_to_ask(act, verb))
         return 1
+    checkout, replaces, bench = a.get("checkout", ""), a.get("replaces") == "true", bool(a.get("bench"))
+    if re.search(r"[\x00-\x1f\x7f]", checkout) or not (checkout.startswith("/") or (verb == "uninstall" and not checkout)):
+        print("✗ sem o caminho do checkout que o relógio roda não há o que mostrar ao maestro; %s." % how_to_ask(act, verb))
+        return 1
+    pending = other_pending(sid, act)
+    if pending:
+        print("✗ há outro pedido vivo nesta sessão (%s): a palavra podia cair no ato errado. Resolva-o, ou espere ele caducar (30 min)." % pending)
+        return 1
     req = {
         "schema": "onion.act-request/1", "act": act, "target": {"repo": repo, "verb": verb, "content_sha256": content},
         "level": level, "effect": pol["effect"], "approvals_required": pol["approvals_required"],
         "requested_by": {"kind": "claude-session", "id": sid},
         "created_at": utc(), "nonce": secrets.token_hex(16), "requires_tty": False,
-        "executor": {"name": act, "run": act_run(act, verb), "script_sha256": script_sha(a["script"]), "args": [act, verb, repo, content]},
+        "executor": {"name": act, "run": act_run(act, verb), "script_sha256": script_sha(a["script"]), "args": [act, verb, repo, content],
+                     "checkout": checkout, "replaces": replaces, "bench": bench},
     }
     save_request(req, sid, ["alvo %s" % short_target(req)])
     v = VERB_ACTS[act]["verbs"][verb]
-    print("⏸ %s em %s · desfazer: %s — responda: pode rodar" % (v["does"], repo, v["undo"]))
+    where = ("%s o checkout %s" % ("vai rodar" if verb == "install" else "hoje roda", checkout)) if checkout else "a unit não diz que checkout roda"
+    print("⏸ %s%s em %s; %s%s · desfazer: %s%s — responda: pode rodar"
+          % ("[BANCADA: ONION_BATON_TIMER_TEST] " if bench else "", v["does"], repo, where, "; substitui o relógio atual" if replaces else "",
+             v["undo"], " (o relógio anterior não volta sozinho)" if replaces else ""))
     return 0
 
 

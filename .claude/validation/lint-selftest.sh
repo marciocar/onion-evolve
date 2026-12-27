@@ -80255,12 +80255,12 @@ run_baton_timer_one_touch_selftests() {
 printf '%s\n' "$*" >> "${BPT_LOG}"
 on="${BPT_STATE}/.on"
 case " $* " in
-  *" is-active "*) if [ -n "${BT_LAG:-}" ] && [ -e "${BPT_STATE}/.lag" ]; then rm -f "${BPT_STATE}/.lag"; echo active
+  *" is-active "*) if [ -n "${BT_MUTE:-}" ]; then :; elif [ -n "${BT_LAG:-}" ] && [ -e "${BPT_STATE}/.lag" ]; then rm -f "${BPT_STATE}/.lag"; echo active
     elif [ -f "${on}" ]; then echo active; else echo inactive; fi ;;
   *" is-enabled "*) case "${BT_ENABLED:-}" in mute) ;; no) echo disabled ;; *) if [ -f "${on}" ]; then echo enabled; else echo not-found; fi ;; esac ;;
   *" enable --now "*) : > "${on}" ;;
   *" disable --now "*) rm -f "${on}"; : > "${BPT_STATE}/.lag" ;;
-  *" start "*) [ -n "${BT_NOSNAP:-}" ] || printf 'at=x\nrc=0\n' > "${BPT_STATE}/pulse-latest.meta" ;;
+  *" start "*) [ -n "${BT_NOSNAP:-}" ] || printf 'at=x\nrc=%s\ndegraded=y\n' "${BT_SNAPRC:-0}" > "${BPT_STATE}/pulse-latest.meta" ;;
   *" show "*) echo 0 ;;
 esac
 exit 0
@@ -80274,9 +80274,10 @@ BT_SC
     cp "${S}" "${h}/repo/ops/baton-pulse-timer.sh"; cp "${E}" "${h}/repo/.claude/utils/approval/one_touch.py"; cp "${H0}" "${h}/repo/.claude/hooks/"
     printf '    --pr-census) PRC=1 ;;\n' > "${h}/repo/.claude/validation/baton-pulse.sh"; : > "${h}/log"; : > "${h}/cc/projects/p/${SID}.jsonl"
     "${G[@]}" -C "${h}/repo" init -q -b main && "${G[@]}" -C "${h}/repo" remote add origin git@github.com:onion-bancada/core.git
-    "${G[@]}" -C "${h}/repo" add -A && "${G[@]}" -C "${h}/repo" commit -q --no-verify -m x
+    "${G[@]}" -C "${h}/repo" add -A && "${G[@]}" -C "${h}/repo" commit -q --no-verify -m x && _bt_main
   }
-  _bt_env() { env HOME="${h}/home" TMPDIR="${h}/tmp" XDG_CONFIG_HOME="${h}/cfg" XDG_STATE_HOME="${h}/xdg" CLAUDE_CONFIG_DIR="${h}/cc" \
+  _bt_main() { "${G[@]}" -C "${h}/repo" update-ref refs/remotes/origin/main HEAD; }      # o que está commitado vira a origin/main
+  _bt_env() { env ONION_BATON_TIMER_TEST="${BT_MARK-1}" HOME="${h}/home" TMPDIR="${h}/tmp" XDG_CONFIG_HOME="${h}/cfg" XDG_STATE_HOME="${h}/xdg" CLAUDE_CONFIG_DIR="${h}/cc" \
     BPT_REPO="${h}/repo" BPT_STATE="${h}/state" BPT_CALLS="${h}/calls" BPT_LOG="${h}/log" BPT_UNIT_PATH="${sb}/py" "$@"; }
   _bt() { # argumentos do ato → out, rc, com o log do systemctl zerado antes
     : > "${h}/log"; rc=0
@@ -80317,11 +80318,18 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
 
   # ── o caminho feliz ──
   _bt_h1() { _bt_new; _bt install --one-touch-request
-    [ "${rc}" = 0 ] && _bt_quiet && [ ! -e "$(_bt_unit)" ] && [[ "$(tail -n1 <<< "${out}")" == "⏸ liga o relógio"*"desfazer: uninstall — responda: pode rodar" ]] || return 1
+    [ "${rc}" = 0 ] && _bt_quiet && [ ! -e "$(_bt_unit)" ] && [[ "$(tail -n1 <<< "${out}")" == "⏸ [BANCADA: ONION_BATON_TIMER_TEST] liga o relógio"*"; vai rodar o checkout ${h}/repo · desfazer: uninstall — responda: pode rodar" ]] || return 1
     _bt_word; grep -qF "Rode agora: bash ${h}/repo/ops/baton-pulse-timer.sh install --one-touch." <<< "${out}" || return 1
     _bt install --one-touch; [ "${rc}" = 0 ] && grep -qF "PROVADO: state=on" <<< "${out}" && [ -f "$(_bt_unit)" ] && [ "$(_bt_rows)" = 1 ]; }
   _btcase "(o1) install: pedido, palavra, efeito e prova" _bt_h1 \
-    S 's/^    \[ "\$MODE" != request \] \|\| one_touch_request$/    :/' "o pedido depois do ensaio"
+    S 's/^    \[ "\$MODE" != request \] \|\| one_touch_request$/    :/' "o pedido depois do ensaio" \
+    E 's/^    where = .*$/    where = ""/' "o checkout na linha do pedido" E 's/"\[BANCADA: ONION_BATON_TIMER_TEST\] " if bench else ""/""/' "a marca de bancada na linha do pedido"
+  _bt_h3() { _bt_new; _bt install --apply; _bt install --one-touch-request; [ "${rc}" = 0 ] && grep -qF "; substitui o relógio atual · desfazer: uninstall (o relógio anterior não volta sozinho)" <<< "${out}" || return 1
+    sed -i 's#^WorkingDirectory=.*#WorkingDirectory=/outro/checkout#' "$(_bt_unit)"; _bt uninstall --one-touch-request; grep -qF "; hoje roda o checkout /outro/checkout ·" <<< "${out}"; }
+  _btcase "(o1b) a linha diz que substitui o relógio atual, e no uninstall qual checkout roda hoje" _bt_h3 \
+    S 's/then old=true; fi$/then :; fi/' "dizer que substitui" S 's/^  if \[ "\$CMD" = uninstall \]; then co=.*$/  if false; then :/' "ler o checkout da unit gravada"
+  _bt_h4() { _bt_new; _bt_arm install || return 1; BT_SNAPRC=3 _bt install --one-touch; [ "${rc}" = 0 ] && grep -qF "PROVADO com medição degradada (rc 3)" <<< "${out}"; }
+  _btcase "(o1c) retrato com rc 3: PROVADO com medição degradada, rc 0" _bt_h4 S '/^  \[ "\$CMD" != install \] \|\| \[ "\$mrc" = 0 \]/d' "o rc do retrato"
   _bt_h2() { _bt_new; _bt install --apply; [ "${rc}" = 0 ] || return 1; _bt uninstall --one-touch-request
     [ "${rc}" = 0 ] && _bt_quiet && [ -f "$(_bt_unit)" ] || return 1; _bt_word
     grep -qF "baton-pulse-timer.sh uninstall --one-touch" <<< "${out}" || return 1
@@ -80334,7 +80342,7 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
   _btcase "(o3) sem pedido, o --one-touch recusa" _bt_n1 \
     S "${NOVERIFY}"'; s/^(  o=.*--outcome used\)") \|\| no .*$/\1/' "verify e consume"
   _bt_n2() { _bt_new; _bt install --one-touch-request; _bt install --one-touch; _bt_refused "não há autorização viva"; }
-  _btcase "(o3b) pedido sem a palavra, o --one-touch recusa" _bt_n2
+  _btcase "(o3b) pedido sem a palavra, o --one-touch recusa" _bt_n2 S "${NOVERIFY}"'; s/^(  o=.*--outcome used\)") \|\| no .*$/\1/' "verify e consume"
   _bt_v1() { _bt_new; _bt_arm install || return 1; _bt_json approvals 'r["expires_at"]="2026-01-01T00:00:00Z"'; _bt install --one-touch; _bt_refused "venceu"; }
   _btcase "(o4) palavra vencida recusa" _bt_v1 E 's/^        if time\.time\(\) > parse_utc\(appr\["expires_at"\]\):$/        if False:/' "o prazo de 10 min"
   _bt_v2() { _bt_new; _bt install --one-touch-request; _bt_json requests 'r["created_at"]="2026-01-01T00:00:00Z"'; _bt_word
@@ -80346,8 +80354,18 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
   _bt_b1() { _bt_new; _bt install --apply; _bt_arm install || return 1; _bt uninstall --one-touch; _bt_refused "do verbo 'install'" && [ -f "$(_bt_unit)" ]; }
   _btcase "(o6) palavra do install não vale para o uninstall" _bt_b1 \
     E 's/^            if t\.get\("verb"\) != a\.get\("verb"\):$/            if False:/' "o verbo" S "${NOVERIFY}" "o veredito do verify"
-  _bt_s1() { _bt_new; _bt_arm install || return 1; echo "# outra versão" >> "${h}/repo/ops/baton-pulse-timer.sh"; _bt install --one-touch; _bt_refused "o executor mudou"; }
+  _bt_s1() { _bt_new; _bt_arm install || return 1; echo "# outra versão" >> "${h}/repo/ops/baton-pulse-timer.sh"; "${G[@]}" -C "${h}/repo" commit -qam y --no-verify; _bt_main; _bt install --one-touch; _bt_refused "o executor mudou"; }
   _btcase "(o7) script mudado depois do pedido recusa" _bt_s1 E 's/^        if \(req\.get\("executor"\) or \{\}\)\.get\("script_sha256"\) != .*$/        if False:/' "o sha do script"
+  _bt_s2() { local f="${h0}" ; _bt_new; echo "# da árvore" >> "${h}/repo/${f}"; "${G[@]}" -C "${h}/repo" commit -qam y --no-verify; _bt install --one-touch-request
+    _bt_refused "difere do de origin/main" && [ ! -e "${h}/xdg/onion/approvals/requests/${SID}.json" ] || return 1
+    _bt_new; _bt_arm install || return 1; echo "# da árvore" >> "${h}/repo/${f}"; "${G[@]}" -C "${h}/repo" commit -qam y --no-verify
+    _bt install --one-touch; _bt_refused "difere do de origin/main" && [ "$(_bt_rows)" = 0 ]; }
+  local h0=ops/baton-pulse-timer.sh
+  _btcase "(o7b) script fora de origin/main: não pede, não usa e não gasta" _bt_s2 S '/^  is_main "\$SELF" /d' "o script de origin/main"
+  h0=.claude/utils/approval/one_touch.py
+  _btcase "(o7c) motor fora de origin/main: não pede, não usa e não gasta" _bt_s2 S '/^  is_main "\$ENGINE" /d' "o motor de origin/main"
+  _bt_s3() { _bt_new; BT_MARK="" _bt install --one-touch-request; _bt_refused "BPT_* é só da bancada" || return 1; _bt_arm install || return 1; BT_MARK="" _bt install --one-touch; _bt_refused "BPT_* é só da bancada"; }
+  _btcase "(o7d) BPT_* sem a marca de bancada recusa no pedido e no uso" _bt_s3 S '/^\[ -z "\$MODE" \] \|\| \[ "\$BENCH" = 1 \]/d' "a recusa de BPT_*"
   _bt_c1() { _bt_new; _bt_arm install || return 1; echo "# outro medidor" >> "${h}/repo/.claude/validation/baton-pulse.sh"; "${G[@]}" -C "${h}/repo" commit -qam y --no-verify
     _bt install --one-touch; _bt_refused "mudou desde o pedido" || return 1
     "${G[@]}" -C "${h}/repo" reset -q --hard HEAD~1; _bt install --one-touch; _bt_refused "já foi usada"; }
@@ -80370,6 +80388,8 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
   _bt_p3() { _bt_new; _bt_arm install || return 1; BT_ENABLED=mute _bt install --one-touch; [ "${rc}" = 3 ] && grep -qF "DESCONHECIDO" <<< "${out}" || return 1
     _bt install --one-touch; _bt_refused "já foi usada"; }
   _btcase "(o11) leitura que não responde: DESCONHECIDO, e não se repete" _bt_p3 S '/^  elif \[ "\$same" = 2 \] && \[ -z "\$e" \]; then echo unknown$/d' "o estado unknown"
+  _bt_p5() { _bt_new; _bt install --apply; _bt_arm uninstall || return 1; BT_MUTE=1 _bt uninstall --one-touch; [ "${rc}" = 3 ] && grep -qF "DESCONHECIDO" <<< "${out}"; }
+  _btcase "(o11c) is-active mudo: DESCONHECIDO" _bt_p5 S '/^  case "\$a" in ""\|unknown\) echo unknown; return ;; esac$/d' "o ramo mudo do is-active"
   _bt_p4() { _bt_new; _bt install --apply; _bt_arm uninstall || return 1; BT_LAG=1 _bt uninstall --one-touch; [ "${rc}" = 3 ] && grep -qF "o ato saiu rc 1" <<< "${out}"; }
   _btcase "(o11b) o efeito acusa falha e a leitura diz que está certo: DESCONHECIDO" _bt_p4 S 's/^  \[ "\$rc" = 0 \] \|\| \{ echo "✗ RESULTADO: DESCONHECIDO: o ato saiu.*$/  :/' "o rc do efeito"
   _bt_k1() { _bt_new; _bt_arm install || return 1; BT_PRE="${sb}/kill" _bt install --one-touch 2>/dev/null
@@ -80380,19 +80400,28 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
   local EX
   _bt_f1() { local r; _bt_new; EX="${h}/repo/ops/baton-pulse-timer.sh"
     for r in "bash ${EX} install --one-touch ${MF}" "bash ${EX} install --apply" "bash ${EX} install --one-touch; id" "bash ${EX} uninstall --one-touch" "bash /tmp/baton-pulse-timer.sh install --one-touch" "bash ops/baton-pulse-timer.sh install --one-touch" ""; do
-      _bt_req request --act "${ACT}" --verb install --repo onion-bancada/core --content "$(printf 'a%.0s' {1..64})" --session "${SID}" --script "${EX}" --run "${r}"
+      _bt_req request --act "${ACT}" --verb install --repo onion-bancada/core --content "$(printf 'a%.0s' {1..64})" --session "${SID}" --script "${EX}" --checkout "${h}/repo" --run "${r}"
       [ "${rc}" = 1 ] && [ ! -e "${h}/xdg/onion/approvals/requests/${SID}.json" ] || { why="aceitou «${r}» · ${why}"; return 1; }; done; }
   _btcase "(o13) pedido à mão com outro comando, flag do maestro ou comando encadeado recusa" _bt_f1 E 's/^    if a\.get\("run", ""\) != act_run\(act, verb\):$/    if False:/' "a forma exata do comando"
   _bt_f2() { _bt_new; EX="${h}/repo/ops/baton-pulse-timer.sh"; cp "${EX}" "${h}/outro.sh"
-    _bt_req request --act "${ACT}" --verb install --repo onion-bancada/core --content "$(printf 'a%.0s' {1..64})" --session "${SID}" --script "${h}/outro.sh" --run "bash ${EX} install --one-touch"
+    _bt_req request --act "${ACT}" --verb install --repo onion-bancada/core --content "$(printf 'a%.0s' {1..64})" --session "${SID}" --script "${h}/outro.sh" --checkout "${h}/repo" --run "bash ${EX} install --one-touch"
     [ "${rc}" = 1 ] && grep -qF "não é o executor registrado" <<< "${out}"; }
   _btcase "(o13b) pedido com outro script recusa" _bt_f2 E 's/^    if os\.path\.realpath\(a\.get\("script", ""\)\) != .*$/    if False:/' "o executor registrado"
-  _bt_f3() { _bt_new; EX="${h}/repo/ops/baton-pulse-timer.sh"
-    _bt_req request --act "${ACT}" --verb restart --repo onion-bancada/core --content "$(printf 'a%.0s' {1..64})" --session "${SID}" --script "${EX}" --run "bash ${EX} restart --one-touch"; [ "${rc}" = 1 ] && grep -qF "verbo 'restart'" <<< "${out}" || return 1
-    _bt_req request --act deploy --session "${SID}" --script "${EX}" --run x; [ "${rc}" = 1 ] && grep -qF "não está na v1" <<< "${out}"; }
-  _btcase "(o13c) verbo ou ato fora da lista fechada recusa" _bt_f3 \
-    E 's/^    if act in OUT_OF_V1 or act not in ACT_POLICY:$/    if act not in ACT_POLICY and act not in OUT_OF_V1:/' "a recusa do ato fora da v1" \
-    E 's/^    if verb not in VERB_ACTS\[act\]\["verbs"\] or not repo/    if not repo/' "a lista de verbos"
+  # aqui o mutante tem de ACEITAR o pedido (rc 0 e o arquivo gravado), não cair por exceção
+  _bt_accept() { # $1=rótulo $2=trecho da recusa $3=sed -E do mutante; resto = argumentos do pedido (@H@ = a casa)
+    local label="$1" want="$2" m; shift 2; S="${S0}"; E="${E0}"; _bt_new; m="$1"; shift
+    _bt_req request "${@//@H@/${h}}" --session "${SID}"
+    if [ "${rc}" = 1 ] && grep -qF -- "${want}" <<< "${out}"; then record_pass "baton-timer-one-touch: ${label}"; else record_fail "baton-timer-one-touch: ${label}" "${why}"; fi
+    E="${sb}/acc${n}"; sed -E "${m}" "${E0}" > "${E}"; _bt_new; _bt_req request "${@//@H@/${h}}" --session "${SID}"
+    if [ "${rc}" = 0 ] && [ -f "${h}/xdg/onion/approvals/requests/${SID}.json" ]; then record_pass "baton-timer-one-touch: ${label} (MUT: sem a lista, o pedido é aceito)"
+    else record_fail "baton-timer-one-touch: ${label} (MUT)" "o mutante não aceitou: ${why}"; fi
+  }
+  _bt_accept "(o13c) verbo fora da lista fechada recusa" "verbo 'restart'" \
+    's/^    if verb not in VERB_ACTS\[act\]\["verbs"\] or not repo/    if not repo/; s/^    v = VERB_ACTS\[act\]\["verbs"\]\[verb\]$/    v = VERB_ACTS[act]["verbs"]["install"]/' \
+    --act "${ACT}" --verb restart --repo onion-bancada/core --content "$(printf 'a%.0s' {1..64})" --checkout @H@/repo --script @H@/repo/ops/baton-pulse-timer.sh --run "bash @H@/repo/ops/baton-pulse-timer.sh restart --one-touch"
+  _bt_accept "(o13d) ato fora da lista fechada recusa" "não está na v1" \
+    's/^    if act in OUT_OF_V1 or act not in ACT_POLICY:$/    if False:/; s/^    pol = ACT_POLICY\[act\]$/    pol = ACT_POLICY["merge"]/' \
+    --act deploy --repo onion-bancada/core --ref refs/heads/feat/x --sha cccccccccccccccccccccccccccccccccccccccc --pr 999 --script @H@/repo/ops/baton-pulse-timer.sh --run "bash @H@/repo/ops/pr-merge-verified.sh 999 --one-touch"
   _bt_f4() { _bt_new; _bt install --one-touch-request; _bt_json requests 'r["executor"]["run"]="bash x.sh '"${MF}"'"'; _bt_word
     grep -qF "Rode agora: bash ${h}/repo/ops/baton-pulse-timer.sh install --one-touch" <<< "${out}" && ! grep -qF -- "${MF}" <<< "${out}"; }
   _btcase "(o14) pedido regravado com outro comando: o hook só diz o canônico" _bt_f4 E 's/^        canon = act_run\(req\["act"\], verb\)$/        canon = req["executor"]["run"]/' "o comando canônico no hook"
@@ -80421,8 +80450,15 @@ r["hash"]=hashlib.sha256(json.dumps(r,sort_keys=True,separators=(",",":"),ensure
     _bt_word; grep -qF "Rode agora: bash ${P} 999 --one-touch" <<< "${out}" || return 1
     _bt install --one-touch; [ "${rc}" = 2 ] && _bt_quiet && [ "$(_bt_rows)" = 0 ] || return 1
     _bt_req verify "${T[@]}"; [ "${rc}" = 0 ] || return 1
+    # o merge vivo na fila: o relógio não pede, e o pedido e a palavra do merge ficam como estavam
+    _bt install --one-touch-request; _bt_refused "há outro pedido vivo nesta sessão (merge onion-bancada/core#999" || return 1
+    _bt_req verify "${T[@]}"; [ "${rc}" = 0 ] || return 1
+    # gasta a palavra do merge, a fila está livre; e a palavra do relógio não serve ao merge
+    _bt_req consume --session "${SID}" --pr 999 --outcome used; [ "${rc}" = 0 ] || return 1
     _bt_arm install || return 1; _bt_req verify "${T[@]}"; [ "${rc}" = 1 ]; }
-  _btcase "(o16) a palavra do merge segue igual, e a de um ato não serve ao outro" _bt_m1
+  _btcase "(o16) a palavra do merge segue igual, e a de um ato não serve ao outro" _bt_m1 \
+    E 's/^    if pending:$/    if False:/' "a recusa com outro ato na fila" E 's/ and numbered_dead\(approval_path\(sid\)\):$/ and False:/' "liberar a fila quando a palavra foi usada" \
+    E 's/^        if req\.get\("act"\) != a\.get\("act"\) or t\.get\("repo"\) != .*$/        if False \\/; s/^        if \(req\.get\("executor"\) or \{\}\)\.get\("script_sha256"\) != .*$/        if False:/' "o ato e o sha do script (a palavra do merge seria gasta pelo relógio)"
   rm -rf "${sb}"
 }
 _family run_baton_timer_one_touch_selftests
