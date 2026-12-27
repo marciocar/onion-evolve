@@ -368,6 +368,31 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **Leituras:** as mesmas do `work`. A rota não pergunta ao provider nem acorda os avisos: quem os mantém é a página que lê o `/api/state`.
   - **Limite:** o posto que só a lista viva conhece (sessão aberta depois do último retrato) aparece depois do primeiro `/api/state`;
     quem pede só esta rota o vê sem posto até o retrato seguinte.
+- **As entregas de hoje (`GET /api/work/deliveries`, SAC-1704).** Só com `--operator`, como a lista dos cards: sem ele, e na `--demo`, é
+  a rota desconhecida. Traz os PRs mesclados hoje nos repos dos postos da cena, todos, o mais novo antes.
+
+  ```json
+  {"rev": "…", "day": "2026-12-27", "utc_offset": "-03:00", "measured_at": "2026-12-27T17:31:44Z", "seats_known": true, "total": null,
+   "sources": [{"station": "sala/a", "status": "measured", "as_of": "2026-12-27T17:30:02Z", "age_s": 108, "total": 1, "reason": ""},
+               {"station": "sala/b", "status": "unmeasured", "as_of": null, "age_s": null, "total": null,
+                "reason": "o origin/main do checkout não pôde ser lido"}],
+   "items": [{"station": "sala/a", "number": 12, "title": "feat: exemplo (SAC-1)", "at": "2026-12-27T15:00:00Z",
+              "url": "https://github.com/…/pull/12", "card": "SAC-1"}]}
+  ```
+
+  - **De onde vem:** do `git log` de `origin/main` no checkout de cada posto, lido em segundo plano pelo bloco `work`. Sem rede, sem
+    GitHub e sem fetch: o merge feito no forge aparece depois do próximo fetch daquele checkout. Conta o «Merge pull request #N» e o
+    squash «título (#N)», como no `work`.
+  - **Hoje** é o dia de Brasília (UTC-3), de meia-noite a meia-noite, também com `BATON_TZ` em outro fuso. `measured_at` é a hora em
+    que o git foi lido; `as_of` e `age_s` dizem quando o `origin/main` do posto foi confirmado pela última vez.
+  - **O que falta** sai na fonte do posto, com o motivo e `total` null, e deixa null o `total` de fora: checkout ausente ou ilegível
+    (`unmeasured`), `origin/main` atrasado (`stale`), commit de hoje sem número de PR ou leitura cortada no teto (`degraded`). Os itens
+    lidos ficam. `seats_known: false` diz que um retrato não se leu e pode faltar posto.
+  - **`card`** (opcional) é o primeiro id citado no título, senão no ramo, com prefixo que as listas de cards conhecem. O `KG-<n>` é
+    numerado por repo: é o do repo da entrega.
+  - **`stations`** só sai com mais de um posto (dois postos do repo, ou dois checkouts do mesmo remoto), e aí `station` é null: a
+    entrega conta uma vez.
+  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"<posto>": N}}`. A forma está em `$defs.deliveries` do schema.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
   pt-BR em `view_reason`. O `error` vence o `empty`. O «carregando» é do visor (antes da 1ª resposta). Os visores ainda
@@ -865,7 +890,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 17 | SAC-1670 | — | só o PR de repo do maestro vira pedido; o repo nomeado e a parada por ordem valem sem esperar o retrato |
 | 18 | SAC-1692 | — | o card que cada sessão viva declara (`work_now.py`), no posto dela, com o campo `declared`; sem declaração, o posto diz «sem card declarado», e a vencida (24 h sem renovação) sai como `expired`, sem virar trabalho em curso |
 | 19 | SAC-1696 | — | a lista única dos cards abertos em `/api/work/cards`, com ou sem posto, só com `--operator` |
-| 20 | SAC-1704 | — | a etapa do ciclo (`stage`) em cada card da lista única |
+| 20 | SAC-1704 | — | a etapa do ciclo (`stage`) em cada card da lista única, e as entregas de hoje em `/api/work/deliveries` |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 

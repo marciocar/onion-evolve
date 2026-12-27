@@ -39,6 +39,7 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
   - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo;
   - a lista única dos cards abertos (`card_list`, SAC-1696) sai da mesma leitura e da mesma regra de posto, sem o corte por posto.
     Cada card leva `stage`, a etapa do ciclo (`cycle_stage`, SAC-1704), quando há ciclo gravado e ele se lê; senão o campo não sai.
+  - as entregas de hoje (`deliveries`, SAC-1704) saem do mesmo `git log`, sem o corte por posto e sem o GitHub.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
@@ -106,7 +107,8 @@ BL_READY_TYPES = ('backlog', 'unstarted', 'triage')
 WAIT_TITLE = re.compile(r'·\s*maestro\b|bloqueado (?:no|por)\b|\baguard(?:a|am|amos|ando|ar)\b|\besperando\b|janela\s+de\s+observa[cç][aã]o', re.I)
 WAIT_DECL = re.compile(r'^\s*(?:[-*]\s*)?(?:aguarda|espera|bloqueado (?:no|por)[^:\n]*|pr[ée]-?registro|janela\s+de\s+observa[cç][aã]o|gatilho)\s*:', re.I | re.M)
 
-MERGE_PR = re.compile(r"Merge pull request #([0-9]{1,9}) from ")
+MERGE_PR = re.compile(r"Merge pull request #([0-9]{1,9}) from (\S*)")
+BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))   # o dia das entregas, qualquer que seja o fuso da batuta
 CLOSED_TYPES = ("completed", "canceled")
 REMOTE = re.compile(r"(?:https?://(?:[^/@]*@)?|ssh://git@|git@)github\.com[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", re.ASCII)
 PR_REF = re.compile(r"([\w.-]+/[\w.-]+)#([0-9]{1,9})", re.ASCII)
@@ -393,7 +395,7 @@ def read_log(path, now):
         return None
     cells = out.split("\0")   # mensagem de commit não leva NUL: nenhum texto de fora abre registro novo
     records = [cells[i:i + 5] for i in range(0, len(cells) - 4, 5)]
-    merges, plain, slug, seen = [], 0, slug_of(path), set()
+    merges, plain, slug, seen, loose = [], 0, slug_of(path), set(), None
     for when, sha, parents, subject, body in records:
         merge, squash = MERGE_PR.match(subject), SQUASH_PR.fullmatch(subject)
         if merge:
@@ -401,15 +403,15 @@ def read_log(path, now):
         elif squash:
             number, title = squash.group(2), squash.group(1)
         elif len(parents.split()) > 1:   # merge feito à mão, sem PR
-            number, title = None, subject
+            number, title, loose = None, subject, max(loose or 0, int(when))
         else:
-            plain += 1
+            plain, loose = plain + 1, max(loose or 0, int(when))   # `loose` é a hora do mais novo sem número de PR
             continue
         ref = pr_url(slug, number) if slug and number else sha
         if (number or sha) not in seen:   # dois commits com o número do mesmo PR são um merge; o log traz o mais novo antes
             seen.add(number or sha)
-            merges.append({"ref": ref, "at": int(when), "title": title})
-    return {"merges": merges, "plain": plain, "full": len(records) >= LOG_MAX, "fetched": _updated(path, common.strip(), slug), "slug": slug}
+            merges.append({"ref": ref, "at": int(when), "title": title, "number": number and int(number), "branch": merge.group(2) if merge else ""})
+    return {"merges": merges, "plain": plain, "loose": loose, "full": len(records) >= LOG_MAX, "fetched": _updated(path, common.strip(), slug), "slug": slug}
 
 
 def _safe_log(path, now):
@@ -532,9 +534,10 @@ class Cycles:
             st = os.stat(path)
             key = (st.st_ino, st.st_mtime_ns, st.st_size)
             with self.lock:
-                if self.memo.get(card, (None,))[0] != key:
-                    self.memo[card] = key, cycle_stage(json.loads(_read(path)[1]), card)
-                return self.memo[card][1]
+                had = self.memo.get(card)
+                if not (had and had[0] == key):   # a chave inteira: o motor troca o arquivo, e o tamanho pode ser o mesmo
+                    had = self.memo[card] = key, cycle_stage(json.loads(_read(path)[1]), card)
+                return had[1]
         except (OSError, *calls.BAD_JSON):
             return None
 
@@ -686,6 +689,12 @@ def seats_of(scene, result, reads=None, notes=None):
     return seats, split, mirrors, remote
 
 
+def spots_of(scene, result, seats, split):
+    """{repo: [postos]}: o repo com dois postos conta nos dois."""
+    return {**{repo: [seat[0]] for repo, seat in seats.items()},
+            **{repo: sorted({f[0] for f in calls.places_of(repo, scene, result)} | {s for s, _ in away_of(repo, scene, result)}) for repo in split}}
+
+
 def labels_of(scene, seats, core, paths, result, mirrors=None, guess=False, reads=None):
     """({rótulo: [repos]}, o owners.tsv foi lido?, [rótulos em conflito]), pela regra do pulso: a linha do owners.tsv vence os derivados.
 
@@ -830,6 +839,78 @@ def list_age(as_of, now):
     return None if as_of is None else max(0, int(now - _dt.datetime.fromisoformat(as_of.replace("Z", "+00:00")).timestamp()))
 
 
+# ── as entregas de hoje (SAC-1704) ──
+def cited(prefixes, *texts):
+    """O primeiro card que os textos citam, de um prefixo que as listas de cards conhecem (o UTF-8 não é um), ou None."""
+    known = "|".join(sorted(map(re.escape, prefixes), key=len, reverse=True))
+    for text in texts:
+        if m := re.search(rf"(?<![A-Za-z0-9])({known})-([1-9][0-9]{{0,8}})(?![0-9])", text, re.I) if known else None:
+            return f"{next(p for p in prefixes if p.lower() == m.group(1).lower())}-{m.group(2)}"
+    return None
+
+
+def deliveries(scene, result, reader, now=None, notes=None):
+    """Os PRs mesclados hoje, dia de Brasília, nos repos dos postos: {"rev", "day", "utc_offset", "measured_at", "seats_known", "sources", "items", "total"}.
+
+    Só o git desta máquina, pela leitura em segundo plano que o bloco `work` já faz: nem rede, nem GitHub, nem fetch. Uma fonte por
+    posto. O que falta nela é dito em `reason` e deixa em null o total dela e o de fora: nunca um zero que não se mediu.
+    """
+    now = now if now is not None else time.time()
+    try:
+        out = _deliveries(scene, result, reader, now, notes)
+    except Exception:  # noqa: BLE001  (como no card_list: a falha nunca passa por «nada foi entregue»)
+        out = {"measured_at": None, "seats_known": False, "sources": [], "items": [], "total": None}
+    out = {"day": _dt.datetime.fromtimestamp(now, BRASILIA).strftime("%Y-%m-%d"), "utc_offset": "-03:00", **out}
+    seen = [out["day"], out["seats_known"], [(s["station"], s["status"], s["reason"], s["total"]) for s in out["sources"]], out["items"], out["total"]]
+    return {"rev": hashlib.sha256(json.dumps(seen, sort_keys=True).encode()).hexdigest()[:32], **out}
+
+
+def _deliveries(scene, result, reader, now, notes):
+    slow, why = reader.slow()
+    start = _dt.datetime.fromtimestamp(now, BRASILIA).replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+    reads, stations, found = SeatReads(), {}, {}
+    seats, split, _, _ = seats_of(scene, result, reads, notes)
+    for repo, spots in spots_of(scene, result, seats, split).items():
+        for station in spots:
+            stations.setdefault(station, []).append(repo)
+    today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
+    lists = [p[3] for p in provider_parts(reader.core, reader.files, today)] + [slow and slow["local"]]
+    prefixes = {c["ref"].rpartition("-")[0] for part in lists if part for c in part["cards"]} - {""}
+    sources = []
+    for station, repos in sorted(stations.items()):
+        gaps, stamps, stale, mine, read = [], [], False, set(), 0
+        for repo in repos:
+            log = slow["logs"].get(repo) if slow else None
+            if not log:
+                gaps.append(why or ("o origin/main do checkout não pôde ser lido" if repo in slow["logs"] else "nenhum checkout nesta máquina, no registro de posse"))
+                continue
+            read += 1
+            state = _aged(log["fetched"], now)[0] if log["fetched"] is not None else "stale"
+            stale = stale or state == "stale"
+            stamps += [log["fetched"]] if log["fetched"] is not None else []
+            gaps += ["origin/main sem atualização há pouco"] if state == "stale" else ["relógio adiantado"] if state == "degraded" else []
+            gaps += ["commit sem número de PR"] if (log["loose"] or 0) >= start else []
+            gaps += [f"mais de {LOG_MAX} commits em 24 h"] if log["full"] else []
+            for m in log["merges"]:
+                if m["number"] and start <= m["at"] < start + DAY_S:
+                    key = m["ref"] if log["slug"] else (repo, m["number"])   # dois checkouts do mesmo remoto são o mesmo PR
+                    found.setdefault(key, (m, log["slug"], set()))[2].add(station)
+                    mine.add(key)
+        sources.append({"station": station, "status": "unmeasured" if not read else "stale" if stale else "degraded" if gaps else "measured",
+                        "as_of": pulse._iso(min(stamps)).replace("+00:00", "Z") if stamps else None, "age_s": _aged(min(stamps), now)[1] if stamps else None,
+                        "total": None if gaps else len(mine), "reason": "; ".join(dict.fromkeys(gaps))})
+    items = []
+    for m, slug, spots in found.values():
+        card = cited(prefixes, m["title"], m["branch"])
+        items.append({"station": min(spots) if len(spots) == 1 else None, "number": m["number"], "title": _clean(m["title"], calls.LABEL_MAX),
+                      "at": pulse._iso(m["at"]).replace("+00:00", "Z"), "url": m["ref"] if slug else None,
+                      **({"stations": sorted(spots)} if len(spots) > 1 else {}), **({"card": card} if card else {})})
+    items.sort(key=lambda i: (i["at"], i["number"], i["url"] or ""), reverse=True)
+    whole = not reads.bad and bool(sources) and all(s["total"] is not None for s in sources)
+    return {"measured_at": pulse._iso(slow["at"]).replace("+00:00", "Z") if slow else None, "seats_known": not reads.bad, "sources": sources,
+            "items": items, "total": len(items) if whole else None}
+
+
 def _list_source(name, reads, asked, failed, now):
     """(fonte, está inteira?) de uma fonte da lista: `reads` são as (hora, leitura) que há, de `asked` pedidas."""
     if not reads:
@@ -877,8 +958,7 @@ class Places:
         self.reads, self.reader = SeatReads(), reader
         reads = self.reads
         seats, split, mirrors, remote = seats_of(scene, result, reads, notes)
-        self.spots = {repo: [seat[0]] for repo, seat in seats.items()}
-        self.spots.update({repo: sorted({f[0] for f in calls.places_of(repo, scene, result)} | {s for s, _ in away_of(repo, scene, result)}) for repo in split})
+        self.spots = spots_of(scene, result, seats, split)
         wide = {**seats, **{repo: (None, ids[0], ids) for repo, ids in split.items()}}
         self.remote, self.repos = remote, {}
         labels, _, clash = labels_of(scene, wide, core, slow["paths"], result, mirrors, reads=reads)
