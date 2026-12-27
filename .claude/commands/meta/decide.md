@@ -106,7 +106,8 @@ conta as quatro classes. A classe só sai onde a medição a prova; a **pista de
 4. **PERGUNTAR** com `AskUserQuestion`. Uma rodada por vez. **Antes**, reserve cada pergunta pela chave do
    nó (cláusula 3 da [doutrina da batuta](../common/prompts/baton-doctrine.md)):
    `bash .claude/utils/orchestration/maestro-ask.sh claim <repo>#<NODE_ID> --owner <sessão>`. Para a
-   resposta pela tela 3D fechar a reserva, some `--question "…" --options "A|B"`. Com rc 3 a pergunta
+   resposta pela tela 3D fechar a reserva, some `--question "…" --options-file <json>` (cláusula 12 da doutrina), ou
+   `--options "A|B"` quando não há efeito a dizer. Com rc 3 a pergunta
    já tem dona viva noutra sessão: não pergunte, leve o id a ela. O censo já marca essa linha como
    `outro-dono`; a dona é o id da sessão (`CLAUDE_CODE_SESSION_ID`, ou `--self <id>`), e a sua reserva sai `faço-eu`. Selado o nó, feche com `release <chave> --owner <sessão>`.
 5. **SELAR** (cláusulas 5 a 7), resposta a resposta, **antes** da rodada seguinte, sempre pelo selador

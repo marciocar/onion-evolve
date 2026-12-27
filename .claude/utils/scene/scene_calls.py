@@ -21,7 +21,7 @@ Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.sc
   - `id` é opaco: HMAC com sal. Um hash simples de «repo#número» se adivinha por tentativa. No servidor o sal é o do arquivo
     call-id-salt (0600, na pasta do censo), e o mesmo pedido mantém o id depois de reiniciar (KG-vps-612). Sem poder usar o
     arquivo, o servidor diz isso no stderr e usa um sal do processo, como este comando sempre faz: aí o id não dura. O id da
-    pergunta sai do texto dela e de quantas vezes a chave já fechou: muda se o texto ou as opções mudam, e se ela é solta e
+    pergunta sai do texto dela, das opções (rótulo, efeito, recomendada e card) e de quantas vezes a chave já fechou: muda se o texto ou as opções mudam, e se ela é solta e
     refeita; renovar só o prazo não o muda. O da visão pública é outro, e não fecha nada (session_signal.py answer);
   - a visão pública é o PADRÃO: sem `label`, sem estação gerada pelo discover (o id dela é o nome do repo) e com a outra
     máquina como `machine-1`. A do operador (`--operator`) leva os três. O `since` do PR sai arredondado à hora na pública:
@@ -57,7 +57,8 @@ import scene_lint  # noqa: E402
 
 ASK_TOOL = os.path.join(HERE, "..", "orchestration", "maestro-ask.sh")
 LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")   # a regra única de «sessão viva»
-ASK_HEADER = ["key", "owner", "session", "since", "deadline", "state", "question"]
+ASK_LIST = ("list", "--tsv", "--options")
+ASK_HEADER = ["key", "owner", "session", "since", "deadline", "state", "options", "question"]
 ASK_STATES = {"viva": "open", "vencida": "unconfirmed"}
 # O cabeçalho do decide-census.sh --tsv --measure; a bancada compara os dois. Mudou lá, muda aqui no mesmo PR.
 CENSUS_HEADER = ["kind", "ref", "origin", "label", "state", "via", "options", "incoming", "actor", "action", "hint", "ask", "since"]
@@ -156,7 +157,7 @@ def ask_dir():
 
 
 def closures():
-    """As perguntas já fechadas, em ordem: (chave, pergunta) de cada linha «fechada» do resolved.log. OSError se ele não se lê."""
+    """As perguntas já fechadas, em ordem: (chave, pergunta, opções) de cada linha «fechada» do resolved.log. OSError se ele não se lê."""
     try:
         fd = os.open(os.path.join(ask_dir(), "resolved.log"), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
@@ -165,12 +166,20 @@ def closures():
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError("not a regular file")
         rows = [ln.rstrip("\n").split("\t") for ln in fh]
-    return [(r[2], r[4]) for r in rows if len(r) > 4 and r[1] == "fechada"]
+    return [(r[2], r[4], r[6] if len(r) > 6 else "") for r in rows if len(r) > 4 and r[1] == "fechada"]
 
 
-def ask_ref(key, question, closed):
-    """O que identifica uma pergunta: a chave, o texto com as opções e quantas vezes a chave já tinha fechado."""
-    return json.dumps([key, question, closed])
+def ask_ref(key, question, closed, options=""):
+    """O que identifica uma pergunta: a chave, o texto, quantas vezes a chave já tinha fechado e, se há, as opções estruturadas."""
+    return json.dumps([key, question, closed] + ([options] if options else []))
+
+
+def read_choices(raw):
+    """{"options": [{key, label, effect}], "recommended"?, "card"?} da reserva, ou {} sem opções estruturadas.
+
+    ValueError se fora da forma: quem julga é a régua do claim, no `list --options`, que manda `invalid` no lugar do JSON.
+    """
+    return json.loads(raw) if raw else {}
 
 
 def wait_dir():
@@ -207,9 +216,9 @@ def read_asks(now):
     if not os.access(ask_dir(), os.R_OK | os.X_OK):
         return _source("ask", "unmeasured", "o registro de perguntas não pode ser aberto"), []
     try:
-        run = subprocess.run(["bash", ASK_TOOL, "list", "--tsv"], capture_output=True, timeout=10)
+        run = subprocess.run(["bash", ASK_TOOL, *ASK_LIST], capture_output=True, timeout=10)
         rows = _rows(run.stdout.decode("utf-8"), ASK_HEADER) if run.returncode == 0 else None
-        closed = collections.Counter(key for key, _ in closures())
+        closed = collections.Counter(row[0] for row in closures())
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError):
         rows = None
     if rows is None:
@@ -220,7 +229,12 @@ def read_asks(now):
         if state is None or not ISO_RE.fullmatch(r["since"]) or not ISO_RE.fullmatch(r["deadline"]):
             bad += 1
             continue
-        items.append({"kind": "ask", "ref": ask_ref(r["key"], r["question"], closed[r["key"]]), "repo": r["key"].partition("#")[0], "since": r["since"], "state": state,
+        try:
+            choices = read_choices(r["options"])
+        except ValueError:
+            bad += 1
+            continue
+        items.append({**choices, "kind": "ask", "ref": ask_ref(r["key"], r["question"], closed[r["key"]], r["options"]), "repo": r["key"].partition("#")[0], "since": r["since"], "state": state,
                       "label": clean(r["question"], LABEL_MAX) or clean(r["key"], LABEL_MAX)})   # a pergunta sem a chave: ela não diz nada a quem responde
     status, reason = ("degraded", f"{bad} pergunta(s) fora da forma") if bad else ("measured", "")
     return _source("ask", status, reason, pulse._iso(now), 0), items
@@ -895,6 +909,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                "since": it["since"], "state": it["state"]}
         if operator:
             out["label"] = it["label"]
+            out.update({k: it[k] for k in ("options", "recommended", "card") if k in it})   # só a pergunta com opções estruturadas os tem (SAC-1691)
         elif it["kind"] == "merge" and it["since"]:
             out["since"] = it["since"][:14] + "00:00Z"
         items.append(out)

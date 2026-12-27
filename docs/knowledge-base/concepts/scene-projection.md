@@ -469,6 +469,38 @@ pelo id. São dois tipos:
   pergunta sem `--options`, 10 recado vencido, 4 registro ou log que não se lê ou não se grava. O `#` muda se o texto ou as
   opções mudam e se a pergunta é solta e refeita; renovar só o prazo não o muda. O `#` da visão pública (sem `--operator`)
   não fecha nada. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
+- **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
+  recomendada:
+
+  ```json
+  {"card": "SAC-9", "recommended": "publish-now", "options": [
+    {"key": "publish-now", "label": "Publicar já", "effect": "Sai hoje, sem a revisão"},
+    {"key": "wait", "label": "Esperar", "effect": "Sai amanhã, depois da revisão"}]}
+  ```
+
+  São de 2 a 4 opções, cada uma com efeito. O rótulo vai até 40 caracteres, o efeito até 200 e a pergunta até 300, sem
+  controle nem invisível. A `key` é única, em minúsculas, dígitos e hífen, até 64; ausente, sai do rótulo («Só leitura» dá
+  `so-leitura`), e colisão é recusada. `recommended` é a `key` de uma opção. O rótulo não leva `«»`, `|`, colchete nem
+  «(Recomendado)», que a tela acrescenta. `card` e `recommended` são opcionais, e campo a mais é recusado (rc 2). Na visão do
+  operador, o item `ask` ganha `options`, na ordem do arquivo, `recommended` e `card`:
+
+  ```json
+  {"id": "528dae4ede0075d1", "kind": "ask", "station": "sessions/hub", "since": "2026-12-27T15:00:00Z", "state": "open",
+   "label": "Quando publicar?", "card": "SAC-9", "recommended": "publish-now", "options": [
+     {"key": "publish-now", "label": "Publicar já", "effect": "Sai hoje, sem a revisão"},
+     {"key": "wait", "label": "Esperar", "effect": "Sai amanhã, depois da revisão"}]}
+  ```
+
+  - **Ausência:** sem opções estruturadas, nenhum dos três sai. A visão pública nunca os leva. O leitor que recusa campo
+    desconhecido precisa aceitar os três **antes** de alguém usar o `--options-file`.
+  - **Republique a cena antes de usar:** a cena servida tem de rodar este código. A antiga mostra a pergunta sem as opções, e a
+    resposta dela é recusada (rc 6), porque o `#` dela não as cobre.
+  - **2ª linha mexida à mão,** fora da forma que o `claim` grava: a fonte `ask` degrada, a pergunta não sai na cena e o `answer` a
+    recusa. A dona ainda a fecha com o `release`.
+  - **Resposta:** `#<id do pedido>` na 1ª linha e, na seguinte, a `key` da opção ou o rótulo (na mesma linha, depois de um espaço, também vale). O `#` cobre a pergunta, as keys, os
+    rótulos, os efeitos, a recomendada, o card e a ordem: mudou um deles, a resposta antiga é recusada.
+  - **Onde fica:** na 2ª linha do arquivo da reserva, que some com ela. No fechamento, vai à 7ª coluna do `resolved.log`.
+    Renovar ou assumir sem `--question` mantém as opções; com pergunta nova, valem só as novas.
 - **Limites do `answer`:** quem apaga o `resolved.log` zera a conta que separa uma pergunta da anterior de mesmo texto. O sal com
   outro nome apontando para ele (hardlink), ou numa pasta aberta a outros usuários, é aceito sem aviso.
   - **Só a cena com `--operator` serve para responder.** O `#` das outras não fecha nada.

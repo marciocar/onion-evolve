@@ -480,6 +480,7 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `items[].since` | na pergunta, quando foi reservada; no PR, a última atividade dele (`updatedAt`), ou `null`. Na visão pública, a do PR sai arredondada à hora, para baixo. Na sessão, desde quando ela espera, ou `null` sem registro |
 | `items[].state` | `open`, ou `unconfirmed` na pergunta com o prazo vencido e na sessão em que o registro e a lista discordam |
 | `items[].label` | **só** com `--operator`. O padrão é a visão pública, sem `label`. Na pergunta é só o texto dela (a chave, se não há texto): quem responde usa o `id` |
+| `items[].options`, `items[].recommended`, `items[].card` | **só** com `--operator` e só na pergunta reservada com `--options-file`; sem isso, o campo não sai. `options` tem de 2 a 4 `{key, label, effect}`, `recommended` é a `key` de uma delas, e o `label` do item não as repete. Forma e resposta em [scene-projection.md](scene-projection.md) (SAC-1691) |
 
 - **A frase «nada espera você» exige todas as fontes `measured` e zero item.** Fora disso, diga o que não foi medido.
 - **Fonte velha mantém os itens:** é o último conhecido, com a hora em `at`.
