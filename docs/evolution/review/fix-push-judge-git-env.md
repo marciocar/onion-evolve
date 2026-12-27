@@ -2,7 +2,8 @@
 branch: fix/push-judge-git-env
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 307321043b6fba0c86d73949c90b57877c7e978052e51fc9fbfe002a9438580d
+reviewed_code_sha256: ccf398ba82269b47b4f1861d13048b7e9d1d6d054f01f4ba53ac585c999920ef
 reviewed_head: 342ebb6ffe641e476f83ed9f908a2c6ca07a2157
 findings_total: 11
 findings_real: 11
