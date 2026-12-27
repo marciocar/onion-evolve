@@ -102,7 +102,7 @@ if path:
     card, options, effects = doc.get("card"), [r["label"] for r in rows], [r["effect"] for r in rows]
     if "card" in doc and not (type(card) is str and len(card) <= 64 and re.fullmatch("[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+", card)): sys.exit("o card tem a forma SAC-1")
     if any(not e or len(e) > 200 or e != " ".join(e.split()) for e in effects): sys.exit("cada efeito tem de 1 a 200 caracteres, sem espaço nas pontas ou duplo")
-    if not "".join(effects).isprintable() or hidden.search(question + "".join(effects)): sys.exit("há caractere de controle ou invisível")
+    if not "".join(effects).isprintable() or hidden.search(question + "".join(effects)): sys.exit("há caractere de controle ou invisível; o emoji com seletor de variação, como ⚠️, também conta: tire-o")
     if any(re.search("[«»|]|\\(recomendad[oa]\\)", o.casefold()) for o in options): sys.exit("rótulo sem «», sem | e sem (Recomendado), que a tela acrescenta")
     bare = lambda t: "".join(c for c in unicodedata.normalize("NFKD", t).lower() if not unicodedata.combining(c))
     keys = [r["key"] if "key" in r else re.sub("[^a-z0-9]+", "-", bare(r["label"])).strip("-") for r in rows]
@@ -113,7 +113,7 @@ if path:
     if len(question) > 300 or re.search(r"\[opções: [^\[\]]+\]$", question): sys.exit("a pergunta passa de 300, ou já traz opções no texto")
 if not 2 <= len(options) <= 9: sys.exit("são de 2 a 9, separadas por |")
 if any(not o or len(o) > 40 or o != o.strip() or "  " in o or "[" in o or "]" in o for o in options): sys.exit("cada uma tem de 1 a 40 caracteres, sem colchete, espaço nas pontas ou espaço duplo")
-if not (question + "".join(options)).isprintable() or hidden.search("".join(options)): sys.exit("há caractere de controle ou invisível")
+if not (question + "".join(options)).isprintable() or hidden.search("".join(options)): sys.exit("há caractere de controle ou invisível; o emoji com seletor de variação, como ⚠️, também conta: tire-o")
 if len({unicodedata.normalize("NFKC", o).casefold() for o in options}) != len(options): sys.exit("há opção repetida")
 if not path and len(question + " [opções: " + " | ".join(options) + "]") > 300: sys.exit("a pergunta com elas passa de 300, e a tela as cortaria")
 if path:
