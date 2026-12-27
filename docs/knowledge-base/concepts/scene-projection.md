@@ -308,6 +308,28 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   (sem `q=0`) e corpo de 256 bytes ou mais, o corpo vai comprimido, com ETag próprio (sufixo `-gz`) e `Vary:
   Accept-Encoding`. O `/api/state` segue `no-store` e sem ETag: o polling condicional dele é o `?sig=`.
 - **Atalho.** `/index3d.html` responde 301 para `/3d`, com a query, para o link antigo não dar 404.
+- **A lista única dos cards (`GET /api/work/cards`, SAC-1696).** Só com `--operator`: sem ele, e na `--demo`, a resposta é a de rota
+  desconhecida, byte a byte, e nada é lido. Traz todos os cards abertos do provider e do armazém local (`kg`), com ou sem posto,
+  com ou sem dono; o card local que já subiu sai uma vez, pelo id do provider.
+
+  ```json
+  {"rev": "…", "as_of": "2026-12-27T17:24:24Z", "total": 1, "truncated": false,
+   "sources": [{"id": "linear", "status": "measured", "as_of": "2026-12-27T17:24:24Z"},
+               {"id": "kg", "status": "measured", "as_of": "2026-12-27T17:31:44Z"}],
+   "items": [{"ref": "SAC-1", "title": "[core] exemplo", "state": "in_progress", "priority": 2, "station": "sala/posto",
+              "since": "2026-12-27T15:00:00Z", "url": "https://linear.app/…"}]}
+  ```
+
+  - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
+  - **`station`:** o mesmo do `/api/state`, também para o card que a sessão declarou. Com mais de um posto, `station` é o primeiro e
+    `stations` traz todos; com um só, `stations` não sai. A lista de sessões vivas é lida em segundo plano: até a primeira leitura
+    chegar, o card declarado fica no posto do dono do título.
+  - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https` no endereço do provider ativo; senão `null`.
+  - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
+    leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura mais velha.
+  - **`total`** é `null` quando falta, falhou ou veio em parte alguma leitura; `truncated` diz que o teto cortou a lista do provider.
+  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N}}`. A hora da leitura não muda a `rev`.
+  - **Leituras:** as mesmas do `work`. A rota não pergunta ao provider nem acorda os avisos: quem os mantém é a página que lê o `/api/state`.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
   pt-BR em `view_reason`. O `error` vence o `empty`. O «carregando» é do visor (antes da 1ª resposta). Os visores ainda
@@ -791,6 +813,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 16 | KG-vps-746 | #2050 | o estado das sessões pela lista viva, em segundos, só com `--operator` |
 | 17 | SAC-1670 | — | só o PR de repo do maestro vira pedido; o repo nomeado e a parada por ordem valem sem esperar o retrato |
 | 18 | SAC-1692 | — | o card que cada sessão viva declara (`work_now.py`), no posto dela, com o campo `declared`; sem declaração, o posto diz «sem card declarado», e a vencida (24 h sem renovação) sai como `expired`, sem virar trabalho em curso |
+| 19 | SAC-1696 | — | a lista única dos cards abertos em `/api/work/cards`, com ou sem posto, só com `--operator` |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 
