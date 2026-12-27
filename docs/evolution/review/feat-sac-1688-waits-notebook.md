@@ -2,7 +2,8 @@
 branch: feat/sac-1688-waits-notebook
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 33f3553bcaa866dd3457dd646ffc1ad289b1b1502bdcb3ee25b30977a2cca84c
+reviewed_code_sha256: 3d38869a5d7812279acaa064deef8839d854687c6149485624c12cec24c5224e
 reviewed_head: 553c201ce6325f16f81cd934727a9470a131dae0
 findings_total: 10
 findings_real: 10
