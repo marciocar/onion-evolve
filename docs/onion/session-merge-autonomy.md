@@ -1,6 +1,6 @@
 # Autonomia de merge das sessões — o que cada sessão faz sozinha e o que sobra ao maestro
 
-> **Versão**: 1.0.0 | **Última atualização**: 2026-11-29 | **Categoria**: Operação do core (core-only)
+> **Versão**: 1.1.0 | **Última atualização**: 2026-12-27 | **Categoria**: Operação do core (core-only)
 > Cada sessão do ecossistema abre o próprio PR, julga se está ok, mergeia e testa o que subiu. O PR que
 > muda guarda, inclusive o que muda a própria catraca, também é dela, quando um refutador isolado aprova e
 > o CI está verde. O merge deixa um registro no PR para o maestro revisar depois. A palavra dele continua
@@ -13,9 +13,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-11-29 |
-| **Última Atualização** | 2026-11-29 |
+| **Última Atualização** | 2026-12-27 |
 | **Categoria** | Operação do core (core-only: não viaja aos adotantes) |
 | **Origem** | Decisão do maestro de 2026-11-29 («Livres, com refutador isolado»), card SAC-574 |
 | **Grafo** | `docs/onion/graph/coordenacao-selos-arquivo-2026-11.kg.yaml` (decisão `D_SESSION_AUTONOMY_GUARD_MERGE_1129`, ligada a `D_SESSIONS_MERGE_OWN_PRS_INCL_GUARD_1118`) |
@@ -97,7 +97,10 @@ refutador isolado aprovando**, o PR que pode **afrouxar**:
 - a dispensa de CI: o `ops/pr-merge-verified.sh` **inteiro**, porque ela mora nele e a busca por palavra não pegava
   mudança de lógica sem a palavra;
 - o que veta à sessão o `--maestro`, a `--dispensa` e o `--ci-inoperante`: o hook do MOAT
-  (`pretooluse-moat-gate.sh`) e a tabela de alvos (`ops/moat-targets.tsv`).
+  (`pretooluse-moat-gate.sh`) e a tabela de alvos (`ops/moat-targets.tsv`);
+- a maquinaria da aprovação e da batuta: a pasta `.claude/utils/approval/` inteira, o hook da palavra
+  (`userprompt-one-touch-approval.sh`), a guarda da concessão (`pretooluse-baton-grant-guard.sh`), o
+  `.claude/utils/orchestration/golden-baton.sh` e a lib que o arma (`lib/golden-baton-arm.sh`).
 
 Com isso, da catraca só o `members.yaml` (fora das linhas que ampliam) passa pela sessão com o refutador.
 

@@ -153,7 +153,7 @@ mesmo formato: `<estado>/acts/approval-<evento>-<UTC>.log`, cuja última linha �
   que toca a própria catraca, que antes só saía com `--maestro`. A autorização **substitui o `--maestro` só nisso**:
   não dispensa check, não declara CI inoperante e não abre repo alheio.
 - Desde 2026-11-29 (`D_SESSION_AUTONOMY_GUARD_MERGE_1129`) a palavra é **aceita, não exigida** no PR de guarda da
-  sessão do core: com o resíduo de refutador isolado (na catraca, aprovando ou curando, e julgado pelo script de
+  sessão do core, salvo na lista que a pede sempre (esta pasta inclusive, `docs/onion/session-merge-autonomy.md` (core-only)): com o resíduo de refutador isolado (na catraca, aprovando ou curando, e julgado pelo script de
   origin/main) a sessão mergeia sozinha e deixa o registro no PR para o maestro revisar depois
   (`docs/onion/session-merge-autonomy.md`, core-only).
 - Repo de **outro dono** (cliente) segue recusado **sempre**, mesmo com autorização viva.

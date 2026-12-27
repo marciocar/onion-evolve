@@ -32743,6 +32743,42 @@ GITF
   CR_FILES=".claude/hooks/pretooluse-moat-gate.sh docs/evolution/review/feat-x.md" \
     _crmm "(m1c2-MUT) sem o hook do MOAT na exceção, o PR que o neutraliza passaria só com o refutador — a lista é a causa" \
     's/|\\.claude\/hooks\/pretooluse-moat-gate\\.sh|ops\/moat-targets\\.tsv)\$/)$/' "${_pi}" 0 "catraca julgada" "${fc}"
+  # (wa) a maquinaria da aprovação e da batuta pede a palavra: um caso e um mutante por entrada da lista (o mutante tira
+  #      só aquela entrada, e o mesmo PR mergeia pela sessão)
+  local _wai _waf _wam
+  while IFS='~' read -r _wai _waf _wam; do
+    [ -n "${_wai}" ] || continue
+    CR_FILES="${_waf} docs/evolution/review/feat-x.md" \
+      _crs "(${_wai}) PR que só toca ${_waf} ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+    CR_FILES="${_waf} docs/evolution/review/feat-x.md" \
+      _crm "(${_wai}-MUT) sem a entrada na lista, o mesmo PR mergearia — a entrada é a causa" "${_wam}" "${_pi}" 0 "merged" "${fc}"
+  done <<'WAL'
+wa1~.claude/utils/approval/any-name.txt~/^_WORD_ONLY_RE=/s/|\\\.claude\/utils\/approval\/\.+//
+wa2~.claude/hooks/userprompt-one-touch-approval.sh~/^_WORD_ONLY_RE=/s/|\\\.claude\/hooks\/userprompt-one-touch-approval\\\.sh//
+wa3~.claude/hooks/pretooluse-baton-grant-guard.sh~/^_WORD_ONLY_RE=/s/|\\\.claude\/hooks\/pretooluse-baton-grant-guard\\\.sh//
+wa4~.claude/utils/orchestration/golden-baton.sh~/^_WORD_ONLY_RE=/s/|\\\.claude\/utils\/orchestration\/golden-baton\\\.sh//
+wa5~.claude/hooks/lib/golden-baton-arm.sh~/^_WORD_ONLY_RE=/s/|\\\.claude\/hooks\/lib\/golden-baton-arm\\\.sh//
+WAL
+  # (wa6) a renomeação para fora da lista conta pelo nome ANTIGO, que a leitura dos arquivos do PR já traz
+  local _waj='[{"filename":"docs/moved.py","previous_filename":".claude/utils/approval/one_touch.py","status":"renamed"},{"filename":"docs/evolution/review/feat-x.md","status":"added","patch":""}]'
+  CR_JSON="${_waj}" _crs "(wa6) PR que renomeia um arquivo da lista para fora ⇒ pede a palavra" 1 "segue com a palavra do maestro" "${fc}" "${_pi}"
+  CR_JSON="${_waj}" _crm "(wa6-MUT) lendo só o nome novo, a renomeação mergearia — o nome antigo é a causa" \
+    's/\.\[\] | \.filename, (\.previous_filename \/\/ empty)/.[].filename/' "${_pi}" 0 "merged" "${fc}"
+  # (wa7) caminho parecido não casa: pasta irmã com o mesmo começo, sufixo depois do nome e prefixo antes do caminho
+  local _wan=".claude/utils/approval-notes/a.md .claude/utils/orchestration/golden-baton.sh.md docs/.claude/utils/approval/a.md docs/evolution/review/feat-x.md"
+  CR_FILES="${_wan}" _crs "(wa7) PR que só toca caminhos parecidos ⇒ mergeia sem a palavra" 0 "merged" "${fc}" "${_pi}"
+  CR_FILES="${_wan}" _crm "(wa7-MUT) sem a barra da pasta na entrada, a pasta irmã pediria a palavra — a barra é a causa" \
+    '/^_WORD_ONLY_RE=/s/utils\/approval\/\.+/utils\/approval.+/' "${_pi}" 1 "segue com a palavra do maestro" "${fc}"
+  # (wa8) o golden-baton.sh é guarda pela linha fecho da tabela de alvos
+  local _wag="${REPO_ROOT}/ops/review/guard-paths.sh" _wat="${REPO_ROOT}/ops/moat-targets.tsv" _warc=0
+  bash "${_wag}" --files-from - --targets "${_wat}" <<< ".claude/utils/orchestration/golden-baton.sh" >/dev/null 2>&1 || _warc=$?
+  if [ "${_warc}" -eq 0 ]; then record_pass "pr-merge-verified: (wa8) o golden-baton.sh é guarda pela linha fecho"
+  else record_fail "pr-merge-verified: (wa8)" "guard-paths rc=${_warc}"; fi
+  grep -v $'^fecho\tscript\t\.claude/utils/orchestration/golden-baton\.sh\t' "${_wat}" > "${d}/wa8.tsv"; _warc=0
+  bash "${_wag}" --files-from - --targets "${d}/wa8.tsv" <<< ".claude/utils/orchestration/golden-baton.sh" >/dev/null 2>&1 || _warc=$?
+  if cmp -s "${_wat}" "${d}/wa8.tsv"; then record_fail "pr-merge-verified: (wa8-MUT)" "a âncora do mutante sumiu"
+  elif [ "${_warc}" -eq 1 ]; then record_pass "pr-merge-verified: (wa8-MUT) sem a linha fecho, ele deixa de ser guarda — a linha é a causa"
+  else record_fail "pr-merge-verified: (wa8-MUT)" "esperava rc=1, veio rc=${_warc}"; fi
   CR_FILES="docs/evolution/federation/members.yaml docs/evolution/review/feat-x.md" \
     _crmm "(m1-rec-MUT) sem a chamada do registro, o merge sai sem registro" \
     's/^\[ "\${OT_LIVE}" -eq 1 \] || _autonomous_guard_record "\${JUDGED_HEAD}"$/:/' "${_pi}" 0 "catraca julgada" "${fc}"
@@ -32949,6 +32985,16 @@ PYAGE
   rm -f "${fc}/ops/pmv-baton-mut.sh"
   OT_FILES="ops/x.sh docs/evolution/review/feat-x.md" _otrun "${fc}" "${_pi}" --maestro --baton
   _otcase "(bt2) --maestro --baton em PR de guarda fora da catraca ⇒ mergeia" 0 "pela batuta"
+  # (bt4) a pasta da aprovação inteira é da maquinaria que a batuta não mescla
+  OT_FILES=".claude/utils/approval/one_touch.py docs/evolution/review/feat-x.md" _otrun "${fc}" "${_pi}" --maestro --baton
+  _otcase "(bt4) --maestro --baton em PR que toca o one_touch.py ⇒ recusa" 1 "toca a catraca ou a batuta"
+  sed '/^_baton_paths() {/s/utils\/approval\/\.+/utils\/approval\/baton_grant\\.py/' "${_pi}" > "${fc}/ops/pmv-baton-mut.sh"
+  if cmp -s "${_pi}" "${fc}/ops/pmv-baton-mut.sh"; then record_fail "pr-merge-verified: (bt4-MUT)" "a âncora do mutante sumiu"
+  else
+    OT_FILES=".claude/utils/approval/one_touch.py docs/evolution/review/feat-x.md" _otrun "${fc}" "${fc}/ops/pmv-baton-mut.sh" --maestro --baton
+    _otcase "(bt4-MUT) com a entrada estreitada, o caso deixa de recusar — a pasta é a causa" 0 "pela batuta"
+  fi
+  rm -f "${fc}/ops/pmv-baton-mut.sh"
   _otrun "${fc}" "${_pi}" --baton; _otcase "(bt3) --baton sem --maestro ⇒ recusa" 1 "só acompanha o --maestro"
   # (ot1) o pedido: uma linha, ato + repo + PR + sha curto, «responda: pode rodar», sem merge
   _otrun "${fc}" "${_pi}" --one-touch-request

@@ -238,6 +238,7 @@ delega	script	ops/slack-persona.sh	@rootcopy=/usr/local/lib/onion-ops	--apply,st
 fecho	script	.claude/hooks/co-evolution-inbox-check.sh	-
 fecho	script	.claude/utils/approval/one_touch.py	-
 fecho	script	.claude/utils/approval/baton_grant.py	-
+fecho	script	.claude/utils/orchestration/golden-baton.sh	-
 fecho	script	.claude/utils/adopt/emit-eol-gitattributes.sh	-
 fecho	script	.claude/utils/adopt/regen-ssot-projections.sh	-
 fecho	script	.claude/utils/adopt/vendor-manifest.sh	-
