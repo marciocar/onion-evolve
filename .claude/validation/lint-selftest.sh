@@ -78198,7 +78198,7 @@ BP_AY
   _bp_bg() { local a; a="$(_bpcfg "$1" --tsv)"; BP_WHY="$(grep -E '^gap' <<< "${a}" | tr '\t' ' ' | tr '\n' '|')"
     grep -q "^gap${T}.*pasta de config declarada .*cfg-ausente ausente: a pasta declarada não existe" <<< "${a}"; }
   _bpcase "(bg) pasta de config declarada ausente é lacuna nomeada" \
-    "    if not os.path.isdir(cdr): gaps.append(" "    if not os.path.isdir(cdr) and False: gaps.append(" _bp_bg
+    "    if not os.path.isdir(cdr): lists_ok = False; gaps.append(" "    if not os.path.isdir(cdr) and False: lists_ok = False; gaps.append(" _bp_bg
   # (bh) o mesmo processo visto pela lista padrão E pela da pasta declarada (o pulso rodando com CLAUDE_CONFIG_DIR igual
   #      a ela) entra uma vez: sem «mesmo checkout» nem «dois terminais» para um processo só (achado da revisão isolada)
   local cdup="${sb}/cfg-dup"; mkdir -p "${cdup}" "${sb}/state-dup" "${sb}/proc-dup/$$"
