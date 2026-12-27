@@ -10,12 +10,16 @@ Três partes, no molde das bancadas do task manager: CASOS; CÓPIA LIMPA verde; 
 que o caso dela reprove. Última linha com as contagens; rc 0 ou 1. `--only a,b` roda só esses casos, sem mutante.
 """
 import json
+import fcntl
+import importlib.util
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
+import time
 
 import yaml
 
@@ -130,20 +134,22 @@ class World:
             json.dump(db, fh)
 
     def exec(self, cmd, cwd=None, drop=(), env=None):
-        more = env or {}
-        env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_"))}
-        env.update({"TASK_MANAGER_PROVIDER": self.provider, "TM_ENV_FILE": os.path.join(self.base, "nao-existe.env"),
-                    "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": os.path.join(self.base, "state"), "FAKE_DB": self.db,
-                    "TM_CARD_NODES_ROOT": self.nodes, "KG_TASKS_ROOT": os.path.join(self.base, "kgstore"),
-                    "TM_LOCAL_ROOT": os.path.join(self.base, "local"), **more})
-        for k in drop:
-            env.pop(k, None)
-        p = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=120, cwd=cwd or self.repo)
+        p = subprocess.run(cmd, capture_output=True, text=True, env=self.environ(env, drop), timeout=120, cwd=cwd or self.repo)
         try:
             out = json.loads(p.stdout)
         except ValueError:
             out = p.stdout.strip()
         return p.returncode, out, p.stderr.strip()
+
+    def environ(self, more=None, drop=()):
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("LINEAR_", "TM_", "CLICKUP_", "KG_TASKS", "ONION_"))}
+        env.update({"TASK_MANAGER_PROVIDER": self.provider, "TM_ENV_FILE": os.path.join(self.base, "nao-existe.env"),
+                    "LC_ALL": "C.UTF-8", "XDG_STATE_HOME": os.path.join(self.base, "state"), "FAKE_DB": self.db,
+                    "TM_CARD_NODES_ROOT": self.nodes, "KG_TASKS_ROOT": os.path.join(self.base, "kgstore"),
+                    "TM_LOCAL_ROOT": os.path.join(self.base, "local"), **(more or {})})
+        for k in drop:
+            env.pop(k, None)
+        return env
 
     def run(self, *args, env=None):
         if args[:1] == ("item.create",) and "--origin" not in args:
@@ -363,6 +369,91 @@ def c_declare_fails(tm=None):
     return "" if "não gravei que SAC-1" in err and len(err.splitlines()) == 1 else f"aviso esperado em uma linha: {err[:300]}"
 
 
+def module(w, name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(w.tm, name + ".py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def c_declare_fifo(tm=None):
+    """Registro que é FIFO, com e sem quem escreva, ou link: o status.transition sai igual, sem prender."""
+    w = World(tm)
+    w.new()
+    cmd = ["timeout", "20", "bash", os.path.join(w.tm, "tm.sh"), "status.transition", "SAC-1", "In Progress"]
+    want = w.exec(cmd, env={"CLAUDE_CODE_SESSION_ID": ""})
+    w.exec(cmd, env={"CLAUDE_CODE_SESSION_ID": SID})
+    path = os.path.join(w.base, "state", "onion", "work-now", SID + ".json")
+    with open(path, "rb") as fh:
+        good = fh.read()
+    os.rename(path, path + ".bom")
+    os.symlink(path + ".bom", path)
+    got = [w.exec(cmd, env={"CLAUDE_CODE_SESSION_ID": SID})]
+    linked = os.path.islink(path)
+    os.unlink(path)
+    os.mkfifo(path)
+    got.append(w.exec(cmd, env={"CLAUDE_CODE_SESSION_ID": SID}))
+    fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        os.write(fd, good)
+        got.append(w.exec(cmd, env={"CLAUDE_CODE_SESSION_ID": SID}))
+    finally:
+        os.close(fd)
+    if want[0] != 0 or any(g[:2] != want[:2] for g in got):
+        return f"o registro que não é arquivo mudou o rc ou a saída: {[(g[0], g[1] == want[1]) for g in got]}"
+    if not linked or os.path.isfile(path) or any("não gravei que SAC-1" not in g[2] for g in got):
+        return f"o que não é arquivo comum foi aceito ou trocado: {[g[2][:120] for g in got]}"
+    return ""
+
+
+def c_declare_wait(tm=None):
+    """A trava presa por outro: a resposta sai antes da espera, e o teto de 1 s vale para as duas escritas e para o sync inteiro."""
+    w = World(tm)
+    w.new()
+    w.run("status.transition", "SAC-1", "In Progress", env={"CLAUDE_CODE_SESSION_ID": SID})
+    lock = os.open(os.path.join(w.base, "state", "onion", "work-now", ".lock"), os.O_RDWR)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    try:
+        p = subprocess.Popen(["bash", os.path.join(w.tm, "tm.sh"), "status.transition", "SAC-1", "In Progress"], cwd=w.repo,
+                             env=w.environ({"CLAUDE_CODE_SESSION_ID": SID}), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        p.stdout.read1(1 << 16)
+        t0 = time.monotonic()
+        p.stdout.read()
+        gap, rc = time.monotonic() - t0, p.wait()
+    finally:
+        os.close(lock)
+    if rc != 0 or not 0.7 <= gap < 2.5:
+        return f"da resposta ao fim passaram {gap:.2f} s (espera-se perto de 1), rc {rc}"
+    cn, seen = module(w, "card-node"), []
+
+    class Work:
+        def declare(self, session, ref, via, until=None):
+            seen.append(until)
+
+        def clear(self, session, ref, until=None):
+            seen.append(until)
+    cn.sibling, old = lambda path: Work(), os.environ.get("CLAUDE_CODE_SESSION_ID")
+    os.environ["CLAUDE_CODE_SESSION_ID"], t0 = SID, time.monotonic()
+    try:
+        cn.declare_now("SAC-1", "started", "KG-1")
+        cn.declare_now("SAC-1", "completed", "KG-1")
+    finally:
+        os.environ.pop("CLAUDE_CODE_SESSION_ID") if old is None else os.environ.update(CLAUDE_CODE_SESSION_ID=old)
+    if len(seen) != 4 or None in seen or seen[0] != seen[1] or seen[2] != seen[3] or seen[3] > t0 + 1.5:
+        return f"as duas escritas não dividem um teto de 1 s: {[s and round(s - t0, 2) for s in seen]}"
+    qf, waits, clock = module(w, "quota-fallback"), [], [0.0]
+
+    def spend(cmd, **kw):
+        if "rename" in cmd:
+            waits.append(float(cmd[cmd.index("--wait") + 1]) if "--wait" in cmd else 3.0)
+            clock[0] += 0.6
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    qf.subprocess, qf.time = types.SimpleNamespace(run=spend, DEVNULL=-3), types.SimpleNamespace(monotonic=lambda: clock[0])
+    for n in (1, 2, 3):
+        qf.adopt_node(f"SAC-{n}", f"KG-{n}")
+    return "" if waits == [1.0, 0.4, 0.0] else f"o sync não soma a espera entre os cards: {waits}"
+
+
 def c_declare_sync(tm=None):
     """O card local que sobe leva a declaração para o id remoto."""
     w = World(tm)
@@ -406,6 +497,11 @@ def c_depends(tm=None):
     a, b = (k.run("item.read", x)[1]["dependencies"] for x in ("KG-1", "KG-2"))
     k.new("C")
     none = k.run("item.read", "KG-3")[1]["dependencies"]
+    with open(os.path.join(k.base, "kgstore", "cards", "kg-2.kg.yaml"), "w", encoding="utf-8") as fh:
+        fh.write("{torto")
+    gap = k.run("item.read", "KG-3")[1]["dependencies"]["recorded"]
+    if gap is not None or k.run("item.read", "KG-1")[1]["dependencies"]["recorded"] is not True:
+        return f"card ilegível no armazém: recorded devia ser null onde nada se achou: {gap}"
     if rc or (*dep, "KG-2") not in k.edges("KG-1", os.path.join(k.base, "kgstore")) or \
             a != {"depends_on": ["KG-2"], "needed_by": [], "recorded": True} or \
             b != {"depends_on": [], "needed_by": ["KG-1"], "recorded": True} or \
@@ -453,6 +549,15 @@ def c_work_now(tm=None):
         kept = fh.read()
     if rc != 1 or kept != "{torto":
         return "registro ilegível tem de recusar, sem apagar o que estava lá"
+    late = "a-ultima-sessao"      # na ordem dos nomes, o registro torto do SID vem depois; o da outra ponta também tem de trocar
+    last = "z-ultima-sessao"
+    wn("set", "KG-9", sid=late), wn("set", "KG-9", sid=last)
+    rc, _, err = wn("rename", "KG-9", "SAC-9")
+    if rc != 1 or SID not in err or [now_of(w, s) for s in (late, last)] != [[("SAC-9", "repo", "manual")]] * 2:
+        return f"o registro torto de uma sessão parou a troca das outras: rc {rc} {now_of(w, late)} {now_of(w, last)} ({err[:200]})"
+    if [wn("set", "SAC-1", "--wait", x)[0] for x in ("4", "-1", "x")] != [2, 2, 2]:
+        return "--wait fora de 0 a 3 foi aceito"
+    wn("clear", "--all", sid=late), wn("clear", "--all", sid=last)
     if wn("clear", "--all")[0] != 0 or sorted(os.listdir(os.path.dirname(path))) != [".lock"]:
         return "clear --all não limpou, ou sobrou temporário"
     return ""
@@ -693,6 +798,8 @@ CASES = [
     ("close", "status.transition fecha, reabre e cancela o nó", c_close),
     ("declare", "status.transition declara e tira o card da sessão (SAC-1692)", c_declare),
     ("declarefail", "declaração que falha: rc e saída iguais, aviso de uma linha", c_declare_fails),
+    ("declarefifo", "registro que é FIFO ou link: mesmo rc, mesma saída, sem prender", c_declare_fifo),
+    ("declarewait", "trava presa: a resposta sai antes, e a espera soma no máximo 1 s", c_declare_wait),
     ("declaresync", "o card local que sobe leva a declaração ao id remoto", c_declare_sync),
     ("depends", "link.create: DEPENDS_ON no nó de quem depende, e dependencies nos dois sentidos no kg", c_depends),
     ("worknow", "work_now.py: refs estritas, since que fica, KG por repo, registro torto preservado", c_work_now),
@@ -741,12 +848,22 @@ MUTANTS = [
     ("fechar não tira", CN, "        elif state in CLOSED or", "        elif False or", "declare"),
     ("voltar à fila não tira", CN, ' or state in OPEN_TYPES.split(","):\n            work', ":\n            work", "declare"),
     ("falha da declaração sobe", CN, "    except Exception as exc:  # noqa: BLE001 — cortesia", "    except KeyError as exc:  # cortesia", "declarefail"),
-    ("sync sem o id remoto", QF, 'work, "rename", key, ident]', 'work, "list"]', "declaresync"),
+    ("sync sem o id remoto", QF, '"rename", key, ident,', '"rename", key, key,', "declaresync"),
     ("dependência sem aresta", CN, 'if rc == 0 and how in ("blocks", "blocked_by")', "if False", "depends"),
     ("aresta do lado errado", CN, '(a, b) if how == "blocked_by" else (b, a)', '(b, a) if how == "blocked_by" else (a, b)', "depends"),
     ("sem nó, calado", CN, "is None:\n                cure", "is False:\n                cure", "depends"),
     ("kg troca os lados", KGA, 'for t in ("blocked_by", "blocks"))', 'for t in ("blocks", "blocked_by"))', "depends"),
-    ("kg diz gravada sem nada", KGA, '"needed_by": by, "recorded": bool(on or by)}', '"needed_by": by, "recorded": True}', "depends"),
+    ("kg diz gravada sem nada", KGA, '"needed_by": by, "recorded": True if on or by else False if whole else None}', '"needed_by": by, "recorded": True}', "depends"),
+    ("kg diz que leu tudo", KGA, "else False if whole else None}", "else False}", "depends"),
+    ("FIFO prende", WN, " | os.O_NONBLOCK", "", "declarefifo"),
+    ("FIFO vale registro", WN, "if stat.S_ISREG(os.fstat(fd).st_mode) else None", "", "declarefifo"),
+    ("link vale registro", WN, " | os.O_NOFOLLOW", "", "declarefifo"),
+    ("resposta depois da espera", CN, "    sys.stdout.flush()      # a resposta", "    # a resposta", "declarewait"),
+    ("cada escrita com a sua espera", CN, "work.clear(session, given, until)", "work.clear(session, given, time.monotonic() + 1.0)", "declarewait"),
+    ("espera de 3 s no automático", CN, "until = time.monotonic() + 1.0", "until = time.monotonic() + 3.0", "declarewait"),
+    ("a espera ignora o teto recebido", WN, " if until is None else until\n        while", "\n        while", "declarewait"),
+    ("sync sem soma", QF, "rename_left = max(0.0, rename_left - (time.monotonic() - t0))", "pass", "declarewait"),
+    ("uma sessão torta para o rename", WN, "        except (Fail, OSError) as exc:\n            failed", "        except KeyError as exc:\n            failed", "worknow"),
     ("ref frouxa", WN, "    if not REF_RE.fullmatch(ref):", "    if not REF_RE.match(ref):", "worknow"),
     ("sessão frouxa", WN, '    if not SESSION_RE.fullmatch(session or ""):', "    if not session:", "worknow"),
     ("renovar troca o since", WN, "old.update(renewed_at=now", "old.update(since=now, renewed_at=now", "worknow"),

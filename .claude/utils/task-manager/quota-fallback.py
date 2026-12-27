@@ -499,15 +499,19 @@ def with_local_children(local, remote, verb, args):
     data = json.loads(r.stdout)
     ident = data.get("identifier") if verb == "item.read" else data.get("parent")
     try:
+        on_disk = local.on_disk()[0]
         cards = local.cards()
+        lost = bool(set(on_disk) - set(cards))
     except (Fail, OSError, ValueError) as e:     # o armazém local com defeito não derruba a leitura do remoto
         say(f"lacuna: não li as subtarefas locais pendentes ({e})")
-        return replay(r)
+        cards, lost = {}, True
     keys = {k for k, (_, e) in cards.items() if e.get("remote") == ident}
     kids = [{"identifier": c["identifier"], "title": c["title"], "state": c["state"], "local": True, "pending_sync": True}
             for c, e in cards.values() if not e.get("remote") and (c.get("parent") or {}).get("identifier") in keys]
     deps = data.get("dependencies") if verb == "item.read" else None
     linked = isinstance(deps, dict) and pending_dependencies(cards, ident, deps)
+    if lost and isinstance(deps, dict) and deps["recorded"] is False:
+        deps["recorded"], linked = None, True      # o card local que não se leu pode ter a relação
     box = data.get("hierarchy") if verb == "item.read" else data
     if not isinstance(box, dict) or not (kids or linked):     # item.read --lean não traz a hierarquia
         return replay(r)
@@ -899,6 +903,9 @@ def link(local, remote, args):
     return 0
 
 
+rename_left = 1.0      # segundos que o sync inteiro ainda pode esperar pelo registro de card das sessões
+
+
 def adopt_node(ident, key):
     """O card subiu: o id remoto ganha o nó, com as arestas do grafo local (SAC-1244). Falha do nó não desfaz o envio."""
     r = subprocess.run(["python3", "-I", "-B", os.path.join(HERE, "card-node.py"), "adopt", ident, "--from", key],
@@ -907,7 +914,10 @@ def adopt_node(ident, key):
         say(f"{ident} subiu sem nó no grafo: {r.stderr.strip()[:300]} (cura: card-node.py ensure {ident})")
     work = os.path.join(HERE, "work_now.py")     # a sessão que declarou o KG-<n> passa a declarar o id remoto (SAC-1692)
     if os.path.isfile(work):
-        subprocess.run(["python3", "-I", "-B", work, "rename", key, ident], stdout=subprocess.DEVNULL)
+        global rename_left
+        t0 = time.monotonic()
+        subprocess.run(["python3", "-I", "-B", work, "rename", key, ident, "--wait", f"{rename_left:.3f}"], stdout=subprocess.DEVNULL)
+        rename_left = max(0.0, rename_left - (time.monotonic() - t0))
 
 
 def waiting(e):

@@ -9,6 +9,7 @@ Uso, de qualquer repo da máquina, pelo caminho deste arquivo (a sessão é a do
   work_now.py clear <CARD>|--all [--session <id>]            tira; card que não estava lá sai rc 0
   work_now.py rename <KG-n> <CARD>                           o card local subiu: troca a ref em todas as sessões, neste repo
   work_now.py list [--json]                                  o que está gravado, de sessão viva ou não
+  --wait <0 a 3>   segundos de espera pela trava (padrão 3); quem chama sozinho passa no máximo 1
 
 Quem chama sozinho: o `tm.sh status.transition` (em andamento declara; concluído, cancelado ou de volta à fila tira), o
 engineer-cycle.sh (begin e advance declaram; done tira) e o `tm.sh sync` (rename). Falha aqui nunca muda o rc nem a saída deles.
@@ -26,6 +27,7 @@ import fcntl
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 import tempfile
@@ -34,7 +36,7 @@ import time
 SCHEMA = "onion.work-now/v1"
 REF_RE = re.compile(r"(?:[A-Z][A-Z0-9]{1,9}|KG-[a-z]{2,8})-[1-9][0-9]{0,8}")   # SAC-12, KG-12 ou KG-vps-12
 SESSION_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{7,63}")
-TIME_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
+TIME_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 VIA_RE = re.compile(r"[a-z][a-z0-9.:-]{0,39}")
 FIELDS = {"ref": REF_RE, "since": TIME_RE, "renewed_at": TIME_RE, "via": VIA_RE}
 LOCK_WAIT_S = 3.0
@@ -69,18 +71,24 @@ def parse(raw):
     """Os cards de um registro, ou None se a forma é outra: quem lê nunca toma arquivo torto por «sem card»."""
     try:
         cards = json.loads(raw)["cards"]
-        ok = all(isinstance(c["repo"], str) and all(p.fullmatch(c[k]) for k, p in FIELDS.items()) for c in cards)
-    except (ValueError, KeyError, TypeError, RecursionError):
+        ok = all(c["repo"].isprintable() and all(p.fullmatch(c[k]) for k, p in FIELDS.items()) for c in cards)
+        for c in cards:      # a data tem de existir: 2026-13-45 casa a expressão
+            datetime.datetime.fromisoformat(c["since"]), datetime.datetime.fromisoformat(c["renewed_at"])
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
     return cards if ok and isinstance(cards, list) else None
 
 
 def read(path):
+    """Os cards do registro em `path`; [] se não existe, Fail se não se lê. FIFO, link e pasta não prendem nem enganam."""
     try:
-        with open(path, "rb") as fh:
-            cards = parse(fh.read(1 << 20))
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
     except FileNotFoundError:
         return []
+    except OSError as exc:
+        raise Fail(f"registro ilegível: {path} ({exc.strerror})")
+    with os.fdopen(fd, "rb") as fh:
+        cards = parse(fh.read(1 << 20)) if stat.S_ISREG(os.fstat(fd).st_mode) else None
     if cards is None:
         raise Fail(f"registro ilegível: {path}")
     return cards
@@ -94,19 +102,20 @@ def repo_name():
 
 
 @contextlib.contextmanager
-def locked():
-    """Uma escrita por vez na pasta: os subagentes de uma sessão dividem o id dela."""
+def locked(until=None):
+    """Uma escrita por vez na pasta: os subagentes de uma sessão dividem o id dela. `until` (relógio monotônico) é o fim da
+    espera; quem faz duas escritas passa o mesmo às duas, e o teto vale para a soma."""
     os.makedirs(folder(), mode=0o700, exist_ok=True)
     os.chmod(folder(), 0o700)
     fd = os.open(os.path.join(folder(), ".lock"), os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
     try:
-        limit = time.monotonic() + LOCK_WAIT_S
+        limit = time.monotonic() + LOCK_WAIT_S if until is None else until
         while True:
             try:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
-                if time.monotonic() > limit:
+                if time.monotonic() >= limit:
                     raise Fail("outra escrita segura a trava do registro")
                 time.sleep(0.05)
         yield
@@ -133,13 +142,13 @@ def same(card, ref, repo):
     return card["ref"] == ref and (not ref.startswith("KG-") or card["repo"] == repo)
 
 
-def declare(session, ref, via):
+def declare(session, ref, via, until=None):
     path, repo = path_of(session), repo_name()
     check_ref(ref)
     if not VIA_RE.fullmatch(via):
         raise Fail(f"--via fora da forma: '{via[:40]}'", 2)
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    with locked():
+    with locked(until):
         cards = read(path)
         old = next((c for c in cards if same(c, ref, repo)), None)
         if old:
@@ -149,13 +158,13 @@ def declare(session, ref, via):
         write(path, session, repo, cards)
 
 
-def clear(session, ref=None):
+def clear(session, ref=None, until=None):
     path, repo = path_of(session), repo_name()
     if ref is not None:
         check_ref(ref)
-    if not os.path.exists(path):
+    if not os.path.lexists(path):
         return
-    with locked():
+    with locked(until):
         cards = read(path) if ref is not None else []
         write(path, session, repo, [c for c in cards if not same(c, ref, repo)])
 
@@ -168,17 +177,22 @@ def sessions():
     return [n[:-5] for n in names if n.endswith(".json") and SESSION_RE.fullmatch(n[:-5])]
 
 
-def rename(old, new):
+def rename(old, new, until=None):
+    """Troca a ref em todas as sessões. A sessão que falha sai no stderr, e as outras seguem; devolve quantas falharam."""
     check_ref(old), check_ref(new)
-    repo = repo_name()
+    repo, failed, until = repo_name(), 0, time.monotonic() + LOCK_WAIT_S if until is None else until
     for session in sessions():
         path = path_of(session)
-        with locked():
-            cards = read(path)
-            if not any(same(c, old, repo) for c in cards):
-                continue
-            kept = [c for c in cards if not same(c, new, repo)]
-            write(path, session, repo, [dict(c, ref=new) if same(c, old, repo) else c for c in kept])
+        try:
+            with locked(until):
+                cards = read(path)
+                if any(same(c, old, repo) for c in cards):
+                    kept = [c for c in cards if not same(c, new, repo)]
+                    write(path, session, repo, [dict(c, ref=new) if same(c, old, repo) else c for c in kept])
+        except (Fail, OSError) as exc:
+            failed += 1
+            print(f"work-now: a sessão {session} segue com {old}: {exc}", file=sys.stderr)
+    return failed
 
 
 def show(as_json):
@@ -199,7 +213,7 @@ def show(as_json):
 
 
 def main(argv):
-    opts, pos, i = {"--session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "--via": "manual"}, [], 1
+    opts, pos, i = {"--session": os.environ.get("CLAUDE_CODE_SESSION_ID", ""), "--via": "manual", "--wait": str(LOCK_WAIT_S)}, [], 1
     while i < len(argv):
         if argv[i] in opts and i + 1 < len(argv):
             opts[argv[i]] = argv[i + 1]
@@ -208,16 +222,19 @@ def main(argv):
             pos.append(argv[i])
         i += 1
     verb = argv[0] if argv else ""
+    if not re.fullmatch(r"[0-9]([.][0-9]{1,6})?", opts["--wait"]) or float(opts["--wait"]) > LOCK_WAIT_S:
+        raise Fail(f"--wait vai de 0 a {LOCK_WAIT_S:g} segundos", 2)
+    until = time.monotonic() + float(opts["--wait"])
     if verb == "set" and len(pos) == 1:
-        declare(opts["--session"], pos[0], opts["--via"])
+        declare(opts["--session"], pos[0], opts["--via"], until)
     elif verb == "clear" and len(pos) == 1:
-        clear(opts["--session"], None if pos[0] == "--all" else pos[0])
+        clear(opts["--session"], None if pos[0] == "--all" else pos[0], until)
     elif verb == "rename" and len(pos) == 2:
-        rename(*pos)
+        return 1 if rename(*pos, until) else 0
     elif verb == "list" and pos in ([], ["--json"]):
         show(bool(pos))
     else:
-        raise Fail("uso: work_now.py set <CARD> [--via <quem>] | clear <CARD>|--all | rename <KG-n> <CARD> | list [--json]   (--session <id> troca a sessão)", 2)
+        raise Fail("uso: work_now.py set <CARD> [--via <quem>] | clear <CARD>|--all | rename <KG-n> <CARD> | list [--json]   (--session <id> troca a sessão; --wait <s> a espera)", 2)
     return 0
 
 

@@ -202,9 +202,12 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 - **Dependência (SAC-1692):** «A depende de B» se grava só por `tm.sh link.create A B --type blocked_by` (ou, do outro
   lado, `B A --type blocks`): a relação vai ao provider e o nó de A ganha a aresta `DEPENDS_ON`. O `item.read` completo do
   `linear` e do `kg` devolve `dependencies: {depends_on, needed_by, recorded}`, com a que ainda espera o `sync`;
-  `recorded: false` quer dizer que ninguém registrou, nunca que o card não depende de nada.
+  `recorded: true` é há relação gravada; `false`, li tudo e ninguém registrou (nunca «não depende de nada»); `null`, não achei e a
+  leitura não foi completa. Limite: relação removida no provider não tira a aresta `DEPENDS_ON` do nó; quem quer saber a
+  dependência lê a relação (`dependencies`), não a aresta.
 - **Card da sessão (SAC-1692):** o `status.transition` declara no `work_now.py` o card que a sessão pôs em andamento, e o tira
-  quando ele fecha ou volta à fila; `work_now.py set|clear|list` faz o mesmo à mão.
+  quando ele fecha ou volta à fila; `work_now.py set|clear|list` faz o mesmo à mão. Limite: só se declara ref
+  da forma `SAC-12`, `KG-12` ou `KG-vps-12`; o id nativo do ClickUp (`86adfe9eb`) não se declara.
 - **Relações (KG-63, 2026-12-18):** `tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]`. No
   `kg`, a relação fica em `x_task.relations` do card de origem; o `item.read` devolve `relations` e `inverseRelations`, e
   o `item.list` devolve `relations`. O `--related` do `item.create` grava a relação `relates` além do texto no corpo

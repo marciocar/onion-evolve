@@ -1264,7 +1264,7 @@ def declare(st, verb):
     """O card do ciclo é o que esta sessão faz agora (SAC-1692): begin e advance declaram, done tira. Falha só avisa."""
     exe = os.environ.get('CYCLE_WORK_NOW') or os.path.join(HERE, '..', 'utils', 'task-manager', 'work_now.py')
     if not os.environ.get('CLAUDE_CODE_SESSION_ID') or not os.path.isfile(exe): return
-    try: subprocess.run([sys.executable, '-I', '-B', exe, verb, st['card']] + (['--via', 'cycle'] if verb == 'set' else []),
+    try: subprocess.run([sys.executable, '-I', '-B', exe, verb, st['card'], '--wait', '1'] + (['--via', 'cycle'] if verb == 'set' else []),
                         cwd=st['worktree'], stdout=subprocess.DEVNULL, timeout=15)
     except (OSError, subprocess.SubprocessError) as e: print(f'engineer-cycle: não gravei o card desta sessão ({type(e).__name__})', file=sys.stderr)
 

@@ -1045,6 +1045,37 @@ def c_link_local(tm=None):
     need(rc == 0 and len(w.lin.relations) == n, f"o 2º sync duplicou relação: {rels(w)}")
 
 
+def c_dependencies_gap(tm=None):
+    """`recorded` é null quando nada se achou e a leitura não foi completa: página a mais, issue nula, card local ilegível."""
+    def deps(ident):
+        rc, out, err = w.run("item.read", ident)
+        need(rc == 0, f"item.read {ident}: rc {rc} {err[:200]}")
+        return out["dependencies"]["recorded"], out["truncated"]["dependencies"]
+    w = World(tm, cap=2)
+    a, view = w.new("Remoto A")[1]["identifier"], w.lin.view
+    need(deps(a) == (False, False), f"lido por inteiro e sem nada: {deps(a)}")
+
+    def more(row):
+        out = view(row)
+        out["relations"] = {**out["relations"], "pageInfo": {"hasNextPage": True, "endCursor": "x"}}
+        return out
+    w.lin.view = more
+    need(deps(a) == (None, True), f"página a mais, sem achado: {deps(a)}")
+    w.lin.view = lambda row: {**view(row), "relations": None, "inverseRelations": None}
+    need(deps(a) == (None, True), f"relações nulas: {deps(a)}")
+    w.lin.view = view
+    k = w.new("Local que espera")[1]["identifier"]
+    need(deps(a) == (False, False), f"card local legível, sem relação: {deps(a)}")
+    hits = [os.path.join(d, n) for d, _, names in os.walk(w.state) for n in names if n == f"{k.lower()}.kg.yaml"]
+    need(len(hits) == 1, f"arquivo do card local: {hits}")
+    with open(hits[0], "w", encoding="utf-8") as fh:
+        fh.write("{torto")
+    need(deps(a)[0] is None, f"card local ilegível: {deps(a)}")
+    w.run("link.create", a, "SAC-1", "--type", "blocked_by")
+    w.lin.view = lambda row: more(row)
+    need(deps(a) == (True, True), f"o que se achou vale, mesmo com página a mais: {deps(a)}")
+
+
 def c_dependencies(tm=None):
     """SAC-1692: o item.read traz as dependências nos dois sentidos; a que espera o sync entra, a recusada não."""
     def deps(ident):
@@ -1617,6 +1648,7 @@ CASES = [
     ("pointspending", "estimate.points em card pendente é recusado: o sync não leva pontos (SAC-1592)", c_points_pending),
     ("cite", "depois do sync o id local (leitura e comentário) manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
+    ("dependsgap", "recorded null quando a leitura das relações não foi completa (SAC-1692)", c_dependencies_gap),
     ("depends", "dependências nos dois sentidos no item.read, com a que espera o sync (SAC-1692)", c_dependencies),
     ("linklocal", "relação entre cards locais: grava, lê dos dois lados, sobe no sync sem duplicar (KG-63)", c_link_local),
     ("related", "o --related vira relação estruturada no card local e no remoto, e o sync a leva (KG-63)", c_related_structured),
@@ -1654,7 +1686,10 @@ QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
     ("dependência com os lados trocados", LI, 'refs(back, "issue"), refs(ahead, "relatedIssue")', 'refs(ahead, "relatedIssue"), refs(back, "issue")', "depends"),
     ("related vira dependência", LI, 'if n.get("type") == "blocks" and n.get(side)', "if n.get(side)", "depends"),
-    ("sem gravação, diz gravada", LI, '"needed_by": by, "recorded": bool(on or by)}', '"needed_by": by, "recorded": True}', "depends"),
+    ("sem gravação, diz gravada", LI, '"recorded": True if on or by else None if partial else False}', '"recorded": True}', "depends"),
+    ("leitura parcial vale por inteira", LI, "None if partial else False}", "False}", "dependsgap"),
+    ("relações nulas valem vazio", LI, 'not isinstance(c.get("nodes"), list) or ', "", "dependsgap"),
+    ("card local ilegível calado", QF, "    if lost and isinstance(deps, dict)", "    if False and isinstance(deps, dict)", "dependsgap"),
     ("a que espera o sync some", QF, "isinstance(deps, dict) and pending_dependencies(cards, ident, deps)", "False", "depends"),
     ("a recusada entra", QF, ' or f"{kind}|{other}" in settled:', ":", "depends"),
     ("a pendente do lado errado", QF, '(kind == "blocked_by") == (me == ident)', '(kind == "blocked_by") != (me == ident)', "depends"),

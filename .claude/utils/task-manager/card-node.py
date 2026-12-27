@@ -38,6 +38,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 FIXTURES = HERE.parent.parent / "validation" / "kg-fixture-paths.sh"
@@ -469,14 +470,15 @@ def declare_now(key, state, given):
     path, session = HERE / "work_now.py", os.environ.get("CLAUDE_CODE_SESSION_ID", "")
     if not session or not path.is_file():
         return
+    until = time.monotonic() + 1.0      # o teto das duas escritas somadas: a trava de outro não segura o comando
     try:
         work = sibling(path)
         if state == "started":
-            work.declare(session, key, "status.transition")
+            work.declare(session, key, "status.transition", until)
         elif state in CLOSED or state in OPEN_TYPES.split(","):
-            work.clear(session, key)
+            work.clear(session, key, until)
         if given != key and LOCAL_RE.match(given):     # o KG-<n> que já subiu responde pelo id remoto
-            work.clear(session, given)
+            work.clear(session, given, until)
     except Exception as exc:  # noqa: BLE001 — cortesia: o card já mudou, e nada aqui muda o rc nem a saída
         say(f"não gravei que {key} é o card desta sessão: {exc}")
 
@@ -494,9 +496,10 @@ def transition(provider, kind, exe, args):
             pass
         except (Fail, OSError) as exc:
             say(f"{key} mudou de estado, mas o nó não: {exc}. Cura: card-node.py reconcile --apply")
+    sys.stdout.write(raw)
+    sys.stdout.flush()      # a resposta sai antes da cortesia: nada na declaração a atrasa nem a perde
     if rc == 0 and state and key:
         declare_now(key, state, args[0])
-    sys.stdout.write(raw)
     return rc if rc >= 0 else 1
 
 

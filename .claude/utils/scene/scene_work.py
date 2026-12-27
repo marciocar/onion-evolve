@@ -32,10 +32,10 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
   - card local com o uuid, o id ou o título de um card do provider já subiu, e não conta duas vezes;
   - o card que uma sessão VIVA declarou (work_now.py, SAC-1692) sai no posto dela, em andamento, com o `since` da declaração, e
     deixa o posto do dono do título; em dois postos, sai nos dois. Viva é o que o session-liveness.sh diz. `declared.items` traz
-    {id do item: {since, stale}}: `stale` é a declaração sem renovação há mais de 24 h. O card que já não está aberto não sai; o que
-    não se conhece sai com a ref no lugar do título. `declared.seats` diz, por ator com sessão viva nesta máquina, `declared`,
-    `undeclared` (sem card declarado) ou `unmeasured` (faltou ler uma lista de sessões ou um registro). Nunca se adivinha por
-    ramo, pasta ou ciclo. Fica num campo próprio, e não no item, porque quem lê recusa item com campo que não conhece;
+    {id do item: {since}}. O card que já não está aberto não sai; o que não se conhece sai com a ref no lugar do título. A
+    declaração sem renovação há mais de 24 h venceu: não é trabalho em curso, e o card fica com o dono do título.
+    `declared.seats` diz, por ator com sessão viva nesta máquina, `declared` (há uma em dia), `unmeasured` (faltou ler uma lista de
+    sessões ou um registro), `expired` (só há vencida) ou `undeclared` (sem card declarado). Nunca se adivinha por ramo, pasta ou ciclo. Fica num campo próprio, e não no item, porque quem lê recusa item com campo que não conhece;
   - a visão pública é o PADRÃO: sem item, sem total, e nenhuma fonte é lida. Só `--operator` leva o conteúdo.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
@@ -476,28 +476,28 @@ def card_key(ref, repo):
 
 
 def declarations(reader, here, now):
-    """({chave do card: {repo: {since, renewed, stale}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`."""
+    """({chave do card: {repo: {since, renewed, late}}}, {repo com sessão viva}, {repo sem leitura completa}) dos repos `here`."""
     work, (alive, whole) = registry(), reader.alive(now)
     cards, manned, blind = {}, set(), set() if whole and work else set(here)
+    limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     for sid, cwd in alive.items():
         repo = calls.repo_of(cwd)
         if repo not in here:
             continue
         manned.add(repo)
         try:
-            mine = work.parse(_read(work.path_of(sid))[1]) if work else None
-        except FileNotFoundError:
-            mine = []
+            mine = work.read(work.path_of(sid)) if work else None
         except (OSError, work.Fail):
             mine = None
         if mine is None:
             blind.add(repo)
         for c in mine or []:
-            seat = cards.setdefault(card_key(c["ref"], c["repo"]), {}).setdefault(repo, {"since": c["since"], "renewed": c["renewed_at"]})
-            seat.update(since=min(seat["since"], c["since"]), renewed=max(seat["renewed"], c["renewed_at"]))   # duas sessões, um card
-    limit = _dt.datetime.fromtimestamp(now - DAY_S, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for seat in (s for found in cards.values() for s in found.values()):
-        seat["stale"] = seat["renewed"] < limit
+            late, homes = c["renewed_at"] < limit, cards.setdefault(card_key(c["ref"], c["repo"]), {})
+            old = homes.get(repo)
+            if old is None or old["late"] and not late:      # a vencida não empresta o `since` à que está em dia
+                homes[repo] = {"since": c["since"], "renewed": c["renewed_at"], "late": late}
+            elif old["late"] == late:      # duas sessões do posto no mesmo card
+                old.update(since=min(old["since"], c["since"]), renewed=max(old["renewed"], c["renewed_at"]))
     return cards, manned, blind
 
 
@@ -669,7 +669,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         whole = set() if gaps else whole
     by_seat, refs, lost, homeless = {}, set(), 0, set()
     declared, manned, blind = declarations(reader, set(seats) - remote, now)
-    known, doing, untitled = {}, set(), 0
+    known, doing, expired, untitled = {}, set(), set(), 0
     for c in every + (local["cards"] if local else []):
         known.setdefault(card_key(c["ref"], core.repo), c)
     teams = {c["ref"].rpartition("-")[0] for c in every}
@@ -682,13 +682,16 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         for home, d in homes.items():
             if c["closed"] if c else seen_at is not None and _dt.datetime.fromisoformat(d["renewed"]).timestamp() < seen_at:
                 continue
+            if d["late"]:
+                expired.add(home)
+                continue
             untitled += c is None
             doing.add(home)
-            by_seat.setdefault(home, {"in_progress": [], "ready": []})["in_progress"].append({"ref": ref, "title": c["title"] if c else ref, "since": d["since"], "declared": d,
+            by_seat.setdefault(home, {"in_progress": [], "ready": []})["in_progress"].append({"ref": ref, "title": c["title"] if c else ref, "since": d["since"], "declared": True,
                                                                                                "mark": f"{repo}:" if repo not in (None, core.repo) else ""})
             if repo in (None, core.repo):
                 refs.add(ref)   # sai do posto do dono do título
-    at_seats = {seats[r][1]: "declared" if r in doing else "unmeasured" if r in blind else "undeclared" for r in manned | doing | blind}
+    at_seats = {seats[r][1]: "declared" if r in doing else "unmeasured" if r in blind else "expired" if r in expired else "undeclared" for r in manned | doing | blind}
     for c in cards + local_cards:
         if not c["lane"] or c["ref"] in refs:   # o card que mudou de faixa entre os dois caches vale pela em andamento, lida antes
             continue
@@ -724,7 +727,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             for c in lanes[lane][:shown]:
                 add("card", repo, c["ref"], c["title"], lane, c["since"], c.get("mark", ""))
                 if "declared" in c:
-                    told[items[-1]["id"]] = {"since": c["since"], "stale": c["declared"]["stale"]}
+                    told[items[-1]["id"]] = {"since": c["since"]}
 
     unseated = {"cards": lost, "owners": sorted(homeless), "prs": 0}
     # PRs abertos, de qualquer responsável
