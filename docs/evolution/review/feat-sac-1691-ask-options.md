@@ -2,7 +2,8 @@
 branch: feat/sac-1691-ask-options
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: ddc791a16af893c49c6ffe25f25963157baecccecf85321984b3caa9f9c73bf5
+reviewed_code_sha256: 1e17b84eed3a258e3fed1b4f4cb17e58b4d7810ef793ab460bc6207ad1bb0954
 reviewed_head: 746587f7b589d73733ac8b35b21d17ead27b2d88
 findings_total: 7
 findings_real: 7
