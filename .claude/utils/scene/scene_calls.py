@@ -770,11 +770,12 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     merges, merge_items = read_merges(census or default_census(), now, own)
     sessions, session_items = read_sessions(now, sessions_reader)
     sources = [sessions, asks, merges]
-    # de outra máquina nada disto chega ainda: cada classe dela é dita não medida, e a tela não pode afirmar o vazio
+    # as sessões e as perguntas de outra máquina não chegam ainda: cada classe dela é dita não medida, e a tela não pode afirmar o
+    # vazio. O merge não tem linha por máquina: o PR mora no GitHub, e a do censo daqui, sem máquina, vale para todas (SAC-1688)
     remote = sorted({s["machine"] for s in (scene.get("sources") or {}).values() if s.get("machine") is not None})
     for i, name in enumerate(remote, 1):
         sources += [_source(k, "unmeasured", "esta fonte não chega da outra máquina",
-                            machine=name if operator else f"machine-{i}") for k in ("session", "ask", "merge")]
+                            machine=name if operator else f"machine-{i}") for k in ("session", "ask")]
     fresh = {s["kind"] for s in (sessions, asks, merges) if s["status"] in ("measured", "degraded")}
     by_id = {a["id"]: a for a in (result or {}).get("actors") or []}
     items = []

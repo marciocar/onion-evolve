@@ -89674,9 +89674,12 @@ elif check in ("public", "public-station", "public-machine"):
     if check == "public": ok = len(pub["items"]) == 4 and not any("label" in i for i in pub["items"]) and all(i["label"] for i in op["items"]) and "secret" not in text and "dono" not in text
     if check == "public-station": ok = "repo-privado" not in text and "sessions/repo-privado" in [i["station"] for i in op["items"]] and "sessions/hub" in text
     if check == "public-machine": ok = "caderno" not in text and src(pub, "ask", "machine-1") and src(op, "ask", "caderno")
-elif check == "remote":   # da outra máquina nada chega: as três classes dela dizem não medido
+elif check == "remote":   # da outra máquina, as sessões e as perguntas dizem não medido; o PR é do GitHub e tem uma linha só, a do censo (SAC-1688)
     sc = copy.deepcopy(scene); sc["sources"]["nb"] = {"adapter": "baton-pulse", "machine": "caderno", "stale_after": 60}
-    ok = [src(run(sc), k, "machine-1")["status"] for k in ("session", "ask", "merge")] == ["unmeasured"] * 3
+    far = lambda d: sorted((s["kind"], s["status"]) for s in d["sources"] if s["machine"] is not None)
+    prs = lambda d: [(s["machine"], s["status"]) for s in d["sources"] if s["kind"] == "merge"]
+    ok = all(far(run(sc, operator=o)) == [("ask", "unmeasured"), ("session", "unmeasured")] and prs(run(sc, operator=o)) == [(None, "measured")] for o in (False, True))
+    os.unlink(census); ok = ok and prs(run(sc)) == [(None, "unmeasured")]   # sem censo, a linha única segue dizendo que não mediu
 elif check == "opaque":
     a, b, c = run(salt=b"a"), run(salt=b"a"), run(salt=b"b"); ids = [i["id"] for i in a["items"]]
     ok = ids == [i["id"] for i in b["items"]] and not set(ids) & {i["id"] for i in c["items"]} and len(set(ids)) == 3
@@ -89869,6 +89872,8 @@ public~scene_calls.py~        if operator:~        if True:
 public-station~scene_calls.py~declared or operator~True
 public-machine~scene_calls.py~name if operator else f"machine-{i}"~name
 remote~scene_calls.py~"unmeasured", "esta fonte não chega da outra máquina"~"measured", ""
+remote~scene_calls.py~for k in ("session", "ask")]~for k in ("session", "ask", "merge")]
+remote~scene_calls.py~for k in ("session", "ask")]~for k in ("session",)]
 opaque~scene_calls.py~hmac.new(salt,~hmac.new(b"x",
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.R_OK
 ask-noperm~scene_calls.py~os.R_OK | os.X_OK~os.X_OK
