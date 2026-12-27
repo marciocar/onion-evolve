@@ -77393,6 +77393,93 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     [ -n "${sha}" ] && [ "$(printf '%s\n' "${q}" | wc -l)" = 1 ] && grep -q '· sem mudança' <<< "${q}" && [ "$(printf '%s\n' "${d}" | wc -l)" -gt 1 ]; }
   _bpcase "(c) batida sem mudança sai em uma linha no --quiet; com mudança, fala" \
     "if quiet and not changed:" "if False:" _bp_c
+  # (wm) SAC-1685: a sessão presa numa pergunta sai no topo, com o tempo desde a 1ª batida que a viu, mesmo ACTIVE
+  _bpwm() {  # $1 = medidor, $2 = estado, $3 = status da busy, $4 = hora da batida, resto = args
+    local w="$1" st="$2" q="$3" at="$4"; shift 4; mkdir -p "${st}"
+    sed "s/\"name\": \"busy\", \"status\": \"busy\"/\"name\": \"busy\", \"status\": \"${q}\"/" "${sb}/peers.json" > "${st}/peers.json"
+    grep -q "\"name\": \"busy\", \"status\": \"${q}\"" "${st}/peers.json" || { echo "FIXTURE-QUEBRADA"; return 3; }
+    NOW="${at}" BP_STATE="${st}" _bpr "${w}" --peers "${st}/peers.json" "$@"; }
+  _bp_wm1() { local st="${sb}/wm1-$(date +%N)" a q t; _bpwm "$1" "${st}" waiting "${NOW}" --tsv > /dev/null; _bpwm "$1" "${st}" waiting "$((NOW + 3600))" --tsv > /dev/null
+    touch -d "@$((NOW + 7200))" "${sb}/proj/p/sid-busy.jsonl"   # chegou mensagem: a sessão sai ACTIVE, e a espera segue
+    q="$(_bpwm "$1" "${st}" waiting "$((NOW + 7260))" --quiet --last-sha 0000000000000000)"; t="$(_bpwm "$1" "${st}" waiting "$((NOW + 7260))" --tsv)"
+    touch -d "@$((NOW - 3600))" "${sb}/proj/p/sid-busy.jsonl"; BP_WHY="$(head -2 <<< "${q}" | tr '\n' '|' | head -c 300) · $(grep 'session.sid-busy' <<< "${t}" | tr '\t\n' ' |' | head -c 300)"
+    [ "$(head -1 <<< "${q}")" = "ESPERA O MAESTRO: busy·sid-busy · presa à espera de uma resposta dele há pelo menos 2 h 01 min · até ele responder NELA, a sessão não lê mensagem nenhuma" ] \
+      && grep -q "^session${T}sid-busy${T}ACTIVE${T}.* · espera o maestro · " <<< "${t}"; }
+  _bpcase "(wm1) sessão presa numa pergunta sai na 1ª linha do --quiet com o tempo, mesmo ACTIVE por mensagem que chegou" \
+    "    for x in WAIT_ACT: print(wline(x))" "    for x in []: print(wline(x))" _bp_wm1
+  _bpcase "(wm1b) a hora da 1ª batida que viu a espera fica gravada" \
+    "        os.replace(_t, _wait_p)" "        os.unlink(_t)" _bp_wm1
+  # (wm2) o sha não muda com o tempo de espera, e ainda assim a batida não cala; antes do limite, nada sai
+  _bp_wm2() { local st="${sb}/wm2-$(date +%N)" n s1 s2 q; n="$(_bpwm "$1" "${st}" waiting "${NOW}" --quiet --last-sha 0000000000000000)"
+    s1="$(_bpwm "$1" "${st}" waiting "$((NOW + 700))" --tsv | awk -F'\t' '$1=="sha"{print $2}')"; s2="$(_bpwm "$1" "${st}" waiting "$((NOW + 760))" --tsv | awk -F'\t' '$1=="sha"{print $2}')"
+    q="$(_bpwm "$1" "${st}" waiting "$((NOW + 760))" --quiet --last-sha "${s2:-0}")"; BP_WHY="s1=${s1} s2=${s2} · $(head -c 200 <<< "${q}" | tr '\n' '|')"
+    [ -n "${s1}" ] && [ "${s1}" = "${s2}" ] && ! grep -q 'ESPERA O MAESTRO' <<< "${n}" && grep -q '^ESPERA O MAESTRO: busy' <<< "${q}" && ! grep -q '· sem mudança' <<< "${q}"; }
+  _bpcase "(wm2) a espera não deixa a batida calar, e o tempo dela não muda o sha" \
+    "changed = changed or bool(WAIT_ACT)" "changed = changed or False" _bp_wm2
+  _bpcase "(wm2b) espera de menos de 10 min não sai no topo" "WAIT_ALERT_S = 600" "WAIT_ALERT_S = 0" _bp_wm2
+  # (wm3) respondeu, a conta zera; e a PARADA por ordem não sai na lista, mas a hora dela corre e volta quando ela é solta
+  _bp_wm3() { local st="${sb}/wm3-$(date +%N)" z b c; _bpwm "$1" "${st}" waiting "${NOW}" --tsv > /dev/null; _bpwm "$1" "${st}" busy "$((NOW + 900))" --tsv > /dev/null
+    _bpwm "$1" "${st}" waiting "$((NOW + 1800))" --tsv > /dev/null; z="$(cat "${st}/waiting-since.json")"; printf 'busy\tordem\t-\n' > "${st}/parked.tsv"
+    b="$(_bpwm "$1" "${st}" waiting "$((NOW + 5400))" --quiet --last-sha 0000000000000000)"; : > "${st}/parked.tsv"
+    c="$(_bpwm "$1" "${st}" waiting "$((NOW + 6000))" --quiet --last-sha 0000000000000000 | head -1)"
+    BP_WHY="zerou: ${z} · parada: $(grep -c 'ESPERA O MAESTRO' <<< "${b}") · solta: ${c}"
+    [ "${z}" = "{\"sid-busy\": [$((NOW + 1800)), $((NOW + 1800))]}" ] && [ -n "${b}" ] && ! grep -q 'ESPERA O MAESTRO' <<< "${b}" && grep -q '^ESPERA O MAESTRO: busy.*há pelo menos 1 h 10 min' <<< "${c}"; }
+  _bpcase "(wm3) sessão parada por ordem não sai como espera" "for x in _wait_all if x[0]['cls'] != 'PARKED')" "for x in _wait_all)" _bp_wm3
+  _bpcase "(wm3b) a resposta do maestro zera a conta" "in _wold.items() if k not in _sids_now}" "in _wold.items()}" _bp_wm3
+  _bpcase "(wm3c) a hora da sessão parada por ordem corre" "for s, t in _wait_all})" "for s, t in WAITING})" _bp_wm3
+  # (wm4) a sessão fora da lista não perde a hora: a lista que falha, e a lista lida em que ela não está (a de outra pasta
+  #       de config, com o mesmo estado). Depois de 2 h sem ninguém a ver, a hora sai
+  _bp_wm4() { local st="${sb}/wm4-$(date +%N)" c a b; c="${st}/cfg"; mkdir -p "${c}/projects"; printf '%s\n' "${c}" > "${st}/config-dirs.tsv"
+    printf '#!/bin/sh\n[ -f "${CLAUDE_CONFIG_DIR}.agents.json" ] || exit 1\ncat "${CLAUDE_CONFIG_DIR}.agents.json"\n' > "${st}/fake"; chmod +x "${st}/fake"
+    printf '[{"pid":%s,"cwd":"%s","kind":"interactive","sessionId":"sid-hub","name":"hub","status":"waiting","waitingFor":"input needed"}]' "$$" "${sb}/alpha" > "${c}.agents.json"
+    BATON_CLAUDE="${st}/fake" _bpwm "$1" "${st}" busy "${NOW}" --tsv > /dev/null; mv "${c}.agents.json" "${c}.off"
+    BATON_CLAUDE="${st}/fake" _bpwm "$1" "${st}" busy "$((NOW + 3600))" --tsv > /dev/null; printf '[]' > "${c}.agents.json"
+    BATON_CLAUDE="${st}/fake" _bpwm "$1" "${st}" busy "$((NOW + 3630))" --tsv > /dev/null; mv "${c}.off" "${c}.agents.json"
+    a="$(BATON_CLAUDE="${st}/fake" _bpwm "$1" "${st}" busy "$((NOW + 3660))" --quiet --last-sha 0000000000000000 | head -1)"
+    printf '[]' > "${c}.agents.json"; BATON_CLAUDE="${st}/fake" _bpwm "$1" "${st}" busy "$((NOW + 10920))" --tsv > /dev/null; b="$(cat "${st}/waiting-since.json")"
+    BP_WHY="${a} · fim=${b}"; grep -q '^ESPERA O MAESTRO: hub·sid-hub · .*há pelo menos 1 h 01 min' <<< "${a}" && [ "${b}" = "{}" ]; }
+  _bpcase "(wm4) a sessão que não está na lista não perde a hora da espera" "WAIT_KEEP_S = 7200" "WAIT_KEEP_S = 0" _bp_wm4
+  _bpcase "(wm4b) depois de 2 h sem ninguém a ver, a hora sai" "WAIT_KEEP_S = 7200" "WAIT_KEEP_S = 10**9" _bp_wm4
+  # (wm4c) quem volta esperando depois de 2 h sem ninguém a ver recomeça a conta: no meio, ele pode ter respondido
+  _bp_wm4c() { local st="${sb}/wm4c-$(date +%N)" a; _bpwm "$1" "${st}" waiting "${NOW}" --tsv > /dev/null; a="$(_bpwm "$1" "${st}" waiting "$((NOW + 36000))" --quiet --last-sha 0000000000000000)"
+    BP_WHY="$(head -1 <<< "${a}" | head -c 200)"; [ -n "${a}" ] && ! grep -q '^ESPERA O MAESTRO' <<< "${a}" && grep -q "\[$((NOW + 36000)), $((NOW + 36000))\]" "${st}/waiting-since.json"; }
+  _bpcase "(wm4c) quem ninguém viu por mais de 2 h recomeça a conta" "for t in v) and now - v[1] < WAIT_KEEP_S}" "for t in v)}" _bp_wm4c
+  # (wm7) o mesmo id em duas linhas, a viva e o registro de fundo morto lido por último: vale o estado da viva, nos dois sentidos;
+  #       e a sessão de pid morto não sai
+  _bp_wm7() { local st="${sb}/wm7-$(date +%N)" a b; mkdir -p "${st}"
+    _wm7l() { python3 -I -c 'import json, sys
+pid, cwd, live, dead = int(sys.argv[1]), *sys.argv[2:]
+r = [{"pid": pid, "cwd": cwd, "kind": "interactive", "sessionId": "sid-q", "name": "q", "status": live, "waitingFor": "input needed" if live == "waiting" else ""}]
+if dead: r.append({"cwd": cwd, "kind": "background", "sessionId": "sid-q", "name": "q", "state": dead, "status": ""})
+r.append({"pid": 999999999, "cwd": cwd, "kind": "interactive", "sessionId": "sid-z", "name": "z", "status": "waiting"})
+print(json.dumps(r))' "$$" "${sb}/alpha" "$1" "$2" > "${st}/l.json"; }
+    _wm7r() { NOW="$2" BP_STATE="${st}" _bpr "$1" --peers "${st}/l.json" --quiet --last-sha 0000000000000000; }
+    _wm7l waiting done; _wm7r "$1" "${NOW}" > /dev/null; a="$(_wm7r "$1" "$((NOW + 3660))")"
+    _wm7l idle blocked; _wm7r "$1" "$((NOW + 3720))" > /dev/null; b="$(_wm7r "$1" "$((NOW + 7000))")"
+    BP_WHY="viva esperando: $(head -1 <<< "${a}" | head -c 160) · viva ociosa: $(head -1 <<< "${b}" | head -c 160)"
+    grep -q '^ESPERA O MAESTRO: q·sid-q · .*há pelo menos 1 h 01 min' <<< "${a}" && ! grep -q '^ESPERA O MAESTRO: z' <<< "${a}" && [ -n "${b}" ] && ! grep -q '^ESPERA O MAESTRO' <<< "${b}"; }
+  # (wm7c) o motivo da espera também é o da linha viva
+  _bp_wm7c() { local st="${sb}/wm7c-$(date +%N)" a t; mkdir -p "${st}"
+    printf '[{"pid":%s,"cwd":"%s","kind":"interactive","sessionId":"sid-q","name":"q","status":"waiting","waitingFor":"dialog open"},{"cwd":"%s","kind":"background","sessionId":"sid-q","name":"q","state":"done"}]' "$$" "${sb}/alpha" "${sb}/alpha" > "${st}/l.json"
+    for t in "${NOW}" "$((NOW + 700))"; do a="$(NOW="${t}" BP_STATE="${st}" _bpr "$1" --peers "${st}/l.json" --quiet --last-sha 0000000000000000)"; done
+    BP_WHY="$(head -1 <<< "${a}" | head -c 200)"; grep -q '^ESPERA O MAESTRO: q·sid-q · com um diálogo aberto (pode ser um menu dele) há pelo menos 0 h 11 min' <<< "${a}"; }
+  _bpcase "(wm7c) id repetido: o motivo da espera é o da linha viva" "('state', 'state'), ('wfor', 'waitingFor'))" "('state', 'state'))" _bp_wm7c
+  _bpcase "(wm7) id repetido: vale o estado da linha viva" "        if _sid in WIN:   #" "        if False:   #" _bp_wm7
+  _bpcase "(wm7b) sessão de pid morto não sai como espera" "if in_peers(s) and s['cls'] != 'UNREACHABLE']" "if in_peers(s)]" _bp_wm7
+  # (wm5) a própria sessão da batida não sai no topo, mas a hora dela fica; e o diálogo aberto não é chamado de pergunta
+  _bp_wm5() { local st="${sb}/wm5-$(date +%N)" a b; _bpwm "$1" "${st}" waiting "${NOW}" --tsv > /dev/null
+    a="$(_bpwm "$1" "${st}" waiting "$((NOW + 3600))" --quiet --last-sha 0000000000000000 --self sid-busy)"; b="$(_bpwm "$1" "${st}" 'waiting", "waitingFor": "dialog open' "$((NOW + 3660))" --quiet --last-sha 0000000000000000)"
+    BP_WHY="self: $(head -1 <<< "${a}" | head -c 160) · outra: $(head -1 <<< "${b}" | head -c 200)"
+    ! grep -q '^ESPERA O MAESTRO' <<< "${a}" && grep -q '^ESPERA O MAESTRO: busy·sid-busy · com um diálogo aberto (pode ser um menu dele) há pelo menos 1 h 01 min' <<< "${b}"; }
+  _bpcase "(wm5) a sessão que roda a batida não se acusa, e não perde a hora" " and x[0]['sid'] != self_sid]" "]" _bp_wm5
+  _bpcase "(wm5b) diálogo aberto não é dito como pergunta" "if s['wfor'] == 'dialog open' else" "if False else" _bp_wm5
+  # (wm6) arquivo de estado torto não derruba a batida nem inventa tempo; relógio que volta não perde a hora
+  _bp_wm6() { local st="${sb}/wm6-$(date +%N)" a b; mkdir -p "${st}"; python3 -c 'print("["*200000)' > "${st}/waiting-since.json"
+    a="$(_bpwm "$1" "${st}" waiting "${NOW}" --tsv)"; _bpwm "$1" "${st}" waiting "$((NOW - 1800))" --tsv > /dev/null; b="$(_bpwm "$1" "${st}" waiting "$((NOW + 700))" --quiet --last-sha 0000000000000000 | head -1)"
+    BP_WHY="$(tail -1 <<< "${a}" | tr '\t' ' ' | head -c 160) · ${b}"
+    grep -q "^sha${T}" <<< "${a}" && grep -q "^gap${T}.*espera pelo maestro: .*ilegível" <<< "${a}" && grep -q 'há pelo menos 0 h 11 min' <<< "${b}"; }
+  _bpcase "(wm6) arquivo de estado torto não derruba a batida" "except (OSError, ValueError, RecursionError) as e: _wraw = None; _wold" "except OSError as e: _wraw = None; _wold" _bp_wm6
+  _bpcase "(wm6b) relógio que volta não regrava a hora da espera" "0 < t <= now + 3600 for" "0 < t <= now + 60 for" _bp_wm6
   # (c2) SAC-1261: com --diary, a batida grava o diário a partir do TSV DESTE pulso (o sha do estado no nó é o do --tsv
   #      na mesma hora) e diz numa linha; sem a chamada ao escritor, nada é gravado
   _bp_c2() { local d="${sb}/diary$(date +%N)" sha a f; cp "${REPO_ROOT}/.claude/validation/diary-beat.sh" "$(dirname "$1")/diary-beat.sh"
