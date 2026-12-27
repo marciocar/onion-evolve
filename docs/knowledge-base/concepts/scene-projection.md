@@ -521,7 +521,9 @@ discover: {source: [local, notebook], kind: session, key: repo, room_by: host, .
   retrato: por sessão dos repos liberados, `espera` sim ou não, e o número de perguntas abertas, sem texto. Vale só na visão do
   operador. O que a outra máquina não leu chega como `null` e sai «não medida»; recado ausente ou fora da forma, também; com
   mais de 25 min, sai `stale`, os itens ficam a confirmar e nenhum posto acende. A pergunta sai sem posto. O PR não tem linha
-  por máquina: o censo daqui o lê no GitHub. O recado é medido e mandado em segundos, sem esperar o pulso.
+  por máquina: o censo daqui o lê no GitHub. O recado não espera o pulso: a mudança de estado de
+  uma sessão da pasta padrão o manda em segundos. A pergunta que abre ou fecha sem mudança de estado, e a sessão de outra
+  pasta de config, esperam a próxima rodada, até 10 min. A dúvida (um menu que a própria pessoa abriu) vai como «não».
 - **Transição**: o `status` do topo é o pior das fontes. O visor desta pasta ainda o usa, e por isso escurece a tela
   toda quando uma máquina para. O critério «só a sala dela fica velha» depende de o visor ler `sources`.
 - Cena com uma fonte só, sem `machine`, responde sem `sources`, na forma de antes.

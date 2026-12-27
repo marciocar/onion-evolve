@@ -102,7 +102,14 @@ if [ -n "${BATON_SNAPSHOT_REQUIRE_BRANCH:-}" ]; then
 fi
 
 out="$(mktemp "$DIR/.payload.XXXXXX")" && note="$(mktemp "$DIR/.payload.XXXXXX")" || fail 4 "mktemp falhou"
-trap 'rm -f -- "$out" "$note"' EXIT
+pulse=""
+finish() { # o pulso roda em grupo próprio: sem isto, a rodada interrompida o deixaria órfão
+  rm -f -- "$out" "$note"
+  [ -z "$pulse" ] || kill -- "-$pulse" 2>/dev/null || kill "$pulse" 2>/dev/null
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 [ "$EVENT" = 1 ] || rm -f -- "$DIR/waits-old"      # a cada rodada do relógio, o recebedor de lá pode já ser o novo
 waits_now
 
@@ -118,12 +125,12 @@ else
 fi
 date +%s > "$DIR/last-try"
 
-bash "$REPO/.claude/validation/baton-pulse.sh" "$REPO" --snapshot >/dev/null & pulse=$!
+setsid bash "$REPO/.claude/validation/baton-pulse.sh" "$REPO" --snapshot >/dev/null 9>&- & pulse=$!      # sem a trava: ela é da rodada
 while kill -0 "$pulse" 2>/dev/null; do
   for (( i = 0; i < WAITS_EVERY; i++ )); do kill -0 "$pulse" 2>/dev/null || break; sleep 1; done
   waits_now
 done
-wait "$pulse"; rc=$?
+wait "$pulse"; rc=$?; pulse=""
 [ "$rc" -eq 0 ] || fail 4 "o pulso não gravou o retrato (rc $rc)"
 # o campo «ocupada» vai junto (liberado pelo maestro em 2026-12-26, SAC-1628); o recebedor antigo o recusa com «schema»,
 # e aí o retrato vai uma vez sem ele: a cena fica na dúvida, em vez de parada

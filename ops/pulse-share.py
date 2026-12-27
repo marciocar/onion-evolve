@@ -38,6 +38,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 
 # Nome exato da pasta -> nome que viaja. Lista fechada: o prefixo onion- não serve de filtro (há pasta onion-… com nome
 # de terceiros). Repo novo entra só com a palavra do maestro.
@@ -52,7 +53,6 @@ LOG_MAX = 65536
 READ_S = 30
 
 
-LIVE = ("busy", "idle", "shell", "waiting")   # os estados do harness que esta peça conhece; outro torna a leitura não medida
 MAX_ASKS = 100
 
 
@@ -93,39 +93,53 @@ def pack(tsv, host, busy=False):
     return {"v": 1, "measured_at": measured_at, "measured": measured, "sessions": sessions, "others": others}
 
 
-def waiting_of(rows, repo_of):
-    """[{repo, waiting}] das sessões vivas da lista REPOS, ou None sem leitura. Quem diz é o harness: `waiting`, ou a de fundo
-    `blocked`; `rows` já vem sem as mortas (drop_dead). Estado desconhecido é não medida: «não espera» seria invenção."""
-    if not isinstance(rows, list) or not rows:   # quem roda isto é uma sessão ou o relógio dela: lista vazia é leitura ruim
+def waiting_of(rows, desk):
+    """[{repo, waiting}] das sessões vivas da lista REPOS, ou None sem leitura. Quem diz é a régua da mesa (`desk`, scene_calls.py):
+    só `open` é sim. `rows` já vem sem as mortas (drop_dead). Estado desconhecido é não medida: «não espera» seria invenção."""
+    if not isinstance(rows, list) or not rows:   # lista vazia é leitura ruim
         return None
     out = []
     for r in rows:
         if not isinstance(r, dict):
             return None
-        status, blocked = r.get("status"), r.get("state") == "blocked"
-        if not status and not blocked:
-            continue
-        name = REPOS.get(repo_of(r.get("cwd")))
+        name = REPOS.get(desk.repo_of(r.get("cwd")))
         if name is None:
             continue
-        if status and status not in LIVE:
+        if not desk.knows_state(r):
             return None
-        out.append({"repo": name, "waiting": status == "waiting" or blocked})
+        if not r.get("status") and r.get("state") != "blocked":
+            continue
+        out.append({"repo": name, "waiting": desk.wait_state(r, desk.read_wait(r.get("sessionId"))) == "open"})
     return sorted(out, key=lambda s: (s["repo"], not s["waiting"]))
+
+
+def every_session(now, desk):
+    """As linhas da lista padrão e das pastas de config declaradas, as mesmas que o pulso lê. None se uma delas não se leu."""
+    rows = []
+    try:
+        folders = desk.config_dirs()
+    except (OSError, ValueError):
+        return None
+    for folder in (None, *folders):
+        live = desk.live_sessions(now, folder) if folder is None or desk.folder_readable(folder) else None
+        if live is None or folder is None and not live[1]:   # quem roda isto está na padrão: vazia é leitura ruim
+            return None
+        rows += [r for r in live[1] if r not in rows]        # duas pastas podem dividir a mesma lista
+    return rows
 
 
 def waits(now):
     """O recado. A leitura é a mesma da mesa do maestro desta máquina (scene_calls.py): uma régua só para «espera»."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".claude", "utils", "scene"))
     import scene_calls   # só na origem: o recebedor é uma cópia sozinha deste arquivo
-    live = scene_calls.live_sessions(now)
-    rows, torn = scene_calls.drop_dead(live[1]) if live else (None, 0)
+    rows = every_session(now, scene_calls)
+    rows, torn = scene_calls.drop_dead(rows) if rows else (None, 0)
     if torn:      # uma espera que não deu para julgar: a leitura inteira é não medida
         rows = None
     source, items = scene_calls.read_asks(now)
     # vencida também está sem resposta; a leitura com pergunta torta não serve de conta
     asks = len(items) if source["status"] == "measured" and len(items) <= MAX_ASKS else None
-    return {"v": 1, "kind": "waits", "measured_at": int(now), "sessions": waiting_of(rows, scene_calls.repo_of), "asks": asks}
+    return {"v": 1, "kind": "waits", "measured_at": int(now), "sessions": waiting_of(rows, scene_calls), "asks": asks}
 
 
 def on_time(d, now):
@@ -447,15 +461,21 @@ def selftest():
                 ("mais velho que o último", "not-newer", said(now - 55)),
                 ("com hora do futuro", "future", said(now + 3600))):
             case(f"recusa o recado {name}: {code}, e o último fica", send(data) == (3, f"refused {code}") and read(note) == kept)
-        where = {"/a": "onion-evolve", "/b": "onion-factory-viz", "/c": "onion-cliente"}.get
+        # a mesa daqui é de mentira: a régua de verdade é a do scene_calls.py, e quem a liga a esta peça é a bancada pulse_send
+        where = types.SimpleNamespace(repo_of={"/a": "onion-evolve", "/b": "onion-factory-viz", "/c": "onion-cliente"}.get, read_wait=lambda sid: sid,
+                                      knows_state=lambda r: "novo" not in (r.get("status"), r.get("state")),
+                                      wait_state=lambda r, rec: "unconfirmed" if rec else "open" if "waiting" in r.values() or "blocked" in r.values() else None)
         live = [{"cwd": "/a", "status": "waiting", "name": "secreto"}, {"cwd": "/a", "status": "busy"}, {"cwd": "/b", "status": "idle"},
                 {"cwd": "/b", "state": "blocked"}, {"cwd": "/c", "status": "waiting"}, {"cwd": "/a", "state": "done"}]
-        case("espera quem o harness diz, só nos repos da lista, e só com repo e sim ou não", waiting_of(live, where) == [
+        case("a dúvida da mesa não é espera", waiting_of([{"cwd": "/a", "status": "waiting", "sessionId": "menu"}], where)
+             == [{"repo": "onion-evolve", "waiting": False}])
+        case("espera quem a mesa diz, só nos repos da lista, e só com repo e sim ou não", waiting_of(live, where) == [
             {"repo": "onion-evolve", "waiting": True}, {"repo": "onion-evolve", "waiting": False},
             {"repo": "onion-factory", "waiting": True}, {"repo": "onion-factory", "waiting": False}])
         case("lista que falhou ou veio vazia é não lida, nunca «ninguém espera»", waiting_of(None, where) is None and waiting_of([], where) is None)
         case("estado desconhecido do harness torna a leitura não medida",
-             waiting_of(live + [{"cwd": "/a", "status": "novo"}], where) is None and waiting_of(live + ["x"], where) is None)
+             waiting_of(live + [{"cwd": "/a", "status": "novo"}], where) is None and waiting_of(live + ["x"], where) is None
+             and waiting_of(live + [{"cwd": "/a", "state": "novo"}], where) is None)
         os.utime(out, (now + 9000, now + 9000))
         case("arquivo com hora do futuro não trava o próximo envio", send(msg(measured_at=now - 30))[0] == 0)
         mute = subprocess.Popen([sys.executable, "-I", me, "receive", "--machine", "notebook", "--dir", box], stdin=subprocess.PIPE,

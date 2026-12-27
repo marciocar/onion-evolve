@@ -5,8 +5,10 @@ Três blocos de colar, **do maestro**. Nenhuma sessão roda estes comandos: cria
 O notebook manda à VPS, a cada 10 minutos e quando uma sessão muda de estado, um retrato mínimo: a hora da medida e, por
 sessão de `onion-evolve`, `onion-factory` e `onion-construction`, o estado, há quantos minutos está parada e
 se está ocupada agora (sim ou não, desde 2026-12-26). As outras sessões viram só um número. Desde 2026-12-27
-vai também, num recado à parte e em segundos, se cada sessão daqueles repos espera você (sim ou não) e o número de
-perguntas abertas, sem texto. Quem recebe é um usuário da VPS que não faz mais nada.
+vai também, num recado à parte, se cada sessão daqueles repos espera você (sim ou não) e o número de perguntas abertas,
+sem texto. A mudança de estado de uma sessão da pasta padrão o manda em segundos. Pergunta aberta ou respondida sem
+mudança de estado, e sessão de outra pasta de config, esperam a próxima rodada: até 10 minutos. A dúvida, como um menu
+que você mesmo abriu, vai como «não». Quem recebe é um usuário da VPS que não faz mais nada.
 
 | Peça | Onde | Dono |
 |---|---|---|

@@ -694,6 +694,26 @@ def repo_of(cwd):
     return ""
 
 
+def knows_state(row):
+    """O estado da linha do `claude agents` é um dos que a doc lista? A que não tem `status` é a de fundo, e vale o `state`."""
+    return row.get("status") in LIVE_STATUS if row.get("status") else row.get("state") in BG_STATES
+
+
+def asking(rec):
+    """O registro do hook diz que a sessão pediu algo? Parada no prompt não é pedido."""
+    return bool(rec and rec["waiting"] and rec["reason"] != "idle_input")
+
+
+def wait_state(row, rec):
+    """A régua única do «espera você», para a mesa e para o recado da outra máquina (ops, core-only): `open` espera,
+    `unconfirmed` é dúvida, None não espera. `row` já passou por drop_dead e knows_state; `rec` é o read_wait dela."""
+    status, asks = row.get("status"), asking(rec)
+    if status == "waiting" or row.get("state") == "blocked":
+        # «dialog open» pode ser um menu que a própria pessoa abriu
+        return "unconfirmed" if row.get("waitingFor") == "dialog open" and not asks else "open"
+    return "unconfirmed" if asks and status != "idle" else None
+
+
 def read_sessions(now, reader=None):
     """(fonte, itens crus) das sessões vivas desta máquina.
 
@@ -713,21 +733,16 @@ def read_sessions(now, reader=None):
             unknown += 1
             continue
         status, blocked = r.get("status"), r.get("state") == "blocked"
-        unknown += status not in LIVE_STATUS if status else r.get("state") not in BG_STATES
+        unknown += not knows_state(r)
         if not status and not blocked:
             continue   # sem processo e sem espera: não é sessão viva
         rec = read_wait(r.get("sessionId"))
         if status:
             alive += 1
             missing += rec is None
-        asks = bool(rec and rec["waiting"] and rec["reason"] != "idle_input")
-        if status == "waiting" or blocked:
-            # «dialog open» pode ser um menu que a própria pessoa abriu
-            state = "unconfirmed" if r.get("waitingFor") == "dialog open" and not asks else "open"
-        elif asks and status != "idle":
-            state = "unconfirmed"
-            clash += 1
-        else:
+        asks, state = asking(rec), wait_state(r, rec)
+        clash += state is not None and status != "waiting" and not blocked
+        if state is None:
             rest += asks
             parked += bool(rec and rec["waiting"] and status == "idle" and not asks)
             continue
@@ -762,7 +777,10 @@ def read_waits(machine, now, path=None):
     """
     def gone(why):
         return _source("session", "unmeasured", why, machine=machine), _source("ask", "unmeasured", why, machine=machine), []
-    path = path or os.path.splitext(pulse.machine_tsv(machine) or "")[0] + ".waits.json"
+    base = path or pulse.machine_tsv(machine)
+    if base is None:   # sem isto leria um .waits.json da pasta corrente
+        return gone("o nome da outra máquina não serve")
+    path = path or os.path.splitext(base)[0] + ".waits.json"
     try:
         d = json.loads(pulse._read_remote(path)[0].decode("utf-8"))
     except FileNotFoundError:
