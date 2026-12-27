@@ -310,25 +310,41 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
 - **Atalho.** `/index3d.html` responde 301 para `/3d`, com a query, para o link antigo não dar 404.
 - **A lista única dos cards (`GET /api/work/cards`, SAC-1696).** Só com `--operator`: sem ele, e na `--demo`, a resposta é a de rota
   desconhecida, byte a byte, e nada é lido. Traz todos os cards abertos do provider e do armazém local (`kg`), com ou sem posto,
-  com ou sem dono; o card local que já subiu sai uma vez, pelo id do provider.
+  com ou sem dono. O card local que já subiu sai uma vez, pelo id do provider: só o id em comum os funde, e título igual não (o
+  `/api/state` ainda funde por título). O card só declarado por uma sessão, que nenhuma das duas fontes trouxe (o `KG-5` de outro
+  repo, por exemplo), **não** entra aqui, e segue no `/api/state`.
 
   ```json
   {"rev": "…", "as_of": "2026-12-27T17:24:24Z", "total": 1, "truncated": false,
    "sources": [{"id": "linear", "status": "measured", "as_of": "2026-12-27T17:24:24Z"},
-               {"id": "kg", "status": "measured", "as_of": "2026-12-27T17:31:44Z"}],
+               {"id": "kg", "status": "measured", "as_of": "2026-12-27T17:31:44Z"},
+               {"id": "seats", "status": "measured", "as_of": "2026-12-27T17:31:44Z"}],
    "items": [{"ref": "SAC-1", "title": "[core] exemplo", "state": "in_progress", "priority": 2, "station": "sala/posto",
               "since": "2026-12-27T15:00:00Z", "url": "https://linear.app/…"}]}
   ```
 
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
   - **`station`:** o mesmo do `/api/state`, também para o card que a sessão declarou. Com mais de um posto, `station` é o primeiro e
-    `stations` traz todos; com um só, `stations` não sai. A lista de sessões vivas é lida em segundo plano: até a primeira leitura
-    chegar, o card declarado fica no posto do dono do título.
-  - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https` no endereço do provider ativo; senão `null`.
+    `stations` traz todos; com um só, `stations` não sai.
+  - **`seat_unmeasured: true`:** a falha de leitura, ou a disputa, pode mudar o posto deste card. Sai com `station` null e com o estado e
+    a hora que o provider diz; nos outros cards o campo não aparece. Sem ele, `station` null quer dizer «sem posto na cena».
+  - **A fonte `seats`:** diz se o posto se sabe. É `measured` só com as sessões vivas, os rótulos (`owners.tsv`) e o registro de posse
+    lidos, e sem rótulo em disputa; `unmeasured` se nenhum dos três se leu; no resto, `degraded`. Ela não mexe no `total` nem no `as_of` de fora.
+
+    | O que falhou | Card que sai com `seat_unmeasured` |
+    |---|---|
+    | lista de sessões vivas | o declarado há menos de 24 h por sessão que não se sabe se vive |
+    | registro de card de uma sessão, torto | nenhum: não se sabe que card é, e só a fonte o diz |
+    | `owners.tsv` | todo card com dono no título, menos o que uma sessão viva declarou |
+    | registro de posse | o do dono cujo rótulo o `owners.tsv` dá pelo caminho da pasta |
+    | `owner_labels` que já é de outro posto | o desse dono |
+
+    A lista de sessões é lida em segundo plano: até a primeira leitura chegar, vale a primeira linha da tabela.
+  - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https`, no endereço do provider ativo e sem aspas, `<`, `>`, espaço ou barra invertida; senão `null`.
   - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
-    leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura mais velha.
+    leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura de cards mais velha.
   - **`total`** é `null` quando falta, falhou ou veio em parte alguma leitura; `truncated` diz que o teto cortou a lista do provider.
-  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N}}`. A hora da leitura não muda a `rev`.
+  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N}}`. A hora da leitura não muda a `rev`.
   - **Leituras:** as mesmas do `work`. A rota não pergunta ao provider nem acorda os avisos: quem os mantém é a página que lê o `/api/state`.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
