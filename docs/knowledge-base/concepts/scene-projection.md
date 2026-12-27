@@ -324,22 +324,29 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   ```
 
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
-  - **`station`:** o mesmo do `/api/state`, também para o card que a sessão declarou. Com mais de um posto, `station` é o primeiro e
-    `stations` traz todos; com um só, `stations` não sai.
+  - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
+    donos, o repo com dois postos, duas sessões) sai `null`, e `stations` traz todos; fora disso, `stations` não sai. O card declarado
+    por sessão viva de repo sem posto na cena sai `in_progress`, com `station` null e sem marca.
   - **`seat_unmeasured: true`:** a falha de leitura, ou a disputa, pode mudar o posto deste card. Sai com `station` null e com o estado e
-    a hora que o provider diz; nos outros cards o campo não aparece. Sem ele, `station` null quer dizer «sem posto na cena».
-  - **A fonte `seats`:** diz se o posto se sabe. É `measured` só com as sessões vivas, os rótulos (`owners.tsv`) e o registro de posse
-    lidos, e sem rótulo em disputa; `unmeasured` se nenhum dos três se leu; no resto, `degraded`. Ela não mexe no `total` nem no `as_of` de fora.
+    a hora que o provider diz; nos outros cards o campo não aparece. Sem ele e sem `stations`, `station` null quer dizer «sem posto na cena».
+  - **A fonte `seats`:** o posto nasce não medido. Ela só é `measured` quando todas as leituras da tabela terminaram bem, e `stale` se
+    um retrato está velho e o resto foi lido. Com alguma falha é `degraded`, e `unmeasured` se nem retrato, nem sessões, nem rótulos,
+    nem posse se leram. Não mexe no `total` nem no `as_of` de fora. Tudo mora na classe `SeatReads` (`scene_work.py`): leitura nova
+    que decida posto se anota ali, e a que falha sem regra própria tira o posto de todo card com dono.
 
     | O que falhou | Card que sai com `seat_unmeasured` |
     |---|---|
+    | retrato desta máquina: ausente, recusado, cortado ou sem as sessões medidas | todo card com dono, menos o declarado por sessão viva; com `discover`, também o declarado cujo repo ficou sem posto (segue `in_progress`) |
+    | retrato de outra máquina | o do dono sem posto nesta |
     | lista de sessões vivas | o declarado há menos de 24 h por sessão que não se sabe se vive |
-    | registro de card de uma sessão, torto | nenhum: não se sabe que card é, e só a fonte o diz |
-    | `owners.tsv` | todo card com dono no título, menos o que uma sessão viva declarou |
-    | registro de posse | o do dono cujo rótulo o `owners.tsv` dá pelo caminho da pasta |
+    | registro de card, ou a lista deles | nenhum: não se sabe que card é, e só a fonte o diz |
+    | pasta de uma sessão viva (o `.git` não se lê) | o declarado por ela |
+    | `owners.tsv`, inteiro ou uma linha | todo card com dono, menos o declarado por sessão viva |
+    | registro de posse (`members.yaml`, lista privada) | o do dono cujo rótulo o `owners.tsv` dá pelo caminho da pasta |
+    | `.onion-version` | o do dono `core` |
     | `owner_labels` que já é de outro posto | o desse dono |
 
-    A lista de sessões é lida em segundo plano: até a primeira leitura chegar, vale a primeira linha da tabela.
+    A lista de sessões e a posse são lidas em segundo plano: até a primeira leitura chegar, valem as linhas delas.
   - **`priority`:** a do provider, de 0 (sem prioridade) a 4; `null` se não veio. **`url`:** só `https`, no endereço do provider ativo e sem aspas, `<`, `>`, espaço ou barra invertida; senão `null`.
   - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
     leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura de cards mais velha.

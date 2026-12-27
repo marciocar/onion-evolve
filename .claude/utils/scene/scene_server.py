@@ -124,14 +124,14 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         body["rev"] = hashlib.sha256(_json_bytes(body, sort_keys=True)).hexdigest()[:16]
         return body
 
-    def state_payload(calls=True):
+    def state_payload(calls=True, notes=None):
         try:
             now, live = time.time(), None   # uma hora só: a lista não pode vencer entre a leitura e a resolução
             if live_reader and calls:   # fora da trava: a primeira leitura pode levar 1 s
                 live = last_live[0] = live_reader(now)
             live = live or last_live[0]   # o /api/scene não lê a lista: usa a do último estado, para as duas rotas darem a mesma cena
             with lock:
-                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, now=now, memory=memory, live=live)
+                result, refusal = adapter_baton_pulse.resolve(scene, tsv_path, now=now, memory=memory, live=live, notes=notes)
         except Exception as exc:  # noqa: BLE001
             # Falha do adaptador não derruba a rota (KG-76): o .meta fora de UTF-8 levantava UnicodeDecodeError aqui e
             # o socketserver fechava a conexão sem resposta. Hoje o adaptador trata esse caso; esta rede pega o próximo
@@ -307,8 +307,8 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                         payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             if url.path == "/api/work/cards" and work_reader:   # sem --operator, cai no 404 de qualquer caminho
-                now = time.time()
-                payload = scene_work.card_list(scene, state_payload(False), work_reader, now)
+                now, notes = time.time(), []
+                payload = scene_work.card_list(scene, state_payload(False, notes), work_reader, now, notes)
                 if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
                     payload = {"same": True, "age_s": scene_work.list_age(payload["as_of"], now),
                                "ages": {s["id"]: scene_work.list_age(s["as_of"], now) for s in payload["sources"]}}
