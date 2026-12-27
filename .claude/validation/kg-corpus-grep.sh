@@ -7,6 +7,16 @@
 #   grafo · id · status · verified_at · source_tier · label (recortado). Default: esconde refuted/superseded
 #   (use --all-status para ver a Aufhebung). Fail-loud: nenhum grafo no corpus = exit 2, nunca "0 achados".
 #
+# Consultas prontas (SAC-1542): bash .claude/validation/kg-corpus-grep.sh --recipe list [--json]
+#                               bash .claude/validation/kg-corpus-grep.sh --recipe <nome> [CHAVE=valor ...] [--json]
+#   Quem responde é o motor do kg-ssot (kg_index sobre um retrato do corpus); --json devolve o JSON dele, com
+#   dois campos deste script: `missing` (rastreado que não é arquivo no disco) e `index.commit` (o HEAD, ou null sem
+#   git, sem commit ou se algum grafo lido não é, byte a byte, o do HEAD). O retrato fica em ${XDG_CACHE_HOME:-~/.cache}/onion/kg-corpus
+#   e se refaz quando um grafo ou o motor muda; ficam os 4 mais novos e os usados há menos de 10 min, até 12.
+#   O corpus é o do motor: lê também .kg.json, e das convenções de fixture só deixa de fora fixtures/, vendor e
+#   docs/materials/. Grafo que não se lê é nomeado (a saída curta para em 20; o --json traz todos).
+#   rc 2 = pedido ou corpus que não serve; rc 3 = não deu para consultar: falta o motor (vendor/kg-ssot), o PyYAML ou o git, ou o cache não se usa.
+#
 # Por que existe (medido 2026-09-02, meta-research-lens): 27 grafos de pesquisa guardados e NENHUMA
 # pesquisa os lia antes de buscar fora — o único reuso era por eixo do radar. Custo: 0 tokens.
 set -uo pipefail
@@ -30,15 +40,22 @@ JSON=0; ALL=0; TERMS=()
 # `while`+`shift`, NÃO `for a in "$@"`: num `for` a lista é expandida ANTES da 1ª volta, então o
 # `shift` do `--query` não move a iteração e a frase entrava DUAS vezes — como termos e como termo
 # inteiro (medido na própria cura, em 2026-10-01).
-PHRASE=0; _WARN=""; TOP=""; _QUERY_SEEN=0
-while [ "$#" -gt 0 ]; do case "$1" in
+PHRASE=0; _WARN=""; TOP=""; _QUERY_SEEN=0; RECIPE=""; PARAMS=()
+while [ "$#" -gt 0 ]; do
+# depois do --recipe só entram --json e parâmetros; o parâmetro vai inteiro, que o valor pode ter espaços (MARK="a pagar")
+if [ -n "${RECIPE}" ]; then case "$1" in
+  --json|-h|--help) ;;
+  -*) printf 'kg-corpus-grep: «%s» não vale depois de --recipe — uma receita por vez, seguida de CHAVE=valor e --json.\n' "$1" >&2; exit 2;;
+  *) PARAMS+=("$1"); shift; continue;;
+esac; fi
+case "$1" in
   --json) JSON=1;;
   --all-status) ALL=1;;
   --query) _QUERY_SEEN=1; shift
            # `--query` SEM valor (último argumento) é erro de uso, não pergunta vazia: recusa rc 2.
            [ "$#" -gt 0 ] || { echo "kg-corpus-grep: --query sem valor — passe a frase entre aspas (vazia vale: --query \"\")." >&2; exit 2; }
            read -r -a _q <<< "${1}"; [ "${#_q[@]}" -gt 0 ] && TERMS+=("${_q[@]}");;
-  -h|--help) sed -n '2,10p' "$0"; exit 0;;
+  -h|--help) sed -n '2,21p' "$0"; exit 0;;
   # ⚠️ TERMO POSICIONAL COM ESPACOS e tratado como `--query`, e DECLARADO (dano medido 2026-10-03):
   #    `kg-corpus-grep.sh "auto-evolucao evolve laco raio-X auditoria"` casava a frase INTEIRA como UM
   #    termo, nenhum label a continha e a saida foi `0 no(s)` sobre 120 grafos — zero que parece
@@ -58,6 +75,9 @@ while [ "$#" -gt 0 ]; do case "$1" in
   #    entao um zero falso e BARULHENTO virou um quarenta quieto e igualmente falso. Quem corta
   #    aqui dentro conta o total antes de cortar; `head` nunca sabe o que descartou.
   --top) shift; TOP="${1:-}";;
+  --recipe) shift; RECIPE="${1:-}"
+            case "${RECIPE}" in -*) printf 'kg-corpus-grep: «%s» não é nome de receita — use --recipe list.\n' "${RECIPE}" >&2; exit 2;; esac
+            [ -n "${RECIPE}" ] || { echo "kg-corpus-grep: --recipe sem nome — use --recipe list para ver as consultas prontas." >&2; exit 2; };;
   *) case "$1" in
        *[[:space:]]*) read -r -a _p <<< "$1"
                       [ "${#_p[@]}" -gt 0 ] && TERMS+=("${_p[@]}")
@@ -75,6 +95,180 @@ case "${TOP}" in
 esac
 # agora sim: todos os flags lidos, o emissor decide. Em --json o aviso viaja no payload (campo mode).
 [ -n "${_WARN}" ] && [ "${JSON}" != "1" ] && printf '%s\n' "${_WARN}" >&2
+# ── CONSULTAS PRONTAS (--recipe): quem responde é o motor vendorizado; aqui só o cache e o que ele não diz ──
+if [ -n "${RECIPE}" ]; then
+  if [ "${#TERMS[@]}" -gt 0 ] || [ "${_QUERY_SEEN}" = "1" ] || [ "${ALL}" = "1" ] || [ -n "${TOP}" ]; then
+    echo "kg-corpus-grep: --recipe não se mistura com a busca de texto (termo, --query, --phrase, --top, --all-status); os parâmetros vêm depois do nome, como CHAVE=valor." >&2; exit 2
+  fi
+  for _p in ${PARAMS[@]+"${PARAMS[@]}"}; do
+    [[ "${_p}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || { printf 'kg-corpus-grep: «%s» não é parâmetro de receita — use CHAVE=valor.\n' "${_p}" >&2; exit 2; }
+  done
+  [ -z "${ONION_KG_CORPUS_FILES:-}" ] || { echo "kg-corpus-grep: --recipe lê o corpus inteiro de uma raiz (ONION_KG_CORPUS_ROOT) e não aceita a lista de ONION_KG_CORPUS_FILES." >&2; exit 2; }
+  _HOME_ROOT="$(cd "$(dirname "${_KFP}")/../.." && pwd)"
+  _RES="${_HOME_ROOT}/.claude/utils/kg/kgssot-tools.sh"
+  [ -f "${_RES}" ] || { echo "kg-corpus-grep: --recipe precisa do resolver ${_RES}, que falta nesta instalação; nada foi consultado." >&2; exit 3; }
+  # shellcheck source=/dev/null
+  . "${_RES}"
+  kgssot_tools_resolve "${_HOME_ROOT}" || { echo "kg-corpus-grep: --recipe precisa do motor do kg-ssot, que falta nesta instalação (${KGSSOT_TOOLS_WHY}). Nada foi consultado; a busca de texto (<termo>) segue funcionando sem ele." >&2; exit 3; }
+  for _p in kg_index.py kg_query.py; do
+    [ -f "${KGSSOT_TOOLS}/${_p}" ] || { echo "kg-corpus-grep: o kg-ssot de ${KGSSOT_TOOLS} não tem ${_p} (versão antiga?); atualize o vendor. Nada foi consultado." >&2; exit 3; }
+  done
+  python3 -I - "${KGSSOT_TOOLS}" "${ROOT}" "${JSON}" "${RECIPE}" ${PARAMS[@]+"${PARAMS[@]}"} <<'PY'
+import glob, hashlib, json, os, pathlib, re, shutil, signal, subprocess, sys, tempfile, time
+tools, root, as_json, name, params = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4], sys.argv[5:]
+KEEP, FRESH, CEILING = 4, 600, 12   # retratos guardados (~48 MB cada no core); o usado há menos de FRESH s fica, até CEILING
+if hasattr(signal, "SIGPIPE"): signal.signal(signal.SIGPIPE, signal.SIG_DFL)   # `| head` corta sem traceback
+
+def die(text, rc): print("kg-corpus-grep: " + text, file=sys.stderr); sys.exit(rc)
+def engine(tool, *args): return subprocess.run([sys.executable, "-I", os.path.join(tools, tool), *args], capture_output=True)
+def git(*args): return subprocess.run(["git", "-C", root, *args], capture_output=True)
+def relay(r):
+    sys.stdout.buffer.write(r.stdout); sys.stdout.buffer.flush()
+    sys.stderr.buffer.write(r.stderr); sys.stderr.buffer.flush()
+    sys.exit(r.returncode)
+
+for var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"): os.environ.pop(var, None)   # um hook os aponta para o repo dele
+os.environ["GIT_OPTIONAL_LOCKS"] = "0"
+if not shutil.which("git"): die("--recipe precisa do git, que não está no PATH. Nada foi consultado.", 3)
+sys.path.insert(0, tools)
+try: import kg_query   # a regra de quem é grafo do corpus é a do motor
+except ImportError as exc: die(f"--recipe precisa do módulo python «{exc.name}» (yaml é o PyYAML), que o python3 -I não acha. Nada foi consultado.", 3)
+
+if name == "list":
+    if params: die("--recipe list não recebe parâmetro", 2)
+    r = engine("kg_query.py", "--recipe", "list", *(["--format", "json"] if as_json else []))
+    if r.returncode == 0 and not as_json:
+        every = json.loads(engine("kg_query.py", "--recipe", "list", "--format", "json").stdout)["recipes"]
+        r.stdout += ("# não rodam aqui, só pelo kg_diff do kg-ssot: " + ", ".join(e["name"] for e in every if e["tool"] != "kg_query") + "\n").encode()
+    relay(r)
+if not os.path.isdir(root): die(f"a raiz do corpus não é uma pasta: {root}", 2)
+
+def names_of(out): return [n for n in out.stdout.decode("utf-8", "surrogateescape").split("\0") if n]
+def corpus_state():
+    """(chave, {grafo: bytes}, não lidos, rastreados que não são arquivo, commit). Na chave entra o que muda a resposta: o
+    motor (código e spec), os nomes e os bytes dos grafos do corpus. O commit fica fora dela: é o HEAD se os bytes lidos
+    são os dos blobs dele."""
+    vendors = kg_query.kg_validate.find_vendor_dirs(root)
+    def kept(n): return n.endswith(kg_query.GRAPH_SUFFIXES) and kg_query.file_kept(n, kg_query.DEFAULT_EXCLUDE, vendors)
+    h = hashlib.sha256(); graphs, unread, missing = {}, [], []
+    def put(*parts):
+        for p in parts: h.update(str(len(p)).encode() + b":" + p)
+    put(b"kg-corpus/3", sys.version.encode())
+    base = pathlib.Path(tools)
+    for f in sorted([*base.glob("*.py"), *(base.parent / "spec").glob("*.json"), base.parent / ".kg-ssot-version"]):
+        if f.is_file(): put(b"engine", f.name.encode(), f.read_bytes())
+    out = git("ls-files", "-z", "--", "*.kg.yaml", "*.kg.json")
+    names = names_of(out) if out.returncode == 0 else [str(p.relative_to(root)) for p in pathlib.Path(root).rglob("*.kg.*") if ".git" not in p.relative_to(root).parts]
+    odd = [n for n in names if any("\ud800" <= c <= "\udfff" for c in n)]
+    if odd: die(f"nome de grafo fora do UTF-8, que o motor não lê: {os.fsencode(odd[0])!r}", 2)
+    for n in sorted(filter(kept, set(names))):
+        f = os.path.join(root, n)
+        if not os.path.isfile(f):   # o motor pula em silêncio o que não é arquivo; aqui nem se abre (um FIFO travaria)
+            missing.append(n); continue
+        try:
+            with open(f, "rb") as fh: graphs[n] = fh.read()
+            put(b"graph", os.fsencode(n), graphs[n])
+        except OSError as exc: unread.append({"file": n, "code": f"io.{type(exc).__name__}"})
+    head = git("rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.decode().strip()
+    tree = dict(reversed(e.split("\t", 1)) for e in names_of(git("ls-tree", "-r", "-z", head))) if head else {}
+    blobs = {n: meta.split()[2] for n, meta in tree.items() if kept(n)}
+    def is_blob(data, oid):   # como o git o guarda, com ou sem a conversão de fim de linha
+        return any(hashlib.new("sha1" if len(oid) == 40 else "sha256", b"blob %d\0" % len(b) + b).hexdigest() == oid for b in (data, data.replace(b"\r\n", b"\n")))
+    same = bool(head) and blobs.keys() == graphs.keys() and all(is_blob(graphs[n], o) for n, o in blobs.items())
+    return h.hexdigest()[:32], graphs, unread, missing, head if same else None
+
+def file_sha(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""): h.update(chunk)
+    return h.hexdigest()
+
+def cached(key):
+    """O retrato desta chave, com os bytes conferidos pelo sha256 que está no nome; o que não confere sai."""
+    for f in glob.glob(os.path.join(glob.escape(folder), key + ".*.db")):
+        try:
+            if file_sha(f) == f.rsplit(".", 2)[1]:
+                os.utime(f); return f
+            os.unlink(f)
+        except OSError: pass
+    return None
+
+def prune(own):
+    """Só o que este script grava (pela forma do nome), nunca o desta execução, e o recém-usado só pelo teto: outro processo pode estar lendo."""
+    def old(shape, seconds):
+        found = [(e.stat(follow_symlinks=False).st_mtime, e.path) for e in os.scandir(folder) if re.fullmatch(shape, e.name)]
+        return {p for t, p in found if time.time() - t > seconds}, [p for _, p in sorted(found, reverse=True)]
+    try:
+        stale, newest = old(r"[0-9a-f]{32}\.[0-9a-f]{64}\.db", FRESH)
+        for i, p in enumerate([p for p in newest if p != own], 1):
+            if i >= CEILING or (i >= KEEP and p in stale): os.unlink(p)
+        for p in old(r"build-\w{8}", 3600)[0]: shutil.rmtree(p, ignore_errors=True)   # sobra de montagem interrompida
+    except OSError: pass   # outro processo podou primeiro
+
+xdg, home = os.environ.get("XDG_CACHE_HOME", ""), os.environ.get("HOME", "")
+if not os.path.isabs(xdg): xdg = os.path.join(home, ".cache")
+if not os.path.isabs(xdg): die("sem HOME nem XDG_CACHE_HOME não há onde guardar o índice. Nada foi consultado.", 3)
+folder = os.path.join(xdg, "onion", "kg-corpus")
+if os.path.islink(folder): die(f"a pasta de cache {folder} é um link; recuso, para não mexer no que é de outro.", 3)
+os.umask(0o077)
+
+def build(key, graphs):
+    """Monta o retrato sobre uma CÓPIA dos bytes que entraram na chave, e não sobre a raiz viva: o que muda, sai ou é trocado
+    lá durante a montagem não entra no retrato. O sha256 que o motor grava não serviria de prova: na árvore limpa ele é o
+    do blob do HEAD, e não o do que foi lido."""
+    work = tempfile.mkdtemp(prefix="build-", dir=folder)
+    try:
+        tree, new = os.path.join(work, "tree"), os.path.join(work, "s.db")
+        for n, data in graphs.items():
+            f = os.path.join(tree, n); os.makedirs(os.path.dirname(f), exist_ok=True)
+            with open(f, "wb") as fh: fh.write(data)
+        os.makedirs(tree, exist_ok=True)
+        os.environ["GIT_CEILING_DIRECTORIES"] = os.path.realpath(work)   # cache dentro de um repo git: a cópia não é dele
+        r = engine("kg_index.py", "build", "--root", tree, "--out", new)
+        if r.returncode != 0: relay(r)
+        os.chmod(new, 0o600)
+        snap = os.path.join(folder, f"{key}.{file_sha(new)}.db")
+        os.replace(new, snap)
+    finally: shutil.rmtree(work, ignore_errors=True)
+    prune(snap)
+    return snap
+
+def main():
+    key, graphs, unread, missing, commit = corpus_state()
+    if not graphs and not unread: die(f"FAIL-LOUD — nenhum grafo no corpus ({root}); não devolvo resposta vazia por corpus vazio", 2)
+    snap = cached(key); built = snap is None
+    if built:
+        # o pedido é conferido ANTES de montar: contra um retrato que não existe, o motor só reclama do arquivo se o resto serve
+        ghost = os.path.join(folder, "no-snapshot")
+        r = engine("kg_index.py", "recipe", ghost, name, *params)
+        if os.fsencode(ghost) not in r.stderr: relay(r)
+        snap = build(key, graphs)
+    r = engine("kg_index.py", "recipe", snap, name, *params, "--format", "json")
+    if r.returncode != 0 and not os.path.exists(snap):   # outro processo o podou antes da leitura: remonta uma vez
+        snap = build(key, graphs); built = True
+        r = engine("kg_index.py", "recipe", snap, name, *params, "--format", "json")
+    if r.returncode != 0: relay(r)
+    res = json.loads(r.stdout)
+    res["index"]["commit"] = commit
+    res["unreadable"] += unread
+    res["missing"] = missing
+    if as_json: text = json.dumps(res, ensure_ascii=False, indent=1)
+    else:
+        lines = [f"# receita: {name} · {res['graphs']} grafos · total {res['total']} · índice {'montado agora' if built else 'do cache'}"]
+        lost = [f"{u['file']} ({u['code']})" for u in res["unreadable"]] + [f"{n} (rastreado, mas não é arquivo no disco)" for n in missing]
+        lines += [f"# ⚠️ grafo que NÃO se leu, fora da resposta: {x}" for x in lost[:20]]
+        if len(lost) > 20: lines.append(f"# ⚠️ … e mais {len(lost) - 20} que não se leram (veja todos com --json)")
+        if res["total"]: lines.append(kg_query.brief(dict(res, query=dict(res["query"], cursor=None))))
+        text = "\n".join(lines)
+    sys.stdout.buffer.write(text.encode("utf-8", "backslashreplace") + b"\n")
+
+try:
+    os.makedirs(folder, exist_ok=True); os.chmod(folder, 0o700)
+    main()
+except OSError as exc: die(f"a consulta parou: {exc}. Se foi a pasta de cache ({folder}), aponte XDG_CACHE_HOME para uma gravável.", 3)
+PY
+  exit $?
+fi
 # `--query` com frase VAZIA (ou só espaços) é o /onion-research invocado SEM argumento: a injeção da skill
 # roda `--query "$ARGUMENTS"` com `$ARGUMENTS` vazio, e o rc 2 da recusa abortava a skill inteira
 # (Q_COORD_CORE_ONION_RESEARCH_SEM_ARGUMENTO, 2026-10-31). Sai rc 0 com o aviso «sem pergunta» e SEM varrer

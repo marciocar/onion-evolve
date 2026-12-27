@@ -85,6 +85,34 @@ if [ -z "${exe}" ]; then
   exit 2
 fi
 
+# O aviso de card mudado (KG-vps-762): depois de um verbo que muda card, troca o arquivo ${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed
+# (0600, vazio), e quem mostra cards sabe que é hora de reler. É cortesia: falha aqui nunca muda o rc nem a saída do verbo.
+notify_changed() {
+  local dir tmp
+  [ -n "${XDG_STATE_HOME:-}${HOME:-}" ] || return 0
+  [ -z "${TM_CARD_NODES_ROOT:-}" ] || return 0   # nós noutra pasta (bancada): o card não é o que a cena real mostra
+  dir="${XDG_STATE_HOME:-${HOME:-}/.local/state}/onion/tm"
+  { mkdir -p "${dir}" && tmp="$(mktemp "${dir}/.changed.XXXXXX")"; } 2>/dev/null || return 0
+  { chmod 600 "${tmp}" && mv -fT "${tmp}" "${dir}/changed"; } 2>/dev/null || rm -f "${tmp}" 2>/dev/null
+  return 0
+}
+# Troca de processo, como sempre foi; o verbo que muda o que a cena mostra fica como filho, para avisar depois que ele termina.
+# Matar o tm.sh tem de parar o verbo, como no exec: o setpriv faz o núcleo matar o filho quando o pai morre, até por SIGKILL.
+# Limites: onde não há setpriv com --pdeathsig (fora do Linux), o verbo em curso termina sozinho. INT ou QUIT mandado só ao pid do
+# tm.sh não para o verbo: o bash espera o filho, e sai com o rc dele. Ctrl+C e `timeout -s INT` vão ao grupo, e param.
+run_verb() {  # <verbo> <comando...>
+  local verb="$1" rc=0; shift
+  local -a tie=()
+  case "${verb}" in
+    status.transition|item.update|priority.set|due_date.set|sync|hierarchy.subtask_create|item.archive|item.unarchive) ;;
+    *) exec "$@" ;;
+  esac
+  setpriv --pdeathsig KILL true 2>/dev/null && tie=(setpriv --pdeathsig KILL)
+  ${tie[@]+"${tie[@]}"} "$@" || rc=$?
+  case "${verb}:${rc}" in *:0|sync:*) notify_changed ;; esac   # o sync que parou no meio já subiu parte dos cards
+  exit "${rc}"
+}
+
 if [ $# -eq 0 ]; then
   echo "uso: tm.sh --capabilities | <capability> [args]   (provider ativo: ${provider})" >&2; exit 2
 fi
@@ -99,6 +127,7 @@ if [ "$1" = "item.create" ]; then
   [ -z "${out}" ] || printf '%s\n' "${out}"
   id=""; [ "${rc}" -ne 0 ] || id="$(python3 -I -c 'import json,sys; d=json.load(sys.stdin); print(d.get("identifier") or d.get("custom_id") or d["id"])' <<< "${out}" 2>/dev/null)"
   [ -z "${id}" ] || echo "▶ Próximo: /engineer:start ${id}" >&2
+  case "${rc}" in 0|4) notify_changed ;; esac   # no 4 o card novo existe: só o trocado não fechou
   exit "${rc}"
 fi
 
@@ -106,7 +135,7 @@ fi
 # mesmo por dentro do portão acima. Contrato no cabeçalho do card-node.py.
 if [ "$1" = "hierarchy.subtask_create" ] || [ "$1" = "status.transition" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o nó do card exige python3" >&2; exit 2; }
-  exec python3 -I -B "${HERE}/card-node.py" run "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
+  run_verb "$1" python3 -I -B "${HERE}/card-node.py" run "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
 fi
 
 fallback="${HERE}/quota-fallback.py"
@@ -115,12 +144,12 @@ if [ "$1" = "sync" ] && [ "${provider}" != "linear" ]; then
 fi
 if [ "${provider}" = "linear" ] && [ "$1" != "--capabilities" ] && [ -f "${fallback}" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o executável do ${provider} exige python3" >&2; exit 2; }
-  exec python3 -I -B "${fallback}" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
+  run_verb "$1" python3 -I -B "${fallback}" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" "$@"
 fi
 
 if [ "${exe}" = "py" ]; then
   command -v python3 >/dev/null 2>&1 || { echo "tm: python3 ausente — o executável do ${provider} exige python3" >&2; exit 2; }
-  exec python3 -I -B "${HERE}/adapters/${provider}.py" "$@"
+  run_verb "$1" python3 -I -B "${HERE}/adapters/${provider}.py" "$@"
 else
-  exec bash "${HERE}/adapters/${provider}.sh" "$@"
+  run_verb "$1" bash "${HERE}/adapters/${provider}.sh" "$@"
 fi

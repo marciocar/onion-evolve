@@ -37,6 +37,8 @@ Garantias (cada uma tem um caso em run_scene_selftests):
   - /api/state leva "work" (KG-vps-744): os cards, os PRs e os merges de cada posto (scene_work.py). Sem --operator ele sai vazio
     e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. Com --operator, a resposta curta traz "work_ages", na ordem
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
+  - com --operator e página aberta, o "work" não espera o pulso (KG-vps-762, scene_live.py): o GitHub é perguntado a cada 60 s por repo com
+    posto, com If-None-Match, e os cards são relidos quando o tm.sh avisa. Sem --operator, nenhuma chamada externa.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
 /scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state; qualquer outro caminho dá 404.
@@ -46,6 +48,7 @@ import hashlib
 import http.server
 import json
 import os
+import signal
 import sys
 import threading
 import time
@@ -103,6 +106,9 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
     core = None if demo else scene_work.Core(repo)
     live_reader = scene_calls.LiveStates(sessions_reader, core=core.checkout if core.checkout and core.is_source() else None) if operator and not demo else None   # sem --operator, só o retrato
     work_reader = scene_work.Reader(repo) if operator and not demo else None
+    if work_reader and work_reader.core.checkout:
+        import scene_live   # só aqui: sem --operator, nem o módulo que chama o GitHub é carregado
+        work_reader.live = scene_live.Live(work_reader.core)
     last_live = [None]
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
@@ -149,6 +155,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         # com mais de uma fonte, a rev do adaptador já cobre o estado e a hora de cada uma
         own = "" if result.get("sources") else f"|{result['status']}|{result.get('at')}"
         result["rev"] = hashlib.sha256(f"{result.get('rev')}{own}|{scene_calls.signature(result['calls'])}|{scene_work.signature(result['work'])}".encode("utf-8", "backslashreplace")).hexdigest()[:32]
+        result["work"].pop("unseated", None)   # só a revisão o usa: quem lê o bloco tem o contrato fechado, e um campo novo o derruba
         return result
 
     def view_of(result):
@@ -162,6 +169,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
         return "ready", ""
 
     class Handler(http.server.BaseHTTPRequestHandler):
+        live = work_reader.live if work_reader else None   # quem sobe o servidor o fecha
         server_version = "onion-scene/1"
         sys_version = ""
 
@@ -352,12 +360,16 @@ def main(argv):
     # --port 0 deixa o sistema escolher (a bancada usa); a lista de Host tem de nomear a porta de fato aberta
     httpd.RequestHandlerClass = make_handler(scene, tsv, httpd.server_address[1], census, operator, demo,
                                              scene_calls.SALT if demo else scene_calls.shared_salt(), repo)
+    if httpd.RequestHandlerClass.live:   # o SIGTERM do systemd fecha como o Ctrl+C: sem isto o `gh` em curso ficaria para trás
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
     print(f"scene-server: http://{BIND}:{httpd.server_address[1]}/ (read only; snapshot {tsv})", flush=True)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if httpd.RequestHandlerClass.live:
+            httpd.RequestHandlerClass.live.close()
         httpd.server_close()
     return 0
 

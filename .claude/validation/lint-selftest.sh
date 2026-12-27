@@ -109,6 +109,7 @@ export ONION_LOAD_LEASE_HELD="${ONION_LOAD_LEASE_HELD:-bench}"
 SUMMARY_PRINTED=0
 _bench_abort_guard() {
   local rc=$?
+  trap '' TERM HUP INT   # a saída já começou: um 2º sinal (o `timeout` manda dois) mataria a bancada no meio da limpeza
   # só a saída projetada para o vigia de órfão; morta por sinal, ele fica para recolher os filhos
   if [ "${SUMMARY_PRINTED}${SELFTEST_EXPECTED_EXIT:-0}" != 00 ] && declare -F onion_orphan_watch_stop >/dev/null; then onion_orphan_watch_stop; fi
   [ "${SUMMARY_PRINTED}" -eq 1 ] && return 0
@@ -403,13 +404,21 @@ fi
 #    que sai com worker vivo manda TERM a ele, e cada um limpa a própria raiz.
 #  · `TMPDIR=/tmp mktemp` (a família que não pode cair DENTRO de um repositório) também vem para cá, pela função abaixo:
 #    a raiz nunca nasce num repositório. Por isso o PATH falso das famílias resolve binário com `type -P`, não `command -v`.
+#  · O PAI ESPERA os workers limparem, até 30 s (SAC-1673): saindo já, ele os deixaria órfãos, e o vigia de órfão (KG-232)
+#    os mataria no meio do rm. Enquanto limpa, a bancada ignora TERM, HUP e INT: com worker surdo, só o kill -9 encurta.
+#    Se o dono da bancada também morre, o vigia corta a limpeza em até 2,5 s, e uma limpeza lenta de worker deixa sobra.
 #  ⚠️ LIMITES: kill -9 não roda trap (a raiz sobra, com nome próprio: onion-bench.*); SUT sob `env -i` usa /tmp direto.
 unset BENCH_TMPROOT; BENCH_WORKERS_LIVE=0
 BENCH_TMPBASE="${TMPDIR:-/tmp}"
 if git -C "${BENCH_TMPBASE}" rev-parse --git-dir >/dev/null 2>&1; then BENCH_TMPBASE=/tmp; fi
 _bench_tmp_cleanup() {
   [ "${BASHPID}" = "$$" ] || return 0
-  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then kill -TERM $(jobs -pr) 2>/dev/null || true; fi
+  local _w="" _t0="${SECONDS}"
+  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; then _w="$(jobs -pr)"; kill -TERM ${_w} 2>/dev/null || true; fi
+  _bench_tmp_root_rm   # a do pai primeiro: se o dono dele também morreu, o vigia só dá 1,5 s
+  while [ -n "${_w}" ] && kill -0 ${_w} 2>/dev/null && [ "$(( SECONDS - _t0 ))" -lt 30 ]; do sleep 0.1; done
+}
+_bench_tmp_root_rm() {
   case "${BENCH_TMPROOT:-}" in */onion-bench.??????) ;; *) return 0 ;; esac
   cd / 2>/dev/null || true
   local _i
@@ -9908,6 +9917,425 @@ run_corpus_grep_selftests() {
       record_pass "corpus-grep: (f) a skill injeta por --query \"\$ARGUMENTS\" (forma que torna (), &, ; e | inertes)"
     else record_fail "corpus-grep: (f)" "a skill onion-research não usa \`--query \"\$ARGUMENTS\"\` — com \$ARGUMENTS NU, uma pergunta com parêntese mata a invocação inteira da skill (medido 2026-10-01)"; fi
   else record_skip "corpus-grep: (f) skill onion-research ausente"; fi
+}
+
+# ── --recipe (SAC-1542): o kg-corpus-grep responde às consultas prontas pelo motor do kg-ssot ──────
+# _cgr_setup <dir>: uma instalação de mentira (inst/) com o SUT, o predicado, o resolver e o motor, e um corpus git (c/).
+_cgr_setup() {
+  local d="$1"
+  mkdir -p "${d}/inst/.claude/validation" "${d}/inst/.claude/utils/kg" "${d}/inst/vendor/kg-ssot" "${d}/c" || return 1
+  cp "${REPO_ROOT}/.claude/validation/kg-corpus-grep.sh" "${REPO_ROOT}/.claude/validation/kg-fixture-paths.sh" "${d}/inst/.claude/validation/" \
+    && cp "${REPO_ROOT}/.claude/utils/kg/kgssot-tools.sh" "${d}/inst/.claude/utils/kg/" \
+    && cp -r "${REPO_ROOT}/vendor/kg-ssot/tools" "${REPO_ROOT}/vendor/kg-ssot/spec" "${REPO_ROOT}/vendor/kg-ssot/.kg-ssot-version" "${d}/inst/vendor/kg-ssot/" || return 1
+  cat > "${d}/c/a.kg.yaml" <<'YAML'
+meta: {title: A}
+nodes:
+  - id: Q_ONE
+    node_type: question
+    label: "o cache responde velho?"
+    status: open
+    impact: 3
+    confidence: 0.5
+  - id: E_ONE
+    node_type: evidence
+    label: "medido no cache"
+    status: confirmed
+    impact: 2
+    confidence: 0.9
+  - {id: D_ONE, node_type: decision, label: "dois nomes a conferir", status: confirmed}
+edges:
+  - {from: E_ONE, to: Q_ONE, edge_type: SUPPORTS}
+YAML
+  cat > "${d}/c/b.kg.yaml" <<'YAML'
+meta: {title: B}
+nodes:
+  - id: Q_TWO
+    node_type: question
+    label: "outra pergunta"
+    status: open
+YAML
+  git -C "${d}/c" init -q . && git -C "${d}/c" add -A && _cgr_commit "${d}" one
+}
+_cgr_commit() { git -C "$1/c" -c user.name=t -c user.email=t@example.invalid -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --allow-empty -m "$2"; }
+# _cgr_run <dir> <args…>: o SUT da instalação de mentira, sobre o corpus e o cache dela, a partir de <dir>. CGR_ENV
+# (vetor de quem chama) entra por último no env: VAR=valor troca, e `-u VAR` tira.
+_cgr_run() {
+  local d="$1"; shift
+  (cd "${d}" && env -u KG_SSOT_TOOLS -u ONION_KG_CORPUS_FILES ONION_KG_CORPUS_ROOT="${d}/c" XDG_CACHE_HOME="${d}/xdg" \
+    env ${CGR_ENV[@]+"${CGR_ENV[@]}"} timeout "${CGR_LIMIT:-60}" bash "${d}/inst/.claude/validation/kg-corpus-grep.sh" "$@")
+}
+# _cgr_case <caso> [mutante-sed]: monta tudo do zero e imprime «ok» ou o que falhou. O mutante que não muda o SUT é falha.
+_cgr_case() {
+  local d o rc=0 why="" sut n p; local -a words CGR_ENV=(); d="$(mktemp -d)"; sut="${d}/inst/.claude/validation/kg-corpus-grep.sh"
+  if ! _cgr_setup "${d}"; then rm -rf "${d}"; echo "montagem da fixture falhou"; return; fi
+  if [ -n "${2:-}" ]; then
+    cp "${sut}" "${d}/before.sh"; sed -i "$2" "${sut}"
+    if cmp -s "${sut}" "${d}/before.sh"; then rm -rf "${d}"; echo "ok (mutante INERTE: a âncora do sed não casou)"; return; fi
+    if ! bash -n "${sut}" 2>/dev/null; then rm -rf "${d}"; echo "ok (mutante QUEBRADO: não é bash válido)"; return; fi
+  fi
+  case "$1" in
+    graph)   # um grafo muda ⇒ a resposta muda
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'total 2 · índice montado agora' <<< "${o}" || why="1ª resposta: ${o}"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'total 2 · índice do cache' <<< "${o}" || why="${why} 2ª resposta não veio do cache: ${o}"
+      printf '  - {id: Q_NEW, node_type: question, label: nova, status: open}\n' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'total 3 ' <<< "${o}" || why="${why} grafo mudou e a resposta ficou velha: ${o}" ;;
+    engine)  # o motor muda ⇒ remonta
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; echo '# outra versao' >> "${d}/inst/vendor/kg-ssot/tools/kg_index.py"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'montado agora' <<< "${o}" || why="motor mudou e o índice velho respondeu: ${o}" ;;
+    spec)    # o spec do motor muda ⇒ remonta
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; echo >> "${d}/inst/vendor/kg-ssot/spec/kg-query-recipes.json"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'montado agora' <<< "${o}" || why="spec mudou e o índice velho respondeu: ${o}" ;;
+    rename)  # grafo renomeado ⇒ a resposta traz o nome novo
+      _cgr_run "${d}" --recipe open-by-review-date >/dev/null 2>&1 || true; git -C "${d}/c" mv b.kg.yaml c.kg.yaml
+      o="$(_cgr_run "${d}" --recipe open-by-review-date 2>&1 || true)"; { grep -q 'file=c\.kg\.yaml' <<< "${o}" && ! grep -q 'file=b\.kg' <<< "${o}"; } || why="responde com o nome velho: ${o}" ;;
+    race)    # o corpus muda DURANTE a montagem: a resposta é a dos bytes lidos antes, e a consulta seguinte vê o novo
+      mkdir "${d}/c/sub"; printf 'meta: {title: S}\nnodes:\n  - {id: Q_SUB, node_type: question, label: sub, status: open}\n' > "${d}/c/sub/s.kg.yaml"
+      git -C "${d}/c" add -A; _cgr_commit "${d}" sub; mkdir "${d}/alt"; printf 'nodes: []\n' > "${d}/alt/s.kg.yaml"; cp -r "${d}/c" "${d}/c2"; printf 'nodes: []\n' > "${d}/c2/b.kg.yaml"
+      ln -s c "${d}/live"
+      python3 - "${d}" <<'PY'
+import sys
+d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
+hook = f"""import atexit
+D, WHAT = {d!r}, os.environ.get("CGR_RACE", "")
+if __name__ == "__main__" and "build" in sys.argv and not os.path.exists(D + "/once-" + WHAT):
+    open(D + "/once-" + WHAT, "w").close(); sub, b = D + "/c/sub", D + "/c/b.kg.yaml"
+    def mv(*pairs):
+        for x, y in pairs: os.rename(x, y)
+    def link(to): os.unlink(D + "/live"); os.symlink(to, D + "/live")
+    def g(*a): subprocess.run(["git", "-C", D + "/c", *a], check=True)
+    if WHAT == "file": mv((b, D + "/away")); atexit.register(mv, (D + "/away", b))
+    if WHAT == "dir": mv((sub, D + "/away")); atexit.register(mv, (D + "/away", sub))
+    if WHAT == "swap": mv((sub, D + "/keep"), (D + "/alt", sub)); atexit.register(mv, (sub, D + "/alt"), (D + "/keep", sub))
+    if WHAT == "root": link("c2"); atexit.register(link, "c")
+    if WHAT == "index": open(D + "/c/z.kg.yaml", "w").write("nodes: []\\n"); g("rm", "-q", "--cached", "b.kg.yaml"); g("add", "z.kg.yaml"); atexit.register(g, "reset", "-q")
+    if WHAT == "edit": open(b, "a").write("  - {{id: Q_NEW, node_type: question, label: nova, status: open}}\\n")
+if __name__ == "__main__":"""
+assert s.count('if __name__ == "__main__":') == 1
+open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
+PY
+      for n in file dir swap root index edit; do
+        rm -rf "${d}/xdg"; CGR_ENV=("CGR_RACE=${n}" "ONION_KG_CORPUS_ROOT=${d}/live"); o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
+        { [ -f "${d}/once-${n}" ] && grep -q '3 grafos · total 3 · índice montado' <<< "${o}"; } || why="${why} ${n}: ${o};"
+      done
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'total 4 ' <<< "${o}" || why="${why} a consulta seguinte não viu a edição: ${o}" ;;
+    conflict) # em conflito de merge o ls-files lista o caminho três vezes: ilegível ou ausente, é nomeado uma vez
+      n="$(git -C "${d}/c" hash-object -w b.kg.yaml)"
+      printf '0 %040d\tb.kg.yaml\n100644 %s 1\tb.kg.yaml\n100644 %s 2\tb.kg.yaml\n100644 %s 3\tb.kg.yaml\n' 0 "${n}" "${n}" "${n}" | git -C "${d}/c" update-index --index-info
+      [ "$(git -C "${d}/c" ls-files -- b.kg.yaml | wc -l)" -eq 3 ] || why="a fixture não ficou em conflito"
+      printf '<<<<<<< a\nnodes: [\n' > "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?; { [ "${rc}" = 0 ] && [ "$(grep -cF 'resposta: b.kg.yaml (' <<< "${o}")" = 1 ]; } || why="${why} ilegível: rc=${rc} ${o}"
+      rm "${d}/c/b.kg.yaml"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 0 ] && [ "$(grep -cF 'resposta: b.kg.yaml (' <<< "${o}")" = 1 ]; } || why="${why} ausente: rc=${rc} ${o}" ;;
+    denied)  # grafo sem permissão de leitura (ou que o root lê mesmo assim) nunca some calado
+      chmod 000 "${d}/c/b.kg.yaml"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"
+      { grep -qF 'resposta: b.kg.yaml (io.PermissionError)' <<< "${o}" || { [ "$(id -u)" = 0 ] && grep -q 'total 2 ' <<< "${o}"; }; } || why="sem permissão: ${o}" ;;
+    ingit)   # pasta de cache dentro de um repo git: a cópia não é tomada por ele
+      git init -q "${d}/xdg"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 2 ' <<< "${o}" || why="cache dentro de um repo: ${o}" ;;
+    vanish)  # o retrato some entre a montagem e a leitura (outro processo podou): remonta uma vez e responde
+      python3 - "${d}" <<'PY'
+import sys
+d = sys.argv[1]; f = d + "/inst/vendor/kg-ssot/tools/kg_index.py"; s = open(f, encoding="utf-8").read()
+hook = f"""if __name__ == "__main__" and sys.argv[1] == "recipe" and os.path.exists(sys.argv[2]) and not os.path.exists({d!r} + "/once"):
+    open({d!r} + "/once", "w").close(); os.unlink(sys.argv[2])
+if __name__ == "__main__":"""
+open(f, "w", encoding="utf-8").write(s.replace('if __name__ == "__main__":', hook))
+PY
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?; { [ -f "${d}/once" ] && [ "${rc}" = 0 ] && grep -q 'total 2 ' <<< "${o}"; } || why="rc=${rc}: ${o}" ;;
+    own)     # 15 retratos mais novos que o desta execução: ele não é podado antes de ser lido
+      p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"
+      for n in {1..15}; do o="${p}/$(printf '%032d.%064d.db' "${n}" "${n}")"; : > "${o}"; touch -d '1 hour' "${o}"; done
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?; n="$(find "${p}" -name '*.db' -size +0 | wc -l)"
+      { [ "${rc}" = 0 ] && [ "${n}" -eq 1 ]; } || why="rc=${rc}, retratos próprios=${n}: ${o}" ;;
+    fifo)    # grafo trocado por FIFO ou por link para dispositivo: nomeado, sem travar
+      rm "${d}/c/b.kg.yaml"; mkfifo "${d}/c/b.kg.yaml"; ln -s /dev/zero "${d}/c/z.kg.yaml"; git -C "${d}/c" add z.kg.yaml
+      o="$(CGR_LIMIT=20 _cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 0 ] && grep -qF 'resposta: b.kg.yaml (' <<< "${o}" && grep -qF 'resposta: z.kg.yaml (' <<< "${o}"; } || why="rc=${rc} (124 = travou): ${o}" ;;
+    badname) # nome fora do UTF-8: rc 2 e o nome com escape
+      : > "${d}/c/"$'x\xff.kg.yaml'; git -C "${d}/c" add -A; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 2 ] && grep -qF 'x\xff.kg.yaml' <<< "${o}"; } || why="rc=${rc}: ${o}" ;;
+    head)    # commit sem grafo mexido: vem do cache e declara o HEAD de agora; grafo diferente do HEAD: null
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; _cgr_commit "${d}" two; n="$(git -C "${d}/c" rev-parse HEAD)"
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="o JSON não declara o HEAD"
+      o="$(find "${d}/xdg/onion/kg-corpus" -name '*.db' | wc -l)"; [ "${o}" -eq 1 ] || why="${why} commit sem grafo mexido remontou o índice (${o} retratos)"
+      echo x > "${d}/c/note.txt"; git -C "${d}/c" add -A   # arquivo comum fora do commit não anula
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="${why} arquivo comum sujo anulou o commit"
+      echo '# nota' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF '"commit": null' <<< "${o}" || why="${why} grafo difere do HEAD e o JSON declara commit"
+      git -C "${d}/c" add -A; _cgr_commit "${d}" three; n="$(git -C "${d}/c" rev-parse HEAD)"
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>&1 || true)"; grep -qF "\"commit\": \"${n}\"" <<< "${o}" || why="${why} grafo commitado e o JSON não declara o HEAD" ;;
+    gitdir)  # GIT_DIR herdado de um hook aponta para outro repo: não troca o corpus nem esconde a mudança
+      git init -q "${d}/other"; CGR_ENV=("GIT_DIR=${d}/other/.git"); _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
+      printf '  - {id: Q_NEW, node_type: question, label: nova, status: open}\n' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 3 ' <<< "${o}" || why="com GIT_DIR alheio: ${o}"
+      CGR_ENV=("GIT_INDEX_FILE=${d}/no-index"); printf '  - {id: Q_NEW2, node_type: question, label: nova, status: open}\n' >> "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q '2 grafos · total 4 ' <<< "${o}" || why="${why} com GIT_INDEX_FILE alheio: ${o}" ;;
+    space)   # o valor com espaço chega inteiro
+      o="$(_cgr_run "${d}" --recipe pending-decisions "MARK=dois nomes" 2>&1 || true)"; { grep -q 'total 1 ' <<< "${o}" && grep -q '^D_ONE' <<< "${o}"; } || why="valor com espaço: ${o}" ;;
+    damage)  # retrato 0600, e o adulterado não responde
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; o="$(find "${d}/xdg/onion/kg-corpus" -name '*.db' -perm 600)"
+      if [ -z "${o}" ]; then why="sem retrato 0600 no cache"; else
+        python3 -c 'import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute("UPDATE nodes SET status = ?", ("confirmed",)); c.commit()' "${o}" || why="não consegui adulterar o retrato"
+        o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'total 2 · índice montado agora' <<< "${o}" || why="${why} retrato adulterado respondeu: ${o}"
+      fi ;;
+    unread)  # grafo que não se lê é nomeado, na saída curta e no JSON
+      printf 'nodes: [\n' > "${d}/c/b.kg.yaml"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1 || true)"; grep -q 'NÃO se leu.*b\.kg\.yaml' <<< "${o}" || why="grafo ilegível sumiu calado: ${o}"
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>/dev/null || true)"
+      python3 -c 'import json,sys; sys.exit([u["file"] for u in json.load(sys.stdin)["unreadable"]]!=["b.kg.yaml"])' <<< "${o}" 2>/dev/null || why="${why} o JSON não traz o ilegível" ;;
+    gone)    # rastreado que não é arquivo comum é nomeado, na saída curta e no JSON, e o stderr fica vazio
+      mkdir -p "${d}/c/sub" "${d}/c/__fixtures__"
+      for n in dir.kg.yaml loop.kg.yaml sub/under.kg.yaml __fixtures__/f.kg.yaml; do printf 'meta: {title: X}\nnodes: []\n' > "${d}/c/${n}"; done
+      git -C "${d}/c" add -A
+      rm -r "${d}/c/b.kg.yaml" "${d}/c/dir.kg.yaml" "${d}/c/loop.kg.yaml" "${d}/c/sub" "${d}/c/__fixtures__"
+      mkdir "${d}/c/dir.kg.yaml"; ln -s loop.kg.yaml "${d}/c/loop.kg.yaml"; : > "${d}/c/sub"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>"${d}/err" || true)"
+      for n in b.kg.yaml dir.kg.yaml loop.kg.yaml sub/under.kg.yaml __fixtures__/f.kg.yaml; do grep -qF "resposta: ${n} (" <<< "${o}" || why="${why} ${n} sumiu calado;"; done
+      o="$(_cgr_run "${d}" --recipe open-by-owner --json 2>>"${d}/err" || true)"
+      python3 -c 'import json,sys; sys.exit(json.load(sys.stdin)["missing"]!=["__fixtures__/f.kg.yaml","b.kg.yaml","dir.kg.yaml","loop.kg.yaml","sub/under.kg.yaml"])' <<< "${o}" 2>/dev/null || why="${why} o JSON não traz os faltantes"
+      [ ! -s "${d}/err" ] || why="${why} stderr sujo: $(head -c 200 "${d}/err")" ;;
+    notool)  # sem PyYAML, sem git e sem HOME: rc 3 e frase que nomeia o que falta, nunca traceback
+      mkdir "${d}/noyaml" "${d}/nogit"; p="$(command -v python3)"
+      printf '#!/bin/sh\nexec "%s" -S "$@"\n' "${p}" > "${d}/noyaml/python3"; printf '#!/bin/sh\nexec "%s" "$@"\n' "${p}" > "${d}/nogit/python3"
+      chmod +x "${d}/noyaml/python3" "${d}/nogit/python3"
+      for n in bash dirname grep sed timeout env; do ln -s "$(type -P "${n}")" "${d}/nogit/${n}"; done
+      for n in "precisa do módulo.*PyYAML|PATH=${d}/noyaml:${PATH}" "precisa do git|PATH=${d}/nogit" 'sem HOME|-u XDG_CACHE_HOME -u HOME'; do
+        case "${n#*|}" in -u*) read -r -a CGR_ENV <<< "${n#*|}" ;; *) CGR_ENV=("${n#*|}") ;; esac
+        rc=0; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+        { [ "${rc}" = 3 ] && grep -q "^kg-corpus-grep: .*${n%%|*}" <<< "${o}" && ! grep -q Traceback <<< "${o}"; } || why="${why} «${n%%|*}»: rc=${rc} $(tail -c 160 <<< "${o}")"
+      done ;;
+    prune)   # a poda: só o velho com a forma do nome deste script; o recente e o alheio ficam
+      p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"
+      for n in 1 2 3 4 5 6; do o="$(printf '%032d.%064d.db' "${n}" "${n}")"; : > "${p}/${o}"; touch -d '3 hours ago' "${p}/${o}"; done
+      for n in 1 2 3 4 5; do : > "${p}/$(printf '%032d.%064d.db' "9${n}" "${n}")"; done
+      : > "${p}/alheio.db"; touch -d '9 hours ago' "${p}/alheio.db"; mkdir "${p}/build-alheia-de-outro"; touch -d '9 hours ago' "${p}/build-alheia-de-outro"
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || why="rc $?"
+      o="$(find "${p}" -name '0*.db' -mmin +60 | wc -l)"; [ "${o}" -eq 0 ] || why="${why} ${o} retratos velhos ficaram"
+      o="$(find "${p}" -name '0*9[1-5].*.db' | wc -l)"; [ "${o}" -eq 5 ] || why="${why} de 5 retratos recentes, ficaram ${o}"
+      { [ -e "${p}/alheio.db" ] && [ -d "${p}/build-alheia-de-outro" ]; } || why="${why} apagou o que não é do script" ;;
+    keep)    # a conta: dos velhos ficam 4 com o novo, e o velho que foi CONSULTADO é um deles
+      p="${d}/xdg/onion/kg-corpus"; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true; n="$(find "${p}" -name '*.db')"
+      for o in 1 2 3 4 5 6; do o="${p}/$(printf '%032d.%064d.db' "${o}" "${o}")"; : > "${o}"; touch -d '2 hours ago' "${o}"; done
+      touch -d '5 hours ago' "${n}"; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
+      echo '# nota' >> "${d}/c/b.kg.yaml"; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || true
+      [ -f "${n}" ] || why="o retrato velho recém-consultado saiu"
+      o="$(find "${p}" -name '*.db' | wc -l)"; [ "${o}" -eq 4 ] || why="${why} ficaram ${o} retratos, não 4" ;;
+    ceiling) # o teto vence a carência: 15 recentes e o novo ⇒ ficam 12, com o novo
+      p="${d}/xdg/onion/kg-corpus"; mkdir -p "${p}"
+      for n in {1..15}; do o="${p}/$(printf '%032d.%064d.db' "${n}" "${n}")"; : > "${o}"; touch -d '2 minutes ago' "${o}"; done
+      _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || why="rc $?"
+      o="$(find "${p}" -name '*.db' | wc -l)"; [ "${o}" -eq 12 ] || why="${why} ficaram ${o} retratos, não 12"
+      [ -n "$(find "${p}" -name '*.db' -size +0)" ] || why="${why} o retrato novo saiu" ;;
+    link)    # pasta de cache que é link: recusa, sem chmod no alvo
+      mkdir -p "${d}/xdg/onion" "${d}/alheia"; chmod 755 "${d}/alheia"; ln -s "${d}/alheia" "${d}/xdg/onion/kg-corpus"
+      o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+      { [ "${rc}" = 3 ] && [ -n "$(find "${d}/alheia" -maxdepth 0 -perm 755 -empty)" ]; } || why="rc=${rc}, alvo mexido ou resposta dada: ${o}" ;;
+    list)    # a lista avisa o que não roda aqui, e o aviso é verdade
+      o="$(_cgr_run "${d}" --recipe list 2>&1 || true)"; o="$(grep '^# não rodam aqui' <<< "${o}" || true)"
+      for n in changed-since diff-between; do grep -q "${n}" <<< "${o}" || why="${why} a lista não avisa de ${n}"
+        rc=0; _cgr_run "${d}" --recipe "${n}" FROM=HEAD TO=HEAD >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} ${n} rc=${rc}"; done
+      _cgr_run "${d}" --recipe list --json 2>&1 | python3 -c 'import json,sys; sys.exit(not json.load(sys.stdin)["recipes"])' 2>/dev/null || why="${why} --recipe list --json não é JSON" ;;
+    pipe)    # leitor que fecha cedo não vê traceback
+      { _cgr_run "${d}" --recipe open-by-owner --json 2>"${d}/err" || true; } | true
+      [ ! -s "${d}/err" ] || why="stderr: $(tail -c 200 "${d}/err")" ;;
+    empty)   # corpus sem grafo recusa, também na 2ª vez
+      git -C "${d}/c" rm -q --cached a.kg.yaml b.kg.yaml
+      for n in 1 2; do rc=0; o="$(_cgr_run "${d}" --recipe open-by-owner 2>&1)" || rc=$?
+        { [ "${rc}" = 2 ] && grep -q 'FAIL-LOUD' <<< "${o}"; } || why="${why} corpus vazio, vez ${n}: rc=${rc} ${o}"; done ;;
+    noengine)  # sem o motor: rc 3, frase que diz o que falta, nada no stdout
+      rm -rf "${d}/inst/vendor"; o="$(_cgr_run "${d}" --recipe open-by-owner 2>"${d}/err")" || rc=$?
+      { [ "${rc}" = 3 ] && [ -z "${o}" ] && grep -q 'vendor/kg-ssot' "${d}/err"; } || why="rc=${rc}, stdout='${o}', stderr='$(head -c 200 "${d}/err")'" ;;
+    unknown)   # receita que não existe: rc 2, o nome na mensagem, e sem gastar a montagem
+      o="$(_cgr_run "${d}" --recipe no-such-recipe 2>&1)" || rc=$?; n="$(find "${d}/xdg" -name '*.db' | wc -l)"
+      { [ "${rc}" = 2 ] && grep -q 'no-such-recipe' <<< "${o}" && [ "${n}" -eq 0 ]; } || why="rc=${rc}, retratos=${n}, saída=${o}" ;;
+    mixed)     # busca de texto e receita não se misturam; opção solta não chega ao motor
+      for n in 'cache --recipe list' '--recipe open-by-owner --top 3' '--recipe open-by-owner --format=json' '--recipe open-by-owner --recipe list' '--recipe open-by-owner --phrase' '--recipe -h'; do
+        rc=0; read -r -a words <<< "${n}"; _cgr_run "${d}" "${words[@]}" >/dev/null 2>"${d}/err" || rc=$?
+        { [ "${rc}" = 2 ] && grep -q '^kg-corpus-grep: ' "${d}/err"; } || why="${why} «${n}» rc=${rc}"; done
+      CGR_ENV=("ONION_KG_CORPUS_FILES=${d}/c/a.kg.yaml"); rc=0; _cgr_run "${d}" --recipe open-by-owner >/dev/null 2>&1 || rc=$?; [ "${rc}" = 2 ] || why="${why} lista de arquivos ignorada, rc=${rc}" ;;
+    parity)    # as receitas batem com o kg_query sobre o mesmo corpus
+      python3 - "${d}" "${sut}" <<'PY' >"${d}/par" 2>&1 || why="$(tail -c 300 "${d}/par")"
+import json, os, subprocess, sys
+d, sut = sys.argv[1:]
+env = {k: v for k, v in os.environ.items() if k not in ("KG_SSOT_TOOLS", "ONION_KG_CORPUS_FILES")}
+env.update(ONION_KG_CORPUS_ROOT=d + "/c", XDG_CACHE_HOME=d + "/xdg")
+def run(*a): return json.loads(subprocess.run(a, capture_output=True, env=env, check=True).stdout)
+def norm(r):
+    rows = [json.dumps(g, sort_keys=True) for g in r["groups"]] if "groups" in r else [n["file"] + "#" + n["id"] for n in r["nodes"]]
+    return r["total"], r["graphs"], sorted(rows)
+for rec in (["open-questions-with-support"], ["pending-decisions", "MARK=x"], ["who-points-at", "ID=Q_ONE"]):
+    a = norm(run("bash", sut, "--recipe", *rec, "--json"))
+    b = norm(run(sys.executable, "-I", d + "/inst/vendor/kg-ssot/tools/kg_query.py", "--root", d + "/c", "--format", "json", "--recipe", *rec))
+    if a != b: sys.exit(f"{rec}: {a} != {b}")
+PY
+      ;;
+    text)      # a busca de texto, byte a byte, como antes do --recipe; e sem o motor
+      rm -rf "${d}/inst/vendor"; o="$(_cgr_run "${d}" cache 2>&1)" || rc=$?
+      n="$(printf '# corpus: 2 grafos · termos: cache · 2 nó(s)\na\tQ_ONE\topen\t-\ttier=-\timp=3\tconf=0.5\to cache responde velho?\na\tE_ONE\tconfirmed\t-\ttier=-\timp=2\tconf=0.9\tmedido no cache')"
+      { [ "${rc}" = 0 ] && [ "${o}" = "${n}" ]; } || why="rc=${rc}, saída: ${o}"
+      o="$(_cgr_run "${d}" --query '--recipe pergunta' 2>&1)" || why="${why} --query com --recipe na frase falhou"
+      grep -q 'termos: --recipe, pergunta · 1 nó' <<< "${o}" || why="${why} --recipe DENTRO da frase virou flag: ${o}" ;;
+  esac
+  rm -rf "${d}"; printf '%s\n' "${why:-ok}"
+}
+run_corpus_recipe_selftests() {
+  # selftest-covers: .claude/validation/kg-corpus-grep.sh vendor/kg-ssot/tools/kg_index.py vendor/kg-ssot/tools/kg_query.py
+  if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "corpus-recipe: PyYAML ausente, o motor do kg-ssot não roda"; return; fi
+  if [ ! -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_index.py" ]; then record_skip "corpus-recipe: vendor/kg-ssot sem kg_index.py"; return; fi
+  local c m o got
+  # por bloco: o nome do caso, a regra em prosa e um mutante (sed que reverte a regra) por linha; a linha vazia fecha
+  while IFS= read -r c && IFS= read -r o; do
+    if [ -n "${CGR_ONLY:-}" ] && [[ " ${CGR_ONLY} " != *" ${c} "* ]]; then while IFS= read -r m && [ -n "${m}" ]; do :; done; continue; fi
+    got="$(_cgr_case "${c}")"
+    if [ "${got}" = "ok" ]; then record_pass "corpus-recipe: (${c}) ${o}"; else record_fail "corpus-recipe: (${c}) ${o}" "${got}"; fi
+    while IFS= read -r m && [ -n "${m}" ]; do
+      got="$(_cgr_case "${c}" "${m}")"
+      case "${got}" in
+        ok*|montagem*) record_fail "corpus-recipe: (${c}) mutante ${m}" "a regra revertida não reprovou: ${got}" ;;
+        *) record_pass "corpus-recipe: (${c}) mutante reprova"; [ -z "${CGR_SHOW:-}" ] || printf '      %s\n' "${got:0:200}" ;;
+      esac
+    done
+  done <<'CASES'
+graph
+grafo que muda troca a chave do cache
+s/put(b"graph", os.fsencode(n), graphs\[n\])/put(b"graph", os.fsencode(n))/
+
+rename
+grafo renomeado troca a chave do cache
+s/put(b"graph", os.fsencode(n), graphs\[n\])/put(b"graph", graphs[n])/
+
+engine
+motor que muda troca a chave do cache
+s/put(b"engine", f.name.encode(), f.read_bytes())/pass/
+
+spec
+spec do motor que muda troca a chave do cache
+s/, \*(base.parent \/ "spec").glob("\*.json")//
+
+race
+o que muda no corpus durante a montagem não entra no retrato
+s/"--root", tree, "--out"/"--root", root, "--out"/
+
+conflict
+grafo em conflito de merge é nomeado uma vez
+s/filter(kept, set(names))/filter(kept, names)/
+
+denied
+grafo sem permissão de leitura é nomeado
+/res\["unreadable"\] += unread/d
+
+ingit
+cache dentro de um repo git não esvazia a cópia
+/os.environ\["GIT_CEILING_DIRECTORIES"\]/d
+
+vanish
+retrato podado por outro antes da leitura é remontado
+s/if r.returncode != 0 and not os.path.exists(snap):/if False:/
+
+own
+a poda nunca tira o retrato da própria execução
+s/for p in newest if p != own\]/for p in newest]/
+
+fifo
+FIFO e dispositivo no lugar do grafo não travam
+s/missing.append(n); continue/missing.append(n)/
+
+badname
+nome fora do UTF-8 sai rc 2 e nomeado
+/^    if odd: die/d
+
+head
+commit não invalida o cache, e o JSON declara o HEAD ou null
+/res\["index"\]\["commit"\] = commit/d
+s/ missing, head if same else None/ missing, head or None/
+s/for n, meta in tree.items() if kept(n)}/for n, meta in tree.items()}/
+s/put(b"kg-corpus\/3",/put(git("rev-parse", "HEAD").stdout,/
+
+gitdir
+GIT_DIR herdado não troca o corpus
+/^for var in ("GIT_DIR"/d
+s/^\(for var in .*\), "GIT_INDEX_FILE")/\1)/
+
+space
+valor de parâmetro com espaço chega inteiro
+s/^  python3 -I - .*/  python3 -I - "${KGSSOT_TOOLS}" "${ROOT}" "${JSON}" "${RECIPE}" ${PARAMS[*]} <<'PY'/
+
+damage
+retrato 0600, e o adulterado é remontado
+s/if file_sha(f) == .*:$/if True:/
+
+unread
+grafo ilegível é nomeado
+s/for u in res\["unreadable"\]\]/for u in []]/
+
+gone
+rastreado que não é arquivo comum é nomeado, fora do stderr
+s/missing.append(n); continue/continue/
+s/missing.append(n); continue/missing.extend([n] * ("__fixtures__" not in n)); continue/
+/res\["missing"\] = missing/d
+s/ for n in missing\]/ for n in []]/
+
+empty
+corpus vazio recusa com rc 2
+/if not graphs and not unread: die/d
+
+noengine
+sem o motor sai rc 3 e diz o que falta
+s/^  kgssot_tools_resolve .*/  kgssot_tools_resolve "${_HOME_ROOT}" || exit 0/
+
+notool
+sem PyYAML, git ou HOME sai rc 3 e diz o que falta
+s/^except ImportError as exc: .*/except ZeroDivisionError: pass/
+/^if not shutil.which("git")/d
+/^if not os.path.isabs(xdg): die/d
+
+prune
+a poda poupa o retrato recente e o arquivo alheio
+s/(i >= KEEP and p in stale)/i >= KEEP/
+s/if re.fullmatch(shape, e.name)/if e.name.endswith(".db") == shape.endswith("db")/
+s/(i >= KEEP and p in stale)/False/
+
+keep
+ficam 4 retratos, e o consultado conta como novo
+s/os.utime(f); return f/return f/
+s/KEEP, FRESH, CEILING = 4,/KEEP, FRESH, CEILING = 6,/
+
+ceiling
+o teto de 12 retratos vence a carência
+s/if i >= CEILING or /if /
+
+link
+pasta de cache que é link se recusa, sem chmod
+/^if os.path.islink(folder)/d
+
+unknown
+receita inexistente sai rc 2 sem montar o índice
+/if os.fsencode(ghost) not in r.stderr/d
+
+mixed
+uma receita por vez, sem busca de texto nem lista de arquivos
+s/^  if \[ "${#TERMS\[@\]}" -gt 0 \] || .*/  if false; then/
+s/^  -\*) printf .*/  -*) :;;/
+s/case "${RECIPE}" in -\*) printf .*/:/
+/^  \[ -z "${ONION_KG_CORPUS_FILES:-}" \]/d
+
+list
+a lista avisa quais receitas não rodam aqui
+s/if r.returncode == 0 and not as_json:/if False:/
+s/if r.returncode == 0 and not as_json:/if r.returncode == 0:/
+
+pipe
+saída cortada não solta traceback
+/^if hasattr(signal, "SIGPIPE")/d
+
+parity
+as receitas batem com o kg_query
+s/snap, name, \*params, "--format", "json")/snap, "open-by-owner", "--format", "json")/
+
+text
+busca de texto igual à de antes, também sem o motor
+s/^if \[ -n "${RECIPE}" \]; then case "$1" in/if true; then case "$1" in/
+
+CASES
 }
 
 # ── SAC-151: O JUIZ QUE REPROVA BUSCA O QUE SUPERA, POR CRITÉRIO PRÉ-REGISTRADO ─────────────────────
@@ -57580,6 +58008,7 @@ ssh://git@h.invalid:22/o/r.git|ssh://h.invalid:22/o/r
 _family run_hook_regen_table_selftests
 _family run_hook_chain_order_selftests
 _family run_corpus_grep_selftests
+_family run_corpus_recipe_selftests
 _family run_research_workflow_selftests
 
 # kg-contract-check — o escritor de grafo julga o próprio arquivo contra o contrato v3 vendorizado ANTES
@@ -61600,7 +62029,7 @@ PYSRV
     SRV_PORT="$(cat "${d}/port" 2>/dev/null)"
   }
   _fake() {  # roda o verbo contra o loopback com chave falsa
-    env -u LINEAR_TEAM_ID TM_ENV_FILE="${d}/nao-existe" TASK_MANAGER_PROVIDER=linear LINEAR_API_KEY=lin_fake \
+    env -u LINEAR_TEAM_ID XDG_STATE_HOME="${d}/state" TM_ENV_FILE="${d}/nao-existe" TASK_MANAGER_PROVIDER=linear LINEAR_API_KEY=lin_fake \
       TM_LINEAR_ENDPOINT="http://127.0.0.1:${SRV_PORT}/graphql" bash "${1}" "${@:2}" >"${d}/out" 2>"${d}/err"
   }
   # (f) GraphQL 200 com `errors` → rc 1, stderr nomeia o erro, stdout vazio (o defeito clássico: tratar como sucesso)
@@ -67026,7 +67455,7 @@ syn = textwrap.dedent(r'''
     run_zz_hold_selftests() {
       local m="${ZZ_SLOT_MARK:?}"
       echo "${BASHPID}" > "${m}/holder.pid"
-      sleep 120 & echo "$!" > "${m}/orphan.pid"
+      ( sleep 120 & echo "$!" > "${m}/orphan.pid" )   # solto na hora: filho direto, o vigia de órfão o mataria com o worker
       : > "${m}/holding"
       # segura até o caso mandar soltar (arquivo release) ou o teto ZZ_HOLD_SECS — o relógio não decide o caso
       local t=0
@@ -67260,6 +67689,9 @@ muts = {
     "noliteral": ('  mktemp() { if [ "${TMPDIR:-}" ' + '= /tmp ]; then', '  mktemp() { if false; then'),
     "normalonly": ('2>/dev/null || true; _bench_tmp_' + 'cleanup; }', '2>/dev/null || true; if [ "${SUMMARY_PRINTED}" = 1 ]; then _bench_tmp_cleanup; fi; }'),
     "orphanworkers": ('  if [ "${BENCH_WORKERS_LIVE}" = 1 ]; ' + 'then', '  if false; then'),
+    "slow": None,
+    "slownoshield": ("  trap '' TERM HUP " + 'INT', '  :'),
+    "slownowait": ('  while [ -n "${_w}" ] ' + '&& ', '  while false && '),
 }
 for name, m in muts.items():
     t = base
@@ -67270,6 +67702,10 @@ for name, m in muts.items():
         w = "\n    onion_orphan_watch_" + "start\n"
         if t.count(w) != 1: sys.exit("vigia: " + str(t.count(w)))
         t = t.replace(w, "\n    :\n")
+    if name.startswith("slow"):   # limpeza lenta de propósito no worker: a corrida com o vigia de órfão deixa de depender da sorte
+        h = "\n_bench_on_exit() { _bench_abort_" + "guard; "
+        if t.count(h) != 1: sys.exit("saida: " + str(t.count(h)))
+        t = t.replace(h, h + '[ "${SELFTEST_CHILD}" = 0 ] || sleep 5; ')
     open(f"{out}/btr-{name}.sh", "w", encoding="utf-8").write(t)
 PYBTR
   local BTR_ISO BTR_M BTR_RC BTR_OUT BTR_LEFT
@@ -67291,16 +67727,19 @@ PYBTR
     BTR_OUT="$(TMPDIR="${BTR_ISO}" ZZ_MARK="${BTR_M}" bash "${d}/.claude/validation/btr-$1.sh" --families zz_leak 2>&1)" || BTR_RC=$?
     _btr_left; _btr_sweep
   }
-  _btr_term() {   # $1 = variante · $2 = nº de workers (1 = serial): TERM só no processo de topo, com a família no ar
+  _btr_term() {   # $1 = variante · $2 = nº de workers (1 = serial): TERM no processo de topo, com a família no ar · $3 = again: 0,5 s
+                  # depois, outro TERM no topo e nos workers, como faz o `timeout`
     local i=0 j fams=zz_hold1 pid; [ "$2" = 1 ] || fams=zz_hold1,zz_hold2
-    _btr_prep "t$2-$1"
+    _btr_prep "t$2-$1${3:-}"
     TMPDIR="${BTR_ISO}" ZZ_MARK="${BTR_M}" bash "${d}/.claude/validation/btr-$1.sh" --families "${fams}" --jobs "$2" > "${BTR_M}/out" 2>&1 & pid=$!
     for (( j=1; j<=$2; j++ )); do
       while [ ! -s "${BTR_M}/child${j}.pid" ] && [ "${i}" -lt 600 ] && kill -0 "${pid}" 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
     done
     _btr_left; local during="${BTR_LEFT}"
-    kill -TERM "${pid}" 2>/dev/null || true; wait "${pid}" 2>/dev/null || BTR_RC=$?
-    # o worker limpa a raiz dele DEPOIS que o pai saiu: espera com teto, e o mutante gasta o teto inteiro
+    kill -TERM "${pid}" 2>/dev/null || true
+    if [ -n "${3:-}" ]; then sleep 0.5; kill -TERM "${pid}" $(cat "${BTR_M}"/bench*.pid) 2>/dev/null || true; fi
+    wait "${pid}" 2>/dev/null || BTR_RC=$?
+    # sem a espera do pai, o worker limpa a raiz DEPOIS que ele saiu: espera com teto, e o mutante gasta o teto inteiro
     i=0; _btr_left; while [ "${BTR_LEFT}" -gt 0 ] && [ "${i}" -lt 50 ]; do sleep 0.2; i=$((i + 1)); _btr_left; done
     BTR_OUT="durante=${during} $(tail -3 "${BTR_M}/out" | tr '\n' '|' | cut -c1-160)"
     [ "${during}" -ge "$2" ] || BTR_RC="sem-raiz-durante"
@@ -67324,6 +67763,18 @@ PYBTR
   _btr_term sut 2
   if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (c) TERM no pai com 2 workers no ar ⇒ pai e workers limpam, 0 sobras"
   else record_fail "bench-tmp-root: (c) TERM no pai paralelo" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term slow 2
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (d) TERM com a limpeza lenta ⇒ o pai espera os workers, e o vigia de órfão não os mata no meio: 0 sobras"
+  else record_fail "bench-tmp-root: (d) TERM com a limpeza lenta" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term slownowait 2
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (d-MUT) pai que não espera deixa ${BTR_LEFT} raiz(es): (d) é load-bearing"
+  else record_fail "bench-tmp-root: (d-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT} (esperado 143 e sobras)"; fi
+  _btr_term slow 2 again
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" = 0 ]; then record_pass "bench-tmp-root: (e) segundo TERM no meio da limpeza ⇒ ela termina, 0 sobras"
+  else record_fail "bench-tmp-root: (e) segundo TERM no meio da limpeza" "rc=${BTR_RC} sobras=${BTR_LEFT} ${BTR_OUT}"; fi
+  _btr_term slownoshield 2 again
+  if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (e-MUT) sem ignorar o segundo sinal sobram ${BTR_LEFT} raiz(es): (e) é load-bearing"
+  else record_fail "bench-tmp-root: (e-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT} (esperado 143 e sobras)"; fi
   _btr_term orphanworkers 2
   if [ "${BTR_RC}" = 143 ] && [ "${BTR_LEFT}" -gt 0 ]; then record_pass "bench-tmp-root: (c-MUT) pai que não avisa os workers deixa ${BTR_LEFT} raiz(es) no ar: (c) é load-bearing"
   else record_fail "bench-tmp-root: (c-MUT)" "rc=${BTR_RC} sobras=${BTR_LEFT}"; fi
@@ -89078,7 +89529,7 @@ elif check.startswith("server"):
     shutil.rmtree(asks); os.makedirs(asks, mode=0o700); ask("demo-hub#Q_LIVE", t - 600, t + 3600, "pergunta-secreta")
     def serve(**kw):
         h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]
-        h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, **kw)
+        h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, **{"repo": root, **kw})   # fora de um git: nenhum aviso, nenhum gh
         threading.Thread(target=h.serve_forever, daemon=True).start()
         return lambda q="", path="state": json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/{path}{q}", timeout=10))
     def code(call):   # o status, ou o nome da falha: conexão fechada sem resposta é RemoteDisconnected
@@ -89328,7 +89779,7 @@ _family run_scene_selftests
 run_scene_work_selftests() {
   echo ""
   echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744); o estado da sessão pela lista viva, em segundos (KG-vps-746)"
-  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
   if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
@@ -89382,6 +89833,35 @@ def census(rows, done="MEASURED", scope="2/2", foreign="dono/demo-hub\n", age=60
     p = os.path.join(cdir, "decide-latest.tsv")
     open(p, "w").write("\n".join(["\t".join(C.CENSUS_HEADER), *rows, row("merge", kind="measure", actor="", label=scope, state=done)]) + "\n"); os.utime(p, (NOW - age, NOW - age))
     open(os.path.join(cdir, "foreign-repos.txt"), "w").write("# comentário\n" + foreign)
+# o gh da bancada: nunca há rede. Responde de forge.json e anota cada chamada em forge.log; sem o arquivo, falha
+forge_json, forge_log = os.path.join(root, "forge.json"), os.path.join(root, "forge.log"); os.makedirs(os.path.join(root, "ghbin")); open(forge_log, "w").close()
+open(os.path.join(root, "ghbin", "gh"), "w").write(f"#!{sys.executable} -I\nROOT = {root!r}\n" + r"""
+import hashlib, json, os, re, sys, time, urllib.parse
+a = sys.argv[1:]; path, q = a[-1].partition("?")[::2]; q = dict(urllib.parse.parse_qsl(q)); slug = path[6:-6]
+sent = a[a.index("-H") + 1].partition(": ")[2] if "-H" in a else ""
+def out(code, head="", body="", said=""):
+    open(ROOT + "/forge.log", "a").write(f"{slug} {q.get('state')} {q.get('page', '1')} {said or code}\n")
+    sys.stdout.write(f"HTTP/2.0 {code} X\r\nX-Ratelimit-Remaining: 9\r\n{head}\r\n{body}"); sys.exit(0 if code == 200 else 1)
+try: d = json.load(open(ROOT + "/forge.json"))
+except OSError: open(ROOT + "/forge.log", "a").write(slug + " - - none\n"); sys.exit(1)
+repo = d.get(slug) or {}
+if repo.get("hang"): open(ROOT + "/gh.pid", "w").write(str(os.getpid())); time.sleep(60)
+if "code" in repo: out(repo["code"], repo.get("head", ""), "{}")
+if repo.get("torn"): out(200, 'Etag: "t"\r\n', '[{"number":')
+prs = sorted(repo.get("prs", []), key=lambda p: p["updated_at"], reverse=True); tag = '"' + hashlib.md5(json.dumps(repo).encode()).hexdigest() + '"'
+for p in prs: p["base"]["repo"] = {"full_name": repo.get("name", slug)}
+if q["state"] == "open": prs = [p for p in repo.get("lag", prs) if p["state"] == "open"]
+if sent == tag: out(304, f"Etag: {tag}\r\n")
+n, page = int(q["per_page"]), int(q.get("page", 1))
+if page == repo.get("fail_page"): out(502)
+out(200, f"Etag: {tag}\r\n", json.dumps(prs[(page - 1) * n:page * n]))
+"""); os.chmod(os.path.join(root, "ghbin", "gh"), 0o755); os.environ["PATH"] = os.path.join(root, "ghbin") + ":" + os.environ["PATH"]
+def forge(**repos):   # demo_hub=[PRs] ou {campos}
+    tmp = forge_json + ".tmp"; json.dump({"dono/" + k.replace("_", "-"): v if isinstance(v, dict) else {"prs": v} for k, v in repos.items()}, open(tmp, "w")); os.replace(tmp, forge_json)
+def gpr(n, title="t", merged=None, state=None, base="main", moved=100, sha="", **kw):
+    return dict({"number": n, "title": title, "state": state or ("closed" if merged is not None else "open"), "merged_at": None if merged is None else iso(NOW - merged), "updated_at": iso(NOW - (moved if merged is None else min(moved, merged))),
+                 "base": {"ref": base}, "draft": False, "user": {"type": "User"}, "merge_commit_sha": sha or None}, **kw)
+def asked(): return open(forge_log).read().split("\n")[:-1]
 put("wip-cache", [card("X-1", "[core] andando", "started")]); put("backlog-cache", [card("X-2", "[core] pronto", prio=2)]); local([card("K-1", "[demo-hub] local")])
 census([row("PR#7"), row("dono/demo-hub#9", "maestro-com-!")])
 def state(): return A.resolve(scene, tsv, now=NOW)[0]
@@ -89391,7 +89871,8 @@ def src(d, kind): return next(s for s in d["sources"] if s["kind"] == kind)
 def url(repo, n): return f"https://github.com/dono/{repo}/pull/{n}"
 def got(d, kind, actor=None): return [(i["ref"], i["state"]) for i in d["items"] if i["kind"] == kind and actor in (None, i["actor"])]
 def tot(d, actor, key): return d["totals"][actor][key]
-def shape(d): return scene_lint.shape_errors(d, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
+# o `unseated` é de casa: o servidor o usa na revisão e o tira antes de responder (server-events confere)
+def shape(d): return scene_lint.shape_errors({k: v for k, v in d.items() if k != "unseated"}, json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8")))
 def names(d): return {i["ref"] for i in d["items"]}
 # ── a lista viva de sessões (KG-vps-746) ──
 MAP = {"ACTIVE": "working", "IDLE_WITH_QUEUE": "waiting", "IDLE_WITH_BACKLOG": "waiting", "IDLE_NO_QUEUE": "idle", "PARKED": "parked", "UNREACHABLE": "unreachable"}
@@ -89882,6 +90363,168 @@ elif check == "pending":   # antes da primeira leitura cara, a fonte diz isso e 
 elif check == "signature":   # idade e hora de leitura não mudam a revisão; um total e o estado de uma fonte mudam
     a, b, c, e = run(), run(), run(), run(); [x.update(at="x", age_s=9) for x in b["sources"]]; src(c, "merge")["status"] = "stale"; e["totals"]["core"]["ready"] = 99; s = W.signature
     ok = s(a) == s(b) and s(a) != s(c) and s(a) != s(e)
+elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-762)
+    import signal, scene_live as L
+    clock, ticks, REPOS = [float(NOW)], [1000.0], ("dono/demo-core", "dono/demo-hub")
+    rd = W.Reader(R["demo-core"]); rd.live = live = L.Live(rd.core); live.want = lambda slugs: setattr(live, "slugs", tuple(sorted(slugs)))   # sem linha de execução: a bancada dá os passos
+    live.forge = fg = L.Forge(R["demo-core"], live.run, lambda: clock[0], lambda: ticks[0]); live.cards_reader = cr = L.Cards(rd.core, live.run, lambda: clock[0], lambda: ticks[0]); slow = W.read_slow(rd.core, NOW)
+    def show(): return W.project(scene, state(), None, clock[0], operator=True, reader=rd, slow=dict(slow))
+    def poll(slug="dono/demo-hub"):   # uma pergunta, já na vez dela
+        ticks[0] += 7300; fg.step([slug]); return fg.get(slug)
+    def everyone(): [poll(x) for x in live.slugs]
+    def refs(d, kind, actor="hub"): return [x for x, _ in got(d, kind, actor)]
+    tmdir = os.path.join(R["demo-core"], ".claude/utils/task-manager"); os.makedirs(tmdir); tmlog = os.path.join(root, "tm.log"); lists = os.path.join(root, "lists.json")
+    open(os.path.join(tmdir, "tm.sh"), "w").write(f'echo "$*" >> "{tmlog}"\n[ ! -e "{root}/tm-slow" ] || touch -d @5 "$XDG_STATE_HOME/onion/tm/changed"\n[ -e "{lists}" ] || exit 1\ncase "$*" in "item.list --state-type started --limit 500") k=wip ;; "item.list --state-type backlog,unstarted,triage --with-description --limit 500") k=bl ;; *) exit 2 ;; esac\npython3 -I -c "import json,sys; print(json.dumps(dict(issues=json.load(open(sys.argv[1]))[sys.argv[2]])))" "{lists}" "$k"\n[ ! -e "{root}/tm-bad" ]\n')
+    def store(wip=(), bl=()): json.dump({"wip": list(wip), "bl": list(bl)}, open(lists + ".t", "w")); os.replace(lists + ".t", lists)
+    def tmruns(): return len(open(tmlog).read().split("\n")) - 1 if os.path.exists(tmlog) else 0
+    def notice(at): os.makedirs(os.path.dirname(L.notice_path()), exist_ok=True); open(L.notice_path(), "w").close(); os.utime(L.notice_path(), (at, at))
+    if check == "ev-count":   # a mesma conta de hoje: rascunho e robô entram; outra base, fechado sem merge e merge de mais de 24 h não
+        forge(demo_core=[gpr(7, "sete")], demo_hub=[gpr(11, "rasc", draft=True, moved=2e5), gpr(12, "robô", user={"type": "Bot"}, moved=2e5), *[gpr(n, state="closed", moved=95000) for n in range(40, 75)], gpr(13, "novo", 3600), gpr(14, state="closed"), gpr(15, merged=900, base="outra"), gpr(16, merged=90000, moved=5)], demo_ops=[], demo_curation=[])
+        show(); ok = live.slugs == ("dono/demo-core", "dono/demo-curation", "dono/demo-hub", "dono/demo-ops"); everyone(); d = show()
+        ok = ok and got(d, "pr", "hub") == [(url("demo-hub", 11), "open"), (url("demo-hub", 12), "open")] and tot(d, "hub", "prs") == 2 and got(d, "merge", "hub") == [(url("demo-hub", 13), "merged")] and tot(d, "hub", "merged_24h") == 1 and tot(d, "core", "prs") == 1 and tot(d, "ops", "prs") == 0 and not shape(d)
+        ok = ok and next(i for i in d["items"] if i["ref"] == url("demo-hub", 13))["since"] == iso(NOW - 3600) and src(d, "pr")["status"] == "measured" and src(d, "pr")["age_s"] == 0 and src(d, "merge")["age_s"] == 0
+    elif check == "ev-etag":   # sem mudança, uma pergunta só, com o etag, e a hora anda; mudou só o que não é PR, nada se relê
+        forge(demo_hub=[gpr(9)]); poll(); n = asked(); clock[0] += 60; a = poll(); m = asked()[len(n):]; forge(demo_hub={"prs": [gpr(9)], "stars": 5}); b = poll(); k = asked()[len(n) + len(m):]; c = poll(); e = asked()[-1]
+        ok = n == ["dono/demo-hub all 1 200", "dono/demo-hub open 1 200"] and m == ["dono/demo-hub all 1 304"] and a["at"] == NOW + 60 and list(a["open"]) == [9] and k == ["dono/demo-hub all 1 200"] and list(b["open"]) == [9] and e == "dono/demo-hub all 1 304"
+    elif check == "ev-one-repo":   # o PR novo relê só o repo dele
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(9)]); [poll(x) for x in REPOS]; n = len(asked()); forge(demo_core=[gpr(7)], demo_hub=[gpr(9, moved=50, merged=50), gpr(10, moved=40)]); [poll(x) for x in REPOS]; d = show()
+        ok = asked()[n:] == ["dono/demo-core all 1 304", "dono/demo-hub all 1 200", "dono/demo-hub open 1 200"] and tot(d, "hub", "merged_24h") == 1 and [x for x, _ in got(d, "pr", "hub")] == [url("demo-hub", 10)]
+    elif check == "ev-rhythm":   # nunca duas perguntas do mesmo repo em menos de 60 s, espalhadas, e nenhuma volta passa de 65 s
+        seen, real = [], fg._read; fg._read = lambda slug, old, now: seen.append((ticks[0], slug)) or {"at": now}; slugs = ["a/a", "b/b", "c/c", "d/d"]; end = ticks[0] + 600
+        while ticks[0] < end: ticks[0] += fg.step(slugs) or 0.01
+        each = [[t for t, s in seen if s == x] for x in slugs]; gaps = [b - a for e in each for a, b in zip(e, e[1:])]; between = [b[0] - a[0] for a, b in zip(seen, seen[1:])]
+        ok = all(len(e) >= 9 for e in each) and min(gaps) >= 60 and max(gaps) < 65 and min(between) >= 14
+    elif check == "ev-fail":   # falha: vale a última leitura com a hora dela, a espera dobra até 10 min, e o acerto a zera
+        forge(demo_hub=[gpr(9), gpr(10)]); poll(); clock[0] += 60; waits = []
+        for bad in ({"code": 500}, {"torn": True}, {"code": 404}, {"code": 500}, None, {"code": 500}):
+            os.unlink(forge_json) if bad is None else forge(demo_hub=bad); poll(); waits.append(fg.repos["dono/demo-hub"]["due"] - ticks[0])
+        d = show(); a = fg.get("dono/demo-hub"); ok = waits == [120, 240, 480, 600, 600, 600] and bool(a) and a["at"] == NOW and tot(d, "hub", "prs") == 2
+        forge(demo_hub={"prs": [gpr(n) for n in range(40)], "fail_page": 2}); poll(); ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # meia leitura não vale
+        path = os.environ["PATH"]; os.environ["PATH"] = none; poll(); os.environ["PATH"] = path; ok = ok and len(fg.get("dono/demo-hub")["open"]) == 2   # sem gh
+        forge(demo_hub=[gpr(9)]); poll(); ok = ok and list(fg.get("dono/demo-hub")["open"]) == [9] and fg.repos["dono/demo-hub"]["due"] - ticks[0] == 60
+    elif check == "ev-renamed":   # o repo trocou de dono: o remoto diz o nome velho, o censo o novo, e o PR e o merge contam uma vez, com a URL de hoje
+        census([row("PR#7"), row("novo/demo-hub#9"), row("novo/demo-hub#12")], foreign="novo/demo-hub\n"); before = tot(show(), "hub", "prs") - 1; commit(R["demo-hub"], pr(8, "oito"), 500); fetched(R["demo-hub"]); slow = W.read_slow(rd.core, NOW)
+        forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9), gpr(8, merged=500)]}); poll(); d = show(); ok = before == 1 == tot(d, "hub", "prs") == tot(d, "hub", "merged_24h") and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"] and refs(d, "merge") == ["https://github.com/novo/demo-hub/pull/8"]
+        census([row("PR#7"), row("dono/demo-hub#9")]); d = show(); ok = ok and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"]   # o censo ainda com o nome velho
+        git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/novo/demo-hub.git"); slow = W.read_slow(rd.core, NOW); forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9)]}, **{"demo_core": []}); fg.repos["novo/demo-hub"] = fg.repos["dono/demo-curation"] = dict(fg.repos["dono/demo-hub"]); d = show(); at_ = lambda k: [(i["actor"] if k == "pr" else "", i["ref"]) for i in d["items"] if i["kind"] == k and "demo-hub" in i["ref"]]
+        ok = ok and at_("pr") == [("hub", "https://github.com/novo/demo-hub/pull/9")] and at_("merge") == [("", "https://github.com/novo/demo-hub/pull/8")]
+    elif check == "ev-renamed-open":   # o nome trocou com a página aberta, sem PR mexido: vale na pergunta seguinte
+        forge(demo_hub=[gpr(9)]); poll(); clock[0] += 60; forge(demo_hub={"name": "novo/demo-hub", "prs": [gpr(9)]}); poll(); census([row("PR#7"), row("novo/demo-hub#9")], foreign="novo/demo-hub\n"); d = show(); ok = tot(d, "hub", "prs") == 1 and refs(d, "pr") == ["https://github.com/novo/demo-hub/pull/9"]
+    elif check == "ev-unseated":   # card ou PR sem posto não acende posto, mas muda a revisão, pela contagem e pelo dono; a visão pública não o leva
+        def look(cards, prs): put("backlog-cache", cards); census([row("PR#7"), *[row(f"dono/fora#{n}") for n in range(prs)]], foreign="dono/fora\n"); return show()
+        a, b, c, e = look([card("X-5", "[nada] a")], 1), look([card("X-5", "[nada] a"), card("X-6", "[nada] b")], 1), look([card("X-5", "[outro] a")], 1), look([card("X-5", "[nada] a")], 3)
+        ok = len({W.signature(x) for x in (a, b, c, e)}) == 4 and W.signature(a) == W.signature(look([card("X-5", "[nada] a")], 1)) and a["unseated"] == {"cards": 1, "owners": ["nada"], "prs": 1} and not shape(a) and "unseated" not in W.project(scene, state(), None, NOW, reader=rd, slow=slow)
+        census([row("PR#7"), row("dono/fora#1")], foreign="dono/fora\n", age=7200); forge(demo_core=[gpr(7)], demo_hub=[], demo_ops=[], demo_curation=[]); show(); everyone(); d = show(); ok = ok and (src(d, "pr")["status"], src(d, "pr")["age_s"]) == ("stale", 7200) and "sem posto na cena: 1" in src(d, "pr")["reason"]   # e a contagem do censo velho leva a hora dele
+    elif check == "ev-full":   # a lista de abertos defasada não passa da de mexidos; e a cada 10 min se lê tudo de novo, sem etag, mesmo com 304
+        old9 = gpr(9); forge(demo_hub={"prs": [gpr(9, state="closed"), gpr(10)], "lag": [old9]}); a = poll(); ok = list(a["open"]) == [10]
+        n = len(asked()); clock[0] += 599; b = poll(); ok = ok and [x.split(" ", 1)[1] for x in asked()[n:]] == ["all 1 304"] and (b["at"], b["full_at"]) == (NOW + 599, NOW); n = len(asked()); clock[0] += 1; c = poll()
+        ok = ok and [x.split(" ", 1)[1] for x in asked()[n:]] == ["all 1 200", "open 1 200"] and c["full_at"] == NOW + 600
+        many = [gpr(n, moved=n) for n in range(100, 140)]; quiet = gpr(9, moved=9e4); forge(demo_hub={"prs": many + [quiet], "lag": many + [quiet]}); poll(); forge(demo_hub={"prs": many, "lag": many}); d = poll(); clock[0] += 600; f = poll(); ok = ok and 9 in d["open"] and 9 not in f["open"]   # o que a 1ª página não mostra, a completa corrige
+    elif check == "ev-kept":   # linha do censo velho que ficou na tela leva a idade e o estado do censo, mesmo com o total do posto em null
+        open(os.path.join(fed, "members.yaml"), "a").write("".join(f"  - id: {n}\n    kind: adopter\n    owner_session: demo-hub\n    remote: github.com/dono/{n}\n    local_path: {none}/{n}\n" for n in ("extra-a", "extra-b"))); slow = W.read_slow(rd.core, NOW)
+        census([row("PR#7"), row("dono/extra-a#5", title="velho")], scope="3/4", done="PARTIAL", foreign="dono/demo-hub\ndono/extra-a\ndono/extra-b\n", age=7200); forge(demo_core=[gpr(7)], demo_hub=[], demo_ops=[], demo_curation=[]); show(); everyone(); d = show()
+        ok = tot(d, "hub", "prs") is None and refs(d, "pr") == [url("extra-a", 5)] and src(d, "pr")["status"] == "stale" and src(d, "pr")["age_s"] == 7200
+    elif check == "ev-union":   # o merge que o git já sabe não some porque a leitura do GitHub é de antes dele
+        forge(demo_hub=[gpr(21, merged=900)]); poll(); commit(R["demo-hub"], pr(21, "t"), 900); commit(R["demo-hub"], pr(22, "novo"), 30); fetched(R["demo-hub"], 0); slow = W.read_slow(rd.core, NOW); a = show(); clock[0] = NOW + 1200; b = show()
+        ok = tot(a, "hub", "merged_24h") == 2 == tot(b, "hub", "merged_24h") and refs(a, "merge") == [url("demo-hub", 22), url("demo-hub", 21)]
+    elif check == "ev-git-fails":   # o git log que falha uma vez não descarta o que o GitHub disse; mas o total de merges não se sabe, e o posto não conta como lido
+        forge(demo_hub=[gpr(20), gpr(24), gpr(21, merged=60)]); show(); poll(); a = show(); slow["logs"] = dict(slow["logs"], **{"demo-hub": None}); b = show(); ok = tot(a, "hub", "prs") == 2 == tot(b, "hub", "prs") and "dono/demo-hub" in live.slugs
+        m = src(b, "merge"); ok = ok and tot(a, "hub", "merged_24h") == 1 and tot(b, "hub", "merged_24h") is None and refs(b, "merge") == refs(a, "merge") == [url("demo-hub", 21)] and m["status"] == "degraded" and "postos lidos: 3 de 4" in m["reason"] and "sem número" not in m["reason"]
+    elif check == "ev-same":   # reler os mesmos números, do censo ou do GitHub, não muda a revisão; um número novo muda
+        commit(R["demo-hub"], pr(21, "t"), 901); fetched(R["demo-hub"]); [commit(R[n], pr(3, "t"), 800) for n in ("demo-ops", "demo-curation")]; [fetched(R[n]) for n in ("demo-ops", "demo-curation")]; slow = W.read_slow(rd.core, NOW)
+        census([row("PR#7", title="t"), row("dono/demo-hub#9", title="t"), row("dono/demo-hub#8", title="t")], foreign="dono/demo-hub\ndono/demo-ops\ndono/demo-curation\n", scope="4/4"); w0 = show(); two = [gpr(8), gpr(9), gpr(21, merged=900)]
+        live.slugs or show(); forge(demo_core=[gpr(7)], demo_hub=two, demo_ops=[gpr(3, merged=800)], demo_curation=[gpr(3, merged=800)]); seq = [w0]
+        for x in live.slugs: poll(x); seq.append(show())
+        clock[0] += 30; store([card("X-1", "[core] andando", "started", startedAt=iso(NOW - 500))], [card("X-2", "[core] pronto", prio=2)]); notice(NOW); cr.step(); seq.append(show()); clock[0] += 700; everyone(); seq.append(show()); same = {W.signature(x) for x in seq}
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(8), gpr(9), gpr(10, moved=1), gpr(21, merged=900)], demo_ops=[], demo_curation=[]); poll(); ok = len(same) == 1 and W.signature(show()) not in same and src(seq[-1], "pr")["at"] != src(w0, "pr")["at"]
+    elif check == "ev-runner":   # passou do teto: cai o grupo inteiro, e a chamada volta logo
+        f = os.path.join(root, "kid"); t0 = time.monotonic(); got_ = L.Runner()(["bash", "-c", f"sleep 30 & echo $! > {f}; wait"], root, 1.0); took = time.monotonic() - t0; time.sleep(0.3)
+        try: os.kill(int(open(f).read()), 0); alive = open(f"/proc/{open(f).read().strip()}/stat").read().split()[2] != "Z"
+        except (ProcessLookupError, FileNotFoundError): alive = False
+        ok = got_ == (None, "") and took < 5 and not alive
+    elif check == "ev-never":   # quem nunca respondeu não vira zero: vale o censo
+        forge(demo_hub={"code": 500}); poll(); d = show(); ok = fg.get("dono/demo-hub") is None and tot(d, "hub", "prs") == 1 and "GitHub" not in src(d, "pr")["reason"]
+    elif check == "ev-limit":   # o limite de taxa vale para todos os repos pelo tempo que o GitHub disser; a falta de acesso a um, só para ele
+        def held(**bad):
+            fg.hold = 0.0; forge(demo_hub=bad, demo_core=[gpr(7)]); poll(); return round(fg.hold - ticks[0]) if fg.hold else 0
+        ok = [held(code=429, head="Retry-After: 900\r\n"), held(code=403, head=f"X-Ratelimit-Remaining: 0\r\nX-Ratelimit-Reset: {NOW + 1800}\r\n"), held(code=429), held(code=403), held(code=403, head="Retry-After: 99999999\r\n")] == [900, 1800, 60, 0, 7200]
+        held(code=429, head="Retry-After: 900\r\n"); n, t = len(asked()), ticks[0]
+        while ticks[0] < t + 899: ticks[0] += fg.step(["dono/demo-core"]) or 0.01
+        ok = ok and len(asked()) == n; ticks[0] = t + 901; fg.step(["dono/demo-core"]); ok = ok and len(asked()) > n
+    elif check == "ev-pages":   # 45 merges em 24 h são 45; no teto de páginas o total é null, nunca o número menor
+        many = [gpr(n, merged=1000 * n, moved=99999) for n in range(1, 46)]; forge(demo_hub=many + [gpr(n) for n in range(100, 220)]); poll(); d = show(); ok = tot(d, "hub", "merged_24h") == 45 and tot(d, "hub", "prs") == 120
+        L.RECENT_PAGES = L.OPEN_PAGES = 1; forge(demo_hub=many + [gpr(n) for n in range(100, 220)] + [gpr(220, moved=1)]); poll(); d = show(); ok = ok and tot(d, "hub", "merged_24h") is None and tot(d, "hub", "prs") is None and src(d, "merge")["status"] == "degraded"
+    elif check == "ev-newest":   # por repo, vale a leitura mais nova, com a folga do censo; e a hora da fonte é a dela
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(20), gpr(21, merged=60)], demo_ops=[], demo_curation=[]); clock[0] = NOW - 100; live.slugs or show(); everyone(); clock[0] = NOW; a = show()
+        census([row("PR#7"), row("dono/demo-hub#9")], age=-10); b = show(); clock[0] = NOW + 300; census([row("PR#7"), row("dono/demo-hub#9")], age=-300); [log.update(fetched=NOW + 300) for log in slow["logs"].values()]; c = show()
+        ok = [x for x, _ in got(a, "pr", "hub")] == [url("demo-hub", 20)] == [x for x, _ in got(b, "pr", "hub")] and src(a, "pr")["age_s"] == 100 == src(a, "merge")["age_s"] and [x for x, _ in got(c, "pr", "hub")] == [url("demo-hub", 9)] and src(c, "merge")["age_s"] == 0 and tot(c, "hub", "merged_24h") == 1 == tot(a, "hub", "merged_24h") and src(c, "pr")["age_s"] == 0
+    elif check == "ev-age":   # um posto que só o censo mediu segura a hora da fonte na do censo; relido, a hora é a do GitHub
+        forge(demo_core=[gpr(7)], demo_hub=[gpr(20)], demo_ops=[], demo_curation=[]); show(); poll("dono/demo-core"); a = show(); poll(); b = show(); ok = src(a, "pr")["age_s"] == 60 and src(b, "pr")["age_s"] == 0 and "posto sem total: curation, ops" in src(b, "pr")["reason"]
+        clock[0] += 90; poll(); os.utime(os.path.join(cdir, "decide-latest.tsv"), (NOW + 80, NOW + 80)); live.known.clear(); c = W.project(scene, state(), None, clock[0], operator=True, reader=rd, slow=dict(slow, logs={"demo-core": slow["logs"]["demo-core"]})); ok = ok and tot(c, "hub", "prs") == 1 and src(c, "pr")["age_s"] == 90; clock[0] = NOW; os.utime(os.path.join(cdir, "decide-latest.tsv"), (NOW - 60, NOW - 60))   # a do GitHub, de 90 s, é mais velha que o censo de 10 s
+        if ok: os.unlink(os.path.join(cdir, "decide-latest.tsv")); c = show(); ok = src(c, "pr")["status"] == "degraded" and tot(c, "hub", "prs") == 1 and tot(c, "ops", "prs") is None and src(c, "pr")["at"]
+    elif check == "ev-by-hand":   # o merge sem PR segue contado; o de PR com a mensagem trocada está no git e no GitHub, e conta uma vez
+        h = R["demo-hub"]
+        def two(msg): t = git(h, "rev-parse", "HEAD^{tree}"); side = git(h, "commit-tree", t, "-p", "HEAD", "-m", "x"); m = git(h, "commit-tree", t, "-p", "HEAD", "-p", side, "-m", msg, at=NOW - 500); git(h, "update-ref", "refs/remotes/origin/main", m); git(h, "reset", "-q", "--soft", m); return m
+        two("à mão"); sha = two("mensagem trocada"); fetched(h); slow = W.read_slow(rd.core, NOW); before = tot(show(), "hub", "merged_24h"); forge(demo_hub=[gpr(30, merged=500, sha=sha)]); poll(); ok = before == 2 == tot(show(), "hub", "merged_24h")
+    elif check == "ev-cards":   # o aviso relê os cards, e só com aviso; uma vez a cada 20 s; o que chega durante a leitura pede outra
+        cr.step(); ok = tmruns() == 0; store([card("X-9", "[core] agora", "started")], [card("X-2", "[core] pronto")]); local([card("K-2", "[demo-hub] outro")]); notice(NOW); ticks[0] += 1; cr.step(); d = show(); ok = ok and live.cards()["at"] == clock[0]
+        ok = ok and tmruns() == 2 and {"X-9", "X-2", "K-2"} <= names(d) and not {"X-1", "K-1"} & names(d) and src(d, "card")["age_s"] == 0; ticks[0] += 100; cr.step(); ok = ok and tmruns() == 2
+        notice(NOW + 1); cr.step(); a = tmruns(); notice(NOW + 2); ticks[0] += 19; cr.step(); b = tmruns(); ticks[0] += 1; cr.step(); ok = ok and (a, b, tmruns()) == (4, 4, 6)
+        open(os.path.join(root, "tm-slow"), "w").close(); notice(NOW + 3); ticks[0] += 20; cr.step(); os.unlink(os.path.join(root, "tm-slow")); ticks[0] += 20; cr.step(); ok = ok and tmruns() == 10
+    elif check == "ev-cards-newest":   # a mais nova vence: o cache que o pulso gravou depois, passada a folga dele
+        store([card("X-9", "[core] agora", "started")]); notice(NOW); clock[0] = NOW - 100; cr.step(); clock[0] = NOW; put("wip-cache", [card("X-1", "[core] andando", "started")], age=80); a = names(show()); put("wip-cache", [card("X-1", "[core] andando", "started")], age=10); b = names(show()); ok = "X-9" in a and "X-1" not in a and "X-1" in b and "X-9" not in b
+        local([card("K-7", "[demo-hub] depois")]); slow = W.read_slow(rd.core, NOW); c = names(show()); ok = ok and "K-7" in c and "K-1" not in c   # e o armazém local lido depois do aviso
+    elif check == "ev-cards-fail":   # a leitura que falha não apaga a última, o aviso segue pendente, e a espera dobra
+        store([card("X-9", "[core] agora", "started")]); notice(NOW); cr.step(); os.unlink(lists); notice(NOW + 1); waits = []
+        for _ in range(7): ticks[0] = max(ticks[0], cr.due); cr.step(); waits.append(cr.due - ticks[0])
+        ok = "X-9" in names(show()) and waits == [40, 80, 160, 320, 600, 600, 600]; store([card("X-8", "[core] novo", "started")]); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show()) and cr.due - ticks[0] == 20
+        open(os.path.join(root, "tm-bad"), "w").close(); store([]); notice(NOW + 2); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show())   # rc de falha com JSON inteiro não é leitura
+    elif check == "ev-asleep":   # sem página perguntando nada se lê
+        real = L.Live(rd.core); L.TICK_S = 0.05; L.INTERVAL_S = 0.2; forge(demo_hub=[gpr(9)]); real.want({"dono/demo-hub"}); t0 = time.monotonic()
+        while not asked() and time.monotonic() - t0 < 10: time.sleep(0.05)
+        L.ASLEEP_S = 0; time.sleep(0.8); n = len(asked()); time.sleep(1); ok = 0 < n == len(asked()); real.close()
+    elif check == "ev-notice":   # o tm.sh: avisa só depois do verbo que muda card e deu certo, e nunca muda o rc nem a saída
+        import shutil
+        sut, box2 = os.path.join(scdir, "..", "task-manager"), os.path.join(root, "tmbox"); os.makedirs(os.path.join(box2, "adapters")); [shutil.copy(os.path.join(sut, x), box2) for x in ("tm.sh", "env-check.sh")]
+        for x in ("adapters/kg.py", "adapters/linear.py", "quota-fallback.py", "card-node.py", "create-search-gate.py"): open(os.path.join(box2, x), "w").write("import os, sys\nprint('{\"id\": \"KG-1\"}'); print('err', file=sys.stderr); sys.exit(int(os.environ.get('RC', '0')))\n")
+        flag = os.path.join(root, "state", "onion", "tm", "changed")
+        def tm(verb, rc="0", **env):
+            if os.path.exists(flag): os.unlink(flag)
+            p = subprocess.run(["bash", os.path.join(box2, "tm.sh"), verb, "KG-1"], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="linear" if verb == "sync" else "kg", TM_ENV_FILE=none, RC=rc, **env), capture_output=True, text=True); return p.returncode, p.stdout, p.stderr.split("\n")[0], os.path.exists(flag)
+        said = '{"id": "KG-1"}\n'; writes = ("item.create", "status.transition", "item.update", "priority.set", "due_date.set", "sync", "hierarchy.subtask_create", "item.archive", "item.unarchive")
+        ok = all(tm(v) == (0, said, "err", True) for v in writes) and all(tm(v, "1") == (1, said, "err", v == "sync") for v in writes) and tm("sync", "3") == (3, said, "err", True) and tm("item.create", "4") == (4, said, "err", True) and all(tm(v) == (0, said, "err", False) for v in ("item.read", "item.list", "search.query", "comment.add"))
+        tm("item.update"); ok = ok and os.stat(flag).st_mode & 0o777 == 0o600 and os.listdir(os.path.dirname(flag)) == ["changed"] and os.path.getsize(flag) == 0 and os.path.samefile(os.path.dirname(L.notice_path()), os.path.dirname(flag))
+        old = os.path.join(root, "oldbin"); os.makedirs(old); open(os.path.join(old, "setpriv"), "w").write("#!/bin/sh\nexit 1\n"); os.chmod(os.path.join(old, "setpriv"), 0o755); ok = ok and tm("item.update", PATH=old + ":" + os.environ["PATH"]) == (0, said, "err", True)   # setpriv que não serve: o verbo roda igual
+        blocked = os.path.join(root, "blocked"); open(blocked, "w").close(); ok = ok and tm("item.update", XDG_STATE_HOME=blocked) == (0, said, "err", False)
+        open(os.path.join(box2, "adapters/kg.py"), "w").write("import sys, time\nx = sys.stdin.read(); open(sys.argv[-1] + '.on', 'w').close(); time.sleep(2); open(sys.argv[-1], 'w').write(x)\n")
+        for sig in (signal.SIGTERM, signal.SIGKILL):   # matar só o tm.sh para o verbo, como no exec de antes; e a entrada padrão chega a ele
+            out = os.path.join(root, f"wrote-{int(sig)}"); p = subprocess.Popen(["bash", os.path.join(box2, "tm.sh"), "item.update", out], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none), stdin=subprocess.PIPE); p.stdin.write(b"corpo"); p.stdin.close(); t0 = time.monotonic()
+            while not os.path.exists(out + ".on") and time.monotonic() - t0 < 10: time.sleep(0.05)
+            p.send_signal(sig); p.wait(); time.sleep(2.6); ok = ok and os.path.exists(out + ".on") and not os.path.exists(out)
+        out = os.path.join(root, "wrote"); subprocess.run(["bash", os.path.join(box2, "tm.sh"), "item.update", out], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none), input=b"corpo"); ok = ok and open(out).read() == "corpo"
+    elif check == "ev-close":   # o servidor encerra no SIGTERM em segundos, derruba o gh em curso, e nada do repo sai no log
+        forge(**{k: {"hang": True} for k in ("demo_core", "demo_hub", "demo_ops", "demo_curation")}); sc_file = os.path.join(demo, "scene.demo.yaml"); pidf = os.path.join(root, "gh.pid")
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(scdir, "scene_server.py"), "--scene", sc_file, "--tsv", tsv, "--repo", R["demo-core"], "--operator", "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=dict(os.environ, ONION_SCENE_LOG="1")); line = p.stdout.readline(); at = re.search(r"http://[0-9.:]+", line).group(0); t0 = time.monotonic()
+        while not (os.path.exists(pidf) and open(pidf).read()) and time.monotonic() - t0 < 30: urllib.request.urlopen(at + "/api/state", timeout=10).read(); time.sleep(0.2)
+        gh = int(open(pidf).read()); t1 = time.monotonic(); p.send_signal(signal.SIGTERM); rest = p.communicate(timeout=20)[0]; took = time.monotonic() - t1; time.sleep(0.3)
+        try: os.kill(gh, 0); gone = False; os.killpg(gh, 9)
+        except ProcessLookupError: gone = True
+        ok = gone and took < 5 and p.returncode == 0 and "dono/" not in rest and "Traceback" not in rest
+    elif check == "ev-public":   # sem --operator: nenhuma chamada, nem o módulo se carrega, e o bloco é o constante
+        code = "import json,sys; sys.path.insert(0, sys.argv[1]); import scene_server as S, scene_lint; s = scene_lint.load_yaml(sys.argv[2]); a = [S.make_handler(s, sys.argv[3], 1, repo=sys.argv[4], **k).live for k in ({}, {'demo': True, 'operator': True})]; b = 'scene_live' in sys.modules; c = S.make_handler(s, sys.argv[3], 1, repo=sys.argv[4], operator=True).live; print(a, b, c is not None)"
+        out = subprocess.run([sys.executable, "-I", "-c", code, scdir, os.path.join(demo, "scene.demo.yaml"), tsv, R["demo-core"]], capture_output=True, text=True).stdout.strip(); show(); d = W.project(scene, state(), None, NOW, reader=rd, slow=slow); ok = out == "[None, None] False True" and d == W.unmeasured(W.PUBLIC)
+    else:   # server-events: na página de verdade, o PR novo e o card novo aparecem sem o pulso
+        import scene_server
+        L.INTERVAL_S, L.CARDS_GAP_S, L.TICK_S = 1.0, 0.5, 0.1; base = {k: [] for k in ("demo_core", "demo_ops", "demo_curation")}; forge(demo_hub=[gpr(20)], **base); store([card("X-1", "[core] andando", "started")])
+        h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, operator=True, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
+        def until(ref):
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 25:
+                d = json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state", timeout=10))
+                if ref in names(d["work"]): return d
+                time.sleep(0.1)
+            return None
+        a = until(url("demo-hub", 20)); forge(demo_hub=[gpr(20), gpr(21, moved=1)], **base); b = until(url("demo-hub", 21)); store([card("X-9", "[core] agora", "started")]); notice(NOW); c = until("X-9"); ok = bool(a and b and c) and "unseated" not in c["work"] and not shape(c["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
 elif check.startswith("server-"):
     import scene_server
     def serve(**kw):
@@ -89943,7 +90586,8 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 WORKPY
   _kw_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
-    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_live.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${sb}/$1/task-manager/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${sb}/$1/orchestration/"
   }
   _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
@@ -89951,7 +90595,8 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               server-operator server-public server-rev server-fails \
-              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own; do
+              live-states live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
+              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -89967,6 +90612,98 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
     elif grep -qF "${kw_c}: FAIL" <<< "${out}"; then record_pass "scene_work: (MUT) ${kw_c} reprova sem a regra (${kw_a:0:60})"
     else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KW'
+ev-count~scene_live.py~ and r["base"]["ref"] == "main":~:
+ev-count~scene_live.py~for r in rows)\n            complete~for r in rows if not r["draft"])\n            complete
+ev-count~scene_live.py~for r in rows)\n            complete~for r in rows if r["user"]["type"] != "Bot")\n            complete
+ev-etag~scene_live.py~(["-H", f"If-None-Match: {etag}"] if etag else [])~[]
+ev-etag~scene_live.py~            return dict(old, at=now)\n~            return old\n
+ev-etag~scene_live.py~        if old and seen == old["seen"]:~        if False:
+ev-one-repo~scene_live.py~        if old and seen == old["seen"]:~        if old:
+ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], self.hold)
+ev-rhythm~scene_live.py~max(due[slug], turn, self.hold)~max(turn, self.hold) - 9
+ev-fail~scene_live.py~min(WAIT_MAX_S, entry["wait"] * 2)~entry["wait"]
+ev-fail~scene_live.py~min(WAIT_MAX_S, entry["wait"] * 2)~entry["wait"] * 2
+ev-fail~scene_live.py~            wait = min(WAIT_MAX_S, entry~            data = None\n            wait = min(WAIT_MAX_S, entry
+ev-never~scene_live.py~        if code != 200:\n            raise Failed(hold_of(code, fields, self.clock()))~        if code != 200:\n            return [], None
+ev-limit~scene_live.py~    if wait is None and fields.get("x-ratelimit-remaining") == "0"~    if False
+ev-limit~scene_live.py~_seconds(fields.get("retry-after"))~None
+ev-limit~scene_live.py~    if wait is None and code == 429:~    if wait is None:
+ev-limit~scene_live.py~max(due[slug], turn, self.hold)~max(due[slug], turn)
+ev-pages~scene_live.py~                whole = False\n~
+ev-pages~scene_live.py~"open_whole": complete~"open_whole": True
+ev-pages~scene_live.py~if len(rows) < RECENT_PAGE or~if True or
+ev-pages~scene_work.py~ if all(live_whole[x] for x in names & set(live_whole)) else None)~)
+ev-newest~scene_work.py~ if data["at"] + LIVE_SLACK >= census}~}
+ev-newest~scene_work.py~ if data["at"] + LIVE_SLACK >= census}~ if data["at"] >= census}
+ev-newest~scene_work.py~    if (log["fetched"] or 0) > data["at"] + LIVE_SLACK:~    if False:
+ev-age~scene_work.py~            if not from_census and not kept:~            if True:
+ev-age~scene_work.py~            if not from_census and not kept:~            if False:
+ev-by-hand~scene_work.py~else not any(sha.startswith(m["ref"]) for sha in shas))]~else True)]
+ev-by-hand~scene_work.py~merges=data["merged"] + only_git~merges=data["merged"]
+ev-cards~scene_live.py~        if stamp == self.seen or ~        if 
+ev-cards~scene_live.py~        if now < self.due:~        if False:
+ev-cards~scene_live.py~self._read(), stamp, CARDS_GAP_S~self._read(), os.stat(self.path).st_mtime_ns, CARDS_GAP_S
+ev-cards~scene_work.py~        slow = dict(slow, local=~        dict(slow, local=
+ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~True):
+ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~mtime <= live["at"]):
+ev-cards-fail~scene_live.py~min(WAIT_MAX_S, self.wait * 2)~self.wait * 2
+ev-cards-fail~scene_live.py~            self.wait = min(~            self.data = None\n            self.wait = min(
+ev-asleep~scene_live.py~            if time.monotonic() - self.asked < ASLEEP_S:~            if True:
+ev-notice~../task-manager/tm.sh~  case "${verb}:${rc}" in *:0|sync:*)~  case "${verb}:${rc}" in *)
+ev-notice~../task-manager/tm.sh~ in *:0|sync:*)~ in *:0)
+ev-notice~../task-manager/tm.sh~item.update|priority.set|~item.update|
+ev-notice~../task-manager/tm.sh~|due_date.set|~|
+ev-notice~../task-manager/tm.sh~|sync|hierarchy~|hierarchy
+ev-notice~../task-manager/tm.sh~|item.update|priority~|item.update|comment.add|priority
+ev-notice~../task-manager/tm.sh~ && tie=(setpriv --pdeathsig KILL)~
+ev-notice~../task-manager/tm.sh~ && tie=(setpriv --pdeathsig KILL)~; trap 'kill "$(jobs -p)"' TERM
+ev-notice~../task-manager/tm.sh~  exit "${rc}"\n}~  exit 0\n}
+ev-notice~../task-manager/tm.sh~    status.transition|item.update|~    item.update|
+ev-notice~../task-manager/tm.sh~  case "${rc}" in 0|4)~  case "${rc}" in 0)
+ev-notice~../task-manager/tm.sh~chmod 600 "${tmp}" &&~chmod 644 "${tmp}" &&
+ev-close~scene_server.py~            httpd.RequestHandlerClass.live.close()~            pass
+ev-close~scene_server.py~        signal.signal(signal.SIGTERM, signal.default_int_handler)~        pass
+ev-public~scene_server.py~Reader(repo) if operator and not demo else None~Reader(repo) if not demo else None
+ev-renamed~scene_work.py~for name in (slug, data["name"])}~for name in (slug,)}
+ev-renamed~scene_work.py~for name in (slug, data["name"])}~for name in (data["name"],)}
+ev-renamed~scene_work.py~        if data["name"].lower() in told:~        if False:
+ev-renamed~scene_work.py~{m["ref"].rpartition("/")[2] for m in data["merged"]}~{m["ref"] for m in data["merged"]}
+ev-renamed~scene_live.py~rows[0]["base"]["repo"]["full_name"] if rows else slug~slug
+ev-full~scene_live.py~        if old and now - old["full_at"] >= FULL_S:~        if False:
+ev-full~scene_live.py~            return dict(old, at=now)\n~            return dict(old, at=now, full_at=now)\n
+ev-full~scene_live.py~ if state.get(n, ("open",))[0] == "open"}~}
+ev-full~scene_live.py~        opened.update((n, title) for n, (st, title) in state.items() if st == "open")\n~
+ev-kept~scene_work.py~            if not from_census and not kept:~            if not from_census:
+ev-union~scene_work.py~merges=data["merged"] + only_git~merges=data["merged"]
+ev-union~scene_work.py~(m["ref"].rpartition("/")[2] not in urls if~(True if
+ev-git-fails~scene_work.py~    live.known.update({~    live.known = ({
+ev-git-fails~scene_work.py~    if not log:   # não ler~    if not log: return log\n    if not log:   # não ler
+ev-git-fails~scene_work.py~"plain": 0, "full": True,~"plain": 0, "full": False,
+ev-git-fails~scene_work.py~"plain": 0, "full": True,~"plain": 1, "full": True,
+ev-git-fails~scene_work.py~, "unread": True}~}
+ev-renamed~scene_work.py~merges=data["merged"] + only_git, slug=data["name"])~merges=data["merged"] + only_git)
+ev-renamed~scene_work.py~key=lambda x: x[0] != x[1]["name"])~key=lambda x: 0)
+ev-renamed-open~scene_live.py~r["title"], r["base"]["repo"]["full_name"])~r["title"])
+ev-unseated~scene_work.py~work["totals"], work.get("unseated"),~work["totals"],
+ev-unseated~scene_work.py~"owners": sorted(homeless)~"owners": []
+ev-unseated~scene_work.py~{"cards": lost,~{"cards": 0,
+ev-unseated~scene_work.py~    unseated["prs"] = lost\n~
+ev-unseated~scene_work.py~sum("repo" not in r for r in rows)~sum("repo" not in r and r["ref"] != "dono/fora#1" for r in rows)
+ev-age~scene_work.py~sum("repo" not in r for r in rows)~len(rows)
+ev-notice~../task-manager/tm.sh~setpriv --pdeathsig KILL true 2>/dev/null && tie=~tie=
+ev-same~scene_work.py~ and (k != "reason" or s["status"] == "unmeasured")}~}
+ev-same~scene_work.py~ if k != "since"} for i in~} for i in
+ev-same~scene_work.py~key=lambda i: (i["ref"], i["id"]))~key=lambda i: 0)
+ev-same~scene_work.py~if k not in ("age_s", "at") and~if k not in ("age_s",) and
+ev-runner~scene_live.py~            self._kill(proc)\n            proc.communicate()~            proc.kill()\n            proc.communicate()
+ev-pages~scene_live.py~now - work.DAY_S, 1,~now - 700, 1,
+ev-age~scene_work.py~                pr_src.update(at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])~                pass
+ev-cards~scene_live.py~        data = {"at": self.clock()}~        data = {"at": self.clock() + 25}
+ev-cards-fail~scene_live.py~ if rc == 0 else None~
+ev-cards-newest~scene_work.py~ and (slow["local"] is None or fresh_local["at"] >= slow["at"]):~:
+server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (lambda: self.forge.step(self.slugs),)]
+server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (self.cards_reader.step,)]
+server-events~scene_server.py~        result["work"].pop("unseated", None)~        pass
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
 kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n          "machine"~["card", "local-card", "pr", "merge"]},\n          "machine"
 owner-labels~scene_work.py~                labels.setdefault(name, []).append(repo)\n            elif~                pass\n            elif
@@ -90060,7 +90797,7 @@ split-repo~scene_work.py~ + [i for ids in split.values() for i in ids]}~}
 split-repo~scene_work.py~] if split else []~] if None else []
 fifo~scene_work.py~os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC~os.O_RDONLY | os.O_CLOEXEC
 merge-torn~scene_work.py~out.split("\0")~out.replace("\x1e", "\0").replace("\x1f", "\0").split("\0")
-merge-missing~scene_work.py~len(read) < len(seats) or slow["paths"] is None~False
+merge-missing~scene_work.py~len(cloned) < len(seats) or slow["paths"] is None~False
 no-network~scene_work.py~    out = _run(["git", "-C", path, "log",~    _run(["git", "-C", path, "fetch"], None, 5)\n    out = _run(["git", "-C", path, "log",
 clean~scene_work.py~calls.clean(label, calls.LABEL_MAX)~label
 pulse-rules~scene_work.py~'unstarted', 'triage')~'unstarted')
@@ -90076,8 +90813,8 @@ pending~scene_work.py~armazém local: {slow_why or 'não~armazém local: {'' or 
 pending~scene_work.py~slow_why or "nenhum checkout~"nenhum checkout
 signature~scene_work.py~k not in ("age_s", "at")~k != "age_s"
 server-rev~scene_work.py~k not in ("age_s", "at")~k != "age_s"
-signature~scene_work.py~[src, work["items"]~[work["items"]
-signature~scene_work.py~work["items"], work["totals"],~work["items"],
+signature~scene_work.py~[src, cards, rest,~[cards, rest,
+signature~scene_work.py~cards, rest, work["totals"],~cards, rest,
 server-operator~scene_server.py~Reader(repo) if operator~Reader(None) if operator
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~demo=demo, operator=True, salt=salt
 server-public~scene_server.py~demo=demo, operator=operator, salt=salt~operator=operator, salt=salt
@@ -90095,7 +90832,7 @@ live-seq-random~adapter_baton_pulse.py~        ts = max(live["gone"]~        ret
 live-seq-gone~adapter_baton_pulse.py~, ts >= taken_at or row.get("ref") in live["gone"].get(f, {})))~, True))
 live-seq-random~adapter_baton_pulse.py~        elif r.get("ref") in lost and _folders(r):~        elif False:
 live-seq-random~scene_calls.py~ if take[turn] and now - take[turn][0] <= pulse.LIVE_FRESH_S else {})~ if take[turn] else {})
-away-mirror~scene_work.py~work["totals"], work.get("counted_at")]~work["totals"]]
+away-mirror~scene_work.py~work.get("unseated"), work.get("counted_at")]~work.get("unseated")]
 away-only~scene_work.py~        elif away:~        elif False:
 away-unmeasured~scene_work.py~if blind else ""~if False else ""
 away-unmeasured~scene_work.py~] if unread else []~] if False else []
