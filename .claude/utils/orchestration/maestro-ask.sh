@@ -21,8 +21,8 @@
 #       rc 3 JÁ TEM DONA (viva, ou vencida sem --takeover): a saída diz quem e desde quando — leve só o id
 #       --options: de 2 a 9 opções, que entram no fim da pergunta como « [opções: A | B]». É o que a tela 3D mostra e o que o
 #       `session_signal.py answer` aceita como escolha (KG-vps-612); a pergunta inteira cabe em 300, o corte da tela
-#       --options-file: {"card": "SAC-1"?, "options": [{"label", "effect", "recommended"?}]}, de 2 a 4, no máximo uma recomendada; rótulo até 40,
-#       efeito até 200 (SAC-1691). Vão na 2ª linha da reserva, e a 1ª não muda: quem só lê a 1ª segue valendo
+#       --options-file: {"card": "SAC-1"?, "recommended": "<key>"?, "options": [{"key"?, "label", "effect"}]}, de 2 a 4; sem key, ela sai do rótulo;
+#       rótulo até 40, efeito até 200, pergunta até 300 (SAC-1691). Vão na 2ª linha da reserva, e a 1ª não muda: quem só lê a 1ª segue valendo
 #   bash .claude/utils/orchestration/maestro-ask.sh release <chave> --owner <nome> [--session <id>] [--resolution "texto"] [--if-question "texto"] [--if-options <json>]
 #       rc 0 fechada (vai para o resolved.log) · rc 3 de outra dona · rc 4 não reservada · rc 5 a pergunta, ou as opções, não são mais as do --if-question e --if-options
 #       rc 2 se o resolved.log não grava: a reserva fica aberta
@@ -95,16 +95,21 @@ if path:
         with open(path, "rb") as fh: data = fh.read(16385)
         doc = json.loads(data.decode("utf-8")) if len(data) < 16385 else None
     except (OSError, ValueError, RecursionError): sys.exit("o arquivo não se lê como JSON em UTF-8")
-    rows = doc.get("options") if isinstance(doc, dict) and set(doc) <= {"card", "options"} else None
-    if not isinstance(rows, list) or not 2 <= len(rows) <= 4: sys.exit("o arquivo tem de ter options, de 2 a 4, e só card além dela")
-    if any(not isinstance(r, dict) or not {"label", "effect"} <= set(r) <= {"label", "effect", "recommended"} or type(r["label"]) is not str
-           or type(r["effect"]) is not str or type(r.get("recommended", False)) is not bool for r in rows): sys.exit("cada opção tem label e effect em texto, e recommended true ou false")
-    if sum(r.get("recommended", False) for r in rows) > 1: sys.exit("só uma pode ser a recomendada")
+    rows = doc.get("options") if isinstance(doc, dict) and set(doc) <= {"card", "options", "recommended"} else None
+    if not isinstance(rows, list) or not 2 <= len(rows) <= 4: sys.exit("o arquivo tem de ter options, de 2 a 4, e só card e recommended além dela")
+    if any(not isinstance(r, dict) or not {"label", "effect"} <= set(r) <= {"key", "label", "effect"}
+           or any(type(v) is not str for v in r.values()) for r in rows): sys.exit("cada opção tem label e effect, e key se quiser, em texto")
     card, options, effects = doc.get("card"), [r["label"] for r in rows], [r["effect"] for r in rows]
     if "card" in doc and not (type(card) is str and len(card) <= 64 and re.fullmatch("[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+", card)): sys.exit("o card tem a forma SAC-1")
     if any(not e or len(e) > 200 or e != " ".join(e.split()) for e in effects): sys.exit("cada efeito tem de 1 a 200 caracteres, sem espaço nas pontas ou duplo")
     if not "".join(effects).isprintable() or hidden.search(question + "".join(effects)): sys.exit("há caractere de controle ou invisível")
-    if any(re.fullmatch("opt-[0-9]", o.casefold()) for o in options): sys.exit("opt-N é o id que a tela usa, não serve de rótulo")
+    if any(re.search("[«»|]|\\(recomendad[oa]\\)", o.casefold()) for o in options): sys.exit("rótulo sem «», sem | e sem (Recomendado), que a tela acrescenta")
+    bare = lambda t: "".join(c for c in unicodedata.normalize("NFKD", t).lower() if not unicodedata.combining(c))
+    keys = [r["key"] if "key" in r else re.sub("[^a-z0-9]+", "-", bare(r["label"])).strip("-") for r in rows]
+    if any(len(k) > 64 or not re.fullmatch("[a-z0-9]+(-[a-z0-9]+)*", k) for k in keys): sys.exit("cada key tem até 64 caracteres: minúsculas, dígitos e hífen; se o rótulo não dá uma, escreva a key")
+    if len(set(keys)) != len(keys): sys.exit("há key repetida; escreva a key de cada opção")
+    if any(k == o.casefold() for i, k in enumerate(keys) for j, o in enumerate(options) if i != j): sys.exit("a key de uma opção é o rótulo de outra")
+    if "recommended" in doc and doc["recommended"] not in keys: sys.exit("recommended tem de ser a key de uma opção")
     if len(question) > 300 or re.search(r"\[opções: [^\[\]]+\]$", question): sys.exit("a pergunta passa de 300, ou já traz opções no texto")
 if not 2 <= len(options) <= 9: sys.exit("são de 2 a 9, separadas por |")
 if any(not o or len(o) > 40 or o != o.strip() or "  " in o or "[" in o or "]" in o for o in options): sys.exit("cada uma tem de 1 a 40 caracteres, sem colchete, espaço nas pontas ou espaço duplo")
@@ -112,7 +117,7 @@ if not (question + "".join(options)).isprintable() or hidden.search("".join(opti
 if len({unicodedata.normalize("NFKC", o).casefold() for o in options}) != len(options): sys.exit("há opção repetida")
 if not path and len(question + " [opções: " + " | ".join(options) + "]") > 300: sys.exit("a pergunta com elas passa de 300, e a tela as cortaria")
 if path:
-    out = {"options": [{"label": r["label"], "effect": r["effect"], "recommended": r.get("recommended", False)} for r in rows], **({"card": card} if card else {})}
+    out = {"options": [{"key": k, "label": r["label"], "effect": r["effect"]} for k, r in zip(keys, rows)], **{f: doc[f] for f in ("recommended", "card") if f in doc}}
     sys.stdout.buffer.write(json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
 '
 

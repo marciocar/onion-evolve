@@ -59,6 +59,7 @@ ASK_TOOL = os.path.join(HERE, "..", "orchestration", "maestro-ask.sh")
 LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")   # a regra única de «sessão viva»
 ASK_LIST = ("list", "--tsv", "--options")
 ASK_HEADER = ["key", "owner", "session", "since", "deadline", "state", "options", "question"]
+KEY_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 CARD_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+")
 ASK_STATES = {"viva": "open", "vencida": "unconfirmed"}
 # O cabeçalho do decide-census.sh --tsv --measure; a bancada compara os dois. Mudou lá, muda aqui no mesmo PR.
@@ -176,19 +177,21 @@ def ask_ref(key, question, closed, options=""):
 
 
 def read_choices(raw):
-    """{"options": [...], "card"?} da reserva, na forma da cena, ou {} sem opções estruturadas. ValueError se fora da forma."""
+    """{"options": [{key, label, effect}], "recommended"?, "card"?} da reserva, ou {} sem opções estruturadas. ValueError se fora da forma."""
     if not raw:
         return {}
     try:
         doc = json.loads(raw)
-        rows, card = [(o["label"], o["effect"], o["recommended"]) for o in doc["options"]], doc.get("card")
-        ok = 2 <= len(rows) <= 4 and all(type(r) is bool and lb and ef and clean(lb, 40) == lb and clean(ef, 200) == ef for lb, ef, r in rows)
-        if not ok or sum(r for _, _, r in rows) > 1 or card is not None and not (len(card) <= 64 and CARD_RE.fullmatch(card)):
-            raise ValueError("out of shape")
+        rows = [{"key": o["key"], "label": o["label"], "effect": o["effect"]} for o in doc["options"]]
+        keys, more = [o["key"] for o in rows], {f: doc[f] for f in ("recommended", "card") if f in doc}
+        ok = 2 <= len(rows) <= 4 and len(set(keys)) == len(keys) and all(len(k) <= 64 and KEY_RE.fullmatch(k) for k in keys) \
+            and all(o[f] and clean(o[f], most) == o[f] for o in rows for f, most in (("label", 40), ("effect", 200))) \
+            and ("recommended" not in more or more["recommended"] in keys) and ("card" not in more or len(more["card"]) <= 64 and CARD_RE.fullmatch(more["card"]))
     except (AttributeError, KeyError, TypeError, RecursionError) as exc:
         raise ValueError("out of shape") from exc
-    return {"options": [{"id": f"opt-{i}", "label": lb, "effect": ef, "recommended": r} for i, (lb, ef, r) in enumerate(rows, 1)],
-            **({"card": card} if card else {})}
+    if not ok:
+        raise ValueError("out of shape")
+    return {"options": rows, **more}
 
 
 def wait_dir():
@@ -918,7 +921,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
                "since": it["since"], "state": it["state"]}
         if operator:
             out["label"] = it["label"]
-            out.update({k: it[k] for k in ("options", "card") if k in it})   # só a pergunta com opções estruturadas os tem (SAC-1691)
+            out.update({k: it[k] for k in ("options", "recommended", "card") if k in it})   # só a pergunta com opções estruturadas os tem (SAC-1691)
         elif it["kind"] == "merge" and it["since"]:
             out["since"] = it["since"][:14] + "00:00Z"
         items.append(out)
