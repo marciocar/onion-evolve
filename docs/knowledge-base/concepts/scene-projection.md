@@ -516,6 +516,19 @@ pelo id. São dois tipos:
   pergunta sem `--options`, 10 recado vencido, 4 registro ou log que não se lê ou não se grava. O `#` muda se o texto ou as
   opções mudam e se a pergunta é solta e refeita; renovar só o prazo não o muda. O `#` da visão pública (sem `--operator`)
   não fecha nada. O texto do recado é lido do arquivo do sinal, conferido pelo sha256, e nunca passa pelo shell.
+- **O resultado do `answer` no `status` (SAC-1698):** quem mandou a escolha lê o veredito no `status <id>`:
+
+  ```json
+  "answer": {"closed": true, "choice": "Publicar já", "refused": null, "at": "2026-12-27T15:00:00Z"}
+  ```
+
+  `choice` é o rótulo da opção, mesmo quando a tela mandou a `key`. Na recusa, `closed` é `false`, `choice` é `null` e `refused` é o
+  rc, de 6 a 10. A recusa pode virar `closed: true`, e o contrário nunca acontece. **Sem a chave, a sessão ainda não rodou o
+  `answer`**, ou nenhum veredito foi gravado: falha técnica (rc 2 e 4) e recado sem `#` não gravam. Se só a gravação falha, o rc
+  não muda e a saída do `answer` traz `warning`; se o `answer` cai logo depois de fechar, a chave fica ausente. Nos dois casos, rodar
+  de novo grava `closed: true`, que ele acha no `resolved.log`. Se o `resolved.log` não se lê, a recusa sai com `warning` e não
+  grava veredito: ninguém sabe se este recado já fechou a pergunta. A recusa rc 9 continua no `status` se a dona ler o recado e fechar a
+  pergunta com o `release` dela.
 - **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
   recomendada:
 

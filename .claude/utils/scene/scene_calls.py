@@ -157,7 +157,7 @@ def ask_dir():
 
 
 def closures():
-    """As perguntas já fechadas, em ordem: (chave, pergunta, opções) de cada linha «fechada» do resolved.log. OSError se ele não se lê."""
+    """As perguntas já fechadas, em ordem: (chave, pergunta, opções, resolução) de cada linha «fechada» do resolved.log. OSError se ele não se lê."""
     try:
         fd = os.open(os.path.join(ask_dir(), "resolved.log"), os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC)
     except FileNotFoundError:
@@ -166,7 +166,7 @@ def closures():
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise OSError("not a regular file")
         rows = [ln.rstrip("\n").split("\t") for ln in fh]
-    return [(r[2], r[4], r[6] if len(r) > 6 else "") for r in rows if len(r) > 4 and r[1] == "fechada"]
+    return [(r[2], r[4], r[6] if len(r) > 6 else "", r[5] if len(r) > 5 else "") for r in rows if len(r) > 4 and r[1] == "fechada"]
 
 
 def ask_ref(key, question, closed, options=""):
