@@ -29,7 +29,8 @@ Pedido do maestro: executar «sem que um humano tenha que rodar o comando mais (
 `baton-pulse-timer` tem dois verbos, `install` e `uninstall`, e o executor é o próprio `ops/baton-pulse-timer.sh` (core-only).
 
 1. A sessão roda `bash ops/baton-pulse-timer.sh install --one-touch-request` (core-only). O script faz o ensaio, confere as
-   precondições e só então grava o pedido. A última linha diz o que vai acontecer, o desfazer e «responda: pode rodar».
+   precondições e só então grava o pedido. A última linha diz o que vai acontecer, o checkout que o relógio vai rodar, se ele substitui o
+   relógio atual, o desfazer e «responda: pode rodar».
 2. O maestro digita `pode rodar`. O hook grava a aprovação e devolve o comando canônico.
 3. A sessão roda o mesmo script com `install --one-touch`. Ele confere a palavra, grava o uso no livro **antes** do
    efeito, executa o mesmo caminho do `--apply` e prova com um `status` à parte:
@@ -37,14 +38,21 @@ Pedido do maestro: executar «sem que um humano tenha que rodar o comando mais (
 | Fim | rc | O que fazer |
 |---|---|---|
 | `PROVADO` | 0 | nada |
+| `PROVADO com medição degradada (rc N)` | 0 | o relógio está ligado: ler o motivo no retrato (`degraded`) e esperar a rodada seguinte, em 10 min; se repetir, curar a causa. Não precisa de outra palavra |
 | `FALHOU` | 1 | ler o motivo, curar e pedir de novo |
 | `DESCONHECIDO` | 3 | medir com o `status` antes de pedir; nunca repetir sozinho |
 
 - **O que a palavra amarra**: a sessão, o ato, o verbo, o repo, o sha256 do script e o sha256 do conteúdo (caminhos, units
-  que o ato grava, o medidor que elas rodam e as units que estavam instaladas). Mudou o conteúdo: a palavra é gasta.
+  que o ato grava, o medidor que elas rodam e as units que estavam instaladas).
+- **Se algo mudou depois da palavra**: as precondições vêm antes e recusam **sem gastar** (script ou motor diferente de
+  origin/main, checkout fora da main, mudança não commitada). Passadas elas, conteúdo diferente recusa e **gasta** a
+  palavra; script diferente do que pediu recusa sem gastar, e a palavra só serve ao script do pedido.
+- **Código revisado**: o script e o motor têm de ser os de `origin/main`, byte a byte, no pedido e no uso.
+- **Bancada**: `BPT_*` recusa, salvo com `ONION_BATON_TIMER_TEST=1`, que sai escrito no pedido.
 - **O que ela não amarra**: o que o medidor chama por dentro, e o que entrar na main depois do install. O relógio roda o
   checkout principal, na versão em que ele estiver.
-- **Um pedido por sessão**: o pedido novo substitui o anterior, também entre atos diferentes. O livro é um só.
+- **Um pedido por sessão**, e o livro é um só. O relógio recusa pedir com um merge vivo na fila, e diz qual. O merge
+  segue como era: o pedido dele substitui o do relógio.
 - `--apply` continua existindo, para o terminal do maestro, e continua vetado à sessão.
 - A **palavra com número**, abaixo, é só do merge.
 
@@ -58,7 +66,7 @@ Um ato por vez, por PR, com a palavra do maestro. O script precisa ter, antes:
 4. **Status que prova**: uma leitura à parte, com linha de máquina (`state=…`), que separa «não está» de «não consegui ler».
 
 Depois, no motor: a linha em `ACT_POLICY`, a entrada em `VERB_ACTS` (script, verbos, o texto que o maestro lê e o desfazer) e
-o esquema. No script: `--one-touch-request` e `--one-touch`, com o sha256 de tudo o que ele instala, o livro antes do efeito
+o esquema. No script: `--one-touch-request` e `--one-touch`, iguais aos de origin/main, com o sha256 de tudo o que ele instala, o livro antes do efeito
 e a prova depois. Na bancada: um caso por recusa, cada um com um mutante. Deploy, firewall, segredo e publicação não entram.
 
 ## A palavra com número (25/11/2026): sem o pedido prévio
