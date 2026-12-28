@@ -15545,7 +15545,9 @@ fi
 ib="$ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR/inbound"; [ -f "$F/glob-blind" ] && chmod 0311 "$ib"
 "$@"; rc=$?; rm -f "$F/mounts-ens"; [ -f "$F/glob-blind" ] && chmod 0755 "$ib"; exit $rc
 EOF
-  # find-slow: a contagem do root atrasa, e a corrida com o check vira certeza (SAC-1713); find-fail: ela falha depois de ler uma pasta
+  # SAC-1713. find-slow: a contagem do root atrasa, e o dublê do check (glob-blind) mexe na pasta antes dela; find-fail: ela falha
+  # depois de ler uma pasta; sh-mute: a chamada privilegiada volta vazia com rc 0; sh-absent: o root não vê a pasta que a conta vê
+  printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -f "$BAI_FAKE/sh-mute" ] && exit 0; [ -f "$BAI_FAKE/sh-absent" ] && { printf A; exit 0; }; fi\nexec /bin/sh "$@"\n' > "${d}/fake/sh"
   printf '#!/bin/sh\n[ -f "$BAI_FAKE/find-slow" ] && sleep 0.5\n[ -f "$BAI_FAKE/find-fail" ] && { case "$*" in *-printf*) printf x ;; esac; exit 1; }\nexec %s "$@"\n' "$(command -v find)" > "${d}/fake/find"
   printf '#!/bin/sh\n[ -f "$BAI_FAKE/priv-fail" ] && { echo "sudo: a password is required" >&2; exit 1; }\n[ -f "$BAI_FAKE/cut-after-falha" ] && { echo "OK x"; echo "FALHA caixa SEM montagem gravável própria /x"; echo "sh: 1: Cannot fork" >&2; exit 2; }\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/nsenter"
   # glob-blind: a conta do serviço (dentro do setpriv) perde a leitura de inbound/ que o root (fora) tem — no modo de teste
@@ -15762,6 +15764,11 @@ PY
   _a_faildry() { _a_countfail "$1" install; }
   _a_noinbound() { local r; _baiup "$1"; mv "${d}/x/inbound" "${d}/x/away"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa AUSENTE ${d}/x/inbound"; }
+  _a_blindrc() { local r="$1" f="$2" want="$3" say="$4"; _baiup "${r}"; : > "${d}/st/glob-blind"; [ -z "${f}" ] || : > "${d}/st/${f}"; r="$(_bair "${r}" verify)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" "${want}" && _baihas "${r}" "${say}"; }
+  _a_mute() { _a_blindrc "$1" sh-mute 2 "não contei as pastas de membro em ${d}/x/inbound como root"; }
+  _a_rootabsent() { _a_blindrc "$1" sh-absent 1 "a conta do serviço vê 0 pasta(s) de membro em ${d}/x/inbound, o root vê ausente"; }
+  _a_nocount() { sed 's/check_script "${seen}" | in_ns/check_script "" | in_ns/' "$1" > "${d}/n.sh"; ! cmp -s "$1" "${d}/n.sh" && _a_blindrc "${d}/n.sh" "" 2 "NÃO MEDI: o check no namespace"; }
   _a_undodryrec() { local r; _bair "$1" install --apply >/dev/null; rm -f "${DI}"; r="$(_bair "$1" undo)"; BAI_WHY="${r:0:300}"
     _bairc "${r}" 0 && _baihas "${r}" "nada a desfazer" && [ -f "${d}/bk/last-install" ]; }
   _a_outx() { local r; chmod 0600 "${d}/x/outbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 2750 "${d}/x/outbound/dev-pilot"
@@ -15859,7 +15866,7 @@ PY
   _baicase "(a42) verify: pasta do membro sem x (gravável e não atravessável) → rc 1" \
     'elif test -w "$md" && test -x "$md"; then ok' 'elif test -w "$md"; then ok' _a_memberx
   _baicase "(a43) sem pasta de membro ainda → AVISO, ensaio rc 0 (a entrega recusa 503 até o repassador criá-la)" \
-    '[ "$ne" -gt 0 ] || echo "AVISO' '[ "$ne" -gt 0 ] || bad "AVISO' _a_nomembers
+    '[ "$ne" != 0 ] || echo "AVISO' '[ "$ne" != 0 ] || bad "AVISO' _a_nomembers
   _baicase "(a44) verify em que o sudo -n do nsenter falha (sem a linha n_fail) → rc 2 NÃO MEDI" \
     "  if ! grep -qE '^n_fail=[0-9]+\$' <<<\"\${out}\"; then" "  if false; then" _a_privfail
   _baicase "(a45) FALHA medida e o sh morre antes do n_fail → rc 1 REPROVOU, nunca o NÃO MEDI" \
@@ -15896,16 +15903,22 @@ PY
     '[ "${APPLY}" = 1 ] && priv rm -f -- "${RECORD}" 2>/dev/null' 'priv rm -f -- "${RECORD}" 2>/dev/null' _a_undodryrec
   _baicase "(a62) outbound/<membro> sem travessia → o ensaio reprova (o tasks/get lê a volta ali)" \
     'for b in inbound outbound rejected done; do' 'for b in inbound rejected done; do' _a_outx
-  _baicase "(a63) verify: a contagem do root termina antes do check começar, mesmo atrasada → rc 1, nunca o OK de zero pastas" \
+  _baicase "(a63) verify: a contagem do root não depende do que corre no pipe do check → rc 1, nunca o OK de zero pastas" \
     'check_script "${seen}" | in_ns' 'check_script "$(member_count)" | in_ns' _a_racelive
-  _baicase "(a64) install em ENSAIO: a contagem do root termina antes do check começar, mesmo atrasada → rc 1" \
+  _baicase "(a64) install em ENSAIO: a contagem do root não depende do que corre no pipe do check → rc 1" \
     'check_script "${seen}" | priv' 'check_script "$(member_count)" | priv' _a_racedry
   _baicase "(a65) verify: contagem do root que falha sai NÃO MEDI, rc 2, nunca um número" \
-    '-printf x 2>/dev/null)" || return 1' '-printf x 2>/dev/null)" || true' _a_faillive
+    'sh "${INBOUND}" 2>/dev/null)" || return 1' 'sh "${INBOUND}" 2>/dev/null)" || true' _a_faillive
   _baicase "(a66) install em ENSAIO: contagem do root que falha → rc 2" \
     'seen="$(member_count)" || die 2' 'seen="$(member_count)" || true' _a_faildry
   _baicase "(a67) verify sem inbound/: é caixa AUSENTE medida, rc 1, e não falha de leitura" \
-    '|| { echo 0; return 0; }' '|| return 1' _a_noinbound
+    'A) echo ausente ;;' 'A) return 1 ;;' _a_noinbound
+  _baicase "(a68) verify: chamada privilegiada que volta vazia é falha de leitura, rc 2, e não casa com o zero da conta cega" \
+    '*) return 1 ;; esac' '*) echo 0 ;; esac' _a_mute
+  _baicase "(a69) verify: o root não vê a pasta que a conta vê vazia → rc 1, nunca o OK de zero pastas" \
+    'A) echo ausente ;;' 'A) echo 0 ;;' _a_rootabsent
+  _baicase "(a70) o check chamado sem a contagem não roda: NÃO MEDI, rc 2, nunca zero" \
+    '"${1:?check_script sem a contagem do root}"' '"${1:-0}"' _a_nocount
   [ -d "${d}/x" ] && chmod -R u+rwx "${d}/x" 2>/dev/null
   rm -rf "${d}"
 }
