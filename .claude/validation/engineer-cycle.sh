@@ -758,7 +758,7 @@ def junction_delta(card, want, got, wt, gen, dirs, residue, base):
                                   f'({tip.replace("refs/remotes/", "")}; se já está no remoto, git fetch origin)')
             # merge.default local trocaria a mescla de texto por um driver sem deixar atributo
             m = git([*opt, '-c', 'merge.default=text', 'merge-tree', '--write-tree', '--messages', '-z', p1, more[0]], wt)
-            if m.returncode == 1: return None, f'a junção {c[:12]} teve conflito: a resolução é código que o pre-pr não mediu'
+            if m.returncode == 1: return None, f'a junção {c[:12]} teve conflito na mescla de texto puro (o «merge=» do .gitattributes não conta): a resolução é código que o pre-pr não mediu'
             if m.returncode != 0: return None, f'não refiz a junção {c[:12]} (git merge-tree --write-tree, git 2.38+)'
             fields = m.stdout.split('\0'); was = fields[0]; drv = merge_attrs(wt, fields, opt)
             if drv: return None, (f'a junção {c[:12]} mescla arquivo com o atributo merge definido, e o driver pode reproduzir '
@@ -863,7 +863,7 @@ def code_id(repo, commit, br, base_ref):
           'ex=(":(exclude)${res}" ":(exclude)%s" ":(exclude)docs/knowledge-base/index.md"); '
           'for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done; '
           'for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%%/}"); done; '
-          'git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color --ignore-submodules=none --binary -U0 "${base}" "${c}" -- . "${ex[@]}" '
+          'git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-textconv --no-color --ignore-submodules=none --binary -U0 "${base}" "${c}" -- . "${ex[@]}" '
           '| _onion_code_lines | sha256sum | cut -c1-64') % STAMP_DIR
     r = subprocess.run(['bash', '-c', sh, '_', lib, commit, 'docs/evolution/review/' + br.replace('/', '-') + '.md', base_ref],
                        capture_output=True, text=True, cwd=repo)
