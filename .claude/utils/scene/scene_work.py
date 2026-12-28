@@ -40,6 +40,8 @@ Saída: {"sources": [...], "items": [...], "totals": {...}, "counted_at": {...}}
   - a lista única dos cards abertos (`card_list`, SAC-1696) sai da mesma leitura e da mesma regra de posto, sem o corte por posto.
     Cada card leva `stage`, a etapa do ciclo (`cycle_stage`, SAC-1704), quando há ciclo gravado e ele se lê; senão o campo não sai.
   - as entregas de hoje (`deliveries`, SAC-1704) saem do mesmo `git log`, sem o corte por posto e sem o GitHub.
+  - o histórico das etapas (`stage_history`, SAC-1705) sai dos mesmos ciclos gravados: cada etapa aceita nos últimos 14 dias, por casa, também
+    a do card já fechado. Casa sem ciclo gravado é `unmeasured`, e arquivo que não se lê é contado.
 
 Só leitura. Códigos de saída: 0 projetado (o JSON diz o que não foi medido) · 2 uso, ou cena ilegível ou inválida.
 """
@@ -70,6 +72,7 @@ import scene_lint  # noqa: E402
 OWNERSHIP = os.path.join(HERE, "..", "orchestration", "ownership.sh")
 QUOTA_FALLBACK = os.path.join(HERE, "..", "task-manager", "quota-fallback.py")
 WORK_NOW = os.path.join(HERE, "..", "task-manager", "work_now.py")
+BATON_PULSE = os.path.join(HERE, "..", "..", "validation", "baton-pulse.sh")
 LIVENESS = os.path.join(HERE, "..", "orchestration", "session-liveness.sh")
 ENV_CHECK = os.path.join(HERE, "..", "task-manager", "env-check.sh")
 CARD_HOSTS = {"linear": "linear.app", "clickup": "app.clickup.com"}   # onde mora o card de cada provider que lista cards
@@ -86,6 +89,7 @@ _clean = functools.lru_cache(8192)(calls.clean)   # a lista única limpa centena
 KINDS = ("card", "pr", "merge")
 READY_MAX = MERGED_MAX = 3    # por posto; o total diz o resto
 DAY_S = 86400
+HISTORY_DAYS = 14             # o histórico das etapas (SAC-1705)
 FILE_MAX = 16 * 1024 * 1024
 REF_MAX = 200
 LOG_MAX = 500                 # commits por repo nas 24 h; no teto, o total do repo é null
@@ -136,6 +140,15 @@ def _iso_z(value):
     try:
         when = _dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
         return when.astimezone(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if when.tzinfo else None
+    except (ValueError, OverflowError):
+        return None
+
+
+def _epoch(value):
+    """A hora ISO com fuso em segundos, ou None."""
+    try:
+        when = _dt.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        return when.timestamp() if when.tzinfo else None
     except (ValueError, OverflowError):
         return None
 
@@ -504,20 +517,46 @@ class Soon:
 
 
 # ── a etapa do ciclo de cada card (SAC-1704) ──
-def cycle_stage(state, card):
-    """(a etapa devida, o ciclo fechou?): a primeira da régua que ainda não foi aceita, ou (`done`, True) com todas aceitas. None se a forma não é a que se conhece.
-
-    É a única dona desta conta: quem mostrar a etapa de um card noutro lugar chama esta função.
-    """
+def cycle_path(state, card):
+    """O nome da régua do ciclo gravado, ou None se a forma não é a que se conhece."""
     if not isinstance(state, dict) or state.get("card") != card or "schema" in state or state.get("path") not in ("full", "trivial") \
             or state.get("receipt_policy") not in (None, "required"):
         return None
     done = state.get("stages")
     if not isinstance(done, dict) or not set(done) <= set(CYCLE_PATHS["full"]):
         return None
-    path = "light" if state["path"] == "trivial" else "full" if state.get("receipt_policy") else "legacy"
-    due = next((s for s in CYCLE_PATHS[path] if s not in done), None)
+    return "light" if state["path"] == "trivial" else "full" if state.get("receipt_policy") else "legacy"
+
+
+def cycle_stage(state, card):
+    """(a etapa devida, o ciclo fechou?): a primeira da régua que ainda não foi aceita, ou (`done`, True) com todas aceitas. None se a forma não é a que se conhece.
+
+    É a única dona desta conta: quem mostrar a etapa de um card noutro lugar chama esta função.
+    """
+    path = cycle_path(state, card)
+    if path is None:
+        return None
+    due = next((s for s in CYCLE_PATHS[path] if s not in state["stages"]), None)
     return due or "done", due is None   # `done` devido é o merge que falta; fechado, não falta nada
+
+
+def cycle_moves(state, card):
+    """[(etapa de onde saiu, etapa a que chegou ou None se o ciclo fechou, hora em segundos)], ou None se a forma ou uma hora não se lê.
+
+    A hora é a do aceite da etapa. O motor só guarda o último aceite de cada uma: o que um `rewind` desfez não está aqui.
+    """
+    path = cycle_path(state, card)
+    if path is None or not set(state["stages"]) <= set(CYCLE_PATHS[path]):
+        return None
+    moves = []
+    for stage, to in zip(CYCLE_PATHS[path], (*CYCLE_PATHS[path][1:], None)):
+        if stage in state["stages"]:
+            kept = state["stages"][stage]
+            at = _epoch(kept.get("done_at")) if isinstance(kept, dict) else None
+            if at is None:
+                return None
+            moves.append((stage, to, at))
+    return moves
 
 
 class CycleHomes:
@@ -529,6 +568,7 @@ class CycleHomes:
         if core.checkout:
             self.homes[core.repo] = core.checkout
         self.blind = 0 if whole else 1   # sem o registro inteiro, pode haver casa que não se viu
+        self.shut = set()   # as casas cuja pasta de ciclos existe e não se lê
         for home in set(self.homes.values()):
             try:
                 names = os.listdir(self.folder(home))
@@ -536,6 +576,7 @@ class CycleHomes:
                 names = ()
             except OSError:
                 self.blind += 1
+                self.shut.add(home)
                 continue
             self.read += 1
             for name in names:
@@ -576,6 +617,13 @@ class Cycles:
 
     def stage(self, folder, card):
         """O que o cycle_stage diz do card, ou None se o arquivo não se lê. A pasta e o id são os que o CycleHomes.of deu."""
+        return self._both(folder, card)[0]
+
+    def moves(self, folder, card):
+        """O que o cycle_moves diz do card, ou None."""
+        return self._both(folder, card)[1]
+
+    def _both(self, folder, card):
         path = os.path.join(folder, card + ".json")
         try:
             st = os.stat(path)
@@ -583,10 +631,11 @@ class Cycles:
             with self.lock:
                 had = self.memo.get(path)
                 if not (had and had[0] == key):   # a chave inteira: o motor troca o arquivo, e o tamanho pode ser o mesmo
-                    had = self.memo[path] = key, cycle_stage(json.loads(_read(path)[1]), card)
+                    state = json.loads(_read(path)[1])
+                    had = self.memo[path] = key, (cycle_stage(state, card), cycle_moves(state, card))
                 return had[1]
         except (OSError, *calls.BAD_JSON):
-            return None
+            return None, None
 
 
 class Reader:
@@ -861,6 +910,14 @@ def card_url(value, provider):
         return None
 
 
+def _quick(reader, now):
+    """O leitor de um pedido: as sessões vivas não se julgam dentro dele; uma leitura só, para a lista e o status falarem da mesma."""
+    alive = reader.soon(now)
+    quick = copy.copy(reader)
+    quick.alive = lambda _now: alive
+    return quick
+
+
 def card_list(scene, result, reader, now=None, notes=None):
     """A lista única dos cards abertos (SAC-1696), com ou sem posto e dono: {"rev", "as_of", "sources", "items", "total", "truncated"}.
 
@@ -870,11 +927,8 @@ def card_list(scene, result, reader, now=None, notes=None):
     (SeatReads). O card cujo posto a falha pode mudar sai com `station` null e `seat_unmeasured`. `notes` é o que o resolve anotou.
     """
     now = now if now is not None else time.time()
-    alive = reader.soon(now)   # as sessões vivas não se julgam dentro do pedido; uma leitura só, para a lista e o status falarem da mesma
-    quick = copy.copy(reader)
-    quick.alive = lambda _now: alive
     try:
-        out = project(scene, result, None, now, operator=True, reader=quick, listing=True, notes=notes)
+        out = project(scene, result, None, now, operator=True, reader=_quick(reader, now), listing=True, notes=notes)
     except Exception:  # noqa: BLE001  (como no work: a falha nunca passa por «zero cards»)
         out = {"as_of": None, "sources": [{"id": i, "status": "unmeasured", "as_of": None} for i in (reader.provider or "provider", "kg", "seats", "cycle")],
                "items": [], "total": None, "truncated": False}
@@ -884,6 +938,69 @@ def card_list(scene, result, reader, now=None, notes=None):
 
 def list_age(as_of, now):
     return None if as_of is None else max(0, int(now - _dt.datetime.fromisoformat(as_of.replace("Z", "+00:00")).timestamp()))
+
+
+# ── o histórico das etapas (SAC-1705) ──
+def wip_limit():
+    """A faixa de cards em andamento por dono, lida do baton-pulse.sh, o dono dos dois números, com as variáveis que ele aceita.
+
+    `warn_from` é a contagem que já avisa; acima de `over_above`, estoura. O que não se lê, ou que o pulso recusaria, é null.
+    """
+    try:
+        text = _read(BATON_PULSE)[1].decode("utf-8")
+        warn, cap = (os.environ.get(f"BATON_WIP_{name}") or re.findall(rf'^WIP_{name}_DEFAULT="([^"\n]*)"$', text, re.M)[0] for name in ("WARN", "CAP"))
+    except (OSError, UnicodeDecodeError, IndexError):
+        warn = cap = ""
+    good = all(re.fullmatch(r"[1-9][0-9]{0,3}", n, re.ASCII) for n in (warn, cap)) and int(cap) >= int(warn)
+    return {"status": "measured" if good else "unmeasured", "warn_from": int(warn) + 1 if good else None, "over_above": int(cap) if good else None}
+
+
+def stage_history(scene, result, reader, now=None, notes=None):
+    """As mudanças de etapa dos últimos 14 dias: {"rev", "as_of", "days", "houses_known", "sources", "items", "wip"}, a mais nova antes.
+
+    Uma fonte por casa, com o total dela. Casa sem ciclo gravado sai `unmeasured`, nunca zero; arquivo que não se lê, ou card que não se sabe
+    de que casa é, é contado e deixa o total em null. O `rev` não conta a hora da leitura.
+    """
+    now = now if now is not None else time.time()
+    try:
+        out = project(scene, result, None, now, operator=True, reader=_quick(reader, now), listing="history", notes=notes)
+    except Exception:  # noqa: BLE001  (como no card_list: a falha nunca passa por «nada mudou»)
+        out = {"houses_known": False, "sources": [], "items": []}
+    out = {"days": HISTORY_DAYS, **out, "wip": wip_limit()}
+    return {"rev": hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()[:32], "as_of": pulse._iso(now).replace("+00:00", "Z"), **out}
+
+
+def _history(places, listed, now):
+    cycles, stations = places.cycles, {i["ref"]: i["station"] for i in listed["items"]}
+    houses = {home: {"torn": 0, "doubt": 0, "total": 0} for home in set(cycles.homes.values())}
+    moves, since = [], now - HISTORY_DAYS * DAY_S
+    for ref, homes in cycles.cards.items():
+        # o KG-<n> é de cada armazém: em duas casas são dois cards. O id do provider é um card só, e quem escolhe a casa é o CycleHomes.of
+        mine = homes if ref.startswith("KG-") else [home for home in homes if cycles.folder(home) == cycles.of([ref], stations.get(ref))[0]]
+        for home in homes if not mine else ():
+            houses[home]["doubt"] += 1
+        for home in mine:
+            found = places.reader.cycles.moves(cycles.folder(home), ref)
+            if found is None or any(at > now + pulse.CLOCK_SKEW_S for _, _, at in found):   # a hora do futuro não é uma mudança que houve
+                houses[home]["torn"] += 1
+                continue
+            card = places.ran.get((cycles.folder(home), ref), ref)   # o ciclo corrido pelo id local é o do card que já subiu
+            fresh = [(at, card, home, stage, to) for stage, to, at in found if at >= since]
+            houses[home]["total"] += len(fresh)
+            moves += fresh
+    order = {stage: n for n, stage in enumerate(CYCLE_PATHS["full"])}
+    moves.sort(key=lambda m: (m[0], order[m[3]], m[1], m[2]), reverse=True)
+    name = lambda home: _clean(places.core.repo if home == places.core.checkout else os.path.basename(home), REF_MAX)
+    kept, sources = {home for homes in cycles.cards.values() for home in homes}, []
+    for home, h in sorted(houses.items(), key=lambda pair: (name(pair[0]), pair[0])):
+        why = "a pasta de ciclos não pôde ser lida" if home in cycles.shut else "sem ciclo gravado" if home not in kept else ""
+        why = why or "; ".join(text for n, text in ((h["torn"], "ciclo gravado que não se lê"), (h["doubt"], "card com ciclo em mais de uma casa")) if n)
+        status = "unmeasured" if home not in kept else "degraded" if why else "measured"
+        sources.append({"house": name(home), "status": status, "total": None if why else h["total"], "reason": why,
+                        **({"unreadable": h["torn"]} if h["torn"] else {}), **({"ambiguous": h["doubt"]} if h["doubt"] else {})})
+    return {"houses_known": not cycles.blind, "sources": sources,
+            "items": [{"card": _clean(card, REF_MAX), "house": name(home), "from": stage, "to": to,
+                       "at": _dt.datetime.fromtimestamp(at, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")} for at, card, home, stage, to in moves]}
 
 
 # ── as entregas de hoje (SAC-1704) ──
@@ -1003,7 +1120,7 @@ class Places:
     """O posto de cada card da lista única, e o que não se sabe dele. Aqui o repo com dois postos conta nos dois."""
 
     def __init__(self, scene, result, reader, core, slow, now, notes=None):
-        self.reads, self.reader = SeatReads(), reader
+        self.reads, self.reader, self.core, self.ran = SeatReads(), reader, core, {}   # ran: {(pasta, id do ciclo): o card da lista}
         reads = self.reads
         seats, split, mirrors, remote = seats_of(scene, result, reads, notes)
         self.spots = spots_of(scene, result, seats, split)
@@ -1073,6 +1190,8 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
         station = stations[0] if len(stations) == 1 else None
         folder, ran, unsure = cycles.of([key[0], *sorted(ref for ref, _ in names.get(key, ()))], station)   # o ciclo pode ter corrido pelo id local
         stage = places.reader.cycles.stage(folder, ran) if ran else None
+        if ran:
+            places.ran[folder, ran] = c["ref"]
         torn, doubt = torn + (bool(ran) and stage is None), doubt + unsure
         items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
                       "priority": c["priority"], "station": station, "since": told or c["since"], "url": card_url(c["url"], provider),
@@ -1088,7 +1207,7 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
 
 
 def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None, listing=False, notes=None):
-    """O bloco `work`; com `listing`, só a lista única dos cards (quem a pede é o card_list). `slow` é a leitura cara já feita (linha de comando e bancada); sem ela, vale a do `reader`."""
+    """O bloco `work`; com `listing`, só a lista única dos cards (quem a pede é o card_list), ou, com "history", as mudanças de etapa (stage_history). `slow` é a leitura cara já feita (linha de comando e bancada); sem ela, vale a do `reader`."""
     if demo or not operator:
         return unmeasured(calls.DEMO if demo else PUBLIC)
     now = now if now is not None else time.time()
@@ -1166,7 +1285,9 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         for repo in homes.values():
             by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
     if listing:
-        return _listed(core, reader.provider or "provider", parts, every, local, local_at, failed, Places(scene, result, reader, core, slow, now, notes), now)
+        places = Places(scene, result, reader, core, slow, now, notes)
+        listed = _listed(core, reader.provider or "provider", parts, every, local, local_at, failed, places, now)
+        return _history(places, listed, now) if listing == "history" else listed
     if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
         card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
     elif local_status == "unmeasured" or (card_src["status"] == "measured" and (local_status != "measured" or not labels_ok or clash)):
