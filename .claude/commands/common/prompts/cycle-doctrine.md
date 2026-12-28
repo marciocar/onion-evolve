@@ -116,7 +116,7 @@ O condutor não reescreve o critério; só o chama.
   outro card, projeção tolerada como carimbo, linha movida na cabeça rebaseada (mesma função, ou arquivo sem
   contexto de função: JSON, YAML) e `pre_pr_head` e `code_id` reescritos juntos. A data de commit
   forjada compra o SOFT até o fim da janela. A janela SOFT da REGRA 125 fecha em 2026-12-19.
-- **Limites da junção depois do pre-pr** (KG-vps-433), que recusa a mais, aceita a mais ou depende do clone:
+- **Limites da junção depois do pre-pr** (KG-vps-433), que recusa a mais ou depende do clone:
   - a branch de integração se lê da worktree conduzida (`.onion-version`), que o próprio card pode mudar;
   - sem a ref da integração no clone, a medida cai para `origin/main`;
   - a ref local pode estar velha: junção com a ponta nova do remoto recusa até o `git fetch origin`;
