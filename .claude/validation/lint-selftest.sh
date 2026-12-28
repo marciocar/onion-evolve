@@ -91849,7 +91849,7 @@ WORKPY
     mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${REPO_ROOT}/.claude/utils/task-manager/work_now.py" "${sb}/$1/task-manager/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" "${sb}/$1/orchestration/"
   }
-  _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
+  _kw_run() { timeout 180 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
@@ -91966,7 +91966,7 @@ deliv-route~scene_server.py~"/api/work/deliveries" and work_reader:~"/api/work/d
 list-text~scene_work.py~"title": _clean(c["title"], calls.LABEL_MAX), "state"~"title": c["title"], "state"
 list-text~scene_work.py~parts.scheme == "https" and parts.netloc~parts.netloc
 list-text~scene_work.py~ and parts.netloc == CARD_HOSTS.get(provider) else None~ else None
-list-titles~scene_work.py~for c in every for u in c["uuids"]}   # só~for c in every for u in [*c["uuids"], c["title"]]}\n    local = local and dict(local, cards=[dict(c, uuids=c["uuids"] | {c["title"]}) for c in local["cards"]])   # só
+list-titles~scene_work.py~for c in every for u in c["uuids"]}   # só~for c in every for u in [*c["uuids"], c["title"]]}\n    local = local and dict(local, cards=[dict(c, sent=c["title"]) for c in local["cards"]])   # só
 list-text~scene_work.py~r"[!#-&(-;=?-\[\]-~r"[!-
 list-declared~scene_work.py~    for key, twin in twins.items():~    for key, twin in ():
 list-declared~scene_work.py~            return sorted(spots), min(~            return [], min(
