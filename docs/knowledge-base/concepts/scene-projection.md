@@ -414,11 +414,18 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
 
   - **Quem grava** é o dono da cena, na máquina que a serve: `scene_forecasts.py add <ref> --from <hora> --until <hora> --by <quem>`, e
     `done <ref> --by <quem>` na entrega. A hora leva fuso. Trocar a hora exige `--cause`.
-  - **O registro** só cresce: `${XDG_STATE_HOME:-~/.local/state}/onion/forecasts/forecasts.jsonl`, 0600, fora do repo. A previsão nova do
-    mesmo card substitui a que valia; `moved` conta as trocas e `first` guarda a primeira. Depois da entrega, outra previsão é um ciclo novo.
-  - **A entrega não some:** `done_at` fica ao lado da faixa por 30 dias. A previsão vencida sem entrega continua, com `overdue: true`.
-  - **Recusa** sem gravar: hora sem fuso, `from` depois de `until`, `until` que já passou, texto vazio ou longo demais, troca igual à que
-    vale, entrega sem previsão aberta, no futuro ou antes da previsão.
+  - **O registro** só cresce: `${XDG_STATE_HOME:-~/.local/state}/onion/forecasts/forecasts.jsonl`, 0600, fora do repo. A pasta que a peça
+    cria nasce 0700, e a padrão que já existe mais aberta é fechada na gravação. A pasta que o `ONION_FORECASTS_DIR` aponta e já existe pode
+    ser de outros: a peça não muda o modo dela. A previsão nova do mesmo card substitui a que valia; `moved` conta as trocas e `first`
+    guarda a primeira.
+  - **A entrega** fica na resposta por 30 dias, com `done_at` ao lado da faixa. **Se o card reabre** (outra previsão depois da entrega), começa um
+    ciclo novo: a entrega anterior sai da resposta na hora e fica só no arquivo. A previsão vencida sem entrega continua, com `overdue: true`.
+  - **Recusa** sem gravar, e sem criar o registro: hora sem fuso, `from` depois de `until` ou mais de um dia antes de quando a previsão foi
+    dada, `until` que já passou, texto vazio ou longo demais (`title` 200, `by` 60, `cause` 300), texto com caminho absoluto de máquina, `by`
+    com id de sessão (UUID), troca igual à que vale, entrega sem previsão aberta, no futuro ou antes da previsão. A linha escrita à mão que
+    quebra a forma, o `from` ou o texto conta como ilegível.
+  - **`title`, `by` e `cause` são texto puro.** Caractere de controle ou invisível sai antes de gravar, mas HTML fica como veio: a tela
+    escreve os três como texto (`textContent`), nunca como marcação.
   - **O que falta** sai no `status`: `absent` (ninguém registrou nada), `degraded` (linhas ilegíveis, contadas em `unreadable`; as boas
     ficam) e `unmeasured` (o registro não se lê). Nenhum deles quer dizer «nada previsto».
   - **Limites:** a hora é a que alguém deu, nunca calculada; o card não é conferido no provider; a data do provider (`dueDate`) não entra

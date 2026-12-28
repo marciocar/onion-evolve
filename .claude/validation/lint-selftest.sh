@@ -92948,23 +92948,37 @@ run_scene_forecasts_selftests() {
   # âncora|troca|começo do nome do caso
   local -a specs=('||' \
     '    if out["from"] > out["until"]:|    if False:|from depois de until' \
-    '            if new["until"] <= now:|            if False:|hora no passado' \
-    '            if new["until"] <= now:|            if new["until"] < now:|hora no passado' \
-    '            if new["until"] <= now:|            if new["from"] <= now:|hora no passado' \
+    '        if new["until"] <= now:|        if False:|hora no passado' \
+    '        if new["until"] <= now:|        if new["until"] < now:|hora no passado' \
+    '        if new["until"] <= now:|        if new["from"] <= now:|hora no passado' \
     'not ISO.fullmatch(value)|False|fuso' \
     'not REF.fullmatch(row["ref"])|not REF.match(row["ref"])|ref' \
     '    if len(clean) > LIMITS[name]:|    if False:|texto' \
-    '    if not clean.isprintable():|    if False:|texto' \
+    ' if c.isspace() or c.isprintable()) if|) if|controle sai do texto' \
+    '    row = {**row, **{k: new[k] for k in LIMITS if k in new}}|    pass|controle sai do texto' \
+    '    if name == "by" and UUID.search(clean):|    if False:|id de sessão' \
+    '    if MACHINE_PATH.search(clean):|    if False:|caminho de máquina' \
+    'not isinstance(row.get("op"), str) or row["op"] not in|row.get("op") not in|tipo errado' \
+    '    return when.replace(microsecond=0, tzinfo=None).isoformat() + "Z"|    return when.strftime("%Y-%m-%dT%H:%M:%SZ")|ano antigo' \
+    '    if out["said_at"] - out["from"] > FROM_SLACK:|    if False:|piso do from' \
+    '        judge(new, None, now)|        pass|o recusado não cria' \
+    '        shut_folder()|        pass|a pasta' \
+    'if not os.environ.get("ONION_FORECASTS_DIR") and not os.path.islink|if not os.path.islink|a pasta' \
+    'except (ValueError, RecursionError):|except ValueError:|linha funda' \
+    '    out["items"].sort(key=|    list(out["items"]).sort(key=|ordem dos itens' \
+    'os.O_APPEND \| os.O_NOFOLLOW|os.O_APPEND|registro que é link' \
+    '        if size + len(raw) > MAX_BYTES:|        if False:|registro cheio' \
     '    if not clean:|    if False:|texto' \
     ' or set(row) != FIELDS[row["op"]]||texto' \
-    '            if live and not new["cause"]:|            if False:|troca' \
+    '        if live and not new["cause"]:|        if False:|troca' \
     '"moved": c["moved"] + 1|"moved": 0|troca' \
     '"title": r["title"] or c["title"]|"title": r["title"]|troca' \
-    '            if live and (live["now"]["from"]|            if False and (live["now"]["from"]|troca' \
+    '        if live and (live["now"]["from"]|        if False and (live["now"]["from"]|troca' \
     '                c["done_at"] = r["done_at"]|                pass|entrega' \
-    '            if not live:|            if not old:|entrega' \
-    '            if new["done_at"] > now:|            if False:|entrega recusada' \
-    '            if new["done_at"] < live["first"]["said_at"]:|            if False:|entrega recusada' \
+    '        if not live:|        if not old:|entrega' \
+    '        if new["done_at"] > now:|        if False:|entrega recusada' \
+    '        if new["done_at"] < live["first"]["said_at"]:|        if False:|entrega recusada' \
+    'new["done_at"] < live["first"]["said_at"]|new["done_at"] < live["now"]["said_at"]|feita antes da troca' \
     'elif c is None or c["done_at"] is not None:|elif c is None:|ciclo novo' \
     'c["done_at"] is None and r["until"] < now|False|vencida' \
     'c["done_at"] is None and r["until"] < now|r["until"] < now|entrega' \
@@ -92974,7 +92988,7 @@ run_scene_forecasts_selftests() {
     '            raw = b"\n" + raw|            pass|linha torta' \
     'out.update({"status": "absent"|out.update({"status": "measured"|sem registro' \
     '    os.lseek(fd, 0, os.SEEK_SET)|    os.lseek(fd, 0, os.SEEK_END)|a previsão gravada volta' \
-    'mode=0o700, |mode=0o755, |a previsão gravada volta' \
+    'os.mkdir(step, 0o700)|os.mkdir(step, 0o755)|a previsão gravada volta' \
     '        os.fchmod(fd, 0o600)|        pass|o arquivo aberto a todos' \
     'os.O_RDONLY \| os.O_NOFOLLOW|os.O_RDONLY|registro que não se lê' \
     '    if os.fstat(fd).st_size > MAX_BYTES:|    if False:|registro grande demais' \
@@ -93031,6 +93045,8 @@ scene_forecasts.record(row()); b = get(); ok = ok and b["status"] == "measured" 
 same = get("/api/work/forecasts?sig=" + b["rev"]); ok = ok and set(same) == {"same", "as_of"} and same["same"] is True and get("/api/work/forecasts?sig=" + a["rev"])["rev"] == b["rev"]
 scene_forecasts.record(row(cause="outra hora", until="2999-01-03T00:00Z")); scene_forecasts.record({"op": "done", "ref": "KG-1", "done_at": "2026-12-28T05:00:00Z", "said_at": "2026-12-28T05:00:00Z", "by": "core"})
 c = get(); ok = ok and c["items"][0]["moved"] == 1 and c["items"][0]["done_at"] and not scene_lint.shape_errors(b, schema) and not scene_lint.shape_errors(c, schema)
+with open(scene_forecasts.path(), "a") as fh: fh.write('{"op":[]}\n{"op":{}}\n')
+d = get(); ok = ok and d["status"] == "degraded" and d["unreadable"] == 2 and d["items"] == c["items"] and not scene_lint.shape_errors(d, schema)
 os._exit(0 if ok else 1)
 PY
   _rc=0; _out="$(timeout -k 5 90 python3 -I "${tmp}/route.py" "${dir}" "${tmp}" 2>&1)" || _rc=$?
