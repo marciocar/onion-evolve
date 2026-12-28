@@ -333,7 +333,7 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     (`demo-hub`), e o do core segue `KG-1`, sem `store`. Se dois armazéns têm o mesmo nome de repo, o nome à vista é o da pasta. O card que já subiu sai uma vez, pelo id do provider.
     Sem dono no título, o card de fora é do posto do repo do armazém. O ciclo e a declaração de sessão do `KG-1` de um repo valem só para o card dele.
     Armazém que não se lê segue com a última leitura boa (`degraded`) ou, sem nenhuma, sai `unmeasured`: os outros ficam como estão, e o `total` vira `null`.
-    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo mudou não é relido. O `/api/state` segue só com o armazém do core.
+    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo de card ou de entrega mudou, o do core inclusive, não é relido, e a hora da fonte é a dessa conferência: nada mudou, o dado é o de agora. O `/api/state` segue só com o armazém do core.
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
   - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
     donos, o repo com dois postos, duas sessões) sai `null`, e `stations` traz todos; fora disso, `stations` não sai. O card declarado
@@ -382,11 +382,15 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N, "cycle": N}}`, com um `kg:<repo>` por armazém de outro repo. A hora da leitura não muda a `rev`.
   - **Leituras:** as mesmas do `work`, mais uma: com a lista pedida nos últimos 2 minutos, o servidor relê os cards do provider em segundo
     plano, uma vez a cada 60 s, pelo mesmo `tm.sh item.list` do pulso (`scene_live.py`, a linha de execução que já atendia o aviso do
-    `tm.sh`). O pedido nunca espera por ela. Entre a leitura do servidor e a do pulso, vale a mais nova. A que falha deixa a última boa
-    com a hora dela no `as_of`, e a próxima espera 60, 120, 240 e no máximo 300 s, até uma dar certo. Sem ninguém pedindo a lista, só o
+    `tm.sh`). O pedido nunca espera por ela. Entre a leitura do servidor e a do pulso, vale a mais nova, com folga de 30 s: a hora
+    do servidor é a de antes de ler e a do pulso é a de gravar, até 30 s depois de ele perguntar. Por isso a do pulso só vence se for mais de
+    30 s mais nova. O provider, o armazém do core e os dos outros repos são três leituras, cada uma com o aviso, a hora e a espera dela: a
+    falha de uma não descarta as outras. A que falha deixa a última boa com a hora dela no `as_of`, e a próxima tentativa espera 60, 120,
+    240 e no máximo 300 s, contados do fim da que falhou, até uma dar certo. Sem ninguém pedindo a lista, só o
     aviso e o pulso trazem card novo. Esta rota não acorda as perguntas ao GitHub: isso é da página que lê o `/api/state`.
   - **Custo no provider:** cada leitura pede os prontos e os em andamento, em páginas de 50 cards. Com até 250 prontos e 50 em
-    andamento são no máximo 6 chamadas por leitura, 360 por hora com a lista aberta o tempo todo.
+    andamento são no máximo 6 chamadas por leitura, 360 por hora com a lista aberta o tempo todo. A conta é de um servidor e só das leituras sem
+    aviso: cada aviso do `tm.sh` pode somar uma leitura (no máximo uma a cada 20 s ao todo), um 2º servidor aberto dobra tudo, e o pulso tem as dele.
   - **Limite do `seats`:** a hora dele é a do retrato do pulso (a cada 10 minutos), e reler os cards não a muda.
   - **Limite:** o posto que só a lista viva conhece (sessão aberta depois do último retrato) aparece depois do primeiro `/api/state`;
     quem pede só esta rota o vê sem posto até o retrato seguinte.

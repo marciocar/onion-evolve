@@ -224,51 +224,81 @@ def notice_path():
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "onion", "tm", "changed")
 
 
+class Reading:
+    """Uma leitura dos cards: a última boa, o aviso que ela já atendeu e a espera dela. Cada fonte tem a sua, e a falha de uma não toca as outras."""
+
+    def __init__(self, read, ticks):
+        self.read, self.ticks, self.data, self.seen, self.due, self.wait = read, ticks, None, None, 0.0, CARDS_EVERY_S
+        self.tried = None   # quando começou a última, boa ou não
+
+    def step(self, stamp, routine):
+        """Relê se `stamp` (a hora do aviso, ou None) é novo para ela, ou se é hora da leitura sem aviso."""
+        now, stamp = self.ticks(), stamp or self.seen
+        noticed = stamp != self.seen
+        if now < self.due:
+            return
+        if not noticed and not (routine and (self.tried is None or now - self.tried >= CARDS_EVERY_S)):
+            return
+        self.tried = now
+        try:
+            self.data, self.seen, self.wait, self.due = self.read(), stamp, CARDS_EVERY_S, now + CARDS_GAP_S
+        except Exception:  # noqa: BLE001  (vale a última leitura, e o aviso segue pendente para ela)
+            self.due = self.ticks() + self.wait   # do FIM da leitura: a que estoura o prazo de 30 s não come metade da 1ª espera
+            self.wait = min(CARDS_WAIT_MAX_S, self.wait * 2)
+
+
 class Cards:
-    """A releitura dos cards: quando o tm.sh avisa e, com a lista única aberta (`routine`), também sem aviso."""
+    """A releitura dos cards: quando o tm.sh avisa e, com a lista única aberta (`routine`), também sem aviso.
+
+    São três, uma depois da outra: o provider, o armazém local do core e os dos outros repos. Só a do provider roda sem aviso."""
 
     def __init__(self, core, run, clock=time.time, ticks=time.monotonic):
-        self.core, self.run, self.clock, self.ticks = core, run, clock, ticks
-        self.path, self.seen, self.due, self.wait, self.data = notice_path(), None, 0.0, CARDS_EVERY_S, None
-        self.tried = None   # quando começou a última leitura, boa ou não
+        self.core, self.run, self.clock, self.path = core, run, clock, notice_path()
+        self.provider, self.local, self.stores = Reading(self._provider, ticks), Reading(self._local, ticks), Reading(self._stores, ticks)
 
-    def _read(self, noticed):
-        today = _dt.datetime.fromtimestamp(self.clock(), work._tz()).strftime("%Y-%m-%d")
+    def _start(self):
+        """({"at": hora}, o dia): a hora de antes de ler, porque o que mudar durante a leitura não está garantido nela."""
+        data = {"at": self.clock()}
+        return data, _dt.datetime.fromtimestamp(self.clock(), work._tz()).strftime("%Y-%m-%d")
+
+    def _text(self, cmd):
+        rc, text = self.run(cmd, self.core.checkout, TM_TIMEOUT)
+        return text if rc == 0 else None
+
+    @staticmethod
+    def _good(part):
+        if part is None:
+            raise Failed()
+        return part
+
+    def _provider(self):
+        data, today = self._start()
         tm = os.path.join(self.core.checkout, ".claude", "utils", "task-manager", "tm.sh")
         limit = os.environ.get("BATON_BACKLOG_LIMIT") or "500"
-        jobs = {name: ["bash", tm, "item.list", *args, "--limit", limit] for name, args in CARD_LISTS}
-        data = {"at": self.clock()}   # a hora de antes de ler: o que mudar durante a leitura não está garantido nela
-        if noticed:
-            jobs["local"], data["local_at"] = work.pending_cmd(), data["at"]
-        else:   # a leitura do armazém segue a do último aviso, com a hora dela
-            data.update({k: (self.data or {}).get(k) for k in ("local", "local_at", "stores")})
-        for name, cmd in jobs.items():
-            rc, text = self.run(cmd, self.core.checkout, TM_TIMEOUT)
-            data[name] = work.parse_cards(text, today) if rc == 0 else None
-            if data[name] is None:
-                raise Failed()
-        if noticed:   # o aviso não diz de que repo veio; armazém que não se lê sai None, e não derruba os outros
-            data["stores"] = self.core.stores(today, lambda cmd: next((text for rc, text in [self.run(cmd, self.core.checkout, TM_TIMEOUT)] if rc == 0), None))
+        for name, args in CARD_LISTS:
+            raw = self._text(["bash", tm, "item.list", *args, "--limit", limit])
+            data[name] = self._good(raw and work.parse_cards(raw, today) or None)
         return data
 
+    def _local(self):
+        data, today = self._start()
+        return dict(data, local=self._good(self.core.stores.core_part(today, self._text)))
+
+    def _stores(self):
+        """O aviso não diz de que repo veio: todos se conferem. O armazém que não se lê sai None, sem derrubar os outros."""
+        data, today = self._start()
+        return dict(data, stores=self.core.stores(today, self._text))
+
     def step(self, routine=False):
-        """Relê se há aviso novo ou se é hora da leitura sem aviso, e devolve quantos segundos esperar até a próxima olhada."""
-        now = self.ticks()
-        if now < self.due:
-            return min(self.due - now, TICK_S)
+        """Um passo de cada leitura; devolve quantos segundos esperar até o próximo."""
         try:
             stamp = os.stat(self.path).st_mtime_ns   # lido antes dos cards: o aviso que chega no meio pede outra leitura
         except OSError:
-            stamp = self.seen   # sem arquivo não há aviso
-        noticed = stamp != self.seen
-        if not noticed and not (routine and (self.tried is None or now - self.tried >= CARDS_EVERY_S)) or not self.core.checkout:
-            return TICK_S
-        self.tried = now
-        try:
-            self.data, self.seen, self.wait, self.due = self._read(noticed), stamp, CARDS_EVERY_S, now + CARDS_GAP_S
-        except Exception:  # noqa: BLE001  (vale a última leitura, e o aviso segue pendente)
-            self.due = self.ticks() + self.wait   # do fim da leitura: a que estourou o prazo já gastou parte da espera
-            self.wait = min(CARDS_WAIT_MAX_S, self.wait * 2)
+            stamp = None
+        if self.core.checkout:
+            self.provider.step(stamp, routine)
+            self.local.step(stamp, False)
+            self.stores.step(stamp, False)
         return TICK_S
 
 
@@ -290,8 +320,8 @@ class Live:
 
     def _start(self, name, asked, step):
         if name not in self.threads and not self.stop.is_set():
-            self.threads[name] = threading.Thread(target=self._loop, args=(asked, step), daemon=True)
-            self.threads[name].start()
+            if thread := work.launch(self._loop, asked, step):   # a que não subiu não fica registrada: o pedido seguinte tenta de novo
+                self.threads[name] = thread
 
     def _start_cards(self):
         self._start("cards", lambda: max(self.asked, self.list_asked), lambda: self.cards_reader.step(time.monotonic() - self.list_asked < ASLEEP_S))
@@ -313,7 +343,13 @@ class Live:
         return self.forge.get(slug)
 
     def cards(self):
-        return self.cards_reader.data
+        return self.cards_reader.provider.data
+
+    def local(self):
+        return self.cards_reader.local.data
+
+    def stores(self):
+        return self.cards_reader.stores.data
 
     def close(self):
         with self.lock:

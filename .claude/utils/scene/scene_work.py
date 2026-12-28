@@ -95,6 +95,7 @@ REF_MAX = 200
 LOG_MAX = 500                 # commits por repo nas 24 h; no teto, o total do repo é null
 GH_PAGE = 100                 # o decide-census.sh lê até 100 PRs por repo: no teto, pode haver mais
 SLOW_TTL = 60.0               # segundos entre leituras em segundo plano (medido em 2026-12-26: o local.pending leva 1,4 s)
+CORE_STORE_S = 60.0           # prazo do armazém do core em segundo plano: com a máquina cheia, a leitura já levou 28 s
 SLOW_KEEP = 300.0             # leitura mais velha que isto não responde mais
 PUBLIC = "não é levada à visão pública"
 PENDING = "a primeira leitura ainda está em curso"
@@ -233,8 +234,9 @@ class Core:
 
 
 class Stores:
-    """Os armazéns de card local dos outros repos desta máquina: as pastas irmãs da do core, as que houver. Quem lê é o mesmo
-    `local.pending`, com TM_LOCAL_ROOT. O armazém em que nenhum arquivo mudou não é relido: cada leitura custa cerca de 1 s de CPU."""
+    """Os armazéns de card local desta máquina: o do core (`core_part`) e as pastas irmãs dele, as que houver, um por repo. Quem lê é o
+    `local.pending`, com TM_LOCAL_ROOT nos outros. O armazém em que nenhum arquivo mudou não é relido, e a leitura guardada vale para a
+    hora da conferência: o do core custa cerca de 4 s de CPU, e com a máquina cheia passava do prazo."""
 
     def __init__(self, core):
         self.core, self.memo = core, {}
@@ -250,16 +252,33 @@ class Stores:
 
     @staticmethod
     def _mark(path):
-        """O que muda quando um card ou a entrega dele muda. OSError se uma pasta existe e não se lê."""
+        """O que muda quando um card ou a entrega dele muda (a trava e a hora das pastas mudam com qualquer leitura alheia, e não contam). OSError se uma pasta existe e não se lê."""
         seen = []
         for part in ("", "store", os.path.join("store", "cards"), "delivery"):
             try:
                 with os.scandir(os.path.join(path, part)) as rows:
-                    seen += [(part, e.name, st.st_ino, st.st_ctime_ns, st.st_size) for e in rows if e.name != ".lock" for st in [e.stat(follow_symlinks=False)]]
+                    seen += [(part, e.name, st.st_ino, st.st_ctime_ns, st.st_size) for e in rows if not e.name.endswith(".lock") and e.name not in ("store", "cards", "delivery") for st in [e.stat(follow_symlinks=False)]]
             except FileNotFoundError:
                 if not part:
                     raise
         return sorted(seen)
+
+    def core_part(self, today, run):
+        """A leitura do armazém do core, ou None se ele não se leu. A pasta que não existe ou não se confere é lida sempre: quem diz o que falta é o `local.pending`."""
+        try:
+            key = today, self._mark(self.own())
+        except OSError:
+            key = None
+        return self._part(None, key, today, run, pending_cmd())
+
+    def _part(self, name, key, today, run, cmd):
+        if key is None or self.memo.get(name, (None,))[0] != key:
+            raw = run(cmd)
+            part = parse_cards(raw, today) if raw is not None else None
+            if part is None or key is None:   # a que falhou não se guarda: a conferência seguinte tenta de novo
+                return part
+            self.memo[name] = key, part
+        return self.memo[name][1]
 
     def __call__(self, today, run):
         """{pasta: leitura, ou None se aquele armazém não se leu}; None se nem a lista deles se lê. `run` é (comando) -> texto ou None."""
@@ -279,13 +298,7 @@ class Stores:
                 key = today, self._mark(path)   # antes de ler: o que muda no meio pede outra leitura
             except OSError:
                 continue
-            if self.memo.get(name, (None,))[0] != key:
-                raw = run(["env", f"TM_LOCAL_ROOT={path}", *pending_cmd()])
-                part = parse_cards(raw, today) if raw is not None else None
-                if part is None:
-                    continue
-                self.memo[name] = key, part
-            found[name] = self.memo[name][1]
+            found[name] = self._part(name, key, today, run, ["env", f"TM_LOCAL_ROOT={path}", *pending_cmd()])
         return found
 
 
@@ -534,11 +547,20 @@ def read_slow(core, now=None):
     whole = members_whole(core)   # antes de ler: o arquivo que se estraga no meio não passa por inteiro
     paths, owners = read_registry(core)
     known = {**(paths or {}), core.repo: core.checkout}
-    raw = _run(pending_cmd(), core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
     homes = {repo: main_checkout(path) for repo, path in known.items()}
-    return {"at": now, "paths": paths, "homes": homes, "loose": loose_homes(core, homes.values()), "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
+    return {"at": now, "paths": paths, "homes": homes, "loose": loose_homes(core, homes.values()), "members_whole": whole, "owners": owners, "local": core.stores.core_part(today, lambda cmd: _run(cmd, core.checkout, CORE_STORE_S)),
             "stores": core.stores(today, lambda cmd: _run(cmd, core.checkout, 20)), "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
+
+
+def launch(target, *args):
+    """A linha de execução já de pé, ou None se o sistema não deixou subir mais uma (o start() levanta RuntimeError): quem pede não cai por isso."""
+    thread = threading.Thread(target=target, args=args, daemon=True)
+    try:
+        thread.start()
+    except RuntimeError:
+        return None
+    return thread
 
 
 class SlowCache:
@@ -563,8 +585,7 @@ class SlowCache:
         with self.lock:
             now = self.clock()
             if not self.busy and (self.last is None or now - self.last[0] >= SLOW_TTL):
-                self.busy = True
-                threading.Thread(target=self._read, args=(now,), daemon=True).start()
+                self.busy = launch(self._read, now) is not None   # com a trava: o _read só a solta depois
             if self.last is None:
                 return None, PENDING
             if now - self.last[0] >= SLOW_KEEP:
@@ -594,7 +615,8 @@ class Soon:
         with self.lock:
             if self.run is None and (self.last is None or self.clock() - self.last[0] >= SOON_S):
                 self.run = threading.Event()
-                threading.Thread(target=self._read, args=(self.clock(), self.run), daemon=True).start()
+                if not launch(self._read, self.clock(), self.run):
+                    self.run = None
             run, old = self.run, self.last is None or self.clock() - self.last[0] >= SLOW_TTL
         if run and old:
             run.wait(SOON_WAIT)
@@ -1289,7 +1311,7 @@ class Places:
 def kept_stores(core, reader, slow):
     """[(pasta, repo, nome à vista, hora, leitura ou None, falhou?)] dos armazéns dos outros repos, cada um com a última leitura boa dele se
     a de agora faltou; None se nunca se soube quais há. O nome à vista é o do repo, ou a pasta quando dois armazéns o repetem."""
-    at, stores, lost = reader.keep("stores", slow.get("local_at", slow["at"]), slow.get("stores"))
+    at, stores, lost = reader.keep("stores", slow.get("stores_at", slow["at"]), slow.get("stores"))
     if stores is None:
         return None
     repos = {name: STORE.fullmatch(name).group(1) for name in stores}
@@ -1354,8 +1376,10 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     core, census = reader.core, census or calls.default_census()
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
-    if reader.live and (fresh_local := reader.live.cards()) and fresh_local["local"] and (slow["local"] is None or fresh_local["local_at"] >= slow["at"]):
-        slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["local_at"], stores=fresh_local["stores"])
+    if reader.live and (fresh := reader.live.local()) and (slow["local"] is None or fresh["at"] >= slow["at"]):
+        slow = dict(slow, local=fresh["local"], local_at=fresh["at"])
+    if reader.live and (fresh := reader.live.stores()) and (slow.get("stores") is None or fresh["at"] >= slow["at"]):
+        slow = dict(slow, stores=fresh["stores"], stores_at=fresh["at"])
     local_at, failed = slow.get("local_at", slow["at"]), {}
     if listing:
         local_at, kept, failed["kg"] = reader.keep("local", local_at, slow["local"])
