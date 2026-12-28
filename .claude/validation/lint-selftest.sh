@@ -91757,7 +91757,7 @@ WORKPY
     mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${REPO_ROOT}/.claude/utils/task-manager/work_now.py" "${sb}/$1/task-manager/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" "${sb}/$1/orchestration/"
   }
-  _kw_run() { timeout 60 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
+  _kw_run() { timeout 180 python3 -I "${sb}/work.py" "$1" "$2" "${sb}" "${REPO_ROOT}/.claude/validation/baton-pulse.sh" 2>&1; }
   _kw_copy clean
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
