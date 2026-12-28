@@ -373,7 +373,14 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura de cards mais velha.
   - **`total`** é `null` quando falta, falhou ou veio em parte alguma leitura; `truncated` diz que o teto cortou a lista do provider.
   - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N, "cycle": N}}`. A hora da leitura não muda a `rev`.
-  - **Leituras:** as mesmas do `work`. A rota não pergunta ao provider nem acorda os avisos: quem os mantém é a página que lê o `/api/state`.
+  - **Leituras:** as mesmas do `work`, mais uma: com a lista pedida nos últimos 2 minutos, o servidor relê os cards do provider em segundo
+    plano, uma vez a cada 60 s, pelo mesmo `tm.sh item.list` do pulso (`scene_live.py`, a linha de execução que já atendia o aviso do
+    `tm.sh`). O pedido nunca espera por ela. Entre a leitura do servidor e a do pulso, vale a mais nova. A que falha deixa a última boa
+    com a hora dela no `as_of`, e a próxima espera 60, 120, 240 e no máximo 300 s, até uma dar certo. Sem ninguém pedindo a lista, só o
+    aviso e o pulso trazem card novo. Esta rota não acorda as perguntas ao GitHub: isso é da página que lê o `/api/state`.
+  - **Custo no provider:** cada leitura pede os prontos e os em andamento, em páginas de 50 cards. Com até 250 prontos e 50 em
+    andamento são no máximo 6 chamadas por leitura, 360 por hora com a lista aberta o tempo todo.
+  - **Limite do `seats`:** a hora dele é a do retrato do pulso (a cada 10 minutos), e reler os cards não a muda.
   - **Limite:** o posto que só a lista viva conhece (sessão aberta depois do último retrato) aparece depois do primeiro `/api/state`;
     quem pede só esta rota o vê sem posto até o retrato seguinte.
 - **As entregas de hoje (`GET /api/work/deliveries`, SAC-1704).** Só com `--operator`, como a lista dos cards: sem ele, e na `--demo`, é

@@ -91602,10 +91602,10 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
             L.TICK_S, L.CARDS_GAP_S, L.CARDS_EVERY_S = 0.05, 0.05, 0.1; store([t9]); real = L.Live(rd.core); real.want(()); time.sleep(1); ok = tmruns() == 0; real.close()
             base, real, t0 = threading.active_count(), L.Live(rd.core), time.monotonic(); [real.want_list() for _ in range(5)]; ok = ok and threading.active_count() == base + 1
             while tmruns() < 4 and time.monotonic() - t0 < 20: time.sleep(0.05)
-            L.ASLEEP_S = 0; time.sleep(1.5); n = tmruns(); time.sleep(1); ok = ok and 4 <= n == tmruns() and asked() == []; real.close()
+            L.ASLEEP_S = 0; time.sleep(1.5); n = tmruns(); notice(NOW); time.sleep(1.5); ok = ok and 4 <= n == tmruns() and asked() == []; real.close()
         else:   # ev-list-close: a leitura pendurada morre no prazo, com o que ela subiu, e no SIGTERM do servidor
             pidf = os.path.join(root, "tm.pid"); store([t9]); cr.step(True)
-            open(os.path.join(tmdir, "tm.sh"), "w").write(f'sleep 60 &\necho $! > "{pidf}.t"; mv "{pidf}.t" "{pidf}"\nwait\n')
+            open(os.path.join(tmdir, "tm.sh"), "w").write(f'sleep 60 > /dev/null &\necho $! > "{pidf}.t"; mv "{pidf}.t" "{pidf}"\nwait\n')
             def dead():
                 try: return open(f"/proc/{open(pidf).read().strip()}/stat").read().split()[2] == "Z"
                 except (FileNotFoundError, ProcessLookupError): return True
