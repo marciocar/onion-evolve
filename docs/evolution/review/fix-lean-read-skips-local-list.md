@@ -2,7 +2,8 @@
 branch: fix/lean-read-skips-local-list
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9455f58907be9d8279e9dbb6f43d3d79f6694c0003996ce0e02c191692689051
+reviewed_code_sha256: c7eaa38f5df385fd1ad6cd4b2fde29e38f1d4231c38c80aa9c76c2b8961ad154
 reviewed_head: ed2ba1b250efaec9ce8f30e3ac0457ad9d15055f
 findings_total: 2
 findings_real: 2
