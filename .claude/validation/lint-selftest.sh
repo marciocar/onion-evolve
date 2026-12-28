@@ -91855,6 +91855,7 @@ hist-wip~scene_work.py~ and int(cap) >= int(warn)~
 hist-wip~scene_work.py~os.environ.get(f"BATON_WIP_{name}") or ~
 hist-wip~scene_work.py~_read(BATON_PULSE)[1].decode("utf-8")~'WIP_WARN_DEFAULT="3"' + chr(10) + 'WIP_CAP_DEFAULT="5"'
 hist-route~scene_server.py~"/api/work/stages" and work_reader:~"/api/work/stages":
+hist-route~scene_server.py~scene_work.stage_history(scene, state_payload(False, notes), work_reader, now, notes)\n                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:~scene_work.stage_history(scene, state_payload(False, notes), work_reader, now, notes)\n                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == "x":
 deliv-day~scene_work.py~BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))~BRASILIA = _dt.timezone.utc
 deliv-day~scene_work.py~{known})-([1-9]~[A-Z]+)-([1-9]
 deliv-day~scene_work.py~cited(prefixes, m["title"], m["branch"])~cited(prefixes, m["title"])
@@ -93083,7 +93084,7 @@ PY
   if [ "${_rc}" = 0 ]; then
     record_pass "scene_forecasts: a rota só existe com --operator, segue o schema e responde curto à sig igual"
     mkdir "${tmp}/route"; cp -r "${dir}" "${tmp}/route/scene"
-    for _from in '"/api/work/forecasts" and work_reader:|"/api/work/forecasts":|a rota aberta sem --operator' '== payload["rev"]:\n                    payload = {"same": True, "as_of"|!= payload["rev"]:\n                    payload = {"same": True, "as_of"|a sig igual sem resposta curta'; do
+    for _from in '"/api/work/forecasts" and work_reader:|"/api/work/forecasts":|a rota aberta sem --operator' 'payload = scene_forecasts.forecasts()\n                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:|payload = scene_forecasts.forecasts()\n                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == "x":|a sig igual sem resposta curta'; do
       _case="${_from##*|}"; _rc=0
       python3 -I -c 'import sys
 a, b, _ = sys.argv[3].replace("\\n", "\n").split("|"); s = open(sys.argv[1], encoding="utf-8").read()
