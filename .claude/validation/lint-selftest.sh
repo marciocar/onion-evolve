@@ -61801,6 +61801,7 @@ EOF_HPI_FORM
   longo="$(printf 'echo %0500d; git push --force origin main' 0)"
   jlong="$(_hpi_payload "${d}" "${longo}")"
   HPI_INJ_F="${LB}"; HPI_INJ_OLD='    analyze(heredocs(raw))
+    run_traps(0, 0)
 except Exception as e:'; HPI_INJ_NEW="    raise RuntimeError('x')
 except Exception as e:"
   _hpi_kill "protect: o verbo sumir no corte" "${LB}" 'main=%d :: %s%s" % (int(is_merge), int(main), t[:400], tail)' 'main=%d :: %s%s" % (int(is_merge), int(main), t[:400], "")' pretooluse-protect-main.sh "${d}" "${jlong}" 2 0
