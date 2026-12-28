@@ -419,8 +419,10 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     cards, e a chave é `card` com `house`. O ciclo corrido pelo id local sai com o id do card que já subiu, se ele está na lista de abertos.
   - **O que falta:** casa sem ciclo gravado sai `unmeasured`, com `total` null, nunca zero; zero é de casa com ciclo e sem mudança na janela.
     Arquivo que não se lê, de forma desconhecida ou com hora ilegível ou futura conta em `unreadable`; card fechado com ciclo em duas
-    casas, sem posto que decida, conta em `ambiguous`. Os dois deixam a casa `degraded` e o total null, e o resto fica. `houses_known: false`
-    diz que o registro de posse não se leu inteiro, ou que uma pasta de ciclos não se lê.
+    casas, sem posto que decida, conta em `ambiguous`. Os dois deixam a casa `degraded` e o total null, e o resto fica. O defeito
+    mais velho que a janela não conta. Casa com ciclo gravado e sem sessão dona no registro de posse sai `unmeasured`, com o motivo, e o
+    ciclo dela não é lido. `houses_known: false` diz que há casa assim, que o registro não se leu inteiro ou que uma pasta de ciclos não
+    se lê.
   - **`wip`** é a faixa de cards em andamento por dono: avisa a partir de `warn_from`, estoura acima de `over_above`. Os números são lidos do
     `baton-pulse.sh`, com `BATON_WIP_WARN` e `BATON_WIP_CAP` do ambiente do servidor. Se o pulso roda com outro ambiente, os dois podem diferir.
   - **Limite:** o motor só guarda o último aceite de cada etapa. A volta de etapa (`rewind`) e o aceite que ela desfez não aparecem.
