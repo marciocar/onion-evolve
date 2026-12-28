@@ -15542,8 +15542,11 @@ done
 if [ ! -f "$F/noeffect" ]; then
   for p in $(sed -n 's/^ReadWritePaths=//p' "$F/sr-args"); do echo "${p#-}" >> "$F/mounts-ens"; done
 fi
-"$@"; rc=$?; rm -f "$F/mounts-ens"; exit $rc
+ib="$ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR/inbound"; [ -f "$F/glob-blind" ] && chmod 0311 "$ib"
+"$@"; rc=$?; rm -f "$F/mounts-ens"; [ -f "$F/glob-blind" ] && chmod 0755 "$ib"; exit $rc
 EOF
+  # find-slow: a contagem do root atrasa, e a corrida com o check vira certeza (SAC-1713); find-fail: ela falha depois de ler uma pasta
+  printf '#!/bin/sh\n[ -f "$BAI_FAKE/find-slow" ] && sleep 0.5\n[ -f "$BAI_FAKE/find-fail" ] && { case "$*" in *-printf*) printf x ;; esac; exit 1; }\nexec %s "$@"\n' "$(command -v find)" > "${d}/fake/find"
   printf '#!/bin/sh\n[ -f "$BAI_FAKE/priv-fail" ] && { echo "sudo: a password is required" >&2; exit 1; }\n[ -f "$BAI_FAKE/cut-after-falha" ] && { echo "OK x"; echo "FALHA caixa SEM montagem gravável própria /x"; echo "sh: 1: Cannot fork" >&2; exit 2; }\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/nsenter"
   # glob-blind: a conta do serviço (dentro do setpriv) perde a leitura de inbound/ que o root (fora) tem — no modo de teste
   # os dois são o mesmo usuário, então a diferença de visão se simula aqui, só durante o sh de checagem
@@ -15749,6 +15752,16 @@ PY
     _bairc "${r}" 1 && _baihas "${r}" "FALHA o leitor da ponte RECUSA a lista (rc 3" && [ ! -e "${DI}" ]; }
   _a_globblind() { local r; _baiup "$1"; : > "${d}/st/glob-blind"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 1 && _baihas "${r}" "a conta do serviço vê 0 pasta(s) de membro em ${d}/x/inbound, o root vê 1"; }
+  _a_countrace() { local r v="$2"; [ "$v" = install ] || _baiup "$1"; : > "${d}/st/glob-blind"; : > "${d}/st/find-slow"; r="$(_bair "$1" "$v")"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 1 && _baihas "${r}" "a conta do serviço vê 0 pasta(s) de membro em ${d}/x/inbound, o root vê 1"; }
+  _a_countfail() { local r v="$2"; [ "$v" = install ] || _baiup "$1"; : > "${d}/st/find-fail"; r="$(_bair "$1" "$v")"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 2 && _baihas "${r}" "não contei as pastas de membro em ${d}/x/inbound como root"; }
+  _a_racelive() { _a_countrace "$1" verify; }
+  _a_racedry() { _a_countrace "$1" install; }
+  _a_faillive() { _a_countfail "$1" verify; }
+  _a_faildry() { _a_countfail "$1" install; }
+  _a_noinbound() { local r; _baiup "$1"; mv "${d}/x/inbound" "${d}/x/away"; r="$(_bair "$1" verify)"; BAI_WHY="${r:0:400}"
+    _bairc "${r}" 1 && _baihas "${r}" "FALHA caixa AUSENTE ${d}/x/inbound"; }
   _a_undodryrec() { local r; _bair "$1" install --apply >/dev/null; rm -f "${DI}"; r="$(_bair "$1" undo)"; BAI_WHY="${r:0:300}"
     _bairc "${r}" 0 && _baihas "${r}" "nada a desfazer" && [ -f "${d}/bk/last-install" ]; }
   _a_outx() { local r; chmod 0600 "${d}/x/outbound/dev-pilot"; r="$(_bair "$1" install)"; BAI_WHY="${r:0:500}"; chmod 2750 "${d}/x/outbound/dev-pilot"
@@ -15883,6 +15896,16 @@ PY
     '[ "${APPLY}" = 1 ] && priv rm -f -- "${RECORD}" 2>/dev/null' 'priv rm -f -- "${RECORD}" 2>/dev/null' _a_undodryrec
   _baicase "(a62) outbound/<membro> sem travessia → o ensaio reprova (o tasks/get lê a volta ali)" \
     'for b in inbound outbound rejected done; do' 'for b in inbound rejected done; do' _a_outx
+  _baicase "(a63) verify: a contagem do root termina antes do check começar, mesmo atrasada → rc 1, nunca o OK de zero pastas" \
+    'check_script "${seen}" | in_ns' 'check_script "$(member_count)" | in_ns' _a_racelive
+  _baicase "(a64) install em ENSAIO: a contagem do root termina antes do check começar, mesmo atrasada → rc 1" \
+    'check_script "${seen}" | priv' 'check_script "$(member_count)" | priv' _a_racedry
+  _baicase "(a65) verify: contagem do root que falha sai NÃO MEDI, rc 2, nunca um número" \
+    '-printf x 2>/dev/null)" || return 1' '-printf x 2>/dev/null)" || true' _a_faillive
+  _baicase "(a66) install em ENSAIO: contagem do root que falha → rc 2" \
+    'seen="$(member_count)" || die 2' 'seen="$(member_count)" || true' _a_faildry
+  _baicase "(a67) verify sem inbound/: é caixa AUSENTE medida, rc 1, e não falha de leitura" \
+    '|| { echo 0; return 0; }' '|| return 1' _a_noinbound
   [ -d "${d}/x" ] && chmod -R u+rwx "${d}/x" 2>/dev/null
   rm -rf "${d}"
 }

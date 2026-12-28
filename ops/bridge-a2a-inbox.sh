@@ -234,8 +234,14 @@ NEXT_STEPS="próximo passo (do maestro, \`!\` no prompt): bash ops/update-bridge
   e depois: bash ops/bridge-a2a-inbox.sh verify   # mede o processo vivo"
 
 # in_ns <pid> <uid> <gid> <grupos>: o sh de checagem no namespace de montagem do pid, com as credenciais do PROCESSO
-# member_count: as pastas de membro em inbound/ vistas como ROOT (o juiz do glob da conta do serviço)
-member_count() { priv find "${INBOUND}" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) 2>/dev/null | wc -l | tr -d ' '; }
+# member_count: as pastas de membro em inbound/ vistas como ROOT (o juiz do glob da conta do serviço). Leitura que falha
+# sai rc 1 sem número: um zero inventado casaria com o zero da conta cega. Caixa ausente é zero medido (o check a acusa).
+# Quem chama guarda o número ANTES do pipe: os dois lados de um pipe correm juntos, e a conta valeria o que o check já mudou
+member_count() {
+  local seen; priv true || return 1; priv test -d "${INBOUND}" || { echo 0; return 0; }
+  seen="$(priv find "${INBOUND}" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf x 2>/dev/null)" || return 1
+  printf '%s\n' "${#seen}"
+}
 
 in_ns() {
   local g=(--clear-groups); [ -n "$4" ] && g=(--groups="$(tr ' ' ',' <<<"$4")")
@@ -244,7 +250,7 @@ in_ns() {
 
 # ── verify: o drop-in instalado e o processo VIVO ─────────────────────────────────────────────────────
 verify_live() {
-  local pid out rc dp envs l miss=() inst st puid pgid pgroups xgid inv boot
+  local seen pid out rc dp envs l miss=() inst st puid pgid pgroups xgid inv boot
   inst="$(priv cat "${DROPIN_DIR}/${DROPIN_NAME}" 2>/dev/null)" || { priv test -d "${DROPIN_DIR}" || { say "NÃO MEDI: não li ${DROPIN_DIR}"; return 2; }
     say "o ${DROPIN_NAME} NÃO está instalado em ${DROPIN_DIR}"; return 1; }
   [ "${inst}" = "$(cat "${TMPD}/${DROPIN_NAME}")" ] || { say "o ${DROPIN_NAME} instalado DIFERE do que este wrapper renderiza (rode o install)"; return 1; }
@@ -273,7 +279,8 @@ verify_live() {
   boot="$(priv journalctl "_SYSTEMD_INVOCATION_ID=${inv}" --no-pager 2>/dev/null)" || { say "NÃO MEDI: não li o journal da invocação ${inv:0:8}"; return 2; }
   grep -qF "${BOOT_LINE} ${RECEIVERS} em ${EXCHANGE_DIR}" <<<"${boot}" \
     || { say "o boot da invocação ${inv:0:8} NÃO tem a linha da caixa ('${BOOT_LINE} ${RECEIVERS} em ${EXCHANGE_DIR}'): a ponte servida tem o #114?"; return 1; }
-  out="$(check_script "$(member_count)" | in_ns "${pid}" "${puid}" "${pgid}" "${pgroups}" 2>&1)"; rc=$?
+  seen="$(member_count)" || { say "NÃO MEDI: não contei as pastas de membro em ${INBOUND} como root (sudo -n ou leitura que falhou)"; return 2; }
+  out="$(check_script "${seen}" | in_ns "${pid}" "${puid}" "${pgid}" "${pgroups}" 2>&1)"; rc=$?
   printf '%s\n' "${out}"
   # NÃO MEDIU ≠ REPROVOU (o molde do bridge-hardening): sem a linha n_fail=<N> o sh nem chegou ao fim — mas FALHA já
   # medida antes de ele morrer é reprovação, nunca escondida atrás do "não medi"
@@ -411,7 +418,8 @@ done < <(systemctl show "${UNIT}" -p User -p ProtectSystem -p ProtectHome -p Pri
 grep -q '^User=' <<<"$(printf '%s\n' "${props[@]}")" || die 2 "não medi as propriedades da unit ${UNIT} (systemctl show)"
 props+=(-p "ReadWritePaths=${RW_TODAY:+${RW_TODAY} }-${INBOUND}")
 say "ensaio numa unit transitória (systemd-run --collect, nada persistente) com $(( ${#props[@]} / 2 )) propriedade(s):"
-ens="$(check_script "$(member_count)" | priv systemd-run --quiet --pipe --wait --collect "${props[@]}" /bin/sh -s 2>&1)"; erc=$?
+seen="$(member_count)" || die 2 "não contei as pastas de membro em ${INBOUND} como root (sudo -n ou leitura que falhou)"
+ens="$(check_script "${seen}" | priv systemd-run --quiet --pipe --wait --collect "${props[@]}" /bin/sh -s 2>&1)"; erc=$?
 printf '%s\n' "${ens}" | sed 's/^/    /'
 if [ "${erc}" != 0 ] || ! grep -qx 'n_fail=0' <<<"${ens}"; then
   say "o ENSAIO reprovou (rc ${erc}): nada foi escrito. Leia as linhas FALHA acima."; exit 1
