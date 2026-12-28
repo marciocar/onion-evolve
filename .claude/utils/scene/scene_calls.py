@@ -84,8 +84,10 @@ WAIT_WHAT = {
     "unknown": "Espera você, mas não se sabe por quê.",
 }
 WAIT_SANDBOX = "Quer a sua licença para algo que a área isolada (sandbox) dela não deixa. O que é, só a própria sessão mostra."
-WAIT_MAYBE_OVER = "Ela pediu licença ou resposta, mas agora aparece trabalhando: o pedido pode já ter sido atendido."
-WAIT_OPTIONS = [{"label": "Sim", "effect": "A sessão faz a ação que pediu e segue o trabalho."},
+WAIT_MAYBE_OVER = "Há um registro de pedido, mas a lista de sessões não confirma que ela espera: ele pode já ter sido atendido."
+WAIT_OLD_CAUSE = "Ela espera você, mas o motivo vem de um registro que pode ser de um pedido anterior."
+WAIT_OPTIONS = [{"label": "Sim", "effect": "A sessão faz a ação que pediu e segue o trabalho. O terminal pode oferecer também um «sim» que vale "
+                                    "para sempre: ele grava uma regra. Se quer liberar só desta vez, escolha o «sim» simples."},
                 {"label": "Não", "effect": "A ação não é feita, e você pode dizer à sessão o que fazer no lugar."}]
 LIVE_STATUS = ("busy", "waiting", "idle", "shell")   # shell: parada no prompt, com comando dela em segundo plano (visto em 2026-12-27)
 BG_ENDED = ("done", "failed", "stopped")
@@ -748,26 +750,29 @@ def wait_state(row, rec):
     return "unconfirmed" if asks and status != "idle" else None
 
 
-def explain_wait(row, rec, repo):
+def explain_wait(row, rec, repo, state):
     """O `wait` do item: o que a sessão espera, em português simples (KG-vps-861).
 
     Nenhuma fonte da cena traz o comando nem a pergunta, e o `waitingFor` cru não passa: toda frase é daqui, e de fora só entra
     o nome do repo, limpo. A lista manda, porque é de agora; o registro só decide quando ela não diz o motivo ou diz só que há
     um menu, porque o dele é o da espera mais antiga. Valor que não se conhece é `unknown`, mesmo com registro.
+    `state` é o do wait_state, a régua única da espera. Sem ela confirmada, ou com o motivo só do registro, sai a ressalva e
+    não sai opção: um pedido velho não se oferece a quem vai responder.
     """
     told = row.get("waitingFor")
     kind = WAIT_KINDS.get(told, "unknown") if isinstance(told, str) and told else None
-    if kind in (None, "dialog") and asking(rec):
+    recorded = kind in (None, "dialog") and asking(rec)
+    if recorded:
         kind = rec["reason"]
     kind = kind or "unknown"
-    over = row.get("status") == "busy" and row.get("state") != "blocked"
+    why = WAIT_MAYBE_OVER if state != "open" and asking(rec) else WAIT_OLD_CAUSE if recorded else None
     name = clean(repo, NAME_MAX)
-    whose = f"da sessão {name}" if name else "da própria sessão"
+    whose = f"da sessão {name}" if name.strip(". ") else "da sessão"   # o repo_of de um submódulo pode dar «..»
     return {"kind": kind,
             "what": WAIT_SANDBOX if told == "sandbox request" else WAIT_WHAT[kind],
-            "why": WAIT_MAYBE_OVER if over else None,
-            "options": copy.deepcopy(WAIT_OPTIONS) if kind == "permission" and not over else None,
-            "where": f"no `claude agents`, na linha {whose}" if row.get("kind") == "background" else f"no terminal {whose}"}
+            "why": why,
+            "options": copy.deepcopy(WAIT_OPTIONS) if kind == "permission" and not why else None,
+            "where": f"no painel do `claude agents`: escolha a linha {whose} e abra com a seta para a direita" if row.get("kind") == "background" else f"no terminal {whose}"}
 
 
 def read_sessions(now, reader=None):
@@ -805,7 +810,7 @@ def read_sessions(now, reader=None):
         repo = repo_of(r.get("cwd"))
         why = WAIT_REASONS[rec["reason"]] if asks else clean(r.get("waitingFor"), NAME_MAX) or "sem motivo publicado"
         items.append({"kind": "session", "ref": str(r.get("sessionId") or r.get("id") or r.get("pid")), "repo": repo,
-                      "since": rec["since"] if asks else None, "state": state, "wait": explain_wait(r, rec, repo),
+                      "since": rec["since"] if asks else None, "state": state, "wait": explain_wait(r, rec, repo, state),
                       "label": f"{clean(r.get('name'), NAME_MAX) or clean(repo, NAME_MAX) or 'sessão'}: {why}"})
     reason = f"sessões vivas: {alive}"
     if missing:

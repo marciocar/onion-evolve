@@ -89983,7 +89983,9 @@ elif check.startswith("wait-"):   # o que a sessão espera, explicado (KG-vps-86
         else: shutil.rmtree(WAITS, ignore_errors=True)
         got_ = waits([sess("s1", status, **({} if told is None else {"waitingFor": told}), **kw)]); return got_[0] if len(got_) == 1 and got_[0] else {}
     if check == "wait-permission":   # licença: uma frase, o efeito do sim e o do não, e onde responder
-        w = one("permission prompt"); ok = w.get("kind") == "permission" and 0 < len(w["what"]) <= 200 and "licença" in w["what"] and [o["label"] for o in w["options"]] == ["Sim", "Não"] and all(o["effect"] for o in w["options"]) and w["where"] == "no terminal da sessão demo-hub"
+        w = one("permission prompt"); ok = w.get("kind") == "permission" and 0 < len(w["what"]) <= 200 and "licença" in w["what"] and [o["label"] for o in w["options"]] == ["Sim", "Não"] and "faz a ação" in w["options"][0]["effect"] and "não é feita" in w["options"][1]["effect"] and w["why"] is None and w["where"] == "no terminal da sessão demo-hub"
+    elif check == "wait-forever":   # o «sim» que grava regra é avisado, e o simples é apontado
+        e = one("permission prompt")["options"][0]["effect"]; ok = all(x in e for x in ("para sempre", "grava uma regra", "só desta vez", "«sim» simples"))
     elif check == "wait-sandbox":   # a licença da área isolada tem frase própria
         w = one("sandbox request"); ok = w.get("kind") == "permission" and "isolada" in w["what"] and len(w["options"]) == 2
     elif check == "wait-question":
@@ -89997,12 +89999,22 @@ elif check.startswith("wait-"):   # o que a sessão espera, explicado (KG-vps-86
     elif check == "wait-record":   # a lista não disse o motivo: vale o registro, e sem ele é dúvida
         ok = one(None, "permission").get("kind") == "permission" and one(None, "question").get("kind") == "question" and one(None).get("kind") == "unknown"
     elif check == "wait-over":   # trabalhando com registro de pedido: pode já ter sido atendido, e não se oferece sim nem não
-        w = one(None, "permission", "busy"); ok = w.get("kind") == "permission" and "atendido" in (w["why"] or "") and w["options"] is None and one("permission prompt")["why"] is None
+        w = one(None, "permission", "busy"); ok = w.get("kind") == "permission" and "atendido" in (w["why"] or "") and w["options"] is None
+    elif check in ("wait-shell", "wait-new-status"):   # só `waiting` e `blocked` confirmam a espera; o resto é dúvida, até se a lista trouxer o motivo
+        for told in (None, "permission prompt"):
+            w = one(told, "permission", "shell" if check == "wait-shell" else "estado-novo"); ok = (ok or told is None) and w.get("kind") == "permission" and "atendido" in (w["why"] or "") and "trabalhando" not in w["why"] and w["options"] is None
+    elif check == "wait-blocked":   # a de fundo bloqueada espera mesmo; o motivo só do registro sai com ressalva, o dito pela lista não
+        b = dict(kind="background", state="blocked", pid=os.getpid()); w = one(None, "permission", "idle", **b); v = one(None, "permission", "busy", **b); x = one("permission prompt", "permission", "waiting", **b)
+        ok = all(y.get("kind") == "permission" and "anterior" in (y["why"] or "") and y["options"] is None for y in (w, v)) and x.get("why", 1) is None and len(x["options"]) == 2
+    elif check == "wait-old-cause":   # esperando, com o motivo só do registro: ressalva e nenhuma opção
+        ok = all("anterior" in (one(t, "permission").get("why") or "") and one(t, "permission")["options"] is None for t in (None, "dialog open")) and one(None)["why"] is None and one("dialog open")["why"] is None
+    elif check == "wait-submodule":   # a pasta de um submódulo dá «..» como nome: o lugar sai sem nome
+        sub = os.path.join(root, "demo-hub", "dep"); os.makedirs(sub); open(os.path.join(sub, ".git"), "w").write("gitdir: ../.git/modules/dep\n"); w = one("input needed", cwd=sub); ok = C.repo_of(sub) == ".." and w.get("where") == "no terminal da sessão"
     elif check == "wait-background":   # a de fundo não tem terminal aberto
-        ok = one("permission prompt", kind="background", pid=os.getpid()).get("where") == "no `claude agents`, na linha da sessão demo-hub"
+        ok = one("permission prompt", kind="background", pid=os.getpid()).get("where") == "no painel do `claude agents`: escolha a linha da sessão demo-hub e abra com a seta para a direita"
     elif check == "wait-safe":   # o texto cru, a pasta, o nome e o id não saem; o nome do repo sai limpo; sem repo, sem nome
         raw = "roda /home/alguem/x --token segredo-1"; w = one(raw, name="/home/alguem/segredo-2"); bad = one("input needed", repo="de\u202emo\x1b"); none_ = one("input needed", cwd="/nada/aqui")
-        text = json.dumps([w, bad, none_], ensure_ascii=False); ok = bool(w and bad) and not any(x in text for x in ("segredo", "/home", "/nada", root, "s1", "\u202e")) and "\\u001b" not in text and none_.get("where") == "no terminal da própria sessão"
+        text = json.dumps([w, bad, none_], ensure_ascii=False); ok = bool(w and bad) and not any(x in text for x in ("segredo", "/home", "/nada", root, "s1", "\u202e")) and "\\u001b" not in text and none_.get("where") == "no terminal da sessão"
     elif check == "wait-public":   # a visão pública e a demonstração não levam o campo
         live([sess("s1", "waiting", waitingFor="permission prompt")]); d = run(); ok = len(items(d, "session")) == 1 and "wait" not in json.dumps(d["items"]) and "licença" not in json.dumps(d, ensure_ascii=False) and run(demo=True, operator=True)["items"] == [] and "wait" in items(run(operator=True), "session")[0]
     elif check == "wait-only-session":   # a pergunta, o merge e a sessão da outra máquina não o têm
@@ -90327,7 +90339,7 @@ CALLSPY
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
   for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked session-blocked-dead session-blocked-torn session-shell \
-              wait-permission wait-sandbox wait-question wait-dialog wait-unknown wait-list-first wait-record wait-over wait-background wait-safe wait-public wait-only-session wait-schema wait-signature \
+              wait-permission wait-forever wait-shell wait-new-status wait-blocked wait-old-cause wait-submodule wait-sandbox wait-question wait-dialog wait-unknown wait-list-first wait-record wait-over wait-background wait-safe wait-public wait-only-session wait-schema wait-signature \
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-unasked merge-list-missing merge-list-torn merge-list-unreadable \
@@ -90381,14 +90393,23 @@ session-blocked-torn~scene_calls.py~    rows, unknown = drop_dead(rows)~    rows
 session-shell~scene_calls.py~"idle", "shell")~"idle")
 session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(path)~ if False else os.path.basename(path)
 session-public~scene_calls.py~        if operator:~        if True:
-wait-permission~scene_calls.py~WAIT_OPTIONS) if kind == "permission" and not over else None~WAIT_OPTIONS[:1]) if kind == "permission" and not over else None
+wait-permission~scene_calls.py~WAIT_OPTIONS) if kind == "permission" and not why else None~WAIT_OPTIONS[:1]) if kind == "permission" and not why else None
+wait-permission~scene_calls.py~"effect": "A ação não é feita,~"effect": "A ação é feita,
+wait-forever~scene_calls.py~para sempre: ele grava uma regra.~para sempre.
+wait-shell~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and~WAIT_MAYBE_OVER if row.get("status") == "busy" and
+wait-new-status~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and~WAIT_MAYBE_OVER if row.get("status") in ("busy", "shell") and
+wait-blocked~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and~WAIT_MAYBE_OVER if row.get("status") != "waiting" and
+wait-blocked~scene_calls.py~ or row.get("state") == "blocked":~:
+wait-old-cause~scene_calls.py~ else WAIT_OLD_CAUSE if recorded else None~ else None
+wait-old-cause~scene_calls.py~if kind == "permission" and not why else None~if kind == "permission" else None
+wait-submodule~scene_calls.py~ if name.strip(". ") else~ if name else
 wait-sandbox~scene_calls.py~WAIT_SANDBOX if told == "sandbox request" else WAIT_WHAT[kind]~WAIT_WHAT[kind]
 wait-question~scene_calls.py~"input needed": "question", ~
 wait-dialog~scene_calls.py~kind in (None, "dialog") and asking(rec)~kind is None and asking(rec)
 wait-unknown~scene_calls.py~WAIT_KINDS.get(told, "unknown")~WAIT_KINDS.get(told)
-wait-list-first~scene_calls.py~    if kind in (None, "dialog") and asking(rec):~    if asking(rec):
+wait-list-first~scene_calls.py~    recorded = kind in (None, "dialog") and asking(rec)~    recorded = asking(rec)
 wait-record~scene_calls.py~        kind = rec["reason"]\n~        pass\n
-wait-over~scene_calls.py~    over = row.get("status") == "busy" and row.get("state") != "blocked"~    over = False
+wait-over~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and asking(rec) else~
 wait-background~scene_calls.py~ if row.get("kind") == "background" else f"no terminal~ if False else f"no terminal
 wait-safe~scene_calls.py~WAIT_WHAT[kind],~(told if kind == "unknown" else WAIT_WHAT[kind]),
 wait-safe~scene_calls.py~    name = clean(repo, NAME_MAX)~    name = repo
