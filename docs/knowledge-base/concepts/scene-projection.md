@@ -330,10 +330,12 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **Os cards locais de todos os repos da máquina:** a fonte `kg` é o armazém do core. Cada pasta irmã dele em `onion/tm-local/` é o
     armazém de outro repo e sai como fonte própria, `kg:<repo>`, sem lista fixa: o que nascer entra na leitura seguinte. Cada armazém
     numera por si, e `KG-1` pode existir em vários: o card de fora do core leva o repo no `ref` (`demo-hub/KG-1`) e em `store`
-    (`demo-hub`), e o do core segue `KG-1`, sem `store`. Se dois armazéns têm o mesmo nome de repo, o nome à vista é o da pasta. O card que já subiu sai uma vez, pelo id do provider.
-    Sem dono no título, o card de fora é do posto do repo do armazém. O ciclo e a declaração de sessão do `KG-1` de um repo valem só para o card dele.
+    (`demo-hub`), e o do core segue `KG-1`, sem `store`. Se dois armazéns têm o mesmo nome de repo, o nome à vista é o da pasta. O card que já subiu sai uma vez, pelo id do provider, reconhecido só pelo id de envio (`delivery_uuid`).
+    Sem dono no título, o card de fora é do posto do repo do armazém. O ciclo, a declaração de sessão e o posto do repo valem só para o
+    armazém do checkout que o registro de posse conhece, conferido pelo hash do caminho no nome da pasta: o clone de mesmo nome não os toma. Repo fora do registro
+    sai com `seat_unmeasured`. Limite: a declaração guarda só o nome do repo, e a de uma sessão aberta no clone conta para o card do repo registrado.
     Armazém que não se lê segue com a última leitura boa (`degraded`) ou, sem nenhuma, sai `unmeasured`: os outros ficam como estão, e o `total` vira `null`.
-    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo de card ou de entrega mudou, o do core inclusive, não é relido, e a hora da fonte é a dessa conferência: nada mudou, o dado é o de agora. O `/api/state` segue só com o armazém do core.
+    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo de card ou de entrega mudou, o do core inclusive, não é relido, e a hora da fonte é a dessa conferência: nada mudou, o dado é o de agora. O `/api/state` segue só com o armazém do core, e não lê nem espera os outros.
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
   - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
     donos, o repo com dois postos, duas sessões) sai `null`, e `stations` traz todos; fora disso, `stations` não sai. O card declarado
@@ -385,7 +387,7 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     `tm.sh`). O pedido nunca espera por ela. Entre a leitura do servidor e a do pulso, vale a mais nova, com folga de 30 s: a hora
     do servidor é a de antes de ler e a do pulso é a de gravar, até 30 s depois de ele perguntar. Por isso a do pulso só vence se for mais de
     30 s mais nova. O provider, o armazém do core e os dos outros repos são três leituras, cada uma com o aviso, a hora e a espera dela: a
-    falha de uma não descarta as outras. A que falha deixa a última boa com a hora dela no `as_of`, e a próxima tentativa espera 60, 120,
+    falha de uma não descarta as outras, e a do provider corre numa linha de execução só dela, que armazém pendurado não atrasa. A que falha deixa a última boa com a hora dela no `as_of`, e a próxima tentativa espera 60, 120,
     240 e no máximo 300 s, contados do fim da que falhou, até uma dar certo. Sem ninguém pedindo a lista, só o
     aviso e o pulso trazem card novo. Esta rota não acorda as perguntas ao GitHub: isso é da página que lê o `/api/state`.
   - **Custo no provider:** cada leitura pede os prontos e os em andamento, em páginas de 50 cards. Com até 250 prontos e 50 em

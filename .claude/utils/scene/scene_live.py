@@ -17,7 +17,7 @@ As regras:
   - falha guarda a última leitura com a hora dela, e a espera dobra até WAIT_MAX_S (nos cards, até CARDS_WAIT_MAX_S). O `retry-after` e o `x-ratelimit-reset` valem para
     todos os repos: a cota é da credencial, não do repo;
   - nenhum nome de repo sai em log: este arquivo não escreve em lugar nenhum;
-  - close() para as duas linhas de execução e derruba o grupo de processos do que estiver rodando.
+  - close() para as linhas de execução e derruba o grupo de processos do que estiver rodando.
 """
 import datetime as _dt
 import json
@@ -250,7 +250,8 @@ class Reading:
 class Cards:
     """A releitura dos cards: quando o tm.sh avisa e, com a lista única aberta (`routine`), também sem aviso.
 
-    São três, uma depois da outra: o provider, o armazém local do core e os dos outros repos. Só a do provider roda sem aviso."""
+    São três: o provider, o armazém local do core e os dos outros repos. Só a do provider roda sem aviso, e numa linha de execução só dela:
+    armazém pendurado não a atrasa. Os dos outros repos só se leem com a lista única aberta."""
 
     def __init__(self, core, run, clock=time.time, ticks=time.monotonic):
         self.core, self.run, self.clock, self.path = core, run, clock, notice_path()
@@ -289,21 +290,31 @@ class Cards:
         data, today = self._start()
         return dict(data, stores=self.core.stores(today, self._text))
 
-    def step(self, routine=False):
-        """Um passo de cada leitura; devolve quantos segundos esperar até o próximo."""
+    def _notice(self):
+        """A hora do último aviso, ou None. Lida antes dos cards: o aviso que chega no meio pede outra leitura."""
         try:
-            stamp = os.stat(self.path).st_mtime_ns   # lido antes dos cards: o aviso que chega no meio pede outra leitura
+            return os.stat(self.path).st_mtime_ns
         except OSError:
-            stamp = None
+            return None
+
+    def step(self, routine=False):
+        """Um passo da leitura do provider; devolve quantos segundos esperar até o próximo."""
         if self.core.checkout:
-            self.provider.step(stamp, routine)
+            self.provider.step(self._notice(), routine)
+        return TICK_S
+
+    def step_local(self, listed=False):
+        """O mesmo para os armazéns locais; `listed` é a lista única aberta."""
+        stamp = self._notice()
+        if self.core.checkout:
             self.local.step(stamp, False)
-            self.stores.step(stamp, False)
+            if listed:
+                self.stores.step(stamp, False)
         return TICK_S
 
 
 class Live:
-    """As duas linhas de execução do servidor. Cada uma só sobe quando a página pergunta: o /api/state pede as duas, a lista única só os cards."""
+    """As três linhas de execução do servidor: GitHub, provider dos cards e armazéns locais. Só sobem quando a página pergunta: o /api/state pede as três, a lista única só as dos cards."""
 
     def __init__(self, core):
         self.run, self.stop, self.lock = Runner(), threading.Event(), threading.Lock()
@@ -324,7 +335,9 @@ class Live:
                 self.threads[name] = thread
 
     def _start_cards(self):
-        self._start("cards", lambda: max(self.asked, self.list_asked), lambda: self.cards_reader.step(time.monotonic() - self.list_asked < ASLEEP_S))
+        listed = lambda: time.monotonic() - self.list_asked < ASLEEP_S
+        self._start("cards", lambda: max(self.asked, self.list_asked), lambda: self.cards_reader.step(listed()))
+        self._start("stores", lambda: max(self.asked, self.list_asked), lambda: self.cards_reader.step_local(listed()))
 
     def want(self, slugs):
         """A página perguntou, e estes são os repos com posto. Sobe as linhas de execução na primeira vez."""
