@@ -654,6 +654,21 @@ def c_echo(tm=None):
         need(rc == 1 and not out and KEY[:5] not in err and "Traceback" not in err, f"{kind}: rc {rc} {err[-200:]}")
 
 
+def c_lean_no_list(tm=None):
+    """KG-vps-858: o --lean não lista o armazém. Prova: com o registro de entrega ilegível, só a leitura completa reclama."""
+    w = World(tm)
+    rc, kid, err = w.run("hierarchy.subtask_create", "SAC-1", "--title", "Filha")
+    need(rc == 0 and kid.get("pending_sync"), f"rc {rc}: {err[:200]}")
+    rc, before, _ = w.run("item.read", "SAC-1", "--lean")
+    need(rc == 0 and before["identifier"] == "SAC-1" and "hierarchy" not in before, f"o --lean mudou de forma: {sorted(before)}")
+    with open(os.path.join(w.root(), "delivery", f"{kid['identifier']}.json"), "w", encoding="utf-8") as fh:
+        fh.write("{")
+    rc, after, err = w.run("item.read", "SAC-1", "--lean")
+    need(rc == 0 and after == before and "lacuna" not in err, f"o --lean leu o armazém: rc {rc} {err[:200]}")
+    rc, _, err = w.run("item.read", "SAC-1")
+    need(rc == 0 and "lacuna: não li as subtarefas locais" in err, f"a leitura completa calou a lacuna: rc {rc} {err[:200]}")
+
+
 def c_bad_endpoint(tm=None):
     w = World(tm)
     # sem a barra final a costura não casa; o proxy morto impede que o mutante chegue ao Linear real
@@ -1625,6 +1640,7 @@ def c_store_old_rule(tm=None):
 
 
 CASES = [
+    ("lean", "o --lean não lista o armazém local; a leitura completa segue listando (KG-vps-858)", c_lean_no_list),
     ("local", "cota recusada (HTTP 200 e 400): grava no kg, rc 0, aviso, id local, pasta 0700 fora do repo", c_local),
     ("subtask", "subtarefa de card remoto cai no local, aparece na mãe, e sobe com a mãe e o estado", c_subtask),
     ("other", "limite de requisições, autenticação, rede e uso NÃO caem para o local", c_other_errors),
@@ -1698,6 +1714,8 @@ CASES = [
 ]
 QF, LI, GA = "quota-fallback.py", "adapters/linear.py", "create-search-gate.py"
 MUTANTS = [
+    ("o --lean volta a listar o armazém", QF, '    if verb == "item.read" and not isinstance(data.get("hierarchy"), dict) and not', '    if False and not', "lean"),
+    ("a leitura completa deixa de listar", QF, '    if verb == "item.read" and not isinstance(data.get("hierarchy"), dict) and not', '    if verb == "item.read" or not', "subtask"),
     ("dependência com os lados trocados", LI, 'refs(back, "issue"), refs(ahead, "relatedIssue")', 'refs(ahead, "relatedIssue"), refs(back, "issue")', "depends"),
     ("related vira dependência", LI, 'if n.get("type") == "blocks" and n.get(side)', "if n.get(side)", "depends"),
     ("sem gravação, diz gravada", LI, '"recorded": True if on or by else None if partial else False}', '"recorded": True}', "depends"),
