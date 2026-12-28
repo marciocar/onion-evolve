@@ -38,9 +38,10 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     e nenhuma fonte é lida. O que custa caro é lido em segundo plano, e o pedido não espera. Com --operator, a resposta curta traz "work_ages", na ordem
     de work.sources. --repo diz de que checkout são os caches da batuta (padrão: o deste arquivo).
   - com --operator e página aberta, o "work" não espera o pulso (KG-vps-762, scene_live.py): o GitHub é perguntado a cada 30 s por repo com
-    posto, com If-None-Match, e os cards são relidos quando o tm.sh avisa. Sem --operator, nenhuma chamada externa.
-  - /api/work/cards[?sig=<rev>] (SAC-1696) traz a lista única dos cards abertos, com ou sem posto, das leituras que o "work" já faz: aqui
-    nada pergunta ao provider. Com a sig igual, sai {"same": true, "age_s": N, "ages": {fonte: N}}. Sem --operator, e na --demo, a rota
+    posto, com If-None-Match, e os cards são relidos quando o tm.sh avisa. Sem --operator, nenhuma chamada externa. Com a lista única pedida
+    nos últimos 2 minutos, os cards do provider são relidos também sem aviso, a cada 60 s, em segundo plano.
+  - /api/work/cards[?sig=<rev>] (SAC-1696) traz a lista única dos cards abertos, com ou sem posto, das leituras que o "work" já faz: o
+    pedido nunca espera o provider. Com a sig igual, sai {"same": true, "age_s": N, "ages": {fonte: N}}. Sem --operator, e na --demo, a rota
     não existe: é o 404 de qualquer caminho desconhecido, e nada é lido.
   - /api/work/deliveries[?sig=<rev>] (SAC-1704) traz os PRs mesclados hoje (dia de Brasília) nos repos dos postos, do git desta máquina, sem
     rede. Como a de cima, só existe com --operator; com a sig igual, sai {"same": true, "age_s": N, "ages": {posto: N}}.
@@ -311,6 +312,8 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                         payload["work_ages"] = work_ages
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             if url.path == "/api/work/cards" and work_reader:   # sem --operator, cai no 404 de qualquer caminho
+                if work_reader.live:
+                    work_reader.live.want_list()
                 now, notes = time.time(), []
                 payload = scene_work.card_list(scene, state_payload(False, notes), work_reader, now, notes)
                 if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:

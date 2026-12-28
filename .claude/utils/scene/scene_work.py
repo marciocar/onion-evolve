@@ -306,11 +306,11 @@ def _gaps(part):
 
 
 def provider_parts(core, files, today, live=None):
-    """[(faixa, título, hora, leitura)] das duas listas do provider, cada uma do cache do pulso ou do aviso; a leitura é None se faltou."""
+    """[(faixa, título, hora, leitura)] das duas listas do provider, cada uma do cache do pulso ou da leitura do scene_live.py, a mais nova; a leitura é None se faltou."""
     parts = []
     for name, lane, title in (("wip-cache", "in_progress", "em andamento"), ("backlog-cache", "ready", "prontos")) if core.common else ():
         mtime, part = files(core.cache(name), today)
-        if live and (mtime is None or mtime - CARD_SLACK <= live["at"]):   # o aviso do tm.sh trouxe leitura mais nova
+        if live and (mtime is None or mtime - CARD_SLACK <= live["at"]):   # a leitura do próprio servidor é a mais nova
             mtime, part = live["at"], live[name]
         parts.append((lane, title, mtime, part))
     return parts
@@ -946,7 +946,7 @@ def _quick(reader, now):
 def card_list(scene, result, reader, now=None, notes=None):
     """A lista única dos cards abertos (SAC-1696), com ou sem posto e dono: {"rev", "as_of", "sources", "items", "total", "truncated"}.
 
-    Usa as leituras que o bloco `work` já faz: aqui nada pergunta ao provider. A fonte que falhou segue com a última leitura boa e
+    Usa as leituras que o bloco `work` já faz: aqui nada pergunta ao provider (quem relê é o scene_live.py, em segundo plano). A fonte que falhou segue com a última leitura boa e
     a hora dela, `degraded` (ou `stale`, se velha); sem nenhuma, `unmeasured`. O `total` é null se falta, falhou ou veio em parte
     alguma leitura: nunca um número menor calado. O `rev` não conta a hora de leitura nenhuma. A fonte `seats` diz se o posto se sabe
     (SeatReads). O card cujo posto a falha pode mudar sai com `station` null e `seat_unmeasured`. `notes` é o que o resolve anotou.
@@ -1252,8 +1252,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     core, census = reader.core, census or calls.default_census()
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
-    if reader.live and (fresh_local := reader.live.cards()) and (slow["local"] is None or fresh_local["at"] >= slow["at"]):
-        slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["at"])
+    if reader.live and (fresh_local := reader.live.cards()) and fresh_local["local"] and (slow["local"] is None or fresh_local["local_at"] >= slow["at"]):
+        slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["local_at"])
     local_at, failed = slow.get("local_at", slow["at"]), {}
     if listing:
         local_at, kept, failed["kg"] = reader.keep("local", local_at, slow["local"])

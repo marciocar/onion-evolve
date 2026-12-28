@@ -7,12 +7,14 @@ só no scene_server.py com --operator e só com página aberta (ASLEEP_S sem nin
               tempo. O 304 confirma a leitura anterior e não gasta a cota. Só o 200 com PR mudado relê os abertos e os merges das 24 h
               daquele repo. A cada FULL_S a leitura é completa, sem ETag: o 304 fala da lista de mexidos, não da de abertos;
   card        o tm.sh toca ${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed quando muda um card; com o arquivo novo, os cards são
-              relidos pelo mesmo `tm.sh item.list` do pulso, mais o armazém local, no máximo uma vez a cada CARDS_GAP_S.
+              relidos pelo mesmo `tm.sh item.list` do pulso, mais o armazém local, no máximo uma vez a cada CARDS_GAP_S. O aviso só
+              conhece o que mudou por esta máquina: enquanto alguém pede a lista única (/api/work/cards), o provider é relido também sem
+              aviso, a cada CARDS_EVERY_S. Aí o armazém local fica de fora: o SlowCache do scene_work.py já o lê.
 
 As regras:
   - conta o mesmo que o scene_work.py: todo PR aberto, com rascunho e robô, e o merge das 24 h na main. Lista que o teto cortou sai
     marcada, e o total vira null, nunca um número menor calado;
-  - falha guarda a última leitura com a hora dela, e a espera dobra até WAIT_MAX_S. O `retry-after` e o `x-ratelimit-reset` valem para
+  - falha guarda a última leitura com a hora dela, e a espera dobra até WAIT_MAX_S (nos cards, até CARDS_WAIT_MAX_S). O `retry-after` e o `x-ratelimit-reset` valem para
     todos os repos: a cota é da credencial, não do repo;
   - nenhum nome de repo sai em log: este arquivo não escreve em lugar nenhum;
   - close() para as duas linhas de execução e derruba o grupo de processos do que estiver rodando.
@@ -39,6 +41,8 @@ WAIT_MAX_S = 600.0     # teto da espera que dobra
 HOLD_MAX_S = 7200.0    # teto do que o GitHub manda esperar: a janela da cota é de 1 h
 ASLEEP_S = 120.0       # sem página perguntando por este tempo, nada se lê (a aba escondida pergunta a cada 30 s)
 CARDS_GAP_S = 20.0     # segundos entre duas leituras de card
+CARDS_EVERY_S = 60.0   # segundos entre duas leituras sem aviso, com a lista única aberta; é também a 1ª espera depois de falha
+CARDS_WAIT_MAX_S = 300.0   # teto da espera dos cards depois de falha
 GH_TIMEOUT = 15.0
 TM_TIMEOUT = 30.0      # o teto do pulso
 TICK_S = 1.0
@@ -221,19 +225,23 @@ def notice_path():
 
 
 class Cards:
-    """A releitura dos cards quando o tm.sh avisa."""
+    """A releitura dos cards: quando o tm.sh avisa e, com a lista única aberta (`routine`), também sem aviso."""
 
     def __init__(self, core, run, clock=time.time, ticks=time.monotonic):
         self.core, self.run, self.clock, self.ticks = core, run, clock, ticks
-        self.path, self.seen, self.due, self.wait, self.data = notice_path(), None, 0.0, CARDS_GAP_S, None
+        self.path, self.seen, self.due, self.wait, self.data = notice_path(), None, 0.0, CARDS_EVERY_S, None
+        self.tried = None   # quando começou a última leitura, boa ou não
 
-    def _read(self):
+    def _read(self, noticed):
         today = _dt.datetime.fromtimestamp(self.clock(), work._tz()).strftime("%Y-%m-%d")
         tm = os.path.join(self.core.checkout, ".claude", "utils", "task-manager", "tm.sh")
         limit = os.environ.get("BATON_BACKLOG_LIMIT") or "500"
         jobs = {name: ["bash", tm, "item.list", *args, "--limit", limit] for name, args in CARD_LISTS}
-        jobs["local"] = [sys.executable, "-I", "-B", work.QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"]
         data = {"at": self.clock()}   # a hora de antes de ler: o que mudar durante a leitura não está garantido nela
+        if noticed:
+            jobs["local"], data["local_at"] = [sys.executable, "-I", "-B", work.QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], data["at"]
+        else:   # a leitura do armazém segue a do último aviso, com a hora dela
+            data.update({k: (self.data or {}).get(k) for k in ("local", "local_at")})
         for name, cmd in jobs.items():
             rc, text = self.run(cmd, self.core.checkout, TM_TIMEOUT)
             data[name] = work.parse_cards(text, today) if rc == 0 else None
@@ -241,50 +249,63 @@ class Cards:
                 raise Failed()
         return data
 
-    def step(self):
-        """Relê se há aviso novo, e devolve quantos segundos esperar até a próxima olhada."""
+    def step(self, routine=False):
+        """Relê se há aviso novo ou se é hora da leitura sem aviso, e devolve quantos segundos esperar até a próxima olhada."""
         now = self.ticks()
         if now < self.due:
             return min(self.due - now, TICK_S)
         try:
             stamp = os.stat(self.path).st_mtime_ns   # lido antes dos cards: o aviso que chega no meio pede outra leitura
         except OSError:
+            stamp = self.seen   # sem arquivo não há aviso
+        noticed = stamp != self.seen
+        if not noticed and not (routine and (self.tried is None or now - self.tried >= CARDS_EVERY_S)) or not self.core.checkout:
             return TICK_S
-        if stamp == self.seen or not self.core.checkout:
-            return TICK_S
+        self.tried = now
         try:
-            self.data, self.seen, self.wait = self._read(), stamp, CARDS_GAP_S
+            self.data, self.seen, self.wait, self.due = self._read(noticed), stamp, CARDS_EVERY_S, now + CARDS_GAP_S
         except Exception:  # noqa: BLE001  (vale a última leitura, e o aviso segue pendente)
-            self.wait = min(WAIT_MAX_S, self.wait * 2)
-        self.due = now + self.wait
+            self.due = self.ticks() + self.wait   # do fim da leitura: a que estourou o prazo já gastou parte da espera
+            self.wait = min(CARDS_WAIT_MAX_S, self.wait * 2)
         return TICK_S
 
 
 class Live:
-    """As duas linhas de execução do servidor. Só sobem quando a página pergunta."""
+    """As duas linhas de execução do servidor. Cada uma só sobe quando a página pergunta: o /api/state pede as duas, a lista única só os cards."""
 
     def __init__(self, core):
         self.run, self.stop, self.lock = Runner(), threading.Event(), threading.Lock()
         self.forge, self.cards_reader = Forge(core.checkout, self.run), Cards(core, self.run)
-        self.slugs, self.asked, self.threads = (), 0.0, []
+        self.slugs, self.asked, self.list_asked, self.threads = (), float("-inf"), float("-inf"), {}
         self.known = {}   # {pasta do repo: último dono/nome lido do remoto}: o git log que falha uma vez não o apaga
 
-    def _loop(self, step):
+    def _loop(self, asked, step):
         while not self.stop.is_set():
             wait = TICK_S
-            if time.monotonic() - self.asked < ASLEEP_S:
+            if time.monotonic() - asked() < ASLEEP_S:
                 wait = step()
             self.stop.wait(wait)
+
+    def _start(self, name, asked, step):
+        if name not in self.threads and not self.stop.is_set():
+            self.threads[name] = threading.Thread(target=self._loop, args=(asked, step), daemon=True)
+            self.threads[name].start()
+
+    def _start_cards(self):
+        self._start("cards", lambda: max(self.asked, self.list_asked), lambda: self.cards_reader.step(time.monotonic() - self.list_asked < ASLEEP_S))
 
     def want(self, slugs):
         """A página perguntou, e estes são os repos com posto. Sobe as linhas de execução na primeira vez."""
         with self.lock:
             self.slugs, self.asked = tuple(sorted(slugs)), time.monotonic()
-            if not self.threads and not self.stop.is_set():
-                self.threads = [threading.Thread(target=self._loop, args=(s,), daemon=True)
-                                for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]
-                for t in self.threads:
-                    t.start()
+            self._start("forge", lambda: self.asked, lambda: self.forge.step(self.slugs))
+            self._start_cards()
+
+    def want_list(self):
+        """Alguém pediu a lista única: os cards passam a ser relidos também sem aviso. Não acorda o GitHub, e não espera leitura."""
+        with self.lock:
+            self.list_asked = time.monotonic()
+            self._start_cards()
 
     def repo(self, slug):
         return self.forge.get(slug)
@@ -296,5 +317,5 @@ class Live:
         with self.lock:
             self.stop.set()
         self.run.close()
-        for t in self.threads:
+        for t in self.threads.values():
             t.join(2)

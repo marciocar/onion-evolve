@@ -91211,7 +91211,7 @@ elif check.startswith("deliv-"):   # as entregas de hoje, dia de Brasília (SAC-
         ok = all(serve(**kw)[1]() == serve(**kw)[1]("/api/work/nada") == (404, b'{"error":"not found"}') for kw in ({}, {"demo": True}, {"demo": True, "operator": True}))
         h, get = serve(operator=True); t0 = time.monotonic(); d = get()
         while d["measured_at"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
-        e = get("/api/work/deliveries?sig=" + d["rev"]); ok = ok and d["measured_at"] and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {s["station"] for s in d["sources"]} and scene_lint.shape_errors(d, defs["deliveries"]) == [] and get("/api/work/deliveries?sig=x")["rev"] == d["rev"] and h.RequestHandlerClass.live.threads == [] and asked() == []
+        e = get("/api/work/deliveries?sig=" + d["rev"]); ok = ok and d["measured_at"] and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {s["station"] for s in d["sources"]} and scene_lint.shape_errors(d, defs["deliveries"]) == [] and get("/api/work/deliveries?sig=x")["rev"] == d["rev"] and not h.RequestHandlerClass.live.threads and asked() == []
 elif check.startswith(("list-", "hist-")):   # a lista única dos cards abertos (SAC-1696)
     os.environ["TASK_MANAGER_PROVIDER"] = "linear"
     import scene_server
@@ -91259,12 +91259,20 @@ elif check.startswith(("list-", "hist-")):   # a lista única dos cards abertos 
         rd.good.clear(); held[0] = (None, W.FAILED); d = ls(); ok = ok and d["items"] == [] and d["total"] is None and d["as_of"] is None and srcs(d)["linear"] == srcs(d)["kg"] == ("unmeasured", None)
         def boom(*a, **k): raise KeyError("texto-secreto")
         W.seats_of = boom; d = ls(); ok = ok and d["total"] is None and set(srcs(d).values()) == {("unmeasured", None)} and "secreto" not in json.dumps(d)
-    elif check == "list-fast":   # com o `claude` pendurado o pedido não espera por ele, e o provider não é perguntado nem uma vez a mais
+    elif check == "list-fast":   # com o `claude` pendurado o pedido não espera por ele, e o GitHub não é acordado
         slowcmd = os.path.join(root, "claude-slow"); open(slowcmd, "w").write("#!/bin/sh\nexec sleep 2.5\n"); os.chmod(slowcmd, 0o755); os.environ["ONION_SESSIONS_CMD"] = slowcmd
         h, raw, get = serve(operator=True); t0 = time.monotonic(); d = get(); first = time.monotonic() - t0; t0 = time.monotonic()
         while d["total"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
-        ok = first < 0.8 and d["total"] == 12 and h.RequestHandlerClass.live.threads == [] and asked() == []
+        ok = first < 0.8 and d["total"] == 12 and set(h.RequestHandlerClass.live.threads) == {"cards"} and asked() == []
         if first >= 0.8: print(f"primeiro pedido: {first:.2f} s")
+    elif check == "list-poll":   # o pedido acorda a leitura do provider e nunca espera por ela; sem --operator e na demo, o provider não é tocado
+        tmdir, ran_ = os.path.join(R["demo-core"], ".claude/utils/task-manager"), os.path.join(root, "tm.ran"); os.makedirs(tmdir)
+        open(os.path.join(tmdir, "tm.sh"), "w").write(f"touch '{ran_}'; sleep 1.5\ncase \"$*\" in *started*) echo '" + json.dumps({"issues": [card("SAC-90", "[core] novo", "started")]}) + "' ;; *) echo '{\"issues\": []}' ;; esac\n")
+        for kw in ({}, {"demo": True}, {"demo": True, "operator": True}): serve(**kw)[1]("/api/work/cards")
+        time.sleep(2); ok = not os.path.exists(ran_); h, raw, get = serve(operator=True); get("/api/state"); t0 = time.monotonic(); d = get(); first = time.monotonic() - t0; ok = ok and first < 1.2 and "SAC-1" in by(d)
+        while "SAC-90" not in by(d) and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
+        ok = ok and "SAC-90" in by(d) and "SAC-1" not in by(d); h.RequestHandlerClass.live.close()
+        if first >= 1.2: print(f"primeiro pedido: {first:.2f} s")
     elif check == "list-rev":   # a hora da leitura não muda a rev; o que a tela mostra muda; a resposta com a sig igual é curta
         a = ls(); put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")], age=20); held[0] = (dict(held[0][0], at=NOW - 30), ""); b = ls(NOW + 5); ok = a["rev"] == b["rev"] and a["as_of"] == b["as_of"] and srcs(a) != srcs(b)
         for kw in (dict(prio=3, url=U + "SAC-1"), dict(prio=1, url=U + "SAC-0")): put("wip-cache", [card("SAC-1", "[core] andando", "started", **kw)]); ok = ok and ls()["rev"] != a["rev"]
@@ -91468,8 +91476,8 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     def everyone(): [poll(x) for x in live.slugs]
     def refs(d, kind, actor="hub"): return [x for x, _ in got(d, kind, actor)]
     tmdir = os.path.join(R["demo-core"], ".claude/utils/task-manager"); os.makedirs(tmdir); tmlog = os.path.join(root, "tm.log"); lists = os.path.join(root, "lists.json")
-    open(os.path.join(tmdir, "tm.sh"), "w").write(f'echo "$*" >> "{tmlog}"\n[ ! -e "{root}/tm-slow" ] || touch -d @5 "$XDG_STATE_HOME/onion/tm/changed"\n[ -e "{lists}" ] || exit 1\ncase "$*" in "item.list --state-type started --limit 500") k=wip ;; "item.list --state-type backlog,unstarted,triage --with-description --limit 500") k=bl ;; *) exit 2 ;; esac\npython3 -I -c "import json,sys; print(json.dumps(dict(issues=json.load(open(sys.argv[1]))[sys.argv[2]])))" "{lists}" "$k"\n[ ! -e "{root}/tm-bad" ]\n')
-    def store(wip=(), bl=()): json.dump({"wip": list(wip), "bl": list(bl)}, open(lists + ".t", "w")); os.replace(lists + ".t", lists)
+    open(os.path.join(tmdir, "tm.sh"), "w").write(f'echo "$*" >> "{tmlog}"\n[ ! -e "{root}/tm-slow" ] || touch -d @5 "$XDG_STATE_HOME/onion/tm/changed"\n[ -e "{lists}" ] || exit 1\ncase "$*" in "item.list --state-type started --limit 500") k=wip ;; "item.list --state-type backlog,unstarted,triage --with-description --limit 500") k=bl ;; *) exit 2 ;; esac\npython3 -I -c "import json,sys; d=json.load(open(sys.argv[1])); print(json.dumps(dict(issues=d[sys.argv[2]], truncated=len(d)>2)))" "{lists}" "$k"\n[ ! -e "{root}/tm-bad" ]\n')
+    def store(wip=(), bl=(), cut=False): json.dump({"wip": list(wip), "bl": list(bl), **({"cut": 1} if cut else {})}, open(lists + ".t", "w")); os.replace(lists + ".t", lists)
     def tmruns(): return len(open(tmlog).read().split("\n")) - 1 if os.path.exists(tmlog) else 0
     def notice(at): os.makedirs(os.path.dirname(L.notice_path()), exist_ok=True); open(L.notice_path(), "w").close(); os.utime(L.notice_path(), (at, at))
     if check == "ev-count":   # a mesma conta de hoje: rascunho e robô entram; outra base, fechado sem merge e merge de mais de 24 h não
@@ -91571,8 +91579,40 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
     elif check == "ev-cards-fail":   # a leitura que falha não apaga a última, o aviso segue pendente, e a espera dobra
         store([card("X-9", "[core] agora", "started")]); notice(NOW); cr.step(); os.unlink(lists); notice(NOW + 1); waits = []
         for _ in range(7): ticks[0] = max(ticks[0], cr.due); cr.step(); waits.append(cr.due - ticks[0])
-        ok = "X-9" in names(show()) and waits == [40, 80, 160, 320, 600, 600, 600]; store([card("X-8", "[core] novo", "started")]); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show()) and cr.due - ticks[0] == 20
+        ok = "X-9" in names(show()) and waits == [60, 120, 240, 300, 300, 300, 300]; store([card("X-8", "[core] novo", "started")]); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show()) and cr.due - ticks[0] == 20
         open(os.path.join(root, "tm-bad"), "w").close(); store([]); notice(NOW + 2); ticks[0] = cr.due; cr.step(); ok = ok and "X-8" in names(show())   # rc de falha com JSON inteiro não é leitura
+    elif check.startswith("ev-list-"):   # a lista única aberta: o provider é relido também sem aviso
+        rd.provider, rd.soon, rd.slow, t9 = "linear", rd.alive, lambda: (dict(slow), ""), card("X-9", "[core] agora", "started")
+        def ls(): rd.judged.clear(); d = W.card_list(scene, state(), rd, clock[0]); return d, {i["ref"] for i in d["items"]}, d["sources"][0]
+        def go(s): clock[0] += s; ticks[0] += s; cr.step(True)
+        if check == "ev-list-fresh":   # sem aviso nenhum, uma leitura a cada 60 s; o fechado some, o movido troca de faixa, o corte é dito; o armazém local não é relido aqui
+            store([t9], [card("X-2", "[core] pronto")]); cr.step(); ok = tmruns() == 0; cr.step(True); d, r, s = ls(); ok = ok and tmruns() == 2 and r == {"X-9", "X-2", "K-1"} and s == {"id": "linear", "status": "measured", "as_of": iso(NOW)} and d["total"] == 3 and cr.data["local"] is None
+            store([card("X-2", "[core] pronto", "started")]); go(59); a = tmruns(); go(1); d, r, s = ls(); ok = ok and (a, tmruns()) == (2, 4) and r == {"X-2", "K-1"} and d["items"][0]["state"] == "in_progress" and s["as_of"] == iso(NOW + 60)
+            store([t9], cut=True); go(60); d, r, s = ls(); ok = ok and d["truncated"] is True and d["total"] is None and s["status"] == "degraded"
+            local([card("K-2", "[demo-hub] outro")]); store([t9]); notice(NOW); go(60); ok = ok and "K-2" in ls()[1]; at = cr.data["local_at"]; go(60); ok = ok and "K-2" in ls()[1] and cr.data["local_at"] == at == clock[0] - 60   # o do último aviso segue, com a hora dele
+        elif check == "ev-list-fail":   # falhou: fica a última boa com a hora dela; a espera cresce, e a boa seguinte a devolve a 60 s
+            store([t9]); cr.step(True); os.unlink(lists); go(60); waits = []
+            for _ in range(5): waits.append(cr.due - ticks[0]); n = tmruns(); go(waits[-1] - 1); ok = tmruns() == n; go(1); waits[-1] = waits[-1] if ok and tmruns() == n + 1 else None
+            d, r, s = ls(); ok = waits == [60, 120, 240, 300, 300] and "X-9" in r and s["as_of"] == iso(NOW) and d["total"] == 2
+            store([]); go(300); n = tmruns(); ok = ok and "X-9" not in ls()[1]; go(59); ok = ok and tmruns() == n; os.unlink(lists); go(1); ok = ok and tmruns() == n + 1 and cr.due - ticks[0] == 60
+        elif check == "ev-list-newest":   # a do servidor e a do pulso: vale a mais nova, com a folga do pulso
+            store([t9]); clock[0] = NOW - 100; cr.step(True); clock[0] = NOW; put("wip-cache", [card("X-1", "[core] andando", "started")], age=80); a = ls(); put("wip-cache", [card("X-1", "[core] andando", "started")], age=10); b = ls()
+            put("backlog-cache", [], age=10); c = ls(); ok = "X-9" in a[1] and "X-1" not in a[1] and a[2]["as_of"] == iso(NOW - 100) and "X-1" in b[1] and "X-9" not in b[1] and c[2]["as_of"] == iso(NOW - 10)
+        elif check == "ev-list-asleep":   # só com a lista pedida há pouco: o /api/state sozinho não relê sem aviso, e a lista não acorda o GitHub; uma linha de execução só
+            L.TICK_S, L.CARDS_GAP_S, L.CARDS_EVERY_S = 0.05, 0.05, 0.1; store([t9]); real = L.Live(rd.core); real.want(()); time.sleep(1); ok = tmruns() == 0; real.close()
+            base, real, t0 = threading.active_count(), L.Live(rd.core), time.monotonic(); [real.want_list() for _ in range(5)]; ok = ok and threading.active_count() == base + 1
+            while tmruns() < 4 and time.monotonic() - t0 < 20: time.sleep(0.05)
+            L.ASLEEP_S = 0; time.sleep(1.5); n = tmruns(); time.sleep(1); ok = ok and 4 <= n == tmruns() and asked() == []; real.close()
+        else:   # ev-list-close: a leitura pendurada morre no prazo, com o que ela subiu, e no SIGTERM do servidor
+            pidf = os.path.join(root, "tm.pid"); store([t9]); cr.step(True)
+            open(os.path.join(tmdir, "tm.sh"), "w").write(f'sleep 60 &\necho $! > "{pidf}.t"; mv "{pidf}.t" "{pidf}"\nwait\n')
+            def dead():
+                try: return open(f"/proc/{open(pidf).read().strip()}/stat").read().split()[2] == "Z"
+                except (FileNotFoundError, ProcessLookupError): return True
+            L.TM_TIMEOUT = 1; t0 = time.monotonic(); go(60); time.sleep(0.3); ok = time.monotonic() - t0 < 5 and os.path.exists(pidf) and dead() and "X-9" in ls()[1]; os.unlink(pidf)
+            p = subprocess.Popen([sys.executable, "-I", os.path.join(scdir, "scene_server.py"), "--scene", os.path.join(demo, "scene.demo.yaml"), "--tsv", tsv, "--repo", R["demo-core"], "--operator", "--port", "0"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); at = re.search(r"http://[0-9.:]+", p.stdout.readline()).group(0); t0 = time.monotonic()
+            while not os.path.exists(pidf) and time.monotonic() - t0 < 30: urllib.request.urlopen(at + "/api/work/cards", timeout=10).read(); time.sleep(0.2)
+            ok = ok and os.path.exists(pidf) and not dead(); t0 = time.monotonic(); p.send_signal(signal.SIGTERM); rest = p.communicate(timeout=20)[0]; took = time.monotonic() - t0; time.sleep(0.3); ok = ok and dead() and took < 5 and p.returncode == 0 and "Traceback" not in rest
     elif check == "ev-asleep":   # sem página perguntando nada se lê
         real = L.Live(rd.core); L.TICK_S = 0.05; L.INTERVAL_S = 0.2; forge(demo_hub=[gpr(9)]); real.want({"dono/demo-hub"}); t0 = time.monotonic()
         while not asked() and time.monotonic() - t0 < 10: time.sleep(0.05)
@@ -91689,10 +91729,10 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route hist-moves hist-homes hist-torn hist-wip hist-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
+              list-all list-off list-fails list-fast list-poll list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route hist-moves hist-homes hist-torn hist-wip hist-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
-              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
+              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-list-fresh ev-list-fail ev-list-newest ev-list-asleep ev-list-close ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -91907,15 +91947,15 @@ ev-age~scene_work.py~            if not from_census and not kept:~            if
 ev-age~scene_work.py~            if not from_census and not kept:~            if False:
 ev-by-hand~scene_work.py~else not any(sha.startswith(m["ref"]) for sha in shas))]~else True)]
 ev-by-hand~scene_work.py~merges=data["merged"] + only_git~merges=data["merged"]
-ev-cards~scene_live.py~        if stamp == self.seen or ~        if 
+ev-cards~scene_live.py~        noticed = stamp != self.seen\n~        noticed = True\n
 ev-cards~scene_live.py~        if now < self.due:~        if False:
-ev-cards~scene_live.py~self._read(), stamp, CARDS_GAP_S~self._read(), os.stat(self.path).st_mtime_ns, CARDS_GAP_S
+ev-cards~scene_live.py~self._read(noticed), stamp, ~self._read(noticed), os.stat(self.path).st_mtime_ns, 
 ev-cards~scene_work.py~        slow = dict(slow, local=~        dict(slow, local=
 ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~True):
 ev-cards-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~mtime <= live["at"]):
-ev-cards-fail~scene_live.py~min(WAIT_MAX_S, self.wait * 2)~self.wait * 2
+ev-cards-fail~scene_live.py~min(CARDS_WAIT_MAX_S, self.wait * 2)~self.wait * 2
 ev-cards-fail~scene_live.py~            self.wait = min(~            self.data = None\n            self.wait = min(
-ev-asleep~scene_live.py~            if time.monotonic() - self.asked < ASLEEP_S:~            if True:
+ev-asleep~scene_live.py~            if time.monotonic() - asked() < ASLEEP_S:~            if True:
 ev-notice~../task-manager/tm.sh~  case "${verb}:${rc}" in *:0|sync:*)~  case "${verb}:${rc}" in *)
 ev-notice~../task-manager/tm.sh~ in *:0|sync:*)~ in *:0)
 ev-notice~../task-manager/tm.sh~item.update|priority.set|~item.update|
@@ -91967,9 +92007,30 @@ ev-pages~scene_live.py~now - work.DAY_S, 1,~now - 700, 1,
 ev-age~scene_work.py~                pr_src.update(at=pulse._iso(live_at), age_s=_aged(live_at, now)[1])~                pass
 ev-cards~scene_live.py~        data = {"at": self.clock()}~        data = {"at": self.clock() + 25}
 ev-cards-fail~scene_live.py~ if rc == 0 else None~
-ev-cards-newest~scene_work.py~ and (slow["local"] is None or fresh_local["at"] >= slow["at"]):~:
-server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (lambda: self.forge.step(self.slugs),)]
-server-events~scene_live.py~for s in (lambda: self.forge.step(self.slugs), self.cards_reader.step)]~for s in (self.cards_reader.step,)]
+ev-cards-newest~scene_work.py~ and (slow["local"] is None or fresh_local["local_at"] >= slow["at"]):~:
+server-events~scene_live.py~self.forge.step(self.slugs))\n            self._start_cards()~self.forge.step(self.slugs))
+server-events~scene_live.py~            self._start("forge", lambda: self.asked, lambda: self.forge.step(self.slugs))\n~
+ev-list-fresh~scene_live.py~now - self.tried >= CARDS_EVERY_S)~False)
+ev-list-fresh~scene_live.py~now - self.tried >= CARDS_EVERY_S)~True)
+ev-list-fresh~scene_live.py~not (routine and ~not (True and 
+ev-list-fresh~scene_live.py~        if noticed:\n~        if True:\n
+ev-list-fresh~scene_live.py~(self.data or {}).get(k)~None
+ev-list-fresh~scene_live.py~data[name] = work.parse_cards(text, today) if rc~data[name] = dict(work.parse_cards(text, today), truncated=False) if rc
+ev-list-fail~scene_live.py~            self.wait = min(~            self.data = None\n            self.wait = min(
+ev-list-fail~scene_live.py~min(CARDS_WAIT_MAX_S, self.wait * 2)~self.wait
+ev-list-fail~scene_live.py~min(CARDS_WAIT_MAX_S, self.wait * 2)~self.wait * 2
+ev-list-fail~scene_live.py~            self.wait = min(~            self.data = dict(self.data, at=self.clock())\n            self.wait = min(
+ev-list-fail~scene_live.py~stamp, CARDS_EVERY_S, now~stamp, self.wait, now
+ev-list-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~True):
+ev-list-newest~scene_work.py~mtime - CARD_SLACK <= live["at"]):~False):
+ev-list-asleep~scene_live.py~time.monotonic() - self.list_asked < ASLEEP_S)~True)
+ev-list-asleep~scene_live.py~            if time.monotonic() - asked() < ASLEEP_S:~            if True:
+ev-list-asleep~scene_live.py~        if name not in self.threads and ~        if 
+ev-list-close~scene_live.py~        self.run.close()\n~
+ev-list-close~scene_live.py~            self._kill(proc)\n            proc.communicate()~            proc.kill()\n            proc.communicate()
+list-poll~scene_server.py~                    work_reader.live.want_list()~                    pass
+list-poll~scene_server.py~                    work_reader.live.want_list()~                    work_reader.live.cards_reader.step(True)
+list-poll~scene_server.py~scene_work.Reader(repo) if operator and not demo else None~scene_work.Reader(repo) if not demo else None
 server-events~scene_server.py~        result["work"].pop("unseated", None)~        pass
 id-forms~schema/scene-work.v1.schema.json~^[0-9a-f]{16}$~^.+$
 kind-closed~schema/scene-work.v1.schema.json~["card", "pr", "merge"]},\n          "machine"~["card", "local-card", "pr", "merge"]},\n          "machine"
