@@ -1,0 +1,162 @@
+{
+ "commit": "bf03716c008ba8dd9f08196c6693c64005ffe2fe",
+ "complete": false,
+ "end": "2026-12-28T13:33:42Z",
+ "env": "env-i",
+ "families": {
+  "baton_pulse": [
+   790,
+   0,
+   0
+  ],
+  "bench_tmp_root": [
+   11,
+   0,
+   0
+  ],
+  "capability": [
+   11,
+   0,
+   0
+  ],
+  "core_only_role": [
+   3,
+   0,
+   0
+  ],
+  "cycle_map": [
+   12,
+   0,
+   0
+  ],
+  "cycle_receipt": [
+   52,
+   0,
+   0
+  ],
+  "door_mini": [
+   13,
+   0,
+   0
+  ],
+  "engineer_cycle": [
+   498,
+   0,
+   0
+  ],
+  "fixtures": [
+   171,
+   0,
+   0
+  ],
+  "harness_inventory": [
+   8,
+   0,
+   0
+  ],
+  "heavy_args": [
+   47,
+   0,
+   0
+  ],
+  "lint_hard_file": [
+   7,
+   0,
+   0
+  ],
+  "mutant_positive_control": [
+   7,
+   0,
+   0
+  ],
+  "postmerge_writer": [
+   48,
+   0,
+   0
+  ],
+  "preflight_families": [
+   107,
+   0,
+   0
+  ],
+  "private_repo_cite": [
+   61,
+   0,
+   0
+  ],
+  "selftest_outcomes": [
+   6,
+   0,
+   0
+  ],
+  "session_signal": [
+   131,
+   0,
+   0
+  ],
+  "shard_plan": [
+   15,
+   0,
+   0
+  ],
+  "shared_startup": [
+   6,
+   0,
+   0
+  ],
+  "shell_pipefail_robustness": [
+   13,
+   0,
+   0
+  ],
+  "sweep_fixtures": [
+   5,
+   0,
+   0
+  ],
+  "task_manager_quota_fallback": [
+   2,
+   0,
+   0
+  ]
+ },
+ "jobs": "15",
+ "load_max": "24.02",
+ "log_sha256": "691ca208e64293881032fa60f58366b6d132366953f724affd2805341f419cf0",
+ "log_total": [
+  2024,
+  0,
+  0
+ ],
+ "machine": "notebook",
+ "over": "orphan_watch,selftest_map_once,two_tier_bench,selftest_lanes,machine_slots,selector_per_file,selftest_selection,selftest_selection_failsafe,selftest_lanes_hermetic",
+ "rc": 0,
+ "read_by": "onion-evolve-notebook",
+ "receipt_sha256": "76f1e38a9c2d3cddee134de8ac59a26d1483d0a75d4402cb77985bfd963c45ef",
+ "red_repeats": [],
+ "reds": [],
+ "requested_by": "onion-evolve",
+ "schema": "onion-preflight-receipt/1",
+ "scripts": {
+  ".claude/validation/lint-selftest.sh": "0694ec37465c1a8a0c16ad74269c3249b83eb016450565d6fc85302d2d1775d6",
+  "ops/testing/preflight-run.sh": "65c0631250ad11b98692a2e5dcc415f795a668fd4c9c814037e21e16c656e84f"
+ },
+ "selected": "shell_pipefail_robustness,engineer_cycle,task_manager_quota_fallback,door_mini,fixtures,sweep_fixtures,lint_hard_file,selftest_outcomes,mutant_positive_control,preflight_families,shared_startup,postmerge_writer,shard_plan,harness_inventory,bench_tmp_root,core_only_role,heavy_args,cycle_map,cycle_receipt,session_signal,baton_pulse,private_repo_cite,capability",
+ "skips": [],
+ "start": "2026-12-28T13:17:14Z",
+ "state": "limpo",
+ "total": [
+  2024,
+  0,
+  0
+ ],
+ "tree": "a4e1ce729dce2896239fa63313223715b63776cc",
+ "tsv_sha256": "4f533b769aa90311943598e83564d7c788c2b2053b4b40600daf7a2826b8a507",
+ "versions": {
+  "bash": "5.2.21(1)-release",
+  "git": "git version 2.43.0",
+  "node": "v22.14.0",
+  "python": "Python 3.15.3",
+  "pyyaml": "6.0.5"
+ }
+}
