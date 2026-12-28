@@ -431,6 +431,29 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **Limites:** a hora é a que alguém deu, nunca calculada; o card não é conferido no provider; a data do provider (`dueDate`) não entra
     aqui. A previsão não é espera ([doutrina da data](../../../.claude/commands/common/prompts/commitment-date-doctrine.md)).
   - **`?sig=<rev>`** igual responde `{"same": true, "as_of": "<hora>"}`. A forma está em `schema/scene-forecasts.v1.schema.json`.
+- **O histórico das etapas (`GET /api/work/stages`, SAC-1705).** Só com `--operator`; sem ele, e na `--demo`, é a rota desconhecida.
+  Traz cada mudança de etapa dos cards nos últimos 14 dias, a mais nova antes, inclusive a dos cards já fechados.
+
+  ```json
+  {"rev": "…", "as_of": "2026-12-27T23:10:00Z", "days": 14, "houses_known": true,
+   "sources": [{"house": "casa-a", "status": "measured", "total": 1, "reason": ""},
+               {"house": "casa-b", "status": "unmeasured", "total": null, "reason": "sem ciclo gravado"}],
+   "items": [{"card": "SAC-1", "house": "casa-a", "from": "work", "to": "task-check", "at": "2026-12-27T20:58Z"}],
+   "wip": {"status": "measured", "warn_from": 4, "over_above": 5}}
+  ```
+
+  - **De onde vem:** dos ciclos que o `engineer-cycle.sh` grava em cada casa, os mesmos do `stage` da lista. A mudança é o aceite de uma
+    etapa: `from` é a aceita, `to` a seguinte da régua, e `to` null diz que o ciclo fechou. `at` é UTC, ao minuto.
+  - **A casa** de um card do provider é a que a lista escolhe (`CycleHomes.of`). O `KG-<n>` é numerado por casa: em duas casas são dois
+    cards, e a chave é `card` com `house`. O ciclo corrido pelo id local sai com o id do card que já subiu, se ele está na lista de abertos.
+  - **O que falta:** casa sem ciclo gravado sai `unmeasured`, com `total` null, nunca zero; zero é de casa com ciclo e sem mudança na janela.
+    Arquivo que não se lê, de forma desconhecida ou com hora ilegível ou futura conta em `unreadable`; card fechado com ciclo em duas
+    casas, sem posto que decida, conta em `ambiguous`. Os dois deixam a casa `degraded` e o total null, e o resto fica. `houses_known: false`
+    diz que o registro de posse não se leu inteiro, ou que uma pasta de ciclos não se lê.
+  - **`wip`** é a faixa de cards em andamento por dono: avisa a partir de `warn_from`, estoura acima de `over_above`. Os números são lidos do
+    `baton-pulse.sh`, com `BATON_WIP_WARN` e `BATON_WIP_CAP` do ambiente do servidor. Se o pulso roda com outro ambiente, os dois podem diferir.
+  - **Limite:** o motor só guarda o último aceite de cada etapa. A volta de etapa (`rewind`) e o aceite que ela desfez não aparecem.
+  - **`?sig=<rev>`** igual responde `{"same": true, "as_of": "…"}`. A forma está em `$defs.stage_history` do schema.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
   pt-BR em `view_reason`. O `error` vence o `empty`. O «carregando» é do visor (antes da 1ª resposta). Os visores ainda
@@ -947,6 +970,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 19 | SAC-1696 | — | a lista única dos cards abertos em `/api/work/cards`, com ou sem posto, só com `--operator` |
 | 20 | SAC-1704 | — | a etapa do ciclo (`stage`) em cada card da lista única, e as entregas de hoje em `/api/work/deliveries` |
 | 21 | KG-vps-867 | — | as previsões de entrega dadas ao maestro em `/api/work/forecasts`, do registro local do `scene_forecasts.py`, só com `--operator` |
+| 22 | SAC-1705 | — | as mudanças de etapa dos últimos 14 dias, por casa, e a faixa de cards por dono em `/api/work/stages` |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 
