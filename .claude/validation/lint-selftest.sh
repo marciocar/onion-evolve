@@ -93238,12 +93238,12 @@ SH
       _ps_live waiting; touch "${d}/net-down"; _ps_env bash "${s}" --event >/dev/null; rm -f "${d}/net-down"
       _ps_env bash "${s}" --event >/dev/null; [ -s "${d}/box/notebook.waits.json" ] || echo "o recado que não chegou foi esquecido" ;;
     espera)
-      # last-try guarda a hora em que a espera acabou; a 2ª rodada parte da hora da 1ª, e só dormir faz a hora andar
+      # last-try guarda a hora em que a espera acabou; a 2ª rodada parte 3 s depois da 1ª, e só dormir faz a hora andar
       date +%s > "${d}/now"; _ps_env env PATH="${d}/clock:${d}/bin:${PATH}" bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"
-      t0="$(cat "${d}/st/onion/pulse-share/last-try")"; echo "${t0}" > "${d}/now"
+      t0="$(cat "${d}/st/onion/pulse-share/last-try")"; echo "$(( t0 + 3 ))" > "${d}/now"   # 3 s já passaram: só falta esperar o resto
       GAP=8 _ps_env env PATH="${d}/clock:${d}/bin:${PATH}" bash "${s}" --event >/dev/null || c=$?
       o="$(cat "${d}/st/onion/pulse-share/last-try")"
-      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( o - t0 )) = 8 ] || echo "rc ${c}, $(_ps_n) medidas; pediu $(( o - t0 )) s de espera, e não 8" ;;
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( o - t0 )) = 8 ] || echo "rc ${c}, $(_ps_n) medidas; a 2ª saiu $(( o - t0 )) s depois da 1ª, e não 8" ;;
     revisado)
       _ps_git() { git -C "${r}" -c user.name=b -c user.email=b@b -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
       _ps_git init -b main; _ps_git add ops; _ps_git commit -m a; _ps_git update-ref refs/remotes/origin/main HEAD
@@ -93298,6 +93298,7 @@ o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
 a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
 a espera entre medidas~espera~pulse-send.sh~|| waits_until "$(( $(date +%s) + wait_s ))"~|| true
 a duração da espera~espera~pulse-send.sh~wait_s=$(( last + GAP -~wait_s=$(( last + GAP / 2 -
+a espera só do que falta~espera~pulse-send.sh~wait_s=$(( last + GAP - $(date +%s) ))~wait_s=$GAP
 o recado durante a espera~w-espera~pulse-send.sh~WAITS_EVERY ))"; waits_now~WAITS_EVERY ))"
 o recado durante o pulso~w-pulso~pulse-send.sh~while kill -0 "$pulse" 2>/dev/null; do~while false; do
 o silêncio sem mudança~w-igual~pulse-send.sh~  [ "$said" != "$prev" ] ||~  true ||
