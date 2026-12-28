@@ -2,7 +2,8 @@
 branch: feat/kg-vps-828-instant-answer
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 733c0cfad3f242a087c9fe92c86f335d598e5bcfc2cdb92651f14a83f534505f
+reviewed_code_sha256: 0f14c49ecdc0597a9315fb77c49d5af3640c31f29903ff180b9408cab0e53e33
 reviewed_head: cb9df721630b888050c4fb0deff243ace534a6bc
 findings_total: 12
 findings_real: 12
