@@ -82901,7 +82901,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "done aceita a junção limpa e recusa a branch que só entrou pelo próprio PR (KG-433)" "    if rc == 1: return ref, None" "    if rc in (0, 1): return ref, None" _ec_j10
   _eccase "done acha a integração de antes do merge do PR (KG-433)" "            if has(c + '^1') == 1: return c + '^1', None" "            if False: return c + '^1', None" _ec_j10
   _ec_j11() { _ec_jno 'não medi origin/develop' "$1" done "${JX}" "${JX}"; }
-  _eccase "integração que avançou em fast-forward até a cabeça não prova nada: recusa (KG-433)" "    return None, f'não medi origin/{ib} de antes" "    return ref, f'não medi origin/{ib} de antes" _ec_j11
+  _eccase "integração que avançou em fast-forward até a cabeça não prova nada: recusa (KG-433)" "    return None, (f'não medi {ref.replace" "    return ref, (f'não medi {ref.replace" _ec_j11
   _ec_j12() { _ec_jno 'linha do 1º pai' "$1" pr "${JR}" "${DS}"; }
   _eccase "HEAD do pre-pr fora da linha do 1º pai recusa (KG-433)" "    if rows[-1][1:2] != [want]: return None," "    if False: return None," _ec_j12
   # 2ª rodada (revisão isolada): delta líquido vazio, submódulo com ignore = all, driver de merge, base do PR e a REGRA 125
@@ -82921,10 +82921,77 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _eccase "arquivo mesclado com o atributo merge (union) recusa e diz qual (KG-433)" "            if drv: return None," "            if False: return None," _ec_j16
   _ec_j17() { local r=0; "${G[@]}" -C "${sb}/jl" config merge.default union
     _ec_jno 'teve conflito' "$1" pr "${JU}" "${D2}" || r=1; "${G[@]}" -C "${sb}/jl" config --unset merge.default; return "${r}"; }
-  _eccase "o merge.default local não vale na junção refeita (KG-433)" "git(['-c', 'merge.default=text', 'merge-tree'" "git(['merge-tree'" _ec_j17
+  _eccase "o merge.default local não vale na junção refeita (KG-433)" "git([*opt, '-c', 'merge.default=text', 'merge-tree'" "git([*opt, 'merge-tree'" _ec_j17
   _ec_j18() { JBASE=main _ec_jno 'não está na integração (origin/main' "$1" pr "${JM}" "${D1}" && JBASE='' _ec_jno 'não medi origin/' "$1" pr "${JM}" "${D1}"; }
   "${G[@]}" -C "${sb}/jl" update-ref refs/remotes/origin/main "${JB}"
   _eccase "o 2º pai tem de estar também na base do PR; base ilegível recusa (KG-433)" "([base] if base not in (None, ib) else [])" "[]" _ec_j18
+  # ── a classe inteira (SAC-1519, KG-215, KG-vps-837): a cabeça REBASEADA com o PR já mesclado, o rebase e o squash do
+  # GitHub, e o arquivo com «merge=» no .gitattributes. RB = J0 rebaseado sobre D1 e o carimbo; RC = RB + código; RE = J0
+  # rebaseado com linha a mais no mesmo commit (a resolução à mão); RM/RCM/REM = a develop depois do merge de cada um;
+  # RJE = RB com junção de D3 que esconde edição no arquivo do card, e RJM o merge dela; RS = a develop depois do squash de RB; RR = depois do
+  # rebase-merge de RB (commits reescritos); RZ = código alheio sem revisão e o card por cima, empurrado em fast-forward ──
+  local RB RC RE RM RCM REM D3 RJE RJM RS RR RZ RZT AT AJ AD ATM AE
+  _ec_jpk() { "${G[@]}" -C "${JW}" cherry-pick "$1" >/dev/null 2>&1; }
+  _ec_jat "${D1}"; _ec_jpk "${J0}"; mkdir -p "${JW}/docs/evolution/review"; printf 'r\n' > "${JW}/docs/evolution/review/feat-j.md"; RB="$(_ec_jci "docs: carimbo SAC-9")"
+  printf 'n\n' >> "${JW}/.claude/validation/x.sh"; RC="$(_ec_jci "feat: mais código")"
+  _ec_jat "${D1}"; "${G[@]}" -C "${JW}" cherry-pick -n "${J0}" >/dev/null 2>&1; printf 'à mão\n' >> "${JW}/.claude/validation/x.sh"; RE="$(_ec_jci "feat: SAC-9")"
+  _ec_jat "${D1}"; RM="$(_ec_jmg "${RB}")"; _ec_jat "${D1}"; RCM="$(_ec_jmg "${RC}")"; _ec_jat "${D1}"; REM="$(_ec_jmg "${RE}")"
+  _ec_jat "${D1}"; printf 'z\n' > "${JW}/.claude/validation/z.sh"; D3="$(_ec_jci "feat: outro alheio")"
+  _ec_jat "${RB}"; "${G[@]}" -C "${JW}" merge -q --no-ff --no-commit "${D3}" >/dev/null 2>&1; printf 'oculto\n' >> "${JW}/.claude/validation/x.sh"; RJE="$(_ec_jci junta)"
+  _ec_jat "${D3}"; RJM="$(_ec_jmg "${RJE}")"
+  RS="$("${G[@]}" -C "${JW}" commit-tree -p "${D1}" -m "feat: squash (#7)" "${RB}^{tree}")"
+  RR="$("${G[@]}" -C "${JW}" commit-tree -p "${D1}" -m "feat: SAC-9 (#7)" "${RB}~1^{tree}")"; RR="$("${G[@]}" -C "${JW}" commit-tree -p "${RR}" -m "docs: carimbo (#7)" "${RB}^{tree}")"
+  _ec_jat "${D1}"; printf 's\n' > "${JW}/.claude/validation/s.sh"; _ec_jci "feat: sem revisão" >/dev/null; _ec_jpk "${J0}"; RZ="$("${G[@]}" -C "${JW}" rev-parse HEAD)"
+  RZT="$("${G[@]}" -C "${JW}" commit-tree -p "${RZ}" -m "feat: depois" "${RZ}^{tree}")"
+  _ec_jok() { _ec_jrun "$@"; [ "${JO_RC}" = 0 ]; }
+  # (j23) o done do PR mesclado por merge commit, com a cabeça rebaseada: a base é o 1º pai do merge
+  _ec_j23() { EC_WHY=""; [ "$("${G[@]}" -C "${JW}" rev-parse "${RM}^1")" = "${D1}" ] || { EC_WHY="fixture: o 1º pai do merge não é a develop de antes"; return 1; }
+    _ec_jok "$1" pr "${RB}" "${D1}" && _ec_jok "$1" done "${RB}" "${RM}" && _ec_jok "$1" pr "${RB}" "${RM}"; }
+  _eccase "done e pr aceitam a cabeça rebaseada com o PR já mesclado, medida contra o 1º pai do merge (SAC-1519)" \
+    "                bw = bg = integration_before(wt, got, bg)[0]" "                pass" _ec_j23
+  _ec_j24() { _ec_jno 'o código mudou' "$1" done "${RC}" "${RCM}"; }
+  _eccase "done recusa código a mais na cabeça rebaseada, com o PR já mesclado (SAC-1519)" "        if a != b: return None," "        if False: return None," _ec_j24
+  # (j25) a resolução à mão entra no próprio commit do card: nenhum arquivo novo a acusa, só a identidade do código
+  _ec_j25() { _ec_jno 'o código mudou' "$1" pr "${RE}" "${D1}" && _ec_jno 'o código mudou' "$1" done "${RE}" "${REM}"; }
+  _eccase "conflito de rebase resolvido à mão com linha nova recusa, aberto e mesclado (SAC-1519)" "        if a != b: return None," "        if False: return None," _ec_j25
+  _ec_j26() { _ec_jno 'o código mudou' "$1" pr "${RJE}" "${D3}" && _ec_jno 'o código mudou' "$1" done "${RJE}" "${RJM}"; }
+  _eccase "código escondido na junção de cabeça já rebaseada recusa, aberto e mesclado (KG-vps-837)" "        if a != b: return None," "        if False: return None," _ec_j26
+  # (j27) rebase e squash do GitHub: a cabeça do PR não entra na integração, e o que vale é a cabeça, com vários commits
+  _ec_j27() { local h; EC_WHY=""; for h in "${RS}" "${RR}"; do _ec_jok "$1" done "${RB}" "${h}" && _ec_jno 'o código mudou' "$1" done "${RC}" "${h}" || return 1; done
+    _ec_jok "$1" done "${JS}" "${RS}"; }
+  _eccase "done aceita o PR de vários commits mesclado por squash ou por rebase, e recusa código a mais (KG-215)" \
+    "    if rc == 1: return ref, None" "    if rc == 1: return None, 'sem merge commit'" _ec_j27
+  _eccase "done com squash ou rebase do GitHub ainda recusa código a mais na cabeça (KG-215)" "        if a != b: return None," "        if False: return None," _ec_j27
+  # (j28) RZ entrou em fast-forward: a develop não tem commit que «trouxe» a cabeça, e medir contra o pai dela esconderia s.sh
+  _ec_j28() { _ec_jno 'de antes desta cabeça' "$1" done "${RZ}" "${RZT}" && _ec_jno 'de antes desta cabeça' "$1" done "${RZ}" "${RZ}"; }
+  _eccase "cabeça rebaseada que entrou em fast-forward recusa: a integração de antes não se acha (SAC-1519)" \
+    "                if bg is None: return None, integration_before(wt, got, base_ref(st))[1]" "                if bg is None: bw = bg = got + '^1'" _ec_j28
+  # (j29) a recusa depois do merge diz o caminho da casa, com o sha da integração de antes; com o PR aberto, não o cita
+  _ec_j29() { _ec_jno "rewind SAC-9 pre-pr» e o pre-pr de novo, com CYCLE_BASE=${D1}" "$1" done "${RC}" "${RCM}" \
+    && _ec_jno "com CYCLE_BASE=${D1}" "$1" pr "${RC}" "${RCM}" && _ec_jno 'e o pre-pr de novo' "$1" pr "${RC}" "${D1}" && ! grep -q 'CYCLE_BASE' <<< "${JO_OUT}"; }
+  _eccase "a recusa com o PR já mesclado diz CYCLE_BASE e o sha de antes do merge (KG-vps-837)" "    if not got or git(" "    if True or git(" _ec_j29
+  # (j30) o «merge=» do .gitattributes versionado: AT = J0 com o atributo e o card em x.sh; AD = a develop mexe noutra ponta de
+  # x.sh; AJ = junção limpa das duas; AE = a mesma, com edição escondida em x.sh; AU = junção com AF, que mexe na mesma ponta e só fecha pelo union
+  _ec_jat "${JB}"; printf '.claude/validation/x.sh merge=union\n' > "${JW}/.gitattributes"; seq 1 20 > "${JW}/.claude/validation/x.sh"; ATM="$(_ec_jci "chore: atributo")"
+  printf 'card\n' >> "${JW}/.claude/validation/x.sh"; AT="$(_ec_jci "feat: SAC-9")"
+  _ec_jat "${ATM}"; sed -i '1s/.*/alheio/' "${JW}/.claude/validation/x.sh"; AD="$(_ec_jci "feat: alheio no topo")"
+  _ec_jat "${AT}"; AJ="$(_ec_jmg "${AD}")"
+  _ec_jat "${AT}"; "${G[@]}" -C "${JW}" merge -q --no-ff --no-commit "${AD}" >/dev/null 2>&1; printf 'oculto\n' >> "${JW}/.claude/validation/x.sh"; AE="$(_ec_jci junta)"
+  local AF AU; _ec_jat "${ATM}"; printf 'mesma ponta\n' >> "${JW}/.claude/validation/x.sh"; AF="$(_ec_jci "feat: alheio na mesma ponta")"; _ec_jat "${AT}"; AU="$(_ec_jmg "${AF}")"
+  # _ec_jatr <função e args>: roda com a worktree do card em AT, que é o HEAD do pre-pr e traz o .gitattributes
+  _ec_jatr() { local r=0 keep="${J0}"; J0="${AT}"; "${G[@]}" -C "${sb}/tj" reset -q --hard "${AT}"; "$@" || r=1
+    J0="${keep}"; "${G[@]}" -C "${sb}/tj" reset -q --hard "${J0}"; return "${r}"; }
+  _ec_j30x() { EC_WHY=""; [ "$("${G[@]}" -C "${sb}/tj" check-attr merge -- .claude/validation/x.sh)" = '.claude/validation/x.sh: merge: union' ] || { EC_WHY="fixture: o atributo não vale na worktree"; return 1; }
+    _ec_jok "$1" pr "${AJ}" "${AD}"; }
+  _ec_j30() { _ec_jatr _ec_j30x "$1"; }
+  if "${G[@]}" --attr-source=HEAD -C "${JW}" rev-parse --git-dir >/dev/null 2>&1; then
+    _eccase "junção limpa de arquivo com merge= no .gitattributes vale: refeita como texto puro (KG-vps-837)" "    opt = ['--attr-source=' + e]" "    return []" _ec_j30
+    _ec_j31() { _ec_jatr _ec_jno 'traz edição própria e toca o que não é carimbo: .claude/validation/x.sh' "$1" pr "${AE}" "${AD}"; }
+    _eccase "edição escondida na junção de arquivo com merge= recusa (KG-vps-837)" "        if own: return None," "        if own and not more: return None," _ec_j31
+    _ec_j32() { _ec_jatr _ec_jno 'teve conflito' "$1" pr "${AU}" "${AF}"; }
+    _eccase "conflito que o union do .gitattributes resolveu calado recusa (KG-vps-837)" "            if m.returncode == 1: return None," "            if m.returncode == 1: continue
+            if False: return None," _ec_j32
+  else record_skip "engineer_cycle: git sem --attr-source (2.41+): o caso do merge= versionado não foi exercido"; fi
   # a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) pela mesma régua: junção limpa rc 0, «-s ours» rc 1
   _ec_jlint() { local om m b h; _ec_stamped "$1" || return 1; om="$("${G[@]}" -C "${ECW}" rev-parse origin/main)"; b="$("${G[@]}" -C "${ECW}" rev-parse --abbrev-ref HEAD)"
     "${G[@]}" -C "${ECW}" checkout -q --detach origin/main; printf 'b\n' > "${ECW}/.claude/validation/alheio.sh"; "${G[@]}" -C "${ECW}" add -A
