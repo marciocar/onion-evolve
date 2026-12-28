@@ -335,7 +335,8 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
     armazém do checkout que o registro de posse conhece, conferido pelo hash do caminho no nome da pasta: o clone de mesmo nome não os toma. Repo fora do registro
     sai com `seat_unmeasured`. Limite: a declaração guarda só o nome do repo, e a de uma sessão aberta no clone conta para o card do repo registrado.
     Armazém que não se lê segue com a última leitura boa (`degraded`) ou, sem nenhuma, sai `unmeasured`: os outros ficam como estão, e o `total` vira `null`.
-    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo de card ou de entrega mudou, o do core inclusive, não é relido, e a hora da fonte é a dessa conferência: nada mudou, o dado é o de agora. O `/api/state` segue só com o armazém do core, e não lê nem espera os outros.
+    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo de card ou de entrega mudou, o do core inclusive, não é relido, e a hora da fonte é a dessa conferência: nada mudou, o dado é o de agora. Limite: com o provider `kg`, o card local do core que tem o mesmo número de um do provider não sai na lista, porque os dois
+    respondem pelo mesmo `KG-<n>`. O `/api/state` segue só com o armazém do core, e não lê nem espera os outros.
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
   - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
     donos, o repo com dois postos, duas sessões) sai `null`, e `stations` traz todos; fora disso, `stations` não sai. O card declarado

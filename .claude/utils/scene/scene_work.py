@@ -168,8 +168,14 @@ def _read(path):
         os.close(fd)
 
 
+VIA = threading.local()   # .run: o scene_live.Runner desta linha de execução; o close() dele derruba o que ela tiver subido
+
+
 def _run(cmd, cwd, timeout):
     """O stdout em texto, ou None se falhou. No tempo esgotado cai o grupo de processos inteiro."""
+    if getattr(VIA, "run", None):
+        rc, text = VIA.run(cmd, cwd, timeout)
+        return text if rc == 0 else None
     env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}   # venceriam o -C
     try:
         with subprocess.Popen(cmd, cwd=cwd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
@@ -239,7 +245,7 @@ class Stores:
     hora da conferência: o do core custa cerca de 4 s de CPU, e com a máquina cheia passava do prazo."""
 
     def __init__(self, core):
-        self.core, self.memo = core, {}
+        self.core, self.memo, self.locks = core, {}, {}
 
     def own(self):
         """A pasta do core."""
@@ -271,20 +277,23 @@ class Stores:
 
     def core_part(self, today, run):
         """A leitura do armazém do core, ou None se ele não se leu. A pasta que não existe ou não se confere é lida sempre: quem diz o que falta é o `local.pending`."""
-        try:
-            key = today, self._mark(self.own())
-        except OSError:
-            key = None
-        return self._part(None, key, today, run, pending_cmd())
+        return self._part(None, self.own(), today, run, pending_cmd())
 
-    def _part(self, name, key, today, run, cmd):
-        if key is None or self.memo.get(name, (None,))[0] != key:
-            raw = run(cmd)
-            part = parse_cards(raw, today) if raw is not None else None
-            if part is None or key is None:   # a que falhou não se guarda: a conferência seguinte tenta de novo
-                return part
-            self.memo[name] = key, part
-        return self.memo[name][1]
+    def _part(self, name, path, today, run, cmd):
+        with self.locks.setdefault(name, threading.Lock()):   # uma leitura por armazém: a outra linha de execução espera esta, e a reaproveita
+            try:
+                key = today, self._mark(path)   # antes de ler: o que muda no meio pede outra leitura
+            except OSError:
+                if name is not None:
+                    return None
+                key = None
+            if key is None or self.memo.get(name, (None,))[0] != key:
+                raw = run(cmd)
+                part = parse_cards(raw, today) if raw is not None else None
+                if part is None or key is None:   # a que falhou não se guarda: a conferência seguinte tenta de novo
+                    return part
+                self.memo[name] = key, part
+            return self.memo[name][1]
 
     def __call__(self, today, run):
         """{pasta: leitura, ou None se aquele armazém não se leu}; None se nem a lista deles se lê. `run` é (comando) -> texto ou None."""
@@ -301,12 +310,7 @@ class Stores:
             if (real := os.path.realpath(path)) in seen:   # o do core, ou outro nome de um já lido
                 continue
             seen.add(real)
-            found[name] = None
-            try:
-                key = today, self._mark(path)   # antes de ler: o que muda no meio pede outra leitura
-            except OSError:
-                continue
-            found[name] = self._part(name, key, today, run, ["env", f"TM_LOCAL_ROOT={path}", *pending_cmd()])
+            found[name] = self._part(name, path, today, run, ["env", f"TM_LOCAL_ROOT={path}", *pending_cmd()])
         return found
 
 
@@ -355,7 +359,7 @@ def parse_cards(raw, today):
         waits = WAIT_TITLE.search(title) or (_future(it.get("dueDate"), today) and WAIT_DECL.search(str(it.get("description") or "")))
         lane = "in_progress" if kind == "started" else "ready" if kind in BL_READY_TYPES and not waits else None
         prio = it.get("priority")
-        cards.append({"ref": ref, "uuids": {u for u in (it.get("id"), it.get("delivery_uuid")) if isinstance(u, str)}, "sent": it.get("delivery_uuid"), "title": title, "closed": kind in CLOSED_TYPES,
+        cards.append({"ref": ref, "uuids": {u for u in (it.get("id"), it.get("delivery_uuid")) if isinstance(u, str)}, "sent": it.get("delivery_uuid") if isinstance(it.get("delivery_uuid"), str) else None, "title": title, "closed": kind in CLOSED_TYPES,
                       "owners": {o.strip().lower() for o in re.split(r"[/,]", owner.group(1)) if o.strip()} if owner else set(),
                       "url": it.get("url"), "priority": prio if type(prio) is int and 0 <= prio <= 4 else None,
                       "lane": lane, "prio": prio if isinstance(prio, int) and 1 <= prio <= 4 else 5,   # 0 é «sem prioridade»
@@ -774,10 +778,15 @@ class Reader:
 
     def __init__(self, repo=None):
         self.core, self.files, self.live = Core(repo), Files(), None
-        self.slow, self.others, self.cycles = SlowCache(lambda: read_slow(self.core)), SlowCache(lambda: read_others(self.core)), Cycles()
+        self.slow, self.others, self.cycles = SlowCache(lambda: self._killable(read_slow)), SlowCache(lambda: self._killable(read_others)), Cycles()
         self.good, self.soon, self.provider = {}, Soon(self.alive), None   # da lista única: a última leitura boa de cada parte, e o nome do provider
         self.heard, self.unnamed = None, False   # a hora da última leitura inteira das sessões vivas; ela trouxe linha sem id?
         self.sessions, self.judged = None, {}   # o scene_calls.LiveStates do servidor; {pasta de config: (hora da lista, vivas)}
+
+    def _killable(self, read):
+        """A leitura em segundo plano, com os processos dela no Runner do servidor: encerrar não deixa filho para trás."""
+        VIA.run = self.live.run if self.live else None
+        return read(self.core)
 
     def keep(self, name, at, value):
         """(hora, leitura, falhou?): a leitura de agora, ou a última boa se ela faltou."""
