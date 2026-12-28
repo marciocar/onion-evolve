@@ -93125,7 +93125,18 @@ case "$1" in
   is-active) if [ -e "${FK}/on" ]; then echo active; else echo inactive; exit 3; fi ;;
 esac
 SH
-  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl" "${d}/bin/agents"
+  # relógio de mentira, só para o caso (espera): dormir avança a hora, e a carga da máquina não a avança (SAC-1716)
+  mkdir -p "${d}/clock"
+  cat > "${d}/clock/date" <<'SH'
+#!/usr/bin/env bash
+[ "$*" = +%s ] || { PATH=/usr/bin:/bin date "$@"; exit; }
+cat "${FK}/now"
+SH
+  cat > "${d}/clock/sleep" <<'SH'
+#!/usr/bin/env bash
+n="$(cat "${FK}/now")"; echo "$(( n + $1 ))" > "${FK}/now"; PATH=/usr/bin:/bin sleep 0.02
+SH
+  chmod +x "${d}/bin/ssh" "${d}/bin/systemctl" "${d}/bin/agents" "${d}/clock/date" "${d}/clock/sleep"
   _ps_env() { env -u PULSE_SEND_TO -u CLAUDE_CONFIG_DIR -u BATON_CONFIG_DIRS HOME="${d}/home" XDG_STATE_HOME="${d}/st" XDG_CONFIG_HOME="${d}/cfg" FK="${d}" PST_REPO="${r}" \
     PULSE_SEND_SESSIONS="${d}/ses" PULSE_SEND_GAP="${GAP-0}" PULSE_SEND_WAITS_EVERY=1 ONION_SESSIONS_CMD="${d}/bin/agents" \
     ONION_ASK_DIR="${d}/asks" PATH="${d}/bin:${PATH}" "$@"; }
@@ -93227,9 +93238,12 @@ SH
       _ps_live waiting; touch "${d}/net-down"; _ps_env bash "${s}" --event >/dev/null; rm -f "${d}/net-down"
       _ps_env bash "${s}" --event >/dev/null; [ -s "${d}/box/notebook.waits.json" ] || echo "o recado que não chegou foi esquecido" ;;
     espera)
-      _ps_env bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"; t0="$(date +%s)"
-      GAP=8 _ps_env bash "${s}" --event >/dev/null || c=$?
-      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( $(date +%s) - t0 )) -ge 5 ] || echo "rc ${c}, $(_ps_n) medidas em $(( $(date +%s) - t0 )) s" ;;
+      # last-try guarda a hora em que a espera acabou; a 2ª rodada parte da hora da 1ª, e só dormir faz a hora andar
+      date +%s > "${d}/now"; _ps_env env PATH="${d}/clock:${d}/bin:${PATH}" bash "${s}" --event >/dev/null; _ps_state busy; rm -rf "${d}/box"
+      t0="$(cat "${d}/st/onion/pulse-share/last-try")"; echo "${t0}" > "${d}/now"
+      GAP=8 _ps_env env PATH="${d}/clock:${d}/bin:${PATH}" bash "${s}" --event >/dev/null || c=$?
+      o="$(cat "${d}/st/onion/pulse-share/last-try")"
+      [ "${c}" = 0 ] && [ "$(_ps_n)" = 2 ] && [ $(( o - t0 )) = 8 ] || echo "rc ${c}, $(_ps_n) medidas; pediu $(( o - t0 )) s de espera, e não 8" ;;
     revisado)
       _ps_git() { git -C "${r}" -c user.name=b -c user.email=b@b -c core.hooksPath=/dev/null -c commit.gpgsign=false "$@" >/dev/null 2>&1; }
       _ps_git init -b main; _ps_git add ops; _ps_git commit -m a; _ps_git update-ref refs/remotes/origin/main HEAD
@@ -93283,6 +93297,7 @@ a comparação da assinatura~mesma~pulse-send.sh~if [ "$sig" = "$(cat "$DIR/sign
 o estado na assinatura~mudou~pulse-send.sh~{d.get("status")}~-
 a assinatura só depois do envio~rede~pulse-send.sh~date +%s > "$DIR/last-try"~date +%s > "$DIR/last-try"; echo "$sig" > "$DIR/signature"
 a espera entre medidas~espera~pulse-send.sh~|| waits_until "$(( $(date +%s) + wait_s ))"~|| true
+a duração da espera~espera~pulse-send.sh~wait_s=$(( last + GAP -~wait_s=$(( last + GAP / 2 -
 o recado durante a espera~w-espera~pulse-send.sh~WAITS_EVERY ))"; waits_now~WAITS_EVERY ))"
 o recado durante o pulso~w-pulso~pulse-send.sh~while kill -0 "$pulse" 2>/dev/null; do~while false; do
 o silêncio sem mudança~w-igual~pulse-send.sh~  [ "$said" != "$prev" ] ||~  true ||
