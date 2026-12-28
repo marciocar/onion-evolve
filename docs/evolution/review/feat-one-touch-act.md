@@ -2,7 +2,8 @@
 branch: feat/one-touch-act
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 610e18fc263e5b9641ddbf46a2762e75ce5266e06cec3372f753af863667d868
+reviewed_code_sha256: bec43aed500cbc10df3911a703688237b80e4f98b3a10237f1b5f0d1798d23b0
 reviewed_head: 2ae27875872330aa3491b825a933688e1664e1a4
 findings_total: 12
 findings_real: 12
