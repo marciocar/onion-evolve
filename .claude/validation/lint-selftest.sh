@@ -92752,7 +92752,8 @@ _family run_scene_tour_selftests
 # session_signal (SAC-1535): o transporte do 3D até uma sessão (send/status/reply). (1) as polaridades do --selftest
 # do próprio script; (2) MUTANTES: o reply que não confere o repo de destino, a máquina do ator, a resposta ao recado e o
 # recado levado pelo core a outra máquina (KG-vps-655), o `notified` do send e o `watch` (KG-vps-631); a corrida de dois
-# reply, o ack tardio, o emoji composto e o registro malformado (SAC-1634); as referências da resposta (KG-vps-680).
+# reply, o ack tardio, o emoji composto e o registro malformado (SAC-1634); as referências da resposta (KG-vps-680); o pedido
+# da ficha: card, ação, verdict e a lista por card (SAC-1723).
 run_session_signal_selftests() {
   local helper="${REPO_ROOT}/.claude/utils/scene/session_signal.py"
   if [ ! -f "${helper}" ]; then record_fail "session_signal" "script ausente: ${helper}"; return; fi
@@ -92852,8 +92853,8 @@ run_session_signal_selftests() {
                 'elif name != "claude":|elif False:|notified null sem sessão viva' \
                 'if first in NOT_SESSION or|if|notified null sem sessão viva' \
                 '            a == "--print" or a.startswith("--print=") or|            False or|notified null sem sessão viva' \
-                '"notified": notified(root), **via}|"notified": notified(root), "via": None, **via}|notified só acrescenta uma chave' \
-                '"notified": notified(root), **via}|"notified": notified(HERE if via else root), **via}|com via, notified mede a sessão do core' \
+                '"notified": notified(root), **via, |"notified": notified(root), "via": None, **via, |notified só acrescenta uma chave' \
+                '"notified": notified(root), **via, |"notified": notified(HERE if via else root), **via, |com via, notified mede a sessão do core' \
                 'else ["new"])|else [])|watch: o sinal novo' \
                 'notified(led["root"]) if isinstance(led.get("root"), str) else None|None|watch: o sinal novo' \
                 ' and not (before or {}).get("reply")| and False|watch: a resposta a um sinal que já havia' \
@@ -92876,10 +92877,10 @@ run_session_signal_selftests() {
                 '"; sem o registro de comandos da página|"; tudo certo|watch: sem o registro de comandos' \
                 'if not low <= value <= high:|if False:|watch: --every e --max fora da faixa' \
                 '    out = dict(seen)|    out = {}|watch: registro cortado no meio' \
-                'for k in ("via",) if led.get(k)|for k in ()|watch: com via, a linha diz via' \
-                '**({"refs": refs} if refs else {})}|}|reply com referência: os quatro tipos' \
+                'for k in ("via", "card", "action") if led.get(k)|for k in ("card", "action") if led.get(k)|watch: com via, a linha diz via' \
+                '**({"refs": refs} if refs else {}), ||reply com referência: os quatro tipos' \
                 'doc=https://…|link=https://…|o recado ensina as referências' \
-                '**({"refs": refs} if refs else {})}|"refs": refs}|reply sem referência, depois das recusas' \
+                '**({"refs": refs} if refs else {}), |"refs": refs, |reply sem referência, depois das recusas' \
                 '    refs = check_refs([split_ref(raw) for raw in a.ref or []])|    refs = [split_ref(raw) for raw in a.ref or []]|reply com referência: os quatro tipos' \
                 '    refs = check_refs([split_ref(raw) for raw in a.ref or []])|    with ledger_lock(ledger_path(a.id)): refs = check_refs([split_ref(raw) for raw in a.ref or []])|referência recusada: rc 2' \
                 'r"https://[A-Za|r"https?://[A-Za|referência: http e outro esquema' \
@@ -92896,7 +92897,33 @@ run_session_signal_selftests() {
                 'if len(rows) > REFS_MAX:|if len(rows) >= REFS_MAX:|referência: cinco passam e a sexta' \
                 'if any(ref in refs[:i] for|if any(False for|referência: a repetida idêntica' \
                 'not stored_refs_ok(answer["refs"])|False|registro malformado: status e reply' \
-                ' for r in refs]) == refs| for r in refs])|registro malformado: status e reply')
+                ' for r in refs]) == refs| for r in refs])|registro malformado: status e reply' \
+                '**({"answer": led["answer"]} if "answer" in led else {}), **{k: led[k] for k in ("card", "action") if k in led}}|**({"answer": led["answer"]} if "answer" in led else {})}|pedido: o card e a ação saem' \
+                'notified(root), **via, **request}|notified(root), **via}|pedido: o card e a ação saem' \
+                'for k, v in request.items())}---|for k, v in ())}---|pedido: a sessão lê o card' \
+                ', note=request_note(request),|,|pedido: a sessão lê o card' \
+                '    if not request:|    if False:|sinal sem card nem ação' \
+                '    if card is not None:|    if False:|pedido: card fora da forma' \
+                'if not CARD_RE.fullmatch(card):|if not CARD_RE.match(card):|pedido: card fora da forma' \
+                'if action is not None and action not in ACTIONS:|if False:|pedido: ação fora da lista' \
+                'if kind == "ask-status" and action not in (None, "ask"):|if False:|pedido: o ask-status leva' \
+                '{0,63}/)?KG(?|{0,63}/){0}KG(?|pedido: as formas do card' \
+                'if refs else {}), **({"verdict": a.verdict} if a.verdict else {})}|if refs else {})}|resposta com verdict' \
+                'if a.verdict is not None and a.verdict not in REPLY_VERDICTS:|if False:|resposta: verdict fora da lista' \
+                'if v[1].get("card") == card)|if v[1].get("card"))|list: só os pedidos do card' \
+                'key=lambda v: (v[1]["delivered_at"], v[0][1]), reverse=True)|key=lambda v: (v[1]["delivered_at"], v[0][1]))|list: só os pedidos do card' \
+                'if v[1].get("card") == card)|if (v[1].get("card") or "").rpartition("/")[2] == card.rpartition("/")[2])|list: o KG de um repo' \
+                'for k, v in row["reply"].items() if k != "by"}|for k, v in row["reply"].items()}|list: o texto do recado' \
+                '"unreadable": len(names - set(found))|"unreadable": 0|list: o registro que não se lê' \
+                'mine[:LIST_MAX]|mine|list: acima do teto' \
+                '"truncated": len(mine) > LIST_MAX|"truncated": False|list: acima do teto' \
+                '    folder = state_path()|    folder = state_dir()|list: antes do primeiro sinal' \
+                'answer["verdict"] not in REPLY_VERDICTS|False|registro malformado: status e reply' \
+                '(isinstance(led["card"], str) and CARD_RE.fullmatch(led["card"]))|True|registro malformado: status e reply' \
+                'led["action"] not in ACTIONS|False|registro malformado: status e reply' \
+                'for k in ("via", "card", "action") if led.get(k)|for k in ("via",) if led.get(k)|watch: o pedido sai com card' \
+                '**(said if kind == "replied" else {})|**{}|watch: o pedido sai com card' \
+                '**(said if kind == "replied" else {})|**said|watch: o pedido sai com card')
   mkdir "${tmp}/base"
   ( _rc=0; TMPDIR="${tmp}/base" LC_ALL=C python3 -I "${helper}" --selftest > "${tmp}/base/out" 2>&1 || _rc=$?; printf '%s' "${_rc}" > "${tmp}/base/rc" ) &
   for i in "${!specs[@]}"; do

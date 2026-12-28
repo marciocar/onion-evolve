@@ -1006,6 +1006,28 @@ def c_points_pending(tm=None):
     need(rc == 0 and r.get("estimate") is None, f"a recusa gravou os pontos no card local: {r.get('estimate')}")
 
 
+def c_priority_pending(tm=None):
+    w = World(tm)
+    _, a, _ = w.new("Pendente com prioridade")
+    rc, r, err = w.run("priority.set", a["identifier"], "urgent")
+    need(rc == 0 and r.get("priority") == 1 and r.get("pending_sync") is True, f"prioridade no card pendente: rc {rc} {str(r)[:120]} {err[:200]}")
+    path = os.path.join(w.root(), "delivery", a["identifier"] + ".json")
+    with open(path, encoding="utf-8") as fh:
+        kept = fh.read()
+
+    def put(text):
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+
+    put(json.dumps({**json.loads(kept), "status": "sending"}))
+    rc, _, err = w.run("priority.set", a["identifier"], "low")
+    need(rc == 2 and "envio sem confirmação" in err, f"envio sem confirmação aceitou a prioridade: rc {rc} {err[:200]}")
+    put(kept)
+    w.lin.cap = 9
+    rc, out, err = w.run("sync")
+    need(rc == 0 and w.lin.issues[-1].get("priority") == 1, f"a prioridade mudada no local não subiu: rc {rc} {w.lin.issues[-1].get('priority')} {err[:200]}")
+
+
 def c_cite_remote(tm=None):
     w = World(tm)
     origin_file(w, "nb\n")
@@ -1675,6 +1697,7 @@ CASES = [
     ("origin", "o card local nasce KG-<origem>-<n> pelo arquivo origin ou pelo TM_LOCAL_ORIGIN (KG-62)", c_origin),
     ("noorigin", "sem rótulo ou com rótulo inválido o card nasce KG-<n> com aviso, nunca se perde (KG-62)", c_no_origin),
     ("alias", "o KG-<n> antigo se lê, se move e se comenta por KG-<origem>-<n>, e o sync troca o alias pelo remoto (KG-62)", c_alias),
+    ("prioritypending", "priority.set em card pendente vale na hora e sobe com ele; com envio sem confirmação, recusa (SAC-1723)", c_priority_pending),
     ("pointspending", "estimate.points em card pendente é recusado: o sync não leva pontos (SAC-1592)", c_points_pending),
     ("cite", "depois do sync o id local (leitura e comentário) manda citar o id remoto (KG-62)", c_cite_remote),
     ("kgpure", "o provider kg puro segue KG-<n> (KG-62)", c_kg_pure),
@@ -1840,6 +1863,7 @@ MUTANTS = [
     ("origem não passada ao kg", QF, '"KG_KEY_ORIGIN": self.origin,', '"KG_KEY_ORIGIN": "",', "origin"),
     ("rótulo inválido derruba o card", QF, "    if not ORIGIN_RE.fullmatch(tag):", "    if False:", "noorigin"),
     ("sem aviso sem rótulo", QF, "    if not local.origin:", "    if False:", "noorigin"),
+    ("prioridade aceita com envio sem confirmação", QF, '            if verb == "priority.set" and entry', "            if False and entry", "prioritypending"),
     ("pontos aceitos no pendente", QF, '            if verb == "estimate.points":', "            if False:", "pointspending"),
     ("alias desligado", QF, "        return legacy if os.path.isfile(", "        return key if os.path.isfile(", "alias"),
     ("referência pelo alias não trocada", QF, "        e = local.entry(local.canon(m.group(0)))", "        e = local.entry(m.group(0))", "alias"),

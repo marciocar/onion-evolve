@@ -25,7 +25,7 @@ Modelo do card (cunhagem do Onion, extensão x_* FORA do contrato v4; o perfil d
 Concorrência:
   item.create, hierarchy.subtask_create, comment.add  relêem e tentam de novo no conflito (até KG_TASKS_RETRIES,
       default 20): não dependem do que o outro escreveu.
-  status.transition, item.update, estimate.points  NÃO tentam de novo: gravam com o sha lido (ou o --expected-sha256 do chamador); no
+  status.transition, item.update, priority.set, estimate.points  NÃO tentam de novo: gravam com o sha lido (ou o --expected-sha256 do chamador); no
       conflito saem rc 1 com reason conflict e a cabeça atual, e quem chamou relê e decide.
 
 Saída: JSON em stdout · erros em pt-BR em stderr · rc 0 ok, 1 recusado (conflito, contrato, não achado),
@@ -89,7 +89,7 @@ def load_store():
 CAPABILITIES = ["item.create", "item.read", "item.update", "item.list", "hierarchy.subtask_create",
                 "hierarchy.subtask_list", "status.transition", "comment.add", "comment.list", "search.query",
                 "project.list", "project.read", "assignee.set", "assignee.list", "watcher.add", "assignee.unassigned",
-                "id.validate", "link.create", "estimate.points", "estimate.points_read"]
+                "id.validate", "link.create", "priority.set", "estimate.points", "estimate.points_read"]
 # o vocabulário de vínculo do interface.md (LinkType); o inverso de cada tipo, para a leitura do outro lado
 LINK_TYPES = {"relates": "relates", "blocks": "blocked_by", "blocked_by": "blocks", "duplicates": "duplicated_by"}
 FOREIGN_RE = re.compile(r"^[A-Z][A-Z0-9]{0,9}-[1-9][0-9]{0,8}$")   # a chave de time é maiúscula (SAC-12); sac-12 é erro de digitação
@@ -98,6 +98,7 @@ STATES = {"Backlog": ("backlog", "open"), "Todo": ("unstarted", "open"), "In Pro
           "In Review": ("started", "open"), "Done": ("completed", "done"), "Canceled": ("canceled", "superseded")}
 SHA_RE = re.compile(r"[0-9a-f]{64}")
 NUM_RE = re.compile(r"[0-9]+(?:\.[0-9]+)?")
+PRIORITIES = {"none": 0, "urgent": 1, "high": 2, "normal": 3, "medium": 3, "low": 4}   # os nomes do linear.py
 POINTS_RE = re.compile(r"[0-9]{1,6}")   # inteiro de 0 a 999999, o mesmo teto do progress.sh
 # KG-<n>, ou KG-<origem>-<n> no armazém do fallback de cota (KG-62): a origem é um rótulo curto da máquina (vps, nb),
 # nunca endereço nem hostname, e entra só pelo KG_KEY_ORIGIN que o quota-fallback.py passa. O provider kg puro segue KG-<n>.
@@ -540,6 +541,22 @@ def v_item_update(args):
     return mutate(pos[0], change, f"tm item.update {pos[0]}", expected=o.get("expected_sha256"))
 
 
+def v_priority_set(args):
+    """A prioridade em x_task.priority, com a mesma linha de comando do linear.py (SAC-1723)."""
+    o, pos = opts(args, ["expected_sha256"])
+    need(pos, 2, "priority.set <KG-n> <0-4|none|urgent|high|normal|low> [--expected-sha256 SHA]")
+    raw = pos[1].lower()
+    if raw not in PRIORITIES and raw not in ("0", "1", "2", "3", "4"):
+        raise TmError(f"prioridade inválida: '{pos[1]}' (0-4 ou none|urgent|high|normal|low); nada gravado", 2)
+    want = PRIORITIES[raw] if raw in PRIORITIES else int(raw)
+
+    def change(node, ts):
+        if node["x_task"].get("priority", 0) == want:
+            return UNCHANGED
+        node["x_task"]["priority"] = want
+    return mutate(pos[0], change, f"tm priority.set {pos[0]} -> {want}", expected=o.get("expected_sha256"))
+
+
 def v_estimate_points(args):
     """Story points em x_task.estimate. A mesma linha de comando do linear.py; o armazém não tem escala de time."""
     o, pos = opts(args, ["expected_sha256"], flags=("clear",))
@@ -852,6 +869,7 @@ VERBS = {"item.create": v_item_create, "item.read": v_item_read, "item.update": 
          "project.list": v_project_list, "project.read": v_project_read, "assignee.set": v_assignee_set,
          "assignee.list": v_assignee_list, "watcher.add": v_watcher_add, "assignee.unassigned": v_assignee_unassigned,
          "id.validate": v_id_validate, "link.create": v_link_create,
+         "priority.set": v_priority_set,
          "estimate.points": v_estimate_points, "estimate.points_read": v_estimate_points_read}
 assert sorted(VERBS) == sorted(CAPABILITIES)
 

@@ -100,7 +100,7 @@ if path:
     if any(not isinstance(r, dict) or not {"label", "effect"} <= set(r) <= {"key", "label", "effect"}
            or any(type(v) is not str for v in r.values()) for r in rows): sys.exit("cada opção tem label e effect, e key se quiser, em texto")
     card, options, effects = doc.get("card"), [r["label"] for r in rows], [r["effect"] for r in rows]
-    if "card" in doc and not (type(card) is str and len(card) <= 64 and re.fullmatch("[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+", card)): sys.exit("o card tem a forma SAC-1")
+    if "card" in doc and not (type(card) is str and len(card) <= 128 and re.fullmatch("(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(?=KG-))?[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+", card)): sys.exit("o card tem a forma SAC-1, KG-1 ou <repo>/KG-1")
     if any(not e or len(e) > 200 or e != " ".join(e.split()) for e in effects): sys.exit("cada efeito tem de 1 a 200 caracteres, sem espaço nas pontas ou duplo")
     if not "".join(effects).isprintable() or hidden.search(question + "".join(effects)): sys.exit("há caractere de controle ou invisível; o emoji com seletor de variação, como ⚠️, também conta: tire-o")
     if any(re.search("[«»|]|\\(recomendad[oa]\\)", o.casefold()) for o in options): sys.exit("rótulo sem «», sem | e sem (Recomendado), que a tela acrescenta")

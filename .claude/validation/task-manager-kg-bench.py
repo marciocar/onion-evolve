@@ -370,6 +370,35 @@ def c_points(tm):
     return must_ok(root)
 
 
+def c_priority(tm):
+    """SAC-1723: a prioridade muda no card já criado e volta em toda leitura; a inválida sai rc 2 sem tocar o card."""
+    root = new_root()
+    run(tm, root, "item.create", "--title", "Card", "--priority", "3")
+    for raw, want in (("1", 1), ("low", 4), ("HIGH", 2), ("none", 0), ("urgent", 1)):
+        rc, out, err = run(tm, root, "priority.set", "KG-1", raw)
+        if rc != 0 or (out or {}).get("priority") != want:
+            return f"priority.set {raw} rc {rc}: {str(out)[:120]} {err[:120]}"
+        doc, node = graph(root, "KG-1")
+        if doc is None or node["x_task"].get("priority") != want:
+            return f"o grafo, lido por fora do adapter, não guarda a prioridade {want}"
+    if (run(tm, root, "item.read", "KG-1")[1] or {}).get("priority") != 1 or [i.get("priority") for i in (run(tm, root, "item.list")[1] or {}).get("issues", [])] != [1]:
+        return "o item.read ou o item.list não devolve a prioridade nova"
+    before = kg_store.VersionedStore(root).read("cards/kg-1.kg.yaml")
+    for args in (["KG-1", "5"], ["KG-1", "-1"], ["KG-1", "alta"], ["KG-1", ""], ["KG-1", "2\n"], ["KG-1", "\u0662"], ["KG-1"], ["KG-1", "1", "2"]):
+        rc, _, err = run(tm, root, "priority.set", *args)
+        if rc != 2 or "Traceback" in err:
+            return f"uso inválido {args} saiu rc {rc} (esperado 2): {err[:100]}"
+    rc, out, _ = run(tm, root, "priority.set", "KG-1", "1")
+    if rc != 0 or (out or {}).get("unchanged") is not True:
+        return f"a mesma prioridade não saiu unchanged: rc {rc} {str(out)[:120]}"
+    rc, out, _ = run(tm, root, "priority.set", "KG-1", "4", "--expected-sha256", "0" * 64)
+    if rc != 1 or (out or {}).get("reason") != "conflict":
+        return f"sha velho não deu conflito: rc {rc} {str(out)[:120]}"
+    if kg_store.VersionedStore(root).read("cards/kg-1.kg.yaml") != before:
+        return "uso inválido, repetição ou conflito gravou no card"
+    return must_ok(root)
+
+
 def c_recipe(tm):
     """A receita do progress-derivation.md, extraída do texto e rodada como está: pondera, e card inexistente falha.
     Controle: sem a linha do pipefail, a mesma receita diz «nenhuma subtask» com rc 0 (o defeito de 2026-12-25)."""
@@ -817,6 +846,7 @@ CASES = [
     ("conflict", "sha velho no --expected-sha256 dá conflito rc 1 e nada é gravado", c_conflict),
     ("list", "item.list filtra por state.type, ordena do mais novo e marca truncated no --limit", c_list_filter),
     ("parent", "subtarefa exige mãe existente e aparece no subtask_list", c_parent),
+    ("priority", "priority.set muda o card já criado e volta em toda leitura; inválido sai rc 2 sem gravar (SAC-1723)", c_priority),
     ("points", "estimate.points grava e volta em toda leitura; inválido sai rc 2 sem gravar; --clear remove (SAC-1592)", c_points),
     ("recipe", "a receita do progress-derivation.md pondera, e card inexistente falha em vez de virar «nenhuma subtask» (SAC-1592)", c_recipe),
     ("stateless_read", "card sem state: no disco sai no item.read dele com state nulo, rc 0", c_stateless_read),
@@ -884,6 +914,12 @@ MUTANTS = [
     ('            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state")),\n',
      '            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"]["state"]),\n', "parent"),
     ('            return UNCHANGED\n', '            pass\n', "transition"),
+    # SAC-1723: a prioridade
+    ('        node["x_task"]["priority"] = want\n', '        pass\n', "priority"),
+    ('    if raw not in PRIORITIES and raw not in ("0", "1", "2", "3", "4"):\n', '    if raw not in PRIORITIES and not raw.strip().isdigit():\n', "priority"),
+    ('        if node["x_task"].get("priority", 0) == want:\n', '        if False:\n', "priority"),
+    ('-> {want}", expected=o.get("expected_sha256"))', '-> {want}")', "priority"),
+    ('"high": 2, "normal": 3', '"high": 3, "normal": 3', "priority"),
     # SAC-1592: os pontos
     ('f"tm estimate.points {pos[0]}", expected=o.get("expected_sha256"))', 'f"tm estimate.points {pos[0]}")', "points"),
     ('            xt["estimate"] = points\n', '            pass\n', "points"),
