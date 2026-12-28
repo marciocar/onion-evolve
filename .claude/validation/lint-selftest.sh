@@ -91369,13 +91369,19 @@ elif check.startswith(("list-", "hist-")):   # a lista única dos cards abertos 
             ran("SAC-1", [20 * D]); ran("KG-1", [500], cyc=HUB_); ran("KG-1", [400], cyc=OPS_); ran("KG-9", [300], cyc=OPS_); d = hi(); ok = ok and src(d)[C_] == ("measured", 0, None, None) and src(d)[H_][:2] == ("measured", 1) and src(d)["demo-curation"] == NONE and mv(d) == [("KG-9", O_, "collect", "refine"), ("KG-1", O_, "collect", "refine"), ("KG-1", H_, "collect", "refine")]
             ran("SAC-10", [900]); ran("SAC-10", [800, 700], cyc=HUB_); d = hi(); ok = ok and [m for m in mv(d) if m[0] == "SAC-10"] == [("SAC-10", H_, "refine", "start"), ("SAC-10", H_, "collect", "refine")] and src(d)[C_] == ("measured", 0, None, None)   # em duas casas, vale a do posto
             ran("SAC-88", [900]); ran("SAC-88", [800], cyc=HUB_); d = hi(); ok = ok and not [m for m in mv(d) if m[0] == "SAC-88"] and src(d)[C_] == ("degraded", None, None, 1) and src(d)[H_] == ("degraded", None, None, 1) and src(d)[O_][0] == "measured" and fits(d)   # o fechado, sem posto que decida, não se adivinha
+            ran("SAC-88", [90 * D]); ran("SAC-88", [80 * D], cyc=HUB_); d = hi(); ok = ok and src(d)[C_] == ("measured", 0, None, None) and src(d)[H_][0] == "measured" and d["houses_known"] is True   # a dúvida velha não pesa
+            ran("SAC-88", [90 * D]); ran("SAC-88", [800], cyc=HUB_); d = hi(); ok = ok and src(d)[C_] == ("degraded", None, None, 1) and src(d)[H_] == ("degraded", None, None, 1); os.unlink(os.path.join(HUB_, "SAC-88.json"))
+            m = os.path.join(fed, "members.yaml"); t = open(m, encoding="utf-8").read(); far = os.path.join(root, "demo-loose"); bare = os.path.join(root, "demo-bare"); os.makedirs(box_of(bare)); ran("SAC-70", [500], cyc=box_of(far))
+            open(m, "w", encoding="utf-8").write(t + "".join(f"  - id: {n}\n    kind: adopter\n    local_path: {p}\n" for n, p in (("demo-loose", far), ("demo-bare", bare), ("demo-gone", none)))); reread(); d = hi()
+            ok = ok and src(d).get("demo-loose") == NONE and len(d["sources"]) == len(src(d)) == len(R) + 1 and not {"demo-bare", "demo-gone"} & set(src(d)) and d["houses_known"] is False and "SAC-70" not in [i["card"] for i in d["items"]] and "fora do registro" in next(s["reason"] for s in d["sources"] if s["house"] == "demo-loose") and fits(d)   # membro sem sessão dona: a casa sai sem medida
         elif check == "hist-torn":   # o que não se lê é contado, na casa dele; o resto fica
-            ran("SAC-1", [500]); ran("SAC-2", [400], cyc=HUB_); ok = src(hi())[C_] == ("measured", 1, None, None); n = 0
+            ran("SAC-60", [500], raw="{"); old = os.path.join(CYC, "SAC-60.json"); ok0 = src(hi())[C_][2] == 1; os.utime(old, (NOW - 15 * D,) * 2); ok0 = ok0 and src(hi())[C_] == ("measured", 0, None, None); os.unlink(old)   # o ilegível velho não esconde o total
+            ran("SAC-1", [500]); ran("SAC-2", [400], cyc=HUB_); ok = ok0 and src(hi())[C_] == ("measured", 1, None, None); n = 0
             for kw in (dict(raw="{"), dict(at="ontem"), dict(at="2026-12-01T10:00:00"), dict(stages={"collect": "x"}), dict(schema="v2"), dict(card="SAC-9"), dict(path="trivial", stages={"refine": {"done_at": iso(NOW)}}), dict(at=iso(NOW + 9000))): n += 1; ran(f"SAC-{50 + n}", [100], **kw); d = hi(); ok = ok and src(d)[C_] == ("degraded", None, n, None) and mv(d) == [("SAC-2", H_, "collect", "refine"), ("SAC-1", C_, "collect", "refine")] and src(d)[H_] == ("measured", 1, None, None) and fits(d)
             shutil.rmtree(CYC); open(CYC, "w").close(); d = hi(); ok = ok and src(d)[C_] == NONE and "não pôde ser lida" in next(s["reason"] for s in d["sources"] if s["house"] == C_) and d["houses_known"] is False; os.unlink(CYC)
             held[0] = (None, "x"); d = hi(); ok = ok and d["houses_known"] is False and set(src(d)) == {C_} and fits(d); keep = W.project; W.project = None; d = hi(); W.project = keep; ok = ok and d["sources"] == [] and d["houses_known"] is False and fits(d)
         elif check == "hist-wip":   # a faixa é a do pulso, com as variáveis e a recusa dele
-            t = open(pulse_sh, encoding="utf-8").read(); a, b = (int(re.search(rf'(?m)^WIP_{n}_DEFAULT="(\d+)"$', t).group(1)) for n in ("WARN", "CAP")); w = lambda: tuple(hi()["wip"].values()); ok = w() == ("measured", a + 1, b) and fits(hi()); bad = ("unmeasured", None, None)
+            t = open(pulse_sh, encoding="utf-8").read(); a, b = (int((re.search(rf'(?m)^WIP_{n}_DEFAULT="(\d+)"$', t) or re.search("(0)", "0")).group(1)) for n in ("WARN", "CAP")); w = lambda: tuple(hi()["wip"].values()); ok = w() == ("measured", a + 1, b) and fits(hi()); bad = ("unmeasured", None, None)
             os.environ["BATON_WIP_CAP"] = str(b + 4); ok = ok and w() == ("measured", a + 1, b + 4); os.environ["BATON_WIP_WARN"] = str(b + 5); ok = ok and w() == bad and fits(hi()); os.environ["BATON_WIP_WARN"] = "0"; ok = ok and w() == bad; [os.environ.pop(k) for k in ("BATON_WIP_WARN", "BATON_WIP_CAP")]
             W.BATON_PULSE = none; ok = ok and w() == bad; W.BATON_PULSE = os.path.join(root, "p.sh"); open(W.BATON_PULSE, "w").write(t.replace(f'WIP_CAP_DEFAULT="{b}"', f'WIP_CAP_DEFAULT="{b + 1}"')); ok = ok and w() == ("measured", a + 1, b + 1)
         else:   # hist-route: só com --operator; na demo e sem ele é a rota desconhecida, e nada é lido; a sig igual responde curto
@@ -91820,16 +91826,21 @@ hist-moves~scene_work.py~places.ran.get((cycles.folder(home), ref), ref)~ref
 hist-moves~scene_work.py~return {"rev": hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()[:32], "as_of": pulse~return {"rev": hashlib.sha256(json.dumps([out, now], sort_keys=True).encode()).hexdigest()[:32], "as_of": pulse
 hist-homes~scene_work.py~        mine = homes if ref.startswith("KG-") else [~        mine = [
 hist-homes~scene_work.py~cycles.of([ref], stations.get(ref))[0]~cycles.of([ref], None)[0]
-hist-homes~scene_work.py~            houses[home]["doubt"] += 1~            pass
+hist-homes~scene_work.py~                houses[home]["doubt"] += 1~                pass
+hist-homes~scene_work.py~any(at >= since for home in homes for~any(True for home in homes for
+hist-homes~scene_work.py~ and cycles.loose == []~
+hist-homes~scene_work.py~                for home in sorted(cycles.loose or ())]~                for home in ()]
+hist-homes~scene_work.py~            if os.path.realpath(home) not in known and any(~            if any(
 hist-homes~scene_work.py~"unmeasured" if home not in kept else "degraded"~"degraded"
 hist-homes~scene_work.py~"sem ciclo gravado" if home not in kept else ""~""
-hist-torn~scene_work.py~                houses[home]["torn"] += 1~                pass
+hist-torn~scene_work.py~                houses[home]["torn"] += _touched~                _touched
+hist-torn~scene_work.py~ref + ".json")) >= since   # o velho~ref + ".json")) >= 0   # o velho
 hist-torn~scene_work.py~found is None or any(at > now + pulse.CLOCK_SKEW_S for _, _, at in found)~found is None
 hist-torn~scene_work.py~    if path is None or not set(state["stages"]) <= set(CYCLE_PATHS[path]):~    if path is None:
 hist-torn~scene_work.py~            if at is None:\n                return None~            if at is None:\n                continue
 hist-torn~scene_work.py~return when.timestamp() if when.tzinfo else None~return when.timestamp()
 hist-torn~scene_work.py~                self.shut.add(home)~                pass
-hist-torn~scene_work.py~"houses_known": not cycles.blind~"houses_known": True
+hist-torn~scene_work.py~"houses_known": not cycles.blind and~"houses_known": True and
 hist-torn~scene_work.py~out = {"houses_known": False,~out = {"houses_known": True,
 hist-torn~scene_work.py~"total": None if why else h["total"]~"total": h["total"]
 hist-wip~scene_work.py~int(warn) + 1 if good~int(warn) if good

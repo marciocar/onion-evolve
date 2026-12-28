@@ -395,6 +395,27 @@ def members_whole(core):
         return False
 
 
+def loose_homes(core, homes):
+    """Os checkouts do members.yaml com ciclo gravado que não estão em `homes`: membro sem sessão dona não sai no registro de posse.
+    O ciclo deles não se lê aqui; quem usa a lista diz que falta. None se o members.yaml não se lê."""
+    try:
+        data = scene_lint.load_yaml(os.path.join(core.checkout, "docs/evolution/federation/members.yaml"))
+        paths = {str(m.get("local_path") or "") for m in data["members"] if isinstance(m, dict)}
+    except Exception:  # noqa: BLE001  (como no members_whole)
+        return None
+    found, known = set(), {os.path.realpath(home) for home in homes}
+    for path in sorted(p for p in paths if p.startswith("/")):
+        try:
+            home = main_checkout(path)
+            if os.path.realpath(home) not in known and any(n.endswith(".json") for n in os.listdir(os.path.join(home, ".claude", "sessions", "_cycle"))):
+                found.add(home)
+        except FileNotFoundError:
+            continue
+        except OSError:
+            found.add(path)
+    return sorted(found)
+
+
 def owned_repos(owners, seats):
     """{posto: [nomes de cada repo dele]}: os repos sem posto cuja sessão dona registrada tem um. Dona ambígua não vale."""
     own, by_name = {}, {name.lower(): name for name in seats}
@@ -442,7 +463,7 @@ def _safe_log(path, now):
 
 
 def read_slow(core, now=None):
-    """O que não cabe num pedido: {"at", "paths", "homes", "owners", "local", "logs"}. Cada parte que falha sai None."""
+    """O que não cabe num pedido: {"at", "paths", "homes", "loose", "owners", "local", "logs"}. Cada parte que falha sai None."""
     now = now if now is not None else time.time()
     if not core.common:
         return {"at": now, "paths": None, "local": None, "logs": {}}
@@ -451,7 +472,8 @@ def read_slow(core, now=None):
     known = {**(paths or {}), core.repo: core.checkout}
     raw = _run([sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
-    return {"at": now, "paths": paths, "homes": {repo: main_checkout(path) for repo, path in known.items()}, "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
+    homes = {repo: main_checkout(path) for repo, path in known.items()}
+    return {"at": now, "paths": paths, "homes": homes, "loose": loose_homes(core, homes.values()), "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
             "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
 
 
@@ -568,6 +590,7 @@ class CycleHomes:
         if core.checkout:
             self.homes[core.repo] = core.checkout
         self.blind = 0 if whole else 1   # sem o registro inteiro, pode haver casa que não se viu
+        self.loose = slow.get("loose")   # as que têm ciclo e estão fora do registro de posse: não se leem, mas se diz que faltam
         self.shut = set()   # as casas cuja pasta de ciclos existe e não se lê
         for home in set(self.homes.values()):
             try:
@@ -970,6 +993,14 @@ def stage_history(scene, result, reader, now=None, notes=None):
     return {"rev": hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()[:32], "as_of": pulse._iso(now).replace("+00:00", "Z"), **out}
 
 
+def _touched(path):
+    """Quando o motor gravou o arquivo; infinito se não se sabe (conta como lacuna)."""
+    try:
+        return os.stat(path).st_mtime
+    except OSError:
+        return float("inf")
+
+
 def _history(places, listed, now):
     cycles, stations = places.cycles, {i["ref"]: i["station"] for i in listed["items"]}
     houses = {home: {"torn": 0, "doubt": 0, "total": 0} for home in set(cycles.homes.values())}
@@ -977,12 +1008,14 @@ def _history(places, listed, now):
     for ref, homes in cycles.cards.items():
         # o KG-<n> é de cada armazém: em duas casas são dois cards. O id do provider é um card só, e quem escolhe a casa é o CycleHomes.of
         mine = homes if ref.startswith("KG-") else [home for home in homes if cycles.folder(home) == cycles.of([ref], stations.get(ref))[0]]
-        for home in homes if not mine else ():
-            houses[home]["doubt"] += 1
+        # a dúvida só pesa se alguma das cópias mudou na janela: a antiga não esconde o total de hoje
+        if not mine and any(at >= since for home in homes for _, _, at in places.reader.cycles.moves(cycles.folder(home), ref) or [(None, None, now)]):
+            for home in homes:
+                houses[home]["doubt"] += 1
         for home in mine:
             found = places.reader.cycles.moves(cycles.folder(home), ref)
             if found is None or any(at > now + pulse.CLOCK_SKEW_S for _, _, at in found):   # a hora do futuro não é uma mudança que houve
-                houses[home]["torn"] += 1
+                houses[home]["torn"] += _touched(os.path.join(cycles.folder(home), ref + ".json")) >= since   # o velho não teve mudança na janela
                 continue
             card = places.ran.get((cycles.folder(home), ref), ref)   # o ciclo corrido pelo id local é o do card que já subiu
             fresh = [(at, card, home, stage, to) for stage, to, at in found if at >= since]
@@ -998,7 +1031,9 @@ def _history(places, listed, now):
         status = "unmeasured" if home not in kept else "degraded" if why else "measured"
         sources.append({"house": name(home), "status": status, "total": None if why else h["total"], "reason": why,
                         **({"unreadable": h["torn"]} if h["torn"] else {}), **({"ambiguous": h["doubt"]} if h["doubt"] else {})})
-    return {"houses_known": not cycles.blind, "sources": sources,
+    sources += [{"house": name(home), "status": "unmeasured", "total": None, "reason": "tem ciclo gravado e está fora do registro de posse"}
+                for home in sorted(cycles.loose or ())]
+    return {"houses_known": not cycles.blind and cycles.loose == [], "sources": sources,
             "items": [{"card": _clean(card, REF_MAX), "house": name(home), "from": stage, "to": to,
                        "at": _dt.datetime.fromtimestamp(at, _dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")} for at, card, home, stage, to in moves]}
 

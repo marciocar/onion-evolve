@@ -194,7 +194,7 @@
         "rev": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
         "as_of": {"type": "string", "description": "a hora desta leitura", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
         "days": {"type": "integer", "minimum": 1},
-        "houses_known": {"type": "boolean", "description": "false: o registro de posse não se leu inteiro, ou uma pasta de ciclos não se lê, e pode faltar casa ou mudança"},
+        "houses_known": {"type": "boolean", "description": "false: o registro de posse não se leu inteiro, uma pasta de ciclos não se lê, ou há casa com ciclo gravado fora do registro (sai em sources, sem medida); pode faltar casa ou mudança"},
         "sources": {
           "type": "array",
           "description": "uma por casa",
