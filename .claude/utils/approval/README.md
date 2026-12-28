@@ -1,6 +1,7 @@
 # «Pode rodar» — autorização de um toque
 
-A doutrina da autorização que o maestro dá no prompt da sessão. A v1 cobre **só o merge** e é **nível 1**.
+A doutrina da autorização que o maestro dá no prompt da sessão. Ela cobre **dois atos**, o merge e o
+relógio do pulso da batuta (desde 27/12/2026), no **nível 1**.
 Decisão de 18/11/2026, com a ressalva dele: «Opção 1 para começar, mas isso pode virar até 2fa no futuro; eu tenho
 que poder rodar as coisas e me identificar se o nível de segurança exigir». Por isso todo ato carrega um **nível**.
 
@@ -21,6 +22,52 @@ que poder rodar as coisas e me identificar se o nível de segurança exigir». P
    antes do merge.
 
 A recusa sempre cabe em uma linha e diz o que fazer.
+
+## O relógio do pulso (27/12/2026): o segundo ato
+
+Pedido do maestro: executar «sem que um humano tenha que rodar o comando mais (no maximo autorizar)». O ato
+`baton-pulse-timer` tem dois verbos, `install` e `uninstall`, e o executor é o próprio `ops/baton-pulse-timer.sh` (core-only).
+
+1. A sessão roda `bash ops/baton-pulse-timer.sh install --one-touch-request` (core-only). O script faz o ensaio, confere as
+   precondições e só então grava o pedido. A última linha diz o que vai acontecer, o checkout que o relógio vai rodar, se ele substitui o
+   relógio atual, o desfazer e «responda: pode rodar».
+2. O maestro digita `pode rodar`. O hook grava a aprovação e devolve o comando canônico.
+3. A sessão roda o mesmo script com `install --one-touch`. Ele confere a palavra, grava o uso no livro **antes** do
+   efeito, executa o mesmo caminho do `--apply` e prova com um `status` à parte:
+
+| Fim | rc | O que fazer |
+|---|---|---|
+| `PROVADO` | 0 | nada |
+| `PROVADO com medição degradada (rc N)` | 0 | o relógio está ligado: ler o motivo no retrato (`degraded`) e esperar a rodada seguinte, em 10 min; se repetir, curar a causa. Não precisa de outra palavra |
+| `FALHOU` | 1 | ler o motivo, curar e pedir de novo |
+| `DESCONHECIDO` | 3 | medir com o `status` antes de pedir; nunca repetir sozinho |
+
+- **O que a palavra amarra**: a sessão, o ato, o verbo, o repo, o sha256 do script e o sha256 do conteúdo (caminhos, units
+  que o ato grava, o medidor que elas rodam e as units que estavam instaladas).
+- **Se algo mudou depois da palavra**: as precondições vêm antes e recusam **sem gastar** (script ou motor diferente de
+  origin/main, checkout fora da main, mudança não commitada). Passadas elas, conteúdo diferente recusa e **gasta** a
+  palavra; script diferente do que pediu recusa sem gastar, e a palavra só serve ao script do pedido.
+- **Código revisado**: o script e o motor têm de ser os de `origin/main`, byte a byte, no pedido e no uso.
+- **Bancada**: `BPT_*` recusa, salvo com `ONION_BATON_TIMER_TEST=1`, que sai escrito no pedido.
+- **O que ela não amarra**: o que o medidor chama por dentro, e o que entrar na main depois do install. O relógio roda o
+  checkout principal, na versão em que ele estiver.
+- **Um pedido por sessão**, e o livro é um só. O relógio recusa pedir com um merge vivo na fila, e diz qual. O merge
+  segue como era: o pedido dele substitui o do relógio.
+- `--apply` continua existindo, para o terminal do maestro, e continua vetado à sessão.
+- A **palavra com número**, abaixo, é só do merge.
+
+## Como levar outro ato para o «pode rodar»
+
+Um ato por vez, por PR, com a palavra do maestro. O script precisa ter, antes:
+
+1. **Sem root**: nada de `sudo` nem de senha no terminal.
+2. **Ensaio**: sem flag, mostra o que faria e não muda nada; se uma precondição falha, sai com erro.
+3. **Desfazer**: um verbo do próprio script, já exercido.
+4. **Status que prova**: uma leitura à parte, com linha de máquina (`state=…`), que separa «não está» de «não consegui ler».
+
+Depois, no motor: a linha em `ACT_POLICY`, a entrada em `VERB_ACTS` (script, verbos, o texto que o maestro lê e o desfazer) e
+o esquema. No script: `--one-touch-request` e `--one-touch`, iguais aos de origin/main, com o sha256 de tudo o que ele instala, o livro antes do efeito
+e a prova depois. Na bancada: um caso por recusa, cada um com um mutante. Deploy, firewall, segredo e publicação não entram.
 
 ## A palavra com número (25/11/2026): sem o pedido prévio
 
@@ -113,7 +160,7 @@ não controla) fecha isso.
 
 [`act-request.schema.json`](act-request.schema.json) define o **pedido** (`onion.act-request/1`) e a **aprovação**
 (`onion.act-approval/1`). O hash é sha256 do JSON canônico: chaves ordenadas, sem espaços e em UTF-8, no estilo JCS,
-calculado sem o campo `hash`. Ele cobre o alvo (repo, ref completo, sha e PR), o nível, os `approvals_required`, quem
+calculado sem o campo `hash`. Ele cobre o alvo (repo, ref completo, sha e PR; no ato com verbo, repo, verbo e conteúdo), o nível, os `approvals_required`, quem
 pediu, o horário e o `nonce`. O hash da aprovação cobre `expires_at`, os aprovadores e o seu próprio `nonce`.
 
 - `approvals_required: [{role, scope: content|execution, min_level}]`. O **dono da área** aprova o conteúdo, o «o
@@ -149,7 +196,8 @@ mesmo formato: `<estado>/acts/approval-<evento>-<UTC>.log`, cuja última linha �
 
 ## Limites da v1
 
-- Vale para merge de repo da lista fechada (o core e quem declara `owner_session` no `members.yaml`), inclusive o PR
+- Fora do merge, vale só para `install` e `uninstall` do relógio do pulso. Qualquer outro ato é recusado.
+- No merge, vale para repo da lista fechada (o core e quem declara `owner_session` no `members.yaml`), inclusive o PR
   que toca a própria catraca, que antes só saía com `--maestro`. A autorização **substitui o `--maestro` só nisso**:
   não dispensa check, não declara CI inoperante e não abre repo alheio.
 - Desde 2026-11-29 (`D_SESSION_AUTONOMY_GUARD_MERGE_1129`) a palavra é **aceita, não exigida** no PR de guarda da
@@ -157,9 +205,9 @@ mesmo formato: `<estado>/acts/approval-<evento>-<UTC>.log`, cuja última linha �
   origin/main) a sessão mergeia sozinha e deixa o registro no PR para o maestro revisar depois
   (`docs/onion/session-merge-autonomy.md`, core-only).
 - Repo de **outro dono** (cliente) segue recusado **sempre**, mesmo com autorização viva.
-- A palavra vale só para o merge do **repo da própria sessão**: com ela, o core não mergeia repo de outra sessão (o
+- No merge, a palavra vale só para o **repo da própria sessão**: com ela, o core não mergeia repo de outra sessão (o
   `--foreign-repo` é recusado junto). Repo com sessão própria viva tem o PR e o merge feitos por ela; o core só avisa.
-- Com autorização viva **não há auto-rebase**. Se o PR precisar de rebase, ou se o sha mudar, a autorização é gasta e
+- No merge, com autorização viva **não há auto-rebase**. Se o PR precisar de rebase, ou se o sha mudar, a autorização é gasta e
   o executor recusa: «o sha mudou: peça de novo depois do verde». A palavra vale para o ato final (o merge do sha X),
   não para a sequência.
 - Deploy, firewall, segredo e publicação externa ficam **fora** da v1.

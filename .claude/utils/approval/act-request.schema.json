@@ -105,15 +105,37 @@
         },
         "act": {
           "type": "string",
-          "description": "v1: merge. Os atos da vps-ops (tools/acts/<ato>.sh) cabem aqui com o nome do ato. `plan` está DECLARADO e não implementado na v1 (o motor o recusa)."
+          "description": "v1: merge e baton-pulse-timer (verbo install ou uninstall). Os atos da vps-ops (tools/acts/<ato>.sh) cabem aqui com o nome do ato. `plan` está DECLARADO e não implementado na v1 (o motor o recusa)."
         },
         "target": {
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "repo",
-            "ref",
-            "sha"
+            "repo"
+          ],
+          "oneOf": [
+            {
+              "required": [
+                "ref",
+                "sha"
+              ],
+              "not": {
+                "required": [
+                  "verb"
+                ]
+              }
+            },
+            {
+              "required": [
+                "verb",
+                "content_sha256"
+              ],
+              "not": {
+                "required": [
+                  "sha"
+                ]
+              }
+            }
           ],
           "properties": {
             "repo": {
@@ -131,9 +153,17 @@
             "pr": {
               "type": "integer",
               "minimum": 1
+            },
+            "verb": {
+              "type": "string",
+              "description": "ato com verbo: o verbo da lista fechada do motor."
+            },
+            "content_sha256": {
+              "$ref": "#/$defs/sha256",
+              "description": "ato com verbo: sha256 do que o ato instala e do que ele encontra instalado."
             }
           },
-          "description": "NEUTRO: sem hostname, IP nem caminho de máquina. Para o merge, repo + ref completo + sha (+ PR)."
+          "description": "NEUTRO: sem hostname, IP nem caminho de máquina (o caminho local mora só em executor.run e executor.checkout, também cobertos pelo hash). Para o merge, repo + ref completo + sha (+ PR). Para o ato com verbo, repo + verbo + sha256 do conteúdo."
         },
         "level": {
           "$ref": "#/$defs/level"
@@ -196,6 +226,18 @@
                 "type": "string"
               },
               "description": "os argumentos do ato, sem segredo"
+            },
+            "checkout": {
+              "type": "string",
+              "description": "ato com verbo: o checkout que o ato põe para rodar (ou que roda hoje, ao desligar), mostrado ao maestro antes da palavra."
+            },
+            "replaces": {
+              "type": "boolean",
+              "description": "ato com verbo: há peça instalada que o ato substitui."
+            },
+            "bench": {
+              "type": "boolean",
+              "description": "pedido feito com a marca de bancada; sai escrito na linha que pede a palavra."
             }
           }
         },
