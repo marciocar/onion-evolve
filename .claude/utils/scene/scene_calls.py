@@ -86,8 +86,8 @@ WAIT_WHAT = {
 WAIT_SANDBOX = "Quer a sua licença para algo que a área isolada (sandbox) dela não deixa. O que é, só a própria sessão mostra."
 WAIT_MAYBE_OVER = "Há um registro de pedido, mas a lista de sessões não confirma que ela espera: ele pode já ter sido atendido."
 WAIT_OLD_CAUSE = "Ela espera você, mas o motivo vem de um registro que pode ser de um pedido anterior."
-WAIT_OPTIONS = [{"label": "Sim", "effect": "A sessão faz a ação que pediu e segue o trabalho. O terminal pode oferecer também um «sim» que vale "
-                                    "para sempre: ele grava uma regra. Se quer liberar só desta vez, escolha o «sim» simples."},
+WAIT_OPTIONS = [{"label": "Sim", "effect": "A sessão faz a ação que pediu e segue o trabalho. O terminal pode oferecer também um «sim» que "
+                                    "libera mais do que esta ação, às vezes para sempre. Se quer liberar só desta vez, escolha o «sim» simples."},
                 {"label": "Não", "effect": "A ação não é feita, e você pode dizer à sessão o que fazer no lugar."}]
 LIVE_STATUS = ("busy", "waiting", "idle", "shell")   # shell: parada no prompt, com comando dela em segundo plano (visto em 2026-12-27)
 BG_ENDED = ("done", "failed", "stopped")

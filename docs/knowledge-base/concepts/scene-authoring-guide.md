@@ -552,8 +552,9 @@ Só na visão do operador, e só na sessão desta máquina. As cinco chaves vêm
 - **`why`** é a ressalva, e com ela nunca há `options`. São dois casos, e os dois pedem um registro de pedido:
   - a lista não confirma a espera (nem `waiting` nem `blocked`: `busy`, `shell` ou um estado novo): o pedido pode já ter sido atendido;
   - a lista confirma a espera, mas não o motivo: o do registro pode ser de um pedido anterior.
-- **O «sim» que vale para sempre.** O terminal pode oferecê-lo, e o texto do «Sim» avisa: para um comando, ele grava uma regra
-  no repo ([documentação das permissões](https://code.claude.com/docs/en/permissions)). Para edição de arquivo, vale até o fim da sessão.
+- **O «sim» que libera mais do que a ação.** O terminal pode oferecê-lo, e o texto do «Sim» avisa: para um comando, ele grava uma regra
+  no repo ([documentação das permissões](https://code.claude.com/docs/en/permissions)). Para edição de arquivo, vale até o fim da sessão;
+  em alguns pedidos ele troca a sessão para o modo automático.
 - **`where`** diz onde responder: no terminal da sessão ou, para a de fundo, no painel do `claude agents`, abrindo a sessão
   com a seta para a direita (a resposta escrita na prévia do painel não atende um pedido de licença). Leva o nome do repo, nunca
   a pasta nem o id; sem nome confiável (o `..` que um submódulo pode dar), diz só «no terminal da sessão». Com duas sessões no mesmo repo, o nome da sessão está no `label`.

@@ -89985,7 +89985,7 @@ elif check.startswith("wait-"):   # o que a sessão espera, explicado (KG-vps-86
     if check == "wait-permission":   # licença: uma frase, o efeito do sim e o do não, e onde responder
         w = one("permission prompt"); ok = w.get("kind") == "permission" and 0 < len(w["what"]) <= 200 and "licença" in w["what"] and [o["label"] for o in w["options"]] == ["Sim", "Não"] and "faz a ação" in w["options"][0]["effect"] and "não é feita" in w["options"][1]["effect"] and w["why"] is None and w["where"] == "no terminal da sessão demo-hub"
     elif check == "wait-forever":   # o «sim» que grava regra é avisado, e o simples é apontado
-        e = one("permission prompt")["options"][0]["effect"]; ok = all(x in e for x in ("para sempre", "grava uma regra", "só desta vez", "«sim» simples"))
+        e = one("permission prompt")["options"][0]["effect"]; ok = all(x in e for x in ("libera mais do que esta ação", "para sempre", "só desta vez", "«sim» simples"))
     elif check == "wait-sandbox":   # a licença da área isolada tem frase própria
         w = one("sandbox request"); ok = w.get("kind") == "permission" and "isolada" in w["what"] and len(w["options"]) == 2
     elif check == "wait-question":
@@ -90395,7 +90395,7 @@ session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(pat
 session-public~scene_calls.py~        if operator:~        if True:
 wait-permission~scene_calls.py~WAIT_OPTIONS) if kind == "permission" and not why else None~WAIT_OPTIONS[:1]) if kind == "permission" and not why else None
 wait-permission~scene_calls.py~"effect": "A ação não é feita,~"effect": "A ação é feita,
-wait-forever~scene_calls.py~para sempre: ele grava uma regra.~para sempre.
+wait-forever~scene_calls.py~libera mais do que esta ação, às vezes para sempre.~vale mais.
 wait-shell~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and~WAIT_MAYBE_OVER if row.get("status") == "busy" and
 wait-new-status~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and~WAIT_MAYBE_OVER if row.get("status") in ("busy", "shell") and
 wait-blocked~scene_calls.py~WAIT_MAYBE_OVER if state != "open" and~WAIT_MAYBE_OVER if row.get("status") != "waiting" and
