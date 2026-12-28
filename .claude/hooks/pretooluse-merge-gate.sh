@@ -175,6 +175,14 @@ w=$(sed -n 's/^__ONION_FETCHFORGE__ //p' <<< "$inv" | head -n 1)
 #      config do disco, de antes da gravação) em vez de «alvo MAIN», que nomeava um destino que a linha não pede (SAC-1210)
 w=$(sed -n 's/^__ONION_PUSHSAMELINE__ //p' <<< "$inv" | head -n 1)
 [ -n "$w" ] && deny_ref "o push vem na mesma linha que grava config ($w), e é a config que decide o destino do push: a guarda lê a do disco, de antes da gravação, e não prova para onde ele vai" "Rode a config num comando e o push no seguinte, com o destino por extenso: git push origin <branch>:<branch>."
+# (b5) a linha troca o repositório do git (GIT_DIR, --git-dir e afins) e o destino do push ou do fetch só se conhece na hora
+w=$(sed -n 's/^__ONION_REPOSWITCH__ force=[01] :: //p' <<< "$inv" | head -n 1)
+case "$w" in
+  '') ;;
+  *"este fetch vai"*) deny_ref "$w" "Escreva o refspec por extenso: git fetch origin <branch>." ;;
+  *"este pull vai"*) deny_ref "$w" "Escreva o refspec por extenso: git pull origin <branch>." ;;
+  *) deny_ref "$w" "Escreva a branch por extenso: git push origin <branch>:<branch>." ;;
+esac
 # (c) git push não-force com alvo main
 why=$(sed -n 's/^__ONION_PUSHWHY__ //p' <<< "$inv" | head -n 1)
 [ -n "$why" ] && why="; ${why}; para publicar a branch de trabalho, diga o destino: git push origin <branch>:<branch>"

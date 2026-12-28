@@ -181,6 +181,8 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
     fora do repo (`~/.local/state/onion/baton/golden-ledger.tsv`: hora, sessão, hook, ferramenta, comando redigido).
     Não se libera: segredo (`pretooluse-env-guard.sh`), o estado da batuta e os recibos do ciclo (seria estender o
     próprio prazo ou forjar a prova), o subagente e o `permissions.deny` do harness, que nenhum hook sobrepõe.
+    **Só com papel `source`:** o papel é o que o `onion-version.sh` diz do repo da sessão, e ele lê repo sem carimbo como
+    `source`. Com carimbo adopted, hub ou standalone ela fica inerte, e papel que não se lê conta como não sendo `source`.
     **Teto declarado:** é camada de conformidade, não fronteira de segurança. A sessão roda com o mesmo usuário Unix
     que guarda a concessão, e uma escrita que a guarda textual não reconhece (por exemplo, `python3 -c` sobre o
     `grants.tsv`) forja ou estende a dourada, e com ela a liberação inteira. A promessa de não liberar o estado da

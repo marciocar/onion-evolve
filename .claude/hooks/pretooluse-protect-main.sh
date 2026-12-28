@@ -128,6 +128,12 @@ if grep -qE '(^|[[:space:]])(--force([[:space:]]|$)|--mirror([[:space:]]|$)|-[a-
   echo "GUARDA-PRETOOLUSE: comando com forma de force-push (-f, --force, refspec com + ou --mirror) que NÃO pode ser analisado com certeza — reescreva sem eval, nome de comando em variável ou xargs. Force-push reescreve a história do remoto em qualquer branch; se for deliberado, o maestro roda fora da sessão." >&2
   exit 2
 fi
+# force-push cujo destino só se conhece na hora, numa linha que troca o repositório do git → FECHADO
+w=$(sed -n 's/^__ONION_REPOSWITCH__ force=1 :: //p' <<< "$inv" | head -n 1)
+if [ -n "$w" ]; then
+  echo "GUARDA-PRETOOLUSE: force-push negado: $w. Escreva a branch por extenso: git push --force-with-lease origin <branch>:<branch>. Se for deliberado, o maestro roda fora da sessão." >&2
+  exit 2
+fi
 push_lines=$(printf '%s\n' "$inv" | grep -E '^git[[:space:]]+push([[:space:]]|$)' || true)
 [ -z "$push_lines" ] && exit 0
 # FORÇA DURA EM QUALQUER BRANCH (desde 2026-11-24, fix/deny-field-notes-1124). A linha canônica diz `--force` para
