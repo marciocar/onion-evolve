@@ -2,7 +2,8 @@
 branch: fix/push-judge-note-owner
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: d94e1137a3247d78b1d4a577bcf0cfb1c9ac52fd2708baf2e8b660928239b814
+reviewed_code_sha256: 31cf199ec54fdb46e77f5d0c87720c3821cb12ff6dfca20cedae7f0247272623
 reviewed_head: d87c063240cc631155c21e6f9a89f0e4ee9cad98
 findings_total: 2
 findings_real: 2
