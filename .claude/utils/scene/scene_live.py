@@ -7,9 +7,9 @@ só no scene_server.py com --operator e só com página aberta (ASLEEP_S sem nin
               tempo. O 304 confirma a leitura anterior e não gasta a cota. Só o 200 com PR mudado relê os abertos e os merges das 24 h
               daquele repo. A cada FULL_S a leitura é completa, sem ETag: o 304 fala da lista de mexidos, não da de abertos;
   card        o tm.sh toca ${XDG_STATE_HOME:-~/.local/state}/onion/tm/changed quando muda um card; com o arquivo novo, os cards são
-              relidos pelo mesmo `tm.sh item.list` do pulso, mais o armazém local, no máximo uma vez a cada CARDS_GAP_S. O aviso só
+              relidos pelo mesmo `tm.sh item.list` do pulso, mais os armazéns locais, no máximo uma vez a cada CARDS_GAP_S. O aviso só
               conhece o que mudou por esta máquina: enquanto alguém pede a lista única (/api/work/cards), o provider é relido também sem
-              aviso, a cada CARDS_EVERY_S. Aí o armazém local fica de fora: o SlowCache do scene_work.py já o lê.
+              aviso, a cada CARDS_EVERY_S. Aí os armazéns locais ficam de fora: o SlowCache do scene_work.py já os lê.
 
 As regras:
   - conta o mesmo que o scene_work.py: todo PR aberto, com rascunho e robô, e o merge das 24 h na main. Lista que o teto cortou sai
@@ -239,14 +239,16 @@ class Cards:
         jobs = {name: ["bash", tm, "item.list", *args, "--limit", limit] for name, args in CARD_LISTS}
         data = {"at": self.clock()}   # a hora de antes de ler: o que mudar durante a leitura não está garantido nela
         if noticed:
-            jobs["local"], data["local_at"] = [sys.executable, "-I", "-B", work.QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], data["at"]
+            jobs["local"], data["local_at"] = work.pending_cmd(), data["at"]
         else:   # a leitura do armazém segue a do último aviso, com a hora dela
-            data.update({k: (self.data or {}).get(k) for k in ("local", "local_at")})
+            data.update({k: (self.data or {}).get(k) for k in ("local", "local_at", "stores")})
         for name, cmd in jobs.items():
             rc, text = self.run(cmd, self.core.checkout, TM_TIMEOUT)
             data[name] = work.parse_cards(text, today) if rc == 0 else None
             if data[name] is None:
                 raise Failed()
+        if noticed:   # o aviso não diz de que repo veio; armazém que não se lê sai None, e não derruba os outros
+            data["stores"] = self.core.stores(today, lambda cmd: next((text for rc, text in [self.run(cmd, self.core.checkout, TM_TIMEOUT)] if rc == 0), None))
         return data
 
     def step(self, routine=False):

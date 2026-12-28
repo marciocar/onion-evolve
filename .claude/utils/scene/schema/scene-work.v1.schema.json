@@ -101,7 +101,7 @@
             "type": "object",
             "required": ["id", "status", "as_of"],
             "properties": {
-              "id": {"type": "string", "enum": ["linear", "clickup", "provider", "kg", "seats", "cycle"]},
+              "id": {"type": "string", "description": "kg é o armazém local do core; kg:<repo>, o de cada outro repo desta máquina; kg:*, quando nem a lista deles se leu", "maxLength": 200, "pattern": "^(linear|clickup|provider|kg|kg:.+|seats|cycle)$"},
               "status": {"type": "string", "enum": ["measured", "degraded", "stale", "unmeasured"]},
               "as_of": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
               "unreadable": {"type": "integer", "minimum": 1, "description": "só na fonte cycle, e só se houver: quantos cards da lista têm ciclo gravado que não se lê"},
@@ -115,7 +115,8 @@
             "type": "object",
             "required": ["ref", "title", "state", "priority", "station", "since", "url"],
             "properties": {
-              "ref": {"type": "string", "maxLength": 200},
+              "ref": {"type": "string", "description": "único na lista: o id do provider, KG-<n> do core, ou <repo>/KG-<n> do armazém de outro repo", "maxLength": 200},
+              "store": {"type": "string", "description": "opcional: o repo do armazém, só no card local que não é do core", "maxLength": 200},
               "title": {"type": "string", "maxLength": 300},
               "state": {"type": "string", "enum": ["in_progress", "ready", "waiting"]},
               "priority": {"type": ["integer", "null"], "minimum": 0},

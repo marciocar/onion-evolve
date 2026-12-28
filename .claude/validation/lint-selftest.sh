@@ -90509,7 +90509,7 @@ _family run_scene_selftests
 run_scene_work_selftests() {
   echo ""
   echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744); o estado da sessão pela lista viva, em segundos (KG-vps-746)"
-  # selftest-covers: .claude/utils/scene/scene_work.py .claude/validation/engineer-cycle.sh .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/task-manager/work_now.py .claude/utils/orchestration/session-liveness.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/validation/engineer-cycle.sh .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/task-manager/quota-fallback.py .claude/utils/task-manager/work_now.py .claude/utils/orchestration/session-liveness.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
   if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
@@ -90550,7 +90550,12 @@ fed = os.path.join(R["demo-core"], "docs/evolution/federation"); os.makedirs(fed
 open(os.path.join(fed, "members.yaml"), "w").write("members:\n" + "".join(
     f"  - id: {n}\n    kind: adopter\n    owner_session: {n}\n    remote: github.com/dono/{n}\n    local_path: {R[n]}\n" for n in ("demo-hub", "demo-ops", "demo-curation")))
 pend = os.path.join(root, "pending.json"); W.QUOTA_FALLBACK = os.path.join(root, "qf.py")
-open(W.QUOTA_FALLBACK, "w").write(f"import sys\nassert sys.argv[1:] == ['none', 'py', '/dev/null', 'local.pending']\nprint(open({pend!r}).read())\n")
+open(W.QUOTA_FALLBACK, "w").write(f"import os, sys\nassert sys.argv[1:] == ['none', 'py', '/dev/null', 'local.pending']\nat = os.environ.get('TM_LOCAL_ROOT')\nif at: open({root!r} + '/stores.log', 'a').write(os.path.basename(at) + '\\n')\nprint(open(at + '/pending.json' if at else {pend!r}).read())\n")
+# os armazéns dos outros repos: uma pasta por repo, ao lado da do core
+TML = os.path.join(root, "state", "onion", "tm-local")
+def store_of(name, cards, raw=None):
+    os.makedirs(os.path.join(TML, name, "store", "cards"), exist_ok=True); p = os.path.join(TML, name, "pending.json"); open(p + ".tmp", "w").write(raw if raw is not None else json.dumps({"issues": cards, "unreadable": []})); os.replace(p + ".tmp", p)
+def store_reads(): return open(os.path.join(root, "stores.log")).read().split() if os.path.exists(os.path.join(root, "stores.log")) else []
 def card(n, title, state="backlog", prio=0, **kw):
     return dict({"id": f"uuid-{n}", "identifier": n, "title": title, "priority": prio, "state": {"type": state}, "createdAt": iso(NOW - 9000) if state != "started" else None,
                  "startedAt": iso(NOW - 500) if state == "started" else None, "dueDate": None, "description": ""}, **kw)
@@ -91265,6 +91270,33 @@ elif check.startswith(("list-", "hist-")):   # a lista única dos cards abertos 
         while d["total"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
         ok = first < 0.8 and d["total"] == 12 and set(h.RequestHandlerClass.live.threads) == {"cards"} and asked() == []
         if first >= 0.8: print(f"primeiro pedido: {first:.2f} s")
+    elif check.startswith("list-stores"):   # os KG-<n> dos outros repos desta máquina, um armazém por repo
+        HB, OP, defs = "demo-hub-aaaaaaaa", "demo-ops-bbbbbbbb", json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8"))["$defs"]
+        def fits(d): return scene_lint.shape_errors(d, defs["card_list"]) == [] and len({i["ref"] for i in d["items"]}) == len(d["items"]) and len(srcs(d)) == len(d["sources"])
+        def look(): reread(); return ls()
+        store_of(HB, [card("KG-1", "sem dono no título"), card("KG-2", "[core] subiu", delivery_uuid="uuid-SAC-3"), card("KG-3", "fechado", "completed")]); store_of(OP, [card("KG-1", "[core] do ops", "started")])
+        if check == "list-stores":   # todos entram, cada KG-1 com a origem; o que subiu sai uma vez; o fechado não sai; o que não mudou não é relido
+            store_of(os.path.basename(rd.core.stores.own()), [card("KG-70", "o do core não entra duas vezes")]); d = look(); b = by(d); ok = len(d["items"]) == d["total"] == 14 and {"KG-1", "demo-hub/KG-1", "demo-ops/KG-1"} == {x for x in b if "KG-" in x} and fits(d)
+            ok = ok and b["demo-hub/KG-1"]["store"] == "demo-hub" and "store" not in b["KG-1"] and b["demo-hub/KG-1"]["title"] == "sem dono no título" and b["demo-ops/KG-1"]["state"] == "in_progress" and b["KG-1"]["title"] == "[demo-hub] local"
+            ok = ok and b["demo-hub/KG-1"]["station"] == b["KG-1"]["station"] != b["SAC-1"]["station"] == b["demo-ops/KG-1"]["station"] and srcs(d)["kg:demo-hub"] == srcs(d)["kg:demo-ops"] == ("measured", iso(NOW)) and sorted(store_reads()) == [HB, OP]
+            store_of(HB, []); store_of("demo-novo-cccccccc", [card("KG-1", "nasceu agora")]); e = look(); c = by(e); ok = ok and "demo-hub/KG-1" not in c and "demo-novo/KG-1" in c and e["total"] == 14 and sorted(store_reads()) == [HB, HB, "demo-novo-cccccccc", OP]
+            store_of("demo-ops-dddddddd", [card("KG-1", "outro clone")]); store_of("demo-core-eeeeeeee", [card("KG-1", "clone do core")]); store_of("solta", [card("KG-1", "não é armazém")]); e = look(); c = {x for x in by(e) if "KG-" in x}
+            ok = ok and c == {"KG-1", "demo-novo/KG-1", OP + "/KG-1", "demo-ops-dddddddd/KG-1", "demo-core-eeeeeeee/KG-1"} and fits(e)
+        elif check == "list-stores-fail":   # o armazém que não se lê é dito e não derruba os outros; lido antes, segue com a última boa
+            store_of(OP, [], raw="{"); d = look(); ok = srcs(d)["kg:demo-ops"] == ("unmeasured", None) and srcs(d)["kg:demo-hub"][0] == srcs(d)["kg"][0] == "measured" and "demo-hub/KG-1" in by(d) and "KG-1" in by(d) and d["total"] is None and fits(d)
+            store_of(OP, [card("KG-1", "voltou")]); d = look(); ok = ok and d["total"] == 14 and "demo-ops/KG-1" in by(d); os.chmod(os.path.join(TML, OP, "store", "cards"), 0); d = look(); os.chmod(os.path.join(TML, OP, "store", "cards"), 0o755)
+            ok = ok and srcs(d)["kg:demo-ops"] == ("degraded", iso(NOW)) and "demo-ops/KG-1" in by(d) and d["total"] is None; ok = ok and look()["total"] == 14
+            os.chmod(TML, 0); d = look(); rd.good.clear(); e = look(); os.chmod(TML, 0o755); ok = ok and srcs(d)["kg:demo-hub"][0] == srcs(d)["kg:demo-ops"][0] == "degraded" and d["total"] is None and srcs(e)["kg:*"] == ("unmeasured", None) and e["total"] is None and "SAC-1" in by(e) and fits(e)
+        elif check == "list-stores-cycle":   # o ciclo e a declaração do KG-1 de um repo são só do card dele
+            def ran(home, ref, n): c = os.path.join(R[home], ".claude", "sessions", "_cycle"); os.makedirs(c, exist_ok=True); open(os.path.join(c, ref + ".json"), "w").write(json.dumps({"card": ref, "path": "full", "receipt_policy": "required", "stages": {x: {"done_at": "x"} for x in W.CYCLE_PATHS["full"][:n]}}))
+            def stages(d): return {i["ref"]: i["stage"] for i in d["items"] if "stage" in i}
+            full = W.CYCLE_PATHS["full"]; ran("demo-hub", "KG-1", 2); ran("demo-hub", "KG-2", 4); d = look(); ok = stages(d) == {"demo-hub/KG-1": full[2], "SAC-3": full[4]}
+            ran("demo-core", "KG-1", 1); ran("demo-core", "KG-2", 3); d = look(); ok = ok and stages(d) == {"demo-hub/KG-1": full[2], "KG-1": full[1], "SAC-3": full[4], "SAC-2": full[3]} and fits(d)
+            fake({"main": [proc(HUB, "busy", "demo-hub")]}); says("KG-1", repo="demo-hub"); b = by(look()); ok = ok and (b["demo-hub/KG-1"]["state"], b["KG-1"]["state"], b["demo-hub/KG-1"]["since"]) == ("in_progress", "ready", iso(NOW - 600))
+        else:   # list-stores-own: a pasta do core sai da mesma regra do quota-fallback.py
+            real = os.path.join(os.path.dirname(pulse_sh), "..", "utils", "task-manager", "quota-fallback.py"); odd = os.path.join(root, "nome com espaço"); os.makedirs(odd); git(odd, "init", "-q")
+            code = "import importlib.util as u, sys; s = u.spec_from_file_location('q', sys.argv[1]); m = u.module_from_spec(s); s.loader.exec_module(m); print(m.root_dir())"
+            ok = all(subprocess.run([sys.executable, "-I", "-B", "-c", code, real], cwd=p, capture_output=True, text=True, check=True).stdout.strip() == W.Core(p).stores.own() for p in (R["demo-core"], odd)); os.environ["TM_LOCAL_ROOT"] = "/x/y"; ok = ok and W.Core(odd).stores.own() == "/x/y"
     elif check == "list-poll":   # o pedido acorda a leitura do provider e nunca espera por ela; sem --operator e na demo, o provider não é tocado
         tmdir, ran_ = os.path.join(R["demo-core"], ".claude/utils/task-manager"), os.path.join(root, "tm.ran"); os.makedirs(tmdir)
         open(os.path.join(tmdir, "tm.sh"), "w").write(f"touch '{ran_}'; sleep 1.5\ncase \"$*\" in *started*) echo '" + json.dumps({"issues": [card("SAC-90", "[core] novo", "started")]}) + "' ;; *) echo '{\"issues\": []}' ;; esac\n")
@@ -91590,6 +91622,10 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
             store([card("X-2", "[core] pronto", "started")]); go(59); a = tmruns(); go(1); d, r, s = ls(); ok = ok and (a, tmruns()) == (2, 4) and r == {"X-2", "K-1"} and d["items"][0]["state"] == "in_progress" and s["as_of"] == iso(NOW + 60)
             store([t9], cut=True); go(60); d, r, s = ls(); ok = ok and d["truncated"] is True and d["total"] is None and s["status"] == "degraded"
             local([card("K-2", "[demo-hub] outro")]); store([t9]); notice(NOW); go(60); ok = ok and "K-2" in ls()[1]; at = cr.data["local_at"]; go(60); ok = ok and "K-2" in ls()[1] and cr.data["local_at"] == at == clock[0] - 60   # o do último aviso segue, com a hora dele
+        elif check == "ev-list-stores":   # o aviso, que qualquer repo dá, relê os armazéns de todos; a leitura sem aviso os deixa como estão
+            store_of("demo-hub-aaaaaaaa", [card("KG-1", "um")]); store([t9]); notice(NOW); cr.step(); d, r, _ = ls(); ok = "demo-hub/KG-1" in r and "K-1" in r
+            store_of("demo-hub-aaaaaaaa", [card("KG-2", "dois")]); go(60); n = len(store_reads()); ok = ok and "demo-hub/KG-1" in ls()[1]; notice(NOW + 1); go(60); r = ls()[1]; ok = ok and "demo-hub/KG-2" in r and "demo-hub/KG-1" not in r and (n, len(store_reads())) == (1, 2)
+            store_of("demo-hub-aaaaaaaa", [], raw="{"); store([card("X-8", "[core] novo", "started")]); notice(NOW + 2); go(60); d, r, _ = ls(); ok = ok and {"X-8", "demo-hub/KG-2"} <= r and d["total"] is None
         elif check == "ev-list-fail":   # falhou: fica a última boa com a hora dela; a espera cresce, e a boa seguinte a devolve a 60 s
             store([t9]); cr.step(True); os.unlink(lists); go(60); waits = []
             for _ in range(5): waits.append(cr.due - ticks[0]); n = tmruns(); go(waits[-1] - 1); ok = tmruns() == n; go(1); waits[-1] = waits[-1] if ok and tmruns() == n + 1 else None
@@ -91729,10 +91765,10 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-poll list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route hist-moves hist-homes hist-torn hist-wip hist-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
+              list-all list-off list-fails list-fast list-stores list-stores-fail list-stores-cycle list-stores-own list-poll list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route hist-moves hist-homes hist-torn hist-wip hist-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
-              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-list-fresh ev-list-fail ev-list-newest ev-list-asleep ev-list-close ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
+              ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-list-fresh ev-list-stores ev-list-fail ev-list-newest ev-list-asleep ev-list-close ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
     if out="$(_kw_run "${sc}" "${kw_c}")"; then record_pass "scene_work: ${kw_c}"
     else record_fail "scene_work: ${kw_c}" "$(_emit "${out}" | tail -3)"; fi
     _kw_run "${sb}/clean/scene" "${kw_c}" >/dev/null || kw_ctl="${kw_ctl} ${kw_c}"
@@ -92028,6 +92064,31 @@ ev-list-asleep~scene_live.py~            if time.monotonic() - asked() < ASLEEP_
 ev-list-asleep~scene_live.py~        if name not in self.threads and ~        if 
 ev-list-close~scene_live.py~        self.run.close()\n~
 ev-list-close~scene_live.py~            self._kill(proc)\n            proc.communicate()~            proc.kill()\n            proc.communicate()
+list-stores~scene_work.py~            if os.path.realpath(path) == own:~            if False:
+list-stores~scene_work.py~            if self.memo.get(name, (None,))[0] != key:~            if True:
+list-stores~scene_work.py~            if self.memo.get(name, (None,))[0] != key:~            if name not in self.memo:
+list-stores~scene_work.py~if STORE.fullmatch(e.name) and ~if 
+list-stores~scene_work.py~                rows[c["ref"], repo, name] = c\n                away[c["ref"], repo, name]~                rows[c["ref"], core.repo] = c\n                away[c["ref"], core.repo]
+list-stores~scene_work.py~                rows[c["ref"], repo, name] = c\n                away[c["ref"], repo, name]~                rows[c["ref"], repo] = c\n                away[c["ref"], repo]
+list-stores~scene_work.py~f"{shown}/{c['ref']}"~c["ref"]
+list-stores~scene_work.py~repo if many.count(repo) == 1 else name~repo
+list-stores~scene_work.py~            if twin := next((marks[u] for u in c["uuids"] if u in marks), None):~            if twin := None:
+list-stores~scene_work.py~            elif not c["closed"]:\n                rows[c["ref"], repo~            else:\n                rows[c["ref"], repo
+list-stores~scene_work.py~        if house and not card["owners"]:~        if False:
+list-stores-fail~scene_work.py~                if part is None:\n                    continue~                if part is None:\n                    return None
+list-stores-fail~scene_work.py~                if part is None:\n                    continue~                if part is None:\n                    found.pop(name)\n                    continue
+list-stores-fail~scene_work.py~ and all(whole for _, whole in more)~
+list-stores-fail~scene_work.py~        except OSError:\n            return None\n        own~        except OSError:\n            return {}\n        own
+list-stores-fail~scene_work.py~        [_list_source(_clean(f"kg:{shown}", REF_MAX), [(at, part)] if part else [], 1, bad, now)~        [_list_source(_clean(f"kg:{shown}", REF_MAX), [(at, part)] if part else [], 1, False, now)
+list-stores-cycle~scene_work.py~            cycles.taken.add((cycles.homes.get(repo), c["ref"]))\n~
+list-stores-cycle~scene_work.py~cycles.at(*key[1::-1]) if house else ~
+list-stores-cycle~scene_work.py~ for r, repo in others if repo in (None, core.repo))~ for r, repo in others)
+list-stores-cycle~scene_work.py~places.of({key[:2]} ~places.of({(key[0], core.repo)} 
+list-stores-own~scene_work.py~os.path.realpath(self.core.common).encode()~self.core.checkout.encode()
+list-stores-own~scene_work.py~re.sub(r"[^A-Za-z0-9._-]", "_", self.core.repo or "")~(self.core.repo or "")
+ev-list-stores~scene_live.py~        if noticed:   # o aviso não diz~        if not self.data:   # o aviso não diz
+ev-list-stores~scene_live.py~        if noticed:   # o aviso não diz~        if True:   # o aviso não diz
+ev-list-stores~scene_work.py~, stores=fresh_local["stores"])~)
 list-poll~scene_server.py~                    work_reader.live.want_list()~                    pass
 list-poll~scene_server.py~                    work_reader.live.want_list()~                    work_reader.live.cards_reader.step(True)
 list-poll~scene_server.py~scene_work.Reader(repo) if operator and not demo else None~scene_work.Reader(repo) if not demo else None

@@ -103,6 +103,7 @@ EXPIRED = "a última leitura já não vale, e a nova não terminou"
 LIVE_SLACK = 120.0            # a leitura do GitHub só cede à do pulso ou do git quando esta é mais nova por mais que isto: a hora do
                               # censo é a do fim dele, e o repo pode ter sido lido bem antes
 CARD_SLACK = 30.0             # o mesmo para o cache de card: o teto do `tm.sh item.list` no pulso
+STORE = re.compile(r"(.+)-[0-9a-f]{8}", re.ASCII)   # a pasta que o quota-fallback.py dá ao armazém de cada repo: <repo>-<8 do sha256 do git common dir>
 LABELS_SHOWN = 8              # rótulos sem posto nomeados no motivo
 
 # As quatro linhas abaixo são as do baton-pulse.sh, letra por letra; a bancada compara. Mudou lá, muda aqui no mesmo PR.
@@ -208,6 +209,7 @@ class Core:
         self.checkout = os.path.realpath(os.path.dirname(self.common)) if self.common else None
         self.repo = os.path.basename(self.checkout) if self.checkout else None
         self.slug = slug_of(self.checkout) if self.checkout else None
+        self.stores = Stores(self)
 
     def cache(self, name):
         """O caminho que o baton-pulse.sh dá ao cache: <estado>/<name>-<12 do sha256 do git common dir>.json."""
@@ -228,6 +230,67 @@ class Core:
             return True, True
         except (OSError, UnicodeDecodeError, TypeError):   # TypeError: sem checkout
             return True, False
+
+
+class Stores:
+    """Os armazéns de card local dos outros repos desta máquina: as pastas irmãs da do core, as que houver. Quem lê é o mesmo
+    `local.pending`, com TM_LOCAL_ROOT. O armazém em que nenhum arquivo mudou não é relido: cada leitura custa cerca de 1 s de CPU."""
+
+    def __init__(self, core):
+        self.core, self.memo = core, {}
+
+    def own(self):
+        """A pasta do core, pela regra do root_dir() do quota-fallback.py (a bancada compara as duas)."""
+        name = re.sub(r"[^A-Za-z0-9._-]", "_", self.core.repo or "") or "repo"
+        return os.environ.get("TM_LOCAL_ROOT", "").strip() or os.path.join(self.base(), f"{name}-{hashlib.sha256(os.path.realpath(self.core.common).encode()).hexdigest()[:8]}")
+
+    @staticmethod
+    def base():
+        return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "onion", "tm-local")
+
+    @staticmethod
+    def _mark(path):
+        """O que muda quando um card ou a entrega dele muda. OSError se uma pasta existe e não se lê."""
+        seen = []
+        for part in ("", "store", os.path.join("store", "cards"), "delivery"):
+            try:
+                with os.scandir(os.path.join(path, part)) as rows:
+                    seen += [(part, e.name, st.st_ino, st.st_ctime_ns, st.st_size) for e in rows if e.name != ".lock" for st in [e.stat(follow_symlinks=False)]]
+            except FileNotFoundError:
+                if not part:
+                    raise
+        return sorted(seen)
+
+    def __call__(self, today, run):
+        """{pasta: leitura, ou None se aquele armazém não se leu}; None se nem a lista deles se lê. `run` é (comando) -> texto ou None."""
+        try:
+            names = sorted(e.name for e in os.scandir(self.base()) if STORE.fullmatch(e.name) and (e.is_dir() or e.is_symlink()))
+        except FileNotFoundError:
+            return {}
+        except OSError:
+            return None
+        own, found = os.path.realpath(self.own()), {}
+        for name in names:
+            path = os.path.join(self.base(), name)
+            if os.path.realpath(path) == own:
+                continue
+            found[name] = None
+            try:
+                key = today, self._mark(path)   # antes de ler: o que muda no meio pede outra leitura
+            except OSError:
+                continue
+            if self.memo.get(name, (None,))[0] != key:
+                raw = run(["env", f"TM_LOCAL_ROOT={path}", *pending_cmd()])
+                part = parse_cards(raw, today) if raw is not None else None
+                if part is None:
+                    continue
+                self.memo[name] = key, part
+            found[name] = self.memo[name][1]
+        return found
+
+
+def pending_cmd():
+    return [sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"]
 
 
 # ── cards ──
@@ -464,18 +527,18 @@ def _safe_log(path, now):
 
 
 def read_slow(core, now=None):
-    """O que não cabe num pedido: {"at", "paths", "homes", "loose", "owners", "local", "logs"}. Cada parte que falha sai None."""
+    """O que não cabe num pedido: {"at", "paths", "homes", "loose", "owners", "local", "stores", "logs"}. Cada parte que falha sai None."""
     now = now if now is not None else time.time()
     if not core.common:
-        return {"at": now, "paths": None, "local": None, "logs": {}}
+        return {"at": now, "paths": None, "local": None, "stores": None, "logs": {}}
     whole = members_whole(core)   # antes de ler: o arquivo que se estraga no meio não passa por inteiro
     paths, owners = read_registry(core)
     known = {**(paths or {}), core.repo: core.checkout}
-    raw = _run([sys.executable, "-I", "-B", QUOTA_FALLBACK, "none", "py", "/dev/null", "local.pending"], core.checkout, 20)
+    raw = _run(pending_cmd(), core.checkout, 20)
     today = _dt.datetime.fromtimestamp(now, _tz()).strftime("%Y-%m-%d")
     homes = {repo: main_checkout(path) for repo, path in known.items()}
     return {"at": now, "paths": paths, "homes": homes, "loose": loose_homes(core, homes.values()), "members_whole": whole, "owners": owners, "local": parse_cards(raw, today) if raw is not None else None,
-            "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
+            "stores": core.stores(today, lambda cmd: _run(cmd, core.checkout, 20)), "logs": {repo: _safe_log(path, now) for repo, path in known.items()}}
 
 
 class SlowCache:
@@ -593,6 +656,7 @@ class CycleHomes:
         self.blind = 0 if whole else 1   # sem o registro inteiro, pode haver casa que não se viu
         self.lost = slow.get("paths") is None   # o registro de posse não se leu: não dá para dizer quem está fora dele
         self.loose = slow.get("loose")   # as que têm ciclo e estão fora do registro de posse: não se leem, mas se diz que faltam
+        self.taken = set()   # {(casa, KG-<n>)}: o número já é de um card do armazém daquela casa
         self.shut = set()   # as casas cuja pasta de ciclos existe e não se lê
         for home in set(self.homes.values()):
             try:
@@ -621,7 +685,7 @@ class CycleHomes:
         O mesmo vale para o KG-<n> cuja única casa, fora a do core, contradiz o posto.
         O id sai da listagem da pasta: texto de fora nunca vira caminho.
         """
-        found = dict.fromkeys(self.cards.get(refs[0], ()), refs[0])
+        found = {home: refs[0] for home in self.cards.get(refs[0], ()) if (home, refs[0]) not in self.taken}
         if not found:
             found = {home: ref for ref in reversed(refs[1:]) for home in self.cards.get(ref, ()) if home == self.core.checkout}
         # cada armazém numera o KG-<n> por si, e o da lista é o do core: noutra casa, que não a do posto, pode ser outro card
@@ -632,6 +696,11 @@ class CycleHomes:
                 return None, None, True
             found = {home: found[home] for home in mine}
         return next(((self.folder(home), ref, False) for home, ref in found.items()), (None, None, False))
+
+    def at(self, repo, ref):
+        """O mesmo para o card do armazém de outro repo: só a casa dele o numera."""
+        home = self.homes.get(repo)
+        return (self.folder(home), ref, False) if home in self.cards.get(ref, ()) else (None, None, False)
 
 
 class Cycles:
@@ -946,6 +1015,9 @@ def _quick(reader, now):
 def card_list(scene, result, reader, now=None, notes=None):
     """A lista única dos cards abertos (SAC-1696), com ou sem posto e dono: {"rev", "as_of", "sources", "items", "total", "truncated"}.
 
+    Os cards locais são os do armazém do core (fonte `kg`) e os de cada armazém irmão desta máquina (`kg:<repo>`, uma fonte cada). O card
+    do irmão leva o repo no `ref` (`<repo>/KG-<n>`) e em `store`: cada armazém numera por si, e KG-1 há em mais de um.
+
     Usa as leituras que o bloco `work` já faz: aqui nada pergunta ao provider (quem relê é o scene_live.py, em segundo plano). A fonte que falhou segue com a última leitura boa e
     a hora dela, `degraded` (ou `stale`, se velha); sem nenhuma, `unmeasured`. O `total` é null se falta, falhou ou veio em parte
     alguma leitura: nunca um número menor calado. O `rev` não conta a hora de leitura nenhuma. A fonte `seats` diz se o posto se sabe
@@ -1193,8 +1265,10 @@ class Places:
                 pass
         return keys
 
-    def of(self, keys, card):
-        """(postos, `since` da declaração ou None, o posto se sabe?) do card, que responde por qualquer das `keys`."""
+    def of(self, keys, card, house=None):
+        """(postos, `since` da declaração ou None, o posto se sabe?) do card, que responde por qualquer das `keys`.
+
+        `house` é o repo do armazém, quando não é o do core: o card de lá sem dono no título é do posto daquele repo."""
         if self.unsure & keys:
             return [], None, False
         told = [(repo, d["since"]) for key in keys for repo, d in self.told.get(key, {}).items()]
@@ -1202,6 +1276,9 @@ class Places:
             spots = {s for repo, _ in told if repo not in self.remote for s in self.spots.get(repo, ())}
             known = bool(spots) or not (self.unseen or any(repo is None for repo, _ in told))
             return sorted(spots), min(since for _, since in told), known
+        if house and not card["owners"]:
+            spots = sorted(self.spots.get(house, ()))
+            return spots, None, bool(spots) or not (self.unseen or self.reads.bad & {"snapshot", "far-snapshot"})
         homes = {repo for owner in card["owners"] for repo in self.labels.get(owner, ())}
         lost = "far-snapshot" in self.reads.bad and not homes - self.remote   # o dono pode ter posto na máquina que não se leu
         if card["owners"] and (self.reads.everyone() or card["owners"] & self.doubted or lost):
@@ -1209,8 +1286,19 @@ class Places:
         return sorted({s for repo in homes for s in self.spots[repo]}), None, True
 
 
-def _listed(core, provider, parts, every, local, local_at, failed, places, now):
-    """A lista, a partir do que o project() já juntou: os cards das duas fontes sem repetição, e o posto de cada um."""
+def kept_stores(core, reader, slow):
+    """[(pasta, repo, nome à vista, hora, leitura ou None, falhou?)] dos armazéns dos outros repos, cada um com a última leitura boa dele se
+    a de agora faltou; None se nunca se soube quais há. O nome à vista é o do repo, ou a pasta quando dois armazéns o repetem."""
+    at, stores, lost = reader.keep("stores", slow.get("local_at", slow["at"]), slow.get("stores"))
+    if stores is None:
+        return None
+    repos = {name: STORE.fullmatch(name).group(1) for name in stores}
+    many = [core.repo, *repos.values()]
+    return [(name, repo, repo if many.count(repo) == 1 else name, *reader.keep(f"store-{name}", at, None if lost else stores[name])) for name, repo in repos.items()]
+
+
+def _listed(core, provider, parts, every, local, local_at, stores, failed, places, now):
+    """A lista, a partir do que o project() já juntou: os cards das fontes sem repetição, e o posto de cada um."""
     rows, twins, names, items = {}, {}, {}, []
     marks = {u: card_key(c["ref"], core.repo) for c in every for u in c["uuids"]}   # só o id em comum funde: título igual não prova nada
     for c in local["cards"] if local else []:   # o local que já subiu é o do provider, também quando a sessão o declarou pelo id local
@@ -1221,26 +1309,40 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
     for c in every + fresh:   # a lista em andamento vem antes: o card que mudou de faixa entre as duas vale por ela
         if not c["closed"]:
             rows.setdefault(card_key(c["ref"], core.repo), c)
-    cycles, torn, doubt = places.cycles, 0, 0
+    cycles, torn, doubt, away = places.cycles, 0, 0, {}   # away: {chave: (repo, id à vista)} dos cards dos outros armazéns
+    for name, repo, shown, _, part, _ in stores or ():   # cada armazém numera por si: a chave leva a pasta, e o id à vista leva o repo
+        for c in part["cards"] if part else ():
+            cycles.taken.add((cycles.homes.get(repo), c["ref"]))
+            if twin := next((marks[u] for u in c["uuids"] if u in marks), None):
+                names.setdefault(twin, set()).add((c["ref"], repo))
+            elif not c["closed"]:
+                rows[c["ref"], repo, name] = c
+                away[c["ref"], repo, name] = repo, f"{shown}/{c['ref']}"
     for key, c in rows.items():   # o card só declarado, que nenhuma das duas fontes trouxe, não é desta lista
-        stations, told, known = places.of({key} | names.get(key, set()), c)
+        house, ref = away.get(key, (None, c["ref"]))
+        stations, told, known = places.of({key[:2]} | names.get(key, set()), c, house)
         station = stations[0] if len(stations) == 1 else None
-        folder, ran, unsure = cycles.of([key[0], *sorted(ref for ref, _ in names.get(key, ()))], station)   # o ciclo pode ter corrido pelo id local
+        others = sorted(names.get(key, ()))   # o ciclo pode ter corrido pelo id local
+        folder, ran, unsure = cycles.at(*key[1::-1]) if house else cycles.of([key[0], *(r for r, repo in others if repo in (None, core.repo))], station)
+        if not ran and not unsure:
+            folder, ran, _ = next((at for r, repo in others if repo not in (None, core.repo) and (at := cycles.at(repo, r))[1]), (None, None, False))
         stage = places.reader.cycles.stage(folder, ran) if ran else None
-        if ran:
+        if ran and not house:   # o histórico diz a casa num campo próprio: lá o card do outro armazém segue KG-<n>
             places.ran[folder, ran] = c["ref"]
         torn, doubt = torn + (bool(ran) and stage is None), doubt + unsure
-        items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
+        items.append({"ref": _clean(ref, REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
                       "priority": c["priority"], "station": station, "since": told or c["since"], "url": card_url(c["url"], provider),
-                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage[0]} if stage else {}), **({"cycle_closed": True} if stage and stage[1] else {})})
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage[0]} if stage else {}), **({"store": _clean(house, REF_MAX)} if house else {}), **({"cycle_closed": True} if stage and stage[1] else {})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)
+    more = [_list_source("kg:*", [], 1, True, now)] if stores is None else \
+        [_list_source(_clean(f"kg:{shown}", REF_MAX), [(at, part)] if part else [], 1, bad, now) for _, _, shown, at, part, bad in stores]
     cycle = {"id": "cycle", "status": "unmeasured" if not cycles.read else "degraded" if torn or doubt or cycles.blind else "measured",
              "as_of": pulse._iso(now).replace("+00:00", "Z") if cycles.read else None,
              **({"unreadable": torn} if torn else {}), **({"ambiguous": doubt} if doubt else {})}
-    return {"as_of": min((s["as_of"] for s in (main, kg) if s["as_of"]), default=None), "sources": [main, kg, places.reads.source(places.reader), cycle], "items": items,
-            "total": len(items) if main_whole and kg_whole else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
+    return {"as_of": min((s["as_of"] for s in (main, kg, *(s for s, _ in more)) if s["as_of"]), default=None), "sources": [main, kg, *(s for s, _ in more), places.reads.source(places.reader), cycle], "items": items,
+            "total": len(items) if main_whole and kg_whole and all(whole for _, whole in more) else None, "truncated": any(p[3]["truncated"] for p in parts if p[3])}
 
 
 def project(scene, result=None, census=None, now=None, operator=False, demo=False, salt=calls.SALT, reader=None, slow=None, listing=False, notes=None):
@@ -1253,7 +1355,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
     slow, slow_why = (slow, "") if slow is not None else reader.slow()
     slow = slow or {"at": now, "paths": None, "local": None, "logs": {}}
     if reader.live and (fresh_local := reader.live.cards()) and fresh_local["local"] and (slow["local"] is None or fresh_local["local_at"] >= slow["at"]):
-        slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["local_at"])
+        slow = dict(slow, local=fresh_local["local"], local_at=fresh_local["local_at"], stores=fresh_local["stores"])
     local_at, failed = slow.get("local_at", slow["at"]), {}
     if listing:
         local_at, kept, failed["kg"] = reader.keep("local", local_at, slow["local"])
@@ -1323,7 +1425,7 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
             by_seat.setdefault(repo, {"in_progress": [], "ready": []})[c["lane"]].append(c)
     if listing:
         places = Places(scene, result, reader, core, slow, now, notes)
-        listed = _listed(core, reader.provider or "provider", parts, every, local, local_at, failed, places, now)
+        listed = _listed(core, reader.provider or "provider", parts, every, local, local_at, kept_stores(core, reader, slow), failed, places, now)
         return _history(places, listed, now) if listing == "history" else listed
     if local_status != "unmeasured" and card_src["status"] == "unmeasured":   # sobrou só o armazém local
         card_src.update(at=pulse._iso(local_at), age_s=max(0, int(now - local_at)))
