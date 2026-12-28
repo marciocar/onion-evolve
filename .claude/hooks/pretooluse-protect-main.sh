@@ -113,17 +113,22 @@ if clean_destroys_ignored <<< "$inv" \
 fi
 # INANALISÁVEL que cita push → FECHADO: não se prova que não é force-push na main (radar E3, 2026-10-05).
 if printf '%s\n' "$inv" | grep -E '^__ONION_UNANALYZABLE__ merge=[01] main=1 ::' | grep -qE '\bpush\b|updateRef|git/refs'; then
-  echo "GUARDA-PRETOOLUSE: comando que cita push e NÃO pode ser analisado com certeza — reescreva sem eval, nome de comando em variável, xargs ou brace expansion (force-push na main é irreversível)." >&2
+  echo "GUARDA-PRETOOLUSE: comando que cita push e NÃO pode ser analisado com certeza — rode o push num comando só dele, com a branch por extenso (git push origin <branch>:<branch>), sem eval, nome de comando em variável, xargs ou brace expansion (force-push na main é irreversível)." >&2
   exit 2
 fi
 # INANALISÁVEL com FORÇA DURA em qualquer alvo → FECHADO (SAC-551, 2026-11-25): `eval "git push -f origin $B"` saía
-# `main=0` e passava com rc 0, embora a força dura caia em qualquer branch desde 2026-11-24. O lease segue livre.
+# `main=0` e passava com rc 0, embora a força dura caia em qualquer branch desde 2026-11-24. O lease seguia livre; desde
+# 2026-12-28 também cai aqui, e só aqui: por extenso, num comando que se lê, ele passa como sempre.
 # A força se procura só nos tokens DEPOIS do PRIMEIRO `push`, no mesmo segmento: `eval "git push origin $1; tail -f x"`
 # era vetado pelo `-f` do tail (refutador isolado, B2), e o corte guloso no ÚLTIMO `push` escondia a força em
 # `eval "git push -f origin feat/push-$N"` e em `--push-option` (2º refutador isolado).
 # (o juiz lê por here-string: `| grep -q` no fim do pipe fecha cedo e o pipefail reprova com o padrão presente)
 after_push=$(printf '%s\n' "$inv" | sed -n 's/^__ONION_UNANALYZABLE__ [^:]*:: //p' | tr ';&|' '\n\n\n' \
    | sed -n 's/\bpush\b/\x01/;s/^[^\x01]*\x01//p')
+if grep -qE '(^|[[:space:]])--force-[a-z-]+(=[^[:space:]]*)?([[:space:]]|$)' <<< "$after_push"; then
+  echo "GUARDA-PRETOOLUSE: comando com forma de force-push (--force-with-lease ou --force-if-includes) que NÃO pode ser analisado com certeza. Rode o push num comando só dele, com a branch por extenso: git push --force-with-lease origin <branch>:<branch>. Se for deliberado, o maestro roda fora da sessão." >&2
+  exit 2
+fi
 if grep -qE '(^|[[:space:]])(--force([[:space:]]|$)|--mirror([[:space:]]|$)|-[a-eg-z]*f[a-z]*([[:space:]]|$)|\+[^[:space:]])' <<< "$after_push"; then
   echo "GUARDA-PRETOOLUSE: comando com forma de force-push (-f, --force, refspec com + ou --mirror) que NÃO pode ser analisado com certeza — reescreva sem eval, nome de comando em variável ou xargs. Force-push reescreve a história do remoto em qualquer branch; se for deliberado, o maestro roda fora da sessão." >&2
   exit 2
