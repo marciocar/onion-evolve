@@ -91301,6 +91301,9 @@ elif check.startswith(("list-", "hist-")):   # a lista única dos cards abertos 
             m = os.path.join(fed, "members.yaml"); t = open(m, encoding="utf-8").read(); far = os.path.join(root, "demo-loose"); bare = os.path.join(root, "demo-bare"); os.makedirs(box_of(bare)); ran("SAC-70", [500], cyc=box_of(far))
             open(m, "w", encoding="utf-8").write(t + "".join(f"  - id: {n}\n    kind: adopter\n    local_path: {p}\n" for n, p in (("demo-loose", far), ("demo-bare", bare), ("demo-gone", none)))); reread(); d = hi()
             ok = ok and src(d).get("demo-loose") == NONE and len(d["sources"]) == len(src(d)) == len(R) + 1 and not {"demo-bare", "demo-gone"} & set(src(d)) and d["houses_known"] is False and "SAC-70" not in [i["card"] for i in d["items"]] and "fora do registro" in next(s["reason"] for s in d["sources"] if s["house"] == "demo-loose") and fits(d)   # membro sem sessão dona: a casa sai sem medida
+            good = held[0][0]; held[0] = (dict(good, paths=None), ""); d = hi(); ok = ok and "não se leu" in next(s["reason"] for s in d["sources"] if s["house"] == "demo-loose"); held[0] = ({k: v for k, v in good.items() if k != "loose"}, ""); d = hi(); ok = ok and d["houses_known"] is False and "demo-loose" not in src(d)
+            shut = os.path.join(root, "demo-shut"); os.makedirs(os.path.dirname(box_of(shut))); open(box_of(shut), "w").close(); open(m, "w", encoding="utf-8").write(t + "".join(f"  - id: {n}\n    kind: adopter\n    local_path: {p}\n" for n, p in (("demo-loose", "/home/outra-pessoa/demo-loose"), ("demo-shut", shut), ("demo-shut-b", shut + "/")))); reread(); d = hi()
+            ok = ok and src(d).get("demo-loose") == src(d).get("demo-shut") == NONE and len(d["sources"]) == len(src(d)) == len(R) + 2 and fits(d)   # escrito com a pasta de outro usuário; pasta de ciclos que não se lê, uma vez só
         elif check == "hist-torn":   # o que não se lê é contado, na casa dele; o resto fica
             ran("SAC-60", [500], raw="{"); old = os.path.join(CYC, "SAC-60.json"); ok0 = src(hi())[C_][2] == 1; os.utime(old, (NOW - 15 * D,) * 2); ok0 = ok0 and src(hi())[C_] == ("measured", 0, None, None); os.unlink(old)   # o ilegível velho não esconde o total
             ran("SAC-1", [500]); ran("SAC-2", [400], cyc=HUB_); ok = ok0 and src(hi())[C_] == ("measured", 1, None, None); n = 0
@@ -91756,6 +91759,10 @@ hist-homes~scene_work.py~cycles.of([ref], stations.get(ref))[0]~cycles.of([ref],
 hist-homes~scene_work.py~                houses[home]["doubt"] += 1~                pass
 hist-homes~scene_work.py~any(at >= since for home in homes for~any(True for home in homes for
 hist-homes~scene_work.py~ and cycles.loose == []~
+hist-homes~scene_work.py~ and cycles.loose == []~ and not cycles.loose
+hist-homes~scene_work.py~            found.add(home)\n    return~            continue\n    return
+hist-homes~scene_work.py~lambda _: mine, p) for~lambda _: _[0], p) for
+hist-homes~scene_work.py~"o registro de posse não se leu" if cycles.lost else ~
 hist-homes~scene_work.py~                for home in sorted(cycles.loose or ())]~                for home in ()]
 hist-homes~scene_work.py~            if os.path.realpath(home) not in known and any(~            if any(
 hist-homes~scene_work.py~"unmeasured" if home not in kept else "degraded"~"degraded"
