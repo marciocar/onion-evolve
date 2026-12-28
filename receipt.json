@@ -1,0 +1,147 @@
+{
+ "commit": "0fc04cfe974d5ffb2eb6ef009b4c86d6eab41e07",
+ "complete": false,
+ "end": "2026-12-28T13:16:59Z",
+ "env": "env-i",
+ "families": {
+  "baton_pulse": [
+   790,
+   0,
+   0
+  ],
+  "bench_tmp_root": [
+   11,
+   0,
+   0
+  ],
+  "capability": [
+   11,
+   0,
+   0
+  ],
+  "core_only_role": [
+   3,
+   0,
+   0
+  ],
+  "cycle_map": [
+   12,
+   0,
+   0
+  ],
+  "door_mini": [
+   13,
+   0,
+   0
+  ],
+  "fixtures": [
+   171,
+   0,
+   0
+  ],
+  "harness_inventory": [
+   8,
+   0,
+   0
+  ],
+  "heavy_args": [
+   47,
+   0,
+   0
+  ],
+  "lint_hard_file": [
+   7,
+   0,
+   0
+  ],
+  "mutant_positive_control": [
+   7,
+   0,
+   0
+  ],
+  "postmerge_writer": [
+   48,
+   0,
+   0
+  ],
+  "preflight_families": [
+   107,
+   0,
+   0
+  ],
+  "selftest_outcomes": [
+   6,
+   0,
+   0
+  ],
+  "session_signal": [
+   131,
+   0,
+   0
+  ],
+  "shard_plan": [
+   15,
+   0,
+   0
+  ],
+  "shared_startup": [
+   6,
+   0,
+   0
+  ],
+  "shell_pipefail_robustness": [
+   13,
+   0,
+   0
+  ],
+  "sweep_fixtures": [
+   5,
+   0,
+   0
+  ],
+  "task_manager_quota_fallback": [
+   2,
+   0,
+   0
+  ]
+ },
+ "jobs": "15",
+ "load_max": "26.26",
+ "log_sha256": "4f1aa17b4264174f21bb08b7cea1d16f50f23a39ca2c16be0731939326c73ff8",
+ "log_total": [
+  1413,
+  0,
+  0
+ ],
+ "machine": "notebook",
+ "over": "orphan_watch,selftest_map_once,two_tier_bench,selftest_lanes,machine_slots,selector_per_file,selftest_selection,selftest_selection_failsafe,selftest_lanes_hermetic",
+ "rc": 0,
+ "read_by": "onion-evolve-notebook",
+ "receipt_sha256": "f24b9bc5d5acc77084b8d95fe2c30507796806b342c31d7804627e385463c5b6",
+ "red_repeats": [],
+ "reds": [],
+ "requested_by": "onion-evolve",
+ "schema": "onion-preflight-receipt/1",
+ "scripts": {
+  ".claude/validation/lint-selftest.sh": "3490f77bb2c755b53390bec7f70a334d7b0324ea1d72823effbf3cac4580764c",
+  "ops/testing/preflight-run.sh": "65c0631250ad11b98692a2e5dcc415f795a668fd4c9c814037e21e16c656e84f"
+ },
+ "selected": "shell_pipefail_robustness,task_manager_quota_fallback,door_mini,fixtures,sweep_fixtures,lint_hard_file,selftest_outcomes,mutant_positive_control,preflight_families,shared_startup,postmerge_writer,shard_plan,harness_inventory,bench_tmp_root,core_only_role,heavy_args,cycle_map,session_signal,baton_pulse,capability",
+ "skips": [],
+ "start": "2026-12-28T12:58:14Z",
+ "state": "limpo",
+ "total": [
+  1413,
+  0,
+  0
+ ],
+ "tree": "735688011649156af2ce8a1d7bc12caff56d1814",
+ "tsv_sha256": "c3b6449378c64e404dba648dae498fe26e8d1a93c7334a5234f64c754237a2c4",
+ "versions": {
+  "bash": "5.2.21(1)-release",
+  "git": "git version 2.43.0",
+  "node": "v22.14.0",
+  "python": "Python 3.15.3",
+  "pyyaml": "6.0.5"
+ }
+}
