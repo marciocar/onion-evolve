@@ -3,7 +3,7 @@ branch: feat/sac-1705-stage-history
 pr: pendente
 date: 2026-12-28
 reviewed_diff_sha256: pendente
-reviewed_head: 5b7e4611c568dcf696af049fff66c92380b2c805
+reviewed_head: f43e0e5e0c8f93458cc04803b40e2f26d9ffe6a7
 findings_total: 12
 findings_real: 12
 findings_blocking: 1
@@ -14,7 +14,7 @@ verdict: FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: "uma leitura isolada, com mandato de refutar, em três rodadas"
-nota: "tokens somam entrada nova, escrita de cache e saída das três rodadas. A 3ª rodada APROVOU o head lido; depois dela só mudou uma frase da KB, que era o 12º achado."
+nota: "tokens somam entrada nova, escrita de cache e saída das três rodadas. A 3ª rodada APROVOU o código; uma conferência curta leu depois a frase da KB, que era o 12º achado, e aprovou o head."
 ---
 
 # Passada adversarial: `feat/sac-1705-stage-history`
@@ -37,6 +37,6 @@ São 35 nos casos do histórico, todos mortos por reprovação, com a cópia lim
 
 ## Limites declarados
 
-- Com `HOME` vazio ou `/`, a casa fora do registro pode não ser achada. O próprio registro já não resolve pasta nesse ambiente.
-- Caminho do registro com barra dupla ou só com a pasta do usuário não é normalizado como no `ownership.sh`. Nenhum caminho atual tem essa forma.
+- Com `HOME` vazio ou `/`, a casa fora do registro pode não ser achada; com ele vazio, o próprio registro também não resolve a pasta. Com `HOME` dentro de outra pasta de usuário (`/home/x/sub`), o caminho que já começa por ele é traduzido de novo (visto por leitura).
+- Caminho com barra dupla, ou só `/home/x/` com barra final, não é normalizado como no `ownership.sh`. Nenhum caminho atual tem essa forma.
 - O motor guarda só o último aceite de cada etapa: a volta de etapa não aparece.
