@@ -122,7 +122,13 @@ O condutor não reescreve o critério; só o chama.
   - a ref local pode estar velha: junção com a ponta nova do remoto recusa até o `git fetch origin`;
   - no `done`, o merge do PR com os pais trocados (a cabeça como 1º pai) ou em fast-forward recusa, também na cabeça rebaseada;
   - o `done` mede a cabeça do PR, não o commit que o squash ou o rebase gravou na integração: código a mais posto ali não é visto;
-  - arquivo com atributo `merge` mexido pelos dois lados só recusa com git anterior ao 2.41 (sem `--attr-source`) ou com o atributo no `info/attributes`, global ou de sistema;
+  - arquivo com `merge=` no `.gitattributes` mexido pelos dois lados vale só quando a mescla de texto puro fecha sem conflito. Se
+    foi o driver ou o `union` que juntou (os dois lados anexando no fim, como no `session-lifecycle.jsonl`), recusa como conflito:
+    rebase e o pre-pr de novo. Com git anterior ao 2.41, ou com o atributo no `info/attributes`, global ou de sistema, recusa sempre;
+  - a cabeça rebaseada se mede só contra a integração: no PR cuja base é outra, código da integração que ainda não está na base passa;
+  - `CYCLE_BASE` que não resolve recusa, mas pode dizer «o código mudou» em vez de «não medi»;
+  - na cabeça rebaseada, `CYCLE_BASE` acima de um commit da branch esconde esse commit: use só o sha que a recusa imprime, e tire a
+    variável depois;
   - driver de merge no git config (local, global ou de sistema) recusa toda junção: rebase, ou desligue o driver;
   - integração declarada só em `gitflow.branch.develop` não viaja no clone: o lint-pr do CI recusa o que o condutor aceita;
   - o lint-pr local, sem `GITHUB_BASE_REF`, não confere a base do PR e não prevê o CI no PR de hotfix;

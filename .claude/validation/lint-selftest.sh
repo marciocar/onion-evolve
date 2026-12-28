@@ -82966,6 +82966,12 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _ec_j28() { _ec_jno 'de antes desta cabeça' "$1" done "${RZ}" "${RZT}" && _ec_jno 'de antes desta cabeça' "$1" done "${RZ}" "${RZ}"; }
   _eccase "cabeça rebaseada que entrou em fast-forward recusa: a integração de antes não se acha (SAC-1519)" \
     "                if bg is None: return None, integration_before(wt, got, base_ref(st))[1]" "                if bg is None: bw = bg = got + '^1'" _ec_j28
+  # (j33) o textconv do git config não entra na identidade do código: com ele, x.sh mostra sempre o mesmo texto e o código a mais some
+  _ec_j33() { local at r=0; at="$("${G[@]}" -C "${sb}/tj" rev-parse --path-format=absolute --git-common-dir)/info/attributes"; mkdir -p "${at%/*}"
+    printf '.claude/validation/x.sh diff=fixo\n' > "${at}"; "${G[@]}" -C "${sb}/tj" config diff.fixo.textconv 'echo fixo; :'
+    { _ec_jno 'o código mudou' "$1" pr "${RC}" "${D1}" && _ec_jno 'o código mudou' "$1" done "${RC}" "${RCM}"; } || r=1
+    rm -f "${at}"; "${G[@]}" -C "${sb}/tj" config --unset diff.fixo.textconv; return "${r}"; }
+  _eccase "textconv do git config não esconde código a mais na cabeça rebaseada (SAC-1519)" "diff --no-ext-diff --no-textconv " "diff --no-ext-diff " _ec_j33
   # (j29) a recusa depois do merge diz o caminho da casa, com o sha da integração de antes; com o PR aberto, não o cita
   _ec_j29() { _ec_jno "rewind SAC-9 pre-pr» e o pre-pr de novo, com CYCLE_BASE=${D1}" "$1" done "${RC}" "${RCM}" \
     && _ec_jno "com CYCLE_BASE=${D1}" "$1" pr "${RC}" "${RCM}" && _ec_jno 'e o pre-pr de novo' "$1" pr "${RC}" "${D1}" && ! grep -q 'CYCLE_BASE' <<< "${JO_OUT}"; }
