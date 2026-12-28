@@ -1,7 +1,7 @@
 {
  "commit": "4bc515313b8abec01382693171715f04660715ce",
  "complete": true,
- "end": "2026-12-28T04:07:35Z",
+ "end": "2026-12-28T12:19:25Z",
  "env": "env-i",
  "families": {
   "a2a_accept": [
@@ -225,8 +225,8 @@
    0
   ],
   "bridge_a2a_inbox": [
-   124,
-   0,
+   122,
+   2,
    0
   ],
   "bridge_hardening": [
@@ -555,9 +555,9 @@
    0
   ],
   "engineer_cycle": [
-   472,
+   474,
    0,
-   1
+   0
   ],
   "env_exposure": [
    66,
@@ -2125,21 +2125,23 @@
    0
   ]
  },
- "jobs": "8",
- "load_max": "37.69",
- "log_sha256": "0ddda5c682e072ad5803d23c38d6c305bc524072b39c6a0b01a62168ad567786",
+ "jobs": "15",
+ "load_max": "36.43",
+ "log_sha256": "7e4e721cf902bfe390180cafcb7971abe921d338344cfe826337ec4e594eb039",
  "log_total": [
   15025,
-  2,
-  2
+  4,
+  1
  ],
  "machine": "notebook",
  "over": "",
  "rc": 1,
- "read_by": "notebook",
- "receipt_sha256": "34adcc7435b1b12be06968eff5e20fa144d381a529ccdeb3025f821a4aa27b11",
+ "read_by": "onion-evolve-notebook",
+ "receipt_sha256": "cf7d88d58b5ac7a31ac4641fce23c7b43b555e342837449cf843dcb1347b07d1",
  "red_repeats": [],
  "reds": [
+  "bridge-a2a-inbox: (a60) verify: inbound/ só atravessável esconde as pastas do glob da conta do serviço → rc 1, nunca o OK de zero pastas",
+  "bridge-a2a-inbox: (a60) verify: inbound/ só atravessável esconde as pastas do glob da conta do serviço → rc 1, nunca o OK de zero pastas (MUT)",
   "hooks-python-isolated: (m) injeção não aplicou",
   "hooks-python-isolated: (m) mutante NÃO morde"
  ],
@@ -2151,18 +2153,17 @@
  },
  "selected": "shell_pipefail_robustness",
  "skips": [
-  "engineer_cycle: SIGHUP no condutor (a bancada roda com o SIGHUP ignorado)",
   "image-bridge: pwsh ausente — sintaxe do .ps1 NÃO conferida aqui (lacuna declarada)"
  ],
- "start": "2026-12-28T02:51:34Z",
+ "start": "2026-12-28T11:27:49Z",
  "state": "limpo",
  "total": [
   15025,
-  2,
-  2
+  4,
+  1
  ],
  "tree": "30a65cb4e9a6e2957d43d1620cd8a42d9cf71c4d",
- "tsv_sha256": "b857b7c435fe612ecdf7c779a189042ef99a64a222b956e1a050fb136314de77",
+ "tsv_sha256": "a025aa6e296d5799da2594041e06d6b73d74cf0d921617c4d0a5585ec98c769a",
  "versions": {
   "bash": "5.2.21(1)-release",
   "git": "git version 2.43.0",
