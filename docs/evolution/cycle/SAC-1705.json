@@ -1,0 +1,83 @@
+{
+ "base": "origin/main",
+ "began_at": "2026-12-28T01:40:31.283Z",
+ "card": "SAC-1705",
+ "code_id": "c345e8854badc47d042bdbf08dff4e2dfd307a12598aea32642e4203c7638fde",
+ "delivery": "pr",
+ "path": "full",
+ "pre_pr_head": "8242025c00ce378c2a32ce983955877b564b50f9",
+ "receipt_policy": "required",
+ "schema": "onion.cycle-stamp/v1",
+ "stages": {
+  "collect": {
+   "done_at": "2026-12-28T01:40:35.959Z",
+   "receipt": null
+  },
+  "pre-pr": {
+   "done_at": "2026-12-28T01:55:48.011Z",
+   "receipt": {
+    "at": "2026-12-28T01:45:56.398144Z",
+    "command": "engineer:pre-pr",
+    "source": "skill"
+   }
+  },
+  "refine": {
+   "done_at": "2026-12-28T01:41:04.812Z",
+   "receipt": {
+    "at": "2026-12-28T01:40:51.437175Z",
+    "command": "product:refine",
+    "source": "skill"
+   }
+  },
+  "start": {
+   "done_at": "2026-12-28T01:41:15.270Z",
+   "receipt": {
+    "at": "2026-12-28T01:41:07.173720Z",
+    "command": "engineer:start",
+    "source": "skill"
+   }
+  },
+  "task": {
+   "done_at": "2026-12-28T01:41:24.071Z",
+   "receipt": {
+    "at": "2026-12-28T01:41:17.181311Z",
+    "command": "product:task",
+    "source": "skill"
+   }
+  },
+  "task-check": {
+   "done_at": "2026-12-28T01:45:54.859Z",
+   "receipt": {
+    "at": "2026-12-28T01:45:41.328813Z",
+    "command": "product:task-check",
+    "source": "skill"
+   }
+  },
+  "validate-task": {
+   "done_at": "2026-12-28T01:41:33.726Z",
+   "receipt": {
+    "at": "2026-12-28T01:41:27.066298Z",
+    "command": "product:validate-task",
+    "source": "skill"
+   }
+  },
+  "work": {
+   "done_at": "2026-12-28T01:45:38.763Z",
+   "phase_receipts": [
+    {
+     "at": "2026-12-28T01:45:32.486767Z",
+     "command": "engineer:work",
+     "phase": 1,
+     "source": "skill",
+     "subtask": "SAC-1710"
+    }
+   ],
+   "receipt": {
+    "at": "2026-12-28T01:45:32.486767Z",
+    "command": "engineer:work",
+    "source": "skill"
+   }
+  }
+ },
+ "target": null
+}
