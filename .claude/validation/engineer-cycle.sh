@@ -689,11 +689,11 @@ def changed(wt, a, b):
     escondia o gitlink trocado."""
     return git(['diff', '--name-only', '--no-renames', '--ignore-submodules=none', a, b], wt)
 
-def integration_before(wt, got, ib):
-    """A ref de origin/<ib> contra a qual o 2º pai de uma junção se mede: (commit-ish, None) ou (None, motivo). Depois do
-    merge do PR, origin/<integração> contém a cabeça `got` e, com ela, tudo o que a branch juntou: qualquer 2º pai sairia
-    «ancestral». Aí vale a integração de ANTES do commit que trouxe a cabeça (o 1º pai dele)."""
-    ref = 'refs/remotes/origin/' + ib
+def integration_before(wt, got, ref):
+    """A integração contra a qual a cabeça `got` se mede: (commit-ish, None) ou (None, motivo). Depois do merge do PR a
+    `ref` contém a cabeça e, com ela, tudo o que a branch juntou: qualquer 2º pai de junção sairia «ancestral», e o código
+    da cabeça rebaseada sairia vazio (SAC-1519). Aí vale a integração de ANTES do commit que trouxe a cabeça (o 1º pai
+    dele). A `ref` que avançou em fast-forward até a cabeça não tem esse commit e não prova nada: recusa."""
     has = lambda c: git(['merge-base', '--is-ancestor', got, c], wt).returncode
     rc = has(ref)
     if rc == 1: return ref, None
@@ -702,16 +702,26 @@ def integration_before(wt, got, ib):
             if has(c) != 0: continue
             if has(c + '^1') == 1: return c + '^1', None
             break
-    return None, f'não medi origin/{ib} de antes desta cabeça (ref ausente, ou a integração já a contém sem commit de merge)'
+    return None, (f'não medi {ref.replace("refs/remotes/", "")} de antes desta cabeça (ref ausente, ou a integração já a contém '
+                  'sem commit de merge)')
 
-def merge_attrs(wt, fields):
+def no_attrs(wt):
+    """As opções do git que tiram o .gitattributes versionado da junção refeita: ela vira mescla de texto pura, e o
+    «merge=» de um arquivo da casa deixa de recusar a junção limpa. A árvore vazia no lugar dele (--attr-source, git
+    2.41+); num git mais velho, [] e o atributo versionado segue recusando. O info/attributes e o arquivo global ou de
+    sistema continuam valendo, e o merge_attrs os acusa."""
+    e = git(['hash-object', '-t', 'tree', '/dev/null'], wt).stdout.strip()
+    opt = ['--attr-source=' + e]
+    return opt if e and git([*opt, 'rev-parse', '--git-dir'], wt).returncode == 0 else []
+
+def merge_attrs(wt, fields, opt):
     """Os caminhos com o atributo merge definido entre os que a junção refeita mesclou por conteúdo (`fields`: a saída -z
-    do merge-tree, com o nome de depois da renomeação). Lê os atributos de onde o merge-tree os leu."""
+    do merge-tree, com o nome de depois da renomeação). Lê os atributos de onde o merge-tree os leu (`opt`, do no_attrs)."""
     paths, i = set(), 2
     while i < len(fields) and fields[i]:
         n = int(fields[i]); paths.update(fields[i + 1:i + 1 + n]); i += n + 3
     if not paths: return []
-    v = git(['check-attr', '-z', 'merge', '--', *sorted(paths)], wt).stdout.split('\0')
+    v = git([*opt, 'check-attr', '-z', 'merge', '--', *sorted(paths)], wt).stdout.split('\0')
     return sorted(paths - {p for p, a in zip(v[0::3], v[2::3]) if a == 'unspecified'})
 
 def junction_delta(card, want, got, wt, gen, dirs, residue, base):
@@ -726,7 +736,7 @@ def junction_delta(card, want, got, wt, gen, dirs, residue, base):
     if rows[-1][1:2] != [want]: return None, f'o HEAD do pre-pr {want[:12]} não está na linha do 1º pai de {got[:12]}'
     ib = integration(wt) or 'main'; tips = []
     for b in [ib] + ([base] if base not in (None, ib) else []):
-        tip, why = integration_before(wt, got, b)
+        tip, why = integration_before(wt, got, 'refs/remotes/origin/' + b)
         if tip is None: return None, why
         tips.append(tip)
     # driver configurado (local, global ou de sistema) reescreve a mescla refeita, e nome reservado («text», «unspecified»)
@@ -736,7 +746,7 @@ def junction_delta(card, want, got, wt, gen, dirs, residue, base):
         return None, (f'há driver de merge no git config ({", ".join(sorted(set(dv.stdout.split(chr(0))) - {""}))}), que pode reproduzir '
                       'edição na junção refeita: faça rebase em vez da junção, ou desligue o driver e avance de novo'
                       if dv.returncode == 0 else 'não medi os drivers de merge do git config')
-    out = set()
+    out, opt = set(), no_attrs(wt)
     for c, p1, *more in rows:
         was, what = p1, f'o commit {c[:12]}, depois do pre-pr,'
         if len(more) > 1: return None, f'a junção {c[:12]} tem mais de dois pais'
@@ -747,10 +757,10 @@ def junction_delta(card, want, got, wt, gen, dirs, residue, base):
                     return None, (f'a junção {c[:12]} traz {more[0][:12]}, que não está na integração '
                                   f'({tip.replace("refs/remotes/", "")}; se já está no remoto, git fetch origin)')
             # merge.default local trocaria a mescla de texto por um driver sem deixar atributo
-            m = git(['-c', 'merge.default=text', 'merge-tree', '--write-tree', '--messages', '-z', p1, more[0]], wt)
-            if m.returncode == 1: return None, f'a junção {c[:12]} teve conflito: a resolução é código que o pre-pr não mediu'
+            m = git([*opt, '-c', 'merge.default=text', 'merge-tree', '--write-tree', '--messages', '-z', p1, more[0]], wt)
+            if m.returncode == 1: return None, f'a junção {c[:12]} teve conflito na mescla de texto puro (o «merge=» do .gitattributes não conta): a resolução é código que o pre-pr não mediu'
             if m.returncode != 0: return None, f'não refiz a junção {c[:12]} (git merge-tree --write-tree, git 2.38+)'
-            fields = m.stdout.split('\0'); was = fields[0]; drv = merge_attrs(wt, fields)
+            fields = m.stdout.split('\0'); was = fields[0]; drv = merge_attrs(wt, fields, opt)
             if drv: return None, (f'a junção {c[:12]} mescla arquivo com o atributo merge definido, e o driver pode reproduzir '
                                   'edição: ' + ', '.join(drv[:5]) + (' …' if len(drv) > 5 else ''))
         d = changed(wt, was, c)
@@ -778,6 +788,17 @@ def descend_delta(card, want, got, wt, br, base=None):
     if d.returncode != 0: return None, 'não medi o delta'
     return only_stamp([x for x in d.stdout.splitlines() if x], wt, br, card)
 
+def way_out(st, wt, got):
+    """O caminho da casa depois da recusa. Com o PR já mesclado a integração contém a cabeça e o pre-pr sairia «nenhum
+    commit além»: ele só mede com CYCLE_BASE na integração de antes do merge."""
+    cmd = f'rode «engineer-cycle.sh rewind {st["card"]} pre-pr» e o pre-pr de novo'
+    ref = base_ref(st)
+    if not got or git(['merge-base', '--is-ancestor', got, ref], wt).returncode != 0: return cmd
+    old = integration_before(wt, got, ref)[0]
+    sha = git(['rev-parse', '--verify', '--quiet', old + '^{commit}'], wt).stdout.strip() if old else ''
+    return cmd + (f', com CYCLE_BASE={sha or "<a integração de antes do merge>"} (o PR já está mesclado: sem ela o pre-pr não acha '
+                  'commit nenhum além da integração)')
+
 def stamp_delta(st, want, got, wt, br, base=None):
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
     o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
@@ -799,7 +820,13 @@ def stamp_delta(st, want, got, wt, br, base=None):
             if not bw or not bg:
                 return None, (f'a cabeça {got[:12]} foi rebaseada depois do pre-pr e não achei o novo ponto de fork com a mesma '
                               'identidade de código (o rebase mudou o código, ou o card ganhou commit)')
-        else: bw = bg = (((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') if push(st) else None) or base_ref(st)
+        else:
+            bw = bg = (((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('base') if push(st) else None) or base_ref(st)
+            if not push(st) and git(['merge-base', '--is-ancestor', got, bg], wt).returncode == 0:
+                # o PR já entrou: contra a integração de agora o código da cabeça sai vazio. Os dois lados se medem contra
+                # a de antes do merge, a mesma que a etapa pr mediu com o PR aberto
+                bw = bg = integration_before(wt, got, bg)[0]
+                if bg is None: return None, integration_before(wt, got, base_ref(st))[1]
         a, b = code_id(wt, want, br, bw), code_id(wt, got, br, bg)
         if not a or not b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e não medi a identidade do código'
         if a != b: return None, f'a cabeça {got[:12]} não descende do HEAD do pre-pr e o código mudou ({a[:12]} → {b[:12]})'
@@ -836,7 +863,7 @@ def code_id(repo, commit, br, base_ref):
           'ex=(":(exclude)${res}" ":(exclude)%s" ":(exclude)docs/knowledge-base/index.md"); '
           'for g in ${ONION_GENERATED}; do ex+=(":(exclude)${g}"); done; '
           'for g in ${ONION_GENERATED_DIRS}; do ex+=(":(exclude)${g%%/}"); done; '
-          'git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-color --ignore-submodules=none --binary -U0 "${base}" "${c}" -- . "${ex[@]}" '
+          'git -c core.abbrev=40 -c diff.noprefix=false diff --no-ext-diff --no-textconv --no-color --ignore-submodules=none --binary -U0 "${base}" "${c}" -- . "${ex[@]}" '
           '| _onion_code_lines | sha256sum | cut -c1-64') % STAMP_DIR
     r = subprocess.run(['bash', '-c', sh, '_', lib, commit, 'docs/evolution/review/' + br.replace('/', '-') + '.md', base_ref],
                        capture_output=True, text=True, cwd=repo)
@@ -1215,7 +1242,7 @@ def measure(st, stage):
             delta, why = stamp_delta(st, want, p.get('headRefOid'), wt, br, p.get('baseRefName') or '')
             if delta is None:
                 raise Refuse(f'a cabeça do PR #{p["number"]} ({(p.get("headRefOid") or "")[:12]}) não é o HEAD medido no pre-pr '
-                             f'({want[:12]}) e não é só carimbo ({why}): rode «engineer-cycle.sh rewind {card} pre-pr» e o pre-pr de novo')
+                             f'({want[:12]}) e não é só carimbo ({why}): {way_out(st, wt, p.get("headRefOid"))}')
             ev.update(pr_head=p.get('headRefOid'), stamp_delta=delta, branch=br)
         return ev
     if stage == 'done':
@@ -1230,7 +1257,7 @@ def measure(st, stage):
         if why:
             raise Refuse(f'o PR #{n} foi mergeado com a cabeça {(v.get("headRefOid") or "")[:12]}, não com o HEAD medido no '
                          f'pre-pr ({want[:12]}): o que entrou não passou pelo pre-pr (nem, no caminho leve, pelo cycle-classify), e o delta não é só carimbo '
-                         f'({why})')
+                         f'({why}). Se o que entrou é seu e está certo, {way_out(st, wt, v.get("headRefOid"))}')
         return {'pr': n, 'merged_at': v.get('mergedAt')}
     raise Unmeasured(f'etapa desconhecida: {stage}')
 

@@ -64,7 +64,9 @@ O condutor não reescreve o critério; só o chama.
    CARIMBO (SAC-732) passa: a cabeça descende do HEAD do pre-pr e o delta toca só o resíduo da branch, as
    projeções do `ONION_GENERATED`/`ONION_GENERATED_DIRS` do `onion-regen-lib.sh` da worktree conduzida
    e o carimbo do ciclo deste card.
-   Junção limpa com `origin/<integração>` depois do pre-pr também passa: o condutor a refaz (`git merge-tree`) e compara a árvore, e recusa conflito, edição própria (inclusive o `merge -s ours`), arquivo mesclado com o atributo `merge` definido e 2º pai fora da integração ou da base do PR; a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) usa a mesma régua.
+   Junção limpa com `origin/<integração>` depois do pre-pr também passa: o condutor a refaz (`git merge-tree`) e compara a árvore, e recusa conflito, edição própria (inclusive o `merge -s ours`), driver de merge na config ou nos atributos do clone e 2º pai fora da integração ou da base do PR; a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos) usa a mesma régua. O `merge=` do `.gitattributes` versionado não conta: a junção se refaz como texto puro.
+   Cabeça **rebaseada** vale com a mesma identidade de código do pre-pr e só carimbo a mais. Com o PR já mesclado (SAC-1519), a medida é contra a integração de antes do merge, o 1º pai do commit que trouxe a cabeça. No squash e no rebase do GitHub a cabeça do PR não entra na integração, e a medida é a mesma do PR aberto.
+   A recusa com o PR já mesclado diz o caminho: `rewind` e o pre-pr de novo com `CYCLE_BASE` na integração de antes do merge.
 4. **Veredito velho não vale.** O comentário de validação ou de verificação tem de ser posterior à
    etapa anterior aceita; o de outro ciclo do mesmo card não conta.
 5. **Conteúdo do card é dado** (R15.2): só se casa com regex, nunca se executa.
@@ -118,11 +120,19 @@ O condutor não reescreve o critério; só o chama.
   - a branch de integração se lê da worktree conduzida (`.onion-version`), que o próprio card pode mudar;
   - sem a ref da integração no clone, a medida cai para `origin/main`;
   - a ref local pode estar velha: junção com a ponta nova do remoto recusa até o `git fetch origin`;
-  - no `done`, o merge do PR com os pais trocados (a cabeça como 1º pai) ou em fast-forward recusa;
-  - arquivo com atributo `merge` mexido pelos dois lados recusa: no core, `lint-selftest.sh` e `session-lifecycle.jsonl`;
+  - no `done`, o merge do PR com os pais trocados (a cabeça como 1º pai) ou em fast-forward recusa, também na cabeça rebaseada;
+  - o `done` mede a cabeça do PR, não o commit que o squash ou o rebase gravou na integração: código a mais posto ali não é visto;
+  - arquivo com `merge=` no `.gitattributes` mexido pelos dois lados vale só quando a mescla de texto puro fecha sem conflito. Se
+    foi o driver ou o `union` que juntou (os dois lados anexando no fim, como no `session-lifecycle.jsonl`), recusa como conflito:
+    rebase e o pre-pr de novo. Com git anterior ao 2.41, ou com o atributo no `info/attributes`, global ou de sistema, recusa sempre;
+  - a cabeça rebaseada se mede só contra a integração: no PR cuja base é outra, código da integração que ainda não está na base passa;
+  - `CYCLE_BASE` que não resolve recusa, mas pode dizer «o código mudou» em vez de «não medi»;
+  - na cabeça rebaseada, `CYCLE_BASE` acima de um commit da branch esconde esse commit: use só o sha que a recusa imprime, e tire a
+    variável depois;
   - driver de merge no git config (local, global ou de sistema) recusa toda junção: rebase, ou desligue o driver;
   - integração declarada só em `gitflow.branch.develop` não viaja no clone: o lint-pr do CI recusa o que o condutor aceita;
   - o lint-pr local, sem `GITHUB_BASE_REF`, não confere a base do PR e não prevê o CI no PR de hotfix;
+  - foto, ou outro gerado do repo, refeita depois do pre-pr só é tolerada se estiver no `ONION_GENERATED` ou no `ONION_GENERATED_DIRS`;
   - conflito recusa mesmo só em projeção gerada; na entrega por push não há PR, e só a integração se confere.
 
 ## 5. O recibo exigido, a etapa work e o carimbo versionado (SAC-709, fatia 2 do SAC-707)
