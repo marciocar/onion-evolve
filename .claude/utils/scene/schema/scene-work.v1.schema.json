@@ -184,6 +184,61 @@
         },
         "total": {"type": ["integer", "null"], "minimum": 0}
       }
+    },
+    "stage_history": {
+      "title": "a resposta de GET /api/work/stages (só com --operator): as mudanças de etapa dos cards, por casa, a mais nova antes",
+      "type": "object",
+      "required": ["rev", "as_of", "days", "houses_known", "sources", "items", "wip"],
+      "additionalProperties": false,
+      "properties": {
+        "rev": {"type": "string", "pattern": "^[0-9a-f]{32}$"},
+        "as_of": {"type": "string", "description": "a hora desta leitura", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
+        "days": {"type": "integer", "minimum": 1},
+        "houses_known": {"type": "boolean", "description": "false: o registro de posse não se leu inteiro, ou uma pasta de ciclos não se lê, e pode faltar casa ou mudança"},
+        "sources": {
+          "type": "array",
+          "description": "uma por casa",
+          "items": {
+            "type": "object",
+            "required": ["house", "status", "total", "reason"],
+            "additionalProperties": false,
+            "properties": {
+              "house": {"type": "string", "maxLength": 200},
+              "status": {"type": "string", "enum": ["measured", "degraded", "unmeasured"]},
+              "total": {"type": ["integer", "null"], "description": "as mudanças da casa na janela; null é «sem medida», nunca zero", "minimum": 0},
+              "reason": {"type": "string"},
+              "unreadable": {"type": "integer", "description": "ciclos gravados que não se leem", "minimum": 1},
+              "ambiguous": {"type": "integer", "description": "cards com ciclo em mais de uma casa, sem posto que decida", "minimum": 1}
+            }
+          }
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["card", "house", "from", "to", "at"],
+            "additionalProperties": false,
+            "properties": {
+              "card": {"type": "string", "description": "o KG-<n> é numerado por casa: a chave é card e house", "maxLength": 200},
+              "house": {"type": "string", "maxLength": 200},
+              "from": {"type": "string", "enum": ["collect", "refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done"]},
+              "to": {"type": ["string", "null"], "description": "null: o ciclo fechou", "enum": ["refine", "start", "task", "validate-task", "work", "task-check", "pre-pr", "pr", "done", null]},
+              "at": {"type": "string", "description": "UTC, ao minuto", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}Z$"}
+            }
+          }
+        },
+        "wip": {
+          "type": "object",
+          "description": "a faixa de cards em andamento por dono, do baton-pulse.sh",
+          "required": ["status", "warn_from", "over_above"],
+          "additionalProperties": false,
+          "properties": {
+            "status": {"type": "string", "enum": ["measured", "unmeasured"]},
+            "warn_from": {"type": ["integer", "null"], "description": "a contagem que já avisa", "minimum": 1},
+            "over_above": {"type": ["integer", "null"], "description": "acima dela, estoura", "minimum": 1}
+          }
+        }
+      }
     }
   }
 }

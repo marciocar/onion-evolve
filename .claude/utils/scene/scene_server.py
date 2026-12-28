@@ -44,9 +44,11 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     não existe: é o 404 de qualquer caminho desconhecido, e nada é lido.
   - /api/work/deliveries[?sig=<rev>] (SAC-1704) traz os PRs mesclados hoje (dia de Brasília) nos repos dos postos, do git desta máquina, sem
     rede. Como a de cima, só existe com --operator; com a sig igual, sai {"same": true, "age_s": N, "ages": {posto: N}}.
+  - /api/work/stages[?sig=<rev>] (SAC-1705) traz as mudanças de etapa dos cards nos últimos 14 dias, por casa, dos ciclos gravados nesta
+    máquina, e a faixa de cards por dono. Como as de cima, só existe com --operator; com a sig igual, sai {"same": true, "as_of": hora}.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
-/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards e /api/work/deliveries (só com --operator); qualquer outro caminho dá 404.
+/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards, /api/work/deliveries e /api/work/stages (só com --operator); qualquer outro caminho dá 404.
 """
 import gzip
 import hashlib
@@ -320,6 +322,12 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                 payload = scene_work.deliveries(scene, state_payload(False, notes), work_reader, now, notes)
                 if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
                     payload = {"same": True, "age_s": scene_work.list_age(payload["measured_at"], now), "ages": {s["station"]: s["age_s"] for s in payload["sources"]}}
+                return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
+            if url.path == "/api/work/stages" and work_reader:
+                now, notes = time.time(), []
+                payload = scene_work.stage_history(scene, state_payload(False, notes), work_reader, now, notes)
+                if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
+                    payload = {"same": True, "as_of": payload["as_of"]}
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

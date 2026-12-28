@@ -91212,7 +91212,7 @@ elif check.startswith("deliv-"):   # as entregas de hoje, dia de Brasília (SAC-
         h, get = serve(operator=True); t0 = time.monotonic(); d = get()
         while d["measured_at"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
         e = get("/api/work/deliveries?sig=" + d["rev"]); ok = ok and d["measured_at"] and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {s["station"] for s in d["sources"]} and scene_lint.shape_errors(d, defs["deliveries"]) == [] and get("/api/work/deliveries?sig=x")["rev"] == d["rev"] and h.RequestHandlerClass.live.threads == [] and asked() == []
-elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
+elif check.startswith(("list-", "hist-")):   # a lista única dos cards abertos (SAC-1696)
     os.environ["TASK_MANAGER_PROVIDER"] = "linear"
     import scene_server
     U = "https://linear.app/x/issue/"
@@ -91272,6 +91272,46 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
         _, raw, get = serve(operator=True); t0 = time.monotonic(); d = get()
         while d["total"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
         e = get("/api/work/cards?sig=" + d["rev"]); f = get("/api/work/cards?sig=x"); ok = ok and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {"linear", "kg", "seats", "cycle"} and e["age_s"] >= 60 and f["rev"] == d["rev"] and len(f["items"]) == 12
+    elif check.startswith("hist-"):   # as mudanças de etapa dos últimos 14 dias (SAC-1705)
+        def box_of(home): return os.path.join(home, ".claude", "sessions", "_cycle")
+        CYC, HUB_, OPS_, full, D, W.BATON_PULSE = box_of(R["demo-core"]), box_of(R["demo-hub"]), box_of(R["demo-ops"]), W.CYCLE_PATHS["full"], 86400, pulse_sh
+        for k in ("BATON_WIP_WARN", "BATON_WIP_CAP"): os.environ.pop(k, None)
+        defs = json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8"))["$defs"]
+        def ran(ref, ages=(), cyc=CYC, raw=None, at=None, **kw):   # ages: há quantos segundos cada etapa da régua foi aceita
+            path = W.CYCLE_PATHS["light" if kw.get("path") == "trivial" else "legacy" if kw.get("receipt_policy", 1) is None else "full"]
+            os.makedirs(cyc, exist_ok=True); p = os.path.join(cyc, ref + ".json"); done = {s: {"done_at": at or iso(NOW - a)[:-1] + ".250Z", "evidence": {"session": "segredo-x"}} for s, a in zip(path, ages)}
+            open(p + ".tmp", "w").write(raw if raw is not None else json.dumps(dict({"card": ref, "path": "full", "worktree": "/segredo-x", "receipt_policy": "required", "stages": done}, **kw))); os.replace(p + ".tmp", p)
+        def hi(now=NOW): rd.judged.clear(); return W.stage_history(scene, state(), rd, now)
+        def mv(d): return [(i["card"], i["house"], i["from"], i["to"]) for i in d["items"]]
+        def src(d): return {s["house"]: (s["status"], s["total"], s.get("unreadable"), s.get("ambiguous")) for s in d["sources"]}
+        def fits(d): return scene_lint.shape_errors(d, defs["stage_history"]) == [] and "segredo" not in json.dumps(d) and root not in json.dumps(d)
+        NONE, C_, H_, O_ = ("unmeasured", None, None, None), "demo-core", "demo-hub", "demo-ops"
+        if check == "hist-moves":   # cada aceite é uma mudança, com a hora dele; o fechado entra; 14 dias e nem um segundo a mais; a mais nova antes
+            ran("SAC-1", [9000, 8000, 7000]); ran("SAC-77", [20 * D, 14 * D + 1, 14 * D - 100, 5000], path="trivial"); ran("SAC-3", [15 * D] * 5 + [600], receipt_policy=None); d = hi()
+            ok = mv(d) == [("SAC-3", C_, "task-check", "pre-pr"), ("SAC-77", C_, "done", None), ("SAC-1", C_, "start", "task"), ("SAC-1", C_, "refine", "start"), ("SAC-1", C_, "collect", "refine"), ("SAC-77", C_, "pr", "done")] and src(d)[C_] == ("measured", 6, None, None) and fits(d) and d["days"] == 14 and d["houses_known"] is True
+            ok = ok and d["items"][0]["at"] == iso(NOW - 600)[:16] + "Z" and d["as_of"] == iso(NOW) and hi(NOW + 60)["rev"] == d["rev"]; ran("SAC-1", [9000, 8000, 7000, 7000]); e = hi(); ok = ok and e["rev"] != d["rev"] and mv(e)[2:4] == [("SAC-1", C_, "task", "validate-task"), ("SAC-1", C_, "start", "task")]   # na mesma hora, a etapa de depois é a mais nova
+            ran("KG-2", [300]); d = hi(); ok = ok and mv(d)[0] == ("SAC-2", C_, "collect", "refine")   # o ciclo corrido pelo id local é o do card que já subiu
+        elif check == "hist-homes":   # a casa de cada card; sem ciclo gravado é sem medida, com ciclo e sem mudança é zero
+            d = hi(); ok = src(d) == {n: NONE for n in R} and d["items"] == [] and fits(d); os.makedirs(OPS_); ok = ok and src(hi())[O_] == NONE
+            ran("SAC-1", [20 * D]); ran("KG-1", [500], cyc=HUB_); ran("KG-1", [400], cyc=OPS_); ran("KG-9", [300], cyc=OPS_); d = hi(); ok = ok and src(d)[C_] == ("measured", 0, None, None) and src(d)[H_][:2] == ("measured", 1) and src(d)["demo-curation"] == NONE and mv(d) == [("KG-9", O_, "collect", "refine"), ("KG-1", O_, "collect", "refine"), ("KG-1", H_, "collect", "refine")]
+            ran("SAC-10", [900]); ran("SAC-10", [800, 700], cyc=HUB_); d = hi(); ok = ok and [m for m in mv(d) if m[0] == "SAC-10"] == [("SAC-10", H_, "refine", "start"), ("SAC-10", H_, "collect", "refine")] and src(d)[C_] == ("measured", 0, None, None)   # em duas casas, vale a do posto
+            ran("SAC-88", [900]); ran("SAC-88", [800], cyc=HUB_); d = hi(); ok = ok and not [m for m in mv(d) if m[0] == "SAC-88"] and src(d)[C_] == ("degraded", None, None, 1) and src(d)[H_] == ("degraded", None, None, 1) and src(d)[O_][0] == "measured" and fits(d)   # o fechado, sem posto que decida, não se adivinha
+        elif check == "hist-torn":   # o que não se lê é contado, na casa dele; o resto fica
+            ran("SAC-1", [500]); ran("SAC-2", [400], cyc=HUB_); ok = src(hi())[C_] == ("measured", 1, None, None); n = 0
+            for kw in (dict(raw="{"), dict(at="ontem"), dict(at="2026-12-01T10:00:00"), dict(stages={"collect": "x"}), dict(schema="v2"), dict(card="SAC-9"), dict(path="trivial", stages={"refine": {"done_at": iso(NOW)}}), dict(at=iso(NOW + 9000))): n += 1; ran(f"SAC-{50 + n}", [100], **kw); d = hi(); ok = ok and src(d)[C_] == ("degraded", None, n, None) and mv(d) == [("SAC-2", H_, "collect", "refine"), ("SAC-1", C_, "collect", "refine")] and src(d)[H_] == ("measured", 1, None, None) and fits(d)
+            shutil.rmtree(CYC); open(CYC, "w").close(); d = hi(); ok = ok and src(d)[C_] == NONE and "não pôde ser lida" in next(s["reason"] for s in d["sources"] if s["house"] == C_) and d["houses_known"] is False; os.unlink(CYC)
+            held[0] = (None, "x"); d = hi(); ok = ok and d["houses_known"] is False and set(src(d)) == {C_} and fits(d); keep = W.project; W.project = None; d = hi(); W.project = keep; ok = ok and d["sources"] == [] and d["houses_known"] is False and fits(d)
+        elif check == "hist-wip":   # a faixa é a do pulso, com as variáveis e a recusa dele
+            t = open(pulse_sh, encoding="utf-8").read(); a, b = (int(re.search(rf'(?m)^WIP_{n}_DEFAULT="(\d+)"$', t).group(1)) for n in ("WARN", "CAP")); w = lambda: tuple(hi()["wip"].values()); ok = w() == ("measured", a + 1, b) and fits(hi()); bad = ("unmeasured", None, None)
+            os.environ["BATON_WIP_CAP"] = str(b + 4); ok = ok and w() == ("measured", a + 1, b + 4); os.environ["BATON_WIP_WARN"] = str(b + 5); ok = ok and w() == bad and fits(hi()); os.environ["BATON_WIP_WARN"] = "0"; ok = ok and w() == bad; [os.environ.pop(k) for k in ("BATON_WIP_WARN", "BATON_WIP_CAP")]
+            W.BATON_PULSE = none; ok = ok and w() == bad; W.BATON_PULSE = os.path.join(root, "p.sh"); open(W.BATON_PULSE, "w").write(t.replace(f'WIP_CAP_DEFAULT="{b}"', f'WIP_CAP_DEFAULT="{b + 1}"')); ok = ok and w() == ("measured", a + 1, b + 1)
+        else:   # hist-route: só com --operator; na demo e sem ele é a rota desconhecida, e nada é lido; a sig igual responde curto
+            ran("SAC-1", [500]); h, raw, get = serve(operator=True); d = get("/api/work/stages")
+            for _ in range(100):
+                if len(d["sources"]) == 4: break
+                time.sleep(0.1); d = get("/api/work/stages")
+            e = get("/api/work/stages?sig=" + d["rev"]); ok = mv(d) == [("SAC-1", C_, "collect", "refine")] and fits(d) and set(e) == {"same", "as_of"} and e["same"] is True and get("/api/work/stages?sig=x")["rev"] == d["rev"]; h.shutdown()
+            for kw in ({}, dict(operator=True, demo=True)): h, raw, get = serve(**kw); ok = ok and raw("/api/work/stages") == raw("/api/work/nada") and b"404" in raw("/api/work/stages")[:20]; h.shutdown()
     elif check.startswith("list-stage"):   # a etapa do ciclo de cada card (SAC-1704)
         def box_of(home): return os.path.join(home, ".claude", "sessions", "_cycle")
         CYC = box_of(R["demo-core"]); full = W.CYCLE_PATHS["full"]
@@ -91640,7 +91680,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
+              list-all list-off list-fails list-fast list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route hist-moves hist-homes hist-torn hist-wip hist-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -91698,6 +91738,32 @@ list-stage-homes~scene_work.py~                self.blind += 1~                p
 list-stage-homes~scene_work.py~self.blind = 0 if whole else 1~self.blind = 0
 list-stage-torn~scene_work.py~"unmeasured" if not cycles.read else ~
 list-stage~scene_work.py~"validate-task", "work", "task-check", "pre-pr", "pr", "done"),~"work", "validate-task", "task-check", "pre-pr", "pr", "done"),
+hist-moves~scene_work.py~HISTORY_DAYS = 14 ~HISTORY_DAYS = 15 
+hist-moves~scene_work.py~ if at >= since]~]
+hist-moves~scene_work.py~(*CYCLE_PATHS[path][1:], None)~(*CYCLE_PATHS[path][1:], "done")
+hist-moves~scene_work.py~            at = _epoch(kept.get("done_at")) if~            at = _epoch(state.get("began_at") or kept.get("done_at")) - 60 if
+hist-moves~scene_work.py~key=lambda m: (m[0], order[m[3]], m[1], m[2])~key=lambda m: (m[0], m[1], m[2])
+hist-moves~scene_work.py~places.ran.get((cycles.folder(home), ref), ref)~ref
+hist-moves~scene_work.py~return {"rev": hashlib.sha256(json.dumps(out, sort_keys=True).encode()).hexdigest()[:32], "as_of": pulse~return {"rev": hashlib.sha256(json.dumps([out, now], sort_keys=True).encode()).hexdigest()[:32], "as_of": pulse
+hist-homes~scene_work.py~        mine = homes if ref.startswith("KG-") else [~        mine = [
+hist-homes~scene_work.py~cycles.of([ref], stations.get(ref))[0]~cycles.of([ref], None)[0]
+hist-homes~scene_work.py~            houses[home]["doubt"] += 1~            pass
+hist-homes~scene_work.py~"unmeasured" if home not in kept else "degraded"~"degraded"
+hist-homes~scene_work.py~"sem ciclo gravado" if home not in kept else ""~""
+hist-torn~scene_work.py~                houses[home]["torn"] += 1~                pass
+hist-torn~scene_work.py~found is None or any(at > now + pulse.CLOCK_SKEW_S for _, _, at in found)~found is None
+hist-torn~scene_work.py~    if path is None or not set(state["stages"]) <= set(CYCLE_PATHS[path]):~    if path is None:
+hist-torn~scene_work.py~            if at is None:\n                return None~            if at is None:\n                continue
+hist-torn~scene_work.py~return when.timestamp() if when.tzinfo else None~return when.timestamp()
+hist-torn~scene_work.py~                self.shut.add(home)~                pass
+hist-torn~scene_work.py~"houses_known": not cycles.blind~"houses_known": True
+hist-torn~scene_work.py~out = {"houses_known": False,~out = {"houses_known": True,
+hist-torn~scene_work.py~"total": None if why else h["total"]~"total": h["total"]
+hist-wip~scene_work.py~int(warn) + 1 if good~int(warn) if good
+hist-wip~scene_work.py~ and int(cap) >= int(warn)~
+hist-wip~scene_work.py~os.environ.get(f"BATON_WIP_{name}") or ~
+hist-wip~scene_work.py~_read(BATON_PULSE)[1].decode("utf-8")~'WIP_WARN_DEFAULT="3"' + chr(10) + 'WIP_CAP_DEFAULT="5"'
+hist-route~scene_server.py~"/api/work/stages" and work_reader:~"/api/work/stages":
 deliv-day~scene_work.py~BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))~BRASILIA = _dt.timezone.utc
 deliv-day~scene_work.py~{known})-([1-9]~[A-Z]+)-([1-9]
 deliv-day~scene_work.py~cited(prefixes, m["title"], m["branch"])~cited(prefixes, m["title"])
