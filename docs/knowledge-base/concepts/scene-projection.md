@@ -327,6 +327,13 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   A forma está em `schema/scene-work.v1.schema.json`, em `$defs.card_list`. A lista é aberta: campo ou fonte nova é aditiva, e quem
   não a conhece a ignora.
 
+  - **Os cards locais de todos os repos da máquina:** a fonte `kg` é o armazém do core. Cada pasta irmã dele em `onion/tm-local/` é o
+    armazém de outro repo e sai como fonte própria, `kg:<repo>`, sem lista fixa: o que nascer entra na leitura seguinte. Cada armazém
+    numera por si, e `KG-1` pode existir em vários: o card de fora do core leva o repo no `ref` (`demo-hub/KG-1`) e em `store`
+    (`demo-hub`), e o do core segue `KG-1`, sem `store`. Se dois armazéns têm o mesmo nome de repo, o nome à vista é o da pasta. O card que já subiu sai uma vez, pelo id do provider.
+    Sem dono no título, o card de fora é do posto do repo do armazém. O ciclo e a declaração de sessão do `KG-1` de um repo valem só para o card dele.
+    Armazém que não se lê segue com a última leitura boa (`degraded`) ou, sem nenhuma, sai `unmeasured`: os outros ficam como estão, e o `total` vira `null`.
+    Se nem a lista de pastas se lê e nunca se leu, a fonte é `kg:*`. O armazém em que nenhum arquivo mudou não é relido. O `/api/state` segue só com o armazém do core.
   - **`state`:** `in_progress` e `ready`, como no `work`, e `waiting`, o card aberto que espera alguém ou uma data (o `work` não o mostra).
   - **`station`:** o posto, com a regra do `/api/state`, também para o card que uma sessão viva declarou. Com dois postos ou mais (dois
     donos, o repo com dois postos, duas sessões) sai `null`, e `stations` traz todos; fora disso, `stations` não sai. O card declarado
@@ -372,7 +379,7 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **`sources[].status`:** `measured`, `degraded`, `stale` ou `unmeasured`, como nos outros blocos. A fonte que falhou segue com a última
     leitura boa deste processo e a hora dela. O `id` do provider é `provider` quando ele não é Linear nem ClickUp. O `as_of` de fora é o da leitura de cards mais velha.
   - **`total`** é `null` quando falta, falhou ou veio em parte alguma leitura; `truncated` diz que o teto cortou a lista do provider.
-  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N, "cycle": N}}`. A hora da leitura não muda a `rev`.
+  - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"linear": N, "kg": N, "seats": N, "cycle": N}}`, com um `kg:<repo>` por armazém de outro repo. A hora da leitura não muda a `rev`.
   - **Leituras:** as mesmas do `work`, mais uma: com a lista pedida nos últimos 2 minutos, o servidor relê os cards do provider em segundo
     plano, uma vez a cada 60 s, pelo mesmo `tm.sh item.list` do pulso (`scene_live.py`, a linha de execução que já atendia o aviso do
     `tm.sh`). O pedido nunca espera por ela. Entre a leitura do servidor e a do pulso, vale a mais nova. A que falha deixa a última boa
