@@ -90281,13 +90281,13 @@ _family run_scene_selftests
 run_scene_work_selftests() {
   echo ""
   echo "▸ scene_work — o trabalho real de cada posto no /api/state: cards, PRs e merges com fonte e idade, total null quando não mediu, e nada na visão pública (KG-vps-744); o estado da sessão pela lista viva, em segundos (KG-vps-746)"
-  # selftest-covers: .claude/utils/scene/scene_work.py .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/task-manager/work_now.py .claude/utils/orchestration/session-liveness.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
+  # selftest-covers: .claude/utils/scene/scene_work.py .claude/validation/engineer-cycle.sh .claude/utils/scene/scene_live.py .claude/utils/task-manager/tm.sh .claude/utils/task-manager/work_now.py .claude/utils/orchestration/session-liveness.sh .claude/utils/scene/schema/scene-work.v1.schema.json .claude/utils/scene/scene_server.py .claude/utils/scene/scene_calls.py .claude/utils/scene/adapter_baton_pulse.py
   local sc="${REPO_ROOT}/.claude/utils/scene" sb out kw_c kw_f kw_a kw_r kw_ctl=""
   if [ ! -f "${sc}/scene_work.py" ]; then record_fail "scene_work" "SUT ausente: ${sc}/scene_work.py"; return; fi
   if ! python3 -I -c 'import yaml' 2>/dev/null; then record_skip "scene_work: PyYAML ausente"; return; fi
   sb="$(TMPDIR=/tmp mktemp -d)"
   cat > "${sb}/work.py" <<'WORKPY'
-import http.server, json, os, re, subprocess, sys, tempfile, threading, time, urllib.request
+import http.server, json, os, re, shutil, subprocess, sys, tempfile, threading, time, urllib.request
 sys.dont_write_bytecode = True
 scdir, check, box, pulse_sh = os.path.abspath(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 sys.path.insert(0, scdir)
@@ -90297,7 +90297,7 @@ none = os.path.join(root, "none")
 os.environ.update(BATON_STATE_DIR=baton, ONION_CALLS_DIR=cdir, XDG_STATE_HOME=os.path.join(root, "state"), SESSION_SIGNAL_HOST="vps", BATON_TZ="UTC",
                   ONION_ASK_DIR=none, ONION_SESSIONS_CMD=none, ONION_SESSION_WAIT_DIR=none, ONION_PRIVATE_OWNERS_FILE=none,
                   GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
-for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"): os.environ.pop(k, None)
+for k in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "CYCLE_STATE_DIR"): os.environ.pop(k, None)
 os.makedirs(baton); os.makedirs(cdir)
 import adapter_baton_pulse as A, scene_calls as C, scene_lint, scene_work as W
 demo = os.path.join(scdir, "demo"); tsv = os.path.join(demo, "pulse-latest.demo.tsv")
@@ -90313,8 +90313,11 @@ def fetched(repo, age=60, where=".git/FETCH_HEAD", line=MAIN, sha=None):
     p = os.path.join(repo, where); os.makedirs(os.path.dirname(p), exist_ok=True); open(p, "w").write(line.format(name=os.path.basename(repo), sha=sha or git(repo, "rev-parse", "refs/remotes/origin/main"))); os.utime(p, (NOW - age, NOW - age))
 def pr(n, title): return f"Merge pull request #{n} from dono/ramo\n\n{title}"
 R = {}
+tpl = os.path.join(box, "repos-tpl")   # montar os quatro repos custa 28 chamadas ao git: o primeiro caso monta, os outros copiam
 for name in ("demo-core", "demo-hub", "demo-ops", "demo-curation"):
+    if os.path.isdir(tpl): R[name] = os.path.join(root, name); shutil.copytree(os.path.join(tpl, name), R[name]); os.utime(os.path.join(R[name], ".git/FETCH_HEAD"), (NOW - 60, NOW - 60)); continue
     R[name] = os.path.join(root, name); os.makedirs(R[name]); git(R[name], "init", "-q"); git(R[name], "config", "core.logAllRefUpdates", "false"); git(R[name], "config", "remote.origin.url", f"https://usuario:segredo@github.com/dono/{name}.git"); commit(R[name], pr(1, "antigo"), 3 * 86400); fetched(R[name])
+if not os.path.isdir(tpl): made = tempfile.mkdtemp(dir=box); [shutil.copytree(R[n], os.path.join(made, n)) for n in R]; os.rename(made, tpl)
 fed = os.path.join(R["demo-core"], "docs/evolution/federation"); os.makedirs(fed)
 open(os.path.join(fed, "members.yaml"), "w").write("members:\n" + "".join(
     f"  - id: {n}\n    kind: adopter\n    owner_session: {n}\n    remote: github.com/dono/{n}\n    local_path: {R[n]}\n" for n in ("demo-hub", "demo-ops", "demo-curation")))
@@ -90935,6 +90938,52 @@ elif check.startswith("dec-") or check == "server-declared":   # o card que a se
             return None
         h, get = serve(operator=True); a = until("undeclared"); cli("set", "SAC-2"); b = until("declared"); cli("clear", "SAC-2"); c = until("undeclared"); cli("set", "SAC-2"); ok = bool(a and b and c) and item(b["work"], "SAC-2", "hub")["state"] == "in_progress" and not shape(b["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
         pub = serve()[1](); ok = ok and "SAC-" not in pub and "declared" not in json.loads(pub)["work"]
+elif check.startswith("deliv-"):   # as entregas de hoje, dia de Brasília (SAC-1704)
+    import scene_server
+    MID = (NOW - 10800) // 86400 * 86400 + 10800; T = MID + 54000   # a meia-noite de Brasília e as 15 h dela: o caso não depende da hora em que roda
+    rd = W.Reader(R["demo-core"]); fake({"main": []}); defs = json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8"))["$defs"]
+    put("backlog-cache", [card("SAC-2", "[core] pronto")]); local([card("KG-vps-7", "[core] local")])
+    def when(repo, msg, at): commit(R[repo], msg, NOW - at)
+    def fresh(age=60, repos=("demo-core", "demo-hub", "demo-ops", "demo-curation")): [fetched(R[r], NOW - T + age) for r in repos]
+    def go(notes=None, now=T):
+        d = W.deliveries(scene, state(), rd, now, notes); bad = scene_lint.shape_errors(d, defs["deliveries"])
+        if bad: print(bad[:2]); sys.exit(1)
+        return d
+    def read(now=T): held = W.read_slow(rd.core, now); rd.slow = lambda: (held, ""); return go(now=now)
+    def post(d, actor): s = next(a["station"] for a in state()["actors"] if a["id"] == actor); return next(x for x in d["sources"] if x["station"] == s)
+    def nums(d): return [i["number"] for i in d["items"]]
+    if check == "deliv-day":   # de meia-noite a meia-noite de Brasília, o mais novo antes, sem o corte de 3 por posto
+        when("demo-hub", pr(10, "de ontem"), MID - 1)
+        for n in (11, 12, 13): when("demo-hub", pr(n, f"feat: entrega UTF-8 {n} (SAC-{n})"), MID + n - 11)
+        when("demo-hub", "Merge pull request #14 from dono/feat/kg-vps-7-ramo\n\nsem card no título\u202e", MID + 90); when("demo-core", "feat: por squash UTF-8 (#15)", MID + 80); fresh(); d = read()
+        ok = nums(d) == [14, 15, 13, 12, 11] and d["total"] == 5 and d["day"] == time.strftime("%Y-%m-%d", time.gmtime(MID)) and d["utc_offset"] == "-03:00" and d["measured_at"] == iso(T) and d["seats_known"] is True
+        ok = ok and d["items"][4] == {"station": post(d, "hub")["station"], "number": 11, "title": "feat: entrega UTF-8 11 (SAC-11)", "at": iso(MID), "url": url("demo-hub", 11), "card": "SAC-11"} and d["items"][0].get("card") == "KG-vps-7" and "card" not in d["items"][1] and "\u202e" not in json.dumps(d, ensure_ascii=False)
+        ok = ok and post(d, "hub") == {"station": post(d, "hub")["station"], "status": "measured", "as_of": iso(T - 60), "age_s": 60, "total": 4, "reason": ""} and post(d, "ops")["total"] == 0
+        fresh(90); e = read(); ok = ok and e["rev"] == d["rev"] and e["sources"] != d["sources"]; when("demo-ops", pr(16, "nova"), MID + 95); fresh(); ok = ok and read()["rev"] != d["rev"]
+    elif check == "deliv-gaps":   # o que falta sai no posto dele, com o total em null, e os itens dos outros ficam
+        when("demo-hub", pr(11, "a"), MID + 5); when("demo-core", "solto de ontem", MID - 5); fresh(); d = read(); ok = d["total"] == 1 and post(d, "core")["total"] == 0
+        fresh(54300); d = read(MID + 600); s = post(d, "ops"); ok = ok and (s["status"], s["total"]) == ("degraded", None) and "dia de hoje" in s["reason"] and d["total"] is None; fresh(54000); ok = ok and post(read(MID + 600), "ops")["total"] == 0   # 00:10 com leitura das 23:55 não é zero; a da meia-noite em ponto já vale
+        when("demo-core", "solto de hoje", MID + 5); fresh(); d = read(); ok = ok and d["total"] is None and nums(d) == [11] and (post(d, "core")["status"], post(d, "core")["total"]) == ("degraded", None) and "sem número" in post(d, "core")["reason"] and post(d, "hub")["total"] == 1
+        fresh(5000, ("demo-hub",)); d = read(); s = post(d, "hub"); ok = ok and (s["status"], s["total"], s["as_of"], s["age_s"]) == ("stale", None, iso(T - 5000), 5000) and nums(d) == [11]
+        git(R["demo-ops"], "update-ref", "-d", "refs/remotes/origin/main"); d = read(); s = post(d, "ops"); ok = ok and (s["status"], s["total"], s["as_of"]) == ("unmeasured", None, None) and "origin/main" in s["reason"]
+        rd.slow = lambda: (None, W.PENDING); d = go(); ok = ok and d["total"] is None and d["measured_at"] is None and d["items"] == [] and {(s["status"], s["total"], s["reason"]) for s in d["sources"]} == {("unmeasured", None, W.PENDING)}
+    elif check == "deliv-seats":   # retrato que não se lê pode esconder posto; falha qualquer nunca é zero; dois clones do mesmo remoto são uma entrega
+        when("demo-hub", pr(11, "a"), MID + 5); fresh(); ok = read()["total"] == 1; d = go([(None, "unmeasured", "")]); ok = ok and d["total"] is None and d["seats_known"] is False and nums(d) == [11]
+        git(R["demo-ops"], "config", "remote.origin.url", "https://github.com/dono/demo-hub.git"); when("demo-ops", pr(11, "a"), MID + 5); fresh(); fetched(R["demo-ops"], NOW - T + 60, line="{sha}\t\tbranch 'main' of https://github.com/dono/demo-hub\n"); d = read(); ok = ok and d["total"] == 1 and d["items"][0]["station"] is None and d["items"][0]["stations"] == sorted([post(d, "hub")["station"], post(d, "ops")["station"]])
+        def boom(*a, **k): raise KeyError("texto-secreto")
+        W.seats_of = boom; d = go(); ok = ok and d["total"] is None and d["sources"] == [] and "secreto" not in json.dumps(d)
+    else:   # deliv-route: só com --operator; sem ele e na demo é a rota desconhecida; sem rede; a sig igual responde curto
+        import urllib.error
+        def serve(**kw):
+            h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, repo=R["demo-core"], **kw); threading.Thread(target=h.serve_forever, daemon=True).start()
+            def get(path="/api/work/deliveries"):
+                try: return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{p}{path}", timeout=20).read())
+                except urllib.error.HTTPError as e: return e.code, e.read()
+            return h, get
+        ok = all(serve(**kw)[1]() == serve(**kw)[1]("/api/work/nada") == (404, b'{"error":"not found"}') for kw in ({}, {"demo": True}, {"demo": True, "operator": True}))
+        h, get = serve(operator=True); t0 = time.monotonic(); d = get()
+        while d["measured_at"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
+        e = get("/api/work/deliveries?sig=" + d["rev"]); ok = ok and d["measured_at"] and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {s["station"] for s in d["sources"]} and scene_lint.shape_errors(d, defs["deliveries"]) == [] and get("/api/work/deliveries?sig=x")["rev"] == d["rev"] and h.RequestHandlerClass.live.threads == [] and asked() == []
 elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
     os.environ["TASK_MANAGER_PROVIDER"] = "linear"
     import scene_server
@@ -90960,7 +91009,7 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
     local([card("KG-1", "[demo-hub] local"), card("KG-2", "[core] subiu", delivery_uuid="uuid-SAC-2"), card("KG-3", "[core] fechado", "completed")]); reread()
     if check == "list-all":   # as duas fontes, todos os abertos, e o que está nas duas sai uma vez
         d = ls(); b = by(d); ok = sorted(b) == sorted(["KG-1", *(f"SAC-{n}" for n in range(1, 12))]) and len(d["items"]) == d["total"] == 12 and d["truncated"] is False and set(d) == {"rev", "as_of", "sources", "items", "total", "truncated"}
-        ok = ok and srcs(d) == {"linear": ("measured", iso(NOW - 60)), "kg": ("measured", iso(NOW)), "seats": ("measured", iso(NOW - 300))} and d["as_of"] == iso(NOW - 60)
+        ok = ok and srcs(d) == {"linear": ("measured", iso(NOW - 60)), "kg": ("measured", iso(NOW)), "seats": ("measured", iso(NOW - 300)), "cycle": ("measured", iso(NOW))} and d["as_of"] == iso(NOW - 60)
         w = run(); seat = {i["ref"]: i["station"] for i in w["items"] if i["kind"] == "card"}; ok = ok and all(b[x]["station"] == seat[x] for x in ("SAC-1", "SAC-2", "KG-1")) and b["SAC-1"]["station"] != b["KG-1"]["station"]
         ok = ok and b["SAC-1"] == {"ref": "SAC-1", "title": "[core] andando", "state": "in_progress", "priority": 1, "station": seat["SAC-1"], "since": iso(NOW - 500), "url": U + "SAC-1"} and (b["SAC-8"]["station"], b["SAC-9"]["station"], b["SAC-8"]["priority"], b["SAC-8"]["state"], b["SAC-8"]["since"]) == (None, None, 0, "ready", None)
         ok = ok and b["SAC-10"]["state"] == "waiting" and b["SAC-10"]["station"] == b["KG-1"]["station"] and b["SAC-11"]["station"] is None and "seat_unmeasured" not in b["SAC-11"] and sorted(b["SAC-11"]["stations"]) == sorted({b["SAC-1"]["station"], b["KG-1"]["station"]}) and [i["ref"] for i in d["items"]][0] == "SAC-1" and "stations" not in b["SAC-1"]
@@ -90994,7 +91043,42 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
         put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")], age=5000); ok = ok and ls()["rev"] != a["rev"]; put("wip-cache", [card("SAC-1", "[core] andando", "started", prio=1, url=U + "SAC-1")])
         _, raw, get = serve(operator=True); t0 = time.monotonic(); d = get()
         while d["total"] is None and time.monotonic() - t0 < 20: time.sleep(0.2); d = get()
-        e = get("/api/work/cards?sig=" + d["rev"]); f = get("/api/work/cards?sig=x"); ok = ok and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {"linear", "kg", "seats"} and e["age_s"] >= 60 and f["rev"] == d["rev"] and len(f["items"]) == 12
+        e = get("/api/work/cards?sig=" + d["rev"]); f = get("/api/work/cards?sig=x"); ok = ok and set(e) == {"same", "age_s", "ages"} and e["same"] is True and set(e["ages"]) == {"linear", "kg", "seats", "cycle"} and e["age_s"] >= 60 and f["rev"] == d["rev"] and len(f["items"]) == 12
+    elif check.startswith("list-stage"):   # a etapa do ciclo de cada card (SAC-1704)
+        def box_of(home): return os.path.join(home, ".claude", "sessions", "_cycle")
+        CYC = box_of(R["demo-core"]); full = W.CYCLE_PATHS["full"]
+        def ran(ref, done=(), raw=None, cyc=CYC, **kw):
+            os.makedirs(cyc, exist_ok=True); p = os.path.join(cyc, ref + ".json"); open(p + ".tmp", "w").write(raw if raw is not None else json.dumps(dict({"card": ref, "path": "full", "trivial_reason": "segredo-x", "worktree": "/segredo-x", "receipt_policy": "required", "stages": {s: {"done_at": "x", "evidence": {"session": "segredo-x"}} for s in done}}, **kw))); os.replace(p + ".tmp", p)
+        def stages(d): return {i["ref"]: i["stage"] for i in d["items"] if "stage" in i}
+        def cycle(d): s = next(s for s in d["sources"] if s["id"] == "cycle"); return s["status"], s["as_of"], s.get("unreadable")
+        def fits(d): return scene_lint.shape_errors(d, defs["card_list"]) == []
+        defs = json.load(open(os.path.join(scdir, "schema", "scene-work.v1.schema.json"), encoding="utf-8"))["$defs"]
+        if check == "list-stage":   # a devida, em cada régua; sem ciclo gravado não há campo; o ciclo corrido pelo id local vale para o card que já subiu
+            ran("SAC-1", full[:5]); ran("SAC-2", ("collect", "refine", "start", "task", "validate-task"), receipt_policy=None); ran("SAC-3", ("collect",), path="trivial"); ran("SAC-4", full); ran("SAC-5", full[:-1]); ran("SAC-6"); ran("KG-1", full[:7]); ran("SAC-99", full[:2]); d = ls()
+            ok = stages(d) == {"SAC-1": "work", "SAC-2": "task-check", "SAC-3": "pre-pr", "SAC-4": "done", "SAC-5": "done", "SAC-6": "collect", "KG-1": "pre-pr"} and {i["ref"]: i["cycle_closed"] for i in d["items"] if "cycle_closed" in i} == {"SAC-4": True} and cycle(d) == ("measured", iso(NOW), None) and fits(d) and "segredo" not in json.dumps(d) and d["total"] == 12
+            os.unlink(os.path.join(CYC, "SAC-2.json")); ran("KG-2", full[:2]); d = ls(); ok = ok and stages(d).get("SAC-2") == "start"; ran("SAC-2", full[:3]); e = ls(); ok = ok and stages(e)["SAC-2"] == "task" and e["rev"] != d["rev"] and ls()["rev"] == e["rev"]
+            engine = json.loads(subprocess.run(["bash", os.path.join(os.path.dirname(pulse_sh), "engineer-cycle.sh"), "describe-json"], capture_output=True, text=True, check=True, cwd=R["demo-core"]).stdout)   # as réguas e os valores do contrato são os do motor
+            ok = ok and {k: list(v) for k, v in W.CYCLE_PATHS.items()} == engine["paths"] and defs["card_list"]["properties"]["items"]["items"]["properties"]["stage"]["enum"] == engine["paths"]["full"] and engine["receipt_policy_required"] == "required"
+        elif check == "list-stage-homes":   # o ciclo pode estar no checkout de outro posto; em mais de um, vale o do posto do card, e sem ele não se adivinha
+            HUB_, OPS_ = box_of(R["demo-hub"]), box_of(R["demo-ops"])
+            def doubt(d): s = next(s for s in d["sources"] if s["id"] == "cycle"); return s["status"], s.get("ambiguous"), s.get("unreadable")
+            ran("KG-1", full[:5], cyc=OPS_); d = ls(); apart = stages(d) == {} and doubt(d) == ("degraded", 1, None) and fits(d); os.unlink(os.path.join(OPS_, "KG-1.json"))   # o KG-1 de outro armazém não é este
+            ran("KG-1", full[:5], cyc=HUB_); ran("SAC-9", full[:7], cyc=OPS_); ran("SAC-1", full[:2]); d = ls(); ok = apart and stages(d) == {"KG-1": "work", "SAC-9": "pre-pr", "SAC-1": "start"} and doubt(d) == ("measured", None, None) and fits(d)
+            ran("KG-1", full[:1], cyc=OPS_); ran("SAC-2", full[:3]); ran("SAC-2", full[:8], cyc=HUB_); d = ls(); ok = ok and (stages(d).get("KG-1"), stages(d).get("SAC-2")) == ("work", "task") and doubt(d) == ("measured", None, None)
+            for n, (ref, a, b) in enumerate((("SAC-8", CYC, HUB_), ("SAC-11", CYC, HUB_), ("SAC-3", HUB_, OPS_)), 1): ran(ref, cyc=a); ran(ref, full[:4], cyc=b); was, d = d["rev"], ls(); ok = ok and ref not in stages(d) and doubt(d) == ("degraded", n, None) and fits(d) and d["rev"] != was and d["total"] == 12   # sem posto, com dois, e o posto sem ciclo
+            for ref in ("SAC-8", "SAC-11", "SAC-3"): [os.unlink(os.path.join(x, ref + ".json")) for x in (CYC, HUB_, OPS_) if os.path.exists(os.path.join(x, ref + ".json"))]
+            keep = open(os.path.join(CYC, "SAC-2.json")).read(); [os.unlink(os.path.join(x, "SAC-2.json")) for x in (CYC, HUB_)]
+            ran("KG-2", full[:6], cyc=HUB_); d = ls(); ok = ok and "SAC-2" not in stages(d) and doubt(d) == ("measured", None, None)   # o id local do SAC-2 é KG-2 no core; o KG-2 de outra casa é outro card
+            ran("KG-2", full[:6]); ran("SAC-2", full[:3], cyc=OPS_); ok = ok and stages(ls())["SAC-2"] == "task"; [os.unlink(x) for x in (os.path.join(CYC, "KG-2.json"), os.path.join(HUB_, "KG-2.json"), os.path.join(OPS_, "SAC-2.json"))]; open(os.path.join(CYC, "SAC-2.json"), "w").write(keep)   # o ciclo do id próprio vence o do local
+            tree = os.path.join(root, "demo-tree"); git(R["demo-hub"], "worktree", "add", "-q", "--detach", tree); ran("SAC-9", full[:1], cyc=box_of(tree)); m = os.path.join(fed, "members.yaml"); t = open(m).read(); open(m, "w").write(t.replace(R["demo-curation"], tree)); reread(); d = ls()
+            ok = ok and "demo-tree" in held[0][0]["paths"] and stages(d) == {"KG-1": "work", "SAC-9": "pre-pr", "SAC-1": "start", "SAC-2": "task"} and doubt(d) == ("measured", None, None); open(m, "w").write(t); reread()   # a worktree não é outra casa
+            os.unlink(os.path.join(OPS_, "KG-1.json")); shutil.rmtree(HUB_); ok = ok and doubt(ls()) == ("measured", None, None); open(HUB_, "w").close(); d = ls(); ok = ok and doubt(d) == ("degraded", None, None) and stages(d)["SAC-1"] == "start"; os.unlink(HUB_)
+            held[0] = (dict(held[0][0], paths=None, homes={}), ""); d = ls(); ok = ok and doubt(d) == ("degraded", None, None) and stages(d) == {"SAC-1": "start", "SAC-2": "task"}
+        else:   # o que não se lê não vira etapa, é contado, e não mexe no resto da lista
+            ran("SAC-1", full[:5]); good = ls(); bad = {"SAC-2": dict(raw="{"), "SAC-3": dict(raw="[]"), "SAC-4": dict(path="novo"), "SAC-5": dict(receipt_policy="outra"), "SAC-6": dict(done=("collect", "etapa-nova")), "SAC-7": dict(schema="v2"), "SAC-8": dict(card="SAC-1"), "SAC-9": dict(stages=["collect"]), "SAC-10": dict(raw="[" * 200000)}; ok = cycle(good) == ("measured", iso(NOW), None); n = 0
+            for ref, kw in bad.items(): ran(ref, **kw); n += 1; d = ls(); ok = ok and stages(d) == {"SAC-1": "work"} and cycle(d) == ("degraded", iso(NOW), n) and fits(d) and d["rev"] != good["rev"]; good = d
+            os.mkfifo(os.path.join(CYC, "SAC-11.json")); ran("SAC-99", raw="{"); d = ls(); ok = ok and cycle(d)[2] == n + 1 and d["total"] == 12   # o arquivo de card fora da lista não conta
+            shutil.rmtree(CYC); ok = ok and cycle(ls()) == ("measured", iso(NOW), None); open(CYC, "w").close(); held[0] = (dict(held[0][0], homes={}), ""); d = ls(); ok = ok and cycle(d) == ("unmeasured", None, None) and not stages(d) and fits(d) and d["total"] == 12   # sem a pasta não há ciclo; a que não se lê é «não medido»
     elif check == "list-text":   # título é texto de fora; a url só sai https e no endereço do provider
         bad = ["http://linear.app/a", "javascript:alert(1)", "https://linear.app.evil.com/a", "https://linear.app@evil.com/a", "https://evil.com/linear.app", "https://linear.app/a b", "https://linear.app/\u202ea", "https://[linear.app/a", "https://linear.app/" + "a" * 600, 7, None, *(f"https://linear.app/a{x}b" for x in "\"'<>\\")]
         put("backlog-cache", [card(f"SAC-{50 + i}", "x", url=u) for i, u in enumerate(bad)] + [card("SAC-90", "[core] a\u202eb\x00c\nd" + "z" * 900, url=U + "SAC-90")]); d = ls(); b = by(d)
@@ -91328,7 +91412,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-rev list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
+              list-all list-off list-fails list-fast list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -91363,6 +91447,45 @@ list-fast~scene_work.py~    alive = reader.soon(now)~    reader.live and reader.
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[(s["id"], s["status"], s["as_of"]) for s in out["sources"]]
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]], out["items"]~[(s["id"], s["status"]) for s in out["sources"]], [i["ref"] for i in out["items"]]
 list-rev~scene_work.py~[(s["id"], s["status"]) for s in out["sources"]]~[s["id"] for s in out["sources"]]
+list-stage~scene_work.py~return due or "done", due~return due, due
+list-stage~scene_work.py~, due is None ~, due in (None, "done") 
+list-stage~scene_work.py~"light" if state["path"] == "trivial" else ~
+list-stage~scene_work.py~"full" if state.get("receipt_policy") else "legacy"~"full"
+list-stage~scene_work.py~[key[0], *sorted(ref for ref, _ in names.get(key, ()))]~[key[0]]
+list-stage~scene_work.py~if not (had and had[0] == key):~if not had:
+list-stage-torn~scene_work.py~ or not set(done) <= set(CYCLE_PATHS["full"]):~:
+list-stage-torn~scene_work.py~"schema" in state or ~
+list-stage-torn~scene_work.py~ or state.get("path") not in ("full", "trivial") ~ 
+list-stage-torn~scene_work.py~torn + (bool(ran) and stage is None)~torn
+list-stage-torn~scene_work.py~, [(s.get("unreadable"), s.get("ambiguous")) for s in out["sources"]]]~]
+list-stage-homes~scene_work.py~dict(slow.get("homes") or {}), spots~{}, spots
+list-stage-homes~scene_work.py~len(found) > 1 or alien:~len(found) > 1:
+list-stage~scene_work.py~ and home != self.core.checkout for~ for
+list-stage-homes~scene_work.py~ for home in self.cards.get(ref, ()) if home == self.core.checkout}~ for home in self.cards.get(ref, ())}
+list-stage-homes~scene_work.py~        if not found:~        if len(refs) > 1:
+list-stage-homes~scene_work.py~            if len(mine) != 1:~            if len(mine) != 1 and not (mine := set(sorted(found)[:1])):
+list-stage-homes~scene_work.py~if station in stations} & set(found)~} & set(found)
+list-stage-homes~scene_work.py~os.path.realpath(os.path.dirname(common) if common else path)~os.path.realpath(path)
+list-stage-homes~scene_work.py~                self.blind += 1~                pass
+list-stage-homes~scene_work.py~self.blind = 0 if whole else 1~self.blind = 0
+list-stage-torn~scene_work.py~"unmeasured" if not cycles.read else ~
+list-stage~scene_work.py~"validate-task", "work", "task-check", "pre-pr", "pr", "done"),~"work", "validate-task", "task-check", "pre-pr", "pr", "done"),
+deliv-day~scene_work.py~BRASILIA = _dt.timezone(_dt.timedelta(hours=-3))~BRASILIA = _dt.timezone.utc
+deliv-day~scene_work.py~{known})-([1-9]~[A-Z]+)-([1-9]
+deliv-day~scene_work.py~cited(prefixes, m["title"], m["branch"])~cited(prefixes, m["title"])
+deliv-day~scene_work.py~m["number"], "title": _clean(m["title"], calls.LABEL_MAX)~m["number"], "title": m["title"]
+deliv-day~scene_work.py~[(s["station"], s["status"], s["reason"], s["total"]) for s in out["sources"]]~[(s["station"], s["as_of"]) for s in out["sources"]]
+deliv-gaps~scene_work.py~ and log["fetched"] < start else []~ and False else []
+deliv-gaps~scene_work.py~ and log["fetched"] < start else []~ and log["fetched"] <= start else []
+deliv-gaps~scene_work.py~(log["loose"] or 0) >= start~log["loose"]
+deliv-gaps~scene_work.py~(log["loose"] or 0) >= start~False
+deliv-gaps~scene_work.py~"total": None if gaps else len(mine)~"total": len(mine)
+deliv-gaps~scene_work.py~            stale = stale or state == "stale"~            stale = False
+deliv-gaps~scene_work.py~gaps.append(why or (~gaps.append((
+deliv-seats~scene_work.py~    whole = not reads.bad and bool(sources)~    whole = bool(sources)
+deliv-seats~scene_work.py~                    key = m["ref"] if log["slug"] else~                    key = (repo, m["ref"]) if log["slug"] else
+deliv-seats~scene_work.py~"sources": [], "items": [], "total": None}~"sources": [], "items": [], "total": 0}
+deliv-route~scene_server.py~"/api/work/deliveries" and work_reader:~"/api/work/deliveries":
 list-text~scene_work.py~"title": _clean(c["title"], calls.LABEL_MAX), "state"~"title": c["title"], "state"
 list-text~scene_work.py~parts.scheme == "https" and parts.netloc~parts.netloc
 list-text~scene_work.py~ and parts.netloc == CARD_HOSTS.get(provider) else None~ else None
@@ -91373,7 +91496,7 @@ list-declared~scene_work.py~            return sorted(spots), min(~            r
 list-declared~scene_work.py~    for key, c in rows.items():   # o card~    for key, c in {**{k: {"ref": k[0], "title": k[0], "owners": set(), "lane": None, "since": None, "priority": None, "url": None} for k in places.told}, **rows}.items():   # o card
 list-unseated~scene_work.py~            known = bool(spots) or not (~            known = bool(spots) and not (
 list-unseated~scene_work.py~stations[0] if len(stations) == 1 else None~stations[0] if stations else None
-list-unseated~scene_work.py~self.spots.update({repo: sorted(~self.spots.update({repo: [] and sorted(
+list-unseated~scene_work.py~**{repo: sorted({f[0]~**{repo: [] and sorted({f[0]
 list-kg-other~scene_work.py~cards.setdefault(card_key(c["ref"], c["repo"]), {})~cards.setdefault(card_key(c["ref"], "demo-core"), {})
 list-kg-other~scene_work.py~                keys |= {card_key(c["ref"], c["repo"])~                keys |= {card_key(c["ref"], "demo-core")
 list-soon~scene_work.py~            return self.last[1] if self.last and self.clock() - self.last[0] < SLOW_TTL else ({}, False)~            return self.last[1] if self.last else ({}, False)
@@ -91410,7 +91533,7 @@ list-seat-registry~scene_work.py~            self.doubted |= {name for name in {
 list-seat-registry~scene_work.py~        reads.told("registry", whole, slow["at"])~        reads.told("registry", True, slow["at"])
 list-seat-clash~scene_work.py~self.doubted = labels, set(clash)~self.doubted = labels, set()
 list-seat-clash~scene_work.py~reads.told("dispute", not clash,~reads.told("dispute", True,
-list-seat-clash~scene_work.py~**({} if known else {"seat_unmeasured": True})~
+list-seat-clash~scene_work.py~ **({} if known else {"seat_unmeasured": True}),~
 dec-seat~scene_work.py~                refs.add(ref)   # sai~                pass   # sai
 dec-seat~scene_work.py~            by_seat.setdefault(home, {"in_progress"~            by_seat.setdefault(core.repo, {"in_progress"
 dec-seat~scene_work.py~"undeclared" for r in manned~"declared" for r in manned
