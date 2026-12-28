@@ -561,7 +561,8 @@ pelo id. São dois tipos:
   Ele só fecha a pergunta, e **não autoriza ato nenhum**. Recado livre não fecha nada. Valem as recusas do `answer` (abaixo) e mais
   duas: 5, sinal de outro repo, e 11, reserva vencida. A vencida a dona ainda fecha à mão, com o `answer`. Se o vigia já fechou, o `answer` à mão
   sai com 8: a escolha está na linha do evento e no `status`. Se o sinal já tinha fechado a pergunta (o vigia caiu antes de dizer, ou a
-  dona respondeu à mão), a linha sai com `closed: true`, a escolha e `already: true`. **De dois cliques, vale o primeiro**, mesmo no
+  dona respondeu à mão), a linha sai com `closed: true`, a escolha e `already: true`. Toda linha com `closed: true`
+  traz a `key` e a `question`: a escolha fala só dessa pergunta. Se a chave já foi reservada de novo, ou se a pergunta era de outra dona, sai 8, sem a escolha. **De dois cliques, vale o primeiro**, mesmo no
   mesmo segundo, e o outro sai com 8. Com `--owner`, o intervalo padrão entre leituras é de 2 s.
 - **Não acordar com a própria resposta (`--skip-own-replies`):** a resposta a um sinal deste repo deixa de terminar o vigia. A de
   outro repo continua saindo. Sem a opção, nada muda.
