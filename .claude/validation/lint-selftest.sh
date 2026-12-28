@@ -61060,6 +61060,8 @@ EOF_SW
   local OWN=' and note_owned("".join(typed), ln)' NOK='kind == "open" and not NOTE_OPENER.match(seg)'
   _pdb "(gd14) nota em outro comando da linha → VETO" 2 "${M}" '' "source /dev/stdin <<E; git commit --allow-empty -m x${NB}${NP}" "${L}" "${OWN}" ''
   _pdb "(gd14a) o mesmo com && e tag, no protect-main → VETO" 2 protect-main '' ". /dev/stdin <<E && git tag v1${NB}git push --force-with-lease origin ${CB}" "${L}" "${NOK}" 'False'
+  _pdb "(gd14k) o push sem força, com && e tag → VETO" 2 "${M}" '' ". /dev/stdin <<E && git tag v1${NB}${NP}" "${L}" "${OWN}" ''
+  _pdb "(gd14l) o mesmo push sem força no protect-main → passa" 0 protect-main '' "source /dev/stdin <<E; git commit --allow-empty -m x${NB}${NP}" pretooluse-protect-main.sh 's/^__ONION_REPOSWITCH__ force=1 :: //p' 's/^__ONION_REPOSWITCH__ force=[01] :: //p'
   _pdb "(gd14b) dois heredocs, um de nota → VETO" 2 "${M}" '' ". /dev/stdin <<E; git commit -F - <<A${NB}"$'msg\nA\n'"${NP}" "${L}" "${NOK}" "${NOK} and text.count('<<') < 2"
   _pdb "(gd14c) texto entre aspas não é comando → VETO" 2 "${M}" '' ". /dev/stdin \";git commit -m x \" <<-'E'${NB}${NP}" "${L}" "NOTE_QUOTED = r\"\"\"'[^']*'|" "NOTE_QUOTED = r\"\"\"\\\"|'[^']*'|"
   _pdb "(gd14d) a linha de cima conta → VETO" 2 "${M}" '' $'. /dev/stdin >& \\\ngit commit -m x <<E'"${NB}${NP}" "${L}" 'seg, i = "", 0' 'seg, i = "", len(before)'
