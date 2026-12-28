@@ -71,7 +71,7 @@ def parse_time(value, name):
 
 
 def iso(when):
-    return when.replace(microsecond=0, tzinfo=None).isoformat() + "Z"   # o strftime não completa com zeros o ano abaixo de 1000
+    return when.replace(microsecond=0, tzinfo=None).isoformat() + "Z"   # em parte das versões do Python o strftime não completa com zeros o ano abaixo de 1000
 
 
 def text(value, name, required=False):
@@ -343,7 +343,13 @@ def selftest(only=""):
             ok = ok and mode(folder()) == 0o700 and mode(os.path.dirname(folder())) == 0o700
             os.chmod(folder(), 0o755)
             add("KG-2")
-            return ok and mode(folder()) == 0o700
+            ok = ok and mode(folder()) == 0o700
+            shared = folder() + "-shared"
+            os.rename(folder(), shared)
+            os.chmod(shared, 0o755)
+            os.symlink(shared, folder())
+            add("KG-3")
+            return ok and mode(shared) == 0o755   # a pasta padrão que é um link pode ser de outros
         finally:
             for k, v in kept_env.items():
                 if v is None:
