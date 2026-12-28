@@ -622,6 +622,24 @@ pelo id. São dois tipos:
   de novo grava `closed: true`, que ele acha no `resolved.log`. Se o `resolved.log` não se lê, a recusa sai com `warning` e não
   grava veredito: ninguém sabe se este recado já fechou a pergunta. A recusa rc 9 continua no `status` se a dona ler o recado e fechar a
   pergunta com o `release` dela.
+- **O pedido feito na ficha do card (SAC-1723):** o `send` aceita `--card` (`SAC-12`, `KG-12`, `KG-vps-12` ou `<repo>/KG-12`) e
+  `--action` (`ask`, `next`, `merge`, `pause`, `resume`, `reschedule`, `reorder`, `handoff`, `close`, `answer`), os dois opcionais. No
+  `ask-status`, só `ask`. Fora da forma, recusa com rc 2. O `reply` aceita `--verdict accepted|refused`, e o motivo vai no `--text`,
+  que é sempre obrigatório. Os campos saem no `send`, no `status` e no evento do `watch` (o `verdict`, só no `replied`); num sinal
+  sem eles, as chaves não existem. Outro aparelho lê os pedidos de um card com `list --card <ref>` ou, no servidor com `--operator`, em
+  `GET /api/work/requests?card=<ref>` (sem `--operator` e na `--demo`, 404; card torto, ausente ou repetido, 400):
+
+  ```json
+  {"card": "SAC-12", "measured_at": "2026-12-28T18:40:00Z", "truncated": false, "unreadable": 0, "requests": [
+    {"id": "sig-0123456789abcdef0123456789abcdef", "type": "message", "to": "hub", "repo": "demo-hub", "state": "replied",
+     "delivered_at": "2026-12-28T18:32:00Z", "read_at": "2026-12-28T18:32:20Z", "acked_at": null,
+     "reply": {"text": "espera o SAC-11", "at": "2026-12-28T18:33:00Z", "verdict": "refused"},
+     "expires_at": "2026-12-29T18:32:00Z", "card": "SAC-12", "action": "merge"}]}
+  ```
+
+  São até 50, do mais novo ao mais velho. O texto do recado nunca sai, e o da resposta é dado não confiável: a tela o mostra como texto.
+  `unreadable` conta registros que não se leram, e um deles pode ser deste card. **`accepted` é a palavra da sessão, não a prova de que
+  o card mudou**, e nenhuma ação autoriza trava, segredo ou merge de guarda.
 - **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
   recomendada:
 
@@ -634,7 +652,7 @@ pelo id. São dois tipos:
   São de 2 a 4 opções, cada uma com efeito. O rótulo vai até 40 caracteres, o efeito até 200 e a pergunta até 300, sem
   controle nem invisível. A `key` é única, em minúsculas, dígitos e hífen, até 64; ausente, sai do rótulo («Só leitura» dá
   `so-leitura`), e colisão é recusada. `recommended` é a `key` de uma opção. O rótulo não leva `«»`, `|`, colchete nem
-  «(Recomendado)», que a tela acrescenta. `card` e `recommended` são opcionais, e campo a mais é recusado (rc 2). Na visão do
+  «(Recomendado)», que a tela acrescenta. `card` (`SAC-9`, `KG-9` ou `<repo>/KG-9`) e `recommended` são opcionais, e campo a mais é recusado (rc 2). Na visão do
   operador, o item `ask` ganha `options`, na ordem do arquivo, `recommended` e `card`:
 
   ```json
