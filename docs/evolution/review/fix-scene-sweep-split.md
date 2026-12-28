@@ -3,7 +3,7 @@ branch: fix/scene-sweep-split
 pr: pendente
 date: 2026-12-28
 reviewed_diff_sha256: pendente
-reviewed_head: 8afc1066f6f8f3fe6a6ed52f66823561db5f777c
+reviewed_head: c9cde3c24cc51b1b996fcabd9d371fd0b2ad883e
 findings_total: 3
 findings_real: 3
 findings_blocking: 0
