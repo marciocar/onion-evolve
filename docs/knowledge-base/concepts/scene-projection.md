@@ -638,7 +638,7 @@ pelo id. São dois tipos:
   ```
 
   São até 50, do mais novo ao mais velho. O texto do recado nunca sai, e o da resposta é dado não confiável: a tela o mostra como texto.
-  `unreadable` conta registros que não se leram, e um deles pode ser deste card. **`accepted` é a palavra da sessão, não a prova de que
+  `unreadable` conta registros que não se leram agora: um deles pode ser deste card, ou sair como estava na leitura anterior do servidor. **`accepted` é a palavra da sessão, não a prova de que
   o card mudou**, e nenhuma ação autoriza trava, segredo ou merge de guarda.
 - **Opções estruturadas (SAC-1691):** com `--options-file <json>` no lugar do `--options`, cada opção leva o efeito, e uma pode ser a
   recomendada:

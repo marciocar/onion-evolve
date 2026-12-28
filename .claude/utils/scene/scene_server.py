@@ -333,7 +333,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             if url.path == "/api/work/requests" and work_reader:
                 import session_signal   # só aqui: sem --operator, nem o módulo que lê os sinais é carregado
-                refs = urllib.parse.parse_qs(url.query).get("card", [])
+                refs = urllib.parse.parse_qs(url.query, keep_blank_values=True).get("card", [])   # card= vazio também conta
                 if len(refs) != 1:
                     return self._send(400, b'{"error":"exactly one card"}', "application/json")
                 try:

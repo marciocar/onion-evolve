@@ -373,14 +373,19 @@ def c_points(tm):
 def c_priority(tm):
     """SAC-1723: a prioridade muda no card já criado e volta em toda leitura; a inválida sai rc 2 sem tocar o card."""
     root = new_root()
-    run(tm, root, "item.create", "--title", "Card", "--priority", "3")
-    for raw, want in (("1", 1), ("low", 4), ("HIGH", 2), ("none", 0), ("urgent", 1)):
+    run(tm, root, "item.create", "--title", "Card", "--priority", "2")
+    run(tm, root, "comment.add", "KG-1", "fica aqui")
+    kept = graph(root, "KG-1")[1]["x_task"]
+    for raw, want in (("medium", 3), ("0", 0), ("3", 3), ("low", 4), ("HIGH", 2), ("none", 0), ("urgent", 1)):
         rc, out, err = run(tm, root, "priority.set", "KG-1", raw)
         if rc != 0 or (out or {}).get("priority") != want:
             return f"priority.set {raw} rc {rc}: {str(out)[:120]} {err[:120]}"
         doc, node = graph(root, "KG-1")
         if doc is None or node["x_task"].get("priority") != want:
             return f"o grafo, lido por fora do adapter, não guarda a prioridade {want}"
+    own = ("priority", "updated_at")   # tudo o mais no card fica como estava
+    if len(kept["comments"]) != 1 or {k: v for k, v in node["x_task"].items() if k not in own} != {k: v for k, v in kept.items() if k not in own}:
+        return "priority.set mexeu nos comentários ou em outro campo do card"
     if (run(tm, root, "item.read", "KG-1")[1] or {}).get("priority") != 1 or [i.get("priority") for i in (run(tm, root, "item.list")[1] or {}).get("issues", [])] != [1]:
         return "o item.read ou o item.list não devolve a prioridade nova"
     before = kg_store.VersionedStore(root).read("cards/kg-1.kg.yaml")
@@ -919,6 +924,10 @@ MUTANTS = [
     ('    if raw not in PRIORITIES and raw not in ("0", "1", "2", "3", "4"):\n', '    if raw not in PRIORITIES and not raw.strip().isdigit():\n', "priority"),
     ('        if node["x_task"].get("priority", 0) == want:\n', '        if False:\n', "priority"),
     ('-> {want}", expected=o.get("expected_sha256"))', '-> {want}")', "priority"),
+    ('        node["x_task"]["priority"] = want\n', '        node["x_task"].update(priority=want, comments=[])\n', "priority"),
+    ('"medium": 3, "low"', '"medium": 2, "low"', "priority"),
+    ('not in ("0", "1", "2", "3", "4")', 'not in ("1", "2", "3", "4")', "priority"),
+    ('not in ("0", "1", "2", "3", "4")', 'not in ("0", "1", "2", "4")', "priority"),
     ('"high": 2, "normal": 3', '"high": 3, "normal": 3', "priority"),
     # SAC-1592: os pontos
     ('f"tm estimate.points {pos[0]}", expected=o.get("expected_sha256"))', 'f"tm estimate.points {pos[0]}")', "points"),

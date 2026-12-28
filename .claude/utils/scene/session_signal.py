@@ -59,8 +59,8 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             O --verdict da resposta é accepted ou refused, e o motivo vai no --text, que é sempre obrigatório; sai em reply.verdict e
             no evento replied. O verdict é a palavra da sessão, não a prova de que o card mudou, e a action não autoriza nada.
             O list devolve {"card", "measured_at", "requests": [...], "truncated", "unreadable"}: até 50 pedidos, cada um com os
-            campos do status, menos o id da sessão que respondeu. O texto do recado nunca sai. unreadable conta os registros que
-            não se leram: um deles pode ser deste card. O KG-12 sem o repo é o do armazém do core, como na lista dos cards.
+            campos do status; da resposta, só text, at, verdict e refs, e do answer, só closed, choice, refused e at. O texto do recado nunca sai. unreadable conta os registros que
+            não se leram agora: um deles pode ser deste card, ou sair como estava na leitura anterior do servidor. O KG-12 sem o repo é o do armazém do core, como na lista dos cards.
   fora do ar  o sinal FICA no box (durável: a sessão o vê ao abrir, pelo hook de correio) com prazo: ask-status 900 s,
             message 86400 s (--ttl de 60 a 604800). O send diz dest_live, medido no retrato (pulse-latest.tsv): true
             com uma sessão do repo viva, false sem nenhuma, null sem retrato. Com via, ele mede a sessão do core, que
@@ -181,6 +181,7 @@ CARD_RE = re.compile(r"(?:(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}/)?KG(?:-[a-z]{2,8})
 ACTIONS = ("ask", "next", "merge", "pause", "resume", "reschedule", "reorder", "handoff", "close", "answer")
 REPLY_VERDICTS = ("accepted", "refused")
 LIST_MAX = 50
+LIST_FIELDS = {"reply": ("text", "at", "verdict", "refs"), "answer": ("closed", "choice", "refused", "at")}   # o que a lista mostra; campo novo no registro não sai sozinho
 # só ASCII, com os caracteres que a RFC 3986 aceita; o host não leva @, então usuário e senha não passam
 URL_RE = re.compile(r"https://[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*(:[0-9]{1,5})?([/?#][A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*)?")
 REF_FORMS = {"card": (re.compile(r"[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+"), 64), "pr": (URL_RE, 500), "doc": (URL_RE, 500),
@@ -757,23 +758,23 @@ def status_row(led, measured):
 def card_requests(card, seen=None):
     """(os pedidos de um card, a leitura para a próxima chamada reaproveitar em seen). Só lê: nem a pasta de registro ele cria."""
     check_card(card)
-    folder = state_path()
+    folder, bad = state_path(), set()
     try:
-        found = scan_signals(folder, seen or {})
+        found = scan_signals(folder, seen or {}, bad)
         names = {os.path.splitext(n)[0] for n in os.listdir(folder) if n.endswith(".json")}
     except FileNotFoundError:   # nenhum sinal saiu desta máquina ainda
         found, names = {}, set()
     except OSError as exc:
         raise Fail(4, f"pasta de registro ilegível: {type(exc).__name__}")
-    names = {n for n in names if ID_RE.fullmatch(n)}
     found = {i: v for i, v in found.items() if i in names}   # o registro que saiu do disco não fica na lista
     mine = sorted((v for v in found.values() if v[1].get("card") == card), key=lambda v: (v[1]["delivered_at"], v[0][1]), reverse=True)
     rows = [status_row(led, measure(led)) for _, led in mine[:LIST_MAX]]
     for row in rows:
-        if row["reply"]:   # o id da sessão não serve a quem lê a ficha
-            row["reply"] = {k: v for k, v in row["reply"].items() if k != "by"}
+        for part, fields in LIST_FIELDS.items():
+            if row.get(part):
+                row[part] = {k: row[part][k] for k in fields if k in row[part]}
     return {"card": card, "measured_at": iso(now()), "requests": rows, "truncated": len(mine) > LIST_MAX,
-            "unreadable": len(names - set(found))}, found
+            "unreadable": len(names & bad)}, found
 
 
 def cmd_list(a):
@@ -961,9 +962,9 @@ def close_ask(a, watching=None):
     return {"ok": True, "id": led["id"], "closed": True, "key": ask["key"], "question": ask["question"], "choice": chosen, "note": NOT_AUTHORIZATION}
 
 
-def scan_signals(folder, seen):
+def scan_signals(folder, seen, bad=None):
     """{id: (carimbo do arquivo, registro)}. O registro que não se lê agora fica como estava na leitura anterior; o que nunca
-    se leu espera a próxima. Só relê o arquivo que mudou."""
+    se leu espera a próxima. Só relê o arquivo que mudou. Em bad, se veio, entram os ids que não se leram agora."""
     out = dict(seen)
     for name in os.listdir(folder):
         sig_id, ext = os.path.splitext(name)
@@ -977,6 +978,8 @@ def scan_signals(folder, seen):
                 continue
             out[sig_id] = (stamp, load_ledger(path))
         except (OSError, ValueError):
+            if bad is not None:
+                bad.add(sig_id)
             continue
     return out
 
@@ -1296,6 +1299,9 @@ def answer_cases(case, base, base_vars):
                 url = re.search(r"http://127\.0\.0\.1:\d+/", srv.stdout.readline())[0]
                 out = []
                 for path in paths:
+                    if callable(path):   # o que o caso faz entre dois pedidos
+                        path()
+                        continue
                     try:
                         with urllib.request.urlopen(url + path, timeout=30) as r:
                             out.append((r.status, json.load(r)))
@@ -1538,11 +1544,31 @@ def answer_cases(case, base, base_vars):
             return False
         sig = b.signal("send", "--from", "scene-3d", "--to", "repo-src", "--type", "message", "--text", "SEGREDO", "--card", "SAC-12", "--action", "pause")[1]["id"]
         (rc, got), other_card, *bad = b.served([path + "SAC-12", path + "SAC-1", path + "SAC", path + "SAC-12%0A", "api/work/requests",
-                                                path + "SAC-12&card=SAC-1"], "--operator")
+                                                path + "SAC-12&card=SAC-1", path + "&card=SAC-12"], "--operator")
         with open(os.path.join(b.vars["SESSION_SIGNAL_STATE_DIR"], sig + ".json"), encoding="utf-8") as fh:
             kept = fh.read()
         return rc == 200 and [(r["id"], r["action"], r["state"]) for r in got["requests"]] == [(sig, "pause", "delivered")] \
-            and "SEGREDO" not in json.dumps(got) and other_card[1]["requests"] == [] and [code for code, _ in bad] == [400] * 4 and '"expired"' not in kept
+            and "SEGREDO" not in json.dumps(got) and other_card[1]["requests"] == [] and [code for code, _ in bad] == [400] * 5 and '"expired"' not in kept
+
+    def requests_reread(root):
+        """Um servidor só: o registro cortado depois da 1ª leitura sai como estava e é contado; o apagado some; a pasta ilegível é 500."""
+        b, path = Box(root), "api/work/requests?card=SAC-12"
+        folder = b.vars["SESSION_SIGNAL_STATE_DIR"]
+        sig = b.signal("send", "--from", "scene-3d", "--to", "repo-src", "--type", "message", "--text", "oi", "--card", "SAC-12")[1]["id"]
+        ledger = os.path.join(folder, sig + ".json")
+
+        def tear():
+            with open(ledger, "w") as fh:
+                fh.write("{")
+
+        def shut():
+            os.rename(folder, folder + ".away")
+            with open(folder, "w"):   # um arquivo no lugar da pasta: nem o root lista
+                pass
+
+        *got, broken = b.served([path, tear, path, path, lambda: os.unlink(ledger), path, shut, path], "--operator")
+        return [([r["id"] for r in d["requests"]], d["unreadable"]) for _, d in got] == [([sig], 0), ([sig], 1), ([sig], 1), ([], 0)] \
+            and broken == (500, {"error": "request registry unreadable"})
 
     def requests_private(root):
         b = Box(root)
@@ -2202,8 +2228,11 @@ def answer_cases(case, base, base_vars):
          [(ask_sh, "(?:[A-Za-z0-9][A-Za-z0-9._-]{0,63}/(?=KG-))?", ""), (calls_py, 'for k in ("options", "recommended", "card") if k in it', 'for k in ("options", "recommended") if k in it'),
           (calls_py, 'for k in ("options", "recommended", "card") if k in it})   # só a pergunta com opções estruturadas os tem (SAC-1691)\n', 'for k in ("options", "recommended", "card") if k in it})\n        out.update({k: it[k] for k in ("card",) if k in it})\n        if operator:\n            pass\n')]),
         ("a rota dos pedidos de um card responde ao operador, sem o texto, e recusa card torto com 400", requests_route,
-         [(srv_py, "len(refs) != 1", "not refs"), (srv_py, "400 if exc.rc == 2 else 500", "500"), (srv_py, "payload, asked[0] = session_signal.card_requests(refs[0], asked[0])", "payload, asked[0] = session_signal.card_requests('SAC-12', asked[0])"),
-          (sig_py, "= state_path()\n    try:\n        found", "= state_dir()\n    try:\n        found")]),
+         [(srv_py, "len(refs) != 1", "not refs"), (srv_py, "400 if exc.rc == 2 else 500", "500"), (srv_py, ", keep_blank_values=True", ""), (srv_py, "payload, asked[0] = session_signal.card_requests(refs[0], asked[0])", "payload, asked[0] = session_signal.card_requests('SAC-12', asked[0])"),
+          (sig_py, "= state_path(), set()", "= state_dir(), set()")]),
+        ("a rota dos pedidos reaproveita a leitura, conta o registro que ficou ilegível, esquece o apagado e diz 500 na falha", requests_reread,
+         [(srv_py, "card_requests(refs[0], asked[0])", "card_requests(refs[0])"), (srv_py, "400 if exc.rc == 2 else 500", "400"),
+          (sig_py, "len(names & bad)", "len(names - set(found))"), (sig_py, "found.items() if i in names}", "found.items()}")]),
         ("a rota dos pedidos não existe sem --operator nem na demo", requests_private, [(srv_py, '"/api/work/requests" and work_reader:', '"/api/work/requests":')]),
         ("--options-file que não é JSON em UTF-8 recusa rc 2", bad_doc(raws=(b"", b"{", b"\xe1", b"[" * 9000, b" " * 20000)), [(ask_sh, 'sys.exit("o arquivo não se lê como JSON em UTF-8")', 'doc = {"options": [{"label": "A", "effect": "a"}, {"label": "B", "effect": "b"}]}')]),
         ("--options-file com pergunta longa, com opções no texto, ou junto do --options recusa rc 2", lambda root: (lambda b: claim_doc(b, None, "--question", "q" * 301) == claim_doc(b, None, "--question", "q? [opções: A | B]")
@@ -2772,14 +2801,35 @@ def selftest(until=None):
     with open(os.path.join(desk["SESSION_SIGNAL_STATE_DIR"], "sig-" + "b" * 32 + ".json"), "w") as fh:
         fh.write("{")
     case("list: o registro que não se lê é contado, não calado", listed("SAC-12")[1].get("unreadable") == 1)
+    with open(os.path.join(desk["SESSION_SIGNAL_STATE_DIR"], "notes.json"), "w") as fh:
+        fh.write("{")
+    case("list: o arquivo .json que não é registro de sinal não conta em unreadable", listed("SAC-12")[1].get("unreadable") == 1)
+    late_id = ask_card("--card", "SAC-77", "--action", "next")[1]["id"]
+    case("list: o pedido vencido sem resposta sai expired", [(r["id"], r["state"]) for r in listed("SAC-77", SESSION_SIGNAL_NOW="2026-12-24T12:00:00Z")[1]["requests"]] == [(late_id, "expired")])
+    rc, o = far("away", "--scene", os.path.join(base, "scene.yaml"), "--type", "message", "--text", "oi", "--card", "KG-9", "--action", "pause", **desk)
+    taken = fm(core, o["path"])[1].split("## Texto do remetente")[0]
+    case("pedido levado pelo core a outra máquina: o parágrafo do pedido vai junto", o.get("via") == RELAY and "outra máquina" in taken
+         and "card `KG-9`, ação `pause`" in taken and "--verdict refused" in taken)
+    run(["reply", bare_id, "--text", "ok"], cwd=src, **desk)
+    case("resposta sem --verdict: o registro e o status não ganham verdict", (run(["status", bare_id], **desk)[1].get("reply") or {"verdict": 1}).keys() == {"text", "at", "by"})
+    odd_id = ask_card("--card", "SAC-78")[1]["id"]
+    odd_path = os.path.join(desk["SESSION_SIGNAL_STATE_DIR"], odd_id + ".json")
+    with open(odd_path, encoding="utf-8") as fh:
+        odd = json.load(fh)
+    odd.update(reply={"text": "ok", "at": "x", "by": "s", "extra": "SEGREDO"}, answer={"closed": True, "choice": "A", "refused": None, "at": "x", "extra": "SEGREDO"})
+    with open(odd_path, "w", encoding="utf-8") as fh:
+        json.dump(odd, fh)
+    row = (listed("SAC-78")[1].get("requests") or [{}])[0]
+    case("list: da resposta e do answer só saem os campos da lista fechada", (row.get("reply"), row.get("answer")) == (
+        {"text": "ok", "at": "x"}, {"closed": True, "choice": "A", "refused": None, "at": "x"}))
     many = os.path.join(base, "many")
     os.makedirs(many)
-    for i in range(LIST_MAX + 1):
+    for i in range(51):   # o teto do contrato em número: mudar a constante reprova
         with open(os.path.join(many, f"sig-{i:032x}.json"), "w") as fh:
             json.dump(dict(kept_ask, id=f"sig-{i:032x}", delivered_at=f"2026-12-22T11:{i:02d}:00Z"), fh)
     rows = listed("SAC-12", SESSION_SIGNAL_STATE_DIR=many)[1]
-    case("list: acima do teto ficam os mais novos, e a saída diz que cortou", rows.get("truncated") is True and len(rows["requests"]) == LIST_MAX
-         and rows["requests"][0]["id"] == f"sig-{LIST_MAX:032x}" and rows["requests"][-1]["id"] == f"sig-{1:032x}")
+    case("list: acima do teto ficam os mais novos, e a saída diz que cortou", rows.get("truncated") is True and len(rows["requests"]) == 50
+         and rows["requests"][0]["id"] == f"sig-{50:032x}" and rows["requests"][-1]["id"] == f"sig-{1:032x}")
 
     # registro malformado, pasta inacessível ou sem escrita (SAC-1634)
     good = led_of(plain)

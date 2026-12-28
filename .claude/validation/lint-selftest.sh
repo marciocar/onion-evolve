@@ -92913,17 +92913,24 @@ run_session_signal_selftests() {
                 'if v[1].get("card") == card)|if v[1].get("card"))|list: só os pedidos do card' \
                 'key=lambda v: (v[1]["delivered_at"], v[0][1]), reverse=True)|key=lambda v: (v[1]["delivered_at"], v[0][1]))|list: só os pedidos do card' \
                 'if v[1].get("card") == card)|if (v[1].get("card") or "").rpartition("/")[2] == card.rpartition("/")[2])|list: o KG de um repo' \
-                'for k, v in row["reply"].items() if k != "by"}|for k, v in row["reply"].items()}|list: o texto do recado' \
-                '"unreadable": len(names - set(found))|"unreadable": 0|list: o registro que não se lê' \
+                '"reply": ("text", "at", "verdict", "refs")|"reply": ("text", "at", "verdict", "refs", "by")|list: o texto do recado' \
+                '"unreadable": len(names & bad)|"unreadable": 0|list: o registro que não se lê' \
                 'mine[:LIST_MAX]|mine|list: acima do teto' \
                 '"truncated": len(mine) > LIST_MAX|"truncated": False|list: acima do teto' \
-                '    folder = state_path()|    folder = state_dir()|list: antes do primeiro sinal' \
+                '    folder, bad = state_path(), set()|    folder, bad = state_dir(), set()|list: antes do primeiro sinal' \
                 'answer["verdict"] not in REPLY_VERDICTS|False|registro malformado: status e reply' \
                 '(isinstance(led["card"], str) and CARD_RE.fullmatch(led["card"]))|True|registro malformado: status e reply' \
                 'led["action"] not in ACTIONS|False|registro malformado: status e reply' \
                 'for k in ("via", "card", "action") if led.get(k)|for k in ("via",) if led.get(k)|watch: o pedido sai com card' \
                 '**(said if kind == "replied" else {})|**{}|watch: o pedido sai com card' \
-                '**(said if kind == "replied" else {})|**said|watch: o pedido sai com card')
+                '**(said if kind == "replied" else {})|**said|watch: o pedido sai com card' \
+                'LIST_MAX = 50|LIST_MAX = 49|list: acima do teto' \
+                'status_row(led, measure(led)) for|status_row(led, measure(dict(led, expires_at="2099-01-01T00:00:00Z"))) for|list: o pedido vencido' \
+                'note=request_note(request),|note="" if via else request_note(request),|pedido levado pelo core' \
+                'if ext != ".json" or not ID_RE.fullmatch(sig_id):|if ext != ".json":|list: o arquivo .json que não é registro' \
+                'if refs else {}), **({"verdict": a.verdict} if a.verdict else {})}|if refs else {}), "verdict": a.verdict or "accepted"}|resposta sem --verdict' \
+                'row[part] = {k: row[part][k] for k in fields if k in row[part]}|pass|list: da resposta e do answer' \
+                '"answer": ("closed", "choice", "refused", "at")}|}|list: da resposta e do answer')
   mkdir "${tmp}/base"
   ( _rc=0; TMPDIR="${tmp}/base" LC_ALL=C python3 -I "${helper}" --selftest > "${tmp}/base/out" 2>&1 || _rc=$?; printf '%s' "${_rc}" > "${tmp}/base/rc" ) &
   for i in "${!specs[@]}"; do
