@@ -15546,9 +15546,9 @@ ib="$ONION_BRIDGE_A2A_INBOX_EXCHANGE_DIR/inbound"; [ -f "$F/glob-blind" ] && chm
 "$@"; rc=$?; rm -f "$F/mounts-ens"; [ -f "$F/glob-blind" ] && chmod 0755 "$ib"; exit $rc
 EOF
   # SAC-1713. find-slow: a contagem do root atrasa, e o dublê do check (glob-blind) mexe na pasta antes dela; find-fail: ela falha
-  # depois de ler uma pasta; sh-mute: a chamada privilegiada volta vazia com rc 0; sh-absent: o root não vê a pasta que a conta vê
+  # depois de ler uma pasta; list-fail: a lista do pré-voo falha depois de ler uma pasta (KG-vps-879); sh-mute: a chamada privilegiada volta vazia com rc 0; sh-absent: o root não vê a pasta que a conta vê
   printf '#!/bin/sh\nif [ "$1" = -c ]; then [ -f "$BAI_FAKE/sh-mute" ] && exit 0; [ -f "$BAI_FAKE/sh-absent" ] && { printf A; exit 0; }; fi\nexec /bin/sh "$@"\n' > "${d}/fake/sh"
-  printf '#!/bin/sh\n[ -f "$BAI_FAKE/find-slow" ] && sleep 0.5\n[ -f "$BAI_FAKE/find-fail" ] && { case "$*" in *-printf*) printf x ;; esac; exit 1; }\nexec %s "$@"\n' "$(command -v find)" > "${d}/fake/find"
+  printf '#!/bin/sh\n[ -f "$BAI_FAKE/find-slow" ] && sleep 0.5\ncase "$*" in *-printf*) [ -f "$BAI_FAKE/find-fail" ] && { printf x; exit 1; } ;; *) [ -f "$BAI_FAKE/list-fail" ] && { echo "$1/dev-pilot"; exit 1; } ;; esac\nexec %s "$@"\n' "$(command -v find)" > "${d}/fake/find"
   printf '#!/bin/sh\n[ -f "$BAI_FAKE/priv-fail" ] && { echo "sudo: a password is required" >&2; exit 1; }\n[ -f "$BAI_FAKE/cut-after-falha" ] && { echo "OK x"; echo "FALHA caixa SEM montagem gravável própria /x"; echo "sh: 1: Cannot fork" >&2; exit 2; }\nwhile [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done\nshift\nexec "$@"\n' > "${d}/fake/nsenter"
   # glob-blind: a conta do serviço (dentro do setpriv) perde a leitura de inbound/ que o root (fora) tem — no modo de teste
   # os dois são o mesmo usuário, então a diferença de visão se simula aqui, só durante o sh de checagem
@@ -15758,6 +15758,8 @@ PY
     _bairc "${r}" 1 && _baihas "${r}" "a conta do serviço vê 0 pasta(s) de membro em ${d}/x/inbound, o root vê 1"; }
   _a_countfail() { local r v="$2"; [ "$v" = install ] || _baiup "$1"; : > "${d}/st/find-fail"; r="$(_bair "$1" "$v")"; BAI_WHY="${r:0:400}"
     _bairc "${r}" 2 && _baihas "${r}" "não contei as pastas de membro em ${d}/x/inbound como root"; }
+  _a_listfail() { local r v; : > "${d}/st/list-fail"; for v in "" --apply; do r="$(_bair "$1" install ${v})"; BAI_WHY="install ${v}: ${r:0:400}"
+    _bairc "${r}" 2 && _baihas "${r}" "NÃO MEDI: não listei as pastas de membro em ${d}/x/inbound como root" && [ ! -e "${DI}" ] || return 1; done; }
   _a_racelive() { _a_countrace "$1" verify; }
   _a_racedry() { _a_countrace "$1" install; }
   _a_faillive() { _a_countfail "$1" verify; }
@@ -15919,6 +15921,8 @@ PY
     'A) echo ausente ;;' 'A) echo 0 ;;' _a_rootabsent
   _baicase "(a70) o check chamado sem a contagem não roda: NÃO MEDI, rc 2, nunca zero" \
     '"${1:?check_script sem a contagem do root}"' '"${1:-0}"' _a_nocount
+  _baicase "(a71) install, em ensaio e com --apply: a lista do pré-voo que falha sai NÃO MEDI, rc 2, e nada é escrito" \
+    '|| die 2 "NÃO MEDI: não listei' '|| : "NÃO MEDI: não listei' _a_listfail
   [ -d "${d}/x" ] && chmod -R u+rwx "${d}/x" 2>/dev/null
   rm -rf "${d}"
 }

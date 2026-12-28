@@ -365,13 +365,16 @@ if ! priv test -d "${INBOUND}"; then pre+=("a caixa ${INBOUND} não existe (o at
 elif [ "$(priv realpath -m -- "${INBOUND}")" != "${INBOUND}" ]; then pre+=("a caixa ${INBOUND} tem SYMLINK no caminho (o bind seguiria o link)")
 else
   # cada pasta de membro PRESENTE (a do remetente; o wrapper não cria nenhuma) é diretório de verdade do grupo da troca
-  # em 2770, como o repassador a monta: a ponte grava nela pelo grupo, e o setgid mantém o grupo no arquivo
+  # em 2770, como o repassador a monta: a ponte grava nela pelo grupo, e o setgid mantém o grupo no arquivo. A lista sai
+  # antes do laço: num «< <(find)» o erro da leitura sumia, e pasta que não se leu passava por pasta que não existe
+  _mds="$(priv find "${INBOUND}" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) 2>/dev/null)" \
+    || die 2 "NÃO MEDI: não listei as pastas de membro em ${INBOUND} como root (sudo -n ou leitura que falhou): nada foi escrito"
   while IFS= read -r _md; do
     [ -n "${_md}" ] || continue
     if priv test -L "${_md}"; then pre+=("a pasta de membro ${_md} é LINK"); continue; fi
     _gm="$(priv stat -c '%G %a' -- "${_md}" 2>/dev/null)"
     [ "${_gm}" = "${XGRP} 2770" ] || pre+=("a pasta de membro ${_md} é ${_gm:-?}, esperado ${XGRP} 2770 (como o repassador a monta)")
-  done < <(priv find "${INBOUND}" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) 2>/dev/null | sort)
+  done < <(sort <<<"${_mds}")
 fi
 case " $(id -nG "${SVC_USER}" 2>/dev/null) " in *" ${XGRP} "*) : ;; *) pre+=("a conta ${SVC_USER} não está no grupo ${XGRP} (id -nG: $(id -nG "${SVC_USER}" 2>/dev/null || echo '?'))") ;; esac
 if priv test -L "${REVOCATIONS_FILE}" || ! priv test -f "${REVOCATIONS_FILE}"; then pre+=("a lista de revogação ${REVOCATIONS_FILE} não existe ou não é arquivo (inicialize-a antes)")
