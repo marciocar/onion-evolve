@@ -420,7 +420,7 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **O que falta:** casa sem ciclo gravado sai `unmeasured`, com `total` null, nunca zero; zero é de casa com ciclo e sem mudança na janela.
     Arquivo que não se lê, de forma desconhecida ou com hora ilegível ou futura conta em `unreadable`; card fechado com ciclo em duas
     casas, sem posto que decida, conta em `ambiguous`. Os dois deixam a casa `degraded` e o total null, e o resto fica. O defeito
-    mais velho que a janela não conta. Casa com ciclo gravado e sem sessão dona no registro de posse sai `unmeasured`, com o motivo, e o
+    mais velho que a janela não conta. Casa sem sessão dona no registro de posse, com ciclo gravado ou com pasta de ciclos que não se lê, sai `unmeasured`, com o motivo, e o
     ciclo dela não é lido. `houses_known: false` diz que há casa assim, que o registro não se leu inteiro ou que uma pasta de ciclos não
     se lê.
   - **`wip`** é a faixa de cards em andamento por dono: avisa a partir de `warn_from`, estoura acima de `over_above`. Os números são lidos do
