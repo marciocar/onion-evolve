@@ -12279,7 +12279,10 @@ PY
   _dm_case "rm -rf do .git do projeto por caminho absoluto → VETO" 2 "${dm}" "rm -rf ${d}/.git"
   _dm_case "gh release view → passa" 0 "${dm}" 'gh release view v1'
   _dm_case "protect-main: eval literal push sem força → passa" 0 "${pm}" 'eval "git push origin feat/x"'
-  _dm_case "protect-main: eval com variável e --force-with-lease → passa" 0 "${pm}" 'eval "git push --force-with-lease origin $B"'
+  _dm_case "protect-main: eval com variável e --force-with-lease → VETO" 2 "${pm}" 'eval "git push --force-with-lease origin $B"'
+  _dm_mut "(b7) protect-main: eval com variável e --force-with-lease=<ref> → VETO" 2 "${_PM}" 'eval "git push --force-with-lease=x origin $B"' "${_PM}" '--force-[a-z-]+(=' '--force-NADA(='
+  _dm_mut "(b8) protect-main: eval com variável e --force-if-includes → VETO" 2 "${_PM}" 'eval "git push --force-if-includes origin $B"' "${_PM}" '--force-[a-z-]+(=' '--force-with-lease(='
+  _dm_case "protect-main: eval com variável e --no-force-with-lease → passa" 0 "${pm}" 'eval "git push --no-force-with-lease origin $B"'
   _dm_case "protect-main: apagar branch remota de trabalho → passa" 0 "${pm}" 'git push origin --delete feat/x'
   [ -f "${mg}" ] && _dm_case "merge-gate: eval literal push sem força fora da main → passa" 0 "${mg}" 'eval "git push origin feat/x"'
   [ -f "${mg}" ] && _dm_case "merge-gate: eval literal gh pr merge → VETO" 2 "${mg}" 'eval "gh pr merge 5"'
@@ -13095,7 +13098,7 @@ except Exception: print("JSON-INVALIDO")' 2>/dev/null)"
   else record_fail "pretooluse-veto: (hq-c)" "o push na main escondido atrás de um falso heredoc passou (rc=${_hr})"; fi
   local _hqm; _hqm="$(mktemp -d)"; mkdir -p "${_hqm}/lib"; cp "${REPO_ROOT}/.claude/hooks/lib/"*.sh "${_hqm}/lib/"
   cp "${mg}" "${_hqm}/mg.sh"
-  sed -i 's/for term, inert in find_heredoc_openers(ln, qstate):/for term, inert in find_heredoc_openers(ln):/' "${_hqm}/lib/invocation-lines.sh"
+  sed -i 's/opened, full, j = find_heredoc_openers(ln, qstate), ln, i/opened, full, j = find_heredoc_openers(ln), ln, i/' "${_hqm}/lib/invocation-lines.sh"
   if cmp -s "${REPO_ROOT}/.claude/hooks/lib/invocation-lines.sh" "${_hqm}/lib/invocation-lines.sh"; then
     record_fail "pretooluse-veto: (hq-MUT) setup" "a mutação não foi aplicada (âncora mudou?)"
   else
@@ -61055,6 +61058,49 @@ EOF_SW
   _pdb "(gd11e) env com substituição, sem a variável → passa" 0 "${M}" '' "env \$(cat vars.txt) git push origin feat:feat"
   _pdb "(gd11f) texto gravado que cita a variável, e source de fora → passa" 0 "${M}" '' $'cat > n.md <<E\nfix: export GIT_DIR=/x\nE\nsource "$HOME/.x"; '"git push origin ${CB}" "${L}" 'for a in args if a.startswith(("<<", "/dev/", "/proc/")) or from_line(a)]' 'for a in args]'
   _pdb "(gd11g) a mesma mensagem, e eval de substituição → passa" 0 "${M}" '' $'git commit -F - <<E\nfix: export GIT_DIR=/x\nE\neval "$(ssh-agent)"; '"git push origin ${CB}" "${L}" '            if "GIT_" in ln and not note:' '            if "GIT_" in ln:'
+  # a nota só vale para o comando que a recebe: o que não é dela, ou não se lê com certeza, conta como texto da linha
+  local NB=$'\nexport GIT_DIR='"${G2}"$'\nE\n' NM=$'\nfix: export GIT_DIR=/x\nE\n' NP="git push origin ${CB}" NL="eval \"\$(ssh-agent)\"; git push origin ${CB}"
+  local OWN=' and note_owned("".join(typed), ln)' NOK='kind == "open" and not NOTE_OPENER.match(seg)'
+  _pdb "(gd14) nota em outro comando da linha → VETO" 2 "${M}" '' "source /dev/stdin <<E; git commit --allow-empty -m x${NB}${NP}" "${L}" "${OWN}" ''
+  _pdb "(gd14a) o mesmo com && e tag, no protect-main → VETO" 2 protect-main '' ". /dev/stdin <<E && git tag v1${NB}git push --force-with-lease origin ${CB}" "${L}" "${NOK}" 'False'
+  _pdb "(gd14k) o push sem força, com && e tag → VETO" 2 "${M}" '' ". /dev/stdin <<E && git tag v1${NB}${NP}" "${L}" "${OWN}" ''
+  _pdb "(gd14l) o mesmo push sem força no protect-main → passa" 0 protect-main '' "source /dev/stdin <<E; git commit --allow-empty -m x${NB}${NP}" pretooluse-protect-main.sh 's/^__ONION_REPOSWITCH__ force=1 :: //p' 's/^__ONION_REPOSWITCH__ force=[01] :: //p'
+  _pdb "(gd14b) dois heredocs, um de nota → VETO" 2 "${M}" '' ". /dev/stdin <<E; git commit -F - <<A${NB}"$'msg\nA\n'"${NP}" "${L}" "${NOK}" "${NOK} and text.count('<<') < 2"
+  _pdb "(gd14c) texto entre aspas não é comando → VETO" 2 "${M}" '' ". /dev/stdin \";git commit -m x \" <<-'E'${NB}${NP}" "${L}" "NOTE_QUOTED = r\"\"\"'[^']*'|" "NOTE_QUOTED = r\"\"\"\\\"|'[^']*'|"
+  _pdb "(gd14d) a linha de cima conta → VETO" 2 "${M}" '' $'. /dev/stdin >& \\\ngit commit -m x <<E'"${NB}${NP}" "${L}" 'seg, i = "", 0' 'seg, i = "", len(before)'
+  _pdb "(gd14e) redirecionamento na continuação → VETO" 2 "${M}" '' $'. /dev/stdin >& \\\ngit commit -m x <<E'"${NB}${NP}" "${L}" '(?P<word><<<|[<>]&|' '(?P<word><<<|'
+  _pdb "(gd14f) substituição que não é cat → VETO" 2 "${M}" '' "git commit -m \"\$(. /dev/stdin <<E${NB}${NP}"$'\n)"' "${L}" '\$\(\s*cat\s+<<' '\$\(.*<<'
+  _pdb "(gd14g) case na substituição → VETO" 2 "${M}" '' $'eval $(case a in a)\ngh pr create --dry-run -F - <<E'"${NB}"$';; esac)\n'"${NP}" "${L}" '(?!\bcase\b)' ''
+  _pdb "(gd14h) cerquilha depois de parêntese → VETO" 2 "${M}" '' $'(ls)#"\n. /dev/stdin ";git commit -m "\'"\\\' <<E'"${NB}${NP}" "${L}" 'kind == "hash" and seg[-1] == ")"' 'False'
+  _pdb "(gd14i) cerquilha depois de espaço com escape → VETO" 2 "${M}" '' $'. /dev/stdin \\ #"\ngit commit -m "\'"\\\' <<E'"${NB}${NP}" "${L}" '"_" if kind == "esc" else m.group()' 'm.group()'
+  _pdb "(gd14j) heredoc dentro de grupo fechado → VETO" 2 "${M}" '' "{ . /dev/stdin; } < <(cat <<E); git commit -m x${NB}${NP}"
+  _pdb "(gd15) add && commit com a mensagem em heredoc → passa" 0 "${M}" '' "git add -A && git commit -q -F - <<'E'${NM}${NL}" "${L}" $'elif kind == "sep":\n            seg = ""' $'elif kind == "sep":\n            seg += " "'
+  _pdb "(gd15a) commit -m \"\$(cat <<E → passa" 0 "${M}" '' "git commit -m \"fix: \$(cat <<'E'${NM})\"; ${NL}" "${L}" 'return bool(NOTE_CAT.match(text, i) and' 'return bool(False and'
+  _pdb "(gd15b) gh pr create com título, variável e substituição → passa" 0 "${M}" '' "gh pr create --head \"\$(git branch --show-current)\" --title \"feat(x): \${T}\" --body-file - <<E${NM}${NL}" "${L}" 'for _ in range(3):' 'for _ in range(1):'
+  _pdb "(gd15c) tag anotada depois de continuação → passa" 0 "${M}" '' $'git fetch origin && \\\ngit tag -a v1 -F - <<E'"${NM}${NL}" "${L}" 'elif kind != "skip":' 'else:'
+  _pdb "(gd15d) comentário com apóstrofo antes do commit → passa" 0 "${M}" '' $'# it\'s (um) teste\ngit commit -F - <<E'"${NM}${NL}" "${L}" 'i = text.find("\n", i)' 'i = i'
+  _pdb "(gd15e) commit num subshell → passa" 0 "${M}" '' "(cd sub && git commit -F - <<E${NM}); ${NL}" "${L}" 'if not m and text[i] == "(" and not seg.strip():' 'if False:'
+  _pdb "(gd15f) dois heredocs, os dois de nota → passa" 0 "${M}" '' $'git commit -F - <<A; git tag -a v1 -F - <<E\nfix: GIT_DIR=/y\nA'"${NM}${NL}"
+  # here-string não tem corpo, e a linha do opener pode seguir na de baixo
+  local HS='        if line.startswith("<<<", i):'
+  _pdb "(gd16) here-string e push à produção → VETO" 2 "${M}" '' $'cat <<< foo\ngit push origin feat:master\nfoo' "${L}" "${HS}" '        if False:'
+  _pdb "(gd16a) here-string e push por extenso → passa" 0 "${M}" '' $'grep x <<< "$V"\ngit push origin feat:feat' "${L}" "${HS}" '        if False:'
+  _pdb "(gd16b) opener com continuação de linha → VETO" 2 "${M}" '' $'cat <<\'E\' \\\n; git push origin feat:master\nmsg\nE' "${L}" '        while opened and j + 1 < len(lines) and' '        while False and'
+  _pdb "(gd16c) opener com continuação, push por extenso → passa" 0 "${M}" '' $'git commit -F - <<\'E\' \\\n  --no-verify\nmsg\nE\ngit push origin feat:feat'
+  # o corpo começa depois da linha que fecha a aspa; e o comando que a análise não leu, com um push que pode ser invocação, fecha
+  local QO='        while opened and i + 1 < len(lines) and qstate[0]:' UK='emit_unanalyzable(raw, unknown_target=pushes)' NR=" ; : \$'\\x'" QE="; echo '\"\\'"
+  _pdb "(gd17) aspa que segue na linha do opener → VETO" 2 "${M}" '' $'source /dev/stdin <<E; echo "a\nb"'"${NB}${NP}${QE}" "${L}" "${QO}" '        while False:'
+  _pdb "(gd17a) o mesmo com commit e lease, no protect-main → VETO" 2 protect-main '' $'source /dev/stdin <<E; git commit -m "a\nb"'"${NB}git push --force-with-lease origin ${CB}${QE}" "${L}" "${QO}" '        while False:'
+  _pdb "(gd17b) dois heredocs, o segundo na linha que fecha a aspa → passa" 0 "${M}" '' $'cat <<E "a\nb" <<F\nx\nE\ngit push origin feat:master\nF\nls' "${L}" 'opened += find_heredoc_openers(lines[i], qstate)' 'find_heredoc_openers(lines[i], qstate)'
+  _pdb "(gd17c) aspa que segue, texto que cita push → passa" 0 "${M}" '' $'git commit -F - <<E -m "a\nb"\nit\'s git push origin master\nE\ngit push origin feat:feat' "${L}" "${QO}" '        while False:'
+  _pdb "(gd18) comando não lido com push de destino dinâmico → VETO" 2 "${M}" '' "git push origin \"\$B\"${NR}" "${L}" "${UK}" 'emit_unanalyzable(raw)'
+  _pdb "(gd18a) o mesmo no protect-main → VETO" 2 protect-main '' "git push origin \"\$B\"${NR}" "${L}" "${UK}" 'emit_unanalyzable(raw)'
+  _pdb "(gd18b) comando não lido, mensagem de commit que cita push → passa" 0 "${M}" '' $'git commit -m "docs: a\ngit push origin x\nfim"'"${NR}" "${L}" 'cited = kind == "word" and bool(CITING.match(seg))' 'cited = False and bool(CITING.match(seg))'
+  _pdb "(gd18c) comando não lido, corpo de PR em heredoc → passa" 0 "${M}" '' $'gh pr create --title x --body-file - <<\'E\'\ngit push origin x\nE\n'"ls${NR}" "${L}" 'possible_push(READ[-1] if READ else raw)' 'possible_push(raw)'
+  _pdb "(gd18d) comando não lido, grep, echo e comentário que citam push → passa" 0 "${M}" '' $'# git push aqui\ngrep -n "git push" x; echo git push'"${NR}"
+  _pdb "(gd18e) echo levado a um shell não é citação → VETO" 2 "${M}" '' "echo 'git push origin \$B' | sh${NR}" "${L}" 'if not calls or CODE_READER.search(text):' 'if not calls:'
+  _pdb "(gd18g) comando não lido, push na linha de baixo por continuação → VETO" 2 "${M}" '' $'git \\\n push origin "$B"'"${NR}" "${L}" 'if pushes or relevant([raw])' 'if relevant([raw])'
+  _pdb "(gd18f) substituição dentro da mensagem não é citação → VETO" 2 "${M}" '' "git commit -m \"\$(git push origin \$B)\"${NR}" "${L}" ' and not re.search(r"\$\(|^\(", m.group())' ''
   # chaves: nem o valor nem o texto se enumeram, e o nome tem teto. O caso corre com 15 s e 2 GB
   local BR JS CAP='        if size > BRACE_MAX or size * len(w) > 4000000:'
   printf -v BR '{a,b}%.0s' {1..26}; printf -v JS '{"a": 1, "b": 2} %.0s' {1..26}
@@ -61755,6 +61801,7 @@ EOF_HPI_FORM
   longo="$(printf 'echo %0500d; git push --force origin main' 0)"
   jlong="$(_hpi_payload "${d}" "${longo}")"
   HPI_INJ_F="${LB}"; HPI_INJ_OLD='    analyze(heredocs(raw))
+    run_traps(0, 0)
 except Exception as e:'; HPI_INJ_NEW="    raise RuntimeError('x')
 except Exception as e:"
   _hpi_kill "protect: o verbo sumir no corte" "${LB}" 'main=%d :: %s%s" % (int(is_merge), int(main), t[:400], tail)' 'main=%d :: %s%s" % (int(is_merge), int(main), t[:400], "")' pretooluse-protect-main.sh "${d}" "${jlong}" 2 0
