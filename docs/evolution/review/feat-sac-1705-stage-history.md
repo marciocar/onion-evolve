@@ -2,7 +2,8 @@
 branch: feat/sac-1705-stage-history
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 80aafd09c1e50fa7d25cfee63f1ced32b5e4c69c39e35997afcf17bb244555c2
+reviewed_code_sha256: c345e8854badc47d042bdbf08dff4e2dfd307a12598aea32642e4203c7638fde
 reviewed_head: f43e0e5e0c8f93458cc04803b40e2f26d9ffe6a7
 findings_total: 12
 findings_real: 12
