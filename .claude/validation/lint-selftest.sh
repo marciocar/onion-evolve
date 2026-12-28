@@ -89976,6 +89976,45 @@ elif check == "session-worktree":   # a sessão numa worktree é do repo princip
 elif check == "session-public":
     live([sess("sid-secreto", "waiting", "repo-privado")]); rec("sid-secreto", "question"); text = json.dumps(run(), ensure_ascii=False)
     ok = "secreto" not in text and "privado" not in text and len(items(run(), "session")) == 1 and [i["label"] for i in items(run(operator=True), "session")] == ["nome-secreto: pergunta"]
+elif check.startswith("wait-"):   # o que a sessão espera, explicado (KG-vps-861)
+    def waits(rows, **kw): live(rows); d = run(operator=True, **kw); return [] if shape(d) else [i.get("wait") for i in items(d, "session")]
+    def one(told=None, reason=None, status="waiting", **kw):
+        if reason: rec("s1", reason)
+        else: shutil.rmtree(WAITS, ignore_errors=True)
+        got_ = waits([sess("s1", status, **({} if told is None else {"waitingFor": told}), **kw)]); return got_[0] if len(got_) == 1 and got_[0] else {}
+    if check == "wait-permission":   # licença: uma frase, o efeito do sim e o do não, e onde responder
+        w = one("permission prompt"); ok = w.get("kind") == "permission" and 0 < len(w["what"]) <= 200 and "licença" in w["what"] and [o["label"] for o in w["options"]] == ["Sim", "Não"] and all(o["effect"] for o in w["options"]) and w["where"] == "no terminal da sessão demo-hub"
+    elif check == "wait-sandbox":   # a licença da área isolada tem frase própria
+        w = one("sandbox request"); ok = w.get("kind") == "permission" and "isolada" in w["what"] and len(w["options"]) == 2
+    elif check == "wait-question":
+        w = one("input needed"); ok = w.get("kind") == "question" and "pergunta" in w["what"] and w["options"] is None
+    elif check == "wait-dialog":   # menu é menu, até o registro dizer que ela pediu algo
+        ok = one("dialog open").get("kind") == "dialog" and one("dialog open", "permission").get("kind") == "permission"
+    elif check == "wait-unknown":   # valor sem explicação, novo ou que não é texto é dúvida, mesmo com registro
+        ok = all(one(t, r).get("kind") == "unknown" and one(t, r)["options"] is None for t in ("worker request", "valor-novo", ["x"]) for r in (None, "permission") if not (r and isinstance(t, list)))
+    elif check == "wait-list-first":   # o registro é da espera mais antiga: a lista vence
+        ok = one("input needed", "permission").get("kind") == "question"
+    elif check == "wait-record":   # a lista não disse o motivo: vale o registro, e sem ele é dúvida
+        ok = one(None, "permission").get("kind") == "permission" and one(None, "question").get("kind") == "question" and one(None).get("kind") == "unknown"
+    elif check == "wait-over":   # trabalhando com registro de pedido: pode já ter sido atendido, e não se oferece sim nem não
+        w = one(None, "permission", "busy"); ok = w.get("kind") == "permission" and "atendido" in (w["why"] or "") and w["options"] is None and one("permission prompt")["why"] is None
+    elif check == "wait-background":   # a de fundo não tem terminal aberto
+        ok = one("permission prompt", kind="background", pid=os.getpid()).get("where") == "no `claude agents`, na linha da sessão demo-hub"
+    elif check == "wait-safe":   # o texto cru, a pasta, o nome e o id não saem; o nome do repo sai limpo; sem repo, sem nome
+        raw = "roda /home/alguem/x --token segredo-1"; w = one(raw, name="/home/alguem/segredo-2"); bad = one("input needed", repo="de\u202emo\x1b"); none_ = one("input needed", cwd="/nada/aqui")
+        text = json.dumps([w, bad, none_], ensure_ascii=False); ok = bool(w and bad) and not any(x in text for x in ("segredo", "/home", "/nada", root, "s1", "\u202e")) and "\\u001b" not in text and none_.get("where") == "no terminal da própria sessão"
+    elif check == "wait-public":   # a visão pública e a demonstração não levam o campo
+        live([sess("s1", "waiting", waitingFor="permission prompt")]); d = run(); ok = len(items(d, "session")) == 1 and "wait" not in json.dumps(d["items"]) and "licença" not in json.dumps(d, ensure_ascii=False) and run(demo=True, operator=True)["items"] == [] and "wait" in items(run(operator=True), "session")[0]
+    elif check == "wait-only-session":   # a pergunta, o merge e a sessão da outra máquina não o têm
+        live([sess("s1", "waiting")]); sc = json.loads(json.dumps(scene)); sc["sources"]["nb"] = {"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}
+        far = lambda name, now: (C._source("session", "measured", machine=name), C._source("ask", "measured", machine=name), [{"kind": "session", "ref": "nb|x|0", "repo": "x", "since": None, "state": "open", "label": "x", "machine": name}])
+        d = run(sc, operator=True, waits_reader=far); ok = not shape(d) and len(d["items"]) == 5 and sum("wait" in i for i in d["items"]) == 1
+    elif check == "wait-schema":   # campo a mais, tipo fora da lista ou frase comprida reprovam a forma
+        live([sess("s1", "waiting", waitingFor="permission prompt")]); base = run(operator=True); ok = not shape(base)
+        for k, v in (("comando", "x"), ("kind", "outro"), ("what", "x" * 201), ("options", "sim")):
+            d = json.loads(json.dumps(base)); items(d, "session")[0]["wait"][k] = v; ok = ok and bool(shape(d))
+    elif check == "wait-signature":   # mudou o que ela espera, a tela redesenha
+        sig = lambda t: (live([sess("s1", "waiting", waitingFor=t)]), C.signature(dict(run(operator=True), items=[{k: v for k, v in i.items() if k != "label"} for i in run(operator=True)["items"]])))[1]; ok = sig("permission prompt") == sig("permission prompt") != sig("input needed")
 elif check == "session-cache":   # a página pergunta sem parar: uma leitura a cada SESSIONS_TTL, e a vencida responde enquanto a nova corre
     import time
     def settle():   # espera a leitura em segundo plano acabar
@@ -90288,6 +90327,7 @@ CALLSPY
   local kc_c kc_f kc_a kc_r kc_ctl=""
   _kc_copy kcclean
   for kc_c in empty-phrase session-waiting session-real session-free-text session-missing session-torn session-unreadable session-unknown session-dead session-parked session-residue session-dialog session-blocked session-blocked-dead session-blocked-torn session-shell \
+              wait-permission wait-sandbox wait-question wait-dialog wait-unknown wait-list-first wait-record wait-over wait-background wait-safe wait-public wait-only-session wait-schema wait-signature \
               session-list session-worktree session-public session-cache session-cache-old session-cache-fail session-cache-one session-cache-keep session-cache-start session-cache-wait session-hung session-hostile session-deep \
               session-link session-at session-signature session-idle-record label-clean server-hostile server-net server-500 server-hung \
               shape session-unmeasured idle-queue missing missing-ask invalid invalid-ask stale future partial bad-ask maestro-only merge-list merge-list-unasked merge-list-missing merge-list-torn merge-list-unreadable \
@@ -90341,6 +90381,21 @@ session-blocked-torn~scene_calls.py~    rows, unknown = drop_dead(rows)~    rows
 session-shell~scene_calls.py~"idle", "shell")~"idle")
 session-worktree~scene_calls.py~ if "/.git/" in target else os.path.basename(path)~ if False else os.path.basename(path)
 session-public~scene_calls.py~        if operator:~        if True:
+wait-permission~scene_calls.py~WAIT_OPTIONS) if kind == "permission" and not over else None~WAIT_OPTIONS[:1]) if kind == "permission" and not over else None
+wait-sandbox~scene_calls.py~WAIT_SANDBOX if told == "sandbox request" else WAIT_WHAT[kind]~WAIT_WHAT[kind]
+wait-question~scene_calls.py~"input needed": "question", ~
+wait-dialog~scene_calls.py~kind in (None, "dialog") and asking(rec)~kind is None and asking(rec)
+wait-unknown~scene_calls.py~WAIT_KINDS.get(told, "unknown")~WAIT_KINDS.get(told)
+wait-list-first~scene_calls.py~    if kind in (None, "dialog") and asking(rec):~    if asking(rec):
+wait-record~scene_calls.py~        kind = rec["reason"]\n~        pass\n
+wait-over~scene_calls.py~    over = row.get("status") == "busy" and row.get("state") != "blocked"~    over = False
+wait-background~scene_calls.py~ if row.get("kind") == "background" else f"no terminal~ if False else f"no terminal
+wait-safe~scene_calls.py~WAIT_WHAT[kind],~(told if kind == "unknown" else WAIT_WHAT[kind]),
+wait-safe~scene_calls.py~    name = clean(repo, NAME_MAX)~    name = repo
+wait-public~scene_calls.py~        out = {"id": call_id(~        out = {**({"wait": it["wait"]} if "wait" in it else {}), "id": call_id(
+wait-only-session~scene_calls.py~            if "wait" in it:   # só~            out["wait"] = {"kind": "unknown", "what": None, "why": None, "options": None, "where": None}\n            if "wait" in it:   # só
+wait-schema~schema/scene-calls.v1.schema.json~"what": {"type": ["string", "null"], "maxLength": 200}~"what": {"type": ["string", "null"]}
+wait-signature~scene_calls.py~sorted(calls["items"], key=~sorted([{k: v for k, v in i.items() if k != "wait"} for i in calls["items"]], key=
 session-cache~scene_calls.py~SESSIONS_TTL = 10.0~SESSIONS_TTL = 0.0
 session-cache~scene_calls.py~self._old(last, SESSIONS_KEEP):\n            run~True:\n            run
 session-cache-old~scene_calls.py~return None if self._old(last, SESSIONS_KEEP) else last[1]\n~return last[1]\n

@@ -533,6 +533,28 @@ O `/api/state` leva `calls`, projetado por `scene_calls.py` das fontes que já e
 | `idle` | espera permissão ou pergunta | nenhum item, e fonte `degraded`: os dois discordam |
 | `idle` | outra coisa, ou nada | nenhum item; se terminou o turno e está no prompt, entra na conta do `reason` |
 
+#### O campo `wait`: o que a sessão espera (KG-vps-861)
+
+Só na visão do operador, e só na sessão desta máquina. As cinco chaves vêm sempre; a que não tem o que dizer é `null`.
+
+| `waitingFor` na lista | `kind` | `options` |
+|---|---|---|
+| `permission prompt`, `sandbox request` | `permission` | o efeito do sim e o do não |
+| `input needed` | `question` | `null` |
+| `dialog open` | `dialog`, ou o motivo do registro quando ele diz que a sessão pediu algo | conforme o `kind` |
+| não veio | o motivo do registro, ou `unknown` sem ele | conforme o `kind` |
+| `worker request`, ou qualquer outro | `unknown` | `null` |
+
+- **Os valores** são os da [documentação do Claude Code](https://code.claude.com/docs/en/agent-view), lida em 2026-12-28. Só
+  `input needed` e `dialog open` foram vistos numa sessão real. A documentação não explica `worker request`, e por isso ele é dúvida.
+- **O comando e a pergunta não aparecem.** Nenhuma fonte da cena os traz: a lista só dá o tipo, e o registro do hook não os
+  grava. O `what` diz isso. O texto cru do `waitingFor` não entra no `wait`.
+- **`why`** só vem quando a lista diz `busy` e o registro diz que a sessão pediu algo: o pedido pode já ter sido atendido. Aí
+  não há `options`.
+- **`where`** diz onde responder: no terminal da sessão, ou no `claude agents` para a de fundo. Leva o nome do repo, nunca
+  a pasta nem o id. Com duas sessões no mesmo repo, o nome da sessão está no `label`.
+- **A tela não autoriza nada.** O campo só explica.
+
 **Espera de subagente:** só a apagam os eventos do próprio subagente e o `Stop` da conversa principal cuja lista
 `background_tasks` não traz agente. `Interrupt` e `UserPromptSubmit` da principal não a apagam: um subagente de fundo pode
 seguir esperando depois deles. O `SessionStart` com `source: resume` apaga só a espera da principal, e com `startup` ou

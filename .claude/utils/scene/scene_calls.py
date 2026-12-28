@@ -23,7 +23,9 @@ Saída: {"sources": [...], "items": [...]}, na forma de schema/scene-calls.v1.sc
     arquivo, o servidor diz isso no stderr e usa um sal do processo, como este comando sempre faz: aí o id não dura. O id da
     pergunta sai do texto dela, das opções (rótulo, efeito, recomendada e card) e de quantas vezes a chave já fechou: muda se o texto ou as opções mudam, e se ela é solta e
     refeita; renovar só o prazo não o muda. O da visão pública é outro, e não fecha nada (session_signal.py answer);
-  - a visão pública é o PADRÃO: sem `label`, sem estação gerada pelo discover (o id dela é o nome do repo) e com a outra
+  - a sessão desta máquina leva `wait` na visão do operador: o que ela espera, o efeito do sim e do não e onde responder. O
+    comando e a pergunta não chegam a fonte nenhuma daqui, e a frase diz isso (KG-vps-861);
+  - a visão pública é o PADRÃO: sem `label`, sem `wait`, sem estação gerada pelo discover (o id dela é o nome do repo) e com a outra
     máquina como `machine-1`. A do operador (`--operator`) leva os três. O `since` do PR sai arredondado à hora na pública:
     ao segundo, num repo público, ele permitiria achar o PR. O `--operator` só rege este bloco, não o resto do /api/state.
 
@@ -70,8 +72,21 @@ ISO_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", re.ASCII)
 WAIT_REASONS = {"permission": "permissão", "question": "pergunta", "idle_input": "parada no prompt"}
 # Os valores que a doc do `claude agents --json` lista; outro valor degrada a fonte. Medido em 2026-12-24, 04:58 UTC, numa
 # sessão descartável com uma AskUserQuestion aberta: `busy` aos 4 s, e {"status": "waiting", "waitingFor": "input needed"}
-# aos 8 s; fora da espera a chave waitingFor não vem. O texto dela para permissão não foi medido: é texto livre, e só vai
-# ao `label`, que a visão pública não leva.
+# aos 8 s; fora da espera a chave waitingFor não vem. Os outros valores dela vêm da doc (WAIT_KINDS); o texto cru só vai ao
+# `label`, que a visão pública não leva.
+# waitingFor -> tipo da espera (KG-vps-861). Fonte: a tabela de campos de code.claude.com/docs/en/agent-view, lida em 2026-12-28.
+# «worker request» também está lá, sem explicação: fica de fora e sai como `unknown`, igual a qualquer valor novo.
+WAIT_KINDS = {"permission prompt": "permission", "sandbox request": "permission", "input needed": "question", "dialog open": "dialog"}
+WAIT_WHAT = {
+    "permission": "Quer a sua licença para uma ação, como rodar um comando. Qual é a ação, só a própria sessão mostra.",
+    "question": "Fez uma pergunta e espera a sua resposta. O texto dela só a própria sessão mostra.",
+    "dialog": "Está com um menu aberto. Pode ser um que você mesmo abriu.",
+    "unknown": "Espera você, mas não se sabe por quê.",
+}
+WAIT_SANDBOX = "Quer a sua licença para algo que a área isolada (sandbox) dela não deixa. O que é, só a própria sessão mostra."
+WAIT_MAYBE_OVER = "Ela pediu licença ou resposta, mas agora aparece trabalhando: o pedido pode já ter sido atendido."
+WAIT_OPTIONS = [{"label": "Sim", "effect": "A sessão faz a ação que pediu e segue o trabalho."},
+                {"label": "Não", "effect": "A ação não é feita, e você pode dizer à sessão o que fazer no lugar."}]
 LIVE_STATUS = ("busy", "waiting", "idle", "shell")   # shell: parada no prompt, com comando dela em segundo plano (visto em 2026-12-27)
 BG_ENDED = ("done", "failed", "stopped")
 BG_STATES = ("working", "blocked", *BG_ENDED)
@@ -733,6 +748,28 @@ def wait_state(row, rec):
     return "unconfirmed" if asks and status != "idle" else None
 
 
+def explain_wait(row, rec, repo):
+    """O `wait` do item: o que a sessão espera, em português simples (KG-vps-861).
+
+    Nenhuma fonte da cena traz o comando nem a pergunta, e o `waitingFor` cru não passa: toda frase é daqui, e de fora só entra
+    o nome do repo, limpo. A lista manda, porque é de agora; o registro só decide quando ela não diz o motivo ou diz só que há
+    um menu, porque o dele é o da espera mais antiga. Valor que não se conhece é `unknown`, mesmo com registro.
+    """
+    told = row.get("waitingFor")
+    kind = WAIT_KINDS.get(told, "unknown") if isinstance(told, str) and told else None
+    if kind in (None, "dialog") and asking(rec):
+        kind = rec["reason"]
+    kind = kind or "unknown"
+    over = row.get("status") == "busy" and row.get("state") != "blocked"
+    name = clean(repo, NAME_MAX)
+    whose = f"da sessão {name}" if name else "da própria sessão"
+    return {"kind": kind,
+            "what": WAIT_SANDBOX if told == "sandbox request" else WAIT_WHAT[kind],
+            "why": WAIT_MAYBE_OVER if over else None,
+            "options": copy.deepcopy(WAIT_OPTIONS) if kind == "permission" and not over else None,
+            "where": f"no `claude agents`, na linha {whose}" if row.get("kind") == "background" else f"no terminal {whose}"}
+
+
 def read_sessions(now, reader=None):
     """(fonte, itens crus) das sessões vivas desta máquina.
 
@@ -768,7 +805,7 @@ def read_sessions(now, reader=None):
         repo = repo_of(r.get("cwd"))
         why = WAIT_REASONS[rec["reason"]] if asks else clean(r.get("waitingFor"), NAME_MAX) or "sem motivo publicado"
         items.append({"kind": "session", "ref": str(r.get("sessionId") or r.get("id") or r.get("pid")), "repo": repo,
-                      "since": rec["since"] if asks else None, "state": state,
+                      "since": rec["since"] if asks else None, "state": state, "wait": explain_wait(r, rec, repo),
                       "label": f"{clean(r.get('name'), NAME_MAX) or clean(repo, NAME_MAX) or 'sessão'}: {why}"})
     reason = f"sessões vivas: {alive}"
     if missing:
@@ -915,6 +952,8 @@ def project(scene, result=None, census=None, now=None, operator=False, demo=Fals
         if operator:
             out["label"] = it["label"]
             out.update({k: it[k] for k in ("options", "recommended", "card") if k in it})   # só a pergunta com opções estruturadas os tem (SAC-1691)
+            if "wait" in it:   # só a sessão desta máquina o tem (KG-vps-861)
+                out["wait"] = it["wait"]
         elif it["kind"] == "merge" and it["since"]:
             out["since"] = it["since"][:14] + "00:00Z"
         items.append(out)

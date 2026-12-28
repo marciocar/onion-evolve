@@ -36,6 +36,28 @@
           "since": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"},
           "state": {"type": "string", "enum": ["open", "unconfirmed"]},
           "label": {"type": "string", "description": "só na visão do operador (--operator)"},
+          "wait": {
+            "type": "object",
+            "description": "só no kind session desta máquina, na visão do operador: o que a sessão espera e onde responder (KG-vps-861)",
+            "required": ["kind", "what", "why", "options", "where"],
+            "additionalProperties": false,
+            "properties": {
+              "kind": {"type": "string", "enum": ["permission", "question", "dialog", "unknown"], "description": "unknown: espera, e não se sabe por quê"},
+              "what": {"type": ["string", "null"], "maxLength": 200},
+              "why": {"type": ["string", "null"], "maxLength": 200},
+              "options": {
+                "type": ["array", "null"],
+                "description": "só na permission: o efeito do sim e o do não",
+                "items": {
+                  "type": "object",
+                  "required": ["label", "effect"],
+                  "additionalProperties": false,
+                  "properties": {"label": {"type": "string"}, "effect": {"type": "string"}}
+                }
+              },
+              "where": {"type": ["string", "null"], "maxLength": 200}
+            }
+          },
           "card": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]*(-[A-Za-z0-9]+)*-[0-9]+$", "description": "só no kind ask com options, na visão do operador: o card a que a pergunta se refere"},
           "recommended": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "a key da opção recomendada; ausente, não há"},
           "options": {
