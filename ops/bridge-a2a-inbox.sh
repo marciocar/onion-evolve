@@ -174,7 +174,7 @@ EOF
 # check_script → o sh que roda DENTRO do namespace (ensaio ou processo vivo), como a conta do serviço com os grupos
 # dela. Só lê e usa access(2): `test -w` responde EROFS de montagem só-leitura sem escrever nada.
 check_script() {
-  local ne="${1:-0}"   # quantas pastas de membro o ROOT vê em inbound/ (a conta do serviço tem de ver as mesmas)
+  local ne="${1:?check_script sem a contagem do root}"   # quantas pastas de membro o ROOT vê em inbound/, ou «ausente» (a conta do serviço tem de ver as mesmas)
   echo 'n_fail=0; ok() { echo "OK $*"; }; bad() { echo "FALHA $*"; n_fail=$((n_fail+1)); }'
   printf 'p=%q; g=%q; r=%q; u=%q; x=%q\n' "${INBOUND}" "${XGRP}" "${REVOCATIONS_FILE}" "${REVOCATIONS_OWNER_UID}" "${EXCHANGE_DIR}"
   printf 'rd=%q; ne=%q\n' "${READER}" "${ne}"
@@ -191,7 +191,7 @@ check_script() {
   # o glob é da conta do serviço: inbound/ só atravessável (sem r) o deixa vazio e toda a medida abaixo cairia fora
   # calada — a contagem do root é o juiz (refutador, 2ª passada, achado 1)
   echo '  done; [ "$n" = "$ne" ] || bad "a conta do serviço vê $n pasta(s) de membro em $p, o root vê $ne (inbound/ sem leitura para ela?): a medida das pastas não vale"'
-  echo '  [ "$n" -gt 0 ] || [ "$ne" -gt 0 ] || echo "AVISO nenhuma pasta de membro em $p (o repassador da vps-ops cria inbound/<remetente>; até lá a entrega recusa 503)"'
+  echo '  [ "$n" -gt 0 ] || [ "$ne" != 0 ] || echo "AVISO nenhuma pasta de membro em $p (o repassador da vps-ops cria inbound/<remetente>; até lá a entrega recusa 503)"'
   echo 'fi'
   # as caixas de LEITURA do tasks/get (#114, readTask l.247-252 e 271-273): a ponte faz lstat de <troca>/<caixa>/<membro>
   # e qualquer erro que não seja ENOENT vira 502 — o que ela precisa é ATRAVESSAR (x) inbound/, outbound/, rejected/ e
@@ -234,13 +234,13 @@ NEXT_STEPS="próximo passo (do maestro, \`!\` no prompt): bash ops/update-bridge
   e depois: bash ops/bridge-a2a-inbox.sh verify   # mede o processo vivo"
 
 # in_ns <pid> <uid> <gid> <grupos>: o sh de checagem no namespace de montagem do pid, com as credenciais do PROCESSO
-# member_count: as pastas de membro em inbound/ vistas como ROOT (o juiz do glob da conta do serviço). Leitura que falha
-# sai rc 1 sem número: um zero inventado casaria com o zero da conta cega. Caixa ausente é zero medido (o check a acusa).
-# Quem chama guarda o número ANTES do pipe: os dois lados de um pipe correm juntos, e a conta valeria o que o check já mudou
+# member_count: as pastas de membro em inbound/ vistas como ROOT (o juiz do glob da conta do serviço), ou «ausente». É UMA
+# chamada privilegiada, que responde por texto: D e um x por pasta, ou A. Resposta vazia ou rc ≠ 0 é leitura que falhou, e sai
+# rc 1 sem número: um zero inventado casaria com o zero da conta cega, e a falha sumiria (SAC-1713). «ausente» também não casa
 member_count() {
-  local seen; priv true || return 1; priv test -d "${INBOUND}" || { echo 0; return 0; }
-  seen="$(priv find "${INBOUND}" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf x 2>/dev/null)" || return 1
-  printf '%s\n' "${#seen}"
+  local seen
+  seen="$(priv sh -c '[ -d "$1" ] || { printf A; exit 0; }; printf D; exec find "$1" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -printf x' sh "${INBOUND}" 2>/dev/null)" || return 1
+  case "${seen}" in A) echo ausente ;; D*) seen="${seen#D}"; printf '%s\n' "${#seen}" ;; *) return 1 ;; esac
 }
 
 in_ns() {
