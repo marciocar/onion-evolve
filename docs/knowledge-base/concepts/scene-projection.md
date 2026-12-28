@@ -551,7 +551,8 @@ pelo id. São dois tipos:
   rodada diz na hora o que faltou. Sem ele, o que chega no intervalo não aparece.
 - **Fechar a pergunta na hora (`watch --owner`, KG-vps-828):** com `--owner <nome do claim>`, o vigia roda o `answer` assim que o
   sinal chega, sem esperar a sessão acordar. Depois do `new` sai uma linha `{"event": "answer", "id": …, "closed": …}`, com a opção
-  escolhida ou com o `rc` e o motivo de não fechar. Rode-o dentro do repo da sessão dona:
+  escolhida ou com o `rc` e o motivo de não fechar. O recado livre, sem `#`, sai com `ok: true` e um `warning`, sem `rc`. Rode-o
+  dentro do repo da sessão dona:
 
   ```bash
   python3 -I .claude/utils/scene/session_signal.py watch --owner core --seen <arquivo> --skip-own-replies
@@ -559,7 +560,9 @@ pelo id. São dois tipos:
 
   Ele só fecha a pergunta, e **não autoriza ato nenhum**. Recado livre não fecha nada. Valem as recusas do `answer` (abaixo) e mais
   duas: 5, sinal de outro repo, e 11, reserva vencida. A vencida a dona ainda fecha à mão, com o `answer`. Se o vigia já fechou, o `answer` à mão
-  sai com 8: a escolha está na linha do evento e no `status`. Com `--owner`, o intervalo padrão entre leituras é de 2 s.
+  sai com 8: a escolha está na linha do evento e no `status`. Se o sinal já tinha fechado a pergunta (o vigia caiu antes de dizer, ou a
+  dona respondeu à mão), a linha sai com `closed: true`, a escolha e `already: true`. **De dois cliques, vale o primeiro**, mesmo no
+  mesmo segundo, e o outro sai com 8. Com `--owner`, o intervalo padrão entre leituras é de 2 s.
 - **Não acordar com a própria resposta (`--skip-own-replies`):** a resposta a um sinal deste repo deixa de terminar o vigia. A de
   outro repo continua saindo. Sem a opção, nada muda.
 - **A resposta fecha a pergunta (`answer`, KG-vps-612):** a sessão reserva a pergunta com as opções, a tela manda o recado com
