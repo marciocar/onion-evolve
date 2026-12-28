@@ -2,7 +2,7 @@
 branch: feat/sac-1704-card-stage
 pr: pendente
 date: 2026-12-27
-reviewed_diff_sha256: f63669676c6120c175846f37e38ba7a3fcf50398ee1da2ab1d13d804978f121b
+reviewed_diff_sha256: 3e13b83c151fef2f4c0cfcbfc581bbddca333b829d8f0d24f4dd766d9c42397f
 reviewed_code_sha256: b6cc368b9e6ef1d0506625c540f92bd06b44db16ba7143157b95ea262109ff2b
 reviewed_head: 8d2773c8b50d9f528d622c6224635130dc4016d3
 findings_total: 8
