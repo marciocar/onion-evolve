@@ -403,16 +403,17 @@ def loose_homes(core, homes):
         paths = {str(m.get("local_path") or "") for m in data["members"] if isinstance(m, dict)}
     except Exception:  # noqa: BLE001  (como no members_whole)
         return None
-    found, known = set(), {os.path.realpath(home) for home in homes}
+    found, known, mine = set(), {os.path.realpath(home) for home in homes}, os.path.expanduser("~")
+    paths = {re.sub(r"^/(?:home|Users)/[^/]+(?=/)", lambda _: mine, p) for p in paths}   # a pasta do usuário desta máquina, como no ownership.sh
     for path in sorted(p for p in paths if p.startswith("/")):
+        home = main_checkout(path)
         try:
-            home = main_checkout(path)
             if os.path.realpath(home) not in known and any(n.endswith(".json") for n in os.listdir(os.path.join(home, ".claude", "sessions", "_cycle"))):
                 found.add(home)
         except FileNotFoundError:
             continue
-        except OSError:
-            found.add(path)
+        except OSError:   # a pasta existe e não se lê: não se sabe se há ciclo
+            found.add(home)
     return sorted(found)
 
 
@@ -590,6 +591,7 @@ class CycleHomes:
         if core.checkout:
             self.homes[core.repo] = core.checkout
         self.blind = 0 if whole else 1   # sem o registro inteiro, pode haver casa que não se viu
+        self.lost = slow.get("paths") is None   # o registro de posse não se leu: não dá para dizer quem está fora dele
         self.loose = slow.get("loose")   # as que têm ciclo e estão fora do registro de posse: não se leem, mas se diz que faltam
         self.shut = set()   # as casas cuja pasta de ciclos existe e não se lê
         for home in set(self.homes.values()):
@@ -1009,7 +1011,7 @@ def _history(places, listed, now):
         # o KG-<n> é de cada armazém: em duas casas são dois cards. O id do provider é um card só, e quem escolhe a casa é o CycleHomes.of
         mine = homes if ref.startswith("KG-") else [home for home in homes if cycles.folder(home) == cycles.of([ref], stations.get(ref))[0]]
         # a dúvida só pesa se alguma das cópias mudou na janela: a antiga não esconde o total de hoje
-        if not mine and any(at >= since for home in homes for _, _, at in places.reader.cycles.moves(cycles.folder(home), ref) or [(None, None, now)]):
+        if not mine and any(at >= since for home in homes for _, _, at in places.reader.cycles.moves(cycles.folder(home), ref) or [(None, None, _touched(os.path.join(cycles.folder(home), ref + ".json")))]):
             for home in homes:
                 houses[home]["doubt"] += 1
         for home in mine:
@@ -1031,7 +1033,7 @@ def _history(places, listed, now):
         status = "unmeasured" if home not in kept else "degraded" if why else "measured"
         sources.append({"house": name(home), "status": status, "total": None if why else h["total"], "reason": why,
                         **({"unreadable": h["torn"]} if h["torn"] else {}), **({"ambiguous": h["doubt"]} if h["doubt"] else {})})
-    sources += [{"house": name(home), "status": "unmeasured", "total": None, "reason": "tem ciclo gravado e está fora do registro de posse"}
+    sources += [{"house": name(home), "status": "unmeasured", "total": None, "reason": "o registro de posse não se leu" if cycles.lost else "tem ciclo, ou pasta de ciclos que não se lê, e está fora do registro de posse"}
                 for home in sorted(cycles.loose or ())]
     return {"houses_known": not cycles.blind and cycles.loose == [], "sources": sources,
             "items": [{"card": _clean(card, REF_MAX), "house": name(home), "from": stage, "to": to,
