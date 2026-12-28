@@ -2,7 +2,8 @@
 branch: fix/sac-1519-cycle-done-integration-delta
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 78477920ffee8f28013e25ed5fa3ca0fa15406f2acdea4a1e9c82dbf5e5014c7
+reviewed_code_sha256: 9ec18568bf6e1b961b2332e9b845ebac2ef93a273757d63462fb795074ff0e65
 reviewed_head: bbc7f2d4a085fbc89ad6dc9caa3bf2bc5f1f51e0
 findings_total: 9
 findings_real: 9
