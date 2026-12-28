@@ -17,7 +17,8 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
   session_signal.py reply <id> --text <t> [--ref <tipo>=<valor>[|<rótulo>]]...   (roda DENTRO do repo de destino: a sessão
                          que recebeu responde)
   session_signal.py answer <id> --owner <nome>   (roda na sessão DONA da pergunta: fecha a reserva com a escolha do recado)
-  session_signal.py watch [--max <s>] [--every <s>] [--commands <arquivo>] [--seen <arquivo>]   (fica até acontecer algo e sai)
+  session_signal.py watch [--max <s>] [--every <s>] [--commands <arquivo>] [--seen <arquivo>]
+                         [--owner <nome>] [--skip-own-replies]   (fica até acontecer algo e sai)
   session_signal.py --selftest
 
   destino   o id do ator do scene.v1. Com --scene, o binding.match.repo do ator; sem ela, o id é o nome do repo (o
@@ -66,10 +67,23 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             "timeout"} e rc 0. --every: 1 a 30 s, padrão 4. Nunca imprime o texto do recado nem o da resposta. O --seen guarda o que já
             foi dito (só ids e se há resposta): a rodada seguinte com o mesmo arquivo diz na hora o que chegou entre as duas. Ele é gravado
             depois de imprimir: se a gravação falhar (rc 4), o mesmo evento sai de novo. Arquivo ilegível recusa (rc 4).
+            --owner (KG-vps-828): a cada sinal novo ele roda o answer na hora, com esse nome e a sessão do CLAUDE_CODE_SESSION_ID, sem
+            esperar a sessão acordar, e imprime depois do new {"event": "answer", "id", "closed"}: com closed true, a
+            escolha; na recusa, ok false, o rc e o motivo; no recado livre, sem #, ok true e um warning, sem rc. O sinal que já
+            fechou a pergunta (o vigia caiu antes de dizer, ou a dona rodou o answer à mão) sai closed true, com a escolha e already true;
+            se a chave já foi reservada de novo, ou se a pergunta era de outra dona (compara-se o nome do --owner, não a sessão), sai a recusa, rc 8. Toda linha closed true leva a key
+            e a question: é dessa pergunta que a escolha fala.
+            De dois cliques, vale o primeiro, mesmo no mesmo segundo: a ordem é a da gravação do registro.
+            Só fecha a pergunta: não autoriza ato. Além das recusas do answer, ele não fecha com sinal de outro repo (rc 5) nem com a
+            reserva vencida (rc 11; a dona ainda pode rodar o answer à mão), e a reserva de outra dona (rc 7) não vira veredito no
+            registro, porque quem o grava é ela. A falha de um answer não derruba o vigia. Com ele, o --every padrão é 2.
+            --skip-own-replies: a resposta a um sinal deste repo, que é a própria sessão quem dá, não o faz terminar.
+            As duas opções exigem rodar dentro do repo da sessão (rc 2).
   rc        0 ok · 2 uso ou entrada inválida · 3 destino ou id desconhecido · 4 falha de escrita, pasta de registro inacessível
             ou registro ilegível ou malformado (o watch pula esse registro e segue) · 5 recusado (reply fora do repo de
             destino, depois do prazo, ou repetido). Só do answer: 6 # desconhecido · 7 a reserva é de outra sessão ou de outro
             nome · 8 a pergunta já fechou (mesmo que a chave esteja reservada de novo) · 10 o recado venceu · 9 o texto não é uma das opções, ou a pergunta não as declarou.
+            Só na linha answer do watch --owner: 11 a reserva venceu; e ali o 5 é o sinal de outro repo.
 
 SEGURANÇA. O texto vai só no CORPO, depois do frontmatter que esta CLI escreve; controle, NUL e as cercas da moldura
 (<<<, >>>, ‹‹‹, ›››) recusam; os caracteres de formato e os invisíveis da lista BLANK também, e o ZWJ e o seletor de variação só passam em emoji; teto 2000. No message o texto fica entre cercas de crase mais longas que qualquer
@@ -148,6 +162,7 @@ BELL_SCRIPT = "/doorbell/server.ts"   # o servidor da campainha, filho direto da
 NOT_SESSION = {"accept-program", "agents", "attach", "auth", "auto-mode", "daemon", "doctor", "gateway", "import", "install", "kill", "logs", "mcp",
                "plugin", "plugins", "purge", "respawn", "rm", "setup-token", "stop", "ultrareview", "update", "upgrade", "--version", "-v", "--help", "-h"}
 WATCH_MAX, WATCH_EVERY = (1, 86400), (1, 30)
+FILE_GRACE_S = 0.5
 COMMAND_TYPES = {"ask-status": "ask-status", "send-message": "message"}   # op da página → tipo do sinal
 LEDGER_TEXT = ("id", "type", "from", "to", "repo", "root", "path", "sha256", "delivered_at", "expires_at")   # texto em todo registro
 REFS_MAX, LABEL_MAX = 5, 80
@@ -747,35 +762,58 @@ def keep_answer(sig_id, closed, choice=None, refused=None):
 
 
 def closed_by(sig_id):
-    """O rótulo com que este sinal fechou a pergunta, pelo resolved.log, ou None. O answer que caiu, ou não gravou, depois de
+    """O que este sinal fechou, pelo resolved.log: {choice, key, question, owner}, ou None. O answer que caiu, ou não gravou, depois de
     fechar só deixa o log: sem olhar nele, a rodada seguinte diria «recusada» de uma escolha que valeu. OSError se ele não se lê."""
     sys.path.insert(0, HERE)
     import scene_calls
-    marks = (CLOSED_BY.fullmatch(resolution) for *_, resolution in scene_calls.closures())
-    return next((m[1] for m in marks if m and m[2] == sig_id), None)
+    marks = ((CLOSED_BY.fullmatch(resolution), key, question, owner) for key, question, _, resolution, owner in scene_calls.closures())
+    return next(({"choice": m[1], "key": key, "question": question, "owner": owner} for m, key, question, owner in marks
+                 if m and m[2] == sig_id), None)
 
 
-def cmd_answer(a):
+def key_open(key):
+    """A chave está reservada agora? Depois de um fechamento, isso é outra pergunta."""
+    import scene_calls   # o closed_by já pôs a pasta no caminho
+    return os.path.lexists(os.path.join(scene_calls.ask_dir(), key + ".ask"))
+
+
+def cmd_answer(a, watching=None):
+    """watching: só no vigia, até quando (relógio monotônico) esperar o arquivo do sinal que ainda não nasceu."""
     try:
-        out = close_ask(a)
+        out = close_ask(a, watching)
     except Fail as f:
         if f.rc in VERDICTS:
             try:
-                choice = closed_by(a.id)
+                past = closed_by(a.id)
             except OSError as exc:
                 f.extra = {"warning": f"a recusa não ficou no registro: não sei se este recado já fechou a pergunta ({type(exc).__name__})"}
             else:
-                f.extra = keep_answer(a.id, choice is not None, choice=choice, refused=f.rc if choice is None else None)
+                choice = past and past["choice"]
+                # o vigia de outra sessão não fala pela dona: a recusa 7 dele não vai ao registro
+                f.extra = {} if watching and f.rc == 7 and choice is None else keep_answer(
+                    a.id, choice is not None, choice=choice, refused=f.rc if choice is None else None)
+                # foi este sinal que fechou, noutra rodada ou à mão: dizer «recusado» seria falso. Mas só à dona, e com a chave ainda
+                # fechada: reaberta, a escolha antiga passaria por resposta da pergunta nova
+                if watching and past and past["owner"] == a.owner and not key_open(past["key"]):
+                    return {"ok": True, "id": a.id, "closed": True, "key": past["key"], "question": past["question"], "choice": choice,
+                            "already": True, "note": NOT_AUTHORIZATION, **f.extra}
         raise
     return {**out, **keep_answer(a.id, True, choice=out["choice"])} if out["closed"] else out
 
 
-def close_ask(a):
+def close_ask(a, watching=None):
     me = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not me or not a.owner:
         raise Fail(2, "o answer roda numa sessão do Claude Code (CLAUDE_CODE_SESSION_ID) e exige o --owner do claim")
     _, led = read_ledger(a.id)
-    found = CALL_RE.fullmatch(signal_text(led))
+    try:
+        text = signal_text(led)
+    except Fail:
+        if not watching:
+            raise
+        time.sleep(max(0, watching - time.monotonic()))   # o send grava o registro antes do arquivo: o vigia pode chegar entre os dois
+        text = signal_text(led)
+    found = CALL_RE.fullmatch(text)
     if not found:
         return {"ok": True, "id": led["id"], "closed": False, "note": NOT_AUTHORIZATION,
                 "warning": "o recado não começa com o # de um pedido: é conversa, e nenhuma reserva mudou"}
@@ -806,7 +844,7 @@ def close_ask(a):
     if rows is None or log is None:
         raise Fail(4, "o registro de perguntas não pôde ser lido")
     closed, past = collections.Counter(), False
-    for key, question, options, _ in log:   # cada fechada tinha o id das que vieram antes dela
+    for key, question, options, *_ in log:   # cada fechada tinha o id das que vieram antes dela
         past = past or is_call(key, question, closed[key], options)
         closed[key] += 1
     ask = next((r for r in rows if is_call(r["key"], r["question"], closed[r["key"]], r["options"])), None)
@@ -816,6 +854,8 @@ def close_ask(a):
         raise Fail(6, "# desconhecido: a pergunta mudou de texto ou de opções, o # é da visão pública ou não é desta máquina")
     if (ask["session"], ask["owner"]) != (me, a.owner):
         raise Fail(7, f"a pergunta {ask['key']} é de {ask['owner']} (sessão {ask['session']}): leve o id do sinal a ela")
+    if watching and ask["state"] != "viva":   # sem ninguém olhando, só a reserva no prazo se fecha
+        raise Fail(11, f"a reserva de {ask['key']} venceu em {ask['deadline']}: leia o recado e feche você mesma")
     try:
         choices = scene_calls.read_choices(ask["options"]).get("options")
     except ValueError:
@@ -833,7 +873,7 @@ def close_ask(a):
                     f"escolha pela tela 3D: {chosen} ({led['id']}); não vale como autorização")
     if done.returncode:   # outra chamada fechou ou assumiu entre a leitura e aqui
         raise Fail({3: 7, 4: 8, 5: 6}.get(done.returncode, 4), f"a reserva de {ask['key']} não fechou: mudou de dona ou de texto, já fechou ou o log não grava")
-    return {"ok": True, "id": led["id"], "closed": True, "key": ask["key"], "choice": chosen, "note": NOT_AUTHORIZATION}
+    return {"ok": True, "id": led["id"], "closed": True, "key": ask["key"], "question": ask["question"], "choice": chosen, "note": NOT_AUTHORIZATION}
 
 
 def scan_signals(folder, seen):
@@ -882,13 +922,16 @@ def fresh_failed(told, failed):
     return {key: count - told.get(failed_id(key), 0) for key, count in failed.items()}
 
 
-def watch_events(old, new, failed):
-    """O que mudou entre duas leituras. Só id, posto, repo, tipo e aviso: o texto do recado e o da resposta não saem."""
+def watch_events(old, new, failed, skip=None):
+    """O que mudou entre duas leituras. Só id, posto, repo, tipo e aviso: o texto do recado e o da resposta não saem.
+    skip(root) cala a resposta antes de a linha se montar: o notified varre o /proc a cada uma."""
     out = []
-    for sig_id, (_, led) in sorted(new.items(), key=lambda kv: (str(kv[1][1].get("delivered_at")), kv[0])):
+    # o delivered_at só tem segundos: no empate vale a hora da gravação do registro, para o primeiro clique sair primeiro
+    for sig_id, (_, led) in sorted(new.items(), key=lambda kv: (str(kv[1][1].get("delivered_at")), kv[1][0][1], kv[0])):
         before = old[sig_id][1] if sig_id in old else None
         kinds = ([] if before is not None else ["new"]) + (
-            ["replied"] if led.get("reply") and not (before or {}).get("reply") else [])
+            ["replied"] if led.get("reply") and not (before or {}).get("reply")
+            and not (skip and skip(led["root"])) else [])
         if kinds:
             row = {"id": sig_id, "to": led.get("to"), "repo": led.get("repo"), "type": led.get("type"),
                    "notified": notified(led["root"]) if isinstance(led.get("root"), str) else None,
@@ -927,10 +970,51 @@ def save_seen(path, signals, failed):
         raise Fail(4, f"não gravei o --seen: {type(exc).__name__}")
 
 
+def own_repo():
+    """O teste «este sinal é do repo do diretório corrente?». A worktree conta: o git common dir é o mesmo. O repo daqui se mede uma
+    vez, na partida (a worktree pode sumir com o vigia no ar), e o de cada root também, para não abrir git a cada leitura."""
+    homes = {}
+
+    def home(root):
+        if homes.get(root) is None:   # o que não se mediu tenta de novo
+            try:
+                homes[root] = git_common(root)
+            except (OSError, subprocess.SubprocessError):
+                return None
+        return homes[root]
+
+    try:
+        here = home(os.getcwd())
+    except OSError:
+        here = None
+    if here is None:
+        raise Fail(2, "--owner e --skip-own-replies só valem dentro do repo da sessão")
+    return lambda root: home(root) == here
+
+
+def answer_new(sig_id, root, owner, mine, until):
+    """O answer que o vigia roda no sinal novo, como uma linha de evento. Nenhuma falha dele derruba o vigia: a rodada que morre
+    antes de gravar o --seen repetiria o mesmo sinal para sempre."""
+    try:
+        if not mine(root):
+            raise Fail(5, "o sinal é de outro repo: quem responde é a sessão de lá")
+        out = cmd_answer(argparse.Namespace(id=sig_id, owner=owner), watching=until)
+    except Fail as f:
+        out = {"ok": False, "rc": f.rc, "error": f.msg, **f.extra}
+    except Exception as exc:  # noqa: BLE001
+        out = {"ok": False, "rc": 4, "error": f"o answer falhou: {type(exc).__name__}"}
+    return {"event": "answer", "id": sig_id, "closed": False, **out}
+
+
 def cmd_watch(a):
+    if a.every is None:
+        a.every = 4 if a.owner is None else 2   # a pergunta fecha em até 5 s, com o tempo do answer dentro
     for name, value, (low, high) in (("--max", a.max, WATCH_MAX), ("--every", a.every, WATCH_EVERY)):
         if not low <= value <= high:
             raise Fail(2, f"{name} fora de {low}..{high}")
+    if a.owner is not None and not (a.owner and os.environ.get("CLAUDE_CODE_SESSION_ID")):
+        raise Fail(2, "o --owner exige o nome do claim e uma sessão do Claude Code (CLAUDE_CODE_SESSION_ID)")
+    mine = own_repo() if a.owner or a.skip_own_replies else None
     end = time.monotonic() + a.max
     try:
         folder = state_dir()
@@ -947,7 +1031,8 @@ def cmd_watch(a):
     no_commands = not a.commands or not os.access(a.commands, os.R_OK)
     print(f"vigiando {len(now_signals)} sinais" + ("; sem o registro de comandos da página, o envio que falha não aparece"
                                             if no_commands else ""), file=sys.stderr, flush=True)
-    while not (events := watch_events(base, now_signals, fresh_failed(told or {}, now_failed))):
+    skip = mine if a.skip_own_replies else None
+    while not (events := watch_events(base, now_signals, fresh_failed(told or {}, now_failed), skip)):
         if (left := end - time.monotonic()) <= 0:
             events = [{"event": "timeout"}]
             break
@@ -957,8 +1042,11 @@ def cmd_watch(a):
         except OSError:   # a pasta sumiu ou não se lê agora: vale a leitura anterior
             pass
         now_failed = scan_failed(a.commands, now_failed) if a.commands else now_failed
+    until = time.monotonic() + FILE_GRACE_S   # uma espera só, para todos os sinais desta leitura
     for row in events:
         print(json.dumps(row, ensure_ascii=False), flush=True)
+        if a.owner and row["event"] == "new":
+            print(json.dumps(answer_new(row["id"], now_signals[row["id"]][1]["root"], a.owner, mine, until), ensure_ascii=False), flush=True)
     if a.seen:   # depois de imprimir: morrer entre os dois repete o evento, e não o perde
         for key, count in now_failed.items():
             told[failed_id(key)] = max(count, told.get(failed_id(key), 0))
@@ -987,9 +1075,11 @@ def parse(argv):
     an.add_argument("--owner", required=True)
     w = sub.add_parser("watch")
     w.add_argument("--max", type=float, default=28800)
-    w.add_argument("--every", type=float, default=4)
+    w.add_argument("--every", type=float)
     w.add_argument("--commands")
     w.add_argument("--seen")
+    w.add_argument("--owner")
+    w.add_argument("--skip-own-replies", action="store_true")
     return p.parse_args(argv)
 
 
@@ -1617,6 +1707,265 @@ def answer_cases(case, base, base_vars):
                 return False
         return True
 
+    # watch --owner (KG-vps-828): o vigia fecha a pergunta sozinho. O --seen gravado antes do sinal o faz sair na hora como novo.
+    here = os.path.join(base, "repo-src")
+
+    def watch_cmd(b, *args):
+        return [sys.executable, "-I", os.path.join(b.utils, "scene", "session_signal.py"), "watch", "--max", "1", "--every", "1", *args]
+
+    def watched(b, *args, sid="s-me", cwd=here, **extra):
+        """(rc, linhas, saída crua) de uma rodada do vigia."""
+        r = subprocess.run(watch_cmd(b, *args), cwd=cwd, env=dict(b.vars, CLAUDE_CODE_SESSION_ID=sid, **extra),
+                           capture_output=True, text=True, timeout=60)
+        return r.returncode, [json.loads(ln) for ln in r.stdout.splitlines()], r.stdout
+
+    def on_new(b, text, *args, **extra):
+        """O sinal chega e o vigia o vê: (id, a linha do answer, saída crua)."""
+        mark = os.path.join(b.dir, "seen.json")
+        known = os.listdir(b.vars["SESSION_SIGNAL_STATE_DIR"]) if os.path.isdir(b.vars["SESSION_SIGNAL_STATE_DIR"]) else []
+        with open(mark, "w") as fh:
+            json.dump({"signals": {f[:-5]: False for f in known if f.endswith(".json")}, "failed": None}, fh)
+        sig = b.send(text)
+        rc, rows, raw = watched(b, "--seen", mark, *(args or ("--owner", "core")), **extra)
+        if rc != 0 or [r["event"] for r in rows] != ["new", "answer"] or {r["id"] for r in rows} != {sig}:
+            raise RuntimeError(f"rc {rc}, eventos {[r.get('event') for r in rows]}")
+        return sig, rows[1], raw
+
+    def stays(b, row, rc, word):
+        return row["closed"] is False and row.get("rc") == rc and word in row.get("error", "") and b.is_open() and "fechada" not in b.log()
+
+    def live_close(root):
+        b = ready(root)
+        p = subprocess.Popen(watch_cmd(b, "--max", "20", "--owner", "core"), cwd=here, env=dict(b.vars, CLAUDE_CODE_SESSION_ID="s-me"),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p.stderr.readline()   # a linha sai depois da primeira leitura
+        sig = b.send(f"#{cid}\nB")
+        rows = [json.loads(ln) for ln in p.communicate(timeout=60)[0].splitlines()]
+        return p.returncode == 0 and [r["event"] for r in rows] == ["new", "answer"] and rows[1]["closed"] is True and rows[1]["choice"] == "B" \
+            and "não vale como autorização" in rows[1]["note"] and not b.is_open() and b.log().count("fechada") == 1 and verdict_of(b, sig) == (True, "B", None)
+
+    def live_plain(root):
+        b = ready(root)
+        for text in (f"{cid}\nA", "A", "bom dia"):
+            row = on_new(b, text)[1]
+            if row["closed"] or "é conversa" not in row.get("warning", "") or not b.is_open() or b.log():
+                return False
+        return True
+
+    def live_foreign(root):
+        b = ready(root)
+        return all(stays(b, row, 7, "é de core (sessão s-me)") for row in
+                   (on_new(b, f"#{cid}\nA", sid="s-other")[1], on_new(b, f"#{cid}\nA", "--owner", "agente-x")[1]))
+
+    def live_silent(root):
+        b = ready(root)
+        sig, row, _ = on_new(b, f"#{cid}\nA", sid="s-other")
+        return row.get("rc") == 7 and "answer" not in b.signal("status", sig)[1]
+
+    def live_late(root):
+        b, late = ready(root), {"ONION_ASK_NOW": str(t0 + 10**6)}
+        sig, row, _ = on_new(b, f"#{cid}\nA", **late)
+        return stays(b, row, 11, "venceu") and b.signal("answer", sig, "--owner", "core", **late)[0] == 0 and not b.is_open()
+
+    def live_closed(root):
+        b = ready(root)
+        b.answer(f"#{cid}\nA")
+        row = on_new(b, f"#{cid}\nB")[1]
+        return row["closed"] is False and row.get("rc") == 8 and "já fechou" in row["error"] and b.log().count("fechada") == 1
+
+    def live_option(root):
+        b = ready(root)
+        for text in ("SEGREDO", "A, mas espere", ""):
+            _, row, raw = on_new(b, f"#{cid}\n{text}")
+            if not stays(b, row, 9, "uma das opções") or "SEGREDO" in raw:
+                return False
+        return True
+
+    def live_torn(root):
+        b = ready(root)
+        with open(os.path.join(b.asks, key + ".ask"), "a", encoding="utf-8") as fh:
+            fh.write("{\n")
+        ref = json.dumps([key, "qual? [opções: A | B]", 0, "invalid"])   # o # que o registro torto daria
+        torn_id = hmac.new(bytes.fromhex(good), f"ask|{ref}".encode(), hashlib.sha256).hexdigest()[:16]
+        return stays(b, on_new(b, f"#{torn_id}\nA")[1], 4, "fora da forma")
+
+    def live_elsewhere(root):
+        b = ready(root)
+        sig, row, _ = on_new(b, f"#{cid}\nA", cwd=os.path.join(base, "repo-other"))
+        return stays(b, row, 5, "outro repo") and "answer" not in b.signal("status", sig)[1]
+
+    def live_broken(root):
+        b = ready(root)
+        os.remove(os.path.join(b.utils, "scene", "scene_calls.py"))
+        return stays(b, on_new(b, f"#{cid}\nA")[1], 4, "o answer falhou") \
+            and watched(b, "--seen", os.path.join(b.dir, "seen.json"), "--owner", "core")[1] == [{"event": "timeout"}]
+
+    def live_off(root):
+        b = ready(root)
+        mark = os.path.join(b.dir, "seen.json")
+        watched(b, "--seen", mark)
+        b.send(f"#{cid}\nA")
+        return [r["event"] for r in watched(b, "--seen", mark)[1]] == ["new"] and b.is_open()
+
+    def died(root):
+        """(caixa, sinal) de um vigia que morreu logo depois do release, sem dizer o fechamento."""
+        b, mark = ready(root), "seen.json"
+        code = os.path.join(b.utils, "scene", "session_signal.py")
+        with open(code, encoding="utf-8") as fh:
+            whole = fh.read()
+        watched(b, "--seen", os.path.join(b.dir, mark))
+        sig = b.send(f"#{cid}\nB")
+        head, cut, tail = whole.partition("\n    if done.returncode:")
+        with open(code, "w", encoding="utf-8") as fh:
+            fh.write(head + "\n    os._exit(9)" + cut + tail)
+        dead = watched(b, "--seen", os.path.join(b.dir, mark), "--owner", "core")
+        with open(code, "w", encoding="utf-8") as fh:
+            fh.write(whole)
+        if dead[0] != 9 or [r["event"] for r in dead[1]] != ["new"] or b.is_open():
+            raise RuntimeError("o vigia não morreu depois do release")
+        return b, sig
+
+    def by_hand(root):
+        """(caixa, sinal) de uma pergunta que a dona fechou à mão, antes de o vigia ver o sinal."""
+        b = ready(root)
+        watched(b, "--seen", os.path.join(b.dir, "seen.json"))
+        sig = b.send(f"#{cid}\nB")
+        if b.signal("answer", sig, "--owner", "core")[0] != 0:
+            raise RuntimeError("o answer à mão não fechou")
+        return b, sig
+
+    def reread(b, owner="core", **extra):
+        """A linha do answer do vigia que volta com o mesmo --seen."""
+        rc, rows, _ = watched(b, "--seen", os.path.join(b.dir, "seen.json"), "--owner", owner, **extra)
+        if rc != 0 or [r["event"] for r in rows] != ["new", "answer"]:
+            raise RuntimeError(f"rc {rc}, eventos {[r['event'] for r in rows]}")
+        return rows[1]
+
+    def live_again(root):
+        for b, sig in (died(root), by_hand(root)):
+            row = reread(b)
+            if [row.get(k) for k in ("closed", "choice", "already", "key", "question", "rc")] != [True, "B", True, key, "qual? [opções: A | B]", None] \
+                    or verdict_of(b, sig) != (True, "B", None) or b.log().count("fechada") != 1:
+                return False
+        return True
+
+    def live_reopened(before):
+        def check(root):
+            b, _ = before(root)
+            if b.ask("claim", key, "--owner", "core", "--session", "s-me", "--question", "PRODUÇÃO?", "--options", "A|B") != 0:
+                return False
+            row = reread(b)
+            return row["closed"] is False and row.get("rc") == 8 and not {"already", "choice"} & set(row) and b.is_open() and b.log().count("fechada") == 1
+        return check
+
+    def live_not_mine(root):
+        b, _ = by_hand(root)
+        row = reread(b, owner="agente-x", sid="s-other")
+        return row["closed"] is False and row.get("rc") == 8 and not {"already", "choice"} & set(row)
+
+    def live_named(root):
+        row = on_new(ready(root), f"#{cid}\nB")[1]
+        return (row["closed"], row.get("key"), row.get("question")) == (True, key, "qual? [opções: A | B]")
+
+    def live_first(root):
+        """Dois cliques no mesmo segundo. Repete até os ids terem saído contra a ordem dos cliques: só aí o desempate se prova."""
+        for turn in range(20):
+            b, mark = ready(root), "seen.json"
+            watched(b, "--seen", os.path.join(b.dir, mark))
+            one, two = b.send(f"#{cid}\nA"), b.send(f"#{cid}\nB")
+            rows = watched(b, "--seen", os.path.join(b.dir, mark), "--owner", "core")[1]
+            if [(r["id"], r["closed"], r.get("choice"), r.get("rc")) for r in rows if r["event"] == "answer"] != [(one, True, "A", None), (two, False, None, 8)]:
+                return False
+            if turn and two < one:
+                return True
+        return False
+
+    def live_unborn(root):
+        """O arquivo do sinal aparece durante a espera do vigia; o answer à mão não espera."""
+        b = ready(root)
+        watched(b, "--seen", os.path.join(b.dir, "seen.json"))
+        sig = b.send(f"#{cid}\nA")
+        os.rename(b.file, b.file + ".away")
+        code = os.path.join(b.utils, "scene", "session_signal.py")
+        with open(code, encoding="utf-8") as fh:
+            head, cut, tail = fh.read().partition("time.sleep(max(0, watching - time.monotonic()))")
+        with open(code, "w", encoding="utf-8") as fh:
+            fh.write(head + f"os.rename({b.file + '.away'!r}, {b.file!r})" + tail)
+        if not cut or b.signal("answer", sig, "--owner", "core")[0] != 4 or not b.is_open():
+            return False
+        rows = watched(b, "--seen", os.path.join(b.dir, "seen.json"), "--owner", "core")[1]
+        return rows[-1]["event"] == "answer" and rows[-1]["closed"] is True and not b.is_open()
+
+    def live_moved(root):
+        """O vigia roda numa pasta com o .git de uma worktree, que some com ele no ar."""
+        b = ready(root)
+        gone = os.path.join(b.dir, "tree")
+        os.makedirs(gone)
+        with open(os.path.join(gone, ".git"), "w") as fh:
+            fh.write(f"gitdir: {os.path.join(here, '.git')}\n")
+        p = subprocess.Popen(watch_cmd(b, "--max", "20", "--owner", "core"), cwd=gone, env=dict(b.vars, CLAUDE_CODE_SESSION_ID="s-me"),
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p.stderr.readline()
+        shutil.rmtree(gone)
+        b.send(f"#{cid}\nA")
+        rows = [json.loads(ln) for ln in p.communicate(timeout=60)[0].splitlines()]
+        return rows[-1]["event"] == "answer" and rows[-1]["closed"] is True and not b.is_open()
+
+    def driven(b, *args):
+        """(as 3 primeiras esperas pedidas, quantas vezes o git foi medido, e o notified). O relógio anda com a espera, sem dormir."""
+        r = subprocess.run([sys.executable, "-I", "-B", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import session_signal as M\n"
+                            "naps, gits, bells, real, clock = [], [], [], M.git_common, M.time.monotonic\n"
+                            "def nap(s):\n    naps.append(s)\n    if len(naps) == 3: raise KeyboardInterrupt\n"
+                            "def git(p):\n    gits.append(p)\n    return real(p)\n"
+                            "M.time.sleep, M.git_common, M.time.monotonic, M.notified = nap, git, lambda: clock() + sum(naps), bells.append\n"
+                            "try: M.cmd_watch(M.parse(['watch', *sys.argv[2:]]))\n"
+                            "except KeyboardInterrupt: print(M.json.dumps([naps, len(gits), len(bells)]))", os.path.join(b.utils, "scene"), *args],
+                           cwd=here, env=dict(b.vars, CLAUDE_CODE_SESSION_ID="s-me"), capture_output=True, text=True, timeout=60)
+        return json.loads(r.stdout.splitlines()[-1])
+
+    def live_every(root):
+        b = ready(root)
+        return driven(b, "--owner", "core")[0] == [2] * 3 and driven(b)[0] == [4] * 3 and driven(b, "--owner", "core", "--every", "7")[0] == [7] * 3
+
+    def live_absent(root):
+        """Quatro sinais sem arquivo na mesma leitura: a espera é uma só."""
+        b = ready(root)
+        watched(b, "--seen", os.path.join(b.dir, "seen.json"))
+        for _ in range(4):
+            b.send(f"#{cid}\nA")
+            os.remove(b.file)
+        naps = driven(b, "--seen", os.path.join(b.dir, "seen.json"), "--owner", "core")[0]
+        return len(naps) == 3 and sum(naps) <= 0.5
+
+    def own_reply(root):
+        """O vigia com --skip-own-replies diante de uma resposta própria ainda não dita: o que o driven contou."""
+        b, mark = ready(root), "seen.json"
+        sig = b.send("oi")
+        watched(b, "--seen", os.path.join(b.dir, mark))
+        subprocess.run([sys.executable, "-I", os.path.join(b.utils, "scene", "session_signal.py"), "reply", sig, "--text", "feito"],
+                       cwd=here, env=b.vars, capture_output=True, timeout=60, check=True)
+        return driven(b, "--seen", os.path.join(b.dir, mark), "--skip-own-replies")
+
+    def live_usage(root):
+        b = ready(root)
+        return watched(b, "--owner", "core", sid="")[0] == watched(b, "--owner", "")[0] == 2
+
+    def live_outside(root):
+        b = ready(root)
+        return watched(b, "--owner", "core", cwd=b.dir)[0] == watched(b, "--skip-own-replies", cwd=b.dir)[0] == 2
+
+    def replies(to):
+        """Os eventos de quem espera em repo-src quando o sinal mandado a `to` é respondido: (com a opção, sem ela)."""
+        def seen_by(root, *args):
+            b = ready(root)
+            mark = os.path.join(b.dir, "seen.json")
+            sig = b.signal("send", "--from", "scene-3d", "--to", to, "--type", "message", "--text", "oi")[1]["id"]
+            watched(b, "--seen", mark)
+            subprocess.run([sys.executable, "-I", os.path.join(b.utils, "scene", "session_signal.py"), "reply", sig, "--text", "feito"],
+                           cwd=os.path.join(base, to), env=b.vars, capture_output=True, timeout=60, check=True)
+            return [r["event"] for r in watched(b, "--seen", mark, *args)[1]]
+        return lambda root: (seen_by(root, "--skip-own-replies"), seen_by(root))
+
     opt = lambda n: {"label": f"L{n}", "effect": "e"}
     sig_py, calls_py, srv_py, ask_sh = "scene/session_signal.py", "scene/scene_calls.py", "scene/scene_server.py", "orchestration/maestro-ask.sh"
     # (caso, conferência, mutantes: arquivo, âncora, troca)
@@ -1733,13 +2082,55 @@ def answer_cases(case, base, base_vars):
           (sig_py, 'choice=out["choice"])} if out["closed"] else out', 'choice=out.get("choice"))}')]),
         ("a resposta pela key grava o rótulo", kept_key, [(sig_py, 'chosen = next((c["label"] for c in choices if', 'chosen = next((c["key"] for c in choices if')]),
         ("dois answer do mesmo sinal: a recusa relê o registro na trava e não apaga o closed true", kept_race,
-         [(sig_py, "    try:\n        out = close_ask(a)", "    global read_ledger\n    real, stale = read_ledger, read_ledger(a.id)\n    read_ledger = lambda i, seen=[]: stale if seen else (seen.append(1), real(i))[1]\n    try:\n        out = close_ask(a)")]),
+         [(sig_py, "    try:\n        out = close_ask(a, watching)", "    global read_ledger\n    real, stale = read_ledger, read_ledger(a.id)\n    read_ledger = lambda i, seen=[]: stale if seen else (seen.append(1), real(i))[1]\n    try:\n        out = close_ask(a, watching)")]),
         ("registro que não se grava: o rc e o fechamento ficam, e a saída avisa", kept_unwritten,
          [(sig_py, "    except (Fail, OSError, ValueError) as exc:\n        return {\"warning\"", "    except ZeroDivisionError as exc:\n        return {\"warning\""),
-          (sig_py, "**f.extra}", "}")]),
+          (sig_py, "**f.extra}, ensure_ascii", "}, ensure_ascii")]),
         ("gravar o veredito não vira evento no watch", kept_quiet, [(sig_py, '["replied"] if led.get("reply") and', '["replied"] if (led.get("reply") or led.get("answer")) and')]),
         ("o veredito e a resposta convivem no registro", kept_with_reply, [(sig_py, "            led = read_ledger(sig_id)[1]   #", "            led = dict(read_ledger(sig_id)[1], reply=None)   #")]),
         ("answer torto no registro recusa rc 4, e nada fecha", kept_torn, [(sig_py, 'not isinstance(verdict.get("closed"), bool)', "False"), (sig_py, "if not isinstance(verdict, dict) or", "if isinstance(verdict, dict) and")]),
+        ("watch --owner: com o vigia no ar, a escolha fecha a pergunta sem a sessão", live_close, [(sig_py, 'if a.owner and row["event"] == "new":', "if False:")]),
+        ("watch --owner: recado livre não fecha nada, e a saída diz", live_plain, [(sig_py, 'r"#([0-9a-f]{16})', 'r"#?([0-9a-f]{16})')]),
+        ("watch --owner: reserva de outra sessão ou de outro nome não fecha, rc 7", live_foreign,
+         [(sig_py, "!= (me, a.owner):", '!= (ask["session"], a.owner):'), (sig_py, "!= (me, a.owner):", '!= (me, ask["owner"]):')]),
+        ("watch --owner: o vigia que não é da dona não grava veredito", live_silent, [(sig_py, "if watching and f.rc == 7 and choice is None else", "if False else")]),
+        ("watch --owner: reserva vencida não fecha, rc 11, e a dona ainda a fecha à mão", live_late,
+         [(sig_py, 'if watching and ask["state"] != "viva":', "if False:"), (sig_py, 'if watching and ask["state"] != "viva":', 'if ask["state"] != "viva":')]),
+        ("watch --owner: pergunta já fechada, rc 8", live_closed, [(sig_py, "if ask is None and past:", "if False:")]),
+        ("watch --owner: opção que não existe não fecha, rc 9, e o texto não sai", live_option,
+         [(sig_py, "if chosen is None:", "if False:"), (sig_py, "({' | '.join(options)}): leia o recado", "({found[2]}): leia o recado")]),
+        ("watch --owner: reserva ilegível não fecha, rc 4", live_torn,
+         [(sig_py, '    except ValueError:\n        raise Fail(4, f"as opções', '    except ValueError:\n        choices = None\n    if False:\n        raise Fail(4, f"as opções')]),
+        ("watch --owner: sinal de outro repo não fecha, rc 5, nem grava veredito", live_elsewhere, [(sig_py, "        if not mine(root):", "        if False:")]),
+        ("watch --owner: o answer que quebra não derruba o vigia nem repete o sinal", live_broken, [(sig_py, "    except Exception as exc:  # noqa: BLE001\n        out", "    except ZeroDivisionError as exc:\n        out")]),
+        ("watch --owner: o sinal que já fechou a pergunta sai closed true, com a escolha, na rodada depois da que morreu e na resposta à mão", live_again,
+         [(sig_py, "if watching and past and", "if False and")]),
+        ("watch --owner: o vigia morreu depois do release e a chave reabriu com outra pergunta: rc 8, sem a escolha antiga", live_reopened(died),
+         [(sig_py, ' and not key_open(past["key"]):', ":")]),
+        ("watch --owner: a dona fechou à mão e reabriu a chave com outra pergunta: rc 8, sem a escolha antiga", live_reopened(by_hand),
+         [(sig_py, ' and not key_open(past["key"]):', ":")]),
+        ("watch --owner: a pergunta que outra dona fechou sai rc 8, sem a escolha", live_not_mine, [(sig_py, ' and past["owner"] == a.owner', "")]),
+        ("watch --owner: a linha do fechamento diz a chave e a pergunta", live_named, [(sig_py, '"question": ask["question"], "choice": chosen', '"choice": chosen')]),
+        ("watch --owner: vários sinais sem arquivo na mesma leitura dividem uma espera só", live_absent,
+         [(sig_py, "max(0, watching - time.monotonic())", "FILE_GRACE_S")]),
+        ("watch --skip-own-replies: a resposta calada não varre o /proc", lambda root: own_reply(root)[2] == 0, [(sig_py, "        if kinds:", "        if True:")]),
+        ("watch --owner: de dois cliques no mesmo segundo vale o primeiro", live_first, [(sig_py, "kv[1][0][1], kv[0])", "kv[0])")]),
+        ("watch --owner: o arquivo que nasce depois do registro ganha uma segunda leitura, só no vigia", live_unborn,
+         [(sig_py, "        if not watching:\n            raise", "        if True:\n            raise"), (sig_py, "        if not watching:\n            raise", "        if False:\n            raise")]),
+        ("watch --owner: a worktree que some com o vigia no ar não impede o fechamento", live_moved,
+         [(sig_py, "return lambda root: home(root) == here", "return lambda root: home(root) == git_common(os.getcwd())")]),
+        ("watch: o intervalo padrão é 2 s com --owner e 4 s sem ele", live_every,
+         [(sig_py, "4 if a.owner is None else 2", "4"), (sig_py, "4 if a.owner is None else 2", "2")]),
+        ("watch --skip-own-replies: o repo de cada sinal se mede uma vez", lambda root: own_reply(root)[1] <= 2, [(sig_py, "if homes.get(root) is None:", "if True:")]),
+        ("watch sem --owner não responde nada", live_off, [(sig_py, 'if a.owner and row["event"] == "new":', 'if row["event"] == "new":')]),
+        ("watch --owner sem nome ou sem sessão recusa rc 2", live_usage, [(sig_py, "if a.owner is not None and not (", "if False and not (")]),
+        ("watch --owner e --skip-own-replies fora de um repo recusam rc 2", live_outside, [(sig_py, "    if here is None:", "    if False:")]),
+        ("watch --skip-own-replies: a resposta da própria sessão não o termina, e sem a opção termina",
+         lambda root: replies("repo-src")(root) == (["timeout"], ["replied"]),
+         [(sig_py, "skip = mine if a.skip_own_replies else None", "skip = None"),
+          (sig_py, "skip = mine if a.skip_own_replies else None", "skip = lambda root: True")]),
+        ("watch --skip-own-replies: a resposta de outro repo segue saindo", lambda root: replies("repo-adopted")(root) == (["replied"], ["replied"]),
+         [(sig_py, 'skip and skip(led["root"])', "skip")]),
         ("--options que a tela cortaria recusa rc 2", options_long, [(ask_sh, '+ "]") > 300', '+ "]") > 9999')]),
     ]
     if os.geteuid():   # o root lê tudo
@@ -2430,8 +2821,8 @@ def selftest(until=None):
     case("watch: registro cortado no meio da gravação vale como estava e não vira evento",
          len(whole) == 2 and again == whole and not watch_events(whole, again, {}))
     far_led = {"to": "x--y", "repo": RELAY, "type": "message", "via": RELAY, "reply": {"text": "SEGREDO"}}
-    events = watch_events({}, {"sig-1": (0, far_led)}, {})
-    replied = {"sig-1": (0, far_led)}
+    events = watch_events({}, {"sig-1": ((0, 0, 0), far_led)}, {})
+    replied = {"sig-1": ((0, 0, 0), far_led)}
     case("watch: resposta que já havia na primeira leitura não sai de novo", not watch_events(replied, replied, {}))
     case("watch: com via, a linha diz via; o sinal que já chega respondido sai como new e replied",
          [(e["event"], e.get("via"), e["notified"]) for e in events] == [("new", RELAY, None), ("replied", RELAY, None)])

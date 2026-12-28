@@ -305,6 +305,8 @@ está usando a tela 3D (SAC-1691):
    tem de estar **republicada** com este código: a antiga mostra a pergunta sem opções, e a resposta dela é recusada (rc 6).
 2. **Siga com o que não depende da resposta,** sem abrir a mesma pergunta no terminal.
 3. **Leia a resposta** com `session_signal.py answer <id do sinal> --owner <sessão>`: ele confere a pergunta e fecha a reserva.
+   Com o vigia ligado em `watch --owner <sessão>`, ele já fez isso quando o sinal chegou: leia a linha `answer` dele. O `answer` à mão
+   fica para o que o vigia recusou, e sai rc 8 se a pergunta já fechou.
 4. **Sele o mesmo nó** da chave, com a escolha devolvida: `kg-decide-seal.sh <grafo> <nó> --chosen "<rótulo>" --rejected "<os
    outros>" --question "<a pergunta>" --date <hoje>` e o `--destination` da cláusula 6. O `answer` não sela.
 
