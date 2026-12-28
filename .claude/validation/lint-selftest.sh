@@ -61055,6 +61055,33 @@ EOF_SW
   _pdb "(gd11e) env com substituição, sem a variável → passa" 0 "${M}" '' "env \$(cat vars.txt) git push origin feat:feat"
   _pdb "(gd11f) texto gravado que cita a variável, e source de fora → passa" 0 "${M}" '' $'cat > n.md <<E\nfix: export GIT_DIR=/x\nE\nsource "$HOME/.x"; '"git push origin ${CB}" "${L}" 'for a in args if a.startswith(("<<", "/dev/", "/proc/")) or from_line(a)]' 'for a in args]'
   _pdb "(gd11g) a mesma mensagem, e eval de substituição → passa" 0 "${M}" '' $'git commit -F - <<E\nfix: export GIT_DIR=/x\nE\neval "$(ssh-agent)"; '"git push origin ${CB}" "${L}" '            if "GIT_" in ln and not note:' '            if "GIT_" in ln:'
+  # a nota só vale para o comando que a recebe: o que não é dela, ou não se lê com certeza, conta como texto da linha
+  local NB=$'\nexport GIT_DIR='"${G2}"$'\nE\n' NM=$'\nfix: export GIT_DIR=/x\nE\n' NP="git push origin ${CB}" NL="eval \"\$(ssh-agent)\"; git push origin ${CB}"
+  local OWN=' and note_owned("".join(typed), ln)' NOK='kind == "open" and not NOTE_OPENER.match(seg)'
+  _pdb "(gd14) nota em outro comando da linha → VETO" 2 "${M}" '' "source /dev/stdin <<E; git commit --allow-empty -m x${NB}${NP}" "${L}" "${OWN}" ''
+  _pdb "(gd14a) o mesmo com && e tag, no protect-main → VETO" 2 protect-main '' ". /dev/stdin <<E && git tag v1${NB}git push --force-with-lease origin ${CB}" "${L}" "${NOK}" 'False'
+  _pdb "(gd14b) dois heredocs, um de nota → VETO" 2 "${M}" '' ". /dev/stdin <<E; git commit -F - <<A${NB}"$'msg\nA\n'"${NP}" "${L}" "${NOK}" "${NOK} and text.count('<<') < 2"
+  _pdb "(gd14c) texto entre aspas não é comando → VETO" 2 "${M}" '' ". /dev/stdin \";git commit -m x \" <<-'E'${NB}${NP}" "${L}" "NOTE_QUOTED = r\"\"\"'[^']*'|" "NOTE_QUOTED = r\"\"\"\\\"|'[^']*'|"
+  _pdb "(gd14d) a linha de cima conta → VETO" 2 "${M}" '' $'. /dev/stdin >& \\\ngit commit -m x <<E'"${NB}${NP}" "${L}" 'seg, i = "", 0' 'seg, i = "", len(before)'
+  _pdb "(gd14e) redirecionamento na continuação → VETO" 2 "${M}" '' $'. /dev/stdin >& \\\ngit commit -m x <<E'"${NB}${NP}" "${L}" '(?P<word><<<|[<>]&|' '(?P<word><<<|'
+  _pdb "(gd14f) substituição que não é cat → VETO" 2 "${M}" '' "git commit -m \"\$(. /dev/stdin <<E${NB}${NP}"$'\n)"' "${L}" '\$\(\s*cat\s+<<' '\$\(.*<<'
+  _pdb "(gd14g) case na substituição → VETO" 2 "${M}" '' $'eval $(case a in a)\ngh pr create --dry-run -F - <<E'"${NB}"$';; esac)\n'"${NP}" "${L}" '(?!\bcase\b)' ''
+  _pdb "(gd14h) cerquilha depois de parêntese → VETO" 2 "${M}" '' $'(ls)#"\n. /dev/stdin ";git commit -m "\'"\\\' <<E'"${NB}${NP}" "${L}" 'kind == "hash" and seg[-1] == ")"' 'False'
+  _pdb "(gd14i) cerquilha depois de espaço com escape → VETO" 2 "${M}" '' $'. /dev/stdin \\ #"\ngit commit -m "\'"\\\' <<E'"${NB}${NP}" "${L}" '"_" if kind == "esc" else m.group()' 'm.group()'
+  _pdb "(gd14j) heredoc dentro de grupo fechado → VETO" 2 "${M}" '' "{ . /dev/stdin; } < <(cat <<E); git commit -m x${NB}${NP}"
+  _pdb "(gd15) add && commit com a mensagem em heredoc → passa" 0 "${M}" '' "git add -A && git commit -q -F - <<'E'${NM}${NL}" "${L}" $'elif kind == "sep":\n            seg = ""' $'elif kind == "sep":\n            seg += " "'
+  _pdb "(gd15a) commit -m \"\$(cat <<E → passa" 0 "${M}" '' "git commit -m \"fix: \$(cat <<'E'${NM})\"; ${NL}" "${L}" 'return bool(NOTE_CAT.match(text, i) and' 'return bool(False and'
+  _pdb "(gd15b) gh pr create com título, variável e substituição → passa" 0 "${M}" '' "gh pr create --head \"\$(git branch --show-current)\" --title \"feat(x): \${T}\" --body-file - <<E${NM}${NL}" "${L}" 'for _ in range(3):' 'for _ in range(1):'
+  _pdb "(gd15c) tag anotada depois de continuação → passa" 0 "${M}" '' $'git fetch origin && \\\ngit tag -a v1 -F - <<E'"${NM}${NL}" "${L}" 'elif kind != "skip":' 'else:'
+  _pdb "(gd15d) comentário com apóstrofo antes do commit → passa" 0 "${M}" '' $'# it\'s (um) teste\ngit commit -F - <<E'"${NM}${NL}" "${L}" 'i = text.find("\n", i)' 'i = i'
+  _pdb "(gd15e) commit num subshell → passa" 0 "${M}" '' "(cd sub && git commit -F - <<E${NM}); ${NL}" "${L}" 'if not m and text[i] == "(" and not seg.strip():' 'if False:'
+  _pdb "(gd15f) dois heredocs, os dois de nota → passa" 0 "${M}" '' $'git commit -F - <<A; git tag -a v1 -F - <<E\nfix: GIT_DIR=/y\nA'"${NM}${NL}"
+  # here-string não tem corpo, e a linha do opener pode seguir na de baixo
+  local HS='        if line.startswith("<<<", i):'
+  _pdb "(gd16) here-string e push à produção → VETO" 2 "${M}" '' $'cat <<< foo\ngit push origin feat:master\nfoo' "${L}" "${HS}" '        if False:'
+  _pdb "(gd16a) here-string e push por extenso → passa" 0 "${M}" '' $'grep x <<< "$V"\ngit push origin feat:feat' "${L}" "${HS}" '        if False:'
+  _pdb "(gd16b) opener com continuação de linha → VETO" 2 "${M}" '' $'cat <<\'E\' \\\n; git push origin feat:master\nmsg\nE' "${L}" '        while pend and j + 1 < len(lines) and' '        while False and'
+  _pdb "(gd16c) opener com continuação, push por extenso → passa" 0 "${M}" '' $'git commit -F - <<\'E\' \\\n  --no-verify\nmsg\nE\ngit push origin feat:feat'
   # chaves: nem o valor nem o texto se enumeram, e o nome tem teto. O caso corre com 15 s e 2 GB
   local BR JS CAP='        if size > BRACE_MAX or size * len(w) > 4000000:'
   printf -v BR '{a,b}%.0s' {1..26}; printf -v JS '{"a": 1, "b": 2} %.0s' {1..26}

@@ -478,7 +478,9 @@ def find_heredoc_openers(line, state=None):
                         break
                 j += 1
             i = j + 1; continue
-        if line.startswith("<<", i) and not line.startswith("<<<", i):
+        if line.startswith("<<<", i):                # here-string: a palavra vem na própria linha e nada abaixo é corpo
+            i += 3; continue
+        if line.startswith("<<", i):
             j = i + 2
             if j < n and line[j] == "-":
                 j += 1
@@ -521,12 +523,48 @@ def body_substitutions(ln):
 
 
 NOTE_OPENER = re.compile(r"^\s*(git\s+(commit|tag)|gh\s+(pr|issue|release)\s+(create|edit|comment))\s")
+# As formas que `note_owned` sabe ler: variável, aspas e parênteses fechados até o 3º nível. O resto encerra a leitura.
+NOTE_VAR = r"\$(?:\w+|\{\w+(?::?[-=+?][^{}()\"'`\\$\n]*)?\}|[?@*#$!-])"
+NOTE_GROUP = r"(?!)"
+for _ in range(3):
+    NOTE_QUOTED = r"""'[^']*'|"(?:[^"\\`$]|\\.|\$%s|%s)*\"""" % (NOTE_GROUP, NOTE_VAR)
+    NOTE_GROUP = r"""\((?:(?!\bcase\b)[^()"'`\\#$]|%s|%s|\$?%s)*\)""" % (NOTE_VAR, NOTE_QUOTED, NOTE_GROUP)
+NOTE_TOKEN = re.compile(r"""(?P<sep>&&|\|\||;|\||\n|&(?!>))|(?P<open><<(?!<))|(?P<skip>\\\n)|(?P<esc>\\.)|(?P<hash>#)|(?P<word><<<|[<>]&|>\||&>>?"""
+                        r"""|[^\s;&|()"'`\\$#]|[^\S\n]|%s|%s|\$?%s)""" % (NOTE_VAR, NOTE_QUOTED, NOTE_GROUP), re.S)
+NOTE_CAT = re.compile(r"""(?:"[^"\\`$]*)?\$\(\s*cat\s+<<-?[ \t]*(?:\w+|'\w+'|"\w+"|\\\w+)\s*\Z""")
+
+
+def note_owned(before, ln):
+    """Todo heredoc aberto em `ln` é do próprio comando de nota? A nota só vale para o comando que a recebe.
+    `before` são as linhas de comando anteriores. O que não se lê com certeza não é nota."""
+    text = before + ln
+    seg, i = "", 0
+    while i < len(text):
+        m = NOTE_TOKEN.match(text, i)
+        if not m and text[i] == "(" and not seg.strip():
+            seg, i = "", i + 1; continue                   # subshell que segue aberto: o comando de dentro é outro segmento
+        if not m:                                          # sobra uma forma: `-m "$(cat <<E` no fim da linha
+            return bool(NOTE_CAT.match(text, i) and NOTE_OPENER.match(seg))
+        kind, i = m.lastgroup, m.end()
+        if kind == "hash" and (not seg or seg[-1] in " \t"):
+            i = text.find("\n", i)                         # comentário até o fim da linha
+            if i < 0:
+                break
+        elif kind == "sep":
+            seg = ""
+        elif kind == "hash" and seg[-1] == ")":
+            return False
+        elif i > len(before) and (kind == "open" and not NOTE_OPENER.match(seg) or "(" in m.group() and "<<" in m.group()):
+            return False
+        elif kind != "skip":
+            seg += "_" if kind == "esc" else m.group()
+    return True
 
 
 def heredocs(text):
     """Corpos de heredoc: inerte → some; expansível → só as substituições; lido por SHELL → código."""
     lines, out, i, pend = text.split("\n"), [], 0, []
-    swallowed, loadable, note = [], [], False              # `note`: o corpo é mensagem de commit ou texto de PR, que nada carrega
+    swallowed, loadable, typed, note = [], [], [], False       # `note`: o corpo é mensagem de commit ou texto de PR, que nada carrega
     # função definida na string que RECEBE o heredoc (`run <<EOF`): o corpo pode virar código lá dentro (refutador)
     fnames = set(re.findall(r"(?:^|[;&|({\s])([A-Za-z_][A-Za-z0-9_:.-]*)\s*\(\s*\)", text)) | \
         set(re.findall(r"\bfunction\s+([A-Za-z_][A-Za-z0-9_:.-]*)", text))
@@ -548,7 +586,9 @@ def heredocs(text):
             i += 1
             continue
         out.append(ln)
-        note = bool(NOTE_OPENER.match(re.split(r"&&|\|\||;", ln)[-1])) and not re.search(r"[>|]", ln)
+        note = bool(NOTE_OPENER.match(re.split(r"&&|\|\||;", ln)[-1])) and not re.search(r"[>|]", ln) \
+            and "GIT_" in text and note_owned("".join(typed), ln)
+        typed.append(ln + "\n")
         for term, inert in find_heredoc_openers(ln, qstate):
             # um SHELL como comando na linha do opener (`bash -s -- x <<E`, `bash /dev/stdin <<E`,
             # `cat <<E | bash`) faz do corpo CÓDIGO; a 1ª regex só aceitava `-letras` (Elenxo, B5)
@@ -557,6 +597,10 @@ def heredocs(text):
             bare = re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", " ", ln)
             bare = re.sub(r"(^|\s)#.*$", " ", bare)       # nem em comentário (`<<'EOF'  # sobre bash`)
             pend.append((term, inert, bool(SHELL_ON_LINE.search(bare)) or bool(fn_on_line and fn_on_line.search(bare))))
+        j = i
+        while pend and j + 1 < len(lines) and re.search(r"(?<!\\)(?:\\\\)*\\\Z", lines[j]):
+            j += 1                                     # a linha do opener segue na de baixo: ela também é comando
+            out.append(lines[j]); typed.append(lines[j] + "\n"); find_heredoc_openers(lines[j], qstate)
         i += 1
     LOADED.extend(loadable)
     if pend and relevant(swallowed):
