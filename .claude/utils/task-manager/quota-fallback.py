@@ -497,6 +497,8 @@ def with_local_children(local, remote, verb, args):
     if r.returncode != 0:
         return replay(r)
     data = json.loads(r.stdout)
+    if verb == "item.read" and not isinstance(data.get("hierarchy"), dict) and not isinstance(data.get("dependencies"), dict):
+        return replay(r)      # o --lean não tem onde pôr subtarefa nem relação: não lista o armazém (KG-vps-858)
     ident = data.get("identifier") if verb == "item.read" else data.get("parent")
     try:
         on_disk, unread = local.on_disk()
