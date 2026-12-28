@@ -92959,11 +92959,12 @@ run_scene_forecasts_selftests() {
     '    if name == "by" and UUID.search(clean):|    if False:|id de sessão' \
     '    if MACHINE_PATH.search(clean):|    if False:|caminho de máquina' \
     'not isinstance(row.get("op"), str) or row["op"] not in|row.get("op") not in|tipo errado' \
-    '    return when.replace(microsecond=0, tzinfo=None).isoformat() + "Z"|    return when.strftime("%Y-%m-%dT%H:%M:%SZ")|ano antigo' \
+    '    return when.replace(microsecond=0, tzinfo=None).isoformat() + "Z"|    return when.replace(microsecond=0, tzinfo=None).isoformat().lstrip("0") + "Z"|ano antigo' \
     '    if out["said_at"] - out["from"] > FROM_SLACK:|    if False:|piso do from' \
     '        judge(new, None, now)|        pass|o recusado não cria' \
     '        shut_folder()|        pass|a pasta' \
     'if not os.environ.get("ONION_FORECASTS_DIR") and not os.path.islink|if not os.path.islink|a pasta' \
+    ' and not os.path.islink(folder())||a pasta' \
     'except (ValueError, RecursionError):|except ValueError:|linha funda' \
     '    out["items"].sort(key=|    list(out["items"]).sort(key=|ordem dos itens' \
     'os.O_APPEND \| os.O_NOFOLLOW|os.O_APPEND|registro que é link' \
