@@ -71,7 +71,7 @@ USO (saída JSON no stdout; o rc é o contrato, a prosa do stderr não)
             esperar a sessão acordar, e imprime depois do new {"event": "answer", "id", "closed"}: com closed true, a
             escolha; na recusa, ok false, o rc e o motivo; no recado livre, sem #, ok true e um warning, sem rc. O sinal que já
             fechou a pergunta (o vigia caiu antes de dizer, ou a dona rodou o answer à mão) sai closed true, com a escolha e already true;
-            se a chave já foi reservada de novo, ou se a pergunta era de outra dona, sai a recusa, rc 8. Toda linha closed true leva a key
+            se a chave já foi reservada de novo, ou se a pergunta era de outra dona (compara-se o nome do --owner, não a sessão), sai a recusa, rc 8. Toda linha closed true leva a key
             e a question: é dessa pergunta que a escolha fala.
             De dois cliques, vale o primeiro, mesmo no mesmo segundo: a ordem é a da gravação do registro.
             Só fecha a pergunta: não autoriza ato. Além das recusas do answer, ele não fecha com sinal de outro repo (rc 5) nem com a
