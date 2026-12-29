@@ -25,7 +25,7 @@ nodes:
       source: "leitura do código da fábrica 3D pelo Arquiteto"
       locator: "o mapa datado de 2026-12-28, guardado fora deste repo"
       method: "reading: o código da página e a resposta da rota de cards"
-      locality: "repo"
+      locality: "host"
   - id: E_UI_PARTS_MARKET_NAMES_1229
     node_type: evidence
     layer: audit
@@ -36,7 +36,7 @@ nodes:
     verified_at: "2026-12-29"
     verified_against: "leitura das seis páginas em 2026-12-29; a do contrato de componente é artigo de quem pratica, não padrão"
     label: "Cada parte do método tem nome conhecido no mercado: inventário de interface, atomic design, contrato de componente, fonte única da verdade e fitness function."
-    narrative: "Brad Frost (2013) define o inventário de interface; Nathan Curtis (2026) separa descrição de contrato e avisa que contrato velho pode ser pior que nenhum; Harshit Vora (2026) mostra que só os dados de entrada não bastam, faltam eventos e estados. Não há padrão único de contrato de componente."
+    narrative: "Brad Frost (2013) define o inventário de interface; Nathan Curtis (2026) separa descrição de contrato e avisa que contrato velho é pior que nenhum e que com poucas peças simples não compensa; Harshit Vora (2026) mostra que só os dados de entrada não bastam, faltam eventos e estados. Não há padrão único de contrato de componente."
     provenance:
       source: "páginas públicas dos autores"
       locator: "https://nathanacurtis.substack.com/p/component-contracts-and-schemas ; https://bradfrost.com/blog/post/interface-inventory/"
@@ -51,8 +51,8 @@ nodes:
     confidence: 0.75
     verified_at: "2026-12-29"
     verified_against: "community-peek.sh em cinco consultas (HN, GitHub e Lobsters, HTTP 200) e leitura dos PRs do AutoGPT, do Regent e do Lalia pelo gh, em 2026-12-29"
-    label: "A comunidade já usa teste de desenho com lista que só encolhe: o AutoGPT guardou cerca de 9.000 casos antigos por arquivo e depois apagou as peças velhas."
-    narrative: "Consulta pedida pelo maestro. O Lalia, de 28/12/2026 e ainda aberto, deixa passar 101 achados antigos e trava os novos. No Hacker News, a proposta do KDE (25/12, 192 comentários) traz a queixa da inconsistência entre aplicativos, e um relato de 28/12 diz que o modelo ignora a regra só escrita. Lacuna: sem debate sobre o método, nada do Lobsters nem do Reddit, e nenhum outro projeto que teste eventos. Ausência de crítica não é prova."
+    label: "A comunidade já usa teste de desenho com lista que só encolhe: o AutoGPT guardou cerca de 9.000 casos antigos por arquivo, depois apagou a camada antiga e ainda tinha cerca de 2.100."
+    narrative: "Consulta pedida pelo maestro. O Lalia, aberto em 28/12/2026 e mesclado em 29/12, deixa passar 101 achados antigos e trava os novos. No Hacker News, a proposta do KDE (25/12, 192 comentários) traz a queixa da inconsistência entre aplicativos, e um relato de 28/12 diz que o modelo ignora a regra só escrita. Lacuna: sem debate sobre o método, nada do Lobsters nem do Reddit, e nenhum projeto que já teste eventos (Vora propõe; o nosso ainda não faz). Ausência de crítica não é prova."
     provenance:
       source: "GitHub, Hacker News e Lobsters"
       locator: "https://github.com/Significant-Gravitas/AutoGPT/pull/16394 ; https://github.com/Significant-Gravitas/AutoGPT/pull/16411 ; https://github.com/pickforge/lalia/pull/179"
@@ -98,7 +98,7 @@ nodes:
     impact: 3
     confidence: 0.6
     owner: onion-evolve
-    label: "O teste do método segura a divergência em uso real, ou vira incômodo?"
+    label: "O teste do método segura a divergência em uso real, ou vira incômodo? E a quarta conferência, a das ações e eventos, foi construída?"
     narrative: "Fecha quando as duas primeiras fatias da fábrica 3D estiverem no ar e houver pelo menos um caso em que o teste reprovou um desenho por fora. Se em 30 dias ele só gerou exceção, a tabela deve sair ou mudar."
     provenance:
       source: "a seção «Onde o método falha» do texto do método"

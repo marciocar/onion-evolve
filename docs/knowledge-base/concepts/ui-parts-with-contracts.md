@@ -28,7 +28,12 @@ Use quando pelo menos um destes sinais aparecer:
 
 Não use para um elemento que existe num lugar só. O contrato custa trabalho, e ali ele não protege nada.
 
-**De onde veio.** O maestro viu, na fábrica 3D da casa, painéis com ações e outros sem, e disse: «parece que essas
+**A ressalva mais forte vem de quem defende contratos.** Nathan Curtis diz que, com 25 peças simples numa plataforma só,
+isso não importa e não se deve gastar com isso. Por isso o método não pede contrato para tudo: só para a peça que já
+divergiu em três lugares ou mais. Se ela não divergiu, uma função comum basta.
+
+**De onde veio.** O maestro (a pessoa que decide pelo projeto) viu, na fábrica 3D da casa (uma tela em 3D que mostra o
+trabalho em curso), painéis com ações e outros sem, e disse: «parece que essas
 coisas deveriam ser mapeadas e ter contratos ou algo assim». Depois perguntou se o desenho tinha «as ações ali e
 eventos», e aprovou a proposta: «aceito as recomendações do arquiteto». Por fim pediu: «mapeie e monte a documentação
 disso para que isso nao se perca».
@@ -86,20 +91,26 @@ diz o que sabe: pedido enviado, recebido, aceito, recusado ou vencido.
 
 ### 5. Criar o teste
 
-São três conferências:
+São quatro conferências:
 
 1. **Ninguém desenha por fora.** As palavras da peça só podem ser pedidas de dentro dela. O erro diz o arquivo, a linha
    e a função a chamar.
 2. **O mesmo objeto diz o mesmo.** Um exemplo por estado passa por todos os tamanhos, e os campos em comum são iguais.
 3. **O contrato é verdadeiro.** Todo arquivo listado em «quem usa» chama a peça, e toda peça citada existe.
+4. **Ações e eventos cumprem o contrato.** Todo evento declarado é emitido por um só lugar, nenhum evento sai sem estar
+   na tabela, e toda ação que fica apagada tem o motivo. Um pedido sem leitura nova nunca vira «feito».
+
+As três primeiras já estavam no desenho aprovado. A quarta nasceu da revisão deste texto e **ainda não foi construída**.
+Sem ela, a parte de ações e eventos do contrato é só uma promessa escrita.
 
 O desenho antigo entra numa lista de exceções que **só encolhe** (a catraca da casa). Assim o teste nasce ligado, sem
-obrigar a consertar tudo no primeiro dia. O teste não julga espaço nem posição: isso se vê na foto.
+obrigar a consertar tudo no primeiro dia. Ela não é a
+[Catraca de decisões](decision-ratchet-doctrine.md), que trata de quem autoriza cada ato. O teste não julga espaço nem posição: isso se vê na foto.
 
 Três cuidados que vêm de quem já fez, com os links na seção da comunidade:
 
 - **Conte por arquivo.** Arquivo novo começa em zero, e o antigo só reprova se passar da própria conta.
-- **Quem conserta baixa a conta no mesmo PR.** Sem isso, sobra folga para o desenho antigo voltar.
+- **Quem conserta baixa a conta no mesmo PR** (o pedido de entrada da mudança). Sem isso, sobra folga para o desenho antigo voltar.
 - **O erro ensina a cura.** Ele diz o que trocar e pelo quê, não só que está errado.
 
 ### 6. Trocar em fatias
@@ -117,28 +128,40 @@ O pedido aparece no telão, na lista do balcão e na página do cliente.
 | Estado | sim | sim | sim |
 | Tempo | não | «preparando há 4 min» | com a hora de início |
 | Itens | não | os 2 primeiros | todos |
-| Ação | nenhuma | a recomendada | todas |
+| Ação | nenhuma | «Entregar», quando está pronto | todas |
+
+Um trecho do contrato:
 
 ```yaml
 order:
   v: 1
-  inputs: [number, state, started_at, items]
-  sizes: [board, row, page]
+  inputs: { number: required, state: required, started_at: optional, items: optional }
+  missing: { started_at: sem hora, items: sem lista }
+  sizes:
+    board: [number, state]
+    row: [number, state, time, items, action]
+    page: [number, state, time, items, action]
   states:
-    waiting: na fila
-    preparing: preparando
-    ready: pronto
-    unknown: sem medida
+    waiting: { word: na fila, color: neutral }
+    preparing: { word: preparando, color: active }
+    ready: { word: pronto, color: attention }
+    delivered: { word: entregue, color: quiet }
+    cancelled: { word: cancelado, color: quiet }
+    unknown: { word: sem medida, color: dashed }
+  list_states: { loading: lendo, empty: nenhum pedido, partial: pode faltar pedido }
   actions:
-    cancel: { sizes: [page], who: person, disabled_when: preparing, reason: o preparo já começou }
+    deliver: { sizes: [row, page], who: staff, enabled_when: [ready], reason: ainda não está pronto }
+    cancel: { sizes: [page], who: customer, enabled_when: [waiting], reason: o preparo já começou }
   fallback: "Pedido {number}: {state}"
-  emits: [order.open, order.cancel_requested]
+  emits:
+    order.deliver_requested: { number, at }
+    order.cancel_requested: { number, at }
   reacts_to: [order.changed, order.cancel_answered]
   users: [board.js, counter-list.js, order-page.js]
 ```
 
-O cliente pede para cancelar. A página diz «pedido de cancelamento enviado», e só diz «cancelado» quando `order.changed`
-chega com o estado novo. O telão e a lista mudam na mesma leitura.
+O cliente pede para cancelar. A página diz «pedido de cancelamento enviado», e só diz «cancelado» quando
+`order.changed` chega com o estado `cancelled`. O telão e a lista mudam na mesma leitura.
 
 ## 📖 Como cada parte se chama no mercado
 
@@ -151,10 +174,10 @@ O método não é invenção nossa. Ele junta práticas conhecidas.
 | O contrato | contrato de componente | [Nathan Curtis, 2026](https://nathanacurtis.substack.com/p/component-contracts-and-schemas) |
 | Eventos e estados no contrato | contrato de componente testável | [Harshit Vora, 2026](https://hackernoon.com/your-cross-platform-ui-isnt-parityits-drift-with-matching-pixels) |
 | O leitor só | fonte única da verdade | [Redux, três princípios](https://redux.js.org/understanding/thinking-in-redux/three-principles) |
-| O teste que protege o desenho | *architectural fitness function* | [Thoughtworks Radar, 2018](https://www.thoughtworks.com/radar/techniques/architectural-fitness-function) |
+| O teste que protege o desenho | *architectural fitness function* (medida automática que diz se uma regra da arquitetura segue valendo) | [Thoughtworks Radar, 2018](https://www.thoughtworks.com/radar/techniques/architectural-fitness-function) |
 
-**Cunhagens nossas:** «peças com contrato» é um nome **proposto** pelo core em 29/12/2026, que o maestro ainda não
-confirmou. «Catraca», para a lista que só encolhe, já é da casa. O resto usa os nomes de fora.
+**O que é nosso:** só o nome «peças com contrato», **proposto** em 29/12/2026, que o maestro ainda não confirmou.
+«Catraca» é a tradução de *ratchet*, termo que outros times já usam.
 
 **O que as fontes não resolvem.** «Contrato de componente» não tem um padrão único: são artigos e guias de quem pratica.
 A tabela do passo 3 é a nossa escolha.
@@ -184,15 +207,15 @@ orquestração](../../evolution/research/orchestration-interface-2026-12/SYNTHES
 
 ## 👥 O que a comunidade faz (consulta de 29/12/2026, 00h23 UTC)
 
-Consultamos Hacker News, GitHub e Lobsters, com foco nos últimos 30 dias, e a busca na web. No GitHub lemos os pedidos
-citados; do restante, só os títulos.
+Consultamos Hacker News, GitHub e Lobsters, com foco nos últimos 30 dias, e a busca na web. Lemos os casos e as páginas
+citados abaixo; do restante, só os títulos.
 
 | Caso | O que mostra |
 |---|---|
-| [AutoGPT, outubro de 2026](https://github.com/Significant-Gravitas/AutoGPT/pull/16394) | cerca de 9.000 desenhos fora da regra entraram numa lista por arquivo; o novo reprova. O [passo final](https://github.com/Significant-Gravitas/AutoGPT/pull/16411) apagou as peças antigas e tornou obrigatório baixar a conta |
+| [AutoGPT, outubro de 2026](https://github.com/Significant-Gravitas/AutoGPT/pull/16394) | cerca de 9.000 desenhos fora da regra entraram numa lista por arquivo; o novo reprova. Um [passo posterior](https://github.com/Significant-Gravitas/AutoGPT/pull/16411) apagou a camada antiga e tornou obrigatório baixar a conta; ainda restavam cerca de 2.100 casos |
 | [Regent, outubro de 2026](https://github.com/leon-marzahn/regent/pull/107) | a mesma conta por arquivo, num projeto pequeno |
-| [Lalia, 28/12/2026](https://github.com/pickforge/lalia/pull/179) (ainda aberto) | os 101 achados antigos não travam; travam o desenho novo por fora e a exceção nova, que só o dono aceita |
-| [Systomic, dezembro de 2026](https://systomic.dev/) | ferramenta que lê o contrato em anotações na própria peça e confere cada uso |
+| [Lalia, 28/12/2026](https://github.com/pickforge/lalia/pull/179) (mesclado em 29/12, UTC) | os 101 achados antigos não travam; travam o desenho novo por fora e a exceção nova, que só o dono aceita |
+| [Systomic](https://systomic.dev/), publicado no Hacker News em 07/12/2026 | ferramenta de conferência em que anotações na própria peça descrevem o contrato |
 
 **O que isso confirma:** o teste com lista que só encolhe já é prática de outros times, não ideia nossa.
 
@@ -205,18 +228,18 @@ que deu origem a este método: às vezes há uma barra, às vezes um menu, às v
 o modelo de IA ignora as instruções dos arquivos de desenho dela, mesmo em versões novas. É um relato só, mas explica por
 que o passo 5 é um teste, e não um texto.
 
-**O que não achamos:** debate sobre o método em si. As publicações de dezembro sobre ferramentas, como Systomic,
+**O que não achamos nas comunidades:** debate sobre o método em si. As publicações de dezembro sobre ferramentas, como Systomic,
 [Astryx](https://news.ycombinator.com/item?id=51076046) e [AG-UI](https://news.ycombinator.com/item?id=50746304), tinham
 no máximo 2 pontos e nenhum comentário. O Lobsters não trouxe nada do tema, e a busca não devolveu nada do Reddit. Também
-não achamos outro projeto que ponha os **eventos** no teste. Ausência de crítica não é prova de que funciona.
+não achamos projeto que já teste os **eventos**; Vora, na tabela acima, propõe isso, e o nosso ainda não o faz. Ausência de crítica não é prova de que funciona.
 
 **O aviso que veio junto:** regra que acusa o que é aceitável faz as pessoas desligarem a conferência
-([Ravi Rawal, outubro de 2026](https://guibai.dev/a/7701902591035605030/en/)). Comece por poucas regras certas.
+([Ravi Rawal, outubro de 2026, em tradução](https://guibai.dev/a/7701902591035605030/en/), sobre aplicativos Android). Comece por poucas regras certas.
 
 ## ⚠️ Onde o método falha
 
-- **Contrato que ninguém confere.** Curtis avisa que um contrato velho pode ser pior que nenhum, porque as pessoas
-  confiam nele. Se o teste não lê a tabela, apague a tabela.
+- **Contrato que ninguém confere.** Curtis avisa que um contrato velho é pior que nenhum, porque as pessoas confiam
+  nele. A parte da tabela que nenhum teste lê deve ganhar teste ou sair.
 - **A mesma decisão escrita em dois lugares.** Eles vão se contradizer. A palavra, a cor e o tempo moram num lugar só.
 - **Uma peça para tudo.** Cheia de exceções, ela fica pior que duas peças.
 - **Palavra escrita direto no código.** Quem não passa pelo grupo de palavras da peça escapa da conferência 1.
