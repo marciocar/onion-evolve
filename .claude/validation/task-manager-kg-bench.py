@@ -918,8 +918,9 @@ MUTANTS = [
      '            {"identifier": k,\n', "parent"),
     ('            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"].get("state")),\n',
      '            {"identifier": k, "title": n.get("label", ""), "state": sub_state(n["x_task"]["state"]),\n', "parent"),
-    ('            return UNCHANGED\n', '            pass\n', "transition"),
+    ('sem entrada falsa no histórico\n            return UNCHANGED\n', 'sem entrada falsa no histórico\n            pass\n', "transition"),
     # SAC-1723: a prioridade
+    ('== want:\n            return UNCHANGED\n', '== want:\n            pass\n', "priority"),
     ('        node["x_task"]["priority"] = want\n', '        pass\n', "priority"),
     ('    if raw not in PRIORITIES and raw not in ("0", "1", "2", "3", "4"):\n', '    if raw not in PRIORITIES and not raw.strip().isdigit():\n', "priority"),
     ('        if node["x_task"].get("priority", 0) == want:\n', '        if False:\n', "priority"),
