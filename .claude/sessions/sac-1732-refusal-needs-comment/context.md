@@ -19,4 +19,4 @@ Limites declarados:
 
 | fase | título | subtarefa |
 |---|---|---|
-| 1 | Recusa só fecha o turno com o motivo no card | SAC-1732 |
+| 1 | Recusa só fecha o turno com o motivo no card | KG-vps-943 |
