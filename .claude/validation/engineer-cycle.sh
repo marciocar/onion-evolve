@@ -65,6 +65,9 @@
 #   engineer-cycle.sh check   <CARD> [<etapa>]       → mede sem gravar (padrão: a etapa devida)
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
+#   engineer-cycle.sh done-guard <CARD> [<outro id do mesmo card>…] → o tm.sh pergunta antes de um Done dado por fora
+#                    (SAC-1733): rc 0 sem ciclo ou ciclo fechado · 1 ciclo aberto, com a etapa devida · 2 estado que não se leu.
+#                    Só lê: não toma a trava do card
 #   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
 #   engineer-cycle.sh lint-pr [--repo DIR] [--event-body] → o juiz da REGRA 125: PR de maquinaria traz carimbo do ciclo válido
 #                                                      (rc 0 vale · 1 viola, linhas SEV\tcaminho\tmotivo · 2|3 não julgou)
@@ -88,6 +91,19 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 command -v python3 >/dev/null 2>&1 || { echo "engineer-cycle: python3 ausente" >&2; exit 2; }
 export CYCLE_HERE="${HERE}"
+
+# Atalho do done-guard (SAC-1733): todo Done passa por ele, e subir o python abaixo custa meio segundo de CPU. Só responde quando
+# prova que nenhum dos ids tem arquivo de estado; pasta que não se lê, link quebrado, fora de repo ou arquivo que existe: o python julga.
+if [ "${1:-}" = "done-guard" ] && [ $# -ge 2 ]; then
+  d="${CYCLE_STATE_DIR:-}"
+  [ -n "${d}" ] || { d="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)" && d="${d%/*}/.claude/sessions/_cycle"; }
+  case "${d}" in
+    /*) p="${d}"; seen=0
+        while [ -n "${p}" ] && [ ! -e "${p}" ] && [ ! -L "${p}" ]; do p="${p%/*}"; done   # o que já existe do caminho
+        if [ "${p}" = "${d}" ]; then for i in "${@:2}"; do if [ -e "${d}/${i}.json" ] || [ -L "${d}/${i}.json" ]; then seen=1; fi; done; fi
+        if [ "${seen}" -eq 0 ] && [ -d "${p}" ] && [ -x "${p}" ]; then exit 0; fi ;;
+  esac
+fi
 
 PYSRC="$(cat <<'PY'
 import datetime, json, os, re, shlex, signal, stat, subprocess, sys, tempfile
@@ -164,10 +180,10 @@ def now():
 def git(args, cwd):
     return subprocess.run(['git', '-C', cwd] + args, capture_output=True, text=True)
 
-def state_dir():
+def state_dir(cwd=None):
     d = os.environ.get('CYCLE_STATE_DIR')
     if d: return d
-    r = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], os.getcwd())
+    r = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd or os.getcwd())
     if r.returncode != 0: raise Unmeasured('fora de um repositório git e sem CYCLE_STATE_DIR: não sei onde guardar o estado')
     return os.path.join(os.path.dirname(r.stdout.strip()), '.claude', 'sessions', '_cycle')
 
@@ -197,7 +213,10 @@ def cmd_of(stage, card, st=None):
 
 def tm(args, cwd):
     base = shlex.split(os.environ['CYCLE_TM']) if os.environ.get('CYCLE_TM') else ['bash', os.path.join(HERE, '..', 'utils', 'task-manager', 'tm.sh')]
-    return subprocess.run(base + args, capture_output=True, text=True, cwd=cwd)
+    # o tm.sh recusa Done com ciclo aberto (SAC-1733), e nesta hora o deste card ainda está: o sinal diz que a troca é do
+    # condutor. É conveniência, não fronteira de segurança: quem exportar a variável à mão passa
+    env = dict(os.environ, TM_CYCLE_ADVANCE=args[1]) if args[0] == 'status.transition' else None
+    return subprocess.run(base + args, capture_output=True, text=True, cwd=cwd, env=env)
 
 def read_card(card, cwd):
     r = tm(['item.read', card], cwd)
@@ -1503,8 +1522,43 @@ def describe():
                   'legacy_soft_until': LEGACY_SOFT_UNTIL},
     }
 
+def guard_dir():
+    """A pasta do estado para o done-guard. Fora de qualquer repo vale a do repo deste script; sem nenhum dos dois não há
+    onde um ciclo morar (None). Repo que existe e o git não leu segue «não medido»."""
+    for here in (os.getcwd(), HERE):
+        try: return state_dir(here)
+        except Unmeasured:
+            p = os.path.realpath(here)
+            while not os.path.lexists(os.path.join(p, '.git')) and p != os.path.dirname(p): p = os.path.dirname(p)
+            if os.path.lexists(os.path.join(p, '.git')): raise
+    return None
+
+def done_guard(ids):
+    """SAC-1733: o Done dado por fora do condutor só passa sem ciclo aberto. `ids` são as formas do mesmo card (SAC-9,
+    KG-vps-3); id fora do CARD_RE nunca abriu ciclo."""
+    d = guard_dir()
+    for card in [i for i in ids if CARD_RE.match(i)] if d else []:
+        p = os.path.join(d, card + '.json')
+        try:
+            os.lstat(p)   # só a ausência é «sem ciclo»: o isfile diria «não» também para pasta sem permissão e link quebrado
+        except FileNotFoundError: continue
+        except OSError as e: why = type(e).__name__
+        else:
+            try:
+                with open(p, encoding='utf-8') as f: st = json.load(f)
+                why = None if isinstance(st, dict) and isinstance(st.get('stages'), dict) and st.get('path') in ('full', 'trivial') else 'fora da forma'
+            except (OSError, ValueError, RecursionError) as e: why = type(e).__name__
+        if why:
+            raise Unmeasured(f'ciclo de {card} não medido: o estado em {p} não se lê ({why}), e não sei se ele fechou. O card não '
+                             f'mudou. Conserte o arquivo; se ele se perdeu, tire-o dali e refaça o ciclo com «engineer-cycle.sh begin {card}»')
+        owed = due(st)
+        if owed:
+            raise Refuse(f'{card} tem o ciclo da casa aberto (devida: {owed} → {cmd_of(owed, card, st)}); Done só pelo '
+                         f'engineer-cycle.sh advance {card} done' + ('' if card == ids[0] else f' ({ids[0]} é o mesmo card)'))
+    return 0
+
 def main(argv):
-    if not argv: raise Unmeasured('uso: engineer-cycle.sh begin|next|check|advance|rewind <CARD> … | --status [--tsv] | describe-json')
+    if not argv: raise Unmeasured('uso: engineer-cycle.sh begin|next|check|advance|rewind|done-guard <CARD> … | --status [--tsv] | describe-json')
     op = argv[0]
     if op == 'describe-json':
         print(json.dumps(describe(), ensure_ascii=False, indent=1, sort_keys=True)); return 0
@@ -1530,6 +1584,9 @@ def main(argv):
             if rec: print('  - recibo: ' + ' · '.join(x.replace('=', ': ') for x in rec.split(',')))
         return 0
     if op == 'lint-pr': return lint_pr(argv[1:])
+    if op == 'done-guard':
+        if len(argv) < 2: raise Unmeasured('uso: engineer-cycle.sh done-guard <CARD> [<outro id do mesmo card>…]')
+        return done_guard(argv[1:])
     if op not in ('begin', 'next', 'check', 'advance', 'rewind'): raise Unmeasured(f'operação desconhecida: {op}')
     card = card_arg(argv[1] if len(argv) > 1 else '')
     rest = argv[2:]

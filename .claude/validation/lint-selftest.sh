@@ -62527,6 +62527,144 @@ if declared and declared.isdigit() and int(declared) > cap:@@@if False:@@@cap_he
 getattr(os, "O_NOFOLLOW", 0), 0o600)@@@getattr(os, "O_NOFOLLOW", 0), 0o644)@@@ok
             new.headers.pop("Authorization", None)@@@            pass@@@redirect
 EOF_MUT
+  # ── SAC-1733: Done não pula o ciclo da casa. O caso medido: o KG-908 foi a Done à mão com o ciclo parado. Árvore própria (repo
+  #    com worktree), com o tm.sh, o quota-fallback e o engineer-cycle reais e um adapter de mentira que só anota o que recebeu:
+  #    log vazio = card intocado. Cada regra tem um mutante na cópia, que EXIGE o FAIL do caso dela.
+  local g="${d}/dg" u="${REPO_ROOT}/.claude/utils/task-manager" G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false -c init.defaultBranch=main)
+  local gt="${d}/dg/repo/.claude/utils/task-manager" gv="${d}/dg/repo/.claude/validation"
+  mkdir -p "${gt}/adapters" "${gv}"
+  "${G[@]}" init -q "${g}/repo"; "${G[@]}" -C "${g}/repo" commit -q --allow-empty -m base
+  "${G[@]}" -C "${g}/repo" worktree add -q -b feat/x "${g}/wt" 2>/dev/null
+  cat > "${g}/adapter.sh" <<'DGA'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "${DGLOG}"
+case "$1" in
+  item.read|status.transition) printf '{"identifier":"%s","title":"t","state":{"name":"In Review","type":"started"}}\n' "$2" ;;
+  *) echo '{}' ;;
+esac
+DGA
+  printf '#!/usr/bin/env bash\necho %s\n' "'{\"state\":\"MERGED\",\"mergedAt\":\"x\",\"headRefOid\":\"abc\",\"baseRefName\":\"main\"}'" > "${g}/gh.sh"
+  _dg_tree() {
+    cp "${u}/tm.sh" "${u}/env-check.sh" "${u}/card-node.py" "${u}/quota-fallback.py" "${gt}/"; cp "${g}/adapter.sh" "${gt}/adapters/linear.sh"
+    cp "${REPO_ROOT}/.claude/validation/engineer-cycle.sh" "${gv}/"
+  }
+  _dg_state() {  # <CARD> <etapas aceitas>: o estado no checkout PRINCIPAL, onde o condutor o grava
+    mkdir -p "${g}/repo/.claude/sessions/_cycle"
+    python3 -I -B -c 'import json,sys
+c, done, wt, out = sys.argv[1:5]
+ev = {"pr": {"pr": 7}, "pre-pr": {"head": "abc"}}
+json.dump({"card": c, "path": "full", "worktree": wt, "receipt_policy": "required",
+           "stages": {s: {"done_at": "2026-12-29T00:00:00.000Z", "evidence": ev.get(s, {})} for s in done.split(",")}}, open(out, "w"))' \
+      "$1" "$2" "${g}/wt" "${g}/repo/.claude/sessions/_cycle/$1.json"
+  }
+  _dg_env() {
+    env -u CYCLE_TM -u CYCLE_STATE_DIR -u CLAUDE_CODE_SESSION_ID -u TM_CYCLE_ADVANCE DGLOG="${g}/log" TM_ENV_FILE="${d}/nao-existe" TASK_MANAGER_PROVIDER=linear \
+      TM_LOCAL_ORIGIN=vps TM_LOCAL_ROOT="${g}/local" TM_CARD_NODES_ROOT="${g}/nodes" XDG_STATE_HOME="${g}/xdg" CYCLE_GH="bash ${g}/gh.sh" "$@"
+  }
+  _dg_run() {  # <pasta> <sinal> <args do status.transition> → rc em ${rc}, saída em ${o}
+    local at="$1" sig="$2"; shift 2; : > "${g}/log"
+    if o="$(cd "${at}" && _dg_env ${sig:+TM_CYCLE_ADVANCE="${sig}"} bash "${gt}/tm.sh" status.transition "$@" 2>&1)"; then rc=0; else rc=$?; fi
+    printf '[%s] rc=%s log=%s %s\n' "$*" "${rc}" "$(tr '\n' '|' < "${g}/log")" "${o}" >> "${d}/why"
+  }
+  _dg_no()  { [ "${rc}" -eq 1 ] && [ ! -s "${g}/log" ] && grep -qF 'RECUSADO: ' <<< "${o}"; }
+  _dg_yes() { [ "${rc}" -eq 0 ] && grep -q '^status.transition ' "${g}/log"; }
+  _dg_unk() { [ "${rc}" -eq 2 ] && [ ! -s "${g}/log" ] && grep -qF 'não medido' <<< "${o}"; }
+  local dg_all=collect,refine,start,task,validate-task,work,task-check,pre-pr,pr,done dg_open=collect,refine,start,task,validate-task,work
+  _dg() {  # <caso> → rc 0 se o caso PASSA
+    local v cf="${g}/repo/.claude/sessions/_cycle"
+    rm -rf "${cf}" "${g}/local"; : > "${d}/why"
+    case "$1" in
+      open)     _dg_state KG-908 "${dg_open}"; _dg_run "${g}/repo" "" KG-908 Done
+                _dg_no && grep -qF 'RECUSADO: KG-908 tem o ciclo da casa aberto (devida: task-check → /product:task-check KG-908); Done só pelo engineer-cycle.sh advance KG-908 done' <<< "${o}" ;;
+      variants) _dg_state KG-908 "${dg_open}"
+                for v in done DONE Completed complete closed resolved archived 'Concluído' 11111111-2222-3333-4444-555555555555; do _dg_run "${g}/repo" "" KG-908 "${v}"; _dg_no || return 1; done ;;
+      flags)    _dg_state KG-908 "${dg_open}"; _dg_run "${g}/repo" "" --by alguem KG-908 Done; _dg_no ;;
+      free)     _dg_state KG-908 "${dg_open}"
+                for v in 'In Progress' in_progress Backlog Todo 'In Review' Canceled cancelled; do _dg_run "${g}/repo" "" KG-908 "${v}"; _dg_yes || return 1; done ;;
+      nocycle)  _dg_state KG-1 "${dg_open}"; _dg_run "${g}/repo" "" KG-908 Done; _dg_yes ;;
+      closed)   _dg_state KG-908 "${dg_all}"; _dg_run "${g}/repo" "" KG-908 Done; _dg_yes ;;
+      nomotor)  _dg_state KG-908 "${dg_open}"; mv "${gv}/engineer-cycle.sh" "${gv}/off"; _dg_run "${g}/repo" "" KG-908 Done; mv "${gv}/off" "${gv}/engineer-cycle.sh"; _dg_yes ;;
+      advance)  _dg_state KG-908 "${dg_all%,done}"; : > "${g}/log"
+                if o="$(cd "${g}/wt" && _dg_env bash "${gv}/engineer-cycle.sh" advance KG-908 done 2>&1)"; then rc=0; else rc=$?; fi
+                printf 'rc=%s %s\n' "${rc}" "${o}" >> "${d}/why"
+                [ "${rc}" -eq 0 ] && grep -qx 'status.transition KG-908 Done' "${g}/log" ;;
+      othersig) _dg_state KG-908 "${dg_open}"; _dg_run "${g}/repo" KG-1 KG-908 Done; _dg_no ;;
+      broken)   _dg_state KG-908 "${dg_open}"
+                for v in '{' null '[]' '{"path":"full"}'; do printf '%s' "${v}" > "${cf}/KG-908.json"; _dg_run "${g}/repo" "" KG-908 Done; _dg_unk || return 1; done ;;
+      dangling) mkdir -p "${cf}"; ln -s "${g}/nada" "${cf}/KG-908.json"; _dg_run "${g}/repo" "" KG-908 Done; _dg_unk ;;
+      worktree) _dg_state KG-908 "${dg_open}"; _dg_run "${g}/wt" "" KG-908 Done; _dg_no ;;
+      outside)  _dg_state KG-908 "${dg_open}"; _dg_run "${g}" "" KG-908 Done; _dg_no ;;
+      alias)    mkdir -p "${g}/local/delivery"; printf '{"remote":"SAC-70"}' > "${g}/local/delivery/KG-vps-5.json"
+                _dg_state KG-vps-5 "${dg_open}"; _dg_run "${g}/repo" "" SAC-70 Done; _dg_no && grep -qF 'advance KG-vps-5 done (SAC-70 é o mesmo card)' <<< "${o}" ;;
+      aliasback) mkdir -p "${g}/local/delivery"; printf '{"remote":"SAC-71"}' > "${g}/local/delivery/KG-vps-6.json"
+                _dg_state SAC-71 "${dg_open}"; _dg_run "${g}/repo" "" KG-vps-6 Done; _dg_no ;;
+      aliasbad) mkdir -p "${g}/local/delivery"; printf '{"remote":' > "${g}/local/delivery/KG-vps-7.json"
+                _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_no ;;
+      noaccess) _dg_state KG-908 "${dg_open}"; chmod 000 "${cf}"; _dg_run "${g}/repo" "" KG-908 Done; chmod 700 "${cf}"; _dg_unk ;;
+    esac
+  }
+  while IFS='|' read -r cs desc; do
+    if [ "${cs}" = noaccess ] && [ "$(id -u)" = 0 ]; then record_skip "task-manager-dispatcher: (cycle-${cs}) root lê pasta 000"; continue; fi
+    _dg_tree
+    if _dg "${cs}"; then record_pass "task-manager-dispatcher: (cycle-${cs}) ${desc}"
+    else record_fail "task-manager-dispatcher: (cycle-${cs}) ${desc}" "$(tail -3 "${d}/why")"; fi
+  done <<'EOF_DG'
+open|KG-908 com o ciclo em task-check: Done sai rc 1 com a etapa devida e o comando, card intocado
+variants|outra caixa, sinônimo, nome próprio e stateId de estado final também recusam
+flags|opção antes do id (--by) não esconde o card
+free|andamento, fila, revisão e cancelamento passam com o ciclo aberto
+nocycle|card sem ciclo passa, mesmo com ciclo de outro card aberto
+closed|ciclo fechado passa
+nomotor|repo sem o engineer-cycle.sh passa
+advance|o advance <CARD> done fecha o card pelo tm.sh de verdade
+othersig|o sinal do advance de outro card não libera este
+broken|estado que não se lê ou fora da forma: rc 2, «não medido», card intocado
+dangling|link quebrado no lugar do estado não vira «sem ciclo»
+worktree|da worktree vale o estado do checkout principal
+outside|de fora de um repo vale o repo do tm.sh
+alias|card que nasceu local: Done pelo id remoto acha o ciclo aberto sob o id local
+aliasbad|registro de entrega cortado conta como possível outro id, nunca como «não há outro»
+noaccess|pasta do estado sem permissão: rc 2, «não medido», não «sem ciclo»
+aliasback|e pelo id local acha o ciclo aberto sob o id remoto
+EOF_DG
+  while IFS= read -r line; do
+    [ -n "${line}" ] || continue
+    want="${line%%@@@*}"; if [ "${want}" = noaccess ] && [ "$(id -u)" = 0 ]; then continue; fi
+    rest="${line#*@@@}"; cs="${rest%%@@@*}"; rest="${rest#*@@@}"; old="${rest%%@@@*}"; new="${rest#*@@@}"
+    _dg_tree
+    if ! python3 -I -B -c 'import sys; p,a,b=sys.argv[1:4]; s=open(p,encoding="utf-8").read(); sys.exit(3) if s.count(a)!=1 else open(p,"w",encoding="utf-8").write(s.replace(a,b))' \
+         "${g}/repo/.claude/${cs}" "${old}" "${new}"; then
+      record_fail "task-manager-dispatcher: (cycle-mut) mutante não aplicou" "${want}: ${old}"; continue
+    fi
+    if _dg "${want}"; then record_fail "task-manager-dispatcher: (cycle-mut) mutante NÃO morde" "(cycle-${want}) segue verde: ${old}"
+    else record_pass "task-manager-dispatcher: (cycle-mut) mutante morde → (cycle-${want}) reprova"; fi
+  done <<'EOF_DGM'
+open@@@utils/task-manager/tm.sh@@@[ "$1" != "status.transition" ] || cycle_gate@@@true || cycle_gate
+variants@@@utils/task-manager/tm.sh@@@  [ "${calm}" -eq 0 ] || return 0@@@  [ "${pos[1]}" = Done ] || return 0
+flags@@@utils/task-manager/tm.sh@@@      --*) shift; [ $# -eq 0 ] || shift ;;@@@      --*) shift ;;
+free@@@utils/task-manager/tm.sh@@@  [ "${calm}" -eq 0 ] || return 0@@@  :
+free@@@utils/task-manager/tm.sh@@@    canceled|cancelled|@@@
+free@@@utils/task-manager/tm.sh@@@  shopt -s nocasematch@@@  :
+alias@@@validation/engineer-cycle.sh@@@        except FileNotFoundError: continue@@@        except FileNotFoundError: why = 'ausente'
+closed@@@validation/engineer-cycle.sh@@@        if owed:@@@        if True:
+nomotor@@@utils/task-manager/tm.sh@@@  [ -f "${cycle}" ] || return 0@@@  :
+advance@@@validation/engineer-cycle.sh@@@TM_CYCLE_ADVANCE=args[1])@@@TM_CYCLE_ADVANCED=args[1])
+advance@@@utils/task-manager/tm.sh@@@  [ "${TM_CYCLE_ADVANCE:-}" != "${pos[0]}" ] || return 0@@@  :
+othersig@@@utils/task-manager/tm.sh@@@  [ "${TM_CYCLE_ADVANCE:-}" != "${pos[0]}" ] || return 0@@@  [ -z "${TM_CYCLE_ADVANCE:-}" ] || return 0
+broken@@@validation/engineer-cycle.sh@@@            except (OSError, ValueError, RecursionError) as e: why = type(e).__name__@@@            except (OSError, ValueError, RecursionError) as e: continue
+broken@@@validation/engineer-cycle.sh@@@why = None if isinstance(st, dict)@@@why = None if st is None or isinstance(st, dict)
+dangling@@@validation/engineer-cycle.sh@@@            os.lstat(p)@@@            os.stat(p)
+worktree@@@validation/engineer-cycle.sh@@@    r = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd or os.getcwd())@@@    r = git(['rev-parse', '--path-format=absolute', '--git-dir'], cwd or os.getcwd())
+outside@@@validation/engineer-cycle.sh@@@    for here in (os.getcwd(), HERE):@@@    for here in (os.getcwd(),):
+alias@@@utils/task-manager/quota-fallback.py@@@                    if json.loads(text).get("remote") != ident:@@@                    if True:
+aliasbad@@@utils/task-manager/quota-fallback.py@@@ and text.rstrip().endswith("}"):@@@:
+nocycle@@@utils/task-manager/tm.sh@@@  [ "${rc}" -ne 0 ] || return 0@@@  :
+worktree@@@validation/engineer-cycle.sh@@@--git-common-dir 2>/dev/null)"@@@--git-dir 2>/dev/null)"
+dangling@@@validation/engineer-cycle.sh@@@ || [ -L "${d}/${i}.json" ]; then seen=1@@@; then seen=1
+alias@@@validation/engineer-cycle.sh@@@for i in "${@:2}"; do@@@for i in "$2"; do
+noaccess@@@validation/engineer-cycle.sh@@@ && [ -d "${p}" ] && [ -x "${p}" ]; then exit 0@@@; then exit 0
+aliasback@@@utils/task-manager/quota-fallback.py@@@            found |= {key, (self.entry(key, {}) or {}).get("remote")}@@@            found |= {key}
+EOF_DGM
   rm -rf "${d}"
 }
 _family run_task_manager_dispatcher_selftests

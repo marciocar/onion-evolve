@@ -18,6 +18,8 @@ Contrato (o tm.sh e o create-search-gate.py chamam `quota-fallback.py <provider>
     daqui). «unreadable» nomeia o que há no disco e a leitura não trouxe: a lista está incompleta, e quem conta não
     pode somar (SAC-1653). «delivery_uuid» é o id com que o card sobe: quem soma o local ao provider reconhece por ele o
     que já chegou lá e ainda não foi marcado aqui. Sem armazém, as duas listas vêm vazias;
+  · local.aliases <id>: os outros ids do mesmo card, um por linha (KG-<n>, KG-<origem>-<n> e o id remoto). Lê só os
+    registros de entrega, sem abrir o armazém. O tm.sh pergunta antes de um Done (SAC-1733);
   · o resto é repassado ao executável sem tocar.
 
 Onde grava: ${XDG_STATE_HOME:-~/.local/state}/onion/tm-local/<repo>-<hash do git common dir>/ (pasta 0700), um armazém
@@ -235,6 +237,41 @@ class Local:
             card = self.kg("item.read", key, "--lean")
         mirror = (card.get("project") or {}).get("name") == MIRROR
         return {"remote": card["title"] if mirror else None, "status": "sent" if mirror else "pending", "dirty": True}
+
+    def aliases(self, ident):
+        """Os outros ids do mesmo card. O registro que não se lê entra como candidato: quem pergunta confere se há algo sob
+        aquele id, e um registro ruim nunca vira «não há outro»."""
+        found = set()
+        if KEY_RE.match(ident):
+            key = self.canon(ident)
+            found |= {key, (self.entry(key, {}) or {}).get("remote")}
+        else:
+            try:
+                names = os.listdir(self.delivery)
+            except FileNotFoundError:
+                names = []
+            except OSError as e:
+                raise Fail(f"não li os registros de entrega em {self.delivery} ({type(e).__name__})", 2)
+            for name in (n for n in names if n.endswith(".json")):
+                try:
+                    with open(os.path.join(self.delivery, name), encoding="utf-8") as fh:
+                        text = fh.read()
+                    # interpretar os 500 registros a cada Done custa caro: só o que cita o id, ou o que veio cortado
+                    if f'"{ident}"' not in text and text.rstrip().endswith("}"):
+                        continue
+                    if json.loads(text).get("remote") != ident:
+                        continue
+                except FileNotFoundError:
+                    continue
+                except (OSError, ValueError, AttributeError):
+                    pass
+                found.add(name[:-len(".json")])
+        # o card antigo KG-<n> também responde por KG-<origem>-<n>, quando não há outro card com esse nome
+        for k in [k for k in found if k and re.fullmatch(r"KG-[0-9]+", k)] if self.origin else []:
+            other = f"KG-{self.origin}-{key_num(k)}"
+            if self.canon(other) == k:
+                found.add(other)
+        return sorted(found - {ident, None})
 
     def save(self, key, entry):
         path = os.path.join(self.delivery, f"{key}.json")
@@ -1003,6 +1040,9 @@ def main(argv):
         return link(Local(), remote, args)
     if verb == "sync":
         return sync(Local(), remote, args)
+    if verb == "local.aliases":
+        print("\n".join(Local().aliases(args[0])) if args else "")
+        return 0
     if verb == "local.pending":
         local = Local()
         keys, unreadable = local.on_disk()   # antes da leitura: card que nasce no meio não vira «ilegível»

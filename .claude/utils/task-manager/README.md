@@ -208,6 +208,13 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
 - **Card da sessão (SAC-1692):** o `status.transition` declara no `work_now.py` o card que a sessão pôs em andamento, e o tira
   quando ele fecha ou volta à fila; `work_now.py set|clear|list` faz o mesmo à mão. Limite: só se declara ref
   da forma `SAC-12`, `KG-12` ou `KG-vps-12`; o id nativo do ClickUp (`86adfe9eb`) não se declara.
+- **Done não pula o ciclo (SAC-1733):** em todo provider com executável, `tm.sh status.transition <CARD> Done` com o ciclo do
+  `/engineer:cycle` aberto sai rc 1, com o card intocado, a etapa devida e o comando dela. Estado do ciclo que não se lê sai rc 2
+  («não medido») e diz o que fazer. Passam como antes: card sem ciclo, ciclo fechado, repo sem o `engineer-cycle.sh`, estado
+  intermediário e cancelamento. O Done do próprio `advance <CARD> done` passa pelo sinal `TM_CYCLE_ADVANCE`, que é conveniência, não
+  fronteira de segurança. Card que nasceu local responde pelos dois ids (`KG-vps-3` e `SAC-70`). Limites: com ciclo aberto, nome de
+  estado intermediário que o `tm.sh` não conhece também recusa; o UUID do Linear e o outro id do ClickUp não se ligam ao ciclo
+  aberto sob o id legível; o `sync` e o adapter chamado direto não passam pela trava.
 - **Relações (KG-63, 2026-12-18):** `tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]`. No
   `kg`, a relação fica em `x_task.relations` do card de origem; o `item.read` devolve `relations` e `inverseRelations`, e
   o `item.list` devolve `relations`. O `--related` do `item.create` grava a relação `relates` além do texto no corpo
@@ -263,7 +270,7 @@ cria o nó junto com o card, sem passo a mais.
 | nó que não existe, ou armazém que não abre | **rc 1**, com a cura; nada é criado |
 | o card foi criado e o nó falhou | **rc 0** com aviso, porque repetir duplicaria o card; cura: `card-node.py ensure <ID>` |
 | instalação sem a kg-ssot | o card nasce, e a falta do nó sai como lacuna declarada |
-| `status.transition` | fecha, cancela ou reabre o nó |
+| `status.transition` | fecha, cancela ou reabre o nó (Done com o ciclo da casa aberto recusa antes: SAC-1733) |
 | card gravado local por cota | o grafo do `KG-<n>` recebe as arestas; o `tm.sh sync` as leva ao id remoto |
 
 - **Onde:** `~/.local/state/onion/card-nodes/<repo>-<hash>/store/<card>/card.kg.yaml` (pasta 0700, arquivo 0600), um

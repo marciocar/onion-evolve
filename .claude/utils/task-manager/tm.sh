@@ -13,6 +13,7 @@
 #   tm.sh activity.list SAC-65  ·  tm.sh hierarchy.context SAC-65  ·  tm.sh inline.refs SAC-65
 #   tm.sh comment.add SAC-65 "texto em markdown"   (ou --body-file <arquivo>)
 #   tm.sh status.transition SAC-65 <nomeDoEstado|stateId>
+#     → Done com o ciclo da casa aberto (engineer-cycle.sh) sai rc 1, com o card intocado; estado do ciclo ilegível, rc 2 (SAC-1733)
 #   tm.sh item.create --title T --origin pedido|achado|ideia|subtarefa [--description D] [--project P] [--parent ID] [--assignee P] [--requester P] (--related <ids> | --no-match "<termos>") [--replaces <ID> --replaced-read "<razão>"] [--security "<razão>"] [--node <arquivo.kg.yaml#ID>]
 #     → busca antes de abrir: sem uma das duas flags, busca nos cards e nos grafos e sai rc 1 (create-search-gate.py)
 #     → a origem é obrigatória, e com saldo de 7 d positivo o card [core] de achado/ideia em P3/P4 só abre com --replaces
@@ -130,6 +131,47 @@ if [ "$1" = "item.create" ]; then
   case "${rc}" in 0|4) notify_changed ;; esac   # no 4 o card novo existe: só o trocado não fechou
   exit "${rc}"
 fi
+
+# Done não pula o ciclo da casa (SAC-1733): card com ciclo aberto só fecha pelo `engineer-cycle.sh advance <CARD> done`. Mora
+# aqui para valer em todo provider com executável; quem lê o estado do ciclo é o próprio engineer-cycle.sh (done-guard).
+# Passam direto os nomes de estado intermediário e de cancelamento da lista abaixo (os do linear, do kg e os sinônimos do
+# clickup). Qualquer outro (Done, completed, stateId, nome próprio da casa) pergunta pelo ciclo: variante nova recusa, não escapa.
+# TM_CYCLE_ADVANCE=<CARD> é o sinal do advance. É conveniência, não fronteira de segurança: quem o exportar à mão passa.
+# Limites: com ciclo aberto, estado intermediário fora da lista também recusa; o UUID do linear e o outro id do clickup (nativo
+# ou custom) não se ligam ao ciclo aberto sob o id legível, porque isso pediria rede; o adapter chamado direto não passa aqui.
+cycle_gate() {  # <args do status.transition>
+  local cycle="${HERE}/../../validation/engineer-cycle.sh" out rc=0 calm=0 known=0 a
+  local -a pos=() same=()
+  [ -f "${cycle}" ] || return 0
+  while [ $# -gt 0 ]; do   # a leitura do kg.py: --opção leva o valor seguinte, e depois de «--» tudo é posicional
+    case "$1" in
+      --) shift; pos+=("$@"); break ;;
+      --*) shift; [ $# -eq 0 ] || shift ;;
+      *) pos+=("$1"); shift ;;
+    esac
+  done
+  [ "${#pos[@]}" -ge 2 ] || return 0   # falta argumento: o adapter diz o uso
+  [ "${TM_CYCLE_ADVANCE:-}" != "${pos[0]}" ] || return 0
+  shopt -s nocasematch
+  case "${pos[1]}" in
+    triage|backlog|bakclog|ideas|icebox|refinement|in[-_\ ]refinement|todo|to[-_\ ]do|open|pending|unstarted|not[-_\ ]started) calm=1 ;;
+    started|doing|wip|in[-_\ ]progress|review|reviewing|in[-_\ ]review|code[-_\ ]review|pull[-_\ ]request|qa|testing) calm=1 ;;
+    canceled|cancelled|duplicate|wont[-_\ ]do|won\'t[-_\ ]do) calm=1 ;;
+    done|complete|completed|closed|resolved|archived) known=1 ;;
+  esac
+  shopt -u nocasematch
+  [ "${calm}" -eq 0 ] || return 0
+  if [ "${provider}" = "linear" ] && [ -f "${HERE}/quota-fallback.py" ]; then   # o card que nasceu local tem dois ids
+    out="$(python3 -I -B "${HERE}/quota-fallback.py" "${provider}" "${exe}" "${HERE}/adapters/${provider}.${exe}" local.aliases "${pos[0]}")" || {
+      echo "tm: não medido: não sei se ${pos[0]} tem outro id com ciclo aberto (motivo acima). O card não mudou; cure o motivo e repita." >&2; exit 2; }
+    while IFS= read -r a; do [ -z "${a}" ] || same+=("${a}"); done <<< "${out}"
+  fi
+  bash "${cycle}" done-guard "${pos[0]}" ${same[@]+"${same[@]}"} >&2 || rc=$?
+  [ "${rc}" -ne 0 ] || return 0
+  [ "${rc}" -ne 1 ] || [ "${known}" -eq 1 ] || echo "tm: «${pos[1]}» não está entre os estados intermediários que conheço; se for um, mude pelo engineer-cycle.sh ou pelo nome canônico (in_progress, review)" >&2
+  exit "${rc}"
+}
+[ "$1" != "status.transition" ] || cycle_gate "${@:2}"
 
 # Todo card tem nó (SAC-1244): a subtarefa nasce com nó, e a troca de estado chega ao nó do card. O item.create faz o
 # mesmo por dentro do portão acima. Contrato no cabeçalho do card-node.py. A troca de estado também declara ou tira o card
