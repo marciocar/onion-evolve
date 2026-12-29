@@ -2,7 +2,8 @@
 branch: feat/sac-1723-card-request-fields
 pr: 2073
 date: 2026-12-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: cfe3cb25444020bd23c045976ce62e3d2dc76a498fb28320d47eac149b169425
+reviewed_code_sha256: 866bd3a6f1e299c851e6ecfd3421d8967b3c125f1cc8f5a539a33ee6d3b5e855
 reviewed_head: 70b6833da049f33e1c7a876d521c813e9ac56b26
 findings_total: 7
 findings_real: 7
