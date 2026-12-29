@@ -87926,7 +87926,7 @@ print(",".join(sorted(get("?sig=" + rev))) + "|" + kind(get("")) + "|" + kind(ge
     else record_fail "scene: (n4)" "lido=${j}"; fi
     _sc_srv_down
     # (o) MUTANTE: sem a checagem de Host, o Host estranho passa (200). Prova que (l) depende dela.
-    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
+    mkdir -p "${sb}/mutsrv"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsrv/"
     if python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a="            if self.headers.get(\"Host\", \"\") not in allowed_hosts:"
 if s.count(a)!=1: sys.exit(3)
@@ -87963,7 +87963,7 @@ print(ask(ok), ask(""), ask(ok + f"Host: evil.example:{u.port}\r\n"))
 ' "$1" 2>/dev/null || echo down; }
     local h_real h_mut
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; h_real="$([ -n "${u}" ] && _sc_hosts "${u}")"; _sc_srv_down
-    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
+    rm -rf "${sb}/muthost"; mkdir -p "${sb}/muthost"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/muthost/"
     if python3 -I -c 'import sys
 s=open(sys.argv[1],encoding="utf-8").read(); a="            if len(self.headers.get_all(\"Host\") or []) != 1:"
 if s.count(a)!=1: sys.exit(3)
@@ -88065,7 +88065,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
     r3d="$(curl -s -m 5 -o "${sb}/3d.html" -w '%{http_code} %{content_type}' "${u}/3d" || true)"
     rjs="$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' "${u}/scene3d.js" || true)"; _sc_srv_down
     b3d="$(cat "${sb}/3d.html" 2>/dev/null || true)"
-    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
+    rm -rf "${sb}/mutroute"; mkdir -p "${sb}/mutroute"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutroute/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutroute/scene_server.py" '    "/3d": ("index3d.html", "text/html; charset=utf-8"),
 ' ''; then
       _sc_srv_up "${sb}/mutroute/scene_server.py"; u="$(cat "${sb}/url")"; rmut="$(_sc_code "${u}/3d")"; _sc_srv_down
@@ -88080,7 +88080,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
                'm2b~sig = urllib.parse.parse_qs(url.query).get("sig", [""])[0]~sig = urllib.parse.parse_qs(url.query).get("rev", [""])[0]~lê ?rev em vez de ?sig' \
                'm2c~payload = {"same": True, "age_s": payload.get("age_s"), **({"ages": ages} if ages else {})}~payload = dict(payload, same=True)~devolve o corpo no same:true'; do
       IFS='~' read -r mid manc msub _ <<< "${mut}"
-      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
+      rm -rf "${sb}/mutsig"; mkdir -p "${sb}/mutsig"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutsig/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutsig/scene_server.py" "${manc}" "${msub}"; then
         _sc_srv_up "${sb}/mutsig/scene_server.py"; mgot="$(_sc_sig_probe "$(cat "${sb}/url")")"; _sc_srv_down
         if [ "${mgot}" != "age_s,calls_ages,same|full|full" ] && [ "${mgot}" != "down" ]; then record_pass "scene: (${mid}) mutante que ${mut##*~} muda a sonda (m): «${mgot}»"
@@ -88499,7 +88499,7 @@ PY
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; csp_real="$([ -n "${u}" ] && _scene3d_csp "${u}")"; _sc_srv_down
     if [ "${csp_real}" = "ok" ]; then record_pass "scene: (u) o scene_server manda exatamente o CSP esperado, um cabeçalho só, em toda rota, /3d inclusa, no 403, 404, 405 e HEAD, e nos erros da biblioteca por socket cru (400, 505, HTTP/0.9, 414, 431, e HEAD 505 (também com tab e com branco inicial) e 431 sem corpo), todos com Connection: close"
     else record_fail "scene: (u)" "CSP divergente: «${csp_real}»"; fi
-    rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
+    rm -rf "${sb}/mutcsp"; mkdir -p "${sb}/mutcsp"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcsp/"
     # o mutante «sem connect-src» saiu: o default-src 'self' cobre a conexão e ele não mudava a semântica; o que
     # afrouxa a barreira é o default-src *
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcsp/scene_server.py" "CSP = \"default-src 'self';" "CSP = \"default-src *;"; then
@@ -88554,7 +88554,7 @@ PY
     local dom_real dom_mut
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"
     dom_real="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
-    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
+    rm -rf "${sb}/mut3d"; mkdir -p "${sb}/mut3d"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mut3d/"
     if _scene3d_mutate "${sc}/viewer/scene3d.js" "${sb}/mut3d/viewer/scene3d.js" "${fb_anchor}" "if (!gl) { return; }"; then
       _sc_srv_up "${sb}/mut3d/scene_server.py"; u="$(cat "${sb}/url")"
       dom_mut="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
@@ -88709,7 +88709,7 @@ K7
     local -x K7_DIR="${sc}" K7_ASK_TOOL="${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" K7_ASKS="${sb}/k7asks"
     _sc_srv_up "${sb}/k7srv.py"; u="$(cat "${sb}/url")"
     dom2="$(_scene3d_dom "${u}/")"; dom3="$(_scene3d_dom "${u}/3d")"; _sc_srv_down
-    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
+    rm -rf "${sb}/mutk7"; mkdir -p "${sb}/mutk7"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutk7/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutk7/viewer/scene-core.js" "String(m.count)" "'0'"; then
       K7_DIR="${sb}/mutk7"; _sc_srv_up "${sb}/k7srv.py"; u="$(cat "${sb}/url")"; domm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${dom2}" ]; then record_skip "scene: (k7) o navegador (${br##*/}) não devolveu DOM: a cápsula não foi medida"
@@ -89006,7 +89006,7 @@ d = json.load(urllib.request.urlopen(sys.argv[1] + "/api/state", timeout=5)); pr
                 'JSON do 301|json.dumps({"moved": moved}).encode("utf-8")|("{\"moved\":\"" + target + "\"}").encode()' \
                 'q=0|                    return not (q.startswith("q=") and q[2:].strip() in ("0", "0.0", "0.00", "0.000"))|                    return True'; do
       IFS='|' read -r yname yold ynew <<< "${yrow}"
-      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
+      rm -rf "${sb}/mutcache"; mkdir -p "${sb}/mutcache"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutcache/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutcache/scene_server.py" "${yold}" "${ynew}"; then
         _sc_srv_up "${sb}/mutcache/scene_server.py"; ym="$(_sc_cache_probe "$(cat "${sb}/url")")"; _sc_srv_down
         if [ "${ym}" != "${want_cache}" ] && [ "${ym}" != "down" ]; then record_pass "scene: (y1m) mutante sem o ${yname}: a sonda vê a diferença"
@@ -89030,7 +89030,7 @@ PY
     if [ "${yv}" = "ready False;error True;empty True;empty True;" ]; then record_pass "scene: (y2) /api/state diz a tela: ready na demo, error no retrato recusado, empty sem ator e sem casamento, com o motivo"
     else record_fail "scene: (y2)" "esperado «ready False;error True;empty True;empty True;», veio «${yv}»"; fi
     # (y2m) MUTANTE: o servidor que diz sempre ready; o retrato recusado deixa de ser error
-    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
+    rm -rf "${sb}/mutview"; mkdir -p "${sb}/mutview"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutview/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutview/scene_server.py" '        result["view"], result["view_reason"] = view_of(result)' '        result["view"], result["view_reason"] = "ready", ""'; then
       _sc_srv_with "${sb}/mutview/scene_server.py" "${sc}/demo/scene.demo.yaml" "${sb}/bad-header.tsv"; ym="$(_sc_view "$(cat "${sb}/url")")"; _sc_srv_down
       if [ "${ym}" = "ready False" ]; then record_pass "scene: (y2m) mutante que diz sempre ready: o retrato recusado deixa de ser error, e o (y2) o pega"
@@ -89038,7 +89038,7 @@ PY
     else record_fail "scene: (y2m)" "âncora não casou 1 vez no scene_server.py"; fi
     # (y3) arquivo do visor que sumiu responde 500 com JSON e o CSP, nunca a conexão fechada; o MUTANTE sem a captura cai na
     #      rede geral do do_GET, que também dá 500 mas não nomeia o arquivo: quem os separa é o corpo, não o código
-    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
+    rm -rf "${sb}/gone"; mkdir -p "${sb}/gone"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/gone/"
     rm -f "${sb}/gone/viewer/scene.css"
     _sc_srv_up "${sb}/gone/scene_server.py"; u="$(cat "${sb}/url")"
     j="$(curl -s -m 5 -D - -o "${sb}/gone.body" "${u}/scene.css" | grep -ciE '^(HTTP/1.0 500|content-security-policy:)' || true)|$(grep -c 'viewer file unreadable: scene.css' "${sb}/gone.body" 2>/dev/null || true)"; _sc_srv_down
@@ -89067,7 +89067,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
   else
     local la lm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; la=""; [ -n "${u}" ] && la="$(_scene3d_listen_addr "${u##*:}")"; _sc_srv_down
-    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
+    rm -rf "${sb}/mutbind"; mkdir -p "${sb}/mutbind"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutbind/"
     if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutbind/scene_server.py" 'BIND = "127.0.0.1"' 'BIND = "127.0.0.2"'; then
       # o mutante imprime o endereço que escuta (127.0.0.2), não o 127.0.0.1: lê a porta de qualquer host impresso
       : > "${sb}/srv.log"; python3 -I "${sb}/mutbind/scene_server.py" --demo --port 0 > "${sb}/srv.log" 2>&1 &
@@ -89222,7 +89222,7 @@ for line in open("/proc/net/tcp").read().splitlines()[1:]:
     local st_real st_net st_mut
     _sc_srv_tsv "${sc}/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
     st_real="$(curl -s -m 5 -w ' %{http_code}' "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; b,c=sys.stdin.read().rsplit(" ",1); print(json.loads(b)["status"], c)' 2>/dev/null || true)"; _sc_srv_down
-    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/mutnet/"
+    rm -rf "${sb}/mutnet"; mkdir -p "${sb}/mutnet"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/mutnet/"
     cp "${sb}/mututf/adapter_baton_pulse.py" "${sb}/mutnet/" 2>/dev/null || true
     _sc_srv_tsv "${sb}/mutnet/scene_server.py" "${sb}/latin.tsv"; u="$(cat "${sb}/url")"
     st_net="$(curl -s -m 5 "${u}/api/state" 2>/dev/null | python3 -I -c 'import sys,json; d=json.load(sys.stdin); print(d["status"], "falhou" in d["reason"])' 2>/dev/null || true)"; _sc_srv_down
@@ -89303,7 +89303,7 @@ TWOEOF
   else record_fail "scene: (v12m)" "mutação não aplicada: o min do stale_after não casou 1 vez no adapter_baton_pulse.py"; fi
   # (v11) porta fora de 0–65535: uso errado, rc 2 sem traceback; o MUTANTE sem a conferência da faixa cai no OverflowError
   if out="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port 70000 2>&1)"; then rc=0; else rc=$?; fi
-  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
+  rm -rf "${sb}/mutrange"; mkdir -p "${sb}/mutrange"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutrange/"
   if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutrange/scene_server.py" '                if not 0 <= port <= 65535:' '                if False:'; then
     if mout="$(timeout 10 python3 -I "${sb}/mutrange/scene_server.py" --demo --port 70000 2>&1)"; then mrc=0; else mrc=$?; fi
     if [ "${rc}" = "2" ] && ! grep -q Traceback <<< "${out}" && grep -q Traceback <<< "${mout}"; then record_pass "scene: (v11) porta 70000 sai rc 2 sem traceback; o mutante sem a conferência da faixa cai com traceback"
@@ -89339,7 +89339,7 @@ TWOEOF
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; busy_port="${u##*:}"
     if [ -n "${busy_port}" ]; then
       if out_busy="$(timeout 10 python3 -I "${sc}/scene_server.py" --demo --port "${busy_port}" 2>&1)"; then rc_busy=0; else rc_busy=$?; fi
-      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
+      rm -rf "${sb}/mutport"; mkdir -p "${sb}/mutport"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sb}/mutport/"
       if _scene3d_mutate "${sc}/scene_server.py" "${sb}/mutport/scene_server.py" '    except OSError as exc:
         # porta ocupada' '    except ZeroDivisionError as exc:
         # porta ocupada'; then
@@ -89571,7 +89571,7 @@ print(json.dumps([{"pid": pid, "cwd": f"{w}/{d}", "kind": "interactive", "sessio
   else
     local domz domzm
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domz="$(_scene3d_dom "${u}/")"; _sc_srv_down
-    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
+    rm -rf "${sb}/mutz5"; mkdir -p "${sb}/mutz5"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz5/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz5/viewer/scene-core.js" "LIGHT_STALE = 0.4" "LIGHT_STALE = 1"; then
       _sc_srv_up "${sb}/mutz5/scene_server.py"; u="$(cat "${sb}/url")"; domzm="$(_scene3d_dom "${u}/")"; _sc_srv_down
       if [ -z "${domz}" ]; then record_skip "scene: (z5) o navegador (${br##*/}) não devolveu DOM: a luz não foi medida"
@@ -89677,7 +89677,7 @@ JS
     local domm dommm
     _sc_mob_dom() { local prof; prof="$(TMPDIR=/tmp mktemp -d)"; timeout 60 "${br}" --headless --no-sandbox --disable-3d-apis --window-size=390,844 --user-data-dir="${prof}" --virtual-time-budget=5000 --dump-dom "$1" 2>/dev/null || true; rm -rf "${prof}"; }
     _sc_srv_up "${sc}/scene_server.py"; u="$(cat "${sb}/url")"; domm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
-    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
+    rm -rf "${sb}/mutz8"; mkdir -p "${sb}/mutz8"; cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sb}/mutz8/"
     if _scene3d_mutate "${sc}/viewer/scene-core.js" "${sb}/mutz8/viewer/scene-core.js" "line: \`Atrasada · \${src} das \${at}\`," "line: \`Atrasada · \${src} das \${at}; \${why}\`,"; then
       _sc_srv_up "${sb}/mutz8/scene_server.py"; u="$(cat "${sb}/url")"; dommm="$(_sc_mob_dom "${u}/")"; _sc_srv_down
       if [ -z "${domm}" ]; then record_skip "scene: (z8) o navegador (${br##*/}) não devolveu DOM: a faixa não foi medida"
@@ -89889,7 +89889,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 DISCPY
   local dz_c dz_f dz_a dz_r
   while IFS='|' read -r dz_c dz_f dz_a dz_r; do
-    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
+    rm -rf "${sb}/mutdz"; mkdir -p "${sb}/mutdz"; cp -r "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_server.py" "${sc}/scene_tour.py" "${sc}/tour" "${sb}/mutdz/"
     if ! python3 -I "${sb}/disc.py" "${sc}" "${dz_c}" >/dev/null 2>&1; then record_fail "scene: (dz) ${dz_c}" "a cópia real reprovou"; continue; fi
     if ! python3 -I - "${sb}/mutdz/${dz_f}" "${dz_a}" "${dz_r}" <<'MUT'
 import sys
@@ -90402,7 +90402,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 CALLSPY
   _kc_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
-    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/"{maestro-ask,session-liveness}.sh "${sb}/$1/orchestration/"
   }
   local kc_c kc_f kc_a kc_r kc_ctl=""
@@ -91759,7 +91759,7 @@ print(f"{check}: {'ok' if ok else 'FAIL'}"); sys.exit(0 if ok else 1)
 WORKPY
   _kw_copy() {  # $1 = pasta do arranjo
     rm -rf "${sb:?}/$1"; mkdir -p "${sb}/$1/scene" "${sb}/$1/orchestration"
-    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_work.py" "${sc}/scene_live.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
+    cp -r "${sc}/viewer" "${sc}/schema" "${sc}/demo" "${sc}/scene_lint.py" "${sc}/adapter_baton_pulse.py" "${sc}/scene_calls.py" "${sc}/scene_forecasts.py" "${sc}/scene_work.py" "${sc}/scene_live.py" "${sc}/scene_server.py" "${sb}/$1/scene/"
     mkdir -p "${sb}/$1/task-manager"; cp "${REPO_ROOT}/.claude/utils/task-manager/tm.sh" "${REPO_ROOT}/.claude/utils/task-manager/env-check.sh" "${REPO_ROOT}/.claude/utils/task-manager/work_now.py" "${sb}/$1/task-manager/"
     cp "${REPO_ROOT}/.claude/utils/orchestration/ownership.sh" "${REPO_ROOT}/.claude/utils/orchestration/maestro-ask.sh" "${REPO_ROOT}/.claude/utils/orchestration/session-liveness.sh" "${sb}/$1/orchestration/"
   }
@@ -92936,6 +92936,139 @@ open(sys.argv[2], "w", encoding="utf-8").write(s.replace(sys.argv[3], sys.argv[4
   rm -rf "${tmp}"
 }
 _family run_session_signal_selftests
+
+# scene_forecasts (KG-vps-867): as previsões de entrega dadas ao maestro. O autoteste roda na cópia limpa (m0) e em cada mutante, que tem de
+# morrer pelo caso que o nomeia; a rota é provada no servidor de verdade, com e sem --operator, contra o schema.
+run_scene_forecasts_selftests() {
+  local dir="${REPO_ROOT}/.claude/utils/scene"
+  if [ ! -f "${dir}/scene_forecasts.py" ]; then record_fail "scene_forecasts" "script ausente: ${dir}/scene_forecasts.py"; return; fi
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then record_skip "scene_forecasts: pulado (sem PyYAML)"; return; fi
+  local tmp; tmp="$(mktemp -d)" || { record_fail "scene_forecasts" "mktemp falhou"; return; }
+  local i _from _to _case _rc _out
+  # âncora|troca|começo do nome do caso
+  local -a specs=('||' \
+    '    if out["from"] > out["until"]:|    if False:|from depois de until' \
+    '        if new["until"] <= now:|        if False:|hora no passado' \
+    '        if new["until"] <= now:|        if new["until"] < now:|hora no passado' \
+    '        if new["until"] <= now:|        if new["from"] <= now:|hora no passado' \
+    'not ISO.fullmatch(value)|False|fuso' \
+    'not REF.fullmatch(row["ref"])|not REF.match(row["ref"])|ref' \
+    '    if len(clean) > LIMITS[name]:|    if False:|texto' \
+    ' if c.isspace() or c.isprintable()) if|) if|controle sai do texto' \
+    '    row = {**row, **{k: new[k] for k in LIMITS if k in new}}|    pass|controle sai do texto' \
+    '    if name == "by" and UUID.search(clean):|    if False:|id de sessão' \
+    '    if MACHINE_PATH.search(clean):|    if False:|caminho de máquina' \
+    'not isinstance(row.get("op"), str) or row["op"] not in|row.get("op") not in|tipo errado' \
+    '    return when.replace(microsecond=0, tzinfo=None).isoformat() + "Z"|    return when.replace(microsecond=0, tzinfo=None).isoformat().lstrip("0") + "Z"|ano antigo' \
+    '    if out["said_at"] - out["from"] > FROM_SLACK:|    if False:|piso do from' \
+    '        judge(new, None, now)|        pass|o recusado não cria' \
+    '        shut_folder()|        pass|a pasta' \
+    'if not os.environ.get("ONION_FORECASTS_DIR") and not os.path.islink|if not os.path.islink|a pasta' \
+    ' and not os.path.islink(folder())||a pasta' \
+    'except (ValueError, RecursionError):|except ValueError:|linha funda' \
+    '    out["items"].sort(key=|    list(out["items"]).sort(key=|ordem dos itens' \
+    'os.O_APPEND \| os.O_NOFOLLOW|os.O_APPEND|registro que é link' \
+    '        if size + len(raw) > MAX_BYTES:|        if False:|registro cheio' \
+    '    if not clean:|    if False:|texto' \
+    ' or set(row) != FIELDS[row["op"]]||texto' \
+    '        if live and not new["cause"]:|        if False:|troca' \
+    '"moved": c["moved"] + 1|"moved": 0|troca' \
+    '"title": r["title"] or c["title"]|"title": r["title"]|troca' \
+    '        if live and (live["now"]["from"]|        if False and (live["now"]["from"]|troca' \
+    '                c["done_at"] = r["done_at"]|                pass|entrega' \
+    '        if not live:|        if not old:|entrega' \
+    '        if new["done_at"] > now:|        if False:|entrega recusada' \
+    '        if new["done_at"] < live["first"]["said_at"]:|        if False:|entrega recusada' \
+    'new["done_at"] < live["first"]["said_at"]|new["done_at"] < live["now"]["said_at"]|feita antes da troca' \
+    'elif c is None or c["done_at"] is not None:|elif c is None:|ciclo novo' \
+    'c["done_at"] is None and r["until"] < now|False|vencida' \
+    'c["done_at"] is None and r["until"] < now|r["until"] < now|entrega' \
+    '        if c["done_at"] and c["done_at"] < floor:|        if False:|janela' \
+    '        if c["done_at"] and c["done_at"] < floor:|        if r["until"] < floor:|vencida' \
+    '            bad += 1|            pass|linha torta' \
+    '            raw = b"\n" + raw|            pass|linha torta' \
+    'out.update({"status": "absent"|out.update({"status": "measured"|sem registro' \
+    '    os.lseek(fd, 0, os.SEEK_SET)|    os.lseek(fd, 0, os.SEEK_END)|a previsão gravada volta' \
+    'os.mkdir(step, 0o700)|os.mkdir(step, 0o755)|a previsão gravada volta' \
+    '        os.fchmod(fd, 0o600)|        pass|o arquivo aberto a todos' \
+    'os.O_RDONLY \| os.O_NOFOLLOW|os.O_RDONLY|registro que não se lê' \
+    '    if os.fstat(fd).st_size > MAX_BYTES:|    if False:|registro grande demais' \
+    '                    if not left:|                    if True:|registro em gravação' \
+    '        fcntl.flock(fd, fcntl.LOCK_EX)|        pass|ao mesmo tempo' \
+    'if k != "as_of"}, ensure|}, ensure|rev' \
+    'rev": hashlib.sha256(stable|rev": hashlib.sha256(ref_of_nothing|a previsão gravada volta' \
+    '        return 1\n    except OSError|        return 0\n    except OSError|linha de comando' \
+    ' or len(opts) != (len(argv) - 2) // 2||linha de comando')
+  for i in "${!specs[@]}"; do
+    IFS=$'\x1f' read -r _from _to _case <<< "$(sed -e 's/\\|/\x1e/g' -e 's/|/\x1f/g' -e 's/\x1e/|/g' <<< "${specs[i]}")"
+    mkdir "${tmp}/m${i}"
+    if ! python3 -I -c 'import sys
+s = open(sys.argv[1], encoding="utf-8").read(); a, b = (x.replace("\\n    except", "\n    except") for x in sys.argv[3:5])
+if a and s.count(a) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, b) if a else s)' \
+        "${dir}/scene_forecasts.py" "${tmp}/m${i}/scene_forecasts.py" "${_from}" "${_to}"; then : > "${tmp}/m${i}/anchor"; continue; fi
+    while [ "$(jobs -rp | wc -l)" -ge 4 ]; do wait -n || true; done
+    ( _rc=0; TMPDIR="${tmp}/m${i}" LC_ALL=C python3 -I "${tmp}/m${i}/scene_forecasts.py" --selftest "${_case}" > "${tmp}/m${i}/out" 2>&1 || _rc=$?
+      printf '%s' "${_rc}" > "${tmp}/m${i}/rc" ) &
+  done
+  wait || true
+  _rc="$(cat "${tmp}/m0/rc" 2>/dev/null || echo 99)"
+  if _mutant_clean_control "scene_forecasts: (m0) autoteste na cópia limpa" "${_rc}" "$(tail -n 1 "${tmp}/m0/out")"; then
+    for i in "${!specs[@]}"; do
+      if [ "${i}" -eq 0 ]; then continue; fi
+      _case="${specs[i]##*|}"
+      if [ -f "${tmp}/m${i}/anchor" ]; then record_fail "scene_forecasts: mutante ${i} (${_case})" "a âncora não casou 1 vez"; continue; fi
+      _rc="$(cat "${tmp}/m${i}/rc" 2>/dev/null || echo ausente)"; _out="$(cat "${tmp}/m${i}/out" 2>/dev/null || true)"
+      if [ "${_rc}" = 1 ] && grep -qF "FALHA ${_case}" <<< "${_out}"; then record_pass "scene_forecasts: mutante ${i} morto pelo caso «${_case}»"
+      else record_fail "scene_forecasts: mutante ${i} (${_case})" "rc ${_rc}: não morreu pelo caso que o nomeia"; fi
+    done
+  fi
+  cat > "${tmp}/route.py" <<'PY'
+import http.server, json, os, sys, tempfile, threading, urllib.error, urllib.request
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import scene_forecasts, scene_lint, scene_server
+state = tempfile.mkdtemp(dir=sys.argv[2]); os.environ.update(ONION_FORECASTS_DIR=os.path.join(state, "f"), XDG_STATE_HOME=state, TASK_MANAGER_PROVIDER="none")
+demo = os.path.join(sys.argv[1], "demo"); scene = scene_lint.load_yaml(os.path.join(demo, "scene.demo.yaml"))
+schema = json.load(open(os.path.join(sys.argv[1], "schema", "scene-forecasts.v1.schema.json"), encoding="utf-8"))
+def serve(**kw):
+    h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]
+    h.RequestHandlerClass = scene_server.make_handler(scene, os.path.join(demo, "pulse-latest.demo.tsv"), p, repo=state, **kw)
+    threading.Thread(target=h.serve_forever, daemon=True).start()
+    def get(path="/api/work/forecasts"):
+        try: return json.loads(urllib.request.urlopen(f"http://127.0.0.1:{p}{path}", timeout=20).read())
+        except urllib.error.HTTPError as e: return e.code, e.read()
+    return get
+ok = all(serve(**kw)() == (404, b'{"error":"not found"}') for kw in ({}, {"demo": True}, {"demo": True, "operator": True}))
+get = serve(operator=True); a = get(); ok = ok and a["status"] == "absent" and not scene_lint.shape_errors(a, schema)
+def row(**kw): return {"op": "add", "ref": "KG-1", "title": None, "from": "2999-01-01T00:00Z", "until": "2999-01-02T00:00Z", "said_at": "2026-12-28T05:00:00Z", "by": "core", "cause": None, **kw}
+scene_forecasts.record(row()); b = get(); ok = ok and b["status"] == "measured" and [i["ref"] for i in b["items"]] == ["KG-1"] and b["rev"] != a["rev"]
+same = get("/api/work/forecasts?sig=" + b["rev"]); ok = ok and set(same) == {"same", "as_of"} and same["same"] is True and get("/api/work/forecasts?sig=" + a["rev"])["rev"] == b["rev"]
+scene_forecasts.record(row(cause="outra hora", until="2999-01-03T00:00Z")); scene_forecasts.record({"op": "done", "ref": "KG-1", "done_at": "2026-12-28T05:00:00Z", "said_at": "2026-12-28T05:00:00Z", "by": "core"})
+c = get(); ok = ok and c["items"][0]["moved"] == 1 and c["items"][0]["done_at"] and not scene_lint.shape_errors(b, schema) and not scene_lint.shape_errors(c, schema)
+with open(scene_forecasts.path(), "a") as fh: fh.write('{"op":[]}\n{"op":{}}\n')
+d = get(); ok = ok and d["status"] == "degraded" and d["unreadable"] == 2 and d["items"] == c["items"] and not scene_lint.shape_errors(d, schema)
+os._exit(0 if ok else 1)
+PY
+  _rc=0; _out="$(timeout -k 5 90 python3 -I "${tmp}/route.py" "${dir}" "${tmp}" 2>&1)" || _rc=$?
+  if [ "${_rc}" = 0 ]; then
+    record_pass "scene_forecasts: a rota só existe com --operator, segue o schema e responde curto à sig igual"
+    mkdir "${tmp}/route"; cp -r "${dir}" "${tmp}/route/scene"
+    for _from in '"/api/work/forecasts" and work_reader:|"/api/work/forecasts":|a rota aberta sem --operator' '== payload["rev"]:\n                    payload = {"same": True, "as_of"|!= payload["rev"]:\n                    payload = {"same": True, "as_of"|a sig igual sem resposta curta'; do
+      _case="${_from##*|}"; _rc=0
+      python3 -I -c 'import sys
+a, b, _ = sys.argv[3].replace("\\n", "\n").split("|"); s = open(sys.argv[1], encoding="utf-8").read()
+if s.count(a) != 1: sys.exit(3)
+open(sys.argv[2], "w", encoding="utf-8").write(s.replace(a, b))' "${dir}/scene_server.py" "${tmp}/route/scene/scene_server.py" "${_from}" || _rc=$?
+      if [ "${_rc}" -ne 0 ]; then record_fail "scene_forecasts: mutante da rota (${_case})" "a âncora não casou 1 vez"; continue; fi
+      _rc=0; timeout -k 5 90 python3 -I "${tmp}/route.py" "${tmp}/route/scene" "${tmp}" > "${tmp}/route/out" 2>&1 || _rc=$?
+      if [ "${_rc}" = 1 ]; then record_pass "scene_forecasts: mutante da rota morto (${_case})"
+      else record_fail "scene_forecasts: mutante da rota (${_case})" "rc ${_rc}: $(tail -n 1 "${tmp}/route/out")"; fi
+    done
+  else record_fail "scene_forecasts: a rota no servidor" "rc ${_rc}: $(tail -n 2 <<< "${_out}" | tr '\n' ' ')"; fi
+  rm -rf "${tmp}"
+}
+_family run_scene_forecasts_selftests
 
 # scene_sources (KG-vps-451): um retrato por máquina na cena. A sonda monta duas fontes (a local e a de outra máquina) e
 # diz ok/BAD por caso; cada mutante tem de reprovar o caso que o nomeia. A 1ª linha compara a sonda inteira.

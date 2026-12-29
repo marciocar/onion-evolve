@@ -402,6 +402,35 @@ A conta fica no `scene-core.js`, e o `scene3d.js` só liga os eventos.
   - **`stations`** só sai com mais de um posto (dois postos do repo, ou dois checkouts do mesmo remoto), e aí `station` é null: a
     entrega conta uma vez.
   - **`?sig=<rev>`** igual responde `{"same": true, "age_s": N, "ages": {"<posto>": N}}`. A forma está em `$defs.deliveries` do schema.
+- **As previsões (`GET /api/work/forecasts`, KG-vps-867).** Só com `--operator`, como as duas acima. Traz a faixa de hora prometida ao
+  maestro para cada card, do registro local que o `scene_forecasts.py` grava.
+
+  ```json
+  {"rev": "…", "status": "measured", "as_of": "2026-12-28T05:30:00Z", "reason": "", "unreadable": 0,
+   "items": [{"ref": "KG-1", "title": "Exemplo", "from": "2026-12-28T06:00:00Z", "until": "2026-12-28T06:40:00Z",
+              "said_at": "2026-12-28T04:57:00Z", "by": "core", "cause": "a revisão achou um erro", "moved": 1,
+              "first": {"from": "2026-12-28T05:15:00Z", "until": "2026-12-28T06:00:00Z"}, "done_at": null, "overdue": false}]}
+  ```
+
+  - **Quem grava** é o dono da cena, na máquina que a serve: `scene_forecasts.py add <ref> --from <hora> --until <hora> --by <quem>`, e
+    `done <ref> --by <quem>` na entrega. A hora leva fuso. Trocar a hora exige `--cause`.
+  - **O registro** só cresce: `${XDG_STATE_HOME:-~/.local/state}/onion/forecasts/forecasts.jsonl`, 0600, fora do repo. A pasta que a peça
+    cria nasce 0700, e a padrão que já existe mais aberta é fechada na gravação. A pasta que o `ONION_FORECASTS_DIR` aponta e já existe pode
+    ser de outros: a peça não muda o modo dela. A previsão nova do mesmo card substitui a que valia; `moved` conta as trocas e `first`
+    guarda a primeira.
+  - **A entrega** fica na resposta por 30 dias, com `done_at` ao lado da faixa. **Se o card reabre** (outra previsão depois da entrega), começa um
+    ciclo novo: a entrega anterior sai da resposta na hora e fica só no arquivo. A previsão vencida sem entrega continua, com `overdue: true`.
+  - **Recusa** sem gravar, e sem criar o registro: hora sem fuso, `from` depois de `until` ou mais de um dia antes de quando a previsão foi
+    dada, `until` que já passou, texto vazio ou longo demais (`title` 200, `by` 60, `cause` 300), texto com caminho absoluto de máquina, `by`
+    com id de sessão (UUID), troca igual à que vale, entrega sem previsão aberta, no futuro ou antes da previsão. A linha escrita à mão que
+    quebra a forma, o `from` ou o texto conta como ilegível.
+  - **`title`, `by` e `cause` são texto puro.** Caractere de controle ou invisível sai antes de gravar, mas HTML fica como veio: a tela
+    escreve os três como texto (`textContent`), nunca como marcação.
+  - **O que falta** sai no `status`: `absent` (ninguém registrou nada), `degraded` (linhas ilegíveis, contadas em `unreadable`; as boas
+    ficam) e `unmeasured` (o registro não se lê). Nenhum deles quer dizer «nada previsto».
+  - **Limites:** a hora é a que alguém deu, nunca calculada; o card não é conferido no provider; a data do provider (`dueDate`) não entra
+    aqui. A previsão não é espera ([doutrina da data](../../../.claude/commands/common/prompts/commitment-date-doctrine.md)).
+  - **`?sig=<rev>`** igual responde `{"same": true, "as_of": "<hora>"}`. A forma está em `schema/scene-forecasts.v1.schema.json`.
 - **O estado da tela.** O `/api/state` diz ao visor o que desenhar em `view`: `error` (retrato recusado, ou o
   adaptador falhou), `empty` (a cena sem ator, ou nenhum ator casou uma linha do retrato) ou `ready`, com o motivo em
   pt-BR em `view_reason`. O `error` vence o `empty`. O «carregando» é do visor (antes da 1ª resposta). Os visores ainda
@@ -917,6 +946,7 @@ mutante está no [manual de criação](scene-authoring-guide.md).
 | 18 | SAC-1692 | — | o card que cada sessão viva declara (`work_now.py`), no posto dela, com o campo `declared`; sem declaração, o posto diz «sem card declarado», e a vencida (24 h sem renovação) sai como `expired`, sem virar trabalho em curso |
 | 19 | SAC-1696 | — | a lista única dos cards abertos em `/api/work/cards`, com ou sem posto, só com `--operator` |
 | 20 | SAC-1704 | — | a etapa do ciclo (`stage`) em cada card da lista única, e as entregas de hoje em `/api/work/deliveries` |
+| 21 | KG-vps-867 | — | as previsões de entrega dadas ao maestro em `/api/work/forecasts`, do registro local do `scene_forecasts.py`, só com `--operator` |
 
 Os resíduos de revisão de cada fatia estão em `docs/evolution/review/`.
 
