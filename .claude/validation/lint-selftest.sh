@@ -80663,7 +80663,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgrf1c() { local a b; a="$(_sgrf "$1" offload esc_none)"; grep -qF "${RFN}: \`${TMC} SAC-952 " "${d}/out" || a="sem-msg"; b="$(_sgrf "$1" offload of_note)"; SG_WHY="só recusa ${a} · com comentário ${b}"; [ "${a}${b}" = 20 ]; }
   _sgcase "(rf1c) OFFLOAD: recusa sem comentário barra; com comentário passa" "${RFBAR}" "if False:" _sgrf1c
   _sgrf1d() { local a b; a="$(_sgrf "$1" despachar loop_note)"; b="$(_sgrf "$1" escada rf_esc)"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 00 ]; }
-  _sgcase "(rf1d) recusa com comentário no card passa" "if _is_card(c) and not _noted(c, " "if _is_card(c) and not str(c in " _sgrf1d
+  _sgcase "(rf1d) recusa com comentário no card passa" "_is_card(c) and not _noted(c, r'\\bcomment\\.add\\b')]" "_is_card(c)]" _sgrf1d
   _sgrf1e() { local a; a="$(_sgrf "$1" despachar rf_fail)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ]; }
   _sgcase "(rf1e) recusa com comentário que falhou barra" "    return any(n == 'Bash' and _i not in failed and" "    return any(n == 'Bash' and" _sgrf1e
   _sgrf1f() { local a; a="$(_sgrf "$1" despachar loop_note_other)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ]; }
