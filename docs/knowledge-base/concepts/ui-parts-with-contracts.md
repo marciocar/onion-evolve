@@ -1,0 +1,203 @@
+# Peças com contrato: o método para telas que não divergem
+
+> **Versão**: 1.0.0 | **Última atualização**: 2026-12-29 | **Categoria**: Conceitos
+> Quando a mesma coisa aparece em vários lugares da tela, ela é **uma peça só**, com um **contrato** escrito e um
+> **teste** que reprova quem a desenha por fora.
+
+---
+
+## 📋 Metadata
+
+| Campo | Valor |
+|-------|-------|
+| **Versão** | 1.0.0 |
+| **Data de criação** | 2026-12-29 |
+| **Categoria** | Conceitos |
+| **Origem** | Pedidos do maestro em 28 e 29/12/2026, com as palavras abaixo |
+| **Card** | SAC-1728 |
+| **Grafo** | `docs/onion/graph/ui-parts-contract-2026-12.kg.yaml` (decisão `D_UI_PARTS_CONTRACT_METHOD_1229`) |
+| **Estado** | Método desenhado e aprovado. A 1ª aplicação está em construção, e o teste ainda não rodou em uso real |
+
+## 🎯 Quando usar
+
+Use quando pelo menos um destes sinais aparecer:
+
+- o mesmo objeto muda de cara, de palavra ou de ação conforme o painel;
+- um conserto na tela precisa ser repetido em mais de um arquivo;
+- uma parte da tela mostra o dado novo e outra segue com o velho.
+
+Não use para um elemento que existe num lugar só. O contrato custa trabalho, e ali ele não protege nada.
+
+**De onde veio.** O maestro viu, na fábrica 3D da casa, painéis com ações e outros sem, e disse: «parece que essas
+coisas deveriam ser mapeadas e ter contratos ou algo assim». Depois perguntou se o desenho tinha «as ações ali e
+eventos», e aprovou a proposta: «aceito as recomendações do arquiteto». Por fim pediu: «mapeie e monte a documentação
+disso para que isso nao se perca».
+
+## 🗺️ Os seis passos
+
+| # | Passo | O que sai dele |
+|---|---|---|
+| 1 | **Mapear** o que existe | uma lista datada: que peça aparece onde, com arquivo e linha, e em que diverge |
+| 2 | **Desenhar a peça única** | os tamanhos dela, a ordem dos campos e a palavra de cada estado |
+| 3 | **Escrever o contrato** | uma tabela que o programa lê, não um texto solto |
+| 4 | **Ter um leitor só** | um lugar lê o dado e avisa todas as peças |
+| 5 | **Criar o teste** | reprova quem desenha por fora; o que já existia entra numa lista que só encolhe |
+| 6 | **Trocar em fatias** | um painel primeiro, com foto de antes e depois; os outros em seguida |
+
+A pessoa dona do produto vê o desenho, com antes e depois, **entre o passo 3 e o passo 4**. Nada se constrói antes.
+
+### 1. Mapear
+
+Abra o código e a tela, e anote cada lugar que desenha a mesma coisa. Compare as palavras, a ordem, o tempo, a cor e as
+ações. O mapa envelhece logo, porque cita linhas de código: guarde-o como retrato, com a data.
+
+### 2. Desenhar a peça única
+
+- Uma função decide **o que** a peça diz. Cada tamanho decide só **como caber**.
+- O tamanho menor corta do fim. Ele nunca troca a ordem.
+- Cada estado tem uma palavra só, na mesma cor, em todo lugar.
+- Se um painel pede uma opção que só ele usa, ele deve ter outra peça.
+
+### 3. Escrever o contrato
+
+| Parte | A pergunta que ela responde |
+|---|---|
+| **Dados** | O que a peça recebe? O que acontece quando falta um campo? |
+| **Tamanhos** | Que campos aparecem em cada um? |
+| **Estados** | Quais são, com que palavra e que cor? Entram também «lendo», «vazio» e «sem medida» |
+| **Ações** | O que a pessoa pode pedir aqui? Quando o botão fica apagado, qual é o motivo? |
+| **Eventos que saem** | O que a peça avisa aos outros? |
+| **Eventos que chegam** | O que faz a peça mudar? |
+| **Quem usa** | Que arquivos chamam a peça? |
+| **Versão** | Que número sobe quando um campo sai ou muda de sentido? |
+
+Cada evento tem um nome, os dados que leva e **um só emissor**. Um contrato só com os dados de entrada não basta: a
+maior parte da divergência mora nos eventos e nos estados.
+
+### 4. Ter um leitor só
+
+Sem isso, cada painel relê na sua hora, e a tela discorda de si mesma. Com um leitor só, a mudança chega a todos os
+tamanhos na mesma leitura.
+
+**A regra do «feito».** Pedir não é fazer. A tela só diz «feito» quando uma leitura nova mostra a mudança. Antes disso,
+diz o que sabe: pedido enviado, recebido, aceito, recusado ou vencido.
+
+### 5. Criar o teste
+
+São três conferências:
+
+1. **Ninguém desenha por fora.** As palavras da peça só podem ser pedidas de dentro dela. O erro diz o arquivo, a linha
+   e a função a chamar.
+2. **O mesmo objeto diz o mesmo.** Um exemplo por estado passa por todos os tamanhos, e os campos em comum são iguais.
+3. **O contrato é verdadeiro.** Todo arquivo listado em «quem usa» chama a peça, e toda peça citada existe.
+
+O desenho antigo entra numa lista de exceções que **só encolhe** (a catraca da casa). Assim o teste nasce ligado, sem
+obrigar a consertar tudo no primeiro dia. O teste não julga espaço nem posição: isso se vê na foto.
+
+Três cuidados que vêm de quem já fez, com os links na seção da comunidade:
+
+- **Conte por arquivo.** Arquivo novo começa em zero, e o antigo só reprova se passar da própria conta.
+- **Quem conserta baixa a conta no mesmo PR.** Sem isso, sobra folga para o desenho antigo voltar.
+- **O erro ensina a cura.** Ele diz o que trocar e pelo quê, não só que está errado.
+
+### 6. Trocar em fatias
+
+A primeira fatia tira o incômodo mais visível e já nasce com o contrato e o teste. Cada fatia vai ao ar e é vista antes
+da seguinte.
+
+## 🧪 Exemplo inventado: o pedido de uma cafeteria
+
+O pedido aparece no telão, na lista do balcão e na página do cliente.
+
+| Campo | Telão | Lista | Página |
+|---|---|---|---|
+| Número | sim | sim | sim |
+| Estado | sim | sim | sim |
+| Tempo | não | «preparando há 4 min» | com a hora de início |
+| Itens | não | os 2 primeiros | todos |
+| Ação | nenhuma | a recomendada | todas |
+
+```yaml
+order:
+  v: 1
+  inputs: [number, state, started_at, items]
+  sizes: [board, row, page]
+  states:
+    waiting: na fila
+    preparing: preparando
+    ready: pronto
+    unknown: sem medida
+  actions:
+    cancel: { sizes: [page], disabled_when: preparing, reason: o preparo já começou }
+  emits: [order.open, order.cancel_requested]
+  reacts_to: [order.changed, order.cancel_answered]
+  users: [board.js, counter-list.js, order-page.js]
+```
+
+O cliente pede para cancelar. A página diz «pedido de cancelamento enviado», e só diz «cancelado» quando `order.changed`
+chega com o estado novo. O telão e a lista mudam na mesma leitura.
+
+## 📖 Como cada parte se chama no mercado
+
+O método não é invenção nossa. Ele junta práticas conhecidas.
+
+| Parte | Nome conhecido | Fonte |
+|---|---|---|
+| O mapa | inventário de interface | [Brad Frost, 2013](https://bradfrost.com/blog/post/interface-inventory/) |
+| Montar a tela por peças | *atomic design* | [Brad Frost, *Atomic Design*, cap. 2](https://atomicdesign.bradfrost.com/chapter-2/) |
+| O contrato | contrato de componente | [Nathan Curtis, 2026](https://nathanacurtis.substack.com/p/component-contracts-and-schemas) |
+| Eventos e estados no contrato | contrato de componente testável | [Harshit Vora, 2026](https://hackernoon.com/your-cross-platform-ui-isnt-parityits-drift-with-matching-pixels) |
+| O leitor só | fonte única da verdade | [Redux, três princípios](https://redux.js.org/understanding/thinking-in-redux/three-principles) |
+| O teste que protege o desenho | *architectural fitness function* | [Thoughtworks Radar, 2018](https://www.thoughtworks.com/radar/techniques/architectural-fitness-function) |
+
+**Cunhagens nossas:** «peças com contrato» é um nome **proposto** pelo core em 29/12/2026, que o maestro ainda não
+confirmou. «Catraca», para a lista que só encolhe, já é da casa. O resto usa os nomes de fora.
+
+**O que as fontes não resolvem.** «Contrato de componente» não tem um padrão único: são artigos e guias de quem pratica.
+A tabela do passo 3 é a nossa escolha.
+
+## 👥 O que a comunidade faz (consulta de 29/12/2026)
+
+Consultamos Hacker News, GitHub e Lobsters, com foco nos últimos 30 dias, e a busca na web. No GitHub lemos os pedidos
+citados; do restante, só os títulos.
+
+| Caso | O que mostra |
+|---|---|
+| [AutoGPT, outubro de 2026](https://github.com/Significant-Gravitas/AutoGPT/pull/16394) | cerca de 9.000 desenhos fora da regra entraram numa lista por arquivo; o novo reprova. O [passo final](https://github.com/Significant-Gravitas/AutoGPT/pull/16411) apagou as peças antigas e tornou obrigatório baixar a conta |
+| [Regent, outubro de 2026](https://github.com/leon-marzahn/regent/pull/107) | a mesma conta por arquivo, num projeto pequeno |
+| [Lalia, 28/12/2026](https://github.com/pickforge/lalia/pull/179) (ainda aberto) | os 101 achados antigos não travam; travam o desenho novo por fora e a exceção nova, que só o dono aceita |
+| [Systomic, dezembro de 2026](https://systomic.dev/) | ferramenta que lê o contrato em anotações na própria peça e confere cada uso |
+
+**O que isso confirma:** o teste com lista que só encolhe já é prática de outros times, não ideia nossa.
+
+**O que não achamos:** debate. As duas publicações de dezembro que abrimos no Hacker News, Systomic e
+[Astryx](https://news.ycombinator.com/item?id=51076046), tinham 2 pontos e nenhum comentário, e o Lobsters não trouxe
+nada. Não achamos crítica direta ao método, nem outro projeto que ponha os **eventos** no teste. Ausência de crítica não
+é prova de que funciona.
+
+**O aviso que veio junto:** regra que acusa o que é aceitável faz as pessoas desligarem a conferência
+([Ravi Rawal, outubro de 2026](https://guibai.dev/a/7701902591035605030/en/)). Comece por poucas regras certas.
+
+## ⚠️ Onde o método falha
+
+- **Contrato que ninguém confere.** Curtis avisa que um contrato velho pode ser pior que nenhum, porque as pessoas
+  confiam nele. Se o teste não lê a tabela, apague a tabela.
+- **A mesma decisão escrita em dois lugares.** Eles vão se contradizer. A palavra, a cor e o tempo moram num lugar só.
+- **Uma peça para tudo.** Cheia de exceções, ela fica pior que duas peças.
+- **Palavra escrita direto no código.** Quem não passa pelo grupo de palavras da peça escapa da conferência 1.
+- **O método não diz se a peça é a certa para a tela.** Isso é de quem usa: mostre antes de construir.
+
+## ✅ Para começar em outro projeto
+
+1. Escolha **um** objeto que aparece em três lugares ou mais.
+2. Faça o mapa dele e mostre as diferenças.
+3. Copie a tabela do passo 3 e preencha.
+4. Mostre o antes e o depois a quem decide.
+5. Construa a primeira fatia com o contrato e o teste juntos.
+
+## 🔗 Ligações
+
+- [Linguagem Simples por superfície](plain-language-by-surface.md): a palavra que a pessoa lê na tela
+- [Catraca de decisões](decision-ratchet-doctrine.md): quem decide cada ato que um botão pede
+- [Projeção em cena](scene-projection.md): a cena 3D que lê os dados da casa
+- [Comandos de design](../../../.claude/commands/design/README.md): cores e identidade, que alimentam a peça

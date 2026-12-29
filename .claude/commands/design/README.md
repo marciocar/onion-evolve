@@ -29,4 +29,6 @@ W3C/DTCG como SSOT em `docs/design-context/`; CSS/componentes/material como saí
 - **A IA gera; o gate determinístico decide** (`.claude/validation/lint-design-tokens.sh`).
 - **Anti-lock-in**: SSOT são tokens abertos; ferramentas (artifact-design, Figma, Penpot, Style
   Dictionary, Tailwind) entram como adapters plugáveis (`design-source/`, `design-sink/`).
+- **Peça que se repete tem contrato**: antes de desenhar um painel ou uma lista nova, veja
+  [Peças com contrato](../../../docs/knowledge-base/concepts/ui-parts-with-contracts.md).
 - **Dogfood**: a identidade do próprio Onion é o caso de teste.
