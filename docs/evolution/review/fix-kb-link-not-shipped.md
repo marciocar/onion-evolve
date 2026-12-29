@@ -2,7 +2,8 @@
 branch: fix/kb-link-not-shipped
 pr: 2071
 date: 2026-12-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 25d8a91fd0691c62899819689b90a9fc6f485c120a01f0f570234cec9c82b819
+reviewed_code_sha256: 0acb35359e6b3dbfeb83702a31882fc0dc57d0a493036d8dd967a159430ad23d
 reviewed_head: 193f98e5d5a6ba20abdc17418c2e2232ed591980
 findings_total: 1
 findings_real: 1
