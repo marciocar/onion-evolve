@@ -2816,12 +2816,12 @@ def selftest(until=None):
     odd_path = os.path.join(desk["SESSION_SIGNAL_STATE_DIR"], odd_id + ".json")
     with open(odd_path, encoding="utf-8") as fh:
         odd = json.load(fh)
-    odd.update(reply={"text": "ok", "at": "x", "by": "s", "verdict": "accepted", "refs": ["card=SAC-1"], "extra": "SEGREDO"}, answer={"closed": True, "choice": "A", "refused": None, "at": "x", "extra": "SEGREDO"})
+    odd.update(reply={"text": "ok", "at": "x", "by": "s", "verdict": "accepted", "refs": [{"type": "card", "value": "SAC-1"}], "extra": "SEGREDO"}, answer={"closed": True, "choice": "A", "refused": None, "at": "x", "extra": "SEGREDO"})
     with open(odd_path, "w", encoding="utf-8") as fh:
         json.dump(odd, fh)
     row = (listed("SAC-78")[1].get("requests") or [{}])[0]
     case("list: da resposta e do answer só saem os campos da lista fechada", (row.get("reply"), row.get("answer")) == (
-        {"text": "ok", "at": "x", "verdict": "accepted", "refs": ["card=SAC-1"]}, {"closed": True, "choice": "A", "refused": None, "at": "x"}))
+        {"text": "ok", "at": "x", "verdict": "accepted", "refs": [{"type": "card", "value": "SAC-1"}]}, {"closed": True, "choice": "A", "refused": None, "at": "x"}))
     many = os.path.join(base, "many")
     os.makedirs(many)
     for i in range(51):   # o teto do contrato em número: mudar a constante reprova
