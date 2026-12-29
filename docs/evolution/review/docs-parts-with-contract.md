@@ -2,7 +2,8 @@
 branch: docs/parts-with-contract
 pr: pendente
 date: 2026-12-29
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 1c8cf875f620c62c4a52fc5c7d441aeaa9bbf28aed6d96dca8d01b22007561df
+reviewed_code_sha256: c6ec6053073def7a1943231da45955b33039e47061636d43e3f8d604ee97d468
 reviewed_head: d546e00d1734e960ca7f1be5b2a42bb1c32a75e5
 findings_total: 29
 findings_real: 29
