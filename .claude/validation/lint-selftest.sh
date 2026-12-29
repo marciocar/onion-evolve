@@ -80585,13 +80585,13 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(s2) /loop com o carimbo do pulso neste turno e sem DESPACHAR ⇒ rc 0" "ran_pulse = stamp_in_turn" "ran_pulse = False" _sg2
   # (s3) o carimbo deste turno exigiu DESPACHAR e nada foi feito ⇒ barra, nomeando o card
   _sg3() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" loop_pulse)"; SG_WHY="rc=${rc}"; [ "${rc}" = 2 ] && grep -q 'exigiu DESPACHAR (SAC-901)' "${d}/out"; }
-  _sgcase "(s3) DESPACHAR no carimbo deste turno sem agente nem registro ⇒ rc 2" "if not (opened or noted):" "if False:" _sg3
+  _sgcase "(s3) DESPACHAR no carimbo deste turno sem agente nem registro ⇒ rc 2" "    if not opened and (muted or not noted):" "    if False:" _sg3
   # (s4) agente aberto no turno cumpre o DESPACHAR
   _sg4() { _sgstamp "${NOW}"; local rc; rc="$(_sgrun "$1" loop_agent)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sgcase "(s4) DESPACHAR com agente aberto no turno ⇒ rc 0" "opened = any(n in ('Agent', 'Task') for n, _, _i in tools)" "opened = False" _sg4
   # (s5) comentário no card pelo tm.sh cumpre; comentário em OUTRO card (SAC-9011) não cumpre
   _sg5() { _sgstamp "${NOW}"; local a b; a="$(_sgrun "$1" loop_note)"; b="$(_sgrun "$1" loop_note_other)"; SG_WHY="no card ${a} · outro card ${b}"; [ "${a}" = 0 ] && [ "${b}" = 2 ]; }
-  _sgcase "(s5) tm.sh comment.add no card cumpre; em outro card (SAC-9011) não" "re.escape(c) + r'(?![A-Za-z0-9_-])'" "re.escape(c)" _sg5
+  _sgcase "(s5) tm.sh comment.add no card cumpre; em outro card (SAC-9011) não" "re.escape(card) + r'(?![A-Za-z0-9_-])'" "re.escape(card)" _sg5
   _sgcase "(s5b) só comment.add ou status.transition contam como registro no card" \
     "r'\b(comment\.add|status\.transition)\b'" "r'\b(nada)\b'" _sg5
   # (s6) carimbo de um turno ANTERIOR não cobra este (a batida velha já foi julgada no turno dela)
@@ -80633,12 +80633,38 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(e1) ESCALATE_PEER ignorado barra o turno" "    if not done:
         reasons.append(f'o pulso deste turno subiu" "    if False:
         reasons.append(f'o pulso deste turno subiu" _sge1
-  # (rf1)-(rf2) a recusa com prazo (KG-vps-554) gravada NESTE turno por ESTA sessão cumpre o DESPACHAR e a escada
+  # (rf1)-(rf1i) SAC-1732: a recusa com prazo (KG-vps-554) sozinha não cumpre barra nenhuma; com o comentário no card, cumpre
+  local TMC="bash .claude/utils/task-manager/tm.sh comment.add" RFC="bash .claude/validation/baton-pulse.sh --refuse"
   _sgref() { printf 'SAC-901\t%s\t%s\t%s\t%s\nSAC-908\t%s\t%s\t%s\t%s\n' "$1" "$2" "$(( $2 + 3600 ))" "$3" "$1" "$2" "$(( $2 + 3600 ))" "$3" > "${d}/st/refusals.tsv"; }
-  _sgrf1() { local a b W="a carga não deixa abrir agente"; _sgstamp "${NOW}"; _sgref S1 "${NOW}" "${W}"; a="$(_sgrun "$1" loop_pulse)"
-    _sgesc ESCALATE_PEER beta; b="$(_sgrun "$1" esc_none)"; rm -f "${d}/st/refusals.tsv"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 00 ]; }
-  _sgcase "(rf1) recusa com prazo cumpre o DESPACHAR" "    noted = noted or not owed" "    pass" _sgrf1
-  _sgcase "(rf1b) recusa com prazo cumpre a escada" "    done = done or card.upper() in refused" "    pass" _sgrf1
+  _sgtx rf_esc "${LOOP}" "[[\"Bash\",\"${TMC} SAC-908 'não escalo'\"]]"
+  _sgtx rf_escfail "${LOOP}" "[[\"BashFail\",\"${TMC} SAC-908 'não escalo'\"]]"
+  _sgtx rf_escother "${LOOP}" "[[\"Bash\",\"${TMC} SAC-9081 'outro card'\"]]"
+  _sgtx rf_same "${LOOP}" "[[\"Bash\",\"${RFC} SAC-901 --reason 'a carga não deixa' && ${TMC} SAC-777 'outro card'\"]]"
+  _sgtx rf_sameok "${LOOP}" "[[\"Bash\",\"${RFC} SAC-901 --reason 'a carga não deixa' && ${TMC} SAC-901 'não despacho'\"]]"
+  _sgtx rf_grep "${LOOP}" '[["Bash","grep -n \"tm.sh comment.add SAC-901\" docs/x.md | head"]]'
+  _sgtx rf_heredoc "${LOOP}" "[[\"Bash\",\"cat > /tmp/n.md <<'E'\\nnão despacho\\nE\\n${TMC} SAC-901 \\\"\$(cat /tmp/n.md)\\\"\"]]"
+  _sgtx rf_loop "${LOOP}" "[[\"Bash\",\"for c in SAC-901 KG-vps-9; do ${TMC} \$c 'não despacho'; done\"]]"
+  # _sgrf <hook> <despachar|escada|offload> <transcript> → rc, com SAC-901, SAC-908 e SAC-952 recusados neste turno
+  _sgrf() { local W="a carga não deixa abrir agente"; _sgref S1 "${NOW}" "${W}"; printf 'SAC-952\tS1\t%s\t%s\t%s\n' "${NOW}" "$(( NOW + 3600 ))" "${W}" >> "${d}/st/refusals.tsv"
+    case "$2" in despachar) _sgstamp "${NOW}" ;; escada) _sgesc ESCALATE_PEER beta ;; offload) printf 'pulse\t%s\tabc\noffload\tSAC-952\tnotebook\tnb-addr\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv" ;; esac
+    _sgrun "$1" "$3"; rm -f "${d}/st/refusals.tsv"; }
+  _sgrf1() { local a; a="$(_sgrf "$1" despachar loop_pulse)"; SG_WHY="só recusa ${a}"; [ "${a}" = 2 ] && grep -qF "falta o motivo no card: \`${TMC} SAC-901 " "${d}/out"; }
+  _sgcase "(rf1) DESPACHAR: recusa sem comentário barra e diz o comando que falta" "    if not opened and (muted or not noted):" "    if not opened and not muted and not noted:" _sgrf1
+  _sgrf1b() { local a; a="$(_sgrf "$1" escada esc_none)"; SG_WHY="só recusa ${a}"; [ "${a}" = 2 ] && grep -qF "${TMC} SAC-908 " "${d}/out" && grep -q 'sozinha não basta' "${d}/out"; }
+  _sgcase "(rf1b) escada: recusa sem comentário barra e diz o comando que falta" "    if not done:" "    if not done and card.upper() not in refused:" _sgrf1b
+  _sgrf1c() { local a b; a="$(_sgrf "$1" offload esc_none)"; grep -q 'sozinha não basta' "${d}/out" || a="sem-msg"; b="$(_sgrf "$1" offload of_note)"; SG_WHY="só recusa ${a} · com comentário ${b}"; [ "${a}${b}" = 20 ]; }
+  _sgcase "(rf1c) OFFLOAD: recusa sem comentário barra; com comentário passa" "    if not _offloaded:" "    if not _offloaded and _ocard.upper() not in refused:" _sgrf1c
+  _sgrf1d() { local a b; a="$(_sgrf "$1" despachar loop_note)"; b="$(_sgrf "$1" escada rf_esc)"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 00 ]; }
+  _sgcase "(rf1d) recusa com comentário no card passa nas duas barras" "in refused and not _noted(card)" "in refused" _sgrf1d
+  _sgrf1e() { local a b; a="$(_sgrf "$1" despachar loop_notefail)"; b="$(_sgrf "$1" escada rf_escfail)"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 22 ]; }
+  _sgcase "(rf1e) recusa com comentário que falhou barra nas duas" "    return any(n == 'Bash' and _i not in failed and" "    return any(n == 'Bash' and" _sgrf1e
+  _sgrf1f() { local a b; a="$(_sgrf "$1" despachar loop_note_other)"; b="$(_sgrf "$1" escada rf_escother)"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 22 ]; }
+  _sgcase "(rf1f) recusa com comentário de outro card barra nas duas" "re.escape(card) + r'(?![A-Za-z0-9_-])'" "re.escape(card)" _sgrf1f
+  _sgrf1g() { local a b; a="$(_sgrf "$1" despachar rf_same)"; b="$(_sgrf "$1" despachar rf_sameok)"; SG_WHY="comentou outro ${a} · comentou o recusado ${b}"; [ "${a}${b}" = 20 ]; }
+  _sgcase "(rf1g) recusar um card e comentar outro no mesmo comando barra" "re.sub(r'--refuse[\\s=]+[\"\\']?[^\\s;&|\"\\']+', '--refuse', cmd)" "cmd" _sgrf1g
+  _sgrf1h() { local a b; a="$(_sgrf "$1" despachar rf_grep)"; b="$(_sgrf "$1" despachar rf_heredoc)"; SG_WHY="grep do texto ${a} · comentário depois de cat ${b}"; [ "${a}${b}" = 20 ]; }
+  _sgcase "(rf1h) ler o texto do comentário não registra" "'tm.sh' in part and _first_tok(part) not in _READ_ONLY for" "'tm.sh' in part for" _sgrf1h
+  _sgcase "(rf1i) comentário real depois de um cat no mesmo comando vale" "for part in re.split(r'[;&|\\n(\`]', cmd))" "for part in [cmd])" _sgrf1h
   # (rf2) não cumprem: a de outra sessão, a de turno anterior e a sem motivo
   _sgrf2() { local a b c W="a carga não deixa abrir agente"; _sgstamp "${NOW}"; _sgref S2 "${NOW}" "${W}"; a="$(_sgrun "$1" loop_pulse)"
     _sgref S1 "$(( NOW - 1800 ))" "${W}"; b="$(_sgrun "$1" loop_pulse)"; _sgref S1 "${NOW}" "não"; c="$(_sgrun "$1" loop_pulse)"
@@ -80653,13 +80679,15 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgrf5() { local a; _sgstamp "${NOW}"; printf 'SAC-901\tS1\t%s\t%s\ta carga não deixa abrir agente\n' "$(( NOW - 20 ))" "$(( NOW - 5 ))" > "${d}/st/refusals.tsv"
     a="$(_sgrun "$1" loop_pulse)"; rm -f "${d}/st/refusals.tsv"; SG_WHY="vencida ${a}"; [ "${a}" = 2 ]; }
   _sgcase "(rf5) recusa vencida não cumpre" "and time.time() < int(f[3]) <=" "and int(f[3]) <=" _sgrf5
-  # (rf4) dois DESPACHAR pedem duas recusas; o turno barrado nomeia só o que falta. O id casa sem olhar maiúsculas
-  _sgrf4() { local a b W="a carga não deixa abrir agente" m; printf 'pulse\t%s\tabc\ndispatch\tSAC-901\tum\ndispatch\tKG-vps-9\toutro\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"
-    _sgref S1 "${NOW}" "${W}"; a="$(_sgrun "$1" loop_pulse)"; m="$(grep -c 'exigiu DESPACHAR (KG-vps-9)' "${d}/out")"
-    printf 'KG-VPS-9\tS1\t%s\t%s\t%s\n' "${NOW}" "$(( NOW + 3600 ))" "${W}" >> "${d}/st/refusals.tsv"; b="$(_sgrun "$1" loop_pulse)"
-    rm -f "${d}/st/refusals.tsv"; SG_WHY="uma recusa ${a} (nomeou o que falta: ${m}) · duas ${b}"; [ "${a}${m}${b}" = 210 ]; }
-  _sgcase "(rf4) uma recusa por DESPACHAR" "    noted = noted or not owed" "    noted = noted or len(owed) < len(cards)" _sgrf4
-  _sgcase "(rf4b) o id da recusa casa em maiúsculas" "if c.upper() not in refused]" "if c not in refused]" _sgrf4
+  # (rf4) dois DESPACHAR recusados pedem dois comentários; a mensagem nomeia só o que falta. O laço de shell com os ids
+  #       literais cumpre os dois. A recusa casa sem olhar maiúsculas. Sem recusa, um comentário vale pelo conjunto
+  _sgrf4() { local a b c m W="a carga não deixa abrir agente"; printf 'pulse\t%s\tabc\ndispatch\tSAC-901\tum\ndispatch\tKG-vps-9\toutro\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"
+    c="$(_sgrun "$1" loop_note)"; _sgref S1 "${NOW}" "${W}"; printf 'KG-VPS-9\tS1\t%s\t%s\t%s\n' "${NOW}" "$(( NOW + 3600 ))" "${W}" >> "${d}/st/refusals.tsv"
+    a="$(_sgrun "$1" loop_note)"; m="$(grep -c 'exigiu DESPACHAR (KG-vps-9)' "${d}/out")"; b="$(_sgrun "$1" rf_loop)"
+    rm -f "${d}/st/refusals.tsv"; SG_WHY="duas recusas e um comentário ${a} (nomeou o que falta: ${m}) · laço com os dois ${b} · um comentário sem recusa ${c}"; [ "${a}${m}${b}${c}" = 2100 ]; }
+  _sgcase "(rf4) um comentário por card recusado" "    if not opened and (muted or not noted):" "    if not opened and not noted:" _sgrf4
+  _sgcase "(rf4b) o id da recusa casa em maiúsculas" "return card.upper() in refused and" "return card in refused and" _sgrf4
+  _sgcase "(rf4c) sem recusa, um comentário vale pelo conjunto" "noted = any(_noted(c) for c in cards)" "noted = all(_noted(c) for c in cards)" _sgrf4
   # (e2) a mensagem à par (SendMessage para beta) cumpre o ESCALATE_PEER
   _sge2() { _sgesc ESCALATE_PEER beta; local rc; rc="$(_sgrun "$1" esc_msg)"; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ]; }
   _sgcase "(e2) SendMessage à par dona cumpre o ESCALATE_PEER" "(cmd.strip() == target or cmd.strip().startswith(target + ' ['))" "(cmd.strip() == '#')" _sge2
@@ -80712,7 +80740,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   # (dn3) o DESPACHAR também: o tm.sh que falhou não cumpre, o que deu certo cumpre
   _sgtx loop_notefail "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["BashFail","bash .claude/utils/task-manager/tm.sh comment.add SAC-901 \"não despacho\""]]'
   _sgdn3() { _sgstamp "${NOW}"; local a b; a="$(_sgrun "$1" loop_notefail)"; b="$(_sgrun "$1" loop_note)"; SG_WHY="tm.sh falho ${a} · tm.sh ok ${b}"; [ "${a}" = 2 ] && [ "${b}" = 0 ]; }
-  _sgcase "(dn3) tm.sh que falhou não cumpre o DESPACHAR; o que deu certo cumpre" "    noted = any(n == 'Bash' and _i not in failed and" "    noted = any(n == 'Bash' and" _sgdn3
+  _sgcase "(dn3) tm.sh que falhou não cumpre o DESPACHAR; o que deu certo cumpre" "    return any(n == 'Bash' and _i not in failed and" "    return any(n == 'Bash' and" _sgdn3
   # (dn4) o registro do DRENAR é `tm.sh comment.add <CARD>`: status.transition não cumpre, grep do texto não cumpre
   _sgtx dr_trans "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","bash .claude/utils/task-manager/tm.sh status.transition SAC-777 started"]]'
   _sgtx dr_grep "${LOOP}" '[["Bash","bash .claude/validation/baton-pulse.sh --quiet"],["Bash","grep -n \"tm.sh comment.add SAC-777\" docs/x.md"]]'

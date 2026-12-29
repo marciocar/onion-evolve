@@ -13,8 +13,9 @@
 #       `meta:baton` nos argumentos) e NÃO rodou o medidor: nenhum carimbo do pulso desta sessão com hora neste turno;
 #   (2) o último pulso desta sessão, gravado NESTE turno, emitiu «DESPACHAR: <card>» (o carimbo
 #       <estado>/last-pulse-<sessão>.tsv, escrito pelo baton-pulse.sh) e o turno não abriu nenhum Agent nem
-#       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`), nem gravou neste turno a
-#       recusa com prazo de CADA card exigido (`baton-pulse.sh --refuse <card>`, KG-vps-554; vale também para a barra 3);
+#       comentou ou transicionou o card pelo tm.sh (`tm.sh comment.add|status.transition <card>`). A
+#       recusa com prazo (`baton-pulse.sh --refuse <card>`, KG-vps-554) SOZINHA não cumpre barra nenhuma (SAC-1732): o card
+#       recusado neste turno pede também o comentário nele, um por card recusado, e a mensagem dá o comando que falta;
 #   (3) o carimbo deste turno subiu um card na ESCADA (SAC-599: ESCALATE_PEER ou ESCALATE_NEW_SESSION) e o turno não
 #       mandou a mensagem à par, não abriu a sessão nem registrou no card;
 #   (4) o carimbo deste turno exigiu DRENAR (SAC-1293: carga alta e fila parada) e o turno não mandou SendMessage
@@ -301,8 +302,9 @@ if loop_baton and not ran_pulse:
                    'neste turno). Rode `bash .claude/validation/baton-pulse.sh --quiet --last-sha <sha> --self '
                    '"$CLAUDE_CODE_SESSION_ID"` (consulta avulsa de gh não substitui a batida)')
 
-# A RECUSA COM PRAZO (KG-vps-554) vale como registro: `baton-pulse.sh --refuse <card>`, gravada por ESTA sessão neste turno
-# em <estado>/refusals.tsv, com motivo e ainda no prazo. Ilegível, torta ou com hora além de agora + 60 s não cumpre. O comentário no card segue devido.
+# A RECUSA COM PRAZO (KG-vps-554): `baton-pulse.sh --refuse <card>`, gravada por ESTA sessão neste turno
+# em <estado>/refusals.tsv, com motivo e ainda no prazo. Ilegível, torta ou com hora além de agora + 60 s não vale.
+# Ela guarda o prazo; quem cumpre a barra é o comentário no card, cobrado abaixo (SAC-1732).
 def reason_ok(r):   # 3 palavras e 10 letras, e não uma letra só repetida; a mesma régua no --refuse, no medidor e no hook
     L = [c.lower() for c in r if c.isalpha()]
     return len(L) >= 10 and len(set(L)) > 1 and sum(any(c.isalpha() for c in w) for w in r.split()) >= 3
@@ -317,19 +319,39 @@ def _refused():
     return out
 refused = _refused()
 
+# O REGISTRO NO CARD, uma função só para as barras 2, 3 e 5: um Bash não-falho que roda o `tm.sh comment.add` (ou
+# `status.transition`) e traz o id LITERAL do card em algum lugar do comando (o laço de shell `for c in SAC-1 SAC-2` conta).
+# Não contam: o id que só aparece como argumento do `--refuse` (recusar um card e comentar outro no mesmo comando) e o trecho
+# que só LÊ o texto (grep, cat, sed, rg, echo). LIMITE: o comentário de outro card que cite este id no texto conta.
+_READ_ONLY = ('grep', 'cat', 'sed', 'rg', 'echo')
+def _first_tok(cmd):
+    t = cmd.strip().split()
+    return os.path.basename(t[0]) if t else ''
+def _runs_tm(cmd):
+    return any('tm.sh' in part and _first_tok(part) not in _READ_ONLY for part in re.split(r'[;&|\n(`]', cmd))
+def _noted(card):
+    cid = r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])'
+    return any(n == 'Bash' and _i not in failed and _runs_tm(cmd) and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
+               and re.search(cid, re.sub(r'--refuse[\s=]+["\']?[^\s;&|"\']+', '--refuse', cmd)) for n, cmd, _i in tools)
+# SAC-1732: a recusa com prazo SOZINHA não cumpre barra nenhuma; falta o motivo escrito no card, e a mensagem dá o comando
+def _mute(card): return card.upper() in refused and not _noted(card)
+def _ask_why(ids):
+    return ('A recusa com prazo está gravada, mas falta o motivo no card: '
+            + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add {c} "não despacho porque …"`' for c in ids))
+
 # (2) o carimbo deste turno exigiu DESPACHAR e nada foi despachado nem registrado no card
 if cards:
     opened = any(n in ('Agent', 'Task') for n, _, _i in tools)
-    noted = any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
-                and any(re.search(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd) for c in cards)
-                for n, cmd, _i in tools)
-    owed = [c for c in cards if c.upper() not in refused]   # uma recusa por card exigido; o comentário segue valendo pelo conjunto
-    noted = noted or not owed
-    if not (opened or noted):
+    muted = [c for c in cards if _mute(c)]   # cada card recusado pede o comentário DELE
+    noted = any(_noted(c) for c in cards)    # sem recusa, o comentário vale pelo conjunto
+    if not opened and (muted or not noted):
+        owed = muted if noted else cards
+        fresh = [c for c in owed if c not in muted]
         reasons.append('o pulso deste turno exigiu DESPACHAR (' + ', '.join(owed) + ') e o turno não abriu agente nem '
-                       'registrou no card. Despache agora (Agent nomeado) ou diga no card por que não: '
+                       'registrou no card. ' + ' '.join(([_ask_why(muted)] if muted else []) + ([
+                       'Despache agora (Agent nomeado) ou diga no card por que não: '
                        '`bash .claude/utils/task-manager/tm.sh comment.add <card> "não despacho porque …"`, e grave o prazo da recusa de cada um: '
-                       '`bash .claude/validation/baton-pulse.sh --refuse <card> --reason "<motivo>"`')
+                       '`bash .claude/validation/baton-pulse.sh --refuse <card> --reason "<motivo>"`'] if fresh else [])))
 # (3) a ESCADA DE ESCALADA (SAC-599): o degrau 2 (ESCALATE_PEER) se cumpre mandando a mensagem à par (SendMessage com
 # aquele destinatário) ou registrando no card por que não; o 3 (ESCALATE_NEW_SESSION), abrindo a sessão pelo abridor ou
 # registrando no card. Abrir Agent NÃO cumpre: as vagas de agente estavam cheias, e é por isso que a escada subiu.
@@ -339,9 +361,6 @@ def _session_exists(name):
     tm = os.environ.get('ONION_STOP_GUARD_TMUX') or 'tmux'
     try: return subprocess.run([tm, '-L', name, 'has-session', '-t', name], capture_output=True, timeout=5).returncode == 0
     except (OSError, subprocess.SubprocessError): return False
-def _noted(card):
-    return any(n == 'Bash' and _i not in failed and 'tm.sh' in cmd and re.search(r'\b(comment\.add|status\.transition)\b', cmd)
-               and re.search(r'(?<![A-Za-z0-9_-])' + re.escape(card) + r'(?![A-Za-z0-9_-])', cmd) for n, cmd, _i in tools)
 for cls_, card, target in esc:
     if cls_ == 'ESCALATE_PEER':
         # o destinatário EXATO, ou o nome com o [ref] que a ferramenta pede quando dois nomes colidem
@@ -355,10 +374,10 @@ for cls_, card, target in esc:
         how = f'abra a sessão temporária «{target}» pelo comando do pulso (o hook confere a sessão no tmux)'
     else:
         continue
-    done = done or card.upper() in refused
     if not done:
         reasons.append(f'o pulso deste turno subiu o card {card} na escada ({cls_}) e o turno não agiu: {how}, ou diga no card '
-                       f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)')
+                       f'por que não (`bash .claude/utils/task-manager/tm.sh comment.add {card} "não escalo porque …"`)'
+                       + ('. A recusa com prazo está gravada, mas sozinha não basta: falta esse comentário' if _mute(card) else ''))
 # (4) DRENAR (SAC-1293): carga alta e fila parada. Cumpre com SendMessage não-falho a qualquer sessão (o pedido de segurar
 # trabalho pesado) ou com o registro em card (por que não drenou). LIMITE DA v1: qualquer destinatário serve.
 # o registro do DRENAR é um COMENTÁRIO num card (`tm.sh comment.add <CARD>`): transição de estado não diz por que não
@@ -380,10 +399,6 @@ if _id_body:
     _DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\s+["\']?' + _id_body + r'(?![A-Za-z0-9_#./:-])'
 else:
     _DRAIN_NOTE_RE = r'tm\.sh\s+comment\.add\b'
-_READ_ONLY = ('grep', 'cat', 'sed', 'rg', 'echo')
-def _first_tok(cmd):
-    t = cmd.strip().split()
-    return os.path.basename(t[0]) if t else ''
 _any_note = any(n == 'Bash' and _i not in failed and _first_tok(cmd) not in _READ_ONLY and re.search(_DRAIN_NOTE_RE, cmd) for n, cmd, _i in tools)
 if drain:
     if not _id_body:
@@ -403,7 +418,8 @@ if offload:
     if not _offloaded:
         reasons.append(f'o pulso deste turno exigiu OFFLOAD do card {_ocard} para «{_olabel}» ({_oaddr}) e o turno não agiu: '
                        f'mande o card inteiro à rota (SendMessage para «{_oaddr}»), ou registre no card por que não '
-                       f'(`bash .claude/utils/task-manager/tm.sh comment.add {_ocard} "não fiz offload porque …"`)')
+                       f'(`bash .claude/utils/task-manager/tm.sh comment.add {_ocard} "não fiz offload porque …"`)'
+                       + ('. A recusa com prazo está gravada, mas sozinha não basta: falta esse comentário' if _mute(_ocard) else ''))
 if not reasons:
     sys.exit(0)
 

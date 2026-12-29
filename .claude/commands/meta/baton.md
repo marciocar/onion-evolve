@@ -165,7 +165,10 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    (ids)`. As outras sessões leem `recusados por outra sessão: <card> · recusado por <sessão> até <hora>: <motivo>`, e a que
    também é dona segue recebendo o card. Na batida calada saem só a contagem e os ids, e a linha só traz card do backlog
    pronto. O `--refuse` não confere se o id existe. O hook
-   aceita a recusa gravada no turno pela própria sessão, uma por card exigido, e o comentário no card segue obrigatório.
+   de fim de turno **não aceita a recusa sozinha (SAC-1732)**: cada card recusado no turno pede também o comentário nele
+   (`tm.sh comment.add <card> "não despacho porque …"`). Sem o comentário, o turno é barrado e a mensagem dá o comando que
+   falta. Vale para o DESPACHAR, a escada e o OFFLOAD. Comentário que falhou ou feito em outro card não conta. Continuam
+   bastando, sem recusa, o comentário no card e, no DESPACHAR, o agente aberto.
    Registro ilegível, linha torta ou com hora no futuro (mais de 60 s) é lacuna dita, e o card é ofertado; no registro com
    byte inválido, o `--refuse` separa o arquivo com outro nome, grava um novo e diz os dois.
    **O sha com uma recusa:** muda quando ela, ou o vencimento dela, muda a oferta, o DESPACHAR, a escada, o OFFLOAD, os épicos
