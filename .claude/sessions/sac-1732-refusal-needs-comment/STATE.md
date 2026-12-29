@@ -19,4 +19,4 @@ next_action: "Rodar a família inteira com a carga baixa, depois leitor isolado,
 blocked_by: none
 files_in_flight: []
 validate_with: "bash .claude/validation/lint-selftest.sh --families baton_stop_guard"
-last_checkpoint: 2026-12-29T12:49Z
+last_checkpoint: 2026-12-29T13:36Z
