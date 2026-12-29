@@ -3,18 +3,18 @@ branch: docs/parts-with-contract
 pr: pendente
 date: 2026-12-29
 reviewed_diff_sha256: pendente
-reviewed_head: d546e00d1734e960ca7f1be5b2a42bb1c32a75e5
-findings_total: 29
-findings_real: 29
+reviewed_head: b2e671001a4093079fc3cdd1a33b58ae79d0a24c
+findings_total: 31
+findings_real: 31
 findings_blocking: 7
 tokens: 0
 duration_min: 0
-findings_fixed: 27
+findings_fixed: 28
 verdict: FIXED
 elenxo: true
 elenxo_isolado: true
-reviewer: "agente separado de quem escreveu, em cinco leituras, com mandato de refutar"
-nota: "tokens e duration_min: 0 = não medidos. A última leitura cobriu os ajustes finais: cinco trocas de frase, a mudança do link com uma seção curta no contexto de design, e as projeções."
+reviewer: "agente separado de quem escreveu, em seis leituras, com mandato de refutar"
+nota: "tokens e duration_min: 0 = não medidos. A sexta leitura cobriu só a troca de dois links por referência em texto, depois que o gate os apontou como mortos no adotante. Ela achou dois pontos que não bloqueiam: o carimbo deste resíduo, curado aqui, e dois SYNTHESIS.md antigos que ainda dizem aberta uma decisão já selada no grafo, que ficam para o PR dos selos."
 ---
 
 # Passada adversarial: `docs/parts-with-contract`
