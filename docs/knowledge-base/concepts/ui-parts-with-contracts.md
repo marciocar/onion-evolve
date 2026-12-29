@@ -61,7 +61,7 @@ ações. O mapa envelhece logo, porque cita linhas de código: guarde-o como ret
 - Uma função decide **o que** a peça diz. Cada tamanho decide só **como caber**.
 - O tamanho menor corta do fim. Ele nunca troca a ordem.
 - Cada estado tem uma palavra só, na mesma cor, em todo lugar.
-- Se um painel pede uma opção que só ele usa, ele deve ter outra peça.
+- Se um painel pede uma aparência que só ele usa, ele deve ter outra peça. Ação diferente por papel não conta.
 
 ### 3. Escrever o contrato
 
@@ -78,7 +78,8 @@ ações. O mapa envelhece logo, porque cita linhas de código: guarde-o como ret
 | **Quem usa** | Que arquivos chamam a peça? |
 | **Versão** | Que número sobe quando um campo sai ou muda de sentido? |
 
-«Quem pode pedir» e «Sem suporte» entraram depois do desenho aprovado, e nenhuma conferência as cobre ainda.
+«Quem pode pedir» e «Sem suporte» entraram depois do desenho aprovado. Elas, «Eventos que chegam» e «Versão» ainda
+não têm conferência.
 
 Cada evento tem um nome, os dados que leva e **um só emissor**. Um contrato só com os dados de entrada não basta: a
 maior parte da divergência mora nos eventos e nos estados.
@@ -99,7 +100,7 @@ São quatro conferências:
    e a função a chamar.
 2. **O mesmo objeto diz o mesmo.** Um exemplo por estado passa por todos os tamanhos, e os campos em comum são iguais.
 3. **O contrato é verdadeiro.** Todo arquivo listado em «quem usa» chama a peça, e toda peça citada existe.
-4. **Ações e eventos cumprem o contrato.** Todo evento declarado é emitido por um só lugar, nenhum evento sai sem estar
+4. **Ações e eventos cumprem o contrato.** Todo evento que sai é emitido por um só lugar, nenhum evento sai sem estar
    na tabela, e toda ação que fica apagada tem o motivo. Um pedido sem leitura nova nunca vira «feito».
 
 As três primeiras já estavam no desenho aprovado. A quarta nasceu da revisão deste texto e **ainda não foi construída**.
@@ -178,7 +179,8 @@ O método não é invenção nossa. Ele junta práticas conhecidas.
 | O leitor só | fonte única da verdade | [Redux, três princípios](https://redux.js.org/understanding/thinking-in-redux/three-principles) |
 | O teste que protege o desenho | *architectural fitness function* (medida automática que diz se uma regra da arquitetura segue valendo) | [Thoughtworks Radar, 2018](https://www.thoughtworks.com/radar/techniques/architectural-fitness-function) |
 
-**O que é nosso:** só o nome «peças com contrato», **proposto** em 29/12/2026, que o maestro ainda não confirmou.
+**O que é nosso:** a escolha das linhas da tabela, a linha «Sem suporte» e o nome «peças com contrato», **proposto** em
+29/12/2026, que o maestro ainda não confirmou.
 «Catraca» é a tradução de *ratchet*, termo que outros times já usam.
 
 **O que as fontes não resolvem.** «Contrato de componente» não tem um padrão único: são artigos e guias de quem pratica.
@@ -192,7 +194,7 @@ partes disso:
 
 | Projeto | O que ele faz | O que levamos para o contrato |
 |---|---|---|
-| [A2UI](https://a2ui.org/specification/v1.0-evolution-guide/) | o agente descreve a tela em dados e só usa peças de um **catálogo**; na versão 1.0, o catálogo diz qual versão do protocolo segue e se cada função é chamada pelo programa que desenha, pelo agente ou pelos dois; outro campo exige um gesto da pessoa | a linha «quem pode pedir», adaptada para papéis |
+| [A2UI](https://a2ui.org/specification/v1.0-evolution-guide/) | o agente descreve a tela em dados e só usa peças de um **catálogo**; na versão 1.0, o catálogo diz qual versão do protocolo segue e se cada função é chamada pelo programa que desenha, pelo agente ou pelos dois; outro campo pode exigir um gesto da pessoa | a linha «quem pode pedir», adaptada para papéis |
 | [AG-UI](https://docs.ag-ui.com/concepts/events) | o estado chega inteiro ou em mudanças pequenas; se algo não bate, a tela pode pedir o estado inteiro de novo | a regra do leitor que relê |
 | [json-render](https://json-render.dev/docs/catalog) | cada peça do catálogo declara dados, encaixes e uma descrição; as ações têm lista própria | o contrato como dado que o programa confere |
 | [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) | a tela roda isolada dentro da conversa; ela pede a ação, e quem hospeda controla o que é permitido | pedir não é fazer: a peça pede, outro decide |
@@ -262,4 +264,4 @@ não achamos projeto que já teste os **eventos**; Vora, na tabela acima, propõ
 - [Linguagem Simples por superfície](plain-language-by-surface.md): a palavra que a pessoa lê na tela
 - [Catraca de decisões](decision-ratchet-doctrine.md): quem decide cada ato que um botão pede
 - [Projeção em cena](scene-projection.md): a cena 3D que lê os dados da casa
-- [Comandos de design](../../../.claude/commands/design/README.md): cores e identidade, que alimentam a peça
+- [Contexto de design](../../design-context/index.md): cores e identidade, que alimentam a peça
