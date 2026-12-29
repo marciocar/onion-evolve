@@ -2,8 +2,7 @@
 branch: fix/sac-1732-refusal-needs-comment
 pr: 2072
 date: 2026-12-29
-reviewed_diff_sha256: f536d8946702b98315756ae61909bb5ca6ec5f9b31eb5e1af3d9dfd1dea63728
-reviewed_code_sha256: bd4cbb8f4b2615d52e014d27f373dc9c82230edcb7966fc59b6d39578d4e5cb3
+reviewed_diff_sha256: pendente
 reviewed_head: 7d7b6bbf7bc72afb2ca468ecad4929fb8ac90081
 findings_total: 15
 findings_real: 15
