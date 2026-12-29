@@ -68,6 +68,8 @@ ações. O mapa envelhece logo, porque cita linhas de código: guarde-o como ret
 | **Ações** | O que a pessoa pode pedir aqui? Quando o botão fica apagado, qual é o motivo? |
 | **Eventos que saem** | O que a peça avisa aos outros? |
 | **Eventos que chegam** | O que faz a peça mudar? |
+| **Quem pode pedir** | Cada ação é só da pessoa, só do agente ou dos dois? |
+| **Sem suporte** | O que aparece onde a peça não pode ser desenhada? No mínimo, um texto |
 | **Quem usa** | Que arquivos chamam a peça? |
 | **Versão** | Que número sobe quando um campo sai ou muda de sentido? |
 
@@ -77,7 +79,7 @@ maior parte da divergência mora nos eventos e nos estados.
 ### 4. Ter um leitor só
 
 Sem isso, cada painel relê na sua hora, e a tela discorda de si mesma. Com um leitor só, a mudança chega a todos os
-tamanhos na mesma leitura.
+tamanhos na mesma leitura. Se um aviso se perder, o leitor relê tudo em vez de tentar adivinhar.
 
 **A regra do «feito».** Pedir não é fazer. A tela só diz «feito» quando uma leitura nova mostra a mudança. Antes disso,
 diz o que sabe: pedido enviado, recebido, aceito, recusado ou vencido.
@@ -128,7 +130,8 @@ order:
     ready: pronto
     unknown: sem medida
   actions:
-    cancel: { sizes: [page], disabled_when: preparing, reason: o preparo já começou }
+    cancel: { sizes: [page], who: person, disabled_when: preparing, reason: o preparo já começou }
+  fallback: "Pedido {number}: {state}"
   emits: [order.open, order.cancel_requested]
   reacts_to: [order.changed, order.cancel_answered]
   users: [board.js, counter-list.js, order-page.js]
@@ -156,7 +159,30 @@ confirmou. «Catraca», para a lista que só encolhe, já é da casa. O resto us
 **O que as fontes não resolvem.** «Contrato de componente» não tem um padrão único: são artigos e guias de quem pratica.
 A tabela do passo 3 é a nossa escolha.
 
-## 👥 O que a comunidade faz (consulta de 29/12/2026)
+## 🖼️ Quando a peça vive numa interface rica
+
+Interface rica é a que mostra painel, botão e formulário dentro de uma conversa ou de uma cena, às vezes montada por um
+agente de IA. Ali o contrato vale mais ainda: quem monta a tela não é só uma pessoa. Quatro projetos abertos já resolvem
+partes disso:
+
+| Projeto | O que ele faz | O que levamos para o contrato |
+|---|---|---|
+| [A2UI](https://a2ui.org/specification/v1.0-evolution-guide/) | o agente descreve a tela em dados e só usa peças de um **catálogo**; a versão 1.0 exige número de versão no catálogo e diz **quem pode chamar** cada função | as linhas «quem pode pedir» e «versão» |
+| [AG-UI](https://docs.ag-ui.com/concepts/events) | o estado chega inteiro ou em mudanças pequenas; se algo não bate, a tela pede o estado inteiro de novo | a regra do leitor que relê |
+| [json-render](https://json-render.dev/docs/catalog) | cada peça do catálogo declara dados, encaixes e uma descrição; as ações têm lista própria | o contrato como dado que o programa confere |
+| [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) | a tela roda isolada dentro da conversa; ela pede a ação, e quem hospeda controla o que é permitido | pedir não é fazer: a peça pede, outro decide |
+
+**A regra para agentes:** o agente escolhe peças do catálogo e preenche os dados. Ele não inventa peça, cor nem palavra.
+Pedido feito pela tela não vira autorização sozinho.
+
+**O que não adotamos:** nenhuma dessas ferramentas entra por causa deste método. Copiamos as ideias. Adotar uma delas é
+outra decisão, com o próprio estudo.
+
+O que a casa já tinha estudado: [a interface inteligente e o MCP
+Apps](../../evolution/dissect/intelligent-ui-2026-10/SYNTHESIS.md) (outubro de 2026) e [a interface de
+orquestração](../../evolution/research/orchestration-interface-2026-12/SYNTHESIS.md) (dezembro de 2026).
+
+## 👥 O que a comunidade faz (consulta de 29/12/2026, 00h23 UTC)
 
 Consultamos Hacker News, GitHub e Lobsters, com foco nos últimos 30 dias, e a busca na web. No GitHub lemos os pedidos
 citados; do restante, só os títulos.
@@ -170,10 +196,19 @@ citados; do restante, só os títulos.
 
 **O que isso confirma:** o teste com lista que só encolhe já é prática de outros times, não ideia nossa.
 
-**O que não achamos:** debate. As duas publicações de dezembro que abrimos no Hacker News, Systomic e
-[Astryx](https://news.ycombinator.com/item?id=51076046), tinham 2 pontos e nenhum comentário, e o Lobsters não trouxe
-nada. Não achamos crítica direta ao método, nem outro projeto que ponha os **eventos** no teste. Ausência de crítica não
-é prova de que funciona.
+**O que as pessoas sentem agora.** A conversa mais movimentada que achamos em dezembro foi sobre [uma proposta de desenho
+para o KDE](https://news.ycombinator.com/item?id=51046184), de 25/12, com 192 comentários. A falta de consistência entre
+os aplicativos volta várias vezes. [Uma pessoa](https://news.ycombinator.com/item?id=51059216) descreve o mesmo problema
+que deu origem a este método: às vezes há uma barra, às vezes um menu, às vezes os dois, e não se sabe o que está onde.
+
+**Regra escrita não segura sozinha.** Em 28/12, [outra pessoa](https://news.ycombinator.com/item?id=51095519) contou que
+o modelo de IA ignora as instruções dos arquivos de desenho dela, mesmo em versões novas. É um relato só, mas explica por
+que o passo 5 é um teste, e não um texto.
+
+**O que não achamos:** debate sobre o método em si. As publicações de dezembro sobre ferramentas, como Systomic,
+[Astryx](https://news.ycombinator.com/item?id=51076046) e [AG-UI](https://news.ycombinator.com/item?id=50746304), tinham
+no máximo 2 pontos e nenhum comentário. O Lobsters não trouxe nada do tema, e a busca não devolveu nada do Reddit. Também
+não achamos outro projeto que ponha os **eventos** no teste. Ausência de crítica não é prova de que funciona.
 
 **O aviso que veio junto:** regra que acusa o que é aceitável faz as pessoas desligarem a conferência
 ([Ravi Rawal, outubro de 2026](https://guibai.dev/a/7701902591035605030/en/)). Comece por poucas regras certas.

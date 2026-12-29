@@ -7,8 +7,8 @@ meta:
   baseline: "2026-12-29"
   review_after: "2027-01-29"
   purpose: "Guardar a decisão do maestro de mapear as peças de tela e dar contrato a elas, as fontes de mercado e o que falta provar em uso."
-  note: "TETO, declarado: 5 nós."
-  # ═══ TETO: 5 NÓS ═══
+  note: "TETO, declarado: 6 nós."
+  # ═══ TETO: 6 NÓS ═══
 nodes:
   - id: E_UI_PARTS_DRIFT_MAPPED_1228
     node_type: evidence
@@ -52,11 +52,27 @@ nodes:
     verified_at: "2026-12-29"
     verified_against: "community-peek.sh em cinco consultas (HN, GitHub e Lobsters, HTTP 200) e leitura dos PRs do AutoGPT, do Regent e do Lalia pelo gh, em 2026-12-29"
     label: "A comunidade já usa teste de desenho com lista que só encolhe: o AutoGPT guardou cerca de 9.000 casos antigos por arquivo e depois apagou as peças velhas."
-    narrative: "Consulta pedida pelo maestro. O Lalia, de 28/12/2026 e ainda aberto, deixa passar 101 achados antigos e trava os novos. Lacuna: sem debate no Hacker News nem no Lobsters, sem crítica direta e sem outro projeto que teste eventos. Ausência de crítica não é prova."
+    narrative: "Consulta pedida pelo maestro. O Lalia, de 28/12/2026 e ainda aberto, deixa passar 101 achados antigos e trava os novos. No Hacker News, a proposta do KDE (25/12, 192 comentários) traz a queixa da inconsistência entre aplicativos, e um relato de 28/12 diz que o modelo ignora a regra só escrita. Lacuna: sem debate sobre o método, nada do Lobsters nem do Reddit, e nenhum outro projeto que teste eventos. Ausência de crítica não é prova."
     provenance:
       source: "GitHub, Hacker News e Lobsters"
       locator: "https://github.com/Significant-Gravitas/AutoGPT/pull/16394 ; https://github.com/Significant-Gravitas/AutoGPT/pull/16411 ; https://github.com/pickforge/lalia/pull/179"
       method: "measurement: consulta às APIs públicas e leitura do corpo dos PRs"
+      locality: "web"
+  - id: E_UI_PARTS_RICH_INTERFACES_1229
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-29"
+    verified_against: "leitura em 2026-12-29 do guia da versão 1.0 do A2UI, da página de eventos do AG-UI, do catálogo do json-render e da visão geral do MCP Apps"
+    label: "Os projetos de interface rica já usam contrato: catálogo com versão e quem pode chamar (A2UI), estado que se relê quando não bate (AG-UI), peça como dado (json-render), tela que pede e hospedeiro que decide (MCP Apps)."
+    narrative: "Pedido do maestro: «pesquise junto ou use o que temos de interfaces ricas também». Reusa a dissecação intelligent-ui-2026-10 e a pesquisa orchestration-interface-2026-12. Entram no contrato três ideias: quem pode pedir, texto quando não há suporte e releitura. Nenhuma ferramenta é adotada por este nó."
+    provenance:
+      source: "documentação pública dos quatro projetos"
+      locator: "https://a2ui.org/specification/v1.0-evolution-guide/ ; https://docs.ag-ui.com/concepts/events ; https://json-render.dev/docs/catalog ; https://modelcontextprotocol.io/extensions/apps/overview"
+      method: "reading: WebFetch das quatro páginas"
       locality: "web"
   - id: D_UI_PARTS_CONTRACT_METHOD_1229
     node_type: decision
@@ -98,6 +114,9 @@ edges:
     edge_type: TRACES_TO
   - from: D_UI_PARTS_CONTRACT_METHOD_1229
     to: E_UI_PARTS_COMMUNITY_1229
+    edge_type: TRACES_TO
+  - from: D_UI_PARTS_CONTRACT_METHOD_1229
+    to: E_UI_PARTS_RICH_INTERFACES_1229
     edge_type: TRACES_TO
   - from: Q_UI_PARTS_FIRST_USE_1229
     to: D_UI_PARTS_CONTRACT_METHOD_1229
