@@ -265,4 +265,4 @@ não achamos projeto que já teste os **eventos**; Vora, na tabela acima, propõ
 - [Linguagem Simples por superfície](plain-language-by-surface.md): a palavra que a pessoa lê na tela
 - [Catraca de decisões](decision-ratchet-doctrine.md): quem decide cada ato que um botão pede
 - [Projeção em cena](scene-projection.md): a cena 3D que lê os dados da casa
-- [Contexto de design](../../design-context/index.md): cores e identidade, que alimentam a peça
+- Contexto de design (`docs/design-context/`, a pasta que cada casa escreve para si): cores e identidade, que alimentam a peça
