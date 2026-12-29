@@ -4,15 +4,15 @@ pr: pendente
 date: 2026-12-29
 reviewed_diff_sha256: pendente
 reviewed_head: 62a29a752003493f589c61c70ad1ca8a70522c25
-findings_total: 6
-findings_real: 6
+findings_total: 7
+findings_real: 7
 findings_blocking: 1
 tokens: 0
 duration_min: 0
-findings_fixed: 6
+findings_fixed: 7
 verdict: FIXED
 elenxo: true
-reviewer: "três leituras isoladas, com mandato de refutar"
+reviewer: "quatro leituras isoladas, com mandato de refutar"
 nota: "tokens e duration_min: 0 = não medidos. A cura do sexto achado foi medida por quem escreveu; a leitura tinha medido a mesma troca numa sonda."
 ---
 
@@ -30,10 +30,11 @@ O pedido feito pela ficha do card leva o card, a ação e o aceite no sinal. A c
 4. A lista tirava só o autor da resposta. Curado: sai apenas o que está na lista fechada de campos.
 5. Tirar `refs` da lista fechada não reprovava nenhum caso. Curado: o caso exige o aceite e a referência, e o mutante correspondente morre por ele.
 6. **(blocking)** A primeira versão do caso do item 5 gravava a referência na forma da linha de comando, que o registro recusa, e reprovava com o código certo. Curado: a forma do registro.
+7. O código novo da prioridade repetia uma linha que servia de âncora a um mutante, e ele deixou de se aplicar. Curado: cada âncora tem o seu contexto.
 
 ## Mutantes
 
-A família `session_signal` passou inteira na cabeça lida: 165 passaram, 0 falharam. A família `scene` também: 609 passaram, 0 falharam. As duas rodaram em outra máquina, num checkout limpo.
+A família `session_signal` passou inteira na cabeça lida: 165 passaram, 0 falharam. A família `scene` também: 609 passaram, 0 falharam. A `task_manager_kg` passou com 23 casos e 60 mutantes. Rodaram em outra máquina, num checkout limpo.
 
 ## Limites declarados
 
