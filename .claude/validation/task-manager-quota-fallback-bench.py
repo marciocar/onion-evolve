@@ -14,6 +14,7 @@ Três partes, no molde das bancadas do task manager: CASOS, todos numa CÓPIA LI
 mesma cópia e no python3 aquecido, que têm de sair verdes; MUTANTES, no aquecido, cada um reverte UMA cura e exige que o caso dela reprove. `--demo` imprime uma execução de ponta a ponta e sai.
 Saída: `ok   …` por verde, `FALHA (n):` com `- …`; última linha com as contagens; rc 0 ou 1.
 """
+import ast
 import atexit
 import concurrent.futures
 import contextlib
@@ -26,6 +27,7 @@ import importlib.util
 import json
 import marshal
 import os
+import pathlib
 import re
 import select
 import shlex
@@ -508,10 +510,55 @@ def build_tree(dst):
     os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
     shutil.copy2(os.path.join(TM_DIR, RULE), os.path.join(tm, RULE))
     shutil.copy2(os.path.join(ROOT, ".claude", "utils", "kg", "yaml_text.py"), os.path.join(dst, ".claude", "utils", "kg"))
+    os.makedirs(os.path.join(dst, "ops"))
+    shutil.copy2(os.path.join(ROOT, "ops", "backlog-brake-owners.txt"), os.path.join(dst, "ops"))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
     os.symlink(os.path.join(ROOT, "vendor", "kg-ssot", "tools"), os.path.join(dst, "vendor", "kg-ssot", "tools"))
     os.symlink(os.path.join(ROOT, ".claude", "validation"), os.path.join(dst, ".claude", "validation"))
     return tm
+
+
+def cited(path):
+    """Os caminhos que um script monta a partir do HERE dele: `HERE / "x"`, os.path.join(HERE, "x"), "${HERE}/x" no shell."""
+    here = pathlib.Path(path).resolve().parent
+    with open(path, encoding="utf-8") as fh:
+        text = fh.read()
+    if path.endswith(".sh"):
+        return {here / m for m in re.findall(r"\$\{HERE\}/([\w./-]+)(?=[\"'\s])", text)}
+    known, tree = {"HERE": here}, ast.parse(text)
+
+    def at(n):
+        if isinstance(n, ast.Name):
+            return known.get(n.id)
+        if isinstance(n, ast.Attribute):
+            v = at(n.value) if n.attr == "parent" else None
+            return v and v.parent
+        if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Attribute) and n.value.attr == "parents" and isinstance(n.slice, ast.Constant):
+            v = at(n.value.value)
+            return v and v.parents[n.slice.value]
+        if isinstance(n, ast.BinOp) and isinstance(n.op, ast.Div) and isinstance(n.right, ast.Constant):
+            v = at(n.left)
+            return v and v / n.right.value
+        if isinstance(n, ast.Call) and n.args and all(isinstance(a, ast.Constant) for a in n.args[1:]):
+            v, name = at(n.args[0]), ast.unparse(n.func)
+            if v and name in ("os.path.join", "os.path.normpath", "os.path.realpath", "os.path.abspath", "str"):
+                return pathlib.Path(os.path.normpath(os.path.join(v, *(a.value for a in n.args[1:]))))
+        return None
+
+    for s in tree.body:
+        if isinstance(s, ast.Assign) and isinstance(s.targets[0], ast.Name) and s.targets[0].id != "HERE" and at(s.value):
+            known[s.targets[0].id] = at(s.value)
+    return {v for v in map(at, ast.walk(tree)) if v}
+
+
+def missing_cited(tree):
+    """(citados, faltam): o que os scripts da cópia citam por HERE, e o que a árvore real tem e a cópia não."""
+    tree, seen = os.path.realpath(tree), set()
+    for home, _, names in os.walk(os.path.join(tree, ".claude", "utils")):
+        for n in names:
+            if n.endswith((".py", ".sh")):
+                seen |= {os.path.relpath(p, tree) for p in cited(os.path.join(home, n))}
+    return seen, sorted(p for p in seen if os.path.exists(os.path.join(ROOT, p)) and not os.path.exists(os.path.join(tree, p)))
 
 
 class World:
@@ -1590,19 +1637,28 @@ def c_push_not_json(tm=None):
     fake = os.path.join(w.repo, "torto.py")
     with open(fake, "w", encoding="utf-8") as fh:
         fh.write("print('isto nao e json')\n")
-    sys.path.insert(0, TM_DIR)
-    try:
-        spec = importlib.util.spec_from_file_location("qf_bench", os.path.join(tm or TM_DIR, "quota-fallback.py"))
-        qf = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(qf)
-    finally:
-        sys.path.pop(0)
-    try:
-        qf.push(qf.Remote("linear", "py", fake), "item.read", "SAC-1")
-    except qf.Fail as exc:
-        need("não é JSON" in str(exc), f"a falha não nomeia a resposta torta: {exc}")
-    else:
-        raise AssertionError("resposta não-JSON passou como sucesso")
+    probe = os.path.join(w.repo, "sonda.py")      # num python3 à parte: nesta bancada, um import que falta passaria escondido
+    with open(probe, "w", encoding="utf-8") as fh:
+        fh.write(PUSH_PROBE)
+    p = subprocess.run(["python3", "-I", "-B", probe, os.path.join(tm or TM_DIR, "quota-fallback.py"), fake], capture_output=True, text=True, timeout=60)
+    need("passou como sucesso" not in p.stdout, "resposta não-JSON passou como sucesso")
+    need(p.returncode == 0 and "não é JSON" in p.stdout, f"a falha não nomeia a resposta torta: rc {p.returncode} {(p.stdout + p.stderr)[-300:]}")
+
+
+PUSH_PROBE = """import os, sys
+path, fake = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(path))
+qf = sys.modules["qf"] = type(sys)("qf")
+qf.__file__ = path
+with open(path, encoding="utf-8") as fh:
+    exec(compile(fh.read(), path, "exec"), qf.__dict__)
+try:
+    qf.push(qf.Remote("linear", "py", fake), "item.read", "SAC-1")
+except qf.Fail as e:
+    print("Fail:", e)
+else:
+    print("passou como sucesso")
+"""
 
 
 def c_link_kg_provider(tm=None):
@@ -2198,6 +2254,15 @@ def report(pool, warm):
     t0 = time.monotonic()
     # CASOS: os 71, um a um, no python3 real e na cópia limpa, que tem os mesmos bytes da árvore real.
     clean = build_tree(os.path.join(SCRATCH, "clean"))
+    seen, gone = missing_cited(os.path.join(SCRATCH, "clean"))
+    if gone:
+        fails.append(f"a cópia não tem o que o código cita por HERE; some ao build_tree: {', '.join(gone)}")
+    short = build_tree(os.path.join(SCRATCH, "short"))       # a prova de que a conferência vê a falta, no python e no shell
+    for n in ("work_now.py", "card-node.py", "env-check.sh"):
+        os.remove(os.path.join(short, n))
+    hole = missing_cited(os.path.join(SCRATCH, "short"))[1]
+    if [os.path.basename(p) for p in hole] != ["card-node.py", "env-check.sh", "work_now.py"]:
+        fails.append(f"a conferência dos citados não viu os três arquivos tirados da cópia: {hole}")
     lost = pool.submit(judge, "lost-import", *LOST_IMPORT[:3], by_key[LOST_IMPORT[3]])
     done = dict(zip(by_key, pool.map(lambda k: timed(by_key[k], clean), by_key)))
     found, msg = lost.result()
