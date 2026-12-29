@@ -207,9 +207,10 @@ Pedido feito pela tela não vira autorização sozinho.
 **O que não adotamos:** nenhuma dessas ferramentas entra por causa deste método. Copiamos as ideias. Adotar uma delas é
 outra decisão, com o próprio estudo.
 
-O que a casa já tinha estudado: [a interface inteligente e o MCP
-Apps](../../evolution/dissect/intelligent-ui-2026-10/SYNTHESIS.md) (core-only) (outubro de 2026) e [a interface de
-orquestração](../../evolution/research/orchestration-interface-2026-12/SYNTHESIS.md) (core-only) (dezembro de 2026).
+O que a casa já tinha estudado, em dois registros que ficam só no repositório do núcleo: a dissecação da interface
+inteligente e do MCP Apps, de outubro de 2026 (`intelligent-ui-2026-10`), que recomendou aproveitar o mecanismo aberto e
+não copiar o produto; e a pesquisa da interface de orquestração, de dezembro de 2026 (`orchestration-interface-2026-12`),
+que recomendou uma fila do que espera a pessoa como vista principal.
 
 ## 👥 O que a comunidade faz (consulta de 29/12/2026, 00h23 UTC)
 
