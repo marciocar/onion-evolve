@@ -1,9 +1,8 @@
 ---
 branch: feat/sac-1723-card-request-fields
-pr: pendente
+pr: 2073
 date: 2026-12-29
-reviewed_diff_sha256: cfe3cb25444020bd23c045976ce62e3d2dc76a498fb28320d47eac149b169425
-reviewed_code_sha256: 866bd3a6f1e299c851e6ecfd3421d8967b3c125f1cc8f5a539a33ee6d3b5e855
+reviewed_diff_sha256: pendente
 reviewed_head: 70b6833da049f33e1c7a876d521c813e9ac56b26
 findings_total: 7
 findings_real: 7
@@ -13,6 +12,7 @@ duration_min: 0
 findings_fixed: 7
 verdict: FIXED
 elenxo: true
+elenxo_isolado: true
 reviewer: "cinco leituras isoladas, com mandato de refutar"
 nota: "tokens e duration_min: 0 = não medidos. A última leitura cobriu o encaixe com a rota das previsões e a cura do sétimo achado."
 ---
