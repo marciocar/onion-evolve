@@ -62655,7 +62655,7 @@ flags@@@utils/task-manager/tm.sh@@@      --*) shift; [ $# -eq 0 ] || shift ;;@@@
 free@@@utils/task-manager/tm.sh@@@  [ "${calm}" -eq 0 ] || return 0@@@  :
 free@@@utils/task-manager/tm.sh@@@    canceled|cancelled|@@@
 free@@@utils/task-manager/tm.sh@@@  shopt -s nocasematch@@@  :
-alias@@@validation/engineer-cycle.sh@@@        except FileNotFoundError: continue@@@        except FileNotFoundError: why = 'ausente'
+alias@@@validation/engineer-cycle.sh@@@            if q == os.path.dirname(q): continue@@@            if False: continue
 closed@@@validation/engineer-cycle.sh@@@        if owed:@@@        if True:
 nomotor@@@utils/task-manager/tm.sh@@@  [ -f "${cycle}" ] || return 0@@@  :
 advance@@@validation/engineer-cycle.sh@@@TM_CYCLE_ADVANCE=args[1])@@@TM_CYCLE_ADVANCED=args[1])
@@ -92001,6 +92001,7 @@ open(sys.argv[1], "w", encoding="utf-8").write(s.replace(a, r))' "${sb}/mut/scen
     else record_fail "scene_work: (MUT) ${kw_c}" "o mutante quebrou em vez de reprovar: $(_emit "${out}" | tail -1)"; fi
   done <<'KW'
 list-all~scene_work.py~    for c in every + fresh:   # a lista~    for c in every + (local["cards"] if local else []):   # a lista
+list-stage~scene_work.py~    if state.get("closed_early") is not None:~    if False:
 list-all~scene_work.py~    for c in every + fresh:   # a lista~    for c in every:   # a lista
 list-all~scene_work.py~ else c["lane"] or "waiting",~ else c["lane"] or "ready",
 list-all~scene_work.py~            rows.setdefault(card_key(c["ref"], core.repo), c)~            rows[card_key(c["ref"], core.repo)] = c
