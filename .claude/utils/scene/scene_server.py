@@ -46,9 +46,11 @@ Garantias (cada uma tem um caso em run_scene_selftests):
     rede. Como a de cima, só existe com --operator; com a sig igual, sai {"same": true, "age_s": N, "ages": {posto: N}}.
   - /api/work/forecasts[?sig=<rev>] (KG-vps-867) traz as previsões de entrega dadas ao maestro, do registro local do scene_forecasts.py. Só com
     --operator, como as duas de cima; com a sig igual, sai {"same": true, "as_of": hora}.
+  - /api/work/requests?card=<ref> (SAC-1723) traz os pedidos mandados à sessão sobre um card, do registro dos sinais desta máquina
+    (session_signal.py list): estado, ação e resposta, nunca o texto do recado. Só lê. Card fora da forma, ausente ou repetido: 400. Só com --operator.
 
 Rotas: / e /index.html (visor 2D), /3d (visor 3D, cai em /?3d=no-webgl sem WebGL), /index3d.html (301 para /3d), /scene.js, /scene-core.js, /scene3d.js,
-/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards, /api/work/deliveries e /api/work/forecasts (só com --operator); qualquer outro caminho dá 404.
+/scene.css, /api/scene (salas, estações, estados, títulos dos atores), /api/state, /api/work/cards, /api/work/deliveries, /api/work/forecasts e /api/work/requests (só com --operator); qualquer outro caminho dá 404.
 """
 import gzip
 import hashlib
@@ -120,7 +122,7 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
     if work_reader:
         work_reader.provider = scene_work.provider_id(work_reader.core)
         work_reader.sessions = live_reader   # o card declarado só conta com a sessão viva: as mesmas listas, sem outra leitura
-    last_live = [None]
+    last_live, asked = [None], [None]   # asked: os sinais já lidos, para a rota dos pedidos só reler o que mudou
     memory, lock = {}, threading.Lock()   # quem o discover já viu (SAC-1513): só neste processo
 
     def scene_json(result):
@@ -328,6 +330,16 @@ def make_handler(scene, tsv_path, port, census=None, operator=False, demo=False,
                 payload = scene_forecasts.forecasts()
                 if urllib.parse.parse_qs(url.query).get("sig", [""])[0] == payload["rev"]:
                     payload = {"same": True, "as_of": payload["as_of"]}
+                return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
+            if url.path == "/api/work/requests" and work_reader:
+                import session_signal   # só aqui: sem --operator, nem o módulo que lê os sinais é carregado
+                refs = urllib.parse.parse_qs(url.query, keep_blank_values=True).get("card", [])   # card= vazio também conta
+                if len(refs) != 1:
+                    return self._send(400, b'{"error":"exactly one card"}', "application/json")
+                try:
+                    payload, asked[0] = session_signal.card_requests(refs[0], asked[0])
+                except session_signal.Fail as exc:
+                    return self._send(400 if exc.rc == 2 else 500, _json_bytes({"error": "bad card" if exc.rc == 2 else "request registry unreadable"}), "application/json")
                 return self._send(200, _json_bytes(payload), "application/json; charset=utf-8")
             return self._send(404, b'{"error":"not found"}', "application/json")
 

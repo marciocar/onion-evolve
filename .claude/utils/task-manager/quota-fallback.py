@@ -534,6 +534,9 @@ def on_local_card(local, remote, verb, args):
                 raise Fail(f"{key} ainda não subiu ao provider, e o sync não leva story points: rode `tm.sh sync` e "
                            "grave os pontos no id remoto. Enquanto o provider não tem espaço, anote os pontos na descrição "
                            f"(`tm.sh item.update {key} --description \"...\"`), que sobe com o card; nada gravado", 2)
+            if verb == "priority.set" and entry and entry.get("status") == "sending":   # a retomada (catch_up) só compara FIELDS (SAC-1723)
+                raise Fail(f"{key} tem um envio sem confirmação, e a retomada dele não leva a prioridade: rode `tm.sh sync` e "
+                           "mude a prioridade no id remoto; nada gravado", 2)
             out = local.kg(verb, *args)
             emit({**out, "local": True, "pending_sync": True} if isinstance(out, dict) else out)
             return 0

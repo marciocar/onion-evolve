@@ -71,6 +71,7 @@ validateTaskId(id)           → tm.sh id.validate <id>
 createLink(from, to, type)   → tm.sh link.create KG-n <KG-n|ID de fora> [--type relates|blocks|blocked_by|duplicates]  (KG-63)
 setAssignee(id, person)      → tm.sh assignee.set KG-n <pessoa> | --clear   (x_task.assignee, texto livre)
 getAssignees(id?)            → tm.sh assignee.list [KG-n]   (sem id: as pessoas citadas nos cards)
+setPriority (priority)       → tm.sh priority.set KG-n <0-4|none|urgent|high|normal|low> [--expected-sha256 SHA]   (x_task.priority, SAC-1723)
 setStoryPoints (storyPoints) → tm.sh estimate.points KG-n <pontos> | --clear   (x_task.estimate, SAC-1592)
 getStoryPoints (storyPoints) → tm.sh estimate.points_read KG-n   (também em `estimate` no item.read, no item.list e no hierarchy.subtask_list)
 addWatcher(id, person)       → tm.sh watcher.add KG-n <pessoa>   (x_task.watchers[], idempotente)
@@ -98,11 +99,14 @@ Story points (SAC-1592): inteiro de 0 a 999999. Negativo, texto, decimal ou vazi
 escala de time, então `scale` sai `null` (no Linear ela vem do time). O card que espera subir ao provider remoto
 (`quota-fallback.py`) recusa `estimate.points` com rc 2: o sync não leva pontos, e aceitar os perderia em silêncio.
 
+Prioridade (SAC-1723): 0 sem, 1 urgente, 2 alta, 3 normal, 4 baixa, ou o nome em inglês. No card que espera subir ela vale na hora e
+sobe com ele. Só o card com envio começado e sem confirmação recusa (rc 2): a retomada do sync não compara prioridade.
+
 ## Concorrência
 
 - `item.create`, `hierarchy.subtask_create` e `comment.add` relêem e tentam de novo no conflito: não dependem do que
   o outro escreveu.
-- `status.transition`, `item.update` e `estimate.points` **não** tentam de novo: gravam com o sha lido (ou o `--expected-sha256` do
+- `status.transition`, `item.update`, `priority.set` e `estimate.points` **não** tentam de novo: gravam com o sha lido (ou o `--expected-sha256` do
   chamador). No conflito saem rc 1 com `reason: conflict` e `head_sha256` no stdout, e quem chamou relê e decide.
 
 ## Fora desta fatia
@@ -134,5 +138,6 @@ SAC-853 (kg-ssot 4.66.1). A bancada `.claude/validation/task-manager-kg-bench.py
 - MEDIDO AO VIVO 2026-12-08 watcher.add: `watcher.add KG-1 bia@example.com` gravou o seguidor; a 2ª chamada devolveu `unchanged`.
 - MEDIDO AO VIVO 2026-12-08 assignee.unassigned: com KG-1 sem responsável, TSV com cabeçalho e KG-1, rc 3; com todos atribuídos, só o cabeçalho e rc 0; `--format xml` rc 2.
 - MEDIDO AO VIVO 2026-12-08 item.create --assignee --requester: KG-2 nasceu com `x_task.assignee`, `requester` e o solicitante em `watchers`, e o grafo passa no kg_validate (rc 0); sem `--assignee` avisou em stderr; com `TM_ASSIGNEE_GUARD=refuse` saiu rc 2 sem gravar (o card seguinte nasceu KG-2).
+- MEDIDO AO VIVO 2026-12-28 priority.set: (SAC-1723, armazém em diretório temporário) `tm.sh priority.set KG-1 urgent` gravou x_task.priority 1, e o `item.read --lean` devolveu 1; `alta` e `7` saíram rc 2, e repetir `1` devolveu rc 0, os três com o sha do arquivo igual.
 - MEDIDO AO VIVO 2026-12-25 estimate.points: (SAC-1592, armazém em diretório temporário) `tm.sh estimate.points KG-2 5` gravou x_task.estimate e devolveu `previous` null; o grafo passa no kg_validate (rc 0); `-3`, `tres`, vazio, `1.5` e `1000000` saíram rc 2 com o sha do arquivo igual; `--clear` tirou o campo.
 - MEDIDO AO VIVO 2026-12-25 estimate.points_read: `tm.sh estimate.points_read KG-2` devolveu 5, e o mesmo valor veio na lista de subtarefas do `item.read KG-1` e do `hierarchy.subtask_list KG-1`; o TSV montado dela deu 62% por story points no progress.sh.
