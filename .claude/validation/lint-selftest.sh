@@ -92930,6 +92930,7 @@ run_session_signal_selftests() {
                 'if ext != ".json" or not ID_RE.fullmatch(sig_id):|if ext != ".json":|list: o arquivo .json que não é registro' \
                 'if refs else {}), **({"verdict": a.verdict} if a.verdict else {})}|if refs else {}), "verdict": a.verdict or "accepted"}|resposta sem --verdict' \
                 'row[part] = {k: row[part][k] for k in fields if k in row[part]}|pass|list: da resposta e do answer' \
+                '("text", "at", "verdict", "refs")|("text", "at", "verdict")|list: da resposta e do answer' \
                 '"answer": ("closed", "choice", "refused", "at")}|}|list: da resposta e do answer')
   mkdir "${tmp}/base"
   ( _rc=0; TMPDIR="${tmp}/base" LC_ALL=C python3 -I "${helper}" --selftest > "${tmp}/base/out" 2>&1 || _rc=$?; printf '%s' "${_rc}" > "${tmp}/base/rc" ) &
