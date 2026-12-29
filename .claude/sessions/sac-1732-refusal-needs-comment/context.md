@@ -1,11 +1,16 @@
 # SAC-1732: a recusa com prazo volta a exigir o motivo no card
 
 Por quê: `baton-pulse.sh --refuse <card>` sozinho deixava o turno acabar, e o motivo não chegava ao card.
-Resultado: cada card recusado no turno pede também o comentário nele. Sem o comentário, o fim de turno é barrado e a
-mensagem dá o comando que falta. Vale para o DESPACHAR, a escada e o OFFLOAD.
-Continua igual: comentário no card sem recusa, agente aberto (DESPACHAR), mensagem à par e sessão aberta (escada).
-Limites: comentário de outro card que cite este id no texto conta; rodar o pulso de novo depois da recusa regrava o
-carimbo sem o card, e aí a barra não o cobra.
+Resultado: toda recusa gravada pela sessão no turno pede o comentário no próprio card, haja ou não agente aberto e esteja
+ou não o card no carimbo do pulso. Sem ele, o fim de turno é barrado e a mensagem dá o comando que falta.
+Continua igual, sem recusa: comentário no card, agente aberto (DESPACHAR), mensagem à par e sessão aberta (escada).
+Nó do grafo (D_ADV) não é card: a recusa basta. O ID_OK também aceita esse id, então a separação é pela forma do id.
+
+Limites declarados:
+- Conta o comentário de outro card que cite o id recusado no mesmo comando.
+- Conta o texto só citado que imita o comando, como um heredoc que grava um arquivo.
+- Não conta o id montado no laço (`SAC-$n`) nem o lido de arquivo.
+- Não vê o comentário feito por subagente nem o feito antes do último prompt; a barra solta no teto anti-laço.
 
 ## 📋 Phase-Subtask Mapping
 
