@@ -3,7 +3,7 @@ branch: feat/sac-1723-card-request-fields
 pr: pendente
 date: 2026-12-29
 reviewed_diff_sha256: pendente
-reviewed_head: f691ba5f3feac0fa82342831ef125318ffd3b222
+reviewed_head: 70b6833da049f33e1c7a876d521c813e9ac56b26
 findings_total: 7
 findings_real: 7
 findings_blocking: 1
