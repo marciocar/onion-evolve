@@ -10,18 +10,27 @@ O que NÃO prova: que o Linear real recusa o id repetido (o schema público docu
 CommentCreateInput.id; a recusa não foi medida ao vivo) nem a forma HTTP exata da recusa por cota além da medida
 («GraphQL errors: usage limit exceeded»).
 
-Três partes, no molde das bancadas do task manager: CASOS; CÓPIA LIMPA verde nos casos-alvo; MUTANTES, cada um reverte
-UMA cura e exige que o caso dela reprove. `--demo` imprime uma execução de ponta a ponta e sai.
+Três partes, no molde das bancadas do task manager: CONTROLE, dez casos na árvore e no python3 reais; CASOS, os que são alvo
+de mutante numa CÓPIA LIMPA, que tem de sair verde; MUTANTES, cada um reverte UMA cura e exige que o caso dela reprove. `--demo` imprime uma execução de ponta a ponta e sai.
 Saída: `ok   …` por verde, `FALHA (n):` com `- …`; última linha com as contagens; rc 0 ou 1.
 """
+import atexit
 import concurrent.futures
+import contextlib
+import gc
+import hashlib
 import http.server
 import io
+import importlib.machinery
 import importlib.util
 import json
+import marshal
 import os
 import re
+import select
+import shlex
 import shutil
+import signal
 import socket
 import struct
 import subprocess
@@ -39,7 +48,8 @@ KIT = os.path.join(ROOT, "vendor", "kg-ssot")
 if not os.path.isfile(os.path.join(KIT, "tools", "kg_store.py")):
     KIT = ROOT
 SCRATCH = tempfile.mkdtemp(prefix="tm-quota-fallback-bench-")
-JOBS = max(1, min(4, os.cpu_count() or 1))
+CORES = os.process_cpu_count() or 1 if hasattr(os, "process_cpu_count") else os.cpu_count() or 1
+JOBS = max(1, min(CORES, max(4, CORES // 2)))      # 4 na máquina de até 9 núcleos; metade deles na maior (KG-vps-940)
 TEAM = {"id": "00000000-0000-4000-8000-00000000000a", "key": "SAC", "name": "Sac"}
 AT = "2026-12-16T00:00:00.000Z"
 PEOPLE = [{"id": f"u-{n}", "name": n, "displayName": n, "email": f"{n}@example.com", "active": n != "saiu"}
@@ -306,6 +316,185 @@ def make_handler(lin):
                 return self.out({"data": {"teams": {"nodes": [TEAM]}}})
             return self.err("consulta desconhecida da bancada")
     return Handler
+
+
+class WarmPython:
+    """`python3 -I -B <script>` aquecido, só para esta bancada (KG-vps-940).
+
+    Cada chamada do tm.sh abre de 3 a 12 `python3`, e cada um gastava ~200 ms só para importar yaml e jsonschema e recompilar
+    os mesmos fontes. Aqui um processo com as bibliotecas de fora do repo já importadas se bifurca a cada chamada. O script
+    roda inteiro, do arquivo da árvore do caso: o compilado é guardado pela sha256 do CONTEÚDO, então o mutante nunca recebe o
+    do original. Um `python3` na frente do PATH manda ao servidor só a forma `-I -B <arquivo>.py`; o resto vai ao real.
+    O que muda para o script: módulo de fora já está em sys.modules. Por isso COLD roda no python3 real, como na produção."""
+
+    WARM = ("argparse", "base64", "contextlib", "datetime", "difflib", "email.utils", "fcntl", "hashlib", "importlib.util", "json",
+            "mimetypes", "os", "pathlib", "random", "re", "secrets", "shlex", "shutil", "signal", "stat", "subprocess", "tempfile",
+            "threading", "time", "unicodedata", "urllib.error", "urllib.parse", "urllib.request", "uuid", "yaml", "jsonschema")
+    CLIENT = """import _socket, os, sys
+home = os.path.dirname(sys.argv[0])
+def fell(why):
+    with open(os.path.join(home, "fell"), "a") as fh:
+        fh.write(why + chr(10))
+    os._exit(70)
+mask, cwd = os.umask(0o77), os.getcwdb()
+os.chdir(home)      # o caminho de um socket tem teto de ~100 letras: conecta pelo nome curto
+s = _socket.socket(_socket.AF_UNIX, _socket.SOCK_STREAM)
+try:
+    s.connect("sock")
+except OSError as e:
+    fell(f"sem servidor: {e}")
+part = [cwd, b"%d" % mask, b"%d" % (len(sys.argv) - 1), *map(os.fsencode, sys.argv[1:])]
+part += [k + b"=" + v for k, v in os.environb.items()]
+raw = b"\\0".join(part)
+s.sendmsg([b"%012d" % len(raw)], [(_socket.SOL_SOCKET, _socket.SCM_RIGHTS, b"".join(n.to_bytes(4, sys.byteorder) for n in (0, 1, 2)))])
+s.sendall(raw)
+rc = s.recv(8)
+if not rc:
+    fell("sem resposta do servidor")
+rc = int(rc)
+if rc < 0:
+    os.kill(os.getpid(), -rc)
+os._exit(rc)
+"""
+
+    def __init__(self, home):
+        self.home, self.real = home, shutil.which("python3")
+        self.pyc = os.path.join(home, "pyc")
+        os.makedirs(self.pyc)
+        with open(os.path.join(home, "client.py"), "w", encoding="utf-8") as fh:
+            fh.write(self.CLIENT)
+        shim = os.path.join(home, "python3")
+        real, client = shlex.quote(self.real), shlex.quote(os.path.join(home, "client.py"))
+        with open(shim, "w", encoding="utf-8") as fh:
+            fh.write(f'#!/bin/sh\ncase "$1 $2 $3" in "-I -B "*.py) shift 2; exec {real} -I -S -B {client} "$@" ;; esac\nexec {real} "$@"\n')
+        os.chmod(shim, 0o700)
+        self.pid, self.path = 0, os.environ["PATH"]
+        if not hasattr(os, "pidfd_open"):                  # fora do Linux: tudo no python3 real, mais devagar
+            return
+        self.path = home + os.pathsep + self.path
+        ask = "import sys; print(sys.stdout.encoding, sys.stdout.errors, sys.stderr.errors)"
+        self.enc = subprocess.run([self.real, "-I", "-c", ask], capture_output=True, text=True, check=True,
+                                  env={**os.environ, "LC_ALL": "C.UTF-8"}).stdout.split()
+        srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        here = os.getcwd()
+        os.chdir(home)
+        srv.bind("sock")
+        os.chdir(here)
+        srv.listen(128)
+        self.owner = os.getpid()
+        self.pid = os.fork()           # antes de qualquer thread da bancada
+        if self.pid == 0:
+            try:
+                self.serve(srv)
+            finally:
+                os._exit(70)
+        srv.close()
+
+    def fell(self):
+        """O que o servidor deixou de atender. Uma falha dele chega ao caso como erro do script, e mataria mutante à toa."""
+        with contextlib.suppress(FileNotFoundError):
+            with open(os.path.join(self.home, "fell"), encoding="utf-8") as fh:
+                return fh.read().split("\n")[:-1]
+        return []
+
+    def close(self):
+        if self.pid:
+            os.kill(self.pid, signal.SIGKILL)
+            os.waitpid(self.pid, 0)
+
+    def serve(self, srv):
+        for name in self.WARM:
+            with contextlib.suppress(ImportError):
+                importlib.import_module(name)
+        real = importlib.machinery.SourceFileLoader.source_to_code
+
+        def cached(loader, data, path, *a, **k):
+            kept = os.path.join(self.pyc, hashlib.sha256(bytes(data)).hexdigest())
+            with contextlib.suppress(OSError):
+                with open(kept, "rb") as fh:
+                    return marshal.loads(fh.read())
+            code = real(loader, data, path, *a, **k)
+            part = f"{kept}.{os.getpid()}"
+            with open(part, "wb") as fh:
+                fh.write(marshal.dumps(code))
+            os.replace(part, kept)
+            return code
+
+        importlib.machinery.SourceFileLoader.source_to_code = cached
+        gc.freeze()                                        # os filhos não copiam a memória do servidor só por varrê-la
+        signal.signal(signal.SIGCHLD, signal.SIG_IGN)      # o servidor não junta os filhos; cada um junta o seu
+        srv.settimeout(5)
+        while os.getppid() == self.owner:                  # a bancada morta leva o servidor
+            try:
+                conn, _ = srv.accept()
+            except TimeoutError:
+                continue
+            if os.fork() == 0:
+                srv.close()
+                signal.signal(signal.SIGCHLD, signal.SIG_DFL)
+                self.handle(conn, cached)
+            conn.close()
+
+    def handle(self, conn, cached):
+        head, fds, _, _ = socket.recv_fds(conn, 12, 3)
+        raw = b""
+        while len(raw) < int(head):
+            got = conn.recv(int(head) - len(raw))
+            if not got:                                    # o cliente morreu no meio do pedido
+                os._exit(0)
+            raw += got
+        cwd, mask, n, *rest = raw.split(b"\0")
+        argv, env = rest[:int(n)], rest[int(n):]
+        pid = os.fork()
+        if pid == 0:
+            conn.close()
+            for at, fd in enumerate(fds):
+                os.dup2(fd, at)
+                os.close(fd)
+            os.chdir(cwd)
+            os.umask(int(mask))
+            os.environb.clear()
+            os.environb.update(e.split(b"=", 1) for e in env)
+            self.script([os.fsdecode(a) for a in argv], cached)
+        for fd in fds:
+            os.close(fd)
+        seen, poll = os.pidfd_open(pid), select.poll()
+        poll.register(seen, select.POLLIN)
+        poll.register(conn, select.POLLIN | select.POLLHUP)
+        if seen not in dict(poll.poll()):                  # o cliente morreu (timeout de quem chamou): o script morre junto
+            os.kill(pid, signal.SIGKILL)
+        code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+        with contextlib.suppress(OSError):
+            conn.sendall(b"%d" % code)
+        os._exit(0)
+
+    def script(self, argv, cached):
+        enc, out, err = self.enc
+        sys.stdin = open(0, encoding=enc, errors=out, closefd=False)
+        sys.stdout = open(1, "w", encoding=enc, errors=out, closefd=False)
+        sys.stderr = open(2, "w", encoding=enc, errors=err, closefd=False, buffering=1)
+        sys.__stdin__, sys.__stdout__, sys.__stderr__ = sys.stdin, sys.stdout, sys.stderr
+        sys.argv, rc = argv, 0
+        main = sys.modules["__main__"] = type(sys)("__main__")
+        main.__file__ = argv[0]
+        try:
+            with open(argv[0], "rb") as fh:
+                code = cached(importlib.machinery.SourceFileLoader("__main__", argv[0]), fh.read(), argv[0])
+            exec(code, main.__dict__)
+        except SystemExit as e:
+            rc = e.code if isinstance(e.code, int) else int(e.code is not None)
+            if rc and not isinstance(e.code, int):
+                print(e.code, file=sys.stderr)
+        except BaseException:  # noqa: BLE001 — como o interpretador: traceback no stderr e rc 1
+            sys.excepthook(*sys.exc_info())
+            rc = 1
+        try:
+            threading._shutdown()
+            atexit._run_exitfuncs()
+            sys.stdout.flush()
+        except BrokenPipeError:
+            rc = 120
+        os._exit(rc & 0xFF)
 
 
 def build_tree(dst):
@@ -1940,6 +2129,10 @@ MUTANTS = [
 ]
 
 
+# Os que rodam no python3 real, como na produção: a prova de que o WarmPython não inventa veredito nem esconde um import que falta.
+COLD = ("local", "subtask", "sync", "comment", "gate", "kgkilled", "kgpure", "linkkg", "storenone", "storeown")
+
+
 class Unjudged(str):
     """Veredito de quem estourou o tempo: reprova o caso, mas não prova que ele viu o mutante."""
 
@@ -1996,31 +2189,55 @@ def run_mutant(i, mutant, by_key):
 
 def main():
     # Em série a bancada passou do teto de 1200 s da família (KG-vps-413). Cada caso tem World próprio (porta efêmera,
-    # estado e repo temporários) e cada mutante tem a sua cópia, então os três blocos rodam em JOBS vagas. A CÓPIA LIMPA usa
-    # o mesmo pool: ela é o controle de que o paralelismo, sozinho, não reprova caso. O map preserva a ordem da saída.
-    with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
-        return report(pool)
+    # estado e repo temporários) e cada mutante tem a sua cópia, então os blocos rodam em JOBS vagas. A CÓPIA LIMPA usa o
+    # mesmo pool e o mesmo WarmPython dos mutantes: ela é o controle de que os dois, sozinhos, não reprovam caso. O map
+    # preserva a ordem da saída.
+    home = os.path.join(SCRATCH, "warm")
+    os.makedirs(home)
+    warm = WarmPython(home)
+    try:
+        with concurrent.futures.ThreadPoolExecutor(JOBS) as pool:
+            return report(pool, warm)
+    finally:
+        warm.close()
 
 
-def report(pool):
+def timed(fn, tm=None):
+    t = time.monotonic()
+    msg = verdict(fn, tm)
+    return msg, time.monotonic() - t
+
+
+def report(pool, warm):
     fails, ok, kills = [], 0, 0
     by_key = {k: fn for k, _, fn in CASES}
     t0 = time.monotonic()
-    for (key, desc, _), msg in zip(CASES, pool.map(lambda c: verdict(c[2]), CASES)):
+    done = dict(zip(COLD, pool.map(lambda k: timed(by_key[k]), COLD)))      # os do controle, no python3 real
+    tc = time.monotonic()
+    os.environ["PATH"] = warm.path      # nenhum caso corre aqui: o map acima já devolveu todos
+    # O caso-alvo de mutante corre na CÓPIA LIMPA, e esse veredito vale pelo caso e pelo controle dos mutantes: a cópia tem os
+    # mesmos bytes da árvore real, e rodar os dois gastava um terço do tempo para repetir a resposta. O resto corre na real.
+    clean = build_tree(os.path.join(SCRATCH, "clean"))
+    keys = {m[4] for m in MUTANTS}
+    todo = [(k, clean if k in keys else None) for k, _, _ in CASES if k in keys or k not in done]
+    spent = dict(zip([k for k, _ in todo], pool.map(lambda kt: timed(by_key[kt[0]], kt[1]), todo)))
+    done.update((k, v) for k, v in spent.items() if k not in done)
+    for key, desc, _ in CASES:
+        msg, took = done[key]
         if msg:
             fails.append(f"({key}) {desc}: {msg}")
         else:
             ok += 1
-            print(f"ok   ({key}) {desc}")
-    clean = build_tree(os.path.join(SCRATCH, "clean"))
+            print(f"ok   ({key}) {desc} · {took:.1f} s{' no python3 real' if key in COLD else ''}")
+    clean_bad = [f"({k}) {m}" for k, (m, _) in spent.items() if m and k in keys]
     t1 = time.monotonic()
-    keys = sorted({m[4] for m in MUTANTS})
-    clean_bad = [f"({k}) {m}" for k, m in zip(keys, pool.map(lambda k: verdict(by_key[k], clean), keys)) if m]
-    t2 = time.monotonic()
     if clean_bad:
         fails.append("cópia limpa NÃO ficou verde: nenhum mutante conta: " + "; ".join(clean_bad))
     todo = [] if clean_bad else MUTANTS
-    results = pool.map(lambda im: run_mutant(im[0], im[1], by_key), enumerate(todo))
+    # Os de caso mais longo entram primeiro, para nenhum deles correr sozinho no fim; a saída segue a ordem da lista.
+    order = sorted(range(len(todo)), key=lambda i: -spent[todo[i][4]][1])
+    judged = dict(zip(order, pool.map(lambda i: run_mutant(i, todo[i], by_key), order)))
+    results = [judged[i] for i in range(len(todo))]
     for (name, fname, _, _, target), (found, msg) in zip(todo, results):
         if found != 1:
             fails.append(f"mutante «{name}»: a âncora aparece {found}× no {fname} (a cura mudou?)")
@@ -2032,11 +2249,14 @@ def report(pool):
             print(f"ok   mutante «{name}» morde ({target}): {' '.join(msg.split())[:110]}")
         else:
             fails.append(f"mutante «{name}» NÃO morde: o caso ({target}) ficou verde")
+    if warm.fell():
+        fails.append(f"o python3 aquecido falhou {len(warm.fell())}x ({warm.fell()[0]}): os vereditos não valem")
+        kills = 0
     if fails:
         print(f"FALHA ({len(fails)}):")
         for f in fails:
             print(f"- {f}")
-    print(f"tempo: casos {t1 - t0:.0f} s · cópia limpa {t2 - t1:.0f} s · mutantes {time.monotonic() - t2:.0f} s · vagas {JOBS}")
+    print(f"tempo: controle {tc - t0:.0f} s · casos e cópia limpa {t1 - tc:.0f} s · mutantes {time.monotonic() - t1:.0f} s · vagas {JOBS}")
     print(f"task-manager-quota-fallback-bench: {ok}/{len(CASES)} caso(s) verdes; {kills}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {'vermelha' if clean_bad else 'verde'}")
     return 1 if fails else 0
