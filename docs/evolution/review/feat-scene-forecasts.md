@@ -2,7 +2,8 @@
 branch: feat/scene-forecasts
 pr: pendente
 date: 2026-12-28
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 16297738909b512f92a40df901126b5a36231168e1b6a5d70a55711900ec9715
+reviewed_code_sha256: fb03a5862125358a2e0476fe74c5f99ff879ab0349339fecd6ac8c51e3b6d37a
 reviewed_head: c21ac1d65b661bc9c59e646b0f55ddb4a2fdb94f
 findings_total: 11
 findings_real: 11
