@@ -33,6 +33,7 @@ quem tenta pular é recusado com o comando da etapa devida.
 ```
 /engineer:cycle <CARD> [--trivial "<motivo>"] [--delivery push --target <branch>]   abre ou retoma o ciclo do card
 /engineer:cycle --status                           os cards em ciclo e a etapa de cada um
+engineer-cycle.sh close <CARD> --reason "<motivo>"  encerra o ciclo que não vai ser cumprido, dizendo o que faltou
 ```
 
 ## Estado medido agora

@@ -506,6 +506,7 @@ class Soon:
 # ── a etapa do ciclo de cada card (SAC-1704) ──
 def cycle_stage(state, card):
     """(a etapa devida, o ciclo fechou?): a primeira da régua que ainda não foi aceita, ou (`done`, True) com todas aceitas. None se a forma não é a que se conhece.
+    O ciclo encerrado sem as etapas (SAC-1733) não deve nenhuma e não fechou: (None, False), e a lista o mostra como card sem ciclo.
 
     É a única dona desta conta: quem mostrar a etapa de um card noutro lugar chama esta função.
     """
@@ -516,6 +517,8 @@ def cycle_stage(state, card):
     if not isinstance(done, dict) or not set(done) <= set(CYCLE_PATHS["full"]):
         return None
     path = "light" if state["path"] == "trivial" else "full" if state.get("receipt_policy") else "legacy"
+    if state.get("closed_early") is not None:
+        return (None, False) if isinstance(state["closed_early"], dict) else None
     due = next((s for s in CYCLE_PATHS[path] if s not in done), None)
     return due or "done", due is None   # `done` devido é o merge que falta; fechado, não falta nada
 
@@ -1076,7 +1079,7 @@ def _listed(core, provider, parts, every, local, local_at, failed, places, now):
         torn, doubt = torn + (bool(ran) and stage is None), doubt + unsure
         items.append({"ref": _clean(c["ref"], REF_MAX), "title": _clean(c["title"], calls.LABEL_MAX), "state": "in_progress" if told else c["lane"] or "waiting",
                       "priority": c["priority"], "station": station, "since": told or c["since"], "url": card_url(c["url"], provider),
-                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage[0]} if stage else {}), **({"cycle_closed": True} if stage and stage[1] else {})})
+                      **({"stations": stations} if len(stations) > 1 else {}), **({} if known else {"seat_unmeasured": True}), **({"stage": stage[0]} if stage and stage[0] else {}), **({"cycle_closed": True} if stage and stage[1] else {})})
     items.sort(key=lambda i: (LANES.index(i["state"]), i["priority"] or 5, i["ref"], i["title"]))
     main, main_whole = _list_source(provider, [p[2:] for p in parts if p[3] is not None], 2, failed["provider"], now)
     kg, kg_whole = _list_source("kg", [(local_at, local)] if local else [], 1, failed["kg"], now)

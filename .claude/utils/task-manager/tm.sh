@@ -137,7 +137,8 @@ fi
 # Passam direto os nomes de estado intermediário e de cancelamento da lista abaixo (os do linear, do kg e os sinônimos do
 # clickup). Qualquer outro (Done, completed, stateId, nome próprio da casa) pergunta pelo ciclo: variante nova recusa, não escapa.
 # TM_CYCLE_ADVANCE=<CARD> é o sinal do advance. É conveniência, não fronteira de segurança: quem o exportar à mão passa.
-# Limites: com ciclo aberto, estado intermediário fora da lista também recusa; o UUID do linear e o outro id do clickup (nativo
+# O ciclo que não vai ser cumprido se encerra com `engineer-cycle.sh close <CARD> --reason "<motivo>"`, e aí o Done passa.
+# Limites: vale o ciclo do repo da pasta atual; com ciclo aberto, estado intermediário fora da lista também recusa; o UUID do linear e o outro id do clickup (nativo
 # ou custom) não se ligam ao ciclo aberto sob o id legível, porque isso pediria rede; o adapter chamado direto não passa aqui.
 cycle_gate() {  # <args do status.transition>
   local cycle="${HERE}/../../validation/engineer-cycle.sh" out rc=0 calm=0 known=0 a
@@ -168,7 +169,7 @@ cycle_gate() {  # <args do status.transition>
   fi
   bash "${cycle}" done-guard "${pos[0]}" ${same[@]+"${same[@]}"} >&2 || rc=$?
   [ "${rc}" -ne 0 ] || return 0
-  [ "${rc}" -ne 1 ] || [ "${known}" -eq 1 ] || echo "tm: «${pos[1]}» não está entre os estados intermediários que conheço; se for um, mude pelo engineer-cycle.sh ou pelo nome canônico (in_progress, review)" >&2
+  [ "${rc}" -ne 1 ] || [ "${known}" -eq 1 ] || echo "tm: «${pos[1]}» não está entre os estados intermediários que conheço; se for um, use o nome canônico: In Progress ou In Review" >&2
   exit "${rc}"
 }
 [ "$1" != "status.transition" ] || cycle_gate "${@:2}"

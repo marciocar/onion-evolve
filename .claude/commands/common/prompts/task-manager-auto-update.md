@@ -88,7 +88,7 @@ Os eventos do ciclo de engenharia disparam o mecanismo via adapter (transporte d
 | `/engineer:start` | `getTask(id)` → `updateStatus(id,'in_progress')` → `addComment(id, '🚀 …')` → criar mapeamento fase→subtask no `context.md` |
 | `/engineer:work` (fim de fase) | `updateStatus(subtaskId,'done')` → `addComment(mainTaskId, '🔧 progresso …')` → atualizar `plan.md` |
 | `/engineer:pr` | `updateStatus(id,'in_progress')` + tag `under-review` → `addComment(id, '🚀 PR …')` |
-| `/git:sync` (pós-merge) | `updateStatus(id,'done')` → `addComment(id, '✅ concluída/merged …')` |
+| `/git:sync` (pós-merge) | card com ciclo aberto: `engineer-cycle.sh advance <CARD> done`, que dá o status e comenta (o `updateStatus` à mão recusa); sem ciclo: `updateStatus(id,'done')` → `addComment(id, '✅ concluída/merged …')` |
 
 > Exemplos de transporte específico (ClickUp/Jira/etc.) vivem no respectivo adapter — ex.: `adapters/clickup.md` (Hierarquia, Checklists, formatação Unicode). O comando **nunca** chama o MCP/SDK do provider direto.
 

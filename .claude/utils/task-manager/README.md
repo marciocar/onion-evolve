@@ -210,9 +210,13 @@ O plano grátis do Linear para em 250 issues ativas e recusa criar com «usage l
   da forma `SAC-12`, `KG-12` ou `KG-vps-12`; o id nativo do ClickUp (`86adfe9eb`) não se declara.
 - **Done não pula o ciclo (SAC-1733):** em todo provider com executável, `tm.sh status.transition <CARD> Done` com o ciclo do
   `/engineer:cycle` aberto sai rc 1, com o card intocado, a etapa devida e o comando dela. Estado do ciclo que não se lê sai rc 2
-  («não medido») e diz o que fazer. Passam como antes: card sem ciclo, ciclo fechado, repo sem o `engineer-cycle.sh`, estado
+  («não medido») e diz o que fazer; link quebrado no caminho do estado e registro de entrega cortado também. O ciclo que não vai
+  ser cumprido se encerra com `engineer-cycle.sh close <CARD> --reason "<motivo>"`, que comenta no card o que faltou. Passam como antes: card sem ciclo, ciclo fechado, repo sem o `engineer-cycle.sh`, estado
   intermediário e cancelamento. O Done do próprio `advance <CARD> done` passa pelo sinal `TM_CYCLE_ADVANCE`, que é conveniência, não
-  fronteira de segurança. Card que nasceu local responde pelos dois ids (`KG-vps-3` e `SAC-70`). Limites: com ciclo aberto, nome de
+  fronteira de segurança. Card que nasceu local responde pelos dois ids (`KG-vps-3` e `SAC-70`). **Vale o ciclo do repo da pasta
+  atual** (fora de um repo, o do `tm.sh`), com dois efeitos: um falso bloqueio, se o armazém em uso é de outra casa e o repo daqui
+  tem ciclo aberto de um card com o mesmo id (`KG-3` existe em mais de um armazém), e uma passagem, se o `tm.sh` é chamado da pasta
+  de outra casa, que não tem o ciclo. Rode da pasta da casa do card. Outros limites: com ciclo aberto, nome de
   estado intermediário que o `tm.sh` não conhece também recusa; o UUID do Linear e o outro id do ClickUp não se ligam ao ciclo
   aberto sob o id legível; o `sync` e o adapter chamado direto não passam pela trava.
 - **Relações (KG-63, 2026-12-18):** `tm.sh link.create <de> <para> [--type relates|blocks|blocked_by|duplicates]`. No

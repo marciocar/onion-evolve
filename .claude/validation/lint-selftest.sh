@@ -62575,7 +62575,11 @@ json.dump({"card": c, "path": "full", "worktree": wt, "receipt_policy": "require
     rm -rf "${cf}" "${g}/local"; : > "${d}/why"
     case "$1" in
       open)     _dg_state KG-908 "${dg_open}"; _dg_run "${g}/repo" "" KG-908 Done
-                _dg_no && grep -qF 'RECUSADO: KG-908 tem o ciclo da casa aberto (devida: task-check → /product:task-check KG-908); Done só pelo engineer-cycle.sh advance KG-908 done' <<< "${o}" ;;
+                _dg_no && grep -qF 'RECUSADO: KG-908 tem o ciclo da casa aberto (devida: task-check → /product:task-check KG-908); Done só pelo engineer-cycle.sh advance KG-908 done. Se as etapas não vão ser cumpridas: engineer-cycle.sh close KG-908 --reason' <<< "${o}" ;;
+      ended)    _dg_state KG-908 "${dg_open}"; (cd "${g}/repo" && _dg_env bash "${gv}/engineer-cycle.sh" close KG-908 --reason "o PR entrou por fora do ciclo") >> "${d}/why" 2>&1
+                _dg_run "${g}/repo" "" KG-908 Done; _dg_yes ;;
+      hint)     _dg_state KG-908 "${dg_open}"; _dg_run "${g}/repo" "" KG-908 "Em andamento"; _dg_no && grep -qF 'use o nome canônico: In Progress ou In Review' <<< "${o}" ;;
+      danglingdir) mkdir -p "${cf%/*}"; ln -s "${g}/nada" "${cf}"; _dg_run "${g}/repo" "" KG-908 Done; rm -f "${cf}"; _dg_unk ;;
       variants) _dg_state KG-908 "${dg_open}"
                 for v in done DONE Completed complete closed resolved archived 'Concluído' 11111111-2222-3333-4444-555555555555; do _dg_run "${g}/repo" "" KG-908 "${v}"; _dg_no || return 1; done ;;
       flags)    _dg_state KG-908 "${dg_open}"; _dg_run "${g}/repo" "" --by alguem KG-908 Done; _dg_no ;;
@@ -62599,7 +62603,9 @@ json.dump({"card": c, "path": "full", "worktree": wt, "receipt_policy": "require
       aliasback) mkdir -p "${g}/local/delivery"; printf '{"remote":"SAC-71"}' > "${g}/local/delivery/KG-vps-6.json"
                 _dg_state SAC-71 "${dg_open}"; _dg_run "${g}/repo" "" KG-vps-6 Done; _dg_no ;;
       aliasbad) mkdir -p "${g}/local/delivery"; printf '{"remote":' > "${g}/local/delivery/KG-vps-7.json"
-                _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_no ;;
+                _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_unk && grep -qF "${g}/local/delivery/KG-vps-7.json" <<< "${o}" ;;
+      aliascut) mkdir -p "${g}/local/delivery"; printf '{"remote": "SAC-1", "x":' > "${g}/local/delivery/KG-vps-7.json"; printf '{"rem' > "${g}/local/delivery/KG-vps-8.json"
+                _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_yes || return 1; _dg_run "${g}/repo" "" SAC-1 Done; _dg_no ;;
       noaccess) _dg_state KG-908 "${dg_open}"; chmod 000 "${cf}"; _dg_run "${g}/repo" "" KG-908 Done; chmod 700 "${cf}"; _dg_unk ;;
     esac
   }
@@ -62623,7 +62629,11 @@ dangling|link quebrado no lugar do estado não vira «sem ciclo»
 worktree|da worktree vale o estado do checkout principal
 outside|de fora de um repo vale o repo do tm.sh
 alias|card que nasceu local: Done pelo id remoto acha o ciclo aberto sob o id local
-aliasbad|registro de entrega cortado conta como possível outro id, nunca como «não há outro»
+aliasbad|registro de entrega cortado, com ciclo aberto sob o id dele: rc 2, nomeando o registro
+aliascut|registro cortado que ainda diz outro id, ou sem ciclo sob o id dele, não trava o Done dos demais
+ended|ciclo encerrado pelo close deixa o Done passar
+hint|estado desconhecido: a dica cita In Progress e In Review
+danglingdir|pasta do estado que é link quebrado: rc 2, «não medido»
 noaccess|pasta do estado sem permissão: rc 2, «não medido», não «sem ciclo»
 aliasback|e pelo id local acha o ciclo aberto sob o id remoto
 EOF_DG
@@ -62662,6 +62672,11 @@ nocycle@@@utils/task-manager/tm.sh@@@  [ "${rc}" -ne 0 ] || return 0@@@  :
 worktree@@@validation/engineer-cycle.sh@@@--git-common-dir 2>/dev/null)"@@@--git-dir 2>/dev/null)"
 dangling@@@validation/engineer-cycle.sh@@@ || [ -L "${d}/${i}.json" ]; then seen=1@@@; then seen=1
 alias@@@validation/engineer-cycle.sh@@@for i in "${@:2}"; do@@@for i in "$2"; do
+aliasbad@@@validation/engineer-cycle.sh@@@        if owed and card in doubt:@@@        if False:
+aliascut@@@utils/task-manager/quota-fallback.py@@@                    if not said or said.group(1) != ident:@@@                    if False:
+ended@@@validation/engineer-cycle.sh@@@        owed = None if ended(st) else due(st)@@@        owed = due(st)
+hint@@@utils/task-manager/tm.sh@@@In Progress ou In Review@@@in_progress ou review
+danglingdir@@@validation/engineer-cycle.sh@@@            if q == os.path.dirname(q): continue@@@            continue
 noaccess@@@validation/engineer-cycle.sh@@@ && [ -d "${p}" ] && [ -x "${p}" ]; then exit 0@@@; then exit 0
 aliasback@@@utils/task-manager/quota-fallback.py@@@            found |= {key, (self.entry(key, {}) or {}).get("remote")}@@@            found |= {key}
 EOF_DGM
@@ -83533,6 +83548,65 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
   _ec_i() { local o; _ec_state full "${sb}/td" collect,refine; o="$(_ec "$1" --status --tsv 2>&1)"; EC_WHY="${o}"
     [ "$(cut -f1,3,4 <<< "${o}")" = "$(printf 'SAC-9\tstart\t2/9')" ]; }
   _eccase "--status lista a etapa devida" "rows.append((st['card'], st['path'], du or 'FECHADO'" "rows.append((st['card'], st['path'], 'FECHADO'" _ec_i
+  # ── SAC-1733: close, a saída declarada do ciclo que não vai ser cumprido, e as recusas que citam o caminho certo ──
+  local XEND='encerrado sem as etapas' XWHY='o PR entrou por fora do ciclo' XF=collect,refine,start,task,validate-task
+  # encerra: comenta o que faltou, grava hora, etapa e motivo, não marca etapa; o done-guard passa a deixar
+  _ec_x1() { local o rc g; _ec_state full "${sb}/td" "${XF}"; o="$(_ec "$1" done-guard SAC-9 2>&1)"; g=$?
+    EC_WHY="antes: ${g} ${o}"; [ "${g}" = 1 ] && grep -qF 'advance SAC-9 done. Se as etapas não vão ser cumpridas: engineer-cycle.sh close SAC-9 --reason' <<< "${o}" || return 1
+    o="$(_ec "$1" close SAC-9 --reason "${XWHY}" 2>&1)"; rc=$?; EC_WHY="close: ${rc} ${o} | $(cat "${sb}/log") | $(tr -d '\n' < "${sb}/st/SAC-9.json")"
+    [ "${rc}" = 0 ] && grep -qF "CICLO ENCERRADO SEM AS ETAPAS: faltaram task-check, pre-pr, pr, done · motivo: ${XWHY}" "${sb}/log" && ! grep -q '^status' "${sb}/log" \
+      && python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); c=d["closed_early"]
+assert (c["stage"], c["reason"]) == ("task-check", sys.argv[2]) and c["at"] and sorted(d["stages"]) == sorted(sys.argv[3].split(","))' "${sb}/st/SAC-9.json" "${XWHY}" "${XF}" 2>/dev/null || return 1
+    o="$(_ec "$1" done-guard SAC-9 2>&1)"; rc=$?; EC_WHY="depois: ${rc} ${o}"; [ "${rc}" = 0 ]; }
+  _eccase "close libera o Done" "        owed = None if ended(st) else due(st)" "        owed = due(st)" _ec_x1
+  _eccase "close não marca etapa nenhuma" "        change(); save(st)" "        change(); st['stages'].update({s: {'done_at': now()} for s in stages(st)}); save(st)" _ec_x1
+  _eccase "a recusa do Done cita o close depois do caminho normal" "f'. Se as etapas não vão ser cumpridas: engineer-cycle.sh close {card}" "f'. {card}" _ec_x1
+  _ec_x2() { local o rc; _ec_state full "${sb}/td" "${XF}"; o="$(TMFAILC=1 _ec "$1" close SAC-9 --reason "${XWHY}" 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
+    [ "${rc}" = 1 ] && ! grep -q closed_early "${sb}/st/SAC-9.json"; }
+  _eccase "close com o comentário falhando não grava" "raise Refuse(f'o comentário no card falhou: {r.stderr.strip()[:200]} (nada gravado)')" "pass" _ec_x2
+  _ec_x3() { local o rc r; for r in '' 'a b c' 'motivo comprido' '1111111111 2222 3333'; do _ec_state full "${sb}/td" "${XF}"
+      o="$(_ec "$1" close SAC-9 --reason "${r}" 2>&1)"; rc=$?; EC_WHY="[${r}] ${rc} ${o}"; [ "${rc}" = 2 ] && [ ! -s "${sb}/log" ] || return 1; done; }
+  _eccase "close pede três palavras no motivo" "for w in reason.split()) < 3 or" "for w in reason.split()) < 0 or" _ec_x3
+  _eccase "close pede dez letras no motivo" "sum(c.isalpha() for c in reason) < 10:" "False:" _ec_x3
+  _ec_x4c() { local o rc v; _ec_state full "${sb}/td" "${XF}"; _ec "$1" close SAC-9 --reason "${XWHY}" >/dev/null 2>&1; : > "${sb}/log"
+    for v in "advance SAC-9 task-check" "advance SAC-9 done" "advance SAC-9 refine" "check SAC-9" "rewind SAC-9 task" "close SAC-9 --reason"; do
+      if [ "${v##* }" = --reason ]; then o="$(_ec "$1" ${v} "${XWHY}" 2>&1)"; rc=$?; else o="$(_ec "$1" ${v} 2>&1)"; rc=$?; fi
+      EC_WHY="[${v}] ${rc} ${o}"; [ "${rc}" = 1 ] && grep -qF "${XEND}" <<< "${o}" && [ ! -s "${sb}/log" ] || return 1; done
+    o="$(_ec "$1" next SAC-9 2>&1)"; EC_WHY="next: ${o}"; grep -qF "${XEND}" <<< "${o}"; }
+  _eccase "encerrado: advance, check, rewind e next dizem isso e não mexem em nada" "        raise Refuse(ended_text(st))
+    if op == 'next':" "    if op == 'next':" _ec_x4c
+  _eccase "encerrado: close de novo recusa" "    if ended(st): raise Refuse(ended_text(st))" "    pass" _ec_x4c
+  _ec_x5c() { local o; _ec_state full "${sb}/td" "${XF}"; _ec "$1" close SAC-9 --reason "${XWHY}" >/dev/null 2>&1; o="$(_ec "$1" --status 2>&1; _ec "$1" --status --tsv 2>&1 | cut -f3,4)"; EC_WHY="${o}"
+    grep -qF "devida: \`${XEND}\`" <<< "${o}" && grep -qx "${XEND}$(printf '\t')5/9" <<< "${o}"; }
+  _eccase "encerrado: o --status diz" "du = ENDED if ended(st) else due(st)" "du = due(st)" _ec_x5c
+  _ec_x6c() { local o rc; _ec_state full "${sb}/td" "${XF},task-check,pre-pr,pr,done" "${tdh}"; o="$(_ec "$1" close SAC-9 --reason "${XWHY}" 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
+    [ "${rc}" = 1 ] && ! grep -q closed_early "${sb}/st/SAC-9.json" && [ ! -s "${sb}/log" ]; }
+  _eccase "ciclo completo não se encerra" "    if not owed: raise" "    if False: raise" _ec_x6c
+  _ec_x7c() { local o rc; _ec_state full "${sb}/td" "${XF}"; _ec "$1" close SAC-9 --reason "${XWHY}" >/dev/null 2>&1; o="$(_ec "$1" begin SAC-9 2>&1)"; rc=$?
+    o="${o} | $(_ec "$1" next SAC-9 2>&1)"; EC_WHY="${rc} ${o}"; [ "${rc}" = 0 ] && grep -qF '| task-check' <<< "${o}" && grep -q 'ciclo reaberto' "${sb}/log" && grep -q closed_before "${sb}/st/SAC-9.json"; }
+  _eccase "begin reabre o ciclo encerrado na etapa em que parou" "        if st and ended(st): reopen(st)" "        pass" _ec_x7c
+  # o carimbo: ciclo real até o pre-pr, encerrado depois. No CI não há estado, só a marca; aqui, o estado basta
+  _ec_x8() { local w o rc; w="${sb}/lx$(date +%N)"; _ec_wt "${w}" "feat/x${w##*lx}" 2026-12-06T10:00:00Z .claude/validation/x.sh; _ec_cycle "$1" "${w}" || return 1
+    _ecr "$1" close SAC-9 --reason "${XWHY}" >/dev/null 2>&1
+    if [ "$2" = ci ]; then "${G[@]}" -C "${w}" commit -qam "docs: carimbo encerrado" >/dev/null; o="$(CYCLE_STATE_DIR="${sb}/sem-estado" _ec_lint "$1" "${w}" 2>&1)"; rc=$?
+    else "${G[@]}" -C "${w}" checkout -q -- docs; o="$(CYCLE_STATE_DIR="${sb}/st" _ec_lint "$1" "${w}" 2>&1)"; rc=$?; fi
+    EC_WHY="lint-pr ($2): ${rc} ${o}"; [ "${rc}" = 1 ] && grep -qF "${XEND}: não vale" <<< "${o}"; }
+  _ec_x8a() { _ec_x8 "$1" ci; }; _ec_x8b() { _ec_x8 "$1" local; }
+  _eccase "ciclo encerrado não vale no lint-pr: a marca no carimbo" "    was = mark_stamp(st, policy)" "    was = None" _ec_x8a
+  _eccase "ciclo encerrado não vale no lint-pr: o estado local" " or closed_here(repo, card, d.get('began_at')):" ":" _ec_x8b
+  # a worktree que sumiu: diz isso, e o comando que ela dá a refaz de verdade (removida pelo git ou apagada à mão)
+  _ec_x9() { local o rc c how w; for how in remove rm; do w="${sb}/go$(date +%N)"; "${G[@]}" -C "${sb}/r" worktree add -q --detach "${w}" "${tdh}"
+      _ec_state full "${w}" "${XF},task-check,pre-pr" "${tdh}"; if [ "${how}" = rm ]; then rm -rf "${w}"; else "${G[@]}" -C "${sb}/r" worktree remove "${w}"; fi
+      o="$(cd "${sb}/r" && _ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="${how}: ${rc} ${o}"
+      [ "${rc}" = 2 ] && grep -qF 'a worktree do ciclo sumiu' <<< "${o}" && ! grep -q 'gh ausente' <<< "${o}" || return 1
+      c="$(sed -n 's/.*: \(git worktree add .*\)$/\1/p' <<< "${o}")"; (cd "${sb}/r" && bash -c "${c}") >/dev/null 2>&1; [ "$(git -C "${w}" rev-parse HEAD 2>/dev/null)" = "${tdh}" ] || return 1; done; }
+  _eccase "worktree sumida: a recusa diz isso e dá o comando que a refaz" "    if not wt or not os.path.isdir(wt): raise Unmeasured(gone(st))" "    pass" _ec_x9
+  _eccase "worktree apagada à mão: o comando leva -f" '{"-f " if known else ""}' "" _ec_x9
+  _ec_x10() { local o rc w="${sb}/mg" b; if [ ! -d "${w}" ]; then "${G[@]}" clone -q "${sb}/o" "${w}"; "${G[@]}" -C "${w}" checkout -q -b feat/m; printf 'z\n' >> "${w}/docs/a.md"; "${G[@]}" -C "${w}" commit -qam "docs: SAC-9"
+      "${G[@]}" -C "${w}" checkout -q -b merged origin/main; "${G[@]}" -C "${w}" merge -q --no-ff -m merge feat/m; "${G[@]}" -C "${w}" update-ref refs/remotes/origin/main merged; "${G[@]}" -C "${w}" checkout -q feat/m; fi
+    b="$("${G[@]}" -C "${w}" rev-parse merged^1)"; _ec_state full "${w}" "${XF},task-check"; o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
+    [ "${rc}" = 1 ] && grep -qF "CYCLE_BASE=${b}" <<< "${o}" && grep -qF 'close SAC-9 --reason' <<< "${o}"; }
+  _eccase "PR já mesclado no pre-pr: a recusa cita CYCLE_BASE e o close" "else merged_hint(card, wt, base)))" "else ''))" _ec_x10
   rm -rf "${sb}"
 }
 _family run_engineer_cycle_selftests
@@ -91543,6 +91617,7 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
             ran("SAC-1", full[:5]); ran("SAC-2", ("collect", "refine", "start", "task", "validate-task"), receipt_policy=None); ran("SAC-3", ("collect",), path="trivial"); ran("SAC-4", full); ran("SAC-5", full[:-1]); ran("SAC-6"); ran("KG-1", full[:7]); ran("SAC-99", full[:2]); d = ls()
             ok = stages(d) == {"SAC-1": "work", "SAC-2": "task-check", "SAC-3": "pre-pr", "SAC-4": "done", "SAC-5": "done", "SAC-6": "collect", "KG-1": "pre-pr"} and {i["ref"]: i["cycle_closed"] for i in d["items"] if "cycle_closed" in i} == {"SAC-4": True} and cycle(d) == ("measured", iso(NOW), None) and fits(d) and "segredo" not in json.dumps(d) and d["total"] == 12
             os.unlink(os.path.join(CYC, "SAC-2.json")); ran("KG-2", full[:2]); d = ls(); ok = ok and stages(d).get("SAC-2") == "start"; ran("SAC-2", full[:3]); e = ls(); ok = ok and stages(e)["SAC-2"] == "task" and e["rev"] != d["rev"] and ls()["rev"] == e["rev"]
+            ran("SAC-4", full[:6], closed_early={"at": "x", "stage": "task-check", "reason": "segredo-x"}); d = ls(); ok = ok and "SAC-4" not in stages(d) and not any("cycle_closed" in i for i in d["items"]) and cycle(d) == ("measured", iso(NOW), None) and fits(d) and "segredo" not in json.dumps(d)   # encerrado sem as etapas (SAC-1733)
             engine = json.loads(subprocess.run(["bash", os.path.join(os.path.dirname(pulse_sh), "engineer-cycle.sh"), "describe-json"], capture_output=True, text=True, check=True, cwd=R["demo-core"]).stdout)   # as réguas e os valores do contrato são os do motor
             ok = ok and {k: list(v) for k, v in W.CYCLE_PATHS.items()} == engine["paths"] and defs["card_list"]["properties"]["items"]["items"]["properties"]["stage"]["enum"] == engine["paths"]["full"] and engine["receipt_policy_required"] == "required"
         elif check == "list-stage-homes":   # o ciclo pode estar no checkout de outro posto; em mais de um, vale o do posto do card, e sem ele não se adivinha

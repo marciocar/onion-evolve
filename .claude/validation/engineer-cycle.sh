@@ -65,7 +65,10 @@
 #   engineer-cycle.sh check   <CARD> [<etapa>]       → mede sem gravar (padrão: a etapa devida)
 #   engineer-cycle.sh advance <CARD> <etapa>         → mede, transiciona no TM, comenta e grava; etapa fora de ordem recusa
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
-#   engineer-cycle.sh done-guard <CARD> [<outro id do mesmo card>…] → o tm.sh pergunta antes de um Done dado por fora
+#   engineer-cycle.sh close   <CARD> --reason "<motivo>" → encerra o ciclo aberto que não vai ser cumprido (SAC-1733): grava a hora,
+#                    a etapa em que parou e o motivo, comenta no card, e nenhuma etapa vira feita. O motivo pede três palavras e
+#                    dez letras. O Done à mão passa a valer; o carimbo do ciclo deixa de valer no PR; o begin do card reabre
+#   engineer-cycle.sh done-guard <CARD> [<outro id>…] [?<id em dúvida>=<registro>…] → o tm.sh pergunta antes de um Done dado por fora
 #                    (SAC-1733): rc 0 sem ciclo ou ciclo fechado · 1 ciclo aberto, com a etapa devida · 2 estado que não se leu.
 #                    Só lê: não toma a trava do card
 #   engineer-cycle.sh --status [--tsv]               → os cards em ciclo, a etapa de cada um e «recibo: sim/não» por etapa
@@ -100,7 +103,7 @@ if [ "${1:-}" = "done-guard" ] && [ $# -ge 2 ]; then
   case "${d}" in
     /*) p="${d}"; seen=0
         while [ -n "${p}" ] && [ ! -e "${p}" ] && [ ! -L "${p}" ]; do p="${p%/*}"; done   # o que já existe do caminho
-        if [ "${p}" = "${d}" ]; then for i in "${@:2}"; do if [ -e "${d}/${i}.json" ] || [ -L "${d}/${i}.json" ]; then seen=1; fi; done; fi
+        if [ "${p}" = "${d}" ]; then for i in "${@:2}"; do i="${i#\?}"; i="${i%%=*}"; if [ -e "${d}/${i}.json" ] || [ -L "${d}/${i}.json" ]; then seen=1; fi; done; fi
         if [ "${seen}" -eq 0 ] && [ -d "${p}" ] && [ -x "${p}" ]; then exit 0; fi ;;
   esac
 fi
@@ -202,6 +205,16 @@ def save(st):
 
 def stages(st): return LIGHT if st['path'] == 'trivial' else (FULL if required(st) else FULL_LEGACY)
 
+# SAC-1733: o ciclo que parou no meio se encerra dizendo o que faltou; nunca vira ciclo completo
+ENDED = 'encerrado sem as etapas'
+
+def ended(st): return st.get('closed_early')
+
+def ended_text(st):
+    c = ended(st)
+    return (f'{st["card"]}: ciclo {ENDED} em {c["at"]}, parado em `{c["stage"]}` (motivo: {c["reason"]}); para retomar, '
+            f'«engineer-cycle.sh begin {st["card"]}»')
+
 def due(st):
     for s in stages(st):
         if s not in st['stages']: return s
@@ -211,12 +224,16 @@ def cmd_of(stage, card, st=None):
     if (st or {}).get('delivery') == 'push' and stage in CMD_PUSH: return CMD_PUSH[stage].format(c=card, t=st.get('target'))
     return CMD[stage].format(c=card)
 
+def standing(wt):
+    """A pasta de onde chamar o tm.sh: a worktree do ciclo, ou a atual se ela sumiu (o subprocess culparia o programa)."""
+    return wt if wt and os.path.isdir(wt) else os.getcwd()
+
 def tm(args, cwd):
     base = shlex.split(os.environ['CYCLE_TM']) if os.environ.get('CYCLE_TM') else ['bash', os.path.join(HERE, '..', 'utils', 'task-manager', 'tm.sh')]
     # o tm.sh recusa Done com ciclo aberto (SAC-1733), e nesta hora o deste card ainda está: o sinal diz que a troca é do
     # condutor. É conveniência, não fronteira de segurança: quem exportar a variável à mão passa
     env = dict(os.environ, TM_CYCLE_ADVANCE=args[1]) if args[0] == 'status.transition' else None
-    return subprocess.run(base + args, capture_output=True, text=True, cwd=cwd, env=env)
+    return subprocess.run(base + args, capture_output=True, text=True, cwd=standing(cwd), env=env)
 
 def read_card(card, cwd):
     r = tm(['item.read', card], cwd)
@@ -818,6 +835,24 @@ def way_out(st, wt, got):
     return cmd + (f', com CYCLE_BASE={sha or "<a integração de antes do merge>"} (o PR já está mesclado: sem ela o pre-pr não acha '
                   'commit nenhum além da integração)')
 
+def gone(st):
+    """A worktree do ciclo sumiu: o que dizer, com o comando que a refaz."""
+    wt, card = st.get('worktree') or '?', st['card']
+    head = ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('head')
+    if not head:
+        return f'a worktree do ciclo sumiu ({wt}): aponte outra com «engineer-cycle.sh begin {card} --worktree DIR»'
+    # removida sem o «git worktree remove», ela segue registrada, e o git só a refaz com -f
+    known = f'worktree {wt}' in git(['worktree', 'list', '--porcelain'], os.getcwd()).stdout.splitlines()
+    return (f'a worktree do ciclo sumiu ({wt}). Refaça-a no commit do pre-pr e repita: git worktree add {"-f " if known else ""}'
+            f'--detach {shlex.quote(wt)} {head}')
+
+def merged_hint(card, wt, base):
+    """O fim da recusa «nenhum commit além» na entrega por PR: o PR já mesclado mede com CYCLE_BASE, ou o ciclo se encerra."""
+    old = integration_before(wt, 'HEAD', base)[0]
+    sha = git(['rev-parse', '--verify', '--quiet', old + '^{commit}'], wt).stdout.strip() if old else ''
+    return (f'. Se o PR já foi mesclado, meça com CYCLE_BASE={sha or "<a integração de antes do merge>"}; se as etapas não vão ser '
+            f'cumpridas, «engineer-cycle.sh close {card} --reason "<motivo>"»')
+
 def stamp_delta(st, want, got, wt, br, base=None):
     """O commit de CARIMBO depois do pre-pr (SAC-732): a cabeça `got` descende do HEAD medido `want` e o delta toca só
     o resíduo desta branch, as projeções geradas da casa e o carimbo versionado do ciclo deste card. Cabeça REBASEADA
@@ -937,6 +972,61 @@ def write_stamp(st, cid=None):
     with open(p, 'w', encoding='utf-8') as f: json.dump(stamp, f, ensure_ascii=False, indent=1, sort_keys=True); f.write('\n')
     return os.path.join(STAMP_DIR, card + '.json')
 
+def mark_stamp(st, policy):
+    """Troca a política do carimbo na worktree do ciclo: `closed` não passa na REGRA 125 (PR de maquinaria traz o carimbo do
+    ciclo com recibos). Devolve (caminho, bytes de antes), ou None sem carimbo ali."""
+    p = os.path.join(st.get('worktree') or '', STAMP_DIR, st['card'] + '.json')
+    if not st.get('worktree') or not os.path.isfile(p): return None
+    with open(p, 'rb') as f: old = f.read()
+    d = json.loads(old); d['receipt_policy'] = policy
+    with open(p, 'w', encoding='utf-8') as f: json.dump(d, f, ensure_ascii=False, indent=1, sort_keys=True); f.write('\n')
+    return p, old
+
+def settle(st, policy, body, change):
+    """Encerra ou reabre: marca o carimbo, comenta no card e grava. Falhou um deles, nada fica gravado."""
+    was = mark_stamp(st, policy)
+    try:
+        r = tm(['comment.add', st['card'], '--', body], st['worktree'])
+        if r.returncode != 0: raise Refuse(f'o comentário no card falhou: {r.stderr.strip()[:200]} (nada gravado)')
+        change(); save(st)
+    except BaseException:
+        if was:
+            with open(was[0], 'wb') as f: f.write(was[1])
+        raise
+    return was and os.path.join(STAMP_DIR, st['card'] + '.json')
+
+def close_cycle(st, rest):
+    """`close <CARD> --reason`: a saída declarada do ciclo que não vai ser cumprido (SAC-1733)."""
+    if len(rest) != 2 or rest[0] != '--reason': raise Unmeasured('uso: engineer-cycle.sh close <CARD> --reason "<motivo>"')
+    reason = ' '.join(rest[1].split()); reason.encode('utf-8')
+    if sum(any(c.isalpha() for c in w) for w in reason.split()) < 3 or sum(c.isalpha() for c in reason) < 10:
+        raise Unmeasured('o motivo pede ao menos três palavras e dez letras: diga por que as etapas não vão ser cumpridas')
+    card, owed = st['card'], due(st)
+    if ended(st): raise Refuse(ended_text(st))
+    if not owed: raise Refuse(f'{card} já fechou o ciclo com todas as etapas: não há o que encerrar')
+    miss = [s for s in stages(st) if s not in st['stages']]
+    # o começo é o dos comentários do condutor (OWN): o motivo é texto livre e nunca vira veredito de etapa
+    rel = settle(st, 'closed', f'🔁 **Ciclo /engineer:cycle** — CICLO ENCERRADO SEM AS ETAPAS: faltaram {", ".join(miss)} · motivo: '
+                 f'{reason} ({now()})', lambda: st.update(closed_early={'at': now(), 'stage': owed, 'reason': reason}))
+    declare(st, 'clear')
+    print(f'{card}: ciclo {ENDED}: faltaram {", ".join(miss)}. O Done à mão já passa'
+          + (f'; o carimbo {rel} deixou de valer: com o PR aberto, commite-o' if rel else ''))
+    return 0
+
+def reopen(st):
+    """O begin de um ciclo encerrado: volta à etapa em que parou, e o encerramento fica no histórico do estado."""
+    was = ended(st)
+    settle(st, 'required' if required(st) else 'legacy', f'🔁 **Ciclo /engineer:cycle** — ciclo reaberto em `{was["stage"]}`, depois de {ENDED} '
+           f'em {was["at"]} ({now()})', lambda: st.update(closed_before=(st.get('closed_before') or []) + [st.pop('closed_early')]))
+    print(f'{st["card"]}: ciclo reaberto')
+
+def closed_here(repo, card, began):
+    """O estado local diz que o ciclo deste carimbo foi encerrado sem as etapas? No CI não há estado: ali vale a marca no carimbo."""
+    try:
+        with open(os.path.join(state_dir(repo), card + '.json'), encoding='utf-8') as f: st = json.load(f)
+        return bool(ended(st)) and st.get('began_at') == began
+    except (Unmeasured, OSError, ValueError, AttributeError): return False
+
 def judge_stamp(repo, rel, br, base_ref, hd='HEAD'):
     """Os problemas de um carimbo e COMO o código foi medido: (lista vazia = vale, «delta»|«code_id …»). Mede o que o CI
     tem: o arquivo no HEAD e o código do HEAD."""
@@ -944,6 +1034,8 @@ def judge_stamp(repo, rel, br, base_ref, hd='HEAD'):
     try: d = json.load(open(os.path.join(repo, rel), encoding='utf-8'))
     except (OSError, ValueError) as e: return [f'{rel} ilegível: {e}'], None
     if not isinstance(d, dict) or d.get('card') != card: return [f'{rel}: o card do carimbo não é o do nome do arquivo'], None
+    if d.get('receipt_policy') == 'closed' or closed_here(repo, card, d.get('began_at')):
+        return [f'{rel}: ciclo {ENDED}: não vale como ciclo completo (para retomar, «engineer-cycle.sh begin {card}»)'], None
     # a base gravada no carimbo (SAC-774) mede o code_id só se for a do contexto do PR (origin/<GITHUB_BASE_REF>, que
     # chega em base_ref) ou origin/<branch de integração>, se a ref existe neste clone e se NÃO contém o pre_pr_head nem o
     # HEAD. Antes valia qualquer origin/<x>: origin/<a branch do próprio PR> dava a base que já contém o código, o diff
@@ -1079,6 +1171,7 @@ def lint_pr(argv):
 def measure(st, stage):
     """Devolve a evidência (dict) ou levanta Refuse com o motivo. Nunca escreve."""
     card, wt = st['card'], st['worktree']
+    if not wt or not os.path.isdir(wt): raise Unmeasured(gone(st))
     if stage == 'collect':
         d = read_card(card, wt)
         if not (d.get('title') or '').strip(): raise Refuse('o card não tem título')
@@ -1149,7 +1242,7 @@ def measure(st, stage):
                 f'declare o ponto de fork em CYCLE_BASE)' if push(st) and not st.get('base_sha') else
                 f' (o HEAD já está em origin/{st["target"]} e a base congelada {st["base_sha"][:12]} não vale para ele: o card '
                 f'foi rebaseado e mudou de código ou ganhou commit desde o pre-pr; declare o ponto de fork em CYCLE_BASE=<o commit '
-                f'logo abaixo do 1º do card>)' if push(st) else ''))
+                f'logo abaixo do 1º do card>)' if push(st) else merged_hint(card, wt, base)))
         ev = {'head': head, 'base': base}
         if push(st) and re.fullmatch(r'[0-9a-f]{40}', base): st['base_sha'], st['base_head'] = base, head   # congelada com o HEAD que a mediu
         if st['path'] == 'trivial':
@@ -1311,7 +1404,7 @@ def declare(st, verb):
     exe = os.environ.get('CYCLE_WORK_NOW') or os.path.join(HERE, '..', 'utils', 'task-manager', 'work_now.py')
     if not os.environ.get('CLAUDE_CODE_SESSION_ID') or not os.path.isfile(exe): return
     try: subprocess.run([sys.executable, '-I', '-B', exe, verb, st['card'], '--wait', '1'] + (['--via', 'cycle'] if verb == 'set' else []),
-                        cwd=st['worktree'], stdout=subprocess.DEVNULL, timeout=15)
+                        cwd=standing(st['worktree']), stdout=subprocess.DEVNULL, timeout=15)
     except (OSError, subprocess.SubprocessError) as e: print(f'engineer-cycle: não gravei o card desta sessão ({type(e).__name__})', file=sys.stderr)
 
 def lock(card):
@@ -1536,29 +1629,42 @@ def guard_dir():
 def done_guard(ids):
     """SAC-1733: o Done dado por fora do condutor só passa sem ciclo aberto. `ids` são as formas do mesmo card (SAC-9,
     KG-vps-3); id fora do CARD_RE nunca abriu ciclo."""
+    # «?KG-vps-3=<registro>»: id que só TALVEZ seja o mesmo card, porque o registro de entrega dele não se lê. Vem por último
+    doubt = dict(i[1:].split('=', 1) for i in ids if i.startswith('?') and '=' in i)
     d = guard_dir()
-    for card in [i for i in ids if CARD_RE.match(i)] if d else []:
+    for card in [i for i in [*ids, *doubt] if CARD_RE.match(i)] if d else []:
         p = os.path.join(d, card + '.json')
         try:
             os.lstat(p)   # só a ausência é «sem ciclo»: o isfile diria «não» também para pasta sem permissão e link quebrado
-        except FileNotFoundError: continue
+        except FileNotFoundError:
+            q = d
+            while q != os.path.dirname(q) and not (os.path.islink(q) and not os.path.exists(q)): q = os.path.dirname(q)
+            if q == os.path.dirname(q): continue
+            raise Unmeasured(f'ciclo de {card} não medido: {q} é um link quebrado, e é por ele que se chega ao estado. O card não '
+                             f'mudou. Conserte o link e repita')
         except OSError as e: why = type(e).__name__
         else:
             try:
                 with open(p, encoding='utf-8') as f: st = json.load(f)
                 why = None if isinstance(st, dict) and isinstance(st.get('stages'), dict) and st.get('path') in ('full', 'trivial') else 'fora da forma'
+                end = None if why else ended(st)
+                if end is not None and not (isinstance(end, dict) and all(isinstance(end.get(k), str) for k in ('at', 'stage', 'reason'))): why = 'fora da forma'
             except (OSError, ValueError, RecursionError) as e: why = type(e).__name__
         if why:
             raise Unmeasured(f'ciclo de {card} não medido: o estado em {p} não se lê ({why}), e não sei se ele fechou. O card não '
                              f'mudou. Conserte o arquivo; se ele se perdeu, tire-o dali e refaça o ciclo com «engineer-cycle.sh begin {card}»')
-        owed = due(st)
+        owed = None if ended(st) else due(st)
+        if owed and card in doubt:
+            raise Unmeasured(f'não medido: o registro de entrega {doubt[card]} está cortado, e não sei se {card}, que tem o ciclo aberto, é '
+                             f'o mesmo card que {ids[0]}. O card não mudou. Conserte o registro (o campo remote diz o id no provider)')
         if owed:
             raise Refuse(f'{card} tem o ciclo da casa aberto (devida: {owed} → {cmd_of(owed, card, st)}); Done só pelo '
-                         f'engineer-cycle.sh advance {card} done' + ('' if card == ids[0] else f' ({ids[0]} é o mesmo card)'))
+                         f'engineer-cycle.sh advance {card} done' + ('' if card == ids[0] else f' ({ids[0]} é o mesmo card)')
+                         + f'. Se as etapas não vão ser cumpridas: engineer-cycle.sh close {card} --reason "<motivo>"')
     return 0
 
 def main(argv):
-    if not argv: raise Unmeasured('uso: engineer-cycle.sh begin|next|check|advance|rewind|done-guard <CARD> … | --status [--tsv] | describe-json')
+    if not argv: raise Unmeasured('uso: engineer-cycle.sh begin|next|check|advance|rewind|close|done-guard <CARD> … | --status [--tsv] | describe-json')
     op = argv[0]
     if op == 'describe-json':
         print(json.dumps(describe(), ensure_ascii=False, indent=1, sort_keys=True)); return 0
@@ -1569,7 +1675,7 @@ def main(argv):
                 if not fn.endswith('.json'): continue
                 try: st = json.load(open(os.path.join(d, fn), encoding='utf-8'))
                 except ValueError: rows.append((fn[:-5], '?', 'ILEGÍVEL', '', '', '', '', '', '')); continue
-                seq = stages(st); dn = [s for s in seq if s in st['stages']]; du = due(st)
+                seq = stages(st); dn = [s for s in seq if s in st['stages']]; du = ENDED if ended(st) else due(st)
                 rec = ','.join(f'{s}={m}' for s, m in receipt_marks(st))
                 rows.append((st['card'], st['path'], du or 'FECHADO', f'{len(dn)}/{len(seq)}', st.get('updated_at', ''), st.get('worktree', ''), rec,
                              'required' if required(st) else 'legacy', f'push:{st.get("target")}' if push(st) else 'pr'))
@@ -1587,10 +1693,10 @@ def main(argv):
     if op == 'done-guard':
         if len(argv) < 2: raise Unmeasured('uso: engineer-cycle.sh done-guard <CARD> [<outro id do mesmo card>…]')
         return done_guard(argv[1:])
-    if op not in ('begin', 'next', 'check', 'advance', 'rewind'): raise Unmeasured(f'operação desconhecida: {op}')
+    if op not in ('begin', 'next', 'check', 'advance', 'rewind', 'close'): raise Unmeasured(f'operação desconhecida: {op}')
     card = card_arg(argv[1] if len(argv) > 1 else '')
     rest = argv[2:]
-    _lk = lock(card) if op in ('begin', 'advance', 'rewind') else None
+    _lk = lock(card) if op in ('begin', 'advance', 'rewind', 'close') else None
     if op == 'begin':
         opts, i = {}, 0
         while i < len(rest):
@@ -1618,6 +1724,7 @@ def main(argv):
         if tgt is not None and not (st and (st.get('delivery'), st.get('target')) == (dlv, tgt)):
             check_target(rb or (st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
                 git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd())), tgt)
+        if st and ended(st): reopen(st)
         if rb: rebind_commit(st, rb)
         if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):
             if 'pre-pr' in st['stages']:
@@ -1643,6 +1750,10 @@ def main(argv):
               (f'; entrega por push em {tgt}' if dlv == 'push' else '') +
               f'); collect aceita; devida: {due(st)} → {cmd_of(due(st), card, st)}'); return 0
     st = need_state(card)
+    if op == 'close': return close_cycle(st, rest)
+    if ended(st):
+        if op == 'next': print(f'{ENDED}\t«engineer-cycle.sh begin {card}» reabre'); return 0
+        raise Refuse(ended_text(st))
     if op == 'next':
         du = due(st); print(f'{du or "FECHADO"}\t{cmd_of(du, card, st) if du else ""}'); return 0
     if op == 'rewind':
