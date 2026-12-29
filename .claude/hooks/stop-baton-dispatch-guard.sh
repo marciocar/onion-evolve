@@ -426,14 +426,15 @@ if refused and not _id_body:
           '(falha aberta declarada)', file=sys.stderr)
 unsaid = [c for c in sorted(refused) if _is_card(c) and not _noted(c, r'\bcomment\.add\b')]
 if unsaid:
-    # o registro guarda o id em maiúsculas, e o kg.py recusa KG-VPS-9: o comando sai com o id como veio no carimbo ou num
-    # comando do turno; sem outra grafia, a origem do KG-<origem>-<n> vai em minúsculas
-    def _as_typed(c):
-        seen = cards + [e[1] for e in esc] + (offload[:1] if offload else [])
-        for _n, cmd, _i in tools: seen += re.findall(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd.replace('\\n', ' '), re.I)
-        return next((i for i in seen if i.upper() == c and i != c), None) or re.sub(r'^KG-(.+)-([0-9]+)$', lambda m: f'KG-{m[1].lower()}-{m[2]}', c)
+    # o registro guarda o id em maiúsculas; a grafia do comando sai só da FORMA do id, nunca do texto dos comandos do turno
+    # (a pasta kg-852 no `cd` virava `comment.add kg-852`, que o kg.py recusa)
+    def _spelled(c):
+        if re.fullmatch(r'[A-Z][A-Z0-9_]*-[0-9]+', c): return c   # SAC-901, KG-852
+        m = re.fullmatch(r'KG-([A-Z]{2,8})-([0-9]+)', c)
+        if m: return f'KG-{m[1].lower()}-{m[2]}'                  # KG-vps-9: a origem do kg.py é minúscula
+        return next((i for i in cards + [e[1] for e in esc] + (offload[:1] if offload else []) if i.upper() == c), c)
     reasons.append('a recusa com prazo está gravada, mas falta o motivo no card: '
-                   + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add {_as_typed(c)} "não despacho porque …"`' for c in unsaid))
+                   + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add {_spelled(c)} "não despacho porque …"`' for c in unsaid))
 if not reasons:
     sys.exit(0)
 

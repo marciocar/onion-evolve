@@ -80720,16 +80720,17 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     rm -f "${d}/st/refusals.tsv"; SG_WHY="duas recusas e um comentário ${a} (nomeou o que falta: ${m}) · laço com os dois ${b} · um comentário sem recusa ${c}"; [ "${a}${m}${b}${c}" = 2100 ]; }
   _sgcase "(rf4) um comentário por card recusado" "${RFBAR}" "if len(unsaid) == len(refused) > 0:" _sgrf4
   _sgcase "(rf4c) sem recusa, um comentário vale pelo conjunto" "noted = any(_noted(c) for c in cards)" "noted = all(_noted(c) for c in cards)" _sgrf4
-  _sgcase "(rf4d) o comando sai com o id como veio" "{_as_typed(c)}" "{c}" _sgrf4
-  # (rf4e)-(rf4g) a grafia do id (o kg.py recusa KG-VPS-9): a de um comando do turno; a do OFFLOAD; sem nenhuma, KG-<origem minúscula>-<n>
-  _sgtx rf_typed "${LOOP}" "[[\"Bash\",\"for c in abc-Def9; do ${RFC} \$c --reason 'a carga não deixa'; done\"]]"
-  _sgrf4e() { local a; a="$(_sgrf "$1" nada rf_typed ABC-DEF9)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${RFN}: \`${TMC} abc-Def9 " "${d}/out"; }
-  _sgcase "(rf4e) o id sai com a grafia de um comando do turno" "for _n, cmd, _i in tools: seen +=" "for _n, cmd, _i in []: seen +=" _sgrf4e
-  _sgrf4f() { local a; printf 'pulse\t%s\tabc\noffload\tabc-Def9\tnotebook\tnb-addr\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; _sgref S1 "${NOW}" "${RFW}" ABC-DEF9
-    a="$(_sgrun "$1" loop_pulse)"; rm -f "${d}/st/refusals.tsv"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${RFN}: \`${TMC} abc-Def9 " "${d}/out"; }
-  _sgcase "(rf4f) o id sai com a grafia do OFFLOAD" " + (offload[:1] if offload else [])" "" _sgrf4f
-  _sgrf4g() { local a; a="$(_sgrf "$1" nada loop_pulse KG-VPS-9)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${RFN}: \`${TMC} KG-vps-9 " "${d}/out"; }
-  _sgcase "(rf4g) sem outra grafia, a origem do id do kg vai em minúsculas" "KG-{m[1].lower()}-" "KG-{m[1]}-" _sgrf4g
+  # (rf4d)-(rf4g) a grafia do id no comando sai só da forma dele, nunca do texto dos comandos do turno
+  _sgcase "(rf4d) KG-<origem>-<n>: a origem sai em minúsculas" "        if m: return f'KG-{m[1].lower()}-{m[2]}'" "        if m: return c" _sgrf4
+  _sgtx rf_dir "${LOOP}" "[[\"Bash\",\"cd /w/kg-852 && ${RFC} KG-852 --reason 'a carga não deixa'\"],[\"Bash\",\"cd /w/sac-901 && git log sac-901\"]]"
+  _sgrf4e() { local a; printf 'pulse\t%s\tabc\ndispatch\tkg-852\tum\ndispatch\tsac-901\toutro\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; _sgref S1 "${NOW}" "${RFW}" KG-852 SAC-901
+    a="$(_sgrun "$1" rf_dir)"; rm -f "${d}/st/refusals.tsv"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${TMC} KG-852 " "${d}/out" && grep -qF "${TMC} SAC-901 " "${d}/out"; }
+  _sgcase "(rf4e) ABC-123 sai em maiúsculas, com a pasta kg-852 e sac-901 no comando" "        if re.fullmatch(r'[A-Z][A-Z0-9_]*-[0-9]+', c): return c" "        pass" _sgrf4e
+  _sgrf4f() { local a b; printf 'pulse\t%s\tabc\noffload\tabc-Def9\tnotebook\tnb-addr\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; _sgref S1 "${NOW}" "${RFW}" ABC-DEF9
+    a="$(_sgrun "$1" loop_pulse)"; grep -qF "${RFN}: \`${TMC} abc-Def9 " "${d}/out" || a="${a}x"; b="$(_sgrf "$1" nada loop_pulse ABC-DEF9)"; grep -qF "${RFN}: \`${TMC} ABC-DEF9 " "${d}/out" || b="${b}x"
+    SG_WHY="no carimbo ${a} · fora dele ${b}"; [ "${a}${b}" = 22 ]; }
+  _sgcase "(rf4f) outra forma sai como está no carimbo" "if i.upper() == c), c)" "if False), c)" _sgrf4f
+  _sgcase "(rf4g) outra forma fora do carimbo sai como está no registro" "if i.upper() == c), c)" "if i.upper() == c), '?')" _sgrf4f
   # (s13) entrada que é JSON mas não é objeto: sai limpo, sem exceção
   _sg13() { local rc=0; printf '[]' | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/st" bash "$1" > "${d}/out" 2>&1 || rc=$?; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ] && [ ! -s "${d}/out" ]; }
   _sgcase "(s13) entrada [] sai com rc 0 e sem exceção" "if not isinstance(d, dict): sys.exit(0)" "pass" _sg13
