@@ -20,17 +20,17 @@
 
 ## 🎯 Quando usar
 
-Use quando pelo menos um destes sinais aparecer:
+Use quando a mesma coisa aparece em **três lugares ou mais** e já mostra pelo menos um destes sinais:
 
-- o mesmo objeto muda de cara, de palavra ou de ação conforme o painel;
+- ela muda de cara, de palavra ou de ação conforme o painel;
 - um conserto na tela precisa ser repetido em mais de um arquivo;
 - uma parte da tela mostra o dado novo e outra segue com o velho.
 
 Não use para um elemento que existe num lugar só. O contrato custa trabalho, e ali ele não protege nada.
 
 **A ressalva mais forte vem de quem defende contratos.** Nathan Curtis diz que, com 25 peças simples numa plataforma só,
-isso não importa e não se deve gastar com isso. Por isso o método não pede contrato para tudo: só para a peça que já
-divergiu em três lugares ou mais. Se ela não divergiu, uma função comum basta.
+isso não importa e não se deve gastar com isso. Por isso o método não pede contrato para tudo, só para a peça que passa
+na régua acima. Se ela ainda não divergiu, uma função comum basta.
 
 **De onde veio.** O maestro (a pessoa que decide pelo projeto) viu, na fábrica 3D da casa (uma tela em 3D que mostra o
 trabalho em curso), painéis com ações e outros sem, e disse: «parece que essas
@@ -73,10 +73,12 @@ ações. O mapa envelhece logo, porque cita linhas de código: guarde-o como ret
 | **Ações** | O que a pessoa pode pedir aqui? Quando o botão fica apagado, qual é o motivo? |
 | **Eventos que saem** | O que a peça avisa aos outros? |
 | **Eventos que chegam** | O que faz a peça mudar? |
-| **Quem pode pedir** | Cada ação é só da pessoa, só do agente ou dos dois? |
+| **Quem pode pedir** | Que papéis podem pedir cada ação? Um agente de IA conta como papel |
 | **Sem suporte** | O que aparece onde a peça não pode ser desenhada? No mínimo, um texto |
 | **Quem usa** | Que arquivos chamam a peça? |
 | **Versão** | Que número sobe quando um campo sai ou muda de sentido? |
+
+«Quem pode pedir» e «Sem suporte» entraram depois do desenho aprovado, e nenhuma conferência as cobre ainda.
 
 Cada evento tem um nome, os dados que leva e **um só emissor**. Um contrato só com os dados de entrada não basta: a
 maior parte da divergência mora nos eventos e nos estados.
@@ -128,7 +130,7 @@ O pedido aparece no telão, na lista do balcão e na página do cliente.
 | Estado | sim | sim | sim |
 | Tempo | não | «preparando há 4 min» | com a hora de início |
 | Itens | não | os 2 primeiros | todos |
-| Ação | nenhuma | «Entregar», quando está pronto | todas |
+| Ação | nenhuma | «Entregar», para a equipe | «Cancelar», para o cliente |
 
 Um trecho do contrato:
 
@@ -150,8 +152,8 @@ order:
     unknown: { word: sem medida, color: dashed }
   list_states: { loading: lendo, empty: nenhum pedido, partial: pode faltar pedido }
   actions:
-    deliver: { sizes: [row, page], who: staff, enabled_when: [ready], reason: ainda não está pronto }
-    cancel: { sizes: [page], who: customer, enabled_when: [waiting], reason: o preparo já começou }
+    deliver: { sizes: [row], who: [staff], enabled_when: [ready], reason: só dá para entregar o que está pronto }
+    cancel: { sizes: [page], who: [customer], enabled_when: [waiting], reason: só dá para cancelar o que está na fila }
   fallback: "Pedido {number}: {state}"
   emits:
     order.deliver_requested: { number, at }
@@ -190,10 +192,12 @@ partes disso:
 
 | Projeto | O que ele faz | O que levamos para o contrato |
 |---|---|---|
-| [A2UI](https://a2ui.org/specification/v1.0-evolution-guide/) | o agente descreve a tela em dados e só usa peças de um **catálogo**; a versão 1.0 exige número de versão no catálogo e diz **quem pode chamar** cada função | as linhas «quem pode pedir» e «versão» |
-| [AG-UI](https://docs.ag-ui.com/concepts/events) | o estado chega inteiro ou em mudanças pequenas; se algo não bate, a tela pede o estado inteiro de novo | a regra do leitor que relê |
+| [A2UI](https://a2ui.org/specification/v1.0-evolution-guide/) | o agente descreve a tela em dados e só usa peças de um **catálogo**; na versão 1.0, o catálogo diz qual versão do protocolo segue e se cada função é chamada pelo programa que desenha, pelo agente ou pelos dois; outro campo exige um gesto da pessoa | a linha «quem pode pedir», adaptada para papéis |
+| [AG-UI](https://docs.ag-ui.com/concepts/events) | o estado chega inteiro ou em mudanças pequenas; se algo não bate, a tela pode pedir o estado inteiro de novo | a regra do leitor que relê |
 | [json-render](https://json-render.dev/docs/catalog) | cada peça do catálogo declara dados, encaixes e uma descrição; as ações têm lista própria | o contrato como dado que o programa confere |
 | [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) | a tela roda isolada dentro da conversa; ela pede a ação, e quem hospeda controla o que é permitido | pedir não é fazer: a peça pede, outro decide |
+
+A linha «Sem suporte», com o texto no lugar da peça, é escolha nossa.
 
 **A regra para agentes:** o agente escolhe peças do catálogo e preenche os dados. Ele não inventa peça, cor nem palavra.
 Pedido feito pela tela não vira autorização sozinho.
@@ -202,8 +206,8 @@ Pedido feito pela tela não vira autorização sozinho.
 outra decisão, com o próprio estudo.
 
 O que a casa já tinha estudado: [a interface inteligente e o MCP
-Apps](../../evolution/dissect/intelligent-ui-2026-10/SYNTHESIS.md) (outubro de 2026) e [a interface de
-orquestração](../../evolution/research/orchestration-interface-2026-12/SYNTHESIS.md) (dezembro de 2026).
+Apps](../../evolution/dissect/intelligent-ui-2026-10/SYNTHESIS.md) (core-only) (outubro de 2026) e [a interface de
+orquestração](../../evolution/research/orchestration-interface-2026-12/SYNTHESIS.md) (core-only) (dezembro de 2026).
 
 ## 👥 O que a comunidade faz (consulta de 29/12/2026, 00h23 UTC)
 
@@ -225,7 +229,7 @@ os aplicativos volta várias vezes. [Uma pessoa](https://news.ycombinator.com/it
 que deu origem a este método: às vezes há uma barra, às vezes um menu, às vezes os dois, e não se sabe o que está onde.
 
 **Regra escrita não segura sozinha.** Em 28/12, [outra pessoa](https://news.ycombinator.com/item?id=51095519) contou que
-o modelo de IA ignora as instruções dos arquivos de desenho dela, mesmo em versões novas. É um relato só, mas explica por
+o modelo de IA ignora com frequência a instrução de não encher a tela de texto, escrita nos arquivos de desenho dela. É um relato só, mas explica por
 que o passo 5 é um teste, e não um texto.
 
 **O que não achamos nas comunidades:** debate sobre o método em si. As publicações de dezembro sobre ferramentas, como Systomic,
@@ -247,7 +251,7 @@ não achamos projeto que já teste os **eventos**; Vora, na tabela acima, propõ
 
 ## ✅ Para começar em outro projeto
 
-1. Escolha **um** objeto que aparece em três lugares ou mais.
+1. Escolha **um** objeto que passa na régua de «Quando usar».
 2. Faça o mapa dele e mostre as diferenças.
 3. Copie a tabela do passo 3 e preencha.
 4. Mostre o antes e o depois a quem decide.

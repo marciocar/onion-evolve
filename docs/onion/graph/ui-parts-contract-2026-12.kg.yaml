@@ -52,7 +52,7 @@ nodes:
     verified_at: "2026-12-29"
     verified_against: "community-peek.sh em cinco consultas (HN, GitHub e Lobsters, HTTP 200) e leitura dos PRs do AutoGPT, do Regent e do Lalia pelo gh, em 2026-12-29"
     label: "A comunidade já usa teste de desenho com lista que só encolhe: o AutoGPT guardou cerca de 9.000 casos antigos por arquivo, depois apagou a camada antiga e ainda tinha cerca de 2.100."
-    narrative: "Consulta pedida pelo maestro. O Lalia, aberto em 28/12/2026 e mesclado em 29/12, deixa passar 101 achados antigos e trava os novos. No Hacker News, a proposta do KDE (25/12, 192 comentários) traz a queixa da inconsistência entre aplicativos, e um relato de 28/12 diz que o modelo ignora a regra só escrita. Lacuna: sem debate sobre o método, nada do Lobsters nem do Reddit, e nenhum projeto que já teste eventos (Vora propõe; o nosso ainda não faz). Ausência de crítica não é prova."
+    narrative: "Consulta pedida pelo maestro. O Lalia, aberto em 28/12/2026 e mesclado em 29/12, deixa passar 101 achados antigos e trava os novos. No Hacker News, a proposta do KDE (25/12, 192 comentários) traz a queixa da inconsistência entre aplicativos, e um relato de 28/12 diz que o modelo ignora com frequência uma regra só escrita. Lacuna: sem debate sobre o método, nada do Lobsters nem do Reddit, e nenhum projeto que já teste eventos (Vora propõe; o nosso ainda não faz). Ausência de crítica não é prova."
     provenance:
       source: "GitHub, Hacker News e Lobsters"
       locator: "https://github.com/Significant-Gravitas/AutoGPT/pull/16394 ; https://github.com/Significant-Gravitas/AutoGPT/pull/16411 ; https://github.com/pickforge/lalia/pull/179"
@@ -67,8 +67,8 @@ nodes:
     confidence: 0.75
     verified_at: "2026-12-29"
     verified_against: "leitura em 2026-12-29 do guia da versão 1.0 do A2UI, da página de eventos do AG-UI, do catálogo do json-render e da visão geral do MCP Apps"
-    label: "Os projetos de interface rica já usam contrato: catálogo com versão e quem pode chamar (A2UI), estado que se relê quando não bate (AG-UI), peça como dado (json-render), tela que pede e hospedeiro que decide (MCP Apps)."
-    narrative: "Pedido do maestro: «pesquise junto ou use o que temos de interfaces ricas também». Reusa a dissecação intelligent-ui-2026-10 e a pesquisa orchestration-interface-2026-12. Entram no contrato três ideias: quem pode pedir, texto quando não há suporte e releitura. Nenhuma ferramenta é adotada por este nó."
+    label: "Os projetos de interface rica já usam contrato: catálogo que diz quem pode chamar cada função (A2UI), estado que se pode reler quando não bate (AG-UI), peça como dado (json-render), tela que pede e hospedeiro que decide (MCP Apps)."
+    narrative: "Pedido do maestro: «pesquise junto ou use o que temos de interfaces ricas também». Reusa a dissecação intelligent-ui-2026-10 e a pesquisa orchestration-interface-2026-12. Entram no contrato duas ideias: quem pode pedir, adaptada para papéis, e a releitura. O texto quando não há suporte é escolha nossa. As linhas novas vieram depois do «aceito» do maestro. Nenhuma ferramenta é adotada por este nó."
     provenance:
       source: "documentação pública dos quatro projetos"
       locator: "https://a2ui.org/specification/v1.0-evolution-guide/ ; https://docs.ag-ui.com/concepts/events ; https://json-render.dev/docs/catalog ; https://modelcontextprotocol.io/extensions/apps/overview"
@@ -99,7 +99,7 @@ nodes:
     confidence: 0.6
     owner: onion-evolve
     label: "O teste do método segura a divergência em uso real, ou vira incômodo? E a quarta conferência, a das ações e eventos, foi construída?"
-    narrative: "Fecha quando as duas primeiras fatias da fábrica 3D estiverem no ar e houver pelo menos um caso em que o teste reprovou um desenho por fora. Se em 30 dias ele só gerou exceção, a tabela deve sair ou mudar."
+    narrative: "Fecha quando as duas primeiras fatias da fábrica 3D estiverem no ar, a quarta conferência rodar e houver pelo menos um caso em que o teste reprovou um desenho por fora. Se em 30 dias ele só gerou exceção, a tabela deve sair ou mudar."
     provenance:
       source: "a seção «Onde o método falha» do texto do método"
       locator: "docs/knowledge-base/concepts/ui-parts-with-contracts.md"
