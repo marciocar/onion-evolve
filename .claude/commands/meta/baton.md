@@ -183,7 +183,7 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    com mensagem a qualquer sessão).
 4. Quem cobra é o hook de fim de turno `.claude/hooks/stop-baton-dispatch-guard.sh` (hooks.Stop do `settings.json`).
    Ele barra o turno do `/loop` que não rodou o medidor, o turno cujo pulso exigiu DESPACHAR sem agente aberto nem
-   registro no card, e o que ignorou o DRENAR ou o OFFLOAD do item 3. O pulso grava o que exigiu em
+   registro no card, o que ignorou o DRENAR ou o OFFLOAD do item 3, e o que gravou uma recusa sem o motivo no card. O pulso grava o que exigiu em
    `~/.local/state/onion/baton/last-pulse-<sessão>.tsv`, e o hook lê esse carimbo. O mesmo turno barra no máximo 3 vezes (teto anti-laço, dito no stderr). `ONION_BATON_STOP_GUARD=off`
    desliga, como escape declarado.
 5. **Escada de escalada (SAC-599).** Card pronto desta sessão que não cabe na vaga própria desce os degraus, decidido

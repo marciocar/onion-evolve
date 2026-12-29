@@ -80694,7 +80694,8 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(rf1o3) o recusado sai da cobrança da escada" "    done = done or card.upper() in refused" "    pass" _sgrf1o
   _sgcase "(rf4b) o id da recusa casa em maiúsculas" "if c.upper() not in refused]" "if c not in refused]" _sgrf1o
   # (rf1p) ID_OK ilegível: não cobra (falha aberta)
-  _sgrf1p() { local a g="${d}/utils/task-manager/create-search-gate.py"; mv "${g}" "${g}.fora"; a="$(_sgrf "$1" nada loop_pulse)"; mv "${g}.fora" "${g}"; SG_WHY="rc=${a}"; [ "${a}" = 0 ]; }
+  _sgrf1p() { local a g="${d}/utils/task-manager/create-search-gate.py"; mv "${g}" "${g}.fora"; a="$(_sgrf "$1" nada loop_pulse)"; mv "${g}.fora" "${g}"; SG_WHY="rc=${a}"; [ "${a}" = 0 ] && grep -q 'não foi lido; a recusa sem motivo no card não é cobrada' "${d}/out"; }
+  _sgcase "(rf1p2) sem ler o ID_OK, o stderr diz que a recusa não é cobrada" "if refused and not _id_body:" "if False:" _sgrf1p
   _sgcase "(rf1p) sem ler o ID_OK, a recusa não se cobra" "bool(_id_body and re.fullmatch(_id_body, i))" "bool(not _id_body or re.fullmatch(_id_body, i))" _sgrf1p
   # (rf2) não valem como recusa: a de outra sessão, a de turno anterior e a sem motivo (o DESPACHAR segue cobrado, sem a barra 6)
   _sgbad() { local rc; rc="$(_sgrun "$1" loop_pulse)"; ! grep -qF "${RFN}" "${d}/out" || rc="${rc}g"; echo "${rc}"; }   # «g» = tomou a recusa por válida
@@ -80719,7 +80720,16 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     rm -f "${d}/st/refusals.tsv"; SG_WHY="duas recusas e um comentário ${a} (nomeou o que falta: ${m}) · laço com os dois ${b} · um comentário sem recusa ${c}"; [ "${a}${m}${b}${c}" = 2100 ]; }
   _sgcase "(rf4) um comentário por card recusado" "${RFBAR}" "if len(unsaid) == len(refused) > 0:" _sgrf4
   _sgcase "(rf4c) sem recusa, um comentário vale pelo conjunto" "noted = any(_noted(c) for c in cards)" "noted = all(_noted(c) for c in cards)" _sgrf4
-  _sgcase "(rf4d) o comando sai com o id como veio" "{named.get(c, c)}" "{c}" _sgrf4
+  _sgcase "(rf4d) o comando sai com o id como veio" "{_as_typed(c)}" "{c}" _sgrf4
+  # (rf4e)-(rf4g) a grafia do id (o kg.py recusa KG-VPS-9): a de um comando do turno; a do OFFLOAD; sem nenhuma, KG-<origem minúscula>-<n>
+  _sgtx rf_typed "${LOOP}" "[[\"Bash\",\"for c in abc-Def9; do ${RFC} \$c --reason 'a carga não deixa'; done\"]]"
+  _sgrf4e() { local a; a="$(_sgrf "$1" nada rf_typed ABC-DEF9)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${RFN}: \`${TMC} abc-Def9 " "${d}/out"; }
+  _sgcase "(rf4e) o id sai com a grafia de um comando do turno" "for _n, cmd, _i in tools: seen +=" "for _n, cmd, _i in []: seen +=" _sgrf4e
+  _sgrf4f() { local a; printf 'pulse\t%s\tabc\noffload\tabc-Def9\tnotebook\tnb-addr\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; _sgref S1 "${NOW}" "${RFW}" ABC-DEF9
+    a="$(_sgrun "$1" loop_pulse)"; rm -f "${d}/st/refusals.tsv"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${RFN}: \`${TMC} abc-Def9 " "${d}/out"; }
+  _sgcase "(rf4f) o id sai com a grafia do OFFLOAD" " + (offload[:1] if offload else [])" "" _sgrf4f
+  _sgrf4g() { local a; a="$(_sgrf "$1" nada loop_pulse KG-VPS-9)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${RFN}: \`${TMC} KG-vps-9 " "${d}/out"; }
+  _sgcase "(rf4g) sem outra grafia, a origem do id do kg vai em minúsculas" "KG-{m[1].lower()}-" "KG-{m[1]}-" _sgrf4g
   # (s13) entrada que é JSON mas não é objeto: sai limpo, sem exceção
   _sg13() { local rc=0; printf '[]' | env -u ONION_BATON_STOP_GUARD BATON_STATE_DIR="${d}/st" bash "$1" > "${d}/out" 2>&1 || rc=$?; SG_WHY="rc=${rc}"; [ "${rc}" = 0 ] && [ ! -s "${d}/out" ]; }
   _sgcase "(s13) entrada [] sai com rc 0 e sem exceção" "if not isinstance(d, dict): sys.exit(0)" "pass" _sg13

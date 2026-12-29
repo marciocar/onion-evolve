@@ -421,12 +421,19 @@ if offload:
 # mesmo que um pulso repetido já tenha tirado o card do carimbo. Nó do grafo (D_ADV: tem «_» e não termina em -<número>) não é
 # card e o tm.sh não o atende: a recusa basta. O ID_OK sozinho não separa os dois (ele aceita D_ADV). ID_OK ilegível: não cobra.
 def _is_card(i): return bool(_id_body and re.fullmatch(_id_body, i)) and ('_' not in i or re.search(r'-[0-9]+$', i) is not None)
+if refused and not _id_body:
+    print(f'🥁 stop-baton-dispatch-guard: o ID_OK de {id_src} não foi lido; a recusa sem motivo no card não é cobrada '
+          '(falha aberta declarada)', file=sys.stderr)
 unsaid = [c for c in sorted(refused) if _is_card(c) and not _noted(c, r'\bcomment\.add\b')]
 if unsaid:
-    # o registro guarda o id em maiúsculas; o comando sai com o id como veio no --refuse ou no carimbo
-    named = {i.upper(): i for i in cards + [e[1] for e in esc] + [i for _n, cmd, _i in tools for i in re.findall(_REFUSE_ARG, cmd)]}
+    # o registro guarda o id em maiúsculas, e o kg.py recusa KG-VPS-9: o comando sai com o id como veio no carimbo ou num
+    # comando do turno; sem outra grafia, a origem do KG-<origem>-<n> vai em minúsculas
+    def _as_typed(c):
+        seen = cards + [e[1] for e in esc] + (offload[:1] if offload else [])
+        for _n, cmd, _i in tools: seen += re.findall(r'(?<![A-Za-z0-9_-])' + re.escape(c) + r'(?![A-Za-z0-9_-])', cmd.replace('\\n', ' '), re.I)
+        return next((i for i in seen if i.upper() == c and i != c), None) or re.sub(r'^KG-(.+)-([0-9]+)$', lambda m: f'KG-{m[1].lower()}-{m[2]}', c)
     reasons.append('a recusa com prazo está gravada, mas falta o motivo no card: '
-                   + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add {named.get(c, c)} "não despacho porque …"`' for c in unsaid))
+                   + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add {_as_typed(c)} "não despacho porque …"`' for c in unsaid))
 if not reasons:
     sys.exit(0)
 

@@ -10,6 +10,9 @@ Limites declarados:
 - Conta o comentário de outro card que cite o id recusado no mesmo comando.
 - Conta o texto só citado que imita o comando, como um heredoc que grava um arquivo.
 - Não conta o id montado no laço (`SAC-$n`) nem o lido de arquivo.
+- Não conta o comentário feito num comando que termina com rc 1, mesmo que ele tenha sido gravado.
+- Não conta o comentário feito por dentro de um script próprio: o comando não mostra o `tm.sh` nem o id.
+- Id errado no `--refuse` também é cobrado, e o comentário pedido falha porque o card não existe.
 - Não vê o comentário feito por subagente nem o feito antes do último prompt; a barra solta no teto anti-laço.
 
 ## 📋 Phase-Subtask Mapping
