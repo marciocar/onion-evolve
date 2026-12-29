@@ -436,6 +436,10 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   e 5.327 MiB de sobras (o que o pior dia medido deixou; compara o acúmulo com um dia). Variáveis: `BATON_SCRATCH_ROOT`,
   `BATON_SCRATCH_BUDGET_S` (25), `BATON_SCRATCH_TTL_S` (21600), `BATON_SCRATCH_LIMIT_MB` (5134), `BATON_LEFTOVER_LIMIT_MB`
   (5327; limite que não é número maior que 0 sai rc 2) e, na bancada, `BATON_SCRATCH_WAIT`.
+- **Entradas a apagar no /tmp (KG-vps-954).** A mesma varredura conta arquivos e pastas dos rascunhos das sessões vivas e das
+  sobras, porque a limpeza da partida custa por entrada e não por byte (em 2026-12-29 ela segurou a VPS por 23min52). Acima de
+  `BATON_ENTRIES_LIMIT` (250000, provisório, sem linha de base) sai `ENTRIES_OVER`, com a mesma histerese de 80%, em «Carga», no
+  `--tsv` (kind `tmp_entries`) e no `--quiet`. Pasta de sessão morta e sobra com menos de 6 h ficam fora da conta, e o aviso diz.
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 
