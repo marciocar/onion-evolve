@@ -3,7 +3,7 @@ branch: feat/sac-1723-card-request-fields
 pr: pendente
 date: 2026-12-29
 reviewed_diff_sha256: pendente
-reviewed_head: 62a29a752003493f589c61c70ad1ca8a70522c25
+reviewed_head: f691ba5f3feac0fa82342831ef125318ffd3b222
 findings_total: 7
 findings_real: 7
 findings_blocking: 1
@@ -12,8 +12,8 @@ duration_min: 0
 findings_fixed: 7
 verdict: FIXED
 elenxo: true
-reviewer: "quatro leituras isoladas, com mandato de refutar"
-nota: "tokens e duration_min: 0 = não medidos. A cura do sexto achado foi medida por quem escreveu; a leitura tinha medido a mesma troca numa sonda."
+reviewer: "cinco leituras isoladas, com mandato de refutar"
+nota: "tokens e duration_min: 0 = não medidos. A última leitura cobriu o encaixe com a rota das previsões e a cura do sétimo achado."
 ---
 
 # Passada adversarial: `feat/sac-1723-card-request-fields`
@@ -34,10 +34,11 @@ O pedido feito pela ficha do card leva o card, a ação e o aceite no sinal. A c
 
 ## Mutantes
 
-A família `session_signal` passou inteira na cabeça lida: 165 passaram, 0 falharam. A família `scene` também: 609 passaram, 0 falharam. A `task_manager_kg` passou com 23 casos e 60 mutantes. Rodaram em outra máquina, num checkout limpo.
+A família `session_signal` passou inteira antes do encaixe com a rota das previsões: 165 passaram, 0 falharam. A família `scene` também: 609 passaram, 0 falharam. A `task_manager_kg` passou com 23 casos e 60 mutantes. Rodaram em outra máquina, num checkout limpo.
 
 ## Limites declarados
 
+- As famílias `scene` e `scene_forecasts` rodam de novo, sobre o encaixe, no fechamento do PR.
 - Com 5.000 registros, a primeira leitura da rota leva 1,5 s.
 - A rota herda a postura do servidor: um proxy que reescreva o Host precisa barrá-la.
 - A prioridade no provedor remoto e a página no navegador não foram medidas aqui.
