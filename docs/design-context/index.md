@@ -22,6 +22,11 @@ A identidade de um escopo = `merge(foundations, semantic, brand[X], product[Y], 
 **lazy por escopo pedido** (nunca pré-gerar a matriz). Consumo via abstração `design-sink/` (→ Tailwind
 `@theme`, CSS vars, Style Dictionary).
 
+## Peças de tela
+
+Peça que se repete em três lugares ou mais, e já diverge, ganha contrato antes de um painel novo: veja
+[Peças com contrato](../knowledge-base/concepts/ui-parts-with-contracts.md).
+
 ## Governança
 
 - **Frescor:** design estável ≠ stale (tensão T6) — threshold próprio ("bate com produção"), não os 18m

@@ -1,0 +1,123 @@
+meta:
+  schema_version: "1"
+  id: ui-parts-contract-2026-12
+  slug: ui-parts-contract-2026-12
+  title: "Peças de tela com contrato: o método (SAC-1728)"
+  date: "2026-12-29"
+  baseline: "2026-12-29"
+  review_after: "2027-01-29"
+  purpose: "Guardar a decisão do maestro de mapear as peças de tela e dar contrato a elas, as fontes de mercado e o que falta provar em uso."
+  note: "TETO, declarado: 6 nós."
+  # ═══ TETO: 6 NÓS ═══
+nodes:
+  - id: E_UI_PARTS_DRIFT_MAPPED_1228
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.8
+    verified_at: "2026-12-28"
+    verified_against: "mapa feito pelo Arquiteto em 2026-12-28, por leitura do código da fábrica 3D e da rota local de cards"
+    label: "Na fábrica 3D, a janela da lista e a ficha eram peças únicas, mas 7 trechos montavam a linha do card, 9 funções diziam o tempo e o mesmo estado tinha até três nomes."
+    narrative: "O maestro viu primeiro: painéis com ações e outros sem. O mapa confirmou no código e achou mais: 6 leituras separadas da mesma lista, e a ficha aberta não relia o card. Não medido: a página viva no navegador e o atraso real entre a mudança e a tela."
+    provenance:
+      source: "leitura do código da fábrica 3D pelo Arquiteto"
+      locator: "o mapa datado de 2026-12-28, guardado fora deste repo"
+      method: "reading: o código da página e a resposta da rota de cards"
+      locality: "host"
+  - id: E_UI_PARTS_MARKET_NAMES_1229
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.75
+    verified_at: "2026-12-29"
+    verified_against: "leitura das seis páginas em 2026-12-29; a do contrato de componente é artigo de quem pratica, não padrão"
+    label: "Cada parte do método tem nome conhecido no mercado: inventário de interface, atomic design, contrato de componente, fonte única da verdade e fitness function."
+    narrative: "Brad Frost (2013) define o inventário de interface; Nathan Curtis (2026) separa descrição de contrato e avisa que contrato velho é pior que nenhum e que com poucas peças simples não compensa; Harshit Vora (2026) mostra que só os dados de entrada não bastam, faltam eventos e estados. Não há padrão único de contrato de componente."
+    provenance:
+      source: "páginas públicas dos autores"
+      locator: "https://nathanacurtis.substack.com/p/component-contracts-and-schemas ; https://bradfrost.com/blog/post/interface-inventory/"
+      method: "reading: WebFetch das seis páginas citadas no texto do método"
+      locality: "web"
+  - id: E_UI_PARTS_COMMUNITY_1229
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-29"
+    verified_against: "community-peek.sh em cinco consultas (HN, GitHub e Lobsters, HTTP 200) e leitura dos PRs do AutoGPT, do Regent e do Lalia pelo gh, em 2026-12-29"
+    label: "A comunidade já usa teste de desenho com lista que só encolhe: o AutoGPT guardou cerca de 9.000 casos antigos por arquivo, depois apagou a camada antiga e ainda tinha cerca de 2.100."
+    narrative: "Consulta pedida pelo maestro. O Lalia, aberto em 28/12/2026 e mesclado em 29/12, deixa passar 101 achados antigos e trava os novos. No Hacker News, a proposta do KDE (25/12, 192 comentários) traz a queixa da inconsistência entre aplicativos, e um relato de 28/12 diz que o modelo ignora com frequência uma regra só escrita. Lacuna: sem debate sobre o método, nada do Lobsters nem do Reddit, e nenhum projeto que já teste eventos (Vora propõe; o nosso ainda não faz). Ausência de crítica não é prova."
+    provenance:
+      source: "GitHub, Hacker News e Lobsters"
+      locator: "https://github.com/Significant-Gravitas/AutoGPT/pull/16394 ; https://github.com/Significant-Gravitas/AutoGPT/pull/16411 ; https://github.com/pickforge/lalia/pull/179"
+      method: "measurement: consulta às APIs públicas e leitura do corpo dos PRs"
+      locality: "web"
+  - id: E_UI_PARTS_RICH_INTERFACES_1229
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.75
+    verified_at: "2026-12-29"
+    verified_against: "leitura em 2026-12-29 do guia da versão 1.0 do A2UI, da página de eventos do AG-UI, do catálogo do json-render e da visão geral do MCP Apps"
+    label: "Os projetos de interface rica já usam contrato: catálogo que diz quem pode chamar cada função (A2UI), estado que se pode reler quando não bate (AG-UI), peça como dado (json-render), tela que pede e hospedeiro que decide (MCP Apps)."
+    narrative: "Pedido do maestro: «pesquise junto ou use o que temos de interfaces ricas também». Reusa a dissecação intelligent-ui-2026-10 e a pesquisa orchestration-interface-2026-12. Entram no contrato duas ideias: quem pode pedir, adaptada para papéis, e a releitura. O texto quando não há suporte é escolha nossa. As linhas novas vieram depois do «aceito» do maestro. Nenhuma ferramenta é adotada por este nó."
+    provenance:
+      source: "documentação pública dos quatro projetos"
+      locator: "https://a2ui.org/specification/v1.0-evolution-guide/ ; https://docs.ag-ui.com/concepts/events ; https://json-render.dev/docs/catalog ; https://modelcontextprotocol.io/extensions/apps/overview"
+      method: "reading: WebFetch das quatro páginas"
+      locality: "web"
+  - id: D_UI_PARTS_CONTRACT_METHOD_1229
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.85
+    verified_at: "2026-12-29"
+    verified_against: "palavras digitadas pelo maestro em 28 e 29/12/2026, no terminal do core"
+    label: "Peça de tela que se repete é mapeada e ganha contrato (dados, tamanhos, estados, ações, eventos que saem e que chegam), um leitor só e um teste que reprova desenho por fora."
+    narrative: "Do maestro: «parece que essas coisas deveriam ser mapeadas e ter contratos ou algo assim»; «aceito as recomendações do arquiteto»; «mapeie e monte a documentação disso para que isso nao se perca». Recusado: biblioteca nova de componentes, trocar tudo de uma vez e contrato em texto que nenhum teste lê. O nome «peças com contrato» é proposta do core e não faz parte desta decisão."
+    provenance:
+      source: "o maestro, no terminal do core"
+      locator: "docs/knowledge-base/concepts/ui-parts-with-contracts.md; SAC-1728"
+      method: "testimony: palavras digitadas pelo maestro"
+      locality: "repo"
+  - id: Q_UI_PARTS_FIRST_USE_1229
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    owner: onion-evolve
+    label: "O teste do método segura a divergência em uso real, ou vira incômodo? E a quarta conferência, a das ações e eventos, foi construída?"
+    narrative: "Fecha quando as duas primeiras fatias da fábrica 3D estiverem no ar, a quarta conferência rodar e houver pelo menos um caso em que o teste reprovou um desenho por fora. Se em 30 dias ele só gerou exceção, a tabela deve sair ou mudar."
+    provenance:
+      source: "a seção «Onde o método falha» do texto do método"
+      locator: "docs/knowledge-base/concepts/ui-parts-with-contracts.md"
+      method: "reading: o próprio texto"
+      locality: "repo"
+edges:
+  - from: D_UI_PARTS_CONTRACT_METHOD_1229
+    to: E_UI_PARTS_DRIFT_MAPPED_1228
+    edge_type: TRACES_TO
+  - from: D_UI_PARTS_CONTRACT_METHOD_1229
+    to: E_UI_PARTS_MARKET_NAMES_1229
+    edge_type: TRACES_TO
+  - from: D_UI_PARTS_CONTRACT_METHOD_1229
+    to: E_UI_PARTS_COMMUNITY_1229
+    edge_type: TRACES_TO
+  - from: D_UI_PARTS_CONTRACT_METHOD_1229
+    to: E_UI_PARTS_RICH_INTERFACES_1229
+    edge_type: TRACES_TO
+  - from: Q_UI_PARTS_FIRST_USE_1229
+    to: D_UI_PARTS_CONTRACT_METHOD_1229
+    edge_type: TRACES_TO

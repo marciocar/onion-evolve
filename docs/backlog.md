@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1725 itens abertos** em 207 grafo(s) com aberto (de 274 no escopo) · 199 grupo(s), agrupados por `owner:` (108 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1726 itens abertos** em 208 grafo(s) com aberto (de 275 no escopo) · 199 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1348,7 +1348,7 @@
 | 7.2 | `Q_PECA_ESCRITA_COM_APROVACAO_1111` | company-brain-non-devs-2026-11 | quem não usa git propõe mudança no grafo pela área própria, e a promoção ao canônico vira PR com gate e aprovação humana |
 | 7.2 | `Q_PECA_VERTICAL_COMPANY_BRAIN_CONTEXT_1111` | company-brain-non-devs-2026-11 | o core abre a vertical company-brain-context pelo /meta:create-vertical, com a persona que fala por ela, como contexto de domínio |
 
-## onion-evolve — 7 item(ns)
+## onion-evolve — 8 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
@@ -1358,6 +1358,7 @@
 | 7.2 | `Q_WHERE_IT_RUNS` | onion-worlds-map-2026-12 | Onde o mundo fica no ar? O núcleo relata que o maestro escolheu em 2026-12-22 a página 3D na VPS, atrás do acesso dele; faltam  |
 | 4.8 | `Q_PIECES_LEFT_OUT` | onion-worlds-map-2026-12 | Peças do registro que ainda não têm lugar no mundo: onion-slm, second-brain, a Persona do Onion (brain-onion-evolve), as portas |
 | 3.6 | `Q_SLICE_STATE` | onion-worlds-map-2026-12 | Como o grafo diz que uma fatia está em andamento ou pronta? A sala de controle só repete o que o grafo disser. |
+| 3.6 | `Q_UI_PARTS_FIRST_USE_1229` | ui-parts-contract-2026-12 | O teste do método segura a divergência em uso real, ou vira incômodo? E a quarta conferência, a das ações e eventos, foi con |
 | 3.6 | `T_SAC_1528` | onion-worlds-map-2026-12 | Card SAC-1528: retrato velho aparece como medido, e o adaptador roda duas vezes por aba a cada 4 s. |
 
 ## problem-formula-2026-11 — 3 item(ns)
