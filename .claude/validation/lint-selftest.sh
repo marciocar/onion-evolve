@@ -91490,7 +91490,17 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
             while c.run: time.sleep(0.01)
         a = c(); settle(); b = c(); one = len(n); t[0] += W.SOON_S; c(); settle(); new = c(); gate.clear(); t[0] += W.SLOW_TTL; t0 = time.monotonic(); gone = c(); took = time.monotonic() - t0; gate.set(); settle()
         ok = b == ({"s": "1"}, True) and one == 1 and new == ({"s": "2"}, True) and gone == ({}, False) and took < 2 and c() == ({"s": "3"}, True)
-    elif check == "list-seat-sweep":   # a varredura: cada entrada que decide posto cai, uma por vez, nas duas cenas, e `seats` deixa de ser measured
+    elif check == "list-seat-reads":   # nasce não medido, e o nome novo que falha tira o posto de todos
+        reads = W.SeatReads(); st_ = lambda: reads.source(rd)["status"]; ok = st_() == "unmeasured" and reads.everyone()
+        for x in reads.NEEDED: ok = ok and st_() != "measured"; reads.told(x, True, NOW)
+        ok = ok and st_() == "measured" and not reads.everyone(); reads.told("leitura-nova", False); ok = ok and st_() == "degraded" and reads.everyone()
+    elif check.startswith("list-sweep-"):   # a varredura: cada entrada que decide posto cai, uma por vez, nas duas cenas, e `seats` deixa de ser measured; um caso por grupo de entradas, para nenhum passar do limite com a máquina lenta
+        PARTS = {"list-sweep-snapshot": ("retrato", "retrato de outra máquina"), "list-sweep-sessions": ("sessões",), "list-sweep-claims": ("declaração", "rótulos", "papel"), "list-sweep-registry": ("posse", "núcleo")}
+        run_, told_ = W._run, {}   # os repos de exemplo e o armazém local não mudam na varredura: a mesma pergunta a eles roda uma vez só; a pasta wt, que uma entrada estraga, fica de fora
+        def once(cmd, cwd, timeout):
+            if not (cmd[0] == "git" and cmd[2] in fixed or "local.pending" in cmd): return run_(cmd, cwd, timeout)
+            key = (*cmd, cwd); told_[key] = told_[key] if told_.get(key) is not None else run_(cmd, cwd, timeout); return told_[key]
+        fixed = set(R.values()); W._run = once
         own, vers, mem, dirs_ = os.path.join(baton, "owners.tsv"), os.path.join(R["demo-core"], ".claude", ".onion-version"), os.path.join(R["demo-core"], "docs/evolution/federation/members.yaml"), os.path.join(baton, "config-dirs.tsv")
         os.makedirs(os.path.dirname(vers)); rec, wt = os.path.join(HOME_, HUB + ".json"), os.path.join(root, "wt"); os.makedirs(wt); R["wt"] = wt; people = [proc(HUB, "busy", "demo-hub")]; text = open(mem).read(); paths_ = (W.LIVENESS, W.OWNERSHIP, A.LIVE_FRESH_S)
         def wr(p, s): os.path.isdir(p) and os.rmdir(p); open(p, "wb").write(s.encode() if isinstance(s, str) else s)
@@ -91504,9 +91514,7 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
         def cut(p): wr(p, open(p).read().rsplit("sha\t", 1)[0])
         def snapto(p): global tsv; tsv = p
         def label_twice(): next(x for x in scene["actors"] if x["id"] == "ops")["owner_labels"] = ["demo-hub"]
-        priv = os.path.join(root, "priv.tsv"); os.environ["ONION_PRIVATE_OWNERS_FILE"] = priv; reads = W.SeatReads(); st_ = lambda: reads.source(rd)["status"]; ok = st_() == "unmeasured" and reads.everyone()   # nasce não medido, e o nome novo que falha tira o posto de todos
-        for x in reads.NEEDED: ok = ok and st_() != "measured"; reads.told(x, True, NOW)
-        ok = ok and st_() == "measured" and not reads.everyone(); reads.told("leitura-nova", False); ok = ok and st_() == "degraded" and reads.everyone()
+        priv = os.path.join(root, "priv.tsv"); os.environ["ONION_PRIVATE_OWNERS_FILE"] = priv
         drops = {"retrato: ausente": lambda: snapto(none), "retrato: pasta no lugar": lambda: snapto(root), "retrato: cabeçalho de outra forma": lambda: wr(tsv, "a\tb\n"), "retrato: cortado": lambda: cut(tsv), "retrato: sem a linha measure": lambda: wr(tsv, re.sub("measure.*\n", "", open(tsv).read())),
                  "retrato: .meta com rc 1": lambda: wr(os.path.join(root, "live.meta"), "rc=1\n"), "retrato: o adaptador falha depois de ler": "raise", "retrato de outra máquina: ausente": lambda: scene["sources"].update(nb={"adapter": "baton-pulse", "stale_after": 1200, "machine": "nb"}),
                  "sessões: claude com rc 1": lambda: fake({"cc": None}), "sessões: resposta que não é lista": lambda: fake({"cc": "{"}), "sessões: linha sem id": lambda: fake({"cc": people + [{"status": "busy"}]}), "sessões: pasta sessions ausente": lambda: os.rmdir(os.path.join(root, "cc", "sessions")),
@@ -91514,7 +91522,7 @@ elif check.startswith("list-"):   # a lista única dos cards abertos (SAC-1696)
                  "declaração: registro torto": lambda: wr(rec, "{"), "declaração: registro ilegível": lambda: (os.unlink(rec), os.makedirs(rec)), "declaração: work_now.py ausente": lambda: setattr(W.registry, "mod", None), "declaração: .git da sessão ilegível": lambda: (wr(os.path.join(wt, ".git"), b"\xff"), fake({"cc": [proc(HUB, "busy", "wt")]})),
                  "rótulos: owners.tsv fora de UTF-8": lambda: wr(own, b"\xff\n"), "rótulos: owners.tsv é pasta": lambda: asdir(own), "rótulos: linha torta": lambda: wr(own, "demo-ops\n"), "rótulos: disputa": label_twice, "papel: .onion-version ilegível": lambda: asdir(vers), "papel: .onion-version sem role": lambda: wr(vers, "x: 1\n"),
                  "posse: ownership.sh falha": lambda: setattr(W, "OWNERSHIP", none), "posse: members.yaml ausente": lambda: os.unlink(mem), "posse: members.yaml torto": lambda: wr(mem, "members: [\n  - {"), "posse: members.yaml sem membros": lambda: wr(mem, "members:\n"), "posse: lista privada ilegível": lambda: asdir(priv), "posse: lista privada com modo aberto": lambda: (wr(priv, "x\n"), os.chmod(priv, 0o644)), "posse: leitura cara ainda em curso": "slow", "núcleo: fora de um git": lambda: setattr(rd, "core", W.Core(none))}
-        declared, soon_ = scene, rd.soon
+        declared, soon_ = scene, rd.soon; ok = all(sum(k.split(":")[0] in p for p in PARTS.values()) == 1 for k in drops); drops = {k: v for k, v in drops.items() if k.split(":")[0] in PARTS[check]}   # toda entrada tem um grupo, e um só
         for label, sc in (("declarada", declared), ("discover", disc())):
             scene = sc
             for name, drop in {"(nada cai)": lambda: None, **drops, "(nada cai, no fim)": lambda: None}.items():
@@ -91760,7 +91768,7 @@ WORKPY
   for kw_c in shape ids id-forms kind-closed owner-labels owner-clash unknown-state since-local pr-url merge-ref public demo ready-top wip-all waits two-owners owners-tsv core-label sent card-missing card-shape card-stale card-truncated local-fails \
               pr-any pr-not-asked pr-owner pr-registry pr-owner-doubt pr-partial pr-own pr-missing merge-top merge-plain merge-fetch merge-proof merge-url merge-real merge-full merge-twins same-card card-age split-repo away-mirror away-label away-only away-unmeasured away-split away-discover away-public fifo merge-torn merge-missing no-network clean no-core pulse-rules memo slow-cache pending signature \
               dec-seat dec-dead dec-stale dec-since dec-away dec-done dec-kg dec-many dec-blind dec-public server-declared \
-              list-all list-off list-fails list-fast list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-sweep \
+              list-all list-off list-fails list-fast list-rev list-stage list-stage-homes list-stage-torn deliv-day deliv-gaps deliv-seats deliv-route list-text list-declared list-titles list-seat-sessions list-seat-labels list-seat-registry list-seat-clash list-seat-snapshot list-seat-far list-unseated list-seat-records list-kg-other list-soon list-seat-reads list-sweep-snapshot list-sweep-sessions list-sweep-claims list-sweep-registry \
               server-operator server-public server-rev server-fails \
               live-states live-shell live-queue live-parked live-new live-named live-halted live-halted-until live-halted-seen live-halted-beside live-halted-owners live-halted-unreadable live-ended live-steady live-failed live-degraded live-unclear live-empty live-settled live-detail live-reads live-seq-stale live-seq-retry live-seq-rest live-seq-last live-seq-gone live-seq-random live-lock live-hold live-folder live-machine live-discover live-rev live-off live-dirs live-clock live-scene live-partial live-twice server-live server-live-folder server-live-slow server-live-demo server-live-public server-live-core server-own \
               ev-count ev-etag ev-one-repo ev-rhythm ev-fail ev-never ev-limit ev-pages ev-newest ev-age ev-by-hand ev-cards ev-cards-newest ev-cards-fail ev-asleep ev-notice ev-close ev-public ev-renamed ev-renamed-open ev-unseated ev-full ev-kept ev-union ev-git-fails ev-same ev-runner server-events; do
@@ -91854,24 +91862,24 @@ list-seat-records~scene_work.py~        except (OSError, work.Fail):   # sem a l
 list-seat-snapshot~scene_work.py~            reads.told(name, all(status in ("measured", "stale")~            reads.told(name, all(status in ("measured", "stale", "unmeasured")
 list-seat-snapshot~scene_work.py~            reads.told(name, all(status in ("measured", "stale")~            reads.told(name, all(status in ("measured", "stale", "refused")
 list-seat-snapshot~scene_work.py~            reads.told(name, all(status in ("measured", "stale")~            reads.told(name, all(status in ("measured",)
-list-seat-sweep~scene_work.py~ and not frozen for machine,~ for machine,
+list-sweep-snapshot~scene_work.py~ and not frozen for machine,~ for machine,
 list-seat-snapshot~scene_work.py~(self.unseen or any(~(any(
 list-seat-snapshot~scene_work.py~(self.reads.everyone() or card~(card
 list-seat-snapshot~scene_work.py~        reads.stale = any(~        reads.stale = False and any(
 list-seat-far~scene_work.py~self.doubted or lost):~self.doubted):
 list-seat-far~scene_work.py~NARROW = ("far-snapshot", ~NARROW = (
-list-seat-sweep~scene_work.py~ if not self.bad and good >= set(self.NEEDED) else~ if not self.bad else
-list-seat-sweep~scene_work.py~ if not self.bad and good >= set(self.NEEDED) else~ if good >= set(self.NEEDED) else
-list-seat-sweep~scene_work.py~(self.bad | set(self.NEEDED) - set(self.good)) - set(self.NARROW)~set(self.NEEDED) - set(self.good) - set(self.NARROW)
-list-seat-sweep~scene_work.py~whole and not reader.unnamed, reader.heard~whole, reader.heard
-list-seat-sweep~scene_work.py~reads.told("records", bool(work) and not blind, now)~reads.told("records", True, now)
-list-seat-sweep~scene_work.py~reads.told("folders", None not in manned, now)~reads.told("folders", True, now)
-list-seat-sweep~scene_work.py~reads.told("labels", ok and not torn,~reads.told("labels", ok,
-list-seat-sweep~scene_work.py~bool(core.common) and core.role()[1]~bool(core.common)
-list-seat-sweep~scene_work.py~ and bool(slow.get("members_whole"))~
-list-seat-sweep~scene_work.py~            return False\n        data~            pass\n        data
-list-seat-sweep~scene_work.py~    shots += notes or []~    shots += []
-list-seat-sweep~scene_calls.py~                return None\n            return os.path.basename(target~                return ""\n            return os.path.basename(target
+list-seat-reads~scene_work.py~ if not self.bad and good >= set(self.NEEDED) else~ if not self.bad else
+list-seat-reads~scene_work.py~ if not self.bad and good >= set(self.NEEDED) else~ if good >= set(self.NEEDED) else
+list-seat-reads~scene_work.py~(self.bad | set(self.NEEDED) - set(self.good)) - set(self.NARROW)~set(self.NEEDED) - set(self.good) - set(self.NARROW)
+list-sweep-sessions~scene_work.py~whole and not reader.unnamed, reader.heard~whole, reader.heard
+list-sweep-claims~scene_work.py~reads.told("records", bool(work) and not blind, now)~reads.told("records", True, now)
+list-sweep-claims~scene_work.py~reads.told("folders", None not in manned, now)~reads.told("folders", True, now)
+list-sweep-claims~scene_work.py~reads.told("labels", ok and not torn,~reads.told("labels", ok,
+list-sweep-claims~scene_work.py~bool(core.common) and core.role()[1]~bool(core.common)
+list-sweep-registry~scene_work.py~ and bool(slow.get("members_whole"))~
+list-sweep-registry~scene_work.py~            return False\n        data~            pass\n        data
+list-sweep-snapshot~scene_work.py~    shots += notes or []~    shots += []
+list-sweep-claims~scene_calls.py~                return None\n            return os.path.basename(target~                return ""\n            return os.path.basename(target
 list-seat-sessions~scene_work.py~ if "sessions" in reads.bad else set()\n        self.unseen~ if False else set()\n        self.unseen
 list-seat-sessions~scene_work.py~ for c in work.read(work.path_of(sid)) if c["renewed_at"] >= limit}~ for c in work.read(work.path_of(sid))}
 list-seat-sessions~scene_work.py~reads.told("sessions", whole and~reads.told("sessions", True or

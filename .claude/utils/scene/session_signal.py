@@ -2715,7 +2715,7 @@ def selftest(until=None):
     def ledger(name):
         return {"SESSION_SIGNAL_STATE_DIR": os.path.join(base, "watch-" + name)}
 
-    def watch(name, *args, limit="8"):
+    def watch(name, *args, limit="120"):   # quem espera um evento sai nele: o teto é só segurança, e a espera que conta é a do seen(), depois do ato gravado
         p = subprocess.Popen([sys.executable, "-I", me, "watch", "--max", limit, "--every", "1", *args], cwd=base,
                              env=dict(env, **on, **ledger(name)), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         watchers[name] = (p, p.stderr.readline())   # a linha sai depois da primeira leitura: dali em diante tudo é novidade
@@ -2744,6 +2744,7 @@ def selftest(until=None):
     log = os.path.join(base, "commands.jsonl")
     with open(log, "w", encoding="utf-8") as fh:
         fh.write(failed_line("t1", "old-one") + "\n[]\n")
+    # o quiet não recebe ato nenhum: a janela curta dele tem de fechar em timeout, com a máquina lenta ou não
     watch("new"), watch("replied"), watch("failed", "--commands", log), watch("quiet", "--commands", log + ".none", limit="1")
     new_id = run(secret, **ledger("new"))[1].get("id", "")
     run(["reply", old_id, "--text", "SEGREDO da resposta"], cwd=src, **ledger("replied"))
