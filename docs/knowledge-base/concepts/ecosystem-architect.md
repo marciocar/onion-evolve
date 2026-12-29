@@ -1,6 +1,6 @@
 # O Arquiteto do ecossistema: o que usamos, o que testamos e o que deixamos
 
-> **Versão**: 1.1.0 | **Última atualização**: 2026-12-24 | **Categoria**: Conceitos
+> **Versão**: 1.2.0 | **Última atualização**: 2026-12-29 | **Categoria**: Conceitos
 > O Arquiteto responde por bibliotecas, padrões, ferramentas e ambiente. Ele mantém um registro por
 > repo, em que cada item tem anel, dono e evidência, e um conferidor que diz o que está de pé, o que
 > foi violado e o que ninguém mediu.
@@ -11,9 +11,9 @@
 
 | Campo | Valor |
 |-------|-------|
-| **Versão** | 1.1.0 |
+| **Versão** | 1.2.0 |
 | **Data de Criação** | 2026-12-24 |
-| **Última Atualização** | 2026-12-24 |
+| **Última Atualização** | 2026-12-29 |
 | **Categoria** | Conceitos |
 | **Origem** | Decisão do maestro de 2026-12-21, card KG-272 |
 | **Peças** | `docs/onion/architecture-registry.yaml` (o registro) · `.claude/validation/architecture-registry-check.sh` (o conferidor e o medidor) · `/meta:architect` (o comando) |
@@ -89,3 +89,34 @@ O registro é código: `--run` executa os comandos dele. Por isso, o registro de
 - O relatório mostra o que veio do radar e das dissecações, mas não escreve no registro: o item entra à mão.
 - Não há regra no lint: só a bancada confere a forma do registro deste repo, e ninguém roda o `--run` por agenda.
 - Não confere se uma cena cabe na tela. Esse medidor fica no repo que desenha a cena, na mesma forma.
+
+## 7. Quem reprova traz a cura
+
+O maestro mandou, em 2026-12-29: «se ele reprovar tem que dizer a cura e voce fazer executar».
+
+Reprovar sem dizer a saída devolve o problema a quem pediu. Por isso, todo parecer que reprova ou pede ajuste traz
+**uma** cura, com cinco campos:
+
+| Campo | Exemplo |
+|---|---|
+| a peça | a ponta da batuta, na mesa da Regência |
+| o que mudar | o tamanho da luz |
+| o valor exato | de 0,02 para 0,05 |
+| por que resolve | passa a ser vista na distância normal da câmera |
+| como conferir | foto nova, da mesma posição, ao lado da antiga |
+
+Os valores acima são só exemplo. Faltou um campo, o parecer volta ao Arquiteto.
+
+Depois do parecer:
+
+1. **A sessão que pediu** (no ecossistema Onion, o core) manda a cura à sessão dona do repo, no mesmo turno.
+2. **A dona** executa. Ninguém escreve no repo dela ([um dono por repo](one-owner-orchestrated-writers.md)).
+3. **Quem pediu confere** o resultado pelo campo «como conferir», e só então a peça é liberada.
+4. Se a cura não resolveu, o Arquiteto recebe o resultado e escreve outra. Duas curas sem resolver: a sessão leva o
+   caso ao maestro, com o que foi tentado.
+5. **O maestro recebe o relato**: o que foi reprovado, a cura e a prova. Não recebe a pergunta de novo.
+
+Ainda se pergunta ao maestro quando a cura muda algo que ele já escolheu, ou pede segredo, mudança de trava, deploy ou
+ato sem volta. A cura não amplia a autorização de ninguém.
+
+Hoje isto é regra escrita: nenhum programa confere os cinco campos.

@@ -151,6 +151,9 @@ ligam. A pergunta mostra, ao lado da recomendação, se o Arquiteto **concorda**
 uma frase. Discordância não trava a pergunta: vai junto. Sem parecer, a pergunta diz «sem parecer do Arquiteto».
 Quem decide é o maestro.
 
+Parecer que reprova ou pede ajuste traz a cura exata, e quem pediu o parecer a manda executar
+([a regra](ecosystem-architect.md#7-quem-reprova-traz-a-cura)).
+
 ## 9. O gateway puxa trabalho
 
 O maestro mandou, em 2026-12-24, que o gateway peça trabalho quando tem vaga. Ele manda uma linha («vaga, livre até
