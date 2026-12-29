@@ -1,0 +1,42 @@
+---
+branch: feat/sac-1723-card-request-fields
+pr: pendente
+date: 2026-12-29
+reviewed_diff_sha256: pendente
+reviewed_head: 62a29a752003493f589c61c70ad1ca8a70522c25
+findings_total: 6
+findings_real: 6
+findings_blocking: 1
+tokens: 0
+duration_min: 0
+findings_fixed: 6
+verdict: FIXED
+elenxo: true
+reviewer: "três leituras isoladas, com mandato de refutar"
+nota: "tokens e duration_min: 0 = não medidos. A cura do sexto achado foi medida por quem escreveu; a leitura tinha medido a mesma troca numa sonda."
+---
+
+# Passada adversarial: `feat/sac-1723-card-request-fields`
+
+## O que muda
+
+O pedido feito pela ficha do card leva o card, a ação e o aceite no sinal. A cena do operador responde os pedidos de um card em `/api/work/requests`, e o card local ganha a troca de prioridade. O pedido não autoriza merge, segredo nem trava.
+
+## Achados
+
+1. A rota dizia `unreadable: 0` quando um registro já lido ficava ilegível. Curado: a releitura que falha conta.
+2. Onze mutantes sobreviviam aos casos novos. Curado: cada um morre por um caso próprio.
+3. `card` vazio junto de um válido passava. Curado: 400.
+4. A lista tirava só o autor da resposta. Curado: sai apenas o que está na lista fechada de campos.
+5. Tirar `refs` da lista fechada não reprovava nenhum caso. Curado: o caso exige o aceite e a referência, e o mutante correspondente morre por ele.
+6. **(blocking)** A primeira versão do caso do item 5 gravava a referência na forma da linha de comando, que o registro recusa, e reprovava com o código certo. Curado: a forma do registro.
+
+## Mutantes
+
+A família `session_signal` passou inteira na cabeça lida: 165 passaram, 0 falharam. A família `scene` também: 609 passaram, 0 falharam. As duas rodaram em outra máquina, num checkout limpo.
+
+## Limites declarados
+
+- Com 5.000 registros, a primeira leitura da rota leva 1,5 s.
+- A rota herda a postura do servidor: um proxy que reescreva o Host precisa barrá-la.
+- A prioridade no provedor remoto e a página no navegador não foram medidas aqui.
