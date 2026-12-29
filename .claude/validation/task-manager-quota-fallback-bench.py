@@ -10,8 +10,8 @@ O que NÃO prova: que o Linear real recusa o id repetido (o schema público docu
 CommentCreateInput.id; a recusa não foi medida ao vivo) nem a forma HTTP exata da recusa por cota além da medida
 («GraphQL errors: usage limit exceeded»).
 
-Três partes, no molde das bancadas do task manager: CONTROLE, dez casos na árvore e no python3 reais; CASOS, os que são alvo
-de mutante numa CÓPIA LIMPA, que tem de sair verde; MUTANTES, cada um reverte UMA cura e exige que o caso dela reprove. `--demo` imprime uma execução de ponta a ponta e sai.
+Três partes, no molde das bancadas do task manager: CASOS, todos numa CÓPIA LIMPA e no python3 real; CONTROLE, os casos-alvo na
+mesma cópia e no python3 aquecido, que têm de sair verdes; MUTANTES, no aquecido, cada um reverte UMA cura e exige que o caso dela reprove. `--demo` imprime uma execução de ponta a ponta e sai.
 Saída: `ok   …` por verde, `FALHA (n):` com `- …`; última linha com as contagens; rc 0 ou 1.
 """
 import atexit
@@ -321,7 +321,8 @@ class WarmPython:
     os mesmos fontes. Aqui um processo com as bibliotecas de fora do repo já importadas se bifurca a cada chamada. O script
     roda inteiro, do arquivo da árvore do caso: o compilado é guardado pela sha256 do CONTEÚDO, então o mutante nunca recebe o
     do original. Um `python3` na frente do PATH manda ao servidor só a forma `-I -B <arquivo>.py`; o resto vai ao real.
-    O que muda para o script: módulo de fora já está em sys.modules. Por isso COLD roda no python3 real, como na produção."""
+    O que muda para o script: módulo de fora já está em sys.modules, e um import que falta passaria. Por isso CADA caso roda
+    antes no python3 real, como na produção; aqui rodam só os mutantes e o controle deles."""
 
     WARM = ("argparse", "base64", "contextlib", "datetime", "difflib", "email.utils", "fcntl", "hashlib", "importlib.util", "json",
             "mimetypes", "os", "pathlib", "random", "re", "secrets", "shlex", "shutil", "signal", "stat", "subprocess", "tempfile",
@@ -342,9 +343,12 @@ except OSError as e:
 part = [cwd, b"%d" % mask, b"%d" % (len(sys.argv) - 1), *map(os.fsencode, sys.argv[1:])]
 part += [k + b"=" + v for k, v in os.environb.items()]
 raw = b"\\0".join(part)
-s.sendmsg([b"%012d" % len(raw)], [(_socket.SOL_SOCKET, _socket.SCM_RIGHTS, b"".join(n.to_bytes(4, sys.byteorder) for n in (0, 1, 2)))])
-s.sendall(raw)
-rc = s.recv(8)
+try:
+    s.sendmsg([b"%012d" % len(raw)], [(_socket.SOL_SOCKET, _socket.SCM_RIGHTS, b"".join(n.to_bytes(4, sys.byteorder) for n in (0, 1, 2)))])
+    s.sendall(raw)
+    rc = s.recv(8)
+except OSError as e:
+    fell(f"o servidor caiu no meio: {e}")
 if not rc:
     fell("sem resposta do servidor")
 rc = int(rc)
@@ -451,6 +455,8 @@ os._exit(rc)
             os.umask(int(mask))
             os.environb.clear()
             os.environb.update(e.split(b"=", 1) for e in env)
+            time.tzset()                                   # TZ e TMPDIR são os do caso, não os do servidor
+            tempfile.tempdir = None
             self.script([os.fsdecode(a) for a in argv], cached)
         for fd in fds:
             os.close(fd)
@@ -496,7 +502,8 @@ os._exit(rc)
 def build_tree(dst):
     tm = os.path.join(dst, ".claude", "utils", "task-manager")
     os.makedirs(os.path.join(tm, "adapters"))
-    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py", "adapters/linear.py", "adapters/kg.py"):
+    for n in ("tm.sh", "env-check.sh", "create-search-gate.py", "card-node.py", "quota-fallback.py", "work_now.py", "backlog-balance.py",
+              "adapters/linear.py", "adapters/kg.py"):
         shutil.copy2(os.path.join(TM_DIR, n), os.path.join(tm, n))
     os.makedirs(os.path.join(dst, ".claude", "utils", "kg"))
     shutil.copy2(os.path.join(TM_DIR, RULE), os.path.join(tm, RULE))
@@ -2101,8 +2108,9 @@ MUTANTS = [
 ]
 
 
-# Os que rodam no python3 real, como na produção: a prova de que o WarmPython não inventa veredito nem esconde um import que falta.
-COLD = ("local", "subtask", "sync", "comment", "gate", "kgkilled", "kgpure", "linkkg", "storenone", "storeown")
+# O defeito que só o python3 real vê (o importlib.util nunca foi importado): plantado, o caso dele tem de reprovar lá.
+LOST_IMPORT = ("adapters/linear.py", "def v_attachment_add(args):\n",
+               "def v_attachment_add(args):\n    import importlib\n    importlib.util.find_spec(\"json\")\n", "sideshapes")
 
 
 class Unjudged(str):
@@ -2148,7 +2156,11 @@ def demo():
 def run_mutant(i, mutant, by_key):
     """Aplica UM mutante na cópia própria dele e devolve (âncoras achadas, veredito do caso-alvo)."""
     _, fname, old, new, target = mutant
-    mtm = build_tree(os.path.join(SCRATCH, f"mut-{i}"))
+    return judge(f"mut-{i}", fname, old, new, by_key[target])
+
+
+def judge(home, fname, old, new, case):
+    mtm = build_tree(os.path.join(SCRATCH, home))
     path = os.path.join(mtm, fname)
     with open(path, encoding="utf-8") as fh:
         src = fh.read()
@@ -2156,7 +2168,7 @@ def run_mutant(i, mutant, by_key):
         return src.count(old), ""
     with open(path, "w", encoding="utf-8") as fh:
         fh.write(src.replace(old, new))
-    return 1, verdict(by_key[target], mtm)
+    return 1, verdict(case, mtm)
 
 
 def main():
@@ -2184,24 +2196,26 @@ def report(pool, warm):
     fails, ok, kills = [], 0, 0
     by_key = {k: fn for k, _, fn in CASES}
     t0 = time.monotonic()
-    done = dict(zip(COLD, pool.map(lambda k: timed(by_key[k]), COLD)))      # os do controle, no python3 real
+    # CASOS: os 71, um a um, no python3 real e na cópia limpa, que tem os mesmos bytes da árvore real.
+    clean = build_tree(os.path.join(SCRATCH, "clean"))
+    lost = pool.submit(judge, "lost-import", *LOST_IMPORT[:3], by_key[LOST_IMPORT[3]])
+    done = dict(zip(by_key, pool.map(lambda k: timed(by_key[k], clean), by_key)))
+    found, msg = lost.result()
+    if found != 1 or not msg or isinstance(msg, Unjudged) or "AttributeError" not in msg:
+        fails.append(f"o import que falta, plantado, não reprovou no python3 real ({LOST_IMPORT[3]}): âncora {found}×, {msg or 'verde'}")
     tc = time.monotonic()
     os.environ["PATH"] = warm.path      # nenhum caso corre aqui: o map acima já devolveu todos
-    # O caso-alvo de mutante corre na CÓPIA LIMPA, e esse veredito vale pelo caso e pelo controle dos mutantes: a cópia tem os
-    # mesmos bytes da árvore real, e rodar os dois gastava um terço do tempo para repetir a resposta. O resto corre na real.
-    clean = build_tree(os.path.join(SCRATCH, "clean"))
-    keys = {m[4] for m in MUTANTS}
-    todo = [(k, clean if k in keys else None) for k, _, _ in CASES if k in keys or k not in done]
-    spent = dict(zip([k for k, _ in todo], pool.map(lambda kt: timed(by_key[kt[0]], kt[1]), todo)))
-    done.update((k, v) for k, v in spent.items() if k not in done)
+    # CONTROLE: os casos-alvo, na mesma cópia e no WarmPython dos mutantes. Os mais longos entram primeiro.
+    keys = sorted({m[4] for m in MUTANTS}, key=lambda k: -done[k][1])
+    spent = dict(zip(keys, pool.map(lambda k: timed(by_key[k], clean), keys)))
     for key, desc, _ in CASES:
         msg, took = done[key]
         if msg:
             fails.append(f"({key}) {desc}: {msg}")
         else:
             ok += 1
-            print(f"ok   ({key}) {desc} · {took:.1f} s{' no python3 real' if key in COLD else ''}")
-    clean_bad = [f"({k}) {m}" for k, (m, _) in spent.items() if m and k in keys]
+            print(f"ok   ({key}) {desc} · {took:.1f} s")
+    clean_bad = [f"({k}) {m}" for k, (m, _) in spent.items() if m]
     t1 = time.monotonic()
     if clean_bad:
         fails.append("cópia limpa NÃO ficou verde: nenhum mutante conta: " + "; ".join(clean_bad))
@@ -2228,7 +2242,7 @@ def report(pool, warm):
         print(f"FALHA ({len(fails)}):")
         for f in fails:
             print(f"- {f}")
-    print(f"tempo: controle {tc - t0:.0f} s · casos e cópia limpa {t1 - tc:.0f} s · mutantes {time.monotonic() - t1:.0f} s · vagas {JOBS}")
+    print(f"tempo: casos no python3 real {tc - t0:.0f} s · controle {t1 - tc:.0f} s · mutantes {time.monotonic() - t1:.0f} s · vagas {JOBS}")
     print(f"task-manager-quota-fallback-bench: {ok}/{len(CASES)} caso(s) verdes; {kills}/{len(MUTANTS)} mutante(s) mordem; "
           f"cópia limpa {'vermelha' if clean_bad else 'verde'}")
     return 1 if fails else 0
