@@ -320,8 +320,10 @@ var SUBS=[["codigo","Código"],["documento","Documento"],["ideia","Ideia"]];
 var sub=document.getElementById("sub");
 SUBS.forEach(function(s){var i=el("input",{type:"radio",name:"sub",id:"sub-"+s[0],value:s[0]});if(s[0]===st.sub)i.checked=true;
 i.addEventListener("change",function(){st.sub=s[0];st.card="";cardSel.value="";render();});sub.appendChild(i);sub.appendChild(el("label",{for:"sub-"+s[0],text:s[1]}));});
+// o ciclo que o «close» do motor encerrou: o carimbo leva a política «closed»
+var ENDED="encerrado sem as etapas";
 var cardSel=document.getElementById("card");cardSel.appendChild(el("option",{value:"",text:"nenhum"}));
-D.stamps.forEach(function(c){cardSel.appendChild(el("option",{value:c.card,text:c.card+" · caminho "+c.path+" · "+(c.policy==="legacy"?"legado":"recibo exigido")}));});
+D.stamps.forEach(function(c){cardSel.appendChild(el("option",{value:c.card,text:c.card+" · caminho "+c.path+" · "+(c.policy==="closed"?ENDED:c.policy==="legacy"?"legado":"recibo exigido")}));});
 cardSel.addEventListener("change",function(){st.card=cardSel.value;var c=stamp();if(c){st.sub=c.path==="trivial"?"documento":"codigo";st.dlv=c.delivery==="push"?"push":"pr";
 document.getElementById("sub-"+st.sub).checked=true;dlvSel.value=st.dlv;}render();});
 var dlvSel=document.getElementById("dlv");dlvSel.addEventListener("change",function(){st.dlv=dlvSel.value;render();});
@@ -360,6 +362,7 @@ if(st.sub!=="ideia"){sn.appendChild(el("p",{class:"small"},[rich(D.light_para)])
 var cn=document.getElementById("cardnote");cn.textContent="";var c=stamp(),S=seq(),due=null;
 if(c){var got=S.filter(function(s){return c.stages[s];});due=S.filter(function(s){return !c.stages[s];})[0]||null;
 var n=el("div",{class:"note"});n.appendChild(el("strong",{text:c.card+": "}));
+if(c.policy==="closed")n.appendChild(el("strong",{text:"ciclo "+ENDED+". "}));
 n.appendChild(document.createTextNode(got.length+" de "+S.length+" etapas registradas no carimbo; a próxima etapa sem registro é «"+(due||"nenhuma")+"». "));
 n.appendChild(document.createTextNode("O carimbo é escrito quando o "+D.stamp.written_at+" é aceito, então as etapas depois dele não ficam registradas nele: a página não sabe se o card já passou delas."));
 if((c.delivery==="push"?"push":"pr")!==st.dlv)n.appendChild(el("p",{class:"small",text:"Atenção: o carimbo registra a entrega «"+c.delivery+"»; a página mostra agora a outra."}));
@@ -398,7 +401,7 @@ b.appendChild(src(".claude/validation/engineer-cycle.sh (CMD"+(push?"_PUSH":"")+
 var c=el("section");c.appendChild(el("h3",{text:"O que precisa existir para avançar"}));c.appendChild(el("p",{},[rich(X.measures)]));
 c.appendChild(src(".claude/commands/common/prompts/cycle-doctrine.md §1"));
 var rq=receiptHere(s)&&receiptOn();
-c.appendChild(el("p",{},[rq?rich(D.receipt_para):el("span",{text:receiptHere(s)?"O ciclo deste card não tem a política «"+D.receipt_policy_required+"»: o recibo não é exigido.":"Esta etapa não está em RECEIPT_STAGES"+(push?" (ou a entrega por push a dispensa)":"")+": não exige recibo."})]));
+c.appendChild(el("p",{},[rq?rich(D.receipt_para):el("span",{text:stamp()&&stamp().policy==="closed"?"O ciclo deste card foi "+ENDED+": nenhuma etapa avança, e o carimbo não vale no PR.":receiptHere(s)?"O ciclo deste card não tem a política «"+D.receipt_policy_required+"»: o recibo não é exigido.":"Esta etapa não está em RECEIPT_STAGES"+(push?" (ou a entrega por push a dispensa)":"")+": não exige recibo."})]));
 c.appendChild(src(rq?".claude/commands/common/prompts/cycle-doctrine.md §5":".claude/validation/engineer-cycle.sh (RECEIPT_STAGES, required, gate)"));d.appendChild(c);
 var e=el("section");e.appendChild(el("h3",{text:"O reflexo no card"}));var sm=smap()[s];
 e.appendChild(el("p",{text:sm?"O status vai para «"+D.status.names[sm]+"» (o nome muda com "+D.status.env_prefix+sm+").":"O status não muda nesta etapa."}));

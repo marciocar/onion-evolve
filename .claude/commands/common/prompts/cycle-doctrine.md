@@ -44,7 +44,8 @@ Com o ciclo aberto, `tm.sh status.transition <CARD> Done` dado à mão recusa e 
 O ciclo que não vai ser cumprido se encerra com `engineer-cycle.sh close <CARD> --reason "<motivo>"` (três palavras, dez letras):
 comenta «CICLO ENCERRADO SEM AS ETAPAS» com o que faltou, não marca etapa nenhuma e libera o Done à mão. Ele não vale como ciclo
 completo: o carimbo passa a `receipt_policy: closed`, que a REGRA 125 (PR de maquinaria traz o carimbo do ciclo com recibos)
-recusa. O `begin` do mesmo card o reabre na etapa em que parou. O sinal que deixa o `advance` passar (`TM_CYCLE_ADVANCE`) é
+recusa depois de o carimbo ser commitado. Com a worktree sumida não há carimbo a marcar: o `close` avisa, e o CI não vê o
+encerramento (só o `lint-pr` desta máquina, pelo estado). O `begin` do mesmo card o reabre na etapa em que parou. O sinal que deixa o `advance` passar (`TM_CYCLE_ADVANCE`) é
 conveniência, não fronteira de segurança.
 A worktree gravada no `begin` segue a regra da entrega (KG-72): `begin <CARD> --worktree DIR` num ciclo que
 ainda não passou do pre-pr a troca (DIR existe e é a raiz de uma worktree do mesmo repo, senão rc 1), comenta

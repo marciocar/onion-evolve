@@ -170,7 +170,7 @@ cycle_gate() {  # <args do status.transition>
   bash "${cycle}" done-guard "${pos[0]}" ${same[@]+"${same[@]}"} >&2 || rc=$?
   [ "${rc}" -ne 0 ] || return 0
   [ "${rc}" -ne 1 ] || [ "${known}" -eq 1 ] || echo "tm: «${pos[1]}» não está entre os estados intermediários que conheço; se for um, use o nome canônico: In Progress ou In Review" >&2
-  exit "${rc}"
+  exit "${rc}"   # 1 ciclo aberto · 2 não medido
 }
 [ "$1" != "status.transition" ] || cycle_gate "${@:2}"
 

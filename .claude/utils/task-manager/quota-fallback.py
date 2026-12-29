@@ -258,7 +258,8 @@ class Local:
                     with open(path, encoding="utf-8") as fh:
                         text = fh.read()
                     # interpretar os 500 registros a cada Done custa caro: só o que cita o id, ou o que veio cortado
-                    if f'"{ident}"' not in text and text.rstrip().endswith("}"):
+                    # (o save fecha o registro com um «}» na 1ª coluna; o «}» de dentro vem recuado)
+                    if f'"{ident}"' not in text and text.rstrip().endswith("\n}"):
                         continue
                     if json.loads(text).get("remote") != ident:
                         continue

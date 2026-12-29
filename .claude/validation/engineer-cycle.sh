@@ -67,7 +67,8 @@
 #   engineer-cycle.sh rewind  <CARD> <etapa>         → apaga a etapa e as seguintes (refazer o pre-pr depois de um commit)
 #   engineer-cycle.sh close   <CARD> --reason "<motivo>" → encerra o ciclo aberto que não vai ser cumprido (SAC-1733): grava a hora,
 #                    a etapa em que parou e o motivo, comenta no card, e nenhuma etapa vira feita. O motivo pede três palavras e
-#                    dez letras. O Done à mão passa a valer; o carimbo do ciclo deixa de valer no PR; o begin do card reabre
+#                    dez letras. O Done à mão passa a valer; o carimbo que está na worktree é marcado e, commitado, deixa de
+#                    valer no PR (sem a worktree não há o que marcar, e o CI não vê o encerramento); o begin do card reabre
 #   engineer-cycle.sh done-guard <CARD> [<outro id>…] [?<id em dúvida>=<registro>…] → o tm.sh pergunta antes de um Done dado por fora
 #                    (SAC-1733): rc 0 sem ciclo ou ciclo fechado · 1 ciclo aberto, com a etapa devida · 2 estado que não se leu.
 #                    Só lê: não toma a trava do card
@@ -841,10 +842,11 @@ def gone(st):
     head = ((st['stages'].get('pre-pr') or {}).get('evidence') or {}).get('head')
     if not head:
         return f'a worktree do ciclo sumiu ({wt}): aponte outra com «engineer-cycle.sh begin {card} --worktree DIR»'
-    # removida sem o «git worktree remove», ela segue registrada, e o git só a refaz com -f
-    known = f'worktree {wt}' in git(['worktree', 'list', '--porcelain'], os.getcwd()).stdout.splitlines()
-    return (f'a worktree do ciclo sumiu ({wt}). Refaça-a no commit do pre-pr e repita: git worktree add {"-f " if known else ""}'
-            f'--detach {shlex.quote(wt)} {head}')
+    known, q = f'worktree {wt}' in git(['worktree', 'list', '--porcelain'], os.getcwd()).stdout.splitlines(), shlex.quote(wt)
+    if not known: return f'a worktree do ciclo sumiu ({wt}). Refaça-a no commit do pre-pr e repita: git worktree add --detach {q} {head}'
+    # registrada, ela pode só ter mudado de pasta: o add -f tomaria o lugar dela, com o HEAD, o índice e o commit solto
+    return (f'a worktree do ciclo sumiu ({wt}), e o git ainda a tem registrada. Se ela foi movida: git worktree repair <pasta nova> && '
+            f'git worktree move <pasta nova> {q}. Só se foi apagada: git worktree add -f --detach {q} {head}')
 
 def merged_hint(card, wt, base):
     """O fim da recusa «nenhum commit além» na entrega por PR: o PR já mesclado mede com CYCLE_BASE, ou o ciclo se encerra."""
@@ -983,12 +985,16 @@ def mark_stamp(st, policy):
     return p, old
 
 def settle(st, policy, body, change):
-    """Encerra ou reabre: marca o carimbo, comenta no card e grava. Falhou um deles, nada fica gravado."""
+    """Encerra ou reabre: marca o carimbo, comenta no card e grava. Falhou a marca ou o comentário, nada fica gravado.
+    O comentário não se desfaz: se só a gravação do estado falhar, o carimbo volta ao que era e a recusa diz que o card já o tem."""
     was = mark_stamp(st, policy)
     try:
         r = tm(['comment.add', st['card'], '--', body], st['worktree'])
         if r.returncode != 0: raise Refuse(f'o comentário no card falhou: {r.stderr.strip()[:200]} (nada gravado)')
-        change(); save(st)
+        try: change(); save(st)
+        except (OSError, ValueError) as e:
+            raise Unmeasured(f'o comentário já está no card, mas o estado não foi gravado em {spath(st["card"])} ({type(e).__name__}: {e}). '
+                             'Conserte a pasta e repita o comando, que comenta de novo')
     except BaseException:
         if was:
             with open(was[0], 'wb') as f: f.write(was[1])
@@ -1011,6 +1017,10 @@ def close_cycle(st, rest):
     declare(st, 'clear')
     print(f'{card}: ciclo {ENDED}: faltaram {", ".join(miss)}. O Done à mão já passa'
           + (f'; o carimbo {rel} deixou de valer: com o PR aberto, commite-o' if rel else ''))
+    if not rel and 'pre-pr' in st['stages']:
+        why = 'não tem o carimbo' if os.path.isdir(st.get('worktree') or '') else 'sumiu'
+        print(f'{card}: ATENÇÃO: nenhum carimbo foi marcado, porque a worktree do ciclo ({st.get("worktree")}) {why}. O CI não verá o '
+              'encerramento: se o carimbo está num PR aberto, ele segue valendo lá; só o lint-pr desta máquina recusa')
     return 0
 
 def reopen(st):
@@ -1724,12 +1734,13 @@ def main(argv):
         if tgt is not None and not (st and (st.get('delivery'), st.get('target')) == (dlv, tgt)):
             check_target(rb or (st or {}).get('worktree') or os.path.abspath(opts.get('--worktree') or (
                 git(['rev-parse', '--show-toplevel'], os.getcwd()).stdout.strip() or os.getcwd())), tgt)
-        if st and ended(st): reopen(st)
+        swap = bool(st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt))
+        if swap and 'pre-pr' in st['stages']:
+            raise Unmeasured(f'{card} já passou do pre-pr com entrega {st.get("delivery") or "pr"}: a entrega não muda depois dele '
+                             f'(«engineer-cycle.sh rewind {card} pre-pr» antes)')
         if rb: rebind_commit(st, rb)
-        if st and dlv and (st.get('delivery') or 'pr', st.get('target')) != (dlv, tgt):
-            if 'pre-pr' in st['stages']:
-                raise Unmeasured(f'{card} já passou do pre-pr com entrega {st.get("delivery") or "pr"}: a entrega não muda depois dele '
-                                 f'(«engineer-cycle.sh rewind {card} pre-pr» antes)')
+        if st and ended(st): reopen(st)   # depois de toda recusa: o begin que recusa não reabre
+        if swap:
             # a base congelada é do destino antigo: trocar o destino depois de um rewind a deixava defasada (A5 do refutador)
             st.update(delivery=dlv, target=tgt); st.pop('base_sha', None); st.pop('base_head', None); save(st)
             print(f'{card}: entrega agora {dlv}' + (f' em {tgt}' if tgt else '')); return 0

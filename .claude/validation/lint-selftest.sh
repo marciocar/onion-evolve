@@ -62604,6 +62604,8 @@ json.dump({"card": c, "path": "full", "worktree": wt, "receipt_policy": "require
                 _dg_state SAC-71 "${dg_open}"; _dg_run "${g}/repo" "" KG-vps-6 Done; _dg_no ;;
       aliasbad) mkdir -p "${g}/local/delivery"; printf '{"remote":' > "${g}/local/delivery/KG-vps-7.json"
                 _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_unk && grep -qF "${g}/local/delivery/KG-vps-7.json" <<< "${o}" ;;
+      aliasinner) mkdir -p "${g}/local/delivery"; printf '{\n "comments": {\n  "1": {}\n }' > "${g}/local/delivery/KG-vps-7.json"
+                _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_unk ;;
       aliascut) mkdir -p "${g}/local/delivery"; printf '{"remote": "SAC-1", "x":' > "${g}/local/delivery/KG-vps-7.json"; printf '{"rem' > "${g}/local/delivery/KG-vps-8.json"
                 _dg_state KG-vps-7 "${dg_open}"; _dg_run "${g}/repo" "" SAC-72 Done; _dg_yes || return 1; _dg_run "${g}/repo" "" SAC-1 Done; _dg_no ;;
       noaccess) _dg_state KG-908 "${dg_open}"; chmod 000 "${cf}"; _dg_run "${g}/repo" "" KG-908 Done; chmod 700 "${cf}"; _dg_unk ;;
@@ -62629,6 +62631,7 @@ dangling|link quebrado no lugar do estado não vira «sem ciclo»
 worktree|da worktree vale o estado do checkout principal
 outside|de fora de um repo vale o repo do tm.sh
 alias|card que nasceu local: Done pelo id remoto acha o ciclo aberto sob o id local
+aliasinner|registro cortado logo depois de um fecha-chave de dentro também é cortado
 aliasbad|registro de entrega cortado, com ciclo aberto sob o id dele: rc 2, nomeando o registro
 aliascut|registro cortado que ainda diz outro id, ou sem ciclo sob o id dele, não trava o Done dos demais
 ended|ciclo encerrado pelo close deixa o Done passar
@@ -62667,7 +62670,8 @@ dangling@@@validation/engineer-cycle.sh@@@            os.lstat(p)@@@            
 worktree@@@validation/engineer-cycle.sh@@@    r = git(['rev-parse', '--path-format=absolute', '--git-common-dir'], cwd or os.getcwd())@@@    r = git(['rev-parse', '--path-format=absolute', '--git-dir'], cwd or os.getcwd())
 outside@@@validation/engineer-cycle.sh@@@    for here in (os.getcwd(), HERE):@@@    for here in (os.getcwd(),):
 alias@@@utils/task-manager/quota-fallback.py@@@                    if json.loads(text).get("remote") != ident:@@@                    if True:
-aliasbad@@@utils/task-manager/quota-fallback.py@@@ and text.rstrip().endswith("}"):@@@:
+aliasbad@@@utils/task-manager/quota-fallback.py@@@ and text.rstrip().endswith("\n}"):@@@:
+aliasinner@@@utils/task-manager/quota-fallback.py@@@.endswith("\n}"):@@@.endswith("}"):
 nocycle@@@utils/task-manager/tm.sh@@@  [ "${rc}" -ne 0 ] || return 0@@@  :
 worktree@@@validation/engineer-cycle.sh@@@--git-common-dir 2>/dev/null)"@@@--git-dir 2>/dev/null)"
 dangling@@@validation/engineer-cycle.sh@@@ || [ -L "${d}/${i}.json" ]; then seen=1@@@; then seen=1
@@ -82453,7 +82457,9 @@ LINT
     _ec_card "${AC}" '[{"body":"📊 VALIDAÇÃO ESTRATÉGICA\n\nResultado:\nAPROVADA","createdAt":"2026-12-02T09:30:00.000Z"}]' '[{"identifier":"SAC-10"}]'
     o="$(_ec "$1" advance SAC-9 validate-task 2>&1)"; rc=$?; EC_WHY="rc=${rc} ${o}"
     [ "${rc}" = 1 ] && grep -q 'linha de STATUS' <<< "${o}" && grep -q 'Resultado' <<< "${o}"; }
-  _eccase "SAC-699: recusa diz onde o veredito tem de estar" "        if found is None and seen is not None:" "        if False:" _ec_v4
+  _eccase "SAC-699: recusa diz onde o veredito tem de estar" "        if found is None and seen is not None:
+            excerpt" "        if False:
+            excerpt" _ec_v4
   # ── etapa work (SAC-709, fase 2) ──
   # _ec_map: a sessão f na worktree td com o Phase-Subtask Mapping de duas fases (SAC-10 e SAC-11)
   _ec_map() { mkdir -p "${sb}/td/.claude/sessions/f"; printf 'card: SAC-9\n' > "${sb}/td/.claude/sessions/f/STATE.md"
@@ -83373,7 +83379,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
     _ec_state full "${sb}/tpush" collect,refine,start,task,validate-task,task-check,pre-pr "${pc2}"
     b="$(_ec "$1" begin SAC-9 --delivery push --target staging 2>&1)"; rb=$?; EC_WHY="antes: ${ra} ${a} | depois: ${rb} ${b}"
     [ "${ra}" = 0 ] && grep -q 'entrega agora push em staging' <<< "${a}" && [ "${rb}" = 2 ] && grep -q 'já passou do pre-pr' <<< "${b}"; }
-  _eccase "begin troca a entrega só antes do pre-pr" "            if 'pre-pr' in st['stages']:" "            if False:" _ec_p13
+  _eccase "begin troca a entrega só antes do pre-pr" "        if swap and 'pre-pr' in st['stages']:" "        if False:" _ec_p13
   # (p14) o ls-remote casa pelo fim do nome: refs/heads/a/refs/heads/staging (na base) vem antes de staging e não vale
   _ec_p14() { local o rc; _ec_prpush "${sb}/tpush" "${pc2}"; _ec_stg "${pc2}"
     "${G[@]}" -C "${sb}/rg" push -q -f origin "${ogb}:refs/heads/a/refs/heads/staging" 2>/dev/null
@@ -83559,7 +83565,7 @@ IS_DERIVED="${DERIVED:-0}"; ONLY_PATH=; REPO_ROOT=/bancada; SCRIPT_DIR="${SD}"; 
 assert (c["stage"], c["reason"]) == ("task-check", sys.argv[2]) and c["at"] and sorted(d["stages"]) == sorted(sys.argv[3].split(","))' "${sb}/st/SAC-9.json" "${XWHY}" "${XF}" 2>/dev/null || return 1
     o="$(_ec "$1" done-guard SAC-9 2>&1)"; rc=$?; EC_WHY="depois: ${rc} ${o}"; [ "${rc}" = 0 ]; }
   _eccase "close libera o Done" "        owed = None if ended(st) else due(st)" "        owed = due(st)" _ec_x1
-  _eccase "close não marca etapa nenhuma" "        change(); save(st)" "        change(); st['stages'].update({s: {'done_at': now()} for s in stages(st)}); save(st)" _ec_x1
+  _eccase "close não marca etapa nenhuma" "        try: change(); save(st)" "        try: change(); st['stages'].update({s: {'done_at': now()} for s in stages(st)}); save(st)" _ec_x1
   _eccase "a recusa do Done cita o close depois do caminho normal" "f'. Se as etapas não vão ser cumpridas: engineer-cycle.sh close {card}" "f'. {card}" _ec_x1
   _ec_x2() { local o rc; _ec_state full "${sb}/td" "${XF}"; o="$(TMFAILC=1 _ec "$1" close SAC-9 --reason "${XWHY}" 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
     [ "${rc}" = 1 ] && ! grep -q closed_early "${sb}/st/SAC-9.json"; }
@@ -83599,9 +83605,33 @@ assert (c["stage"], c["reason"]) == ("task-check", sys.argv[2]) and c["at"] and 
       _ec_state full "${w}" "${XF},task-check,pre-pr" "${tdh}"; if [ "${how}" = rm ]; then rm -rf "${w}"; else "${G[@]}" -C "${sb}/r" worktree remove "${w}"; fi
       o="$(cd "${sb}/r" && _ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="${how}: ${rc} ${o}"
       [ "${rc}" = 2 ] && grep -qF 'a worktree do ciclo sumiu' <<< "${o}" && ! grep -q 'gh ausente' <<< "${o}" || return 1
-      c="$(sed -n 's/.*: \(git worktree add .*\)$/\1/p' <<< "${o}")"; (cd "${sb}/r" && bash -c "${c}") >/dev/null 2>&1; [ "$(git -C "${w}" rev-parse HEAD 2>/dev/null)" = "${tdh}" ] || return 1; done; }
+      c="$(sed -n 's/.*: \(git worktree add .*\)$/\1/p' <<< "${o}")"; [ "${how}" = remove ] || grep -qF 'Só se foi apagada' <<< "${o}" || return 1; (cd "${sb}/r" && bash -c "${c}") >/dev/null 2>&1; [ "$(git -C "${w}" rev-parse HEAD 2>/dev/null)" = "${tdh}" ] || return 1; done; }
   _eccase "worktree sumida: a recusa diz isso e dá o comando que a refaz" "    if not wt or not os.path.isdir(wt): raise Unmeasured(gone(st))" "    pass" _ec_x9
-  _eccase "worktree apagada à mão: o comando leva -f" '{"-f " if known else ""}' "" _ec_x9
+  _eccase "worktree apagada à mão: o comando leva -f" "Só se foi apagada: git worktree add -f " "Só se foi apagada: git worktree add " _ec_x9
+  # movida de pasta, com um commit em HEAD solto que só ela conhece: o 1º caminho sugerido a devolve inteira, com o índice
+  _ec_x11() { local o rc c n w; w="${sb}/mv$(date +%N)"; "${G[@]}" -C "${sb}/r" worktree add -q --detach "${w}" "${tdh}"; _ec_state full "${w}" "${XF},task-check,pre-pr" "${tdh}"
+    printf 'solto\n' >> "${w}/docs/a.md"; "${G[@]}" -C "${w}" commit -qam solto; n="$(git -C "${w}" rev-parse HEAD)"; printf 'x\n' > "${w}/novo"; git -C "${w}" add novo; mv "${w}" "${w}-b"
+    o="$(cd "${sb}/r" && _ec "$1" advance SAC-9 pr 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
+    c="$(sed -n 's/.*registrada\. [^:]*: \(git worktree .*\)\. Só se foi apagada: .*/\1/p' <<< "${o}")"; c="${c//<pasta nova>/${w}-b}"; (cd "${sb}/r" && bash -c "${c}") >/dev/null 2>&1
+    EC_WHY="${EC_WHY} | rodei: ${c}"; [ "${rc}" = 2 ] && [ "$(git -C "${w}" rev-parse HEAD 2>/dev/null)" = "${n}" ] && [ "$(git -C "${w}" diff --cached --name-only)" = novo ]; }
+  _eccase "worktree movida: o 1º caminho sugerido preserva o commit e o índice" "Se ela foi movida: git worktree repair <pasta nova> && '
+            f'git worktree move <pasta nova> {q}. Só" "Refaça-a: git worktree add -f --detach {q} {head}'
+            f'. Só" _ec_x11
+  # comentário posto e estado não gravado: a recusa diz as duas coisas; o begin que recusa não reabriu; sem worktree, o close avisa
+  if [ "$(id -u)" = 0 ]; then record_skip "engineer_cycle: estado que não grava (root grava em pasta 500)"; else
+  _ec_x12() { local o rc; _ec_state full "${sb}/td" "${XF}"; : > "${sb}/st/SAC-9.lock"; chmod 500 "${sb}/st"; o="$(_ec "$1" close SAC-9 --reason "${XWHY}" 2>&1)"; rc=$?; chmod 700 "${sb}/st"; EC_WHY="${rc} ${o}"
+    [ "${rc}" = 2 ] && grep -qF 'o comentário já está no card' <<< "${o}" && grep -qF 'comenta de novo' <<< "${o}" && ! grep -q closed_early "${sb}/st/SAC-9.json"; }
+  _eccase "estado que não grava depois do comentário: a recusa diz" "        except (OSError, ValueError) as e:
+            raise Unmeasured(f'o comentário já está" "        except (KeyError) as e:
+            raise Unmeasured(f'o comentário já está" _ec_x12
+  fi
+  _ec_x13() { local o rc; _ec_state full "${sb}/td" "${XF},task-check,pre-pr" "${tdh}"; _ec "$1" close SAC-9 --reason "${XWHY}" >/dev/null 2>&1; : > "${sb}/log"
+    o="$(_ec "$1" begin SAC-9 --delivery push --target main 2>&1)"; rc=$?; EC_WHY="${rc} ${o} | $(cat "${sb}/log")"; [ "${rc}" = 2 ] && grep -qF 'a entrega não muda' <<< "${o}" && [ ! -s "${sb}/log" ] && grep -q closed_early "${sb}/st/SAC-9.json"; }
+  _eccase "begin que recusa não reabre o ciclo encerrado" "        swap = bool(" "        if st and ended(st): reopen(st)
+        swap = bool(" _ec_x13
+  _ec_x14() { local o rc; _ec_state full "${sb}/sumiu" "${XF},task-check,pre-pr" "${tdh}"; o="$(_ec "$1" close SAC-9 --reason "${XWHY}" 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
+    [ "${rc}" = 0 ] && grep -qF 'nenhum carimbo foi marcado' <<< "${o}" && grep -qF 'O CI não verá o encerramento' <<< "${o}"; }
+  _eccase "close sem a worktree avisa que o CI não vê o encerramento" "    if not rel and 'pre-pr' in st['stages']:" "    if False:" _ec_x14
   _ec_x10() { local o rc w="${sb}/mg" b; if [ ! -d "${w}" ]; then "${G[@]}" clone -q "${sb}/o" "${w}"; "${G[@]}" -C "${w}" checkout -q -b feat/m; printf 'z\n' >> "${w}/docs/a.md"; "${G[@]}" -C "${w}" commit -qam "docs: SAC-9"
       "${G[@]}" -C "${w}" checkout -q -b merged origin/main; "${G[@]}" -C "${w}" merge -q --no-ff -m merge feat/m; "${G[@]}" -C "${w}" update-ref refs/remotes/origin/main merged; "${G[@]}" -C "${w}" checkout -q feat/m; fi
     b="$("${G[@]}" -C "${w}" rev-parse merged^1)"; _ec_state full "${w}" "${XF},task-check"; o="$(_ec "$1" advance SAC-9 pre-pr 2>&1)"; rc=$?; EC_WHY="${rc} ${o}"
