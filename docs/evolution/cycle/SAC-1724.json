@@ -5,7 +5,7 @@
  "code_id": "a5e5809461d1669f60b14f8884854c96f64928ec8bbcb3f30348a9d04c2c0a8a",
  "delivery": "pr",
  "path": "full",
- "pre_pr_head": "faaee474022bac9352c3b8838ac8b20bfca4a954",
+ "pre_pr_head": "962c8b9782e9ce4176c50be449e4d0ba579a00ad",
  "receipt_policy": "required",
  "schema": "onion.cycle-stamp/v1",
  "stages": {
@@ -14,7 +14,7 @@
    "receipt": null
   },
   "pre-pr": {
-   "done_at": "2026-12-28T22:47:02.833Z",
+   "done_at": "2026-12-29T01:13:22.435Z",
    "receipt": {
     "at": "2026-12-28T21:29:49.136850Z",
     "command": "engineer:pre-pr",
