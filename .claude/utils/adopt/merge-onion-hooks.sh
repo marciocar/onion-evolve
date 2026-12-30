@@ -171,12 +171,12 @@ done < <(jq -r '[.hooks // {} | .[][]? | .hooks[]? | .command? | select(type == 
 # CHAVE APOSENTADA de entrada do Onion (KG-vps-976, 2026-12-30): só a da lista, e só onde o command é o da fonte.
 _hkeys='[]'
 if [ -f "${_HERE}/hook-keys-retired.tsv" ]; then
-  _hkl="$(awk -F'\t' '/^#/ || /^$/ { next } NF != 4 || /\r$/ { printf "AVISO: linha %d da lista de chaves aposentadas está malformada e foi ignorada.\n", NR > "/dev/stderr"; next } { print $1 "\t" $2 }' "${_HERE}/hook-keys-retired.tsv")"
+  _hkl="$(awk -F'\t' '/^#/ || /^$/ { next } NF != 4 || /\r$/ || $1 !~ /^[A-Za-z0-9._-]+\.sh$/ || $2 !~ /^[A-Za-z]+$/ { printf "AVISO: linha %d da lista de chaves aposentadas está malformada e foi ignorada.\n", NR > "/dev/stderr"; next } { print $1 "\t" $2 }' "${_HERE}/hook-keys-retired.tsv")"
   _hkeys="$(jq -nc --arg l "${_hkl}" --slurpfile s "${SRC}" --slurpfile t "${TGT}" '
     [ $l | split("\n")[] | select(. != "") | split("\t") ] as $list
     | [ ($t[0].hooks // {}) | to_entries[] | .key as $ev | .value[]?.hooks[]? | select((.command | type) == "string") | . as $h
         | [ ($s[0].hooks[$ev] // [])[].hooks[]? | select(.command == $h.command) ] as $o | select(($o | length) > 0)
-        | $list[] as $r | select(($h.command | contains(".claude/hooks/" + $r[0])) and ($h | has($r[1])))
+        | $list[] as $r | select(($h.command | test("\\.claude/hooks/" + ($r[0] | gsub("\\."; "\\.")) + "([^A-Za-z0-9._-]|$)")) and ($h | has($r[1])))
         | {ev: $ev, c: $h.command, k: $r[1], keep: any($o[]; has($r[1]))} ] | unique')"
   jq -r '.[] | if .keep then "AVISO: chave \(.k) na lista de aposentadas e ainda na fonte, mantida no alvo (\(.ev)): \(.c)"
                else "RETIRADA: chave \(.k) aposentada pelo core, removida da entrada (\(.ev)): \(.c)" end' <<< "${_hkeys}" >&2

@@ -392,17 +392,18 @@ _vendor_remote_precheck() {  # <TARGET> <SOURCE_ROOT>
   local T="$1" _mid
   VREMOTE=""; VREMOTE_OLD=""; VREMOTE_WHY=""
   if [ "${ONION_VENDOR_PUSH:-1}" = 0 ]; then
-    echo "Onion: push da $VENDOR DESLIGADO (ONION_VENDOR_PUSH=0) — a remota não é tocada nesta rodada."; VREMOTE_WHY="push desligado"; return 0
+    echo "Onion: push da $VENDOR DESLIGADO (ONION_VENDOR_PUSH=0) — a remota não é tocada nesta rodada."; VREMOTE_WHY="não tocada nem conferida nesta rodada (push desligado)"; return 0
   fi
   VREMOTE="$(_vendor_remote "$T")"
   if [ -z "${VREMOTE}" ]; then
-    echo "Onion: $VENDOR sem remoto (nem upstream nem 'origin') — fica só local, nada a empurrar."; VREMOTE_WHY="o repo não tem remoto"; return 0
+    _mid="$(git -C "$T" config --get "branch.${VENDOR}.remote" 2>/dev/null)"; _mid="${_mid:-origin}"
+    echo "Onion: $VENDOR sem remoto '${_mid}' — fica só local, nada a empurrar."; VREMOTE_WHY="NÃO publicada (sem remoto '${_mid}')"; return 0
   fi
   # O consentimento se confere contra o DESTINO deste remoto (a URL de push dele), nunca contra o origin fixo.
   # >>> D_CURE-vendor-push-consent (run_vendor_push_trailer_selftests remove ESTE bloco) >>>
   if ! _mid="$(_vendor_push_consent "$T" "$2" "${VREMOTE}")"; then
     echo "Onion: $VENDOR remota não empurrada: sem consentimento registrado (${_mid}). Para empurrar à mão: git -C \"$T\" push ${VREMOTE} $VENDOR"
-    VREMOTE_WHY="sem consentimento registrado; para publicar: git push ${VREMOTE} ${VENDOR}"; VREMOTE=""; return 0
+    VREMOTE_WHY="não tocada nem conferida nesta rodada (sem consentimento registrado; para publicar: git push ${VREMOTE} ${VENDOR})"; VREMOTE=""; return 0
   fi
   echo "Onion: push da $VENDOR consentido pelo membro ${_mid} — vendor_push: true no registro do core."
   # <<< D_CURE-vendor-push-consent <<<
@@ -413,7 +414,7 @@ _vendor_remote_precheck() {  # <TARGET> <SOURCE_ROOT>
   fi
   if [ -z "${VREMOTE_OLD}" ]; then
     echo "Onion: '${VREMOTE}' não tem a $VENDOR — não crio a branch no remoto do adotante; para publicá-la: git push ${VREMOTE} ${VENDOR}"
-    VREMOTE_WHY="'${VREMOTE}' não tem a branch; para publicar: git push ${VREMOTE} ${VENDOR}"; VREMOTE=""; return 0
+    VREMOTE_WHY="NÃO publicada ('${VREMOTE}' não tem a branch; para publicar: git push ${VREMOTE} ${VENDOR})"; VREMOTE=""; return 0
   fi
   if ! git -C "$T" cat-file -e "${VREMOTE_OLD}^{commit}" 2>/dev/null; then
     GIT_TERMINAL_PROMPT=0 git -C "$T" fetch -q "$(git -C "$T" remote get-url --push "${VREMOTE}")" "refs/heads/${VENDOR}" 2>/dev/null \
@@ -444,7 +445,7 @@ _vendor_remote_precheck() {  # <TARGET> <SOURCE_ROOT>
 _vendor_remote_push() {  # <TARGET>
   local T="$1" new now out
   # a linha que o relatório cola: a remota que ficou para trás é dita no fim, não só na conferência do começo
-  [ -n "${VREMOTE}" ] || { echo "Onion: $VENDOR remota NÃO publicada (${VREMOTE_WHY})."; return 0; }
+  [ -n "${VREMOTE}" ] || { echo "Onion: $VENDOR remota ${VREMOTE_WHY}."; return 0; }
   new="$(git -C "$T" rev-parse "refs/heads/${VENDOR}")"
   # >>> D_CURE-vendor-ffpush (run_vendor_push_trailer_selftests remove ESTE bloco) >>>
   if [ "${new}" != "${VREMOTE_OLD}" ]; then

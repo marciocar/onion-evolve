@@ -8270,7 +8270,16 @@ run_durable_commit_selftests() {
       if git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null; then [ "${e}" = 'A=' ] || rc=1; else [ "${e}" != 'A=' ] || rc=1; fi
       rm -rf "${t}"; done; return "${rc}"; }
   _hu_case "durable-commit: (k) o .env.example da fonte entra no commit, e o do dono fica fora" _dc_ex "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m.sh" 'cmp -s "${_ex}" "${DEST}/.env.example"' 'true'
-  unset -f _dc_ex; rm -rf "${_src}"
+  # (k2) rodado de dentro da casa, a fonte é o próprio alvo: o exemplo do dono não entra por ser igual a ele mesmo
+  _dc_self() {
+    local t rc=0; t="$(mktemp -d)"; git -C "${t}" init -q; git -C "${t}" commit -q --allow-empty -m b
+    mkdir -p "${t}/.claude/utils"; cp -r "${helper%/*}" "${t}/.claude/utils/adopt"; cp "$1" "${t}/.claude/utils/adopt/durable-commit.sh"; echo 'A=do-dono' > "${t}/.env.example"
+    bash "${t}/.claude/utils/adopt/durable-commit.sh" "${t}" update NEW222 >/dev/null 2>&1 || rc=1
+    git -C "${t}" cat-file -e HEAD:.claude/utils/adopt/durable-commit.sh 2>/dev/null || rc=1
+    git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null && rc=1
+    rm -rf "${t}"; return "${rc}"; }
+  _hu_case "durable-commit: (k2) de dentro da casa, o .env.example do dono fica fora" _dc_self "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m2.sh" '! [ "${_ex}" -ef "${DEST}/.env.example" ]' 'true'
+  unset -f _dc_ex _dc_self; rm -rf "${_src}"
 
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   # (f) ASSINATURA do adotante no commit (2026-10-06): attribution.commit do settings.json DELE
@@ -9301,7 +9310,19 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
     # membro ÚNICO que não consentiu: o motivo é "sem vendor_push: true", nunca "dividido por 1 membros"
     [ "$rc" -eq 0 ] && [ "$rem" = "$old" ] && grep -qF 'onion/vendor remota não empurrada: sem consentimento registrado' <<< "$out" \
       && grep -qF "não tem vendor_push: true" <<< "$out" && ! grep -qF 'dividido por' <<< "$out" \
-      && grep -qF 'onion/vendor remota NÃO publicada (sem consentimento registrado' <<< "$out"
+      && grep -qF 'onion/vendor remota não tocada nem conferida nesta rodada (sem consentimento registrado' <<< "$out"
+  }
+  # ── (h) OS MOTIVOS SEM REDE: push desligado e sem remoto com o nome esperado, ditos na linha final ──
+  _vpt_case_why() {
+    local w c a ib o1 o2 rc=0; w="$(mktemp -d)"; c="$w/c"; a="$w/a"
+    _vpt_core "$c" 1; ib="$(_vpt_adopter "$a" "$c" "$w/r.git")"; _vpt_core "$c" 2
+    o1="$(ONION_VENDOR_PUSH=0 bash "$1" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" 2>&1)" || rc=1
+    git -C "$a" merge --abort || rc=1   # o 1º update deixa o merge pendente, e o 2º recusaria
+    git -C "$a" remote rename origin outro 2>/dev/null; git -C "$a" config --unset "branch.onion/vendor.remote"; _vpt_core "$c" 3
+    o2="$(bash "$1" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" 2>&1)" || rc=1
+    rm -rf "$w"; HU_WHY="${o1} / ${o2}"
+    [ "$rc" -eq 0 ] && grep -qF 'onion/vendor remota não tocada nem conferida nesta rodada (push desligado).' <<< "$o1" \
+      && grep -qF "onion/vendor remota NÃO publicada (sem remoto 'origin')." <<< "$o2"
   }
   # ── (g) CONFERÊNCIA: o remoto aceita o push e desfaz a ref (post-receive) → rc 14, nada mergeado ──
   _vpt_case_verify() {
@@ -9454,6 +9475,7 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
     else record_pass "vendor-push-trailer: ${name} (MUT) — sem ${blk} o caso reprova"; fi
     rm -rf "$m"
   done
+  _hu_case "vendor-push-trailer: (h) push desligado e remoto ausente saem ditos na linha final" _vpt_case_why "$real/vendor-branch.sh" "$real/vendor-branch-h.sh" 'remota ${VREMOTE_WHY}."' '"'
   if _vpt_attack "$real" A5; then
     record_pass "vendor-push-trailer: (A5) remote dividido por dois membros e só um consentiu → recusa"
   else record_fail "vendor-push-trailer: (A5) remote dividido" "empurrou sem saber de qual membro é o clone"; fi
@@ -9472,7 +9494,7 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
   rm -rf "$real"
 
   unset -f _vpt_helpers _vpt_core _vpt_members _vpt_adopter _vpt_pin _vpt_case_push _vpt_case_diverged _vpt_case_from_remote \
-    _vpt_case_no_consent _vpt_case_verify _vpt_attack _vpt_case_norm _vpt_url _vpt_case_slow_registry _vpt_case_pushurl _vpt_case_trailer _vpt_case_no_session
+    _vpt_case_no_consent _vpt_case_why _vpt_case_verify _vpt_attack _vpt_case_norm _vpt_url _vpt_case_slow_registry _vpt_case_pushurl _vpt_case_trailer _vpt_case_no_session
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   if [ "${_vpt_old_ssh}" = __unset__ ]; then unset GIT_SSH_COMMAND; else export GIT_SSH_COMMAND="${_vpt_old_ssh}"; fi
   if [ "${_vpt_old_variant}" = __unset__ ]; then unset GIT_SSH_VARIANT; else export GIT_SSH_VARIANT="${_vpt_old_variant}"; fi
@@ -25416,12 +25438,13 @@ run_inbound_report_selftests() {
     record_pass "inbound-report: (a) --update com tudo informado → rc 0, seções medidas, diff de hooks do --settings-before, sem <colar"
   else record_fail "inbound-report: (a)" "rc=${rc} arquivo=$([ -f "${f}" ] && echo sim || echo não) saída: ${out:0:200}"; fi
 
-  # (p) nenhum caminho absoluto de máquina no relatório: o do alvo, o da fonte e o de um diretório pessoal
+  # (p) o caminho do alvo, o da fonte e a casa do usuário saem trocados; o vizinho de mesmo prefixo fica inteiro
   t="${d}/p"; _ir_mk "${t}"
-  _ir_paths() { local g; cp "$1" "${d}/stub/paths.sh"; HU_WHY="$(cd "${d}" && TMPDIR="${d}/tmp" bash "${d}/stub/paths.sh" "${REPO_ROOT}" "${t}" update "${pin}" "${FULL[@]}" --vendor-line "onion/vendor em ${t}/x, ${REPO_ROOT}/y e (/home/alguem/z)" 2>&1)"
+  _ir_paths() { local g; cp "$1" "${d}/stub/paths.sh"; HU_WHY="$(cd "${d}" && TMPDIR="${d}/tmp" HOME=/casa/ana bash "${d}/stub/paths.sh" "${REPO_ROOT}" "${t}" update "${pin}" "${FULL[@]}" --vendor-line "onion/vendor em ${t}/x, ${REPO_ROOT}/y e (/casa/ana/z) ${t}-irmao /casa/anabela" 2>&1)"
     g="$(cat "${t}"/docs/evolution/inbound/*-update-"${pin}".md)"
-    [[ "${g}" == *'onion/vendor em [alvo]/x, [fonte]/y e ([caminho local])'* ]] && ! grep -qF -e "${t}" -e "${REPO_ROOT}" <<< "${g}"; }
-  _hu_case "inbound-report: (p) o relatório não leva caminho absoluto de máquina" _ir_paths "${h}" "${d}/paths-m.sh" '<<< "${_body}" > "${OUT}"' '<<< "" > /dev/null'
+    [[ "${g}" == *"onion/vendor em [alvo]/x, [fonte]/y e (~/z) ${t}-irmao /casa/anabela"* ]]; }
+  _hu_case "inbound-report: (p) alvo, fonte e casa do usuário saem trocados, e só eles" _ir_paths "${h}" "${d}/paths-m.sh" '_t="$(_san "${!_v}")"' '_t="${!_v}"'
+  _hu_case "inbound-report: (p2) o caminho vizinho de mesmo prefixo fica inteiro" _ir_paths "${h}" "${d}/paths-m2.sh" 's#${e}(/|\.?([^A-Za-z0-9_.-]|\$))#' 's#${e}()#'
   unset -f _ir_paths
 
   # (a2) --update SEM --settings-before, --vendor-line, --adopter-guard-line e --prev → escrito, rc 3, e cada ausência
@@ -53960,8 +53983,13 @@ PY
     for _p in bbbbbbbbbbbb:2026-12-01 cccccccccccc:2026-12-30; do
       printf "${_s}source_commit: ${_p%%:*}\nupdated_at: ${_p#*:}\n" > "${_e}/.claude/.onion-version"; bash "$1" "${_e}" >/dev/null 2>&1 || return 1; done
     HU_WHY="$(grep 'narrative: "At' "${_g}")"
-    [ "$(grep -c 'Atualizado em' "${_g}")" = 1 ] && grep -qF 'narrative: "Atualizado em 2026-12-30: pin `bbbbbbbbbbbb` para `cccccccccccc`. Atualizar depois com' "${_g}"; }
+    [ "$(grep -c 'Atualizado em' "${_g}")" = 1 ] && grep -qF 'narrative: "Atualizado em 2026-12-30: pin `bbbbbbbbbbbb` para `cccccccccccc`. Atualizar depois com' "${_g}" || return 1
+    # nota do dono entre a frase da máquina e o resto: o update seguinte não a apaga
+    sed -i 's/para `cccccccccccc`\. Atualizar/para `cccccccccccc`. Nota do dono. Atualizar/' "${_g}"
+    printf "${_s}source_commit: dddddddddddd\nupdated_at: 2026-12-31\n" > "${_e}/.claude/.onion-version"; bash "$1" "${_e}" >/dev/null 2>&1 || return 1
+    grep -qF 'pin `dddddddddddd`' "${_g}" && grep -qF 'para `cccccccccccc`. Nota do dono. Atualizar depois com' "${_g}"; }
   _hu_case "adopter-shape: (i3b) o nó da semente diz a data e o pin de onde e para onde o update foi" _i3b "${_pk}" "${d}/pk-i3b.sh" 'if _nm and cur and' 'if False and'
+  _hu_case "adopter-shape: (i3b2) a nota do dono no meio da narrativa sobrevive ao update" _i3b "${_pk}" "${d}/pk-i3b2.sh" 'pin `[0-9a-f]{7,40}` para `[0-9a-f]{7,40}`\. )?(Atualizar' '[^"]*?\. )?(Atualizar'
   unset -f _i3b
   # (i4) A FONTE DA VERIFICAÇÃO acompanha o pin (2026-10-18, sinal de um adotante, forma do grafo real dele):
   #      verified_against e provenance (source/locator) que citavam o pin ANTIGO passam a citar o novo; um OUTRO
@@ -66309,9 +66337,15 @@ JSON
   local mc="${d}/mut/merge-onion-hooks.sh"
   _hu_case "merge-hooks-prune: (e1) a chave da lista sai da entrada do Onion, dita; a que a fonte ainda traz e a da casa ficam" _mhp_keys "${mc}" "${d}/mut/e1.sh" 'then del(.[$r.k])' 'then .'
   _hu_case "merge-hooks-prune: (e2) o timeout que a casa pôs na entrada do Onion fica" _mhp_own "${mc}" "${d}/mut/e2.sh" 'then ($h + $srcmap[$h.command]) else' 'then $srcmap[$h.command] else'
+  # (e3) linha torta (script sem .sh inteiro, chave vazia) avisa e não remove nada
+  _mhp_torn() { local rc=0; cp "${d}/mut/hook-keys-retired.tsv" "${d}/hk.bak"
+    printf 'vivo\tonFailure\t2026-12-30\tx\nvivo.sh\t\t2026-12-30\tx\n' > "${d}/mut/hook-keys-retired.tsv"
+    _mhp_run "$1" b.json; _mhp_q '$v[0].onFailure == "block"' && [ "$(grep -c 'chaves aposentadas está malformada' "${err}")" = 2 ] || rc=1
+    cp "${d}/hk.bak" "${d}/mut/hook-keys-retired.tsv"; return "${rc}"; }
+  _hu_case "merge-hooks-prune: (e3) linha torta da lista de chaves avisa e não remove nada" _mhp_torn "${mc}" "${d}/mut/e3.sh" '|| $1 !~ /^[A-Za-z0-9._-]+\.sh$/ || $2 !~ /^[A-Za-z]+$/' ''
   _hu_case "merge-hooks-prune: (f1) o fallbackModel entra se falta" _mhp_fb "${mc}" "${d}/mut/f1.sh" '.fallbackModel = $src.fallbackModel' '.'
   _hu_case "merge-hooks-prune: (f2) o fallbackModel do alvo não é sobrescrito" _mhp_fb "${mc}" "${d}/mut/f2.sh" 'and (.fallbackModel == null)' ''
-  unset -f _mhp_run _mhp_q _mhp_keys _mhp_own _mhp_fb
+  unset -f _mhp_run _mhp_q _mhp_keys _mhp_own _mhp_torn _mhp_fb
   rm -rf "${d}"
 }
 _family run_merge_hooks_prune_selftests

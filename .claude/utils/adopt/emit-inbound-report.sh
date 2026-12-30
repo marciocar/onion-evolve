@@ -227,6 +227,26 @@ else
   fi
 fi
 
+# ── caminhos de máquina (KG-vps-976, 2026-12-30): o relatório é commitado no alvo ─────────────────────
+# Troca o caminho do alvo, o da fonte e a casa do usuário, seguidos de `/` ou de fim de palavra. TETO: só esses; outro
+# caminho absoluto (ex.: /tmp) passa como veio, e o `git log` da fonte nunca é reescrito.
+_san() {  # <texto>
+  local t="$1" p to e pair
+  for pair in "${DEST}=[alvo]" "${_common%/.git}=[alvo]" "${SRC%/}=[fonte]" "$(cd "${SRC}" && pwd -P)=[fonte]" "${HOME:-}=~"; do
+    p="${pair%=*}"; to="${pair##*=}"
+    case "${p}" in /?*) ;; *) continue ;; esac
+    e="$(sed 's/[][\.*^$+?(){}|#]/\\&/g' <<< "${p}")"
+    t="$(sed -E "s#${e}(/|\.?([^A-Za-z0-9_.-]|\$))#${to}\1#g" <<< "${t}")" || return 1
+  done
+  printf '%s' "${t}"
+}
+_sheet="$(sed -n 's/^  planilha: //p' <<< "${PL_OUT}")"   # o caminho inteiro da planilha a revisar sai no terminal
+[ -s "${TMP}/log" ] || NEWS="$(_san "${NEWS}")"
+for _v in AD_TXT RC_OUT PL_OUT PG_LAST VENDOR_LINE GUARD_LINE VERSION_LINE CFG BR; do
+  _t="$(_san "${!_v}")" || { echo "emit-inbound-report: falha ao trocar os caminhos de máquina (nada escrito)" >&2; exit 1; }
+  printf -v "${_v}" '%s' "${_t}"
+done
+
 # ── escrita (arquivo temporário no próprio inbound/ e mv: nunca um relatório pela metade) ─────────────
 [ -n "${BR}" ] || BR="(branch não informada ao emissor)"
 OUT="$(mktemp "${INBOUND}/.inbound-report.XXXXXX")" || usage "não criei arquivo temporário em ${INBOUND}"
@@ -277,17 +297,11 @@ OUT="$(mktemp "${INBOUND}/.inbound-report.XXXXXX")" || usage "não criei arquivo
   printf "2. Push / abrir PR dessa branch para a integração e mergear com **merge commit** (\`pr-merge-verified.sh --merge-commit --assert-ancestor onion/vendor\` onde houver, senão \"Create a merge commit\" no forge; nunca rebase/squash): linearizar tira a \`onion/vendor\` da ancestralidade e o próximo update conflita em falso.\n"
   printf "3. (Opcional) Devolver sinal de campo ao core via inbox/ (upstream).\n"
 } > "${OUT}" || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao escrever o relatório (nada escrito)" >&2; exit 1; }
-# O relatório é commitado no alvo: nenhum caminho absoluto de máquina vai nele (KG-vps-976, 2026-12-30). O alvo e a fonte
-# saem pelo nome; o resto que comece em diretório pessoal ou temporário vira [caminho local].
-_body="$(cat "${OUT}")"
-for _p in "${DEST}" "$(dirname "${_common:-/-/-}")"; do case "${_p}" in /?*) _body="${_body//"${_p}"/[alvo]}" ;; esac; done
-for _p in "${SRC%/}" "$(cd "${SRC}" && pwd -P)"; do case "${_p}" in /?*) _body="${_body//"${_p}"/[fonte]}" ;; esac; done
-sed -E 's#(^|[^A-Za-z0-9_./~-])/(home|Users|root|tmp|var/folders|private)/[^][:space:]"'"'"'`)>,;]*#\1[caminho local]#g' <<< "${_body}" > "${OUT}" \
-  || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao tirar os caminhos de máquina (nada escrito)" >&2; exit 1; }
 chmod 0644 "${OUT}" 2>/dev/null || true
 mv -f "${OUT}" "${REPORT}" || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao mover para ${REPORT} (nada escrito)" >&2; exit 1; }
 
 echo "relatório escrito: ${REPORT}"
+[ -z "${_sheet}" ] || echo "planilha da migração, a revisar: ${_sheet}"
 for l in "${STOPS[@]+"${STOPS[@]}"}"; do echo "PARE: ${l}" >&2; done
 for l in "${GAPS[@]+"${GAPS[@]}"}"; do echo "NÃO MEDIDO: ${l}" >&2; done
 [ "${#STOPS[@]}" -gt 0 ] && exit 4

@@ -202,10 +202,10 @@ if rebuilt:
 elif label_ok:
     blk[li] = LABEL_PIN.sub(f"pin `{pin}`", blk[li], count=1)
     # O nó da semente ganha a data e a narrativa do update (KG-vps-976): só com o updated_at do carimbo (a adoção não o
-    # tem) e só na narrative da semente; a frase do update anterior é trocada, a história fica no git
+    # tem) e só na narrative da semente; só a frase da máquina é trocada; com nota do dono no meio, não se toca
     _ud = next((l.split(":", 1)[1].strip().strip("\"'") for l in open(os.path.join(dest, ".claude/.onion-version"), encoding="utf-8") if l.startswith("updated_at:")), "")
     ni = field("narrative")
-    _nm = re.match(r'^    narrative: "(?:Atualizado em [0-9-]{10}: [^"]*?\. )?(Atualizar depois com /meta:adopt --update [^"]*)"[ \t]*$', blk[ni]) if ni is not None else None
+    _nm = re.match(r'^    narrative: "(?:Atualizado em \d{4}-\d{2}-\d{2}: pin `[0-9a-f]{7,40}` para `[0-9a-f]{7,40}`\. )?(Atualizar depois com /meta:adopt --update [^"]*)"[ \t]*$', blk[ni]) if ni is not None else None
     if _nm and cur and re.fullmatch(r"\d{4}-\d{2}-\d{2}", _ud):
         blk[ni] = f'    narrative: "Atualizado em {_ud}: pin `{cur}` para `{pin}`. {_nm.group(1)}"'
 elif li is not None and cur and len(cur) >= 7:
