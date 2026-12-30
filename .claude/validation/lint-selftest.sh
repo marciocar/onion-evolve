@@ -82009,24 +82009,31 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     CC_WHY="esperado: ${want} · saiu: ${got}"; [ "$(wc -w <<< "${got}")" -ge 3 ] && [ "${got}" = "${want}" ]; }
   _ccase "a varredura paralela avisa na ordem das worktrees" baton-pulse.sh \
     "    for _i, (_w, _fu) in enumerate(zip(_wts, _futs)):" "    for _i, (_w, _fu) in enumerate([(_wts[_futs.index(_x)], _x) for _x in concurrent.futures.as_completed(_futs)]):" _cc_n
-  # (o) A LISTA DO CICLO COMPLETO (SAC-1719): com ela, important é só o que casa com ela ou com a lista de guardas
-  "${G[@]}" init -q "${sb}/fl"; mkdir -p "${sb}/fl/ops/review"
-  printf '#!/usr/bin/env bash\necho .claude/hooks/\n' > "${sb}/fl/ops/review/guard-paths.sh"
+  # (o) A LISTA DO CICLO COMPLETO (SAC-1719): com ela, important é só o que casa com ela
+  "${G[@]}" init -q "${sb}/fl"; mkdir -p "${sb}/fl/ops"
   _cc_l() { # <dir do sut> <conteúdo da lista | -> <caminhos…> → a classe
     if [ "$2" = - ]; then rm -f "${sb}/fl/ops/cycle-full-paths.txt"; else printf '%b' "$2" > "${sb}/fl/ops/cycle-full-paths.txt"; fi
     CC_WHY="$(cd "${sb}/fl" && printf '%s\n' "${@:3}" | bash "$1/cycle-classify.sh" classify)"; cut -f1 <<< "${CC_WHY}"; }
   _cc_o() { [ "$(_cc_l "$1" '# c\nops/seg*\n' .claude/commands/x.md ops/a.sh)" = trivial ] && [ "$(_cc_l "$1" - .claude/commands/x.md)" = important ]; }
   _ccase "com a lista, o que não casa é leve; sem a lista, como antes" cycle-classify.sh "if full is None else in_full(p, full)" "if True else in_full(p, full)" _cc_o
   _cc_o2() { [ "$(_cc_l "$1" 'ops/seg*\n' docs/a.md ops/segredo/x.sh)" = important ]; }
-  _ccase "o que casa com a lista é importante" cycle-classify.sh "    return pats + r.stdout" "    return r.stdout" _cc_o2
-  _cc_o3() { [ "$(_cc_l "$1" 'ops/seg*\n' .claude/hooks/x.sh)" = important ]; }
-  _ccase "a lista de guardas soma" cycle-classify.sh "+ r.stdout.split('\\n') +" "+" _cc_o3
+  _ccase "o que casa com a lista é importante" cycle-classify.sh "    return pats + list(FULL_SELF)" "    return list(FULL_SELF)" _cc_o2
   _cc_o4() { [ "$(_cc_l "$1" 'ops/seg*\n' ops/cycle-full-paths.txt)" = important ]; }
   _ccase "o PR que muda a própria lista é importante" cycle-classify.sh " + list(FULL_SELF), ''" ", ''" _cc_o4
   _cc_o5() { [ "$(_cc_l "$1" '# só comentário\n' docs/a.md)" = important ] && [ "$(_cc_l "$1" 'ops/a b\n' docs/a.md)" = important ] && [ "$(_cc_l "$1" '\xff\n' docs/a.md)" = important ]; }
   _ccase "lista vazia, com padrão inválido ou ilegível: tudo é importante" cycle-classify.sh "    if broken: return ('important'" "    if False: return ('important'" _cc_o5
-  _cc_o6() { local c; mv "${sb}/fl/ops/review/guard-paths.sh" "${sb}/gp"; c="$(_cc_l "$1" 'ops/seg*\n' docs/a.md)"; mv "${sb}/gp" "${sb}/fl/ops/review/guard-paths.sh"; [ "${c}" = important ]; }
-  _ccase "lista de guardas que não se lê: tudo é importante" cycle-classify.sh "    if r.returncode != 0 or not r.stdout.strip(): return" "    if False: return" _cc_o6
+  # (o6) A LISTA DE VERDADE: todo script de ato, deploy e relogio do moat-targets.tsv está nela, e o que não é trava não
+  local rl="${REPO_ROOT}/ops/cycle-full-paths.txt" mt="${REPO_ROOT}/ops/moat-targets.tsv"
+  if [ -f "${rl}" ] && [ -f "${mt}" ]; then
+    cp "${rl}" "${sb}/rl.orig"; cp "${rl}" "${sb}/rl"
+    _cc_o6() { local a t=0; while IFS= read -r a; do t=$((t+1)); [ "$(_cc_l "${sut%/*}" "$(cat "${sb}/rl")\\n" "${a}")" = important ] || { CC_WHY="fora da lista: ${a}"; return 1; }
+      done < <(awk -F'\t' '($1=="ato" && $2=="script") {print $3} ($1=="deploy"||$1=="relogio") && $4 ~ /^ops\// {print $4}' "${mt}" | sort -u)
+      [ "${t}" -gt 0 ] && [ "$(_cc_l "${sut%/*}" "$(cat "${sb}/rl")\\n" .claude/validation/lint-selftest.sh .claude/validation/baton-pulse.sh .claude/utils/scene/a.py .claude/utils/task-manager/tm.sh .claude/skills/x.md)" = trivial ]; }
+    local r6=1 m6=1; _cc_o6 && r6=0
+    if [ "${r6}" = 0 ]; then record_pass "cycle_classify: a lista do core cobre os atos do moat-targets e deixa fora teste, cena e adaptador"; else record_fail "cycle_classify: a lista do core cobre os atos do moat-targets e deixa fora teste, cena e adaptador" "${CC_WHY}"; fi
+    sed -i '/^ops\/deploy-site\.sh$/d' "${sb}/rl"; _cc_o6 && m6=0
+    _prove_mutation "cycle_classify: a lista do core cobre os atos do moat-targets (MUT)" "${sb}/rl.orig" "${sb}/rl" "${r6}" "${m6}"
+  else record_skip "cycle_classify: lista do ciclo completo ausente (adotante)"; fi
   rm -rf "${sb}"
 }
 _family run_cycle_classify_selftests

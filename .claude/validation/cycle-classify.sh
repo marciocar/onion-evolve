@@ -21,9 +21,8 @@
 #               caminho leve: o prefixo `docs:`/`chore:` do assunto é DECLARAÇÃO e não rebaixa diff que toca maquinaria
 #               (sai na razão, para a divergência ficar visível).
 #   empty       nenhum caminho: não há trabalho a classificar.
-#   lista       (SAC-1719) no repo com ops/cycle-full-paths.txt (core-only), important é SÓ o caminho que casa com ela ou com a
-#               lista de guardas do ops/review/guard-paths.sh (core-only); o resto é trivial. Lista ilegível, vazia ou com
-#               padrão inválido, ou guardas que não se leram: tudo important. Sem o arquivo, vale o critério acima.
+#   lista       (SAC-1719) no repo com ops/cycle-full-paths.txt (core-only), important é SÓ o caminho que casa com ela, e o
+#               resto é trivial. Lista ilegível, vazia ou com padrão inválido: tudo important. Sem o arquivo, vale o de cima.
 #
 # ── A EVIDÊNCIA DO CICLO ────────────────────────────────────────────────────────────────────────
 #   card        id de card (`[A-Z]{2,6}-N`) no assunto, no corpo ou na branch; com provider clickup, também o id nativo na branch.
@@ -100,7 +99,7 @@ def is_doc(p):
 
 # a lista e quem a lê são sempre important: o PR que as encolhe não se julga por elas (SAC-1719)
 FULL_LIST = 'ops/cycle-full-paths.txt'   # (core-only)
-FULL_SELF = (FULL_LIST, 'ops/review/guard-paths.sh', 'ops/moat-targets.tsv', '.claude/validation/cycle-classify.sh')   # (core-only)
+FULL_SELF = (FULL_LIST, '.claude/validation/cycle-classify.sh')
 
 def full_list(root):
     """(None, '') sem a lista: o critério de sempre · (padrões, '') · ([], motivo) quando não se leu: tudo important."""
@@ -111,16 +110,12 @@ def full_list(root):
     if not pats: return [], f'{FULL_LIST} vazio'
     bad = [p for p in pats if not re.fullmatch(r'[\w.*-][\w./*-]*', p) or '..' in p or not p.strip('*/')]
     if bad: return [], f'{FULL_LIST} com padrão inválido: {bad[0][:60]}'
-    guard = os.path.join(root, 'ops/review/guard-paths.sh')   # (core-only)
-    try: r = subprocess.run(['bash', guard, '--print-patterns'], capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.TimeoutExpired) as e: return [], f'a lista de guardas não se leu ({type(e).__name__})'
-    if r.returncode != 0 or not r.stdout.strip(): return [], f'a lista de guardas não se leu (guard-paths rc {r.returncode})'
-    return pats + r.stdout.split('\n') + list(FULL_SELF), ''
+    return pats + list(FULL_SELF), ''
 
-def in_full(p, pats):   # a forma do guard-paths: «/» no fim é prefixo, «*» casa até «/», o resto é exato
+def in_full(p, pats):   # «/» no fim é prefixo, «*» casa até «/», o resto é exato
     p = p.strip().strip('"')
     while p.startswith('./'): p = p[2:]
-    return any(re.fullmatch('.*'.join(map(re.escape, q.split('*'))) + ('.*' if q.endswith('/') else ''), p, re.S) for q in pats if q)
+    return any(re.fullmatch('.*'.join(map(re.escape, q.split('*'))) + ('.*' if q.endswith('/') else ''), p, re.S) for q in pats)
 
 def classify(paths, subject='', body='', branch='', root=''):
     paths = [p.strip() for p in paths if p.strip()]
@@ -139,7 +134,7 @@ def classify(paths, subject='', body='', branch='', root=''):
     full, broken = full_list(root)
     if broken: return ('important', f'{broken}: tudo é importante', card, session, light)
     hard = [p for p in paths if (not is_doc(p) if full is None else in_full(p, full))]
-    if not hard: return ('trivial', f'{len(paths)} caminho(s), ' + ('todos doc/projeção' if full is None else f'nenhum em {FULL_LIST} nem na lista de guardas'), card, session, light)
+    if not hard: return ('trivial', f'{len(paths)} caminho(s), ' + ('todos doc/projeção' if full is None else f'nenhum em {FULL_LIST}'), card, session, light)
     if m: return ('trivial', f'caminho leve declarado (Trivial: {light}); {len(hard)} caminho(s) de maquinaria/código', card, session, light)
     why = f'{len(hard)} de {len(paths)} caminho(s) ' + ('fora de doc/projeção' if full is None else 'na lista do ciclo completo') + f' (ex.: {hard[0]})'
     if PREFIX.match(subject or ''): why += '; o prefixo docs:/chore: é declaração e não rebaixa'

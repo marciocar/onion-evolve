@@ -1,34 +1,60 @@
-# O que exige o ciclo COMPLETO no core (SAC-1719, decisão 1A do maestro, 2026-12-30). O resto vai pelo caminho leve.
-# Somado à lista de guardas do ops/review/guard-paths.sh, que não se repete aqui. Lido por .claude/validation/cycle-classify.sh.
+# O que exige o ciclo COMPLETO no core (SAC-1719, decisão 1A do maestro, 2026-12-30): trava, segredo, dado e ato sem volta.
+# O resto vai pelo caminho leve. NÃO é a lista de guardas do merge (ops/review/guard-paths.sh), que é mais larga.
 # Um padrão por linha: «/» no fim é prefixo, «*» casa qualquer trecho, o resto é exato. Ilegível, vazio ou inválido: tudo exige.
+ops/cycle-full-paths.txt
 # Trava e instrução
 CLAUDE.md
-.github/
+.claude/hooks/
+.claude/settings*.json
+.claude/rules/
 .claude/adopter-guard.tsv
 .claude/utils/approval/
-.claude/utils/guardrails/
+.claude/utils/adopt/
+.githooks/
+.github/
+ops/moat-targets.tsv
 ops/github-ruleset-main.json
+ops/review/
+ops/sudoers/
+docs/evolution/federation/members.yaml
+# Os juízes que barram
+.claude/validation/lint-artifacts.sh
+.claude/validation/engineer-cycle.sh
+.claude/validation/cycle-classify.sh
+.claude/validation/review-verdict.sh
+.claude/validation/projection-safety.sh
+.claude/validation/*-check.sh
 ops/kg-*-ci.sh
-# Segredo e credencial
-.env.example
-.gitignore
-.claude/utils/task-manager/env-check.sh
+# Merge, fechamento e publicação
+ops/pr-merge-verified.sh
+ops/pr-finalize.sh
+ops/merge-serial.sh
+ops/publish-door.sh
+ops/materialize-door.sh
+ops/apply-ruleset-main.sh
+# Segredo e dado
 .claude/utils/federation-transport/
-.claude/utils/trust/
+.claude/utils/de-identification/
 ops/kg-ssot-trust/
 ops/bridge-auth/
 ops/gpg-*
-ops/pulse-*
-# Dado de pessoa ou de cliente, backup e arquivo
-.claude/utils/de-identification/
 ops/*backup*
 ops/linear-archive.sh
-# Ato que escreve fora do repo ou não tem volta
-.claude/utils/adopt/
-ops/caddy/
-ops/gokapi-*
-ops/postmerge-writer.sh
-ops/registry-pins.sh
-ops/session-*
+# Ato fora do repo (os de ato, deploy e relogio do ops/moat-targets.tsv; a bancada confere que nenhum falta)
+ops/a2a-*-live.sh
+ops/baton-pulse-timer.sh
+ops/bridge-*.sh
+ops/caddy-site-secrets.sh
+ops/chat-runner.sh
+ops/delegated-ops.sh
+ops/deploy-site.sh
+ops/docker-engine-migrate.sh
+ops/egress-uid-fence.sh
+ops/install-caddy-config.sh
+ops/migrate-python-service.sh
+ops/pulse-share-*.sh
+ops/*-service.sh
+ops/slack-persona.sh
 ops/ufw-*
-vendor/
+ops/update-*
+ops/workspace-adopt-sync.sh

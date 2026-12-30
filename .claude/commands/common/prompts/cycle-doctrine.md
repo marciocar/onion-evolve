@@ -50,8 +50,8 @@ declaração não basta: no `pre-pr` o `cycle-classify.sh worktree` (a fonte ún
 trivial, SAC-577) mede o diff. Diff que toca maquinaria recusa e manda subir com `begin <CARD> --full`.
 O condutor não reescreve o critério; só o chama.
 
-**No core, desde 2026-12-30 (SAC-1719),** só exige o ciclo completo o que está em `ops/cycle-full-paths.txt` (core-only)
-ou na lista de guardas; o resto vai pelo leve, com a leitura isolada exigida nos dois. Motivo medido: em 30 PRs, a leitura
+**No core, desde 2026-12-30 (SAC-1719),** só exige o ciclo completo o que está em `ops/cycle-full-paths.txt` (core-only):
+trava, segredo, dado e ato sem volta; o resto vai pelo leve, com a leitura isolada exigida nos dois. Motivo medido: em 30 PRs, a leitura
 isolada achou bloqueante em 25, e cinco etapas só registravam depois do código pronto. Volta: medir de novo depois de 20 PRs.
 
 ## 3. Cláusulas
