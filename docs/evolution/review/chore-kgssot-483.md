@@ -2,7 +2,8 @@
 branch: chore/kgssot-483
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 035031ce44f76c166da1eba038ffd598d8e30720f0b161753036748d2c301bf4
+reviewed_code_sha256: a9d181067447e3ed761bb56b8d85ebda4dd516548b34892d92f72bdb367cd435
 reviewed_head: 5650752ec45599aff1e9708b276c0bc2f7c758e1
 findings_total: 4
 findings_real: 4
