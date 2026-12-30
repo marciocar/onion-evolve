@@ -66284,22 +66284,34 @@ JSON
   if [[ "${dl}" == *"1 removido(s)"* ]] && [ "$(jq -S . <<< "${again}")" = "$(jq -S . "${d}/after.json")" ]; then
     record_pass "merge-hooks-prune: (d) o --diff do relatório conta 1 removido, e re-merjar não muda nada"
   else record_fail "merge-hooks-prune: (d) relatório/idempotência" "diff=[${dl}]"; fi
-  # (e) a chave que a fonte retirou sai da entrada do Onion, e só dela; (f) o fallbackModel da fonte chega
-  mkdir -p "${d}/mut"; cp "${m%/*}/deny-retired-list.sh" "${m%/*}/deny-retired.tsv" "${d}/mut/"
+  # (e) a chave da lista sai, dita; a listada que a fonte ainda traz fica; o ajuste da casa e a entrada dela ficam.
+  # (f) o fallbackModel entra se falta e nunca sobrescreve. Lista própria do caso, para não depender da do core.
+  mkdir -p "${d}/mut"; cp "${m}" "${m%/*}/deny-retired-list.sh" "${m%/*}/deny-retired.tsv" "${d}/mut/"
+  printf 'vivo.sh\tonFailure\t2026-12-30\tteste\nvivo.sh\tstatusMessage\t2026-12-30\tteste\n' > "${d}/mut/hook-keys-retired.tsv"
   cat > "${d}/src/.claude/settings.json" <<'JSON'
-{"fallbackModel":["novo"],"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash .claude/hooks/vivo.sh","timeout":5}]}]}}
+{"fallbackModel":["novo"],"hooks":{"Stop":[{"matcher":"M","hooks":[{"type":"command","command":"bash .claude/hooks/vivo.sh","statusMessage":"s"}]}]}}
 JSON
   cat > "${d}/tgt/.claude/settings.json" <<'JSON'
-{"fallbackModel":["velho"],"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash .claude/hooks/vivo.sh","timeout":9,"async":true}]},
- {"hooks":[{"type":"command","command":"bash .claude/hooks/meu.sh","async":true}]}]}}
+{"fallbackModel":["da-casa"],"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash .claude/hooks/vivo.sh","timeout":99,"onFailure":"block"}]},
+ {"hooks":[{"type":"command","command":"bash .claude/hooks/meu.sh","onFailure":"block"}]}]}}
 JSON
-  _mhp_run() { HU_WHY="$(bash "$1" "${d}/src/.claude/settings.json" "${d}/tgt/.claude/settings.json" 2>"${err}")"; }
-  _mhp_keys() { _mhp_run "$1"; jq -e '[.hooks.Stop[].hooks[]] | (map(select(.command | endswith("vivo.sh"))) == [{type:"command",command:"bash .claude/hooks/vivo.sh",timeout:5}]) and (map(select(.command | endswith("meu.sh")))[0].async == true)' <<< "${HU_WHY}" >/dev/null 2>&1 \
-    && grep -q 'RETIRADA: chave async da entrada do Onion em Stop' "${err}"; }
-  _mhp_fb() { _mhp_run "$1"; [ "$(jq -c .fallbackModel <<< "${HU_WHY}" 2>/dev/null)" = '["novo"]' ]; }
-  _hu_case "merge-hooks-prune: (e) a chave que a fonte retirou sai da entrada do Onion, dita, e a entrada da casa fica inteira" _mhp_keys "${m}" "${d}/mut/e.sh" 'then $srcmap[$h.command] else' 'then ($h + $srcmap[$h.command]) else'
-  _hu_case "merge-hooks-prune: (f) o fallbackModel da fonte chega ao alvo" _mhp_fb "${m}" "${d}/mut/f.sh" 'if $src.fallbackModel != null' 'if false'
-  unset -f _mhp_run _mhp_keys _mhp_fb
+  jq -c 'del(.fallbackModel) | .hooks.Stop[0].matcher = "M" | .hooks.Stop[0].hooks[0].statusMessage = "velha"' "${d}/tgt/.claude/settings.json" > "${d}/tgt/.claude/b.json"
+  _mhp_run() { HU_WHY="$(bash "$1" "${d}/src/.claude/settings.json" "${d}/tgt/.claude/$2" 2>"${err}")"; }
+  _mhp_q() { jq -e "[.hooks.Stop[].hooks[]] | (map(select(.command | endswith(\"vivo.sh\")))) as \$v | (map(select(.command | endswith(\"meu.sh\")))) as \$c | $1" <<< "${HU_WHY}" >/dev/null 2>&1; }
+  # o alvo tem a entrada no grupo errado (realocada, settings.json) e no certo (b.json): as duas rotas
+  _mhp_keys() { local t; for t in settings.json b.json; do _mhp_run "$1" "${t}"
+      _mhp_q '($v | length) == 1 and ($v[0] | has("onFailure") | not) and $v[0].statusMessage == "s" and $c[0].onFailure == "block"' \
+        && grep -q 'RETIRADA: chave onFailure' "${err}" || return 1; done
+    grep -q 'AVISO: chave statusMessage na lista de aposentadas e ainda na fonte' "${err}"; }
+  _mhp_own() { local t; for t in settings.json b.json; do _mhp_run "$1" "${t}"; _mhp_q '$v[0].timeout == 99' || return 1; done; }
+  _mhp_fb() { _mhp_run "$1" b.json; [ "$(jq -c .fallbackModel <<< "${HU_WHY}" 2>/dev/null)" = '["novo"]' ] || return 1
+    _mhp_run "$1" settings.json; [ "$(jq -c .fallbackModel <<< "${HU_WHY}" 2>/dev/null)" = '["da-casa"]' ] && grep -q 'fallbackModel do alvo difere.*da-casa.*novo' "${err}"; }
+  local mc="${d}/mut/merge-onion-hooks.sh"
+  _hu_case "merge-hooks-prune: (e1) a chave da lista sai da entrada do Onion, dita; a que a fonte ainda traz e a da casa ficam" _mhp_keys "${mc}" "${d}/mut/e1.sh" 'then del(.[$r.k])' 'then .'
+  _hu_case "merge-hooks-prune: (e2) o timeout que a casa pôs na entrada do Onion fica" _mhp_own "${mc}" "${d}/mut/e2.sh" 'then ($h + $srcmap[$h.command]) else' 'then $srcmap[$h.command] else'
+  _hu_case "merge-hooks-prune: (f1) o fallbackModel entra se falta" _mhp_fb "${mc}" "${d}/mut/f1.sh" '.fallbackModel = $src.fallbackModel' '.'
+  _hu_case "merge-hooks-prune: (f2) o fallbackModel do alvo não é sobrescrito" _mhp_fb "${mc}" "${d}/mut/f2.sh" 'and (.fallbackModel == null)' ''
+  unset -f _mhp_run _mhp_q _mhp_keys _mhp_own _mhp_fb
   rm -rf "${d}"
 }
 _family run_merge_hooks_prune_selftests

@@ -20,9 +20,9 @@
 #             hooks/X.sh / detector inline). Ausentes são ANEXADOS como grupo
 #             próprio ({matcher?, hooks:[obj]}, com o matcher do grupo de origem); e os PRESENTES
 #             recebem as chaves da fonte por cima (refresh do que é do Onion: onFailure, timeout…).
-#             A entrada do Onion fica IGUAL à da fonte: a chave que a fonte retirou sai do alvo, dita no stderr
-#             (KG-vps-976, 2026-12-30). O `fallbackModel` da fonte vale no alvo (projeção da escada de modelos).
-#             Hook próprio do alvo (command que a fonte não tem) fica inteiro — EXCETO o
+#             Da entrada do Onion só sai a chave listada em hook-keys-retired.tsv, dita no stderr (KG-vps-976).
+#             O `fallbackModel` da fonte entra quando o alvo não tem; valor diferente do alvo fica, com aviso.
+#             Hook próprio do alvo (command que a fonte não tem) e chave extra do alvo ficam — EXCETO o
 #             hook que o core APOSENTOU (forma do Onion + script ausente na fonte e no alvo), que é
 #             podado e anunciado no stderr (SAC-145, 2026-10-15; ver o bloco antes do jq).
 #             O `permissions.deny` da fonte é somado ao do alvo (só soma, 2026-11-08); o resto de permissions é do alvo.
@@ -168,10 +168,23 @@ while IFS= read -r _c; do
   fi
 done < <(jq -r '[.hooks // {} | .[][]? | .hooks[]? | .command? | select(type == "string")] | unique[]' "${TGT}" 2>/dev/null)
 
-# A chave que sai de uma entrada do Onion (mesmo evento e command da fonte) é nomeada: pode ser ajuste do alvo
-jq -r --slurpfile s "${SRC}" '(.hooks // {}) | to_entries[] | .key as $ev | .value[]?.hooks[]? | select((.command | type) == "string") | . as $h
-  | ([ ($s[0].hooks[$ev] // [])[].hooks[]? | select(.command == $h.command) ] | last) as $o | select($o != null)
-  | (($h | keys) - ($o | keys))[] | "RETIRADA: chave \(.) da entrada do Onion em \($ev), que a fonte não tem: \($h.command)"' "${TGT}" >&2 2>/dev/null || true
+# CHAVE APOSENTADA de entrada do Onion (KG-vps-976, 2026-12-30): só a da lista, e só onde o command é o da fonte.
+_hkeys='[]'
+if [ -f "${_HERE}/hook-keys-retired.tsv" ]; then
+  _hkl="$(awk -F'\t' '/^#/ || /^$/ { next } NF != 4 || /\r$/ { printf "AVISO: linha %d da lista de chaves aposentadas está malformada e foi ignorada.\n", NR > "/dev/stderr"; next } { print $1 "\t" $2 }' "${_HERE}/hook-keys-retired.tsv")"
+  _hkeys="$(jq -nc --arg l "${_hkl}" --slurpfile s "${SRC}" --slurpfile t "${TGT}" '
+    [ $l | split("\n")[] | select(. != "") | split("\t") ] as $list
+    | [ ($t[0].hooks // {}) | to_entries[] | .key as $ev | .value[]?.hooks[]? | select((.command | type) == "string") | . as $h
+        | [ ($s[0].hooks[$ev] // [])[].hooks[]? | select(.command == $h.command) ] as $o | select(($o | length) > 0)
+        | $list[] as $r | select(($h.command | contains(".claude/hooks/" + $r[0])) and ($h | has($r[1])))
+        | {ev: $ev, c: $h.command, k: $r[1], keep: any($o[]; has($r[1]))} ] | unique')"
+  jq -r '.[] | if .keep then "AVISO: chave \(.k) na lista de aposentadas e ainda na fonte, mantida no alvo (\(.ev)): \(.c)"
+               else "RETIRADA: chave \(.k) aposentada pelo core, removida da entrada (\(.ev)): \(.c)" end' <<< "${_hkeys}" >&2
+else
+  echo "AVISO: lista de chaves aposentadas ausente — nenhuma chave foi retirada." >&2
+fi
+jq -nr --slurpfile s "${SRC}" --slurpfile t "${TGT}" '$s[0].fallbackModel as $a | $t[0].fallbackModel as $b
+  | select($a != null and $b != null and $a != $b) | "AVISO: o fallbackModel do alvo difere do da fonte — preservado o do alvo: \($b | tojson); fonte: \($a | tojson)"' >&2
 
 _retired="$(_retired_json)"
 # regra listada que a fonte ainda traz é contradição do core: fica, e o aviso diz
@@ -195,6 +208,7 @@ done < <(jq -r --argjson r "${_retired}" --slurpfile s "${SRC}" '(($s[0].permiss
 
 jq -n \
   --argjson dead "${_dead}" \
+  --argjson hkeys "${_hkeys}" \
   --argjson retired "${_retired}" \
   --slurpfile s "${SRC}" \
   --slurpfile t "${TGT}" '
@@ -210,7 +224,9 @@ jq -n \
          | select(.command as $c | $srcmt | has($c)) | select(($g.matcher // null) == $srcmt[.command]) | .command ]) as $placed
     # hook Onion do alvo FORA do grupo certo (2026-10-12, --update do adotante KG-SSOT: o veto direct-provider-api
     # ficou num grupo sem matcher porque o update anterior o anexou assim, e o refresh casava por command sem
-    # mudar de grupo). Sai do grupo onde está e volta no grupo com o matcher da fonte.
+    # mudar de grupo). Sai do grupo onde está e volta no grupo com o matcher da fonte, levando as chaves extras.
+    | ([ (.hooks[$ev] // [])[] | . as $g | .hooks[]? | select((.command | type) == "string")
+         | select(.command as $c | $srcmt | has($c)) | select(($g.matcher // null) != $srcmt[.command]) ]) as $misplaced
     | .hooks = (.hooks // {})
     | .hooks[$ev] = ((.hooks[$ev] // []) | map(
         if (.hooks | type) == "array" and (.hooks | length) > 0
@@ -226,16 +242,22 @@ jq -n \
     | .hooks[$ev] = (.hooks[$ev] | map(
         if (.hooks | type) == "array"
         then .hooks |= map(. as $h | if (($h.command | type) == "string" and $srcmap[$h.command] != null)
-                                     then $srcmap[$h.command] else $h end)
+                                     then ($h + $srcmap[$h.command]) else $h end)
         else . end))
-    # ausentes (nem no grupo certo) entram como grupo próprio com o matcher de origem, iguais aos da
-    # fonte. Duplicata realocada de um command já no grupo certo some.
+    # ausentes (nem no grupo certo) entram como grupo próprio com o matcher de origem; o realocado leva as
+    # chaves extras do alvo e as da fonte por cima. Duplicata realocada de um command já no grupo certo some.
+    | ([ $misplaced[] | select(.command as $c | ($placed | index($c)) == null) ]
+       | group_by(.command) | map({key: .[0].command, value: (reduce .[] as $x ({}; . + $x))}) | from_entries) as $moved
     | ([ ($src.hooks[$ev] // [])[] | . as $g | .hooks[]? | select((.command | type) == "string")
          | select(.command as $c | ($placed | index($c)) == null)
-         | . as $obj | if ($g.matcher != null) then {matcher: $g.matcher, hooks: [$obj]} else {hooks: [$obj]} end ]) as $missing
+         | (($moved[.command] // {}) + .) as $obj
+         | if ($g.matcher != null) then {matcher: $g.matcher, hooks: [$obj]} else {hooks: [$obj]} end ]) as $missing
     | .hooks[$ev] = (.hooks[$ev] + $missing)
   )
-  | if $src.fallbackModel != null then .fallbackModel = $src.fallbackModel else . end
+  | reduce ($hkeys[] | select(.keep | not)) as $r (.; .hooks[$r.ev] |= map(
+      if (.hooks | type) == "array" then .hooks |= map(if .command? == $r.c then del(.[$r.k]) else . end) else . end))
+  # fallbackModel: never-clobber, como a attribution abaixo
+  | if ($src.fallbackModel != null) and (.fallbackModel == null) then .fallbackModel = $src.fallbackModel else . end
   # attribution (a SSOT da assinatura de commit/PR) viaja NEVER-CLOBBER: só entra se o alvo não tem o
   # campo. Até 2026-10-05 este merge levava só hooks, e o pr.md do adotante dizia que a assinatura vinha de
   # um campo que o settings.json dele nunca recebia (sinal de campo de um hub).
