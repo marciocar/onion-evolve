@@ -1,6 +1,6 @@
 # O gateway de execução: quem roda o pesado, e com que contrato
 
-> **Versão**: 1.1.0 | **Última atualização**: 2026-12-29 | **Categoria**: Conceitos
+> **Versão**: 1.1.0 | **Última atualização**: 2026-12-30 | **Categoria**: Conceitos
 > O gateway é a sessão do core na máquina auxiliar. Ele roda o trabalho pesado das sessões da VPS e devolve
 > o resultado com prova. Esta página diz o que se pede, o que volta e o que ele nunca faz.
 
@@ -12,7 +12,7 @@
 |-------|-------|
 | **Versão** | 1.1.0 |
 | **Data de Criação** | 2026-12-24 |
-| **Última Atualização** | 2026-12-29 |
+| **Última Atualização** | 2026-12-30 |
 | **Categoria** | Conceitos |
 | **Origem** | Duas ordens do maestro de 2026-12-24, card SAC-1630 |
 | **Peças** | `.claude/validation/gateway-message-check.sh` (confere o pedido e a resposta) |
@@ -151,8 +151,9 @@ ligam. A pergunta mostra, ao lado da recomendação, se o Arquiteto **concorda**
 uma frase. Discordância não trava a pergunta: vai junto. Sem parecer, a pergunta diz «sem parecer do Arquiteto».
 Quem decide é o maestro.
 
-Parecer que reprova ou pede ajuste traz a cura exata. Se o maestro já escolheu, quem pediu o parecer a manda executar; se
-não, ela vai junto da pergunta ([a regra](ecosystem-architect.md#7-quem-reprova-traz-a-cura)).
+Parecer que reprova ou pede ajuste traz a cura exata. Se o maestro já escolheu, quem pediu o parecer a faz
+executar e, se necessário, o Arquiteto avalia de novo com a correção e o argumento; se não, ela vai junto da pergunta
+([a regra](ecosystem-architect.md#7-quem-reprova-traz-a-cura)).
 
 ## 9. O gateway puxa trabalho
 

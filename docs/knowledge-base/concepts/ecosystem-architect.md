@@ -1,6 +1,6 @@
 # O Arquiteto do ecossistema: o que usamos, o que testamos e o que deixamos
 
-> **Versão**: 1.2.0 | **Última atualização**: 2026-12-29 | **Categoria**: Conceitos
+> **Versão**: 1.2.0 | **Última atualização**: 2026-12-30 | **Categoria**: Conceitos
 > O Arquiteto responde por bibliotecas, padrões, ferramentas e ambiente. Ele mantém um registro por
 > repo, em que cada item tem anel, dono e evidência, e um conferidor que diz o que está de pé, o que
 > foi violado e o que ninguém mediu.
@@ -13,7 +13,7 @@
 |-------|-------|
 | **Versão** | 1.2.0 |
 | **Data de Criação** | 2026-12-24 |
-| **Última Atualização** | 2026-12-29 |
+| **Última Atualização** | 2026-12-30 |
 | **Categoria** | Conceitos |
 | **Origem** | Decisão do maestro de 2026-12-21, card KG-272 |
 | **Peças** | `docs/onion/architecture-registry.yaml` (o registro) · `.claude/validation/architecture-registry-check.sh` (o conferidor e o medidor) · `/meta:architect` (o comando) |
@@ -92,7 +92,8 @@ O registro é código: `--run` executa os comandos dele. Por isso, o registro de
 
 ## 7. Quem reprova traz a cura
 
-O maestro mandou, em 2026-12-29: «se ele reprovar tem que dizer a cura e voce fazer executar».
+O maestro mandou, em 2026-12-29: «se ele reprovar tem que dizer a cura e voce fazer executar». Em 2026-12-30, completou:
+«se o arquiteto reprovou e deu a cura, voce faz e SE NECESSARIO ELE avalia novamente com a sua correção e argumentação».
 
 Reprovar sem dizer a saída devolve o problema a quem pediu. Por isso, todo parecer que reprova ou pede ajuste traz
 **uma** cura, com cinco campos:
@@ -115,14 +116,18 @@ Se a cura é escolher outra opção, o parecer diz qual, e a pergunta vai ao mae
 Depois do parecer, quando o maestro já escolheu (se ainda não, a cura vai junto da pergunta e espera a resposta; só a que
 é medir e não muda nada roda antes, e o resultado volta ao Arquiteto):
 
-1. **A sessão que pediu** (no ecossistema Onion, o core) manda a cura à sessão dona do repo, no mesmo turno.
-2. **A dona** executa, ou chama quem execute ([um dono por repo](one-owner-orchestrated-writers.md)). Se recusar, diz o
-   motivo; ele volta ao Arquiteto e conta como cura que não resolveu.
+1. **A sessão que pediu** (no ecossistema Onion, o core) faz a cura, no mesmo turno: executa no próprio repo; no repo de
+   outra sessão, manda à dona.
+2. **A dona** executa, ou chama quem execute ([um dono por repo](one-owner-orchestrated-writers.md)). Quem
+   discorda da cura, ou acha saída melhor, diz o motivo, e o caso segue pelo item 4.
 3. **Quem pediu confere** o resultado pelo campo «como conferir», e só então a peça é dada como
    pronta. O merge segue o caminho da casa. Se quem pediu é a própria dona, outro agente confere.
-4. Se a cura não resolveu, o Arquiteto recebe o resultado e escreve outra. Duas curas sem resolver: a sessão leva o
-   caso ao maestro, com o que foi tentado.
-5. **O maestro recebe o relato**: o que foi reprovado, a cura e a prova. Não recebe a pergunta de novo.
+4. **O Arquiteto avalia de novo só se for necessário**: a correção feita é diferente da cura, a conferência não passou ou
+   deixou dúvida, ou quem executa discorda. Ele recebe a correção, a prova e o argumento, e responde no mesmo formato:
+   concorda, ou traz outra cura. O argumento pode mudar o parecer. Cura feita como escrita e conferida não volta a ele.
+   Duas reavaliações sem acordo: a sessão leva o caso ao maestro, com os dois lados e o que foi tentado.
+5. **O maestro recebe o relato**: o que foi reprovado, a cura e a prova. Se houve reavaliação, também
+   o argumento e a resposta. Não recebe a pergunta de novo.
 
 Ainda se pergunta ao maestro quando a cura muda algo que ele já escolheu, ou pede segredo, mudança de trava, deploy ou
 ato sem volta. A cura não amplia a autorização de ninguém.

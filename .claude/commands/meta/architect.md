@@ -10,7 +10,7 @@ tags:
   - registry
   - decision
 version: "1.1.0"
-updated: "2026-12-29"
+updated: "2026-12-30"
 related_commands:
   - /meta:decide
   - /meta:dissect
@@ -67,9 +67,12 @@ próximo passo. Item vencido ou em saída com prazo passado é **aviso à dona**
    ao Arquiteto. Sem evidência para o valor, a cura é a medida que falta; sem cura conhecida, ele escreve «Cura: não
    achei», com o que tentou, e o caso vai ao maestro ([a regra inteira](../../../docs/knowledge-base/concepts/ecosystem-architect.md#7-quem-reprova-traz-a-cura)).
 4. **O que fazer com o parecer:**
-   - **O maestro já escolheu**, e o parecer é «ajustar» ou «discordo»: mande a cura à sessão dona no mesmo turno, confira
-     pelo «como conferir» e relate a ele o que foi reprovado, a cura e a prova. Não pergunte de novo, salvo se a cura muda
-     a escolha dele ou pede segredo, mudança de trava, deploy ou ato sem volta.
+   - **O maestro já escolheu**, e o parecer é «ajustar» ou «discordo»: faça a cura no mesmo turno (no repo de outra
+     sessão, mande à dona), confira pelo «como conferir» e relate a ele o que foi reprovado, a cura e a prova. Não pergunte
+     de novo, salvo se a cura muda a escolha dele ou pede segredo, mudança de trava, deploy ou ato sem volta.
+   - **O Arquiteto avalia de novo, se necessário**: a correção saiu diferente da cura, a conferência não passou ou deixou
+     dúvida, ou quem executa discorda. Leve a ele a correção, a prova e o argumento. Duas reavaliações sem acordo vão ao
+     maestro, com os dois lados.
    - **Ele ainda não escolheu**: a pergunta, pelo [`/meta:decide`](decide.md), leva a primeira linha do parecer e a cura ao
      lado da recomendação. Se ele aceitar a cura, siga o caso acima. Antes da resposta só roda a cura que é medir e não
      muda nada: o resultado volta ao Arquiteto. Discordância nunca é resolvida em silêncio.
