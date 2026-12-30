@@ -23,6 +23,8 @@ docs/evolution/federation/members.yaml
 .claude/validation/cycle-classify.sh
 .claude/validation/review-verdict.sh
 .claude/validation/projection-safety.sh
+.claude/validation/onion-regen-lib.sh
+ops/testing/preflight-run.sh
 .claude/validation/*-check.sh
 ops/kg-*-ci.sh
 # Merge, fechamento e publicação
@@ -32,7 +34,10 @@ ops/merge-serial.sh
 ops/publish-door.sh
 ops/materialize-door.sh
 ops/apply-ruleset-main.sh
-# Segredo e dado
+# Segredo, confiança e dado
+.claude/utils/task-manager/env-check.sh
+.claude/utils/trust/
+.claude/utils/guardrails/
 .claude/utils/federation-transport/
 .claude/utils/de-identification/
 ops/kg-ssot-trust/
