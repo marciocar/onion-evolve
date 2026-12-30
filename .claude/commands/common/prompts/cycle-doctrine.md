@@ -51,8 +51,9 @@ trivial, SAC-577) mede o diff. Diff que toca maquinaria recusa e manda subir com
 O condutor não reescreve o critério; só o chama.
 
 **No core, desde 2026-12-30 (SAC-1719),** só exige o ciclo completo o que está em `ops/cycle-full-paths.txt` (core-only):
-trava, segredo, dado e ato sem volta; o resto vai pelo leve, com a leitura isolada exigida nos dois. Motivo medido: em 30 PRs, a leitura
-isolada achou bloqueante em 25, e cinco etapas só registravam depois do código pronto. Volta: medir de novo depois de 20 PRs.
+trava, segredo, dado e ato sem volta; o resto vai pelo leve. A leitura isolada é cobrada pelo merge no PR de
+guarda e com a conta travada; nos demais é regra sem trava. Motivo medido: em 30 PRs, ela achou
+bloqueante em 25, e cinco etapas só registravam depois do código pronto. Volta: medir de novo depois de 20 PRs.
 
 ## 3. Cláusulas
 

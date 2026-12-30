@@ -24,6 +24,7 @@ docs/evolution/federation/members.yaml
 .claude/validation/review-verdict.sh
 .claude/validation/projection-safety.sh
 .claude/validation/onion-regen-lib.sh
+.claude/validation/door-leak-scan.sh
 ops/testing/preflight-run.sh
 .claude/validation/*-check.sh
 ops/kg-*-ci.sh
@@ -31,6 +32,8 @@ ops/kg-*-ci.sh
 ops/pr-merge-verified.sh
 ops/pr-finalize.sh
 ops/merge-serial.sh
+ops/postmerge-writer.sh
+.claude/utils/orchestration/golden-baton.sh
 ops/publish-door.sh
 ops/materialize-door.sh
 ops/apply-ruleset-main.sh

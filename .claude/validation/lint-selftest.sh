@@ -54861,8 +54861,9 @@ case "${_args}" in
   # o changed_files do PR (o guard-paths confere a lista contra ele, X2 do #1652): coerente com a lista acima, 1 arquivo
   *"--jq .changed_files"*)      grep -c . <<< "${STUB_FILES:-src/app.py}" ;;
   # conta travada (SAC-1719): a anotação por check-run, o histórico do head (pelo jq de verdade) e o resíduo
-  *check-runs/*/annotations*)   _i="${_args#*check-runs/}"; _v="STUB_ANN_${_i%%/*}"; printf '%s\n' "${!_v-${STUB_ANN-}}" ;;
-  *"filter=all&per_page"*"total_count"*) while [ "$1" != --jq ]; do shift; done; jq -r "$2" <<< "${STUB_ALL}" ;;
+  *check-runs/*/annotations*)   _i="${_args#*check-runs/}"; _v="STUB_ANN_${_i%%/*}"; printf '%s\n' "${!_v-${STUB_ANN-}}"
+    case "${_args}" in *--paginate*) [ -z "${STUB_ANN_P2:-}" ] || printf '%s\n' "${STUB_ANN_P2}" ;; esac; [ "${STUB_ANN_FAIL:-0}" = 0 ] || exit 1 ;;
+  *"filter=all"*"total_count"*) while [ "$1" != --jq ]; do shift; done; jq -r "$2" <<< "${STUB_ALL}" ;;
   *"/contents/docs/evolution/review/"*) printf '%s\n' "${STUB_RESIDUE}" ;;
   # strict local (FASE 0 de D_POSTMERGE_PROJECTION_WRITER_2026_10): a base e a distância do head até a ponta
   *"--json baseRefName"*)       echo "main" ;;
@@ -54942,7 +54943,9 @@ STUB
   #     (--stamped) e o guard-paths são os de verdade; só o forge é dublê. Um caso por garantia, com o mutante dela.
   local wt="${sb}/wt" mx="${sb}/mx" hd msg='The job was not started because your account is locked due to a billing issue.'
   local G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
-  "${G[@]}" init -q -b main "${wt}"; "${G[@]}" -C "${wt}" commit -q --allow-empty -m base; "${G[@]}" -C "${wt}" checkout -q -b feat/x
+  "${G[@]}" init -q -b main "${wt}"; mkdir -p "${wt}/.claude/validation"
+  echo '[ ! -e "$(git rev-parse --git-common-dir)/lint-red" ]' > "${wt}/.claude/validation/lint-artifacts.sh"   # o lint da branch, dublê
+  "${G[@]}" -C "${wt}" add .claude; "${G[@]}" -C "${wt}" commit -q -m base; "${G[@]}" -C "${wt}" checkout -q -b feat/x
   echo a > "${wt}/a"; "${G[@]}" -C "${wt}" add a; "${G[@]}" -C "${wt}" commit -qm a
   hd="$(git -C "${wt}" rev-parse HEAD)"
   local code; code="$(cd "${wt}" && . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" && onion_codehash docs/evolution/review/feat-x.md)"
@@ -54950,17 +54953,24 @@ STUB
   mkdir -p "${mx}/ops/review" "${mx}/ops/testing" "${mx}/.claude/validation"
   cp "${sut}" "${REPO_ROOT}/ops/github-ruleset-main.json" "${REPO_ROOT}/ops/moat-targets.tsv" "${mx}/ops/"
   cp "${REPO_ROOT}"/ops/review/*.sh "${mx}/ops/review/"; cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${mx}/ops/testing/"
-  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${mx}/.claude/validation/"; cp "${sut}" "${sb}/pmv.orig"
+  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${mx}/.claude/validation/"; cp "${sut}" "${sb}/pmv.orig"; "${G[@]}" init -q -b main "${mx}"
+  # a ponta da main é o commit que o _bl faz em mx (a de verdade se lê na rede): BL_TIP a troca
   # BL_CORE=1 liga a sessão do core depois da catraca do repo próprio: o _guard_pr_gate roda inteiro, com o dublê no PATH
-  sed -i 's/^_own_repo_gate$/_own_repo_gate; _CORE_SESSION="${BL_CORE:-0}"/' "${sb}/pmv.orig"
+  sed -i 's/^_own_repo_gate$/_own_repo_gate; _CORE_SESSION="${BL_CORE:-0}"; _pmv_main_tip() { printf %s "${BL_TIP}"; }/' "${sb}/pmv.orig"
   _bl() { # roda o caminho com o cenário verde; quem chama troca UMA variável. Deixa _BO (saída) e o log do forge
-    : > "${sb}/log"; rm -f "${sb}/merged.stamp"; [ "${BL_STAMP:-1}" = 1 ] && git -C "${wt}" rev-parse 'HEAD^{tree}' | sed 's/$/ 1 x/' > "${wt}/.git/onion-preflight-ok" || rm -f "${wt}/.git/onion-preflight-ok"
+    : > "${sb}/log"; rm -f "${sb}/merged.stamp" "${wt}/.git/onion-preflight-ok" "${wt}/.git/lint-red"
+    [ "${BL_STAMP:-1}" = 0 ] || echo "$(git -C "${wt}" rev-parse "${hd}^{tree}") 1 x${BL_OVER:+ ${BL_OVER}}" > "${wt}/.git/onion-preflight-ok"
+    [ "${BL_LINT:-0}" = 0 ] || : > "${wt}/.git/lint-red"
+    printf '%s' "${BL_RULESET:-$(< "${REPO_ROOT}/ops/github-ruleset-main.json")}" > "${mx}/ops/github-ruleset-main.json"
+    git -C "${mx}" add -A; "${G[@]}" -C "${mx}" commit -q --allow-empty -m tip
+    local tip; tip="$(git -C "${mx}" rev-parse HEAD)"; [ -z "${BL_PRCOPY:-}" ] || echo '# cópia do PR' >> "${mx}/${BL_PRCOPY}"
     _BO="$( export PATH="${sb}/bin:${PATH}" STUB_STATE="${sb}/merged.stamp" STUB_LOG="${sb}/log" STUB_HEAD="${hd}" STUB_SLUG="${BL_SLUG:-marciocar/onion-evolve}"
-      export STUB_FILES="${BL_FILE:-src/app.py}"$'\n'docs/evolution/review/feat-x.md STUB_ANN="${msg}" STUB_ANN_1="${BL_ANN-${msg}}" STUB_ANN_3="${BL_ANN3:-${msg}}" STUB_VERDICT=FAILURE STUB_COMMENT_FAIL="${BL_CFAIL:-0}"
-      export STUB_RUNS=$'lint\tcompleted\tfailure\nselftest\tcompleted\tskipped\nonion-review-verdict\tcompleted\tfailure' STUB_CHECKS=$'lint\tfail\t2s\nselftest\tskipping\t0\nonion-review-verdict\tfail\t2s'
-      export STUB_ALL='{"total_count":4,"check_runs":[{"id":1,"name":"lint","conclusion":"failure"},{"id":2,"name":"onion-review-verdict","conclusion":"failure"},{"id":3,"name":"selftest","conclusion":"'"${BL_OLD:-success}"'"},{"id":4,"name":"selftest","conclusion":"skipped"}]}'
+      export STUB_FILES="${BL_FILE:-src/app.py}"$'\n'docs/evolution/review/feat-x.md STUB_ANN="${msg}" STUB_ANN_1="${BL_ANN-${msg}}" STUB_ANN_3="${BL_ANN3:-${msg}}" STUB_VERDICT=FAILURE STUB_COMMENT_FAIL="${BL_CFAIL:-0}" STUB_ANN_P2="${BL_ANN_P2:-}" STUB_ANN_FAIL="${BL_ANN_FAIL:-0}" BL_TIP="${BL_TIP-${tip}}"
+      export STUB_RUNS="${BL_LINTNAME:-lint-onion-artifacts}"$'\tcompleted\tfailure\nselftest-gate\tcompleted\tfailure\nselftest\tcompleted\tskipped\nonion-review-verdict\tcompleted\tfailure'"${BL_RUN:+$'\n'${BL_RUN}$'\tcompleted\tfailure'}"
+      export STUB_CHECKS=$'selftest-gate\tfail\t2s\nselftest\tskipping\t0\nonion-review-verdict\tfail\t2s'
+      export STUB_ALL='{"total_count":'"${BL_TOTAL:-5}"',"check_runs":[{"id":1,"name":"'"${BL_LINTNAME:-lint-onion-artifacts}"'","conclusion":"failure"},{"id":2,"name":"onion-review-verdict","conclusion":"failure"},{"id":3,"name":"selftest","conclusion":"'"${BL_OLD:-success}"'"},{"id":4,"name":"selftest","conclusion":"skipped"},{"id":5,"name":"selftest-gate","conclusion":"failure"}]}'
       export STUB_RESIDUE=$'---\nelenxo: true\nelenxo_isolado: '"${BL_ISO:-true}"$'\nverdict: FIXED\nreviewed_diff_sha256: '"$(printf x | sha256sum | cut -c1-64)"$'\nreviewed_code_sha256: '"${BL_CODE-${code}}"$'\n---'
-      cd "${wt}" && bash "${mx}/ops/pr-merge-verified.sh" 842 2>&1 )" || true; }
+      cd "${wt}" && bash "${mx}/ops/pr-merge-verified.sh" 842 ${BL_ARG:+"${BL_ARG}"} 2>&1 )" || true; git -C "${mx}" checkout -q -- .; }
   _bl_merged() { _bl; grep -q '^pr merge' "${sb}/log"; }
   _bl_ok() { _bl_merged && grep -q '^pr merge.*--admin --match-head-commit '"${hd}" "${sb}/log" && grep -q 'conta do GitHub travada' <<< "$(sed '/^pr merge/,$d' "${sb}/log")"; }
   _bl_guard() { export BL_CORE=1; BL_FILE=.claude/hooks/x.sh _bl_merged; local r=$?; unset BL_CORE
@@ -54974,6 +54984,22 @@ STUB
   _bl_no_iso() { ! BL_ISO=false _bl_merged; }
   _bl_no_code() { ! BL_CODE="$(printf y | sha256sum | cut -c1-64)" _bl_merged && ! BL_CODE='' _bl_merged; }
   _bl_no_core() { ! BL_SLUG=o/r _bl_merged; }
+  _bl_no_prcopy() { local f; for f in ops/pr-merge-verified.sh ops/review/guard-paths.sh ops/testing/preflight-run.sh .claude/validation/onion-regen-lib.sh; do
+      ! BL_PRCOPY="${f}" _bl_merged && grep -q "${f} em .* não é o da ponta" <<< "${_BO}" || return 1; done; ! BL_PRCOPY=ops/github-ruleset-main.json _bl_merged; }
+  _bl_no_tip() { ! BL_TIP='' _bl_merged; }
+  _bl_no_partial() { ! BL_OVER=scene _bl_merged && grep -q 'ONION_SELFTEST_FULL=1' <<< "${_BO}"; }
+  _bl_no_missing() { ! BL_LINTNAME=lint _bl_merged; }
+  _bl_no_required() { ! BL_RULESET='{"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[]}}]}' _bl_merged; }
+  _bl_no_rules() { ! BL_RULESET="$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); d["rules"].append({"type":"pull_request"}); print(json.dumps(d))' "${REPO_ROOT}/ops/github-ruleset-main.json")" _bl_merged; }
+  _bl_no_lint() { ! BL_LINT=1 _bl_merged; }
+  _bl_no_dirty() { echo x > "${wt}/novo"; ! _bl_merged; local r=$?; rm -f "${wt}/novo"; return "${r}"; }
+  _bl_no_wt() { git -C "${wt}" checkout -q --detach; ! _bl_merged; local r=$?; git -C "${wt}" checkout -q feat/x; return "${r}"; }
+  _bl_no_ahead() { "${G[@]}" -C "${wt}" commit -q --allow-empty -m b; ! _bl_merged; local r=$?; git -C "${wt}" reset -q --hard "${hd}"; return "${r}"; }
+  _bl_no_page2() { ! BL_ANN_P2='Process completed with exit code 1.' _bl_merged; }
+  _bl_no_annread() { ! BL_ANN_FAIL=1 _bl_merged; }
+  _bl_no_total() { ! BL_TOTAL=101 _bl_merged; }
+  _bl_no_other() { ! BL_RUN=outro _bl_merged; }
+  _bl_word_text() { ! BL_ARG=--maestro BL_FILE=.claude/adopter-guard.tsv _bl_merged && grep -q 'nem com --maestro; ele se mescla pelo terminal do maestro' <<< "${_BO}"; }
   _bl_no_reg() { ! BL_CFAIL=1 _bl_merged; }
   _blcase() { # <nome> <função> <OLD> <NEW>
     local rc_i=1 rc_m=1; cp "${sb}/pmv.orig" "${mx}/ops/pr-merge-verified.sh"
@@ -54987,16 +55013,30 @@ p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").w
   _blcase "PR que pede a palavra do maestro barra" _bl_no_word '[ -z "${_out}" ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
   _blcase "check que rodou e reprovou barra, mesmo com a frase junto" _bl_no_real '[ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ]' 'grep -qF "${_BILLING_MSG}" <<< "${_ann}"'
   _blcase "falha sem anotação barra" _bl_no_ann '[ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ]' 'true'
-  _blcase "falha de verdade escondida por re-disparo pulado barra" _bl_no_old 'filter=all&per_page=100" \
-    --jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name)[]' 'filter=all&per_page=100" \
-    --jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name) | map([max_by(.id)])[]'
+  _blcase "falha de verdade escondida por re-disparo pulado barra" _bl_no_old '--jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name)[]' '--jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name) | map([max_by(.id)])[]'
   _blcase "sem carimbo do pré-voo no head barra" _bl_no_stamp '{ _BILLING_WHY="sem pré-voo verde' 'true || { _BILLING_WHY="sem pré-voo verde'
   _blcase "resíduo sem leitura isolada barra" _bl_no_iso '[ "${_ei}" = "true" ]' 'true'
   _blcase "código do head que não é o revisado, ou sem o hash, barra" _bl_no_code '[ -n "${_out}" ] && [ "${_out}" = "${_IR_CODE}" ]' 'true'
   _blcase "só vale no core" _bl_no_core 'local _core="${_PMV_CORE_SLUG}"' 'local _core="$(_slug_norm "${OWNER_REPO}")"'
+  _blcase "a cópia do PR não julga: os cinco arquivos têm de ser os da ponta da main" _bl_no_prcopy '-- "${_PMV_DIR}/${_f}" 2>/dev/null)" = "${_out}" ]' '-- "${_PMV_DIR}/${_f}" 2>/dev/null)" != x ]'
+  _blcase "ponta da main que não se leu barra" _bl_no_tip '[ -n "${_tip}" ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
+  _blcase "carimbo PARCIAL barra e manda rodar a completa" _bl_no_partial '[[ "${_BILLING_STAMP}" != *PARCIAL* ]]' 'true'
+  _blcase "check exigido que nunca nasceu barra" _bl_no_missing 'grep -qxF -- "${_n}" <<<' 'true <<<'
+  _blcase "ruleset sem check exigido barra" _bl_no_required '[ -n "${_n}" ] && grep' '[ -z "${_n}" ] || grep'
+  _blcase "ruleset com regra além dos checks barra antes do --admin" _bl_no_rules '[ "${_rules%%$'"'\\n'"'*}" = required_status_checks ]' 'true'
+  _blcase "lint vermelho na worktree da branch barra" _bl_no_lint '|| { _BILLING_WHY="o lint reprovou' '|| true || { _BILLING_WHY="o lint reprovou'
+  _blcase "worktree suja barra" _bl_no_dirty '&& [ -z "${_out}" ] \
+    || { _BILLING_WHY="a worktree' '|| { _BILLING_WHY="a worktree'
+  _blcase "sem worktree local da branch barra" _bl_no_wt '[ -n "${_w}" ] || { _BILLING_WHY' '_w="${_w:-${PWD}}"; true || { _BILLING_WHY'
+  _blcase "worktree fora do head barra" _bl_no_ahead '[ "$(git -C "${_w}" rev-parse HEAD 2>/dev/null)" = "${HEAD_SHA}" ]' 'true'
+  _blcase "anotação da 2ª página conta" _bl_no_page2 'annotations?per_page=100" --paginate' 'annotations?per_page=100"'
+  _blcase "anotação ilegível barra" _bl_no_annread '|| { _BILLING_WHY="não li as anotações' '|| true || { _BILLING_WHY="não li as anotações'
+  _blcase "histórico acima de 100 checks barra" _bl_no_total '[ "${_out}" -le 100 ]' 'true'
+  _blcase "falho que a conta travada não explica barra, nome a nome" _bl_no_other 'grep -qxF -- "$1" <<< "${_BILLING}"' 'true'
+  _blcase "PR da exceção: recusa mesmo com --maestro, e diz por onde se mescla" _bl_word_text 'nem com --maestro; ele se mescla' 'peça a palavra; ele se mescla'
   _blcase "registro que falha aborta o merge" _bl_no_reg '|| die "não consegui REGISTRAR no PR #${PR} o merge com a conta travada' '|| say "não consegui REGISTRAR no PR #${PR} o merge com a conta travada'
 
-  unset -f _md _bl _bl_merged _bl_ok _bl_guard _bl_guard_no_iso _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
+  unset -f _md _bl _bl_merged _bl_ok _bl_guard _bl_guard_no_iso _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _bl_no_prcopy _bl_no_tip _bl_no_partial _bl_no_missing _bl_no_required _bl_no_rules _bl_no_lint _bl_no_dirty _bl_no_wt _bl_no_ahead _bl_no_page2 _bl_no_annread _bl_no_total _bl_no_other _bl_word_text _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
   rm -rf "${sb}"
 }
 
@@ -82038,6 +82078,10 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _ccase "o PR que muda a própria lista é importante" cycle-classify.sh " + list(FULL_SELF), ''" ", ''" _cc_o4
   _cc_o5() { [ "$(_cc_l "$1" '# só comentário\n' docs/a.md)" = important ] && [ "$(_cc_l "$1" 'ops/a b\n' docs/a.md)" = important ] && [ "$(_cc_l "$1" '\xff\n' docs/a.md)" = important ]; }
   _ccase "lista vazia, com padrão inválido ou ilegível: tudo é importante" cycle-classify.sh "    if broken: return ('important'" "    if False: return ('important'" _cc_o5
+  _cc_o7() { [ "$(_cc_l "$1" 'ops/dir/\n' ops/dir/sub/a.sh)" = important ]; }
+  _ccase "padrão com «/» no fim vale como prefixo" cycle-classify.sh "('.*' if q.endswith('/') else '')" "''" _cc_o7
+  _cc_o8() { [ "$(_cc_l "$1" 'ops/a.sh\n' ops/a.sh.bak x/ops/a.sh)" = trivial ]; }
+  _ccase "padrão exato casa o caminho inteiro" cycle-classify.sh "any(re.fullmatch(" "any(re.match(" _cc_o8
   # (o6) A LISTA DE VERDADE: todo script de ato, deploy e relogio do moat-targets.tsv está nela, e o que não é trava não
   local rl="${REPO_ROOT}/ops/cycle-full-paths.txt" mt="${REPO_ROOT}/ops/moat-targets.tsv"
   if [ -f "${rl}" ] && [ -f "${mt}" ]; then

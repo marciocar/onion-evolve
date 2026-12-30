@@ -2218,17 +2218,26 @@ _fallback_guard_gate
 # ══ CONTA DO GITHUB TRAVADA POR COBRANÇA (SAC-1719, decisão 2A do maestro, 2026-12-30) ══════════════════════════════
 # Sem crédito, o job nem começa e o check conclui em falha com UMA anotação, a frase abaixo. No core, isso ocupa o
 # lugar do «CI verde» e de mais nada: segue se toda falha do head é essa, há pré-voo verde da árvore do head, o resíduo
-# isolado vale para o código dele e o PR não toca o que pede a palavra do maestro (_word_only_hits). Job que
+# isolado vale para o código dele e o PR não toca o que pede a palavra do maestro (_word_only_hits). Quem julga é a cópia
+# da ponta da main, nunca a do PR, e o lint roda aqui, na worktree da branch (o carimbo desconta as projeções). Job que
 # rodou e reprovou traz outra anotação («Process completed…»): por isso a frase tem de ser a ÚNICA. O histórico do head
 # conta (filter=all): a falha de verdade seguida de um re-disparo travado, ou pulado, continua barrando.
 _BILLING_MSG='The job was not started because your account is locked due to a billing issue.'
 _BILLING=""; _BILLING_WHY=""; _BILLING_STAMP=""; _BILLING_GUARD=""
 _billing_ok() { [ -n "${_BILLING}" ] && grep -qxF -- "$1" <<< "${_BILLING}"; }
 _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING_WHY diz o que faltou
-  local _core="${_PMV_CORE_SLUG}" _all _id _name _ann _names="" _out _rc=0 _w _rules
+  local _core="${_PMV_CORE_SLUG}" _all _id _name _ann _names="" _out _rc=0 _w _rules _tip _f _n
   [ "$(_slug_norm "${OWNER_REPO}")" = "${_core}" ] && { [ "${#REPO_ARG[@]}" -lt 2 ] || [ "$(_slug_norm "${REPO_ARG[1]}")" = "${_core}" ]; } \
     || { _BILLING_WHY="só vale no core"; return 1; }
   [ "${SKIP_CI}" -eq 0 ] || { _BILLING_WHY="o head julgado não é o do PR"; return 1; }
+  # o que decide aqui é, byte a byte, o da ponta da main no remoto: o PR não traz o próprio juiz
+  _tip="$(_pmv_main_tip)"
+  [ -n "${_tip}" ] || { _BILLING_WHY="a ponta da main não se leu no remoto"; return 1; }
+  for _f in ops/pr-merge-verified.sh ops/review/guard-paths.sh ops/testing/preflight-run.sh .claude/validation/onion-regen-lib.sh ops/github-ruleset-main.json; do
+    _out="$(git --no-replace-objects -C "${_PMV_DIR}" rev-parse -q --verify "${_tip}:${_f}" 2>/dev/null)" && [ -n "${_out}" ] \
+      && [ "$(git --no-replace-objects -C "${_PMV_DIR}" hash-object --no-filters -- "${_PMV_DIR}/${_f}" 2>/dev/null)" = "${_out}" ] \
+      || { _BILLING_WHY="${_f} em ${_PMV_DIR} não é o da ponta da main ${_tip:0:12}, ou não o li (git fetch, e rode pela cópia da main)"; return 1; }
+  done
   _all="$(gh api "repos/${_core}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
     --jq '"total\t\(.total_count)", (.check_runs | group_by(.name)[] | select(max_by(.id).conclusion != "success") | .[] | select(.conclusion as $c | ["success","skipped","neutral"] | index($c) | not) | "\(.id)\t\(.name)")' 2>/dev/null)" \
     || { _BILLING_WHY="não li o histórico de checks do head"; return 1; }
@@ -2236,7 +2245,7 @@ _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING
   [[ "${_out}" =~ ^[0-9]+$ ]] && [ "${_out}" -le 100 ] || { _BILLING_WHY="histórico de checks ilegível ou acima de 100 (${_out:-vazio})"; return 1; }
   while IFS=$'\t' read -r _id _name; do
     [ "${_id}" != total ] && [ -n "${_name}" ] || continue
-    _ann="$(gh api "repos/${_core}/check-runs/${_id}/annotations" --jq '.[].message' 2>/dev/null)" \
+    _ann="$(gh api "repos/${_core}/check-runs/${_id}/annotations?per_page=100" --paginate --jq '.[].message' 2>/dev/null)" \
       || { _BILLING_WHY="não li as anotações de ${_name} (check-run ${_id})"; return 1; }
     [ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ] \
       || { _BILLING_WHY="${_name} (check-run ${_id}) não falhou só pela conta travada"; return 1; }
@@ -2250,19 +2259,37 @@ _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING
   [ "${_rc}" -le 1 ] || { _BILLING_WHY="não medi os arquivos do PR (guard-paths rc ${_rc}): ${_out:0:200}"; return 1; }
   _BILLING_GUARD="$(head -5 <<< "${_out}" | paste -sd' ' -)"
   _out="$(_word_only_hits)"
-  [ -z "${_out}" ] || { _BILLING_WHY="o PR toca trava que pede a palavra do maestro: ${_out}"; return 1; }
+  [ -z "${_out}" ] || { _BILLING_WHY="o PR toca trava da exceção (${_out% }): com a conta travada este script não o mescla, nem com --maestro; ele se mescla pelo terminal do maestro"; return 1; }
   # o --admin contorna o ruleset inteiro: só com a regra dos checks sozinha nele, como no caminho sem o CI do head novo
-  _rules="$(python3 -I -c 'import json,sys; print(",".join(r["type"] for r in json.load(open(sys.argv[1],encoding="utf-8"))["rules"]))' "${_SKIP_HERE}/github-ruleset-main.json" 2>/dev/null)"
-  [ "${_rules}" = required_status_checks ] || { _BILLING_WHY="o ruleset tem regra além dos checks, ou não o li (${_rules:-vazio})"; return 1; }
-  # na worktree da branch: o --stamped desconta o resíduo pelo nome da branch em que roda
+  # 1ª linha: os tipos de regra; as outras: os checks exigidos, e cada um tem de existir no head (o que nunca nasceu não falhou)
+  _rules="$(python3 -I -c 'import json,sys
+r=json.load(open(sys.argv[1],encoding="utf-8"))["rules"]
+print(",".join(x["type"] for x in r))
+for x in r:
+    for c in x.get("parameters",{}).get("required_status_checks",[]): print(c["context"])' "${_PMV_DIR}/ops/github-ruleset-main.json" 2>/dev/null)" || _rules=""
+  [ "${_rules%%$'\n'*}" = required_status_checks ] || { _BILLING_WHY="o ruleset tem regra além dos checks, ou não o li (${_rules%%$'\n'*})"; return 1; }
+  while IFS= read -r _n; do
+    [ -n "${_n}" ] && grep -qxF -- "${_n}" <<< "$(cut -f1 <<< "${head_runs}")" \
+      || { _BILLING_WHY="o check exigido ${_n:-(o ruleset não lista nenhum)} não existe no head"; return 1; }
+  done <<< "$(sed 1d <<< "${_rules}")"
+  # na worktree da branch, limpa e no head: o --stamped desconta o resíduo pelo nome da branch, e o lint lê o disco
   _w="$(_wt_of_branch "${HEAD_REF}")"
-  _BILLING_STAMP="$(cd "${_w:-${_PMV_DIR}}" && bash "${_SKIP_HERE}/testing/preflight-run.sh" --stamped "${HEAD_SHA}" 2>&1)" \
+  [ -n "${_w}" ] || { _BILLING_WHY="sem worktree local da branch ${HEAD_REF}, onde o lint roda"; return 1; }
+  [ "$(git -C "${_w}" rev-parse HEAD 2>/dev/null)" = "${HEAD_SHA}" ] || { _BILLING_WHY="a worktree ${_w} não está no head ${HEAD_SHA:0:8}"; return 1; }
+  _out="$(git -C "${_w}" status --porcelain --untracked-files=normal 2>&1)" && [ -z "${_out}" ] \
+    || { _BILLING_WHY="a worktree ${_w} não está limpa: ${_out:0:200}"; return 1; }
+  _BILLING_STAMP="$(cd "${_w}" && bash "${_SKIP_HERE}/testing/preflight-run.sh" --stamped "${HEAD_SHA}" 2>&1)" \
     || { _BILLING_WHY="sem pré-voo verde no head: ${_BILLING_STAMP:0:400}"; return 1; }
+  [[ "${_BILLING_STAMP}" != *PARCIAL* ]] \
+    || { _BILLING_WHY="o pré-voo do head é PARCIAL, e sem CI ninguém roda o resto: rode ONION_SELFTEST_FULL=1 bash ops/testing/preflight-run.sh na worktree da branch (${_BILLING_STAMP:0:300})"; return 1; }
   _isolated_residue_ok "${_core}" "conta do GitHub travada por cobrança: sem CI, o merge exige a leitura isolada"
   # a leitura vale para o código que entra: o hash do ops/pr-ready.sh (a mesma lib), medido no commit do head
-  _out="$(cd "${_w:-${_PMV_DIR}}" && . "${_SKIP_HERE}/../.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && onion_codehash_at "${_IR_REL}" "${HEAD_SHA}" "${HEAD_REF}" 2>/dev/null)" || _out=""
+  _out="$(cd "${_w}" && . "${_SKIP_HERE}/../.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && onion_codehash_at "${_IR_REL}" "${HEAD_SHA}" "${HEAD_REF}" 2>/dev/null)" || _out=""
   [ -n "${_out}" ] && [ "${_out}" = "${_IR_CODE}" ] \
     || { _BILLING_WHY="o código do head não é o revisado, ou não medi (resíduo ${_IR_CODE:0:12}, head ${_out:0:12})"; return 1; }
+  # por último, que custa minutos: o carimbo desconta as projeções, e quem as confere no CI é o lint
+  say "conta travada: rodando o lint em ${_w} (minutos)"
+  _out="$(cd "${_w}" && bash .claude/validation/lint-artifacts.sh 2>&1)" || { _BILLING_WHY="o lint reprovou em ${_w}: $(tail -4 <<< "${_out}" | paste -sd' ' -)"; return 1; }
   _BILLING="${_names%$'\n'}"
 }
 # Falhos do head, um por linha — e a dispensa é aplicada NOME A NOME, nunca em bloco.
@@ -2285,7 +2312,7 @@ if [ "${#DISPENSA[@]}" -gt 0 ]; then
   say "⚠️  check(s) DISPENSADO(S) por decisão humana: ${DISPENSA[*]}"
   say "    motivo: ${REASON}"
 elif [ -n "${_BILLING}" ]; then
-  say "⚠️  conta do GitHub travada por cobrança: nenhum check falho chegou a rodar ($(paste -sd' ' <<< "${_BILLING}")). Valem o pré-voo do head e o resíduo ${_IR_REL} (${_IR_V})"
+  say "⚠️  conta do GitHub travada por cobrança: nenhum check falho chegou a rodar ($(paste -sd' ' <<< "${_BILLING}")). Valem o lint e o pré-voo do head e o resíduo ${_IR_REL} (${_IR_V})"
 else
   say "✓ check-runs ancorados no head ${HEAD_SHA:0:8}: todos completos, nenhum falho"
 fi
