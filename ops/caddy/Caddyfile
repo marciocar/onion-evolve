@@ -14,6 +14,13 @@
 #  · matcher @html cobre *.html E os índices de diretório (paths terminando em /), senão a
 #    raiz "/" (que serve index.html) fica sem header — foi o bug que fez a home "não mudar".
 
+# ADMIN NUM SOCKET UNIX: a API de administração do Caddy escuta num socket 0600 da conta caddy, dentro da pasta dela.
+# O reload do dia a dia (systemctl reload caddy, e por ele o ops/install-caddy-config.sh) usa o socket sem mudança.
+# A primeira instalação deste bloco se faz pelo ato do onion-vps-ops, não pelo install daqui; a volta é o mesmo ato.
+{
+    admin unix//var/lib/caddy/admin.sock|0600
+}
+
 onionevolve.com, www.onionevolve.com {
     root * /var/www/onion-landing
     redir /convite/ /maquinaria/#experimente 301
