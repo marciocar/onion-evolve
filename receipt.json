@@ -1,0 +1,177 @@
+{
+ "commit": "219df1b55e6f455fb6b59b9e11aaf50f2acc4864",
+ "complete": false,
+ "end": "2026-12-30T01:57:45Z",
+ "env": "env-i",
+ "families": {
+  "aside_router": [
+   1,
+   0,
+   0
+  ],
+  "aside_router_baton": [
+   13,
+   0,
+   0
+  ],
+  "baton_pulse": [
+   852,
+   0,
+   0
+  ],
+  "bench_tmp_root": [
+   11,
+   0,
+   0
+  ],
+  "core_only_role": [
+   3,
+   0,
+   0
+  ],
+  "cycle_classify": [
+   36,
+   0,
+   0
+  ],
+  "fixtures": [
+   171,
+   0,
+   0
+  ],
+  "harness_inventory": [
+   8,
+   0,
+   0
+  ],
+  "heavy_args": [
+   47,
+   0,
+   0
+  ],
+  "linear_archive": [
+   8,
+   0,
+   0
+  ],
+  "lint_hard_file": [
+   7,
+   0,
+   0
+  ],
+  "memory_mechanism": [
+   57,
+   0,
+   0
+  ],
+  "mutant_positive_control": [
+   7,
+   0,
+   0
+  ],
+  "postmerge_writer": [
+   48,
+   0,
+   0
+  ],
+  "pr_queue": [
+   9,
+   0,
+   0
+  ],
+  "preflight_families": [
+   107,
+   0,
+   0
+  ],
+  "pulse_share": [
+   32,
+   0,
+   0
+  ],
+  "restart_drain": [
+   100,
+   0,
+   0
+  ],
+  "role_cut": [
+   50,
+   0,
+   0
+  ],
+  "scene": [
+   609,
+   0,
+   0
+  ],
+  "scene_work": [
+   665,
+   0,
+   0
+  ],
+  "selftest_outcomes": [
+   6,
+   0,
+   0
+  ],
+  "shard_plan": [
+   15,
+   0,
+   0
+  ],
+  "shared_startup": [
+   6,
+   0,
+   0
+  ],
+  "shell_pipefail_robustness": [
+   13,
+   0,
+   0
+  ],
+  "sweep_fixtures": [
+   5,
+   0,
+   0
+  ]
+ },
+ "jobs": "15",
+ "load_max": "23.94",
+ "log_sha256": "0d16c66a3b8e6ffd3a9eff5f85a5382babd48e871762934467852fd4fd7f9251",
+ "log_total": [
+  2886,
+  0,
+  0
+ ],
+ "machine": "notebook",
+ "over": "orphan_watch,selftest_map_once,two_tier_bench,selftest_lanes,machine_slots,selector_per_file,selftest_selection,selftest_selection_failsafe,selftest_lanes_hermetic",
+ "rc": 0,
+ "read_by": "onion-evolve-notebook",
+ "receipt_sha256": "e5cf96be95f68e55e696fd18e986fa4afbbb14e662772c16f6bde2e93611339d",
+ "red_repeats": [],
+ "reds": [],
+ "requested_by": "onion-evolve",
+ "schema": "onion-preflight-receipt/1",
+ "scripts": {
+  ".claude/validation/lint-selftest.sh": "92273c8c4b4c2567af71c7a78c7426804aa83dad83f54ef5d22fd432e7815aae",
+  "ops/testing/preflight-run.sh": "65c0631250ad11b98692a2e5dcc415f795a668fd4c9c814037e21e16c656e84f"
+ },
+ "selected": "shell_pipefail_robustness,baton_pulse,fixtures,sweep_fixtures,lint_hard_file,selftest_outcomes,mutant_positive_control,preflight_families,shared_startup,postmerge_writer,shard_plan,harness_inventory,bench_tmp_root,core_only_role,heavy_args,aside_router,cycle_classify,linear_archive,pr_queue,memory_mechanism,restart_drain,aside_router_baton,pulse_share,scene_work,scene,role_cut",
+ "skips": [],
+ "start": "2026-12-30T01:37:25Z",
+ "state": "limpo",
+ "total": [
+  2886,
+  0,
+  0
+ ],
+ "tree": "68e1262bc26ab7f9a1ae06a7e4a7aefd78e4cab3",
+ "tsv_sha256": "62816b8a10ec5a781fc8d37d8a7e65ea1337511ae4036e6411d97f93bd90b80f",
+ "versions": {
+  "bash": "5.2.21(1)-release",
+  "git": "git version 2.43.0",
+  "node": "v22.14.0",
+  "python": "Python 3.15.3",
+  "pyyaml": "6.0.5"
+ }
+}
