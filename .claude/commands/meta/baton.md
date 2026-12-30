@@ -164,8 +164,9 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    escada, o carimbo e o OFFLOAD dela pulam o card e trazem o próximo; vencido, ele volta. O topo diz `recusados com prazo: N
    (ids)`. As outras sessões leem `recusados por outra sessão: <card> · recusado por <sessão> até <hora>: <motivo>`, e a que
    também é dona segue recebendo o card. Na batida calada saem só a contagem e os ids, e a linha só traz card do backlog
-   pronto. O `--refuse` não confere se o id existe. O hook
-   aceita a recusa gravada no turno pela própria sessão, uma por card exigido, e o comentário no card segue obrigatório.
+   pronto. O `--refuse` não confere se o id existe. **Toda
+   recusa gravada no turno pede o motivo em comentário no próprio card (SAC-1732)**, haja ou não agente aberto e saia ou não o
+   card no pulso seguinte; sem ele, o hook de fim de turno barra e dá o comando que falta. Nó do grafo não é card: a recusa basta.
    Registro ilegível, linha torta ou com hora no futuro (mais de 60 s) é lacuna dita, e o card é ofertado; no registro com
    byte inválido, o `--refuse` separa o arquivo com outro nome, grava um novo e diz os dois.
    **O sha com uma recusa:** muda quando ela, ou o vencimento dela, muda a oferta, o DESPACHAR, a escada, o OFFLOAD, os épicos
@@ -182,7 +183,7 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    com mensagem a qualquer sessão).
 4. Quem cobra é o hook de fim de turno `.claude/hooks/stop-baton-dispatch-guard.sh` (hooks.Stop do `settings.json`).
    Ele barra o turno do `/loop` que não rodou o medidor, o turno cujo pulso exigiu DESPACHAR sem agente aberto nem
-   registro no card, e o que ignorou o DRENAR ou o OFFLOAD do item 3. O pulso grava o que exigiu em
+   registro no card, o que ignorou o DRENAR ou o OFFLOAD do item 3, e o que gravou uma recusa sem o motivo no card. O pulso grava o que exigiu em
    `~/.local/state/onion/baton/last-pulse-<sessão>.tsv`, e o hook lê esse carimbo. O mesmo turno barra no máximo 3 vezes (teto anti-laço, dito no stderr). `ONION_BATON_STOP_GUARD=off`
    desliga, como escape declarado.
 5. **Escada de escalada (SAC-599).** Card pronto desta sessão que não cabe na vaga própria desce os degraus, decidido
