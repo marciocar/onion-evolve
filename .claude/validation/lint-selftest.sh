@@ -1230,7 +1230,8 @@ for side, lines, (R, L, _) in (("antes", old_ch, po), ("depois", new_ch, pn)):
 # Fecho transitivo (lista de trabalho). Bloco que DEFINE o mesmo nome usa a própria definição e não
 # acopla; uso como VARIÁVEL (`$x`, `${x}`, `x=`, `read … x`) não é chamada.
 def calls(fn, ln):
-    if ln.lstrip().startswith("#"): return False
+    # as duas expressões abaixo exigem o nome escrito na linha: sem ele, nem as rodo (família com centenas de funções × o arquivo inteiro, 2 versões)
+    if fn not in ln or ln.lstrip().startswith("#"): return False
     if re.search(r"\bread\b[^;|]*\b%s\b" % re.escape(fn), ln): return False
     return re.search(r"(?<![\w${-])%s(?![\w=}])" % re.escape(fn), ln) is not None
 for R, L, nested in (po[0:3], pn[0:3]):
@@ -45846,6 +45847,43 @@ open(p, "w", encoding="utf-8").write(s[:i] + "\n".join(sys.argv[2:]) + "\n" + s[
   if grep -q '^dry-run: famílias=.*zz_a' <<< "${out}" && grep -q '^dry-run: famílias=.*zz_b' <<< "${out}"; then
     record_pass "selftest-selection: (c5) função definida num bloco e chamada noutro ⇒ os dois"
   else record_fail "selftest-selection: (c5) acoplamento" "$(grep -E '^(dry-run|  failsafe|  bloco)' <<< "${out}" | tr '\n' ' ' | cut -c1-240)"; fi
+  # (c5b) calls() lida do arquivo: responde como as duas expressões sozinhas, e não as roda na linha sem o nome.
+  #       As linhas são as de verdade (o arquivo inteiro, uma a cada 37) mais as formas que decidem cada expressão
+  _sel_calls() { python3 -I - "${sut}" "$1" "$2" <<'PYCALLS'
+import re, sys
+text = open(sys.argv[1], encoding="utf-8", errors="replace").read(); i = text.index("\ndef calls(fn, ln):\n") + 1
+src = text[i:text.index("\nfor R, L, nested in", i)]
+if sys.argv[2]:
+    if src.count(sys.argv[2]) != 1: sys.exit("NULL: a âncora do mutante não casou uma vez")
+    src = src.replace(sys.argv[2], sys.argv[3])
+class Re:
+    n = 0
+    escape = staticmethod(re.escape)
+    @staticmethod
+    def search(*a): Re.n += 1; return re.search(*a)
+ns = {"re": Re}; exec(src, ns); calls = ns["calls"]
+def ref(fn, ln):
+    if ln.lstrip().startswith("#") or re.search(r"\bread\b[^;|]*\b%s\b" % re.escape(fn), ln): return False
+    return re.search(r"(?<![\w${-])%s(?![\w=}])" % re.escape(fn), ln) is not None
+forms = ["  _zzh", "  # _zzh", "$(_zzh a)", "echo $_zzh", "echo ${_zzh}", "_zzh=1", "read -r _zzh", "read x; _zzh", "_zzhh", "a_zzh", "x-_zzh", "_zzh || _zz2", "", "nada", "'_zzh'"]
+names = ["_zzh", "_zz2", "record_pass", "git", "_bpcase"]; bad = []; yes = 0
+for ln in forms + text.split("\n")[::37]:
+    for fn in names:
+        Re.n = 0; got, want = bool(calls(fn, ln)), ref(fn, ln); yes += want
+        if got != want: bad.append("%s em %r: %s" % (fn, ln[:50], got))
+        if fn not in ln and Re.n: bad.append("rodou a expressão sem o nome: %s em %r" % (fn, ln[:50]))
+if yes < 20: bad.append("amostra vazia: %d chamadas" % yes)
+print(bad[0] if bad else "IGUAL"); sys.exit(1 if bad else 0)
+PYCALLS
+  }
+  if out="$(_sel_calls "" "" 2>&1)"; then record_pass "selftest-selection: (c5b) o atalho do acoplamento responde como as expressões, e não as roda na linha sem o nome"
+  else record_fail "selftest-selection: (c5b) atalho do acoplamento" "$(cut -c1-240 <<< "${out}")"; fi
+  local _cm
+  for _cm in 'fn not in ln or |' 'fn not in ln or |not ln.lstrip().startswith(fn) or ' 'ln.lstrip().startswith("#")|False'; do
+    if out="$(_sel_calls "${_cm%%|*}" "${_cm#*|}" 2>&1)"; then record_fail "selftest-selection: (c5b) (MUT) «${_cm}»" "o mutante passou"
+    elif grep -qE '^(rodou a expressão|_zz|record_pass|git|_bpcase)' <<< "${out}"; then record_pass "selftest-selection: (c5b) (MUT) «${_cm}» reprova: $(cut -c1-90 <<< "${out}")"
+    else record_fail "selftest-selection: (c5b) (MUT) «${_cm}»" "morreu por outro motivo: $(cut -c1-200 <<< "${out}")"; fi
+  done
   _sel_reset
   # (c7) linha DENTRO de heredoc de topo que parece comentário NÃO é neutra
   printf '%s\n' 'cat > /dev/null <<'"'"'ZZDOC'"'"'' '# parece comentario' 'ZZDOC' >> "${c}"
