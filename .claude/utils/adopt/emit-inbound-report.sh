@@ -228,17 +228,20 @@ else
 fi
 
 # ── caminhos de máquina (KG-vps-976, 2026-12-30): o relatório é commitado no alvo ─────────────────────
-# Troca o caminho do alvo, o da fonte e a casa do usuário, seguidos de `/` ou de fim de palavra. TETO: só esses; outro
+# Troca o caminho do alvo, o da fonte e a casa do usuário, seguidos de `/` ou de fim de palavra e
+# precedidos de início de linha ou separador, nunca dentro de URL. TETO: só esses; outro
 # caminho absoluto (ex.: /tmp) passa como veio, e o `git log` da fonte nunca é reescrito.
 _san() {  # <texto>
-  local t="$1" p to e pair
+  local t="$1" p to e pair m=$'\001'
+  # dentro de URL, a barra depois de `=` ou `:` ganha uma marca, tirada no fim: ali o caminho não se troca
+  t="$(sed -E -e ':u' -e "s#(://[^[:space:]\"'\`)]*[=:])/#\\1${m}/#" -e 'tu' <<< "${t}")" || return 1
   for pair in "${DEST}=[alvo]" "${_common%/.git}=[alvo]" "${SRC%/}=[fonte]" "$(cd "${SRC}" && pwd -P)=[fonte]" "${HOME:-}=~"; do
     p="${pair%=*}"; to="${pair##*=}"
     case "${p}" in /?*) ;; *) continue ;; esac
     e="$(sed 's/[][\.*^$+?(){}|#]/\\&/g' <<< "${p}")"
-    t="$(sed -E "s#${e}(/|\.?([^A-Za-z0-9_.-]|\$))#${to}\1#g" <<< "${t}")" || return 1
+    t="$(sed -E -e ':a' -e "s#(^|[[:space:]\"'(\`=:])${e}(/|\.?([^A-Za-z0-9_.-]|\$))#\1${to}\2#g" -e 'ta' <<< "${t}")" || return 1
   done
-  printf '%s' "${t}"
+  printf '%s' "${t//"${m}"/}"
 }
 _sheet="$(sed -n 's/^  planilha: //p' <<< "${PL_OUT}")"   # o caminho inteiro da planilha a revisar sai no terminal
 [ -s "${TMP}/log" ] || NEWS="$(_san "${NEWS}")"

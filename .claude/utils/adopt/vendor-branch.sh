@@ -397,7 +397,7 @@ _vendor_remote_precheck() {  # <TARGET> <SOURCE_ROOT>
   VREMOTE="$(_vendor_remote "$T")"
   if [ -z "${VREMOTE}" ]; then
     _mid="$(git -C "$T" config --get "branch.${VENDOR}.remote" 2>/dev/null)"; _mid="${_mid:-origin}"
-    echo "Onion: $VENDOR sem remoto '${_mid}' — fica só local, nada a empurrar."; VREMOTE_WHY="NÃO publicada (sem remoto '${_mid}')"; return 0
+    echo "Onion: $VENDOR sem remoto '${_mid}' — fica só local, nada a empurrar."; VREMOTE_WHY="não tocada nem conferida nesta rodada (sem remoto '${_mid}')"; return 0
   fi
   # O consentimento se confere contra o DESTINO deste remoto (a URL de push dele), nunca contra o origin fixo.
   # >>> D_CURE-vendor-push-consent (run_vendor_push_trailer_selftests remove ESTE bloco) >>>

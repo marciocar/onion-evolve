@@ -8263,11 +8263,12 @@ run_durable_commit_selftests() {
   rm -rf "${d}" "${_req}"
   # (k) o .env.example criado pelo Onion entra no commit; o do dono, não rastreado e diferente do da fonte, fica fora
   local _src; _src="$(mktemp -d)"; mkdir -p "${_src}/.claude/utils"; cp -r "${helper%/*}" "${_src}/.claude/utils/adopt"; echo 'A=' > "${_src}/.env.example"
+  git -C "${_src}" init -q; git -C "${_src}" add .env.example
   _dc_ex() {
     local e t rc=0; for e in 'A=' 'A=do-dono'; do
       t="$(mktemp -d)"; git -C "${t}" init -q; git -C "${t}" commit -q --allow-empty -m b; mkdir -p "${t}/.claude"; echo x > "${t}/.claude/x"; echo "${e}" > "${t}/.env.example"
       bash "$1" "${t}" update NEW222 >/dev/null 2>&1 || rc=1
-      if git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null; then [ "${e}" = 'A=' ] || rc=1; else [ "${e}" != 'A=' ] || rc=1; fi
+      if git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null; then [ "${e}${2:-}" = 'A=' ] || rc=1; else [ "${e}${2:-}" != 'A=' ] || rc=1; fi
       rm -rf "${t}"; done; return "${rc}"; }
   _hu_case "durable-commit: (k) o .env.example da fonte entra no commit, e o do dono fica fora" _dc_ex "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m.sh" 'cmp -s "${_ex}" "${DEST}/.env.example"' 'true'
   # (k2) rodado de dentro da casa, a fonte é o próprio alvo: o exemplo do dono não entra por ser igual a ele mesmo
@@ -8278,8 +8279,11 @@ run_durable_commit_selftests() {
     git -C "${t}" cat-file -e HEAD:.claude/utils/adopt/durable-commit.sh 2>/dev/null || rc=1
     git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null && rc=1
     rm -rf "${t}"; return "${rc}"; }
-  _hu_case "durable-commit: (k2) de dentro da casa, o .env.example do dono fica fora" _dc_self "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m2.sh" '! [ "${_ex}" -ef "${DEST}/.env.example" ]' 'true'
-  unset -f _dc_ex _dc_self; rm -rf "${_src}"
+  _hu_case "durable-commit: (k2) de dentro da casa, o .env.example do dono fica fora" _dc_self "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m2.sh" $'! [ "${_ex}" -ef "${DEST}/.env.example" ] && cmp -s "${_ex}" "${DEST}/.env.example" \\\n   && git -C "${_ex%/*}" ls-files --error-unmatch -- .env.example' 'true'
+  # (k3) worktree irmã: a fonte tem o mesmo arquivo, igual e NÃO rastreado; é do dono, fica fora
+  _dc_sib() { local rc=0; git -C "${_src}" rm -q --cached .env.example; _dc_ex "$1" sib || rc=1; git -C "${_src}" add .env.example; return "${rc}"; }
+  _hu_case "durable-commit: (k3) exemplo que a fonte não rastreia fica fora, mesmo igual" _dc_sib "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m3.sh" 'git -C "${_ex%/*}" ls-files --error-unmatch -- .env.example' 'true'
+  unset -f _dc_ex _dc_self _dc_sib; rm -rf "${_src}"
 
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   # (f) ASSINATURA do adotante no commit (2026-10-06): attribution.commit do settings.json DELE
@@ -9322,7 +9326,7 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
     o2="$(bash "$1" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" 2>&1)" || rc=1
     rm -rf "$w"; HU_WHY="${o1} / ${o2}"
     [ "$rc" -eq 0 ] && grep -qF 'onion/vendor remota não tocada nem conferida nesta rodada (push desligado).' <<< "$o1" \
-      && grep -qF "onion/vendor remota NÃO publicada (sem remoto 'origin')." <<< "$o2"
+      && grep -qF "onion/vendor remota não tocada nem conferida nesta rodada (sem remoto 'origin')." <<< "$o2"
   }
   # ── (g) CONFERÊNCIA: o remoto aceita o push e desfaz a ref (post-receive) → rc 14, nada mergeado ──
   _vpt_case_verify() {
@@ -25440,11 +25444,13 @@ run_inbound_report_selftests() {
 
   # (p) o caminho do alvo, o da fonte e a casa do usuário saem trocados; o vizinho de mesmo prefixo fica inteiro
   t="${d}/p"; _ir_mk "${t}"
-  _ir_paths() { local g; cp "$1" "${d}/stub/paths.sh"; HU_WHY="$(cd "${d}" && TMPDIR="${d}/tmp" HOME=/casa/ana bash "${d}/stub/paths.sh" "${REPO_ROOT}" "${t}" update "${pin}" "${FULL[@]}" --vendor-line "onion/vendor em ${t}/x, ${REPO_ROOT}/y e (/casa/ana/z) ${t}-irmao /casa/anabela" 2>&1)"
+  _ir_paths() { local g; cp "$1" "${d}/stub/paths.sh"; HU_WHY="$(cd "${d}" && TMPDIR="${d}/tmp" HOME=/casa/ana bash "${d}/stub/paths.sh" "${REPO_ROOT}" "${t}" update "${pin}" "${FULL[@]}" --vendor-line "onion/vendor em ${t}/x, ${REPO_ROOT}/y e (/casa/ana/z) ${t}-irmao /casa/anabela /casa/ana /casa/ana x=/casa/ana/k /mnt/casa/ana/w https://h/casa/ana/u?p=/casa/ana/v" 2>&1)"
     g="$(cat "${t}"/docs/evolution/inbound/*-update-"${pin}".md)"
-    [[ "${g}" == *"onion/vendor em [alvo]/x, [fonte]/y e (~/z) ${t}-irmao /casa/anabela"* ]]; }
+    [[ "${g}" == *"onion/vendor em [alvo]/x, [fonte]/y e (~/z) ${t}-irmao /casa/anabela ~ ~ x=~/k /mnt/casa/ana/w https://h/casa/ana/u?p=/casa/ana/v"* ]]; }
   _hu_case "inbound-report: (p) alvo, fonte e casa do usuário saem trocados, e só eles" _ir_paths "${h}" "${d}/paths-m.sh" '_t="$(_san "${!_v}")"' '_t="${!_v}"'
-  _hu_case "inbound-report: (p2) o caminho vizinho de mesmo prefixo fica inteiro" _ir_paths "${h}" "${d}/paths-m2.sh" 's#${e}(/|\.?([^A-Za-z0-9_.-]|\$))#' 's#${e}()#'
+  _hu_case "inbound-report: (p2) o caminho vizinho de mesmo prefixo fica inteiro" _ir_paths "${h}" "${d}/paths-m2.sh" '${e}(/|\.?([^A-Za-z0-9_.-]|\$))' '${e}()'
+  _hu_case "inbound-report: (p3) caminho no meio de outro fica inteiro" _ir_paths "${h}" "${d}/paths-m3.sh" '=:])${e}' '=:]|)${e}'
+  _hu_case "inbound-report: (p4) caminho dentro de URL fica inteiro" _ir_paths "${h}" "${d}/paths-m4.sh" '(://[^' '(@@//[^'
   unset -f _ir_paths
 
   # (a2) --update SEM --settings-before, --vendor-line, --adopter-guard-line e --prev → escrito, rc 3, e cada ausência

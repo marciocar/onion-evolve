@@ -117,9 +117,11 @@ fi
 # `.env.example` CRIADO PELO ONION (KG-vps-976, 2026-12-30): sem um próprio, o alvo recebe o do core, e ele ficava fora do
 # commit. Só entra o que é, byte a byte, o da fonte: um arquivo do dono, não rastreado, pode ter segredo e não se toca.
 # Rodado de dentro da casa, fonte e alvo são o MESMO arquivo (-ef) e a comparação não diz de quem ele é: fica fora.
+# A fonte também tem de RASTREAR o arquivo: numa worktree irmã da casa, os dois lados são cópias do não rastreado do dono.
 _ex="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd)/.env.example"
 if [ -f "${DEST}/.env.example" ] && [ -z "$(git -C "${DEST}" ls-files -- .env.example 2>/dev/null)" ] \
-   && ! [ "${_ex}" -ef "${DEST}/.env.example" ] && cmp -s "${_ex}" "${DEST}/.env.example"; then
+   && ! [ "${_ex}" -ef "${DEST}/.env.example" ] && cmp -s "${_ex}" "${DEST}/.env.example" \
+   && git -C "${_ex%/*}" ls-files --error-unmatch -- .env.example >/dev/null 2>&1; then
   git -C "${DEST}" add -- .env.example 2>/dev/null || echo "⚠️  .env.example do Onion está ignorado pelo .gitignore do alvo e ficou fora do commit." >&2
 fi
 
