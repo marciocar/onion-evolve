@@ -2,7 +2,8 @@
 branch: chore/toolchain-1230
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: e1cd75304948419506338cf3f1c05226c0c3d91abde9d2579090929ed36fad1a
+reviewed_code_sha256: b8cf78c2d7e63fa53edc8391e41772a4630d63b3b4453aada841f97008154e5a
 reviewed_head: e5c0e3a35936deee5fd70d20dc2bb185b7c2aa87
 findings_total: 0
 findings_real: 0
