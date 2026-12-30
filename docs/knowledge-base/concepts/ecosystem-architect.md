@@ -121,11 +121,12 @@ Depois do parecer, quando o maestro já escolheu (se ainda não, a cura vai junt
 2. **A dona** executa, ou chama quem execute ([um dono por repo](one-owner-orchestrated-writers.md)). Quem
    discorda da cura, ou acha saída melhor, diz o motivo, e o caso segue pelo item 4.
 3. **Quem pediu confere** o resultado pelo campo «como conferir», e só então a peça é dada como
-   pronta. O merge segue o caminho da casa. Se quem pediu é a própria dona, outro agente confere.
+   pronta. O merge segue o caminho da casa. Se quem pediu também executou, outro agente confere.
 4. **O Arquiteto avalia de novo só se for necessário**: a correção feita é diferente da cura, a conferência não passou ou
-   deixou dúvida, ou quem executa discorda. Ele recebe a correção, a prova e o argumento, e responde no mesmo formato:
-   concorda, ou traz outra cura. O argumento pode mudar o parecer. Cura feita como escrita e conferida não volta a ele.
-   Duas reavaliações sem acordo: a sessão leva o caso ao maestro, com os dois lados e o que foi tentado.
+   deixou dúvida, quem executa discorda, ou a cura era só medir (esse resultado volta sempre, e não conta como
+   reavaliação). Ele recebe a correção, a prova e o argumento, e responde no mesmo formato:
+   concorda, ou traz outra cura. O argumento pode mudar o parecer. Cura que muda a peça, feita como
+   escrita e conferida, não volta a ele. Duas reavaliações sem resolver, por desacordo ou porque a cura falhou: a sessão leva o caso ao maestro, com os dois lados e o que foi tentado.
 5. **O maestro recebe o relato**: o que foi reprovado, a cura e a prova. Se houve reavaliação, também
    o argumento e a resposta. Não recebe a pergunta de novo.
 
