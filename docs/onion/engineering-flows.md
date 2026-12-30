@@ -1045,7 +1045,7 @@ Antes de usar comandos Git diretamente, verifique:
 ```
 
 **Vantagens**:
-- 🎯 **Contexto especializado** em Node.js v22+ (recomendada: v22.24.0)
+- 🎯 **Contexto especializado** em Node.js v22.20+ (recomendada: v22.24.0)
 - ⚡ **Performance otimizada** para aplicações backend
 - 🔒 **Segurança** com melhores práticas Node.js
 - 📊 **Métricas** específicas de APIs e serviços
