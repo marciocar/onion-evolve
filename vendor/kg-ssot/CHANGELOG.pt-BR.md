@@ -10,6 +10,31 @@ Esta é a tradução; a fonte é o [CHANGELOG.md](CHANGELOG.md) em inglês. As r
 
 ## [Unreleased]
 
+## [4.83.0] - 2026-12-28
+
+Sem mudança de contrato (segue v4.37), e a suíte de conformidade dá os mesmos 1100 vereditos. Uma ferramenta nova acha a linha nos textos
+privados que os seus nós citam, e três ferramentas passam a dizer o que não conseguiram ler ou não acharam. Esta release declara
+`class: feature` com o escopo `kg_texts build search verify`, `kg_ask unreadable` e `kg_ask --root, kg_gate and kg_validate
+--corpus untracked graphs notice` (`contract_changed: false`, `verdicts_changed: true`). Esse `true` segue a regra de que toda mudança no
+código do validador ou do gate o declara; ali só mudou o aviso no stderr. A identidade do contrato não muda, e o gate
+não traz dívida de catraca a aceitar. **Como a 4.82.0, esta release é assinada com uma chave SSH e não tem atestação do
+GitHub** (manual, capítulo 6). Também não tem pacote: o PyPI, o npm, o GHCR, o MCP Registry e o arquivo MCPB seguem na 4.80.0, e por isso o
+hook do pre-commit não instala a partir desta tag; mantenha o `rev` dele em `kg-ssot-v4.80.0`.
+
+### Adicionado
+
+- `tools/kg_texts.py`: um índice por palavra dos textos privados que os nós citam pelo `provenance.sha256`, guardado fora
+  do git, com `build`, `search` e `verify`. Ele junta plural e verbo do português, deixa de fora e avisa o texto que
+  falta ou mudou, e recusa gravar dentro de um repositório git.
+- O `kg_ask.py` nomeia o que não conseguiu ler (o grafo que não abre ou não parseia, a pasta sem permissão) no campo novo
+  `unreadable`, só quando há algum, e numa linha do formato human. **Quando nenhum nó pôde ser lido por isso, o rc
+  agora é `2`**, e não `1` (com `--index-vectors`, e não `0`). O cache não responde mais por um grafo que você não pode mais ler. A ordem, a confiança e os outros
+  códigos de saída não mudam.
+- O `kg_ask.py --root`, o `kg_gate.py` e o `kg_validate.py --corpus` avisam no stderr quando não leem
+  nenhum grafo porque o git não rastreia nenhum naquela pasta, embora ela tenha arquivos de grafo. A saída, o veredito e o rc não
+  mudam. O `kg_query.py --root` lê pela mesma regra e ainda não avisa. Um grafo rastreado em qualquer lugar da pasta cala o aviso,
+  inclusive os que vêm dentro de uma release completa vendorizada.
+
 ## [4.82.0] - 2026-12-23
 
 Sem mudança de contrato (segue v4.37) e sem mudança de veredito no validador ou no gate. Uma release já pode ser conferida por

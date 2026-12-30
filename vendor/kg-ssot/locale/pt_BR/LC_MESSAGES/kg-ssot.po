@@ -7217,3 +7217,153 @@ msgstr "o arquivo de signatários {path} não se lê"
 
 msgid "signature of {tag}: could not download {name} from {repo} (not every release is signed; if you have the files, give --manifest and --signature): {error}"
 msgstr "assinatura da {tag}: não deu para baixar {name} de {repo} (nem toda release é assinada; se você tem os arquivos, passe --manifest e --signature): {error}"
+
+msgid "git tracks no graph under {root}, so none was read; the folder has {n} untracked graph file(s) (git add them, or use a copy outside the repository)"
+msgstr "o git não rastreia nenhum grafo em {root}, então nenhum foi lido; a pasta tem {n} arquivo(s) de grafo não rastreado(s) (use git add, ou uma cópia fora do repositório)"
+
+msgid "--texts takes PREFIX=FOLDER, not {spec}"
+msgstr "o --texts recebe PREFIXO=PASTA, não {spec}"
+
+msgid "the folder of --texts does not exist: {folder}"
+msgstr "a pasta do --texts não existe: {folder}"
+
+msgid "no graph was read under {root}; in a git repository, only tracked graphs are read"
+msgstr "nenhum grafo foi lido em {root}; num repositório git, só se leem os grafos rastreados"
+
+msgid "{file} does not open: {error}"
+msgstr "{file} não abre: {error}"
+
+msgid "{file} is not a {format} index"
+msgstr "{file} não é um índice {format}"
+
+msgid "--out is inside the git repository {repo}, and the index holds private text; choose a folder outside git"
+msgstr "o --out está dentro do repositório git {repo}, e o índice contém texto privado; escolha uma pasta fora do git"
+
+msgid "--out exists and is not a {format} index: {out}"
+msgstr "o --out existe e não é um índice {format}: {out}"
+
+msgid "the folder {folder} would leave the index open to other users ({mode:o}), more than the texts; choose another folder"
+msgstr "a pasta {folder} deixaria o índice aberto a outros usuários ({mode:o}), mais que os textos; escolha outra pasta"
+
+msgid "--limit takes a number from 1 up"
+msgstr "o --limit recebe um número a partir de 1"
+
+msgid "the query has no word to look for"
+msgstr "a busca não tem nenhuma palavra"
+
+msgid "{file} does not read: {error}"
+msgstr "{file} não se lê: {error}"
+
+msgid "the text is missing"
+msgstr "o texto não está lá"
+
+msgid "the text changed and no longer matches the sha256"
+msgstr "o texto mudou e não confere mais com o sha256"
+
+msgid "the text does not read"
+msgstr "o texto não se lê"
+
+msgid "the source leaves the folder of --texts; does the prefix lack a final slash?"
+msgstr "o source sai da pasta do --texts; faltou a barra no fim do prefixo?"
+
+msgid "the node has no valid sha256"
+msgstr "o nó não tem um sha256 válido"
+
+msgid "the text is not UTF-8"
+msgstr "o texto não é UTF-8"
+
+msgid "the locator is not a line range of the text"
+msgstr "o locator não é um trecho de linhas do texto"
+
+msgid "not in the index; run build"
+msgstr "fora do índice; rode o build"
+
+msgid "the index has an older version; run build"
+msgstr "o índice tem uma versão antiga; rode o build"
+
+msgid "in the index, and no node cites it now; run build"
+msgstr "está no índice, e nenhum nó o cita agora; rode o build"
+
+msgid "⚠ {source}: {why} ({file}#{node})"
+msgstr "⚠ {source}: {why} ({file}#{node})"
+
+msgid "⚠ {file}: the graph does not read, and its texts are not in the index"
+msgstr "⚠ {file}: o grafo não se lê, e os textos dele não estão no índice"
+
+msgid "The word index of the private texts that the nodes cite (kg-ssot.texts/1)."
+msgstr "O índice por palavra dos textos privados que os nós citam (kg-ssot.texts/1)."
+
+msgid "build the index of the texts that the graphs cite"
+msgstr "monta o índice dos textos que os grafos citam"
+
+msgid "the graphs, read as kg_query --root reads them"
+msgstr "os grafos, lidos como o kg_query --root os lê"
+
+msgid "where the sources that start with PREFIX are on this machine; repeat it for each prefix"
+msgstr "onde estão nesta máquina os sources que começam por PREFIXO; repita para cada prefixo"
+
+msgid "the index file to write, outside git"
+msgstr "o arquivo do índice a gravar, fora do git"
+
+msgid "find the lines that have every word asked for"
+msgstr "acha as linhas que têm todas as palavras pedidas"
+
+msgid "the index to read"
+msgstr "o índice que se lê"
+
+msgid "WORD"
+msgstr "PALAVRA"
+
+msgid "the words; a phrase in double quotes must appear as is"
+msgstr "as palavras; a frase entre aspas tem de aparecer igual"
+
+msgid "how many lines to show (10 by default)"
+msgstr "quantas linhas mostrar (10 por padrão)"
+
+msgid "compare the index with the graphs and the texts as they are now"
+msgstr "compara o índice com os grafos e os textos de agora"
+
+msgid "the graphs, when they moved since the build"
+msgstr "os grafos, se mudaram de lugar desde o build"
+
+msgid "the texts, when they moved since the build"
+msgstr "os textos, se mudaram de lugar desde o build"
+
+msgid "print the whole result as JSON"
+msgstr "imprime o resultado inteiro em JSON"
+
+msgid "{indexed} of {nodes} citation(s) indexed: {files} text(s), {lines} line(s)"
+msgstr "{indexed} de {nodes} citação(ões) no índice: {files} texto(s), {lines} linha(s)"
+
+msgid "{shown} of {total} line(s)"
+msgstr "{shown} de {total} linha(s)"
+
+msgid "· {source}: no node cites it"
+msgstr "· {source}: nenhum nó cita"
+
+msgid "{nodes} citation(s) checked, {bad} problem(s)"
+msgstr "{nodes} citação(ões) conferida(s), {bad} problema(s)"
+
+msgid "--texts gives the prefix {prefix} twice"
+msgstr "o --texts dá o prefixo {prefix} duas vezes"
+
+msgid "the text was deleted, and the index still has it; run build"
+msgstr "o texto foi apagado, e o índice ainda o tem; rode o build"
+
+msgid "the index is damaged; run build"
+msgstr "o índice está estragado; rode o build"
+
+msgid "⚠ no node cites a source that starts with {prefix}; check --texts"
+msgstr "⚠ nenhum nó cita um source que comece por {prefix}; confira o --texts"
+
+msgid "⚠ {n} graph(s) that git does not track were not read: {names}"
+msgstr "⚠ {n} grafo(s) que o git não rastreia não foram lidos: {names}"
+
+msgid "⚠ {prefix}: the index still reads the old folder; run build with the new one"
+msgstr "⚠ {prefix}: o índice ainda lê a pasta antiga; rode o build com a nova"
+
+msgid "{n} text(s) deleted on purpose (status: unverifiable)"
+msgstr "{n} texto(s) apagado(s) de propósito (status: unverifiable)"
+
+msgid "⚠ {out} was not touched and still holds the old texts; if they were deleted, delete it too"
+msgstr "⚠ {out} não foi tocado e ainda guarda os textos antigos; se eles foram apagados, apague-o também"

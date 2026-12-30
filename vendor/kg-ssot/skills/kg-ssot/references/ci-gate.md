@@ -26,10 +26,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install kg-ssot==4.82.0
+      - run: pip install kg-ssot==4.80.0
       - run: kg-gate
 ```
 
+- 4.80.0 is the latest package: the releases 4.81.0 to 4.83.0 are tags with no package. To use one of them, vendor the kit by tag.
 - Pin the version, so the contract only changes when you choose to update it.
 - A repository that vendors the kit by tag runs `python3 -I -B vendor/kg-ssot/tools/kg_gate.py` instead, after
   `kg_vendor.py check --dest vendor/kg-ssot`.

@@ -42,7 +42,13 @@ Cache: o parse estrito do corpus inteiro leva dezenas de segundos. O índice de 
 lê e os termos já normalizados) fica num JSON próprio em $XDG_CACHE_HOME/kg-ssot/ask/ (padrão: .cache na pasta
 pessoal; ou $KG_ASK_CACHE_DIR), chaveado pelo caminho absoluto, o tamanho, o mtime_ns e a versão do formato: só o
 arquivo cuja chave mudou é relido, e a escrita é atômica (temporário + rename). --no-cache desliga. O cache não decide
-nada: com ou sem ele, a resposta é a mesma.
+nada: com ou sem ele, a resposta é a mesma. O arquivo é aberto antes de o cache valer: quem perdeu a permissão de ler o
+grafo não recebe a resposta guardada.
+
+O que não se leu: o grafo que não abre ou não parseia e a pasta sem permissão saem em "unreadable" ([{graph, code}],
+aditivo, só quando há algum), com uma linha no formato human e o aviso na mensagem de quem não achou: a falta de permissão
+não passa por falta de conhecimento. Quando nenhum nó foi lido por isso, rc 2. O grafo rastreado e apagado do disco não
+conta. A ordem, a confiança e o piso não mudam.
 
 Reordenação por um serviço residente (opcional, desde 2026-12-17): com --rerank-socket CAMINHO, ou a variável
 KG_ASK_RERANK_SOCKET (a opção vence a variável; não há caminho padrão), o ask manda a pergunta e os até 100 primeiros
@@ -120,6 +126,7 @@ import os
 import pathlib
 import re
 import socket
+import stat
 import sys
 import tempfile
 import time
@@ -172,7 +179,7 @@ SYNONYMS = {
     "esquema": "schema", "selo": "seal", "selos": "seal",
 }
 # a versão do que vai ao cache: mudar a normalização invalida o cache inteiro
-CACHE_VERSION = "kg-ask/5:" + hashlib.sha256(json.dumps(SYNONYMS, sort_keys=True).encode()).hexdigest()[:16]
+CACHE_VERSION = "kg-ask/6:" + hashlib.sha256(json.dumps(SYNONYMS, sort_keys=True).encode()).hexdigest()[:16]
 
 WORD = re.compile(r"[a-z0-9]+")
 # o número de versão vira dois termos: o exato, com as partes separadas por «x» (4.65.0 -> 4x65x0), que não colide
@@ -346,10 +353,12 @@ def digest(node_id, node, superseded=False):
     }
 
 
-def graph_names(root):
+def graph_names(root, unread=None):
     """Os grafos de --root com a mesma regra do kg_query.load: os rastreados pelo git (sem git, todos sob a pasta),
-    menos os DEFAULT_EXCLUDE e as pastas com o carimbo do vendor."""
-    base = pathlib.Path(root)
+    menos os DEFAULT_EXCLUDE e as pastas com o carimbo do vendor. A lista unread, se dada, ganha (nome, código) do que a
+    falta de permissão escondeu: o grafo, ou a pasta, com «/» no fim («./» é a própria raiz)."""
+    unread = [] if unread is None else unread
+    base, closed = pathlib.Path(root), []
     out = kg_query._git(str(base), "ls-files", "-z", "--", "*.kg.yaml", "*.kg.json")
     if out.returncode == 0:
         names = [n for n in out.stdout.decode("utf-8").split("\0") if n]
@@ -357,7 +366,27 @@ def graph_names(root):
         names = sorted(p.relative_to(base).as_posix() for g in ("*.kg.yaml", "*.kg.json") for p in base.rglob(g)
                        if ".git" not in p.relative_to(base).parts)
     vendors = kg_validate.find_vendor_dirs(base)
-    return [n for n in names if kg_query.file_kept(n, kg_query.DEFAULT_EXCLUDE, vendors) and (base / n).is_file()]
+
+    def kept(name):
+        return kg_query.file_kept(name, kg_query.DEFAULT_EXCLUDE, vendors)
+
+    if out.returncode != 0:  # o rglob pula calado a pasta que não abre
+        for _folder in os.walk(base, onerror=lambda exc: closed.append(exc)):
+            pass
+        for exc in closed:
+            folder = pathlib.Path(exc.filename).relative_to(base).as_posix()
+            if ".git" not in folder.split("/") and kept(folder + "/x.kg.yaml"):
+                unread.append((folder + "/", f"io.{type(exc).__name__}"))
+    found = []
+    for name in filter(kept, names):
+        try:
+            if stat.S_ISREG((base / name).stat().st_mode):
+                found.append(name)
+        except PermissionError as exc:
+            unread.append((name, f"io.{type(exc).__name__}"))
+        except OSError:
+            pass  # rastreado e apagado do disco, ou atalho quebrado: não está aqui para ser lido
+    return found
 
 
 def cache_dir():
@@ -380,18 +409,19 @@ def _entry_file(folder, stamp):
 
 
 def read_index(folder, stamp):
-    """Os digests do arquivo, se o índice dele existe e a chave inteira bate; senão None (reconstruir)."""
+    """(os digests do arquivo, o código de por que ele não parseia ou None), se o índice dele existe e a chave inteira
+    bate; senão None (reconstruir)."""
     try:
         data = json.loads(_entry_file(folder, stamp).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if not isinstance(data, dict) or any(data.get(k) != v for k, v in stamp.items()) or \
-            not isinstance(data.get("nodes"), list):
+            not isinstance(data.get("nodes"), list) or not isinstance(data.get("code"), (str, type(None))):
         return None
-    return data["nodes"]
+    return data["nodes"], data.get("code")
 
 
-def write_index(folder, stamp, nodes):
+def write_index(folder, stamp, nodes, code=None):
     """Escrita atômica (temporário na mesma pasta + os.replace): duas perguntas ao mesmo tempo não corrompem."""
     try:
         for part in reversed([folder, *folder.parents]):  # toda pasta que o cache cria nasce só do dono
@@ -400,7 +430,7 @@ def write_index(folder, stamp, nodes):
         fd, tmp = tempfile.mkstemp(prefix=".ask-", suffix=".tmp", dir=str(folder))
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(dict(stamp, nodes=nodes), fh, ensure_ascii=False, separators=(",", ":"))
+                json.dump(dict(stamp, nodes=nodes, code=code), fh, ensure_ascii=False, separators=(",", ":"))
             os.replace(tmp, _entry_file(folder, stamp))
         except BaseException:
             with contextlib.suppress(OSError):
@@ -411,14 +441,16 @@ def write_index(folder, stamp, nodes):
 
 
 def parse_file(path, name):
-    """Os digests dos nós de um arquivo, pelo parse do kg_query (Corpus.add); o grafo que não parseia dá []."""
+    """(os digests dos nós de um arquivo, None), pelo parse do kg_query (Corpus.add); o que não parseia dá ([], código)."""
     corpus = kg_query.Corpus()
     try:
         corpus.add(name, path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError):
-        return []
+    except (OSError, UnicodeDecodeError) as exc:
+        return [], f"io.{type(exc).__name__}"
+    if corpus.unreadable:
+        return [], corpus.unreadable[0]["code"]
     gone = {e["to"] for e in corpus.edges if e["edge_type"] == "SUPERSEDES" and e["scope"] == "internal"}
-    return [digest(k[1], corpus.nodes[k], k in gone) for k in corpus.order]
+    return [digest(k[1], corpus.nodes[k], k in gone) for k in corpus.order], None
 
 
 def load_entries(sources, use_cache=True):
@@ -427,29 +459,34 @@ def load_entries(sources, use_cache=True):
     return _load(sources, use_cache)[0]
 
 
-def _load(sources, use_cache=True):
+def _load(sources, use_cache=True, unread=None):
     """(as entradas de load_entries, e os trechos [(caminho, início, fim)] de cada arquivo nelas): o cache de vetores
-    é por arquivo, como o índice."""
+    é por arquivo, como o índice. A lista unread, se dada, ganha {graph, code} do que não se leu."""
     folder = cache_dir() if use_cache else None
     entries, spans = [], []
     for prefix, root in sources:
-        base = pathlib.Path(root)
-        for name in graph_names(root):
+        base, missed = pathlib.Path(root), []
+        for name in graph_names(root, missed):
             path = base / name
-            nodes = None
-            if folder is not None:
-                try:
-                    stamp = _stamp(path)
-                except OSError:
-                    continue
-                nodes = read_index(folder, stamp)
-            if nodes is None:
-                nodes = parse_file(path, name)
-                if folder is not None:
-                    write_index(folder, stamp, nodes)
+            try:
+                path.open("rb").close()  # o cache não responde por um arquivo que esta pessoa não pode mais ler
+                stamp = _stamp(path)
+            except OSError as exc:
+                missed.append((name, f"io.{type(exc).__name__}"))
+                continue
+            hit = read_index(folder, stamp) if folder is not None else None
+            nodes, code = hit if hit is not None else parse_file(path, name)
+            if hit is None and folder is not None and not (code or "").startswith("io."):
+                write_index(folder, stamp, nodes, code)
+            if code:
+                missed.append((name, code))
             shown = f"{prefix}:{name}" if prefix else name
             spans.append((path, len(entries), len(entries) + len(nodes)))
             entries.extend((shown, d) for d in nodes)
+        if unread is not None:
+            for n, c in sorted(missed):  # o nome pode ter byte fora do UTF-8, que o print recusaria
+                n = (f"{prefix}:{n}" if prefix else n).encode("utf-8", "backslashreplace").decode("utf-8")
+                unread.append({"graph": n, "code": c})
     return entries, spans
 
 
@@ -962,9 +999,10 @@ def local_rerank(question, rows, depth=CE_DEPTH):
 
 def index_vectors(sources):
     """Embute o que falta no cache de vetores de todos os grafos das fontes (sem teto). {nodes, embedded_now}."""
-    entries, spans = _load(sources, True)
+    unread = []
+    entries, spans = _load(sources, True, unread)
     _mat, has, done = node_vectors(entries, spans, True, build=True)
-    return {"nodes": int(has.sum()), "embedded_now": done}
+    return dict({"nodes": int(has.sum()), "embedded_now": done}, **({"unreadable": unread} if unread else {}))
 
 
 def _env_on(name):
@@ -973,12 +1011,13 @@ def _env_on(name):
 
 def retrieve(question, sources, use_cache=True, rare_k=RARE_K):
     """O léxico: {terms, intent, used (os termos que pontuam), unmatched (os de used sem correspondência), entries, spans,
-    ranked}. ranked são as linhas de rank sobre os termos raros."""
+    ranked, unreadable}. ranked são as linhas de rank sobre os termos raros."""
     terms, intent = parse_question(question)
-    out = {"terms": terms, "intent": intent, "used": [], "unmatched": [], "entries": [], "spans": [], "ranked": []}
+    out = {"terms": terms, "intent": intent, "used": [], "unmatched": [], "entries": [], "spans": [], "ranked": [],
+           "unreadable": []}
     if not terms:
         return out
-    entries, spans = _load(sources, use_cache)
+    entries, spans = _load(sources, use_cache, out["unreadable"])
     stats = Stats(entries, terms)
     used = rare_terms(terms, stats, rare_k)
     out.update(used=used, unmatched=[t for t in used if not stats.df[t]], entries=entries, spans=spans, ranked=rank(entries, used, intent, stats))
@@ -1004,7 +1043,8 @@ def candidates(question, ctx, use_cache=True, vectors=False, rerank_local=False,
 
 def ask(question, sources, limit=3, use_cache=True, rerank_socket=None, rare_k=RARE_K, vectors=False,
         rerank_local=False, embed_max=None):
-    """A resposta (o dicionário do JSON) e o rc: 0 respondeu, 1 sem termo, sem nó ou abaixo do piso. Sem as opções, é
+    """A resposta (o dicionário do JSON) e o rc: 0 respondeu, 1 sem termo, sem nó ou abaixo do piso, 2 nenhum nó pôde
+    ser lido. Sem as opções, é
     o BM25F sobre os termos raros, sem campo novo. Com rerank_socket, o serviço reordena. Com vectors e/ou
     rerank_local, a lista sai da fusão e/ou do cross-encoder local; o rc e o piso seguem o 1º do léxico. Toda falha
     cai no caminho anterior, com uma linha no stderr."""
@@ -1057,20 +1097,34 @@ def _ask_bm25f(question, sources, limit, use_cache, rare_k=RARE_K):
         res["rare_terms"] = ctx["used"]
     if ctx["unmatched"]:
         res["unmatched_terms"] = ctx["unmatched"]
+    unread, missed = ctx["unreadable"], ""
+    if unread:
+        res["unreadable"] = unread
+        missed = f"; {len(unread)} graph(s) or folder(s) could not be read"
+        if not ctx["entries"]:  # nada foi lido: não dá para dizer que o corpus não tem a resposta
+            res["message"] = res["error"] = "no node could be read" + missed
+            return res, 2, ranked, ctx
     if not ranked:
-        res["message"] = "no node matches the question"
+        res["message"] = "no node matches the question" + missed
         return res, 1, ranked, ctx
     conf = ranked[0][3]
     if conf < CONFIDENCE_FLOOR:
         res["message"] = "no node matches the question with enough confidence (best {c} < {f})".format(
-            c=_shown(conf), f=CONFIDENCE_FLOOR)
+            c=_shown(conf), f=CONFIDENCE_FLOOR) + missed
         return res, 1, ranked, ctx
     _fill(res, [r + (None,) for r in ranked[:1 + limit]], limit)
     return res, 0, ranked, ctx
 
 
+def unread_line(unread, most=5):
+    names = [f"{u['graph']} ({u['code']})" for u in unread[:most]] + ([f"and {len(unread) - most} more"] if len(unread) > most else [])
+    return "could not be read, so the answer may be incomplete: " + ", ".join(names)
+
+
 def human(res):
     gone = ["not found in any node's label, id or narrative: " + ", ".join(res["unmatched_terms"])] if res.get("unmatched_terms") else []
+    if res.get("unreadable"):
+        gone.append(unread_line(res["unreadable"]))
     if not res["node_id"]:
         return "\n".join(["{msg} (terms: {t})".format(msg=res.get("message", "no node matches the question"),
                                                       t=", ".join(res["terms"]))] + gone)
@@ -1166,9 +1220,11 @@ def main(argv=None):
                 if type(exc).__name__ != "Unavailable":
                     raise
                 raise UsageError(str(exc)) from None
+            if stats.get("unreadable"):
+                print("kg_ask: " + unread_line(stats["unreadable"]).replace(", so the answer may be incomplete", ""), file=sys.stderr)
             print(json.dumps(stats) if args.format == "json" else
                   "vector cache: {nodes} node(s), {embedded_now} embedded now".format(**stats))
-            return 0
+            return 2 if stats.get("unreadable") and not stats["nodes"] else 0
         sock_path = args.rerank_socket if args.rerank_socket is not None else os.environ.get(RERANK_ENV)
         vectors = args.vectors or _env_on(VECTORS_ENV)
         rerank_local = args.local_rerank or _env_on(LOCAL_RERANK_ENV)
@@ -1180,6 +1236,11 @@ def main(argv=None):
                 embed_max = int(os.environ[EMBED_MAX_ENV])
             except ValueError:
                 raise UsageError(f"${EMBED_MAX_ENV} takes a whole number") from None
+        git_env = {k: v for k, v in os.environ.items() if k not in kg_query.GIT_ENV_DROP}  # o mesmo do graph_names
+        for _prefix, root in sources:
+            note = kg_validate.untracked_note(root, git_env)
+            if note:
+                print(f"kg_ask: {note}", file=sys.stderr)
         res, rc = ask(args.question, sources, limit=args.limit, use_cache=not args.no_cache,
                       rerank_socket=sock_path or None, rare_k=rare_k, vectors=vectors, rerank_local=rerank_local,
                       embed_max=embed_max)

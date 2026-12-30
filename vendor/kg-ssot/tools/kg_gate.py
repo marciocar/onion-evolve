@@ -2601,6 +2601,9 @@ def main(argv=None):
     if args.private_repos and args.update:
         print(_("GATE BROKEN  --private-repos does not go with --update (the check is not part of the baseline)"))
         return 2
+    note = kg_validate.untracked_note(args.repo)
+    if note:
+        print(f"{_('WARNING')}  {note}", file=sys.stderr)
     if args.staged:
         return run_staged(args)
     if args.profile is not None and args.touched is None:

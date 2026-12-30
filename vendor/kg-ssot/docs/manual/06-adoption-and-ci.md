@@ -21,7 +21,7 @@ Run this at the root of your repository, with Python 3.12 or later (the floor si
 ```bash
 # 1. bring in the release, by tag, from the public repository
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.82.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.83.0 --dest vendor/kg-ssot
 
 # 2. the dependencies in a venv, then the baseline (the gate only measures tracked files: git add first)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -790,7 +790,7 @@ two states, or nothing when an earlier kit brought the tag in without verifying 
 ### A release signed with an SSH key (since 4.82.0)
 
 When GitHub Actions cannot attest a release, the owner signs the same `<tag>.vendor-manifest.json` with an SSH key, and the
-release carries `<tag>.vendor-manifest.json.sig`. The 4.82.0 is the first one, and it has no attestation. The signature
+release carries `<tag>.vendor-manifest.json.sig`. The 4.82.0 was the first one; it and the 4.83.0 have no attestation. The signature
 proves who approved these exact files. It does not prove that CI ran; the release notes say what ran.
 
 **Trust the key once.** In your repository, outside `vendor/`, create an `allowed_signers` file through a reviewed pull request,
@@ -807,22 +807,22 @@ ssh-keygen -lf "$NEW/owner.pub"
 
 **The first update, from a kit older than 4.82.0.** Your kit does not know this proof, and a new kit must not vouch for
 itself. In the same pull request, add `kg_release_verify.py`, one file, from
-`https://github.com/marciocar/kg-ssot/blob/kg-ssot-v4.82.0/tools/kg_release_verify.py`. Nothing has verified it yet: read it
+`https://github.com/marciocar/kg-ssot/blob/kg-ssot-v4.83.0/tools/kg_release_verify.py`. Nothing has verified it yet: read it
 whole, since your trust starts there, and run your reviewed copy. Download the manifest and the signature, and then verify:
 
 ```bash
-gh release download kg-ssot-v4.82.0 --repo marciocar/kg-ssot --pattern 'kg-ssot-v4.82.0.vendor-manifest.json*' --dir "$NEW"
-python3 -I -B kg_release_verify.py --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
-  --signers allowed_signers --signer NAME --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json" \
-  --signature "$NEW/kg-ssot-v4.82.0.vendor-manifest.json.sig" --out "$NEW/kit"
+gh release download kg-ssot-v4.83.0 --repo marciocar/kg-ssot --pattern 'kg-ssot-v4.83.0.vendor-manifest.json*' --dir "$NEW"
+python3 -I -B kg_release_verify.py --tag kg-ssot-v4.83.0 --source https://github.com/marciocar/kg-ssot \
+  --signers allowed_signers --signer NAME --manifest "$NEW/kg-ssot-v4.83.0.vendor-manifest.json" \
+  --signature "$NEW/kg-ssot-v4.83.0.vendor-manifest.json.sig" --out "$NEW/kit"
 ```
 
 Only with exit code 0, run the kit it wrote, which checks the signature again and records it in the stamp:
 
 ```bash
-python3 -I -B "$NEW/kit/tools/kg_vendor.py" update --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
+python3 -I -B "$NEW/kit/tools/kg_vendor.py" update --tag kg-ssot-v4.83.0 --source https://github.com/marciocar/kg-ssot \
   --dest vendor/kg-ssot --verify-ssh-signature allowed_signers --signer NAME \
-  --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json"
+  --manifest "$NEW/kg-ssot-v4.83.0.vendor-manifest.json"
 ```
 
 If your stamp has a `profile`, the update keeps it. **From then on,** the kit in your repository does it alone:

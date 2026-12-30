@@ -10,6 +10,31 @@ Releases before 4.16.0 are described in [ADOPTING.md](ADOPTING.md).
 
 ## [Unreleased]
 
+## [4.83.0] - 2026-12-28
+
+No contract change (it stays v4.37), and the conformance suite gives the same 1100 verdicts. A new tool finds a line in the private
+texts your nodes cite, and three tools now say what they could not read or did not find. This release declares
+`class: feature` with the scope `kg_texts build search verify`, `kg_ask unreadable` and `kg_ask --root, kg_gate and kg_validate
+--corpus untracked graphs notice` (`contract_changed: false`, `verdicts_changed: true`). That `true` follows the rule that any change in
+the code of the validator or the gate declares it; what changed there is only the notice on stderr. The contract identity does not change, and
+the gate brings no ratchet debt to accept. **Like the 4.82.0, this release is signed with an SSH key and has no GitHub
+attestation** (manual, chapter 6). It has no package either: PyPI, npm, GHCR, the MCP Registry and the MCPB file stay at 4.80.0, so the
+pre-commit hook does not install from this tag; keep its `rev` at `kg-ssot-v4.80.0`.
+
+### Added
+
+- `tools/kg_texts.py`: a word index of the private texts that the nodes cite by `provenance.sha256`, kept outside git, with
+  `build`, `search` and `verify`. It joins Portuguese plurals and verb forms, leaves out and reports a text that is
+  missing or changed, and refuses to write inside a git repository.
+- `kg_ask.py` names what it could not read (a graph that does not open or parse, a folder without permission) in the new
+  field `unreadable`, only when there is any, and in a line of the human format. **When no node could be read because of
+  that, the exit code is now `2`** instead of `1` (with `--index-vectors`, instead of `0`). The cache no longer answers for a graph you may no longer read. The order, the
+  confidence and the other exit codes do not change.
+- `kg_ask.py --root`, `kg_gate.py` and `kg_validate.py --corpus` warn on stderr when they read no graph
+  because git tracks none in that folder, although it has graph files. The output, the verdict and the exit code do not change. `kg_query.py --root` reads by the same
+  rule and does not warn yet. A tracked graph anywhere in the folder silences the notice, including the ones that come
+  inside a vendored full release.
+
 ## [4.82.0] - 2026-12-23
 
 No contract change (it stays v4.37) and no verdict change for the validator or the gate. A release can now be verified by an

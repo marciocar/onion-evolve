@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:96693c1585f75f5e -->
+<!-- translation-of: docs/manual/06-adoption-and-ci.md sha256:5b16aa65650f68b8 -->
 # 6. Adoção e CI
 
 [English](../06-adoption-and-ci.md) | **Português (Brasil)**
@@ -24,7 +24,7 @@ Rode isto na raiz do seu repositório, com Python 3.12 ou mais (o piso desde a 4
 ```bash
 # 1. trazer a release, por tag, do repositório público
 git clone https://github.com/marciocar/kg-ssot ../kg-ssot
-python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.82.0 --dest vendor/kg-ssot
+python3 -I -B ../kg-ssot/tools/kg_vendor.py update --tag kg-ssot-v4.83.0 --dest vendor/kg-ssot
 
 # 2. as dependências num venv, e a linha de base (o gate só mede arquivo rastreado: git add antes)
 python3 -m venv .venv && .venv/bin/pip install --require-hashes -r vendor/kg-ssot/tools/requirements.txt
@@ -788,7 +788,7 @@ estados, ou nada quando um kit anterior trouxe a tag sem conferir. O aviso mostr
 ### Uma release assinada com chave SSH (desde a 4.82.0)
 
 Quando o GitHub Actions não pode atestar uma release, o dono assina o mesmo `<tag>.vendor-manifest.json` com uma chave SSH, e a
-release leva o `<tag>.vendor-manifest.json.sig`. A 4.82.0 é a primeira, e não tem atestação. A assinatura prova quem
+release leva o `<tag>.vendor-manifest.json.sig`. A 4.82.0 foi a primeira; ela e a 4.83.0 não têm atestação. A assinatura prova quem
 aprovou exatamente esses arquivos. Ela não prova que o CI rodou; as notas da release dizem o que rodou.
 
 **Confie na chave uma vez.** No seu repositório, fora de `vendor/`, crie por um PR revisado um arquivo `allowed_signers` com uma
@@ -805,22 +805,22 @@ ssh-keygen -lf "$NEW/dono.pub"
 
 **A primeira subida, com um kit anterior à 4.82.0.** O seu kit não conhece esta prova, e um kit novo não pode responder por
 si mesmo. No mesmo PR, acrescente o `kg_release_verify.py`, um arquivo só, de
-`https://github.com/marciocar/kg-ssot/blob/kg-ssot-v4.82.0/tools/kg_release_verify.py`. Nada o conferiu ainda: leia-o
+`https://github.com/marciocar/kg-ssot/blob/kg-ssot-v4.83.0/tools/kg_release_verify.py`. Nada o conferiu ainda: leia-o
 inteiro, porque a sua confiança começa nele, e rode a sua cópia revisada. Baixe o manifesto e a assinatura, e então confira:
 
 ```bash
-gh release download kg-ssot-v4.82.0 --repo marciocar/kg-ssot --pattern 'kg-ssot-v4.82.0.vendor-manifest.json*' --dir "$NEW"
-python3 -I -B kg_release_verify.py --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
-  --signers allowed_signers --signer NOME --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json" \
-  --signature "$NEW/kg-ssot-v4.82.0.vendor-manifest.json.sig" --out "$NEW/kit"
+gh release download kg-ssot-v4.83.0 --repo marciocar/kg-ssot --pattern 'kg-ssot-v4.83.0.vendor-manifest.json*' --dir "$NEW"
+python3 -I -B kg_release_verify.py --tag kg-ssot-v4.83.0 --source https://github.com/marciocar/kg-ssot \
+  --signers allowed_signers --signer NOME --manifest "$NEW/kg-ssot-v4.83.0.vendor-manifest.json" \
+  --signature "$NEW/kg-ssot-v4.83.0.vendor-manifest.json.sig" --out "$NEW/kit"
 ```
 
 Só com código de saída 0, rode o kit que ele gravou, que confere a assinatura de novo e a registra no carimbo:
 
 ```bash
-python3 -I -B "$NEW/kit/tools/kg_vendor.py" update --tag kg-ssot-v4.82.0 --source https://github.com/marciocar/kg-ssot \
+python3 -I -B "$NEW/kit/tools/kg_vendor.py" update --tag kg-ssot-v4.83.0 --source https://github.com/marciocar/kg-ssot \
   --dest vendor/kg-ssot --verify-ssh-signature allowed_signers --signer NOME \
-  --manifest "$NEW/kg-ssot-v4.82.0.vendor-manifest.json"
+  --manifest "$NEW/kg-ssot-v4.83.0.vendor-manifest.json"
 ```
 
 Se o seu carimbo tem um `profile`, o update o mantém. **Dali em diante,** o kit do seu repositório faz tudo sozinho:
