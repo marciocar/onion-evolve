@@ -2,7 +2,8 @@
 branch: feat/lean-chain
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 8dc7e66bcac09cbeeba5eee98a79409bd1f7877323e5a867dc7969ad5e513a4d
+reviewed_code_sha256: 71ef2f75391b6adcd5079cfae7d2355846e88168fed8b42ce445e6f9c699a361
 reviewed_head: 0af2568fb1643ab4b906fbf2f6612d9c0c83360c
 findings_total: 15
 findings_real: 15
