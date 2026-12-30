@@ -107,11 +107,18 @@ Reprovar sem dizer a saída devolve o problema a quem pediu. Por isso, todo pare
 
 Os valores acima são só exemplo. Faltou um campo, o parecer volta ao Arquiteto.
 
-Depois do parecer:
+Sem evidência para o valor exato, a cura é a medida que falta: o que medir, com que comando e que resultado decide. Sem
+cura conhecida, ele escreve «Cura: não achei», com o que tentou, e a sessão leva o caso ao maestro.
+
+Se a cura é escolher outra opção, o parecer diz qual, e a pergunta vai ao maestro.
+
+Depois do parecer, quando o maestro já escolheu (se ainda não, a cura vai junto da pergunta e espera a resposta):
 
 1. **A sessão que pediu** (no ecossistema Onion, o core) manda a cura à sessão dona do repo, no mesmo turno.
-2. **A dona** executa. Ninguém escreve no repo dela ([um dono por repo](one-owner-orchestrated-writers.md)).
-3. **Quem pediu confere** o resultado pelo campo «como conferir», e só então a peça é liberada.
+2. **A dona** executa, ou chama quem execute ([um dono por repo](one-owner-orchestrated-writers.md)). Se recusar, diz o
+   motivo; ele volta ao Arquiteto e conta como cura que não resolveu.
+3. **Quem pediu confere** o resultado pelo campo «como conferir», e só então a peça é dada como
+   pronta. O merge segue o caminho da casa. Se quem pediu é a própria dona, outro agente confere.
 4. Se a cura não resolveu, o Arquiteto recebe o resultado e escreve outra. Duas curas sem resolver: a sessão leva o
    caso ao maestro, com o que foi tentado.
 5. **O maestro recebe o relato**: o que foi reprovado, a cura e a prova. Não recebe a pergunta de novo.

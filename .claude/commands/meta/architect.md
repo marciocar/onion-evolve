@@ -9,8 +9,8 @@ tags:
   - architecture
   - registry
   - decision
-version: "1.0.0"
-updated: "2026-12-24"
+version: "1.1.0"
+updated: "2026-12-29"
 related_commands:
   - /meta:decide
   - /meta:dissect
@@ -64,14 +64,20 @@ próximo passo. Item vencido ou em saída com prazo passado é **aviso à dona**
    Não medi: <o que faltou, ou «nada»>
    ```
    **Quem reprova ou pede ajuste traz a cura**, uma só, pronta para executar. Faltou um dos cinco campos, o parecer volta
-   ao Arquiteto, nunca ao maestro. O que acontece depois está na [doutrina](../../../docs/knowledge-base/concepts/ecosystem-architect.md#7-quem-reprova-traz-a-cura).
-4. **A pergunta ao maestro**, pelo [`/meta:decide`](decide.md), leva a primeira linha do parecer ao lado da recomendação.
-   Discordância vai junto, nunca é resolvida em silêncio.
+   ao Arquiteto. Sem evidência para o valor, a cura é a medida que falta; sem cura conhecida, ele escreve «Cura: não
+   achei», com o que tentou, e o caso vai ao maestro ([a regra inteira](../../../docs/knowledge-base/concepts/ecosystem-architect.md#7-quem-reprova-traz-a-cura)).
+4. **O que fazer com o parecer:**
+   - **O maestro já escolheu**, e o parecer é «ajustar» ou «discordo»: mande a cura à sessão dona no mesmo turno, confira
+     pelo «como conferir» e relate a ele o que foi reprovado, a cura e a prova. Não pergunte de novo, salvo se a cura muda
+     a escolha dele ou pede segredo, mudança de trava, deploy ou ato sem volta.
+   - **Ele ainda não escolheu**: a pergunta, pelo [`/meta:decide`](decide.md), leva a primeira linha do parecer e a cura ao
+     lado da recomendação. A cura só se executa depois da resposta. Discordância nunca é resolvida em silêncio.
 5. **Depois da resposta**, a sessão dona do repo grava o item no registro (anel, dona, evidência) e roda o conferidor.
 
 ## O que este comando NÃO faz
 
-- **Não decide**: adotar, trocar e aposentar é do maestro. A cura corrige o que ele já escolheu; ela não troca a escolha.
+- **Não decide**: adotar, trocar e aposentar é do maestro. A cura corrige o que ele já
+  escolheu. Se a cura é escolher outra opção, o parecer diz qual, e a pergunta vai ao maestro.
 - **Não mescla** nem reprova PR.
 - **Não escreve** no registro, e nunca em repo alheio: quem escreve é a sessão dona de cada repo.
 - Não põe emergente no registro sozinho: mostra o que falta.
