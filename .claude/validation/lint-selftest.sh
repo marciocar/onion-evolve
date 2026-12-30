@@ -91115,7 +91115,11 @@ elif check.startswith("away"):   # postos em outra máquina (KG-vps-744): um rep
         ok = full_["counted_at"] == {"hub-nb": "hub"} == seen[1]["work"]["counted_at"] and run(operator=False) == seen[0]["work"] == W.unmeasured(W.PUBLIC) and "counted_at" not in json.dumps(seen[0]) and not any(x in json.dumps(seen[0]["work"]) for x in ("demo-", "-nb", "X-"))
 elif check == "fifo":   # um FIFO no lugar de um arquivo do pedido não trava a rota
     os.mkfifo(os.path.join(baton, "owners.tsv")); os.unlink(os.path.join(cdir, "foreign-repos.txt")); os.mkfifo(os.path.join(cdir, "foreign-repos.txt")); os.makedirs(os.path.join(R["demo-core"], ".claude")); os.mkfifo(os.path.join(R["demo-core"], ".claude", ".onion-version"))
-    box_, t = [], threading.Thread(target=lambda: box_.append(run()), daemon=True); t.start(); t.join(20); ok = bool(box_) and src(box_[0], "card")["status"] == "degraded" and tot(box_[0], "hub", "prs") == 1
+    held = []; sys.addaudithook(lambda e, a: held.append(os.path.basename(a[0])) if e == "open" and isinstance(a[0], str) and a[0].endswith(("owners.tsv", "foreign-repos.txt", ".onion-version")) and not a[2] & os.O_NONBLOCK else None)
+    box_, t = [], threading.Thread(target=lambda: box_.append(run()), daemon=True); t.start(); t0 = time.monotonic()
+    while t.is_alive() and time.monotonic() - t0 < 20 and not (held and time.monotonic() - t0 > 2): t.join(0.1)   # aberto sem O_NONBLOCK e ainda preso: não há o que esperar
+    if not box_ and held: print(f"a leitura prendeu no FIFO: {held[0]} aberto sem O_NONBLOCK")
+    ok = bool(box_) and src(box_[0], "card")["status"] == "degraded" and tot(box_[0], "hub", "prs") == 1
 elif check == "owner-clash":   # owner_labels que já é de outro posto, pelo nome ou pelo owners.tsv: conta só nele, e a fonte degrada e o nomeia
     ops = next(x for x in scene["actors"] if x["id"] == "ops"); ops["owner_labels"] = ["Demo-Hub", "demo-ops", "novo"]; put("backlog-cache", [card("X-2", "[demo-hub] a"), card("X-3", "[novo] b"), card("X-4", "[demo-ops] c")]); d = run(); s = src(d, "card")
     ok = tot(d, "hub", "ready") == 2 and tot(d, "ops", "ready") == 2 and s["status"] == "degraded" and "contado só lá: demo-hub;" in s["reason"]
@@ -91357,8 +91361,9 @@ elif check.startswith("dec-") or check == "server-declared":   # o card que a se
                 d = json.loads(get()); w = d["work"]
                 if w.get("declared", {}).get("seats", {}).get("hub") == want: return d
                 time.sleep(0.1)
+            print(f"o posto não chegou a «{want}»: {w.get('declared', {}).get('seats', {}).get('hub')}")
             return None
-        h, get = serve(operator=True); a = until("undeclared"); cli("set", "SAC-2"); b = until("declared"); cli("clear", "SAC-2"); c = until("undeclared"); cli("set", "SAC-2"); ok = bool(a and b and c) and item(b["work"], "SAC-2", "hub")["state"] == "in_progress" and not shape(b["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
+        h, get = serve(operator=True); a = until("undeclared"); cli("set", "SAC-2"); b = a and until("declared"); cli("clear", "SAC-2"); c = b and until("undeclared"); cli("set", "SAC-2"); ok = bool(a and b and c) and item(b["work"], "SAC-2", "hub")["state"] == "in_progress" and not shape(b["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
         pub = serve()[1](); ok = ok and "SAC-" not in pub and "declared" not in json.loads(pub)["work"]
 elif check.startswith("deliv-"):   # as entregas de hoje, dia de Brasília (SAC-1704)
     import scene_server
@@ -91685,10 +91690,12 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         clock[0] += 30; store([card("X-1", "[core] andando", "started", startedAt=iso(NOW - 500))], [card("X-2", "[core] pronto", prio=2)]); notice(NOW); cr.step(); seq.append(show()); clock[0] += 700; everyone(); seq.append(show()); same = {W.signature(x) for x in seq}
         forge(demo_core=[gpr(7)], demo_hub=[gpr(8), gpr(9), gpr(10, moved=1), gpr(21, merged=900)], demo_ops=[], demo_curation=[]); poll(); ok = len(same) == 1 and W.signature(show()) not in same and src(seq[-1], "pr")["at"] != src(w0, "pr")["at"]
     elif check == "ev-runner":   # passou do teto: cai o grupo inteiro, e a chamada volta logo
-        f = os.path.join(root, "kid"); t0 = time.monotonic(); got_ = L.Runner()(["bash", "-c", f"sleep 30 & echo $! > {f}; wait"], root, 1.0); took = time.monotonic() - t0; time.sleep(0.3)
+        f, box_ = os.path.join(root, "kid"), []; t0 = time.monotonic(); t = threading.Thread(target=lambda: box_.append(L.Runner()(["bash", "-c", f"sleep 30 & echo $! > {f}; wait"], root, 1.0)), daemon=True); t.start(); t.join(5); took = time.monotonic() - t0; time.sleep(0.3)
+        if not box_: print("a chamada não voltou em 5 s, com teto de 1 s: o neto segue com a saída aberta")
         try: os.kill(int(open(f).read()), 0); alive = open(f"/proc/{open(f).read().strip()}/stat").read().split()[2] != "Z"
         except (ProcessLookupError, FileNotFoundError): alive = False
-        ok = got_ == (None, "") and took < 5 and not alive
+        if alive: os.kill(int(open(f).read()), signal.SIGKILL)
+        ok = box_ == [(None, "")] and took < 5 and not alive
     elif check == "ev-never":   # quem nunca respondeu não vira zero: vale o censo
         forge(demo_hub={"code": 500}); poll(); d = show(); ok = fg.get("dono/demo-hub") is None and tot(d, "hub", "prs") == 1 and "GitHub" not in src(d, "pr")["reason"]
     elif check == "ev-limit":   # o limite de taxa vale para todos os repos pelo tempo que o GitHub disser; a falta de acesso a um, só para ele
@@ -91743,11 +91750,17 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         tm("item.update"); ok = ok and os.stat(flag).st_mode & 0o777 == 0o600 and os.listdir(os.path.dirname(flag)) == ["changed"] and os.path.getsize(flag) == 0 and os.path.samefile(os.path.dirname(L.notice_path()), os.path.dirname(flag))
         old = os.path.join(root, "oldbin"); os.makedirs(old); open(os.path.join(old, "setpriv"), "w").write("#!/bin/sh\nexit 1\n"); os.chmod(os.path.join(old, "setpriv"), 0o755); ok = ok and tm("item.update", PATH=old + ":" + os.environ["PATH"]) == (0, said, "err", True)   # setpriv que não serve: o verbo roda igual
         blocked = os.path.join(root, "blocked"); open(blocked, "w").close(); ok = ok and tm("item.update", XDG_STATE_HOME=blocked) == (0, said, "err", False)
-        open(os.path.join(box2, "adapters/kg.py"), "w").write("import sys, time\nx = sys.stdin.read(); open(sys.argv[-1] + '.on', 'w').close(); time.sleep(2); open(sys.argv[-1], 'w').write(x)\n")
+        open(os.path.join(box2, "adapters/kg.py"), "w").write("import os, sys, time\nx = sys.stdin.read(); f = sys.argv[-1] + '.on'; open(f + '.n', 'w').write(str(os.getpid())); os.replace(f + '.n', f); time.sleep(2); open(sys.argv[-1], 'w').write(x)\n")
+        def runs(pid):
+            try: return open(f"/proc/{pid}/stat").read().rpartition(")")[2].split()[0] != "Z"
+            except (FileNotFoundError, ProcessLookupError): return False
         for sig in (signal.SIGTERM, signal.SIGKILL):   # matar só o tm.sh para o verbo, como no exec de antes; e a entrada padrão chega a ele
             out = os.path.join(root, f"wrote-{int(sig)}"); p = subprocess.Popen(["bash", os.path.join(box2, "tm.sh"), "item.update", out], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none), stdin=subprocess.PIPE); p.stdin.write(b"corpo"); p.stdin.close(); t0 = time.monotonic()
             while not os.path.exists(out + ".on") and time.monotonic() - t0 < 10: time.sleep(0.05)
-            p.send_signal(sig); p.wait(); time.sleep(2.6); ok = ok and os.path.exists(out + ".on") and not os.path.exists(out)
+            verb = open(out + ".on").read() if os.path.exists(out + ".on") else ""; p.send_signal(sig); p.wait(); t0 = time.monotonic()
+            while verb and runs(verb) and time.monotonic() - t0 < 2.6: time.sleep(0.05)   # o verbo grava 2 s depois: vivo até lá, gravou
+            if verb and os.path.exists(out): print(f"o verbo sobreviveu ao sinal {int(sig)} e gravou")
+            ok = ok and bool(verb) and not runs(verb) and not os.path.exists(out)
         out = os.path.join(root, "wrote"); subprocess.run(["bash", os.path.join(box2, "tm.sh"), "item.update", out], cwd=root, env=dict(os.environ, TASK_MANAGER_PROVIDER="kg", TM_ENV_FILE=none), input=b"corpo"); ok = ok and open(out).read() == "corpo"
     elif check == "ev-close":   # o servidor encerra no SIGTERM em segundos, derruba o gh em curso, e nada do repo sai no log
         forge(**{k: {"hang": True} for k in ("demo_core", "demo_hub", "demo_ops", "demo_curation")}); sc_file = os.path.join(demo, "scene.demo.yaml"); pidf = os.path.join(root, "gh.pid")
@@ -91764,14 +91777,20 @@ elif check.startswith("ev-") or check == "server-events":   # os avisos (KG-vps-
         import scene_server
         L.INTERVAL_S, L.CARDS_GAP_S, L.TICK_S = 1.0, 0.5, 0.1; base = {k: [] for k in ("demo_core", "demo_ops", "demo_curation")}; forge(demo_hub=[gpr(20)], **base); store([card("X-1", "[core] andando", "started")])
         h = http.server.ThreadingHTTPServer(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); p = h.server_address[1]; h.RequestHandlerClass = scene_server.make_handler(scene, tsv, p, operator=True, repo=R["demo-core"]); threading.Thread(target=h.serve_forever, daemon=True).start()
+        ran = {"PR": 0, "card": 0}   # quantas vezes cada linha de execução deu um passo
+        def count(kind, real):
+            def step(*a): ran[kind] += 1; return real(*a)
+            return step
+        L.Forge.step, L.Cards.step = count("PR", L.Forge.step), count("card", L.Cards.step)
         def until(ref):
             t0 = time.monotonic()
             while time.monotonic() - t0 < 25:
+                if min(ran.values()) == 0 and max(ran.values()) >= 40: print(f"uma linha de execução nunca rodou: {ran}"); return None
                 d = json.load(urllib.request.urlopen(f"http://127.0.0.1:{p}/api/state", timeout=10))
                 if ref in names(d["work"]): return d
                 time.sleep(0.1)
             return None
-        a = until(url("demo-hub", 20)); forge(demo_hub=[gpr(20), gpr(21, moved=1)], **base); b = until(url("demo-hub", 21)); store([card("X-9", "[core] agora", "started")]); notice(NOW); c = until("X-9"); ok = bool(a and b and c) and "unseated" not in c["work"] and not shape(c["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
+        a = until(url("demo-hub", 20)); forge(demo_hub=[gpr(20), gpr(21, moved=1)], **base); b = a and until(url("demo-hub", 21)); store([card("X-9", "[core] agora", "started")]); notice(NOW); c = b and until("X-9"); ok = bool(a and b and c) and "unseated" not in c["work"] and not shape(c["work"]) and a["rev"] != b["rev"] != c["rev"]; h.RequestHandlerClass.live.close()
 elif check.startswith("server-"):
     import scene_server
     def serve(**kw):
@@ -91794,12 +91813,12 @@ elif check.startswith("server-"):
                 time.sleep(0.2)
             return 99, d
     if check == "server-live":   # do estado novo na lista ao /api/state, até 12 s, no pior ponto do ciclo e com quem pergunta a cada 4 s; a curta leva a idade
-        state_of("busy"); get = serve(operator=True); t1, d = until(get, "working"); time.sleep(0.5); state_of("idle"); took, e = until(get, "idle"); short = get("?sig=" + e["rev"])
+        state_of("busy"); get = serve(operator=True); t1, d = until(get, "working"); time.sleep(0.5); state_of("idle"); took, e = until(get, "idle", 12); short = get("?sig=" + e["rev"])
         while short.get("same") is not True and took < 99: e = get(); short = get("?sig=" + e["rev"]); took += 0.01
         print(f"tempo medido: {took:.1f} s"); ok = took <= 12 and core_of(d)["state_from"]["source"] == "live" and d["rev"] != e["rev"] and isinstance(short.get("live_age_s"), int) and "nome-da-sess" not in json.dumps(e)
     elif check == "server-live-folder":   # duas pastas, a declarada vazia: o posto dela fica no retrato, e o da outra muda em segundos
         tsv = snap([BASE[0], srow("s-cur", "ACTIVE", "demo-curation", source=C.folder_label(f"{root}/hub-cfg"), detail="demo-curation · harness: busy")])
-        two = lambda status: fake({"main": [proc("s-core", status, "demo-core")], "hub-cfg": []}); two("busy"); get = serve(operator=True); until(get, "working"); two("idle"); took, d = until(get, "idle"); a = {x["id"]: x for x in d["actors"]}
+        two = lambda status: fake({"main": [proc("s-core", status, "demo-core")], "hub-cfg": []}); two("busy"); get = serve(operator=True); until(get, "working"); two("idle"); took, d = until(get, "idle", 12); a = {x["id"]: x for x in d["actors"]}
         ok = took <= 12 and st(a, "core") == ("idle", "live") and st(a, "curation") == ("working", "snapshot") and d["live"]["status"] == "degraded" and "vazia" in d["live"]["reason"] and "hub-cfg" not in d["live"]["reason"]
     elif check == "server-live-slow":   # quem pergunta de 4 em 4 s vê a mudança no primeiro pedido depois da leitura, não no segundo
         state_of("busy"); get = serve(operator=True); until(get, "working"); get(); state_of("idle"); t0 = time.monotonic(); seen = None
