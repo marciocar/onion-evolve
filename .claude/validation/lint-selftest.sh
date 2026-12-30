@@ -80663,7 +80663,7 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgrf1c() { local a b; a="$(_sgrf "$1" offload esc_none)"; grep -qF "${RFN}: \`${TMC} SAC-952 " "${d}/out" || a="sem-msg"; b="$(_sgrf "$1" offload of_note)"; SG_WHY="só recusa ${a} · com comentário ${b}"; [ "${a}${b}" = 20 ]; }
   _sgcase "(rf1c) OFFLOAD: recusa sem comentário barra; com comentário passa" "${RFBAR}" "if False:" _sgrf1c
   _sgrf1d() { local a b; a="$(_sgrf "$1" despachar loop_note)"; b="$(_sgrf "$1" escada rf_esc)"; SG_WHY="despachar ${a} · escada ${b}"; [ "${a}${b}" = 00 ]; }
-  _sgcase "(rf1d) recusa com comentário no card passa" "_is_card(c) and not _noted(c, r'\\bcomment\\.add\\b')]" "_is_card(c)]" _sgrf1d
+  _sgcase "(rf1d) recusa com comentário no card passa" "if not _noted(c, r'\\bcomment\\.add\\b')]" "if True]" _sgrf1d
   _sgrf1e() { local a; a="$(_sgrf "$1" despachar rf_fail)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ]; }
   _sgcase "(rf1e) recusa com comentário que falhou barra" "    return any(n == 'Bash' and _i not in failed and" "    return any(n == 'Bash' and" _sgrf1e
   _sgrf1f() { local a; a="$(_sgrf "$1" despachar loop_note_other)"; SG_WHY="rc=${a}"; [ "${a}" = 2 ]; }
@@ -80685,18 +80685,40 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _sgcase "(rf1m) id em minúsculas no comentário vale" "'--refuse', cmd).replace('\\\\n', ' '), re.I)" "'--refuse', cmd).replace('\\\\n', ' '))" _sgrf1m
   _sgrf1n() { local a; a="$(_sgrf "$1" despachar rf_printf)"; SG_WHY="rc=${a}"; [ "${a}" = 0 ]; }
   _sgcase "(rf1n) id colado num \\n escrito vale" ".replace('\\\\n', ' ')" "" _sgrf1n
-  # (rf1o) nó do grafo não é card: a recusa basta, no DESPACHAR e na escada; a chave de card com «_» (MY_PROJ-7) segue cobrada
-  _sgrf1o() { local a b c; printf 'pulse\t%s\tabc\ndispatch\tD_adv\tum\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; _sgref S1 "${NOW}" "${RFW}" D_ADV; a="$(_sgrun "$1" loop_pulse)"
-    printf 'pulse\t%s\tabc\nescalate\tESCALATE_PEER\tD_adv\tbeta\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; b="$(_sgrun "$1" loop_pulse)"; c="$(_sgrf "$1" nada loop_pulse MY_PROJ-7)"
-    SG_WHY="nó no DESPACHAR ${a} · nó na escada ${b} · card com sublinhado ${c}"; [ "${a}${b}${c}" = 002 ]; }
-  _sgcase "(rf1o) recusa de nó do grafo basta" " and ('_' not in i or re.search(r'-[0-9]+\$', i) is not None)" "" _sgrf1o
-  _sgcase "(rf1o2) o recusado sai da cobrança do DESPACHAR" "for c in cards) or not owed" "for c in cards)" _sgrf1o
-  _sgcase "(rf1o3) o recusado sai da cobrança da escada" "    done = done or card.upper() in refused" "    pass" _sgrf1o
-  _sgcase "(rf4b) o id da recusa casa em maiúsculas" "if c.upper() not in refused]" "if c not in refused]" _sgrf1o
-  # (rf1p) ID_OK ilegível: não cobra (falha aberta)
-  _sgrf1p() { local a g="${d}/utils/task-manager/create-search-gate.py"; mv "${g}" "${g}.fora"; a="$(_sgrf "$1" nada loop_pulse)"; mv "${g}.fora" "${g}"; SG_WHY="rc=${a}"; [ "${a}" = 0 ] && grep -q 'não foi lido; a recusa sem motivo no card não é cobrada' "${d}/out"; }
-  _sgcase "(rf1p2) sem ler o ID_OK, o stderr diz que a recusa não é cobrada" "if refused and not _id_body:" "if False:" _sgrf1p
-  _sgcase "(rf1p) sem ler o ID_OK, a recusa não se cobra" "bool(_id_body and re.fullmatch(_id_body, i))" "bool(not _id_body or re.fullmatch(_id_body, i))" _sgrf1p
+  # (rf1o) nó do grafo recusado também pede o motivo (KG-vps-967): num card relacionado, com o id do nó; a chave de card com «_»
+  # (MY_PROJ-7) pede no próprio card
+  _sgtx rf_node "${LOOP}" "[[\"Bash\",\"${TMC} SAC-777 'não despacho D_adv porque a carga não deixa'\"]]"
+  _sgtx rf_node_fail "${LOOP}" "[[\"BashFail\",\"${TMC} SAC-777 'não despacho D_adv porque a carga não deixa'\"]]"
+  local RFNODE="${RFN}: \`${TMC} <card relacionado> \"não despacho D_adv porque"
+  _sgnode() {  # <hook> <despachar|escada> <transcript> → rc, com o nó D_adv exigido e recusado neste turno
+    if [ "$2" = despachar ]; then printf 'pulse\t%s\tabc\ndispatch\tD_adv\tum\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"
+    else printf 'pulse\t%s\tabc\nescalate\tESCALATE_PEER\tD_adv\tbeta\n' "${NOW}" > "${d}/st/last-pulse-S1.tsv"; fi
+    _sgref S1 "${NOW}" "${RFW}" D_ADV; _sgrun "$1" "$3"; rm -f "${d}/st/refusals.tsv"; }
+  _sgrf1o() { local a b c; a="$(_sgnode "$1" despachar loop_pulse)"; grep -qF "${RFNODE}" "${d}/out" || a=sem-msg
+    b="$(_sgnode "$1" escada loop_pulse)"; grep -qF "${RFNODE}" "${d}/out" || b=sem-msg
+    c="$(_sgrf "$1" nada loop_pulse MY_PROJ-7)"; grep -qF "${RFN}: \`${TMC} MY_PROJ-7 " "${d}/out" || c=sem-msg
+    SG_WHY="nó no DESPACHAR ${a} · nó na escada ${b} · card com sublinhado ${c}"; [ "${a}${b}${c}" = 222 ]; }
+  _sgcase "(rf1o) recusa muda de nó do grafo barra e diz onde escrever" "for c in sorted(refused) if not _noted" "for c in sorted(refused) if not _is_node(c) and not _noted" _sgrf1o
+  _sgcase "(rf1o4) card com «_» e número no fim pede no próprio card" "'_' in i and re.search(r'-[0-9]+\$', i) is None" "'_' in i" _sgrf1o
+  _sgrf1q() { local a b c; a="$(_sgnode "$1" despachar rf_node)"; b="$(_sgnode "$1" escada rf_node)"; c="$(_sgnode "$1" despachar rf_node_fail)"
+    SG_WHY="comentário com o id do nó: DESPACHAR ${a} · escada ${b} · comentário que falhou ${c}"; [ "${a}${b}${c}" = 002 ]; }
+  _sgcase "(rf1q) o motivo num card relacionado, com o id do nó, passa" "if not _noted(c, r'\\bcomment\\.add\\b')]" "if True]" _sgrf1q
+  # o recusado é cobrado uma vez só, na barra (6): nem o DESPACHAR nem a escada repetem a cobrança
+  _sgrf1o2() { local a b; a="$(_sgnode "$1" despachar loop_pulse)"; ! grep -q 'exigiu DESPACHAR' "${d}/out" || a="${a}x"
+    b="$(_sgnode "$1" escada loop_pulse)"; ! grep -q 'na escada (ESCALATE_PEER)' "${d}/out" || b="${b}x"
+    SG_WHY="DESPACHAR ${a} · escada ${b} («x» = cobrou em dobro)"; [ "${a}${b}" = 22 ]; }
+  _sgcase "(rf1o2) o recusado sai da cobrança do DESPACHAR" "for c in cards) or not owed" "for c in cards)" _sgrf1o2
+  _sgcase "(rf1o3) o recusado sai da cobrança da escada" "    done = done or card.upper() in refused" "    pass" _sgrf1o2
+  _sgcase "(rf4b) o id da recusa casa em maiúsculas" "if c.upper() not in refused]" "if c not in refused]" _sgrf1o2
+  # (rf1p) ID_OK ilegível: a recusa segue cobrada, no card e no nó, e o comentário segue valendo
+  _sgrf1p() { local a b c g="${d}/utils/task-manager/create-search-gate.py"; mv "${g}" "${g}.fora"
+    a="$(_sgrf "$1" nada loop_pulse)"; grep -qF "${RFN}: \`${TMC} SAC-901 " "${d}/out" || a=sem-msg
+    b="$(_sgnode "$1" despachar loop_pulse)"; c="$(_sgrf "$1" despachar loop_note)"; mv "${g}.fora" "${g}"
+    SG_WHY="card ${a} · nó ${b} · com comentário ${c}"; [ "${a}${b}${c}" = 220 ]; }
+  _sgcase "(rf1p) sem ler o ID_OK, a recusa segue cobrada" "unsaid = [c for c in sorted(refused) if" "unsaid = [c for c in sorted(refused) if _id_body and" _sgrf1p
+  # (rf1p2) id que o ID_OK não aceita: o tm.sh não comenta nele, a frase manda a um card relacionado
+  _sgrf1p2() { local a; a="$(_sgrf "$1" nada loop_pulse 'SAC+9')"; SG_WHY="rc=${a}"; [ "${a}" = 2 ] && grep -qF "${TMC} <card relacionado> \"não despacho SAC+9 porque" "${d}/out"; }
+  _sgcase "(rf1p2) id fora do ID_OK pede o motivo num card relacionado" " or bool(_id_body and not re.fullmatch(_id_body, i))" "" _sgrf1p2
   # (rf2) não valem como recusa: a de outra sessão, a de turno anterior e a sem motivo (o DESPACHAR segue cobrado, sem a barra 6)
   _sgbad() { local rc; rc="$(_sgrun "$1" loop_pulse)"; ! grep -qF "${RFN}" "${d}/out" || rc="${rc}g"; echo "${rc}"; }   # «g» = tomou a recusa por válida
   _sgrf2() { local a b c; _sgstamp "${NOW}"; _sgref S2 "${NOW}" "${RFW}"; a="$(_sgbad "$1")"

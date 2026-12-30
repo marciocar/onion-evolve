@@ -166,7 +166,8 @@ maquinaria, o proprio loop estava rodando e voce nao fez nada». A regra:
    também é dona segue recebendo o card. Na batida calada saem só a contagem e os ids, e a linha só traz card do backlog
    pronto. O `--refuse` não confere se o id existe. **Toda
    recusa gravada no turno pede o motivo em comentário no próprio card (SAC-1732)**, haja ou não agente aberto e saia ou não o
-   card no pulso seguinte; sem ele, o hook de fim de turno barra e dá o comando que falta. Nó do grafo não é card: a recusa basta.
+   card no pulso seguinte; sem ele, o hook de fim de turno barra e dá o comando que falta. Nó do
+   grafo não aceita comentário: escreva o motivo num card relacionado, com o id do nó (KG-vps-967).
    Registro ilegível, linha torta ou com hora no futuro (mais de 60 s) é lacuna dita, e o card é ofertado; no registro com
    byte inválido, o `--refuse` separa o arquivo com outro nome, grava um novo e diz os dois.
    **O sha com uma recusa:** muda quando ela, ou o vencimento dela, muda a oferta, o DESPACHAR, a escada, o OFFLOAD, os épicos

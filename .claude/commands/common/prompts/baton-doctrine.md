@@ -96,7 +96,8 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
    máximo) sai da oferta, da escada e do OFFLOAD **da sessão que recusou** até o prazo vencer, e o próximo executável entra. As outras
    sessões leem quem recusou, até quando e por quê, e a que também é dona segue recebendo o card. Recusar não é esquecer: o topo conta os
    recusados, o card volta sozinho, e na dúvida (registro ilegível) se oferece. **Toda recusa
-   gravada no turno pede o motivo em comentário no próprio card (SAC-1732)**; sem ele, o fim de turno é barrado.
+   gravada no turno pede o motivo em comentário no próprio card (SAC-1732)**, ou num card relacionado, com o id do nó, se o
+   recusado é nó do grafo (KG-vps-967); sem ele, o fim de turno é barrado.
    **Decidido e parado (KG-vps-517, 2026-12-24):** o card que o maestro decidiu ou cobrou e que segue sem começar há 24 h
    sai no topo, com as horas, e a batida não cala enquanto houver um, com qualquer carga. A sessão dona começa o card ou
    registra nele `ADIADO até AAAA-MM-DD: <motivo>`. O critério exato e o teto de leitura estão no `/meta:baton`.
