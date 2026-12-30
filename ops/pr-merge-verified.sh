@@ -955,6 +955,7 @@ _isolated_residue_ok() {
   _h="$(_fmv reviewed_diff_sha256)"
   grep -qE '^[0-9a-f]{64}$' <<< "${_h}" \
     || die "${_why}; ${_rel} tem reviewed_diff_sha256 '${_h:-ausente}': o resíduo não foi carimbado (o pr-finalize carimba). Nada foi mergeado."
+  _IR_CODE="$(_fmv reviewed_code_sha256)"
   unset -f _fmv
   _IR_REL="${_rel}"; _IR_V="${_v}"; _IR_H="${_h}"
 }
@@ -2254,6 +2255,10 @@ _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING
   _BILLING_STAMP="$(cd "${_w:-${_PMV_DIR}}" && bash "${_SKIP_HERE}/testing/preflight-run.sh" --stamped "${HEAD_SHA}" 2>&1)" \
     || { _BILLING_WHY="sem pré-voo verde no head: ${_BILLING_STAMP:0:400}"; return 1; }
   _isolated_residue_ok "${_core}" "conta do GitHub travada por cobrança: sem CI, o merge exige a leitura isolada"
+  # a leitura vale para o código que entra: o hash do ops/pr-ready.sh (a mesma lib), medido no commit do head
+  _out="$(cd "${_w:-${_PMV_DIR}}" && . "${_SKIP_HERE}/../.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && onion_codehash_at "${_IR_REL}" "${HEAD_SHA}" "${HEAD_REF}" 2>/dev/null)" || _out=""
+  [ -n "${_out}" ] && [ "${_out}" = "${_IR_CODE}" ] \
+    || { _BILLING_WHY="o código do head não é o revisado, ou não medi (resíduo ${_IR_CODE:0:12}, head ${_out:0:12})"; return 1; }
   _BILLING="${_names%$'\n'}"
 }
 # Falhos do head, um por linha — e a dispensa é aplicada NOME A NOME, nunca em bloco.
@@ -2430,10 +2435,10 @@ if [ -n "${_BILLING}" ] && [ "${OT_REQUEST}" -eq 0 ]; then
     "| checks que não começaram (anotação lida em cada um) | $(paste -sd' ' <<< "${_BILLING}") |" \
     "| guarda | nenhuma tocada (\`ops/review/guard-paths.sh\` rc 1) |" \
     "| pré-voo | $(paste -sd' ' <<< "${_BILLING_STAMP}") |" \
-    "| leitura isolada | \`${_IR_REL}\`, ${_IR_V}, diff \`${_IR_H}\` |" \
+    "| leitura isolada | \`${_IR_REL}\`, ${_IR_V}, diff \`${_IR_H}\`, código do head = revisado \`${_IR_CODE}\` |" \
     "| decisão | 2A do maestro, 2026-12-30 (SAC-1719) |" "" \
     "**O que NÃO foi medido:** o CI." )"
-  for _ex in "conta do GitHub travada" "${HEAD_SHA}" "${_BILLING_STAMP%%$'\n'*}" "${_IR_REL}" "${_IR_H}"; do
+  for _ex in "conta do GitHub travada" "${HEAD_SHA}" "${_BILLING_STAMP%%$'\n'*}" "${_IR_REL}" "${_IR_H}" "${_IR_CODE}"; do
     [ -n "${_ex}" ] && grep -qF -- "${_ex}" <<< "${_reg_bl}" \
       || die "o corpo do registro da conta travada saiu INCOMPLETO (falta: ${_ex:-prova vazia}) — merge abortado antes de postar."
   done

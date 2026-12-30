@@ -54942,8 +54942,10 @@ STUB
   #     (--stamped) e o guard-paths são os de verdade; só o forge é dublê. Um caso por garantia, com o mutante dela.
   local wt="${sb}/wt" mx="${sb}/mx" hd msg='The job was not started because your account is locked due to a billing issue.'
   local G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
-  "${G[@]}" init -q -b feat/x "${wt}"; echo a > "${wt}/a"; "${G[@]}" -C "${wt}" add a; "${G[@]}" -C "${wt}" commit -qm a
+  "${G[@]}" init -q -b main "${wt}"; "${G[@]}" -C "${wt}" commit -q --allow-empty -m base; "${G[@]}" -C "${wt}" checkout -q -b feat/x
+  echo a > "${wt}/a"; "${G[@]}" -C "${wt}" add a; "${G[@]}" -C "${wt}" commit -qm a
   hd="$(git -C "${wt}" rev-parse HEAD)"
+  local code; code="$(cd "${wt}" && . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" && onion_codehash docs/evolution/review/feat-x.md)"
   # a cópia do script com os irmãos que ele lê: o mutante roda no mesmo arranjo do intacto
   mkdir -p "${mx}/ops/review" "${mx}/ops/testing" "${mx}/.claude/validation"
   cp "${sut}" "${REPO_ROOT}/ops/github-ruleset-main.json" "${REPO_ROOT}/ops/moat-targets.tsv" "${mx}/ops/"
@@ -54955,7 +54957,7 @@ STUB
       export STUB_FILES="${BL_FILE:-src/app.py}"$'\n'docs/evolution/review/feat-x.md STUB_ANN="${msg}" STUB_ANN_1="${BL_ANN-${msg}}" STUB_ANN_3="${BL_ANN3:-${msg}}" STUB_VERDICT=FAILURE STUB_COMMENT_FAIL="${BL_CFAIL:-0}"
       export STUB_RUNS=$'lint\tcompleted\tfailure\nselftest\tcompleted\tskipped\nonion-review-verdict\tcompleted\tfailure' STUB_CHECKS=$'lint\tfail\t2s\nselftest\tskipping\t0\nonion-review-verdict\tfail\t2s'
       export STUB_ALL='{"total_count":4,"check_runs":[{"id":1,"name":"lint","conclusion":"failure"},{"id":2,"name":"onion-review-verdict","conclusion":"failure"},{"id":3,"name":"selftest","conclusion":"'"${BL_OLD:-success}"'"},{"id":4,"name":"selftest","conclusion":"skipped"}]}'
-      export STUB_RESIDUE=$'---\nelenxo: true\nelenxo_isolado: '"${BL_ISO:-true}"$'\nverdict: FIXED\nreviewed_diff_sha256: '"$(printf x | sha256sum | cut -c1-64)"$'\n---'
+      export STUB_RESIDUE=$'---\nelenxo: true\nelenxo_isolado: '"${BL_ISO:-true}"$'\nverdict: FIXED\nreviewed_diff_sha256: '"$(printf x | sha256sum | cut -c1-64)"$'\nreviewed_code_sha256: '"${BL_CODE-${code}}"$'\n---'
       cd "${wt}" && bash "${mx}/ops/pr-merge-verified.sh" 842 2>&1 )" || true; }
   _bl_merged() { _bl; grep -q '^pr merge' "${sb}/log"; }
   _bl_ok() { _bl_merged && grep -q '^pr merge.*--admin --match-head-commit '"${hd}" "${sb}/log" && sed '/^pr merge/,$d' "${sb}/log" | grep -q 'conta do GitHub travada'; }
@@ -54966,6 +54968,7 @@ STUB
   _bl_no_old() { ! BL_OLD=failure BL_ANN3='Process completed with exit code 1.' _bl_merged; }
   _bl_no_stamp() { ! BL_STAMP=0 _bl_merged; }
   _bl_no_iso() { ! BL_ISO=false _bl_merged; }
+  _bl_no_code() { ! BL_CODE="$(printf y | sha256sum | cut -c1-64)" _bl_merged && ! BL_CODE='' _bl_merged; }
   _bl_no_core() { ! BL_SLUG=o/r _bl_merged; }
   _bl_no_reg() { ! BL_CFAIL=1 _bl_merged; }
   _blcase() { # <nome> <função> <OLD> <NEW>
@@ -54983,11 +54986,12 @@ p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").w
     --jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name)[]' 'filter=all&per_page=100" \
     --jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name) | map([max_by(.id)])[]'
   _blcase "sem carimbo do pré-voo no head barra" _bl_no_stamp '{ _BILLING_WHY="sem pré-voo verde' 'true || { _BILLING_WHY="sem pré-voo verde'
-  _blcase "resíduo sem leitura isolada barra" _bl_no_iso '  _isolated_residue_ok "${_core}" "conta do' '  _IR_REL=x _IR_V=x _IR_H=x; : "conta do'
+  _blcase "resíduo sem leitura isolada barra" _bl_no_iso '[ "${_ei}" = "true" ]' 'true'
+  _blcase "código do head que não é o revisado, ou sem o hash, barra" _bl_no_code '[ -n "${_out}" ] && [ "${_out}" = "${_IR_CODE}" ]' 'true'
   _blcase "só vale no core" _bl_no_core 'local _core="${_PMV_CORE_SLUG}"' 'local _core="$(_slug_norm "${OWNER_REPO}")"'
   _blcase "registro que falha aborta o merge" _bl_no_reg '|| die "não consegui REGISTRAR no PR #${PR} o merge com a conta travada' '|| say "não consegui REGISTRAR no PR #${PR} o merge com a conta travada'
 
-  unset -f _md _bl _bl_merged _bl_ok _bl_no_guard _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_core _bl_no_reg _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
+  unset -f _md _bl _bl_merged _bl_ok _bl_no_guard _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
   rm -rf "${sb}"
 }
 
