@@ -54951,6 +54951,8 @@ STUB
   cp "${sut}" "${REPO_ROOT}/ops/github-ruleset-main.json" "${REPO_ROOT}/ops/moat-targets.tsv" "${mx}/ops/"
   cp "${REPO_ROOT}"/ops/review/*.sh "${mx}/ops/review/"; cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${mx}/ops/testing/"
   cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${mx}/.claude/validation/"; cp "${sut}" "${sb}/pmv.orig"
+  # BL_CORE=1 liga a sessão do core depois da catraca do repo próprio: o _guard_pr_gate roda inteiro, com o dublê no PATH
+  sed -i 's/^_own_repo_gate$/_own_repo_gate; _CORE_SESSION="${BL_CORE:-0}"/' "${sb}/pmv.orig"
   _bl() { # roda o caminho com o cenário verde; quem chama troca UMA variável. Deixa _BO (saída) e o log do forge
     : > "${sb}/log"; rm -f "${sb}/merged.stamp"; [ "${BL_STAMP:-1}" = 1 ] && git -C "${wt}" rev-parse 'HEAD^{tree}' | sed 's/$/ 1 x/' > "${wt}/.git/onion-preflight-ok" || rm -f "${wt}/.git/onion-preflight-ok"
     _BO="$( export PATH="${sb}/bin:${PATH}" STUB_STATE="${sb}/merged.stamp" STUB_LOG="${sb}/log" STUB_HEAD="${hd}" STUB_SLUG="${BL_SLUG:-marciocar/onion-evolve}"
@@ -54961,7 +54963,9 @@ STUB
       cd "${wt}" && bash "${mx}/ops/pr-merge-verified.sh" 842 2>&1 )" || true; }
   _bl_merged() { _bl; grep -q '^pr merge' "${sb}/log"; }
   _bl_ok() { _bl_merged && grep -q '^pr merge.*--admin --match-head-commit '"${hd}" "${sb}/log" && sed '/^pr merge/,$d' "${sb}/log" | grep -q 'conta do GitHub travada'; }
-  _bl_no_guard() { ! BL_FILE=.claude/hooks/x.sh _bl_merged; }
+  _bl_guard() { export BL_CORE=1; BL_FILE=.claude/hooks/x.sh _bl_merged; local r=$?; unset BL_CORE
+    [ "${r}" = 0 ] && sed '/^pr merge/,$d' "${sb}/log" | grep -q 'onion-autonomous-guard-merge' && grep -q 'guarda tocada | .claude/hooks/x.sh' "${sb}/log"; }
+  _bl_guard_no_iso() { ! BL_FILE=.claude/hooks/x.sh BL_ISO=false _bl_merged; }
   _bl_no_word() { ! BL_FILE=.claude/adopter-guard.tsv _bl_merged; }
   _bl_no_real() { ! BL_ANN="${msg}"$'\nProcess completed with exit code 1.' _bl_merged; }
   _bl_no_ann() { ! BL_ANN='' _bl_merged; }
@@ -54978,8 +54982,9 @@ STUB
 p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").write(s.replace(os.environ["OLD"],os.environ["NEW"],1))' "${mx}/ops/pr-merge-verified.sh"
     "$2" && rc_m=0; _prove_mutation "merge-dispensa: (h) $1 (MUT)" "${sb}/pmv.orig" "${mx}/ops/pr-merge-verified.sh" "${rc_i}" "${rc_m}"; }
   _blcase "conta travada com todas as provas: registra e mergeia com --admin no head" _bl_ok '|| [ -n "${_BILLING}" ]; } && MERGE_EXTRA' '; } && MERGE_EXTRA'
-  _blcase "PR de guarda é recusado" _bl_no_guard '[ "${_rc}" -eq 1 ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
-  _blcase "trava fora do guard-paths é recusada" _bl_no_word '[ -z "${_out}" ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
+  _blcase "PR de guarda pela sessão do core, com resíduo isolado: passa e deixa os dois registros" _bl_guard '[ "${_rc}" -le 1 ] || { _BILLING_WHY' '[ "${_rc}" -eq 1 ] || { _BILLING_WHY'
+  _blcase "PR de guarda sem resíduo isolado barra" _bl_guard_no_iso '[ "${_ei}" = "true" ]' 'true'
+  _blcase "PR que pede a palavra do maestro barra" _bl_no_word '[ -z "${_out}" ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
   _blcase "check que rodou e reprovou barra, mesmo com a frase junto" _bl_no_real '[ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ]' 'grep -qF "${_BILLING_MSG}" <<< "${_ann}"'
   _blcase "falha sem anotação barra" _bl_no_ann '[ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ]' 'true'
   _blcase "falha de verdade escondida por re-disparo pulado barra" _bl_no_old 'filter=all&per_page=100" \
@@ -54991,7 +54996,7 @@ p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").w
   _blcase "só vale no core" _bl_no_core 'local _core="${_PMV_CORE_SLUG}"' 'local _core="$(_slug_norm "${OWNER_REPO}")"'
   _blcase "registro que falha aborta o merge" _bl_no_reg '|| die "não consegui REGISTRAR no PR #${PR} o merge com a conta travada' '|| say "não consegui REGISTRAR no PR #${PR} o merge com a conta travada'
 
-  unset -f _md _bl _bl_merged _bl_ok _bl_no_guard _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
+  unset -f _md _bl _bl_merged _bl_ok _bl_guard _bl_guard_no_iso _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
   rm -rf "${sb}"
 }
 
@@ -73319,6 +73324,13 @@ run_memory_mechanism_selftests() {
      && (cd "${sb}" && bash "${P}" --check --graph "${sb}/g.kg.yaml" --out "${out}" >/dev/null 2>&1); then
     record_pass "memory-mechanism: (b) --write projeta só impact 5, na ordem de x_core_order, sem frontmatter; --check → rc 0"
   else record_fail "memory-mechanism: (b) --write" "$(cat "${out}" 2>/dev/null | tr '\n' '|')"; fi
+  # (b2) x_core_tail: com o campo, a frase sai no fim do item; o item sem o campo fica igual (SAC-1719)
+  sed 's/^\( *\)x_core_order: 1$/&\n\1x_core_tail: "fim."/' "${sb}/g.kg.yaml" > "${sb}/gx.kg.yaml"; cp "${proj}" "${sb}/proj-orig.sh"
+  sed 's/ if r.get("x_core_tail") else "")/ if False else "")/' "${proj}" > "${sb}/proj-mut.sh"
+  _mm_tail() { [ "$(bash "$1" --print --graph "${sb}/gx.kg.yaml" 2>&1 | grep -E '^[0-9]+\. ' | tr '\n' '|')" = '1. **Á.** primeiro. fim.|2. **Bê.** segundo.|' ]; }
+  local rt=1 rtm=1; _mm_tail "${sb}/proj-orig.sh" && rt=0; _mm_tail "${sb}/proj-mut.sh" && rtm=0
+  [ "${rt}" = 0 ] && record_pass "memory-mechanism: (b2) x_core_tail sai no fim do item, e só nele" || record_fail "memory-mechanism: (b2) x_core_tail" "$(bash "${sb}/proj-orig.sh" --print --graph "${sb}/gx.kg.yaml" 2>&1 | tail -3)"
+  _prove_mutation "memory-mechanism: (b2) x_core_tail (MUT)" "${sb}/proj-orig.sh" "${sb}/proj-mut.sh" "${rt}" "${rtm}"; unset -f _mm_tail
   echo "4. **À mão.** editado." >> "${out}"
   if (cd "${sb}" && bash "${P}" --check --graph "${sb}/g.kg.yaml" --out "${out}" >/dev/null 2>&1); then rc=0; else rc=$?; fi
   [ "${rc}" -eq 1 ] && record_pass "memory-mechanism: (b) núcleo editado à mão → --check rc 1" || record_fail "memory-mechanism: (b) edição à mão" "rc=${rc}"

@@ -2216,12 +2216,13 @@ _fallback_guard_gate() {
 }
 _fallback_guard_gate
 # ══ CONTA DO GITHUB TRAVADA POR COBRANÇA (SAC-1719, decisão 2A do maestro, 2026-12-30) ══════════════════════════════
-# Sem crédito, o job nem começa e o check conclui em falha com UMA anotação, a frase abaixo. No core, o PR que não toca
-# guarda segue se: toda falha do head é essa, há pré-voo verde da árvore do head e o resíduo isolado está no PR. Job que
+# Sem crédito, o job nem começa e o check conclui em falha com UMA anotação, a frase abaixo. No core, isso ocupa o
+# lugar do «CI verde» e de mais nada: segue se toda falha do head é essa, há pré-voo verde da árvore do head, o resíduo
+# isolado vale para o código dele e o PR não toca o que pede a palavra do maestro (_word_only_hits). Job que
 # rodou e reprovou traz outra anotação («Process completed…»): por isso a frase tem de ser a ÚNICA. O histórico do head
 # conta (filter=all): a falha de verdade seguida de um re-disparo travado, ou pulado, continua barrando.
 _BILLING_MSG='The job was not started because your account is locked due to a billing issue.'
-_BILLING=""; _BILLING_WHY=""; _BILLING_STAMP=""
+_BILLING=""; _BILLING_WHY=""; _BILLING_STAMP=""; _BILLING_GUARD=""
 _billing_ok() { [ -n "${_BILLING}" ] && grep -qxF -- "$1" <<< "${_BILLING}"; }
 _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING_WHY diz o que faltou
   local _core="${_PMV_CORE_SLUG}" _all _id _name _ann _names="" _out _rc=0 _w _rules
@@ -2242,10 +2243,13 @@ _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING
     _names="${_names}${_name}"$'\n'
   done <<< "${_all}"
   [ -n "${_names}" ] || { _BILLING_WHY="nenhuma falha com a anotação da conta travada"; return 1; }
+  # (decisão do maestro, 2026-12-30, «Vale a de 29/11»: D_SESSION_AUTONOMY_GUARD_MERGE_1129) o PR de guarda passa, com as
+  # exigências do _guard_pr_gate, que já rodou; só o da exceção espera a palavra dele. A lista de guardas entra no registro
+  # e confere que os arquivos do PR se leram inteiros (rc 2 = não mediu)
   _out="$(bash "${_SKIP_HERE}/review/guard-paths.sh" --pr "${PR}" --repo "${_core}" 2>&1)" || _rc=$?
-  [ "${_rc}" -eq 1 ] || { _BILLING_WHY="o PR toca guarda, ou não medi (rc ${_rc}): $(head -3 <<< "${_out}" | paste -sd' ' -)"; return 1; }
-  # a exceção da palavra e a maquinaria da batuta também são trava, e nem todas estão na lista do guard-paths
-  _out="$(_word_only_hits)$(_baton_paths <<< "${_PR_FILES}" | head -3 | paste -sd' ' -)"
+  [ "${_rc}" -le 1 ] || { _BILLING_WHY="não medi os arquivos do PR (guard-paths rc ${_rc}): ${_out:0:200}"; return 1; }
+  _BILLING_GUARD="$(head -5 <<< "${_out}" | paste -sd' ' -)"
+  _out="$(_word_only_hits)"
   [ -z "${_out}" ] || { _BILLING_WHY="o PR toca trava que pede a palavra do maestro: ${_out}"; return 1; }
   # o --admin contorna o ruleset inteiro: só com a regra dos checks sozinha nele, como no caminho sem o CI do head novo
   _rules="$(python3 -I -c 'import json,sys; print(",".join(r["type"] for r in json.load(open(sys.argv[1],encoding="utf-8"))["rules"]))' "${_SKIP_HERE}/github-ruleset-main.json" 2>/dev/null)"
@@ -2433,10 +2437,10 @@ if [ -n "${_BILLING}" ] && [ "${OT_REQUEST}" -eq 0 ]; then
     "| | |" "|---|---|" \
     "| head | \`${HEAD_SHA}\` |" \
     "| checks que não começaram (anotação lida em cada um) | $(paste -sd' ' <<< "${_BILLING}") |" \
-    "| guarda | nenhuma tocada (\`ops/review/guard-paths.sh\` rc 1) |" \
+    "| guarda tocada | ${_BILLING_GUARD:-nenhuma} |" \
     "| pré-voo | $(paste -sd' ' <<< "${_BILLING_STAMP}") |" \
     "| leitura isolada | \`${_IR_REL}\`, ${_IR_V}, diff \`${_IR_H}\`, código do head = revisado \`${_IR_CODE}\` |" \
-    "| decisão | 2A do maestro, 2026-12-30 (SAC-1719) |" "" \
+    "| decisão | 2A e «Vale a de 29/11» do maestro, 2026-12-30 (SAC-1719, D_SESSION_AUTONOMY_GUARD_MERGE_1129) |" "" \
     "**O que NÃO foi medido:** o CI." )"
   for _ex in "conta do GitHub travada" "${HEAD_SHA}" "${_BILLING_STAMP%%$'\n'*}" "${_IR_REL}" "${_IR_H}" "${_IR_CODE}"; do
     [ -n "${_ex}" ] && grep -qF -- "${_ex}" <<< "${_reg_bl}" \
