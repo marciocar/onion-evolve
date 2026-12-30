@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/05-tools.md sha256:0d7ff5bc6efb51d0 -->
+<!-- translation-of: docs/manual/05-tools.md sha256:445d42983d281c03 -->
 # 5. Ferramentas
 
 [English](../05-tools.md) | **Português (Brasil)**
@@ -1024,6 +1024,57 @@ lê, dois ids que o índice gravaria como a mesma chave, um arquivo que não é 
 outra origem). O `kg_query.py` e o servidor MCP não leem o retrato, e a ferramenta nunca grava no corpus. O macOS não é
 testado. Ela viaja na release completa, não no perfil `gate` nem no pacote PyPI.
 
+## `kg_texts.py`: o índice por palavra dos textos privados
+
+Desde a 4.83.0, o `kg_texts.py` acha a linha de um texto privado, como uma conversa, pelas palavras dela. O
+texto fica fora do git, e o grafo guarda só um nó que o cita: `provenance.source` (um caminho que começa por um prefixo
+à sua escolha), `provenance.sha256` (o arquivo inteiro), `provenance.locality: privado`, `provenance.scheme: text` e
+`provenance.locator`: `line=0,` para o arquivo inteiro, ou `line=0,10` para um trecho (conta a partir de 0, e o fim não
+entra).
+
+- O `build` lê os grafos como o `kg_query.py --root`, confere o `sha256` de cada texto citado e grava um arquivo SQLite,
+  com uma entrada por linha do texto. O `--texts PREFIXO=PASTA` diz onde os textos estão nesta máquina; repita-o para
+  cada prefixo.
+- O `search` devolve as linhas que têm todas as palavras pedidas, com a data, o número da linha (a partir de 1), um
+  trecho e os nós que a citam. A linha citada por vários nós sai uma vez, com o nó do trecho mais curto na frente.
+  Antes, confere todos os textos de novo: o que mudou ou sumiu desde o build fica de fora e é avisado.
+- O `verify` compara o índice com os grafos e os textos de agora: o que falta, mudou, sobrou ou ainda não entrou. Ele
+  também lista os arquivos da pasta que nenhum nó cita, o que não é problema.
+
+Quando você apaga um texto de propósito, por exemplo porque o prazo de guarda venceu, mantenha o nó, mude para
+`status: unverifiable` e tire o `sha256` dele: a falta do texto passa a contar em `expired` e não é problema. Se você
+editar um texto, atualize o `sha256` em todos os nós que o citam.
+
+A data é a que abre a linha (`2026-12-23` ou `[2026-12-23`), ou a da linha de cima, ou o `valid_from` do nó.
+
+A busca ignora acento e maiúscula, e junta plural e verbo do português cortando o fim da palavra: `comprar` acha
+`comprei`. A frase entre aspas tem de aparecer igual, fora acento, maiúscula e pontuação; no terminal, ponha também
+aspas simples em volta: `'"reunião das oito"'`. Em 300 mensagens inventadas e 80 buscas, escritas depois
+de as regras serem congeladas, 79 saíram como se esperava, 59 de 60 em plural e verbo. O corte é aproximado: pode juntar
+palavras diferentes (`país` e `pai`, `casa` e `casar`), perde alguns plurais (`pé` e `pés`, `perfil` e `perfis`) e não
+conhece sinônimo. A frase entre aspas só casa dentro de uma linha. Não há regra para outras línguas.
+
+**O índice contém o texto privado.** Ele nasce legível só pelo dono (`0600`). O `build` recusa gravá-lo dentro de um
+repositório git, ou numa pasta cujo sistema de arquivos o deixaria mais aberto que os textos. No Windows a permissão é a
+da pasta, e não é conferida. Quando você apaga um texto, o `search` deixa de mostrá-lo na hora, mas ele só sai do
+arquivo do índice no `build` seguinte: rode o `build` depois de todo apagamento. Se o `build` falhar,
+ou se você apagou a pasta inteira, apague você mesmo o arquivo do índice. O `build` grava um arquivo novo no lugar do
+antigo e não sobrescreve os blocos antigos do disco. O `verify` acha o índice estragado na maioria dos casos, não em
+todos: na dúvida, rode o `build` de novo.
+
+```text
+kg_texts.py build --root DIR --texts PREFIXO=PASTA [--texts ...] --out ARQUIVO [--json]
+kg_texts.py search INDICE PALAVRA... [--limit N] [--json]
+kg_texts.py verify INDICE [--root DIR] [--texts PREFIXO=PASTA ...] [--json]
+```
+
+O `build` e o `verify` saem com `0` sem problema e com `1` quando há algum; o `build` grava o índice mesmo assim, sem os
+textos com problema. O `search` sai com `0` quando acha e `1` quando não acha. A entrada quebrada é `2`. O grafo que o git
+não rastreia e o prefixo que nenhum nó usa são só avisos, que o `search` repete. O `kg_query.py` e o servidor MCP não
+leem este índice. O `kg_trace.py check --strict-sources` e o `kg_gate.py --sources` só olham dentro do repositório, e por
+isso dão estes textos como ausentes; aqui, use o `verify`. O macOS não é testado. A ferramenta viaja na release
+completa, não no perfil `gate` nem no pacote PyPI.
+
 ## `kg_ask.py`: uma resposta curta sobre os grafos
 
 Desde a 4.81.0. O `kg_ask.py` transforma uma pergunta em linguagem natural numa resposta curta sobre os grafos,
@@ -1043,9 +1094,15 @@ kg_ask.py --fetch-cross-encoder
 
 Ponha a pergunta depois de `--`, para que a mensagem que começa com hífen não vire opção. O código de saída é `0`
 quando respondeu, `1` quando a pergunta não tem termo, nenhum nó casa ou o melhor fica abaixo do piso, e `2` no uso
-errado ou no `--fetch-cross-encoder` que falhou (com `--format json`, também `{"error": "..."}` no stdout). Um cache do índice por arquivo fica em
+errado, no `--fetch-cross-encoder` que falhou ou quando nenhum nó pôde ser lido (com `--format json`, também `{"error": "..."}` no stdout). Um cache do índice por arquivo fica em
 `$XDG_CACHE_HOME/kg-ssot/ask/` (padrão: `.cache` na pasta pessoal; ou `$KG_ASK_CACHE_DIR`), e o `--no-cache` o desliga; a resposta é
 a mesma com ou sem ele.
+
+O grafo que não abre ou não parseia, e a pasta sem permissão de leitura, não impedem a resposta: o JSON os lista em
+`unreadable` (`[{"graph", "code"}]`, só quando há algum; a pasta termina em `/`), o formato human ganha uma linha, e a
+mensagem da pergunta sem resposta diz quantos são. Quando nenhum nó pôde ser lido por isso, o código de saída é `2`: a
+falta de permissão não passa por falta de resposta. Num repositório git só se conhecem os grafos rastreados, então o que
+o git não rastreia não é listado. A pergunta sem termo de busca não lê grafo nenhum e não avisa. No Windows isso cobre o que o sistema recusa abrir.
 
 A palavra da pergunta que nenhum nó tem no label, no id ou na narrative baixa a confiança, mesmo quando o nó devolvido é o
 certo: ela pesa no maior escore possível e nunca casa. Esses são os únicos campos em que ela busca, então a palavra

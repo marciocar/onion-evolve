@@ -1038,6 +1038,57 @@ shape or from another source). `kg_query.py` and the MCP server do not read the 
 to the corpus. macOS is not tested. It ships in the full release, not in the `gate` profile, and not in the PyPI
 package.
 
+## `kg_texts.py`: the word index of private texts
+
+Since 4.83.0, `kg_texts.py` finds a line of a private text, such as a conversation, by the words in it. The text
+stays outside git, and the graph keeps only a node that cites it: `provenance.source` (a path that starts with a prefix
+you choose), `provenance.sha256` (the whole file), `provenance.locality: privado`, `provenance.scheme: text` and
+`provenance.locator`: `line=0,` for the whole file, or `line=0,10` for part of it (it counts from 0, and the end is not
+included).
+
+- `build` reads the graphs as `kg_query.py --root` does, checks the `sha256` of each cited text and writes one SQLite
+  file, with one entry per line of text. `--texts PREFIX=FOLDER` says where the texts are on this machine; repeat it for
+  each prefix.
+- `search` returns the lines that have every word asked for, with the date, the line number (from 1), an excerpt and the
+  nodes that cite the line. A line cited by several nodes comes once, with the node of the shortest range first.
+  It first checks every text again: one that changed or is gone since the build is left out and reported.
+- `verify` compares the index with the graphs and the texts as they are now: missing, changed, left over or not indexed
+  yet. It also lists the files of the folder that no node cites, which is not a problem.
+
+When you delete a text on purpose, for instance because its retention period ended, keep the node, set
+`status: unverifiable` and drop its `sha256`: the missing text is then counted in `expired` and is not a problem. If you
+edit a text, update the `sha256` in every node that cites it.
+
+The date is the one that opens the line (`2026-12-23` or `[2026-12-23`), or that of the line above, or the `valid_from`
+of the node.
+
+The search ignores accents and case, and joins Portuguese plurals and verb forms by cutting endings: `comprar` finds
+`comprei`. A phrase in double quotes must appear as is, apart from accents, case and punctuation; in a shell, wrap it in
+single quotes too: `'"reunião das oito"'`. On 300 invented messages and 80 queries, written after the rules were
+frozen, it answered 79 as expected, 59 of 60 on plurals and verb forms. The cut is approximate: it can join different
+words (`país` and `pai`, `casa` and `casar`), misses some plurals (`pé` and `pés`, `perfil` and `perfis`), and knows no
+synonyms. A quoted phrase only matches inside one line. It has no rules for other languages.
+
+**The index holds the private text.** It is created readable only by its owner (`0600`). `build` refuses to write it
+inside a git repository, or in a folder whose file system would leave it more open than the texts. On Windows the
+permission is that of the folder, and it is not checked. After you delete a text, `search` stops showing it at once, but
+it leaves the index file only on the next `build`, so run `build` after every deletion. If `build` fails, or you
+deleted the whole folder, delete the index file yourself. `build` writes a new file in place of the old one and does not
+wipe the old disk blocks. `verify` finds a damaged index in most cases, not all: when in doubt, run `build` again.
+
+```text
+kg_texts.py build --root DIR --texts PREFIX=FOLDER [--texts ...] --out FILE [--json]
+kg_texts.py search INDEX WORD... [--limit N] [--json]
+kg_texts.py verify INDEX [--root DIR] [--texts PREFIX=FOLDER ...] [--json]
+```
+
+`build` and `verify` exit with `0` when there is no problem and `1` when there is one; `build` still writes the index,
+without the texts that have a problem. `search` exits with `0` when it finds something and `1` when it does not. Broken
+input is `2`. A graph that git does not track, and a prefix that no node uses, are only warnings, repeated by `search`.
+`kg_query.py` and the MCP server do not read this index. `kg_trace.py check --strict-sources` and `kg_gate.py --sources`
+look only inside the repository, so they report these texts as missing; use `verify` here instead. macOS is not tested.
+It ships in the full release, not in the `gate` profile, and not in the PyPI package.
+
 ## `kg_ask.py`: a short answer about the graphs
 
 Since 4.81.0. `kg_ask.py` turns a question in natural language into a short answer about the graphs, citing the node
@@ -1057,9 +1108,16 @@ kg_ask.py --fetch-cross-encoder
 
 Put the question after `--`, so a message that starts with a dash is not read as an option. The exit code is `0`
 when it answered, `1` when the question has no searchable term, no node matches or the best one is below the floor,
-and `2` on a usage error or a failed `--fetch-cross-encoder` (with `--format json`, also `{"error": "..."}` on stdout). A per-file index cache lives in
+and `2` on a usage error, a failed `--fetch-cross-encoder` or when no node could be read (with `--format json`, also `{"error": "..."}` on stdout). A per-file index cache lives in
 `$XDG_CACHE_HOME/kg-ssot/ask/` (default: `.cache` in the home folder; or `$KG_ASK_CACHE_DIR`), and `--no-cache` turns it off; the
 answer is the same with or without it.
+
+A graph that does not open or does not parse, and a folder without read permission, do not stop the answer: the JSON lists
+them in `unreadable` (`[{"graph", "code"}]`, only when there are any; a folder ends with `/`), the human format adds a
+line, and the message of a question with no answer says how many. When no node could be read because of that, the exit
+code is `2`, so a missing permission does not pass for a missing answer. In a git repository only tracked graphs are
+known, so a graph that git does not track is not listed. A question with no searchable term reads no graph and warns of
+nothing. On Windows this covers what the system refuses to open.
 
 A question word that no node has in its label, id or narrative lowers the confidence, even when the node returned is the
 right one: it weighs in the highest score possible and never matches. Those are the only fields it searches, so the

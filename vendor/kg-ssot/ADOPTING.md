@@ -373,8 +373,8 @@ attested; it needs `gh` and the network ([manual, chapter 6](docs/manual/06-adop
 the user cache (`.cache` in the home directory) is read-only, run it with `XDG_CACHE_HOME` pointing to a writable directory, since `gh` writes the Sigstore
 trust root there; if the data directory (`.local/share`) is read-only too, point `XDG_DATA_HOME` to a writable directory as well (seen in an adopter in 2026-11). The verification stays whole. Since 4.82.0, an update that brings such a tag in unverified says so on stderr, unless you pass `--no-verify-attestation`; the stamp and `check` show it. When the Sigstore verifier of `gh` does not start, the update says so instead of reporting a failed release.
 
-The 4.82.0 has no attestation: its owner signed the manifest with an SSH key. If your stamp records an attestation, a plain update
-to it is refused, and that is right: follow "A release signed with an SSH key" in the
+The 4.82.0 and the 4.83.0 have no attestation: their owner signed the manifest with an SSH key. If your stamp records an attestation, a plain update
+to one of them is refused, and that is right: follow "A release signed with an SSH key" in the
 [manual, chapter 6](docs/manual/06-adoption-and-ci.md), and never `--no-verify-attestation` as a shortcut.
 
 A new SHOULD warning raises the debt by design. The contract's ramps (SHOULD today, MUST later) arrive this way, as a
@@ -469,6 +469,16 @@ MUST without SHOULD debt are recorded by `python3 -I -B vendor/kg-ssot/tools/kg_
 the debt or fails MUST, fix it or record it,
 `python3 -I -B vendor/kg-ssot/tools/kg_gate.py --update --accept-regression "the .kg.json graphs entered the gate: debt
 that already existed"`. To keep a file out on purpose, use `--exclude GLOB`.
+
+From `kg-ssot-v4.82.0` to `kg-ssot-v4.83.0`, nothing is required for the gate: the contract (v4.37), its identity and
+the verdicts are the same, and there is no ratchet debt to accept. `kg_gate.py`, `kg_validate.py --corpus` and `kg_ask.py --root` have one new notice, on stderr and with the same exit
+code: when git tracks no graph in the folder although it has graph files. With the full release vendored and tracked, its own graphs count, and the notice does not show. `spec/release.json` declares `verdicts_changed: true` because the code of the gate and the validator changed; only that notice did. What you gain, in the full release: `tools/kg_texts.py`, a word index of the
+private texts your nodes cite, kept outside git, and the field `unreadable` in `kg_ask.py`, which names what it could not
+read (manual, chapter 5). If a script reads the exit code of `kg_ask.py`: when no node could be read because of that, it is now
+`2` instead of `1` (with `--index-vectors`, instead of `0`). The full vendor brings one new file, `tools/kg_texts.py`. In the `gate` profile there is no new file, and
+`ADOPTING.md`, `spec/release.json`, `tools/kg_gate.py`, `tools/kg_validate.py`, `locale/` and the table
+`spec/kg-contract-identities.json` (which gains the tag 4.83.0 on the 4.37 identity) change. This release is signed with an SSH
+key and has no GitHub attestation: bring it with the steps in the manual, chapter 6, "A release signed with an SSH key". It has no package: PyPI, npm, GHCR, the MCP Registry and the MCPB file stay at 4.80.0, and so does the `rev` of the pre-commit hook.
 
 From `kg-ssot-v4.81.0` to `kg-ssot-v4.82.0`, nothing is required for the gate: the contract (v4.37), its identity and
 the verdicts are the same, the gate prints no new notice, and there is no ratchet debt to accept. What you gain: once this kit is

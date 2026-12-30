@@ -1,4 +1,4 @@
-<!-- translation-of: docs/manual/04-contract.md sha256:429e0c57b4c4e0b5 -->
+<!-- translation-of: docs/manual/04-contract.md sha256:cea1cdead4584f42 -->
 # 4. O contrato
 
 [English](../04-contract.md) | **Português (Brasil)**
@@ -207,6 +207,7 @@ rótulo de versão próprio (v4.4 na 4.11.0, v4.5 na 4.12.0, v4.6 na 4.13.0, v4.
 | 4.29 | Contrato v4.15, sem mudança. O extra `rdf` lê a exportação PROV, e o `kg_prov_export.py --full` exporta o documento inteiro; na 4.29.1, a ponta de aresta malformada vai como literal |
 | 4.30 | Contrato v4.15, sem mudança. A skill de agente (`skills/kg-ssot/`, formato Agent Skills) e o marketplace de plugin do Claude Code |
 | 4.31 | Contrato v4.15, sem mudança. O site de documentação e a demo, publicados só no repositório público (`mirror_only`); na 4.31.1, o site renderiza os blocos de código |
+| 4.83 | Contrato v4.37, sem mudança. O `tools/kg_texts.py` viaja: um índice por palavra dos textos privados que os nós citam, guardado fora do git, e o `kg_ask.py` nomeia em `unreadable` o que não conseguiu ler (capítulo 5); o `kg_ask.py --root`, o `kg_gate.py` e o `kg_validate.py --corpus` avisam quando o git não rastreia nenhum grafo na pasta; esta release declara `feature` com o escopo `kg_texts build search verify`, `kg_ask unreadable` e `kg_ask --root, kg_gate and kg_validate --corpus untracked graphs notice`: nenhum veredito muda (1100 casos) |
 | 4.82 | Contrato v4.37, sem mudança. O `kg_vendor.py update` diz quando não conferiu a atestação e guarda o motivo no carimbo (capítulo 6), e o `kg_ask.py` lista em `unmatched_terms` as palavras da pergunta que não achou (capítulo 5); esta release declara `feature` com o escopo `kg_ask unmatched_terms` e `kg_vendor update check attestation_status`: nenhum veredito muda (1100 casos) |
 | 4.81 | Contrato v4.37, sem mudança. O `tools/kg_ask.py` viaja: uma resposta curta sobre os grafos, citando o nó, com as opções `--rare-terms`, `--vectors` e `--local-rerank`, desligadas por padrão, e o `--fetch-cross-encoder` (capítulo 5); esta release declara `feature` com o escopo `kg_ask --rare-terms --vectors --local-rerank --index-vectors --fetch-cross-encoder`: nenhum veredito muda (1100 casos) |
 | 4.80 | Contrato v4.37, sem mudança. O `tools/kg_index.py` viaja: um índice SQLite derivado e só de leitura, com `build`, `export`, `delta`, `apply` e `recipe`, e os formatos em `spec/index-snapshot.schema.json` e `spec/index-delta.schema.json` (capítulo 5); esta release declara `feature` com o escopo `kg_index build export delta apply recipe`: nenhum veredito muda (1100 casos) |

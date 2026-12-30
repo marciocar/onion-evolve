@@ -568,6 +568,28 @@ def find_vendor_dirs(root):
     return vendor_dirs(paths)
 
 
+def untracked_note(root, env=None):
+    """O aviso de um corpus que sai vazio só porque o git não rastreia os grafos de root (uma pasta ignorada, uma cópia
+    ainda sem git add), ou None. A regra não muda: contam os rastreados. Fora de um repositório git, ou sem o git, None: um
+    aviso nunca derruba quem o pede. env: o ambiente do git de quem lê (None herda o do processo), para o aviso olhar o
+    mesmo repositório que a leitura olhou. As variáveis GIT_*_PATHSPECS saem: mudam o que um pathspec casa, e o aviso
+    diria que nenhum grafo é rastreado com um rastreado numa subpasta."""
+    globs = ("*.kg.yaml", "*.kg.json")
+    env = {k: v for k, v in (os.environ if env is None else env).items()
+           if not (k.startswith("GIT_") and k.endswith("_PATHSPECS"))}
+    try:
+        seen = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--", *globs], capture_output=True, env=env)
+        if seen.returncode != 0 or seen.stdout:
+            return None
+        out = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--others", "--", *globs], capture_output=True,
+                             env=env)
+    except OSError:  # sem git no PATH: a leitura já diz o que tem a dizer
+        return None
+    n = out.stdout.count(b"\0")
+    return _("git tracks no graph under {root}, so none was read; the folder has {n} untracked graph file(s) (git add "
+             "them, or use a copy outside the repository)").format(root=root, n=n) if n else None
+
+
 def corpus_index(root, files=None):
     """O corpus para conferir a ponta externa (v4.3): {caminho relativo a root: {ids}}. files: os caminhos a ler (o gate
     passa os grafos rastreados); sem files, os .kg.yaml e .kg.json rastreados se root é repo git, senão todo grafo sob
@@ -3888,6 +3910,9 @@ def main(argv=None):
     except ValueError as exc:
         say(_("BROKEN INPUT") + f"  {exc}")
         return 2
+    note = untracked_note(args.corpus) if args.corpus and not corpus else None
+    if note:
+        print(f"{_('WARNING')}  {note}", file=sys.stderr)
     if args.format == "json":
         doc = judge(sources, args.schema, should_path, corpus, args.limit)
         print(json.dumps(doc, ensure_ascii=False, indent=1))
