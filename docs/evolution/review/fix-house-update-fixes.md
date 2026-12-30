@@ -2,8 +2,7 @@
 branch: fix/house-update-fixes
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: 5256b0e9b519b53d1ede5dcdfcc956aaebb3c97c8512cb81c037eb125ffc9ae1
-reviewed_code_sha256: 5a5d7e82875113e55ab1517244b069183f9f624ec87f88f5ffea34b82ebcfab9
+reviewed_diff_sha256: pendente
 reviewed_head: 486cad4a93b8cfd54741123e8879454ac5ef333b
 findings_total: 12
 findings_real: 12
