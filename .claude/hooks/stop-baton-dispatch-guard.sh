@@ -21,8 +21,9 @@
 #       contam, nem status.transition; o id vem do ID_OK do create-search-gate.py (fonte única));
 #   (5) o carimbo deste turno exigiu OFFLOAD (o card [core] para a rota declarada) e o turno não mandou SendMessage
 #       não-falho ao ENDEREÇO da rota (exato, ou com o « [ref]» que a ferramenta pede) nem registrou no próprio card.
-#   (6) a sessão gravou neste turno uma recusa com prazo (`baton-pulse.sh --refuse <card>`) e não comentou no próprio card
-#       (SAC-1732). Vale sempre, com ou sem agente aberto e com ou sem o card no carimbo; a mensagem dá o comando que falta.
+#   (6) a sessão gravou neste turno uma recusa com prazo (`baton-pulse.sh --refuse <card>`) e não comentou no próprio card,
+#       ou, se é nó do grafo, num card com o id do nó (SAC-1732, KG-vps-967). Vale sempre, com ou sem agente aberto e com ou
+#       sem o card no carimbo; a mensagem dá o comando que falta.
 #   LIMITE DA v1 (declarado): o DRENAR se cumpre com mensagem a QUALQUER sessão, porque o hook só vê o destinatário. A
 #   v2 cobra a mensagem às sessões donas dos processos que mais consomem CPU.
 #
@@ -417,14 +418,12 @@ if offload:
         reasons.append(f'o pulso deste turno exigiu OFFLOAD do card {_ocard} para «{_olabel}» ({_oaddr}) e o turno não agiu: '
                        f'mande o card inteiro à rota (SendMessage para «{_oaddr}»), ou registre no card por que não '
                        f'(`bash .claude/utils/task-manager/tm.sh comment.add {_ocard} "não fiz offload porque …"`)')
-# (6) A RECUSA PEDE O MOTIVO NO CARD (SAC-1732): toda recusa gravada por esta sessão neste turno, com ou sem agente aberto e
-# mesmo que um pulso repetido já tenha tirado o card do carimbo. Nó do grafo (D_ADV: tem «_» e não termina em -<número>) não é
-# card e o tm.sh não o atende: a recusa basta. O ID_OK sozinho não separa os dois (ele aceita D_ADV). ID_OK ilegível: não cobra.
-def _is_card(i): return bool(_id_body and re.fullmatch(_id_body, i)) and ('_' not in i or re.search(r'-[0-9]+$', i) is not None)
-if refused and not _id_body:
-    print(f'🥁 stop-baton-dispatch-guard: o ID_OK de {id_src} não foi lido; a recusa sem motivo no card não é cobrada '
-          '(falha aberta declarada)', file=sys.stderr)
-unsaid = [c for c in sorted(refused) if _is_card(c) and not _noted(c, r'\bcomment\.add\b')]
+# (6) A RECUSA PEDE O MOTIVO ESCRITO (SAC-1732, KG-vps-967): toda recusa gravada por esta sessão neste turno, com ou sem agente
+# aberto e mesmo que um pulso repetido já tenha tirado o card do carimbo. A cobrança NÃO olha a forma do id nem depende do
+# ID_OK: antes, o nó do grafo (D_ADV) escapava, e o ID_OK ilegível desligava a barra. A forma só escolhe a frase: o tm.sh não
+# comenta em nó (tem «_» e não termina em -<número>, ou não casa o ID_OK), então o motivo vai a um card relacionado, com o id do nó.
+def _is_node(i): return ('_' in i and re.search(r'-[0-9]+$', i) is None) or bool(_id_body and not re.fullmatch(_id_body, i))
+unsaid = [c for c in sorted(refused) if not _noted(c, r'\bcomment\.add\b')]
 if unsaid:
     # o registro guarda o id em maiúsculas; a grafia do comando sai só da FORMA do id, nunca do texto dos comandos do turno
     # (a pasta kg-852 no `cd` virava `comment.add kg-852`, que o kg.py recusa)
@@ -434,7 +433,8 @@ if unsaid:
         if m: return f'KG-{m[1].lower()}-{m[2]}'                  # KG-vps-9: a origem do kg.py é minúscula
         return next((i for i in cards + [e[1] for e in esc] + (offload[:1] if offload else []) if i.upper() == c), c)
     reasons.append('a recusa com prazo está gravada, mas falta o motivo no card: '
-                   + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add {_spelled(c)} "não despacho porque …"`' for c in unsaid))
+                   + ' ; '.join(f'`bash .claude/utils/task-manager/tm.sh comment.add <card relacionado> "não despacho {_spelled(c)} porque …"` (nó do grafo)' if _is_node(c)
+                                 else f'`bash .claude/utils/task-manager/tm.sh comment.add {_spelled(c)} "não despacho porque …"`' for c in unsaid))
 if not reasons:
     sys.exit(0)
 
