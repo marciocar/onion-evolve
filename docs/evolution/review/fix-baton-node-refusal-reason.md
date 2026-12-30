@@ -2,7 +2,8 @@
 branch: fix/baton-node-refusal-reason
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 73a3026b12cba6c3b51aeb095cee57b84d090b5328f21af5fdde20853bf20b3d
+reviewed_code_sha256: f1a45c336f2d24972c4466fa67872d61bdfdf77256a95b4fd836e5d96e1d0683
 reviewed_head: bf8601979e356e7cdf63b527e093a90855356b7a
 findings_total: 7
 findings_real: 7
