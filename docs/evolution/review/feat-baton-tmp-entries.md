@@ -2,7 +2,8 @@
 branch: feat/baton-tmp-entries
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: dff31b0ea8f8f7620fdc54d874f5d0757fbd8c47397d86f42398975c8ca106b6
+reviewed_code_sha256: 5af1f279fbc534c188e1b5660b00fcade83afbd0c430f34de1689005c56ec6bc
 reviewed_head: 35d4da038731b2e81ed378a607a67a3e3a3361c8
 findings_total: 17
 findings_real: 17
