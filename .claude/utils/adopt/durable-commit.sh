@@ -114,6 +114,14 @@ if [ -f "${DEST}/.gitignore" ] && ! git -C "${DEST}" cat-file -e HEAD:.gitignore
   git -C "${DEST}" add -- .gitignore 2>/dev/null
 fi
 
+# `.env.example` CRIADO PELO ONION (KG-vps-976, 2026-12-30): sem um próprio, o alvo recebe o do core, e ele ficava fora do
+# commit. Só entra o que é, byte a byte, o da fonte: um arquivo do dono, não rastreado, pode ter segredo e não se toca.
+_ex="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." 2>/dev/null && pwd)/.env.example"
+if [ -f "${DEST}/.env.example" ] && [ -z "$(git -C "${DEST}" ls-files -- .env.example 2>/dev/null)" ] \
+   && cmp -s "${_ex}" "${DEST}/.env.example"; then
+  git -C "${DEST}" add -- .env.example 2>/dev/null || echo "⚠️  .env.example do Onion está ignorado pelo .gitignore do alvo e ficou fora do commit." >&2
+fi
+
 # ── PROJEÇÕES QUE CONTAM O ÍNDICE só existem DEPOIS do add (adoção greenfield, 2026-10-13) ─────────
 # `testing-inventory.md` (REGRA 80) e `testing-state.md` (REGRA 81) contam `git ls-files`. No greenfield
 # o passo (8) do adopt roda com o índice VAZIO: os dois saem vazios, o helper os remove (certo: 0-byte

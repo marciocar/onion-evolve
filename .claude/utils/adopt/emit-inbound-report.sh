@@ -277,6 +277,13 @@ OUT="$(mktemp "${INBOUND}/.inbound-report.XXXXXX")" || usage "não criei arquivo
   printf "2. Push / abrir PR dessa branch para a integração e mergear com **merge commit** (\`pr-merge-verified.sh --merge-commit --assert-ancestor onion/vendor\` onde houver, senão \"Create a merge commit\" no forge; nunca rebase/squash): linearizar tira a \`onion/vendor\` da ancestralidade e o próximo update conflita em falso.\n"
   printf "3. (Opcional) Devolver sinal de campo ao core via inbox/ (upstream).\n"
 } > "${OUT}" || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao escrever o relatório (nada escrito)" >&2; exit 1; }
+# O relatório é commitado no alvo: nenhum caminho absoluto de máquina vai nele (KG-vps-976, 2026-12-30). O alvo e a fonte
+# saem pelo nome; o resto que comece em diretório pessoal ou temporário vira [caminho local].
+_body="$(cat "${OUT}")"
+for _p in "${DEST}" "$(dirname "${_common:-/-/-}")"; do case "${_p}" in /?*) _body="${_body//"${_p}"/[alvo]}" ;; esac; done
+for _p in "${SRC%/}" "$(cd "${SRC}" && pwd -P)"; do case "${_p}" in /?*) _body="${_body//"${_p}"/[fonte]}" ;; esac; done
+sed -E 's#(^|[^A-Za-z0-9_./~-])/(home|Users|root|tmp|var/folders|private)/[^][:space:]"'"'"'`)>,;]*#\1[caminho local]#g' <<< "${_body}" > "${OUT}" \
+  || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao tirar os caminhos de máquina (nada escrito)" >&2; exit 1; }
 chmod 0644 "${OUT}" 2>/dev/null || true
 mv -f "${OUT}" "${REPORT}" || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao mover para ${REPORT} (nada escrito)" >&2; exit 1; }
 

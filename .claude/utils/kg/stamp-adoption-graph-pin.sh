@@ -13,7 +13,8 @@
 # REGRA 108 lê), troca o 1º "pin `<hex>`" do label pelo pin novo e re-carimba verified_at/verified_against
 # como leitura do carimbo. Não toca outro nó nem outro campo. Idempotente.
 # Também troca, em verified_against e provenance (source/locator), as citações do pin ANTIGO pelo novo: esses
-# campos descrevem a verificação atual. A narrative (a história) fica como o dono escreveu, salvo no molde de update.
+# campos descrevem a verificação atual. A narrative (a história) fica como o dono escreveu, salvo no molde de update
+# e na da semente, que ganha a frase «Atualizado em <data>: pin <antigo> para <novo>.».
 # LABEL EDITADO PELO DONO que cita o pin ANTIGO como token exato UMA vez (o x_pin anterior, sem ser prefixo de outro
 # hex; repetido, qual é o atual é leitura da frase e o motor cala): só esse token vira o pin novo, e o resto da redação fica (revisão adversarial do adotante sge, 2026-10-27: duas
 # rodadas seguidas ele trocou o hash do label à mão, porque o motor gravava o x_pin e deixava o label no pin velho).
@@ -200,6 +201,13 @@ if rebuilt:
     pass  # o molde de update já foi refeito inteiro acima
 elif label_ok:
     blk[li] = LABEL_PIN.sub(f"pin `{pin}`", blk[li], count=1)
+    # O nó da semente ganha a data e a narrativa do update (KG-vps-976): só com o updated_at do carimbo (a adoção não o
+    # tem) e só na narrative da semente; a frase do update anterior é trocada, a história fica no git
+    _ud = next((l.split(":", 1)[1].strip().strip("\"'") for l in open(os.path.join(dest, ".claude/.onion-version"), encoding="utf-8") if l.startswith("updated_at:")), "")
+    ni = field("narrative")
+    _nm = re.match(r'^    narrative: "(?:Atualizado em [0-9-]{10}: [^"]*?\. )?(Atualizar depois com /meta:adopt --update [^"]*)"[ \t]*$', blk[ni]) if ni is not None else None
+    if _nm and cur and re.fullmatch(r"\d{4}-\d{2}-\d{2}", _ud):
+        blk[ni] = f'    narrative: "Atualizado em {_ud}: pin `{cur}` para `{pin}`. {_nm.group(1)}"'
 elif li is not None and cur and len(cur) >= 7:
     # o pin antigo como TOKEN exato (nem prefixo nem pedaço de outro hex): só ele muda, a frase do dono fica
     # e só quando ele aparece UMA vez: citado duas ou mais (histórico "X -> Y, agora X"), qual é o atual é

@@ -34,6 +34,10 @@ ARGS = [a for a in sys.argv[1:] if a != "--demo"]
 ROOT = os.path.abspath(ARGS[0] if ARGS else subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True,
                                                           text=True).stdout.strip() or os.getcwd())
 TM_DIR = os.path.join(ROOT, ".claude", "utils", "task-manager")
+# a kg-ssot da casa: a vendorizada, ou a própria raiz no repo da kg-ssot, que não a vendoriza (KG-vps-976)
+KIT = os.path.join(ROOT, "vendor", "kg-ssot")
+if not os.path.isfile(os.path.join(KIT, "tools", "kg_store.py")):
+    KIT = ROOT
 SCRATCH = tempfile.mkdtemp(prefix="tm-quota-fallback-bench-")
 JOBS = max(1, min(4, os.cpu_count() or 1))
 TEAM = {"id": "00000000-0000-4000-8000-00000000000a", "key": "SAC", "name": "Sac"}
@@ -313,7 +317,7 @@ def build_tree(dst):
     shutil.copy2(os.path.join(TM_DIR, RULE), os.path.join(tm, RULE))
     shutil.copy2(os.path.join(ROOT, ".claude", "utils", "kg", "yaml_text.py"), os.path.join(dst, ".claude", "utils", "kg"))
     os.makedirs(os.path.join(dst, "vendor", "kg-ssot"))
-    os.symlink(os.path.join(ROOT, "vendor", "kg-ssot", "tools"), os.path.join(dst, "vendor", "kg-ssot", "tools"))
+    os.symlink(os.path.join(KIT, "tools"), os.path.join(dst, "vendor", "kg-ssot", "tools"))
     os.symlink(os.path.join(ROOT, ".claude", "validation"), os.path.join(dst, ".claude", "validation"))
     return tm
 
@@ -1593,7 +1597,7 @@ def store_layout(tm, vendor, own):
         shutil.copytree(os.path.abspath(os.path.join(tm, "..", "..", "..")), repo, symlinks=True)
     else:
         build_tree(repo)
-    kit = os.path.join(ROOT, "vendor", "kg-ssot")
+    kit = KIT
     if not vendor:
         os.unlink(os.path.join(repo, "vendor", "kg-ssot", "tools"))
     if own == "product":
