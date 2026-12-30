@@ -22,7 +22,7 @@
 # FIXA:
 #   · as cercas que o tsv não descreve: .claude/hooks/ .claude/settings.json .claude/settings.local.json
 #     docs/evolution/federation/members.yaml .github/workflows/ .githooks/ ops/review/ ops/sudoers/
-#     ops/moat-targets.tsv (o próprio tsv)
+#     ops/moat-targets.tsv (o próprio tsv) ops/cycle-full-paths.txt (o que exige o ciclo completo, SAC-1719)
 #   · .claude/validation/ INTEIRO: o que o lint barra é guarda (inclui act-signature-check.sh, a catraca da
 #     REGRA 117, review-artifact-check.sh, o único que compara reviewed_diff_sha256 com o diff, e review-verdict.sh)
 #   · a SENSITIVE_PATHS antiga do review-mode-decide.sh, somada: ops/update-* ops/deploy-* ops/mcp-*
@@ -71,6 +71,7 @@ FIXED_PATTERNS=(
   'ops/review/'
   'ops/sudoers/'
   'ops/moat-targets.tsv'
+  'ops/cycle-full-paths.txt'
   '.claude/validation/'
   'ops/update-*'
   'ops/deploy-*'

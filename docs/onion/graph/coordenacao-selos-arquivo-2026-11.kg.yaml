@@ -1177,6 +1177,42 @@ nodes:
       locator: "pergunta com opções feita às 13:19:30 UTC e respondida às 13:24:08 UTC de 2026-12-24"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-24"
       locality: "pessoa"
+  - id: D_MERGE_LOCAL_PROOF_WHEN_BILLING_LOCKED_1230
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-30"
+    verified_against: "decisão do maestro em 2026-12-30, por pergunta com opções (/meta:decide): escolhida «Vale a de 29/11»"
+    label: "Com a conta do GitHub travada por cobrança, o pré-voo local carimbado no head substitui o CI verde: a sessão do core mescla também PR de guarda com leitura isolada, e só o que _word_only_hits acusa fica com o maestro"
+    narrative: "Selado por /meta:decide em 2026-12-30: escolhida «Vale a de 29/11»; descartadas: «Lista curta (3A)» · «Como hoje (3B)». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-1719"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-30: «Com o GitHub sem crédito, quais PRs do core eu mesclo sozinho?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-30"
+      locality: "pessoa"
+  - id: D_CORE_CYCLE_FOUR_STAGES_1230
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-30"
+    verified_against: "decisão do maestro em 2026-12-30, por pergunta com opções (/meta:decide): escolhida «1A»"
+    label: "No core o ciclo tem quatro etapas (card com critério, trabalho, leitura independente e PR); o completo fica para trava, segredo, dado e ato sem volta. Depois de 20 PRs mede-se de novo, e volta atrás se passar mais defeito"
+    narrative: "Selado por /meta:decide em 2026-12-30: escolhida «1A»; descartadas: «Manter as nove etapas». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-1719"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-30: «O ciclo do core pode ter quatro etapas?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-30"
+      locality: "pessoa"
 edges:
   - from: D_ISOLATION_ROUND3_CURATION_WRITES_CASES_1116
     to: D_COORD_SQLITE_EM_PROJECT_VEREDITO_1103
@@ -1376,3 +1412,9 @@ edges:
   - from: D_CHAT_HUB_ONE_CLICK_OUTSIDE_ISOLATION_1224
     to: D_CHAT_HUB_NO_PUSH_UNTIL_HELPER_1224
     edge_type: SUPERSEDES
+  - from: D_MERGE_LOCAL_PROOF_WHEN_BILLING_LOCKED_1230
+    to: D_SESSION_AUTONOMY_GUARD_MERGE_1129
+    edge_type: TRACES_TO
+  - from: D_CORE_CYCLE_FOUR_STAGES_1230
+    to: D_SESSION_AUTONOMY_GUARD_MERGE_1129
+    edge_type: TRACES_TO

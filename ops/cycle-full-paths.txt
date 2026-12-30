@@ -1,0 +1,68 @@
+# O que exige o ciclo COMPLETO no core (SAC-1719, decisão 1A do maestro, 2026-12-30): trava, segredo, dado e ato sem volta.
+# O resto vai pelo caminho leve. NÃO é a lista de guardas do merge (ops/review/guard-paths.sh), que é mais larga.
+# Um padrão por linha: «/» no fim é prefixo, «*» casa qualquer trecho, o resto é exato. Ilegível, vazio ou inválido: tudo exige.
+ops/cycle-full-paths.txt
+# Trava e instrução
+CLAUDE.md
+.claude/hooks/
+.claude/settings*.json
+.claude/rules/
+.claude/adopter-guard.tsv
+.claude/utils/approval/
+.claude/utils/adopt/
+.githooks/
+.github/
+ops/moat-targets.tsv
+ops/github-ruleset-main.json
+ops/review/
+ops/sudoers/
+docs/evolution/federation/members.yaml
+# Os juízes que barram
+.claude/validation/lint-artifacts.sh
+.claude/validation/engineer-cycle.sh
+.claude/validation/cycle-classify.sh
+.claude/validation/review-verdict.sh
+.claude/validation/projection-safety.sh
+.claude/validation/onion-regen-lib.sh
+.claude/validation/door-leak-scan.sh
+ops/testing/preflight-run.sh
+.claude/validation/*-check.sh
+ops/kg-*-ci.sh
+# Merge, fechamento e publicação
+ops/pr-merge-verified.sh
+ops/pr-finalize.sh
+ops/merge-serial.sh
+ops/postmerge-writer.sh
+.claude/utils/orchestration/golden-baton.sh
+ops/publish-door.sh
+ops/materialize-door.sh
+ops/apply-ruleset-main.sh
+# Segredo, confiança e dado
+.claude/utils/task-manager/env-check.sh
+.claude/utils/trust/
+.claude/utils/guardrails/
+.claude/utils/federation-transport/
+.claude/utils/de-identification/
+ops/kg-ssot-trust/
+ops/bridge-auth/
+ops/gpg-*
+ops/*backup*
+ops/linear-archive.sh
+# Ato fora do repo (os de ato, deploy e relogio do ops/moat-targets.tsv; a bancada confere que nenhum falta)
+ops/a2a-*-live.sh
+ops/baton-pulse-timer.sh
+ops/bridge-*.sh
+ops/caddy-site-secrets.sh
+ops/chat-runner.sh
+ops/delegated-ops.sh
+ops/deploy-site.sh
+ops/docker-engine-migrate.sh
+ops/egress-uid-fence.sh
+ops/install-caddy-config.sh
+ops/migrate-python-service.sh
+ops/pulse-share-*.sh
+ops/*-service.sh
+ops/slack-persona.sh
+ops/ufw-*
+ops/update-*
+ops/workspace-adopt-sync.sh
