@@ -54962,9 +54962,9 @@ STUB
       export STUB_RESIDUE=$'---\nelenxo: true\nelenxo_isolado: '"${BL_ISO:-true}"$'\nverdict: FIXED\nreviewed_diff_sha256: '"$(printf x | sha256sum | cut -c1-64)"$'\nreviewed_code_sha256: '"${BL_CODE-${code}}"$'\n---'
       cd "${wt}" && bash "${mx}/ops/pr-merge-verified.sh" 842 2>&1 )" || true; }
   _bl_merged() { _bl; grep -q '^pr merge' "${sb}/log"; }
-  _bl_ok() { _bl_merged && grep -q '^pr merge.*--admin --match-head-commit '"${hd}" "${sb}/log" && sed '/^pr merge/,$d' "${sb}/log" | grep -q 'conta do GitHub travada'; }
+  _bl_ok() { _bl_merged && grep -q '^pr merge.*--admin --match-head-commit '"${hd}" "${sb}/log" && grep -q 'conta do GitHub travada' <<< "$(sed '/^pr merge/,$d' "${sb}/log")"; }
   _bl_guard() { export BL_CORE=1; BL_FILE=.claude/hooks/x.sh _bl_merged; local r=$?; unset BL_CORE
-    [ "${r}" = 0 ] && sed '/^pr merge/,$d' "${sb}/log" | grep -q 'onion-autonomous-guard-merge' && grep -q 'guarda tocada | .claude/hooks/x.sh' "${sb}/log"; }
+    [ "${r}" = 0 ] && grep -q 'onion-autonomous-guard-merge' <<< "$(sed '/^pr merge/,$d' "${sb}/log")" && grep -q 'guarda tocada | .claude/hooks/x.sh' "${sb}/log"; }
   _bl_guard_no_iso() { ! BL_FILE=.claude/hooks/x.sh BL_ISO=false _bl_merged; }
   _bl_no_word() { ! BL_FILE=.claude/adopter-guard.tsv _bl_merged; }
   _bl_no_real() { ! BL_ANN="${msg}"$'\nProcess completed with exit code 1.' _bl_merged; }
