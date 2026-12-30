@@ -13788,7 +13788,9 @@ EOF
     cp "${d}/proj/.claude/utils/federation-transport/a2a-invite.sh" "${d}/scratch/renomeado.sh"
     printf '#!/usr/bin/env bash\n# lembrete: o a2a-invite.sh create só pelo wrapper\nls -la /var/www/onion-landing\n' > "${d}/scratch/so-leitura.sh"
   fi
-  [ "${_bh_ok}" = 1 ] && cp "${d}/proj/ops/bridge-hardening.sh" "${d}/scratch/bh-copia.sh"
+  # a cópia do wrapper do drop-in, reduzida pelo mesmo motivo das vizinhas: desde a SAC-1709 a cópia inteira fecha antes,
+  # por outro caminho (função que desloca os argumentos), e o caso não provaria mais a regra da CÓPIA
+  [ "${_bh_ok}" = 1 ] && printf '#!/usr/bin/env bash\nNAME=bridge-hardening\nU=/etc/systemd/system/onion-vps-bridge.service.d/30-integrity.conf\na=(install -m 0644 drop.conf)\n"${a[@]}" "$U"\n' > "${d}/scratch/bh-copia.sh"
   # a cópia do wrapper do runner reduzida ao que só a regra da CÓPIA pega: escreve por ARRAY (o juiz não segue array —
   # teto declarado) e o nome do wrapper no código; a cópia inteira fecha antes por outro caminho (sudo com opção de runtime)
   [ "${_cr_ok}" = 1 ] && printf '#!/usr/bin/env bash\nNAME=chat-runner\nU=/etc/systemd/system/onion-chat@.service\na=(install -m 0644 unit.service)\n"${a[@]}" "$U"\n' > "${d}/scratch/cr-copia.sh"
