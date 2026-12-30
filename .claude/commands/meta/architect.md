@@ -71,7 +71,8 @@ próximo passo. Item vencido ou em saída com prazo passado é **aviso à dona**
      pelo «como conferir» e relate a ele o que foi reprovado, a cura e a prova. Não pergunte de novo, salvo se a cura muda
      a escolha dele ou pede segredo, mudança de trava, deploy ou ato sem volta.
    - **Ele ainda não escolheu**: a pergunta, pelo [`/meta:decide`](decide.md), leva a primeira linha do parecer e a cura ao
-     lado da recomendação. A cura só se executa depois da resposta. Discordância nunca é resolvida em silêncio.
+     lado da recomendação. Se ele aceitar a cura, siga o caso acima. Antes da resposta só roda a cura que é medir e não
+     muda nada: o resultado volta ao Arquiteto. Discordância nunca é resolvida em silêncio.
 5. **Depois da resposta**, a sessão dona do repo grava o item no registro (anel, dona, evidência) e roda o conferidor.
 
 ## O que este comando NÃO faz

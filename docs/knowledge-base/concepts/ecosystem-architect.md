@@ -112,7 +112,8 @@ cura conhecida, ele escreve «Cura: não achei», com o que tentou, e a sessão 
 
 Se a cura é escolher outra opção, o parecer diz qual, e a pergunta vai ao maestro.
 
-Depois do parecer, quando o maestro já escolheu (se ainda não, a cura vai junto da pergunta e espera a resposta):
+Depois do parecer, quando o maestro já escolheu (se ainda não, a cura vai junto da pergunta e espera a resposta; só a que
+é medir e não muda nada roda antes, e o resultado volta ao Arquiteto):
 
 1. **A sessão que pediu** (no ecossistema Onion, o core) manda a cura à sessão dona do repo, no mesmo turno.
 2. **A dona** executa, ou chama quem execute ([um dono por repo](one-owner-orchestrated-writers.md)). Se recusar, diz o
