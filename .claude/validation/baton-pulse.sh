@@ -264,7 +264,7 @@
 #   mede como mais uma raiz, com a dona «não identificada», viva ou não; ligar o id à sessão fica para depois.
 #   ENTRADAS (KG-vps-954, 2026-12-29): a mesma varredura conta arquivos e pastas, hardlink repetido incluso, porque apagar custa por
 #   entrada e não por byte: a partida da VPS ficou 23min52 presa limpando o /tmp. Soma rascunhos das sessões vivas, <raiz>/s/* e sobras. Ficam
-#   fora, e o texto diz: rascunho por projeto de sessão morta, sobra com menos de 6 h, pasta de outro prefixo e arquivo solto. BATON_ENTRIES_LIMIT=250000, PROVISÓRIO e sem linha de base (o
+#   fora, e o texto diz: rascunho por projeto de sessão morta, sobra com menos de 6 h, pasta de outro prefixo, outra pasta da raiz (ex.: bash-edit-diff) e arquivo solto. BATON_ENTRIES_LIMIT=250000, PROVISÓRIO e sem linha de base (o
 #   /tmp daquele dia se perdeu): perto de 30 cópias do core, com 6,7 mil arquivos cada. Cache sem a contagem se mede de novo.
 #   Teto do que dá para medir: atividade é escrita no transcript ou prompt; uma sessão que só espera um processo
 #   longo em primeiro plano escreve no transcript ao voltar, então sai ociosa enquanto espera (o harness diz busy e
@@ -903,7 +903,9 @@ def fresh(): return {'loose': 0, 'ents': 0, 'units': [], 'dirs': [], 'ok': True}
 for sid in sorted(sids) if projects is not None else (): walk(SESS.setdefault(sid, fresh()), [(os.path.join(p, sid), k) for p, k in projects])
 # <raiz>/s/<id>: a barra na chave não colide com id de sessão
 anon = os.path.join(root, 's')
-try: ANON = [(e.name, e.is_symlink()) for e in os.scandir(anon) if e.is_symlink() or e.is_dir(follow_symlinks=False)] if projects is not None else []
+if os.path.islink(anon): out('gap', 'anon', f'{anon} é link: não se segue')
+# s/<id inteiro da sessão> já entrou na conta dela, com «s» como projeto
+try: ANON = [(e.name, e.is_symlink()) for e in os.scandir(anon) if (e.is_symlink() or e.is_dir(follow_symlinks=False)) and e.name not in sids] if projects is not None and not os.path.islink(anon) else []
 except FileNotFoundError: ANON = []
 except OSError as e: ANON = []; out('gap', 'anon', f'{anon} ilegível: {e.strerror}')
 for name, linked in sorted(ANON): walk(SESS.setdefault('s/' + name, fresh()), [(os.path.join(anon, name), linked)])
@@ -3152,10 +3154,10 @@ ENT = [x for _, x in SCR_LIVE if x] + list(LEFTO.values()); ent_n = sum(x['c'] f
 ent_measured = left_measured and (scr_measured or 'noroot' in sz_gaps)
 ent_ok = ent_measured and 'anon' not in sz_gaps and all(x['ok'] for x in ENT) and ('noroot' in sz_gaps or all(x for _, x in SCR_LIVE))
 def enttxt(): return ('' if ent_ok else 'pelo menos ') + f'{ent_n} entradas (arquivos e pastas) em rascunhos e sobras (limite {ent_lim:.0f}, provisório)'
-def entline(): return (f'ENTRIES_OVER {left_root}: {enttxt()} · fora da conta: rascunho por projeto de sessão morta, sobra com menos de 6 h, pasta de outro prefixo e arquivo solto'
+def entline(): return (f'ENTRIES_OVER {left_root}: {enttxt()} · fora da conta: rascunho por projeto de sessão morta, sobra com menos de 6 h, pasta de outro prefixo, outra pasta da raiz de rascunhos e arquivo solto'
                        ' · efeito: a limpeza do /tmp na partida custa por entrada e segura os serviços · cura: cada sessão apaga o que criou; ninguém apaga pasta alheia (o pulso não apaga)')
 def scrline(s, x): return (f'SCRATCH_OVER sessão dona {stag(s)} · {szn(x)} (limite {scr_lim / 1024:.1f} GiB) · {x["path"]}' + (f' (a maior de {x["dirs"]} pastas dela)' if x['dirs'] > 1 else '')
-                           + f' · {szage(x)} · cura: a dona apaga as cópias que criou e não usa mais; ninguém apaga pasta alheia (o pulso não apaga)')
+                           + f' · {szage(x)} · cura: ' + ('dona não identificada: confira de quem é o id antes de apagar' if s['sid'].startswith('s/') else 'a dona apaga as cópias que criou e não usa mais') + '; ninguém apaga pasta alheia (o pulso não apaga)')
 def leftparts(): return ' · '.join(f'{k}*: {x["all"]} pasta(s), ' + (szn(x) if x['ok'] or x['n'] else 'tamanho NÃO MEDIDO') + (f', a mais velha com {(now - x["old"]) / 86400:.1f} d, {szage(x)}' if x['all'] else '') for k, x in LEFTO.items())
 def leftline(): return (f'LEFTOVER_OVER sobras de bancada em {left_root}: {"" if left_ok else "pelo menos "}{left_n / 1024:.1f} GiB (limite {left_lim / 1024:.1f} GiB) · {leftparts()}'
                         ' · dona: o nome da pasta não diz · cura: cada sessão apaga as que a bancada dela deixou; ninguém apaga pasta alheia (o pulso não apaga)')

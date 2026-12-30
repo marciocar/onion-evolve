@@ -440,11 +440,12 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   sobras, porque a limpeza da partida custa por entrada e não por byte (em 2026-12-29 ela segurou a VPS por 23min52). A partir de
   `BATON_ENTRIES_LIMIT` (250000, só dígitos, provisório, sem linha de base) sai `ENTRIES_OVER`, com a mesma histerese de 80%, em «Carga», no
   `--tsv` (kind `tmp_entries`) e no `--quiet`. **Fora da conta**: rascunho por projeto de sessão morta, sobra com menos de 6 h, pasta de
-  outro prefixo, arquivo solto `tmp.*` e a própria pasta da sessão. Duas versões da batida na mesma máquina, a antiga e esta,
+  outro prefixo, outra pasta da raiz de rascunhos (ex.: `bash-edit-diff`, 734 entradas em 2026-12-29), arquivo solto `tmp.*` e a
+  própria pasta da sessão. Duas versões da batida na mesma máquina, a antiga e esta,
   descartam o cache uma da outra e medem tudo de novo a cada vez.
 - **Rascunho sem dona identificada (KG-vps-954).** O harness novo grava em `/tmp/claude-<uid>/s/<id>/scratchpad`, e o id não diz
   a sessão. Cada `s/*` se mede como mais uma raiz, no tamanho e na contagem, viva ou não, e o aviso sai com a dona «não
-  identificada». Se `s/` ou algo dentro não se lê, é lacuna, nunca «OK». Ligar o id à sessão fica para depois.
+  identificada». Se `s/` é link ou não se lê, ou algo dentro não se lê, é lacuna, nunca «OK». Ligar o id à sessão fica para depois.
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 

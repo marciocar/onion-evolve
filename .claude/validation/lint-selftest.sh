@@ -79858,6 +79858,9 @@ BP_CP
   _bp_sz13() { local a; _bp_szmk; mv "${SZD}/scr/projA/sid-cp-sess" "${SZD}/away"; rm -rf "${SZD}/scr/projB/sid-cp-sess"; ln -s "${SZD}/away" "${SZD}/scr/projA/sid-cp-sess"; a="$(SZ_LIM=100 _bpsz "$1" --tsv)"
     BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"; grep -q "^scratch${T}sid-cp-sess${T}UNMEASURED${T}" <<< "${a}" && grep -q "^gap${T}.*rascunhos NÃO MEDIDOS por inteiro" <<< "${a}"; }
   _bpcase "(sz13) pasta de sessão que é link é lacuna, nunca «OK 0 MiB»" "        if linked or not stat.S_ISDIR(st.st_mode): r['ok'] = False; continue" "        if linked or not stat.S_ISDIR(st.st_mode): continue" _bp_sz13
+  # (sz13b) projeto que é link: a pasta da sessão lá dentro é de verdade, e só a marca do link a segura
+  _bp_sz13b() { local a; _bp_szmk; mv "${SZD}/scr/projB" "${SZD}/away"; ln -s "${SZD}/away" "${SZD}/scr/projB"; a="$(SZ_LIM=100 _bpsz "$1" --tsv)"; BP_WHY="$(grep '^scratch' <<< "${a}" | tr '\t' ' ')"; grep -q "^scratch${T}sid-cp-sess${T}PARTIAL${T}" <<< "${a}"; }
+  _bpcase "(sz13b) projeto que é link não se segue, e sai como lacuna" "        if linked or not stat.S_ISDIR" "        if not stat.S_ISDIR" _bp_sz13b
   # (sz14) cache envenenado: a entrada cai e se mede de novo, com rc 0
   _bp_szbad() { local a k rc=0; _bp_szmk; k="${SZD}/scr/projA/sid-cp-sess/scratchpad/copy"; mkdir -p "${SZD}/st"
     if [ "$2" = deep ]; then python3 -c 'print("[" * 200000)' > "${SZD}/st/scratch-size.json"; else printf '{"%s": %s}' "${k}" "$2" > "${SZD}/st/scratch-size.json"; fi
@@ -79930,7 +79933,7 @@ BP_CP
   # (en9) rascunho em <raiz>/s/<id>/scratchpad, sem dona no nome: conta no tamanho e nas entradas (12 + scratchpad, big, f e 3 = 18)
   _bp_anonmk() { local i; _bp_enmk; mkdir -p "${SZD}/scr/s/123456789012/scratchpad/big"; head -c 3000000 /dev/zero > "${SZD}/scr/s/123456789012/scratchpad/big/f"; for i in 1 2 3; do : > "${SZD}/scr/s/123456789012/scratchpad/big/${i}"; done; }
   _bp_en9() { local a; _bp_anonmk; a="$(SZ_LIM=2 BATON_ENTRIES_LIMIT=18 _bpsz "$1" --tsv)"; BP_WHY="$(grep -hE '^(tmp_entries|scratch)' <<< "${a}" | cut -c1-300 | tr '\t\n' ' |')"
-    grep -q "^scratch${T}s/123456789012${T}OVER${T}-${T}0${T}3${T}${SZD}/scr/s/123456789012${T}SCRATCH_OVER sessão dona não identificada" <<< "${a}" && grep -q "^tmp_entries${T}.*${T}OVER${T}-${T}${T}18${T}" <<< "${a}" && grep -q "^scratch${T}sid-cp-sess${T}OK${T}" <<< "${a}"; }
+    grep -q "^scratch${T}s/123456789012${T}OVER${T}-${T}0${T}3${T}${SZD}/scr/s/123456789012${T}SCRATCH_OVER sessão dona não identificada.* · cura: dona não identificada: confira de quem é o id antes de apagar; ninguém apaga" <<< "${a}" && grep -q "^tmp_entries${T}.*${T}OVER${T}-${T}${T}18${T}" <<< "${a}" && grep -q "^scratch${T}sid-cp-sess${T}OK${T}" <<< "${a}"; }
   _bpcase "(en9) o rascunho sem dona no nome se mede, no tamanho e nas entradas (KG-vps-954)" "for name, linked in sorted(ANON):" "for name, linked in []:" _bp_en9
   # (en10) censo morto: o aviso da pasta sem dona fica e o sha não muda; apagada a pasta, o aviso sai
   _bp_en10() { local a b c; _bp_anonmk; a="$(SZ_LIM=2 _bpsz "$1" --tsv)"; mkdir -p "${SZD}/bin"; printf '#!/bin/bash\nexit 1\n' > "${SZD}/bin/ionice"; chmod +x "${SZD}/bin/ionice"; b="$(SZ_LIM=2 PATH="${SZD}/bin:${PATH}" _bpsz "$1" --tsv)"
@@ -79938,6 +79941,22 @@ BP_CP
     [ -n "$(_bp_szsha "${a}")" ] && [ "$(_bp_szsha "${a}")" = "$(_bp_szsha "${b}")" ] && [ "$(_bp_szsha "${b}")" != "$(_bp_szsha "${c}")" ] && ! grep -q 's/123456789012' "${SZD}/st/scratch-alert.json"; }
   _bpcase "(en10) censo morto não tira o aviso da pasta sem dona" "k.startswith('s/') and not anon_measured" "k.startswith('s/') and False" _bp_en10
   _bpcase "(en10b) a pasta sem dona apagada leva o aviso dela" " and not k.startswith('s/'))}" ")}" _bp_en10
+  _bpcase "(en10c) o aviso da pasta sem dona manda conferir o id, e não apagar" "if s['sid'].startswith('s/') else" "if False else" _bp_en9
+  # (en12) sessão viva que o censo não mediu (aqui, id que não vira caminho): as entradas são piso
+  _bp_en12() { local a; _bp_enmk; sed 's/sid-cp-sess/sid.cp.sess/g' "${sb}/peers-cp.json" > "${SZD}/odd.json"; a="$(EN_LIM=100 _bpen "$1" --tsv --peers "${SZD}/odd.json")"; _bp_enrow "${a}"; grep -q "^scratch${T}sid.cp.sess${T}UNMEASURED${T}" <<< "${a}" && grep -q "^tmp_entries${T}.*${T}PARTIAL${T}.*pelo menos 6 entradas" <<< "${a}"; }
+  _bpcase "(en12) sessão viva fora do censo deixa as entradas em «pelo menos»" " and ('noroot' in sz_gaps or all(x for _, x in SCR_LIVE))" "" _bp_en12
+  # (en13) aviso provado há mais de 14 dias, sem medida nova: fica, batida após batida
+  _bp_en13() { local a; _bp_enmk; mkdir -p "${SZD}/bin" "${SZD}/st"; printf '#!/bin/bash\nexit 1\n' > "${SZD}/bin/ionice"; chmod +x "${SZD}/bin/ionice"; printf '{"/entries": [%s, "ENTRIES_OVER velho"]}' "$((NOW - 15 * 86400))" > "${SZD}/st/scratch-alert.json"
+    PATH="${SZD}/bin:${PATH}" _bpen "$1" --tsv > /dev/null; a="$(PATH="${SZD}/bin:${PATH}" _bpen "$1" --tsv)"; _bp_enrow "${a}"; grep -q "^tmp_entries${T}.*${T}OVER${T}.*ENTRIES_OVER velho · aviso mantido" <<< "${a}"; }
+  _bpcase "(en13) o aviso de entradas não vence por idade sem medida que prove a saída" "{'/left', '/entries'}" "{'/left'}" _bp_en13
+  # (en14) s/<id inteiro da sessão viva> é da sessão, e conta uma vez: 12 + scratchpad, big e f = 15
+  _bp_en14() { local a; _bp_enmk; mkdir -p "${SZD}/scr/s/sid-cp-sess/scratchpad/big"; : > "${SZD}/scr/s/sid-cp-sess/scratchpad/big/f"; a="$(EN_LIM=100 _bpen "$1" --tsv)"; _bp_enrow "${a}"; grep -q "^tmp_entries${T}.*${T}OK${T}-${T}${T}15${T}" <<< "${a}" && ! grep -q "^scratch${T}s/" <<< "${a}"; }
+  _bpcase "(en14) a pasta s/ com o id inteiro da sessão não conta duas vezes" " and e.name not in sids]" "]" _bp_en14
+  # (en15) s/ que é link: não se segue, e as entradas viram piso
+  _bp_en15() { local a; _bp_anonmk; mv "${SZD}/scr/s" "${SZD}/away"; ln -s "${SZD}/away" "${SZD}/scr/s"; a="$(EN_LIM=100 _bpen "$1" --tsv)"; BP_WHY="$(grep -hE '^(tmp_entries|gap)' <<< "${a}" | cut -c1-200 | tr '\t\n' ' |')"
+    grep -q "^tmp_entries${T}.*${T}PARTIAL${T}.*pelo menos 12 entradas" <<< "${a}" && grep -q "^gap${T}.*NÃO MEDIDOS (.*/s é link: não se segue)" <<< "${a}"; }
+  _bpcase "(en15) a pasta s/ que é link não se segue" "projects is not None and not os.path.islink(anon) else []" "projects is not None else []" _bp_en15
+  _bpcase "(en15b) a pasta s/ que é link sai como lacuna dita" "if os.path.islink(anon): out(" "if False: out(" _bp_en15
   if [ "$(id -u)" = 0 ]; then record_skip "baton-pulse: (en11) rascunho ilegível (root lê a pasta sem permissão)"
   else
     _bp_en11() { local a; _bp_anonmk; chmod 000 "${SZD}/scr/s"; a="$(EN_LIM=100 _bpen "$1" --tsv)"; chmod 700 "${SZD}/scr/s"; BP_WHY="$(grep -hE '^(tmp_entries|gap)' <<< "${a}" | cut -c1-200 | tr '\t\n' ' |')"
@@ -79947,6 +79966,9 @@ BP_CP
       grep -q "^tmp_entries${T}.*${T}PARTIAL${T}.*pelo menos 6 entradas" <<< "${a}"; }
     _bpcase "(en11) a pasta s/ ilegível nunca dá «OK» nas entradas" "ent_measured and 'anon' not in sz_gaps and " "ent_measured and " _bp_en11c
     _bpcase "(en11b) a pasta s/ ilegível sai como lacuna dita" "if 'anon' in sz_gaps: gaps.append(" "if False: gaps.append(" _bp_en11
+    # (en11d) s/ que deixa de se ler depois do aviso: ele fica, dito «mantido»
+    _bp_en11d() { local a; _bp_anonmk; SZ_LIM=2 _bpsz "$1" --tsv > /dev/null; chmod 000 "${SZD}/scr/s"; a="$(SZ_LIM=2 _bpsz "$1" --tsv)"; chmod 700 "${SZD}/scr/s"; BP_WHY="$(grep '^scratch' <<< "${a}" | cut -c1-200 | tr '\t\n' ' |')"; grep -q "^scratch${T}s/123456789012${T}OVER${T}.*aviso mantido" <<< "${a}"; }
+    _bpcase "(en11d) s/ ilegível não tira o aviso provado da pasta sem dona" "anon_measured = scr_measured and 'anon' not in sz_gaps" "anon_measured = scr_measured" _bp_en11d
     _bp_en5b() { local a; _bp_enmk; chmod 000 "${SZD}/scr"; a="$(EN_LIM=100 _bpen "$1" --tsv)"; chmod 700 "${SZD}/scr"; _bp_enrow "${a}"; grep -q "^tmp_entries${T}-${T}UNMEASURED${T}" <<< "${a}"; }
     _bpcase "(en5b) raiz de rascunhos ilegível não dá «OK» nem piso" "ent_measured = left_measured and (scr_measured or 'noroot' in sz_gaps)" "ent_measured = left_measured" _bp_en5b
   fi
