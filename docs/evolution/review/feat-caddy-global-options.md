@@ -2,7 +2,8 @@
 branch: feat/caddy-global-options
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: f1794e33d5f587a481bfab72db381bbafd280611f4efd1367e1f8c6b799fb396
+reviewed_code_sha256: 9e91c34f344089c5ed729851bd47c94836e242e61f6d7dd316b7cb389a259f48
 reviewed_head: 4cfc388c4f26a649f2c9440ebdcdaf89d7d62d70
 findings_total: 3
 findings_real: 3
