@@ -22,7 +22,7 @@ Bem-vindo ao sistema Onion v3.0! Este guia vai te ajudar a começar rapidamente 
 | Ferramenta | Versão mínima | Verificar |
 |-----------|---------------|-----------|
 | **Claude Code** | v0.43+ | `claude --version` |
-| **Node.js** | v22+ (recomendada: v22.24.0) | `node --version` |
+| **Node.js** | v22.20+ (recomendada: v22.24.0) | `node --version` |
 | **Git** | v2.30+ | `git --version` |
 
 ```bash
@@ -32,7 +32,7 @@ git --version    # git version 2.30.x ou superior
 ```
 
 #### Checklist de pré-requisitos
-- [ ] **Node.js v22+** instalado (recomendada: v22.24.0)
+- [ ] **Node.js v22.20+** instalado (recomendada: v22.24.0)
 - [ ] Claude Code instalado e configurado
 - [ ] Git inicializado no projeto
 - [ ] Pasta `.claude/` presente no projeto
