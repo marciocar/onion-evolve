@@ -439,9 +439,14 @@ Três partes, todas no `baton-pulse.sh`, todas de nível 0 (medem e informam; ni
   `BATON_SCRATCH_BUDGET_S` (25), `BATON_SCRATCH_TTL_S` (21600), `BATON_SCRATCH_LIMIT_MB` (5134), `BATON_LEFTOVER_LIMIT_MB`
   (5327; limite que não é número maior que 0 sai rc 2) e, na bancada, `BATON_SCRATCH_WAIT`.
 - **Entradas a apagar no /tmp (KG-vps-954).** A mesma varredura conta arquivos e pastas dos rascunhos das sessões vivas e das
-  sobras, porque a limpeza da partida custa por entrada e não por byte (em 2026-12-29 ela segurou a VPS por 23min52). Acima de
-  `BATON_ENTRIES_LIMIT` (250000, provisório, sem linha de base) sai `ENTRIES_OVER`, com a mesma histerese de 80%, em «Carga», no
-  `--tsv` (kind `tmp_entries`) e no `--quiet`. Pasta de sessão morta e sobra com menos de 6 h ficam fora da conta, e o aviso diz.
+  sobras, porque a limpeza da partida custa por entrada e não por byte (em 2026-12-29 ela segurou a VPS por 23min52). A partir de
+  `BATON_ENTRIES_LIMIT` (250000, só dígitos, provisório, sem linha de base) sai `ENTRIES_OVER`, com a mesma histerese de 80%, em «Carga», no
+  `--tsv` (kind `tmp_entries`) e no `--quiet`. **Fora da conta**: rascunho por projeto de sessão morta, sobra com menos de 6 h, pasta de
+  outro prefixo, arquivo solto `tmp.*` e a própria pasta da sessão. Duas versões da batida na mesma máquina, a antiga e esta,
+  descartam o cache uma da outra e medem tudo de novo a cada vez.
+- **Rascunho sem dona identificada (KG-vps-954).** O harness novo grava em `/tmp/claude-<uid>/s/<id>/scratchpad`, e o id não diz
+  a sessão. Cada `s/*` se mede como mais uma raiz, no tamanho e na contagem, viva ou não, e o aviso sai com a dona «não
+  identificada». Se `s/` ou algo dentro não se lê, é lacuna, nunca «OK». Ligar o id à sessão fica para depois.
 
 ## Peça 4 (orquestração faseada): ausente por desenho
 
