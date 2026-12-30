@@ -54944,8 +54944,19 @@ STUB
   local wt="${sb}/wt" mx="${sb}/mx" hd msg='The job was not started because your account is locked due to a billing issue.'
   local G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
   "${G[@]}" init -q -b main "${wt}"; mkdir -p "${wt}/.claude/validation"
-  echo '[ ! -e "$(git rev-parse --git-common-dir)/lint-red" ]' > "${wt}/.claude/validation/lint-artifacts.sh"   # o lint da branch, dublê
-  "${G[@]}" -C "${wt}" add .claude; "${G[@]}" -C "${wt}" commit -q -m base; "${G[@]}" -C "${wt}" checkout -q -b feat/x
+  # o lint da branch, dublê: só passa com o python3 do venv da casa no PATH
+  echo '[ ! -e "$(git rev-parse --git-common-dir)/lint-red" ] && [ "$(command -v python3)" = "'"${sb}"'/home/.venvs/onion-core/bin/python3" ]' > "${wt}/.claude/validation/lint-artifacts.sh"
+  mkdir -p "${wt}/vendor/kg-ssot/tools" "${wt}/ops/testing" "${wt}/docs/onion/metrics" "${sb}/home/.venvs/onion-core/bin"
+  echo 'onion-bench-pin==9.9.9' > "${wt}/vendor/kg-ssot/tools/requirements.txt"; echo 'echo x' > "${wt}/ops/testing/preflight-families.sh"
+  echo '{}' > "${wt}/.claude/a.jsonl"; echo '{}' > "${wt}/docs/onion/metrics/a.jsonl"
+  # o python do venv, dublê: o de verdade, com a versão do pino lida do arquivo ao lado
+  cat > "${sb}/home/.venvs/onion-core/bin/python3" <<PYSTUB
+#!/usr/bin/env bash
+[ "\$2" = - ] || exec $(command -v python3) "\$@"
+{ echo 'from importlib import metadata as _m; _m.version = lambda n: "'"\$(cat "${sb}/home/ver")"'"'; cat; } | exec $(command -v python3) "\$@"
+PYSTUB
+  chmod +x "${sb}/home/.venvs/onion-core/bin/python3"
+  "${G[@]}" -C "${wt}" add .; "${G[@]}" -C "${wt}" commit -q -m base; "${G[@]}" -C "${wt}" checkout -q -b feat/x
   echo a > "${wt}/a"; "${G[@]}" -C "${wt}" add a; "${G[@]}" -C "${wt}" commit -qm a
   hd="$(git -C "${wt}" rev-parse HEAD)"
   local code; code="$(cd "${wt}" && . "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" && onion_codehash docs/evolution/review/feat-x.md)"
@@ -54963,8 +54974,10 @@ STUB
     [ "${BL_LINT:-0}" = 0 ] || : > "${wt}/.git/lint-red"
     printf '%s' "${BL_RULESET:-$(< "${REPO_ROOT}/ops/github-ruleset-main.json")}" > "${mx}/ops/github-ruleset-main.json"
     git -C "${mx}" add -A; "${G[@]}" -C "${mx}" commit -q --allow-empty -m tip
-    local tip; tip="$(git -C "${mx}" rev-parse HEAD)"; [ -z "${BL_PRCOPY:-}" ] || echo '# cópia do PR' >> "${mx}/${BL_PRCOPY}"
-    _BO="$( export PATH="${sb}/bin:${PATH}" STUB_STATE="${sb}/merged.stamp" STUB_LOG="${sb}/log" STUB_HEAD="${hd}" STUB_SLUG="${BL_SLUG:-marciocar/onion-evolve}"
+    local tip; tip="$(git -C "${mx}" rev-parse HEAD)"; echo "${BL_VER:-9.9.9}" > "${sb}/home/ver"
+    # no .json, só linha em branco: o arquivo segue legível, e quem recusa é a comparação com a ponta
+    case "${BL_PRCOPY:-}" in '') ;; *.json) echo >> "${mx}/${BL_PRCOPY}" ;; *) echo '# cópia do PR' >> "${mx}/${BL_PRCOPY}" ;; esac
+    _BO="$( export HOME="${sb}/home" PATH="${sb}/bin:${PATH}" STUB_STATE="${sb}/merged.stamp" STUB_LOG="${sb}/log" STUB_HEAD="${hd}" STUB_SLUG="${BL_SLUG:-marciocar/onion-evolve}"
       export STUB_FILES="${BL_FILE:-src/app.py}"$'\n'docs/evolution/review/feat-x.md STUB_ANN="${msg}" STUB_ANN_1="${BL_ANN-${msg}}" STUB_ANN_3="${BL_ANN3:-${msg}}" STUB_VERDICT=FAILURE STUB_COMMENT_FAIL="${BL_CFAIL:-0}" STUB_ANN_P2="${BL_ANN_P2:-}" STUB_ANN_FAIL="${BL_ANN_FAIL:-0}" BL_TIP="${BL_TIP-${tip}}"
       export STUB_RUNS="${BL_LINTNAME:-lint-onion-artifacts}"$'\tcompleted\tfailure\nselftest-gate\tcompleted\tfailure\nselftest\tcompleted\tskipped\nonion-review-verdict\tcompleted\tfailure'"${BL_RUN:+$'\n'${BL_RUN}$'\tcompleted\tfailure'}"
       export STUB_CHECKS=$'selftest-gate\tfail\t2s\nselftest\tskipping\t0\nonion-review-verdict\tfail\t2s'
@@ -54984,8 +54997,8 @@ STUB
   _bl_no_iso() { ! BL_ISO=false _bl_merged; }
   _bl_no_code() { ! BL_CODE="$(printf y | sha256sum | cut -c1-64)" _bl_merged && ! BL_CODE='' _bl_merged; }
   _bl_no_core() { ! BL_SLUG=o/r _bl_merged; }
-  _bl_no_prcopy() { local f; for f in ops/pr-merge-verified.sh ops/review/guard-paths.sh ops/testing/preflight-run.sh .claude/validation/onion-regen-lib.sh; do
-      ! BL_PRCOPY="${f}" _bl_merged && grep -q "${f} em .* não é o da ponta" <<< "${_BO}" || return 1; done; ! BL_PRCOPY=ops/github-ruleset-main.json _bl_merged; }
+  _bl_no_prcopy() { local f; for f in ops/pr-merge-verified.sh ops/review/guard-paths.sh ops/testing/preflight-run.sh .claude/validation/onion-regen-lib.sh ops/github-ruleset-main.json; do
+      ! BL_PRCOPY="${f}" _bl_merged && grep -q "${f} em .* não é o da ponta" <<< "${_BO}" || return 1; done; }
   _bl_no_tip() { ! BL_TIP='' _bl_merged; }
   _bl_no_partial() { ! BL_OVER=scene _bl_merged && grep -q 'ONION_SELFTEST_FULL=1' <<< "${_BO}"; }
   _bl_no_missing() { ! BL_LINTNAME=lint _bl_merged; }
@@ -54993,6 +55006,8 @@ STUB
   _bl_no_rules() { ! BL_RULESET="$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); d["rules"].append({"type":"pull_request"}); print(json.dumps(d))' "${REPO_ROOT}/ops/github-ruleset-main.json")" _bl_merged; }
   _bl_no_lint() { ! BL_LINT=1 _bl_merged; }
   _bl_no_dirty() { echo x > "${wt}/novo"; ! _bl_merged; local r=$?; rm -f "${wt}/novo"; return "${r}"; }
+  _bl_telemetry() { echo '{"n":1}' | tee -a "${wt}/.claude/a.jsonl" >> "${wt}/docs/onion/metrics/a.jsonl"; _bl_merged; local r=$?; git -C "${wt}" checkout -q -- .; return "${r}"; }
+  _bl_no_pins() { ! BL_VER=9.9.8 _bl_merged && grep -q 'onion-bench-pin 9.9.8 (pino 9.9.9)' <<< "${_BO}"; }
   _bl_no_wt() { git -C "${wt}" checkout -q --detach; ! _bl_merged; local r=$?; git -C "${wt}" checkout -q feat/x; return "${r}"; }
   _bl_no_ahead() { "${G[@]}" -C "${wt}" commit -q --allow-empty -m b; ! _bl_merged; local r=$?; git -C "${wt}" reset -q --hard "${hd}"; return "${r}"; }
   _bl_no_page2() { ! BL_ANN_P2='Process completed with exit code 1.' _bl_merged; }
@@ -55027,6 +55042,11 @@ p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").w
   _blcase "lint vermelho na worktree da branch barra" _bl_no_lint '|| { _BILLING_WHY="o lint reprovou' '|| true || { _BILLING_WHY="o lint reprovou'
   _blcase "worktree suja barra" _bl_no_dirty '&& [ -z "${_out}" ] \
     || { _BILLING_WHY="a worktree' '|| { _BILLING_WHY="a worktree'
+  _blcase "telemetria dos hooks não é sujeira" _bl_telemetry " -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' 2>&1" ' 2>&1'
+  _blcase "o lint roda com o Python da casa" _bl_ok '&& PATH="${_pp}${PATH}" bash .claude/validation/lint-artifacts.sh' '&& bash .claude/validation/lint-artifacts.sh'
+  _blcase "lib fora do pino barra, com pacote, achado e esperado" _bl_no_pins '--families-only 2>&1)" \
+    || {' '--families-only 2>&1)" \
+    || true || {'
   _blcase "sem worktree local da branch barra" _bl_no_wt '[ -n "${_w}" ] || { _BILLING_WHY' '_w="${_w:-${PWD}}"; true || { _BILLING_WHY'
   _blcase "worktree fora do head barra" _bl_no_ahead '[ "$(git -C "${_w}" rev-parse HEAD 2>/dev/null)" = "${HEAD_SHA}" ]' 'true'
   _blcase "anotação da 2ª página conta" _bl_no_page2 'annotations?per_page=100" --paginate' 'annotations?per_page=100"'
@@ -55036,7 +55056,7 @@ p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").w
   _blcase "PR da exceção: recusa mesmo com --maestro, e diz por onde se mescla" _bl_word_text 'nem com --maestro; ele se mescla' 'peça a palavra; ele se mescla'
   _blcase "registro que falha aborta o merge" _bl_no_reg '|| die "não consegui REGISTRAR no PR #${PR} o merge com a conta travada' '|| say "não consegui REGISTRAR no PR #${PR} o merge com a conta travada'
 
-  unset -f _md _bl _bl_merged _bl_ok _bl_guard _bl_guard_no_iso _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _bl_no_prcopy _bl_no_tip _bl_no_partial _bl_no_missing _bl_no_required _bl_no_rules _bl_no_lint _bl_no_dirty _bl_no_wt _bl_no_ahead _bl_no_page2 _bl_no_annread _bl_no_total _bl_no_other _bl_word_text _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
+  unset -f _md _bl _bl_merged _bl_ok _bl_guard _bl_guard_no_iso _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_code _bl_no_core _bl_no_reg _bl_no_prcopy _bl_no_tip _bl_no_partial _bl_no_missing _bl_no_required _bl_no_rules _bl_no_lint _bl_no_dirty _bl_telemetry _bl_no_pins _bl_no_wt _bl_no_ahead _bl_no_page2 _bl_no_annread _bl_no_total _bl_no_other _bl_word_text _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
   rm -rf "${sb}"
 }
 

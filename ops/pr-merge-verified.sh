@@ -2226,7 +2226,7 @@ _BILLING_MSG='The job was not started because your account is locked due to a bi
 _BILLING=""; _BILLING_WHY=""; _BILLING_STAMP=""; _BILLING_GUARD=""
 _billing_ok() { [ -n "${_BILLING}" ] && grep -qxF -- "$1" <<< "${_BILLING}"; }
 _billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING_WHY diz o que faltou
-  local _core="${_PMV_CORE_SLUG}" _all _id _name _ann _names="" _out _rc=0 _w _rules _tip _f _n
+  local _core="${_PMV_CORE_SLUG}" _all _id _name _ann _names="" _out _rc=0 _w _rules _tip _f _n _pp
   [ "$(_slug_norm "${OWNER_REPO}")" = "${_core}" ] && { [ "${#REPO_ARG[@]}" -lt 2 ] || [ "$(_slug_norm "${REPO_ARG[1]}")" = "${_core}" ]; } \
     || { _BILLING_WHY="só vale no core"; return 1; }
   [ "${SKIP_CI}" -eq 0 ] || { _BILLING_WHY="o head julgado não é o do PR"; return 1; }
@@ -2272,13 +2272,15 @@ for x in r:
     [ -n "${_n}" ] && grep -qxF -- "${_n}" <<< "$(cut -f1 <<< "${head_runs}")" \
       || { _BILLING_WHY="o check exigido ${_n:-(o ruleset não lista nenhum)} não existe no head"; return 1; }
   done <<< "$(sed 1d <<< "${_rules}")"
-  # na worktree da branch, limpa e no head: o --stamped desconta o resíduo pelo nome da branch, e o lint lê o disco
+  # na worktree da branch, limpa (fora a telemetria dos hooks) e no head: o --stamped desconta o resíduo pelo nome da branch, e o lint lê o disco
   _w="$(_wt_of_branch "${HEAD_REF}")"
   [ -n "${_w}" ] || { _BILLING_WHY="sem worktree local da branch ${HEAD_REF}, onde o lint roda"; return 1; }
   [ "$(git -C "${_w}" rev-parse HEAD 2>/dev/null)" = "${HEAD_SHA}" ] || { _BILLING_WHY="a worktree ${_w} não está no head ${HEAD_SHA:0:8}"; return 1; }
-  _out="$(git -C "${_w}" status --porcelain --untracked-files=normal 2>&1)" && [ -z "${_out}" ] \
+  _out="$(git -C "${_w}" status --porcelain --untracked-files=normal -- . ':(exclude,glob).claude/*.jsonl' ':(exclude,glob)docs/onion/metrics/*.jsonl' 2>&1)" && [ -z "${_out}" ] \
     || { _BILLING_WHY="a worktree ${_w} não está limpa: ${_out:0:200}"; return 1; }
-  _BILLING_STAMP="$(cd "${_w}" && bash "${_SKIP_HERE}/testing/preflight-run.sh" --stamped "${HEAD_SHA}" 2>&1)" \
+  # o pré-voo e o lint rodam com o Python da casa (os pinos do CI), não com o do PATH fixo deste script
+  _pp="${HOME}/.venvs/onion-core/bin:"; [ -x "${_pp%:}/python3" ] || _pp=""
+  _BILLING_STAMP="$(cd "${_w}" && PATH="${_pp}${PATH}" bash "${_SKIP_HERE}/testing/preflight-run.sh" --stamped "${HEAD_SHA}" 2>&1)" \
     || { _BILLING_WHY="sem pré-voo verde no head: ${_BILLING_STAMP:0:400}"; return 1; }
   [[ "${_BILLING_STAMP}" != *PARCIAL* ]] \
     || { _BILLING_WHY="o pré-voo do head é PARCIAL, e sem CI ninguém roda o resto: rode ONION_SELFTEST_FULL=1 bash ops/testing/preflight-run.sh na worktree da branch (${_BILLING_STAMP:0:300})"; return 1; }
@@ -2287,9 +2289,15 @@ for x in r:
   _out="$(cd "${_w}" && . "${_SKIP_HERE}/../.claude/validation/onion-regen-lib.sh" >/dev/null 2>&1 && onion_codehash_at "${_IR_REL}" "${HEAD_SHA}" "${HEAD_REF}" 2>/dev/null)" || _out=""
   [ -n "${_out}" ] && [ "${_out}" = "${_IR_CODE}" ] \
     || { _BILLING_WHY="o código do head não é o revisado, ou não medi (resíduo ${_IR_CODE:0:12}, head ${_out:0:12})"; return 1; }
+  # as libs são as dos pinos? quem confere é o _pins_check do pré-voo; o --families-only passa por ele e não roda bancada.
+  # Sem o arquivo de pinos, ou aninhado, ele sairia 0 sem medir
+  _out="não há vendor/kg-ssot/tools/requirements.txt em ${_w}"
+  [ -f "${_w}/vendor/kg-ssot/tools/requirements.txt" ] \
+    && _out="$(cd "${_w}" && PATH="${_pp}${PATH}" env -u ONION_IN_PREFLIGHT bash "${_SKIP_HERE}/testing/preflight-run.sh" --families-only 2>&1)" \
+    || { _BILLING_WHY="as libs do python3 não são as dos pinos, ou não medi: $(head -2 <<< "${_out}" | paste -sd' ' - | cut -c1-600)"; return 1; }
   # por último, que custa minutos: o carimbo desconta as projeções, e quem as confere no CI é o lint
   say "conta travada: rodando o lint em ${_w} (minutos)"
-  _out="$(cd "${_w}" && bash .claude/validation/lint-artifacts.sh 2>&1)" || { _BILLING_WHY="o lint reprovou em ${_w}: $(tail -4 <<< "${_out}" | paste -sd' ' -)"; return 1; }
+  _out="$(cd "${_w}" && PATH="${_pp}${PATH}" bash .claude/validation/lint-artifacts.sh 2>&1)" || { _BILLING_WHY="o lint reprovou em ${_w}: $(tail -4 <<< "${_out}" | paste -sd' ' -)"; return 1; }
   _BILLING="${_names%$'\n'}"
 }
 # Falhos do head, um por linha — e a dispensa é aplicada NOME A NOME, nunca em bloco.
