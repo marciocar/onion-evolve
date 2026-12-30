@@ -1,31 +1,37 @@
 ---
 branch: chore/toolchain-1230
-pr: pendente
+pr: 2081
 date: 2026-12-30
-reviewed_diff_sha256: e1cd75304948419506338cf3f1c05226c0c3d91abde9d2579090929ed36fad1a
-reviewed_code_sha256: b8cf78c2d7e63fa53edc8391e41772a4630d63b3b4453aada841f97008154e5a
-reviewed_head: e5c0e3a35936deee5fd70d20dc2bb185b7c2aa87
-findings_total: 0
-findings_real: 0
+reviewed_diff_sha256: pendente
+reviewed_head: d16210058af8f04a62dabdfdb7fdc93c7050b650
+findings_total: 4
+findings_real: 4
 findings_blocking: 0
-tokens: 0
-duration_min: 1
-findings_fixed: 0
-verdict: NO_FINDINGS
-elenxo: false
-reviewer: a própria sessão autora; sem leitura isolada
-nota: "quatro linhas com um número de versão; o tamanho da prova segue o do risco"
+tokens: 61535
+duration_min: 3
+findings_fixed: 3
+verdict: FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: leitor isolado (subagente), só leitura
+nota: "três leituras do mesmo leitor: a 1c82a28e, o delta até a f246672b e o delta até a d1621005, todas aprovadas; tokens é o total que o harness informou na última"
 ---
 
-# Passada: `chore/toolchain-1230`
+# Passada adversarial: `chore/toolchain-1230`
 
 ## O que muda
 
-O Node declarado sobe de 22.14.0 para 22.24.0 no `.nvmrc` e nas três citações dos docs. A 22.24.0 é a última da linha 22, com correções de segurança, e é a que já roda no servidor.
+- O Node do repositório sobe de 22.14.0 para 22.24.0 no `.nvmrc`. É a última da linha 22, com correções de segurança, e a que já roda no servidor.
+- Nos guias, o mínimo passa de 22.14.0 para 22.20, o que o `site/package-lock.json` pede, com a 22.24.0 como recomendada.
 
 ## Achados
 
-Nenhum. Fora do histórico, nenhum outro arquivo cita a 22.14.0.
+Nenhum bloqueava.
+
+- **Curado:** a primeira versão exigia a 22.24.0 de quem instala o Onion, sem motivo.
+- **Curado:** a segunda baixava o mínimo para 22, abaixo do que o site pede.
+- **Curado:** este registro dizia que não houve leitura isolada.
+- **Fica, anterior a este PR:** um exemplo em `.claude/agents/development/nodejs-specialist.md` cita Node 20 ou superior.
 
 ## Mutantes
 
@@ -33,5 +39,5 @@ Não se aplica: não há código.
 
 ## Limites declarados
 
-- Sem leitura isolada, pelo tamanho da mudança.
+- O build do site não foi rodado com a 22.24.0.
 - O Python dos serviços em /opt continua na 3.15.2 (KG-vps-974).
