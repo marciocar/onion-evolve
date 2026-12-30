@@ -2,7 +2,8 @@
 branch: docs/architect-cure-rule
 pr: pendente
 date: 2026-12-30
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 917682062ef22ffe219b620ad60f9ba3481965c1c2849432c2afc6f0ab69aa62
+reviewed_code_sha256: f9dc304389c8a90af4beeddf751f94cb13061bce208c1b1be974f7032fd34a7a
 reviewed_head: 95e0b2ec570a2abe4887789af22233b26b8ecb67
 findings_total: 15
 findings_real: 15
