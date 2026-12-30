@@ -41,7 +41,7 @@ Dos menores, seis foram curados: o pré-voo e o lint usam o Python da casa com a
 
 ## Mutantes
 
-Cada condição do merge tem o seu caso e o seu mutante, e todos morrem. A bancada completa deu 15429 casos verdes na árvore `c909b60f0`, sem família de fora.
+As condições do merge têm caso e mutante, e todos os mutantes morrem. Faltam casos para a lista de versões fixadas ausente ou vazia e para o ambiente Python ausente (KG-vps-973). A bancada completa deu 15429 casos verdes na árvore `c909b60f0`, sem família de fora.
 
 ## Limites declarados
 
