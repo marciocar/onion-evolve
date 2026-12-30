@@ -157,7 +157,7 @@ if [ "${STAGED}" = 1 ]; then
     _sx=(); for _e in "${KG_GATE_EXCLUDES[@]}"; do _sx+=(--exclude "${_e}"); done
     _sout="$(mktemp)"
     _grc=0
-    python3 -I "${_KGT}/kg_gate.py" --staged "${_sx[@]}" >"${_sout}" 2>&1 || _grc=$?
+    python3 -I "${_KGT}/kg_gate.py" --staged "${_sx[@]}" >"${_sout}" 2>"${_sout}.err" || _grc=$?
     case "${_grc}" in
       0) : ;;
       1) _sfull="o filtro kg_gate.py --staged acusou o índice (rc 1: ponta externa, MUST do contrato ou carimbo do vendor); a régua da casa julgou o corpus inteiro, com a ponta externa (detalhe do filtro: python3 -I ${_KGT#"${REPO_ROOT}"/}/kg_gate.py --staged ${_sx[*]})"
@@ -176,9 +176,9 @@ if [ "${STAGED}" = 1 ]; then
            fi
          done
          [ -n "${_sdirty}" ] && _sdisk="o filtro kg_gate.py --staged acusou o índice (rc 1) e estes grafos têm o disco diferente do índice: ${_sdirty}— a régua da casa leria o disco, não o que entra no commit; faça o stage (git add) ou reverta o índice e commite de novo" ;;
-      *) _sfail="kg_gate.py --staged saiu rc ${_grc} (vendor anterior à 4.70 ou entrada quebrada): $(head -c 200 "${_sout}" | tr '\t\n' '  ')" ;;
+      *) _sfail="kg_gate.py --staged saiu rc ${_grc} (vendor anterior à 4.70 ou entrada quebrada): $(cat "${_sout}" "${_sout}.err" | tr '\t\n' '  ' | cut -c1-200)" ;;
     esac
-    rm -f "${_sout}"
+    rm -f "${_sout}" "${_sout}.err"
   fi
   if [ -n "${_sfull}" ]; then
     emit SOFT STAGED-RECONFERIDO "." "${_sfull}"
@@ -292,15 +292,18 @@ else
   [ "${FMT}" != "tsv" ] && [ -n "${GRAPHS}" ] && printf '  [kg-integridade] leitor do contrato indisponível (%s): integridade pelo radar próprio, grafo a grafo\n' "${VAL}"
 fi
 
+_rerr="$(mktemp)"
 while IFS= read -r g; do
   [ -n "${g}" ] || continue
   total=$(( total + 1 ))
   # A saída do radar é para o humano; aqui só o EXIT decide. Capturamos a linha da contradição
   # para a mensagem ser acionável (num grafo grande, "o arquivo tem problema" é inacionável).
-  out="$(bash "${RADAR}" "${g}" --integrity 2>&1)"
+  # stderr à parte: o motivo do rc 2 sai por ali, e um aviso não toma o lugar dele nem o da contradição
+  out="$(bash "${RADAR}" "${g}" --integrity 2>"${_rerr}")"
   rc=$?
   if [ "${rc}" -ne 0 ]; then
     detalhe="$(printf '%s\n' "${out}" | grep -E '✗|CONTRADI' | head -2 | tr '\n' ' ' | sed 's/  */ /g')"
+    [ -n "${detalhe}" ] || detalhe="$(tail -n 2 "${_rerr}" | tr '\t\n' '  ' | cut -c1-300)"
     emit HARD CONTRADICAO "${g}" \
       "grafo REPROVA no radar de integridade (exit ${rc}) — reconcilie antes de seguir: ${detalhe:-<sem detalhe; rode: bash .claude/validation/kg-radar.sh ${g} --integrity>}"
     hard=$(( hard + 1 ))
@@ -341,6 +344,7 @@ while IFS= read -r g; do
 #    consumidor repetia `grep -v '/fixtures/'` e o `__fixtures__/` do Vitest ESCAPAVA — 5 grafos
 #    deliberadamente inválidos de um adotante viraram 5 HARD no dia 1 da adoção dele.
 done <<< "${GRAPHS}"
+rm -f "${_rerr}"
 
 if [ "${FMT}" != "tsv" ]; then
   printf '  [kg-integridade] grafos verificados: %s · reprovando: %s\n' "${total}" "${hard}"

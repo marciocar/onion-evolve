@@ -227,6 +227,29 @@ else
   fi
 fi
 
+# ── caminhos de máquina (KG-vps-976, 2026-12-30): o relatório é commitado no alvo ─────────────────────
+# Troca o caminho do alvo, o da fonte e a casa do usuário, seguidos de `/` ou de fim de palavra e
+# precedidos de início de linha ou separador, nunca dentro de URL. TETO: só esses; outro
+# caminho absoluto (ex.: /tmp) passa como veio, e o `git log` da fonte nunca é reescrito.
+_san() {  # <texto>
+  local t="$1" p to e pair m=$'\001'
+  # dentro de URL, a barra depois de `=` ou `:` ganha uma marca, tirada no fim: ali o caminho não se troca
+  t="$(sed -E -e ':u' -e "s#(://[^[:space:]\"'\`)]*[=:])/#\\1${m}/#" -e 'tu' <<< "${t}")" || return 1
+  for pair in "${DEST}=[alvo]" "${_common%/.git}=[alvo]" "${SRC%/}=[fonte]" "$(cd "${SRC}" && pwd -P)=[fonte]" "${HOME:-}=~"; do
+    p="${pair%=*}"; to="${pair##*=}"
+    case "${p}" in /?*) ;; *) continue ;; esac
+    e="$(sed 's/[][\.*^$+?(){}|#]/\\&/g' <<< "${p}")"
+    t="$(sed -E -e ':a' -e "s#(^|[[:space:]\"'(\`=:])${e}(/|\.?([^A-Za-z0-9_.-]|\$))#\1${to}\2#g" -e 'ta' <<< "${t}")" || return 1
+  done
+  printf '%s' "${t//"${m}"/}"
+}
+_sheet="$(sed -n 's/^  planilha: //p' <<< "${PL_OUT}")"   # o caminho inteiro da planilha a revisar sai no terminal
+[ -s "${TMP}/log" ] || NEWS="$(_san "${NEWS}")"
+for _v in AD_TXT RC_OUT PL_OUT PG_LAST VENDOR_LINE GUARD_LINE VERSION_LINE CFG BR; do
+  _t="$(_san "${!_v}")" || { echo "emit-inbound-report: falha ao trocar os caminhos de máquina (nada escrito)" >&2; exit 1; }
+  printf -v "${_v}" '%s' "${_t}"
+done
+
 # ── escrita (arquivo temporário no próprio inbound/ e mv: nunca um relatório pela metade) ─────────────
 [ -n "${BR}" ] || BR="(branch não informada ao emissor)"
 OUT="$(mktemp "${INBOUND}/.inbound-report.XXXXXX")" || usage "não criei arquivo temporário em ${INBOUND}"
@@ -281,6 +304,7 @@ chmod 0644 "${OUT}" 2>/dev/null || true
 mv -f "${OUT}" "${REPORT}" || { rm -f "${OUT}"; echo "emit-inbound-report: falha ao mover para ${REPORT} (nada escrito)" >&2; exit 1; }
 
 echo "relatório escrito: ${REPORT}"
+[ -z "${_sheet}" ] || echo "planilha da migração, a revisar: ${_sheet}"
 for l in "${STOPS[@]+"${STOPS[@]}"}"; do echo "PARE: ${l}" >&2; done
 for l in "${GAPS[@]+"${GAPS[@]}"}"; do echo "NÃO MEDIDO: ${l}" >&2; done
 [ "${#STOPS[@]}" -gt 0 ] && exit 4

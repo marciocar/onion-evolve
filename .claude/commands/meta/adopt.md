@@ -672,6 +672,7 @@ já faz tmp→diff→aplicar (o diff mostra o que muda), e re-carimba `.onion-ve
 
 ## Atualizar um repo adotado (`--update`)
 
+> **Antes de começar, peça a palavra do maestro.** A atualização muda `.claude/settings.json` (hooks, `deny`, modelos), `.claude/adopter-guard.tsv` (o que o alvo não pode editar) e `.claude/.onion-version` (o carimbo). Diga os três a ele, no alvo e no pin desta rodada; sem a palavra dele, não aplique.<br>
 > **⚠️ Forma docs-only:** se o alvo NÃO versiona `.claude/` (verificar: `git -C "$TARGET" ls-tree HEAD -- .claude`
 > vazio + `.claude/` em disco), o fluxo abaixo **não se aplica à superfície de capability** — ele assume
 > `.claude/` tracked (vendor-branch, pin-canário, commit durável). Seguir o 4º modo (3-way por manifest de
@@ -783,7 +784,7 @@ git -C "$SOURCE_ROOT" ls-tree HEAD -- .env.example | grep -q . && manifest+=(.en
   (`DEST="$WORK"`, `OP=update`, `PIN=$NOW`, `BR=$UPDATE_BR`) **com `ONION_DURABLE_VERIFY=1`**: o alvo já tem o gate do Onion, e pular o hook aqui era pular a única checagem local antes do PR. Se o gate recusar (rc=1, saída dele impressa), a mudança fica aplicada e não commitada na branch dedicada — cure e re-rode.
   ⚠️ O bundle `adopted` já NASCE com 1 HARD (`rules/dissect-lens.md`, `papel/SEM-OBJETO`; medido no dogfood da F1, cura na F2): recusa só por HARD pré-existente (compare `remeasure-hard.sh` na integração e no `$WORK`) admite `--no-verify` **declarado no corpo do PR** — calado, nunca. Com o merge pendente o helper roda os hooks sempre; essa conclusão é à mão, na branch dedicada: `git -C "$WORK" add -- <os arquivos do passo> && git -C "$WORK" commit --no-verify --cleanup=strip -F "$(git -C "$WORK" rev-parse --git-path MERGE_MSG)"` (com `core.commentChar=auto`, acrescente `-c core.commentChar='#'` antes do `-C`, como o helper faz). Re-rodar o `--update` com o merge pendente PARA (rc 2) antes de tocar no checkout; a prova de vida do gate (passo 6 do pós-cópia) fica ADIADA enquanto o merge está pendente.
   ⚠️ **PARE com o merge pendente** (qualquer PARE entre o update do helper e este commit, ou o gate recusou): o `MERGE_HEAD` fica no `$WORK` — sem farol, é o checkout do maestro. Ou conclua (cure e re-rode este passo), ou desfaça com `git -C "$WORK" merge --abort`. **Nunca `git checkout <outra-branch>`**: medido, ele sai rc 0, apaga o `MERGE_HEAD` calado e leva o framework stageado para a outra branch, onde viraria um commit de um pai só (o `git switch` recusa). Em caso de conflito de merge (exit 10 acima), este passo roda **após** o maestro resolver e commitar o merge.
-- **Integrar por PR:** push de `$UPDATE_BR` e PR para `$INTEGRATION_BRANCH` com **merge commit** (nunca
+- **Integrar por PR:** push com o nome do ramo por extenso, nunca por variável nem `HEAD` (ex.: `git -C <alvo> push -u origin chore/onion-update-0123456789ab`), e PR para `$INTEGRATION_BRANCH` com **merge commit** (nunca
   rebase/squash: tira a `onion/vendor` da ancestralidade); com worktree irmã, `git -C "$TARGET" worktree remove "$WORK"` depois; e a da fonte, se houver (`$UPDATE_SOURCE_WORKTREE`, no `$CORE_ROOT`). Fonte fora de `equal`: declare-a no relatório.
 - **Tie com a federação:** o `source_commit` do stamp **é** a versão de cada membro (member-version
   awareness — [multi-repo-federation.md](../../../docs/knowledge-base/concepts/multi-repo-federation.md)).

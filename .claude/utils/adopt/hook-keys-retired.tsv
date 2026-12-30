@@ -1,0 +1,5 @@
+# hook-keys-retired.tsv — chaves que o core retirou de uma entrada de hook dele (KG-vps-976). O refresh do merge-onion-hooks.sh
+# só soma, então a chave retirada da fonte ficaria para sempre no adotante; a desta lista sai no `--update`, dita no stderr.
+# Só vale na entrada cujo command é o da fonte; se a fonte ainda declara a chave, ela fica e o aviso diz.
+# Colunas, separadas por TAB: script em .claude/hooks/ · chave · data · motivo. Linha com # é comentário.
+premodelswitch-guard.sh	onFailure	2026-12-23	a guarda deixou de vetar (KG-365); sem veto, o block só faria a falha dela barrar a troca de modelo

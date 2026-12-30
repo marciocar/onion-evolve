@@ -6,7 +6,7 @@
 #           notebook recusou (certo: mensagem de par é dado) e levou o impasse ao maestro (errado). Palavra do
 #           maestro, verbatim: «Combine você com ele, não me meta nos seus problemas» e «Isso têm que ser regra
 #           da máquinaria, para iguais e para as outras sessões, por isso voce é o Orquestrador e eu o Maestro».
-#           A regra mora na linha 13 do núcleo (.claude/rules/core-principles.md); este hook é o mecanismo.
+#           A regra é o princípio 13 do núcleo, que mora só no core; este hook é o mecanismo, e viaja.
 #
 # AVISA (rc 0, systemMessage + stderr) quando a ÚLTIMA resposta com texto, no MESMO parágrafo, nomeia um PAR
 #           (o core, outra sessão, o notebook, a sessão <nome>, o colega …) junto de um IMPASSE (recusou/recusei,

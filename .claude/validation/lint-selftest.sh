@@ -1948,6 +1948,16 @@ _prove_mutation() { # $1=nome $2=arq_intacto $3=arq_mutante $4=rc_caso_no_intact
   fi
   record_pass "$1"
 }
+# _hu_case <nome> <função> <SUT> <cópia mutante> <OLD> <NEW>: a função recebe o caminho do script (KG-vps-976)
+_hu_case() {
+  local ri=1 rm=1
+  "$2" "$3" && ri=0
+  if [ "${ri}" = 0 ]; then record_pass "$1"; else record_fail "$1" "${HU_WHY:-o caso não passou}"; fi
+  OLD="$5" NEW="$6" python3 -c 'import os,sys
+s=open(sys.argv[1],encoding="utf-8").read(); open(sys.argv[2],"w",encoding="utf-8").write(s.replace(os.environ["OLD"],os.environ["NEW"],1))' "$3" "$4"
+  "$2" "$4" && rm=0
+  _prove_mutation "$1 (MUT)" "$3" "$4" "${ri}" "${rm}"
+}
 # ── CONTROLE POSITIVO NO ARRANJO DO MUTANTE (SAC-1002, 2026-12-08) ──────────────────────────────────────────
 # O _prove_mutation cobra o intacto, mas não diz ONDE ele rodou. Quando o mutante vai para uma cópia fora do lugar
 # (tmp, outra árvore), o intacto que rodou no lugar não prova nada sobre a cópia: ela pode morrer por import, caminho
@@ -8251,6 +8261,29 @@ run_durable_commit_selftests() {
     record_pass "durable-commit: (g3) acento e espaco chegam sob LC_ALL=C; nome com colchete e literal (nao forca o x1.md ignorado)"
   else record_fail "durable-commit: (g3) nome dificil" "rc=${_rc}; $(git -C "${d}" ls-tree -r --name-only HEAD -- .claude/kb | tr '\n' ' ')"; fi
   rm -rf "${d}" "${_req}"
+  # (k) o .env.example criado pelo Onion entra no commit; o do dono, não rastreado e diferente do da fonte, fica fora
+  local _src; _src="$(mktemp -d)"; mkdir -p "${_src}/.claude/utils"; cp -r "${helper%/*}" "${_src}/.claude/utils/adopt"; echo 'A=' > "${_src}/.env.example"
+  git -C "${_src}" init -q; git -C "${_src}" add .env.example
+  _dc_ex() {
+    local e t rc=0; for e in 'A=' 'A=do-dono'; do
+      t="$(mktemp -d)"; git -C "${t}" init -q; git -C "${t}" commit -q --allow-empty -m b; mkdir -p "${t}/.claude"; echo x > "${t}/.claude/x"; echo "${e}" > "${t}/.env.example"
+      bash "$1" "${t}" update NEW222 >/dev/null 2>&1 || rc=1
+      if git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null; then [ "${e}${2:-}" = 'A=' ] || rc=1; else [ "${e}${2:-}" != 'A=' ] || rc=1; fi
+      rm -rf "${t}"; done; return "${rc}"; }
+  _hu_case "durable-commit: (k) o .env.example da fonte entra no commit, e o do dono fica fora" _dc_ex "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m.sh" 'cmp -s "${_ex}" "${DEST}/.env.example"' 'true'
+  # (k2) rodado de dentro da casa, a fonte é o próprio alvo: o exemplo do dono não entra por ser igual a ele mesmo
+  _dc_self() {
+    local t rc=0; t="$(mktemp -d)"; git -C "${t}" init -q; git -C "${t}" commit -q --allow-empty -m b
+    mkdir -p "${t}/.claude/utils"; cp -r "${helper%/*}" "${t}/.claude/utils/adopt"; cp "$1" "${t}/.claude/utils/adopt/durable-commit.sh"; echo 'A=do-dono' > "${t}/.env.example"
+    bash "${t}/.claude/utils/adopt/durable-commit.sh" "${t}" update NEW222 >/dev/null 2>&1 || rc=1
+    git -C "${t}" cat-file -e HEAD:.claude/utils/adopt/durable-commit.sh 2>/dev/null || rc=1
+    git -C "${t}" cat-file -e HEAD:.env.example 2>/dev/null && rc=1
+    rm -rf "${t}"; return "${rc}"; }
+  _hu_case "durable-commit: (k2) de dentro da casa, o .env.example do dono fica fora" _dc_self "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m2.sh" $'! [ "${_ex}" -ef "${DEST}/.env.example" ] && cmp -s "${_ex}" "${DEST}/.env.example" \\\n   && git -C "${_ex%/*}" ls-files --error-unmatch -- .env.example' 'true'
+  # (k3) worktree irmã: a fonte tem o mesmo arquivo, igual e NÃO rastreado; é do dono, fica fora
+  _dc_sib() { local rc=0; git -C "${_src}" rm -q --cached .env.example; _dc_ex "$1" sib || rc=1; git -C "${_src}" add .env.example; return "${rc}"; }
+  _hu_case "durable-commit: (k3) exemplo que a fonte não rastreia fica fora, mesmo igual" _dc_sib "${_src}/.claude/utils/adopt/durable-commit.sh" "${_src}/.claude/utils/adopt/durable-m3.sh" 'git -C "${_ex%/*}" ls-files --error-unmatch -- .env.example' 'true'
+  unset -f _dc_ex _dc_self _dc_sib; rm -rf "${_src}"
 
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   # (f) ASSINATURA do adotante no commit (2026-10-06): attribution.commit do settings.json DELE
@@ -9280,7 +9313,20 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
     rm -rf "$w"
     # membro ÚNICO que não consentiu: o motivo é "sem vendor_push: true", nunca "dividido por 1 membros"
     [ "$rc" -eq 0 ] && [ "$rem" = "$old" ] && grep -qF 'onion/vendor remota não empurrada: sem consentimento registrado' <<< "$out" \
-      && grep -qF "não tem vendor_push: true" <<< "$out" && ! grep -qF 'dividido por' <<< "$out"
+      && grep -qF "não tem vendor_push: true" <<< "$out" && ! grep -qF 'dividido por' <<< "$out" \
+      && grep -qF 'onion/vendor remota não tocada nem conferida nesta rodada (sem consentimento registrado' <<< "$out"
+  }
+  # ── (h) OS MOTIVOS SEM REDE: push desligado e sem remoto com o nome esperado, ditos na linha final ──
+  _vpt_case_why() {
+    local w c a ib o1 o2 rc=0; w="$(mktemp -d)"; c="$w/c"; a="$w/a"
+    _vpt_core "$c" 1; ib="$(_vpt_adopter "$a" "$c" "$w/r.git")"; _vpt_core "$c" 2
+    o1="$(ONION_VENDOR_PUSH=0 bash "$1" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" 2>&1)" || rc=1
+    git -C "$a" merge --abort || rc=1   # o 1º update deixa o merge pendente, e o 2º recusaria
+    git -C "$a" remote rename origin outro 2>/dev/null; git -C "$a" config --unset "branch.onion/vendor.remote"; _vpt_core "$c" 3
+    o2="$(bash "$1" update "$a" "$c" "$(_vpt_pin "$c")" "$ib" 2>&1)" || rc=1
+    rm -rf "$w"; HU_WHY="${o1} / ${o2}"
+    [ "$rc" -eq 0 ] && grep -qF 'onion/vendor remota não tocada nem conferida nesta rodada (push desligado).' <<< "$o1" \
+      && grep -qF "onion/vendor remota não tocada nem conferida nesta rodada (sem remoto 'origin')." <<< "$o2"
   }
   # ── (g) CONFERÊNCIA: o remoto aceita o push e desfaz a ref (post-receive) → rc 14, nada mergeado ──
   _vpt_case_verify() {
@@ -9433,6 +9479,7 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
     else record_pass "vendor-push-trailer: ${name} (MUT) — sem ${blk} o caso reprova"; fi
     rm -rf "$m"
   done
+  _hu_case "vendor-push-trailer: (h) push desligado e remoto ausente saem ditos na linha final" _vpt_case_why "$real/vendor-branch.sh" "$real/vendor-branch-h.sh" 'remota ${VREMOTE_WHY}."' '"'
   if _vpt_attack "$real" A5; then
     record_pass "vendor-push-trailer: (A5) remote dividido por dois membros e só um consentiu → recusa"
   else record_fail "vendor-push-trailer: (A5) remote dividido" "empurrou sem saber de qual membro é o clone"; fi
@@ -9451,7 +9498,7 @@ open(sys.argv[4], "w").write(t.replace(a, b))' "${src}/$3" "$anc" "$new" "$1/$3"
   rm -rf "$real"
 
   unset -f _vpt_helpers _vpt_core _vpt_members _vpt_adopter _vpt_pin _vpt_case_push _vpt_case_diverged _vpt_case_from_remote \
-    _vpt_case_no_consent _vpt_case_verify _vpt_attack _vpt_case_norm _vpt_url _vpt_case_slow_registry _vpt_case_pushurl _vpt_case_trailer _vpt_case_no_session
+    _vpt_case_no_consent _vpt_case_why _vpt_case_verify _vpt_attack _vpt_case_norm _vpt_url _vpt_case_slow_registry _vpt_case_pushurl _vpt_case_trailer _vpt_case_no_session
   unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL
   if [ "${_vpt_old_ssh}" = __unset__ ]; then unset GIT_SSH_COMMAND; else export GIT_SSH_COMMAND="${_vpt_old_ssh}"; fi
   if [ "${_vpt_old_variant}" = __unset__ ]; then unset GIT_SSH_VARIANT; else export GIT_SSH_VARIANT="${_vpt_old_variant}"; fi
@@ -25395,6 +25442,17 @@ run_inbound_report_selftests() {
     record_pass "inbound-report: (a) --update com tudo informado → rc 0, seções medidas, diff de hooks do --settings-before, sem <colar"
   else record_fail "inbound-report: (a)" "rc=${rc} arquivo=$([ -f "${f}" ] && echo sim || echo não) saída: ${out:0:200}"; fi
 
+  # (p) o caminho do alvo, o da fonte e a casa do usuário saem trocados; o vizinho de mesmo prefixo fica inteiro
+  t="${d}/p"; _ir_mk "${t}"
+  _ir_paths() { local g; cp "$1" "${d}/stub/paths.sh"; HU_WHY="$(cd "${d}" && TMPDIR="${d}/tmp" HOME=/casa/ana bash "${d}/stub/paths.sh" "${REPO_ROOT}" "${t}" update "${pin}" "${FULL[@]}" --vendor-line "onion/vendor em ${t}/x, ${REPO_ROOT}/y e (/casa/ana/z) ${t}-irmao /casa/anabela /casa/ana /casa/ana x=/casa/ana/k /mnt/casa/ana/w https://h/casa/ana/u?p=/casa/ana/v" 2>&1)"
+    g="$(cat "${t}"/docs/evolution/inbound/*-update-"${pin}".md)"
+    [[ "${g}" == *"onion/vendor em [alvo]/x, [fonte]/y e (~/z) ${t}-irmao /casa/anabela ~ ~ x=~/k /mnt/casa/ana/w https://h/casa/ana/u?p=/casa/ana/v"* ]]; }
+  _hu_case "inbound-report: (p) alvo, fonte e casa do usuário saem trocados, e só eles" _ir_paths "${h}" "${d}/paths-m.sh" '_t="$(_san "${!_v}")"' '_t="${!_v}"'
+  _hu_case "inbound-report: (p2) o caminho vizinho de mesmo prefixo fica inteiro" _ir_paths "${h}" "${d}/paths-m2.sh" '${e}(/|\.?([^A-Za-z0-9_.-]|\$))' '${e}()'
+  _hu_case "inbound-report: (p3) caminho no meio de outro fica inteiro" _ir_paths "${h}" "${d}/paths-m3.sh" '=:])${e}' '=:]|)${e}'
+  _hu_case "inbound-report: (p4) caminho dentro de URL fica inteiro" _ir_paths "${h}" "${d}/paths-m4.sh" '(://[^' '(@@//[^'
+  unset -f _ir_paths
+
   # (a2) --update SEM --settings-before, --vendor-line, --adopter-guard-line e --prev → escrito, rc 3, e cada ausência
   #      é LACUNA nomeada (antes saía rc 0 com «não medido aqui»: passada isolada de 2026-11-24, bloqueante 1)
   t="${d}/a2"; _ir_mk "${t}"; _ir_srun "${t}" update "${pin}" --integration main
@@ -28852,6 +28910,17 @@ run_kg_radar_integrity_selftests() {
     record_pass "kg-integridade: (b) mesmo grafo reconciliado → silêncio (a guarda não reprova sempre)"
   else record_fail "kg-integridade: (b)" "falso-positivo em grafo são: ${out}"; fi
   rm -rf "$d"
+
+  # (r) o rc 2 diz o motivo, com aviso no meio: no radar o motivo sai no stderr, no kg_gate.py --staged no stdout
+  d="$(mktemp -d)"; _mki "$d" sao; mkdir -p "$d/vendor/kg-ssot/tools" "$d/mut/.claude/validation" "$d/mut/.claude/utils"
+  printf '%s\n' 'echo "  ⚠ aviso qualquer"' 'echo "motivo-do-radar" >&2; exit 2' > "$d/.claude/validation/kg-radar.sh"
+  printf 'import sys\nprint("AVISO " * 80, file=sys.stderr, flush=True)\nprint("GATE BROKEN motivo-do-gate")\nsys.exit(2)\n' > "$d/vendor/kg-ssot/tools/kg_gate.py"
+  cp "${helper%/*}/kg-fixture-paths.sh" "$d/mut/.claude/validation/"; cp -r "${REPO_ROOT}/.claude/utils/kg" "$d/mut/.claude/utils/kg"
+  _kgi_radar() { HU_WHY="$(bash "$1" "$d" --format tsv 2>/dev/null || true)"; grep -q 'exit 2.*motivo-do-radar' <<< "${HU_WHY}"; }
+  _kgi_gate() { HU_WHY="$(bash "$1" "$d" --format tsv --staged 2>/dev/null || true)"; grep -q 'saiu rc 2.*motivo-do-gate' <<< "${HU_WHY}"; }
+  _hu_case "kg-integridade: (r1) radar com rc 2: o motivo do stderr chega à mensagem" _kgi_radar "${helper}" "$d/mut/.claude/validation/a.sh" '[ -n "${detalhe}" ] || detalhe=' '[ -n "${detalhe}" ] || true || detalhe='
+  _hu_case "kg-integridade: (r2) kg_gate.py --staged com rc 2: o aviso no stderr não esconde o motivo" _kgi_gate "${helper}" "$d/mut/.claude/validation/b.sh" '2>"${_sout}.err" || _grc' '2>&1 || _grc'
+  unset -f _kgi_radar _kgi_gate; rm -rf "$d"
 
   # (c) contrato TSV — 4 campos separados por TAB, como as irmãs 29/42/45/49. O lint
   #     consome por `IFS=$'\t' read -r sev tag path msg`; formato errado quebra o fan-in.
@@ -53912,6 +53981,22 @@ PY
   if [ -z "${_i3}" ]; then
     record_pass "adopter-shape: (i3) label do dono: só o token do pin antigo muda; verified_against do dono intacto, id com aspas, pin de 7 hex, mesmo pin = nada muda"
   else record_fail "adopter-shape: (i3)" "${_i3}"; fi
+  # (i3b) o nó da semente ganha a data e a narrativa do update, e a rodada seguinte troca a frase em vez de empilhar
+  _i3b() {
+    local _e _g _p _s="framework: onion-evolve\nrole: adopted\nadopted_at: 2026-09-01\nmode: greenfield\nintegration_branch: main\n"; _e="$(mktemp -d "${d}/i3b-XXXXXX")"; _g="${_e}/docs/onion/graph/onion-adoption.kg.yaml"
+    mkdir -p "${_e}/.claude"; printf "${_s}source_commit: aaaaaaaaaaaa\n" > "${_e}/.claude/.onion-version"
+    bash "${REPO_ROOT}/.claude/utils/adopt/seed-adoption-graph.sh" "${_e}" --gate-proven >/dev/null 2>&1 || return 1
+    for _p in bbbbbbbbbbbb:2026-12-01 cccccccccccc:2026-12-30; do
+      printf "${_s}source_commit: ${_p%%:*}\nupdated_at: ${_p#*:}\n" > "${_e}/.claude/.onion-version"; bash "$1" "${_e}" >/dev/null 2>&1 || return 1; done
+    HU_WHY="$(grep 'narrative: "At' "${_g}")"
+    [ "$(grep -c 'Atualizado em' "${_g}")" = 1 ] && grep -qF 'narrative: "Atualizado em 2026-12-30: pin `bbbbbbbbbbbb` para `cccccccccccc`. Atualizar depois com' "${_g}" || return 1
+    # nota do dono entre a frase da máquina e o resto: o update seguinte não a apaga
+    sed -i 's/para `cccccccccccc`\. Atualizar/para `cccccccccccc`. Nota do dono. Atualizar/' "${_g}"
+    printf "${_s}source_commit: dddddddddddd\nupdated_at: 2026-12-31\n" > "${_e}/.claude/.onion-version"; bash "$1" "${_e}" >/dev/null 2>&1 || return 1
+    grep -qF 'pin `dddddddddddd`' "${_g}" && grep -qF 'para `cccccccccccc`. Nota do dono. Atualizar depois com' "${_g}"; }
+  _hu_case "adopter-shape: (i3b) o nó da semente diz a data e o pin de onde e para onde o update foi" _i3b "${_pk}" "${d}/pk-i3b.sh" 'if _nm and cur and' 'if False and'
+  _hu_case "adopter-shape: (i3b2) a nota do dono no meio da narrativa sobrevive ao update" _i3b "${_pk}" "${d}/pk-i3b2.sh" 'pin `[0-9a-f]{7,40}` para `[0-9a-f]{7,40}`\. )?(Atualizar' '[^"]*?\. )?(Atualizar'
+  unset -f _i3b
   # (i4) A FONTE DA VERIFICAÇÃO acompanha o pin (2026-10-18, sinal de um adotante, forma do grafo real dele):
   #      verified_against e provenance (source/locator) que citavam o pin ANTIGO passam a citar o novo; um OUTRO
   #      hash citado como referência fica. MUTANTE: sem a troca, (i4) reprova.
@@ -62703,6 +62788,9 @@ run_task_manager_quota_fallback_selftests() {
   local bench="${REPO_ROOT}/.claude/validation/task-manager-quota-fallback-bench.py"
   [ -f "${bench}" ] && [ -f "${REPO_ROOT}/.claude/utils/task-manager/quota-fallback.py" ] || { record_fail "task-manager-quota-fallback" "bancada ou quota-fallback.py ausente"; return; }
   command -v python3 >/dev/null 2>&1 || { record_skip "task-manager-quota-fallback: python3 ausente"; return; }
+  # sem o kg_store não há armazém local a provar (storeown, storeboth, storeoldrule e os outros): pulo dito, nunca verde
+  [ -f "${REPO_ROOT}/vendor/kg-ssot/tools/kg_store.py" ] || [ -f "${REPO_ROOT}/tools/kg_store.py" ] \
+    || { record_skip "task-manager-quota-fallback: esta casa não tem a kg-ssot (nem vendor/kg-ssot, nem tools/) — nenhum caso rodou"; return; }
   local out rc cases=71 muts=189 last
   if out="$(cd "${REPO_ROOT}" && env -u LINEAR_API_KEY -u LINEAR_TEAM_ID timeout 1200 python3 -I -B "${bench}" "${REPO_ROOT}" 2>&1)"; then rc=0; else rc=$?; fi
   # O juiz da linha final: tudo verde E a contagem no piso. O piso é a lista de hoje (71 casos, 189 mutantes): com o
@@ -66230,6 +66318,40 @@ JSON
   if [[ "${dl}" == *"1 removido(s)"* ]] && [ "$(jq -S . <<< "${again}")" = "$(jq -S . "${d}/after.json")" ]; then
     record_pass "merge-hooks-prune: (d) o --diff do relatório conta 1 removido, e re-merjar não muda nada"
   else record_fail "merge-hooks-prune: (d) relatório/idempotência" "diff=[${dl}]"; fi
+  # (e) a chave da lista sai, dita; a listada que a fonte ainda traz fica; o ajuste da casa e a entrada dela ficam.
+  # (f) o fallbackModel entra se falta e nunca sobrescreve. Lista própria do caso, para não depender da do core.
+  mkdir -p "${d}/mut"; cp "${m}" "${m%/*}/deny-retired-list.sh" "${m%/*}/deny-retired.tsv" "${d}/mut/"
+  printf 'vivo.sh\tonFailure\t2026-12-30\tteste\nvivo.sh\tstatusMessage\t2026-12-30\tteste\n' > "${d}/mut/hook-keys-retired.tsv"
+  cat > "${d}/src/.claude/settings.json" <<'JSON'
+{"fallbackModel":["novo"],"hooks":{"Stop":[{"matcher":"M","hooks":[{"type":"command","command":"bash .claude/hooks/vivo.sh","statusMessage":"s"}]}]}}
+JSON
+  cat > "${d}/tgt/.claude/settings.json" <<'JSON'
+{"fallbackModel":["da-casa"],"hooks":{"Stop":[{"hooks":[{"type":"command","command":"bash .claude/hooks/vivo.sh","timeout":99,"onFailure":"block"}]},
+ {"hooks":[{"type":"command","command":"bash .claude/hooks/meu.sh","onFailure":"block"}]}]}}
+JSON
+  jq -c 'del(.fallbackModel) | .hooks.Stop[0].matcher = "M" | .hooks.Stop[0].hooks[0].statusMessage = "velha"' "${d}/tgt/.claude/settings.json" > "${d}/tgt/.claude/b.json"
+  _mhp_run() { HU_WHY="$(bash "$1" "${d}/src/.claude/settings.json" "${d}/tgt/.claude/$2" 2>"${err}")"; }
+  _mhp_q() { jq -e "[.hooks.Stop[].hooks[]] | (map(select(.command | endswith(\"vivo.sh\")))) as \$v | (map(select(.command | endswith(\"meu.sh\")))) as \$c | $1" <<< "${HU_WHY}" >/dev/null 2>&1; }
+  # o alvo tem a entrada no grupo errado (realocada, settings.json) e no certo (b.json): as duas rotas
+  _mhp_keys() { local t; for t in settings.json b.json; do _mhp_run "$1" "${t}"
+      _mhp_q '($v | length) == 1 and ($v[0] | has("onFailure") | not) and $v[0].statusMessage == "s" and $c[0].onFailure == "block"' \
+        && grep -q 'RETIRADA: chave onFailure' "${err}" || return 1; done
+    grep -q 'AVISO: chave statusMessage na lista de aposentadas e ainda na fonte' "${err}"; }
+  _mhp_own() { local t; for t in settings.json b.json; do _mhp_run "$1" "${t}"; _mhp_q '$v[0].timeout == 99' || return 1; done; }
+  _mhp_fb() { _mhp_run "$1" b.json; [ "$(jq -c .fallbackModel <<< "${HU_WHY}" 2>/dev/null)" = '["novo"]' ] || return 1
+    _mhp_run "$1" settings.json; [ "$(jq -c .fallbackModel <<< "${HU_WHY}" 2>/dev/null)" = '["da-casa"]' ] && grep -q 'fallbackModel do alvo difere.*da-casa.*novo' "${err}"; }
+  local mc="${d}/mut/merge-onion-hooks.sh"
+  _hu_case "merge-hooks-prune: (e1) a chave da lista sai da entrada do Onion, dita; a que a fonte ainda traz e a da casa ficam" _mhp_keys "${mc}" "${d}/mut/e1.sh" 'then del(.[$r.k])' 'then .'
+  _hu_case "merge-hooks-prune: (e2) o timeout que a casa pôs na entrada do Onion fica" _mhp_own "${mc}" "${d}/mut/e2.sh" 'then ($h + $srcmap[$h.command]) else' 'then $srcmap[$h.command] else'
+  # (e3) linha torta (script sem .sh inteiro, chave vazia) avisa e não remove nada
+  _mhp_torn() { local rc=0; cp "${d}/mut/hook-keys-retired.tsv" "${d}/hk.bak"
+    printf 'vivo\tonFailure\t2026-12-30\tx\nvivo.sh\t\t2026-12-30\tx\n' > "${d}/mut/hook-keys-retired.tsv"
+    _mhp_run "$1" b.json; _mhp_q '$v[0].onFailure == "block"' && [ "$(grep -c 'chaves aposentadas está malformada' "${err}")" = 2 ] || rc=1
+    cp "${d}/hk.bak" "${d}/mut/hook-keys-retired.tsv"; return "${rc}"; }
+  _hu_case "merge-hooks-prune: (e3) linha torta da lista de chaves avisa e não remove nada" _mhp_torn "${mc}" "${d}/mut/e3.sh" '|| $1 !~ /^[A-Za-z0-9._-]+\.sh$/ || $2 !~ /^[A-Za-z]+$/' ''
+  _hu_case "merge-hooks-prune: (f1) o fallbackModel entra se falta" _mhp_fb "${mc}" "${d}/mut/f1.sh" '.fallbackModel = $src.fallbackModel' '.'
+  _hu_case "merge-hooks-prune: (f2) o fallbackModel do alvo não é sobrescrito" _mhp_fb "${mc}" "${d}/mut/f2.sh" 'and (.fallbackModel == null)' ''
+  unset -f _mhp_run _mhp_q _mhp_keys _mhp_own _mhp_torn _mhp_fb
   rm -rf "${d}"
 }
 _family run_merge_hooks_prune_selftests

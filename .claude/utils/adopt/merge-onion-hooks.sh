@@ -20,6 +20,8 @@
 #             hooks/X.sh / detector inline). Ausentes são ANEXADOS como grupo
 #             próprio ({matcher?, hooks:[obj]}, com o matcher do grupo de origem); e os PRESENTES
 #             recebem as chaves da fonte por cima (refresh do que é do Onion: onFailure, timeout…).
+#             Da entrada do Onion só sai a chave listada em hook-keys-retired.tsv, dita no stderr (KG-vps-976).
+#             O `fallbackModel` da fonte entra quando o alvo não tem; valor diferente do alvo fica, com aviso.
 #             Hook próprio do alvo (command que a fonte não tem) e chave extra do alvo ficam — EXCETO o
 #             hook que o core APOSENTOU (forma do Onion + script ausente na fonte e no alvo), que é
 #             podado e anunciado no stderr (SAC-145, 2026-10-15; ver o bloco antes do jq).
@@ -166,6 +168,24 @@ while IFS= read -r _c; do
   fi
 done < <(jq -r '[.hooks // {} | .[][]? | .hooks[]? | .command? | select(type == "string")] | unique[]' "${TGT}" 2>/dev/null)
 
+# CHAVE APOSENTADA de entrada do Onion (KG-vps-976, 2026-12-30): só a da lista, e só onde o command é o da fonte.
+_hkeys='[]'
+if [ -f "${_HERE}/hook-keys-retired.tsv" ]; then
+  _hkl="$(awk -F'\t' '/^#/ || /^$/ { next } NF != 4 || /\r$/ || $1 !~ /^[A-Za-z0-9._-]+\.sh$/ || $2 !~ /^[A-Za-z]+$/ { printf "AVISO: linha %d da lista de chaves aposentadas está malformada e foi ignorada.\n", NR > "/dev/stderr"; next } { print $1 "\t" $2 }' "${_HERE}/hook-keys-retired.tsv")"
+  _hkeys="$(jq -nc --arg l "${_hkl}" --slurpfile s "${SRC}" --slurpfile t "${TGT}" '
+    [ $l | split("\n")[] | select(. != "") | split("\t") ] as $list
+    | [ ($t[0].hooks // {}) | to_entries[] | .key as $ev | .value[]?.hooks[]? | select((.command | type) == "string") | . as $h
+        | [ ($s[0].hooks[$ev] // [])[].hooks[]? | select(.command == $h.command) ] as $o | select(($o | length) > 0)
+        | $list[] as $r | select(($h.command | test("\\.claude/hooks/" + ($r[0] | gsub("\\."; "\\.")) + "([^A-Za-z0-9._-]|$)")) and ($h | has($r[1])))
+        | {ev: $ev, c: $h.command, k: $r[1], keep: any($o[]; has($r[1]))} ] | unique')"
+  jq -r '.[] | if .keep then "AVISO: chave \(.k) na lista de aposentadas e ainda na fonte, mantida no alvo (\(.ev)): \(.c)"
+               else "RETIRADA: chave \(.k) aposentada pelo core, removida da entrada (\(.ev)): \(.c)" end' <<< "${_hkeys}" >&2
+else
+  echo "AVISO: lista de chaves aposentadas ausente — nenhuma chave foi retirada." >&2
+fi
+jq -nr --slurpfile s "${SRC}" --slurpfile t "${TGT}" '$s[0].fallbackModel as $a | $t[0].fallbackModel as $b
+  | select($a != null and $b != null and $a != $b) | "AVISO: o fallbackModel do alvo difere do da fonte — preservado o do alvo: \($b | tojson); fonte: \($a | tojson)"' >&2
+
 _retired="$(_retired_json)"
 # regra listada que a fonte ainda traz é contradição do core: fica, e o aviso diz
 while IFS= read -r _r; do
@@ -188,6 +208,7 @@ done < <(jq -r --argjson r "${_retired}" --slurpfile s "${SRC}" '(($s[0].permiss
 
 jq -n \
   --argjson dead "${_dead}" \
+  --argjson hkeys "${_hkeys}" \
   --argjson retired "${_retired}" \
   --slurpfile s "${SRC}" \
   --slurpfile t "${TGT}" '
@@ -233,6 +254,10 @@ jq -n \
          | if ($g.matcher != null) then {matcher: $g.matcher, hooks: [$obj]} else {hooks: [$obj]} end ]) as $missing
     | .hooks[$ev] = (.hooks[$ev] + $missing)
   )
+  | reduce ($hkeys[] | select(.keep | not)) as $r (.; .hooks[$r.ev] |= map(
+      if (.hooks | type) == "array" then .hooks |= map(if .command? == $r.c then del(.[$r.k]) else . end) else . end))
+  # fallbackModel: never-clobber, como a attribution abaixo
+  | if ($src.fallbackModel != null) and (.fallbackModel == null) then .fallbackModel = $src.fallbackModel else . end
   # attribution (a SSOT da assinatura de commit/PR) viaja NEVER-CLOBBER: só entra se o alvo não tem o
   # campo. Até 2026-10-05 este merge levava só hooks, e o pr.md do adotante dizia que a assinatura vinha de
   # um campo que o settings.json dele nunca recebia (sinal de campo de um hub).
