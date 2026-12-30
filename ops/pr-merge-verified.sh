@@ -2214,15 +2214,58 @@ _fallback_guard_gate() {
   say "✓ PR de GUARDA sem revisão válida do CI (${_reason}): resíduo ${_IR_REL} com refutador independente (elenxo_isolado: true), verdict ${_IR_V}, diff ${_IR_H:0:12}"
 }
 _fallback_guard_gate
+# ══ CONTA DO GITHUB TRAVADA POR COBRANÇA (SAC-1719, decisão 2A do maestro, 2026-12-30) ══════════════════════════════
+# Sem crédito, o job nem começa e o check conclui em falha com UMA anotação, a frase abaixo. No core, o PR que não toca
+# guarda segue se: toda falha do head é essa, há pré-voo verde da árvore do head e o resíduo isolado está no PR. Job que
+# rodou e reprovou traz outra anotação («Process completed…»): por isso a frase tem de ser a ÚNICA. O histórico do head
+# conta (filter=all): a falha de verdade seguida de um re-disparo travado, ou pulado, continua barrando.
+_BILLING_MSG='The job was not started because your account is locked due to a billing issue.'
+_BILLING=""; _BILLING_WHY=""; _BILLING_STAMP=""
+_billing_ok() { [ -n "${_BILLING}" ] && grep -qxF -- "$1" <<< "${_BILLING}"; }
+_billing_lock_gate() { # rc 0 = _BILLING traz os checks aceitos; rc 1 = _BILLING_WHY diz o que faltou
+  local _core="${_PMV_CORE_SLUG}" _all _id _name _ann _names="" _out _rc=0 _w _rules
+  [ "$(_slug_norm "${OWNER_REPO}")" = "${_core}" ] && { [ "${#REPO_ARG[@]}" -lt 2 ] || [ "$(_slug_norm "${REPO_ARG[1]}")" = "${_core}" ]; } \
+    || { _BILLING_WHY="só vale no core"; return 1; }
+  [ "${SKIP_CI}" -eq 0 ] || { _BILLING_WHY="o head julgado não é o do PR"; return 1; }
+  _all="$(gh api "repos/${_core}/commits/${HEAD_SHA}/check-runs?filter=all&per_page=100" \
+    --jq '"total\t\(.total_count)", (.check_runs | group_by(.name)[] | select(max_by(.id).conclusion != "success") | .[] | select(.conclusion as $c | ["success","skipped","neutral"] | index($c) | not) | "\(.id)\t\(.name)")' 2>/dev/null)" \
+    || { _BILLING_WHY="não li o histórico de checks do head"; return 1; }
+  _out="$(sed -n 's/^total\t//p' <<< "${_all}")"
+  [[ "${_out}" =~ ^[0-9]+$ ]] && [ "${_out}" -le 100 ] || { _BILLING_WHY="histórico de checks ilegível ou acima de 100 (${_out:-vazio})"; return 1; }
+  while IFS=$'\t' read -r _id _name; do
+    [ "${_id}" != total ] && [ -n "${_name}" ] || continue
+    _ann="$(gh api "repos/${_core}/check-runs/${_id}/annotations" --jq '.[].message' 2>/dev/null)" \
+      || { _BILLING_WHY="não li as anotações de ${_name} (check-run ${_id})"; return 1; }
+    [ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ] \
+      || { _BILLING_WHY="${_name} (check-run ${_id}) não falhou só pela conta travada"; return 1; }
+    _names="${_names}${_name}"$'\n'
+  done <<< "${_all}"
+  [ -n "${_names}" ] || { _BILLING_WHY="nenhuma falha com a anotação da conta travada"; return 1; }
+  _out="$(bash "${_SKIP_HERE}/review/guard-paths.sh" --pr "${PR}" --repo "${_core}" 2>&1)" || _rc=$?
+  [ "${_rc}" -eq 1 ] || { _BILLING_WHY="o PR toca guarda, ou não medi (rc ${_rc}): $(head -3 <<< "${_out}" | paste -sd' ' -)"; return 1; }
+  # a exceção da palavra e a maquinaria da batuta também são trava, e nem todas estão na lista do guard-paths
+  _out="$(_word_only_hits)$(_baton_paths <<< "${_PR_FILES}" | head -3 | paste -sd' ' -)"
+  [ -z "${_out}" ] || { _BILLING_WHY="o PR toca trava que pede a palavra do maestro: ${_out}"; return 1; }
+  # o --admin contorna o ruleset inteiro: só com a regra dos checks sozinha nele, como no caminho sem o CI do head novo
+  _rules="$(python3 -I -c 'import json,sys; print(",".join(r["type"] for r in json.load(open(sys.argv[1],encoding="utf-8"))["rules"]))' "${_SKIP_HERE}/github-ruleset-main.json" 2>/dev/null)"
+  [ "${_rules}" = required_status_checks ] || { _BILLING_WHY="o ruleset tem regra além dos checks, ou não o li (${_rules:-vazio})"; return 1; }
+  # na worktree da branch: o --stamped desconta o resíduo pelo nome da branch em que roda
+  _w="$(_wt_of_branch "${HEAD_REF}")"
+  _BILLING_STAMP="$(cd "${_w:-${_PMV_DIR}}" && bash "${_SKIP_HERE}/testing/preflight-run.sh" --stamped "${HEAD_SHA}" 2>&1)" \
+    || { _BILLING_WHY="sem pré-voo verde no head: ${_BILLING_STAMP:0:400}"; return 1; }
+  _isolated_residue_ok "${_core}" "conta do GitHub travada por cobrança: sem CI, o merge exige a leitura isolada"
+  _BILLING="${_names%$'\n'}"
+}
 # Falhos do head, um por linha — e a dispensa é aplicada NOME A NOME, nunca em bloco.
 _falhos="$(printf '%s\n' "$head_runs" | awk -F'\t' '$3=="failure"||$3=="cancelled"||$3=="timed_out"{print $1}')"
+[ -n "${_falhos}" ] && [ "${#DISPENSA[@]}" -eq 0 ] && { _billing_lock_gate || true; }
 _not_waived=""
 while IFS= read -r _f; do
   [ -n "$_f" ] || continue
-  _dispensado "$_f" || _not_waived="${_not_waived}${_f} "
+  _dispensado "$_f" || _billing_ok "$_f" || _not_waived="${_not_waived}${_f} "
 done <<< "$_falhos"
 [ -n "${_not_waived// /}" ] \
-  && die "check-run do head ${HEAD_SHA:0:8} concluiu em falha e NÃO foi dispensado: ${_not_waived}— merge recusado"
+  && die "check-run do head ${HEAD_SHA:0:8} concluiu em falha e NÃO foi dispensado: ${_not_waived}— merge recusado${_BILLING_WHY:+ (caminho da conta travada: ${_BILLING_WHY})}"
 # Dispensa PREVENTIVA é recusada: só se dispensa o que de fato está falhando agora.
 for _d in "${DISPENSA[@]:-}"; do
   [ -n "$_d" ] || continue
@@ -2232,6 +2275,8 @@ done
 if [ "${#DISPENSA[@]}" -gt 0 ]; then
   say "⚠️  check(s) DISPENSADO(S) por decisão humana: ${DISPENSA[*]}"
   say "    motivo: ${REASON}"
+elif [ -n "${_BILLING}" ]; then
+  say "⚠️  conta do GitHub travada por cobrança: nenhum check falho chegou a rodar ($(paste -sd' ' <<< "${_BILLING}")). Valem o pré-voo do head e o resíduo ${_IR_REL} (${_IR_V})"
 else
   say "✓ check-runs ancorados no head ${HEAD_SHA:0:8}: todos completos, nenhum falho"
 fi
@@ -2253,7 +2298,7 @@ _f2="$(printf '%s\n' "$checks" | awk '$2=="fail"{print $1}')"
 _n2=""
 while IFS= read -r _f; do
   [ -n "$_f" ] || continue
-  _dispensado "$_f" || _n2="${_n2}${_f} "
+  _dispensado "$_f" || _billing_ok "$_f" || _n2="${_n2}${_f} "
 done <<< "$_f2"
 [ -n "${_n2// /}" ] && die "há check FALHO não dispensado: ${_n2}— merge recusado"
 
@@ -2269,6 +2314,8 @@ if [ -z "$verdict" ]; then
 elif [ "$verdict" != "SUCCESS" ] && _dispensado onion-review-verdict; then
   say "⚠️  onion-review-verdict = ${verdict} — DISPENSADO por decisão humana, não aprovado."
   say "    O gate determinístico (lint + bancada) é a cobertura que sobra; a semântica NÃO foi medida."
+elif [ "$verdict" != "SUCCESS" ] && _billing_ok onion-review-verdict; then
+  say "⚠️  onion-review-verdict = ${verdict} pela conta travada: o revisor do CI não rodou; vale a leitura isolada do resíduo."
 elif [ "$verdict" != "SUCCESS" ]; then
   die "onion-review-verdict = ${verdict} — o revisor NÃO aprovou (o 'pass' do onion-review é soft e não vale)"
 elif [ -n "${_REVIEW_PRIOR_REPROVOU}" ]; then
@@ -2374,6 +2421,27 @@ if [ -n "${NO_CI_PROVADO}" ] && [ "${OT_REQUEST}" -eq 0 ]; then   # o pedido nã
   say "✓ modo 'repo sem CI' registrado no PR #${PR}, antes do merge"
 fi
 
+# ── REGISTRO DO MERGE COM A CONTA TRAVADA (SAC-1719) — a mesma precondição ──────────────────────
+if [ -n "${_BILLING}" ] && [ "${OT_REQUEST}" -eq 0 ]; then
+  _reg_bl="$(printf '%s\n' \
+    "## ⚠️ Merge SEM CI: conta do GitHub travada por cobrança" "" \
+    "| | |" "|---|---|" \
+    "| head | \`${HEAD_SHA}\` |" \
+    "| checks que não começaram (anotação lida em cada um) | $(paste -sd' ' <<< "${_BILLING}") |" \
+    "| guarda | nenhuma tocada (\`ops/review/guard-paths.sh\` rc 1) |" \
+    "| pré-voo | $(paste -sd' ' <<< "${_BILLING_STAMP}") |" \
+    "| leitura isolada | \`${_IR_REL}\`, ${_IR_V}, diff \`${_IR_H}\` |" \
+    "| decisão | 2A do maestro, 2026-12-30 (SAC-1719) |" "" \
+    "**O que NÃO foi medido:** o CI." )"
+  for _ex in "conta do GitHub travada" "${HEAD_SHA}" "${_BILLING_STAMP%%$'\n'*}" "${_IR_REL}" "${_IR_H}"; do
+    [ -n "${_ex}" ] && grep -qF -- "${_ex}" <<< "${_reg_bl}" \
+      || die "o corpo do registro da conta travada saiu INCOMPLETO (falta: ${_ex:-prova vazia}) — merge abortado antes de postar."
+  done
+  gh pr comment "$PR" "${REPO_ARG[@]}" --body "${_reg_bl}" >/dev/null 2>&1 \
+    || die "não consegui REGISTRAR no PR #${PR} o merge com a conta travada — merge abortado. O registro é precondição."
+  say "✓ merge com a conta travada registrado no PR #${PR}, antes do merge"
+fi
+
 if [ "${#DISPENSA[@]}" -gt 0 ]; then
   # A NOTA DE AUDITORIA NAO PODE AFIRMAR O QUE NAO MEDIU. Ate 2026-09-20 ela dizia, fixa, "o que
   # este check mediria NAO foi medido" — verdade enquanto o `onion-review-verdict` so reprovava
@@ -2466,7 +2534,7 @@ t0="$(date -u +%s)"
 # curadoria teve de conferir à mão que o CI era do head novo. Agora o forge SEMPRE recebe o head julgado
 # (depois de um auto-rebase, é o head novo cujo CI se esperou, ou o anterior cujo verde vale no caminho
 # rápido) e recusa se ele andou; a recusa é lida pelo ESTADO e pelo head relido adiante, nunca pela prosa.
-# O bypass do ruleset (--admin) continua SÓ no caminho sem o CI do head novo: nos demais o ruleset vale.
+# O bypass do ruleset (--admin) fica SÓ no caminho sem o CI do head novo e no da conta travada (SAC-1719): nos demais o ruleset vale.
 [ -n "${HEAD_SHA}" ] || die "não tenho o head julgado (HEAD_SHA vazio) logo antes do merge — sem ele o forge não pode amarrar o merge ao head que o CI julgou. Nada foi mergeado."
 JUDGED_HEAD="${HEAD_SHA}"
 # «pode rodar»: o PEDIDO nasce aqui, depois de TODOS os gates (CI verde no head julgado), no lugar do merge
@@ -2498,7 +2566,7 @@ if [ -n "${_ORG_OPTIN}" ]; then
   say "✓ registro do merge de organização no PR #${PR}, antes do merge"
 fi
 MERGE_EXTRA=(--match-head-commit "${JUDGED_HEAD}")
-[ "${SKIP_CI}" -eq 1 ] && MERGE_EXTRA=(--admin --match-head-commit "${JUDGED_HEAD}")
+{ [ "${SKIP_CI}" -eq 1 ] || [ -n "${_BILLING}" ]; } && MERGE_EXTRA=(--admin --match-head-commit "${JUDGED_HEAD}")
 # o forge recusou e o head do PR já não é o julgado: um push caiu entre o julgamento e o merge.
 # Lido pelo headRefOid (dado), não pela mensagem do forge. Ilegível = não afirmo que mudou.
 _head_moved_die() {

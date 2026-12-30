@@ -21,6 +21,9 @@
 #               caminho leve: o prefixo `docs:`/`chore:` do assunto é DECLARAÇÃO e não rebaixa diff que toca maquinaria
 #               (sai na razão, para a divergência ficar visível).
 #   empty       nenhum caminho: não há trabalho a classificar.
+#   lista       (SAC-1719) no repo com ops/cycle-full-paths.txt (core-only), important é SÓ o caminho que casa com ela ou com a
+#               lista de guardas do ops/review/guard-paths.sh (core-only); o resto é trivial. Lista ilegível, vazia ou com
+#               padrão inválido, ou guardas que não se leram: tudo important. Sem o arquivo, vale o critério acima.
 #
 # ── A EVIDÊNCIA DO CICLO ────────────────────────────────────────────────────────────────────────
 #   card        id de card (`[A-Z]{2,6}-N`) no assunto, no corpo ou na branch; com provider clickup, também o id nativo na branch.
@@ -95,7 +98,31 @@ def is_doc(p):
     if p.startswith('.kg-ssot/gate/graphs/'): return True
     return p.lower().endswith('.md')
 
-def classify(paths, subject='', body='', branch=''):
+# a lista e quem a lê são sempre important: o PR que as encolhe não se julga por elas (SAC-1719)
+FULL_LIST = 'ops/cycle-full-paths.txt'   # (core-only)
+FULL_SELF = (FULL_LIST, 'ops/review/guard-paths.sh', 'ops/moat-targets.tsv', '.claude/validation/cycle-classify.sh')   # (core-only)
+
+def full_list(root):
+    """(None, '') sem a lista: o critério de sempre · (padrões, '') · ([], motivo) quando não se leu: tudo important."""
+    fp = os.path.join(root, FULL_LIST) if root else ''
+    if not fp or not os.path.lexists(fp): return None, ''
+    try: pats = [l.strip() for l in open(fp, encoding='utf-8') if l.strip() and not l.lstrip().startswith('#')]
+    except (OSError, ValueError) as e: return [], f'{FULL_LIST} ilegível ({type(e).__name__})'
+    if not pats: return [], f'{FULL_LIST} vazio'
+    bad = [p for p in pats if not re.fullmatch(r'[\w.*-][\w./*-]*', p) or '..' in p or not p.strip('*/')]
+    if bad: return [], f'{FULL_LIST} com padrão inválido: {bad[0][:60]}'
+    guard = os.path.join(root, 'ops/review/guard-paths.sh')   # (core-only)
+    try: r = subprocess.run(['bash', guard, '--print-patterns'], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as e: return [], f'a lista de guardas não se leu ({type(e).__name__})'
+    if r.returncode != 0 or not r.stdout.strip(): return [], f'a lista de guardas não se leu (guard-paths rc {r.returncode})'
+    return pats + r.stdout.split('\n') + list(FULL_SELF), ''
+
+def in_full(p, pats):   # a forma do guard-paths: «/» no fim é prefixo, «*» casa até «/», o resto é exato
+    p = p.strip().strip('"')
+    while p.startswith('./'): p = p[2:]
+    return any(re.fullmatch('.*'.join(map(re.escape, q.split('*'))) + ('.*' if q.endswith('/') else ''), p, re.S) for q in pats if q)
+
+def classify(paths, subject='', body='', branch='', root=''):
     paths = [p.strip() for p in paths if p.strip()]
     m = LIGHT.search(body or '')
     # a branch vai em maiúsculas: «feat/sac-589-x» carrega o card SAC-589
@@ -109,10 +136,12 @@ def classify(paths, subject='', body='', branch=''):
     session = 'yes' if SESS_REF.search(body or '') else 'no'
     light = m.group(1).strip()[:120] if m else '-'
     if not paths: return ('empty', 'nenhum caminho tocado', card, session, light)
-    hard = [p for p in paths if not is_doc(p)]
-    if not hard: return ('trivial', f'{len(paths)} caminho(s), todos doc/projeção', card, session, light)
+    full, broken = full_list(root)
+    if broken: return ('important', f'{broken}: tudo é importante', card, session, light)
+    hard = [p for p in paths if (not is_doc(p) if full is None else in_full(p, full))]
+    if not hard: return ('trivial', f'{len(paths)} caminho(s), ' + ('todos doc/projeção' if full is None else f'nenhum em {FULL_LIST} nem na lista de guardas'), card, session, light)
     if m: return ('trivial', f'caminho leve declarado (Trivial: {light}); {len(hard)} caminho(s) de maquinaria/código', card, session, light)
-    why = f'{len(hard)} de {len(paths)} caminho(s) fora de doc/projeção (ex.: {hard[0]})'
+    why = f'{len(hard)} de {len(paths)} caminho(s) ' + ('fora de doc/projeção' if full is None else 'na lista do ciclo completo') + f' (ex.: {hard[0]})'
     if PREFIX.match(subject or ''): why += '; o prefixo docs:/chore: é declaração e não rebaixa'
     return ('important', why, card, session, light)
 
@@ -171,7 +200,7 @@ if mode == 'classify':
     if '--body-file' in opt:
         try: body = open(opt['--body-file'], encoding='utf-8', errors='replace').read()
         except OSError as e: print(f'cycle-classify: corpo ilegível: {e}', file=sys.stderr); sys.exit(2)
-    print(tsv(*classify(sys.stdin.read().splitlines(), opt.get('--subject', ''), body, opt.get('--branch', ''))))
+    print(tsv(*classify(sys.stdin.read().splitlines(), opt.get('--subject', ''), body, opt.get('--branch', ''), git('.', 'rev-parse', '--show-toplevel')[1].strip())))
     sys.exit(0)
 
 # worktree
@@ -208,7 +237,7 @@ _, subj = git(top, 'log', '-1', '--format=%s', f'{mb}..HEAD')
 _, msgs = git(top, 'log', '--format=%B', f'{mb}..HEAD')
 # o caminho leve é declaração NO PR (o corpo que a peça C lê); na worktree não há PR, então a mensagem de commit só
 # serve para achar o card, nunca para rebaixar (achado do refutador: um «Trivial: nada» num commit calava a branch)
-cls, why, _, _, light = classify(sorted(paths), subj.strip(), '', br)
+cls, why, _, _, light = classify(sorted(paths), subj.strip(), '', br, top)
 _, _, card, _, _ = classify([], subj.strip(), msgs, br)
 # sessão: na própria worktree (qualquer sessão com STATE/context) ou no checkout principal citando a branch
 own = sessions_in(top, None)

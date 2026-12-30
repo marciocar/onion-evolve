@@ -1,0 +1,34 @@
+# O que exige o ciclo COMPLETO no core (SAC-1719, decisão 1A do maestro, 2026-12-30). O resto vai pelo caminho leve.
+# Somado à lista de guardas do ops/review/guard-paths.sh, que não se repete aqui. Lido por .claude/validation/cycle-classify.sh.
+# Um padrão por linha: «/» no fim é prefixo, «*» casa qualquer trecho, o resto é exato. Ilegível, vazio ou inválido: tudo exige.
+# Trava e instrução
+CLAUDE.md
+.github/
+.claude/adopter-guard.tsv
+.claude/utils/approval/
+.claude/utils/guardrails/
+ops/github-ruleset-main.json
+ops/kg-*-ci.sh
+# Segredo e credencial
+.env.example
+.gitignore
+.claude/utils/task-manager/env-check.sh
+.claude/utils/federation-transport/
+.claude/utils/trust/
+ops/kg-ssot-trust/
+ops/bridge-auth/
+ops/gpg-*
+ops/pulse-*
+# Dado de pessoa ou de cliente, backup e arquivo
+.claude/utils/de-identification/
+ops/*backup*
+ops/linear-archive.sh
+# Ato que escreve fora do repo ou não tem volta
+.claude/utils/adopt/
+ops/caddy/
+ops/gokapi-*
+ops/postmerge-writer.sh
+ops/registry-pins.sh
+ops/session-*
+ops/ufw-*
+vendor/

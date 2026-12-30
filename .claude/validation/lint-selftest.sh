@@ -54850,25 +54850,29 @@ case "${_args}" in
     # com o SUT correto. A prova independente do SUT (relê o estado e exige MERGED+mergedAt) é
     # justamente o que ele tem de mais forte; um dublê sem estado não consegue exercitá-la.
     if [ -f "${STUB_STATE:-/nonexistent}" ]; then echo "MERGED|$(cat "${STUB_STATE}")"; else echo "OPEN|"; fi ;;
-  *"--json headRefOid"*)        echo "deadbeefcafe0000000000000000000000000000" ;;
-  *"--json headRepository,headRepositoryOwner"*) echo "o/r" ;;
+  *"--json headRefOid"*)        echo "${STUB_HEAD:-deadbeefcafe0000000000000000000000000000}" ;;
+  *"--json headRepository,headRepositoryOwner"*) echo "${STUB_SLUG:-o/r}" ;;
   *"--json headRefName"*)       echo "feat/x" ;;
   # SAC-80: o SUT lê os arquivos do PR antes de tudo (fail-closed se não ler). Aqui o PR não toca
   # .kg.yaml, então a guarda de provenance cala e esta família segue medindo só a dispensa. Nem toca GUARDA (#1652:
   # o guard-paths agora mede de verdade, e PR de guarda recusa dispensa — caso que é da família pr_merge_verified);
   # a lista antiga (ops/pr-merge-verified.sh) era guarda e só passava porque o --pr não lia nada.
-  *"pulls/"*"/files"*)          echo "src/app.py" ;;
+  *"pulls/"*"/files"*)          printf '%s\n' "${STUB_FILES:-src/app.py}" ;;
   # o changed_files do PR (o guard-paths confere a lista contra ele, X2 do #1652): coerente com a lista acima, 1 arquivo
-  *"--jq .changed_files"*)      echo 1 ;;
+  *"--jq .changed_files"*)      grep -c . <<< "${STUB_FILES:-src/app.py}" ;;
+  # conta travada (SAC-1719): a anotação por check-run, o histórico do head (pelo jq de verdade) e o resíduo
+  *check-runs/*/annotations*)   _i="${_args#*check-runs/}"; _v="STUB_ANN_${_i%%/*}"; printf '%s\n' "${!_v-${STUB_ANN-}}" ;;
+  *"filter=all&per_page"*"total_count"*) while [ "$1" != --jq ]; do shift; done; jq -r "$2" <<< "${STUB_ALL}" ;;
+  *"/contents/docs/evolution/review/"*) printf '%s\n' "${STUB_RESIDUE}" ;;
   # strict local (FASE 0 de D_POSTMERGE_PROJECTION_WRITER_2026_10): a base e a distância do head até a ponta
   *"--json baseRefName"*)       echo "main" ;;
   *"/compare/"*)                echo 0 ;;
   *check-runs*)                 printf '%s\n' "${STUB_RUNS}" ;;
   "pr checks"*)                 printf '%s\n' "${STUB_CHECKS}" ;;
   *statusCheckRollup*)          printf '%s\n' "${STUB_VERDICT}" ;;
-  "pr comment"*)                [ "${STUB_COMMENT_FAIL:-0}" = 1 ] && exit 1; echo "comentado" ;;
+  "pr comment"*)                [ "${STUB_COMMENT_FAIL:-0}" = 1 ] && exit 1; [ -z "${STUB_LOG:-}" ] || echo "${_args}" >> "${STUB_LOG}"; echo "comentado" ;;
   "pr merge"*)
-    echo "MERGOU-DE-MENTIRA"
+    echo "MERGOU-DE-MENTIRA"; [ -z "${STUB_LOG:-}" ] || echo "${_args}" >> "${STUB_LOG}"
     [ "${STUB_MERGE_FAIL:-0}" = 1 ] && exit 1
     [ -n "${STUB_STATE:-}" ] && date -u +%Y-%m-%dT%H:%M:%SZ > "${STUB_STATE}"
     exit 0 ;;
@@ -54934,7 +54938,56 @@ STUB
     record_pass "merge-dispensa: (g) sem --dispensa o comportamento antigo é idêntico"
   else record_fail "merge-dispensa: (g)" "o caminho sem dispensa mudou: ${out:0:160}"; fi
 
-  unset -f _md; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
+  # (h) CONTA TRAVADA POR COBRANÇA (SAC-1719): sem flag, o PR comum do core segue só com TODAS as provas. O pré-voo
+  #     (--stamped) e o guard-paths são os de verdade; só o forge é dublê. Um caso por garantia, com o mutante dela.
+  local wt="${sb}/wt" mx="${sb}/mx" hd msg='The job was not started because your account is locked due to a billing issue.'
+  local G=(git -c user.name=bancada -c user.email=bancada@example.invalid -c commit.gpgsign=false)
+  "${G[@]}" init -q -b feat/x "${wt}"; echo a > "${wt}/a"; "${G[@]}" -C "${wt}" add a; "${G[@]}" -C "${wt}" commit -qm a
+  hd="$(git -C "${wt}" rev-parse HEAD)"
+  # a cópia do script com os irmãos que ele lê: o mutante roda no mesmo arranjo do intacto
+  mkdir -p "${mx}/ops/review" "${mx}/ops/testing" "${mx}/.claude/validation"
+  cp "${sut}" "${REPO_ROOT}/ops/github-ruleset-main.json" "${REPO_ROOT}/ops/moat-targets.tsv" "${mx}/ops/"
+  cp "${REPO_ROOT}"/ops/review/*.sh "${mx}/ops/review/"; cp "${REPO_ROOT}/ops/testing/preflight-run.sh" "${mx}/ops/testing/"
+  cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${mx}/.claude/validation/"; cp "${sut}" "${sb}/pmv.orig"
+  _bl() { # roda o caminho com o cenário verde; quem chama troca UMA variável. Deixa _BO (saída) e o log do forge
+    : > "${sb}/log"; rm -f "${sb}/merged.stamp"; [ "${BL_STAMP:-1}" = 1 ] && git -C "${wt}" rev-parse 'HEAD^{tree}' | sed 's/$/ 1 x/' > "${wt}/.git/onion-preflight-ok" || rm -f "${wt}/.git/onion-preflight-ok"
+    _BO="$( export PATH="${sb}/bin:${PATH}" STUB_STATE="${sb}/merged.stamp" STUB_LOG="${sb}/log" STUB_HEAD="${hd}" STUB_SLUG="${BL_SLUG:-marciocar/onion-evolve}"
+      export STUB_FILES="${BL_FILE:-src/app.py}"$'\n'docs/evolution/review/feat-x.md STUB_ANN="${msg}" STUB_ANN_1="${BL_ANN-${msg}}" STUB_ANN_3="${BL_ANN3:-${msg}}" STUB_VERDICT=FAILURE STUB_COMMENT_FAIL="${BL_CFAIL:-0}"
+      export STUB_RUNS=$'lint\tcompleted\tfailure\nselftest\tcompleted\tskipped\nonion-review-verdict\tcompleted\tfailure' STUB_CHECKS=$'lint\tfail\t2s\nselftest\tskipping\t0\nonion-review-verdict\tfail\t2s'
+      export STUB_ALL='{"total_count":4,"check_runs":[{"id":1,"name":"lint","conclusion":"failure"},{"id":2,"name":"onion-review-verdict","conclusion":"failure"},{"id":3,"name":"selftest","conclusion":"'"${BL_OLD:-success}"'"},{"id":4,"name":"selftest","conclusion":"skipped"}]}'
+      export STUB_RESIDUE=$'---\nelenxo: true\nelenxo_isolado: '"${BL_ISO:-true}"$'\nverdict: FIXED\nreviewed_diff_sha256: '"$(printf x | sha256sum | cut -c1-64)"$'\n---'
+      cd "${wt}" && bash "${mx}/ops/pr-merge-verified.sh" 842 2>&1 )" || true; }
+  _bl_merged() { _bl; grep -q '^pr merge' "${sb}/log"; }
+  _bl_ok() { _bl_merged && grep -q '^pr merge.*--admin --match-head-commit '"${hd}" "${sb}/log" && sed '/^pr merge/,$d' "${sb}/log" | grep -q 'conta do GitHub travada'; }
+  _bl_no_guard() { ! BL_FILE=.claude/hooks/x.sh _bl_merged; }
+  _bl_no_word() { ! BL_FILE=.claude/adopter-guard.tsv _bl_merged; }
+  _bl_no_real() { ! BL_ANN="${msg}"$'\nProcess completed with exit code 1.' _bl_merged; }
+  _bl_no_ann() { ! BL_ANN='' _bl_merged; }
+  _bl_no_old() { ! BL_OLD=failure BL_ANN3='Process completed with exit code 1.' _bl_merged; }
+  _bl_no_stamp() { ! BL_STAMP=0 _bl_merged; }
+  _bl_no_iso() { ! BL_ISO=false _bl_merged; }
+  _bl_no_core() { ! BL_SLUG=o/r _bl_merged; }
+  _bl_no_reg() { ! BL_CFAIL=1 _bl_merged; }
+  _blcase() { # <nome> <função> <OLD> <NEW>
+    local rc_i=1 rc_m=1; cp "${sb}/pmv.orig" "${mx}/ops/pr-merge-verified.sh"
+    "$2" && rc_i=0; if [ "${rc_i}" = 0 ]; then record_pass "merge-dispensa: (h) $1"; else record_fail "merge-dispensa: (h) $1" "$(tail -3 <<< "${_BO}" | cut -c1-400)"; fi
+    OLD="$3" NEW="$4" python3 -c 'import os,sys
+p=sys.argv[1]; s=open(p,encoding="utf-8").read(); open(p,"w",encoding="utf-8").write(s.replace(os.environ["OLD"],os.environ["NEW"],1))' "${mx}/ops/pr-merge-verified.sh"
+    "$2" && rc_m=0; _prove_mutation "merge-dispensa: (h) $1 (MUT)" "${sb}/pmv.orig" "${mx}/ops/pr-merge-verified.sh" "${rc_i}" "${rc_m}"; }
+  _blcase "conta travada com todas as provas: registra e mergeia com --admin no head" _bl_ok '|| [ -n "${_BILLING}" ]; } && MERGE_EXTRA' '; } && MERGE_EXTRA'
+  _blcase "PR de guarda é recusado" _bl_no_guard '[ "${_rc}" -eq 1 ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
+  _blcase "trava fora do guard-paths é recusada" _bl_no_word '[ -z "${_out}" ] || { _BILLING_WHY' 'true || { _BILLING_WHY'
+  _blcase "check que rodou e reprovou barra, mesmo com a frase junto" _bl_no_real '[ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ]' 'grep -qF "${_BILLING_MSG}" <<< "${_ann}"'
+  _blcase "falha sem anotação barra" _bl_no_ann '[ "$(sort -u <<< "${_ann}")" = "${_BILLING_MSG}" ]' 'true'
+  _blcase "falha de verdade escondida por re-disparo pulado barra" _bl_no_old 'filter=all&per_page=100" \
+    --jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name)[]' 'filter=all&per_page=100" \
+    --jq '"'"'"total\t\(.total_count)", (.check_runs | group_by(.name) | map([max_by(.id)])[]'
+  _blcase "sem carimbo do pré-voo no head barra" _bl_no_stamp '{ _BILLING_WHY="sem pré-voo verde' 'true || { _BILLING_WHY="sem pré-voo verde'
+  _blcase "resíduo sem leitura isolada barra" _bl_no_iso '  _isolated_residue_ok "${_core}" "conta do' '  _IR_REL=x _IR_V=x _IR_H=x; : "conta do'
+  _blcase "só vale no core" _bl_no_core 'local _core="${_PMV_CORE_SLUG}"' 'local _core="$(_slug_norm "${OWNER_REPO}")"'
+  _blcase "registro que falha aborta o merge" _bl_no_reg '|| die "não consegui REGISTRAR no PR #${PR} o merge com a conta travada' '|| say "não consegui REGISTRAR no PR #${PR} o merge com a conta travada'
+
+  unset -f _md _bl _bl_merged _bl_ok _bl_no_guard _bl_no_word _bl_no_real _bl_no_ann _bl_no_old _bl_no_stamp _bl_no_iso _bl_no_core _bl_no_reg _blcase; unset STUB_RUNS STUB_CHECKS STUB_VERDICT
   rm -rf "${sb}"
 }
 
@@ -81854,7 +81907,8 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     "${fn}" "${k}" && rc_m=0
     _prove_mutation "cycle_classify: ${name} (MUT)" "${k}/${src}.orig" "${k}/${src}" "${rc_i}" "${rc_m}"
   }
-  _cc() { printf '%s\n' "${@:3}" | bash "$1/cycle-classify.sh" classify --subject "$2"; }
+  # de dentro do repo de brinquedo, que não tem a ops/cycle-full-paths.txt do core (SAC-1719)
+  _cc() { ( cd "${sb}/r" && printf '%s\n' "${@:3}" | bash "$1/cycle-classify.sh" classify --subject "$2" ); }
   # (a) só doc e projeção ⇒ trivial
   _cc_a() { local o; o="$(_cc "$1" "feat: x" docs/a.md README.md .kg-ssot/gate/graphs/g.json)"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = trivial ]; }
   _ccase "só doc e projeção é trivial" cycle-classify.sh "    if p.startswith('docs/'): return True" "    if p.startswith('docs/'): return False" _cc_a
@@ -81862,11 +81916,11 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
   _cc_b() { local o; o="$(_cc "$1" "chore: ajusta" .claude/commands/meta/x.md)"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = important ] && grep -q 'não rebaixa' <<< "${o}"; }
   _ccase "comando em .claude/ com chore: é importante" cycle-classify.sh "    if p.startswith('.claude/'): return False" "    if False: return False" _cc_b
   # (c) o marcador «Trivial: <motivo>» no corpo é o caminho leve
-  _cc_c() { local o; o="$(printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = trivial ] && [ "$(cut -f5 <<< "${o}")" = "só renomeia um rótulo" ]; }
+  _cc_c() { local o; o="$(cd "${sb}/r" && printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = trivial ] && [ "$(cut -f5 <<< "${o}")" = "só renomeia um rótulo" ]; }
   _ccase "Trivial: <motivo> é o caminho leve" cycle-classify.sh "LIGHT = re.compile(r'^[ \\t]*Trivial:" "LIGHT = re.compile(r'^[ \\t]*NUNCA:" _cc_c
   # (c2) «Trivial:» sem motivo não rebaixa, nem com texto na linha de baixo (SAC-592: o corpo do PR do adotante decide)
   _cc_c2() { local o; printf 'Trivial:\nOutro parágrafo do corpo\n' > "${sb}/light0.txt"
-    o="$(printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light0.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = important ]; }
+    o="$(cd "${sb}/r" && printf 'ops/a.sh\n' | bash "$1/cycle-classify.sh" classify --body-file "${sb}/light0.txt")"; CC_WHY="${o}"; [ "$(cut -f1 <<< "${o}")" = important ]; }
   _ccase "Trivial: sem motivo não vale, nem com a linha de baixo" cycle-classify.sh "Trivial:[ \\t]*(" "Trivial:\\s*(" _cc_c2
   # (d) «UTF-8» não é card; «SAC-9» é
   _cc_d() { local o; o="$(_cc "$1" "fix: UTF-8 na fronteira, SAC-9" ops/a.sh)"; CC_WHY="${o}"; [ "$(cut -f3 <<< "${o}")" = "SAC-9" ]; }
@@ -81955,6 +82009,24 @@ if o in s: open(p, "w", encoding="utf-8").write(s.replace(o, os.environ["NEW"], 
     CC_WHY="esperado: ${want} · saiu: ${got}"; [ "$(wc -w <<< "${got}")" -ge 3 ] && [ "${got}" = "${want}" ]; }
   _ccase "a varredura paralela avisa na ordem das worktrees" baton-pulse.sh \
     "    for _i, (_w, _fu) in enumerate(zip(_wts, _futs)):" "    for _i, (_w, _fu) in enumerate([(_wts[_futs.index(_x)], _x) for _x in concurrent.futures.as_completed(_futs)]):" _cc_n
+  # (o) A LISTA DO CICLO COMPLETO (SAC-1719): com ela, important é só o que casa com ela ou com a lista de guardas
+  "${G[@]}" init -q "${sb}/fl"; mkdir -p "${sb}/fl/ops/review"
+  printf '#!/usr/bin/env bash\necho .claude/hooks/\n' > "${sb}/fl/ops/review/guard-paths.sh"
+  _cc_l() { # <dir do sut> <conteúdo da lista | -> <caminhos…> → a classe
+    if [ "$2" = - ]; then rm -f "${sb}/fl/ops/cycle-full-paths.txt"; else printf '%b' "$2" > "${sb}/fl/ops/cycle-full-paths.txt"; fi
+    CC_WHY="$(cd "${sb}/fl" && printf '%s\n' "${@:3}" | bash "$1/cycle-classify.sh" classify)"; cut -f1 <<< "${CC_WHY}"; }
+  _cc_o() { [ "$(_cc_l "$1" '# c\nops/seg*\n' .claude/commands/x.md ops/a.sh)" = trivial ] && [ "$(_cc_l "$1" - .claude/commands/x.md)" = important ]; }
+  _ccase "com a lista, o que não casa é leve; sem a lista, como antes" cycle-classify.sh "if full is None else in_full(p, full)" "if True else in_full(p, full)" _cc_o
+  _cc_o2() { [ "$(_cc_l "$1" 'ops/seg*\n' docs/a.md ops/segredo/x.sh)" = important ]; }
+  _ccase "o que casa com a lista é importante" cycle-classify.sh "    return pats + r.stdout" "    return r.stdout" _cc_o2
+  _cc_o3() { [ "$(_cc_l "$1" 'ops/seg*\n' .claude/hooks/x.sh)" = important ]; }
+  _ccase "a lista de guardas soma" cycle-classify.sh "+ r.stdout.split('\\n') +" "+" _cc_o3
+  _cc_o4() { [ "$(_cc_l "$1" 'ops/seg*\n' ops/cycle-full-paths.txt)" = important ]; }
+  _ccase "o PR que muda a própria lista é importante" cycle-classify.sh " + list(FULL_SELF), ''" ", ''" _cc_o4
+  _cc_o5() { [ "$(_cc_l "$1" '# só comentário\n' docs/a.md)" = important ] && [ "$(_cc_l "$1" 'ops/a b\n' docs/a.md)" = important ] && [ "$(_cc_l "$1" '\xff\n' docs/a.md)" = important ]; }
+  _ccase "lista vazia, com padrão inválido ou ilegível: tudo é importante" cycle-classify.sh "    if broken: return ('important'" "    if False: return ('important'" _cc_o5
+  _cc_o6() { local c; mv "${sb}/fl/ops/review/guard-paths.sh" "${sb}/gp"; c="$(_cc_l "$1" 'ops/seg*\n' docs/a.md)"; mv "${sb}/gp" "${sb}/fl/ops/review/guard-paths.sh"; [ "${c}" = important ]; }
+  _ccase "lista de guardas que não se lê: tudo é importante" cycle-classify.sh "    if r.returncode != 0 or not r.stdout.strip(): return" "    if False: return" _cc_o6
   rm -rf "${sb}"
 }
 _family run_cycle_classify_selftests

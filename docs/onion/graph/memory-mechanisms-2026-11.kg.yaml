@@ -102,6 +102,7 @@ nodes:
     impact: 5
     confidence: 0.8
     label: "Eficiência E eficácia, não economia. Tempo, energia e tokens são objetivo prime e se medem. Comece pela menor fatia que funciona (spike, PoC, MVP), melhore no laço, e estime tempo só quando a informação vale o custo."
+    x_core_tail: "O ciclo que funciona vem antes do acabamento. Só puxe o que deixa o maestro fazer algo que hoje ele não consegue, ou conserta o que o impede; o resto vai para o fim da fila, mesmo com gente livre, e a prova tem o tamanho do risco."
     x_core_order: 7
     x_core_title: "Eficiência E eficácia, não economia."
     provenance: {method: "testimony: relato da auditoria das memórias do core", source: "auditoria das memórias do SAC-597", locator: "§4 do relatório e revisão da curadoria (nucleo-memoria-review-2026-11)"}

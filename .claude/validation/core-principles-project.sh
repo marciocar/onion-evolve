@@ -5,7 +5,7 @@
 # o que chegava ao modelo era o nome do arquivo, não a regra, e o maestro relembrava (2,9 por dia em 14 dias). O núcleo
 # mora em .claude/rules/core-principles.md SEM `paths:`, que o Claude Code carrega no início de toda sessão. A fonte
 # única é o grafo docs/onion/graph/memory-mechanisms-2026-11.kg.yaml: cada linha é um nó `rule` de impact 5, com
-# `x_core_order` (a posição) e `x_core_title` (o negrito; o `label` começa por ele). A regra é PROJEÇÃO: não se edita à
+# `x_core_order` (a posição), `x_core_title` (o negrito; o `label` começa por ele) e, opcional, `x_core_tail` (o resto da linha, quando o `label` passaria do teto de 280 do contrato). A regra é PROJEÇÃO: não se edita à
 # mão, e a REGRA 123 (Núcleo de princípios é projeção do grafo, teto 15) confere no lint que ela está igual ao grafo.
 #
 # TETO de 15 linhas: o núcleo não incha. O que entra novo tira um, ou vira mecanismo e sai do núcleo.
@@ -64,7 +64,7 @@ for r in rules:
         bad.append(f"{r.get('id')}: x_core_order {o} repetido")
     if not t or not lab.startswith(str(t) + " "):
         bad.append(f"{r.get('id')}: x_core_title ausente, ou o label não começa por ele seguido de espaço")
-    if "\n" in lab:
+    if "\n" in lab + str(r.get("x_core_tail") or ""):
         bad.append(f"{r.get('id')}: label com quebra de linha (cada princípio é UMA linha)")
 if bad:
     for b in bad: print(f"core-principles-project: {b}", file=sys.stderr)
@@ -79,7 +79,7 @@ print()
 print("Cada linha é um nó do grafo; o mecanismo que a faz valer (ou a pergunta aberta, quando falta) está lá.")
 print()
 for i, r in enumerate(rules, 1):
-    t = str(r["x_core_title"]); rest = str(r["label"])[len(t) + 1:]
+    t = str(r["x_core_title"]); rest = str(r["label"])[len(t) + 1:] + (" " + str(r["x_core_tail"]) if r.get("x_core_tail") else "")
     print(f"{i}. **{t}** {rest}")
 PY
 rc=$?
