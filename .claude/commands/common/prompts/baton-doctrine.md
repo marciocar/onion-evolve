@@ -196,6 +196,15 @@ O estudo e o diário das janelas vivem em `docs/evolution/research/session-orche
     core rege o acordo. Ao maestro sobe só o piso do princípio 6. Quem avisa a escalada fora do piso é o hook Stop
     `stop-peer-impasse-escalation.sh`, que não barra.
 
+15. **Sem crédito no GitHub Actions, a sessão dona mescla os próprios PRs pelo gate local (SAC-1747, 2026-12-31).**
+   Palavra do maestro: «Fale com o core, isso vira padrão enquanto não tem crédito». Vale no repo da própria sessão, com
+   leitura isolada aprovada, resíduo e o merge verificado do core com `--ci-inoperante`, chamado de dentro da worktree do
+   PR, no head dele. O script prova que o CI está parado e roda o gate que o repo declara e versiona em
+   `ops/local-gate.sh` (core-only no caminho do core; cada casa tem o seu), que só sai verde com tudo medido: diff que não
+   se leu é recusa, nunca lista vazia. Repo adotado sem esse arquivo é recusado na hora. O crédito voltou, a dispensa
+   acaba. Segue do maestro: afrouxar guarda, segredo, produção, assinar versão e repo de cliente. O core tem caminho
+   próprio, o da conta travada (SAC-1719).
+
 ## O que ela NÃO promete (fronteira declarada)
 
 - **O pulso não vê o que o harness e o git não veem.** Sem a lista de peers, a classe sai só pela idade do farol, e uma

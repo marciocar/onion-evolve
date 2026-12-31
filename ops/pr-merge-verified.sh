@@ -1921,11 +1921,39 @@ rm -f "${_cr_err}"
 # Ordem: o gate do Onion (.claude/validation/lint-artifacts.sh + lint-selftest.sh), que é o que o
 # --ci-inoperante sempre rodou; sem ele, o gate que o REPO declara em ops/local-gate.sh (rc 0 = verde);
 # sem nenhum dos dois, recusa: merge sem CI e sem gate é merge sem cobertura nenhuma.
-# $3 = declared-first (só o modo "repo sem CI"): o gate declarado vence o vendorizado. Medido no PR #2 do
+# $3 = declared-first (o modo "repo sem CI" e, desde o SAC-1747, o CI morto do repo DERIVADO): o gate declarado vence o vendorizado. Medido no PR #2 do
 # adotante de consultoria em 2026-11-07: a bancada VENDORIZADA dele aborta por arquivos que só o core tem,
-# então um adotante sem CI recusava para sempre mesmo com a declaração do repo à mão. O --ci-inoperante não
-# passa este argumento: no CI morto, o gate segue sendo o do Onion.
+# então um adotante sem CI recusava para sempre mesmo com a declaração do repo à mão. No CI morto
+# (--ci-inoperante), quem decide é o _ci_dead_gate_mode: no core, na porta e no repo sem carimbo segue o gate do Onion.
 _GATE_DESC=""
+# (SAC-1747, pedido do maestro em 2026-12-31) O repo DERIVADO com o CI morto usa o gate que ele declara, versionado no
+# head, e sem ele é recusado na hora: a bancada vendorizada pede peças que só o core tem (medido no onion-messaging em
+# 2026-12-22: abortou depois de 3h40). Derivado = tem carimbo, o role não é source e não é porta.
+_slug_of_url() { sed -E 's#^(git@[^:]+:|ssh://git@[^/]+/|https?://([^@/]+@)?[^/]+/)##; s#\.git$##; s#/+$##' <<< "$1" | tr '[:upper:]' '[:lower:]'; }
+# (SAC-1747, achado da onion-vps-ops) O gate do CI morto julgava a pasta de onde foi chamado: do clone principal, na main,
+# saía verde sobre a main e o registro dizia cobertura do PR. A árvore tem de ser a do repo do PR, no head dele, limpa.
+_ci_dead_tree_ok() { # $1 = raiz; recusa (die) quando ela não é o PR
+  local _r="$1" _want _have _h _dirty
+  _want="${OWNER_REPO:-}"; [ "${#REPO_ARG[@]}" -ge 2 ] && _want="${REPO_ARG[1]}"
+  _want="$(tr '[:upper:]' '[:lower:]' <<< "${_want}")"
+  _have="$(_slug_of_url "$(git -C "${_r}" remote get-url origin 2>/dev/null)")"
+  [ -n "${_want}" ] && [ "${_have}" = "${_want}" ] \
+    || die "--ci-inoperante: a árvore ${_r} é de '${_have:-sem origin}', não de '${_want:-alvo não lido}' — o gate julgaria outro repo. Rode de dentro da worktree do PR."
+  _h="$(git -C "${_r}" rev-parse HEAD 2>/dev/null)"
+  [ -n "${_h}" ] && [ "${_h}" = "${HEAD_SHA}" ] \
+    || die "--ci-inoperante: a árvore ${_r} está em ${_h:0:8}, e o head do PR é ${HEAD_SHA:0:8} — o gate julgaria outro código. Rode de dentro da worktree do PR, no head dele."
+  _dirty="$(git -C "${_r}" status --porcelain --untracked-files=no 2>/dev/null)" \
+    || die "--ci-inoperante: não consegui ler o estado da árvore ${_r}. Recusa."
+  [ -z "${_dirty}" ] \
+    || die "--ci-inoperante: a árvore ${_r} tem mudança rastreada fora de commit — o gate julgaria o que não está no PR."
+}
+_ci_dead_gate_mode() { # $1 = raiz → imprime declared-first no derivado; nada nos outros
+  local _st="$1/.claude/.onion-version"
+  [ -f "${_st}" ] || return 0
+  grep -qE '^kind:[[:space:]]*door' "${_st}" && return 0
+  [ "$(awk '/^role:/{print $2; exit}' "${_st}")" = "source" ] && return 0
+  printf 'declared-first'
+}
 # O LOG INTEIRO DO GATE LOCAL (SAC-625): a recusa citava só a 1ª linha do sumário, e quem ia curar não via o resto.
 # Agora a saída inteira do lint, da bancada e do gate declarado vai para um arquivo, e a recusa cita o caminho.
 _GATE_LOG=""
@@ -1944,7 +1972,7 @@ _run_local_gate() {
   [ "${3:-}" = "declared-first" ] && _hint=" Se a bancada vendorizada não é satisfazível neste repo, ele declara o próprio gate em ops/local-gate.sh (rc 0 = verde), que vale antes do vendorizado neste modo; o registro no PR diz qual rodou."
   # (KG-vps-652) repo adotado sem gate declarado: a bancada vendorizada pede peças que só o core tem. Medido em 2026-12-24
   # no onion-construction: 567 s até a recusa. Recusa antes de rodar; o carimbo sem role vale como adotado, a mesma
-  # leitura do onion-version.sh. Só no modo "repo sem CI"; o CI morto segue pelo gate do Onion. A porta (kind: door) é
+  # leitura do onion-version.sh. Vale nos dois caminhos sem CI (SAC-1747). A porta (kind: door) é
   # projeção gerada, onde um gate declarado à mão se perderia: segue como era.
   if [ "${3:-}" = "declared-first" ] && [ "${_declared}" -eq 0 ] && [ -f "${_root}/.claude/.onion-version" ] \
      && ! grep -qE '^kind:[[:space:]]*door' "${_root}/.claude/.onion-version"; then
@@ -2022,7 +2050,6 @@ if [ -z "$head_runs" ] && [ "${_WF_COUNT}" -eq 0 ]; then
   # (D_SERVICE_REPOS_OWNER_VPS_OPS_1120) o modo 'repo sem CI' no delegado só com o «pode rodar» (a palavra do maestro)
   [ "${DELEGATED_FOREIGN}" -eq 1 ] && { { [ "${OT_REQUEST}" -eq 0 ] && [ "${OT_USE}" -eq 0 ]; } || [ "${_DF_NONVENDOR}" != 1 ]; } \
     && die "o repo '${_nc_slug}' leu ZERO workflows: o merge alheio delegado (--foreign-repo) exige CI verde, e o modo 'repo sem CI' (gate local) fica com o maestro (ou, no repo de serviço que não vendoriza, com o «pode rodar» dele: --one-touch-request). Nada foi mergeado."
-  _slug_of_url() { sed -E 's#^(git@[^:]+:|ssh://git@[^/]+/|https?://([^@/]+@)?[^/]+/)##; s#\.git$##; s#/+$##' <<< "$1" | tr '[:upper:]' '[:lower:]'; }
   _core_slug="$(_slug_of_url "$(git -C "${_SKIP_HERE}/.." remote get-url origin 2>/dev/null)")"
   _nc_target="$(tr '[:upper:]' '[:lower:]' <<< "${_nc_slug}")"
   _nc_core_die() { die "o repo '${_nc_slug}' leu ZERO workflows, e o modo 'repo sem CI' NUNCA vale para o core ($1; o core tem CI, e workflow sumido aqui é defeito a investigar, não modo). Recusa."; }
@@ -2075,7 +2102,9 @@ elif [ -z "$head_runs" ]; then
     || die "--ci-inoperante: rajada de apenas ${_streak} startup_failure no topo (esperado >= 3). Uma ou duas falhas de startup podem ser transitórias — o escape exige padrão, não episódio."
 
   # (2) O GATE LOCAL É EXERCIDO AQUI, não citado. Sem isto o escape seria um --force com nome bonito.
-  _run_local_gate "${REPO_ROOT:-$(git rev-parse --show-toplevel)}" "--ci-inoperante"
+  _ci_root="${REPO_ROOT:-$(git rev-parse --show-toplevel)}"
+  _ci_dead_tree_ok "${_ci_root}"
+  _run_local_gate "${_ci_root}" "--ci-inoperante" "$(_ci_dead_gate_mode "${_ci_root}")"
   CI_INOPERANTE_PROVADO="rajada de ${_streak} startup_failure no topo do forge · ${_GATE_DESC}"
 else
 printf '%s\n' "$head_runs" | awk -F'\t' '$2!="completed"{exit 1}' \
