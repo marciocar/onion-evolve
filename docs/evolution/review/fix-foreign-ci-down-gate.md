@@ -1,21 +1,21 @@
 ---
 branch: fix/foreign-ci-down-gate
-pr: pendente
+pr: 2082
 date: 2026-12-31
-reviewed_diff_sha256: f7c51f0fe41e0bcf0c32600484b66f72955d3003ec0e31cf85cbeb5d695573cf
+reviewed_diff_sha256: pendente
 reviewed_code_sha256: d66b2fc8b121fd14bd7fa2b45133ccf1c4d889b186c1f86782b231331af84636
-reviewed_head: 46c24b4363067b6ca307f48eb530a6dde8a8db45
-findings_total: 12
-findings_real: 12
-findings_blocking: 3
+reviewed_head: 45e8c1a5b5d4e49049f01666b4e6dfa9574328b4
+findings_total: 15
+findings_real: 15
+findings_blocking: 4
 tokens: 1920898
 duration_min: 5
-findings_fixed: 8
+findings_fixed: 11
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
 reviewer: leitor isolado (subagente), só leitura
-nota: "duas leituras do mesmo leitor: d4e83bb0 reprovada com três bloqueantes; 46c24b43 aprovada. tokens soma o transcrito dele, com leitura de cache"
+nota: "quatro leituras do mesmo leitor: d4e83bb0 reprovada com três bloqueantes; 46c24b43 aprovada; d9881471 reprovada com um; 45e8c1a5 aprovada. tokens e duration_min cobrem só as duas primeiras, com leitura de cache"
 ---
 
 # Passada adversarial: `fix/foreign-ci-down-gate`
@@ -34,10 +34,14 @@ Oito na primeira leitura, três deles bloqueantes, todos curados com caso e muta
 no core, a frase do registro, o gate fora do git, o registro do PR que altera o gate, a árvore conferida só antes, os arquivos
 fora do git e duas frases da doutrina. Quatro na segunda, nenhum bloqueante, que ficam para o próximo PR do script.
 
+Dois na terceira, um bloqueante: a primeira cura da guarda de âncora procurava também em `ops/`, e reprovaria no repo
+adotado, que não tem essa pasta. Desfeita: a guarda voltou ao que era e o caso nc26 extrai com `awk`. Um na quarta, sobre
+este registro, curado aqui.
+
 ## Mutantes
 
 Onze mutantes novos (ncm12 a ncm22), todos mortos, e doze casos novos (nc18 a nc28, com o controle ncm13-0). A família
-`pr_merge_verified` rodou inteira na versão lida: 551 passaram, nenhuma falhou.
+`pr_merge_verified` rodou com a `selftest_lanes` na versão lida: 566 passaram, nenhuma falhou.
 
 ## Limites declarados
 
