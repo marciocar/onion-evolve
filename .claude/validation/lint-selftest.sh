@@ -45316,14 +45316,14 @@ run_selftest_lanes_selftests() {
   #     `${VAR}`), so exige que o simbolo exista em ALGUM `.sh` de `.claude/validation/` — que e o
   #     pote de onde a bancada extrai. Cobre exatamente o modo de falha (renomeou no runner, esqueceu
   #     no harness) sem prometer mais do que mede.
-  local _dead="" _n=0 _slo _sld _sl_pool=("${SCRIPT_DIR}" "${SCRIPT_DIR}/../hooks" "${SCRIPT_DIR}/../utils/adopt")
+  local _dead="" _n=0 _slo _sld _sl_pool=("${SCRIPT_DIR}" "${SCRIPT_DIR}/../hooks" "${SCRIPT_DIR}/../utils/adopt" "${SCRIPT_DIR}/../../ops")
   _slo="$(_sl_anchors "${REPO_ROOT}/.claude/validation/lint-selftest.sh" "${_sl_pool[@]}")"
   { read -r _n; IFS= read -r _dead; } <<< "${_slo}" || true
   if [ "${_n}" -eq 0 ]; then
     record_fail "selftest-lanes: (0) ancoras" "ZERO ancoras extraidas — o proprio extrator quebrou (nao ha como isto ser conformidade)"
   elif [ -z "${_dead}" ]; then
     record_pass "selftest-lanes: (0) as ${_n} ancoras de sed do harness resolvem em simbolo VIVO do runner"
-  else record_fail "selftest-lanes: (0) ancora morta" "simbolo(s) citado(s) por \`sed -n '/^X/'\` que nao existem em .claude/{validation,hooks,utils/adopt}/*.sh:${_dead} — renomeou no runner e esqueceu no harness"; fi
+  else record_fail "selftest-lanes: (0) ancora morta" "simbolo(s) citado(s) por \`sed -n '/^X/'\` que nao existem em .claude/{validation,hooks,utils/adopt}/*.sh nem em ops/*.sh:${_dead} — renomeou no runner e esqueceu no harness"; fi
 
   # (0b) o pote com as pastas de verdade da chamada acima: a âncora só do utils/adopt vive, a que não existe é acusada
   # controle-positivo: o (0b) é a rodada limpa do (0b-MUT): mesmo sandbox e mesma função, muda só a lista de pastas
