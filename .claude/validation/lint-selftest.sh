@@ -34231,7 +34231,7 @@ STUB0
     record_pass "pr-merge-verified: (nc17) o adotado que declara o gate mergeia por ele"
   else record_fail "pr-merge-verified: (nc17) o adotado com gate declarado não mergeou" "rc=${_mv_rc} corpo=[$(cat "${d}/comment")] out=${_mv_out}"; fi
   # (nc18)-(nc21) SAC-1747: o CI MORTO (--ci-inoperante) do repo derivado julga pelo gate declarado dele
-  _nci_declared() { rm -f "${_ncran}"; _nci "$1" "${nca}"; [ "${_mv_rc}" -eq 0 ] && [ ! -e "${_ncran}" ] && grep -qF "ops/local-gate.sh) rc 0" "${d}/comment" && grep -q "MERGED — provado" <<< "${_mv_out}"; }
+  _nci_declared() { rm -f "${_ncran}"; _nci "$1" "${nca}"; [ "${_mv_rc}" -eq 0 ] && [ ! -e "${_ncran}" ] && grep -qF "ops/local-gate.sh) rc 0" "${d}/comment" && ! grep -q "bancada sem falhas" "${d}/comment" && grep -q "MERGED — provado" <<< "${_mv_out}"; }
   _nci_onion() { rm -f "${_ncran}"; _nci "$1" "${nca}"; [ -e "${_ncran}" ] && ! grep -qF "ops/local-gate.sh) rc 0" <<< "${_mv_out}"; }
   if _nci_declared "${sut}"; then record_pass "pr-merge-verified: (nc18) CI morto no adotado com gate declarado verde ⇒ mergeia por ele, sem a bancada vendorizada"
   else record_fail "pr-merge-verified: (nc18) CI morto no adotado não usou o gate declarado" "rc=${_mv_rc} rodou=$([ -e "${_ncran}" ] && echo sim) out=${_mv_out}"; fi
@@ -34252,6 +34252,32 @@ STUB0
   for _ncs in 'role: source\n' 'role: standalone\nkind: door\n'; do _ncstamp "${_ncs}"; _nci_onion "${sut}" || _ncsbad="${_ncsbad} [${_ncs}](rc=${_mv_rc})"; done
   if [ -z "${_ncsbad}" ]; then record_pass "pr-merge-verified: (nc19) CI morto no core (role: source) e na porta ⇒ segue o gate do Onion, mesmo com gate declarado"
   else record_fail "pr-merge-verified: (nc19) o gate declarado venceu no core ou na porta" "${_ncsbad}"; fi
+  # (nc25) o core com carimbo «adopted» no PR segue na bancada: pelo motor dele e, sem o motor, pelo endereço do repo
+  printf '#\n' > "${nca}/ops/pr-finalize.sh"; _ncstamp 'role: adopted\n'
+  if _nci_onion "${sut}"; then record_pass "pr-merge-verified: (nc25) CI morto: o core com carimbo de adotado no PR segue na bancada do Onion"
+  else record_fail "pr-merge-verified: (nc25) o PR do core virou derivado pelo carimbo" "rc=${_mv_rc} out=${_mv_out}"; fi
+  rm -f "${nca}/ops/pr-finalize.sh"; _ncstamp 'role: adopted\n'
+  _nci_mode() { # $1 = SUT, $2 = origin → o modo que a função decide, com ela extraída do SUT
+    ( cd "${nca}" && "${_ge[@]}" git remote set-url origin "$2"; sed -n '/^_slug_of_url() {/p; /^_ci_dead_gate_mode() {/,/^}/p; /^_PMV_CORE_CONST=/p' "$1" > "${d}/mode.sh"
+      printf '_ci_dead_gate_mode "%s"\n' "${nca}" >> "${d}/mode.sh"; "${_ge[@]}" bash "${d}/mode.sh"; "${_ge[@]}" git remote set-url origin https://github.com/owner/repo.git ); }
+  if [ -z "$(_nci_mode "${sut}" https://github.com/marciocar/onion-evolve.git)" ] && [ "$(_nci_mode "${sut}" https://github.com/owner/repo.git)" = declared-first ]; then
+    record_pass "pr-merge-verified: (nc26) CI morto: o endereço do core nunca é derivado, mesmo sem o motor; o adotado é"
+  else record_fail "pr-merge-verified: (nc26) o endereço do core foi lido como derivado" "core=[$(_nci_mode "${sut}" https://github.com/marciocar/onion-evolve.git)]"; fi
+  # (nc27) sem a bancada vendorizada, o gate declarado FORA do git também não julga
+  _nci_loose() { local _t="${d}/ncl"; rm -rf "${d}/ncl"; cp -a "${nca}" "${_t}"
+    ( cd "${_t}" && "${_ge[@]}" git rm -q --cached ops/local-gate.sh && "${_ge[@]}" git rm -q .claude/validation/lint-selftest.sh && "${_ge[@]}" git -c user.name=b -c user.email=b@example.invalid -c commit.gpgsign=false commit -qm loose --no-verify ) >/dev/null 2>&1
+    _nci "$1" "${_t}"; }
+  _nci_loose "${sut}"
+  if [ "${_mv_rc}" -ne 0 ] && [ -f "${d}/ncl/ops/local-gate.sh" ] && grep -qF "Declare o seu ops/local-gate.sh" <<< "${_mv_out}" && ! _nci_merged; then
+    record_pass "pr-merge-verified: (nc27) CI morto sem bancada e com gate fora do git ⇒ recusa"
+  else record_fail "pr-merge-verified: (nc27) gate fora do git julgou o merge" "rc=${_mv_rc} out=${_mv_out}"; fi
+  # (nc28) o gate que muda a árvore enquanto roda julgou outro código ⇒ recusa depois dele
+  _nci_moves() { printf '#!/usr/bin/env bash\necho "# x" >> .claude/validation/lint-selftest.sh\nexit 0\n' > "${nca}/ops/local-gate.sh"; _ncstamp 'role: adopted\n'
+    _nci "$1" "${nca}"; ( cd "${nca}" && "${_ge[@]}" git checkout -q -- .claude/validation/lint-selftest.sh ); }
+  _nci_moves "${sut}"
+  if [ "${_mv_rc}" -ne 0 ] && grep -q "gate local EXERCIDO" <<< "${_mv_out}" && grep -qF "mudança rastreada fora de commit" <<< "${_mv_out}" && ! _nci_merged; then
+    record_pass "pr-merge-verified: (nc28) CI morto: o gate que muda a árvore ⇒ recusa depois de rodar"
+  else record_fail "pr-merge-verified: (nc28) a árvore mudou durante o gate e o merge saiu" "rc=${_mv_rc} out=${_mv_out}"; fi
   printf '#!/usr/bin/env bash\nexit 1\n' > "${nca}/ops/local-gate.sh"; _ncstamp 'role: adopted\n'
   _nci_red() { rm -f "${_ncran}"; _nci "$1" "${nca}"; [ "${_mv_rc}" -ne 0 ] && grep -q "ops/local-gate.sh) saiu rc=1" <<< "${_mv_out}" && ! grep -q "MERGED — provado" <<< "${_mv_out}"; }
   if _nci_red "${sut}"; then record_pass "pr-merge-verified: (nc20) CI morto no adotado com gate declarado vermelho ⇒ recusa"
@@ -34295,10 +34321,10 @@ STUB0
   # (ncm5) o modo sem CI deixa de preferir o gate declarado ⇒ o adotante volta a travar na bancada vendorizada (o (nc10) o mata)
   _ncmut ncm5 "  _run_local_gate \"\${_top}\" \"modo 'repo sem CI'\" declared-first" "  _run_local_gate \"\${_top}\" \"modo 'repo sem CI'\"" _nc_kill10 "volta a julgar o adotante pela bancada vendorizada"
   # (ncm6) o gate declarado passa a vencer também no CI morto ⇒ o escape fura o gate do Onion (o (nc12) o mata)
-  _ncmut ncm6 '    elif [ "${3:-}" = "declared-first" ] && git' '    else _declared=1; fi' _nc_kill12 "deixa o gate declarado vencer no --ci-inoperante"
+  _ncmut ncm6 '    elif [ ! -f "${_root}/.claude/validation/lint-artifacts.sh" ]' '    else _declared=1; fi' _nc_kill12 "deixa o gate declarado vencer no --ci-inoperante"
   _nc_kill13() { _mnc "$1" "${ncu}" GH_WF_COUNT=0; [ "${_mv_rc}" -eq 0 ] && grep -q "MERGED — provado" <<< "${_mv_out}"; }
   # (ncm7) tira a exigência de versionado ⇒ arquivo solto na árvore vence a bancada (o (nc13) o mata)
-  _ncmut ncm7 '    elif [ "${3:-}" = "declared-first" ] && git' '    elif [ "${3:-}" = "declared-first" ]; then _declared=1; fi' _nc_kill13 "deixa arquivo não versionado vencer a bancada"
+  _ncmut ncm7 '      git -C "${_root}" ls-files --error-unmatch ops/local-gate.sh' '      _declared=1' _nc_kill13 "deixa arquivo não versionado vencer a bancada"
   # (ncm8)-(ncm10) KG-vps-652: sem a recusa, com o carimbo sem role lido como source, e com o source recusado também
   if ! _nc_kill652 "${d}/mut-clean.sh"; then record_pass "pr-merge-verified: (ncm8-0) cópia limpa no arranjo do adotado sobrevive ao matador"
   else record_fail "pr-merge-verified: (ncm8-0) o arranjo do adotado mata a cópia limpa" "rc=${_mv_rc} out=${_mv_out}"; fi
@@ -34319,7 +34345,17 @@ STUB0
   _ncmut ncm14 '  [ -n "${_h}" ] && [ "${_h}" = "${HEAD_SHA}" ] \' '  true \' _nc_kill22 "não confere o head da árvore no CI morto"
   _ncmut ncm15 '  [ -z "${_dirty}" ] \' '  true \' _nc_kill23 "não confere mudança fora de commit no CI morto"
   _ncmut ncm16 '  [ -n "${_want}" ] && [ "${_have}" = "${_want}" ] \' '  true \' _nc_kill24 "não confere o repo da árvore no CI morto"
-  rm -f "${nca}/ops/local-gate.sh"
+  # (ncm18)-(ncm22) as curas da leitura isolada: core pelo motor, core pelo endereço, gate fora do git, 2ª conferência, registro
+  _nc_kill27() { _nci_loose "$1"; _nci_merged; }; _nc_kill28() { _nci_moves "$1"; _nci_merged; }
+  _nc_kill26() { [ "$(_nci_mode "$1" https://github.com/marciocar/onion-evolve.git)" = declared-first ]; }
+  _nc_kill18() { ! _nci_declared "$1"; }
+  _ncmut ncm19 '  [ "$(_slug_of_url "$(git -C "$1"' '  :' _nc_kill26 "não reconhece o core pelo endereço"
+  _ncmut ncm20 '    if [ "${3:-}" = "declared-first" ]; then' '    if [ ! -f "${_root}/.claude/validation/lint-selftest.sh" ]; then _declared=1; elif [ "${3:-}" = "declared-first" ]; then' _nc_kill27 "aceita gate fora do git quando falta a bancada"
+  _ncmut ncm22 '    "gate local da tabela acima' '    "bancada sem falhas" \' _nc_kill18 "registra no PR uma bancada que não rodou"
+  _ncmut ncm21 '  _ci_dead_tree_ok "${_ci_root}"   # de novo' '  :' _nc_kill28 "não confere a árvore depois do gate"
+  printf '#!/usr/bin/env bash\nexit 0\n' > "${nca}/ops/local-gate.sh"; printf '#\n' > "${nca}/ops/pr-finalize.sh"; _ncstamp 'role: adopted\n'
+  _ncmut ncm18 '  [ -f "$1/ops/pr-finalize.sh" ]' '  :' _nc_kill19 "deixa o PR do core virar derivado pelo carimbo"
+  rm -f "${nca}/ops/local-gate.sh" "${nca}/ops/pr-finalize.sh"
   _ncstamp 'source_commit: abc\n'
   _ncmut ncm9 '    [ "${_role:-adopted}" = "source" ] \' '    [ "${_role:-source}" = "source" ] \' _nc_kill652 "lê o carimbo sem role como source"
   _ncstamp 'role: source\n'

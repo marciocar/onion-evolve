@@ -1928,7 +1928,8 @@ rm -f "${_cr_err}"
 _GATE_DESC=""
 # (SAC-1747, pedido do maestro em 2026-12-31) O repo DERIVADO com o CI morto usa o gate que ele declara, versionado no
 # head, e sem ele é recusado na hora: a bancada vendorizada pede peças que só o core tem (medido no onion-messaging em
-# 2026-12-22: abortou depois de 3h40). Derivado = tem carimbo, o role não é source e não é porta.
+# 2026-12-22: abortou depois de 3h40). Derivado = tem carimbo, o role não é source e não é porta. O core nunca é
+# derivado, diga o carimbo o que disser: um PR daqui que trouxesse o carimbo e um gate vazio trocaria a bancada por ele.
 _slug_of_url() { sed -E 's#^(git@[^:]+:|ssh://git@[^/]+/|https?://([^@/]+@)?[^/]+/)##; s#\.git$##; s#/+$##' <<< "$1" | tr '[:upper:]' '[:lower:]'; }
 # (SAC-1747, achado da onion-vps-ops) O gate do CI morto julgava a pasta de onde foi chamado: do clone principal, na main,
 # saía verde sobre a main e o registro dizia cobertura do PR. A árvore tem de ser a do repo do PR, no head dele, limpa.
@@ -1949,6 +1950,8 @@ _ci_dead_tree_ok() { # $1 = raiz; recusa (die) quando ela não é o PR
 }
 _ci_dead_gate_mode() { # $1 = raiz → imprime declared-first no derivado; nada nos outros
   local _st="$1/.claude/.onion-version"
+  [ -f "$1/ops/pr-finalize.sh" ] && return 0
+  [ "$(_slug_of_url "$(git -C "$1" remote get-url origin 2>/dev/null)")" = "${_PMV_CORE_CONST}" ] && return 0
   [ -f "${_st}" ] || return 0
   grep -qE '^kind:[[:space:]]*door' "${_st}" && return 0
   [ "$(awk '/^role:/{print $2; exit}' "${_st}")" = "source" ] && return 0
@@ -1962,12 +1965,16 @@ _gate_log() { # $1 = rótulo, stdin = saída → anexa ao log da rodada (cria na
   { printf '══ %s ══\n' "$1"; cat; printf '\n'; } >> "${_GATE_LOG}" 2>/dev/null || true
 }
 _gate_cite() { [ -n "${_GATE_LOG}" ] && printf ' Log inteiro do gate local: %s' "${_GATE_LOG}"; }
+_gate_touch() { # os arquivos do PR que decidem qual gate julga ou como ele julga, para o registro no PR
+  grep -E '^(\.claude/validation/lint-artifacts\.sh|\.claude/validation/lint-selftest\.sh|ops/local-gate\.sh|\.claude/\.onion-version)$' <<< "${_PR_FILES}" | paste -sd' ' -
+}
 _run_local_gate() {
   local _root="$1" _px="$2" _lint_out _lint_rc _bench_out _bench_rc _bench_pass _g_out _g_rc _role _hint="" _declared=0
   if [ -f "${_root}/ops/local-gate.sh" ]; then
-    if [ ! -f "${_root}/.claude/validation/lint-artifacts.sh" ] || [ ! -f "${_root}/.claude/validation/lint-selftest.sh" ]; then _declared=1
-    # o porcelain da árvore não vê arquivo não rastreado: só o gate VERSIONADO no head pode vencer o vendorizado
-    elif [ "${3:-}" = "declared-first" ] && git -C "${_root}" ls-files --error-unmatch ops/local-gate.sh >/dev/null 2>&1; then _declared=1; fi
+    # o porcelain da árvore não vê arquivo não rastreado: só o gate VERSIONADO no head julga, falte ou não a bancada
+    if [ "${3:-}" = "declared-first" ]; then
+      git -C "${_root}" ls-files --error-unmatch ops/local-gate.sh >/dev/null 2>&1 && _declared=1
+    elif [ ! -f "${_root}/.claude/validation/lint-artifacts.sh" ] || [ ! -f "${_root}/.claude/validation/lint-selftest.sh" ]; then _declared=1; fi
   fi
   [ "${3:-}" = "declared-first" ] && _hint=" Se a bancada vendorizada não é satisfazível neste repo, ele declara o próprio gate em ops/local-gate.sh (rc 0 = verde), que vale antes do vendorizado neste modo; o registro no PR diz qual rodou."
   # (KG-vps-652) repo adotado sem gate declarado: a bancada vendorizada pede peças que só o core tem. Medido em 2026-12-24
@@ -2072,7 +2079,7 @@ if [ -z "$head_runs" ] && [ "${_WF_COUNT}" -eq 0 ]; then
   [ -z "${_nc_wf}" ] \
     || die "modo 'repo sem CI': a API leu zero workflows, mas o head ${HEAD_SHA:0:8} traz ${_nc_wf} — o CI existe e ainda não rodou (o PR que cria o 1º workflow, ou as Actions desligadas no repo). Recusa: espere os checks nascerem; com as Actions desligadas, ligue-as ou tire o arquivo do PR."
   _run_local_gate "${_top}" "modo 'repo sem CI'" declared-first
-  _nc_gate_touch="$(grep -E '^(\.claude/validation/lint-artifacts\.sh|\.claude/validation/lint-selftest\.sh|ops/local-gate\.sh)$' <<< "${_PR_FILES}" | paste -sd' ' -)"
+  _nc_gate_touch="$(_gate_touch)"
   NO_CI_PROVADO="actions/workflows total_count 0 (lido) · ${_GATE_DESC} no head ${HEAD_SHA:0:8}${_nc_gate_touch:+ · ⚠️ o PR altera o próprio gate: ${_nc_gate_touch}}"
 elif [ -z "$head_runs" ]; then
   if [ "${CI_INOPERANTE:-0}" -ne 1 ]; then
@@ -2105,7 +2112,9 @@ elif [ -z "$head_runs" ]; then
   _ci_root="${REPO_ROOT:-$(git rev-parse --show-toplevel)}"
   _ci_dead_tree_ok "${_ci_root}"
   _run_local_gate "${_ci_root}" "--ci-inoperante" "$(_ci_dead_gate_mode "${_ci_root}")"
-  CI_INOPERANTE_PROVADO="rajada de ${_streak} startup_failure no topo do forge · ${_GATE_DESC}"
+  _ci_dead_tree_ok "${_ci_root}"   # de novo: quem troca de ramo no meio, ou um gate que muda a árvore, julgou outro código
+  _ci_touch="$(_gate_touch)"; _ci_loose="$(git -C "${_ci_root}" ls-files --others --exclude-standard | wc -l | tr -d ' ')"
+  CI_INOPERANTE_PROVADO="rajada de ${_streak} startup_failure no topo do forge · ${_GATE_DESC} no head ${HEAD_SHA:0:8}${_ci_touch:+ · ⚠️ o PR altera o próprio gate: ${_ci_touch}}$([ "${_ci_loose}" = 0 ] || printf ' · %s arquivo(s) fora do git na árvore' "${_ci_loose}")"
 else
 printf '%s\n' "$head_runs" | awk -F'\t' '$2!="completed"{exit 1}' \
   || die "check-run do head ${HEAD_SHA:0:8} ainda não-completo — merge recusado (esperar não é opcional)"
@@ -2453,8 +2462,8 @@ if [ "${CI_INOPERANTE:-0}" -eq 1 ]; then
     "| motivo | ${REASON} |" \
     "" \
     "**O que NÃO foi medido:** o CI (está morto) e a revisão semântica. A cobertura deste merge é o" \
-    "gate determinístico rodado nesta máquina — lint sem HARD e bancada sem falhas, ambos executados" \
-    "pelo próprio script, não citados por quem mergeou." )"
+    "gate local da tabela acima (${_GATE_DESC}), executado pelo próprio script nesta máquina, não citado" \
+    "por quem mergeou." )"
   for _ex in "Merge SEM CI" "${REASON}"; do
     grep -qF -- "${_ex}" <<< "${_reg_ci}" \
       || die "o corpo do registro de CI-inoperante saiu INCOMPLETO (falta: ${_ex}) — merge abortado antes de postar."
