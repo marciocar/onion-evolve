@@ -2,8 +2,8 @@
 branch: fix/foreign-ci-down-gate
 pr: 2082
 date: 2026-12-31
-reviewed_diff_sha256: pendente
-reviewed_code_sha256: d66b2fc8b121fd14bd7fa2b45133ccf1c4d889b186c1f86782b231331af84636
+reviewed_diff_sha256: 8916d1410700bbc396dfd72d4c7ee35579f546c8561ad9c91274d975520fcaf0
+reviewed_code_sha256: ec0ec93a0fe1e1846377bbc0614ad97ff7fda26d999690ad85cfd87932299014
 reviewed_head: 45e8c1a5b5d4e49049f01666b4e6dfa9574328b4
 findings_total: 15
 findings_real: 15
