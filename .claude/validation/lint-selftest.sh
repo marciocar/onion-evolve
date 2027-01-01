@@ -19182,9 +19182,12 @@ run_pre_push_selftests() {
   fi
   # (kc) AS CONFERÊNCIAS BARATAS (KG-47): carimbo do ciclo, contrato dos grafos, citação e resíduo alheio saem JUNTOS, antes
   #      da espera pela carga. Os juízes são de mentira e leem um arquivo de estado por causa; o motor é o de verdade.
-  _kc() {  # <nome> <motor> <causas separadas por espaço> [comando extra no sandbox] → rc em _kc_rc, saída em ${sb}/out
+  _kc() {  # <nome> <motor> <causas separadas por espaço> [comando depois do commit] [comando que entra na base] → rc em _kc_rc, saída em ${sb}/out
     local pf="$2"
     _new "$1" || return 1
+    [ -z "${5:-}" ] || ( cd "${sb}/w" && git stash -q && git switch -q main && eval "$5" && git add -A && git -c core.hooksPath=/dev/null commit -qm base2 \
+      && git push -q origin main && git switch -q feat/x && git merge -q --ff-only main && git stash pop -q --index ) >/dev/null 2>&1 \
+      || { record_fail "pr-finalize: sandbox $1" "não montou a base"; return 1; }
     ( cd "${sb}/w" && printf '%s\n' '#!/bin/bash' 'case "$(cat st-cycle 2>/dev/null)" in bad) printf "HARD\tdocs/evolution/cycle\tcarimbo velho\n"; exit 1 ;; blind) exit 3 ;; esac; echo OK' > .claude/validation/engineer-cycle.sh \
       && printf '%s\n' '#!/bin/bash' '[ -f st-soft ] && printf "SOFT\tNAO-CONFERIVEL\tg.kg.yaml\tno E_A\n"' '[ -f st-cite ] || exit 0; printf "HARD\tHEX-NAO-CONFERIDO-EM-DADO\tsaida.txt\tl.1, tire o hex\n"; exit 1' > .claude/validation/private-repo-cite-check.sh \
       && case " $3 " in *' nograph '*) ;; *) echo g > g.kg.yaml ;; esac
@@ -19254,6 +19257,23 @@ run_pre_push_selftests() {
     if [ "${_kc_rc}" = 1 ] && _kc_has 'repositório privado'; then record_pass "pr-finalize: (kc10) o hex em arquivo de dado recusa também no PR sem grafo"
     else record_fail "pr-finalize: (kc10)" "rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-250)"; fi
   fi
+  # (kc11) a mãe da pilha que só existe aqui: recusa, e a cura manda empurrar (o git rm apagaria o resíduo dela da main)
+  if _kc kc11 "${pf}" "residue" 'git branch feat/outro HEAD'; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'FALTA: resíduo de outra branch.*cura: empurre a branch feat/outro' "${sb}/out" && ! grep -q 'git rm' "${sb}/out"; then
+      record_pass "pr-finalize: (kc11) mãe só local → a cura manda empurrar, e não apagar o resíduo dela"
+    else record_fail "pr-finalize: (kc11)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc12) o resíduo que já está na base e foi editado aqui: aviso, não recusa
+  if _kc kc12 "${pf}" "" 'echo mais >> docs/evolution/review/feat-velho.md && git add docs/evolution/review/feat-velho.md && git -c core.hooksPath=/dev/null commit -qm edita' 'mkdir -p docs/evolution/review && echo velho > docs/evolution/review/feat-velho.md'; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'aviso: o resíduo docs/evolution/review/feat-velho.md, que já está na base' "${sb}/out"; then record_pass "pr-finalize: (kc12) resíduo antigo editado sai como aviso"
+    else record_fail "pr-finalize: (kc12)" "rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc13) merge da main em curso: o juiz do ciclo mede da main que está entrando (a cópia tem os dois pais)
+  local _kc_merge='printf "%s\n" "#!/bin/bash" "[ \"\$(git merge-base origin/main HEAD)\" = \"\$(git rev-parse origin/main)\" ] && { echo OK; exit 0; }" "printf \"HARD\\tx\\tcodigo da main\\n\"; exit 1" > .claude/validation/engineer-cycle.sh; git add -A; git -c core.hooksPath=/dev/null commit -qm juiz; git stash -q 2>/dev/null; c="$(git commit-tree "origin/main^{tree}" -p origin/main -m "main andou")"; git push -q origin "${c}:refs/heads/main"; git fetch -q origin; git merge -q --no-ff --no-commit origin/main'
+  if _kc kc13 "${pf}" "" "${_kc_merge}"; then
+    if [ -n "$(git -C "${sb}/w" rev-parse -q --verify "origin/main^1")" ] && ! _kc_has 'carimbo' && grep -q 'conferências baratas sem falta' "${sb}/out"; then record_pass "pr-finalize: (kc13) com o merge da main em curso, o código da main não é cobrado deste PR"
+    else record_fail "pr-finalize: (kc13)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO|sem falta' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
   # MUTANTES, um por causa: a falta que vira só aviso deixa a rodada passar por ela
   local _kc_m="${d}/kc-mut"; mkdir -p "${_kc_m}/ops" "${_kc_m}/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_kc_m}/.claude/validation/"
   for _kc_c in "cycle|carimbo do ciclo" "graph|contrato dos grafos" "cite|repositório privado" "residue|resíduo de outra branch"; do
@@ -19280,6 +19300,11 @@ run_pre_push_selftests() {
   elif _kc kcmt "${_kc_m}/ops/pr-finalize.sh" "" ': > st-cite; echo piorou > kgverdict'; then
     if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos' && _kc_has 'repositório privado'; then record_pass "pr-finalize: (kc-MUT árvore viva) julgando a árvore viva, o que está fora do commit recusa — (kc7) é load-bearing"
     else record_fail "pr-finalize: (kc-MUT árvore viva)" "rc=${_kc_rc}"; fi
+  fi
+  if ! _kc_mk 's/commit-tree "${tree}" -p HEAD "${mh\[@\]}"/commit-tree "${tree}" -p HEAD/'; then record_fail "pr-finalize: (kc-MUT merge)" "a âncora do mutante sumiu"
+  elif _kc kcmm "${_kc_m}/ops/pr-finalize.sh" "" "${_kc_merge}"; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'carimbo do ciclo: codigo da main'; then record_pass "pr-finalize: (kc-MUT merge) sem o segundo pai o PR responde pelo código da main — (kc13) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT merge)" "rc=${_kc_rc}: $(grep -E 'FALTA|sem falta' "${sb}/out" | tr '\n' '|' | cut -c1-250)"; fi
   fi
   if ! _kc_mk 's/git log --format=%H "refs/git log -1 --format=%H "refs/'; then record_fail "pr-finalize: (kc-MUT mãe)" "a âncora do mutante sumiu"
   elif _kc kcmr "${_kc_m}/ops/pr-finalize.sh" "residue" "${_kc_mae}"; then

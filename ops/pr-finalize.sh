@@ -508,12 +508,15 @@ _kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR
 # rodam antes da espera pela carga, e as faltas saem juntas, cada uma com a cura. Nenhum juiz do fim sai: este passo só
 # antecipa. Juiz ausente, ou que não julgou, sai NÃO MEDIDO e a rodada segue, porque quem decide é o do fim.
 # Julgam o ÍNDICE numa worktree descartável, como o --check: na árvore viva, um arquivo não rastreado ou uma edição fora
-# do commit recusariam uma rodada que o fim aprova.
+# do commit recusariam uma rodada que o fim aprova. Com um merge em curso, a cópia nasce também do MERGE_HEAD: sem ele, o
+# juiz do ciclo mede da base velha e cobra deste PR o código que veio da main.
+# LIMITE: sem .kg.yaml no diff, o contrato só se julga no fim, mesmo que o PR mexa na base do gate ou no vendor dele.
 _cheap_checks() {
-  local base files tree wt dir out rc f b c ok bad=() gap=() note=() t0="${SECONDS}"
+  local base files tree wt dir out rc f b c ok mh=() bad=() gap=() note=() t0="${SECONDS}"
   dir="$(mktemp -d)"; _DIRS+=("${dir}"); wt="${dir}/wt"
+  c="$(git rev-parse -q --verify MERGE_HEAD)" && mh=(-p "${c}")
   if ! { base="$(onion_r56_merge_base HEAD)" && files="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${base}")" \
-         && tree="$(git write-tree)" && c="$(git commit-tree "${tree}" -p HEAD -m "pr-finalize: conferências baratas")" \
+         && tree="$(git write-tree)" && c="$(git commit-tree "${tree}" -p HEAD "${mh[@]}" -m "pr-finalize: conferências baratas")" \
          && git worktree add -q --detach "${wt}" "${c}"; } >/dev/null 2>&1; then
     echo "PR-FINALIZE: conferências baratas: NÃO MEDIDO (não montei a cópia do índice) — o fim da rodada julga" >&2; return 0
   fi
@@ -546,6 +549,8 @@ _cheap_checks() {
     c="$(awk -F'\t' '$1 == "SOFT" && $2 == "NAO-CONFERIVEL" { n++ } END { print n + 0 }' <<< "${out}")"
     [ "${c}" = 0 ] || note+=("${c} citação(ões) de repositório que terceiro não confere (aviso, não barra): bash .claude/validation/private-repo-cite-check.sh . --tsv")
   fi
+  # a cópia já serviu: sai daqui, e não fica no disco durante a espera pela carga (o trap cobre a morte no meio)
+  git worktree remove --force "${wt}" >/dev/null 2>&1 || true
   # (4) o resíduo de OUTRA branch que NASCE neste diff: conta como código e muda o hash revisado. Passam o do PR de baixo da
   #     pilha, em qualquer versão que a branch dele já teve no remoto (ela recarimba depois que a filha nasce), e o da mãe
   #     trazido pelo gêmeo de hotfix (SAC-1052). O que já está na base e foi editado aqui só se avisa: há PR que faz isso de propósito.
@@ -561,14 +566,15 @@ _cheap_checks() {
     done <<< "$([ -n "${b}" ] && git log --format=%H "refs/remotes/origin/${b}" -- "${f}" 2>/dev/null)"
     [ "${ok}" = 0 ] || continue
     if [ -n "${b}" ] && git cat-file -e "refs/remotes/origin/${b}:${f}" 2>/dev/null; then c="git checkout origin/${b} -- '${f}'"
-    else c="git rm --cached -- '${f}' (ele é de outro PR, e entra por lá)"; fi
+    elif [ -n "${b}" ] && git show-ref -q --verify "refs/heads/${b}"; then c="empurre a branch ${b}, que só existe aqui, e rode de novo"
+    else c="git rm --cached -- '${f}' (a branch dele não existe nem aqui nem no remoto)"; fi
     bad+=("resíduo de outra branch no diff: ${f} — cura: ${c}")
   done <<< "${files}"
   [ "${#note[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: aviso: %s\n' "${note[@]}" >&2
   [ "${#gap[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: NÃO MEDIDO: %s — o fim da rodada julga\n' "${gap[@]}" >&2
   if [ "${#bad[@]}" -gt 0 ]; then
     printf 'PR-FINALIZE: FALTA: %s\n' "${bad[@]}" >&2
-    die "${#bad[@]} falta(s) achada(s) antes do passo caro, em $((SECONDS - t0)) s — corrija todas e rode de novo (nem pré-voo nem lint rodaram)"
+    die "${#bad[@]} falta(s) achada(s) antes do passo caro, em $((SECONDS - t0)) s — corrija todas e rode de novo (o pré-voo e o lint do commit ainda não rodaram)"
   fi
   if [ "${#gap[@]}" -gt 0 ]; then echo "PR-FINALIZE: conferências baratas: sem falta no que mediu, ${#gap[@]} não medida(s) ($((SECONDS - t0)) s)"
   else echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"; fi
@@ -601,6 +607,7 @@ fi
 # 0b. as conferências baratas, antes da espera pela carga (KG-47)
 _step "conferências baratas"
 _cheap_checks
+_step "espera pela carga"
 
 # LEASE DE CARGA (ops/load-lease.sh, 2026-11-06): o pré-voo e o lint são o pesado desta rodada, e na VPS
 # compartilhada eles só abrem com a régua da máquina (ops/load-lease.conf). A rodada ESPERA a carga cair, e não
@@ -705,7 +712,8 @@ _lint_in() {  # <worktree com o commit a julgar> <arquivo de HARD> → _rc e _ha
 if [ "${CHECK}" = 1 ]; then
   _ck="$(mktemp -d)"; _DIRS+=("${_ck}")
   _t0="$(git write-tree)" || die "--check: não li o índice como árvore"
-  _c0="$(git commit-tree "${_t0}" -p HEAD -m "pr-finalize --check")" || die "--check: não montei o índice como commit"
+  _mh=(); _c0="$(git rev-parse -q --verify MERGE_HEAD)" && _mh=(-p "${_c0}")   # merge em curso: os dois pais (KG-47)
+  _c0="$(git commit-tree "${_t0}" -p HEAD "${_mh[@]}" -m "pr-finalize --check")" || die "--check: não montei o índice como commit"
   git worktree add -q --detach "${_ck}/wt" "${_c0}" >/dev/null 2>&1 || die "--check: não montei a worktree descartável"
   _WTS+=("${_ck}/wt")
   _ckrc=0
