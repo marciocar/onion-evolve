@@ -1,0 +1,61 @@
+---
+branch: feat/finalize-cheap-checks
+pr: pendente
+date: 2027-01-01
+reviewed_diff_sha256: pendente
+reviewed_head: 36d49dab0d591c9075755e79785595654b9ef383
+findings_total: 22
+findings_real: 22
+findings_blocking: 7
+tokens: 0
+duration_min: 0
+findings_fixed: 16
+verdict: REJECTED_AND_FIXED
+elenxo: true
+elenxo_isolado: true
+reviewer: "leitor isolado que não escreveu o código, em cinco leituras, com os juízes de verdade num clone descartável"
+nota: "tokens e duration_min = 0: não medidos. A 1ª leitura cobriu 1451c0cf8 e a ponta cc4c48528; as duas últimas, só o delta até d466ebf5f e até 65432f478. O 36d49dab0 acrescenta uma linha de dado, a cura exata que a última leitura pediu, sem nova leitura."
+---
+
+# Passada adversarial: `feat/finalize-cheap-checks`
+
+## O que muda
+
+O `ops/pr-finalize.sh` ganha um passo antes da espera pela carga. Ele roda os juízes que já julgavam no fim (carimbo do
+ciclo, contrato dos grafos, repositório privado) e procura resíduo de outra branch no diff. As faltas saem juntas, cada
+uma com a cura. Nenhum juiz do fim saiu. Card KG-47, com os dois primeiros critérios do KG-vps-499.
+
+## Achados
+
+Sete bloqueantes, todos curados:
+
+1. Verde falso no contrato: o `--touched` só cobra três códigos. Status inválido, label de 720 caracteres e aresta solta
+   passavam. Cura: com grafo no diff, roda o gate do fim. O autor achou o primeiro caso; o leitor, os outros dois.
+2. Verde falso no hex de repositório privado: só rodava com grafo no diff, e a bancada usava uma severidade que o juiz
+   nunca emite. Cura: fora da condição, com o par real de severidade e código.
+3. Recusa falsa por arquivo não rastreado ou edição fora do índice. Cura: os juízes leem uma cópia descartável do índice.
+4. Recusa falsa na pilha, quando a branch de baixo recarimba depois. Cura: vale qualquer versão que ela já teve no remoto.
+5. A cura impressa apagava da main o resíduo da branch de baixo que só existe aqui. Cura: manda empurrá-la.
+6. Recusa falsa com merge da main em curso. Cura: a cópia nasce dos dois pais, aqui e no `--check`.
+7. A cura impressa voltava o resíduo da branch de baixo a uma versão antiga. Cura: a branch local se olha antes do remoto.
+
+Oito menores curados: texto com juiz que não julgou, mensagem final, nome da etapa de espera, comentário do `--touched`,
+rc do kc6, caso do resíduo antigo editado, cópia no disco durante a espera e limite do contrato declarado no código.
+
+O lint do pre-pr acusou a REGRA 117 (Ato de deploy tem assinatura no veto): o juiz de repositório privado e o
+`private_repos.py` entraram no fecho do `ops/moat-targets.tsv`. O leitor conferiu as duas linhas e achou que faltava o
+`machine_path.py`, que também entrou.
+
+## Mutantes
+
+Nove, todos reprovados pela bancada: um por causa (carimbo, contrato, repositório privado, resíduo) e cinco de desenho
+(condição do grafo, árvore viva, merge em curso, branch adiantada, só a ponta da branch de baixo). Casos kc1 a kc14.
+
+## Limites declarados
+
+- limite: sem `.kg.yaml` no diff, o contrato só se julga no fim, mesmo que o PR mexa na base do gate ou no vendor.
+- limite: com grafo no diff o passo leva cerca de 30 s; sem grafo, de 2 a 3 s.
+- limite: resíduo sem o campo `branch:` recebe a cura de branch que não existe, e não «não diz de que branch é».
+- limite: o caso kc13 confere o texto, não o rc.
+- limite: o leitor leu os casos da bancada, não os rodou; quem os rodou foi o autor, na família pre_push.
+- limite: a REGRA 117 não vê dois executados do fecho: `kg-vocab-ci.sh` e `kg-criterion-ci.sh`.
