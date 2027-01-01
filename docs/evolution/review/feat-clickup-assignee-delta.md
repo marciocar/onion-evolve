@@ -2,7 +2,8 @@
 branch: feat/clickup-assignee-delta
 pr: pendente
 date: 2027-01-01
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 9cf15b0c8f2fb95824628235aac08560bf8ee607e0e24e1a64d0e486d6406f45
+reviewed_code_sha256: 9224233b0fd2dcdb5c468abc1053d51e8a56e9b37b3ee188e62c85bddf61bc8a
 reviewed_head: afeca843fa44d6b8854a50c765d70fc83716a50b
 findings_total: 7
 findings_real: 7
