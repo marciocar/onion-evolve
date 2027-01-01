@@ -234,7 +234,8 @@ _pins_check "${1:-}"   # depois dos modos que só leem ou gravam carimbo, antes 
 _pick_families() {
   local _e _rc; _e="$(mktemp)" || return 2
   fams="$(bash ops/testing/preflight-families.sh 2>"${_e}")"; _rc=$?
-  cat "${_e}" >&2; fover="$(sed -n 's/^preflight-families: fora do teto: \([a-z0-9_,]*\) .*/\1/p' "${_e}")"; rm -f "${_e}"
+  cat "${_e}" >&2; fover="$(sed -n 's/^preflight-families: fora do teto: \([a-z0-9_,]*\) .*/\1/p' "${_e}")"
+  forphan="$(sed -n 's/^preflight-families: sem família ligada: //p' "${_e}")"; rm -f "${_e}"
   return "${_rc}"
 }
 
@@ -392,6 +393,10 @@ if [ "${full}" != 1 ]; then
     fi
   fi
 fi
+# ARQUIVO SEM FAMÍLIA (SAC-1749): nenhuma família o cita, então as escolhidas não dizem nada sobre ele: a completa decide
+if [ "${full}" != 1 ] && [ -n "${forphan}" ]; then
+  full=1; vendor_why="nenhuma família da bancada liga a ${forphan}, e o que não se liga não se escolhe"
+fi
 over=""   # a completa e a subida de vendor podem rodar uma família que o teto cortou: ela sai da lista
 [ "${full}" = 1 ] || for _f in ${fover//,/ }; do case ",${fams}," in *",${_f},"*) ;; *) over="${over:+${over},}${_f}" ;; esac; done
 [ "${1:-}" = --families-only ] && { printf '%s\n' "${fams}"; exit 0; }
@@ -435,7 +440,7 @@ sel=(--families "${fams}")
 # DA MÁQUINA antes de rodar a família, e o diretório das vagas é resolvido pelo uid, não pelo ambiente, então é o
 # mesmo sob o `env -i` abaixo e o mesmo do pre-commit e das outras worktrees (a soma segue ≤ nproc). A vaga PESADA
 # do lease é outra conta: o ONION_LOAD_LEASE_HELD do pr-finalize atravessa o `env -i` e a bancada não a pede de novo.
-case ",${fams}," in *,fixtures,*) sel+=(--jobs auto) ;; esac
+case ",${fams}," in *,fixtures,*) sel+=(--jobs auto) ;; *) [ "${ONION_PREFLIGHT_UNCUT:-0}" != 1 ] || sel+=(--jobs auto) ;; esac
 if [ -n "${vendor_why}" ]; then
   sel=(--jobs auto); echo "pré-voo COMPLETO: ${vendor_why} — todas as famílias, em faixas (--jobs auto)"
 elif [ -n "${vendor_sel}" ]; then

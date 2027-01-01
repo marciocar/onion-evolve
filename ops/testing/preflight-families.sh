@@ -285,6 +285,12 @@ fi
 # LIMITES: pasta citada sem a / final não conta (nem no seletor da bancada); o mapa lê o DISCO, como a bancada que roda
 # depois; derivá-lo custa ~15 s.
 # O PULO PELO CARIMBO do preflight-run.sh repete o corte gravado na linha antiga, não o recalcula.
+# SEM CORTE (SAC-1749, 2027-01-01): ONION_PREFLIGHT_UNCUT=1 desliga os três tetos, e toda família ligada ao diff roda. Sem
+# CI, o pré-voo PARCIAL não mescla, e o único caminho era a bancada inteira; com os tetos desligados o verde é inteiro.
+# ARQUIVO SEM FAMÍLIA (SAC-1749): arquivo de ops/ ou .claude/{validation,hooks,utils}/ que nenhuma família liga sai na linha
+# «sem família ligada:», e o preflight-run.sh roda a completa. Medido: 202 de 657 arquivos dali não têm ligação forte, e o
+# PR #2078 mudou um deles com quase nada rodando. Fora da regra: .md (texto), *-baseline.txt (quem o lê é o lint, que o
+# merge roda inteiro) e as fixtures (têm família própria).
 # O --quick ganhou 22,5 s na mediana, e até 532 s (soma serial), em 60 PRs.
 READERS_MAX_S=600; CALLERS_MAX_S=600; BENCH_MAX_S=300; UNTIMED_S=60
 TIMES_REL="ops/testing/selftest-family-times.tsv"
@@ -302,6 +308,14 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
     git show ":${TIMES_REL}" > "${_md}/times" 2>/dev/null || : > "${_md}/times"
     _cap="${CALLERS_MAX_S} ${BENCH_MAX_S} ${READERS_MAX_S}"
     [ -s "${_md}/times" ] || { _cap="-1 -1 -1"; echo "preflight-families: sem ${TIMES_REL} — as leitoras entram todas, sem teto" >&2; }
+    [ "${ONION_PREFLIGHT_UNCUT:-0}" != 1 ] || _cap="-1 -1 -1"
+    _orphan="$(awk -F'\t' '
+      FNR == 1 { k++ }
+      k == 1 { if (NF == 2) { if ($2 ~ /\/$/) { if ($2 !~ /^(\.claude\/|\.claude\/(validation|hooks|utils)\/|ops\/)$/) dir[$2] = 1 } else file[$2] = 1 }; next }
+      $0 !~ /^(ops|\.claude\/(validation|hooks|utils))\// || /\.md$/ || /-baseline\.txt$/ || /^\.claude\/validation\/fixtures\// { next }
+      { hit = ($0 in file); for (d in dir) if (index($0, d) == 1) hit = 1; if (!hit) print }' "${_md}/map" "${_md}/touched")" \
+      || { echo "preflight-families: não medi os arquivos sem família ligada" >&2; exit 2; }
+    [ -z "${_orphan}" ] || echo "preflight-families: sem família ligada: $(paste -sd' ' <<< "${_orphan}")" >&2
     printf '%s\n' "${callers}" | tr ',' '\n' > "${_md}/callers"
     # cada linha: classe (1 chama, 2 lê a bancada, 3 lê outro arquivo), segundos, família, e se o teto a deixou entrar
     awk -F'\t' -v have="${fams}" -v untimed="${UNTIMED_S}" -v sut="${SUT}" '
