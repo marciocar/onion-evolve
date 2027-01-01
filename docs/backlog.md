@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1726 itens abertos** em 208 grafo(s) com aberto (de 275 no escopo) · 199 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1743 itens abertos** em 211 grafo(s) com aberto (de 278 no escopo) · 202 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1382,7 +1382,7 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 25.2 | `Q_BATON_IDLE_SESSIONS_1112` | forge-baton-2026-11 | sessões ficam ociosas esperando algo enquanto há trabalho pronto em outra fila: como medir quem está parado com trabalho pronto |
-| 22.0 | `Q_PEEK_LADDER_LEARNS_1113` | peek-ledger-2026-11 | a escada da espiada (nível por reversibilidade x severidade x incerteza) escolhe o esforço certo? O histórico de espiadas regis |
+| 24.0 | `Q_PEEK_LADDER_LEARNS_1113` | peek-ledger-2026-11 | a escada da espiada (nível por reversibilidade x severidade x incerteza) escolhe o esforço certo? O histórico de espiadas regis |
 | 19.6 | `D_BACKLOG_INFLOW_BRAKE_1217` | rito-task-manager-2026-09 | Freio de entrada: saldo semanal e abertos reais medidos, todo item.create declara a origem, e com saldo de 7 dias positivo card [c |
 | 17.5 | `Q_MA_AUDIENCES` | company-brain-multiaudiencia-2026-10 | Quais são as audiências e papéis do Company Brain (direção, operações, marketing, atendimento, comercial, desenvolvimento)  |
 | 15.0 | `C_MA_MCP_READ_LIVE` | company-brain-multiaudiencia-2026-10 | O passo 1 de D_ONION_BRAIN_MCP_REMOTO (MCP só leitura do hub pelo chat da casa, atrás do SSO) está no ar; o que falta é abrir  |
@@ -2328,6 +2328,27 @@
 | 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_330_E_PIN_DO_REVISOR_V1_0_286_1121` | radar-E3-2026-11-21-r27 | o SDK do bridge sobe para 0.3.330 pelo PR onion-bridge #112 (merge e deploy do maestro) e o pin do revisor do CI sobe para a actio |
 | 3.2 | `Q_CENSO_EXCLUI_README_DA_CONTAGEM_DE_AGENTES_1121` | radar-E3-2026-11-21-r27 | a contagem de agentes por model do cc-delta-census.sh exclui os README.md (mesma convenção do inventário: 51 agentes), com um c |
 
+## radar-E3-2026-12-21-r33 — 5 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_353_E_PIN_DO_REVISOR_V1_0_298_1221` | radar-E3-2026-12-21-r33 | o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.353 e o pin do revisor do CI para a action v1.0.298 |
+| 2.8 | `Q_CURRENCY_CENSUS_DIZ_NPM_INALCANCAVEL_COM_O_NPM_RESPONDENDO_1221` | radar-E3-2026-12-21-r33 | por que o currency-census declara o registro npm inalcançável enquanto o npm view da mesma sessão responde? Regressão do medid |
+| 2.0 | `Q_RETESTE_DO_RESUME_DE_WORKFLOW_NA_2_1_353_1221` | radar-E3-2026-12-21-r33 | o resume de workflow na 2.1.353 ainda re-executa agentes terminados depois de morte de processo, como o diário de 2026-07-24 medi |
+| 1.2 | `Q_SENTINELA_DO_DISABLEALLHOOKS_NO_SETTINGS_DO_USUARIO_1221` | radar-E3-2026-12-21-r33 | qual contrapeso a casa adota para um disableAllHooks no settings do usuário: pin false no managed-settings.json (ato do maestro), |
+| 1.0 | `Q_SUBAGENTSTOP_CONFERE_O_RELATORIO_DO_BRIEF_1221` | radar-E3-2026-12-21-r33 | vale um SubagentStop que confira no last_assistant_message os campos que o brief do agente de execução exige (rc, caminhos, NÃO |
+
+## radar-E3-2026-12-22-r34 — 6 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 6.8 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_355_E_PIN_DO_REVISOR_1222` | radar-E3-2026-12-22-r34 | o PR #118 do onion-bridge (SDK 0.3.355) é mergeado e implantado pela sessão onion-messaging, o SDK do onion-brain-hub-app sobe d |
+| 2.8 | `Q_PODAR_O_INDICE_DA_MEMORIA_ABAIXO_DE_200_LINHAS_1222` | radar-E3-2026-12-22-r34 | o índice MEMORY.md do core desce para menos de 200 linhas e 25 KB (mover entradas antigas para o memory-archive-index, encurtar g |
+| 2.4 | `Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_COM_O_PIN_1222` | radar-E3-2026-12-22-r34 | o REVIEW_MODEL dos dois workflows de review sobe para claude-sonnet-5-6 junto com o pin da action v1.0.298, depois de medir se a l |
+| 2.0 | `Q_ESFORCO_PADRAO_DA_CASA_NO_5_6_1222` | radar-E3-2026-12-22-r34 | a casa fixa um effortLevel (high ou xhigh) no settings do projeto ou do usuário para o 5.6, ou declara effort: nos agentes de ju |
+| 2.0 | `Q_RETENCAO_DO_OPUS_5_6_ACEITA_OU_FIXAR_5_5_1222` | radar-E3-2026-12-22-r34 | o maestro aceita a retenção de dados do Opus 5.6 para o trabalho da casa e dos clientes, ou fixa ANTHROPIC_DEFAULT_OPUS_MODEL=cl |
+| 1.4 | `Q_CONFERIR_O_RELATORIO_DO_AGENTE_SEM_SUBAGENTSTOP_1222` | radar-E3-2026-12-22-r34 | vale um PreToolUse no StructuredOutput (e, se casar, no SubagentHandback) que confira os campos que o brief do agente de execuçã |
+
 ## coordenacao-selos-arquivo-2026-11 — 2 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2514,6 +2535,17 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 4.8 | `Q_PEEK_REDDIT_GAP_1113` | peek-ledger-2026-11 | o Reddit fica como lacuna declarada da espiada (403 medido); entra quando alguém medir um caminho que responda (.rss ou OAuth com |
+
+## radar-E3-2027-01-01-r35 — 6 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 4.8 | `Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_0101` | radar-E3-2027-01-01-r35 | o REVIEW_MODEL dos dois workflows de review sobe para claude-sonnet-5-6, depois de medir se a linha unrecognized_model do CLI da a |
+| 4.5 | `Q_CANARIO_DE_COMPORTAMENTO_ANTES_DE_SUBIR_A_VERSAO_0101` | radar-E3-2027-01-01-r35 | a casa roda um teste de comportamento na versão nova, numa sessão descartável, antes de ela chegar às sessões de trabalho? |
+| 4.2 | `Q_GOAL_FECHA_O_CARD_PELO_CRITERIO_0101` | radar-E3-2027-01-01-r35 | o /goal, com os critérios de aceite do card como condição, leva uma sessão ou um agente até o fim sem empurrão? |
+| 3.6 | `Q_A_CURA_DA_SONDA_DA_ESCADA_ENTRA_0101` | radar-E3-2027-01-01-r35 | a cura da sonda da escada de modelos, com o claude falso da bancada lendo o stdin, entra num PR próprio do KG-360? |
+| 3.6 | `Q_SANDBOX_ESCONDE_SEGREDO_NO_SISTEMA_0101` | radar-E3-2027-01-01-r35 | a sandbox do Bash passa a esconder segredos no nível do sistema, como camada abaixo das guardas por texto? |
+| 3.6 | `Q_SKILLS_DO_ONION_SERVIDAS_POR_MCP_0101` | radar-E3-2027-01-01-r35 | um servidor MCP do Onion serve as skills às casas que rodam Claude Code no terminal, para a correção chegar sem um PR de update |
 
 ## stop-superacao-2026-12 — 3 item(ns)
 
