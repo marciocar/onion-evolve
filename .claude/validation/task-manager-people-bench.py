@@ -178,7 +178,7 @@ def cu_seed():
                 "tags": [], "url": f"https://app.example/t/{i}", "date_created": "1764547200000", "parent": None}
     tasks = {"t0000001": task("t0000001", (12,)), "t0000002": task("t0000002", (11,)),
              "t0000003": task("t0000003", (), "Solicitante: bia <bia@example.com>\n\ncorpo"), "t0000004": task("t0000004")}
-    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "refuse_assign": False, "paged": False, "n": 0,
+    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "refuse_assign": False, "race": None, "paged": False, "n": 0,
             "blind": False}     # blind: depois de um create, toda leitura de task volta 502
 
 
@@ -218,6 +218,8 @@ class CuHandler(http.server.BaseHTTPRequestHandler):
             return self._reply(200, t) if t else self._reply(404, {"err": "Task not found", "ECODE": "ITEM_013"})
         if len(parts) == 2 and parts[0] == "task" and method == "PUT":
             t = T.get(parts[1])
+            if st["race"]:      # outra pessoa mexe entre a leitura e o PUT
+                t["assignees"] = [M[i] for i in st["race"]]
             for key in ("assignees", "watchers"):
                 if key in body:
                     d = body[key]
@@ -571,6 +573,26 @@ def c_delta_usage(d):
     return bad(out)
 
 
+def c_delta_repeat(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "assignee.set", "t0000004", "--add", "ana@example.com", "--add", "bia@example.com")
+        rc2, out2, _, err2 = run(d, "clickup", f, "assignee.set", "t0000004", "--remove", "ana@example.com", "--remove", "bia@example.com")
+    return bad([(rc == 0 and out and sorted(a["id"] for a in out["assignees"]) == [11, 12], f"--add 2×: rc={rc} {err[:120]}"),
+                (rc2 == 0 and out2 and out2["assignees"] == [], f"--remove 2×: rc={rc2} {err2[:120]}")])
+
+
+def c_delta_race(d):
+    res = []
+    for race, a in (([12], ["--add", "ana@example.com", "--remove", "bia@example.com"]),
+                    ([11, 12, 13], ["--add", "bia@example.com", "--remove", "bia.s@example.com"])):
+        with Fake("clickup") as f:
+            f.store["tasks"]["t0000001"]["assignees"] = [m["user"] for m in f.store["members"] if m["user"]["id"] in ((11, 12) if len(race) == 1 else (11,))]
+            f.store["race"] = race
+            rc, _, _, err = run(d, "clickup", f, "assignee.set", "t0000001", *a)
+            res.append((rc == 1 and "voltaram" in err, f"{race}: disse que conferiu e o citado não está como pedido: rc={rc} {err[:120]}"))
+    return bad(res)
+
+
 def c_delta_ignored(d):
     res = []
     with Fake("clickup") as f:
@@ -857,6 +879,8 @@ CASES = [
     ("c_delta", "clickup: assignee.set --add e --remove mudam só os citados e relêem", c_delta),
     ("c_delta_unchanged", "clickup: --add de quem já está e --remove de quem não está não fazem PUT", c_delta_unchanged),
     ("c_delta_usage", "clickup: --add misturado com pessoa solta ou --clear, sem valor, ou a mesma pessoa nos dois: rc 2", c_delta_usage),
+    ("c_delta_repeat", "clickup: --add e --remove repetidos valem para cada pessoa", c_delta_repeat),
+    ("c_delta_race", "clickup: citado que outra pessoa mudou entre a leitura e o PUT sai rc 1, nunca verified", c_delta_race),
     ("c_delta_ignored", "clickup: --add ou --remove que o PUT aceita e não aplica sai rc 1", c_delta_ignored),
     ("c_unchanged", "clickup: me já responsável não faz PUT", c_unchanged),
     ("c_ambiguous", "clickup: username que casa 2 membros sai rc 1, sem PUT", c_ambiguous),
@@ -908,8 +932,11 @@ MUTANTS = [
     ("clickup.py", '    if not add and not rem:\n        return {**_people_of(t), "unchanged": True}', '', "c_delta_unchanged"),
     ("clickup.py", '    if set(add) & set(rem):', '    if False:', "c_delta_usage"),
     ("clickup.py", '    if len(pos) != 1:\n        raise TmError(usage, 2)', '', "c_delta_usage"),
-    ("clickup.py", 'if set(add) - set(got) or set(rem) & set(got):', 'if set(rem) & set(got):', "c_delta_ignored"),
-    ("clickup.py", 'if set(add) - set(got) or set(rem) & set(got):', 'if set(add) - set(got):', "c_delta_ignored"),
+    ("clickup.py", 'if want_add - set(got) or want_rem & set(got):', 'if want_rem & set(got):', "c_delta_ignored"),
+    ("clickup.py", 'if want_add - set(got) or want_rem & set(got):', 'if want_add - set(got):', "c_delta_ignored"),
+    ("clickup.py", 'if want_add - set(got) or want_rem & set(got):', 'if set(add) - set(got) or want_rem & set(got):', "c_delta_race"),
+    ("clickup.py", 'if want_add - set(got) or want_rem & set(got):', 'if want_add - set(got) or set(rem) & set(got):', "c_delta_race"),
+    ("clickup.py", '            raw[k[2:]].append(v)', '            raw[k[2:]] = [v]', "c_delta_repeat"),
     ("clickup.py", '    if sorted(cur) == want:\n        return {**_people_of(t), "unchanged": True}', '', "c_unchanged"),
     ("clickup.py", '    if len(hit) == 1:', '    if hit:', "c_ambiguous"),
     ("clickup.py", '    if person["id"] not in _ids(after.get("watchers")):', '    if False:', "c_watcher_refused"),
