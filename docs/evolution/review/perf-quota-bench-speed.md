@@ -1,6 +1,6 @@
 ---
 branch: perf/quota-bench-speed
-pr: pendente
+pr: 2084
 date: 2027-01-01
 reviewed_diff_sha256: a8cf6a0281eff6a24bd466f26c64a2c4f3944c754e84fd6af23b6e157613583f
 reviewed_code_sha256: 43fb115ec9a713898d71014415ab8a1d05979256f3bbace003873d6b6312f03e
