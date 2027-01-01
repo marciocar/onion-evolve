@@ -65336,12 +65336,13 @@ PYM
   else record_fail "preflight-families: (r9-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
   # (r2) só a referência forte entra: exata ou pasta com /; fraca, só nomeada e raiz do domínio, não.
   #   Quem lê a bancada (juiz) entra desde o KG-vps-742: a mutant_positive_control a lê inteira e não era escolhida
-  printf '%s\t%s\n' forte .claude/validation/baton-pulse.sh pasta .claude/commands/meta/ solta .claude/commands/meta raiz .claude/validation/ raizs .claude/validation juiz .claude/validation/lint-selftest.sh > "${_rd}/map.tsv"
+  printf '%s\t%s\n' forte .claude/validation/baton-pulse.sh pasta .claude/commands/meta/ solta .claude/utils/solta fora .claude/commands/meta raiz .claude/validation/ raizs .claude/validation juiz .claude/validation/lint-selftest.sh > "${_rd}/map.tsv"
   printf '%s\t%s\t%s\n' fraca .claude/validation/baton-pulse.sh weak nomeada .claude/validation/baton-pulse.sh weak-named >> "${_rd}/map.tsv"
-  _pr_read "${sut}" .claude/validation/baton-pulse.sh .claude/commands/meta/baton.md .claude/validation/lint-selftest.sh
+  mkdir -p "${_rd}/r/.claude/utils/solta"
+  _pr_read "${sut}" .claude/validation/baton-pulse.sh .claude/commands/meta/baton.md .claude/validation/lint-selftest.sh .claude/utils/solta/a.sh
   _ro="$(tr ',' '\n' <<< "${_ro}" | LC_ALL=C sort | paste -sd, -)"
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "alfa,forte,juiz,pasta,shell_pipefail_robustness,solta" ]; then
-    record_pass "preflight-families: (r2) entra a referência forte (arquivo, ou pasta com ou sem a / final); quem lê a bancada também; fraca, só nomeada e raiz do domínio ficam fora"
+    record_pass "preflight-families: (r2) entra a referência forte (arquivo, pasta com a /, ou sem ela dentro da infraestrutura); quem lê a bancada também; fraca, só nomeada e raiz do domínio ficam fora"
   else record_fail "preflight-families: (r2)" "rc=${_rr} lista=[${_ro}]"; fi
   if _pr_mut r2-MUT2 '-z "${BASE}" -- . | tr' '-z "${BASE}" -- . ":(exclude)${SUT}" | tr'; then
     _pr_read "${_rm}" .claude/validation/baton-pulse.sh .claude/validation/lint-selftest.sh
@@ -65385,12 +65386,12 @@ PYM
     else record_fail "preflight-families: (r4-MUT2)" "stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
   fi
   # (r4b) quem cita só a pasta, sem a / final, entra por último no mesmo teto: não tira a vaga de quem cita o arquivo
-  cp "${_rd}/map.tsv" "${_rd}/map.r4"; printf 'aaa\tlib\n' >> "${_rd}/map.tsv"; _pr_read "${sut}" lib/a.sh
+  cp "${_rd}/map.tsv" "${_rd}/map.r4"; printf 'aaa\tops/solta\n' >> "${_rd}/map.tsv"; mkdir -p "${_rd}/r/ops/solta"; _pr_read "${sut}" lib/a.sh ops/solta/a.sh
   if [[ ",${_ro}," == *",media,"* && ",${_ro}," != *",aaa,"* ]] && grep -q 'fora do teto: .*aaa' "${_rd}/err"; then
     record_pass "preflight-families: (r4b) a família que cita só a pasta espera atrás das que citam o arquivo"
   else record_fail "preflight-families: (r4b)" "lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
   if _pr_mut r4b-MUT 'best[$1] = 4 }' 'best[$1] = 3 }'; then
-    _pr_read "${_rm}" lib/a.sh
+    mkdir -p "${_rd}/r/ops/solta"; _pr_read "${_rm}" lib/a.sh ops/solta/a.sh
     if [[ ",${_ro}," == *",aaa,"* && ",${_ro}," != *",media,"* ]]; then record_pass "preflight-families: (r4b-MUT) na mesma classe a de pasta tira a vaga da media — (r4b) é load-bearing"
     else record_fail "preflight-families: (r4b-MUT)" "lista=[${_ro}]"; fi
   fi
@@ -65500,7 +65501,22 @@ PYM
     _r5a="$(cd "${_rd}/r" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>"${_rd}/err")" || true
     if grep -q 'PULADO pelo carimbo' <<< "${_r5a}"; then record_pass "preflight-families: (r12-MUT2) perguntando pelas escolhidas o solto pula sem a completa — (r12) é load-bearing"
     else record_fail "preflight-families: (r12-MUT2)" "verde=[${_r5a}]"; fi
-    unset -f _r12_go
+    # (r13) família que cita a pasta dos resíduos sem a / final: o carimbo que chega depois do verde não a escolhe, e o pulo vale
+    cp "${_rd}/map.tsv" "${_rd}/map.r12"; printf 'estado\tdocs/evolution/review\n' >> "${_rd}/map.tsv"
+    _r13_go() {  # <seletor> → _r5a: a rodada depois de só o resíduo chegar
+      _r5_go "$1" "${_r5run}"
+      ( cd "${_rd}/r" && mkdir -p docs/evolution/review && printf 'r\n' > docs/evolution/review/main.md && git add -A ) >/dev/null 2>&1
+      _r5a="$(cd "${_rd}/r" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>"${_rd}/err")" || true
+    }
+    _r13_go "${sut}"
+    if grep -q 'PULADO pelo carimbo' <<< "${_r5a}"; then record_pass "preflight-families: (r13) o resíduo que chega depois do verde não puxa família pela pasta dele"
+    else record_fail "preflight-families: (r13)" "verde=[${_r5a}]"; fi
+    if _pr_mut r13-MUT ' && ($2 ~ /\/$/ || p ~ /^(ops|\.claude\/(validation|hooks|utils))\//)' ''; then
+      _r13_go "${_rm}"
+      if ! grep -q 'PULADO' <<< "${_r5a}"; then record_pass "preflight-families: (r13-MUT) com a pasta valendo em todo lugar o resíduo faz a rodada recomeçar — (r13) é load-bearing"
+      else record_fail "preflight-families: (r13-MUT)" "verde=[${_r5a}]"; fi
+    fi
+    mv "${_rd}/map.r12" "${_rd}/map.tsv"; unset -f _r12_go _r13_go
     if [ -z "${_r11}" ]; then record_pass "preflight-families: (r11) arquivo de infraestrutura sem família compra a completa, pelo nome; texto, baseline, fora dali e ligado não compram"
     else record_fail "preflight-families: (r11)" "${_r11}"; fi
     if _pr_mut r11-MUT '[ -z "${_orphan}" ] ||' 'true ||'; then
@@ -65612,6 +65628,18 @@ PYM
     _r8_read "${_rm}" x2 y1 lib/a.sh
     if [[ ",${_ro}," != *",cara,"* ]] && grep -q 'fora do teto: .*cara' "${_rd}/err"; then record_pass "preflight-families: (r8c-MUT) com um teto só a cara perde a vaga — (r8c) é load-bearing"
     else record_fail "preflight-families: (r8c-MUT)" "rc=${_rr} lista=[${_ro}]"; fi
+  fi
+  # (r8g) sem corte entra também quem chama a auxiliar e passa do teto de 600 s
+  ( cd "${_rd}/r" && git reset -q --hard && sed -i 's/^beta\t500$/beta\t700/' ops/testing/selftest-family-times.tsv && git add -A && git commit -qm beta700 \
+    && git update-ref refs/remotes/origin/main HEAD ) >/dev/null 2>&1
+  _r8_read "${sut}" x2 y1; _r8d="${_ro}"; ONION_PREFLIGHT_UNCUT=1 _r8_read "${sut}" x2 y1
+  if [[ ",${_r8d}," != *",beta,"* && ",${_ro}," == *",beta,"* ]] && ! grep -q 'fora do teto' "${_rd}/err"; then
+    record_pass "preflight-families: (r8g) sem corte entra quem chama a auxiliar mudada, que o teto de 600 s deixava fora"
+  else record_fail "preflight-families: (r8g)" "com teto=[${_r8d}] sem corte=[${_ro}]"; fi
+  if _pr_mut r8g-MUT '!= 1 ] || _cap="-1 -1 -1"' '!= 1 ] || _cap="600 -1 -1"'; then
+    ONION_PREFLIGHT_UNCUT=1 _r8_read "${_rm}" x2 y1
+    if [[ ",${_ro}," != *",beta,"* ]]; then record_pass "preflight-families: (r8g-MUT) com o teto de quem chama ligado a beta fica fora — (r8g) é load-bearing"
+    else record_fail "preflight-families: (r8g-MUT)" "lista=[${_ro}]"; fi
   fi
   unset -f _r8_bench _r8_read
   # (r7) arquivo com aspas no nome não some da conta: a pasta dele chama a leitora

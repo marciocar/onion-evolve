@@ -282,7 +282,7 @@ fi
 # lê outro arquivo do diff (READERS_MAX_S); o resto sai nomeado na linha «fora do teto:», que o preflight-run.sh lê e grava no carimbo. Medido em 60
 # PRs: mediana 208 s, 45 cabem inteiros; o lint-artifacts.sh sozinho puxa 58 famílias (~3 h). Família sem tempo na tabela
 # (ou com tempo que não é número) conta UNTIMED_S. Sem tabela não há teto: entram todas, e isso é dito.
-# LIMITES: no seletor da bancada (--affected), pasta citada sem a / final não conta, e aqui conta (SAC-1749); o mapa lê o DISCO, como a bancada que roda
+# LIMITES: no seletor da bancada (--affected), pasta citada sem a / final não conta, e aqui só conta em ops/ e .claude/{validation,hooks,utils}/ (SAC-1749); o mapa lê o DISCO, como a bancada que roda
 # depois; derivá-lo custa ~15 s.
 # O PULO PELO CARIMBO do preflight-run.sh repete o corte gravado na linha antiga, não o recalcula.
 # SEM CORTE (SAC-1749, 2027-01-01): ONION_PREFLIGHT_UNCUT=1 desliga os três tetos, e toda família ligada ao diff roda. Sem
@@ -327,8 +327,9 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
       ($1 in skip) { next }
       {
         hit = ($2 in touched)
-        loose = 0; p = $2; sub(/\/$/, "", p)   # a pasta vale com ou sem a / final; sem ela, entra por último no mesmo teto (SAC-1749)
-        if (!hit && p !~ /^(\.claude|\.claude\/(validation|hooks|utils)|ops)$/)
+        loose = 0; p = $2; sub(/\/$/, "", p)   # a pasta vale com ou sem a / final; sem ela, entra por último no mesmo teto, e só
+        # dentro da infraestrutura: docs/evolution/review citada assim faria o resíduo escolher família e matar o pulo pelo carimbo (SAC-1749)
+        if (!hit && p !~ /^(\.claude|\.claude\/(validation|hooks|utils)|ops)$/ && ($2 ~ /\/$/ || p ~ /^(ops|\.claude\/(validation|hooks|utils))\//))
           for (f in touched) if (index(f, p "/") == 1) { hit = 1; loose = (p == $2) }
         if (hit && loose) { if (!($1 in best)) best[$1] = 4 }
         else if (hit) best[$1] = ($2 != sut || best[$1] == 3) ? 3 : 2   # lê os dois: vale a classe do outro arquivo
