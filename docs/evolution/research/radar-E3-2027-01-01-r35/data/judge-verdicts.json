@@ -1,0 +1,160 @@
+{
+ "criteria": [
+  {
+   "id": "CU1_CITACAO_DIVERGE",
+   "when": "data/2.1.35[678].txt não bate byte a byte com a seção do CHANGELOG oficial",
+   "check": "baixar o CHANGELOG, extrair a seção com awk e comparar com diff"
+  },
+  {
+   "id": "CU2_MEDICAO_NAO_REPRODUZ",
+   "when": "o comando de verified_against, re-executado, devolve outro valor",
+   "check": "re-executar cada comando citado"
+  },
+  {
+   "id": "CU3_LIGACAO_SEM_SUPERFICIE",
+   "when": "o nó afirma toque ou ausência de toque sem superfície medida, ou ela não existe",
+   "check": "ler o arquivo citado e conferir por grep -n"
+  },
+  {
+   "id": "CU4_SUPERACAO_SEM_ALVO",
+   "when": "um SUPERSEDES aponta nó que não existe na r34, ou que não caiu pela medição de hoje",
+   "check": "grep do id no grafo da r34 e comparar as afirmações"
+  },
+  {
+   "id": "CU5_OMISSAO",
+   "when": "item do delta, ou nó aberto da r34 que caiu desde 22/12, sem registro nesta rodada",
+   "check": "ler os 3 data/*.txt e os nós open da r34 contra o vivo"
+  },
+  {
+   "id": "CU6_AFIRMACAO_EXAGERADA",
+   "when": "label ou narrativa afirma mais do que a medição sustenta",
+   "check": "confrontar cada verbo com o verified_against"
+  }
+ ],
+ "verdicts": [
+  {
+   "alvo": "E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "E_DELTA_2_1_356_A_2_1_358_SEM_TOQUE_NA_CASA_0101",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "E_A_ESCADA_VIGENTE_E_OUTRA_E_A_GUARDA_NAO_VETA_0101",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "Q_A_CURA_DA_SONDA_DA_ESCADA_ENTRA_0101",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "E_O_INDICE_DA_MEMORIA_CRESCEU_PARA_301_LINHAS_0101",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU2_MEDICAO_NAO_REPRODUZ",
+    "comando": "ONION_CC_BIN=<falso que não lê stdin> bash ops/model-lineup-probe.sh"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "dizer 6 modelos (5 degraus e o piso), 5 sem medir",
+    "medida": "falso sem ler stdin: 6 linhas; lendo: 1, rc 0"
+   }
+  },
+  {
+   "alvo": "Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_0101",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU6_AFIRMACAO_EXAGERADA",
+    "comando": "npm pack @anthropic-ai/claude-code-linux-x64@2.1.345; tar xzOf <tgz> | grep -aoF claude-sonnet-5-6 | wc -l"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "v1.0.298 é a última action publicada"
+   }
+  },
+  {
+   "alvo": "Q_GOAL_FECHA_O_CARD_PELO_CRITERIO_0101",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU6_AFIRMACAO_EXAGERADA",
+    "comando": "curl -sSL https://code.claude.com/docs/en/goal.md | grep -n -A3 'Background work defers evaluation'"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "sem prova no vivo do /goal na casa"
+   }
+  },
+  {
+   "alvo": "Q_SKILLS_DO_ONION_SERVIDAS_POR_MCP_0101",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU6_AFIRMACAO_EXAGERADA",
+    "comando": "curl -sSL https://code.claude.com/docs/en/mcp.md | grep -n 'GitHub Actions.*Agent SDK'"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "mcp.md exclui claude -p, GitHub Actions e Agent SDK"
+   }
+  },
+  {
+   "alvo": "Q_SANDBOX_ESCONDE_SEGREDO_NO_SISTEMA_0101",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU6_AFIRMACAO_EXAGERADA",
+    "comando": "bwrap <raiz só leitura, rede e pids isolados> true; echo $?"
+   },
+   "superacao": {
+    "classe": "entrega",
+    "achada": true,
+    "o_que": "o bubblewrap já roda no host de trabalho: a prova dispensa ato de sistema",
+    "medida": "bwrap mínimo no host: rc 0"
+   }
+  },
+  {
+   "alvo": "SUPERSEDES:E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101->E_QUEM_SERVE_HOST_2_1_355_BRIDGE_2_1_323_REVISOR_2_1_332_1222",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "SUPERSEDES:E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101->Q_SUBIR_SDK_DO_BRIDGE_0_3_355_E_PIN_DO_REVISOR_1222",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "SUPERSEDES:E_A_ESCADA_VIGENTE_E_OUTRA_E_A_GUARDA_NAO_VETA_0101->E_A_ESCADA_SOBE_PARA_O_5_6_NESTA_BRANCH_1222",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "SUPERSEDES:E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101->E_A_SONDA_DA_ESCADA_MEDIA_SO_O_PRIMARIO_1222",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "SUPERSEDES:E_O_INDICE_DA_MEMORIA_CRESCEU_PARA_301_LINHAS_0101->E_O_INDICE_DA_MEMORIA_PASSA_DO_TETO_DE_CARGA_1222",
+   "veredito": "SUSTENTA"
+  },
+  {
+   "alvo": "SUPERSEDES:Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_0101->Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_COM_O_PIN_1222",
+   "veredito": "EXAGERA",
+   "criterio": {
+    "id": "CU4_SUPERACAO_SEM_ALVO",
+    "comando": "grep -c unrecognized_model <grafo r34> <grafo r35>"
+   },
+   "superacao": {
+    "classe": "nenhuma",
+    "achada": false,
+    "o_que": "",
+    "medida": "a condição da r34 segue sem medida"
+   }
+  }
+ ]
+}

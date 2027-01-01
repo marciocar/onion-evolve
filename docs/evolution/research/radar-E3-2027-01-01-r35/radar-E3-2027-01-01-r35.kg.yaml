@@ -1,0 +1,338 @@
+# kg-backlog-guard: on
+# Radar E3 (ecossistema Claude Code): o delta de 2.1.356 a 2.1.358 contra a baseline 2.1.355.
+# ESQUELETO gerado por .claude/validation/cc-delta-census.sh — a rodada liga item a superfície (com medição
+# no vivo), o juiz refuta, e a rodada decide a Aufhebung: external_edges SUPERSEDES ou x_supersedes_none.
+meta:
+  id: radar-E3-2027-01-01-r35
+  schema_version: "1"
+  baseline: "2027-01-01"
+  review_after: "2027-01-31"   # 30d: cadência de ferramenta
+  # ═══ TETO: 25 NÓS ═══
+  #   2 no esqueleto (2027-01-01) · 10 com a rodada · 17 com a lente de oportunidade, as omissões e as superações.
+external_edges:
+  - from: E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#E_QUEM_SERVE_HOST_2_1_355_BRIDGE_2_1_323_REVISOR_2_1_332_1222"
+    edge_type: SUPERSEDES
+  - from: E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#Q_SUBIR_SDK_DO_BRIDGE_0_3_355_E_PIN_DO_REVISOR_1222"
+    edge_type: SUPERSEDES
+  - from: E_A_ESCADA_VIGENTE_E_OUTRA_E_A_GUARDA_NAO_VETA_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#E_A_ESCADA_SOBE_PARA_O_5_6_NESTA_BRANCH_1222"
+    edge_type: SUPERSEDES
+  - from: E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#E_A_SONDA_DA_ESCADA_MEDIA_SO_O_PRIMARIO_1222"
+    edge_type: SUPERSEDES
+  - from: Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_COM_O_PIN_1222"
+    edge_type: SUPERSEDES
+  - from: E_O_INDICE_DA_MEMORIA_CRESCEU_PARA_301_LINHAS_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#E_O_INDICE_DA_MEMORIA_PASSA_DO_TETO_DE_CARGA_1222"
+    edge_type: SUPERSEDES
+  - from: E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101
+    to: "docs/evolution/research/radar-E3-2026-12-22-r34/radar-E3-2026-12-22-r34.kg.yaml#E_O_REVISOR_DO_CI_SEGUE_NO_SONNET_5_5_1222"
+    edge_type: SUPERSEDES
+nodes:
+  - id: E_DELTA_DA_RODADA
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "CHANGELOG oficial: seções 2.1.356 (4 linhas, 1 itens), 2.1.357 (4 linhas, 1 itens), 2.1.358 (4 linhas, 1 itens); baseline 2.1.355, disco 2.1.358, processo 2.1.358, SDK bridge 2.1.358"
+    label: "o delta desde a baseline 2.1.355 são 3 versão(ões), de 2.1.356 a 2.1.358, extraídas do CHANGELOG oficial"
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "seções ## 2.1.356 a ## 2.1.358 (cópias em docs/evolution/research/radar-E3-2027-01-01-r35/data/)"
+      method: "measurement: extração determinística pelo cc-delta-census.sh"
+      locality: "web"
+  - id: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.5
+    verified_at: "2027-01-01"
+    verified_against: "fechada em 2027-01-01: 3 versões, 3 itens, medidos no vivo; o juiz refutou em data/judge-verdicts.json (10 SUSTENTA, 6 EXAGERA, 0 REPROVA em 16 alvos, judge-verdict-check rc 0) e as correções foram aplicadas"
+    trace: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+    label: "quais itens de 2.1.356 a 2.1.358 tocam o Onion de verdade, medidos no vivo e julgados pelo juiz"
+  - id: E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "claude --version → 2.1.358; cc-delta-census.sh → processo 2.1.358 e CLI do SDK bridge 2.1.358 (SDK 0.3.358); node_modules do onion-brain-hub-app → SDK 0.3.358; npm view → 0.3.358 e 2.1.358 são as publicadas; o sha bbf0250c da claude-code-action nos dois usos do onion-review.yml é a tag v1.0.298"
+    label: "quem serve o Onion em 2027-01-01: host, processo e bridge na 2.1.358, hub no SDK 0.3.358 e revisor do CI na action v1.0.298; nos dois SDKs não há versão publicada à frente"
+    narrative: "Na r34 o bridge estava 27 versões publicadas atrás e o revisor na v1.0.290. A subida do bridge saiu no repo dono, a do revisor no SAC-1660. O hub foi medido pelo package.json instalado, não pelo processo no ar."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: E_DELTA_2_1_356_A_2_1_358_SEM_TOQUE_NA_CASA_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 1
+    confidence: 0.85
+    verified_at: "2027-01-01"
+    verified_against: "data/2.1.356.txt e data/2.1.357.txt l.3: só «Bug fixes and reliability improvements»; data/2.1.358.txt l.3: rm no Git Bash do Windows em auto mode; uname -s → Linux; grep -rniE \"msys|mingw|cygwin\" em .claude/hooks e ops → 0 linhas"
+    label: "nenhum item nomeado de 2.1.356 a 2.1.358 toca a casa: duas versões só dizem correções gerais, e a terceira muda o auto mode no Git Bash do Windows, que nenhum hook nem script de ops da casa cita"
+    narrative: "O que as duas versões de correções gerais mudaram por dentro não é conhecível pelo CHANGELOG. O notebook roda em WSL, que é Linux; isso vem de medição anterior, não desta rodada."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: E_GUARDAS_DE_DERIVA_NA_2_1_358_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "LC_ALL=C bash .claude/validation/lint-selftest.sh --families cited_directive → rc 0, 9 passaram, 0 falharam; --families channel_session → rc 0, 89 passaram, 0 falharam"
+    label: "as guardas de deriva de binário rodaram contra a 2.1.358 da VPS e passaram: cited_directive e channel_session, rc 0"
+    narrative: "Mede o binário instalado na VPS. O CI não as vê, e o notebook não foi medido nesta rodada."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: E_A_ESCADA_VIGENTE_E_OUTRA_E_A_GUARDA_NAO_VETA_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "docs/onion/radar-baselines.yaml, eixo E6: session_models opus-5-6, sonnet-5-6, fable-5-2, opus-5-5, opus-5; session_floor sonnet-5-5; premodelswitch-guard.sh com to_model opus-5-6, sonnet-5-6 e sonnet-5-5 por picker → rc 0 nos três, o último com ladder=degraded; settings.json fallbackModel acompanha"
+    label: "a escada de modelos vigente não é a da r34: o Opus 5.6 é o primário, o Sonnet 5.6 o secundário, o piso segue no Sonnet 5.5, e a guarda PreModelSwitch libera e registra em vez de vetar"
+    narrative: "Duas palavras do maestro em 2026-12-22, posteriores à medição da r34, decidiram assim (a ordem dos modelos e o KG-365, «Libera e corrige»). A r34 ficou sem PR, e a parte de código dela sobre a escada não entrou: o caso «escada REAL» cobrava um veto que não existe mais."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.95
+    verified_at: "2027-01-01"
+    verified_against: "ops/model-lineup-probe.sh l.26 sem redirecionar o stdin; com ONION_CC_BIN num claude falso que lê o stdin, 1 linha e rc 0; com um falso que não lê, 6 linhas (5 degraus e o piso)"
+    label: "a sonda da escada de modelos segue com o defeito que a r34 dizia curado: mede só o 1º degrau e sai rc 0, porque a cura ficou na branch que não virou PR"
+    narrative: "É verde falso: 5 dos 6 modelos não são medidos e a saída não diz. A cura existe (stdin de /dev/null, e o claude falso da bancada lendo o stdin) e vai num PR próprio do KG-360, porque rodada de radar não leva mudança de script."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: Q_A_CURA_DA_SONDA_DA_ESCADA_ENTRA_0101
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "aberta em 2027-01-01 a partir de E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101; card KG-360"
+    label: "a cura da sonda da escada de modelos, com o claude falso da bancada lendo o stdin, entra num PR próprio do KG-360?"
+    narrative: "Fecha quando o ops/model-lineup-probe.sh da main medir todos os degraus e a bancada reprovar a versão sem a cura."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_0101
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.8
+    verified_at: "2027-01-01"
+    verified_against: "REVIEW_MODEL: claude-sonnet-5-5 em onion-review.yml l.134 e onion-review-diagnose.yml l.46; action na v1.0.298, que instala o CLI 2.1.345; o juiz procurou claude-sonnet-5-6 no binário da 2.1.345 e achou 0 ocorrências; card KG-371"
+    label: "o REVIEW_MODEL dos dois workflows de review sobe para claude-sonnet-5-6, depois de medir se a linha unrecognized_model do CLI da action quebra o review-verdict.sh?"
+    narrative: "O pin subiu, mas não resolveu a condição da r34: o CLI da action ainda não conhece o id do 5.6. A prova pedida pelo card é um PR real com o revisor verde, e o revisor está sem crédito, então ela espera o crédito. Corrigida pelo juiz (EXAGERA)."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: E_O_INDICE_DA_MEMORIA_CRESCEU_PARA_301_LINHAS_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.95
+    verified_at: "2027-01-01"
+    verified_against: "wc -lc do MEMORY.md do core → 301 linhas e 43139 bytes; o aviso de carga da sessão diz que 107 das 301 linhas foram cortadas, a partir da 195"
+    label: "o índice da memória do core cresceu de 246 para 301 linhas desde a r34, e 107 delas não carregam na partida da sessão"
+    narrative: "O teto é 200 linhas e 25 KB. A pergunta da r34 (Q_PODAR_O_INDICE_DA_MEMORIA_ABAIXO_DE_200_LINHAS_1222, KG-368) segue aberta, com perda maior."
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
+      locator: "seção «O que toca a casa»"
+      method: "measurement: comandos no vivo em 2027-01-01"
+      locality: "host"
+  - id: Q_GOAL_FECHA_O_CARD_PELO_CRITERIO_0101
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.7
+    verified_at: "2027-01-01"
+    verified_against: "2.1.354 l.115 (condição até 8.000 caracteres; para antes quando cumpre; diz quando só um limite encerrou); code.claude.com/docs/en/goal.md: avaliador separado, retoma com a sessão, roda em claude -p, não executa comando nem lê arquivo, e a avaliação é pulada no turno que termina com subagente ou shell de fundo vivo; git grep em .claude e docs/knowledge-base → 0 arquivos"
+    label: "o /goal, com os critérios de aceite do card como condição, leva uma sessão ou um agente até o fim sem empurrão?"
+    narrative: "A casa não o cita em .claude nem nas KBs. Encaixa no «até o final, com controle». Três limites: o avaliador só lê a conversa, então a condição exige a saída do comando, e as guardas e a leitura isolada continuam; com trabalho de fundo a avaliação espera, e a casa vive de trabalho de fundo; ele não muda o modo de permissão. Prova: um card pequeno, contando turnos, empurrões e falso «cumprido». Corrigida pelo juiz (EXAGERA)."
+    provenance:
+      source: "https://code.claude.com/docs/en/goal.md"
+      locator: "lente de oportunidade pedida pelo maestro em 2027-01-01, sobre 2.1.353 a 2.1.358"
+      method: "measurement: leitura da documentação oficial e comandos no vivo"
+      locality: "web"
+  - id: Q_SKILLS_DO_ONION_SERVIDAS_POR_MCP_0101
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.6
+    verified_at: "2027-01-01"
+    verified_against: "2.1.353 l.3 (disponibilidade geral); code.claude.com/docs/en/mcp.md l.2058 (ligado em Pro, Max e Ultra; em Team e Enterprise, desligado até a organização ligar, e padrão em 2027-01-21) e l.2068 (não funciona em claude -p, GitHub Actions nem Agent SDK); kg-corpus-grep.sh --phrase «Skills over MCP» → 1 nó, E_MCP_TASKS_EXTENSION_ROOTS_DEPRECATED em aaif-projects-onion-2026-11"
+    label: "um servidor MCP do Onion serve as skills às casas que rodam Claude Code no terminal, para a correção chegar sem um PR de update em cada uma?"
+    narrative: "Hoje cada mudança viaja por cópia e PR em cada casa. O alcance é menor do que parecia: bridge e hub servem pelo Agent SDK e ficam de fora; serve skills, não hooks nem guardas; e skill de MCP não aceita allowed-tools nem comando embutido no texto. Não provado: o funcionamento dentro da jaula do Brain e o que acontece com o servidor fora do ar. Corrigida pelo juiz (EXAGERA)."
+    provenance:
+      source: "https://code.claude.com/docs/en/mcp.md"
+      locator: "lente de oportunidade pedida pelo maestro em 2027-01-01, sobre 2.1.353 a 2.1.358"
+      method: "measurement: leitura da documentação oficial e comandos no vivo"
+      locality: "web"
+  - id: Q_SANDBOX_ESCONDE_SEGREDO_NO_SISTEMA_0101
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 2
+    confidence: 0.6
+    verified_at: "2027-01-01"
+    verified_against: "2.1.354 l.21 (sandbox.filesystem.ask); sandbox-setup.md: sandbox.credentials nega arquivo e variável, e o modo estrito (allowUnsandboxedCommands: false) fecha a saída; desde a 2.1.341 locais comuns já saem escondidos; um bubblewrap mínimo roda no host de trabalho, rc 0"
+    label: "a sandbox do Bash passa a esconder segredos no nível do sistema, como camada abaixo das guardas por texto?"
+    narrative: "Seria uma camada a mais, no nível do sistema. Os dois obstáculos da 1ª redação caíram: o bubblewrap roda no host, e o modo estrito, documentado e ainda não testado aqui, fecha a saída da sandbox. Ficam fora os comandos excluídos e os digitados com !. A casa já viu uma regra Read do deny quebrar gh e git num adotante com a sandbox ligada (sandbox-deny-advice.sh): a prova parte disso, numa conta de teste. Corrigida pelo juiz (EXAGERA)."
+    provenance:
+      source: "https://code.claude.com/docs/en/sandbox-setup.md"
+      locator: "lente de oportunidade pedida pelo maestro em 2027-01-01, sobre 2.1.353 a 2.1.358"
+      method: "measurement: leitura da documentação oficial e comandos no vivo"
+      locality: "web"
+  - id: Q_CANARIO_DE_COMPORTAMENTO_ANTES_DE_SUBIR_A_VERSAO_0101
+    node_type: question
+    layer: audit
+    plane: DEV
+    status: open
+    impact: 3
+    confidence: 0.75
+    verified_at: "2027-01-01"
+    verified_against: "docs/onion/graph/peek-ledger-2026-11.kg.yaml#E_PEEK_HOW_FRAMEWORKS_FOLLOW_CC_RELEASES_0101; na casa, a família cited_directive e a channel_session são as únicas guardas de deriva de binário que o cc-delta-census lista; nenhum skill ou comando de topo da casa colide com a lista de embutidos conferida em 2027-01-01"
+    label: "a casa roda um teste de comportamento na versão nova, numa sessão descartável, antes de ela chegar às sessões de trabalho?"
+    narrative: "Quatro provas curtas: os vetos reais barram, os hooks disparam, os modelos da escada respondem, e nenhum nome da casa foi tomado por um comando embutido novo. Hoje a casa mede o CHANGELOG e o binário depois de já ter subido. O modelo é o canário do gstack."
+    provenance:
+      source: "https://github.com/garrytan/gstack"
+      locator: ".github/docker/Dockerfile.ci l.227-233"
+      method: "measurement: leitura por gh api e comparação com as guardas da casa"
+      locality: "web"
+  - id: E_OMISSOES_PROMPT_AUDIT_E_AVISO_DE_CONVERSA_ABERTA_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.8
+    verified_at: "2027-01-01"
+    verified_against: "2.1.354 l.119 (/doctor prompt-audit confere memórias salvas) e l.22 (aviso ao retomar conversa ainda aberta em outro terminal); claude agents --json em 2027-01-01 ~16:24Z: dois processos interativos com o mesmo id da sessão do core, os dois busy"
+    label: "duas novidades da 2.1.354 que a r34 não registrou e tocam a casa: a auditoria pronta das memórias salvas e o aviso de conversa aberta em dois terminais, caso que aconteceu hoje com o core"
+    narrative: "A auditoria serve ao KG-368 (índice da memória); não medimos se ela reduz o índice. O aviso informa e não impede: em 2027-01-01 a sessão do core rodou em duas janelas, e o trabalho num PR foi suspenso à mão até uma fechar."
+    provenance:
+      source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
+      locator: "seção ## 2.1.354"
+      method: "measurement: leitura do delta e lista de sessões do harness"
+      locality: "web"
+  - id: C_SUPERACAO_20270101_SONDA_MEDE_6_MODELOS
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "ops/model-lineup-probe.sh com um claude falso que não lê o stdin: 6 linhas; com um que lê: 1 linha e rc 0"
+    label: "a sonda da escada devia medir 6 modelos, os 5 degraus e o piso, e mede 1"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/data/judge-verdicts.json"
+      locator: "verdicts, alvo E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101"
+      method: "measurement: achado do juiz, re-medido pela rodada"
+      locality: "repo"
+  - id: C_SUPERACAO_20270101_BUBBLEWRAP_JA_RODA_NO_HOST
+    node_type: claim
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 2
+    confidence: 0.9
+    verified_at: "2027-01-01"
+    verified_against: "bwrap mínimo com rede e pids isolados, rodando true → rc 0"
+    label: "o bubblewrap já roda no host de trabalho, então a sandbox pode ser provada sem ato de sistema"
+    provenance:
+      source: "docs/evolution/research/radar-E3-2027-01-01-r35/data/judge-verdicts.json"
+      locator: "verdicts, alvo Q_SANDBOX_ESCONDE_SEGREDO_NO_SISTEMA_0101"
+      method: "measurement: achado do juiz, re-medido pela rodada"
+      locality: "repo"
+edges:
+  - from: E_DELTA_DA_RODADA
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_DELTA_2_1_356_A_2_1_358_SEM_TOQUE_NA_CASA_0101
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_GUARDAS_DE_DERIVA_NA_2_1_358_0101
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101
+    to: Q_A_CURA_DA_SONDA_DA_ESCADA_ENTRA_0101
+    edge_type: TRACES_TO
+  - from: E_QUEM_SERVE_TUDO_NA_2_1_358_REVISOR_1_0_298_0101
+    to: Q_REVIEW_MODEL_SOBE_PARA_O_SONNET_5_6_0101
+    edge_type: TRACES_TO
+  - from: E_DELTA_DA_RODADA
+    to: Q_GOAL_FECHA_O_CARD_PELO_CRITERIO_0101
+    edge_type: TRACES_TO
+  - from: E_DELTA_DA_RODADA
+    to: Q_SKILLS_DO_ONION_SERVIDAS_POR_MCP_0101
+    edge_type: TRACES_TO
+  - from: E_DELTA_DA_RODADA
+    to: Q_SANDBOX_ESCONDE_SEGREDO_NO_SISTEMA_0101
+    edge_type: TRACES_TO
+  - from: E_DELTA_DA_RODADA
+    to: Q_CANARIO_DE_COMPORTAMENTO_ANTES_DE_SUBIR_A_VERSAO_0101
+    edge_type: TRACES_TO
+  - from: E_OMISSOES_PROMPT_AUDIT_E_AVISO_DE_CONVERSA_ABERTA_0101
+    to: Q_O_QUE_O_DELTA_TOCA_NO_ONION
+    edge_type: SUPPORTS
+  - from: C_SUPERACAO_20270101_SONDA_MEDE_6_MODELOS
+    to: E_A_SONDA_DA_ESCADA_AINDA_MEDE_SO_O_PRIMEIRO_0101
+    edge_type: TRACES_TO
+  - from: C_SUPERACAO_20270101_BUBBLEWRAP_JA_RODA_NO_HOST
+    to: Q_SANDBOX_ESCONDE_SEGREDO_NO_SISTEMA_0101
+    edge_type: TRACES_TO
