@@ -495,6 +495,78 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   git add -- "${RES}"
 }
 
+_kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR QUE reprovou. Só EXIBE: quem decide é o rc.
+  # A kg-ssot 4.18.0 fala inglês por padrão (a língua vem de KG_SSOT_LANG, LANGUAGE, LC_ALL, LC_MESSAGES e LANG),
+  # e o kg_gate.py não tem saída de máquina; por isso o filtro aceita as duas línguas. Dívida: trocar por JSON
+  # quando o gate tiver um. GATE/VENDOR QUEBRADO entrou aqui também: rc 2 do gate não mostrava linha nenhuma.
+  grep -E '^✗|QUEBRAD|BROKEN|divergente|divergent|ausente|missing|Error|erro' "$1" \
+    | grep -vE '\((herdado|inherited)\)' | head -20
+}
+# ── AS CONFERÊNCIAS BARATAS, TODAS DE UMA VEZ (KG-47, com a KG-vps-499) ─────────────────────────────────────────
+# Medido em 2026-12-16 e 2026-12-23: o carimbo velho do ciclo, o grafo fora do contrato, a citação não conferível e o
+# resíduo de outra branch só apareciam no fim do lint, de 8 a 10 min depois, e um por rodada. Aqui os MESMOS juízes
+# rodam antes da espera pela carga, e as faltas saem juntas, cada uma com a cura. Nenhum juiz do fim sai: este passo só
+# antecipa. Juiz ausente, ou que não julgou, sai NÃO MEDIDO e a rodada segue, porque quem decide é o do fim.
+_cheap_checks() {
+  local base files graphs out rc f b bad=() gap=() t0="${SECONDS}"
+  base="$(onion_r56_merge_base HEAD 2>/dev/null)" && files="$(git diff --cached --name-only "${base}" 2>/dev/null)" \
+    || { echo "PR-FINALIZE: conferências baratas: NÃO MEDIDO (sem o diff contra a base) — o fim da rodada julga" >&2; return 0; }
+  # (1) o carimbo do ciclo. O juiz lê o HEAD: com conteúdo no índice, o carimbo certo pode estar ali, e recusar seria falso
+  if [ ! -f .claude/validation/engineer-cycle.sh ]; then gap+=("carimbo do ciclo: juiz ausente")
+  elif ! git diff --cached --quiet -- . ":(exclude)${RES}"; then gap+=("carimbo do ciclo: há conteúdo no índice, ainda fora do HEAD")
+  else
+    rc=0; out="$(_ci bash .claude/validation/engineer-cycle.sh lint-pr --repo . 2>/dev/null)" || rc=$?
+    if [ "${rc}" = 1 ]; then
+      f="$(awk -F'\t' '$1 == "HARD" { print $3 }' <<< "${out}")"
+      [ -z "${f}" ] || bad+=("carimbo do ciclo: ${f//$'\n'/ · } — cura: refaça o pre-pr do card e commite o carimbo")
+    elif [ "${rc}" != 0 ]; then gap+=("carimbo do ciclo: o juiz não julgou (rc ${rc})"); fi
+  fi
+  graphs="$(grep -E '\.kg\.yaml$' <<< "${files}" || true)"
+  if [ -n "${graphs}" ]; then
+    # (2) o contrato. O --touched lê só os nós tocados (6,5 s), mas acusa também a dívida antiga deles, que o gate do fim
+    #     tolera. Por isso o vermelho dele só vira falta se o gate do fim (28 s) também reprovar.
+    if [ ! -f ops/kg-gate-ci.sh ]; then gap+=("contrato dos grafos: juiz ausente")
+    else
+      rc=0; _kg_touched "${base}" >/dev/null 2>&1 || rc=$?
+      if [ "${rc}" != 0 ]; then
+        rc=0; out="$(bash ops/kg-gate-ci.sh 2>&1)" || rc=$?
+        if [ "${rc}" = 1 ]; then f="$(_kg_gate_digest /dev/stdin <<< "${out}" | head -5)"; bad+=("contrato dos grafos: ${f//$'\n'/ · } — cura: conserte o nó e rode bash ops/kg-gate-ci.sh")
+        elif [ "${rc}" != 0 ]; then gap+=("contrato dos grafos: o juiz não julgou (rc ${rc})"); fi
+      fi
+    fi
+    # (3) a citação de repositório que terceiro não confere
+    if [ ! -f .claude/validation/private-repo-cite-check.sh ]; then gap+=("citação não conferível: juiz ausente")
+    else
+      rc=0; out="$(LC_ALL=C bash .claude/validation/private-repo-cite-check.sh . --tsv 2>/dev/null)" || rc=$?
+      f="$(awk -F'\t' '$1 == "HARD" { print $3 ": " $4 }' <<< "${out}" | head -5)"
+      if [ -n "${f}" ]; then bad+=("citação não conferível: ${f//$'\n'/ · } — cura: troque por fonte pública ou tire a citação")
+      elif [ "${rc}" != 0 ]; then gap+=("citação não conferível: o juiz não julgou (rc ${rc})"); fi
+    fi
+  fi
+  # (4) o resíduo de OUTRA branch: conta como código e muda o hash revisado. Passam o do PR de baixo da pilha, se for byte
+  #     a byte o que está na branch dele no remoto, e o da mãe trazido pelo gêmeo de hotfix (SAC-1052).
+  while IFS= read -r f; do
+    case "${f}" in docs/evolution/review/*.md) ;; *) continue ;; esac
+    [ "${f}" != "${RES}" ] || continue
+    b="$(git show ":${f}" 2>/dev/null | sed -n 's/^branch:[[:space:]]*//p' | head -1 | tr -d '"')"
+    [ -n "${b}" ] && [ "${b}" = "$(onion_r56_twin_parent "${BR}" 2>/dev/null)" ] && continue
+    [ -n "${b}" ] && [ "$(git rev-parse -q --verify ":${f}")" = "$(git rev-parse -q --verify "refs/remotes/origin/${b}:${f}")" ] && continue
+    bad+=("resíduo de outra branch no diff: ${f} — cura: git checkout ${base:0:12} -- ${f} (ou git rm, se ele nasceu aqui)")
+  done <<< "${files}"
+  [ "${#gap[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: NÃO MEDIDO: %s — o fim da rodada julga\n' "${gap[@]}" >&2
+  if [ "${#bad[@]}" -gt 0 ]; then
+    printf 'PR-FINALIZE: FALTA: %s\n' "${bad[@]}" >&2
+    die "${#bad[@]} falta(s) achada(s) antes do passo caro, em $((SECONDS - t0)) s — corrija todas e rode de novo (nada rodou ainda: nem pré-voo, nem lint)"
+  fi
+  echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"
+}
+_kg_touched() (  # o contrato só nos nós tocados desde $1, com os excludes da fonte única; subshell: nada vaza
+  . .claude/utils/kg/kgssot-tools.sh && . .claude/utils/kg/kg-gate-excludes.sh || exit 2
+  t="$(kgssot_tools_dir .)" || exit 2
+  a=(); for e in "${KG_GATE_EXCLUDES[@]}"; do a+=(--exclude "${e}"); done
+  python3 -I "${t}/kg_gate.py" --repo . "${a[@]}" --touched "$1"
+)
+
 # 0a. O ESQUEMA DO RESÍDUO, antes de qualquer passo caro (SAC-142, decisão do maestro de 2026-10-15). Medido de
 #     10-05 a 10-15: 12 resíduos nasceram fora do esquema, todos achados só no FIM desta rodada; desde o pré-voo
 #     sempre (SAC-141) cada um passou a custar o pré-voo inteiro (3 min 51 s no caso de 2026-10-15). Sem resíduo:
@@ -519,6 +591,9 @@ elif [ -f .claude/validation/review-artifact-check.sh ]; then
   # barra é o merge verificado, que mede o PR atrás da base; o rebase então muda o código, e o selo pede re-revisão.
   _base_check
 fi
+# 0b. as conferências baratas, antes da espera pela carga (KG-47)
+_step "conferências baratas"
+_cheap_checks
 
 # LEASE DE CARGA (ops/load-lease.sh, 2026-11-06): o pré-voo e o lint são o pesado desta rodada, e na VPS
 # compartilhada eles só abrem com a régua da máquina (ops/load-lease.conf). A rodada ESPERA a carga cair, e não
@@ -609,13 +684,6 @@ _preflight() {
   fi
 }
 
-_kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR QUE reprovou. Só EXIBE: quem decide é o rc.
-  # A kg-ssot 4.18.0 fala inglês por padrão (a língua vem de KG_SSOT_LANG, LANGUAGE, LC_ALL, LC_MESSAGES e LANG),
-  # e o kg_gate.py não tem saída de máquina; por isso o filtro aceita as duas línguas. Dívida: trocar por JSON
-  # quando o gate tiver um. GATE/VENDOR QUEBRADO entrou aqui também: rc 2 do gate não mostrava linha nenhuma.
-  grep -E '^✗|QUEBRAD|BROKEN|divergente|divergent|ausente|missing|Error|erro' "$1" \
-    | grep -vE '\((herdado|inherited)\)' | head -20
-}
 _lint_in() {  # <worktree com o commit a julgar> <arquivo de HARD> → _rc e _hard; o env do CI, como o runner
   _lint="$(cd "$1" && _ci env LC_ALL=C ONION_LINT_HARD_FILE="$2" bash .claude/validation/lint-artifacts.sh 2>&1)"; _rc=$?
   _hard="$(grep -oE 'Violações HARD : [0-9]+' <<< "${_lint}" | grep -oE '[0-9]+$' | tail -1)"

@@ -19180,6 +19180,86 @@ run_pre_push_selftests() {
     if [ "${g}" = 1 ] && grep -q 'o selo não sai: .*velha.*rode: git fetch origin main' "${sb}/out"; then record_pass "pr-finalize: (bv3) selo errado já gravado e base velha → recusa, mesmo com a guarda dizendo ✅"
     else record_fail "pr-finalize: (bv3)" "rc=${g}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
   fi
+  # (kc) AS CONFERÊNCIAS BARATAS (KG-47): carimbo do ciclo, contrato dos grafos, citação e resíduo alheio saem JUNTOS, antes
+  #      da espera pela carga. Os juízes são de mentira e leem um arquivo de estado por causa; o motor é o de verdade.
+  _kc() {  # <nome> <motor> <causas separadas por espaço> [comando extra no sandbox] → rc em _kc_rc, saída em ${sb}/out
+    local pf="$2"
+    _new "$1" || return 1
+    ( cd "${sb}/w" && mkdir -p .claude/utils/kg t \
+      && printf '%s\n' '#!/bin/bash' 'case "$(cat st-cycle 2>/dev/null)" in bad) printf "HARD\tdocs/evolution/cycle\tcarimbo velho\n"; exit 1 ;; blind) exit 3 ;; esac; echo OK' > .claude/validation/engineer-cycle.sh \
+      && printf '%s\n' '#!/bin/bash' '[ -f st-cite ] || exit 0; printf "HARD\tNAO-CONFERIVEL\tg.kg.yaml\tno E_A\n"; exit 1' > .claude/validation/private-repo-cite-check.sh \
+      && echo 'kgssot_tools_dir() { echo t; }' > .claude/utils/kg/kgssot-tools.sh && echo 'KG_GATE_EXCLUDES=(x)' > .claude/utils/kg/kg-gate-excludes.sh \
+      && printf 'import os,sys\nsys.exit(1 if os.path.exists("st-touched") else 0)\n' > t/kg_gate.py && echo g > g.kg.yaml
+      for c in $3; do case "${c}" in
+        cycle) echo bad > st-cycle ;; blind) echo blind > st-cycle ;; cite) : > st-cite ;;
+        graph) : > st-touched; echo piorou > kgverdict ;; old) : > st-touched ;;
+        residue) printf -- '---\nbranch: feat/outro\n---\n' > docs/evolution/review/feat-outro.md ;;
+      esac; done
+      git add -A && git -c core.hooksPath=/dev/null commit -qm "pr" && eval "${4:-:}" ) >/dev/null 2>&1 \
+      || { record_fail "pr-finalize: sandbox $1" "não montou as conferências baratas"; return 1; }
+    _kc_rc="$(_pf "${sb}" -m kc)"
+  }
+  _kc_has() { grep -q "FALTA: $1" "${sb}/out"; }
+  local _kc_rc="" _kc_c _kc_w
+  if _kc kc1 "${pf}" "cycle graph cite residue"; then
+    if [ "${_kc_rc}" = 1 ] && [ "$(grep -c 'FALTA: ' "${sb}/out")" = 4 ] && _kc_has 'carimbo do ciclo: carimbo velho' && _kc_has 'contrato dos grafos: ✗ PIOROU' \
+       && _kc_has 'citação não conferível: g.kg.yaml' && _kc_has 'resíduo de outra branch no diff: docs/evolution/review/feat-outro.md' \
+       && grep -q '4 falta(s) achada(s) antes do passo caro' "${sb}/out" && ! grep -q 'Violações HARD' "${sb}/out"; then
+      record_pass "pr-finalize: (kc1) as quatro faltas saem numa rodada só, antes do pré-voo e do lint"
+    else record_fail "pr-finalize: (kc1)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-400)"; fi
+  fi
+  if _kc kc2 "${pf}" ""; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'conferências baratas sem falta' "${sb}/out" && ! grep -q 'baratas: NÃO MEDIDO' "${sb}/out"; then record_pass "pr-finalize: (kc2) sem falta nenhuma a rodada segue até o fim"
+    else record_fail "pr-finalize: (kc2)" "rc=${_kc_rc}: $(tail -2 "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc3) a dívida ANTIGA de um nó tocado: o modo rápido acusa, o gate do fim tolera, e a rodada não pode parar
+  if _kc kc3 "${pf}" "old"; then
+    if [ "${_kc_rc}" = 0 ] && ! grep -q 'FALTA: ' "${sb}/out"; then record_pass "pr-finalize: (kc3) vermelho só do modo rápido, com o gate do fim verde → não recusa"
+    else record_fail "pr-finalize: (kc3)" "rc=${_kc_rc}: $(tail -2 "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc4) o juiz que não julgou, e o que não existe: NÃO MEDIDO dito, e quem decide é o fim da rodada
+  if _kc kc4 "${pf}" "blind" 'git rm -q .claude/validation/private-repo-cite-check.sh && git -c core.hooksPath=/dev/null commit -qm sem-juiz'; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'NÃO MEDIDO: carimbo do ciclo: o juiz não julgou (rc 3)' "${sb}/out" && grep -q 'NÃO MEDIDO: citação não conferível: juiz ausente' "${sb}/out"; then
+      record_pass "pr-finalize: (kc4) juiz ausente ou que não julgou → NÃO MEDIDO dito, e a rodada segue"
+    else record_fail "pr-finalize: (kc4)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc5) a pilha: o resíduo do PR de baixo, byte a byte o da branch dele no remoto, passa; um byte a mais recusa
+  if _kc kc5 "${pf}" "residue" 'git update-ref refs/remotes/origin/feat/outro HEAD'; then
+    _kc_w="${_kc_rc}"
+    ( cd "${sb}/w" && echo mexido >> docs/evolution/review/feat-outro.md && git add -A && git -c core.hooksPath=/dev/null commit -qm mexe ) >/dev/null 2>&1
+    _kc_rc="$(_pf "${sb}" -m kc5b)"
+    if [ "${_kc_w}" = 0 ] && [ "${_kc_rc}" = 1 ] && _kc_has 'resíduo de outra branch'; then record_pass "pr-finalize: (kc5) o resíduo do PR de baixo passa igual ao do remoto, e recusa se mudou aqui"
+    else record_fail "pr-finalize: (kc5)" "igual rc=${_kc_w}, mexido rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  fi
+  # (kc6) conteúdo no índice: o carimbo certo pode estar ali, e o juiz lê o HEAD → não recusa por ele
+  if _kc kc6 "${pf}" "cycle" 'echo v2 > a.txt && git add a.txt'; then
+    if grep -q 'NÃO MEDIDO: carimbo do ciclo: há conteúdo no índice' "${sb}/out" && ! _kc_has 'carimbo'; then record_pass "pr-finalize: (kc6) com conteúdo no índice o carimbo não se julga pelo HEAD"
+    else record_fail "pr-finalize: (kc6)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # MUTANTES, um por causa: a falta que vira só aviso deixa a rodada passar por ela
+  local _kc_m="${d}/kc-mut"; mkdir -p "${_kc_m}/ops" "${_kc_m}/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_kc_m}/.claude/validation/"
+  for _kc_c in "cycle|carimbo do ciclo" "graph|contrato dos grafos" "cite|citação não conferível" "residue|resíduo de outra branch"; do
+    _kc_w="${_kc_c#*|}"; _kc_c="${_kc_c%%|*}"
+    sed "s/bad+=(\"${_kc_w}/gap+=(\"${_kc_w}/" "${pf}" > "${_kc_m}/ops/pr-finalize.sh"
+    if cmp -s "${pf}" "${_kc_m}/ops/pr-finalize.sh"; then record_fail "pr-finalize: (kc-MUT ${_kc_c})" "a âncora do mutante sumiu"; continue; fi
+    _kc "kcm-${_kc_c}" "${_kc_m}/ops/pr-finalize.sh" "${_kc_c}" || continue
+    _kc_has "${_kc_w}" && _kc_w="vivo" || _kc_w="morto ${_kc_rc}"
+    _kc "kco-${_kc_c}" "${pf}" "${_kc_c}" || continue
+    if [ "${_kc_w%% *}" = morto ] && grep -q 'NÃO MEDIDO: ' "${d}/kcm-${_kc_c}/out" && [ "${_kc_rc}" = 1 ] && [ "$(grep -c 'FALTA: ' "${sb}/out")" = 1 ]; then
+      record_pass "pr-finalize: (kc-MUT ${_kc_c}) sozinha, a causa recusa; sem a linha dela, ninguém a diz no começo"
+    else record_fail "pr-finalize: (kc-MUT ${_kc_c})" "mutante ${_kc_w}, original rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  done
+  # (kc-MUT confirma) sem a confirmação no gate do fim, a dívida antiga do nó tocado recusaria
+  python3 -I - "${pf}" "${_kc_m}/ops/pr-finalize.sh" <<'KCPY'
+import sys
+s = open(sys.argv[1], encoding='utf-8').read(); a = 'rc=0; out="$(bash ops/kg-gate-ci.sh 2>&1)" || rc=$?'
+open(sys.argv[2], 'w', encoding='utf-8').write(s.replace(a, 'rc=1; out="✗ PIOROU"') if s.count(a) == 1 else s)
+KCPY
+  if cmp -s "${pf}" "${_kc_m}/ops/pr-finalize.sh"; then record_fail "pr-finalize: (kc-MUT confirma)" "a âncora do mutante sumiu"
+  elif _kc kcmv "${_kc_m}/ops/pr-finalize.sh" "old"; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos'; then record_pass "pr-finalize: (kc-MUT confirma) sem o gate do fim a dívida antiga recusa — (kc3) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT confirma)" "rc=${_kc_rc}"; fi
+  fi
   # (bv4) com o fetch recém-feito e o remoto fora do ar, o --check diz o mesmo que a rodada: mede na árvore de origem
   if _new bv4 && git -C "${sb}/w" fetch -q origin main 2>/dev/null && mv "${sb}/remote.git" "${sb}/fora.git"; then
     g="$(_pf "${sb}" --check)"; _pfc "(bv4) --check com o fetch recente e o remoto fora do ar → não inventa recusa" 0 "${g}" "${sb}"
