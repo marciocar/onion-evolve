@@ -178,7 +178,7 @@ def cu_seed():
                 "tags": [], "url": f"https://app.example/t/{i}", "date_created": "1764547200000", "parent": None}
     tasks = {"t0000001": task("t0000001", (12,)), "t0000002": task("t0000002", (11,)),
              "t0000003": task("t0000003", (), "Solicitante: bia <bia@example.com>\n\ncorpo"), "t0000004": task("t0000004")}
-    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "paged": False, "n": 0,
+    return {"members": members, "tasks": tasks, "log": [], "refuse_watch": False, "refuse_assign": False, "paged": False, "n": 0,
             "blind": False}     # blind: depois de um create, toda leitura de task volta 502
 
 
@@ -225,6 +225,8 @@ class CuHandler(http.server.BaseHTTPRequestHandler):
                         return self._reply(400, {"err": f"{key} requires add and rem", "ECODE": "INPUT_001"})
                     if key == "watchers" and st["refuse_watch"]:
                         continue                                    # aceito e não aplicado: a recusa do hub
+                    if key == "assignees" and st["refuse_assign"]:
+                        continue                                    # 200 sem efeito: só a releitura mostra
                     ids = [x["id"] for x in t[key] if x["id"] not in d["rem"]]
                     ids += [i for i in d["add"] if i not in ids]
                     t[key] = [M[i] for i in ids]
@@ -540,6 +542,45 @@ def c_set(d):
                 (out and [a["id"] for a in out["assignees"]] == [11], f"relido {out and out['assignees']}")])
 
 
+def c_delta(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "assignee.set", "t0000001", "--add", "ana@example.com")
+        rc2, out2, _, err2 = run(d, "clickup", f, "assignee.set", "t0000001", "--remove=bia@example.com", "--add", "bia.s@example.com")
+        puts = [p["body"] for p in f.calls("PUT", "task/t0000001")]
+    return bad([(rc == 0 and out and out.get("verified") is True, f"--add: rc={rc} {err[:120]}"),
+                (out and sorted(a["id"] for a in out["assignees"]) == [11, 12], f"--add apagou: {out and out['assignees']}"),
+                (rc2 == 0 and out2 and sorted(a["id"] for a in out2["assignees"]) == [11, 13], f"troca: rc={rc2} {err2[:120]}"),
+                (puts == [{"assignees": {"add": [11], "rem": []}}, {"assignees": {"add": [13], "rem": [12]}}], f"PUT {puts}")])
+
+
+def c_delta_unchanged(d):
+    with Fake("clickup") as f:
+        rc, out, _, err = run(d, "clickup", f, "assignee.set", "t0000001", "--add", "bia@example.com", "--remove", "ana@example.com")
+        puts = f.calls("PUT")
+    return bad([(rc == 0 and out and out.get("unchanged") is True, f"rc={rc} {err[:120]}"), (not puts, "PUT sem necessidade")])
+
+
+def c_delta_usage(d):
+    out = []
+    with Fake("clickup") as f:
+        for a in (["ana@example.com", "--add", "bia@example.com"], ["--clear", "--add", "ana@example.com"], ["--add"],
+                  ["--add", "--remove", "ana@example.com"], ["--add", "me", "--remove", "ana@example.com"]):
+            rc, _, _, err = run(d, "clickup", f, "assignee.set", "t0000001", *a)
+            out.append((rc == 2, f"{a}: rc={rc} {err[:80]}"))
+        out.append((not f.calls("PUT"), "escreveu"))
+    return bad(out)
+
+
+def c_delta_ignored(d):
+    res = []
+    with Fake("clickup") as f:
+        f.store["refuse_assign"] = True
+        for a in (["--add", "ana@example.com"], ["--remove", "bia@example.com"]):
+            rc, _, _, err = run(d, "clickup", f, "assignee.set", "t0000001", *a)
+            res.append((rc == 1 and "voltaram" in err, f"{a} não aplicado passou: rc={rc} {err[:120]}"))
+    return bad(res)
+
+
 def c_unchanged(d):
     with Fake("clickup") as f:
         rc, out, _, err = run(d, "clickup", f, "assignee.set", "t0000002", "me")
@@ -813,6 +854,10 @@ CASES = [
     ("l_resolve", "linear: assignee.list --resolve devolve a pessoa única, sem escrever", l_resolve),
     ("l_create_bad_person", "linear: --assignee inexistente sai rc 1 sem criar card", l_create_bad_person),
     ("c_set", "clickup: assignee.set substitui por assignees {add, rem} e relê", c_set),
+    ("c_delta", "clickup: assignee.set --add e --remove mudam só os citados e relêem", c_delta),
+    ("c_delta_unchanged", "clickup: --add de quem já está e --remove de quem não está não fazem PUT", c_delta_unchanged),
+    ("c_delta_usage", "clickup: --add misturado com pessoa solta ou --clear, sem valor, ou a mesma pessoa nos dois: rc 2", c_delta_usage),
+    ("c_delta_ignored", "clickup: --add ou --remove que o PUT aceita e não aplica sai rc 1", c_delta_ignored),
     ("c_unchanged", "clickup: me já responsável não faz PUT", c_unchanged),
     ("c_ambiguous", "clickup: username que casa 2 membros sai rc 1, sem PUT", c_ambiguous),
     ("c_watcher", "clickup: watcher.add por watchers {add, rem} e relê", c_watcher),
@@ -858,6 +903,13 @@ MUTANTS = [
     ("clickup.py", '        body["assignees"] = [o["_assignee_id"]]', '        pass', "c_create"),
     ("clickup.py", '        o["description"] = _with_requester_line(o.get("description"), requester)', '        pass', "c_create"),
     ("clickup.py", '"rem": [i for i in cur if i not in want]}})', '"rem": []}})', "c_set"),
+    ("clickup.py", '{"assignees": {"add": add, "rem": rem}}', '{"assignees": {"add": add, "rem": [p for p in cur if p not in add]}}', "c_delta"),
+    ("clickup.py", '{"assignees": {"add": add, "rem": rem}}', '{"assignees": {"add": add, "rem": []}}', "c_delta"),
+    ("clickup.py", '    if not add and not rem:\n        return {**_people_of(t), "unchanged": True}', '', "c_delta_unchanged"),
+    ("clickup.py", '    if set(add) & set(rem):', '    if False:', "c_delta_usage"),
+    ("clickup.py", '    if len(pos) != 1:\n        raise TmError(usage, 2)', '', "c_delta_usage"),
+    ("clickup.py", 'if set(add) - set(got) or set(rem) & set(got):', 'if set(rem) & set(got):', "c_delta_ignored"),
+    ("clickup.py", 'if set(add) - set(got) or set(rem) & set(got):', 'if set(add) - set(got):', "c_delta_ignored"),
     ("clickup.py", '    if sorted(cur) == want:\n        return {**_people_of(t), "unchanged": True}', '', "c_unchanged"),
     ("clickup.py", '    if len(hit) == 1:', '    if hit:', "c_ambiguous"),
     ("clickup.py", '    if person["id"] not in _ids(after.get("watchers")):', '    if False:', "c_watcher_refused"),

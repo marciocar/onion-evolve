@@ -11,7 +11,7 @@ De onde vem: sinal do hub de 08/12, 29 cards abertos em 48 h sem responsável (2
 
 | verbo | uso | o que devolve |
 |---|---|---|
-| `assignee.set` | `tm.sh assignee.set <ID> <pessoa>` · `--clear` | o card relido, com o responsável que voltou |
+| `assignee.set` | `tm.sh assignee.set <ID> <pessoa>` (substitui) · `--clear` · só ClickUp: `--add <pessoa>` e `--remove <pessoa>`, repetíveis, que mudam só os citados | o card relido, com o responsável que voltou |
 | `assignee.list` | `tm.sh assignee.list <ID>` · sem ID: `tm.sh assignee.list [--query <texto>]` | com ID: responsável, seguidores e solicitante do card; sem ID: as pessoas atribuíveis (id, nome, e-mail) |
 | `watcher.add` | `tm.sh watcher.add <ID> <pessoa>` | os seguidores relidos; idempotente |
 | `assignee.unassigned` | `tm.sh assignee.unassigned [filtros] [--format tsv\|json]` | os itens abertos sem responsável |

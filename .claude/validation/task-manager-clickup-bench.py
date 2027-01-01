@@ -535,6 +535,21 @@ def c_search_local_filter(d, scratch):
     return ""
 
 
+def c_search_open_only(d, scratch):
+    # o falso ACEITA E IGNORA o include_closed: quem confia só nele devolve a concluída como aberta
+    res = []
+    for kind, want in (("done", []), ("closed", []), ("custom", ["x0000003"])):
+        with Fake() as f:
+            f.store["tasks"]["x0000003"]["status"] = {"status": "s", "type": kind}
+            rc, out, err = run(d, f, "search.query", "INTEGRAÇÃO", "--team", "W1", "--open-only")
+            _, every, _ = run(d, f, "search.query", "INTEGRAÇÃO", "--team", "W1")
+        hits = [t["id"] for t in (out or {}).get("tasks", [])]
+        allh = [t["id"] for t in (every or {}).get("tasks", [])]
+        if rc != 0 or hits != want or allh != ["x0000003"]:
+            res.append(f"{kind}: rc={rc} abertas={hits} todas={allh} {err[:120]}")
+    return "; ".join(res)
+
+
 def c_search_workspace_from_team(d, scratch):
     with Fake() as f:
         rc, out, err = run(d, f, "search.query", "nada-casa-isto")
@@ -693,6 +708,7 @@ CASES = [
     ("comment_flags", "comment.add: flag desconhecida rc 2 antes da rede; corpo com traços é corpo", c_comment_add_plain_and_flags),
     ("comment_list", "comment.list segue start/start_id até a última página", c_comment_list),
     ("search_filter", "search.query filtra LOCAL (o endpoint ignora o texto) e percorre as páginas", c_search_local_filter),
+    ("search_open_only", "search.query --open-only não devolve done nem closed; sem a flag, tudo como antes", c_search_open_only),
     ("search_workspace", "search.query sem workspace resolve o único /team", c_search_workspace_from_team),
     ("attachment_list", "attachment.list lista os anexos da task, sem baixar", c_attachment_list),
     ("project", "project.list (spaces → folders → lists + soltas) e project.read com os status", c_project),
@@ -756,6 +772,9 @@ MUTANTS = [
     ('            if k not in ("body-file", "visual", "notify-all"):', '            if False:', "comment_flags"),
     ('            where = "name" if needle in name else ("description" if needle in desc else None)', '            where = "name"', "search_filter"),
     ('        page += 1\n', '        break\n', "search_filter"),
+    ('.get("type") in ("done", "closed"):', '.get("type") in ("closed",):', "search_open_only"),
+    ('.get("type") in ("done", "closed"):', '.get("type") in ("done",):', "search_open_only"),
+    ('if o.get("open-only") and (t.get("status")', 'if (t.get("status")', "search_open_only"),
     ('    if isinstance(payload, dict) and payload.get("err"):', '    if False:', "err_in_200"),
 ]
 

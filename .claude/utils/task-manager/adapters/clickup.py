@@ -850,6 +850,9 @@ def v_search_query(args):
         tasks = r.get("tasks") or []
         scanned += len(tasks)
         for t in tasks:
+            # include_closed=false só tira o tipo `closed`; o `done` volta na resposta, e concluída não é aberta
+            if o.get("open-only") and (t.get("status") or {}).get("type") in ("done", "closed"):
+                continue
             name = (t.get("name") or "").lower()
             desc = (t.get("text_content") or t.get("description") or "").lower()
             where = "name" if needle in name else ("description" if needle in desc else None)
@@ -1014,9 +1017,49 @@ def _add_watcher(task_id, person):
     return after
 
 
+def _assignee_delta(args):
+    """<ID> e --add/--remove <pessoa>, cada um repetível: muda só os citados, os outros responsáveis ficam."""
+    usage = "uso: tm.sh assignee.set <ID> [--add <pessoa>]... [--remove <pessoa>]... (sem <pessoa> solta nem --clear)"
+    raw, pos, i = {"add": [], "remove": []}, [], 0
+    while i < len(args):
+        k, eq, v = args[i].partition("=")
+        if k in ("--add", "--remove"):
+            if not eq:
+                i += 1
+                v = args[i] if i < len(args) else ""
+            if not v or v.startswith("--"):
+                raise TmError(f"{k} exige uma pessoa; {usage}", 2)
+            raw[k[2:]].append(v)
+        elif args[i].startswith("-"):
+            raise TmError(usage, 2)
+        else:
+            pos.append(args[i])
+        i += 1
+    if len(pos) != 1:
+        raise TmError(usage, 2)
+    t = _task_raw(pos[0])
+    add, rem = ([_person(p)["id"] for p in raw[k]] for k in ("add", "remove"))
+    if set(add) & set(rem):
+        raise TmError("a mesma pessoa está em --add e em --remove", 2)
+    cur = _ids(t.get("assignees"))
+    add = [p for p in dict.fromkeys(add) if p not in cur]
+    rem = [p for p in dict.fromkeys(rem) if p in cur]
+    if not add and not rem:
+        return {**_people_of(t), "unchanged": True}
+    _put(t["id"], {"assignees": {"add": add, "rem": rem}})
+    after = _task_raw(t["id"])
+    got = _ids(after.get("assignees"))
+    if set(add) - set(got) or set(rem) & set(got):
+        raise TmError(f"o ClickUp respondeu ao PUT e os responsáveis da task {t['id']} voltaram {got}, "
+                      f"pedido somar {add} e tirar {rem}")
+    return {**_people_of(after), "verified": True}
+
+
 def v_assignee_set(args):
+    if any(a.partition("=")[0] in ("--add", "--remove") for a in args):
+        return _assignee_delta(args)
     if len(args) != 2 or args[0].startswith("-") or (args[1].startswith("-") and args[1] != "--clear"):
-        raise TmError("uso: tm.sh assignee.set <ID> <pessoa>|--clear", 2)
+        raise TmError("uso: tm.sh assignee.set <ID> <pessoa>|--clear|[--add <pessoa>]... [--remove <pessoa>]...", 2)
     t = _task_raw(args[0])
     person = _person(args[1]) if args[1] != "--clear" else None
     want = [person["id"]] if person else []
