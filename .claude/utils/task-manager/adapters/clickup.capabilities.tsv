@@ -31,13 +31,13 @@ inline.refs	optional	not_implemented	v2	-	imagens/arquivos embutidos no texto: o
 label.set	optional	unverified	v2	-	tags vão SÓ por POST/DELETE /task/{id}/tag/{name} (no PUT devolvem 200 sem efeito, medido em 2026-10-02); o executável usa esses endpoints e relê a task. Se a tag precisa existir no Space não foi medido
 iteration.assign	optional	not_implemented	v2	-	sprint não ancorada
 link.create	optional	not_implemented	v2	kg:task-manager-vocabulario-2026-10#E_CLICKUP_DEPENDENCY_ONE_DIRECTION	provedor: dependência numa direção por requisição; task links não ancorados
-search.query	required	unverified	v2	-	o executável percorre GET /team/{id}/task por página (include_closed, subtasks) e FILTRA LOCAL por nome e descrição: o endpoint não tem parâmetro de texto documentado, e filtro aceito-e-ignorado devolveria tudo; teto de 20 páginas declarado em truncated. Ao vivo não medido
+search.query	required	unverified	v2	-	o executável percorre GET /team/{id}/task por página (include_closed, subtasks) e FILTRA LOCAL por nome e descrição (com --open-only, pula também os tipos done e closed): o endpoint não tem parâmetro de texto documentado, e filtro aceito-e-ignorado devolveria tudo; teto de 20 páginas declarado em truncated. Ao vivo não medido
 search.paginate	optional	not_implemented	v2	kg:task-manager-vocabulario-2026-10#E_CLICKUP_GET_TASKS_PAGE_100	provedor pagina por índice (100 por página); o sinal de fim não foi ancorado
 bulk.create	optional	not_implemented	v2	-	clickup-operacao.md documenta create_bulk_tasks pelo MCP (ignora parent), fora da interface; bulk REST não ancorado
 bulk.update	optional	not_implemented	v2	-	
 project.list	required	unverified	v2	-	o executável percorre spaces → folders (com lists) → lists soltas do workspace
 project.read	required	unverified	v2	-	o executável lê GET /list/{id} com os status da List
-assignee.set	optional	unverified	v2	-	PUT /task/{id} com assignees {add, rem} (referência v2, lida em 2026-12-08); substitui os outros; pessoa por GET /team (membros) e GET /user; sem chave no core, não medido
+assignee.set	optional	unverified	v2	-	PUT /task/{id} com assignees {add, rem} (referência v2, lida em 2026-12-08); substitui os outros, e com --add/--remove muda só os citados; pessoa por GET /team (membros) e GET /user; sem chave no core, não medido
 assignee.list	optional	unverified	v2	-	com ID: assignees e watchers da task e a linha Solicitante:; sem ID: membros do workspace por GET /team; não medido
 watcher.add	optional	unverified	v2	-	PUT /task/{id} com watchers {add, rem} (referência v2); o hub relatou recusa pela API em 2026-12-08: o executável relê e sai rc 1 se não aplicou; não medido
 assignee.unassigned	optional	unverified	v2	-	GET /team/{id}/task paginado, filtro LOCAL de assignees vazio (o endpoint não filtra sem-responsável); TSV e rc 0/3; não medido
