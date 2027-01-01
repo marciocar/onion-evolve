@@ -512,7 +512,7 @@ _kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR
 # juiz do ciclo mede da base velha e cobra deste PR o código que veio da main.
 # LIMITE: sem .kg.yaml no diff, o contrato só se julga no fim, mesmo que o PR mexa na base do gate ou no vendor dele.
 _cheap_checks() {
-  local base files tree wt dir out rc f b c ok mh=() bad=() gap=() note=() t0="${SECONDS}"
+  local base files tree wt dir out rc f b c mh=() bad=() gap=() note=() t0="${SECONDS}"
   dir="$(mktemp -d)"; _DIRS+=("${dir}"); wt="${dir}/wt"
   c="$(git rev-parse -q --verify MERGE_HEAD)" && mh=(-p "${c}")
   if ! { base="$(onion_r56_merge_base HEAD)" && files="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${base}")" \
@@ -560,13 +560,11 @@ _cheap_checks() {
     if git cat-file -e "${base}:${f}" 2>/dev/null; then note+=("o resíduo ${f}, que já está na base, muda neste PR"); continue; fi
     b="$(git show ":${f}" 2>/dev/null | sed -n 's/^branch:[[:space:]]*//p' | head -1 | tr -d '"')"
     [ -n "${b}" ] && [ "${b}" = "$(onion_r56_twin_parent "${BR}" 2>/dev/null)" ] && continue
-    ok=0; out="$(git rev-parse -q --verify ":${f}")"
-    while IFS= read -r c; do
-      [ -n "${c}" ] && [ "$(git rev-parse -q --verify "${c}:${f}")" = "${out}" ] && { ok=1; break; }
-    done <<< "$([ -n "${b}" ] && git log --format=%H "refs/remotes/origin/${b}" -- "${f}" 2>/dev/null)"
-    [ "${ok}" = 0 ] || continue
-    if [ -n "${b}" ] && git cat-file -e "refs/remotes/origin/${b}:${f}" 2>/dev/null; then c="git checkout origin/${b} -- '${f}'"
-    elif [ -n "${b}" ] && git show-ref -q --verify "refs/heads/${b}"; then c="empurre a branch ${b}, que só existe aqui, e rode de novo"
+    _had_blob "refs/remotes/origin/${b}" "${f}" && continue
+    # a versão que só a branch local teve se cura empurrando: trocar pela do remoto, ou apagar, desfaria na main o registro dela
+    if _had_blob "refs/heads/${b}" "${f}"; then c="empurre a branch ${b} (esta versão ainda não está no remoto) e rode de novo"
+    elif [ -n "${b}" ] && git cat-file -e "refs/remotes/origin/${b}:${f}" 2>/dev/null; then c="git checkout origin/${b} -- '${f}'"
+    elif [ -n "${b}" ] && git show-ref -q --verify "refs/heads/${b}"; then c="confira o arquivo contra a branch ${b}, que só existe aqui, e empurre-a"
     else c="git rm --cached -- '${f}' (a branch dele não existe nem aqui nem no remoto)"; fi
     bad+=("resíduo de outra branch no diff: ${f} — cura: ${c}")
   done <<< "${files}"
@@ -578,6 +576,14 @@ _cheap_checks() {
   fi
   if [ "${#gap[@]}" -gt 0 ]; then echo "PR-FINALIZE: conferências baratas: sem falta no que mediu, ${#gap[@]} não medida(s) ($((SECONDS - t0)) s)"
   else echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"; fi
+}
+
+_had_blob() {  # <ref> <arquivo> → rc 0 se alguma versão do arquivo na história da ref é a que está no índice
+  local want c; want="$(git rev-parse -q --verify ":$2")" || return 1
+  while IFS= read -r c; do
+    [ -n "${c}" ] && [ "$(git rev-parse -q --verify "${c}:$2")" = "${want}" ] && return 0
+  done <<< "$(git log --format=%H "$1" -- "$2" 2>/dev/null)"
+  return 1
 }
 
 # 0a. O ESQUEMA DO RESÍDUO, antes de qualquer passo caro (SAC-142, decisão do maestro de 2026-10-15). Medido de

@@ -19259,9 +19259,16 @@ run_pre_push_selftests() {
   fi
   # (kc11) a mãe da pilha que só existe aqui: recusa, e a cura manda empurrar (o git rm apagaria o resíduo dela da main)
   if _kc kc11 "${pf}" "residue" 'git branch feat/outro HEAD'; then
-    if [ "${_kc_rc}" = 1 ] && grep -q 'FALTA: resíduo de outra branch.*cura: empurre a branch feat/outro' "${sb}/out" && ! grep -q 'git rm' "${sb}/out"; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'FALTA: resíduo de outra branch.*cura: empurre a branch feat/outro (esta versão' "${sb}/out" && ! grep -q 'git rm' "${sb}/out"; then
       record_pass "pr-finalize: (kc11) mãe só local → a cura manda empurrar, e não apagar o resíduo dela"
     else record_fail "pr-finalize: (kc11)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc14) a mãe recarimbou aqui e não empurrou: o remoto tem a versão velha. A cura empurra; trocar pela do remoto voltaria atrás
+  local _kc_ahead='git update-ref refs/remotes/origin/feat/outro "$(GIT_INDEX_FILE=.git/ix; export GIT_INDEX_FILE; git read-tree HEAD; git update-index --cacheinfo "100644,$(echo v1 | git hash-object -w --stdin),docs/evolution/review/feat-outro.md"; git commit-tree "$(git write-tree)" -p HEAD~1 -m v1)"; git branch feat/outro HEAD'
+  if _kc kc14 "${pf}" "residue" "${_kc_ahead}"; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'FALTA: resíduo de outra branch.*cura: empurre a branch feat/outro (esta versão' "${sb}/out" && ! grep -q 'git checkout origin' "${sb}/out"; then
+      record_pass "pr-finalize: (kc14) mãe adiantada aqui → a cura manda empurrar, e não voltar à versão do remoto"
+    else record_fail "pr-finalize: (kc14)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
   fi
   # (kc12) o resíduo que já está na base e foi editado aqui: aviso, não recusa
   if _kc kc12 "${pf}" "" 'echo mais >> docs/evolution/review/feat-velho.md && git add docs/evolution/review/feat-velho.md && git -c core.hooksPath=/dev/null commit -qm edita' 'mkdir -p docs/evolution/review && echo velho > docs/evolution/review/feat-velho.md'; then
@@ -19301,12 +19308,17 @@ run_pre_push_selftests() {
     if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos' && _kc_has 'repositório privado'; then record_pass "pr-finalize: (kc-MUT árvore viva) julgando a árvore viva, o que está fora do commit recusa — (kc7) é load-bearing"
     else record_fail "pr-finalize: (kc-MUT árvore viva)" "rc=${_kc_rc}"; fi
   fi
+  if ! _kc_mk 's/if _had_blob "refs\/heads\/${b}" "${f}"; then/if false; then/'; then record_fail "pr-finalize: (kc-MUT adiantada)" "a âncora do mutante sumiu"
+  elif _kc kcma "${_kc_m}/ops/pr-finalize.sh" "residue" "${_kc_ahead}"; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'cura: git checkout origin/feat/outro' "${sb}/out"; then record_pass "pr-finalize: (kc-MUT adiantada) sem olhar a branch local a cura voltaria atrás — (kc14) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT adiantada)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
+  fi
   if ! _kc_mk 's/commit-tree "${tree}" -p HEAD "${mh\[@\]}"/commit-tree "${tree}" -p HEAD/'; then record_fail "pr-finalize: (kc-MUT merge)" "a âncora do mutante sumiu"
   elif _kc kcmm "${_kc_m}/ops/pr-finalize.sh" "" "${_kc_merge}"; then
     if [ "${_kc_rc}" = 1 ] && _kc_has 'carimbo do ciclo: codigo da main'; then record_pass "pr-finalize: (kc-MUT merge) sem o segundo pai o PR responde pelo código da main — (kc13) é load-bearing"
     else record_fail "pr-finalize: (kc-MUT merge)" "rc=${_kc_rc}: $(grep -E 'FALTA|sem falta' "${sb}/out" | tr '\n' '|' | cut -c1-250)"; fi
   fi
-  if ! _kc_mk 's/git log --format=%H "refs/git log -1 --format=%H "refs/'; then record_fail "pr-finalize: (kc-MUT mãe)" "a âncora do mutante sumiu"
+  if ! _kc_mk 's/git log --format=%H "$1"/git log -1 --format=%H "$1"/'; then record_fail "pr-finalize: (kc-MUT mãe)" "a âncora do mutante sumiu"
   elif _kc kcmr "${_kc_m}/ops/pr-finalize.sh" "residue" "${_kc_mae}"; then
     if [ "${_kc_rc}" = 1 ] && _kc_has 'resíduo de outra branch'; then record_pass "pr-finalize: (kc-MUT mãe) olhando só a ponta da mãe, a filha é recusada — (kc8) é load-bearing"
     else record_fail "pr-finalize: (kc-MUT mãe)" "rc=${_kc_rc}"; fi
