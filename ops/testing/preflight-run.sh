@@ -344,6 +344,7 @@ PYQ
   # a que o teto do seletor cortou também fica sem veredito, salvo se rodou por ler a bancada
   _qover=""; for _qf in ${fover//,/ }; do case ",${_qrun},${_qran}," in *",${_qf},"*) ;; *) _qover="${_qover},${_qf}" ;; esac; done
   _qpart="$(tr ',' '\n' <<< "${_qpart},${_qlate}${_qover}" | grep . | LC_ALL=C sort -u | paste -sd, - || true)"
+  [ -z "${forphan}" ] || _qpart="${_qpart:+${_qpart}; }sem família ligada: ${forphan}"   # ninguém o cita: as que rodaram não falam dele (SAC-1749)
   _q "famílias: ${_qrun}"
   [ -z "${_qran}" ] || _q "sem tempo na tabela, rodaram com teto de ${QUICK_UNKNOWN_MAX_S} s: ${_qran}"
   [ -z "${_qlate}" ] || _q "NÃO MEDIDAS (sem tempo na tabela, passaram de ${QUICK_UNKNOWN_MAX_S} s): ${_qlate}"
@@ -394,7 +395,9 @@ if [ "${full}" != 1 ]; then
   fi
 fi
 # ARQUIVO SEM FAMÍLIA (SAC-1749): nenhuma família o cita, então as escolhidas não dizem nada sobre ele: a completa decide
+stamp_need="${fams}"; [ "${full}" != 1 ] || stamp_need=""
 if [ "${full}" != 1 ] && [ -n "${forphan}" ]; then
+  stamp_need=sem_familia_ligada   # família que não existe: no pulo pelo carimbo, só a linha da completa (campo 2 = 1) serve
   full=1; vendor_why="nenhuma família da bancada liga a ${forphan}, e o que não se liga não se escolhe"
 fi
 over=""   # a completa e a subida de vendor podem rodar uma família que o teto cortou: ela sai da lista
@@ -419,8 +422,8 @@ fi
 # destacada, sem nome de branch, e ali o resíduo da branch conta como código (só projeção e carimbo do ciclo valem). É o
 # lado seguro, e o commit que passou pelo pr-finalize o pre-push já pula pelo marcador dele. Famílias vazias nunca pulam
 # por aqui: no _stamp_scan, famílias vazias querem dizer «não compare» (o modo do --stamped). A razão da recusa é dita.
-if [ -n "${tree}" ] && [ "${full}" != 1 ] && [ -n "${fams}" ] && [ -f "${mark}" ]; then
-  if smsg="$(_stamp_scan "pré-voo: a árvore ${tree:0:12}" "${tree}" "${fams}" 2>&1)"; then
+if [ -n "${tree}" ] && [ -n "${stamp_need}" ] && [ -f "${mark}" ]; then
+  if smsg="$(_stamp_scan "pré-voo: a árvore ${tree:0:12}" "${tree}" "${stamp_need}" 2>&1)"; then
     echo "pré-voo: PULADO pelo carimbo — ${smsg#pré-voo: }; famílias de agora: ${fams}"
     exit 0
   fi

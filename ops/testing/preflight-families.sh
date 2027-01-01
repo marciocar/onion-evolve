@@ -282,14 +282,14 @@ fi
 # lê outro arquivo do diff (READERS_MAX_S); o resto sai nomeado na linha «fora do teto:», que o preflight-run.sh lê e grava no carimbo. Medido em 60
 # PRs: mediana 208 s, 45 cabem inteiros; o lint-artifacts.sh sozinho puxa 58 famílias (~3 h). Família sem tempo na tabela
 # (ou com tempo que não é número) conta UNTIMED_S. Sem tabela não há teto: entram todas, e isso é dito.
-# LIMITES: pasta citada sem a / final não conta (nem no seletor da bancada); o mapa lê o DISCO, como a bancada que roda
+# LIMITES: no seletor da bancada (--affected), pasta citada sem a / final não conta, e aqui conta (SAC-1749); o mapa lê o DISCO, como a bancada que roda
 # depois; derivá-lo custa ~15 s.
 # O PULO PELO CARIMBO do preflight-run.sh repete o corte gravado na linha antiga, não o recalcula.
 # SEM CORTE (SAC-1749, 2027-01-01): ONION_PREFLIGHT_UNCUT=1 desliga os três tetos, e toda família ligada ao diff roda. Sem
 # CI, o pré-voo PARCIAL não mescla, e o único caminho era a bancada inteira; com os tetos desligados o verde é inteiro.
 # ARQUIVO SEM FAMÍLIA (SAC-1749): arquivo de ops/ ou .claude/{validation,hooks,utils}/ que nenhuma família liga sai na linha
-# «sem família ligada:», e o preflight-run.sh roda a completa. Medido: 202 de 657 arquivos dali não têm ligação forte, e o
-# PR #2078 mudou um deles com quase nada rodando. Fora da regra: .md (texto), *-baseline.txt (quem o lê é o lint, que o
+# «sem família ligada:», e o preflight-run.sh roda a completa. O PR #2078
+# mudou um deles (ops/caddy/Caddyfile) com quase nada rodando. Fora da regra: .md (texto), *-baseline.txt (quem o lê é o lint, que o
 # merge roda inteiro) e as fixtures (têm família própria).
 # O --quick ganhou 22,5 s na mediana, e até 532 s (soma serial), em 60 PRs.
 READERS_MAX_S=600; CALLERS_MAX_S=600; BENCH_MAX_S=300; UNTIMED_S=60
@@ -311,13 +311,13 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
     [ "${ONION_PREFLIGHT_UNCUT:-0}" != 1 ] || _cap="-1 -1 -1"
     _orphan="$(awk -F'\t' '
       FNR == 1 { k++ }
-      k == 1 { if (NF == 2) { if ($2 ~ /\/$/) { if ($2 !~ /^(\.claude\/|\.claude\/(validation|hooks|utils)\/|ops\/)$/) dir[$2] = 1 } else file[$2] = 1 }; next }
+      k == 1 { if (NF == 2) { file[$2] = 1; p = $2; sub(/\/$/, "", p); if (p !~ /^(\.claude|\.claude\/(validation|hooks|utils)|ops)$/) dir[p "/"] = 1 }; next }
       $0 !~ /^(ops|\.claude\/(validation|hooks|utils))\// || /\.md$/ || /-baseline\.txt$/ || /^\.claude\/validation\/fixtures\// { next }
       { hit = ($0 in file); for (d in dir) if (index($0, d) == 1) hit = 1; if (!hit) print }' "${_md}/map" "${_md}/touched")" \
       || { echo "preflight-families: não medi os arquivos sem família ligada" >&2; exit 2; }
     [ -z "${_orphan}" ] || echo "preflight-families: sem família ligada: $(paste -sd' ' <<< "${_orphan}")" >&2
     printf '%s\n' "${callers}" | tr ',' '\n' > "${_md}/callers"
-    # cada linha: classe (1 chama, 2 lê a bancada, 3 lê outro arquivo), segundos, família, e se o teto a deixou entrar
+    # cada linha: classe (1 chama, 2 lê a bancada, 3 lê outro arquivo, 4 cita só a pasta, sem a /), segundos, família, e se o teto a deixou entrar
     awk -F'\t' -v have="${fams}" -v untimed="${UNTIMED_S}" -v sut="${SUT}" '
       BEGIN { n = split(have, h, ","); for (i = 1; i <= n; i++) skip[h[i]] = 1 }
       k == 1 { touched[$0] = 1; next }
@@ -327,14 +327,16 @@ if git cat-file -e ":${SUT}" 2>/dev/null; then
       ($1 in skip) { next }
       {
         hit = ($2 in touched)
-        if (!hit && $2 ~ /\/$/ && $2 !~ /^(\.claude\/|\.claude\/(validation|hooks|utils)\/|ops\/)$/)
-          for (f in touched) if (index(f, $2) == 1) hit = 1
-        if (hit) best[$1] = ($2 != sut || best[$1] == 3) ? 3 : 2   # lê os dois: vale a classe do outro arquivo
+        loose = 0; p = $2; sub(/\/$/, "", p)   # a pasta vale com ou sem a / final; sem ela, entra por último no mesmo teto (SAC-1749)
+        if (!hit && p !~ /^(\.claude|\.claude\/(validation|hooks|utils)|ops)$/)
+          for (f in touched) if (index(f, p "/") == 1) { hit = 1; loose = (p == $2) }
+        if (hit && loose) { if (!($1 in best)) best[$1] = 4 }
+        else if (hit) best[$1] = ($2 != sut || best[$1] == 3) ? 3 : 2   # lê os dois: vale a classe do outro arquivo
       }
       END { for (f in best) print best[f] "\t" ((f in sec) ? sec[f] : untimed) "\t" f }' \
       k=1 "${_md}/touched" k=2 "${_md}/times" k=3 "${_md}/callers" k=4 "${_md}/map" \
       | LC_ALL=C sort -k1,1n -k2,2n -k3,3 \
-      | awk -F'\t' -v caps="${_cap}" 'BEGIN { split(caps, cap, " ") } { over = (cap[$1] >= 0 && s[$1] + $2 > cap[$1]); if (!over) s[$1] += $2; print $2 "\t" $3 "\t" (over ? "out" : "in") }' > "${_md}/readers" \
+      | awk -F'\t' -v caps="${_cap}" 'BEGIN { split(caps, cap, " ") } { c = ($1 == 4) ? 3 : $1; over = (cap[c] >= 0 && s[c] + $2 > cap[c]); if (!over) s[c] += $2; print $2 "\t" $3 "\t" (over ? "out" : "in") }' > "${_md}/readers" \
       || { echo "preflight-families: não cruzei o mapa com o diff — não medi" >&2; exit 2; }
     _in="$(awk -F'\t' '$3 == "in" { print $2 }' "${_md}/readers" | paste -sd, -)"
     _out="$(awk -F'\t' '$3 == "out" { print $2 }' "${_md}/readers" | paste -sd, -)"
