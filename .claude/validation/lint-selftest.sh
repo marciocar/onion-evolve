@@ -65284,7 +65284,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   (
     mkdir -p "${_rd}/r" && cd "${_rd}/r" && git init -q -b main && git config user.email t@t && git config user.name t
     mkdir -p .claude/validation .claude/commands/meta .claude/commands/common/prompts .claude/hooks docs/onion ops/testing lib
-    printf '#!/bin/bash\n[ "${1:-}" = --map ] && { cat "%s/map.tsv"; exit "$(cat "%s/map.rc")"; }\nrun_alfa_selftests() {\n  echo a\n}\n' "${_rd}" "${_rd}" > .claude/validation/lint-selftest.sh
+    printf '#!/bin/bash\n[ "${1:-}" = --map ] && { cat "%s/map.tsv"; exit "$(cat "%s/map.rc")"; }\n[ ! -e "%s/cara.cai" ] || case ",${2:-}," in *,cara,*) echo "  ✗ cara: caiu"; exit 1 ;; esac\nrun_alfa_selftests() {\n  echo a\n}\n' "${_rd}" "${_rd}" "${_rd}" > .claude/validation/lint-selftest.sh
     for f in .claude/validation/baton-pulse.sh .claude/commands/meta/baton.md .claude/commands/common/prompts/baton-doctrine.md \
              .claude/hooks/stop-baton-dispatch-guard.sh docs/onion/cycle-map.html lib/a.sh; do printf 'x\n' > "${f}"; done
     cp "${REPO_ROOT}/ops/testing/selftest-family-times.tsv" ops/testing/
@@ -65292,7 +65292,7 @@ open(sys.argv[2],"w",encoding="utf-8").write(s.replace(sys.argv[3],sys.argv[4]))
   ) >/dev/null 2>&1
   _pr_read() {  # <sut> <arquivo…> → a saída inteira em ${_rd}/err e a lista em ${_ro}; rc em ${_rr}
     local _s="$1" _f; shift; _rr=0
-    _ro="$(cd "${_rd}/r" && git reset -q --hard && for _f in "$@"; do printf 'y\n' >> "${_f}"; done && git add -A && bash "${_s}" 2>"${_rd}/err")" || _rr=$?
+    _ro="$(cd "${_rd}/r" && git reset -q --hard && for _f in "$@"; do mkdir -p "$(dirname "${_f}")"; printf 'y\n' >> "${_f}"; done && git add -A && bash "${_s}" 2>"${_rd}/err")" || _rr=$?
   }
   _pr_mut() {  # <nome> <âncora de uma linha> <troca> → 0 se o mutante nasceu
     python3 - "${sut}" "${_rm}" "$2" "$3" <<'PYM'
@@ -65338,7 +65338,6 @@ PYM
   #   Quem lê a bancada (juiz) entra desde o KG-vps-742: a mutant_positive_control a lê inteira e não era escolhida
   printf '%s\t%s\n' forte .claude/validation/baton-pulse.sh pasta .claude/commands/meta/ solta .claude/utils/solta fora .claude/commands/meta raiz .claude/validation/ raizs .claude/validation juiz .claude/validation/lint-selftest.sh > "${_rd}/map.tsv"
   printf '%s\t%s\t%s\n' fraca .claude/validation/baton-pulse.sh weak nomeada .claude/validation/baton-pulse.sh weak-named >> "${_rd}/map.tsv"
-  mkdir -p "${_rd}/r/.claude/utils/solta"
   _pr_read "${sut}" .claude/validation/baton-pulse.sh .claude/commands/meta/baton.md .claude/validation/lint-selftest.sh .claude/utils/solta/a.sh
   _ro="$(tr ',' '\n' <<< "${_ro}" | LC_ALL=C sort | paste -sd, -)"
   if [ "${_rr}" = 0 ] && [ "${_ro}" = "alfa,forte,juiz,pasta,shell_pipefail_robustness,solta" ]; then
@@ -65386,12 +65385,12 @@ PYM
     else record_fail "preflight-families: (r4-MUT2)" "stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
   fi
   # (r4b) quem cita só a pasta, sem a / final, entra por último no mesmo teto: não tira a vaga de quem cita o arquivo
-  cp "${_rd}/map.tsv" "${_rd}/map.r4"; printf 'aaa\tops/solta\n' >> "${_rd}/map.tsv"; mkdir -p "${_rd}/r/ops/solta"; _pr_read "${sut}" lib/a.sh ops/solta/a.sh
+  cp "${_rd}/map.tsv" "${_rd}/map.r4"; printf 'aaa\tops/solta\n' >> "${_rd}/map.tsv"; _pr_read "${sut}" lib/a.sh ops/solta/a.sh
   if [[ ",${_ro}," == *",media,"* && ",${_ro}," != *",aaa,"* ]] && grep -q 'fora do teto: .*aaa' "${_rd}/err"; then
     record_pass "preflight-families: (r4b) a família que cita só a pasta espera atrás das que citam o arquivo"
   else record_fail "preflight-families: (r4b)" "lista=[${_ro}] stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
   if _pr_mut r4b-MUT 'best[$1] = 4 }' 'best[$1] = 3 }'; then
-    mkdir -p "${_rd}/r/ops/solta"; _pr_read "${_rm}" lib/a.sh ops/solta/a.sh
+    _pr_read "${_rm}" lib/a.sh ops/solta/a.sh
     if [[ ",${_ro}," == *",aaa,"* && ",${_ro}," != *",media,"* ]]; then record_pass "preflight-families: (r4b-MUT) na mesma classe a de pasta tira a vaga da media — (r4b) é load-bearing"
     else record_fail "preflight-families: (r4b-MUT)" "lista=[${_ro}]"; fi
   fi
@@ -65437,6 +65436,11 @@ PYM
       if grep -q 'PARCIAL' <<< "${_r5a}"; then record_pass "preflight-families: (r10-MUT) sem ler a variável o teto corta a cara — (r10) é load-bearing"
       else record_fail "preflight-families: (r10-MUT)" "verde=[${_r5a}]"; fi
     fi
+    # (r10c) a família lenta quebrada: com o teto o verde sai parcial e não a vê; sem corte o pré-voo reprova
+    : > "${_rd}/cara.cai"; _r5_go "${sut}" "${_r5run}"; local _r10c="${_r5a}"; ONION_PREFLIGHT_UNCUT=1 _r5_go "${sut}" "${_r5run}"; rm -f "${_rd}/cara.cai"
+    if grep -q 'verde PARCIAL' <<< "${_r10c}" && ! grep -q 'pré-voo verde' <<< "${_r5a}" && [ -z "${_r5m}" ] && grep -q 'cara: caiu' <<< "${_r5a}$(cat "${_rd}/err")"; then
+      record_pass "preflight-families: (r10c) família lenta quebrada reprova o pré-voo sem corte, e o com teto não a vê"
+    else record_fail "preflight-families: (r10c)" "com teto=[${_r10c}] sem corte=[${_r5a}] marca=[${_r5m}] stderr=[$(tail -3 "${_rd}/err" | tr '\n' ' ')]"; fi
     # (r10b) a classe de quem lê a bancada (teto de 300 s) também fica sem corte
     cp "${_rd}/map.tsv" "${_rd}/map.r10"; printf 'cara\t.claude/validation/lint-selftest.sh\n' > "${_rd}/map.tsv"
     _pr_read "${sut}" .claude/validation/lint-selftest.sh; local _r10b="${_ro}"
@@ -65463,17 +65467,16 @@ PYM
       ! grep -q 'COMPLETO' <<< "${_r5a}" && grep -q 'pré-voo verde' <<< "${_r5a}" || _r11="${_r11} ${_rf}=[${_r5a}]"
     done
     # o escopo, pasta por pasta, o nome com espaço e acento, e o arquivo apagado; as fixtures têm família própria
-    mkdir -p "${_rd}/r/.claude/utils/x" "${_rd}/r/.claude/validation/fixtures/x" "${_rd}/r/ops/so to"
     for _rf in .claude/validation/solto.sh .claude/hooks/solto.sh .claude/utils/x/solto.py 'ops/so to/ação.sh'; do
-      mkdir -p "$(dirname "${_rd}/r/${_rf}")"; _pr_read "${sut}" "${_rf}"
+      _pr_read "${sut}" "${_rf}"
       grep -qxF "preflight-families: sem família ligada: ${_rf}" "${_rd}/err" || _r11="${_r11} escopo(${_rf})=[$(tr '\n' ' ' < "${_rd}/err")]"
     done
-    mkdir -p "${_rd}/r/.claude/validation/fixtures/x"; _pr_read "${sut}" .claude/validation/fixtures/x/a.sh
+    _pr_read "${sut}" .claude/validation/fixtures/x/a.sh
     ! grep -q 'sem família ligada' "${_rd}/err" || _r11="${_r11} fixture-virou-solto"
     _ro="$(cd "${_rd}/r" && git reset -q --hard && git rm -q .claude/hooks/stop-baton-dispatch-guard.sh && bash "${sut}" 2>"${_rd}/err")" || true
     grep -qx 'preflight-families: sem família ligada: .claude/hooks/stop-baton-dispatch-guard.sh' "${_rd}/err" || _r11="${_r11} apagado=[$(tr '\n' ' ' < "${_rd}/err")]"
-    if _pr_mut r11-MUT3 '/^(ops|\.claude\/(validation|hooks|utils))\//' '/^ops\//'; then
-      mkdir -p "${_rd}/r/.claude/hooks"; _pr_read "${_rm}" .claude/hooks/solto.sh
+    if _pr_mut r11-MUT3 '$0 !~ /^(ops|\.claude\/(validation|hooks|utils))\//' '$0 !~ /^ops\//'; then
+      _pr_read "${_rm}" .claude/hooks/solto.sh
       if ! grep -q 'sem família ligada' "${_rd}/err"; then record_pass "preflight-families: (r11-MUT3) com o escopo só em ops/ o gancho solto some — (r11) é load-bearing"
       else record_fail "preflight-families: (r11-MUT3)" "stderr=[$(tr '\n' ' ' < "${_rd}/err")]"; fi
     fi
