@@ -100,7 +100,7 @@ numa task de teste:
 4. `tm.sh status.transition <ID> review` numa List sem `review`: escolheu o sinônimo certo?
 5. `tm.sh comment.add <ID> --visual teste "corpo"`: o Unicode renderiza na UI?
 6. Pessoas (SAC-1007): `tm.sh assignee.list` traz os membros com e-mail? `tm.sh assignee.set <ID> <e-mail>` troca o
-   responsável e tira os outros? `tm.sh watcher.add <ID> <e-mail>` aplica, ou o PUT de `watchers` volta 200 sem
+   responsável e tira os outros? Com `--add <pessoa>` e `--remove <pessoa>`, muda só os citados? `tm.sh watcher.add <ID> <e-mail>` aplica, ou o PUT de `watchers` volta 200 sem
    efeito (a recusa que o hub relatou em 08/12)? `tm.sh assignee.unassigned --list <id>` acha as tasks sem dono
    (rc 3)? `tm.sh item.create --title teste --assignee me --requester <e-mail>` traz `watcher_applied: true`?
 

@@ -850,8 +850,8 @@ def v_search_query(args):
         tasks = r.get("tasks") or []
         scanned += len(tasks)
         for t in tasks:
-            # include_closed=false só tira o tipo `closed`; o `done` volta na resposta, e concluída não é aberta
-            if o.get("open-only") and (t.get("status") or {}).get("type") in ("done", "closed"):
+            # o include_closed=false é documentado só para o tipo `closed`; o `done` também é concluída, e sai aqui
+            if o.get("open-only") and _status_view(t.get("status")).get("type") in ("done", "closed"):
                 continue
             name = (t.get("name") or "").lower()
             desc = (t.get("text_content") or t.get("description") or "").lower()
@@ -1041,6 +1041,7 @@ def _assignee_delta(args):
     add, rem = ([_person(p)["id"] for p in raw[k]] for k in ("add", "remove"))
     if set(add) & set(rem):
         raise TmError("a mesma pessoa está em --add e em --remove", 2)
+    want_add, want_rem = set(add), set(rem)     # a releitura cobra todos os citados, não só os que foram no PUT
     cur = _ids(t.get("assignees"))
     add = [p for p in dict.fromkeys(add) if p not in cur]
     rem = [p for p in dict.fromkeys(rem) if p in cur]
@@ -1049,9 +1050,9 @@ def _assignee_delta(args):
     _put(t["id"], {"assignees": {"add": add, "rem": rem}})
     after = _task_raw(t["id"])
     got = _ids(after.get("assignees"))
-    if set(add) - set(got) or set(rem) & set(got):
+    if want_add - set(got) or want_rem & set(got):
         raise TmError(f"o ClickUp respondeu ao PUT e os responsáveis da task {t['id']} voltaram {got}, "
-                      f"pedido somar {add} e tirar {rem}")
+                      f"pedido somar {sorted(want_add)} e tirar {sorted(want_rem)}")
     return {**_people_of(after), "verified": True}
 
 

@@ -774,7 +774,7 @@ MUTANTS = [
     ('        page += 1\n', '        break\n', "search_filter"),
     ('.get("type") in ("done", "closed"):', '.get("type") in ("closed",):', "search_open_only"),
     ('.get("type") in ("done", "closed"):', '.get("type") in ("done",):', "search_open_only"),
-    ('if o.get("open-only") and (t.get("status")', 'if (t.get("status")', "search_open_only"),
+    ('if o.get("open-only") and _status_view(t.get("status"))', 'if _status_view(t.get("status"))', "search_open_only"),
     ('    if isinstance(payload, dict) and payload.get("err"):', '    if False:', "err_in_200"),
 ]
 
