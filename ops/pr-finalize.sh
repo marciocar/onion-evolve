@@ -503,59 +503,75 @@ _kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR
     | grep -vE '\((herdado|inherited)\)' | head -20
 }
 # ── AS CONFERÊNCIAS BARATAS, TODAS DE UMA VEZ (KG-47, com a KG-vps-499) ─────────────────────────────────────────
-# Medido em 2026-12-16 e 2026-12-23: o carimbo velho do ciclo, o grafo fora do contrato, a citação não conferível e o
+# Medido em 2026-12-16 e 2026-12-23: o carimbo velho do ciclo, o grafo fora do contrato, o hex de repositório privado e o
 # resíduo de outra branch só apareciam no fim do lint, de 8 a 10 min depois, e um por rodada. Aqui os MESMOS juízes
 # rodam antes da espera pela carga, e as faltas saem juntas, cada uma com a cura. Nenhum juiz do fim sai: este passo só
 # antecipa. Juiz ausente, ou que não julgou, sai NÃO MEDIDO e a rodada segue, porque quem decide é o do fim.
+# Julgam o ÍNDICE numa worktree descartável, como o --check: na árvore viva, um arquivo não rastreado ou uma edição fora
+# do commit recusariam uma rodada que o fim aprova.
 _cheap_checks() {
-  local base files graphs out rc f b bad=() gap=() t0="${SECONDS}"
-  base="$(onion_r56_merge_base HEAD 2>/dev/null)" && files="$(git diff --cached --name-only "${base}" 2>/dev/null)" \
-    || { echo "PR-FINALIZE: conferências baratas: NÃO MEDIDO (sem o diff contra a base) — o fim da rodada julga" >&2; return 0; }
-  # (1) o carimbo do ciclo. O juiz lê o HEAD: com conteúdo no índice, o carimbo certo pode estar ali, e recusar seria falso
-  if [ ! -f .claude/validation/engineer-cycle.sh ]; then gap+=("carimbo do ciclo: juiz ausente")
-  elif ! git diff --cached --quiet -- . ":(exclude)${RES}"; then gap+=("carimbo do ciclo: há conteúdo no índice, ainda fora do HEAD")
-  else
-    rc=0; out="$(_ci bash .claude/validation/engineer-cycle.sh lint-pr --repo . 2>/dev/null)" || rc=$?
-    if [ "${rc}" = 1 ]; then
-      f="$(awk -F'\t' '$1 == "HARD" { print $3 }' <<< "${out}")"
-      [ -z "${f}" ] || bad+=("carimbo do ciclo: ${f//$'\n'/ · } — cura: refaça o pre-pr do card e commite o carimbo")
-    elif [ "${rc}" != 0 ]; then gap+=("carimbo do ciclo: o juiz não julgou (rc ${rc})"); fi
+  local base files tree wt dir out rc f b c ok bad=() gap=() note=() t0="${SECONDS}"
+  dir="$(mktemp -d)"; _DIRS+=("${dir}"); wt="${dir}/wt"
+  if ! { base="$(onion_r56_merge_base HEAD)" && files="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${base}")" \
+         && tree="$(git write-tree)" && c="$(git commit-tree "${tree}" -p HEAD -m "pr-finalize: conferências baratas")" \
+         && git worktree add -q --detach "${wt}" "${c}"; } >/dev/null 2>&1; then
+    echo "PR-FINALIZE: conferências baratas: NÃO MEDIDO (não montei a cópia do índice) — o fim da rodada julga" >&2; return 0
   fi
-  graphs="$(grep -E '\.kg\.yaml$' <<< "${files}" || true)"
-  if [ -n "${graphs}" ]; then
-    # (2) o contrato, pelo MESMO gate do fim (uns 30 s, e só com grafo no diff). O --touched do kg_gate.py leva 3 a 6 s,
-    #     mas só cobra um tipo de dívida: medido em 2027-01-01, deixou passar um status inválido, e o passo dizia «sem falta».
-    if [ ! -f ops/kg-gate-ci.sh ]; then gap+=("contrato dos grafos: juiz ausente")
+  _WTS+=("${wt}")
+  # (1) o carimbo do ciclo
+  if [ ! -f "${wt}/.claude/validation/engineer-cycle.sh" ]; then gap+=("carimbo do ciclo: juiz ausente")
+  else
+    rc=0; out="$(cd "${wt}" && _ci bash .claude/validation/engineer-cycle.sh lint-pr --repo . 2>/dev/null)" || rc=$?
+    f="$(awk -F'\t' '$1 == "HARD" { print $3 }' <<< "${out}")"
+    if [ -n "${f}" ]; then bad+=("carimbo do ciclo: ${f//$'\n'/ · } — cura: refaça o pre-pr do card e commite o carimbo")
+    elif [ "${rc}" -gt 1 ]; then gap+=("carimbo do ciclo: o juiz não julgou (rc ${rc})"); fi
+  fi
+  # (2) o contrato, pelo MESMO gate do fim (uns 30 s, e só com grafo no diff). O --touched do kg_gate.py leva 3 a 6 s,
+  #     mas só cobra três códigos: medido em 2027-01-01, deixou passar status inválido, label longo e aresta solta.
+  if grep -qE '\.kg\.yaml$' <<< "${files}"; then
+    if [ ! -f "${wt}/ops/kg-gate-ci.sh" ]; then gap+=("contrato dos grafos: juiz ausente")
     else
-      rc=0; out="$(bash ops/kg-gate-ci.sh 2>&1)" || rc=$?
+      rc=0; out="$(cd "${wt}" && bash ops/kg-gate-ci.sh 2>&1)" || rc=$?
       if [ "${rc}" = 1 ]; then f="$(_kg_gate_digest /dev/stdin <<< "${out}" | head -5)"; bad+=("contrato dos grafos: ${f//$'\n'/ · } — cura: conserte o nó e rode bash ops/kg-gate-ci.sh")
       elif [ "${rc}" != 0 ]; then gap+=("contrato dos grafos: o juiz não julgou (rc ${rc})"); fi
     fi
-    # (3) a citação de repositório que terceiro não confere
-    if [ ! -f .claude/validation/private-repo-cite-check.sh ]; then gap+=("citação não conferível: juiz ausente")
-    else
-      rc=0; out="$(LC_ALL=C bash .claude/validation/private-repo-cite-check.sh . --tsv 2>/dev/null)" || rc=$?
-      f="$(awk -F'\t' '$1 == "HARD" { print $3 ": " $4 }' <<< "${out}" | head -5)"
-      if [ -n "${f}" ]; then bad+=("citação não conferível: ${f//$'\n'/ · } — cura: troque por fonte pública ou tire a citação")
-      elif [ "${rc}" != 0 ]; then gap+=("citação não conferível: o juiz não julgou (rc ${rc})"); fi
-    fi
   fi
-  # (4) o resíduo de OUTRA branch: conta como código e muda o hash revisado. Passam o do PR de baixo da pilha, se for byte
-  #     a byte o que está na branch dele no remoto, e o da mãe trazido pelo gêmeo de hotfix (SAC-1052).
+  # (3) a citação de repositório privado e o hex dele: barra o que o juiz diz HARD; o SOFT (NAO-CONFERIVEL) é aviso
+  if [ ! -f "${wt}/.claude/validation/private-repo-cite-check.sh" ]; then gap+=("repositório privado: juiz ausente")
+  else
+    rc=0; out="$(cd "${wt}" && LC_ALL=C bash .claude/validation/private-repo-cite-check.sh . --tsv 2>/dev/null)" || rc=$?
+    f="$(awk -F'\t' '$1 == "HARD" && n++ < 5 { print $3 ": [" $2 "] " $4 }' <<< "${out}")"
+    if [ -n "${f}" ]; then bad+=("repositório privado: ${f//$'\n'/ · }")
+    elif [ "${rc}" != 0 ]; then gap+=("repositório privado: o juiz não julgou (rc ${rc})"); fi
+    c="$(awk -F'\t' '$1 == "SOFT" && $2 == "NAO-CONFERIVEL" { n++ } END { print n + 0 }' <<< "${out}")"
+    [ "${c}" = 0 ] || note+=("${c} citação(ões) de repositório que terceiro não confere (aviso, não barra): bash .claude/validation/private-repo-cite-check.sh . --tsv")
+  fi
+  # (4) o resíduo de OUTRA branch que NASCE neste diff: conta como código e muda o hash revisado. Passam o do PR de baixo da
+  #     pilha, em qualquer versão que a branch dele já teve no remoto (ela recarimba depois que a filha nasce), e o da mãe
+  #     trazido pelo gêmeo de hotfix (SAC-1052). O que já está na base e foi editado aqui só se avisa: há PR que faz isso de propósito.
   while IFS= read -r f; do
     case "${f}" in docs/evolution/review/*.md) ;; *) continue ;; esac
     [ "${f}" != "${RES}" ] || continue
+    if git cat-file -e "${base}:${f}" 2>/dev/null; then note+=("o resíduo ${f}, que já está na base, muda neste PR"); continue; fi
     b="$(git show ":${f}" 2>/dev/null | sed -n 's/^branch:[[:space:]]*//p' | head -1 | tr -d '"')"
     [ -n "${b}" ] && [ "${b}" = "$(onion_r56_twin_parent "${BR}" 2>/dev/null)" ] && continue
-    [ -n "${b}" ] && [ "$(git rev-parse -q --verify ":${f}")" = "$(git rev-parse -q --verify "refs/remotes/origin/${b}:${f}")" ] && continue
-    bad+=("resíduo de outra branch no diff: ${f} — cura: git checkout ${base:0:12} -- ${f} (ou git rm, se ele nasceu aqui)")
+    ok=0; out="$(git rev-parse -q --verify ":${f}")"
+    while IFS= read -r c; do
+      [ -n "${c}" ] && [ "$(git rev-parse -q --verify "${c}:${f}")" = "${out}" ] && { ok=1; break; }
+    done <<< "$([ -n "${b}" ] && git log --format=%H "refs/remotes/origin/${b}" -- "${f}" 2>/dev/null)"
+    [ "${ok}" = 0 ] || continue
+    if [ -n "${b}" ] && git cat-file -e "refs/remotes/origin/${b}:${f}" 2>/dev/null; then c="git checkout origin/${b} -- '${f}'"
+    else c="git rm --cached -- '${f}' (ele é de outro PR, e entra por lá)"; fi
+    bad+=("resíduo de outra branch no diff: ${f} — cura: ${c}")
   done <<< "${files}"
+  [ "${#note[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: aviso: %s\n' "${note[@]}" >&2
   [ "${#gap[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: NÃO MEDIDO: %s — o fim da rodada julga\n' "${gap[@]}" >&2
   if [ "${#bad[@]}" -gt 0 ]; then
     printf 'PR-FINALIZE: FALTA: %s\n' "${bad[@]}" >&2
-    die "${#bad[@]} falta(s) achada(s) antes do passo caro, em $((SECONDS - t0)) s — corrija todas e rode de novo (nada rodou ainda: nem pré-voo, nem lint)"
+    die "${#bad[@]} falta(s) achada(s) antes do passo caro, em $((SECONDS - t0)) s — corrija todas e rode de novo (nem pré-voo nem lint rodaram)"
   fi
-  echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"
+  if [ "${#gap[@]}" -gt 0 ]; then echo "PR-FINALIZE: conferências baratas: sem falta no que mediu, ${#gap[@]} não medida(s) ($((SECONDS - t0)) s)"
+  else echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"; fi
 }
 
 # 0a. O ESQUEMA DO RESÍDUO, antes de qualquer passo caro (SAC-142, decisão do maestro de 2026-10-15). Medido de
