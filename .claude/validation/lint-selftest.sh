@@ -19185,14 +19185,12 @@ run_pre_push_selftests() {
   _kc() {  # <nome> <motor> <causas separadas por espaço> [comando extra no sandbox] → rc em _kc_rc, saída em ${sb}/out
     local pf="$2"
     _new "$1" || return 1
-    ( cd "${sb}/w" && mkdir -p .claude/utils/kg t \
-      && printf '%s\n' '#!/bin/bash' 'case "$(cat st-cycle 2>/dev/null)" in bad) printf "HARD\tdocs/evolution/cycle\tcarimbo velho\n"; exit 1 ;; blind) exit 3 ;; esac; echo OK' > .claude/validation/engineer-cycle.sh \
+    ( cd "${sb}/w" && printf '%s\n' '#!/bin/bash' 'case "$(cat st-cycle 2>/dev/null)" in bad) printf "HARD\tdocs/evolution/cycle\tcarimbo velho\n"; exit 1 ;; blind) exit 3 ;; esac; echo OK' > .claude/validation/engineer-cycle.sh \
       && printf '%s\n' '#!/bin/bash' '[ -f st-cite ] || exit 0; printf "HARD\tNAO-CONFERIVEL\tg.kg.yaml\tno E_A\n"; exit 1' > .claude/validation/private-repo-cite-check.sh \
-      && echo 'kgssot_tools_dir() { echo t; }' > .claude/utils/kg/kgssot-tools.sh && echo 'KG_GATE_EXCLUDES=(x)' > .claude/utils/kg/kg-gate-excludes.sh \
-      && printf 'import os,sys\nsys.exit(1 if os.path.exists("st-touched") else 0)\n' > t/kg_gate.py && echo g > g.kg.yaml
+      && { [ "$3" = nograph ] || echo g > g.kg.yaml; }
       for c in $3; do case "${c}" in
         cycle) echo bad > st-cycle ;; blind) echo blind > st-cycle ;; cite) : > st-cite ;;
-        graph) : > st-touched; echo piorou > kgverdict ;; old) : > st-touched ;;
+        graph|nograph) echo piorou > kgverdict ;;
         residue) printf -- '---\nbranch: feat/outro\n---\n' > docs/evolution/review/feat-outro.md ;;
       esac; done
       git add -A && git -c core.hooksPath=/dev/null commit -qm "pr" && eval "${4:-:}" ) >/dev/null 2>&1 \
@@ -19212,9 +19210,9 @@ run_pre_push_selftests() {
     if [ "${_kc_rc}" = 0 ] && grep -q 'conferências baratas sem falta' "${sb}/out" && ! grep -q 'baratas: NÃO MEDIDO' "${sb}/out"; then record_pass "pr-finalize: (kc2) sem falta nenhuma a rodada segue até o fim"
     else record_fail "pr-finalize: (kc2)" "rc=${_kc_rc}: $(tail -2 "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
   fi
-  # (kc3) a dívida ANTIGA de um nó tocado: o modo rápido acusa, o gate do fim tolera, e a rodada não pode parar
-  if _kc kc3 "${pf}" "old"; then
-    if [ "${_kc_rc}" = 0 ] && ! grep -q 'FALTA: ' "${sb}/out"; then record_pass "pr-finalize: (kc3) vermelho só do modo rápido, com o gate do fim verde → não recusa"
+  # (kc3) PR sem grafo não paga o gate do contrato no começo: o vermelho dele, de outro PR, é dito só no fim da rodada
+  if _kc kc3 "${pf}" "nograph"; then
+    if [ "${_kc_rc}" = 1 ] && ! grep -q 'FALTA: ' "${sb}/out" && grep -q 'conferências baratas sem falta' "${sb}/out" && grep -q 'PIOROU' "${sb}/out"; then record_pass "pr-finalize: (kc3) sem grafo no diff o contrato não roda no começo, e o gate do fim segue julgando"
     else record_fail "pr-finalize: (kc3)" "rc=${_kc_rc}: $(tail -2 "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
   fi
   # (kc4) o juiz que não julgou, e o que não existe: NÃO MEDIDO dito, e quem decide é o fim da rodada
@@ -19249,16 +19247,12 @@ run_pre_push_selftests() {
       record_pass "pr-finalize: (kc-MUT ${_kc_c}) sozinha, a causa recusa; sem a linha dela, ninguém a diz no começo"
     else record_fail "pr-finalize: (kc-MUT ${_kc_c})" "mutante ${_kc_w}, original rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
   done
-  # (kc-MUT confirma) sem a confirmação no gate do fim, a dívida antiga do nó tocado recusaria
-  python3 -I - "${pf}" "${_kc_m}/ops/pr-finalize.sh" <<'KCPY'
-import sys
-s = open(sys.argv[1], encoding='utf-8').read(); a = 'rc=0; out="$(bash ops/kg-gate-ci.sh 2>&1)" || rc=$?'
-open(sys.argv[2], 'w', encoding='utf-8').write(s.replace(a, 'rc=1; out="✗ PIOROU"') if s.count(a) == 1 else s)
-KCPY
-  if cmp -s "${pf}" "${_kc_m}/ops/pr-finalize.sh"; then record_fail "pr-finalize: (kc-MUT confirma)" "a âncora do mutante sumiu"
-  elif _kc kcmv "${_kc_m}/ops/pr-finalize.sh" "old"; then
-    if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos'; then record_pass "pr-finalize: (kc-MUT confirma) sem o gate do fim a dívida antiga recusa — (kc3) é load-bearing"
-    else record_fail "pr-finalize: (kc-MUT confirma)" "rc=${_kc_rc}"; fi
+  # (kc-MUT grafo) sem a condição do grafo no diff, o PR sem grafo pararia no começo pelo contrato
+  sed 's/^  if \[ -n "${graphs}" \]; then$/  if true; then/' "${pf}" > "${_kc_m}/ops/pr-finalize.sh"
+  if cmp -s "${pf}" "${_kc_m}/ops/pr-finalize.sh"; then record_fail "pr-finalize: (kc-MUT grafo)" "a âncora do mutante sumiu"
+  elif _kc kcmg "${_kc_m}/ops/pr-finalize.sh" "nograph"; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos'; then record_pass "pr-finalize: (kc-MUT grafo) sem a condição o PR sem grafo paga o gate no começo — (kc3) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT grafo)" "rc=${_kc_rc}"; fi
   fi
   # (bv4) com o fetch recém-feito e o remoto fora do ar, o --check diz o mesmo que a rodada: mede na árvore de origem
   if _new bv4 && git -C "${sb}/w" fetch -q origin main 2>/dev/null && mv "${sb}/remote.git" "${sb}/fora.git"; then

@@ -523,16 +523,13 @@ _cheap_checks() {
   fi
   graphs="$(grep -E '\.kg\.yaml$' <<< "${files}" || true)"
   if [ -n "${graphs}" ]; then
-    # (2) o contrato. O --touched lê só os nós tocados (6,5 s), mas acusa também a dívida antiga deles, que o gate do fim
-    #     tolera. Por isso o vermelho dele só vira falta se o gate do fim (28 s) também reprovar.
+    # (2) o contrato, pelo MESMO gate do fim (17 a 28 s, e só com grafo no diff). O --touched do kg_gate.py leva 3 a 6 s,
+    #     mas só cobra um tipo de dívida: medido em 2027-01-01, deixou passar um status inválido, e o passo dizia «sem falta».
     if [ ! -f ops/kg-gate-ci.sh ]; then gap+=("contrato dos grafos: juiz ausente")
     else
-      rc=0; _kg_touched "${base}" >/dev/null 2>&1 || rc=$?
-      if [ "${rc}" != 0 ]; then
-        rc=0; out="$(bash ops/kg-gate-ci.sh 2>&1)" || rc=$?
-        if [ "${rc}" = 1 ]; then f="$(_kg_gate_digest /dev/stdin <<< "${out}" | head -5)"; bad+=("contrato dos grafos: ${f//$'\n'/ · } — cura: conserte o nó e rode bash ops/kg-gate-ci.sh")
-        elif [ "${rc}" != 0 ]; then gap+=("contrato dos grafos: o juiz não julgou (rc ${rc})"); fi
-      fi
+      rc=0; out="$(bash ops/kg-gate-ci.sh 2>&1)" || rc=$?
+      if [ "${rc}" = 1 ]; then f="$(_kg_gate_digest /dev/stdin <<< "${out}" | head -5)"; bad+=("contrato dos grafos: ${f//$'\n'/ · } — cura: conserte o nó e rode bash ops/kg-gate-ci.sh")
+      elif [ "${rc}" != 0 ]; then gap+=("contrato dos grafos: o juiz não julgou (rc ${rc})"); fi
     fi
     # (3) a citação de repositório que terceiro não confere
     if [ ! -f .claude/validation/private-repo-cite-check.sh ]; then gap+=("citação não conferível: juiz ausente")
@@ -560,12 +557,6 @@ _cheap_checks() {
   fi
   echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"
 }
-_kg_touched() (  # o contrato só nos nós tocados desde $1, com os excludes da fonte única; subshell: nada vaza
-  . .claude/utils/kg/kgssot-tools.sh && . .claude/utils/kg/kg-gate-excludes.sh || exit 2
-  t="$(kgssot_tools_dir .)" || exit 2
-  a=(); for e in "${KG_GATE_EXCLUDES[@]}"; do a+=(--exclude "${e}"); done
-  python3 -I "${t}/kg_gate.py" --repo . "${a[@]}" --touched "$1"
-)
 
 # 0a. O ESQUEMA DO RESÍDUO, antes de qualquer passo caro (SAC-142, decisão do maestro de 2026-10-15). Medido de
 #     10-05 a 10-15: 12 resíduos nasceram fora do esquema, todos achados só no FIM desta rodada; desde o pré-voo
