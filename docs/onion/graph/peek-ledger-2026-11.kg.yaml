@@ -268,6 +268,35 @@ nodes:
       locator: "docs.nvidia.com/nemo/relay/dev/configure-plugins/observability/atif · go.googlesource.com/exp/+/master/eval/trajectory/atif/doc.go · docs.rs/vtcode-exec-events/0.98.0/vtcode_exec_events/atif"
       method: "measurement: kg-corpus-grep.sh e community-peek.sh com http_code por fonte; leitura de 1 página primária"
       locality: "host"
+  - id: E_PEEK_HOW_FRAMEWORKS_FOLLOW_CC_RELEASES_0101
+    node_type: evidence
+    layer: audit
+    plane: DEV
+    status: confirmed
+    impact: 3
+    confidence: 0.7
+    verified_at: "2027-01-01"
+    verified_against: "gh api em 2027-01-01: garrytan/gstack (.github/docker/Dockerfile.ci l.227-233, test/ci-image-cli-pin.test.ts, model-policy-freshness.yml, CHANGELOG l.2014, 2045, 2048, 2327), Yeachan-Heo/oh-my-claudecode (scripts/session-start.mjs l.1657, upgrade-test.yml), ruvnet/ruflo (e2e-host-matrix.yml), obra/superpowers (RELEASE-NOTES l.1005-1009), gsd-build/get-shit-done arquivado; community-peek.sh"
+    x_peek_level: 1
+    x_peek_reversibility: two-way
+    x_peek_severity: 3
+    x_peek_uncertainty: high
+    x_peek_calls: 45
+    x_peek_sources:
+      - "hn:200:0"
+      - "hn-comments:200:1"
+      - "github:200:0(titulo,incomplete=false)"
+      - "lobsters:200:2"
+      - "gh-api:garrytan/gstack,Yeachan-Heo/oh-my-claudecode,ruvnet/ruflo,obra/superpowers,bmad-code-org/BMAD-METHOD,github/spec-kit,affaan-m/ECC,wshobson/agents,SuperClaude-Org/SuperClaude_Framework:200"
+    x_peek_changed_decision: "yes"
+    x_peek_decision: "a resposta da casa a uma versão nova do Claude Code ganha canário de comportamento e lente de oportunidade (KG-360)"
+    label: "Espiada (nível 1): dos frameworks sobre o Claude Code, o gstack tem o método mais completo que achamos: versão exata travada no CI, um canário na versão mais nova e conferência diária dos modelos; nos demais, conserto depois da quebra ou aviso de versão"
+    narrative: "Dúvida do maestro: como os frameworks que usam o Claude Code se ajustam quando sai versão nova. gstack: sem trava, a mudança de tela quebrou o arnês dele três vezes, tratada como teste instável; a trava só sobe por PR com o teste rodado. Duas skills dele colidiram com comandos embutidos novos (/ship na 2.1.331, /verify na 2.1.286) e precisaram mudar de nome. oh-my-claudecode consulta a última versão publicada ao abrir a sessão. ruflo roda uma matriz semanal por host. superpowers registra conserto depois da quebra. Não achado em nenhum: leitura item a item do CHANGELOG com juiz e grafo. Limites: leitura de arquivos públicos, sem rodar nenhum; ausência no CHANGELOG deles não prova ausência de prática. O teto de 10 chamadas foi estourado: nove repositórios."
+    provenance:
+      source: "https://github.com/garrytan/gstack"
+      locator: ".github/docker/Dockerfile.ci; test/ci-image-cli-pin.test.ts; .github/workflows/model-policy-freshness.yml; CHANGELOG.md"
+      method: "measurement: community-peek.sh e leitura de arquivos por gh api"
+      locality: "web"
 edges:
   - from: E_PEEK_AGENT_TRAJECTORY_TRAINING_1214
     to: Q_PEEK_LADDER_LEARNS_1113
@@ -296,3 +325,6 @@ edges:
   - from: E_PEEK_CREATE_DUPLICATE_SEARCH_1214
     to: Q_PEEK_LADDER_LEARNS_1113
     edge_type: SUPPORTS
+  - from: E_PEEK_HOW_FRAMEWORKS_FOLLOW_CC_RELEASES_0101
+    to: Q_PEEK_LADDER_LEARNS_1113
+    edge_type: TRACES_TO
