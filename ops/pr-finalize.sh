@@ -523,7 +523,7 @@ _cheap_checks() {
   fi
   graphs="$(grep -E '\.kg\.yaml$' <<< "${files}" || true)"
   if [ -n "${graphs}" ]; then
-    # (2) o contrato, pelo MESMO gate do fim (17 a 28 s, e só com grafo no diff). O --touched do kg_gate.py leva 3 a 6 s,
+    # (2) o contrato, pelo MESMO gate do fim (uns 30 s, e só com grafo no diff). O --touched do kg_gate.py leva 3 a 6 s,
     #     mas só cobra um tipo de dívida: medido em 2027-01-01, deixou passar um status inválido, e o passo dizia «sem falta».
     if [ ! -f ops/kg-gate-ci.sh ]; then gap+=("contrato dos grafos: juiz ausente")
     else
