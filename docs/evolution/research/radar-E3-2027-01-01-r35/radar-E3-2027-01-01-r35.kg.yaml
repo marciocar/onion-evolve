@@ -68,7 +68,7 @@ nodes:
     verified_at: "2027-01-01"
     verified_against: "claude --version → 2.1.358; cc-delta-census.sh → processo 2.1.358 e CLI do SDK bridge 2.1.358 (SDK 0.3.358); node_modules do onion-brain-hub-app → SDK 0.3.358; npm view → 0.3.358 e 2.1.358 são as publicadas; o sha bbf0250c da claude-code-action nos dois usos do onion-review.yml é a tag v1.0.298"
     label: "quem serve o Onion em 2027-01-01: host, processo e bridge na 2.1.358, hub no SDK 0.3.358 e revisor do CI na action v1.0.298; nos dois SDKs não há versão publicada à frente"
-    narrative: "Na r34 o bridge estava 27 versões publicadas atrás e o revisor na v1.0.290. A subida do bridge saiu no repo dono, a do revisor no SAC-1660. O hub foi medido pelo package.json instalado, não pelo processo no ar."
+    narrative: "Na rodada 34 o bridge estava 27 versões publicadas atrás e o revisor na v1.0.290. A subida do bridge saiu no repo dono, a do revisor no SAC-1660. O hub foi medido pelo package.json instalado, não pelo processo no ar."
     provenance:
       source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
       locator: "seção «O que toca a casa»"
@@ -115,8 +115,8 @@ nodes:
     confidence: 0.9
     verified_at: "2027-01-01"
     verified_against: "docs/onion/radar-baselines.yaml, eixo E6: session_models opus-5-6, sonnet-5-6, fable-5-2, opus-5-5, opus-5; session_floor sonnet-5-5; premodelswitch-guard.sh com to_model opus-5-6, sonnet-5-6 e sonnet-5-5 por picker → rc 0 nos três, o último com ladder=degraded; settings.json fallbackModel acompanha"
-    label: "a escada de modelos vigente não é a da r34: o Opus 5.6 é o primário, o Sonnet 5.6 o secundário, o piso segue no Sonnet 5.5, e a guarda PreModelSwitch libera e registra em vez de vetar"
-    narrative: "Duas palavras do maestro em 2026-12-22, posteriores à medição da r34, decidiram assim (a ordem dos modelos e o KG-365, «Libera e corrige»). A r34 ficou sem PR, e a parte de código dela sobre a escada não entrou: o caso «escada REAL» cobrava um veto que não existe mais."
+    label: "a escada de modelos vigente não é a da rodada anterior: o Opus 5.6 é o primário, o Sonnet 5.6 o secundário, o piso segue no Sonnet 5.5, e a guarda PreModelSwitch libera e registra em vez de vetar"
+    narrative: "Duas palavras do maestro em 2026-12-22, posteriores à medição da rodada 34, decidiram assim (a ordem dos modelos e o KG-365, «Libera e corrige»). A rodada 34 ficou sem PR, e a parte de código dela sobre a escada não entrou: o caso «escada REAL» cobrava um veto que não existe mais."
     provenance:
       source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
       locator: "seção «O que toca a casa»"
@@ -131,7 +131,7 @@ nodes:
     confidence: 0.95
     verified_at: "2027-01-01"
     verified_against: "ops/model-lineup-probe.sh l.26 sem redirecionar o stdin; com ONION_CC_BIN num claude falso que lê o stdin, 1 linha e rc 0; com um falso que não lê, 6 linhas (5 degraus e o piso)"
-    label: "a sonda da escada de modelos segue com o defeito que a r34 dizia curado: mede só o 1º degrau e sai rc 0, porque a cura ficou na branch que não virou PR"
+    label: "a sonda da escada de modelos segue com o defeito que a rodada anterior dizia curado: mede só o 1º degrau e sai rc 0, porque a cura ficou na branch que não virou PR"
     narrative: "É verde falso: 5 dos 6 modelos não são medidos e a saída não diz. A cura existe (stdin de /dev/null, e o claude falso da bancada lendo o stdin) e vai num PR próprio do KG-360, porque rodada de radar não leva mudança de script."
     provenance:
       source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
@@ -164,7 +164,7 @@ nodes:
     verified_at: "2027-01-01"
     verified_against: "REVIEW_MODEL: claude-sonnet-5-5 em onion-review.yml l.134 e onion-review-diagnose.yml l.46; action na v1.0.298, que instala o CLI 2.1.345; o juiz procurou claude-sonnet-5-6 no binário da 2.1.345 e achou 0 ocorrências; card KG-371"
     label: "o REVIEW_MODEL dos dois workflows de review sobe para claude-sonnet-5-6, depois de medir se a linha unrecognized_model do CLI da action quebra o review-verdict.sh?"
-    narrative: "O pin subiu, mas não resolveu a condição da r34: o CLI da action ainda não conhece o id do 5.6. A prova pedida pelo card é um PR real com o revisor verde, e o revisor está sem crédito, então ela espera o crédito. Corrigida pelo juiz (EXAGERA)."
+    narrative: "O pin subiu, mas não resolveu a condição da rodada 34: o CLI da action ainda não conhece o id do 5.6. A prova pedida pelo card é um PR real com o revisor verde, e o revisor está sem crédito, então ela espera o crédito. Corrigida pelo juiz (EXAGERA)."
     provenance:
       source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
       locator: "seção «O que toca a casa»"
@@ -179,8 +179,8 @@ nodes:
     confidence: 0.95
     verified_at: "2027-01-01"
     verified_against: "wc -lc do MEMORY.md do core → 301 linhas e 43139 bytes; o aviso de carga da sessão diz que 107 das 301 linhas foram cortadas, a partir da 195"
-    label: "o índice da memória do core cresceu de 246 para 301 linhas desde a r34, e 107 delas não carregam na partida da sessão"
-    narrative: "O teto é 200 linhas e 25 KB. A pergunta da r34 (Q_PODAR_O_INDICE_DA_MEMORIA_ABAIXO_DE_200_LINHAS_1222, KG-368) segue aberta, com perda maior."
+    label: "o índice da memória do core cresceu de 246 para 301 linhas desde a rodada anterior, e 107 delas não carregam na partida da sessão"
+    narrative: "O teto é 200 linhas e 25 KB. A pergunta da rodada 34 (Q_PODAR_O_INDICE_DA_MEMORIA_ABAIXO_DE_200_LINHAS_1222, KG-368) segue aberta, com perda maior."
     provenance:
       source: "docs/evolution/research/radar-E3-2027-01-01-r35/SYNTHESIS.md"
       locator: "seção «O que toca a casa»"
@@ -259,7 +259,7 @@ nodes:
     confidence: 0.8
     verified_at: "2027-01-01"
     verified_against: "2.1.354 l.119 (/doctor prompt-audit confere memórias salvas) e l.22 (aviso ao retomar conversa ainda aberta em outro terminal); claude agents --json em 2027-01-01 ~16:24Z: dois processos interativos com o mesmo id da sessão do core, os dois busy"
-    label: "duas novidades da 2.1.354 que a r34 não registrou e tocam a casa: a auditoria pronta das memórias salvas e o aviso de conversa aberta em dois terminais, caso que aconteceu hoje com o core"
+    label: "duas novidades da 2.1.354 que a rodada de dezembro não registrou e tocam a casa: a auditoria pronta das memórias salvas e o aviso de conversa aberta em dois terminais, caso que aconteceu hoje com o core"
     narrative: "A auditoria serve ao KG-368 (índice da memória); não medimos se ela reduz o índice. O aviso informa e não impede: em 2027-01-01 a sessão do core rodou em duas janelas, e o trabalho num PR foi suspenso à mão até uma fechar."
     provenance:
       source: "https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md"
