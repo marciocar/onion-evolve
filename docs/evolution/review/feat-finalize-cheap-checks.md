@@ -2,7 +2,8 @@
 branch: feat/finalize-cheap-checks
 pr: pendente
 date: 2027-01-01
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 668448932ba9433d8674e907cd380d34ea06ff76e75588869f03a0a08ec5d6fc
+reviewed_code_sha256: 38933169abb413b0be956f0f08d202622d303f75b16cd7b2e07f29d4edce3ed5
 reviewed_head: 36d49dab0d591c9075755e79785595654b9ef383
 findings_total: 22
 findings_real: 22
