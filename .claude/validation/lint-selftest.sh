@@ -65502,7 +65502,7 @@ PYM
     if grep -q 'PULADO pelo carimbo' <<< "${_r5a}"; then record_pass "preflight-families: (r12-MUT2) perguntando pelas escolhidas o solto pula sem a completa — (r12) é load-bearing"
     else record_fail "preflight-families: (r12-MUT2)" "verde=[${_r5a}]"; fi
     # (r13) família que cita a pasta dos resíduos sem a / final: o carimbo que chega depois do verde não a escolhe, e o pulo vale
-    cp "${_rd}/map.tsv" "${_rd}/map.r12"; printf 'estado\tdocs/evolution/review\n' >> "${_rd}/map.tsv"
+    cp "${_rd}/map.tsv" "${_rd}/map.r12"; printf 'barata\tlib/a.sh\nestado\tdocs/evolution/review\n' > "${_rd}/map.tsv"   # só as duas: 70 s, e a estado cabe no teto
     _r13_go() {  # <seletor> → _r5a: a rodada depois de só o resíduo chegar
       _r5_go "$1" "${_r5run}"
       ( cd "${_rd}/r" && mkdir -p docs/evolution/review && printf 'r\n' > docs/evolution/review/main.md && git add -A ) >/dev/null 2>&1
