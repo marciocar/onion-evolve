@@ -65387,10 +65387,10 @@ PYM
   # (r5) o seletor REAL e o pré-voo REAL juntos: a mensagem de um é lida pelo sed do outro, e os nomes saem no veredito, no
   #   carimbo, no pulo pelo cache e no --stamped
   local _r5a _r5b _r5c _r5m
-  _r5_go() {  # <seletor> <pré-voo> → roda no sandbox do (r4), com lib/a.sh mudado: _r5a verde · _r5m marca · _r5b pulo · _r5c --stamped
+  _r5_go() {  # <seletor> <pré-voo> [arquivo mudado] → roda no sandbox do (r4), com lib/a.sh (ou o arquivo) mudado: _r5a verde · _r5m marca · _r5b pulo · _r5c --stamped
     ( cd "${_rd}/r" && git reset -q --hard && cp "$1" ops/testing/preflight-families.sh && cp "$2" ops/testing/preflight-run.sh \
       && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" .claude/validation/ && git add -A && git commit -qm pre-voo --allow-empty \
-      && git update-ref refs/remotes/origin/main HEAD && rm -f .git/onion-preflight-ok && printf 'y\n' >> lib/a.sh && git add -A ) >/dev/null 2>&1
+      && git update-ref refs/remotes/origin/main HEAD && rm -f .git/onion-preflight-ok && { _rf="${3:-lib/a.sh}"; mkdir -p "$(dirname "${_rf}")"; printf 'y\n' >> "${_rf}"; } && git add -A ) >/dev/null 2>&1
     _r5a="$(cd "${_rd}/r" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>"${_rd}/err")" || true
     _r5m="$(cat "${_rd}/r/.git/onion-preflight-ok" 2>/dev/null)" || true
     _r5b="$(cd "${_rd}/r" && env -u ONION_IN_PREFLIGHT -u ONION_SELFTEST_FULL bash ops/testing/preflight-run.sh 2>/dev/null)" || true
@@ -65414,6 +65414,42 @@ PYM
       _r5_go "${sut}" "${_rd}/run-mut.sh"
       if grep -q 'tem carimbo verde' <<< "${_r5c}" && ! grep -q cara <<< "${_r5c}"; then record_pass "preflight-families: (r5-MUT2) sem os nomes na chave o --stamped se cala — (r5) é load-bearing"
       else record_fail "preflight-families: (r5-MUT2)" "stamped=[${_r5c}]"; fi
+    fi
+    # (r10) SEM CORTE (SAC-1749): com ONION_PREFLIGHT_UNCUT=1 a cara roda e o verde é inteiro, sem «PARCIAL» no veredito nem no carimbo
+    ONION_PREFLIGHT_UNCUT=1 _r5_go "${sut}" "${_r5run}"
+    if grep -q 'pré-voo verde (' <<< "${_r5a}" && ! grep -q PARCIAL <<< "${_r5a}${_r5c}" && [[ "${_r5m}" == *" 0 shell_pipefail_robustness,barata,nova,media,cara" ]]; then
+      record_pass "preflight-families: (r10) sem corte a cara entra, e o verde e o carimbo saem inteiros"
+    else record_fail "preflight-families: (r10)" "verde=[${_r5a}] marca=[${_r5m}] stamped=[${_r5c}]"; fi
+    if _pr_mut r10-MUT '[ "${ONION_PREFLIGHT_UNCUT:-0}" != 1 ] ||' 'true ||'; then
+      ONION_PREFLIGHT_UNCUT=1 _r5_go "${_rm}" "${_r5run}"
+      if grep -q 'PARCIAL' <<< "${_r5a}"; then record_pass "preflight-families: (r10-MUT) sem ler a variável o teto corta a cara — (r10) é load-bearing"
+      else record_fail "preflight-families: (r10-MUT)" "verde=[${_r5a}]"; fi
+    fi
+    # (r11) ARQUIVO SEM FAMÍLIA (SAC-1749): o de infraestrutura que ninguém liga compra a completa, pelo nome; texto, baseline,
+    #   arquivo fora da infraestrutura e o que uma família liga (exato ou pela pasta) não compram
+    local _r11="" _rf
+    _r5_go "${sut}" "${_r5run}" ops/solto/Conf
+    grep -q 'pré-voo COMPLETO: nenhuma família da bancada liga a ops/solto/Conf' <<< "${_r5a}" && [[ "${_r5m}" == *" 1 "* ]] || _r11="solto=[${_r5a}] marca=[${_r5m}]"
+    printf '%s\n' $'pasta\tops/pasta/' $'raiz\tops/' $'fraca\tops/solto/Conf\tweak' >> "${_rd}/map.tsv"
+    _r5_go "${sut}" "${_r5run}" ops/solto/Conf
+    grep -q 'COMPLETO: nenhuma família' <<< "${_r5a}" || _r11="${_r11} fraca-ou-raiz-valeu=[${_r5a}]"
+    for _rf in ops/solto/nota.md .claude/validation/x-baseline.txt docs/solto.yaml ops/pasta/Conf lib/a.sh; do
+      _r5_go "${sut}" "${_r5run}" "${_rf}"
+      ! grep -q 'COMPLETO' <<< "${_r5a}" && grep -q 'pré-voo verde' <<< "${_r5a}" || _r11="${_r11} ${_rf}=[${_r5a}]"
+    done
+    if [ -z "${_r11}" ]; then record_pass "preflight-families: (r11) arquivo de infraestrutura sem família compra a completa, pelo nome; texto, baseline, fora dali e ligado não compram"
+    else record_fail "preflight-families: (r11)" "${_r11}"; fi
+    if _pr_mut r11-MUT '[ -z "${_orphan}" ] ||' 'true ||'; then
+      _r5_go "${_rm}" "${_r5run}" ops/solto/Conf
+      if ! grep -q COMPLETO <<< "${_r5a}" && grep -q 'pré-voo verde' <<< "${_r5a}"; then record_pass "preflight-families: (r11-MUT) sem a linha o arquivo solto passa quase sem teste — (r11) é load-bearing"
+      else record_fail "preflight-families: (r11-MUT)" "verde=[${_r5a}]"; fi
+    fi
+    sed 's/ && \[ -n "${forphan}" \]; then/ \&\& false; then/' "${_r5run}" > "${_rd}/run-mut.sh"
+    if cmp -s "${_r5run}" "${_rd}/run-mut.sh"; then record_fail "preflight-families: (r11-MUT2) setup" "a mutação não foi aplicada (âncora mudou?)"
+    else
+      _r5_go "${sut}" "${_rd}/run-mut.sh" ops/solto/Conf
+      if ! grep -q COMPLETO <<< "${_r5a}"; then record_pass "preflight-families: (r11-MUT2) o pré-voo que ignora a linha roda só as escolhidas — (r11) é load-bearing"
+      else record_fail "preflight-families: (r11-MUT2)" "verde=[${_r5a}]"; fi
     fi
   fi
   unset -f _r5_go
