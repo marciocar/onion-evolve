@@ -4,7 +4,7 @@ meta:
   x_dissect_tool: chatgpt-intelligent-ui
   x_dissect_against: onion
   baseline: "2026-10-21"
-  review_after: "2026-11-20"   # 30d: FERRAMENTA é o tipo dominante (Apps SDK, MCP Apps, visuais do Claude, LibreChat mudam por release); a cadência de ferramenta da doutrina é 30 d
+  review_after: "2027-02-01"   # revisto em 2027-01-02: o gatilho disparou, a v0.8.9 do LibreChat (2026-11-17) traz MCP Apps (https://github.com/LibreChat-AI/LibreChat/releases/tag/v0.8.9); falta decidir o piloto
   # kg-backlog-guard: on
   # ═══ TETO: 33 NÓS ═══   (28 da rodada + 3 do veredito e do plano N4 + 2 selos do maestro em 2026-10-21: o piloto ui:// no /chat, medido pela leitura do bridge, e a tarefa do token do /chat)
   #
@@ -649,8 +649,8 @@ nodes:
     status: open
     impact: 2
     confidence: 0.4
-    verified_at: "2026-10-21"
-    verified_against: "proposta do dissect, não medida: o LibreChat só tem MCP Apps na canary, com opt-in mcpSettings.apps: true (C_SUPERACAO_20261021_LIBRECHAT_MCP_APPS_OPTIN_VERBATIM), e o brain roda v0.8.8 (E_OBJECAO_06); gatilho: release estável do LibreChat com MCP Apps"
+    verified_at: "2027-01-02"
+    verified_against: "2027-01-02, pela API do GitHub: o gatilho disparou, a v0.8.9 (2026-11-17) traz MCP Apps, pelo PR 13831; a versão que o brain roda hoje não foi medida, e o piloto espera decisão. Antes: proposta do dissect, não medida: o LibreChat só tem MCP Apps na canary, com opt-in mcpSettings.apps: true (C_SUPERACAO_20261021_LIBRECHAT_MCP_APPS_OPTIN_VERBATIM), e o brain roda v0.8.8 (E_OBJECAO_06); gatilho: release estável do LibreChat com MCP Apps"
     x_absorb_target: "novo:onion-kg-ui-resource"
     x_absorb_pieces: "1,7"
     x_absorb_origin: "https://github.com/idosal/mcp-ui/tree/2b10490910943640deeb2d9012ad417d4c0e9025"

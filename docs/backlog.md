@@ -5,7 +5,7 @@
 > item no grafo (status ≠ open, com carimbo) e ele sai daqui. Ordem = atenção (a régua do
 > radar: impact × incerteza × status). Sem corte NO ESCOPO; 2 grafo(s) de arquivo (opt-OUT) ficam fora — visíveis via `kg-radar --open-tsv`.
 
-**1743 itens abertos** em 211 grafo(s) com aberto (de 278 no escopo) · 202 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
+**1740 itens abertos** em 211 grafo(s) com aberto (de 278 no escopo) · 202 grupo(s), agrupados por `owner:` (109 nó(s) o declaram). A fila de decisão/execução do core; o topo por atenção é o que "custa caro estar errado".
 
 ## agent-requester-privilege-2026-11 — 20 item(ns)
 
@@ -1490,23 +1490,6 @@
 | 24.0 | `Q_SDAAL_NAO_TEM_CONSUMIDOR_SEM_LLM` | elenxos-2026-08-07 | ABERTO, e a F4 so tapou o primeiro caso: o SDAAL e Markdown lido por LLM ('documentacao substitui codigo executavel'). Um step de  |
 | 8.0 | `Q_SDAAL_EXECUTAVEL_ONDE_PARA` | elenxos-2026-08-07 | ABERTO: a F4 abriu a primeira peca EXECUTAVEL dentro de `.claude/utils/forge/` — necessaria porque um step de Actions e shell pu |
 
-## taco-2026-11 — 12 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 22.4 | `D_TACO_VERDICT` | taco-2026-11 | Rejeitar o uso do código do taco em 19/11/2026: substrato Python contra o bridge TypeScript, vocabulário de construção, contra |
-| 8.1 | `S_STAGE0` | taco-2026-11 | Etapa 0 pré-registrada antes de qualquer dado do taco além do dissect:N0 do brief: família ferramenta, destino core, alvo disse |
-| 3.6 | `I_GATE_THE_DECLARED_SCHEMA` | taco-2026-11 | O esquema declarado só é cobrado se o handler quiser; o Onion faria o contrário: a borda barra a tarefa cuja saída não valida |
-| 3.6 | `I_TASK_STORE_PER_OWNER` | taco-2026-11 | Store de tarefas por dono (o sujeito do token), escrita atômica e ListTasks com filtro e paginação, sobre a interface TaskStore |
-| 3.6 | `I_TASK_TYPES_WITH_SCHEMAS_IN_CARD` | taco-2026-11 | Tipos de tarefa com esquema de entrada e saída declarados por skill no Agent Card, sob uma extensão A2A com URI formal. |
-| 3.0 | `C_OBJ_PIECES_ALTERNATIVE` | taco-2026-11 | Objeção da revisão: um veredito em peças (rejeitar a x-construction, parquear a camada genérica com gatilho no núcleo de tar |
-| 2.8 | `I_ONTOLOGY_NOT_PROTOCOL` | taco-2026-11 | Estratégia «ontologia, não protocolo»: todo agente TACO é um agente A2A padrão; o valor fica no vocabulário, não no transp |
-| 2.4 | `I_SCOPE_PER_TASK_TYPE` | taco-2026-11 | Escopo OAuth por tipo de tarefa e por projeto com reticulado de ação (read < write < admin): taco:task:<tipo>, taco:project:<id> |
-| 2.0 | `I_DELEGATION_TOKEN_EXCHANGE` | taco-2026-11 | Delegação em cadeia com token estreitado a cada salto (OAuth Token Exchange, RFC 8693): o orquestrador troca o seu token por um  |
-| 2.0 | `I_PEER_BY_SKILL` | taco-2026-11 | O agente chama o par pelo tipo de tarefa (send_to_peer), e o registro resolve qual agente tem a skill; o chamador não nomeia o de |
-| 2.0 | `I_REGISTRY_ASSIGNED_TRUST_TIER` | taco-2026-11 | Tier de confiança atribuído pelo registro por verificação de terceiro, separado das certificações auto-declaradas no card. |
-| 1.2 | `I_WIRE_DIALECT_PARITY` | taco-2026-11 | Bancada que roda o mesmo cenário nos dois dialetos do A2A (0.3 e 1.0), escritos à mão, para provar que o servidor fala os dois. |
-
 ## dissect-families — 11 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1711,14 +1694,6 @@
 | 4.8 | `Q_onprem_tension` | m3-federation-admin-2026-07 | TENSÃO M3 não-resolvida: comprador P4 regulado costuma exigir multi-ambiente/on-prem/auditoria de 3º × identidade Claude Code- |
 | 2.0 | `Q_wake_session` | m3-federation-admin-2026-07 | GAP de design/dogfood aberto (não pesquisa): evoluir o receiver git-async para 'acordar a sessão' via SSE/webhook sem quebrar pu |
 
-## cedar-2026-10 — 3 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 15.0 | `D_CEDAR_1001` | cedar-2026-10 | VEREDITO PROPOSTO — PARQUEAR, com gatilho nomeado (o maestro sela). Nao e `absorver`: a capacidade e propriedade da linguagem re |
-| 12.0 | `Q_CEDAR_ABSORVER_OU_NAO_1001` | cedar-2026-10 | O Onion absorve, costura, parqueia ou rejeita o Cedar — e, mais precisamente, a capacidade que o torna interessante: ANALISE EST |
-| 2.4 | `E_N2_LACUNA_EXECUCAO` | cedar-2026-10 | LACUNA NOMEADA do N2, e ela nasce `open` por doutrina: o mecanismo foi lido em BLOG DE ENGENHARIA DO FORNECEDOR, nao executado nem |
-
 ## review-gate-saldo-2026-09 — 1 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -1868,6 +1843,17 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 12.0 | `Q_DIFF_SEM_NOME_PRIVADO` | private-names-2026-11 | no core, o diff que acrescenta nome de repo ou de clone de adotante não federado reprova no lint, sem lista à mão e sem imprimi |
+
+## radar-E3-2026-12-18-r32 — 6 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 11.2 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218` | radar-E3-2026-12-18-r32 | o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.352 e o pin do revisor do CI para a action v1.0.298, conferindo depois o |
+| 5.8 | `Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218` | radar-E3-2026-12-18-r32 | a sonda de comportamento do parser roda na 2.1.352 em sessão interativa (no claude -p a 2.1.348 deixa linhas ! com argumento para |
+| 4.5 | `Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1218` | radar-E3-2026-12-18-r32 | a cura dos dois Stop hooks (SAC-987, branch fix/stop-hooks-textless-turn empurrada e sem PR) chega à main com mutante na bancada  |
+| 3.9 | `Q_AVISO_PGREP_QUE_SE_ENCONTRA_SO_NO_ANINHADO_1218` | radar-E3-2026-12-18-r32 | o aviso PGREP-QUE-SE-ENCONTRA da bash-empty-result-guard.sh passa a disparar só quando o padrão está num shell aninhado que seg |
+| 3.6 | `Q_MEMORIAS_DE_REGRA_SOBEM_A_REGRAS_1218` | radar-E3-2026-12-18-r32 | quais memórias de feedback do core ainda são só memória (sem hook, lint, comando nem linha em CLAUDE.md ou .claude/rules), qua |
+| 3.6 | `Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218` | radar-E3-2026-12-18-r32 | a troca automática por salvaguarda emite PreModelSwitch, com que source, e a guarda de modelo deve deixar passar a Fable 5.1 vind |
 
 ## dissect-forge-2026-10 — 2 item(ns)
 
@@ -2183,17 +2169,6 @@
 | 4.2 | `Q_JANELA_DE_AUTOCOMPACT_DA_CASA_1202` | radar-E3-2026-12-02-r29 | depois do restart na 2.1.334, medir em quantos tokens a sessão do core compacta e decidir entre fixar autoCompactWindow no settin |
 | 2.8 | `Q_RETESTAR_AS_MEMORIAS_DE_CORREIO_DO_TIME_1202` | radar-E3-2026-12-02-r29 | re-testar na 2.1.334 os sintomas de correio do time com um colega real, incluindo o que /meta:baton e /meta:restart afirmam, apaga |
 
-## radar-E3-2026-12-18-r32 — 6 item(ns)
-
-| Atenção | Nó | Grafo | O que é |
-|--:|---|---|---|
-| 9.0 | `Q_SUBIR_SDK_DO_BRIDGE_0_3_352_E_PIN_DO_REVISOR_V1_0_298_1218` | radar-E3-2026-12-18-r32 | o SDK do bridge e o do onion-brain-hub-app sobem para 0.3.352 e o pin do revisor do CI para a action v1.0.298, conferindo depois o |
-| 5.8 | `Q_SONDA_DO_PARSER_NA_2_1_352_E_O_ORACULO_DA_R31_1218` | radar-E3-2026-12-18-r32 | a sonda de comportamento do parser roda na 2.1.352 em sessão interativa (no claude -p a 2.1.348 deixa linhas ! com argumento para |
-| 4.5 | `Q_CURAR_STOP_HOOKS_NO_TURNO_SEM_TEXTO_1218` | radar-E3-2026-12-18-r32 | a cura dos dois Stop hooks (SAC-987, branch fix/stop-hooks-textless-turn empurrada e sem PR) chega à main com mutante na bancada  |
-| 3.9 | `Q_AVISO_PGREP_QUE_SE_ENCONTRA_SO_NO_ANINHADO_1218` | radar-E3-2026-12-18-r32 | o aviso PGREP-QUE-SE-ENCONTRA da bash-empty-result-guard.sh passa a disparar só quando o padrão está num shell aninhado que seg |
-| 3.6 | `Q_MEMORIAS_DE_REGRA_SOBEM_A_REGRAS_1218` | radar-E3-2026-12-18-r32 | quais memórias de feedback do core ainda são só memória (sem hook, lint, comando nem linha em CLAUDE.md ou .claude/rules), qua |
-| 3.6 | `Q_SALVAGUARDA_DE_CRIPTOANALISE_E_A_GUARDA_DE_MODELO_1218` | radar-E3-2026-12-18-r32 | a troca automática por salvaguarda emite PreModelSwitch, com que source, e a guarda de modelo deve deixar passar a Fable 5.1 vind |
-
 ## session-2026-07-18-evolve-review-triage — 1 item(ns)
 
 | Atenção | Nó | Grafo | O que é |
@@ -2220,6 +2195,22 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 8.2 | `Q_ntenant_proof` | company-brain-market-2026-07 | Gap mais crítico p/ 'Company' (vs pessoal): a prova N=1 pessoal NÃO generaliza p/ multi-tenant (múltiplos leitores do mesmo gra |
+
+## taco-2026-11 — 11 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 8.1 | `S_STAGE0` | taco-2026-11 | Etapa 0 pré-registrada antes de qualquer dado do taco além do dissect:N0 do brief: família ferramenta, destino core, alvo disse |
+| 3.6 | `I_GATE_THE_DECLARED_SCHEMA` | taco-2026-11 | O esquema declarado só é cobrado se o handler quiser; o Onion faria o contrário: a borda barra a tarefa cuja saída não valida |
+| 3.6 | `I_TASK_STORE_PER_OWNER` | taco-2026-11 | Store de tarefas por dono (o sujeito do token), escrita atômica e ListTasks com filtro e paginação, sobre a interface TaskStore |
+| 3.6 | `I_TASK_TYPES_WITH_SCHEMAS_IN_CARD` | taco-2026-11 | Tipos de tarefa com esquema de entrada e saída declarados por skill no Agent Card, sob uma extensão A2A com URI formal. |
+| 3.0 | `C_OBJ_PIECES_ALTERNATIVE` | taco-2026-11 | Objeção da revisão: um veredito em peças (rejeitar a x-construction, parquear a camada genérica com gatilho no núcleo de tar |
+| 2.8 | `I_ONTOLOGY_NOT_PROTOCOL` | taco-2026-11 | Estratégia «ontologia, não protocolo»: todo agente TACO é um agente A2A padrão; o valor fica no vocabulário, não no transp |
+| 2.4 | `I_SCOPE_PER_TASK_TYPE` | taco-2026-11 | Escopo OAuth por tipo de tarefa e por projeto com reticulado de ação (read < write < admin): taco:task:<tipo>, taco:project:<id> |
+| 2.0 | `I_DELEGATION_TOKEN_EXCHANGE` | taco-2026-11 | Delegação em cadeia com token estreitado a cada salto (OAuth Token Exchange, RFC 8693): o orquestrador troca o seu token por um  |
+| 2.0 | `I_PEER_BY_SKILL` | taco-2026-11 | O agente chama o par pelo tipo de tarefa (send_to_peer), e o registro resolve qual agente tem a skill; o chamador não nomeia o de |
+| 2.0 | `I_REGISTRY_ASSIGNED_TRUST_TIER` | taco-2026-11 | Tier de confiança atribuído pelo registro por verificação de terceiro, separado das certificações auto-declaradas no card. |
+| 1.2 | `I_WIRE_DIALECT_PARITY` | taco-2026-11 | Bancada que roda o mesmo cenário nos dois dialetos do A2A (0.3 e 1.0), escritos à mão, para provar que o servidor fala os dois. |
 
 ## graduated-automation-elenxo-2026-07 — 3 item(ns)
 
@@ -2710,6 +2701,12 @@
 | Atenção | Nó | Grafo | O que é |
 |--:|---|---|---|
 | 2.4 | `D_SCRUB_FROZEN_POISON_IN_VENDORS` | catraca-regra49-2026-08 | FOLLOW-UP M2 (gatilho: o veneno congelado voltar a incomodar): poc(47)/gustavo(48) tem chaves estrangeiras JA rastreadas no onion/ |
+
+## cedar-2026-10 — 1 item(ns)
+
+| Atenção | Nó | Grafo | O que é |
+|--:|---|---|---|
+| 2.4 | `E_N2_LACUNA_EXECUCAO` | cedar-2026-10 | LACUNA NOMEADA do N2, e ela nasce `open` por doutrina: o mecanismo foi lido em BLOG DE ENGENHARIA DO FORNECEDOR, nao executado nem |
 
 ## kg-diagnose-automation-2026-07 — 1 item(ns)
 

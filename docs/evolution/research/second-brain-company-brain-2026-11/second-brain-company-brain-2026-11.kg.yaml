@@ -24,7 +24,11 @@ meta:
   # como doutrina, mas as objeções que BLOQUEIAM o item (2) são de mercado e foram cortadas/não lidas.
   # Gatilhos antecipados: a rodada complementar D; o encerramento do Mem (15/01/2027); a ANPD TS-04-2026.
   note: "Grafo de DECISÃO. 37 objeções sobreviventes do Elenxo, TODAS modeladas como E_OBJECAO_ (0 não modeladas). 19 claims confirmadas viram E_F01..19. 6 superações viram C_SUPERACAO_20261125_*."
-  # ═══ TETO: 235 NÓS ═══
+  # ═══ TETO: 239 NÓS ═══
+  #   (+2 justificados em 2026-12-26: guardar tudo com a importância decidindo só onde aparece, D_SECOND_BRAIN_KEEP_ALL_1226,
+  #   e o índice sem banco novo, D_SECOND_BRAIN_INDEX_NO_DB_1226, decisões do maestro sobre o plano do second-brain)
+  #   (+2 justificados em 2026-12-26: os selos do Delphi many-brains-1226, a ordem D_MANY_BRAINS_SEQUENCE_1226 e a cópia
+  #   da empresa para a pessoa D_COMPANY_TO_PERSON_COPY_1226, decisões do maestro ligadas ao D_SECOND_BRAIN_SHAPE_DELPHI_1210)
   #   (+1 justificado em 2026-12-19: D_BUSCA_LONGA_DELPHI_1219, o selo do Delphi da busca com pergunta longa, que liga ao D_SECOND_BRAIN_CENTRAL_FRAME_1208 deste grafo)
   #   (+40 justificados em 2026-12-17: a rodada COMPLEMENTAR de PRIMÁRIAS NOMEADAS do KG-79 foi executada em 2026-12-17
   #   (fecha as 5 objeções que bloqueavam na 1ª rodada, mais LGPD arts. 18, 37 e 4º, I) e apendada sem reescrever os 194 nós:
@@ -4235,6 +4239,76 @@ nodes:
       locator: "pergunta com opções de 2026-12-19: «O Delphi da busca longa (delphi-busca-longa-1219, 5 sessões, 3 rodadas) fechou com 5 aceites e sem objeção. Ressalvas: abstenção ≥95% nas sem resposta; a precisão acima do corte não cai; o leitor sem modelo segue de referência; o vigia mede rajadas por conversa e as 2 semanas contam da reinstalação; metas de 40/60% recalibráveis; a janela da central merece checkpoint. DEFEITO DE CONDUÇÃO declarado: o anon da rodada 2 foi gerado mas não enviado às sessões antes da rodada 3, e o core conduziu e participou. Aprova?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-19"
       locality: "pessoa"
+  - id: D_MANY_BRAINS_SEQUENCE_1226
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «A: criar e provar primeiro com duas instâncias fictícias; depois separar as que existem; por último, nascer uma nova com dado real»"
+    label: "Vários cérebros de empresas e de pessoas: 1º um comando cria e prova duas instâncias fictícias, 2º separa as que já existem, 3º nasce uma nova com dado real."
+    narrative: "A forma (um motor, um repositório por instância, barreira entre elas) é proposta do core, não parte da opção escolhida. Selado por /meta:decide em 2026-12-26: escolhida «A: criar e provar primeiro com duas instâncias fictícias; depois separar as que existem; por último, nascer uma nova com dado real»; descartadas: «B: separar primeiro as que já existem» · «C: completar primeiro o modelo de empresa». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-1661"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «Vários cérebros: por onde começar?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
+  - id: D_COMPANY_TO_PERSON_COPY_1226
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «Cópia com prazo e origem marcada», com a descrição «o cérebro pessoal nunca guarda a chave da empresa»"
+    label: "O que a empresa libera para a pessoa passa por cópia publicada, com prazo e origem marcada; o cérebro pessoal nunca guarda credencial da empresa."
+    narrative: "Selado por /meta:decide em 2026-12-26: escolhida «Cópia com prazo e origem marcada»; descartadas: «Acesso direto revogável». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «O que a empresa libera para a pessoa: cópia ou acesso?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
+  - id: D_SECOND_BRAIN_KEEP_ALL_1226
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 4
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «Arquivo com tudo, fora do git; mapa em grafo do kg-ssot; lixeira mínima; só as conversas do dono com o second-brain nesta fase»"
+    label: "O second-brain guarda inteiras as conversas do dono com ele e mapeia no grafo o que importa; a importância decide onde aparece, nunca se é guardado, e a lixeira é mínima."
+    narrative: "O que vai à lixeira (repetição e ruído) e os 30 dias são proposta do core no plano, não parte da opção escolhida. Selado por /meta:decide em 2026-12-26: escolhida «Arquivo com tudo, fora do git; mapa em grafo do kg-ssot; lixeira mínima; só as conversas do dono com o second-brain nesta fase»; descartadas: «Guardar só o que o dono pede» · «Aprovar item a item antes de guardar». Destino: mecanismo (vira guarda; a guarda a construir está no campo x_guard)."
+    x_destination: mechanism
+    x_guard: "SAC-1665"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «Como guardar tudo sem juntar lixo?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
+  - id: D_SECOND_BRAIN_INDEX_NO_DB_1226
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «Índices sim, banco não»"
+    label: "O second-brain usa índices derivados do kg-ssot e nenhum banco novo."
+    narrative: "A ordem (por palavra primeiro; por sentido se ela achar menos de 9 em 10; banco só com motivo medido) é proposta do core, não parte da opção escolhida. Selado por /meta:decide em 2026-12-26: escolhida «Índices sim, banco não»; descartadas: «Banco de verdade já (Postgres ou de grafos)» · «Nenhum índice». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «Banco e índices no second-brain?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
 edges:
   - from: E_MVP0_MEDIDA_1125
     to: D_SECOND_BRAIN_ORDER_1125
@@ -5231,4 +5305,16 @@ edges:
     edge_type: TRACES_TO
   - from: D_BUSCA_LONGA_DELPHI_1219
     to: D_SECOND_BRAIN_CENTRAL_FRAME_1208
+    edge_type: TRACES_TO
+  - from: D_MANY_BRAINS_SEQUENCE_1226
+    to: D_SECOND_BRAIN_SHAPE_DELPHI_1210
+    edge_type: TRACES_TO
+  - from: D_COMPANY_TO_PERSON_COPY_1226
+    to: D_MANY_BRAINS_SEQUENCE_1226
+    edge_type: TRACES_TO
+  - from: D_SECOND_BRAIN_KEEP_ALL_1226
+    to: D_SECOND_BRAIN_SHAPE_DELPHI_1210
+    edge_type: TRACES_TO
+  - from: D_SECOND_BRAIN_INDEX_NO_DB_1226
+    to: D_SECOND_BRAIN_KEEP_ALL_1226
     edge_type: TRACES_TO

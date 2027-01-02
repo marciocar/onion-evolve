@@ -3,7 +3,7 @@ meta:
   schema_version: "1"
   x_dissect_tool: cedar
   baseline: "2026-10-01"
-  review_after: "2026-10-31"   # 30d: FERRAMENTA/LICENCA e o tipo dominante (a cadencia da doutrina)
+  review_after: "2027-02-24"   # parqueado pelo maestro em 2026-12-26: 60 dias, ou antes por gatilho
   # kg-backlog-guard: on
   # ═══ TETO: 10 NÓS ═══
   #
@@ -24,12 +24,14 @@ nodes:
   - id: Q_CEDAR_ABSORVER_OU_NAO_1001
     node_type: question
     plane: DEV
-    status: open
     impact: 4
     confidence: 0.5
     x_dissect_level: 0
     label: 'O Onion absorve, costura, parqueia ou rejeita o Cedar — e, mais precisamente, a capacidade que o torna interessante: ANALISE ESTATICA DE CONFLITO sobre um corpus de regras (permit sombreado, condicao impossivel, negacao total)? O corpus do Onion sao 92 regras em shell com severidade, catraca e baseline; o do Cedar sao politicas numa linguagem restrita.'
     trace: 'docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml'
+    status: done
+    verified_at: "2026-12-26"
+    verified_against: "respondida pelo selo D_CEDAR_1001 em 2026-12-26 (/meta:decide)"
 
   - id: E_N0_IDENTIDADE
     node_type: evidence
@@ -176,18 +178,27 @@ nodes:
 
   - id: D_CEDAR_1001
     node_type: decision
-    plane: DEV
-    status: open
     impact: 5
     confidence: 0.6
     x_dissect_level: 3
     x_dissect_verdict: parquear
     x_dissect_criterion: "git ls-files '.claude/validation/*.sh' '.claude/hooks/*.sh' | wc -l (o corpo de guardas e shell; o Cedar nao analisa shell, logo absorver/costurar nao cabem)"
     x_dissect_overcoming: E_N3_O_QUE_TRANSFERE
-    verified_at: "2026-10-01"
-    verified_against: 'NAO SELADA. O /meta:dissect nunca sela: status open, aguardando o maestro.'
-    label: 'VEREDITO PROPOSTO — PARQUEAR, com gatilho nomeado (o maestro sela). Nao e `absorver`: a capacidade e propriedade da linguagem restrita e o corpus do Onion e shell agnostico por desenho. Nao e `costurar`: nao existe adapter possivel — o Cedar nao analisa shell. Nao e `rejeitar`: um PEDACO transfere ja (o padrao "IA autora, verificador determinístico admite", E_N3_O_QUE_TRANSFERE) e uma PERGUNTA fica viva, que e o que se parqueia. ═══ A PERGUNTA PARQUEADA ═══ "vale restringir a LINGUAGEM de um SUBCONJUNTO das guardas — as puramente declarativas, que so casam padrao em texto — para ganhar analise de sombreamento e condicao impossivel?" ═══ O GATILHO, nomeado e verificavel (parque sem gatilho e cemiterio) ═══ reabrir quando QUALQUER um ocorrer: (1) duas regras do corpo de guardas forem medidas como MUTUAMENTE SOMBREADAS em uso real (uma nunca dispara porque outra sempre dispara antes); (2) o corpus passar de 120 regras, onde o custo de nao saber da sobreposicao cresce mais rapido que o de uma DSL parcial; (3) sair ferramenta de analise estatica que aceite SHELL como entrada, o que derrubaria E_N3_NAO_TRANSFERE por completo. ═══ O QUE FAZER AGORA, e e barato ═══ nada de absorcao; so registrar E_N3_ORDEM_NINGUEM_DERIVA como resposta externa a pressao interna de ordenacao.'
+    label: 'PARQUEADO pelo maestro em 2026-12-26, com gatilho nomeado. Nao e `absorver`: a capacidade e propriedade da linguagem restrita e o corpus do Onion e shell agnostico por desenho. Nao e `costurar`: nao existe adapter possivel — o Cedar nao analisa shell. Nao e `rejeitar`: um PEDACO transfere ja (o padrao "IA autora, verificador determinístico admite", E_N3_O_QUE_TRANSFERE) e uma PERGUNTA fica viva, que e o que se parqueia. ═══ A PERGUNTA PARQUEADA ═══ "vale restringir a LINGUAGEM de um SUBCONJUNTO das guardas — as puramente declarativas, que so casam padrao em texto — para ganhar analise de sombreamento e condicao impossivel?" ═══ O GATILHO, nomeado e verificavel (parque sem gatilho e cemiterio) ═══ reabrir quando QUALQUER um ocorrer: (1) duas regras do corpo de guardas forem medidas como MUTUAMENTE SOMBREADAS em uso real (uma nunca dispara porque outra sempre dispara antes); (2) o corpus passar de 120 regras, onde o custo de nao saber da sobreposicao cresce mais rapido que o de uma DSL parcial; (3) sair ferramenta de analise estatica que aceite SHELL como entrada, o que derrubaria E_N3_NAO_TRANSFERE por completo. ═══ O QUE FAZER AGORA, e e barato ═══ nada de absorcao; so registrar E_N3_ORDEM_NINGUEM_DERIVA como resposta externa a pressao interna de ordenacao.'
     trace: 'docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml'
+    status: done
+    plane: DEV
+    x_destination: design
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «guardar (parquear): nada entra agora; reabrir se precisarmos autorizar agentes fora dos hooks atuais, ou por um dos gatilhos do nó; revisão em 2027-02-24»"
+    narrative: |-
+      verified_against anterior: «NAO SELADA. O /meta:dissect nunca sela: status open, aguardando o maestro.»
+      Selado por /meta:decide em 2026-12-26: escolhida «guardar (parquear): nada entra agora; reabrir se precisarmos autorizar agentes fora dos hooks atuais, ou por um dos gatilhos do nó; revisão em 2027-02-24»; descartadas: «adotar». Destino: desenho (fica como texto, sem guarda a cobrar).
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «Cedar, a linguagem de regras de permissão para agentes: guardar o estudo ou adotar?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
 
 edges:
 

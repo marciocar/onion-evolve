@@ -1213,6 +1213,41 @@ nodes:
       locator: "pergunta com opções de 2026-12-30: «O ciclo do core pode ter quatro etapas?»"
       method: "testimony: decisão do maestro por pergunta com opções, 2026-12-30"
       locality: "pessoa"
+  - id: D_REGISTERED_OWNER_CREATES_WORKTREE_1226
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «Pode mudar e mesclar»"
+    label: "A guarda de repo alheio deixa a sessão registrada como dona criar a própria pasta de trabalho, fora da pasta principal; todo o resto segue negado."
+    narrative: "Selado por /meta:decide em 2026-12-26: escolhida «Pode mudar e mesclar»; descartadas: «Construir e mostrar antes do merge» · «Deixar como está». Destino: mecanismo (vira guarda; construída na SAC-1662, já na main)."
+    x_destination: mechanism
+    x_guard: "SAC-1662"
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «Mudamos a trava para a dona registrada criar a própria pasta de trabalho?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
+  - id: D_CHAT_ECHO_NO_CLICK_IN_SANDBOX_1226
+    node_type: decision
+    layer: audit
+    plane: DEV
+    status: done
+    impact: 3
+    confidence: 0.9
+    verified_at: "2026-12-26"
+    verified_against: "decisão do maestro em 2026-12-26, por pergunta com opções (/meta:decide): escolhida «Tirar só nesse caso»"
+    label: "A conversa do Slack com a sessão tem uma exceção ao clique de confirmação, válida só dentro do isolamento (KG-vps-602; o detalhe fica no repositório privado)."
+    narrative: "Selado por /meta:decide em 2026-12-26: escolhida «Tirar só nesse caso»; descartadas: «Manter como está» · «Decidir em 02/01». Destino: desenho (fica como texto, sem guarda a cobrar)."
+    x_destination: design
+    provenance:
+      source: "maestro, na sessão do /meta:decide"
+      locator: "pergunta com opções de 2026-12-26: «Tiramos o clique nesse caso, já que ele roda isolado?»"
+      method: "testimony: decisão do maestro por pergunta com opções, 2026-12-26"
+      locality: "pessoa"
 edges:
   - from: D_ISOLATION_ROUND3_CURATION_WRITES_CASES_1116
     to: D_COORD_SQLITE_EM_PROJECT_VEREDITO_1103
@@ -1417,4 +1452,10 @@ edges:
     edge_type: TRACES_TO
   - from: D_CORE_CYCLE_FOUR_STAGES_1230
     to: D_SESSION_AUTONOMY_GUARD_MERGE_1129
+    edge_type: TRACES_TO
+  - from: D_REGISTERED_OWNER_CREATES_WORKTREE_1226
+    to: D_SERVICE_REPOS_OWNER_VPS_OPS_1120
+    edge_type: TRACES_TO
+  - from: D_CHAT_ECHO_NO_CLICK_IN_SANDBOX_1226
+    to: D_CHAT_HUB_ONE_CLICK_OUTSIDE_ISOLATION_1224
     edge_type: TRACES_TO

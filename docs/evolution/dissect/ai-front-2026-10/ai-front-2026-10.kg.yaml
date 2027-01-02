@@ -4,7 +4,7 @@ meta:
   x_dissect_tool: ai-front
   x_dissect_against: onion-curation
   baseline: "2026-10-26"
-  review_after: "2026-12-26"   # o MESMO prazo da dissecação de origem (família ideia, estudo em ondas)
+  review_after: "2027-02-26"   # revisto em 2027-01-01: o veredito de 2026-10-27 não muda; só a data foi renovada, como na dissecação de origem
   # kg-backlog-guard: on
   # ═══ TETO: 4 NÓS. Triagem fechada: cresce quando o piloto 3 da curadoria voltar com resultado (voltou: o 4º nó é a re-medida de 2026-10-27, que o mede). ═══
   #
