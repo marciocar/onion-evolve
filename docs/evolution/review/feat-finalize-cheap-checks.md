@@ -1,16 +1,15 @@
 ---
 branch: feat/finalize-cheap-checks
 pr: pendente
-date: 2027-01-01
-reviewed_diff_sha256: 668448932ba9433d8674e907cd380d34ea06ff76e75588869f03a0a08ec5d6fc
-reviewed_code_sha256: 38933169abb413b0be956f0f08d202622d303f75b16cd7b2e07f29d4edce3ed5
-reviewed_head: 36d49dab0d591c9075755e79785595654b9ef383
-findings_total: 22
-findings_real: 22
+date: 2027-01-02
+reviewed_diff_sha256: pendente
+reviewed_head: a59fecd7bdc178293326f67bf4785c31068fc326
+findings_total: 23
+findings_real: 23
 findings_blocking: 7
 tokens: 0
 duration_min: 0
-findings_fixed: 16
+findings_fixed: 17
 verdict: REJECTED_AND_FIXED
 elenxo: true
 elenxo_isolado: true
@@ -46,6 +45,14 @@ rc do kc6, caso do resíduo antigo editado, cópia no disco durante a espera e l
 O lint do pre-pr acusou a REGRA 117 (Ato de deploy tem assinatura no veto): o juiz de repositório privado e o
 `private_repos.py` entraram no fecho do `ops/moat-targets.tsv`. O leitor conferiu as duas linhas e achou que faltava o
 `machine_path.py`, que também entrou.
+
+## Cura de fora do card que veio junto
+
+Uma linha da bancada da fábrica 3D (SAC-1753), em commit próprio. O mutante que alarga a janela de 24 h usava `--since=@1`,
+que o git lê como dia 1º do mês corrente: no dia 2 ele ficava igual ao código certo, e a bateria deste PR reprovou só por
+isso. Agora usa `@100000001`, lido como época. Veio aqui, e não em PR próprio, porque o arquivo da bancada paga a bateria
+completa em qualquer PR, e este já a pagava. Um leitor isolado leu só essa linha e aprovou: em 12 combinações de dia e fuso o
+código limpo passou e o mutante novo reprovou. Achado dele, curado no texto: o dia 3 também era instável.
 
 ## Mutantes
 
