@@ -2,7 +2,8 @@
 branch: feat/preflight-uncut
 pr: pendente
 date: 2027-01-02
-reviewed_diff_sha256: pendente
+reviewed_diff_sha256: 33ef645098f19720232174e7e1ced78fefcac28d494f311f98eaaf0a0d8a016d
+reviewed_code_sha256: 8f4e543385eae187c6fbb77fae4ef5b1383ef06e5c34e31bb72a18863a958376
 reviewed_head: 44de32c6c7b0cae11178c6791a15249768dae7f6
 findings_total: 10
 findings_real: 10
