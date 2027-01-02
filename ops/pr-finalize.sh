@@ -495,6 +495,97 @@ _restamp() {  # carimba o resíduo e o STAGEIA, sem commitar. Com o índice sujo
   git add -- "${RES}"
 }
 
+_kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR QUE reprovou. Só EXIBE: quem decide é o rc.
+  # A kg-ssot 4.18.0 fala inglês por padrão (a língua vem de KG_SSOT_LANG, LANGUAGE, LC_ALL, LC_MESSAGES e LANG),
+  # e o kg_gate.py não tem saída de máquina; por isso o filtro aceita as duas línguas. Dívida: trocar por JSON
+  # quando o gate tiver um. GATE/VENDOR QUEBRADO entrou aqui também: rc 2 do gate não mostrava linha nenhuma.
+  grep -E '^✗|QUEBRAD|BROKEN|divergente|divergent|ausente|missing|Error|erro' "$1" \
+    | grep -vE '\((herdado|inherited)\)' | head -20
+}
+# ── AS CONFERÊNCIAS BARATAS, TODAS DE UMA VEZ (KG-47, com a KG-vps-499) ─────────────────────────────────────────
+# Medido em 2026-12-16 e 2026-12-23: o carimbo velho do ciclo, o grafo fora do contrato, o hex de repositório privado e o
+# resíduo de outra branch só apareciam no fim do lint, de 8 a 10 min depois, e um por rodada. Aqui os MESMOS juízes
+# rodam antes da espera pela carga, e as faltas saem juntas, cada uma com a cura. Nenhum juiz do fim sai: este passo só
+# antecipa. Juiz ausente, ou que não julgou, sai NÃO MEDIDO e a rodada segue, porque quem decide é o do fim.
+# Julgam o ÍNDICE numa worktree descartável, como o --check: na árvore viva, um arquivo não rastreado ou uma edição fora
+# do commit recusariam uma rodada que o fim aprova. Com um merge em curso, a cópia nasce também do MERGE_HEAD: sem ele, o
+# juiz do ciclo mede da base velha e cobra deste PR o código que veio da main.
+# LIMITE: sem .kg.yaml no diff, o contrato só se julga no fim, mesmo que o PR mexa na base do gate ou no vendor dele.
+_cheap_checks() {
+  local base files tree wt dir out rc f b c mh=() bad=() gap=() note=() t0="${SECONDS}"
+  dir="$(mktemp -d)"; _DIRS+=("${dir}"); wt="${dir}/wt"
+  c="$(git rev-parse -q --verify MERGE_HEAD)" && mh=(-p "${c}")
+  if ! { base="$(onion_r56_merge_base HEAD)" && files="$(git -c core.quotePath=false diff --cached --no-renames --name-only "${base}")" \
+         && tree="$(git write-tree)" && c="$(git commit-tree "${tree}" -p HEAD "${mh[@]}" -m "pr-finalize: conferências baratas")" \
+         && git worktree add -q --detach "${wt}" "${c}"; } >/dev/null 2>&1; then
+    echo "PR-FINALIZE: conferências baratas: NÃO MEDIDO (não montei a cópia do índice) — o fim da rodada julga" >&2; return 0
+  fi
+  _WTS+=("${wt}")
+  # (1) o carimbo do ciclo
+  if [ ! -f "${wt}/.claude/validation/engineer-cycle.sh" ]; then gap+=("carimbo do ciclo: juiz ausente")
+  else
+    rc=0; out="$(cd "${wt}" && _ci bash .claude/validation/engineer-cycle.sh lint-pr --repo . 2>/dev/null)" || rc=$?
+    f="$(awk -F'\t' '$1 == "HARD" { print $3 }' <<< "${out}")"
+    if [ -n "${f}" ]; then bad+=("carimbo do ciclo: ${f//$'\n'/ · } — cura: refaça o pre-pr do card e commite o carimbo")
+    elif [ "${rc}" -gt 1 ]; then gap+=("carimbo do ciclo: o juiz não julgou (rc ${rc})"); fi
+  fi
+  # (2) o contrato, pelo MESMO gate do fim (uns 30 s, e só com grafo no diff). O --touched do kg_gate.py leva 3 a 6 s,
+  #     mas só cobra três códigos: medido em 2027-01-01, deixou passar status inválido, label longo e aresta solta.
+  if grep -qE '\.kg\.yaml$' <<< "${files}"; then
+    if [ ! -f "${wt}/ops/kg-gate-ci.sh" ]; then gap+=("contrato dos grafos: juiz ausente")
+    else
+      rc=0; out="$(cd "${wt}" && bash ops/kg-gate-ci.sh 2>&1)" || rc=$?
+      if [ "${rc}" = 1 ]; then f="$(_kg_gate_digest /dev/stdin <<< "${out}" | head -5)"; bad+=("contrato dos grafos: ${f//$'\n'/ · } — cura: conserte o nó e rode bash ops/kg-gate-ci.sh")
+      elif [ "${rc}" != 0 ]; then gap+=("contrato dos grafos: o juiz não julgou (rc ${rc})"); fi
+    fi
+  fi
+  # (3) a citação de repositório privado e o hex dele: barra o que o juiz diz HARD; o SOFT (NAO-CONFERIVEL) é aviso
+  if [ ! -f "${wt}/.claude/validation/private-repo-cite-check.sh" ]; then gap+=("repositório privado: juiz ausente")
+  else
+    rc=0; out="$(cd "${wt}" && LC_ALL=C bash .claude/validation/private-repo-cite-check.sh . --tsv 2>/dev/null)" || rc=$?
+    f="$(awk -F'\t' '$1 == "HARD" && n++ < 5 { print $3 ": [" $2 "] " $4 }' <<< "${out}")"
+    if [ -n "${f}" ]; then bad+=("repositório privado: ${f//$'\n'/ · }")
+    elif [ "${rc}" != 0 ]; then gap+=("repositório privado: o juiz não julgou (rc ${rc})"); fi
+    c="$(awk -F'\t' '$1 == "SOFT" && $2 == "NAO-CONFERIVEL" { n++ } END { print n + 0 }' <<< "${out}")"
+    [ "${c}" = 0 ] || note+=("${c} citação(ões) de repositório que terceiro não confere (aviso, não barra): bash .claude/validation/private-repo-cite-check.sh . --tsv")
+  fi
+  # a cópia já serviu: sai daqui, e não fica no disco durante a espera pela carga (o trap cobre a morte no meio)
+  git worktree remove --force "${wt}" >/dev/null 2>&1 || true
+  # (4) o resíduo de OUTRA branch que NASCE neste diff: conta como código e muda o hash revisado. Passam o do PR de baixo da
+  #     pilha, em qualquer versão que a branch dele já teve no remoto (ela recarimba depois que a filha nasce), e o da mãe
+  #     trazido pelo gêmeo de hotfix (SAC-1052). O que já está na base e foi editado aqui só se avisa: há PR que faz isso de propósito.
+  while IFS= read -r f; do
+    case "${f}" in docs/evolution/review/*.md) ;; *) continue ;; esac
+    [ "${f}" != "${RES}" ] || continue
+    if git cat-file -e "${base}:${f}" 2>/dev/null; then note+=("o resíduo ${f}, que já está na base, muda neste PR"); continue; fi
+    b="$(git show ":${f}" 2>/dev/null | sed -n 's/^branch:[[:space:]]*//p' | head -1 | tr -d '"')"
+    [ -n "${b}" ] && [ "${b}" = "$(onion_r56_twin_parent "${BR}" 2>/dev/null)" ] && continue
+    _had_blob "refs/remotes/origin/${b}" "${f}" && continue
+    # a versão que só a branch local teve se cura empurrando: trocar pela do remoto, ou apagar, desfaria na main o registro dela
+    if _had_blob "refs/heads/${b}" "${f}"; then c="empurre a branch ${b} (esta versão ainda não está no remoto) e rode de novo"
+    elif [ -n "${b}" ] && git cat-file -e "refs/remotes/origin/${b}:${f}" 2>/dev/null; then c="git checkout origin/${b} -- '${f}'"
+    elif [ -n "${b}" ] && git show-ref -q --verify "refs/heads/${b}"; then c="confira o arquivo contra a branch ${b}, que só existe aqui, e empurre-a"
+    else c="git rm --cached -- '${f}' (a branch dele não existe nem aqui nem no remoto)"; fi
+    bad+=("resíduo de outra branch no diff: ${f} — cura: ${c}")
+  done <<< "${files}"
+  [ "${#note[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: aviso: %s\n' "${note[@]}" >&2
+  [ "${#gap[@]}" = 0 ] || printf 'PR-FINALIZE: conferências baratas: NÃO MEDIDO: %s — o fim da rodada julga\n' "${gap[@]}" >&2
+  if [ "${#bad[@]}" -gt 0 ]; then
+    printf 'PR-FINALIZE: FALTA: %s\n' "${bad[@]}" >&2
+    die "${#bad[@]} falta(s) achada(s) antes do passo caro, em $((SECONDS - t0)) s — corrija todas e rode de novo (o pré-voo e o lint do commit ainda não rodaram)"
+  fi
+  if [ "${#gap[@]}" -gt 0 ]; then echo "PR-FINALIZE: conferências baratas: sem falta no que mediu, ${#gap[@]} não medida(s) ($((SECONDS - t0)) s)"
+  else echo "PR-FINALIZE: conferências baratas sem falta ($((SECONDS - t0)) s)"; fi
+}
+
+_had_blob() {  # <ref> <arquivo> → rc 0 se alguma versão do arquivo na história da ref é a que está no índice
+  local want c; want="$(git rev-parse -q --verify ":$2")" || return 1
+  while IFS= read -r c; do
+    [ -n "${c}" ] && [ "$(git rev-parse -q --verify "${c}:$2")" = "${want}" ] && return 0
+  done <<< "$(git log --format=%H "$1" -- "$2" 2>/dev/null)"
+  return 1
+}
+
 # 0a. O ESQUEMA DO RESÍDUO, antes de qualquer passo caro (SAC-142, decisão do maestro de 2026-10-15). Medido de
 #     10-05 a 10-15: 12 resíduos nasceram fora do esquema, todos achados só no FIM desta rodada; desde o pré-voo
 #     sempre (SAC-141) cada um passou a custar o pré-voo inteiro (3 min 51 s no caso de 2026-10-15). Sem resíduo:
@@ -519,6 +610,10 @@ elif [ -f .claude/validation/review-artifact-check.sh ]; then
   # barra é o merge verificado, que mede o PR atrás da base; o rebase então muda o código, e o selo pede re-revisão.
   _base_check
 fi
+# 0b. as conferências baratas, antes da espera pela carga (KG-47)
+_step "conferências baratas"
+_cheap_checks
+_step "espera pela carga"
 
 # LEASE DE CARGA (ops/load-lease.sh, 2026-11-06): o pré-voo e o lint são o pesado desta rodada, e na VPS
 # compartilhada eles só abrem com a régua da máquina (ops/load-lease.conf). A rodada ESPERA a carga cair, e não
@@ -609,13 +704,6 @@ _preflight() {
   fi
 }
 
-_kg_gate_digest() {  # <saída do ops/kg-gate-ci.sh> → as linhas que dizem POR QUE reprovou. Só EXIBE: quem decide é o rc.
-  # A kg-ssot 4.18.0 fala inglês por padrão (a língua vem de KG_SSOT_LANG, LANGUAGE, LC_ALL, LC_MESSAGES e LANG),
-  # e o kg_gate.py não tem saída de máquina; por isso o filtro aceita as duas línguas. Dívida: trocar por JSON
-  # quando o gate tiver um. GATE/VENDOR QUEBRADO entrou aqui também: rc 2 do gate não mostrava linha nenhuma.
-  grep -E '^✗|QUEBRAD|BROKEN|divergente|divergent|ausente|missing|Error|erro' "$1" \
-    | grep -vE '\((herdado|inherited)\)' | head -20
-}
 _lint_in() {  # <worktree com o commit a julgar> <arquivo de HARD> → _rc e _hard; o env do CI, como o runner
   _lint="$(cd "$1" && _ci env LC_ALL=C ONION_LINT_HARD_FILE="$2" bash .claude/validation/lint-artifacts.sh 2>&1)"; _rc=$?
   _hard="$(grep -oE 'Violações HARD : [0-9]+' <<< "${_lint}" | grep -oE '[0-9]+$' | tail -1)"
@@ -630,7 +718,8 @@ _lint_in() {  # <worktree com o commit a julgar> <arquivo de HARD> → _rc e _ha
 if [ "${CHECK}" = 1 ]; then
   _ck="$(mktemp -d)"; _DIRS+=("${_ck}")
   _t0="$(git write-tree)" || die "--check: não li o índice como árvore"
-  _c0="$(git commit-tree "${_t0}" -p HEAD -m "pr-finalize --check")" || die "--check: não montei o índice como commit"
+  _mh=(); _c0="$(git rev-parse -q --verify MERGE_HEAD)" && _mh=(-p "${_c0}")   # merge em curso: os dois pais (KG-47)
+  _c0="$(git commit-tree "${_t0}" -p HEAD "${_mh[@]}" -m "pr-finalize --check")" || die "--check: não montei o índice como commit"
   git worktree add -q --detach "${_ck}/wt" "${_c0}" >/dev/null 2>&1 || die "--check: não montei a worktree descartável"
   _WTS+=("${_ck}/wt")
   _ckrc=0

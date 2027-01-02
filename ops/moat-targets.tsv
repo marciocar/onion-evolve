@@ -263,6 +263,7 @@ fecho	script	.claude/validation/kg-trace.sh	-
 fecho	script	.claude/validation/lint-artifacts.sh	-
 fecho	script	.claude/validation/lint-selftest.sh	-
 fecho	script	.claude/validation/marketplace-root-check.sh	-
+fecho	script	.claude/validation/private-repo-cite-check.sh	-
 fecho	script	.claude/validation/projection-safety.sh	-
 fecho	script	.claude/validation/resolve-integration-branch.sh	-
 fecho	script	.claude/validation/review-artifact-check.sh	-
@@ -288,6 +289,8 @@ fecho	script	.claude/utils/federation-transport/a2a-metrics.py	-
 fecho	script	.claude/utils/federation-transport/a2a-verify.sh	-
 fecho	script	.claude/utils/federation-transport/a2a-revocation.py	-
 fecho	script	.claude/utils/kg/kgssot-tools.sh	-
+fecho	script	.claude/utils/kg/private_repos.py	-
+fecho	script	.claude/utils/kg/machine_path.py	-
 fecho	script	.claude/utils/marketplace/assemble-plugin.sh	-
 fecho	script	.claude/utils/marketplace/generate-marketplace.sh	-
 fecho	script	.claude/utils/marketplace/marketplace-readme.sh	-

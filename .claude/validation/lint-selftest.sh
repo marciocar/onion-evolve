@@ -19180,6 +19180,149 @@ run_pre_push_selftests() {
     if [ "${g}" = 1 ] && grep -q 'o selo não sai: .*velha.*rode: git fetch origin main' "${sb}/out"; then record_pass "pr-finalize: (bv3) selo errado já gravado e base velha → recusa, mesmo com a guarda dizendo ✅"
     else record_fail "pr-finalize: (bv3)" "rc=${g}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
   fi
+  # (kc) AS CONFERÊNCIAS BARATAS (KG-47): carimbo do ciclo, contrato dos grafos, citação e resíduo alheio saem JUNTOS, antes
+  #      da espera pela carga. Os juízes são de mentira e leem um arquivo de estado por causa; o motor é o de verdade.
+  _kc() {  # <nome> <motor> <causas separadas por espaço> [comando depois do commit] [comando que entra na base] → rc em _kc_rc, saída em ${sb}/out
+    local pf="$2"
+    _new "$1" || return 1
+    [ -z "${5:-}" ] || ( cd "${sb}/w" && git stash -q && git switch -q main && eval "$5" && git add -A && git -c core.hooksPath=/dev/null commit -qm base2 \
+      && git push -q origin main && git switch -q feat/x && git merge -q --ff-only main && git stash pop -q --index ) >/dev/null 2>&1 \
+      || { record_fail "pr-finalize: sandbox $1" "não montou a base"; return 1; }
+    ( cd "${sb}/w" && printf '%s\n' '#!/bin/bash' 'case "$(cat st-cycle 2>/dev/null)" in bad) printf "HARD\tdocs/evolution/cycle\tcarimbo velho\n"; exit 1 ;; blind) exit 3 ;; esac; echo OK' > .claude/validation/engineer-cycle.sh \
+      && printf '%s\n' '#!/bin/bash' '[ -f st-soft ] && printf "SOFT\tNAO-CONFERIVEL\tg.kg.yaml\tno E_A\n"' '[ -f st-cite ] || exit 0; printf "HARD\tHEX-NAO-CONFERIDO-EM-DADO\tsaida.txt\tl.1, tire o hex\n"; exit 1' > .claude/validation/private-repo-cite-check.sh \
+      && case " $3 " in *' nograph '*) ;; *) echo g > g.kg.yaml ;; esac
+      for c in $3; do case "${c}" in
+        cycle) echo bad > st-cycle ;; blind) echo blind > st-cycle ;; cite) : > st-cite ;; soft) : > st-soft ;;
+        graph|nograph) echo piorou > kgverdict ;;
+        residue) printf -- '---\nbranch: feat/outro\n---\n' > docs/evolution/review/feat-outro.md ;;
+      esac; done
+      git add -A && git -c core.hooksPath=/dev/null commit -qm "pr" && eval "${4:-:}" ) >/dev/null 2>&1 \
+      || { record_fail "pr-finalize: sandbox $1" "não montou as conferências baratas"; return 1; }
+    _kc_rc="$(_pf "${sb}" -m kc)"
+  }
+  _kc_has() { grep -q "FALTA: $1" "${sb}/out"; }
+  local _kc_rc="" _kc_c _kc_w
+  if _kc kc1 "${pf}" "cycle graph cite residue"; then
+    if [ "${_kc_rc}" = 1 ] && [ "$(grep -c 'FALTA: ' "${sb}/out")" = 4 ] && _kc_has 'carimbo do ciclo: carimbo velho' && _kc_has 'contrato dos grafos: ✗ PIOROU' \
+       && _kc_has 'repositório privado: saida.txt: .HEX-NAO-CONFERIDO-EM-DADO. l.1, tire o hex' && _kc_has 'resíduo de outra branch no diff: docs/evolution/review/feat-outro.md' \
+       && grep -q '4 falta(s) achada(s) antes do passo caro' "${sb}/out" && ! grep -q 'Violações HARD' "${sb}/out"; then
+      record_pass "pr-finalize: (kc1) as quatro faltas saem numa rodada só, antes do pré-voo e do lint"
+    else record_fail "pr-finalize: (kc1)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-400)"; fi
+  fi
+  if _kc kc2 "${pf}" ""; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'conferências baratas sem falta' "${sb}/out" && ! grep -q 'baratas: NÃO MEDIDO' "${sb}/out"; then record_pass "pr-finalize: (kc2) sem falta nenhuma a rodada segue até o fim"
+    else record_fail "pr-finalize: (kc2)" "rc=${_kc_rc}: $(tail -2 "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc3) PR sem grafo não paga o gate do contrato no começo: o vermelho dele, de outro PR, é dito só no fim da rodada
+  if _kc kc3 "${pf}" "nograph"; then
+    if [ "${_kc_rc}" = 1 ] && ! grep -q 'FALTA: ' "${sb}/out" && grep -q 'conferências baratas sem falta' "${sb}/out" && grep -q 'PIOROU' "${sb}/out"; then record_pass "pr-finalize: (kc3) sem grafo no diff o contrato não roda no começo, e o gate do fim segue julgando"
+    else record_fail "pr-finalize: (kc3)" "rc=${_kc_rc}: $(tail -2 "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc4) o juiz que não julgou, e o que não existe: NÃO MEDIDO dito, e quem decide é o fim da rodada
+  if _kc kc4 "${pf}" "blind" 'git rm -q .claude/validation/private-repo-cite-check.sh && git -c core.hooksPath=/dev/null commit -qm sem-juiz'; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'NÃO MEDIDO: carimbo do ciclo: o juiz não julgou (rc 3)' "${sb}/out" && grep -q 'NÃO MEDIDO: repositório privado: juiz ausente' "${sb}/out" \
+       && grep -q 'sem falta no que mediu, 2 não medida' "${sb}/out"; then
+      record_pass "pr-finalize: (kc4) juiz ausente ou que não julgou → NÃO MEDIDO dito, e a rodada segue"
+    else record_fail "pr-finalize: (kc4)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc5) a pilha: o resíduo do PR de baixo, byte a byte o da branch dele no remoto, passa; um byte a mais recusa
+  if _kc kc5 "${pf}" "residue" 'git update-ref refs/remotes/origin/feat/outro HEAD'; then
+    _kc_w="${_kc_rc}"
+    ( cd "${sb}/w" && echo mexido >> docs/evolution/review/feat-outro.md && git add -A && git -c core.hooksPath=/dev/null commit -qm mexe ) >/dev/null 2>&1
+    _kc_rc="$(_pf "${sb}" -m kc5b)"
+    if [ "${_kc_w}" = 0 ] && [ "${_kc_rc}" = 1 ] && _kc_has 'resíduo de outra branch'; then record_pass "pr-finalize: (kc5) o resíduo do PR de baixo passa igual ao do remoto, e recusa se mudou aqui"
+    else record_fail "pr-finalize: (kc5)" "igual rc=${_kc_w}, mexido rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  fi
+  # (kc6) o que se julga é o ÍNDICE: o carimbo consertado e ainda não commitado vale; o que está fora do índice não conta
+  if _kc kc6 "${pf}" "cycle" 'git rm -q st-cycle'; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'conferências baratas sem falta' "${sb}/out"; then record_pass "pr-finalize: (kc6) a cura que está no índice, fora do HEAD, já vale"
+    else record_fail "pr-finalize: (kc6)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  if _kc kc7 "${pf}" "" ': > st-cite; echo piorou > kgverdict'; then   # um não rastreado, outro editado sem git add
+    if ! grep -q 'FALTA: ' "${sb}/out" && grep -q 'conferências baratas sem falta' "${sb}/out"; then record_pass "pr-finalize: (kc7) arquivo não rastreado e edição fora do índice não recusam"
+    else record_fail "pr-finalize: (kc7)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # (kc8) a mãe da pilha recarimba e empurra DEPOIS que a filha nasceu: a versão que a filha traz já foi da mãe, e passa
+  local _kc_mae='git update-ref refs/remotes/origin/feat/outro "$(GIT_INDEX_FILE=.git/ix; export GIT_INDEX_FILE; git read-tree HEAD; git update-index --cacheinfo "100644,$(echo recarimbado | git hash-object -w --stdin),docs/evolution/review/feat-outro.md"; git commit-tree "$(git write-tree)" -p HEAD -m recarimba)"'
+  if _kc kc8 "${pf}" "residue" "${_kc_mae}"; then
+    if [ "${_kc_rc}" = 0 ] && [ "$(git -C "${sb}/w" show origin/feat/outro:docs/evolution/review/feat-outro.md)" = recarimbado ]; then record_pass "pr-finalize: (kc8) a mãe recarimbou depois: o resíduo dela na filha ainda passa"
+    else record_fail "pr-finalize: (kc8)" "rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc9) a citação SOFT e o resíduo antigo editado são aviso; e o hex em dado recusa também sem grafo no diff
+  if _kc kc9 "${pf}" "soft"; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'aviso: 1 citação(ões)' "${sb}/out"; then record_pass "pr-finalize: (kc9) citação SOFT sai como aviso e não recusa"
+    else record_fail "pr-finalize: (kc9)" "rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-250)"; fi
+  fi
+  if _kc kc10 "${pf}" "nograph cite" 'git reset -q --soft HEAD~1; git checkout -q HEAD -- kgverdict 2>/dev/null; rm -f kgverdict; git rm -q --cached --ignore-unmatch kgverdict; git -c core.hooksPath=/dev/null commit -qm pr'; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'repositório privado'; then record_pass "pr-finalize: (kc10) o hex em arquivo de dado recusa também no PR sem grafo"
+    else record_fail "pr-finalize: (kc10)" "rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc11) a mãe da pilha que só existe aqui: recusa, e a cura manda empurrar (o git rm apagaria o resíduo dela da main)
+  if _kc kc11 "${pf}" "residue" 'git branch feat/outro HEAD'; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'FALTA: resíduo de outra branch.*cura: empurre a branch feat/outro (esta versão' "${sb}/out" && ! grep -q 'git rm' "${sb}/out"; then
+      record_pass "pr-finalize: (kc11) mãe só local → a cura manda empurrar, e não apagar o resíduo dela"
+    else record_fail "pr-finalize: (kc11)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc14) a mãe recarimbou aqui e não empurrou: o remoto tem a versão velha. A cura empurra; trocar pela do remoto voltaria atrás
+  local _kc_ahead='git update-ref refs/remotes/origin/feat/outro "$(GIT_INDEX_FILE=.git/ix; export GIT_INDEX_FILE; git read-tree HEAD; git update-index --cacheinfo "100644,$(echo v1 | git hash-object -w --stdin),docs/evolution/review/feat-outro.md"; git commit-tree "$(git write-tree)" -p HEAD~1 -m v1)"; git branch feat/outro HEAD'
+  if _kc kc14 "${pf}" "residue" "${_kc_ahead}"; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'FALTA: resíduo de outra branch.*cura: empurre a branch feat/outro (esta versão' "${sb}/out" && ! grep -q 'git checkout origin' "${sb}/out"; then
+      record_pass "pr-finalize: (kc14) mãe adiantada aqui → a cura manda empurrar, e não voltar à versão do remoto"
+    else record_fail "pr-finalize: (kc14)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc12) o resíduo que já está na base e foi editado aqui: aviso, não recusa
+  if _kc kc12 "${pf}" "" 'echo mais >> docs/evolution/review/feat-velho.md && git add docs/evolution/review/feat-velho.md && git -c core.hooksPath=/dev/null commit -qm edita' 'mkdir -p docs/evolution/review && echo velho > docs/evolution/review/feat-velho.md'; then
+    if [ "${_kc_rc}" = 0 ] && grep -q 'aviso: o resíduo docs/evolution/review/feat-velho.md, que já está na base' "${sb}/out"; then record_pass "pr-finalize: (kc12) resíduo antigo editado sai como aviso"
+    else record_fail "pr-finalize: (kc12)" "rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-250)"; fi
+  fi
+  # (kc13) merge da main em curso: o juiz do ciclo mede da main que está entrando (a cópia tem os dois pais)
+  local _kc_merge='printf "%s\n" "#!/bin/bash" "[ \"\$(git merge-base origin/main HEAD)\" = \"\$(git rev-parse origin/main)\" ] && { echo OK; exit 0; }" "printf \"HARD\\tx\\tcodigo da main\\n\"; exit 1" > .claude/validation/engineer-cycle.sh; git add -A; git -c core.hooksPath=/dev/null commit -qm juiz; git stash -q 2>/dev/null; c="$(git commit-tree "origin/main^{tree}" -p origin/main -m "main andou")"; git push -q origin "${c}:refs/heads/main"; git fetch -q origin; git merge -q --no-ff --no-commit origin/main'
+  if _kc kc13 "${pf}" "" "${_kc_merge}"; then
+    if [ -n "$(git -C "${sb}/w" rev-parse -q --verify "origin/main^1")" ] && ! _kc_has 'carimbo' && grep -q 'conferências baratas sem falta' "${sb}/out"; then record_pass "pr-finalize: (kc13) com o merge da main em curso, o código da main não é cobrado deste PR"
+    else record_fail "pr-finalize: (kc13)" "rc=${_kc_rc}: $(grep -E 'FALTA|NÃO MEDIDO|sem falta' "${sb}/out" | tr '\n' '|' | cut -c1-300)"; fi
+  fi
+  # MUTANTES, um por causa: a falta que vira só aviso deixa a rodada passar por ela
+  local _kc_m="${d}/kc-mut"; mkdir -p "${_kc_m}/ops" "${_kc_m}/.claude/validation" && cp "${REPO_ROOT}/.claude/validation/onion-regen-lib.sh" "${_kc_m}/.claude/validation/"
+  for _kc_c in "cycle|carimbo do ciclo" "graph|contrato dos grafos" "cite|repositório privado" "residue|resíduo de outra branch"; do
+    _kc_w="${_kc_c#*|}"; _kc_c="${_kc_c%%|*}"
+    sed "s/bad+=(\"${_kc_w}/gap+=(\"${_kc_w}/" "${pf}" > "${_kc_m}/ops/pr-finalize.sh"
+    if cmp -s "${pf}" "${_kc_m}/ops/pr-finalize.sh"; then record_fail "pr-finalize: (kc-MUT ${_kc_c})" "a âncora do mutante sumiu"; continue; fi
+    _kc "kcm-${_kc_c}" "${_kc_m}/ops/pr-finalize.sh" "${_kc_c}" || continue
+    _kc_has "${_kc_w}" && _kc_w="vivo" || _kc_w="morto ${_kc_rc}"
+    _kc "kco-${_kc_c}" "${pf}" "${_kc_c}" || continue
+    if [ "${_kc_w%% *}" = morto ] && grep -q 'NÃO MEDIDO: ' "${d}/kcm-${_kc_c}/out" && [ "${_kc_rc}" = 1 ] && [ "$(grep -c 'FALTA: ' "${sb}/out")" = 1 ]; then
+      record_pass "pr-finalize: (kc-MUT ${_kc_c}) sozinha, a causa recusa; sem a linha dela, ninguém a diz no começo"
+    else record_fail "pr-finalize: (kc-MUT ${_kc_c})" "mutante ${_kc_w}, original rc=${_kc_rc}: $(tail -1 "${sb}/out" | cut -c1-200)"; fi
+  done
+  # MUTANTES do desenho: a condição do grafo (kc3), a cópia do índice (kc7) e as versões antigas da mãe (kc8)
+  _kc_mk() {  # <programa do sed> → rc 0 se o mutante difere do motor
+    sed "$1" "${pf}" > "${_kc_m}/ops/pr-finalize.sh"; ! cmp -s "${pf}" "${_kc_m}/ops/pr-finalize.sh"
+  }
+  if ! _kc_mk "s/^  if grep -qE '[^']*' <<< \"\${files}\"; then\$/  if true; then/"; then record_fail "pr-finalize: (kc-MUT grafo)" "a âncora do mutante sumiu"
+  elif _kc kcmg "${_kc_m}/ops/pr-finalize.sh" "nograph"; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos'; then record_pass "pr-finalize: (kc-MUT grafo) sem a condição o PR sem grafo paga o gate no começo — (kc3) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT grafo)" "rc=${_kc_rc}"; fi
+  fi
+  if ! _kc_mk 's/(cd "${wt}" \&\& /(cd "${ROOT}" \&\& /'; then record_fail "pr-finalize: (kc-MUT árvore viva)" "a âncora do mutante sumiu"
+  elif _kc kcmt "${_kc_m}/ops/pr-finalize.sh" "" ': > st-cite; echo piorou > kgverdict'; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'contrato dos grafos' && _kc_has 'repositório privado'; then record_pass "pr-finalize: (kc-MUT árvore viva) julgando a árvore viva, o que está fora do commit recusa — (kc7) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT árvore viva)" "rc=${_kc_rc}"; fi
+  fi
+  if ! _kc_mk 's/if _had_blob "refs\/heads\/${b}" "${f}"; then/if false; then/'; then record_fail "pr-finalize: (kc-MUT adiantada)" "a âncora do mutante sumiu"
+  elif _kc kcma "${_kc_m}/ops/pr-finalize.sh" "residue" "${_kc_ahead}"; then
+    if [ "${_kc_rc}" = 1 ] && grep -q 'cura: git checkout origin/feat/outro' "${sb}/out"; then record_pass "pr-finalize: (kc-MUT adiantada) sem olhar a branch local a cura voltaria atrás — (kc14) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT adiantada)" "rc=${_kc_rc}: $(grep FALTA "${sb}/out" | cut -c1-250)"; fi
+  fi
+  if ! _kc_mk 's/commit-tree "${tree}" -p HEAD "${mh\[@\]}"/commit-tree "${tree}" -p HEAD/'; then record_fail "pr-finalize: (kc-MUT merge)" "a âncora do mutante sumiu"
+  elif _kc kcmm "${_kc_m}/ops/pr-finalize.sh" "" "${_kc_merge}"; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'carimbo do ciclo: codigo da main'; then record_pass "pr-finalize: (kc-MUT merge) sem o segundo pai o PR responde pelo código da main — (kc13) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT merge)" "rc=${_kc_rc}: $(grep -E 'FALTA|sem falta' "${sb}/out" | tr '\n' '|' | cut -c1-250)"; fi
+  fi
+  if ! _kc_mk 's/git log --format=%H "$1"/git log -1 --format=%H "$1"/'; then record_fail "pr-finalize: (kc-MUT mãe)" "a âncora do mutante sumiu"
+  elif _kc kcmr "${_kc_m}/ops/pr-finalize.sh" "residue" "${_kc_mae}"; then
+    if [ "${_kc_rc}" = 1 ] && _kc_has 'resíduo de outra branch'; then record_pass "pr-finalize: (kc-MUT mãe) olhando só a ponta da mãe, a filha é recusada — (kc8) é load-bearing"
+    else record_fail "pr-finalize: (kc-MUT mãe)" "rc=${_kc_rc}"; fi
+  fi
   # (bv4) com o fetch recém-feito e o remoto fora do ar, o --check diz o mesmo que a rodada: mede na árvore de origem
   if _new bv4 && git -C "${sb}/w" fetch -q origin main 2>/dev/null && mv "${sb}/remote.git" "${sb}/fora.git"; then
     g="$(_pf "${sb}" --check)"; _pfc "(bv4) --check com o fetch recente e o remoto fora do ar → não inventa recusa" 0 "${g}" "${sb}"
@@ -92774,7 +92917,7 @@ pr-own~scene_calls.py~    if foreign and int(~    if int(
 merge-top~scene_work.py~recent[:MERGED_MAX]~recent
 merge-top~scene_work.py~key=lambda m: -m["at"])~key=lambda m: m["at"])
 merge-top~scene_work.py~ if m["at"] >= now - DAY_S)~)
-merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
+merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@100000001"
 merge-top~scene_work.py~        elif squash:~        elif None:
 merge-plain~scene_work.py~in late or log["plain"] or log["full"]~in late or log["full"]
 merge-plain~scene_work.py~or late or plain or any~or late or any
