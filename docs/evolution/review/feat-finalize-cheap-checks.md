@@ -2,9 +2,8 @@
 branch: feat/finalize-cheap-checks
 pr: pendente
 date: 2027-01-02
-reviewed_diff_sha256: 10158eb9090ab08f3aa163ccd0a106b4d38f87e7c4c60eb6ca8fdcf0a93dc2e1
-reviewed_code_sha256: 68cf8ae94f1365b026a807c36047fdf8758e85650643f9ecdfb6a5509adb3e39
-reviewed_head: a59fecd7bdc178293326f67bf4785c31068fc326
+reviewed_diff_sha256: pendente
+reviewed_head: a77b8ce74f2ccee20598fa2539a546082af9be23
 findings_total: 23
 findings_real: 23
 findings_blocking: 7
@@ -68,3 +67,4 @@ Nove, todos reprovados pela bancada: um por causa (carimbo, contrato, repositór
 - limite: o caso kc13 confere o texto, não o rc.
 - limite: o leitor leu os casos da bancada, não os rodou; quem os rodou foi o autor, na família pre_push.
 - limite: a REGRA 117 não vê dois executados do fecho: `kg-vocab-ci.sh` e `kg-criterion-ci.sh`.
+- limite: depois da última leitura veio só o rebase sobre o PR 2086: os commits de código são idênticos no range-diff.
