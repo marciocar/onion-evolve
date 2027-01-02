@@ -92917,7 +92917,7 @@ pr-own~scene_calls.py~    if foreign and int(~    if int(
 merge-top~scene_work.py~recent[:MERGED_MAX]~recent
 merge-top~scene_work.py~key=lambda m: -m["at"])~key=lambda m: m["at"])
 merge-top~scene_work.py~ if m["at"] >= now - DAY_S)~)
-merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@1"
+merge-plain~scene_work.py~f"--since=@{int(now) - DAY_S}"~"--since=@100000001"
 merge-top~scene_work.py~        elif squash:~        elif None:
 merge-plain~scene_work.py~in late or log["plain"] or log["full"]~in late or log["full"]
 merge-plain~scene_work.py~or late or plain or any~or late or any
