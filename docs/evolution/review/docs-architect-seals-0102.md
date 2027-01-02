@@ -1,6 +1,6 @@
 ---
 branch: docs/architect-seals-0102
-pr: pendente
+pr: 2087
 date: 2027-01-02
 reviewed_diff_sha256: fb1f73f0d9f8eaf11cc593dfa2ba3341e394b2e7d31031e93ccedbf4f16f041b
 reviewed_code_sha256: f89208f165705a824a364e925189f5b6da3f159b576c04722efb747d708d1ada
