@@ -259,13 +259,6 @@ items:
     last_verified: 2026-12-24
 
   # ── em estudo ──
-  - id: cedar-policy
-    kind: library
-    ring: emerging
-    owner: core
-    what: Linguagem de política Cedar; dissecada, com proposta de parquear ainda aberta e revisão vencida em 2026-10-31.
-    evidence: docs/evolution/dissect/cedar-2026-10/cedar-2026-10.kg.yaml#D_CEDAR_1001
-    last_verified: 2026-12-24
   - id: conductor
     kind: pattern
     ring: in_use

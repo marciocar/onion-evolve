@@ -4,7 +4,7 @@ meta:
   x_dissect_tool: anarlog
   x_dissect_against: onion
   baseline: "2026-10-16"
-  review_after: "2026-11-15"   # 30d: ferramenta (cadência da doutrina), o MESMO prazo da dissecação de origem
+  review_after: "2027-02-01"   # revisto em 2027-01-01: saiu a desktop_v2.0.22 (2026-12-25), reescrita em Rust, MIT mantida; antes do adaptador, medir se o export por linha de comando sobreviveu à 2.0 (https://github.com/fastrepl/anarlog/releases)
   # kg-backlog-guard: on
   # ═══ TETO: 4 NÓS. Triagem fechada: cresce quando o portão do export for medido na máquina de captura. ═══
   #
